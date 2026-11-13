@@ -9,6 +9,7 @@ import { git, project } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
+import { color } from '../infra/color.mjs';
 import { isCuratedText, sessionOf, logDate } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
 import { DATE_RE } from '../infra/time.mjs';
@@ -223,14 +224,36 @@ export function checkData() {
 }
 // One issue per line, flush left so `^warn:` greps match; a "\n" inside a message starts its hint, indented below.
 const issueLines = l => { const [head, ...rest] = l.split('\n'); return [head, ...rest.map(h => `  ${h}`)]; };
+// WARN groups by message prefix, in display order; first match wins, "Other" catches the rest.
+const WARN_GROUPS = [
+  ['Guards', /^warn: guards\//],
+  ['Log format', /^warn: work\/.*\/log\//],
+  ['Context size', /^warn: (context |rules\/)/],
+  ['Skills', /^warn: skills/],
+  ['Settings', /^warn: ~\//],
+];
+function groupWarns(warn) {
+  const by = new Map([...WARN_GROUPS.map(([n]) => [n, []]), ['Other', []]]);
+  for (const m of warn) by.get(WARN_GROUPS.find(([, re]) => re.test(m))?.[0] ?? 'Other').push(m);
+  return [...by].filter(([, ms]) => ms.length);
+}
 export function formatCheck({ bad, warn, sizes, shared }) {
   const out = [bad.length || warn.length ? `bank check: ${bad.length} error, ${warn.length} warn` : 'bank check: ok'];
-  if (bad.length) out.push('', 'ERROR', ...bad.flatMap(issueLines));
-  if (warn.length) out.push('', 'WARN', ...warn.flatMap(issueLines));
+  if (!bad.length && !warn.length) out[0] = color('green', out[0]);
+  else out[0] = color(bad.length ? 'red' : 'yellow', out[0]);
+  if (bad.length) out.push('', color(['bold', 'red'], 'ERROR'), ...bad.flatMap(issueLines).map(l => color('red', l)));
+  if (warn.length) {
+    out.push('', color(['bold', 'yellow'], 'WARN'));
+    for (const [name, ms] of groupWarns(warn)) out.push(color(['bold', 'cyan'], `[${name}] ${ms.length}`), ...ms.flatMap(issueLines));
+  }
   const w = Math.max(5, ...sizes.map(s => s.scope.length));
   const pct = s => Math.round(100 * s.total / CONTEXT_WARN);
-  out.push('', 'SIZE (chars)', `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} total / limit`);
-  for (const s of sizes) out.push(`  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.total} / ${CONTEXT_WARN}  (${pct(s)}%)${s.total > CONTEXT_WARN ? ' !' : ''}`);
+  const rowColor = s => (s.total > CONTEXT_WARN ? 'red' : pct(s) >= 80 ? 'yellow' : null);
+  out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} total / limit`);
+  for (const s of sizes) {
+    const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.total} / ${CONTEXT_WARN}  (${pct(s)}%)${s.total > CONTEXT_WARN ? ' !' : ''}`;
+    out.push(rowColor(s) ? color(rowColor(s), row) : row);
+  }
   out.push(`  works: ${sizes.map(s => `${s.scope} ${s.works}`).join(', ')}`, `  glossary ${shared.glossary}, protocol ${shared.protocol}`);
   return out.join('\n');
 }

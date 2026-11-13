@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "bcabecb458e3a71374b8255455db2ed333807d8f"
+      "revision": "7839f22d88a3cac928d1921136f73a621ccbaa39"
     },
     "legend": {
       "entries": {
@@ -1290,12 +1290,31 @@
       ]
     },
     {
+      "id": "bin_infra_color_mjs",
+      "type": "security",
+      "label": "color.mjs",
+      "sublabel": "TTY color: styleText on a…",
+      "pos": [
+        40,
+        990
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/color.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_config_mjs",
       "type": "security",
       "label": "config.mjs",
       "sublabel": "Infra: central config reader:…",
       "pos": [
-        40,
+        266,
         990
       ],
       "size": [
@@ -1314,7 +1333,7 @@
       "label": "frontmatter.mjs",
       "sublabel": "Frontmatter parse/set and body…",
       "pos": [
-        266,
+        492,
         990
       ],
       "size": [
@@ -1333,7 +1352,7 @@
       "label": "fs.mjs",
       "sublabel": "Infra: generic fs and text helpers",
       "pos": [
-        492,
+        718,
         990
       ],
       "size": [
@@ -1352,8 +1371,8 @@
       "label": "gh.mjs",
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
-        718,
-        990
+        40,
+        1040
       ],
       "size": [
         214,
@@ -1371,7 +1390,7 @@
       "label": "git.mjs",
       "sublabel": "Infra: git wrappers and…",
       "pos": [
-        40,
+        266,
         1040
       ],
       "size": [
@@ -1390,7 +1409,7 @@
       "label": "hook.mjs",
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
-        266,
+        492,
         1040
       ],
       "size": [
@@ -1409,7 +1428,7 @@
       "label": "lock.mjs",
       "sublabel": "Global background-curate lock: one…",
       "pos": [
-        492,
+        718,
         1040
       ],
       "size": [
@@ -1428,8 +1447,8 @@
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        718,
-        1040
+        40,
+        1090
       ],
       "size": [
         214,
@@ -1447,7 +1466,7 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        40,
+        266,
         1090
       ],
       "size": [
@@ -1466,7 +1485,7 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        266,
+        492,
         1090
       ],
       "size": [
@@ -1485,7 +1504,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        492,
+        718,
         1090
       ],
       "size": [
@@ -1675,6 +1694,7 @@
       "kind": "region",
       "label": "infra/ - fs, git, paths, hooks",
       "wraps": [
+        "bin_infra_color_mjs",
         "bin_infra_config_mjs",
         "bin_infra_frontmatter_mjs",
         "bin_infra_fs_mjs",

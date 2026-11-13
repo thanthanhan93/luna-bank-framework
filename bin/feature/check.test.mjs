@@ -64,7 +64,7 @@ test('formatCheck: ok line, ERROR/WARN sections flush left with indented hint, o
   const out = formatCheck({ bad: ['k/a.md: unreadable'], warn: ['warn: skills: too big\nraise the budget'], sizes, shared });
   assert.match(out, /^bank check: 1 error, 1 warn$/m);
   assert.match(out, /^ERROR\nk\/a\.md: unreadable$/m);
-  assert.match(out, /^WARN\nwarn: skills: too big\n  raise the budget$/m);
+  assert.match(out, /^WARN\n\[Skills\] 1\nwarn: skills: too big\n  raise the budget$/m);
   assert.match(out, /^  p +1 +3 +4\/120 +5 +20001 \/ 20000 +\(100%\) !$/m);
 });
 
@@ -900,4 +900,16 @@ test('check: fixtures of a guard in another project scope are not rerun', () => 
   put(bank, 'guards/q/g1/fixtures/fire.json', fx('fire', 'y'));
   const r = run(bank, mkrepo('p'), 'check');
   assert.doesNotMatch(r.stdout, /fixtures failed/);
+});
+
+test('formatCheck: WARN lines group by message prefix, each keeps its flush-left warn: line', () => {
+  const sizes = [{ scope: 'p', rules: 1, works: 2, index: 3, lines: 4, skills: 5, total: 100 }], shared = { glossary: 6, protocol: 7 };
+  const warn = ['warn: guards/global/x: no record', 'warn: skills: too big\nraise the budget', 'warn: context index (p): over cap', 'warn: odd thing', 'warn: guards/global/y: no record'];
+  const out = formatCheck({ bad: [], warn, sizes, shared });
+  assert.match(out, /^\[Guards\] 2\nwarn: guards\/global\/x: no record\nwarn: guards\/global\/y: no record$/m);
+  assert.match(out, /^\[Context size\] 1\nwarn: context index \(p\): over cap$/m);
+  assert.match(out, /^\[Skills\] 1\nwarn: skills: too big\n  raise the budget$/m);
+  assert.match(out, /^\[Other\] 1\nwarn: odd thing$/m);
+  assert.doesNotMatch(out, /\[Settings\]/);
+  assert.equal(out.match(/^warn: /gm).length, 5, 'every warn stays a flush-left line');
 });

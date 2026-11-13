@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { styleText } from 'node:util';
+import { color } from '../infra/color.mjs';
 import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
 import { underDir } from '../infra/fs.mjs';
 import { git } from '../infra/git.mjs';
@@ -56,8 +56,6 @@ function shortPath(p) {
   return p;
 }
 
-const useColor = Boolean(process.stdout.isTTY && !process.env.NO_COLOR && process.env.NODE_DISABLE_COLORS !== '1');
-const color = (fmt, txt) => (useColor ? styleText(fmt, txt) : txt);
 
 const STATUS_COLORS = {
   ok: 'green',
