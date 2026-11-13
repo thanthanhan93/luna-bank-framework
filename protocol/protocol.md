@@ -12,7 +12,7 @@
 
 ## Rules
 `rules/<scope>/<slug>.md`:
-- Belongs: all four hold — (1) a recurring, self-hidden trigger: nothing in the situation prompts a lookup; (2) it changes what the agent does, not what it believes; (3) a verifiable outcome, with `source:` as a witness: a recorded miss (user correction, bug, waste), or a user order in its place; (4) not demotable: the trigger cannot be stated as a skill description line that fires at the right moment, or the needed behaviour is the trigger itself.
+- Belongs: all four hold — (1) a recurring, self-hidden trigger that skill retrieval cannot reach: the behaviour applies continuously with no action pause to fire on, or the trigger is a cue nothing else in the work attends to, or recognizing the moment takes this instruction's own content; (2) it changes what the agent does, not what it believes; (3) a verifiable outcome, with `source:` as a witness: a recorded miss (user correction, bug, waste), or a user order in its place; (4) not demotable: no skill description line fires at any of its trigger moments, per (1).
 - Else: a fact is Knowledge; a moment-of-use lesson edits or creates a skill; the rest stay in the log's `Lessons:`. Scope: the trigger's recurrence domain; unsure → project.
 - File: frontmatter `source:` (required; glossary `source:` on a rule), `created:`, optional `summary:`.
 - Write (first Read `${BANK_REF}/rule-skill.md`): on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now.
