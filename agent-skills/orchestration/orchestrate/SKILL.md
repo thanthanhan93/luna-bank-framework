@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Use when the user orders a change to this project's files whose edits are not yet settled (needs a plan or design first, or splits into dependent tasks), or says go on a named backlog item. Edits already settled in the conversation: edit directly. Never for questions, research, comparisons or discussion. Auto mode runs only when the invoke is `/orchestrate auto` (the arg `auto`): the same loop runs unattended to PR; never enter auto mode from message wording or on your own.
+description: 'Use when the user orders a change to this project''s files whose edits are not yet settled (needs a plan or design first, or splits into dependent tasks), or says go on a named backlog item. Edits already settled in the conversation: edit directly. Never for questions, research, comparisons or discussion. Auto mode runs only when the invoke is `/orchestrate auto` (the arg `auto`): the same loop runs unattended to PR; never enter auto mode from message wording or on your own.'
 ---
 # Orchestrate
 

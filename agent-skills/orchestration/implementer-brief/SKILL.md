@@ -1,6 +1,6 @@
 ---
 name: implementer-brief
-description: Writing any implement or fix brief for an implementer subagent. Use before the brief to list what it must hold: files, behaviour, test, decision, pointers, checklist items, edge cases, earlier attempts.
+description: 'Writing any implement or fix brief for an implementer subagent. Use before the brief to list what it must hold: files, behaviour, test, decision, pointers, checklist items, edge cases, earlier attempts.'
 ---
 
 - Hold in every brief: files it may touch (nothing else), behaviour, test to add, decision verbatim and the settled rulings (`delegate-to-subagent` Brief), spec and code pointers as line ranges (`proposal.md:146-182`, `curate.mjs:208-295`), and code and helper files to read as `file:line` ranges, including shared helpers it will call (e.g. `infra/roots.mjs`).

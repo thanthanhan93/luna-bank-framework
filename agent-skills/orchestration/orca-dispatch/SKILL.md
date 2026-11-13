@@ -1,6 +1,6 @@
 ---
 name: orca-dispatch
-description: The user names Orca for this run ("use orca", "dispatch via orca"): load this before spawning an implementer for an orchestrate implement or fix call, or an agent to write a plan or proposal; it replaces that spawn with an Orca opencode agent.
+description: 'The user names Orca for this run ("use orca", "dispatch via orca"): load this before spawning an implementer for an orchestrate implement or fix call, or an agent to write a plan or proposal; it replaces that spawn with an Orca opencode agent.'
 ---
 When `orchestrate` names a subagent call for a moment below, launch an Orca agent instead: this text replaces that call, and the other steps of that skill stay.
 
