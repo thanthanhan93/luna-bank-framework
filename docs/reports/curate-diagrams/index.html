@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Curate: New Architecture & Design</title><style>
+body{font:15px/1.6 -apple-system,Segoe UI,Roboto,sans-serif;max-width:920px;margin:30px auto;padding:0 20px;background:#10141a;color:#e6e9ef}
+a{color:#5aa9ff;text-decoration:none}a:hover{text-decoration:underline}
+code{background:#26303c;padding:2px 6px;border-radius:4px;font-size:13px}
+.card{background:#1a212b;border:1px solid #44505f;border-radius:8px;padding:16px 20px;margin:16px 0}
+.badge{display:inline-block;background:#00b4d8;color:#fff;border-radius:12px;padding:2px 8px;font-weight:700;font-size:12px;margin-right:6px}
+h1,h2,h3{color:#fff;margin-top:24px}
+ul{padding-left:20px}li{margin:6px 0}
+table{border-collapse:collapse;width:100%;margin:12px 0}th,td{border:1px solid #44505f;padding:6px 10px;text-align:left;font-size:13px}th{background:#26303c}
+.tag-new{background:#0e5a40;color:#2dc653;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:700}
+.tag-rm{background:#5a1f26;color:#ff5d73;padding:2px 6px;border-radius:4px;font-size:11px;font-weight:700}
+</style></head><body>
+<h1>Curate: New Simplified Architecture</h1>
+<p style="font-size:16px;color:#9aa4b2">Interactive architecture diagrams &amp; component breakdown based on the settled decisions in <b>Wayfinder tickets 01 &ndash; 04</b> (branch <code>curate-simplify-map-1113</code>, 2026-11-13).</p>
+
+<div class="card" style="border-left:4px solid #00b4d8">
+  <h3 style="margin-top:0">The 4 Settled Wayfinder Decisions</h3>
+  <ul>
+    <li><span class="badge">01</span> <b>Log Eligibility</b>: No backlog item governs a log. Logs and stubs are eligible 4 hours after their own last write. Curated files move to <code>log/archive/</code> (read-only); the hash stamp is deleted.</li>
+    <li><span class="badge">02</span> <b>Independent Stubs</b>: No log-stub pairing. Each log and non-noise stub is its own unit. The <code>liveTr</code> transcript-liveness hold is deleted.</li>
+    <li><span class="badge">03</span> <b>Target Conflicts &amp; Concurrency</b>: Only 1 ready run at a time (<code>READY_CAP</code> removed). A changed target drops only that outcome; its source files return to <code>log/</code> to reprocess. No data loss.</li>
+    <li><span class="badge">04</span> <b>Check Ownership &amp; Refined Safety</b>: Source files stay in <code>log/</code> during run (missed edits accepted; optional <code>curating/</code> gitignored in bank). File moves use safe collision suffixes (<code>&lt;slug&gt;-1.md</code>). Repair handles syntax; Verify rejects duplicate draft targets and drafter fixes them on 1 retry (<code>mergeDraftTargets</code> deleted). Commit moves directly to <code>archive/</code> based on <code>apply.json</code> receipt. <code>stale.mjs</code>, <code>unitProblems</code>, and <code>blame()</code> regex deleted.</li>
+  </ul>
+</div>
+
+<h2>Architecture Diagrams</h2>
+<div class="card">
+  <ol style="font-size:15px;line-height:1.8">
+    <li><a href="overview.html"><b>System Overview</b></a> &mdash; Complete end-to-end flow, directory isolation lifecycle, and state machine.</li>
+    <li><a href="gate.html"><b>Gate &amp; Admission</b></a> &mdash; 7 sequential checks, single ready run invariant, and atomic lock.</li>
+    <li><a href="prep.html"><b>Prep &amp; File Lifecycle</b></a> &mdash; 4h age selection, independent units, and simplified file handling.</li>
+    <li><a href="driver.html"><b>Driver Pipeline</b></a> &mdash; Deterministic role progression, cost bounds ($5/call, $10/day), and single bounded retry.</li>
+    <li><a href="verify.html"><b>Repair &amp; Verification</b></a> &mdash; Code repair, independent per-role verify, error downgrades, and blame-free retries.</li>
+    <li><a href="stale-drop.html"><b>Conflict Resolution &amp; Rollback</b></a> &mdash; Elimination of <code>stale.mjs</code>, target-changed detection, and zero claim data loss (Policy 3B).</li>
+    <li><a href="apply-commit.html"><b>Apply &amp; Commit</b></a> &mdash; Interactive user review, authoritative receipt matching, and single atomic git commit.</li>
+    <li><a href="concurrency.html"><b>Concurrency Architecture</b></a> &mdash; Sequence diagram proving why ready run stacking is eliminated and how live edits are safely handled.</li>
+    <li><a href="evidence-timeline.html"><b>Historical Evidence Timeline</b></a> &mdash; Timeline of failed run <code>20261113-055127</code> ($5.94) explaining why every failure point is solved.</li>
+  </ol>
+</div>
+
+<h2>Deleted vs Added Components</h2>
+<div class="card">
+  <table>
+    <tr><th>Component / Concept</th><th>Status</th><th>What Replaced It</th></tr>
+    <tr><td><code>stale.mjs</code> (87 lines)</td><td><span class="tag-rm">DELETED</span></td><td>In-flight log edits accepted as missed ([04])</td></tr>
+    <tr><td><code>unitProblems</code> (verify, apply, commit)</td><td><span class="tag-rm">DELETED</span></td><td>No multi-stage in-flight modification checking ([04])</td></tr>
+    <tr><td><code>mergeDraftTargets</code> (in <code>repair.mjs</code>)</td><td><span class="tag-rm">DELETED</span></td><td>Verify catches duplicate targets; drafter fixes on retry ([04])</td></tr>
+    <tr><td><code>curated: &lt;run&gt; &lt;hash12&gt;</code> stamp</td><td><span class="tag-rm">DELETED</span></td><td>File presence in <code>log/archive/</code> defines curated state ([01])</td></tr>
+    <tr><td><code>pairUnits()</code> &amp; orphan tracking</td><td><span class="tag-rm">DELETED</span></td><td>Each file is an independent unit ([02])</td></tr>
+    <tr><td><code>liveTr</code> transcript hold</td><td><span class="tag-rm">DELETED</span></td><td>Replaced by 4h own-age rule ([02])</td></tr>
+    <tr><td><code>READY_CAP = 5</code></td><td><span class="tag-rm">DELETED</span></td><td>Strictly 1 ready run across all projects ([03])</td></tr>
+    <tr><td><code>blame()</code> regex</td><td><span class="tag-rm">DELETED</span></td><td>Writer and drafter verified independently ([04])</td></tr>
+    <tr><td>Dual format-retry &amp; verify respawn</td><td><span class="tag-rm">DELETED</span></td><td>Unified pipeline: code repair &rarr; verify &rarr; 1 retry ([04])</td></tr>
+    <tr><td><code>keepSrc</code> partial-drop exception</td><td><span class="tag-rm">DELETED</span></td><td>Policy 3B: dropped outcomes leave source files in <code>log/</code> ([03])</td></tr>
+    <tr><td>Summary &gt; 80 chars verify failure</td><td><span class="tag-rm">DOWNGRADED</span></td><td>Downgraded to warning; clean-rules formats later ([04])</td></tr>
+    <tr><td>False receipt verify failure</td><td><span class="tag-rm">DOWNGRADED</span></td><td>Logged as warning in <code>summary.txt</code> for audit ([04])</td></tr>
+    <tr><td>Collision suffix (<code>&lt;slug&gt;-1.md</code>)</td><td><span class="tag-new">NEW</span></td><td>Prevents overwriting files on archive or rollback ([04])</td></tr>
+    <tr><td>Gitignore <code>work/*/log/curating/</code></td><td><span class="tag-new">NEW</span></td><td>Prevents mid-run sync from committing in-flight files ([04])</td></tr>
+    <tr><td><code>work/&lt;p&gt;/log/archive/</code></td><td><span class="tag-new">NEW</span></td><td>Permanent read-only archive for curated logs ([01])</td></tr>
+    <tr><td>Authoritative <code>apply.json</code> routing</td><td><span class="tag-new">NEW</span></td><td>Commit archives files directly from receipt proof ([04])</td></tr>
+  </table>
+</div>
+
+<p style="color:#9aa4b2;font-size:13px">Generated by <code>build1.mjs</code> and <code>build2.mjs</code>. Standalone SVG &amp; responsive dark/light theme.</p>
+</body></html>
