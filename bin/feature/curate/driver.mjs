@@ -27,7 +27,7 @@ const slurp = (f, d) => { try { return readJson(f); } catch { return d; } };
 const why = r => r.timedOut ? 'timeout' : (r.error || r.stderr?.trim() || r.stdout?.trim() || `exit ${r.code}`).split('\n').filter(l => l.trim()).slice(0, 3).join(' | ');
 
 // Verify error lines about drafts go to the drafter; every other line to the writer; no attributable line -> both.
-const DRAFTER_LINE = /^(drafts\.json|draft |bad draft entry|duplicate draft target|claim (?!id )\S+ (not in |in more than one))|rules\//;
+const DRAFTER_LINE = /^(drafts\.json|draft |skill draft |bad draft entry|duplicate draft target|claim (?!id )\S+ (not in |in more than one))|rules\/|skills\//;
 export const blame = errs => {
   if (!errs.length) return { writer: true, drafter: true };
   return { writer: errs.some(l => !DRAFTER_LINE.test(l)), drafter: errs.some(l => DRAFTER_LINE.test(l)) };

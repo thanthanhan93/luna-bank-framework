@@ -165,6 +165,14 @@ test('driver: verify blame respawns only the blamed role', async () => {
   assert.match(w.roles.filter(r => r.role === 'writer')[1].prompt, /false receipt: new n1/);
 });
 
+test('driver: verify blame respawns drafter on skill draft error', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: "skill draft skills/demo/my-skill/SKILL.md: description missing\nverify failed\n" });
+  assert.equal(await w.run(), 0);
+  assert.equal(w.roles.filter(r => r.role === 'writer').length, 1);
+  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
+  assert.match(w.roles.filter(r => r.role === 'drafter')[1].prompt, /skill draft skills\/demo\/my-skill\/SKILL\.md: description missing/);
+});
+
 const jsonl = f => readFileSync(f, 'utf8').trim().split('\n').map(l => JSON.parse(l));
 
 test('driver: roles.jsonl has one line per role call, the respawned writer is attempt 2', async () => {
@@ -315,6 +323,7 @@ test('blame: draft error lines go to the drafter, everything else to the writer,
   assert.deepEqual(blame([]), { writer: true, drafter: true });
   assert.deepEqual(blame(['false receipt: new note-one but knowledge/demo/note-one.md not written during run']), { writer: true, drafter: false });
   assert.deepEqual(blame(['draft rules/p/r.md: quote missing', 'duplicate draft target rules/p/r.md', 'claim a:1:1 not in claims-lesson.json', 'drafts.json missing']), { writer: false, drafter: true });
+  assert.deepEqual(blame(['skill draft skills/demo/s/SKILL.md: description missing']), { writer: false, drafter: true });
   assert.deepEqual(blame(["claim id 'a:1:1' missing from writer manifest", 'draft rules/p/r.md: staged file missing']), { writer: true, drafter: true });
 });
 
