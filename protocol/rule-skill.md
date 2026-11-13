@@ -23,15 +23,13 @@ Skill only:
 - Do not restate the trigger: the `description` carries it.
 
 ## Description
-
-A skill's `description:` line routes: it carries the moment of use and nothing else. Good iff all hold:
-- Moment-first: the trigger opens the line ("Editing a CLAUDE.md", "The user asks about all open PRs"), never a topic noun phrase.
-- Cue-naming: when the moment has a cue — the user's own words, an error string, a literal token — the line names one.
-- Remedy-free: steps, commands, paths and reasons live in the body; a concrete value appears only as the cue itself.
-- Echo-free: the body never restates the line; the line may index the body's topics, never its steps or values; a one-line skill whose body only echoes moves its detail to the body.
-- Neighbour-separable: a case belonging to an adjacent skill fails this line's opening clause.
-- Bounded: one line, at most 250 characters; quote a line holding a colon.
-- Avoid: "how to", a topic label, restating what the `name` already says.
+A learned skill's `description:` holds the glossary's trigger line and index line. Good iff all hold:
+- Moment-first: the first clause answers "when?" with the situation the agent is in ("Editing a CLAUDE.md", "The user asks about all open PRs", "A failed eval", "Before merging a pipeline change", "Use when ..."), never "about what?" ("Compression checks for prompt files", "PR body template"), and does not restate the `name`.
+- Cue-naming: when `source:` or the body quotes the user's words, an error string or a literal token that marks the moment, the line names one ("Access Denied bigquery.jobs", "`/orchestrate auto`").
+- Remedy-free: the line holds no step, command, path, value or reason the body acts on; a "Use to <verb>" tail, a "<moment>: <do X>" tail and a "never X" tail are remedies.
+- Indexed: after the moment, the line names the body's topics as nouns; a body topic with its own trigger is named there or split per File boundaries.
+- Neighbour-separable: when a skill in the same scope, `global`, or `agent-skills/` fires on an overlapping moment, the line holds one exclusion sentence naming the case that does not fire it ("Not for questions or discussion").
+- Bounded: one quoted line within the glossary's Learned skill cap.
 
 ## File boundaries
 - One triggered behavior per file: one triggering situation, one observable outcome; every line serves it.
