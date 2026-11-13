@@ -30,7 +30,6 @@ A skill's `description:` line (at most 250 characters) carries the moment of use
 - Never the remedy: steps, commands and reasons live in the body; naming them in the description duplicates the body and spends the budget that triggering needs.
 - The body never restates the description: a one-line skill whose body only echoes the description moves its detail to the body, or loses the echo.
 - A concrete value appears in the description only when it is itself the trigger cue (an error string, a literal token), not something the procedure prints.
-- Name the user's own words or cue phrase when one exists ("whenever the user mentions dashboards"); a missed trigger kills the skill, a wrong one is dropped by the body.
 - Quote the line when it holds a colon: an unquoted `: ` parses as a nested mapping and the loader drops the skill.
 
 ## File boundaries
