@@ -88,21 +88,15 @@ function state() {
 const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f); return r === f && r.endsWith('.md') && KINDS.some(k => r.startsWith(join(BANK, k) + sep)) && lstatSync(r).isFile() ? r : null; } catch { return null; } };
 const taken = f => { try { lstatSync(f); return true; } catch { return false; } }; // unlike existsSync, true for a dangling symlink
 
-// Check card and context card data: sizes come from checkData; the card shows the scope of the server's cwd project, else global.
+// Check card and context card data: sizes come from checkData, one row per project; the UI picks the scope (its project filter), defaulting to the server's cwd project, else global.
 async function checkState() {
-  const { checkData } = await import('./check.mjs'), { bad, warn, sizes, shared } = checkData();
+  const { checkData } = await import('./check.mjs'), { bad, warn, sizes, shared } = checkData(true);
   return { bad, warn, sizes, shared, scope: sizes.find(z => z.scope === project(process.cwd()))?.scope ?? 'global' };
 }
-// Check card: bars for global + the shown scope only (checkData totals already skip switched-off blocks).
-async function checkView() {
-  const c = await checkState();
-  return { ...c, sizes: c.sizes.filter(z => z.scope === 'global' || z.scope === c.scope) };
-}
+// Context switch state: bank-wide (one off file for the whole bank); per-scope char counts come from the check sizes rows the UI already has.
 async function contextState() {
-  const { sizes, shared, scope } = await checkState(), z = sizes.find(r => r.scope === scope);
-  const chars = { rules: z.rules, works: z.works, index: z.index, skills: z.skills };
-  const subagent = { switchable: SUBAGENT_SWITCHABLE, off: SUBAGENT_SWITCHABLE.filter(n => offSet(BANK, 'subagent').has(n)), chars: { rules: chars.rules, skills: chars.skills } }; // the subagent group loads the same rules and skills text
-  return { switchable: SWITCHABLE, off: SWITCHABLE.filter(n => offSet(BANK).has(n)), subagent, chars, shared, scope };
+  const { shared } = await checkState();
+  return { switchable: SWITCHABLE, off: SWITCHABLE.filter(n => offSet(BANK).has(n)), subagent: { switchable: SUBAGENT_SWITCHABLE, off: SUBAGENT_SWITCHABLE.filter(n => offSet(BANK, 'subagent').has(n)) }, shared };
 }
 
 function restore(id, p) {
@@ -142,7 +136,7 @@ const server = createServer(async (req, res) => {
         const f = safe(q('p')); if (!f) return send(404, 'not found');
         move(f, join(trashDir(), String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${trashDir()}`); return send(204);
       }
-      case 'GET /api/check': return send(200, JSON.stringify(await checkView()), 'application/json');
+      case 'GET /api/check': return send(200, JSON.stringify(await checkState()), 'application/json');
       case 'GET /api/context': return send(200, JSON.stringify(await contextState()), 'application/json');
       case 'POST /api/context': {
         const n = q('name'), group = q('group') ?? 'main';

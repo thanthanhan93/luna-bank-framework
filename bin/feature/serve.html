@@ -1896,15 +1896,15 @@ const PARTS = [
 ];
 const partChars = (p, sh, z) => p.group === 'always' ? sh[p.src] : z.parts[p.key];
 const partDot = p => { const d = el('span', null, 'dot'); d.style.background = `var(${p.css})`; return d; };
-const scopeRow = c => c.sizes.find(r => r.scope === c.scope);
+const scopeRow = (c, scope) => c.sizes.find(r => r.scope === scope);
 const sumParts = (list, sh, z) => list.reduce((n, p) => n + partChars(p, sh, z), 0);
 
-function checkCard(c, x) {
-  const z = scopeRow(c), sh = c.shared;
+function checkCard(c, x, z, scope) {
   const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
+  const sh = c.shared;
   badges.append(hbadge(`${c.bad.length} error`, c.bad.length ? 'bad' : ''), hbadge(`${c.warn.length} warn`, c.warn.length ? 'warn' : ''));
   head.append(el('div', 'Bank check', 'dash-card-label'), badges);
-  card.append(head, el('div', `What the next session in ${c.scope} receives: ${fmt(z.session)} chars.`, 'hnote'));
+  card.append(head, el('div', `What the next session in ${scope} receives: ${fmt(z.session)} chars.`, 'hnote'));
   const stack = el('div', null, 'stack'), legend = el('div', null, 'legend');
   for (const p of PARTS) {
     const n = partChars(p, sh, z), off = p.group === 'switch' && x.off.includes(p.key);
@@ -1927,17 +1927,17 @@ function checkCard(c, x) {
   return card;
 }
 
-function contextCard(x, onChange, z) {
+function contextCard(x, onChange, z, scope) {
   const card = el('div', null, 'dash-card'), head = el('div', null, 'card-head'), badges = el('div', null, 'hbadges');
   const offN = x.off.length + x.subagent.off.length, sw = PARTS.filter(p => p.group === 'switch'), al = PARTS.filter(p => p.group === 'always');
-  badges.append(hbadge(x.scope), hbadge(`${offN} off`, offN ? 'warn' : ''));
+  badges.append(hbadge(scope), hbadge(`${offN} off`, offN ? 'warn' : ''));
   head.append(el('div', 'Session context', 'dash-card-label'), badges);
   const total = el('div', null, 'ctx-total'); total.append(el('strong', fmt(z.session)), ' chars next session');
   card.append(head, total);
   const grp = (title, n) => { const h = el('div', null, 'grp-head'); h.append(el('span', title), el('span', fmt(n), 'kv-val')); card.append(h); };
   grp('Always loaded (no switch)', sumParts(al, x.shared, z));
   for (const p of al) { const kv = el('div', null, 'kv'); kv.append(partDot(p), el('span', p.label, 'kv-key'), el('span', fmt(x.shared[p.src]), 'kv-val')); card.append(kv); }
-  grp(`Switchable (${x.scope})`, sumParts(sw, x.shared, z));
+  grp(`Switchable (${scope})`, sumParts(sw, x.shared, z));
   const toggle = (n, off, group) => { // group picks the file the click writes
     const t = el('button', null, 'toggle');
     t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', off ? 'false' : 'true'); t.setAttribute('aria-label', group === 'subagent' ? `subagent ${n}` : n);
@@ -1948,18 +1948,18 @@ function contextCard(x, onChange, z) {
     const p = sw.find(q => q.key === n), off = x.off.includes(n), row = el('div', null, 'sw-row' + (off ? ' off' : '')), nm = el('div', null, 'sw-name');
     nm.append(partDot(p), n);
     const info = el('div'); info.append(nm, el('div', CTX_SUB[n], 'sw-sub'));
-    row.append(toggle(n, off, 'main'), info, el('div', fmt(off ? x.chars[n] : z.parts[n]), 'sw-chars')); card.append(row);
+    row.append(toggle(n, off, 'main'), info, el('div', fmt(off ? z[n] : z.parts[n]), 'sw-chars')); card.append(row);
   }
   const subRow = el('div', null, 'sub-row');
   subRow.append(el('div', 'Subagents', 'sw-name sub-label'));
   for (const n of x.subagent.switchable) {
     const off = x.subagent.off.includes(n), s = el('span', null, 'sub-sw' + (off ? ' off' : ''));
-    s.append(toggle(n, off, 'subagent'), el('span', n, 'sw-name'), el('span', fmt(x.subagent.chars[n]), 'sw-chars'));
+    s.append(toggle(n, off, 'subagent'), el('span', n, 'sw-name'), el('span', fmt(z[n]), 'sw-chars'));
     subRow.append(s);
   }
   card.append(subRow, el('div', 'What a subagent gets at start: project rules, then project skills.', 'hnote'));
   const foot = el('div', null, 'ctx-foot');
-  foot.append(el('div', `Takes effect at the next session start, /clear or /compact. Applies to the whole bank, not one project. Scope shown: ${x.scope}.`, 'hnote'), el('div', 'Subagent switches apply at the next subagent start.', 'hnote'));
+  foot.append(el('div', `Takes effect at the next session start, /clear or /compact. Applies to the whole bank, not one project. Scope shown: ${scope}.`, 'hnote'), el('div', 'Subagent switches apply at the next subagent start.', 'hnote'));
   card.append(foot);
   return card;
 }
@@ -1967,7 +1967,9 @@ function contextCard(x, onChange, z) {
 // Health row: Check and Context cards; failures to load leave the dashboard without them.
 function healthRow() {
   const row = el('div', null, 'health');
-  const draw = (c, x) => { const z = scopeRow(c); row.replaceChildren(...(z ? [checkCard(c, x), contextCard(x, async nx => draw(await (await api('/api/check')).json(), nx), z)] : [])); };
+  // the project filter (#pj) picks the scope both cards show; an empty filter = the server's cwd project, else global
+  const selScope = c => { const pj = $('pj').value; return c.sizes.some(z => z.scope === pj) ? pj : c.scope; };
+  const draw = (c, x) => { const sc = selScope(c), z = scopeRow(c, sc); row.replaceChildren(...(z ? [checkCard(c, x, z, sc), contextCard(x, async nx => draw(await (await api('/api/check')).json(), nx), z, sc)] : [])); };
   Promise.all([api('/api/check'), api('/api/context')]).then(async ([a, b]) => { if (a.ok && b.ok) draw(await a.json(), await b.json()); }).catch(() => {});
   return row;
 }

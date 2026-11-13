@@ -136,23 +136,23 @@ export function pluginHookWarns(dir = join(cfg('paths.claude_config_dir') || joi
   if (!existsSync(join(e.installPath, 'hooks', 'hooks.json'))) return [`luna-bank plugin copy has no hooks: ${e.installPath} (fix: bank setup)`];
   return [];
 }
-// Scope rule shared by the lint and the fixture rerun: global plus the current project; outside a git repo there is no project to pick, so all scopes.
-function scopes() {
+// Scope rule shared by the lint and the fixture rerun: global plus the current project; outside a git repo there is no project to pick, so all scopes. allScopes lifts the current-project filter (the UI needs a size row per project).
+function scopes(allScopes = false) {
   const projects = new Set();
   for (const k of [...layerDirs(), WORK_DIR]) for (const p of dirs(join(BANK, k))) projects.add(p);
   projects.delete('global');
   const cur = project();
-  if (cur) for (const p of [...projects]) if (p !== cur) projects.delete(p);
+  if (cur && !allScopes) for (const p of [...projects]) if (p !== cur) projects.delete(p);
   return { projects, skillScopes: ['global', ...projects] };
 }
 export const guardsInScope = () => { const { skillScopes } = scopes(); return readGuards(BANK).filter(g => skillScopes.includes(g.scope)); };
-export function checkData() {
+export function checkData(allScopes = false) {
   const bad = [], warn = [], sizes = [], shared = {};
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
   if (!glossary()) bad.push('protocol/glossary.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
   bad.push(...checkRoleSections(ROLE_SECTIONS, FRAMEWORK_DIR));
-  const { projects, skillScopes } = scopes();
+  const { projects, skillScopes } = scopes(allScopes);
   for (const { dir: k, lint } of LAYERS.filter(l => l.lint)) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
     const rel = join(k, scope, f), p = load(join(BANK, rel));
     if (!p) { bad.push(`${rel}: unreadable`); continue; }
