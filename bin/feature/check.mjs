@@ -84,7 +84,12 @@ export function dispatcherAbsence(bank, guards, projects) {
     let missing = 0, latest = '', latestName = '';
     for (const p of projects) {
       if (g.scope !== 'global' && g.scope !== p) continue;
-      const have = [...names(signalDir(bank, p)), ...names(signalDir(bank, 'global'))];
+      const have = [
+        ...names(signalDir(bank, p)),
+        ...names(signalDir(bank, 'global')),
+        ...names(join(bank, 'work', p, 'guards')),
+        ...names(join(bank, 'work', 'global', 'guards')),
+      ];
       for (const f of mds(join(bank, 'work', p, 'log'))) {
         const id = sessionOf(load2(join(bank, 'work', p, 'log', f)));
         if (!id || logDate(f) < created) continue;

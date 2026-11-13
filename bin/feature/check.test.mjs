@@ -672,6 +672,7 @@ test('check ok with no guards dir', () => {
 const gtext = (o = {}) => ['---', 'id: g1', 'behaviour: b', 'fact: f', 'parent: bug', 'source: user order', `created: ${o.created ?? '2026-11-01'}`, `event: ${o.event ?? 'before-tool'}`, 'match-content: x', `effect: ${o.effect ?? 'block'}`, ...(o.cli ? [`cli: ${o.cli}`] : []), '---', 'body', ''].join('\n');
 const sess = (bank, p, name, id) => put(bank, `work/${p}/log/${name}.md`, `---\nsession: ${id}\ncwd: /x\n---\nDone: x\n`);
 const sig = (bank, p, date, sid8) => put(bank, `work/${p}/guards/${date}-${sid8}.jsonl`, '{"ts":"2026-11-02T10:00:00.000Z","guard":"g1","version":"0a1b2c3d","kind":"run"}\n');
+const sigCache = (bank, p, date, sid8) => put(bank, `.cache/guards/${p}/${date}-${sid8}.jsonl`, '{"ts":"2026-11-02T10:00:00.000Z","guard":"g1","version":"0a1b2c3d","kind":"run"}\n');
 const settings = (home, rel, obj) => put(home, rel, JSON.stringify(obj));
 const ABSENT = /^warn: guards\/global\/g1: no dispatcher record in 1 session\(s\) since 2026-11-01 \(latest abcd1234\)$/m;
 
@@ -700,6 +701,26 @@ test('check: a signal file under work/global counts for a session of a project',
   sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
   sig(bank, 'global', '2026-11-02', 'abcd1234');
   const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stdout, /no dispatcher record/);
+});
+
+test('check: a signal file under .cache/guards is recognized', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext());
+  sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
+  sigCache(bank, 'p', '2026-11-02', 'abcd1234');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.doesNotMatch(r.stdout, /no dispatcher record/);
+});
+
+test('check: a signal file under .cache/guards/global counts for a session of a project', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext());
+  sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
+  sigCache(bank, 'global', '2026-11-02', 'abcd1234');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
   assert.doesNotMatch(r.stdout, /no dispatcher record/);
 });
 
