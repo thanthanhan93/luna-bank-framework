@@ -18,8 +18,10 @@ import { check } from './check.mjs';
 const DRY = process.argv.slice(2).includes('--dry');
 let conflicts = 0;
 
-let realBank = '';
-try { if (existsSync(BANK)) realBank = realpathSync(BANK); } catch {}
+function getRealBank() {
+  try { if (existsSync(BANK)) return realpathSync(BANK); } catch {}
+  return '';
+}
 
 function replacePrefix(pathStr, prefix, replacement) {
   if (!pathStr || !prefix) return pathStr;
@@ -34,6 +36,7 @@ function replacePrefix(pathStr, prefix, replacement) {
 
 function shortPath(p) {
   if (!p || typeof p !== 'string') return p;
+  const realBank = getRealBank();
   if (realBank) {
     const s = replacePrefix(p, realBank, '<bank>');
     if (s !== p) return s;
@@ -53,35 +56,41 @@ function shortPath(p) {
   return p;
 }
 
+const useColor = Boolean(process.stdout.isTTY && !process.env.NO_COLOR && process.env.NODE_DISABLE_COLORS !== '1');
+const color = (fmt, txt) => (useColor ? styleText(fmt, txt) : txt);
+
+const STATUS_COLORS = {
+  ok: 'green',
+  updated: 'green',
+  created: 'cyan',
+  installed: 'cyan',
+  relinked: 'yellow',
+  preserved: 'yellow',
+  'would create': 'yellow',
+  'would relink': 'yellow',
+  'would run': 'yellow',
+  'would install': 'yellow',
+  conflict: 'red',
+  failed: 'red',
+};
+
 const colorStatus = st => {
-  switch (st) {
-    case 'ok': return styleText('green', st);
-    case 'created': return styleText('cyan', st);
-    case 'relinked': return styleText('yellow', st);
-    case 'updated': return styleText('green', st);
-    case 'conflict': return styleText('red', st);
-    case 'failed': return styleText('red', st);
-    case 'preserved': return styleText('green', st);
-    case 'installed': return styleText('cyan', st);
-    case 'would create':
-    case 'would relink':
-    case 'would run': return styleText('yellow', st);
-    default: return st;
-  }
+  const c = STATUS_COLORS[st];
+  return c ? color(c, st) : st;
 };
 
 let firstSection = true;
 const section = title => {
   if (!firstSection) console.log();
   firstSection = false;
-  console.log(styleText(['bold', 'cyan'], `[${title}]`));
+  console.log(color(['bold', 'cyan'], `[${title}]`));
 };
 
 const say = (st, p, t = '') => {
   const badge = colorStatus(st);
-  const sp = shortPath(p);
-  const stgt = t ? ' -> ' + shortPath(t) : '';
-  console.log(`${badge} ${sp}${stgt}`);
+  const shortP = shortPath(p);
+  const shortTarget = t ? ' -> ' + shortPath(t) : '';
+  console.log(`${badge} ${shortP}${shortTarget}`);
 };
 
 // Dangling symlink whose target lies under the framework skills dir: a link of an older layout, safe to replace.
@@ -131,7 +140,7 @@ if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').in
 section('Claude Code');
 const skills = new Map();
 for (const [n, d] of frameworkSkills()) {
-  if (skills.has(n)) { conflicts++; say('conflict', n, `${skills.get(n)} and ${d}: two framework skills share a name`); } else skills.set(n, d);
+  if (skills.has(n)) { conflicts++; say('conflict', n, `${shortPath(skills.get(n))} and ${shortPath(d)}: two framework skills share a name`); } else skills.set(n, d);
 }
 if (conflicts) process.exit(1);
 for (const [n, d] of skills) link(join(skillsHome(), n), d, true);
@@ -177,12 +186,14 @@ if (gp) {
 }
 
 // 10 dependency skills
-section('Dependencies');
 let depFailed = false;
 const depEnv = process.env.BANK_DEPENDENCY_FETCH;
+if (DRY || depEnv !== 'off') {
+  section('Dependencies');
+}
 if (DRY) {
   for (const dep of DEPENDENCY_SKILLS) {
-    console.log(`would install dependency skill ${dep.name}`);
+    console.log(`${colorStatus('would install')} dependency skill ${dep.name}`);
   }
 } else if (depEnv !== 'off') {
   const fetchOpts = {

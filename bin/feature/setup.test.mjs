@@ -263,7 +263,7 @@ test('setup output includes section groups and shorthand path tokens', () => {
   mkdirSync(join(home, '.config/opencode'), { recursive: true });
   mkdirSync(join(home, '.pi'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`);
-  const r = run(env, 'setup');
+  const r = run(env, 'setup', '--dry');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /\[Core & Bank\]/);
   assert.match(r.stdout, /\[Claude Code\]/);
@@ -271,7 +271,7 @@ test('setup output includes section groups and shorthand path tokens', () => {
   assert.match(r.stdout, /\[Pi\]/);
   assert.match(r.stdout, /\[Git Hooks\]/);
   assert.match(r.stdout, /\[Dependencies\]/);
-  assert.match(r.stdout, /created <bank>/);
+  assert.match(r.stdout, /would create <bank>/);
   assert.match(r.stdout, /~\/\.config\/luna-bank\/framework -> <repo>/);
   assert.match(r.stdout, /~\/\.config\/luna-bank\/bank -> <bank>/);
   assert.match(r.stdout, /~\/\.local\/bin\/bank -> <repo>\/bin\/bank\.mjs/);
