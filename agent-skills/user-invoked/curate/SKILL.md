@@ -52,7 +52,7 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
    `e`: take the user's text, edit the staged file under `<run dir>/rules/...` or `<run dir>/skills/...`, rerun `--show`, re-render that draft, ask y/n again.
    After all batches are answered, apply in one call: `bank curate apply --run <id> --yes <1,3,...>` for the approved drafts; append `--decline-reasons '{"<n>": "<user reason>"}'` (keys are the run's local numbers) for the drafts answered `n` (declining without a user reason exits 1); apply records the declines in `curate/decisions.jsonl`; append `--veto-notes <scope>/<slug>,...` for manifest notes the user vetoes (notes are staged in the run dir and promoted into the bank by apply; a vetoed note is discarded, never promoted).
    All drafts answered `n`: run `bank curate apply --run <id> --yes none --decline-reasons ...` (writes `apply.json`, applies nothing), then step 4. A run where the user approved nothing uses `--yes none`.
-   `DRAFTS 0`: go straight to `bank curate commit --run <id>` (step 4).
+   `DRAFTS 0`: run `bank curate apply --run <id> --yes none`, append `--veto-notes <scope>/<slug>,...` for notes the user vetoes, then continue to step 4.
    A declined skill draft needs the user's own reason like a rule draft; apply records it in `curate/decisions.jsonl`, and the next run's `decisions-skill.txt` carries it to the drafter.
 4. **Commit**: `bank curate commit --run <id>`.
    Marks logs curated, also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
@@ -63,5 +63,5 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 Applies when `bank curate ready` lists 2 or more runs.
 1. Run `bank curate apply --run <id> --show` for each listed run, oldest first; read each run's `DRAFTS <n>` line.
 2. Render one merged report with global draft numbers (global number -> run id and that run's local `n`), per the one-sitting exception in `references/report-format.md`; knowledge is shown, not asked; ask the user once, only for draft answers (`<#> y|n|e`), and only when some run has `DRAFTS` above 0.
-3. Ask the user first, in the Vietnamese report block. Apply and commit only after the user answers. Never commit a run before its report is shown and its draft answers are in. For each run in order, oldest first, never in parallel: apply (if drafts) and commit with that run's local numbers.
+3. Ask the user first, in the Vietnamese report block. Apply and commit only after the user answers. Never commit a run before its report is shown and its draft answers are in. For each run in order, oldest first, never in parallel: apply and commit with that run's local numbers; use `--yes none` when it has no drafts.
 4. The same note path in two runs: the older run wins. A later run that reports `exists` or `target-changed` was re-staged: tell the user that run's unit was re-staged.

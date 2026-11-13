@@ -276,6 +276,30 @@ test('commit: missing apply.json exit 1 when a draft is non-skip', () => {
   assert.match(r.stderr, /^bank: curate commit: missing apply\.json; run curate apply first$/m);
 });
 
+test('commit: staged run with no drafts requires apply', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  const units = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  units.staged = true;
+  writeFileSync(join(d, 'units.json'), JSON.stringify(units));
+  writeFileSync(join(d, 'drafts.json'), '[]');
+  const r = commitC(b, id);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /missing apply\.json/);
+});
+
+test('commit: refuses an undecided draft after partial apply', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/r1.md', quote: 'q1' }]));
+  writeFileSync(join(d, 'apply.json'), JSON.stringify({ applied: [], declined: [], vetoed: [] }));
+  const r = commitC(b, id);
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /undecided draft/);
+});
+
 test('commit: no apply.json needed when all skipped', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
