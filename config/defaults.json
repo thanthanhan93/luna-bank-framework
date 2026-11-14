@@ -32,8 +32,7 @@
   "log_fresh_ms": { "default": 2700000, "env": "BANK_LOG_FRESH_MS" },
   "transcript_fresh_ms": { "default": 3600000, "env": "BANK_TRANSCRIPT_FRESH_MS" },
   "sweep_days": { "default": 7, "env": "BANK_SWEEP_DAYS" },
-  "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" },
-  "curate_daily_cents": { "default": 1000, "env": "BANK_CURATE_DAILY_CENTS" }
+  "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" }
  },
  "paths": {
   "memory_bank": { "default": "", "env": "MEMORY_BANK" },
