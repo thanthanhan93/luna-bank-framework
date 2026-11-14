@@ -225,6 +225,8 @@ Env vars: every tunable threshold, timeout, time window and default path/host/mo
 
 ## Docs map
 
+Per component, where its goal, spec, ADRs, map and measures live: `docs/project-index.md`.
+
 | Folder | Holds | Naming |
 |---|---|---|
 | `docs/spec/memory/` | the bank spec: protocol, curator, adapters, eval | `<topic>.md` |
