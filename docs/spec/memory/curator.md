@@ -237,7 +237,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 
 - **Run by**: `bank curate inputs --run <id>` (`curate/inputs.mjs:19-49`), from the driver after grep.
 - **Input**: `curate/decisions.jsonl`, rules of `global` and the project, `claims-fact.json`, INDEX items, skill dirs.
-- **Accepts**: writes `rules.json` (`[{path, summary}]`), `index.txt` (INDEX rows for global, the project and every fact-claim scope), `decisions-rule.txt`, `decisions-note.txt`, `decisions-skill.txt` (ledger slice per layer, last 90 days), `skills.txt` (`<name> | <owner> | <path> | <first description line>`; owners `bank:<scope>` and `framework`, `system` excluded).
+- **Accepts**: writes `rules.json` (`[{path, summary}]`), `index.txt` (INDEX rows for global, the project and every fact-claim scope; each row carries the full summary, whitespace collapsed to one line, where the session INDEX clips a row at 80 chars), `decisions-rule.txt`, `decisions-note.txt`, `decisions-skill.txt` (ledger slice per layer, last 90 days), `skills.txt` (`<name> | <owner> | <path> | <first description line>`; owners `bank:<scope>` and `framework`, `system` excluded).
 - **Rejects and failures**:
 
 | Case | Check owner | What happens | State left and resume | Citation |

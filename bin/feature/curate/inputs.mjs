@@ -27,7 +27,7 @@ export function curateInputs(R, _ctx, opts = {}) {
   const facts = existsSync(factsPath) ? readJson(factsPath) : [];
   const scopes = [...new Set([R.project, 'global', ...facts.map(f => f.scope)].filter(Boolean))];
   const index = scopes.flatMap(scope => {
-    const items = indexItems(scope);
+    const items = indexItems(scope, Infinity); // the curate roles see the full summary; the session INDEX stays clipped
     return items.length ? [`## ${scope}`, ...items] : [];
   });
   writeFileSync(join(R.dir, 'index.txt'), index.length ? `${INDEX_HEADER}\n${index.join('\n')}\n` : '');
