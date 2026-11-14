@@ -6,7 +6,7 @@ File `knowledge/<scope>/<slug>.md`, scope per the glossary's Scope entry; one du
 
 ```
 ---
-source: <file path, no line | url | commit | user <YYYY-MM-DD> "<quote>">
+source: <file path, no line | url | commit | cmd <command>, <YYYY-MM-DD> | user <YYYY-MM-DD> "<quote>">
 created: YYYY-MM-DD
 summary: <one line, at most 80 chars; the INDEX shows it>
 invalid_at: YYYY-MM-DD          # only once the note is no longer true
