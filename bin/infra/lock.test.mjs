@@ -10,7 +10,7 @@ import { BG_ENV, isBg, bgEnv } from './util.mjs';
 const H = 36e5;
 const age = (c, ms) => { const t = (Date.now() - ms) / 1000; utimesSync(join(c, 'bg.lock'), t, t); };
 
-test('LOCK_STALE_MS is 2 h', () => assert.equal(LOCK_STALE_MS, 2 * H));
+test('LOCK_STALE_MS is 3 h', () => assert.equal(LOCK_STALE_MS, 3 * H));
 
 test('takeLock: second taker loses while held; release then retake works', () => {
   const c = tmp();
@@ -20,17 +20,17 @@ test('takeLock: second taker loses while held; release then retake works', () =>
   assert.equal(takeLock(c), true);
 });
 
-test('takeLock: stale lock (3 h) is reclaimed', () => {
+test('takeLock: stale lock (4 h) is reclaimed', () => {
   const c = tmp();
   assert.equal(takeLock(c), true);
-  age(c, 3 * H);
+  age(c, 4 * H);
   assert.equal(takeLock(c), true);
 });
 
 test('takeLock: two takers on one stale lock, exactly one wins; no stale dir is left behind', () => {
   const c = tmp();
   assert.equal(takeLock(c), true);
-  age(c, 3 * H);
+  age(c, 4 * H);
   const wins = [takeLock(c), takeLock(c)].filter(Boolean).length;
   assert.equal(wins, 1);
   assert.deepEqual(readdirSync(c).filter(f => f.startsWith('bg.lock.stale-')), []);

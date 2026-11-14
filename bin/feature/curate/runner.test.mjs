@@ -56,12 +56,14 @@ test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
   assert.ok(!allowed.some(x => x.startsWith('Write(') && x.includes(realpathSync(bank))));
 });
 
-test('runnerArgv: writer runs at effort low, other roles carry no --effort, prompt and --bare keep their slots', () => {
+test('runnerArgv: writer and extractor run at effort low, drafter carries no --effort, prompt and --bare keep their slots', () => {
   const w = runnerArgv({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'do it' });
   assert.equal(w[w.indexOf('--effort') + 1], 'low');
   assert.ok(w.includes('--effort'));
   assert.equal(w[1], 'do it'); assert.equal(w[2], '--bare');
-  assert.ok(!runnerArgv({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' }).includes('--effort'));
+  const e = runnerArgv({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' });
+  assert.equal(e[e.indexOf('--effort') + 1], 'low');
+  assert.ok(!runnerArgv({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p' }).includes('--effort'));
 });
 
 test('runnerArgv: only the drafter may Read framework skills; writes stay in the run dir', () => {
