@@ -106,7 +106,7 @@ export function resultText(stdout) {
 
 const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
 
-export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, spawnImpl = spawn }) {
+export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn }) {
   return new Promise(resolve => {
     let out = '', err = '', timedOut = false, done = false, timer;
     const t0 = Date.now();
@@ -126,7 +126,7 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
     c.on('error', e => fin({ ok: false, code: null, error: e.message }));
     c.on('close', code => {
       save();
-      if (timedOut) return fin({ ok: false, code, error: 'timeout' });
+      if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true }); // SIGKILL: no source reports the spend, so it is unknown, not 0
       const res = { ok: code === 0, code };
       const p = parseResult(out);
       // the stdout result entry holds the real reason (subtype); stderr carries only warnings
@@ -137,7 +137,7 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
         let reason = 'missing';
         try {
           const st = statSync(expectedOut);
-          if (st.mtimeMs < t0) {
+          if (fresh && st.mtimeMs < t0) { // fresh false: a retry may keep the valid output an earlier attempt wrote
             reason = 'stale';
             throw new Error();
           }

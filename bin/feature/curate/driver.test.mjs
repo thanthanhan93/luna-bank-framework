@@ -31,8 +31,8 @@ const world = (cfg = {}) => {
     }
     return out('');
   };
-  const runRoleImpl = async ({ role, prompt, runDir: rd, saveTo, out }) => {
-    roles.push({ role, prompt, saveTo, out });
+  const runRoleImpl = async ({ role, prompt, runDir: rd, saveTo, out, fresh }) => {
+    roles.push({ role, prompt, saveTo, out, fresh });
     const n = roles.filter(r => r.role === role).length;
     if (cfg.noOut?.(role, n)) return { ok: false, code: 0, output: true, error: `output ${out}: missing; result: r`, costUsd: 0.01 };
     if (cfg.role?.(role, n)) return cfg.role(role, n);
@@ -404,6 +404,13 @@ test('driver: verify crashing with no result fails the run at verify without the
   assert.deepEqual([w.status().step, w.status().error], ['verify', 'bank: curate verify: crashed']);
 });
 
+test('driver: a verify retry accepts the output file the first attempt left (no stale failure when only other files needed fixing)', async () => {
+  const w = world({ verifyCode: 1, verifyOut: vOut([], [D_ERR]) });
+  await w.run();
+  const dr = w.roles.filter(r => r.role === 'drafter');
+  assert.deepEqual(dr.map(r => r.fresh), [undefined, false]);
+});
+
 test('driver: drafter output failing twice stops at verify after one retry', async () => {
   const w = world({ noOut: r => r === 'drafter' });
   assert.equal(await w.run(), 1);
@@ -496,6 +503,38 @@ test('driver: writer and drafter timeouts are each retried once; a second timeou
   const s = w.status();
   assert.deepEqual([s.state, s.step, s.error], ['failed', 'draft', 'timeout']);
   assert.equal(s.costUsd, 0.62);
+});
+
+test('driver: a timed-out call is counted as unknown cost, never 0, in status.json, roles.jsonl and the ledger (W1)', async () => {
+  const w = world({ role: (role, n) => role === 'extractor' && n === 1 ? { ok: false, code: null, error: 'timeout', costUnknown: true } : null });
+  assert.equal(await w.run(), 0);
+  const s = w.status();
+  assert.deepEqual([s.costUsd, s.costUnknown], [0.03, 1]);
+  assert.deepEqual(readRunEnds(w.cacheDir).map(e => [e.state, e.costUsd, e.costUnknown]), [['ready', 0.03, 1]]);
+  const lines = readFileSync(join(w.runDir, 'roles.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+  assert.deepEqual(lines.map(l => [l.role, l.costUnknown === true]), [['extractor', true], ['extractor', false], ['writer', false], ['drafter', false]]);
+});
+
+test('driver: two timeouts of one role fail the run with both calls counted unknown (W1)', async () => {
+  const w = world({ role: role => role === 'extractor' ? { ok: false, code: null, error: 'timeout', costUnknown: true } : null });
+  assert.equal(await w.run(), 1);
+  assert.deepEqual([w.status().costUsd, w.status().costUnknown], [0, 2]);
+  assert.deepEqual(readRunEnds(w.cacheDir).map(e => [e.state, e.costUnknown]), [['failed', 2]]);
+});
+
+test('driver: a clean run records costUnknown 0 (W1)', async () => {
+  const w = world();
+  assert.equal(await w.run(), 0);
+  assert.equal(w.status().costUnknown, 0);
+  assert.equal(readRunEnds(w.cacheDir)[0].costUnknown, 0);
+});
+
+test('driver resume: unknown-cost calls of the failed run carry over (W1)', async () => {
+  const w = world();
+  failedRun(w, { roles: [R('extractor', 1, true), R('writer', 1, true), { role: 'drafter', attempt: 1, step: 'x', ok: false, costUnknown: true }] });
+  assert.equal(await w.run({ resume: '20260101-000000-demo' }), 0);
+  assert.equal(w.status().costUnknown, 1);
+  assert.equal(readRunEnds(w.cacheDir)[0].costUnknown, 0);
 });
 
 test('driver: extractor prompt lists the existing projects (knowledge/ and work/ folders, not global)', async () => {

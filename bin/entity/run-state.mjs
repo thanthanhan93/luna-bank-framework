@@ -124,7 +124,10 @@ export function pruneRuns(cacheDir, now = Date.now()) {
   }
 }
 
-// Run ledger: one line per run end `{run, project, state, step?, class?, costUsd, durationMs, manual?, at}`, in curateDir/runs.jsonl. costUsd is what that call spent (a resumed run's earlier cost sits on its earlier line), so a window sum is real spend.
+// Cost record: `costUsd` sums the known costs; `costUnknown` counts role calls whose cost no source reports (a timed-out call), so the total understates spend by those calls. A record without the field reads as 0 unknown.
+export const costText = (usd, unknown = 0) => `$${(usd ?? 0).toFixed(2)}${unknown > 0 ? ` + ${unknown} call${unknown === 1 ? '' : 's'} of unknown cost` : ''}`;
+
+// Run ledger: one line per run end `{run, project, state, step?, class?, costUsd, costUnknown, durationMs, manual?, at}`, in curateDir/runs.jsonl. costUsd is what that call spent (a resumed run's earlier cost sits on its earlier line), so a window sum is the known spend; costUnknown counts the calls whose spend is missing from it.
 export function appendRunEnd(cacheDir, entry) {
   appendFileSync(join(cacheDir, RUNS_LOG_FILE), JSON.stringify({ ...entry, at: Date.now() }) + '\n');
 }
