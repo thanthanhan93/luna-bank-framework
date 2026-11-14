@@ -1175,6 +1175,10 @@ test('verify: a user quote must occur in the cited log; a commit sha must exist 
   draft('user 2026-01-01 "fetch before branching"');
   r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 
+  put(b, `work/p/log/${logName}`, `${readFileSync(join(b, 'work/p/log', logName), 'utf8')}- saw it (user 2026-01-01 "does the line \\"(test: x)\\" stay?", global)\n`);
+  draft('user 2026-01-01 "does the line "(test: x)" stay?"');
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+
   const repo = tmp(); g(repo, 'init', '-q'); writeFileSync(join(repo, 'a'), 'x'); g(repo, 'add', '.'); g(repo, 'commit', '-q', '-m', 'init');
   const sha = g(repo, 'rev-parse', 'HEAD').trim();
   mkdirSync(join(b, 'knowledge/global'), { recursive: true });
