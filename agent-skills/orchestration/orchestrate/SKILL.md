@@ -16,9 +16,9 @@ Auto mode: the invoke is `/orchestrate auto` (the arg `auto`), never message wor
 Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules.
 First action of an auto run, before anything else: run Bash `echo auto-mode-on`, then read `references/auto.md` and follow it. The last action before the final report: run Bash `echo auto-mode-off`.
 
-## Entry gate (when you started this skill yourself)
+## Entry gate (self-started run or auto mode)
 
-Skip when the user typed `/orchestrate`.
+Skip when the user typed `/orchestrate` without the arg `auto`.
 Otherwise pass all four before any `bank` command, worktree or Agent call; on a fail, change nothing and answer the user's message normally:
 1. The prompt orders a change; a described wish is not an order.
 2. The change lands in this project's files and ends in a PR.
@@ -37,7 +37,7 @@ Set `model` and effort on every Agent call; band S/M/L/XL, model refs and effort
 
 ## Loop per request
 
-Choose the finish line from the user's requested outcome: an answer after the requested investigation, a decision after recording the choice and completing any file change it entails, or a concrete file change after verification, review and PR. Continue until that outcome is delivered.
+Finish line: a concrete file change after verification, review and PR; in auto mode also an answer or a decision (`references/auto.md` Idea phase). Continue until that outcome is delivered.
 Scope gate only on user request (explore/research/settle approach first): S-tier subagents gather facts (`file:line`), then step 1. Otherwise do what asked; ambiguity blocking progress: ask user (step 1).
 
 Flow summary:
@@ -139,7 +139,7 @@ Flow summary:
 - Every new test must have failed on assertion, not missing module or import, at code before call: judge by the red output the implementer pasted in its report (the Test section of `agents/implementer.md`); missing-module failure or no red evidence = vacuous, fix call.
 - `git stash` forbidden.
 - Subagents commit own call; you merge.
-- Red: fix call.
+- Red: fix call; a task needing more than 3 fix calls for its own tests and checks (step 5 review fixes excluded): stop and ask the user.
 - Green, with plan: append `Task <N>: done <sha>` to plan (parallel task: after its merge below); new session resumes at first task without that line.
 - Parallel batch done: merge each task branch into item's worktree, re-run these checks there, commit merge on green, then remove each task worktree whose `git status --porcelain` empty.
 - Merge conflict: fix call (back to 3) in item's worktree, brief holds both branches' intent and conflicting hunks.
