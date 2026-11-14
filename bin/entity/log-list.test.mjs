@@ -92,7 +92,7 @@ test('TRANSCRIPT_FRESH pin ignores env: it keeps the file default while cfg foll
   const logList = new URL('./log-list.mjs', import.meta.url).href, config = new URL('../infra/config.mjs', import.meta.url).href;
   const code = `Promise.all([import('${logList}'), import('${config}')]).then(([m, c]) => console.log(JSON.stringify([m.TRANSCRIPT_FRESH, c.cfg('windows.transcript_fresh_ms')])))`;
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, BANK_TRANSCRIPT_FRESH_MS: '300000' }, encoding: 'utf8' });
-  assert.equal(r.stdout, '[3600000,300000]\n', r.stderr);
+  assert.equal(r.stdout, '[7200000,300000]\n', r.stderr);
 });
 
 // BANK is pinned at import: count in a child process with MEMORY_BANK set.

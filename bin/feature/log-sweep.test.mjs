@@ -12,7 +12,7 @@ const H = 3600e3, NOW = Date.UTC(2026, 0, 2), T = Date.UTC(2026, 0, 1, 0, 10); /
 const withEnv = (name, value, fn) => { const old = process.env[name]; process.env[name] = value; try { return fn(); } finally { if (old === undefined) delete process.env[name]; else process.env[name] = old; } };
 
 test('log-list exports the sweep thresholds, log exports closedMs', () => {
-  assert.equal(logList.TRANSCRIPT_FRESH, 60 * 60 * 1000);
+  assert.equal(logList.TRANSCRIPT_FRESH, 2 * 60 * 60 * 1000);
   assert.equal(logList.CLOSED_TOLERANCE, 5000);
   assert.equal(log.closedMs('---\nclosed: 2026-01-01T00:10:00.000Z\n---\n'), T);
 });
@@ -20,12 +20,12 @@ test('log-list exports the sweep thresholds, log exports closedMs', () => {
 test('eligible: live window gates both clauses; closed compared with the last record timestamp, never mtime', () => {
   assert.equal(eligible(NOW - 10 * 60e3, T, null, NOW), false, 'live, no record');
   assert.equal(eligible(NOW - 10 * 60e3, T, { closedMs: T - H }, NOW), false, 'live, old record');
-  assert.equal(eligible(NOW - 2 * H, T, null, NOW), true, 'idle, no record');
-  assert.equal(eligible(NOW - 2 * H, T, { closedMs: T - H }, NOW), true, 'idle, closed before last record');
-  assert.equal(eligible(NOW - 2 * H, T, { closedMs: T - 1000 }, NOW), false, 'inside tolerance');
-  assert.equal(eligible(NOW - 2 * H, T, { closedMs: T }, NOW), false, 'closed at last record');
-  assert.equal(eligible(T + 30 * 60e3, T, { closedMs: T }, T + 3 * H), false, 'mtime 30 min after T (timestamp-less trailing line)');
-  assert.equal(eligible(NOW - 2 * H, 0, { closedMs: T }, NOW), false, 'no record timestamp');
+  assert.equal(eligible(NOW - 3 * H, T, null, NOW), true, 'idle, no record');
+  assert.equal(eligible(NOW - 3 * H, T, { closedMs: T - H }, NOW), true, 'idle, closed before last record');
+  assert.equal(eligible(NOW - 3 * H, T, { closedMs: T - 1000 }, NOW), false, 'inside tolerance');
+  assert.equal(eligible(NOW - 3 * H, T, { closedMs: T }, NOW), false, 'closed at last record');
+  assert.equal(eligible(T + 30 * 60e3, T, { closedMs: T }, T + 4 * H), false, 'mtime 30 min after T (timestamp-less trailing line)');
+  assert.equal(eligible(NOW - 3 * H, 0, { closedMs: T }, NOW), false, 'no record timestamp');
 });
 
 // ---- ledger, lock, sweep() ----
@@ -96,7 +96,7 @@ test('ledger: markSeen/readSeen roundtrip, last write wins, self-ignored cache, 
 // fake source: `items` are { session_id, mtimeMs, lastRecordTs }; records the `since` it was asked for
 const fakeSource = items => ({ SWEEP_EVENT: 'fake sweep', idOf: s => s.slice(0, 8), since: null, list(since) { this.since = since; return items.map(i => ({ transcript_path: `/t/${i.session_id}.jsonl`, cwd: '/w', ...i })); } });
 const mkWriter = (result = true) => { const calls = []; const w = input => { calls.push(JSON.parse(input)); if (result instanceof Error) throw result; return result; }; w.calls = calls; return w; };
-const NOW2 = Date.UTC(2026, 0, 10), IDLE = NOW2 - 2 * H;
+const NOW2 = Date.UTC(2026, 0, 10), IDLE = NOW2 - 3 * H;
 
 test('sweep: replays an idle unrecorded session through the writer as the sweep event; window is 7 days', () => {
   const b = tmp(), src = fakeSource([{ session_id: 'aaaa1111-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1000 }]), w = mkWriter();
@@ -111,7 +111,7 @@ test('sweep: live session and already-closed record are left alone', () => {
   stubFile(b, 'p', 'bbbb2222', new Date(IDLE - 1000).toISOString());
   const src = fakeSource([
     { session_id: 'live0000-x', mtimeMs: NOW2 - 5 * 60e3, lastRecordTs: NOW2 - 6 * 60e3 },
-    { session_id: 'bbbb2222-x', mtimeMs: NOW2 - 30 * 60e3 - H, lastRecordTs: IDLE - 1000 },
+    { session_id: 'bbbb2222-x', mtimeMs: NOW2 - 30 * 60e3 - 2 * H, lastRecordTs: IDLE - 1000 },
   ]);
   assert.deepEqual(sweep({ bank: b, now: NOW2, writer: w, sources: [src] }), { scanned: 0, wrote: 0, skipped: 0 });
   assert.equal(w.calls.length, 0);
@@ -154,8 +154,8 @@ test('sweep: lock - a fresh lock returns zeros without writing; a stale lock is 
 });
 
 test('eligible: BANK_TRANSCRIPT_FRESH_MS sets the idle gate', () => {
-  assert.equal(eligible(NOW - 2 * H, T, null, NOW), true);
-  withEnv('BANK_TRANSCRIPT_FRESH_MS', String(3 * H), () => assert.equal(eligible(NOW - 2 * H, T, null, NOW), false));
+  assert.equal(eligible(NOW - 3 * H, T, null, NOW), true);
+  withEnv('BANK_TRANSCRIPT_FRESH_MS', String(4 * H), () => assert.equal(eligible(NOW - 3 * H, T, null, NOW), false));
   withEnv('BANK_TRANSCRIPT_FRESH_MS', String(H / 2), () => assert.equal(eligible(NOW - 40 * 60e3, T, null, NOW), true));
 });
 

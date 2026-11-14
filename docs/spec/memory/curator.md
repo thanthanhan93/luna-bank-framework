@@ -11,8 +11,8 @@ Curate serves the goal in `docs/goals.md` section "curate": it turns session log
   An orphan stub is a signal that its log is missing.
   A session with two logs is a signal of possible lost information; no mechanism acts on it.
 - **Noise**: a stub marked noise (one turn, no tools, no bank writes, no signals; `bin/entity/stub.mjs:73-79`), or a unit whose extract sections hold no line other than headings and `- none`.
-- **Fresh**: a log or stub modified in the last 45 min (`windows.log_fresh_ms`) and not closed.
-  **Live transcript**: a stub not closed whose transcript (or, without one, the stub itself) was modified in the last hour (`windows.transcript_fresh_ms`).
+- **Fresh**: a log or stub modified in the last hour (`windows.log_fresh_ms`) and not closed.
+  **Live transcript**: a stub not closed whose transcript (or, without one, the stub itself) was modified in the last 2 h (`windows.transcript_fresh_ms`).
   **Closed**: frontmatter `closed: <timestamp>`; a stub with it is always closed; a log is closed while its mtime is at most `closed + 5s` (`bin/entity/log-list.mjs:22-34`).
 - **Settled log**: a readable non-stub log that is not fresh and not held by an open run (`log-list.mjs:37-46`).
 - **Staged run**: a run prepped with `--stage`; the driver always passes it (`bin/feature/curate/driver.mjs:59`).
