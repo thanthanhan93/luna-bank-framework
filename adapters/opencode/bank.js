@@ -50,7 +50,7 @@ const isErrorResult = e => Number.isFinite(e?.result?.metadata?.exit) && e.resul
 
 // opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
 async function setup(ctx) {
-  // Record sessions whose end hook never ran: detached `log-sweep --bg`, never awaited; a spawn failure does not stop setup. (opencode sessions are not swept: its source has no list().)
+  // Record sessions whose end hook never ran: detached `log-sweep --bg`, never awaited; a spawn failure does not stop setup. (opencode sessions are swept from opencode's own session store.)
   if (adapterMs() !== null) try {
     const c = spawn('node', [SCRIPT, 'log-sweep', '--bg'], { detached: true, stdio: 'ignore' });
     c.on('error', e => console.error('bank: log-sweep:', e.message));
@@ -59,7 +59,12 @@ async function setup(ctx) {
   // Per session: cwd, system text (computed once, like SessionStart).
   // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
   // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
-  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map(), verdicts = new Map(), subStarted = new Set(), bgStarted = new Set();
+  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map(), verdicts = new Map(), subStarted = new Set(), bgStarted = new Set(), stubbed = new Set();
+  // A guard's systemMessage goes into the session as a described synthetic message: plugin stderr reaches neither `opencode run` output nor the user (probed 2026-11-14, 2.2.6), and the plugin ctx has no toast API.
+  const tell = async (sid, text) => {
+    try { await ctx.session.synthetic({ sessionID: sid, text, description: 'bank guard', delivery: 'steer', resume: false }); }
+    catch (err) { console.error(text); console.error('bank: tell:', err.message); }
+  };
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
   const session = async sid => {
     let s = sessions.get(sid);
@@ -110,7 +115,7 @@ async function setup(ctx) {
       if (s.child && !subStarted.has(e.sessionID)) {
         subStarted.add(e.sessionID);
         const v = verdictOf(await bank(s.dir, { hook_event_name: 'SubagentStart', session_id: e.sessionID, cwd: s.dir, ...who(e.sessionID, s) }, 'guard', 'run', 'subagent-start', '--cli', 'opencode'));
-        if (v.systemMessage) console.error(v.systemMessage);
+        if (v.systemMessage) await tell(e.sessionID, v.systemMessage);
         if (v.context) e.system.push({ type: 'text', text: v.context });
       }
     } catch (err) { console.error('bank: guard:', err.message); }
@@ -125,7 +130,7 @@ async function setup(ctx) {
       dump('hook.prompt', { sessionID: e.sessionID, prompt: e.prompt });
       const s = await session(e.sessionID);
       const v = verdictOf(await bank(s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'));
-      if (v.systemMessage) console.error(v.systemMessage);
+      if (v.systemMessage) await tell(e.sessionID, v.systemMessage);
       if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }
       if (v.context) e.prompt.text = text + '\n\n' + v.context;
     } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
@@ -150,7 +155,7 @@ async function setup(ctx) {
       let d; try { d = JSON.parse(gitOut)?.hookSpecificOutput; } catch {}
       if (d?.permissionDecision === 'deny') { blocked = new Error(d.permissionDecisionReason ?? 'git-guard: denied'); throw blocked; }
       const v = verdictOf(guardOut);
-      if (v.systemMessage) console.error(v.systemMessage);
+      if (v.systemMessage) await tell(e.sessionID, v.systemMessage);
       if (v.kind !== 'block') return;
       verdicts.set(e.sessionID, { tool, resource: resourceOf(tool, input), ...v });
       blocked = new Error(v.text); throw blocked;
@@ -164,8 +169,9 @@ async function setup(ctx) {
       if (tool === 'Bash' && (typeof input.command !== 'string' || !input.command)) return;
       dump('hook.tool.execute.after', { tool: e.tool, sessionID: e.sessionID, input: e.input, status: e.status, result: e.result });
       const s = await session(e.sessionID), cwd = s.dir;
-      const v = verdictOf(await bank(cwd, { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), ...who(e.sessionID, s) }, 'guard', 'run', 'after-tool', '--cli', 'opencode'));
-      if (v.systemMessage) console.error(v.systemMessage);
+      const tool_response = e.result.content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
+      const v = verdictOf(await bank(cwd, { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), tool_response, ...who(e.sessionID, s) }, 'guard', 'run', 'after-tool', '--cli', 'opencode'));
+      if (v.systemMessage) await tell(e.sessionID, v.systemMessage);
       if (v.context) e.result.content.push({ type: 'text', text: v.context });
     } catch (err) { console.error('bank: guard:', err.message); }
   });
@@ -180,11 +186,13 @@ async function setup(ctx) {
   });
   // Log stub (pointer for the curator), fire and forget, at every turn end and compaction: log-stub reads the session export, so it removes the stub once a log
   // was written and refreshes signals. v2 has no session.idle; turn end = session.execution.succeeded. Not on session.deleted: its export fails, which would leave a pointer stub.
+  // Session end = location.shutdown (no sessionID; probed 2026-11-14 on 2.2.6: fires at `opencode run` exit, export still works there): an end event for every main session stubbed in this process, then `sync --bg`.
   const stub = async (sid, ev) => {
     if (adapterMs() === null) return;
     try {
       const s = await session(sid);
       if (s.child) return;
+      stubbed.add(sid);
       const c = spawn('node', [SCRIPT, 'log-stub'], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
       c.on('error', err => console.error('bank: log-stub:', err.message));
       c.stdin.on('error', () => {});
@@ -198,6 +206,22 @@ async function setup(ctx) {
     await stub(e.sessionID, 'opencode compaction');
   });
   // ponytail: assumes ctx.event.subscribe() is an async iterable (verified 2.0.26 by probe); the stream ends at shutdown.
+  const end = async () => {
+    const ids = [...stubbed]; stubbed.clear();
+    for (const sid of ids) await stub(sid, 'opencode SessionEnd');
+    if (adapterMs() === null) return;
+    try {
+      const c = spawn('node', [SCRIPT, 'sync', '--bg'], { detached: true, stdio: 'ignore' });
+      c.on('error', err => console.error('bank: sync:', err.message));
+      c.unref();
+    } catch (err) { console.error('bank: sync:', err.message); }
+  };
+  // Own subscription: the turn-end loop below awaits context-check, and the process exits soon after shutdown, so a queued shutdown event would be lost.
+  // Sessions are noted here, at receipt: the turn-end stub of the last turn may not have run yet when shutdown arrives (live run: 20 ms apart).
+  (async () => { for await (const e of ctx.event.subscribe()) {
+    if (e.type === 'session.execution.succeeded') stubbed.add(e.properties?.sessionID || e.data?.sessionID);
+    if (e.type === 'location.shutdown') { dump('event.location.shutdown', e); await end(); }
+  } })().catch(err => console.error('bank: events:', err.message));
   (async () => { for await (const e of ctx.event.subscribe()) {
     const sid = e.properties?.sessionID || e.data?.sessionID;
     if (!sid) continue;

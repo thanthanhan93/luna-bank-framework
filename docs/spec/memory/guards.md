@@ -59,6 +59,7 @@ Where a block reason lands is a CLI limit, not a parity gap.
 - after-tool inject skips failed calls on pi and opencode; opencode recognises failure on the shell tool only ([adapters](adapters.md)).
 - Claude Code auto-compact block is unverified; the smoke covers manual `/compact` only (`matrix.md:70-71`).
 - pi without a UI (`-p`) shows no failure notice; the signal still records the error (`adapters/pi/bank.ts:104`).
+- opencode shows the failure notice as a synthetic message in the session (`ctx.session.synthetic`, description `bank guard`); the plugin API has no toast, and plugin stderr reaches neither `opencode run` output nor the TUI (probed 2026-11-14 on 2.2.6, `adapters/opencode/bank.js:64-68`). The model also reads the message.
 - Unverified: a Claude Code subagent's hook input carries its own `session_id`; `!` commands fire `PreToolUse`.
 
 ## Steps
@@ -261,7 +262,6 @@ One line each: where, what the code does, what is intended, which "bank-memory" 
 - GD5 `bin/feature/guard-check.mjs:107,117-119`: fixture file names and `env` value types are not checked, unlike `protocol/guard.md:88`; intent: the lint enforces both (Followed).
 - GD6 `bin/feature/guard-dispatch.mjs:94-98`: when the dispatch deadline passes, the whole event fails open with no notice to the user, including blocks already decided, and the dispatcher-level failures (`timeout`, `crash`, `read-declarations`) go only to stderr and signals; intent: the user is told once per session that guards failed open (Followed: a required block silently does not hold).
 - GD7a `bin/feature/guard-limits.mjs:11-14`, `bin/feature/guard-dispatch.mjs:79`: the first-error marker is claimed before the reply is delivered, so a reply lost on the way consumes the notice; intent: a lost reply does not consume the user's one notice (Followed).
-- GD7b `adapters/opencode/bank.js:128,153,168`: opencode prints `systemMessage` only to the plugin's stderr, where no probe shows it reaches the user; intent: a guard's first failure in a session reaches the user on every CLI (Followed, Every platform).
 - GD8 `bin/feature/check.mjs:81-107`: absence covers before-tool guards only, and a session with no tool call, or one on a CLI that never routes guards, reads as a missing dispatcher; intent: the dispatcher writes one `dispatcher` heartbeat record per session even with no targeted guard, and absence reads that record on every event, so a dispatcher that cannot start is detected without false warnings (owner, U1) (Followed).
 - GD9 `bin/entity/guard.mjs:33`: a guard folder with no `GUARD.md` (a misnamed `guard.md` on a case-sensitive disk) is skipped silently by the dispatcher and by `bank check`; intent: `bank check` reports a guard folder it cannot read (Followed).
 

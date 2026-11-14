@@ -1,7 +1,7 @@
-// opencode session source for the log stub: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/feature/log-stub.mjs
+// opencode session source for the log stub: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/feature/log-stub.mjs, bin/feature/log-sweep.mjs
 import { readFileSync, rmSync, openSync, closeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { cfg } from '../infra/config.mjs';
 
@@ -37,4 +37,18 @@ export function applies(h, sid) { return !h.transcript_path && String(sid).start
 
 export function read(h, sid) {
   return { records: opencodeRecords(sid)?.map((o, i) => ({ ...o, _l: i + 1 })) ?? null, id8: sid.slice(-8), pointer: `opencode session export ${sid}`, signalEveryRun: true };
+}
+
+export const SWEEP_EVENT = 'opencode sweep'; // hook_event_name the sweep replays through the log stub writer (no transcript_path + ses_ id, so applies() matches)
+export const idOf = sid => String(sid).slice(-8); // stub filename id of a session
+
+// Top-level opencode sessions updated since sinceMs, newest first, read from opencode's own SQLite store (the `session` table; `opencode session list` covers the cwd project only).
+// node:sqlite is loaded here, not at import: log-stub imports this module on the adapter's spawn path. Never throws; a missing or unreadable store -> [].
+export function list(sinceMs, db = cfg('paths.opencode_db') || join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode', 'opencode.db')) {
+  let h;
+  try {
+    h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
+    return h.prepare('SELECT id, directory, time_updated FROM session WHERE parent_id IS NULL AND time_updated >= ? ORDER BY time_updated DESC').all(sinceMs)
+      .map(r => ({ session_id: r.id, cwd: r.directory, mtimeMs: r.time_updated, lastRecordTs: r.time_updated }));
+  } catch { return []; } finally { try { h?.close(); } catch { /* ignore */ } }
 }

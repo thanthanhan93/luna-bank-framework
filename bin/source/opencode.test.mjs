@@ -266,3 +266,31 @@ test('opencode turn end keeps a closed log closed and never stamps a log the ses
   assert.equal(statSync(mine).mtimeMs, closedAt, 'stamping a closed log keeps its mtime so it stays closed');
   assert.match(readFileSync(theirs, 'utf8'), /^session: ses_other00000000000000a$/m, 'a log the session only read keeps its own session');
 });
+
+test('opencode list(): top-level sessions updated since the window, from the opencode store; missing store -> []', async () => {
+  const { list } = await import('./opencode.mjs');
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = join(tmp(), 'opencode.db'), d = new DatabaseSync(db);
+  d.exec('CREATE TABLE session (id text PRIMARY KEY, parent_id text, directory text NOT NULL, time_updated integer NOT NULL)');
+  const ins = d.prepare('INSERT INTO session VALUES (?, ?, ?, ?)');
+  ins.run('ses_old0000000001', null, '/w/a', 100); ins.run('ses_new0000000002', null, '/w/b', 300); ins.run('ses_kid0000000003', 'ses_new0000000002', '/w/b', 400);
+  d.close();
+  assert.deepEqual(list(200, db), [{ session_id: 'ses_new0000000002', cwd: '/w/b', mtimeMs: 300, lastRecordTs: 300 }]);
+  assert.deepEqual(list(0, join(tmp(), 'missing.db')), []);
+});
+
+test('log-sweep CLI: an idle opencode session with no stub gets one, closed by the sweep', () => {
+  const bank = tmp(), repo = mkrepo('psw-oc'), fake = fakeOpencode(), db = join(tmp(), 'opencode.db'), sid = 'ses_sweep000000000001', old = Date.now() - 3 * 3600e3;
+  writeFileSync(fake.fixPath, JSON.stringify({ messages: [{ type: 'user', time: { created: old }, text: 'hello' }] }));
+  return import('node:sqlite').then(({ DatabaseSync }) => {
+    const d = new DatabaseSync(db);
+    d.exec('CREATE TABLE session (id text PRIMARY KEY, parent_id text, directory text NOT NULL, time_updated integer NOT NULL)');
+    d.prepare('INSERT INTO session VALUES (?, NULL, ?, ?)').run(sid, repo, old); d.close();
+    const r = fake.withPath(() => spawnSync(process.execPath, [SCRIPT, 'log-sweep'], { env: { ...process.env, HOME: tmp(), MEMORY_BANK: bank, BANK_OPENCODE_DB: db }, cwd: tmp(), encoding: 'utf8' }));
+    assert.equal(r.status, 0, r.stderr);
+    const dir = join(bank, 'work/psw-oc/log'), f = existsSync(dir) ? readdirSync(dir).filter(x => x.includes('-stub-')) : [];
+    assert.equal(f.length, 1);
+    const text = readFileSync(join(dir, f[0]), 'utf8');
+    assert.match(text, /opencode sweep/); assert.match(text, /^closed: /m); assert.match(text, new RegExp(`session: ${sid}`));
+  });
+});
