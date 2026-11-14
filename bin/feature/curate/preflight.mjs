@@ -1,4 +1,4 @@
-// Curate preflight: one 1-token call per router model a role uses, before prep, so a bad model name or key fails in seconds at no cost.
+// Curate preflight: one short streamed call per router model a role uses, shaped like the roles' own calls (claude CLI streams; a 9router combo answers 502 to a non-streamed or 1-token call even when its first model works, live probe 2026-11-14), before prep, so a bad model name or key fails in seconds at no cost.
 import { cfg } from '../../infra/config.mjs';
 import { ROLES, runnerEnv } from './runner.mjs';
 
@@ -15,7 +15,7 @@ export async function preflight({ env = process.env, fetchImpl = fetch } = {}) {
       const res = await fetchImpl(`${env.NINEROUTER_URL}/v1/messages`, {
         method: 'POST',
         headers: { 'x-api-key': env.NINEROUTER_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model, max_tokens: 1, messages: [{ role: 'user', content: 'hi' }] }),
+        body: JSON.stringify({ model, max_tokens: 16, stream: true, messages: [{ role: 'user', content: 'say ok' }] }),
         signal: AbortSignal.timeout(cfg('timeouts.curate_preflight_ms', env)),
       });
       if (!res.ok) {
