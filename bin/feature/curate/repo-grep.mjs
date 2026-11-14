@@ -4,14 +4,12 @@ import { existsSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { BANK } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { gitMs } from '../../infra/git.mjs';
-import { cwdOf } from '../../entity/log.mjs';
-import { STUB_MARK } from '../../entity/stub.mjs';
 import { overviewPath } from '../../entity/note.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 
+export const NO_REPO_PATH = 'no-repo-path';
 const FILE_LINE_RE = /[\w./-]+\.\w+:\d+/;
 const grepMs = () => cfg('timeouts.grep_ms');
 
@@ -35,9 +33,9 @@ function gitRoot(d) {
   }
 }
 
-// Resolve repo path from knowledge/<p>/overview.md or stub's cwd: line
-export function resolveRepoPath(project, claimLog) {
-  // 1. Try overview.md
+// Repo path of a project scope from its knowledge/<p>/overview.md ('' when it names none); `global` has no repo.
+export function resolveRepoPath(project) {
+  if (project === 'global') return '';
   const overviewFile = overviewPath(project);
   if (existsSync(overviewFile)) {
     try {
@@ -72,28 +70,6 @@ export function resolveRepoPath(project, claimLog) {
         }
       }
     } catch {}
-  }
-
-  // 2. If claim's log is a stub (contains -stub-), check cwd: line under work/<project>/log/<stub>
-  if (claimLog && claimLog.includes(STUB_MARK)) {
-    const stubFile = join(BANK, 'work', project, 'log', claimLog);
-    if (existsSync(stubFile)) {
-      try {
-        const text = readFileSync(stubFile, 'utf8');
-        const stubCwd = cwdOf(text);
-        if (stubCwd) {
-          // Strip a .worktrees/<branch> component so the path points at the main checkout root
-          const cwd = expandHome(stubCwd).replace(/\/\.worktrees\/[^/]+/, '');
-          try {
-            if (existsSync(cwd)) {
-              const root = gitRoot(cwd);
-              if (root) return root;
-              return cwd;
-            }
-          } catch {}
-        }
-      } catch {}
-    }
   }
 
   return '';
@@ -246,11 +222,13 @@ export async function repoGrep(R) {
   const out = [];
 
   for (const claim of claims) {
-    const repoPath = resolveRepoPath(claim.scope, claim.scope === R.project ? claim.log : null);
+    const repoPath = resolveRepoPath(claim.scope);
     if (!repoPath) {
+      // a project without a repo pointer is a gap verify reports; `global` has no repo by design
       out.push({
         ...claim,
         ungrepped: true,
+        ...(claim.scope === 'global' ? {} : { gap: NO_REPO_PATH }),
       });
       continue;
     }

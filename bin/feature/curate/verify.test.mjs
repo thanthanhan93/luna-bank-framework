@@ -1115,3 +1115,14 @@ test('verify: unstaged run ignores stage/knowledge files', () => {
   const r = verify(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
+
+test('verify: a project fact claim with no repo path is reported as a warn line and in summary.txt', () => {
+  const { b, id, d } = flow();
+  const facts = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8'));
+  writeFileSync(join(d, 'claims-fact-grepped.json'), JSON.stringify(facts.map(c => ({ ...c, ungrepped: true, gap: 'no-repo-path' }))));
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^warn: project p has no ## Repo path/m);
+  assert.match(readFileSync(join(d, 'summary.txt'), 'utf8'), /^warn: project p has no ## Repo path/m);
+});

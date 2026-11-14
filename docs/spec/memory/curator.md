@@ -225,7 +225,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 |---|---|---|---|---|
 | `claims-fact.json` missing | `repoGrep` | exit 1; run fails at `grep` | resume | `repo-grep.mjs:232-234` |
 | `global` claim (never grepped, by design); `rg` not installed | `repoGrep` | claim gets `ungrepped: true`, grep skipped; no repo evidence reaches the writer | none | `repo-grep.mjs:240-246,274-279` |
-| project claim with no repo (no `## Repo path`, no run-project stub `cwd:`) | `repoGrep` | claim gets `ungrepped: true`, grep skipped, nothing reported to the user; a fact the repo docs already hold can still be written as a note in `knowledge/<scope>/`; it should be reported (Open X4) | none | `repo-grep.mjs:240-246` |
+| project claim with no repo (overview has no `## Repo path`; stub `cwd:` is never used) | `repoGrep`, `verify` | claim gets `ungrepped: true, gap: no-repo-path`, grep skipped; `verify` prints one `warn: project <scope> has no ## Repo path ...` line per scope and keeps it in `summary.txt`; a fact the repo docs already hold can still be written as a note in `knowledge/<scope>/` | none | `repo-grep.mjs:repoGrep`, `verify.mjs:verify` |
 | one `rg` call fails (exit 2) or times out, or `git log` times out or fails inside a git repo | `runRipgrep` | claim gets `ungrepped: true`; keywords are passed as literal strings (`--`) | none | `repo-grep.mjs:runRipgrep` |
 | step over 300 s (`curate_cli_ms`) | driver | run fails at `grep` `timeout` | resume | `driver.mjs:221-224` |
 
@@ -434,7 +434,6 @@ One line each: `path:line`, what the code does, `intent:`, `(goal line)`.
 By design, counted as signals, not defects: orphan stub units, a session with two logs, files edited between prep and commit (C1-C3).
 
 - E5 `agent-skills/user-invoked/curate/agents/curate-extractor.md:39-40`: the extractor assigns `scope` from the text alone, with no list of existing projects; intent: it picks the scope from the existing projects plus `global` (Captured).
-- X4 `curate/repo-grep.mjs:77-91,240-246`: a project scope whose `knowledge/<scope>/overview.md` has no `## Repo path` falls back to the stub's `cwd:`, else is flagged `ungrepped` and not reported; intent: a project scope whose overview has no `## Repo path` is reported to the user as a gap and no repo is guessed from stub `cwd:`; `global` is never grepped by design (Survives).
 - V3 `curate/verify.mjs:224-229`: the claim-scope check runs for rule targets only; intent: a skill target's scope (project or `global`) is checked against its claims as for rules (Survives).
 - C1 `curate/archive.mjs:176`: archives resolved files with no check against prep, so lines added after prep (or before `--resume`) are archived unread; intent: by design, counted as a signal, not fixed (Captured).
 - C2 `curate/archive.mjs:200`, `bin/feature/log-stub.mjs:216,228`: a session that continues after its files were archived writes a new log at the old path holding only the new text, and `log-stub` looks only in `log/` so writes a fresh stub whose signals cover the whole session; the next run extracts those signals again; intent: by design, counted as a signal, not fixed (Cost per kept item).

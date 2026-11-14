@@ -8,6 +8,7 @@ import { BANK } from '../../infra/roots.mjs';
 import { readJson } from '../../infra/util.mjs';
 import { DRAFT_SKIPS, LAYER } from '../../entity/ledger.mjs';
 import { WRITES, validateReport } from './schema.mjs';
+import { NO_REPO_PATH } from './repo-grep.mjs';
 import { layerOf, setDraftFm } from './target.mjs';
 import {
   manifestProblem,
@@ -87,6 +88,9 @@ export function verify(R, ctx) {
   const inputClaims = existsSync(inputClaimsFile) ? readJson(inputClaimsFile) : [];
   const expectedClaimIds = new Set(inputClaims.map(c => c.id));
   const factScopes = new Map(inputClaims.map(c => [c.id, c.scope]));
+  for (const scope of new Set(inputClaims.filter(c => c.gap === NO_REPO_PATH).map(c => c.scope))) {
+    warns.push(`warn: project ${scope} has no ## Repo path in knowledge/${scope}/overview.md: its fact claims were not checked against a repo`);
+  }
 
   // Check writer reports schema and partition of claim ids
   const seenClaimIds = new Set();
