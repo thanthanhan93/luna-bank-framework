@@ -10,6 +10,8 @@ import { SECRETS } from '../infra/secrets.mjs';
 import { today } from '../infra/time.mjs';
 
 const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRETS) if (re.test(l)) return name; }; // first pattern name hit, never the match
+// Name of the first secret pattern in bank file `rel`, else undefined. snapshotBank holds back such a file; curate commit keeps its sources in log/.
+export const secretOf = rel => { try { return secretIn(readFileSync(join(BANK, rel), 'utf8')); } catch {} }; // unreadable = deleted file: let through, committed as deletion
 const firstLine = r => (r.stderr || r.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'failed';
 
 export async function snapshotBank(msgFile = '') {
@@ -65,7 +67,7 @@ export async function snapshotBank(msgFile = '') {
     if (/[RC]/.test(ents[i].slice(0, 2))) paths.push(ents[++i]); // rename/copy: next entry is the source path
   }
   const held = paths.filter(f => {
-    let name; try { name = secretIn(readFileSync(join(BANK, f), 'utf8')); } catch {} // unreadable = deleted file: let through, committed as deletion
+    const name = secretOf(f);
     if (name) messages.push({ level: 'warn', text: `bank sync: held back ${f} (possible secret ${name})` });
     return !!name;
   });
@@ -84,24 +86,26 @@ export async function snapshotBank(msgFile = '') {
   return { code: 0, stop: false, committed, held, messages };
 }
 
+// Returns { code, unpushed }: unpushed is the failure line when local commits stay unpushed, '' otherwise (pushed, up to date, no remote).
 export async function syncBank(msgFile = '') {
   const snapRes = await snapshotBank(msgFile);
   for (const m of snapRes.messages) console[m.level](m.text);
-  if (snapRes.stop) return snapRes.code;
+  if (snapRes.stop) return { code: snapRes.code, unpushed: '' };
+  const fail = line => { console.error(`bank sync: ${line}`); return { code: 0, unpushed: line }; };
+  const ok = { code: 0, unpushed: '' };
 
   const env = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
   const runGit = args => spawnSync('git', args, { cwd: BANK, env, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
   const branchRes = runGit(['symbolic-ref', '--short', '-q', 'HEAD']);
   const branch = branchRes.stdout.trim();
   if (branchRes.status !== 0 || !branch) {
-    console.error('bank sync: cannot determine current branch, push skipped');
-    return 0;
+    return fail('cannot determine current branch, push skipped');
   }
 
   const remoteRes = runGit(['remote', 'get-url', 'origin']);
   if (remoteRes.status !== 0 || !remoteRes.stdout.trim()) {
     console.log('bank sync: no remote, push skipped');
-    return 0;
+    return ok;
   }
 
   const fetchRes = runGit(['fetch', '-q', 'origin', branch]);
@@ -109,37 +113,28 @@ export async function syncBank(msgFile = '') {
     const heads = runGit(['ls-remote', '--heads', 'origin', branch]); // contact ok but no ref: fresh empty remote, first push creates the branch
     if (heads.status === 0 && !heads.stdout.trim()) {
       const firstRes = runGit(['push', '-u', 'origin', branch]);
-      if (firstRes.status !== 0) {
-        console.error(`bank sync: ${firstLine(firstRes)}`);
-        return 0;
-      }
+      if (firstRes.status !== 0) return fail(firstLine(firstRes));
       console.log(`bank sync: pulled 0, pushed ${parseInt(runGit(['rev-list', '--count', 'HEAD']).stdout.trim(), 10) || 0}`);
-      return 0;
+      return ok;
     }
-    const errLine = (fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed';
-    console.error(`bank sync: ${errLine}`);
-    return 0;
+    return fail((fetchRes.stderr || fetchRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'fetch failed');
   }
 
   const pulledRes = runGit(['rev-list', '--count', `HEAD..origin/${branch}`]);
   if (pulledRes.status !== 0) {
-    const errLine = (pulledRes.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'rev-list failed';
-    console.error(`bank sync: ${errLine}`);
-    return 0;
+    return fail((pulledRes.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'rev-list failed');
   }
   const pulled = parseInt(pulledRes.stdout.trim(), 10) || 0;
 
   const pushedRes = runGit(['rev-list', '--count', `origin/${branch}..HEAD`]);
   if (pushedRes.status !== 0) {
-    const errLine = (pushedRes.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'rev-list failed';
-    console.error(`bank sync: ${errLine}`);
-    return 0;
+    return fail((pushedRes.stderr || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'rev-list failed');
   }
   let pushed = parseInt(pushedRes.stdout.trim(), 10) || 0;
 
   if (pulled === 0 && pushed === 0) {
     console.log('bank sync: up to date');
-    return 0;
+    return ok;
   }
 
   if (pulled > 0) {
@@ -150,17 +145,14 @@ export async function syncBank(msgFile = '') {
       runGit(['rebase', '--abort']);
       const errLine = (rebaseRes.stderr || rebaseRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0];
       const blocking = files.length ? [] : (rebaseRes.stderr || '').split(/\r?\n/).filter(l => l.startsWith('\t')).map(s => s.trim()).filter(Boolean); // untracked paths git would overwrite
-      if (blocking.length) { console.error(`bank sync: untracked files block rebase: ${blocking.join(', ')} (move or remove them)`); return 0; }
-      const detail = files.length ? `conflict in ${files.join(', ')}, aborted (resolve by hand)` : (errLine || 'conflict, aborted (resolve by hand)');
-      console.error(`bank sync: ${detail}`);
-      return 0;
+      if (blocking.length) return fail(`untracked files block rebase: ${blocking.join(', ')} (move or remove them)`);
+      return fail(files.length ? `conflict in ${files.join(', ')}, aborted (resolve by hand)` : (errLine || 'conflict, aborted (resolve by hand)'));
     }
     const unmerged = runGit(['diff', '--name-only', '--diff-filter=U']).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
     if (unmerged.length) { // rebase ok, autostash apply conflicted: git keeps the entry, exits 0
       const short = `${rebaseRes.stdout}\n${rebaseRes.stderr}`.match(/Created autostash: ([0-9a-f]+)/)?.[1];
       const sha = short ? runGit(['rev-parse', '--verify', `${short}^{commit}`]).stdout.trim() : '';
-      console.error(`bank sync: autostash conflict in ${unmerged.join(', ')}; rebased locally, not pushed; changes kept in stash ${sha ? `${sha} (resolve by hand, restore with git stash apply ${sha}; do not drop it)` : '(unknown, see git stash list) (resolve by hand)'}`);
-      return 0;
+      return fail(`autostash conflict in ${unmerged.join(', ')}; rebased locally, not pushed; changes kept in stash ${sha ? `${sha} (resolve by hand, restore with git stash apply ${sha}; do not drop it)` : '(unknown, see git stash list) (resolve by hand)'}`);
     }
   }
 
@@ -170,12 +162,10 @@ export async function syncBank(msgFile = '') {
   if (pushed > 0) {
     const pushRes = runGit(['push', 'origin', branch]);
     if (pushRes.status !== 0) {
-      const errLine = (pushRes.stderr || pushRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'push failed';
-      console.error(`bank sync: ${errLine}`);
-      return 0;
+      return fail((pushRes.stderr || pushRes.error?.message || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'push failed');
     }
   }
 
   console.log(`bank sync: pulled ${pulled}, pushed ${pushed}`);
-  return 0;
+  return ok;
 }

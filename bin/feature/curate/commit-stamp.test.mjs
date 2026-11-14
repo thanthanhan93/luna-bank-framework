@@ -214,3 +214,27 @@ test('commit: outcome none and approved rules line', () => {
   assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:note-one, rules:ok\\.md\\(approved\\)$`, 'm'));
 });
 
+
+test('C5: a rejected push still writes committed.txt and tells the user the commit is not pushed', () => {
+  const { b, id, d } = flow();
+  const origin = join(b, '..', `${id}-origin.git`);
+  g(b, 'init', '-q', '--bare', origin); g(b, 'remote', 'add', 'origin', origin);
+  g(b, 'push', '-q', '-u', 'origin', g(b, 'symbolic-ref', '--short', 'HEAD').trim());
+  writeFileSync(join(origin, 'hooks', 'pre-receive'), '#!/bin/sh\necho "rejected by test" >&2\nexit 1\n', { mode: 0o755 });
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const sha = readFileSync(join(d, 'committed.txt'), 'utf8').trim();
+  assert.match(r.stderr, new RegExp(`^bank: curate commit: ${sha} not pushed: `, 'm'));
+});
+
+test('C5: a note held back as a possible secret keeps its source log in log/', () => {
+  const { b, id, d, A, B } = flow();
+  put(b, 'knowledge/p/note-one.md', KN() + `token ghp_${'a'.repeat(36)}\n`, 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stderr, /held back knowledge\/p\/note-one\.md/);
+  assert.ok(existsSync(join(b, 'work/p/log', A)), 'source of the held note stays in log/');
+  assert.ok(!existsSync(join(b, 'work/p/log/archive', A)));
+  assert.ok(existsSync(join(b, 'work/p/log/archive', B)), 'a source with no held outcome is archived');
+});

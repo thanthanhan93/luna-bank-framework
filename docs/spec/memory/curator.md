@@ -356,8 +356,8 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | receipt names a missing archive file; rename or link fails (also: no hard links, Open C4) | `archiveOne` | exit 1 `archive cannot safely move|publish <file>` | ledger written; file may sit as `archive/.<run>.<file>.moving`; rerun resumes | `archive.mjs:192-195,199-211` |
 | `bank sync` returns non-zero (not a repo, detached HEAD, unreadable message) | `commit` | exit 1 `bank sync failed; rerun curate commit` | ledger and archive done; rerun | `commit.mjs:140-143`, `bin/feature/sync.mjs:14-48` |
 | sync exits 0 without a commit holding `run: <id>` (index.lock, hook, identity, unresolved conflict, merge in progress, every file held back) | `commit` | exit 1 `no commit with run: <id>`; no `committed.txt` | rerun | `commit.mjs:144-150`, `sync.mjs:49-58` |
-| a file matching a secret pattern | `bank sync` | `bank sync: held back <f> (possible secret <name>)`; file left out of the commit | the run still commits and archives its sources (Open C5) | `sync.mjs:61-73` |
-| rebase or push fails after the commit | `bank sync` | one stderr line, exit 0, no retry | `committed.txt` names an unpushed commit; a later `bank sync` pushes | `sync.mjs:113-175` |
+| a file matching a secret pattern | `bank sync` | `bank sync: held back <f> (possible secret <name>)`; file left out of the commit | the run still commits; sources of an outcome whose written file is held stay in `log/` | `sync.mjs:12-14,69-72`, `commit.mjs:117-122`, `archive.mjs:154-157` |
+| rebase or push fails after the commit | `bank sync` | one stderr line, exit 0, no retry; commit then prints `bank: curate commit: <sha> not pushed: <line>; run bank sync to push` | `committed.txt` names the local commit; a later `bank sync` pushes | `sync.mjs:92-170`, `commit.mjs:145-161` |
 
 - **Done when**: one `curate:` commit holds `run: <id>`, resolved source files are in `log/archive/`, the run is `reviewed`.
 - **Not checked**: unit files changed since prep (Open C1); writes to a unit file during or after archive (Open C2, C3).
@@ -459,7 +459,6 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - G9 `curate/drive.mjs:141-142`, `curate/driver.mjs:51-55`: after a preflight or prep failure `drive` points to `bg.log`, but the reason is only in the `-prepfail` dir; intent: `drive` prints the failure reason or the path that holds it (Reliable).
 - N1 `curate/bg.mjs:59,117-120`: a failed skip-notice write is ignored, and refusals other than `unreviewed` keep an earlier notice, so the user may see a stale reason for up to 24 h; intent: the skip notice shows the latest refusal reason or none (Reliable).
 - C4 `curate/archive.mjs:207-210`: archive has no fallback without hard links (unlike `curate/publish.mjs:33-38`); commit fails on every rerun after the ledger and rules were written; intent: archive completes on a file system without hard links (Reliable).
-- C5 `bin/feature/sync.mjs:113-175`, `curate/commit.mjs:118`: push and rebase failures return 0, so `committed.txt` names an unpushed commit; a file held back as a secret leaves the commit while its sources are archived; intent: commit reports an unpushed commit to the user, and a source whose outcome was held back from the commit stays in `log/` (Reliable).
 
 ### Undecided
 
