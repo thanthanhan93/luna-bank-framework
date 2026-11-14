@@ -1,7 +1,7 @@
 // curate prep: group fresh session logs and stubs into batches and write run manifests.
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { unitHash, parse } from '../../infra/frontmatter.mjs';
+import { parse } from '../../infra/frontmatter.mjs';
 import { isCuratedText, sessionOf } from '../../entity/log.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { project } from '../../infra/git.mjs';
@@ -100,7 +100,7 @@ export function prep(ctx) {
       if (!last || size + t.length > budget || (batch && last.length >= batch)) { batches.push([i]); size = t.length; }
       else { last.push(i); size += t.length; }
     });
-    // --one-batch: a background run takes only the oldest units that fit one batch; the rest stay out of `files`, so they stay uncurated
+    // --one-batch: a background run takes only the oldest units that fit one batch; the rest stay out of the run, so they stay uncurated
     let left = 0;
     if (o['one-batch'] && batches.length) {
       const n = batches[0].length;
@@ -110,11 +110,8 @@ export function prep(ctx) {
       batches.splice(1);
     }
     mkdirSync(rdir, { recursive: true });
-    const files = Object.fromEntries(
-      [...keep.flatMap(u => [u.log, u.stub].filter(Boolean)), ...noise].map(f => [f, unitHash(readFileSync(join(dir, f), 'utf8'))])
-    );
     const startCommit = ctx.git('rev-parse', 'HEAD').trim();
-    writeUnits(BANK, run, { project: p, batch, budget, batches, units: keep, noise, files, started, startCommit, staged });
+    writeUnits(BANK, run, { project: p, batch, budget, batches, units: keep, noise, started, startCommit, staged });
     if (staged) writeStatus(rdir, { state: STATES.running, project: p, ...(o.manual ? { manual: true } : {}) });
     batches.forEach((idx, k) => writeFileSync(join(rdir, `batch-${k + 1}.prompt.md`), idx.map(i => texts[i]).join('\n')));
     if (o.json) console.log(JSON.stringify({ run, dir: rdir, units: keep.length, batches: batches.length }));

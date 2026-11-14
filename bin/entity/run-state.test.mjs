@@ -11,7 +11,7 @@ const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
   const d = join(cache, id);
   mkdirSync(d, { recursive: true });
-  if (units) writeJson(join(d, 'units.json'), { project, files: { 'a.md': 'h' } });
+  if (units) writeJson(join(d, 'units.json'), { project, units: [{ log: 'a.md', stub: null }], noise: [] });
   if (status) writeJson(join(d, 'status.json'), { project, ...status });
   if (committed) writeFileSync(join(d, 'committed.txt'), 'x');
   return d;

@@ -18,7 +18,7 @@ const reset = () => rmSync(cache, { recursive: true, force: true });
 const mkRun = (id, project, state, extra = {}) => {
   const d = join(cache, id);
   mkdirSync(d, { recursive: true });
-  writeFileSync(join(d, 'units.json'), JSON.stringify({ project, files: {} }));
+  writeFileSync(join(d, 'units.json'), JSON.stringify({ project, units: [], noise: [] }));
   writeFileSync(join(d, 'status.json'), JSON.stringify({ state, project, at: Date.now(), ...extra }));
 };
 // fake detached child: records argv/options; `onSpawn` may create runs; exits with `exit` when set

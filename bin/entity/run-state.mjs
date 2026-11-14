@@ -4,7 +4,7 @@ import { existsSync, readdirSync, rmSync, appendFileSync, readFileSync } from 'n
 import { join } from 'node:path';
 import { readJson, writeJson } from '../infra/util.mjs';
 import { LOCK_STALE_MS } from '../infra/lock.mjs';
-import { unitsFile } from './run.mjs';
+import { unitsFile, sourceFiles } from './run.mjs';
 import { RUNS_LOG_FILE } from './cache.mjs';
 
 export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
@@ -51,7 +51,7 @@ export function openRuns(cacheDir, now = Date.now()) {
     if (state !== STATES.running && state !== STATES.ready) continue;
     let u;
     try { u = readJson(unitsFile(dir)); } catch { continue; }
-    out.push({ run, dir, project: u.project, state, manual: !!readStatus(dir)?.manual, files: Object.keys(u.files || {}) });
+    out.push({ run, dir, project: u.project, state, manual: !!readStatus(dir)?.manual, files: sourceFiles(u) });
   }
   return out;
 }

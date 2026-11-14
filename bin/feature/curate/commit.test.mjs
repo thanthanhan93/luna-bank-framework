@@ -28,23 +28,16 @@ const ready = () => { const x = flow(); put(x.b, 'knowledge/p/note-one.md', KN()
 
 const LF = f => `work/p/log/${f}`;
 
-test('unit log deleted during the run: verify and commit exit 1, nothing staged/committed', () => {
-  const { b, id, A } = ready();
-  rmSync(join(b, LF(A))); g(b, 'add', '-A', LF(A)); g(b, 'reset', '-q');
-  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, new RegExp(`unit file missing: ${LF(A).replace(/\./g, '\\.')}`)); assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
-  const y = ready(); assert.equal(verify(y.b, y.id).status, 0);
-  rmSync(join(y.b, LF(y.B))); const head = g(y.b, 'rev-parse', 'HEAD');
-  r = commitC(y.b, y.id); assert.equal(r.status, 1); assert.match(r.stderr, /unit file missing/); assert.equal(g(y.b, 'rev-parse', 'HEAD'), head);
-});
-
-test('unit log edited during the run: verify and commit exit 1; curated: line itself is ignored', () => {
-  const { b, id, A } = ready();
-  writeFileSync(join(b, LF(A)), readFileSync(join(b, LF(A)), 'utf8') + 'edited\n');
-  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /unit file edited during run: work\/p\/log\/2026-01-01-0100-a\.md/);
-  const y = ready(); assert.equal(verify(y.b, y.id).status, 0);
-  writeFileSync(join(y.b, LF(y.B)), readFileSync(join(y.b, LF(y.B)), 'utf8') + 'edited\n');
-  r = commitC(y.b, y.id); assert.equal(r.status, 1); assert.match(r.stderr, /unit file edited during run/); assert.equal(g(y.b, 'status', '--porcelain').includes('curated'), false);
-  const z = ready(); assert.equal(verify(z.b, z.id).status, 0); assert.equal(commitC(z.b, z.id).status, 0); // commit adds curated: and still passes
+test('unit log deleted or edited during the run: verify and commit still pass, the curated: line is added', () => {
+  const x = ready();
+  rmSync(join(x.b, LF(x.A)));
+  assert.equal(verify(x.b, x.id).status, 0);
+  const rc = commitC(x.b, x.id); assert.equal(rc.status, 0, rc.stdout + rc.stderr);
+  const y = ready();
+  writeFileSync(join(y.b, LF(y.A)), readFileSync(join(y.b, LF(y.A)), 'utf8') + 'edited\n');
+  assert.equal(verify(y.b, y.id).status, 0);
+  const r = commitC(y.b, y.id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(existsSync(join(y.b, 'work/p/log/archive', y.A)), 'edited log is archived with its outcome applied');
 });
 
 test('commit: non-ASCII file names (session-written and writer-reported) commit; git would C-quote them', () => {
@@ -539,14 +532,3 @@ test('commit gate: retry after archive crash afterLink succeeds and archives', (
   assert.equal(existsSync(join(logDir, A)), false, 'source log moved');
 });
 
-test('commit gate: rejects private moving file from a different run as missing', () => {
-  const { b, id, A } = ready();
-  assert.equal(verify(b, id).status, 0);
-  const logDir = join(b, 'work/p/log'), archDir = join(logDir, 'archive');
-  mkdirSync(archDir, { recursive: true });
-  const otherPriv = join(archDir, archivePrivName('other-run', A));
-  renameSync(join(logDir, A), otherPriv);
-  const r = commitC(b, id);
-  assert.equal(r.status, 1);
-  assert.match(r.stderr, /unit file missing/);
-});

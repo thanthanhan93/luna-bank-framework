@@ -731,8 +731,8 @@ test('apply --yes: staged run promotes new and updated notes into the bank', () 
   assert.ok(!('refused' in aj));
 });
 
-test('apply --yes: staged new note refused when the bank file exists, its unit is dropped', () => {
-  const { b, id, d, A } = stagedNotes();
+test('apply --yes: staged new note refused when the bank file exists, its source log stays in log/', () => {
+  const { b, id, d, A, B } = stagedNotes();
   put(b, 'knowledge/demo/fresh.md', 'bank text\n');
   const r = yes0(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -743,7 +743,12 @@ test('apply --yes: staged new note refused when the bank file exists, its unit i
   assert.deepEqual(aj.applied.map(a => a.target), ['demo/old']);
   assert.deepEqual(readJson(join(d, 'writer', 'manifest.json')).map(e => e.target), ['demo/old']);
   assert.ok(!existsSync(join(d, 'stage/knowledge/demo/fresh.md')));
-  assert.ok(!readJson(join(d, 'units.json')).units.some(u => u.log === A));
+  assert.ok(readJson(join(d, 'units.json')).units.some(u => u.log === A), 'apply does not edit units.json');
+  writeFileSync(join(d, 'summary.txt'), 'verified\n');
+  const c = commitC(b, id);
+  assert.equal(c.status, 0, c.stdout + c.stderr);
+  assert.ok(existsSync(join(b, 'work/p/log', A)), 'refused outcome keeps its source in log/');
+  assert.ok(existsSync(join(b, 'work/p/log/archive', B)), 'fully applied file is archived');
 });
 
 test('apply --yes: staged updated note refused when the bank copy changed since startCommit', () => {
@@ -824,22 +829,67 @@ test('apply --yes: staged noise-only run (no drafts.json) promotes and writes ap
   assert.equal(c.status, 0, c.stdout + c.stderr);
 });
 
-test('apply --yes: log edited after prep is dropped with its unit and note, commit does not stamp it curated', () => {
+test('apply --yes: a log edited after prep no longer fails apply or commit; its note promotes and the file is archived', () => {
   const { b, id, d, A, B } = stagedNotes();
   appendFileSync(join(b, 'work/p/log', A), '- edited after prep\n');
   const r = yes0(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, new RegExp(`^dropped ${A.replace(/\./g, '\\.')}: log-changed$`, 'm'));
-  assert.ok(!readJson(join(d, 'units.json')).units.some(u => u.log === A));
-  assert.ok(!existsSync(join(b, 'knowledge/demo/fresh.md')), 'note sourced by the stale log must not promote');
-  assert.deepEqual(applyJson(d).applied.map(a => a.target), ['demo/old']);
+  assert.doesNotMatch(r.stdout, /log-changed/);
+  assert.ok(existsSync(join(b, 'knowledge/demo/fresh.md')));
+  assert.deepEqual(applyJson(d).applied.map(a => a.target), ['demo/fresh', 'demo/old']);
   writeFileSync(join(d, 'summary.txt'), 'verified\n');
   const c = commitC(b, id);
   assert.equal(c.status, 0, c.stdout + c.stderr);
-  assert.ok(existsSync(join(b, 'work/p/log', A)), 'unresolved source log stays in log/');
-  assert.ok(!existsSync(join(b, 'work/p/log/archive', A)));
-  assert.ok(!existsSync(join(b, 'work/p/log', B)), 'resolved log moved from log/');
-  assert.ok(existsSync(join(b, 'work/p/log/archive', B)), 'resolved log moved to archive/');
+  for (const f of [A, B]) {
+    assert.ok(!existsSync(join(b, 'work/p/log', f)), `${f} moved from log/`);
+    assert.ok(existsSync(join(b, 'work/p/log/archive', f)), `${f} in archive/`);
+  }
+});
+
+test('apply --yes: a vetoed note keeps its source log in log/; the other file is archived', () => {
+  const { b, id, d, A, B } = stagedNotes();
+  const r = yes0(b, id, '--veto-notes', 'demo/fresh');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(!existsSync(join(b, 'knowledge/demo/fresh.md')));
+  writeFileSync(join(d, 'summary.txt'), 'verified\n');
+  const c = commitC(b, id);
+  assert.equal(c.status, 0, c.stdout + c.stderr);
+  assert.ok(existsSync(join(b, 'work/p/log', A)), 'vetoed source stays in log/');
+  assert.ok(existsSync(join(b, 'work/p/log/archive', B)));
+});
+
+test('apply --yes: a draft target edited after startCommit is dropped, its source log stays in log/, the applied draft archives its own', () => {
+  const { b, id, d, A, B } = stagedNotes();
+  const t1 = 'rules/p/changed.md', t2 = 'rules/p/fine.md';
+  wDrafts(d, [
+    { target: t1, summary: 's1', quote: 'q1', claims: [`${A}:4:1`] },
+    { target: t2, summary: 's2', quote: 'q2', claims: [`${B}:4:1`] },
+  ]);
+  wStaged(d, t1, 'draft 1\n');
+  wStaged(d, t2, 'draft 2\n');
+  put(b, t1, 'appeared after start\n');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^dropped rules\/p\/changed\.md: target-changed$/m);
+  assert.equal(readFileSync(join(b, t1), 'utf8'), 'appeared after start\n');
+  assert.ok(existsSync(join(b, t2)));
+  writeFileSync(join(d, 'summary.txt'), 'verified\n');
+  const c = commitC(b, id);
+  assert.equal(c.status, 0, c.stdout + c.stderr);
+  assert.ok(existsSync(join(b, 'work/p/log', A)), 'dropped outcome keeps its source in log/');
+  assert.ok(existsSync(join(b, 'work/p/log/archive', B)), 'applied outcome archives its source');
+});
+
+test('apply and commit: a run staged with the old units.json shape (files hash map) still applies and commits', () => {
+  const { b, id, d, A, B } = stagedNotes();
+  const uf = join(d, 'units.json');
+  writeFileSync(uf, JSON.stringify({ ...readJson(uf), files: { [A]: 'stale-hash', [B]: 'stale-hash' } }));
+  const r = yes0(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  writeFileSync(join(d, 'summary.txt'), 'verified\n');
+  const c = commitC(b, id);
+  assert.equal(c.status, 0, c.stdout + c.stderr);
+  assert.ok(existsSync(join(b, 'work/p/log/archive', A)) && existsSync(join(b, 'work/p/log/archive', B)));
 });
 
 test('apply --show: staged rule draft whose bank target changed since startCommit is dropped and not numbered', () => {

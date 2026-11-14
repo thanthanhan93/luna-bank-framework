@@ -16,7 +16,7 @@ const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
   const d = join(cache, id);
   mkdirSync(d, { recursive: true });
-  writeJson(join(d, 'units.json'), { project, files: Object.fromEntries(files.map(f => [f, 'h'])) });
+  writeJson(join(d, 'units.json'), { project, units: files.map(f => ({ log: f, stub: null })), noise: [] });
   if (status) writeJson(join(d, 'status.json'), { project, ...status });
   return d;
 };

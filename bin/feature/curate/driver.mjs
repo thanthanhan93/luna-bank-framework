@@ -11,7 +11,6 @@ import { curateDir } from '../../entity/cache.mjs';
 import { runStamp, rolesLogFile } from '../../entity/run.mjs';
 import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
 import { unitsFile } from '../../entity/run.mjs';
-import { staleLogs } from './stale.mjs';
 import { runRole, batchTranscripts, ROLES } from './runner.mjs';
 import { preflight } from './preflight.mjs';
 import { reportPath } from './reports.mjs';
@@ -88,9 +87,6 @@ function resumeStep(S, cost, attempts) {
   if (st.project !== S.project) return refuse(`run belongs to ${st.project}, not ${S.project}`);
   let R;
   try { R = readJson(unitsFile(dir)); } catch { return refuse('units.json unreadable'); }
-  R.dir = dir;
-  const stale = [...staleLogs(R)];
-  if (stale.length) return refuse(`unit logs changed since prep (${stale.slice(0, 3).join(', ')}); start a new run`);
   for (const l of slurpLines(join(dir, 'roles.jsonl'))) {
     if (!l.role || !(l.role in cost)) continue;
     attempts[l.role] = Math.max(attempts[l.role] || 0, l.attempt || 0);

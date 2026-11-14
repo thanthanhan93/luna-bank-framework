@@ -195,7 +195,7 @@ const { runChain } = await import('./bg.mjs');
 const { writeJson } = await import('../../infra/util.mjs');
 const mkready = (id, project, state = 'ready', files = ['a.md']) => {
   const d = join(cache, id); mkdirSync(d, { recursive: true });
-  writeJson(join(d, 'units.json'), { project, files: Object.fromEntries(files.map(f => [f, 'h'])) });
+  writeJson(join(d, 'units.json'), { project, units: files.map(f => ({ log: f, stub: null })), noise: [] });
   writeJson(join(d, 'status.json'), { project, state, at: Date.now() });
 };
 const { releaseLock } = await import('../../infra/lock.mjs');
