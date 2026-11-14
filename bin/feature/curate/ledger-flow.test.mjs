@@ -69,8 +69,8 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   rep(d2, 'skip-note', { target: NOTE_TARGET, status: 'skip', reason: 'dup-note', summary: 'covered by x' });
   const lessons2 = Object.fromEntries(JSON.parse(readFileSync(join(d2, 'claims-lesson.json'), 'utf8')).map(x => [x.line, x.id]));
   wDrafts(d2, [
-    { target: SKIP_TARGET, skip: 'no-evidence', reason: 'no quote or file:line', decline_hint: 'h', claims: [lessons2[8]] },
-    { target: DECLINE_TARGET, summary: 'wants a rule', quote: `user ${today()} "please add this"`, decline_hint: 'h', claims: [lessons2[5]] },
+    { target: SKIP_TARGET, skip: 'no-evidence', reason: 'no quote or file:line', decline_hint: 'h', claims: [lessons2[5]] },
+    { target: DECLINE_TARGET, summary: 'wants a rule', quote: `user ${today()} "please add this"`, decline_hint: 'h', claims: [lessons2[8]] },
   ]);
   wStaged(d2, DECLINE_TARGET, 'rule body\n');
   assert.equal(runT(b, 'curate', 'inputs', '--run', id2).status, 0);

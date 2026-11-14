@@ -2,7 +2,7 @@
 import { readFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { setFm, quoteDesc } from '../../infra/frontmatter.mjs';
+import { quoteDesc } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson, one } from '../../infra/util.mjs';
 import { safePath } from '../../infra/fs.mjs';
@@ -11,7 +11,7 @@ import { lessonGroups, groupSrc, reportPath, reportSrc } from './reports.mjs';
 import { writeReceipt } from './archive.mjs';
 import { sha256, replaceFile, publishNew, removeIfSha } from './publish.mjs';
 import { WRITES } from './schema.mjs';
-import { layerOf, skillName } from './target.mjs';
+import { layerOf, skillName, setDraftFm } from './target.mjs';
 import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 
@@ -433,14 +433,10 @@ function draftWrite(R, ctx, d, now) {
   const dest = join(BANK, d.target);
   const existed = existsSync(dest);
   const old = existed ? readFileSync(dest, 'utf8') : '';
-  const oldCreated = old.match(/^---\n[\s\S]*?^created:[ \t]*(.+?)[ \t]*$/m)?.[1];
-  const oldSource = old.match(/^---\n[\s\S]*?^source:[ \t]*(.+?)[ \t]*$/m)?.[1];
-  const quote = d.quote || '';
-  const source = !oldSource ? quote : (!quote || oldSource.includes(quote)) ? oldSource : `${oldSource}; ${quote}`;
   const kind = layerOf(d.target, R.project);
-  const content = setFm(raw, kind === LAYER.skill
-    ? { name: skillName(d.target), description: quoteDesc(d.description || ''), source, created: oldCreated || now }
-    : { source, created: oldCreated || now, summary: d.summary || '' });
+  const content = setDraftFm(raw, old, kind === LAYER.skill
+    ? { name: skillName(d.target), description: quoteDesc(d.description || ''), source: d.quote || '' }
+    : { source: d.quote || '', summary: d.summary || '' }, now);
   const w = { target: d.target, kind, status: existed ? 'updated' : 'new', sha256: sha256(Buffer.from(content)), content };
   if (d.from) {
     let before = null;

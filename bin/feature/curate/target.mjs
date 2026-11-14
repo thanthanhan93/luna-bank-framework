@@ -1,5 +1,14 @@
 // Skill and rule target parsing, matching and naming.
 import { LAYER } from '../../entity/ledger.mjs';
+import { setFm } from '../../infra/frontmatter.mjs';
+
+export function setDraftFm(raw, old, fields, now) {
+  const oldCreated = old.match(/^---\n[\s\S]*?^created:[ \t]*(.+?)[ \t]*$/m)?.[1];
+  const oldSource = old.match(/^---\n[\s\S]*?^source:[ \t]*(.+?)[ \t]*$/m)?.[1];
+  const quote = fields.source || '';
+  const source = !oldSource ? quote : (!quote || oldSource.includes(quote)) ? oldSource : `${oldSource}; ${quote}`;
+  return setFm(raw, { ...fields, source, created: oldCreated || now });
+}
 
 const SKILL_SLUG = '[a-z0-9]+(?:-[a-z0-9]+)*'; // lowercase slug; stricter than lintSkills (which only compares frontmatter name to folder name)
 const skillRe = scope => new RegExp(`^skills/(${scope})/(${SKILL_SLUG})/SKILL\\.md$`);

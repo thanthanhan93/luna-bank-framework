@@ -1,14 +1,14 @@
 // curate verify: check writer reports, staged rule and skill draft files, and claim id invariants, per role. Result {writer, drafter, warnings}: the error lines of each role (a non-empty list gets that role's retry) and lines for summary.txt only (summary over 80 chars, false receipt, staged file missing).
 import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, isAbsolute, normalize, relative, resolve } from 'node:path';
-import { parse, bodyOf, FM_RE, canQuoteDesc, setFm } from '../../infra/frontmatter.mjs';
+import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs';
 import { ruleProblems } from '../../entity/rule.mjs';
 import { SKILL_DESC_MAX } from '../../entity/skill.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson } from '../../infra/util.mjs';
 import { DRAFT_SKIPS, LAYER } from '../../entity/ledger.mjs';
 import { WRITES, validateReport } from './schema.mjs';
-import { layerOf } from './target.mjs';
+import { layerOf, setDraftFm } from './target.mjs';
 import {
   manifestProblem,
   readReports,
@@ -99,12 +99,11 @@ export function verify(R, ctx) {
     } else {
       okReports.push(r);
       if (r.summary.length > 80) warns.push(`warn: writer report ${r.target}: summary over 80 chars (${r.summary.length})`);
+      const targetScope = r.target.split('/')[0];
+      if (WRITES.includes(r.status) && targetScope !== 'global' && targetScope !== p && !r.claims.some(id => factScopes.get(id) === targetScope)) {
+        bad.push(`scope of claims does not match writer target ${r.target}`);
+      }
       for (const id of r.claims || []) {
-        const scope = factScopes.get(id);
-        const targetScope = r.target.split('/')[0];
-        if (scope && targetScope !== scope && targetScope !== 'global') {
-          bad.push(`scope ${scope} of claim ${id} does not match writer target ${r.target}`);
-        }
         if (!expectedClaimIds.has(id)) {
           bad.push(`invented claim id '${id}' in writer report ${r.target}`);
         } else if (seenClaimIds.has(id)) {
@@ -219,13 +218,10 @@ export function verify(R, ctx) {
             drafter.push(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
             continue;
           }
-          if (layer === LAYER.rule && Array.isArray(d.claims)) {
+          if (d.skip === undefined && layer === LAYER.rule && Array.isArray(d.claims)) {
             const targetScope = d.target.split('/')[1];
-            for (const id of d.claims) {
-              const scope = lessonScopes.get(id);
-              if (scope && targetScope !== scope && targetScope !== 'global') {
-                drafter.push(`scope ${scope} of claim ${id} does not match draft target ${d.target}`);
-              }
+            if (targetScope !== 'global' && targetScope !== p && !d.claims.some(id => lessonScopes.get(id) === targetScope)) {
+              drafter.push(`scope of claims does not match draft target ${d.target}`);
             }
           }
           if (d.skip !== undefined) {
@@ -294,8 +290,11 @@ export function verify(R, ctx) {
               const staged = join(R.dir, d.target);
               if (existsSync(staged)) {
                 const raw = readFileSync(staged, 'utf8');
-                const { fm } = parse(setFm(raw, { source: d.quote || '', created: 'pending' }));
-                drafter.push(...ruleProblems(d.target, fm));
+                const dest = join(BANK, d.target);
+                const old = existsSync(dest) ? readFileSync(dest, 'utf8') : '';
+                const { fm } = parse(setDraftFm(raw, old, { source: d.quote || '', summary: d.summary || '' }, 'pending'));
+                const existingProblems = new Set(ruleProblems(d.target, parse(old).fm));
+                drafter.push(...ruleProblems(d.target, fm).filter(problem => !old || !existingProblems.has(problem)));
               }
             }
             if (layer === LAYER.rule && d.from !== undefined) {
