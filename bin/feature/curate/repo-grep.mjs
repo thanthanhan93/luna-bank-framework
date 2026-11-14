@@ -35,7 +35,7 @@ function gitRoot(d) {
   }
 }
 
-// Resolve repo path from knowledge/<p>/overview.md or stub's cwd: line
+// Resolve repo path from knowledge/<p>/overview.md or stub's cwd: line; only a git checkout counts (a non-git directory is never scanned)
 export function resolveRepoPath(project, claimLog) {
   // 1. Try overview.md
   const overviewFile = overviewPath(project);
@@ -65,7 +65,6 @@ export function resolveRepoPath(project, claimLog) {
               if (existsSync(p) && statSync(p).isDirectory()) {
                 const root = gitRoot(p);
                 if (root) return root;
-                return p;
               }
             } catch {}
           }
@@ -88,7 +87,6 @@ export function resolveRepoPath(project, claimLog) {
             if (existsSync(cwd)) {
               const root = gitRoot(cwd);
               if (root) return root;
-              return cwd;
             }
           } catch {}
         }

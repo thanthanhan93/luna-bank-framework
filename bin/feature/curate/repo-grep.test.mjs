@@ -289,6 +289,7 @@ test('curate-repo-grep: each claim uses its scope repo, unknown scope has no evi
   const b = mkbank(), alpha = tmp(), beta = tmp();
   writeFileSync(join(alpha, 'alpha.txt'), 'QuasarWidget alpha\n');
   writeFileSync(join(beta, 'beta.txt'), 'QuasarWidget beta\n');
+  for (const r of [alpha, beta]) { g(r, 'init', '-q'); g(r, 'add', '.'); g(r, 'commit', '-q', '-m', 'init'); }
   for (const [scope, repo] of [['p', alpha], ['beta', beta]]) {
     mkdirSync(join(b, 'knowledge', scope), { recursive: true });
     writeFileSync(join(b, 'knowledge', scope, 'overview.md'), `## Repo path\n${repo}\n`);
@@ -301,4 +302,27 @@ test('curate-repo-grep: each claim uses its scope repo, unknown scope has no evi
   assert.deepEqual(claims[1].grep.hits.map(h => h.file), ['beta.txt']);
   assert.equal(claims[2].ungrepped, true);
   assert.equal(claims[2].grep, undefined);
+});
+
+test('curate-repo-grep: a non-git repo path is not scanned (overview and stub cwd)', () => {
+  const b = mkbank();
+  const dir = tmp();
+  writeFileSync(join(dir, 'util.js'), 'export function plainHelper() {}\n');
+  mkdirSync(join(b, 'knowledge', 'p'), { recursive: true });
+  writeFileSync(join(b, 'knowledge', 'p', 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${dir}\n`);
+  mkdirSync(join(b, 'knowledge', 'q'), { recursive: true });
+  const stubName = '2026-01-01-0300-stub-plain123.md';
+  mkdirSync(join(b, 'work', 'q', 'log'), { recursive: true });
+  writeFileSync(join(b, 'work', 'q', 'log', stubName), `# Log stub\nsession: plain123\ncwd: ${dir}\n`);
+
+  const rDir = makeRun(b, RUN_ID, 'q');
+  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+    { id: 'f1', line: 1, section: 'Facts', claim: 'plainHelper runs quickly', scope: 'p', log: '2026-01-01-log.md' },
+    { id: 'f2', line: 2, section: 'Facts', claim: 'plainHelper runs quickly', scope: 'q', log: stubName },
+  ]));
+
+  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
+  assert.equal(res.status, 0);
+  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  assert.deepEqual(out.map(c => [c.id, c.ungrepped, c.grep]), [['f1', true, undefined], ['f2', true, undefined]]);
 });
