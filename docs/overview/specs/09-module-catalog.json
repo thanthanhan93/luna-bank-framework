@@ -834,6 +834,25 @@
       ]
     },
     {
+      "id": "bin_feature_curate_publish_mjs",
+      "type": "backend",
+      "label": "publish.mjs",
+      "sublabel": "No-overwrite bank writes for…",
+      "pos": [
+        492,
+        1190
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/publish.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_curate_stale_mjs",
       "type": "backend",
       "label": "stale.mjs",

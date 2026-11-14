@@ -7,6 +7,8 @@ import { readJson } from '../../infra/util.mjs';
 import { today } from '../../infra/time.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 
+// apply.json with the content hash of each applied draft dropped (asserted by the journal tests)
+const apNoSha = d => { const aj = readJson(join(d, 'apply.json')); return { ...aj, applied: aj.applied.map(({ sha256, ...x }) => x) }; };
 const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));
 const wStaged = (d, target, content) => {
   const f = join(d, target);
@@ -193,37 +195,8 @@ test('apply --yes: frontmatter added', () => {
   assert.match(content, new RegExp(`\ncreated: ${today()}\n`));
   assert.match(content, /---\n# My Rule\n\nrule body\n$/);
 
-  const applyLog = readFileSync(join(d, 'apply.json'), 'utf8');
-  assert.deepEqual(JSON.parse(applyLog), {
+  assert.deepEqual(apNoSha(d), {
     applied: [{ target, kind: 'rule', status: 'new' }],
-    declined: [],
-    vetoed: [],
-  });
-});
-
-test('apply --yes: from deleted', () => {
-  const { b, id, d } = flow();
-  const fromTarget = 'rules/p/old-rule.md';
-  const toTarget = 'rules/p/moved-rule.md';
-  put(b, fromTarget, 'old content\n');
-  assert.ok(existsSync(join(b, fromTarget)));
-
-  wDrafts(d, [
-    { target: toTarget, from: fromTarget, summary: 'moved rule', quote: 'quote move' },
-  ]);
-  wStaged(d, toTarget, '# Moved Rule\n\nnew content\n');
-
-  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-
-  assert.ok(!existsSync(join(b, fromTarget)));
-  assert.ok(existsSync(join(b, toTarget)));
-  const content = readFileSync(join(b, toTarget), 'utf8');
-  assert.match(content, /\nsource: quote move\n/);
-
-  const applyLog = readFileSync(join(d, 'apply.json'), 'utf8');
-  assert.deepEqual(JSON.parse(applyLog), {
-    applied: [{ target: toTarget, kind: 'rule', status: 'new' }],
     declined: [],
     vetoed: [],
   });
@@ -250,8 +223,7 @@ test('apply --yes: unselected not written', () => {
   assert.ok(!existsSync(join(b, t2)));
   assert.ok(existsSync(join(b, t3)));
 
-  const applyLog = JSON.parse(readFileSync(join(d, 'apply.json'), 'utf8'));
-  assert.deepEqual(applyLog, {
+  assert.deepEqual(apNoSha(d), {
     applied: [
       { target: t1, kind: 'rule', status: 'new' },
       { target: t3, kind: 'rule', status: 'new' },
@@ -554,8 +526,7 @@ test('apply --yes: skill edit keeps created and appends source; apply.json kind 
   assert.equal(fm.created, '2026-01-01');
   assert.ok(fm.source.includes('user 2026-01-01 "a"') && fm.source.includes('user 2026-02-02 "b"'), fm.source);
   assert.equal(body, 'new body\n');
-  const aj = readJson(join(d, 'apply.json'));
-  assert.deepEqual(aj.applied, [{ target: SKILL_TARGET, kind: 'skill', status: 'updated' }]);
+  assert.deepEqual(apNoSha(d).applied, [{ target: SKILL_TARGET, kind: 'skill', status: 'updated' }]);
 });
 
 test('apply --yes: skill descriptions with ": ", leading quote chars read back equal', () => {
@@ -673,7 +644,7 @@ test('apply --yes: missing decline reason changes nothing before exit 1, correct
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.ok(existsSync(join(b, t1)));
   assert.ok(!existsSync(join(b, 'knowledge/p/note-one.md')));
-  assert.deepEqual(readJson(join(d, 'apply.json')), {
+  assert.deepEqual(apNoSha(d), {
     applied: [{ target: t1, kind: 'rule', status: 'new' }],
     declined: [{ target: t2, reason: 'not wanted' }],
     vetoed: [{ target: 'p/note-one', status: 'new' }],

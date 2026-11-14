@@ -1,19 +1,80 @@
 // curate apply: inspect and apply rule and skill drafts to the bank.
-import { readFileSync, writeFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { readFileSync, existsSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { setFm, quoteDesc } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
-import { readJson, writeJson, one } from '../../infra/util.mjs';
+import { readJson, one } from '../../infra/util.mjs';
 import { fromProblem } from './verify.mjs';
 import { lessonGroups, groupSrc, reportPath, reportSrc } from './reports.mjs';
 import { staleLogs, dropUnits, safePath } from './stale.mjs';
+import { writeReceipt } from './archive.mjs';
+import { sha256, replaceFile, publishNew, removeIfSha } from './publish.mjs';
 import { WRITES } from './schema.mjs';
 import { layerOf, skillName } from './target.mjs';
 import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 
 const noteRoot = R => R.staged ? join(R.dir, 'stage') : BANK;
+const tmpDir = R => join(R.dir, 'tmp');
+const pendingFile = R => join(R.dir, 'apply-pending.json');
+const apFile = R => join(R.dir, 'apply.json');
+const shownFile = R => join(R.dir, 'shown.json');
+const bankSha = rel => { const f = join(BANK, rel); return existsSync(f) ? sha256(readFileSync(f)) : null; };
+
+// Targets whose bank bytes are this run's own recorded output (apply.json applied sha256).
+function ownTargets(R) {
+  const ap = existsSync(apFile(R)) ? readJson(apFile(R)) : {};
+  const own = new Set();
+  for (const a of ap.applied || []) if (a?.sha256 && bankSha(a.target) === a.sha256) own.add(a.target);
+  return own;
+}
+
+// Take each landed move's from out of the bank: private name under the run dir, unlinked only
+// when its bytes are the startCommit bytes; else put back (or kept when the name was re-created).
+function finishMoves(R, entries) {
+  const kept = [];
+  for (const e of entries) {
+    if (!e.from) continue;
+    const priv = join(R.dir, 'moving', e.from);
+    const res = removeIfSha(join(BANK, e.from), e.fromSha, priv);
+    if (res === 'changed') kept.push({ from: e.from, target: e.target, reason: 'changed' });
+    if (res === 'conflict') kept.push({ from: e.from, target: e.target, reason: 'conflict', copy: priv });
+  }
+  for (const k of kept) console.log(`from-kept ${k.from}: ${k.reason}${k.copy ? `; copy at ${k.copy}` : ''}`);
+  return kept;
+}
+
+const appliedRow = e => ({ target: e.target, kind: e.kind, status: e.status, sha256: e.sha256, ...(e.from ? { from: e.from } : {}) });
+
+// Merge rows into apply.json: keyed by target, a later row replaces an earlier one.
+function mergeApplyLog(R, { applied = [], declined = [], vetoed = [], refused = [], fromKept = [] }) {
+  const prev = existsSync(apFile(R)) ? readJson(apFile(R)) : {};
+  const vetoAll = new Map([...(prev.vetoed || []), ...vetoed].map(v => [v.target, v]));
+  const decided = new Set([...applied, ...declined].map(x => x.target));
+  const mergeBy = (old, add) => new Map([...(old || []).filter(x => !decided.has(x.target)).map(x => [x.target, x]), ...add.map(x => [x.target, x])]).values();
+  const allRefused = [...new Map([...(prev.refused || []), ...refused].map(r => [r.target, r])).values()];
+  const allKept = [...new Map([...(prev.fromKept || []), ...fromKept].map(k => [k.from, k])).values()];
+  writeReceipt(apFile(R), {
+    applied: [...mergeBy(prev.applied, applied)].filter(x => !vetoAll.has(x.target)),
+    declined: [...mergeBy(prev.declined, declined)],
+    vetoed: [...vetoAll.values()],
+    ...(allRefused.length ? { refused: allRefused } : {}),
+    ...(allKept.length ? { fromKept: allKept } : {}),
+  });
+}
+
+// A crashed --yes left apply-pending.json: record every journaled target whose bank bytes match
+// its sha as applied, finish its move, drop the journal. A target that never landed stays undecided.
+export function recoverApply(R) {
+  if (!R.dir || !existsSync(pendingFile(R))) return;
+  const j = readJson(pendingFile(R));
+  if (!j || !Array.isArray(j.entries)) throw new Error('invalid apply journal');
+  const landed = j.entries.filter(e => bankSha(e.target) === e.sha256);
+  const fromKept = finishMoves(R, landed);
+  if (landed.length) mergeApplyLog(R, { applied: landed.map(appliedRow), fromKept });
+  rmSync(pendingFile(R));
+}
 
 // True when bank file `rel` differs from its state at R.startCommit (content, or present vs absent).
 function changedSince(R, ctx, rel) {
@@ -38,55 +99,98 @@ function reviewDrops(R, ctx) {
   const df = join(R.dir, 'drafts.json');
   if (!existsSync(df)) return;
   const drafts = readJson(df);
-  const gone = drafts.filter(d => !d.skip && layerOf(d.target, R.project) && changedSince(R, ctx, d.target));
-  if (!gone.length) return;
-  const keep = drafts.filter(d => !gone.includes(d));
-  writeJson(df, keep);
+  const dropFile = join(R.dir, 'dropped.json');
+  const prevDrops = existsSync(dropFile) ? readJson(dropFile) : [];
+  const priorTargets = new Set((Array.isArray(prevDrops) ? prevDrops : []).map(d => d.target));
+  const own = ownTargets(R);
+  const gone = drafts.filter(d => !d.skip && layerOf(d.target, R.project) && !own.has(d.target) && (priorTargets.has(d.target) || changedSince(R, ctx, d.target)));
+  if (!gone.length && !prevDrops.length) return;
+
+  const dropMap = new Map((Array.isArray(prevDrops) ? prevDrops : []).map(r => [r.target, r]));
   for (const d of gone) {
-    const f = safePath(R.dir, d.target);
-    if (f) rmSync(f, { force: true });
-    console.log(`dropped ${d.target}: target-changed`);
+    const prev = dropMap.get(d.target);
+    const combinedSrc = prev ? [...new Set([...(prev.src || []), ...reportSrc(d)])] : reportSrc(d);
+    dropMap.set(d.target, { target: d.target, reason: 'target-changed', src: combinedSrc });
   }
-  if (R.dir) {
-    const dropFile = join(R.dir, 'dropped.json');
-    const prevDrops = existsSync(dropFile) ? readJson(dropFile) : [];
-    const dropEntries = gone.map(d => ({ target: d.target, reason: 'target-changed', src: reportSrc(d) }));
-    const dropMap = new Map([...(Array.isArray(prevDrops) ? prevDrops : []), ...dropEntries].map(r => [r.target, r]));
-    writeJson(dropFile, [...dropMap.values()]);
+  const drops = [...dropMap.values()];
+  if (gone.length) {
+    writeReceipt(dropFile, drops);
+    const keep = drafts.filter(d => !gone.includes(d));
+    writeReceipt(df, keep);
+    for (const d of gone) {
+      const f = safePath(R.dir, d.target);
+      if (f) rmSync(f, { force: true });
+      console.log(`dropped ${d.target}: target-changed`);
+    }
   }
+
+  // Reconcile units for all dropped drafts (including after a previous crash)
+  const currentDrafts = existsSync(df) ? readJson(df) : [];
   const mf = join(R.dir, 'writer', 'manifest.json');
   const manifest = existsSync(mf) ? readJson(mf) : [];
   const keepSrc = new Set([
-    ...keep.filter(d => !d.skip).flatMap(reportSrc),
+    ...currentDrafts.filter(d => !d.skip).flatMap(reportSrc),
     ...(Array.isArray(manifest) ? manifest : []).flatMap(e => (e && WRITES.includes(e.status) ? reportSrc(e) : [])),
   ]);
-  dropUnits(R, new Set(gone.flatMap(reportSrc).filter(f => !keepSrc.has(f))), { cascade: false });
+  const staleSrc = drops.flatMap(d => d.src || []).filter(f => !keepSrc.has(f));
+  if (staleSrc.length) {
+    dropUnits(R, new Set(staleSrc), { cascade: false });
+  }
 }
 
 // Staged runs: copy each writer note (new|updated, not vetoed) from the stage dir into the bank.
-// Refuse a note whose bank target exists (new) or moved since R.startCommit (updated): staged copy and
-// manifest entry go, its units drop without cascade so a later run re-stages them.
+// Refuse a note whose bank target exists (new), moved since R.startCommit (updated), or failed to write:
+// staged copy and manifest entry go, its units drop without cascade so a later run re-stages them.
 // A byte-identical bank file counts as already promoted (rerun after a partial failure).
 function promoteNotes(R, ctx, manifest, vetoTargets) {
   const promoted = [], refused = [];
   const mf = join(R.dir, 'writer', 'manifest.json');
+
+  // Reconcile any previously recorded refusals from a prior crash
+  const refFile = join(R.dir, 'refused.json');
+  const previous = existsSync(refFile) ? readJson(refFile) : [];
+  const refMap = new Map((Array.isArray(previous) ? previous : []).map(r => [r.target, r]));
+  if (refMap.size) {
+    const activeSrc = new Set((Array.isArray(manifest) ? manifest : []).flatMap(x => (x && WRITES.includes(x.status) && !vetoTargets.has(x.target) ? reportSrc(x) : [])));
+    const orphaned = [...refMap.values()].flatMap(r => r.src || []).filter(f => !activeSrc.has(f));
+    if (orphaned.length) dropUnits(R, new Set(orphaned), { cascade: false });
+  }
+
   for (const e of Array.isArray(manifest) ? manifest : []) {
     if (!e?.target || !WRITES.includes(e.status) || vetoTargets.has(e.target)) continue;
     const rel = reportPath(e);
     const dest = safePath(BANK, rel), src = safePath(noteRoot(R), rel);
-    let reason = '';
-    if (!dest || !src) reason = 'bad-target';
-    else if (!existsSync(src)) reason = 'staged-missing';
-    else if (existsSync(dest) && readFileSync(dest).equals(readFileSync(src))) {
-      promoted.push(e);
-      continue;
-    } else if (e.status === 'new') {
-      if (existsSync(dest)) reason = 'exists';
-    } else if (changedSince(R, ctx, rel)) reason = 'target-changed';
+    let reason = refMap.get(e.target)?.reason || '';
+    if (!reason) {
+      if (!dest || !src) reason = 'bad-target';
+      else if (!existsSync(src)) reason = 'staged-missing';
+      else if (existsSync(dest) && readFileSync(dest).equals(readFileSync(src))) {
+        promoted.push(e);
+        continue;
+      } else if (e.status === 'new') {
+        if (existsSync(dest)) reason = 'exists';
+      } else if (changedSince(R, ctx, rel)) reason = 'target-changed';
+    }
+
+    if (!reason) {
+      try {
+        (e.status === 'new' ? publishNew : replaceFile)(dest, readFileSync(src), tmpDir(R));
+        promoted.push(e);
+      } catch (err) {
+        reason = err.code === 'EEXIST' ? 'exists' : 'write-failure';
+      }
+    }
+
     if (reason) {
+      const prev = refMap.get(e.target);
+      const combinedSrc = prev ? [...new Set([...(prev.src || []), ...reportSrc(e)])] : reportSrc(e);
+      const finalReason = (prev?.reason && prev.reason !== 'staged-missing') ? prev.reason : reason;
+      const entry = { target: e.target, reason: finalReason, src: combinedSrc };
+      refMap.set(e.target, entry);
+      writeReceipt(refFile, [...refMap.values()]);
       if (src) rmSync(src, { force: true });
       const rest = readJson(mf).filter(x => x?.target !== e.target);
-      writeJson(mf, rest);
+      writeReceipt(mf, rest);
       // a unit that also sources a note that still promotes stays
       const keepSrc = new Set(rest.flatMap(x => (x && WRITES.includes(x.status) && !vetoTargets.has(x.target) ? reportSrc(x) : [])));
       dropUnits(R, new Set(reportSrc(e).filter(f => !keepSrc.has(f))), { cascade: false });
@@ -94,9 +198,6 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
       refused.push({ target: e.target, reason });
       continue;
     }
-    mkdirSync(dirname(dest), { recursive: true });
-    writeFileSync(dest, readFileSync(src));
-    promoted.push(e);
   }
   return { promoted, refused };
 }
@@ -109,6 +210,8 @@ function showDrafts(R, ctx) {
   // after reviewDrops: its `dropped` lines come first, the count is final
   console.log(`DRAFTS ${drafts.filter(d => !d.skip).length}`);
   if (!existsSync(draftsFile)) return 0;
+  // --yes and --decline-reasons numbers map through this list, the order printed below
+  writeReceipt(shownFile(R), { targets: drafts.filter(d => !d.skip).map(d => d.target) });
   // writer manifest block (E3 lite): titles+summaries for review and veto
   const manifestFile = join(R.dir, 'writer', 'manifest.json');
   if (existsSync(manifestFile)) {
@@ -258,9 +361,16 @@ function applyChosen(R, ctx) {
       console.error(`bank: curate apply: --yes needs draft numbers 1..${nonSkip.length} (comma-separated) or none\n${USAGE}`);
       return 2;
     }
+    // numbers are the ones --show printed: refuse when the list changed under them
+    const shown = existsSync(shownFile(R)) ? readJson(shownFile(R)).targets : null;
+    if (shown && JSON.stringify(shown) !== JSON.stringify(nonSkip.map(d => d.target))) {
+      console.error('bank: curate apply: drafts changed since --show; rerun --show');
+      return 1;
+    }
   }
   const now = today();
   const lg = lessonGroups(R);
+  const own = ownTargets(R);
   const plan = [];
   const noReason = [];
   if (chosen) {
@@ -268,7 +378,8 @@ function applyChosen(R, ctx) {
       const d = nonSkip[i];
       const num = i + 1;
       if (chosen.has(num)) {
-        // refuse before any write: from is deleted below, and a draft's from is untrusted
+        if (own.has(d.target)) continue; // applied by an earlier call of this run
+        // refuse before any write: a draft's from is untrusted
         const fp = d.from === undefined ? null : fromProblem(BANK, d.from, d.target);
         if (fp) {
           console.error(`bank: curate apply: draft ${d.target}: ${fp}`);
@@ -292,6 +403,7 @@ function applyChosen(R, ctx) {
     );
     return 1;
   }
+  const writes = plan.filter(p => p.accept).map(({ d }) => draftWrite(R, ctx, d, now));
   // From here on nothing validates; effects only.
   const vetoed = [];
   for (const e of found) {
@@ -302,96 +414,74 @@ function applyChosen(R, ctx) {
     else ctx.git('checkout', R.startCommit, '--', rel); // non-zero exit throws -> exit 1
     vetoed.push({ target: e.target, status: e.status });
   }
-  // Task 18: apply.json pinned shape {"applied": [{"target", "kind", "status"}],
-  // "declined": [{"target", "reason"}], "vetoed": [{"target", "status"}]}
-  const applyLog = { applied: [], declined: [], vetoed };
+  // Journal every write by content hash before the first one: a crash or a refused write
+  // leaves landed targets recognisable as this run's output (recoverApply), never as changed.
+  if (writes.length) {
+    writeReceipt(pendingFile(R), { entries: writes.map(({ content, ...e }) => e) });
+    try {
+      for (const w of writes) {
+        try { (w.status === 'new' ? publishNew : replaceFile)(join(BANK, w.target), w.content, tmpDir(R)); }
+        catch (e) {
+          if (e.code === 'EEXIST') throw new Error(`draft ${w.target}: target created by another writer after the check; rerun --show`);
+          throw e;
+        }
+      }
+    } finally { recoverApply(R); }
+  }
+  const declined = [];
   const declinedRows = [];
   for (const { d, accept, reason } of plan) {
-    if (accept) {
-      const stagedFile = join(R.dir, d.target);
-      const raw = readFileSync(stagedFile, 'utf8');
-      const dest = join(BANK, d.target);
-      const existed = existsSync(dest);
-      // an EDIT keeps the draft's creation date
-      const oldCreated = existsSync(dest)
-        ? readFileSync(dest, 'utf8').match(
-            /^---\n[\s\S]*?^created:[ \t]*(.+?)[ \t]*$/m,
-          )?.[1]
-        : null;
-      // an EDIT appends to the draft's source
-      const oldSource = existsSync(dest)
-        ? readFileSync(dest, 'utf8').match(
-            /^---\n[\s\S]*?^source:[ \t]*(.+?)[ \t]*$/m,
-          )?.[1]
-        : null;
-      const quote = d.quote || '';
-      const source = !oldSource
-        ? quote
-        : (!quote || oldSource.includes(quote))
-          ? oldSource
-          : `${oldSource}; ${quote}`;
-      const layer = layerOf(d.target, R.project);
-      const content = setFm(raw, layer === LAYER.skill
-        ? { name: skillName(d.target), description: quoteDesc(d.description || ''), source, created: oldCreated || now }
-        : { source, created: oldCreated || now, summary: d.summary || '' });
-      mkdirSync(join(dest, '..'), { recursive: true });
-      writeFileSync(dest, content);
-      if (d.from && existsSync(join(BANK, d.from))) {
-        rmSync(join(BANK, d.from));
-      }
-      applyLog.applied.push({ target: d.target, kind: layer, status: existed ? 'updated' : 'new' });
-    } else {
-      applyLog.declined.push({ target: d.target, reason });
-      declinedRows.push({
-        layer: layerOf(d.target, R.project),
-        target: d.target,
-        kind: (existsSync(join(BANK, d.target)) || Boolean(d.from && existsSync(join(BANK, d.from)))) ? 'edit' : 'new',
-        summary: d.summary || '',
-        src: d.src || groupSrc(lg, d.target),
-        run: R.run,
-        date: now,
-        reason,
-        claims: d.claims || [],
-      });
-    }
+    if (accept) continue;
+    declined.push({ target: d.target, reason });
+    declinedRows.push({
+      layer: layerOf(d.target, R.project),
+      target: d.target,
+      kind: (existsSync(join(BANK, d.target)) || Boolean(d.from && existsSync(join(BANK, d.from)))) ? 'edit' : 'new',
+      summary: d.summary || '',
+      src: d.src || groupSrc(lg, d.target),
+      run: R.run,
+      date: now,
+      reason,
+      claims: d.claims || [],
+    });
   }
   if (declinedRows.length) recordDecisions(declinedRows); // merge key (R3) makes reruns idempotent
-  // A later call merges into the earlier apply.json: vetoed is a union, applied/declined
-  // are keyed by target and the later decision replaces the earlier one.
-  const apFile = join(R.dir, 'apply.json');
-  const prev = existsSync(apFile) ? readJson(apFile) : {};
-  const vetoAll = new Map([...(prev.vetoed || []), ...vetoed].map(v => [v.target, v]));
-  const vetoTargets = new Set(vetoAll.keys());
+  const prevVetoed = existsSync(apFile(R)) ? readJson(apFile(R)).vetoed || [] : [];
+  const vetoTargets = new Set([...prevVetoed, ...vetoed].map(v => v.target));
   let notes = Array.isArray(manifest) ? manifest : [];
   let refused = [];
   if (R.staged) ({ promoted: notes, refused } = promoteNotes(R, ctx, manifest, vetoTargets));
-  // The writer applied every non-skip manifest note to knowledge/ itself; each entry not
-  // vetoed lands in applied so the commit body reports notes from apply.json.
-  for (const e of notes) {
-    if (!e?.target || !WRITES.includes(e.status)) continue;
-    if (vetoAll.has(e.target)) continue;
-    applyLog.applied.push({ target: e.target, kind: LAYER.note, status: e.status });
-  }
-  const decided = new Set([...applyLog.applied, ...applyLog.declined].map(x => x.target));
-  const mergeBy = (old, add) => new Map([...(old || []).filter(x => !decided.has(x.target)).map(x => [x.target, x]), ...add.map(x => [x.target, x])]).values();
-  writeJson(apFile, {
-    applied: [...mergeBy(prev.applied, applyLog.applied)].filter(x => !vetoAll.has(x.target)),
-    declined: [...mergeBy(prev.declined, applyLog.declined)],
-    vetoed: [...vetoAll.values()],
-    ...(refused.length ? { refused } : {}),
-  });
-  if (refused.length && R.dir) {
-    const refFile = join(R.dir, 'refused.json');
-    const prevRef = existsSync(refFile) ? readJson(refFile) : [];
-    const refEntries = refused.map(rf => {
-      const orig = (Array.isArray(manifest) ? manifest : []).find(m => m?.target === rf.target);
-      const src = orig ? reportSrc(orig) : [];
-      return { ...rf, ...(src.length ? { src } : {}) };
-    });
-    const refMap = new Map([...(Array.isArray(prevRef) ? prevRef : []), ...refEntries].map(r => [r.target, r]));
-    writeJson(refFile, [...refMap.values()]);
-  }
+  // each promoted (or, unstaged, writer-applied) note not vetoed lands in applied so the
+  // commit body reports notes from apply.json
+  const noteRows = notes
+    .filter(e => e?.target && WRITES.includes(e.status) && !vetoTargets.has(e.target))
+    .map(e => ({ target: e.target, kind: LAYER.note, status: e.status }));
+  mergeApplyLog(R, { applied: noteRows, declined, vetoed, refused });
   return 0;
+}
+
+// The bank bytes of one approved draft: frontmatter set, an EDIT keeps created and appends
+// the quote to source. A move also carries the startCommit hash of its from.
+function draftWrite(R, ctx, d, now) {
+  const raw = readFileSync(join(R.dir, d.target), 'utf8');
+  const dest = join(BANK, d.target);
+  const existed = existsSync(dest);
+  const old = existed ? readFileSync(dest, 'utf8') : '';
+  const oldCreated = old.match(/^---\n[\s\S]*?^created:[ \t]*(.+?)[ \t]*$/m)?.[1];
+  const oldSource = old.match(/^---\n[\s\S]*?^source:[ \t]*(.+?)[ \t]*$/m)?.[1];
+  const quote = d.quote || '';
+  const source = !oldSource ? quote : (!quote || oldSource.includes(quote)) ? oldSource : `${oldSource}; ${quote}`;
+  const kind = layerOf(d.target, R.project);
+  const content = setFm(raw, kind === LAYER.skill
+    ? { name: skillName(d.target), description: quoteDesc(d.description || ''), source, created: oldCreated || now }
+    : { source, created: oldCreated || now, summary: d.summary || '' });
+  const w = { target: d.target, kind, status: existed ? 'updated' : 'new', sha256: sha256(Buffer.from(content)), content };
+  if (d.from) {
+    let before = null;
+    try { before = ctx.git('show', `${R.startCommit}:${d.from}`); } catch { /* from absent at run start: never removed */ }
+    Object.assign(w, { from: d.from, fromSha: before === null ? null : sha256(Buffer.from(before)) });
+  }
+  return w;
 }
 
 export function apply(R, ctx) {

@@ -27,11 +27,14 @@ export function fromProblem(bank, from, target) {
   if (rel === '..' || rel.startsWith('..') || isAbsolute(rel)) return `from ${from} escapes the bank`;
   if (!/^(rules|skills)\//.test(rel.split('\\').join('/'))) return `from ${from} is not under rules/ or skills/`;
   if (rel === normalize(target)) return `from ${from} equals the draft target`;
+  let st;
+  try { st = statSync(join(bank, rel)); } catch { return `from ${from} does not exist in the bank`; }
+  if (!st.isFile()) return `from ${from} is not a file`;
+  // a case-only rename on a case-insensitive volume: from and target are one file
   try {
-    if (!statSync(join(bank, rel)).isFile()) return `from ${from} is not a file`;
-  } catch {
-    return `from ${from} does not exist in the bank`;
-  }
+    const t = statSync(join(bank, target));
+    if (t.dev === st.dev && t.ino === st.ino) return `from ${from} is the same file as the draft target`;
+  } catch { /* target absent: a plain move */ }
   return null;
 }
 

@@ -74,24 +74,21 @@ export function archiveProof(R, ap, reports = [], drafts = []) {
 
   const dropFile = R?.dir ? join(R.dir, 'dropped.json') : null;
   const diskDrops = dropFile && exists(dropFile) ? (readJson(dropFile) || []) : [];
-  const dropMap = new Map();
-  for (const d of [...(Array.isArray(diskDrops) ? diskDrops : []), ...apDropped]) {
-    if (d && typeof d === 'object' && d.target && !dropMap.has(d.target)) {
-      dropMap.set(d.target, d);
+  const combine = entries => {
+    const byTarget = new Map();
+    for (const entry of entries) {
+      if (!entry || typeof entry !== 'object' || !entry.target) continue;
+      const sources = byTarget.get(entry.target) || new Set();
+      for (const source of outcomeSrcFiles(entry)) sources.add(source);
+      byTarget.set(entry.target, sources);
     }
-  }
-  const dropped = [...dropMap.values()];
+    return [...byTarget].map(([target, sources]) => ({ target, src: [...sources] }));
+  };
+  const dropped = combine([...(Array.isArray(diskDrops) ? diskDrops : []), ...apDropped]);
 
   const refFile = R?.dir ? join(R.dir, 'refused.json') : null;
   const diskRefused = refFile && exists(refFile) ? (readJson(refFile) || []) : [];
-  const refMap = new Map();
-  for (const r of [...(Array.isArray(diskRefused) ? diskRefused : []), ...refused]) {
-    if (r && typeof r === 'object' && r.target) {
-      const prev = refMap.get(r.target);
-      refMap.set(r.target, { ...prev, ...r });
-    }
-  }
-  const allRefused = [...refMap.values()];
+  const allRefused = combine([...(Array.isArray(diskRefused) ? diskRefused : []), ...refused]);
 
   const appliedNotes = new Set(applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
   const refusedNotes = new Set(allRefused.map(e => e?.target));
@@ -200,7 +197,8 @@ export function archiveOne({ logDir, run, receiptPath, file, hooks = {} }) {
   if (!exists(priv)) {
     if (!exists(src)) return { file, gone: true };
     hooks.beforePriv?.();
-    fs.renameSync(src, priv);
+    try { fs.renameSync(src, priv); }
+    catch (e) { throw new Error(`archive cannot safely move ${file}: ${e.message}`, { cause: e }); }
     hooks.afterPriv?.();
   }
   let name = dest && sameFile(priv, join(archive, dest)) ? dest : null;
@@ -208,19 +206,8 @@ export function archiveOne({ logDir, run, receiptPath, file, hooks = {} }) {
     const cand = suffixed(file, i);
     try { fs.linkSync(priv, join(archive, cand)); name = cand; }
     catch (e) {
-      if (e.code === 'EXDEV' || e.code === 'EPERM') {
-        try {
-          const fd = fs.openSync(join(archive, cand), 'wx');
-          try {
-            fs.writeFileSync(fd, fs.readFileSync(priv));
-            fs.fsyncSync(fd);
-          } finally { fs.closeSync(fd); }
-          name = cand;
-        } catch (exErr) {
-          if (exErr.code !== 'EEXIST') throw exErr;
-        }
-      } else if (e.code !== 'EEXIST') {
-        throw e;
+      if (e.code !== 'EEXIST') {
+        throw new Error(`archive cannot safely publish ${file}: ${e.message}`, { cause: e });
       }
       if (!name && sameFile(priv, join(archive, cand))) name = cand;
     }

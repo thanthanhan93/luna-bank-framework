@@ -11,6 +11,39 @@ import { unitHash } from '../../infra/frontmatter.mjs';
 const bank = tmp();
 process.env.MEMORY_BANK = bank;
 const { staleLogs, dropUnits } = await import('./stale.mjs');
+const { archiveProof } = await import('./archive.mjs');
+
+test('cascade retains all sources across interruption and repeated retry', () => {
+  for (const point of ['journal', 'drops', 'manifest', 'drafts', 'units']) {
+    const R = fixture();
+    writeJson(join(R.dir, 'drafts.json'), [
+      { target: 'rules/x/from-a.md', claims: ['a.md:1:1', 'b.md:1:1'] },
+      { target: 'rules/x/from-a.md', claims: ['a.md:2:1', 'c.md:2:1'] },
+    ]);
+    assert.throws(() => dropUnits(R, new Set(['a.md']), {
+      afterStep: step => { if (step === point) throw new Error('interrupted'); },
+    }), /interrupted/);
+    const restart = { ...R, ...readJson(join(R.dir, 'units.json')), dir: R.dir };
+    staleLogs(restart);
+    staleLogs(restart);
+    const proof = archiveProof(restart, { applied: [], declined: [] },
+      readJson(join(R.dir, 'writer/manifest.json')), readJson(join(R.dir, 'drafts.json')));
+    assert.ok(proof.toKeep.includes('b.md'), `live source lost after ${point}`);
+    assert.deepEqual(new Set(readJson(join(R.dir, 'dropped.json'))[0].src), new Set(['a.md', 'b.md', 'c.md']));
+    assert.deepEqual(readJson(join(R.dir, 'units.json')).units.map(u => u.log), ['b.md']);
+  }
+});
+
+test('cascade preserves journal and units when derived file write fails', () => {
+  const R = fixture();
+  assert.throws(() => dropUnits(R, new Set(['a.md']), {
+    afterStep: step => { if (step === 'drops') throw new Error('write failure'); },
+  }), /write failure/);
+  assert.deepEqual(readJson(join(R.dir, 'units.json')).units.map(u => u.log), ['a.md', 'b.md']);
+  const restart = { ...R, ...readJson(join(R.dir, 'units.json')), dir: R.dir };
+  staleLogs(restart);
+  assert.deepEqual(readJson(join(R.dir, 'units.json')).units.map(u => u.log), ['b.md']);
+});
 
 const LOGTXT = n => `---\nsession: ${n}\n---\nFacts:\n- fact ${n}\n`;
 const logPath = f => join(bank, 'work/p/log', f);

@@ -386,6 +386,18 @@ test('archiveProof: unit atomicity keeps both log and stub when only log has unr
   assert.deepEqual(toKeep.sort(), ['a.md', 'stub-a.md']);
 });
 
+test('archiveProof: repeated unresolved targets retain every recorded source', () => {
+  const d = fs.mkdtempSync(join(os.tmpdir(), 'curate-outcomes-'));
+  fs.writeFileSync(join(d, 'dropped.json'), JSON.stringify([
+    { target: 'rules/p/r.md', src: ['a.md'] },
+    { target: 'rules/p/r.md', src: ['b.md'] },
+  ]));
+  fs.writeFileSync(join(d, 'refused.json'), JSON.stringify([{ target: 'p/n', src: ['c.md'] }]));
+  const R = { dir: d, staged: true, units: ['a.md', 'b.md', 'c.md', 'd.md', 'ok.md'].map(log => ({ log })), noise: [] };
+  const ap = { refused: [{ target: 'p/n', src: ['d.md'] }] };
+  assert.deepEqual(archiveProof(R, ap), { toArchive: ['ok.md'], toKeep: ['a.md', 'b.md', 'c.md', 'd.md'] });
+});
+
 test('archiveProof: refused outcome resolves source from refused.json when manifest entry is deleted', () => {
   const d = fs.mkdtempSync(join(os.tmpdir(), 'curate-run-ref-'));
   fs.writeFileSync(join(d, 'refused.json'), JSON.stringify([{ target: 'p/refused-note', reason: 'exists', src: ['refused-log.md'] }]));
