@@ -333,7 +333,8 @@ test('commit: vetoed new note absent from body lines and head knowledge count', 
     vetoed: [{ target: 'p/note-two', status: 'new' }],
   }));
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 1 knowledge, 0 rules, 5 logs$/m);
+  assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 1 knowledge, 0 rules, 4 logs$/m);
+  assert.equal(existsSync(join(b, 'work/p/log', A)), true);
   const body = g(b, 'log', '-1', '--format=%b');
   assert.match(body, /^new note-one: adds note one \(src: /m);
   assert.doesNotMatch(body, /^new note-two:/m);

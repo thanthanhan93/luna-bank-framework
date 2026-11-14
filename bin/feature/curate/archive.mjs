@@ -70,6 +70,7 @@ export function archiveProof(R, ap, reports = [], drafts = []) {
   const declined = ap && !Array.isArray(ap) && Array.isArray(ap.declined) ? ap.declined : [];
   const apDropped = ap && !Array.isArray(ap) && Array.isArray(ap.dropped) ? ap.dropped : [];
   const refused = ap && !Array.isArray(ap) && Array.isArray(ap.refused) ? ap.refused : [];
+  const vetoed = ap && !Array.isArray(ap) && Array.isArray(ap.vetoed) ? ap.vetoed : [];
 
   const dropFile = R?.dir ? join(R.dir, 'dropped.json') : null;
   const diskDrops = dropFile && exists(dropFile) ? (readJson(dropFile) || []) : [];
@@ -83,6 +84,7 @@ export function archiveProof(R, ap, reports = [], drafts = []) {
 
   const appliedNotes = new Set(applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
   const refusedNotes = new Set(refused.map(e => e?.target));
+  const vetoedNotes = new Set(vetoed.map(e => e?.target));
 
   const appliedDrafts = new Set(applied.filter(e => isDraftLayer(e?.kind)).map(e => e?.target));
   const declinedDrafts = new Set(declined.map(e => e?.target));
@@ -97,7 +99,7 @@ export function archiveProof(R, ap, reports = [], drafts = []) {
     if (r.status === 'skip') {
       resolved = true;
     } else if (r.status === 'new' || r.status === 'updated') {
-      if (refusedNotes.has(r.target)) {
+      if (refusedNotes.has(r.target) || vetoedNotes.has(r.target)) {
         resolved = false;
       } else if (appliedNotes.has(r.target)) {
         resolved = true;

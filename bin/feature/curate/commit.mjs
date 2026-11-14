@@ -143,7 +143,7 @@ export async function commit(R, ctx) {
   const msg = join(R.dir, 'body.txt');
   writeFileSync(msg, body);
   if (await syncBank(msg)) {
-    console.error('bank: curate commit: bank sync failed; logs stay stamped, rerun curate commit');
+    console.error('bank: curate commit: bank sync failed; rerun curate commit');
     return 1;
   }
   // sync exits 0 on a failed commit (index.lock, hook, identity) and may rebase our commit:

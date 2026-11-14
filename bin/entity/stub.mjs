@@ -114,6 +114,6 @@ export const stubBody = S => `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n
 export const backlogLine = item => item ? `item: ${item.id}\n` : '';
 // Whole stub text: header line, pointer fields, body, signals block, curator hint. h = {event, wrote, sid, transcript, cwd, branch, backlog}; backlog = a pre-rendered backlogLine() or ''; body and sig are pre-rendered.
 export const stubText = ({ event, wrote, sid, transcript, cwd, branch, backlog = '', body, sig }) => {
-  const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate marks this stub `curated:`; nothing deletes it.' : 'Curator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
+  const cur = wrote ? 'Curator: the log covers this session; read only the signals. /curate moves resolved source files to archive; nothing deletes them.' : 'Curator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.';
   return `# Log stub (${event}): ${wrote ? 'session wrote a log; transcript for signals only' : 'session left no log'}\n\nsession: ${sid}\ntranscript: ${transcript}\ncwd: ${cwd}\nbranch: ${branch}\n${backlog}${body}${sig}\n${cur}\n`;
 };

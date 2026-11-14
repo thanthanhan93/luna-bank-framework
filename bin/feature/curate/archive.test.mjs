@@ -6,9 +6,6 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import {
   readReceipt,
-  writeReceipt,
-  runSourceFiles,
-  outcomeSrcFiles,
   archiveProof,
   archiveOne,
   archiveSourceFiles,
@@ -39,8 +36,6 @@ const every = c => [...contents(c.logDir), ...contents(join(c.logDir, 'archive')
 const CRASH = new Error('CRASH');
 const crashAt = k => ({ [k]: () => { throw CRASH; } });
 
-// --- Destination collision ---
-
 test('collision: existing archive names are never overwritten', () => {
   const c = setup();
   fs.writeFileSync(join(c.logDir, 'archive/a.md'), 'A0');
@@ -59,8 +54,6 @@ test('two runs archive the same name concurrently: distinct destinations, no ove
   assert.notEqual(r.dest, r2.dest);
   assert.deepEqual(contents(join(c.logDir, 'archive')), ['a-1.md=Y', 'a.md=X']);
 });
-
-// --- Crash retry ---
 
 for (const point of ['afterPriv', 'afterLink', 'afterReceipt']) {
   for (const writer of [false, true]) {
@@ -82,8 +75,6 @@ for (const point of ['afterPriv', 'afterLink', 'afterReceipt']) {
     }
   }
 }
-
-// --- Replacement writer ---
 
 test('replacement before the move: the current file is archived, nothing is deleted by name', () => {
   const c = setup();
@@ -128,8 +119,6 @@ test('real concurrent tmp+rename writer: its final version always survives (100 
   }
   assert.equal(lost, 0);
 });
-
-// --- Source outcome veto / dropped (archiveProof) ---
 
 test('archiveProof: source outcome dropped keeps file in toKeep, resolved move to toArchive', () => {
   const R = {
@@ -249,6 +238,25 @@ test('archiveProof: vetoed note keeps its source for a later run', () => {
   assert.deepEqual(toKeep, ['vetoed-note-log.md']);
 });
 
+test('archiveProof: nonstaged vetoed note keeps its source for a later run', () => {
+  const R = {
+    staged: false,
+    units: [{ log: 'nonstaged-vetoed-log.md' }],
+    noise: [],
+  };
+  const reports = [
+    { target: 'p/vetoed-note', status: 'new', src: 'nonstaged-vetoed-log.md' },
+  ];
+  const ap = {
+    applied: [],
+    declined: [],
+    vetoed: [{ target: 'p/vetoed-note', status: 'new' }],
+  };
+  const { toArchive, toKeep } = archiveProof(R, ap, reports, []);
+  assert.deepEqual(toArchive, []);
+  assert.deepEqual(toKeep, ['nonstaged-vetoed-log.md']);
+});
+
 test('archiveProof: fail-closed keeps all source files when dropped outcome has no determinable source', () => {
   const R = {
     units: [{ log: 'a.md' }, { log: 'b.md' }],
@@ -293,8 +301,6 @@ test('archiveProof: claims format resolves source log name correctly', () => {
   assert.deepEqual(toArchive, ['2026-01-01-0100-log.md']);
   assert.deepEqual(toKeep, []);
 });
-
-// --- archiveSourceFiles batch helper ---
 
 test('archiveSourceFiles: moves files to log/archive and writes receipt', () => {
   const root = fs.mkdtempSync(join(os.tmpdir(), 'bank-root-'));

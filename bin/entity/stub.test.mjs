@@ -56,7 +56,7 @@ test('stubSec / stubBody / stubText: golden stub text, no assistant final', () =
   const sig = '\nsignals:\n- tool errors: 1\n  - boom\n';
   assert.equal(stubText({ event: 'SessionEnd', wrote: false, sid: 'sess-1', transcript: '/t.jsonl', cwd: '/w', branch: 'main', body, sig }),
     '# Log stub (SessionEnd): session left no log\n\nsession: sess-1\ntranscript: /t.jsonl\ncwd: /w\nbranch: main\n' + body + sig + '\nCurator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.\n');
-  assert.match(stubText({ event: 'PreCompact', wrote: true, sid: 's', transcript: 't', cwd: 'c', branch: 'b', body, sig: '' }), /^# Log stub \(PreCompact\): session wrote a log; transcript for signals only\n[\s\S]*\nCurator: the log covers this session; read only the signals\. \/curate marks this stub `curated:`; nothing deletes it\.\n$/);
+  assert.match(stubText({ event: 'PreCompact', wrote: true, sid: 's', transcript: 't', cwd: 'c', branch: 'b', body, sig: '' }), /^# Log stub \(PreCompact\): session wrote a log; transcript for signals only\n[\s\S]*\nCurator: the log covers this session; read only the signals\. \/curate moves resolved source files to archive; nothing deletes them\.\n$/);
 });
 
 test('renderFiles: modified entries with t<k> L<n>, sub tagged without t<k>, reads plain, no intent', () => {
