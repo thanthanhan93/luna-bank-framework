@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -234,59 +233,4 @@ test('batchTranscripts: budget-split batches use their recorded unit indexes', (
   writeFileSync(join(runDir, 'units.json'), JSON.stringify({ batch: null, batches: [[0, 1], [2]], units }));
   assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/abs/a.jsonl', '/abs/b.jsonl']);
   assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 2 }), ['/abs/c.jsonl']);
-});
-
-test('runRole: a timeout interrupts first so the CLI prints its result; the call keeps costUsd (W1)', async () => {
-  const sigs = [];
-  const spawnImpl = () => {
-    const c = new EventEmitter();
-    c.stdout = new EventEmitter(); c.stderr = new EventEmitter();
-    c.kill = sig => {
-      sigs.push(sig);
-      if (sig === 'SIGINT') { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); }
-    };
-    return c;
-  };
-  const r = await runRole({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p', timeoutMs: 20, spawnImpl });
-  assert.deepEqual(r, { ok: false, code: 0, error: 'timeout', costUsd: 0.02 });
-  assert.deepEqual(sigs, ['SIGINT', 'SIGKILL']);
-});
-
-test('runRole: a child that ignores the interrupt is SIGKILLed after the grace, with no costUsd', async () => {
-  const sigs = [];
-  const spawnImpl = () => {
-    const c = new EventEmitter();
-    c.stdout = new EventEmitter(); c.stderr = new EventEmitter();
-    c.kill = sig => { sigs.push(sig); if (sig === 'SIGKILL') c.emit('close', null); };
-    return c;
-  };
-  const r = await runRole({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p', timeoutMs: 20, graceMs: 20, spawnImpl });
-  assert.deepEqual(r, { ok: false, code: null, error: 'timeout' });
-  assert.deepEqual(sigs, ['SIGINT', 'SIGKILL']);
-});
-
-test('runRole: after a timeout the whole process group is SIGKILLed even when the CLI exits on the interrupt (a child that ignores SIGINT dies)', async () => {
-  const dir = tmp();
-  const pidFile = join(dir, 'child.pid');
-  const script = join(dir, 'fake-cli.mjs');
-  writeFileSync(script, `
-    import { spawn } from 'node:child_process';
-    import { writeFileSync } from 'node:fs';
-    const kid = spawn(process.execPath, ['-e', "process.on('SIGINT', () => {}); setInterval(() => {}, 1000)"], { stdio: 'ignore' });
-    writeFileSync(${JSON.stringify(pidFile)}, String(kid.pid));
-    process.on('SIGINT', () => { process.stdout.write(${JSON.stringify(JSON.stringify(RESULT))}, () => process.exit(0)); });
-    setInterval(() => {}, 1000);
-  `);
-  const spawnImpl = (_cmd, _argv, opts) => spawn(process.execPath, [script], opts);
-  let pid;
-  try {
-    const r = await runRole({ role: 'extractor', runDir: dir, bank: tmp(), prompt: 'p', timeoutMs: 700, graceMs: 5000, spawnImpl });
-    assert.deepEqual(r, { ok: false, code: 0, error: 'timeout', costUsd: 0.02 });
-    pid = Number(readFileSync(pidFile, 'utf8'));
-    const alive = () => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
-    for (let i = 0; i < 40 && alive(); i++) await new Promise(r => setTimeout(r, 25));
-    assert.equal(alive(), false, 'child that ignores SIGINT is still running');
-  } finally {
-    if (pid) try { process.kill(pid, 'SIGKILL'); } catch {}
-  }
 });

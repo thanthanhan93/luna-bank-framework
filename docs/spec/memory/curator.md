@@ -53,7 +53,7 @@ The task prompt carries run data lines plus the role's protocol and glossary sli
 
 | Case | Check owner | What happens | State left and resume | Citation |
 |---|---|---|---|---|
-| spawn error; timeout (process group sent SIGINT, SIGKILL after `curate_kill_grace_ms`; `costUsd` kept when the CLI printed its result); non-zero exit; exit 0 with `is_error` or an `error*` subtype | runner | call fails with `timeout`, the subtype, result text or stderr tail | caller decides | `runner.mjs:91-96,118-135` |
+| spawn error; timeout (process group SIGKILLed, no `costUsd`); non-zero exit; exit 0 with `is_error` or an `error*` subtype | runner | call fails with `timeout`, the subtype, result text or stderr tail | caller decides | `runner.mjs:91-96,118-135` |
 | output file missing, older than the call start (`stale`), or not JSON | runner | call fails as an output error `output <path>: <why>; result: <text>` | caller retries once | `runner.mjs:136-157` |
 | output JSON inside one code fence or followed by prose | runner | rewritten to the bare value, call ok; two fences or a second `[`/`{` value stay an output error | caller retries once | `runner.mjs:146-149`, `repair.mjs:22-35` |
 
@@ -446,6 +446,7 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - R3 `curate/sections.mjs:17`: any `Word:` line ends the current section and hides the bullets after it; intent: only a section label line (`Lessons:`, `Failures:`, `Facts:` or another known log label) ends a section (Captured).
 - R4/G1 `curate/prep.mjs:99-115`, `bin/entity/run-state.mjs:11,99,130-133`: a deterministic failure on the oldest batch (oversize unit, timeout) repeats every 6 h, since only infra failures trip the breaker and `--one-batch` takes the same units; intent: owner decides (Undecided Q1) (Reliable).
 - G8 `curate/prep.mjs:109-115`, `curate/bg.mjs:46`: background curate takes one batch per review cycle, so uncurated logs pile up behind an unreviewed run; intent: owner decides (Undecided Q2) (Captured).
+- W1 `curate/runner.mjs:129`, `curate/driver.mjs:249-251`: a timed-out role returns no `costUsd`, so its spend is recorded as 0 and the ledger understates spend; intent: a timed-out role's cost is recorded in `status.json` and the run ledger; probe 2026-11-14: `claude -p --output-format json` interrupted by SIGINT prints a result with `total_cost_usd: 0` although the call had started, so SIGINT-then-read does not recover the spend (Cost per kept item).
 - W2 `curate/runner.mjs:140`: a retry whose output file already exists can fail `stale` although the model reports writing it; cause unconfirmed; intent: a retry never fails `stale` when the model wrote the file; first step: reproduce (Cost per kept item).
 - E2 `curate/schema.mjs:23-26`: a line the extractor skipped is lost without an error; intent: a unit whose log line has no candidate is reported as an error (Captured).
 - E4 `curate/schema.mjs:53-54`: a typo or not-yet-onboarded project scope is dropped as `unknown-project:<s>`, shown only as a count; intent: a dropped unknown-project claim is listed to the user, not only counted; after E5, such a drop means extractor error (Captured).
