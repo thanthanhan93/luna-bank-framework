@@ -86,7 +86,7 @@ Flow summary:
 
 #### 2d. Plan (complex)
 
-- Complex flow: item holds a design decision and no proposal exists (check `docs/proposals/` and `$MEMORY_BANK/work/<project>/docs/*-proposal.md`): M Agent writes the proposal first, to the bank path `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-proposal.md` when the repo forbids docs, else to `docs/proposals/<date>-<slug>.md`; it ends with `ADR: <path>` or `ADR: not needed: <reason>` (test: skill `settle-decision`).
+- Complex flow: item holds a design decision and no proposal exists (check `docs/proposals/` and `$MEMORY_BANK/work/<project>/docs/*-proposal.md`): M Agent writes the proposal first, to the bank path `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-proposal.md` when the repo forbids docs, else to `docs/proposals/<date>-<slug>.md`; it ends with `ADR: <path>` or `ADR: not needed: <reason>`.
 - Item is a concrete change: skip the proposal.
 - Then M Agent runs `Skill({ skill: 'writing-plans' })` on proposal path (none: backlog item path), returns path only.
 - Flat plan: `reviewer` (L, stance reviewer) reviews it against item, its `[high]` findings go to one revise call (M).
