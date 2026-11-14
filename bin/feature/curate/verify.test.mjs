@@ -154,6 +154,23 @@ test('verify: note source under work/ (a log path) is rejected as not re-checkab
   assert.equal(r.status, 0, r.stdout);
 });
 
+test('verify: note source under work/<p>/docs/ (a bank work doc) is accepted; log and archive paths are rejected', () => {
+  const { b, id, d } = flow();
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  const fids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
+  writeFileSync(join(d, 'writer', 'manifest.json'), JSON.stringify([{ target: 'p/note-one', status: 'new', summary: 'ok summary', claims: fids }]));
+  const f = join(b, 'knowledge/p/note-one.md');
+  mkdirSync(join(f, '..'), { recursive: true });
+  const run = src => {
+    writeFileSync(f, KN().replace('source: src/a.ts', `source: ${src}`));
+    utimesSync(f, (started(d) + 5000) / 1000, (started(d) + 5000) / 1000);
+    return verify(b, id);
+  };
+  assert.equal(run('work/p/docs/2026-01-01-x-report.md').status, 0);
+  assert.equal(run('work/p/log/archive/2026-01-01-0900-x.md').status, 1);
+  assert.equal(run('work/p/log/2026-01-01-0900-stub-ab12cd34.md').status, 1);
+});
+
 test('verify: new note written after started passes; unreported knowledge file does not halt', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); touch(b, 'knowledge/p/sneaky.md', started(d) + 5000);

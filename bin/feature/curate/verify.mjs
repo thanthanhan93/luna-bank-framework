@@ -183,7 +183,7 @@ export function verify(R, ctx) {
             if (!fm.source || typeof fm.source !== 'string' || !fm.source.trim()) {
               bad.push(`note frontmatter source missing in ${path}`);
             }
-            if (typeof fm.source === 'string' && fm.source.trim().startsWith('work/')) {
+            if (typeof fm.source === 'string' && /^work\/[^/]+\/log\//.test(fm.source.trim())) {
               bad.push(`note frontmatter source is a log path (not re-checkable) in ${path}`);
             }
             if (!fm.created || typeof fm.created !== 'string' || !fm.created.trim()) {
