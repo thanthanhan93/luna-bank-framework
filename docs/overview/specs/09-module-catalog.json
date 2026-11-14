@@ -853,25 +853,6 @@
       ]
     },
     {
-      "id": "bin_feature_curate_stale_mjs",
-      "type": "backend",
-      "label": "stale.mjs",
-      "sublabel": "Stale-unit handling for staged…",
-      "pos": [
-        492,
-        590
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/feature/curate/stale.mjs"
-        }
-      ]
-    },
-    {
       "id": "bin_feature_curate_target_mjs",
       "type": "backend",
       "label": "target.mjs",
@@ -1649,7 +1630,6 @@
         "bin_feature_curate_runner_mjs",
         "bin_feature_curate_schema_mjs",
         "bin_feature_curate_sections_mjs",
-        "bin_feature_curate_stale_mjs",
         "bin_feature_curate_target_mjs",
         "bin_feature_curate_validate_mjs",
         "bin_feature_curate_verify_mjs",
@@ -1695,7 +1675,6 @@
         "bin_feature_curate_runner_mjs",
         "bin_feature_curate_schema_mjs",
         "bin_feature_curate_sections_mjs",
-        "bin_feature_curate_stale_mjs",
         "bin_feature_curate_target_mjs",
         "bin_feature_curate_validate_mjs",
         "bin_feature_curate_verify_mjs"

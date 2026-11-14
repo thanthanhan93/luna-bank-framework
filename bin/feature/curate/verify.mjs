@@ -11,7 +11,6 @@ import { layerOf } from './target.mjs';
 import {
   manifestProblem,
   readReports,
-  unitProblems,
   reportSlug,
   reportPath,
   summaryLines,
@@ -117,8 +116,6 @@ export function verify(R, ctx) {
       bad.push(`claim id '${id}' missing from writer manifest`);
     }
   }
-
-  bad.push(...unitProblems(R));
 
   // Staged run: writer notes live under <run>/stage/knowledge/<target>.md; else in the bank.
   const noteRoot = R.staged ? join(R.dir, 'stage') : BANK;

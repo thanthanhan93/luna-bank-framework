@@ -23,20 +23,19 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 - **No auto-fix.** `bank check` output prints as `warn:` lines at commit: show it as a note, change nothing.
 - **Logs are never deleted.** `bank curate commit` moves resolved source files to `log/archive/`; unresolved sources remain in `log/`.
 - **Report before commit.** A run with no drafts is still reported (Report block with DROPS count) before its `commit`.
-- **Drops at review.** A unit whose target changed since the run started is dropped when `apply` runs: it prints `dropped <target>: target-changed` (or `dropped <x>: log-changed`) and the logs stay uncurated for a later run. Show these lines to the user.
+- **Drops at review.** A unit whose target changed since the run started is dropped when `apply` runs: it prints `dropped <target>: target-changed` and the source files stay in `log/` for a later run. Show these lines to the user.
   At `--yes`, apply also prints `refused <t>: target-changed; units re-staged by a later run` for a note whose target changed: that note stays uncurated for a later run; tell the user.
 - **No expiry.** A ready run waits for review for any length of time.
 - One run and one commit per curated project's logs; the commit may hold notes for other existing projects; a point about an unknown project is dropped as `unknown-project:<s>`.
 
 ## Steps
-1. **Drive**: `bank curate drive [--project <p>] [--skip-session <your session id>]`; add `--all` for `/curate all`. `/curate review` starts with `bank curate ready` (ready runs, oldest first) instead: 2 or more runs go to the one-sitting section below; one run skips `drive`, its id is the run id.
+1. **Drive**: `bank curate drive [--project <p>] [--skip-session <your session id>]`; add `--all` for `/curate all`. `/curate review` starts with `bank curate ready` (ready runs, oldest first) instead: it skips `drive` and takes the first listed run; after that run's commit, list again for the next.
    Session id: `$CLAUDE_CODE_SESSION_ID` (Claude Code; run `echo $CLAUDE_CODE_SESSION_ID`), else `session:` line of this session's stub if one exists (stub file `...-stub-<first 8 chars>.md`); prefix >=8 chars works. Id unknown: omit flag.
    It returns at once: `run <id> ready|running|started`. A ready run is reused (it may belong to another project: `/curate review` takes it from any session), a running one is not restarted.
    `nothing to curate`: stop and report that. `locked` (exit 1): another run holds the lock; report, stop.
 2. **Wait**: `bank curate status <id> --wait`, repeated. Each call waits at most 540000 ms, under the Bash tool cap of 600000 ms: set the Bash tool `timeout` to 600000.
-   Exit 0: ready, go to step 3. Exit 2: still running, call again. Exit 1: failed; run `bank curate status <id> --why`, read `references/monitoring-debug.md` when that output does not explain the failure, show the evidence and remaining unknowns to the user, then stop; never fix or re-run on your own. When the user orders a retry of a failed run, run `bank curate drive --resume <id>`: it reuses the finished roles and the batch outputs and asks only the failed role again; it refuses a run whose unit logs changed since prep (then start a new `drive`). Exit 3: unknown run id, report, stop.
+   Exit 0: ready, go to step 3. Exit 2: still running, call again. Exit 1: failed; run `bank curate status <id> --why`, read `references/monitoring-debug.md` when that output does not explain the failure, show the evidence and remaining unknowns to the user, then stop; never fix or re-run on your own. When the user orders a retry of a failed run, run `bank curate drive --resume <id>`: it reuses the finished roles and the batch outputs and asks only the failed role again; a log edited since prep is not checked. Exit 3: unknown run id, report, stop.
    Never poll with a sleep loop or read the run dir.
-   Several ready runs (`bank curate ready`): review them in one sitting, below, instead of per run.
    `--all`: `drive --all` starts runs one project after another and prints `run <id> <state> <project>` per run. Review each `ready` run in turn (steps 3-4 per run id), waiting with `status <id> --wait` for a `running` one; re-run `drive --all` to list the runs again.
 3. **Report changes, approve rules and skills**:
    Read `references/report-format.md` (this skill's dir) before rendering anything: the report block layout and the rule-draft and skill-draft template live there.
@@ -58,10 +57,3 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
    Moves resolved source files (logs, stubs, noise stubs) to `log/archive/` per archive proof (unresolved files stay in `log/`), also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
    Show the `bank check` output (`warn:` lines) to the user as a note after the commit; curate neither fixes nor acts on it, and budget warnings are the user's to trim.
    Sync failure: commit returns 1; show `bank sync: ...` line to user, do not retry.
-
-## Review several ready runs in one sitting
-Applies when `bank curate ready` lists 2 or more runs.
-1. Run `bank curate apply --run <id> --show` for each listed run, oldest first; read each run's `DRAFTS <n>` line.
-2. Render one merged report with global draft numbers (global number -> run id and that run's local `n`), per the one-sitting exception in `references/report-format.md`; knowledge is shown, not asked; ask the user once, only for draft answers (`<#> y|n|e`), and only when some run has `DRAFTS` above 0.
-3. Ask the user first, in the Vietnamese report block. Apply and commit only after the user answers. Never commit a run before its report is shown and its draft answers are in. For each run in order, oldest first, never in parallel: apply and commit with that run's local numbers; use `--yes none` when it has no drafts.
-4. The same note path in two runs: the older run wins. A later run that reports `exists` or `target-changed` was re-staged: tell the user that run's unit was re-staged.
