@@ -70,7 +70,7 @@ Owner: the extractor prompt; validate checks only the schema (step 6).
 
 Owner: the drafter prompt; verify checks the formats (step 10).
 - Each lesson group gets one destination: a rule, a learned skill, or a skip (`no-evidence`, `not-rule`, `user-ordered`, `covered`, each with a non-empty `reason`).
-- Evidence: `quote` is `user <date> "<text>"` (from the claim's `quote` or the log line's user tag), `commit <sha>`, or `<path>:<line>` outside a session log; a `work/<p>/log/<f>:<n>` citation counts only when that line carries `(source: ...)`; the claim's own log line never counts.
+- Evidence: `quote` is `user <date> "<text>"` (from the claim's `quote` or the log line's user tag), `commit <sha>`, or `<path>:<line>` outside a session log, including the file:line or user quote a `Failures:` line cites (no `(source: ...)` needed); a `work/<p>/log/<f>:<n>` citation counts only when that line carries `(source: ...)`; the claim's own log line never counts.
 - A lesson a rule, protocol heading or skill already holds skips `covered`, reason `covered by <path>`.
 - A `(bank: <target>)` log line whose target exists skips `user-ordered`, no staged file.
 - Every draft, skips included, carries a non-empty `decline_hint`, shown to the user and never stored as a reason.

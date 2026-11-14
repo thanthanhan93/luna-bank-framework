@@ -261,7 +261,7 @@ test('curate-drafter: evidence takes a user quote from the claim and an untagged
   assert.match(ev, /claim's `quote`/);
   assert.match(ev, /`Failures:` line that cites a file:line or a user quote/);
   assert.match(ev, /no `\(source:/);
-  const cur = readFileSync(join(root, 'docs/spec/memory/curator.md'), 'utf8').split('\n').find(l => l.startsWith('- Evidence check:'));
+  const cur = readFileSync(join(root, 'docs/spec/memory/curator.md'), 'utf8').split('\n').find(l => l.startsWith('- Evidence:'));
   assert.match(cur, /claim's `quote`/);
   assert.match(cur, /`Failures:` line/);
 });
