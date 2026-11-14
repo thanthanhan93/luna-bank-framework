@@ -19,6 +19,7 @@ export function validate(R, ctx) {
     const info = R.batches[k - 1].map(i => R.units[i]).map(u => ({
       log: u.log,
       lines: nl(u.log),
+      logText: load2(join(BANK, 'work', R.project, 'log', u.log)),
       stub: u.stub || null,
       ...(u.stub ? { stubLines: nl(u.stub) } : {}),
       ...((u.stub || u.orphan) ? { stubText: load2(join(BANK, 'work', R.project, 'log', u.stub || u.log)), orphan: !!u.orphan } : {}),

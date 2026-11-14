@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { utimesSync, readdirSync } from 'node:fs';
+import { utimesSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { takeLock, lockToken, lockPid, releaseLock, LOCK_STALE_MS } from './lock.mjs';
 import { BG_ENV, isBg, bgEnv } from './util.mjs';
@@ -16,7 +16,7 @@ test('takeLock: second taker loses while held; release then retake works', () =>
   const c = tmp();
   assert.equal(takeLock(c), true);
   assert.equal(takeLock(c), false);
-  releaseLock(c);
+  releaseLock(c, lockToken(c));
   assert.equal(takeLock(c), true);
 });
 
@@ -41,7 +41,7 @@ test('lockToken: null when no lock; the owner uuid while held; null after releas
   assert.equal(lockToken(c), null);
   takeLock(c);
   assert.match(lockToken(c), /^[0-9a-f-]{36}$/);
-  releaseLock(c);
+  releaseLock(c, lockToken(c));
   assert.equal(lockToken(c), null);
 });
 
@@ -50,7 +50,7 @@ test('lockPid: null when no lock; the taker pid while held (default this process
   assert.equal(lockPid(c), null);
   takeLock(c);
   assert.equal(lockPid(c), process.pid);
-  releaseLock(c);
+  releaseLock(c, lockToken(c));
   assert.equal(lockPid(c), null);
   takeLock(c, Date.now(), 4242);
   assert.equal(lockPid(c), 4242);
@@ -65,4 +65,25 @@ test('isBg/bgEnv round trip; bgEnv does not mutate its input', () => {
   assert.deepEqual(env, { A: 'x' });
   assert.equal(isBg(out), true);
   assert.equal(isBg({ BANK_BG: '0' }), false);
+});
+
+test('takeLock: a write error after mkdir leaves no lock dir, and the next take works', () => {
+  const c = tmp();
+  const old = process.umask(0o277);
+  let first;
+  try { first = takeLock(c); } finally { process.umask(old); }
+  assert.equal(first, false);
+  assert.deepEqual(readdirSync(c), []);
+  assert.equal(takeLock(c), true);
+});
+
+test('releaseLock G5: a driver whose lock was taken over leaves the new owner lock', () => {
+  const c = tmp();
+  assert.equal(takeLock(c), true);
+  const mine = lockToken(c);
+  writeFileSync(join(c, 'bg.lock', 'owner'), 'new-owner');
+  releaseLock(c, mine);
+  assert.equal(lockToken(c), 'new-owner', 'the new owner keeps its lock');
+  releaseLock(c, 'new-owner');
+  assert.equal(lockToken(c), null);
 });

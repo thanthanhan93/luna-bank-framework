@@ -20,7 +20,7 @@ A task with no project is ad hoc: it runs and keeps no state (section 7).
 CLI commands may support it for the mechanical parts (sections 7, 9, 10), added from slice 2 when the slice 0 probe on concurrent writes justifies them.
 
 **Independence:** the coordinator is a new system designed from its goal.
-It does not edit `orchestrate`, `auto-mode` or `orca-dispatch`.
+It does not edit `orchestrate` (auto mode included) or `orca-dispatch`.
 It builds its playbooks on `orchestrate` (an execution worker runs `orchestrate` on one item, one PR) and reuses `pick-model`, `implementer-brief`, `pr` and `writing-plans`.
 A narrower rule of those skills (one item, one session) holds inside one worker's task, not across the coordinator.
 

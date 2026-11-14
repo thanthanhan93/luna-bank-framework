@@ -211,7 +211,7 @@ function subagentMain(args) {
   return 0;
 }
 
-// `bank context <sub>`: the sub-command dispatch (moved from bin/cmd/context.mjs). Always returns 0: every failure prints and returns 0.
+// `bank context <sub>`: the sub-command dispatch (moved from bin/cmd/context.mjs). Returns 0 on every failure except `agent <role>`, which exits 1 when its slice cannot be built.
 export async function contextMain([sub, ...rest]) {
   if (sub === 'agent') {
     const role = rest[0];
@@ -223,7 +223,7 @@ export async function contextMain([sub, ...rest]) {
     try {
       const { buildRolePrompt } = await import('./curate/role-prompt.mjs'); // cold flow helper: only the `agent` branch loads it, the hot `context` path imports no cold module
       process.stdout.write(cap(buildRolePrompt(role, ROOT)));
-    } catch (e) { console.log(`bank: context agent ${role} failed: ${clip(e.message)}`); }
+    } catch (e) { console.error(`bank: context agent ${role} failed: ${clip(e.message)}`); return 1; } // the driver fails the step on a non-zero exit, never passes error text as the slice
     return 0;
   }
   if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);

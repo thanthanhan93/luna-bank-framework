@@ -23,8 +23,8 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   rep(d, 'skip-note', { target: NOTE_TARGET, status: 'skip', reason: 'dup-note', summary: 'covered by x' });
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({
-    [A]: [c(A), c(A, { line: 5, label: 'lesson', scope: 'p' })],
-    [B]: [],
+    [A]: [c(A), c(A, { line: 5, label: 'lesson', scope: 'p' }), c(A, { line: 9, scope: 'ghost' })],
+    [B]: [c(B, { line: 9, scope: 'ghost' })],
     [C]: [c(C, { line: 13, section: 'signals', keep: false }), c(C, { label: 'lesson', scope: 'global' })],
   }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
@@ -32,7 +32,7 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   const lessonId = l => lessons.find(x => x.log === l)?.id;
   wDrafts(d, [
     { target: SKIP_TARGET, skip: 'no-evidence', reason: 'no quote or file:line', decline_hint: 'h', claims: [lessonId(C)] },
-    { target: DECLINE_TARGET, summary: 'wants a rule', quote: `user ${today()} "please add this"`, decline_hint: 'h', claims: [lessonId(A)] },
+    { target: DECLINE_TARGET, summary: 'wants a rule', quote: `user ${today()} "a fact"`, decline_hint: 'h', claims: [lessonId(A)] },
   ]);
   wStaged(d, DECLINE_TARGET, 'rule body\n');
 
@@ -62,7 +62,7 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   const d2 = runDir(b, 'p');
   const c2 = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
   writeFileSync(join(d2, 'batch-1.json'), JSON.stringify({
-    '2026-01-02-0100-e.md': [c2('2026-01-02-0100-e.md'), c2('2026-01-02-0100-e.md', { line: 5, label: 'lesson', scope: 'p' }), c2('2026-01-02-0100-e.md', { line: 8, label: 'lesson', scope: 'global' })],
+    '2026-01-02-0100-e.md': [c2('2026-01-02-0100-e.md'), c2('2026-01-02-0100-e.md', { line: 5, label: 'lesson', scope: 'p' }), c2('2026-01-02-0100-e.md', { line: 8, label: 'lesson', scope: 'global' }), c2('2026-01-02-0100-e.md', { line: 9, scope: 'ghost' })],
   }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id2).status, 0);
   const facts = JSON.parse(readFileSync(join(d2, 'claims-fact.json'), 'utf8'));
@@ -70,7 +70,7 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   const lessons2 = Object.fromEntries(JSON.parse(readFileSync(join(d2, 'claims-lesson.json'), 'utf8')).map(x => [x.line, x.id]));
   wDrafts(d2, [
     { target: SKIP_TARGET, skip: 'no-evidence', reason: 'no quote or file:line', decline_hint: 'h', claims: [lessons2[5]] },
-    { target: DECLINE_TARGET, summary: 'wants a rule', quote: `user ${today()} "please add this"`, decline_hint: 'h', claims: [lessons2[8]] },
+    { target: DECLINE_TARGET, summary: 'wants a rule', quote: `user ${today()} "a fact"`, decline_hint: 'h', claims: [lessons2[8]] },
   ]);
   wStaged(d2, DECLINE_TARGET, 'rule body\n');
   assert.equal(runT(b, 'curate', 'inputs', '--run', id2).status, 0);

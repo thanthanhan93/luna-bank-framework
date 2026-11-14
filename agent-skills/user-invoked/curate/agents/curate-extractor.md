@@ -15,6 +15,7 @@ A validate-failure respawn appends validate's error lines.
 - `bank=` the memory bank (read-only for you).
 - `repo=` the framework checkout (`<repo>`).
 - `project=` the project being curated.
+- `projects=` comma-separated names of the existing projects.
 - `out=` candidate JSON output file.
 - `units=` path of `batch-<k>.prompt.md`. Each unit is under `=== UNIT <log file> ===`; log and stub lines carry an embedded `N:` prefix.
 
@@ -37,7 +38,7 @@ Every candidate carries `keep`, a boolean. `keep: false` candidates are turned i
 No evidence filter: the drafter judges evidence. `Failures:` lines are context and evidence: a durable point inside one becomes `fact` or `lesson`.
 
 ### Scope
-Scope per glossary: `<project>`, another project (validate drops it if the project does not exist), or `global`.
+Scope per glossary, chosen only from `projects=` plus `global`; a point about a project not in `projects=` takes `project=` or `global`, never an invented name.
 
 ## Procedure
 1. Read only your units. Open a transcript only at a stub's `L<n>` pointer (Read `offset=<n>`, `limit=1`), at most 10 such lines per unit, and only when a decision or bank write shows without a log.

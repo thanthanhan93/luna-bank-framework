@@ -16,6 +16,6 @@ export default {
       } catch (e) { console.error(`bank sync --bg: ${e.message}`); }
       await new Promise(r => setTimeout(r, 50));
       return 0;
-    } else return await syncBank(mi >= 0 ? a[mi + 1] : '');
+    } else return (await syncBank(mi >= 0 ? a[mi + 1] : '')).code;
   },
 };

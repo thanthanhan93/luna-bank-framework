@@ -124,12 +124,12 @@ export const rep = (d, name, o = {}) => {
   writeFileSync(mf, JSON.stringify(entries, null, 1) + '\n');
 };
 
-export function flow(pre = () => {}) { // prep + valid batch (fact, lesson, drop) -> validated run; pre(b) runs before prep (baseline state)
+export function flow(pre = () => {}, factLine = {}) { // prep + valid batch (fact, lesson, drop) -> validated run; pre(b) runs before prep (baseline state); factLine[log] = line of that log's fact when it is not 9
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   pre(b);
   const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [], [C]: [c(C, { line: 13, section: 'signals', keep: false }), c(C, { label: 'lesson', scope: 'global' })] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 9, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 9, scope: 'ghost' })], [C]: [c(C, { line: 13, section: 'signals', keep: false }), c(C, { label: 'lesson', scope: 'global' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
   const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
   if (lessons.length) {

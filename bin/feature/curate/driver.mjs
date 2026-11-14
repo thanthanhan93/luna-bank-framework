@@ -6,8 +6,9 @@ import { BANK, ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
-import { takeLock, releaseLock } from '../../infra/lock.mjs';
+import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
 import { curateDir } from '../../entity/cache.mjs';
+import { projectList } from '../../entity/project.mjs';
 import { runStamp, rolesLogFile } from '../../entity/run.mjs';
 import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
 import { unitsFile } from '../../entity/run.mjs';
@@ -96,7 +97,8 @@ async function extractStep(S) {
   const exCtx = S.ctxOf('extractor');
   if (exCtx === null) return S.fail('extract', 'context agent extractor failed');
   const exOut = k => join(S.runDir, `batch-${k}.json`);
-  const exPrompt = k => lines({ ...S.common, out: exOut(k), units: join(S.runDir, `batch-${k}.prompt.md`) }) + '\n' + exCtx;
+  const projects = projectList(S.bank).join(',');
+  const exPrompt = k => lines({ ...S.common, out: exOut(k), units: join(S.runDir, `batch-${k}.prompt.md`), projects }) + '\n' + exCtx;
   const batches = Array.from({ length: S.nb }, (_, i) => i + 1);
   const have = k => S.resume && !!slurp(exOut(k), null); // a resumed run keeps a batch output that parses; validate still judges it
   const bad1 = firstBad(await pool(batches, BG_PARALLEL, async k => {
@@ -210,6 +212,7 @@ function noiseOnlySteps(S) {
 export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, runRoleImpl = runRole, preflightImpl = preflight, resume }) {
   bank = realOrSelf(bank);
   if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
+  const lock = lockToken(cacheDir); // bg: the gate's lock, proven by the child (bg.mjs); fg: taken above
   const cost = { extractor: 0, writer: 0, drafter: 0 }; // summed costUsd per role, respawns included; a missing costUsd counts 0
   const attempts = {}; // role calls so far in this run, respawns included
   let called = false, currentStep = 'prep', callCost = 0; // callCost: spent by this call only (a resume's earlier spend is on its earlier ledger line)
@@ -276,6 +279,6 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   } catch (e) {
     return S.fail(currentStep, e?.message || String(e));
   } finally {
-    releaseLock(cacheDir);
+    releaseLock(cacheDir, lock);
   }
 }

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync, utimesSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank } from '../../testkit.mjs';
+import { spawnSync } from 'node:child_process';
+import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank, SCRIPT } from '../../testkit.mjs';
 import { readStatus } from '../../entity/run-state.mjs';
 import { extractSignals, stubNoise } from '../../entity/stub.mjs';
 
@@ -221,7 +222,7 @@ test('prep --skip-session: matching old log and stub leave units; commit does no
   assert.doesNotMatch(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /skipsess/);
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 'signals', keep: false, ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [], [B]: [], [C]: [c(C, { line: 13 })] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { line: 9, scope: 'ghost', section: 's', keep: true })], [B]: [c(B, { line: 9, scope: 'ghost', section: 's', keep: true })], [C]: [c(C, { line: 13 })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.equal(run(b, 'curate', 'verify', '--run', id).status, 0);
   const cm = run(b, 'curate', 'commit', '--run', id); assert.equal(cm.status, 0, cm.stderr + cm.stdout);
@@ -507,4 +508,20 @@ test('a repeated single-value option exits 2 and names it, for every curate comm
   const a = run(b, 'curate', 'apply', '--run', 'nope', '--yes', '1', '--yes', '2');
   assert.equal(a.status, 2);
   assert.match(a.stderr, /--yes given more than once/);
+});
+
+test('prep: an unclosed log without session: is held while a session of its project is live (R1)', () => {
+  const b = mkbank(), home = tmp(), repo = join(tmp(), 'p'), L = 'work/p/log/', A = '2026-01-01-0100-idle.md';
+  g(join(repo, '..'), 'init', '-q', 'p');
+  const tdir = join(home, '.claude', 'projects', 'x');
+  put(home, '.claude/projects/x/live1234-aaaa.jsonl', JSON.stringify({ type: 'user', sessionId: 'live1234-aaaa', cwd: repo, timestamp: new Date().toISOString(), message: { content: 'hi' } }) + '\n', 60);
+  put(b, L + A, '# idle\n\nFacts:\n- a fact\n');
+  const prepIn = h => spawnSync('node', [SCRIPT, 'curate', 'prep', '--project', 'p'], { env: { ...process.env, HOME: h, MEMORY_BANK: b }, cwd: tmp(), encoding: 'utf8' });
+  const r = prepIn(home);
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(!existsSync(join(b, '.cache/curate')) || runsOf(b).length === 0, 'live session in project p: its unclosed log is not curated');
+  utimesSync(join(tdir, 'live1234-aaaa.jsonl'), Date.now() / 1000 - 2 * 3600, Date.now() / 1000 - 2 * 3600);
+  assert.equal(prepIn(home).status, 0);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), [A], 'transcript idle: the log is settled');
 });
