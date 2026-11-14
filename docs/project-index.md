@@ -8,9 +8,9 @@ State read on 2026-11-14 at main 7725fb63.
 ## Parts
 
 The framework has three parts, one goal each (owner, 2026-11-14; goals in `docs/goals.md`):
-- **bank-memory:** the bank, its work layer (backlog), and the adapters that bring it into each CLI.
+- **bank-memory:** the bank, its guards, its work layer (backlog), and the adapters that bring it into each CLI.
 - **curate:** turns session logs into rules, skills and knowledge notes.
-- **orchestrate:** runs work through subagents from a request to a PR.
+- **orchestrate:** runs every kind of work with coding agents from a request to its deliverable.
 
 A part has one goal and its own measures; a component inside a part has its own spec, ADRs and map, and shares the part's goal and measures.
 
@@ -41,6 +41,13 @@ A part has one goal and its own measures; a component inside a part has its own 
 - **Spec:** partial, `docs/spec/memory/adapters.md` ("Parity" and one section per CLI); one purpose line, no failure path per CLI.
 - **ADRs:** `docs/adr/0038-pi-coding-agent-adapter.md` (pi only); none for Claude Code or opencode.
 - **Map:** `docs/map.md`, `docs/overview/04-adapter-parity.html`, `13-opencode-context-load.html`, `14-claude-context-load.html`.
+
+### Component: guards
+
+- **Spec:** `docs/spec/memory/guards.md`.
+- **ADRs:** `docs/adr/0032-memory-bank.md` (amended by `docs/proposals/2026-11-01-guard-definition-and-management.md` and `docs/proposals/2026-11-06-guard-engine-v2.md`); no guard ADR of its own.
+- **Map:** `docs/map.md`, `docs/overview/10-guard-engine.html`.
+- **Serves:** the "Followed" line of `docs/goals.md` "bank-memory".
 
 ### Component: backlog (work layer)
 
@@ -79,4 +86,4 @@ A part has one goal and its own measures; a component inside a part has its own 
 ## Not indexed yet
 
 - **Out of this index for now (owner, 2026-11-14):** coordinator (spec `docs/spec/coordinator/README.md`, proposal `docs/proposals/2026-11-11-multi-task-coordinator.md`).
-- **Inside bank-memory, not yet listed as components:** guards, search, sync, eval.
+- **Inside bank-memory, not yet listed as components:** search, sync, eval.
