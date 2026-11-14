@@ -27,19 +27,22 @@ export {
 
 // ---- command ----
 
+// Every curate option takes one value: a repeated option is reported in `dup`, never merged or last-wins.
 const parseArgs = a => {
-  const o = { _: [] };
+  const o = { _: [] }, dup = [];
   for (let i = 0; i < a.length; i++) {
     if (a[i].startsWith('--')) {
       const k = a[i].slice(2);
-      o[k] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true;
+      const v = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true;
+      if (Object.hasOwn(o, k)) dup.push(k); else o[k] = v;
     } else o._.push(a[i]);
   }
-  return o;
+  return { o, dup };
 };
 
 export async function curateCmd(sub, args) {
-  const o = parseArgs(args);
+  const { o, dup } = parseArgs(args);
+  if (dup.length) { console.error(`bank: curate ${sub}: --${dup[0]} given more than once; pass it once`); return 2; }
   const git = (...a) => {
     try {
       return gitBank(...a);

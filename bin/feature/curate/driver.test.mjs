@@ -481,6 +481,23 @@ test('driver resume: an unknown run id refuses without spawning anything', async
   assert.deepEqual([w.roles.length, subs(w)], [0, []]);
 });
 
+test('driver: a role call that times out is retried once; the second call passes and both costs count (E1)', async () => {
+  const w = world({ role: (role, n) => role === 'extractor' && n === 1 ? { ok: false, code: null, error: 'timeout', costUsd: 0.5 } : null });
+  assert.equal(await w.run(), 0);
+  assert.deepEqual(w.roles.filter(r => r.role === 'extractor').map(r => r.saveTo.split('/').pop()), ['role-extractor-1.json', 'role-extractor-2.json']);
+  assert.equal(w.status().roleCosts.extractor, 0.51);
+});
+
+test('driver: writer and drafter timeouts are each retried once; a second timeout fails the step (E1; cost mocked)', async () => {
+  const w = world({ role: (role, n) => role === 'writer' && n <= 1 ? { ok: false, code: null, error: 'timeout' } : role === 'drafter' ? { ok: false, code: null, error: 'timeout', costUsd: 0.3 } : null });
+  assert.equal(await w.run(), 1);
+  assert.equal(w.roles.filter(r => r.role === 'writer').length, 2);
+  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
+  const s = w.status();
+  assert.deepEqual([s.state, s.step, s.error], ['failed', 'draft', 'timeout']);
+  assert.equal(s.costUsd, 0.62);
+});
+
 test('driver: extractor prompt lists the existing projects (knowledge/ and work/ folders, not global)', async () => {
   const w = world();
   const bank = join(w.cacheDir, '..');

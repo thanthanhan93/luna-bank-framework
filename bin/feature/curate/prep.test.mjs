@@ -490,6 +490,26 @@ test('prep assigns one stub to the first session log across batches', () => {
   assert.doesNotMatch(readFileSync(join(d, 'batch-2.prompt.md'), 'utf8'), /signals:/);
 });
 
+test('prep --skip-session given twice exits 2 and says so, never keeps only the last', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'cccc3333-ffff', '--skip-session', 'aaaa1111-ffff');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--skip-session given more than once/);
+});
+
+test('a repeated single-value option exits 2 and names it, for every curate command', () => {
+  const b = prepBank();
+  const d = run(b, 'curate', 'drive', '--project', 'a', '--project', 'b');
+  assert.equal(d.status, 2);
+  assert.match(d.stderr, /--project given more than once/);
+  const s = run(b, 'curate', 'status', 'nope', '--wait', '--wait');
+  assert.equal(s.status, 2);
+  assert.match(s.stderr, /--wait given more than once/);
+  const a = run(b, 'curate', 'apply', '--run', 'nope', '--yes', '1', '--yes', '2');
+  assert.equal(a.status, 2);
+  assert.match(a.stderr, /--yes given more than once/);
+});
+
 test('prep: an unclosed log without session: is held while a session of its project is live (R1)', () => {
   const b = mkbank(), home = tmp(), repo = join(tmp(), 'p'), L = 'work/p/log/', A = '2026-01-01-0100-idle.md';
   g(join(repo, '..'), 'init', '-q', 'p');

@@ -38,7 +38,7 @@ async function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   return cooling ? { reason: 'cooldown', ...cooling } : { reason: 'below-threshold' };
 }
 
-// {ok:true, project} = lock held, the caller releases it. Order: claude, key, running run of any project, breaker, budget, any ready run, project pick (counts only logs outside the project's open runs), router, lock. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
+// {ok:true, project} = lock held, the caller releases it. Order: claude, key, running run of any project, breaker, any ready run, project pick (counts only logs outside the project's open runs), router, lock. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
 export async function gate({ project, cacheDir, now = Date.now(), which = onPath, env = process.env, ping = httpPing }) {
   if (!which('claude')) return { ok: false, reason: 'no-claude' };
   if (!env.NINEROUTER_KEY || !env.NINEROUTER_URL) return { ok: false, reason: 'no-key' };
@@ -57,9 +57,14 @@ export async function gate({ project, cacheDir, now = Date.now(), which = onPath
   return { ok: true, project: picked.project };
 }
 
-// A refusal the user must see leaves bg-skip.json for the skip notice; any other refusal is a normal end.
+// A refusal the user must see leaves bg-skip.json for the skip notice; any other refusal is a normal end that clears it.
+// The notice always shows the latest refusal: a refusal the user need not see, or a failed write, removes the earlier one.
 function noteSkip(cacheDir, project, reason) {
-  if (GATE_SKIP_NOTICE.includes(reason)) { try { writeJson(join(cacheDir, BG_SKIP_FILE), { project: project ?? null, reason, at: Date.now() }); } catch {} }
+  const file = join(cacheDir, BG_SKIP_FILE);
+  try {
+    if (GATE_SKIP_NOTICE.includes(reason)) writeJson(file, { project: project ?? null, reason, at: Date.now() });
+    else rmSync(file, { force: true });
+  } catch { try { rmSync(file, { force: true }); } catch {} }
 }
 
 // The detached child's loop: run the driver for `project` (it releases the lock when done); when it left a new ready run, gate again (the gate takes the lock fresh, so its age restarts) and run the project it picks. `once` (explicit --project) stops after the first run. Stops when nothing qualifies, a ready run waits for review (the gate refuses `unreviewed`), or a run fails or makes no ready run; a machine-wide refusal leaves the skip notice. Returns the last driver exit code.
@@ -83,7 +88,6 @@ const TEXT = {
   running: 'a background run is in progress',
   unreviewed: 'runs are waiting for review; run /curate review',
   cooldown: 'a recent run failed; retry later',
-  budget: 'the daily curate spend cap is reached',
   breaker: 'the last runs failed on infra (model, auth, budget); a successful `bank curate drive` clears it',
   locked: 'another background run holds the lock',
 };
@@ -119,7 +123,6 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   const g = await gateFn({ project: o.project || undefined, cacheDir });
   if (!g.ok) {
     noteSkip(cacheDir, o.project, g.reason);
-    if (g.reason === 'unreviewed') rmSync(skipFile, { force: true });
     if (quiet) return 0;
     console.error(`bank: curate-bg: ${g.reason}: ${TEXT[g.reason] || g.reason}`);
     return 1;

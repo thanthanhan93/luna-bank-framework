@@ -1,10 +1,10 @@
 // Run-state entity: the one owner of a curate run's status.json, the state names and the windows (stale, cooldown, prune). Run id and run dir stay in run.mjs.
 // RUN_STALE_MS must exceed the worst-case run time (sum of role timeouts) so a live run is never reclaimed as failed.
-import { existsSync, readdirSync, rmSync, appendFileSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, appendFileSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, writeJson } from '../infra/util.mjs';
 import { LOCK_STALE_MS } from '../infra/lock.mjs';
-import { unitsFile, sourceFiles } from './run.mjs';
+import { unitsFile, sourceFiles, RUN_RE } from './run.mjs';
 import { RUNS_LOG_FILE } from './cache.mjs';
 
 export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
@@ -109,11 +109,17 @@ export function recentFailure(cacheDir, project, now = Date.now()) {
   return best && { step: best.step, until: best.at + FAILED_COOLDOWN_MS };
 }
 
-// Delete failed and reviewed runs whose status is older than PRUNE_AFTER_MS. Running and ready runs, runs without status.json and non-run entries (bg.lock, bg.log) stay.
+// Delete failed and reviewed runs whose status is older than PRUNE_AFTER_MS, and run dirs without status.json whose mtime is older. Running and ready runs and non-run entries (bg.lock, bg.log) stay.
 export function pruneRuns(cacheDir, now = Date.now()) {
   if (!existsSync(cacheDir)) return;
   for (const run of readdirSync(cacheDir)) {
     const dir = join(cacheDir, run), s = readStatus(dir), state = s && runState(dir, now);
+    if (!s && RUN_RE.test(run)) {
+      let at = now;
+      try { at = statSync(dir).mtimeMs; } catch { /* gone */ }
+      if (!within(at, PRUNE_AFTER_MS, now)) rmSync(dir, { recursive: true, force: true });
+      continue;
+    }
     if ((state === STATES.failed || state === STATES.reviewed) && !within(s.at, PRUNE_AFTER_MS, now)) rmSync(dir, { recursive: true, force: true });
   }
 }

@@ -320,3 +320,26 @@ test('ready: prints one `<run> <project>` line per ready run, oldest first; exit
   mkRun('20261106-100000-f', 'f', 'failed');
   assert.deepEqual(await capture(() => ready()), { code: 0, out: ['20261107-100000-a a', '20261108-100000-b my-b'] });
 });
+
+test('status: a status.json whose state is not a known state is not reported ready: exit 3, no `run <id> null` line (G4)', async () => {
+  reset();
+  mkRun('r-bad', 'demo', 'bogus');
+  const r = await capture(() => status('r-bad', false, { cacheDir: cache, pollMs: 10 }));
+  assert.equal(r.code, 3);
+  assert.doesNotMatch(r.out.join('\n'), /run r-bad null/);
+});
+
+test('drive: child exits non-zero after a prep failure -> prints the -prepfail step and error, not only bg.log (G9)', async () => {
+  reset();
+  const onSpawn = () => {
+    const d = join(cache, '20260101-000000-demo-prepfail');
+    mkdirSync(d, { recursive: true });
+    writeFileSync(join(d, 'status.json'), JSON.stringify({ state: 'failed', project: 'demo', step: 'prep', error: 'prep exploded: no units', at: Date.now() }));
+  };
+  const { code, out } = await capture(() => drive({ project: 'demo' }, opts(fakeSpawn({ exit: 1, onSpawn }))));
+  assert.equal(code, 1);
+  const text = out.join('\n');
+  assert.match(text, /step prep/);
+  assert.match(text, /prep exploded: no units/);
+  assert.match(text, /prepfail/);
+});

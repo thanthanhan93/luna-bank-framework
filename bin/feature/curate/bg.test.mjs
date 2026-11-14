@@ -315,3 +315,27 @@ test('curateBg --bg-run --once: only the explicit project runs although others q
   try { assert.equal(await curateBg(['--bg-run', '--project', 'aa', '--once'], { driver, gateImpl: f.gateImpl }), 0); } finally { delete process.env.BANK_BG_LOCK; delete process.env.BANK_BG; }
   assert.deepEqual(ran, ['aa']);
 });
+
+test('skip record: a later refusal that needs no notice removes an earlier notice (N1)', async () => {
+  reset();
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('no-key') });
+  assert.ok(existsSync(skipFile));
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('below-threshold') });
+  assert.ok(!existsSync(skipFile), 'stale no-key notice must not outlive a newer refusal');
+});
+
+test('skip record: a later notice replaces the earlier reason (N1)', async () => {
+  reset();
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('no-key') });
+  await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('no-router') });
+  assert.equal(JSON.parse(readFileSync(skipFile, 'utf8')).reason, 'no-router');
+});
+
+test('refusal texts: every TEXT key is a reason the gate can return (G7)', () => {
+  const src = readFileSync(new URL('./bg.mjs', import.meta.url), 'utf8');
+  const gateReasons = new Set([...src.matchAll(/reason: '([\w-]+)'/g)].map(m => m[1]));
+  const text = src.slice(src.indexOf('const TEXT = {'), src.indexOf('};', src.indexOf('const TEXT = {')));
+  const keys = [...text.matchAll(/^\s+'?([\w-]+)'?:/gm)].map(m => m[1]);
+  assert.ok(keys.length >= 8);
+  assert.deepEqual(keys.filter(k => !gateReasons.has(k)), []);
+});

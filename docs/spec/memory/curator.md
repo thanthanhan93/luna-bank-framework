@@ -28,7 +28,7 @@ Owner: `bin/entity/run-state.mjs`, `bin/infra/lock.mjs`.
 - **States** in `status.json`: `running`, `ready`, `failed`; `reviewed` when `committed.txt` exists (`run-state.mjs:36-43`).
   A `running` status not updated for 3 h reads as `failed`.
   A `ready` run stays ready at any age.
-  Prune (at a passing gate) deletes failed and reviewed runs older than 30 days; run dirs without `status.json` stay (`run-state.mjs:106-112`).
+  Prune (at a passing gate) deletes failed and reviewed runs older than 30 days; run dirs without `status.json` go when their mtime is older than 30 days (`run-state.mjs` `pruneRuns`).
 - **Open run**: a running or ready run; its unit and noise files are **held** (`run-state.mjs:45-57`).
 - **Failure class** (`run-state.mjs:18-23`): `infra` for an error matching `/^preflight:|unrecognized_model|selected model|authenticate|invalid api key|error_max_budget|empty or malformed|ECONNREFUSED|fetch failed/i`; `timeout` for exactly `timeout`; else `content`.
 - **Run ledger** `.cache/curate/runs.jsonl`: one line per run end `{run, project, state, step?, class?, costUsd, durationMs, manual?, at}`; a write failure is ignored (`driver.mjs:232-235`).
@@ -101,10 +101,10 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 |---|---|---|---|---|
 | no bank dir; called inside a background child | `curateBg` | exit 0, nothing | none | `bg.mjs:102,113` |
 | `--project` without value | `curateBg` | exit 2 | none | `bg.mjs:103` |
-| refusal `no-claude`, `no-key`, `no-router`, `breaker` | `gate()` | writes `bg-skip.json` `{project, reason, at}`; a write error is ignored and the earlier file stays; `--quiet` exit 0, else exit 1 with the reason | `context works` shows `bg curate skipped: <reason>` for 24 h when no ready or failed notice applies; breaker clears when a run ends other than infra-failed | `bg.mjs:15,57-60,117-123`, `bin/feature/context.mjs:64,69-80` |
-| refusal `running`, `cooldown`, `below-threshold`, `locked` | `gate()` | no skip file written; an earlier `bg-skip.json` stays and keeps showing; `--quiet` exit 0, else exit 1 | next session start gates again | `bg.mjs:117-122` |
+| refusal `no-claude`, `no-key`, `no-router`, `breaker` | `gate()` | writes `bg-skip.json` `{project, reason, at}`; a write error removes the earlier file; `--quiet` exit 0, else exit 1 with the reason | `context works` shows `bg curate skipped: <reason>` for 24 h when no ready or failed notice applies; breaker clears when a run ends other than infra-failed | `bg.mjs:15,57-60,117-123`, `bin/feature/context.mjs:64,69-80` |
+| refusal `running`, `cooldown`, `below-threshold`, `locked` | `gate()` | deletes `bg-skip.json`; `--quiet` exit 0, else exit 1 | next session start gates again | `bg.mjs:117-122` |
 | refusal `unreviewed` (with count) | `gate()` | deletes `bg-skip.json`; `--quiet` exit 0, else exit 1 | background curate of every project pauses until the ready run is committed | `bg.mjs:45-46,119` |
-| refusal inside the chain | `runChain` | as above for the reason, but `bg-skip.json` is never deleted; exit 0 | as above | `bg.mjs:68-69` |
+| refusal inside the chain | `runChain` | as above for the reason; exit 0 | as above | `bg.mjs:68-69` |
 | child spawn error | `curateBg` | lock released; `--quiet` exit 0, else exit 1 | none | `bg.mjs:130-137` |
 | child without the current lock token | `curateBg --bg-run` | exit 0, no run | none | `bg.mjs:109` |
 
@@ -127,7 +127,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | child spawn throws or emits `error` | `drive` | exit 1 | none | `drive.mjs:116,124` |
 | child exits 0 without a new run | `drive` | `nothing to curate`, exit 0 | none | `drive.mjs:125` |
 | no run within the window, child alive | `drive` | SIGTERM, then SIGKILL of its process group; lock freed only when held by the child's pid; exit 1 `no run created within <ms> ms; driver stopped`; when the pid is unknown (`driver pid unknown, not stopped`) or the child outlives SIGKILL (`driver pid <pid> still running after SIGKILL`), nothing is stopped or freed and the lock is kept | a `-prepfail` dir may exist; a kept lock blocks curate until released or 3 h old | `drive.mjs:131-137`, `bin/infra/lock.mjs:13,28` |
-| child exits non-zero before a run exists | `drive` | with `--resume` and the resumed run's status written at or after drive's start: prints that run's status (`run <id> failed`, `step <step>`, `error <error>`), exit 1; else exit 1 `driver exited <n> before creating a run; see <bg.log>` | reason in the `-prepfail` dir | `drive.mjs:139-143,198-204` |
+| child exits non-zero before a run exists | `drive` | with `--resume` and the resumed run's status written at or after drive's start: prints that run's status (`run <id> failed`, `step <step>`, `error <error>`), exit 1; else, when a `-prepfail` dir was written at or after drive's start, exit 1 `driver exited <n> before creating a run; step <step>: <error>; see <dir>`, else exit 1 `driver exited <n> before creating a run; see <bg.log>` | reason in the `-prepfail` dir | `drive.mjs:139-143,198-204` |
 | `status` of an unknown run or bad id | `status` | exit 3 | none | `drive.mjs:188-191` |
 
 - **Not checked**: `drive` skips the gate's breaker, cooldown, `CURATE_AT` and other projects' ready runs.
@@ -191,7 +191,8 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 |---|---|---|---|---|
 | `bank context agent extractor` exits non-zero or prints nothing | driver | run fails at `extract` `context agent extractor failed` | resume | `driver.mjs:96-97,241` |
 | output error | runner | that batch re-runs once with the error appended; a second failure fails the run at `extract` | resume reruns only batches without a parsable output | `driver.mjs:104-111` |
-| other call failure (timeout, crash, budget, auth) | runner | no retry; run fails at `extract` | resume | `driver.mjs:111` |
+| a call times out | driver (`S.ask`) | the call is retried once; a second timeout fails the run at `extract` | resume | `driver.mjs` |
+| other call failure (crash, budget, auth) | runner | no retry; run fails at `extract` | resume | `driver.mjs:111` |
 
 - **Not checked here**: that every line got a candidate; step 6 (Validate) rejects a batch that skips a curatable log line, and the retry above re-asks.
 
@@ -263,7 +264,8 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | grep or inputs exits non-zero | driver | run fails at that step | resume | `driver.mjs:137` |
 | writer or drafter slice empty or non-zero | driver | run fails at `write` or `draft` | resume | `driver.mjs:139-141` |
 | role output error | runner | kept for that role's one retry in step 10 | none | `driver.mjs:150` |
-| other role failure (timeout, crash, budget) | runner | no retry; run fails at `write` or `draft` | resume reruns only the failed role | `driver.mjs:149` |
+| a role call times out | driver (`S.ask`) | the call is retried once; a second timeout fails the run at `write` or `draft` | resume reruns only the failed role | `driver.mjs` |
+| other role failure (crash, budget) | runner | no retry; run fails at `write` or `draft` | resume reruns only the failed role | `driver.mjs:149` |
 
 - **Not checked**: worth, grouping, destination and evidence choice are the prompts' (Label rules, Drafting rules).
 
@@ -441,15 +443,9 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - C3 `curate/archive.mjs:200-207`, `bin/feature/log-stub.mjs:223`: a write racing the archive rename lands either in `archive/` through an open handle (unread) or in a new `log/<name>` holding only the new text; `log-stub` skips closing a file missing at that instant; intent: by design, counted as a signal, not fixed (Captured).
 - R4/G1 `curate/prep.mjs:99-115`, `bin/entity/run-state.mjs:11,99,130-133`: a deterministic failure on the oldest batch (oversize unit, timeout) repeats every 6 h, since only infra failures trip the breaker and `--one-batch` takes the same units; intent: watched, not fixed yet (Undecided Q1) (Reliable).
 - G8 `curate/prep.mjs:109-115`, `curate/bg.mjs:46`: background curate takes one batch per review cycle, so uncurated logs pile up behind an unreviewed run; intent: by design, one batch per review cycle while one run can be `ready` (Undecided Q2); not fixed (Captured).
-- R5 `curate/index.mjs:34`: a repeated `--skip-session` keeps only the last value; intent: a repeated `--skip-session` keeps all values, or errors (Reliable).
-- E1 `curate/runner.mjs:129`, `curate/driver.mjs:104-111,147-149`: a role that times out is not retried and fails the run; intent: a timed-out role call is retried once (Reliable).
-- W1 `curate/runner.mjs:129`, `curate/driver.mjs:249-251`: a timed-out role returns no `costUsd`, so its spend is recorded as 0 and the ledger understates spend; intent: a timed-out role's cost is recorded in `status.json` and the run ledger (Cost per kept item).
+- W1 `curate/runner.mjs:129`, `curate/driver.mjs:249-251`: a timed-out role returns no `costUsd`, so its spend is recorded as 0 and the ledger understates spend; intent: a timed-out role's cost is recorded in `status.json` and the run ledger; probe 2026-11-14: `claude -p --output-format json` interrupted by SIGINT prints a result with `total_cost_usd: 0` although the call had started, so SIGINT-then-read does not recover the spend (Cost per kept item).
 - W2 `curate/runner.mjs:140`: a retry whose output file already exists can fail `stale` although the model reports writing it; cause unconfirmed; intent: a retry never fails `stale` when the model wrote the file; first step: reproduce (Cost per kept item).
 - A1 `curate/archive.mjs:132-134`: a declined draft counts as resolved, so its source is archived and the lesson is not extracted again; intent: by design, archived after a decline, the decline lives in `curate/decisions.jsonl` (owner, Undecided Q3), not fixed (Captured).
-- G4 `bin/infra/util.mjs:9-12`, `curate/drive.mjs:206`: `status.json` is written in place; a poll mid-write reads state null, prints `run <id> null` and exits 0, which the skill reads as ready; intent: a reader never sees a partly written `status.json`, and an unreadable state is never reported as ready (Reliable).
-- G7 `curate/bg.mjs:83`, `bin/entity/run-state.mjs:106`: `TEXT.budget` names a removed spend cap; run dirs without `status.json` are never pruned; intent: every refusal text names a check that exists, and a run dir without `status.json` is pruned by age (Reliable).
-- G9 `curate/drive.mjs:141-142`, `curate/driver.mjs:51-55`: after a preflight or prep failure `drive` points to `bg.log`, but the reason is only in the `-prepfail` dir; intent: `drive` prints the failure reason or the path that holds it (Reliable).
-- N1 `curate/bg.mjs:59,117-120`: a failed skip-notice write is ignored, and refusals other than `unreviewed` keep an earlier notice, so the user may see a stale reason for up to 24 h; intent: the skip notice shows the latest refusal reason or none (Reliable).
 
 ### Undecided
 

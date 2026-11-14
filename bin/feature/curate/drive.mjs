@@ -139,8 +139,22 @@ export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cac
   releaseLock(cacheDir, lockToken(cacheDir)); // taken at the st.exit check above
   if (resume && (readStatus(join(cacheDir, resume))?.at ?? 0) >= t0) return await status(resume, false, { cacheDir });
   const why = `driver exited ${st.exit} before creating a run`;
+  const fail = prepFailure(cacheDir, all ? null : project, t0);
+  if (fail) { console.error(`bank: curate drive: ${why}; step ${fail.step}: ${fail.error}; see ${fail.dir}`); return 1; }
   console.error(`bank: curate drive: ${why}; see ${join(cacheDir, BG_LOG_FILE)}`);
   return 1;
+}
+
+// Newest `-prepfail` dir (preflight or prep failure: no run id exists) written at or after t0: {dir, step, error}, else null.
+function prepFailure(cacheDir, project, t0) {
+  let best = null;
+  for (const name of dirs(cacheDir)) {
+    if (!name.endsWith('-prepfail')) continue;
+    const dir = join(cacheDir, name), s = readStatus(dir);
+    if (!s || s.state !== STATES.failed || (s.at ?? 0) < t0 || (project && s.project !== project)) continue;
+    if (!best || s.at > best.at) best = { at: s.at, dir, step: s.step ?? 'unknown', error: s.error ?? 'unknown' };
+  }
+  return best;
 }
 
 // The detached child: one run per project, sequentially; the driver takes and releases the lock per project.
@@ -187,6 +201,10 @@ export async function status(run, wait, { why = false, cacheDir = curateDir(BANK
   const dir = typeof run === 'string' && run ? join(cacheDir, run) : null;
   if (!dir || !/^[\w.-]+$/.test(run) || !readStatus(dir)) {
     console.error(`bank: curate status: unknown run ${run || '(none)'}; usage: bank curate status <run> [--wait] [--why]`);
+    return EXIT_UNKNOWN_RUN;
+  }
+  if (runState(dir) === null) { // status.json exists but names no known state: never reported as ready
+    console.error(`bank: curate status: run ${run} has an unreadable state`);
     return EXIT_UNKNOWN_RUN;
   }
   const end = Date.now() + maxMs;
