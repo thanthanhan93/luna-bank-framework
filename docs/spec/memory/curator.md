@@ -454,7 +454,7 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - X1b `curate/repo-grep.mjs:175,197`: any `rg` error or timeout reads as zero hits instead of `ungrepped`; intent: a claim whose grep call errors or times out is flagged `ungrepped` (Survives).
 - X3 `bin/entity/ledger.mjs:69-73`: the ledger is rewritten whole with no temp file or lock; one bad line then fails `inputs`, `apply` declines (after bank writes, `curate/apply.mjs:414`) and `commit` for every project; intent: a ledger write is atomic and never leaves a partial or interleaved line (Reliable).
 - W3 `curate/verify.mjs:244-247`: a `user` or `commit` quote passes on shape alone, so an invented quote reaches the reviewer; intent: a `user` quote is found in the cited log and a `commit` sha exists in the cited repo (Good drafts).
-- A1 `curate/archive.mjs:132-134`: a declined draft counts as resolved, so its source is archived and the lesson is not extracted again; intent: owner decides (Undecided Q3) (Captured).
+- A1 `curate/archive.mjs:132-134`: a declined draft counts as resolved, so its source is archived and the lesson is not extracted again; intent: by design, archived after a decline, the decline lives in `curate/decisions.jsonl` (owner, Undecided Q3), not fixed (Captured).
 - G4 `bin/infra/util.mjs:9-12`, `curate/drive.mjs:206`: `status.json` is written in place; a poll mid-write reads state null, prints `run <id> null` and exits 0, which the skill reads as ready; intent: a reader never sees a partly written `status.json`, and an unreadable state is never reported as ready (Reliable).
 - G5 `bin/infra/lock.mjs:30`: `releaseLock` has no owner check, so a driver whose lock was taken over removes the new owner's lock; intent: a process releases the lock only while it owns it (Reliable).
 - G7 `curate/bg.mjs:83`, `bin/entity/run-state.mjs:106`: `TEXT.budget` names a removed spend cap; run dirs without `status.json` are never pruned; intent: every refusal text names a check that exists, and a run dir without `status.json` is pruned by age (Reliable).
@@ -470,6 +470,6 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
   The ledger then held 7 `timeout` failures of 12 runs, and the background extract timeouts each died at about 307 s against a configured 600 s, cause unknown.
   Reopen when a `timeout` failure repeats on the same batch after 2026-11-14.
 - Q2 (G8): settled by the owner on 2026-11-14: one batch per review cycle, by design, because only one run can be `ready` at a time.
-- Q3 (A1): when the user declines a lesson draft, does its source log stay in `log/` or is it archived by design?
-  Options: (a) archived by design (today): the decline is in `curate/decisions.jsonl`, and a later log with the same lesson is drafted again with `declined_before` (Drafting rules); (b) stays in `log/`, re-extracted and re-drafted on every run.
-  Recommendation: (a), since (b) shows the same declined draft on every run.
+- Q3 (A1): settled by the owner on 2026-11-14: the source of a declined lesson draft is archived by design.
+  The decline is in `curate/decisions.jsonl`, and a later log with the same lesson is drafted again with `declined_before` (Drafting rules).
+  Changes: A1 becomes by-design, no code change.
