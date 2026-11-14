@@ -46,7 +46,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 ### Component: guards
 
 - **Spec:** `docs/spec/memory/guards.md`.
-- **ADRs:** `docs/adr/0032-memory-bank.md` (amended by `docs/proposals/2026-11-01-guard-definition-and-management.md` and `docs/proposals/2026-11-06-guard-engine-v2.md`); no guard ADR of its own.
+- **ADRs:** `docs/adr/0032-memory-bank.md` (amended by `docs/proposals/2026-11-01-guard-definition-and-management.md` and `docs/proposals/2026-11-06-guard-engine-v2.md`), `0041-guards-definition-and-engine.md`.
 - **Map:** `docs/map.md`, `docs/overview/10-guard-engine.html`.
 - **Serves:** the "Followed" line of `docs/goals.md` "bank-memory".
 
@@ -61,7 +61,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 
 - **Goal:** `docs/goals.md` "curate".
 - **Spec:** `docs/spec/memory/curator.md`.
-- **ADRs:** `docs/adr/0033-curate-trace-and-signals.md`, `0035-session-error-signals.md`, `0037-layer-membership-definitions.md`, `0040-rule-skill-boundary-retrieval-reachability.md`.
+- **ADRs:** `docs/adr/0033-curate-trace-and-signals.md`, `0035-session-error-signals.md`, `0037-layer-membership-definitions.md`, `0040-rule-skill-boundary-retrieval-reachability.md`, `0043-curate-pipeline-shape.md`.
 - **Map:** `docs/map.md`, `docs/overview/06-curate.html`.
 - **Measure:** named, not recorded: share of written notes later corrected or invalidated, share of runs failing on pipeline bugs (bank `work/luna-bank-framework/docs/2026-11-14-audit-inputs-spec.md`).
 - **Baseline:** missing.
@@ -71,14 +71,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 
 - **Goal:** `docs/goals.md` "orchestrate".
 - **Spec:** `docs/spec/orchestrate/README.md`; points where a proposal is unsettled are marked open.
-- **ADRs:** missing.
-- **Proposals, not settled into an ADR:**
-  - `docs/proposals/2026-10-24-orchestrate-briefs.md` (accepted 2026-10-24)
-  - `docs/proposals/2026-10-25-orchestrate-one-item.md` (accepted 2026-10-25)
-  - `docs/proposals/2026-11-01-orchestrate-audit-fixes-options.md` (no status line)
-  - `docs/proposals/2026-11-08-auto-mode-override-block.md` (proposed)
-  - `docs/proposals/2026-11-08-pstack-gap-import.md` (no status line)
-  - `docs/proposals/2026-11-09-task-tiers-in-orchestrate.md` (draft)
+- **ADRs:** `docs/adr/0042-orchestrate-one-item-loop.md` (sources: the orchestrate proposals it names).
 - **Map:** `docs/map.md` "agent-skills", `docs/overview/11-backlog-orchestrate.html`.
 - **Measure:** named, not recorded: avoidable waste share of session cost, spawns on their pick-model band, cost per deliverable against a single-agent run (bank `work/luna-bank-framework/docs/2026-11-14-audit-inputs-spec.md`).
 - **Baseline:** partial, one day: about $374 in the top sessions, about 25-35% avoidable waste (bank `work/luna-bank-framework/backlog/session-cost-discipline.md` Notes).

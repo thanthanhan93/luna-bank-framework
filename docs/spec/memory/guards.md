@@ -242,6 +242,7 @@ Needs from adapters: one `guard run <moment> --cli <cli>` call per routed moment
 | Definition | `protocol/glossary.md` "Guard" |
 | Authoring format (owner) | `protocol/guard.md` |
 | Design | `docs/proposals/2026-11-01-guard-definition-and-management.md`, `docs/proposals/2026-11-06-guard-boundary-and-effect-model.md`, `docs/proposals/2026-11-06-guard-engine-v2.md` (supersedes the management commands, inject queue and `cli` field of the first two); ADR `docs/adr/0032-memory-bank.md` (fifth layer) |
+| ADR | `docs/adr/0041-guards-definition-and-engine.md` |
 | CLI evidence | `docs/research/cli-effect-parity/matrix.md` |
 | Per-CLI wiring | [adapters](adapters.md) |
 | Bank core | [README](README.md) "Layers" |
