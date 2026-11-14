@@ -29,3 +29,16 @@ test('apply AP1: a ready run is applied', () => {
   const a = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
   assert.equal(a.status, 0, a.stderr);
 });
+
+for (const sub of ['apply', 'commit']) {
+  test(`${sub} AP1: a garbled status.json is refused, a run without status.json stays allowed`, () => {
+    const { b, id, d } = flow();
+    put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+    assert.equal(verify(b, id).status, 0);
+    writeFileSync(join(d, 'status.json'), '{"state": "rea');
+    const r = runT(b, 'curate', sub, '--run', id, '--yes', 'none');
+    assert.notEqual(r.status, 0, r.stdout);
+    assert.match(r.stderr, new RegExp(`run ${id} .*status\\.json`));
+    assert.equal(existsSync(join(d, sub === 'apply' ? 'apply.json' : 'committed.txt')), false);
+  });
+}
