@@ -152,7 +152,7 @@ export function childDepth(argv: string[]): number {
 }
 
 export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: string[] = process.argv): void {
-  const child = childDepth(argv) >= 1; // pstack child (--pstack-depth set by pstack): `context subagent --cli pi` only, no stub; see docs/spec/memory/adapters.md (pi section)
+  const child = childDepth(argv) >= 1; // pstack child (--pstack-depth set by pstack): `context subagent --cli pi` only, no stub; see docs/spec/memory/adapters.md "Terms" Main session and child session, "4. Subagent start"
   if (typeof (pi as { exec?: PiExec }).exec === 'function') hostExec = (pi as { exec: PiExec }).exec.bind(pi);
   const dump = process.env.BANK_DUMP_EVENTS;
   const on = (name: string, h: (e: any, c: any) => unknown): void => { (pi as any).on(name, dump ? (e: unknown, c: Ctx) => { dumpEvent(dump, name, e, c); return h(e, c); } : h); };
@@ -206,7 +206,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
   // ADR 0038 bullet 2: at shutdown, detached log-stub ('pi SessionEnd': closed semantics) then immediately detached
   // `sync --bg` — both spawned up front, in that order, unref'd and never awaited. No chaining on the log-stub child's
   // exit event: the child is detached, pi exits without observing it, so an exit chain would never run on the common
-  // quit path (and `sync --bg` is itself fire-and-forget per adapters.md); order alone keeps the sync from committing
+  // quit path (and `sync --bg` is itself fire-and-forget per adapters.md "10. Session end"); order alone keeps the sync from committing
   // before the stub exists. No session file = ephemeral session: nothing to stub, nothing to sync.
   on('session_shutdown', (_event: unknown, ctx: Ctx): void => {
     const transcript = ctx.sessionManager.getSessionFile?.();
