@@ -4,6 +4,19 @@ export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join(
 
 // ---- pure helpers (exported for tests) ----
 
+// Labels that end a section even with text after them (`Failures: none`, the stub's `Curator: ...` hint): the log
+// headings of protocol/log.md and the stub's `signals:` and closing hint. Any other `Word:` ends a section only when
+// it stands alone on its line, so an inline `Note: ...` bullet text stays in its section.
+const INLINE_LABELS = new Set(['Done', 'Failures', 'Lessons', 'Facts', 'Open', 'signals', 'Curator']);
+// `Lessons:`, `Lessons: none`, `## Lessons` or `## Lessons:` -> 'Lessons'; null for a non-heading line.
+function headingOf(line) {
+  const md = line.match(/^#{1,6}\s+([A-Za-z][A-Za-z ]*?):?\s*$/);
+  if (md) return md[1];
+  const m = line.match(/^([A-Za-z][A-Za-z ]*):(\s|$)/);
+  if (!m) return null;
+  return INLINE_LABELS.has(m[1]) || !line.slice(m[0].length).trim() ? m[1] : null;
+}
+
 // Slices text into lines belonging to allowed sections.
 // Returns [{ section, line, text }] where line is 1-based original line number.
 export function sliceSections(text, allowedSections) {
@@ -14,9 +27,8 @@ export function sliceSections(text, allowedSections) {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const headingMatch = line.match(/^([A-Za-z][A-Za-z ]*):(\s|$)/);
-    if (headingMatch) {
-      const headingName = headingMatch[1];
+    const headingName = headingOf(line);
+    if (headingName) {
       currentSection = allowed.has(headingName) ? headingName : null;
       if (currentSection) {
         result.push({ section: currentSection, line: i + 1, text: line });
@@ -37,7 +49,7 @@ export function sliceSections(text, allowedSections) {
 const NONE_LINE = /^(?:-\s*)?none\.?$/i;
 export function hasCuratable(text, allowedSections) {
   return sliceSections(text, allowedSections).some(({ text: t }) => {
-    const body = t.replace(/^[A-Za-z][A-Za-z ]*:(\s|$)/, '').trim();
+    const body = headingOf(t) ? t.replace(/^(#{1,6}\s+)?[A-Za-z][A-Za-z ]*:?(\s|$)/, '').trim() : t.trim();
     return body.length > 0 && !NONE_LINE.test(body);
   });
 }

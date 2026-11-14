@@ -434,3 +434,13 @@ test('validateReport: skipped_before accepted when {date, reason}; rejected when
 });
 
 
+
+test('sliceSections R2: lines under a markdown `## Lessons` heading are read as that section', () => {
+  const res = sliceSections(['## Lessons', '- lesson under md heading', '## Open', '- x'].join('\n'), ['Lessons', 'Failures', 'Facts']);
+  assert.deepEqual(res.map(r => [r.section, r.line]), [['Lessons', 1], ['Lessons', 2]]);
+});
+
+test('sliceSections R3: a `Word: text` line that is no known label stays in the section', () => {
+  const res = sliceSections(['Lessons:', '- a', 'Note: inline aside', '- b', 'Open:', '- o'].join('\n'), ['Lessons']);
+  assert.deepEqual(res.map(r => r.line), [1, 2, 3, 4]);
+});
