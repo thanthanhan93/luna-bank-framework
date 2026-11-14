@@ -296,9 +296,11 @@ Failures shared by every step:
 - **Input**: `{session_id, cwd, hook_event_name}` plus `transcript_path` (Claude Code; pi from `ctx.sessionManager.getSessionFile()`, pi `session-manager.d.ts:247`).
 - **Accepts**:
   - `log-stub` picks the source: pi when `hook_event_name` starts with `pi`, Claude Code when `transcript_path` is set, opencode for a `ses_` id with no transcript (`bin/source/pi.mjs:45`, `claude.mjs:64`, `opencode.mjs:36`); opencode records come from `opencode session export <id>` into a temp file (`opencode.mjs:11-17`).
-  - It writes `work/<project>/log/<date>-<HHMM>-stub-<id>.md` through a temp file and `rename` (`log-stub.mjs:240-241`); the stub content (frontmatter, user excerpts, files, signals) is owned by `bin/feature/log-stub.mjs` and read by [curator](curator.md).
-  - On an end event it sets `closed: <last record timestamp>` on the stub and on every log the session wrote with Write or Edit, and writes `signals:` at one or more tool errors (`log-stub.mjs:220-227,237`).
-  - opencode writes `signals:` on every run (`bin/source/opencode.mjs:39`, read at `log-stub.mjs:227`); its stubs and logs are closed only by `/log final` through `bank log-close <file>`.
+  - It writes `work/<project>/log/<date>-<HHMM>-stub-<id>.md` through a temp file and `rename` (`log-stub.mjs:246-247`); the stub content (frontmatter, user excerpts, files, signals) is owned by `bin/feature/log-stub.mjs` and read by [curator](curator.md).
+  - On every run it stamps `session:` and `cwd:` on each log the session wrote, so an opencode log, which never gets an end event, carries its session id after the first turn end (`log-stub.mjs:222-231`).
+    A run that would change nothing leaves the file and its mtime untouched.
+  - On an end event it sets `closed: <last record timestamp>` on the stub and on every log the session wrote with Write or Edit, and writes `signals:` at one or more tool errors (`log-stub.mjs:226,233,243`).
+  - opencode writes `signals:` on every run (`bin/source/opencode.mjs:39`, read at `log-stub.mjs:233`); its stubs and logs are closed only by `/log final` through `bank log-close <file>`.
   - `sync --bg` re-spawns `sync` detached and returns after 50 ms (`bin/cmd/sync.mjs:11-17`); what `sync` commits and pushes is specified in [README](README.md) "Who writes what".
 
 | Input | Rejects/failure | How | Check owner | On failure |
