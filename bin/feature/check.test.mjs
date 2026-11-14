@@ -52,7 +52,7 @@ test('check: SIZE table has a row per scope and shared sizes once, exit 0', () =
   assert.match(r.stdout, /^bank check: /m);
   assert.match(r.stdout, /^SIZE \(chars\)$/m);
   assert.match(r.stdout, /^  scope +rules +index +lines +skills +session \/ limit$/m);
-  assert.match(r.stdout, /^  global +\d+ +\d+ +\d+\/120 +\d+ +\d+ \/ 20000 +\(\d+%\)$/m);
+  assert.match(r.stdout, /^  global +\d+ +\d+ +\d+\/120 +\d+ +\d+ \/ 45000 +\(\d+%\)$/m);
   assert.match(r.stdout, /^  works: global \d+/m);
   assert.equal(r.stdout.match(/^  glossary \d+, protocol \d+$/gm)?.length, 1, 'shared sizes printed exactly once');
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
