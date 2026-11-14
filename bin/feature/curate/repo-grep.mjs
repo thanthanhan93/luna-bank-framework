@@ -63,7 +63,6 @@ export function resolveRepoPath(project) {
               if (existsSync(p) && statSync(p).isDirectory()) {
                 const root = gitRoot(p);
                 if (root) return root;
-                return p;
               }
             } catch {}
           }

@@ -10,7 +10,12 @@ export function takeLock(dir, now = Date.now(), pid = process.pid) {
   const lock = join(dir, 'bg.lock');
   mkdirSync(dir, { recursive: true });
   for (let i = 0; i < 2; i++) {
-    try { mkdirSync(lock); writeFileSync(join(lock, 'owner'), randomUUID()); writeFileSync(join(lock, 'pid'), String(pid)); return true; } catch (e) { if (e.code !== 'EEXIST') return false; }
+    let made = false;
+    try { mkdirSync(lock); made = true; } catch (e) { if (e.code !== 'EEXIST') return false; }
+    if (made) {
+      try { writeFileSync(join(lock, 'owner'), randomUUID()); writeFileSync(join(lock, 'pid'), String(pid)); return true; }
+      catch { rmSync(lock, { recursive: true, force: true }); return false; }
+    }
     let age; try { age = now - statSync(lock).mtimeMs; } catch { continue; }
     if (age <= LOCK_STALE_MS) return false;
     const moved = join(dir, `bg.lock.stale-${process.pid}-${Date.now()}`);
@@ -27,4 +32,5 @@ export function lockToken(dir) {
 export function lockPid(dir) {
   try { const n = Number(readFileSync(join(dir, 'bg.lock', 'pid'), 'utf8')); return Number.isInteger(n) && n > 0 ? n : null; } catch { return null; }
 }
-export function releaseLock(dir) { rmSync(join(dir, 'bg.lock'), { recursive: true, force: true }); }
+// Removes the lock only while `token` (the owner token read after takeLock) is still the lock's owner: a driver whose lock was reclaimed as stale and retaken never removes the new owner's lock.
+export function releaseLock(dir, token) { if (token && lockToken(dir) === token) rmSync(join(dir, 'bg.lock'), { recursive: true, force: true }); }

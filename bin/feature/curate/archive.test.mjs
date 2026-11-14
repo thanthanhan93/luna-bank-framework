@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -418,3 +418,20 @@ test('archiveProof: refused outcome resolves source from refused.json when manif
   assert.deepEqual(toArchive, ['ok-log.md']);
   assert.deepEqual(toKeep, ['refused-log.md']);
 });
+
+for (const code of ['EPERM', 'EXDEV', 'ENOTSUP', 'EMLINK']) {
+  test(`archiveOne: no hard links (${code}) still archives, and a crash then rerun converges`, () => {
+    const c = setup();
+    fs.writeFileSync(join(c.logDir, 'a.md'), 'ORIG');
+    const real = fs.linkSync;
+    mock.method(fs, 'linkSync', () => { throw Object.assign(new Error(code), { code }); });
+    try {
+      assert.throws(() => archiveOne({ ...c, file: 'a.md', hooks: crashAt('afterLink') }), e => e === CRASH);
+      archiveOne({ ...c, file: 'a.md' });
+    } finally { mock.restoreAll(); fs.linkSync = real; }
+    assert.deepEqual(contents(c.logDir), []);
+    assert.deepEqual(contents(join(c.logDir, 'archive')), ['a.md=ORIG']);
+    assert.deepEqual(readReceipt(c.receiptPath), { 'a.md': 'a.md' });
+    assert.deepEqual(strays(c.logDir), []);
+  });
+}

@@ -338,3 +338,42 @@ test('DRAFT_SKIPS has covered: rule and skill skips accept it, note skips reject
   assert.ok(problem(noteSkip({ skip: 'covered' }), /covered/));
   assert.deepEqual(validateDecision(ruleSkip({ skip: 'no-evidence' })), []);
 });
+
+test('recordDecisions X3: the ledger is replaced whole (temp file + rename), never rewritten in place', async () => {
+  const { mkdtempSync, linkSync, readFileSync: rf, readdirSync: rd } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join: j } = await import('node:path');
+  const bank = mkdtempSync(j(tmpdir(), 'ledger-x3-'));
+  const d = s => ({ layer: 'note', target: `p/${s}`, kind: 'skip', skip: 'thin', reason: 'r', summary: s, claims: ['c'], src: 'log/a.md', run: 'r1', date: '2026-01-01' });
+  recordDecisions([d('one')], bank);
+  const f = j(bank, 'curate/decisions.jsonl'), held = j(bank, 'held-reader');
+  linkSync(f, held);
+  const before = rf(held, 'utf8');
+  recordDecisions([d('two')], bank);
+  assert.equal(rf(held, 'utf8'), before, 'a reader holding the old ledger file sees it whole, unchanged');
+  assert.equal(rf(f, 'utf8').trim().split('\n').length, 2);
+  assert.deepEqual(rd(j(bank, 'curate')), ['decisions.jsonl'], 'no temp file left');
+});
+
+test('recordDecisions X3: a crash between write and rename leaves no temp file git would commit', async () => {
+  const { createRequire, syncBuiltinESMExports } = await import('node:module');
+  const fs = createRequire(import.meta.url)('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join: j } = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const bank = fs.mkdtempSync(j(tmpdir(), 'ledger-x3-crash-'));
+  execFileSync('git', ['init', '-q', bank]);
+  const d = s => ({ layer: 'note', target: `p/${s}`, kind: 'skip', skip: 'thin', reason: 'r', summary: s, claims: ['c'], src: 'log/a.md', run: 'r1', date: '2026-01-01' });
+  recordDecisions([d('one')], bank);
+  const rename = fs.renameSync;
+  fs.renameSync = () => { throw new Error('crash before rename'); };
+  syncBuiltinESMExports();
+  try {
+    assert.throws(() => recordDecisions([d('two')], bank), /crash before rename/);
+  } finally {
+    fs.renameSync = rename;
+    syncBuiltinESMExports();
+  }
+  const status = execFileSync('git', ['status', '--porcelain', '-uall'], { cwd: bank, encoding: 'utf8' });
+  assert.doesNotMatch(status, /tmp-/, `git sees a stray temp file:\n${status}`);
+});
