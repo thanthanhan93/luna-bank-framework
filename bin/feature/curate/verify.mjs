@@ -247,20 +247,28 @@ export function verify(R, _ctx) {
                 const logLine = Number(lineStr);
                 const claims = Array.isArray(d.claims) ? d.claims : [];
                 const ownLogLine = new Set(claims.map(id => { const m = String(id).match(/^(.+):(\d+):\d+$/); return m ? `${m[1]}:${m[2]}` : ''; }));
-                const base = pth.split('/').pop();
-                if (ownLogLine.has(`${base}:${logLine}`)) {
+                const inWork = pth.startsWith('work/');
+                const cited = inWork ? normalize(pth) : pth;
+                const base = cited.split('/').pop();
+                const isLog = inWork ? /^work\/[^/]+\/log\//.test(cited) : pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth)) || existsSync(join(BANK, 'work', p, 'log', 'archive', pth));
+                if (inWork && cited.split('/')[0] === '..') {
+                  bad.push(`draft ${d.target}: cited path outside the bank: ${pth}:${logLine}`);
+                } else if (ownLogLine.has(`${base}:${logLine}`)) {
                   bad.push(`draft ${d.target}: quote cites the claim's own log line — not a witness`);
-                } else if (pth.startsWith('work/') || pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth)) || existsSync(join(BANK, 'work', p, 'log', 'archive', pth))) {
-                  let rel = pth.startsWith('work/') ? pth : join('work', p, 'log', pth);
+                } else if (inWork && !isLog) {
+                  try {
+                    const n = readFileSync(join(BANK, cited), 'utf8').replace(/\n$/, '').split('\n').length;
+                    if (logLine >= 1 && logLine <= n) isEvidence = true;
+                    else bad.push(`draft ${d.target}: cited line out of range: ${pth}:${logLine}`);
+                  } catch {
+                    bad.push(`draft ${d.target}: cited line unreadable: ${pth}:${logLine}`);
+                  }
+                } else if (isLog) {
+                  let rel = inWork ? cited : join('work', p, 'log', pth);
+                  // a cited log already archived by an earlier run resolves to log/archive/
                   if (!existsSync(join(BANK, rel))) {
-                    if (pth.startsWith('work/')) {
-                      const m = pth.match(/^work\/([^/]+)\/log\/(?!archive\/)(.+)$/);
-                      if (m && existsSync(join(BANK, 'work', m[1], 'log', 'archive', m[2]))) {
-                        rel = join('work', m[1], 'log', 'archive', m[2]);
-                      }
-                    } else if (existsSync(join(BANK, 'work', p, 'log', 'archive', pth))) {
-                      rel = join('work', p, 'log', 'archive', pth);
-                    }
+                    const m = rel.match(/^work\/([^/]+)\/log\/(?!archive\/)(.+)$/);
+                    if (m && existsSync(join(BANK, 'work', m[1], 'log', 'archive', m[2]))) rel = join('work', m[1], 'log', 'archive', m[2]);
                   }
                   try {
                     const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';

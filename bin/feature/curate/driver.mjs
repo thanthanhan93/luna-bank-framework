@@ -173,7 +173,8 @@ async function writeDraftStep(S) {
 // repair (mechanical fixes in code), then verify; on errors respawn the blamed role(s) once with the error lines appended, then verify again
 async function verifyStep(S) {
   S.step('verify');
-  S.curate('repair', '--run', S.id);
+  const rep1 = S.curate('repair', '--run', S.id);
+  if (rep1.code !== 0) return S.fail('verify', `repair failed: ${why(rep1)}`);
   let ver = S.curate('verify', '--run', S.id);
   if (ver.code === 0) return null;
   const errLines = v => v.stdout.split('\n').filter(l => l.trim() && l !== 'verify failed');
@@ -189,7 +190,8 @@ async function verifyStep(S) {
   if (!w2.ok) return S.fail('write', why(w2));
   if (!d2.ok) return S.fail('draft', why(d2));
   S.step('verify');
-  S.curate('repair', '--run', S.id);
+  const rep2 = S.curate('repair', '--run', S.id);
+  if (rep2.code !== 0) return S.fail('verify', `repair failed: ${why(rep2)}`);
   ver = S.curate('verify', '--run', S.id);
   if (ver.code === 0) return null;
   S.logLine({ kind: 'verify', attempt: 2, ok: false, errors: errLines(ver).slice(0, 20), at: Date.now() });

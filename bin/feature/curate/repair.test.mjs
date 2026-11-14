@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp } from '../../testkit.mjs';
+import { tmp, prepBank, runT, runId, runDir } from '../../testkit.mjs';
 import { repair } from './repair.mjs';
 
 const run = (manifest, notes, drafts) => {
@@ -43,4 +43,17 @@ test('repair: repeated draft targets are left for verify to reject; drafts.json 
   const before = readFileSync(join(R.dir, 'drafts.json'), 'utf8');
   assert.deepEqual(quiet(() => repair(R)), []);
   assert.equal(readFileSync(join(R.dir, 'drafts.json'), 'utf8'), before);
+});
+
+test('repair: bank curate repair --run <id> runs through the CLI and removes an orphan staged note', () => {
+  const b = prepBank();
+  const id = runId(runT(b, 'curate', 'prep', '--project', 'p', '--stage').stdout), d = runDir(b, 'p');
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  writeFileSync(join(d, 'writer', 'manifest.json'), '[]');
+  mkdirSync(join(d, 'stage/knowledge/p'), { recursive: true });
+  writeFileSync(join(d, 'stage/knowledge/p/orphan.md'), 'x');
+  const r = runT(b, 'curate', 'repair', '--run', id);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /repaired: removed orphan staged note knowledge\/p\/orphan\.md/);
+  assert.ok(!existsSync(join(d, 'stage/knowledge/p/orphan.md')));
 });

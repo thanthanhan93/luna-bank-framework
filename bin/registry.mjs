@@ -23,7 +23,7 @@ export const COMMANDS = [
     name: 'curate',
     help: [
       'curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>]',
-      'curate validate|verify|grep|inputs|apply|commit --run <id>',
+      'curate validate|verify|repair|grep|inputs|apply|commit --run <id>',
       'curate runs [n] (last n run ends from the ledger: time, run, state, step, class, cost, duration)',
       'curate ready (ready runs, oldest first: `<run> <project>` per line)',
     ],
