@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { writeFileSync, mkdirSync, existsSync, utimesSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { writeJson } from '../infra/util.mjs';
 import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX, failClass, appendRunEnd, readRunEnds, infraBreaker } from './run-state.mjs';
@@ -238,4 +238,14 @@ test('run ledger: append and read, bad line skipped, infraBreaker needs 2 newest
   appendRunEnd(c, { run: 'd', state: 'failed', class: 'timeout', costUsd: 0 });
   appendRunEnd(c, { run: 'e', state: 'failed', class: 'infra', costUsd: 0 });
   assert.equal(infraBreaker(c), false);
+});
+
+test('pruneRuns: an old run dir without status.json goes by age; a fresh one and non-run dirs stay (G7)', () => {
+  const c = tmp(), now = Date.now(), oldT = (now - PRUNE_AFTER_MS - D) / 1000;
+  const oldDir = mkrun(c, '20260101-000000-p', {}), freshDir = mkrun(c, '20260102-000000-p', {});
+  mkdirSync(join(c, 'bg.lock'));
+  utimesSync(oldDir, oldT, oldT); utimesSync(join(c, 'bg.lock'), oldT, oldT);
+  pruneRuns(c, now);
+  assert.ok(!existsSync(oldDir), 'old statusless run dir pruned');
+  assert.ok(existsSync(freshDir) && existsSync(join(c, 'bg.lock')));
 });
