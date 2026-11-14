@@ -51,7 +51,7 @@ In protocol.md, `${BANK_REF}` = `<repo>/protocol`; its Read:/Write:/Change: bull
 
 ## Output
 Write staged rule files under `<run>/rules/<scope>/<slug>.md` and staged skill files under `<run>/skills/<scope>/<name>/SKILL.md` (an EDIT-skill file is the full new body, not a snippet).
-Write JSON array to `out` (one entry per group; every claim id of `lessons=` in exactly one entry; no prose, no code fence), then reply exactly: `wrote <out>`.
+Write JSON array to `out` (one entry per target: groups that pick the same target merge into one entry, claims joined, one staged file; every claim id of `lessons=` in exactly one entry; no prose, no code fence), then reply exactly: `wrote <out>`.
 
 ```json
 [
