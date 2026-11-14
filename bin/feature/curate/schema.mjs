@@ -3,18 +3,16 @@ import { one } from '../../infra/util.mjs';
 import { DATE_RE } from '../../infra/time.mjs';
 import { SKIP_REASONS } from '../../entity/ledger.mjs';
 import { isProjectName } from '../../entity/project.mjs';
-import { sliceSections, curatableLines, EXTRACT_SECTIONS } from './sections.mjs';
+import { curatableLines, EXTRACT_SECTIONS } from './sections.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
 export const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
 
-// Validate one batch object. unitsInfo: [{log, lines, logText?, stub?, stubLines?, stubText?, orphan?}];
-// with logText, every curatable line of the unit log's extract sections must hold a candidate (curatableLines in sections.mjs); an orphan stub unit has no log and is not checked;
-// a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists.
-// Extractor schema: {line, section, claim, label, scope, keep, quote?}; label in fact|lesson, keep boolean; `target`/`match` rejected.
-// `keep: false` candidates normalize to {label: 'drop', reason: 'not-durable'}.
+// Validate one batch object. unitsInfo: [{log, lines, logText?}];
+// with logText, every curatable line of the unit log's extract sections must hold a candidate (curatableLines in sections.mjs); a candidate's `log`, when set, is the unit's log; has(rel): bank-relative file exists.
+// Extractor schema: {line, section, claim, label, scope, quote?}; label in fact|lesson; `target`/`match` rejected; other extra fields are ignored.
 // Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
 // Returns {errors: ['<log>: <problem>'], cands}.
 export function validateBatch(obj, unitsInfo, proj, has) {
@@ -30,35 +28,27 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       if (!c || typeof c !== 'object') return bad('not an object');
       if (!LABELS.includes(c.label)) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
       if (typeof c.section !== 'string' || !c.section.trim()) bad('empty or non-string section');
-      if (typeof c.keep !== 'boolean') bad('keep must be a boolean');
       if (c.quote != null && typeof c.quote !== 'string') bad('quote must be a string');
-      const fromStub = (c.log != null && u.stub && c.log === u.stub) || (u.orphan && (c.log == null || c.log === u.log));
-      const max = fromStub && !u.orphan ? u.stubLines : u.lines, clog = fromStub && !u.orphan ? u.stub : u.log;
-      const section = typeof c.section === 'string' ? c.section.trim().replace(/:$/, '').toLowerCase() : '';
-      if (c.keep === false && !(fromStub && section === 'signals' && sliceSections(u.stubText || '', ['signals']).some(x => x.line === c.line))) bad('keep false is only allowed for stub signals');
-      if (c.log != null && c.log !== u.log && !fromStub) return bad(`log '${c.log}' is not this unit's log or stub`);
-      const lineOk = Number.isInteger(c.line) && c.line >= 1 && c.line <= max;
-      if (!lineOk) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${max}`);
+      if (c.log != null && c.log !== u.log) return bad(`log '${c.log}' is not this unit's log`);
+      const lineOk = Number.isInteger(c.line) && c.line >= 1 && c.line <= u.lines;
+      if (!lineOk) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${u.lines}`);
       if (typeof c.claim !== 'string' || !c.claim.trim()) bad('empty claim');
       for (const key of ['target', 'match']) if (key in c) bad(`'${key}' is not allowed`);
-      let out = { ...c, log: clog };
+      let out = { ...c, log: u.log };
+      delete out.keep;
       delete out.quote;
       const q = typeof c.quote === 'string' ? one(c.quote) : '';
       if (q) out.quote = q;
-      if (c.keep === false) {
-        out = { ...out, label: DROP, reason: 'not-durable' };
-      } else {
-        const s = c.scope;
-        if (typeof s !== 'string' || !(s === proj || s === 'global' || isProjectName(s))) bad(`${c.label} scope '${s}' must be <project>|global`);
-        // D4: another project's point goes to that project when it exists; otherwise dropped, run goes on.
-        else if (s !== proj && s !== 'global' && !has(`knowledge/${s}`) && !has(`work/${s}`)) {
-          out = { ...out, label: DROP, reason: `unknown-project:${s}` };
-        }
+      const s = c.scope;
+      if (typeof s !== 'string' || !(s === proj || s === 'global' || isProjectName(s))) bad(`${c.label} scope '${s}' must be <project>|global`);
+      // D4: another project's point goes to that project when it exists; otherwise dropped, run goes on.
+      else if (s !== proj && s !== 'global' && !has(`knowledge/${s}`) && !has(`work/${s}`)) {
+        out = { ...out, label: DROP, reason: `unknown-project:${s}` };
       }
-      if (lineOk) { const key = `${clog}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }
+      if (lineOk) { const key = `${u.log}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }
       cands.push(out);
     });
-    if (typeof u.logText === 'string' && !u.orphan) for (const l of curatableLines(u.logText, EXTRACT_SECTIONS.log)) if (!seen.has(`${u.log}:${l}`)) errors.push(`${u.log}: line ${l} of ${u.log} has no candidate`);
+    if (typeof u.logText === 'string') for (const l of curatableLines(u.logText, EXTRACT_SECTIONS)) if (!seen.has(`${u.log}:${l}`)) errors.push(`${u.log}: line ${l} of ${u.log} has no candidate`);
   }
   return { errors, cands };
 }

@@ -63,7 +63,7 @@ export const putGuard = (bank, scope, id, { fm = {}, body = 'msg', check, fixtur
 // Loads the writer lazily: entity/guard-signal.mjs imports infra/roots.mjs, which pins BANK from MEMORY_BANK at first import, and tests set that env after importing testkit.
 export const putSignals = async (bank, project, recs, { sid = 'abcdef12', now = new Date() } = {}) => { const { appendSignal } = await import('./entity/guard-signal.mjs'); for (const r of recs) appendSignal(r, { bank, project, sid, now }); };
 
-export const LOG = (extra = '') => `---\nsession: ${extra}\n---\nDone:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n`;
+export const LOG = (extra = '') => `---\nsession: ${extra}\n---\nDone:\nx hello\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n`;
 export const stub = (sid, turns = 3, tools = 2) => `# Log stub (SessionEnd): session left no log\n\nsession: ${sid}\ntranscript: /tmp/missing-${sid}.jsonl\ncwd: /tmp\nbranch: main\nuser turns: ${turns}\ntool uses: ${tools}\nuser:\n- L1: hello\nCurator: triage\n`;
 // Newest run dir for proj, by dir mtime. Run ids are `<stamp>-<proj>` or `<stamp>-<proj>-<n>`
 // (uniquified in prep), so match both shapes; mtime order beats unsorted readdir's first match.
@@ -83,7 +83,7 @@ export function prepBank() {
   put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
   put(b, L + '2026-01-01-0101-stub-aaaa1111.md', stub('sess-a1'));
   put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
-  put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3') + 'signals:\n- ran the test suite\n');  // orphan stub, real work
+  put(b, L + '2026-01-01-0300-c.md', LOG('cccc3333-ffff-0000'));
   put(b, L + '2026-01-01-0400-stub-dddd4444.md', stub('sess-d4', 1, 0));          // noise
   put(b, L + 'archive/2026-01-01-0500-done.md', `Done:\n`);
   put(b, L + '2026-01-01-0600-fresh.md', LOG('sess-f6'), 60);                      // fresh: skipped
@@ -125,11 +125,11 @@ export const rep = (d, name, o = {}) => {
 };
 
 export function flow(pre = () => {}, factLine = {}) { // prep + valid batch (fact, lesson, drop) -> validated run; pre(b) runs before prep (baseline state); factLine[log] = line of that log's fact when it is not 9
-  const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
+  const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
   pre(b);
   const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 9, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 9, scope: 'ghost' })], [C]: [c(C, { line: 13, section: 'signals', keep: false }), c(C, { label: 'lesson', scope: 'global' })] }));
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 9, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 9, scope: 'ghost' })], [C]: [c(C, { line: factLine[C] ?? 9, scope: 'ghost' }), c(C, { label: 'lesson', scope: 'global' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
   const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
   if (lessons.length) {

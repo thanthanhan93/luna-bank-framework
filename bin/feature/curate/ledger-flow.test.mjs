@@ -21,11 +21,11 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   // writer skip + one drafter skip + one non-skip draft (staged file, so apply is needed);
   // verify needs a claim per draft: add a second lesson candidate and revalidate
   rep(d, 'skip-note', { target: NOTE_TARGET, status: 'skip', reason: 'dup-note', summary: 'covered by x' });
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({
     [A]: [c(A), c(A, { line: 5, label: 'lesson', scope: 'p' }), c(A, { line: 9, scope: 'ghost' })],
     [B]: [c(B, { line: 9, scope: 'ghost' })],
-    [C]: [c(C, { line: 13, section: 'signals', keep: false }), c(C, { label: 'lesson', scope: 'global' })],
+    [C]: [c(C, { line: 9, scope: 'ghost' }), c(C, { label: 'lesson', scope: 'global' })],
   }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
   const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
@@ -60,7 +60,7 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   const id2 = r2.stdout.match(/^run (\S+) /m)[1];
   const d2 = runDir(b, 'p');
-  const c2 = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
+  const c2 = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   writeFileSync(join(d2, 'batch-1.json'), JSON.stringify({
     '2026-01-02-0100-e.md': [c2('2026-01-02-0100-e.md'), c2('2026-01-02-0100-e.md', { line: 5, label: 'lesson', scope: 'p' }), c2('2026-01-02-0100-e.md', { line: 8, label: 'lesson', scope: 'global' }), c2('2026-01-02-0100-e.md', { line: 9, scope: 'ghost' })],
   }));

@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, resultText, runRole, batchTranscripts } from './runner.mjs';
+import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, resultText, runRole } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, skillsHome } from '../../entity/skill.mjs';
@@ -33,9 +33,8 @@ test('runner: every role has a $5 budget cap', () => {
 });
 
 test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
-  const runDir = tmp(), bank = tmp(), read = join(tmp(), 't.jsonl');
-  writeFileSync(read, '');
-  const a = runnerArgv({ role: 'extractor', runDir, bank, prompt: 'do it', reads: [read] });
+  const runDir = tmp(), bank = tmp();
+  const a = runnerArgv({ role: 'extractor', runDir, bank, prompt: 'do it' });
   assert.equal(a[0], '-p'); assert.equal(a[1], 'do it'); assert.equal(a[2], '--bare');
   const after = f => a[a.indexOf(f) + 1];
   assert.equal(after('--setting-sources'), '');
@@ -52,7 +51,7 @@ test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
   const rd = realpathSync(runDir);
   assert.ok(allowed.includes(`Edit(//${rd}/**)`) && allowed.includes(`Write(//${rd}/**)`));
   assert.ok(allowed.includes(`Read(//${realpathSync(bank)}/**)`));
-  assert.ok(allowed.includes(`Read(//${realpathSync(read)})`));
+  assert.equal(allowed.filter(x => x.startsWith('Read(')).length, 1, 'the extractor reads only the bank');
   assert.ok(!allowed.some(x => x.startsWith('Write(') && x.includes(realpathSync(bank))));
 });
 
@@ -205,33 +204,4 @@ test('runRole: out missing, stale or not JSON fails with path, reason and result
   assert.equal(stale.ok, false); assert.match(stale.error, /: stale;/);
   assert.deepEqual(await go(f, undefined, { fresh: false }), { ok: true, code: 0, costUsd: 0.02 }, 'a retry may keep a valid output from an earlier attempt');
   assert.deepEqual(await go(f, () => writeFileSync(f, '[]')), { ok: true, code: 0, costUsd: 0.02 });
-});
-
-test('batchTranscripts: transcript paths of batch units', () => {
-  const bank = tmp(), runDir = tmp();
-  mkdirSync(join(bank, 'work', 'p', 'log'), { recursive: true });
-  writeFileSync(join(bank, 'work', 'p', 'log', 'a.md'), 'transcript: /abs/a.jsonl\n');
-  writeFileSync(join(bank, 'work', 'p', 'log', 'b.md'), 'transcript: ?\n');
-  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ batch: 2, batches: [[0, 1], [2]], units: [{ stub: 'a.md' }, { stub: 'b.md' }, { stub: 'zz.md' }] }));
-  assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/abs/a.jsonl']);
-});
-
-test('batchTranscripts: a missing stub skips only its own unit', () => {
-  const bank = tmp(), runDir = tmp();
-  mkdirSync(join(bank, 'work', 'p', 'log'), { recursive: true });
-  writeFileSync(join(bank, 'work', 'p', 'log', 'b.md'), 'transcript: /abs/b.jsonl\n');
-  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ batches: [[0, 1]], units: [{ stub: 'gone.md' }, { stub: 'b.md' }] }));
-  assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/abs/b.jsonl']);
-});
-
-test('batchTranscripts: budget-split batches use their recorded unit indexes', () => {
-  const bank = tmp(), runDir = tmp(), logs = join(bank, 'work', 'p', 'log');
-  mkdirSync(logs, { recursive: true });
-  const units = ['a', 'b', 'c'].map(name => {
-    writeFileSync(join(logs, `${name}.md`), `transcript: /abs/${name}.jsonl\n`);
-    return { stub: `${name}.md` };
-  });
-  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ batch: null, batches: [[0, 1], [2]], units }));
-  assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/abs/a.jsonl', '/abs/b.jsonl']);
-  assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 2 }), ['/abs/c.jsonl']);
 });

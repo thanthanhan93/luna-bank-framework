@@ -148,7 +148,7 @@ test('regression: writer recreate during or after archive is never stamped by co
 });
 
 test('commit D4: unknown-project candidate is dropped, run goes on; drops stay out of the body', () => {
-  const { b, id, d, A } = flow(), c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
+  const { b, id, d, A } = flow(), c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
   batch[A].push(c(A, { scope: 'ghost' }));
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
@@ -189,8 +189,8 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
 
 test('commit: outcome none and approved rules line', () => {
   const x = flow(), { b, id, d, A, B, C } = x;
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { label: 'lesson', scope: 'p' }), c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 13, section: 'signals', keep: false })] }));
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { label: 'lesson', scope: 'p' }), c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 9, scope: 'ghost' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));

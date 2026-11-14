@@ -85,7 +85,7 @@ test('commit: body from writer manifest and apply.json; no todo or dedup artifac
   const { b, id, d, A } = flow();
   // a second fact claim so a skip entry can hold its own claim id
   const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
-  batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's', keep: true });
+  batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's' });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   const ids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
@@ -233,7 +233,7 @@ test('commit: outcomes from apply.json', () => {
   writeFileSync(join(d, 'drafts.json'), JSON.stringify([
     { target: t1, quote: 'quote 1', src: '2026-01-01-0100-a.md' },
     { target: t2, quote: 'quote 2', src: '2026-01-01-0200-b.md' },
-    { target: t3, quote: 'quote 3', src: '2026-01-01-0300-stub-cccc3333.md' },
+    { target: t3, quote: 'quote 3', src: '2026-01-01-0300-c.md' },
   ]));
   writeFileSync(join(d, 'apply.json'), JSON.stringify({
     applied: [
@@ -328,7 +328,7 @@ test('commit: vetoed new note absent from body lines and head knowledge count', 
   const { b, id, d, A } = flow();
   // a second fact claim so the vetoed note can hold its own claim id
   const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
-  batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's', keep: true });
+  batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's' });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   const ids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);

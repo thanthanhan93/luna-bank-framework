@@ -3,9 +3,7 @@ import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
-import { bgEnv, readJson } from '../../infra/util.mjs';
-import { unitsFile } from '../../entity/run.mjs';
-import { stubTranscript } from '../../entity/stub.mjs';
+import { bgEnv } from '../../infra/util.mjs';
 import { FRAMEWORK_SKILLS_DIR } from '../../entity/skill.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
@@ -38,28 +36,13 @@ export function agentsJson(role, file = join(AGENT_DIR, `${ROLES[role].agent}.md
 // `//abs` form from realpath: plain `$R/**` is denied when a parent is a symlink (macOS /var).
 const scope = (tool, p) => `${tool}(//${realOrSelf(p)}/**)`;
 
-// Transcript files of batch k's units, from the `transcript:` line of each unit's stub: the only files outside the bank an extractor may Read. An unreadable stub and non-file values (`?`, `opencode ...`) give none for that unit.
-export function batchTranscripts({ runDir, bank, project, k }) {
-  let R;
-  try { R = readJson(unitsFile(runDir)); } catch { return []; }
-  const out = [];
-  for (const i of R.batches?.[k - 1] ?? []) {
-    const stub = R.units[i]?.stub;
-    if (!stub) continue;
-    let f = '';
-    try { f = stubTranscript(readFileSync(join(bank, 'work', project, 'log', stub), 'utf8')).path; } catch {}
-    if (f.startsWith('/')) out.push(f);
-  }
-  return out;
-}
-
-// `reads`: extra files the role may Read besides the bank (extractor transcripts). Prompt must stay argv[1] and `--bare` argv[2].
-export function runnerArgv({ role, runDir, bank, prompt, reads = [] }) {
+// Prompt must stay argv[1] and `--bare` argv[2].
+export function runnerArgv({ role, runDir, bank, prompt }) {
   const r = ROLES[role];
   return ['-p', prompt, '--bare', '--setting-sources', '', '--agents', agentsJson(role), '--agent', r.agent,
     '--model', r.model, '--output-format', 'json', '--max-budget-usd', String(r.budgetUsd),
     '--permission-mode', 'dontAsk', '--tools', 'Read,Edit,Write', '--disallowedTools', 'Bash',
-    '--allowedTools', scope('Read', bank), ...reads.map(f => `Read(//${realOrSelf(f)})`),
+    '--allowedTools', scope('Read', bank),
     ...(role === 'drafter' ? [scope('Read', FRAMEWORK_SKILLS_DIR)] : []),
     scope('Edit', runDir), scope('Write', runDir),
     ...(r.effort ? ['--effort', r.effort] : [])];
@@ -106,7 +89,7 @@ export function resultText(stdout) {
 
 const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
 
-export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn }) {
+export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn }) {
   return new Promise(resolve => {
     let out = '', err = '', timedOut = false, done = false, timer;
     const t0 = Date.now();
@@ -115,7 +98,7 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
     let c;
     try {
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
-      c = spawnImpl('claude', runnerArgv({ role, runDir, bank, prompt, reads }), { cwd: runDir, env: runnerEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      c = spawnImpl('claude', runnerArgv({ role, runDir, bank, prompt }), { cwd: runDir, env: runnerEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     } catch (e) { return fin({ ok: false, code: null, error: e.message }); }
     timer = setTimeout(() => {
       timedOut = true;

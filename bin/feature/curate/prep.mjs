@@ -14,7 +14,7 @@ import { existsSync } from 'node:fs';
 import { logState, liveHold } from '../../entity/log-list.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { liveTranscripts } from './live.mjs';
-import { isStub, stubNoise, stubId } from '../../entity/stub.mjs';
+import { isStub, stubId } from '../../entity/stub.mjs';
 import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS, BATCH_BUDGET } from './sections.mjs';
 
 // Owner of the --skip-session check (prep and drive): null when absent or valid.
@@ -75,30 +75,24 @@ export function prep(ctx) {
     for (const f of orphans) {
       const e = byF[f];
       if (!e.S || e.S.fresh || e.S.liveTr) continue;
-      if (stubNoise(e.text)) noise.push(f);
-      else keep.push({ log: f, stub: null, orphan: true });
+      noise.push(f);
     }
-    // A unit whose every extract section is blank or only `- none` (e.g. a stub without a `signals:` heading, or a
-    // log with no Lessons/Failures/Facts) has nothing to curate: the extractor would return [] and
-    // validation would deadlock the run. Route it to noise so the extractor never sees an empty unit.
+    // A unit whose log has every extract section blank or only `- none` has nothing to curate: the extractor would
+    // return [] and validation would deadlock the run. Route it (log and stub) to noise so the extractor never sees an empty unit.
     const curatable = [];
     for (const u of keep) {
-      const l = byF[u.log], s = u.stub && byF[u.stub];
-      const logSections = u.orphan ? EXTRACT_SECTIONS.stub : EXTRACT_SECTIONS.log;
-      const blank = !hasCuratable(l.text, logSections) &&
-        (!u.stub || !hasCuratable(s.text, EXTRACT_SECTIONS.stub));
-      if (blank) noise.push(...[u.log, u.stub].filter(Boolean));
+      if (!hasCuratable(byF[u.log].text, EXTRACT_SECTIONS)) noise.push(...[u.log, u.stub].filter(Boolean));
       else curatable.push(u);
     }
     keep.length = 0;
     keep.push(...curatable);
-    // log names are YYYY-MM-DD-HHMM: sort by name = time, so batches run in time order and --latest keeps the newest N (orphans included)
+    // log names are YYYY-MM-DD-HHMM: sort by name = time, so batches run in time order and --latest keeps the newest N (orphan stubs are noise, not units)
     keep.sort((a, b) => a.log < b.log ? -1 : a.log > b.log ? 1 : 0);
     if (latest && keep.length > latest) keep.splice(0, keep.length - latest);
     if (!keep.length && !noise.length) { console.log(`${p}: nothing to curate (all fresh)`); continue; }
     const started = Date.now(), run = newRunId(BANK, stamp, p);
     const rdir = runDir(BANK, run);
-    let texts = keep.map(u => unitText(u, byF[u.log].text, u.stub ? byF[u.stub].text : ''));
+    let texts = keep.map(u => unitText(u, byF[u.log].text));
     // pack greedily in time order: a new batch starts when the next unit would pass the budget or the unit cap; an oversize unit is alone
     const batches = [];
     let size = 0;
