@@ -266,8 +266,7 @@ function stubEnv() {
 const stubs = async (bank, n = 1) => {
   for (let i = 0; i < 400; i++) {
     const d = join(bank, 'work', 'px', 'log');
-    const f = existsSync(d) ? readdirSync(d).filter(x => x.includes('-stub-')) : [];
-    // A stub writer's dot-temp file matches '-stub-' and is renamed away between list and read: skip it, the next tick sees the final file.
+    const f = existsSync(d) ? readdirSync(d).filter(x => !x.startsWith('.') && x.includes('-stub-')) : [];
     const bodies = f.map(x => { try { return readFileSync(join(d, x), 'utf8'); } catch (e) { if (e.code === 'ENOENT') return ''; throw e; } }).filter(b => b.length > 0);
     if (bodies.length >= n) return bodies;
     await new Promise(r => setTimeout(r, 50));
