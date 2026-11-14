@@ -52,12 +52,13 @@ Bank, guards, backlog (work layer) and adapters.
 - **Serves:** the user working with coding agents, in any project.
 - **Outcome:** one process runs every kind of work with coding agents (design, bug fixing, ideation, audit, review, carrying out tasks and tickets) and delivers consistent, high-quality, verified code and outcomes that the user can trust with high confidence.
 - **Success is observed as:**
-  - **Consistency:** the same kind of task yields the same shape and quality of result, whichever agent, model or platform runs it. (quality)
+  - **Consistency:** the same kind of task yields the same shape and quality of result, whichever agent, model or platform runs it, and the user can tell before a run which process and steps will run. (quality, automation)
   - **High quality:** results meet the task's goal on the first delivery. (quality)
-  - **Verified:** no result is called done before it has been checked on the real artifact. (quality)
+  - **Verified:** no result is called done before it has been checked on the real artifact; a part left unchecked is reported as unchecked, never as passed. (quality, automation)
   - **High confidence:** each claim in a result carries its evidence, so the user can rely on it without checking it again. (automation)
   - **No bugs from the process:** the bugs found after merge that the process should have caught fall. (quality)
   - **Flexibility:** each kind of work runs through the one process without workarounds or unwanted stops. (automation)
   - **Autonomy:** the user steps in only for the decisions the process assigns to them. (automation)
   - **Time:** the time from request to accepted result falls. (cost)
+  - **Lean process:** the instructions orchestrate loads stay small and shrink over time while the quality lines hold. (cost)
   - **Lower cost at kept quality:** cost per deliverable falls while the quality lines above hold. (cost)
