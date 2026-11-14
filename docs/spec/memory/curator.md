@@ -177,7 +177,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | `git rev-parse HEAD` fails | dispatcher | exit 1 after the run dir was created | dir without `units.json`: not an open run, never pruned | `prep.mjs:116-117`, `curate/index.mjs:66-68` |
 | driver: prep exits non-zero or prints no JSON line | driver | run fails at `prep` in a `-prepfail` dir | cooldown; cannot resume | `driver.mjs:61-65` |
 
-- **Not checked**: content added to a unit file after prep (Open C1); `##` headings and `Word:` lines inside a section (Open R2, R3); unit size (Open R4).
+- **Not checked**: content added to a unit file after prep (Open C1); unit size (Open R4). A `##` heading is read as a section; only a known label or a heading alone on its line ends one, so `Word: text` asides stay inside it.
 
 ### 5. Extract
 
@@ -214,13 +214,12 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | driver: failed batches not yet retried | driver | each re-runs once with its error lines; validate again | none | `driver.mjs:120-131` |
 | driver: second failure, a retried batch failing again, a failed retry call, or exit 1 without `failed:` | driver | run fails at `validate` (`extract` for a failed retry call) | resume | `driver.mjs:121-132` |
 
-- **Not checked**: whether an unknown project is a typo (Open E4); a stub `signals:` line, of a paired stub or an orphan stub (only a log's lines must each hold a candidate).
+- **Not checked**: whether an unknown project is a typo (each `unknown-project` drop is listed as a `warn:` line at verify); a stub `signals:` line, of a paired stub or an orphan stub (only a log's lines must each hold a candidate).
 
 ### 7. Grep
 
 - **Run by**: `bank curate grep --run <id>` (`curate/repo-grep.mjs:230-295`), from the driver (`driver.mjs:137`).
-- **Input**: `claims-fact.json`; per claim its scope's repo: a path under `## Repo path` (or a `Repo:` line) in `knowledge/<scope>/overview.md`, else, for a run-project claim from a stub, the stub's `cwd:` without `.worktrees/<branch>`; the git root of that path, else the path (`repo-grep.mjs:39-100`).
-  The `cwd:` fallback is today's behaviour and is the X4 defect (Open X4).
+- **Input**: `claims-fact.json`; per claim its scope's repo: a path under `## Repo path` (or a `Repo:` line) in `knowledge/<scope>/overview.md`, else none: a stub `cwd:` is never used; only the git root of that path counts, a non-git path is `ungrepped` (`repo-grep.mjs:39-100`).
 - **Accepts**: per claim `rg --fixed-strings` per keyword and `git log --grep`, each within 10 s (`grep_ms`); attaches `grep {hits (top 5), count (matches of the rarest keyword found), generic (count >= 50)}`; a claim citing `file:line`, or with no keyword, gets empty `grep`; writes `claims-fact-grepped.json`, exit 0 (`repo-grep.mjs:149-227,249-293`).
 - **Rejects and failures**:
 
@@ -232,7 +231,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | one `rg` call fails (exit 2) or times out, or `git log` times out or fails inside a git repo | `runRipgrep` | claim gets `ungrepped: true`; keywords are passed as literal strings (`--`) | none | `repo-grep.mjs:runRipgrep` |
 | step over 300 s (`curate_cli_ms`) | driver | run fails at `grep` `timeout` | resume | `driver.mjs:221-224` |
 
-- **Not checked**: keywords starting with `-` (Open X1); size of a non-git fallback tree (Open X2); a project overview without `## Repo path` (Open X4).
+- **Not checked**: that a project overview names a repo: without `## Repo path` its claims are `ungrepped` with `gap: no-repo-path` and verify prints one `warn:` per scope.
 
 ### 8. Inputs
 
@@ -296,7 +295,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | driver: a retry call fails other than by output | driver | run fails at `write` or `draft` | resume | `driver.mjs:188` |
 | driver: errors left after the second verify | driver | run fails at `verify` with the first 3 errors | resume | `driver.mjs:193-196` |
 
-- **Not checked**: that a `user` quote or `commit` sha exists (Open W3); a skill target's scope against its claims (Open V3).
+- **Not checked**: a skill target's scope against its claims (Open V3).
 
 ### 11. Review and apply
 
@@ -328,7 +327,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | NEW target created by another writer after the check | `publishNew` | exit 1 `target created by another writer after the check; rerun --show` | landed targets recorded as applied; rerun `--show`, `--yes` | `apply.mjs:388-396` |
 | staged note: target exists (`new`), changed since `startCommit` (`updated`), staged file missing, or write fails | `promoteNotes` | `refused <t>: <reason>; units re-staged by a later run`; staged file and manifest entry removed; `refused.json` | sources stay in `log/` | `apply.mjs:133-166` |
 
-- **Not checked**: the run state (Open AP1); with no `shown.json` (no prior `--show`) `--yes` numbers map to the current list (`apply.mjs:332`).
+- **Not checked**: with no `shown.json` (no prior `--show`) `--yes` numbers map to the current list (`apply.mjs:332`).
 
 #### Approval
 
@@ -355,7 +354,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 |---|---|---|---|---|
 | staged run or non-skip drafts without `apply.json` (`curate commit: missing apply.json; run curate apply first`); a non-skip draft neither applied nor declined (`curate commit: undecided draft: <target>`); `committed.txt` exists (`already committed`); no `summary.txt` (`run curate verify first`); an approved path outside the rule and skill layers | `commit` | exit 1, before any write | finish apply or verify, then rerun | `commit.mjs:61-64,75-81,82-104` |
 | ledger unreadable or a skip entry invalid | `recordDecisions` | exit 1 `ledger: <problem>` | applied rules and skills stay; fix the line, rerun | `commit.mjs:111-116`, `ledger.mjs:113-117` |
-| receipt names a missing archive file; rename or link fails (also: no hard links, Open C4) | `archiveOne` | exit 1 `archive cannot safely move|publish <file>` | ledger written; file may sit as `archive/.<run>.<file>.moving`; rerun resumes | `archive.mjs:192-195,199-211` |
+| receipt names a missing archive file; rename or link fails (also: a failed link falls back to an exclusive copy, `linkOrCopy`) | `archiveOne` | exit 1 `archive cannot safely move|publish <file>` | ledger written; file may sit as `archive/.<run>.<file>.moving`; rerun resumes | `archive.mjs:192-195,199-211` |
 | `bank sync` returns non-zero (not a repo, detached HEAD, unreadable message) | `commit` | exit 1 `bank sync failed; rerun curate commit` | ledger and archive done; rerun | `commit.mjs:140-143`, `bin/feature/sync.mjs:14-48` |
 | sync exits 0 without a commit holding `run: <id>` (index.lock, hook, identity, unresolved conflict, merge in progress, every file held back) | `commit` | exit 1 `no commit with run: <id>`; no `committed.txt` | rerun | `commit.mjs:144-150`, `sync.mjs:49-58` |
 | a file matching a secret pattern | `bank sync` | `bank sync: held back <f> (possible secret <name>)`; file left out of the commit | the run still commits; sources of an outcome whose written file is held stay in `log/` | `sync.mjs:12-14,69-72`, `commit.mjs:117-122`, `archive.mjs:154-157` |
@@ -382,7 +381,10 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 Each step command (`prep`, `validate`, `grep`, `inputs`, `repair`, `verify`, `apply`, `commit`) also runs by hand.
 - `prep` without `--stage` writes `units.json` without `staged` and no `status.json`: the run is never open, so its files are not held and the gate does not see it (`prep.mjs:118-119`, `run-state.mjs:36-38`).
 - In such an unstaged run the writer, called without `stage=`, writes notes straight into `knowledge/`; verify reads them there (`verify.mjs:127`); apply's veto deletes or restores bank notes (`apply.mjs:375-382`); commit counts writer notes as resolved without `apply.json` (`archive.mjs:114`, `commit.mjs:61`).
-- No step command checks the run state (Open AP1).
+- `apply` and `commit` refuse a run that is not ready or whose `status.json` is unreadable; a manual prep with no `status.json` stays allowed.
+- A curate option given twice exits 2 naming it (no last-wins).
+- A lock is released only by the process holding its owner token (`releaseLock(dir, token)`).
+- The decision ledger is written to a temp file in `.cache` and renamed, so a reader or a crash sees a whole old or new file; two concurrent writers are last-wins (backlog curate-ledger-concurrent-writers).
 
 ## Invariants
 
