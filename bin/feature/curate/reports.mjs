@@ -138,6 +138,10 @@ export function unitProblems(R) {
         const arch = safePath(archDir, rc[f]);
         if (arch && existsSync(arch)) p = arch;
       }
+      if (!p || !existsSync(p)) {
+        const plain = safePath(archDir, f);
+        if (plain && existsSync(plain)) p = plain;
+      }
       if ((!p || !existsSync(p)) && R?.run) {
         const priv = safePath(archDir, archivePrivName(R.run, f));
         if (priv && existsSync(priv)) p = priv;

@@ -132,14 +132,24 @@ export function archiveProof(R, ap, reports = [], drafts = []) {
 
   for (const dr of dropped) {
     if (!dr || typeof dr !== 'object') continue;
-    const src = outcomeSrcFiles(dr);
+    let src = outcomeSrcFiles(dr);
+    if (!src.length && dr.target) {
+      const match = (Array.isArray(drafts) ? drafts : []).find(d => d?.target === dr.target)
+        || (Array.isArray(reports) ? reports : []).find(r => r?.target === dr.target);
+      if (match) src = outcomeSrcFiles(match);
+    }
     if (!src.length) for (const f of allFiles) unresolvedFiles.add(f);
     else for (const f of src) unresolvedFiles.add(f);
   }
 
   for (const rf of refused) {
     if (!rf || typeof rf !== 'object') continue;
-    const src = outcomeSrcFiles(rf);
+    let src = outcomeSrcFiles(rf);
+    if (!src.length && rf.target) {
+      const match = (Array.isArray(reports) ? reports : []).find(r => r?.target === rf.target)
+        || (Array.isArray(drafts) ? drafts : []).find(d => d?.target === rf.target);
+      if (match) src = outcomeSrcFiles(match);
+    }
     if (!src.length) for (const f of allFiles) unresolvedFiles.add(f);
     else for (const f of src) unresolvedFiles.add(f);
   }

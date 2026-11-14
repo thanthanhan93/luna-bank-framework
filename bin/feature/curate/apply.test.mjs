@@ -828,6 +828,19 @@ test('apply --veto-notes: staged updated note veto leaves the bank note byte-ide
   assert.deepEqual(applyJson(d).vetoed, [{ target: 'demo/old', status: 'updated' }, { target: 'demo/fresh', status: 'new' }]);
 });
 
+test('apply --veto-notes then separate --yes: staged vetoed note is not promoted in second call', () => {
+  const { b, id, d } = stagedNotes();
+  const r1 = runT(b, 'curate', 'apply', '--run', id, '--veto-notes', 'demo/fresh');
+  assert.equal(r1.status, 0, r1.stdout + r1.stderr);
+  assert.ok(!existsSync(join(d, 'stage/knowledge/demo/fresh.md')));
+  const r2 = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.ok(!existsSync(join(b, 'knowledge/demo/fresh.md')));
+  const aj = applyJson(d);
+  assert.deepEqual(aj.vetoed, [{ target: 'demo/fresh', status: 'new' }]);
+  assert.deepEqual(aj.applied.map(a => a.target), ['demo/old']);
+});
+
 test('apply --yes: staged noise-only run (no drafts.json) promotes and writes apply.json, commit succeeds', () => {
   const { b, id, d } = stagedNotes();
   rmSync(join(d, 'drafts.json'), { force: true });

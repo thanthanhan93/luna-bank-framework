@@ -257,6 +257,48 @@ test('archiveProof: nonstaged vetoed note keeps its source for a later run', () 
   assert.deepEqual(toKeep, ['nonstaged-vetoed-log.md']);
 });
 
+test('archiveProof: refused outcome without src resolves log from reports matching target', () => {
+  const R = {
+    staged: true,
+    units: [{ log: 'refused-log.md' }, { log: 'ok-log.md' }],
+    noise: [],
+  };
+  const reports = [
+    { target: 'p/refused-note', status: 'updated', claims: ['refused-log.md:2:1'] },
+    { target: 'p/ok-note', status: 'new', claims: ['ok-log.md:3:1'] },
+  ];
+  const ap = {
+    applied: [{ target: 'p/ok-note', kind: 'note', status: 'new' }],
+    declined: [],
+    refused: [{ target: 'p/refused-note', reason: 'exists' }],
+    vetoed: [],
+  };
+  const { toArchive, toKeep } = archiveProof(R, ap, reports, []);
+  assert.deepEqual(toArchive, ['ok-log.md']);
+  assert.deepEqual(toKeep, ['refused-log.md']);
+});
+
+test('archiveProof: dropped draft without src resolves log from drafts matching target', () => {
+  const R = {
+    staged: true,
+    units: [{ log: 'dropped-log.md' }, { log: 'applied-log.md' }],
+    noise: [],
+  };
+  const drafts = [
+    { target: 'rules/p/dropped.md', claims: ['dropped-log.md:10:1'] },
+    { target: 'rules/p/applied.md', claims: ['applied-log.md:20:1'] },
+  ];
+  const ap = {
+    applied: [{ target: 'rules/p/applied.md', kind: 'rule', status: 'new' }],
+    declined: [],
+    dropped: [{ target: 'rules/p/dropped.md', reason: 'target-changed' }],
+    vetoed: [],
+  };
+  const { toArchive, toKeep } = archiveProof(R, ap, [], drafts);
+  assert.deepEqual(toArchive, ['applied-log.md']);
+  assert.deepEqual(toKeep, ['dropped-log.md']);
+});
+
 test('archiveProof: fail-closed keeps all source files when dropped outcome has no determinable source', () => {
   const R = {
     units: [{ log: 'a.md' }, { log: 'b.md' }],

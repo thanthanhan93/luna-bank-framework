@@ -247,8 +247,18 @@ export function verify(R, _ctx) {
                 const base = pth.split('/').pop();
                 if (ownLogLine.has(`${base}:${logLine}`)) {
                   bad.push(`draft ${d.target}: quote cites the claim's own log line — not a witness`);
-                } else if (pth.startsWith('work/') || pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth))) {
-                  const rel = pth.startsWith('work/') ? pth : join('work', p, 'log', pth);
+                } else if (pth.startsWith('work/') || pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth)) || existsSync(join(BANK, 'work', p, 'log', 'archive', pth))) {
+                  let rel = pth.startsWith('work/') ? pth : join('work', p, 'log', pth);
+                  if (!existsSync(join(BANK, rel))) {
+                    if (pth.startsWith('work/')) {
+                      const m = pth.match(/^work\/([^/]+)\/log\/(?!archive\/)(.+)$/);
+                      if (m && existsSync(join(BANK, 'work', m[1], 'log', 'archive', m[2]))) {
+                        rel = join('work', m[1], 'log', 'archive', m[2]);
+                      }
+                    } else if (existsSync(join(BANK, 'work', p, 'log', 'archive', pth))) {
+                      rel = join('work', p, 'log', 'archive', pth);
+                    }
+                  }
                   try {
                     const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';
                     if (line.includes('(source: ')) isEvidence = true;

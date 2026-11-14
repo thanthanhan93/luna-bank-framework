@@ -291,7 +291,7 @@ function applyChosen(R, ctx) {
     const rel = join('knowledge', `${e.target}.md`);
     // staged: the bank holds no run output yet, so a veto only discards the staged file
     if (R.staged) rmSync(join(noteRoot(R), rel), { force: true });
-    else if (e.status === 'new') rmSync(join(BANK, rel));
+    else if (e.status === 'new') rmSync(join(BANK, rel), { force: true });
     else ctx.git('checkout', R.startCommit, '--', rel); // non-zero exit throws -> exit 1
     vetoed.push({ target: e.target, status: e.status });
   }
@@ -353,11 +353,11 @@ function applyChosen(R, ctx) {
   // are keyed by target and the later decision replaces the earlier one.
   const apFile = join(R.dir, 'apply.json');
   const prev = existsSync(apFile) ? readJson(apFile) : {};
-  const vetoTargets = new Set(vetoed.map(v => v.target));
+  const vetoAll = new Map([...(prev.vetoed || []), ...vetoed].map(v => [v.target, v]));
+  const vetoTargets = new Set(vetoAll.keys());
   let notes = Array.isArray(manifest) ? manifest : [];
   let refused = [];
   if (R.staged) ({ promoted: notes, refused } = promoteNotes(R, ctx, manifest, vetoTargets));
-  const vetoAll = new Map([...(prev.vetoed || []), ...vetoed].map(v => [v.target, v]));
   // The writer applied every non-skip manifest note to knowledge/ itself; each entry not
   // vetoed lands in applied so the commit body reports notes from apply.json.
   for (const e of notes) {

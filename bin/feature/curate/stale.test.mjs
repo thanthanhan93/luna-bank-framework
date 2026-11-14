@@ -56,6 +56,20 @@ test('staleLogs: deleted log is stale', () => {
   assert.ok(!staleLogs(R).has('a.md'));
 });
 
+test('staleLogs: archived log found via receipt or plain archive is not stale', () => {
+  const R = fixture({ names: ['c.md', 'd.md'] });
+  const archDir = join(bank, 'work/p/log/archive');
+  mkdirSync(archDir, { recursive: true });
+  // c.md moved to archive/c-1.md, tracked in archived.json
+  writeFileSync(join(archDir, 'c-1.md'), LOGTXT('c.md'));
+  rmSync(logPath('c.md'));
+  writeJson(join(R.dir, 'archived.json'), { 'c.md': 'c-1.md' });
+  // d.md moved plain to archive/d.md without receipt
+  writeFileSync(join(archDir, 'd.md'), LOGTXT('d.md'));
+  rmSync(logPath('d.md'));
+  assert.equal(staleLogs(R).size, 0);
+});
+
 test('staleLogs: empty R.files gives an empty set; unchanged files are not stale', () => {
   assert.equal(staleLogs({ project: 'p', files: {} }).size, 0);
   assert.equal(staleLogs({ project: 'p' }).size, 0);

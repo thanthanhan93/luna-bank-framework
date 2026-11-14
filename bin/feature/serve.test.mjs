@@ -74,6 +74,7 @@ test('serve: state flags curated/dead/done', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash');
   put(bank, 'work/p/log/a.md', '---\ncurated: run1\n---\nlog A content\n');
   put(bank, 'work/p/log/b.md', 'log B uncurated content\n');
+  put(bank, 'work/p/log/archive/arch.md', 'archived log content without fm\n');
   put(bank, 'work/p/log/x-stub-1.md', 'stub content\n');
   put(bank, 'knowledge/p/old.md', '---\ninvalid_at: 2026-01-01\nsummary: old\n---\nbody\n');
   put(bank, 'knowledge/p/active.md', '---\nsummary: active\n---\nbody\n');
@@ -89,6 +90,7 @@ test('serve: state flags curated/dead/done', async () => {
     const byP = Object.fromEntries(s.files.map(f => [f.p, f]));
     assert.equal(byP['work/p/log/a.md'].curated, true);
     assert.equal(byP['work/p/log/b.md'].curated, false);
+    assert.equal(byP['work/p/log/archive/arch.md'].curated, true);
     assert.equal(byP['work/p/log/x-stub-1.md'].curated, false);
     assert.equal('curated' in byP['knowledge/p/old.md'], false);
     assert.equal('curated' in byP['knowledge/p/active.md'], false);

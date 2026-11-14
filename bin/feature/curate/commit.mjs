@@ -120,7 +120,7 @@ export async function commit(R, ctx) {
     return 1;
   }
   const { toArchive } = archiveProof(R, ap, reports, drafts);
-  archiveSourceFiles(BANK, p, toArchive, R.run);
+  archiveSourceFiles(BANK, p, toArchive, R.run, { runDir: R.dir });
   const { bad, warn } = checkData(); // output is a note for the user, never halts
   for (const m of [...bad, ...warn]) {
     console.log(m.startsWith('warn:') ? m : `warn: ${m}`);

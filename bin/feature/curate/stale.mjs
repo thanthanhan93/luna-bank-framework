@@ -8,13 +8,37 @@ import { readJson, writeJson } from '../../infra/util.mjs';
 import { unitsFile } from '../../entity/run.mjs';
 import { logOf, reportSrc, reportPath } from './reports.mjs';
 import { WRITES } from './schema.mjs';
+import { archivePrivName } from './archive.mjs';
 
 export { safePath };
 
 // One unit file against its prep hash (prep's unitHash over the bank log): 'missing', 'edited during run' or null.
 function unitFileIssue(R, f, h) {
-  const p = join(BANK, `work/${R.project}/log/${f}`);
-  if (!existsSync(p)) return 'missing';
+  const logDir = join(BANK, `work/${R.project}/log`);
+  let p = safePath(logDir, f);
+  if ((!p || !existsSync(p)) && R?.dir) {
+    const archDir = join(logDir, 'archive');
+    let rc = null;
+    try {
+      const rf = join(R.dir, 'archived.json');
+      rc = existsSync(rf) ? JSON.parse(readFileSync(rf, 'utf8')) : null;
+    } catch {
+      rc = null;
+    }
+    if (rc && rc[f]) {
+      const arch = safePath(archDir, rc[f]);
+      if (arch && existsSync(arch)) p = arch;
+    }
+    if (!p || !existsSync(p)) {
+      const plain = safePath(archDir, f);
+      if (plain && existsSync(plain)) p = plain;
+    }
+    if ((!p || !existsSync(p)) && R?.run) {
+      const priv = safePath(archDir, archivePrivName(R.run, f));
+      if (priv && existsSync(priv)) p = priv;
+    }
+  }
+  if (!p || !existsSync(p)) return 'missing';
   return unitHash(readFileSync(p, 'utf8')) !== h ? 'edited during run' : null;
 }
 
