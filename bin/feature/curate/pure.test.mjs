@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { pairUnits, unitText, outcomeLines, summaryLines } from './index.mjs';
-import { sliceSections, sliceMarkdownSections } from './sections.mjs';
+import { sliceSections, sliceMarkdownSections, curatableLines } from './sections.mjs';
 import { ROLE_SECTIONS, buildRolePrompt } from './role-prompt.mjs';
 import { validateReport } from './schema.mjs';
 import { layerOf, skillName } from './target.mjs';
@@ -443,4 +443,17 @@ test('sliceSections R2: lines under a markdown `## Lessons` heading are read as 
 test('sliceSections R3: a `Word: text` line that is no known label stays in the section', () => {
   const res = sliceSections(['Lessons:', '- a', 'Note: inline aside', '- b', 'Open:', '- o'].join('\n'), ['Lessons']);
   assert.deepEqual(res.map(r => r.line), [1, 2, 3, 4]);
+});
+
+test('sliceSections R3: a free heading with a hyphen, digit or parenthesis ends the section', () => {
+  for (const [h, name] of [['## Follow-ups', 'md hyphen'], ['## Open (2)', 'md paren'], ['Follow-ups:', 'plain hyphen'], ['Phase 2:', 'plain digit']]) {
+    const res = sliceSections(['## Lessons', '- a', h, '- d'].join('\n'), ['Lessons']);
+    assert.deepEqual(res.map(r => r.line), [1, 2], name);
+  }
+  const inline = sliceSections(['Lessons:', '- a', 'Phase 2: inline aside', '- b'].join('\n'), ['Lessons']);
+  assert.deepEqual(inline.map(r => r.line), [1, 2, 3, 4], 'text after the colon keeps the line in the section');
+});
+
+test('curatableLines R3: lines after a hyphenated free heading are not owed a candidate', () => {
+  assert.deepEqual(curatableLines(['## Lessons', '- a', '## Follow-ups', '- d'].join('\n'), ['Lessons']), [2]);
 });

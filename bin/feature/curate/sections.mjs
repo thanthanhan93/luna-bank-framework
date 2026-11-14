@@ -8,14 +8,20 @@ export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join(
 // headings of protocol/log.md and the stub's `signals:` and closing hint. Any other `Word:` ends a section only when
 // it stands alone on its line, so an inline `Note: ...` bullet text stays in its section.
 const INLINE_LABELS = new Set(['Done', 'Failures', 'Lessons', 'Facts', 'Open', 'signals', 'Curator']);
-// `Lessons:`, `Lessons: none`, `## Lessons` or `## Lessons:` -> 'Lessons'; null for a non-heading line.
-function headingOf(line) {
-  const md = line.match(/^#{1,6}\s+([A-Za-z][A-Za-z ]*?):?\s*$/);
-  if (md) return md[1];
-  const m = line.match(/^([A-Za-z][A-Za-z ]*):(\s|$)/);
+// A label starts with a letter and may hold digits, spaces, hyphens, slashes and parentheses (`Follow-ups`, `Open (2)`, `Phase 2`).
+const LABEL = '[A-Za-z][\\w ()/-]*?';
+const MD_HEADING = new RegExp(`^#{1,6}\\s+(${LABEL}):?\\s*$`);
+const PLAIN_HEADING = new RegExp(`^(${LABEL}):(\\s|$)`);
+// `Lessons:`, `Lessons: none`, `## Lessons` or `## Lessons:` -> {name: 'Lessons', rest}; rest is the text after the label; null for a non-heading line.
+function headingParts(line) {
+  const md = line.match(MD_HEADING);
+  if (md) return { name: md[1], rest: '' };
+  const m = line.match(PLAIN_HEADING);
   if (!m) return null;
-  return INLINE_LABELS.has(m[1]) || !line.slice(m[0].length).trim() ? m[1] : null;
+  const rest = line.slice(m[0].length).trim();
+  return INLINE_LABELS.has(m[1]) || !rest ? { name: m[1], rest } : null;
 }
+const headingOf = line => headingParts(line)?.name ?? null;
 
 // Slices text into lines belonging to allowed sections.
 // Returns [{ section, line, text }] where line is 1-based original line number.
@@ -50,7 +56,7 @@ const NONE_LINE = /^(?:-\s*)?none\.?$/i;
 // Line numbers (1-based) of those real lines: each one the extractor must turn into a candidate.
 export function curatableLines(text, allowedSections) {
   return sliceSections(text, allowedSections).filter(({ text: t }) => {
-    const body = headingOf(t) ? t.replace(/^(#{1,6}\s+)?[A-Za-z][A-Za-z ]*:?(\s|$)/, '').trim() : t.trim();
+    const body = (headingParts(t)?.rest ?? t).trim();
     return body.length > 0 && !NONE_LINE.test(body);
   }).map(x => x.line);
 }
