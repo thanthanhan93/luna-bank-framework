@@ -478,12 +478,26 @@ test('backlog done --evidence: writes the Done: line, with the branch when linke
   assert.match(rd('linked-one-'), /^Done: docs\/x\.md, branch feat-de$/m);
   assert.match(rd('free-one-'), /^Done: docs\/y\.md$/m);
 });
-test('backlog done without --evidence still moves the item and writes no Done: line', () => {
+test('backlog done without --evidence moves the item and writes a Done: line', () => {
   const bank = tmp(), repo = mkrepo('de2');
   put(bank, 'work/de2/backlog/plain.md', '# P\nIntent: x done\nTodo:\n');
   assert.equal(run(bank, repo, 'backlog', 'done', 'plain', '--project', 'de2').status, 0);
   const dir = join(bank, 'work/de2/backlog/done');
-  assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^Done:/m);
+  assert.match(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^Done: closed by hand$/m);
+});
+test('backlog rename: children Parent: lines and (backlog <id>) log tags follow the new id', () => {
+  const bank = tmp(), repo = mkrepo('rr');
+  put(bank, 'work/rr/backlog/old-par.md', '# P\nIntent: x\nTodo:\n');
+  put(bank, 'work/rr/backlog/kid.md', '# K\nIntent: y\nParent: old-par\nTodo:\n- [ ] Parent: old-par stays\n');
+  put(bank, 'work/rr/backlog/done/kid2-2026-11-01.md', '# K2\nIntent: z\nParent: old-par\nTodo:\nDone: PR 1 merged 2026-11-01, branch b\n');
+  put(bank, 'work/rr/log/2026-11-14-1000-s.md', '# L\nOpen:\n- thing (backlog old-par)\n- other (backlog old-parent)\n');
+  assert.equal(run(bank, repo, 'backlog', 'rename', 'old-par', 'new-par').status, 0);
+  const rd = p => readFileSync(join(bank, 'work/rr', p), 'utf8');
+  assert.match(rd('backlog/kid.md'), /^Parent: new-par$/m);
+  assert.match(rd('backlog/kid.md'), /- \[ \] Parent: old-par stays/);
+  assert.match(rd('backlog/done/kid2-2026-11-01.md'), /^Parent: new-par$/m);
+  assert.match(rd('log/2026-11-14-1000-s.md'), /\(backlog new-par\)/);
+  assert.match(rd('log/2026-11-14-1000-s.md'), /\(backlog old-parent\)/);
 });
 test('backlog done --evidence: odd paths pass through; missing value exits 2 and moves nothing; first --evidence wins', () => {
   const bank = tmp(), repo = mkrepo('de3');

@@ -133,6 +133,7 @@ const server = createServer(async (req, res) => {
       }
       case 'DELETE /api/file': {
         const f = safe(q('p')); if (!f) return send(404, 'not found');
+        if (/^work\/[^/]+\/log\/[^/]+\.md$/.test(relative(BANK, f).split(sep).join('/'))) return send(403, 'a log or stub leaves log/ only through curate');
         move(f, join(trashDir(), String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${trashDir()}`); return send(204);
       }
       case 'GET /api/check': return send(200, JSON.stringify(await checkState()), 'application/json');

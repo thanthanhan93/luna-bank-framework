@@ -13,7 +13,7 @@ import { indexItems } from '../entity/note.mjs';
 import { CLIS } from '../entity/guard.mjs';
 import { claimKey, bdir, items, doneItems, doneParents, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs } from '../entity/log-list.mjs';
-import { curateDir, BG_SKIP_FILE } from '../entity/cache.mjs';
+import { curateDir, BG_SKIP_FILE, readSyncFail } from '../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../entity/run-state.mjs';
 import { readJson } from '../infra/util.mjs';
 
@@ -120,6 +120,8 @@ export function worksOutput(proj) {
     const { real, stubs } = logs(proj);
     if (real.length || stubs) parts.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.`);
   }
+  const unsynced = readSyncFail(BANK);
+  if (unsynced) parts.push(`bank not synced: ${unsynced}`);
   parts.push(curateNoticeLine(proj));
   if (list) parts.push(list);
   const b = parts.filter(Boolean).join('\n\n');

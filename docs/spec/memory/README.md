@@ -40,7 +40,7 @@ work/<project>/backlog/done/<id>-<YYYY-MM-DD>.md
 work/<project>/docs/<date>-<slug>-<type>.md
 work/<project>/RENAMES.md
 curate/decisions.jsonl
-.cache/                                # bank.db, backlog-sync.json, context-off, context-off-subagent, sweep-seen, curate/
+.cache/                                # bank.db, backlog-sync.json, sync-fail, context-off, context-off-subagent, sweep-seen, curate/
 ```
 
 ### File formats
@@ -53,7 +53,15 @@ Writing rules for each file are owned by the protocol references (`protocol/know
 | Rule | frontmatter required with `source` (not a url) and `created`; `paths:` is an error | `bin/entity/rule.mjs:16-22` |
 | Learned skill | `name` equal to the folder, `description` at most 250 chars, `source` (not a url), `created` | `bin/entity/skill.mjs:45-54` |
 | Log | headings `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` in order, plain; `session:`, `cwd:`, `closed:` frontmatter | warn only, `bin/feature/check.mjs:73-79` |
-| Stub | header line, `session:`, `transcript:`, `cwd:`, `branch:`, `item:`, `user turns:`, `tool uses:`, `user:`, `denied:`, `bank writes:`, `files modified:`, `files read:`, `signals:`; frontmatter `closed:`, `started:` | written only by `log-stub` (`bin/entity/stub.mjs:112-118`) |
+| Stub | header line, `session:`, `transcript:`, `cwd:`, `branch:`, `item:`, `user turns:`, `tool uses:`, `user:`, `denied:`, `bank writes:`, `files modified:`, `files read:`, `signals:`; frontmatter `closed:`, `started:` (content below) | written only by `log-stub` (`bin/entity/stub.mjs:112-118`) |
+
+Stub content (`bin/entity/stub.mjs`, `bin/feature/log-stub.mjs`):
+- **Header and pointers**: `# Log stub (<event>): session wrote a log; transcript for signals only` or `session left no log`, then `session:`, `transcript:`, `cwd:`, `branch:` and, when the branch claims an item, `item: <id>`.
+- **User excerpts**: `user:` holds turn 1 (`- L<n>: <text>`), later turns (`- L<n> mid: ...` or `- L<n> after interrupt: ...`), each clipped to 160 chars and redacted by `SECRETS`; over `USER_MAX` (8) lines, the middle becomes one `- (+k omitted)` line, keeping turn 1 and the latest. `denied:` holds up to 10 denied tool calls, 100 chars each.
+- **Bank writes**: `bank writes:` lists the bank commands and bank-file writes the session made.
+- **Files sections**: `files modified:` (`- <path> t<turn> L<line>`, or `- <path> (sub)` for a subagent write) and `files read:` (at most `READ_MAX` 15 paths) share `FILES_CAP` 4,096 bytes, modified first; an over-cap section keeps its first and last entries and one `- (+k omitted)` line.
+- **Signals**: `signals:` is written when the session counted at least one tool error (`ERROR_AT`): `- tool errors: <n>` and up to 3 distinct error lines. An end event writes it; opencode writes it on every run.
+- **Curator hint**: the last line tells the curator to read only the signals when the session wrote a log, else to triage from `user:`, `denied:` and `bank writes:`.
 
 ### Backlog item format
 
@@ -103,6 +111,7 @@ Failures shared by every command:
 | `works` | `# Bank works: ...`: the item linked to this branch (path, title, `Intent:`, open Todo lines, a pointer to its `## Notes`), the uncurated count with "→ user can run /curate", one curate notice line, the other open items one `itemLine()` each sorted in review, in worktree, idle, open, then id, with an `intent:` line, then a `Cleanup` block (`ctx:100-127`) | `BACKLOG_MAX` 30 items then `…n more`; `CLEANUP_MAX` 10 lines then `…n more cleanup lines`; `cap()` |
 
 - **Cleanup lines** (`ctx:43-62`): `idle link:` for idle items the 30-item cap cut; `worktree of done item:` and `worktree without item:` for worktrees of this repo, never the main one or the current branch's; `<id>: all children done`; up to 5 open Todo lines of each item done in the last 2 days.
+- **Sync notice**: while `.cache/sync-fail` exists, `works` prints one line `bank not synced: <reason>` before the curate notice, until a sync succeeds and removes the file.
 - **Curate notice**: the `works` block tells the user "→ user can run /curate" (`ctx:121`); no prompt or code opened states that the agent never offers curate on its own (settled in Undecided 4, N1).
 - `cap(s)` keeps output under `OUT_MAX` 10,000 chars by cutting at 9,960 and appending `[truncated to output cap]` (`bin/infra/fs.mjs:29-34`).
 
@@ -144,9 +153,9 @@ Failures shared by every command:
   - `list`: one `itemLine()` per open item (`- <id>[: <title>] [<kind>] [<state>[: <reason>]] [<flag>]... <owner> PR <n>`; the `PR <n>` token appears only when the cache holds a number, `bin/entity/backlog.mjs:153`), plus `parent: <id> (open|closed)` and `blocked by: <reason>` lines (`bl:25-36`, `bin/entity/backlog.mjs:150-157`).
   - `add "<title>" --kind <k> --intent "<finish line>" [--parent <id>] [--id <id>] [--source <s>]`: writes the item with `created:`, `kind:`, optional `source:`, `# <title>`, `Intent:`, optional `Parent:`, `Todo:`, with exclusive create; removes a leftover link of that id; prints the id (`bl:38-60`).
   - `claim <id>`: from a linked worktree on a branch, writes the 3-line link by `linkSync` (atomic, one winner); a re-claim by the same branch succeeds (`bl:62-84`).
-  - `rename <id> <new-id>`: moves the item and its link (`bl:85-96`).
+  - `rename <id> <new-id>`: moves the item and its link, rewrites the `Parent: <id>` header line of every open and done item and every `(backlog <id>)` tag in `work/<p>/log/` to the new id (a rewritten file keeps its mtime), so `list` and the all-children-done cleanup line follow the rename.
   - `release <id>`: removes the link; `drop <id>`: removes item and link (`bl:99-109`).
-  - `done <id> [--evidence <path>]`: moves the item to `done/<id>-<today>.md`, appends `Done: <evidence>, branch <owner>` only with `--evidence`, removes the link, prints `done <id> -> <path>` and a reminder to update the session log (`bl:110-124`).
+  - `done <id> [--evidence <path>]`: moves the item to `done/<id>-<today>.md`, appends `Done: <evidence>, branch <owner>` (`Done: closed by hand` without `--evidence`), removes the link, prints `done <id> -> <path>` and a reminder to update the session log (`bl:110-124`).
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
@@ -169,10 +178,10 @@ Failures shared by every command:
 | `rename`, `release`, `drop`, `done` | link held by another branch, no `--force` | stdout `<id> taken by <owner>`, exit 1 | `bl:90,98` | unchanged |
 | `done` `--evidence` | no path after it | stderr, exit 2 | `bl:113` | not done |
 | `done` | `done/<id>-<today>.md` exists | `<id> already marked done`, exit 2 | `bl:116` | item stays open |
-| `done` without `--evidence` | accepted | no `Done:` line | `bl:119` | cleanup cannot match its worktree (Open B1) |
+| `done` without `--evidence` | accepted | `Done: closed by hand` | `bl:done` | none |
 | any verb | unexpected exception | stderr `bank: backlog: <msg>`, exit 2 | `bl:144` | a partial write may remain |
 
-- **Not checked**: `claim` in two sessions of one worktree, or after `git worktree add -f` on the same branch (`bl:63-64`); references to an old id after `rename` (Open B2).
+- **Not checked**: `claim` in two sessions of one worktree, or after `git worktree add -f` on the same branch (`bl:63-64`); a `(backlog <id>)` tag written in free text elsewhere than `work/<p>/log/`, or a `Parent:` line below the first `Todo:` line, after `rename`.
 
 ### 4. Backlog sync
 
@@ -275,6 +284,7 @@ Failures shared by every command:
 - **Run by**: `sync --bg` at Claude Code `SessionEnd` and pi `session_shutdown` (opencode: none, [adapters](adapters.md) step 10); `curate commit` with `--msg`; the user.
 - **Accepts** (`bin/feature/sync.mjs:15-181`): stages every changed bank file with `git add -A`, un-stages each file whose text matches a `SECRETS` pattern, commits with the `--msg` file or `bank: <project> <YYYY-MM-DD>`, then fetch, `rebase --autostash` when behind, push; prints `bank sync: pulled <n>, pushed <m>` or `up to date`.
   `--bg` spawns `sync` detached with stdio ignored and returns after 50 ms (`bin/cmd/sync.mjs:11-18`).
+  Every `sync` run ends by writing the one-line reason to `.cache/sync-fail` when a file was held back or a step failed (no repo or detached HEAD, unresolved conflict or merge in progress, commit, fetch, rebase, autostash or push), and by removing the file when nothing was left behind (pushed, up to date, no remote); `bin/entity/cache.mjs` owns the file, so the `--bg` child with no stdio still leaves its failure where the next session start reads it (`context works` prints `bank not synced: <reason>`, step 1).
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
@@ -282,13 +292,13 @@ Failures shared by every command:
 | bank | missing or not a repo | stderr, exit 1 | `sync.mjs:17-19,36-39` | none |
 | bank HEAD | detached | stderr, exit 1 | `sync.mjs:42-46` | none |
 | bank | unmerged paths or merge in progress | stderr, exit 0, nothing staged | `sync.mjs:49-58` | resolved by hand |
-| a changed file | possible secret | stderr `held back <file> (possible secret <name>)`; left uncommitted | `sync.mjs:67-73` | stays local until edited (Open Y1) |
+| a changed file | possible secret | stderr `held back <file> (possible secret <name>)`; left uncommitted | `sync.mjs:67-73` | stays local until edited; `.cache/sync-fail` names it (Y1 decision) |
 | commit | fails | stderr, exit 0 | `sync.mjs:80-83` | changes stay staged; next sync retries |
 | remote | none | `no remote, push skipped`, exit 0 | `sync.mjs:101-104` | local commit only |
-| fetch | fails | an empty remote gets a first push; else stderr, exit 0 | `sync.mjs:107-122` | commit local; next sync retries (Open Y1) |
+| fetch | fails | an empty remote gets a first push; else stderr, exit 0 | `sync.mjs:107-122` | commit local; next sync retries; `.cache/sync-fail` names the reason |
 | rebase | conflict or untracked files in the way | rebase aborted, stderr names the files, exit 0 | `sync.mjs:146-157` | commit local; resolved by hand |
 | autostash | apply conflict | stderr names files and the stash sha, exit 0, no push | `sync.mjs:158-164` | changes kept in the stash |
-| push | fails | stderr, exit 0 | `sync.mjs:170-176` | commit local; next sync retries (Open Y1) |
+| push | fails | stderr, exit 0 | `sync.mjs:170-176` | commit local; next sync retries; `.cache/sync-fail` names the reason |
 
 ### 10. Check
 
@@ -320,7 +330,7 @@ Failures shared by every command:
 - **Run by**: the user, `bank ui [port] [--no-open]` (`bin/cmd/ui.mjs`, `bin/feature/serve.mjs`); default port 4777, bound to `127.0.0.1` (`serve.mjs:25,168`); keeps running.
 - **Input**: the bank (`BANK`, real path), the trash dir `paths.trash_dir` or `~/.cache/bank-ui-trash` (`serve.mjs:24`).
 - **Accepts**: lists every `.md` under `KINDS` (`rules`, `knowledge`, `work`, `skills`; `bin/entity/layers.mjs:16`), with item state, search, the Bank check card and the context switch (steps 2, 8, 10).
-  `safe()` serves or deletes any `.md` under `KINDS`, including `work/<p>/log/`, and refuses a symlink (`serve.mjs:87`).
+  `safe()` serves or deletes any `.md` under `KINDS`, including `work/<p>/log/`, and refuses a symlink (`serve.mjs:87`); delete refuses a log or stub in `work/<p>/log/`.
   `DELETE /api/file` moves the file to `<trash>/<ms timestamp>/<path>` and `POST /api/restore` moves it back (`serve.mjs:101-109,134-136`); nothing purges the trash (`serve.mjs:23`).
   `POST /api/commit` commits every changed bank file through `snapshotBank()` as a local snapshot and never pushes (`serve.mjs:154-159`, `bin/feature/sync.mjs:15-84`).
   The unpushed badge shows `ahead`, the count of `@{u}..HEAD`; null without an upstream (`serve.mjs:82-83`, `serve.html:1630-1634`).
@@ -333,7 +343,7 @@ Failures shared by every command:
 | mutating request | no `x-bank: 1` header | 403 `missing x-bank header` | `serve.mjs:117` | none |
 | delete path | not a real `.md` under `KINDS`, or a symlink | 404 `not found` | `serve.mjs:87,135` | file unchanged |
 | delete | move throws (cross-device copy fails) | 500 with the message; a failed copy removes the partial target | `serve.mjs:29,162` | file stays in place |
-| delete | file is a log or stub | moved to trash like any file | `serve.mjs:87,136` | restorable until the trash is cleared by hand (Open U1) |
+| delete | file is a log or stub (`work/<p>/log/*.md`, not `archive/`) | 403 `a log or stub leaves log/ only through curate` | `serve.mjs` `DELETE /api/file` | file unchanged |
 | restore | bad id or path | 400 `bad id or path` | `serve.mjs:102` | none |
 | restore | not in trash | 404 `not in trash` | `serve.mjs:104` | none |
 | restore | target exists again | 409 `<p> exists again; delete or rename it first` | `serve.mjs:105` | trash copy stays |
@@ -343,7 +353,7 @@ Failures shared by every command:
 | commit | `git commit` fails | 409 with the message | `sync.mjs:79-83` | changes stay staged |
 | any route | unexpected exception | 500 with the message | `serve.mjs:162` | none |
 
-- **Not checked**: that a deleted file is not a log or stub (Open U1); the trash size.
+- **Not checked**: the trash size.
 
 ## Invariants
 
@@ -354,7 +364,7 @@ Failures shared by every command:
 - A note with `invalid_at` is in neither INDEX nor search (`bin/entity/note.mjs:13,26`, `search.mjs:134`).
 - An item link is created only by `linkSync`, so two claims of one id never both succeed (`bl:68-71`).
 - A stub is replaced only by rename of a complete temp file (`log-stub.mjs:239-241`).
-- No bank command deletes a log or stub, except `bank ui` delete, which moves it to a restorable trash (step 11, Open U1); curate moves them to `log/archive/` ([curator](curator.md) Invariants).
+- No bank command deletes a log or stub; `bank ui` delete refuses them (step 11); curate moves them to `log/archive/` ([curator](curator.md) Invariants).
 
 ### Who writes what
 
@@ -398,11 +408,6 @@ One line each: where, what the code does, what was intended, which `docs/goals.m
 - I1 `bin/feature/context.mjs:138,146`: over 119 rows the INDEX collapses to one 80-char line per scope; on 2026-11-14 `indexOutput('luna-bank-framework')` printed 2 lines for 39 project and 194 global notes, naming one or two slugs each; intent: the INDEX lists the current project's rows in full and collapses only the global scope to one line, so the notes that exist for the task show (owner, Undecided 1) (Used, Faster).
 - I2 `bin/feature/context.mjs:241`, `bin/infra/fs.mjs:29-34`: on Claude Code, project rules over 10,000 chars are cut mid-rule and the rules past the cut never load, with no list of what was lost (not reached today: largest project scope 2,831 chars); `check` reports it only when run; intent: every rule a session should follow loads (Followed).
 - K1 `bin/feature/check.mjs:220-222`: the 20,000-char ceiling counts global rules, global skill descriptions, project rules, index and skills, and leaves out glossary, protocol and works, which rendered at 5,653, 7,997 and about 3,900 chars on 2026-11-14 (the works value moves with the bank; a reviewer measured 3,916) (`glossaryOutput()`, `protocolOutput()`, `worksOutput('luna-bank-framework')` in this checkout); intent: the ceiling covers everything loaded at session start (glossary, protocol, works, rules, index, skills), warns only, and its threshold is re-baselined against the whole load first (owner, Undecided 2; `check.mjs:221` already sums it as `session`) (Lean context).
-- B1 `bin/feature/backlog.mjs:112-119`: `backlog done` without `--evidence` moves the item with no `Done:` line, so `doneItems()` has no branch and the cleanup block reports its worktree as `worktree without item` (`bin/entity/backlog.mjs:42-43`, `ctx:56-60`); intent: every done item carries a `Done:` line, as `protocol/backlog.md` "Done" describes (Not misled).
-- B2 `bin/feature/backlog.mjs:85-95`: `rename` moves the item and its link but not the `Parent:` lines of children or `(backlog <id>)` tags in logs, so `list` prints `parent: <old> (closed)` and the all-children-done nudge never fires; intent: references follow the rename (Not misled).
-- U1 `bin/feature/serve.mjs:87,134-136`: `bank ui` delete moves any `.md` under `KINDS` to the trash, including a log or stub in `work/<p>/log/`, while `protocol/protocol.md:58` says never delete or move a log or stub, even on user order; the file leaves `log/` before curate reads it and the trash is never purged; intent: a log or stub leaves `log/` only through curate (Not misled).
-- Y1 `bin/cmd/sync.mjs:13`, `bin/feature/sync.mjs:69,120,155,174`: `sync --bg` runs with stdio ignored and every held-back file, fetch, rebase or push failure exits 0 with one stderr line, so at session end no one sees it and commits or held files stay local; only the `bank ui` unpushed badge shows it; intent: the user learns that the bank did not reach the remote (Used, Every platform).
-- S1 `agent-skills/user-invoked/clean-rules/SKILL.md:5-10`: Sweep tags duplicate, conflict, compress, placement (demote or promote) and fold findings, with no turn-into-a-check finding, and no step owns the over-budget procedure; intent: `clean-rules` owns it and reports a rule that a mechanical check can replace as a "turn into a check" finding, applied only with user approval (owner, Undecided 3) (Lean context, Followed).
 - N1 `bin/feature/context.mjs:121`: the `works` notice says "→ user can run /curate" and no prompt states what the agent does with it, so an agent may offer curate on its own; intent: a prompt line states the agent never offers to run curate (owner, Undecided 4) (Lean context).
 
 ### Undecided

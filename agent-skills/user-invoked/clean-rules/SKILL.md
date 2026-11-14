@@ -6,7 +6,9 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 
 - Read every rule and learned-skill file in the scope the user names; tag each finding with `file:line`: duplicate (same trigger and outcome), conflict (contradiction or wrong witness), compress (over-long body, prunable `source:`, `summary:` over 80 chars).
 - Tag a placement finding too: a rule the Rules conditions in `protocol/protocol.md` no longer admit, or a learned skill those conditions route to a rule instead; recommend demote or promote with the deciding branch.
+- Tag a turn-into-a-check finding: a rule whose condition a mechanical check can decide (a guard per `protocol/guard.md`, a `bank check` lint, a test); name the check that replaces it, and recommend replacing the rule only after that check exists.
 - Apply the File boundaries tests in `protocol/rule-skill.md` to every suspected duplicate: the same entity with a different trigger or outcome is not a duplicate.
+- When `bank check` warns that a rules scope is over its size warning, sweep that scope and order the findings by chars saved: turn into a check, duplicate, compress, demote, then fold.
 - Report a learned skill whose moment sits inside a framework skill's flow (e.g. briefing an implementer inside orchestrate) as a fold candidate: fold it by a PR into that framework skill, then remove the bank copy.
 
 ## Report

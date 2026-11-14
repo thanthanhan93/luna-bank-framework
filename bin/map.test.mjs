@@ -606,12 +606,12 @@ test('structure[hotpath]: hot set derived, hot closure reaches only entity, infr
   report(t, 'hotpath-registry', registry);
 });
 
-test('hooks.json: SessionStart runs curate-bg --quiet last in the startup|resume|clear|compact group', () => {
+test('hooks.json: SessionStart runs curate-bg --quiet last in the startup|resume|clear|compact|fork group', () => {
   const hooks = readJson(hooksPath).hooks.SessionStart;
   const hits = hooks.flatMap(g => g.hooks.map((h, i) => ({ g, h, i }))).filter(({ h }) => h.command.includes('curate-bg --quiet'));
   assert.equal(hits.length, 1, 'exactly one SessionStart command runs curate-bg --quiet');
   const { g, h, i } = hits[0];
-  assert.equal(g.matcher, 'startup|resume|clear|compact');
+  assert.equal(g.matcher, 'startup|resume|clear|compact|fork');
   assert.equal(i, g.hooks.length - 1, 'curate-bg --quiet is the last entry of its group');
   assert.ok(h.command.endsWith('|| true'), 'curate-bg --quiet command ends with || true');
 });

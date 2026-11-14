@@ -1,5 +1,5 @@
 // Cache entity: the one owner of the bank's `.cache` root (rebuildable, self-gitignored) and what lives directly under it.
-import { mkdirSync, writeFileSync, existsSync, readFileSync, renameSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const cacheRoot = bank => join(bank, '.cache');
@@ -18,6 +18,16 @@ export function ensureCache(bank, { swallow = false } = {}) {
   if (swallow) { try { writeFileSync(ignore, '*\n'); } catch { /* checked by the caller */ } }
   else if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
 }
+
+export const syncFailPath = bank => join(cacheRoot(bank), 'sync-fail'); // one line: why the last sync did not reach the remote; absent after a sync that did
+export const readSyncFail = bank => { try { return readFileSync(syncFailPath(bank), 'utf8').split('\n')[0].trim(); } catch { return ''; } };
+export function writeSyncFail(bank, reason) {
+  ensureCache(bank);
+  const path = syncFailPath(bank), tmpPath = `${path}.tmp-${process.pid}`;
+  writeFileSync(tmpPath, `${reason.replace(/\s+/g, ' ').trim()}\n`);
+  renameSync(tmpPath, path);
+}
+export const clearSyncFail = bank => rmSync(syncFailPath(bank), { force: true });
 
 export const syncKey = (proj, id) => `${proj}/${id}`; // the one owner of the sync cache key
 // Backlog sync cache: `{ "<proj>/<id>": { pr, prState, base, at, ghOk } }`, written by `backlog sync` only.
