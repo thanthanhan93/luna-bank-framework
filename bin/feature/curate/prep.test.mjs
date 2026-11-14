@@ -495,3 +495,16 @@ test('prep --skip-session given twice exits 2 and says so, never keeps only the 
   assert.equal(r.status, 2);
   assert.match(r.stderr, /--skip-session given more than once/);
 });
+
+test('a repeated single-value option exits 2 and names it, for every curate command', () => {
+  const b = prepBank();
+  const d = run(b, 'curate', 'drive', '--project', 'a', '--project', 'b');
+  assert.equal(d.status, 2);
+  assert.match(d.stderr, /--project given more than once/);
+  const s = run(b, 'curate', 'status', 'nope', '--wait', '--wait');
+  assert.equal(s.status, 2);
+  assert.match(s.stderr, /--wait given more than once/);
+  const a = run(b, 'curate', 'apply', '--run', 'nope', '--yes', '1', '--yes', '2');
+  assert.equal(a.status, 2);
+  assert.match(a.stderr, /--yes given more than once/);
+});
