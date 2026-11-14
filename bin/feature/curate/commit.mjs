@@ -57,15 +57,12 @@ export async function commit(R, ctx) {
   const p = R.project;
   const draftsFile = join(R.dir, 'drafts.json'),
     applyFile = join(R.dir, 'apply.json');
-  if (existsSync(draftsFile)) {
-    const drafts = readJson(draftsFile);
-    if (Array.isArray(drafts) && drafts.some(d => !d?.skip) && !existsSync(applyFile)) {
-      console.error('bank: curate commit: missing apply.json; run curate apply first');
-      return 1;
-    }
+  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
+  if ((R.staged || (Array.isArray(drafts) && drafts.some(d => !d?.skip))) && !existsSync(applyFile)) {
+    console.error('bank: curate commit: missing apply.json; run curate apply first');
+    return 1;
   }
   const lg = lessonGroups(R);
-  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   const srcMap = new Map(
     (Array.isArray(drafts) ? drafts : [])
       .filter(d => d?.src)
@@ -75,6 +72,13 @@ export async function commit(R, ctx) {
   const ap = existsSync(applyFile) ? readJson(applyFile) : null;
   const applied = ap && !Array.isArray(ap) && Array.isArray(ap.applied) ? ap.applied : [];
   const declined = ap && !Array.isArray(ap) && Array.isArray(ap.declined) ? ap.declined : [];
+  const decided = new Set([...applied.filter(e => isDraftLayer(e?.kind)), ...declined].map(e => e?.target));
+  for (const draft of Array.isArray(drafts) ? drafts : []) {
+    if (!draft?.skip && !decided.has(draft?.target)) {
+      console.error(`bank: curate commit: undecided draft: ${draft?.target}`);
+      return 1;
+    }
+  }
   // apply.json is the receipt: a non-skip manifest note absent from applied (vetoed)
   // leaves the body and the head count; with no apply.json the raw manifest reports.
   const noteApplied = new Set(applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
