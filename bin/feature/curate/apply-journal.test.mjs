@@ -1,0 +1,156 @@
+// Regression tests: apply never drops or loses its own output, numbers stay tied to --show, moves are safe.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync, readdirSync, mkdtempSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { runT, put, flow, g } from '../../testkit.mjs';
+import { readJson } from '../../infra/util.mjs';
+import { publishNew } from './publish.mjs';
+import { fromProblem } from './verify.mjs';
+
+const rj = f => (existsSync(f) ? readJson(f) : null);
+
+// A staged run with extra rule drafts appended; each staged body is `body <target>`.
+function staged(make, pre) {
+  const f = flow(pre);
+  const uf = join(f.d, 'units.json');
+  writeFileSync(uf, JSON.stringify({ ...rj(uf), staged: true }));
+  const add = make(f);
+  writeFileSync(join(f.d, 'drafts.json'), JSON.stringify([...(rj(join(f.d, 'drafts.json')) || []), ...add]));
+  for (const x of add) { mkdirSync(join(f.d, x.target, '..'), { recursive: true }); writeFileSync(join(f.d, x.target), `body ${x.target}\n`); }
+  return f;
+}
+const units = d => rj(join(d, 'units.json')).units.map(u => u.log);
+const dropLines = r => r.stdout.split('\n').filter(l => l.startsWith('dropped '));
+
+test('apply: a later --show and --yes keep the rule this run wrote (no self target-changed drop)', () => {
+  const { b, id, d, A } = staged(({ A }) => [{ target: 'rules/p/new-a.md', summary: 's', quote: 'q', claims: [`${A}:2:1`] }]);
+  const before = units(d);
+  assert.equal(runT(b, 'curate', 'apply', '--run', id, '--yes', '1').status, 0);
+  for (let i = 0; i < 3; i++) {
+    const s = runT(b, 'curate', 'apply', '--run', id, '--show');
+    assert.deepEqual(dropLines(s), [], s.stdout);
+    const y = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+    assert.equal(y.status, 0, y.stderr);
+    assert.deepEqual(dropLines(y), []);
+  }
+  assert.equal(rj(join(d, 'dropped.json')), null);
+  assert.deepEqual(units(d), before);
+  assert.ok(units(d).includes(A));
+  assert.deepEqual(rj(join(d, 'apply.json')).applied.map(a => a.target), ['rules/p/new-a.md']);
+});
+
+test('apply: a real write failure mid-loop keeps landed rules as applied; retries converge', () => {
+  const { b, id, d } = staged(({ A, B }) => [
+    { target: 'rules/p/first.md', summary: 's', quote: 'q', claims: [`${A}:2:1`] },
+    { target: 'rules/q/second.md', summary: 's', quote: 'q', claims: [`${B}:2:1`] },
+  ]);
+  const locked = join(b, 'rules/q');
+  mkdirSync(locked, { recursive: true });
+  chmodSync(locked, 0o500);
+  try {
+    for (let i = 0; i < 3; i++) {
+      const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1,2');
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      assert.match(r.stderr, /EACCES/);
+      assert.deepEqual(dropLines(r), []);
+      assert.ok(existsSync(join(b, 'rules/p/first.md')));
+      assert.deepEqual(rj(join(d, 'apply.json')).applied.map(a => a.target), ['rules/p/first.md']);
+      assert.ok(!existsSync(join(d, 'apply-pending.json')));
+    }
+  } finally { chmodSync(locked, 0o700); }
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1,2');
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(dropLines(r), []);
+  assert.equal(rj(join(d, 'dropped.json')), null);
+  assert.deepEqual(rj(join(d, 'apply.json')).applied.map(a => a.target).sort(), ['rules/p/first.md', 'rules/q/second.md']);
+  const stray = g(b, 'status', '--porcelain', '--untracked-files=all').split('\n').filter(l => /\.curate-|\.moving/.test(l));
+  assert.deepEqual(stray, []);
+});
+
+test('apply --yes: numbers from --show refuse when the draft list changed since', () => {
+  const pre = bb => { put(bb, 'rules/p/one.md', 'one\n'); g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'one'); };
+  const { b, id, d } = staged(({ A }) => ['one', 'two', 'three'].map(n => ({ target: `rules/p/${n}.md`, summary: n, quote: 'q', claims: [`${A}:2:1`] })), pre);
+  assert.equal(runT(b, 'curate', 'apply', '--run', id, '--show').status, 0);
+  put(b, 'rules/p/one.md', 'one edited by other session\n'); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'other');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '2', '--decline-reasons', '{"1":"no"}');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stderr, /drafts changed since --show; rerun --show/);
+  assert.ok(!existsSync(join(b, 'rules/p/two.md')) && !existsSync(join(b, 'rules/p/three.md')));
+  assert.equal(rj(join(d, 'apply.json')), null);
+  const s = runT(b, 'curate', 'apply', '--run', id, '--show');
+  assert.match(s.stdout, /^1\. NEW rules\/p\/two\.md$/m);
+  assert.equal(runT(b, 'curate', 'apply', '--run', id, '--yes', '2', '--decline-reasons', '{"1":"no"}').status, 0);
+  const aj = rj(join(d, 'apply.json'));
+  assert.deepEqual(aj.applied.map(a => a.target), ['rules/p/three.md']);
+  assert.deepEqual(aj.declined, [{ target: 'rules/p/two.md', reason: 'no' }]);
+});
+
+const movePre = (content = 'old body\n') => bb => { put(bb, 'rules/p/old.md', content); g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'old'); };
+const moveDraft = ({ A }) => [{ target: 'rules/global/new.md', from: 'rules/p/old.md', summary: 's', quote: 'q', claims: [`${A}:2:1`] }];
+
+test('apply --yes: an approved move writes the target and removes an unchanged from', () => {
+  const { b, id, d } = staged(moveDraft, movePre());
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(readFileSync(join(b, 'rules/global/new.md'), 'utf8'), /body rules\/global\/new\.md/);
+  assert.ok(!existsSync(join(b, 'rules/p/old.md')));
+  const aj = rj(join(d, 'apply.json'));
+  assert.deepEqual(aj.applied.map(a => [a.target, a.from]), [['rules/global/new.md', 'rules/p/old.md']]);
+  assert.equal(aj.fromKept, undefined);
+});
+
+test('apply --yes: a move keeps a from edited after run start and reports from-kept', () => {
+  const { b, id, d } = staged(moveDraft, movePre());
+  put(b, 'rules/p/old.md', 'edited meanwhile\n');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(existsSync(join(b, 'rules/global/new.md')));
+  assert.equal(readFileSync(join(b, 'rules/p/old.md'), 'utf8'), 'edited meanwhile\n');
+  assert.deepEqual(rj(join(d, 'apply.json')).fromKept, [{ from: 'rules/p/old.md', target: 'rules/global/new.md', reason: 'changed' }]);
+  assert.match(r.stdout, /from-kept rules\/p\/old\.md: changed/);
+});
+
+test('apply --yes: a move whose from removal fails resumes on retry without losing either file', () => {
+  const { b, id, d } = staged(moveDraft, movePre());
+  chmodSync(join(b, 'rules/p'), 0o500);
+  try {
+    const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    assert.ok(existsSync(join(b, 'rules/p/old.md')) && existsSync(join(b, 'rules/global/new.md')));
+  } finally { chmodSync(join(b, 'rules/p'), 0o700); }
+  for (let i = 0; i < 2; i++) {
+    const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.deepEqual(dropLines(r), []);
+  }
+  assert.ok(!existsSync(join(b, 'rules/p/old.md')));
+  assert.ok(existsSync(join(b, 'rules/global/new.md')));
+  assert.deepEqual(rj(join(d, 'apply.json')).applied.map(a => a.target), ['rules/global/new.md']);
+});
+
+test('apply --yes: a case-only move on a case-insensitive volume never loses the file', (t) => {
+  const probe = mkdtempSync(join(tmpdir(), 'ci-'));
+  writeFileSync(join(probe, 'A'), 'x');
+  if (!existsSync(join(probe, 'a'))) return t.skip('case-sensitive volume');
+  const { b, id } = staged(({ A }) => [{ target: 'rules/p/foo.md', from: 'rules/p/Foo.md', summary: 's', quote: 'q', claims: [`${A}:2:1`] }],
+    bb => { put(bb, 'rules/p/Foo.md', 'old\n'); g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'Foo'); });
+  assert.match(fromProblem(b, 'rules/p/Foo.md', 'rules/p/foo.md'), /same file as the draft target/);
+  // apply drops the draft (git sees no foo.md at run start, the volume does) or refuses it
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.notEqual(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(readdirSync(join(b, 'rules/p')), ['Foo.md']);
+  assert.equal(readFileSync(join(b, 'rules/p/Foo.md'), 'utf8'), 'old\n');
+});
+
+test('publishNew: refuses a NEW target another writer created, leaving its bytes and no temp file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'pub-')), tmp = join(dir, 'tmp');
+  writeFileSync(join(dir, 'x.md'), 'theirs\n');
+  assert.throws(() => publishNew(join(dir, 'x.md'), 'ours\n', tmp), { code: 'EEXIST' });
+  assert.equal(readFileSync(join(dir, 'x.md'), 'utf8'), 'theirs\n');
+  assert.deepEqual(readdirSync(dir).sort(), ['tmp', 'x.md']);
+  assert.deepEqual(readdirSync(tmp), []);
+  publishNew(join(dir, 'y.md'), 'ours\n', tmp);
+  assert.equal(readFileSync(join(dir, 'y.md'), 'utf8'), 'ours\n');
+});

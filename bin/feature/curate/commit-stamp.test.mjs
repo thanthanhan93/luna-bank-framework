@@ -3,44 +3,59 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { isCuratedText } from '../../entity/log.mjs';
-import { unitHash } from './index.mjs';
 import { put, g, runT as run, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, mkrepo } from '../../testkit.mjs';
 
-test('commit: logs stamped `curated: <run> <12hex>`, stubs plain run id; unitHash ignores the two-token stamp', () => {
+test('commit: resolved logs and stubs moved to archive; exact bytes preserved without stamp', () => {
   const { b, id, d, A, B } = flow();
+  const origA = readFileSync(join(b, 'work/p/log', A), 'utf8');
+  const origB = readFileSync(join(b, 'work/p/log', B), 'utf8');
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
-  const rd = f => readFileSync(join(b, 'work/p/log', f), 'utf8');
-  for (const f of [A, B]) { const t = rd(f); assert.match(t, new RegExp(`^curated: ${id} [0-9a-f]{12}$`, 'm')); assert.equal(t.match(/^curated: \S+ (\S+)$/m)[1], unitHash(t).slice(0, 12)); assert.equal(unitHash(t), unitHash(t.replace(/^curated:.*\n/m, ''))); }
-  for (const f of ['2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md']) assert.match(rd(f), new RegExp(`^curated: ${id}$`, 'm'));
+  const rdArch = f => readFileSync(join(b, 'work/p/log/archive', f), 'utf8');
+  for (const f of [A, B]) {
+    assert.ok(!existsSync(join(b, 'work/p/log', f)));
+    assert.ok(existsSync(join(b, 'work/p/log/archive', f)));
+  }
+  assert.equal(rdArch(A), origA);
+  assert.equal(rdArch(B), origB);
+  for (const f of ['2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md']) {
+    assert.ok(!existsSync(join(b, 'work/p/log', f)));
+    assert.ok(existsSync(join(b, 'work/p/log/archive', f)));
+  }
 });
 
-test('commit: logs whose frontmatter setFm normalises (trailing spaces, blank line before ---, empty block) are curated after commit', () => {
+test('commit: logs with varied frontmatter formatting are moved to archive with bytes preserved', () => {
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', body = 'Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n';
-  const { b, id, d } = flow(b => { put(b, 'work/p/log/' + A, `---\nsession: sess-a1   \n\n---\n${body}`); put(b, 'work/p/log/' + B, `---\n---\n${body}`); });
+  const textA = `---\nsession: sess-a1   \n\n---\n${body}`;
+  const textB = `---\n---\n${body}`;
+  const { b, id, d } = flow(b => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); });
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); const r = commitC(b, id); assert.equal(r.status, 0, r.stderr + r.stdout);
-  for (const f of [A, B]) { const t = readFileSync(join(b, 'work/p/log', f), 'utf8'); assert.match(t, new RegExp(`^curated: ${id} [0-9a-f]{12}$`, 'm')); assert.ok(isCuratedText(t), f); }
+  for (const f of [A, B]) {
+    assert.ok(!existsSync(join(b, 'work/p/log', f)));
+    assert.ok(existsSync(join(b, 'work/p/log/archive', f)));
+  }
+  assert.equal(readFileSync(join(b, 'work/p/log/archive', A), 'utf8'), textA);
+  assert.equal(readFileSync(join(b, 'work/p/log/archive', B), 'utf8'), textB);
 });
 
-test('curated log edited after commit is uncurated again (prep, nudge count); unchanged and legacy stamps stay curated', () => {
+test('new log created after commit is curated in next run; archived logs stay archived', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
   const f = join(b, 'work/p/log/2026-01-01-0200-b.md'), L = 'work/p/log/';
   put(b, L + '2026-01-01-0700-legacy.md', `---\ncurated: 20260101-000000-p\n---\nDone:\nx\n`); // legacy stamp, no hash
   const nudge = () => { const repo = mkrepo('p'); return spawnSync('node', [SCRIPT, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
-  assert.match(nudge(), /^1 session logs not curated/m); // only the fresh log; unchanged + legacy stay curated
+  assert.match(nudge(), /^1 session logs not curated/m); // only the fresh log; legacy stays curated, archived logs moved
   assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /nothing to curate/);
-  const t = readFileSync(f, 'utf8'); writeFileSync(f, t + 'Later:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);
-  assert.match(nudge(), /^2 session logs not curated/m); // fresh + the edited log
+  writeFileSync(f, '---\nsession: sess-b2\n---\nDone:\nx\nFacts:\n- a fact\nLater:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);
+  assert.match(nudge(), /^2 session logs not curated/m); // fresh + the new log
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(b, '.cache/curate', runId(r.stdout), 'units.json'), 'utf8'));
   assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md']); assert.doesNotMatch(JSON.stringify(u), /legacy|0100-a/);
 });
 
-test('commit: marks curated, one commit, body has summary, OUTCOME lines and run:', () => {
+test('commit: moves to archive, one commit, body has summary, OUTCOME lines and run:', () => {
   const { b, id, d, A, B, C } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
@@ -55,9 +70,13 @@ test('commit: marks curated, one commit, body has summary, OUTCOME lines and run
   assert.match(body, /^- 2026-01-01-0400-stub-dddd4444\.md -> noise$/m);
   assert.match(body, new RegExp(`^run: ${id}$`, 'm'));
   const changed = g(b, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n');
-  for (const f of [A, B, C, '2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md']) { assert.ok(changed.includes(`work/p/log/${f}`), f); assert.match(readFileSync(join(b, 'work/p/log', f), 'utf8'), new RegExp(`^curated: ${id}( [0-9a-f]{12})?$`, 'm')); }
+  for (const f of [A, B, C, '2026-01-01-0101-stub-aaaa1111.md', '2026-01-01-0400-stub-dddd4444.md']) {
+    assert.ok(changed.includes(`work/p/log/archive/${f}`), `archive/${f}`);
+    assert.ok(!existsSync(join(b, 'work/p/log', f)));
+    assert.ok(existsSync(join(b, 'work/p/log/archive', f)));
+  }
   assert.ok(changed.includes('knowledge/p/note-one.md')); assert.ok(!changed.some(x => x.includes('fresh')));
-  assert.equal(g(b, 'status', '--porcelain'), ''); assert.doesNotMatch(readFileSync(join(b, 'work/p/log/2026-01-01-0600-fresh.md'), 'utf8'), /curated:/);
+  assert.equal(g(b, 'status', '--porcelain'), '');
   assert.equal(commitC(b, id).status, 1); // already committed
   const rc = run(b, 'curate', 'prep', '--project', 'p'); assert.match(rc.stdout, /nothing to curate/);
 });
@@ -72,7 +91,8 @@ test('commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); co
   assert.ok(body.includes(`run: ${id}`)); assert.doesNotMatch(body.join('\n'), /session-written|held-back/);
   const sha = g(b, 'rev-parse', '--short', 'HEAD').trim();
   assert.equal(readFileSync(join(d, 'committed.txt'), 'utf8').trim(), sha); assert.match(r.stdout, new RegExp(`^committed ${sha}: curate: p: `, 'm'));
-  assert.match(readFileSync(join(b, 'work/p/log', A), 'utf8'), new RegExp(`^curated: ${id} [0-9a-f]{12}$`, 'm'));
+  assert.ok(!existsSync(join(b, 'work/p/log', A)));
+  assert.ok(existsSync(join(b, 'work/p/log/archive', A)));
   assert.equal(commitC(b, id).status, 1); // rerun after committed.txt refuses
 });
 
@@ -99,18 +119,32 @@ test('commit D3: a check error is printed as warn and the commit still succeeds'
   assert.match(r.stdout, /^warn: .*broken\.md/m); assert.ok(existsSync(join(d, 'committed.txt')));
 });
 
-test('commit D3: sync failure returns 1 without committed.txt; stamps stay; rerun after fix succeeds', () => {
+test('commit D3: sync failure returns 1 without committed.txt; archive stays; rerun after fix succeeds', () => {
   const { b, id, d, A } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   g(b, 'checkout', '-q', '--detach');
   const r = commitC(b, id); assert.equal(r.status, 1); assert.match(r.stderr, /detached HEAD/);
   assert.ok(!existsSync(join(d, 'committed.txt')));
-  const t1 = readFileSync(join(b, 'work/p/log', A), 'utf8'); assert.match(t1, new RegExp(`^curated: ${id} [0-9a-f]{12}$`, 'm'));
+  const archA = join(b, 'work/p/log/archive', A);
+  assert.ok(existsSync(archA));
+  assert.ok(!existsSync(join(b, 'work/p/log', A)));
+  const t1 = readFileSync(archA, 'utf8');
   g(b, 'checkout', '-q', '-'); // back on the branch
   const r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
-  assert.equal(readFileSync(join(b, 'work/p/log', A), 'utf8'), t1); // stamp idempotent
+  assert.equal(readFileSync(archA, 'utf8'), t1); // bytes preserved
   assert.ok(existsSync(join(d, 'committed.txt')));
+});
+
+test('regression: writer recreate during or after archive is never stamped by commit', () => {
+  const { b, id, d, A } = flow();
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  assert.equal(commitC(b, id).status, 0);
+  const freshContent = '---\nsession: s1\n---\n# new session\nNEW LESSON\n';
+  writeFileSync(join(b, 'work/p/log', A), freshContent);
+  assert.equal(readFileSync(join(b, 'work/p/log', A), 'utf8'), freshContent);
+  assert.doesNotMatch(readFileSync(join(b, 'work/p/log', A), 'utf8'), /^curated:/m);
 });
 
 test('commit D4: unknown-project candidate is dropped, run goes on; drops stay out of the body', () => {

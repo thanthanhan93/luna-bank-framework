@@ -1,12 +1,18 @@
 // Infra: generic fs and text helpers. Imports only node builtins and infra.
 import { readFileSync, readdirSync, existsSync, statSync, realpathSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { join, resolve, isAbsolute, sep } from 'node:path';
 import { parse } from './frontmatter.mjs';
 import { OUT_MAX, inRoot } from './roots.mjs';
 
 const INDEX_W = 80; // clip width
 export const realOrSelf = p => { try { return realpathSync(p); } catch { return p; } };
 export const underDir = (p, dir) => (realOrSelf(p) + sep).startsWith(realOrSelf(dir) + sep); // realpath prefix check; a missing path compares as itself
+// root-joined absolute path of an untrusted relative target, or null when absolute, has `..`, or leaves root.
+export function safePath(root, rel) {
+  if (typeof rel !== 'string' || !rel || isAbsolute(rel) || rel.split(/[\\/]/).some(s => s === '..')) return null;
+  const base = resolve(root), full = resolve(base, rel);
+  return full.startsWith(base + sep) ? full : null;
+}
 export const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
 // soft: an unreadable dir yields [] for its subtree instead of throwing (serve's rule); default throws (check's rule). A missing d is [] either way.
 export const mdsDeep = (d, { soft = false, rel = '', root = d } = {}) => {

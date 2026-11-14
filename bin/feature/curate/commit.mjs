@@ -1,23 +1,13 @@
-// curate commit: stamps logs, runs checkData, writes commit body, syncs bank.
+// curate commit: moves resolved logs to archive, runs checkData, writes commit body, syncs bank.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { stampCurated } from '../../entity/log.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { checkData } from '../check.mjs';
-import { isStub } from '../../entity/stub.mjs';
 import { syncBank } from '../sync.mjs';
 import { readJson, one } from '../../infra/util.mjs';
 import { WRITES } from './schema.mjs';
-import {
-  readReports,
-  lessonGroups,
-  groupSrc,
-  reportPath,
-  reportSrc,
-  unitProblems,
-  summaryLines,
-  outcomeLines,
-} from './reports.mjs';
+import { archiveProof, archiveSourceFiles } from './archive.mjs';
+import { readReports, lessonGroups, groupSrc, reportPath, reportSrc, unitProblems, summaryLines, outcomeLines } from './reports.mjs';
 import { layerOf } from './target.mjs';
 import { recordDecisions, LAYER, isDraftLayer } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
@@ -129,18 +119,8 @@ export async function commit(R, ctx) {
     console.error(`bank: curate commit: ledger: ${e.message}`);
     return 1;
   }
-  const files = [
-    ...new Set([
-      ...R.units.flatMap(u => [u.log, u.stub].filter(Boolean)),
-      ...R.noise,
-    ]),
-  ].map(f => `work/${p}/log/${f}`);
-  for (const rel of files) {
-    // logs get `curated: <run> <hash>`: a later edit makes them uncurated again;
-    // stubs keep the plain run id; setFm is idempotent, a rerun restamps the same text
-    const f = join(BANK, rel);
-    writeFileSync(f, stampCurated(readFileSync(f, 'utf8'), R.run, !isStub(rel.split('/').pop())));
-  }
+  const { toArchive } = archiveProof(R, ap, reports, drafts);
+  archiveSourceFiles(BANK, p, toArchive, R.run, { runDir: R.dir });
   const { bad, warn } = checkData(); // output is a note for the user, never halts
   for (const m of [...bad, ...warn]) {
     console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
@@ -151,7 +131,7 @@ export async function commit(R, ctx) {
   const nk = shown.filter(r => WRITES.includes(r.status)).length;
   const approvedCount = layer => dec.filter(d => d.outcome === 'approved' && layerOf(d.path, p) === layer).length;
   const ruleCount = approvedCount(LAYER.rule), skillCount = approvedCount(LAYER.skill);
-  const head = `curate: ${p}: ${nk} knowledge, ${ruleCount} rules, ${skillCount > 0 ? `${skillCount} skills, ` : ''}${files.length} logs`;
+  const head = `curate: ${p}: ${nk} knowledge, ${ruleCount} rules, ${skillCount > 0 ? `${skillCount} skills, ` : ''}${toArchive.length} logs`;
   const body = [
     head,
     '',
@@ -163,7 +143,7 @@ export async function commit(R, ctx) {
   const msg = join(R.dir, 'body.txt');
   writeFileSync(msg, body);
   if (await syncBank(msg)) {
-    console.error('bank: curate commit: bank sync failed; logs stay stamped, rerun curate commit');
+    console.error('bank: curate commit: bank sync failed; rerun curate commit');
     return 1;
   }
   // sync exits 0 on a failed commit (index.lock, hook, identity) and may rebase our commit:

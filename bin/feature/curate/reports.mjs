@@ -3,14 +3,14 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { unitHash } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
+import { safePath } from '../../infra/fs.mjs';
 import { one, readJson } from '../../infra/util.mjs';
+import { logOf } from '../../entity/log.mjs';
 import { skillName } from './target.mjs';
 import { WRITES } from './schema.mjs';
+import { archivePrivName } from './archive.mjs';
 
-// Writer report `{target, status, summary}` (docs/proposals/2026-10-26-curate-simplify.md Writer);
-// `claims` = the entry's claim ids, carried by the writer manifest itself (writer/manifest.json).
-// Derived: slug = last segment of target, path = knowledge/<target>.md, src = log names of the claim ids.
-export const logOf = id => String(id).replace(/:\d+:\d+$/, '');
+export { logOf };
 export const groupSrc = (lg, target) => lg.get(target)?.[0] ? logOf(lg.get(target)[0]) : '?';
 export const reportSlug = r => String(r.target).split('/').pop();
 export const reportPath = r => `knowledge/${r.target}.md`;
@@ -116,13 +116,38 @@ export function readReports(R) {
   return readManifest(R) ?? [];
 }
 
-// Unit files (logs + stubs + noise stubs) must still exist and match their prep hash (commit's own curated: line ignored).
+// Unit files (logs + stubs + noise stubs) must still exist (in log/ or already moved to log/archive/) and match their prep hash.
 export function unitProblems(R) {
   const out = [];
+  let rc = null;
+  const logDir = join(BANK, `work/${R.project}/log`);
+  const archDir = join(logDir, 'archive');
   for (const [f, h] of Object.entries(R.files || {})) {
     const rel = `work/${R.project}/log/${f}`;
-    const p = join(BANK, rel);
-    if (!existsSync(p)) {
+    let p = safePath(logDir, f);
+    if ((!p || !existsSync(p)) && R?.dir) {
+      if (rc === null) {
+        try {
+          const rf = join(R.dir, 'archived.json');
+          rc = existsSync(rf) ? JSON.parse(readFileSync(rf, 'utf8')) : {};
+        } catch {
+          rc = {};
+        }
+      }
+      if (rc && rc[f]) {
+        const arch = safePath(archDir, rc[f]);
+        if (arch && existsSync(arch)) p = arch;
+      }
+      if ((!p || !existsSync(p)) && R?.run) {
+        const priv = safePath(archDir, archivePrivName(R.run, f));
+        if (priv && existsSync(priv)) p = priv;
+      }
+      if (!p || !existsSync(p)) {
+        const plain = safePath(archDir, f);
+        if (plain && existsSync(plain) && unitHash(readFileSync(plain, 'utf8')) === h) p = plain;
+      }
+    }
+    if (!p || !existsSync(p)) {
       out.push(`unit file missing: ${rel}`);
     } else if (unitHash(readFileSync(p, 'utf8')) !== h) {
       out.push(`unit file edited during run: ${rel}`);

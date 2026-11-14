@@ -27,11 +27,14 @@ export function fromProblem(bank, from, target) {
   if (rel === '..' || rel.startsWith('..') || isAbsolute(rel)) return `from ${from} escapes the bank`;
   if (!/^(rules|skills)\//.test(rel.split('\\').join('/'))) return `from ${from} is not under rules/ or skills/`;
   if (rel === normalize(target)) return `from ${from} equals the draft target`;
+  let st;
+  try { st = statSync(join(bank, rel)); } catch { return `from ${from} does not exist in the bank`; }
+  if (!st.isFile()) return `from ${from} is not a file`;
+  // a case-only rename on a case-insensitive volume: from and target are one file
   try {
-    if (!statSync(join(bank, rel)).isFile()) return `from ${from} is not a file`;
-  } catch {
-    return `from ${from} does not exist in the bank`;
-  }
+    const t = statSync(join(bank, target));
+    if (t.dev === st.dev && t.ino === st.ino) return `from ${from} is the same file as the draft target`;
+  } catch { /* target absent: a plain move */ }
   return null;
 }
 
@@ -247,7 +250,7 @@ export function verify(R, _ctx) {
                 const inWork = pth.startsWith('work/');
                 const cited = inWork ? normalize(pth) : pth;
                 const base = cited.split('/').pop();
-                const isLog = inWork ? /^work\/[^/]+\/log\//.test(cited) : pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth));
+                const isLog = inWork ? /^work\/[^/]+\/log\//.test(cited) : pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth)) || existsSync(join(BANK, 'work', p, 'log', 'archive', pth));
                 if (inWork && cited.split('/')[0] === '..') {
                   bad.push(`draft ${d.target}: cited path outside the bank: ${pth}:${logLine}`);
                 } else if (ownLogLine.has(`${base}:${logLine}`)) {
@@ -261,7 +264,12 @@ export function verify(R, _ctx) {
                     bad.push(`draft ${d.target}: cited line unreadable: ${pth}:${logLine}`);
                   }
                 } else if (isLog) {
-                  const rel = inWork ? cited : join('work', p, 'log', pth);
+                  let rel = inWork ? cited : join('work', p, 'log', pth);
+                  // a cited log already archived by an earlier run resolves to log/archive/
+                  if (!existsSync(join(BANK, rel))) {
+                    const m = rel.match(/^work\/([^/]+)\/log\/(?!archive\/)(.+)$/);
+                    if (m && existsSync(join(BANK, 'work', m[1], 'log', 'archive', m[2]))) rel = join('work', m[1], 'log', 'archive', m[2]);
+                  }
                   try {
                     const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';
                     if (line.includes('(source: ')) isEvidence = true;

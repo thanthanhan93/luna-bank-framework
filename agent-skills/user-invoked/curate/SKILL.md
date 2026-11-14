@@ -21,7 +21,7 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
 - **No single-context fallback.** The driver cannot run (claude CLI missing, `drive` fails): stop and report; never extract, write or draft the roles in own context.
 - **You never edit** `knowledge/`, `work/*/backlog/`, logs, `rules/`, or `skills/`. Only the driver, `bank curate` and commit touch them. User reviews drafts via `bank curate apply`.
 - **No auto-fix.** `bank check` output prints as `warn:` lines at commit: show it as a note, change nothing.
-- **Logs are never deleted.** `bank curate commit` marks them curated.
+- **Logs are never deleted.** `bank curate commit` moves resolved source files to `log/archive/`; unresolved sources remain in `log/`.
 - **Report before commit.** A run with no drafts is still reported (Report block with DROPS count) before its `commit`.
 - **Drops at review.** A unit whose target changed since the run started is dropped when `apply` runs: it prints `dropped <target>: target-changed` (or `dropped <x>: log-changed`) and the logs stay uncurated for a later run. Show these lines to the user.
   At `--yes`, apply also prints `refused <t>: target-changed; units re-staged by a later run` for a note whose target changed: that note stays uncurated for a later run; tell the user.
@@ -50,12 +50,12 @@ The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule
    Decline hints in `--show` are display-only context, never a decline reason; a decline needs the user's own reason.
    Ask `y` write, `n` skip, `e` edit per draft in the current batch; ask the next batch only when the user says to continue.
    `e`: take the user's text, edit the staged file under `<run dir>/rules/...` or `<run dir>/skills/...`, rerun `--show`, re-render that draft, ask y/n again.
-   After all batches are answered, apply in one call: `bank curate apply --run <id> --yes <1,3,...>` for the approved drafts; append `--decline-reasons '{"<n>": "<user reason>"}'` (keys are the run's local numbers) for the drafts answered `n` (declining without a user reason exits 1); apply records the declines in `curate/decisions.jsonl`; append `--veto-notes <scope>/<slug>,...` for manifest notes the user vetoes (notes are staged in the run dir and promoted into the bank by apply; a vetoed note is discarded, never promoted).
+   After all batches are answered, apply in one call: `bank curate apply --run <id> --yes <1,3,...>` for the approved drafts; append `--decline-reasons '{"<n>": "<user reason>"}'` (keys are the numbers the last `--show` printed; when the drafts changed since, apply exits 1 with `drafts changed since --show; rerun --show`: rerun `--show`, map the user's answers to the new numbers by target, and apply again) for the drafts answered `n` (declining without a user reason exits 1); apply records the declines in `curate/decisions.jsonl`; append `--veto-notes <scope>/<slug>,...` for manifest notes the user vetoes (notes are staged in the run dir and promoted into the bank by apply; a vetoed note is discarded, never promoted).
    All drafts answered `n`: run `bank curate apply --run <id> --yes none --decline-reasons ...` (writes `apply.json`, applies nothing), then step 4. A run where the user approved nothing uses `--yes none`.
    `DRAFTS 0`: run `bank curate apply --run <id> --yes none`, append `--veto-notes <scope>/<slug>,...` for notes the user vetoes, then continue to step 4.
    A declined skill draft needs the user's own reason like a rule draft; apply records it in `curate/decisions.jsonl`, and the next run's `decisions-skill.txt` carries it to the drafter.
 4. **Commit**: `bank curate commit --run <id>`.
-   Marks logs curated, also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
+   Moves resolved source files (logs, stubs, noise stubs) to `log/archive/` per archive proof (unresolved files stay in `log/`), also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
    Show the `bank check` output (`warn:` lines) to the user as a note after the commit; curate neither fixes nor acts on it, and budget warnings are the user's to trim.
    Sync failure: commit returns 1; show `bank sync: ...` line to user, do not retry.
 

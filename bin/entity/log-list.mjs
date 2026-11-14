@@ -51,14 +51,20 @@ const INTENT_CLIP = 100;
 // Per project, the logs and stubs in the last `days` days (window: close time of a closed log or stub, else its file mtime), newest open time first (the current project first). A log carries openMs (name head), closedMs (0 while open), mtimeMs and item (its first `(backlog <id>)` tag).
 export function recentData(days) {
   const since = Date.now() - days * DAY_MS, byProj = {}, add = (p, e) => (byProj[p] ||= []).push(e);
-  for (const p of dirs(join(BANK, 'work'))) for (const f of mds(join(BANK, 'work', p, 'log'))) {
-    const file = join(BANK, 'work', p, 'log', f);
-    const ft = load2(file), stub = isStub(f), closed = closedMs(ft);
-    let t = stub ? closed || startedMs(ft) : closed, mtimeMs = 0; // a stub's time is its own closed:/started:, never mtime (git/copy touch it)
-    try { mtimeMs = statSync(file).mtimeMs; } catch { continue; }
-    if (!t) t = mtimeMs;
-    const cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
-    if (t >= since) add(p, { t, f, stub, noise: stub && stubNoise(ft), run: cur, openMs: logOpenMs(f) || t, closedMs: closed, mtimeMs, item: stub ? '' : logBacklogId(ft) });
+  for (const p of dirs(join(BANK, 'work'))) {
+    const logBase = join(BANK, 'work', p, 'log');
+    const logFiles = [
+      ...mds(logBase).map(f => ({ f, file: join(logBase, f), archived: false })),
+      ...mds(join(logBase, 'archive')).map(f => ({ f, file: join(logBase, 'archive', f), archived: true })),
+    ];
+    for (const { f, file, archived } of logFiles) {
+      const ft = load2(file), stub = isStub(f), closed = closedMs(ft);
+      let t = stub ? closed || startedMs(ft) : closed, mtimeMs = 0; // a stub's time is its own closed:/started:, never mtime (git/copy touch it)
+      try { mtimeMs = statSync(file).mtimeMs; } catch { continue; }
+      if (!t) t = mtimeMs;
+      const cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
+      if (t >= since) add(p, { t, f, stub, noise: stub && stubNoise(ft), run: cur || (archived ? 'archived' : ''), openMs: logOpenMs(f) || t, closedMs: closed, mtimeMs, item: stub ? '' : logBacklogId(ft) });
+    }
   }
   const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
   return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.openMs - a.openMs || b.f.localeCompare(a.f)) }));

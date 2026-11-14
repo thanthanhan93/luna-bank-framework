@@ -607,6 +607,11 @@ test('verify: non-skip draft requires decline_hint and valid non-log evidence qu
   wDrafts(d, [{ target, summary: 's', quote: 'work/p/log/2026-01-01-0700-miss.md:7', decline_hint: 'rules/global/x.md', claims: [lid] }]);
   r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
 
+  // archive log miss-record citation: allowed when cited line in archive carries (source: …)
+  put(b, 'work/p/log/archive/2026-01-01-0800-archmiss.md', `---\nsession: sess-arch\n---\nDone:\nnone\nFailures:\n- archived miss line (source: bin/foo.mjs:10)\nLessons:\n- none\nFacts:\n- none\nOpen:\n- none\n`);
+  wDrafts(d, [{ target, summary: 's', quote: 'work/p/log/archive/2026-01-01-0800-archmiss.md:7', decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+
   // citing the claim's own log line is not a witness
   const own = lid.split(':');
   wDrafts(d, [{ target, summary: 's', quote: `work/p/log/${own[0]}:${own[1]}`, decline_hint: 'rules/global/x.md', claims: [lid] }]);
