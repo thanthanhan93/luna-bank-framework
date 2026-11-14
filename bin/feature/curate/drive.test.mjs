@@ -27,6 +27,7 @@ const fakeSpawn = ({ onSpawn, exit } = {}) => {
     f.calls.push({ cmd, argv, opts });
     const c = new EventEmitter();
     c.unref = () => {};
+    c.pid = 4242;
     setImmediate(() => { onSpawn?.(f.calls.length); if (exit !== undefined) c.emit('exit', exit); });
     return c;
   };
@@ -124,6 +125,39 @@ test('drive: no run within the start window -> exit 1 with the window', async ()
   const { code, out } = await capture(() => drive({ project: 'demo' }, { ...opts(fakeSpawn()), startMs: 50 }));
   assert.equal(code, 1);
   assert.match(out.join('\n'), /no run created within 50 ms/);
+});
+
+test('drive: no run within the start window -> stops the child process group and frees the lock, so exit 1 means nothing runs', async () => {
+  reset();
+  const kills = [];
+  const sp = fakeSpawn({ onSpawn: () => assert.ok(takeLock(cache)) });
+  const { code, out } = await capture(() => drive({ project: 'demo' }, { ...opts(sp), startMs: 50, killImpl: (pid, sig) => kills.push([pid, sig]) }));
+  assert.equal(code, 1);
+  assert.deepEqual(kills, [[-4242, 'SIGTERM']]);
+  assert.match(out.join('\n'), /no run created within 50 ms; driver stopped/);
+  assert.ok(takeLock(cache), 'lock freed after stopping the child');
+  reset();
+});
+
+test('drive --resume: resumed run fails before the next poll -> its status and error, exit 1', async () => {
+  reset();
+  const id = '20260104-000000-demo';
+  mkRun(id, 'demo', 'failed', { step: 'write', error: 'old', at: 1 });
+  const sp = fakeSpawn({ onSpawn: () => mkRun(id, 'demo', 'failed', { step: 'verify', error: 'failed again' }), exit: 1 });
+  const { code, out } = await capture(() => drive({ resume: id }, opts(sp)));
+  assert.equal(code, 1);
+  assert.deepEqual(out, [`run ${id} failed`, 'step verify', 'error failed again']);
+});
+
+test('drive: --skip-session without a valid id -> exit 2, no spawn', async () => {
+  for (const v of [true, 'abc']) {
+    reset();
+    const sp = fakeSpawn({ exit: 0 });
+    const { code, out } = await capture(() => drive({ project: 'demo', 'skip-session': v }, opts(sp)));
+    assert.equal(code, 2);
+    assert.match(out.join('\n'), /--skip-session needs a session id/);
+    assert.equal(sp.calls.length, 0);
+  }
 });
 
 test('drive: lock held -> prints locked, exit 1, no spawn', async () => {

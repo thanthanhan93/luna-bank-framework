@@ -175,8 +175,11 @@ export function verify(R, ctx) {
     if (!existsSync(dff)) {
       if (lessonClaimIds.size) drafter.push('drafts.json missing');
     } else {
-      const drafts = readJson(dff);
-      if (!Array.isArray(drafts)) {
+      let drafts = null, parseErr = null;
+      try { drafts = readJson(dff); } catch (e) { parseErr = e.message; }
+      if (parseErr) {
+        drafter.push(`drafts.json: not JSON (${parseErr})`);
+      } else if (!Array.isArray(drafts)) {
         drafter.push('drafts.json is not an array');
       } else {
         const draftTargets = new Set();

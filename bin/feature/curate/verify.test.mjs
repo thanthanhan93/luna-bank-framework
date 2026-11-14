@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { summaryLines, validateReport, appendTodo, outcomeLines } from './index.mjs';
 import { lessonGroups, readReports } from './reports.mjs';
 import { repair } from './repair.mjs';
-import { put, g, runT as run, runId, runDir, prepBank, KN, rep, verify, flow, commitC } from '../../testkit.mjs';
+import { put, g, runT, runT as run, runId, runDir, prepBank, KN, rep, verify, flow, commitC } from '../../testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
 
@@ -662,6 +662,17 @@ test('verify: non-skip draft requires decline_hint and valid non-log evidence qu
   } finally {
     rmSync(outside, { force: true });
   }
+});
+
+test('verify --json: unparsable drafts.json is a drafter error line, not a crash', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  writeFileSync(join(d, 'drafts.json'), '[{"target": ');
+  const r = runT(b, 'curate', 'verify', '--run', id, '--json');
+  assert.equal(r.status, 1, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split('\n').pop());
+  assert.equal(res.drafter.length, 1);
+  assert.match(res.drafter[0], /^drafts\.json: not JSON/);
 });
 
 test('verify: draft claims invariant vs claims-lesson.json', () => {

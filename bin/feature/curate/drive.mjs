@@ -12,6 +12,7 @@ import { rolesLogFile } from '../../entity/run.mjs';
 import { logs } from '../../entity/log-list.mjs';
 import { STATES, openRuns, readyRuns, readStatus, runState, readRunEnds } from '../../entity/run-state.mjs';
 import { takeReady } from './driver.mjs';
+import { skipSessionError } from './prep.mjs';
 
 export const STATUS_WAIT_MAX_MS = 540000; // below the Bash tool cap of 600000 ms
 export const EXIT_UNKNOWN_RUN = 3; // 0 ready, 1 failed, 2 running
@@ -24,13 +25,14 @@ const needWork = (cacheDir, open) => dirs(join(BANK, 'work')).sort().filter(p =>
   return (l.real.length || l.stubs) && !open.some(r => r.project === p);
 });
 
-// Detached child; resolves {err} on spawn error. `exit` holds the exit code once the child is gone.
+// Detached child (own process group); resolves {err} on spawn error. `exit` holds the exit code once the child is gone.
 function startChild(cacheDir, argv, spawnImpl) {
   mkdirSync(cacheDir, { recursive: true });
   const fd = openSync(join(cacheDir, BG_LOG_FILE), 'a');
-  const st = { exit: null, err: null };
+  const st = { exit: null, err: null, pid: null };
   try {
     const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate', '--drive-run', ...argv], { detached: true, stdio: ['ignore', fd, fd], env: process.env });
+    st.pid = c.pid ?? null;
     c.once('exit', code => { st.exit = code ?? 1; });
     c.once('error', e => { st.err = e.message; st.exit = 1; });
     c.unref?.();
@@ -50,12 +52,15 @@ async function waitFor(found, st, capMs, pollMs) {
   }
 }
 
-export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), startMs = cfg('timeouts.curate_start_ms'), pollMs = cfg('timeouts.curate_poll_ms') } = {}) {
+// exit 1 means no driver keeps running: a child that made no run within startMs is stopped with its process group and its lock freed (roles start only after prep creates the run).
+export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cacheDir = curateDir(BANK), startMs = cfg('timeouts.curate_start_ms'), pollMs = cfg('timeouts.curate_poll_ms') } = {}) {
   const all = o.all === true;
   const explicit = typeof o.project === 'string';
   const resumeId = typeof o.resume === 'string' && /^[\w.-]+$/.test(o.resume) ? o.resume : null;
   const project = explicit ? o.project : (resumeId && readStatus(join(cacheDir, resumeId))?.project) || cwdProject();
-  const skip = typeof o['skip-session'] === 'string' ? ['--skip-session', o['skip-session']] : [];
+  const skipErr = skipSessionError(o['skip-session']);
+  if (skipErr) { console.error(`bank: curate drive: ${skipErr}`); return 2; }
+  const skip = o['skip-session'] === undefined ? [] : ['--skip-session', o['skip-session']];
   const open = openRuns(cacheDir);
   const mine = r => all || r.project === project;
   const resume = resumeId;
@@ -84,6 +89,7 @@ export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), 
   releaseLock(cacheDir);
   const before = new Set(open.map(r => r.run));
   let st;
+  const t0 = Date.now();
   try { st = startChild(cacheDir, [...(all ? ['--all'] : ['--project', project]), ...skip, ...(resume ? ['--resume', resume] : [])], spawnImpl); } catch (e) { console.error(`bank: curate drive: ${e.message}`); return 1; }
   const fresh = () => openRuns(cacheDir).filter(r => mine(r) && !before.has(r.run));
   const got = await waitFor(() => fresh().length > 0, st, startMs, pollMs);
@@ -99,8 +105,15 @@ export async function drive(o, { spawnImpl = spawn, cacheDir = curateDir(BANK), 
     console.log('locked');
     return 1;
   }
-  if (st.exit !== null) releaseLock(cacheDir);
-  const why = st.exit === null ? `no run created within ${startMs} ms` : `driver exited ${st.exit} before creating a run`;
+  if (st.exit === null) {
+    if (st.pid > 0) try { killImpl(-st.pid, 'SIGTERM'); } catch {}
+    releaseLock(cacheDir);
+    console.error(`bank: curate drive: no run created within ${startMs} ms; driver stopped; see ${join(cacheDir, BG_LOG_FILE)}`);
+    return 1;
+  }
+  releaseLock(cacheDir);
+  if (resume && (readStatus(join(cacheDir, resume))?.at ?? 0) >= t0) return await status(resume, false, { cacheDir });
+  const why = `driver exited ${st.exit} before creating a run`;
   console.error(`bank: curate drive: ${why}; see ${join(cacheDir, BG_LOG_FILE)}`);
   return 1;
 }

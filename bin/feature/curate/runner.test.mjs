@@ -215,6 +215,14 @@ test('batchTranscripts: transcript paths of batch units', () => {
   assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/abs/a.jsonl']);
 });
 
+test('batchTranscripts: a missing stub skips only its own unit', () => {
+  const bank = tmp(), runDir = tmp();
+  mkdirSync(join(bank, 'work', 'p', 'log'), { recursive: true });
+  writeFileSync(join(bank, 'work', 'p', 'log', 'b.md'), 'transcript: /abs/b.jsonl\n');
+  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ batches: [[0, 1]], units: [{ stub: 'gone.md' }, { stub: 'b.md' }] }));
+  assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/abs/b.jsonl']);
+});
+
 test('batchTranscripts: budget-split batches use their recorded unit indexes', () => {
   const bank = tmp(), runDir = tmp(), logs = join(bank, 'work', 'p', 'log');
   mkdirSync(logs, { recursive: true });
