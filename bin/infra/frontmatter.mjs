@@ -1,5 +1,4 @@
-// Frontmatter parse/set and body hash shared by all bank readers; the `curated:` marker lives in bin/entity/log.mjs. Used by: bin/infra/fs.mjs, bin/entity/log.mjs and the entity and feature modules that read bank files.
-import { createHash } from 'node:crypto';
+// Frontmatter parse/set shared by all bank readers. Used by: bin/infra/fs.mjs, bin/entity/log.mjs and the entity and feature modules that read bank files.
 // Frontmatter block at the start of a text: group 1 = its lines; the match includes the closing `---` and one line break.
 export const FM_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 export const bodyOf = t => t.replace(FM_RE, '');
@@ -28,12 +27,6 @@ export function parse(t) {
 // so a description with `"` or `\` is single-quoted verbatim (an inner `'` would need doubling). Quotable unless it needs single quotes (holds `"` or `\`) and also holds `'`.
 export const canQuoteDesc = x => !(/["\\]/.test(x) && x.includes("'"));
 export const quoteDesc = x => (/["\\]/.test(x) ? `'${x}'` : JSON.stringify(x));
-
-// Content hash of the body only (frontmatter excluded: machine-written `curated:`, `closed:`, `session:`, `cwd:` change after curation).
-export const unitHash = t => {
-  const norm = t.replace(/\r\n/g, '\n'), m = norm.match(/^---\n([\s\S]*?\n)?---\n?/);
-  return createHash('sha1').update(m ? norm.slice(m[0].length) : norm).digest('hex');
-};
 
 // Set/replace flat frontmatter keys (creates the block when missing).
 export function setFm(content, kv) {

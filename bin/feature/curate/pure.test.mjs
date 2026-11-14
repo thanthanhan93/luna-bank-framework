@@ -1,16 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { isCuratedText, setClosedFrontmatter } from '../../entity/log.mjs';
-import { setFm } from '../../infra/frontmatter.mjs';
-import { pairUnits, unitText, unitHash, outcomeLines, summaryLines } from './index.mjs';
+import { pairUnits, unitText, outcomeLines, summaryLines } from './index.mjs';
 import { sliceSections, sliceMarkdownSections } from './sections.mjs';
 import { ROLE_SECTIONS, buildRolePrompt } from './role-prompt.mjs';
 import { validateReport } from './schema.mjs';
 import { layerOf, skillName } from './target.mjs';
-import { tmp, put, mkrepo, mkbank, LOG, stub, SCRIPT } from '../../testkit.mjs';
+import { put, mkrepo, mkbank, SCRIPT } from '../../testkit.mjs';
 
 test('pure helpers: pairUnits, unitText', () => {
   const p = pairUnits([{ f: 'l1', session: 's1' }, { f: 'l2', session: '' }], [{ f: 's-1', session: 's1' }, { f: 's-2', session: 's9' }]);
@@ -87,61 +85,16 @@ test('outcomeLines: skill path renders skills:<name>(outcome), rule path keeps r
   assert.doesNotMatch(out[0], /rules:SKILL|rules:x/);
 });
 
-test('logs() count skips curated, recent lists both (curated one is not open); check lint skips curated logs; stubRun drops curated on changed signals', () => {
+test('logs() counts only log/ files; archive/ is curated: recent lists both (archived one is not open), check lint skips it', () => {
   const b = mkbank(), repo = mkrepo('cur');
-  put(b, 'work/cur/log/2026-10-20-0900-new.md', 'x\n', 60); put(b, 'work/cur/log/2026-10-20-0901-old.md', '---\ncurated: r1\n---\nx\n', 60);
-  put(b, 'work/cur/log/2026-10-20-0902-stub-abcd1234.md', '---\ncurated: r1\n---\n# stub\n', 60);
+  put(b, 'work/cur/log/2026-10-20-0900-new.md', 'x\n', 60); put(b, 'work/cur/log/archive/2026-10-20-0901-old.md', 'x\n', 60);
+  put(b, 'work/cur/log/archive/2026-10-20-0902-stub-abcd1234.md', '# stub\n', 60);
   const o = spawnSync('node', [SCRIPT, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout;
   assert.match(o, /1 session logs not curated \(oldest 2026-10-20\)(?!, \d+ stubs)/);
   const ck = spawnSync('node', [SCRIPT, 'check'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout;
   assert.match(ck, /warn: work\/cur\/log\/2026-10-20-0900-new\.md headings/); assert.doesNotMatch(ck, /0901-old/);
   const rc = spawnSync('node', [SCRIPT, 'recent', '--days', '30'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout;
-  assert.match(rc, /curated, no close time {2}old$/m); assert.match(rc, /open \d+m {2}new$/m); assert.doesNotMatch(rc, /\[curated\]|curated: run/); // both listed; curated one is not called open
-  // stubRun: rewrite with changed signals drops the marker (new content to curate; unchanged case in its own test)
-  const tr = join(tmp(), 't.jsonl'), line = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'text', text: 'hello there' }] } }) + '\n';
-  const use = i => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id: `u${i}`, name: 'Bash', input: { command: 'git status' } }, { type: 'tool_result', tool_use_id: `u${i}`, is_error: true, content: `Exit code 128\nfatal ${i}` }] } });
-  writeFileSync(tr, line + use(1) + '\n'); // one tool error = a signal, so the existing stub is rewritten
-  const hook = { session_id: 'abcd1234-ffff', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
-  const st = () => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, input: JSON.stringify(hook), encoding: 'utf8' });
-  st();
-  const f = join(b, 'work/cur/log/2026-10-20-0902-stub-abcd1234.md');
-  assert.match(readFileSync(f, 'utf8'), /^---\n[\s\S]*---\n# Log stub[\s\S]*tool errors: 1/); assert.doesNotMatch(readFileSync(f, 'utf8'), /curated:/);
-});
-
-test('unitHash: stamped text hashes like the unstamped original (frontmatter, stub without frontmatter, CRLF)', () => {
-  const stamp = (body, fm = '') => `---\n${fm}curated: r\n---\n${body}`; // literal setFm output
-  const log = LOG('s1'), crlf = '---\r\nsession: s1\r\n---\r\nDone:\r\nx\r\n';
-  assert.equal(unitHash(log), unitHash(stamp('Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n', 'session: s1\n')));
-  assert.equal(unitHash(stub('s2')), unitHash(stamp(stub('s2'))));
-  assert.equal(unitHash(crlf), unitHash(stamp('Done:\r\nx\r\n', 'session: s1\n')));
-  assert.notEqual(unitHash(log), unitHash(log + 'edit'));
-  assert.equal(unitHash('---\ncustom: $& and $\'\n---\nbody\n'), unitHash(stamp('body\n', "custom: $& and $'\n")));
-});
-
-test('unitHash: closing the session after the curated: stamp keeps the log curated; a body edit does not', () => {
-  const log = LOG('s1'), stamped = setFm(log, { curated: `r ${unitHash(log).slice(0, 12)}` });
-  assert.ok(isCuratedText(stamped));
-  const closed = setClosedFrontmatter(stamped, '2026-10-24T10:00:00.000Z', { session: 'abc12345-0000-4000-8000-000000000000', cwd: '/x' });
-  assert.match(closed, /^closed: /m);
-  assert.ok(isCuratedText(closed));
-  assert.ok(!isCuratedText(closed + 'edit'));
-});
-
-test('stubRun: curated marker kept while the stub content is unchanged, dropped when it changes', () => {
-  const b = mkbank(), repo = mkrepo('cur');
-  const tr = join(tmp(), 't.jsonl'), line = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'text', text: 'hello there' }] } }) + '\n';
-  const use = i => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id: `u${i}`, name: 'Bash', input: { command: 'git status' } }, { type: 'tool_result', tool_use_id: `u${i}`, is_error: true, content: `Exit code 128\nfatal ${i}` }] } });
-  const hook = { session_id: 'abcd1234-ffff', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
-  const st = () => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, input: JSON.stringify(hook), encoding: 'utf8' });
-  writeFileSync(tr, line + use(1) + '\n'); st();
-  const f = join(b, 'work/cur/log/' + readdirSync(join(b, 'work/cur/log'))[0]);
-  writeFileSync(f, readFileSync(f, 'utf8').replace(/^---\n/, '---\ncurated: r1\n'));
-  st(); assert.match(readFileSync(f, 'utf8'), /curated: r1/);
-  writeFileSync(tr, line + line + use(1) + '\n'); st(); // resumed: one more user turn changes the content, so curated goes
-  assert.doesNotMatch(readFileSync(f, 'utf8'), /curated:/); assert.match(readFileSync(f, 'utf8'), /user turns: 2/);
-  writeFileSync(f, readFileSync(f, 'utf8').replace(/^---\n/, '---\ncurated: r2\n'));
-  writeFileSync(tr, line + [1, 2, 3, 4, 5, 6].map(use).join('\n') + '\n'); st();
-  const t = readFileSync(f, 'utf8'); assert.match(t, /tool errors: 6/); assert.doesNotMatch(t, /curated:/);
+  assert.match(rc, /curated, no close time {2}old$/m); assert.match(rc, /open \d+m {2}new$/m);
 });
 
 test('sliceSections: multiline log slices allowed sections and keeps original line numbers', () => {

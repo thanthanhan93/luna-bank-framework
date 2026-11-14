@@ -231,16 +231,13 @@ function stubRun(h, proj, cwdDir) {
   const br = one((isDir(h.cwd) ? branch(cwdDir) : read.gitBranch) || '?');
   const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd: one(h.cwd), branch: br, backlog: backlogLine(claimedItem(proj, br)), body: stubBody(S), sig });
   const prev = stub ? parse(readFileSync(join(dir, stub), 'utf8')) : null;
-  // Every run rewrites the stub. `curated:` survives only while the content (everything below the frontmatter) is unchanged.
-  const prevCurated = prev && prev.body === stubContent ? prev.fm?.curated : '';
   // closed: an end event stamps the last record ts; a non-end run keeps the previous one only while the transcript has no newer record (a resumed session reopens).
   const prevClosed = prev?.fm?.closed, lastMs = Date.parse(S.lastTs);
   const keepClosed = prevClosed && (!(lastMs > 0) || lastMs <= Date.parse(prevClosed)) ? prevClosed : '';
   const closed = isSessionEnd ? setClosedFrontmatter(stubContent, endIso) : keepClosed ? setClosedFrontmatter(stubContent, keepClosed) : stubContent;
   const withStart = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed; // started: after closed: so closed: stays the first key
-  const out = prevCurated ? setFm(withStart, { curated: prevCurated }) : withStart;
   // temp file + rename: SessionEnd, PreCompact and a sweep may write the same stub; a reader never sees half a file. The dot-name is not a `.md` file, so a leftover is never listed.
   const tmp = join(dir, `.${name}.${process.pid}.tmp`);
-  writeFileSync(tmp, out); renameSync(tmp, join(dir, name));
+  writeFileSync(tmp, withStart); renameSync(tmp, join(dir, name));
   return true;
 }

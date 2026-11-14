@@ -1,6 +1,6 @@
-// Log entity: the one owner of the session log file format - name, session id, cwd, date, closed state and the `curated:` marker.
+// Log entity: the one owner of the session log file format - name, session id, cwd, date, closed state. Curated state is the folder: `log/` uncurated, `log/archive/` curated.
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { parse, setFm, unitHash } from '../infra/frontmatter.mjs';
+import { parse, setFm } from '../infra/frontmatter.mjs';
 import { ITEM_ID } from './backlog.mjs';
 
 export const LOG_NAME_HEAD = String.raw`\d{4}-\d\d-\d\d-\d{4}-`; // regex source of the name head <yyyy-mm-dd>-<hhmm>-
@@ -23,15 +23,3 @@ export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
 }
 export const closedMs = c => Date.parse(parse(c).fm?.closed) || 0;
 export const startedMs = c => Date.parse(parse(c).fm?.started) || 0; // `started:` = first transcript record timestamp (stub frontmatter)
-
-// `curated: <run-id> [<12hex>]`. Hash token (logs) must match current content; no hash (stubs, legacy stamps) = curated.
-export const curatedTokens = fm => String(fm?.curated || '').split(/\s+/).filter(Boolean);
-export const isCuratedText = t => {
-  const [run, h] = curatedTokens(parse(t).fm);
-  return !!run && (!h || h === unitHash(t).slice(0, 12));
-};
-// Stamp `curated:` on a log text. withHash (logs): `<run> <hash12>` of the setFm-normalised text, so a later edit uncurates it; without (stubs): the plain run id. Idempotent.
-export const stampCurated = (text, run, withHash = true) => {
-  const u = setFm(text, { curated: run });
-  return withHash ? setFm(u, { curated: `${run} ${unitHash(u).slice(0, 12)}` }) : u;
-};

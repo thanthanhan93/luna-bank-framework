@@ -138,7 +138,7 @@ test('prep --batch with --budget caps units per batch; bad --budget exits 2', ()
 test('prep --all: runs every project dir under work/ in name order, ignoring --project', () => {
   const b = prepBank(), L = 'work/q/log/';
   put(b, L + '2026-01-01-0100-q.md', LOG('sess-q1'));
-  put(b, 'work/z/log/2026-01-01-0100-done.md', `---\ncurated: 20260101-000000-z\n---\nDone:\n`);
+  put(b, 'work/z/log/archive/2026-01-01-0100-done.md', `Done:\n`);
   put(b, 'work/stray.md', 'not a project dir\n');
   g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'more');
   const r = run(b, 'curate', 'prep', '--all', '--project', 'nope'); assert.equal(r.status, 0, r.stderr);

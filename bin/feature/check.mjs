@@ -10,7 +10,7 @@ import { cfg } from '../infra/config.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { color } from '../infra/color.mjs';
-import { isCuratedText, sessionOf, logDate } from '../entity/log.mjs';
+import { sessionOf, logDate } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
 import { DATE_RE } from '../infra/time.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
@@ -170,9 +170,9 @@ export function checkData(allScopes = false) {
   warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));
   warn.push(...pluginHookWarns(join(cd, 'plugins')).map(w => `warn: ${w}`));
   for (const p of projects) {
-    for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; curated logs are done
+    for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; archived (curated) logs are not listed
       const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
-      if (!isCuratedText(pl.raw)) warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
+      warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
     }
     for (const f of strays(join(BANK, 'work', p, 'log'))) {
       warn.push(`warn: work/${p}/log/archive/${f}: stray in-flight archive file; rerun curate commit or remove`);

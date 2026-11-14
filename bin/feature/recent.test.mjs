@@ -19,7 +19,7 @@ test('recent: window, open vs closed, newest open time first, stubs and commits 
   const closed = new Date(Date.now() - 0.5 * 864e5).toISOString();
   put(bank, 'work/cur/log/2026-01-01-0900-in-window.md', `---\nclosed: ${closed}\n---\nx\n`);
   put(bank, 'work/cur/log/2026-01-01-1000-newer-open.md', 'x\n');
-  put(bank, 'work/cur/log/2026-01-01-0800-curated-no-close.md', '---\ncurated: r1\n---\nx\n');
+  put(bank, 'work/cur/log/archive/2026-01-01-0800-curated-no-close.md', 'x\n');
   put(bank, 'work/cur/log/2026-10-20-0900-old-closed.md', `---\nclosed: ${ago(10)}\n---\nx\n`);
   put(bank, 'work/cur/log/2026-10-21-0905-stub-abcd1234.md', '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: abcd1234\n');
   put(bank, 'work/aaa/log/2026-10-21-0900-other-proj.md', 'x\n');

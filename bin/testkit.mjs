@@ -85,7 +85,7 @@ export function prepBank() {
   put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
   put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3') + 'signals:\n- ran the test suite\n');  // orphan stub, real work
   put(b, L + '2026-01-01-0400-stub-dddd4444.md', stub('sess-d4', 1, 0));          // noise
-  put(b, L + '2026-01-01-0500-done.md', `---\ncurated: 20260101-000000-p\n---\nDone:\n`);
+  put(b, L + 'archive/2026-01-01-0500-done.md', `Done:\n`);
   put(b, L + '2026-01-01-0600-fresh.md', LOG('sess-f6'), 60);                      // fresh: skipped
   g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
   return b;
