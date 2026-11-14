@@ -7,7 +7,7 @@ State read on 2026-11-14 at main 7725fb63.
 
 ## Parts
 
-The framework has three parts, one goal each (owner, 2026-11-14):
+The framework has three parts, one goal each (owner, 2026-11-14; goals in `docs/goals.md`):
 - **bank-memory:** the bank, its work layer (backlog), and the adapters that bring it into each CLI.
 - **curate:** turns session logs into rules, skills and knowledge notes.
 - **orchestrate:** runs work through subagents from a request to a PR.
@@ -25,7 +25,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 
 ## bank-memory
 
-- **Goal:** partial, `docs/spec/memory/README.md` "Problem" states the problem; no success criterion.
+- **Goal:** `docs/goals.md` "bank-memory".
 - **Measure:** partial, rule eval pass rate (`eval/run.mjs`) and search recall@k, hit@1, MRR (`eval/search.mjs`); no measure of retrieval in real sessions.
 - **Baseline:** partial, rule eval 77/81 on 2026-10-24 (`eval/README.md` "Baseline"); no search eval baseline recorded.
 - **Bar:** missing.
@@ -51,7 +51,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 
 ## curate
 
-- **Goal:** missing, one purpose line at `docs/spec/memory/curator.md` top.
+- **Goal:** `docs/goals.md` "curate".
 - **Spec:** partial, `docs/spec/memory/curator.md`; failure paths are not covered for every step.
 - **ADRs:** `docs/adr/0033-curate-trace-and-signals.md`, `0035-session-error-signals.md`, `0037-layer-membership-definitions.md`, `0040-rule-skill-boundary-retrieval-reachability.md`.
 - **Map:** `docs/map.md`, `docs/overview/06-curate.html`.
@@ -61,7 +61,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 
 ## orchestrate
 
-- **Goal:** missing; `agent-skills/orchestration/orchestrate/SKILL.md` states when to use it, not what it is for.
+- **Goal:** `docs/goals.md` "orchestrate".
 - **Spec:** missing; the skill text is the only description of behaviour.
 - **ADRs:** missing.
 - **Proposals, not settled into an ADR:**
