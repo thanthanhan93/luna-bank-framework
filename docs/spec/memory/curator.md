@@ -11,8 +11,8 @@ Curate serves the goal in `docs/goals.md` section "curate": it turns session log
   An orphan stub is a signal that its log is missing.
   A session with two logs is a signal of possible lost information; no mechanism acts on it.
 - **Noise**: a stub marked noise (one turn, no tools, no bank writes, no signals; `bin/entity/stub.mjs:73-79`), or a unit whose extract sections hold no line other than headings and `- none`.
-- **Fresh**: a log or stub modified in the last 45 min (`windows.log_fresh_ms`) and not closed.
-  **Live transcript**: a stub not closed whose transcript (or, without one, the stub itself) was modified in the last hour (`windows.transcript_fresh_ms`).
+- **Fresh**: a log or stub modified in the last hour (`windows.log_fresh_ms`) and not closed.
+  **Live transcript**: a stub not closed whose transcript (or, without one, the stub itself) was modified in the last 2 h (`windows.transcript_fresh_ms`).
   **Closed**: frontmatter `closed: <timestamp>`; a stub with it is always closed; a log is closed while its mtime is at most `closed + 5s` (`bin/entity/log-list.mjs:22-34`).
 - **Settled log**: a readable non-stub log that is not fresh and not held by an open run (`log-list.mjs:37-46`).
 - **Staged run**: a run prepped with `--stage`; the driver always passes it (`bin/feature/curate/driver.mjs:59`).
@@ -160,6 +160,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
     A log without a `session:` line is never matched by `--skip-session`.
   - Kept: a unit whose log is readable, not fresh, and not of a session with a live transcript; an orphan stub that is readable, not fresh, not live and not noise (`prep.mjs:68-77`).
     Every log of a session whose stub has a live transcript is left out of the run, including a log with no stub (`prep.mjs:58,68-74`).
+    An unclosed log is also left out while its session's Claude Code or pi transcript is live; a log without `session:` is left out while any session whose cwd is in the project is live, or any stub of the project has a live transcript (`prep.mjs` `liveTranscripts`).
   - Noise: noise stubs and kept units with no curatable line; listed in `units.json` `noise`, sent to no role, archived at commit (`prep.mjs:78-91`).
   - Unit text holds only log `Lessons:`, `Failures:`, `Facts:` and stub `signals:` lines (an orphan stub yields its `signals:` lines only; a stub paired with the first log of its session adds its `signals:` to that unit only), each prefixed with its file line number (`sections.mjs:115-129`).
   - Units sort by file name; `--latest N` keeps the newest N; batches pack in that order up to `--budget` characters (default 40000) and optionally `--batch` units; a unit over the budget is a batch alone; `--one-batch` keeps the first batch and prints `left for a later run: <m> units` (`prep.mjs:92-115`).
@@ -192,7 +193,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | output error | runner | that batch re-runs once with the error appended; a second failure fails the run at `extract` | resume reruns only batches without a parsable output | `driver.mjs:104-111` |
 | other call failure (timeout, crash, budget, auth) | runner | no retry; run fails at `extract` | resume | `driver.mjs:111` |
 
-- **Not checked**: that every line got a candidate (Open E2).
+- **Not checked here**: that every line got a candidate; step 6 (Validate) rejects a batch that skips a curatable log line, and the retry above re-asks.
 
 ### 6. Validate
 
@@ -207,11 +208,12 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 |---|---|---|---|---|
 | batch file missing or not JSON; not an object; a key not a unit of the batch; a unit without key or with a non-array value | `validate`, `validateBatch` | batch fails | driver retry below | `validate.mjs:29-33`, `schema.mjs:21-26` |
 | candidate: not an object; `label` not `fact|lesson`; empty `section` or `claim`; `keep` not boolean; `quote` not a string; a `target` or `match` key; scope not `<project>`, `global` or a project-name shape | `validateBatch` | batch fails | driver retry below | `schema.mjs:29-33,41-42,51` |
+| unit: a curatable log line (non-empty, not `none`, under `Lessons:`, `Failures:` or `Facts:`; an orphan stub unit has no log and is not checked) with no candidate: `<log>: line <n> of <log> has no candidate` | `validateBatch` | batch fails | driver retry below | `schema.mjs:61`, `sections.mjs` `curatableLines` |
 | candidate: `keep: false` off a stub `signals:` line; `log` neither the unit's log nor its stub; `line` not an integer in 1..file line count (a file removed since prep reads as one line) | `validateBatch` | batch fails | driver retry below | `schema.mjs:37-40`, `bin/infra/fs.mjs:25` |
 | driver: failed batches not yet retried | driver | each re-runs once with its error lines; validate again | none | `driver.mjs:120-131` |
 | driver: second failure, a retried batch failing again, a failed retry call, or exit 1 without `failed:` | driver | run fails at `validate` (`extract` for a failed retry call) | resume | `driver.mjs:121-132` |
 
-- **Not checked**: whether an unknown project is a typo (Open E4).
+- **Not checked**: whether an unknown project is a typo (Open E4); a stub `signals:` line, of a paired stub or an orphan stub (only a log's lines must each hold a candidate).
 
 ### 7. Grep
 
@@ -354,8 +356,8 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | receipt names a missing archive file; rename or link fails (also: no hard links, Open C4) | `archiveOne` | exit 1 `archive cannot safely move|publish <file>` | ledger written; file may sit as `archive/.<run>.<file>.moving`; rerun resumes | `archive.mjs:192-195,199-211` |
 | `bank sync` returns non-zero (not a repo, detached HEAD, unreadable message) | `commit` | exit 1 `bank sync failed; rerun curate commit` | ledger and archive done; rerun | `commit.mjs:140-143`, `bin/feature/sync.mjs:14-48` |
 | sync exits 0 without a commit holding `run: <id>` (index.lock, hook, identity, unresolved conflict, merge in progress, every file held back) | `commit` | exit 1 `no commit with run: <id>`; no `committed.txt` | rerun | `commit.mjs:144-150`, `sync.mjs:49-58` |
-| a file matching a secret pattern | `bank sync` | `bank sync: held back <f> (possible secret <name>)`; file left out of the commit | the run still commits and archives its sources (Open C5) | `sync.mjs:61-73` |
-| rebase or push fails after the commit | `bank sync` | one stderr line, exit 0, no retry | `committed.txt` names an unpushed commit; a later `bank sync` pushes | `sync.mjs:113-175` |
+| a file matching a secret pattern | `bank sync` | `bank sync: held back <f> (possible secret <name>)`; file left out of the commit | the run still commits; sources of an outcome whose written file is held stay in `log/` | `sync.mjs:12-14,69-72`, `commit.mjs:117-122`, `archive.mjs:154-157` |
+| rebase or push fails after the commit | `bank sync` | one stderr line, exit 0, no retry; commit then prints `bank: curate commit: <sha> not pushed: <line>; run bank sync to push` | `committed.txt` names the local commit; a later `bank sync` pushes | `sync.mjs:92-170`, `commit.mjs:145-161` |
 
 - **Done when**: one `curate:` commit holds `run: <id>`, resolved source files are in `log/archive/`, the run is `reviewed`.
 - **Not checked**: unit files changed since prep (Open C1); writes to a unit file during or after archive (Open C2, C3).
@@ -440,33 +442,24 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - C1 `curate/archive.mjs:176`: archives resolved files with no check against prep, so lines added after prep (or before `--resume`) are archived unread; intent: by design, counted as a signal, not fixed (Captured).
 - C2 `curate/archive.mjs:200`, `bin/feature/log-stub.mjs:216,228`: a session that continues after its files were archived writes a new log at the old path holding only the new text, and `log-stub` looks only in `log/` so writes a fresh stub whose signals cover the whole session; the next run extracts those signals again; intent: by design, counted as a signal, not fixed (Cost per kept item).
 - C3 `curate/archive.mjs:200-207`, `bin/feature/log-stub.mjs:223`: a write racing the archive rename lands either in `archive/` through an open handle (unread) or in a new `log/<name>` holding only the new text; `log-stub` skips closing a file missing at that instant; intent: by design, counted as a signal, not fixed (Captured).
-- R1 `bin/entity/log-list.mjs:33`: a live session idle over 45 min without `closed:` is curated and archived while the user is still in it; intent: a log of a session still in use is not curated (Captured).
-- R2 `curate/sections.mjs:17`: a log with `## Lessons` headings reads as blank, goes to noise and is archived; intent: lines under a `## Lessons`, `## Failures` or `## Facts` heading are read as that section (Captured).
-- R3 `curate/sections.mjs:17`: any `Word:` line ends the current section and hides the bullets after it; intent: only a section label line (`Lessons:`, `Failures:`, `Facts:` or another known log label) ends a section (Captured).
 - R4/G1 `curate/prep.mjs:99-115`, `bin/entity/run-state.mjs:11,99,130-133`: a deterministic failure on the oldest batch (oversize unit, timeout) repeats every 6 h, since only infra failures trip the breaker and `--one-batch` takes the same units; intent: watched, not fixed yet (Undecided Q1) (Reliable).
 - G8 `curate/prep.mjs:109-115`, `curate/bg.mjs:46`: background curate takes one batch per review cycle, so uncurated logs pile up behind an unreviewed run; intent: by design, one batch per review cycle while one run can be `ready` (Undecided Q2); not fixed (Captured).
 - R5 `curate/index.mjs:34`: a repeated `--skip-session` keeps only the last value; intent: a repeated `--skip-session` keeps all values, or errors (Reliable).
 - E1 `curate/runner.mjs:129`, `curate/driver.mjs:104-111,147-149`: a role that times out is not retried and fails the run; intent: a timed-out role call is retried once (Reliable).
 - W1 `curate/runner.mjs:129`, `curate/driver.mjs:249-251`: a timed-out role returns no `costUsd`, so its spend is recorded as 0 and the ledger understates spend; intent: a timed-out role's cost is recorded in `status.json` and the run ledger (Cost per kept item).
 - W2 `curate/runner.mjs:140`: a retry whose output file already exists can fail `stale` although the model reports writing it; cause unconfirmed; intent: a retry never fails `stale` when the model wrote the file; first step: reproduce (Cost per kept item).
-- E2 `curate/schema.mjs:23-26`: a line the extractor skipped is lost without an error; intent: a unit whose log line has no candidate is reported as an error (Captured).
 - E4 `curate/schema.mjs:53-54`: a typo or not-yet-onboarded project scope is dropped as `unknown-project:<s>`, shown only as a count; intent: a dropped unknown-project claim is listed to the user, not only counted; after E5, such a drop means extractor error (Captured).
 - X1 `curate/repo-grep.mjs:171,193`: a keyword starting with `-` reaches `rg` as a flag; `rg` exits 2, read as zero hits; intent: every keyword is searched as a literal string (Survives).
 - X1b `curate/repo-grep.mjs:175,197`: any `rg` error or timeout reads as zero hits instead of `ungrepped`; intent: a claim whose grep call errors or times out is flagged `ungrepped` (Survives).
 - X2 `curate/repo-grep.mjs:67-68,90-91`: a non-git repo path (stub `cwd:` of `~`) is scanned whole, up to 10 s per call, risking the 300 s step cap; intent: a non-git repo path is not scanned (Reliable).
-- X3 `bin/entity/ledger.mjs:69-73`: the ledger is rewritten whole with no temp file or lock; one bad line then fails `inputs`, `apply` declines (after bank writes, `curate/apply.mjs:414`) and `commit` for every project; intent: a ledger write is atomic and never leaves a partial or interleaved line (Reliable).
 - W3 `curate/verify.mjs:244-247`: a `user` or `commit` quote passes on shape alone, so an invented quote reaches the reviewer; intent: a `user` quote is found in the cited log and a `commit` sha exists in the cited repo (Good drafts).
 - A1 `curate/archive.mjs:132-134`: a declined draft counts as resolved, so its source is archived and the lesson is not extracted again; intent: by design, archived after a decline, the decline lives in `curate/decisions.jsonl` (owner, Undecided Q3), not fixed (Captured).
 - G4 `bin/infra/util.mjs:9-12`, `curate/drive.mjs:206`: `status.json` is written in place; a poll mid-write reads state null, prints `run <id> null` and exits 0, which the skill reads as ready; intent: a reader never sees a partly written `status.json`, and an unreadable state is never reported as ready (Reliable).
-- G5 `bin/infra/lock.mjs:30`: `releaseLock` has no owner check, so a driver whose lock was taken over removes the new owner's lock; intent: a process releases the lock only while it owns it (Reliable).
 - G6 `bin/infra/lock.mjs:13`: a write error after `mkdir` leaves the lock dir, blocking curate for 3 h; intent: a failed lock take leaves no lock dir (Reliable).
 - G7 `curate/bg.mjs:83`, `bin/entity/run-state.mjs:106`: `TEXT.budget` names a removed spend cap; run dirs without `status.json` are never pruned; intent: every refusal text names a check that exists, and a run dir without `status.json` is pruned by age (Reliable).
 - G9 `curate/drive.mjs:141-142`, `curate/driver.mjs:51-55`: after a preflight or prep failure `drive` points to `bg.log`, but the reason is only in the `-prepfail` dir; intent: `drive` prints the failure reason or the path that holds it (Reliable).
 - N1 `curate/bg.mjs:59,117-120`: a failed skip-notice write is ignored, and refusals other than `unreviewed` keep an earlier notice, so the user may see a stale reason for up to 24 h; intent: the skip notice shows the latest refusal reason or none (Reliable).
-- K1 `bin/feature/context.mjs:226`, `curate/driver.mjs:241`: `bank context agent <role>` prints its failure on stdout and exits 0, so the driver passes the error text as the role's slice; intent: a failed slice exits non-zero and the run fails at that step (Reliable).
 - C4 `curate/archive.mjs:207-210`: archive has no fallback without hard links (unlike `curate/publish.mjs:33-38`); commit fails on every rerun after the ledger and rules were written; intent: archive completes on a file system without hard links (Reliable).
-- C5 `bin/feature/sync.mjs:113-175`, `curate/commit.mjs:118`: push and rebase failures return 0, so `committed.txt` names an unpushed commit; a file held back as a secret leaves the commit while its sources are archived; intent: commit reports an unpushed commit to the user, and a source whose outcome was held back from the commit stays in `log/` (Reliable).
-- AP1 `curate/index.mjs:58-65`: no step command checks the run state; `apply --yes` on a failed run can promote notes; intent: `apply` and `commit` act only on a ready run (Reliable).
 
 ### Undecided
 

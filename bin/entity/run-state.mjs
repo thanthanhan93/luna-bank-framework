@@ -32,6 +32,13 @@ export function readStatus(runDir) {
   try { return readJson(join(runDir, 'status.json')); } catch { return null; }
 }
 
+// True when status.json exists but does not parse to an object: the run's state is unknown, not absent (a manual run has no status.json).
+export function statusUnreadable(runDir) {
+  const f = join(runDir, 'status.json');
+  if (!existsSync(f)) return false;
+  try { const v = readJson(f); return !v || typeof v !== 'object' || Array.isArray(v); } catch { return true; }
+}
+
 // A ready run stays ready at any age: only the user's review ends it.
 export function runState(runDir, now = Date.now()) {
   const s = readStatus(runDir);
