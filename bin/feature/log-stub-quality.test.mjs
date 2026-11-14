@@ -29,7 +29,7 @@ test('log-stub: SessionEnd sets closed on session log, PreCompact does not', () 
   const hEnd = { session_id: 'aaaa1111-2222', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
   assert.equal(stub(hEnd).status, 0);
   const contentAfter = readFileSync(logFile, 'utf8');
-  assert.match(contentAfter, /^---\nclosed: \d{4}-\d\d-\d\dT/);
+  assert.match(contentAfter, /^closed: \d{4}-\d\d-\d\dT/m); // PreCompact stamped session: first; key order is not read (parse())
   assert.match(contentAfter, /Done: work/);
 
   // SessionEnd with no log: sets closed on the stub it writes

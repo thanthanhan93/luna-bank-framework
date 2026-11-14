@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, readdirSync, statSync, utimesSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, mkrepo, stubIn } from '../testkit.mjs';
@@ -229,4 +229,40 @@ test('opencode: relative write path resolves against h.cwd, not the spawn cwd', 
   const f = readdirSync(dir).find(n => /-stub-relrel12\.md$/.test(n));
   assert.ok(f);
   assert.match(readFileSync(join(dir, f), 'utf8'), /session wrote a log/);
+});
+
+test('opencode turn end stamps session: and cwd: on the log the session wrote, without closed:; an unchanged log keeps its mtime', () => {
+  const bank = tmp(), repo = mkrepo('ocst'), dir = join(bank, 'work/ocst/log'), bin = tmp(), sid = 'ses_123456789012stampst1';
+  const log = join(dir, '2026-11-14-0900-oc-log.md'), other = join(dir, '2026-11-14-0901-other.md');
+  put(bank, 'work/ocst/log/2026-11-14-0900-oc-log.md', '# oc log\n\nDone:\n- x\n');
+  put(bank, 'work/ocst/log/2026-11-14-0901-other.md', '# other session log\n');
+  const json = { messages: [{ type: 'user', text: 'log it', time: { created: 1000 } }, { type: 'assistant', content: [{ type: 'tool', id: 'w1', name: 'write', time: { created: 1100, completed: 1200 }, state: { status: 'completed', input: { path: log } } }] }] };
+  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(json)}\nEOF\n`, { mode: 0o755 });
+  const run = () => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, PATH: `${bin}:${process.env.PATH}` }, cwd: tmp(), input: JSON.stringify({ session_id: sid, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' }), encoding: 'utf8' });
+  run();
+  const t = readFileSync(log, 'utf8');
+  assert.match(t, new RegExp(`^session: ${sid}$`, 'm'));
+  assert.match(t, new RegExp(`^cwd: ${repo}$`, 'm'));
+  assert.doesNotMatch(t, /^closed:/m);
+  assert.doesNotMatch(readFileSync(other, 'utf8'), /^session:/m);
+  const m = statSync(log).mtimeMs;
+  run();
+  assert.equal(statSync(log).mtimeMs, m);
+});
+
+test('opencode turn end keeps a closed log closed and never stamps a log the session only read', () => {
+  const bank = tmp(), repo = mkrepo('ocst2'), dir = join(bank, 'work/ocst2/log'), bin = tmp(), sid = 'ses_123456789012stampst2';
+  const mine = join(dir, '2026-11-14-0900-mine.md'), theirs = join(dir, '2026-11-14-0901-theirs.md');
+  put(bank, 'work/ocst2/log/2026-11-14-0900-mine.md', '---\nclosed: 2026-11-14T09:30:00.000Z\n---\n# mine closed log\n\nDone:\n- x\n');
+  put(bank, 'work/ocst2/log/2026-11-14-0901-theirs.md', '---\nsession: ses_other00000000000000a\n---\n# another session heading line\n\nDone:\n- y\n');
+  const closedAt = Date.parse('2026-11-14T09:30:00.000Z');
+  utimesSync(mine, closedAt / 1000, closedAt / 1000);
+  const json = { messages: [{ type: 'user', text: 'x', time: { created: 1000 } }, { type: 'assistant', content: [
+    { type: 'tool', id: 'w1', name: 'write', time: { created: 1100, completed: 1200 }, state: { status: 'completed', input: { path: mine } } },
+    { type: 'tool', id: 'b1', name: 'bash', time: { created: 1300, completed: 1400 }, state: { status: 'completed', input: { command: 'grep -rn "# another session heading line" .' } } }] }] };
+  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(json)}\nEOF\n`, { mode: 0o755 });
+  spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, PATH: `${bin}:${process.env.PATH}` }, cwd: tmp(), input: JSON.stringify({ session_id: sid, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' }), encoding: 'utf8' });
+  assert.match(readFileSync(mine, 'utf8'), new RegExp(`^session: ${sid}$`, 'm'));
+  assert.equal(statSync(mine).mtimeMs, closedAt, 'stamping a closed log keeps its mtime so it stays closed');
+  assert.match(readFileSync(theirs, 'utf8'), /^session: ses_other00000000000000a$/m, 'a log the session only read keeps its own session');
 });

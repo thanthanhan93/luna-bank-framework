@@ -417,7 +417,7 @@ Writes to bank-memory:
 
 Needs from adapters and hooks:
 - A session-start call of `bank curate-bg --quiet` in each CLI (step 1).
-- Stubs written by `log-stub` with `session:`, `cwd:`, `transcript:` and `closed:` at session end, and `closed:` stamped on the session's logs (`bin/feature/log-stub.mjs:221-226`); freshness and pairing depend on them.
+- Stubs written by `log-stub` with `session:`, `cwd:`, `transcript:` and `closed:` at session end, `session:` and `cwd:` stamped on the session's logs at every run, and `closed:` stamped on them at session end (`bin/feature/log-stub.mjs:221-231`); freshness and pairing depend on them.
 
 ## Reference
 
