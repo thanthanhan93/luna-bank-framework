@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { tmp } from '../testkit.mjs';
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { DISPATCH_TIMEOUT_MS, firstError, withDeadline } from './guard-limits.mjs';
+import { DISPATCH_TIMEOUT_MS, unclaimed, claim, withDeadline } from './guard-limits.mjs';
 
 const withEnv = (vars, fn) => {
   const old = {};
@@ -17,16 +17,19 @@ test('DISPATCH_TIMEOUT_MS: default 4000 (below the adapter 5000), env BANK_GUARD
   for (const junk of ['x', '0', '-2', '2.5', '']) assert.equal(withEnv({ BANK_GUARD_DISPATCH_TIMEOUT_MS: junk }, DISPATCH_TIMEOUT_MS), 4000, junk);
 });
 
-test('firstError: true once per session and guard, then false', () => {
+test('unclaimed and claim: a notice stays unclaimed until claimed, per session and key', () => {
   const dir = tmp();
+  const once = (s, g) => { const u = unclaimed(s, g); claim(s, g); return u; };
   withEnv({ TMPDIR: dir }, () => {
-    assert.equal(firstError('s', 'g'), true);
-    assert.equal(firstError('s', 'g'), false);
-    assert.equal(firstError('s', 'h'), true);
-    assert.equal(firstError('t', 'g'), true);
+    assert.equal(unclaimed('s', 'g'), true);
+    assert.equal(unclaimed('s', 'g'), true);
+    assert.equal(once('s', 'g'), true);
+    assert.equal(once('s', 'g'), false);
+    assert.equal(once('s', 'h'), true);
+    assert.equal(once('t', 'g'), true);
     const before = readdirSync(dir).length;
-    for (const [s, g] of [['', 'g'], [undefined, 'g'], ['///', 'g'], ['s', ''], ['s', undefined], ['s', '///']]) assert.equal(firstError(s, g), false, `${s}/${g}`);
-    assert.equal(firstError('../x y', 'é/g'), true);
+    for (const [s, g] of [['', 'g'], [undefined, 'g'], ['///', 'g'], ['s', ''], ['s', undefined], ['s', '///']]) assert.equal(once(s, g), false, `${s}/${g}`);
+    assert.equal(once('../x y', 'é/g'), true);
     const names = readdirSync(dir);
     assert.equal(names.length, before + 1);
     for (const n of names) assert.match(n, /^[A-Za-z0-9_-]+$/);
