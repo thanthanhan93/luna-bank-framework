@@ -18,8 +18,8 @@ import { isStub } from '../entity/stub.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
 import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
-import { readGuards } from '../entity/guard.mjs';
-import { guardProblems } from '../entity/guard-lint.mjs';
+import { readGuards, guardFoldersWithoutDecl } from '../entity/guard.mjs';
+import { guardProblems, folderProblems } from '../entity/guard-lint.mjs';
 import { runFixtures } from './guard-check.mjs';
 import { LAYERS, CONTEXT_LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
 import { offSet } from '../entity/context-switch.mjs';
@@ -165,6 +165,7 @@ export function checkData(allScopes = false) {
     const r = guardProblems(`guards/${g.scope}/${g.id}`, g.fm, g.body, g.hasCheck);
     bad.push(...r.bad); warn.push(...r.warn.map(w => `warn: ${w}`));
   }
+  bad.push(...folderProblems(readGuards(BANK), guardFoldersWithoutDecl(BANK), skillScopes));
   warn.push(...dispatcherAbsence(BANK, guardsInScope(), projects).map(w => `warn: ${w}`));
   const cd = cfg('paths.claude_config_dir') || join(homedir(), '.claude');
   warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));
@@ -270,7 +271,7 @@ export function check() {
 // `bank check` only: reruns each in-scope check.mjs guard's fixtures after the sync lint; checkData() stays sync and fixture-free for setup, serve and curate commit.
 export async function checkWithFixtures() {
   const d = checkData();
-  for (const g of guardsInScope().filter(g => g.hasCheck)) {
+  for (const g of guardsInScope()) {
     const r = await runFixtures(g);
     if (!r.pass) d.bad.push(`guards/${g.scope}/${g.id}: fixtures failed: ${r.failed.join(', ')}`);
   }

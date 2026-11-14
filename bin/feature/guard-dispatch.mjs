@@ -63,7 +63,7 @@ async function step(x, g, decide, timeoutMs) {
       } catch (e) { env = {}; dlog(g.id, `state-dir: ${e?.message ?? e}`); }
     }
     const d = await decide(g, x.event, { timeoutMs, env });
-    if (d.error) return fail(x, g, 'check');
+    if (d.error) return fail(x, g, `check: ${d.error}`);
     if (!d.fire) return null;
     return fireOf(g, d, effect);
   } catch (e) { return fail(x, g, 'crash', false, e); }

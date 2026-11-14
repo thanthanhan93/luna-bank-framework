@@ -79,7 +79,7 @@ T('dispatch: a check.mjs that throws is an error record and does not stop other 
   addGuard(bank, 'bad', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => { throw new Error(\'boom\') }');
   addGuard(bank, 'no-rm', BLOCK);
   const r = await go(bank);
-  assert.ok(kinds(bank).includes('bad:error:check'));
+  assert.ok(kinds(bank).some(k => k.startsWith('bad:error:check')));
   assert.ok(denied(r.reply));
 });
 
@@ -90,7 +90,7 @@ T('dispatch: a check.mjs that never settles ends as an error record before the d
   const r = await go(bank);
   assert.ok(denied(r.reply));
   const k = kinds(bank);
-  assert.ok(k.includes('bad:error:check'));
+  assert.ok(k.some(x => x.startsWith('bad:error:check')));
   assert.ok(!k.includes('-:dispatcher:timeout'));
 }, { BANK_GUARD_DISPATCH_TIMEOUT_MS: '1000' });
 
@@ -192,7 +192,7 @@ T('dispatch: the first error per guard and session also returns a systemMessage,
   assert.match(r1.reply.systemMessage, /bad/);
   assert.doesNotMatch(r1.reply.systemMessage, /\n/);
   assert.equal((await go(bank)).reply, null);
-  assert.equal(kinds(bank).filter(k => k === 'bad:error:check').length, 2);
+  assert.equal(kinds(bank).filter(k => k.startsWith('bad:error:check')).length, 2);
   const r3 = await go(bank, { event: { session_id: 'sess-bbbb2222' } });
   assert.match(r3.reply.systemMessage, /bad/);
 });
@@ -269,6 +269,14 @@ T('dispatch: a check.mjs that throws logs a bank guard stderr line and keeps rep
   assert.ok(err.length >= 1);
   for (const line of err) assert.match(line, /^bank guard: /);
   assert.ok(err.some(l => l.includes('bad') && l.includes('check')), err.join('\n'));
+});
+
+T('dispatch: a failed check records the error kind in the signal detail and the user notice', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'bad', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => "nope"');
+  const r = await go(bank);
+  assert.deepEqual(kinds(bank).filter(k => k.startsWith('bad:error')), ['bad:error:check: bad-return']);
+  assert.match(r.reply.systemMessage, /guard bad: check: bad-return/);
 });
 
 T('dispatch: a stale turn-end call is skipped even when a guard declares turn-end', async () => {
