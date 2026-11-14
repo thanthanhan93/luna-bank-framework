@@ -171,6 +171,20 @@ test('prep: closed log within tolerance skips the 45m wait, edited >5s after clo
   assert.deepEqual(u.noise, []);
 });
 
+test('prep: all logs of a live session are held', () => {
+  const b = mkbank(), L = 'work/p/log/', tr = join(tmp(), 'live.jsonl'), sid = 'live1234-session';
+  writeFileSync(tr, '{"type":"user","message":{"content":"hi"}}\n');
+  put(b, L + '2026-01-01-0100-a.md', LOG(sid));
+  put(b, L + '2026-01-01-0200-b.md', LOG(sid));
+  put(b, L + '2026-01-01-0300-stub-live1234.md', `session: ${sid}\ntranscript: ${tr}\nsignals:\n- work\n`);
+  put(b, L + '2026-01-01-0400-other.md', LOG('other-session'));
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0400-other.md']);
+  assert.deepEqual(u.noise, []);
+});
+
 test('prep: stub with closed skips the live-transcript wait', () => {
   const b = mkbank(), L = 'work/p/log/', mt = Math.floor(Date.now() / 1000) - 10 * 60, tr = join(tmp(), 'live.jsonl');
   writeFileSync(tr, '{"type":"user","message":{"content":"hi"}}\n'); utimesSync(tr, mt, mt);
@@ -207,7 +221,7 @@ test('prep --skip-session: matching old log and stub leave units; commit does no
   assert.doesNotMatch(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /skipsess/);
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 'signals', keep: false, ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B)], [C]: [c(C)] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [], [B]: [], [C]: [c(C, { line: 13 })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.equal(run(b, 'curate', 'verify', '--run', id).status, 0);
   const cm = run(b, 'curate', 'commit', '--run', id); assert.equal(cm.status, 0, cm.stderr + cm.stdout);

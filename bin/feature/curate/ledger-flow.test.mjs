@@ -24,8 +24,8 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({
     [A]: [c(A), c(A, { line: 5, label: 'lesson', scope: 'p' })],
-    [B]: [c(B, { section: 'signals', keep: false })],
-    [C]: [c(C, { label: 'lesson', scope: 'global' })],
+    [B]: [],
+    [C]: [c(C, { line: 13, section: 'signals', keep: false }), c(C, { label: 'lesson', scope: 'global' })],
   }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
   const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));

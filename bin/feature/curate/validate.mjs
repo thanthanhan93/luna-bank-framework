@@ -21,6 +21,7 @@ export function validate(R, ctx) {
       lines: nl(u.log),
       stub: u.stub || null,
       ...(u.stub ? { stubLines: nl(u.stub) } : {}),
+      ...((u.stub || u.orphan) ? { stubText: load2(join(BANK, 'work', R.project, 'log', u.stub || u.log)), orphan: !!u.orphan } : {}),
     }));
     const f = join(R.dir, `batch-${k}.json`);
     const e = [];

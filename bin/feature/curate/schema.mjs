@@ -3,6 +3,7 @@ import { one } from '../../infra/util.mjs';
 import { DATE_RE } from '../../infra/time.mjs';
 import { SKIP_REASONS } from '../../entity/ledger.mjs';
 import { isProjectName } from '../../entity/project.mjs';
+import { sliceSections } from './sections.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
@@ -29,9 +30,11 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       if (!LABELS.includes(c.label)) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
       if (typeof c.section !== 'string' || !c.section.trim()) bad('empty or non-string section');
       if (typeof c.keep !== 'boolean') bad('keep must be a boolean');
-      if (c.keep === false && c.section !== 'signals') bad('keep false is only allowed for signals');
       if (c.quote != null && typeof c.quote !== 'string') bad('quote must be a string');
-      const fromStub = c.log != null && u.stub && c.log === u.stub, max = fromStub ? u.stubLines : u.lines, clog = fromStub ? u.stub : u.log;
+      const fromStub = (c.log != null && u.stub && c.log === u.stub) || (u.orphan && (c.log == null || c.log === u.log));
+      const max = fromStub && !u.orphan ? u.stubLines : u.lines, clog = fromStub && !u.orphan ? u.stub : u.log;
+      const section = typeof c.section === 'string' ? c.section.trim().replace(/:$/, '').toLowerCase() : '';
+      if (c.keep === false && !(fromStub && section === 'signals' && sliceSections(u.stubText || '', ['signals']).some(x => x.line === c.line))) bad('keep false is only allowed for stub signals');
       if (c.log != null && c.log !== u.log && !fromStub) return bad(`log '${c.log}' is not this unit's log or stub`);
       const lineOk = Number.isInteger(c.line) && c.line >= 1 && c.line <= max;
       if (!lineOk) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${max}`);

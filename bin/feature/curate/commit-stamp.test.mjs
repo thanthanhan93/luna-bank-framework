@@ -190,7 +190,7 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
 test('commit: outcome none and approved rules line', () => {
   const x = flow(), { b, id, d, A, B, C } = x;
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { label: 'lesson', scope: 'global' })], [C]: [c(C, { section: 'signals', keep: false })] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { label: 'lesson', scope: 'global' })], [C]: [c(C, { line: 13, section: 'signals', keep: false })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
