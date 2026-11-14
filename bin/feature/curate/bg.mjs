@@ -3,16 +3,16 @@ import { spawn } from 'node:child_process';
 import { openSync, closeSync, existsSync, rmSync, mkdirSync, accessSync, constants } from 'node:fs';
 import { join, delimiter } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
-import { cfg, DAY_MS } from '../../infra/config.mjs';
+import { cfg } from '../../infra/config.mjs';
 import { dirs } from '../../infra/fs.mjs';
 import { releaseLock, lockToken, takeLock } from '../../infra/lock.mjs';
 import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
 import { curateDir, BG_SKIP_FILE, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { CURATE_AT, settledLogDates } from '../../entity/log-list.mjs';
-import { STATES, openRuns, readyRuns, recentFailure, pruneRuns, spentWithin, infraBreaker } from '../../entity/run-state.mjs';
+import { STATES, openRuns, readyRuns, recentFailure, pruneRuns, infraBreaker } from '../../entity/run-state.mjs';
 
 
-export const GATE_SKIP_NOTICE = ['no-claude', 'no-key', 'no-router', 'budget', 'breaker']; // reasons the user must see
+export const GATE_SKIP_NOTICE = ['no-claude', 'no-key', 'no-router', 'breaker']; // reasons the user must see
 
 const onPath = name => (process.env.PATH || '').split(delimiter).some(d => { try { accessSync(join(d, name), constants.X_OK); return true; } catch { return false; } });
 // Any HTTP response counts as answering; a network error or the cap counts as no router.
@@ -42,7 +42,6 @@ export async function gate({ project, cacheDir, now = Date.now(), which = onPath
   const open = openRuns(cacheDir, now);
   if (open.some(r => r.state === STATES.running)) return { ok: false, reason: 'running' };
   if (infraBreaker(cacheDir)) return { ok: false, reason: 'breaker' };
-  if (spentWithin(cacheDir, DAY_MS, now) >= cfg('windows.curate_daily_cents', env) / 100) return { ok: false, reason: 'budget' };
   const ready = readyRuns(cacheDir, now);
   if (ready.length > 0) return { ok: false, reason: 'unreviewed', ready: ready.length };
   const picked = pick(project, cacheDir, now, open);

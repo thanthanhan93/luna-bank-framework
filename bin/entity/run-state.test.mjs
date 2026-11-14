@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { writeJson } from '../infra/util.mjs';
-import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX, failClass, appendRunEnd, readRunEnds, spentWithin, infraBreaker } from './run-state.mjs';
+import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX, failClass, appendRunEnd, readRunEnds, infraBreaker } from './run-state.mjs';
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
@@ -19,7 +19,7 @@ const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {
 
 test('constants: states have no expired; windows match the plan', () => {
   assert.deepEqual(Object.keys(STATES), ['running', 'ready', 'failed', 'reviewed']);
-  assert.equal(RUN_STALE_MS, 2 * H);
+  assert.equal(RUN_STALE_MS, 3 * H);
   assert.equal(FAILED_COOLDOWN_MS, 6 * H);
   assert.equal(PRUNE_AFTER_MS, 30 * D);
   assert.equal(ERROR_MAX, 300);
@@ -38,7 +38,7 @@ test('runState: ready, reviewed; a ready run 40 days old is still ready', () => 
 
 test('runState: running past RUN_STALE_MS is failed; fresh running stays running; failed is failed', () => {
   const c = tmp(), now = Date.now();
-  assert.equal(runState(mkrun(c, 'r1', { status: { state: 'running', at: now - 3 * H } }), now), 'failed');
+  assert.equal(runState(mkrun(c, 'r1', { status: { state: 'running', at: now - 4 * H } }), now), 'failed');
   assert.equal(runState(mkrun(c, 'r2', { status: { state: 'running', at: now - H } }), now), 'running');
   assert.equal(runState(mkrun(c, 'r3', { status: { state: 'failed', step: 'extract', at: now } }), now), 'failed');
 });
@@ -63,7 +63,7 @@ test('openRuns: only running/ready runs with units.json; a 40-day-old ready run 
   mkrun(c, 'old-rdy', { status: { state: 'ready', at: now - 40 * D } });
   mkrun(c, 'bad', { status: { state: 'failed', at: now } });
   mkrun(c, 'rev', { status: { state: 'ready', at: now }, committed: true });
-  mkrun(c, 'old', { status: { state: 'running', at: now - 3 * H } });
+  mkrun(c, 'old', { status: { state: 'running', at: now - 4 * H } });
   mkrun(c, 'leg');
   mkrun(c, 'nou', { status: { state: 'running', at: now }, units: false });
   const got = openRuns(c, now).sort((a, b) => a.run.localeCompare(b.run));
@@ -85,7 +85,7 @@ test('recentFailure: newest failure of the project inside the cooldown; boundary
   mkrun(c, 'r', { project: 'other', status: { state: 'failed', step: 'x', at: now - H } });
   assert.equal(recentFailure(c, 'p', now), null);
   c = tmp();
-  mkrun(c, 'r', { status: { state: 'running', manual: true, at: now - 3 * H } });
+  mkrun(c, 'r', { status: { state: 'running', manual: true, at: now - 4 * H } });
   assert.equal(recentFailure(c, 'p', now), null);
   assert.equal(recentFailure(join(tmp(), 'missing'), 'p', now), null);
 });
@@ -223,8 +223,8 @@ test('failClass: infra reasons, timeout, everything else content; writeStatus st
   assert.equal(readStatus(d).class, undefined);
 });
 
-test('run ledger: append and read, bad line skipped, spentWithin sums the window, infraBreaker needs 2 newest infra failures', () => {
-  const c = tmp(), now = Date.now();
+test('run ledger: append and read, bad line skipped, infraBreaker needs 2 newest infra failures', () => {
+  const c = tmp();
   assert.deepEqual(readRunEnds(c), []);
   assert.equal(infraBreaker(c), false);
   appendRunEnd(c, { run: 'a', state: 'failed', class: 'infra', costUsd: 0.5 });
@@ -232,8 +232,6 @@ test('run ledger: append and read, bad line skipped, spentWithin sums the window
   writeFileSync(join(c, 'runs.jsonl'), 'not json\n', { flag: 'a' });
   appendRunEnd(c, { run: 'b', state: 'failed', class: 'infra', costUsd: 1 });
   assert.equal(readRunEnds(c).length, 2);
-  assert.equal(spentWithin(c, D, now + 1000), 1.5);
-  assert.equal(spentWithin(c, D, now + 2 * D), 0);
   assert.equal(infraBreaker(c), true);
   appendRunEnd(c, { run: 'c', state: 'ready', costUsd: 2 });
   assert.equal(infraBreaker(c), false);
