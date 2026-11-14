@@ -26,9 +26,9 @@ test('commit: resolved logs and stubs moved to archive; exact bytes preserved wi
 
 test('commit: logs with varied frontmatter formatting are moved to archive with bytes preserved', () => {
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', body = 'Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n';
-  const textA = `---\nsession: sess-a1   \n\n---\nDone:\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n`;
-  const textB = `---\n\n---\n${body}`;
-  const { b, id, d } = flow(b => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); });
+  const textA = `---\nsession: sess-a1   \n\n---\n${body}`;
+  const textB = `---\n---\n${body}`;
+  const { b, id, d } = flow(b => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); }, { [A]: 10, [B]: 8 });
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); const r = commitC(b, id); assert.equal(r.status, 0, r.stderr + r.stdout);
   for (const f of [A, B]) {
