@@ -310,7 +310,7 @@ Failures shared by every step:
 | session id | not `[\w-]{8,}` or no source applies | returns, no stub | `log-stub.mjs:212-214` | none |
 | transcript | read ok but no user text | returns, no stub | `log-stub.mjs:219` | none |
 | Claude Code transcript | unreadable | the read gives no records, so no user text | `bin/source/claude.mjs:6,60-62`, `log-stub.mjs:219` | no stub; the session is not recorded |
-| opencode export, pi transcript | unreadable, export fails | pointer-only stub (records `null`) | `bin/source/opencode.mjs:17`, `bin/source/pi.mjs:17`, `log-stub.mjs:218-219` | curate reads the pointer |
+| opencode export, pi transcript | unreadable, export fails | pointer-only stub (records `null`) | `bin/source/opencode.mjs:17`, `bin/source/pi.mjs:17`, `log-stub.mjs:218-219` | an unpaired stub is noise for curate |
 | any `log-stub` error | exception | stderr `bank: log-stub:`, exit 0 | `bin/cmd/log-stub.mjs:7` | no stub this run; the next run or the sweep writes it |
 | Claude Code process | killed | `SessionEnd` never runs | host | the sweep closes it later (step 3) |
 | Claude Code hook | over 10 s | host cancels the command | `hooks.json:66` | `sync --bg` may not start; the next session end syncs |

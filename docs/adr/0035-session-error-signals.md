@@ -57,3 +57,5 @@ Error classes in an agent session (used below):
 - **Curate reads a flattened transcript per session (subagent):** about 10k tokens per session, transcripts expire after 30 days; revisit for class 8 if logs keep missing user corrections.
 - **`Findings:` as a required heading:** overlaps `Facts` (durable) and `Done` (what the session produced); stays a free heading for research sessions.
 - **`bank check` lint on log headings:** the template may be enough; add the lint if the next curate still finds logs without the five headings.
+
+**Status amendment (2026-11-14, branch curate-drop-stub-signals):** curate no longer reads stub `signals:` lines; across 53 past runs only 13 of 295 notes came only from stub claims, all trivial duplicates of tool behaviour, and 0 rules or skills. The stub still serves curate for liveness, pairing with logs and archive.

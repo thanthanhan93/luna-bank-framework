@@ -230,3 +230,14 @@ test('curate-inputs: index includes every fact scope and global without collapsi
   for (const summary of ['Run scope fact', 'Other scope fact', 'Global fact', 'extra 119']) assert.ok(index.includes(summary), summary);
   assert.equal(index.split('Other scope fact').length - 1, 1);
 });
+
+test('curate-inputs: index.txt rows carry the full summary, collapsed to one line, not clipped at 80', async () => {
+  const long = 'a summary well over the eighty character session INDEX width that the curate roles must still read in full';
+  put(b, 'knowledge/p/long-note.md', KN(long));
+  const dir = join(b, '.cache', 'curate', '20260101-120001-p');
+  mkdirSync(dir, { recursive: true });
+  assert.equal(await curateInputs({ run: '20260101-120001-p', dir, project: 'p' }, {}, emptyHome()), 0);
+  const index = readFileSync(join(dir, 'index.txt'), 'utf8');
+  assert.ok(index.includes(`- long-note: ${long}`), index);
+  assert.ok(!index.includes('…'), 'no clipped row');
+});

@@ -13,12 +13,12 @@ test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () =
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /^run \d{8}-\d{6}-p p: 3 units in 1 batches, 1 noise, dir /m);
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
-  assert.deepEqual(u.units, [{ log: '2026-01-01-0100-a.md', stub: '2026-01-01-0101-stub-aaaa1111.md' }, { log: '2026-01-01-0200-b.md', stub: null }, { log: '2026-01-01-0300-stub-cccc3333.md', stub: null, orphan: true }]);
+  assert.deepEqual(u.units, [{ log: '2026-01-01-0100-a.md', stub: '2026-01-01-0101-stub-aaaa1111.md' }, { log: '2026-01-01-0200-b.md', stub: null }, { log: '2026-01-01-0300-c.md', stub: null }]);
   assert.deepEqual(u.noise, ['2026-01-01-0400-stub-dddd4444.md']);
   assert.equal(u.batch, null); assert.equal(u.budget, 40000); assert.equal(u.project, 'p');
   const pr = readFileSync(join(d, 'batch-1.prompt.md'), 'utf8');
   assert.match(pr, /=== UNIT 2026-01-01-0100-a\.md ===\n--- log 2026-01-01-0100-a\.md \(line-numbered\) ---\n6: Failures:\n7: Lessons:\n8: Facts:\n9: - a fact\n/);
-  assert.match(pr, /--- stub 2026-01-01-0101-stub-aaaa1111\.md \(line-numbered\) ---\n/);
+  assert.doesNotMatch(pr, /--- stub|signals:/);
   assert.doesNotMatch(pr, /0500-done|0600-fresh|dddd4444/);
   assert.ok(Number.isFinite(u.started) && u.started <= Date.now()); assert.ok(!existsSync(join(d, 'baseline.txt')) && !existsSync(join(d, 'baseline-hash.json')));
   assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), '*\n');
@@ -35,17 +35,17 @@ test('prep: units.json records startCommit = bank HEAD', () => {
   assert.equal(u.startCommit, g(b, 'rev-parse', 'HEAD').trim());
 });
 
-test('prep: unit whose extract sections slice blank routes to noise (signals-less stub, sectionless log)', () => {
+test('prep: unit whose extract sections slice blank routes to noise (orphan stub, sectionless log)', () => {
   const b = mkbank(), L = 'work/p/log/';
   const S = '2026-01-01-0100-stub-nosig1234.md', A = '2026-01-01-0200-a.md';
-  // orphan stub with user turns (not stubNoise) but no `signals:` heading: slices to blank
+  // orphan stub with user turns: nothing to extract, so noise
   put(b, L + S, '# Log stub (SessionEnd): session left no log\n\nsession: nosig1234\ntranscript: /tmp/x.jsonl\nuser turns: 3\ntool uses: 2\nuser:\n- L1: hello\n');
   // log with none of Lessons/Failures/Facts: slices to blank
   put(b, L + A, '---\nsession: sess-a9\n---\nDone:\n- stuff\nOpen:\n- next\n');
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
   assert.deepEqual(u.units, []);
-  assert.deepEqual(u.noise, [A, S]);
+  assert.deepEqual(u.noise, [S, A]);
   assert.match(r.stdout, /0 units in 0 batches, 2 noise/);
 });
 
@@ -77,15 +77,19 @@ test('prep: log with one real fact line among `- none` sections stays a unit', (
   assert.match(r.stdout, /1 units in 1 batches, 0 noise/);
 });
 
-test('prep: 1-turn stub with tool uses or bank writes is a unit, not noise', () => {
-  const b = mkbank(), L = 'work/p/log/';
-  put(b, L + '2026-01-01-0100-stub-eeee5555.md', stub('eeee5555', 1, 32) + 'signals:\n- deployed to staging\n');
-  put(b, L + '2026-01-01-0200-stub-ffff6666.md', stub('ffff6666', 1, 0) + 'bank writes:\n- knowledge/p/x.md\nsignals:\n- wrote a note\n');
-  put(b, L + '2026-01-01-0300-stub-gggg7777.md', stub('gggg7777', 1, 0));
+test('prep: an orphan stub with signals is noise, sent to no extractor; a paired stub rides with its log and the unit text holds no stub block', () => {
+  const b = mkbank(), L = 'work/p/log/', O = '2026-01-01-0100-stub-eeee5555.md', P = '2026-01-01-0300-stub-aaaa1111.md';
+  put(b, L + O, stub('eeee5555', 1, 32) + 'signals:\n- deployed to staging\n');
+  put(b, L + '2026-01-01-0200-a.md', LOG('sess-a1'));
+  put(b, L + P, stub('sess-a1') + 'signals:\n- tool errors: 1\n');
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
-  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0100-stub-eeee5555.md', '2026-01-01-0200-stub-ffff6666.md']);
-  assert.deepEqual(u.noise, ['2026-01-01-0300-stub-gggg7777.md']);
+  const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [{ log: '2026-01-01-0200-a.md', stub: P }]);
+  assert.deepEqual(u.noise, [O]);
+  const text = readFileSync(join(d, 'batch-1.prompt.md'), 'utf8');
+  assert.doesNotMatch(text, /--- stub|signals|deployed to staging|tool errors|eeee5555/);
+  assert.match(text, /=== UNIT 2026-01-01-0200-a\.md ===\n--- log /);
 });
 
 test('prep: --batch splits, empty project prints nothing to curate, bad batch exits 2', () => {
@@ -95,7 +99,7 @@ test('prep: --batch splits, empty project prints nothing to curate, bad batch ex
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--batch', '0').status, 2);
 });
 
-const A0 = '2026-01-01-0100-a.md', B0 = '2026-01-01-0200-b.md', C0 = '2026-01-01-0300-stub-cccc3333.md';
+const A0 = '2026-01-01-0100-a.md', B0 = '2026-01-01-0200-b.md', C0 = '2026-01-01-0300-c.md';
 const batchText = (d, k) => readFileSync(join(d, `batch-${k}.prompt.md`), 'utf8');
 
 test('prep --budget: packs units in time order, splits when the next unit would exceed the budget', () => {
@@ -109,7 +113,7 @@ test('prep --budget: packs units in time order, splits when the next unit would 
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   assert.equal(u.budget, len[0] + len[1]); assert.equal(u.batch, null);
   const b1 = batchText(d, 1), b2 = batchText(d, 2);
-  assert.match(b1, new RegExp(`=== UNIT ${A0}`)); assert.match(b1, new RegExp(`=== UNIT ${B0}`)); assert.doesNotMatch(b1, /cccc3333/);
+  assert.match(b1, new RegExp(`=== UNIT ${A0}`)); assert.match(b1, new RegExp(`=== UNIT ${B0}`)); assert.doesNotMatch(b1, /0300-c/);
   assert.match(b2, new RegExp(`=== UNIT ${C0}`)); assert.doesNotMatch(b2, /0100-a|0200-b/);
 });
 
@@ -220,9 +224,9 @@ test('prep --skip-session: matching old log and stub leave units; commit does no
   assert.ok(u.units.some(x => x.log === '2026-01-01-0200-b.md') && u.units.some(x => x.log === '2026-01-01-0100-a.md'));
   assert.ok(!('files' in u));
   assert.doesNotMatch(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /skipsess/);
-  const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 'signals', keep: false, ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { line: 9, scope: 'ghost', section: 's', keep: true })], [B]: [c(B, { line: 9, scope: 'ghost', section: 's', keep: true })], [C]: [c(C, { line: 13 })] }));
+  const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 9, scope: 'ghost' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.equal(run(b, 'curate', 'verify', '--run', id).status, 0);
   const cm = run(b, 'curate', 'commit', '--run', id); assert.equal(cm.status, 0, cm.stderr + cm.stdout);
@@ -256,12 +260,12 @@ test('prep --latest: keeps the newest N units, older stay uncurated, bad value e
   const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', '2'); assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /2 units in 1 batches, 1 noise/);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md', '2026-01-01-0300-stub-cccc3333.md']);
+  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md', '2026-01-01-0300-c.md']);
   assert.match(run(prepBank(), 'curate', 'prep', '--project', 'p', '--latest', '9').stdout, /3 units/);
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--latest', 'x').status, 2);
 });
 
-test('prep --latest: orphan stubs keep time order, newest N by name kept (older orphan dropped, not paired log)', () => {
+test('prep --latest: orphan stubs are noise, never counted toward the newest N', () => {
   const b = mkbank(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0050-stub-eeee5555.md', stub('sess-e5') + 'signals:\n- old orphan work\n');  // orphan, oldest
   put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
@@ -269,9 +273,10 @@ test('prep --latest: orphan stubs keep time order, newest N by name kept (older 
   put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
   put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3') + 'signals:\n- new orphan work\n');  // orphan, newest
   g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
-  const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', '2'); assert.equal(r.status, 0, r.stderr);
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', '1'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md', '2026-01-01-0300-stub-cccc3333.md']);
+  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md']);
+  assert.deepEqual(u.noise, ['2026-01-01-0050-stub-eeee5555.md', '2026-01-01-0300-stub-cccc3333.md']);
 });
 
 test('prep --one-batch: keeps only the oldest units that fit one budget, later ones stay uncurated; without it the bank splits', () => {
@@ -305,10 +310,10 @@ test('prep --one-batch --json: prints {run, dir, units, batches: 1} with kept co
   assert.doesNotMatch(r.stdout, /left for a later run/);
 });
 
-test('stubNoise: old-format stub without user turns is a unit, not noise', () => {
+test('prep: an orphan old-format stub (no user turns counter) is noise, not a unit', () => {
   const b = mkbank(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0300-stub-eeee5555.md', '# Log stub (SessionEnd): session left no log\n\nsession: sess-e5\ntranscript: /tmp/x.jsonl\nuser:\n- L1: hi\nsignals:\n- ran checks\n');
-  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.match(r.stdout, /1 units in 1 batches, 0 noise/);
+  const r = run(b, 'curate', 'prep', '--project', 'p'); assert.match(r.stdout, /0 units in 0 batches, 1 noise/);
 });
 
 test('signals: old-format and new-format stubs both read as signals, not noise', () => {
@@ -322,7 +327,7 @@ test('signals: old-format and new-format stubs both read as signals, not noise',
   }
 });
 
-test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and inline log', async () => {
+test('unitText: slices the log to EXTRACT_SECTIONS, adds no stub block, handles inline log', async () => {
   const { unitText } = await import('./sections.mjs');
   const logWithAll = [
     '---',
@@ -339,28 +344,14 @@ test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and in
     'Open:',
     '- open item D',
   ].join('\n');
-  const pairedStub = [
-    '# Log stub (SessionEnd): session left no log',
-    '',
-    'session: sess-1',
-    'user turns: 2',
-    'user:',
-    '- L1: hello',
-    'bank writes:',
-    '- knowledge/p/x.md',
-    'signals:',
-    '- ran tests',
-    '- fixed bug',
-  ].join('\n');
-
   const uPaired = { log: '2026-01-01-0100-log.md', stub: '2026-01-01-0101-stub.md' };
-  const textPaired = unitText(uPaired, logWithAll, pairedStub);
+  const textPaired = unitText(uPaired, logWithAll);
 
-  // Contains Lessons/Failures/Facts and signals with original 1-based line numbers
+  // Contains Lessons/Failures/Facts with original 1-based line numbers
   assert.match(textPaired, /^=== UNIT 2026-01-01-0100-log\.md ===\n/);
   assert.match(textPaired, /--- log 2026-01-01-0100-log\.md \(line-numbered\) ---\n/);
   assert.match(textPaired, /\n6: Failures:\n7: - failed step A\n8: Lessons:\n9: - learned thing B\n10: Facts:\n11: - fact C\n/);
-  assert.match(textPaired, /--- stub 2026-01-01-0101-stub\.md \(line-numbered\) ---\n9: signals:\n10: - ran tests\n11: - fixed bug\n$/);
+  assert.doesNotMatch(textPaired, /--- stub|signals|ran tests|fixed bug/);
 
   // Contains no Done:, Open:, frontmatter, user:, or bank writes:
   assert.doesNotMatch(textPaired, /Done:/);
@@ -373,18 +364,6 @@ test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and in
   assert.doesNotMatch(textPaired, /hello/);
   assert.doesNotMatch(textPaired, /bank writes:/);
 
-  // Orphan unit: u.orphan === true, stub text passed as logText, u.stub null -> sliced with EXTRACT_SECTIONS.stub
-  const uOrphan = { log: '2026-01-01-0200-stub-orphan.md', stub: null, orphan: true };
-  const textOrphan = unitText(uOrphan, pairedStub, '');
-  assert.equal(
-    textOrphan,
-    '=== UNIT 2026-01-01-0200-stub-orphan.md ===\n' +
-    '--- log 2026-01-01-0200-stub-orphan.md (line-numbered) ---\n' +
-    '9: signals:\n' +
-    '10: - ran tests\n' +
-    '11: - fixed bug\n'
-  );
-
   // Inline-style log: Done: x, Failures: none, Lessons: + bullet
   const inlineLog = [
     'Done: x',
@@ -393,7 +372,7 @@ test('unitText: EXTRACT_SECTIONS slices log and stub, handles orphan stub and in
     '- lesson 1',
   ].join('\n');
   const uInline = { log: '2026-01-01-0300-inline.md', stub: null };
-  const textInline = unitText(uInline, inlineLog, '');
+  const textInline = unitText(uInline, inlineLog);
   assert.equal(
     textInline,
     '=== UNIT 2026-01-01-0300-inline.md ===\n' +
@@ -476,7 +455,7 @@ test('prep --stage: nothing to curate writes no run and no status', () => {
   assert.equal(runsOf(b).length, 0);
 });
 
-test('prep assigns one stub to the first session log across batches', () => {
+test('prep pairs one stub with the first session log across batches; no batch text carries the stub', () => {
   const b = mkbank(), L = 'work/p/log/', A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', S = '2026-01-01-0300-stub-aaaa1111.md';
   put(b, L + A, '---\nsession: aaaa1111\n---\nFacts:\n- first\n');
   put(b, L + B, '---\nsession: aaaa1111\n---\nFacts:\n- second\n');
@@ -486,8 +465,7 @@ test('prep assigns one stub to the first session log across batches', () => {
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   assert.deepEqual(u.units, [{ log: A, stub: S }, { log: B, stub: null }]);
   assert.deepEqual(u.noise, []);
-  assert.match(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /signals:/);
-  assert.doesNotMatch(readFileSync(join(d, 'batch-2.prompt.md'), 'utf8'), /signals:/);
+  for (const k of [1, 2]) assert.doesNotMatch(readFileSync(join(d, `batch-${k}.prompt.md`), 'utf8'), /signals:|--- stub/);
 });
 
 test('prep --skip-session given twice exits 2 and says so, never keeps only the last', () => {

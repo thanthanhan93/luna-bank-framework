@@ -13,8 +13,8 @@ import { put, mkrepo, mkbank, SCRIPT } from '../../testkit.mjs';
 test('pure helpers: pairUnits, unitText', () => {
   const p = pairUnits([{ f: 'l1', session: 's1' }, { f: 'l2', session: '' }], [{ f: 's-1', session: 's1' }, { f: 's-2', session: 's9' }]);
   assert.deepEqual(p, { units: [{ log: 'l1', stub: 's-1' }, { log: 'l2', stub: null }], orphans: ['s-2'] });
-  assert.equal(unitText({ log: 'l', stub: null }, 'Facts:\n- a\n- b', ''), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Facts:\n2: - a\n3: - b\n');
-  assert.equal(unitText({ log: 'l', stub: 's' }, 'Facts:\n- a', 'signals:\n- x\n- y'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Facts:\n2: - a\n--- stub s (line-numbered) ---\n1: signals:\n2: - x\n3: - y\n');
+  assert.equal(unitText({ log: 'l', stub: null }, 'Facts:\n- a\n- b'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Facts:\n2: - a\n3: - b\n');
+  assert.equal(unitText({ log: 'l', stub: 's' }, 'Facts:\n- a'), '=== UNIT l ===\n--- log l (line-numbered) ---\n1: Facts:\n2: - a\n');
 });
 
 test('outcomeLines: reports attribute by claim log, rule decisions by src', () => {

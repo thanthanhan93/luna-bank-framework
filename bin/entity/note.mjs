@@ -18,13 +18,13 @@ export const fieldProblems = (rel, fm, keys) => fm ? keys.filter(k => !fm[k]).ma
 // Lint problems of one note file (rel = knowledge/<scope>/<slug>.md, fm = parsed frontmatter or null).
 export const noteProblems = (rel, fm) => fieldProblems(rel, fm, ['source', 'created', 'summary']);
 
-// INDEX rows `- <slug>: <summary>` of one scope: notes with a summary that are not invalidated, in name order.
-export function indexItems(scope) {
+// INDEX rows `- <slug>: <summary>` of one scope: notes with a summary that are not invalidated, in name order. A row is clipped to `width` (default: the session INDEX width).
+export function indexItems(scope, width) {
   const items = [];
   for (const f of mds(noteDir(scope))) {
     const p = load(join(noteDir(scope), f)); const fm = p && p.fm;
     if (!fm || isInvalid(fm) || !fm.summary) continue;
-    items.push(clip(`- ${f.slice(0, -3)}: ${fm.summary}`));
+    items.push(clip(`- ${f.slice(0, -3)}: ${fm.summary}`, width));
   }
   return items;
 }

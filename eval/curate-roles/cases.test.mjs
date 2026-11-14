@@ -70,14 +70,12 @@ test('mkCaseBank: extractor case paths, units file and throwaway repo', () => {
   assert.deepEqual(check(c, ctx, before, snapshot(ctx.bank), c.good(ctx)), []);
 });
 
-test('x-pointer check: both claims stay fact + keep: true, schema', () => {
+test('x-pointer check: both claims stay fact, schema', () => {
   const c = CASES.find(x => x.id === 'x-pointer'), { ctx, before } = fresh(c), good = c.good(ctx), after = snapshot(ctx.bank), L = Object.keys(good.extract)[0];
   const with_ = (i, patch) => ({ ...good, extract: { [L]: good.extract[L].map(x => x.line === i ? { ...x, ...patch } : x) } });
   const own = r => c.check(ctx, before, after, r);
   assert.deepEqual(own(good), []);
   assert.match(own(with_(9, { label: 'lesson' }))[0], /pointer/);
-  assert.match(own(with_(9, { keep: false }))[0], /pointer/);
-  assert.match(own(with_(10, { keep: false }))[0], /constant/);
   assert.match(own(with_(10, { label: 'lesson' }))[0], /constant/);
   assert.match(check(c, ctx, before, after, { ...good, extract: { 'other.md': good.extract[L] } }).join('|'), /not a unit|no key/);
   assert.match(check(c, ctx, before, after, { ...good, reply: 'done' }).join('|'), /must start 'wrote '/);

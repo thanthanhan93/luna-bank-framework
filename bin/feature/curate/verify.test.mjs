@@ -434,7 +434,7 @@ test('summaryLines: writes one line each, skips one count line per reason', () =
 test('verify: summary prints skip counts per reason and no todo lines', () => {
   const { b, id, d, A } = flow();
   const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
-  batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's', keep: true });
+  batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's' });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   const ids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);

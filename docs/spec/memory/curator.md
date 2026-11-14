@@ -7,10 +7,11 @@ Curate serves the goal in `docs/goals.md` section "curate": it turns session log
 ## Terms
 
 - **Run**: one pass over one project's logs; id `<yyyymmdd-hhmmss>-<project>` (UTC), suffix `-<n>` from 2 when the dir exists (`bin/entity/run.mjs:18-24`); files in `.cache/curate/<run>/` (the run dir, file list in `docs/map.md` /curate).
-- **Unit**: a log plus the first unpaired stub with the same `session:`, or a lone (orphan) stub; a second log of one session gets no stub (`bin/feature/curate/sections.mjs:104-113`).
-  An orphan stub is a signal that its log is missing.
+- **Unit**: a log plus the first unpaired stub with the same `session:`; a second log of one session gets no stub (`bin/feature/curate/sections.mjs:125-133`).
+  The stub rides with its log for liveness, pairing and archive; its text is never extracted.
+  A stub with no log of its session (an orphan stub) is no unit.
   A session with two logs is a signal of possible lost information; no mechanism acts on it.
-- **Noise**: a stub marked noise (one turn, no tools, no bank writes, no signals; `bin/entity/stub.mjs:73-79`), or a unit whose extract sections hold no line other than headings and `- none`.
+- **Noise**: an orphan stub that is not fresh or live, or a unit whose log extract sections hold no line other than headings and `- none`.
 - **Fresh**: a log or stub modified in the last hour (`windows.log_fresh_ms`) and not closed.
   **Live transcript**: a stub not closed whose transcript (or, without one, the stub itself) was modified in the last 2 h (`windows.transcript_fresh_ms`).
   **Closed**: frontmatter `closed: <timestamp>`; a stub with it is always closed; a log is closed while its mtime is at most `closed + 5s` (`bin/entity/log-list.mjs:22-34`).
@@ -18,7 +19,7 @@ Curate serves the goal in `docs/goals.md` section "curate": it turns session log
 - **Staged run**: a run prepped with `--stage`; the driver always passes it (`bin/feature/curate/driver.mjs:59`).
   Its notes are written under `<run>/stage/knowledge/` and reach `knowledge/` only through `apply`.
 - **Claim**: one candidate the extractor emits; id `<log>:<line>:<k>`, k = order among claims on one line.
-- **Drop**: a claim removed at validate: `not-durable` (`keep: false`) or `unknown-project:<s>`.
+- **Drop**: a claim removed at validate: `unknown-project:<s>`.
 - **Outcome**: a writer manifest entry or a drafter draft; it is **resolved** when applied, declined or skipped, **unresolved** when dropped, refused, vetoed or undecided.
 
 ### Run states and windows
@@ -40,7 +41,7 @@ Owner: `bin/entity/run-state.mjs`, `bin/infra/lock.mjs`.
 
 | Role | Input | Decides | Writes |
 |---|---|---|---|
-| Extractor (haiku, one per batch, at most 4 at once) | `batch-<k>.prompt.md`; agent `curate-extractor` | label (`fact`, `lesson`), scope, `keep` per point | `batch-<k>.json` |
+| Extractor (haiku, one per batch, at most 4 at once) | `batch-<k>.prompt.md`; agent `curate-extractor` | label (`fact`, `lesson`), scope per point | `batch-<k>.json` |
 | Writer (sonnet, one per run) | `claims-fact-grepped.json`, `index.txt`, `decisions-note.txt`; agent `curate-writer` | grouping, worth, note content, `new`, `updated`, `skip` + reason | notes under `stage=` (else `knowledge/`), `writer/manifest.json` |
 | Drafter (sonnet, one per run) | `claims-lesson.json`, `index.txt`, `rules.json`, `skills.txt`, `decisions-rule.txt`, `decisions-skill.txt`; agent `curate-drafter` | grouping, destination (rule, skill, skip), worth, evidence, body, skill `description`, `decline_hint` | `<run>/rules/<scope>/<slug>.md`, `<run>/skills/<scope>/<name>/SKILL.md`, `drafts.json` |
 | Script (`bank curate`, driver) | run dir files | sequence, retries, format and id checks, archive proof, commit body | `knowledge/`, `rules/`, `skills/` (via `apply`), `log/archive/`, `curate/decisions.jsonl` |
@@ -49,7 +50,7 @@ Owner: `bin/entity/run-state.mjs`, `bin/infra/lock.mjs`.
 Agent prompts: `agent-skills/user-invoked/curate/agents/curate-{extractor,writer,drafter}.md`.
 The task prompt carries run data lines plus the role's protocol and glossary slice from `bank context agent <role>` (`bin/feature/curate/role-prompt.mjs:6-20`).
 
-**Role call** (`runRole`, `bin/feature/curate/runner.mjs:109-162`): one `claude -p --bare` process on 9router; Bash disallowed; Read limited to the bank (plus the batch's stub transcripts for the extractor and framework skills for the drafter); Edit and Write limited to the run dir (`runner.mjs:57-66`); budget $5 and a timeout per role (`config/defaults.json` `curate_extractor_ms` 600 s, `curate_writer_ms` and `curate_drafter_ms` 900 s).
+**Role call** (`runRole`, `bin/feature/curate/runner.mjs:109-162`): one `claude -p --bare` process on 9router; Bash disallowed; Read limited to the bank (plus framework skills for the drafter); Edit and Write limited to the run dir (`runner.mjs:42-51`); budget $5 and a timeout per role (`config/defaults.json` `curate_extractor_ms` 600 s, `curate_writer_ms` and `curate_drafter_ms` 900 s).
 
 | Case | Check owner | What happens | State left and resume | Citation |
 |---|---|---|---|---|
@@ -60,9 +61,8 @@ The task prompt carries run data lines plus the role's protocol and glossary sli
 ### Label rules
 
 Owner: the extractor prompt; validate checks only the schema (step 6).
-- Labels are `fact` and `lesson`; an ephemeral stub `signals:` point gets `keep: false`; there is no todo label.
-- Candidate sources: every line under `Facts:`, `Lessons:` and `Failures:`, every stub `signals:` line, every user correction, pushback or interrupt-redirect quote.
-- A `signals:` error stating a stable tool rule is a fact; a circumstantial one is `keep: false`.
+- Labels are `fact` and `lesson`; there is no todo label.
+- Candidate sources: every line under `Facts:`, `Lessons:` and `Failures:`, every user correction, pushback or interrupt-redirect quote.
 - Scope: `<project>`, another project, or `global` (`protocol/glossary.md` Scope).
 - The extractor never judges `in-repo`.
 
@@ -158,11 +158,11 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 - **Accepts**: per project:
   - Units are formed (Terms); held files and, with `--skip-session <id>`, logs whose `session:` starts with the id and stubs named `-stub-<first 8 chars>` are left out (`skip session <id>: <n> files`) (`prep.mjs:53-64`).
     A log without a `session:` line is never matched by `--skip-session`.
-  - Kept: a unit whose log is readable, not fresh, and not of a session with a live transcript; an orphan stub that is readable, not fresh, not live and not noise (`prep.mjs:68-77`).
+  - Kept: a unit whose log is readable, not fresh, and not of a session with a live transcript; no orphan stub is kept (`prep.mjs:68-77`).
     Every log of a session whose stub has a live transcript is left out of the run, including a log with no stub (`prep.mjs:58,68-74`).
     An unclosed log is also left out while its session's Claude Code or pi transcript is live; a log without `session:` is left out while any session whose cwd is in the project is live, or any stub of the project has a live transcript (`prep.mjs` `liveTranscripts`).
-  - Noise: noise stubs and kept units with no curatable line; listed in `units.json` `noise`, sent to no role, archived at commit (`prep.mjs:78-91`).
-  - Unit text holds only log `Lessons:`, `Failures:`, `Facts:` and stub `signals:` lines (an orphan stub yields its `signals:` lines only; a stub paired with the first log of its session adds its `signals:` to that unit only), each prefixed with its file line number (`sections.mjs:115-129`).
+  - Noise: orphan stubs that are readable, not fresh and not live, and kept units whose log has no curatable line (their paired stub goes with them); listed in `units.json` `noise`, sent to no role, archived at commit (`prep.mjs:78-91`).
+  - Unit text holds only log `Lessons:`, `Failures:` and `Facts:` lines, each prefixed with its log line number; a paired stub adds no text (`sections.mjs:137-146`).
   - Units sort by file name; `--latest N` keeps the newest N; batches pack in that order up to `--budget` characters (default 40000) and optionally `--batch` units; a unit over the budget is a batch alone; `--one-batch` keeps the first batch and prints `left for a later run: <m> units` (`prep.mjs:92-115`).
   - Writes `units.json` `{project, run, batch, budget, batches, units, noise, started, startCommit, staged?}`, `batch-<k>.prompt.md`, and with `--stage` `status.json` `running` (`prep.mjs:116-120`).
   - Makes no commit and reads no git state except `startCommit`.
@@ -184,7 +184,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 - **Run by**: driver `extractStep`; one role call per batch, at most 4 at once (`driver.mjs:17,94-113`).
 - **Input**: prompt lines `bank=`, `repo=`, `project=`, `projects=` (existing projects, `projectList()`), `out=` (`batch-<k>.json`), `units=` (`batch-<k>.prompt.md`), plus the extractor slice.
 - **Accepts**: every batch call ends ok with a parsable `batch-<k>.json`; content per Label rules.
-  The extractor may Read each unit's stub transcript; a missing or unreadable stub gives no transcript for that unit, and the other units of the batch keep theirs (`runner.mjs:42-55`).
+  The extractor Reads only the bank.
 - **Rejects and failures**:
 
 | Case | Check owner | What happens | State left and resume | Citation |
@@ -200,21 +200,21 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 
 - **Run by**: `bank curate validate --run <id>` (`curate/validate.mjs:10-70`, `curate/schema.mjs:19-62`), from the driver after extract (`driver.mjs:116-133`).
 - **Input**: `batch-<k>.json`, the unit files in `work/<p>/log/`.
-- **Accepts**: per batch a JSON object keyed by exactly its unit log names, each value an array of `{line, section, claim, label, scope, keep, quote?}`; `log` is the unit's log or its stub (line checked against that file).
-  `keep: false` on a stub `signals:` line becomes drop `not-durable`; a scope naming another project with neither `knowledge/<s>` nor `work/<s>` becomes drop `unknown-project:<s>`; `verify` lists each such drop in a `warn: dropped unknown-project:<s> <id>: <claim>` line (also in `summary.txt`), so the user sees the claim, not only the count.
+- **Accepts**: per batch a JSON object keyed by exactly its unit log names, each value an array of `{line, section, claim, label, scope, quote?}`; `log`, when set, is the unit's log (line checked against its line count); an unknown extra field such as an old `keep` is ignored.
+  A scope naming another project with neither `knowledge/<s>` nor `work/<s>` becomes drop `unknown-project:<s>`; `verify` lists each such drop in a `warn: dropped unknown-project:<s> <id>: <claim>` line (also in `summary.txt`), so the user sees the claim, not only the count.
   Writes `claims-fact.json`, `claims-lesson.json` (with `quote`), `drops.json`; prints `validated <n> batches: ...`; exit 0.
 - **Rejects and failures** (each error prints `batch-<k>: <log>: <problem>`, last line `failed: <k,...>`, exit 1, no claims file written):
 
 | Case | Check owner | What happens | State left and resume | Citation |
 |---|---|---|---|---|
 | batch file missing or not JSON; not an object; a key not a unit of the batch; a unit without key or with a non-array value | `validate`, `validateBatch` | batch fails | driver retry below | `validate.mjs:29-33`, `schema.mjs:21-26` |
-| candidate: not an object; `label` not `fact|lesson`; empty `section` or `claim`; `keep` not boolean; `quote` not a string; a `target` or `match` key; scope not `<project>`, `global` or a project-name shape | `validateBatch` | batch fails | driver retry below | `schema.mjs:29-33,41-42,51` |
-| unit: a curatable log line (non-empty, not `none`, under `Lessons:`, `Failures:` or `Facts:`; an orphan stub unit has no log and is not checked) with no candidate: `<log>: line <n> of <log> has no candidate` | `validateBatch` | batch fails | driver retry below | `schema.mjs:61`, `sections.mjs` `curatableLines` |
-| candidate: `keep: false` off a stub `signals:` line; `log` neither the unit's log nor its stub; `line` not an integer in 1..file line count (a file removed since prep reads as one line) | `validateBatch` | batch fails | driver retry below | `schema.mjs:37-40`, `bin/infra/fs.mjs:25` |
+| candidate: not an object; `label` not `fact|lesson`; empty `section` or `claim`; `quote` not a string; a `target` or `match` key; scope not `<project>`, `global` or a project-name shape | `validateBatch` | batch fails | driver retry below | `schema.mjs:29-33,41-42,51` |
+| unit: a curatable log line (non-empty, not `none`, under `Lessons:`, `Failures:` or `Facts:`) with no candidate: `<log>: line <n> of <log> has no candidate` | `validateBatch` | batch fails | driver retry below | `schema.mjs:61`, `sections.mjs` `curatableLines` |
+| candidate: `log` not the unit's log; `line` not an integer in 1..file line count (a file removed since prep reads as one line) | `validateBatch` | batch fails | driver retry below | `schema.mjs:37-40`, `bin/infra/fs.mjs:25` |
 | driver: failed batches not yet retried | driver | each re-runs once with its error lines; validate again | none | `driver.mjs:120-131` |
 | driver: second failure, a retried batch failing again, a failed retry call, or exit 1 without `failed:` | driver | run fails at `validate` (`extract` for a failed retry call) | resume | `driver.mjs:121-132` |
 
-- **Not checked**: whether an unknown project is a typo (each `unknown-project` drop is listed as a `warn:` line at verify); a stub `signals:` line, of a paired stub or an orphan stub (only a log's lines must each hold a candidate).
+- **Not checked**: whether an unknown project is a typo (each `unknown-project` drop is listed as a `warn:` line at verify); a stub (no stub line is extracted).
 
 ### 7. Grep
 
@@ -237,7 +237,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 
 - **Run by**: `bank curate inputs --run <id>` (`curate/inputs.mjs:19-49`), from the driver after grep.
 - **Input**: `curate/decisions.jsonl`, rules of `global` and the project, `claims-fact.json`, INDEX items, skill dirs.
-- **Accepts**: writes `rules.json` (`[{path, summary}]`), `index.txt` (INDEX rows for global, the project and every fact-claim scope), `decisions-rule.txt`, `decisions-note.txt`, `decisions-skill.txt` (ledger slice per layer, last 90 days), `skills.txt` (`<name> | <owner> | <path> | <first description line>`; owners `bank:<scope>` and `framework`, `system` excluded).
+- **Accepts**: writes `rules.json` (`[{path, summary}]`), `index.txt` (INDEX rows for global, the project and every fact-claim scope; each row carries the full summary, whitespace collapsed to one line, where the session INDEX clips a row at 80 chars), `decisions-rule.txt`, `decisions-note.txt`, `decisions-skill.txt` (ledger slice per layer, last 90 days), `skills.txt` (`<name> | <owner> | <path> | <first description line>`; owners `bank:<scope>` and `framework`, `system` excluded).
 - **Rejects and failures**:
 
 | Case | Check owner | What happens | State left and resume | Citation |
@@ -402,7 +402,7 @@ Each step command (`prep`, `validate`, `grep`, `inputs`, `repair`, `verify`, `ap
 ## Interfaces
 
 Reads from bank-memory:
-- `work/<p>/log/*.md`: session logs (`session:`, `closed:`, `Lessons:`, `Failures:`, `Facts:`) and stubs (`session:`, `cwd:`, `transcript:`, `closed:`, `signals:`); never `log/archive/` (prep).
+- `work/<p>/log/*.md`: session logs (`session:`, `closed:`, `Lessons:`, `Failures:`, `Facts:`) and stubs (`session:`, `cwd:`, `transcript:`, `closed:`); never `log/archive/` (prep).
 - `knowledge/`: INDEX items, `knowledge/<scope>/overview.md` `## Repo path`, existing notes for `updated`; `knowledge/<s>` or `work/<s>` existence for scope drops.
 - `rules/global/`, `rules/<p>/`, `skills/<scope>/` (learned) and framework skills under `agent-skills/`.
 - `curate/decisions.jsonl` (slices for the roles).
@@ -417,7 +417,7 @@ Writes to bank-memory:
 
 Needs from adapters and hooks:
 - A session-start call of `bank curate-bg --quiet` in each CLI (step 1).
-- Stubs written by `log-stub` with `session:`, `cwd:`, `transcript:`, `signals:` and `closed:` at session end, and `closed:` stamped on the session's logs (`bin/feature/log-stub.mjs:221-226`); freshness and pairing depend on them.
+- Stubs written by `log-stub` with `session:`, `cwd:`, `transcript:` and `closed:` at session end, and `closed:` stamped on the session's logs (`bin/feature/log-stub.mjs:221-226`); freshness and pairing depend on them.
 
 ## Reference
 
@@ -438,10 +438,10 @@ Needs from adapters and hooks:
 
 One line each: `path:line`, what the code does, `intent:`, `(goal line)`.
 
-By design, counted as signals, not defects: orphan stub units, a session with two logs, files edited between prep and commit (C1-C3).
+By design, counted as signals, not defects: orphan stubs (filed as noise), a session with two logs, files edited between prep and commit (C1-C3).
 
 - C1 `curate/archive.mjs:176`: archives resolved files with no check against prep, so lines added after prep (or before `--resume`) are archived unread; intent: by design, counted as a signal, not fixed (Captured).
-- C2 `curate/archive.mjs:200`, `bin/feature/log-stub.mjs:216,228`: a session that continues after its files were archived writes a new log at the old path holding only the new text, and `log-stub` looks only in `log/` so writes a fresh stub whose signals cover the whole session; the next run extracts those signals again; intent: by design, counted as a signal, not fixed (Cost per kept item).
+- C2 `curate/archive.mjs:200`, `bin/feature/log-stub.mjs:216,228`: a session that continues after its files were archived writes a new log at the old path holding only the new text, and `log-stub` looks only in `log/` so writes a fresh stub covering the whole session; that stub is noise unless it pairs with a log; intent: by design, counted as a signal, not fixed (Cost per kept item).
 - C3 `curate/archive.mjs:200-207`, `bin/feature/log-stub.mjs:223`: a write racing the archive rename lands either in `archive/` through an open handle (unread) or in a new `log/<name>` holding only the new text; `log-stub` skips closing a file missing at that instant; intent: by design, counted as a signal, not fixed (Captured).
 - R4/G1 `curate/prep.mjs:99-115`, `bin/entity/run-state.mjs:11,99,130-133`: a deterministic failure on the oldest batch (oversize unit, timeout) repeats every 6 h, since only infra failures trip the breaker and `--one-batch` takes the same units; intent: watched, not fixed yet (Undecided Q1) (Reliable).
 - G8 `curate/prep.mjs:109-115`, `curate/bg.mjs:46`: background curate takes one batch per review cycle, so uncurated logs pile up behind an unreviewed run; intent: by design, one batch per review cycle while one run can be `ready` (Undecided Q2); not fixed (Captured).

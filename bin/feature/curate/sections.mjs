@@ -134,16 +134,13 @@ export function pairUnits(logs, stubs) {
 
 // Default max characters of unit text per extractor batch (about 10k tokens); `curate prep --budget N` overrides.
 export const BATCH_BUDGET = 40000;
-export const EXTRACT_SECTIONS = { log: ['Lessons', 'Failures', 'Facts'], stub: ['signals'] };
+export const EXTRACT_SECTIONS = ['Lessons', 'Failures', 'Facts'];
 
 const renderSliced = (text, sections) => {
   const items = sliceSections(text, sections);
   return items.length ? items.map(it => `${it.line}: ${it.text}`).join('\n') + '\n' : '';
 };
 
-// Unit text as the extractor reads it, sliced to EXTRACT_SECTIONS.
-export const unitText = (u, logText, stubText) => {
-  const logSections = u.orphan ? EXTRACT_SECTIONS.stub : EXTRACT_SECTIONS.log;
-  return `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${renderSliced(logText, logSections)}` +
-    (u.stub ? `--- stub ${u.stub} (line-numbered) ---\n${renderSliced(stubText, EXTRACT_SECTIONS.stub)}` : '');
-};
+// Unit text as the extractor reads it: the unit log sliced to EXTRACT_SECTIONS. A paired stub adds nothing.
+export const unitText = (u, logText) =>
+  `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${renderSliced(logText, EXTRACT_SECTIONS)}`;
