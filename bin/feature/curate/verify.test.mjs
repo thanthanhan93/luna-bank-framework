@@ -53,6 +53,18 @@ test('verify: manifest id invariant (missing, duplicate, invented)', () => {
   assert.match(r.stdout, /invented claim id/);
 });
 
+test('verify: note target cannot use another project scope', () => {
+  const { b, id, d } = flow();
+  const claims = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8'));
+  rep(d, 'w1', { target: 'other/note-one', claims: claims.map(c => c.id) });
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /scope.*other/);
+  rep(d, 'w1', { target: 'global/note-one', claims: claims.map(c => c.id) });
+  const global = verify(b, id);
+  assert.equal(global.status, 0, global.stdout);
+});
+
 test('verify: summary >80 chars in manifest or note frontmatter passes with a warning in summary.txt', () => {
   const { b, id, d } = flow();
   mkdirSync(join(d, 'writer'), { recursive: true });
@@ -421,6 +433,33 @@ test('appendTodo: existing line is not appended twice', () => {
 
 // --- drafter output checks in verify ---
 const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));
+
+test('verify: rule target cannot use another project scope', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
+  const target = 'rules/other/my-rule.md';
+  wDrafts(d, [{ target, summary: 'my rule', quote: 'commit abcd', decline_hint: 'none', claims: [lid] }]);
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /scope.*rules\/other\/my-rule\.md/);
+  wDrafts(d, [{ target: 'rules/global/my-rule.md', summary: 'my rule', quote: 'commit abcd', decline_hint: 'none', claims: [lid] }]);
+  const global = verify(b, id);
+  assert.equal(global.status, 0, global.stdout);
+});
+
+test('verify: rejects unsupported rule frontmatter', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
+  const target = 'rules/p/my-rule.md';
+  wDrafts(d, [{ target, summary: 'my rule', quote: 'commit abcd', decline_hint: 'none', claims: [lid] }]);
+  mkdirSync(join(d, 'rules', 'p'), { recursive: true });
+  writeFileSync(join(d, target), '---\npaths: [secret]\n---\nRule body\n');
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /frontmatter 'paths:' is not supported/);
+});
 
 test('verify: draft without staged file warns', () => {
   const { b, id, d } = flow();

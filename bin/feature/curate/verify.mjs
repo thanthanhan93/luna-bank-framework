@@ -1,7 +1,8 @@
 // curate verify: check writer reports, staged rule and skill draft files, and claim id invariants, per role. Result {writer, drafter, warnings}: the error lines of each role (a non-empty list gets that role's retry) and lines for summary.txt only (summary over 80 chars, false receipt, staged file missing).
 import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, isAbsolute, normalize, relative, resolve } from 'node:path';
-import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs';
+import { parse, bodyOf, FM_RE, canQuoteDesc, setFm } from '../../infra/frontmatter.mjs';
+import { ruleProblems } from '../../entity/rule.mjs';
 import { SKILL_DESC_MAX } from '../../entity/skill.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson } from '../../infra/util.mjs';
@@ -85,6 +86,7 @@ export function verify(R, ctx) {
   const inputClaimsFile = existsSync(greppedFile) ? greppedFile : factFile;
   const inputClaims = existsSync(inputClaimsFile) ? readJson(inputClaimsFile) : [];
   const expectedClaimIds = new Set(inputClaims.map(c => c.id));
+  const factScopes = new Map(inputClaims.map(c => [c.id, c.scope]));
 
   // Check writer reports schema and partition of claim ids
   const seenClaimIds = new Set();
@@ -98,6 +100,11 @@ export function verify(R, ctx) {
       okReports.push(r);
       if (r.summary.length > 80) warns.push(`warn: writer report ${r.target}: summary over 80 chars (${r.summary.length})`);
       for (const id of r.claims || []) {
+        const scope = factScopes.get(id);
+        const targetScope = r.target.split('/')[0];
+        if (scope && targetScope !== scope && targetScope !== 'global') {
+          bad.push(`scope ${scope} of claim ${id} does not match writer target ${r.target}`);
+        }
         if (!expectedClaimIds.has(id)) {
           bad.push(`invented claim id '${id}' in writer report ${r.target}`);
         } else if (seenClaimIds.has(id)) {
@@ -169,9 +176,9 @@ export function verify(R, ctx) {
   const dff = join(R.dir, 'drafts.json');
   const dlf = join(R.dir, 'claims-lesson.json');
   if (existsSync(dff) || existsSync(dlf)) {
-    const lessonClaimIds = new Set(
-      (existsSync(dlf) ? readJson(dlf) : []).map(x => x?.id).filter(Boolean),
-    );
+    const lessonClaims = existsSync(dlf) ? readJson(dlf) : [];
+    const lessonClaimIds = new Set(lessonClaims.map(x => x?.id).filter(Boolean));
+    const lessonScopes = new Map(lessonClaims.map(c => [c.id, c.scope]));
     if (!existsSync(dff)) {
       if (lessonClaimIds.size) drafter.push('drafts.json missing');
     } else {
@@ -211,6 +218,15 @@ export function verify(R, ctx) {
           if (layer === null) {
             drafter.push(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
             continue;
+          }
+          if (layer === LAYER.rule && Array.isArray(d.claims)) {
+            const targetScope = d.target.split('/')[1];
+            for (const id of d.claims) {
+              const scope = lessonScopes.get(id);
+              if (scope && targetScope !== scope && targetScope !== 'global') {
+                drafter.push(`scope ${scope} of claim ${id} does not match draft target ${d.target}`);
+              }
+            }
           }
           if (d.skip !== undefined) {
             if (!DRAFT_SKIPS.includes(d.skip)) {
@@ -273,7 +289,15 @@ export function verify(R, ctx) {
                 drafter.push(`draft ${d.target}: quote is a log line, not evidence`);
               }
             }
-            if (layer === LAYER.rule) summaryProblem(d, m => drafter.push(`draft ${d.target}: ${m}`), m => warns.push(`warn: draft ${d.target}: ${m}`));
+            if (layer === LAYER.rule) {
+              summaryProblem(d, m => drafter.push(`draft ${d.target}: ${m}`), m => warns.push(`warn: draft ${d.target}: ${m}`));
+              const staged = join(R.dir, d.target);
+              if (existsSync(staged)) {
+                const raw = readFileSync(staged, 'utf8');
+                const { fm } = parse(setFm(raw, { source: d.quote || '', created: 'pending' }));
+                drafter.push(...ruleProblems(d.target, fm));
+              }
+            }
             if (layer === LAYER.rule && d.from !== undefined) {
               const fp = fromProblem(BANK, d.from, d.target);
               if (fp) drafter.push(`draft ${d.target}: ${fp}`);
