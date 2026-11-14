@@ -10,9 +10,25 @@ import { ensureCache, curateDir } from '../../entity/cache.mjs';
 import { runStamp, newRunId, runDir, writeUnits } from '../../entity/run.mjs';
 import { dirs, mds, load2 } from '../../infra/fs.mjs';
 import { writeStatus, openRuns, STATES } from '../../entity/run-state.mjs';
+import { existsSync } from 'node:fs';
 import { logState } from '../../entity/log-list.mjs';
+import { cfg } from '../../infra/config.mjs';
+import * as claudeSource from '../../source/claude.mjs';
+import * as piSource from '../../source/pi.mjs';
 import { isStub, stubNoise, stubId } from '../../entity/stub.mjs';
 import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS, BATCH_BUDGET } from './sections.mjs';
+
+// Sessions whose Claude Code or pi transcript was touched within windows.transcript_fresh_ms: their ids and their projects (project of the transcript's cwd).
+// prep holds an unclosed log of a live session; a log without `session:` has no link to its transcript, so it waits while any session of its project is live.
+function liveTranscripts(now = Date.now()) {
+  const since = now - cfg('windows.transcript_fresh_ms'), ids = new Set(), projects = new Set(), byCwd = new Map();
+  for (const c of [claudeSource, piSource].flatMap(src => src.list(since))) {
+    ids.add(c.session_id);
+    if (c.cwd && !byCwd.has(c.cwd)) byCwd.set(c.cwd, existsSync(c.cwd) ? project(c.cwd) : '');
+    if (byCwd.get(c.cwd)) projects.add(byCwd.get(c.cwd));
+  }
+  return { ids, projects };
+}
 
 // Owner of the --skip-session check (prep and drive): null when absent or valid.
 export const skipSessionError = v => v !== undefined && (typeof v !== 'string' || v.length < 8) ? '--skip-session needs a session id (full or a prefix of >= 8 chars)' : null;
@@ -46,7 +62,7 @@ export function prep(ctx) {
     return 2;
   }
   ensureCache(BANK);
-  const stamp = runStamp(), staged = !!o.stage, open = openRuns(curateDir(BANK));
+  const stamp = runStamp(), staged = !!o.stage, open = openRuns(curateDir(BANK)), live = liveTranscripts();
   for (const p of projs) {
     const dir = join(BANK, 'work', p, 'log'), now = Date.now();
     let skipped = 0;
@@ -65,9 +81,12 @@ export function prep(ctx) {
     if (!E.length) { console.log(`${p}: nothing to curate`); continue; }
     const logs = E.filter(e => !isStub(e.f)), stubs = E.filter(e => isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
     const { units, orphans } = pairUnits(logs, stubs), keep = [], noise = [];
+    // R1: an unclosed log waits while its session is live; without `session:`, while any session of the project is live
+    const liveProject = live.projects.has(p) || liveSessions.size > 0;
+    const inUse = l => !l.S.isClosed && (l.session ? live.ids.has(l.session) : liveProject);
     for (const u of units) {
       const l = byF[u.log];
-      if (l.S && !l.S.fresh && !liveSessions.has(l.session)) keep.push(u);
+      if (l.S && !l.S.fresh && !liveSessions.has(l.session) && !inUse(l)) keep.push(u);
     }
     for (const f of orphans) {
       const e = byF[f];
