@@ -617,6 +617,43 @@ test('verify: non-skip draft requires decline_hint and valid non-log evidence qu
   wDrafts(d, [{ target, summary: 's', quote: 'work/p/log/2026-01-01-0700-miss.md:9', decline_hint: 'rules/global/x.md', claims: [lid] }]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /cited log line has no \(source: /);
+
+  // a work/<p>/docs/ line is a non-log path: it needs no (source: …), only an existing line
+  put(b, 'work/other/docs/2026-01-01-plan.md', '# Plan\n\nstep one\nstep two\n');
+  wDrafts(d, [{ target, summary: 's', quote: 'work/other/docs/2026-01-01-plan.md:3', decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  wDrafts(d, [{ target, summary: 's', quote: 'work/other/docs/2026-01-01-plan.md:9', decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /cited line out of range: work\/other\/docs\/2026-01-01-plan\.md:9/);
+  wDrafts(d, [{ target, summary: 's', quote: 'work/other/docs/missing.md:1', decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /cited line unreadable: work\/other\/docs\/missing\.md:1/);
+
+  // a work/ path that reaches a log line through ., .. or // is still a log citation
+  for (const q of [
+    'work/p/docs/../log/2026-01-01-0700-miss.md:9',
+    'work/p/./log/2026-01-01-0700-miss.md:9',
+    'work//p/log/2026-01-01-0700-miss.md:9',
+  ]) {
+    wDrafts(d, [{ target, summary: 's', quote: q, decline_hint: 'rules/global/x.md', claims: [lid] }]);
+    r = verify(b, id); assert.equal(r.status, 1, `${q}\n${r.stdout}`);
+    assert.match(r.stdout, /cited log line has no \(source: /, q);
+  }
+  wDrafts(d, [{ target, summary: 's', quote: `work/p/docs/../log/${own[0]}:${own[1]}`, decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /quote cites the claim's own log line/);
+
+  // a work/ path that escapes the bank is not evidence
+  const outside = join(b, '..', `verify-outside-${process.pid}.txt`);
+  writeFileSync(outside, 'l1\nl2\n');
+  try {
+    const q = `work/../../verify-outside-${process.pid}.txt:1`;
+    wDrafts(d, [{ target, summary: 's', quote: q, decline_hint: 'rules/global/x.md', claims: [lid] }]);
+    r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, /cited path outside the bank: work\/\.\.\/\.\.\/verify-outside-/);
+  } finally {
+    rmSync(outside, { force: true });
+  }
 });
 
 test('verify: draft claims invariant vs claims-lesson.json', () => {
