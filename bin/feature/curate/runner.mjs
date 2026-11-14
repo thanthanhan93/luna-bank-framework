@@ -118,7 +118,7 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
       c = spawnImpl('claude', runnerArgv({ role, runDir, bank, prompt, reads }), { cwd: runDir, env: runnerEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     } catch (e) { return fin({ ok: false, code: null, error: e.message }); }
-    // SIGINT first: the CLI prints its result entry (with total_cost_usd) before exiting; SIGKILL when it ignores the interrupt
+    // SIGINT first: the CLI prints its result entry (with total_cost_usd) before exiting. The group is SIGKILLed on close or at the grace end, whichever comes first, so a child that ignores the interrupt (MCP server, tool child) never outlives the call.
     timer = setTimeout(() => {
       timedOut = true;
       signal('SIGINT');
@@ -130,6 +130,7 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
     c.on('close', code => {
       save();
       if (timedOut) {
+        signal('SIGKILL');
         const p = parseResult(out);
         return fin({ ok: false, code, error: 'timeout', ...(p.costUsd !== undefined && { costUsd: p.costUsd }) });
       }

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
+import { spawn } from 'node:child_process';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -248,7 +249,7 @@ test('runRole: a timeout interrupts first so the CLI prints its result; the call
   };
   const r = await runRole({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p', timeoutMs: 20, spawnImpl });
   assert.deepEqual(r, { ok: false, code: 0, error: 'timeout', costUsd: 0.02 });
-  assert.deepEqual(sigs, ['SIGINT']);
+  assert.deepEqual(sigs, ['SIGINT', 'SIGKILL']);
 });
 
 test('runRole: a child that ignores the interrupt is SIGKILLed after the grace, with no costUsd', async () => {
@@ -262,4 +263,30 @@ test('runRole: a child that ignores the interrupt is SIGKILLed after the grace, 
   const r = await runRole({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p', timeoutMs: 20, graceMs: 20, spawnImpl });
   assert.deepEqual(r, { ok: false, code: null, error: 'timeout' });
   assert.deepEqual(sigs, ['SIGINT', 'SIGKILL']);
+});
+
+test('runRole: after a timeout the whole process group is SIGKILLed even when the CLI exits on the interrupt (a child that ignores SIGINT dies)', async () => {
+  const dir = tmp();
+  const pidFile = join(dir, 'child.pid');
+  const script = join(dir, 'fake-cli.mjs');
+  writeFileSync(script, `
+    import { spawn } from 'node:child_process';
+    import { writeFileSync } from 'node:fs';
+    const kid = spawn(process.execPath, ['-e', "process.on('SIGINT', () => {}); setInterval(() => {}, 1000)"], { stdio: 'ignore' });
+    writeFileSync(${JSON.stringify(pidFile)}, String(kid.pid));
+    process.on('SIGINT', () => { process.stdout.write(${JSON.stringify(JSON.stringify(RESULT))}, () => process.exit(0)); });
+    setInterval(() => {}, 1000);
+  `);
+  const spawnImpl = (_cmd, _argv, opts) => spawn(process.execPath, [script], opts);
+  let pid;
+  try {
+    const r = await runRole({ role: 'extractor', runDir: dir, bank: tmp(), prompt: 'p', timeoutMs: 700, graceMs: 5000, spawnImpl });
+    assert.deepEqual(r, { ok: false, code: 0, error: 'timeout', costUsd: 0.02 });
+    pid = Number(readFileSync(pidFile, 'utf8'));
+    const alive = () => { try { process.kill(pid, 0); return true; } catch (e) { return e.code !== 'ESRCH'; } };
+    for (let i = 0; i < 40 && alive(); i++) await new Promise(r => setTimeout(r, 25));
+    assert.equal(alive(), false, 'child that ignores SIGINT is still running');
+  } finally {
+    if (pid) try { process.kill(pid, 'SIGKILL'); } catch {}
+  }
 });
