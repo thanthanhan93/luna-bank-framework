@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
-import { runDriver, blame, takeReady, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
+import { runDriver, takeReady, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
 import { ROLES } from './runner.mjs';
 import { takeLock, releaseLock } from '../../infra/lock.mjs';
 import { RUN_STALE_MS, readRunEnds } from '../../entity/run-state.mjs';
@@ -50,6 +50,9 @@ const world = (cfg = {}) => {
   return { cacheDir, cli, roles, run, status, runDir, lockGone: () => !existsSync(join(cacheDir, 'bg.lock')) };
 };
 const subs = w => w.cli.filter(c => c.a[0] === 'curate').map(c => c.a[1]);
+// verify --json stdout: error lines, then the per-role result as the last line
+const vOut = (writer = [], drafter = []) => [...writer, ...drafter, 'verify failed', JSON.stringify({ writer, drafter, warnings: [] })].join('\n') + '\n';
+const W_ERR = "claim id 'a:1:1' missing from writer manifest", D_ERR = 'duplicate draft target rules/demo/r.md';
 
 test('driver: full pipeline reaches ready with counts and roleCosts, lock released', async () => {
   const w = world();
@@ -157,26 +160,51 @@ test('driver: extractor failure gives failed step extract', async () => {
   assert.equal(w.status().step, 'extract');
 });
 
-test('driver: verify blame respawns only the blamed role', async () => {
-  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: "false receipt: new n1 but knowledge/demo/n1.md not written during run\nverify failed\n" });
-  assert.equal(await w.run(), 0);
-  assert.equal(w.roles.filter(r => r.role === 'writer').length, 2);
-  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 1);
-  assert.match(w.roles.filter(r => r.role === 'writer')[1].prompt, /false receipt: new n1/);
-});
-
-test('driver: verify blame respawns drafter on skill draft error', async () => {
-  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: "skill draft skills/demo/my-skill/SKILL.md: description missing\nverify failed\n" });
-  assert.equal(await w.run(), 0);
-  assert.equal(w.roles.filter(r => r.role === 'writer').length, 1);
-  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
-  assert.match(w.roles.filter(r => r.role === 'drafter')[1].prompt, /skill draft skills\/demo\/my-skill\/SKILL\.md: description missing/);
-});
-
 const jsonl = f => readFileSync(f, 'utf8').trim().split('\n').map(l => JSON.parse(l));
 
-test('driver: roles.jsonl has one line per role call, the respawned writer is attempt 2', async () => {
-  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: "false receipt: new n1 but knowledge/demo/n1.md not written during run\nverify failed\n" });
+test('driver: writer failing verify re-runs once with its error lines and passes; the drafter is untouched', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]) });
+  assert.equal(await w.run(), 0);
+  const wr = w.roles.filter(r => r.role === 'writer');
+  assert.equal(wr.length, 2);
+  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 1);
+  assert.ok(wr[1].prompt.endsWith(`\n${W_ERR}`), wr[1].prompt.slice(-200));
+  assert.deepEqual(subs(w).slice(-4), ['repair', 'verify', 'repair', 'verify']);
+  assert.ok(w.cli.filter(c => c.a[1] === 'verify').every(c => c.a.includes('--json')));
+});
+
+test('driver: a duplicate draft target re-runs only the drafter once and passes', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([], [D_ERR]) });
+  assert.equal(await w.run(), 0);
+  assert.equal(w.roles.filter(r => r.role === 'writer').length, 1);
+  const dr = w.roles.filter(r => r.role === 'drafter');
+  assert.equal(dr.length, 2);
+  assert.match(dr[1].prompt, /duplicate draft target rules\/demo\/r\.md$/);
+});
+
+test('driver: both roles failing verify each re-run once with only their own error lines', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR], [D_ERR]) });
+  assert.equal(await w.run(), 0);
+  const [, w2] = w.roles.filter(r => r.role === 'writer'), [, d2] = w.roles.filter(r => r.role === 'drafter');
+  assert.ok(w2.prompt.includes(W_ERR) && !w2.prompt.includes(D_ERR));
+  assert.ok(d2.prompt.includes(D_ERR) && !d2.prompt.includes(W_ERR));
+});
+
+test('driver: a role still failing verify after its retry fails the run at verify with the error lines in roles.jsonl', async () => {
+  const w = world({ verifyCode: 1, verifyOut: vOut([], [D_ERR]) });
+  assert.equal(await w.run(), 1);
+  const s = w.status();
+  assert.deepEqual([s.state, s.step], ['failed', 'verify']);
+  assert.equal(s.error, D_ERR);
+  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
+  assert.equal(w.roles.filter(r => r.role === 'writer').length, 1);
+  const V = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => l.kind === 'verify');
+  assert.deepEqual(V.map(l => [l.attempt, l.errors]), [[1, [D_ERR]], [2, [D_ERR]]]);
+  assert.ok(w.lockGone());
+});
+
+test('driver: roles.jsonl has one line per role call, the re-run writer is attempt 2', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]) });
   assert.equal(await w.run(), 0);
   const L = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => !l.kind); // lines with `kind` are verify lines
   assert.equal(L.length, w.roles.length);
@@ -189,7 +217,7 @@ test('driver: roles.jsonl has one line per role call, the respawned writer is at
 });
 
 test('driver: each role call gets a saveTo role-<role>-<attempt>.json in the run dir; roles.jsonl lines carry model and effort', async () => {
-  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nverify failed\n' });
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]) });
   assert.equal(await w.run(), 0);
   const save = (role, i) => w.roles.filter(r => r.role === role)[i].saveTo;
   assert.equal(save('extractor', 0), join(realpathSync(w.runDir), 'role-extractor-1.json'));
@@ -203,17 +231,12 @@ test('driver: each role call gets a saveTo role-<role>-<attempt>.json in the run
 });
 
 test('driver: a failed verify leaves a kind:verify line with its error lines, per attempt', async () => {
-  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nbad draft entry 2\nverify failed\n' });
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR], ['bad draft entry 2']) });
   assert.equal(await w.run(), 0);
   const V = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => l.kind === 'verify');
   assert.equal(V.length, 1);
   assert.equal(V[0].attempt, 1); assert.equal(V[0].ok, false); assert.equal(typeof V[0].at, 'number');
-  assert.deepEqual(V[0].errors, ['false receipt: x', 'bad draft entry 2']);
-  const w2 = world({ verifyCode: 1, verifyOut: 'drafts.json missing\nverify failed\n' });
-  assert.equal(await w2.run(), 1);
-  const V2 = jsonl(join(w2.runDir, 'roles.jsonl')).filter(l => l.kind === 'verify');
-  assert.deepEqual(V2.map(l => l.attempt), [1, 2]);
-  assert.deepEqual(V2[1].errors, ['drafts.json missing']);
+  assert.deepEqual(V[0].errors, [W_ERR, 'bad draft entry 2']);
 });
 
 test('driver: a failing role leaves its error in roles.jsonl and status.json', async () => {
@@ -226,7 +249,7 @@ test('driver: a failing role leaves its error in roles.jsonl and status.json', a
 
 test('driver: status names the role and attempt while a call runs', async () => {
   const seen = [];
-  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nverify failed\n', role: (role) => { const s = w.status(); if (role === 'writer') seen.push([s.role, s.attempt, s.step]); return null; } });
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]), role: (role) => { const s = w.status(); if (role === 'writer') seen.push([s.role, s.attempt, s.step]); return null; } });
   assert.equal(await w.run(), 0);
   assert.deepEqual(seen, [['writer', 1, 'write'], ['writer', 2, 'verify']]);
 });
@@ -241,32 +264,17 @@ test('driver: a failed repair fails verify with its reason and never runs verify
 });
 
 test('driver: a repair failing before the second verify fails the step', async () => {
-  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nverify failed\n', repairCode: 1, repairAfter: 1, repairErr: 'boom\n' });
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]), repairCode: 1, repairAfter: 1, repairErr: 'boom\n' });
   assert.equal(await w.run(), 1);
   assert.match(w.status().error, /^repair failed: boom/);
   assert.deepEqual(subs(w).filter(x => x === 'repair' || x === 'verify'), ['repair', 'verify', 'repair']);
 });
 
-test('driver: verify failing twice ends failed at verify', async () => {
-  const w = world({ verifyCode: 1, verifyOut: 'drafts.json missing\nverify failed\n' });
+test('driver: a verify exit without a result line fails at verify with its output', async () => {
+  const w = world({ verifyCode: 1, verifyOut: 'bank: curate verify: run predates verify; rerun curate prep\n' });
   assert.equal(await w.run(), 1);
-  assert.equal(w.status().step, 'verify');
-  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
-  assert.ok(w.lockGone());
-});
-
-test('driver: manifest entry without staged file fails at verify', async () => {
-  const w = world({ noStaged: true });
-  assert.equal(await w.run(), 1);
-  const s = w.status();
-  assert.deepEqual([s.state, s.step], ['failed', 'verify']);
-  assert.match(s.error, /stage\/knowledge\/demo\/n1\.md/);
-});
-
-test('driver: draft staged file missing from drafts.json fails at verify', async () => {
-  const w = world({ drafts: [{ target: 'rules/demo/r.md', quote: 'q' }] });
-  assert.equal(await w.run(), 1);
-  assert.match(w.status().error, /rules\/demo\/r\.md/);
+  assert.deepEqual([w.status().step, w.roles.filter(r => r.role !== 'extractor').length], ['verify', 2]);
+  assert.match(w.status().error, /run predates verify/);
 });
 
 test('driver: writer prompt carries stage=<runDir>/stage and every prompt the stub context output', async () => {
@@ -335,14 +343,6 @@ test('takeReady: newest ready run of the project', () => {
   assert.equal(takeReady(tmp()), null);
 });
 
-test('blame: draft error lines go to the drafter, everything else to the writer, none or mixed to both', () => {
-  assert.deepEqual(blame([]), { writer: true, drafter: true });
-  assert.deepEqual(blame(['false receipt: new note-one but knowledge/demo/note-one.md not written during run']), { writer: true, drafter: false });
-  assert.deepEqual(blame(['draft rules/p/r.md: quote missing', 'duplicate draft target rules/p/r.md', 'claim a:1:1 not in claims-lesson.json', 'drafts.json missing']), { writer: false, drafter: true });
-  assert.deepEqual(blame(['skill draft skills/demo/s/SKILL.md: description missing']), { writer: false, drafter: true });
-  assert.deepEqual(blame(["claim id 'a:1:1' missing from writer manifest", 'draft rules/p/r.md: staged file missing']), { writer: true, drafter: true });
-});
-
 test('driver: role prompts and runDir carry realpaths when the bank is reached through a symlink', async () => {
   const w = world();
   const link = join(tmp(), 'link');
@@ -387,21 +387,34 @@ test('driver: output failing twice stops at extract', async () => {
   assert.equal(w.roles.filter(r => r.role === 'extractor').length, 2);
 });
 
-test('driver: writer output failure retries the writer once; verify then never respawns it', async () => {
-  const w = world({ noOut: (r, n) => r === 'writer' && n === 1, verifyCode: 1, verifyOut: 'false receipt: new n1 but knowledge/demo/n1.md not written during run\nverify failed\n' });
-  assert.equal(await w.run(), 1);
-  assert.equal(w.status().step, 'verify');
-  assert.equal(w.roles.filter(r => r.role === 'writer').length, 2);
+test('driver: a writer with no output goes straight to its one retry with the output error; the drafter is not re-run', async () => {
+  const w = world({ noOut: (r, n) => r === 'writer' && n === 1 });
+  assert.equal(await w.run(), 0);
+  const wr = w.roles.filter(r => r.role === 'writer');
+  assert.equal(wr.length, 2);
+  assert.match(wr[1].prompt, /output .*writer\/manifest\.json: missing; result: r$/);
   assert.equal(w.roles.filter(r => r.role === 'drafter').length, 1);
+  assert.equal(w.status().state, 'ready');
 });
 
-test('driver: drafter output failure twice stops at draft', async () => {
-  const w = world({ noOut: r => r === 'drafter' });
-  assert.equal(await w.run(), 1);
-  assert.equal(w.status().step, 'draft');
+test('driver: an unparsable drafter output that crashes verify still gets the drafter its retry', async () => {
+  const w = world({ noOut: (r, n) => r === 'drafter' && n === 1, verifyCode: 1, verifyTimes: 1, verifyOut: '', verifyErr: 'bank: curate verify: Unexpected token\n' });
+  assert.equal(await w.run(), 0);
   assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
 });
 
+test('driver: drafter output failing twice stops at verify after one retry', async () => {
+  const w = world({ noOut: r => r === 'drafter' });
+  assert.equal(await w.run(), 1);
+  assert.deepEqual([w.status().step, w.roles.filter(r => r.role === 'drafter').length], ['verify', 2]);
+  assert.match(w.status().error, /output .*drafts\.json: missing/);
+});
+
+test('driver: a role call that fails outright (no output error) fails its step with no retry', async () => {
+  const w = world({ role: role => role === 'drafter' ? { ok: false, code: 1, error: 'exit 1' } : null });
+  assert.equal(await w.run(), 1);
+  assert.deepEqual([w.status().step, w.roles.filter(r => r.role === 'drafter').length], ['draft', 1]);
+});
 
 // ---- resume ----
 const failedRun = (w, { roles = [], batch = true } = {}) => {

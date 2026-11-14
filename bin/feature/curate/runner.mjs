@@ -10,6 +10,7 @@ import { FRAMEWORK_SKILLS_DIR } from '../../entity/skill.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
+import { cleanJson } from './repair.mjs';
 
 // Model aliases equal each agent file's frontmatter `model:` (runner.test.mjs asserts it); `effort` is not in frontmatter and goes to `--effort`. Caps are tuned later from `costUsd` in status.json.
 export const ROLES = {
@@ -141,7 +142,12 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
             throw new Error();
           }
           reason = 'parse error';
-          JSON.parse(readFileSync(expectedOut, 'utf8'));
+          const text = readFileSync(expectedOut, 'utf8');
+          try { JSON.parse(text); } catch (pe) {
+            const cleaned = cleanJson(text);
+            if (cleaned === null) throw pe;
+            writeFileSync(expectedOut, cleaned);
+          }
         } catch (e) {
           const why = reason === 'parse error' && e.message ? e.message : reason;
           const rt = resultText(out).slice(0, 200);

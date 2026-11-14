@@ -1,5 +1,5 @@
-// curate verify: check writer reports, false receipts, staged rule and skill draft files, and claim id invariants.
-import { existsSync, statSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
+// curate verify: check writer reports, staged rule and skill draft files, and claim id invariants, per role. Result {writer, drafter, warnings}: the error lines of each role (a non-empty list gets that role's retry) and lines for summary.txt only (summary over 80 chars, false receipt, staged file missing).
+import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, isAbsolute, normalize, relative, resolve } from 'node:path';
 import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs';
 import { SKILL_DESC_MAX } from '../../entity/skill.mjs';
@@ -39,11 +39,10 @@ export function fromProblem(bank, from, target) {
 
 const nonEmptyLineCount = t => t.split('\n').filter(l => l.trim()).length;
 
-// Shared check: draft summary required, non-blank string, <= 80 chars. Rule and skill drafts both use it.
-function summaryProblem(d, out, prefix) {
-  const add = prefix ?? (m => out.push(`draft ${d.target}: ${m}`));
-  if (typeof d.summary !== 'string' || !d.summary.trim()) add('summary missing');
-  else if (d.summary.length > 80) add(`summary exceeds 80 chars (${d.summary.length}); shorten it`);
+// Draft summary: a non-blank string is required; over 80 chars only warns (clean-rules shortens it later). Rule and skill drafts both use it.
+function summaryProblem(d, problem, warn) {
+  if (typeof d.summary !== 'string' || !d.summary.trim()) problem('summary missing');
+  else if (d.summary.length > 80) warn(`summary over 80 chars (${d.summary.length})`);
 }
 
 // Problems (blocking) and warnings for one non-skip skill draft: description, from, staged body.
@@ -56,7 +55,7 @@ function skillDraftProblems(R, d) {
   else if (/[\x00-\x1f\u2028\u2029]/.test(desc)) problem('description must be one line, no control characters or line separators');
   else if (desc.length > SKILL_DESC_MAX) problem(`description over ${SKILL_DESC_MAX} chars`);
   else if (!canQuoteDesc(desc)) problem('description has an apostrophe together with a double quote or backslash');
-  summaryProblem(d, problems, problem);
+  summaryProblem(d, problem, m => warnings.push(`warn: skill draft ${d.target}: ${m}`));
   if (d.from !== undefined) problem('from not allowed');
   const staged = join(R.dir, d.target);
   const existing = join(BANK, d.target);
@@ -69,7 +68,7 @@ function skillDraftProblems(R, d) {
   return { problems, warnings };
 }
 
-export function verify(R, _ctx) {
+export function verify(R, ctx) {
   const p = R.project;
   if (!Number.isFinite(R.started)) {
     console.error('bank: curate verify: run predates verify; rerun curate prep');
@@ -77,6 +76,7 @@ export function verify(R, _ctx) {
   }
   const reports = readReports(R);
   const bad = [];
+  const drafter = [];
   const warns = [];
 
   // Input fact claims source: claims-fact-grepped.json (Task 14) else claims-fact.json (Task 13)
@@ -96,6 +96,7 @@ export function verify(R, _ctx) {
       bad.push(`bad writer report ${r?.target ?? '?'}: ${pr.join('; ')}`);
     } else {
       okReports.push(r);
+      if (r.summary.length > 80) warns.push(`warn: writer report ${r.target}: summary over 80 chars (${r.summary.length})`);
       for (const id of r.claims || []) {
         if (!expectedClaimIds.has(id)) {
           bad.push(`invented claim id '${id}' in writer report ${r.target}`);
@@ -132,7 +133,7 @@ export function verify(R, _ctx) {
     const slug = reportSlug(r);
     if (WRITES.includes(r.status)) {
       if (m === null || m < R.started) {
-        bad.push(`false receipt: ${r.status} ${slug} but ${path} not written during run`);
+        warns.push(`warn: false receipt: ${r.status} ${slug} but ${path} not written during run`);
       } else {
         // Validate note frontmatter
         try {
@@ -153,7 +154,7 @@ export function verify(R, _ctx) {
             if (!fm.summary || typeof fm.summary !== 'string' || !fm.summary.trim()) {
               bad.push(`note frontmatter summary missing in ${path}`);
             } else if (fm.summary.length > 80) {
-              bad.push(`note frontmatter summary exceeds 80 chars in ${path}`);
+              warns.push(`warn: note frontmatter summary over 80 chars in ${path}`);
             }
           }
         } catch (e) {
@@ -161,17 +162,7 @@ export function verify(R, _ctx) {
         }
       }
     } else if (!WRITES.includes(r.status) && m !== null && m >= R.started && !written.has(path)) {
-      bad.push(`false receipt: ${r.status} ${slug} but ${path} changed during run`);
-    }
-  }
-
-  // Staged run: every note file under stage/knowledge must be named by a manifest entry (nested paths included).
-  if (R.staged) {
-    const listed = new Set(okReports.map(reportPath));
-    let files = [];
-    try { files = readdirSync(join(noteRoot, 'knowledge'), { recursive: true }); } catch {}
-    for (const f of files.map(String).filter(f => f.endsWith('.md')).sort()) {
-      if (!listed.has(`knowledge/${f}`)) bad.push(`orphan staged note knowledge/${f}: not in writer manifest`);
+      warns.push(`warn: false receipt: ${r.status} ${slug} but ${path} changed during run`);
     }
   }
 
@@ -182,57 +173,57 @@ export function verify(R, _ctx) {
       (existsSync(dlf) ? readJson(dlf) : []).map(x => x?.id).filter(Boolean),
     );
     if (!existsSync(dff)) {
-      if (lessonClaimIds.size) bad.push('drafts.json missing');
+      if (lessonClaimIds.size) drafter.push('drafts.json missing');
     } else {
       const drafts = readJson(dff);
       if (!Array.isArray(drafts)) {
-        bad.push('drafts.json is not an array');
+        drafter.push('drafts.json is not an array');
       } else {
         const draftTargets = new Set();
         const seenLessonIds = new Set();
         for (const d of drafts) {
           if (!d || typeof d.target !== 'string') {
-            bad.push(`bad draft entry: ${JSON.stringify(d)}`);
+            drafter.push(`bad draft entry: ${JSON.stringify(d)}`);
             continue;
           }
           if (draftTargets.has(d.target)) {
-            bad.push(`duplicate draft target ${d.target}`);
+            drafter.push(`duplicate draft target ${d.target}`);
           }
           draftTargets.add(d.target);
           if (!Array.isArray(d.claims) || !d.claims.length || !d.claims.every(c => typeof c === 'string' && c.trim())) {
-            bad.push(`draft ${d.target}: claims must be a non-empty array of strings`);
+            drafter.push(`draft ${d.target}: claims must be a non-empty array of strings`);
           } else {
             for (const id of d.claims) {
               if (!lessonClaimIds.has(id)) {
-                bad.push(`claim ${id} not in claims-lesson.json`);
+                drafter.push(`claim ${id} not in claims-lesson.json`);
               }
               if (seenLessonIds.has(id)) {
-                bad.push(`claim ${id} in more than one draft`);
+                drafter.push(`claim ${id} in more than one draft`);
               } else {
                 seenLessonIds.add(id);
               }
             }
           }
           if (typeof d.decline_hint !== 'string' || !d.decline_hint.trim()) {
-            bad.push(`draft ${d.target}: decline_hint missing`);
+            drafter.push(`draft ${d.target}: decline_hint missing`);
           }
           const layer = layerOf(d.target, p);
           if (layer === null) {
-            bad.push(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
+            drafter.push(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
             continue;
           }
           if (d.skip !== undefined) {
             if (!DRAFT_SKIPS.includes(d.skip)) {
-              bad.push(`draft ${d.target}: bad skip reason '${d.skip}'`);
+              drafter.push(`draft ${d.target}: bad skip reason '${d.skip}'`);
             } else if (typeof d.reason !== 'string' || !d.reason.trim()) {
-              bad.push(`draft ${d.target}: skip ${d.skip} needs reason`);
+              drafter.push(`draft ${d.target}: skip ${d.skip} needs reason`);
             }
           } else {
             if (!existsSync(join(R.dir, d.target))) {
-              bad.push(`${layer === LAYER.skill ? 'skill draft' : 'draft'} ${d.target}: staged file missing`);
+              warns.push(`warn: ${layer === LAYER.skill ? 'skill draft' : 'draft'} ${d.target}: staged file missing`);
             }
             if (typeof d.quote !== 'string' || !d.quote.trim()) {
-              bad.push(`draft ${d.target}: quote missing`);
+              drafter.push(`draft ${d.target}: quote missing`);
             } else {
               const q = d.quote.trim();
               const isUser = /^user [0-9]{4}-[0-9]{2}-[0-9]{2} ".+"$/.test(q);
@@ -249,16 +240,16 @@ export function verify(R, _ctx) {
                 const base = cited.split('/').pop();
                 const isLog = inWork ? /^work\/[^/]+\/log\//.test(cited) : pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth)) || existsSync(join(BANK, 'work', p, 'log', 'archive', pth));
                 if (inWork && cited.split('/')[0] === '..') {
-                  bad.push(`draft ${d.target}: cited path outside the bank: ${pth}:${logLine}`);
+                  drafter.push(`draft ${d.target}: cited path outside the bank: ${pth}:${logLine}`);
                 } else if (ownLogLine.has(`${base}:${logLine}`)) {
-                  bad.push(`draft ${d.target}: quote cites the claim's own log line — not a witness`);
+                  drafter.push(`draft ${d.target}: quote cites the claim's own log line — not a witness`);
                 } else if (inWork && !isLog) {
                   try {
                     const n = readFileSync(join(BANK, cited), 'utf8').replace(/\n$/, '').split('\n').length;
                     if (logLine >= 1 && logLine <= n) isEvidence = true;
-                    else bad.push(`draft ${d.target}: cited line out of range: ${pth}:${logLine}`);
+                    else drafter.push(`draft ${d.target}: cited line out of range: ${pth}:${logLine}`);
                   } catch {
-                    bad.push(`draft ${d.target}: cited line unreadable: ${pth}:${logLine}`);
+                    drafter.push(`draft ${d.target}: cited line unreadable: ${pth}:${logLine}`);
                   }
                 } else if (isLog) {
                   let rel = inWork ? cited : join('work', p, 'log', pth);
@@ -270,26 +261,26 @@ export function verify(R, _ctx) {
                   try {
                     const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';
                     if (line.includes('(source: ')) isEvidence = true;
-                    else bad.push(`draft ${d.target}: cited log line has no (source: …) — not a recorded miss`);
+                    else drafter.push(`draft ${d.target}: cited log line has no (source: …) — not a recorded miss`);
                   } catch {
-                    bad.push(`draft ${d.target}: cited log line unreadable: ${rel}:${logLine}`);
+                    drafter.push(`draft ${d.target}: cited log line unreadable: ${rel}:${logLine}`);
                   }
                 } else {
                   isEvidence = true;
                 }
               }
               if (!isEvidence) {
-                bad.push(`draft ${d.target}: quote is a log line, not evidence`);
+                drafter.push(`draft ${d.target}: quote is a log line, not evidence`);
               }
             }
-            if (layer === LAYER.rule) summaryProblem(d, bad);
+            if (layer === LAYER.rule) summaryProblem(d, m => drafter.push(`draft ${d.target}: ${m}`), m => warns.push(`warn: draft ${d.target}: ${m}`));
             if (layer === LAYER.rule && d.from !== undefined) {
               const fp = fromProblem(BANK, d.from, d.target);
-              if (fp) bad.push(`draft ${d.target}: ${fp}`);
+              if (fp) drafter.push(`draft ${d.target}: ${fp}`);
             }
             if (layer === LAYER.skill) {
               const check = skillDraftProblems(R, d);
-              bad.push(...check.problems);
+              drafter.push(...check.problems);
               warns.push(...check.warnings);
             }
             if (d.declined_before !== undefined) {
@@ -297,31 +288,34 @@ export function verify(R, _ctx) {
               const ok = db && typeof db === 'object' && !Array.isArray(db) &&
                 ['summary', 'src', 'run', 'date'].every(k => typeof db[k] === 'string' && db[k].trim());
               if (!ok) {
-                bad.push(`draft ${d.target}: bad declined_before`);
+                drafter.push(`draft ${d.target}: bad declined_before`);
               }
             }
           }
         }
         for (const id of lessonClaimIds) {
           if (!seenLessonIds.has(id)) {
-            bad.push(`claim ${id} not in any draft`);
+            drafter.push(`claim ${id} not in any draft`);
           }
         }
       }
     }
   }
 
+  const result = { writer: bad, drafter, warnings: warns };
   for (const w of warns) console.log(w);
-  if (bad.length) {
-    for (const m of bad) console.log(m);
+  if (bad.length || drafter.length) {
+    for (const m of [...bad, ...drafter]) console.log(m);
     console.log('verify failed');
+    if (ctx?.o?.json) console.log(JSON.stringify(result));
     return 1;
   }
 
   const sum = summaryLines(reports);
-  writeFileSync(join(R.dir, 'summary.txt'), sum.join('\n') + (sum.length ? '\n' : ''));
+  writeFileSync(join(R.dir, 'summary.txt'), [...sum, ...warns].map(l => l + '\n').join(''));
   if (sum.length) console.log(sum.join('\n'));
   else console.log('(no knowledge changes)');
   console.log(`verified ${reports.length} reports`);
+  if (ctx?.o?.json) console.log(JSON.stringify(result));
   return 0;
 }

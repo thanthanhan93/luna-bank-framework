@@ -1,8 +1,38 @@
-// curate repair: fix the mechanical verify failures in code (orphan or skip-entry staged notes; repeated draft targets stay for verify to reject) so no agent respawn is paid for them.
-import { existsSync, readdirSync, rmSync } from 'node:fs';
+// curate repair: fix pure mechanical role-output syntax in code (a code fence or trailing text after the JSON value, a staged note missing `created:`, orphan or skip-entry staged notes) so no role retry is paid for it. No semantic edit: repeated draft targets stay for verify to reject.
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parse, setFm } from '../../infra/frontmatter.mjs';
+import { today } from '../../infra/time.mjs';
 import { WRITES } from './schema.mjs';
 import { manifestProblem, readReports, reportPath } from './reports.mjs';
+
+// End index (exclusive) of the JSON array or object that opens `t`, or -1 when it never closes.
+function valueEnd(t) {
+  let depth = 0, str = false, esc = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (str) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') str = false; continue; }
+    if (c === '"') str = true;
+    else if (c === '[' || c === '{') depth++;
+    else if ((c === ']' || c === '}') && --depth === 0) return i + 1;
+  }
+  return -1;
+}
+
+// Role output text -> the one JSON value inside a single code fence or before trailing prose, or null when nothing changes or the fix is not mechanical: two fences, or trailing text holding `[` or `{` (a second value: choosing one would be a judgement, so the role's retry fixes it).
+export function cleanJson(text) {
+  const fences = [...text.matchAll(/```(?:json)?[ \t]*\r?\n([\s\S]*?)```/g)];
+  if (fences.length > 1) return null;
+  let t = (fences.length ? fences[0][1] : text).trim();
+  if (!/^[[{]/.test(t)) return null;
+  try { JSON.parse(t); } catch {
+    const end = valueEnd(t);
+    if (end < 0 || /[[{]/.test(t.slice(end))) return null;
+    t = t.slice(0, end);
+    try { JSON.parse(t); } catch { return null; }
+  }
+  return t === text.trim() ? null : t + '\n';
+}
 
 // Staged notes the apply step would never promote: files no manifest entry names, and files of skip entries. Skipped when the manifest is absent or malformed (an empty read would delete every note).
 function staleStagedNotes(R) {
@@ -19,11 +49,26 @@ function staleStagedNotes(R) {
     .map(p => ({ path: p, why: named.has(p) ? 'skip entry' : 'orphan' }));
 }
 
+// Staged written notes whose frontmatter lacks a non-blank `created:`; a note with no frontmatter is left for verify.
+function notesMissingCreated(R) {
+  if (!R.staged || manifestProblem(R)) return [];
+  return readReports(R).filter(r => r && typeof r.target === 'string' && WRITES.includes(r.status)).map(reportPath)
+    .filter(p => {
+      try { const { fm } = parse(readFileSync(join(R.dir, 'stage', p), 'utf8')); return !!fm && !(typeof fm.created === 'string' && fm.created.trim()); }
+      catch { return false; }
+    });
+}
+
 // Prints one `repaired: ...` line per fix; always exit 0 (verify stays the judge).
 export function repair(R) {
   for (const { path, why } of staleStagedNotes(R)) {
     rmSync(join(R.dir, 'stage', path), { force: true });
     console.log(`repaired: removed ${why} staged note ${path}`);
+  }
+  for (const p of notesMissingCreated(R)) {
+    const f = join(R.dir, 'stage', p);
+    writeFileSync(f, setFm(readFileSync(f, 'utf8'), { created: today() }));
+    console.log(`repaired: added created: to staged note ${p}`);
   }
   return 0;
 }

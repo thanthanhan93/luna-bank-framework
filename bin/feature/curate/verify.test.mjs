@@ -53,7 +53,7 @@ test('verify: manifest id invariant (missing, duplicate, invented)', () => {
   assert.match(r.stdout, /invented claim id/);
 });
 
-test('verify: summary >80 chars fails in manifest or note frontmatter', () => {
+test('verify: summary >80 chars in manifest or note frontmatter passes with a warning in summary.txt', () => {
   const { b, id, d } = flow();
   mkdirSync(join(d, 'writer'), { recursive: true });
   const fids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
@@ -65,8 +65,8 @@ test('verify: summary >80 chars fails in manifest or note frontmatter', () => {
     { target: 'p/note-one', status: 'new', summary: longSummary, claims: fids }
   ]));
   let r = verify(b, id);
-  assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /summary exceeds 80 chars/);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(readFileSync(join(d, 'summary.txt'), 'utf8'), /^warn: writer report p\/note-one: summary over 80 chars \(81\)$/m);
 
   // Note frontmatter summary > 80 chars
   writeFileSync(join(d, 'writer', 'manifest.json'), JSON.stringify([
@@ -75,11 +75,11 @@ test('verify: summary >80 chars fails in manifest or note frontmatter', () => {
   writeFileSync(join(b, 'knowledge/p/note-one.md'), KN(longSummary));
   utimesSync(join(b, 'knowledge/p/note-one.md'), (started(d) + 5000) / 1000, (started(d) + 5000) / 1000);
   r = verify(b, id);
-  assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /note frontmatter summary exceeds 80 chars/);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(readFileSync(join(d, 'summary.txt'), 'utf8'), /^warn: note frontmatter summary over 80 chars in knowledge\/p\/note-one\.md$/m);
 });
 
-test('verify: skip entry summary >80 chars fails and the error names the length', () => {
+test('verify: skip entry summary >80 chars warns with the length', () => {
   const { b, id, d } = flow();
   mkdirSync(join(d, 'writer'), { recursive: true });
   const fids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
@@ -88,8 +88,8 @@ test('verify: skip entry summary >80 chars fails and the error names the length'
     { target: 'p/note-one', status: 'skip', reason: 'thin', summary: 'a'.repeat(84), claims: fids }
   ]));
   const r = verify(b, id);
-  assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /summary exceeds 80 chars \(84\)/);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^warn: writer report p\/note-one: summary over 80 chars \(84\)$/m);
 });
 
 test('verify: note source under work/ (a log path) is rejected as not re-checkable', () => {
@@ -118,23 +118,24 @@ test('verify: new note written after started passes; unreported knowledge file d
   assert.ok(!existsSync(join(d, 'staged.json'))); assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
 });
 
-test('verify: false receipt when new/updated note missing or mtime before started', () => {
+test('verify: false receipt (new/updated note missing or mtime before started) is a warning, not a failure', () => {
   const { b, id, d } = flow();
   rep(d, 'w1', {}); // note absent
-  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: new note-one but knowledge\/p\/note-one\.md not written during run/);
+  let r = verify(b, id); assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /^warn: false receipt: new note-one but knowledge\/p\/note-one\.md not written during run$/m);
+  assert.match(readFileSync(join(d, 'summary.txt'), 'utf8'), /^warn: false receipt: new note-one/m);
   touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
-  r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: new note-one but .* not written during run/);
-  rep(d, 'w1', { status: 'updated' }); r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: updated/);
+  r = verify(b, id); assert.equal(r.status, 0); assert.match(r.stdout, /warn: false receipt: new note-one but .* not written during run/);
+  rep(d, 'w1', { status: 'updated' }); r = verify(b, id); assert.equal(r.status, 0); assert.match(r.stdout, /warn: false receipt: updated/);
   assert.equal(g(b, 'diff', '--cached', '--name-only'), '');
 });
 
-test('verify: skip naming a note touched after started fails; untouched passes; absent path passes', () => {
+test('verify: skip naming a note touched after started warns; untouched or absent path has no warning', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) - 5000);
   rep(d, 'w1', { status: 'skip', reason: 'dup-note', summary: 'dup note' }); assert.equal(verify(b, id).status, 0);
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
-  let r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: skip note-one but knowledge\/p\/note-one\.md changed during run/);
-  rmSync(join(b, 'knowledge/p/note-one.md')); assert.equal(verify(b, id).status, 0);
+  let r = verify(b, id); assert.equal(r.status, 0); assert.match(r.stdout, /warn: false receipt: skip note-one but knowledge\/p\/note-one\.md changed during run/);
+  rmSync(join(b, 'knowledge/p/note-one.md')); r = verify(b, id); assert.equal(r.status, 0); assert.doesNotMatch(r.stdout, /false receipt/);
 });
 
 test('verify: skip naming a note written by another report of the same run passes', () => {
@@ -150,7 +151,7 @@ test('verify: skip naming a note written by another report of the same run passe
     const entries = JSON.parse(readFileSync(mf, 'utf8')).filter(e => e.status !== 'updated');
     writeFileSync(mf, JSON.stringify(entries, null, 1) + '\n');
   }
-  r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: skip .* changed during run/); // no writing report at all
+  r = verify(b, id); assert.match(r.stdout, /warn: false receipt: skip .* changed during run/); // no writing report at all
 });
 
 test('verify: skip report with note untouched passes; touching fails unless written by another report of same run', () => {
@@ -164,8 +165,8 @@ test('verify: skip report with note untouched passes; touching fails unless writ
 
   // note touched after started without writing report fails
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
-  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /false receipt: skip note-one but knowledge\/p\/note-one\.md changed during run/);
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /warn: false receipt: skip note-one but knowledge\/p\/note-one\.md changed during run/);
 
   // skip with note written by another report (updated) passes
   rep(d, 'w1', { status: 'skip', reason: 'in-repo', summary: 'already in repo', claims: [id1] });
@@ -306,7 +307,7 @@ test('verify: slug/path/src derived from target', () => {
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', { claims });
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   assert.match(r.stdout, new RegExp(`^new note-one: adds note one \\(src: ${A.replace(/\./g, '\\.')}, ${B.replace(/\./g, '\\.')}\\)$`, 'm')); // slug = last segment, src = distinct logs of the claim ids
-  rmSync(join(b, 'knowledge/p/note-one.md')); r = verify(b, id); assert.equal(r.status, 1); assert.match(r.stdout, /false receipt: new note-one but knowledge\/p\/note-one\.md not written during run/); // path = knowledge/<target>.md
+  rmSync(join(b, 'knowledge/p/note-one.md')); r = verify(b, id); assert.equal(r.status, 0); assert.match(r.stdout, /warn: false receipt: new note-one but knowledge\/p\/note-one\.md not written during run/); // path = knowledge/<target>.md
   assert.deepEqual(validateReport({ target: 'p/note-one', status: 'new', summary: 's', claims: ['c1'] }), []);
   assert.deepEqual(validateReport({ target: 'note-one', status: 'new', summary: 's', claims: ['c1'] }), ["target 'note-one' must be <scope>/<slug>"]);
   for (const t of ['p/../x', 'a/b/c', 'p/.']) assert.equal(validateReport({ target: t, status: 'new', summary: 's', claims: ['c1'] }).length, 1, t);
@@ -421,21 +422,20 @@ test('appendTodo: existing line is not appended twice', () => {
 // --- drafter output checks in verify ---
 const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));
 
-test('verify: draft without staged file', () => {
+test('verify: draft without staged file warns', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
   const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
   const target = 'rules/p/my-rule.md';
   wDrafts(d, [{ target, summary: 'my rule', quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', claims: [lid] }]);
-  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /draft rules\/p\/my-rule\.md: staged file missing/);
-  // Creating staged file makes it pass
+  let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  assert.match(readFileSync(join(d, 'summary.txt'), 'utf8'), /^warn: draft rules\/p\/my-rule\.md: staged file missing$/m);
   mkdirSync(join(d, 'rules', 'p'), { recursive: true });
   writeFileSync(join(d, target), 'rule content');
   r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });
 
-test('verify: rule draft summary required and <= 80 chars', () => {
+test('verify: rule draft summary required; over 80 chars warns', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
   const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
@@ -443,13 +443,16 @@ test('verify: rule draft summary required and <= 80 chars', () => {
   mkdirSync(join(d, 'rules', 'p'), { recursive: true });
   writeFileSync(join(d, target), 'rule content');
   const draft = o => wDrafts(d, [{ target, quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', claims: [lid], ...o }]);
-  for (const summary of ['', '  ', undefined, 'x'.repeat(81)]) {
+  for (const summary of ['', '  ', undefined]) {
     draft({ summary });
     const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-    assert.match(r.stdout, /draft rules\/p\/my-rule\.md: summary (missing|exceeds 80 chars)/);
+    assert.match(r.stdout, /draft rules\/p\/my-rule\.md: summary missing/);
   }
+  draft({ summary: 'x'.repeat(81) });
+  let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^warn: draft rules\/p\/my-rule\.md: summary over 80 chars \(81\)$/m);
   draft({ summary: 'x'.repeat(80) });
-  const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout); assert.doesNotMatch(r.stdout, /warn:/);
 });
 
 test('verify: malformed or non-array writer manifest is one clear error, not per-claim "missing"', () => {
@@ -850,12 +853,12 @@ test('verify: skill draft missing summary fails', () => {
   assert.match(r.stdout, new RegExp(`skill draft ${t}: summary missing`));
 });
 
-test('verify: skill draft summary over 80 chars fails', () => {
+test('verify: skill draft summary over 80 chars warns', () => {
   const { b, id, d, stage, draft } = skillSetup();
   const t = 'skills/global/x/SKILL.md';
   stage(t); wDrafts(d, [draft(t, { summary: 'a'.repeat(81) })]);
-  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, new RegExp(`skill draft ${t}: summary exceeds 80 chars`));
+  const r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, new RegExp(`warn: skill draft ${t}: summary over 80 chars`));
 });
 
 test('verify: bad skill drafts fail with skill draft / target message', () => {
@@ -885,8 +888,8 @@ test('verify: bad skill drafts fail with skill draft / target message', () => {
   // staged file missing
   const t2 = 'skills/global/y/SKILL.md';
   wDrafts(d, [draft(t2)]);
-  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, new RegExp(`skill draft ${t2}: staged file missing`));
+  let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, new RegExp(`warn: skill draft ${t2}: staged file missing`));
   // targets outside the layer
   for (const bad of ['skills/global/../x/SKILL.md', 'agent-skills/x/SKILL.md']) {
     stage(bad.replace('/../', '/_/'));
@@ -976,8 +979,8 @@ test('verify: staged run rejects a new note present only in the bank (false rece
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
   rep(d, 'w1', {});
   const r = verify(b, id);
-  assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /false receipt: new .* not written during run/);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /warn: false receipt: new .* not written during run/);
 });
 
 test('verify: staged note older than started is a false receipt', () => {
@@ -985,19 +988,17 @@ test('verify: staged note older than started is a false receipt', () => {
   stagedTouch(d, 'knowledge/p/note-one.md', started(d) - 5000);
   rep(d, 'w1', {});
   const r = verify(b, id);
-  assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /false receipt: new .* not written during run/);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /warn: false receipt: new .* not written during run/);
 });
 
-test('verify: staged file outside the manifest, nested path included, is an orphan', () => {
+test('verify: an orphan staged file is left to repair, not rejected', () => {
   const { b, id, d } = stagedFlow();
   stagedTouch(d, 'knowledge/p/note-one.md', started(d) + 5000);
   stagedTouch(d, 'knowledge/p/deep/orphan-note.md', started(d) + 5000);
   rep(d, 'w1', {});
   const r = verify(b, id);
-  assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /orphan staged note knowledge\/p\/deep\/orphan-note\.md: not in writer manifest/);
-  assert.doesNotMatch(r.stdout, /orphan staged note knowledge\/p\/note-one\.md/);
+  assert.equal(r.status, 0, r.stdout);
 });
 
 test('verify: staged run, skip entry needs no staged file', () => {

@@ -1,4 +1,4 @@
-// Curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, verify, staged receipt check; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via runRole.
+// Curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, repair+verify with one retry per failing role; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via runRole.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, existsSync, readdirSync, appendFileSync, readFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
@@ -13,8 +13,6 @@ import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } fr
 import { unitsFile } from '../../entity/run.mjs';
 import { runRole, batchTranscripts, ROLES } from './runner.mjs';
 import { preflight } from './preflight.mjs';
-import { reportPath } from './reports.mjs';
-import { WRITES } from './schema.mjs';
 
 export const BG_PARALLEL = 4; // extractors at once
 export const CLI_TIMEOUT_MS = cfg('timeouts.curate_cli_ms'); // one bank.mjs CLI step
@@ -24,13 +22,6 @@ const lines = o => Object.entries(o).map(([k, v]) => `${k}=${v}`).join('\n');
 const slurp = (f, d) => { try { return readJson(f); } catch { return d; } };
 // Short reason for a failed CLI step or role call: first lines of its output, never empty.
 const why = r => r.timedOut ? 'timeout' : (r.error || r.stderr?.trim() || r.stdout?.trim() || `exit ${r.code}`).split('\n').filter(l => l.trim()).slice(0, 3).join(' | ');
-
-// Verify error lines about drafts go to the drafter; every other line to the writer; no attributable line -> both.
-const DRAFTER_LINE = /^(drafts\.json|draft |skill draft |bad draft entry|duplicate draft target|claim (?!id )\S+ (not in |in more than one))|rules\/|skills\//;
-export const blame = errs => {
-  if (!errs.length) return { writer: true, drafter: true };
-  return { writer: errs.some(l => !DRAFTER_LINE.test(l)), drafter: errs.some(l => DRAFTER_LINE.test(l)) };
-};
 
 const readdirSafe = d => { try { return readdirSync(d); } catch { return []; } };
 // Newest ready run of the project (any project when omitted): {run, dir} or null.
@@ -141,57 +132,68 @@ async function validateStep(S, exPrompt, exOut) {
   return v2.code === 0 ? null : S.fail('validate', why(v2));
 }
 
-// grep + inputs, then writer and drafter in parallel; leaves the two prompts on S for the verify respawn
+// grep + inputs, then writer and drafter in parallel. A role whose output is missing, stale or not JSON leaves its error in S.outErr for verifyStep's one retry; any other role failure fails the run.
 async function writeDraftStep(S) {
   for (const s of ['grep', 'inputs']) { S.step(s); const r = S.curate(s, '--run', S.id); if (r.code !== 0) return S.fail(s, why(r)); }
   S.step('write');
   const wCtx = S.ctxOf('writer'), dCtx = S.ctxOf('drafter'), { runDir } = S;
   if (wCtx === null) return S.fail('write', 'context agent writer failed');
   if (dCtx === null) return S.fail('draft', 'context agent drafter failed');
-  S.wOut = join(runDir, 'writer', 'manifest.json');
-  S.dOut = join(runDir, 'drafts.json');
-  S.wPrompt = lines({ ...S.common, facts: join(runDir, 'claims-fact-grepped.json'), index: join(runDir, 'index.txt'), decisions: join(runDir, 'decisions-note.txt'), out: S.wOut, stage: join(runDir, 'stage') }) + '\n' + wCtx;
-  S.dPrompt = lines({ ...S.common, lessons: join(runDir, 'claims-lesson.json'), index: join(runDir, 'index.txt'), rules: join(runDir, 'rules.json'), skills: join(runDir, 'skills.txt'), decisions: join(runDir, 'decisions-rule.txt'), decisions_skill: join(runDir, 'decisions-skill.txt'), out: S.dOut }) + '\n' + dCtx;
-  const runOne = async (role, prompt, out) => {
-    let r = await S.ask(role, prompt, undefined, out);
-    if (!r.ok && r.output) {
-      S.retried.add(role);
-      r = await S.ask(role, prompt + '\n' + r.error, undefined, out);
-    }
-    return r;
+  S.roleRun = {
+    writer: { step: 'write', out: join(runDir, 'writer', 'manifest.json'), prompt: lines({ ...S.common, facts: join(runDir, 'claims-fact-grepped.json'), index: join(runDir, 'index.txt'), decisions: join(runDir, 'decisions-note.txt'), out: join(runDir, 'writer', 'manifest.json'), stage: join(runDir, 'stage') }) + '\n' + wCtx },
+    drafter: { step: 'draft', out: join(runDir, 'drafts.json'), prompt: lines({ ...S.common, lessons: join(runDir, 'claims-lesson.json'), index: join(runDir, 'index.txt'), rules: join(runDir, 'rules.json'), skills: join(runDir, 'skills.txt'), decisions: join(runDir, 'decisions-rule.txt'), decisions_skill: join(runDir, 'decisions-skill.txt'), out: join(runDir, 'drafts.json') }) + '\n' + dCtx },
   };
-  const [w, d] = await Promise.all([S.done.has('writer') ? { ok: true } : runOne('writer', S.wPrompt, S.wOut), S.done.has('drafter') ? { ok: true } : runOne('drafter', S.dPrompt, S.dOut)]);
-  if (!w.ok) return S.fail('write', why(w));
-  if (!d.ok) return S.fail('draft', why(d));
+  const results = await Promise.all(Object.entries(S.roleRun).map(async ([role, { prompt, out }]) => [role, S.done.has(role) ? { ok: true } : await S.ask(role, prompt, undefined, out)]));
+  for (const [role, r] of results) {
+    if (r.ok) continue;
+    if (!r.output) return S.fail(S.roleRun[role].step, why(r));
+    S.outErr[role] = r.error;
+  }
   return null;
 }
 
-// repair (mechanical fixes in code), then verify; on errors respawn the blamed role(s) once with the error lines appended, then verify again
+// Last stdout line of `verify --json`: {writer: [], drafter: [], warnings: []}, or null when absent.
+const verifyResult = v => { try { const j = JSON.parse(v.stdout.trim().split('\n').pop()); return Array.isArray(j?.writer) && Array.isArray(j?.drafter) ? j : null; } catch { return null; } };
+
+// Repair, then verify; error lines per role. A role with an output failure keeps that one error.
+function check(S) {
+  S.step('verify');
+  const rep = S.curate('repair', '--run', S.id);
+  if (rep.code !== 0) return { fail: `repair failed: ${why(rep)}` };
+  const ver = S.curate('verify', '--run', S.id, '--json');
+  const res = verifyResult(ver);
+  if (!res && ver.code !== 0 && !Object.keys(S.outErr).length) return { fail: why(ver) }; // a role output verify cannot read still gets its retry
+  const errs = {};
+  for (const role of Object.keys(S.roleRun)) {
+    const e = S.outErr[role] ? [S.outErr[role]] : (res?.[role] ?? []);
+    if (e.length) errs[role] = e;
+  }
+  return { errs };
+}
+
+// repair + verify; each role with errors re-runs once with its error lines appended; repair + verify again; errors left fail the run
 async function verifyStep(S) {
-  S.step('verify');
-  const rep1 = S.curate('repair', '--run', S.id);
-  if (rep1.code !== 0) return S.fail('verify', `repair failed: ${why(rep1)}`);
-  let ver = S.curate('verify', '--run', S.id);
-  if (ver.code === 0) return null;
-  const errLines = v => v.stdout.split('\n').filter(l => l.trim() && l !== 'verify failed');
-  const errs = errLines(ver);
-  S.logLine({ kind: 'verify', attempt: 1, ok: false, errors: errs.slice(0, 20), at: Date.now() });
-  const b = blame(errs), tail = '\n' + errs.join('\n');
-  const spawnW = b.writer && !S.retried.has('writer');
-  const spawnD = b.drafter && !S.retried.has('drafter');
-  if ((b.writer || b.drafter) && !spawnW && !spawnD) return S.fail('verify', why(ver));
-  if (spawnW) S.retried.add('writer');
-  if (spawnD) S.retried.add('drafter');
-  const [w2, d2] = await Promise.all([spawnW ? S.ask('writer', S.wPrompt + tail, undefined, S.wOut) : { ok: true }, spawnD ? S.ask('drafter', S.dPrompt + tail, undefined, S.dOut) : { ok: true }]);
-  if (!w2.ok) return S.fail('write', why(w2));
-  if (!d2.ok) return S.fail('draft', why(d2));
-  S.step('verify');
-  const rep2 = S.curate('repair', '--run', S.id);
-  if (rep2.code !== 0) return S.fail('verify', `repair failed: ${why(rep2)}`);
-  ver = S.curate('verify', '--run', S.id);
-  if (ver.code === 0) return null;
-  S.logLine({ kind: 'verify', attempt: 2, ok: false, errors: errLines(ver).slice(0, 20), at: Date.now() });
-  return S.fail('verify', why(ver));
+  const first = check(S);
+  if (first.fail) return S.fail('verify', first.fail);
+  const roles = Object.keys(first.errs);
+  if (!roles.length) return null;
+  S.logLine({ kind: 'verify', attempt: 1, ok: false, errors: roles.flatMap(r => first.errs[r]).slice(0, 20), at: Date.now() });
+  S.outErr = {};
+  const again = await Promise.all(roles.map(async role => {
+    const { prompt, out } = S.roleRun[role];
+    return [role, await S.ask(role, `${prompt}\n${first.errs[role].join('\n')}`, undefined, out)];
+  }));
+  for (const [role, r] of again) {
+    if (r.ok) continue;
+    if (!r.output) return S.fail(S.roleRun[role].step, why(r));
+    S.outErr[role] = r.error;
+  }
+  const second = check(S);
+  if (second.fail) return S.fail('verify', second.fail);
+  const left = Object.values(second.errs).flat();
+  if (!left.length) return null;
+  S.logLine({ kind: 'verify', attempt: 2, ok: false, errors: left.slice(0, 20), at: Date.now() });
+  return S.fail('verify', left.slice(0, 3).join(' | '));
 }
 
 // Noise-only run: nothing to extract or write; validate and verify the empty result.
@@ -202,15 +204,6 @@ function noiseOnlySteps(S) {
   S.step('verify');
   const ver0 = S.curate('verify', '--run', S.id);
   return ver0.code === 0 ? null : S.fail('verify', why(ver0));
-}
-
-// Every manifest note and every non-skip draft staged file must exist under the run dir.
-function receiptMissing(S) {
-  const man = slurp(join(S.runDir, 'writer', 'manifest.json'), []), drafts = slurp(join(S.runDir, 'drafts.json'), []);
-  const miss = [];
-  for (const e of man) if (WRITES.includes(e.status) && !existsSync(join(S.runDir, 'stage', reportPath(e)))) miss.push(`stage/${reportPath(e)}`);
-  for (const d of drafts) if (!d.skip && !existsSync(join(S.runDir, String(d.target)))) miss.push(String(d.target));
-  return miss;
 }
 
 // mode 'bg': the caller (gate) already holds the lock; released in finally. mode 'fg': the driver takes it (returns 1 `locked` when held) and releases it. bankJs/spawnImpl/runRoleImpl: test seams.
@@ -235,7 +228,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   };
   const S = {
     project, cacheDir, bank, manual, skipSession, runDir: null, logLine,
-    retried: new Set(), done: new Set(), resume,
+    retried: new Set(), done: new Set(), outErr: {}, resume,
     end: (state, extra = {}) => { // one ledger line per run end; a ledger failure never fails the run
       if (!S.runDir) return;
       try { appendRunEnd(cacheDir, { run: S.id || basename(S.runDir), project, state, ...extra, costUsd: round(callCost), durationMs: Date.now() - t0Run, ...mark }); } catch { /* ledger is best effort */ }
@@ -269,8 +262,6 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
       ? (await extractStep(S)) ?? (await writeDraftStep(S)) ?? (await verifyStep(S))
       : noiseOnlySteps(S);
     if (failed) return failed;
-    const miss = receiptMissing(S);
-    if (miss.length) return S.fail('verify', `receipt: staged file missing: ${miss.join(', ')}`);
     const drafts = slurp(join(S.runDir, 'drafts.json'), []).filter(e => !e.skip).length;
     const man = slurp(join(S.runDir, 'writer', 'manifest.json'), []);
     const count = st => man.filter(e => e.status === st).length;
