@@ -234,3 +234,32 @@ test('batchTranscripts: budget-split batches use their recorded unit indexes', (
   assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 1 }), ['/abs/a.jsonl', '/abs/b.jsonl']);
   assert.deepEqual(batchTranscripts({ runDir, bank, project: 'p', k: 2 }), ['/abs/c.jsonl']);
 });
+
+test('runRole: a timeout interrupts first so the CLI prints its result; the call keeps costUsd (W1)', async () => {
+  const sigs = [];
+  const spawnImpl = () => {
+    const c = new EventEmitter();
+    c.stdout = new EventEmitter(); c.stderr = new EventEmitter();
+    c.kill = sig => {
+      sigs.push(sig);
+      if (sig === 'SIGINT') { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); }
+    };
+    return c;
+  };
+  const r = await runRole({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p', timeoutMs: 20, spawnImpl });
+  assert.deepEqual(r, { ok: false, code: 0, error: 'timeout', costUsd: 0.02 });
+  assert.deepEqual(sigs, ['SIGINT']);
+});
+
+test('runRole: a child that ignores the interrupt is SIGKILLed after the grace, with no costUsd', async () => {
+  const sigs = [];
+  const spawnImpl = () => {
+    const c = new EventEmitter();
+    c.stdout = new EventEmitter(); c.stderr = new EventEmitter();
+    c.kill = sig => { sigs.push(sig); if (sig === 'SIGKILL') c.emit('close', null); };
+    return c;
+  };
+  const r = await runRole({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p', timeoutMs: 20, graceMs: 20, spawnImpl });
+  assert.deepEqual(r, { ok: false, code: null, error: 'timeout' });
+  assert.deepEqual(sigs, ['SIGINT', 'SIGKILL']);
+});

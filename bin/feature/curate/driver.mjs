@@ -239,7 +239,12 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     curate: (sub, ...a) => cli(['curate', sub, ...a]),
     // a role prompt slice; empty output or a non-zero exit is a step failure (null = failed)
     ctxOf: role => { const r = cli(['context', 'agent', role]); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; },
+    // a timed-out call is retried once (the timeout may be a slow model, not the unit); the retry's error is the one returned
     ask: async (role, prompt, reads, out) => {
+      const r = await S.call(role, prompt, reads, out);
+      return r.error === 'timeout' ? S.call(role, prompt, reads, out) : r;
+    },
+    call: async (role, prompt, reads, out) => {
       const attempt = (attempts[role] = (attempts[role] || 0) + 1);
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, role, attempt, ...mark });
       const t0 = Date.now();

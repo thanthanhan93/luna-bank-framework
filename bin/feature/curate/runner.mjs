@@ -106,27 +106,33 @@ export function resultText(stdout) {
 
 const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
 
-export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, spawnImpl = spawn }) {
+export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, graceMs = cfg('timeouts.curate_kill_grace_ms'), saveTo, out: expectedOut, spawnImpl = spawn }) {
   return new Promise(resolve => {
-    let out = '', err = '', timedOut = false, done = false, timer;
+    let out = '', err = '', timedOut = false, done = false, timer, killTimer;
     const t0 = Date.now();
     const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch {} }; // raw stdout for debugging; a failure never changes the result
-    const fin = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+    const fin = v => { if (!done) { done = true; clearTimeout(timer); clearTimeout(killTimer); resolve(v); } };
+    const signal = sig => { try { process.kill(-c.pid, sig); } catch { try { c.kill(sig); } catch {} } };
     let c;
     try {
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
       c = spawnImpl('claude', runnerArgv({ role, runDir, bank, prompt, reads }), { cwd: runDir, env: runnerEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     } catch (e) { return fin({ ok: false, code: null, error: e.message }); }
+    // SIGINT first: the CLI prints its result entry (with total_cost_usd) before exiting; SIGKILL when it ignores the interrupt
     timer = setTimeout(() => {
       timedOut = true;
-      try { process.kill(-c.pid, 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch {} }
+      signal('SIGINT');
+      killTimer = setTimeout(() => signal('SIGKILL'), graceMs);
     }, timeoutMs);
     c.stdout.on('data', d => { out += d; });
     c.stderr.on('data', d => { err = tail(err + d); });
     c.on('error', e => fin({ ok: false, code: null, error: e.message }));
     c.on('close', code => {
       save();
-      if (timedOut) return fin({ ok: false, code, error: 'timeout' });
+      if (timedOut) {
+        const p = parseResult(out);
+        return fin({ ok: false, code, error: 'timeout', ...(p.costUsd !== undefined && { costUsd: p.costUsd }) });
+      }
       const res = { ok: code === 0, code };
       const p = parseResult(out);
       // the stdout result entry holds the real reason (subtype); stderr carries only warnings
