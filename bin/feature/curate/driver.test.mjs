@@ -480,3 +480,12 @@ test('driver resume: an unknown run id refuses without spawning anything', async
   try { assert.equal(await w.run({ resume: '20260101-000000-nope' }), 1); } finally { console.error = e; }
   assert.deepEqual([w.roles.length, subs(w)], [0, []]);
 });
+
+test('driver: extractor prompt lists the existing projects (knowledge/ and work/ folders, not global)', async () => {
+  const w = world();
+  const bank = join(w.cacheDir, '..');
+  for (const d of ['knowledge/global', 'knowledge/alpha', 'work/beta', 'work/alpha']) mkdirSync(join(bank, d), { recursive: true });
+  await w.run({ bank });
+  const ex = w.roles.find(r => r.role === 'extractor');
+  assert.ok(ex.prompt.split('\n').includes('projects=alpha,beta'), ex.prompt);
+});

@@ -1172,3 +1172,13 @@ test('verify: a user quote must occur in the cited log; a commit sha must exist 
   draft(`commit ${sha}`);
   r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 });
+
+test('verify: a claim dropped as unknown-project is listed in a warn line and in summary.txt', () => {
+  const { b, id, d } = flow();
+  writeFileSync(join(d, 'drops.json'), JSON.stringify([{ id: 'a.md:7:1', claim: 'typo project point', scope: 'tpyo', reason: 'unknown-project:tpyo', label: 'drop' }]));
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^warn: dropped unknown-project:tpyo a\.md:7:1: typo project point$/m);
+  assert.match(readFileSync(join(d, 'summary.txt'), 'utf8'), /^warn: dropped unknown-project:tpyo a\.md:7:1: typo project point$/m);
+});

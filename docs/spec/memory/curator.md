@@ -181,7 +181,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 ### 5. Extract
 
 - **Run by**: driver `extractStep`; one role call per batch, at most 4 at once (`driver.mjs:17,94-113`).
-- **Input**: prompt lines `bank=`, `repo=`, `project=`, `out=` (`batch-<k>.json`), `units=` (`batch-<k>.prompt.md`), plus the extractor slice.
+- **Input**: prompt lines `bank=`, `repo=`, `project=`, `projects=` (existing projects, `projectList()`), `out=` (`batch-<k>.json`), `units=` (`batch-<k>.prompt.md`), plus the extractor slice.
 - **Accepts**: every batch call ends ok with a parsable `batch-<k>.json`; content per Label rules.
   The extractor may Read each unit's stub transcript; a missing or unreadable stub gives no transcript for that unit, and the other units of the batch keep theirs (`runner.mjs:42-55`).
 - **Rejects and failures**:
@@ -199,7 +199,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 - **Run by**: `bank curate validate --run <id>` (`curate/validate.mjs:10-70`, `curate/schema.mjs:19-62`), from the driver after extract (`driver.mjs:116-133`).
 - **Input**: `batch-<k>.json`, the unit files in `work/<p>/log/`.
 - **Accepts**: per batch a JSON object keyed by exactly its unit log names, each value an array of `{line, section, claim, label, scope, keep, quote?}`; `log` is the unit's log or its stub (line checked against that file).
-  `keep: false` on a stub `signals:` line becomes drop `not-durable`; a scope naming another project with neither `knowledge/<s>` nor `work/<s>` becomes drop `unknown-project:<s>`.
+  `keep: false` on a stub `signals:` line becomes drop `not-durable`; a scope naming another project with neither `knowledge/<s>` nor `work/<s>` becomes drop `unknown-project:<s>`; `verify` lists each such drop in a `warn: dropped unknown-project:<s> <id>: <claim>` line (also in `summary.txt`), so the user sees the claim, not only the count.
   Writes `claims-fact.json`, `claims-lesson.json` (with `quote`), `drops.json`; prints `validated <n> batches: ...`; exit 0.
 - **Rejects and failures** (each error prints `batch-<k>: <log>: <problem>`, last line `failed: <k,...>`, exit 1, no claims file written):
 
@@ -433,7 +433,6 @@ One line each: `path:line`, what the code does, `intent:`, `(goal line)`.
 
 By design, counted as signals, not defects: orphan stub units, a session with two logs, files edited between prep and commit (C1-C3).
 
-- E5 `agent-skills/user-invoked/curate/agents/curate-extractor.md:39-40`: the extractor assigns `scope` from the text alone, with no list of existing projects; intent: it picks the scope from the existing projects plus `global` (Captured).
 - C1 `curate/archive.mjs:176`: archives resolved files with no check against prep, so lines added after prep (or before `--resume`) are archived unread; intent: by design, counted as a signal, not fixed (Captured).
 - C2 `curate/archive.mjs:200`, `bin/feature/log-stub.mjs:216,228`: a session that continues after its files were archived writes a new log at the old path holding only the new text, and `log-stub` looks only in `log/` so writes a fresh stub whose signals cover the whole session; the next run extracts those signals again; intent: by design, counted as a signal, not fixed (Cost per kept item).
 - C3 `curate/archive.mjs:200-207`, `bin/feature/log-stub.mjs:223`: a write racing the archive rename lands either in `archive/` through an open handle (unread) or in a new `log/<name>` holding only the new text; `log-stub` skips closing a file missing at that instant; intent: by design, counted as a signal, not fixed (Captured).
@@ -447,7 +446,6 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - W1 `curate/runner.mjs:129`, `curate/driver.mjs:249-251`: a timed-out role returns no `costUsd`, so its spend is recorded as 0 and the ledger understates spend; intent: a timed-out role's cost is recorded in `status.json` and the run ledger (Cost per kept item).
 - W2 `curate/runner.mjs:140`: a retry whose output file already exists can fail `stale` although the model reports writing it; cause unconfirmed; intent: a retry never fails `stale` when the model wrote the file; first step: reproduce (Cost per kept item).
 - E2 `curate/schema.mjs:23-26`: a line the extractor skipped is lost without an error; intent: a unit whose log line has no candidate is reported as an error (Captured).
-- E4 `curate/schema.mjs:53-54`: a typo or not-yet-onboarded project scope is dropped as `unknown-project:<s>`, shown only as a count; intent: a dropped unknown-project claim is listed to the user, not only counted; after E5, such a drop means extractor error (Captured).
 - X2 `curate/repo-grep.mjs:67-68,90-91`: a non-git repo path (stub `cwd:` of `~`) is scanned whole, up to 10 s per call, risking the 300 s step cap; intent: a non-git repo path is not scanned (Reliable).
 - X3 `bin/entity/ledger.mjs:69-73`: the ledger is rewritten whole with no temp file or lock; one bad line then fails `inputs`, `apply` declines (after bank writes, `curate/apply.mjs:414`) and `commit` for every project; intent: a ledger write is atomic and never leaves a partial or interleaved line (Reliable).
 - A1 `curate/archive.mjs:132-134`: a declined draft counts as resolved, so its source is archived and the lesson is not extracted again; intent: owner decides (Undecided Q3) (Captured).

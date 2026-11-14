@@ -111,6 +111,11 @@ export function verify(R, ctx) {
   const inputClaims = existsSync(inputClaimsFile) ? readJson(inputClaimsFile) : [];
   const expectedClaimIds = new Set(inputClaims.map(c => c.id));
   const factScopes = new Map(inputClaims.map(c => [c.id, c.scope]));
+  const dropsFile = join(R.dir, 'drops.json');
+  const drops = existsSync(dropsFile) ? readJson(dropsFile) : [];
+  for (const x of drops) {
+    if (typeof x?.reason === 'string' && x.reason.startsWith('unknown-project:')) warns.push(`warn: dropped ${x.reason} ${x.id}: ${x.claim}`);
+  }
   for (const scope of new Set(inputClaims.filter(c => c.gap === NO_REPO_PATH).map(c => c.scope))) {
     warns.push(`warn: project ${scope} has no ## Repo path in knowledge/${scope}/overview.md: its fact claims were not checked against a repo`);
   }
