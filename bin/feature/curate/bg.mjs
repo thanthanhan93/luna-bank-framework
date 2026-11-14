@@ -20,12 +20,15 @@ const httpPing = async url => {
   try { await fetch(url, { signal: AbortSignal.timeout(cfg('timeouts.router_ping_ms')) }); return true; } catch { return false; }
 };
 
-// Project the gate runs: the explicit one, else among every work/ project at CURATE_AT settled logs with no cooldown of its own, the one whose oldest settled log is oldest (ties by name). Logs held by an open run do not count. Returns {project} or the refusal.
-function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
+// Project the gate runs: the explicit one, else among every work/ project at CURATE_AT settled logs with no cooldown of its own, the one whose oldest settled log is oldest (ties by name). Logs held by an open run or by a live session (R1) do not count. Returns {project} or the refusal.
+async function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   const names = project ? [project] : dirs(join(BANK, 'work')).sort();
   let cooling = null, best = null;
+  let live = null; // scanning transcripts is the costly part: only when a project reaches the threshold
   for (const p of names) {
-    const dates = settledLogDates(p, now, new Set(open.filter(r => r.project === p).flatMap(r => r.files)));
+    const held = new Set(open.filter(r => r.project === p).flatMap(r => r.files));
+    if (settledLogDates(p, now, held).length < CURATE_AT) continue;
+    const dates = settledLogDates(p, now, held, live ??= (await import('./live.mjs')).liveTranscripts(now));
     if (dates.length < CURATE_AT) continue;
     const failed = recentFailure(cacheDir, p, now);
     if (failed) { cooling ||= failed; continue; }
@@ -44,7 +47,7 @@ export async function gate({ project, cacheDir, now = Date.now(), which = onPath
   if (infraBreaker(cacheDir)) return { ok: false, reason: 'breaker' };
   const ready = readyRuns(cacheDir, now);
   if (ready.length > 0) return { ok: false, reason: 'unreviewed', ready: ready.length };
-  const picked = pick(project, cacheDir, now, open);
+  const picked = await pick(project, cacheDir, now, open);
   if (picked.reason) return { ok: false, ...picked };
   let up = false;
   try { up = !!(await ping(env.NINEROUTER_URL)); } catch {}

@@ -6,7 +6,7 @@ import { project } from '../infra/git.mjs';
 import { dirs, mds, load2, clip } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { ageText, day, clock } from '../infra/time.mjs';
-import { logDate, logSlug, logOpenMs, logBacklogId, closedMs, startedMs } from './log.mjs';
+import { sessionOf, logDate, logSlug, logOpenMs, logBacklogId, closedMs, startedMs } from './log.mjs';
 import { isStub, stubNoise, stubTranscript } from './stub.mjs';
 import { itemIntent } from './backlog.mjs';
 import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
@@ -34,15 +34,25 @@ export function logState(fullPath, f, p, now = Date.now()) {
 }
 
 export const CURATE_AT = 5; // settled uncurated logs a project needs before a background curate starts
-// Dates (name head, oldest first) of the uncurated non-stub logs of a project whose logState is readable and not fresh, minus the file names in `held` (logs an open run holds, `openRuns()[].files`). The curate gate counts them against CURATE_AT and picks the project whose first date is oldest.
-export function settledLogDates(proj, now = Date.now(), held = new Set()) {
+
+// R1: names of the logs a live session holds. entries: [{f, session, S}] of one project (logs and stubs), live: {ids, projects} of the live transcripts. A log is held while the transcript of its session is live and the log is unclosed; a log without `session:` has no link to a transcript, so it waits while any session of its project is live. A log of a session whose stub is live is held whether closed or not.
+export function liveHold(entries, proj, live) {
+  const liveSessions = new Set(entries.filter(e => isStub(e.f) && e.session && e.S?.liveTr).map(e => e.session));
+  const liveProject = live.projects.has(proj) || liveSessions.size > 0;
+  return new Set(entries.filter(e => !isStub(e.f) && e.S && (
+    liveSessions.has(e.session) || (!e.S.isClosed && (e.session ? live.ids.has(e.session) : liveProject))
+  )).map(e => e.f));
+}
+
+// Dates (name head, oldest first) of the uncurated non-stub logs of a project whose logState is readable and not fresh, minus the file names in `held` (logs an open run holds, `openRuns()[].files`) and, when `live` ({ids, projects}) is given, the logs a live session holds (liveHold). The curate gate counts them against CURATE_AT and picks the project whose first date is oldest.
+export function settledLogDates(proj, now = Date.now(), held = new Set(), live = null) {
   const dir = join(BANK, 'work', proj, 'log');
-  return mds(dir).filter(f => {
-    if (isStub(f) || held.has(f)) return false;
+  const entries = mds(dir).map(f => {
     const t = load2(join(dir, f));
-    const S = logState(join(dir, f), f, parse(t), now);
-    return !!S && !S.fresh;
-  }).map(logDate).sort();
+    return { f, session: sessionOf(t), S: logState(join(dir, f), f, parse(t), now) };
+  });
+  const heldLive = live ? liveHold(entries, proj, live) : new Set();
+  return entries.filter(e => !isStub(e.f) && !held.has(e.f) && !heldLive.has(e.f) && e.S && !e.S.fresh).map(e => logDate(e.f)).sort();
 }
 
 const INTENT_CLIP = 100;

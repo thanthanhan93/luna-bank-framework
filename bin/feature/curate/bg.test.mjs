@@ -9,6 +9,7 @@ import { tmp, put, mkbank, SCRIPT } from '../../testkit.mjs';
 // One fixture bank per file: the bank root is pinned from MEMORY_BANK at first import.
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
+process.env.HOME = tmp(); // the gate scans live transcripts under HOME: never the real ~/.claude
 delete process.env.BANK_BG;
 for (let i = 0; i < 5; i++) put(bank, `work/demo/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
 const { curateBg } = await import('./bg.mjs');
@@ -181,6 +182,25 @@ test('no --project with the real gate picks the project with the oldest settled 
   const sp = fakeSpawn();
   assert.equal(await curateBg(['--bg', '--quiet'], { gateImpl: okGate(), spawnImpl: sp }), 0);
   assert.equal(sp.calls[0].argv.at(-1), 'demo');
+});
+
+test('gate R1: an unclosed log whose session is live is not counted toward the threshold', async () => {
+  reset();
+  const home = tmp(), prevHome = process.env.HOME;
+  const lockOf = o => gate({ ...o, which: () => true, env, ping: async () => true });
+  try {
+    process.env.HOME = home;
+    const idle = await lockOf({ project: 'demo', cacheDir: cache });
+    assert.equal(idle.ok, true, 'no live session: the five settled logs qualify');
+    releaseLock(cache, lockToken(cache));
+    reset();
+    put(home, '.claude/projects/x/s0.jsonl', JSON.stringify({ type: 'user', sessionId: 's0', cwd: tmp(), timestamp: new Date().toISOString(), message: { content: 'hi' } }) + '\n', 60);
+    const live = await lockOf({ project: 'demo', cacheDir: cache });
+    assert.deepEqual([live.ok, live.reason], [false, 'below-threshold'], 'session s0 is live: only four logs are curatable');
+  } finally {
+    process.env.HOME = prevHome;
+    reset();
+  }
 });
 
 test('--bg-run without --project prints bg-run: no --project and exits 1', async () => {
