@@ -7,7 +7,7 @@ Curate serves the goal in `docs/goals.md` section "curate": it turns session log
 ## Terms
 
 - **Run**: one pass over one project's logs; id `<yyyymmdd-hhmmss>-<project>` (UTC), suffix `-<n>` from 2 when the dir exists (`bin/entity/run.mjs:18-24`); files in `.cache/curate/<run>/` (the run dir, file list in `docs/map.md` /curate).
-- **Unit**: a log plus the first unpaired stub with the same `session:`; a second log of one session gets no stub (`bin/feature/curate/sections.mjs:104-113`).
+- **Unit**: a log plus the first unpaired stub with the same `session:`; a second log of one session gets no stub (`bin/feature/curate/sections.mjs:125-133`).
   The stub rides with its log for liveness, pairing and archive; its text is never extracted.
   A stub with no log of its session (an orphan stub) is no unit.
   A session with two logs is a signal of possible lost information; no mechanism acts on it.
@@ -162,7 +162,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
     Every log of a session whose stub has a live transcript is left out of the run, including a log with no stub (`prep.mjs:58,68-74`).
     An unclosed log is also left out while its session's Claude Code or pi transcript is live; a log without `session:` is left out while any session whose cwd is in the project is live, or any stub of the project has a live transcript (`prep.mjs` `liveTranscripts`).
   - Noise: orphan stubs that are readable, not fresh and not live, and kept units whose log has no curatable line (their paired stub goes with them); listed in `units.json` `noise`, sent to no role, archived at commit (`prep.mjs:78-91`).
-  - Unit text holds only log `Lessons:`, `Failures:` and `Facts:` lines, each prefixed with its log line number; a paired stub adds no text (`sections.mjs:115-129`).
+  - Unit text holds only log `Lessons:`, `Failures:` and `Facts:` lines, each prefixed with its log line number; a paired stub adds no text (`sections.mjs:137-146`).
   - Units sort by file name; `--latest N` keeps the newest N; batches pack in that order up to `--budget` characters (default 40000) and optionally `--batch` units; a unit over the budget is a batch alone; `--one-batch` keeps the first batch and prints `left for a later run: <m> units` (`prep.mjs:92-115`).
   - Writes `units.json` `{project, run, batch, budget, batches, units, noise, started, startCommit, staged?}`, `batch-<k>.prompt.md`, and with `--stage` `status.json` `running` (`prep.mjs:116-120`).
   - Makes no commit and reads no git state except `startCommit`.
