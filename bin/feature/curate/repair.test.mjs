@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, prepBank, runT, runId, runDir } from '../../testkit.mjs';
-import { repair } from './repair.mjs';
+import { repair, cleanJson } from './repair.mjs';
+import { parse } from '../../infra/frontmatter.mjs';
+import { today } from '../../infra/time.mjs';
 
 const run = (manifest, notes, drafts) => {
   const dir = tmp();
@@ -56,4 +58,27 @@ test('repair: bank curate repair --run <id> runs through the CLI and removes an 
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /repaired: removed orphan staged note knowledge\/p\/orphan\.md/);
   assert.ok(!existsSync(join(d, 'stage/knowledge/p/orphan.md')));
+});
+
+test('cleanJson: strips a code fence or trailing prose around one JSON value; gives up on a second value', () => {
+  assert.equal(cleanJson('{"a":1} trailing words'), '{"a":1}\n');
+  assert.equal(cleanJson('```json\n[{"t":"x"}]\n```'), '[{"t":"x"}]\n');
+  assert.equal(cleanJson('Output:\n```\n[1]\n```\nthanks'), '[1]\n');
+  assert.equal(cleanJson('[{"q":"a ] b }"}] note'), '[{"q":"a ] b }"}]\n');
+  assert.equal(cleanJson('[1] [2]'), null);
+  assert.equal(cleanJson('{"a":1}\n{"a":2}'), null);
+  assert.equal(cleanJson('```json\n[1]\n```\n```json\n[2]\n```'), null);
+  assert.equal(cleanJson('[1]'), null);
+  assert.equal(cleanJson('no json here'), null);
+  assert.equal(cleanJson('[1, '), null);
+});
+
+test('repair: a written staged note missing created: gets the run date; one that has it is left alone', () => {
+  const R = run([{ target: 'global/a', status: 'new', claims: ['1'] }, { target: 'global/b', status: 'new', claims: ['2'] }], []);
+  mkdirSync(join(R.dir, 'stage/knowledge/global'), { recursive: true });
+  writeFileSync(join(R.dir, 'stage/knowledge/global/a.md'), '---\nsource: x\nsummary: s\n---\nbody\n');
+  writeFileSync(join(R.dir, 'stage/knowledge/global/b.md'), '---\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
+  assert.deepEqual(quiet(() => repair(R)), ['repaired: added created: to staged note knowledge/global/a.md']);
+  assert.equal(parse(readFileSync(join(R.dir, 'stage/knowledge/global/a.md'), 'utf8')).fm.created, today());
+  assert.equal(parse(readFileSync(join(R.dir, 'stage/knowledge/global/b.md'), 'utf8')).fm.created, '2026-01-01');
 });

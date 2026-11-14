@@ -187,15 +187,17 @@ test('resultText: extracts result text from stdout; garbage gives empty string',
   assert.equal(resultText(JSON.stringify([{ type: 'result', result: 'hello world' }])), 'hello world');
 });
 
-test('runRole: out missing, stale or not JSON fails with path, reason and result text; cost kept; valid passes', async () => {
+test('runRole: out missing, stale or not JSON fails with path, reason and result text; a fenced value is repaired in place; cost kept; valid passes', async () => {
   const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result: 'wrote it', total_cost_usd: 0.02 }]);
   const go = (out, write) => runRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', out, spawnImpl: fakeSpawn(c => { write?.(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
   const d = tmp(), f = join(d, 'manifest.json');
   const miss = await go(f);
   assert.equal(miss.ok, false); assert.equal(miss.output, true); assert.equal(miss.costUsd, 0.02);
   assert.match(miss.error, new RegExp(`output ${f}: missing; result: wrote it`));
-  const bad = await go(f, () => writeFileSync(f, '[] junk'));
+  const bad = await go(f, () => writeFileSync(f, '[] [{"a":1}]'));
   assert.equal(bad.ok, false); assert.match(bad.error, /output .*manifest\.json: .*JSON/);
+  const fenced = await go(f, () => writeFileSync(f, 'Here it is:\n```json\n[{"a":"]"}]\n```\nDone.'));
+  assert.equal(fenced.ok, true, fenced.error); assert.equal(readFileSync(f, 'utf8'), '[{"a":"]"}]\n');
   writeFileSync(f, '[]'); utimesSync(f, new Date(0), new Date(0));
   const stale = await go(f);
   assert.equal(stale.ok, false); assert.match(stale.error, /: stale;/);
