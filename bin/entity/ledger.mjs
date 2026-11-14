@@ -1,6 +1,6 @@
 // Ledger entity: the one owner of the curate decision ledger (line format, skip-reason enums, text normalisation, validation, merge, IO, bounded slices).
 // One line per decision in curate/decisions.jsonl (see docs/spec + protocol/glossary "Declined ledger").
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { DATE_RE, today } from '../infra/time.mjs';
@@ -69,7 +69,9 @@ export const LEDGER_REL = 'curate/decisions.jsonl';
 function writeLedger(decisions, bank) {
   const f = join(bank, LEDGER_REL);
   mkdirSync(join(f, '..'), { recursive: true });
-  writeFileSync(f, decisions.map(d => JSON.stringify(d)).join('\n') + (decisions.length ? '\n' : ''));
+  const tmp = `${f}.tmp-${process.pid}`; // same dir: rename is atomic, so a reader or a crash sees the old ledger or the new one, never part of one
+  writeFileSync(tmp, decisions.map(d => JSON.stringify(d)).join('\n') + (decisions.length ? '\n' : ''));
+  renameSync(tmp, f);
 }
 
 // Pure line parse (R7 shape), no IO: one entry per non-empty line,

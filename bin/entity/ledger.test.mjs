@@ -338,3 +338,19 @@ test('DRAFT_SKIPS has covered: rule and skill skips accept it, note skips reject
   assert.ok(problem(noteSkip({ skip: 'covered' }), /covered/));
   assert.deepEqual(validateDecision(ruleSkip({ skip: 'no-evidence' })), []);
 });
+
+test('recordDecisions X3: the ledger is replaced whole (temp file + rename), never rewritten in place', async () => {
+  const { mkdtempSync, linkSync, readFileSync: rf, readdirSync: rd } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join: j } = await import('node:path');
+  const bank = mkdtempSync(j(tmpdir(), 'ledger-x3-'));
+  const d = s => ({ layer: 'note', target: `p/${s}`, kind: 'skip', skip: 'thin', reason: 'r', summary: s, claims: ['c'], src: 'log/a.md', run: 'r1', date: '2026-01-01' });
+  recordDecisions([d('one')], bank);
+  const f = j(bank, 'curate/decisions.jsonl'), held = j(bank, 'held-reader');
+  linkSync(f, held);
+  const before = rf(held, 'utf8');
+  recordDecisions([d('two')], bank);
+  assert.equal(rf(held, 'utf8'), before, 'a reader holding the old ledger file sees it whole, unchanged');
+  assert.equal(rf(f, 'utf8').trim().split('\n').length, 2);
+  assert.deepEqual(rd(j(bank, 'curate')), ['decisions.jsonl'], 'no temp file left');
+});
