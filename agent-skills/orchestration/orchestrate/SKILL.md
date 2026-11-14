@@ -66,6 +66,7 @@ Flow summary:
 - Several items given: ask user to pick one or open one session per item.
 - Item gets one branch + worktree `.worktrees/<item-slug>-<MMDD>` from `origin/main` after `git fetch`: PR branch and where tasks merge.
 - Claim item from there (`bank backlog claim <id>`) before work starts.
+- Claim refused (`<id> taken by <owner>`): `git worktree remove` the item worktree and `git branch -D` its just-created branch, then tell user the owner and ask how to proceed.
 
 #### 2b. Find plan
 
@@ -127,6 +128,7 @@ Flow summary:
 - With plan: each brief pastes its plan task verbatim (Files, Interfaces, Steps with `Expected:`) and every `Ruling:` line touching it.
 - Plan declined, 2+ calls share interface: before task's first call, list one line per interface, call producing it, calls consuming it, exact name and shape; each brief pastes its lines verbatim.
 - Conflict between two calls' lines: settle before launch, ask user if design choice.
+- Implementer blocker in a complex task: plan wrong or missing a fact: append `Ruling: Task <N>: <change, why>` to plan, then a new implement call with it; design choice: ask user.
 - Before writing each implement or fix brief, run `Skill({ skill: 'implementer-brief' })`; it owns what the brief holds.
 - Orchestrate stays verifier-only: the brief states what test to add, the implementer decides the red-green flow; never move test-writing steps into orchestrator or verifier prompts.
 
@@ -160,6 +162,8 @@ Flow summary:
 
 - Ask user before push/PR.
 - On yes: `git fetch && git merge origin/main` in worktree, re-run step 4, then `git push -u origin <branch>`, write PR body with `Skill({ skill: 'pr' })`, listing every `Ruling:` line of plan, create PR, give PR link to user.
+- On no: stop; leave worktree and branch as they are, say so, then step 7.
+- Merge of `origin/main` conflicts: fix call as for a merge conflict in step 4, then continue the on-yes path.
 - The PR body and final report quote every pass/fail or count claim as `cmd→result` from step 4's real output; no unmeasured counts.
 - Stacked PR: when a base PR merges, retarget the child PR to main before merging it; a dependent task branches from the parent branch and waits only until the parent has an open PR.
 

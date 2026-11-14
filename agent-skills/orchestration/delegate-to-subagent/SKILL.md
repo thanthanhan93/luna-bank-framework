@@ -21,6 +21,7 @@ description: "Spawning a subagent, briefing it, watching it run, or using its re
 - On a question mid-run, give what is known plus what is pending.
 - When all agents finish, reply once: never relay results one by one.
 - When an agent stops at its tool-call cap, its report says what remains: route the remainder as a new task under the CLAUDE.md delegation threshold; never resume the capped agent.
+- When an agent runs past the max wall-clock wait and the files it writes show no new commit or write: stop it (Claude Code: `TaskStop` with its agent ID or name), report it as stalled with what it left, and route the remainder as for the tool-call cap.
 
 ## Using the report
 
