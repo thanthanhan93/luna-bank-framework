@@ -208,12 +208,12 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 |---|---|---|---|---|
 | batch file missing or not JSON; not an object; a key not a unit of the batch; a unit without key or with a non-array value | `validate`, `validateBatch` | batch fails | driver retry below | `validate.mjs:29-33`, `schema.mjs:21-26` |
 | candidate: not an object; `label` not `fact|lesson`; empty `section` or `claim`; `keep` not boolean; `quote` not a string; a `target` or `match` key; scope not `<project>`, `global` or a project-name shape | `validateBatch` | batch fails | driver retry below | `schema.mjs:29-33,41-42,51` |
-| unit: a curatable log line (non-empty, not `none`, under `Lessons:`, `Failures:` or `Facts:`; an orphan stub unit: under `signals:`) with no candidate: `<log>: line <n> of <log> has no candidate` | `validateBatch` | batch fails | driver retry below | `schema.mjs:61`, `sections.mjs` `curatableLines` |
+| unit: a curatable log line (non-empty, not `none`, under `Lessons:`, `Failures:` or `Facts:`; an orphan stub unit has no log and is not checked) with no candidate: `<log>: line <n> of <log> has no candidate` | `validateBatch` | batch fails | driver retry below | `schema.mjs:61`, `sections.mjs` `curatableLines` |
 | candidate: `keep: false` off a stub `signals:` line; `log` neither the unit's log nor its stub; `line` not an integer in 1..file line count (a file removed since prep reads as one line) | `validateBatch` | batch fails | driver retry below | `schema.mjs:37-40`, `bin/infra/fs.mjs:25` |
 | driver: failed batches not yet retried | driver | each re-runs once with its error lines; validate again | none | `driver.mjs:120-131` |
 | driver: second failure, a retried batch failing again, a failed retry call, or exit 1 without `failed:` | driver | run fails at `validate` (`extract` for a failed retry call) | resume | `driver.mjs:121-132` |
 
-- **Not checked**: whether an unknown project is a typo (Open E4); a stub `signals:` line of a unit that has a log (only the log's lines must each hold a candidate).
+- **Not checked**: whether an unknown project is a typo (Open E4); a stub `signals:` line, of a paired stub or an orphan stub (only a log's lines must each hold a candidate).
 
 ### 7. Grep
 

@@ -303,3 +303,9 @@ test('validateBatch: a curatable log line with no candidate is an error (E2)', (
   const ok = validateBatch({ 'l1.md': [cand({ line: 4 }), cand({ line: 7, label: 'lesson' }), cand({ log: 's1.md', section: 'signals', keep: false })] }, UT, 'p', () => true);
   assert.deepEqual(ok.errors, []);
 });
+
+test('validateBatch: an orphan stub unit is not checked for lines without a candidate (E2)', () => {
+  const text = 'session: s\nsignals:\n- tool errors: 3\n  - Bash failed\nuser:\n- hi\n';
+  const UT = [{ log: 'stub-1.md', lines: 6, logText: text, stubText: text, orphan: true }];
+  assert.deepEqual(validateBatch({ 'stub-1.md': [] }, UT, 'p', () => true).errors, []);
+});

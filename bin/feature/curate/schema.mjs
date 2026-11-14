@@ -11,7 +11,7 @@ export const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
 
 // Validate one batch object. unitsInfo: [{log, lines, logText?, stub?, stubLines?, stubText?, orphan?}];
-// with logText, every curatable line of the unit log's extract sections must hold a candidate (curatableLines in sections.mjs);
+// with logText, every curatable line of the unit log's extract sections must hold a candidate (curatableLines in sections.mjs); an orphan stub unit has no log and is not checked;
 // a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists.
 // Extractor schema: {line, section, claim, label, scope, keep, quote?}; label in fact|lesson, keep boolean; `target`/`match` rejected.
 // `keep: false` candidates normalize to {label: 'drop', reason: 'not-durable'}.
@@ -58,7 +58,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       if (lineOk) { const key = `${clog}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }
       cands.push(out);
     });
-    if (typeof u.logText === 'string') for (const l of curatableLines(u.logText, u.orphan ? EXTRACT_SECTIONS.stub : EXTRACT_SECTIONS.log)) if (!seen.has(`${u.log}:${l}`)) errors.push(`${u.log}: line ${l} of ${u.log} has no candidate`);
+    if (typeof u.logText === 'string' && !u.orphan) for (const l of curatableLines(u.logText, EXTRACT_SECTIONS.log)) if (!seen.has(`${u.log}:${l}`)) errors.push(`${u.log}: line ${l} of ${u.log} has no candidate`);
   }
   return { errors, cands };
 }
