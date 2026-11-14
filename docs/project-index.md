@@ -4,6 +4,7 @@ Purpose: for each part of the framework, where its goal, spec, decisions, map an
 Standard behind the columns: `$MEMORY_BANK/personal_policies/project-standard.md` (owner's personal standard, outside this repo).
 This file holds pointers only; each artifact stays the owner of its content.
 State read on 2026-11-14.
+Each spec lists its known code-versus-intent gaps and undecided questions under its own "Open".
 
 ## Parts
 
@@ -32,13 +33,13 @@ A part has one goal and its own measures; a component inside a part has its own 
 
 ### Component: bank
 
-- **Spec:** `docs/spec/memory/README.md`, `docs/spec/memory/guards.md`.
+- **Spec:** `docs/spec/memory/README.md` (inject, context switch, backlog, log and stub, recent, search, sync, check, UI).
 - **ADRs:** `docs/adr/0032-memory-bank.md`, `0034-backlog-replaces-state.md`, `0036-ollama-embeddings.md`, `0037-layer-membership-definitions.md`, `0039-work-layer-derived-states.md`, `0040-rule-skill-boundary-retrieval-reachability.md`.
 - **Map:** `docs/map.md`, `docs/overview/12-retrieval.html`, `docs/overview/03-knowledge-lifecycle.html`.
 
 ### Component: adapters
 
-- **Spec:** partial, `docs/spec/memory/adapters.md` ("Parity" and one section per CLI); one purpose line, no failure path per CLI.
+- **Spec:** `docs/spec/memory/adapters.md` (one step per lifecycle event, failure rows per CLI).
 - **ADRs:** `docs/adr/0038-pi-coding-agent-adapter.md` (pi only); none for Claude Code or opencode.
 - **Map:** `docs/map.md`, `docs/overview/04-adapter-parity.html`, `13-opencode-context-load.html`, `14-claude-context-load.html`.
 
@@ -51,7 +52,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 
 ### Component: backlog (work layer)
 
-- **Spec:** `docs/spec/memory/README.md` "Backlog item format"; partial, failure paths not checked.
+- **Spec:** `docs/spec/memory/README.md` (backlog verbs and backlog sync steps).
 - **ADRs:** `docs/adr/0034-backlog-replaces-state.md`, `0039-work-layer-derived-states.md`.
 - **Map:** `docs/map.md`, `docs/overview/11-backlog-orchestrate.html`.
 - **Main user:** orchestrate (item, link, worktree); the code and spec belong to bank-memory.
@@ -59,7 +60,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 ## curate
 
 - **Goal:** `docs/goals.md` "curate".
-- **Spec:** partial, `docs/spec/memory/curator.md`; failure paths are not covered for every step.
+- **Spec:** `docs/spec/memory/curator.md`.
 - **ADRs:** `docs/adr/0033-curate-trace-and-signals.md`, `0035-session-error-signals.md`, `0037-layer-membership-definitions.md`, `0040-rule-skill-boundary-retrieval-reachability.md`.
 - **Map:** `docs/map.md`, `docs/overview/06-curate.html`.
 - **Measure:** named, not recorded: share of written notes later corrected or invalidated, share of runs failing on pipeline bugs (bank `work/luna-bank-framework/docs/2026-11-14-audit-inputs-spec.md`).
@@ -69,7 +70,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 ## orchestrate
 
 - **Goal:** `docs/goals.md` "orchestrate".
-- **Spec:** missing; the skill text is the only description of behaviour.
+- **Spec:** `docs/spec/orchestrate/README.md`; points where a proposal is unsettled are marked open.
 - **ADRs:** missing.
 - **Proposals, not settled into an ADR:**
   - `docs/proposals/2026-10-24-orchestrate-briefs.md` (accepted 2026-10-24)
@@ -86,4 +87,4 @@ A part has one goal and its own measures; a component inside a part has its own 
 ## Not indexed yet
 
 - **Out of this index for now (owner, 2026-11-14):** coordinator (spec `docs/spec/coordinator/README.md`, proposal `docs/proposals/2026-11-11-multi-task-coordinator.md`).
-- **Inside bank-memory, not yet listed as components:** search, sync, eval.
+- **Inside bank-memory, not yet listed as components:** eval (search and sync are steps of the bank spec).

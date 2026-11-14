@@ -77,7 +77,7 @@ export const lintLog = (body, rel) => {
   if (b.some(l => /^#+\s+(Done|Failures|Lessons|Facts|Open):?(\s|$)/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
   return w;
 };
-// Guards that fire on before-tool: a closed session since the guard's `created` date with no signal file means the dispatcher never ran (guards.md:48). The session's CLI is unknown, so guards on other events are not asked about.
+// Guards that fire on before-tool: a closed session since the guard's `created` date with no signal file means the dispatcher never ran (docs/spec/memory/guards.md "6. Read: list, show, absence"). The session's CLI is unknown, so guards on other events are not asked about.
 export function dispatcherAbsence(bank, guards, projects) {
   const out = [], names = d => { try { return readdirSync(d); } catch { return []; } };
   for (const g of guards) {
