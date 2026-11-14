@@ -297,7 +297,8 @@ Failures shared by every step:
 - **Accepts**:
   - `log-stub` picks the source: pi when `hook_event_name` starts with `pi`, Claude Code when `transcript_path` is set, opencode for a `ses_` id with no transcript (`bin/source/pi.mjs:45`, `claude.mjs:64`, `opencode.mjs:36`); opencode records come from `opencode session export <id>` into a temp file (`opencode.mjs:11-17`).
   - It writes `work/<project>/log/<date>-<HHMM>-stub-<id>.md` through a temp file and `rename` (`log-stub.mjs:246-247`); the stub content (frontmatter, user excerpts, files, signals) is owned by `bin/feature/log-stub.mjs` and read by [curator](curator.md).
-  - On every run it stamps `session:` and `cwd:` on each log the session wrote, so an opencode log, which never gets an end event, carries its session id after the first turn end (`log-stub.mjs:222-231`).
+  - On every run it stamps `session:` and `cwd:` on each log the session wrote, so an opencode log, which never gets an end event, carries its session id after the first turn end.
+    A log the session only matched by heading is stamped at the end event only; a closed log keeps its mtime when stamped (`log-stub.mjs:222-236`).
     A run that would change nothing leaves the file and its mtime untouched.
   - On an end event it sets `closed: <last record timestamp>` on the stub and on every log the session wrote with Write or Edit, and writes `signals:` at one or more tool errors (`log-stub.mjs:226,233,243`).
   - opencode writes `signals:` on every run (`bin/source/opencode.mjs:39`, read at `log-stub.mjs:233`); its stubs and logs are closed only by `/log final` through `bank log-close <file>`.
