@@ -51,11 +51,12 @@ export function prep(ctx) {
     const dir = join(BANK, 'work', p, 'log'), now = Date.now();
     let skipped = 0;
     const held = new Set(open.filter(r => r.project === p).flatMap(r => r.files));
-    const E = mds(dir).map(f => {
+    const entries = mds(dir).map(f => {
       const t = load2(join(dir, f)), pp = parse(t);
       return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now) };
-    })
-      .filter(e => !held.has(e.f))
+    });
+    const liveSessions = new Set(entries.filter(e => isStub(e.f) && e.session && e.S?.liveTr).map(e => e.session));
+    const E = entries.filter(e => !held.has(e.f))
       .filter(e => !skip || !(
         e.session.startsWith(skip) ||
         (isStub(e.f) && stubId(e.f) === skip.slice(0, 8))
@@ -65,8 +66,8 @@ export function prep(ctx) {
     const logs = E.filter(e => !isStub(e.f)), stubs = E.filter(e => isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
     const { units, orphans } = pairUnits(logs, stubs), keep = [], noise = [];
     for (const u of units) {
-      const l = byF[u.log], s = u.stub && byF[u.stub];
-      if (l.S && !l.S.fresh && !(s?.S?.liveTr)) keep.push(u);
+      const l = byF[u.log];
+      if (l.S && !l.S.fresh && !liveSessions.has(l.session)) keep.push(u);
     }
     for (const f of orphans) {
       const e = byF[f];

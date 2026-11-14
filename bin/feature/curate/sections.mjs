@@ -105,7 +105,7 @@ export function sliceMarkdownSections(content, headings) {
 export function pairUnits(logs, stubs) {
   const used = new Set(), units = [];
   for (const l of logs) {
-    const st = l.session ? stubs.find(s => s.session === l.session) : null;
+    const st = l.session ? stubs.find(s => s.session === l.session && !used.has(s.f)) : null;
     if (st) used.add(st.f);
     units.push({ log: l.f, stub: st?.f || null });
   }
