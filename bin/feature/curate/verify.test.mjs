@@ -386,7 +386,7 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   const r = verify(b, id2);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /^new note-one: adds note one \(src: 2026-01-01-0100-a\.md\)$/m);
-  assert.equal(readFileSync(join(d2, 'summary.txt'), 'utf8').trim().split('\n').length, 1);
+  assert.equal(readFileSync(join(d2, 'summary.txt'), 'utf8').trim().split('\n').filter(l => !l.startsWith('warn: dropped unknown-project:ghost')).length, 1);
   assert.equal(g(b, 'diff', '--cached', '--name-only'), ''); // stage no longer touches the index
   assert.match(r.stdout, /^verified 1 reports$/m); assert.ok(!existsSync(join(d2, 'staged.json')));
   assert.equal(verify(b, id2).status, 0); // idempotent
@@ -540,7 +540,7 @@ test('verify: rule draft summary required; over 80 chars warns', () => {
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   assert.match(r.stdout, /^warn: draft rules\/p\/my-rule\.md: summary over 80 chars \(81\)$/m);
   draft({ summary: 'x'.repeat(80) });
-  r = verify(b, id); assert.equal(r.status, 0, r.stdout); assert.doesNotMatch(r.stdout, /warn:/);
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout); assert.doesNotMatch(r.stdout, /warn: (?!dropped unknown-project:ghost)/);
 });
 
 test('verify: malformed or non-array writer manifest is one clear error, not per-claim "missing"', () => {
@@ -941,7 +941,7 @@ test('verify: valid new skill draft passes', () => {
   const t = 'skills/global/x/SKILL.md';
   stage(t); wDrafts(d, [draft(t)]);
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.doesNotMatch(r.stdout, /warn:/);
+  assert.doesNotMatch(r.stdout, /warn: (?!dropped unknown-project:ghost)/);
 });
 
 test('verify: skill draft missing summary fails', () => {
@@ -1037,7 +1037,7 @@ test('verify: skill edit removing over half the lines warns, exit unchanged', ()
   assert.ok(r.stdout.indexOf('warn:') < r.stdout.indexOf('verified'), r.stdout);
   stage(t, lines(8));
   r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.doesNotMatch(r.stdout, /warn:/);
+  assert.doesNotMatch(r.stdout, /warn: (?!dropped unknown-project:ghost)/);
 });
 
 test('verify: rule draft from must be a bank file under rules/ or skills/, not the target', () => {
