@@ -21,7 +21,7 @@ const world = (cfg = {}) => {
     if (a[0] === 'context') return cfg.ctx === 'fail' ? out('', 1, 'boom ctx') : out(`CTX-${a[2]}\n`);
     const sub = a[1];
     counts[sub] = (counts[sub] || 0) + 1;
-    if (cfg[`${sub}Code`] !== undefined && counts[sub] <= (cfg[`${sub}Times`] ?? 99)) return out(cfg[`${sub}Out`] ?? '', cfg[`${sub}Code`], cfg[`${sub}Err`] ?? '');
+    if (cfg[`${sub}Code`] !== undefined && counts[sub] > (cfg[`${sub}After`] ?? 0) && counts[sub] <= (cfg[`${sub}Times`] ?? 99)) return out(cfg[`${sub}Out`] ?? '', cfg[`${sub}Code`], cfg[`${sub}Err`] ?? '');
     if (sub === 'prep') {
       if (cfg.nothing) return out('demo: nothing to curate\n');
       mkdirSync(runDir, { recursive: true });
@@ -229,6 +229,22 @@ test('driver: status names the role and attempt while a call runs', async () => 
   const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nverify failed\n', role: (role) => { const s = w.status(); if (role === 'writer') seen.push([s.role, s.attempt, s.step]); return null; } });
   assert.equal(await w.run(), 0);
   assert.deepEqual(seen, [['writer', 1, 'write'], ['writer', 2, 'verify']]);
+});
+
+test('driver: a failed repair fails verify with its reason and never runs verify', async () => {
+  const w = world({ repairCode: 2, repairErr: 'usage: bank.mjs curate prep\n' });
+  assert.equal(await w.run(), 1);
+  const s = w.status();
+  assert.deepEqual([s.state, s.step], ['failed', 'verify']);
+  assert.match(s.error, /^repair failed: usage: bank\.mjs curate prep/);
+  assert.ok(!subs(w).includes('verify'), subs(w).join(','));
+});
+
+test('driver: a repair failing before the second verify fails the step', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: 'false receipt: x\nverify failed\n', repairCode: 1, repairAfter: 1, repairErr: 'boom\n' });
+  assert.equal(await w.run(), 1);
+  assert.match(w.status().error, /^repair failed: boom/);
+  assert.deepEqual(subs(w).filter(x => x === 'repair' || x === 'verify'), ['repair', 'verify', 'repair']);
 });
 
 test('driver: verify failing twice ends failed at verify', async () => {

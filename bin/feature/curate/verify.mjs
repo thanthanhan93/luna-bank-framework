@@ -245,9 +245,19 @@ export function verify(R, _ctx) {
                 const claims = Array.isArray(d.claims) ? d.claims : [];
                 const ownLogLine = new Set(claims.map(id => { const m = String(id).match(/^(.+):(\d+):\d+$/); return m ? `${m[1]}:${m[2]}` : ''; }));
                 const base = pth.split('/').pop();
+                const inWork = pth.startsWith('work/');
+                const isLog = inWork ? /^work\/[^/]+\/log\//.test(pth) : pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth));
                 if (ownLogLine.has(`${base}:${logLine}`)) {
                   bad.push(`draft ${d.target}: quote cites the claim's own log line — not a witness`);
-                } else if (pth.startsWith('work/') || pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth))) {
+                } else if (inWork && !isLog) {
+                  try {
+                    const n = readFileSync(join(BANK, pth), 'utf8').replace(/\n$/, '').split('\n').length;
+                    if (logLine >= 1 && logLine <= n) isEvidence = true;
+                    else bad.push(`draft ${d.target}: cited line out of range: ${pth}:${logLine}`);
+                  } catch {
+                    bad.push(`draft ${d.target}: cited line unreadable: ${pth}:${logLine}`);
+                  }
+                } else if (isLog) {
                   const rel = pth.startsWith('work/') ? pth : join('work', p, 'log', pth);
                   try {
                     const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';
