@@ -668,7 +668,7 @@ test('check ok with no guards dir', () => {
   assert.doesNotMatch(r.stdout, /guards\//);
 });
 
-// Dispatcher absence (guards.md:64) and unowned hooks (guards.md:121)
+// Dispatcher absence (docs/spec/memory/guards.md "6. Read: list, show, absence") and the luna-bank plugin hook install and foreign settings hooks (docs/spec/memory/README.md "10. Check")
 const gtext = (o = {}) => ['---', 'id: g1', 'behaviour: b', 'fact: f', 'parent: bug', 'source: user order', `created: ${o.created ?? '2026-11-01'}`, `event: ${o.event ?? 'before-tool'}`, 'match-content: x', `effect: ${o.effect ?? 'block'}`, ...(o.cli ? [`cli: ${o.cli}`] : []), '---', 'body', ''].join('\n');
 const sess = (bank, p, name, id) => put(bank, `work/${p}/log/${name}.md`, `---\nsession: ${id}\ncwd: /x\n---\nDone: x\n`);
 const sig = (bank, p, date, sid8) => put(bank, `work/${p}/guards/${date}-${sid8}.jsonl`, '{"ts":"2026-11-02T10:00:00.000Z","guard":"g1","version":"0a1b2c3d","kind":"run"}\n');
