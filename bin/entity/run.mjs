@@ -25,6 +25,9 @@ export function newRunId(bank, stamp, project) {
 
 export const readUnits = (bank, run) => readJson(unitsPath(bank, run));
 
+// Names of the log, stub and noise files a run holds (units.json `units` and `noise`).
+export const sourceFiles = u => [...new Set([...(u?.units || []).flatMap(x => [x?.log, x?.stub]), ...(u?.noise || [])].filter(Boolean))];
+
 // units.json schema; field order is the file's key order.
-export const writeUnits = (bank, run, { project, batch, budget, batches, units, noise, files, started, startCommit, staged }) =>
-  writeJson(unitsPath(bank, run), { project, run, batch, budget, batches, units, noise, files, started, startCommit, ...(staged ? { staged: true } : {}) });
+export const writeUnits = (bank, run, { project, batch, budget, batches, units, noise, started, startCommit, staged }) =>
+  writeJson(unitsPath(bank, run), { project, run, batch, budget, batches, units, noise, started, startCommit, ...(staged ? { staged: true } : {}) });

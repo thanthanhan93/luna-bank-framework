@@ -7,7 +7,7 @@ import { syncBank } from '../sync.mjs';
 import { readJson, one } from '../../infra/util.mjs';
 import { WRITES } from './schema.mjs';
 import { archiveProof, archiveSourceFiles } from './archive.mjs';
-import { readReports, lessonGroups, groupSrc, reportPath, reportSrc, unitProblems, summaryLines, outcomeLines } from './reports.mjs';
+import { readReports, lessonGroups, groupSrc, reportPath, reportSrc, summaryLines, outcomeLines } from './reports.mjs';
 import { layerOf } from './target.mjs';
 import { recordDecisions, LAYER, isDraftLayer } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
@@ -94,11 +94,6 @@ export async function commit(R, ctx) {
   }
   if (!existsSync(join(R.dir, 'summary.txt'))) {
     console.error('bank: curate commit: run curate verify first');
-    return 1;
-  }
-  const up = unitProblems(R);
-  if (up.length) {
-    for (const m of up) console.error(`bank: curate commit: ${m}`);
     return 1;
   }
   for (const x of approved) {

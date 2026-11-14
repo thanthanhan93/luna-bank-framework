@@ -5,9 +5,9 @@ import { execFileSync } from 'node:child_process';
 import { setFm, quoteDesc } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson, one } from '../../infra/util.mjs';
+import { safePath } from '../../infra/fs.mjs';
 import { fromProblem } from './verify.mjs';
 import { lessonGroups, groupSrc, reportPath, reportSrc } from './reports.mjs';
-import { staleLogs, dropUnits, safePath } from './stale.mjs';
 import { writeReceipt } from './archive.mjs';
 import { sha256, replaceFile, publishNew, removeIfSha } from './publish.mjs';
 import { WRITES } from './schema.mjs';
@@ -85,17 +85,10 @@ function changedSince(R, ctx, rel) {
   try { ctx.git('diff', '--quiet', R.startCommit, '--', rel); return false; } catch { return true; }
 }
 
-// Staged runs only: logs edited after prep drop with what they sourced (commit would stamp uncurated
-// content), rule and skill drafts whose bank target changed since startCommit drop and release their units.
+// Staged runs only: rule and skill drafts whose bank target changed since startCommit drop; their source files
+// stay in log/ through the archive proof (dropped.json).
 function reviewDrops(R, ctx) {
   if (!R.staged) return;
-  const stale = staleLogs(R);
-  if (stale.size) {
-    const out = dropUnits(R, stale);
-    for (const l of stale) console.log(`dropped ${l}: log-changed`);
-    for (const t of out.notes) console.log(`dropped ${t}: log-changed`);
-    for (const t of out.drafts) console.log(`dropped ${t}: log-changed`);
-  }
   const df = join(R.dir, 'drafts.json');
   if (!existsSync(df)) return;
   const drafts = readJson(df);
@@ -104,7 +97,7 @@ function reviewDrops(R, ctx) {
   const priorTargets = new Set((Array.isArray(prevDrops) ? prevDrops : []).map(d => d.target));
   const own = ownTargets(R);
   const gone = drafts.filter(d => !d.skip && layerOf(d.target, R.project) && !own.has(d.target) && (priorTargets.has(d.target) || changedSince(R, ctx, d.target)));
-  if (!gone.length && !prevDrops.length) return;
+  if (!gone.length) return;
 
   const dropMap = new Map((Array.isArray(prevDrops) ? prevDrops : []).map(r => [r.target, r]));
   for (const d of gone) {
@@ -112,49 +105,26 @@ function reviewDrops(R, ctx) {
     const combinedSrc = prev ? [...new Set([...(prev.src || []), ...reportSrc(d)])] : reportSrc(d);
     dropMap.set(d.target, { target: d.target, reason: 'target-changed', src: combinedSrc });
   }
-  const drops = [...dropMap.values()];
-  if (gone.length) {
-    writeReceipt(dropFile, drops);
-    const keep = drafts.filter(d => !gone.includes(d));
-    writeReceipt(df, keep);
-    for (const d of gone) {
-      const f = safePath(R.dir, d.target);
-      if (f) rmSync(f, { force: true });
-      console.log(`dropped ${d.target}: target-changed`);
-    }
-  }
-
-  // Reconcile units for all dropped drafts (including after a previous crash)
-  const currentDrafts = existsSync(df) ? readJson(df) : [];
-  const mf = join(R.dir, 'writer', 'manifest.json');
-  const manifest = existsSync(mf) ? readJson(mf) : [];
-  const keepSrc = new Set([
-    ...currentDrafts.filter(d => !d.skip).flatMap(reportSrc),
-    ...(Array.isArray(manifest) ? manifest : []).flatMap(e => (e && WRITES.includes(e.status) ? reportSrc(e) : [])),
-  ]);
-  const staleSrc = drops.flatMap(d => d.src || []).filter(f => !keepSrc.has(f));
-  if (staleSrc.length) {
-    dropUnits(R, new Set(staleSrc), { cascade: false });
+  writeReceipt(dropFile, [...dropMap.values()]);
+  writeReceipt(df, drafts.filter(d => !gone.includes(d)));
+  for (const d of gone) {
+    const f = safePath(R.dir, d.target);
+    if (f) rmSync(f, { force: true });
+    console.log(`dropped ${d.target}: target-changed`);
   }
 }
 
 // Staged runs: copy each writer note (new|updated, not vetoed) from the stage dir into the bank.
 // Refuse a note whose bank target exists (new), moved since R.startCommit (updated), or failed to write:
-// staged copy and manifest entry go, its units drop without cascade so a later run re-stages them.
+// staged copy and manifest entry go; refused.json keeps its source files in log/ for a later run.
 // A byte-identical bank file counts as already promoted (rerun after a partial failure).
 function promoteNotes(R, ctx, manifest, vetoTargets) {
   const promoted = [], refused = [];
   const mf = join(R.dir, 'writer', 'manifest.json');
 
-  // Reconcile any previously recorded refusals from a prior crash
   const refFile = join(R.dir, 'refused.json');
   const previous = existsSync(refFile) ? readJson(refFile) : [];
   const refMap = new Map((Array.isArray(previous) ? previous : []).map(r => [r.target, r]));
-  if (refMap.size) {
-    const activeSrc = new Set((Array.isArray(manifest) ? manifest : []).flatMap(x => (x && WRITES.includes(x.status) && !vetoTargets.has(x.target) ? reportSrc(x) : [])));
-    const orphaned = [...refMap.values()].flatMap(r => r.src || []).filter(f => !activeSrc.has(f));
-    if (orphaned.length) dropUnits(R, new Set(orphaned), { cascade: false });
-  }
 
   for (const e of Array.isArray(manifest) ? manifest : []) {
     if (!e?.target || !WRITES.includes(e.status) || vetoTargets.has(e.target)) continue;
@@ -189,11 +159,7 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
       refMap.set(e.target, entry);
       writeReceipt(refFile, [...refMap.values()]);
       if (src) rmSync(src, { force: true });
-      const rest = readJson(mf).filter(x => x?.target !== e.target);
-      writeReceipt(mf, rest);
-      // a unit that also sources a note that still promotes stays
-      const keepSrc = new Set(rest.flatMap(x => (x && WRITES.includes(x.status) && !vetoTargets.has(x.target) ? reportSrc(x) : [])));
-      dropUnits(R, new Set(reportSrc(e).filter(f => !keepSrc.has(f))), { cascade: false });
+      writeReceipt(mf, readJson(mf).filter(x => x?.target !== e.target));
       console.log(`refused ${e.target}: ${reason}; units re-staged by a later run`);
       refused.push({ target: e.target, reason });
       continue;

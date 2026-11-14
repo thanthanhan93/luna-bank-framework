@@ -23,7 +23,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
   The child's stderr goes to `.cache/curate/bg.log`.
 - Staged writes: an unattended run writes only under `.cache/curate/<run>/` (notes under `stage/knowledge/`), progress and outcome in `status.json` (`running`, `ready`, `failed`, `reviewed`).
   Nothing reaches `knowledge/`, `rules/` or `skills/` before review.
-- Review: `/curate` (skill) shows the ready run and the user approves in one review; `apply` promotes staged notes and drops units whose target changed since staging, and logs gone stale (`bin/feature/curate/stale.mjs`).
+- Review: `/curate` (skill) shows the ready run and the user approves in one review; `apply` promotes staged notes and drops an outcome whose bank target changed since `startCommit` (`changedSince()` in `bin/feature/curate/apply.mjs`); the source files of a dropped, refused or vetoed outcome stay in `log/` through the archive proof. A log edited during the run is not checked: the change may be missed.
 - No ready-run expiry: a ready run waits for review however long; the 30-day prune (`PRUNE_AFTER_MS`) applies to reviewed and failed runs only.
   A running run with no update for 3 h (`RUN_STALE_MS`) reads as failed.
 - Manual runs use `curate drive` and `curate status <run> [--wait] [--why]` (`bin/feature/curate/drive.mjs`): `drive` starts the driver in the foreground mode and returns at once, the skill polls `status`.

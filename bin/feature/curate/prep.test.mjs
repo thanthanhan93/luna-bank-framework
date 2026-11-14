@@ -193,7 +193,7 @@ test('prep: ignores unknown flags like --units and runs normally', () => {
   assert.match(r.stdout, /^run \S+ p: 3 units in 1 batches, 1 noise/m);
 });
 
-test('prep --skip-session: matching old log and stub leave units and files; commit does not stamp them', () => {
+test('prep --skip-session: matching old log and stub leave units; commit does not stamp them', () => {
   const SID = 'skipsess-1234-5678', L = 'work/p/log/', SL = '2026-01-01-0800-own.md', SS = '2026-01-01-0801-stub-skipsess.md';
   const b = prepBank(); put(b, L + SL, LOG(SID)); put(b, L + SS, stub(SID)); g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'own');
   const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', SID.slice(0, 8) + '-1234');
@@ -202,8 +202,8 @@ test('prep --skip-session: matching old log and stub leave units and files; comm
   assert.match(r.stdout, /^run \S+ p: 3 units in 1 batches, 1 noise/m);
   const d = runDir(b, 'p'), id = runId(r.stdout), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   assert.ok(!u.units.some(x => [SL, SS].includes(x.log) || [SL, SS].includes(x.stub)));
-  assert.deepEqual(Object.keys(u.files).filter(f => [SL, SS].includes(f)), []);
-  assert.ok(u.units.some(x => x.log === '2026-01-01-0200-b.md') && '2026-01-01-0100-a.md' in u.files);
+  assert.ok(u.units.some(x => x.log === '2026-01-01-0200-b.md') && u.units.some(x => x.log === '2026-01-01-0100-a.md'));
+  assert.ok(!('files' in u));
   assert.doesNotMatch(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /skipsess/);
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: false, ...o });
@@ -233,7 +233,7 @@ test('prep --skip-session: an own live log without a `session:` line is not skip
   assert.match(r.stdout, /^skip session ownsess-1234-5678: 1 files$/m);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
   assert.deepEqual(u.units, [{ log: NS, stub: null }]);
-  assert.ok(!(SS in u.files));
+  assert.ok(!u.noise.includes(SS));
 });
 
 test('prep --latest: keeps the newest N units, older stay uncurated, bad value exits 2', () => {
@@ -242,7 +242,6 @@ test('prep --latest: keeps the newest N units, older stay uncurated, bad value e
   assert.match(r.stdout, /2 units in 1 batches, 1 noise/);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
   assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md', '2026-01-01-0300-stub-cccc3333.md']);
-  assert.ok(!Object.keys(u.files).includes('2026-01-01-0100-a.md'));
   assert.match(run(prepBank(), 'curate', 'prep', '--project', 'p', '--latest', '9').stdout, /3 units/);
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--latest', 'x').status, 2);
 });
@@ -271,7 +270,6 @@ test('prep --one-batch: keeps only the oldest units that fit one budget, later o
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   assert.deepEqual(u.units.map(x => x.log), [A0, B0]);
   assert.deepEqual(u.batches, [[0, 1]]);
-  assert.ok(!(C0 in u.files)); assert.ok(A0 in u.files && B0 in u.files);
   assert.ok(!existsSync(join(d, 'batch-2.prompt.md'))); assert.doesNotMatch(batchText(d, 1), /cccc3333/);
   assert.deepEqual(u.noise, ['2026-01-01-0400-stub-dddd4444.md']);
 });

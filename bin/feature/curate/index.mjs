@@ -63,7 +63,6 @@ export async function curateCmd(sub, args) {
       return 2;
     }
     const R = { run, dir: runDir(BANK, run), ...readUnits(BANK, run) };
-    (await import('./stale.mjs')).recoverDrop(R);
     if (sub === 'apply' || sub === 'commit') recoverApply(R);
     return await { validate, verify, repair, apply, commit, grep: repoGrep, inputs: curateInputs }[sub](R, ctx);
   } catch (e) {

@@ -407,7 +407,7 @@ test('driver: drafter output failure twice stops at draft', async () => {
 const failedRun = (w, { roles = [], batch = true } = {}) => {
   mkdirSync(w.runDir, { recursive: true });
   const f = join(w.runDir, 'log-a.md'); // stands in for a unit log under the bank
-  writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ project: 'demo', run: '20260101-000000-demo', batch: null, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: [], files: {}, started: Date.now(), staged: true }));
+  writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ project: 'demo', run: '20260101-000000-demo', batch: null, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: [], started: Date.now(), staged: true }));
   writeFileSync(join(w.runDir, 'status.json'), JSON.stringify({ state: 'failed', project: 'demo', step: 'draft', error: 'timeout', run: '20260101-000000-demo', at: Date.now() }));
   if (batch) writeFileSync(join(w.runDir, 'batch-1.json'), '[]');
   writeFileSync(join(w.runDir, 'roles.jsonl'), roles.map(r => JSON.stringify(r)).join('\n') + '\n');
@@ -427,6 +427,16 @@ test('driver resume: finished roles are not re-asked; the failed role runs with 
   assert.ok(!subs(w).includes('prep'));
 });
 
+test('driver resume: a unit log changed since prep does not block the resume', async () => {
+  const w = world();
+  failedRun(w, { roles: [R('extractor', 1, true), R('writer', 1, true), R('drafter', 1, false)] });
+  const u = JSON.parse(readFileSync(join(w.runDir, 'units.json'), 'utf8'));
+  writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ ...u, files: { 'gone.md': 'x' } })); // a prep-time hash that no longer matches
+  assert.equal(await w.run({ resume: '20260101-000000-demo' }), 0);
+  assert.equal(w.status().state, 'ready');
+  assert.deepEqual(w.roles.map(r => r.role), ['drafter']);
+});
+
 test('driver resume: a missing batch output re-asks the extractor only', async () => {
   const w = world();
   failedRun(w, { batch: false, roles: [R('extractor', 1, false)] });
@@ -434,11 +444,10 @@ test('driver resume: a missing batch output re-asks the extractor only', async (
   assert.deepEqual(w.roles.map(r => r.role), ['extractor', 'writer', 'drafter']);
 });
 
-test('driver resume: refuses a run that is not failed, another project, or has a changed unit log', async () => {
+test('driver resume: refuses a run that is not failed or belongs to another project', async () => {
   for (const [mut, msg] of [
     [(d) => writeFileSync(join(d, 'status.json'), JSON.stringify({ state: 'ready', project: 'demo', at: Date.now() })), /only a failed run resumes/],
     [(d) => writeFileSync(join(d, 'status.json'), JSON.stringify({ state: 'failed', project: 'other', at: Date.now() })), /belongs to other/],
-    [(d) => writeFileSync(join(d, 'units.json'), JSON.stringify({ project: 'demo', batches: [[0]], units: [{ log: 'a.md' }], files: { 'gone.md': 'x' } })), /unit logs changed/],
   ]) {
     const w = world();
     failedRun(w);
