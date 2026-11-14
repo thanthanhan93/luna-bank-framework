@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { preflight } from './preflight.mjs';
+import { preflight, preflightWorstMs } from './preflight.mjs';
+import { cfg } from '../../infra/config.mjs';
 
 const env = { NINEROUTER_URL: 'http://r', NINEROUTER_KEY: 'k' };
 const res = (status, body = '') => ({ ok: status >= 200 && status < 300, status, text: async () => body, body: { cancel: async () => {} } });
@@ -31,6 +32,13 @@ test('preflight: network error and timeout -> reason', async () => {
   assert.match(await preflight({ env, fetchImpl: async () => { throw new Error('fetch failed'); } }), /fetch failed/);
   const t = Object.assign(new Error('x'), { name: 'TimeoutError' });
   assert.match(await preflight({ env, fetchImpl: async () => { throw t; } }), /timeout/);
+});
+
+test('preflightWorstMs: one timeout per distinct role model with a router; 0 without one', async () => {
+  const calls = [];
+  await preflight({ env, fetchImpl: async (_, o) => { calls.push(o); return res(200); } });
+  assert.equal(preflightWorstMs(env), calls.length * cfg('timeouts.curate_preflight_ms', env));
+  assert.equal(preflightWorstMs({}), 0);
 });
 
 test('preflight: no router url or key -> null (the gate owns that refusal)', async () => {

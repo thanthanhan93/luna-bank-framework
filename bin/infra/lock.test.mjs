@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { utimesSync, readdirSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
-import { takeLock, lockToken, releaseLock, LOCK_STALE_MS } from './lock.mjs';
+import { takeLock, lockToken, lockPid, releaseLock, LOCK_STALE_MS } from './lock.mjs';
 import { BG_ENV, isBg, bgEnv } from './util.mjs';
 
 const H = 36e5;
@@ -43,6 +43,17 @@ test('lockToken: null when no lock; the owner uuid while held; null after releas
   assert.match(lockToken(c), /^[0-9a-f-]{36}$/);
   releaseLock(c);
   assert.equal(lockToken(c), null);
+});
+
+test('lockPid: null when no lock; the taker pid while held (default this process); null after release', () => {
+  const c = tmp();
+  assert.equal(lockPid(c), null);
+  takeLock(c);
+  assert.equal(lockPid(c), process.pid);
+  releaseLock(c);
+  assert.equal(lockPid(c), null);
+  takeLock(c, Date.now(), 4242);
+  assert.equal(lockPid(c), 4242);
 });
 
 test('isBg/bgEnv round trip; bgEnv does not mutate its input', () => {
