@@ -488,7 +488,7 @@ test('guard failure modes all let the call through', async () => {
 
 test('guard dispatcher timeout: a hanging bank lets the call through', async () => {
   const prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
-  process.env.BANK_ADAPTER_TIMEOUT_MS = '500';
+  process.env.BANK_ADAPTER_TIMEOUT_MS = '2000'; // the stub logs its spawn only after node starts, which can take over 500 ms under full-suite load
   try {
     await withMode('hang', async p => {
       await exec(p, 'shell', { command: 'rm x' });
