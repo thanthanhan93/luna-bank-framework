@@ -283,3 +283,22 @@ test('curate-repo-grep: resolves repo from stub cwd line if overview has none', 
   assert.equal(out[0].grep.count >= 1, true);
   assert.ok(out[0].grep.hits.some(h => h.file === 'util.js' && h.text.includes('helperFunc')));
 });
+
+
+test('curate-repo-grep: each claim uses its scope repo, unknown scope has no evidence', () => {
+  const b = mkbank(), alpha = tmp(), beta = tmp();
+  writeFileSync(join(alpha, 'alpha.txt'), 'QuasarWidget alpha\n');
+  writeFileSync(join(beta, 'beta.txt'), 'QuasarWidget beta\n');
+  for (const [scope, repo] of [['p', alpha], ['beta', beta]]) {
+    mkdirSync(join(b, 'knowledge', scope), { recursive: true });
+    writeFileSync(join(b, 'knowledge', scope, 'overview.md'), `## Repo path\n${repo}\n`);
+  }
+  const dir = makeRun(b);
+  writeFileSync(join(dir, 'claims-fact.json'), JSON.stringify(['p', 'beta', 'unknown'].map(scope => ({ scope, log: 'x.md', claim: 'QuasarWidget' }))));
+  assert.equal(runT(b, 'curate', 'grep', '--run', RUN_ID).status, 0);
+  const claims = JSON.parse(readFileSync(join(dir, 'claims-fact-grepped.json'), 'utf8'));
+  assert.deepEqual(claims[0].grep.hits.map(h => h.file), ['alpha.txt']);
+  assert.deepEqual(claims[1].grep.hits.map(h => h.file), ['beta.txt']);
+  assert.equal(claims[2].ungrepped, true);
+  assert.equal(claims[2].grep, undefined);
+});

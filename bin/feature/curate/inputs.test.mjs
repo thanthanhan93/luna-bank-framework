@@ -212,3 +212,19 @@ test('curate-inputs: bad ledger line fails through bank curate inputs with exit 
   assert.equal(res.status, 1, res.stdout + res.stderr);
   assert.match(res.stderr, /bank: curate inputs: curate\/decisions\.jsonl:1:/);
 });
+
+
+test('curate-inputs: index includes every fact scope and global without collapsing notes', async () => {
+  rmSync(join(b, 'curate', 'decisions.jsonl'), { force: true });
+  const dir = join(b, '.cache', 'curate', 'cross-scope');
+  mkdirSync(dir, { recursive: true });
+  for (const [scope, summary] of [['p', 'Run scope fact'], ['other', 'Other scope fact'], ['global', 'Global fact']]) {
+    put(b, `knowledge/${scope}/cross-scope.md`, `---\nsummary: ${summary}\nsource: user\ncreated: 2020-01-01\n---\n`);
+  }
+  for (let i = 0; i < 120; i++) put(b, `knowledge/other/extra-${i}.md`, `---\nsummary: extra ${i}\nsource: user\ncreated: 2020-01-01\n---\n`);
+  writeFileSync(join(dir, 'claims-fact.json'), JSON.stringify([{ scope: 'other' }, { scope: 'other' }]));
+  await curateInputs({ dir, project: 'p' }, {}, emptyHome());
+  const index = readFileSync(join(dir, 'index.txt'), 'utf8');
+  for (const summary of ['Run scope fact', 'Other scope fact', 'Global fact', 'extra 119']) assert.ok(index.includes(summary), summary);
+  assert.equal(index.split('Other scope fact').length - 1, 1);
+});
