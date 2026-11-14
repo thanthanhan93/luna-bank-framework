@@ -1,15 +1,15 @@
 // curate inputs: write the run-dir input files the drafter prompts read (Task 14c).
-// index.txt = INDEX rows (global + project, via indexOutput); rules.json = [{path, summary}]
+// index.txt = INDEX rows (global, run project and fact scopes); rules.json = [{path, summary}]
 // (global + project, via rulesOf); skills.txt = `<name> | <owner> | <path> | <first description line>` per skill.
 // decisions-rule.txt / decisions-note.txt / decisions-skill.txt = bounded slices of the curate decision ledger
 // (curate/decisions.jsonl via readLedger, one file per layer via sliceFor; header-only when empty).
-import { writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { indexOutput } from '../context.mjs';
+import { indexItems } from '../../entity/note.mjs';
 import { rulesOf } from '../../entity/rule.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { FRAMEWORK_SKILLS_DIR, SYSTEM_SKILLS_DIR, skillsHome, skillLines } from '../../entity/skill.mjs';
-import { writeJson } from '../../infra/util.mjs';
+import { readJson, writeJson } from '../../infra/util.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { readLedger, sliceFor } from '../../entity/ledger.mjs';
 
@@ -22,7 +22,14 @@ export function curateInputs(R, _ctx, opts = {}) {
     for (const [path, p] of rulesOf(scope)) rules.push({ path, summary: p.fm?.summary || '' });
   rules.sort(byPath);
   writeJson(join(R.dir, 'rules.json'), rules);
-  writeFileSync(join(R.dir, 'index.txt'), indexOutput(R.project));
+  const factsPath = join(R.dir, 'claims-fact.json');
+  const facts = existsSync(factsPath) ? readJson(factsPath) : [];
+  const scopes = [...new Set([R.project, 'global', ...facts.map(f => f.scope)].filter(Boolean))];
+  const index = scopes.flatMap(scope => {
+    const items = indexItems(scope);
+    return items.length ? [`## ${scope}`, ...items] : [];
+  });
+  writeFileSync(join(R.dir, 'index.txt'), index.length ? `# INDEX: knowledge notes under ${BANK}/knowledge\n${index.join('\n')}\n` : '');
   writeFileSync(join(R.dir, 'decisions-rule.txt'), sliceFor(led, 'rule'));
   writeFileSync(join(R.dir, 'decisions-note.txt'), sliceFor(led, 'note'));
   writeFileSync(join(R.dir, 'decisions-skill.txt'), sliceFor(led, 'skill'));
