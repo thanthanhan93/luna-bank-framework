@@ -27,7 +27,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 ## bank-memory
 
 - **Goal:** `docs/goals.md` "bank-memory".
-- **Measure:** partial, rule eval pass rate (`eval/run.mjs`) and search recall@k, hit@1, MRR (`eval/search.mjs`); no measure of retrieval in real sessions.
+- **Measure:** defined per success line in `docs/spec/audit/README.md` "Piece 2" (draft); recorded today: rule eval pass rate (`eval/run.mjs`) and search recall@k, hit@1, MRR (`eval/search.mjs`).
 - **Baseline:** partial, rule eval 77/81 on 2026-10-24 (`eval/README.md` "Baseline"); no search eval baseline recorded.
 - **Bar:** missing.
 
@@ -63,7 +63,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 - **Spec:** `docs/spec/memory/curator.md`.
 - **ADRs:** `docs/adr/0033-curate-trace-and-signals.md`, `0035-session-error-signals.md`, `0037-layer-membership-definitions.md`, `0040-rule-skill-boundary-retrieval-reachability.md`, `0043-curate-pipeline-shape.md`.
 - **Map:** `docs/map.md`, `docs/overview/06-curate.html`.
-- **Measure:** named, not recorded: share of written notes later corrected or invalidated, share of runs failing on pipeline bugs (bank `work/luna-bank-framework/docs/2026-11-14-audit-inputs-spec.md`).
+- **Measure:** defined per success line in `docs/spec/audit/README.md` "Piece 2" (draft); not yet computed.
 - **Baseline:** missing.
 - **Bar:** missing.
 
@@ -73,7 +73,7 @@ A part has one goal and its own measures; a component inside a part has its own 
 - **Spec:** `docs/spec/orchestrate/README.md`; points where a proposal is unsettled are marked open.
 - **ADRs:** `docs/adr/0042-orchestrate-one-item-loop.md` (sources: the orchestrate proposals it names).
 - **Map:** `docs/map.md` "agent-skills", `docs/overview/11-backlog-orchestrate.html`.
-- **Measure:** named, not recorded: avoidable waste share of session cost, spawns on their pick-model band, cost per deliverable against a single-agent run (bank `work/luna-bank-framework/docs/2026-11-14-audit-inputs-spec.md`).
+- **Measure:** defined per success line in `docs/spec/audit/README.md` "Piece 2" (draft); not yet computed.
 - **Baseline:** partial, one day: about $374 in the top sessions, about 25-35% avoidable waste (bank `work/luna-bank-framework/backlog/session-cost-discipline.md` Notes).
 - **Bar:** missing.
 
