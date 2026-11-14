@@ -10,7 +10,7 @@ import { takeLock, releaseLock, lockPid } from '../../infra/lock.mjs';
 import { curateDir, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { rolesLogFile } from '../../entity/run.mjs';
 import { logs } from '../../entity/log-list.mjs';
-import { STATES, openRuns, readyRuns, readStatus, runState, readRunEnds } from '../../entity/run-state.mjs';
+import { STATES, openRuns, readyRuns, readStatus, runState, readRunEnds, costText } from '../../entity/run-state.mjs';
 import { takeReady } from './driver.mjs';
 import { skipSessionError } from './prep.mjs';
 import { preflightWorstMs } from './preflight.mjs';
@@ -187,7 +187,7 @@ function printWhy(dir) {
       for (const e of l.errors || []) console.log(`  ${e}`);
       continue;
     }
-    const cost = typeof l.costUsd === 'number' ? ` $${l.costUsd.toFixed(2)}` : '';
+    const cost = typeof l.costUsd === 'number' ? ` $${l.costUsd.toFixed(2)}` : l.costUnknown ? ' cost unknown' : '';
     const secs = typeof l.durationMs === 'number' ? ` ${Math.round(l.durationMs / 1000)}s` : '';
     console.log(`${l.role}#${l.attempt} step=${l.step} model=${l.model} effort=${l.effort ?? 'default'} ${l.ok ? 'ok' : `failed code=${l.code}`}${cost}${secs}${l.ok ? '' : ` error: ${l.error}`}`);
   }
@@ -228,7 +228,7 @@ export async function status(run, wait, { why = false, cacheDir = curateDir(BANK
 // Last n run ends from the ledger, oldest first: when, run, state, step, class, cost, duration.
 export function runs(n = 10, cacheDir = curateDir(BANK)) {
   for (const e of readRunEnds(cacheDir).slice(-n)) {
-    console.log([new Date(e.at).toISOString(), e.run, e.state, e.step ?? '-', e.class ?? '-', `$${(e.costUsd ?? 0).toFixed(2)}`, `${Math.round((e.durationMs ?? 0) / 1000)}s`].join(' '));
+    console.log([new Date(e.at).toISOString(), e.run, e.state, e.step ?? '-', e.class ?? '-', costText(e.costUsd, e.costUnknown), `${Math.round((e.durationMs ?? 0) / 1000)}s`].join(' '));
   }
   return 0;
 }

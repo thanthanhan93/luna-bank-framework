@@ -31,7 +31,7 @@ Owner: `bin/entity/run-state.mjs`, `bin/infra/lock.mjs`.
   Prune (at a passing gate) deletes failed and reviewed runs older than 30 days; run dirs without `status.json` go when their mtime is older than 30 days (`run-state.mjs` `pruneRuns`).
 - **Open run**: a running or ready run; its unit and noise files are **held** (`run-state.mjs:45-57`).
 - **Failure class** (`run-state.mjs:18-23`): `infra` for an error matching `/^preflight:|unrecognized_model|selected model|authenticate|invalid api key|error_max_budget|empty or malformed|ECONNREFUSED|fetch failed/i`; `timeout` for exactly `timeout`; else `content`.
-- **Run ledger** `.cache/curate/runs.jsonl`: one line per run end `{run, project, state, step?, class?, costUsd, durationMs, manual?, at}`; a write failure is ignored (`driver.mjs:232-235`).
+- **Run ledger** `.cache/curate/runs.jsonl`: one line per run end `{run, project, state, step?, class?, costUsd, costUnknown, durationMs, manual?, at}`; `costUsd` sums the known costs and `costUnknown` counts role calls whose cost is unknown (timed out), shown as `+ N calls of unknown cost` by `costText` (`run-state.mjs`) when N > 0, an old line without the field reads as 0; a write failure is ignored (`driver.mjs:232-235`).
 - **Cooldown**: the project's newest non-manual failed run is younger than 6 h (`run-state.mjs:94-103`).
 - **Breaker**: the 2 newest ledger lines of any project, manual included, are both failed with class `infra` (`run-state.mjs:128-133`).
 - **Lock** `.cache/curate/bg.lock`: one global lock; a lock older than 3 h is taken over (`lock.mjs:9-21`).
@@ -53,7 +53,7 @@ The task prompt carries run data lines plus the role's protocol and glossary sli
 
 | Case | Check owner | What happens | State left and resume | Citation |
 |---|---|---|---|---|
-| spawn error; timeout (process group SIGKILLed, no `costUsd`); non-zero exit; exit 0 with `is_error` or an `error*` subtype | runner | call fails with `timeout`, the subtype, result text or stderr tail | caller decides | `runner.mjs:91-96,118-135` |
+| spawn error; timeout (process group SIGKILLed; no real cost source exists for a killed `claude -p` (probes 2026-11-14), so the call returns `costUnknown: true`, counted in `status.json` and the ledger, never as 0); non-zero exit; exit 0 with `is_error` or an `error*` subtype | runner | call fails with `timeout`, the subtype, result text or stderr tail | caller decides | `runner.mjs:91-96,118-135` |
 | output file missing, older than the call start (`stale`, first call only: a verify retry keeps the valid file its first attempt wrote, since the verify errors may name other files), or not JSON | runner | call fails as an output error `output <path>: <why>; result: <text>` | caller retries once | `runner.mjs:136-157`, `driver.mjs:184` |
 | output JSON inside one code fence or followed by prose | runner | rewritten to the bare value, call ok; two fences or a second `[`/`{` value stay an output error | caller retries once | `runner.mjs:146-149`, `repair.mjs:22-35` |
 
@@ -83,7 +83,7 @@ Owner: the drafter prompt; verify checks the formats (step 10).
 
 Every step uses one shape: **Run by**, **Input**, **Accepts**, **Rejects and failures** (case | check owner | what happens | state left and resume | citation), **Not checked**.
 Citations are against `main` at the time of writing; `curate/` stands for `bin/feature/curate/`.
-A driver step failure always writes `status.json` failed with `step`, `error` (first 300 chars), `class`, `costUsd` when a role was called, and one ledger line (`driver.mjs:236`, `run-state.mjs:25-29`); the rows below say "run fails at `<step>`" for that, and "resume" means `bank curate drive --resume <run>` (step 13).
+A driver step failure always writes `status.json` failed with `step`, `error` (first 300 chars), `class`, `costUsd` and `costUnknown` when a role was called, and one ledger line (`driver.mjs:236`, `run-state.mjs:25-29`); the rows below say "run fails at `<step>`" for that, and "resume" means `bank curate drive --resume <run>` (step 13).
 
 ### 1. Background start
 
@@ -138,7 +138,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 - **Input**: project, mode, `--skip-session`, `--resume`.
 - **Accepts**: preflight passes, then prep (step 4) or resume (step 13), then steps 5 to 10; a run with only noise runs validate and verify only (`driver.mjs:199-207,261-263`).
   Preflight: one streamed call with `max_tokens: 16` per distinct role model alias, each within 30 s (`curate_preflight_ms`); skipped when URL or key is unset (`curate/preflight.mjs:14-36`).
-  Success writes `status.json` `ready` with `counts {drafts, updates, newNotes}`, `costUsd`, `roleCosts`, and a ledger line (`driver.mjs:265-270`).
+  Success writes `status.json` `ready` with `counts {drafts, updates, newNotes}`, `costUsd`, `costUnknown`, `roleCosts`, and a ledger line (`driver.mjs:265-270`).
   Each step writes `status.json` `running` with `step` (plus `role`, `attempt` during a role call); each role call appends one `roles.jsonl` line (`driver.mjs:237,242-254`).
   The lock is released at the end in both modes (`driver.mjs:274`).
 - **Rejects and failures**:
@@ -446,7 +446,6 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - R3 `curate/sections.mjs:17`: any `Word:` line ends the current section and hides the bullets after it; intent: only a section label line (`Lessons:`, `Failures:`, `Facts:` or another known log label) ends a section (Captured).
 - R4/G1 `curate/prep.mjs:99-115`, `bin/entity/run-state.mjs:11,99,130-133`: a deterministic failure on the oldest batch (oversize unit, timeout) repeats every 6 h, since only infra failures trip the breaker and `--one-batch` takes the same units; intent: watched, not fixed yet (Undecided Q1) (Reliable).
 - G8 `curate/prep.mjs:109-115`, `curate/bg.mjs:46`: background curate takes one batch per review cycle, so uncurated logs pile up behind an unreviewed run; intent: by design, one batch per review cycle while one run can be `ready` (Undecided Q2); not fixed (Captured).
-- W1 `curate/runner.mjs:129`, `curate/driver.mjs:249-251`: a timed-out role returns no `costUsd`, so its spend is recorded as 0 and the ledger understates spend; intent: a timed-out role's cost is recorded in `status.json` and the run ledger; probe 2026-11-14: `claude -p --output-format json` interrupted by SIGINT prints a result with `total_cost_usd: 0` although the call had started, so SIGINT-then-read does not recover the spend; probe 2026-11-14 (haiku, SIGKILL after 8 s): `--output-format stream-json --verbose` streams no event with a cost, and its one `assistant` event carries the usage of the first chunk only (`output_tokens: 4`), and the `--session-id` transcript under `~/.claude/projects/` holds no `assistant` or usage entry; the repo has no price table, so no source gives a timed-out call's real cost; owner decision: record such a call as cost unknown (a separate field, not 0), or accept the understatement (Cost per kept item).
 - E2 `curate/schema.mjs:23-26`: a line the extractor skipped is lost without an error; intent: a unit whose log line has no candidate is reported as an error (Captured).
 - E4 `curate/schema.mjs:53-54`: a typo or not-yet-onboarded project scope is dropped as `unknown-project:<s>`, shown only as a count; intent: a dropped unknown-project claim is listed to the user, not only counted; after E5, such a drop means extractor error (Captured).
 - X1 `curate/repo-grep.mjs:171,193`: a keyword starting with `-` reaches `rg` as a flag; `rg` exits 2, read as zero hits; intent: every keyword is searched as a literal string (Survives).

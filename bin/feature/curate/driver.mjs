@@ -70,7 +70,7 @@ function prepStep(S) {
 }
 
 // Resume a failed run: reuse its units, batch outputs and finished roles. A role is done when its last roles.jsonl line is ok; costs and attempt counters carry over so role-<role>-<n>.json files are never overwritten.
-function resumeStep(S, cost, attempts) {
+function resumeStep(S, cost, attempts, unknown) {
   const dir = join(S.cacheDir, S.resume), refuse = m => { console.error(`bank: curate resume ${S.resume}: ${m}`); return { done: 1 }; };
   const st = readStatus(dir);
   if (!st) return refuse('unknown run');
@@ -82,6 +82,7 @@ function resumeStep(S, cost, attempts) {
     if (!l.role || !(l.role in cost)) continue;
     attempts[l.role] = Math.max(attempts[l.role] || 0, l.attempt || 0);
     cost[l.role] += typeof l.costUsd === 'number' && Number.isFinite(l.costUsd) ? l.costUsd : 0;
+    if (l.costUnknown) unknown.n++;
     if (l.ok) S.done.add(l.role); else S.done.delete(l.role);
   }
   S.id = st.run || S.resume; S.units = R.units.length; S.nb = R.batches.length; S.runDir = realOrSelf(dir);
@@ -211,12 +212,13 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   bank = realOrSelf(bank);
   if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
   const cost = { extractor: 0, writer: 0, drafter: 0 }; // summed costUsd per role, respawns included; a missing costUsd counts 0
+  const unknown = { n: 0 }; // role calls so far whose cost is unknown (timed out), a resume's earlier ones included
   const attempts = {}; // role calls so far in this run, respawns included
-  let called = false, currentStep = 'prep', callCost = 0; // callCost: spent by this call only (a resume's earlier spend is on its earlier ledger line)
+  let called = false, currentStep = 'prep', callCost = 0, callUnknown = 0; // callCost, callUnknown: spent and unknown in this call only (a resume's earlier spend is on its earlier ledger line)
   const t0Run = Date.now();
   const total = () => Object.values(cost).reduce((a, b) => a + b, 0);
   const round = n => Math.round(n * 1e4) / 1e4;
-  const costFields = () => called ? { costUsd: round(total()) } : {};
+  const costFields = () => called ? { costUsd: round(total()), costUnknown: unknown.n } : {};
   const mark = manual ? { manual: true } : {}; // writeStatus replaces status.json: carry prep's manual flag
   const cli = (args, timeout = cliTimeoutMs) => {
     const r = spawnImpl(process.execPath, [bankJs, ...args], { env: bgEnv(), encoding: 'utf8', maxBuffer: 1 << 26, timeout });
@@ -231,7 +233,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     retried: new Set(), done: new Set(), outErr: {}, resume,
     end: (state, extra = {}) => { // one ledger line per run end; a ledger failure never fails the run
       if (!S.runDir) return;
-      try { appendRunEnd(cacheDir, { run: S.id || basename(S.runDir), project, state, ...extra, costUsd: round(callCost), durationMs: Date.now() - t0Run, ...mark }); } catch { /* ledger is best effort */ }
+      try { appendRunEnd(cacheDir, { run: S.id || basename(S.runDir), project, state, ...extra, costUsd: round(callCost), costUnknown: callUnknown, durationMs: Date.now() - t0Run, ...mark }); } catch { /* ledger is best effort */ }
     },
     fail: (at, error) => { if (S.runDir) { writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); S.end(STATES.failed, { step: at, class: failClass(error) }); } return 1; },
     step: s => { currentStep = s; writeStatus(S.runDir, { state: STATES.running, project, step: s, ...mark }); },
@@ -251,9 +253,10 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
       const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, reads, out, fresh, saveTo: join(S.runDir, `role-${role}-${attempt}.json`) });
       const at = Date.now();
       called = true;
-      logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), durationMs: at - t0, at }); // one line per role call
+      logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), ...(r.costUnknown && { costUnknown: true }), durationMs: at - t0, at }); // one line per role call
       const c = typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : 0;
       cost[role] += c; callCost += c;
+      if (r.costUnknown) { unknown.n++; callUnknown++; }
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, ...mark }); // after each agent exits
       return r;
     },
@@ -261,7 +264,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   try {
     const bad = await preflightImpl();
     if (bad) return failNoRun(S, 'preflight', bad);
-    const p = resume ? resumeStep(S, cost, attempts) : prepStep(S);
+    const p = resume ? resumeStep(S, cost, attempts, unknown) : prepStep(S);
     if (p) return p.done;
     const failed = S.units > 0
       ? (await extractStep(S)) ?? (await writeDraftStep(S)) ?? (await verifyStep(S))
@@ -270,7 +273,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     const drafts = slurp(join(S.runDir, 'drafts.json'), []).filter(e => !e.skip).length;
     const man = slurp(join(S.runDir, 'writer', 'manifest.json'), []);
     const count = st => man.filter(e => e.status === st).length;
-    writeStatus(S.runDir, { state: STATES.ready, project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, costUsd: round(total()), roleCosts: { extractor: round(cost.extractor), writer: round(cost.writer), drafter: round(cost.drafter) }, ...mark });
+    writeStatus(S.runDir, { state: STATES.ready, project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, costUsd: round(total()), costUnknown: unknown.n, roleCosts: { extractor: round(cost.extractor), writer: round(cost.writer), drafter: round(cost.drafter) }, ...mark });
     S.end(STATES.ready);
     return 0;
   } catch (e) {

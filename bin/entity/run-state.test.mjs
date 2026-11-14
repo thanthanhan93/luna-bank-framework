@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync, utimesSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { writeJson } from '../infra/util.mjs';
-import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX, failClass, appendRunEnd, readRunEnds, infraBreaker } from './run-state.mjs';
+import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, infraBreaker } from './run-state.mjs';
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
@@ -238,6 +238,13 @@ test('run ledger: append and read, bad line skipped, infraBreaker needs 2 newest
   appendRunEnd(c, { run: 'd', state: 'failed', class: 'timeout', costUsd: 0 });
   appendRunEnd(c, { run: 'e', state: 'failed', class: 'infra', costUsd: 0 });
   assert.equal(infraBreaker(c), false);
+});
+
+test('costText: unknown-cost calls print next to the total; a missing field reads as 0 unknown (W1)', () => {
+  assert.equal(costText(0.5), '$0.50');
+  assert.equal(costText(0.5, 0), '$0.50');
+  assert.equal(costText(0.5, 1), '$0.50 + 1 call of unknown cost');
+  assert.equal(costText(undefined, 2), '$0.00 + 2 calls of unknown cost');
 });
 
 test('pruneRuns: an old run dir without status.json goes by age; a fresh one and non-run dirs stay (G7)', () => {

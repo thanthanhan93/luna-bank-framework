@@ -9,8 +9,9 @@ const bank = mkbank();
 process.env.MEMORY_BANK = bank;
 delete process.env.BANK_BG;
 for (const p of ['demo', 'other']) for (let i = 0; i < 2; i++) put(bank, `work/${p}/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
-const { drive, driveRun, status, ready, startWindowMs } = await import('./drive.mjs');
+const { drive, driveRun, status, ready, runs, startWindowMs } = await import('./drive.mjs');
 const { curateDir } = await import('../../entity/cache.mjs');
+const { appendRunEnd } = await import('../../entity/run-state.mjs');
 const { takeLock, lockPid } = await import('../../infra/lock.mjs');
 const { preflightWorstMs } = await import('./preflight.mjs');
 const { cfg } = await import('../../infra/config.mjs');
@@ -299,6 +300,19 @@ test('status --why: failed run prints one line per role call, verify errors and 
   mkRun('r-bare', 'demo', 'failed', { step: 'prep', error: 'x' });
   r = await capture(() => status('r-bare', false, { ...o, why: true }));
   assert.deepEqual(r.out.slice(3), ['roles.jsonl: none']);
+});
+
+test('runs and status --why print unknown-cost calls next to the cost (W1)', async () => {
+  reset(); mkdirSync(cache, { recursive: true });
+  appendRunEnd(cache, { run: 'r1', state: 'failed', step: 'extract', class: 'timeout', costUsd: 0.5, costUnknown: 2, durationMs: 1000 });
+  appendRunEnd(cache, { run: 'r2', state: 'ready', costUsd: 0.25, costUnknown: 0, durationMs: 1000 });
+  appendRunEnd(cache, { run: 'r3', state: 'ready', costUsd: 0.1, durationMs: 1000 });
+  const r = await capture(() => runs(10, cache));
+  assert.deepEqual(r.out.map(l => l.split(' ').slice(5).join(' ')), ['$0.50 + 2 calls of unknown cost 1s', '$0.25 1s', '$0.10 1s']);
+  mkRun('r-unk', 'demo', 'failed', { step: 'extract', error: 'timeout' });
+  writeFileSync(join(cache, 'r-unk', 'roles.jsonl'), JSON.stringify({ role: 'extractor', attempt: 1, step: 'extract', model: 'sonnet', effort: null, ok: false, code: null, error: 'timeout', costUnknown: true, durationMs: 5000, at: 1 }) + '\n');
+  const w = await capture(() => status('r-unk', false, { cacheDir: cache, pollMs: 10, why: true }));
+  assert.equal(w.out[3], 'extractor#1 step=extract model=sonnet effort=default failed code=null cost unknown 5s error: timeout');
 });
 
 test('status --wait: returns once ready; capped wait of a running run returns 2', async () => {

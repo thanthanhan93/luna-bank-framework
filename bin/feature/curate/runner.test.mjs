@@ -149,7 +149,7 @@ test('runRole: success, nonzero exit, timeout', async () => {
   const bad = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
   assert.equal(bad.ok, false); assert.equal(bad.error, 'boom');
   const to = await runRole({ ...base, timeoutMs: 20, spawnImpl: fakeSpawn() });
-  assert.equal(to.ok, false); assert.equal(to.error, 'timeout');
+  assert.equal(to.ok, false); assert.equal(to.error, 'timeout'); assert.equal(to.costUnknown, true); assert.equal(to.costUsd, undefined);
 });
 
 test('runRole: saveTo receives the raw stdout, result shape unchanged; an unwritable saveTo changes nothing', async () => {

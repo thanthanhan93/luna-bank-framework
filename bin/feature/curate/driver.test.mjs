@@ -504,3 +504,35 @@ test('driver: writer and drafter timeouts are each retried once; a second timeou
   assert.deepEqual([s.state, s.step, s.error], ['failed', 'draft', 'timeout']);
   assert.equal(s.costUsd, 0.62);
 });
+
+test('driver: a timed-out call is counted as unknown cost, never 0, in status.json, roles.jsonl and the ledger (W1)', async () => {
+  const w = world({ role: (role, n) => role === 'extractor' && n === 1 ? { ok: false, code: null, error: 'timeout', costUnknown: true } : null });
+  assert.equal(await w.run(), 0);
+  const s = w.status();
+  assert.deepEqual([s.costUsd, s.costUnknown], [0.03, 1]);
+  assert.deepEqual(readRunEnds(w.cacheDir).map(e => [e.state, e.costUsd, e.costUnknown]), [['ready', 0.03, 1]]);
+  const lines = readFileSync(join(w.runDir, 'roles.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+  assert.deepEqual(lines.map(l => [l.role, l.costUnknown === true]), [['extractor', true], ['extractor', false], ['writer', false], ['drafter', false]]);
+});
+
+test('driver: two timeouts of one role fail the run with both calls counted unknown (W1)', async () => {
+  const w = world({ role: role => role === 'extractor' ? { ok: false, code: null, error: 'timeout', costUnknown: true } : null });
+  assert.equal(await w.run(), 1);
+  assert.deepEqual([w.status().costUsd, w.status().costUnknown], [0, 2]);
+  assert.deepEqual(readRunEnds(w.cacheDir).map(e => [e.state, e.costUnknown]), [['failed', 2]]);
+});
+
+test('driver: a clean run records costUnknown 0 (W1)', async () => {
+  const w = world();
+  assert.equal(await w.run(), 0);
+  assert.equal(w.status().costUnknown, 0);
+  assert.equal(readRunEnds(w.cacheDir)[0].costUnknown, 0);
+});
+
+test('driver resume: unknown-cost calls of the failed run carry over (W1)', async () => {
+  const w = world();
+  failedRun(w, { roles: [R('extractor', 1, true), R('writer', 1, true), { role: 'drafter', attempt: 1, step: 'x', ok: false, costUnknown: true }] });
+  assert.equal(await w.run({ resume: '20260101-000000-demo' }), 0);
+  assert.equal(w.status().costUnknown, 1);
+  assert.equal(readRunEnds(w.cacheDir)[0].costUnknown, 0);
+});

@@ -126,7 +126,7 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
     c.on('error', e => fin({ ok: false, code: null, error: e.message }));
     c.on('close', code => {
       save();
-      if (timedOut) return fin({ ok: false, code, error: 'timeout' });
+      if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true }); // SIGKILL: no source reports the spend, so it is unknown, not 0
       const res = { ok: code === 0, code };
       const p = parseResult(out);
       // the stdout result entry holds the real reason (subtype); stderr carries only warnings
