@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
 import { runDriver, takeReady, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
 import { ROLES } from './runner.mjs';
-import { takeLock, releaseLock } from '../../infra/lock.mjs';
+import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
 import { RUN_STALE_MS, readRunEnds } from '../../entity/run-state.mjs';
 
 // Fake world: `spawnImpl` stands in for `node bank.mjs <args>`, `runRoleImpl` for runRole. `cfg` breaks one thing per test.
@@ -309,7 +309,7 @@ test('driver: fg mode passes --manual to prep, bg does not; skipSession reaches 
   const p2 = bg.cli.find(c => c.a[1] === 'prep').a;
   assert.ok(!p2.includes('--manual') && !p2.includes('--skip-session'));
 });
-const rmLock = w => { releaseLock(w.cacheDir); };
+const rmLock = w => { releaseLock(w.cacheDir, lockToken(w.cacheDir)); };
 
 test('driver: fg mode with a held lock returns 1 and keeps the lock', async () => {
   const w = world(); // lock held

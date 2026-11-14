@@ -65,7 +65,8 @@ export function outcomeSrcFiles(entry) {
 // or remains undecided, the file stays in log/ for a later run.
 // A file that yielded no claims (noise stub, blank unit) is archived.
 // Fail-closed: an unresolvable outcome with no determinable source files retains all run source files.
-export function archiveProof(R, ap, reports = [], drafts = []) {
+// held: outcomes (report or draft entries) whose written file sync holds back as a possible secret; their sources stay.
+export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
   const allFiles = runSourceFiles(R);
   const applied = ap && !Array.isArray(ap) && Array.isArray(ap.applied) ? ap.applied : [];
   const declined = ap && !Array.isArray(ap) && Array.isArray(ap.declined) ? ap.declined : [];
@@ -149,6 +150,11 @@ export function archiveProof(R, ap, reports = [], drafts = []) {
     }
     if (!src.length) for (const f of allFiles) unresolvedFiles.add(f);
     else for (const f of src) unresolvedFiles.add(f);
+  }
+
+  for (const h of held) {
+    const src = outcomeSrcFiles(h);
+    for (const f of src.length ? src : allFiles) unresolvedFiles.add(f);
   }
 
   for (const rf of allRefused) {
