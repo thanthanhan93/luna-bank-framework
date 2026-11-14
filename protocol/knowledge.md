@@ -6,7 +6,7 @@ File `knowledge/<scope>/<slug>.md`, scope per the glossary's Scope entry; one du
 
 ```
 ---
-source: <file path, no line | url | commit | user <YYYY-MM-DD> "<quote>">
+source: <file path, no line | url | commit | cmd <command>, <YYYY-MM-DD> | user <YYYY-MM-DD> "<quote>">
 created: YYYY-MM-DD
 summary: <one line, at most 80 chars; the INDEX shows it>
 invalid_at: YYYY-MM-DD          # only once the note is no longer true
@@ -14,7 +14,7 @@ invalid_at: YYYY-MM-DD          # only once the note is no longer true
 <the fact, short>
 ```
 
-- `source` = where the fact was verified: prefer file path or commit (anyone can re-check them) over url; `user <date> "<quote>"` is the weakest (cannot be re-checked).
+- `source` = where the fact was verified: prefer file path or commit (anyone can re-check them) over url; `cmd <command>, <date>` is a probe anyone can rerun, weaker than a file or commit when the output can change; `user <date> "<quote>"` is the weakest (cannot be re-checked).
 - Invalidate: add `invalid_at: <today>`, keep the file and its body. The note leaves the INDEX and search.
 - Refs in a note body name the file and a heading or term, never a line number (`bank check` warns).
 
