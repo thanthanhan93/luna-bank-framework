@@ -207,10 +207,11 @@ async function setup(ctx) {
     const tok = e.data?.tokens || e.properties?.tokens;
     if (e.type === 'session.step.ended' && tok) lastTokens.set(sid, (tok.input || 0) + (tok.cache?.read || 0) + (tok.cache?.write || 0));
     if (e.type !== 'session.execution.succeeded') continue;
-    if (lastTokens.has(sid) && !guards.has(sid) && !(await session(sid)).child) {
-      let res; try { res = JSON.parse(await bank(undefined, { hook_event_name: 'opencode', session_id: sid, tokens: lastTokens.get(sid) }, 'context-check')); } catch {}
+    const s = await session(sid);
+    if (!s.child) {
+      let res; try { res = JSON.parse(await bank(s.dir, { hook_event_name: 'opencode', session_id: sid, cwd: s.dir, tokens: lastTokens.get(sid) }, 'context-check')); } catch {}
       const extra = res?.hookSpecificOutput?.additionalContext;
-      if (extra) guards.set(sid, extra);
+      if (extra) guards.set(sid, extra); else guards.delete(sid);
     }
     await stub(sid, 'opencode ' + e.type);
   } })().catch(err => console.error('bank: events:', err.message));
