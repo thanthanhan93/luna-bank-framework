@@ -9,9 +9,11 @@ const bank = mkbank();
 process.env.MEMORY_BANK = bank;
 delete process.env.BANK_BG;
 for (const p of ['demo', 'other']) for (let i = 0; i < 2; i++) put(bank, `work/${p}/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
-const { drive, driveRun, status, ready } = await import('./drive.mjs');
+const { drive, driveRun, status, ready, startWindowMs } = await import('./drive.mjs');
 const { curateDir } = await import('../../entity/cache.mjs');
-const { takeLock } = await import('../../infra/lock.mjs');
+const { takeLock, lockPid } = await import('../../infra/lock.mjs');
+const { preflightWorstMs } = await import('./preflight.mjs');
+const { cfg } = await import('../../infra/config.mjs');
 
 const cache = curateDir(bank);
 const reset = () => rmSync(cache, { recursive: true, force: true });
@@ -27,6 +29,7 @@ const fakeSpawn = ({ onSpawn, exit } = {}) => {
     f.calls.push({ cmd, argv, opts });
     const c = new EventEmitter();
     c.unref = () => {};
+    c.pid = 4242;
     setImmediate(() => { onSpawn?.(f.calls.length); if (exit !== undefined) c.emit('exit', exit); });
     return c;
   };
@@ -38,7 +41,19 @@ const capture = async fn => {
   console.error = (...a) => out.push(a.join(' ')); console.log = (...a) => out.push(a.join(' '));
   try { return { code: await fn(), out }; } finally { console.error = e; console.log = l; }
 };
-const opts = spawnImpl => ({ spawnImpl, cacheDir: cache, startMs: 300, pollMs: 10 });
+// killImpl default is a no-op so no test signals a real process group; killGraceMs keeps the stop wait short
+const opts = spawnImpl => ({ spawnImpl, cacheDir: cache, startMs: 300, pollMs: 10, killImpl: () => {}, killGraceMs: 20 });
+// fake process group: dies on the signals in `diesOn`; signal 0 throws ESRCH once dead, like process.kill
+const fakeGroup = (diesOn = ['SIGTERM']) => {
+  const g = { sent: [], dead: false };
+  g.kill = (pid, sig) => {
+    if (sig === 0) { if (g.dead) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' }); return true; }
+    g.sent.push([pid, sig]);
+    if (diesOn.includes(sig)) g.dead = true;
+    return true;
+  };
+  return g;
+};
 
 test('drive: ready run exists -> line, exit 0, no spawn', async () => {
   reset(); mkRun('20260101-000000-demo', 'demo', 'ready');
@@ -124,6 +139,78 @@ test('drive: no run within the start window -> exit 1 with the window', async ()
   const { code, out } = await capture(() => drive({ project: 'demo' }, { ...opts(fakeSpawn()), startMs: 50 }));
   assert.equal(code, 1);
   assert.match(out.join('\n'), /no run created within 50 ms/);
+});
+
+test('drive: no run within the start window -> stops the child process group and frees the lock, so exit 1 means nothing runs', async () => {
+  reset();
+  const g = fakeGroup();
+  const sp = fakeSpawn({ onSpawn: () => assert.ok(takeLock(cache, Date.now(), 4242)) });
+  const { code, out } = await capture(() => drive({ project: 'demo' }, { ...opts(sp), startMs: 50, killImpl: g.kill }));
+  assert.equal(code, 1);
+  assert.deepEqual(g.sent, [[-4242, 'SIGTERM']]);
+  assert.match(out.join('\n'), /no run created within 50 ms; driver stopped/);
+  assert.ok(takeLock(cache), 'lock freed after stopping the child');
+  reset();
+});
+
+test('drive: start timeout leaves a lock another process holds', async () => {
+  reset();
+  const g = fakeGroup();
+  const sp = fakeSpawn({ onSpawn: () => assert.ok(takeLock(cache, Date.now(), 999)) });
+  const { code } = await capture(() => drive({ project: 'demo' }, { ...opts(sp), startMs: 50, killImpl: g.kill }));
+  assert.equal(code, 1);
+  assert.equal(lockPid(cache), 999, 'the other owner keeps its lock');
+  reset();
+});
+
+test('drive: start timeout, child ignores SIGTERM -> SIGKILL to the group, then the lock is freed', async () => {
+  reset();
+  const g = fakeGroup(['SIGKILL']);
+  const sp = fakeSpawn({ onSpawn: () => assert.ok(takeLock(cache, Date.now(), 4242)) });
+  const { code, out } = await capture(() => drive({ project: 'demo' }, { ...opts(sp), startMs: 50, killImpl: g.kill }));
+  assert.equal(code, 1);
+  assert.deepEqual(g.sent, [[-4242, 'SIGTERM'], [-4242, 'SIGKILL']]);
+  assert.match(out.join('\n'), /driver stopped/);
+  assert.equal(lockPid(cache), null);
+  reset();
+});
+
+test('drive: start timeout, child survives SIGKILL -> reports it still runs and keeps its lock', async () => {
+  reset();
+  const g = fakeGroup([]);
+  const sp = fakeSpawn({ onSpawn: () => assert.ok(takeLock(cache, Date.now(), 4242)) });
+  const { code, out } = await capture(() => drive({ project: 'demo' }, { ...opts(sp), startMs: 50, killImpl: g.kill }));
+  assert.equal(code, 1);
+  assert.match(out.join('\n'), /driver pid 4242 still running after SIGKILL/);
+  assert.equal(lockPid(cache), 4242);
+  reset();
+});
+
+test('drive: default start window covers preflight worst case plus the start margin', () => {
+  const env = { NINEROUTER_URL: 'http://r', NINEROUTER_KEY: 'k' };
+  assert.equal(startWindowMs(env), preflightWorstMs(env) + cfg('timeouts.curate_start_ms', env));
+  assert.ok(startWindowMs(env) > preflightWorstMs(env));
+});
+
+test('drive --resume: resumed run fails before the next poll -> its status and error, exit 1', async () => {
+  reset();
+  const id = '20260104-000000-demo';
+  mkRun(id, 'demo', 'failed', { step: 'write', error: 'old', at: 1 });
+  const sp = fakeSpawn({ onSpawn: () => mkRun(id, 'demo', 'failed', { step: 'verify', error: 'failed again' }), exit: 1 });
+  const { code, out } = await capture(() => drive({ resume: id }, opts(sp)));
+  assert.equal(code, 1);
+  assert.deepEqual(out, [`run ${id} failed`, 'step verify', 'error failed again']);
+});
+
+test('drive: --skip-session without a valid id -> exit 2, no spawn', async () => {
+  for (const v of [true, 'abc']) {
+    reset();
+    const sp = fakeSpawn({ exit: 0 });
+    const { code, out } = await capture(() => drive({ project: 'demo', 'skip-session': v }, opts(sp)));
+    assert.equal(code, 2);
+    assert.match(out.join('\n'), /--skip-session needs a session id/);
+    assert.equal(sp.calls.length, 0);
+  }
 });
 
 test('drive: lock held -> prints locked, exit 1, no spawn', async () => {

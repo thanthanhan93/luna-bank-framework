@@ -6,11 +6,11 @@ import { randomUUID } from 'node:crypto';
 export const LOCK_STALE_MS = 3 * 36e5; // a live driver's lock is never reclaimed; entity/run-state.mjs derives RUN_STALE_MS from it
 
 // Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than LOCK_STALE_MS (crashed driver) is reclaimed by renaming it to a unique name (one rename wins, the loser gets ENOENT and returns false), removing it, then retaking once.
-export function takeLock(dir, now = Date.now()) {
+export function takeLock(dir, now = Date.now(), pid = process.pid) {
   const lock = join(dir, 'bg.lock');
   mkdirSync(dir, { recursive: true });
   for (let i = 0; i < 2; i++) {
-    try { mkdirSync(lock); writeFileSync(join(lock, 'owner'), randomUUID()); return true; } catch (e) { if (e.code !== 'EEXIST') return false; }
+    try { mkdirSync(lock); writeFileSync(join(lock, 'owner'), randomUUID()); writeFileSync(join(lock, 'pid'), String(pid)); return true; } catch (e) { if (e.code !== 'EEXIST') return false; }
     let age; try { age = now - statSync(lock).mtimeMs; } catch { continue; }
     if (age <= LOCK_STALE_MS) return false;
     const moved = join(dir, `bg.lock.stale-${process.pid}-${Date.now()}`);
@@ -22,5 +22,9 @@ export function takeLock(dir, now = Date.now()) {
 // Token written into the lock dir by takeLock: the driver spawned after a successful gate proves it owns the lock by presenting it.
 export function lockToken(dir) {
   try { return readFileSync(join(dir, 'bg.lock', 'owner'), 'utf8'); } catch { return null; }
+}
+// Pid of the process that took the lock (written by takeLock), or null: drive frees a lock only when its own child holds it.
+export function lockPid(dir) {
+  try { const n = Number(readFileSync(join(dir, 'bg.lock', 'pid'), 'utf8')); return Number.isInteger(n) && n > 0 ? n : null; } catch { return null; }
 }
 export function releaseLock(dir) { rmSync(join(dir, 'bg.lock'), { recursive: true, force: true }); }

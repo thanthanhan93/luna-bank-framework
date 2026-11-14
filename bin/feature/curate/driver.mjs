@@ -162,7 +162,7 @@ function check(S) {
   if (rep.code !== 0) return { fail: `repair failed: ${why(rep)}` };
   const ver = S.curate('verify', '--run', S.id, '--json');
   const res = verifyResult(ver);
-  if (!res && ver.code !== 0 && !Object.keys(S.outErr).length) return { fail: why(ver) }; // a role output verify cannot read still gets its retry
+  if (!res && ver.code !== 0) return { fail: why(ver) };
   const errs = {};
   for (const role of Object.keys(S.roleRun)) {
     const e = S.outErr[role] ? [S.outErr[role]] : (res?.[role] ?? []);
