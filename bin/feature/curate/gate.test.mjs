@@ -31,7 +31,7 @@ test('LOCK_STALE_MS === RUN_STALE_MS', () => {
 });
 
 test('GATE_SKIP_NOTICE lists the reasons the user must see', () => {
-  assert.deepEqual(GATE_SKIP_NOTICE, ['no-claude', 'no-key', 'no-router', 'budget', 'breaker']);
+  assert.deepEqual(GATE_SKIP_NOTICE, ['no-claude', 'no-key', 'no-router', 'breaker']);
 });
 
 test('gate: ok holds the lock; second call locked; release frees it', async () => {
@@ -265,7 +265,7 @@ test('gate (all projects): a project name with unusual characters is returned ve
   assert.equal((await any(tmp())).project, 'we ird.name_é');
 });
 
-test('gate: breaker after 2 infra failures in the ledger; budget when the day spend reaches the cap; both before the router ping', async () => {
+test('gate: breaker after 2 infra failures in the ledger, before the router ping', async () => {
   logs('g10', 5);
   const c = tmp(), ping = spy();
   appendRunEnd(c, { run: 'a', state: 'failed', class: 'infra', costUsd: 0 });
@@ -276,10 +276,7 @@ test('gate: breaker after 2 infra failures in the ledger; budget when the day sp
   assert.equal(ping.calls.length, 1);
   const d = tmp();
   appendRunEnd(d, { run: 'a', state: 'ready', costUsd: 9.99 });
+  appendRunEnd(d, { run: 'b', state: 'ready', costUsd: 5 });
   assert.deepEqual(await run('g10', d), { ok: true, project: 'g10' });
-  releaseLock(d);
-  appendRunEnd(d, { run: 'b', state: 'ready', costUsd: 0.02 });
-  assert.deepEqual(await run('g10', d), { ok: false, reason: 'budget' });
-  assert.deepEqual(await run('g10', d, { env: { ...env, BANK_CURATE_DAILY_CENTS: '2000' } }), { ok: true, project: 'g10' });
   releaseLock(d);
 });

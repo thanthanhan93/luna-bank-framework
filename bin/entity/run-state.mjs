@@ -125,10 +125,6 @@ export function readRunEnds(cacheDir) {
   return out;
 }
 
-// Spend of all run ends inside windowMs (all projects, manual runs included: the money is the same).
-export const spentWithin = (cacheDir, windowMs, now = Date.now()) =>
-  readRunEnds(cacheDir).filter(e => within(e.at, windowMs, now)).reduce((a, e) => a + (Number.isFinite(e.costUsd) ? e.costUsd : 0), 0);
-
 export const BREAKER_FAILS = 2;
 // True when the newest BREAKER_FAILS ledger lines are all failed with class infra: a retry cannot help, so background curate stops until a run ends otherwise (a manual `drive` that succeeds).
 export function infraBreaker(cacheDir) {
