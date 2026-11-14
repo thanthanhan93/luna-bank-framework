@@ -4,14 +4,12 @@ import { existsSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { BANK } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { gitMs } from '../../infra/git.mjs';
-import { cwdOf } from '../../entity/log.mjs';
-import { STUB_MARK } from '../../entity/stub.mjs';
 import { overviewPath } from '../../entity/note.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 
+export const NO_REPO_PATH = 'no-repo-path';
 const FILE_LINE_RE = /[\w./-]+\.\w+:\d+/;
 const grepMs = () => cfg('timeouts.grep_ms');
 
@@ -35,9 +33,9 @@ function gitRoot(d) {
   }
 }
 
-// Resolve repo path from knowledge/<p>/overview.md or stub's cwd: line; only a git checkout counts (a non-git directory is never scanned)
-export function resolveRepoPath(project, claimLog) {
-  // 1. Try overview.md
+// Repo path of a project scope from its knowledge/<p>/overview.md ('' when it names none); `global` has no repo.
+export function resolveRepoPath(project) {
+  if (project === 'global') return '';
   const overviewFile = overviewPath(project);
   if (existsSync(overviewFile)) {
     try {
@@ -71,27 +69,6 @@ export function resolveRepoPath(project, claimLog) {
         }
       }
     } catch {}
-  }
-
-  // 2. If claim's log is a stub (contains -stub-), check cwd: line under work/<project>/log/<stub>
-  if (claimLog && claimLog.includes(STUB_MARK)) {
-    const stubFile = join(BANK, 'work', project, 'log', claimLog);
-    if (existsSync(stubFile)) {
-      try {
-        const text = readFileSync(stubFile, 'utf8');
-        const stubCwd = cwdOf(text);
-        if (stubCwd) {
-          // Strip a .worktrees/<branch> component so the path points at the main checkout root
-          const cwd = expandHome(stubCwd).replace(/\/\.worktrees\/[^/]+/, '');
-          try {
-            if (existsSync(cwd)) {
-              const root = gitRoot(cwd);
-              if (root) return root;
-            }
-          } catch {}
-        }
-      } catch {}
-    }
   }
 
   return '';
@@ -162,14 +139,18 @@ function runRipgrep(repoPath, keywords) {
   };
 
   let minCount = Infinity;
+  // rg exits 0 on a match, 1 on none; a spawn error, timeout (signal) or exit 2 is a failed call
+  const rgFailed = r => !!r.error || r.status === null || r.status > 1;
+  let failed = false;
 
   for (const kw of keywords) {
     // Fixed string search, max-count 5 per file; attach top 5 hits overall
     let kwHits = 0;
-    const res = spawnSync('rg', ['--fixed-strings', '--line-number', '--max-count', '5', kw, repoPath], {
+    const res = spawnSync('rg', ['--fixed-strings', '--line-number', '--max-count', '5', '--', kw, repoPath], {
       encoding: 'utf8',
       timeout: grepMs(),
     });
+    if (rgFailed(res)) failed = true;
     if (!res.error && res.status === 0 && res.stdout) {
       for (const line of res.stdout.trim().split('\n')) {
         if (!line) continue;
@@ -188,10 +169,11 @@ function runRipgrep(repoPath, keywords) {
     // Total match count for this keyword:
     // rg --fixed-strings --count-matches <kw> <repoPath>
     let kwCount = null;
-    const countRes = spawnSync('rg', ['--fixed-strings', '--count-matches', kw, repoPath], {
+    const countRes = spawnSync('rg', ['--fixed-strings', '--count-matches', '--', kw, repoPath], {
       encoding: 'utf8',
       timeout: grepMs(),
     });
+    if (rgFailed(countRes)) failed = true;
     if (!countRes.error && countRes.status === 0 && countRes.stdout) {
       kwCount = 0;
       for (const cl of countRes.stdout.trim().split('\n')) {
@@ -205,12 +187,15 @@ function runRipgrep(repoPath, keywords) {
     if (kwCount > 0 && kwCount < minCount) minCount = kwCount;
   }
 
+  const inGit = !!gitRoot(repoPath);
   // git log --grep hits: matching commits as hits, shape {file: <sha>, line: 0, text: <subject>}
   for (const kw of keywords) {
-    const res = spawnSync('git', ['-C', repoPath, 'log', '--fixed-strings', '--grep', kw, '--format=%H%x1f%s'], {
+    const res = spawnSync('git', ['-C', repoPath, 'log', '--fixed-strings', `--grep=${kw}`, '--format=%H%x1f%s'], {
       encoding: 'utf8',
       timeout: grepMs(),
     });
+    // a non-git repo path makes git log exit 128 every time: only a timeout or a failure inside a git repo counts
+    if (res.error || res.status === null || (res.status !== 0 && inGit)) failed = true;
     if (!res.error && res.status === 0 && res.stdout) {
       for (const line of res.stdout.split('\n')) {
         if (!line) continue;
@@ -221,6 +206,7 @@ function runRipgrep(repoPath, keywords) {
     }
   }
 
+  if (failed) return { ok: false, hits: [], count: 0 };
   return { ok: true, hits: allHits.slice(0, 5), count: Number.isFinite(minCount) ? minCount : 0 };
 }
 
@@ -235,11 +221,13 @@ export async function repoGrep(R) {
   const out = [];
 
   for (const claim of claims) {
-    const repoPath = resolveRepoPath(claim.scope, claim.scope === R.project ? claim.log : null);
+    const repoPath = resolveRepoPath(claim.scope);
     if (!repoPath) {
+      // a project without a repo pointer is a gap verify reports; `global` has no repo by design
       out.push({
         ...claim,
         ungrepped: true,
+        ...(claim.scope === 'global' ? {} : { gap: NO_REPO_PATH }),
       });
       continue;
     }

@@ -8,6 +8,7 @@ import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
 import { curateDir } from '../../entity/cache.mjs';
+import { projectList } from '../../entity/project.mjs';
 import { runStamp, rolesLogFile } from '../../entity/run.mjs';
 import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
 import { unitsFile } from '../../entity/run.mjs';
@@ -96,7 +97,8 @@ async function extractStep(S) {
   const exCtx = S.ctxOf('extractor');
   if (exCtx === null) return S.fail('extract', 'context agent extractor failed');
   const exOut = k => join(S.runDir, `batch-${k}.json`);
-  const exPrompt = k => lines({ ...S.common, out: exOut(k), units: join(S.runDir, `batch-${k}.prompt.md`) }) + '\n' + exCtx;
+  const projects = projectList(S.bank).join(',');
+  const exPrompt = k => lines({ ...S.common, out: exOut(k), units: join(S.runDir, `batch-${k}.prompt.md`), projects }) + '\n' + exCtx;
   const batches = Array.from({ length: S.nb }, (_, i) => i + 1);
   const have = k => S.resume && !!slurp(exOut(k), null); // a resumed run keeps a batch output that parses; validate still judges it
   const bad1 = firstBad(await pool(batches, BG_PARALLEL, async k => {

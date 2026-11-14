@@ -96,11 +96,12 @@ test('curate-repo-grep: BANK_GREP_TIMEOUT_MS bounds the rg calls', () => {
   const fakeBin = tmp();
   writeFileSync(join(fakeBin, 'rg'), '#!/bin/sh\nsleep 1\necho "x.js:1:authService"\n', { mode: 0o755 });
   const runGrep = env => spawnSync('node', [SCRIPT, 'curate', 'grep', '--run', RUN_ID], { env, cwd: tmp(), encoding: 'utf8' });
-  const hits = () => JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0].grep.hits;
+  const claim = () => JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0];
+  const hits = () => claim().grep.hits;
   const env = { ...process.env, MEMORY_BANK: b, PATH: `${fakeBin}:${process.env.PATH}`, BANK_GREP_TIMEOUT_MS: '100' };
 
   assert.equal(runGrep(env).status, 0);
-  assert.equal(hits().some(h => h.file === 'x.js'), false); // rg killed at 100 ms
+  assert.equal(claim().ungrepped, true); // rg killed at 100 ms: a failed grep, not zero hits
   delete env.BANK_GREP_TIMEOUT_MS;
   assert.equal(runGrep(env).status, 0);
   assert.equal(hits().some(h => h.file === 'x.js'), true); // default lets the 1 s rg finish
@@ -191,29 +192,6 @@ test('curate-repo-grep: repo path tolerates backticks and trailing punctuation',
   assert.ok(out[0].grep && out[0].grep.count >= 1, 'expected grep hits from backticked repo path with trailing period');
 });
 
-test('curate-repo-grep: stub cwd in .worktrees/<branch> strips to main checkout', () => {
-  const b = mkbank();
-  const repo = tmp();
-  g(repo, 'init', '-q');
-  writeFileSync(join(repo, 'util.js'), 'export function wtreeHelper() {}\n');
-  g(repo, 'add', '.');
-  g(repo, 'commit', '-q', '-m', 'init');
-
-  const stubName = '2026-01-01-0200-stub-wxyz9999.md';
-  mkdirSync(join(b, 'work', 'p', 'log'), { recursive: true });
-  writeFileSync(join(b, 'work', 'p', 'log', stubName), `# Log stub\nsession: wxyz9999\ncwd: ${repo}/.worktrees/br1\n`);
-
-  const rDir = makeRun(b);
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
-    { id: 'f1', line: 10, section: 'Facts', claim: 'wtreeHelper runs quickly', scope: 'p', log: stubName },
-  ]));
-
-  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
-  assert.equal(res.status, 0);
-  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
-  assert.ok(out[0].grep && out[0].grep.count >= 1, 'expected grep hits after stripping .worktrees/<branch> from cwd');
-});
-
 test('curate-repo-grep: git log --grep commits become hits with shape {file: sha, line: 0, text: subject}', () => {
   const b = mkbank();
   const repo = tmp();
@@ -249,41 +227,11 @@ test('curate-repo-grep: resolves the real overview pointer line with parenthesis
     '---\nsummary: test\n---\nRepo: `$BANK_FRAMEWORK` (default ~/workspace/luna-bank-framework). Docs in repo: `docs/adr/0032-memory-bank.md`, `docs/spec/memory/`.\n');
 
   const r = spawnSync('node', ['-e',
-    `import(${JSON.stringify(new URL('./repo-grep.mjs', import.meta.url).pathname)}).then(m => console.log(m.resolveRepoPath('luna-bank-framework', null)));`,
+    `import(${JSON.stringify(new URL('./repo-grep.mjs', import.meta.url).pathname)}).then(m => console.log(m.resolveRepoPath('luna-bank-framework')));`,
   ], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), join(homedir(), 'workspace/luna-bank-framework'));
 });
-
-test('curate-repo-grep: resolves repo from stub cwd line if overview has none', () => {
-  const b = mkbank();
-  const repo = tmp();
-  g(repo, 'init', '-q');
-  writeFileSync(join(repo, 'util.js'), 'export function helperFunc() {}\n');
-  g(repo, 'add', '.');
-  g(repo, 'commit', '-q', '-m', 'init');
-
-  const stubName = '2026-01-01-0100-stub-cls1234.md';
-  const stubPath = join(b, 'work', 'p', 'log', stubName);
-  mkdirSync(join(b, 'work', 'p', 'log'), { recursive: true });
-  mkdirSync(join(repo, 'subdir'), { recursive: true });
-  writeFileSync(stubPath, `# Log stub\ncwd: ${repo}/subdir\nsession: cls1234\n`);
-
-  const rDir = makeRun(b);
-
-  const claims = [
-    { id: 'f1', line: 10, section: 'Facts', claim: 'helperFunc runs quickly', scope: 'p', log: stubName },
-  ];
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify(claims));
-
-  const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
-  assert.equal(res.status, 0);
-  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
-  assert.equal(out[0].ungrepped, undefined);
-  assert.equal(out[0].grep.count >= 1, true);
-  assert.ok(out[0].grep.hits.some(h => h.file === 'util.js' && h.text.includes('helperFunc')));
-});
-
 
 test('curate-repo-grep: each claim uses its scope repo, unknown scope has no evidence', () => {
   const b = mkbank(), alpha = tmp(), beta = tmp();
@@ -302,6 +250,77 @@ test('curate-repo-grep: each claim uses its scope repo, unknown scope has no evi
   assert.deepEqual(claims[1].grep.hits.map(h => h.file), ['beta.txt']);
   assert.equal(claims[2].ungrepped, true);
   assert.equal(claims[2].grep, undefined);
+});
+
+function repoBank(file, text) {
+  const b = mkbank();
+  const repo = tmp();
+  g(repo, 'init', '-q');
+  writeFileSync(join(repo, file), text);
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'init');
+  mkdirSync(join(b, 'knowledge', 'p'), { recursive: true });
+  writeFileSync(join(b, 'knowledge', 'p', 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
+  const rDir = makeRun(b);
+  return { b, repo, rDir };
+}
+const grepOut = (b, rDir, claim) => {
+  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([{ id: 'f1', line: 10, section: 'Facts', claim, scope: 'p', log: '2026-01-01-log.md' }]));
+  assert.equal(runT(b, 'curate', 'grep', '--run', RUN_ID).status, 0);
+  return JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0];
+};
+
+test('curate-repo-grep: a keyword starting with - is searched as a literal string', () => {
+  const { b, rDir } = repoBank('cli.sh', 'rm -rf build\n');
+  const c = grepOut(b, rDir, 'The cleanup runs `-rf`');
+  assert.ok(c.grep?.hits.some(h => h.file === 'cli.sh' && h.text.includes('-rf')), JSON.stringify(c));
+});
+
+test('curate-repo-grep: an rg error reads as ungrepped, not zero hits', () => {
+  const { b, rDir } = repoBank('auth.js', 'export const authService = 1;\n');
+  const fakeBin = tmp();
+  writeFileSync(join(fakeBin, 'rg'), '#!/bin/sh\n[ "$1" = "--version" ] && echo rg-fake && exit 0\nexit 2\n', { mode: 0o755 });
+  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([{ id: 'f1', line: 10, section: 'Facts', claim: 'Uses authService component', scope: 'p', log: '2026-01-01-log.md' }]));
+  const env = { ...process.env, MEMORY_BANK: b, PATH: `${fakeBin}:${process.env.PATH}` };
+  assert.equal(spawnSync('node', [SCRIPT, 'curate', 'grep', '--run', RUN_ID], { env, cwd: tmp(), encoding: 'utf8' }).status, 0);
+  const c = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0];
+  assert.equal(c.ungrepped, true, JSON.stringify(c));
+  assert.equal(c.grep, undefined);
+});
+
+test('curate-repo-grep: a project overview without ## Repo path is a gap; stub cwd is never used', () => {
+  const b = mkbank();
+  const repo = tmp();
+  g(repo, 'init', '-q');
+  writeFileSync(join(repo, 'util.js'), 'export function helperFunc() {}\n');
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'init');
+  const stubName = '2026-01-01-0100-stub-cls1234.md';
+  mkdirSync(join(b, 'work', 'p', 'log'), { recursive: true });
+  writeFileSync(join(b, 'work', 'p', 'log', stubName), `# Log stub\ncwd: ${repo}\nsession: cls1234\n`);
+  const rDir = makeRun(b);
+  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+    { id: 'f1', line: 10, section: 'Facts', claim: 'helperFunc runs quickly', scope: 'p', log: stubName },
+  ]));
+  assert.equal(runT(b, 'curate', 'grep', '--run', RUN_ID).status, 0);
+  const c = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0];
+  assert.equal(c.ungrepped, true, JSON.stringify(c));
+  assert.equal(c.gap, 'no-repo-path');
+  assert.equal(c.grep, undefined);
+});
+
+test('curate-repo-grep: global claims are never grepped, even when knowledge/global/overview.md names a repo', () => {
+  const { b, repo, rDir } = repoBank('util.js', 'export function helperFunc() {}\n');
+  mkdirSync(join(b, 'knowledge', 'global'), { recursive: true });
+  writeFileSync(join(b, 'knowledge', 'global', 'overview.md'), `## Repo path\n${repo}\n`);
+  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+    { id: 'f1', line: 10, section: 'Facts', claim: 'helperFunc runs quickly', scope: 'global', log: 'x.md' },
+  ]));
+  assert.equal(runT(b, 'curate', 'grep', '--run', RUN_ID).status, 0);
+  const c = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0];
+  assert.equal(c.ungrepped, true);
+  assert.equal(c.gap, undefined);
+  assert.equal(c.grep, undefined);
 });
 
 test('curate-repo-grep: a non-git repo path is not scanned (overview and stub cwd)', () => {

@@ -182,7 +182,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 ### 5. Extract
 
 - **Run by**: driver `extractStep`; one role call per batch, at most 4 at once (`driver.mjs:17,94-113`).
-- **Input**: prompt lines `bank=`, `repo=`, `project=`, `out=` (`batch-<k>.json`), `units=` (`batch-<k>.prompt.md`), plus the extractor slice.
+- **Input**: prompt lines `bank=`, `repo=`, `project=`, `projects=` (existing projects, `projectList()`), `out=` (`batch-<k>.json`), `units=` (`batch-<k>.prompt.md`), plus the extractor slice.
 - **Accepts**: every batch call ends ok with a parsable `batch-<k>.json`; content per Label rules.
   The extractor may Read each unit's stub transcript; a missing or unreadable stub gives no transcript for that unit, and the other units of the batch keep theirs (`runner.mjs:42-55`).
 - **Rejects and failures**:
@@ -200,7 +200,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 - **Run by**: `bank curate validate --run <id>` (`curate/validate.mjs:10-70`, `curate/schema.mjs:19-62`), from the driver after extract (`driver.mjs:116-133`).
 - **Input**: `batch-<k>.json`, the unit files in `work/<p>/log/`.
 - **Accepts**: per batch a JSON object keyed by exactly its unit log names, each value an array of `{line, section, claim, label, scope, keep, quote?}`; `log` is the unit's log or its stub (line checked against that file).
-  `keep: false` on a stub `signals:` line becomes drop `not-durable`; a scope naming another project with neither `knowledge/<s>` nor `work/<s>` becomes drop `unknown-project:<s>`.
+  `keep: false` on a stub `signals:` line becomes drop `not-durable`; a scope naming another project with neither `knowledge/<s>` nor `work/<s>` becomes drop `unknown-project:<s>`; `verify` lists each such drop in a `warn: dropped unknown-project:<s> <id>: <claim>` line (also in `summary.txt`), so the user sees the claim, not only the count.
   Writes `claims-fact.json`, `claims-lesson.json` (with `quote`), `drops.json`; prints `validated <n> batches: ...`; exit 0.
 - **Rejects and failures** (each error prints `batch-<k>: <log>: <problem>`, last line `failed: <k,...>`, exit 1, no claims file written):
 
@@ -227,8 +227,8 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 |---|---|---|---|---|
 | `claims-fact.json` missing | `repoGrep` | exit 1; run fails at `grep` | resume | `repo-grep.mjs:232-234` |
 | `global` claim (never grepped, by design); `rg` not installed | `repoGrep` | claim gets `ungrepped: true`, grep skipped; no repo evidence reaches the writer | none | `repo-grep.mjs:240-246,274-279` |
-| project claim with no repo (no `## Repo path`, no run-project stub `cwd:`) | `repoGrep` | claim gets `ungrepped: true`, grep skipped, nothing reported to the user; a fact the repo docs already hold can still be written as a note in `knowledge/<scope>/`; it should be reported (Open X4) | none | `repo-grep.mjs:240-246` |
-| one `rg` or `git log` call fails or times out | `runRipgrep` | counted as zero hits; claim not flagged | none | `repo-grep.mjs:175,197,216` |
+| project claim with no repo (overview has no `## Repo path`; stub `cwd:` is never used) | `repoGrep`, `verify` | claim gets `ungrepped: true, gap: no-repo-path`, grep skipped; `verify` prints one `warn: project <scope> has no ## Repo path ...` line per scope and keeps it in `summary.txt`; a fact the repo docs already hold can still be written as a note in `knowledge/<scope>/` | none | `repo-grep.mjs:repoGrep`, `verify.mjs:verify` |
+| one `rg` call fails (exit 2) or times out, or `git log` times out or fails inside a git repo | `runRipgrep` | claim gets `ungrepped: true`; keywords are passed as literal strings (`--`) | none | `repo-grep.mjs:runRipgrep` |
 | step over 300 s (`curate_cli_ms`) | driver | run fails at `grep` `timeout` | resume | `driver.mjs:221-224` |
 
 - **Not checked**: keywords starting with `-` (Open X1); size of a non-git fallback tree (Open X2); a project overview without `## Repo path` (Open X4).
@@ -284,7 +284,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | writer: written note without frontmatter, `source`, `created` or `summary`; `source` starting `work/`; unreadable | `verify` | writer error | driver retry | `verify.mjs:145-168` |
 | drafter: `drafts.json` missing while lessons exist, not JSON or not an array; an entry without string `target`; duplicate target; bad claims list; claim not in `claims-lesson.json`, in two drafts, or lesson in no draft; `decline_hint` missing; skip reason not allowed or without `reason` | `verify` | drafter error | driver retry | `verify.mjs:181-218,230-235,322-326` |
 | drafter: target not `rules/...` or `skills/<global|project>/<name>/SKILL.md`; non-skip rule draft whose target scope is not `global`, not the project and not the scope of a claim in that draft's own `claims` | `verify`, `layerOf` | drafter error | driver retry | `verify.mjs:219-229`, `curate/target.mjs:13-23` |
-| drafter: `quote` missing or not evidence per Drafting rules (incl. a `work/` path outside the bank, out of range or unreadable) | `verify` | drafter error | driver retry | `verify.mjs:240-290` |
+| drafter: `quote` missing or not evidence per Drafting rules (incl. a `work/` path outside the bank, out of range or unreadable); a `user` quote absent from every cited claim's log; a `commit` sha absent from the claim scope's repo (skipped when the scope has no repo path) | `verify` | drafter error | driver retry | `verify.mjs:240-290` |
 | drafter, rule: summary missing; frontmatter after apply's fill fails `ruleProblems` (problems the existing rule already had excepted); bad `from` | `verify`, `fromProblem` | drafter error | driver retry | `verify.mjs:291-306` |
 | drafter, skill: `description` missing, multi-line, over 250 chars, or apostrophe with `"` or `\`; summary missing; `from` present; staged body has frontmatter | `verify` | drafter error | driver retry | `verify.mjs:49-70` |
 | drafter: `declined_before` not four strings `{summary, src, run, date}` | `verify` | drafter error | driver retry | `verify.mjs:312-319` |
@@ -436,9 +436,6 @@ One line each: `path:line`, what the code does, `intent:`, `(goal line)`.
 
 By design, counted as signals, not defects: orphan stub units, a session with two logs, files edited between prep and commit (C1-C3).
 
-- E5 `agent-skills/user-invoked/curate/agents/curate-extractor.md:39-40`: the extractor assigns `scope` from the text alone, with no list of existing projects; intent: it picks the scope from the existing projects plus `global` (Captured).
-- X4 `curate/repo-grep.mjs:77-91,240-246`: a project scope whose `knowledge/<scope>/overview.md` has no `## Repo path` falls back to the stub's `cwd:`, else is flagged `ungrepped` and not reported; intent: a project scope whose overview has no `## Repo path` is reported to the user as a gap and no repo is guessed from stub `cwd:`; `global` is never grepped by design (Survives).
-- V3 `curate/verify.mjs:224-229`: the claim-scope check runs for rule targets only; intent: a skill target's scope (project or `global`) is checked against its claims as for rules (Survives).
 - C1 `curate/archive.mjs:176`: archives resolved files with no check against prep, so lines added after prep (or before `--resume`) are archived unread; intent: by design, counted as a signal, not fixed (Captured).
 - C2 `curate/archive.mjs:200`, `bin/feature/log-stub.mjs:216,228`: a session that continues after its files were archived writes a new log at the old path holding only the new text, and `log-stub` looks only in `log/` so writes a fresh stub whose signals cover the whole session; the next run extracts those signals again; intent: by design, counted as a signal, not fixed (Cost per kept item).
 - C3 `curate/archive.mjs:200-207`, `bin/feature/log-stub.mjs:223`: a write racing the archive rename lands either in `archive/` through an open handle (unread) or in a new `log/<name>` holding only the new text; `log-stub` skips closing a file missing at that instant; intent: by design, counted as a signal, not fixed (Captured).
@@ -448,10 +445,6 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - E1 `curate/runner.mjs:129`, `curate/driver.mjs:104-111,147-149`: a role that times out is not retried and fails the run; intent: a timed-out role call is retried once (Reliable).
 - W1 `curate/runner.mjs:129`, `curate/driver.mjs:249-251`: a timed-out role returns no `costUsd`, so its spend is recorded as 0 and the ledger understates spend; intent: a timed-out role's cost is recorded in `status.json` and the run ledger (Cost per kept item).
 - W2 `curate/runner.mjs:140`: a retry whose output file already exists can fail `stale` although the model reports writing it; cause unconfirmed; intent: a retry never fails `stale` when the model wrote the file; first step: reproduce (Cost per kept item).
-- E4 `curate/schema.mjs:53-54`: a typo or not-yet-onboarded project scope is dropped as `unknown-project:<s>`, shown only as a count; intent: a dropped unknown-project claim is listed to the user, not only counted; after E5, such a drop means extractor error (Captured).
-- X1 `curate/repo-grep.mjs:171,193`: a keyword starting with `-` reaches `rg` as a flag; `rg` exits 2, read as zero hits; intent: every keyword is searched as a literal string (Survives).
-- X1b `curate/repo-grep.mjs:175,197`: any `rg` error or timeout reads as zero hits instead of `ungrepped`; intent: a claim whose grep call errors or times out is flagged `ungrepped` (Survives).
-- W3 `curate/verify.mjs:244-247`: a `user` or `commit` quote passes on shape alone, so an invented quote reaches the reviewer; intent: a `user` quote is found in the cited log and a `commit` sha exists in the cited repo (Good drafts).
 - A1 `curate/archive.mjs:132-134`: a declined draft counts as resolved, so its source is archived and the lesson is not extracted again; intent: by design, archived after a decline, the decline lives in `curate/decisions.jsonl` (owner, Undecided Q3), not fixed (Captured).
 - G4 `bin/infra/util.mjs:9-12`, `curate/drive.mjs:206`: `status.json` is written in place; a poll mid-write reads state null, prints `run <id> null` and exits 0, which the skill reads as ready; intent: a reader never sees a partly written `status.json`, and an unreadable state is never reported as ready (Reliable).
 - G7 `curate/bg.mjs:83`, `bin/entity/run-state.mjs:106`: `TEXT.budget` names a removed spend cap; run dirs without `status.json` are never pruned; intent: every refusal text names a check that exists, and a run dir without `status.json` is pruned by age (Reliable).
