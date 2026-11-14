@@ -191,7 +191,7 @@ test('resultText: extracts result text from stdout; garbage gives empty string',
 
 test('runRole: out missing, stale or not JSON fails with path, reason and result text; a fenced value is repaired in place; cost kept; valid passes', async () => {
   const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result: 'wrote it', total_cost_usd: 0.02 }]);
-  const go = (out, write) => runRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', out, spawnImpl: fakeSpawn(c => { write?.(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
+  const go = (out, write, extra = {}) => runRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', out, ...extra, spawnImpl: fakeSpawn(c => { write?.(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
   const d = tmp(), f = join(d, 'manifest.json');
   const miss = await go(f);
   assert.equal(miss.ok, false); assert.equal(miss.output, true); assert.equal(miss.costUsd, 0.02);
@@ -203,6 +203,7 @@ test('runRole: out missing, stale or not JSON fails with path, reason and result
   writeFileSync(f, '[]'); utimesSync(f, new Date(0), new Date(0));
   const stale = await go(f);
   assert.equal(stale.ok, false); assert.match(stale.error, /: stale;/);
+  assert.deepEqual(await go(f, undefined, { fresh: false }), { ok: true, code: 0, costUsd: 0.02 }, 'a retry may keep a valid output from an earlier attempt');
   assert.deepEqual(await go(f, () => writeFileSync(f, '[]')), { ok: true, code: 0, costUsd: 0.02 });
 });
 

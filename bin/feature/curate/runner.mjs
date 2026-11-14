@@ -106,7 +106,7 @@ export function resultText(stdout) {
 
 const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
 
-export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, spawnImpl = spawn }) {
+export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn }) {
   return new Promise(resolve => {
     let out = '', err = '', timedOut = false, done = false, timer;
     const t0 = Date.now();
@@ -137,7 +137,7 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, reads
         let reason = 'missing';
         try {
           const st = statSync(expectedOut);
-          if (st.mtimeMs < t0) {
+          if (fresh && st.mtimeMs < t0) { // fresh false: a retry may keep the valid output an earlier attempt wrote
             reason = 'stale';
             throw new Error();
           }

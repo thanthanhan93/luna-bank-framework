@@ -171,7 +171,7 @@ function check(S) {
   return { errs };
 }
 
-// repair + verify; each role with errors re-runs once with its error lines appended; repair + verify again; errors left fail the run
+// repair + verify; each role with errors re-runs once with its error lines appended (the output file it already wrote counts: the errors may name other files); repair + verify again; errors left fail the run
 async function verifyStep(S) {
   const first = check(S);
   if (first.fail) return S.fail('verify', first.fail);
@@ -181,7 +181,7 @@ async function verifyStep(S) {
   S.outErr = {};
   const again = await Promise.all(roles.map(async role => {
     const { prompt, out } = S.roleRun[role];
-    return [role, await S.ask(role, `${prompt}\n${first.errs[role].join('\n')}`, undefined, out)];
+    return [role, await S.ask(role, `${prompt}\n${first.errs[role].join('\n')}`, undefined, out, false)];
   }));
   for (const [role, r] of again) {
     if (r.ok) continue;
@@ -240,15 +240,15 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     // a role prompt slice; empty output or a non-zero exit is a step failure (null = failed)
     ctxOf: role => { const r = cli(['context', 'agent', role]); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; },
     // a timed-out call is retried once (the timeout may be a slow model, not the unit); the retry's error is the one returned
-    ask: async (role, prompt, reads, out) => {
-      const r = await S.call(role, prompt, reads, out);
-      return r.error === 'timeout' ? S.call(role, prompt, reads, out) : r;
+    ask: async (role, prompt, reads, out, fresh) => {
+      const r = await S.call(role, prompt, reads, out, fresh);
+      return r.error === 'timeout' ? S.call(role, prompt, reads, out, fresh) : r;
     },
-    call: async (role, prompt, reads, out) => {
+    call: async (role, prompt, reads, out, fresh) => {
       const attempt = (attempts[role] = (attempts[role] || 0) + 1);
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, role, attempt, ...mark });
       const t0 = Date.now();
-      const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, reads, out, saveTo: join(S.runDir, `role-${role}-${attempt}.json`) });
+      const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, reads, out, fresh, saveTo: join(S.runDir, `role-${role}-${attempt}.json`) });
       const at = Date.now();
       called = true;
       logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), durationMs: at - t0, at }); // one line per role call

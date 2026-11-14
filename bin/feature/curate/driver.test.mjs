@@ -31,8 +31,8 @@ const world = (cfg = {}) => {
     }
     return out('');
   };
-  const runRoleImpl = async ({ role, prompt, runDir: rd, saveTo, out }) => {
-    roles.push({ role, prompt, saveTo, out });
+  const runRoleImpl = async ({ role, prompt, runDir: rd, saveTo, out, fresh }) => {
+    roles.push({ role, prompt, saveTo, out, fresh });
     const n = roles.filter(r => r.role === role).length;
     if (cfg.noOut?.(role, n)) return { ok: false, code: 0, output: true, error: `output ${out}: missing; result: r`, costUsd: 0.01 };
     if (cfg.role?.(role, n)) return cfg.role(role, n);
@@ -402,6 +402,13 @@ test('driver: verify crashing with no result fails the run at verify without the
   assert.equal(await w.run(), 1);
   assert.equal(w.roles.filter(r => r.role === 'drafter').length, 1);
   assert.deepEqual([w.status().step, w.status().error], ['verify', 'bank: curate verify: crashed']);
+});
+
+test('driver: a verify retry accepts the output file the first attempt left (no stale failure when only other files needed fixing)', async () => {
+  const w = world({ verifyCode: 1, verifyOut: vOut([], [D_ERR]) });
+  await w.run();
+  const dr = w.roles.filter(r => r.role === 'drafter');
+  assert.deepEqual(dr.map(r => r.fresh), [undefined, false]);
 });
 
 test('driver: drafter output failing twice stops at verify after one retry', async () => {
