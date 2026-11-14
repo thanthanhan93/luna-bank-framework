@@ -7,9 +7,15 @@ const res = (status, body = '') => ({ ok: status >= 200 && status < 300, status,
 
 test('preflight: every role model answers 2xx -> null, one call per distinct model alias', async () => {
   const bodies = [];
-  assert.equal(await preflight({ env, fetchImpl: async (u, o) => { bodies.push(JSON.parse(o.body).model); return res(200); } }), null);
+  assert.equal(await preflight({ env, fetchImpl: async (_, o) => { bodies.push(JSON.parse(o.body).model); return res(200); } }), null);
   assert.equal(bodies.length, new Set(bodies).size);
   assert.ok(bodies.length >= 2);
+});
+
+test('preflight: each call streams with more than one token, as the claude CLI calls a role', async () => {
+  const sent = [];
+  await preflight({ env, fetchImpl: async (_, o) => { sent.push(JSON.parse(o.body)); return res(200); } });
+  for (const b of sent) assert.ok(b.stream === true && b.max_tokens > 1, JSON.stringify(b));
 });
 
 test('preflight: unknown model -> reason names alias, model and status', async () => {
