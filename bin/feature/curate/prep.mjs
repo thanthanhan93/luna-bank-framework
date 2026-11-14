@@ -14,6 +14,9 @@ import { logState } from '../../entity/log-list.mjs';
 import { isStub, stubNoise, stubId } from '../../entity/stub.mjs';
 import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS, BATCH_BUDGET } from './sections.mjs';
 
+// Owner of the --skip-session check (prep and drive): null when absent or valid.
+export const skipSessionError = v => v !== undefined && (typeof v !== 'string' || v.length < 8) ? '--skip-session needs a session id (full or a prefix of >= 8 chars)' : null;
+
 export function prep(ctx) {
   const { o } = ctx;
   const all = !!o.all, batch = o.batch === undefined ? null : Number(o.batch);
@@ -37,8 +40,9 @@ export function prep(ctx) {
     return 2;
   }
   const skip = o['skip-session'];
-  if (skip !== undefined && (typeof skip !== 'string' || skip.length < 8)) {
-    console.error('bank: curate prep: --skip-session needs a session id (full or a prefix of >= 8 chars)');
+  const skipErr = skipSessionError(skip);
+  if (skipErr) {
+    console.error(`bank: curate prep: ${skipErr}`);
     return 2;
   }
   ensureCache(BANK);

@@ -2,12 +2,13 @@
 import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, isAbsolute, normalize, relative, resolve } from 'node:path';
 import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs';
+import { ruleProblems } from '../../entity/rule.mjs';
 import { SKILL_DESC_MAX } from '../../entity/skill.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson } from '../../infra/util.mjs';
 import { DRAFT_SKIPS, LAYER } from '../../entity/ledger.mjs';
 import { WRITES, validateReport } from './schema.mjs';
-import { layerOf } from './target.mjs';
+import { layerOf, setDraftFm } from './target.mjs';
 import {
   manifestProblem,
   readReports,
@@ -85,6 +86,7 @@ export function verify(R, ctx) {
   const inputClaimsFile = existsSync(greppedFile) ? greppedFile : factFile;
   const inputClaims = existsSync(inputClaimsFile) ? readJson(inputClaimsFile) : [];
   const expectedClaimIds = new Set(inputClaims.map(c => c.id));
+  const factScopes = new Map(inputClaims.map(c => [c.id, c.scope]));
 
   // Check writer reports schema and partition of claim ids
   const seenClaimIds = new Set();
@@ -97,6 +99,10 @@ export function verify(R, ctx) {
     } else {
       okReports.push(r);
       if (r.summary.length > 80) warns.push(`warn: writer report ${r.target}: summary over 80 chars (${r.summary.length})`);
+      const targetScope = r.target.split('/')[0];
+      if (WRITES.includes(r.status) && targetScope !== 'global' && targetScope !== p && !r.claims.some(id => factScopes.get(id) === targetScope)) {
+        bad.push(`scope of claims does not match writer target ${r.target}`);
+      }
       for (const id of r.claims || []) {
         if (!expectedClaimIds.has(id)) {
           bad.push(`invented claim id '${id}' in writer report ${r.target}`);
@@ -169,14 +175,17 @@ export function verify(R, ctx) {
   const dff = join(R.dir, 'drafts.json');
   const dlf = join(R.dir, 'claims-lesson.json');
   if (existsSync(dff) || existsSync(dlf)) {
-    const lessonClaimIds = new Set(
-      (existsSync(dlf) ? readJson(dlf) : []).map(x => x?.id).filter(Boolean),
-    );
+    const lessonClaims = existsSync(dlf) ? readJson(dlf) : [];
+    const lessonClaimIds = new Set(lessonClaims.map(x => x?.id).filter(Boolean));
+    const lessonScopes = new Map(lessonClaims.map(c => [c.id, c.scope]));
     if (!existsSync(dff)) {
       if (lessonClaimIds.size) drafter.push('drafts.json missing');
     } else {
-      const drafts = readJson(dff);
-      if (!Array.isArray(drafts)) {
+      let drafts = null, parseErr = null;
+      try { drafts = readJson(dff); } catch (e) { parseErr = e.message; }
+      if (parseErr) {
+        drafter.push(`drafts.json: not JSON (${parseErr})`);
+      } else if (!Array.isArray(drafts)) {
         drafter.push('drafts.json is not an array');
       } else {
         const draftTargets = new Set();
@@ -211,6 +220,12 @@ export function verify(R, ctx) {
           if (layer === null) {
             drafter.push(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
             continue;
+          }
+          if (d.skip === undefined && layer === LAYER.rule && Array.isArray(d.claims)) {
+            const targetScope = d.target.split('/')[1];
+            if (targetScope !== 'global' && targetScope !== p && !d.claims.some(id => lessonScopes.get(id) === targetScope)) {
+              drafter.push(`scope of claims does not match draft target ${d.target}`);
+            }
           }
           if (d.skip !== undefined) {
             if (!DRAFT_SKIPS.includes(d.skip)) {
@@ -273,7 +288,18 @@ export function verify(R, ctx) {
                 drafter.push(`draft ${d.target}: quote is a log line, not evidence`);
               }
             }
-            if (layer === LAYER.rule) summaryProblem(d, m => drafter.push(`draft ${d.target}: ${m}`), m => warns.push(`warn: draft ${d.target}: ${m}`));
+            if (layer === LAYER.rule) {
+              summaryProblem(d, m => drafter.push(`draft ${d.target}: ${m}`), m => warns.push(`warn: draft ${d.target}: ${m}`));
+              const staged = join(R.dir, d.target);
+              if (existsSync(staged)) {
+                const raw = readFileSync(staged, 'utf8');
+                const dest = join(BANK, d.target);
+                const old = existsSync(dest) ? readFileSync(dest, 'utf8') : '';
+                const { fm } = parse(setDraftFm(raw, old, { source: d.quote || '', summary: d.summary || '' }, 'pending'));
+                const existingProblems = new Set(ruleProblems(d.target, parse(old).fm));
+                drafter.push(...ruleProblems(d.target, fm).filter(problem => !old || !existingProblems.has(problem)));
+              }
+            }
             if (layer === LAYER.rule && d.from !== undefined) {
               const fp = fromProblem(BANK, d.from, d.target);
               if (fp) drafter.push(`draft ${d.target}: ${fp}`);

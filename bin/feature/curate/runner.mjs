@@ -38,18 +38,18 @@ export function agentsJson(role, file = join(AGENT_DIR, `${ROLES[role].agent}.md
 // `//abs` form from realpath: plain `$R/**` is denied when a parent is a symlink (macOS /var).
 const scope = (tool, p) => `${tool}(//${realOrSelf(p)}/**)`;
 
-// Transcript files of batch k's units, from the `transcript:` line of each unit's stub: the only files outside the bank an extractor may Read. Unreadable stubs and non-file values (`?`, `opencode ...`) give none.
+// Transcript files of batch k's units, from the `transcript:` line of each unit's stub: the only files outside the bank an extractor may Read. An unreadable stub and non-file values (`?`, `opencode ...`) give none for that unit.
 export function batchTranscripts({ runDir, bank, project, k }) {
+  let R;
+  try { R = readJson(unitsFile(runDir)); } catch { return []; }
   const out = [];
-  try {
-    const R = readJson(unitsFile(runDir));
-    for (const i of R.batches[k - 1]) {
-      const u = R.units[i];
-      if (!u.stub) continue;
-      const f = stubTranscript(readFileSync(join(bank, 'work', project, 'log', u.stub), 'utf8')).path;
-      if (f.startsWith('/')) out.push(f);
-    }
-  } catch {}
+  for (const i of R.batches?.[k - 1] ?? []) {
+    const stub = R.units[i]?.stub;
+    if (!stub) continue;
+    let f = '';
+    try { f = stubTranscript(readFileSync(join(bank, 'work', project, 'log', stub), 'utf8')).path; } catch {}
+    if (f.startsWith('/')) out.push(f);
+  }
   return out;
 }
 

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { summaryLines, validateReport, appendTodo, outcomeLines } from './index.mjs';
 import { lessonGroups, readReports } from './reports.mjs';
 import { repair } from './repair.mjs';
-import { put, g, runT as run, runId, runDir, prepBank, KN, rep, verify, flow, commitC } from '../../testkit.mjs';
+import { put, g, runT, runT as run, runId, runDir, prepBank, KN, rep, verify, flow, commitC } from '../../testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
 
@@ -51,6 +51,50 @@ test('verify: manifest id invariant (missing, duplicate, invented)', () => {
   r = verify(b, id);
   assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /invented claim id/);
+});
+
+test('verify: skips may refer to covering targets in another project', () => {
+  const { b, id, d } = flow();
+  const facts = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8'));
+  const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
+  rep(d, 'w1', { target: 'other/cover', status: 'skip', reason: 'dup-note', claims: facts.map(c => c.id) });
+  wDrafts(d, [{ target: 'rules/other/cover.md', skip: 'covered', reason: 'covered', decline_hint: 'none', claims: lessons.map(c => c.id) }]);
+  const r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout);
+});
+
+test('verify: written targets may match run project or any claim scope', () => {
+  const { b, id, d } = flow();
+  const facts = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8'));
+  const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
+  facts[0].scope = 'global';
+  lessons[0].scope = 'global';
+  writeFileSync(join(d, 'claims-fact.json'), JSON.stringify(facts));
+  writeFileSync(join(d, 'claims-lesson.json'), JSON.stringify(lessons));
+  rep(d, 'w1', { target: 'p/note-one', claims: facts.map(c => c.id) });
+  wDrafts(d, [{ target: 'rules/p/rule.md', summary: 'rule', quote: 'commit abcd', decline_hint: 'none', claims: lessons.map(c => c.id) }]);
+  let r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout);
+  facts.push({ ...facts[0], id: 'extra-fact', scope: 'other' });
+  lessons.push({ ...lessons[0], id: 'extra-lesson', scope: 'other' });
+  writeFileSync(join(d, 'claims-fact.json'), JSON.stringify(facts));
+  writeFileSync(join(d, 'claims-lesson.json'), JSON.stringify(lessons));
+  rep(d, 'w1', { target: 'other/note-one', claims: facts.map(c => c.id) });
+  wDrafts(d, [{ target: 'rules/other/rule.md', summary: 'rule', quote: 'commit abcd', decline_hint: 'none', claims: lessons.map(c => c.id) }]);
+  r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout);
+});
+
+test('verify: note target cannot use another project scope', () => {
+  const { b, id, d } = flow();
+  const claims = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8'));
+  rep(d, 'w1', { target: 'other/note-one', claims: claims.map(c => c.id) });
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /scope.*other/);
+  rep(d, 'w1', { target: 'global/note-one', claims: claims.map(c => c.id) });
+  const global = verify(b, id);
+  assert.equal(global.status, 0, global.stdout);
 });
 
 test('verify: summary >80 chars in manifest or note frontmatter passes with a warning in summary.txt', () => {
@@ -422,6 +466,50 @@ test('appendTodo: existing line is not appended twice', () => {
 // --- drafter output checks in verify ---
 const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));
 
+test('verify: rule target cannot use another project scope', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
+  const target = 'rules/other/my-rule.md';
+  wDrafts(d, [{ target, summary: 'my rule', quote: 'commit abcd', decline_hint: 'none', claims: [lid] }]);
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /scope.*rules\/other\/my-rule\.md/);
+  wDrafts(d, [{ target: 'rules/global/my-rule.md', summary: 'my rule', quote: 'commit abcd', decline_hint: 'none', claims: [lid] }]);
+  const global = verify(b, id);
+  assert.equal(global.status, 0, global.stdout);
+});
+
+test('verify: checks the rule frontmatter apply will publish without blocking existing defects', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
+  const target = 'rules/p/my-rule.md';
+  wDrafts(d, [{ target, summary: 'my rule', quote: 'commit abcd', decline_hint: 'none', claims: [lid] }]);
+  mkdirSync(join(d, 'rules', 'p'), { recursive: true });
+  writeFileSync(join(d, target), 'Rule body\n');
+  put(b, target, '---\nsource: https://example.com\nsource: commit 1234\ncreated: 2026-01-01\n---\nOld rule\n');
+  let r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /lesson source must be external evidence/);
+  put(b, target, '---\nsource: https://example.com\ncreated: 2026-01-01\n---\nOld rule\n');
+  r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout);
+});
+
+test('verify: rejects unsupported rule frontmatter', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
+  const target = 'rules/p/my-rule.md';
+  wDrafts(d, [{ target, summary: 'my rule', quote: 'commit abcd', decline_hint: 'none', claims: [lid] }]);
+  mkdirSync(join(d, 'rules', 'p'), { recursive: true });
+  writeFileSync(join(d, target), '---\npaths: [secret]\n---\nRule body\n');
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /frontmatter 'paths:' is not supported/);
+});
+
 test('verify: draft without staged file warns', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
@@ -662,6 +750,17 @@ test('verify: non-skip draft requires decline_hint and valid non-log evidence qu
   } finally {
     rmSync(outside, { force: true });
   }
+});
+
+test('verify --json: unparsable drafts.json is a drafter error line, not a crash', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  writeFileSync(join(d, 'drafts.json'), '[{"target": ');
+  const r = runT(b, 'curate', 'verify', '--run', id, '--json');
+  assert.equal(r.status, 1, r.stderr);
+  const res = JSON.parse(r.stdout.trim().split('\n').pop());
+  assert.equal(res.drafter.length, 1);
+  assert.match(res.drafter[0], /^drafts\.json: not JSON/);
 });
 
 test('verify: draft claims invariant vs claims-lesson.json', () => {

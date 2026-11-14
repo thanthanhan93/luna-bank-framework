@@ -19,6 +19,7 @@
   "sqlite_busy_ms": { "default": 5000, "env": "BANK_SQLITE_BUSY_MS" },
   "curate_start_ms": { "default": 30000, "env": "BANK_CURATE_START_MS" },
   "curate_poll_ms": { "default": 5000, "env": "BANK_CURATE_POLL_MS" },
+  "curate_kill_grace_ms": { "default": 2000, "env": "BANK_CURATE_KILL_GRACE_MS" },
   "router_ping_ms": { "default": 2000, "env": "BANK_ROUTER_PING_MS" },
   "curate_preflight_ms": { "default": 30000, "env": "BANK_CURATE_PREFLIGHT_TIMEOUT_MS" },
   "bg_spawn_ms": { "default": 200, "env": "BANK_BG_SPAWN_MS" },

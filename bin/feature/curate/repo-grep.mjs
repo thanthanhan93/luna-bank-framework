@@ -237,7 +237,7 @@ export async function repoGrep(R) {
   const out = [];
 
   for (const claim of claims) {
-    const repoPath = resolveRepoPath(R.project, claim.log);
+    const repoPath = resolveRepoPath(claim.scope, claim.scope === R.project ? claim.log : null);
     if (!repoPath) {
       out.push({
         ...claim,

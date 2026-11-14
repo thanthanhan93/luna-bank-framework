@@ -397,10 +397,11 @@ test('driver: a writer with no output goes straight to its one retry with the ou
   assert.equal(w.status().state, 'ready');
 });
 
-test('driver: an unparsable drafter output that crashes verify still gets the drafter its retry', async () => {
-  const w = world({ noOut: (r, n) => r === 'drafter' && n === 1, verifyCode: 1, verifyTimes: 1, verifyOut: '', verifyErr: 'bank: curate verify: Unexpected token\n' });
-  assert.equal(await w.run(), 0);
-  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
+test('driver: verify crashing with no result fails the run at verify without the paid role retry, even with a role output error', async () => {
+  const w = world({ noOut: (r, n) => r === 'drafter' && n === 1, verifyCode: 1, verifyTimes: 1, verifyOut: '', verifyErr: 'bank: curate verify: crashed\n' });
+  assert.equal(await w.run(), 1);
+  assert.equal(w.roles.filter(r => r.role === 'drafter').length, 1);
+  assert.deepEqual([w.status().step, w.status().error], ['verify', 'bank: curate verify: crashed']);
 });
 
 test('driver: drafter output failing twice stops at verify after one retry', async () => {
