@@ -315,10 +315,10 @@ Boundary:
 | Skill | `agent-skills/orchestration/orchestrate/SKILL.md`, `references/auto.md`, `references/planning.md` |
 | Accepted proposals | `docs/proposals/2026-10-24-orchestrate-briefs.md`, `docs/proposals/2026-10-25-orchestrate-one-item.md` |
 | Decided proposal | `docs/proposals/2026-11-01-orchestrate-audit-fixes-options.md`: `## Decision` at `:27-35` ships fixes by SKILL.md text; fixes 3 and 11 are rejected for now at `:41` |
-| Proposals not settled | `docs/proposals/2026-11-08-auto-mode-override-block.md` (status: proposed 2026-11-08, `:3`), `docs/proposals/2026-11-09-task-tiers-in-orchestrate.md` (status: draft proposal, `:4`) |
+| Settled proposals (merged = accepted, ADR 0039) | `docs/proposals/2026-11-08-auto-mode-override-block.md`, `docs/proposals/2026-11-09-task-tiers-in-orchestrate.md`; their `Status:` lines stay as history |
 | Proposal with no status line | `docs/proposals/2026-11-08-pstack-gap-import.md`: no status line; `## Decision` points to a bank report |
 | Proposal, hook shipped | `docs/proposals/2026-11-10-agent-isolation-hook.md`: no status line; the hook is live (`hooks/hooks.json:169`) and the proposal records its live smoke results under `## Verification` |
-| ADRs | none |
+| ADRs | `docs/adr/0042-orchestrate-one-item-loop.md` |
 | Map | `docs/map.md:75`, `docs/overview/11-backlog-orchestrate.html` |
 | Index | `docs/project-index.md` "orchestrate" |
 

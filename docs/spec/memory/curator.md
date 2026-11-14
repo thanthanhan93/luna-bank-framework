@@ -419,6 +419,7 @@ Needs from adapters and hooks:
 |---|---|
 | Goal | `docs/goals.md` "curate", "Framework" |
 | Design | `docs/proposals/2026-10-24-curate-role-split.md`, `docs/proposals/2026-10-28-curate-funnel.md`, `docs/adr/0033-curate-trace-and-signals.md` |
+| ADR | `docs/adr/0043-curate-pipeline-shape.md` |
 | Map | `docs/map.md` /curate (commands, run dir files) |
 | Skill | `agent-skills/user-invoked/curate/SKILL.md`, `references/terms.md` |
 | Timeouts and windows | `config/defaults.json` `timeouts.curate_*`, `grep_ms`, `router_ping_ms`, `windows.log_fresh_ms`, `transcript_fresh_ms`, `slice_days` |
