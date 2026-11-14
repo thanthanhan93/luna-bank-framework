@@ -164,14 +164,18 @@ function runRipgrep(repoPath, keywords) {
   };
 
   let minCount = Infinity;
+  // rg exits 0 on a match, 1 on none; a spawn error, timeout (signal) or exit 2 is a failed call
+  const rgFailed = r => !!r.error || r.status === null || r.status > 1;
+  let failed = false;
 
   for (const kw of keywords) {
     // Fixed string search, max-count 5 per file; attach top 5 hits overall
     let kwHits = 0;
-    const res = spawnSync('rg', ['--fixed-strings', '--line-number', '--max-count', '5', kw, repoPath], {
+    const res = spawnSync('rg', ['--fixed-strings', '--line-number', '--max-count', '5', '--', kw, repoPath], {
       encoding: 'utf8',
       timeout: grepMs(),
     });
+    if (rgFailed(res)) failed = true;
     if (!res.error && res.status === 0 && res.stdout) {
       for (const line of res.stdout.trim().split('\n')) {
         if (!line) continue;
@@ -190,10 +194,11 @@ function runRipgrep(repoPath, keywords) {
     // Total match count for this keyword:
     // rg --fixed-strings --count-matches <kw> <repoPath>
     let kwCount = null;
-    const countRes = spawnSync('rg', ['--fixed-strings', '--count-matches', kw, repoPath], {
+    const countRes = spawnSync('rg', ['--fixed-strings', '--count-matches', '--', kw, repoPath], {
       encoding: 'utf8',
       timeout: grepMs(),
     });
+    if (rgFailed(countRes)) failed = true;
     if (!countRes.error && countRes.status === 0 && countRes.stdout) {
       kwCount = 0;
       for (const cl of countRes.stdout.trim().split('\n')) {
@@ -207,12 +212,15 @@ function runRipgrep(repoPath, keywords) {
     if (kwCount > 0 && kwCount < minCount) minCount = kwCount;
   }
 
+  const inGit = !!gitRoot(repoPath);
   // git log --grep hits: matching commits as hits, shape {file: <sha>, line: 0, text: <subject>}
   for (const kw of keywords) {
-    const res = spawnSync('git', ['-C', repoPath, 'log', '--fixed-strings', '--grep', kw, '--format=%H%x1f%s'], {
+    const res = spawnSync('git', ['-C', repoPath, 'log', '--fixed-strings', `--grep=${kw}`, '--format=%H%x1f%s'], {
       encoding: 'utf8',
       timeout: grepMs(),
     });
+    // a non-git repo path makes git log exit 128 every time: only a timeout or a failure inside a git repo counts
+    if (res.error || res.status === null || (res.status !== 0 && inGit)) failed = true;
     if (!res.error && res.status === 0 && res.stdout) {
       for (const line of res.stdout.split('\n')) {
         if (!line) continue;
@@ -223,6 +231,7 @@ function runRipgrep(repoPath, keywords) {
     }
   }
 
+  if (failed) return { ok: false, hits: [], count: 0 };
   return { ok: true, hits: allHits.slice(0, 5), count: Number.isFinite(minCount) ? minCount : 0 };
 }
 

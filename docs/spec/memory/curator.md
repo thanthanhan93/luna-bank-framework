@@ -226,7 +226,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | `claims-fact.json` missing | `repoGrep` | exit 1; run fails at `grep` | resume | `repo-grep.mjs:232-234` |
 | `global` claim (never grepped, by design); `rg` not installed | `repoGrep` | claim gets `ungrepped: true`, grep skipped; no repo evidence reaches the writer | none | `repo-grep.mjs:240-246,274-279` |
 | project claim with no repo (no `## Repo path`, no run-project stub `cwd:`) | `repoGrep` | claim gets `ungrepped: true`, grep skipped, nothing reported to the user; a fact the repo docs already hold can still be written as a note in `knowledge/<scope>/`; it should be reported (Open X4) | none | `repo-grep.mjs:240-246` |
-| one `rg` or `git log` call fails or times out | `runRipgrep` | counted as zero hits; claim not flagged | none | `repo-grep.mjs:175,197,216` |
+| one `rg` call fails (exit 2) or times out, or `git log` times out or fails inside a git repo | `runRipgrep` | claim gets `ungrepped: true`; keywords are passed as literal strings (`--`) | none | `repo-grep.mjs:runRipgrep` |
 | step over 300 s (`curate_cli_ms`) | driver | run fails at `grep` `timeout` | resume | `driver.mjs:221-224` |
 
 - **Not checked**: keywords starting with `-` (Open X1); size of a non-git fallback tree (Open X2); a project overview without `## Repo path` (Open X4).
@@ -450,8 +450,6 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - W2 `curate/runner.mjs:140`: a retry whose output file already exists can fail `stale` although the model reports writing it; cause unconfirmed; intent: a retry never fails `stale` when the model wrote the file; first step: reproduce (Cost per kept item).
 - E2 `curate/schema.mjs:23-26`: a line the extractor skipped is lost without an error; intent: a unit whose log line has no candidate is reported as an error (Captured).
 - E4 `curate/schema.mjs:53-54`: a typo or not-yet-onboarded project scope is dropped as `unknown-project:<s>`, shown only as a count; intent: a dropped unknown-project claim is listed to the user, not only counted; after E5, such a drop means extractor error (Captured).
-- X1 `curate/repo-grep.mjs:171,193`: a keyword starting with `-` reaches `rg` as a flag; `rg` exits 2, read as zero hits; intent: every keyword is searched as a literal string (Survives).
-- X1b `curate/repo-grep.mjs:175,197`: any `rg` error or timeout reads as zero hits instead of `ungrepped`; intent: a claim whose grep call errors or times out is flagged `ungrepped` (Survives).
 - X2 `curate/repo-grep.mjs:67-68,90-91`: a non-git repo path (stub `cwd:` of `~`) is scanned whole, up to 10 s per call, risking the 300 s step cap; intent: a non-git repo path is not scanned (Reliable).
 - X3 `bin/entity/ledger.mjs:69-73`: the ledger is rewritten whole with no temp file or lock; one bad line then fails `inputs`, `apply` declines (after bank writes, `curate/apply.mjs:414`) and `commit` for every project; intent: a ledger write is atomic and never leaves a partial or interleaved line (Reliable).
 - W3 `curate/verify.mjs:244-247`: a `user` or `commit` quote passes on shape alone, so an invented quote reaches the reviewer; intent: a `user` quote is found in the cited log and a `commit` sha exists in the cited repo (Good drafts).
