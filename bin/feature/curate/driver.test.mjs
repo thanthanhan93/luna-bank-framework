@@ -404,7 +404,7 @@ test('driver: drafter output failure twice stops at draft', async () => {
 
 
 // ---- resume ----
-const failedRun = (w, { roles = [], batch = true, writerOut = false, drafterOut = false, stale = false } = {}) => {
+const failedRun = (w, { roles = [], batch = true } = {}) => {
   mkdirSync(w.runDir, { recursive: true });
   const f = join(w.runDir, 'log-a.md'); // stands in for a unit log under the bank
   writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ project: 'demo', run: '20260101-000000-demo', batch: null, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: [], files: {}, started: Date.now(), staged: true }));
