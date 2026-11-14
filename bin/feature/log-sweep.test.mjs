@@ -55,6 +55,26 @@ test('indexStubs: id -> closedMs over every project; larger closedMs wins; non-s
   assert.equal(indexStubs(join(b, 'missing')).size, 0);
 });
 
+test('indexStubs: includes archived stubs in work/<p>/log/archive/', () => {
+  const b = tmp();
+  stubFile(b, 'a', 'aaaa1111', '2026-01-01T00:10:00.000Z');
+  const archDir = join(b, 'work', 'a', 'log', 'archive');
+  mkdirSync(archDir, { recursive: true });
+  writeFileSync(join(archDir, '2026-01-01-0000-stub-archived.md'), '---\nsession: archived\nclosed: 2026-01-01T00:30:00.000Z\n---\nbody\n');
+  const m = indexStubs(b);
+  assert.equal(m.get('archived')?.closedMs, Date.parse('2026-01-01T00:30:00.000Z'));
+});
+
+test('indexStubs: archived collision uses original session id for each source', () => {
+  const b = tmp(), dir = join(b, 'work', 'p', 'log', 'archive');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, '2026-01-01-0000-stub-abcd1234-1.md'), '---\nsession: abcd1234-rest\nclosed: 2026-01-01T00:30:00.000Z\n---\n');
+  writeFileSync(join(dir, '2026-01-01-0001-stub-12345678-1.md'), '---\nsession: prefix-12345678\nclosed: 2026-01-01T00:30:00.000Z\n---\n');
+  const index = indexStubs(b);
+  assert.equal(index.get('abcd1234-rest')?.closedMs, Date.parse('2026-01-01T00:30:00.000Z'));
+  assert.equal(index.get('prefix-12345678')?.closedMs, Date.parse('2026-01-01T00:30:00.000Z'));
+});
+
 test('ledger: markSeen/readSeen roundtrip, last write wins, self-ignored cache, garbage skipped, pruned, unwritable bank does not throw', () => {
   const b = tmp();
   assert.equal(readSeen(b).size, 0);

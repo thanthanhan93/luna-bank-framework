@@ -1,12 +1,15 @@
 // Stale-unit handling for staged runs: find units whose log changed since prep, drop them and what they sourced.
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { join, isAbsolute, resolve, sep } from 'node:path';
+import { join } from 'node:path';
 import { unitHash } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
+import { safePath } from '../../infra/fs.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 import { unitsFile } from '../../entity/run.mjs';
 import { logOf, reportSrc, reportPath } from './reports.mjs';
 import { WRITES } from './schema.mjs';
+
+export { safePath };
 
 // One unit file against its prep hash (prep's unitHash over the bank log): 'missing', 'edited during run' or null.
 function unitFileIssue(R, f, h) {
@@ -22,13 +25,6 @@ export function staleLogs(R) {
 
 // Root holding writer note files: the run's stage dir for a staged run, else the bank.
 const noteRoot = R => R.staged ? join(R.dir, 'stage') : BANK;
-
-// root-joined absolute path of an untrusted relative target, or null when absolute, has `..`, or leaves root.
-export function safePath(root, rel) {
-  if (typeof rel !== 'string' || !rel || isAbsolute(rel) || rel.split(/[\\/]/).some(s => s === '..')) return null;
-  const base = resolve(root), full = resolve(base, rel);
-  return full.startsWith(base + sep) ? full : null;
-}
 
 const hits = (claims, logs) => [].concat(claims || []).some(id => logs.has(logOf(id)));
 

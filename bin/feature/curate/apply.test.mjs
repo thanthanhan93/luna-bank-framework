@@ -852,8 +852,10 @@ test('apply --yes: log edited after prep is dropped with its unit and note, comm
   writeFileSync(join(d, 'summary.txt'), 'verified\n');
   const c = commitC(b, id);
   assert.equal(c.status, 0, c.stdout + c.stderr);
-  assert.doesNotMatch(readFileSync(join(b, 'work/p/log', A), 'utf8'), /^curated:/m);
-  assert.match(readFileSync(join(b, 'work/p/log', B), 'utf8'), /^curated:/m);
+  assert.ok(existsSync(join(b, 'work/p/log', A)), 'unresolved source log stays in log/');
+  assert.ok(!existsSync(join(b, 'work/p/log/archive', A)));
+  assert.ok(!existsSync(join(b, 'work/p/log', B)), 'resolved log moved from log/');
+  assert.ok(existsSync(join(b, 'work/p/log/archive', B)), 'resolved log moved to archive/');
 });
 
 test('apply --show: staged rule draft whose bank target changed since startCommit is dropped and not numbered', () => {

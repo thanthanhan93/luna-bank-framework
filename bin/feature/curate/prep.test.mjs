@@ -211,8 +211,9 @@ test('prep --skip-session: matching old log and stub leave units and files; comm
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.equal(run(b, 'curate', 'verify', '--run', id).status, 0);
   const cm = run(b, 'curate', 'commit', '--run', id); assert.equal(cm.status, 0, cm.stderr + cm.stdout);
-  for (const f of [SL, SS]) assert.doesNotMatch(readFileSync(join(b, L, f), 'utf8'), /^curated:/m);
-  assert.match(readFileSync(join(b, L, B), 'utf8'), /^curated:/m);
+  for (const f of [SL, SS]) assert.ok(existsSync(join(b, L, f)));
+  assert.ok(!existsSync(join(b, L, B)));
+  assert.ok(existsSync(join(b, L, 'archive', B)));
 });
 
 test('prep --skip-session: no match prints no skip line; sid8 of stub name matches; id shorter than 8 chars exits 2', () => {

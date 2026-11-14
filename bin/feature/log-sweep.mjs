@@ -5,7 +5,7 @@ import { BANK } from '../infra/roots.mjs';
 import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 import { mds, load2, isDir } from '../infra/fs.mjs';
 import { CLOSED_TOLERANCE } from '../entity/log-list.mjs';
-import { closedMs } from '../entity/log.mjs';
+import { closedMs, sessionOf } from '../entity/log.mjs';
 import { isStub, stubId } from '../entity/stub.mjs';
 import { cacheRoot, ensureCache } from '../entity/cache.mjs';
 import * as claudeSource from '../source/claude.mjs';
@@ -22,15 +22,23 @@ export function eligible(mtimeMs, lastRecordTs, rec, now) {
 export const SWEEP_DAYS = cfgDefault('windows.sweep_days'), SWEEP_CAP = cfgDefault('windows.sweep_cap_sessions'), SEEN_MAX = 2000, LOCK_STALE_MS = cfgDefault('timeouts.sweep_lock_stale_ms');
 // The three pins are the file defaults; live values are cfg(...) per call (env: BANK_SWEEP_DAYS, BANK_SWEEP_CAP, BANK_SWEEP_LOCK_STALE_MS).
 
-// stub id -> { closedMs } over every work/<p>/log stub; same id in two projects: larger closedMs wins (0 when the stub has no closed:).
+// stub id -> { closedMs } over every work/<p>/log stub (and archived stubs); same id in two projects: larger closedMs wins (0 when the stub has no closed:).
 export function indexStubs(bank = BANK) {
   const out = new Map(), work = join(bank, 'work');
   if (!existsSync(work)) return out;
   for (const p of readdirSync(work)) {
     const dir = join(work, p, 'log');
-    for (const f of mds(dir).filter(isStub)) {
-      const id = stubId(f), ms = closedMs(load2(join(dir, f)));
-      if (!out.has(id) || out.get(id).closedMs < ms) out.set(id, { closedMs: ms });
+    const files = [
+      ...mds(dir).map(f => ({ f, p: join(dir, f) })),
+      ...mds(join(dir, 'archive')).map(f => ({ f, p: join(dir, 'archive', f) })),
+    ];
+    for (const { f, p: filePath } of files) {
+      if (!isStub(f)) continue;
+      const text = load2(filePath), sid = sessionOf(text), ms = closedMs(text);
+      const ids = [sid || stubId(f)];
+      for (const id of ids) {
+        if (!out.has(id) || out.get(id).closedMs < ms) out.set(id, { closedMs: ms });
+      }
     }
   }
   return out;
@@ -90,7 +98,7 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
     const since = now - cfg('windows.sweep_days') * DAY_MS, seen = readSeen(bank), index = indexStubs(bank);
     const todo = sources
       .flatMap(src => src.list(since).map(c => ({ ...c, src })))
-      .filter(c => seen.get(c.session_id) !== c.mtimeMs && eligible(c.mtimeMs, c.lastRecordTs, index.get(c.src.idOf(c.session_id)) ?? null, now))
+      .filter(c => seen.get(c.session_id) !== c.mtimeMs && eligible(c.mtimeMs, c.lastRecordTs, index.get(c.session_id) ?? index.get(c.src.idOf(c.session_id)) ?? null, now))
       .sort((a, b) => a.mtimeMs - b.mtimeMs)
       .slice(0, cfg('windows.sweep_cap_sessions'));
     const noRecord = [];

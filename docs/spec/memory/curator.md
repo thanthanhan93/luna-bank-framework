@@ -31,11 +31,11 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
   The commit is made by `bank sync` and may carry notes for other projects (D4) and anything other sessions wrote; git history (revert) is the safety net, not commit purity.
 - Idempotent: running twice with no new logs changes nothing.
 - Never deletes logs or stubs.
-  A processed log gets `curated: <run-id> <hash12>` in its frontmatter (hash12 = first 12 hex of the sha1 of the body, frontmatter excluded), a stub `curated: <run-id>`, at run end, in the same commit as its outcomes.
-  Prep skips files whose `curated:` hash still matches (or has none); a log edited after curation is re-curated.
-  There is no `archive/` move and no age-based deletion.
+  Resolved source files (logs, stubs, noise stubs) are moved to `work/<project>/log/archive/` at curate commit with exact bytes preserved (no stamps in archive).
+  If any outcome of a log was dropped, refused or undecided, that source log stays in `work/<project>/log/` for a later run.
+  Noise stubs and blank units with no claims move to archive.
 - Prep makes no commit and reads no git state except recording `startCommit` (bank HEAD sha); a log may already be in git from a `bank sync` snapshot, and prep reads disk and `curated:`.
-  Noise stubs (one turn, no tools, no bank writes, no signals) are skipped by prep, kept on disk, and marked `curated:` by the curate commit.
+  Noise stubs (one turn, no tools, no bank writes, no signals) are skipped by prep, kept on disk, and moved to archive at curate commit.
 - Skips its own session's log and stub (the orchestrator passes its session id: `prep --skip-session <id>`, id >= 8 chars; matched by the `session:` line, or for a stub by its name `-stub-<first 8 chars of id>`, so a live own log without a `session:` line is not skipped and the hash stamp re-curates its later edits), any log modified in the last 45 minutes, and a plain stub whose transcript was modified in the last hour (or the stub's mtime when there is no transcript file).
   A log or stub with frontmatter `closed: <timestamp>` whose mtime is within 5 seconds (`CLOSED_TOLERANCE`) of `closed` skips both waits.
   A closed stub stays closed whatever touched its mtime and skips both waits: git or a copy must not reopen it; a closed log edited after `closed + 5s` is reopened (`bin/entity/log-list.mjs`).
@@ -52,7 +52,7 @@ Design and evidence: `docs/proposals/2026-10-24-curate-role-split.md`; funnel re
 | Extractor (haiku, one per batch of 3 units, parallel) | `batch-<k>.prompt.md`; agent `curate-extractor` | label per point (`fact`, `lesson`), scope, `keep` | `batch-<k>.json` only |
 | Knowledge writer (sonnet, one per run) | `claims-fact-grepped.json`, `index.txt`, `decisions-note.txt`; agent `curate-writer` | grouping across batches, worth, note content, `new`, `updated`, `skip` + reason | `knowledge/<scope>/<slug>.md`, `writer/manifest.json` |
 | Drafter (rules and skills) (sonnet, one per run) | `claims-lesson.json`, `index.txt`, `rules.json`, `skills.txt`, `decisions-rule.txt`, `decisions-skill.txt`; agent `curate-drafter` | grouping across batches, destination (rule, skill, skip), worth, evidence, draft body, skill `description`, `decline_hint` | staged `<run>/rules/<scope>/<slug>.md` and `<run>/skills/<scope>/<name>/SKILL.md`, `drafts.json` |
-| Script (`bank curate`) | run dir files, note mtimes | id checks, false receipts, format checks, summary (`summary.txt`), commit message body, `curated:` stamps | `rules/` and `skills/` (via `apply`), log and stub frontmatter, `body.txt`, the `bank sync` call |
+| Script (`bank curate`) | run dir files, note mtimes | id checks, false receipts, format checks, summary (`summary.txt`), commit message body, archive proof | `rules/` and `skills/` (via `apply`), move resolved source files to `log/archive/`, `body.txt`, the `bank sync` call |
 | Orchestrator (`SKILL.md`) | subagent results | sequence, `apply --show` prompt | nothing in bank directly; invokes `bank curate apply` |
 
 The orchestrator never edits `knowledge/`, `work/*/backlog/`, logs, `rules/`, or `skills/`.
@@ -102,12 +102,12 @@ Label wording lives in `agent-skills/user-invoked/curate/agents/curate-extractor
    - vetoes notes: `new` -> file removed, `updated` -> restored from `startCommit`, refused when the note changed after run start;
    - writes `apply.json` `{applied, declined, vetoed}`, merged across calls: `vetoed` is a union, `applied` and `declined` are keyed by target and a later decision replaces the earlier one.
    All drafts declined: run with `--yes none` so `apply.json` exists.
-8. `bank curate commit --run <id>` stamps `curated: <run-id> <hash12>` (stubs: `<run-id>`), records drafter (rule and skill, `layer: skill`) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints errors as `warn:` without halting, and refuses to run when non-skip drafts exist but `apply.json` does not.
+8. `bank curate commit --run <id>` moves resolved unit source files (logs, stubs, noise stubs) to `work/<project>/log/archive/` per archive proof (unresolved files stay in `log/` without stamps), records drafter (rule and skill, `layer: skill`) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints errors as `warn:` without halting, and refuses to run when non-skip drafts exist but `apply.json` does not.
    It writes `body.txt` from the run data, never an LLM: head `curate: <project>: <n> knowledge, <n> rules, <n> skills, <n> logs` (counts from the writer manifest and apply.json; the `<n> skills` part appears only when a skill was approved), the manifest summary lines, the `applied:`/`declined`/`vetoed` lines from apply.json (rules and notes are counted, `applied: <n> rules (…)`; skills are listed per target as `applied: <target> (new|edit)`), one `<log> -> <outcomes>` line per log (`bank recent` accepts a leading `- ` and `→`), and `run: <id>`. No dedup or todo artifacts exist.
    Then it calls `bank sync --msg body.txt` and writes `committed.txt` with the sha of the commit whose body has `run: <id>`. If no such commit exists (sync exited 0 but made no commit, e.g. index.lock), it exits 1 without writing `committed.txt`, and a rerun is safe. A `bank sync` failure makes `commit` return 1.
 9. `bank sync` already ran in step 8 (fetch, rebase `--autostash`, push); a push failure is one stderr line with exit 0, reported, not retried.
 
-Completion: one `curate:` commit exists, processed logs carry `curated:`.
+Completion: one `curate:` commit exists, resolved source files reside in `log/archive/`.
 An interrupted run leaves its run dir in `.cache/`; rerun prep.
 
 ## Approval
@@ -124,5 +124,5 @@ A lesson changing `protocol/protocol.md` gets no prompt: the user opens a framew
 |---|---|
 | Trigger | `/curate` (skill at `$BANK_FRAMEWORK/agent-skills/user-invoked/curate/SKILL.md`, linked into the CLI skills dir, see README), or a manual call in another CLI |
 | Inputs | `$MEMORY_BANK`, `work/<project>/log/*.md` |
-| Outputs | `knowledge/**`, `rules/**`, `skills/**`, `curated:` markers, one `curate:` commit per project |
+| Outputs | `knowledge/**`, `rules/**`, `skills/**`, resolved source files in `work/<project>/log/archive/`, one `curate:` commit per project |
 | Script | `$BANK_FRAMEWORK/bin/cmd/curate.mjs` via `bank curate`, `bank check` ([adapters](adapters.md#script)) |

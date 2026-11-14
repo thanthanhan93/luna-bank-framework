@@ -47,8 +47,12 @@ export function repoRelAny(p, roots, home = homedir()) {
 // Stubs of `proj` whose `files modified:` or `files read:` hold `rel` (repo-relative to `root`, a string or an array of spellings). Entry: { f, text, sid, openMs, branch, kind, nFiles }; order undefined.
 export function fileSessions(proj, rel, root) {
   const dir = join(BANK, 'work', proj, 'log');
-  return mds(dir).filter(isStub).flatMap(f => {
-    const text = load2(join(dir, f)), { modified, read, omitted } = stubFiles(text);
+  const files = [
+    ...mds(dir).map(f => ({ f, p: join(dir, f) })),
+    ...mds(join(dir, 'archive')).map(f => ({ f, p: join(dir, 'archive', f) })),
+  ];
+  return files.filter(e => isStub(e.f)).flatMap(({ f, p }) => {
+    const text = load2(p), { modified, read, omitted } = stubFiles(text);
     const mod = modified.map(m => repoRelAny(m.path, root)), rd = read.map(p => repoRelAny(p, root));
     const isMod = mod.includes(rel);
     if (!isMod && !rd.includes(rel)) return [];
@@ -62,8 +66,12 @@ export function whyOf(proj, e) {
   let w = id0 ? itemIntent(proj, id0) : '';
   if (!w && e.sid) {
     const dir = join(BANK, 'work', proj, 'log');
-    for (const f of mds(dir).filter(f => !isStub(f))) {
-      const t = load2(join(dir, f));
+    const logs = [
+      ...mds(dir).map(f => join(dir, f)),
+      ...mds(join(dir, 'archive')).map(f => join(dir, 'archive', f)),
+    ];
+    for (const f of logs.filter(p => !isStub(basename(p)))) {
+      const t = load2(f);
       if (sessionOf(t) !== e.sid) continue;
       const id = logBacklogId(t);
       w = id ? itemIntent(proj, id) : '';
