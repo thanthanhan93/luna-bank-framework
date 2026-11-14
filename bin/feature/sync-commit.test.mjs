@@ -247,7 +247,7 @@ test('hooks.json: SessionStart skips glossary, protocol and index on resume; rul
   assert.deepEqual(names(ss[2]), ['skills-sync --hook', 'log-sweep --bg', 'backlog sync --bg', 'curate-bg --quiet || true']);
 });
 
-// spec: docs/spec/memory/adapters.md (hook rows): PreCompact, UserPromptSubmit, Stop, PreToolUse.
+// spec: docs/spec/memory/adapters.md "Parity" (Claude Code column): PreCompact, UserPromptSubmit, Stop, PreToolUse.
 const hookNames = g => g.hooks.map(x => { assert.equal(x.type, 'command'); return x.command.split('bank.mjs" ')[1]; });
 const hooksOf = ev => { const h = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks; assert.ok(ev in h, `hooks.json has event ${ev}`); return h[ev]; };
 const claudeRun = m => `guard run ${m} --cli claude`;

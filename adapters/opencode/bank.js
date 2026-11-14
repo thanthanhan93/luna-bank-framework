@@ -1,4 +1,4 @@
-// opencode adapter for the memory bank (docs/spec/memory/adapters.md#opencode). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
+// opencode adapter for the memory bank (docs/spec/memory/adapters.md "Terms" and "Parity"). `.js`, not `.mjs`: opencode auto-loads only .js/.ts.
 // Per session start the context hook also spawns a detached `backlog sync --bg` in the session dir.
 // Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + skills + INDEX + works go into the system prompt. A child (worker) session, or a session in a process marked by `dispatched()` (Orca dispatch), gets the subagent group: `context subagent`.
 import { spawn, execFile } from 'node:child_process';
@@ -115,7 +115,7 @@ async function setup(ctx) {
       }
     } catch (err) { console.error('bank: guard:', err.message); }
   });
-  // prompt-submit guards: block throws (the CLI shows UnexpectedStatus: 500 and the reason is lost: recorded limit in docs/spec/memory/guards.md), inject appends to the prompt text.
+  // prompt-submit guards: block throws (the CLI shows UnexpectedStatus: 500 and the reason is lost: recorded limit in docs/spec/memory/guards.md "Recorded CLI limits"), inject appends to the prompt text.
   // Empty text, empty reply, bad JSON, timeout, crash: the prompt goes through.
   await ctx.session.hook('prompt', async e => {
     let blocked;
