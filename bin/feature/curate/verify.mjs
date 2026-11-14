@@ -8,7 +8,8 @@ import { BANK } from '../../infra/roots.mjs';
 import { readJson } from '../../infra/util.mjs';
 import { DRAFT_SKIPS, LAYER } from '../../entity/ledger.mjs';
 import { WRITES, validateReport } from './schema.mjs';
-import { NO_REPO_PATH } from './repo-grep.mjs';
+import { NO_REPO_PATH, resolveRepoPath } from './repo-grep.mjs';
+import { execFileSync } from 'node:child_process';
 import { layerOf, setDraftFm } from './target.mjs';
 import {
   manifestProblem,
@@ -36,6 +37,28 @@ export function fromProblem(bank, from, target) {
     const t = statSync(join(bank, target));
     if (t.dev === st.dev && t.ino === st.ino) return `from ${from} is the same file as the draft target`;
   } catch { /* target absent: a plain move */ }
+  return null;
+}
+
+const squash = t => t.replace(/\s+/g, ' ');
+const readLog = (p, name) => [join('log', name), join('log', 'archive', name)].map(r => { try { return readFileSync(join(BANK, 'work', p, r), 'utf8'); } catch { return null; } }).find(t => t !== null) ?? null;
+
+// Problem text when a `user <date> "<text>"` quote is not in any claim's log, or a `commit <sha>` is not in the claims' repo (an unresolvable repo cannot be checked), else null.
+function witnessProblem(quote, claims, project) {
+  const user = quote.match(/^user [0-9]{4}-[0-9]{2}-[0-9]{2} "(.+)"$/);
+  if (user) {
+    const text = squash(user[1].trim());
+    const found = claims.some(c => { const t = c.log ? readLog(project, c.log) : null; return t !== null && squash(t).includes(text); });
+    return found ? null : `user quote not found in the cited log: "${user[1]}"`;
+  }
+  const sha = quote.match(/^commit ([0-9a-fA-F]+)$/)?.[1];
+  if (!sha) return null;
+  for (const scope of new Set(claims.map(c => c.scope))) {
+    const repo = resolveRepoPath(scope);
+    if (!repo) continue;
+    try { execFileSync('git', ['-C', repo, 'cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' }); return null; } catch { /* not in this repo */ }
+    return `commit ${sha} not found in the cited repo ${repo}`;
+  }
   return null;
 }
 
@@ -290,6 +313,10 @@ export function verify(R, ctx) {
               }
               if (!isEvidence) {
                 drafter.push(`draft ${d.target}: quote is a log line, not evidence`);
+              } else if (isUser || isCommit) {
+                const own = lessonClaims.filter(c => Array.isArray(d.claims) && d.claims.includes(c.id));
+                const wp = own.length ? witnessProblem(q, own, p) : null;
+                if (wp) drafter.push(`draft ${d.target}: ${wp}`);
               }
             }
             if (layer === LAYER.rule) {

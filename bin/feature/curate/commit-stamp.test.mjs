@@ -197,7 +197,7 @@ test('commit: outcome none and approved rules line', () => {
   const staged = join(d, 'rules/p/ok.md');
   mkdirSync(join(staged, '..'), { recursive: true });
   writeFileSync(staged, 'content\n');
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', summary: 'ok', src: A, quote: 'user 2026-01-01 "ok"', claims: lessons.map(x => x.id), decline_hint: 'rules/p/ok.md' }]));
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', summary: 'ok', src: A, quote: 'user 2026-01-01 "a fact"', claims: lessons.map(x => x.id), decline_hint: 'rules/p/ok.md' }]));
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
   writeFileSync(join(d, 'apply.json'), JSON.stringify({
