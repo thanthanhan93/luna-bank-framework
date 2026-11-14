@@ -206,7 +206,7 @@ test('prep --skip-session: matching old log and stub leave units; commit does no
   assert.ok(!('files' in u));
   assert.doesNotMatch(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /skipsess/);
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
-  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: false, ...o });
+  const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 'signals', keep: false, ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B)], [C]: [c(C)] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.equal(run(b, 'curate', 'verify', '--run', id).status, 0);
@@ -459,4 +459,18 @@ test('prep --stage: nothing to curate writes no run and no status', () => {
   const r = run(b, 'curate', 'prep', '--project', 'p', '--stage', '--json'); assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /p: nothing to curate/);
   assert.equal(runsOf(b).length, 0);
+});
+
+test('prep assigns one stub to the first session log across batches', () => {
+  const b = mkbank(), L = 'work/p/log/', A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', S = '2026-01-01-0300-stub-aaaa1111.md';
+  put(b, L + A, '---\nsession: aaaa1111\n---\nFacts:\n- first\n');
+  put(b, L + B, '---\nsession: aaaa1111\n---\nFacts:\n- second\n');
+  put(b, L + S, stub('aaaa1111') + 'signals:\n- error\n');
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--batch', '1');
+  assert.equal(r.status, 0, r.stderr);
+  const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [{ log: A, stub: S }, { log: B, stub: null }]);
+  assert.deepEqual(u.noise, []);
+  assert.match(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /signals:/);
+  assert.doesNotMatch(readFileSync(join(d, 'batch-2.prompt.md'), 'utf8'), /signals:/);
 });
