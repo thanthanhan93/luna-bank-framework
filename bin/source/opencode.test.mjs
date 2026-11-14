@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, mkrepo, stubIn } from '../testkit.mjs';
@@ -229,4 +229,23 @@ test('opencode: relative write path resolves against h.cwd, not the spawn cwd', 
   const f = readdirSync(dir).find(n => /-stub-relrel12\.md$/.test(n));
   assert.ok(f);
   assert.match(readFileSync(join(dir, f), 'utf8'), /session wrote a log/);
+});
+
+test('opencode turn end stamps session: and cwd: on the log the session wrote, without closed:; an unchanged log keeps its mtime', () => {
+  const bank = tmp(), repo = mkrepo('ocst'), dir = join(bank, 'work/ocst/log'), bin = tmp(), sid = 'ses_123456789012stampst1';
+  const log = join(dir, '2026-11-14-0900-oc-log.md'), other = join(dir, '2026-11-14-0901-other.md');
+  put(bank, 'work/ocst/log/2026-11-14-0900-oc-log.md', '# oc log\n\nDone:\n- x\n');
+  put(bank, 'work/ocst/log/2026-11-14-0901-other.md', '# other session log\n');
+  const json = { messages: [{ type: 'user', text: 'log it', time: { created: 1000 } }, { type: 'assistant', content: [{ type: 'tool', id: 'w1', name: 'write', time: { created: 1100, completed: 1200 }, state: { status: 'completed', input: { path: log } } }] }] };
+  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(json)}\nEOF\n`, { mode: 0o755 });
+  const run = () => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, PATH: `${bin}:${process.env.PATH}` }, cwd: tmp(), input: JSON.stringify({ session_id: sid, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' }), encoding: 'utf8' });
+  run();
+  const t = readFileSync(log, 'utf8');
+  assert.match(t, new RegExp(`^session: ${sid}$`, 'm'));
+  assert.match(t, new RegExp(`^cwd: ${repo}$`, 'm'));
+  assert.doesNotMatch(t, /^closed:/m);
+  assert.doesNotMatch(readFileSync(other, 'utf8'), /^session:/m);
+  const m = statSync(log).mtimeMs;
+  run();
+  assert.equal(statSync(log).mtimeMs, m);
 });

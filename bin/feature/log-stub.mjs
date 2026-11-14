@@ -219,9 +219,15 @@ function stubRun(h, proj, cwdDir) {
   if (read.records !== null && !S.user) return false;
   const isSessionEnd = END_EVENTS.has(h.hook_event_name);
   const iso = new Date().toISOString(), endIso = S.lastTs || iso, cwd = one(cwdDir); // closed: = last record timestamp, never now
-  if (isSessionEnd) {
-    for (const f of S.writtenLogs) { try { if (existsSync(f)) closeLogFile(f, endIso, { session: sid, cwd }); } catch {} }
-    for (const f of S.stampLogs) { try { if (existsSync(f)) writeFileSync(f, setFm(readFileSync(f, 'utf8'), { session: sid, cwd })); } catch {} } // stamped, not closed
+  // Every run stamps session:/cwd: on the logs this session wrote (opencode has no end event, its turn end is the only run); only an end event closes.
+  // An unchanged file is not rewritten: its mtime feeds freshness.
+  for (const f of [...S.writtenLogs, ...S.stampLogs]) {
+    try {
+      if (!existsSync(f)) continue;
+      if (isSessionEnd && S.writtenLogs.has(f)) { closeLogFile(f, endIso, { session: sid, cwd }); continue; }
+      const t = readFileSync(f, 'utf8'), next = setFm(t, { session: sid, cwd });
+      if (next !== t) writeFileSync(f, next);
+    } catch {}
   }
   // Signals (SessionEnd, or every turn end when the source signals every run and its read succeeded): tool error text the agent rarely logs itself; ADR 0033, 0035.
   const sig = (isSessionEnd || (read.signalEveryRun && read.records !== null)) && errCount >= ERROR_AT ? `\nsignals:\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}` : '';
