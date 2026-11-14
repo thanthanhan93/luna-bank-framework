@@ -1126,3 +1126,15 @@ test('verify: a project fact claim with no repo path is reported as a warn line 
   assert.match(r.stdout, /^warn: project p has no ## Repo path/m);
   assert.match(readFileSync(join(d, 'summary.txt'), 'utf8'), /^warn: project p has no ## Repo path/m);
 });
+
+test('verify: skill target scope is checked like a rule target: another project is rejected, global and run project pass', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const bad = 'skills/other/x/SKILL.md';
+  stage(bad); wDrafts(d, [draft(bad)]);
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /target skills\/other\/x\/SKILL\.md not under/);
+  for (const t of ['skills/global/x/SKILL.md', 'skills/p/x/SKILL.md']) {
+    stage(t); wDrafts(d, [draft(t)]);
+    const ok = verify(b, id); assert.equal(ok.status, 0, `${t}: ${ok.stdout}`);
+  }
+});
