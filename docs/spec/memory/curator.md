@@ -422,7 +422,7 @@ Needs from adapters and hooks:
 | Map | `docs/map.md` /curate (commands, run dir files) |
 | Skill | `agent-skills/user-invoked/curate/SKILL.md`, `references/terms.md` |
 | Timeouts and windows | `config/defaults.json` `timeouts.curate_*`, `grep_ms`, `router_ping_ms`, `windows.log_fresh_ms`, `transcript_fresh_ms`, `slice_days` |
-| Script | `bin/cmd/curate.mjs` via `bank curate`, `bank curate-bg` ([adapters](adapters.md#script)) |
+| Script | `bin/cmd/curate.mjs` via `bank curate`, `bank curate-bg` ([adapters](adapters.md) step 3) |
 | Failure audit | bank `work/luna-bank-framework/docs/2026-11-14-curate-failure-modes-audit.md` (row ids used below) |
 
 ## Open
@@ -442,8 +442,8 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - R1 `bin/entity/log-list.mjs:33`: a live session idle over 45 min without `closed:` is curated and archived while the user is still in it; intent: a log of a session still in use is not curated (Captured).
 - R2 `curate/sections.mjs:17`: a log with `## Lessons` headings reads as blank, goes to noise and is archived; intent: lines under a `## Lessons`, `## Failures` or `## Facts` heading are read as that section (Captured).
 - R3 `curate/sections.mjs:17`: any `Word:` line ends the current section and hides the bullets after it; intent: only a section label line (`Lessons:`, `Failures:`, `Facts:` or another known log label) ends a section (Captured).
-- R4/G1 `curate/prep.mjs:99-115`, `bin/entity/run-state.mjs:11,99,130-133`: a deterministic failure on the oldest batch (oversize unit, timeout) repeats every 6 h, since only infra failures trip the breaker and `--one-batch` takes the same units; intent: owner decides (Undecided Q1) (Reliable).
-- G8 `curate/prep.mjs:109-115`, `curate/bg.mjs:46`: background curate takes one batch per review cycle, so uncurated logs pile up behind an unreviewed run; intent: owner decides (Undecided Q2) (Captured).
+- R4/G1 `curate/prep.mjs:99-115`, `bin/entity/run-state.mjs:11,99,130-133`: a deterministic failure on the oldest batch (oversize unit, timeout) repeats every 6 h, since only infra failures trip the breaker and `--one-batch` takes the same units; intent: watched, not fixed yet (Undecided Q1) (Reliable).
+- G8 `curate/prep.mjs:109-115`, `curate/bg.mjs:46`: background curate takes one batch per review cycle, so uncurated logs pile up behind an unreviewed run; intent: by design, one batch per review cycle while one run can be `ready` (Undecided Q2); not fixed (Captured).
 - R5 `curate/index.mjs:34`: a repeated `--skip-session` keeps only the last value; intent: a repeated `--skip-session` keeps all values, or errors (Reliable).
 - E1 `curate/runner.mjs:129`, `curate/driver.mjs:104-111,147-149`: a role that times out is not retried and fails the run; intent: a timed-out role call is retried once (Reliable).
 - W1 `curate/runner.mjs:129`, `curate/driver.mjs:249-251`: a timed-out role returns no `costUsd`, so its spend is recorded as 0 and the ledger understates spend; intent: a timed-out role's cost is recorded in `status.json` and the run ledger (Cost per kept item).
@@ -466,12 +466,10 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 
 ### Undecided
 
-- Q1 (R4/G1): when the oldest batch fails the same way on every run (a unit too big, a role timeout), what stops the repeat every 6 h?
-  Options: (a) the breaker also trips on the `timeout` class; (b) an oversize unit is split, or the failing unit is skipped to a later run and reported to the user; (c) both.
-  Recommendation: (b), since the breaker stops curate for every project while the cause is one unit.
-- Q2 (G8): should background curate take more than one batch per review cycle, or one batch by design?
-  Options: (a) one batch per cycle by design, later logs wait for the review; (b) every settled log of the project in one run, batches extracted in parallel; (c) one batch per run, with several ready runs allowed at once.
-  Recommendation: (b), since drafts are grouped across batches, so one review covers all pending logs.
+- Q1 (R4/G1): settled by the owner on 2026-11-14 as "watch, do not change yet": the timeout fixes landed the same day (PRs 435, 436), so the repeat is re-checked on new runs in `.cache/curate/runs.jsonl` before any mechanism is chosen.
+  The ledger then held 7 `timeout` failures of 12 runs, and the background extract timeouts each died at about 307 s against a configured 600 s, cause unknown.
+  Reopen when a `timeout` failure repeats on the same batch after 2026-11-14.
+- Q2 (G8): settled by the owner on 2026-11-14: one batch per review cycle, by design, because only one run can be `ready` at a time.
 - Q3 (A1): when the user declines a lesson draft, does its source log stay in `log/` or is it archived by design?
   Options: (a) archived by design (today): the decline is in `curate/decisions.jsonl`, and a later log with the same lesson is drafted again with `declined_before` (Drafting rules); (b) stays in `log/`, re-extracted and re-drafted on every run.
   Recommendation: (a), since (b) shows the same declined draft on every run.
