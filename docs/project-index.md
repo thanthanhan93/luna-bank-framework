@@ -3,7 +3,7 @@
 Purpose: for each part of the framework, where its goal, spec, decisions, map and measures live, and which are missing.
 Standard behind the columns: `$MEMORY_BANK/personal_policies/project-standard.md` (owner's personal standard, outside this repo).
 This file holds pointers only; each artifact stays the owner of its content.
-State read on 2026-11-14 at main 7725fb63.
+State read on 2026-11-14.
 
 ## Parts
 
