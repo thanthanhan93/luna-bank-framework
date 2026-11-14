@@ -193,7 +193,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | output error | runner | that batch re-runs once with the error appended; a second failure fails the run at `extract` | resume reruns only batches without a parsable output | `driver.mjs:104-111` |
 | other call failure (timeout, crash, budget, auth) | runner | no retry; run fails at `extract` | resume | `driver.mjs:111` |
 
-- **Not checked**: that every line got a candidate (Open E2).
+- **Not checked here**: that every line got a candidate; step 6 (Validate) rejects a batch that skips a curatable log line, and the retry above re-asks.
 
 ### 6. Validate
 
@@ -208,11 +208,12 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 |---|---|---|---|---|
 | batch file missing or not JSON; not an object; a key not a unit of the batch; a unit without key or with a non-array value | `validate`, `validateBatch` | batch fails | driver retry below | `validate.mjs:29-33`, `schema.mjs:21-26` |
 | candidate: not an object; `label` not `fact|lesson`; empty `section` or `claim`; `keep` not boolean; `quote` not a string; a `target` or `match` key; scope not `<project>`, `global` or a project-name shape | `validateBatch` | batch fails | driver retry below | `schema.mjs:29-33,41-42,51` |
+| unit: a curatable log line (non-empty, not `none`, under `Lessons:`, `Failures:` or `Facts:`; an orphan stub unit: under `signals:`) with no candidate: `<log>: line <n> of <log> has no candidate` | `validateBatch` | batch fails | driver retry below | `schema.mjs:61`, `sections.mjs` `curatableLines` |
 | candidate: `keep: false` off a stub `signals:` line; `log` neither the unit's log nor its stub; `line` not an integer in 1..file line count (a file removed since prep reads as one line) | `validateBatch` | batch fails | driver retry below | `schema.mjs:37-40`, `bin/infra/fs.mjs:25` |
 | driver: failed batches not yet retried | driver | each re-runs once with its error lines; validate again | none | `driver.mjs:120-131` |
 | driver: second failure, a retried batch failing again, a failed retry call, or exit 1 without `failed:` | driver | run fails at `validate` (`extract` for a failed retry call) | resume | `driver.mjs:121-132` |
 
-- **Not checked**: whether an unknown project is a typo (Open E4).
+- **Not checked**: whether an unknown project is a typo (Open E4); a stub `signals:` line of a unit that has a log (only the log's lines must each hold a candidate).
 
 ### 7. Grep
 
@@ -446,7 +447,6 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - E1 `curate/runner.mjs:129`, `curate/driver.mjs:104-111,147-149`: a role that times out is not retried and fails the run; intent: a timed-out role call is retried once (Reliable).
 - W1 `curate/runner.mjs:129`, `curate/driver.mjs:249-251`: a timed-out role returns no `costUsd`, so its spend is recorded as 0 and the ledger understates spend; intent: a timed-out role's cost is recorded in `status.json` and the run ledger (Cost per kept item).
 - W2 `curate/runner.mjs:140`: a retry whose output file already exists can fail `stale` although the model reports writing it; cause unconfirmed; intent: a retry never fails `stale` when the model wrote the file; first step: reproduce (Cost per kept item).
-- E2 `curate/schema.mjs:23-26`: a line the extractor skipped is lost without an error; intent: a unit whose log line has no candidate is reported as an error (Captured).
 - E4 `curate/schema.mjs:53-54`: a typo or not-yet-onboarded project scope is dropped as `unknown-project:<s>`, shown only as a count; intent: a dropped unknown-project claim is listed to the user, not only counted; after E5, such a drop means extractor error (Captured).
 - X1 `curate/repo-grep.mjs:171,193`: a keyword starting with `-` reaches `rg` as a flag; `rg` exits 2, read as zero hits; intent: every keyword is searched as a literal string (Survives).
 - X1b `curate/repo-grep.mjs:175,197`: any `rg` error or timeout reads as zero hits instead of `ungrepped`; intent: a claim whose grep call errors or times out is flagged `ungrepped` (Survives).

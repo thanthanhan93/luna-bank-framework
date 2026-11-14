@@ -47,12 +47,14 @@ export function sliceSections(text, allowedSections) {
 // True when the allowed sections hold at least one real line: heading lines and `- none` placeholders
 // (case-insensitive, optional trailing period, as protocol/log.md writes them) do not count.
 const NONE_LINE = /^(?:-\s*)?none\.?$/i;
-export function hasCuratable(text, allowedSections) {
-  return sliceSections(text, allowedSections).some(({ text: t }) => {
+// Line numbers (1-based) of those real lines: each one the extractor must turn into a candidate.
+export function curatableLines(text, allowedSections) {
+  return sliceSections(text, allowedSections).filter(({ text: t }) => {
     const body = headingOf(t) ? t.replace(/^(#{1,6}\s+)?[A-Za-z][A-Za-z ]*:?(\s|$)/, '').trim() : t.trim();
     return body.length > 0 && !NONE_LINE.test(body);
-  });
+  }).map(x => x.line);
 }
+export const hasCuratable = (text, allowedSections) => curatableLines(text, allowedSections).length > 0;
 
 // Slices markdown content under matching headings (levels 1-6) outside fenced blocks.
 export function sliceMarkdownSections(content, headings) {

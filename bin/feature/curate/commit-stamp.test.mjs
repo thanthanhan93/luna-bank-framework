@@ -26,8 +26,8 @@ test('commit: resolved logs and stubs moved to archive; exact bytes preserved wi
 
 test('commit: logs with varied frontmatter formatting are moved to archive with bytes preserved', () => {
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', body = 'Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n';
-  const textA = `---\nsession: sess-a1   \n\n---\n${body}`;
-  const textB = `---\n---\n${body}`;
+  const textA = `---\nsession: sess-a1   \n\n---\nDone:\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n`;
+  const textB = `---\n\n---\n${body}`;
   const { b, id, d } = flow(b => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); });
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); const r = commitC(b, id); assert.equal(r.status, 0, r.stderr + r.stdout);
@@ -153,7 +153,7 @@ test('commit D4: unknown-project candidate is dropped, run goes on; drops stay o
   batch[A].push(c(A, { scope: 'ghost' }));
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
   const v = run(b, 'curate', 'validate', '--run', id); assert.equal(v.status, 0, v.stdout);
-  assert.match(v.stdout, /2 drops/);
+  assert.match(v.stdout, /4 drops/);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -190,7 +190,7 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
 test('commit: outcome none and approved rules line', () => {
   const x = flow(), { b, id, d, A, B, C } = x;
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { label: 'lesson', scope: 'p' })], [C]: [c(C, { line: 13, section: 'signals', keep: false })] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { label: 'lesson', scope: 'p' }), c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 13, section: 'signals', keep: false })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));

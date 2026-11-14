@@ -121,7 +121,7 @@ function validateSetup() {
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   const S = '2026-01-01-0101-stub-aaaa1111.md';
   writeFileSync(join(b, 'work/p/log', S), 'session: sess-a1\nsignals:\n- noise\nuser:\n- hello\n');
-  const c = (log, o) => ({ log, line: 2, section: 's', claim: 'claim', label: 'fact', scope: 'p', keep: true, ...o });
+  const c = (log, o) => ({ log, line: log === C ? 13 : 9, section: 's', claim: 'claim', label: 'fact', scope: 'p', keep: true, ...o });
   return { b, id, d, A, B, C, c };
 }
 const rj = (d, f) => readJson(join(d, f));
@@ -130,7 +130,7 @@ test('validate: keep false requires a real stub signals line', () => {
   const { b, id, d, A, B, C, c } = validateSetup(), S = '2026-01-01-0101-stub-aaaa1111.md';
   writeFileSync(join(b, 'work/p/log', S), 'session: sess-a1\nsignals:\n- noise\nuser:\n- hello\n');
   const check = (candidate, status) => {
-    writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [candidate], [B]: [c(B)] }));
+    writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), candidate], [B]: [c(B)] }));
     writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
     const r = run(b, 'curate', 'validate', '--run', id);
     assert.equal(r.status, status, r.stdout);
@@ -171,10 +171,10 @@ test('validate: failures per batch with failed line, success writes grouped file
   const { b, id, d, A, B, C, c } = validateSetup();
   let r = run(b, 'curate', 'validate', '--run', id);
   assert.equal(r.status, 1); assert.match(r.stdout, /batch-1: missing batch-1\.json/); assert.match(r.stdout, /^failed: 1,2$/m);
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { claim: 'f2' }), c('2026-01-01-0101-stub-aaaa1111.md', { line: 3, section: 'signals', keep: false })], [B]: [] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { claim: 'f2' }), c('2026-01-01-0101-stub-aaaa1111.md', { line: 3, section: 'signals', keep: false })], [B]: [c(B)] }));
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { label: 'lesson', scope: 'global' }), c(C, { scope: 'p' }), c(C, { scope: 'global' })] }));
   r = run(b, 'curate', 'validate', '--run', id);
-  assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /validated 2 batches: 4 facts in 2 scopes, 1 lessons, 1 drops/);
+  assert.equal(r.status, 0, r.stdout); assert.match(r.stdout, /validated 2 batches: 5 facts in 2 scopes, 1 lessons, 1 drops/);
   assert.ok(!existsSync(join(d, 'facts')));
   assert.ok(!existsSync(join(d, 'lessons.json')));
   assert.ok(!existsSync(join(d, 'todos.json')));
@@ -198,7 +198,7 @@ test('validate: size-packed batches of uneven size (2 units then 1) validate aga
   assert.match(r0.stdout, /3 units in 2 batches/);
   const id = runId(r0.stdout), d = runDir(b, 'p');
   assert.deepEqual(rj(d, 'units.json').batches, [[0, 1], [2]]);
-  const c = (log, o) => ({ log, line: 2, section: 's', claim: 'claim', label: 'fact', scope: 'p', keep: true, ...o });
+  const c = (log, o) => ({ log, line: log === C ? 13 : 9, section: 's', claim: 'claim', label: 'fact', scope: 'p', keep: true, ...o });
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B)] }));
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)], [B]: [c(B)] }));
   let r = run(b, 'curate', 'validate', '--run', id);
@@ -210,11 +210,11 @@ test('validate: size-packed batches of uneven size (2 units then 1) validate aga
 
 test('validate: re-validate leaves no stale fact files (#11)', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { scope: 'global' })], [B]: [] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { scope: 'global' })], [B]: [c(B, { scope: 'global' })] }));
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { scope: 'global' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.ok(!existsSync(join(d, 'facts')));
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B)] }));
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.ok(!existsSync(join(d, 'facts')));
@@ -225,34 +225,34 @@ test('validate: writes claims-<kind>, drops excluded', () => {
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { claim: 'f1' }), c(A, { label: 'lesson', scope: 'global', claim: 'l1' }), c('2026-01-01-0101-stub-aaaa1111.md', { line: 3, section: 'signals', keep: false, claim: 'd1' })], [B]: [c(B, { scope: 'ghost', claim: 'gone' })] }));
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C, { claim: 'f2' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  assert.deepEqual(rj(d, 'claims-fact.json').map(x => [x.id, x.scope, x.claim]), [[`${A}:2:1`, 'p', 'f1'], [`${C}:2:1`, 'p', 'f2']]);
-  assert.deepEqual(rj(d, 'claims-lesson.json').map(x => [x.id, x.scope, x.claim]), [[`${A}:2:2`, 'global', 'l1']]);
+  assert.deepEqual(rj(d, 'claims-fact.json').map(x => [x.id, x.scope, x.claim]), [[`${A}:9:1`, 'p', 'f1'], [`${C}:13:1`, 'p', 'f2']]);
+  assert.deepEqual(rj(d, 'claims-lesson.json').map(x => [x.id, x.scope, x.claim]), [[`${A}:9:2`, 'global', 'l1']]);
   assert.ok(!existsSync(join(d, 'dedup-in-fact.json')) && !existsSync(join(d, 'dedup-in-lesson.json')));
-  assert.deepEqual(rj(d, 'drops.json').map(x => [x.id, x.reason]), [['2026-01-01-0101-stub-aaaa1111.md:3:1', 'not-durable'], [`${B}:2:1`, 'unknown-project:ghost']]);
+  assert.deepEqual(rj(d, 'drops.json').map(x => [x.id, x.reason]), [['2026-01-01-0101-stub-aaaa1111.md:3:1', 'not-durable'], [`${B}:9:1`, 'unknown-project:ghost']]);
 });
 
 test('validate: writes claims-fact.json and claims-lesson.json with {id, line, section, claim, scope, log}', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify({
     [A]: [
-      c(A, { line: 2, section: 'secA', claim: 'f1' }),
-      c(A, { line: 2, section: 'secA', label: 'lesson', scope: 'global', claim: 'l1' }),
+      c(A, { line: 9, section: 'secA', claim: 'f1' }),
+      c(A, { line: 9, section: 'secA', label: 'lesson', scope: 'global', claim: 'l1' }),
       c('2026-01-01-0101-stub-aaaa1111.md', { line: 3, section: 'signals', keep: false, claim: 'd1' }),
     ],
-    [B]: [c(B, { line: 2, section: 'secB', scope: 'ghost', claim: 'gone' })],
+    [B]: [c(B, { line: 9, section: 'secB', scope: 'ghost', claim: 'gone' })],
   }));
   writeFileSync(join(d, 'batch-2.json'), JSON.stringify({
-    [C]: [c(C, { line: 2, section: 'secC', claim: 'f2' })],
+    [C]: [c(C, { line: 13, section: 'secC', claim: 'f2' })],
   }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.ok(existsSync(join(d, 'claims-fact.json')));
   assert.ok(existsSync(join(d, 'claims-lesson.json')));
   assert.deepEqual(rj(d, 'claims-fact.json'), [
-    { id: `${A}:2:1`, line: 2, section: 'secA', claim: 'f1', scope: 'p', log: A },
-    { id: `${C}:2:1`, line: 2, section: 'secC', claim: 'f2', scope: 'p', log: C },
+    { id: `${A}:9:1`, line: 9, section: 'secA', claim: 'f1', scope: 'p', log: A },
+    { id: `${C}:13:1`, line: 13, section: 'secC', claim: 'f2', scope: 'p', log: C },
   ]);
   assert.deepEqual(rj(d, 'claims-lesson.json'), [
-    { id: `${A}:2:2`, line: 2, section: 'secA', claim: 'l1', scope: 'global', log: A },
+    { id: `${A}:9:2`, line: 9, section: 'secA', claim: 'l1', scope: 'global', log: A },
   ]);
 });
 
@@ -261,8 +261,8 @@ test('validate: lesson quote is written to claims-lesson.json verbatim, key abse
   const q1 = 'user 2026-11-01 "có hook log-close nữa"';          // unicode
   const q2 = 'user 2026-11-01 "say "hi" now"';                    // embedded double quote
   const L = (line, claim, o = {}) => c(A, { line, label: 'lesson', scope: 'global', claim, ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [L(2, 'l1', { quote: q1 }), L(3, 'l2', { quote: q2 }), L(4, 'l3'), L(5, 'l4', { quote: '  ' })], [B]: [] }));
-  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [L(9, 'l1', { quote: q1 }), L(9, 'l2', { quote: q2 }), L(9, 'l3'), L(9, 'l4', { quote: '  ' })], [B]: [c(B)] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   const ls = rj(d, 'claims-lesson.json');
   assert.deepEqual(ls.map(x => x.quote), [q1, q2, undefined, undefined]);
@@ -280,13 +280,13 @@ test('validateBatch: quote must be a string; a newline collapses to one space; b
 test('validate: quote reaches claims-lesson.json only; claims-fact.json entries never carry it', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
   const q = 'user 2026-11-01 "fetch first"';
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { line: 2, label: 'lesson', scope: 'global', claim: 'l1', quote: q }), c(A, { line: 3, label: 'fact', scope: 'p', claim: 'f1', quote: q })], [B]: [] }));
-  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { line: 9, label: 'lesson', scope: 'global', claim: 'l1', quote: q }), c(A, { line: 9, label: 'fact', scope: 'p', claim: 'f1', quote: q })], [B]: [c(B)] }));
+  writeFileSync(join(d, 'batch-2.json'), JSON.stringify({ [C]: [c(C)] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.equal(rj(d, 'claims-lesson.json')[0].quote, q);
   const fs = rj(d, 'claims-fact.json');
-  assert.equal(fs.length, 1);
-  assert.ok(!('quote' in fs[0]), 'fact claims carry no quote');
+  assert.equal(fs.length, 3);
+  assert.ok(fs.every(x => !('quote' in x)), 'fact claims carry no quote');
 });
 
 test('validate rejects keep false on Facts, Lessons and Failures', () => {
@@ -294,4 +294,12 @@ test('validate rejects keep false on Facts, Lessons and Failures', () => {
     assert.notEqual(val({ 'l1.md': [cand({ section, keep: false })] }).length, 0, section);
   }
   assert.deepEqual(val({ 'l1.md': [cand({ log: 's1.md', section: 'signals', keep: false })] }), []);
+});
+
+test('validateBatch: a curatable log line with no candidate is an error (E2)', () => {
+  const UT = [{ log: 'l1.md', lines: 8, logText: 'Done:\nx\nFacts:\n- fact one\n- none\nLessons:\n- lesson two\n', stub: 's1.md', stubLines: 4, stubText: 'header\nsignals:\n- noisy\nuser:\n' }];
+  const r = validateBatch({ 'l1.md': [cand({ line: 4 })] }, UT, 'p', () => true);
+  assert.deepEqual(r.errors, ['l1.md: line 7 of l1.md has no candidate']);
+  const ok = validateBatch({ 'l1.md': [cand({ line: 4 }), cand({ line: 7, label: 'lesson' }), cand({ log: 's1.md', section: 'signals', keep: false })] }, UT, 'p', () => true);
+  assert.deepEqual(ok.errors, []);
 });

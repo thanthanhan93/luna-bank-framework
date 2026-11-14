@@ -222,7 +222,7 @@ test('prep --skip-session: matching old log and stub leave units; commit does no
   assert.doesNotMatch(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /skipsess/);
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-stub-cccc3333.md';
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 'signals', keep: false, ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [], [B]: [], [C]: [c(C, { line: 13 })] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { line: 9, scope: 'ghost', section: 's', keep: true })], [B]: [c(B, { line: 9, scope: 'ghost', section: 's', keep: true })], [C]: [c(C, { line: 13 })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.equal(run(b, 'curate', 'verify', '--run', id).status, 0);
   const cm = run(b, 'curate', 'commit', '--run', id); assert.equal(cm.status, 0, cm.stderr + cm.stdout);

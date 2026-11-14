@@ -3,14 +3,15 @@ import { one } from '../../infra/util.mjs';
 import { DATE_RE } from '../../infra/time.mjs';
 import { SKIP_REASONS } from '../../entity/ledger.mjs';
 import { isProjectName } from '../../entity/project.mjs';
-import { sliceSections } from './sections.mjs';
+import { sliceSections, curatableLines, EXTRACT_SECTIONS } from './sections.mjs';
 
 export const LABELS = ['fact', 'lesson'];
 export const DROP = 'drop';
 export const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
 
-// Validate one batch object. unitsInfo: [{log, lines, stub?, stubLines?}];
+// Validate one batch object. unitsInfo: [{log, lines, logText?, stub?, stubLines?, stubText?, orphan?}];
+// with logText, every curatable line of the unit log's extract sections must hold a candidate (curatableLines in sections.mjs);
 // a candidate may set `log` to the unit's stub (line checked against stubLines); has(rel): bank-relative file exists.
 // Extractor schema: {line, section, claim, label, scope, keep, quote?}; label in fact|lesson, keep boolean; `target`/`match` rejected.
 // `keep: false` candidates normalize to {label: 'drop', reason: 'not-durable'}.
@@ -57,6 +58,7 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       if (lineOk) { const key = `${clog}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }
       cands.push(out);
     });
+    if (typeof u.logText === 'string') for (const l of curatableLines(u.logText, u.orphan ? EXTRACT_SECTIONS.stub : EXTRACT_SECTIONS.log)) if (!seen.has(`${u.log}:${l}`)) errors.push(`${u.log}: line ${l} of ${u.log} has no candidate`);
   }
   return { errors, cands };
 }
