@@ -227,7 +227,7 @@ test('driver: each role call gets a saveTo role-<role>-<attempt>.json in the run
   assert.equal(L.find(l => l.role === 'writer').model, ROLES.writer.model);
   assert.equal(L.find(l => l.role === 'writer').effort, 'low');
   assert.equal(L.find(l => l.role === 'extractor').model, ROLES.extractor.model);
-  assert.equal(L.find(l => l.role === 'extractor').effort, null);
+  assert.equal(L.find(l => l.role === 'extractor').effort, 'low');
 });
 
 test('driver: a failed verify leaves a kind:verify line with its error lines, per attempt', async () => {

@@ -22,9 +22,9 @@
   "router_ping_ms": { "default": 2000, "env": "BANK_ROUTER_PING_MS" },
   "curate_preflight_ms": { "default": 30000, "env": "BANK_CURATE_PREFLIGHT_TIMEOUT_MS" },
   "bg_spawn_ms": { "default": 200, "env": "BANK_BG_SPAWN_MS" },
-  "curate_extractor_ms": { "default": 300000, "env": "BANK_CURATE_EXTRACTOR_TIMEOUT_MS" },
-  "curate_writer_ms": { "default": 600000, "env": "BANK_CURATE_WRITER_TIMEOUT_MS" },
-  "curate_drafter_ms": { "default": 600000, "env": "BANK_CURATE_DRAFTER_TIMEOUT_MS" },
+  "curate_extractor_ms": { "default": 600000, "env": "BANK_CURATE_EXTRACTOR_TIMEOUT_MS" },
+  "curate_writer_ms": { "default": 900000, "env": "BANK_CURATE_WRITER_TIMEOUT_MS" },
+  "curate_drafter_ms": { "default": 900000, "env": "BANK_CURATE_DRAFTER_TIMEOUT_MS" },
   "curate_cli_ms": { "default": 300000, "env": "BANK_CURATE_CLI_TIMEOUT_MS" }
  },
  "windows": {
@@ -32,8 +32,7 @@
   "log_fresh_ms": { "default": 2700000, "env": "BANK_LOG_FRESH_MS" },
   "transcript_fresh_ms": { "default": 3600000, "env": "BANK_TRANSCRIPT_FRESH_MS" },
   "sweep_days": { "default": 7, "env": "BANK_SWEEP_DAYS" },
-  "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" },
-  "curate_daily_cents": { "default": 1000, "env": "BANK_CURATE_DAILY_CENTS" }
+  "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" }
  },
  "paths": {
   "memory_bank": { "default": "", "env": "MEMORY_BANK" },
