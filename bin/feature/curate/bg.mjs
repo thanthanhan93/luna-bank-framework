@@ -123,16 +123,17 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   }
   rmSync(skipFile, { force: true });
   let err = '', logFd = null;
+  const lock = lockToken(cacheDir); // taken by gate()
   try {
     mkdirSync(cacheDir, { recursive: true });
     logFd = openSync(join(cacheDir, BG_LOG_FILE), 'a'); // the child's stderr: a failed run leaves a trace
-    const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', g.project, ...(o.project ? ['--once'] : [])], { detached: true, stdio: ['ignore', logFd, logFd], env: { ...bgEnv(), [LOCK_ENV]: lockToken(cacheDir) || '' } });
+    const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', g.project, ...(o.project ? ['--once'] : [])], { detached: true, stdio: ['ignore', logFd, logFd], env: { ...bgEnv(), [LOCK_ENV]: lock || '' } });
     const e = await spawned(c);
     if (e) err = e.message;
     c.unref();
   } catch (e) { err = e.message; } finally { if (logFd !== null) closeSync(logFd); }
   if (err) {
-    releaseLock(cacheDir);
+    releaseLock(cacheDir, lock);
     if (!quiet) console.error(`bank: curate-bg: ${err}`);
     return quiet ? 0 : 1;
   }

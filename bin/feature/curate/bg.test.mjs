@@ -201,7 +201,7 @@ const mkready = (id, project, state = 'ready', files = ['a.md']) => {
 const { releaseLock } = await import('../../infra/lock.mjs');
 const chainFx = (outcomes, picks) => {
   reset(); const ran = [];
-  const driver = async ({ project }) => { releaseLock(cache); /* the real runDriver releases the lock in its finally */ ran.push(project); const o = outcomes.shift() ?? 'ready'; if (o === 'ready') mkready(`r${ran.length}`, project); else if (o === 'failed') mkready(`r${ran.length}`, project, 'failed'); return o === 'failed' ? 1 : 0; };
+  const driver = async ({ project }) => { releaseLock(cache, lockToken(cache)); /* the real runDriver releases the lock in its finally */ ran.push(project); const o = outcomes.shift() ?? 'ready'; if (o === 'ready') mkready(`r${ran.length}`, project); else if (o === 'failed') mkready(`r${ran.length}`, project, 'failed'); return o === 'failed' ? 1 : 0; };
   const gateImpl = async ({ cacheDir }) => { const p = picks.shift(); if (!p) return { ok: false, reason: 'below-threshold' }; return takeLock(cacheDir) ? { ok: true, project: p } : { ok: false, reason: 'locked' }; };
   return { ran, driver, gateImpl };
 };
@@ -228,9 +228,9 @@ test('chain: the lock is taken again between runs (second takeLock true after re
   reset(); const { releaseLock } = await import('../../infra/lock.mjs');
   assert.equal(takeLock(cache), true);
   assert.equal(takeLock(cache), false);
-  releaseLock(cache);
+  releaseLock(cache, lockToken(cache));
   assert.equal(takeLock(cache), true);
-  releaseLock(cache);
+  releaseLock(cache, lockToken(cache));
 });
 
 test('chain with the real gate: stops when a ready run exists; a cooling project is skipped; hyphenated names run', async () => {
@@ -239,7 +239,7 @@ test('chain with the real gate: stops when a ready run exists; a cooling project
   mkready('old', 'b-2', 'failed'); // b-2 in cooldown
   assert.ok(takeLock(cache));
   const ran = [];
-  const driver = async ({ project }) => { releaseLock(cache); ran.push(project); mkready(`r${ran.length}`, project, 'ready', readdirSync(join(bank, 'work', project, 'log'))); return 0; }; // a real run holds the logs it curates
+  const driver = async ({ project }) => { releaseLock(cache, lockToken(cache)); ran.push(project); mkready(`r${ran.length}`, project, 'ready', readdirSync(join(bank, 'work', project, 'log'))); return 0; }; // a real run holds the logs it curates
   const gateImpl = o => gate({ ...o, which: () => true, env, ping: async () => true });
   await runChain({ project: 'a-1', cacheDir: cache, run: driver, gateImpl });
   assert.deepEqual(ran, ['a-1']); // stops after 1st run leaves a ready run; later qualifying projects wait
@@ -291,7 +291,7 @@ test('curateBg --bg-run --once: only the explicit project runs although others q
   const f = chainFx([], ['bb', 'cc']); // resets the cache
   assert.ok(takeLock(cache)); process.env.BANK_BG_LOCK = lockToken(cache);
   const ran = [];
-  const driver = async ({ project }) => { releaseLock(cache); ran.push(project); mkready(`r${ran.length}`, project); return 0; };
+  const driver = async ({ project }) => { releaseLock(cache, lockToken(cache)); ran.push(project); mkready(`r${ran.length}`, project); return 0; };
   try { assert.equal(await curateBg(['--bg-run', '--project', 'aa', '--once'], { driver, gateImpl: f.gateImpl }), 0); } finally { delete process.env.BANK_BG_LOCK; delete process.env.BANK_BG; }
   assert.deepEqual(ran, ['aa']);
 });

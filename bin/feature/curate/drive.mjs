@@ -6,7 +6,7 @@ import { BANK, ROOT } from '../../infra/roots.mjs';
 import { project as cwdProject } from '../../infra/git.mjs';
 import { dirs } from '../../infra/fs.mjs';
 import { cfg } from '../../infra/config.mjs';
-import { takeLock, releaseLock, lockPid } from '../../infra/lock.mjs';
+import { takeLock, releaseLock, lockPid, lockToken } from '../../infra/lock.mjs';
 import { curateDir, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { rolesLogFile } from '../../entity/run.mjs';
 import { logs } from '../../entity/log-list.mjs';
@@ -109,7 +109,7 @@ export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cac
     console.log('locked');
     return 1;
   }
-  releaseLock(cacheDir);
+  releaseLock(cacheDir, lockToken(cacheDir)); // just taken above
   const before = new Set(open.map(r => r.run));
   let st;
   const t0 = Date.now();
@@ -132,11 +132,11 @@ export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cac
     const log = join(cacheDir, BG_LOG_FILE);
     if (!(st.pid > 0)) { console.error(`bank: curate drive: no run created within ${startMs} ms; driver pid unknown, not stopped; see ${log}`); return 1; }
     if (!(await stopChild(st, killImpl, killGraceMs))) { console.error(`bank: curate drive: no run created within ${startMs} ms; driver pid ${st.pid} still running after SIGKILL; see ${log}`); return 1; }
-    if (lockPid(cacheDir) === st.pid) releaseLock(cacheDir);
+    if (lockPid(cacheDir) === st.pid) releaseLock(cacheDir, lockToken(cacheDir));
     console.error(`bank: curate drive: no run created within ${startMs} ms; driver stopped; see ${log}`);
     return 1;
   }
-  releaseLock(cacheDir);
+  releaseLock(cacheDir, lockToken(cacheDir)); // taken at the st.exit check above
   if (resume && (readStatus(join(cacheDir, resume))?.at ?? 0) >= t0) return await status(resume, false, { cacheDir });
   const why = `driver exited ${st.exit} before creating a run`;
   console.error(`bank: curate drive: ${why}; see ${join(cacheDir, BG_LOG_FILE)}`);

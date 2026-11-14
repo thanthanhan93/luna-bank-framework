@@ -27,4 +27,5 @@ export function lockToken(dir) {
 export function lockPid(dir) {
   try { const n = Number(readFileSync(join(dir, 'bg.lock', 'pid'), 'utf8')); return Number.isInteger(n) && n > 0 ? n : null; } catch { return null; }
 }
-export function releaseLock(dir) { rmSync(join(dir, 'bg.lock'), { recursive: true, force: true }); }
+// Removes the lock only while `token` (the owner token read after takeLock) is still the lock's owner: a driver whose lock was reclaimed as stale and retaken never removes the new owner's lock.
+export function releaseLock(dir, token) { if (token && lockToken(dir) === token) rmSync(join(dir, 'bg.lock'), { recursive: true, force: true }); }
