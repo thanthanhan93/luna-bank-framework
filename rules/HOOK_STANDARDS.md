@@ -2,7 +2,7 @@
 Reviewers and implementers check hook and adapter changes against this file.
 
 ## Rules
-1. Boundary: behaviour lives in `bin/`; an adapter only maps the host event to a `bank.mjs` call and the reply back, and never imports `bin/`. The canonical payload and reply are Claude Code hook JSON (`docs/spec/memory/guards.md` "Registration and cross-CLI").
+1. Boundary: behaviour lives in `bin/`; an adapter only maps the host event to a `bank.mjs` call and the reply back, and never imports `bin/`. The canonical payload and reply are Claude Code hook JSON (`docs/spec/memory/guards.md` "Terms" Canonical event and "4. Reply").
 2. Guard first: when a declared guard can deliver the behaviour, use a guard, not a new hook; one declaration runs on all three CLIs with no harness edit.
 3. Matrix: before wiring a moment and effect, read its cell in the CLI matrix; a cell the matrix leaves open (SessionStart and SessionEnd have no rows) is settled by a live probe first.
 4. Parity: a new or changed hook is wired on all three CLIs, or its parity cell says `gap` or `n/a` with the reason; the hook decides whether it runs for subagent or child sessions, and the cell records it.

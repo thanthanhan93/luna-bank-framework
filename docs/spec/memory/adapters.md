@@ -1,49 +1,326 @@
 # Memory: adapters
 
-CLI specifics live in adapters; the logic is in one CLI-neutral script. Any CLI that can run a script at session start can use the bank.
+## Purpose
 
-## Script
+The adapters serve the goal in `docs/goals.md` section "bank-memory", mainly "Every platform", "Lean context" and "Used": they bring the bank into each session on Claude Code, opencode and pi, and record each session for curate.
 
-One CLI, `$BANK_FRAMEWORK/bin/bank.mjs`, dispatching to modules in `bin/`. Budgets are constants in `bin/feature/context.mjs` and `bin/feature/check.mjs`; tunable thresholds, timeouts, windows and default paths live in `config/defaults.json` (overridable by env; no user config file).
-Reads data from the bank: `$MEMORY_BANK`, else `~/.config/luna-bank/bank` (symlink made by `bank setup`), else `~/bank`.
-Code lives at `$BANK_FRAMEWORK`, else `~/.config/luna-bank/framework` (symlink).
-`bank setup [--dry]` creates the bank skeleton, these links, `~/.local/bin/bank`, skill/rules links, downloads declared upstream dependency skills (`9router-web-search`, `9router-web-fetch`) into `skillsHome()` (`~/.claude/skills` or `$CLAUDE_CONFIG_DIR/skills`) with atomic validation and offline fallback warning, installs the plugin via `claude plugin` (updates it when already installed: marketplace update + plugin update) and, when `~/.config/opencode` exists, the opencode links.
-Setup's link step never overwrites symlinks.
-After a successful download, a symlink or directory at either dependency skill path is replaced by the upstream copy and reported as `overwritten`, while a regular file is left untouched and reported as a conflict.
-Setup exits 1 on conflict or failed `check`.
+## Terms
 
-| Subcommand | Does | Exit |
+- **CLI**: one of Claude Code, opencode, pi.
+- **Adapter**: the per-CLI wiring that maps a host event to one bank command and maps the reply back.
+  Claude Code: plugin hooks in `hooks/hooks.json`.
+  opencode: plugin `adapters/opencode/bank.js` (in-process, `setup(ctx)`).
+  pi: extension `adapters/pi/bank.ts` (in-process, `pi.on(event)`).
+- **Bank command**: `node bin/bank.mjs <command>`, one process per call; an adapter never imports `bin/` (`rules/HOOK_STANDARDS.md` rule 1).
+  Payload and reply are Claude Code hook JSON; opencode and pi adapters translate.
+- **Main session** and **child session**: a child is a Claude Code subagent (Agent tool, `SubagentStart`); an opencode session with `parentID` or in a process with `BANK_DISPATCH=1` (`adapters/opencode/bank.js:27,70`); a pi process with `--pstack-depth` >= 1 in argv (`adapters/pi/bank.ts:144-155`).
+  A dispatched opencode session with no `parentID` is a **top-level worker**: treated as a child, and its guard payloads carry `top_level_worker: true` (`bank.js:70,75`).
+- **Main inject**: the outputs of `context glossary`, `context protocol`, `context rules`, `context skills`, `context index`, `context works`, added to a main session's context at start.
+- **Subagent inject**: the output of `context subagent --cli <cli>`: project rules (plus global rules on opencode and pi) and the project skill index, minus parts switched off by `bank context off --subagent` (`bin/feature/context.mjs:195-212`).
+  Only the Claude Code form is capped (`context.mjs:204-208`).
+- **Adapter deadline**: `timeouts.adapter_ms` in `config/defaults.json` (5000 ms, env `BANK_ADAPTER_TIMEOUT_MS`), the bound on each awaited opencode and pi call (`bank.js:13-28`, `bank.ts:18-31,113-128`).
+- **Detached spawn**: a bank command started with `detached: true`, stdio ignored, `unref()`, never awaited (`bank.js:55-57`, `bank.ts:131-140`).
+- **Fail open**: on any failure the host action proceeds unchanged and the session gets no bank context for that call.
+  The one exception is the error line `bank: context <sub> failed: <msg>`, which a `context` command prints on stdout and the adapter injects (`bin/feature/context.mjs:247`).
+- **Stub**: the file `work/<project>/log/<date>-<HHMM>-stub-<id>.md` that `log-stub` writes for a session, pointing at the session record and listing user excerpts, files and signals; its content is owned by `bin/feature/log-stub.mjs`.
+- **Closed**, **fresh**: defined in [curator](curator.md) Terms.
+- **End event**: a `hook_event_name` in `END_EVENTS`: `SessionEnd`, `pi SessionEnd`, `sweep`, `pi sweep` (`bin/feature/log-stub.mjs:28`).
+
+## Steps
+
+Every step names, per CLI, the host event and what runs, then **Input**, **Accepts**, and one failure table: Input | Rejects/failure | How (exit, message, skip) | Check owner | On failure (state left, what resumes, what the user sees).
+Citations are against `main` at the time of writing; `oc` stands for `adapters/opencode/bank.js`, `pi` for `adapters/pi/bank.ts`.
+
+Failures shared by every step:
+
+| Input | Rejects/failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| `config/defaults.json` (opencode, pi) | missing, unparsable, or no `adapter_ms` (pi: or no `warn_tokens`) | one `bank: config:` stderr line per process; every later call returns `''` and spawns nothing | adapter (`oc:13-23`, `pi:18-30`) | broken checkout; the session runs with no bank; fixed by repairing the checkout and restarting the CLI |
+| `config/defaults.json` (any CLI) | missing or unparsable when `bin/bank.mjs` starts | stderr message, exit 1 | `bin/bank.mjs:7-11`; Claude Code doc (https://code.claude.com/docs/en/hooks, opened this run): "Non-blocking error: your hook exits with any other code, or fails in some other way, such as not starting or printing invalid JSON. The action goes ahead, except for hooks whose failure blocks the action" | Claude Code shows a non-blocking hook error and goes on; opencode and pi log and return `''` |
+| awaited call (opencode, pi) | spawn error, non-zero exit, timeout at the adapter deadline | stderr `bank: <message>`, result `''` | adapter (`oc:28`, `pi:113-128`) | fail open for that call; next event calls again |
+| detached spawn | spawn throws or emits `error` | stderr `bank: <name>: <message>` | adapter (`oc:55-58,83-86,91-94,188-193`, `pi:131-140`) | job not run this time; next trigger retries |
+| hook stdout (Claude Code) | over 10,000 chars | Claude Code saves it to a file and passes a 2,000-char preview (hooks doc "JSON output") | `cap()` keeps each capped output under `OUT_MAX` 10,000 (`bin/infra/fs.mjs:29-34`) | text past the cap is cut with `[truncated to output cap]` |
+
+### 1. Install
+
+- **Run by**: the user, `bank setup [--dry]` (`bin/feature/setup.mjs`).
+- **Input**: the framework checkout, `$HOME`, `claude` on PATH, `~/.config/opencode`, `~/.pi`, `BANK_DEPENDENCY_FETCH`.
+- **Accepts**:
+  - Bank skeleton: when the bank dir is absent, `git init` with the global layer dirs and the work dir (`setup.mjs:121-129`); `~/.config/luna-bank/{framework,bank}` links and `~/.local/bin/bank` linked to `bin/bank.mjs`, with a PATH hint when `~/.local/bin` is not on PATH (`setup.mjs:130-136`).
+  - Claude Code: skills linked into `skillsHome()` (`setup.mjs:144`), curate agents into `~/.claude/agents/` (`setup.mjs:147`), `~/.claude/rules/bank` linked to `rules/global/` of the bank (`setup.mjs:148`), plugin `luna-bank` installed, or updated when listed (`setup.mjs:150-161`).
+  - opencode, only when `~/.config/opencode` exists: plugin link `plugins/memory-bank.js`, `agents/*.md` and curate agents, `commands/{handoff,log,overview,shot}.md` linked to the skills (`setup.mjs:163-173`).
+  - opencode agent files: opencode drops an agent file whose `tools:` is a list string (Claude Code style) or that has no `mode`; the shared agents carry `mode: subagent` and no `tools:` (`agents/reviewer.md:6`, `agents/thinker.md:6`, `agents/implementer.md:5`, `agents/researcher.md:5`; curate agents `agent-skills/user-invoked/curate/agents/curate-*.md:6`).
+    The fact rests on bank note `knowledge/global/opencode-v2.md:13` (probed on 2.x); no code in `bin/` or `adapters/` checks it.
+  - opencode skills: a skill with `disable-model-invocation: true` is hidden from the model and loses its `/name`, so such skills reach the user as `commands/*.md` links (bank note `knowledge/global/opencode-v2.md:32`, probed on 2.0.26).
+    The bank reads the same flag in `bin/entity/skill.mjs:114-115` to leave the skill out of the description budget (`skill.mjs:81`).
+  - pi, only when `~/.pi` exists: `~/.pi/agent/extensions/bank.ts` linked to `adapters/pi/bank.ts`, user level only (`setup.mjs:175-178`; ADR 0038).
+  - Git hooks: `post-checkout` and `post-merge` of `hooks/git/` linked into the checkout's hooks dir, `paths.git_hooks_dir` (env `BANK_GIT_HOOKS_DIR`) or the repo's own (`setup.mjs:179-184`).
+  - Dependency skills: `9router-web-search` and `9router-web-fetch` downloaded into `skillsHome()` (`setup.mjs:186-212`, list in `bin/entity/dependency-skill.mjs:5-12`).
+    Each prints `dependency skill <name>: <status>, overwritten: <bool>, source: <url>`; `overwritten` is true when the skill dir existed before the write (`bin/feature/dependency-install.mjs:40,97`).
+    `BANK_DEPENDENCY_FETCH=off` skips the section, `fail` simulates a network failure (`setup.mjs:188-204`).
+  - Final `check`: `bank check` runs when the bank exists; setup exits 1 on a conflict, a failed check or a failed dependency fetch (`setup.mjs:214-217`).
+- **Live after**: `hooks/hooks.json` reaches Claude Code through the plugin cache, so a hook change needs `bank setup` again; `agent-skills/` links are live on merge (`CLAUDE.md`).
+
+| Input | Rejects/failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| `claude` | not on PATH | prints `claude not found; run:` and the commands | `setup.mjs:159` | no plugin; Claude Code gets no hooks until the user runs them |
+| `claude plugin ...` | non-zero exit | prints `bank setup: claude <args> failed`, counts a conflict | `setup.mjs:152-157` | setup exits 1; rerun after fixing |
+| a link path | an existing entry that is not the wanted link | prints `conflict <path>`, never overwrites | `setup.mjs:113` | entry left as is; setup exits 1 |
+| a link path | a dangling link whose target is under `agent-skills/` of the framework | removed and recreated, prints `relinked <path>` (`would relink` with `--dry`) | `setup.mjs:95-98,107-111` | link repaired; not a conflict |
+| two framework skills | same name | prints `conflict`, exit 1 before any skill link | `setup.mjs:140-143` | nothing linked after the Core section; rename one skill |
+| dependency skill | an entry that is neither a dir nor a link | status `conflict`, never overwritten | `bin/feature/dependency-install.mjs:41-44` | setup exits 1 |
+| dependency skill | download fails, a valid copy exists | status `preserved` with a warning; the old copy stays | `dependency-install.mjs:100-108` | setup goes on, exit code unchanged |
+| dependency skill | download fails, no valid copy | status `failed` with the error | `dependency-install.mjs:109-118` | setup exits 1; rerun with network |
+| `bank check` | any failed check | check output | `setup.mjs:216-217` | setup exits 1 |
+| `~/.config/opencode`, `~/.pi` | absent | section skipped, no message | `setup.mjs:164,175` | that CLI has no bank until setup runs after the CLI is installed |
+
+### 2. Session start: main inject
+
+| CLI | Event | What runs |
 |---|---|---|
-| `context glossary` | prints `protocol/glossary.md` with resolved paths; prints nothing when no bank | always 0 |
-| `context protocol` | prints `protocol/protocol.md` with resolved paths; prints nothing when no bank | always 0 |
-| `context rules` | prints project rules under `# Bank rules: lessons that apply to this work; follow them` (`--global` adds `rules/global/*`); rules only | always 0; a problem becomes one printed line |
-| `context works` | prints `# Bank works: claimed item, open backlog and cleanup of this project`, then the claimed backlog item (title, `Intent:`, open todos and a pointer to its `## Notes`; Notes text not printed), the uncurated count line, other items as a list under a header (item lines by derived state, in review and in worktree first, then id; at most 30 items plus a `…N more` line), then a Cleanup block (at most 10 lines); prints nothing when no bank or no project; own cap, no shed | always 0; a problem becomes one printed line |
-| `context index` | prints `# INDEX: knowledge notes under <bank>/knowledge (search: node "<framework>/bin/bank.mjs" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "<bank>/knowledge")` (when ≥1 note) then INDEX computed from `summary:` of notes in `knowledge/global/` + `knowledge/<project>/` (skips `invalid_at`); at most 120 lines of at most 80 chars | always 0 |
-| `context skills` | prints `# SKILLS: project skills under <bank>/skills/<project> (read the SKILL.md when a trigger matches)` then one line per `skills/<project>/<name>/SKILL.md` of the current project: `- <name>: <description clipped to `SKILL_DESC_MAX` 250 chars> (<absolute path to SKILL.md>)`; skips entries without a `description`; at most 40 lines (`SKILLS_MAX`); global skills are not listed (they are linked); prints nothing when no project or no skill | always 0 |
-| `skills-sync [--hook]` | links each `skills/global/<name>` (folder with a `SKILL.md`) into the skills dir (`$CLAUDE_CONFIG_DIR/skills` when set, else `~/.claude/skills`); then, when cwd is a git checkout whose project has `skills/<project>/<name>`, links each into `<checkout>/.claude/skills/` and appends `/.claude/skills/<name>` to the checkout's `info/exclude` when absent (no project skills: no dir, no exclude entry); "ours" = a symlink whose target lies under `<bank>/skills/`; prints `created <path>`, `relinked <path>` (ours but pointing at another target, e.g. after a bank move: replaced), `conflict <path>` (an existing entry that is not ours stays untouched) or `removed <path>` (ours whose target is gone); a correct link prints nothing; with `--hook` the lines go to stderr and a checkout holding a project link also gets the `reloadSkills` JSON on stdout; EEXIST on the same target is ok (parallel sessions); `bank uninstall` removes ours in the global skills dirs only, not the per-checkout `.claude/skills` links | always 0 |
-| `log-stub` | reads a session-end hook's JSON on stdin; project from the hook's `cwd` (a removed `cwd`, e.g. a deleted worktree, resolves to its nearest existing ancestor inside a git repo; none = no stub); skips a session with no user text in its transcript (missing, empty, `/clear`); always writes and rewrites on every run `<date>-<HHMM>-stub-<id>.md` (date from the first record's timestamp), also when the session wrote a log into `work/<project>/log/` (Write/Edit or Bash redirect there, or a log changed since the session started whose first line is in one of its Write/Bash inputs; the header then reads `session wrote a log; transcript for signals only` and `stubNoise` classes it noise unless it has `signals:`); frontmatter `started:` (first record timestamp) and `closed:` (last record timestamp, set by an end event, dropped when a later run sees a newer record); fields: session id, transcript path, cwd, `branch:` (live `cwd` from git, else the transcript's last non-HEAD `gitBranch`, else `?`), `item: <id>` (the id of the open item whose `.claim` file holds that branch, absent without a claim or for branch `?` or `HEAD`; stubs written before the work layer rework carry `backlog: <title> - <Intent line>` instead, still read as a fallback); the body counts user turns and tool uses and quotes bounded excerpts, each line clipped to 160 chars and secret-redacted: user prompts (turn 1, post-interrupt and mid-session turns, capped at 8 lines: turn 1 + latest 7, a `(+k omitted)` line marks dropped middle turns), denied commands, bank writes, `files modified:` (one line per path, first-occurrence order, with `t<k>` user-turn index and `L<n>` transcript line of the first main-session Write/Edit of that path (a Bash `git add <paths>` counts as a modified file too, resolved against a leading `cd X`/`git -C X` or the record `cwd`; `-A`, `.`, `-u`, `-p` stage unnamed files and add none; dry runs (`-n`, `--dry-run`) record nothing; a path token the shell would expand (contains `$`, a backtick, `*`, `?`, `[`, or starts with `~`) is skipped; only paths are kept, never the command), else `- <path> (sub)`; a main-session entry wins over a `(sub)` entry for the same path; replaces "one entry per Write/Edit" of `docs/proposals/2026-10-31-episodic-auto-capture.md:33`) and `files read:` (Read paths, at most 15), the two files sections sharing one 4 KB cap (modified first, `(+k omitted)` marks the dropped middle); there is no assistant text in the stub; the write goes through a temp file and `rename`; a rewrite keeps the stub's `curated:` marker only while the content below the frontmatter is unchanged; at `SessionEnd` (Claude, for any `reason`), sets frontmatter `closed: <last record timestamp>` on every log this session wrote with a Write/Edit tool call (logs written only via Bash or matched by heading are not closed: parallel sessions share the dir) and on its stub (a killed process sets nothing; `PreCompact` does not set `closed`); at `SessionEnd` (Claude) and on every run (opencode) it also counts tool errors from the transcript (any `is_error` result except classifier outage, denials [classifier deny, hook block, user reject] / `permission.rejected`, `aborted`, Bash exit 1) and, at ≥1 error, writes a `signals:` section into the stub with `- tool errors: <n>` and up to 3 distinct first error lines, 160 chars each, redacted; constant `ERROR_AT` in `bin/feature/log-stub.mjs`; `files modified:`, `files read:` and `item:` are never signals and never lift a stub out of noise; reads Claude Code JSONL, pi session JSONL or opencode export (`opencode session export <id>` via temp file); does nothing if `$MEMORY_BANK` is missing | always 0 |
-| `log-sweep [--bg]` | records sessions whose end hook never ran, by replaying them through the `log-stub` writer as the source's sweep event (`sweep`, `pi sweep`), which is an end event: it sets `closed:` to the last record timestamp, closes logs written with Write/Edit and writes `signals:` like `SessionEnd`; sources: Claude Code and pi transcripts (each source's `list(sinceMs)`); opencode is not swept (its source has no `list()`: no-op until it has one); eligible: transcript modified in the last 7 days (`SWEEP_DAYS`), idle for at least 60 minutes (`TRANSCRIPT_FRESH`, by file mtime only), and either no stub for its session id or a stub whose `closed:` is more than 5 s (`CLOSED_TOLERANCE`) before the last transcript record timestamp (never mtime: real transcripts end with timestamp-less lines); at most 20 sessions per run (`SWEEP_CAP`), oldest first; ledger `.cache/sweep-seen` (bank root) lists sessions that yielded no stub (`session id` + transcript mtime, newest 2000 kept) and are skipped until the transcript mtime changes; lock `.cache/sweep.lock` taken with an exclusive create, a lock older than 10 minutes is replaced, a held lock makes the run exit at once without writing; `--bg` spawns the sweep detached and returns at once; no stdout; trigger: `SessionStart` hook, opencode plugin `setup`, pi `session_start`; known risks, not fixed: a sweep outliving the 10-minute lock, a transient `logStub` failure entering the ledger, `closed:` set early for a session idle over 60 minutes that later resumes (the next sweep reopens it) | always 0 |
-| `log-close <file>` | adds or updates frontmatter `closed: <ISO timestamp>` on `<file>` so curate prep can take it at once; idempotent | always 0 |
-| `context-check` | reads hook JSON on stdin (Claude UserPromptSubmit/Stop transcript tail, or `tokens` from opencode); a `compact_boundary` line ends the tail scan, its `postTokens` count; warns when tokens reach `context.warn_tokens` (default 185000, env `BANK_CTX_WARN_TOKENS`) (Stop: once per session in hook loop, PreCompact resets it; message is "Context <k>k tokens. Write bank log, then ask user to run /handoff and /clear."; opencode prefixes `context-check: `); output in `hookSpecificOutput.additionalContext`; on PreCompact, plain stdout tells the compaction summary to leave out that warning and its /handoff, /clear advice (stale after compaction) | always 0 |
-| `git-guard` | reads a PreToolUse hook JSON on stdin for Bash commands; denies `git push` on branches whose PR is already MERGED (gh pr view) and `git checkout`/`switch` to another branch in the main checkout (keeps it on its branch; parallel sessions share it); on `git worktree add -b <branch>` with no linked item, adds a reminder (not a deny) via `additionalContext`; wording at `bin/feature/git-guard.mjs:67`; blocks via `hookSpecificOutput.permissionDecision = 'deny'` | always 0 |
-| `guard run <moment> --cli <cli>` | reads hook JSON on stdin; runs the declared guards for the moment (`docs/spec/memory/guards.md`); prints the reply JSON (canonical Claude Code hook output); fails open | always 0 |
-| `check` | lint: line limits (INDEX 120; trimming is the user's job), required frontmatter, lesson `source` rules, each CC-hook `context` output (`rules`, `works`, `index`, `skills`) under 10,000 chars (warn at 9,000), four warns, none fails (`rules/global`, `rules/<project>` and learned-skill descriptions at 10000 chars; rules + index + skills total at 20000, works excluded), one `size <scope>:` info line per checked scope (context rules chars, works chars, index chars and lines, skills chars, total rules + index + skills; info never fails), skills: frontmatter lint per `skills/<scope>/<name>/SKILL.md` (`name` = folder, `description` at most `SKILL_DESC_MAX` 250 chars, `source` not a URL, `created`), warns when the sum of `description` lengths of every entry in the Claude Code skills dir passes Claude Code's skill-listing budget for the default context window (remedies named: `skillListingBudgetFraction`, `skillOverrides`), warns when a learned skill name equals one in `~/.agents/skills/` or `agent-skills/`; likely secrets in any bank `.md`, `skills/` included (prints `file:line` and pattern, never the value); scopes to the cwd repo's project + global (all scopes when cwd is not a git repo; secrets always bank-wide) | non-zero on any failure; the four size warns never fail |
-| `curate prep` | pairs uncurated logs and stubs into units, skips fresh logs (<45m) and live transcripts (<1h) into summary counts (not a log or stub with `closed` and mtime within 5s of it), lists stubs without signals (no-log stubs with one user turn and no tool use, and log-paired stubs) as noise, writes the run dir `.cache/curate/<run>/`, makes no commit and deletes nothing; `--all` discovers repo roots across projects | 0 on success; 2 on bad args |
-| `sync [--msg <file>] [--bg]` | `git add -A` on the whole bank; possible-secret files held back (unstaged) and named; commits `--msg` file content or `bank: <project> <YYYY-MM-DD>` when anything staged; then fetch, rebase `--autostash`, push; skips cleanly if no remote; aborts on rebase conflict or untracked files the rebase would overwrite; on autostash conflict keeps the stash and names its SHA, not pushed; `--bg` spawns detached and returns at once | 0 on success and on every runtime failure (one stderr line); 1 only for not-a-repo, detached HEAD, unreadable `--msg` |
+| Claude Code | `SessionStart` matcher `startup\|clear\|compact` | `context glossary`, `context protocol`, `context index` (`hooks/hooks.json:4-20`) |
+| Claude Code | `SessionStart` matcher `startup\|resume\|clear\|compact` | `context rules`, `context works`, `context skills` (`hooks.json:21-37`) |
+| opencode | `session.hook('context')`, first call per session | the six outputs in order glossary, protocol, `rules --global`, skills, index, works, run in parallel, joined, cached per session, pushed to `e.system` on every call (`oc:76-104`) |
+| pi | `before_agent_start`, first run per session | the same six, cached per session, appended to the returned `systemPrompt` on every run (`pi:169-185`) |
 
-`ponytail:` char and line budgets are constants; tunable thresholds, timeouts, windows and paths are in `config/defaults.json` (env-overridable).
+- **Input**: cwd of the session (opencode: the session's directory from `session.get`, `oc:64-73`; pi and Claude Code: the process cwd), the bank, the context switch file.
+- **Accepts**:
+  - Each output is one bounded block; what each prints and its bound:
 
-## Notice lines
-`context works` (`worksOutput()` in `bin/feature/context.mjs`) adds at most one background-curate line, read from files only (no spawn, no network; any error drops it).
-Ready wins over failed wins over skipped.
-- `curate run <id> ready (<age>) - run /curate review - background curate paused`: one ready run.
-- `<N> curate runs ready (projects <a>, <b>) - run /curate review - background curate paused`: 2 or more ready runs.
-- Any ready run pauses background curate (the start gate refuses `unreviewed`), so every ready line ends with ` - background curate paused`.
-- `bg curate failed: <step> (<age> ago)`
-- `bg curate skipped: <reason> (<age> ago)`: only when no ready run exists and `bg-skip.json` is younger than 24 h.
-- Every line shows in every session (a non-git cwd too: only the global tiers apply), whatever project the run or skip belongs to; a line of another project ends with ` (project <p>)`. `/curate review` takes the ready run from any session.
+| Command | Prints | Bound |
+|---|---|---|
+| `context glossary` | `protocol/glossary.md` with resolved paths | `cap()` |
+| `context protocol` | `protocol/protocol.md` with resolved paths | `cap()` |
+| `context rules` | `# Bank rules: ...` then project rule bodies; `--global` adds `rules/global/*` first | `cap()` without `--global`; `--global` uncapped (`context.mjs:241`) |
+| `context skills` | `# SKILLS: ...` then one line per project skill (`SKILL_DESC_MAX` 250 chars per description) | `SKILLS_MAX` 40 lines and under 9,000 chars (`context.mjs:153-169`) |
+| `context index` | `# INDEX: ...` then notes of `knowledge/global/` and `knowledge/<project>/` | `INDEX_MAX` 120 lines; over it, one line per scope (`context.mjs:142-150`) |
+| `context works` | `# Bank works: ...`: claimed item, uncurated count, one curate notice line (ready over failed over skipped), backlog list, cleanup block | `BACKLOG_MAX` 30 items, `CLEANUP_MAX` 10 lines, then `cap()` (`context.mjs:100-127`) |
+
+  - The curate notice line of `context works` (`context.mjs:64-78`), one line, first match wins:
+    - `curate run <id> ready (<age>)` followed by ` - run /curate review - background curate paused` (`READY_NOTICE_TAIL`, `bin/entity/run-state.mjs:71`); with two or more ready runs, `<n> curate runs ready (projects <list>)` and the same tail.
+    - `bg curate failed: <step> (<age> ago)`.
+    - `bg curate skipped: <reason> (<age> ago)`, shown only within 24 h of the skip (`SKIP_NOTICE_MS`, `context.mjs:64`).
+    - A run or skip of another project adds the suffix ` (project <p>)` (`context.mjs:72`); `<age>` is minutes under 1 h, hours under 1 day, else days (`context.mjs:66`).
+  - Claude Code loads `rules/global/*` natively through `~/.claude/rules/bank`, so its `context rules` prints project rules only; opencode and pi pass `--global` (`oc:99`, `pi:178`).
+  - `resume` re-runs only rules, works and skills on Claude Code (`hooks.json:5,22`).
+  - The `fork` source (a session started with `--fork-session`, hooks doc "SessionStart") matches no entry, so it runs none of steps 2 and 3 (`hooks.json:5,22,39`; Open AD10).
+  - opencode and pi drop empty outputs and any output starting with `bank: no bank at ` (`oc:101`, `pi:180`).
+  - A child session gets the subagent inject instead (step 4); opencode and pi run it here in place of the six (`oc:99`, `pi:176-178`).
+
+| Input | Rejects/failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| bank dir | missing | `context rules` prints the `NO_BANK` line, exit 0; glossary, protocol, works print nothing (`context.mjs:236-237`); index and skills print nothing | `bin/feature/context.mjs:236-237` | Claude Code: the `NO_BANK` line reaches the model (Open AD7); opencode and pi: filtered, nothing injected |
+| a layer switched off | `bank context off <name>` | prints nothing, exit 0 | `context.mjs:235` | applies at the next session start, `/clear` or `/compact` |
+| unknown subcommand | not a context layer | usage on stderr, exit 0 | `context.mjs:231-233` | nothing injected |
+| any error while building | exception | one line `bank: context <sub> failed: <msg>` on stdout, exit 0 | `context.mjs:247` | that line is injected in place of the block: the one case where fail open still adds text |
+| opencode session lookup | `session.get` throws or has no directory | stderr `bank: session dir:`; uses `ctx.location.directory` or `process.cwd()`, treats the session as main, does not cache | `oc:64-73,102` | the next `context` call looks up again and recomputes |
+| Claude Code session source `fork` | no `SessionStart` matcher lists it | no hook runs | `hooks.json:5,22,39` | the forked session gets no main inject and no background job (Open AD10) |
+| pi cache | none: computed on the first run, kept for the session | `session_start` clears it (`pi:163`) | adapter | a new session recomputes; compaction does not (Open AD5) |
+
+- **Not checked**: the total size of the main inject at load time; `bank check` warns only (Interfaces).
+
+### 3. Session start: background jobs
+
+| CLI | Event | What runs |
+|---|---|---|
+| Claude Code | `SessionStart` all four matchers | `skills-sync --hook` (a plain hook command, not `async`: Claude Code waits for it, `hooks.json:43`); `log-sweep --bg`, `backlog sync --bg`, `curate-bg --quiet \|\| true` (`hooks.json:38-57`) |
+| opencode | plugin `setup` | `log-sweep --bg` (`oc:54-58`) |
+| opencode | first `context` call, once the session lookup succeeded | `backlog sync --bg` in the session dir (`oc:82-86`); `curate-bg --quiet` once per main session id (`oc:88-95`); `skills-sync` main session only, awaited, output discarded (`oc:98-100`); the others are detached |
+| pi | `session_start` | `backlog sync --bg`; main session only: `log-sweep --bg`, `curate-bg --quiet` (`pi:162-167`) |
+| pi | `resources_discover` | returns `skillPaths`: `<checkout>/agent-skills`, `skillsHome()`, `<bank>/skills/global` when it exists; no `skills-sync` (`pi:278-282`) |
+
+- **Input**: cwd, the bank, the skills dirs.
+- **Accepts**:
+  - `skills-sync --hook` links each `skills/global/<name>` into the skills dir and, in a git checkout of a project with `skills/<project>/`, into `<checkout>/.claude/skills/` with a `info/exclude` line per name; it prints `created`, `relinked`, `conflict`, `removed` lines on stderr and, when the checkout holds a project link, `{"hookSpecificOutput":{"hookEventName":"SessionStart","reloadSkills":true}}` on stdout (`bin/cmd/skills-sync.mjs:10-19`, `bin/feature/skills-sync.mjs:14-78`).
+    `reloadSkills` makes Claude Code re-scan skills after the SessionStart hooks (hooks doc "SessionStart" output).
+  - `log-sweep --bg` re-spawns itself detached and returns at once; the sweep replays idle Claude Code and pi sessions whose end hook never ran through the stub writer as an end event (`bin/cmd/log-sweep.mjs:10-19`, `bin/feature/log-sweep.mjs:88-116`).
+  - The sweep picks a session when all hold (`bin/feature/log-sweep.mjs:16-19,98-103`):
+    - Its transcript has been idle longer than `windows.transcript_fresh_ms` (1 h; the file mtime serves only this gate).
+    - It is not in the seen ledger `.cache/sweep-seen` at its current mtime.
+    - It has no stub yet, or its stub's `closed:` plus 5 s (`CLOSED_TOLERANCE`, `bin/entity/log-list.mjs:15`) is before the last transcript record timestamp, so a resumed session is reopened.
+    - Its transcript changed within `windows.sweep_days` (7); at most `windows.sweep_cap_sessions` (20) per run, oldest first.
+    - A session that yields no record goes into the seen ledger by mtime (`log-sweep.mjs:104-112`).
+    - The sources are fixed to Claude Code and pi (`log-sweep.mjs:91`).
+  - `curate-bg --quiet` is specified in [curator](curator.md) step 1.
+  - `backlog sync --bg` is specified in [README](README.md).
+
+| Input | Rejects/failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| a skills link | entry exists and is not ours | `conflict <path>` on stderr; entry untouched | `skills-sync.mjs:29,34` | the bank skill is not linked; user sees the line only in the hook log |
+| a link of ours | target gone | link removed, `removed <path>` | `skills-sync.mjs:17-20` | none |
+| any error in a scope | exception | swallowed; exit 0 | `skills-sync.mjs:35-37,76` | that scope is skipped this session |
+| sweep lock | held, younger than `timeouts.sweep_lock_stale_ms` (600 s) | sweep exits without writing | `log-sweep.mjs:75-86` | next session start sweeps |
+| sweep error | exception | stderr `bank: log-sweep:`, exit 0 | `bin/cmd/log-sweep.mjs:18` | next session start sweeps |
+| opencode sessions | no `list()` in `bin/source/opencode.mjs` | never swept | source module | an opencode session without end stays unclosed (Open AD2) |
+| opencode lookup failed | session dir unknown | `backlog sync` and `curate-bg` not spawned this call | `oc:82,88` | spawned on the first later call whose lookup succeeds; `curate-bg` at most once per session id (`oc:62,88-89`) |
+
+### 4. Subagent start
+
+| CLI | Event | What runs |
+|---|---|---|
+| Claude Code | `SubagentStart` | `context subagent --cli claude` (timeout 10 s), then `guard run subagent-start --cli claude` (timeout 5 s) (`hooks.json:94-113`) |
+| opencode | first `context` call of a child session | `context subagent --cli opencode` in place of the six (`oc:99`); `guard run subagent-start --cli opencode` once per child `sessionID`, context pushed to `e.system` (`oc:108-116`) |
+| pi | `before_agent_start` in a child process | `context subagent --cli pi` in place of the six (`pi:176-178`); no subagent-start guard |
+
+- **Input**: cwd, the subagent switch set, the guard payload (step 5 shape) with `agent_id` and `agent_type` on opencode.
+- **Accepts**:
+  - Claude Code: project rules and skills as `hookSpecificOutput.additionalContext` JSON; global rules reach the subagent through `~/.claude/rules/bank`.
+  - opencode and pi: plain text, rules with global.
+  - Works, glossary, protocol and index never go to a child (`context.mjs:179,195-212`).
+- **Guards**: behaviour per moment is in [guards](guards.md) "Moments"; this spec owns only where the call is wired.
+
+| Input | Rejects/failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| `--cli` | missing or not in `CLIS` | usage on stderr, exit 0 | `context.mjs:197` | no inject |
+| bank | missing | nothing printed, exit 0 | `context.mjs:198` | no inject |
+| text | Claude Code text at or over `OUT_MAX` | drops skills, then caps rules; one stderr warning | `context.mjs:204-208` | subagent gets rules only |
+| any error | exception | Claude Code: stderr only (stdout stays empty or JSON); opencode, pi: one stdout line | `context.mjs:210` | no inject on Claude Code; the error line on opencode and pi |
+| pi child marker | pi gives a child no marker other than pstack's `--pstack-depth` | a child started another way runs as a main session | `pi:144-155` | it gets the main inject, writes stubs and starts background jobs |
+
+### 5. Prompt submit
+
+| CLI | Event | What runs |
+|---|---|---|
+| Claude Code | `UserPromptSubmit` | `context-check`; `guard run prompt-submit --cli claude` (timeout 5 s) (`hooks.json:114-132`) |
+| opencode | `session.hook('prompt')` | `guard run prompt-submit --cli opencode`; block throws, inject appends to `e.prompt.text` (`oc:120-132`) |
+| pi | `input`, source `interactive` or `rpc` only | `guard run prompt-submit --cli pi`; block notifies the user and returns `{action:'handled'}`, inject returns `transform` (`pi:247-258`; pi `types.d.ts:917,922`) |
+
+- **Input**: hook JSON with `session_id`, `cwd`, `prompt`; Claude Code adds `transcript_path`.
+- **Accepts**: `context-check` on `UserPromptSubmit` counts user turns per session and, every `context.turn_nudge_turns` (10) turns with no work log written since session start, adds a log nudge; it also warns when the context reaches `context.warn_tokens` (step 8) (`bin/feature/context-check.mjs:14-28,42-63`).
+
+| Input | Rejects/failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| hook JSON | not JSON | `context-check` returns, no output | `context-check.mjs:31` | prompt goes on |
+| `context-check` entry | runs longer than the `UserPromptSubmit` default of 30 s (no `timeout` set at `hooks.json:117-121`) | hooks doc "Defaults: 600 for `command` ... Claude Code lowers the `command` ... default to 30 on `UserPromptSubmit`" (https://code.claude.com/docs/en/hooks, opened this run) | host | the host cancels the command; the prompt goes on |
+| prompt (opencode) | empty or not a string | handler returns | `oc:124` | prompt goes on |
+| guard reply | empty, not JSON, timeout, crash | verdict `none` | `oc:43-47,131`, `pi:78-100` | fail open, prompt goes on |
+| guard block (opencode) | reply `deny` or `block` | the adapter throws | `oc:129` | prompt dropped; what the user sees is Undocumented here, the recorded limit is in [guards](guards.md) "Recorded CLI limits" |
+| guard block (pi) | reply `deny` or `block` | `ctx.ui.notify` when `ctx.hasUI`, returns `handled` | `pi:104,254` | prompt dropped; no notice without a UI |
+| pi source `extension` | prompt from an extension | not guarded | `pi:249` | goes on unguarded |
+
+### 6. Before tool
+
+| CLI | Event | What runs |
+|---|---|---|
+| Claude Code | `PreToolUse` | matcher `Bash`: `git-guard`; matcher `Agent`: `agent-isolation`; all tools: `guard run before-tool --cli claude` (timeout 5 s); three separate entries (`hooks.json:154-182`) |
+| opencode | `tool.hook('execute.before')` | `git-guard` (bash or shell tool only) and `guard run before-tool --cli opencode` in parallel; `git-guard` deny wins; a block throws and is cached for `permission.hook('evaluate')`, which sets `effect='deny'` on the matching call (`oc:138-158,173-180`) |
+| pi | `tool_call` | `git-guard` (bash only) and `guard run before-tool --cli pi` in parallel; `git-guard` deny wins; block returns `{block:true, reason}` (`pi:288-306`) |
+
+- **Input**: hook JSON `{tool_name, tool_input, cwd}` plus `session_id` and, on an opencode child, `agent_id`, `agent_type`, `top_level_worker`.
+  Tool names are canonical: `shell` or `bash` is `Bash`, others first letter upper-cased (`oc:39`, `pi:72`); opencode input keys become snake case, pi `path` becomes `file_path` (`oc:40`, `pi:74-75`).
+- **Accepts**:
+  - `git-guard` denies `git checkout`/`switch` to another branch in the main checkout and `git push` on a branch whose PR is merged with none open; on `git worktree add -b <b>` with no claiming item it adds a reminder, not a deny; deny is `hookSpecificOutput.permissionDecision = 'deny'` (`bin/feature/git-guard.mjs:13-71`).
+  - `agent-isolation` (Claude Code only) answers `updatedInput` without `isolation` when the Agent call carries `tool_input.isolation` and names a read-only or implementer type or a brief naming `.worktrees/` (`bin/feature/agent-isolation.mjs:9-21`, `isolation` test at `:13`).
+  - A reply never says `allow` (`rules/HOOK_STANDARDS.md` rule 5).
+
+| Input | Rejects/failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| hook JSON | not JSON, not Bash, no command | `git-guard` returns, no output | `git-guard.mjs:14-15` | tool runs |
+| git or `gh` call | error or timeout | treated as unknown, no deny | `git-guard.mjs:19-22,37,49-50` | tool runs |
+| any `git-guard` error | exception | stderr `bank: git-guard:`, exit 0 | `bin/cmd/git-guard.mjs:7` | tool runs |
+| bash command (opencode, pi) | empty | handler returns, no call | `oc:142`, `pi:294` | tool runs |
+| pi session id | missing | guard dispatcher not called; `git-guard` still runs | `pi:296-298` | tool runs unless `git-guard` denies |
+| opencode throw | the `execute.before` throw may not stop the call (Undocumented) | `permission.hook('evaluate')` denies the call matching tool and resource | `oc:155,173-180` | call denied with the guard text |
+| any adapter error | exception | logged, handler returns `undefined`; pi never throws, since pi blocks a call whose `tool_call` handler throws (`/opt/homebrew/lib/node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js:340-344`, opened this run) | `oc:157`, `pi:287,305` | tool runs |
+
+### 7. After tool
+
+| CLI | Event | What runs |
+|---|---|---|
+| Claude Code | `PostToolUse` (fires after a successful call only, hooks doc event table) | `guard run after-tool --cli claude` (timeout 5 s) (`hooks.json:143-153`) |
+| opencode | `tool.hook('execute.after')` | `guard run after-tool --cli opencode`; context pushed as `{type:'text'}` to `e.result.content` (`oc:160-171`) |
+| pi | `tool_result` | `guard run after-tool --cli pi` with `tool_response`; context or block reason appended as one text block (`pi:261-273`) |
+
+- **Input**: step 6 payload; pi adds `tool_response` (`pi:268`); opencode sends none (Open AD4).
+
+| Input | Rejects/failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| failed call (opencode) | `result.metadata.exit` a nonzero number (shell tool only) | skipped | `oc:49,162` | no after-tool guard |
+| failed call (pi) | `isError` true | skipped | `pi:263` | no after-tool guard |
+| result content | not an array | skipped | `oc:162`, `pi:263` | no after-tool guard |
+| guard reply or adapter error | any | fail open, logged | `oc:170`, `pi:272` | result unchanged |
+
+### 8. Turn end: context check
+
+| CLI | Event | What runs |
+|---|---|---|
+| Claude Code | `UserPromptSubmit` and `Stop` | `context-check` reads the transcript tail (`hooks.json:114-142`) |
+| opencode | `session.step.ended`, then `session.execution.succeeded` | the first keeps tokens (input + cache read + cache write); the second runs `context-check` with `{tokens}` until a warning is stored, main session only (`oc:207-214`) |
+| pi | `agent_settled` | when `ctx.getContextUsage().tokens` reaches the threshold and no warning is stored, runs `context-check` with `{tokens}`, in a main or a child process (`pi:191-204`) |
+
+- **Input**: Claude Code: `transcript_path`, `session_id`, `stop_hook_active`; opencode and pi: `tokens`.
+- **Accepts**:
+  - Warns when tokens reach `context.warn_tokens` (185000, env `BANK_CTX_WARN_TOKENS`) with `Context <k>k tokens. Write bank log, then ask user to run /handoff and /clear.`, prefixed `context-check: ` on opencode (`context-check.mjs:45-50`).
+  - Claude Code reads the last main-chain assistant usage; a `compact_boundary` line ends the scan with its `postTokens`; usage older than the last PreCompact stamp is ignored (`context-check.mjs:53-63`).
+  - On `Stop` it warns only inside a hook loop (`stop_hook_active`) and once per session (`context-check.mjs:44`).
+  - opencode and pi store the warning and add it to the system prompt on every later call until compaction (`oc:105-106,213`, `pi:171,183,203`).
+
+| Input | Rejects/failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| hook JSON | not JSON; no tokens and no transcript or session | returns, no output | `context-check.mjs:31,44` | no warning this turn |
+| transcript | unreadable | exception caught, stderr `bank: context-check:`, exit 0 | `bin/cmd/context-check.mjs:7` | no warning this turn |
+| reply (opencode, pi) | not JSON | ignored | `oc:211`, `pi:201` | no warning; retried next turn |
+| opencode child | child session | not checked | `oc:210` | no warning |
+| pi child | child process (`--pstack-depth` >= 1) | the handler has no child check, so a child is checked and stores a warning | `pi:191-204`; compare `oc:210` (Open AD11) | the child's system prompt gets the main session's log-and-handoff warning |
+| opencode `run --standalone` | tokens kept in server memory only | lost between processes | `oc:62` | no warning across separate runs |
+
+### 9. Compact
+
+| CLI | Event | What runs |
+|---|---|---|
+| Claude Code | `PreCompact` | `log-stub` and `context-check` in one entry; `guard run pre-compact --cli claude` (timeout 5 s) (`hooks.json:71-93`); afterwards `SessionStart` matcher `compact` re-runs the main inject (step 2) |
+| opencode | `session.hook('compaction')` | clears the stored warning, tokens and cached main inject; detached `log-stub` with `opencode compaction`, main session only (`oc:195-199,183-194`) |
+| pi | `session_before_compact` and `session_compact` | each clears the stored warning and spawns detached `log-stub` with `pi compaction` (main session, session file known) (`pi:223-229`); `session_before_compact` then runs `guard run pre-compact --cli pi` and returns `{cancel:true}` on block unless `reason` is `overflow` (`pi:231-242`; pi `types.d.ts:607,1138`) |
+
+- **Input**: `{session_id, cwd, hook_event_name}` plus `transcript_path` (Claude Code, pi).
+- **Accepts**:
+  - `log-stub` at compaction writes or rewrites the stub without `closed:` (not an end event) (`log-stub.mjs:220,237`).
+  - `context-check` on `PreCompact` resets the once-per-session mark, stamps the compaction start and prints a plain-stdout note telling the summary to leave out the stale context warning (`context-check.mjs:41`); Claude Code uses `PreCompact` stdout as summary instructions (hooks doc "PreCompact").
+  - pi keeps the cached main inject across compaction (Open AD5).
+- **Guard**: opencode pre-compact is not routed (`UNROUTED`, `bin/entity/guard.mjs:11`); limits in [guards](guards.md).
+
+| Input | Rejects/failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| stub write | step 10 failure rows | as step 10 | `bin/feature/log-stub.mjs:34` | as step 10 |
+| pi session file | absent (ephemeral session) | no stub | `pi:227` | none |
+| pi handler error | exception | logged, returns `undefined` | `pi:241` | compaction goes on |
+
+### 10. Session end
+
+| CLI | Event | What runs |
+|---|---|---|
+| Claude Code | `SessionEnd` (any `reason`: `clear`, `resume`, `logout`, `prompt_input_exit`, `other`; hooks doc matcher table) | `log-stub; sync --bg` in one command, timeout 10 s (`hooks.json:60-69`) |
+| opencode | none: no session end hook is wired | detached `log-stub` with `opencode session.execution.succeeded` at every turn end, main session only (`oc:183-194,215`); no `sync` |
+| pi | `session_shutdown` (reason `quit`, `reload`, `new`, `resume`, `fork`; pi `types.d.ts:636-639`: the doc comment names "quit, reload, or session replacement"; `new`, `resume` and `fork` replace the session, `reload` does not) | detached `log-stub` with `pi SessionEnd`, then detached `sync --bg`, spawned in that order, main session with a session file only (`pi:211-217`) |
+
+- **Input**: `{session_id, cwd, hook_event_name}` plus `transcript_path` (Claude Code; pi from `ctx.sessionManager.getSessionFile()`, pi `session-manager.d.ts:247`).
+- **Accepts**:
+  - `log-stub` picks the source: pi when `hook_event_name` starts with `pi`, Claude Code when `transcript_path` is set, opencode for a `ses_` id with no transcript (`bin/source/pi.mjs:45`, `claude.mjs:64`, `opencode.mjs:36`); opencode records come from `opencode session export <id>` into a temp file (`opencode.mjs:11-17`).
+  - It writes `work/<project>/log/<date>-<HHMM>-stub-<id>.md` through a temp file and `rename` (`log-stub.mjs:240-241`); the stub content (frontmatter, user excerpts, files, signals) is owned by `bin/feature/log-stub.mjs` and read by [curator](curator.md).
+  - On an end event it sets `closed: <last record timestamp>` on the stub and on every log the session wrote with Write or Edit, and writes `signals:` at one or more tool errors (`log-stub.mjs:220-227,237`).
+  - opencode writes `signals:` on every run (`bin/source/opencode.mjs:39`, read at `log-stub.mjs:227`); its stubs and logs are closed only by `/log final` through `bank log-close <file>`.
+  - `sync --bg` re-spawns `sync` detached and returns after 50 ms (`bin/cmd/sync.mjs:11-17`); what `sync` commits and pushes is specified in [README](README.md) "Who writes what".
+
+| Input | Rejects/failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| hook JSON | not JSON | returns, no stub | `log-stub.mjs:35` | none |
+| bank | missing | returns, no stub | `log-stub.mjs:36` | none |
+| cwd | not in a project (removed cwd resolves to its nearest existing ancestor in a git repo) | returns, no stub | `log-stub.mjs:37-39,45-50` | none |
+| cwd under a temp dir while the bank is not | test or eval session | returns, no stub | `log-stub.mjs:41` | none |
+| session id | not `[\w-]{8,}` or no source applies | returns, no stub | `log-stub.mjs:212-214` | none |
+| transcript | read ok but no user text | returns, no stub | `log-stub.mjs:219` | none |
+| Claude Code transcript | unreadable | the read gives no records, so no user text | `bin/source/claude.mjs:6,60-62`, `log-stub.mjs:219` | no stub; the session is not recorded |
+| opencode export, pi transcript | unreadable, export fails | pointer-only stub (records `null`) | `bin/source/opencode.mjs:17`, `bin/source/pi.mjs:17`, `log-stub.mjs:218-219` | curate reads the pointer |
+| any `log-stub` error | exception | stderr `bank: log-stub:`, exit 0 | `bin/cmd/log-stub.mjs:7` | no stub this run; the next run or the sweep writes it |
+| Claude Code process | killed | `SessionEnd` never runs | host | the sweep closes it later (step 3) |
+| Claude Code hook | over 10 s | host cancels the command | `hooks.json:66` | `sync --bg` may not start; the next session end syncs |
+| pi session file | absent | no stub, no sync | `pi:213` | none |
+| pi process | SIGKILL | `session_shutdown` never runs | host (ADR 0038) | the sweep closes it later |
+| opencode | no end event | stub never closed by the adapter; no sync | adapter | `/log final` closes; another CLI's sync commits the bank (Open AD1) |
 
 ## Parity
+
+One row per bank command a hook or adapter calls; cells start with `done:`, `gap:` or `n/a:` (checked by `bin/map.test.mjs:557`).
 
 | Command | Claude Code | opencode | pi |
 |---|---|---|---|
@@ -65,78 +342,92 @@ Ready wins over failed wins over skipped.
 | `skills-sync` | done: SessionStart | done: context hook | n/a: pi serves skills via resources_discover |
 | `sync` | done: SessionEnd | gap: opencode does not sync | done: session_shutdown |
 
-## Claude Code
+## Invariants
 
-- Global rules load natively: `~/.claude/rules/bank` → `$MEMORY_BANK/rules/global/` (symlink; no size cap, no copy step). Verified 2026-10-16 (Claude Code CLI): plain rules load at start, no approval prompt. The docs' symlink limit applies to project `.claude/rules/`.
-- Entry skill `9router-web-tool` (`agent-skills/utility/9router-web-tool/SKILL.md`) routes search tasks to `9router-web-search` and URL extraction to `9router-web-fetch`, selecting a provider from `/v1/models/web`.
-- A `SessionStart` hook runs six `context` commands (`glossary`, `protocol`, `index` on matchers `startup`, `clear`, `compact`; `rules`, `works`, `skills` on those plus `resume`, so `resume` runs only `context rules`, `context works` and `context skills`) and, in a further entry on all four matchers, `skills-sync`, `log-sweep --bg` and `curate-bg --quiet` (background curate; `|| true`, exits 0 on every refusal), because each command's stdout has its own 10,000-char cap (`OUT_MAX`; opencode and pi print `rules --global` uncapped) (verified 2026-10-17 with two hooks of about 9.3k chars each, both arrived complete; `context protocol` added 2026-10-25 and `context glossary` 2026-10-27, not re-verified). `context glossary`, `context protocol` and `context works` have their own caps, so they no longer share `context rules`' limit. Every rule loads in full, nothing is shed; `cap()` at `OUT_MAX` applies to Claude Code hook outputs only (`rules --global` is uncapped). `context works` is bounded by constants (`BACKLOG_MAX` 30 items each with at most one `intent:` line of 100 chars, one nudge line), `check` warns at 9,000 and fails at 10,000, and `cap()` stays the last resort; the claimed backlog item (in full, done `[x]` lines dropped) and the curate nudge are always kept:
-  1. `node "$BANK_FRAMEWORK/bin/bank.mjs" context glossary`: `protocol/glossary.md` (term definitions, printed before the protocol) with resolved paths; prints nothing when no bank.
-  2. `node "$BANK_FRAMEWORK/bin/bank.mjs" context protocol`: `protocol/protocol.md` with resolved paths; prints nothing when no bank.
-  3. `node "$BANK_FRAMEWORK/bin/bank.mjs" context rules`: project rules only.
-  4. `node "$BANK_FRAMEWORK/bin/bank.mjs" context works`: claimed backlog item (done lines dropped, cut at 20 lines), the nudge, backlog list, cleanup block (own 10,000-char cap).
-  5. `node "$BANK_FRAMEWORK/bin/bank.mjs" context index`: the INDEX.
-  6. `node "$BANK_FRAMEWORK/bin/bank.mjs" context skills`: project skill index (own 10,000-char cap).
-  - Second entry: `node "$BANK_FRAMEWORK/bin/bank.mjs" skills-sync --hook`: links global learned skills into the Claude Code skills dir and, when cwd is a git checkout of a project with `skills/<project>/`, links those into `<checkout>/.claude/skills/` (per-checkout, git-excluded per name); its `created`/`relinked`/`removed`/`conflict` lines go to stderr (the opencode adapter discards them); stdout carries the `reloadSkills` hook JSON when the checkout holds a project link, so Claude Code reloads skills. A new global skill needs the next session or `/reload-skills`; an edit to an existing one is live at once.
-  - Same entry, after `skills-sync`: `node "$BANK_FRAMEWORK/bin/bank.mjs" log-sweep --bg`: detached sweep of sessions whose end hook never ran (see the `log-sweep` row); prints nothing, never delays the session.
-  - Same entry, after `log-sweep --bg`: `node "$BANK_FRAMEWORK/bin/bank.mjs" backlog sync --bg`: detached sync of landed backlog items for the cwd project; no `timeout`; a missing bank exits 0 silently (fail-open like the sibling hooks); every other `backlog` verb exits 2 with `NO_BANK`.
-- `SessionEnd` hook runs `log-stub`, then `sync --bg`, in one hook command in that order, with `timeout` 10 s (`hooks/hooks.json`, independent of `timeouts.adapter_ms` because it runs two commands in one hook); `PreCompact` runs `log-stub`, then `context-check`, then `guard run pre-compact`. `log-stub` is a crash-proof pointer for the curator, not a curator run (background curate starts from `curate-bg --quiet`, see [curator](curator.md)). opencode does not sync. `SessionEnd` misses only a killed process; it sets `closed` for any `reason` (documented: clear, resume, logout, prompt_input_exit, other), a killed process sets nothing and keeps the waits.
-- `UserPromptSubmit`, `Stop` and `PreCompact` hooks run `node "$BANK_FRAMEWORK/bin/bank.mjs" context-check`; `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PreCompact` and `SubagentStart` each then run `... bank.mjs guard run <moment> --cli claude` (no `onFailure`, timeout 5 s).
-- A Claude Code subagent gets no SessionStart inject: `SubagentStart` also runs `... bank.mjs context subagent --cli claude` (timeout 10 s), so it gets project rules and skills by inject, plus the global rules through the `~/.claude/rules/bank` symlink.
-- The subagent group is switchable with `bank context off|on --subagent [rules|skills]`; works, glossary, protocol and index never go to subagents (decision: `work/luna-bank-framework/docs/2026-11-08-context-switch-subagent-report.md` `## Decision` in the bank).
-- A `PreToolUse` hook (matcher `Bash`) runs `node "$BANK_FRAMEWORK/bin/bank.mjs" git-guard`: denies `git push` if its PR is merged and denies `git checkout`/`switch` to another branch in the main checkout.
-- A `PreToolUse` hook (matcher `Agent`) runs `node "$BANK_FRAMEWORK/bin/bank.mjs" agent-isolation`: when the Agent call carries `isolation` and the spawn is one the framework runs unisolated (read-only or implementer tier, or a brief naming an item worktree), it answers `hookSpecificOutput.updatedInput` without the `isolation` field.
-- Pulling main after a PR merge is a bank guard (`guards/global/pull-main/`, effect `inject`), not a repo hook: on `gh pr merge` or `gh-axi pr merge` (claude, opencode and pi) the agent gets a nudge to fast-forward the main checkout, so the next worktree and `bank setup` start from current `main`.
-- `bank.mjs check` enforces the INDEX and backlog line limits and that each CC-hook `context` output (`protocol`, `rules`, `works`, `index`, `skills`) stays under 10,000 chars (warns at 9,000); it warns (never fails) when `rules/global`, `rules/<project>` or learned-skill descriptions pass 10,000 chars, or rules + index + skills pass 20,000; it prints one `size glossary:` and one `size protocol:` info line (checked once, scope-independent) and a `size <scope>:` info line per scope (context rules, works, index, skills, total rules + index + skills). It also lints skills frontmatter, warns when the skills-dir description total passes Claude Code's listing budget or a learned skill name collides with a system or framework skill, and scans `skills/` for secrets (see the `check` row).
-- Auto-memory is a second, CLI-specific writer. Turn it off (`autoMemoryEnabled: false` or `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`) only after the bank is live.
-- `/curate` is the standalone skill `$BANK_FRAMEWORK/agent-skills/user-invoked/curate/SKILL.md`, linked into the skills dir (`$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`) as `curate` (Claude Code; opencode also reads that dir). Not in the plugin: plugin skills are namespaced (`/luna-bank:curate`) and Claude Code-only; `agent-skills/` is outside the plugin's auto-scanned `skills/`. pi serves the same dir through the adapter's `resources_discover` `skillPaths` — no symlink (see [pi](#pi)). It runs the [curator](curator.md).
+- Every bank command a hook or adapter calls exits 0 at runtime; only a broken checkout (`config/defaults.json`) exits 1 (`bin/bank.mjs:7-11`, `rules/HOOK_STANDARDS.md` rule 6).
+- Every adapter path fails open: no bank failure blocks a prompt, tool call, compaction or session end; only a guard or `git-guard` deny reply blocks.
+- No Claude Code hook sets `onFailure: "block"` (`hooks/hooks.json`).
+- Each check that can deny runs as its own Claude Code entry or its own parallel adapter call (`HOOK_STANDARDS.md` rule 5).
+- A main session gets the main inject once per session start (Claude Code: per `SessionStart` matcher), and again after compaction on Claude Code and opencode (`hooks.json:5,22`, `oc:197`); pi keeps its cache (Open AD5).
+  A child gets the subagent inject only.
+- A child session writes no stub and starts no `curate-bg` or `log-sweep` on opencode and pi; Claude Code folds subagent records into the parent's stub (`bin/source/claude.mjs:11-13`).
+- Detached jobs never delay the session: `log-sweep`, `backlog sync`, `curate-bg`, `sync` and opencode and pi `log-stub` are spawned detached and never awaited.
+- No adapter writes bank files itself; every bank write goes through a bank command.
+- Context output is bounded per command (step 2 table) except `rules --global` and `context subagent` on opencode and pi (`bin/feature/context.mjs:201,209`, cap only at `:204-208` for Claude Code).
 
-## opencode
+## Interfaces
 
-opencode 2.0.26; facts: bank `knowledge/global/opencode-v2.md`.
+Reads from bank-memory core ([README](README.md)):
+- `rules/global/`, `rules/<project>/`, `knowledge/` INDEX, `skills/<scope>/`, `work/<project>/backlog/`, `work/<project>/log/`, `.cache/curate/` (notice line), `protocol/glossary.md`, `protocol/protocol.md`, the context switch file.
+- Bank location: `$MEMORY_BANK`, else `~/.config/luna-bank/bank` (link by `bank setup`), else `~/bank` (`bin/infra/roots.mjs:11-13`; pi mirrors it in `pi:37-40`).
 
-- Context: the `context` hook injects `context glossary` + `context protocol` + `context rules --global` + `context skills` + `context index` + `context works` (in that order) into the system prompt once per main session; a child session gets `context subagent --cli opencode` (rules incl. global, plus skills).
-- `log-stub`: runs at turn end and compaction for main sessions only (child and marked dispatched sessions are skipped); no session end, so `closed` comes from `/log final`; `signals:` comes from `opencode session export <id>` temp-file export.
-- `curate-bg --quiet`: the `context` hook miss branch spawns it detached once per main session ID, never for a marked dispatched session (`bgStarted` Set, so a failed session lookup that retries does not respawn); the gate decides whether a run starts.
-- `log-sweep --bg` and `backlog sync --bg`: plugin `setup` spawns `log-sweep --bg` detached (a no-op for opencode sessions until the opencode source has `list()`; it sweeps Claude Code and pi transcripts only); the `context` hook miss branch (once per session start, in the session dir, never awaited, only once the session lookup succeeded) also spawns `backlog sync --bg`.
-- `context-check`: last `session.step.ended` tokens, checked at turn end, warning in system prompt until compaction; lost between `opencode run --standalone` turns (per-server memory).
-- Skills and commands: global learned skills (`~/.claude/skills`) and project learned skills (`<checkout>/.claude/skills`) are read by opencode; the adapter runs `skills-sync` at session start for the session cwd (main session; output discarded, never injected). `/curate` (`~/.claude/skills/curate`) is read from the same dir. User-only skills (`/handoff`, `/log`, `/overview`) use `~/.config/opencode/commands/<name>.md` symlinks to `SKILL.md` (opencode 2.0.26 hides `disable-model-invocation` skills and has no skill slash commands).
-- Agents and auto-memory: subagents use `agents/*.md` in this repo (dual frontmatter, linked into both dirs; file done, links open). Curate agents (`curate-extractor`, `curate-writer`, `curate-drafter` in `agent-skills/user-invoked/curate/agents/`) are linked by `bank setup` into `~/.claude/agents/` and, when `~/.config/opencode` exists, `~/.config/opencode/agents/` (the plugin does not ship them; unknown agent type: run `bank setup`, restart the session). Auto-memory is off (no memory plugin in `opencode.json` `plugin`, checked 2026-10-23).
-- `git-guard`: needs opencode 2.1.0 (hook API, `shell` tool name): `ctx.tool.hook('execute.before')` on the `bash`/`shell` tool (name matched case-insensitively); pipes `{tool_name: 'Bash', tool_input: {command}, cwd}` to `bank git-guard`; a deny reply throws `Error(reason)`, which blocks the call; empty output, spawn error, timeout or bad JSON lets the tool run (fail open); before-tool has no inject channel; child sessions are guarded too.
-- `guard run`: prompt-submit uses `session.hook('prompt')` (block throws, inject appends to `e.prompt.text`); before-tool uses `tool.hook('execute.before')` (throws, with the `permission.hook('evaluate')` deny backstop); after-tool uses `tool.hook('execute.after')` and pushes `{type:'text'}` to `e.result.content` on a successful call only (a call whose `result.metadata.exit` is a nonzero number is a failure: shell probe 2026-11-07, only the shell tool carries `exit`); pre-compact is not routed (`UNROUTED` in `bin/entity/guard.mjs`); subagent-start uses the `context` hook on the first call of a child session, once per `sessionID`, pushing the message into `e.system`; limits: `guards.md` "Recorded CLI limits".
-- `turnNudge` (`bin/feature/context-check.mjs`, every 10th user turn, "write the log"): gap (Claude Code only).
+Writes to bank-memory:
+- Stubs and `closed:` on logs in `work/<project>/log/` (`log-stub`), `.cache/sweep-seen` and `.cache/sweep.lock` (`log-sweep`), a git commit and push of the bank (`sync`).
+- Links in the CLI skills dirs and `<checkout>/.claude/skills/` (`skills-sync`), and the CLI install links (`bank setup`).
 
-A child session gets `context subagent --cli opencode` (rules incl. global, plus project skills; no glossary, protocol, works, index) and keeps the subagent-start guard; decision: `~/bank/work/luna-bank-framework/docs/2026-11-08-subagent-bank-context-policy-report.md`. A session also counts as a child when the Orca dispatch marker is set in the opencode process (set with `opencode --standalone`; `adapters/opencode/bank.js` owns the marker name), so a dispatched session gets the same group, guards and skips; it leaves no stub.
+Guards ([guards](guards.md)):
+- Adapters deliver the five moments; the cell map, payload fields, reply rules and recorded CLI limits are owned by `guards.md` "Terms", "Moments" and "Recorded CLI limits".
 
-For a child session only, `execute.before` and `execute.after` send `agent_id` (the child `sessionID`) and `agent_type` (`agent` from `session.get`), so per-subagent guards work; the main session sends neither. A dispatched top-level session (`BANK_DISPATCH=1`, no `parentID`) also sends `top_level_worker: true`, so a guard on `agent_id` can tell it from a child; the event field is in `guards.md`.
+Curator ([curator](curator.md)):
+- Needs a session-start call of `curate-bg --quiet` on each CLI (step 3) and stubs with `closed:` at end events (step 10).
 
-Live opencode tests use only `-m 9router/role-fast`.
+Size checks:
+- `bank check` warns when a capped context output passes 9,000 chars and fails at 10,000; it warns when rules + index + skills pass 20,000 chars (works excluded) (`bin/feature/context.mjs:21`; owner [README](README.md) "Session start").
 
-A plugin calls the same script at session start, and `log-stub` (JSON `{session_id, cwd, hook_event_name}`) via detached spawn on compaction and on `session.execution.succeeded` (turn end; v2 has no `session.idle`), read via `ctx.event.subscribe()`. Stubs skip subagent sessions (`parentID` set) and marked sessions, write `transcript: opencode session export <id>`, and remove the stub if the export shows the agent wrote a log (unless signals keep it). Context check: the adapter keeps the last `session.step.ended` tokens (input + cache read + cache write) and, at turn end, runs `context-check` with `{tokens}`; a warning stays in the system prompt until compaction. Verified 2026-10-17 (2.0.26, threshold lowered in a copy). Shared agents: `agents/*.md` carry both formats (Claude `name`/`disallowedTools`, opencode `mode: subagent`/`permission`); opencode drops an agent whose frontmatter has `tools:` as a list string or lacks `mode` (probed 2026-10-17).
-
-## pi
-
-pi 1.4.0, npm `@earendil-works/pi-coding-agent`; ADR [0038](../../adr/0038-pi-coding-agent-adapter.md); adapter: `adapters/pi/bank.ts`.
-
-- Context: `before_agent_start` runs `context glossary`, `context protocol`, `context rules --global`, `context skills`, `context index`, `context works` on the first run per session; output is cached and appended to the returned `systemPrompt` on every run (pi resets it per run); no re-read at compaction; a pstack child (`--pstack-depth` >= 1 in argv, set by pstack) runs `context subagent --cli pi` only (rules incl. global plus project skills, minus parts switched off by `bank context off --subagent`, per `work/luna-bank-framework/docs/2026-11-08-context-switch-subagent-report.md` `## Decision`).
-- `log-stub` and `sync --bg`: `session_shutdown` spawns `log-stub` (`pi SessionEnd`: sets `closed`, misses only SIGKILL) then `sync --bg`, both detached, spawned immediately in that order; `session_before_compact` + `session_compact` each spawn `log-stub` (`pi compaction`), deduped to one stub by session id; a child session writes no stub. `signals:` reads the session JSONL directly via `ctx.sessionManager.getSessionFile()` (`bin/source/pi.mjs`), no export step.
-- `curate-bg --quiet`, `log-sweep --bg`, `backlog sync --bg`: `session_start` spawns them detached, never awaited (curate gate decides whether a run starts; `log-sweep` sweeps Claude Code and pi transcripts); a child session spawns neither `curate-bg` nor `log-sweep`.
-- `context-check`: `agent_settled` reads tokens from `ctx.getContextUsage()`; the warning rides the system prompt until compaction clears it.
-- `git-guard`: `tool_call` on bash (`event.toolName`); a deny reply maps to `{ block: true, reason }`.
-- `guard run`: prompt-submit uses `input` on interactive and rpc sources only (block tells the user and returns `{action:'handled'}`, inject returns `transform`); before-tool uses `tool_call` returning `{block, reason}` (`git-guard` deny wins); after-tool uses `tool_result` appending one text block on a successful call only (`isError` skipped); pre-compact uses `session_before_compact` returning `{cancel:true}`, not on `overflow`; subagent-start is not routed (no subagent-start guard call; a pstack child is detected by `--pstack-depth` for context only); no turn-end guard and no `ask` path (`context-check` at `agent_settled` is the only settle-time call); limits: `guards.md` "Recorded CLI limits".
-- Skills: `resources_discover` returns `skillPaths: [<checkout>/agent-skills, <skillsHome>, <bank>/skills/global]` (where `<skillsHome>` is `$CLAUDE_CONFIG_DIR/skills` or `~/.claude/skills`, including downloaded dependency skills; the bank path only when that dir exists), no symlinks, no `skills-sync`; user-only via `disable-model-invocation: true`.
-- `turnNudge` (every 10th user turn, "write the log"): gap (Claude Code only).
-- Subagents: pstack children load the bank extension, get `context subagent --cli pi`, and write no stub (`--pstack-depth` >= 1).
-
-Install: `bank setup` links `~/.pi/agent/extensions/bank.ts` → `adapters/pi/bank.ts`, user level only, gated on `~/.pi` existing (`bin/feature/setup.mjs:75-76`); a project-local `.pi/extensions/` install loads only after the project is trusted, so it would be silently inert.
-
-Limits: the main session injects the same six outputs as opencode's main session (glossary + protocol + `rules --global` + skills + index + works); a child injects `context subagent --cli pi` only; both print uncapped; the 20000 total (global + project rule bodies + index + skills, works excluded) is a warn only.
-
-Package pin: `@earendil-works/pi-coding-agent`; the npm names `pi` and `@mariozechner/pi` are unrelated packages (ADR 0038).
-
-The adapter spawns `node bin/bank.mjs` per event, never imports (process boundary); every context command self-bounds at 5 s, log-stub and `sync --bg` spawn detached and unref'd. Stub input carries `hook_event_name: 'pi SessionEnd'` or `'pi compaction'` plus the transcript path; `bin/feature/log-stub.mjs` picks the pi source (`bin/source/pi.mjs`) and its end-event set (`END_EVENTS`: `SessionEnd`, `pi SessionEnd` and each source's sweep event) treats `'pi SessionEnd'` like Claude's `SessionEnd`; `session_start` also spawns `log-sweep --bg` detached.
+CLI facts this spec relies on:
+- Claude Code: https://code.claude.com/docs/en/hooks (opened this run): `SessionStart` matchers `startup`, `resume`, `clear`, `compact`, `fork` (matcher table row: "how the session started"); output cap 10,000 chars; `SessionEnd` reasons; `reloadSkills`; `PreCompact` stdout as summary instructions; exit codes other than 0 and 2 are non-blocking (sentence quoted at the shared failure table); `PostToolUse` after success only; default command timeout 600 s, lowered to 30 s on `UserPromptSubmit` (quoted at step 5; the table row of common fields).
+- pi 1.4.0: `/opt/homebrew/lib/node_modules/@earendil-works/pi-coding-agent/dist/core/extensions/types.d.ts` (opened this run): `session_before_compact` `reason` (607), `session_shutdown` `reason` (639), `agent_settled` (802), `input` sources and results (917,922), `before_agent_start` `systemPrompt` result (1128), `cancel` (1138), `resources_discover` `skillPaths` (559), `exec` (1280).
+- opencode: event and hook names (`session.execution.succeeded`, `session.step.ended`, `execute.before`, `execute.after`, `compaction`, `evaluate`) appear in the installed 2.2.6 binary strings (checked this run); their behaviour rests on bank note `knowledge/global/harness-hook-events.md` (source: 2.1.0 binary) and adapter probes dated in `oc` comments.
 
 ## Reference
 
-- Memory docs: https://code.claude.com/docs/en/memory
-- SessionStart hook: https://code.claude.com/docs/en/hooks#sessionstart
-- Env (optional overrides): every tunable threshold, timeout, time window and default path/host/model is a key in `config/defaults.json` (full list), including `BANK_ADAPTER_TIMEOUT_MS` (overrides `timeouts.adapter_ms`, default 5000 ms, read from `config/defaults.json` by both opencode and pi adapters; if `config/defaults.json` is missing or unparsable, the adapter logs one `bank: config:` error line once per process, spawns no `bin/bank.mjs`, and never throws), `BANK_CTX_WARN_TOKENS` (overrides `context.warn_tokens`, default 185000, read by `context-check` and pi's `agent_settled` gate), `BANK_TURN_NUDGE_TURNS` (overrides `context.turn_nudge_turns`, default 10), `MEMORY_BANK` (`paths.memory_bank`, default `~/.config/luna-bank/bank`, then `~/bank`), and `BANK_DUMP_EVENTS=<dir>` (`paths.dump_events_dir`, opencode and pi adapters write every received event to `<dir>/<n>-<kind>.json` for test replay; off when unset). Shell-level override not in `config/defaults.json`: `BANK_FRAMEWORK` (default `~/.config/luna-bank/framework`).
+| Item | Value |
+|---|---|
+| Goal | `docs/goals.md` "bank-memory" ("Every platform", "Lean context", "Used") |
+| Decisions | ADR `docs/adr/0038-pi-coding-agent-adapter.md`; `docs/proposals/2026-11-11-hook-standards.md`; `docs/proposals/2026-11-10-agent-isolation-hook.md` |
+| Standards | `rules/HOOK_STANDARDS.md` |
+| Map | `docs/map.md`; `docs/overview/04-adapter-parity.html`, `13-opencode-context-load.html`, `14-claude-context-load.html` |
+| Adapter tests | `adapters/opencode/bank.test.mjs`, `adapters/pi/bank.test.mjs`, fixtures in `adapters/*/fixtures/` recorded with `BANK_DUMP_EVENTS=<dir>` |
+| Config | `config/defaults.json`: `timeouts.adapter_ms`, `context.warn_tokens`, `context.turn_nudge_turns`, `timeouts.sweep_lock_stale_ms`, `windows.sweep_days`, `windows.sweep_cap_sessions`, `timeouts.opencode_ms`, `paths.memory_bank`, `paths.dump_events_dir`; shell-level `BANK_FRAMEWORK` (default `~/.config/luna-bank/framework`) |
+| Package pin | pi: `@earendil-works/pi-coding-agent` (the npm names `pi` and `@mariozechner/pi` are unrelated, ADR 0038) |
+| Live tests | opencode with `-m 9router/role-fast` only |
+
+## Open
+
+### Code versus intent
+
+One line each: where, what the code does, what was intended, which `docs/goals.md` "bank-memory" line it works against.
+
+- AD1 `adapters/opencode/bank.js:183-199,215`, `bin/feature/log-stub.mjs:28`: opencode has no end event wired, so its stubs and logs never get `closed:` from the adapter and the bank is never synced from opencode; intent: opencode wires `location.shutdown` as its end event, sending an end event to `log-stub` and then `sync --bg`, after a live probe confirms it fires and that `opencode session export` still works there (owner, U1) (Every platform).
+- AD2 `bin/source/opencode.mjs:1-40`, `bin/feature/log-sweep.mjs:91`: the opencode source has no `list()` and the sweep's sources are hardcoded to Claude Code and pi, so `log-sweep` never records an opencode session; intent: a session whose end never ran is recorded on every CLI (Every platform).
+- AD3 `bin/feature/context-check.mjs:42`, `adapters/opencode/bank.js:211`, `adapters/pi/bank.ts:198-199`: the 10-turn log nudge runs only on `UserPromptSubmit`, so opencode (`opencode`) and pi (`pi`, called only above the token threshold) never get it; intent: the nudge holds on all three CLIs (Every platform).
+- AD4 `adapters/opencode/bank.js:167`: the opencode after-tool payload has no `tool_response`, while Claude Code and pi (`adapters/pi/bank.ts:268`) send it; no guard reads it yet (the match keys read `file_path`, `path`, `notebook_path`, `command`, `content`, `new_string`, `edits` and `prompt`, `bin/entity/guard-match.mjs:11,15,20`), so the payload differs without effect today; intent: one payload shape on every CLI so a future guard on the response behaves the same (Every platform).
+- AD5 `adapters/pi/bank.ts:159,223-229`: pi keeps the cached main inject across compaction, while Claude Code re-runs it at `compact` (`hooks/hooks.json:5,22`) and opencode drops its cache (`adapters/opencode/bank.js:197`); the claimed item and backlog stay as of session start; intent: compaction refreshes the main inject on every CLI (Every platform).
+- AD6 `adapters/pi/bank.ts:194-198`: the pi adapter compares tokens to `context.warn_tokens` itself before calling `context-check`, a second owner of that rule outside `bin/` (`rules/HOOK_STANDARDS.md` rule 1), which is also why AD3 cannot reach pi; intent: the bank command alone decides (Every platform).
+- AD7 `bin/feature/context.mjs:236`: with no bank, `context rules` prints the `NO_BANK` terminal notice on stdout, which Claude Code adds to the model context, while opencode and pi filter it (`adapters/opencode/bank.js:25,101`, `adapters/pi/bank.ts:180`); intent: no bank text reaches the model when there is no bank (Lean context, Every platform).
+- AD8 `bin/feature/context.mjs:201,209,241`, `bin/infra/fs.mjs:29`: on opencode and pi `rules --global` and `context subagent` are uncapped (only the Claude Code subagent inject is capped, `context.mjs:204-208`) and no step bounds the total main inject at load time; `bank check` only warns; intent: the context loaded at session start stays within one warning ceiling over the whole load, as decided in [README](README.md) Undecided 2 (Lean context).
+- AD9 `adapters/pi/bank.ts:211-217`, `types.d.ts:636-639`: a `reload` shutdown (the runtime restarts; `new`, `resume` and `fork` replace the session) is sent as `pi SessionEnd`, so if the session goes on it gets `closed:` early and runs `sync`; the next stub run or the sweep reopens it when a newer record exists (`bin/feature/log-stub.mjs:235-236`, `bin/feature/log-sweep.mjs:19`); intent: `closed:` marks a session that ended (Used, through curate freshness).
+- AD10 `hooks/hooks.json:5,22,39`: no `SessionStart` matcher lists the Claude Code `fork` source, which the hooks doc lists, so a forked session gets no main inject, no `skills-sync`, no `curate-bg` and no `log-sweep` until its next `startup`, `clear` or `compact`; intent: a forked session loads the bank like any main session (Every platform, Used).
+- AD11 `adapters/pi/bank.ts:191-204`, `adapters/opencode/bank.js:210`: the pi `agent_settled` handler has no child check, while opencode skips children, so a pi child stores a context warning meant for the main session and its system prompt gets it; intent: only a main session is warned (Lean context, Every platform).
+- AD12 `docs/spec/memory/README.md:56`, `bin/entity/stub.mjs:81-83,112-118`: the README Stub row lists the field names only, and `adapters.md` points to `bin/feature/log-stub.mjs` as the owner of the content (Terms, step 10), so no spec holds the format (the user excerpt count, the files caps, the signals rule); intent: the README File formats section holds the stub content format (fields, user excerpts, files sections, signals) and `adapters.md` cites it (owner, U3) (Used, Lean context).
+
+### Undocumented
+
+No doc or source opened this run settles these; each needs a live probe before it is relied on.
+
+- Whether Claude Code keeps the earlier `SessionStart` context on `resume`, where only rules, works and skills re-run.
+- Whether opencode 2.2.6 (installed) keeps the hook semantics probed on 2.0.26 and 2.1.0 (throw blocks in `execute.before`, `result.metadata.exit`, `ctx.event.subscribe()` as an async iterable).
+- Whether hooks in one Claude Code entry run in parallel (bank note `knowledge/global/claude-code-sessionstart-hooks-parallel.md` only).
+- Whether every pi child session carries `--pstack-depth` (a pstack convention, no pi doc).
+- Whether pi keeps the session id and the session file on `reload` (AD9).
+- What opencode shows the user when the `prompt` hook throws (guards.md records `UnexpectedStatus: 500`, source `docs/research/cli-effect-parity/matrix.md:38`, not opened this run), and whether a throw in `execute.before` stops the call (step 6 row).
+- Claude Code auto-compact: the smoke covers manual `/compact` only ([guards](guards.md) "Recorded CLI limits").
+
+### Undecided
+
+- U1. How should opencode sessions sync the bank and close their stubs: settled by the owner on 2026-11-14: wire opencode `location.shutdown` as the end event, sending an end event to `log-stub` and then `sync --bg`, after a live probe confirms it fires and the export works there.
+  Not `session.deleted`: its export fails (`oc:181-182`) and would leave a pointer-only stub.
+  Changes: AD1 intent updated; the probe comes first.
+- U2. Main inject ceiling: settled with bank core Undecided 2 ([README](README.md) Undecided 2).
+- U3. Stub content format: settled by the owner on 2026-11-14: the format lives in [README](README.md) "File formats".
+  Changes: new item AD12; the Stub row in README File formats holds fields, excerpts, files sections and signals, and Terms and step 10 here point to it.

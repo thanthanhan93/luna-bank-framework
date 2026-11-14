@@ -453,7 +453,7 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
 - X2 `curate/repo-grep.mjs:67-68,90-91`: a non-git repo path (stub `cwd:` of `~`) is scanned whole, up to 10 s per call, risking the 300 s step cap; intent: a non-git repo path is not scanned (Reliable).
 - X3 `bin/entity/ledger.mjs:69-73`: the ledger is rewritten whole with no temp file or lock; one bad line then fails `inputs`, `apply` declines (after bank writes, `curate/apply.mjs:414`) and `commit` for every project; intent: a ledger write is atomic and never leaves a partial or interleaved line (Reliable).
 - W3 `curate/verify.mjs:244-247`: a `user` or `commit` quote passes on shape alone, so an invented quote reaches the reviewer; intent: a `user` quote is found in the cited log and a `commit` sha exists in the cited repo (Good drafts).
-- A1 `curate/archive.mjs:132-134`: a declined draft counts as resolved, so its source is archived and the lesson is not extracted again; intent: owner decides (Undecided Q3) (Captured).
+- A1 `curate/archive.mjs:132-134`: a declined draft counts as resolved, so its source is archived and the lesson is not extracted again; intent: by design, archived after a decline, the decline lives in `curate/decisions.jsonl` (owner, Undecided Q3), not fixed (Captured).
 - G5 `bin/infra/lock.mjs:30`: `releaseLock` has no owner check, so a driver whose lock was taken over removes the new owner's lock; intent: a process releases the lock only while it owns it (Reliable).
 - G6 `bin/infra/lock.mjs:13`: a write error after `mkdir` leaves the lock dir, blocking curate for 3 h; intent: a failed lock take leaves no lock dir (Reliable).
 - K1 `bin/feature/context.mjs:226`, `curate/driver.mjs:241`: `bank context agent <role>` prints its failure on stdout and exits 0, so the driver passes the error text as the role's slice; intent: a failed slice exits non-zero and the run fails at that step (Reliable).
@@ -467,6 +467,6 @@ By design, counted as signals, not defects: orphan stub units, a session with tw
   The ledger then held 7 `timeout` failures of 12 runs, and the background extract timeouts each died at about 307 s against a configured 600 s, cause unknown.
   Reopen when a `timeout` failure repeats on the same batch after 2026-11-14.
 - Q2 (G8): settled by the owner on 2026-11-14: one batch per review cycle, by design, because only one run can be `ready` at a time.
-- Q3 (A1): when the user declines a lesson draft, does its source log stay in `log/` or is it archived by design?
-  Options: (a) archived by design (today): the decline is in `curate/decisions.jsonl`, and a later log with the same lesson is drafted again with `declined_before` (Drafting rules); (b) stays in `log/`, re-extracted and re-drafted on every run.
-  Recommendation: (a), since (b) shows the same declined draft on every run.
+- Q3 (A1): settled by the owner on 2026-11-14: the source of a declined lesson draft is archived by design.
+  The decline is in `curate/decisions.jsonl`, and a later log with the same lesson is drafted again with `declined_before` (Drafting rules).
+  Changes: A1 becomes by-design, no code change.
