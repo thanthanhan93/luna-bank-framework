@@ -137,6 +137,8 @@ export function indexRows(proj) {
 }
 export const indexOver = proj => indexRows(proj).all.length > INDEX_MAX - 1; // true: indexOutput collapses to one line per scope
 
+export const INDEX_HEADER = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
+
 export function indexOutput(proj) {
   const { groups, all: rows } = indexRows(proj);
   let all = rows;
@@ -144,8 +146,7 @@ export function indexOutput(proj) {
   if (indexOver(proj)) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
-  const head = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
-  return [head, ...all].join('\n') + '\n';
+  return [INDEX_HEADER, ...all].join('\n') + '\n';
 }
 
 // Project skills only (global skills are linked into the skills dir). Only the description is clipped; the absolute path stays whole.

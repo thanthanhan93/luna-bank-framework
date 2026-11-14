@@ -116,6 +116,8 @@ test('curate-inputs: writes index.txt, rules.json, skills.txt into the run dir',
   assert.ok(existsSync(join(dir, 'skills.txt')), 'skills.txt written');
 
   const index = readFileSync(join(dir, 'index.txt'), 'utf8');
+  assert.match(index, /search: node ".*bank\.mjs" search <terms>/);
+  assert.match(index, /rg -i <terms> ".*\/knowledge"/);
   assert.ok(index.includes('## p') && index.includes('## global'), 'index covers project + global');
   assert.ok(index.includes('- note-one: note one summary'), index);
   assert.ok(index.includes('- g-note: global note summary'), index);

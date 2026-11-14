@@ -12,6 +12,7 @@ import { FRAMEWORK_SKILLS_DIR, SYSTEM_SKILLS_DIR, skillsHome, skillLines } from 
 import { readJson, writeJson } from '../../infra/util.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { readLedger, sliceFor } from '../../entity/ledger.mjs';
+import { INDEX_HEADER } from '../context.mjs';
 
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
@@ -29,7 +30,7 @@ export function curateInputs(R, _ctx, opts = {}) {
     const items = indexItems(scope);
     return items.length ? [`## ${scope}`, ...items] : [];
   });
-  writeFileSync(join(R.dir, 'index.txt'), index.length ? `# INDEX: knowledge notes under ${BANK}/knowledge\n${index.join('\n')}\n` : '');
+  writeFileSync(join(R.dir, 'index.txt'), index.length ? `${INDEX_HEADER}\n${index.join('\n')}\n` : '');
   writeFileSync(join(R.dir, 'decisions-rule.txt'), sliceFor(led, 'rule'));
   writeFileSync(join(R.dir, 'decisions-note.txt'), sliceFor(led, 'note'));
   writeFileSync(join(R.dir, 'decisions-skill.txt'), sliceFor(led, 'skill'));
