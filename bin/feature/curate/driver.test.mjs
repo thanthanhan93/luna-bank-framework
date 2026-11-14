@@ -427,6 +427,16 @@ test('driver resume: finished roles are not re-asked; the failed role runs with 
   assert.ok(!subs(w).includes('prep'));
 });
 
+test('driver resume: a unit log changed since prep does not block the resume', async () => {
+  const w = world();
+  failedRun(w, { roles: [R('extractor', 1, true), R('writer', 1, true), R('drafter', 1, false)] });
+  const u = JSON.parse(readFileSync(join(w.runDir, 'units.json'), 'utf8'));
+  writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ ...u, files: { 'gone.md': 'x' } })); // a prep-time hash that no longer matches
+  assert.equal(await w.run({ resume: '20260101-000000-demo' }), 0);
+  assert.equal(w.status().state, 'ready');
+  assert.deepEqual(w.roles.map(r => r.role), ['drafter']);
+});
+
 test('driver resume: a missing batch output re-asks the extractor only', async () => {
   const w = world();
   failedRun(w, { batch: false, roles: [R('extractor', 1, false)] });
