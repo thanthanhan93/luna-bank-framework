@@ -488,7 +488,7 @@ test('guard failure modes all let the call through', async () => {
 
 test('guard dispatcher timeout: a hanging bank lets the call through', async () => {
   const prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
-  process.env.BANK_ADAPTER_TIMEOUT_MS = '3000';
+  process.env.BANK_ADAPTER_TIMEOUT_MS = '2000';
   try {
     await withMode('hang', async p => {
       await exec(p, 'shell', { command: 'rm x' });
