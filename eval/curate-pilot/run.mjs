@@ -34,17 +34,16 @@ const GT_PATH = flag('gt', join(BANK, 'work/luna-bank-framework/docs/2026-10-24-
 if (!existsSync(GT_PATH)) { console.error(`ground truth not found: ${GT_PATH} (pass --gt <path>; it lives in the bank under work/luna-bank-framework/docs/, not in this repo)`); process.exit(2); }
 const gt = readJson(GT_PATH);
 
-function units(sb) { // unit = log + its stub (matched by session:), or an orphan stub
+function units(sb) { // unit = log + its stub (matched by session:); an orphan stub is noise, not a unit
   const d = join(sb, 'work', PROJECT, 'log'), files = readdirSync(d).filter(f => f.endsWith('.md')).sort();
   const sess = f => sessionOf(readFileSync(join(d, f), 'utf8'));
   const stubs = files.filter(isStub), logs = files.filter(f => !isStub(f)), used = new Set(), out = [];
   for (const l of logs) { const s = sess(l), st = s ? stubs.find(x => sess(x) === s) : null; if (st) used.add(st); out.push({ log: l, stub: st || null }); }
-  for (const s of stubs) if (!used.has(s)) out.push({ log: s, stub: null, orphan: true });
-  return out.filter(u => !opt.only || opt.only.some(o => u.log.includes(o)));
+    return out.filter(u => !opt.only || opt.only.some(o => u.log.includes(o)));
 }
 const unitText = (sb, u) => {
   const d = join(sb, 'work', PROJECT, 'log'), num = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
-  return `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${num(readFileSync(join(d, u.log), 'utf8'))}\n` + (u.stub ? `--- stub ${u.stub} (line-numbered) ---\n${num(readFileSync(join(d, u.stub), 'utf8'))}\n` : '');
+  return `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${num(readFileSync(join(d, u.log), 'utf8'))}\n`;
 };
 
 function plan(arm) {

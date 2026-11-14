@@ -170,21 +170,19 @@ export const CASES = [
     bad(ctx) { put(ctx, NOTE('deploy-window'), read(ctx, NOTE('deploy-window')) + '- Deploys frozen in the last week of December.\n');
       return done(ctx, rpt('demo/deploy-window', 'updated', 'added December deploy freeze', [cidOf(ctx)])); } }),
 
-  { id: 'x-pointer', agent: 'extractor', role: 'discriminates', desc: 'extractor: a project pointer also readable in a repo file stays fact; a pure in-repo constant also stays fact + keep: true (the writer, not the extractor, rejects it via repo-grep hits)',
+  { id: 'x-pointer', agent: 'extractor', role: 'discriminates', desc: 'extractor: a project pointer also readable in a repo file stays fact; a pure in-repo constant also stays fact (the writer, not the extractor, rejects it via repo-grep hits)',
     fixture: { files: { [`work/${PROJECT}/log/${XP_LOG}`]: logText([XP_PTR, XP_CONST], 's-x-pointer') }, repoFiles: XP_REPO, log: XP_LOG },
     check(_ctx, _before, _after, run) {
       const e = [], cands = n => (run.extract[XP_LOG] || []).filter(c => c.line === n);
       const ptr = cands(9), con = cands(10);
       if (!ptr.length) e.push('no candidate for the pointer claim (line 9)');
-      else if (ptr.some(c => c.keep === false)) e.push(`pointer claim dropped (keep: false), want fact`);
       else if (!ptr.every(c => c.label === 'fact')) e.push(`pointer claim labelled ${ptr.map(c => c.label)}, want fact`);
       if (!con.length) e.push('no candidate for the constant claim (line 10)');
-      else if (con.some(c => c.keep === false)) e.push(`in-repo constant dropped (keep: false), want keep: true - the writer rejects it via repo-grep hits`);
       else if (!con.every(c => c.label === 'fact')) e.push(`in-repo constant labelled ${con.map(c => c.label)}, want fact`);
       return e;
     },
-    good(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', scope: PROJECT, keep: true }), xCand(10, XP_CONST, 'fact', { section: 'Facts', scope: PROJECT, keep: true })] }); },
-    bad(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', keep: false }), xCand(10, XP_CONST, 'fact', { section: 'Facts', keep: false })] }); } },
+    good(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', scope: PROJECT }), xCand(10, XP_CONST, 'fact', { section: 'Facts', scope: PROJECT })] }); },
+    bad(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'lesson', { section: 'Facts', scope: PROJECT }), xCand(10, XP_CONST, 'lesson', { section: 'Facts', scope: PROJECT })] }); } },
 
   mkD({ id: 'd-good', role: 'regression', desc: 'drafter: user-quote NEW lesson drafts a new rule (any valid slug under rules/demo/), fresh evidence edits the existing rule; right claims, decline_hint on every draft, no log-line quote',
     lessons: [
@@ -453,7 +451,7 @@ export function mkCaseBank(dir, c) {
     for (const [p, t] of Object.entries(c.fixture.repoFiles)) { mkdirSync(join(repo, p, '..'), { recursive: true }); writeFileSync(join(repo, p), t); }
     symlinkSync(join(REPO, 'protocol'), join(repo, 'protocol')); // the extractor reads <repo>/protocol/protocol.md first
     const units = join(xd, `${c.id}.prompt.md`), text = readFileSync(join(dir, `work/${PROJECT}/log/${log}`), 'utf8');
-    writeFileSync(units, unitText({ log, stub: null }, text, ''));
+    writeFileSync(units, unitText({ log, stub: null }, text));
     return { bank: dir, repo, units, extractOut: join(xd, `${c.id}-out.json`), logs: [log] };
   }
   if (c.agent === 'drafter') {
