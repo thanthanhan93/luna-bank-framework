@@ -66,3 +66,13 @@ test('isBg/bgEnv round trip; bgEnv does not mutate its input', () => {
   assert.equal(isBg(out), true);
   assert.equal(isBg({ BANK_BG: '0' }), false);
 });
+
+test('takeLock: a write error after mkdir leaves no lock dir, and the next take works', () => {
+  const c = tmp();
+  const old = process.umask(0o277);
+  let first;
+  try { first = takeLock(c); } finally { process.umask(old); }
+  assert.equal(first, false);
+  assert.deepEqual(readdirSync(c), []);
+  assert.equal(takeLock(c), true);
+});
