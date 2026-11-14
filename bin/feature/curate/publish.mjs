@@ -24,19 +24,24 @@ export function replaceFile(dest, content, tmpDir) {
   fsyncDir(dirname(dest));
 }
 
+// Give src a second name dest without overwrite: throws EEXIST when dest exists.
+// Where the filesystem has no hard links, dest is an exclusive-create copy of src's bytes.
+// resume: a copy-mode dest that already holds src's bytes (a rerun after a crash) counts as published.
+const NO_LINK = ['EPERM', 'ENOTSUP', 'EXDEV', 'EMLINK'];
+export function linkOrCopy(src, dest, { resume = false } = {}) {
+  try { fs.linkSync(src, dest); return; } catch (e) { if (!NO_LINK.includes(e.code)) throw e; }
+  const bytes = fs.readFileSync(src);
+  let fd;
+  try { fd = fs.openSync(dest, 'wx'); }
+  catch (e) { if (e.code === 'EEXIST' && resume && fs.readFileSync(dest).equals(bytes)) return; throw e; }
+  try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+}
+
 // Create dest without overwrite: throws EEXIST when another actor created the name after the check.
-// Falls back to an exclusive open where the filesystem has no hard links.
 export function publishNew(dest, content, tmpDir) {
   fs.mkdirSync(dirname(dest), { recursive: true });
   const tmp = tmpFile(tmpDir, content);
-  try {
-    try { fs.linkSync(tmp, dest); }
-    catch (e) {
-      if (!['EPERM', 'ENOTSUP', 'EXDEV', 'EMLINK'].includes(e.code)) throw e;
-      const fd = fs.openSync(dest, 'wx');
-      try { fs.writeFileSync(fd, content); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    }
-  } finally { fs.rmSync(tmp, { force: true }); }
+  try { linkOrCopy(tmp, dest); } finally { fs.rmSync(tmp, { force: true }); }
   fsyncDir(dirname(dest));
 }
 

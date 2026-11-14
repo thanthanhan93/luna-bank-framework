@@ -4,6 +4,25 @@ export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join(
 
 // ---- pure helpers (exported for tests) ----
 
+// Labels that end a section even with text after them (`Failures: none`, the stub's `Curator: ...` hint): the log
+// headings of protocol/log.md and the stub's `signals:` and closing hint. Any other `Word:` ends a section only when
+// it stands alone on its line, so an inline `Note: ...` bullet text stays in its section.
+const INLINE_LABELS = new Set(['Done', 'Failures', 'Lessons', 'Facts', 'Open', 'signals', 'Curator']);
+// A label starts with a letter and may hold digits, spaces, hyphens, slashes and parentheses (`Follow-ups`, `Open (2)`, `Phase 2`).
+const LABEL = '[A-Za-z][\\w ()/-]*?';
+const MD_HEADING = new RegExp(`^#{1,6}\\s+(${LABEL}):?\\s*$`);
+const PLAIN_HEADING = new RegExp(`^(${LABEL}):(\\s|$)`);
+// `Lessons:`, `Lessons: none`, `## Lessons` or `## Lessons:` -> {name: 'Lessons', rest}; rest is the text after the label; null for a non-heading line.
+function headingParts(line) {
+  const md = line.match(MD_HEADING);
+  if (md) return { name: md[1], rest: '' };
+  const m = line.match(PLAIN_HEADING);
+  if (!m) return null;
+  const rest = line.slice(m[0].length).trim();
+  return INLINE_LABELS.has(m[1]) || !rest ? { name: m[1], rest } : null;
+}
+const headingOf = line => headingParts(line)?.name ?? null;
+
 // Slices text into lines belonging to allowed sections.
 // Returns [{ section, line, text }] where line is 1-based original line number.
 export function sliceSections(text, allowedSections) {
@@ -14,9 +33,8 @@ export function sliceSections(text, allowedSections) {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const headingMatch = line.match(/^([A-Za-z][A-Za-z ]*):(\s|$)/);
-    if (headingMatch) {
-      const headingName = headingMatch[1];
+    const headingName = headingOf(line);
+    if (headingName) {
       currentSection = allowed.has(headingName) ? headingName : null;
       if (currentSection) {
         result.push({ section: currentSection, line: i + 1, text: line });
@@ -35,12 +53,14 @@ export function sliceSections(text, allowedSections) {
 // True when the allowed sections hold at least one real line: heading lines and `- none` placeholders
 // (case-insensitive, optional trailing period, as protocol/log.md writes them) do not count.
 const NONE_LINE = /^(?:-\s*)?none\.?$/i;
-export function hasCuratable(text, allowedSections) {
-  return sliceSections(text, allowedSections).some(({ text: t }) => {
-    const body = t.replace(/^[A-Za-z][A-Za-z ]*:(\s|$)/, '').trim();
+// Line numbers (1-based) of those real lines: each one the extractor must turn into a candidate.
+export function curatableLines(text, allowedSections) {
+  return sliceSections(text, allowedSections).filter(({ text: t }) => {
+    const body = (headingParts(t)?.rest ?? t).trim();
     return body.length > 0 && !NONE_LINE.test(body);
-  });
+  }).map(x => x.line);
 }
+export const hasCuratable = (text, allowedSections) => curatableLines(text, allowedSections).length > 0;
 
 // Slices markdown content under matching headings (levels 1-6) outside fenced blocks.
 export function sliceMarkdownSections(content, headings) {

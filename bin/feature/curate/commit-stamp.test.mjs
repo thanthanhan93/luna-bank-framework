@@ -28,7 +28,7 @@ test('commit: logs with varied frontmatter formatting are moved to archive with 
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', body = 'Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n';
   const textA = `---\nsession: sess-a1   \n\n---\n${body}`;
   const textB = `---\n---\n${body}`;
-  const { b, id, d } = flow(b => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); });
+  const { b, id, d } = flow(b => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); }, { [A]: 10, [B]: 8 });
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); const r = commitC(b, id); assert.equal(r.status, 0, r.stderr + r.stdout);
   for (const f of [A, B]) {
@@ -153,7 +153,7 @@ test('commit D4: unknown-project candidate is dropped, run goes on; drops stay o
   batch[A].push(c(A, { scope: 'ghost' }));
   writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
   const v = run(b, 'curate', 'validate', '--run', id); assert.equal(v.status, 0, v.stdout);
-  assert.match(v.stdout, /2 drops/);
+  assert.match(v.stdout, /4 drops/);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -190,14 +190,14 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
 test('commit: outcome none and approved rules line', () => {
   const x = flow(), { b, id, d, A, B, C } = x;
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', keep: true, ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A)], [B]: [c(B, { label: 'lesson', scope: 'p' })], [C]: [c(C, { line: 13, section: 'signals', keep: false })] }));
+  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { label: 'lesson', scope: 'p' }), c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 13, section: 'signals', keep: false })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
   const staged = join(d, 'rules/p/ok.md');
   mkdirSync(join(staged, '..'), { recursive: true });
   writeFileSync(staged, 'content\n');
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', summary: 'ok', src: A, quote: 'user 2026-01-01 "ok"', claims: lessons.map(x => x.id), decline_hint: 'rules/p/ok.md' }]));
+  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', summary: 'ok', src: A, quote: 'user 2026-01-01 "a fact"', claims: lessons.map(x => x.id), decline_hint: 'rules/p/ok.md' }]));
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
   writeFileSync(join(d, 'apply.json'), JSON.stringify({
@@ -214,3 +214,27 @@ test('commit: outcome none and approved rules line', () => {
   assert.match(body, new RegExp(`^- ${A.replace(/\./g, '\\.')} -> knowledge:note-one, rules:ok\\.md\\(approved\\)$`, 'm'));
 });
 
+
+test('C5: a rejected push still writes committed.txt and tells the user the commit is not pushed', () => {
+  const { b, id, d } = flow();
+  const origin = join(b, '..', `${id}-origin.git`);
+  g(b, 'init', '-q', '--bare', origin); g(b, 'remote', 'add', 'origin', origin);
+  g(b, 'push', '-q', '-u', 'origin', g(b, 'symbolic-ref', '--short', 'HEAD').trim());
+  writeFileSync(join(origin, 'hooks', 'pre-receive'), '#!/bin/sh\necho "rejected by test" >&2\nexit 1\n', { mode: 0o755 });
+  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const sha = readFileSync(join(d, 'committed.txt'), 'utf8').trim();
+  assert.match(r.stderr, new RegExp(`^bank: curate commit: ${sha} not pushed: `, 'm'));
+});
+
+test('C5: a note held back as a possible secret keeps its source log in log/', () => {
+  const { b, id, d, A, B } = flow();
+  put(b, 'knowledge/p/note-one.md', KN() + `token ghp_${'a'.repeat(36)}\n`, 0); rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stderr, /held back knowledge\/p\/note-one\.md/);
+  assert.ok(existsSync(join(b, 'work/p/log', A)), 'source of the held note stays in log/');
+  assert.ok(!existsSync(join(b, 'work/p/log/archive', A)));
+  assert.ok(existsSync(join(b, 'work/p/log/archive', B)), 'a source with no held outcome is archived');
+});

@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
 import { checkData } from '../check.mjs';
-import { syncBank } from '../sync.mjs';
+import { syncBank, secretOf } from '../sync.mjs';
 import { readJson, one } from '../../infra/util.mjs';
 import { WRITES } from './schema.mjs';
 import { archiveProof, archiveSourceFiles } from './archive.mjs';
@@ -114,7 +114,12 @@ export async function commit(R, ctx) {
     console.error(`bank: curate commit: ledger: ${e.message}`);
     return 1;
   }
-  const { toArchive } = archiveProof(R, ap, reports, drafts);
+  // C5: a written file sync will hold back as a possible secret leaves the commit, so its sources stay in log/
+  const held = [
+    ...reports.filter(r => r && typeof r === 'object' && WRITES.includes(r.status) && secretOf(reportPath(r))),
+    ...dec.filter(d => d.outcome === 'approved' && secretOf(d.path)),
+  ];
+  const { toArchive } = archiveProof(R, ap, reports, drafts, held);
   archiveSourceFiles(BANK, p, toArchive, R.run, { runDir: R.dir });
   const { bad, warn } = checkData(); // output is a note for the user, never halts
   for (const m of [...bad, ...warn]) {
@@ -137,7 +142,8 @@ export async function commit(R, ctx) {
   ].join('\n') + '\n';
   const msg = join(R.dir, 'body.txt');
   writeFileSync(msg, body);
-  if (await syncBank(msg)) {
+  const synced = await syncBank(msg);
+  if (synced.code) {
     console.error('bank: curate commit: bank sync failed; rerun curate commit');
     return 1;
   }
@@ -150,5 +156,7 @@ export async function commit(R, ctx) {
   }
   writeFileSync(join(R.dir, 'committed.txt'), sha + '\n');
   console.log(`committed ${sha}: ${head}`);
+  // the commit stands; a later `bank sync` pushes it (C5: the user sees it is local only)
+  if (synced.unpushed) console.error(`bank: curate commit: ${sha} not pushed: ${synced.unpushed}; run bank sync to push`);
   return 0;
 }

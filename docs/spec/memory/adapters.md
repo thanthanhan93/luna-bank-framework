@@ -135,7 +135,7 @@ Failures shared by every step:
     `reloadSkills` makes Claude Code re-scan skills after the SessionStart hooks (hooks doc "SessionStart" output).
   - `log-sweep --bg` re-spawns itself detached and returns at once; the sweep replays idle Claude Code and pi sessions whose end hook never ran through the stub writer as an end event (`bin/cmd/log-sweep.mjs:10-19`, `bin/feature/log-sweep.mjs:88-116`).
   - The sweep picks a session when all hold (`bin/feature/log-sweep.mjs:16-19,98-103`):
-    - Its transcript has been idle longer than `windows.transcript_fresh_ms` (1 h; the file mtime serves only this gate).
+    - Its transcript has been idle longer than `windows.transcript_fresh_ms` (2 h; the file mtime serves only this gate).
     - It is not in the seen ledger `.cache/sweep-seen` at its current mtime.
     - It has no stub yet, or its stub's `closed:` plus 5 s (`CLOSED_TOLERANCE`, `bin/entity/log-list.mjs:15`) is before the last transcript record timestamp, so a resumed session is reopened.
     - Its transcript changed within `windows.sweep_days` (7); at most `windows.sweep_cap_sessions` (20) per run, oldest first.

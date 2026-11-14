@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { summaryLines, validateReport, appendTodo, outcomeLines } from './index.mjs';
 import { lessonGroups, readReports } from './reports.mjs';
 import { repair } from './repair.mjs';
-import { put, g, runT, runT as run, runId, runDir, prepBank, KN, rep, verify, flow, commitC } from '../../testkit.mjs';
+import { tmp, put, g, runT, runT as run, runId, runDir, prepBank, KN, rep, verify, flow, commitC } from '../../testkit.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
 
@@ -386,7 +386,7 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   const r = verify(b, id2);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /^new note-one: adds note one \(src: 2026-01-01-0100-a\.md\)$/m);
-  assert.equal(readFileSync(join(d2, 'summary.txt'), 'utf8').trim().split('\n').length, 1);
+  assert.equal(readFileSync(join(d2, 'summary.txt'), 'utf8').trim().split('\n').filter(l => !l.startsWith('warn: dropped unknown-project:ghost')).length, 1);
   assert.equal(g(b, 'diff', '--cached', '--name-only'), ''); // stage no longer touches the index
   assert.match(r.stdout, /^verified 1 reports$/m); assert.ok(!existsSync(join(d2, 'staged.json')));
   assert.equal(verify(b, id2).status, 0); // idempotent
@@ -515,7 +515,7 @@ test('verify: draft without staged file warns', () => {
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
   const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
   const target = 'rules/p/my-rule.md';
-  wDrafts(d, [{ target, summary: 'my rule', quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', claims: [lid] }]);
+  wDrafts(d, [{ target, summary: 'my rule', quote: 'user 2026-01-01 "hello"', decline_hint: 'rules/global/x.md', claims: [lid] }]);
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   assert.match(readFileSync(join(d, 'summary.txt'), 'utf8'), /^warn: draft rules\/p\/my-rule\.md: staged file missing$/m);
   mkdirSync(join(d, 'rules', 'p'), { recursive: true });
@@ -530,7 +530,7 @@ test('verify: rule draft summary required; over 80 chars warns', () => {
   const target = 'rules/p/my-rule.md';
   mkdirSync(join(d, 'rules', 'p'), { recursive: true });
   writeFileSync(join(d, target), 'rule content');
-  const draft = o => wDrafts(d, [{ target, quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', claims: [lid], ...o }]);
+  const draft = o => wDrafts(d, [{ target, quote: 'user 2026-01-01 "hello"', decline_hint: 'rules/global/x.md', claims: [lid], ...o }]);
   for (const summary of ['', '  ', undefined]) {
     draft({ summary });
     const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
@@ -540,7 +540,7 @@ test('verify: rule draft summary required; over 80 chars warns', () => {
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   assert.match(r.stdout, /^warn: draft rules\/p\/my-rule\.md: summary over 80 chars \(81\)$/m);
   draft({ summary: 'x'.repeat(80) });
-  r = verify(b, id); assert.equal(r.status, 0, r.stdout); assert.doesNotMatch(r.stdout, /warn:/);
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout); assert.doesNotMatch(r.stdout, /warn: (?!dropped unknown-project:ghost)/);
 });
 
 test('verify: malformed or non-array writer manifest is one clear error, not per-claim "missing"', () => {
@@ -601,7 +601,7 @@ test('verify: declined_before validation and commit body has no (declined-skip)'
   writeFileSync(join(d, target), 'rule body\n');
 
   const validDb = { summary: 'earlier declined summary', src: '2026-10-01-a.md', run: '20261001-120000-p', date: '2026-10-01' };
-  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', declined_before: validDb, claims: [lid] }]);
+  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 'rules/global/x.md', declined_before: validDb, claims: [lid] }]);
   let r = verify(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
 
@@ -614,7 +614,7 @@ test('verify: declined_before validation and commit body has no (declined-skip)'
     { ...validDb, run: 123 },
     { summary: 's', src: 'a', run: 'r' },
   ]) {
-    wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', declined_before: badDb, claims: [lid] }]);
+    wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 'rules/global/x.md', declined_before: badDb, claims: [lid] }]);
     r = verify(b, id);
     assert.equal(r.status, 1, r.stdout);
     assert.match(r.stdout, /draft rules\/global\/no-repeat\.md: bad declined_before/);
@@ -641,17 +641,17 @@ test('verify: non-skip draft requires decline_hint and valid non-log evidence qu
   writeFileSync(join(d, target), 'rule content');
 
   // missing decline_hint
-  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "do x"', claims: [lid] }]);
+  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "hello"', claims: [lid] }]);
   let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /draft rules\/p\/my-rule\.md: decline_hint missing/);
 
   // empty decline_hint
-  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "do x"', decline_hint: '   ', claims: [lid] }]);
+  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: '   ', claims: [lid] }]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /draft rules\/p\/my-rule\.md: decline_hint missing/);
 
   // non-string decline_hint
-  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "do x"', decline_hint: 123, claims: [lid] }]);
+  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 123, claims: [lid] }]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /draft rules\/p\/my-rule\.md: decline_hint missing/);
 
@@ -684,7 +684,7 @@ test('verify: non-skip draft requires decline_hint and valid non-log evidence qu
 
   // valid quote formats pass
   for (const goodQuote of [
-    'user 2026-01-01 "do x"',
+    'user 2026-01-01 "hello"',
     'commit 1a2b3c4d',
     'bin/curate-verify.mjs:100',
     'src/index.ts:42',
@@ -772,11 +772,11 @@ test('verify: draft claims invariant vs claims-lesson.json', () => {
   writeFileSync(join(d, target), 'rule content');
 
   // draft has no/empty claims
-  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "x"', decline_hint: 'h' }]);
+  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 'h' }]);
   let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /draft rules\/p\/my-rule\.md: claims must be a non-empty array of strings/);
 
-  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "x"', decline_hint: 'h', claims: [] }]);
+  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 'h', claims: [] }]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /draft rules\/p\/my-rule\.md: claims must be a non-empty array of strings/);
 
@@ -786,7 +786,7 @@ test('verify: draft claims invariant vs claims-lesson.json', () => {
   assert.match(r.stdout, /draft rules\/p\/my-rule\.md: decline_hint missing/);
 
   // lesson id in no draft
-  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "x"', decline_hint: 'h', claims: ['other.md:1:1'] }]);
+  wDrafts(d, [{ target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 'h', claims: ['other.md:1:1'] }]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, new RegExp(`claim ${lid.replace(/\./g, '\\.')} not in any draft`));
   assert.match(r.stdout, /claim other\.md:1:1 not in claims-lesson\.json/);
@@ -795,7 +795,7 @@ test('verify: draft claims invariant vs claims-lesson.json', () => {
   const t2 = 'rules/p/my-rule-2.md';
   writeFileSync(join(d, t2), 'rule 2');
   wDrafts(d, [
-    { target, summary: 's', quote: 'user 2026-01-01 "x"', decline_hint: 'h', claims: [lid] },
+    { target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 'h', claims: [lid] },
     { target: t2, summary: 's2', quote: 'user 2026-01-01 "y"', decline_hint: 'h2', claims: [lid] },
   ]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
@@ -803,9 +803,10 @@ test('verify: draft claims invariant vs claims-lesson.json', () => {
 
   // duplicate target in drafts is rejected by verify
   const lid2 = '2026-01-01-0100-a.md:5:1';
-  writeFileSync(join(d, 'claims-lesson.json'), JSON.stringify([{ id: lid }, { id: lid2 }]));
+  const lessonsOrig = readFileSync(join(d, 'claims-lesson.json'), 'utf8');
+  writeFileSync(join(d, 'claims-lesson.json'), JSON.stringify([...JSON.parse(lessonsOrig), { id: lid2 }]));
   wDrafts(d, [
-    { target, summary: 's', quote: 'user 2026-01-01 "x"', decline_hint: 'h', claims: [lid] },
+    { target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 'h', claims: [lid] },
     { target, summary: 's2', quote: 'user 2026-01-01 "y"', decline_hint: 'h', claims: [lid2] },
   ]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
@@ -817,11 +818,11 @@ test('verify: draft claims invariant vs claims-lesson.json', () => {
   assert.equal(readFileSync(join(d, 'drafts.json'), 'utf8'), before);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /duplicate draft target/);
-  writeFileSync(join(d, 'claims-lesson.json'), JSON.stringify([{ id: lid }]));
+  writeFileSync(join(d, 'claims-lesson.json'), lessonsOrig);
 
   // full valid set passes
   wDrafts(d, [
-    { target, summary: 's', quote: 'user 2026-01-01 "x"', decline_hint: 'h', claims: [lid] },
+    { target, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 'h', claims: [lid] },
   ]);
   r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
 });
@@ -931,7 +932,7 @@ const skillSetup = () => {
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
   const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
   const stage = (target, body = 'skill body\n') => { mkdirSync(join(d, target, '..'), { recursive: true }); writeFileSync(join(d, target), body); };
-  const draft = (target, over = {}) => ({ target, summary: 's', quote: 'user 2026-01-01 "do x"', description: 'Use when doing x.', decline_hint: 'skills/global/x/SKILL.md', claims: [lid], ...over });
+  const draft = (target, over = {}) => ({ target, summary: 's', quote: 'user 2026-01-01 "hello"', description: 'Use when doing x.', decline_hint: 'skills/global/x/SKILL.md', claims: [lid], ...over });
   return { b, id, d, lid, stage, draft };
 };
 
@@ -940,7 +941,7 @@ test('verify: valid new skill draft passes', () => {
   const t = 'skills/global/x/SKILL.md';
   stage(t); wDrafts(d, [draft(t)]);
   const r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.doesNotMatch(r.stdout, /warn:/);
+  assert.doesNotMatch(r.stdout, /warn: (?!dropped unknown-project:ghost)/);
 });
 
 test('verify: skill draft missing summary fails', () => {
@@ -1036,7 +1037,7 @@ test('verify: skill edit removing over half the lines warns, exit unchanged', ()
   assert.ok(r.stdout.indexOf('warn:') < r.stdout.indexOf('verified'), r.stdout);
   stage(t, lines(8));
   r = verify(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.doesNotMatch(r.stdout, /warn:/);
+  assert.doesNotMatch(r.stdout, /warn: (?!dropped unknown-project:ghost)/);
 });
 
 test('verify: rule draft from must be a bank file under rules/ or skills/, not the target', () => {
@@ -1047,7 +1048,7 @@ test('verify: rule draft from must be a bank file under rules/ or skills/, not t
   mkdirSync(join(d, 'rules', 'p'), { recursive: true });
   writeFileSync(join(d, target), 'rule content');
   put(b, 'rules/p/old-rule.md', 'old\n');
-  const draft = from => [{ target, from, summary: 's', quote: 'user 2026-01-01 "do x"', decline_hint: 'rules/global/x.md', claims: [lid] }];
+  const draft = from => [{ target, from, summary: 's', quote: 'user 2026-01-01 "hello"', decline_hint: 'rules/global/x.md', claims: [lid] }];
   for (const from of ['../victim.txt', join(b, 'rules/p/old-rule.md'), target, 'rules/p/missing.md']) {
     wDrafts(d, draft(from));
     const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
@@ -1114,4 +1115,70 @@ test('verify: unstaged run ignores stage/knowledge files', () => {
   rep(d, 'w1', {});
   const r = verify(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+test('verify: a project fact claim with no repo path is reported as a warn line and in summary.txt', () => {
+  const { b, id, d } = flow();
+  const facts = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8'));
+  writeFileSync(join(d, 'claims-fact-grepped.json'), JSON.stringify(facts.map(c => ({ ...c, ungrepped: true, gap: 'no-repo-path' }))));
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^warn: project p has no ## Repo path/m);
+  assert.match(readFileSync(join(d, 'summary.txt'), 'utf8'), /^warn: project p has no ## Repo path/m);
+});
+
+test('verify: skill target scope is checked like a rule target: another project is rejected, global and run project pass', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const bad = 'skills/other/x/SKILL.md';
+  stage(bad); wDrafts(d, [draft(bad)]);
+  const r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /target skills\/other\/x\/SKILL\.md not under/);
+  for (const t of ['skills/global/x/SKILL.md', 'skills/p/x/SKILL.md']) {
+    stage(t); wDrafts(d, [draft(t)]);
+    const ok = verify(b, id); assert.equal(ok.status, 0, `${t}: ${ok.stdout}`);
+  }
+});
+
+test('verify: a user quote must occur in the cited log; a commit sha must exist in the claim scope repo', () => {
+  const { b, id, d } = flow();
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const lid = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].id;
+  const target = 'rules/global/my-rule.md';
+  mkdirSync(join(d, 'rules', 'global'), { recursive: true });
+  writeFileSync(join(d, target), 'rule content');
+  const logName = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'))[0].log;
+  put(b, `work/p/log/${logName}`, `${readFileSync(join(b, 'work/p/log', logName), 'utf8')}Lessons:\n- fetch first (user 2026-01-01 "fetch   before\nbranching", global)\n`);
+  const draft = quote => wDrafts(d, [{ target, summary: 's', quote, decline_hint: 'h', claims: [lid] }]);
+
+  draft('user 2026-01-01 "never invented by anyone"');
+  let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /user quote not found in the cited log: "never invented by anyone"/);
+
+  draft('user 2026-01-01 "fetch before branching"');
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+
+  const repo = tmp(); g(repo, 'init', '-q'); writeFileSync(join(repo, 'a'), 'x'); g(repo, 'add', '.'); g(repo, 'commit', '-q', '-m', 'init');
+  const sha = g(repo, 'rev-parse', 'HEAD').trim();
+  mkdirSync(join(b, 'knowledge/global'), { recursive: true });
+  writeFileSync(join(b, 'knowledge/global/overview.md'), `## Repo path\n${repo}\n`);
+  mkdirSync(join(b, 'knowledge/p'), { recursive: true });
+  writeFileSync(join(b, 'knowledge/p/overview.md'), `## Repo path\n${repo}\n`);
+  const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
+  writeFileSync(join(d, 'claims-lesson.json'), JSON.stringify(lessons.map(c => ({ ...c, scope: 'p' }))));
+  draft('commit deadbeefdeadbeef');
+  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stdout, /commit deadbeefdeadbeef not found in the cited repo/);
+  draft(`commit ${sha}`);
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+});
+
+test('verify: a claim dropped as unknown-project is listed in a warn line and in summary.txt', () => {
+  const { b, id, d } = flow();
+  writeFileSync(join(d, 'drops.json'), JSON.stringify([{ id: 'a.md:7:1', claim: 'typo project point', scope: 'tpyo', reason: 'unknown-project:tpyo', label: 'drop' }]));
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', {});
+  const r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^warn: dropped unknown-project:tpyo a\.md:7:1: typo project point$/m);
+  assert.match(readFileSync(join(d, 'summary.txt'), 'utf8'), /^warn: dropped unknown-project:tpyo a\.md:7:1: typo project point$/m);
 });

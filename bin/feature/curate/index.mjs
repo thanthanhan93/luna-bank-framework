@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
 import { gitBank } from '../../infra/git.mjs';
 import { runDir, runExists, readUnits } from '../../entity/run.mjs';
+import { runState, statusUnreadable, STATES } from '../../entity/run-state.mjs';
 import { one } from '../../infra/util.mjs';
 import { prep } from './prep.mjs';
 import { validate } from './validate.mjs';
@@ -64,7 +65,19 @@ export async function curateCmd(sub, args) {
       return 2;
     }
     const R = { run, dir: runDir(BANK, run), ...readUnits(BANK, run) };
-    if (sub === 'apply' || sub === 'commit') recoverApply(R);
+    if (sub === 'apply' || sub === 'commit') {
+      // a run the driver wrote a status for is promoted or committed only once ready (a manual run without status.json is the user's own)
+      if (statusUnreadable(R.dir)) {
+        console.error(`bank: curate ${sub}: run ${run} has an unreadable status.json, state unknown`);
+        return 1;
+      }
+      const state = runState(R.dir);
+      if (state && state !== STATES.ready && !(sub === 'commit' && state === STATES.reviewed)) {
+        console.error(`bank: curate ${sub}: run ${run} is ${state}, not ready`);
+        return 1;
+      }
+      recoverApply(R);
+    }
     return await { validate, verify, repair, apply, commit, grep: repoGrep, inputs: curateInputs }[sub](R, ctx);
   } catch (e) {
     console.error(`bank: curate ${sub}: ${e.message}`);

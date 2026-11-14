@@ -9,7 +9,7 @@ import { writeJson } from '../../infra/util.mjs';
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
 const { gate, GATE_SKIP_NOTICE } = await import('./bg.mjs');
-const { releaseLock, LOCK_STALE_MS } = await import('../../infra/lock.mjs');
+const { releaseLock, lockToken, LOCK_STALE_MS } = await import('../../infra/lock.mjs');
 const { FAILED_COOLDOWN_MS, RUN_STALE_MS, appendRunEnd } = await import('../../entity/run-state.mjs');
 
 const H = 36e5, D = 864e5;
@@ -39,7 +39,7 @@ test('gate: ok holds the lock; second call locked; release frees it', async () =
   const c = tmp();
   assert.deepEqual(await run('g1', c), { ok: true, project: 'g1' });
   assert.deepEqual(await run('g1', c), { ok: false, reason: 'locked' });
-  releaseLock(c);
+  releaseLock(c, lockToken(c));
   assert.deepEqual(await run('g1', c), { ok: true, project: 'g1' });
 });
 
@@ -224,7 +224,7 @@ test('gate: a reviewed run (committed.txt) does not block, explicit or not', asy
   const now = Date.now(), c = tmp();
   reviewedRun(c, 'r0', 'd', now); reviewedRun(c, 'r1', 'other', now);
   assert.deepEqual(await run('d', c, { now }), { ok: true, project: 'd' });
-  releaseLock(c);
+  releaseLock(c, lockToken(c));
   assert.deepEqual(await any(c, { now }), { ok: true, project: 'd' });
 });
 
@@ -270,7 +270,7 @@ test('gate: breaker after 2 infra failures in the ledger, before the router ping
   const c = tmp(), ping = spy();
   appendRunEnd(c, { run: 'a', state: 'failed', class: 'infra', costUsd: 0 });
   assert.deepEqual(await run('g10', c, { ping }), { ok: true, project: 'g10' });
-  releaseLock(c);
+  releaseLock(c, lockToken(c));
   appendRunEnd(c, { run: 'b', state: 'failed', class: 'infra', costUsd: 0 });
   assert.deepEqual(await run('g10', c, { ping }), { ok: false, reason: 'breaker' });
   assert.equal(ping.calls.length, 1);
@@ -278,5 +278,5 @@ test('gate: breaker after 2 infra failures in the ledger, before the router ping
   appendRunEnd(d, { run: 'a', state: 'ready', costUsd: 9.99 });
   appendRunEnd(d, { run: 'b', state: 'ready', costUsd: 5 });
   assert.deepEqual(await run('g10', d), { ok: true, project: 'g10' });
-  releaseLock(d);
+  releaseLock(d, lockToken(d));
 });

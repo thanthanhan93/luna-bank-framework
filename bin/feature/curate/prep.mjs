@@ -10,7 +10,10 @@ import { ensureCache, curateDir } from '../../entity/cache.mjs';
 import { runStamp, newRunId, runDir, writeUnits } from '../../entity/run.mjs';
 import { dirs, mds, load2 } from '../../infra/fs.mjs';
 import { writeStatus, openRuns, STATES } from '../../entity/run-state.mjs';
-import { logState } from '../../entity/log-list.mjs';
+import { existsSync } from 'node:fs';
+import { logState, liveHold } from '../../entity/log-list.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { liveTranscripts } from './live.mjs';
 import { isStub, stubNoise, stubId } from '../../entity/stub.mjs';
 import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS, BATCH_BUDGET } from './sections.mjs';
 
@@ -46,7 +49,7 @@ export function prep(ctx) {
     return 2;
   }
   ensureCache(BANK);
-  const stamp = runStamp(), staged = !!o.stage, open = openRuns(curateDir(BANK));
+  const stamp = runStamp(), staged = !!o.stage, open = openRuns(curateDir(BANK)), live = liveTranscripts();
   for (const p of projs) {
     const dir = join(BANK, 'work', p, 'log'), now = Date.now();
     let skipped = 0;
@@ -55,7 +58,6 @@ export function prep(ctx) {
       const t = load2(join(dir, f)), pp = parse(t);
       return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now) };
     });
-    const liveSessions = new Set(entries.filter(e => isStub(e.f) && e.session && e.S?.liveTr).map(e => e.session));
     const E = entries.filter(e => !held.has(e.f))
       .filter(e => !skip || !(
         e.session.startsWith(skip) ||
@@ -65,9 +67,10 @@ export function prep(ctx) {
     if (!E.length) { console.log(`${p}: nothing to curate`); continue; }
     const logs = E.filter(e => !isStub(e.f)), stubs = E.filter(e => isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
     const { units, orphans } = pairUnits(logs, stubs), keep = [], noise = [];
+    const heldLive = liveHold(E, p, live);
     for (const u of units) {
       const l = byF[u.log];
-      if (l.S && !l.S.fresh && !liveSessions.has(l.session)) keep.push(u);
+      if (l.S && !l.S.fresh && !heldLive.has(l.f)) keep.push(u);
     }
     for (const f of orphans) {
       const e = byF[f];
