@@ -29,13 +29,13 @@ function unitFileIssue(R, f, h) {
       const arch = safePath(archDir, rc[f]);
       if (arch && existsSync(arch)) p = arch;
     }
-    if (!p || !existsSync(p)) {
-      const plain = safePath(archDir, f);
-      if (plain && existsSync(plain)) p = plain;
-    }
     if ((!p || !existsSync(p)) && R?.run) {
       const priv = safePath(archDir, archivePrivName(R.run, f));
       if (priv && existsSync(priv)) p = priv;
+    }
+    if (!p || !existsSync(p)) {
+      const plain = safePath(archDir, f);
+      if (plain && existsSync(plain) && unitHash(readFileSync(plain, 'utf8')) === h) p = plain;
     }
   }
   if (!p || !existsSync(p)) return 'missing';

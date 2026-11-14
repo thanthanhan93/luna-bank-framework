@@ -263,6 +263,22 @@ test('commit: outcomes from apply.json', () => {
   assert.match(g(b, 'log', '-1', '--format=%s'), /2 rules/);
 });
 
+for (const stage of ['afterPriv', 'afterLink']) {
+  test(`commit: retry after ${stage} crash with older same-name file in archive succeeds`, () => {
+    const { b, id, A } = ready();
+    assert.equal(verify(b, id).status, 0);
+    const logDir = join(b, 'work/p/log'), arch = join(logDir, 'archive');
+    mkdirSync(arch, { recursive: true });
+    writeFileSync(join(arch, A), 'older run, same name, different bytes\n');
+    const priv = join(arch, archivePrivName(id, A));
+    renameSync(join(logDir, A), priv);
+    if (stage === 'afterLink') linkSync(priv, join(arch, A.replace(/\.md$/, '-1.md')));
+    const r = commitC(b, id);
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.equal(readFileSync(join(arch, A), 'utf8'), 'older run, same name, different bytes\n');
+  });
+}
+
 test('commit: missing apply.json exit 1 when a draft is non-skip', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
@@ -333,8 +349,9 @@ test('commit: vetoed new note absent from body lines and head knowledge count', 
     vetoed: [{ target: 'p/note-two', status: 'new' }],
   }));
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 1 knowledge, 0 rules, 4 logs$/m);
+  assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 1 knowledge, 0 rules, 3 logs$/m);
   assert.equal(existsSync(join(b, 'work/p/log', A)), true);
+  assert.equal(existsSync(join(b, 'work/p/log', '2026-01-01-0101-stub-aaaa1111.md')), true);
   const body = g(b, 'log', '-1', '--format=%b');
   assert.match(body, /^new note-one: adds note one \(src: /m);
   assert.doesNotMatch(body, /^new note-two:/m);

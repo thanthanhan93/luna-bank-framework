@@ -82,8 +82,19 @@ export function archiveProof(R, ap, reports = [], drafts = []) {
   }
   const dropped = [...dropMap.values()];
 
+  const refFile = R?.dir ? join(R.dir, 'refused.json') : null;
+  const diskRefused = refFile && exists(refFile) ? (readJson(refFile) || []) : [];
+  const refMap = new Map();
+  for (const r of [...(Array.isArray(diskRefused) ? diskRefused : []), ...refused]) {
+    if (r && typeof r === 'object' && r.target) {
+      const prev = refMap.get(r.target);
+      refMap.set(r.target, { ...prev, ...r });
+    }
+  }
+  const allRefused = [...refMap.values()];
+
   const appliedNotes = new Set(applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
-  const refusedNotes = new Set(refused.map(e => e?.target));
+  const refusedNotes = new Set(allRefused.map(e => e?.target));
   const vetoedNotes = new Set(vetoed.map(e => e?.target));
 
   const appliedDrafts = new Set(applied.filter(e => isDraftLayer(e?.kind)).map(e => e?.target));
@@ -142,7 +153,7 @@ export function archiveProof(R, ap, reports = [], drafts = []) {
     else for (const f of src) unresolvedFiles.add(f);
   }
 
-  for (const rf of refused) {
+  for (const rf of allRefused) {
     if (!rf || typeof rf !== 'object') continue;
     let src = outcomeSrcFiles(rf);
     if (!src.length && rf.target) {
@@ -152,6 +163,17 @@ export function archiveProof(R, ap, reports = [], drafts = []) {
     }
     if (!src.length) for (const f of allFiles) unresolvedFiles.add(f);
     else for (const f of src) unresolvedFiles.add(f);
+  }
+
+  // Unit atomicity: a unit's log and stub belong together.
+  // If either file of a unit is kept in log/ (unresolved), the other must also stay.
+  for (const u of Array.isArray(R?.units) ? R.units : []) {
+    if (u?.log && u?.stub) {
+      if (unresolvedFiles.has(u.log) || unresolvedFiles.has(u.stub)) {
+        unresolvedFiles.add(u.log);
+        unresolvedFiles.add(u.stub);
+      }
+    }
   }
 
   const toArchive = allFiles.filter(f => !unresolvedFiles.has(f));

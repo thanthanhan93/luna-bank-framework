@@ -366,3 +366,43 @@ test('archiveSourceFiles: moves files to log/archive and writes receipt', () => 
   const rc = readReceipt(receiptPath);
   assert.deepEqual(rc, { 'f1.md': 'f1.md', 'f2.md': 'f2.md' });
 });
+
+test('archiveProof: unit atomicity keeps both log and stub when only log has unresolved outcome', () => {
+  const R = {
+    units: [{ log: 'a.md', stub: 'stub-a.md' }, { log: 'b.md' }],
+    noise: [],
+  };
+  const reports = [
+    { target: 'p/vetoed-note', status: 'new', src: 'a.md' },
+    { target: 'p/ok-note', status: 'new', src: 'b.md' },
+  ];
+  const ap = {
+    applied: [{ target: 'p/ok-note', kind: LAYER.note, status: 'new' }],
+    declined: [],
+    vetoed: [{ target: 'p/vetoed-note', status: 'new' }],
+  };
+  const { toArchive, toKeep } = archiveProof(R, ap, reports, []);
+  assert.deepEqual(toArchive, ['b.md']);
+  assert.deepEqual(toKeep.sort(), ['a.md', 'stub-a.md']);
+});
+
+test('archiveProof: refused outcome resolves source from refused.json when manifest entry is deleted', () => {
+  const d = fs.mkdtempSync(join(os.tmpdir(), 'curate-run-ref-'));
+  fs.writeFileSync(join(d, 'refused.json'), JSON.stringify([{ target: 'p/refused-note', reason: 'exists', src: ['refused-log.md'] }]));
+  const R = {
+    dir: d,
+    staged: true,
+    units: [{ log: 'ok-log.md' }, { log: 'refused-log.md' }],
+    noise: [],
+  };
+  const ap = {
+    applied: [{ target: 'p/ok-note', kind: LAYER.note, status: 'new' }],
+    declined: [],
+    refused: [{ target: 'p/refused-note', reason: 'exists' }],
+    vetoed: [],
+  };
+  const reports = [{ target: 'p/ok-note', status: 'new', claims: ['ok-log.md:1:1'] }];
+  const { toArchive, toKeep } = archiveProof(R, ap, reports, []);
+  assert.deepEqual(toArchive, ['ok-log.md']);
+  assert.deepEqual(toKeep, ['refused-log.md']);
+});

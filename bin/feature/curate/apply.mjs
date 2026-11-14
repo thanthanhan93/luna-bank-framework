@@ -47,6 +47,13 @@ function reviewDrops(R, ctx) {
     if (f) rmSync(f, { force: true });
     console.log(`dropped ${d.target}: target-changed`);
   }
+  if (R.dir) {
+    const dropFile = join(R.dir, 'dropped.json');
+    const prevDrops = existsSync(dropFile) ? readJson(dropFile) : [];
+    const dropEntries = gone.map(d => ({ target: d.target, reason: 'target-changed', src: reportSrc(d) }));
+    const dropMap = new Map([...(Array.isArray(prevDrops) ? prevDrops : []), ...dropEntries].map(r => [r.target, r]));
+    writeJson(dropFile, [...dropMap.values()]);
+  }
   const mf = join(R.dir, 'writer', 'manifest.json');
   const manifest = existsSync(mf) ? readJson(mf) : [];
   const keepSrc = new Set([
@@ -373,6 +380,17 @@ function applyChosen(R, ctx) {
     vetoed: [...vetoAll.values()],
     ...(refused.length ? { refused } : {}),
   });
+  if (refused.length && R.dir) {
+    const refFile = join(R.dir, 'refused.json');
+    const prevRef = existsSync(refFile) ? readJson(refFile) : [];
+    const refEntries = refused.map(rf => {
+      const orig = (Array.isArray(manifest) ? manifest : []).find(m => m?.target === rf.target);
+      const src = orig ? reportSrc(orig) : [];
+      return { ...rf, ...(src.length ? { src } : {}) };
+    });
+    const refMap = new Map([...(Array.isArray(prevRef) ? prevRef : []), ...refEntries].map(r => [r.target, r]));
+    writeJson(refFile, [...refMap.values()]);
+  }
   return 0;
 }
 
