@@ -31,7 +31,8 @@ const parseArgs = a => {
   for (let i = 0; i < a.length; i++) {
     if (a[i].startsWith('--')) {
       const k = a[i].slice(2);
-      o[k] = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true;
+      const v = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true;
+      o[k] = k in o ? [].concat(o[k], v) : v; // a repeated option becomes an array: callers that need one value reject it
     } else o._.push(a[i]);
   }
   return o;

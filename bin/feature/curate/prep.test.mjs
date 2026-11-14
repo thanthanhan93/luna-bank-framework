@@ -488,3 +488,10 @@ test('prep assigns one stub to the first session log across batches', () => {
   assert.match(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /signals:/);
   assert.doesNotMatch(readFileSync(join(d, 'batch-2.prompt.md'), 'utf8'), /signals:/);
 });
+
+test('prep --skip-session given twice exits 2 and says so, never keeps only the last', () => {
+  const b = prepBank();
+  const r = run(b, 'curate', 'prep', '--project', 'p', '--skip-session', 'cccc3333-ffff', '--skip-session', 'aaaa1111-ffff');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--skip-session given more than once/);
+});
