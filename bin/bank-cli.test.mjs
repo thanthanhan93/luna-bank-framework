@@ -66,7 +66,8 @@ test('bank.mjs NO_BANK exit codes and byte-identical output per command', () => 
 
   const ctxRules = runT(missing, 'context', 'rules');
   assert.equal(ctxRules.status, 0);
-  assert.equal(ctxRules.stdout, expectedNoBank);
+  assert.equal(ctxRules.stdout, '');
+  assert.equal(ctxRules.stderr, expectedNoBank);
 
   for (const sub of ['protocol', 'glossary']) {
     const r = runT(missing, 'context', sub);

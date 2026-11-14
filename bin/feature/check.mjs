@@ -217,10 +217,9 @@ export function checkData(allScopes = false) {
     for (const { context: name } of CONTEXT_LAYERS) bound(`context ${name} (${tag})`, out[name]);
     bound(`context works (${tag})`, w);
     const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: off.has('index') ? 0 : i.length, skills: off.has('skills') ? 0 : k.length, works: off.has('works') ? 0 : w.length }; // printed project parts that `context off` left on; the global row has no project rules
-    const total = gn + gd + parts.rules + parts.index + parts.skills; // global rule bodies and global skill descriptions (always loaded, no switch) + printed project rules, index and skills; works (own bound), glossary and protocol stay out
     const session = shared.glossary + shared.protocol + gn + gd + parts.rules + parts.skills + parts.index + parts.works; // chars the next session receives
-    if (total > CONTEXT_WARN) warn.push(`warn: context total (${tag}): rules + index + skills ${total} chars, warn at ${CONTEXT_WARN}`);
-    sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, total, parts, session });
+    if (session > CONTEXT_WARN) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${CONTEXT_WARN}`);
+    sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, parts, session });
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
     if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${INDEX_MAX}-line cap (head and scope headers count), collapsed to one line per scope`);
   }
@@ -253,11 +252,11 @@ export function formatCheck({ bad, warn, sizes, shared }) {
     for (const [name, ms] of groupWarns(warn)) out.push(color(['bold', 'cyan'], `[${name}] ${ms.length}`), ...ms.flatMap(issueLines));
   }
   const w = Math.max(5, ...sizes.map(s => s.scope.length));
-  const pct = s => Math.round(100 * s.total / CONTEXT_WARN);
-  const rowColor = s => (s.total > CONTEXT_WARN ? 'red' : pct(s) >= 80 ? 'yellow' : null);
-  out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} total / limit`);
+  const pct = s => Math.round(100 * s.session / CONTEXT_WARN);
+  const rowColor = s => (s.session > CONTEXT_WARN ? 'red' : pct(s) >= 80 ? 'yellow' : null);
+  out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} session / limit`);
   for (const s of sizes) {
-    const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.total} / ${CONTEXT_WARN}  (${pct(s)}%)${s.total > CONTEXT_WARN ? ' !' : ''}`;
+    const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.session} / ${CONTEXT_WARN}  (${pct(s)}%)${s.session > CONTEXT_WARN ? ' !' : ''}`;
     out.push(rowColor(s) ? color(rowColor(s), row) : row);
   }
   out.push(`  works: ${sizes.map(s => `${s.scope} ${s.works}`).join(', ')}`, `  glossary ${shared.glossary}, protocol ${shared.protocol}`);

@@ -91,7 +91,7 @@ Failures shared by every step:
 |---|---|---|
 | `context glossary` | `protocol/glossary.md` with resolved paths | `cap()` |
 | `context protocol` | `protocol/protocol.md` with resolved paths | `cap()` |
-| `context rules` | `# Bank rules: ...` then project rule bodies; `--global` adds `rules/global/*` first | `cap()` without `--global`; `--global` uncapped (`context.mjs:241`) |
+| `context rules` | `# Bank rules: ...` then project rule bodies; `--global` adds `rules/global/*` first | without `--global`: whole rules under `OUT_MAX`, later rules listed by path to Read ([README](README.md) step 2); `--global` uncapped |
 | `context skills` | `# SKILLS: ...` then one line per project skill (`SKILL_DESC_MAX` 250 chars per description) | `SKILLS_MAX` 40 lines and under 9,000 chars (`context.mjs:153-169`) |
 | `context index` | `# INDEX: ...` then notes of `knowledge/global/` and `knowledge/<project>/` | `INDEX_MAX` 120 lines; over it, one line per scope (`context.mjs:142-150`) |
 | `context works` | `# Bank works: ...`: claimed item, uncurated count, one curate notice line (ready over failed over skipped), backlog list, cleanup block | `BACKLOG_MAX` 30 items, `CLEANUP_MAX` 10 lines, then `cap()` (`context.mjs:100-127`) |
@@ -109,7 +109,7 @@ Failures shared by every step:
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| bank dir | missing | `context rules` prints the `NO_BANK` line, exit 0; glossary, protocol, works print nothing (`context.mjs:236-237`); index and skills print nothing | `bin/feature/context.mjs:236-237` | Claude Code: the `NO_BANK` line reaches the model (Open AD7); opencode and pi: filtered, nothing injected |
+| bank dir | missing | `context rules` prints the `NO_BANK` line on stderr, stdout empty, exit 0; glossary, protocol, works, index and skills print nothing | `contextMain` | nothing injected on any CLI; the line shows only in the hook log |
 | a layer switched off | `bank context off <name>` | prints nothing, exit 0 | `context.mjs:235` | applies at the next session start, `/clear` or `/compact` |
 | unknown subcommand | not a context layer | usage on stderr, exit 0 | `context.mjs:231-233` | nothing injected |
 | any error while building | exception | one line `bank: context <sub> failed: <msg>` on stdout, exit 0 | `context.mjs:247` | that line is injected in place of the block: the one case where fail open still adds text |
@@ -173,7 +173,7 @@ Failures shared by every step:
 |---|---|---|---|---|
 | `--cli` | missing or not in `CLIS` | usage on stderr, exit 0 | `context.mjs:197` | no inject |
 | bank | missing | nothing printed, exit 0 | `context.mjs:198` | no inject |
-| text | Claude Code text at or over `OUT_MAX` | drops skills, then caps rules; one stderr warning | `context.mjs:204-208` | subagent gets rules only |
+| text | Claude Code text at or over `OUT_MAX` | drops skills; rules are already whole rules under `OUT_MAX`, later ones listed by path; one stderr warning | `subagentMain` | subagent gets rules only |
 | any error | exception | Claude Code: stderr only (stdout stays empty or JSON); opencode, pi: one stdout line | `context.mjs:210` | no inject on Claude Code; the error line on opencode and pi |
 | pi child marker | pi gives a child no marker other than pstack's `--pstack-depth` | a child started another way runs as a main session | `pi:144-155` | it gets the main inject, writes stubs and starts background jobs |
 
@@ -356,7 +356,7 @@ One row per bank command a hook or adapter calls; cells start with `done:`, `gap
 - A child session writes no stub and starts no `curate-bg` or `log-sweep` on opencode and pi; Claude Code folds subagent records into the parent's stub (`bin/source/claude.mjs:11-13`).
 - Detached jobs never delay the session: `log-sweep`, `backlog sync`, `curate-bg`, `sync` and opencode and pi `log-stub` are spawned detached and never awaited.
 - No adapter writes bank files itself; every bank write goes through a bank command.
-- Context output is bounded per command (step 2 table) except `rules --global` and `context subagent` on opencode and pi (`bin/feature/context.mjs:201,209`, cap only at `:204-208` for Claude Code).
+- Context output is bounded per command (step 2 table) except `rules --global` and `context subagent` on opencode and pi; the whole session-start load is bounded by one warning, `CONTEXT_WARN` in `bank check` ([README](README.md) step 10), never at load time.
 
 ## Interfaces
 
@@ -407,8 +407,6 @@ One line each: where, what the code does, what was intended, which `docs/goals.m
 - AD4 `adapters/opencode/bank.js:167`: the opencode after-tool payload has no `tool_response`, while Claude Code and pi (`adapters/pi/bank.ts:268`) send it; no guard reads it yet (the match keys read `file_path`, `path`, `notebook_path`, `command`, `content`, `new_string`, `edits` and `prompt`, `bin/entity/guard-match.mjs:11,15,20`), so the payload differs without effect today; intent: one payload shape on every CLI so a future guard on the response behaves the same (Every platform).
 - AD5 `adapters/pi/bank.ts:159,223-229`: pi keeps the cached main inject across compaction, while Claude Code re-runs it at `compact` (`hooks/hooks.json:5,22`) and opencode drops its cache (`adapters/opencode/bank.js:197`); the claimed item and backlog stay as of session start; intent: compaction refreshes the main inject on every CLI (Every platform).
 - AD6 `adapters/pi/bank.ts:194-198`: the pi adapter compares tokens to `context.warn_tokens` itself before calling `context-check`, a second owner of that rule outside `bin/` (`rules/HOOK_STANDARDS.md` rule 1), which is also why AD3 cannot reach pi; intent: the bank command alone decides (Every platform).
-- AD7 `bin/feature/context.mjs:236`: with no bank, `context rules` prints the `NO_BANK` terminal notice on stdout, which Claude Code adds to the model context, while opencode and pi filter it (`adapters/opencode/bank.js:25,101`, `adapters/pi/bank.ts:180`); intent: no bank text reaches the model when there is no bank (Lean context, Every platform).
-- AD8 `bin/feature/context.mjs:201,209,241`, `bin/infra/fs.mjs:29`: on opencode and pi `rules --global` and `context subagent` are uncapped (only the Claude Code subagent inject is capped, `context.mjs:204-208`) and no step bounds the total main inject at load time; `bank check` only warns; intent: the context loaded at session start stays within one warning ceiling over the whole load, as decided in [README](README.md) Undecided 2 (Lean context).
 - AD9 `adapters/pi/bank.ts:211-217`, `types.d.ts:636-639`: a `reload` shutdown (the runtime restarts; `new`, `resume` and `fork` replace the session) is sent as `pi SessionEnd`, so if the session goes on it gets `closed:` early and runs `sync`; the next stub run or the sweep reopens it when a newer record exists (`bin/feature/log-stub.mjs:235-236`, `bin/feature/log-sweep.mjs:19`); intent: `closed:` marks a session that ended (Used, through curate freshness).
 - AD10 `hooks/hooks.json:5,22,39`: no `SessionStart` matcher lists the Claude Code `fork` source, which the hooks doc lists, so a forked session gets no main inject, no `skills-sync`, no `curate-bg` and no `log-sweep` until its next `startup`, `clear` or `compact`; intent: a forked session loads the bank like any main session (Every platform, Used).
 - AD11 `adapters/pi/bank.ts:191-204`, `adapters/opencode/bank.js:210`: the pi `agent_settled` handler has no child check, while opencode skips children, so a pi child stores a context warning meant for the main session and its system prompt gets it; intent: only a main session is warned (Lean context, Every platform).
