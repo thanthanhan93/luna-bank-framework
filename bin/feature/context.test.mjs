@@ -235,7 +235,7 @@ test('curate agents: extractor has no in-repo reason; dedup agent is removed', (
   const ext = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-extractor.md'), 'utf8');
   assert.ok(!ext.includes('in-repo'), 'curate-extractor.md must not carry the `in-repo` drop reason (repo-grep pre-step owns in-repo evidence)');
   assert.ok(!ext.includes('protocol/knowledge.md'), 'extractor does not receive the knowledge slice: no clause pre-judging');
-  assert.match(ext, /`keep: false` only for a stub `signals:` line/, 'keep:false limited to circumstantial stub signals');
+  assert.ok(!ext.includes("keep"), "extractor has no keep field: stub signals are not curated");
   const dr = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-drafter.md'), 'utf8');
   assert.match(dr, /"skip": "not-rule"/, 'drafter membership fail skips with not-rule');
   assert.ok(!/Membership[^\n]*no-evidence/.test(dr), 'membership bullet no longer uses no-evidence');
@@ -245,7 +245,7 @@ test('curate agents: extractor has no in-repo reason; dedup agent is removed', (
 test('curate agents: extractor emits an optional quote; drafter lessons= line documents it', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const ext = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-extractor.md'), 'utf8');
-  assert.match(ext, /\{line, section, claim, label, scope, keep, quote\?\}/, 'candidate schema lists quote?');
+  assert.match(ext, /\{line, section, claim, label, scope, quote\?\}/, 'candidate schema lists quote?');
   assert.match(ext, /- `quote`[^\n]*user <YYYY-MM-DD> "<text>"/, 'a quote bullet names the shape');
   assert.match(ext, /"label": "lesson"[^\n]*"quote": "user /, 'the example carries one quote');
   const dr = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-drafter.md'), 'utf8');
