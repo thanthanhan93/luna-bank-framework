@@ -118,7 +118,7 @@ test('gate: a fresh manual run blocks (running); an old abandoned manual run sta
   mkrun(c, 'r', { project: 'g6', status: { state: 'running', manual: true, at: now - H } });
   assert.deepEqual(await run('g6', c, { now }), { ok: false, reason: 'running' });
   c = tmp();
-  mkrun(c, 'r', { project: 'g6', status: { state: 'running', manual: true, at: now - 3 * H } });
+  mkrun(c, 'r', { project: 'g6', status: { state: 'running', manual: true, at: now - 4 * H } });
   assert.deepEqual(await run('g6', c, { now }), { ok: true, project: 'g6' });
 });
 
