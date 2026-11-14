@@ -35,10 +35,10 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | same skill dir |
 | stub `signals:` | repeated Bash, outage, denials, tool errors, interrupts, long waits → hint for curate; `closed:` marker lets curate skip its wait | yes | yes |
 | **Curate: logs → memory** | | | |
-| `/curate` | logs → knowledge/rules (trace, cross-run patterns); marks logs `curated:`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor`, `curate-writer`, `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | same skill dir + `~/.config/opencode/agents/` |
+| `/curate` | logs → knowledge/rules (trace, cross-run patterns); moves curated logs to `log/archive/`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor`, `curate-writer`, `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | same skill dir + `~/.config/opencode/agents/` |
 | `curate prep` | pairs logs and stubs into units, writes run dir `.cache/curate/<run>/`, no commit; `--all` runs across repo-backed projects; `--skip-session <id>` leaves out the live session | CLI | CLI |
 | background curate | processes eligible projects in the background and stages notes and drafts for review | SessionStart hook | session start |
-| `curate validate\|verify\|commit` | check extractor output, verify writer notes, stamp `curated: <run> <hash12>`, commit via `bank sync`; skips and declines go to the ledger `curate/decisions.jsonl` | CLI | CLI |
+| `curate validate\|verify\|commit` | check extractor output, verify writer notes, archive resolved logs to `log/archive/`, commit via `bank sync`; skips and declines go to the ledger `curate/decisions.jsonl` | CLI | CLI |
 | **Maintain the bank** | | | |
 | `check` | lint: budgets, frontmatter, lesson sources, stale refs, secrets | CLI | CLI |
 | `search` | hybrid FTS5 + ollama `bge-m3` (RRF) over `knowledge/`; each hit shows `via`, `cos=`/`bm25=` strength, snippet; FTS-only when ollama is down; `--index` builds the cache | CLI | CLI |

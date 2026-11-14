@@ -6,7 +6,7 @@ import { project } from '../infra/git.mjs';
 import { dirs, mds, load2, clip } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { ageText, day, clock } from '../infra/time.mjs';
-import { logDate, logSlug, logOpenMs, logBacklogId, isCuratedText, curatedTokens, closedMs, startedMs } from './log.mjs';
+import { logDate, logSlug, logOpenMs, logBacklogId, closedMs, startedMs } from './log.mjs';
 import { isStub, stubNoise, stubTranscript } from './stub.mjs';
 import { itemIntent } from './backlog.mjs';
 import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
@@ -14,9 +14,8 @@ import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 export const TRANSCRIPT_FRESH = cfgDefault('windows.transcript_fresh_ms'); // a transcript touched more recently than this is a live session (also the sweep idle gate)
 export const CLOSED_TOLERANCE = 5000; // mtime slack after closed: before a log counts as edited since close (also the sweep reopen margin)
 
-const isCurated = f => isCuratedText(load2(f)); // marker written by `curate commit` (curated: <run-id> [<hash>]); a log edited since is uncurated
 export function logs(proj) {
-  const dir = join(BANK, 'work', proj, 'log'), all = mds(dir).filter(f => !isCurated(join(dir, f)));
+  const dir = join(BANK, 'work', proj, 'log'), all = mds(dir);
   return { real: all.filter(f => !isStub(f)).map(logDate).sort(), stubs: all.filter(f => isStub(f) && !stubNoise(load2(join(dir, f)))).length }; // noise stubs (nothing to curate) are not counted
 }
 
@@ -41,7 +40,6 @@ export function settledLogDates(proj, now = Date.now(), held = new Set()) {
   return mds(dir).filter(f => {
     if (isStub(f) || held.has(f)) return false;
     const t = load2(join(dir, f));
-    if (isCuratedText(t)) return false;
     const S = logState(join(dir, f), f, parse(t), now);
     return !!S && !S.fresh;
   }).map(logDate).sort();
@@ -62,8 +60,7 @@ export function recentData(days) {
       let t = stub ? closed || startedMs(ft) : closed, mtimeMs = 0; // a stub's time is its own closed:/started:, never mtime (git/copy touch it)
       try { mtimeMs = statSync(file).mtimeMs; } catch { continue; }
       if (!t) t = mtimeMs;
-      const cur = isCuratedText(ft) ? curatedTokens(parse(ft).fm)[0] : '';
-      if (t >= since) add(p, { t, f, stub, noise: stub && stubNoise(ft), run: cur || (archived ? 'archived' : ''), openMs: logOpenMs(f) || t, closedMs: closed, mtimeMs, item: stub ? '' : logBacklogId(ft) });
+      if (t >= since) add(p, { t, f, stub, noise: stub && stubNoise(ft), run: archived ? 'archived' : '', openMs: logOpenMs(f) || t, closedMs: closed, mtimeMs, item: stub ? '' : logBacklogId(ft) });
     }
   }
   const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));

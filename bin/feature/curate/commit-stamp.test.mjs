@@ -44,7 +44,7 @@ test('new log created after commit is curated in next run; archived logs stay ar
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
   const f = join(b, 'work/p/log/2026-01-01-0200-b.md'), L = 'work/p/log/';
-  put(b, L + '2026-01-01-0700-legacy.md', `---\ncurated: 20260101-000000-p\n---\nDone:\nx\n`); // legacy stamp, no hash
+  put(b, L + 'archive/2026-01-01-0700-legacy.md', `Done:\nx\n`);
   const nudge = () => { const repo = mkrepo('p'); return spawnSync('node', [SCRIPT, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
   assert.match(nudge(), /^1 session logs not curated/m); // only the fresh log; legacy stays curated, archived logs moved
   assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /nothing to curate/);

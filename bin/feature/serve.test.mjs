@@ -72,7 +72,7 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
 
 test('serve: state flags curated/dead/done', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash');
-  put(bank, 'work/p/log/a.md', '---\ncurated: run1\n---\nlog A content\n');
+  put(bank, 'work/p/log/archive/a.md', 'log A content\n');
   put(bank, 'work/p/log/b.md', 'log B uncurated content\n');
   put(bank, 'work/p/log/archive/arch.md', 'archived log content without fm\n');
   put(bank, 'work/p/log/x-stub-1.md', 'stub content\n');
@@ -88,7 +88,7 @@ test('serve: state flags curated/dead/done', async () => {
     const s = await (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { 'x-bank': '1' } })).json();
 
     const byP = Object.fromEntries(s.files.map(f => [f.p, f]));
-    assert.equal(byP['work/p/log/a.md'].curated, true);
+    assert.equal(byP['work/p/log/archive/a.md'].curated, true);
     assert.equal(byP['work/p/log/b.md'].curated, false);
     assert.equal(byP['work/p/log/archive/arch.md'].curated, true);
     assert.equal(byP['work/p/log/x-stub-1.md'].curated, false);
@@ -97,7 +97,7 @@ test('serve: state flags curated/dead/done', async () => {
 
     assert.equal(byP['knowledge/p/old.md'].dead, true);
     assert.equal('dead' in byP['knowledge/p/active.md'], false);
-    assert.equal('dead' in byP['work/p/log/a.md'], false);
+    assert.equal('dead' in byP['work/p/log/archive/a.md'], false);
 
     assert.equal(byP['work/p/backlog/done/z-2026-10-01.md'].state, 'done');
     assert.equal(byP['work/p/backlog/open.md'].state, 'open');

@@ -1,8 +1,8 @@
 // curate prep: group fresh session logs and stubs into batches and write run manifests.
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from '../../infra/frontmatter.mjs';
-import { isCuratedText, sessionOf } from '../../entity/log.mjs';
+import { sessionOf } from '../../entity/log.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { project } from '../../infra/git.mjs';
 import { isProjectName } from '../../entity/project.mjs';
@@ -51,7 +51,6 @@ export function prep(ctx) {
       const t = load2(join(dir, f)), pp = parse(t);
       return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now) };
     })
-      .filter(e => !isCuratedText(e.text))
       .filter(e => !held.has(e.f))
       .filter(e => !skip || !(
         e.session.startsWith(skip) ||

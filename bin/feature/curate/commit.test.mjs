@@ -28,7 +28,7 @@ const ready = () => { const x = flow(); put(x.b, 'knowledge/p/note-one.md', KN()
 
 const LF = f => `work/p/log/${f}`;
 
-test('unit log deleted or edited during the run: verify and commit still pass, the curated: line is added', () => {
+test('unit log deleted or edited during the run: verify and commit still pass, the edited log is archived', () => {
   const x = ready();
   rmSync(join(x.b, LF(x.A)));
   assert.equal(verify(x.b, x.id).status, 0);

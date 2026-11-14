@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { unitHash, parse } from '../infra/frontmatter.mjs';
-import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, logSlug, logDate, sessionOf, cwdOf, setClosedFrontmatter, closedMs, startedMs, curatedTokens, isCuratedText, stampCurated } from './log.mjs';
+import { parse } from '../infra/frontmatter.mjs';
+import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, logSlug, logDate, sessionOf, cwdOf, setClosedFrontmatter, closedMs, startedMs } from './log.mjs';
 
 test('LOG_NAME_HEAD / logSlug / logDate: <yyyy-mm-dd>-<hhmm>-<slug>.md', () => {
   assert.equal(LOG_NAME_HEAD, String.raw`\d{4}-\d\d-\d\d-\d{4}-`);
@@ -33,37 +33,6 @@ test('setClosedFrontmatter / closedMs: closed stamp round trip', () => {
   assert.equal(parse(setClosedFrontmatter(t, '2026-10-25T00:00:00.000Z')).fm.closed, '2026-10-25T00:00:00.000Z');
 });
 
-
-test('curatedTokens: split the curated: value, tolerate missing frontmatter', () => {
-  assert.deepEqual(curatedTokens({ curated: 'run1 0123456789ab' }), ['run1', '0123456789ab']);
-  assert.deepEqual(curatedTokens({ curated: 'run1' }), ['run1']);
-  assert.deepEqual(curatedTokens({}), []);
-  assert.deepEqual(curatedTokens(null), []);
-});
-
-test('isCuratedText: run id needs no hash (stub) or a hash of the current body (log)', () => {
-  const body = 'Done:\n- x\n', h = unitHash(body).slice(0, 12);
-  assert.equal(isCuratedText(`---\ncurated: r1\n---\n${body}`), true); // stub / legacy: no hash
-  assert.equal(isCuratedText(`---\ncurated: r1 ${h}\n---\n${body}`), true);
-  assert.equal(isCuratedText(`---\ncurated: r1 ${h}\n---\n${body}edit\n`), false); // body edited after stamp
-  assert.equal(isCuratedText(`---\ncurated: r1 ${h}\nclosed: 2026-10-24T10:00:00.000Z\n---\n${body}`), true); // frontmatter edits keep it
-  assert.equal(isCuratedText(`---\nclosed: x\n---\n${body}`), false);
-  assert.equal(isCuratedText(`---\ncurated:\n---\n${body}`), false);
-  assert.equal(isCuratedText(body), false);
-});
-
-test('stampCurated: hash form for logs, plain run id for stubs; idempotent and verifiable', () => {
-  const log = '---\nsession: s1\n---\nbody\n';
-  const a = stampCurated(log, 'r1');
-  assert.match(a, /^curated: r1 [0-9a-f]{12}$/m);
-  assert.ok(isCuratedText(a));
-  assert.ok(!isCuratedText(a + 'edit'));
-  assert.equal(stampCurated(a, 'r1'), a);
-  const s = stampCurated(log, 'r1', false);
-  assert.match(s, /^curated: r1$/m);
-  assert.ok(isCuratedText(s));
-  assert.equal(stampCurated('body\n', 'r2', false), '---\ncurated: r2\n---\nbody\n');
-});
 
 test('startedMs: reads started: frontmatter', () => {
   assert.equal(startedMs('---\nstarted: 2026-01-02T03:04:05.000Z\n---\nb\n'), Date.parse('2026-01-02T03:04:05.000Z'));

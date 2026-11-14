@@ -4,7 +4,6 @@
 // knowledge/; this file is the only writer of backlog, markers and the commit.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { unitHash } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { gitBank } from '../../infra/git.mjs';
 import { runDir, runExists, readUnits } from '../../entity/run.mjs';
@@ -24,7 +23,6 @@ export {
   reportSlug, reportPath, reportSrc, summaryLines,
   appendTodo, outcomeLines,
 } from './reports.mjs';
-export { unitHash }; // re-exported from infra/frontmatter.mjs for tests
 
 // ---- command ----
 

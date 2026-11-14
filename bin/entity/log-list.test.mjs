@@ -64,7 +64,7 @@ test('logs(): stubs counts only non-noise uncurated stubs', () => {
   put(b, L('00'), '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: a\n');
   put(b, L('01'), '# Log stub (SessionEnd): session left no log\n\nsession: b\nuser turns: 3\ntool uses: 2\n');
   put(b, L('02'), '# Log stub (SessionEnd): session left no log\n\nsession: c\nsignals:\n- tool errors: 1\n');
-  put(b, L('03'), '---\ncurated: r1\n---\n# Log stub (SessionEnd): session left no log\n\nsession: d\nuser turns: 3\ntool uses: 2\n');
+  put(b, L('03').replace('/log/', '/log/archive/'), '# Log stub (SessionEnd): session left no log\n\nsession: d\nuser turns: 3\ntool uses: 2\n');
   const mod = fileURLToPath(new URL('./log-list.mjs', import.meta.url));
   const r = spawnSync('node', ['--input-type=module', '-e', `import { logs } from ${JSON.stringify(mod)}; console.log(JSON.stringify(logs('p')))`], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   assert.equal(JSON.parse(r.stdout).stubs, 2);
@@ -103,7 +103,7 @@ test('settledLogDates length: counts settled uncurated logs; ignores a fresh log
   for (let i = 1; i <= 5; i++) put(bank, `work/p/log/2026-01-0${i}-1000-l${i}.md`, body());
   put(bank, 'work/p/log/2026-01-06-1000-fresh.md', body(), 600);
   put(bank, `work/p/log/${stubName(new Date(), 'abcdef12')}`, '# Log stub\n\nsession: abcdef12\nuser turns: 3\ntool uses: 2\n');
-  put(bank, 'work/p/log/2026-01-07-1000-done.md', body('curated: run1\n'));
+  put(bank, 'work/p/log/archive/2026-01-07-1000-done.md', body(''));
   assert.equal(settledIn(bank, 'p'), 5);
   assert.equal(settledIn(bank, 'none'), 0);
 });
@@ -126,7 +126,7 @@ test('settledLogDates: dates of settled uncurated logs, oldest first; none for a
   put(bank, 'work/p/log/2026-03-05-1000-c.md', body());
   put(bank, 'work/p/log/2026-02-01-1000-a.md', body());
   put(bank, 'work/p/log/2026-02-09-1000-b.md', body());
-  put(bank, 'work/p/log/2026-01-01-1000-old-curated.md', body('curated: r1\n'));
+  put(bank, 'work/p/log/archive/2026-01-01-1000-old-curated.md', body(''));
   put(bank, 'work/p/log/2026-01-02-1000-fresh.md', body(), 600);
   put(bank, `work/p/log/${stubName(new Date(2026, 0, 3), 'abcdef12')}`, '# Log stub\n\nsession: abcdef12\nuser turns: 3\ntool uses: 2\n');
   put(bank, `work/stubby/log/${stubName(new Date(2026, 0, 3), 'abcdef12')}`, '# Log stub\n\nsession: abcdef12\nuser turns: 3\ntool uses: 2\n');
