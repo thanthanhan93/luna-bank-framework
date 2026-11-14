@@ -488,7 +488,7 @@ test('driver: a role call that times out is retried once; the second call passes
   assert.equal(w.status().roleCosts.extractor, 0.51);
 });
 
-test('driver: writer and drafter timeouts are each retried once; a second timeout fails the step with its cost recorded (E1, W1)', async () => {
+test('driver: writer and drafter timeouts are each retried once; a second timeout fails the step (E1; cost mocked)', async () => {
   const w = world({ role: (role, n) => role === 'writer' && n <= 1 ? { ok: false, code: null, error: 'timeout' } : role === 'drafter' ? { ok: false, code: null, error: 'timeout', costUsd: 0.3 } : null });
   assert.equal(await w.run(), 1);
   assert.equal(w.roles.filter(r => r.role === 'writer').length, 2);

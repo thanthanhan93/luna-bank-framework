@@ -33,7 +33,7 @@ const parseArgs = a => {
     if (a[i].startsWith('--')) {
       const k = a[i].slice(2);
       const v = a[i + 1] && !a[i + 1].startsWith('--') ? a[++i] : true;
-      if (k in o) dup.push(k); else o[k] = v;
+      if (Object.hasOwn(o, k)) dup.push(k); else o[k] = v;
     } else o._.push(a[i]);
   }
   return { o, dup };
