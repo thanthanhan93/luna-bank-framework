@@ -57,18 +57,14 @@ export function validateBatch(obj, unitsInfo, proj, has) {
   return { errors, cands };
 }
 
-// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (<=80 chars), reason?: 'in-repo'|'dup-note'|'thin'|'pointer'|'unstable'|'procedure'|'user-ordered', ungrepped?: boolean, note?: string, skipped_before?: {date: 'YYYY-MM-DD', reason: string} (R5)}. Returns problems ([] = ok).
+// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (over 80 chars only warns at verify), reason?: 'in-repo'|'dup-note'|'thin'|'pointer'|'unstable'|'procedure'|'user-ordered', ungrepped?: boolean, note?: string, skipped_before?: {date: 'YYYY-MM-DD', reason: string} (R5)}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];
   const tOk = typeof r.target === 'string' && /^[^/]+\/[^/]+$/.test(r.target) && !r.target.split('/').some(s => s === '.' || s === '..');
   if (!tOk) e.push(`target '${r.target}' must be <scope>/<slug>`);
   if (!STATUSES.includes(r.status)) e.push(`status '${r.status}' not in ${STATUSES.join('|')}`);
-  if (typeof r.summary !== 'string' || !r.summary.trim()) {
-    e.push('summary missing');
-  } else if (r.summary.length > 80) {
-    e.push(`summary exceeds 80 chars (${r.summary.length}); shorten it`);
-  }
+  if (typeof r.summary !== 'string' || !r.summary.trim()) e.push('summary missing');
   if (!Array.isArray(r.claims) || r.claims.length === 0 || !r.claims.every(id => typeof id === 'string' && id.trim())) {
     e.push('claims must be a non-empty array');
   }
