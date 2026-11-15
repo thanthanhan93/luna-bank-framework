@@ -37,7 +37,8 @@ work/<project>/log/archive/            # curated logs and stubs
 work/<project>/backlog/<id>.md         # open item
 work/<project>/backlog/<id>.claim      # item link
 work/<project>/backlog/done/<id>-<YYYY-MM-DD>.md
-work/<project>/docs/<date>-<slug>-<type>.md
+work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>
+docs/<project>/                        # durable docs, mirrors repo docs/ (repo forbids docs)
 work/<project>/RENAMES.md
 curate/decisions.jsonl
 .cache/                                # bank.db, backlog-sync.json, sync-fail, context-off, context-off-subagent, sweep-seen, curate/
