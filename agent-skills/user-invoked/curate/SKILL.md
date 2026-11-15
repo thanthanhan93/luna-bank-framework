@@ -16,6 +16,7 @@ Monitoring or debugging a run, or a background run that did not start: read `ref
 `bank` below means `node "${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs"`; add `--project <p>` for a project outside cwd's.
 The driver runs the roles (prep, extract, validate, grep, inputs, write and draft, verify); the role contracts are `agents/curate-extractor.md`, `agents/curate-writer.md`, `agents/curate-drafter.md` (in this skill's dir). This skill spawns no subagents.
 The driver feeds the writer `decisions-note.txt` and the drafter `decisions-rule.txt` and `decisions-skill.txt`: decision slices of `curate/decisions.jsonl` that carry declines to the next run.
+Auditing past runs: read the run's `apply.json` and `drafts.json`, not `decisions.jsonl` alone.
 
 ## Rules
 - **No single-context fallback.** The driver cannot run (claude CLI missing, `drive` fails): stop and report; never extract, write or draft the roles in own context.

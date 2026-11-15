@@ -13,9 +13,11 @@ description: "Spawning a subagent, briefing it, watching it run, or using its re
 - List the rulings already settled, each with its date or source, or write `none`: the agent judges and proposes inside them and raises one only as a contradiction it can cite.
 - When briefing `Explore` or `general-purpose` for findings, ask for every claim with its `file:line` or `cmd→result`, tagged `observed` or `inferred`, and figures only from a command it ran.
 - Ask for the whole report as the final message; a doc file only when the user asked for one, and you write it from the checked report.
+- Long multi-layer run: name a checkpoint path; the agent saves each finished layer's table there and reads it first, so a replacement agent resumes from it.
 
 ## While it runs
 
+- Make no tool calls on its scope and spawn no overlapping agent; wait for the notification.
 - When the user asks for progress, check the files the agent writes, never the harness output transcript.
 - On a notification, give one progress line unless a finding changes scope; report a scope change at once.
 - On a question mid-run, give what is known plus what is pending.
