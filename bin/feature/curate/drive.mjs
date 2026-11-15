@@ -50,7 +50,7 @@ async function waitFor(found, st, capMs, pollMs) {
     if (f) return f;
     if (st.exit !== null) return found();
     if (Date.now() >= end) return null;
-    await sleep(Math.min(pollMs, 25));
+    await sleep(Math.min(pollMs, cfg('timeouts.curate_spin_ms')));
   }
 }
 
@@ -63,7 +63,7 @@ async function goneWithin(st, killImpl, graceMs) {
   for (;;) {
     try { killImpl(-st.pid, 0); } catch (e) { if (e?.code === 'ESRCH') return true; }
     if (Date.now() >= end) return false;
-    await sleep(Math.min(25, graceMs));
+    await sleep(Math.min(cfg('timeouts.curate_spin_ms'), graceMs));
   }
 }
 

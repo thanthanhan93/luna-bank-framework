@@ -8,6 +8,7 @@ import { git, project } from '../infra/git.mjs';
 import { today } from '../infra/time.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { isProjectName } from '../entity/project.mjs';
+import { cfg } from '../infra/config.mjs';
 import { claimKey, linkText, doneLine, donePath, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, causeWarning, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] --intent "<finish line>"`;
@@ -175,7 +176,7 @@ async function syncVerb(proj, bg) {
       c.on('error', e => console.error(`bank: backlog sync --bg: ${e.message}`));
       c.unref();
     } catch (e) { console.error(`bank: backlog sync --bg: ${e.message}`); }
-    await new Promise(r => setTimeout(r, 50));
+    await new Promise(r => setTimeout(r, cfg('timeouts.bg_settle_ms')));
     return 0;
   }
   try {
