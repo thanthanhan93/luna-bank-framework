@@ -24,7 +24,6 @@ Replaces the checkpoints the Auto checkpoints table marks Option choice: spawn t
 | `### 1. Decide` blocking ambiguity or plain clarification, and the scope gate (loop intro, on user request) | Idea phase step 1 replaces them, then Option choice on the readings; take the winner |
 | `### 1. Decide` option decision | Option choice on the options; take the winner |
 | `#### 2a. Item and worktree` several items given | Take the item the goal names, else the first |
-| `#### 2a. Item and worktree` claim refused | After the cleanup, final report naming the owner; stop |
 | `#### 2e. Plan check and split` design choice | A design choice found at plan check or by a simple-tier implementer escalates the task to complex (2c escalation); then Option choice on the plan |
 | `#### 2f. Resume` sha missing | Redo that task and every later one |
 | `#### 2f. Resume` dirty tree | Another session may own it: write the final report and stop |

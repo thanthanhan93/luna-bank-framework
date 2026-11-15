@@ -66,7 +66,6 @@ Flow summary:
 - Several items given: ask user to pick one or open one session per item.
 - Item gets one branch + worktree `.worktrees/<item-slug>-<MMDD>` from `origin/main` after `git fetch`: PR branch and where tasks merge.
 - Claim item from there (`bank backlog claim <id>`) before work starts.
-- Claim refused (`<id> taken by <owner>`): `git worktree remove` the item worktree and `git branch -D` its just-created branch, then tell user the owner and ask how to proceed.
 
 #### 2b. Find plan
 
