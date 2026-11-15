@@ -111,7 +111,7 @@ Flow summary:
 - Resume (plan and task split already approved, worktree and claim already exist): before any call, read plan's `Task <N>: done <sha>` lines, check each sha is in the item worktree's `git log`, and `git status --porcelain` is empty.
 - Do not rerun plan check.
 - Clean resume: state in one line 'done: <N list>, next: <N>' and continue directly at first task without a done line without waiting on the gate in 2g.
-- Mismatch: sha missing: redo that task and every later one; dirty tree: ask user.
+- Mismatch (sha missing, dirty tree): ask user.
 - Unapproved plan or new plan: run plan check and split gate.
 
 #### 2g. Fresh split
@@ -149,11 +149,11 @@ Flow summary:
 ### 5. Review
 
 - Review range `origin/main...HEAD` (after `git fetch`).
-- Diff touches code: `code-review` skill, args `origin/main <backlog item path>`.
-- Docs, skills or specs only: `reviewer` (M, stance reviewer) gets range, only task in user's words and the plan's `Ruling:` lines, plus "flag anything beyond the ask".
-- Review by subsystem: an artifact is one subsystem's changed files (one skill, one spec, one module with its tests), never one file or one task.
+- Code in the diff: `code-review` skill on it, args `origin/main <backlog item path>`.
+- Docs, skills or specs in the diff: `reviewer` (M, stance reviewer) gets range, only task in user's words and the plan's `Ruling:` lines, plus "flag anything beyond the ask".
+- Review by subsystem: an artifact is one subsystem's changed docs, skill or spec files (one skill with its references, one spec), never one task; a file outside any subsystem joins the subsystem it documents, else it is its own artifact. A skill and its spec changed together: each brief names the other as an owner file.
 - One `reviewer` agent per artifact, never two artifacts in one call; multiple artifacts get parallel reviewer calls.
-- Each review call carries one checklist: goal fit, contradiction with owner files, beyond the ask, the test command; a later round reviews only the fixed diff.
+- Each `reviewer` call carries one checklist: goal fit, contradiction with owner files, beyond the ask; a later round reviews only the fixed diff.
 - Name step 4's test command in the review call's prompt, for `code-review` and `reviewer` alike.
 - A report whose findings cite no `cmd→result` for it is unverified: say so in the PR body, no re-run.
 - You triage each finding: blocking = reviewer `[high]`, or code-review's hard Standards violation or any Spec finding; gets fix call (back to 3, finding's text and repro in brief).
