@@ -353,6 +353,9 @@ const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
 const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
 appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n'); // every call, so context calls are visible too
 if (a[0] === 'curate-bg') appendFileSync(process.env.STUB_LOG + '.curate', JSON.stringify({ a, cwd: process.cwd() }) + '\\n');
+// STUB_LOG_STUB: 'slow' logs a log-stub-done entry after 300 ms (the real log-stub runs opencode session export); 'hang' outlives the adapter budget (3 s).
+if (a[0] === 'log-stub' && process.env.STUB_LOG_STUB === 'slow') await new Promise(f => setTimeout(f, 300)).then(() => appendFileSync(process.env.STUB_LOG, JSON.stringify({ a: ['log-stub-done'], input }) + '\\n'));
+if (a[0] === 'log-stub' && process.env.STUB_LOG_STUB === 'hang') setTimeout(() => {}, 3000);
 if (a[0] === 'guard') {
   const m = process.env.STUB_MODE, h = { hookEventName: 'PreToolUse' };
   const moment = a[2];
@@ -597,6 +600,22 @@ test('session end: location.shutdown sends opencode SessionEnd to log-stub for e
   const ends = p.allCalls().filter(c => c.a[0] === 'sync' || (c.a[0] === 'log-stub' && JSON.parse(c.input).hook_event_name === 'opencode SessionEnd')).map(c => c.a[0] === 'sync' ? c.a.join(' ') : JSON.parse(c.input).session_id);
   assert.deepEqual(ends.sort(), [REC_SID, 'sync --bg'].sort()); // the child gets no end stub; both children are detached, so their log order is not the spawn order
 }));
+const shutdownCalls = async p => {
+  p.emit(ev('session.execution.succeeded', REC_SID));
+  p.emit(fx('event.location.shutdown'));
+  for (let i = 0; i < 100 && !p.allCalls().some(c => c.a[0] === 'sync'); i++) await new Promise(f => setTimeout(f, 50));
+  return p.allCalls().map(c => c.a[0]);
+};
+test('session end: sync --bg starts only after the end log-stub exited, so the pushed stub carries closed:', async () => {
+  process.env.STUB_LOG_STUB = 'slow';
+  try { await withMode('allow', async p => { const a = await shutdownCalls(p); assert.ok(a.includes('sync') && a.indexOf('log-stub-done') !== -1 && a.indexOf('log-stub-done') < a.indexOf('sync'), a.join(' ')); }); }
+  finally { delete process.env.STUB_LOG_STUB; }
+});
+test('session end: a hung log-stub delays sync --bg by at most BANK_ADAPTER_TIMEOUT_MS, then sync runs', async () => {
+  process.env.STUB_LOG_STUB = 'hang'; process.env.BANK_ADAPTER_TIMEOUT_MS = '300';
+  try { await withMode('allow', async p => assert.ok((await shutdownCalls(p)).includes('sync'))); }
+  finally { delete process.env.STUB_LOG_STUB; delete process.env.BANK_ADAPTER_TIMEOUT_MS; }
+});
 test('after-tool: a failed tool call (result.metadata.exit != 0) spawns no guard and pushes nothing', () => withMode('inject', async p => {
   const e = await after(p, 'shell', { command: 'false' }, ERR);
   assert.equal(e.result.content.length, 1);

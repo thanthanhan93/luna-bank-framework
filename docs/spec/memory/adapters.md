@@ -289,7 +289,7 @@ Failures shared by every step:
 | CLI | Event | What runs |
 |---|---|---|
 | Claude Code | `SessionEnd` (any `reason`: `clear`, `resume`, `logout`, `prompt_input_exit`, `other`; hooks doc matcher table) | `log-stub; sync --bg` in one command, timeout 10 s (`hooks.json:60-69`) |
-| opencode | `location.shutdown` (no session id; fires when the process exits, `opencode session export` still works there: probed 2026-11-14 on 2.2.6) | detached `log-stub` with `opencode SessionEnd` for each main session that ended a turn in this process, then detached `sync --bg`, spawned in that order (`oc:183-230`); every turn end also runs `log-stub` with `opencode session.execution.succeeded` |
+| opencode | `location.shutdown` (no session id; fires when the process exits, `opencode session export` still works there: probed 2026-11-14 on 2.2.6) | detached `log-stub` with `opencode SessionEnd` for each main session that ended a turn in this process; `sync --bg` starts once each of them exited or after the adapter budget (`BANK_ADAPTER_TIMEOUT_MS`), so the commit holds the closed stub (`oc:187-228`); every turn end also runs `log-stub` with `opencode session.execution.succeeded` |
 | pi | `session_shutdown` (reason `quit`, `reload`, `new`, `resume`, `fork`; pi `types.d.ts:636-639`: the doc comment names "quit, reload, or session replacement"; `new`, `resume` and `fork` replace the session, `reload` does not) | detached `log-stub` with `pi SessionEnd`, then detached `sync --bg`, spawned in that order, main session with a session file only (`pi:211-217`) |
 
 - **Input**: `{session_id, cwd, hook_event_name}` plus `transcript_path` (Claude Code; pi from `ctx.sessionManager.getSessionFile()`, pi `session-manager.d.ts:247`).
