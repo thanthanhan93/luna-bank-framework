@@ -33,6 +33,16 @@ test('check: invalid_at knowledge notes are not path-linted, live notes are', ()
   assert.match(r.stdout, /live\.md.*missing path/);
 });
 
+test('check: a source log that curate moved to log/archive/ resolves, a truly missing log still warns', () => {
+  const bank = tmp(), repo = mkrepo('p'), log = n => join(bank, 'work/p/log', n);
+  put(bank, 'work/p/log/archive/2026-10-28-2131-moved.md', 'x\n');
+  put(bank, 'knowledge/global/moved.md', `---\nsource: ${log('2026-10-28-2131-moved.md')}\ncreated: 2026-01-01\nsummary: x\n---\nbody\n`);
+  put(bank, 'knowledge/global/gone.md', `---\nsource: ${log('2026-10-28-2132-gone.md')}\ncreated: 2026-01-01\nsummary: x\n---\nbody\n`);
+  const r = run(bank, repo, 'check');
+  assert.doesNotMatch(r.stdout, /moved\.md \(missing path/);
+  assert.match(r.stdout, /gone\.md \(missing path/);
+});
+
 test('check: scopes to the cwd repo project, global still checked', () => {
   const bank = tmp(), repo = mkrepo('p');
   put(bank, 'knowledge/p/a.md', note('ok'));
