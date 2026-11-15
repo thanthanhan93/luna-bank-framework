@@ -87,11 +87,11 @@ Shared data sources, named once:
 | orchestrate / Verified | No result is called done before a check on the final head; unchecked parts are named | PRs whose body names the suite, its result and the head it ran on, and lists what was not tested / orchestrate PRs | PR bodies; transcript test calls after the last commit | ready, judge | script for test-after-last-commit, judge for the body, 20 PRs |
 | orchestrate / No bugs from the process | Bugs found after merge that the process should have caught fall | catchable fix items / merged PRs, per month | `kind: fix` backlog items, fix PRs | missing: needs R5 | judge triage of 30 days of fix PRs, then R5 forward |
 | orchestrate / Consistency | The same task kind yields the same shape and quality on any model or platform, and the steps are known before the run | runs matching the kind's expected PR sections and steps / runs, split by model and platform, read beside High quality per split; runs whose plan named the steps before running / runs | transcripts calling orchestrate; PR bodies against `agent-skills/orchestration/pr/SKILL.md` | partial: kind, model, platform per run not recorded (R2) | script over 20 runs |
-| bank-memory / No repeated mistakes | A mistake recorded in `Failures:` or `Lessons:` does not recur after its date | recurrences / recorded mistakes, per 100 later sessions | bank history logs and stubs | ready, judge: no link from a later correction to the recorded mistake | script pulls dated mistakes, judge scans later stubs |
+| bank-memory / No repeated mistakes | A mistake recorded in `Failures:` or `Lessons:` does not recur after its date | recurrences / recorded mistakes, per 100 later sessions | bank history logs and stubs | ready, judge: the judge links later corrections to the recorded mistake | script pulls dated mistakes, judge scans later stubs |
 | bank-memory / Followed | A behaviour required every time holds in every session | violations / sessions, per guard or rule | guard signals; eval rule-compliance questions | partial: signals not synced, not aggregated (R6) | script over guard signals plus eval rule questions |
 | bank-memory / Right requirement | A task needing business context the bank holds meets the requirement on first delivery | first-pass deliveries / deliveries whose task used bank context | transcripts, backlog Done lines | missing: needs R2 and R3 | judge on 20 closed items: did the task use bank context, was the first delivery accepted |
-| bank-memory / Not misled | No wrong result traces to a wrong or stale bank item | `CORRECTS` lines that caused a wrong result, per month | `CORRECTS` lines in bank history | ready, judge: harm not recorded (R5) | script count of `CORRECTS`, judge labels harm on all |
-| curate / Survives | The share of written content later corrected or invalidated falls | items with `invalid_at:` or a path-naming `CORRECTS` / items written by curate, per write month | bank history: curate `run:` commits, `invalid_at:`, `CORRECTS` | ready: some `CORRECTS` name no path | script over all curate commits |
+| bank-memory / Not misled | No wrong result traces to a wrong or stale bank item | `CORRECTS` lines that caused a wrong result, per month | `CORRECTS` lines in bank history | ready, judge: the judge labels harm until R5 records it | script count of `CORRECTS`, judge labels harm on all |
+| curate / Survives | The share of written content later corrected or invalidated falls | items with `invalid_at:` or a path-naming `CORRECTS` / items written by curate, per write month | bank history: curate `run:` commits, `invalid_at:`, `CORRECTS` | ready: undercounts `CORRECTS` lines that name no path | script over all curate commits |
 | curate / Reliable | Runs complete without failure; the user fixes no pipeline bug | failed runs / ended runs by `class` and `step`; `fix:` PRs touching `bin/feature/curate/` per month | `runs.jsonl` (from 2026-11-12), `roles.jsonl`, PR history | ready | script over the last 30 run ends and 30 days of PRs |
 
 ### Cost
@@ -111,10 +111,10 @@ Shared data sources, named once:
 
 | Line | Claim | Measure | Data | Readiness | Baseline method |
 |---|---|---|---|---|---|
-| orchestrate / Autonomy | The user steps in only for decisions the process assigns | unassigned user turns / user turns, per run | transcripts; stub `user turns:` | ready, judge: turns not classed (R2) | script splits runs, judge classes turns, 20 runs |
+| orchestrate / Autonomy | The user steps in only for decisions the process assigns | unassigned user turns / user turns, per run | transcripts; stub `user turns:` | ready, judge: the judge classes turns until R2 records decision points | script splits runs, judge classes turns, 20 runs |
 | orchestrate / Flexibility | Each kind of work runs through the one process without workarounds or unwanted stops | runs with an unwanted stop or workaround / runs, per kind | transcripts | missing: stop reasons not recorded (R2) | judge on 20 runs |
-| orchestrate / High confidence | Each claim in a result carries its evidence | cited claims / claims, sampled | PR bodies; bank reports | ready, judge: text exists, not graded | judge on 20 PRs and 10 reports |
-| curate / Captured | Something the user gave once is not given again in a later session | repeats / curated items | curate commit bodies, `claims-lesson.json`, later logs | ready, judge: no repeat link | judge, 30 curated items against the next 30 days of logs |
+| orchestrate / High confidence | Each claim in a result carries its evidence | cited claims / claims, sampled | PR bodies; bank reports | ready, judge: the judge grades the text | judge on 20 PRs and 10 reports |
+| curate / Captured | Something the user gave once is not given again in a later session | repeats / curated items | curate commit bodies, `claims-lesson.json`, later logs | ready, judge: the judge links repeats to curated items | judge, 30 curated items against the next 30 days of logs |
 | curate / Good drafts | The user's review time per draft falls and the accepted share rises | accepted / (accepted + declined + skipped); review seconds per draft | `apply.json`, `curate/decisions.jsonl`, curate commit bodies | partial: accept share ready; review time needs R4 | script for accept share; review time after R4 |
 
 ### Precondition
@@ -160,7 +160,8 @@ Ground truth is a source independent of whoever made the claim, usually the owne
 ## Piece 3: the recorders
 
 Most rows need no new code, only data that is kept.
-The rows marked `no` or `partial` share seven recorders; build them in the order of the policy.
+Rows not marked `ready` share seven recorders; build them in the order of the policy.
+R2 and R3 are also backfilled from kept data in step 2 of the policy.
 
 | Id | Records | Serves | Smallest form |
 |---|---|---|---|
@@ -168,7 +169,7 @@ The rows marked `no` or `partial` share seven recorders; build them in the order
 | R2 | One run record per orchestrate run | High quality, Consistency, Right requirement, Lower cost, Time, Autonomy, Flexibility | run id, item, kind, model, platform, request time, steps planned, stops with reasons, user decision points, verified head, PR, accepted on first delivery (yes or no) |
 | R3 | Bank items used per session | Used, Worth its context, Right requirement, Valuable | a `bank items used:` section in the stub (stubs are kept in the bank) |
 | R4 | Review time per curate draft | Good drafts | `shownAt` and `appliedAt` per draft in `apply.json` |
-| R5 | Cause and harm fields | No bugs from the process, Not misled | `Cause: PR <n>` and `catchable: yes` or `no` on fix items; `harm:` on `CORRECTS` lines |
+| R5 | Cause and harm fields | No bugs from the process, Not misled | `Cause: <path:line or PR n>` and `catchable: yes` or `no` on fix items (`docs/spec/practices/README.md` "Diagnosis"); `harm:` on `CORRECTS` lines |
 | R6 | Weekly snapshot of gitignored and per-machine data | Followed, Lean context, Reliable, Cost per kept item | one history file in the bank: guard counts per guard, `bank check` sizes, `runs.jsonl` rows, curate run summaries |
 | R7 | Research time per eval question | Faster | duration and token fields of the `claude -p` result kept in eval results |
 
@@ -191,8 +192,8 @@ The bank file `~/bank/.cache/cost/ledger.jsonl` was last written 2026-10-31 and 
 
 **Order.** Build in this order, each step ending in a check:
 
-1. **Keep the data (R1, R6).** Without them, every later baseline loses its history; check: a transcript older than 30 days still exists, and the first snapshot row is in the bank.
-2. **Take the script baselines.** Every row whose method starts with `script` and whose data exists today: Reliable, Lean process, Survives, Good drafts accept share, Lean context, and the proxies of High quality and Time; a `partial` row's number is labelled with the field it lacks; check: each number sits in the history file with its date and script.
+1. **Keep the data (R1, R6).** Without them, every later baseline loses its history; check: a transcript older than the 30-day default still exists, and the first snapshot row is in the bank.
+2. **Take the script baselines.** Every row marked `ready`, `proxy` or `partial` whose baseline method starts with `script`; a `proxy` or `partial` row's number is labelled with the field it lacks; check: each number sits in the history file with its date and script.
    In the same step, backfill R2 and R3 from kept transcripts and PRs (run records for past orchestrate sessions; bank items read per session, injected rules excepted), so the rows that wait on them have past data; acceptance on first delivery stays a judge label.
 3. **Add the cheap fields (R4, R5, R7).** They change one file each; check: the next curate run and the next fix item carry the field.
 4. **Add the run record and used items (R2, R3).** They unlock the remaining cost and automation rows; check: one orchestrate run and one session carry them.
@@ -228,7 +229,7 @@ Answered 2026-11-15:
 
 ## Worked if
 
-At the first weekly re-measure after step 2, every row marked `yes` or `partial` with a `script` method has a dated number in the history file, and no new doc was written to make it true.
+At the first weekly re-measure after step 2, every row marked `ready`, `proxy` or `partial` whose baseline method starts with `script` has a dated number in the history file, and no new doc was written to make it true.
 
 ## Rejected
 
