@@ -1,8 +1,14 @@
 # System improvement proposal, version three (2026-11-14)
 
-**Status: draft, not ready for decisions.**
-Two reviews found errors that are not applied yet: wrong figures and citations, and twelve open pull requests (450 to 461) that already cover or contradict several changes.
-The findings are in `system-audit-and-proposal/2026-11-14-system-proposal-v3-review-report.md`.
+**Status: decided 2026-11-15.**
+The owner adopted two changes, built in the PR that set this status:
+- **Decision table for orchestrate runs (O1, shrunk):** `agent-skills/orchestration/orchestrate/references/decisions.md` owns which decisions inside a run ask the user, as seven rows by property with a default row; the owner delegated the marks.
+- **Batched review per subsystem (from backlog `session-cost-discipline`):** orchestrate step 5 reviews one subsystem's changed files per call; a later round reviews only the fixed diff.
+
+Not carried, by the owner's choice on 2026-11-15: every other change below, including O5 (a guard that blocks an `Agent` call with no model), C7 (eval history with a dated baseline) and C2 (a success-line field in the PR body: the `pr` skill serves every project, and not every project has a goal doc).
+Of backlog `session-cost-discipline`'s disciplines, only batched review is built here; the others are not carried.
+Status of each change against merged and open PRs on 2026-11-15 (done, open PR, contradicted, partly, unhandled): bank `work/luna-bank-framework/docs/system-audit-and-proposal/2026-11-15-proposal-v3-status-vs-prs-report.md`.
+The text below is version three as reviewed; two reviews found wrong figures and citations in it (`system-audit-and-proposal/2026-11-14-system-proposal-v3-review-report.md`), not applied.
 
 The owner wants to decide what to change so that the cost and the quality of the framework, and of the work it produces, are under control.
 This doc proposes 23 changes in the three parts of `docs/goals.md`: bank-memory, curate and orchestrate.

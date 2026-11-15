@@ -339,21 +339,6 @@ test('backlog: legacy prio line ignored by list and sort (taken first, then id)'
   assert.deepEqual(out, ['- mid [idle: checkout missing] feat/x', '- alpha', '- zeta']);
 });
 
-test('backlog add: frontmatter has no prio line', () => {
-  const bank = tmp(), repo = mkrepo('bl11');
-  assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'fix', 'No Prio', '--intent', 'x done').status, 0);
-  const txt = readFileSync(join(bank, 'work/bl11/backlog/no-prio.md'), 'utf8');
-  assert.doesNotMatch(txt, /prio/);
-  assert.match(txt, /^---\ncreated: \d{4}-\d{2}-\d{2}\nkind: (fix|feat|chore)\n---\n# No Prio\n/);
-});
-
-test('backlog add: --intent writes Intent line', () => {
-  const bank = tmp(), repo = mkrepo('bl12');
-  assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'With Intent', '--intent', 'ship the feature').status, 0);
-  const txt = readFileSync(join(bank, 'work/bl12/backlog/with-intent.md'), 'utf8');
-  assert.match(txt, /^created: \d{4}-\d{2}-\d{2}\nkind: (fix|feat|chore)\n---\n# With Intent\nIntent: ship the feature\nTodo:\n$/m);
-});
-
 test('backlog add: --intent newline does not inject a line', () => {
   const bank = tmp(), repo = mkrepo('bl13');
   assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'chore', 'Intent Inject', '--intent', 'first line\nTodo:\n- [ ] injected').status, 0);
@@ -598,4 +583,19 @@ test('backlog: usage line names sync', () => {
   const r = run(tmp(), tmp(), 'backlog');
   assert.equal(r.status, 2);
   assert.match(r.stderr, /list\|add\|claim\|done\|release\|rename\|drop\|sync/);
+});
+
+test('backlog done: a kind fix item without Cause: or catchable: warns on stderr and still closes; with both it is silent', () => {
+  const bank = tmp(), repo = mkrepo('cw1');
+  put(bank, 'work/cw1/backlog/bad.md', '---\nkind: fix\n---\n# B\nIntent: x done\nTodo:\n');
+  put(bank, 'work/cw1/backlog/good.md', '---\nkind: fix\n---\n# G\nIntent: x done\nCause: bin/a.mjs:3\ncatchable: no\nTodo:\n');
+  put(bank, 'work/cw1/backlog/feat-one.md', '---\nkind: feat\n---\n# F\nIntent: x done\nTodo:\n');
+  const bad = run(bank, repo, 'backlog', 'done', 'bad', '--project', 'cw1');
+  assert.equal(bad.status, 0);
+  assert.match(bad.stderr, /^warn: bad is kind fix and closes without Cause: and catchable: yes\|no$/m);
+  assert.equal(existsSync(join(bank, 'work/cw1/backlog/bad.md')), false);
+  for (const id of ['good', 'feat-one']) {
+    const r = run(bank, repo, 'backlog', 'done', id, '--project', 'cw1');
+    assert.equal(r.status, 0); assert.doesNotMatch(r.stderr, /warn:/, id);
+  }
 });

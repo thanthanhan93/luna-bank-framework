@@ -81,6 +81,12 @@ export const claimedBy = (proj, owner) => {
   return f ? f.slice(0, -6) : '';
 };
 const intentOf = body => body.match(/^Intent:[ \t]*(.*)$/m)?.[1].trim() || '';
+// A `kind: fix` item closes with `Cause: <path:line or PR n>` and `catchable: yes|no` (docs/spec/practices/README.md Diagnosis); '' when it does, else the warn line. Other kinds never warn.
+export const causeWarning = (id, kind, body = '') => {
+  if (kind !== 'fix') return '';
+  const miss = [/^Cause:[ \t]*\S/m.test(body) ? '' : 'Cause:', /^catchable:[ \t]*(yes|no)\b/m.test(body) ? '' : 'catchable: yes|no'].filter(Boolean);
+  return miss.length ? `warn: ${id} is kind fix and closes without ${miss.join(' and ')}` : '';
+};
 // Parent id of an item (seam `Parent field`): the `Parent: <id>` line in the header, i.e. before the first `Todo:` line; null without it.
 export const parentOf = item => {
   for (const l of (item.body || '').split(/\r?\n/)) {

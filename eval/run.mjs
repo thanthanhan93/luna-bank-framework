@@ -6,6 +6,7 @@ import { join, dirname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { questions } from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
+import { resultStats } from './stats.mjs';
 
 const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
 const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
@@ -118,11 +119,12 @@ async function realRun(q, e) {
   const toolCalls = events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'tool_use').map(b => ({ name: b.name, input: b.input }));
   const resEv = events.findLast(x => x.type === 'result');
   const text = resEv?.result ?? events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+  const stats = resultStats(resEv);
   if (!resEv) return { pass: false, why: `no result event (exit ${r.code}) ${r.er.slice(-120).replace(/\n/g, ' ')}`, text, toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR) };
   const ctx = { text, events, toolCalls, repo: e.repo, bank: e.bank };
   let out = q.check(ctx);
   if (out === 'judge') out = await judge(q, text, e);
-  return { ...out, text: text.slice(0, 600), toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR) };
+  return { ...out, text: text.slice(0, 600), toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR), ...stats };
 }
 
 async function one(q) {

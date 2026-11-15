@@ -3,13 +3,13 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "Luna Bank: một framework, ba trụ cột NHO - LAY - CHAN",
-    "output": "01-component-map.html",
+    "output": "docs/overview/01-component-map.html",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "416740d2d9715273d3dba20a087e5c4297402bcb"
+      "revision": "bc0f7dc439fe3af600d4526e228a84c96b2d3849"
     }
   },
   "components": [
@@ -34,11 +34,11 @@
         },
         {
           "path": "adapters/opencode/bank.js",
-          "line": 47
+          "line": 243
         },
         {
           "path": "adapters/pi/bank.ts",
-          "line": 132
+          "line": 152
         }
       ]
     },
@@ -46,7 +46,7 @@
       "id": "capture",
       "type": "backend",
       "label": "Capture & Sweep",
-      "sublabel": "log-stub + log-sweep: stub",
+      "sublabel": "log-stub cuối phiên + log-sweep",
       "pos": [
         40,
         740
@@ -55,11 +55,15 @@
         150,
         68
       ],
-      "tag": "log-stub.mjs",
+      "tag": "log-stub, log-sweep",
       "sources": [
         {
           "path": "bin/feature/log-stub.mjs",
           "line": 34
+        },
+        {
+          "path": "bin/feature/log-sweep.mjs",
+          "line": 117
         }
       ]
     },
@@ -67,7 +71,7 @@
       "id": "work",
       "type": "database",
       "label": "WORK",
-      "sublabel": "log/ stub, backlog, handoff",
+      "sublabel": "log/ + stub, backlog",
       "pos": [
         40,
         520
@@ -79,8 +83,12 @@
       "tag": "work/<p>/",
       "sources": [
         {
-          "path": "bin/feature/log-stub.mjs",
-          "line": 34
+          "path": "bin/entity/log-list.mjs",
+          "line": 17
+        },
+        {
+          "path": "bin/entity/backlog.mjs",
+          "line": 16
         }
       ]
     },
@@ -88,7 +96,7 @@
       "id": "curate",
       "type": "backend",
       "label": "Curate Pipeline",
-      "sublabel": "writer + drafter; user duyệt",
+      "sublabel": "curate-bg nền + /curate; user duyệt",
       "pos": [
         40,
         300
@@ -101,7 +109,11 @@
       "sources": [
         {
           "path": "bin/feature/curate/index.mjs",
-          "line": 41
+          "line": 43
+        },
+        {
+          "path": "bin/feature/curate/bg.mjs",
+          "line": 109
         }
       ]
     },
@@ -121,8 +133,12 @@
       "tag": "rules/",
       "sources": [
         {
+          "path": "bin/entity/rule.mjs",
+          "line": 8
+        },
+        {
           "path": "bin/feature/context.mjs",
-          "line": 29
+          "line": 37
         }
       ]
     },
@@ -142,8 +158,12 @@
       "tag": "skills/",
       "sources": [
         {
+          "path": "bin/entity/skill.mjs",
+          "line": 26
+        },
+        {
           "path": "bin/feature/context.mjs",
-          "line": 87
+          "line": 163
         }
       ]
     },
@@ -162,6 +182,10 @@
       ],
       "tag": "knowledge/",
       "sources": [
+        {
+          "path": "bin/entity/note.mjs",
+          "line": 7
+        },
         {
           "path": "bin/entity/note.mjs",
           "line": 13
@@ -206,7 +230,7 @@
       "sources": [
         {
           "path": "bin/feature/context.mjs",
-          "line": 118
+          "line": 224
         }
       ]
     },
@@ -227,7 +251,7 @@
       "sources": [
         {
           "path": "bin/feature/search.mjs",
-          "line": 256
+          "line": 259
         }
       ]
     },
@@ -235,7 +259,7 @@
       "id": "ollama",
       "type": "external",
       "label": "Ollama",
-      "sublabel": "localhost:11434 (bge-m3)",
+      "sublabel": "127.0.0.1:11434 (bge-m3)",
       "pos": [
         540,
         660
@@ -249,6 +273,11 @@
         {
           "path": "bin/feature/search.mjs",
           "line": 18
+        },
+        {
+          "path": "config/defaults.json",
+          "line": 47,
+          "end_line": 48
         }
       ]
     },
@@ -269,7 +298,11 @@
       "sources": [
         {
           "path": "bin/entity/guard.mjs",
-          "line": 26
+          "line": 9
+        },
+        {
+          "path": "bin/entity/guard.mjs",
+          "line": 37
         }
       ]
     },
@@ -277,7 +310,7 @@
       "id": "guard",
       "type": "security",
       "label": "Guard engine",
-      "sublabel": "guard run | git-guard | context-check",
+      "sublabel": "guard run | git-guard",
       "pos": [
         540,
         40
@@ -290,7 +323,11 @@
       "sources": [
         {
           "path": "bin/feature/guard-dispatch.mjs",
-          "line": 106
+          "line": 125
+        },
+        {
+          "path": "bin/feature/git-guard.mjs",
+          "line": 13
         }
       ]
     }
@@ -307,7 +344,7 @@
     },
     {
       "kind": "security-group",
-      "label": "Bank ($MEMORY_BANK)",
+      "label": "Bank ($MEMORY_BANK): tri thức + cache",
       "wraps": [
         "rules",
         "skills",
@@ -337,7 +374,7 @@
       "id": "s-cap",
       "from": "session",
       "to": "capture",
-      "label": "SessionEnd: stub",
+      "label": "SessionEnd / sweep",
       "variant": "default"
     },
     {
@@ -351,7 +388,7 @@
       "id": "work-cur",
       "from": "work",
       "to": "curate",
-      "label": "logs",
+      "label": "logs + stub",
       "variant": "default"
     },
     {
@@ -458,8 +495,9 @@
       "dot": "cyan",
       "title": "Vòng lặp: session → NHO → bank → LAY → session",
       "items": [
-        "bin/feature/log-stub.mjs:34 viết stub cuối phiên; curate (bin/feature/curate/index.mjs:41) đọc log, writer ghi notes, drafter dựng rules/skills, user duyệt qua apply",
-        "bin/feature/context.mjs:118 nạp rules đủ, index skills, INDEX khi SessionStart; bin/feature/search.mjs:256 tra cứu khi cần",
+        "bin/feature/log-stub.mjs:34 viết stub cuối phiên (SessionEnd, PreCompact); bin/feature/log-sweep.mjs:117 viết bù stub cho phiên không chạy SessionEnd",
+        "curate-bg (bin/feature/curate/bg.mjs:109) tự chạy ở SessionStart khi đủ log; writer ghi notes, drafter soạn rules/skills, user duyệt qua apply",
+        "bin/feature/context.mjs:224 nạp rules đủ, index skills, INDEX, works khi SessionStart; bin/feature/search.mjs:259 tra cứu khi cần",
         "bin/entity/note.mjs:13 note có invalid_at bị loại khỏi INDEX và search"
       ]
     },
@@ -471,10 +509,11 @@
       ]
     },
     {
-      "dot": "cyan",
-      "title": "Điểm căng thẳng: Chi phí khi Export Transcript, Sweep & Signals",
+      "dot": "slate",
+      "title": "Không vẽ",
       "items": [
-        "Số liệu chi tiết (export transcript, giới hạn sweep, ERROR_AT): xem trang 03 (Knowledge Lifecycle) — chủ sở hữu của chủ đề"
+        "work/ và guards/ cũng nằm trong bank, vẽ riêng theo trụ cột dùng chúng",
+        "Chi tiết vòng đời session và sweep: trang 02; pipeline curate: trang 06; retrieval: trang 12"
       ]
     }
   ]

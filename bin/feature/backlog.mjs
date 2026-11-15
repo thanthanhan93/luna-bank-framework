@@ -8,7 +8,7 @@ import { git, project } from '../infra/git.mjs';
 import { today } from '../infra/time.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { claimKey, linkText, doneLine, donePath, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
+import { claimKey, linkText, doneLine, donePath, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, causeWarning, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] --intent "<finish line>"`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
@@ -134,10 +134,13 @@ export function backlogCmd(proj, [verb, ...args]) {
     const dest = donePath(proj, id, date), rel = relative(d, dest);
     if (existsSync(dest)) { console.error(`${id} already marked done`); return 2; }
     mkdirSync(join(d, 'done'), { recursive: true });
+    const it = items(proj, { states: false }).find(x => x.id === id);
+    const warn = it ? causeWarning(id, it.kind, it.body) : '';
     renameSync(p(a), dest);
     appendFileSync(dest, `\n${doneLine(ev || 'closed by hand', prev)}\n`); // after the move: never into the open item
     rmSync(c(a), { force: true });
     console.log(`done ${a} -> ${rel}`);
+    if (warn) console.error(warn);
     console.log(DONE_REMINDER);
     return 0;
   }

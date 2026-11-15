@@ -234,4 +234,11 @@ test('sync: a failed run-record write is reported and the item still moves', () 
     assert.match(r.stderr, /bank: backlog sync: a: run record: /);
     assert.deepEqual(JSON.parse(r.stdout).lines, ['moved a: PR 7 merged 2026-11-05, 1 open Todo lines left']);
   } finally { chmodSync(join(s.bank, 'work/p/runs'), 0o755); }
+
+test('sync: a merged kind fix item without Cause: adds a warn line; a kind fix item with both stays quiet', () => {
+  const fix = '---\nkind: fix\n---\n# a\nTodo:\n';
+  const r = sync(setup({ item: fix }), { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });
+  assert.deepEqual(r.lines, ['moved a: PR 7 merged 2026-11-05, 0 open Todo lines left', 'warn: a is kind fix and closes without Cause: and catchable: yes|no']);
+  const ok = sync(setup({ item: fix.replace('Todo:', 'Cause: PR 3\ncatchable: yes\nTodo:') }), { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });
+  assert.deepEqual(ok.lines, ['moved a: PR 7 merged 2026-11-05, 0 open Todo lines left']);
 });

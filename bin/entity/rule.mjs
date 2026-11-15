@@ -7,6 +7,8 @@ import { fieldProblems } from './note.mjs';
 
 export const rulesDir = scope => join(BANK, 'rules', scope);
 
+export const ruleItems = scope => mds(rulesDir(scope)).map(f => `rules/${scope}/${f.replace(/\.md$/, '')}`);
+
 // [[rel, parsed]] of the readable rules of one scope (rel = rules/<scope>/<slug>.md), in name order.
 export function rulesOf(scope) {
   return mds(rulesDir(scope)).map(f => [join('rules', scope, f), load(join(rulesDir(scope), f))]).filter(([, p]) => p);

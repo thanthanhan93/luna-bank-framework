@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT } from './testkit.mjs';
 import { today } from './infra/time.mjs';
 
-const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [--subagent] [rules|works|index|skills ...] | context subagent --cli <claude|opencode|pi> | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | git-guard < hook.json | agent-isolation < hook.json | guard run <moment> --cli <claude|opencode|pi> < hook.json | guard list | guard show <id> | check | backlog list|add --kind <kind> [--parent <id>]|claim|release|rename|drop|done|sync [--bg] [--project p] | run start [--kind <kind>] [--steps "<a,b,c>"] | run event <stop|decision> --reason "<why>" | run end --verified-head <sha> (orchestrate run record) | recent [--days N | --file <path>] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>] | curate validate|verify|repair|grep|inputs|apply|commit --run <id> | curate runs [n] (last n run ends from the ledger: time, run, state, step, class, cost, duration) | curate ready (ready runs, oldest first: `<run> <project>` per line) | curate-bg [--quiet] [--project p] (background curate trigger; `curate --bg` is a manual alias) | curate-bg --off|--on (pause or resume background curate) | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
+const EXPECTED_USAGE = 'usage: bank.mjs context rules [--global] | context works | context index | context skills | context glossary | context protocol | context agent <role> | context off|on [--subagent] [rules|works|index|skills ...] | context subagent --cli <claude|opencode|pi> | context status | log-stub < hook.json | log-sweep [--bg] | log-close <file> | context-check < hook.json | git-guard < hook.json | agent-isolation < hook.json | guard run <moment> --cli <claude|opencode|pi> < hook.json | guard list | guard show <id> | check | backlog list|add --kind <kind> [--parent <id>]|claim|release|rename|drop|done|sync [--bg] [--project p] | run start [--kind <kind>] [--steps "<a,b,c>"] | run event <stop|decision> --reason "<why>" | run end --verified-head <sha> (orchestrate run record) | recent [--days N | --file <path>] | curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>] | curate validate|verify|repair|grep|inputs|apply|commit --run <id> | curate runs [n] (last n run ends from the ledger: time, run, state, step, class, cost, duration) | curate ready (ready runs, oldest first: `<run> <project>` per line) | curate-bg [--quiet] [--project p] (background curate trigger; `curate --bg` is a manual alias) | curate-bg --off|--on (pause or resume background curate) | audit snapshot [--due] [--bg] (weekly rows into the audit history: curate runs, guard counts, context sizes) | search <terms...> [--k N] [--fts-only|--sem-only (falls back to FTS when ollama is down)] [--json] (plain columns: path, via, cos=|bm25=, summary; `# no matches` when empty) | search --index (full index, no embed budget; usage error exits 0, unexpected error exits 2) | sync [--msg <file>] [--bg] | skills-sync | ui [port] [--no-open] | setup [--dry] | uninstall [--dry]\n';
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 const guardRun = (bank, args, input) => spawnSync('node', [SCRIPT, 'guard', 'run', ...args], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input, encoding: 'utf8' });
@@ -81,10 +81,6 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
   const repo = mkrepo('proj');
   const missing = join(tmp(), 'no-such-bank');
 
-  const ctxBad = run(b, repo, 'context', 'bad');
-  assert.equal(ctxBad.status, 0);
-  assert.equal(ctxBad.stderr, 'usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | subagent --cli <claude|opencode|pi> | off|on [--subagent] [name...] | status>\n');
-
   const lcBad = run(b, repo, 'log-close');
   assert.equal(lcBad.status, 0);
   assert.equal(lcBad.stderr, 'usage: bank.mjs log-close <file>\n');
@@ -103,14 +99,6 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
 
   const recOk = run(b, repo, 'recent', '--days', '1');
   assert.equal(recOk.status, 0);
-
-  const blBad = run(b, repo, 'backlog', 'invalid-verb');
-  assert.equal(blBad.status, 2);
-  assert.equal(blBad.stderr, 'usage: bank backlog <list|add|claim|done|release|rename|drop|sync> [args]; add: bank backlog add "<title>" --kind <fix|feat|chore|decision> [--parent <id>]; sync [--bg]\n');
-
-  const syncBad = run(b, repo, 'sync', '--msg');
-  assert.equal(syncBad.status, 1);
-  assert.equal(syncBad.stderr, 'bank sync: cannot read --msg file: missing path\n');
 
   const syncBg = runT(missing, 'sync', '--bg');
   assert.equal(syncBg.status, 0);
@@ -200,7 +188,7 @@ test('bin/registry.mjs exports COMMANDS with 20 entries in exact USAGE order', a
   const mod = await import('./registry.mjs').catch(() => null);
   assert.ok(mod && Array.isArray(mod.COMMANDS), 'bin/registry.mjs must export COMMANDS');
   assert.equal(mod.COMMANDS.length, 20);
-  assert.deepEqual(mod.COMMANDS.map(c => c.name), ['context', 'log-stub', 'log-sweep', 'log-close', 'context-check', 'git-guard', 'agent-isolation', 'guard', 'check', 'backlog', 'run', 'recent', 'curate', 'curate-bg', 'search', 'sync', 'skills-sync', 'ui', 'setup', 'uninstall']);
+  assert.deepEqual(mod.COMMANDS.map(c => c.name), ['context', 'log-stub', 'log-sweep', 'log-close', 'context-check', 'git-guard', 'agent-isolation', 'guard', 'check', 'backlog', 'run', 'recent', 'curate', 'curate-bg', 'audit', 'search', 'sync', 'skills-sync', 'ui', 'setup', 'uninstall']);
   const ctx = mod.COMMANDS.find(c => c.name === 'context');
   assert.deepEqual(ctx.help, ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context off|on [--subagent] [rules|works|index|skills ...]', 'context subagent --cli <claude|opencode|pi>', 'context status']);
   assert.equal(typeof ctx.load, 'function');

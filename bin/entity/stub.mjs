@@ -32,7 +32,6 @@ export function extractSignals(content) {
   return sigs.join('; ');
 }
 
-// Lines of a stub section (`user:`, `denied:`, `bank writes:`, `files read:`): the `- ` items right after the header.
 export function stubSection(content, name) {
   const m = content.match(new RegExp(`^${name}:\\s*$`, 'm'));
   if (!m) return [];
@@ -107,9 +106,19 @@ export function renderFiles(modified, read, snip) {
   return (modified.length ? mod : '') + (read.length ? rd : '');
 }
 
+export const ITEMS_CAP = 4096;
+export const ITEM_USES = ['injected', 'read', 'skill', 'search'];
+export function renderItems(items) {
+  const line = ([i, u]) => `- ${i}: ${ITEM_USES.filter(x => u.has(x)).join(', ')}`;
+  const reached = ([, u]) => [...u].some(x => x !== 'injected');
+  const all = [...items], ordered = [...all.filter(reached), ...all.filter(e => !reached(e))];
+  return all.length ? fitSection('bank items used', ordered.map(line), ITEMS_CAP) : '';
+}
+export const stubItems = content => stubSection(content, 'bank items used').filter(l => !OMITTED_RE.test(l)).map(l => { const m = l.match(/^- (\S+): (.*)$/); return m && { item: m[1], uses: m[2].split(', ') }; }).filter(Boolean);
+
 // Rendering: a section is `<name>:` plus its lines, empty when there are none.
 export const stubSec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';
-export const stubBody = S => `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${stubSec('user', S.userLines)}${stubSec('denied', S.denied)}${stubSec('bank writes', S.bankWrites.map(w => `- ${w}`))}${S.filesText ?? ''}`;
+export const stubBody = S => `user turns: ${S.turns}\ntool uses: ${S.toolUses}\n${stubSec('user', S.userLines)}${stubSec('denied', S.denied)}${stubSec('bank writes', S.bankWrites.map(w => `- ${w}`))}${S.filesText ?? ''}${S.itemsText ?? ''}`;
 // `item: <id>` line for the item a session's branch claims ({ id } or null); the id is a validated slug. '' without an item.
 export const backlogLine = item => item ? `item: ${item.id}\n` : '';
 // Whole stub text: header line, pointer fields, body, signals block, curator hint. h = {event, wrote, sid, transcript, cwd, branch, backlog}; backlog = a pre-rendered backlogLine() or ''; body and sig are pre-rendered.

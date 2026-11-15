@@ -4,7 +4,7 @@ import { dirname } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { today } from '../infra/time.mjs';
 import { prsByHead, defaultBranch } from '../infra/gh.mjs';
-import { items, linkOf, itemPath, claimPath, donePath, doneLine } from '../entity/backlog.mjs';
+import { items, linkOf, itemPath, claimPath, donePath, doneLine, causeWarning } from '../entity/backlog.mjs';
 import { readSyncCache, writeSyncCache, syncKey } from '../entity/cache.mjs';
 import { settleRuns } from '../entity/run-record.mjs';
 
@@ -43,6 +43,8 @@ export function syncBacklog(proj) {
           finally { rmSync(claimPath(proj, id), { force: true }); } // the item is already in done/: drop its link even when the Done line fails
           moved.push({ id, pr: merged.number, date, branch: link.branch, openTodos: item.todos.length });
           lines.push(`moved ${id}: PR ${merged.number} merged ${date}, ${item.todos.length} open Todo lines left`);
+          const warn = causeWarning(id, item.kind, item.body);
+          if (warn) lines.push(warn);
         }
         delete cache[key];
         continue;

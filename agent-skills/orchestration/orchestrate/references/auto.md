@@ -25,15 +25,14 @@ Replaces the checkpoints the Auto checkpoints table marks Option choice: spawn t
 | `### 1. Decide` option decision | Option choice on the options; take the winner |
 | `#### 2a. Item and worktree` several items given | Take the item the goal names, else the first |
 | `#### 2e. Plan check and split` design choice | A design choice found at plan check or by a simple-tier implementer escalates the task to complex (2c escalation); then Option choice on the plan |
-| `#### 2f. Resume` sha missing | Redo that task and every later one |
-| `#### 2f. Resume` dirty tree | Another session may own it: write the final report and stop |
+| `#### 2f. Resume` sha missing, dirty tree | `decisions.md` D4 (dirty tree: another session may own it) |
 | `#### 2g. Fresh split` approval wait | Simple tier: main session's brief split stands as approval (no plan review, no user ask); continue at step 3. Complex tier: the plan's one review (2d, or `planning.md` step 5 for a slice plan) stands as approval; continue at step 3 |
 | `planning.md` step 1 show level 1 and stop | That step's one review stands as approval; continue at step 2 |
 | `planning.md` step 1 design choice | Option choice; write the winner into the proposal first, then one revise call |
 | `planning.md` step 1 wrong proposal line, or `planning.md` step 6 result contradicts a proposal decision | Option choice; write the winner into the proposal, then re-plan from `planning.md` step 1 |
 | `### 3. Implement` conflicting interface lines | Option choice on the interface lines, written to a file |
 | `### 3. Implement` complex-task implementer design blocker | Option choice; append the winner as a `Ruling:` line, then a new implement call |
-| `### 5. Review` triage and "max 2 rounds, then ask" | Simple tier: one M `reviewer` for docs, skills, specs; complex tier: M and L reviewers (`code-review` for code in both). Round limit: step 5. Fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; a further round only when the previous one had blocking findings and the limit allows, on the fixed diff; blocking findings left after the last round: fix call, then name them in the final report instead of asking |
+| `### 5. Review` triage and "max 2 rounds, then ask" | Simple tier: one M `reviewer` for docs, skills, specs; complex tier: M and L reviewers (`code-review` for code in both). Round limit: step 5. Fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; a further round only when the previous one had blocking findings and the limit allows, on the fixed diff; blocking findings left after the last round: `decisions.md` D7 |
 | `### 6. Push and PR` ask before push or PR | Run step 6's on-yes path |
 | `### 7. End` ask the user to run `/handoff` | Final report names it (Done) |
 
@@ -41,11 +40,9 @@ Replaces the checkpoints the Auto checkpoints table marks Option choice: spawn t
 
 - Tests and checks pass; PR open after step 5's review; no review after the PR opens. Or an Idea phase stop at step 2 or 3.
 - A task reaching the fix-call cap of SKILL.md `### 4. Verify`: final report, stop.
-- Message the user only at done or at a stop (final report); one-line progress replies stay.
+- Message the user only at done, at a stop (final report) or at an `ask` row of `decisions.md`; one-line progress replies stay.
 - The final report names each follow-up (`backlog done`, `/handoff`) as a command the user may run, never as a question.
 
 ## Still asks
 
-- **Merge**: the final report asks for explicit approval.
-- **Irreversible or outward-facing action** beyond the user's stated goal (force push, delete, message, publish): confirm first.
-- A push or PR to the item's own branch is within the goal.
+Rows marked `ask` or `stop` in the Auto column of `decisions.md`.

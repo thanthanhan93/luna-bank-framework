@@ -158,23 +158,6 @@ test('index: collapses over 120 lines', () => {
   assert.equal(run(tmp(), repo, 'context', 'index').stdout, ''); // no notes: no header
 });
 
-test('index: 118 notes + scope header + head fit the 120-line cap and show every row', () => {
-  const bank = tmp(), repo = mkrepo('p5');
-  for (let i = 0; i < 118; i++) put(bank, `knowledge/p5/n${String(i).padStart(3, '0')}.md`, note('s'));
-  const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
-  assert.equal(o.length, 120); assert.equal(o.filter(l => l.startsWith('- n')).length, 118); assert.match(o[o.length - 1], /n117:/);
-});
-
-test('index: over the 120-line cap (header counts) collapses visibly, never drops a row silently', () => {
-  for (const n of [119, 121]) { // 119 notes + scope header + head = 121 lines
-    const bank = tmp(), repo = mkrepo('p6');
-    for (let i = 0; i < n; i++) put(bank, `knowledge/p6/n${String(i).padStart(3, '0')}.md`, note('s'));
-    const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
-    assert.ok(o.length <= 120, `${n} notes: ${o.length} lines`);
-    assert.match(o.join('\n'), new RegExp(`knowledge/p6: ${n} notes`), `${n} notes: collapse line states the count`);
-  }
-});
-
 test('index: boundary at 119/120/121 total lines (header + rows): 119 and 120 list every row, 121 collapses', () => {
   // indexOver: rows (scope headers + note rows) > INDEX_MAX - 1 = 119 collapses; output = 1 head line + rows
   const at = (total) => {

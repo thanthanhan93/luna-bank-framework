@@ -92,6 +92,12 @@ async function setup(ctx) {
           c.on('error', err => console.error('bank: curate:', err.message));
           c.unref();
         } catch (err) { console.error('bank: curate:', err.message); }
+        // Weekly audit snapshot (audit spec R6): the command checks audit.snapshot_days and detaches; same once-per-main-session gate.
+        try {
+          const c = spawn('node', [SCRIPT, 'audit', 'snapshot', '--due', '--bg'], { cwd, detached: true, stdio: 'ignore' });
+          c.on('error', err => console.error('bank: audit:', err.message));
+          c.unref();
+        } catch (err) { console.error('bank: audit:', err.message); }
       }
       // skills-sync output is discarded (never injected); context skills adds the project-skill index.
       const names = ['glossary', 'protocol', 'rules', 'skills', 'index', 'works'];
