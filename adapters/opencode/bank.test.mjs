@@ -741,10 +741,12 @@ test('context hook spawns backlog sync --bg in the session dir: detached, contex
     };
     const system = await open(repoX), text = await system('ses_sync1');
     assert.ok(text.length > 0, 'context is non-empty');
-    assert.ok(await ghSeen(log, /pr list --head feat-s --state all/), 'sync reached gh pr list');
+    // The first gh call is `repo view` (default branch): it blocks on the gate, and `pr list` only starts once it ends, so waiting for `pr list` here would wait out gh_ms (5 s).
+    assert.ok(await ghSeen(log, /repo view/), 'sync reached gh');
     assert.ok(!existsSync(done), 'gh is still blocked on the gate: context did not wait for it');
-    assert.ok(readFileSync(log, 'utf8').includes(realpathSync(repoX) + '/.git pr list'), 'gh ran in the session repo (sync runs it in the checkout .git dir)');
     writeFileSync(gate, ''); // release gh; later spawns run to completion
+    assert.ok(await ghSeen(log, /pr list --head feat-s --state all/), 'sync reached gh pr list');
+    assert.ok(readFileSync(log, 'utf8').includes(realpathSync(repoX) + '/.git pr list'), 'gh ran in the session repo (sync runs it in the checkout .git dir)');
     await system('ses_sync1'); // cached: no second spawn
     await system('ses_sync3'); // sentinel: a new session start spawns; once it is logged, a wrongly spawned cached call (started before it) would be logged too
     assert.ok(await ghSeen(log, /pr list --head feat-s --state all[\s\S]*pr list --head feat-s --state all/), 'sentinel spawn reached gh');
@@ -928,10 +930,12 @@ test('marked session: turn end leaves no stub', async () => {
     assert.equal(all.some(x => x.includes(`session: ${REC_SID}`)), false);
   });
 });
-test('marked session: no curate-bg', () => withMarker('1', () => withMode('allow', async p => {
-  await ctxOnce(p, REC_SID);
-  assert.deepEqual(await curatesAfter(p, 1), []);
-}, recordedGet)));
+// Absence needs a sentinel, not a wait for the 5 s poll bound: an unmarked main session (marker read at its first lookup) calls after the marked one and must spawn curate-bg; once that one is logged, a wrong spawn by the marked session (started earlier) is logged too.
+test('marked session: no curate-bg', () => withMode('allow', async p => {
+  await withMarker('1', () => ctxOnce(p, REC_SID));
+  await ctxOnce(p, 'ses_sentinel_bg');
+  assert.equal((await curatesAfter(p, 1)).length, 1, 'only the unmarked sentinel spawned curate-bg');
+}, recordedGet));
 test('BANK_DISPATCH=0 and empty are not marked: the main set runs', async () => {
   for (const v of ['0', '']) await withMarker(v, () => withMode('allow', async p => {
     await ctxCall(p, REC_SID);

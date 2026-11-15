@@ -93,7 +93,9 @@ test('context-check: bank log nudge at turn 10/20 with no log, silent when a log
   writeFileSync(lf, 'log');
   const fut = new Date(Date.now() + 60000); utimesSync(lf, fut, fut);
   try {
-    for (let i = 1; i <= 10; i++) assert.equal(turn(sid2), '', `turn ${i} silent with session-fresh log`);
+    // Counter seeded at turn 9 (format `<turns> <birth ms>`, owner: turnNudge): turn 10 is the one that would nudge. Counting to 9 is asserted above.
+    writeFileSync(tf2, `9 ${Date.now()}`);
+    assert.equal(turn(sid2), '', 'turn 10 silent with session-fresh log');
   } finally { rmSync(tf2, { force: true }); }
   rmSync(lf, { force: true });
 
@@ -104,7 +106,8 @@ test('context-check: bank log nudge at turn 10/20 with no log, silent when a log
   writeFileSync(lf3, 'log');
   utimesSync(lf3, fut, fut);
   try {
-    for (let i = 1; i <= 10; i++) assert.equal(turn(sid3), '', `turn ${i} silent with log having -stub- in slug`);
+    writeFileSync(tf3, `9 ${Date.now()}`); // seeded at turn 9, as above
+    assert.equal(turn(sid3), '', 'turn 10 silent with log having -stub- in slug');
   } finally { rmSync(tf3, { force: true }); }
 });
 
@@ -176,21 +179,22 @@ test('context-check: BANK_TURN_NUDGE_TURNS=2 nudges on turn 2 and the message sa
 
 test('context-check: the turn nudge counts opencode and pi calls, the bank decides the threshold', () => {
   const bank = tmp(), repo = mkrepo('nudge-cli-proj');
-  const cg = payload => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  // Threshold 3 through the config env key (default 10 is asserted in the claude test above): the bank decides it, and three turns prove each cli's event is counted.
+  const cg = payload => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank, BANK_TURN_NUDGE_TURNS: '3' }, encoding: 'utf8' });
   for (const cli of ['pi', 'opencode']) {
     const sid = `nudge-${cli}${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
     rmSync(tf, { force: true });
     try {
-      for (let i = 1; i <= 9; i++) assert.equal(cg({ hook_event_name: cli, session_id: sid, cwd: repo, tokens: 1000 }).stdout, '', `${cli} turn ${i} silent below the threshold`);
+      for (let i = 1; i <= 2; i++) assert.equal(cg({ hook_event_name: cli, session_id: sid, cwd: repo, tokens: 1000 }).stdout, '', `${cli} turn ${i} silent below the threshold`);
       const ctx = JSON.parse(cg({ hook_event_name: cli, session_id: sid, cwd: repo, tokens: 1000 }).stdout).hookSpecificOutput.additionalContext;
-      assert.match(ctx, /10 user turns this session, no bank log written yet/, cli);
+      assert.match(ctx, /3 user turns this session, no bank log written yet/, cli);
       assert.doesNotMatch(ctx, /Context \d+k tokens/, 'below warn_tokens: no token warning');
     } finally { rmSync(tf, { force: true }); }
   }
   const sid = `nudge-notok${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
   rmSync(tf, { force: true });
   try {
-    for (let i = 1; i <= 9; i++) cg({ hook_event_name: 'pi', session_id: sid, cwd: repo });
-    assert.match(JSON.parse(cg({ hook_event_name: 'pi', session_id: sid, cwd: repo }).stdout).hookSpecificOutput.additionalContext, /10 user turns/, 'pi without tokens still counts');
+    for (let i = 1; i <= 2; i++) cg({ hook_event_name: 'pi', session_id: sid, cwd: repo });
+    assert.match(JSON.parse(cg({ hook_event_name: 'pi', session_id: sid, cwd: repo }).stdout).hookSpecificOutput.additionalContext, /3 user turns/, 'pi without tokens still counts');
   } finally { rmSync(tf, { force: true }); }
 });
