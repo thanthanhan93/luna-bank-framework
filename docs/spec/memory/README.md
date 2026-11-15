@@ -414,7 +414,7 @@ One line each: where, what the code does, what was intended, which `docs/goals.m
    Re-baseline means measuring the whole load on this bank and setting the threshold from that measure before the check counts the whole load, since 20,000 was set for rules, index and skills alone.
    Changes: done; `check` sums the whole session-start load as `session` (`bin/feature/check.mjs:222`) and warns when it passes `CONTEXT_WARN` (`:223`).
 3. Rule over-budget procedure: settled by the owner on 2026-11-14: the `clean-rules` skill owns it, with a new "turn a rule into a mechanical check" finding next to merge and demote.
-   Changes: new item S1.
+   Changes: done; `agent-skills/user-invoked/clean-rules/SKILL.md` holds the "turn a rule into a mechanical check" finding.
 4. Agent offers curate: settled by the owner on 2026-11-14: the agent never offers to run curate; the notice reaches the user only.
    Changes: done; `protocol/protocol.md:59` says only the user starts /curate and the agent never offers it.
 5. Global minimum project count: settled by the owner on 2026-11-14: no minimum project count for a global rule or note; unsure goes to the project scope.

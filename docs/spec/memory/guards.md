@@ -262,18 +262,13 @@ Needs from adapters: one `guard run <moment> --cli <cli>` call per routed moment
 
 One line each: where, what the code does, what is intended, which "bank-memory" line it hurts.
 
-- GD2 `bin/entity/guard-lint.mjs:47-52`, `bin/entity/guard-view.mjs:14`: nothing checks that an id is unique across scopes, and signals are keyed by id alone, so two same-id guards merge their counts; intent: one id namespace across scopes (Followed: counts cannot show which guard held).
-- GD3 `bin/feature/guard-dispatch.mjs:75`, `bin/feature/guard-check.mjs:78`, `protocol/guard.md:37`: code (`guard-dispatch.mjs:75`, `guard-check.mjs:78`) and `protocol/guard.md:37` disagree on the runtime check timeout; the code runs a check for 75% of the dispatch deadline (3000 ms) and applies `timeouts.guard_check_ms` (2000 ms, `BANK_GUARD_CHECK_TIMEOUT_MS`) to fixtures only, while the doc says that variable bounds a check; intent: the code is right (runtime check at 75% of the dispatch deadline); `protocol/guard.md:37` is corrected to say so and to name `BANK_GUARD_CHECK_TIMEOUT_MS` as the fixtures bound (owner, U4) (Followed: the documented bound is not the applied one).
-- GD4 `bin/feature/check.mjs:273`: fixtures run only for guards with `check.mjs`, so a match-only guard's regex is never tested against its fixtures; intent: every guard has a failing and a normal fixture that `bank check` runs (`protocol/guard.md:87`) (Followed: a wrong regex never fires, unnoticed).
-- GD5 `bin/feature/guard-check.mjs:107,117-119`: fixture file names and `env` value types are not checked, unlike `protocol/guard.md:88`; intent: the lint enforces both (Followed).
-- GD9 `bin/entity/guard.mjs:33`: a guard folder with no `GUARD.md` (a misnamed `guard.md` on a case-sensitive disk) is skipped silently by the dispatcher and by `bank check`; intent: `bank check` reports a guard folder it cannot read (Followed).
 
 
 ### Undecided
 
 - U2 Signal volume: settled by the owner on 2026-11-14: signal files older than 30 days are deleted; the `run` line per event stays.
-  Today nothing prunes `.cache/guards/` (`bin/entity/guard-signal.mjs`); on 2026-11-14 it held 53 files, 8.8 MB, from two days (cmd `find`, `du`); the fix is GD11.
-- U3 Mutation testing of match keys and `check.mjs`: settled by the owner on 2026-11-14: no mutation testing until GD4 is fixed.
-  Changes: none; reopen after GD4, since match-only fixtures do not run yet.
-- U4 Runtime check timeout (GD3): settled by the owner on 2026-11-14: the code is right, runtime stays at 75% of the dispatch deadline.
-  Changes: GD3 intent updated; `protocol/guard.md:37` is corrected, and the fixtures-only note in Interfaces stays as written.
+  Changes: done; the first record of a session file prunes signal files older than `windows.signal_days` (`bin/entity/guard-signal.mjs`, `pruneSignals`).
+- U3 Mutation testing of match keys and `check.mjs`: settled by the owner on 2026-11-14: no mutation testing until match-only fixtures run under `bank check`.
+  Changes: none; reopenable, since `bank check` now runs match-only fixtures (`bin/feature/check.mjs:273-277`).
+- U4 Runtime check timeout: settled by the owner on 2026-11-14: the code is right, runtime stays at 75% of the dispatch deadline.
+  Changes: done; `protocol/guard.md:37` is corrected, and the fixtures-only note in Interfaces stays as written.
