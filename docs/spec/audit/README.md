@@ -205,9 +205,9 @@ The bank file `~/bank/.cache/cost/ledger.jsonl` was last written 2026-10-31 and 
 Judge rows re-audit every 8 weeks on a fresh sample.
 A row whose number informed no decision in 8 weeks leaves the weekly run.
 
-**Trigger.** The session-start hook starts the weekly re-measure when the last history row is older than 7 days, the way it starts curate today.
+**Trigger.** The session-start hook starts the weekly re-measure when the last history row is older than 7 days, the way it starts curate today: `bank audit snapshot --due --bg` (window `audit.snapshot_days`).
 
-**Where the numbers live.** The weekly rows live in one history file in the bank.
+**Where the numbers live.** The weekly rows live in one history file in the bank: `work/global/audit/history.jsonl`, written by `bank audit snapshot`; its row shape is owned by `bin/entity/audit-history.mjs`.
 The Measure, Baseline and Bar cells of `docs/project-index.md` point at this spec for the measure and at the latest history row for the baseline.
 Each bar the owner sets lands in this spec, in the row's part, with its date.
 

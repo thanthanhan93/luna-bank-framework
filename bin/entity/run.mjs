@@ -57,6 +57,13 @@ export const roleSaveFiles = dir => Object.values(ROLE_STEP).flatMap(step => {
   try { return readdirSync(join(dir, step)).filter(f => /^role-.*\.json$/.test(f)).sort().map(f => join(dir, step, f)); } catch { return []; }
 });
 
+// runFiles plus the flat layout older runs left (`<run>/apply.json`, `<run>/drafts.json`; pruned 30 days after review): an existing flat file wins only when the step-folder file is absent.
+export function runFilesOrFlat(dir) {
+  const F = runFiles(dir);
+  const pick = (p, name) => !existsSync(p) && existsSync(join(dir, name)) ? join(dir, name) : p;
+  return { ...F, drafts: pick(F.drafts, 'drafts.json'), apply: pick(F.apply, 'apply.json') };
+}
+
 export const unitsPath = (bank, run) => runFiles(runDir(bank, run)).units;
 export const runExists = (bank, run) => RUN_RE.test(run) && existsSync(unitsPath(bank, run));
 
