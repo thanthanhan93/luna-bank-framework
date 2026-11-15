@@ -40,7 +40,7 @@ UNVERIFIED:
 - Whether pi and opencode stubs record files (the proposal says they were fixed, `:63`). I did not run a count per CLI.
 - Commit and PR counts for `git log -- F`.
 
-SOURCES: `/Users/than.an/workspace/luna-bank-framework/{bin/entity/stub.mjs, bin/entity/guard.mjs, bin/feature/{recent,search,guard-reply}.mjs, protocol/{log,guard}.md, hooks/hooks.json, adapters/opencode/bank.js, adapters/pi/bank.ts, docs/map.md, docs/proposals/2026-10-31-episodic-auto-capture.md}`; `/Users/than.an/bank/work/*/log/`; `/Users/than.an/bank/knowledge/global/{claude-code-pretooluse-context-timing,claude-mem}.md`; `/Users/than.an/bank/work/luna-bank-framework/docs/2026-10-31-tiered-memory-orchestrate-prompts-plan.md`.
+SOURCES: `/Users/than.an/workspace/luna-bank-framework/{bin/entity/stub.mjs, bin/entity/guard.mjs, bin/feature/{recent,search,guard-reply}.mjs, protocol/{log,guard}.md, hooks/hooks.json, adapters/opencode/bank.js, adapters/pi/bank.ts, docs/map.md, docs/proposals/2026-10-31-episodic-auto-capture.md}`; `/Users/than.an/bank/work/*/log/`; `/Users/than.an/bank/knowledge/global/{claude-code-pretooluse-context-timing,claude-mem}.md`; `/Users/than.an/bank/work/luna-bank-framework/docs/rework-memory-philosophy-toward-tiered-memory/2026-10-31-tiered-memory-orchestrate-prompts-plan.md`.
 
 ## Other systems: time and file recall
 
