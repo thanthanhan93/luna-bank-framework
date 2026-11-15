@@ -18,6 +18,8 @@ process.env.BANK_GUARD_CHECK_TIMEOUT_MS ??= '60000';
 process.env.BANK_GUARD_DISPATCH_TIMEOUT_MS ??= '60000';
 // Deadline for a test that must see a check.mjs timeout land before the dispatch deadline; the check gets 75% of it.
 export const GUARD_DEADLINE_MS = process.env.BANK_TEST_GUARD_DEADLINE_MS ?? '4000';
+// Tests assert the default context warn threshold (185k); a user's shell may raise it to silence the hook.
+delete process.env.BANK_CTX_WARN_TOKENS;
 // Teardown: every tmp() dir is removed after the importing test file's run; they used to pile up in tmpdir (100k+ dirs).
 const made = [];
 export const tmp = (prefix = 'bank-t-') => { const d = realpathSync(mkdtempSync(join(tmpdir(), prefix))); made.push(d); return d; };
