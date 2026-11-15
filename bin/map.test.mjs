@@ -725,7 +725,8 @@ const checkTimeoutLiterals = files => { // Map<path, text> -> 'file:line: timeou
   for (const [f, text] of files)
     for (const [i, line] of text.split('\n').entries()) {
       if (/^\s*\/\//.test(line)) continue;
-      if (/\btimeout\w*\s*[:=]\s*[0-9_]+/i.test(line) && !/cfg\(|process\.env/.test(line)) bad.push(`${f}:${i + 1}: timeout literal - use cfg (bin/infra/config.mjs)`);
+      const literal = /\btimeout\w*\s*[:=]\s*[0-9_]+/i.test(line) || /setTimeout\(\w+,\s*[0-9_]+\)|Atomics\.wait\(.*,\s*[0-9_]+\)|sleep\(Math\.min\((?:\w+,\s*[0-9_]+|[0-9_]+,\s*\w+)\)/.test(line);
+      if (literal && !/cfg\(|process\.env/.test(line)) bad.push(`${f}:${i + 1}: timeout literal - use cfg (bin/infra/config.mjs)`);
     }
   return bad;
 };
@@ -745,8 +746,14 @@ test('checkTimeoutLiterals: timeout literals on synthetic input', () => {
   assert.deepEqual(run('const a = 1;\nconst o = { timeout: 5000 };\n'), ['bin/x.mjs:2: timeout literal - use cfg (bin/infra/config.mjs)']);
   // (b) cfg( call and process.env fallback are not flagged
   assert.deepEqual(run("const o = { timeout: cfg('timeouts.git_ms') };\nconst p = { timeout: Number(process.env.X) || 5000 };\n"), []);
-  // (c) SQL PRAGMA, a sleep argument and a comment line are not flagged
-  assert.deepEqual(run("db.exec('PRAGMA busy_timeout=5000');\nawait new Promise(r => setTimeout(r, 50));\n// timeout: 5000\n"), []);
+  // (c) SQL PRAGMA, a variable wait and a comment line are not flagged
+  assert.deepEqual(run("db.exec('PRAGMA busy_timeout=5000');\nawait new Promise(r => setTimeout(r, ms));\n// timeout: 5000\n"), []);
+  // (c2) literal waits: setTimeout, sleep(Math.min(..)) and Atomics.wait; a cfg() wait is not flagged
+  const lit = 'bin/x.mjs:1: timeout literal - use cfg (bin/infra/config.mjs)';
+  assert.deepEqual(run('await new Promise(r => setTimeout(r, 50));\n'), [lit]);
+  assert.deepEqual(run('await sleep(Math.min(pollMs, 25));\n'), [lit]);
+  assert.deepEqual(run('Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);\n'), [lit]);
+  assert.deepEqual(run("await new Promise(r => setTimeout(r, cfg('timeouts.bg_settle_ms')));\nawait sleep(Math.min(pollMs, Math.max(0, end - Date.now())));\n"), []);
   // (d) default parameter
   assert.deepEqual(run('function f(timeout = 2000) {}\n'), ['bin/x.mjs:1: timeout literal - use cfg (bin/infra/config.mjs)']);
   // (e) SCREAMING constant

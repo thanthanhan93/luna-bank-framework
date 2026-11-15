@@ -103,7 +103,7 @@ const schema = db => db.exec(`CREATE TABLE IF NOT EXISTS notes(path TEXT PRIMARY
 function open(bank, warn) {
   for (let i = 0; ; i++) {
     try { return open1(bank, warn); }
-    catch (e) { if (!isBusy(e) || i >= 50) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100); }
+    catch (e) { if (!isBusy(e) || i >= 50) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, cfg('timeouts.search_busy_retry_ms')); }
   }
 }
 function open1(bank, warn) {

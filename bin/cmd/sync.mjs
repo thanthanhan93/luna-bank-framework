@@ -1,6 +1,4 @@
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { syncBank } from '../feature/sync.mjs';
+import { syncBank, syncInBackground } from '../feature/sync.mjs';
 
 export default {
   needsBank: false,
@@ -9,12 +7,7 @@ export default {
     const a = [sub, ...rest], mi = a.indexOf('--msg');
     if (mi >= 0 && !a[mi + 1]) { console.error('bank sync: cannot read --msg file: missing path'); return 1; }
     if (a.includes('--bg')) {
-      try {
-        const c = spawn(process.execPath, [fileURLToPath(new URL('../bank.mjs', import.meta.url)), 'sync', ...(mi >= 0 ? ['--msg', a[mi + 1]] : [])], { detached: true, stdio: 'ignore', env: process.env });
-        c.on('error', e => console.error(`bank sync --bg: ${e.message}`));
-        c.unref();
-      } catch (e) { console.error(`bank sync --bg: ${e.message}`); }
-      await new Promise(r => setTimeout(r, 50));
+      await syncInBackground(mi >= 0 ? a[mi + 1] : '');
       return 0;
     } else return (await syncBank(mi >= 0 ? a[mi + 1] : '')).code;
   },
