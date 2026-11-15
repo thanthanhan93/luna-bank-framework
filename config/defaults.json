@@ -1,4 +1,7 @@
 {
+ "audit": {
+  "snapshot_days": { "default": 7, "env": "BANK_AUDIT_SNAPSHOT_DAYS" }
+ },
  "context": {
   "warn_tokens": { "default": 185000, "env": "BANK_CTX_WARN_TOKENS" },
   "turn_nudge_turns": { "default": 10, "env": "BANK_TURN_NUDGE_TURNS" }

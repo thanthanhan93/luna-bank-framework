@@ -123,10 +123,10 @@ Failures shared by every step:
 
 | CLI | Event | What runs |
 |---|---|---|
-| Claude Code | `SessionStart` all four matchers | `skills-sync --hook` (a plain hook command, not `async`: Claude Code waits for it, `hooks.json:43`); `log-sweep --bg`, `backlog sync --bg`, `curate-bg --quiet \|\| true` (`hooks.json:38-57`) |
+| Claude Code | `SessionStart` all four matchers | `skills-sync --hook` (a plain hook command, not `async`: Claude Code waits for it, `hooks.json:43`); `log-sweep --bg`, `backlog sync --bg`, `audit snapshot --due --bg`, `curate-bg --quiet \|\| true` (`hooks.json:38-61`) |
 | opencode | plugin `setup` | `log-sweep --bg` (`oc:54-58`) |
-| opencode | first `context` call, once the session lookup succeeded | `backlog sync --bg` in the session dir (`oc:82-86`); `curate-bg --quiet` once per main session id (`oc:88-95`); `skills-sync` main session only, awaited, output discarded (`oc:98-100`); the others are detached |
-| pi | `session_start` | `backlog sync --bg`; main session only: `log-sweep --bg`, `curate-bg --quiet` (`pi:162-167`) |
+| opencode | first `context` call, once the session lookup succeeded | `backlog sync --bg` in the session dir (`oc:82-86`); `curate-bg --quiet` and `audit snapshot --due --bg` once per main session id (`oc:88-101`); `skills-sync` main session only, awaited, output discarded (`oc:98-100`); the others are detached |
+| pi | `session_start` | `backlog sync --bg`; main session only: `log-sweep --bg`, `audit snapshot --due --bg`, `curate-bg --quiet` (`pi:162-168`) |
 | pi | `resources_discover` | returns `skillPaths`: `<checkout>/agent-skills`, `skillsHome()`, `<bank>/skills/global` when it exists; no `skills-sync` (`pi:278-282`) |
 
 - **Input**: cwd, the bank, the skills dirs.
@@ -142,6 +142,7 @@ Failures shared by every step:
     - A session that yields no record goes into the seen ledger by mtime (`log-sweep.mjs:104-112`).
     - The sources are fixed to Claude Code and pi (`log-sweep.mjs:91`).
   - `curate-bg --quiet` is specified in [curator](curator.md) step 1.
+- `audit snapshot --due --bg` checks the newest `snapshot` row of the audit history against `audit.snapshot_days` and, when due, spawns a detached `audit snapshot` that takes the lock `.cache/audit/bg.lock`; it always exits 0 and prints nothing (`bin/feature/audit-snapshot.mjs`). Parity: all three CLIs, main session only on opencode and pi; Claude Code runs it in every session start like `curate-bg`, and a fresh history makes the extra runs no-ops.
   - `backlog sync --bg` is specified in [README](README.md).
 
 | Input | Rejects/failure | How | Check owner | On failure |
@@ -337,6 +338,7 @@ One row per bank command a hook or adapter calls; cells start with `done:`, `gap
 | `context subagent` | done: SubagentStart | done: context hook (child or dispatched) | done: before_agent_start (pstack child) |
 | `context works` | done: SessionStart | done: context hook | done: before_agent_start |
 | `context-check` | done: UserPromptSubmit, Stop, PreCompact | done: session.step.ended / turn end | done: agent_settled |
+| `audit` | done: SessionStart (`audit snapshot --due --bg`) | done: context hook, main session only | done: session_start, main session only |
 | `curate-bg` | done: SessionStart | done: context hook | done: session_start |
 | `git-guard` | done: PreToolUse (Bash) | done: tool.hook('execute.before') | done: tool_call |
 | `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) | done: input, tool_call, tool_result, session_before_compact (subagent-start unrouted) |

@@ -52,6 +52,10 @@
           },
           {
             "type": "command",
+            "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" audit snapshot --due --bg"
+          },
+          {
+            "type": "command",
             "command": "node \"${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs\" curate-bg --quiet || true"
           }
         ]

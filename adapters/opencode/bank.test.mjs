@@ -351,7 +351,7 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
 const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
 const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
 appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n'); // every call, so context calls are visible too
-if (a[0] === 'curate-bg') appendFileSync(process.env.STUB_LOG + '.curate', JSON.stringify({ a, cwd: process.cwd() }) + '\\n');
+if (a[0] === 'curate-bg' || a[0] === 'audit') appendFileSync(process.env.STUB_LOG + '.curate', JSON.stringify({ a, cwd: process.cwd() }) + '\\n');
 if (a[0] === 'guard') {
   const m = process.env.STUB_MODE, h = { hookEventName: 'PreToolUse' };
   const moment = a[2];
@@ -385,8 +385,9 @@ async function stubPlugin(get) {
   const emit = e => { q.push(e); wake?.(); };
   const allCalls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
   const calls = () => allCalls().filter(c => c.a[0] === 'guard'); // existing guard tests count guard spawns only (log-sweep and backlog sync also log)
-  const curates = () => existsSync(log + '.curate') ? readFileSync(log + '.curate', 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
-  return { tools, perms, hooks, calls, allCalls, curates, emit };
+  const bgAll = () => existsSync(log + '.curate') ? readFileSync(log + '.curate', 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+  const curates = () => bgAll().filter(x => x.a[0] === 'curate-bg'), audits = () => bgAll().filter(x => x.a[0] === 'audit');
+  return { tools, perms, hooks, calls, allCalls, curates, audits, emit };
 }
 async function withMode(mode, fn, get) {
   const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
@@ -797,6 +798,7 @@ test('context hook spawns curate-bg --quiet once per session: two calls spawn on
   assert.equal(c.length, 2);
   assert.deepEqual(c.map(x => x.a), [['curate-bg', '--quiet'], ['curate-bg', '--quiet']]);
   assert.equal(realpathSync(c[0].cwd), realpathSync(repo));
+  assert.deepEqual(p.audits().map(x => x.a), [['audit', 'snapshot', '--due', '--bg'], ['audit', 'snapshot', '--due', '--bg']], 'audit snapshot --due --bg follows the same once-per-main-session gate');
 }));
 
 test('context hook spawns curate-bg --quiet once when the first session lookup fails and the second succeeds', async () => {
@@ -863,6 +865,7 @@ test('marked session: turn end leaves no stub', async () => {
 test('marked session: no curate-bg', () => withMarker('1', () => withMode('allow', async p => {
   await ctxOnce(p, REC_SID);
   assert.deepEqual(await curatesAfter(p, 1), []);
+  assert.deepEqual(p.audits(), []);
 }, recordedGet)));
 test('BANK_DISPATCH=0 and empty are not marked: the main set runs', async () => {
   for (const v of ['0', '']) await withMarker(v, () => withMode('allow', async p => {

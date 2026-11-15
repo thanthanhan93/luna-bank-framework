@@ -5,7 +5,8 @@ import { join } from 'node:path';
 export const cacheRoot = bank => join(bank, '.cache');
 export const dbPath = bank => join(cacheRoot(bank), 'bank.db');
 export const curateDir = bank => join(cacheRoot(bank), 'curate');
-export const BG_LOG_FILE = 'bg.log'; // in curateDir: the bg driver child's stderr
+export const auditDir = bank => join(cacheRoot(bank), 'audit'); // the audit snapshot lock (bg.lock) lives here
+export const BG_LOG_FILE ='bg.log'; // in curateDir: the bg driver child's stderr
 export const RUNS_LOG_FILE = 'runs.jsonl'; // in curateDir: one line per run end (the ledger), appended by the driver, read by the gate's spend cap and `curate runs`
 export const BG_SKIP_FILE = 'bg-skip.json'; // in curateDir: {project, reason, at}; written by curate/bg.mjs, read by context works
 
