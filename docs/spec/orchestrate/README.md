@@ -13,7 +13,7 @@ Behaviour lives mostly in prompt text; a check owner "prompt" means the orchestr
   The planner agent writes plans (`SKILL.md:91`).
 - **Attended mode**: the default; every stop for the user runs as written (`SKILL.md:14`).
 - **Auto mode**: entered only by the invoke `/orchestrate auto`; it latches until the final report or the user's stop, and replaces each attended stop by the rule in the auto checkpoints table (`SKILL.md:15-17`, `auto.md:20-37`).
-- **Finish line**: the outcome the run must deliver, checkable true or false: an answer, a recorded decision, or a file change after verification, review and PR (`SKILL.md:40`).
+- **Finish line**: the outcome the run must deliver, checkable true or false: a file change after verification, review and PR; in auto mode also an answer or a recorded decision through the Idea phase (`SKILL.md:40`, `auto.md:7`); a typed `/orchestrate` without `auto` refuses an answer or decision request (`SKILL.md:40`).
 - **Item**: one backlog item `work/<project>/backlog/<id>.md`; one run handles one item (`SKILL.md:65-66`).
 - **Item worktree**: `.worktrees/<item-slug>-<MMDD>`, branched from `origin/main`; it is the PR branch and the place tasks merge (`SKILL.md:67`).
 - **Task worktree**: `.worktrees/<item-slug>-<task>`, branched from the item branch's HEAD, for one parallel task (`SKILL.md:106`).
@@ -44,14 +44,14 @@ Serves: Consistency, Flexibility, Autonomy.
   With the arg `auto`, its first action is the Bash command `echo auto-mode-on`, then it reads `auto.md` (`SKILL.md:17`).
   Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules (`SKILL.md:16`).
   Auto mode routes into the Idea phase (section A) when the requested outcome is an answer or a decision, or a file change has no checkable finish line; a concrete file change with a checkable finish line goes on to the Entry gate (`auto.md:7`).
-  A typed `/orchestrate` skips the Entry gate (`SKILL.md:21`); a self-started run passes all four gate conditions before any `bank` command, worktree or Agent call (`SKILL.md:22-26`).
+  A typed `/orchestrate` without the arg `auto` skips the Entry gate (`SKILL.md:21`); a self-started run, and an auto run with a concrete-change request (an answer or decision request runs the Idea phase first, `SKILL.md:21`), passes all four gate conditions before any `bank` command, worktree or Agent call (`SKILL.md:22-26`).
   Settled edit (gate condition 4 fails): attended and auto alike, the main session branches a worktree from `origin/main`, edits, runs step 4 checks, one step 5 round, then step 6, with no item, planner or plan review (`SKILL.md:26,30`).
-  The auto gate path is reachable only when a run is self-started in auto mode, which `SKILL.md:15,21` rule out (Open O9).
 - **Check owner**: prompt; in auto mode the bank guard `auto-mode-override` re-injects the override text (`$MEMORY_BANK/guards/global/auto-mode-override/check.mjs:30-53`).
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
 | self-started run, a gate condition fails (no order, not this project's files, no checkable finish line, or a question, research, `decision` item, bank-data edit) | run refused | no state change | prompt `SKILL.md:22,28` | nothing changed; the main session answers the message normally |
+| typed `/orchestrate` without `auto`, an answer or decision request (a `decision` item included) | run refused | tells the user it runs only with `/orchestrate auto` | prompt `SKILL.md:40` | nothing changed |
 | auto mode, a gate condition other than 4 fails | run ends | final report | prompt `SKILL.md:30` | nothing changed; the user sees the final report |
 | auto wording without the `auto` arg | auto mode not entered | attended rules apply | prompt `SKILL.md:3,15` | attended run |
 | `echo auto-mode-on` from a subagent | flag not set | guard ignores events with `agent_id` | code `auto-mode-override/check.mjs:30,40` | no injection |
@@ -194,7 +194,7 @@ Serves: Verified, High confidence, No bugs from the process.
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
 | diff touches a file outside the brief | call rejected | fix call | prompt `SKILL.md:137` | commit stays; fix call commits on top (`agents/implementer.md:31`) |
-| test, lint or build red | call rejected | fix call listing earlier attempts | prompt `SKILL.md:142`, `implementer-brief/SKILL.md:10` | as above; simple tier escalates at the second fix call; auto stops after more than 3 fix calls; attended complex: no cap (Open O4) |
+| test, lint or build red | call rejected | fix call listing earlier attempts | prompt `SKILL.md:142`, `implementer-brief/SKILL.md:10` | as above; simple tier escalates at the second fix call; more than 3 fix calls on a task stops the run: attended asks the user (`SKILL.md:142`), auto writes the final report (`auto.md:42`) |
 | new test with no red evidence, or red on a missing module | test rejected as vacuous | fix call | prompt `SKILL.md:139` | as above |
 | `Expected:` differs, plan wrong | plan corrected | `Ruling:` line appended | prompt `SKILL.md:138` | later briefs carry the ruling |
 | parallel merge conflict | merge rejected | fix call in the item worktree with both intents and hunks | prompt `SKILL.md:145` | conflicted merge in item worktree |
@@ -329,8 +329,5 @@ One line each: `path:line`, what the prompt or code does, `intent:`, `(goal line
 
 - O1 `agent-skills/orchestration/delegate-to-subagent/SKILL.md:3,17-23`, `~/bank/guards/global/tool-cap-block/check.mjs:7-8`: a subagent in a tool-call loop is stopped by the per-role tool cap guard (`tool-cap-block`, e.g. implementer 60, default 60); a subagent stalled without tool calls (a hung command, a long model turn) has no wait limit, and the main session waits until the user interrupts. intent: a subagent with no progress past a max wall-clock wait is stopped and reported (Time, Autonomy).
 - O3 `SKILL.md:84-85`, `agents/implementer.md:11`: an implementer blocker escalates only a simple task; in a complex task the next action is unspecified. intent: an implementer blocker in a complex task has a named next action (Flexibility, Autonomy).
-- O4 `SKILL.md:142`, `auto.md:42`: attended complex tasks have no cap on fix calls for a task's own checks; only auto stops after 3. intent: attended and auto runs stop after the same bounded number of fix calls (Time, Lower cost at kept quality).
-- O6 `SKILL.md:3,28,40`: the loop names an answer or decision as a finish line, but the gate and description refuse questions and research, and attended steps 2-7 describe only file changes; an attended answer request has no steps. intent: the finish lines and the gate agree on whether an answer request runs (Flexibility, Consistency).
 - O7 `SKILL.md:68`, `bin/feature/backlog.mjs:79-80`: a claim refused as `taken by <owner>` has no stated next action; the worktree is already created. intent: a refused claim has a named next action (Autonomy).
 - O8 `SKILL.md:161-162`: after the user declines push, or after the `origin/main` merge conflicts, the next step is unspecified. intent: a declined push and a conflicting merge each have a named next step (Flexibility).
-- O9 `SKILL.md:15,21,30`, `auto.md:7`: auto mode is entered only by the typed `/orchestrate auto`, and the Entry gate is skipped when the user typed `/orchestrate`; yet `SKILL.md:30` and `auto.md:7` define auto gate failures, so the auto gate rows in step 0 describe a path that cannot be reached. intent: the gate applies in auto, or the auto gate rows are dropped (Consistency).
