@@ -46,6 +46,4 @@ Replaces the checkpoints the Auto checkpoints table marks Option choice: spawn t
 
 ## Still asks
 
-- **Merge**: the final report asks for explicit approval.
-- **Irreversible or outward-facing action** beyond the user's stated goal (force push, delete, message, publish): confirm first.
-- A push or PR to the item's own branch is within the goal.
+Rows marked `ask` in the Auto column of `decisions.md`.

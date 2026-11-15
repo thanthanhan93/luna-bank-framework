@@ -14,6 +14,7 @@ Attended is the default: every section below runs as written.
 Auto mode: the invoke is `/orchestrate auto` (the arg `auto`), never message wording. It latches from the invoke to the final report or until the user says stop.
 Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules.
 First action of an auto run, before anything else: run Bash `echo auto-mode-on`, then read `references/auto.md` and follow it. The last action before the final report: run Bash `echo auto-mode-off`.
+Before any stop that asks the user, in either mode: read `references/decisions.md` and settle the rows it marks `settle`.
 
 ## Entry gate (self-started run, or a concrete-change request in auto mode)
 
@@ -150,12 +151,14 @@ Flow summary:
 - Review range `origin/main...HEAD` (after `git fetch`).
 - Diff touches code: `code-review` skill, args `origin/main <backlog item path>`.
 - Docs, skills or specs only: `reviewer` (M, stance reviewer) gets range, only task in user's words and the plan's `Ruling:` lines, plus "flag anything beyond the ask".
+- Review by subsystem: an artifact is one subsystem's changed files (one skill, one spec, one module with its tests), never one file or one task.
 - One `reviewer` agent per artifact, never two artifacts in one call; multiple artifacts get parallel reviewer calls.
+- Each review call carries one checklist: goal fit, contradiction with owner files, beyond the ask, the test command; a later round reviews only the fixed diff.
 - Name step 4's test command in the review call's prompt, for `code-review` and `reviewer` alike.
 - A report whose findings cite no `cmd→result` for it is unverified: say so in the PR body, no re-run.
 - You triage each finding: blocking = reviewer `[high]`, or code-review's hard Standards violation or any Spec finding; gets fix call (back to 3, finding's text and repro in brief).
 - Rest (`UNVERIFIED`, lower severity, judgement calls) go to the PR body or the claimed item's Todo, unless user asks to fix.
-- Max 2 rounds (simple tier: max 1 round), then ask user.
+- Max 2 rounds (simple tier: max 1 round); blocking findings left: `references/decisions.md`.
 
 ### 6. Push and PR
 
