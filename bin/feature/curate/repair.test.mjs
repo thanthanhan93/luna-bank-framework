@@ -58,6 +58,26 @@ test('repair: repeated draft targets merge into one entry: claims union, first n
   assert.deepEqual([got[2].quote, got[2].skip, got[2].claims], ['q6', undefined, ['5', '6']]);
 });
 
+test('repair: a claim id repeated inside one manifest entry is listed once; entries and distinct ids stay', () => {
+  const m = [
+    { target: 'global/a', status: 'new', claims: ['x:1:1', 'x:2:1', 'x:1:1'], summary: 's' },
+    { target: 'global/b', status: 'skip', reason: 'thin', claims: ['x:3:1'], summary: 's' },
+  ];
+  const R = run(m, ['global/a']);
+  const out = quiet(() => assert.equal(repair(R), 0));
+  const got = JSON.parse(readFileSync(join(R.dir, 'writer', 'manifest.json'), 'utf8'));
+  assert.deepEqual(got.map(x => x.claims), [['x:1:1', 'x:2:1'], ['x:3:1']]);
+  assert.deepEqual(got.map(x => x.target), ['global/a', 'global/b']);
+  assert.ok(out.includes('repaired: removed repeated claim id x:1:1 in writer entry global/a'), out.join('|'));
+});
+
+test('repair: a manifest with no repeated claim id is left byte-identical', () => {
+  const R = run([{ target: 'global/a', status: 'new', claims: ['x:1:1'], summary: 's' }], ['global/a']);
+  const before = readFileSync(join(R.dir, 'writer', 'manifest.json'), 'utf8');
+  quiet(() => repair(R));
+  assert.equal(readFileSync(join(R.dir, 'writer', 'manifest.json'), 'utf8'), before);
+});
+
 test('repair: distinct draft targets leave drafts.json byte-identical', () => {
   const R = run([], [], [{ target: 'a', claims: ['1'] }, { target: 'b', claims: ['2'] }]);
   const before = readFileSync(join(R.dir, 'drafts.json'), 'utf8');
