@@ -8,6 +8,7 @@ import { project, gitLongMs } from '../infra/git.mjs';
 import { isDir } from '../infra/fs.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { today } from '../infra/time.mjs';
+import { writeSyncFail, clearSyncFail } from '../entity/cache.mjs';
 
 const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRETS) if (re.test(l)) return name; }; // first pattern name hit, never the match
 // Name of the first secret pattern in bank file `rel`, else undefined. snapshotBank holds back such a file; curate commit keeps its sources in log/.
@@ -87,10 +88,18 @@ export async function snapshotBank(msgFile = '') {
 }
 
 // Returns { code, unpushed }: unpushed is the failure line when local commits stay unpushed, '' otherwise (pushed, up to date, no remote).
+// The `.cache/sync-fail` marker holds the reason while the bank is not fully on the remote (a failed step or a held-back file) and is removed by a sync that leaves nothing behind.
 export async function syncBank(msgFile = '') {
   const snapRes = await snapshotBank(msgFile);
   for (const m of snapRes.messages) console[m.level](m.text);
-  if (snapRes.stop) return { code: snapRes.code, unpushed: '' };
+  const stopErr = snapRes.stop ? snapRes.messages.find(m => m.level === 'error')?.text.replace(/^bank sync: /, '') : '';
+  const res = snapRes.stop ? { code: snapRes.code, unpushed: '' } : await pushBank();
+  const problem = stopErr || res.unpushed || (snapRes.held.length ? `held back ${snapRes.held.join(', ')} (possible secret)` : '');
+  if (existsSync(BANK)) { try { problem ? writeSyncFail(BANK, problem) : clearSyncFail(BANK); } catch { /* the marker is a hint, not the sync */ } }
+  return res;
+}
+
+async function pushBank() {
   const fail = line => { console.error(`bank sync: ${line}`); return { code: 0, unpushed: line }; };
   const ok = { code: 0, unpushed: '' };
 

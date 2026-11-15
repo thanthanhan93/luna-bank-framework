@@ -22,7 +22,7 @@ The adapters serve the goal in `docs/goals.md` section "bank-memory", mainly "Ev
 - **Detached spawn**: a bank command started with `detached: true`, stdio ignored, `unref()`, never awaited (`bank.js:55-57`, `bank.ts:131-140`).
 - **Fail open**: on any failure the host action proceeds unchanged and the session gets no bank context for that call.
   The one exception is the error line `bank: context <sub> failed: <msg>`, which a `context` command prints on stdout and the adapter injects (`bin/feature/context.mjs:247`).
-- **Stub**: the file `work/<project>/log/<date>-<HHMM>-stub-<id>.md` that `log-stub` writes for a session, pointing at the session record and listing user excerpts, files and signals; its content is owned by `bin/feature/log-stub.mjs`.
+- **Stub**: the file `work/<project>/log/<date>-<HHMM>-stub-<id>.md` that `log-stub` writes for a session, pointing at the session record and listing user excerpts, files and signals; its content format is in [README](README.md) "File formats".
 - **Closed**, **fresh**: defined in [curator](curator.md) Terms.
 - **End event**: a `hook_event_name` in `END_EVENTS`: `SessionEnd`, `pi SessionEnd`, `sweep`, `pi sweep` (`bin/feature/log-stub.mjs:28`).
 
@@ -104,7 +104,7 @@ Failures shared by every step:
     - A run or skip of another project adds the suffix ` (project <p>)` (`context.mjs:72`); `<age>` is minutes under 1 h, hours under 1 day, else days (`context.mjs:66`).
   - Claude Code loads `rules/global/*` natively through `~/.claude/rules/bank`, so its `context rules` prints project rules only; opencode and pi pass `--global` (`oc:99`, `pi:178`).
   - `resume` re-runs only rules, works and skills on Claude Code (`hooks.json:5,22`).
-  - The `fork` source (a session started with `--fork-session`, hooks doc "SessionStart") matches no entry, so it runs none of steps 2 and 3 (`hooks.json:5,22,39`; Open AD10).
+  - `fork` (a session started with `--fork-session`, hooks doc "SessionStart") matches the second and third entries, so it runs `context rules`, `works`, `skills` and the background jobs like `resume`, and not glossary, protocol and index (`hooks.json:22,39`).
   - opencode and pi drop empty outputs and any output starting with `bank: no bank at ` (`oc:101`, `pi:180`).
   - A child session gets the subagent inject instead (step 4); opencode and pi run it here in place of the six (`oc:99`, `pi:176-178`).
 
@@ -115,7 +115,6 @@ Failures shared by every step:
 | unknown subcommand | not a context layer | usage on stderr, exit 0 | `context.mjs:231-233` | nothing injected |
 | any error while building | exception | one line `bank: context <sub> failed: <msg>` on stdout, exit 0 | `context.mjs:247` | that line is injected in place of the block: the one case where fail open still adds text |
 | opencode session lookup | `session.get` throws or has no directory | stderr `bank: session dir:`; uses `ctx.location.directory` or `process.cwd()`, treats the session as main, does not cache | `oc:64-73,102` | the next `context` call looks up again and recomputes |
-| Claude Code session source `fork` | no `SessionStart` matcher lists it | no hook runs | `hooks.json:5,22,39` | the forked session gets no main inject and no background job (Open AD10) |
 | pi cache | none: computed on the first run, kept for the session | `session_start` clears it (`pi:161`) | adapter | a new session recomputes; so does a main session after compaction (`session_compact` clears it, `pi:238-239`) |
 
 - **Not checked**: the total size of the main inject at load time; `bank check` warns only (Interfaces).
@@ -297,7 +296,7 @@ Failures shared by every step:
 - **Input**: `{session_id, cwd, hook_event_name}` plus `transcript_path` (Claude Code; pi from `ctx.sessionManager.getSessionFile()`, pi `session-manager.d.ts:247`).
 - **Accepts**:
   - `log-stub` picks the source: pi when `hook_event_name` starts with `pi`, Claude Code when `transcript_path` is set, opencode for a `ses_` id with no transcript (`bin/source/pi.mjs:45`, `claude.mjs:64`, `opencode.mjs:36`); opencode records come from `opencode session export <id>` into a temp file (`opencode.mjs:11-17`).
-  - It writes `work/<project>/log/<date>-<HHMM>-stub-<id>.md` through a temp file and `rename` (`log-stub.mjs:246-247`); the stub content (frontmatter, user excerpts, files, signals) is owned by `bin/feature/log-stub.mjs` and read by [curator](curator.md).
+  - It writes `work/<project>/log/<date>-<HHMM>-stub-<id>.md` through a temp file and `rename` (`log-stub.mjs:246-247`); the stub content (frontmatter, user excerpts, files, signals) is in [README](README.md) "File formats" and is read by [curator](curator.md).
   - On every run it stamps `session:` and `cwd:` on each log the session wrote, so an opencode log, which never gets an end event, carries its session id after the first turn end.
     A log the session only matched by heading is stamped at the end event only; a closed log keeps its mtime when stamped (`log-stub.mjs:222-236`).
     A run that would change nothing leaves the file and its mtime untouched.
@@ -403,8 +402,6 @@ CLI facts this spec relies on:
 
 One line each: where, what the code does, what was intended, which `docs/goals.md` "bank-memory" line it works against.
 
-- AD10 `hooks/hooks.json:5,22,39`: no `SessionStart` matcher lists the Claude Code `fork` source, which the hooks doc lists, so a forked session gets no main inject, no `skills-sync`, no `curate-bg` and no `log-sweep` until its next `startup`, `clear` or `compact`; intent: a forked session loads the bank like any main session (Every platform, Used).
-- AD12 `docs/spec/memory/README.md:56`, `bin/entity/stub.mjs:81-83,112-118`: the README Stub row lists the field names only, and `adapters.md` points to `bin/feature/log-stub.mjs` as the owner of the content (Terms, step 10), so no spec holds the format (the user excerpt count, the files caps, the signals rule); intent: the README File formats section holds the stub content format (fields, user excerpts, files sections, signals) and `adapters.md` cites it (owner, U3) (Used, Lean context).
 
 ### Undocumented
 
@@ -424,4 +421,4 @@ No doc or source opened this run settles these; each needs a live probe before i
   Changes: none; the probe comes first.
 - U2. Main inject ceiling: settled with bank core Undecided 2 ([README](README.md) Undecided 2).
 - U3. Stub content format: settled by the owner on 2026-11-14: the format lives in [README](README.md) "File formats".
-  Changes: new item AD12; the Stub row in README File formats holds fields, excerpts, files sections and signals, and Terms and step 10 here point to it.
+  Changes: the Stub row in README File formats holds fields, excerpts, files sections and signals, and Terms and step 10 here point to it.

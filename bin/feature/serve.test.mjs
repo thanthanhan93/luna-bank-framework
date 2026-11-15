@@ -550,3 +550,17 @@ test('serve.html: curate line and ahead badge exist', () => {
   assert.match(html, /id=ahead/);
   assert.match(html, /S\.curate/);
 });
+
+test('serve: delete refuses a log or stub in work/<p>/log/, allows other files and the archive', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  const lg = 'work/p/log/2026-11-14-1000-x.md', stub = 'work/p/log/2026-11-14-1000-stub-abcdefgh.md', old = 'work/p/log/archive/2026-11-01-0900-old.md';
+  for (const p of [lg, stub, old, 'work/p/state.md']) put(bank, p, 'x\n');
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const base = `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}`;
+    const del = p => fetch(`${base}/api/file?p=${encodeURIComponent(p)}`, { method: 'DELETE', headers: { 'x-bank': '1' } });
+    for (const p of [lg, stub]) { assert.equal((await del(p)).status, 403, p); assert.ok(existsSync(join(bank, p)), p); }
+    for (const p of [old, 'work/p/state.md']) assert.equal((await del(p)).status, 204, p);
+  } finally { srv.kill(); }
+});
