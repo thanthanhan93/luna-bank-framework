@@ -4,10 +4,12 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync, readdirSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { runT, put, flow, g } from '../../testkit.mjs';
+import { runT, put, flow, g, putIn } from '../../testkit.mjs';
 import { readJson } from '../../infra/util.mjs';
 import { publishNew } from './publish.mjs';
 import { fromProblem } from './verify.mjs';
+import { runFiles } from '../../entity/run.mjs';
+import { readFindings } from '../../entity/findings.mjs';
 
 const rj = f => (existsSync(f) ? readJson(f) : null);
 
@@ -17,8 +19,8 @@ function staged(make, pre) {
   const uf = join(f.d, 'units.json');
   writeFileSync(uf, JSON.stringify({ ...rj(uf), staged: true }));
   const add = make(f);
-  writeFileSync(join(f.d, 'drafts.json'), JSON.stringify([...(rj(join(f.d, 'drafts.json')) || []), ...add]));
-  for (const x of add) { mkdirSync(join(f.d, x.target, '..'), { recursive: true }); writeFileSync(join(f.d, x.target), `body ${x.target}\n`); }
+  putIn(runFiles(f.d).drafts, JSON.stringify([...(rj(runFiles(f.d).drafts) || []), ...add]));
+  for (const x of add) { putIn(runFiles(f.d).draftFile(x.target), `body ${x.target}\n`); }
   return f;
 }
 const units = d => rj(join(d, 'units.json')).units.map(u => u.log);
@@ -35,10 +37,10 @@ test('apply: a later --show and --yes keep the rule this run wrote (no self targ
     assert.equal(y.status, 0, y.stderr);
     assert.deepEqual(dropLines(y), []);
   }
-  assert.equal(rj(join(d, 'dropped.json')), null);
+  assert.equal(rj(runFiles(d).dropped), null);
   assert.deepEqual(units(d), before);
   assert.ok(units(d).includes(A));
-  assert.deepEqual(rj(join(d, 'apply.json')).applied.map(a => a.target), ['rules/p/new-a.md']);
+  assert.deepEqual(rj(runFiles(d).apply).applied.map(a => a.target), ['rules/p/new-a.md']);
 });
 
 test('apply: a real write failure mid-loop keeps landed rules as applied; retries converge', () => {
@@ -56,15 +58,15 @@ test('apply: a real write failure mid-loop keeps landed rules as applied; retrie
       assert.match(r.stderr, /EACCES/);
       assert.deepEqual(dropLines(r), []);
       assert.ok(existsSync(join(b, 'rules/p/first.md')));
-      assert.deepEqual(rj(join(d, 'apply.json')).applied.map(a => a.target), ['rules/p/first.md']);
-      assert.ok(!existsSync(join(d, 'apply-pending.json')));
+      assert.deepEqual(rj(runFiles(d).apply).applied.map(a => a.target), ['rules/p/first.md']);
+      assert.ok(!existsSync(runFiles(d).applyPending));
     }
   } finally { chmodSync(locked, 0o700); }
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1,2');
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(dropLines(r), []);
-  assert.equal(rj(join(d, 'dropped.json')), null);
-  assert.deepEqual(rj(join(d, 'apply.json')).applied.map(a => a.target).sort(), ['rules/p/first.md', 'rules/q/second.md']);
+  assert.equal(rj(runFiles(d).dropped), null);
+  assert.deepEqual(rj(runFiles(d).apply).applied.map(a => a.target).sort(), ['rules/p/first.md', 'rules/q/second.md']);
   const stray = g(b, 'status', '--porcelain', '--untracked-files=all').split('\n').filter(l => /\.curate-|\.moving/.test(l));
   assert.deepEqual(stray, []);
 });
@@ -78,11 +80,11 @@ test('apply --yes: numbers from --show refuse when the draft list changed since'
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /drafts changed since --show; rerun --show/);
   assert.ok(!existsSync(join(b, 'rules/p/two.md')) && !existsSync(join(b, 'rules/p/three.md')));
-  assert.equal(rj(join(d, 'apply.json')), null);
+  assert.equal(rj(runFiles(d).apply), null);
   const s = runT(b, 'curate', 'apply', '--run', id, '--show');
   assert.match(s.stdout, /^1\. NEW rules\/p\/two\.md$/m);
   assert.equal(runT(b, 'curate', 'apply', '--run', id, '--yes', '2', '--decline-reasons', '{"1":"no"}').status, 0);
-  const aj = rj(join(d, 'apply.json'));
+  const aj = rj(runFiles(d).apply);
   assert.deepEqual(aj.applied.map(a => a.target), ['rules/p/three.md']);
   assert.deepEqual(aj.declined.map(({ shownAt, appliedAt, ...x }) => x), [{ target: 'rules/p/two.md', reason: 'no' }]);
 });
@@ -96,7 +98,7 @@ test('apply --yes: an approved move writes the target and removes an unchanged f
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(readFileSync(join(b, 'rules/global/new.md'), 'utf8'), /body rules\/global\/new\.md/);
   assert.ok(!existsSync(join(b, 'rules/p/old.md')));
-  const aj = rj(join(d, 'apply.json'));
+  const aj = rj(runFiles(d).apply);
   assert.deepEqual(aj.applied.map(a => [a.target, a.from]), [['rules/global/new.md', 'rules/p/old.md']]);
   assert.equal(aj.fromKept, undefined);
 });
@@ -108,8 +110,10 @@ test('apply --yes: a move keeps a from edited after run start and reports from-k
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(existsSync(join(b, 'rules/global/new.md')));
   assert.equal(readFileSync(join(b, 'rules/p/old.md'), 'utf8'), 'edited meanwhile\n');
-  assert.deepEqual(rj(join(d, 'apply.json')).fromKept, [{ from: 'rules/p/old.md', target: 'rules/global/new.md', reason: 'changed' }]);
+  assert.deepEqual(rj(runFiles(d).apply).fromKept, [{ from: 'rules/p/old.md', target: 'rules/global/new.md', reason: 'changed' }]);
   assert.match(r.stdout, /from-kept rules\/p\/old\.md: changed/);
+  const f = readFindings(d).filter(x => x.step === 'apply' && x.severity === 'warn');
+  assert.deepEqual(f.map(x => [x.target, x.message]), [['rules/global/new.md', 'from-kept rules/p/old.md: changed']]);
 });
 
 test('apply --yes: a move whose from removal fails resumes on retry without losing either file', () => {
@@ -127,7 +131,7 @@ test('apply --yes: a move whose from removal fails resumes on retry without losi
   }
   assert.ok(!existsSync(join(b, 'rules/p/old.md')));
   assert.ok(existsSync(join(b, 'rules/global/new.md')));
-  assert.deepEqual(rj(join(d, 'apply.json')).applied.map(a => a.target), ['rules/global/new.md']);
+  assert.deepEqual(rj(runFiles(d).apply).applied.map(a => a.target), ['rules/global/new.md']);
 });
 
 test('apply --yes: a case-only move on a case-insensitive volume never loses the file', (t) => {

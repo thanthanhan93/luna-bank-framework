@@ -1,6 +1,6 @@
 # Subagent bank context policy
 
-Decision: `~/bank/work/luna-bank-framework/docs/2026-11-08-subagent-bank-context-policy-report.md` `## Decision` (winner, rejected approaches, reverse conditions).
+Decision: `~/bank/docs/reports/2026-11-08-subagent-bank-context-policy-report.md` `## Decision` (winner, rejected approaches, reverse conditions).
 
 ## Problem
 An opencode child session gets all six bank inject parts (`adapters/opencode/bank.js:63-79`, no `s.child` test), including protocol owner duties and the claimed item.
@@ -34,11 +34,11 @@ The child item `orca-dispatch-session-marker` sets the same flag for Orca top-le
 The code reads one boolean (`worker`), so that item adds one input to its computation; it is not built here.
 
 ## Finish line
-An opencode child session gets only the rules inject (no glossary, protocol, works, index, skills), keeping the subagent-start guard; the main session keeps all six parts; docs/spec/memory/adapters.md states the worker policy for Claude Code and opencode; a 2-turn live smoke shows it; decision: work/luna-bank-framework/docs/2026-11-08-subagent-bank-context-policy-report.md `## Decision`
+An opencode child session gets only the rules inject (no glossary, protocol, works, index, skills), keeping the subagent-start guard; the main session keeps all six parts; docs/spec/memory/adapters.md states the worker policy for Claude Code and opencode; a 2-turn live smoke shows it; decision: docs/reports/2026-11-08-subagent-bank-context-policy-report.md `## Decision`
 
 ## Subagent group switch (extension, same PR)
 
-Decision: `~/bank/work/luna-bank-framework/docs/2026-11-08-context-switch-subagent-report.md` `## Decision`.
+Decision: `~/bank/docs/reports/2026-11-08-context-switch-subagent-report.md` `## Decision`.
 1. **State** (`bin/entity/context-switch.mjs`): a group argument (`main` default, `subagent`); the subagent group lives in `context-off-subagent` beside `context-off`, same format; subagent parts are rules and skills, both on by default.
 2. **CLI** (`bin/feature/context.mjs` `switchMain`): `bank context off|on [--subagent] [names]`; `status` prints the main line unchanged plus a subagent line; `--subagent works` errors with "works never goes to subagents".
 3. **Command** `bank context subagent --cli claude|opencode|pi`: joins the subagent parts that are on (rules, then skills).

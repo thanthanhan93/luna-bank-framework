@@ -2,7 +2,7 @@
 
 - **Status:** proposed; recommendation, user not consulted.
 - **Date:** 2026-11-07
-- **Source:** user, 2026-11-07: "tôi cần ý tưởng cho vấn đề này để cải thiện hiện tại"; user, 2026-11-01: "cần làm lại recent dể có ích hơn? nhât là cho episodic quan trọng timeline đã làm gì, xong gì, task đó là gì (intent)"; research report `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-07-episodic-recall-ideas-report.md`; backlog item `feat-episodic-recall-by-time-and-by-file`; builds on [episodic auto-capture](2026-10-31-episodic-auto-capture.md), [0037](../adr/0037-layer-membership-definitions.md); two thinkers (sonnet, opus) agreed on a CLI file query first.
+- **Source:** user, 2026-11-07: "tôi cần ý tưởng cho vấn đề này để cải thiện hiện tại"; user, 2026-11-01: "cần làm lại recent dể có ích hơn? nhât là cho episodic quan trọng timeline đã làm gì, xong gì, task đó là gì (intent)"; research report `/Users/than.an/bank/docs/reports/2026-11-07-episodic-recall-ideas-report.md`; backlog item `feat-episodic-recall-by-time-and-by-file`; builds on [episodic auto-capture](2026-10-31-episodic-auto-capture.md), [0037](../adr/0037-layer-membership-definitions.md); two thinkers (sonnet, opus) agreed on a CLI file query first.
 
 ## Problem
 An agent asking "what happened to file F" has no direct query: `bank recent` lists sessions by time only, and stubs hold `files modified:` / `files read:` that nothing reads by path.

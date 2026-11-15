@@ -7,12 +7,12 @@ import { cfg } from '../../infra/config.mjs';
 import { dirs } from '../../infra/fs.mjs';
 import { releaseLock, lockToken, takeLock } from '../../infra/lock.mjs';
 import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
-import { curateDir, BG_SKIP_FILE, BG_LOG_FILE } from '../../entity/cache.mjs';
+import { curateDir, BG_SKIP_FILE, BG_LOG_FILE, BG_OFF_FILE } from '../../entity/cache.mjs';
 import { CURATE_AT, settledLogDates } from '../../entity/log-list.mjs';
 import { STATES, openRuns, readyRuns, recentFailure, pruneRuns, infraBreaker } from '../../entity/run-state.mjs';
 
 
-export const GATE_SKIP_NOTICE = ['no-claude', 'no-key', 'no-router', 'breaker']; // reasons the user must see
+export const GATE_SKIP_NOTICE = ['off', 'no-claude', 'no-key', 'no-router', 'breaker']; // reasons the user must see
 
 const onPath = name => (process.env.PATH || '').split(delimiter).some(d => { try { accessSync(join(d, name), constants.X_OK); return true; } catch { return false; } });
 // Any HTTP response counts as answering; a network error or the cap counts as no router.
@@ -38,8 +38,9 @@ async function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   return cooling ? { reason: 'cooldown', ...cooling } : { reason: 'below-threshold' };
 }
 
-// {ok:true, project} = lock held, the caller releases it. Order: claude, key, running run of any project, breaker, any ready run, project pick (counts only logs outside the project's open runs), router, lock. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
+// {ok:true, project} = lock held, the caller releases it. Order: off switch, claude, key, running run of any project, breaker, any ready run, project pick (counts only logs outside the project's open runs), router, lock. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
 export async function gate({ project, cacheDir, now = Date.now(), which = onPath, env = process.env, ping = httpPing }) {
+  if (existsSync(join(cacheDir, BG_OFF_FILE))) return { ok: false, reason: 'off' };
   if (!which('claude')) return { ok: false, reason: 'no-claude' };
   if (!env.NINEROUTER_KEY || !env.NINEROUTER_URL) return { ok: false, reason: 'no-key' };
   const open = openRuns(cacheDir, now);
@@ -81,6 +82,7 @@ export async function runChain({ project, cacheDir, run, gateImpl = gate, once =
 
 const LOCK_ENV = 'BANK_BG_LOCK';
 const TEXT = {
+  off: 'background curate is switched off; `bank curate-bg --on` turns it back on',
   'no-claude': 'the claude CLI is not on PATH',
   'no-key': 'NINEROUTER_KEY or NINEROUTER_URL is not set',
   'no-router': 'the 9router does not answer at NINEROUTER_URL',
@@ -109,6 +111,12 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   if (!existsSync(BANK)) return 0; // no bank: nothing to curate, never create one
   if (o.project === true) { console.error('bank: curate-bg: --project: missing value'); return 2; }
   const cacheDir = curateDir(BANK);
+  if ('off' in o || 'on' in o) {
+    const f = join(cacheDir, BG_OFF_FILE), off = 'off' in o;
+    if (off) { mkdirSync(cacheDir, { recursive: true }); writeJson(f, { at: Date.now() }); } else { rmSync(f, { force: true }); rmSync(join(cacheDir, BG_SKIP_FILE), { force: true }); }
+    console.log(`bank: curate-bg: background curate ${off ? 'off' : 'on'}`);
+    return 0;
+  }
   // The detached child runs with BANK_BG=1; it runs the driver only when it proves it owns the lock (token from the gating parent).
   if (o['bg-run'] === true) {
     const project = o.project;

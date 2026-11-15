@@ -201,3 +201,14 @@ test('readSignals reads across both .cache/guards and legacy work/<p>/guards in 
 
   assert.deepEqual(readSignals(bank).map(x => x.guard), ['legacy-old', 'cache-global', 'legacy-global', 'cache-p']);
 });
+
+test('appendSignal: a new session file prunes signal files older than 30 days, keeps newer ones and other files', () => {
+  const bank = tmp(), day = n => today(new Date(NOW.getTime() - n * 864e5));
+  put(bank, 'p', `${day(31)}-old00000.jsonl`, '{}\n');
+  put(bank, 'global', `${day(45)}-old11111.jsonl`, '{}\n');
+  put(bank, 'p', `${day(29)}-new00000.jsonl`, '{}\n');
+  put(bank, 'p', 'notes.txt', 'x');
+  assert.equal(appendSignal(REC, { bank, project: 'p', sid: 's', now: NOW }), true);
+  assert.deepEqual(readdirSync(signalDir(bank, 'p')).sort(), [`${day(29)}-new00000.jsonl`, 'notes.txt', `${today(NOW)}-s.jsonl`].sort());
+  assert.deepEqual(readdirSync(signalDir(bank, 'global')), []);
+});

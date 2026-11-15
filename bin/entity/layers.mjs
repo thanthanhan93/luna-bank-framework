@@ -13,5 +13,8 @@ export const LAYERS = [
 export const CONTEXT_LAYERS = LAYERS.filter(l => l.context); // layers that serve a bank context <sub>; a layer without one (guards) is in LAYERS only
 
 export const WORK_DIR = 'work'; // bank folder of task state; not a layer, but every scan of the bank walks it
-export const KINDS = ['rules', 'knowledge', WORK_DIR, SKILLS_DIR]; // bank top-level folders in UI order (serve tabs)
+export const DOCS_DIR = 'docs'; // bank mirror of a repo `docs/` tree for repos that cannot commit docs; not a layer, free-form <project>/ subfolders, may be absent
+export const KINDS = ['rules', 'knowledge', WORK_DIR, DOCS_DIR, SKILLS_DIR]; // bank top-level folders in UI order (serve tabs)
+// Work docs (work/<p>/docs/) and bank docs (docs/) take any file kind; every other bank file is .md. Dotfiles (.DS_Store) are not bank files.
+export const bankFile = rel => !/(^|\/)\./.test(rel) && (rel.endsWith('.md') || new RegExp(`^(${WORK_DIR}/[^/]+/)?${DOCS_DIR}/`).test(rel));
 export const layerDirs = () => LAYERS.map(l => l.dir);

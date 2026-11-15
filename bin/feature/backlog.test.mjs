@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, utimesSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo, mkEnv, BASE, runEnv } from '../testkit.mjs';
@@ -478,12 +478,46 @@ test('backlog done --evidence: writes the Done: line, with the branch when linke
   assert.match(rd('linked-one-'), /^Done: docs\/x\.md, branch feat-de$/m);
   assert.match(rd('free-one-'), /^Done: docs\/y\.md$/m);
 });
-test('backlog done without --evidence still moves the item and writes no Done: line', () => {
+test('backlog done without --evidence moves the item and writes a Done: line', () => {
   const bank = tmp(), repo = mkrepo('de2');
   put(bank, 'work/de2/backlog/plain.md', '# P\nIntent: x done\nTodo:\n');
   assert.equal(run(bank, repo, 'backlog', 'done', 'plain', '--project', 'de2').status, 0);
   const dir = join(bank, 'work/de2/backlog/done');
-  assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^Done:/m);
+  assert.match(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), /^Done: closed by hand$/m);
+});
+test('backlog rename: children Parent: lines and (backlog <id>) log tags follow the new id', () => {
+  const bank = tmp(), repo = mkrepo('rr');
+  put(bank, 'work/rr/backlog/old-par.md', '# P\nIntent: x\nTodo:\n');
+  put(bank, 'work/rr/backlog/kid.md', '# K\nIntent: y\nParent: old-par\nTodo:\n- [ ] Parent: old-par stays\n');
+  put(bank, 'work/rr/backlog/done/kid2-2026-11-01.md', '# K2\nIntent: z\nParent: old-par\nTodo:\nDone: PR 1 merged 2026-11-01, branch b\n');
+  put(bank, 'work/rr/log/2026-11-14-1000-s.md', '# L\nOpen:\n- thing (backlog old-par)\n- other (backlog old-parent)\n');
+  assert.equal(run(bank, repo, 'backlog', 'rename', 'old-par', 'new-par').status, 0);
+  const rd = p => readFileSync(join(bank, 'work/rr', p), 'utf8');
+  assert.match(rd('backlog/kid.md'), /^Parent: new-par$/m);
+  assert.match(rd('backlog/kid.md'), /- \[ \] Parent: old-par stays/);
+  assert.match(rd('backlog/done/kid2-2026-11-01.md'), /^Parent: new-par$/m);
+  assert.match(rd('log/2026-11-14-1000-s.md'), /\(backlog new-par\)/);
+  assert.match(rd('log/2026-11-14-1000-s.md'), /\(backlog old-parent\)/);
+});
+test('backlog rename: archived logs and stub item: lines follow the new id, exact id only, mtimes kept', () => {
+  const bank = tmp(), repo = mkrepo('ra');
+  put(bank, 'work/ra/backlog/old-par.md', '# P\nIntent: x\nTodo:\n');
+  const files = {
+    'log/2026-11-14-1000-s.md': '# L\n- a (backlog old-par)\n',
+    'log/archive/2026-11-01-1000-s.md': '# A\n- b (backlog old-par)\n- c (backlog old-par-x)\n',
+    'log/2026-11-14-1100-stub-aaaa0001.md': 'session: s1\nitem: old-par\nuser:\n',
+    'log/2026-11-14-1200-stub-aaaa0002.md': 'session: s2\nitem: old-par-x\nuser:\n',
+  };
+  const old = new Date('2026-11-02T00:00:00Z');
+  for (const [f, t] of Object.entries(files)) { put(bank, `work/ra/${f}`, t); utimesSync(join(bank, 'work/ra', f), old, old); }
+  assert.equal(run(bank, repo, 'backlog', 'rename', 'old-par', 'new-par').status, 0);
+  const rd = f => readFileSync(join(bank, 'work/ra', f), 'utf8');
+  assert.match(rd('log/2026-11-14-1000-s.md'), /\(backlog new-par\)/);
+  assert.match(rd('log/archive/2026-11-01-1000-s.md'), /\(backlog new-par\)/);
+  assert.match(rd('log/archive/2026-11-01-1000-s.md'), /\(backlog old-par-x\)/);
+  assert.match(rd('log/2026-11-14-1100-stub-aaaa0001.md'), /^item: new-par$/m);
+  assert.match(rd('log/2026-11-14-1200-stub-aaaa0002.md'), /^item: old-par-x$/m);
+  for (const f of Object.keys(files)) assert.equal(statSync(join(bank, 'work/ra', f)).mtimeMs, old.getTime(), f);
 });
 test('backlog done --evidence: odd paths pass through; missing value exits 2 and moves nothing; first --evidence wins', () => {
   const bank = tmp(), repo = mkrepo('de3');
@@ -515,11 +549,11 @@ test('backlog drop and done leave work/<p>/handoff/ untouched', () => {
   for (const f of ['feat-hd.md', 'b.md']) assert.equal(existsSync(join(bank, 'work/hd1/handoff', f)), true, f);
 });
 
-// Fake gh: prints $GH_PR for `pr`, else $GH_REPO; sleeps $GH_SLEEP seconds; exits $GH_RC.
+// Fake gh: prints $GH_PR for `pr`, else $GH_REPO; sleeps $GH_SLEEP seconds, then touches $GH_DONE; exits $GH_RC.
 const fakeGh = () => {
   const bin = join(tmp(), 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), ['#!/bin/sh', '[ -n "$GH_SLEEP" ] && sleep "$GH_SLEEP"', 'if [ "$1" = pr ]; then printf "%s" "$GH_PR"; else printf "%s" "$GH_REPO"; fi', 'exit "${GH_RC:-0}"', ''].join('\n'));
+  writeFileSync(join(bin, 'gh'), ['#!/bin/sh', '[ -n "$GH_SLEEP" ] && sleep "$GH_SLEEP"', '[ -n "$GH_DONE" ] && : > "$GH_DONE"', 'if [ "$1" = pr ]; then printf "%s" "$GH_PR"; else printf "%s" "$GH_REPO"; fi', 'exit "${GH_RC:-0}"', ''].join('\n'));
   chmodSync(join(bin, 'gh'), 0o755);
   return bin;
 };
@@ -546,9 +580,12 @@ test('backlog sync: exit 0 and no output when gh fails; item stays', () => {
 });
 
 test('backlog sync --bg returns before a slow gh finishes', () => {
-  const s = syncSetup(), t0 = Date.now(), r = runEnv(s.env({ GH_SLEEP: '3' }), 'backlog', 'sync', '--bg', '--project', 'p');
+  // The gh sleep is the only margin: --bg must return while gh still runs. Raise BANK_TEST_SLOW_GH_S on a very slow host.
+  // The gh timeout outlives the sleep, so a sync that blocks on gh sees it finish and the marker exists.
+  const sleepS = process.env.BANK_TEST_SLOW_GH_S ?? '5', s = syncSetup(), done = join(tmp(), 'gh-done');
+  const r = runEnv(s.env({ GH_SLEEP: sleepS, GH_DONE: done, BANK_GH_TIMEOUT_MS: String(Number(sleepS) * 1000 + 30000) }), 'backlog', 'sync', '--bg', '--project', 'p');
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
+  assert.equal(existsSync(done), false, 'sync --bg waited for gh to finish');
 });
 
 test('backlog sync: no resolvable project exits 0 with one stderr line', () => {

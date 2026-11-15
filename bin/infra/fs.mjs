@@ -15,11 +15,13 @@ export function safePath(root, rel) {
 }
 export const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
 // soft: an unreadable dir yields [] for its subtree instead of throwing (serve's rule); default throws (check's rule). A missing d is [] either way.
-export const mdsDeep = (d, { soft = false, rel = '', root = d } = {}) => {
+// keep(rel): which files to list, by path relative to d.
+export const filesDeep = (d, { soft = false, keep = () => true, rel = '', root = d } = {}) => {
   if (!existsSync(d)) return [];
   let ents; try { ents = readdirSync(d, { withFileTypes: true }); } catch (e) { if (soft) return []; throw e; }
-  return ents.flatMap(e => e.isDirectory() ? mdsDeep(join(d, e.name), { soft, rel: `${rel}${e.name}/`, root }) : e.name.endsWith('.md') && inRoot(root, join(d, e.name)) ? [rel + e.name] : []).sort();
+  return ents.flatMap(e => e.isDirectory() ? filesDeep(join(d, e.name), { soft, keep, rel: `${rel}${e.name}/`, root }) : keep(rel + e.name) && inRoot(root, join(d, e.name)) ? [rel + e.name] : []).sort();
 };
+export const mdsDeep = (d, { soft = false } = {}) => filesDeep(d, { soft, keep: f => f.endsWith('.md') });
 export const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } }; // broken symlink -> false
 export const dirs = d => existsSync(d) ? readdirSync(d).filter(f => isDir(join(d, f))) : [];
 export const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };

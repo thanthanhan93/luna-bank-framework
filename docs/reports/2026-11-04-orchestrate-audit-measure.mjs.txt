@@ -1,0 +1,134 @@
+// Usage: node measure.mjs <out.json> <from YYYY-MM-DD> <to YYYY-MM-DD> <projectDir>...
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+const [out, from, to, ...dirs] = process.argv.slice(2);
+const lo = new Date(from + 'T00:00:00').getTime();
+const hi = new Date(to + 'T23:59:59.999').getTime();
+const h = (s) => crypto.createHash('md5').update(s).digest('hex').slice(0, 8);
+
+function readJsonl(f) {
+  const rows = [];
+  for (const line of fs.readFileSync(f, 'utf8').split('\n')) {
+    if (!line) continue;
+    try { rows.push(JSON.parse(line)); } catch {}
+  }
+  return rows;
+}
+
+function analyse(file) {
+  const rows = readJsonl(file);
+  const m = {
+    file, events: rows.length, requests: 0, tools: {}, toolErrors: 0,
+    tok: { in: 0, cacheCreate: 0, cacheRead: 0, out: 0, think: 0 },
+    thinkMs: 0, maxCtx: 0, ctxAt25: 0, ctxAt50: 0, ctxAt75: 0,
+    models: {}, spawns: [], repeats: {}, readRepeats: {}, bigReads: 0,
+    testRuns: 0, bashCount: 0, userTexts: [], interrupts: 0, first: null, last: null,
+    longGaps: [], effort: {},
+  };
+  const seenReq = new Set();
+  const calls = new Map();
+  const ctxSeries = [];
+  let prevTs = null;
+  for (const r of rows) {
+    if (r.timestamp) {
+      const t = Date.parse(r.timestamp);
+      if (m.first == null) m.first = t;
+      m.last = t;
+      if (prevTs != null && t - prevTs > 120000 && r.type === 'assistant') m.longGaps.push(Math.round((t - prevTs) / 1000));
+      prevTs = t;
+    }
+    if (r.type === 'assistant' && r.message) {
+      const key = r.requestRef || r.message.id || r.uuid;
+      const u = r.message.usage;
+      if (u && !seenReq.has(key)) {
+        seenReq.add(key);
+        m.requests++;
+        m.tok.in += u.input_tokens || 0;
+        m.tok.cacheCreate += u.cache_creation_input_tokens || 0;
+        m.tok.cacheRead += u.cache_read_input_tokens || 0;
+        m.tok.out += u.output_tokens || 0;
+        m.tok.think += u.output_tokens_details?.thinking_tokens || 0;
+        const ctx = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0);
+        ctxSeries.push(ctx);
+        if (ctx > m.maxCtx) m.maxCtx = ctx;
+        const mod = r.message.model || r.requestedModel || '?';
+        m.models[mod] = (m.models[mod] || 0) + 1;
+        if (r.effort) m.effort[r.effort] = (m.effort[r.effort] || 0) + 1;
+      }
+      if (r.thinkingDurationMs) m.thinkMs += r.thinkingDurationMs;
+      const c = r.message.content;
+      if (Array.isArray(c)) for (const b of c) {
+        if (b.type !== 'tool_use') continue;
+        m.tools[b.name] = (m.tools[b.name] || 0) + 1;
+        const inp = b.input || {};
+        const sig = b.name + ':' + h(JSON.stringify(inp));
+        calls.set(sig, (calls.get(sig) || 0) + 1);
+        if (b.name === 'Read') {
+          const fp = inp.file_path;
+          m.readRepeats[fp] = (m.readRepeats[fp] || 0) + 1;
+          if (inp.offset == null && inp.limit == null) m.bigReads++;
+        }
+        if (b.name === 'Bash') {
+          m.bashCount++;
+          const cmd = inp.command || '';
+          if (/node --test|npm (run )?test|eval\/run\.mjs|pytest|go test|vitest|jest/.test(cmd)) m.testRuns++;
+        }
+        if (b.name === 'Agent' || b.name === 'Task') {
+          m.spawns.push({
+            id: b.id, type: inp.subagent_type || 'general-purpose', model: inp.model || null,
+            desc: inp.description, promptLen: (inp.prompt || '').length, bg: !!inp.run_in_background,
+          });
+        }
+      }
+    }
+    if (r.type === 'user' && r.message) {
+      const c = r.message.content;
+      if (Array.isArray(c)) for (const b of c) {
+        if (b.type === 'tool_result' && b.is_error) m.toolErrors++;
+        if (b.type === 'text' && /\[Request interrupted/.test(b.text || '')) m.interrupts++;
+      }
+      const text = typeof c === 'string' ? c : (Array.isArray(c) ? c.filter((b) => b.type === 'text').map((b) => b.text).join('\n') : '');
+      if (text && !r.isMeta && r.userType !== 'internal' && !/^<(system-reminder|local-command|command-)/.test(text.trim())) {
+        m.userTexts.push({ ts: r.timestamp, text: text.slice(0, 300) });
+      }
+    }
+  }
+  for (const [sig, n] of calls) if (n > 1) m.repeats[sig] = n;
+  m.repeatedCalls = Object.values(m.repeats).reduce((a, n) => a + n - 1, 0);
+  m.rereadFiles = Object.entries(m.readRepeats).filter(([, n]) => n > 2).map(([f, n]) => [f, n]);
+  const n = ctxSeries.length;
+  if (n) { m.ctxAt25 = ctxSeries[Math.floor(n * 0.25)]; m.ctxAt50 = ctxSeries[Math.floor(n * 0.5)]; m.ctxAt75 = ctxSeries[Math.floor(n * 0.75)]; }
+  m.durationMin = m.first ? Math.round((m.last - m.first) / 60000) : 0;
+  m.toolTotal = Object.values(m.tools).reduce((a, b) => a + b, 0);
+  delete m.readRepeats;
+  return m;
+}
+
+const sessions = [];
+for (const dir of dirs) {
+  const project = path.basename(dir).replace(/^-Users-than-an-workspace-/, '');
+  for (const f of fs.readdirSync(dir)) {
+    if (!f.endsWith('.jsonl')) continue;
+    const full = path.join(dir, f);
+    const sid = f.slice(0, -6);
+    const main = analyse(full);
+    if (main.first == null || main.first < lo || main.first > hi) continue;
+    const subDir = path.join(dir, sid, 'subagents');
+    const subs = [];
+    if (fs.existsSync(subDir)) {
+      for (const sf of fs.readdirSync(subDir)) {
+        if (!sf.endsWith('.jsonl')) continue;
+        const sm = analyse(path.join(subDir, sf));
+        let meta = {};
+        try { meta = JSON.parse(fs.readFileSync(path.join(subDir, sf.replace('.jsonl', '.meta.json')), 'utf8')); } catch {}
+        sm.meta = meta;
+        subs.push(sm);
+      }
+    }
+    sessions.push({ project, sid, main, subs });
+  }
+}
+fs.writeFileSync(out, JSON.stringify(sessions));
+console.log('sessions', sessions.length, 'subagent files', sessions.reduce((a, s) => a + s.subs.length, 0));

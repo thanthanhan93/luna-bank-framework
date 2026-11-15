@@ -2,13 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, put, mkbank } from '../../testkit.mjs';
+import { tmp, put, mkbank, putIn } from '../../testkit.mjs';
 import { writeJson } from '../../infra/util.mjs';
+import { runFiles } from '../../entity/run.mjs';
 
 // One fixture bank per file: the bank root is pinned from MEMORY_BANK at first import (gate counts the bank's logs).
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
-const { gate, GATE_SKIP_NOTICE } = await import('./bg.mjs');
+const { gate, GATE_SKIP_NOTICE, curateBg } = await import('./bg.mjs');
 const { releaseLock, lockToken, LOCK_STALE_MS } = await import('../../infra/lock.mjs');
 const { FAILED_COOLDOWN_MS, RUN_STALE_MS, appendRunEnd } = await import('../../entity/run-state.mjs');
 
@@ -17,7 +18,7 @@ const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
   const d = join(cache, id);
   mkdirSync(d, { recursive: true });
   writeJson(join(d, 'units.json'), { project, units: files.map(f => ({ log: f, stub: null })), noise: [] });
-  if (status) writeJson(join(d, 'status.json'), { project, ...status });
+  if (status) writeJson(runFiles(d).status, { project, ...status });
   return d;
 };
 const logs = (proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`); };
@@ -31,7 +32,7 @@ test('LOCK_STALE_MS === RUN_STALE_MS', () => {
 });
 
 test('GATE_SKIP_NOTICE lists the reasons the user must see', () => {
-  assert.deepEqual(GATE_SKIP_NOTICE, ['no-claude', 'no-key', 'no-router', 'breaker']);
+  assert.deepEqual(GATE_SKIP_NOTICE, ['off', 'no-claude', 'no-key', 'no-router', 'breaker']);
 });
 
 test('gate: ok holds the lock; second call locked; release frees it', async () => {
@@ -233,7 +234,7 @@ test('gate: reviewing the only ready run reopens the gate', async () => {
   const now = Date.now(), c = tmp();
   const dir = readyRun(c, 'r0', 'd', now);
   assert.deepEqual(await any(c, { now }), { ok: false, reason: 'unreviewed', ready: 1 });
-  writeFileSync(join(dir, 'committed.txt'), 'abc\n');
+  putIn(runFiles(dir).committed, 'abc\n');
   assert.deepEqual(await any(c, { now }), { ok: true, project: 'd' });
 });
 
@@ -279,4 +280,19 @@ test('gate: breaker after 2 infra failures in the ledger, before the router ping
   appendRunEnd(d, { run: 'b', state: 'ready', costUsd: 5 });
   assert.deepEqual(await run('g10', d), { ok: true, project: 'g10' });
   releaseLock(d, lockToken(d));
+});
+
+test('curate-bg --off refuses every gate with off and takes no lock; --on restores it', async () => {
+  logs('g11', 5);
+  const c = join(bank, '.cache', 'curate');
+  rmSync(c, { recursive: true, force: true });
+  assert.equal(await curateBg(['--off']), 0);
+  assert.deepEqual(await run('g11', c), { ok: false, reason: 'off' });
+  assert.equal(lockToken(c), null);
+  const spawnImpl = () => { throw new Error('spawned while off'); };
+  assert.equal(await curateBg(['--quiet'], { spawnImpl }), 0);
+  assert.equal(await curateBg(['--on', 'x']), 0);
+  assert.equal(existsSync(join(c, 'bg-skip.json')), false);
+  assert.deepEqual(await run('g11', c), { ok: true, project: 'g11' });
+  releaseLock(c, lockToken(c));
 });

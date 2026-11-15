@@ -25,7 +25,7 @@ import * as opencodeSource from '../source/opencode.mjs';
 // Claude-only command markup (<command-name>, <command-args>): the claude source rewrites non-control commands to plain "name args" text; control commands keep their markup so the < guard treats them as never-a-turn. The writer parses neither.
 const SOURCES = [piSource, claudeSource, opencodeSource];
 // End events: the hook events that close a session. A source's SWEEP_EVENT (the sweep replays an idle session as one) counts as an end.
-const END_EVENTS = new Set(['SessionEnd', 'pi SessionEnd', ...SOURCES.map(s => s.SWEEP_EVENT).filter(Boolean)]);
+const END_EVENTS = new Set(['SessionEnd', 'pi SessionEnd', 'opencode SessionEnd', ...SOURCES.map(s => s.SWEEP_EVENT).filter(Boolean)]);
 
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
 
