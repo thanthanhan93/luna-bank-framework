@@ -13,12 +13,12 @@ import { indexItems } from '../entity/note.mjs';
 import { CLIS } from '../entity/guard.mjs';
 import { claimKey, bdir, items, doneItems, doneParents, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
 import { logs } from '../entity/log-list.mjs';
-import { curateDir, BG_SKIP_FILE } from '../entity/cache.mjs';
+import { curateDir, BG_SKIP_FILE, readSyncFail } from '../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../entity/run-state.mjs';
 import { readJson } from '../infra/util.mjs';
 
-// Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the rules + index + skills total warn.
-export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 20000;
+// Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the whole session-start load warn (glossary, protocol, rules, index, skills, works), re-baselined on 2026-11-14 from the measured load.
+export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 45000;
 const BACKLOG_MAX = 30, CLEANUP_MAX = 10, DONE_DAYS = 2, TODO_MAX = 5; // internal to worksOutput: backlog list lines, cleanup block lines, days a done item's open Todos show, open Todos shown per done item
 
 // Glossary and protocol print from their own commands (`context protocol`, own output cap); global rules only with 'global'.
@@ -31,12 +31,16 @@ export const protocol = () => resolve(load2(PROTOCOL));
 export const glossary = () => resolve(load2(GLOSSARY));
 export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at ${GLOSSARY.pathname}`) + '\n';
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
-export function rulesOutput(proj, global = false) {
-  const out = [];
-  if (global) for (const [, p] of rulesOf('global')) out.push(p.body.trim());
-  if (proj) for (const [, p] of rulesOf(proj)) out.push(p.body.trim());
-  const b = out.filter(Boolean).join('\n\n');
-  return b ? `# Bank rules: lessons that apply to this work; follow them\n\n${b}\n` : '\n'; // nothing is shed; check warns when the bodies pass RULES_WARN
+const RULES_HEAD = '# Bank rules: lessons that apply to this work; follow them\n\n';
+const RULES_PAST_CAP = '\n\n# Bank rules past the output cap: Read each file now and follow it\n';
+// Whole rules only, in order, under max chars: the rule that would pass max and every rule after it are listed by path, never cut mid-rule. Default max: everything prints (check warns when the bodies pass RULES_WARN).
+export function rulesOutput(proj, global = false, max = Infinity) {
+  const rs = [...(global ? rulesOf('global') : []), ...(proj ? rulesOf(proj) : [])].map(([rel, p]) => [join(BANK, rel), p.body.trim()]).filter(([, b]) => b);
+  if (!rs.length) return '\n';
+  const out = k => RULES_HEAD + rs.slice(0, k).map(r => r[1]).join('\n\n') + (k < rs.length ? RULES_PAST_CAP + rs.slice(k).map(([f]) => `- ${f}`).join('\n') : '') + '\n';
+  let k = rs.length;
+  while (k > 0 && out(k).length >= max) k--; // the most whole rules that fit with the rest listed
+  return out(k);
 }
 
 // Cleanup lines: idle links whose item line the cap cut, worktrees of this repo without an item or of a done item, parents with all children done, open Todos of items done within DONE_DAYS days. Main worktree and the current branch's never listed.
@@ -120,6 +124,8 @@ export function worksOutput(proj) {
     const { real, stubs } = logs(proj);
     if (real.length || stubs) parts.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.`);
   }
+  const unsynced = readSyncFail(BANK);
+  if (unsynced) parts.push(`bank not synced: ${unsynced}`);
   parts.push(curateNoticeLine(proj));
   if (list) parts.push(list);
   const b = parts.filter(Boolean).join('\n\n');
@@ -135,15 +141,19 @@ export function indexRows(proj) {
   }
   return { groups, all: groups.flatMap(([s, i]) => [`## ${s}`, ...i]) };
 }
-export const indexOver = proj => indexRows(proj).all.length > INDEX_MAX - 1; // true: indexOutput collapses to one line per scope
+export const indexOver = proj => indexRows(proj).all.length > INDEX_MAX - 1; // true: indexOutput collapses global to one line (the project too when its rows alone pass the cap)
 
 export const INDEX_HEADER = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
 
 export function indexOutput(proj) {
   const { groups, all: rows } = indexRows(proj);
+  const fold = ([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`);
   let all = rows;
-  // ponytail: collapse is per scope folder (not per topic); upgrade: sub-topic grouping if one folder gets huge.
-  if (indexOver(proj)) all = groups.map(([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`));
+  // the current project's notes are the ones the task needs: global folds first; ponytail: fold is per scope folder (not per topic)
+  if (indexOver(proj)) {
+    all = groups.flatMap(g => g[0] === 'global' ? [fold(g)] : [`## ${g[0]}`, ...g[1]]);
+    if (all.length > INDEX_MAX - 1) all = groups.map(fold);
+  }
   if (!all.length) return '';
   // header is exempt from the width clip (carries the real bank path) but counts toward the line cap
   return [INDEX_HEADER, ...all].join('\n') + '\n';
@@ -191,20 +201,19 @@ function switchMain(sub, args) {
   return 0;
 }
 
-// `bank context subagent --cli claude|opencode|pi`: the subagent policy (rules, then skills, minus the parts off in the subagent group). claude: project rules + skills as hookSpecificOutput JSON; opencode|pi: plain text, rules with global. Over OUT_MAX (claude): drop skills, then cap rules, one stderr warning.
+// `bank context subagent --cli claude|opencode|pi`: the subagent policy (rules, then skills, minus the parts off in the subagent group). claude: project rules + skills as hookSpecificOutput JSON; opencode|pi: plain text, rules with global. Over OUT_MAX (claude): drop skills, one stderr warning.
 function subagentMain(args) {
   const cli = args[args.indexOf('--cli') + 1];
   if (!args.includes('--cli') || !CLIS.includes(cli)) { console.error(`usage: bank context subagent --cli <${CLIS.join('|')}>`); return 0; }
   if (!existsSync(BANK)) return 0;
   try {
     const p = project(), claude = cli === 'claude', off = offSet(BANK, 'subagent');
-    const rules = off.has('rules') ? '' : (claude ? rulesOutput(p) : rulesOutput(p, true)).trim(), skills = off.has('skills') ? '' : skillsOutput(p).trim();
+    const rules = off.has('rules') ? '' : (claude ? rulesOutput(p, false, OUT_MAX) : rulesOutput(p, true)).trim(), skills = off.has('skills') ? '' : skillsOutput(p).trim();
     let text = [rules, skills].filter(Boolean).join('\n\n');
     if (!text) return 0;
     if (claude && text.length >= OUT_MAX) {
-      text = rules;
-      if (text.length >= OUT_MAX) text = cap(text);
-      console.error(`bank: subagent context over ${OUT_MAX} chars; dropped skills${text === rules ? '' : ', capped rules'}`);
+      text = rules; // rulesOutput already keeps whole rules under OUT_MAX
+      console.error(`bank: subagent context over ${OUT_MAX} chars; dropped skills`);
     }
     process.stdout.write(claude ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } }) : text + '\n');
   } catch (e) { (cli === 'claude' ? console.error : console.log)(`bank: context subagent failed: ${clip(e.message)}`); } // claude: stdout must stay empty or JSON
@@ -233,12 +242,12 @@ export async function contextMain([sub, ...rest]) {
     return 0;
   }
   if (isOff(BANK, sub)) return 0; // turned off with `context off`: print nothing (hooks and adapters both go through here)
-  if (sub === 'rules' && !existsSync(BANK)) { console.log(NO_BANK); return 0; }
+  if (sub === 'rules' && !existsSync(BANK)) { console.error(NO_BANK); return 0; } // stderr: Claude Code adds hook stdout to the model context, and with no bank nothing should reach the model
   if ((sub === 'protocol' || sub === 'glossary' || sub === 'works') && !existsSync(BANK)) return 0; // rules prints NO_BANK once; protocol, glossary and works are useless without a bank
   try {
     const p = project();
     if (sub === 'rules') {
-      process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : cap(rulesOutput(p)));
+      process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : rulesOutput(p, false, OUT_MAX));
     } else if (sub === 'works') process.stdout.write(cap(worksOutput(p)));
     else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
     else if (sub === 'protocol') process.stdout.write(cap(protocolOutput()));

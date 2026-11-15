@@ -13,9 +13,11 @@ description: "Spawning a subagent, briefing it, watching it run, or using its re
 - List the rulings already settled, each with its date or source, or write `none`: the agent judges and proposes inside them and raises one only as a contradiction it can cite.
 - When briefing `Explore` or `general-purpose` for findings, ask for every claim with its `file:line` or `cmd→result`, tagged `observed` or `inferred`, and figures only from a command it ran.
 - Ask for the whole report as the final message; a doc file only when the user asked for one, and you write it from the checked report.
+- Long multi-layer run: name a checkpoint path; the agent saves each finished layer's table there and reads it first, so a replacement agent resumes from it.
 
 ## While it runs
 
+- Make no tool calls on its scope and spawn no overlapping agent; wait for the notification.
 - When the user asks for progress, check the files the agent writes, never the harness output transcript.
 - On a notification, give one progress line unless a finding changes scope; report a scope change at once.
 - On a question mid-run, give what is known plus what is pending.
@@ -26,3 +28,4 @@ description: "Spawning a subagent, briefing it, watching it run, or using its re
 
 - Findings (`Explore`, `researcher`, `thinker`, `reviewer`): before a claim enters a reply, doc or decision, open its cited line or rerun its command; a claim with neither is unverified: say so.
 - Work (`implementer`): judge by the diff and your own test run, never its word: the report can miss a pre-existing or flaky failure.
+- Missing, truncated or inconclusive report: a gap, never a pass; route the gap as a new task or report it.

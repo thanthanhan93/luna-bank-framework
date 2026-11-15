@@ -64,7 +64,7 @@ Facts that shape the definition:
 
 ## Evidence: text alone fails
 
-Skill-trigger eval by a parallel session (bank `work/luna-bank-framework/docs/2026-11-01-skill-trigger-eval-report.mjs.txt`; 12 scenarios, `claude -p`, empty config, no hooks):
+Skill-trigger eval by a parallel session (bank `docs/reports/2026-11-01-skill-trigger-eval-report.mjs.txt`; 12 scenarios, `claude -p`, empty config, no hooks):
 - haiku fired the wanted skill in 2 of 18 positive runs; sonnet in 11 of 18; false positives 0 of 12 for both.
 - `editing-agent-files` and `guard-test-first` fired 0 of 8 on sonnet across three description styles.
   Transcripts show sonnet treats the task as trivial: it Reads and Edits for the first, and writes a test then runs it on the fixed code for the second, skipping the red-first check.

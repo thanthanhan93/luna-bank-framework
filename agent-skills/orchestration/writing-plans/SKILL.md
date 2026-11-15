@@ -13,7 +13,7 @@ Announce: "I'm using the writing-plans skill to create the implementation plan."
 
 ## Plan location
 
-Save to the bank: `$MEMORY_BANK/work/<project>/docs/<YYYY-MM-DD>-<slug>-plan.md` (`$MEMORY_BANK` defaults to `~/bank`; this repo never holds bank data). Slug per the glossary Work doc entry. After saving, when the plan implements a backlog item, write `Plan: <path relative to $MEMORY_BANK>` on the claimed item as the last header line (format in `protocol/backlog.md`).
+Save the plan as a work doc. After saving, when the plan implements a backlog item, write `Plan: <path>` on the claimed item as the last header line (format in `protocol/backlog.md`).
 
 ## Verify before writing
 

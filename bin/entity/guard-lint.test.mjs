@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as lint from './guard-lint.mjs';
-import { guardProblems } from './guard-lint.mjs';
+import { guardProblems, folderProblems } from './guard-lint.mjs';
 import { today } from '../infra/time.mjs';
 
 const R = 'guards/global/no-force-push';
@@ -162,4 +162,16 @@ test('guardProblems: pre-compact block warns as unrouted on opencode, exit-safe 
 test('guardProblems: a guard on a routed cell has no warn; event list with pre-compact warns once', () => {
   assert.deepEqual(P(ok({ event: 'prompt-submit', effect: 'block' })).warn, []);
   assert.deepEqual(P(ok({ event: ['prompt-submit', 'pre-compact'], effect: 'block' })).warn, [`${R}: pre-compact block is not routed on opencode`]);
+});
+
+test('folderProblems: an id in two scopes is named at each in-scope site', () => {
+  const gs = [{ id: 'a', scope: 'global' }, { id: 'a', scope: 'p' }, { id: 'b', scope: 'global' }, { id: 'a', scope: 'q' }];
+  assert.deepEqual(folderProblems(gs, [], ['global', 'p']), [
+    'guards/global/a: id also used by guards/p/a, guards/q/a; an id is unique across scopes',
+    'guards/p/a: id also used by guards/global/a, guards/q/a; an id is unique across scopes',
+  ]);
+});
+
+test('folderProblems: a folder with no GUARD.md is a problem in scope only', () => {
+  assert.deepEqual(folderProblems([], [{ id: 'x', scope: 'global' }, { id: 'y', scope: 'q' }], ['global']), ['guards/global/x: no GUARD.md; the dispatcher cannot read this guard folder']);
 });

@@ -1,13 +1,13 @@
 // curate prep: group fresh session logs and stubs into batches and write run manifests.
 import { writeFileSync, mkdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { parse } from '../../infra/frontmatter.mjs';
 import { sessionOf } from '../../entity/log.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { project } from '../../infra/git.mjs';
 import { isProjectName } from '../../entity/project.mjs';
 import { ensureCache, curateDir } from '../../entity/cache.mjs';
-import { runStamp, newRunId, runDir, writeUnits } from '../../entity/run.mjs';
+import { runStamp, newRunId, runDir, runFiles, writeUnits } from '../../entity/run.mjs';
 import { dirs, mds, load2 } from '../../infra/fs.mjs';
 import { writeStatus, openRuns, STATES } from '../../entity/run-state.mjs';
 import { existsSync } from 'node:fs';
@@ -114,7 +114,8 @@ export function prep(ctx) {
     const startCommit = ctx.git('rev-parse', 'HEAD').trim();
     writeUnits(BANK, run, { project: p, batch, budget, batches, units: keep, noise, started, startCommit, staged });
     if (staged) writeStatus(rdir, { state: STATES.running, project: p, ...(o.manual ? { manual: true } : {}) });
-    batches.forEach((idx, k) => writeFileSync(join(rdir, `batch-${k + 1}.prompt.md`), idx.map(i => texts[i]).join('\n')));
+    mkdirSync(dirname(runFiles(rdir).prepPrompt(1)), { recursive: true });
+    batches.forEach((idx, k) => writeFileSync(runFiles(rdir).prepPrompt(k + 1), idx.map(i => texts[i]).join('\n')));
     if (o.json) console.log(JSON.stringify({ run, dir: rdir, units: keep.length, batches: batches.length }));
     else {
       console.log(`run ${run} ${p}: ${keep.length} units in ${batches.length} batches, ${noise.length} noise, dir ${rdir}`);

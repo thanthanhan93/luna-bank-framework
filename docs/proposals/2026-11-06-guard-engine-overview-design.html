@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Guard: quan hệ giữa declaration, engine, adapter, moment và effect</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<style>
+  body { font: 14px/1.5 -apple-system, system-ui, sans-serif; max-width: 1200px; margin: 24px auto; padding: 0 16px; color: #1f2328; }
+  h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 32px; border-bottom: 1px solid #d0d7de; padding-bottom: 4px; }
+  code { background: #f6f8fa; padding: 1px 4px; border-radius: 4px; font-size: 12.5px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border: 1px solid #d0d7de; padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #f6f8fa; }
+  .l { font-weight: 600; color: #cf222e; }
+  .p271 { color: #0969da; font-weight: 600; } .p272 { color: #8250df; font-weight: 600; }
+  .note { color: #57606a; font-size: 13px; }
+  .mermaid { background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: 12px; }
+</style>
+</head>
+<body>
+<h1>Guard: quan hệ giữa declaration, engine, adapter, moment và effect</h1>
+<p class="note">Trạng thái sau các quyết định ngày 2026-11-06: effect còn block, inject, fix.</p>
+
+<h2>1. Ai sở hữu gì</h2>
+<pre class="mermaid">
+flowchart LR
+  subgraph BANK["Bank (dữ liệu của user)"]
+    DECL["GUARD DECLARATION: GUARD.md (event, match, effect, cli), check.mjs (có bắn hay không), fixtures/"]
+  end
+  subgraph FRAMEWORK["Framework (repo luna-bank-framework, đổi bằng PR)"]
+    ENGINE["GUARD ENGINE: dispatcher (lọc theo moment, match, PATHS), effect modules block / inject / fix, lint, PATHS, code framework mà check có thể import (ví dụ tool-cap)"]
+  end
+  subgraph ADAPTER["Adapter của từng CLI"]
+    CC["Claude Code"]
+    OC["opencode"]
+    PI["pi"]
+  end
+  DECL -->|"đọc lúc chạy"| ENGINE
+  CC -->|"event"| ENGINE
+  OC -->|"event"| ENGINE
+  PI -->|"event"| ENGINE
+  ENGINE -->|"reply"| CC
+  ENGINE -->|"reply"| OC
+  ENGINE -->|"reply"| PI
+</pre>
+
+<h2>2. Moment: lúc nào hook được gọi</h2>
+<pre class="mermaid">
+flowchart LR
+  PS["prompt-submit"] --> BT["before-tool"] --> TC["tool chạy"] --> AT["after-tool"] --> TE["turn-end"]
+  PC["pre-compact"]
+</pre>
+<p class="note">Moment do CLI quyết định, guard chỉ chọn một hoặc vài moment trong khai báo.</p>
+
+<h2>3. Một lần chạy</h2>
+<pre class="mermaid">
+flowchart TB
+  A["moment xảy ra"] --> B["adapter gửi event cho dispatcher"] --> C["dispatcher chọn guard có event = moment"] --> D["match-* lọc"] --> E["check.mjs quyết định bắn hay không"] --> F{"effect của guard"}
+  F -->|"block"| G["reply chặn, CLI chặn action"]
+  F -->|"inject"| H["reply message, CLI đưa message cho agent; nếu moment không có đường inject thì engine xếp hàng sang prompt kế"]
+  F -->|"fix"| I["engine tự chạy lệnh trong hook; lỗi hoặc có thay đổi thì inject cho agent; không đổi thì im"]
+</pre>
+
+<h2>4. Ba lớp khác nhau</h2>
+<table>
+<tr><th>Lớp</th><th>Trả lời câu hỏi</th><th>Ai quyết định</th></tr>
+<tr><td>Moment</td><td>khi nào</td><td>CLI quyết định, guard chọn</td></tr>
+<tr><td>Effect</td><td>làm gì khi bắn</td><td>guard chọn một trong block, inject, fix</td></tr>
+<tr><td>Engine</td><td>ai nối moment với effect và chạy</td><td>framework, guard không tự sửa</td></tr>
+</table>
+
+<h2>5. Hai nghĩa của framework</h2>
+<ul>
+<li>Với guard declaration: framework là engine mà guard không tự sửa được.</li>
+<li>"Framework guard": guard viết thẳng trong repo, đổi bằng PR; dùng khi guard cần thứ engine chưa có.</li>
+</ul>
+
+<h2>Effect</h2>
+<table>
+<tr><th>Effect</th><th>Ai tạo kết quả</th><th>Agent biết khi nào</th></tr>
+<tr><td>block</td><td>CLI, từ reply của engine: chặn action</td><td>ngay, lý do nằm trong message từ chối</td></tr>
+<tr><td>inject</td><td>CLI, từ reply của engine: nhận message, không đổi action</td><td>ngay nếu moment có inject path, nếu không thì ở prompt kế</td></tr>
+<tr><td>fix</td><td>engine: chạy lệnh xong trong hook</td><td>ngay nếu lỗi hoặc có thay đổi; "unchanged" thì không bao giờ</td></tr>
+</table>
+
+<script>mermaid.initialize({ startOnLoad: true, theme: 'default', flowchart: { htmlLabels: true } });</script>
+</body>
+</html>

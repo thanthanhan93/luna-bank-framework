@@ -23,10 +23,12 @@ export function parse(t) {
   return { fm, body: t.slice(m[0].length), raw: t };
 }
 
-// Skill description as a frontmatter value, always quoted: `parse` strips one outer quote pair without unescaping,
-// so a description with `"` or `\` is single-quoted verbatim (an inner `'` would need doubling). Quotable unless it needs single quotes (holds `"` or `\`) and also holds `'`.
-export const canQuoteDesc = x => !(/["\\]/.test(x) && x.includes("'"));
-export const quoteDesc = x => (/["\\]/.test(x) ? `'${x}'` : JSON.stringify(x));
+// Skill description as a frontmatter value: one line in double quotes (a bare `: ` breaks YAML parsers), no `"` or `\` inside,
+// since `parse` strips the outer quotes without unescaping. Owner of the format protocol/rule-skill.md "Description" states.
+export const canQuoteDesc = x => !/["\\\r\n]/.test(x);
+export const quoteDesc = x => `"${x}"`;
+// True when a raw `description:` frontmatter line holds a quotable description in double quotes.
+export const isQuotedDescLine = line => { const m = line.match(/^description: "(.*)"\s*$/); return !!m && canQuoteDesc(m[1]); };
 
 // Set/replace flat frontmatter keys (creates the block when missing).
 export function setFm(content, kv) {

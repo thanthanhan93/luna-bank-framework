@@ -243,6 +243,8 @@ test('hooks.json: SessionStart skips glossary, protocol and index on resume; rul
   assert.ok(!ss[0].matcher.includes('resume'));
   assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol', 'context index']);
   assert.ok(ss[1].matcher.includes('resume'));
+  assert.ok(!ss[0].matcher.includes('fork'));
+  assert.ok(ss[1].matcher.includes('fork') && ss[2].matcher.includes('fork'));
   assert.deepEqual(names(ss[1]), ['context rules', 'context works', 'context skills']);
   assert.deepEqual(names(ss[2]), ['skills-sync --hook', 'log-sweep --bg', 'backlog sync --bg', 'curate-bg --quiet || true']);
 });

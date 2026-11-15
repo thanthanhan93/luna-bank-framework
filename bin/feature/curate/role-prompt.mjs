@@ -9,12 +9,12 @@ export const ROLE_SECTIONS = {
     { file: 'protocol/glossary.md', headings: ['Scope', 'Lesson', 'Pointer', 'Fact'] }
   ],
   writer: [
-    { file: 'protocol/knowledge.md', headings: ['Note format', 'The knowledge test'] },
+    { file: 'protocol/knowledge.md', headings: ['Note format', 'The knowledge test', 'Where behaviour facts live'] },
     { file: 'protocol/glossary.md', headings: ['Knowledge note', 'Explaining fact', 'Pointer', 'INDEX', 'Invalidate', 'Slug', '`summary:`', 'Scope'] }
   ],
   drafter: [
     { file: 'protocol/protocol.md', headings: ['Rules'] },
-    { file: 'protocol/rule-skill.md', headings: ['Name', 'Body', 'File boundaries'] },
+    { file: 'protocol/rule-skill.md', headings: ['Name', 'Body', 'Description', 'File boundaries'] },
     { file: 'protocol/glossary.md', headings: ['Lesson', 'Learned skill', 'Skill: outside the bank', '`source:` on a rule'] }
   ]
 };

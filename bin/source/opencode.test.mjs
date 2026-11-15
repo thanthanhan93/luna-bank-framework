@@ -266,3 +266,77 @@ test('opencode turn end keeps a closed log closed and never stamps a log the ses
   assert.equal(statSync(mine).mtimeMs, closedAt, 'stamping a closed log keeps its mtime so it stays closed');
   assert.match(readFileSync(theirs, 'utf8'), /^session: ses_other00000000000000a$/m, 'a log the session only read keeps its own session');
 });
+
+// Column names from `PRAGMA table_info` on opencode 2.2.6's opencode.db (read 2026-11-15); no session data copied.
+const OC_COLS = {
+  session: 'id project_id workspace_id parent_id slug directory path title version share_url summary_additions summary_deletions summary_files summary_diffs metadata cost tokens_input tokens_output tokens_reasoning tokens_cache_read tokens_cache_write revert permission agent model time_created time_updated time_compacting time_archived',
+  session_message: 'id session_id type seq time_created time_updated data',
+  message: 'id session_id time_created time_updated data',
+  session_v2: 'id project_id workspace_id parent_id fork_session_id fork_boundary slug directory path title version share_url summary_additions summary_deletions summary_files summary_diffs metadata cost tokens_input tokens_output tokens_reasoning tokens_cache_read tokens_cache_write revert permission agent model time_created time_updated time_compacting time_archived time_suspended resume_attempts time_idle time_viewed idle_outcome time_busy',
+};
+// Fixture opencode store: tables = { session_v2: [[id, parent_id, directory, time_updated], ...], session: [...], session_message: [] }; a table left out is absent; message rows are inserted by the test.
+async function ocStore(tables) {
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = join(tmp(), 'opencode.db'), d = new DatabaseSync(db);
+  for (const [t, rows] of Object.entries(tables)) {
+    d.exec(`CREATE TABLE ${t} (${OC_COLS[t].split(' ').map(c => c === 'id' ? 'id text PRIMARY KEY' : c).join(', ')})`);
+    if (!rows.length) continue;
+    const ins = d.prepare(`INSERT INTO ${t} (id, parent_id, directory, time_updated, version) VALUES (?, ?, ?, ?, ?)`);
+    for (const r of rows) ins.run(...r, t === 'session_v2' ? '2.2.6' : '1.0.0');
+  }
+  d.close();
+  return db;
+}
+
+test('opencode list(): top-level sessions updated since the window, from session_v2 (2.2.6) and the legacy session table, deduped by id; missing store -> []', async () => {
+  const { list } = await import('./opencode.mjs');
+  const row = (id, cwd, t) => ({ session_id: id, cwd, mtimeMs: t, lastRecordTs: t });
+  const v2only = await ocStore({ session_v2: [['ses_old0000000001', null, '/w/a', 100], ['ses_new0000000002', null, '/w/b', 300], ['ses_kid0000000003', 'ses_new0000000002', '/w/b', 400]] });
+  assert.deepEqual(list(200, v2only), [row('ses_new0000000002', '/w/b', 300)]);
+  const legacyOnly = await ocStore({ session: [['ses_leg0000000001', null, '/w/l', 500]] });
+  assert.deepEqual(list(200, legacyOnly), [row('ses_leg0000000001', '/w/l', 500)]);
+  const both = await ocStore({ session: [['ses_dup0000000001', null, '/w/d', 250], ['ses_leg0000000002', null, '/w/l', 260]], session_v2: [['ses_dup0000000001', null, '/w/d', 600], ['ses_new0000000003', null, '/w/n', 700]] });
+  assert.deepEqual(list(200, both), [row('ses_new0000000003', '/w/n', 700), row('ses_dup0000000001', '/w/d', 600), row('ses_leg0000000002', '/w/l', 260)]);
+  assert.deepEqual(list(0, join(tmp(), 'missing.db')), []);
+});
+
+test('log-sweep CLI: an idle opencode session with no stub gets one, closed by the sweep', () => {
+  const bank = tmp(), repo = mkrepo('psw-oc'), fake = fakeOpencode(), sid = 'ses_sweep000000000001', old = Date.now() - 3 * 3600e3;
+  writeFileSync(fake.fixPath, JSON.stringify({ messages: [{ type: 'user', time: { created: old }, text: 'hello' }] }));
+  return ocStore({ session: [], session_v2: [[sid, null, repo, old]] }).then(db => {
+    const r = fake.withPath(() => spawnSync(process.execPath, [SCRIPT, 'log-sweep'], { env: { ...process.env, HOME: tmp(), MEMORY_BANK: bank, BANK_OPENCODE_DB: db }, cwd: tmp(), encoding: 'utf8' }));
+    assert.equal(r.status, 0, r.stderr);
+    const dir = join(bank, 'work/psw-oc/log'), f = existsSync(dir) ? readdirSync(dir).filter(x => x.includes('-stub-')) : [];
+    assert.equal(f.length, 1);
+    const text = readFileSync(join(dir, f[0]), 'utf8');
+    assert.match(text, /opencode sweep/); assert.match(text, /^closed: /m); assert.match(text, new RegExp(`session: ${sid}`));
+  });
+});
+
+test('opencode list(): lastRecordTs = newest user/assistant message time_created, not session time_updated; no messages -> time_updated', async () => {
+  const { list } = await import('./opencode.mjs');
+  const { DatabaseSync } = await import('node:sqlite');
+  const db = await ocStore({ session_v2: [['ses_lag0000000001', null, '/w/a', 60000], ['ses_nom0000000002', null, '/w/b', 70000]], session_message: [] });
+  const d = new DatabaseSync(db), ins = d.prepare('INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?)');
+  ins.run('m1', 'ses_lag0000000001', 'user', 1, 1000, 1000);
+  ins.run('m2', 'ses_lag0000000001', 'assistant', 2, 2000, 9000);
+  ins.run('m3', 'ses_lag0000000001', 'idle', 3, 50000, 60000);
+  d.close();
+  assert.deepEqual(list(0, db).map(r => [r.session_id, r.mtimeMs, r.lastRecordTs]), [['ses_nom0000000002', 70000, 70000], ['ses_lag0000000001', 60000, 2000]]);
+});
+
+test('log-sweep CLI: an opencode stub closed at its last record is not rewritten when time_updated trails it by more than 5 s', () => {
+  const bank = tmp(), repo = mkrepo('psw-lag'), fake = fakeOpencode(), sid = 'ses_lagsweep00000001', old = Date.now() - 3 * 3600e3;
+  writeFileSync(fake.fixPath, JSON.stringify({ messages: [{ type: 'user', time: { created: old }, text: 'hello' }] }));
+  return ocStore({ session_v2: [[sid, null, repo, old + 60e3]], session_message: [] }).then(async db => {
+    const { DatabaseSync } = await import('node:sqlite');
+    const d = new DatabaseSync(db); d.prepare('INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?)').run('m1', sid, 'user', 1, old, old); d.close();
+    const run = () => fake.withPath(() => spawnSync(process.execPath, [SCRIPT, 'log-sweep'], { env: { ...process.env, HOME: tmp(), MEMORY_BANK: bank, BANK_OPENCODE_DB: db }, cwd: tmp(), encoding: 'utf8' }));
+    assert.equal(run().status, 0);
+    const dir = join(bank, 'work/psw-lag/log'), f = join(dir, readdirSync(dir).find(x => x.includes('-stub-')));
+    assert.match(readFileSync(f, 'utf8'), new RegExp(`^closed: ${new Date(old).toISOString()}$`, 'm'));
+    const past = (old + 1000) / 1000; utimesSync(f, past, past);
+    assert.equal(run().status, 0);
+    assert.equal(statSync(f).mtimeMs, old + 1000, 'second sweep leaves the closed stub alone');
+  });
+});

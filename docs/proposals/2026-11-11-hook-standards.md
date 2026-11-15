@@ -16,7 +16,7 @@ Add `rules/HOOK_STANDARDS.md`, one parity table in `docs/spec/memory/adapters.md
 
 ## Why keep the current wiring
 
-The probe evidence is in the bank: `work/luna-bank-framework/docs/2026-11-10-unify-hook-behavior-probe-record.md`.
+The probe evidence is in the bank: `docs/reports/2026-11-10-unify-hook-behavior-probe-record.md`.
 - On all three CLIs, a completed deny from one check survived a sibling check stalled past the host deadline.
 - On all three CLIs, a deny printed by a check that was then killed at the host deadline was lost.
 - A scratch coordinator prototype reached the same safety level as the current wiring and no better: a deny arriving after its per-check deadline was lost.

@@ -1,6 +1,6 @@
 // Sweep: records sessions whose end hook never ran. Used by: bin/cmd/log-sweep.mjs
 import { join } from 'node:path';
-import { readFileSync, writeFileSync, statSync, unlinkSync, readdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
 import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 import { mds, load2, isDir } from '../infra/fs.mjs';
@@ -8,8 +8,10 @@ import { CLOSED_TOLERANCE } from '../entity/log-list.mjs';
 import { closedMs, sessionOf } from '../entity/log.mjs';
 import { isStub, stubId } from '../entity/stub.mjs';
 import { cacheRoot, ensureCache } from '../entity/cache.mjs';
+import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as piSource from '../source/pi.mjs';
+import * as opencodeSource from '../source/opencode.mjs';
 
 // A session needs a record when its transcript is idle (mtime only serves this gate) and it has no record yet, or its record was closed
 // before the last transcript RECORD timestamp (never mtime: real transcripts end with timestamp-less lines). rec = { closedMs } | null.
@@ -45,7 +47,7 @@ export function indexStubs(bank = BANK) {
 }
 
 const seenFile = bank => join(cacheRoot(bank), 'sweep-seen');
-const lockFile = bank => join(cacheRoot(bank), 'sweep.lock');
+const lockDir = bank => join(cacheRoot(bank), 'sweep'); // lock at .cache/sweep/bg.lock (infra/lock.mjs)
 
 // Ledger of sessions that yielded no record: session id -> transcript mtimeMs, so they are not re-read every SessionStart.
 // Missing or garbled file/lines read as empty/skipped; a later line wins.
@@ -72,28 +74,21 @@ export function markSeen(entries, bank = BANK) {
   }
 }
 
-// Takes the lock file (flag wx); a lock older than the stale limit is replaced. Returns the lock path, or '' when held or unwritable.
-function takeLock(bank, now) {
-  const lock = lockFile(bank), stale = cfg('timeouts.sweep_lock_stale_ms');
+// Takes the sweep lock (infra/lock.mjs); a lock older than the stale limit is reclaimed. Returns the owner token, or '' when held or unwritable.
+function takeSweepLock(bank, now) {
   try { ensureCache(bank); } catch { return ''; }
-  for (let i = 0; i < 2; i++) {
-    try { writeFileSync(lock, String(process.pid), { flag: 'wx' }); return lock; } catch (e) {
-      if (e.code !== 'EEXIST') return '';
-      try { if (now - statSync(lock).mtimeMs <= stale) return ''; unlinkSync(lock); } catch { /* raced: retry */ }
-    }
-  }
-  return '';
+  return takeLock(lockDir(bank), now, process.pid, cfg('timeouts.sweep_lock_stale_ms')) ? lockToken(lockDir(bank)) || '' : '';
 }
 
 // Replays idle, unrecorded (or reopened) sessions of the sources through `writer` as the source's sweep event; at most SWEEP_CAP per run, oldest first.
 // writer(inputJson: string) returns truthy when it wrote a record; the caller injects it (runSweep passes logStub). A session that yields no record
 // is ledgered by transcript mtime. Never throws; the lock is released in finally.
-export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, piSource] } = {}) {
+export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, piSource, opencodeSource] } = {}) {
   const res = { scanned: 0, wrote: 0, skipped: 0 };
   let lock = '';
   try {
     if (!isDir(bank)) return res;
-    lock = takeLock(bank, now);
+    lock = takeSweepLock(bank, now);
     if (!lock) return res;
     const since = now - cfg('windows.sweep_days') * DAY_MS, seen = readSeen(bank), index = indexStubs(bank);
     const todo = sources
@@ -113,7 +108,7 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
   } catch (e) {
     console.error(`bank: sweep: ${e.message}`);
   } finally {
-    if (lock) try { unlinkSync(lock); } catch { /* already gone */ }
+    if (lock) try { releaseLock(lockDir(bank), lock); } catch { /* already gone */ }
   }
   return res;
 }

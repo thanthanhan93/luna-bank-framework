@@ -1,6 +1,6 @@
 // curate commit: moves resolved logs to archive, runs checkData, writes commit body, syncs bank.
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
 import { checkData } from '../check.mjs';
 import { syncBank, secretOf } from '../sync.mjs';
@@ -11,6 +11,7 @@ import { readReports, lessonGroups, groupSrc, reportPath, reportSrc, summaryLine
 import { layerOf } from './target.mjs';
 import { recordDecisions, LAYER, isDraftLayer } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
+import { runFiles } from '../../entity/run.mjs';
 
 // Rule and skill decision body lines from apply.json
 // (pinned shape {applied: [{target, kind: 'rule'|'skill'|'note', status: 'new'|'updated'}], declined: [{target, reason}], vetoed: [{target, status}]});
@@ -54,9 +55,10 @@ export function skipDecisions(R, drafts, reports, lg) {
 
 export async function commit(R, ctx) {
   const { git } = ctx;
+  const F = runFiles(R.dir);
   const p = R.project;
-  const draftsFile = join(R.dir, 'drafts.json'),
-    applyFile = join(R.dir, 'apply.json');
+  const draftsFile = F.drafts,
+    applyFile = F.apply;
   const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   if ((R.staged || (Array.isArray(drafts) && drafts.some(d => !d?.skip))) && !existsSync(applyFile)) {
     console.error('bank: curate commit: missing apply.json; run curate apply first');
@@ -87,12 +89,12 @@ export async function commit(R, ctx) {
     ...declined.map(e => ({ path: e?.target, outcome: 'declined', src: srcOf(e?.target) })),
   ];
   const approved = new Set(dec.filter(d => d.outcome === 'approved').map(d => d.path));
-  if (existsSync(join(R.dir, 'committed.txt'))) {
-    const committedSha = readFileSync(join(R.dir, 'committed.txt'), 'utf8').trim();
+  if (existsSync(F.committed)) {
+    const committedSha = readFileSync(F.committed, 'utf8').trim();
     console.error(`bank: curate commit: run ${R.run} already committed (${committedSha})`);
     return 1;
   }
-  if (!existsSync(join(R.dir, 'summary.txt'))) {
+  if (!existsSync(F.summary)) {
     console.error('bank: curate commit: run curate verify first');
     return 1;
   }
@@ -120,7 +122,7 @@ export async function commit(R, ctx) {
     ...dec.filter(d => d.outcome === 'approved' && secretOf(d.path)),
   ];
   const { toArchive } = archiveProof(R, ap, reports, drafts, held);
-  archiveSourceFiles(BANK, p, toArchive, R.run, { runDir: R.dir });
+  archiveSourceFiles(BANK, p, toArchive);
   const { bad, warn } = checkData(); // output is a note for the user, never halts
   for (const m of [...bad, ...warn]) {
     console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
@@ -140,7 +142,8 @@ export async function commit(R, ctx) {
     ...outcomeLines(R, shown, dec),
     `run: ${R.run}`,
   ].join('\n') + '\n';
-  const msg = join(R.dir, 'body.txt');
+  const msg = F.body;
+  mkdirSync(dirname(msg), { recursive: true });
   writeFileSync(msg, body);
   const synced = await syncBank(msg);
   if (synced.code) {
@@ -154,7 +157,7 @@ export async function commit(R, ctx) {
     console.error(`bank: curate commit: no commit with run: ${R.run} (see bank sync line above); rerun curate commit`);
     return 1;
   }
-  writeFileSync(join(R.dir, 'committed.txt'), sha + '\n');
+  writeFileSync(F.committed, sha + '\n');
   console.log(`committed ${sha}: ${head}`);
   // the commit stands; a later `bank sync` pushes it (C5: the user sees it is local only)
   if (synced.unpushed) console.error(`bank: curate commit: ${sha} not pushed: ${synced.unpushed}; run bank sync to push`);

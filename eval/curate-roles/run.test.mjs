@@ -83,7 +83,7 @@ test('AGENTS.extractor: prompt lines and output reader', () => {
 
 test('AGENTS: writer prompt and reader keep their shape', () => {
   const A = runner.AGENTS;
-  assert.match(A.writer.prompt({ bank: '/b', slug: 'demo/x', facts: '/f', report: '/r' }), /^bank=\/b\nrepo=\/.+\nproject=demo\ntarget=demo\/x\nfacts=\/f\nreport=\/r\n$/);
+  assert.match(A.writer.prompt({ bank: '/b', slug: 'demo/x', facts: '/f', report: '/r' }), /^bank=\/b\nrepo=\/.+\nproject=demo\ntarget=demo\/x\nfacts=\/f\nout=\/r\n$/);
   assert.deepEqual(A.writer.read({ report: '/nonexistent/r.json' }), { report: null, reportError: 'report file missing' });
 });
 
@@ -111,11 +111,22 @@ test('callEnv: NINEROUTER vars unset leave no ANTHROPIC_* keys, never the string
 
 test('AGENTS.writer: prompt carries stage= only for cases that set ctx.stage', () => {
   const A = runner.AGENTS, base = { bank: '/b', slug: 'demo/x', facts: '/f', report: '/r' };
-  assert.match(A.writer.prompt({ ...base, stage: '/b/.cache/curate/eval/stage' }), /\nreport=\/r\nstage=\/b\/\.cache\/curate\/eval\/stage\n$/);
+  assert.match(A.writer.prompt({ ...base, stage: '/b/.cache/curate/eval/stage' }), /\nout=\/r\nstage=\/b\/\.cache\/curate\/eval\/stage\n$/);
   assert.ok(!A.writer.prompt(base).includes('stage='));
 });
 
 test('toolScope: Write and Edit cover the root, which holds the stage dir', () => {
   const t = runner.toolScope('/tmp/x');
   assert.ok(t.includes('Write(//tmp/x/**)') && t.includes('Edit(//tmp/x/**)'));
+});
+
+test('roleSlice: writer slice from the framework under test carries Where behaviour facts live', () => {
+  const s = runner.roleSlice(join(import.meta.dirname, '../..'), 'writer', tmp('roles-slice-'));
+  assert.match(s, /## Where behaviour facts live/);
+  assert.match(s, /## The knowledge test/);
+});
+
+test('parseArgs: --framework sets the agents dir default; --agents-dir still overrides', () => {
+  assert.equal(runner.parseArgs(['--framework', '/old']).agentsDir, '/old/agent-skills/user-invoked/curate/agents');
+  assert.equal(runner.parseArgs(['--framework', '/old', '--agents-dir', '/a']).agentsDir, '/a');
 });
