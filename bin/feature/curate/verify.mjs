@@ -3,6 +3,7 @@ import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { join, isAbsolute, normalize, relative, resolve } from 'node:path';
 import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs';
 import { ruleProblems } from '../../entity/rule.mjs';
+import { archivedLog } from '../../entity/log.mjs';
 import { SKILL_DESC_MAX } from '../../entity/skill.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson } from '../../infra/util.mjs';
@@ -301,10 +302,7 @@ export function verify(R, ctx) {
                 } else if (isLog) {
                   let rel = inWork ? cited : join('work', p, 'log', pth);
                   // a cited log already archived by an earlier run resolves to log/archive/
-                  if (!existsSync(join(BANK, rel))) {
-                    const m = rel.match(/^work\/([^/]+)\/log\/(?!archive\/)(.+)$/);
-                    if (m && existsSync(join(BANK, 'work', m[1], 'log', 'archive', m[2]))) rel = join('work', m[1], 'log', 'archive', m[2]);
-                  }
+                  if (!existsSync(join(BANK, rel)) && existsSync(join(BANK, archivedLog(rel)))) rel = archivedLog(rel);
                   try {
                     const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';
                     if (line.includes('(source: ')) isEvidence = true;
