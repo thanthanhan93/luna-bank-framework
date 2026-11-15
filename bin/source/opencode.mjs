@@ -43,7 +43,9 @@ export const SWEEP_EVENT = 'opencode sweep'; // hook_event_name the sweep replay
 export const idOf = sid => String(sid).slice(-8); // stub filename id of a session
 
 // opencode 2.2.6 writes sessions to `session_v2`; older versions wrote `session` (rows copied into session_v2 on upgrade). Either table may be absent.
-const SESSION_TABLES = ['session_v2', 'session'];
+// lastRecordTs: newest user/assistant session_message time_created (a lower bound on the export's last record timestamp, which the stub's closed: holds);
+// time_updated trails it by seconds to hours (idle, system and compaction rows), which would rewrite a closed stub. Legacy `session` (or no messages): time_updated.
+const SESSION_TABLES = { session_v2: "(SELECT max(time_created) FROM session_message m WHERE m.session_id = s.id AND m.type IN ('user', 'assistant'))", session: 'NULL' };
 
 // Top-level opencode sessions updated since sinceMs, newest first, read from opencode's own SQLite store (`opencode session list` covers the cwd project only).
 // node:sqlite is loaded here, not at import: log-stub imports this module on the adapter's spawn path. Never throws; a missing or unreadable store or table -> no rows from it.
@@ -52,12 +54,14 @@ export function list(sinceMs, db = cfg('paths.opencode_db') || join(process.env.
   let h;
   try {
     h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
-    for (const t of SESSION_TABLES) {
+    for (const [t, last] of Object.entries(SESSION_TABLES)) {
       let rows = [];
-      try { rows = h.prepare(`SELECT id, directory, time_updated FROM ${t} WHERE parent_id IS NULL AND time_updated >= ?`).all(sinceMs); } catch { /* table absent in this version */ }
+      for (const lr of [last, 'NULL']) { // session_message absent: retry without it
+        try { rows = h.prepare(`SELECT id, directory, time_updated, ${lr} AS last FROM ${t} s WHERE parent_id IS NULL AND time_updated >= ?`).all(sinceMs); break; } catch { /* table absent in this version */ }
+      }
       for (const r of rows) if (!(byId.get(r.id)?.time_updated >= r.time_updated)) byId.set(r.id, r);
     }
   } catch { /* missing or unreadable store */ } finally { try { h?.close(); } catch { /* ignore */ } }
   return [...byId.values()].sort((a, b) => b.time_updated - a.time_updated)
-    .map(r => ({ session_id: r.id, cwd: r.directory, mtimeMs: r.time_updated, lastRecordTs: r.time_updated }));
+    .map(r => ({ session_id: r.id, cwd: r.directory, mtimeMs: r.time_updated, lastRecordTs: r.last ?? r.time_updated }));
 }
