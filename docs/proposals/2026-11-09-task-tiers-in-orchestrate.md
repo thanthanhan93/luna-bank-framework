@@ -3,7 +3,7 @@
 - Date: 2026-11-09
 - Status: draft proposal
 - Item: task-tiers-1109
-- Decision record (winner, rejected, facts): `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-09-simple-vs-complex-task-tiers-report.md`, section `## Decision`
+- Decision record (winner, rejected, facts): `/Users/than.an/bank/docs/reports/2026-11-09-simple-vs-complex-task-tiers-report.md`, section `## Decision`
 
 ## Problem
 

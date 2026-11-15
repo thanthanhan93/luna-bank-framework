@@ -8,7 +8,7 @@ blocked-by: []
 ## Question
 
 Does an enforcement at a harness moment change sonnet's behaviour where text failed?
-Run the skill-trigger eval (`/tmp/skill-eval/run.mjs`, copy of bank `work/luna-bank-framework/docs/2026-11-01-skill-trigger-eval-report.mjs.txt`) on `editing-agent-files` and `guard-test-first` with a hook in `cfg/settings.json`, two variants:
+Run the skill-trigger eval (`/tmp/skill-eval/run.mjs`, copy of bank `docs/reports/2026-11-01-skill-trigger-eval-report.mjs.txt`) on `editing-agent-files` and `guard-test-first` with a hook in `cfg/settings.json`, two variants:
 - inject a one-line reminder at after-tool (PostToolUse) on the first matching Edit/Write;
 - block the first matching Edit/Write at before-tool (PreToolUse deny) with the reason "load skill X first".
 Record per variant: skill loaded, required step done (red-first for `guard-test-first`), runs.

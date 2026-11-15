@@ -1,7 +1,7 @@
 # Orchestrate: one backlog item per run, item worktree as integration
 
 Status: accepted 2026-10-25 ("yess!!!!!").
-Source: review of the 3-item /orchestrate run, `~/bank/work/luna-bank-framework/docs/2026-10-25-orchestrate-session-review-audit.md`; backlog `orchestrate-skill-fixes-lessons-from-3-item-run-2026-10-25-m`.
+Source: review of the 3-item /orchestrate run, `~/bank/docs/reports/2026-10-25-orchestrate-session-review-audit.md`; backlog `orchestrate-skill-fixes-lessons-from-3-item-run-2026-10-25-m`.
 Amends: `docs/proposals/2026-10-24-orchestrate-briefs.md` (pre-edit block, verify cadence).
 
 ## Problem

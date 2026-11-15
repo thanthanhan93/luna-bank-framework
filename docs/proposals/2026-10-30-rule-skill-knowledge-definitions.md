@@ -3,7 +3,7 @@
 - **Status:** implemented 2026-10-30 (spec edits in the same PR); user accepted 2026-10-30 ("đồng ý 2,3,4", then option (a) for drift occasions)
 - **Date:** 2026-10-30
 - **Source:** design discussions with the user 2026-10-29/30; four critic reviews 2026-10-30 (two opus on the design doc, M+L on the ADR); the decision itself is [ADR 0037](../adr/0037-layer-membership-definitions.md) — this doc records how it was reached
-- **Bank design doc:** `work/luna-bank-framework/docs/2026-10-29-rule-definition-and-tiering-proposal.md` (settled draft this proposal implements)
+- **Bank design doc:** `docs/proposals/2026-10-29-rule-definition-and-tiering-proposal.md` (settled draft this proposal implements)
 
 ## Problem
 

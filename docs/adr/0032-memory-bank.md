@@ -41,4 +41,4 @@ Current memory is per-repo or per-CLI and unbounded. Each CLI keeps its own auto
 - They run automatically at session start, in the background, in all three CLIs (Claude Code, opencode, pi), gated on enough settled logs, one global lock and a reachable router.
 - They stage everything under `.cache/curate/<run>/`; nothing reaches `knowledge/`, `rules/` or `skills/` before review.
 - The user approves in one review (`/curate`), with no expiry on a ready run.
-- Design and evidence: `work/luna-bank-framework/docs/2026-11-08-background-curate-cli-neutral-proposal.md` in the bank; spec: [curator](../spec/memory/curator.md).
+- Design and evidence: `docs/proposals/2026-11-08-background-curate-cli-neutral-proposal.md` in the bank; spec: [curator](../spec/memory/curator.md).

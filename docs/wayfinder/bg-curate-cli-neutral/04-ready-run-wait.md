@@ -11,7 +11,7 @@ When a run is ready and the user does not review it for days, does it expire aft
 
 ## Recommendation (pending user answer)
 
-Recommended 2026-11-08; not resolved until the user answers in grilling. Two thinkers (sonnet, opus) agreed; see `## Decision update (round 2)` in the bank report `work/luna-bank-framework/docs/2026-11-08-background-curate-cli-neutral-report.md`. The user can still override it.
+Recommended 2026-11-08; not resolved until the user answers in grilling. Two thinkers (sonnet, opus) agreed; see `## Decision update (round 2)` in the bank report `docs/reports/2026-11-08-background-curate-cli-neutral-report.md`. The user can still override it.
 
 No time expiry. A ready run waits for review, and the gate refuses new runs meanwhile, so runs never pile up. At review, units whose target changed since the run started are dropped and released. SessionStart nags with the run age. The 30-day prune stays for reviewed and failed runs.
 

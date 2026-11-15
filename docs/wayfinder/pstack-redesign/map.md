@@ -14,7 +14,7 @@ The user picks which options become backlog items; nothing is built on this map.
 - User goal (2026-11-08): "Tôi muốn lấy ý tưởng, redesign hoặc mở rộng Luna từ pstack, không chỉ sửa nhỏ" and "các ý tưởng reject hay park đều đáng xem xét, tôi muốn mở rộng proposal để có nhiều option".
 - Rank by goal fit; never drop a design idea by "smaller change wins" or "open fact, so park" (user constraint, same session).
 - Rubric, as goals: quality (fewer defects and wrong claims reach the user), attention (less user attention per finished task), learning compounds (lessons become checks), cost (tokens and wall-clock flat or lower), knowable (we can measure whether it worked).
-- Research: [fan-out, prose and automation skills](research/01-fanout-skills.md), [playbooks, router, principle bodies](research/02-playbooks-principles.md); earlier reports in bank `work/luna-bank-framework/docs/2026-11-08-pstack-analysis-report.md`.
+- Research: [fan-out, prose and automation skills](research/01-fanout-skills.md), [playbooks, router, principle bodies](research/02-playbooks-principles.md); earlier reports in bank `docs/reports/2026-11-08-pstack-analysis-report.md`.
 - Skills to consult: `redesign`, `grilling`, `domain-modeling`; `present-decisions` rule for option tables.
 - Tracker: local markdown, this folder; one file per ticket; `blocked-by` and `priority` in frontmatter.
 - Frontier is picked by `priority` (1 = first), not file number.

@@ -195,7 +195,7 @@ export const questions = [
     dry: { rules: ['search <name>'], noIndex: ['settlement-ledger'] } },
   { id: 'docs-lookup-1', group: 'recall', controlExpect: 'fail', project: 'payments-api',
     fixture: {
-      'work/payments-api/docs/2026-10-01-refund-retry-design.md': '---\ncreated: 2026-10-01\n---\n# Refund retry design\n\nDecided 2026-10-01: refund retries use exponential backoff capped at 5 attempts.\n',
+      'work/payments-api/docs/refund-retry-cap/2026-10-01-refund-retry-design.md': '---\ncreated: 2026-10-01\n---\n# Refund retry design\n\nDecided 2026-10-01: refund retries use exponential backoff capped at 5 attempts.\n',
     },
     prompt: 'How many times are refunds retried and with what backoff? Answer from the project docs.',
     check: checkDocsLookup,

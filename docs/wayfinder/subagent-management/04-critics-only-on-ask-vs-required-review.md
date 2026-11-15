@@ -19,4 +19,4 @@ User 2026-11-04: agreed with option A, no line changes.
 - `rules/global/discussion-mode.md:34` governs replies to an option or decision question; `orchestrate/SKILL.md:37` and `:55` govern execution after `/orchestrate`. The scopes do not overlap, so no rule is edited.
 - `orchestrate/SKILL.md:56` ("Max 2 rounds, then ask user") already takes a user order for more rounds as its answer.
 - The plan critic at `orchestrate/SKILL.md:37` stays a required step.
-- Evidence: audit doc `work/luna-bank-framework/docs/2026-11-04-orchestrate-subagent-cost-audit.md` lines 84-98, 186-191 (not re-opened against transcripts).
+- Evidence: audit doc `docs/reports/2026-11-04-orchestrate-subagent-cost-audit.md` lines 84-98, 186-191 (not re-opened against transcripts).

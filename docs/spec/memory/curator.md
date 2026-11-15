@@ -432,7 +432,7 @@ Needs from adapters and hooks:
 | Skill | `agent-skills/user-invoked/curate/SKILL.md`, `references/terms.md` |
 | Timeouts and windows | `config/defaults.json` `timeouts.curate_*`, `grep_ms`, `router_ping_ms`, `windows.log_fresh_ms`, `transcript_fresh_ms`, `slice_days` |
 | Script | `bin/cmd/curate.mjs` via `bank curate`, `bank curate-bg` ([adapters](adapters.md) step 3) |
-| Failure audit | bank `work/luna-bank-framework/docs/2026-11-14-curate-failure-modes-audit.md` (row ids used below) |
+| Failure audit | bank `docs/reports/2026-11-14-curate-failure-modes-audit.md` (row ids used below) |
 
 ## Open
 

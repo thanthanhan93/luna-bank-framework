@@ -3,7 +3,7 @@
 Status: approved by the owner (2026-11-15) except the bars, which a separate session proposes (Owner decisions 2).
 The Ground truth and Out of scope columns are proposals pending the owner's review.
 On approval this file is the one definition of the audit practice and supersedes the two bank specs it was written from.
-Source decision record: bank `work/luna-bank-framework/docs/2026-11-14-audit-topic-owner-proposal.md`.
+Source decision record: bank `docs/proposals/2026-11-14-audit-topic-owner-proposal.md`.
 Bank paths start at `~/bank/`; repo paths are relative to this repo.
 
 ## Purpose
