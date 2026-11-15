@@ -47,7 +47,7 @@ test('curate-repo-grep: ungrepped when no repo path found', () => {
   assert.equal(out[0].grep, undefined);
 });
 
-test('curate-repo-grep: skips claims with file:line citation', () => {
+test('curate-repo-grep: greps claims with and without a file:line citation', () => {
   const b = mkbank();
   const repo = tmp();
   g(repo, 'init', '-q');
@@ -71,8 +71,8 @@ test('curate-repo-grep: skips claims with file:line citation', () => {
   assert.equal(res.status, 0);
   const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
   assert.equal(out.length, 2);
-  // f1 cited file:line -> skipped
-  assert.deepEqual(out[0].grep, { hits: [], count: 0, generic: false });
+  // f1 cites file:line and is still grepped
+  assert.ok(out[0].grep.hits.some(h => h.file === 'auth.js'));
   // f2 matched authService
   assert.equal(out[1].grep.count >= 1, true);
   assert.equal(out[1].grep.generic, false);
@@ -344,4 +344,34 @@ test('curate-repo-grep: a non-git repo path is not scanned (overview and stub cw
   assert.equal(res.status, 0);
   const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
   assert.deepEqual(out.map(c => [c.id, c.ungrepped, c.grep]), [['f1', true, undefined], ['f2', true, undefined]]);
+});
+
+function grepRepo(files, claims) {
+  const b = mkbank();
+  const repo = tmp();
+  g(repo, 'init', '-q');
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(repo, name), text);
+  g(repo, 'add', '.');
+  g(repo, 'commit', '-q', '-m', 'init');
+  mkdirSync(join(b, 'knowledge', 'p'), { recursive: true });
+  writeFileSync(join(b, 'knowledge', 'p', 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
+  const rDir = makeRun(b);
+  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify(claims.map((claim, i) => ({ id: `f${i}`, line: i, section: 'Facts', claim, scope: 'p', log: 'l.md' }))));
+  assert.equal(runT(b, 'curate', 'grep', '--run', RUN_ID).status, 0);
+  return JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+}
+
+test('curate-repo-grep: a keyword with over 1 MB of rg output is still grepped', () => {
+  const huge = `${'widget '.repeat(200000)}\n`;
+  const [c] = grepRepo({ 'bundle.html': huge, 'spec.md': 'the widget cache expires hourly\n' }, ['widget cache expires hourly']);
+  assert.equal(c.ungrepped, undefined, 'rg output over the spawn buffer read as a failed grep');
+  assert.ok(c.grep.hits.some(h => h.file === 'spec.md'));
+});
+
+test('curate-repo-grep: hits rank by keywords matched, so the line stating the fact leads', () => {
+  const files = {};
+  for (let i = 0; i < 10; i++) files[`a${i}.md`] = Array.from({ length: 5 }, (_, j) => `widget note ${j}`).join('\n');
+  files['z.md'] = 'filler\nthe widget cache expires hourly\n';
+  const [c] = grepRepo(files, ['widget cache expires hourly']);
+  assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['z.md', 2]);
 });
