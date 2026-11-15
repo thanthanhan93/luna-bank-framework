@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync, utimesSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank, SCRIPT } from '../../testkit.mjs';
+import { tmp, put, g, runT as run, mkbank, LOG, stub, runDir, runId, prepBank, SCRIPT, putIn } from '../../testkit.mjs';
 import { readStatus } from '../../entity/run-state.mjs';
 import { extractSignals, stubNoise } from '../../entity/stub.mjs';
+import { runFiles } from '../../entity/run.mjs';
 
 test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () => {
   const b = prepBank(), head = g(b, 'rev-parse', 'HEAD'), before = g(b, 'status', '--porcelain');
@@ -16,7 +17,7 @@ test('prep: pairing, orphan, noise, curated and fresh skip, no git change', () =
   assert.deepEqual(u.units, [{ log: '2026-01-01-0100-a.md', stub: '2026-01-01-0101-stub-aaaa1111.md' }, { log: '2026-01-01-0200-b.md', stub: null }, { log: '2026-01-01-0300-c.md', stub: null }]);
   assert.deepEqual(u.noise, ['2026-01-01-0400-stub-dddd4444.md']);
   assert.equal(u.batch, null); assert.equal(u.budget, 40000); assert.equal(u.project, 'p');
-  const pr = readFileSync(join(d, 'batch-1.prompt.md'), 'utf8');
+  const pr = readFileSync(runFiles(d).prepPrompt(1), 'utf8');
   assert.match(pr, /=== UNIT 2026-01-01-0100-a\.md ===\n--- log 2026-01-01-0100-a\.md \(line-numbered\) ---\n6: Failures:\n7: Lessons:\n8: Facts:\n9: - a fact\n/);
   assert.doesNotMatch(pr, /--- stub|signals:/);
   assert.doesNotMatch(pr, /0500-done|0600-fresh|dddd4444/);
@@ -87,7 +88,7 @@ test('prep: an orphan stub with signals is noise, sent to no extractor; a paired
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   assert.deepEqual(u.units, [{ log: '2026-01-01-0200-a.md', stub: P }]);
   assert.deepEqual(u.noise, [O]);
-  const text = readFileSync(join(d, 'batch-1.prompt.md'), 'utf8');
+  const text = readFileSync(runFiles(d).prepPrompt(1), 'utf8');
   assert.doesNotMatch(text, /--- stub|signals|deployed to staging|tool errors|eeee5555/);
   assert.match(text, /=== UNIT 2026-01-01-0200-a\.md ===\n--- log /);
 });
@@ -100,7 +101,7 @@ test('prep: --batch splits, empty project prints nothing to curate, bad batch ex
 });
 
 const A0 = '2026-01-01-0100-a.md', B0 = '2026-01-01-0200-b.md', C0 = '2026-01-01-0300-c.md';
-const batchText = (d, k) => readFileSync(join(d, `batch-${k}.prompt.md`), 'utf8');
+const batchText = (d, k) => readFileSync(runFiles(d).prepPrompt(k), 'utf8');
 
 test('prep --budget: packs units in time order, splits when the next unit would exceed the budget', () => {
   const b = prepBank();
@@ -223,10 +224,10 @@ test('prep --skip-session: matching old log and stub leave units; commit does no
   assert.ok(!u.units.some(x => [SL, SS].includes(x.log) || [SL, SS].includes(x.stub)));
   assert.ok(u.units.some(x => x.log === '2026-01-01-0200-b.md') && u.units.some(x => x.log === '2026-01-01-0100-a.md'));
   assert.ok(!('files' in u));
-  assert.doesNotMatch(readFileSync(join(d, 'batch-1.prompt.md'), 'utf8'), /skipsess/);
+  assert.doesNotMatch(readFileSync(runFiles(d).prepPrompt(1), 'utf8'), /skipsess/);
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 9, scope: 'ghost' })] }));
+  putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 9, scope: 'ghost' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.equal(run(b, 'curate', 'verify', '--run', id).status, 0);
   const cm = run(b, 'curate', 'commit', '--run', id); assert.equal(cm.status, 0, cm.stderr + cm.stdout);
@@ -290,7 +291,7 @@ test('prep --one-batch: keeps only the oldest units that fit one budget, later o
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   assert.deepEqual(u.units.map(x => x.log), [A0, B0]);
   assert.deepEqual(u.batches, [[0, 1]]);
-  assert.ok(!existsSync(join(d, 'batch-2.prompt.md'))); assert.doesNotMatch(batchText(d, 1), /cccc3333/);
+  assert.ok(!existsSync(runFiles(d).prepPrompt(2))); assert.doesNotMatch(batchText(d, 1), /cccc3333/);
   assert.deepEqual(u.noise, ['2026-01-01-0400-stub-dddd4444.md']);
 });
 
@@ -385,7 +386,7 @@ test('unitText: slices the log to EXTRACT_SECTIONS, adds no stub block, handles 
 });
 
 const runsOf = b => existsSync(join(b, '.cache/curate')) ? readdirSync(join(b, '.cache/curate')).filter(x => /^\d{8}-/.test(x)) : [];
-const setStatus = (d, s) => writeFileSync(join(d, 'status.json'), JSON.stringify(s));
+const setStatus = (d, s) => putIn(runFiles(d).status, JSON.stringify(s));
 
 test('prep --stage: staged:true last in units.json, status running with project and no manual', () => {
   const b = prepBank();
@@ -465,7 +466,7 @@ test('prep pairs one stub with the first session log across batches; no batch te
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   assert.deepEqual(u.units, [{ log: A, stub: S }, { log: B, stub: null }]);
   assert.deepEqual(u.noise, []);
-  for (const k of [1, 2]) assert.doesNotMatch(readFileSync(join(d, `batch-${k}.prompt.md`), 'utf8'), /signals:|--- stub/);
+  for (const k of [1, 2]) assert.doesNotMatch(readFileSync(runFiles(d).prepPrompt(k), 'utf8'), /signals:|--- stub/);
 });
 
 test('prep --skip-session given twice exits 2 and says so, never keeps only the last', () => {

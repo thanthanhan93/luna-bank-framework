@@ -9,6 +9,8 @@ import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, skillsHome } from '../../entity/skill.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
+import { runFiles } from '../../entity/run.mjs';
+import { putIn } from '../../testkit.mjs';
 
 const agentFile = a => join(ROOT, 'agent-skills', 'user-invoked', 'curate', 'agents', `${a}.md`);
 const tmp = () => mkdtempSync(join(tmpdir(), 'runner-'));
@@ -263,8 +265,8 @@ test('runRole: out missing, stale or not JSON fails with path, reason and result
 
 test('runRole: a fresh call over an earlier output can create the file again (Edit with empty old_string refuses an existing file)', async () => {
   const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result: 'wrote it', total_cost_usd: 0.02 }]);
-  const d = tmp(), f = join(d, 'batch-1.json');
-  writeFileSync(f, '{"old":1}'); utimesSync(f, new Date(0), new Date(0));
+  const d = tmp(), f = runFiles(d).extractOut(1);
+  putIn(f, '{"old":1}'); utimesSync(f, new Date(0), new Date(0));
   const editCreate = () => { try { writeFileSync(f, '{"new":1}', { flag: 'wx' }); } catch {} };
   const r = await runRole({ role: 'extractor', runDir: d, bank: tmp(), prompt: 'p', out: f, spawnImpl: fakeSpawn(c => { editCreate(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
   assert.deepEqual(r, { ok: true, code: 0, costUsd: 0.02 });

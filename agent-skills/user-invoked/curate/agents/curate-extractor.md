@@ -17,7 +17,7 @@ A validate-failure respawn appends validate's error lines.
 - `project=` the project being curated.
 - `projects=` comma-separated names of the existing projects.
 - `out=` candidate JSON output file.
-- `units=` path of `batch-<k>.prompt.md`. Each unit is under `=== UNIT <log file> ===`; log lines carry an embedded `N:` prefix.
+- `units=` path of `prep/batch-<k>.prompt.md`. Each unit is under `=== UNIT <log file> ===`; log lines carry an embedded `N:` prefix.
 
 Definitions (glossary terms, log-section meanings) arrive with your task prompt; you need not read them from disk.
 

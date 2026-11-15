@@ -1,4 +1,5 @@
 // Curate run reports, group resolution, and commit summary lines.
+import { runFiles } from '../../entity/run.mjs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { one, readJson } from '../../infra/util.mjs';
@@ -53,7 +54,7 @@ export function outcomeLines(R, reports, drafts = []) {
 }
 
 function readManifest(R) {
-  const mf = join(R.dir, 'writer', 'manifest.json');
+  const mf = runFiles(R.dir).manifest;
   if (!existsSync(mf)) return null;
   try {
     const parsed = readJson(mf);
@@ -79,7 +80,7 @@ function mergeGroups(list, m = new Map()) {
 
 // drafts.json -> Map target -> claim ids (a repeated target merges)
 export function lessonGroups(R) {
-  const f = join(R.dir, 'drafts.json'), m = new Map();
+  const f = runFiles(R.dir).drafts, m = new Map();
   if (existsSync(f)) {
     try {
       const parsed = readJson(f);
@@ -98,7 +99,7 @@ export function lessonGroups(R) {
 
 // Problem text when writer/manifest.json exists but is not a JSON array, else null (readReports itself reads such a file as []).
 export function manifestProblem(R) {
-  const mf = join(R.dir, 'writer', 'manifest.json');
+  const mf = runFiles(R.dir).manifest;
   if (!existsSync(mf)) return null;
   try {
     return Array.isArray(readJson(mf)) ? null : 'writer manifest: not a JSON array';

@@ -1,4 +1,6 @@
 // curate repair: fix pure mechanical role-output syntax in code (a code fence or trailing text after the JSON value, a staged note missing `created:`, orphan or skip-entry staged notes, repeated draft targets, a claim id listed twice in one manifest entry) so no role retry is paid for it.
+import { runFiles } from '../../entity/run.mjs';
+const F = R => runFiles(R.dir);
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson } from '../../infra/util.mjs';
@@ -37,12 +39,12 @@ export function cleanJson(text) {
 
 // Staged notes the apply step would never promote: files no manifest entry names, and files of skip entries. Skipped when the manifest is absent or malformed (an empty read would delete every note).
 function staleStagedNotes(R) {
-  const mf = join(R.dir, 'writer', 'manifest.json');
+  const mf = F(R).manifest;
   if (!R.staged || !existsSync(mf) || manifestProblem(R)) return [];
   const entries = readReports(R).filter(r => r && typeof r.target === 'string');
   const named = new Set(entries.map(reportPath));
   const written = new Set(entries.filter(r => WRITES.includes(r.status)).map(reportPath));
-  const root = join(R.dir, 'stage');
+  const root = F(R).stage;
   let files = [];
   try { files = readdirSync(join(root, 'knowledge'), { recursive: true }); } catch { /* no stage dir: nothing to repair */ }
   return files.map(String).filter(f => f.endsWith('.md')).map(f => `knowledge/${f}`)
@@ -55,7 +57,7 @@ function notesMissingCreated(R) {
   if (!R.staged || manifestProblem(R)) return [];
   return readReports(R).filter(r => r && typeof r.target === 'string' && WRITES.includes(r.status)).map(reportPath)
     .filter(p => {
-      try { const { fm } = parse(readFileSync(join(R.dir, 'stage', p), 'utf8')); return !!fm && !(typeof fm.created === 'string' && fm.created.trim()); }
+      try { const { fm } = parse(readFileSync(join(F(R).stage, p), 'utf8')); return !!fm && !(typeof fm.created === 'string' && fm.created.trim()); }
       catch { return false; }
     });
 }
@@ -80,7 +82,7 @@ export function mergeDraftTargets(drafts) {
 
 // writer/manifest.json entries listing one claim id twice keep it once, first position; a mechanical fix: the same id twice names the same claim. A claim id shared by two entries stays for verify (which group owns it is a judgement). Returns the repeated ids as {entry, id} pairs, [] when nothing changes or the manifest is absent or malformed.
 function dedupeManifestClaims(R) {
-  const mf = join(R.dir, 'writer', 'manifest.json');
+  const mf = F(R).manifest;
   if (!existsSync(mf) || manifestProblem(R)) return [];
   let entries;
   try { entries = readJson(mf); } catch { return []; }
@@ -101,16 +103,16 @@ function dedupeManifestClaims(R) {
 // Prints one `repaired: ...` line per fix; always exit 0 (verify stays the judge).
 export function repair(R) {
   for (const { path, why } of staleStagedNotes(R)) {
-    rmSync(join(R.dir, 'stage', path), { force: true });
+    rmSync(join(F(R).stage, path), { force: true });
     console.log(`repaired: removed ${why} staged note ${path}`);
   }
   for (const { entry, id } of dedupeManifestClaims(R)) console.log(`repaired: removed repeated claim id ${id} in writer entry ${entry}`);
   for (const p of notesMissingCreated(R)) {
-    const f = join(R.dir, 'stage', p);
+    const f = join(F(R).stage, p);
     writeFileSync(f, setFm(readFileSync(f, 'utf8'), { created: today() }));
     console.log(`repaired: added created: to staged note ${p}`);
   }
-  const df = join(R.dir, 'drafts.json');
+  const df = F(R).drafts;
   if (existsSync(df)) {
     let drafts;
     try { drafts = readJson(df); } catch { return 0; }
