@@ -199,7 +199,7 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 - **Accepts**: `list` prints one row per guard: id, scope, effect, runs, fires, errors, last fire date, behaviour (60 chars) (`bin/feature/guard-list.mjs:10,14-35`).
   `show` prints id, scope, behaviour, witness, event, fact, effect, `agent sees fire` (`no` for a legacy effect, else `yes`), created, version, fixture count, counts for all versions and per version, the message, and the `check.mjs` source labelled trusted (`bin/feature/guard-show.mjs:21-42`; the `agent sees fire` line is `guard-show.mjs:32`).
   Counts tally signals by guard id across all scopes, from the `.cache/guards/` files on this machine and the legacy `work/*/guards/` files (`bin/entity/guard-view.mjs:14-28`).
-  Absence: for each in-scope guard whose `created` is a date, each session log of an in-scope project dated on or after `created` with no signal file ending `-<sid8>.jsonl` counts as missing, except sessions older than `windows.signal_days`, whose signal files are pruned, and stubs with `tool uses: 0`, which reach no tool moment and, before the heartbeat, wrote no record (`bin/feature/check.mjs:96-100`); the heartbeat (step 3) puts a signal file in every session whose dispatcher ran on any moment; `bank check` warns `no dispatcher record in <n> session(s) since <created>` (`check.mjs:81-108,171`).
+  Absence: for each in-scope guard whose `created` is a date, each session log of an in-scope project dated on or after `created` with no signal file ending `-<sid8>.jsonl` counts as missing, except sessions older than `windows.signal_days`, whose signal files are pruned, and, for a guard on `before-tool`, `after-tool` or `subagent-start`, stubs with `tool uses: 0`, which never reach that moment and, before the heartbeat, wrote no record (`bin/feature/check.mjs:81,98-100`); the heartbeat (step 3) puts a signal file in every session whose dispatcher ran on any moment; `bank check` warns `no dispatcher record in <n> session(s) since <created>` (`check.mjs:81-110,172`).
 - **Rejects and failures**:
 
 | Input | Rejects/failure | How | Check owner | On failure |
@@ -210,7 +210,7 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 | signals | unreadable | stderr `signals unreadable`, counts 0, exit 0 | `guard-list.mjs:48`, `guard-show.mjs:58` | rows still print |
 | signal file or line | unreadable file, bad JSON line | skipped | `guard-signal.mjs:57-75` | counts are a lower bound |
 | no guards | none in scope | `no guards`, exit 0 | `guard-list.mjs:49` | none |
-| absence | a session with no routed event at all, a session on a CLI without the plugin | warn, cannot tell the cases apart | `check.mjs:81-108` | warn only |
+| absence | a session with no routed event at all, a session on a CLI without the plugin | warn, cannot tell the cases apart | `check.mjs:81-110` | warn only |
 
 ## Invariants
 

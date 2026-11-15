@@ -78,6 +78,7 @@ export const lintLog = (body, rel) => {
   return w;
 };
 // A closed session since the guard's `created` date with no signal file means the dispatcher never ran: with any guard declared it writes a heartbeat once per session on every moment (docs/spec/memory/guards.md "6. Read: list, show, absence").
+const TOOL_MOMENTS = new Set(['before-tool', 'after-tool', 'subagent-start']); // a subagent starts through a tool call
 export function dispatcherAbsence(bank, guards, projects) {
   const out = [], names = d => { try { return readdirSync(d); } catch { return []; } };
   const kept = today(new Date(Date.now() - cfg('windows.signal_days') * DAY_MS));
@@ -95,8 +96,8 @@ export function dispatcherAbsence(bank, guards, projects) {
       ];
       for (const f of mds(join(bank, 'work', p, 'log'))) {
         const text = load2(join(bank, 'work', p, 'log', f)), id = sessionOf(text);
-        // A stub that counted no tool call is skipped: such a session reaches no tool moment, and before the heartbeat only a targeted moment wrote a record, so its absence proves nothing.
-        if (!id || logDate(f) < created || logDate(f) < kept || /^tool uses:\s*0$/m.test(text)) continue;
+        // A stub that counted no tool call is skipped for a guard on a tool moment: such a session never reaches that moment, and before the heartbeat only a targeted moment wrote a record.
+        if (!id || logDate(f) < created || logDate(f) < kept || (TOOL_MOMENTS.has(g.fm?.event) && /^tool uses:\s*0$/m.test(text))) continue;
         const sid8 = sidSafe(id).slice(0, 8);
         if (have.some(n => n.endsWith(`-${sid8}.jsonl`))) continue;
         missing++;
