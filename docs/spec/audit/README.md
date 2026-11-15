@@ -75,7 +75,7 @@ Shared data sources, named once:
 - **Router DB:** `~/.9router/db/data.sqlite`, table `usageHistory` (cost per request, rows from 2026-10-16), read by `tools/session-analysis/`.
 - **PR history:** merged PRs and their bodies, read with `gh`.
 - **Bank history:** the bank git repo: logs (`work/<p>/log/`, `log/archive/`), stubs, `backlog/done/`, `invalid_at:` fields, `CORRECTS` lines, curate commit bodies (`run:` commits), `curate/decisions.jsonl`.
-- **Curate cache:** `~/bank/.cache/curate/<run>/` (`apply.json`, `drafts.json`, `status.json`, `roles.jsonl`) and `runs.jsonl`; gitignored.
+- **Curate cache:** `~/bank/.cache/curate/<run>/`, one folder per step (`apply/apply.json`, `draft/drafts.json`, `validate/claims-lesson.json`; names owned by `runFiles()` in `bin/entity/run.mjs`), with `status.json`, `roles.jsonl` and `findings.jsonl` at run level, and `runs.jsonl`; gitignored.
 - **Guard signals:** `~/bank/.cache/guards/<p>/<date>-<sid8>.jsonl` (`docs/spec/memory/guards.md` "Signal file"); per machine, gitignored.
 - **Eval:** `eval/run.mjs` with the `--no-bank` control arm; results in gitignored `eval/results/`.
 
@@ -92,7 +92,7 @@ Shared data sources, named once:
 | bank-memory / Right requirement | A task needing business context the bank holds meets the requirement on first delivery | first-pass deliveries / deliveries whose task used bank context | transcripts, backlog Done lines | missing: needs R2 and R3 | judge on 20 closed items: did the task use bank context, was the first delivery accepted |
 | bank-memory / Not misled | No wrong result traces to a wrong or stale bank item | `CORRECTS` lines that caused a wrong result, per month | `CORRECTS` lines in bank history | ready, judge: the judge labels harm until R5 records it | script count of `CORRECTS`, judge labels harm on all |
 | curate / Survives | The share of written content later corrected or invalidated falls | items with `invalid_at:` or a path-naming `CORRECTS` / items written by curate, per write month | bank history: curate `run:` commits, `invalid_at:`, `CORRECTS` | ready: undercounts `CORRECTS` lines that name no path | script over all curate commits |
-| curate / Reliable | Runs complete without failure; the user fixes no pipeline bug | failed runs / ended runs by `class` and `step`; `fix:` PRs touching `bin/feature/curate/` per month | `runs.jsonl` (from 2026-11-12), `roles.jsonl`, PR history | ready | script over the last 30 run ends and 30 days of PRs |
+| curate / Reliable | Runs complete without failure, drop few items, and the user fixes no pipeline bug | failed runs / ended runs by `class` and `step`; per run, `findings.jsonl` lines by `severity` and `class` (dropped items and accepted omissions per run: a run that does not fail may still drop items); `fix:` PRs touching `bin/feature/curate/` per month | `runs.jsonl` (from 2026-11-12), `roles.jsonl`, `findings.jsonl` (from 2026-11-15), PR history | ready | script over the last 30 run ends and 30 days of PRs |
 
 ### Cost
 
