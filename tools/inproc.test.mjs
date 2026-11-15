@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { realpathSync } from 'node:fs';
+import { realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { tmp, put, mkrepo, g, SCRIPT } from '../bin/testkit.mjs';
 import { runInProc } from './inproc.mjs';
 
@@ -28,8 +29,11 @@ test('in-process run matches a node spawn: stdin payloads, HOME, chdir', () => {
   const bank = tmp(), repo = mkrepo('sdx', 'main'), home = tmp();
   const env = { ...process.env, MEMORY_BANK: bank, HOME: home };
   const ev = o => JSON.stringify({ cwd: repo, ...o });
+  // context-check counts turns per session in a tmpdir file and nudges every 10th turn: a fresh session id per run keeps spawn and worker on the same count.
+  const sid = `sd${process.pid}`, turns = join(tmpdir(), `bank-turns-${sid}`);
+  rmSync(turns, { force: true });
   const cases = [
-    ['context-check', ev({ hook_event_name: 'UserPromptSubmit', session_id: 'sd-1', tokens: 190000 })],
+    ['context-check', ev({ hook_event_name: 'UserPromptSubmit', session_id: sid, tokens: 190000 })],
     ['context-check', ''],
     ['context-check', 'not json'],
     ['log-stub', ev({ session_id: 'abcdef12-3456', hook_event_name: 'SessionEnd' })],
@@ -41,4 +45,5 @@ test('in-process run matches a node spawn: stdin payloads, HOME, chdir', () => {
     assert.equal(w.stdout, s.stdout, `stdout ${k}`);
     assert.equal(w.stderr, s.stderr, `stderr ${k}`);
   }
+  rmSync(turns, { force: true });
 });

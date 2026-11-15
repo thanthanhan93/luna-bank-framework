@@ -30,7 +30,7 @@ export const mkput = defAge => (root, rel, s, age = defAge) => { const f = join(
 export const put = mkput(2 * 3600);
 export const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
 import { runInProc } from '../tools/inproc.mjs';
-export const run = (bank, cwd, ...a) => process.env.BANK_TEST_SPAWN ? spawnSync('node', [SCRIPT, ...a], { env: { ...process.env, MEMORY_BANK: bank }, cwd, encoding: 'utf8' }) : runInProc(SCRIPT, a, { env: { ...process.env, MEMORY_BANK: bank }, cwd });
+export const run = (bank, cwd, ...a) => spawnBank(a, { env: { ...process.env, MEMORY_BANK: bank }, cwd });
 export const runT = (bank, ...a) => run(bank, tmp(), ...a); // cwd = fresh tmp dir
 // spawnBank(args, opts): drop-in for `spawnSync('node', [SCRIPT, ...args], opts)` with opts { env, cwd, input }: runs in a worker (see tools/inproc.mjs) unless BANK_TEST_SPAWN is set; same result shape (status, stdout, stderr).
 export const spawnBank = (args, { env = process.env, cwd = process.cwd(), input = '' } = {}) => process.env.BANK_TEST_SPAWN ? spawnSync('node', [SCRIPT, ...args], { env, cwd, input, encoding: 'utf8' }) : runInProc(SCRIPT, args, { env, cwd, input });
