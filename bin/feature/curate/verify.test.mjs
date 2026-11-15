@@ -828,13 +828,15 @@ test('verify: draft claims invariant vs claims-lesson.json', () => {
   ]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, new RegExp(`duplicate draft target ${target.replace(/\./g, '\\.')}`));
-  // repair leaves the duplicate untouched, so verify still rejects it
-  const before = readFileSync(join(d, 'drafts.json'), 'utf8'), log = console.log;
+  // repair merges the duplicate (claims union, first entry wins), so verify then passes the merged set
+  const log = console.log;
   console.log = () => {};
   try { repair({ dir: d, staged: false }); } finally { console.log = log; }
-  assert.equal(readFileSync(join(d, 'drafts.json'), 'utf8'), before);
-  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /duplicate draft target/);
+  const merged = JSON.parse(readFileSync(join(d, 'drafts.json'), 'utf8'));
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged[0].claims, [lid, lid2]);
+  assert.equal(merged[0].summary, 's');
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   writeFileSync(join(d, 'claims-lesson.json'), lessonsOrig);
 
   // full valid set passes

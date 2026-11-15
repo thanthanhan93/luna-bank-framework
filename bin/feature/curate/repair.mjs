@@ -1,6 +1,7 @@
-// curate repair: fix pure mechanical role-output syntax in code (a code fence or trailing text after the JSON value, a staged note missing `created:`, orphan or skip-entry staged notes) so no role retry is paid for it. No semantic edit: repeated draft targets stay for verify to reject.
+// curate repair: fix pure mechanical role-output syntax in code (a code fence or trailing text after the JSON value, a staged note missing `created:`, orphan or skip-entry staged notes, repeated draft targets) so no role retry is paid for it.
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readJson } from '../../infra/util.mjs';
 import { parse, setFm } from '../../infra/frontmatter.mjs';
 import { today } from '../../infra/time.mjs';
 import { WRITES } from './schema.mjs';
@@ -59,6 +60,24 @@ function notesMissingCreated(R) {
     });
 }
 
+// drafts.json entries repeating a target merge into one: claims union, the first non-skip entry's fields win (a skip entry only when every entry skips). Repeated targets share one staged file, so the merge loses no body; the merged claims ride the kept entry's own quote and apply still shows that draft to the user.
+export function mergeDraftTargets(drafts) {
+  const out = [], at = new Map(), merged = [];
+  for (const d of drafts) {
+    const ok = d && typeof d === 'object' && typeof d.target === 'string' && Array.isArray(d.claims);
+    const i = ok ? at.get(d.target) : undefined;
+    if (i === undefined) {
+      if (ok) at.set(d.target, out.length);
+      out.push(d);
+      continue;
+    }
+    const keep = out[i].skip === undefined || d.skip !== undefined ? out[i] : d;
+    out[i] = { ...keep, claims: [...new Set([...out[i].claims, ...d.claims])] };
+    merged.push(d.target);
+  }
+  return { drafts: out, merged };
+}
+
 // Prints one `repaired: ...` line per fix; always exit 0 (verify stays the judge).
 export function repair(R) {
   for (const { path, why } of staleStagedNotes(R)) {
@@ -69,6 +88,18 @@ export function repair(R) {
     const f = join(R.dir, 'stage', p);
     writeFileSync(f, setFm(readFileSync(f, 'utf8'), { created: today() }));
     console.log(`repaired: added created: to staged note ${p}`);
+  }
+  const df = join(R.dir, 'drafts.json');
+  if (existsSync(df)) {
+    let drafts;
+    try { drafts = readJson(df); } catch { return 0; }
+    if (Array.isArray(drafts)) {
+      const { drafts: next, merged } = mergeDraftTargets(drafts);
+      if (merged.length) {
+        writeFileSync(df, JSON.stringify(next, null, 2) + '\n');
+        for (const t of new Set(merged)) console.log(`repaired: merged repeated draft target ${t}`);
+      }
+    }
   }
   return 0;
 }
