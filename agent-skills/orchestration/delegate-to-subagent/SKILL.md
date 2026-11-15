@@ -13,11 +13,11 @@ description: "Spawning a subagent, briefing it, watching it run, or using its re
 - List the rulings already settled, each with its date or source, or write `none`: the agent judges and proposes inside them and raises one only as a contradiction it can cite.
 - When briefing `Explore` or `general-purpose` for findings, ask for every claim with its `file:line` or `cmd→result`, tagged `observed` or `inferred`, and figures only from a command it ran.
 - Ask for the whole report as the final message; a doc file only when the user asked for one, and you write it from the checked report.
-- Long multi-layer run (audit, grading, scan): name a checkpoint path; the agent saves each finished layer's table there before the next and reads it first when it exists. A dead agent or a model change: start a fresh agent from the checkpoint.
+- Long multi-layer run: name a checkpoint path; the agent saves each finished layer there.
 
 ## While it runs
 
-- Make no tool calls on its scope (clock, status checks, re-reading its files) and spawn no overlapping agent; wait for the notification, doing only independent work.
+- Make no tool calls on its scope and spawn no overlapping agent; wait for the notification.
 - When the user asks for progress, check the files the agent writes, never the harness output transcript.
 - On a notification, give one progress line unless a finding changes scope; report a scope change at once.
 - On a question mid-run, give what is known plus what is pending.

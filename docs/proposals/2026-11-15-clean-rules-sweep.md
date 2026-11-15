@@ -72,17 +72,3 @@ Status: awaiting owner approval; nothing edited.
 3. Framework PRs, then remove bank copy: all folds (G-F*, P-F*).
 4. Checks first, rule removal after: G-C*, P-C1, P-C2.
 
-## Batch 3 status
-
-| Row | Result |
-|-|-|
-| G-F1 | added `agent-skills/orchestration/delegate-to-subagent/SKILL.md:16` |
-| G-F2 | added `agent-skills/orchestration/delegate-to-subagent/SKILL.md:20` |
-| G-F3 | added `agent-skills/user-invoked/log/SKILL.md:10` |
-| P-F1 | added `agent-skills/orchestration/orchestrate/SKILL.md:36` |
-| P-F2 | added `agent-skills/orchestration/orchestrate/SKILL.md:69` |
-| P-F3 | added `agent-skills/user-invoked/handoff/SKILL.md:14` |
-| P-F4 | skipped: `map` writes `docs/map.md`, not the wayfinder flow; no framework skill owns wayfinder maps, so the bank copy stays until one does |
-| P-F5 | added `agent-skills/utility/session-analysis/SKILL.md:54` |
-| P-F6 | added `agent-skills/user-invoked/curate/SKILL.md:19` |
-| P-F7 | added `agent-skills/orchestration/implementer-brief/SKILL.md:14` |

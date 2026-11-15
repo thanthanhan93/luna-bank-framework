@@ -51,5 +51,5 @@ Read only the script output; open no transcript unless the user picks a directio
 | review cost near implement | too many rounds or models | new findings per round |
 | one agent is most of its phase | the outlier, not the phase | that agent's signals |
 
-4. End by asking which direction the user wants checked; the user picks the depth. The user picks several or leaves it to you: spawn one researcher per direction, briefed with its signal numbers and hypothesis, so transcripts stay out of this context; reply once with the findings.
+4. End by asking which direction the user wants checked; the user picks the depth. The user picks several or leaves it to you: spawn one researcher per direction.
 - Every number comes from the script output; a cause is stated only after reading the transcript.
