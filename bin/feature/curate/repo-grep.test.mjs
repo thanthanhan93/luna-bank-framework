@@ -96,7 +96,7 @@ test('curate-repo-grep: BANK_GREP_TIMEOUT_MS bounds the rg calls', () => {
     { id: 'f1', line: 10, section: 'Facts', claim: 'Uses authService component', scope: 'p', log: '2026-01-01-log.md' },
   ]));
   const fakeBin = tmp();
-  writeFileSync(join(fakeBin, 'rg'), '#!/bin/sh\nsleep 1\necho "x.js:1:authService"\n', { mode: 0o755 });
+  writeFileSync(join(fakeBin, 'rg'), '#!/bin/sh\nsleep 0.4\necho "x.js:1:authService"\n', { mode: 0o755 });
   const runGrep = env => spawnSync('node', [SCRIPT, 'curate', 'grep', '--run', RUN_ID], { env, cwd: tmp(), encoding: 'utf8' });
   const claim = () => JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'))[0];
   const hits = () => claim().grep.hits;
@@ -106,7 +106,7 @@ test('curate-repo-grep: BANK_GREP_TIMEOUT_MS bounds the rg calls', () => {
   assert.equal(claim().ungrepped, true); // rg killed at 100 ms: a failed grep, not zero hits
   delete env.BANK_GREP_TIMEOUT_MS;
   assert.equal(runGrep(env).status, 0);
-  assert.equal(hits().some(h => h.file === 'x.js'), true); // default lets the 1 s rg finish
+  assert.equal(hits().some(h => h.file === 'x.js'), true); // default lets the 0.4 s rg finish
 });
 
 test('curate-repo-grep: 50+ matches marks generic: true', () => {
