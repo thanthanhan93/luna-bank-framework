@@ -311,11 +311,12 @@ Failures shared by every command:
 |---|---|---|
 | error | `protocol.md` or `glossary.md` missing; a `${BANK_REF}` ref missing or a ref file not named in `protocol.md`; a curate role heading missing | `check.mjs:38-70,152-155` |
 | error | an unreadable layer file; note, rule, skill or guard lint problem | `check.mjs:157-166` |
-| error | a possible secret in any layer, `work/`, guard code, fixtures or the ledger (path:line and pattern name, never the match) | `check.mjs:182-196` |
+| error | a possible secret in any layer, `work/`, bank `docs/<p>/` (may be absent), guard code, fixtures or the ledger (path:line and pattern name, never the match) | `check.mjs:182-196` |
 | error | a ledger line that does not parse | `check.mjs:194` |
 | error | a capped context output at 10,000 chars or more; INDEX over 120 lines | `check.mjs:199-200,224` |
 | error | a guard's fixtures fail (`bank check` only) | `check.mjs:271-277` |
 | warn | a capped output at 9,000 chars; `rules/global` or `rules/<p>` bodies over 10,000; learned skill descriptions over 10,000; the whole session-start load (glossary, protocol, global rules and skill descriptions, printed project rules, index, skills, works) over `CONTEXT_WARN` 45,000 per scope; INDEX collapsed | `check.mjs:201,205-225` |
+| warn | in `work/<p>/docs/`: a loose file (`loose file; move it into an item or session folder`), a folder that is neither an open or done backlog item id nor `<YYYY-MM-DD>-<slug>` (`folder names no backlog item or session`); a missing `work/<p>/docs/` gives none; where docs go: `protocol/protocol.md` "Work doc" | `check.mjs:182,236-247` |
 | warn | log headings; a stray archive file; a guard with no dispatcher record; settings permission counts; plugin not installed; skill name clashes and description budget; knowledge refs with line numbers, missing paths (a `work/<p>/log/<name>` source also resolves at `log/archive/<name>`, where curate moves it) or unknown commits | `check.mjs:168-180,227-228,281-315` |
 
 | Input | Rejects/failure | How | Check owner | On failure |
