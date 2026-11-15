@@ -12,7 +12,7 @@ On invoke: read the backlog item the user named (its `## Notes` hold the last ha
 
 Attended is the default: every section below runs as written.
 Auto mode: the invoke is `/orchestrate auto` (the arg `auto`), never message wording. It latches from the invoke to the final report or until the user says stop.
-Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules, except rows marked `ask` in `references/decisions.md`.
+Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules, except rows marked `ask` or `stop` in `references/decisions.md`.
 First action of an auto run, before anything else: run Bash `echo auto-mode-on`, then read `references/auto.md` and follow it. The last action before the final report: run Bash `echo auto-mode-off`.
 Before any stop, in either mode: read `references/decisions.md`; the mark of its first matching row decides.
 
