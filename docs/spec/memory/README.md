@@ -331,8 +331,9 @@ Failures shared by every command:
 
 - **Run by**: the user, `bank ui [port] [--no-open]` (`bin/cmd/ui.mjs`, `bin/feature/serve.mjs`); default port 4777, bound to `127.0.0.1` (`serve.mjs:25,168`); keeps running.
 - **Input**: the bank (`BANK`, real path), the trash dir `paths.trash_dir` or `~/.cache/bank-ui-trash` (`serve.mjs:24`).
-- **Accepts**: lists every `.md` under `KINDS` (`rules`, `knowledge`, `work`, `skills`; `bin/entity/layers.mjs:16`), with item state, search, the Bank check card and the context switch (steps 2, 8, 10).
-  `safe()` serves or deletes any `.md` under `KINDS`, including `work/<p>/log/`, and refuses a symlink (`serve.mjs:87`); delete refuses a log or stub in `work/<p>/log/`.
+- **Accepts**: lists every bank file under `KINDS` (`rules`, `knowledge`, `work`, `docs`, `skills`; `bin/entity/layers.mjs:17`): a file is a bank file when it is `.md`, or any kind under `work/<p>/docs/` or `docs/`, and not a dotfile (`bankFile()`, `bin/entity/layers.mjs:19`), with item state, search, the Bank check card and the context switch (steps 2, 8, 10).
+  `safe()` serves or deletes any bank file under `KINDS`, including `work/<p>/log/`, and refuses a symlink (`serve.mjs:87`); delete refuses a log or stub in `work/<p>/log/`.
+  `GET /api/file` always answers `text/plain`, so a non-`.md` doc shows as source; `GET /api/open` serves an `.html` doc as a page under `Content-Security-Policy: sandbox allow-scripts` (null origin, no API access), opened in a new tab from its Open in browser button.
   `DELETE /api/file` moves the file to `<trash>/<ms timestamp>/<path>` and `POST /api/restore` moves it back (`serve.mjs:101-109,134-136`); nothing purges the trash (`serve.mjs:23`).
   `POST /api/commit` commits every changed bank file through `snapshotBank()` as a local snapshot and never pushes (`serve.mjs:154-159`, `bin/feature/sync.mjs:15-85`).
   The unpushed badge shows `ahead`, the count of `@{u}..HEAD`; null without an upstream (`serve.mjs:82-83`, `serve.html:1630-1634`).
