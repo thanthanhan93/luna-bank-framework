@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { validateBatch, validateReport } from './schema.mjs';
 import { runT as run, runDir, runId, prepBank } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
+import { readFindings } from '../../entity/findings.mjs';
 import { putIn } from '../../testkit.mjs';
 
 const U = [{ log: 'l1.md', lines: 10 }];
@@ -254,4 +255,30 @@ test('validateBatch: a curatable log line with no candidate is an error (E2)', (
   assert.deepEqual(r.errors, ['l1.md: line 7 of l1.md has no candidate']);
   const ok = validateBatch({ 'l1.md': [cand({ line: 4 }), cand({ line: 7, label: 'lesson' })] }, UT, 'p', () => true);
   assert.deepEqual(ok.errors, []);
+});
+
+test('findings: validate records every batch error line on each call, with src for an out-of-range line', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A, { line: 999 })], [B]: [c(B)] }));
+  let r = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(r.status, 1);
+  const first = readFindings(d);
+  assert.ok(first.length >= 2 && first.every(f => f.severity === 'error' && f.step === 'validate'), JSON.stringify(first));
+  const outLine = first.find(f => /line 999/.test(f.message));
+  assert.equal(outLine.src, `${A}:999`);
+  assert.match(outLine.message, /^batch-1: /);
+  const missing = first.find(f => f.message === 'batch-2: missing batch-2.json');
+  assert.ok(missing && !('src' in missing));
+  r = run(b, 'curate', 'validate', '--run', id);
+  assert.equal(readFindings(d).length, 2 * first.length, 're-validate appends its lines again');
+});
+
+test('findings: validate records each dropped claim with its log line', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { scope: 'ghost' })], [B]: [c(B)] }));
+  putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C)] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  const D = readFindings(d).filter(f => f.severity === 'dropped');
+  assert.deepEqual(D.map(f => [f.step, f.src]), [['validate', `${A}:9`]]);
+  assert.match(D[0].message, /unknown-project:ghost/);
 });

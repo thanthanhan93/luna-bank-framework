@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "c5201618e3b8881840828a521c04a0eac27d2402"
+      "revision": "e81223218d589a625f0cb5766e0d0d1095cbfaf1"
     },
     "legend": {
       "entries": {
@@ -1024,12 +1024,31 @@
       ]
     },
     {
+      "id": "bin_entity_findings_mjs",
+      "type": "cloud",
+      "label": "findings.mjs",
+      "sublabel": "owns a curate run's…",
+      "pos": [
+        40,
+        790
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/findings.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_guard_lint_mjs",
       "type": "cloud",
       "label": "guard-lint.mjs",
       "sublabel": "Guard lint: the one owner of the…",
       "pos": [
-        40,
+        266,
         790
       ],
       "size": [
@@ -1048,7 +1067,7 @@
       "label": "guard-match.mjs",
       "sublabel": "Guard match prefilter: owns the…",
       "pos": [
-        266,
+        492,
         790
       ],
       "size": [
@@ -1067,7 +1086,7 @@
       "label": "guard-signal.mjs",
       "sublabel": "Guard signal entity: the one owner…",
       "pos": [
-        492,
+        718,
         790
       ],
       "size": [
@@ -1086,7 +1105,7 @@
       "label": "guard-view.mjs",
       "sublabel": "Guard view entity: the one owner…",
       "pos": [
-        718,
+        944,
         790
       ],
       "size": [
@@ -1105,8 +1124,8 @@
       "label": "guard.mjs",
       "sublabel": "owns guards/<scope>/<id>/GUARD.md…",
       "pos": [
-        944,
-        790
+        40,
+        840
       ],
       "size": [
         214,
@@ -1124,7 +1143,7 @@
       "label": "layers.mjs",
       "sublabel": "owns bank's layer table (rules,…",
       "pos": [
-        40,
+        266,
         840
       ],
       "size": [
@@ -1143,7 +1162,7 @@
       "label": "ledger.mjs",
       "sublabel": "owns curate decision ledger (line…",
       "pos": [
-        266,
+        492,
         840
       ],
       "size": [
@@ -1162,7 +1181,7 @@
       "label": "log-list.mjs",
       "sublabel": "Session log listing and state, one…",
       "pos": [
-        492,
+        718,
         840
       ],
       "size": [
@@ -1181,7 +1200,7 @@
       "label": "log.mjs",
       "sublabel": "owns session log file format -…",
       "pos": [
-        718,
+        944,
         840
       ],
       "size": [
@@ -1200,8 +1219,8 @@
       "label": "note.mjs",
       "sublabel": "owns knowledge/<scope>/<slug>.md…",
       "pos": [
-        944,
-        840
+        40,
+        890
       ],
       "size": [
         214,
@@ -1219,7 +1238,7 @@
       "label": "project.mjs",
       "sublabel": "owns project-name format…",
       "pos": [
-        40,
+        266,
         890
       ],
       "size": [
@@ -1238,7 +1257,7 @@
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        266,
+        492,
         890
       ],
       "size": [
@@ -1257,7 +1276,7 @@
       "label": "run-state.mjs",
       "sublabel": "owns a curate run's status.json,…",
       "pos": [
-        492,
+        718,
         890
       ],
       "size": [
@@ -1276,7 +1295,7 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        718,
+        944,
         890
       ],
       "size": [
@@ -1295,8 +1314,8 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        944,
-        890
+        40,
+        940
       ],
       "size": [
         214,
@@ -1314,7 +1333,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        40,
+        266,
         940
       ],
       "size": [
@@ -1464,7 +1483,7 @@
       "id": "bin_infra_lock_mjs",
       "type": "security",
       "label": "lock.mjs",
-      "sublabel": "Global background-curate lock: one…",
+      "sublabel": "Atomic mkdir lock: the global…",
       "pos": [
         718,
         1090
@@ -1713,6 +1732,7 @@
         "bin_entity_context_switch_mjs",
         "bin_entity_dependency_skill_mjs",
         "bin_entity_file_history_mjs",
+        "bin_entity_findings_mjs",
         "bin_entity_guard_lint_mjs",
         "bin_entity_guard_match_mjs",
         "bin_entity_guard_signal_mjs",

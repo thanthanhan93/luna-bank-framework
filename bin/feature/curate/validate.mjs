@@ -7,6 +7,7 @@ import { BANK } from '../../infra/roots.mjs';
 import { load2 } from '../../infra/fs.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 import { validateBatch } from './schema.mjs';
+import { appendFinding } from '../../entity/findings.mjs';
 
 export function validate(R, ctx) {
   const { has } = ctx;
@@ -23,7 +24,7 @@ export function validate(R, ctx) {
       logText: load2(join(BANK, 'work', R.project, 'log', u.log)),
     }));
     const f = runFiles(R.dir).extractOut(k);
-    const e = [];
+    const e = [], srcs = [];
     let obj;
     try {
       obj = readJson(f);
@@ -33,6 +34,7 @@ export function validate(R, ctx) {
     if (!e.length) {
       const v = validateBatch(obj, info, R.project, has);
       e.push(...v.errors);
+      srcs.push(...v.srcs);
       for (const x of v.cands) {
         if (x.label === 'fact') {
           (c.fact.get(x.scope) || c.fact.set(x.scope, []).get(x.scope)).push(x);
@@ -44,6 +46,7 @@ export function validate(R, ctx) {
     if (e.length) {
       failed.push(k);
       errs.push(...e.map(m => `batch-${k}: ${m}`));
+      e.forEach((m, i) => appendFinding(R.dir, { step: 'validate', severity: 'error', message: `batch-${k}: ${m}`, src: srcs[i] }));
     }
   }
 
@@ -59,6 +62,7 @@ export function validate(R, ctx) {
   writeJson(runFiles(R.dir).claimsFact, facts.map(claimObj));
   writeJson(runFiles(R.dir).claimsLesson, c.lesson.map(x => ({ ...claimObj(x), ...(x.quote ? { quote: x.quote } : {}) })));
   writeJson(runFiles(R.dir).drops, c.drop);
+  for (const x of c.drop) appendFinding(R.dir, { step: 'validate', severity: 'dropped', message: `dropped ${x.reason} ${x.id}: ${x.claim}`, src: `${x.log}:${x.line}` });
 
   const factCount = facts.length;
   console.log(

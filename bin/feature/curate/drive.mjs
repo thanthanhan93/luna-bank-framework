@@ -9,6 +9,7 @@ import { cfg } from '../../infra/config.mjs';
 import { takeLock, releaseLock, lockPid, lockToken } from '../../infra/lock.mjs';
 import { curateDir, BG_LOG_FILE } from '../../entity/cache.mjs';
 import { runFiles, roleSaveFiles } from '../../entity/run.mjs';
+import { readFindings } from '../../entity/findings.mjs';
 import { logs } from '../../entity/log-list.mjs';
 import { STATES, openRuns, readyRuns, readStatus, runState, readRunEnds, costText } from '../../entity/run-state.mjs';
 import { takeReady } from './driver.mjs';
@@ -174,7 +175,7 @@ export async function driveRun(o, { driver, cacheDir = curateDir(BANK) } = {}) {
   return code;
 }
 
-// `status --why`: one line per role call and per failed verify from roles.jsonl, then the raw role stdout paths; a bad line is skipped.
+// `status --why`: one line per role call from roles.jsonl, the verify error lines from findings.jsonl, then the raw role stdout paths; a bad line is skipped.
 function printWhy(dir) {
   let lines = [];
   try { lines = readFileSync(runFiles(dir).roles, 'utf8').split('\n').filter(Boolean); } catch {}
@@ -182,15 +183,13 @@ function printWhy(dir) {
   for (const raw of lines) {
     let l;
     try { l = JSON.parse(raw); } catch { continue; }
-    if (l.kind === 'verify') {
-      console.log(`verify#${l.attempt} failed`);
-      for (const e of l.errors || []) console.log(`  ${e}`);
-      continue;
-    }
     const cost = typeof l.costUsd === 'number' ? ` $${l.costUsd.toFixed(2)}` : l.costUnknown ? ' cost unknown' : '';
     const secs = typeof l.durationMs === 'number' ? ` ${Math.round(l.durationMs / 1000)}s` : '';
     console.log(`${l.role}#${l.attempt} step=${l.step} model=${l.model} effort=${l.effort ?? 'default'} ${l.ok ? 'ok' : `failed code=${l.code}`}${cost}${secs}${l.ok ? '' : ` error: ${l.error}`}`);
   }
+  const verifyErrs = readFindings(dir).filter(f => f.step === 'verify' && f.severity === 'error');
+  if (verifyErrs.length) console.log('verify errors');
+  for (const f of verifyErrs) console.log(`  ${f.role}: ${f.message}`);
   for (const f of roleSaveFiles(dir)) console.log(`stdout ${f}`);
 }
 

@@ -14,6 +14,7 @@ import { WRITES } from './schema.mjs';
 import { layerOf, skillName, setDraftFm } from './target.mjs';
 import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
 import { runFiles } from '../../entity/run.mjs';
+import { appendFinding } from '../../entity/findings.mjs';
 
 const F = R => runFiles(R.dir);
 import { today } from '../../infra/time.mjs';
@@ -44,7 +45,11 @@ function finishMoves(R, entries) {
     if (res === 'changed') kept.push({ from: e.from, target: e.target, reason: 'changed' });
     if (res === 'conflict') kept.push({ from: e.from, target: e.target, reason: 'conflict', copy: priv });
   }
-  for (const k of kept) console.log(`from-kept ${k.from}: ${k.reason}${k.copy ? `; copy at ${k.copy}` : ''}`);
+  for (const k of kept) {
+    const msg = `from-kept ${k.from}: ${k.reason}${k.copy ? `; copy at ${k.copy}` : ''}`;
+    console.log(msg);
+    appendFinding(R.dir, { step: 'apply', severity: 'warn', message: msg, target: k.target });
+  }
   return kept;
 }
 
@@ -114,6 +119,7 @@ function reviewDrops(R, ctx) {
     const f = safePath(F(R).draftDir, d.target);
     if (f) rmSync(f, { force: true });
     console.log(`dropped ${d.target}: target-changed`);
+    appendFinding(R.dir, { step: 'apply', severity: 'dropped', message: `dropped ${d.target}: target-changed`, target: d.target });
   }
 }
 
@@ -164,6 +170,7 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
       if (src) rmSync(src, { force: true });
       writeReceipt(mf, readJson(mf).filter(x => x?.target !== e.target));
       console.log(`refused ${e.target}: ${reason}; units re-staged by a later run`);
+      appendFinding(R.dir, { step: 'apply', severity: 'dropped', message: `refused ${e.target}: ${reason}`, target: e.target });
       refused.push({ target: e.target, reason });
       continue;
     }
