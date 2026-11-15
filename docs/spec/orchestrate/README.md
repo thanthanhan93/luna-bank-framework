@@ -42,8 +42,8 @@ Serves: Consistency, Flexibility, Autonomy.
 - **Input**: the user's message or the `/orchestrate [auto]` invoke, and the item the user names.
 - **Accepts**: on invoke the main session reads the named item, including its `## Notes` (`SKILL.md:9`).
   With the arg `auto`, its first action is the Bash command `echo auto-mode-on`, then it reads `auto.md` (`SKILL.md:16`).
-  Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules (`SKILL.md:15`).
-  Before any stop that asks the user, in either mode, the main session reads `references/decisions.md` and settles the rows it marks `settle` (`SKILL.md:17`); `decisions.md` owns which decisions ask the user inside a run.
+  Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules, except rows marked `ask` in `decisions.md` (`SKILL.md:15`).
+  Before any stop, in either mode, the main session reads `references/decisions.md`, and the mark (`ask`, `settle`, `stop`) of the first row whose property holds decides; a stop that fits no earlier row is D7, `settle` (`SKILL.md:17`, `decisions.md:4-8`). `decisions.md` owns which decisions ask the user inside a run.
   Auto mode routes into the Idea phase (section A) when the requested outcome is an answer or a decision, or a file change has no checkable finish line; a concrete file change with a checkable finish line goes on to the Entry gate (`auto.md:7`).
   A typed `/orchestrate` without the arg `auto` skips the Entry gate (`SKILL.md:21`); a self-started run, and an auto run with a concrete-change request (an answer or decision request runs the Idea phase first, `SKILL.md:21`), passes all four gate conditions before any `bank` command, worktree or Agent call (`SKILL.md:22-26`).
   Settled edit (gate condition 4 fails): attended and auto alike, the main session branches a worktree from `origin/main`, edits, runs step 4 checks, one step 5 round, then step 6, with no item, planner or plan review (`SKILL.md:26,30`).
@@ -153,8 +153,8 @@ Serves: Consistency, High quality, Lean process, Lower cost at kept quality.
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| sha missing from `git log` | resume stops | attended: asks the user; auto: redoes that task and every later one | prompt `SKILL.md:114`, `auto.md:28` | worktree as found |
-| dirty worktree | resume stops | attended: asks; auto: final report and stop (another session may own it) | prompt `SKILL.md:114`, `auto.md:29` | worktree untouched |
+| sha missing from `git log` | resume stops | attended and auto: redoes that task and every later one | prompt `SKILL.md:114`, `decisions.md:18`, `auto.md:28` | worktree as found |
+| dirty worktree | resume stops | attended: asks; auto: final report and stop (another session may own it) | prompt `SKILL.md:114`, `decisions.md:17`, `auto.md:29` | worktree untouched |
 | user asks changes to the split | split revised | M revise call with the user's words, then asks again | prompt `SKILL.md:121` | no implement call |
 | user declines the plan | plan dropped | split without it, state the new split, continue at step 3 | prompt `SKILL.md:122` | plan file stays unused |
 
@@ -218,7 +218,7 @@ Serves: High quality, Verified, High confidence, No bugs from the process.
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
 | finding cites no `cmd→result` | not re-run | marked unverified in the PR body | prompt `SKILL.md:158` | PR body says so |
-| blocking findings left after 2 rounds (simple tier: 1) | loop stops | attended and auto: fix call, then the findings are named in the PR body and final report | prompt `SKILL.md:161`, `decisions.md:21`, `auto.md:36` | fixed commits on the branch |
+| blocking findings left after 2 rounds (simple tier: 1) | loop stops | attended and auto: fix call, then the findings are named in the PR body and final report | prompt `SKILL.md:161`, `decisions.md:18`, `auto.md:36` | fixed commits on the branch |
 | review returns no findings | none | step 6 (implied) | prompt `SKILL.md:159-161` | none |
 | reviewer report missing, truncated or inconclusive | not a pass | gap routed as a new task or reported | prompt `delegate-to-subagent/SKILL.md:29` | review not counted |
 
@@ -241,7 +241,7 @@ Serves: Verified, High confidence, Autonomy.
 | push of a branch whose PR is merged and none open | push denied | PreToolUse deny with a message to branch anew | code `bin/feature/git-guard.mjs:46-52` | nothing pushed |
 | push when `gh` is unavailable or the PR list fails | push allowed | the guard checks the deny only when `ok` is true | code `bin/feature/git-guard.mjs:50`, `bin/infra/gh.mjs:8-11,18` | push goes through |
 | patch-id of `origin/main...HEAD` differs after the merge (main changed the branch's hunks) | push held | step 5 again on the merged range, then the on-yes path again | prompt `SKILL.md:166` | nothing pushed until the re-review |
-| merge of the PR | never automatic | attended and auto: asks for approval | prompt `decisions.md:10` | PR open |
+| merge of the PR | never automatic | attended: asks for approval; auto: final report asks | prompt `decisions.md:12` | PR open |
 
 ### 7. End
 
@@ -274,7 +274,7 @@ Serves: Flexibility, Autonomy, High quality.
 |---|---|---|---|---|
 | winner changes no file | no item, no PR | final report with winner and report path; a `decision` item gets `backlog done <id>` as a command | prompt `auto.md:11` | report file only |
 | finding outside the winner | no new item | final report and log `Open:` | prompt `auto.md:13` | none |
-| irreversible or outward-facing action beyond the goal | action held | asks the user first | prompt `decisions.md:12` | run waits |
+| irreversible or outward-facing action beyond the goal | action held | asks the user first | prompt `decisions.md:14` | run waits |
 
 ## Invariants
 
@@ -285,7 +285,7 @@ Serves: Flexibility, Autonomy, High quality.
 - Every Agent call sets `model` and effort from `pick-model` (`SKILL.md:36`).
 - Every implement or fix call is verified before the next call starts (`SKILL.md:137`).
 - Every pass/fail or count claim in the PR body and final report quotes `cmd→result` (`SKILL.md:169`).
-- A merge of the PR waits for the user's explicit approval, attended and auto (`decisions.md:10`).
+- A merge of the PR waits for the user's explicit approval, attended and auto (`decisions.md:12`).
 - Reviewer, researcher and thinker agents change no file or git state (`agents/reviewer.md:14`, `agents/researcher.md:10`, `agents/thinker.md:12`).
 
 ## Interfaces

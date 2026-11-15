@@ -12,9 +12,9 @@ On invoke: read the backlog item the user named (its `## Notes` hold the last ha
 
 Attended is the default: every section below runs as written.
 Auto mode: the invoke is `/orchestrate auto` (the arg `auto`), never message wording. It latches from the invoke to the final report or until the user says stop.
-Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules.
+Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules, except rows marked `ask` in `references/decisions.md`.
 First action of an auto run, before anything else: run Bash `echo auto-mode-on`, then read `references/auto.md` and follow it. The last action before the final report: run Bash `echo auto-mode-off`.
-Before any stop that asks the user, in either mode: read `references/decisions.md` and settle the rows it marks `settle`.
+Before any stop, in either mode: read `references/decisions.md`; the mark of its first matching row decides.
 
 ## Entry gate (self-started run, or a concrete-change request in auto mode)
 
@@ -111,7 +111,7 @@ Flow summary:
 - Resume (plan and task split already approved, worktree and claim already exist): before any call, read plan's `Task <N>: done <sha>` lines, check each sha is in the item worktree's `git log`, and `git status --porcelain` is empty.
 - Do not rerun plan check.
 - Clean resume: state in one line 'done: <N list>, next: <N>' and continue directly at first task without a done line without waiting on the gate in 2g.
-- Mismatch (sha missing, dirty tree): ask user.
+- Mismatch: sha missing: redo that task and every later one; dirty tree: ask user.
 - Unapproved plan or new plan: run plan check and split gate.
 
 #### 2g. Fresh split

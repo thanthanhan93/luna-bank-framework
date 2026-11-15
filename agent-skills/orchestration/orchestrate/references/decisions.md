@@ -1,22 +1,18 @@
 # Decisions in a run
 
-Which decisions inside one `/orchestrate` run stop and ask the user, and which you settle yourself.
-Before any stop that asks the user, find its row here.
-`ask`: stop and ask.
-`settle`: decide, write the reason as a plan `Ruling:` line (no plan: the PR body), continue.
+Which decisions inside one orchestrate run stop for the user.
+Before any stop, find the first row whose property holds; a stop that fits no earlier row is D7.
+Marks:
+- `ask`: ask the user and wait.
+- `settle`: decide and continue; a decision that changes a plan task goes to the plan as a `Ruling:` line, any other to the PR body.
+- `stop`: final report, the run ends.
 
-| Decision | Attended | Auto |
-|-|-|-|
-| Merge a PR | ask | ask (final report) |
-| Push or open the PR (step 6) | ask | settle: a push or PR to the item's own branch is within the goal |
-| Irreversible or outward-facing action beyond the user's goal (force push, delete, message, publish) | ask | ask |
-| Anything the user reserved at invoke ("hỏi tôi trước khi ...") | ask | ask |
-| A loaded skill's own confirm step (e.g. `smoke-skill-edit-headless` isolation) | ask | ask |
-| Go-ahead for the run's own steps (read, check, compare, plan, edit in the worktree) | settle: `/orchestrate` on a change is the explicit go-ahead | settle |
-| Blocking ambiguity in the goal | ask (step 1) | settle: Idea phase |
-| Choice between options or designs | ask (step 1) | settle: Option choice |
-| Approval of a fresh split (2g) | ask | settle per `auto.md` |
-| Resume mismatch (2f) | ask | per `auto.md` (dirty tree: final report, stop) |
-| Several items given (2a) | ask | settle per `auto.md` |
-| Review round limit reached with blocking findings (step 5) | settle: one fix call, then name the findings left in the PR body and final report | settle: same |
-| A task needs more than 3 fix calls for its own checks (step 4) | ask | final report, stop |
+| # | Decision (property) | Attended | Auto | Fires at |
+|-|-|-|-|-|
+| D1 | Merge into the default branch, per PR | ask | stop | step 6; rule `get-merge-approval` |
+| D2 | A reservation by the user: at invoke, in a later turn, or a loaded rule or skill line that names the action and cites the user as source | ask | ask | e.g. `smoke-skill-edit-headless` before a run starts |
+| D3 | An effect outside the item branch, the run's worktrees and its own backlog item that the run cannot undo (force push, delete, message, publish, paid live run) | ask | ask | live eval, smoke |
+| D4 | A choice the goal does not decide that changes a contract or a result the user sees (blocking ambiguity, design, options, which item when several are given, complex-tier split or slice approval) | ask | settle: Option choice, or the plan review stands as approval | steps 1, 2a, 2e, 2g, 3; `planning.md` steps 1 and 6 |
+| D5 | Push or open the PR of the item branch | ask | settle | step 6 |
+| D6 | The run is stuck: fix-call cap, dirty tree at resume, entry gate fails | ask | stop | step 4, 2f, entry gate |
+| D7 | Anything else inside the run: its own steps (the prompt ordering the change is the go-ahead, entry gate condition 1), bank bookkeeping, removing its own worktrees, sha missing at resume (redo that task and every later one), review round limit, simple-tier split | settle | settle | default |

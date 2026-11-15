@@ -46,4 +46,4 @@ Replaces the checkpoints the Auto checkpoints table marks Option choice: spawn t
 
 ## Still asks
 
-Rows marked `ask` in the Auto column of `decisions.md`.
+Rows marked `ask` or `stop` in the Auto column of `decisions.md`.
