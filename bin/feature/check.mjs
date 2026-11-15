@@ -12,16 +12,17 @@ import { parse } from '../infra/frontmatter.mjs';
 import { color } from '../infra/color.mjs';
 import { sessionOf, logDate, archivedLog } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
-import { DATE_RE, today } from '../infra/time.mjs';
+import { DATE_RE, today, isSessionDir } from '../infra/time.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
+import { items, doneItems } from '../entity/backlog.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
 import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
 import { readGuards, guardFoldersWithoutDecl } from '../entity/guard.mjs';
 import { guardProblems, folderProblems } from '../entity/guard-lint.mjs';
 import { runFixtures } from './guard-check.mjs';
-import { LAYERS, CONTEXT_LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
+import { LAYERS, CONTEXT_LAYERS, WORK_DIR, DOCS_DIR, layerDirs } from '../entity/layers.mjs';
 import { offSet } from '../entity/context-switch.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { sliceMarkdownSections } from './curate/sections.mjs';
@@ -177,10 +178,11 @@ export function checkData(allScopes = false) {
       const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
       warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
     }
+    warn.push(...workDocsWarns(p));
   }
   // Prints file:line and pattern name, never the match.
   const scan = (rel, text) => text.split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
-  for (const k of [...layerDirs(), WORK_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
+  for (const k of [...layerDirs(), WORK_DIR, DOCS_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
   for (const g of guardsInScope()) { // GUARD.md is covered above; check.mjs and fixtures are not markdown
     const rel = `guards/${g.scope}/${g.id}`, fx = join(g.dir, 'fixtures');
     if (existsSync(join(g.dir, 'check.mjs'))) scan(`${rel}/check.mjs`, load2(join(g.dir, 'check.mjs')));
@@ -226,6 +228,17 @@ export function checkData(allScopes = false) {
   warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
   return { bad, warn, sizes, shared };
+}
+// work/<p>/docs/ holds item folders (<backlog id>/, open or done) and session folders (<YYYY-MM-DD>-<slug>/); anything else warns.
+function workDocsWarns(p) {
+  const root = join(BANK, 'work', p, 'docs');
+  if (!existsSync(root)) return [];
+  const ids = new Set([...items(p), ...doneItems(p, Infinity)].map(x => x.id));
+  const dn = dirs(root);
+  return [
+    ...readdirSync(root).filter(f => !dn.includes(f)).sort().map(f => `warn: work/${p}/docs/${f}: loose file; move it into an item or session folder`),
+    ...dn.filter(d => !ids.has(d) && !isSessionDir(d)).sort().map(d => `warn: work/${p}/docs/${d}/: folder names no backlog item or session`),
+  ];
 }
 // One issue per line, flush left so `^warn:` greps match; a "\n" inside a message starts its hint, indented below.
 const issueLines = l => { const [head, ...rest] = l.split('\n'); return [head, ...rest.map(h => `  ${h}`)]; };

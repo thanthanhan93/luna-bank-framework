@@ -5,7 +5,7 @@ Procedure of auto mode only; SKILL.md's `## Mode` sends you here. Headings in th
 ## Idea phase
 
 Runs when the requested outcome is an answer or a decision, or a file change has no checkable finish line yet. A concrete file change with a checkable finish line skips the Idea phase and enters at the Entry gate.
-1. Research before any thinker: spawn 1-3 `researcher` agents (M) in parallel, one question each that shapes the idea; the brief holds the user's goal in their words and the sources: repo, bank (`bank search`, work docs), external (web, other systems' docs and code). An S Agent writes their reports verbatim into one file, `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-report.md`.
+1. Research before any thinker: spawn 1-3 `researcher` agents (M) in parallel, one question each that shapes the idea; the brief holds the user's goal in their words and the sources: repo, bank (`bank search`, work docs), external (web, other systems' docs and code). An S Agent writes their reports verbatim into one report work doc.
 2. Goal asks only for an answer (research, comparison, no change): final report with the report path, stop.
 3. Option choice with the report path in each thinker's prompt. An S Agent appends `## Decision` to the report: winner, rejected approaches with one reason each. The report is the decision record: never write the decision as a repo file of its own.
    Winner changes no file beyond this report (do nothing, keep the current state, only record the decision): final report with the winner and report path, stop; for a `decision` item the report names `backlog done <id>` as a command the user may run.

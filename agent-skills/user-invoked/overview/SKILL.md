@@ -13,7 +13,7 @@ Legacy overviews are converted one at a time, by `/overview`, when the user work
 First Read the `knowledge.md` path the Memory bank protocol names; its Overview note section holds the template and all note rules.
 
 1. **Input.** Take what the user gives first: docs, links, or a relation "A relates to B".
-2. **Read.** Read the existing `knowledge/<project>/overview.md`, repo `README` / `AGENTS.md` / `CLAUDE.md` / `docs/map.md`, repo `docs/`, and bank `work/<project>/docs/`.
+2. **Read.** Read the existing `knowledge/<project>/overview.md`, repo `README` / `AGENTS.md` / `CLAUDE.md` / `docs/map.md`, repo `docs/` and the project's docs in the bank.
    No local checkout: read the remote with `gh` or ask the user.
 3. **Relations.** For a relation A-B: read B's overview, run `bank search B`, and `rg` A's checkout for where A uses B; still unclear: ask the user.
    Write `Related` in both A and B per `knowledge.md` Overview note.
