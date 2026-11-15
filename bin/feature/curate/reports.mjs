@@ -1,4 +1,5 @@
 // Curate run reports, group resolution, and commit summary lines.
+import { runFiles } from '../../entity/run.mjs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { one, readJson } from '../../infra/util.mjs';
@@ -53,17 +54,17 @@ export function outcomeLines(R, reports, drafts = []) {
 }
 
 function readManifest(R) {
-  const mf = join(R.dir, 'writer', 'manifest.json');
+  const mf = runFiles(R.dir).manifest;
   if (!existsSync(mf)) return null;
   try {
     const parsed = readJson(mf);
     if (!Array.isArray(parsed)) {
-      console.error('bank: curate: writer/manifest.json malformed: not a JSON array');
+      console.error('bank: curate: write/manifest.json malformed: not a JSON array');
       return [];
     }
     return parsed;
   } catch (e) {
-    console.error(`bank: curate: writer/manifest.json malformed: ${e.message}`);
+    console.error(`bank: curate: write/manifest.json malformed: ${e.message}`);
     return [];
   }
 }
@@ -79,7 +80,7 @@ function mergeGroups(list, m = new Map()) {
 
 // drafts.json -> Map target -> claim ids (a repeated target merges)
 export function lessonGroups(R) {
-  const f = join(R.dir, 'drafts.json'), m = new Map();
+  const f = runFiles(R.dir).drafts, m = new Map();
   if (existsSync(f)) {
     try {
       const parsed = readJson(f);
@@ -96,9 +97,9 @@ export function lessonGroups(R) {
   return m;
 }
 
-// Problem text when writer/manifest.json exists but is not a JSON array, else null (readReports itself reads such a file as []).
+// Problem text when write/manifest.json exists but is not a JSON array, else null (readReports itself reads such a file as []).
 export function manifestProblem(R) {
-  const mf = join(R.dir, 'writer', 'manifest.json');
+  const mf = runFiles(R.dir).manifest;
   if (!existsSync(mf)) return null;
   try {
     return Array.isArray(readJson(mf)) ? null : 'writer manifest: not a JSON array';
@@ -107,7 +108,7 @@ export function manifestProblem(R) {
   }
 }
 
-// Writer manifest entries (each carries its `claims`); [] when writer/manifest.json is absent.
+// Writer manifest entries (each carries its `claims`); [] when write/manifest.json is absent.
 export function readReports(R) {
   return readManifest(R) ?? [];
 }

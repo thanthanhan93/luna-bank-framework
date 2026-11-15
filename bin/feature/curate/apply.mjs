@@ -13,13 +13,16 @@ import { sha256, replaceFile, publishNew, removeIfSha } from './publish.mjs';
 import { WRITES } from './schema.mjs';
 import { layerOf, skillName, setDraftFm } from './target.mjs';
 import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
+import { runFiles } from '../../entity/run.mjs';
+
+const F = R => runFiles(R.dir);
 import { today } from '../../infra/time.mjs';
 
-const noteRoot = R => R.staged ? join(R.dir, 'stage') : BANK;
-const tmpDir = R => join(R.dir, 'tmp');
-const pendingFile = R => join(R.dir, 'apply-pending.json');
-const apFile = R => join(R.dir, 'apply.json');
-const shownFile = R => join(R.dir, 'shown.json');
+const noteRoot = R => R.staged ? F(R).stage : BANK;
+const tmpDir = R => F(R).tmp;
+const pendingFile = R => F(R).applyPending;
+const apFile = R => F(R).apply;
+const shownFile = R => F(R).shown;
 const bankSha = rel => { const f = join(BANK, rel); return existsSync(f) ? sha256(readFileSync(f)) : null; };
 
 // Targets whose bank bytes are this run's own recorded output (apply.json applied sha256).
@@ -36,7 +39,7 @@ function finishMoves(R, entries) {
   const kept = [];
   for (const e of entries) {
     if (!e.from) continue;
-    const priv = join(R.dir, 'moving', e.from);
+    const priv = join(F(R).moving, e.from);
     const res = removeIfSha(join(BANK, e.from), e.fromSha, priv);
     if (res === 'changed') kept.push({ from: e.from, target: e.target, reason: 'changed' });
     if (res === 'conflict') kept.push({ from: e.from, target: e.target, reason: 'conflict', copy: priv });
@@ -89,10 +92,10 @@ function changedSince(R, ctx, rel) {
 // stay in log/ through the archive proof (dropped.json).
 function reviewDrops(R, ctx) {
   if (!R.staged) return;
-  const df = join(R.dir, 'drafts.json');
+  const df = F(R).drafts;
   if (!existsSync(df)) return;
   const drafts = readJson(df);
-  const dropFile = join(R.dir, 'dropped.json');
+  const dropFile = F(R).dropped;
   const prevDrops = existsSync(dropFile) ? readJson(dropFile) : [];
   const priorTargets = new Set((Array.isArray(prevDrops) ? prevDrops : []).map(d => d.target));
   const own = ownTargets(R);
@@ -108,7 +111,7 @@ function reviewDrops(R, ctx) {
   writeReceipt(dropFile, [...dropMap.values()]);
   writeReceipt(df, drafts.filter(d => !gone.includes(d)));
   for (const d of gone) {
-    const f = safePath(R.dir, d.target);
+    const f = safePath(F(R).draftDir, d.target);
     if (f) rmSync(f, { force: true });
     console.log(`dropped ${d.target}: target-changed`);
   }
@@ -120,9 +123,9 @@ function reviewDrops(R, ctx) {
 // A byte-identical bank file counts as already promoted (rerun after a partial failure).
 function promoteNotes(R, ctx, manifest, vetoTargets) {
   const promoted = [], refused = [];
-  const mf = join(R.dir, 'writer', 'manifest.json');
+  const mf = F(R).manifest;
 
-  const refFile = join(R.dir, 'refused.json');
+  const refFile = F(R).refused;
   const previous = existsSync(refFile) ? readJson(refFile) : [];
   const refMap = new Map((Array.isArray(previous) ? previous : []).map(r => [r.target, r]));
 
@@ -171,7 +174,7 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
 function showDrafts(R, ctx) {
   const { has } = ctx;
   reviewDrops(R, ctx);
-  const draftsFile = join(R.dir, 'drafts.json');
+  const draftsFile = F(R).drafts;
   const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   // after reviewDrops: its `dropped` lines come first, the count is final
   console.log(`DRAFTS ${drafts.filter(d => !d.skip).length}`);
@@ -179,7 +182,7 @@ function showDrafts(R, ctx) {
   // --yes and --decline-reasons numbers map through this list, the order printed below
   writeReceipt(shownFile(R), { targets: drafts.filter(d => !d.skip).map(d => d.target) });
   // writer manifest block (E3 lite): titles+summaries for review and veto
-  const manifestFile = join(R.dir, 'writer', 'manifest.json');
+  const manifestFile = F(R).manifest;
   if (existsSync(manifestFile)) {
     const entries = readJson(manifestFile);
     if (Array.isArray(entries) && entries.length) {
@@ -210,7 +213,7 @@ function showDrafts(R, ctx) {
     if (d.skip) continue;
     i++;
     const bankFile = join(BANK, d.target);
-    const stagedFile = join(R.dir, d.target);
+    const stagedFile = F(R).draftFile(d.target);
     const kind = d.from ? 'move' : has(d.target) ? 'EDIT' : 'NEW';
     const oldPath = has(d.target) ? bankFile : '/dev/null';
     console.log(`${i}. ${kind} ${d.target}`);
@@ -259,7 +262,7 @@ function parseYes(v, max) {
 function applyChosen(R, ctx) {
   const { o } = ctx;
   reviewDrops(R, ctx);
-  const draftsFile = join(R.dir, 'drafts.json');
+  const draftsFile = F(R).drafts;
   // a staged run with no drafts.json (noise-only) still promotes notes and writes apply.json
   if (!existsSync(draftsFile) && !R.staged) return 0;
   const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
@@ -288,7 +291,7 @@ function applyChosen(R, ctx) {
   }
   // Task 18: note veto. The writer already wrote the notes into knowledge/; a veto undoes
   // that: new -> rm, updated -> restore from R.startCommit.
-  const manifestFile = join(R.dir, 'writer', 'manifest.json');
+  const manifestFile = F(R).manifest;
   const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
   // Validate everything that can fail before any write, delete or veto: a failed call
   // changes nothing and a retry with corrected flags works.
@@ -351,7 +354,7 @@ function applyChosen(R, ctx) {
           console.error(`bank: curate apply: draft ${d.target}: ${fp}`);
           return 1;
         }
-        if (!existsSync(join(R.dir, d.target))) {
+        if (!existsSync(F(R).draftFile(d.target))) {
           console.error(`bank: curate apply: draft ${d.target}: staged file missing`);
           return 1;
         }
@@ -429,7 +432,7 @@ function applyChosen(R, ctx) {
 // The bank bytes of one approved draft: frontmatter set, an EDIT keeps created and appends
 // the quote to source. A move also carries the startCommit hash of its from.
 function draftWrite(R, ctx, d, now) {
-  const raw = readFileSync(join(R.dir, d.target), 'utf8');
+  const raw = readFileSync(F(R).draftFile(d.target), 'utf8');
   const dest = join(BANK, d.target);
   const existed = existsSync(dest);
   const old = existed ? readFileSync(dest, 'utf8') : '';
