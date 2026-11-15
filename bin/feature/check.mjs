@@ -10,7 +10,7 @@ import { cfg, DAY_MS } from '../infra/config.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { color } from '../infra/color.mjs';
-import { sessionOf, logDate } from '../entity/log.mjs';
+import { sessionOf, logDate, archivedLog } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
 import { DATE_RE, today } from '../infra/time.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
@@ -307,7 +307,7 @@ function staleRefs(projects) {
         if (abs && !t.startsWith('~/') && (/^\/(private\/)?tmp\//.test(t) || !existsSync('/' + t.split('/')[1]))) continue;
         if (!abs && /^\.\.?\//.test(t)) continue;
         const full = t.startsWith('~/') ? join(homedir(), t.slice(2)) : abs ? t : join(root, t);
-        if (!exists(full)) w(t, 'missing path');
+        if (!exists(full) && !exists(archivedLog(full))) w(t, 'missing path');
       }
       if (mine) for (const m of l.matchAll(COMMIT)) if (!commit(m[1])) w(m[1], 'unknown commit');
     });
