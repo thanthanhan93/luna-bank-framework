@@ -457,3 +457,8 @@ test('sliceSections R3: a free heading with a hyphen, digit or parenthesis ends 
 test('curatableLines R3: lines after a hyphenated free heading are not owed a candidate', () => {
   assert.deepEqual(curatableLines(['## Lessons', '- a', '## Follow-ups', '- d'].join('\n'), ['Lessons']), [2]);
 });
+
+test('curatableLines: a tagged `none` placeholder is not owed a candidate', () => {
+  const t = ['Lessons:', '- (self, x) none', '- (user 2026-11-15 "q", x) none.', '- none', '- (self, x) none of this holds', '- real'].join('\n');
+  assert.deepEqual(curatableLines(t, ['Lessons']), [5, 6]);
+});

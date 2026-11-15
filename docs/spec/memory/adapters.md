@@ -133,14 +133,14 @@ Failures shared by every step:
 - **Accepts**:
   - `skills-sync --hook` links each `skills/global/<name>` into the skills dir and, in a git checkout of a project with `skills/<project>/`, into `<checkout>/.claude/skills/` with a `info/exclude` line per name; it prints `created`, `relinked`, `conflict`, `removed` lines on stderr and, when the checkout holds a project link, `{"hookSpecificOutput":{"hookEventName":"SessionStart","reloadSkills":true}}` on stdout (`bin/cmd/skills-sync.mjs:10-19`, `bin/feature/skills-sync.mjs:14-78`).
     `reloadSkills` makes Claude Code re-scan skills after the SessionStart hooks (hooks doc "SessionStart" output).
-  - `log-sweep --bg` re-spawns itself detached and returns at once; the sweep replays idle Claude Code, pi and opencode sessions whose end hook never ran through the stub writer as an end event (`bin/cmd/log-sweep.mjs:10-19`, `bin/feature/log-sweep.mjs:88-116`).
+  - `log-sweep --bg` re-spawns itself detached and returns at once; the sweep replays idle Claude Code, pi and opencode sessions whose end hook never ran through the stub writer as an end event (`bin/cmd/log-sweep.mjs:10-19`, `bin/feature/log-sweep.mjs:88-116`); Claude Code transcripts are read from `$CLAUDE_CONFIG_DIR/projects` when set (`paths.claude_config_dir`), else `~/.claude/projects` (`bin/source/claude.mjs` `list()`).
   - The sweep picks a session when all hold (`bin/feature/log-sweep.mjs:16-19,98-103`):
     - Its transcript has been idle longer than `windows.transcript_fresh_ms` (2 h; the file mtime serves only this gate).
     - It is not in the seen ledger `.cache/sweep-seen` at its current mtime.
     - It has no stub yet, or its stub's `closed:` plus 5 s (`CLOSED_TOLERANCE`, `bin/entity/log-list.mjs:15`) is before the last transcript record timestamp, so a resumed session is reopened.
     - Its transcript changed within `windows.sweep_days` (7); at most `windows.sweep_cap_sessions` (20) per run, oldest first.
     - A session that yields no record goes into the seen ledger by mtime (`log-sweep.mjs:104-112`).
-    - The sources are Claude Code, pi and opencode (`log-sweep.mjs:92`); opencode sessions are the top-level rows of opencode's SQLite `session_v2` table (written by 2.2.6) and the legacy `session` table (older versions), deduped by id, a missing table read as empty (`paths.opencode_db`, env `BANK_OPENCODE_DB`, default `$XDG_DATA_HOME/opencode/opencode.db`), read by `bin/source/opencode.mjs` `list()`.
+    - The sources are Claude Code, pi and opencode (`log-sweep.mjs:92`); opencode sessions are the top-level rows of opencode's SQLite `session_v2` table (written by 2.2.6) and the legacy `session` table (older versions), deduped by id, a missing table read as empty (`paths.opencode_db`, env `BANK_OPENCODE_DB`, default `$XDG_DATA_HOME/opencode/opencode.db`), read by `bin/source/opencode.mjs` `list()`; an opencode session's last record timestamp is the newest user or assistant `session_message` `time_created` (session `time_updated` trails it through idle, system and compaction rows), else `time_updated`.
   - `curate-bg --quiet` is specified in [curator](curator.md) step 1.
   - `backlog sync --bg` is specified in [README](README.md).
 

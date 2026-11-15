@@ -187,7 +187,7 @@ test('sweep pins ignore env: SWEEP_DAYS, SWEEP_CAP, LOCK_STALE_MS keep the file 
 
 // ---- CLI: bank.mjs log-sweep ----
 import { spawnSync } from 'node:child_process';
-import { readdirSync, utimesSync as utimes } from 'node:fs';
+import { readdirSync, renameSync, utimesSync as utimes } from 'node:fs';
 import { SCRIPT, mkrepo } from '../testkit.mjs';
 
 // tmp HOME holding one idle Claude Code transcript (2 user turns, cwd = repo); returns the pieces a CLI run needs.
@@ -197,9 +197,10 @@ const cliEnv = () => {
   const rec = (type, ts, text) => JSON.stringify({ type, sessionId: 'sess1234-aaaa', cwd: repo, gitBranch: 'smoke', timestamp: ts, message: { content: text } }) + '\n';
   writeFileSync(tr, rec('user', '2026-01-01T00:00:00Z', 'first') + rec('assistant', '2026-01-01T00:05:00Z', 'ok') + rec('user', '2026-01-01T00:10:00Z', 'second'));
   const old = (Date.now() - 3 * H) / 1000; utimes(tr, old, old);
-  const sweepRun = (...a) => spawnSync('node', [SCRIPT, 'log-sweep', ...a], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  const sweepRun = (...a) => sweepEnv({}, ...a);
+  const sweepEnv = (extra, ...a) => { const env = { ...process.env, HOME: home, MEMORY_BANK: bank, ...extra }; if (!extra.CLAUDE_CONFIG_DIR) delete env.CLAUDE_CONFIG_DIR; return spawnSync('node', [SCRIPT, 'log-sweep', ...a], { env, cwd: tmp(), encoding: 'utf8' }); };
   const stubs = () => { const d = join(bank, 'work', 'psw', 'log'); return existsSync(d) ? readdirSync(d).filter(f => f.includes('-stub-')) : []; };
-  return { home, bank, repo, tr, sweepRun, stubs, text: () => readFileSync(join(bank, 'work', 'psw', 'log', stubs()[0]), 'utf8') };
+  return { home, bank, repo, tr, sweepRun, sweepEnv, stubs, text: () => readFileSync(join(bank, 'work', 'psw', 'log', stubs()[0]), 'utf8') };
 };
 
 test('log-sweep CLI: exit 0, empty stdout, stub closed at the last record; second run writes nothing', () => {
@@ -227,4 +228,14 @@ test('log-sweep CLI: --bg returns at once with empty stdout and the stub appears
   assert.equal(r.status, 0); assert.equal(r.stdout, '');
   for (let i = 0; i < 100 && !e.stubs().length; i++) await new Promise(f => setTimeout(f, 50));
   assert.equal(e.stubs().length, 1);
+});
+
+test('log-sweep CLI: CLAUDE_CONFIG_DIR set -> reads <dir>/projects, never ~/.claude/projects', () => {
+  const e = cliEnv(), cfgDir = tmp();
+  assert.equal(e.sweepEnv({ CLAUDE_CONFIG_DIR: cfgDir }).status, 0);
+  assert.equal(e.stubs().length, 0, 'a transcript under ~/.claude is ignored when CLAUDE_CONFIG_DIR points elsewhere');
+  renameSync(join(e.home, '.claude', 'projects'), join(cfgDir, 'projects'));
+  assert.equal(e.sweepEnv({ CLAUDE_CONFIG_DIR: cfgDir }).status, 0);
+  assert.equal(e.stubs().length, 1, 'the transcript under CLAUDE_CONFIG_DIR is swept');
+  assert.match(e.text(), new RegExp(cfgDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });
