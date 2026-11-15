@@ -4,6 +4,47 @@ import { join } from 'node:path';
 import { DEPENDENCY_SKILLS, validateSkillContent, fetchSkill } from '../entity/dependency-skill.mjs';
 import { skillsHome } from '../entity/skill.mjs';
 
+const entry = (name, status, source, overwritten = false) => ({ name, status, source, overwritten });
+
+function inspectExisting(name, skillDir, skillFile) {
+  let st = null;
+  try {
+    st = lstatSync(skillDir);
+  } catch {}
+  let existingValid = false;
+  if (st && !st.isSymbolicLink() && existsSync(skillFile)) {
+    try {
+      existingValid = validateSkillContent(name, readFileSync(skillFile, 'utf8')).valid;
+    } catch {
+      existingValid = false;
+    }
+  }
+  return { st, existed: Boolean(st), existingValid };
+}
+
+async function download({ name, url }, fetchFn, timeoutMs) {
+  try {
+    const fetchOpts = {};
+    if (fetchFn) fetchOpts.fetchFn = fetchFn;
+    if (timeoutMs !== undefined) fetchOpts.timeoutMs = timeoutMs;
+    const res = await fetchSkill(url, fetchOpts);
+    if (!res.ok) return { ok: false, reason: res.error || `HTTP ${res.status}` };
+    const validation = validateSkillContent(name, res.text);
+    if (!validation.valid) return { ok: false, reason: `Invalid skill content: ${validation.error}` };
+    return { ok: true, text: res.text };
+  } catch (err) {
+    return { ok: false, reason: err?.message ?? String(err) };
+  }
+}
+
+function writeSkill(st, skillDir, skillFile, text) {
+  if (st?.isSymbolicLink()) unlinkSync(skillDir);
+  mkdirSync(skillDir, { recursive: true });
+  const tmpFile = `${skillFile}.tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  writeFileSync(tmpFile, text, 'utf8');
+  renameSync(tmpFile, skillFile);
+}
+
 export async function installDependencySkills({
   destDir = skillsHome(),
   dryRun = false,
@@ -22,101 +63,28 @@ export async function installDependencySkills({
     const skillFile = join(skillDir, 'SKILL.md');
 
     if (dryRun) {
-      results.push({
-        name,
-        status: 'dry',
-        source: url,
-        overwritten: false,
-      });
+      results.push(entry(name, 'dry', url));
       continue;
     }
 
-    // Check existing installation
-    let st = null;
-    try {
-      st = lstatSync(skillDir);
-    } catch {}
-
-    const existed = Boolean(st);
+    const { st, existed, existingValid } = inspectExisting(name, skillDir, skillFile);
     if (st && !st.isDirectory() && !st.isSymbolicLink()) {
       ok = false;
-      results.push({ name, status: 'conflict', source: url, overwritten: false });
+      results.push(entry(name, 'conflict', url));
       continue;
     }
-    let existingValid = false;
 
-    if (existed && !st.isSymbolicLink() && existsSync(skillFile)) {
-      try {
-        const currentText = readFileSync(skillFile, 'utf8');
-        existingValid = validateSkillContent(name, currentText).valid;
-      } catch {
-        existingValid = false;
-      }
-    }
-
-    let downloadOk = false;
-    let fetchedText = '';
-    let failureReason = '';
-
-    try {
-      const fetchOpts = {};
-      if (fetchFn) fetchOpts.fetchFn = fetchFn;
-      if (timeoutMs !== undefined) fetchOpts.timeoutMs = timeoutMs;
-
-      const res = await fetchSkill(url, fetchOpts);
-      if (res.ok) {
-        const validation = validateSkillContent(name, res.text);
-        if (validation.valid) {
-          downloadOk = true;
-          fetchedText = res.text;
-        } else {
-          failureReason = `Invalid skill content: ${validation.error}`;
-        }
-      } else {
-        failureReason = res.error || `HTTP ${res.status}`;
-      }
-    } catch (err) {
-      failureReason = err?.message ?? String(err);
-    }
-
-    if (downloadOk) {
-      // If skillDir was a symlink, unlink the symlink first
-      if (st?.isSymbolicLink()) {
-        unlinkSync(skillDir);
-      }
-      mkdirSync(skillDir, { recursive: true });
-
-      const tmpFile = `${skillFile}.tmp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-      writeFileSync(tmpFile, fetchedText, 'utf8');
-      renameSync(tmpFile, skillFile);
-
-      results.push({
-        name,
-        status: 'installed',
-        source: url,
-        overwritten: existed,
-      });
+    const got = await download(dep, fetchFn, timeoutMs);
+    if (got.ok) {
+      writeSkill(st, skillDir, skillFile, got.text);
+      results.push(entry(name, 'installed', url, existed));
+    } else if (existingValid) {
+      warnings.push(`Failed to update dependency skill '${name}' from ${url}: ${got.reason}; preserved existing valid version`);
+      results.push(entry(name, 'preserved', url));
     } else {
-      if (existingValid) {
-        const msg = `Failed to update dependency skill '${name}' from ${url}: ${failureReason}; preserved existing valid version`;
-        warnings.push(msg);
-        results.push({
-          name,
-          status: 'preserved',
-          source: url,
-          overwritten: false,
-        });
-      } else {
-        const msg = `Failed to install dependency skill '${name}' from ${url}: ${failureReason}`;
-        errors.push(msg);
-        ok = false;
-        results.push({
-          name,
-          status: 'failed',
-          source: url,
-          overwritten: false,
-        });
-      }
+      errors.push(`Failed to install dependency skill '${name}' from ${url}: ${got.reason}`);
+      ok = false;
+      results.push(entry(name, 'failed', url));
     }
   }
 
