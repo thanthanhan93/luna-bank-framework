@@ -22,3 +22,23 @@ test('in-process run matches a node spawn: main checkout, linked worktree, trail
     assert.equal(w.stderr, s.stderr, `stderr ${k}`);
   }
 });
+
+// Hook commands read a JSON payload from stdin and log-stub changes directory and reads HOME: the worker patches fs.readFileSync(0), os.homedir and process.chdir for them.
+test('in-process run matches a node spawn: stdin payloads, HOME, chdir', () => {
+  const bank = tmp(), repo = mkrepo('sdx', 'main'), home = tmp();
+  const env = { ...process.env, MEMORY_BANK: bank, HOME: home };
+  const ev = o => JSON.stringify({ cwd: repo, ...o });
+  const cases = [
+    ['context-check', ev({ hook_event_name: 'UserPromptSubmit', session_id: 'sd-1', tokens: 190000 })],
+    ['context-check', ''],
+    ['context-check', 'not json'],
+    ['log-stub', ev({ session_id: 'abcdef12-3456', hook_event_name: 'SessionEnd' })],
+    ['git-guard', ev({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git push' } })],
+  ];
+  for (const [cmd, input] of cases) {
+    const s = spawnSync('node', [SCRIPT, cmd], { env, cwd: repo, input, encoding: 'utf8' }), w = runInProc(SCRIPT, [cmd], { env, cwd: repo, input }), k = `${cmd} ${JSON.stringify(input).slice(0, 40)}`;
+    assert.equal(w.status, s.status ?? 0, `status ${k}`);
+    assert.equal(w.stdout, s.stdout, `stdout ${k}`);
+    assert.equal(w.stderr, s.stderr, `stderr ${k}`);
+  }
+});
