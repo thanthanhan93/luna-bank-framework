@@ -80,7 +80,7 @@ function skillDraftProblems(R, d) {
   if (typeof desc !== 'string' || !desc.trim()) problem('description missing');
   else if (/[\x00-\x1f\u2028\u2029]/.test(desc)) problem('description must be one line, no control characters or line separators');
   else if (desc.length > SKILL_DESC_MAX) problem(`description over ${SKILL_DESC_MAX} chars`);
-  else if (!canQuoteDesc(desc)) problem('description has an apostrophe together with a double quote or backslash');
+  else if (!canQuoteDesc(desc)) problem('description has a double quote or backslash');
   summaryProblem(d, problem, m => warnings.push(`warn: skill draft ${d.target}: ${m}`));
   if (d.from !== undefined) problem('from not allowed');
   const staged = join(R.dir, d.target);

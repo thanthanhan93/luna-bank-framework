@@ -90,7 +90,7 @@ const skillEnv = (extra = {}) => {
   const home = tmp(), sd = join(tmp(), 's'), bank = tmp();
   stubClaude(sd, join(tmp(), 'l.txt'), 'other-plugin');
   mkdirSync(join(bank, 'skills/global/mine'), { recursive: true });
-  writeFileSync(join(bank, 'skills/global/mine/SKILL.md'), '---\nname: mine\ndescription: Use when testing uninstall.\nsource: user 2026-10-31 "test"\ncreated: 2026-10-31\n---\nbody\n');
+  writeFileSync(join(bank, 'skills/global/mine/SKILL.md'), '---\nname: mine\ndescription: "Use when testing uninstall."\nsource: user 2026-10-31 "test"\ncreated: 2026-10-31\n---\nbody\n');
   return { home, bank, env: mk(home, { MEMORY_BANK: bank, ...extra }, `${sd}:${BASE}`) };
 };
 

@@ -421,7 +421,7 @@ test('check: secret in the ledger is flagged', () => {
 
 test('check reports a skill missing source', () => {
   const bank = tmp();
-  put(bank, 'skills/global/x/SKILL.md', '---\nname: x\ndescription: d\ncreated: 2026-10-31\n---\nbody\n');
+  put(bank, 'skills/global/x/SKILL.md', '---\nname: x\ndescription: "d"\ncreated: 2026-10-31\n---\nbody\n');
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 1);
   assert.match(r.stdout, /skills\/global\/x\/SKILL\.md: missing frontmatter field 'source'/);
@@ -429,7 +429,7 @@ test('check reports a skill missing source', () => {
 
 test('check scans skills/ for secrets', () => {
   const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
-  put(bank, 'skills/global/x/SKILL.md', `---\nname: x\ndescription: d\nsource: commit abc1234\ncreated: 2026-10-31\n---\n${key}\n`);
+  put(bank, 'skills/global/x/SKILL.md', `---\nname: x\ndescription: "d"\nsource: commit abc1234\ncreated: 2026-10-31\n---\n${key}\n`);
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 1);
   assert.match(r.stdout, /skills\/global\/x\/SKILL\.md:\d+: possible secret \(aws key\)/);
@@ -466,7 +466,7 @@ test('check prints the skills budget warning and still exits 0', () => {
 const skillsBank = (withSkills) => {
   const bank = tmp();
   for (let i = 0; i < 100; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
-  if (withSkills) for (let i = 0; i < 40; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(200)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
+  if (withSkills) for (let i = 0; i < 40; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
   return bank;
 };
 const checkIn = (bank, repo) => spawnSync('node', [SCRIPT, 'check'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo, encoding: 'utf8' });
@@ -532,7 +532,7 @@ test('checkData: sizes carry parts and session that agree with total, switches z
   put(bank, 'rules/p/r.md', FM + 'y'.repeat(500));
   put(bank, 'work/p/backlog/item.md', 'b'.repeat(3000));
   for (let i = 0; i < 5; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
-  for (let i = 0; i < 3; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(200)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
+  for (let i = 0; i < 3; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
   const sum = (d, s) => d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + s.parts.rules + s.parts.skills + s.parts.index + s.parts.works;
   const on = checkDataIn(bank, repo), p = on.sizes.find(s => s.scope === 'p'), gl = on.sizes.find(s => s.scope === 'global');
   assert.ok(p.parts && gl.parts, 'sizes rows carry parts');
@@ -568,7 +568,7 @@ test('check size line mentions skills', () => {
 });
 
 test('check: learned-skill descriptions over 10000 warn, exit 0', () => {
-  const mkSkills = (bank, scope, n) => { for (let i = 0; i < n; i++) put(bank, `skills/${scope}/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(250)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`); return bank; };
+  const mkSkills = (bank, scope, n) => { for (let i = 0; i < n; i++) put(bank, `skills/${scope}/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(250)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`); return bank; };
   const over = checkIn(mkSkills(tmp(), 'global', 41), tmp());
   assert.equal(over.status, 0);
   assert.match(over.stdout, /^warn: skills \(global\): learned descriptions total 10250 chars, warn at 10000$/m);
