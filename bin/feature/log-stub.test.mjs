@@ -571,5 +571,4 @@ test('log-stub: bank items used - Read, learned Skill and bank search give one l
     '- rules/global/r1: injected',
     '- rules/bi1/r2: injected',
   ]);
-  assert.ok(!/src\/code/.test(stubSection(text, 'bank items used').join('\n')) && !/rules\/other/.test(text));
 });

@@ -118,6 +118,7 @@ const catPaths = (cmd, root) => cmd.split(/[;&|\n]/).flatMap(seg => {
   const t = seg.trim().split(/\s+/);
   return /^(?:cat|head|tail|bat)$/.test(t[0]) ? t.slice(1).map(a => a.replace(/^['"]|['"]$/g, '')).filter(a => new RegExp(`^${root}/`).test(a)).map(a => a.replace(new RegExp(`^${root}`), BANK)) : [];
 });
+const SEARCH_RE = /\bbank(?:\.mjs)?"?\s+search\b/;
 const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(b => b?.text || '').join('\n') : '';
 
 // Reads the session records once: what it wrote (logs, bank files), user text, denials, tool errors. Pure: no bank writes; cwd-independent.
@@ -133,7 +134,6 @@ function scanSession(read, proj, dir) {
     const a = cmd.match(new RegExp(`\\b${m[1]}=['"]?${root}(/[^\\s'";&|]*?)?/?['"]?(?:[\\s;&|]|$)`));
     return a ? [join(a[1] || '/', m[2]).slice(1)] : [];
   }).filter(r => r && !r.startsWith('..'));
-  const SEARCH_RE = /\bbank(?:\.mjs)?"?\s+search\b/;
   const logRel = `work/${proj}/log/`, isLogRel = r => r.startsWith(logRel) && r.endsWith('.md') && !STUB_PREFIX_RE.test(r.slice(logRel.length));
   const logRe = new RegExp(`^${logPath}$`);
   const inputs = [];

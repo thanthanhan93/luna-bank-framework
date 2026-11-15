@@ -112,8 +112,9 @@ export const ITEM_USES = ['injected', 'read', 'skill', 'search']; // how an item
 // `bank items used:` section. items = Map<item, Set<use>>, item = `<layer>/<scope>/<name>`; one line `- <item>: <use>, <use>`. Items with a use beyond `injected` come first, so a cap that drops the middle keeps the items the session reached for. '' without items.
 export function renderItems(items) {
   const line = ([i, u]) => `- ${i}: ${ITEM_USES.filter(x => u.has(x)).join(', ')}`;
-  const all = [...items], used = all.filter(([, u]) => [...u].some(x => x !== 'injected')), idle = all.filter(([, u]) => ![...u].some(x => x !== 'injected'));
-  return all.length ? fitSection('bank items used', [...used, ...idle].map(line), ITEMS_CAP) : '';
+  const reached = ([, u]) => [...u].some(x => x !== 'injected');
+  const all = [...items], ordered = [...all.filter(reached), ...all.filter(e => !reached(e))];
+  return all.length ? fitSection('bank items used', ordered.map(line), ITEMS_CAP) : '';
 }
 // `bank items used:` section -> [{ item, uses: [use] }] (reader of renderItems; an `(+k omitted)` line is skipped).
 export const stubItems = content => stubSection(content, 'bank items used').filter(l => !OMITTED_RE.test(l)).map(l => { const m = l.match(/^- (\S+): (.*)$/); return m && { item: m[1], uses: m[2].split(', ') }; }).filter(Boolean);
