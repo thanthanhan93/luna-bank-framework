@@ -15,6 +15,7 @@ export const CLIS = ['claude', 'opencode', 'pi'];
 export const CHECK_FILE = 'check.mjs';
 export const GUARD_ID_MAX = 60;
 export const GUARD_ID_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
+export const FIXTURE_NAME_RE = /^[a-z][a-z0-9-]*$/;
 export const MATCH_KEYS = ['match-tool', 'match-path', 'match-command', 'match-content'];
 export const EFFECTS = ['block', 'inject'];
 export const GUARD_BODY_MAX = 2000;
@@ -23,20 +24,26 @@ export const declVersion = raw => createHash('sha256').update(String(raw).replac
 
 const visible = n => !n.startsWith('.');
 
-export function readGuards(bank = BANK) {
+function* guardFolders(bank) {
   const root = guardsDir(bank);
-  const out = [];
   for (const scope of dirs(root).filter(visible).sort()) {
     const sdir = join(root, scope);
-    for (const id of dirs(sdir).filter(visible).sort()) {
-      const dir = join(sdir, id), file = join(dir, GUARD_FILE);
-      if (!existsSync(file)) continue;
-      let raw;
-      try { raw = readFileSync(file, 'utf8'); }
-      catch { out.push({ id, scope, dir, fm: null, body: '', version: '', hasCheck: false, error: 'unreadable' }); continue; }
-      const { fm, body } = parse(raw);
-      out.push({ id, scope, dir, fm, body, version: declVersion(raw), hasCheck: existsSync(join(dir, CHECK_FILE)) });
-    }
+    for (const id of dirs(sdir).filter(visible).sort()) yield { id, scope, dir: join(sdir, id) };
+  }
+}
+
+export const guardFoldersWithoutDecl = (bank = BANK) => [...guardFolders(bank)].filter(f => !existsSync(join(f.dir, GUARD_FILE)));
+
+export function readGuards(bank = BANK) {
+  const out = [];
+  for (const { id, scope, dir } of guardFolders(bank)) {
+    const file = join(dir, GUARD_FILE);
+    if (!existsSync(file)) continue;
+    let raw;
+    try { raw = readFileSync(file, 'utf8'); }
+    catch { out.push({ id, scope, dir, fm: null, body: '', version: '', hasCheck: false, error: 'unreadable' }); continue; }
+    const { fm, body } = parse(raw);
+    out.push({ id, scope, dir, fm, body, version: declVersion(raw), hasCheck: existsSync(join(dir, CHECK_FILE)) });
   }
   return out;
 }

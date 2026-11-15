@@ -162,3 +162,12 @@ test('readGuards: unreadable GUARD.md (a directory) gives error unreadable and d
   assert.equal(bad.fm, null);
   assert.equal(r.find(g => g.id === 'g-one').error, undefined);
 });
+
+test('guardFoldersWithoutDecl: lists a folder with no GUARD.md, in scope order, hidden folders skipped', () => {
+  const bank = tmp();
+  put(bank, 'guards/global/ok/GUARD.md', decl());
+  put(bank, 'guards/global/misnamed/GUARD.txt', decl());
+  put(bank, 'guards/p/empty/check.mjs', 'x');
+  put(bank, 'guards/global/.removed/x/GUARD.md', decl());
+  assert.deepEqual(g.guardFoldersWithoutDecl(bank).map(f => `${f.scope}/${f.id}`), ['global/misnamed', 'p/empty']);
+});

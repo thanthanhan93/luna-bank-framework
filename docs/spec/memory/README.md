@@ -105,21 +105,21 @@ Failures shared by every command:
 | Sub | Prints | Bound |
 |---|---|---|
 | `glossary`, `protocol` | the file with `${MEMORY_BANK...}`, `${BANK_BIN}`, `${BANK_REF}` replaced by real paths (`ctx:29-33`) | `cap()` |
-| `rules` | `# Bank rules: ...` then every project rule body in name order; `--global` puts every `rules/global` body first; nothing is shed (`ctx:34-40`) | `cap()`; `--global` uncapped (`ctx:241`) |
-| `index` | `INDEX_HEADER` (search command, fallback `rg`), then `## <scope>` and `- <slug>: <summary>` per valid note with a summary, project then global, each row clipped to 80 chars (`ctx:130-149`, `bin/entity/note.mjs:22-30`) | over 119 rows: one line per scope, `- knowledge/<s>: <n> notes (<slugs>)` clipped to 80 chars (`ctx:138,146`) |
+| `rules` | `# Bank rules: ...` then every project rule body in name order; `--global` puts every `rules/global` body first; nothing is shed (`rulesOutput`) | Claude Code: whole rules under `OUT_MAX`; the rule that would pass it and every later one are listed by absolute path under `# Bank rules past the output cap: Read each file now and follow it`, never cut mid-rule; `--global` uncapped |
+| `index` | `INDEX_HEADER` (search command, fallback `rg`), then `## <scope>` and `- <slug>: <summary>` per valid note with a summary, project then global, each row clipped to 80 chars (`ctx:130-149`, `bin/entity/note.mjs:22-30`) | over 119 rows: the current project's rows stay in full and global folds to one line `- knowledge/global: <n> notes (<slugs>)` clipped to 80 chars; when the project rows alone still pass the cap, each scope folds to one line (`indexOutput`) |
 | `skills` | `# SKILLS: ...` then `- <name>: <description> (<path>)` per project skill with a description (`ctx:153-169`) | `SKILLS_MAX` 40 lines and under 9,000 chars, then `- (+n more not listed)` |
 | `works` | `# Bank works: ...`: the item linked to this branch (path, title, `Intent:`, open Todo lines, a pointer to its `## Notes`), the uncurated count with "→ user can run /curate", one curate notice line, the other open items one `itemLine()` each sorted in review, in worktree, idle, open, then id, with an `intent:` line, then a `Cleanup` block (`ctx:100-127`) | `BACKLOG_MAX` 30 items then `…n more`; `CLEANUP_MAX` 10 lines then `…n more cleanup lines`; `cap()` |
 
 - **Cleanup lines** (`ctx:43-62`): `idle link:` for idle items the 30-item cap cut; `worktree of done item:` and `worktree without item:` for worktrees of this repo, never the main one or the current branch's; `<id>: all children done`; up to 5 open Todo lines of each item done in the last 2 days.
 - **Sync notice**: while `.cache/sync-fail` exists, `works` prints one line `bank not synced: <reason>` before the curate notice, until a sync succeeds and removes the file.
-- **Curate notice**: the `works` block tells the user "→ user can run /curate" (`ctx:121`); no prompt or code opened states that the agent never offers curate on its own (settled in Undecided 4, N1).
+- **Curate notice**: the `works` block tells the user "→ user can run /curate" (`ctx:121`); `protocol/protocol.md` "Log" tells the agent only the user starts /curate and never to offer it.
 - `cap(s)` keeps output under `OUT_MAX` 10,000 chars by cutting at 9,960 and appending `[truncated to output cap]` (`bin/infra/fs.mjs:29-34`).
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
 | sub | unknown | usage on stderr, exit 0 | `ctx:231-233` | nothing injected |
 | sub | switched off | prints nothing, exit 0 | `ctx:235` | the part is absent until `context on` and the next start |
-| bank | missing | `rules` prints the `NO_BANK` line on stdout; `protocol`, `glossary`, `works` print nothing (`ctx:236-237`); `index`, `skills` find no files and print nothing | `contextMain` | Claude Code injects the `NO_BANK` line ([adapters](adapters.md) Open AD7) |
+| bank | missing | `rules` prints the `NO_BANK` line on stderr, stdout empty; `protocol`, `glossary`, `works` print nothing; `index`, `skills` find no files and print nothing | `contextMain` | no bank text reaches the model on any CLI |
 | `protocol/glossary.md`, `protocol/protocol.md` | missing or empty | prints `bank: <file> missing at <path>` | `ctx:32-33` | the session gets no protocol; `check` errors |
 | a rule, note or skill file | unreadable | stderr `bank: skipped <file>`, file left out | `bin/infra/fs.mjs:26` | other files still print |
 | project | none (not a git repo) | `rules` prints nothing; `index` prints global only; `skills` nothing; `works` only the curate notice | `ctx:37,132,154,102` | global content only |
@@ -127,10 +127,10 @@ Failures shared by every command:
 | cleanup | throws | the block is dropped, the list stays | `ctx:115-116` | no cleanup lines |
 | curate notice | any error | line dropped | `ctx:79` | none |
 | any sub | exception | stdout `bank: context <sub> failed: <msg>`, exit 0 | `ctx:247` | that line is injected in place of the block |
-| rules over 10,000 chars (Claude Code) | cap | cut mid-rule with `[truncated to output cap]` | `cap()` | rules after the cut do not load (Open I2) |
-| INDEX over 119 rows | cap | collapsed per scope | `ctx:146` | the agent sees counts and a few slugs, not summaries (Open I1) |
+| rules over 10,000 chars (Claude Code) | cap | rules past the cap listed by path | `rulesOutput` | the agent Reads the listed files |
+| INDEX over 119 rows | cap | global folded to one line | `indexOutput` | the agent sees global counts and a few slugs; project summaries stay |
 
-- **Not checked**: the total size of the inject; `check` warns only (step 10).
+- **Not checked**: the total size of the inject at load time; `check` warns when the whole session-start load passes `CONTEXT_WARN` (step 10).
 - The subagent inject (`context subagent --cli <cli>`) is owned by [adapters](adapters.md) step 4; `context agent <role>` by [curator](curator.md).
 
 ### 2. Context switch
@@ -314,8 +314,8 @@ Failures shared by every command:
 | error | a ledger line that does not parse | `check.mjs:194` |
 | error | a capped context output at 10,000 chars or more; INDEX over 120 lines | `check.mjs:199-200,224` |
 | error | a guard's fixtures fail (`bank check` only) | `check.mjs:271-277` |
-| warn | a capped output at 9,000 chars; `rules/global` or `rules/<p>` bodies over 10,000; learned skill descriptions over 10,000; rules + index + skills over 20,000 per scope; INDEX collapsed | `check.mjs:201,205-225` |
-| warn | log headings; a stray archive file; a before-tool guard with no dispatcher record; settings permission counts; plugin not installed; skill name clashes and description budget; knowledge refs with line numbers, missing paths or unknown commits | `check.mjs:168-180,227-228,281-315` |
+| warn | a capped output at 9,000 chars; `rules/global` or `rules/<p>` bodies over 10,000; learned skill descriptions over 10,000; the whole session-start load (glossary, protocol, global rules and skill descriptions, printed project rules, index, skills, works) over `CONTEXT_WARN` 45,000 per scope; INDEX collapsed | `check.mjs:201,205-225` |
+| warn | log headings; a stray archive file; a guard with no dispatcher record; settings permission counts; plugin not installed; skill name clashes and description budget; knowledge refs with line numbers, missing paths or unknown commits | `check.mjs:168-180,227-228,281-315` |
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
@@ -323,7 +323,7 @@ Failures shared by every command:
 | any error finding | found | listed, exit 1 | `check.mjs:266` | the bank is unchanged; the user fixes the file |
 | any warn finding | found | listed, exit 0 | `check.mjs:266` | none |
 
-- **Not checked**: another project's files when run inside a repo; the size of glossary, protocol and works against the 20,000 total (Open K1).
+- **Not checked**: another project's files when run inside a repo.
 
 ### 11. UI
 
@@ -405,10 +405,6 @@ Failures shared by every command:
 
 One line each: where, what the code does, what was intended, which `docs/goals.md` "bank-memory" line it works against.
 
-- I1 `bin/feature/context.mjs:138,146`: over 119 rows the INDEX collapses to one 80-char line per scope; on 2026-11-14 `indexOutput('luna-bank-framework')` printed 2 lines for 39 project and 194 global notes, naming one or two slugs each; intent: the INDEX lists the current project's rows in full and collapses only the global scope to one line, so the notes that exist for the task show (owner, Undecided 1) (Used, Faster).
-- I2 `bin/feature/context.mjs:241`, `bin/infra/fs.mjs:29-34`: on Claude Code, project rules over 10,000 chars are cut mid-rule and the rules past the cut never load, with no list of what was lost (not reached today: largest project scope 2,831 chars); `check` reports it only when run; intent: every rule a session should follow loads (Followed).
-- K1 `bin/feature/check.mjs:220-222`: the 20,000-char ceiling counts global rules, global skill descriptions, project rules, index and skills, and leaves out glossary, protocol and works, which rendered at 5,653, 7,997 and about 3,900 chars on 2026-11-14 (the works value moves with the bank; a reviewer measured 3,916) (`glossaryOutput()`, `protocolOutput()`, `worksOutput('luna-bank-framework')` in this checkout); intent: the ceiling covers everything loaded at session start (glossary, protocol, works, rules, index, skills), warns only, and its threshold is re-baselined against the whole load first (owner, Undecided 2; `check.mjs:221` already sums it as `session`) (Lean context).
-- N1 `bin/feature/context.mjs:121`: the `works` notice says "→ user can run /curate" and no prompt states what the agent does with it, so an agent may offer curate on its own; intent: a prompt line states the agent never offers to run curate (owner, Undecided 4) (Lean context).
 
 ### Undecided
 

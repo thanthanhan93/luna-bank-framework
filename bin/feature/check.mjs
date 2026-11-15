@@ -6,20 +6,20 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, inRoot, OUT_MAX } from '../infra/roots.mjs';
 import { git, project } from '../infra/git.mjs';
-import { cfg } from '../infra/config.mjs';
+import { cfg, DAY_MS } from '../infra/config.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { color } from '../infra/color.mjs';
 import { sessionOf, logDate } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
-import { DATE_RE } from '../infra/time.mjs';
+import { DATE_RE, today } from '../infra/time.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
 import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
-import { readGuards } from '../entity/guard.mjs';
-import { guardProblems } from '../entity/guard-lint.mjs';
+import { readGuards, guardFoldersWithoutDecl } from '../entity/guard.mjs';
+import { guardProblems, folderProblems } from '../entity/guard-lint.mjs';
 import { runFixtures } from './guard-check.mjs';
 import { LAYERS, CONTEXT_LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
 import { offSet } from '../entity/context-switch.mjs';
@@ -77,12 +77,13 @@ export const lintLog = (body, rel) => {
   if (b.some(l => /^#+\s+(Done|Failures|Lessons|Facts|Open):?(\s|$)/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
   return w;
 };
-// Guards that fire on before-tool: a closed session since the guard's `created` date with no signal file means the dispatcher never ran (docs/spec/memory/guards.md "6. Read: list, show, absence"). The session's CLI is unknown, so guards on other events are not asked about.
+// A closed session since the guard's `created` date with no signal file means the dispatcher never ran: with any guard declared it writes a heartbeat once per session on every moment (docs/spec/memory/guards.md "6. Read: list, show, absence").
 export function dispatcherAbsence(bank, guards, projects) {
   const out = [], names = d => { try { return readdirSync(d); } catch { return []; } };
+  const kept = today(new Date(Date.now() - cfg('windows.signal_days') * DAY_MS));
   for (const g of guards) {
     const created = String(g.fm?.created ?? '');
-    if (![].concat(g.fm?.event ?? []).includes('before-tool') || !DATE_RE.test(created)) continue;
+    if (!DATE_RE.test(created)) continue;
     let missing = 0, latest = '', latestName = '';
     for (const p of projects) {
       if (g.scope !== 'global' && g.scope !== p) continue;
@@ -94,7 +95,7 @@ export function dispatcherAbsence(bank, guards, projects) {
       ];
       for (const f of mds(join(bank, 'work', p, 'log'))) {
         const id = sessionOf(load2(join(bank, 'work', p, 'log', f)));
-        if (!id || logDate(f) < created) continue;
+        if (!id || logDate(f) < created || logDate(f) < kept) continue;
         const sid8 = sidSafe(id).slice(0, 8);
         if (have.some(n => n.endsWith(`-${sid8}.jsonl`))) continue;
         missing++;
@@ -165,6 +166,7 @@ export function checkData(allScopes = false) {
     const r = guardProblems(`guards/${g.scope}/${g.id}`, g.fm, g.body, g.hasCheck);
     bad.push(...r.bad); warn.push(...r.warn.map(w => `warn: ${w}`));
   }
+  bad.push(...folderProblems(readGuards(BANK), guardFoldersWithoutDecl(BANK), skillScopes));
   warn.push(...dispatcherAbsence(BANK, guardsInScope(), projects).map(w => `warn: ${w}`));
   const cd = cfg('paths.claude_config_dir') || join(homedir(), '.claude');
   warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));
@@ -217,10 +219,9 @@ export function checkData(allScopes = false) {
     for (const { context: name } of CONTEXT_LAYERS) bound(`context ${name} (${tag})`, out[name]);
     bound(`context works (${tag})`, w);
     const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: off.has('index') ? 0 : i.length, skills: off.has('skills') ? 0 : k.length, works: off.has('works') ? 0 : w.length }; // printed project parts that `context off` left on; the global row has no project rules
-    const total = gn + gd + parts.rules + parts.index + parts.skills; // global rule bodies and global skill descriptions (always loaded, no switch) + printed project rules, index and skills; works (own bound), glossary and protocol stay out
     const session = shared.glossary + shared.protocol + gn + gd + parts.rules + parts.skills + parts.index + parts.works; // chars the next session receives
-    if (total > CONTEXT_WARN) warn.push(`warn: context total (${tag}): rules + index + skills ${total} chars, warn at ${CONTEXT_WARN}`);
-    sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, total, parts, session });
+    if (session > CONTEXT_WARN) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${CONTEXT_WARN}`);
+    sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, parts, session });
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
     if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${INDEX_MAX}-line cap (head and scope headers count), collapsed to one line per scope`);
   }
@@ -253,11 +254,11 @@ export function formatCheck({ bad, warn, sizes, shared }) {
     for (const [name, ms] of groupWarns(warn)) out.push(color(['bold', 'cyan'], `[${name}] ${ms.length}`), ...ms.flatMap(issueLines));
   }
   const w = Math.max(5, ...sizes.map(s => s.scope.length));
-  const pct = s => Math.round(100 * s.total / CONTEXT_WARN);
-  const rowColor = s => (s.total > CONTEXT_WARN ? 'red' : pct(s) >= 80 ? 'yellow' : null);
-  out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} total / limit`);
+  const pct = s => Math.round(100 * s.session / CONTEXT_WARN);
+  const rowColor = s => (s.session > CONTEXT_WARN ? 'red' : pct(s) >= 80 ? 'yellow' : null);
+  out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} session / limit`);
   for (const s of sizes) {
-    const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.total} / ${CONTEXT_WARN}  (${pct(s)}%)${s.total > CONTEXT_WARN ? ' !' : ''}`;
+    const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.session} / ${CONTEXT_WARN}  (${pct(s)}%)${s.session > CONTEXT_WARN ? ' !' : ''}`;
     out.push(rowColor(s) ? color(rowColor(s), row) : row);
   }
   out.push(`  works: ${sizes.map(s => `${s.scope} ${s.works}`).join(', ')}`, `  glossary ${shared.glossary}, protocol ${shared.protocol}`);
@@ -270,7 +271,7 @@ export function check() {
 // `bank check` only: reruns each in-scope check.mjs guard's fixtures after the sync lint; checkData() stays sync and fixture-free for setup, serve and curate commit.
 export async function checkWithFixtures() {
   const d = checkData();
-  for (const g of guardsInScope().filter(g => g.hasCheck)) {
+  for (const g of guardsInScope()) {
     const r = await runFixtures(g);
     if (!r.pass) d.bad.push(`guards/${g.scope}/${g.id}: fixtures failed: ${r.failed.join(', ')}`);
   }

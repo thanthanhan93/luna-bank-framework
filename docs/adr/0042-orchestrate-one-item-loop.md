@@ -26,7 +26,7 @@
   - Rejected: the pre-edit block (list consumers and edge cases, stop before editing): a haiku stopped to ask whether to continue (`2026-10-25-orchestrate-one-item.md:17,25`).
   - Rejected: brief content split over several skills: one topic spread over several files: "The orchestration flow spreads one topic over several files" (`2026-11-07-group-framework-skills.md:10`).
 - **Main triages review findings:** blocking findings get a fix call, the rest go to the PR body or backlog (`2026-10-24-orchestrate-briefs.md:18`).
-  - Rejected for now: a severity-threshold stop: low value at current scope; step 5 already blocks on a reviewer `[high]`, a `code-review` hard Standards violation or any Spec finding, and caps rounds (`agent-skills/orchestration/orchestrate/SKILL.md:155`; `2026-11-01-orchestrate-audit-fixes-options.md:40`).
+  - Rejected for now: a severity-threshold stop: low value at current scope; step 5 already blocks on a reviewer `[high]`, a `code-review` hard Standards violation or any Spec finding, and caps rounds (`agent-skills/orchestration/orchestrate/SKILL.md:156`; `2026-11-01-orchestrate-audit-fixes-options.md:40`).
 - **Claims are quoted from real output:** the PR body and final report quote each pass/fail or count as command and result; the reviewer names the test command (`2026-11-01-orchestrate-audit-fixes-options.md:33-35`).
   - Rejected for now, each with its reason at `2026-11-01-orchestrate-audit-fixes-options.md:38-44`: stacked-PR sync direction, worktree path rule, general-purpose agent cap, push allowlist (seen once; the allowlist also widens security surface), PreCompact and log fixes (class not seen), telemetry (a direction, not decided), docs-fix merge (class already improved).
 - **Two tiers decided by the main session:** a simple item skips proposal, planner and plan review and escalates to complex on stated signals; a complex item keeps the full planning path (`2026-11-09-task-tiers-in-orchestrate.md:16-28`).
@@ -41,7 +41,7 @@
   - Rejected options: rationale not recorded.
 - **A plan found by `Plan:` and not written in this run gets one reviewer before split, unless the item's notes say who reviewed it** (owner, `docs/spec/orchestrate/README.md:99`; `agent-skills/orchestration/orchestrate/SKILL.md:74`).
   - Rejected options: rationale not recorded.
-- **Review verdicts are re-checked against the pushed head:** the check lives in orchestrate, not in a bank skill; the step 6 `git patch-id --stable` check (owner, `docs/spec/orchestrate/README.md:229,241`; `agent-skills/orchestration/orchestrate/SKILL.md:162`).
+- **Review verdicts are re-checked against the pushed head:** the check lives in orchestrate, not in a bank skill; the step 6 `git patch-id --stable` check (owner, `docs/spec/orchestrate/README.md:229,241`; `agent-skills/orchestration/orchestrate/SKILL.md:163`).
   - Rejected: placing the check in the bank skill `ready-to-merge-claim` (`docs/proposals/2026-11-08-pstack-gap-import.md:90`): rationale not recorded.
 - **A missing or truncated subagent report is a gap, never a pass:** it is routed or reported, not counted as done (owner, `docs/spec/orchestrate/README.md:221`; `agent-skills/orchestration/delegate-to-subagent/SKILL.md:29`).
   - Rejected options: rationale not recorded.
@@ -64,7 +64,7 @@
 ## Superseded
 - The pre-edit block of `2026-10-24-orchestrate-briefs.md:15`: replaced by the one-line blocker rule (`2026-10-25-orchestrate-one-item.md:5,25`).
 - "Merged into the integration branch" (`2026-10-24-orchestrate-briefs.md:17`): the item worktree is the integration (`2026-10-25-orchestrate-one-item.md:22`).
-- "Main commits, subagents never" (`2026-10-25-orchestrate-one-item.md:24`): implementers commit their own call and main merges (`SKILL.md:141`, `agents/implementer.md:31`).
+- "Main commits, subagents never" (`2026-10-25-orchestrate-one-item.md:24`): implementers commit their own call and main merges (`SKILL.md:142`, `agents/implementer.md:31`).
 - Fixes 3 and 11 "rejected for now" (`2026-11-01-orchestrate-audit-fixes-options.md:41`): the owner settled a reviewer for found plans (`docs/spec/orchestrate/README.md:99`).
 - Auto mode entered by the words "auto mode" (merge report `:7,16`): only the typed arg enters it (`SKILL.md:3,15`).
 - Override cadence in `2026-11-08-auto-mode-override-block.md:16`: the owner kept the live guard's value (`docs/proposals/2026-11-08-auto-mode-override-block.md:41`).
