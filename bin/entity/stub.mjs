@@ -32,7 +32,6 @@ export function extractSignals(content) {
   return sigs.join('; ');
 }
 
-// Lines of a stub section (`user:`, `denied:`, `bank writes:`, `files read:`, `bank items used:`): the `- ` items right after the header.
 export function stubSection(content, name) {
   const m = content.match(new RegExp(`^${name}:\\s*$`, 'm'));
   if (!m) return [];
@@ -107,16 +106,14 @@ export function renderFiles(modified, read, snip) {
   return (modified.length ? mod : '') + (read.length ? rd : '');
 }
 
-export const ITEMS_CAP = 4096; // `bank items used:` section bytes; own budget, apart from FILES_CAP
-export const ITEM_USES = ['injected', 'read', 'skill', 'search']; // how an item was used, in render order
-// `bank items used:` section. items = Map<item, Set<use>>, item = `<layer>/<scope>/<name>`; one line `- <item>: <use>, <use>`. Items with a use beyond `injected` come first, so a cap that drops the middle keeps the items the session reached for. '' without items.
+export const ITEMS_CAP = 4096;
+export const ITEM_USES = ['injected', 'read', 'skill', 'search'];
 export function renderItems(items) {
   const line = ([i, u]) => `- ${i}: ${ITEM_USES.filter(x => u.has(x)).join(', ')}`;
   const reached = ([, u]) => [...u].some(x => x !== 'injected');
   const all = [...items], ordered = [...all.filter(reached), ...all.filter(e => !reached(e))];
   return all.length ? fitSection('bank items used', ordered.map(line), ITEMS_CAP) : '';
 }
-// `bank items used:` section -> [{ item, uses: [use] }] (reader of renderItems; an `(+k omitted)` line is skipped).
 export const stubItems = content => stubSection(content, 'bank items used').filter(l => !OMITTED_RE.test(l)).map(l => { const m = l.match(/^- (\S+): (.*)$/); return m && { item: m[1], uses: m[2].split(', ') }; }).filter(Boolean);
 
 // Rendering: a section is `<name>:` plus its lines, empty when there are none.

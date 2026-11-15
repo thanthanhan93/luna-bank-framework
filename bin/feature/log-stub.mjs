@@ -113,7 +113,6 @@ function gitAddPaths(command, cwd) {
   return out;
 }
 
-// Bank items a Bash command reads with cat/head/tail/bat: [absolute path] of its bank-spelled file arguments (`root` = regex source of the bank spellings). Pure string work.
 const catPaths = (cmd, root) => cmd.split(/[;&|\n]/).flatMap(seg => {
   const t = seg.trim().split(/\s+/);
   return /^(?:cat|head|tail|bat)$/.test(t[0]) ? t.slice(1).map(a => a.replace(/^['"]|['"]$/g, '')).filter(a => new RegExp(`^${root}/`).test(a)).map(a => a.replace(new RegExp(`^${root}`), BANK)) : [];
@@ -139,7 +138,7 @@ function scanSession(read, proj, dir) {
   const inputs = [];
   const tools = {}, tin = {}; let firstT = null, lastT = null, wrote = false, user = false, start = Infinity, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
-  const used = new Map(), useItem = (item, how) => { if (item) (used.get(item) ?? used.set(item, new Set()).get(item)).add(how); }; // bank items used: item -> uses
+  const used = new Map(), useItem = (item, how) => { if (item) (used.get(item) ?? used.set(item, new Set()).get(item)).add(how); };
   const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set(), modified = [], readSet = new Set();
   for (const o of read.records ?? []) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
@@ -183,7 +182,7 @@ function scanSession(read, proj, dir) {
           for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
         }
       }
-      if (x.type === 'tool_result' && tools[x.tool_use_id] === 'Bash' && SEARCH_RE.test(tin[x.tool_use_id]?.command ?? '')) { // `bank search` hit lines: `<path>\t<via>\t<strength>\t<summary>`
+      if (x.type === 'tool_result' && tools[x.tool_use_id] === 'Bash' && SEARCH_RE.test(tin[x.tool_use_id]?.command ?? '')) {
         for (const l of textOf(x.content).split('\n')) if (l.includes('\t')) useItem(itemOfRel(l.split('\t')[0]), 'search');
       }
       if (!o._sub && x.type === 'tool_result') {
@@ -206,7 +205,7 @@ function scanSession(read, proj, dir) {
       }
     }
   }
-  for (const r of ruleItems('global').concat(ruleItems(proj))) useItem(r, 'injected'); // the rule files `context rules` prints at start (Claude Code: global via ~/.claude/rules/bank, project via the hook; opencode, pi: both via the hook)
+  for (const r of ruleItems('global').concat(ruleItems(proj))) useItem(r, 'injected');
   // wrote a log = Write/Edit on a file in this log dir, a Bash redirect (`>`/tee) to one, or a log in it changed since the session started whose heading line is in
   // this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
   const headLogs = new Set();

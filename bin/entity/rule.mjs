@@ -7,7 +7,6 @@ import { fieldProblems } from './note.mjs';
 
 export const rulesDir = scope => join(BANK, 'rules', scope);
 
-// Bank items (`rules/<scope>/<name>`, no extension) of one scope's rule files: what a session start can print for that scope, without parsing the bodies.
 export const ruleItems = scope => mds(rulesDir(scope)).map(f => `rules/${scope}/${f.replace(/\.md$/, '')}`);
 
 // [[rel, parsed]] of the readable rules of one scope (rel = rules/<scope>/<slug>.md), in name order.
