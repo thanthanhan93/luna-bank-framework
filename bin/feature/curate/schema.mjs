@@ -3,6 +3,7 @@ import { one } from '../../infra/util.mjs';
 import { DATE_RE } from '../../infra/time.mjs';
 import { SKIP_REASONS } from '../../entity/ledger.mjs';
 import { isProjectName } from '../../entity/project.mjs';
+import { CLASSES } from '../../entity/findings.mjs';
 import { curatableLines, EXTRACT_SECTIONS } from './sections.mjs';
 
 export const LABELS = ['fact', 'lesson'];
@@ -14,25 +15,30 @@ export const WRITES = ['new', 'updated'];
 // with logText, every curatable line of the unit log's extract sections must hold a candidate (curatableLines in sections.mjs); a candidate's `log`, when set, is the unit's log; has(rel): bank-relative file exists.
 // Extractor schema: {line, section, claim, label, scope, quote?}; label in fact|lesson; `target`/`match` rejected; other extra fields are ignored.
 // Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
-// Returns {errors: ['<log>: <problem>'], srcs, cands}; srcs[i] is `<log>:<line>` when errors[i] names a log line, else undefined.
+// Returns {errors: [{class, message: '<log>: <problem>', src?}], cands}; src is `<log>:<line>` when the problem names a log line.
+// Classes (CLASSES): a curatable line with no candidate is an omission; a line out of range or a foreign `log` is an item error and its candidate becomes a drop (reason `invalid: <problem>`); every other problem is format.
 export function validateBatch(obj, unitsInfo, proj, has) {
-  const errors = [], srcs = [], cands = [], seen = new Map();
-  const fail = (m, src) => { errors.push(m); srcs.push(src); };
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: ['(batch): not a JSON object keyed by log file'], srcs: [undefined], cands };
+  const errors = [], cands = [], seen = new Map();
+  const fail = (cls, message, src) => errors.push({ class: cls, message, ...(src && { src }) });
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: [{ class: CLASSES.format, message: '(batch): not a JSON object keyed by log file' }], cands };
   const logs = new Set(unitsInfo.map(u => u.log));
-  for (const k of Object.keys(obj)) if (!logs.has(k)) fail(`${k}: key is not a unit of this batch`);
+  for (const k of Object.keys(obj)) if (!logs.has(k)) fail(CLASSES.format, `${k}: key is not a unit of this batch`);
   for (const u of unitsInfo) {
     const arr = obj[u.log];
-    if (!Array.isArray(arr)) { fail(`${u.log}: no key or candidate list is not an array`); continue; }
+    if (!Array.isArray(arr)) { fail(CLASSES.format, `${u.log}: no key or candidate list is not an array`); continue; }
     arr.forEach((c, i) => {
-      const bad = (m, src) => fail(`${u.log}: #${i + 1}: ${m}`, src);
+      const msg = m => `${u.log}: #${i + 1}: ${m}`;
+      const bad = m => fail(CLASSES.format, msg(m));
       if (!c || typeof c !== 'object') return bad('not an object');
       if (!LABELS.includes(c.label)) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
       if (typeof c.section !== 'string' || !c.section.trim()) bad('empty or non-string section');
       if (c.quote != null && typeof c.quote !== 'string') bad('quote must be a string');
-      if (c.log != null && c.log !== u.log) return bad(`log '${c.log}' is not this unit's log`);
+      const src = Number.isInteger(c.line) ? `${u.log}:${c.line}` : undefined;
+      let invalid = null;
+      const itemBad = m => { fail(CLASSES.item, msg(m), src); invalid ??= m; };
+      if (c.log != null && c.log !== u.log) itemBad(`log '${c.log}' is not this unit's log`);
       const lineOk = Number.isInteger(c.line) && c.line >= 1 && c.line <= u.lines;
-      if (!lineOk) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${u.lines}`, Number.isInteger(c.line) ? `${u.log}:${c.line}` : undefined);
+      if (!lineOk) itemBad(`line ${JSON.stringify(c.line)} not an integer in 1..${u.lines}`);
       if (typeof c.claim !== 'string' || !c.claim.trim()) bad('empty claim');
       for (const key of ['target', 'match']) if (key in c) bad(`'${key}' is not allowed`);
       let out = { ...c, log: u.log };
@@ -46,12 +52,13 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       else if (s !== proj && s !== 'global' && !has(`knowledge/${s}`) && !has(`work/${s}`)) {
         out = { ...out, label: DROP, reason: `unknown-project:${s}` };
       }
-      if (lineOk) { const key = `${u.log}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }
+      if (invalid) out = { ...out, label: DROP, reason: `invalid: ${invalid}`, ...(src && { src }) };
+      if (lineOk && !invalid) { const key = `${u.log}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }
       cands.push(out);
     });
-    if (typeof u.logText === 'string') for (const l of curatableLines(u.logText, EXTRACT_SECTIONS)) if (!seen.has(`${u.log}:${l}`)) fail(`${u.log}: line ${l} of ${u.log} has no candidate`, `${u.log}:${l}`);
+    if (typeof u.logText === 'string') for (const l of curatableLines(u.logText, EXTRACT_SECTIONS)) if (!seen.has(`${u.log}:${l}`)) fail(CLASSES.omission, `${u.log}: line ${l} of ${u.log} has no candidate`, `${u.log}:${l}`);
   }
-  return { errors, srcs, cands };
+  return { errors, cands };
 }
 
 // Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (over 80 chars only warns at verify), reason?: 'in-repo'|'dup-note'|'thin'|'pointer'|'unstable'|'procedure'|'user-ordered', ungrepped?: boolean, note?: string, skipped_before?: {date: 'YYYY-MM-DD', reason: string} (R5)}. Returns problems ([] = ok).

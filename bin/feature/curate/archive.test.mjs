@@ -390,3 +390,13 @@ for (const code of ['EPERM', 'EXDEV', 'ENOTSUP', 'EMLINK']) {
     assert.deepEqual(contents(join(c.logDir, 'archive')), ['a.md=ORIG'], 'a rerun where links work archives it');
   });
 }
+
+test('archiveProof: a log whose only claim was dropped by verify --final stays in toKeep', () => {
+  const dir = fs.mkdtempSync(join(os.tmpdir(), 'ap-verify-drop-'));
+  fs.mkdirSync(join(dir, 'apply'), { recursive: true });
+  fs.writeFileSync(join(dir, 'apply', 'dropped.json'), JSON.stringify([{ target: 'rules/p/r.md', reason: 'verify: draft rules/p/r.md: quote missing', src: ['log-a.md'] }]));
+  const R = { dir, units: [{ log: 'log-a.md' }, { log: 'log-b.md' }], noise: [] };
+  const { toArchive, toKeep } = archiveProof(R, { applied: [], declined: [], dropped: [], vetoed: [] }, [], []);
+  assert.deepEqual(toKeep, ['log-a.md']);
+  assert.deepEqual(toArchive, ['log-b.md']);
+});

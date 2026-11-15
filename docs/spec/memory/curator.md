@@ -19,7 +19,19 @@ Curate serves the goal in `docs/goals.md` section "curate": it turns session log
 - **Staged run**: a run prepped with `--stage`; the driver always passes it (`bin/feature/curate/driver.mjs:59`).
   Its notes are written under `<run>/write/stage/knowledge/` and reach `knowledge/` only through `apply`.
 - **Claim**: one candidate the extractor emits; id `<log>:<line>:<k>`, k = order among claims on one line.
-- **Drop**: a claim removed at validate: `unknown-project:<s>`.
+- **Drop**: a claim removed at validate (`unknown-project:<s>`, or `invalid: <problem>` for an item error left after the extractor retry), or a writer report or draft removed by `verify --final` (`apply/dropped.json`, `reason: verify: <error>`).
+- **Error class** (`CLASSES`, `bin/entity/findings.mjs`), set where validate and verify find the error:
+
+| Class | Meaning | After the role's one retry |
+|-|-|-|
+| `format` | the next step cannot parse or use the output | run fails |
+| `omission` | something the role left out | accepted, recorded |
+| `item` | one bad item (candidate, writer report, draft) | the item drops, recorded; the run goes on |
+
+  Omission: `<log>: line <n> of <log> has no candidate` (`schema.mjs` `validateBatch`), `claim id '<id>' missing from writer manifest`, `claim <id> not in any draft`, `draft <t>: decline_hint missing` (`verify.mjs`).
+  Item at validate: `log '<x>' is not this unit's log`, `line <n> not an integer in 1..<max>`.
+  Item at verify: invented or duplicate claim id, scope mismatch, note frontmatter problems or unreadable note, a writer report whose only schema problem is `summary missing`, duplicate draft target, claim not in `claims-lesson.json` or in two drafts, every quote, witness and cited-line problem, `ruleProblems`, `skillDraftProblems`, `fromProblem`, draft summary missing, bad `declined_before`.
+  Format: everything else (missing or unparsable file, wrong top-level type, unknown batch key, candidate not an object, bad label, empty section or claim, bad scope, `target`/`match` key, quote not a string, any other writer report schema problem, manifest not an array, `drafts.json` missing, not JSON or not an array, bad draft entry, bad claims list, target not under rules/ or skills/, bad skip reason, skip without reason).
 - **Outcome**: a writer manifest entry or a drafter draft; it is **resolved** when applied, declined or skipped, **unresolved** when dropped, refused, vetoed or undecided.
 
 ### Run states and windows
@@ -141,14 +153,14 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
   Preflight: one streamed call with `max_tokens: 16` per distinct role model alias, each within 30 s (`curate_preflight_ms`); skipped when URL or key is unset (`curate/preflight.mjs:14-36`).
   Success writes `status.json` `ready` with `counts {drafts, updates, newNotes}`, `costUsd`, `costUnknown`, `roleCosts`, and a ledger line (`driver.mjs:265-270`).
   Each step writes `status.json` `running` with `step` (plus `role`, `attempt` during a role call); each role call appends one `roles.jsonl` line (`driver.mjs:237,242-254`).
-  Every bad event of a run appends one line to the run's `findings.jsonl` (format owner `bin/entity/findings.mjs`: `SEVERITIES`, `appendFinding()`, `readFindings()`): `{at, step, role?, attempt?, severity, message, target?, src?}`, append-only, uncapped; `src` is `<log>:<line>`, `target` a note or draft target.
+  Every bad event of a run appends one line to the run's `findings.jsonl` (format owner `bin/entity/findings.mjs`: `SEVERITIES`, `appendFinding()`, `readFindings()`): `{at, step, role?, attempt?, severity, class?, message, target?, src?}`, append-only, uncapped; `src` is `<log>:<line>`, `target` a note or draft target.
   A ledger write failure never changes a run's result; recording an event never changes pass or fail.
   Severities and their producer:
   - `retry`: driver, each role re-ask (extractor after a bad output or after validate, writer or drafter after verify, any role after a timeout or stuck kill); message = the text appended to the prompt.
-  - `error`: `validate`, each `batch-<k>: ...` line it prints (`src` on a line-out-of-range or no-candidate line); `verify`, each writer or drafter error line (`role`, `target` when the line names one). Written on every call, re-validate and second verify included.
+  - `error`: `validate`, each `batch-<k>: ...` error (`class`; `src` on a line-out-of-range, foreign-log or no-candidate error); `verify`, each writer or drafter error (`class`, `role`, `target` when the error is on one item). Written on every call, re-validate and second verify included.
   - `warn`: `verify`, each `warn:` line, on every call; `apply`, each `from-kept <from>: <reason>` (a move whose source note is kept, `target` = the move target).
   - `repaired`: `repair`, each `repaired: ...` action.
-  - `dropped`: `validate`, each claim written to `validate/drops.json`; `apply`, each entry written to `apply/dropped.json` or `apply/refused.json`.
+  - `dropped`: `validate`, each claim written to `validate/drops.json`; `verify --final`, each writer report or draft it removes; `apply`, each entry written to `apply/dropped.json` or `apply/refused.json`.
   - `timeout`: driver, each role call that timed out (`role`, `attempt`).
   - `fail`: driver, the run's final failure (`step`, message = the status error).
   The lock is released at the end in both modes (`driver.mjs:274`).
@@ -223,7 +235,8 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | unit: a curatable log line (non-empty, not `none`, under `Lessons:`, `Failures:` or `Facts:`) with no candidate: `<log>: line <n> of <log> has no candidate` | `validateBatch` | batch fails | driver retry below | `schema.mjs:61`, `sections.mjs` `curatableLines` |
 | candidate: `log` not the unit's log; `line` not an integer in 1..file line count (a file removed since prep reads as one line) | `validateBatch` | batch fails | driver retry below | `schema.mjs:37-40`, `bin/infra/fs.mjs:25` |
 | driver: failed batches not yet retried | driver | each re-runs once with its error lines; validate again | none | `driver.mjs:120-131` |
-| driver: second failure, a retried batch failing again, a failed retry call, or exit 1 without `failed:` | driver | run fails at `validate` (`extract` for a failed retry call) | resume | `driver.mjs:121-132` |
+| driver: after the retry (and for a batch already retried at extract) | driver, `validate --final` | a `format` error left: run fails at `validate`; `omission` errors accepted; each `item` candidate goes to `validate/drops.json` as `{..., label: drop, reason: invalid: <problem>, src}`, one `dropped` finding each; exit 0 | resume | `driver.mjs` `validateStep`, `validate.mjs` |
+| driver: a failed retry call, or exit 1 without `failed:` | driver | run fails at `validate` (`extract` for a failed retry call) | resume | `driver.mjs` `validateStep` |
 
 - **Not checked**: whether an unknown project is a typo (each `unknown-project` drop is listed as a `warn:` line at verify); a stub (no stub line is extracted).
 
@@ -304,7 +317,8 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | driver: verify exits non-zero with no JSON result | driver | run fails at `verify`, no role retry | resume | `driver.mjs:163-165` |
 | driver: errors for a role, or its output error from step 9 | driver | one `retry` line in `findings.jsonl` per such role; each re-runs once with its errors; repair and verify again | none | `driver.mjs:176-191` |
 | driver: a retry call fails other than by output | driver | run fails at `write` or `draft` | resume | `driver.mjs:188` |
-| driver: errors left after the second verify | driver | run fails at `verify` with the first 3 errors | resume | `driver.mjs:193-196` |
+| driver: errors left after the retry | driver, `verify --final` | a `format` error left: run fails at `verify` with the first 3 errors; `omission` errors accepted; else each item with an `item` error leaves `write/manifest.json` (and its staged note) or `draft/drafts.json` (and its staged file), is appended to `apply/dropped.json` as `{target, reason: verify: <error>, src: [<log>]}` (so archiveProof keeps its logs in `log/`), gets one `dropped` finding and one `warn: dropped <target>: <error>` line in `verify/summary.txt`; repair and verify run once more, where any error but an omission fails the run | resume | `driver.mjs` `verifyStep`, `verify.mjs` `verify`, `drop.mjs` `dropItems` |
+| `bank curate validate` or `verify` without `--final` (manual use, the driver's first call, `noiseOnlySteps` uses `--final`) | CLI | any error exits 1, as before | none | `validate.mjs`, `verify.mjs` |
 
 - **Not checked**: a skill target's scope against its claims (Open V3).
 

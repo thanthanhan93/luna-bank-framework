@@ -116,15 +116,15 @@ async function extractStep(S) {
   return validateStep(S, exPrompt, exOut);
 }
 
-// validate; batches the validator rejects get one extractor retry with the error lines appended
+// validate; batches the validator rejects get one extractor retry with the error lines appended (a batch already
+// retried at extract gets none); then `validate --final`: only a format error left fails the run, item candidates drop
 async function validateStep(S, exPrompt, exOut) {
   S.step('validate');
   const v = S.curate('validate', '--run', S.id);
   if (v.code === 0) return null;
   const bad = (v.stdout.trim().split('\n').pop().match(/^failed: ([\d,]+)$/) || [])[1];
   if (!bad) return S.fail('validate', why(v));
-  const ks = bad.split(',').map(Number);
-  if (ks.some(k => S.retried.has(`extractor:${k}`))) return S.fail('validate', why(v));
+  const ks = bad.split(',').map(Number).filter(k => !S.retried.has(`extractor:${k}`));
   const errOf = k => v.stdout.split('\n').filter(l => l.startsWith(`batch-${k}:`)).join('\n');
   const bad2 = firstBad(await pool(ks, BG_PARALLEL, k => {
     S.retried.add(`extractor:${k}`);
@@ -133,7 +133,7 @@ async function validateStep(S, exPrompt, exOut) {
   }));
   if (bad2) return S.fail('extract', why(bad2));
   S.step('validate');
-  const v2 = S.curate('validate', '--run', S.id);
+  const v2 = S.curate('validate', '--run', S.id, '--final');
   return v2.code === 0 ? null : S.fail('validate', why(v2));
 }
 
@@ -162,12 +162,12 @@ async function writeDraftStep(S) {
 // Last stdout line of `verify --json`: {writer: [], drafter: [], warnings: []}, or null when absent.
 const verifyResult = v => { try { const j = JSON.parse(v.stdout.trim().split('\n').pop()); return Array.isArray(j?.writer) && Array.isArray(j?.drafter) ? j : null; } catch { return null; } };
 
-// Repair, then verify; error lines per role. A role with an output failure keeps that one error.
-function check(S) {
+// Repair, then verify (`--final` after the retry: drops item errors, accepts omissions); error lines per role. A role with an output failure keeps that one error.
+function check(S, final) {
   S.step('verify');
   const rep = S.curate('repair', '--run', S.id);
   if (rep.code !== 0) return { fail: `repair failed: ${why(rep)}` };
-  const ver = S.curate('verify', '--run', S.id, '--json');
+  const ver = S.curate('verify', '--run', S.id, '--json', ...(final ? ['--final'] : []));
   const res = verifyResult(ver);
   if (!res && ver.code !== 0) return { fail: why(ver) };
   const errs = {};
@@ -178,7 +178,7 @@ function check(S) {
   return { errs };
 }
 
-// repair + verify; each role with errors re-runs once with its error lines appended (the output file it already wrote counts: the errors may name other files); repair + verify again; errors left fail the run
+// repair + verify; each role with errors re-runs once with its error lines appended (the output file it already wrote counts: the errors may name other files); repair + verify --final; format errors left fail the run
 async function verifyStep(S) {
   const first = check(S);
   if (first.fail) return S.fail('verify', first.fail);
@@ -195,20 +195,20 @@ async function verifyStep(S) {
     if (!r.output) return S.fail(S.roleRun[role].step, why(r));
     S.outErr[role] = r.error;
   }
-  const second = check(S);
+  const second = check(S, true);
   if (second.fail) return S.fail('verify', second.fail);
   const left = Object.values(second.errs).flat();
   if (!left.length) return null;
   return S.fail('verify', left.slice(0, 3).join(' | '));
 }
 
-// Noise-only run: nothing to extract or write; validate and verify the empty result.
+// Noise-only run: nothing to extract or write, so no role to retry; validate and verify the empty result in final mode.
 function noiseOnlySteps(S) {
   S.step('validate');
-  const v0 = S.curate('validate', '--run', S.id);
+  const v0 = S.curate('validate', '--run', S.id, '--final');
   if (v0.code !== 0) return S.fail('validate', why(v0));
   S.step('verify');
-  const ver0 = S.curate('verify', '--run', S.id);
+  const ver0 = S.curate('verify', '--run', S.id, '--final');
   return ver0.code === 0 ? null : S.fail('verify', why(ver0));
 }
 
