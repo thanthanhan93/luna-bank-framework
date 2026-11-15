@@ -8,7 +8,14 @@ import { today } from '../../infra/time.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 
 // apply.json with the content hash of each applied draft dropped (asserted by the journal tests)
-const apNoSha = d => { const aj = readJson(join(d, 'apply.json')); return { ...aj, applied: aj.applied.map(({ sha256, ...x }) => x) }; };
+const apNoSha = d => {
+  const aj = readJson(join(d, 'apply.json'));
+  return {
+    ...aj,
+    applied: aj.applied.map(({ sha256, shownAt, appliedAt, ...x }) => x),
+    declined: aj.declined.map(({ shownAt, appliedAt, ...x }) => x),
+  };
+};
 const wDrafts = (d, arr) => writeFileSync(join(d, 'drafts.json'), JSON.stringify(arr));
 const wStaged = (d, target, content) => {
   const f = join(d, target);
@@ -200,6 +207,36 @@ test('apply --yes: frontmatter added', () => {
     declined: [],
     vetoed: [],
   });
+});
+
+test('apply --yes: applied and declined rows carry shownAt and appliedAt (epoch ms)', () => {
+  const { b, id, d } = flow();
+  const t1 = 'rules/p/rule-1.md';
+  const t2 = 'rules/p/rule-2.md';
+  wDrafts(d, [{ target: t1, summary: 'rule 1', quote: 'q1' }, { target: t2, summary: 'rule 2', quote: 'q2' }]);
+  wStaged(d, t1, 'c1\n');
+  wStaged(d, t2, 'c2\n');
+  const t0 = Date.now();
+  assert.equal(runT(b, 'curate', 'apply', '--run', id, '--show').status, 0);
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1', '--decline-reasons', JSON.stringify({ 2: 'no' }));
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const t1End = Date.now();
+  const aj = readJson(join(d, 'apply.json'));
+  for (const row of [aj.applied[0], aj.declined[0]]) {
+    assert.ok(Number.isInteger(row.shownAt) && row.shownAt >= t0 && row.shownAt <= row.appliedAt, JSON.stringify(row));
+    assert.ok(row.appliedAt <= t1End, JSON.stringify(row));
+  }
+});
+
+test('apply --yes without a prior --show: rows carry appliedAt and no shownAt', () => {
+  const { b, id, d } = flow();
+  const t = 'rules/p/rule-1.md';
+  wDrafts(d, [{ target: t, summary: 'rule 1', quote: 'q1' }]);
+  wStaged(d, t, 'c1\n');
+  assert.equal(runT(b, 'curate', 'apply', '--run', id, '--yes', '1').status, 0);
+  const row = readJson(join(d, 'apply.json')).applied[0];
+  assert.ok(Number.isInteger(row.appliedAt));
+  assert.equal(row.shownAt, undefined);
 });
 
 test('apply --yes: unselected not written', () => {
@@ -453,7 +490,7 @@ test('apply --yes: declined rows carry the user reason only, decline_hint ignore
     { layer: 'rule', target: t2, kind: 'new', summary: 's2', src: B, run: id, date: today(), reason: 'user declined two', claims: [`${B}:3:1`] },
   ]);
   assert.doesNotMatch(text, /hint one|hint two/);
-  const aj = JSON.parse(readFileSync(join(d, 'apply.json'), 'utf8'));
+  const aj = apNoSha(d);
   assert.deepEqual(aj, {
     applied: [],
     declined: [{ target: t1, reason: 'user declined one' }, { target: t2, reason: 'user declined two' }],
@@ -675,7 +712,7 @@ test('apply: a later call merges into apply.json, vetoed from the earlier call i
   assert.equal(runT(b, 'curate', 'apply', '--run', id, '--yes', '1').status, 0);
   const r3 = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', '--decline-reasons', JSON.stringify({ 1: 'changed mind' }));
   assert.equal(r3.status, 0, r3.stdout + r3.stderr);
-  assert.deepEqual(readJson(join(d, 'apply.json')), {
+  assert.deepEqual(apNoSha(d), {
     applied: [{ target: 'p/note-two', kind: 'note', status: 'new' }],
     declined: [{ target: t1, reason: 'changed mind' }],
     vetoed: [{ target: 'p/note-one', status: 'new' }],

@@ -311,6 +311,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
   - Declines go to `curate/decisions.jsonl` with the user's reason (`layer: skill` for skills) (`apply.mjs:398-414`).
   - Staged runs promote each `new|updated`, not vetoed, note to `knowledge/`; an identical bank file counts as promoted (`apply.mjs:117-169`).
   - `apply.json` `{applied, declined, vetoed, refused?, fromKept?}` merges across calls: `vetoed` is a union; `applied` and `declined` are keyed by target, the later decision wins (`apply.mjs:50-65`).
+  - Review time: `--show` writes `shownAt` (epoch ms) into `shown.json`; each `applied` draft row (rule, skill; not note rows) and each `declined` row carries `appliedAt` (epoch ms, the moment `--yes` wrote the decision) and `shownAt` (copied from the last `--show`; absent when none ran). Review time of a draft is `appliedAt - shownAt`; drafts decided in one `--yes` call share one `shownAt`.
   - All drafts declined, or `DRAFTS 0`: `--yes none` writes `apply.json`.
 - **Rejects and failures**:
 

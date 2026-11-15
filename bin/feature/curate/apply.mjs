@@ -45,7 +45,10 @@ function finishMoves(R, entries) {
   return kept;
 }
 
-const appliedRow = e => ({ target: e.target, kind: e.kind, status: e.status, sha256: e.sha256, ...(e.from ? { from: e.from } : {}) });
+// Review time of a draft = appliedAt - shownAt (epoch ms): shownAt is the last `--show` that listed it, appliedAt the moment its decision was written.
+const shownAtOf = R => (existsSync(shownFile(R)) ? readJson(shownFile(R)).shownAt : undefined);
+const stamps = (R, appliedAt) => { const shownAt = shownAtOf(R); return { ...(shownAt ? { shownAt } : {}), appliedAt }; };
+const appliedRow = (R, e) => ({ target: e.target, kind: e.kind, status: e.status, sha256: e.sha256, ...(e.from ? { from: e.from } : {}), ...stamps(R, e.appliedAt) });
 
 // Merge rows into apply.json: keyed by target, a later row replaces an earlier one.
 function mergeApplyLog(R, { applied = [], declined = [], vetoed = [], refused = [], fromKept = [] }) {
@@ -72,7 +75,7 @@ export function recoverApply(R) {
   if (!j || !Array.isArray(j.entries)) throw new Error('invalid apply journal');
   const landed = j.entries.filter(e => bankSha(e.target) === e.sha256);
   const fromKept = finishMoves(R, landed);
-  if (landed.length) mergeApplyLog(R, { applied: landed.map(appliedRow), fromKept });
+  if (landed.length) mergeApplyLog(R, { applied: landed.map(e => appliedRow(R, e)), fromKept });
   rmSync(pendingFile(R));
 }
 
@@ -177,7 +180,7 @@ function showDrafts(R, ctx) {
   console.log(`DRAFTS ${drafts.filter(d => !d.skip).length}`);
   if (!existsSync(draftsFile)) return 0;
   // --yes and --decline-reasons numbers map through this list, the order printed below
-  writeReceipt(shownFile(R), { targets: drafts.filter(d => !d.skip).map(d => d.target) });
+  writeReceipt(shownFile(R), { targets: drafts.filter(d => !d.skip).map(d => d.target), shownAt: Date.now() });
   // writer manifest block (E3 lite): titles+summaries for review and veto
   const manifestFile = join(R.dir, 'writer', 'manifest.json');
   if (existsSync(manifestFile)) {
@@ -398,7 +401,7 @@ function applyChosen(R, ctx) {
   const declinedRows = [];
   for (const { d, accept, reason } of plan) {
     if (accept) continue;
-    declined.push({ target: d.target, reason });
+    declined.push({ target: d.target, reason, ...stamps(R, Date.now()) });
     declinedRows.push({
       layer: layerOf(d.target, R.project),
       target: d.target,
@@ -437,7 +440,7 @@ function draftWrite(R, ctx, d, now) {
   const content = setDraftFm(raw, old, kind === LAYER.skill
     ? { name: skillName(d.target), description: quoteDesc(d.description || ''), source: d.quote || '' }
     : { source: d.quote || '', summary: d.summary || '' }, now);
-  const w = { target: d.target, kind, status: existed ? 'updated' : 'new', sha256: sha256(Buffer.from(content)), content };
+  const w = { target: d.target, kind, status: existed ? 'updated' : 'new', sha256: sha256(Buffer.from(content)), appliedAt: Date.now(), content };
   if (d.from) {
     let before = null;
     try { before = ctx.git('show', `${R.startCommit}:${d.from}`); } catch { /* from absent at run start: never removed */ }

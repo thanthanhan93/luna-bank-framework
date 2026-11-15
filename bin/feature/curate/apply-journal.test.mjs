@@ -84,7 +84,7 @@ test('apply --yes: numbers from --show refuse when the draft list changed since'
   assert.equal(runT(b, 'curate', 'apply', '--run', id, '--yes', '2', '--decline-reasons', '{"1":"no"}').status, 0);
   const aj = rj(join(d, 'apply.json'));
   assert.deepEqual(aj.applied.map(a => a.target), ['rules/p/three.md']);
-  assert.deepEqual(aj.declined, [{ target: 'rules/p/two.md', reason: 'no' }]);
+  assert.deepEqual(aj.declined.map(({ shownAt, appliedAt, ...x }) => x), [{ target: 'rules/p/two.md', reason: 'no' }]);
 });
 
 const movePre = (content = 'old body\n') => bb => { put(bb, 'rules/p/old.md', content); g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'old'); };
