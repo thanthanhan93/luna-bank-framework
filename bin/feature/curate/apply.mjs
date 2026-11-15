@@ -14,6 +14,7 @@ import { WRITES } from './schema.mjs';
 import { layerOf, skillName, setDraftFm } from './target.mjs';
 import { recordDecisions, LAYER } from '../../entity/ledger.mjs';
 import { runFiles } from '../../entity/run.mjs';
+import { appendFinding } from '../../entity/findings.mjs';
 
 const F = R => runFiles(R.dir);
 import { today } from '../../infra/time.mjs';
@@ -114,6 +115,7 @@ function reviewDrops(R, ctx) {
     const f = safePath(F(R).draftDir, d.target);
     if (f) rmSync(f, { force: true });
     console.log(`dropped ${d.target}: target-changed`);
+    appendFinding(R.dir, { step: 'apply', severity: 'dropped', message: `dropped ${d.target}: target-changed`, target: d.target });
   }
 }
 
@@ -164,6 +166,7 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
       if (src) rmSync(src, { force: true });
       writeReceipt(mf, readJson(mf).filter(x => x?.target !== e.target));
       console.log(`refused ${e.target}: ${reason}; units re-staged by a later run`);
+      appendFinding(R.dir, { step: 'apply', severity: 'dropped', message: `refused ${e.target}: ${reason}`, target: e.target });
       refused.push({ target: e.target, reason });
       continue;
     }

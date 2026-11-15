@@ -52,7 +52,7 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   for (const [step, file] of [['prep', 'batch-1.prompt.md'], ['extract', 'batch-1.json'], ['validate', 'claims-lesson.json'], ['inputs', 'index.txt'], ['write', 'manifest.json'], ['draft', 'drafts.json'], ['verify', 'summary.txt'], ['apply', 'apply.json'], ['commit', 'body.txt']]) {
     assert.ok(stepFiles[step]?.includes(file), `${step}/${file} in ${JSON.stringify(stepFiles)}`);
   }
-  assert.deepEqual(readdirSync(d).filter(f => !(f in stepFiles)).sort(), ['committed.txt', 'status.json', 'units.json'].filter(f => existsSync(join(d, f))), 'run level holds only units, status, committed');
+  assert.deepEqual(readdirSync(d).filter(f => !(f in stepFiles)).sort(), ['committed.txt', 'findings.jsonl', 'status.json', 'units.json'].filter(f => existsSync(join(d, f))), 'run level holds only units, status, committed, findings');
   const rows = () => readFileSync(ledgerFile, 'utf8').trim().split('\n').map(l => JSON.parse(l));
   let rs = rows();
   assert.equal(rs.length, 3);

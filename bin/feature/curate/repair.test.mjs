@@ -7,6 +7,7 @@ import { repair, cleanJson } from './repair.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
+import { readFindings } from '../../entity/findings.mjs';
 import { putIn } from '../../testkit.mjs';
 
 const run = (manifest, notes, drafts) => {
@@ -121,4 +122,11 @@ test('repair: a written staged note missing created: gets the run date; one that
   assert.deepEqual(quiet(() => repair(R)), ['repaired: added created: to staged note knowledge/global/a.md']);
   assert.equal(parse(readFileSync(join(runFiles(R.dir).stage, 'knowledge/global/a.md'), 'utf8')).fm.created, today());
   assert.equal(parse(readFileSync(join(runFiles(R.dir).stage, 'knowledge/global/b.md'), 'utf8')).fm.created, '2026-01-01');
+});
+
+test('findings: each repair action is one repaired line with its target', () => {
+  const R = run([{ target: 'global/a', status: 'new', claims: ['x:1:1', 'x:1:1'], summary: 's' }], ['global/a']);
+  quiet(() => repair(R));
+  assert.deepEqual(readFindings(R.dir).map(f => [f.severity, f.step, f.target, f.message]),
+    [['repaired', 'verify', 'global/a', 'repaired: removed repeated claim id x:1:1 in writer entry global/a']]);
 });

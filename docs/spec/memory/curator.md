@@ -117,7 +117,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 - **Input**: flags, run states, the lock.
 - **Accepts**: `drive` prints `run <id> ready` (exit 0) when a ready run exists (of the project; of any project when `--project` is absent), `run <id> running` for the project's running run, else probes the lock and starts a detached `curate --drive-run` child (output to `bg.log`) and prints `run <id> started` once a new open run appears within the start window (preflight worst case + 30 s) (`drive.mjs:79-123`).
   The child runs the driver in foreground mode with `manual: true`; `--all` runs every project with uncurated logs and no open run, one after another (`drive.mjs:147-161`).
-  `status` exits 0 ready or reviewed, 1 failed (prints `step`, `error`; with `--why` the `roles.jsonl` lines and raw output paths), 2 running, 3 unknown; `--wait` polls up to 540 s (`drive.mjs:185-207`).
+  `status` exits 0 ready or reviewed, 1 failed (prints `step`, `error`; with `--why` the `roles.jsonl` lines, the verify `error` lines of `findings.jsonl` and raw output paths), 2 running, 3 unknown; `--wait` polls up to 540 s (`drive.mjs:185-207`).
 - **Rejects and failures**:
 
 | Case | Check owner | What happens | State left and resume | Citation |
@@ -141,6 +141,16 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
   Preflight: one streamed call with `max_tokens: 16` per distinct role model alias, each within 30 s (`curate_preflight_ms`); skipped when URL or key is unset (`curate/preflight.mjs:14-36`).
   Success writes `status.json` `ready` with `counts {drafts, updates, newNotes}`, `costUsd`, `costUnknown`, `roleCosts`, and a ledger line (`driver.mjs:265-270`).
   Each step writes `status.json` `running` with `step` (plus `role`, `attempt` during a role call); each role call appends one `roles.jsonl` line (`driver.mjs:237,242-254`).
+  Every bad event of a run appends one line to the run's `findings.jsonl` (format owner `bin/entity/findings.mjs`: `SEVERITIES`, `appendFinding()`, `readFindings()`): `{at, step, role?, attempt?, severity, message, target?, src?}`, append-only, uncapped; `src` is `<log>:<line>`, `target` a note or draft target.
+  A ledger write failure never changes a run's result; recording an event never changes pass or fail.
+  Severities and their producer:
+  - `retry`: driver, each role re-ask (extractor after a bad output or after validate, writer or drafter after verify, any role after a timeout or stuck kill); message = the text appended to the prompt.
+  - `error`: `validate`, each `batch-<k>: ...` line it prints (`src` on a line-out-of-range or no-candidate line); `verify`, each writer or drafter error line (`role`, `target` when the line names one). Written on every call, re-validate and second verify included.
+  - `warn`: `verify`, each `warn:` line, on every call.
+  - `repaired`: `repair`, each `repaired: ...` action.
+  - `dropped`: `validate`, each claim written to `validate/drops.json`; `apply`, each entry written to `apply/dropped.json` or `apply/refused.json`.
+  - `timeout`: driver, each role call that timed out (`role`, `attempt`).
+  - `fail`: driver, the run's final failure (`step`, message = the status error).
   The lock is released at the end in both modes (`driver.mjs:274`).
 - **Rejects and failures**:
 
@@ -292,7 +302,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | drafter: `declined_before` not four strings `{summary, src, run, date}` | `verify` | drafter error | driver retry | `verify.mjs:312-319` |
 | driver: repair exits non-zero | driver | run fails at `verify` `repair failed: ...` | resume | `driver.mjs:161-162` |
 | driver: verify exits non-zero with no JSON result | driver | run fails at `verify`, no role retry | resume | `driver.mjs:163-165` |
-| driver: errors for a role, or its output error from step 9 | driver | `kind: verify` line in `roles.jsonl`; each such role re-runs once with its errors; repair and verify again | none | `driver.mjs:176-191` |
+| driver: errors for a role, or its output error from step 9 | driver | one `retry` line in `findings.jsonl` per such role; each re-runs once with its errors; repair and verify again | none | `driver.mjs:176-191` |
 | driver: a retry call fails other than by output | driver | run fails at `write` or `draft` | resume | `driver.mjs:188` |
 | driver: errors left after the second verify | driver | run fails at `verify` with the first 3 errors | resume | `driver.mjs:193-196` |
 

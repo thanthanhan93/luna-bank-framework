@@ -14,24 +14,25 @@ export const WRITES = ['new', 'updated'];
 // with logText, every curatable line of the unit log's extract sections must hold a candidate (curatableLines in sections.mjs); a candidate's `log`, when set, is the unit's log; has(rel): bank-relative file exists.
 // Extractor schema: {line, section, claim, label, scope, quote?}; label in fact|lesson; `target`/`match` rejected; other extra fields are ignored.
 // Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
-// Returns {errors: ['<log>: <problem>'], cands}.
+// Returns {errors: ['<log>: <problem>'], srcs, cands}; srcs[i] is `<log>:<line>` when errors[i] names a log line, else undefined.
 export function validateBatch(obj, unitsInfo, proj, has) {
-  const errors = [], cands = [], seen = new Map();
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: ['(batch): not a JSON object keyed by log file'], cands };
+  const errors = [], srcs = [], cands = [], seen = new Map();
+  const fail = (m, src) => { errors.push(m); srcs.push(src); };
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: ['(batch): not a JSON object keyed by log file'], srcs: [undefined], cands };
   const logs = new Set(unitsInfo.map(u => u.log));
-  for (const k of Object.keys(obj)) if (!logs.has(k)) errors.push(`${k}: key is not a unit of this batch`);
+  for (const k of Object.keys(obj)) if (!logs.has(k)) fail(`${k}: key is not a unit of this batch`);
   for (const u of unitsInfo) {
     const arr = obj[u.log];
-    if (!Array.isArray(arr)) { errors.push(`${u.log}: no key or candidate list is not an array`); continue; }
+    if (!Array.isArray(arr)) { fail(`${u.log}: no key or candidate list is not an array`); continue; }
     arr.forEach((c, i) => {
-      const bad = m => errors.push(`${u.log}: #${i + 1}: ${m}`);
+      const bad = (m, src) => fail(`${u.log}: #${i + 1}: ${m}`, src);
       if (!c || typeof c !== 'object') return bad('not an object');
       if (!LABELS.includes(c.label)) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
       if (typeof c.section !== 'string' || !c.section.trim()) bad('empty or non-string section');
       if (c.quote != null && typeof c.quote !== 'string') bad('quote must be a string');
       if (c.log != null && c.log !== u.log) return bad(`log '${c.log}' is not this unit's log`);
       const lineOk = Number.isInteger(c.line) && c.line >= 1 && c.line <= u.lines;
-      if (!lineOk) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${u.lines}`);
+      if (!lineOk) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${u.lines}`, Number.isInteger(c.line) ? `${u.log}:${c.line}` : undefined);
       if (typeof c.claim !== 'string' || !c.claim.trim()) bad('empty claim');
       for (const key of ['target', 'match']) if (key in c) bad(`'${key}' is not allowed`);
       let out = { ...c, log: u.log };
@@ -48,9 +49,9 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       if (lineOk) { const key = `${u.log}:${c.line}`, n = (seen.get(key) || 0) + 1; seen.set(key, n); out.id = `${key}:${n}`; }
       cands.push(out);
     });
-    if (typeof u.logText === 'string') for (const l of curatableLines(u.logText, EXTRACT_SECTIONS)) if (!seen.has(`${u.log}:${l}`)) errors.push(`${u.log}: line ${l} of ${u.log} has no candidate`);
+    if (typeof u.logText === 'string') for (const l of curatableLines(u.logText, EXTRACT_SECTIONS)) if (!seen.has(`${u.log}:${l}`)) fail(`${u.log}: line ${l} of ${u.log} has no candidate`, `${u.log}:${l}`);
   }
-  return { errors, cands };
+  return { errors, srcs, cands };
 }
 
 // Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (over 80 chars only warns at verify), reason?: 'in-repo'|'dup-note'|'thin'|'pointer'|'unstable'|'procedure'|'user-ordered', ungrepped?: boolean, note?: string, skipped_before?: {date: 'YYYY-MM-DD', reason: string} (R5)}. Returns problems ([] = ok).
