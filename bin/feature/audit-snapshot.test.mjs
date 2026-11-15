@@ -121,3 +121,12 @@ test('audit snapshot: a new-layout run reads step-folder files and counts findin
   assert.equal(flat.drafts, 1);
   assert.equal(flat.findings, null);
 });
+
+test('audit snapshot: a new-layout run with no findings file has zero findings, not null', () => {
+  const b = mkBank();
+  const NEW = '20261115-111111-p';
+  put(b, join(runDir(b, NEW), 'draft', 'drafts.json'), []);
+  put(b, join(runDir(b, NEW), 'committed.txt'), 'abc\n');
+  assert.equal(snap(b).status, 0);
+  assert.deepEqual(rows(b, 'curate-run').find(x => x.run === NEW).findings, { bySeverity: {}, byClass: {} });
+});
