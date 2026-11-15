@@ -39,6 +39,7 @@ Failures shared by every step:
 | `config/defaults.json` (any CLI) | missing or unparsable when `bin/bank.mjs` starts | stderr message, exit 1 | `bin/bank.mjs:7-11`; Claude Code doc (https://code.claude.com/docs/en/hooks, opened this run): "Non-blocking error: your hook exits with any other code, or fails in some other way, such as not starting or printing invalid JSON. The action goes ahead, except for hooks whose failure blocks the action" | Claude Code shows a non-blocking hook error and goes on; opencode and pi log and return `''` |
 | awaited call (opencode, pi) | spawn error, non-zero exit, timeout at the adapter deadline | stderr `bank: <message>`, result `''` | adapter (`oc:28`, `pi:113-128`) | fail open for that call; next event calls again |
 | detached spawn | spawn throws or emits `error` | stderr `bank: <name>: <message>` | adapter (`oc:55-58,83-86,91-94,188-193`, `pi:131-140`) | job not run this time; next trigger retries |
+| guard reply (opencode) | carries `systemMessage` (a guard failed open) | stderr `bank: guard: <message>` only; nothing goes into the session or to the model, since opencode has no user-only channel (owner, 2026-11-15) | adapter (`oc:63-64`) | fail open; the guard signals hold the record ([guards](guards.md) "Recorded CLI limits") |
 | hook stdout (Claude Code) | over 10,000 chars | Claude Code saves it to a file and passes a 2,000-char preview (hooks doc "JSON output") | `cap()` keeps each capped output under `OUT_MAX` 10,000 (`bin/infra/fs.mjs:29-34`) | text past the cap is cut with `[truncated to output cap]` |
 
 ### 1. Install
@@ -133,14 +134,14 @@ Failures shared by every step:
 - **Accepts**:
   - `skills-sync --hook` links each `skills/global/<name>` into the skills dir and, in a git checkout of a project with `skills/<project>/`, into `<checkout>/.claude/skills/` with a `info/exclude` line per name; it prints `created`, `relinked`, `conflict`, `removed` lines on stderr and, when the checkout holds a project link, `{"hookSpecificOutput":{"hookEventName":"SessionStart","reloadSkills":true}}` on stdout (`bin/cmd/skills-sync.mjs:10-19`, `bin/feature/skills-sync.mjs:14-78`).
     `reloadSkills` makes Claude Code re-scan skills after the SessionStart hooks (hooks doc "SessionStart" output).
-  - `log-sweep --bg` re-spawns itself detached and returns at once; the sweep replays idle Claude Code and pi sessions whose end hook never ran through the stub writer as an end event (`bin/cmd/log-sweep.mjs:10-19`, `bin/feature/log-sweep.mjs:88-116`).
+  - `log-sweep --bg` re-spawns itself detached and returns at once; the sweep replays idle Claude Code, pi and opencode sessions whose end hook never ran through the stub writer as an end event (`bin/cmd/log-sweep.mjs:10-19`, `bin/feature/log-sweep.mjs:88-116`).
   - The sweep picks a session when all hold (`bin/feature/log-sweep.mjs:16-19,98-103`):
     - Its transcript has been idle longer than `windows.transcript_fresh_ms` (2 h; the file mtime serves only this gate).
     - It is not in the seen ledger `.cache/sweep-seen` at its current mtime.
     - It has no stub yet, or its stub's `closed:` plus 5 s (`CLOSED_TOLERANCE`, `bin/entity/log-list.mjs:15`) is before the last transcript record timestamp, so a resumed session is reopened.
     - Its transcript changed within `windows.sweep_days` (7); at most `windows.sweep_cap_sessions` (20) per run, oldest first.
     - A session that yields no record goes into the seen ledger by mtime (`log-sweep.mjs:104-112`).
-    - The sources are fixed to Claude Code and pi (`log-sweep.mjs:91`).
+    - The sources are Claude Code, pi and opencode (`log-sweep.mjs:92`); opencode sessions are the top-level rows of opencode's SQLite `session_v2` table (written by 2.2.6) and the legacy `session` table (older versions), deduped by id, a missing table read as empty (`paths.opencode_db`, env `BANK_OPENCODE_DB`, default `$XDG_DATA_HOME/opencode/opencode.db`), read by `bin/source/opencode.mjs` `list()`.
   - `curate-bg --quiet` is specified in [curator](curator.md) step 1.
   - `backlog sync --bg` is specified in [README](README.md).
 
@@ -151,7 +152,6 @@ Failures shared by every step:
 | any error in a scope | exception | swallowed; exit 0 | `skills-sync.mjs:35-37,76` | that scope is skipped this session |
 | sweep lock | held, younger than `timeouts.sweep_lock_stale_ms` (600 s) | sweep exits without writing | `log-sweep.mjs:75-86` | next session start sweeps |
 | sweep error | exception | stderr `bank: log-sweep:`, exit 0 | `bin/cmd/log-sweep.mjs:18` | next session start sweeps |
-| opencode sessions | no `list()` in `bin/source/opencode.mjs` | never swept | source module | an opencode session without end stays unclosed (Open AD2) |
 | opencode lookup failed | session dir unknown | `backlog sync` and `curate-bg` not spawned this call | `oc:82,88` | spawned on the first later call whose lookup succeeds; `curate-bg` at most once per session id (`oc:62,88-89`) |
 
 ### 4. Subagent start
@@ -231,7 +231,7 @@ Failures shared by every step:
 | opencode | `tool.hook('execute.after')` | `guard run after-tool --cli opencode`; context pushed as `{type:'text'}` to `e.result.content` (`oc:160-171`) |
 | pi | `tool_result` | `guard run after-tool --cli pi` with `tool_response`; context or block reason appended as one text block (`pi:261-273`) |
 
-- **Input**: step 6 payload; pi adds `tool_response` (`pi:268`); opencode sends none (Open AD4).
+- **Input**: step 6 payload; pi adds `tool_response` (`pi:268`); opencode sends the text parts of the tool result joined by newlines (`oc:169`).
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
@@ -290,7 +290,7 @@ Failures shared by every step:
 | CLI | Event | What runs |
 |---|---|---|
 | Claude Code | `SessionEnd` (any `reason`: `clear`, `resume`, `logout`, `prompt_input_exit`, `other`; hooks doc matcher table) | `log-stub; sync --bg` in one command, timeout 10 s (`hooks.json:60-69`) |
-| opencode | none: no session end hook is wired | detached `log-stub` with `opencode session.execution.succeeded` at every turn end, main session only (`oc:183-194,215`); no `sync` |
+| opencode | `location.shutdown` (no session id; fires when the process exits, `opencode session export` still works there: probed 2026-11-14 on 2.2.6) | one detached child runs `log-stub` with `opencode SessionEnd` for each main session that ended a turn in this process, each bounded by the adapter budget (`BANK_ADAPTER_TIMEOUT_MS`), then `sync --bg`, so the commit holds the closed stub (`oc:187-228`); every turn end also runs `log-stub` with `opencode session.execution.succeeded` |
 | pi | `session_shutdown` (reason `quit`, `reload`, `new`, `resume`, `fork`; pi `types.d.ts:636-639`: the doc comment names "quit, reload, or session replacement"; `new`, `resume` and `fork` replace the session, `reload` does not) | detached `log-stub` with `pi SessionEnd`, then detached `sync --bg`, spawned in that order, main session with a session file only (`pi:211-217`) |
 
 - **Input**: `{session_id, cwd, hook_event_name}` plus `transcript_path` (Claude Code; pi from `ctx.sessionManager.getSessionFile()`, pi `session-manager.d.ts:247`).
@@ -301,7 +301,7 @@ Failures shared by every step:
     A log the session only matched by heading is stamped at the end event only; a closed log keeps its mtime when stamped (`log-stub.mjs:222-236`).
     A run that would change nothing leaves the file and its mtime untouched.
   - On an end event it sets `closed: <last record timestamp>` on the stub and on every log the session wrote with Write or Edit, and writes `signals:` at one or more tool errors (`log-stub.mjs:226,233,243`).
-  - opencode writes `signals:` on every run (`bin/source/opencode.mjs:39`, read at `log-stub.mjs:233`); its stubs and logs are closed only by `/log final` through `bank log-close <file>`.
+  - opencode writes `signals:` on every run (`bin/source/opencode.mjs:39`, read at `log-stub.mjs:233`).
   - `sync --bg` re-spawns `sync` detached and returns after 50 ms (`bin/cmd/sync.mjs:11-17`); what `sync` commits and pushes is specified in [README](README.md) "Who writes what".
 
 | Input | Rejects/failure | How | Check owner | On failure |
@@ -319,7 +319,7 @@ Failures shared by every step:
 | Claude Code hook | over 10 s | host cancels the command | `hooks.json:66` | `sync --bg` may not start; the next session end syncs |
 | pi session file | absent | no stub, no sync | `pi:213` | none |
 | pi process | SIGKILL | `session_shutdown` never runs | host (ADR 0038) | the sweep closes it later |
-| opencode | no end event | stub never closed by the adapter; no sync | adapter | `/log final` closes; another CLI's sync commits the bank (Open AD1) |
+| opencode process | killed | `location.shutdown` never runs | host | the sweep closes it later (step 3) |
 
 ## Parity
 
@@ -341,9 +341,9 @@ One row per bank command a hook or adapter calls; cells start with `done:`, `gap
 | `git-guard` | done: PreToolUse (Bash) | done: tool.hook('execute.before') | done: tool_call |
 | `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) | done: input, tool_call, tool_result, session_before_compact (subagent-start unrouted) |
 | `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction | done: session_shutdown, session_before_compact, session_compact |
-| `log-sweep` | done: SessionStart | done: setup (sweeps Claude/pi only) | done: session_start |
+| `log-sweep` | done: SessionStart | done: setup | done: session_start |
 | `skills-sync` | done: SessionStart | done: context hook | n/a: pi serves skills via resources_discover |
-| `sync` | done: SessionEnd | gap: opencode does not sync | done: session_shutdown |
+| `sync` | done: SessionEnd | done: location.shutdown | done: session_shutdown |
 
 ## Invariants
 
@@ -401,10 +401,7 @@ CLI facts this spec relies on:
 
 One line each: where, what the code does, what was intended, which `docs/goals.md` "bank-memory" line it works against.
 
-- AD1 `adapters/opencode/bank.js:183-199,215`, `bin/feature/log-stub.mjs:28`: opencode has no end event wired, so its stubs and logs never get `closed:` from the adapter and the bank is never synced from opencode; intent: opencode wires `location.shutdown` as its end event, sending an end event to `log-stub` and then `sync --bg`, after a live probe confirms it fires and that `opencode session export` still works there (owner, U1) (Every platform).
-- AD2 `bin/source/opencode.mjs:1-40`, `bin/feature/log-sweep.mjs:91`: the opencode source has no `list()` and the sweep's sources are hardcoded to Claude Code and pi, so `log-sweep` never records an opencode session; intent: a session whose end never ran is recorded on every CLI (Every platform).
 - AD3 `bin/feature/context-check.mjs:42`, `adapters/opencode/bank.js:211`, `adapters/pi/bank.ts:198-199`: the 10-turn log nudge runs only on `UserPromptSubmit`, so opencode (`opencode`) and pi (`pi`, called only above the token threshold) never get it; intent: the nudge holds on all three CLIs (Every platform).
-- AD4 `adapters/opencode/bank.js:167`: the opencode after-tool payload has no `tool_response`, while Claude Code and pi (`adapters/pi/bank.ts:268`) send it; no guard reads it yet (the match keys read `file_path`, `path`, `notebook_path`, `command`, `content`, `new_string`, `edits` and `prompt`, `bin/entity/guard-match.mjs:11,15,20`), so the payload differs without effect today; intent: one payload shape on every CLI so a future guard on the response behaves the same (Every platform).
 - AD5 `adapters/pi/bank.ts:159,223-229`: pi keeps the cached main inject across compaction, while Claude Code re-runs it at `compact` (`hooks/hooks.json:5,22`) and opencode drops its cache (`adapters/opencode/bank.js:197`); the claimed item and backlog stay as of session start; intent: compaction refreshes the main inject on every CLI (Every platform).
 - AD6 `adapters/pi/bank.ts:194-198`: the pi adapter compares tokens to `context.warn_tokens` itself before calling `context-check`, a second owner of that rule outside `bin/` (`rules/HOOK_STANDARDS.md` rule 1), which is also why AD3 cannot reach pi; intent: the bank command alone decides (Every platform).
 - AD7 `bin/feature/context.mjs:236`: with no bank, `context rules` prints the `NO_BANK` terminal notice on stdout, which Claude Code adds to the model context, while opencode and pi filter it (`adapters/opencode/bank.js:25,101`, `adapters/pi/bank.ts:180`); intent: no bank text reaches the model when there is no bank (Lean context, Every platform).
@@ -430,7 +427,7 @@ No doc or source opened this run settles these; each needs a live probe before i
 
 - U1. How should opencode sessions sync the bank and close their stubs: settled by the owner on 2026-11-14: wire opencode `location.shutdown` as the end event, sending an end event to `log-stub` and then `sync --bg`, after a live probe confirms it fires and the export works there.
   Not `session.deleted`: its export fails (`oc:181-182`) and would leave a pointer-only stub.
-  Changes: AD1 intent updated; the probe comes first.
+  Changes: none; the probe comes first.
 - U2. Main inject ceiling: settled with bank core Undecided 2 ([README](README.md) Undecided 2).
 - U3. Stub content format: settled by the owner on 2026-11-14: the format lives in [README](README.md) "File formats".
   Changes: new item AD12; the Stub row in README File formats holds fields, excerpts, files sections and signals, and Terms and step 10 here point to it.

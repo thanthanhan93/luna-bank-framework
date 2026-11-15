@@ -49,6 +49,7 @@ const KEYS = {
   'paths.git_hooks_dir': ['BANK_GIT_HOOKS_DIR', ''],
   'paths.dump_events_dir': ['BANK_DUMP_EVENTS', ''],
   'paths.claude_config_dir': ['CLAUDE_CONFIG_DIR', ''],
+  'paths.opencode_db': ['BANK_OPENCODE_DB', ''],
   'paths.trash_dir': ['BANK_TRASH', ''],
   'paths.router_haiku_model': ['ANTHROPIC_DEFAULT_HAIKU_MODEL', 'role-fast'],
   'paths.router_sonnet_model': ['ANTHROPIC_DEFAULT_SONNET_MODEL', 'role-strong[1m]'],

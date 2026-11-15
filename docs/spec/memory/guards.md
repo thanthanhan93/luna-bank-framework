@@ -59,6 +59,8 @@ Where a block reason lands is a CLI limit, not a parity gap.
 - after-tool inject skips failed calls on pi and opencode; opencode recognises failure on the shell tool only ([adapters](adapters.md)).
 - Claude Code auto-compact block is unverified; the smoke covers manual `/compact` only (`matrix.md:70-71`).
 - pi without a UI (`-p`) shows no failure notice; the signal still records the error (`adapters/pi/bank.ts:104`).
+- opencode shows no guard failure notice to the user, and nothing reaches the model: opencode has no user-only channel (the plugin API has no toast, plugin stderr reaches neither `opencode run` output nor the TUI, and a synthetic session message is read by the model; probed 2026-11-14 on 2.2.6).
+  The owner chose audit only (2026-11-15, PR #460): the adapter writes `systemMessage` to its stderr as one `bank: guard:` line, and the failure is recorded in the guard signals (`adapters/opencode/bank.js:63-64`).
 - Unverified: a Claude Code subagent's hook input carries its own `session_id`; `!` commands fire `PreToolUse`.
 
 ## Steps
@@ -159,6 +161,7 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
   A guard's first non-quiet error in a session adds `systemMessage` `guard <id>: <detail> (failed open; later errors are recorded only)` (`guard-dispatch.mjs:80`).
   The first dispatcher-level failure in a session (`timeout`, `crash`, `read-declarations`) adds `systemMessage` `guards failed open for this event: <failure> (later dispatcher errors are recorded only)` (`guard-dispatch.mjs:81`).
   "First" is a marker file `bank-guard-error-<sid>-<id>` (`-dispatcher` for dispatcher failures) in the OS temp dir; a notice is offered while its marker is absent and the marker is claimed only after the reply is written to stdout, so a reply never written keeps its notice (`guard-dispatch.mjs:81-85`, `bin/feature/guard-limits.mjs:11-14`, `bin/cmd/guard.mjs:28-29`).
+  The adapter delivers `systemMessage` to the user where the CLI has a user-only channel; on opencode and on pi without a UI it is not shown and the signal is the only record ("Recorded CLI limits").
   The reply is printed on stdout as one JSON line; exit is always 0 (`bin/cmd/guard.mjs:28-31`).
 - **Rejects and failures**:
 
@@ -259,7 +262,11 @@ Needs from adapters: one `guard run <moment> --cli <cli>` call per routed moment
 
 One line each: where, what the code does, what is intended, which "bank-memory" line it hurts.
 
-- GD7b `adapters/opencode/bank.js:128,153,168`: opencode prints `systemMessage` only to the plugin's stderr, where no probe shows it reaches the user; intent: a guard's first failure in a session reaches the user on every CLI (Followed, Every platform).
+- GD2 `bin/entity/guard-lint.mjs:47-52`, `bin/entity/guard-view.mjs:14`: nothing checks that an id is unique across scopes, and signals are keyed by id alone, so two same-id guards merge their counts; intent: one id namespace across scopes (Followed: counts cannot show which guard held).
+- GD3 `bin/feature/guard-dispatch.mjs:75`, `bin/feature/guard-check.mjs:78`, `protocol/guard.md:37`: code (`guard-dispatch.mjs:75`, `guard-check.mjs:78`) and `protocol/guard.md:37` disagree on the runtime check timeout; the code runs a check for 75% of the dispatch deadline (3000 ms) and applies `timeouts.guard_check_ms` (2000 ms, `BANK_GUARD_CHECK_TIMEOUT_MS`) to fixtures only, while the doc says that variable bounds a check; intent: the code is right (runtime check at 75% of the dispatch deadline); `protocol/guard.md:37` is corrected to say so and to name `BANK_GUARD_CHECK_TIMEOUT_MS` as the fixtures bound (owner, U4) (Followed: the documented bound is not the applied one).
+- GD4 `bin/feature/check.mjs:273`: fixtures run only for guards with `check.mjs`, so a match-only guard's regex is never tested against its fixtures; intent: every guard has a failing and a normal fixture that `bank check` runs (`protocol/guard.md:87`) (Followed: a wrong regex never fires, unnoticed).
+- GD5 `bin/feature/guard-check.mjs:107,117-119`: fixture file names and `env` value types are not checked, unlike `protocol/guard.md:88`; intent: the lint enforces both (Followed).
+- GD9 `bin/entity/guard.mjs:33`: a guard folder with no `GUARD.md` (a misnamed `guard.md` on a case-sensitive disk) is skipped silently by the dispatcher and by `bank check`; intent: `bank check` reports a guard folder it cannot read (Followed).
 
 
 ### Undecided
