@@ -43,6 +43,7 @@ const KEYS = {
   'windows.sweep_days': ['BANK_SWEEP_DAYS', 7],
   'windows.sweep_cap_sessions': ['BANK_SWEEP_CAP', 20],
   'windows.signal_days': ['BANK_SIGNAL_DAYS', 30],
+  'limits.grep_buffer_bytes': ['BANK_GREP_MAX_BUFFER_BYTES', 67108864],
   'paths.memory_bank': ['MEMORY_BANK', ''],
   'paths.ollama_host': ['OLLAMA_HOST', 'http://127.0.0.1:11434'],
   'paths.embed_model': ['BANK_EMBED_MODEL', 'bge-m3'],
@@ -58,7 +59,7 @@ const KEYS = {
 const flat = () => Object.entries(read()).flatMap(([g, ks]) => Object.entries(ks).map(([k, v]) => [`${g}.${k}`, v]));
 
 test('defaults.json: groups in order, every key with its env name and unchanged default', () => {
-  assert.deepEqual(Object.keys(read()), ['context', 'timeouts', 'windows', 'paths']);
+  assert.deepEqual(Object.keys(read()), ['context', 'timeouts', 'windows', 'limits', 'paths']);
   assert.deepEqual(Object.fromEntries(flat().map(([k, v]) => [k, [v.env, v.default]])), KEYS);
 });
 
@@ -66,7 +67,7 @@ test('defaults.json: numeric keys are positive integers with a unit suffix, stri
   for (const [key, v] of flat()) {
     if (typeof v.default === 'number') {
       assert.ok(Number.isInteger(v.default) && v.default > 0, `${key} default must be a positive integer`);
-      assert.ok(/_(ms|days|tokens|turns|sessions|cents)$/.test(key), `${key} must end with a unit suffix`);
+      assert.ok(/_(ms|days|tokens|turns|sessions|cents|bytes)$/.test(key), `${key} must end with a unit suffix`);
     } else {
       assert.equal(typeof v.default, 'string', `${key} default must be a number or string`);
     }

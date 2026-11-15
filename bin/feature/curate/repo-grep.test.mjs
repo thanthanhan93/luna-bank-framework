@@ -346,7 +346,7 @@ test('curate-repo-grep: a non-git repo path is not scanned (overview and stub cw
   assert.deepEqual(out.map(c => [c.id, c.ungrepped, c.grep]), [['f1', true, undefined], ['f2', true, undefined]]);
 });
 
-function grepRepo(files, claims) {
+function grepRepo(files, claims, env = {}) {
   const b = mkbank();
   const repo = tmp();
   g(repo, 'init', '-q');
@@ -357,7 +357,8 @@ function grepRepo(files, claims) {
   writeFileSync(join(b, 'knowledge', 'p', 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
   const rDir = makeRun(b);
   writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify(claims.map((claim, i) => ({ id: `f${i}`, line: i, section: 'Facts', claim, scope: 'p', log: 'l.md' }))));
-  assert.equal(runT(b, 'curate', 'grep', '--run', RUN_ID).status, 0);
+  const res = spawnSync('node', [SCRIPT, 'curate', 'grep', '--run', RUN_ID], { env: { ...process.env, MEMORY_BANK: b, ...env }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(res.status, 0, res.stderr);
   return JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
 }
 
@@ -374,4 +375,25 @@ test('curate-repo-grep: hits rank by keywords matched, so the line stating the f
   files['z.md'] = 'filler\nthe widget cache expires hourly\n';
   const [c] = grepRepo(files, ['widget cache expires hourly']);
   assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['z.md', 2]);
+});
+
+test('curate-repo-grep: rg output stays bounded when many files match on every line', () => {
+  const realRg = spawnSync('sh', ['-c', 'command -v rg'], { encoding: 'utf8' }).stdout.trim();
+  const shimDir = tmp();
+  const sizes = join(shimDir, 'sizes');
+  writeFileSync(join(shimDir, 'rg'), `#!/bin/sh\nout=$(mktemp)\n"${realRg}" "$@" > "$out"; s=$?\nwc -c < "$out" >> "${sizes}"\ncat "$out"; rm -f "$out"\nexit $s\n`, { mode: 0o755 });
+  const files = {};
+  for (let i = 0; i < 30; i++) files[`f${i}.md`] = 'widget value\n'.repeat(2000);
+  files['z.md'] = 'filler\nthe widget value cache expires hourly\n';
+  const claim = ['widget value cache expires hourly'];
+  const env = { PATH: `${shimDir}:${process.env.PATH}` };
+
+  const [c] = grepRepo(files, claim, env);
+  assert.equal(c.ungrepped, undefined);
+  assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['z.md', 2]);
+  const largest = Math.max(...readFileSync(sizes, 'utf8').trim().split('\n').map(Number));
+  assert.ok(largest < 512 * 1024, `one rg call wrote ${largest} bytes for node to buffer`);
+
+  const [capped] = grepRepo(files, claim, { ...env, BANK_GREP_MAX_BUFFER_BYTES: '1000' });
+  assert.equal(capped.ungrepped, true, 'output past BANK_GREP_MAX_BUFFER_BYTES reads as a failed grep');
 });

@@ -38,6 +38,9 @@
   "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" },
   "signal_days": { "default": 30, "env": "BANK_SIGNAL_DAYS" }
  },
+ "limits": {
+  "grep_buffer_bytes": { "default": 67108864, "env": "BANK_GREP_MAX_BUFFER_BYTES" }
+ },
  "paths": {
   "memory_bank": { "default": "", "env": "MEMORY_BANK" },
   "ollama_host": { "default": "http://127.0.0.1:11434", "env": "OLLAMA_HOST" },

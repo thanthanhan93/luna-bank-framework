@@ -11,6 +11,7 @@ import { readJson, writeJson } from '../../infra/util.mjs';
 
 export const NO_REPO_PATH = 'no-repo-path';
 const grepMs = () => cfg('timeouts.grep_ms');
+const grepBufferBytes = () => cfg('limits.grep_buffer_bytes');
 
 // Expand ~ in path
 function expandHome(p) {
@@ -138,11 +139,11 @@ function runRipgrep(repoPath, keywords) {
   // rg exits 0 on a match, 1 on none; a spawn error, timeout (signal) or exit 2 is a failed call
   const rgFailed = r => !!r.error || r.status === null || r.status > 1;
   let failed = false;
-  // output is bounded by the grep timeout, not a buffer size: a repo with minified files exceeds node's 1 MB default
-  const run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: grepMs(), maxBuffer: Infinity });
+  // node's 1 MB default buffer is too small for a repo with minified files; output past grep_buffer_bytes is a failed call
+  const run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: grepMs(), maxBuffer: grepBufferBytes() });
 
-  // one pass over every line holding any keyword; long lines are cut to a preview so a minified file stays small
-  const res = run('rg', ['--fixed-strings', '--line-number', '--max-columns', '300', '--max-columns-preview', ...keywords.flatMap(k => ['-e', k]), '--', repoPath]);
+  // one pass over the first 50 lines per file holding any keyword; long lines are cut to a preview so a minified file stays small
+  const res = run('rg', ['--fixed-strings', '--line-number', '--max-count', '50', '--max-columns', '300', '--max-columns-preview', ...keywords.flatMap(k => ['-e', k]), '--', repoPath]);
   if (rgFailed(res)) failed = true;
   if (!res.error && res.status === 0 && res.stdout) {
     for (const line of res.stdout.trim().split('\n')) {
