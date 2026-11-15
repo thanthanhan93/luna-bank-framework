@@ -549,11 +549,11 @@ test('backlog drop and done leave work/<p>/handoff/ untouched', () => {
   for (const f of ['feat-hd.md', 'b.md']) assert.equal(existsSync(join(bank, 'work/hd1/handoff', f)), true, f);
 });
 
-// Fake gh: prints $GH_PR for `pr`, else $GH_REPO; sleeps $GH_SLEEP seconds; exits $GH_RC.
+// Fake gh: prints $GH_PR for `pr`, else $GH_REPO; sleeps $GH_SLEEP seconds, then touches $GH_DONE; exits $GH_RC.
 const fakeGh = () => {
   const bin = join(tmp(), 'bin');
   mkdirSync(bin);
-  writeFileSync(join(bin, 'gh'), ['#!/bin/sh', '[ -n "$GH_SLEEP" ] && sleep "$GH_SLEEP"', 'if [ "$1" = pr ]; then printf "%s" "$GH_PR"; else printf "%s" "$GH_REPO"; fi', 'exit "${GH_RC:-0}"', ''].join('\n'));
+  writeFileSync(join(bin, 'gh'), ['#!/bin/sh', '[ -n "$GH_SLEEP" ] && sleep "$GH_SLEEP"', '[ -n "$GH_DONE" ] && : > "$GH_DONE"', 'if [ "$1" = pr ]; then printf "%s" "$GH_PR"; else printf "%s" "$GH_REPO"; fi', 'exit "${GH_RC:-0}"', ''].join('\n'));
   chmodSync(join(bin, 'gh'), 0o755);
   return bin;
 };
@@ -580,9 +580,12 @@ test('backlog sync: exit 0 and no output when gh fails; item stays', () => {
 });
 
 test('backlog sync --bg returns before a slow gh finishes', () => {
-  const s = syncSetup(), t0 = Date.now(), r = runEnv(s.env({ GH_SLEEP: '3' }), 'backlog', 'sync', '--bg', '--project', 'p');
+  // The gh sleep is the only margin: --bg must return while gh still runs. Raise BANK_TEST_SLOW_GH_S on a very slow host.
+  // The gh timeout outlives the sleep, so a sync that blocks on gh sees it finish and the marker exists.
+  const sleepS = process.env.BANK_TEST_SLOW_GH_S ?? '5', s = syncSetup(), done = join(tmp(), 'gh-done');
+  const r = runEnv(s.env({ GH_SLEEP: sleepS, GH_DONE: done, BANK_GH_TIMEOUT_MS: String(Number(sleepS) * 1000 + 30000) }), 'backlog', 'sync', '--bg', '--project', 'p');
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(Date.now() - t0 < 1500, `took ${Date.now() - t0} ms`);
+  assert.equal(existsSync(done), false, 'sync --bg waited for gh to finish');
 });
 
 test('backlog sync: no resolvable project exits 0 with one stderr line', () => {

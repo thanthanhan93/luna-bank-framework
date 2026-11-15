@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { readJson } from '../../infra/util.mjs';
 import { logOf } from '../../entity/log.mjs';
 import { LAYER, isDraftLayer } from '../../entity/ledger.mjs';
-import { linkOrCopy } from './publish.mjs';
+import { linkOrCopy, copyLeftovers } from './publish.mjs';
 
 const exists = p => { try { fs.lstatSync(p); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
 const sameFile = (a, b) => { try { const x = fs.statSync(a), y = fs.statSync(b); return x.dev === y.dev && x.ino === y.ino; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
@@ -211,6 +211,8 @@ export function archiveOne({ logDir, run, receiptPath, file, hooks = {} }) {
   let name = dest && sameFile(priv, join(archive, dest)) ? dest : null;
   for (let i = 0; !name; i++) {
     const cand = suffixed(file, i);
+    // A killed copy of an earlier attempt: priv still holds the bytes, so the partial copy goes.
+    for (const f of copyLeftovers(archive, cand)) fs.rmSync(join(archive, f), { force: true });
     try { linkOrCopy(priv, join(archive, cand), { resume: true }); name = cand; }
     catch (e) {
       if (e.code !== 'EEXIST') {

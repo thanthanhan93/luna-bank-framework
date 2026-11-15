@@ -11,6 +11,7 @@ import {
   archiveSourceFiles,
   strays,
 } from './archive.mjs';
+import { linkOrCopy } from './publish.mjs';
 import { LAYER } from '../../entity/ledger.mjs';
 
 const setup = () => {
@@ -455,3 +456,40 @@ for (const code of ['EPERM', 'EXDEV', 'ENOTSUP', 'EMLINK']) {
     assert.deepEqual(readReceipt(c.receiptPath), { 'a.md': 'a.md' });
   });
 }
+
+for (const code of ['EXDEV', 'EMLINK']) {
+  test(`linkOrCopy: copy mode (${code}) never overwrites a dest another process creates after the existence check`, () => {
+    const d = fs.mkdtempSync(join(os.tmpdir(), 'loc-'));
+    const src = join(d, '.src'), dest = join(d, 'dest.md');
+    fs.writeFileSync(src, 'OURS');
+    fs.writeFileSync(dest, 'THEIRS');
+    const realLink = fs.linkSync, realExists = fs.existsSync;
+    mock.method(fs, 'linkSync', (a, b) => { if (a === src) throw Object.assign(new Error(code), { code }); return realLink(a, b); });
+    mock.method(fs, 'existsSync', p => p === dest ? false : realExists(p)); // dest appears right after each check
+    try { assert.throws(() => linkOrCopy(src, dest), { code: 'EEXIST' }); } finally { mock.restoreAll(); }
+    assert.equal(fs.readFileSync(dest, 'utf8'), 'THEIRS');
+    assert.deepEqual(fs.readdirSync(d).sort(), ['.src', 'dest.md']);
+  });
+}
+
+test('archiveOne: no hard links, a kill mid-copy leaves a .moving copy that the rerun removes', () => {
+  const c = setup();
+  fs.writeFileSync(join(c.logDir, 'a.md'), 'ORIGINAL');
+  const realWrite = fs.writeFileSync, realRm = fs.rmSync;
+  const noLink = () => mock.method(fs, 'linkSync', () => { throw Object.assign(new Error('EPERM'), { code: 'EPERM' }); });
+  noLink();
+  mock.method(fs, 'writeFileSync', (f, data, ...rest) => {
+    if (Buffer.isBuffer(data) && data.toString() === 'ORIGINAL') { realWrite(f, data.subarray(0, 3), ...rest); throw CRASH; }
+    return realWrite(f, data, ...rest);
+  });
+  mock.method(fs, 'rmSync', () => {}); // a killed process runs no cleanup
+  try {
+    assert.throws(() => archiveOne({ ...c, file: 'a.md' }), e => e.cause === CRASH);
+    mock.restoreAll();
+    assert.equal(strays(c.logDir).length, 2, 'private name plus the partial copy');
+    noLink();
+    archiveOne({ ...c, file: 'a.md' });
+  } finally { mock.restoreAll(); fs.rmSync = realRm; }
+  assert.deepEqual(strays(c.logDir), []);
+  assert.deepEqual(contents(join(c.logDir, 'archive')), ['a.md=ORIGINAL']);
+});
