@@ -30,6 +30,7 @@ Tell the owner whether knowledge notes are worth keeping (write side) and whethe
 
 7. **Ranking.** Does `bank search` rank the right (gold) note first for real queries, per mode?
    Data: real queries from transcripts (`scripts/extract-searches.mjs`, filtered and spread by week with `scripts/sample-searches.mjs`); candidate gold notes per query from `scripts/pool.mjs`; ranks per mode (hybrid, `--fts-only`, `--sem-only`) from `scripts/run-queries.mjs`; recall@1, recall@5, MRR and precision@5 from `scripts/metrics.mjs`; split by query language.
+   The judged query file `queries.tsv` that `pool.mjs` and `run-queries.mjs` read has the header `query, kind, source, gold, extra, summary_ok, why` (tab-separated): `kind` is `search` (a real search), `missed` (a Read with no search before it), `vi-user` (a Vietnamese user turn) or `exclude` (not a knowledge need); `source` is `<transcript>.jsonl:<line>`; `gold` and `extra` list note paths under `knowledge/` separated by `;`, `-` for none, `INVALID:<path>` for an invalidated gold note, `<scope>/*` for any note of a scope; `summary_ok` is `y` or `n`.
 8. **Search when needed.** Do agents search before they read a note, or do they reach it another way?
    Data: `scripts/find-missed.mjs` lists main-session Reads of a live note with no `bank search` earlier in the session, with the user turn before it.
 9. **INDEX alone.** Does the INDEX shown at session start list the gold note as its own row?
@@ -37,7 +38,7 @@ Tell the owner whether knowledge notes are worth keeping (write side) and whethe
 10. **Miss side.** For each miss, is the cause on the write side (no note, a bad summary, an invalidated or wrong note) or the search side (the note exists and is good but ranks low)?
     Data: the misses of question 7 and 9, each judged against the gold note.
 11. **Reads.** Which notes are read, and how often?
-    Data: Read tool calls on knowledge note paths in transcripts (main sessions and subagents counted apart), and the bank items used section of stubs where it exists.
+    Data: Read tool calls on knowledge note paths in transcripts (main sessions and subagents counted apart), and the `files read:` lines of stubs where they exist.
 12. **Help.** Does a note help when read?
     Data: the note plus the transcript slice right after its Read, graded used, ignored, misled or irrelevant.
 

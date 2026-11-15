@@ -3,6 +3,7 @@
 // usage: node find-missed.mjs live-notes.txt N seed
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+if (!process.argv[2] || process.argv[2] === '--help') { console.error('usage: node find-missed.mjs live-notes.txt [N] [seed]'); process.exit(2); }
 const [liveFile, N = 12, seed = 7] = process.argv.slice(2);
 const live = new Set(readFileSync(liveFile, 'utf8').split('\n').filter(Boolean));
 const root = join(process.env.HOME, '.claude/projects'), KN = join(process.env.MEMORY_BANK || join(process.env.HOME, 'bank'), 'knowledge') + '/'; const skip = /private-tmp|bank-smoke|cache-curate/;

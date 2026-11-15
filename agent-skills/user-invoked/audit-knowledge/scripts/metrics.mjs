@@ -1,6 +1,7 @@
 // Metrics from results.tsv (+ miss_cause from queries.tsv). Prints markdown tables used in report.md.
 // usage: node metrics.mjs results.tsv queries.tsv
 import { readFileSync } from 'node:fs';
+if (!process.argv[3] || process.argv[2] === '--help') { console.error('usage: node metrics.mjs results.tsv queries.tsv'); process.exit(2); }
 const tsv = f => { const [h, ...r] = readFileSync(f, 'utf8').trim().split('\n').map(l => l.split('\t')); return r.map(x => Object.fromEntries(h.map((k, i) => [k, x[i] ?? '']))); };
 const res = tsv(process.argv[2]), qs = tsv(process.argv[3]);
 const modes = ['hybrid', 'fts', 'sem'], f3 = x => x.toFixed(2);

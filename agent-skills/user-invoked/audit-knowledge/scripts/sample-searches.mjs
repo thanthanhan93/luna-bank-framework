@@ -1,6 +1,7 @@
 // Filter extracted searches to real lookups and sample with a fixed seed, spread by week.
 // usage: node sample-searches.mjs raw.tsv N seed
 import { readFileSync } from 'node:fs';
+if (!process.argv[2] || process.argv[2] === '--help') { console.error('usage: node sample-searches.mjs raw.tsv [N] [seed]'); process.exit(2); }
 const [file, N = 30, seed = 42] = process.argv.slice(2);
 const rows = readFileSync(file, 'utf8').trim().split('\n').slice(1).map(l => l.split('\t'))
   .map(([project, session, line, date, command, query]) => ({ project, session, line, date, command, query }));

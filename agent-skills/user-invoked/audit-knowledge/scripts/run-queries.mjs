@@ -5,6 +5,7 @@ import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
+if (!process.argv[2] || process.argv[2] === '--help') { console.error('usage: node run-queries.mjs queries.tsv'); process.exit(2); }
 const CLI = fileURLToPath(new URL('../../../../bin/bank.mjs', import.meta.url));
 const rows = readFileSync(process.argv[2], 'utf8').trim().split('\n').slice(1).map(l => l.split('\t'))
   .map(([query, kind, source, gold, extra, summary_ok, why]) => ({ query, kind, source, gold, extra, summary_ok }));

@@ -1,5 +1,5 @@
 // Extract `bank search` Bash commands from main-session transcripts (not subagents/ dirs).
-// Output TSV: project, session, line, date, isSidechain, command, query
+// Output TSV: project, session, line, date, command, query
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 const root = join(process.env.HOME, '.claude/projects');

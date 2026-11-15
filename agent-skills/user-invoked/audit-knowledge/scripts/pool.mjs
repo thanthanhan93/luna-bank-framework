@@ -4,6 +4,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+if (!process.argv[2] || process.argv[2] === '--help') { console.error('usage: node pool.mjs queries.tsv'); process.exit(2); }
 const BANK = process.env.MEMORY_BANK || join(process.env.HOME, 'bank'), CLI = fileURLToPath(new URL('../../../../bin/bank.mjs', import.meta.url));
 const notes = []; (function walk(d) { for (const f of readdirSync(d)) { const p = join(d, f); if (statSync(p).isDirectory()) walk(p); else if (f.endsWith('.md')) notes.push(p); } })(join(BANK, 'knowledge'));
 const text = new Map(notes.map(p => [p.slice(BANK.length + 1), readFileSync(p, 'utf8')]));
