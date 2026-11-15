@@ -1,7 +1,7 @@
-// opencode session source for the log stub: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/feature/log-stub.mjs
+// opencode session source for the log stub: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/feature/log-stub.mjs, bin/feature/log-sweep.mjs
 import { readFileSync, rmSync, openSync, closeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { cfg } from '../infra/config.mjs';
 
@@ -37,4 +37,27 @@ export function applies(h, sid) { return !h.transcript_path && String(sid).start
 
 export function read(h, sid) {
   return { records: opencodeRecords(sid)?.map((o, i) => ({ ...o, _l: i + 1 })) ?? null, id8: sid.slice(-8), pointer: `opencode session export ${sid}`, signalEveryRun: true };
+}
+
+export const SWEEP_EVENT = 'opencode sweep'; // hook_event_name the sweep replays through the log stub writer (no transcript_path + ses_ id, so applies() matches)
+export const idOf = sid => String(sid).slice(-8); // stub filename id of a session
+
+// opencode 2.2.6 writes sessions to `session_v2`; older versions wrote `session` (rows copied into session_v2 on upgrade). Either table may be absent.
+const SESSION_TABLES = ['session_v2', 'session'];
+
+// Top-level opencode sessions updated since sinceMs, newest first, read from opencode's own SQLite store (`opencode session list` covers the cwd project only).
+// node:sqlite is loaded here, not at import: log-stub imports this module on the adapter's spawn path. Never throws; a missing or unreadable store or table -> no rows from it.
+export function list(sinceMs, db = cfg('paths.opencode_db') || join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode', 'opencode.db')) {
+  const byId = new Map();
+  let h;
+  try {
+    h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
+    for (const t of SESSION_TABLES) {
+      let rows = [];
+      try { rows = h.prepare(`SELECT id, directory, time_updated FROM ${t} WHERE parent_id IS NULL AND time_updated >= ?`).all(sinceMs); } catch { /* table absent in this version */ }
+      for (const r of rows) if (!(byId.get(r.id)?.time_updated >= r.time_updated)) byId.set(r.id, r);
+    }
+  } catch { /* missing or unreadable store */ } finally { try { h?.close(); } catch { /* ignore */ } }
+  return [...byId.values()].sort((a, b) => b.time_updated - a.time_updated)
+    .map(r => ({ session_id: r.id, cwd: r.directory, mtimeMs: r.time_updated, lastRecordTs: r.time_updated }));
 }
