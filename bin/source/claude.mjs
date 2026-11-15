@@ -86,7 +86,7 @@ function chunkLines(f, from, size) {
   } catch { return []; } finally { if (fd !== undefined) try { closeSync(fd); } catch { /* ignore */ } }
 }
 
-// { requested, model } of session sid from its transcript: the first user record's timestamp and the first assistant model; '' when unknown. Reads the whole file (attachment records can fill the first 64 KB). Never throws.
+// { requested, model } of session sid from its transcript: the timestamp of the last human turn (`origin.kind` human; a transcript without origin fields: its first user record) and the first assistant model; '' when unknown. Reads the whole file (attachment records can fill the first 64 KB). Never throws.
 export function sessionFacts(sid, root = join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects')) {
   const none = { requested: '', model: '' };
   if (!sid || /[\\/]/.test(sid)) return none;
@@ -94,7 +94,9 @@ export function sessionFacts(sid, root = join(cfg('paths.claude_config_dir') || 
   const p = dirs.map(d => join(root, d, `${sid}.jsonl`)).find(existsSync);
   if (!p) return none;
   const head = jsonl(p);
-  return { requested: head.find(o => o.type === 'user' && typeof o.timestamp === 'string')?.timestamp || '', model: head.find(o => typeof o.message?.model === 'string')?.message.model || '' };
+  const users = head.filter(o => o.type === 'user' && typeof o.timestamp === 'string');
+  const human = users.findLast(o => o.origin?.kind === 'human') || (users.some(o => o.origin) ? null : users[0]);
+  return { requested: human?.timestamp || '', model: head.find(o => typeof o.message?.model === 'string')?.message.model || '' };
 }
 
 // Recent top-level transcripts under root (subagents/ skipped), newest first. Reads only the first and last 64 KB of each file; lastRecordTs = ms of the last line

@@ -36,7 +36,7 @@ export function syncBacklog(proj) {
       const merged = landing.filter(p => p.state === 'MERGED' && Date.parse(p.mergedAt) > linked).sort((x, y) => Date.parse(y.mergedAt) - Date.parse(x.mergedAt))[0];
       if (open) { cache[key] = { pr: open.number, prState: 'OPEN', base: open.baseRefName, at: now, ghOk: true }; continue; }
       if (merged) {
-        try { settleRuns(proj, id, merged.number, merged.headRefOid); } catch (e) { console.error(`bank: backlog sync: ${id}: run record: ${e.message}`); } // reported; the move still runs
+        try { settleRuns(proj, id, merged.number, merged.headRefOid, link.branch); } catch (e) { console.error(`bank: backlog sync: ${id}: run record: ${e.message}`); } // reported; the move still runs
         const date = merged.mergedAt.slice(0, 10);
         if (moveToDone(itemPath(proj, id), donePath(proj, id, today()))) {
           try { appendFileSync(donePath(proj, id, today()), `\n${doneLine(`PR ${merged.number} merged ${date}`, link.branch)}\n`); }

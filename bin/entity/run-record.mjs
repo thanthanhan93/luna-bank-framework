@@ -19,10 +19,10 @@ export const latestRun = (proj, branch) => runRecords(proj).filter(r => r.branch
 
 const save = (proj, r) => { writeJson(recPath(proj, r.run), r); return r; };
 
-// Starts a run for the branch, or returns its open run (a resumed session) with the new steps when given.
+// Starts a run for the branch, or returns its open run when the same session starts again, with the new steps when given. Another session's open run stays end-less.
 export function startRun(proj, { branch, item, kind, model, platform, session, requested, steps }, now = new Date()) {
   const open = latestRun(proj, branch);
-  if (open && !open.ended) return save(proj, steps.length ? { ...open, steps } : open);
+  if (open && !open.ended && (open.session || '') === (session || '')) return save(proj, steps.length ? { ...open, steps } : open);
   const base = `${runStamp(now)}-${item || branch.replace(/[^\w.-]+/g, '-')}`;
   let run = base;
   for (let n = 2; existsSync(recPath(proj, run)); n++) run = `${base}-${n}`;
@@ -44,10 +44,10 @@ export function endRun(proj, branch, { verifiedHead, head, pr }, now = new Date(
   return save(proj, { ...r, ended: now.toISOString(), verifiedHead, head, pr });
 }
 
-// Accepted on first delivery: the PR merged at the head delivered at `run end` (no commit after delivery). Sets only unsettled records of this item and PR.
-export function settleRuns(proj, item, pr, mergedHead) {
+// Accepted on first delivery: the PR merged at the head delivered at `run end` (no commit after delivery). Sets only unsettled records of this item and PR; a record whose `run end` could not read the PR (pr null) matches by the PR's head branch.
+export function settleRuns(proj, item, pr, mergedHead, branch) {
   for (const r of runRecords(proj)) {
-    if (r.item !== item || r.pr !== pr || r.accepted !== null || !r.head || !mergedHead) continue;
+    if (r.item !== item || !(r.pr === pr || (r.pr === null && r.branch === branch)) || r.accepted !== null || !r.head || !mergedHead) continue;
     save(proj, { ...r, accepted: r.head === mergedHead });
   }
 }

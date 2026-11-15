@@ -208,3 +208,30 @@ test('sync: a merged PR settles its run records: accepted when the merged head i
   const acc = id => JSON.parse(readFileSync(join(s.bank, 'work/p/runs', `${id}.json`), 'utf8')).accepted;
   assert.deepEqual([acc('r1'), acc('r2'), acc('r3')], [true, false, null]);
 });
+
+test('sync: settling skips settled records and an empty merged head; a pr-less record matches by branch', () => {
+  const s = setup();
+  const rec = (run, o) => ({ run, item: 'a', branch: 'feat-s', head: 'h1', pr: 7, accepted: null, events: [], steps: [], ...o });
+  put(s.bank, 'work/p/runs/r1.json', JSON.stringify(rec('r1', { accepted: false })));
+  put(s.bank, 'work/p/runs/r2.json', JSON.stringify(rec('r2', { pr: null })));
+  put(s.bank, 'work/p/runs/r3.json', JSON.stringify(rec('r3', { pr: null, branch: 'other' })));
+  sync(s, { GH_PR: JSON.stringify([{ ...pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z'), headRefOid: 'h1' }]) });
+  const acc = id => JSON.parse(readFileSync(join(s.bank, 'work/p/runs', `${id}.json`), 'utf8')).accepted;
+  assert.deepEqual([acc('r1'), acc('r2'), acc('r3')], [false, true, null]);
+  const t = setup();
+  put(t.bank, 'work/p/runs/r1.json', JSON.stringify(rec('r1')));
+  sync(t, { GH_PR: JSON.stringify([{ ...pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z'), headRefOid: '' }]) });
+  assert.equal(JSON.parse(readFileSync(join(t.bank, 'work/p/runs/r1.json'), 'utf8')).accepted, null);
+});
+
+test('sync: a failed run-record write is reported and the item still moves', () => {
+  const s = setup();
+  put(s.bank, 'work/p/runs/r1.json', JSON.stringify({ run: 'r1', item: 'a', branch: 'feat-s', head: 'h1', pr: 7, accepted: null }));
+  chmodSync(join(s.bank, 'work/p/runs'), 0o555);
+  try {
+    const r = syncRaw(s, { GH_PR: JSON.stringify([{ ...pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z'), headRefOid: 'h1' }]) });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /bank: backlog sync: a: run record: /);
+    assert.deepEqual(JSON.parse(r.stdout).lines, ['moved a: PR 7 merged 2026-11-05, 1 open Todo lines left']);
+  } finally { chmodSync(join(s.bank, 'work/p/runs'), 0o755); }
+});
