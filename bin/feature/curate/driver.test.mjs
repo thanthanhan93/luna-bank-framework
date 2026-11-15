@@ -432,6 +432,15 @@ test('driver: a drafter call killed as stuck after its output error is retried o
   assert.equal(w.status().state, 'ready');
 });
 
+test('driver: a drafter killed as stuck twice fails the run at draft with class timeout in status and ledger', async () => {
+  const stuck = { ok: false, code: null, error: 'stuck: 5 failed calls in a row: Read {}', stuck: true, costUnknown: true };
+  const w = world({ role: r => r === 'drafter' ? stuck : null });
+  assert.equal(await w.run(), 1);
+  const s = w.status();
+  assert.deepEqual([s.state, s.step, s.class], ['failed', 'draft', 'timeout']);
+  assert.deepEqual(readRunEnds(w.cacheDir).map(e => [e.state, e.step, e.class]), [['failed', 'draft', 'timeout']]);
+});
+
 // ---- resume ----
 const failedRun = (w, { roles = [], batch = true } = {}) => {
   mkdirSync(w.runDir, { recursive: true });
