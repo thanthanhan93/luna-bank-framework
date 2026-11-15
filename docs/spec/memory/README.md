@@ -404,13 +404,13 @@ One line each: where, what the code does, what was intended, which `docs/goals.m
 ### Undecided
 
 1. INDEX over 119 rows: settled by the owner on 2026-11-14: the current project's INDEX rows in full, global collapsed.
-   Changes: I1 intent updated; the collapse in `indexOutput` applies to the global scope only.
+   Changes: done; `indexOutput` folds global scopes first and keeps the current project's rows (`bin/feature/context.mjs:146-149`).
 2. Session-start ceiling: settled by the owner on 2026-11-14 (one decision with [adapters](adapters.md) Undecided U2): the ceiling counts the whole session-start load (glossary, protocol, works, rules, index, skills), stays a warning only, and its threshold is re-baselined first.
    Re-baseline means measuring the whole load on this bank and setting the threshold from that measure before the check counts the whole load, since 20,000 was set for rules, index and skills alone.
-   Changes: K1 intent updated; `check` already computes the whole-load figure as `session` (`bin/feature/check.mjs:221`) but warns on `total` (`:222`).
+   Changes: done; `check` sums the whole session-start load as `session` (`bin/feature/check.mjs:222`) and warns when it passes `CONTEXT_WARN` (`:223`).
 3. Rule over-budget procedure: settled by the owner on 2026-11-14: the `clean-rules` skill owns it, with a new "turn a rule into a mechanical check" finding next to merge and demote.
    Changes: new item S1.
 4. Agent offers curate: settled by the owner on 2026-11-14: the agent never offers to run curate; the notice reaches the user only.
-   Changes: new item N1.
+   Changes: done; `protocol/protocol.md:59` says only the user starts /curate and the agent never offers it.
 5. Global minimum project count: settled by the owner on 2026-11-14: no minimum project count for a global rule or note; unsure goes to the project scope.
    Changes: none; `protocol/protocol.md:16` already says "unsure → project" and sets no minimum.

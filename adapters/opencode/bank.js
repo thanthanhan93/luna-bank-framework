@@ -226,14 +226,15 @@ async function setup(ctx) {
     if (!sid) continue;
     dump('event.' + e.type, e);
     // Context guard: keep the last step's context size; check once per turn (like Claude's UserPromptSubmit), not per step.
-    // context.warn_tokens in bin/feature/context-check.mjs owns the threshold; the warning stays in the system prompt (stable, cache-friendly) until compaction.
+    // bin/feature/context-check.mjs owns the threshold and the turn nudge; each turn's reply replaces the system-prompt entry, so a nudge or warning lasts one turn.
     const tok = e.data?.tokens || e.properties?.tokens;
     if (e.type === 'session.step.ended' && tok) lastTokens.set(sid, (tok.input || 0) + (tok.cache?.read || 0) + (tok.cache?.write || 0));
     if (e.type !== 'session.execution.succeeded') continue;
-    if (lastTokens.has(sid) && !guards.has(sid) && !(await session(sid)).child) {
-      let res; try { res = JSON.parse(await bank(undefined, { hook_event_name: 'opencode', session_id: sid, tokens: lastTokens.get(sid) }, 'context-check')); } catch {}
+    const s = await session(sid);
+    if (!s.child) {
+      let res; try { res = JSON.parse(await bank(s.dir, { hook_event_name: 'opencode', session_id: sid, cwd: s.dir, tokens: lastTokens.get(sid) }, 'context-check')); } catch {}
       const extra = res?.hookSpecificOutput?.additionalContext;
-      if (extra) guards.set(sid, extra);
+      if (extra) guards.set(sid, extra); else guards.delete(sid);
     }
     await stub(sid, 'opencode ' + e.type);
   } })().catch(err => console.error('bank: events:', err.message));

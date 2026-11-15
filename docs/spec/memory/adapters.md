@@ -35,7 +35,7 @@ Failures shared by every step:
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| `config/defaults.json` (opencode, pi) | missing, unparsable, or no `adapter_ms` (pi: or no `warn_tokens`) | one `bank: config:` stderr line per process; every later call returns `''` and spawns nothing | adapter (`oc:13-23`, `pi:18-30`) | broken checkout; the session runs with no bank; fixed by repairing the checkout and restarting the CLI |
+| `config/defaults.json` (opencode, pi) | missing, unparsable, or no `adapter_ms` | one `bank: config:` stderr line per process; every later call returns `''` and spawns nothing | adapter (`oc:13-23`, `pi:18-28`) | broken checkout; the session runs with no bank; fixed by repairing the checkout and restarting the CLI |
 | `config/defaults.json` (any CLI) | missing or unparsable when `bin/bank.mjs` starts | stderr message, exit 1 | `bin/bank.mjs:7-11`; Claude Code doc (https://code.claude.com/docs/en/hooks, opened this run): "Non-blocking error: your hook exits with any other code, or fails in some other way, such as not starting or printing invalid JSON. The action goes ahead, except for hooks whose failure blocks the action" | Claude Code shows a non-blocking hook error and goes on; opencode and pi log and return `''` |
 | awaited call (opencode, pi) | spawn error, non-zero exit, timeout at the adapter deadline | stderr `bank: <message>`, result `''` | adapter (`oc:28`, `pi:113-128`) | fail open for that call; next event calls again |
 | detached spawn | spawn throws or emits `error` | stderr `bank: <name>: <message>` | adapter (`oc:55-58,83-86,91-94,188-193`, `pi:131-140`) | job not run this time; next trigger retries |
@@ -116,7 +116,7 @@ Failures shared by every step:
 | any error while building | exception | one line `bank: context <sub> failed: <msg>` on stdout, exit 0 | `context.mjs:247` | that line is injected in place of the block: the one case where fail open still adds text |
 | opencode session lookup | `session.get` throws or has no directory | stderr `bank: session dir:`; uses `ctx.location.directory` or `process.cwd()`, treats the session as main, does not cache | `oc:64-73,102` | the next `context` call looks up again and recomputes |
 | Claude Code session source `fork` | no `SessionStart` matcher lists it | no hook runs | `hooks.json:5,22,39` | the forked session gets no main inject and no background job (Open AD10) |
-| pi cache | none: computed on the first run, kept for the session | `session_start` clears it (`pi:163`) | adapter | a new session recomputes; compaction does not (Open AD5) |
+| pi cache | none: computed on the first run, kept for the session | `session_start` clears it (`pi:161`) | adapter | a new session recomputes; so does a main session after compaction (`session_compact` clears it, `pi:238-239`) |
 
 - **Not checked**: the total size of the main inject at load time; `bank check` warns only (Interfaces).
 
@@ -186,7 +186,7 @@ Failures shared by every step:
 | pi | `input`, source `interactive` or `rpc` only | `guard run prompt-submit --cli pi`; block notifies the user and returns `{action:'handled'}`, inject returns `transform` (`pi:247-258`; pi `types.d.ts:917,922`) |
 
 - **Input**: hook JSON with `session_id`, `cwd`, `prompt`; Claude Code adds `transcript_path`.
-- **Accepts**: `context-check` on `UserPromptSubmit` counts user turns per session and, every `context.turn_nudge_turns` (10) turns with no work log written since session start, adds a log nudge; it also warns when the context reaches `context.warn_tokens` (step 8) (`bin/feature/context-check.mjs:14-28,42-63`).
+- **Accepts**: `context-check` on `UserPromptSubmit` (Claude Code), at turn end (opencode: `session.execution.succeeded`; pi: `agent_settled`; hook name `opencode` or `pi`) counts user turns per session and, every `context.turn_nudge_turns` (10) turns with no work log written since session start, adds a log nudge; it also warns when the context reaches `context.warn_tokens` (step 8) (`bin/feature/context-check.mjs:15-29,43-64`).
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
@@ -245,23 +245,24 @@ Failures shared by every step:
 | CLI | Event | What runs |
 |---|---|---|
 | Claude Code | `UserPromptSubmit` and `Stop` | `context-check` reads the transcript tail (`hooks.json:114-142`) |
-| opencode | `session.step.ended`, then `session.execution.succeeded` | the first keeps tokens (input + cache read + cache write); the second runs `context-check` with `{tokens}` until a warning is stored, main session only (`oc:207-214`) |
-| pi | `agent_settled` | when `ctx.getContextUsage().tokens` reaches the threshold and no warning is stored, runs `context-check` with `{tokens}`, in a main or a child process (`pi:191-204`) |
+| opencode | `session.step.ended`, then `session.execution.succeeded` | the first keeps tokens (input + cache read + cache write); the second runs `context-check` with `{tokens}` at every turn end, main session only; the reply replaces the stored warning, an empty reply clears it (`oc:225-237`) |
+| pi | `agent_settled` | at every settle of a main session, runs `context-check` with `{cwd, tokens}` (`tokens` when pi reports it); the reply replaces the stored warning, an empty reply clears it (`pi:188-197`) |
 
 - **Input**: Claude Code: `transcript_path`, `session_id`, `stop_hook_active`; opencode and pi: `tokens`.
 - **Accepts**:
-  - Warns when tokens reach `context.warn_tokens` (185000, env `BANK_CTX_WARN_TOKENS`) with `Context <k>k tokens. Write bank log, then ask user to run /handoff and /clear.`, prefixed `context-check: ` on opencode (`context-check.mjs:45-50`).
+  - Warns when tokens reach `context.warn_tokens` (185000, env `BANK_CTX_WARN_TOKENS`) with `Context <k>k tokens. Write bank log, then ask user to run /handoff and /clear.`, prefixed `context-check: ` on opencode (`context-check.mjs:46-51`).
   - Claude Code reads the last main-chain assistant usage; a `compact_boundary` line ends the scan with its `postTokens`; usage older than the last PreCompact stamp is ignored (`context-check.mjs:53-63`).
   - On `Stop` it warns only inside a hook loop (`stop_hook_active`) and once per session (`context-check.mjs:44`).
-  - opencode and pi store the warning and add it to the system prompt on every later call until compaction (`oc:105-106,213`, `pi:171,183,203`).
+  - opencode and pi store the reply and add it to the system prompt on every later call until the next turn end replaces it or compaction clears it (`oc:105-106,237`, `pi:169,196`); the nudge therefore rides one turn, the token warning every turn while the context stays above the threshold.
+  - The pi call carries `cwd` (`process.cwd()`) and the opencode call the session directory, so the nudge finds the project's log directory.
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
 | hook JSON | not JSON; no tokens and no transcript or session | returns, no output | `context-check.mjs:31,44` | no warning this turn |
 | transcript | unreadable | exception caught, stderr `bank: context-check:`, exit 0 | `bin/cmd/context-check.mjs:7` | no warning this turn |
-| reply (opencode, pi) | not JSON | ignored | `oc:211`, `pi:201` | no warning; retried next turn |
-| opencode child | child session | not checked | `oc:210` | no warning |
-| pi child | child process (`--pstack-depth` >= 1) | the handler has no child check, so a child is checked and stores a warning | `pi:191-204`; compare `oc:210` (Open AD11) | the child's system prompt gets the main session's log-and-handoff warning |
+| reply (opencode, pi) | not JSON or empty | treated as no warning, the stored one is cleared | `oc:234-237`, `pi:194-196` | no warning this turn; the next turn end asks again |
+| opencode child | child session | not checked | `oc:234` | no warning |
+| pi child | child process (`--pstack-depth` >= 1) | not checked | `pi:189`; compare `oc:234` | no warning |
 | opencode `run --standalone` | tokens kept in server memory only | lost between processes | `oc:62` | no warning across separate runs |
 
 ### 9. Compact
@@ -269,29 +270,29 @@ Failures shared by every step:
 | CLI | Event | What runs |
 |---|---|---|
 | Claude Code | `PreCompact` | `log-stub` and `context-check` in one entry; `guard run pre-compact --cli claude` (timeout 5 s) (`hooks.json:71-93`); afterwards `SessionStart` matcher `compact` re-runs the main inject (step 2) |
-| opencode | `session.hook('compaction')` | clears the stored warning, tokens and cached main inject; detached `log-stub` with `opencode compaction`, main session only (`oc:195-199,183-194`) |
-| pi | `session_before_compact` and `session_compact` | each clears the stored warning and spawns detached `log-stub` with `pi compaction` (main session, session file known) (`pi:223-229`); `session_before_compact` then runs `guard run pre-compact --cli pi` and returns `{cancel:true}` on block unless `reason` is `overflow` (`pi:231-242`; pi `types.d.ts:607,1138`) |
+| opencode | `session.hook('compaction')` | clears the stored warning, tokens and cached main inject; detached `log-stub` with `opencode compaction`, main session only (`oc:198-201,185-197`) |
+| pi | `session_before_compact` and `session_compact` | each clears the stored warning and spawns detached `log-stub` with `pi compaction` (main session, session file known) (`pi:217-223`); `session_before_compact` then runs `guard run pre-compact --cli pi` and returns `{cancel:true}` on block unless `reason` is `overflow` (`pi:225-236`; pi `types.d.ts:607,1138`) |
 
 - **Input**: `{session_id, cwd, hook_event_name}` plus `transcript_path` (Claude Code, pi).
 - **Accepts**:
   - `log-stub` at compaction writes or rewrites the stub without `closed:` (not an end event) (`log-stub.mjs:220,237`).
   - `context-check` on `PreCompact` resets the once-per-session mark, stamps the compaction start and prints a plain-stdout note telling the summary to leave out the stale context warning (`context-check.mjs:41`); Claude Code uses `PreCompact` stdout as summary instructions (hooks doc "PreCompact").
-  - pi keeps the cached main inject across compaction (Open AD5).
+  - A main pi session drops its cached main inject at `session_compact`, so the next run re-runs the six commands; a child keeps its subagent inject (`pi:238-239`).
 - **Guard**: opencode pre-compact is not routed (`UNROUTED`, `bin/entity/guard.mjs:11`); limits in [guards](guards.md).
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
 | stub write | step 10 failure rows | as step 10 | `bin/feature/log-stub.mjs:34` | as step 10 |
-| pi session file | absent (ephemeral session) | no stub | `pi:227` | none |
-| pi handler error | exception | logged, returns `undefined` | `pi:241` | compaction goes on |
+| pi session file | absent (ephemeral session) | no stub | `pi:221` | none |
+| pi handler error | exception | logged, returns `undefined` | `pi:235` | compaction goes on |
 
 ### 10. Session end
 
 | CLI | Event | What runs |
 |---|---|---|
 | Claude Code | `SessionEnd` (any `reason`: `clear`, `resume`, `logout`, `prompt_input_exit`, `other`; hooks doc matcher table) | `log-stub; sync --bg` in one command, timeout 10 s (`hooks.json:60-69`) |
-| opencode | `location.shutdown` (no session id; fires when the process exits, `opencode session export` still works there: probed 2026-11-14 on 2.2.6) | one detached child runs `log-stub` with `opencode SessionEnd` for each main session that ended a turn in this process, each bounded by the adapter budget (`BANK_ADAPTER_TIMEOUT_MS`), then `sync --bg`, so the commit holds the closed stub (`oc:187-228`); every turn end also runs `log-stub` with `opencode session.execution.succeeded` |
-| pi | `session_shutdown` (reason `quit`, `reload`, `new`, `resume`, `fork`; pi `types.d.ts:636-639`: the doc comment names "quit, reload, or session replacement"; `new`, `resume` and `fork` replace the session, `reload` does not) | detached `log-stub` with `pi SessionEnd`, then detached `sync --bg`, spawned in that order, main session with a session file only (`pi:211-217`) |
+| opencode | `location.shutdown` (no session id; fires when the process exits, `opencode session export` still works there: probed 2026-11-14 on 2.2.6) | one detached child runs `log-stub` with `opencode SessionEnd` for each main session that ended a turn in this process, each bounded by the adapter budget (`BANK_ADAPTER_TIMEOUT_MS`), then `sync --bg`, so the commit holds the closed stub (`oc:204-224`); every turn end also runs `log-stub` with `opencode session.execution.succeeded` |
+| pi | `session_shutdown` (reason `quit`, `reload`, `new`, `resume`, `fork`; pi `types.d.ts:636-639`; `new`, `resume` and `fork` replace the session; `reload` restarts the runtime in the same session, probed on pi 1.4.0: same session id and file, `session_start` reason `reload` follows) | detached `log-stub` with `pi SessionEnd`, then detached `sync --bg`, spawned in that order, main session with a session file only, never on reason `reload` (`pi:205-211`) |
 
 - **Input**: `{session_id, cwd, hook_event_name}` plus `transcript_path` (Claude Code; pi from `ctx.sessionManager.getSessionFile()`, pi `session-manager.d.ts:247`).
 - **Accepts**:
@@ -317,7 +318,8 @@ Failures shared by every step:
 | any `log-stub` error | exception | stderr `bank: log-stub:`, exit 0 | `bin/cmd/log-stub.mjs:7` | no stub this run; the next run or the sweep writes it |
 | Claude Code process | killed | `SessionEnd` never runs | host | the sweep closes it later (step 3) |
 | Claude Code hook | over 10 s | host cancels the command | `hooks.json:66` | `sync --bg` may not start; the next session end syncs |
-| pi session file | absent | no stub, no sync | `pi:213` | none |
+| pi session file | absent | no stub, no sync | `pi:207` | none |
+| pi shutdown reason | `reload` | no stub, no sync: the session goes on | `pi:207` | none |
 | pi process | SIGKILL | `session_shutdown` never runs | host (ADR 0038) | the sweep closes it later |
 | opencode process | killed | `location.shutdown` never runs | host | the sweep closes it later (step 3) |
 
@@ -351,7 +353,7 @@ One row per bank command a hook or adapter calls; cells start with `done:`, `gap
 - Every adapter path fails open: no bank failure blocks a prompt, tool call, compaction or session end; only a guard or `git-guard` deny reply blocks.
 - No Claude Code hook sets `onFailure: "block"` (`hooks/hooks.json`).
 - Each check that can deny runs as its own Claude Code entry or its own parallel adapter call (`HOOK_STANDARDS.md` rule 5).
-- A main session gets the main inject once per session start (Claude Code: per `SessionStart` matcher), and again after compaction on Claude Code and opencode (`hooks.json:5,22`, `oc:197`); pi keeps its cache (Open AD5).
+- A main session gets the main inject once per session start (Claude Code: per `SessionStart` matcher), and again after compaction on every CLI (`hooks.json:5,22`, `oc:198-201`, `pi:238-239`).
   A child gets the subagent inject only.
 - A child session writes no stub and starts no `curate-bg` or `log-sweep` on opencode and pi; Claude Code folds subagent records into the parent's stub (`bin/source/claude.mjs:11-13`).
 - Detached jobs never delay the session: `log-sweep`, `backlog sync`, `curate-bg`, `sync` and opencode and pi `log-stub` are spawned detached and never awaited.
@@ -401,12 +403,7 @@ CLI facts this spec relies on:
 
 One line each: where, what the code does, what was intended, which `docs/goals.md` "bank-memory" line it works against.
 
-- AD3 `bin/feature/context-check.mjs:42`, `adapters/opencode/bank.js:211`, `adapters/pi/bank.ts:198-199`: the 10-turn log nudge runs only on `UserPromptSubmit`, so opencode (`opencode`) and pi (`pi`, called only above the token threshold) never get it; intent: the nudge holds on all three CLIs (Every platform).
-- AD5 `adapters/pi/bank.ts:159,223-229`: pi keeps the cached main inject across compaction, while Claude Code re-runs it at `compact` (`hooks/hooks.json:5,22`) and opencode drops its cache (`adapters/opencode/bank.js:197`); the claimed item and backlog stay as of session start; intent: compaction refreshes the main inject on every CLI (Every platform).
-- AD6 `adapters/pi/bank.ts:194-198`: the pi adapter compares tokens to `context.warn_tokens` itself before calling `context-check`, a second owner of that rule outside `bin/` (`rules/HOOK_STANDARDS.md` rule 1), which is also why AD3 cannot reach pi; intent: the bank command alone decides (Every platform).
-- AD9 `adapters/pi/bank.ts:211-217`, `types.d.ts:636-639`: a `reload` shutdown (the runtime restarts; `new`, `resume` and `fork` replace the session) is sent as `pi SessionEnd`, so if the session goes on it gets `closed:` early and runs `sync`; the next stub run or the sweep reopens it when a newer record exists (`bin/feature/log-stub.mjs:235-236`, `bin/feature/log-sweep.mjs:19`); intent: `closed:` marks a session that ended (Used, through curate freshness).
 - AD10 `hooks/hooks.json:5,22,39`: no `SessionStart` matcher lists the Claude Code `fork` source, which the hooks doc lists, so a forked session gets no main inject, no `skills-sync`, no `curate-bg` and no `log-sweep` until its next `startup`, `clear` or `compact`; intent: a forked session loads the bank like any main session (Every platform, Used).
-- AD11 `adapters/pi/bank.ts:191-204`, `adapters/opencode/bank.js:210`: the pi `agent_settled` handler has no child check, while opencode skips children, so a pi child stores a context warning meant for the main session and its system prompt gets it; intent: only a main session is warned (Lean context, Every platform).
 - AD12 `docs/spec/memory/README.md:56`, `bin/entity/stub.mjs:81-83,112-118`: the README Stub row lists the field names only, and `adapters.md` points to `bin/feature/log-stub.mjs` as the owner of the content (Terms, step 10), so no spec holds the format (the user excerpt count, the files caps, the signals rule); intent: the README File formats section holds the stub content format (fields, user excerpts, files sections, signals) and `adapters.md` cites it (owner, U3) (Used, Lean context).
 
 ### Undocumented
@@ -417,14 +414,13 @@ No doc or source opened this run settles these; each needs a live probe before i
 - Whether opencode 2.2.6 (installed) keeps the hook semantics probed on 2.0.26 and 2.1.0 (throw blocks in `execute.before`, `result.metadata.exit`, `ctx.event.subscribe()` as an async iterable).
 - Whether hooks in one Claude Code entry run in parallel (bank note `knowledge/global/claude-code-sessionstart-hooks-parallel.md` only).
 - Whether every pi child session carries `--pstack-depth` (a pstack convention, no pi doc).
-- Whether pi keeps the session id and the session file on `reload` (AD9).
 - What opencode shows the user when the `prompt` hook throws (guards.md records `UnexpectedStatus: 500`, source `docs/research/cli-effect-parity/matrix.md:38`, not opened this run), and whether a throw in `execute.before` stops the call (step 6 row).
 - Claude Code auto-compact: the smoke covers manual `/compact` only ([guards](guards.md) "Recorded CLI limits").
 
 ### Undecided
 
 - U1. How should opencode sessions sync the bank and close their stubs: settled by the owner on 2026-11-14: wire opencode `location.shutdown` as the end event, sending an end event to `log-stub` and then `sync --bg`, after a live probe confirms it fires and the export works there.
-  Not `session.deleted`: its export fails (`oc:181-182`) and would leave a pointer-only stub.
+  Not `session.deleted`: its export fails (`oc:183`) and would leave a pointer-only stub.
   Changes: none; the probe comes first.
 - U2. Main inject ceiling: settled with bank core Undecided 2 ([README](README.md) Undecided 2).
 - U3. Stub content format: settled by the owner on 2026-11-14: the format lives in [README](README.md) "File formats".
