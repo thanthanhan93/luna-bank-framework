@@ -520,7 +520,7 @@ const adapterCommands = (text, registered) => {
   for (const m of text.matchAll(re)) {
     const [, cmd, sub] = m;
     if (!registered.has(cmd)) continue;
-    if ((cmd === 'backlog' || cmd === 'context' || cmd === 'guard') && sub) out.add(`${cmd} ${sub}`);
+    if ((cmd === 'audit' || cmd === 'backlog' || cmd === 'context' || cmd === 'guard') && sub) out.add(`${cmd} ${sub}`);
     else if (cmd !== 'context') out.add(cmd);
   }
   return out;

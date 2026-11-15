@@ -338,7 +338,7 @@ One row per bank command a hook or adapter calls; cells start with `done:`, `gap
 | `context subagent` | done: SubagentStart | done: context hook (child or dispatched) | done: before_agent_start (pstack child) |
 | `context works` | done: SessionStart | done: context hook | done: before_agent_start |
 | `context-check` | done: UserPromptSubmit, Stop, PreCompact | done: session.step.ended / turn end | done: agent_settled |
-| `audit` | done: SessionStart (`audit snapshot --due --bg`) | done: context hook, main session only | done: session_start, main session only |
+| `audit snapshot` | done: SessionStart | done: context hook, main session only | done: session_start, main session only |
 | `curate-bg` | done: SessionStart | done: context hook | done: session_start |
 | `git-guard` | done: PreToolUse (Bash) | done: tool.hook('execute.before') | done: tool_call |
 | `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) | done: input, tool_call, tool_result, session_before_compact (subagent-start unrouted) |
