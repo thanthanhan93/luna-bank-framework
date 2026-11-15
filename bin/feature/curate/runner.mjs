@@ -1,6 +1,6 @@
 // Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools.
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv } from '../../infra/util.mjs';
@@ -40,7 +40,7 @@ const scope = (tool, p) => `${tool}(//${realOrSelf(p)}/**)`;
 export function runnerArgv({ role, runDir, bank, prompt }) {
   const r = ROLES[role];
   return ['-p', prompt, '--bare', '--setting-sources', '', '--agents', agentsJson(role), '--agent', r.agent,
-    '--model', r.model, '--output-format', 'json', '--max-budget-usd', String(r.budgetUsd),
+    '--model', r.model, '--output-format', 'stream-json', '--verbose', '--max-budget-usd', String(r.budgetUsd),
     '--permission-mode', 'dontAsk', '--tools', 'Read,Edit,Write', '--disallowedTools', 'Bash',
     '--allowedTools', scope('Read', bank),
     ...(role === 'drafter' ? [scope('Read', FRAMEWORK_SKILLS_DIR)] : []),
@@ -65,11 +65,16 @@ export function runnerEnv(env = process.env) {
   };
 }
 
-// stdout of `--output-format json` is an array of events; the entry with type 'result' carries the outcome.
+// The 'result' event of stdout: `--output-format stream-json` prints one event per line; a JSON array or a single object (`--output-format json`) is read too.
+const resultEntry = stdout => {
+  const s = String(stdout).trim();
+  try { const j = JSON.parse(s); return (Array.isArray(j) ? j.find(x => x?.type === 'result') : (j?.type === 'result' ? j : null)) ?? null; } catch {}
+  for (const l of s.split('\n').reverse()) { try { const e = JSON.parse(l); if (e?.type === 'result') return e; } catch {} }
+  return null;
+};
+
 export function parseResult(stdout) {
-  let j;
-  try { j = JSON.parse(stdout); } catch { return { ok: false, error: 'no result entry' }; }
-  const e = Array.isArray(j) ? j.find(x => x?.type === 'result') : (j?.type === 'result' ? j : null); // this claude version prints one object, the plan expects an array: take both
+  const e = resultEntry(stdout);
   if (!e) return { ok: false, error: 'no result entry' };
   const res = { ok: true };
   if (typeof e.total_cost_usd === 'number') res.costUsd = e.total_cost_usd;
@@ -83,20 +88,45 @@ export function parseResult(stdout) {
 }
 
 export function resultText(stdout) {
-  let j;
-  try { j = JSON.parse(stdout); } catch { return ''; }
-  const e = Array.isArray(j) ? j.find(x => x?.type === 'result') : (j?.type === 'result' ? j : null);
+  const e = resultEntry(stdout);
   return typeof e?.result === 'string' ? e.result : '';
 }
 
 const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
 
+// Stream watcher: feed() takes stdout chunks; returns the stuck message once `limit` tool calls in a row fail with the same tool and input (a model repeating a garbled Read path never recovers), else null.
+export function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
+  const uses = new Map();
+  let buf = '', last = null, n = 0;
+  return chunk => {
+    buf += chunk;
+    const lines = buf.split('\n');
+    buf = lines.pop();
+    for (const l of lines) {
+      let e; try { e = JSON.parse(l); } catch { continue; }
+      const content = Array.isArray(e?.message?.content) ? e.message.content : [];
+      for (const b of content) {
+        if (b?.type === 'tool_use') uses.set(b.id, `${b.name} ${JSON.stringify(b.input)}`);
+        if (b?.type !== 'tool_result') continue;
+        const key = b.is_error ? uses.get(b.tool_use_id) : null;
+        n = key && key === last ? n + 1 : (key ? 1 : 0);
+        last = key;
+        if (n >= limit) return `stuck: ${n} failed calls in a row: ${key.slice(0, 200)}`;
+      }
+    }
+    return null;
+  };
+}
+
 export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn }) {
   return new Promise(resolve => {
-    let out = '', err = '', timedOut = false, done = false, timer;
+    let out = '', err = '', timedOut = false, stuck = null, done = false, timer;
+    const watch = stuckWatch();
     const t0 = Date.now();
     const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch {} }; // raw stdout for debugging; a failure never changes the result
     const fin = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+    // the role creates files with Edit old_string "" (BARE_NOTE), which refuses an existing file: a fresh call must start without the earlier attempt's output
+    if (fresh && expectedOut) try { rmSync(expectedOut, { force: true }); } catch {}
     let c;
     try {
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
@@ -106,12 +136,18 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, timeo
       timedOut = true;
       try { process.kill(-c.pid, 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch {} }
     }, timeoutMs);
-    c.stdout.on('data', d => { out += d; });
+    c.stdout.on('data', d => {
+      out += d;
+      if (stuck || timedOut) return;
+      stuck = watch(String(d));
+      if (stuck) { clearTimeout(timer); try { process.kill(-c.pid, 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch {} } }
+    });
     c.stderr.on('data', d => { err = tail(err + d); });
     c.on('error', e => fin({ ok: false, code: null, error: e.message }));
     c.on('close', code => {
       save();
       if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true }); // SIGKILL: no source reports the spend, so it is unknown, not 0
+      if (stuck) return fin({ ok: false, code, error: stuck, stuck: true, costUnknown: true });
       const res = { ok: code === 0, code };
       const p = parseResult(out);
       // the stdout result entry holds the real reason (subtype); stderr carries only warnings
