@@ -1,6 +1,6 @@
 // `bank curate drive|status|--drive-run`: start the driver detached and poll its run state, so one Bash call never passes the 600000 ms cap. Cold module: loaded lazily from index.mjs.
 import { spawn } from 'node:child_process';
-import { openSync, closeSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { openSync, closeSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { project as cwdProject } from '../../infra/git.mjs';
@@ -8,7 +8,8 @@ import { dirs } from '../../infra/fs.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { takeLock, releaseLock, lockPid, lockToken } from '../../infra/lock.mjs';
 import { curateDir, BG_LOG_FILE } from '../../entity/cache.mjs';
-import { rolesLogFile } from '../../entity/run.mjs';
+import { runFiles, roleSaveFiles } from '../../entity/run.mjs';
+import { readFindings } from '../../entity/findings.mjs';
 import { logs } from '../../entity/log-list.mjs';
 import { STATES, openRuns, readyRuns, readStatus, runState, readRunEnds, costText } from '../../entity/run-state.mjs';
 import { takeReady } from './driver.mjs';
@@ -174,26 +175,22 @@ export async function driveRun(o, { driver, cacheDir = curateDir(BANK) } = {}) {
   return code;
 }
 
-// `status --why`: one line per role call and per failed verify from roles.jsonl, then the raw role stdout paths; a bad line is skipped.
+// `status --why`: one line per role call from roles.jsonl, the verify error lines from findings.jsonl, then the raw role stdout paths; a bad line is skipped.
 function printWhy(dir) {
   let lines = [];
-  try { lines = readFileSync(rolesLogFile(dir), 'utf8').split('\n').filter(Boolean); } catch {}
+  try { lines = readFileSync(runFiles(dir).roles, 'utf8').split('\n').filter(Boolean); } catch {}
   if (!lines.length) console.log('roles.jsonl: none');
   for (const raw of lines) {
     let l;
     try { l = JSON.parse(raw); } catch { continue; }
-    if (l.kind === 'verify') {
-      console.log(`verify#${l.attempt} failed`);
-      for (const e of l.errors || []) console.log(`  ${e}`);
-      continue;
-    }
     const cost = typeof l.costUsd === 'number' ? ` $${l.costUsd.toFixed(2)}` : l.costUnknown ? ' cost unknown' : '';
     const secs = typeof l.durationMs === 'number' ? ` ${Math.round(l.durationMs / 1000)}s` : '';
     console.log(`${l.role}#${l.attempt} step=${l.step} model=${l.model} effort=${l.effort ?? 'default'} ${l.ok ? 'ok' : `failed code=${l.code}`}${cost}${secs}${l.ok ? '' : ` error: ${l.error}`}`);
   }
-  let files = [];
-  try { files = readdirSync(dir).filter(f => /^role-.*\.json$/.test(f)).sort(); } catch {}
-  for (const f of files) console.log(`stdout ${join(dir, f)}`);
+  const verifyErrs = readFindings(dir).filter(f => f.step === 'verify' && f.severity === 'error');
+  if (verifyErrs.length) console.log('verify errors');
+  for (const f of verifyErrs) console.log(`  ${f.role}: ${f.message}`);
+  for (const f of roleSaveFiles(dir)) console.log(`stdout ${f}`);
 }
 
 // exit 0 ready (or reviewed), 1 failed, 2 running, 3 unknown run. --wait polls and returns after STATUS_WAIT_MAX_MS at most.

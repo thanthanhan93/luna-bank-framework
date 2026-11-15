@@ -40,3 +40,8 @@ test('itemOfRel / bankItemOf: layer/scope/name without extension; paths outside 
   assert.equal(L.bankItemOf('/b/rules/g/a.md', '/b'), 'rules/g/a');
   assert.equal(L.bankItemOf('/elsewhere/rules/g/a.md', '/b'), '');
 });
+
+test('bankFile: .md anywhere; any kind under work/<p>/docs/ and docs/; never a dotfile', () => {
+  for (const p of ['rules/global/r.md', 'work/p/docs/x/a-report.html', 'docs/p/a.json', 'work/p/docs/x/s.mjs.txt']) assert.ok(L.bankFile(p), p);
+  for (const p of ['knowledge/p/a.txt', 'work/p/log/x.json', 'work/p/docs/x/.DS_Store', 'docs/.git/x.md', 'work/p/runs/r.json']) assert.ok(!L.bankFile(p), p);
+});

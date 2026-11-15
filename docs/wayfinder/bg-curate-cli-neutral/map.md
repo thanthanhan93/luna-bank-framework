@@ -5,7 +5,7 @@ label: wayfinder:map
 
 ## Destination
 
-The proposal `work/luna-bank-framework/docs/2026-11-08-background-curate-cli-neutral-proposal.md` in the bank carries a settled answer for each of: runner, trigger, how ready runs wait and stack, lock scope, the review model, and what happens to PR 195.
+The proposal `docs/proposals/2026-11-08-background-curate-cli-neutral-proposal.md` in the bank carries a settled answer for each of: runner, trigger, how ready runs wait and stack, lock scope, the review model, and what happens to PR 195.
 The user gives a go or no-go on building it; nothing is built on this map.
 
 ## Notes
@@ -16,7 +16,7 @@ The user gives a go or no-go on building it; nothing is built on this map.
   - "cron quan trọng là có report run?"
   - "user ko duyệt 1 lần sau 4 5 curate chạy"
   - "script nối thẳng thì curate có các context của bank ko? rồi điều phối sao?"
-- Evidence and thinker decisions: the bank report `work/luna-bank-framework/docs/2026-11-08-background-curate-cli-neutral-report.md`. R1-R4 hold the evidence, and `## Decision` holds the picks.
+- Evidence and thinker decisions: the bank report `docs/reports/2026-11-08-background-curate-cli-neutral-report.md`. R1-R4 hold the evidence, and `## Decision` holds the picks.
 - Skills to consult: `grilling`, `domain-modeling`.
 - Tracker: local markdown in this folder, one file per ticket, with `blocked-by` and `priority` in frontmatter.
 - Item: background-curate-outside-the-main-session

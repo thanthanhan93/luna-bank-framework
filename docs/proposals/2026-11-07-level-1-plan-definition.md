@@ -16,18 +16,18 @@ The first real two-level run (guard engine v2, transcript `24e6b5fa`, 2026-11-06
 - The plan carried open questions and new design: the proposal handed the opencode `execute.after` probe to the plan, `agent_id` on Claude Code was unprobed, and the plan designed the cap table while the proposal still put the cap out of scope.
 - The slice-1 planner ran before level 1 passed review, and resume through the item's `Plan:` line did not reach `references/planning.md`.
 
-Rerun on the new skill text (2026-11-07, same agent and model, proposal `52fb3d6`, output `work/luna-bank-framework/docs/2026-11-07-guard-engine-v2-level-1-rerun-plan.md` in the bank):
+Rerun on the new skill text (2026-11-07, same agent and model, proposal `52fb3d6`, output `docs/reports/2026-11-07-guard-engine-v2-level-1-rerun-plan.md` in the bank):
 - The planner returned 8 open points instead of absorbing them; `path:line` references outside the proposal fell from 34 to 10 (into code files: 26 to 2), and every `Blocked by` named a reason.
 - It still cut 8 slices, two of 2 tasks and one of 3 with no cut reason (Docs 3 and Merge gate 2 together are 5), because the review blocked only an estimate over the limit.
 - It put the smoke bank in a "Smoke bank" seam owned by the Claude Code slice, so opencode and pi wait for Claude Code; with one PR the slices run one at a time in proposal order, so the edge costs nothing.
 - It took 20 minutes and 155K output tokens against 5 minutes and 38K for the old plan of the same size; tool calls ran 9 seconds of it.
 
-Second rerun on the slice-0 text (2026-11-07, sonnet at medium effort, same proposal, output `work/luna-bank-framework/docs/2026-11-07-guard-engine-v2-level-1-rerun2-plan.md` in the bank):
+Second rerun on the slice-0 text (2026-11-07, sonnet at medium effort, same proposal, output `docs/reports/2026-11-07-guard-engine-v2-level-1-rerun2-plan.md` in the bank):
 - Two facts became slice-0 probes, two design questions went to the proposal, and no seam was invented.
 - Its "Rules all slices follow" said each CLI slice builds its own smoke driver, but no CLI slice's true-after-merge line or `Estimate` held that work, so the live smoke ran first in the merge-gate slice, after the docs slice.
 - Both reruns wrote a rules section the level-1 template did not have, and the slice planner brief did not pass one on.
 
-Third rerun on the Rules text (same setup, output `work/luna-bank-framework/docs/2026-11-07-guard-engine-v2-level-1-rerun3-plan.md` in the bank): every CLI slice carries its own two-turn live smoke in its true-after-merge line and `Estimate`, and the Claude Code slice builds the shared smoke kit the later CLI slices reuse, in the proposal's CLI order.
+Third rerun on the Rules text (same setup, output `docs/reports/2026-11-07-guard-engine-v2-level-1-rerun3-plan.md` in the bank): every CLI slice carries its own two-turn live smoke in its true-after-merge line and `Estimate`, and the Claude Code slice builds the shared smoke kit the later CLI slices reuse, in the proposal's CLI order.
 
 ## Decisions
 

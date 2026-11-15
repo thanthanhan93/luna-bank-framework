@@ -4,7 +4,7 @@ import { existsSync, readdirSync, rmSync, appendFileSync, readFileSync, statSync
 import { join } from 'node:path';
 import { readJson, writeJson } from '../infra/util.mjs';
 import { LOCK_STALE_MS } from '../infra/lock.mjs';
-import { unitsFile, sourceFiles, RUN_RE } from './run.mjs';
+import { runFiles, sourceFiles, RUN_RE } from './run.mjs';
 import { RUNS_LOG_FILE } from './cache.mjs';
 
 export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
@@ -13,28 +13,31 @@ export const ERROR_MAX = 300;
 // One boundary for every `at`-based window: strictly younger than the window.
 const within = (at, windowMs, now) => now - at < windowMs;
 
-// Failure classes: infra (model, auth, budget, router, empty reply: a retry cannot help), timeout, content (a step or verify rejected the output).
+// Failure classes: infra (model, auth, budget, router, empty reply: a retry cannot help), timeout (killed: out of time, or stuck repeating a failing call), content (a step or verify rejected the output).
 export const FAIL_CLASSES = Object.freeze({ infra: 'infra', timeout: 'timeout', content: 'content' });
+const STUCK = 'stuck: ';
+// Error of a role call killed for repeating one failing tool call; owned here so failClass reads it as a kill, not a content failure.
+export const stuckError = (n, call) => `${STUCK}${n} failed calls in a row: ${call}`;
 const INFRA = /^preflight:|unrecognized_model|selected model|authenticate|invalid api key|error_max_budget|empty or malformed|ECONNREFUSED|fetch failed/i;
 export const failClass = error => {
   const s = String(error ?? '');
   if (INFRA.test(s)) return FAIL_CLASSES.infra;
-  return s === 'timeout' ? FAIL_CLASSES.timeout : FAIL_CLASSES.content;
+  return s === 'timeout' || s.startsWith(STUCK) ? FAIL_CLASSES.timeout : FAIL_CLASSES.content;
 };
 
 export function writeStatus(runDir, s) {
   const e = s.error == null ? {} : { error: String(s.error).slice(0, ERROR_MAX) };
   const c = s.state === STATES.failed && s.error != null ? { class: failClass(s.error) } : {};
-  writeJson(join(runDir, 'status.json'), { ...s, ...e, ...c, at: Date.now() });
+  writeJson(runFiles(runDir).status, { ...s, ...e, ...c, at: Date.now() });
 }
 
 export function readStatus(runDir) {
-  try { return readJson(join(runDir, 'status.json')); } catch { return null; }
+  try { return readJson(runFiles(runDir).status); } catch { return null; }
 }
 
 // True when status.json exists but does not parse to an object: the run's state is unknown, not absent (a manual run has no status.json).
 export function statusUnreadable(runDir) {
-  const f = join(runDir, 'status.json');
+  const f = runFiles(runDir).status;
   if (!existsSync(f)) return false;
   try { const v = readJson(f); return !v || typeof v !== 'object' || Array.isArray(v); } catch { return true; }
 }
@@ -43,7 +46,7 @@ export function statusUnreadable(runDir) {
 export function runState(runDir, now = Date.now()) {
   const s = readStatus(runDir);
   if (!s) return null;
-  if (existsSync(join(runDir, 'committed.txt'))) return STATES.reviewed;
+  if (existsSync(runFiles(runDir).committed)) return STATES.reviewed;
   if (s.state === STATES.running) return now - s.at > RUN_STALE_MS ? STATES.failed : STATES.running;
   if (s.state === STATES.ready) return STATES.ready;
   return s.state === STATES.failed ? STATES.failed : null;
@@ -57,7 +60,7 @@ export function openRuns(cacheDir, now = Date.now()) {
     const state = runState(dir, now);
     if (state !== STATES.running && state !== STATES.ready) continue;
     let u;
-    try { u = readJson(unitsFile(dir)); } catch { continue; }
+    try { u = readJson(runFiles(dir).units); } catch { continue; }
     out.push({ run, dir, project: u.project, state, manual: !!readStatus(dir)?.manual, files: sourceFiles(u) });
   }
   return out;

@@ -56,6 +56,7 @@
   - When a piece of work is finished (PR opened, PR merged, user approves), right after the user corrects a fact or settles a decision, after a bank-state change (backlog add/drop/done, any write, edit or delete under `knowledge/` or `rules/`), and at handoff. Later: update that log, never a second one.
   - Close: the session's log file is closed with `node "${BANK_BIN}" log-close <logfile>` only when the user says close, finish or end session ("đóng", "kết thúc", "end session"); never on a merge or `backlog done` alone, since a session can merge several PRs.
 - Change: never delete or move a log or stub, even on user order; say /curate handles logs.
+- Curate: only the user starts /curate; never offer to run it or start it yourself.
 
 ### Backlog item
 `backlog/`:
@@ -67,6 +68,6 @@
 
 ### Work doc
 `docs/`:
-- Read: with repo docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`; many hits → a subagent summarises with sources.
-- Write: every plan; any proposal, spec, report, design, eval or audit for a project whose repo forbids committed docs (overview `## Docs`).
+- Read: with repo docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/docs/<project>/" "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`; many hits → a subagent summarises with sources.
+- Write: item plans and output: `work/<p>/docs/<item-id>/`; no item: `work/<p>/docs/<date>-<log-slug>/`. A multi-item doc: their `Parent:` item's folder, else the `Plan:` owner's; others cite it. Durable docs (needed after the PR merges): repo `docs/`, or bank `docs/<p>/` when overview `## Docs` says the repo takes none.
 - Change: record a rename in `work/<project>/RENAMES.md`.

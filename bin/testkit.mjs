@@ -6,14 +6,21 @@ import { spawnSync, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { after } from 'node:test';
 import { today } from './infra/time.mjs';
+import { runFiles } from './entity/run.mjs';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 // Raise infra/git.mjs git() timeout (default 2000ms) so tests do not flake under load.
 process.env.BANK_GIT_TIMEOUT_MS ??= '60000';
 // Same for the opencode adapter's bank() spawn (default 5s): node startup under CPU load must not time out the system prompt tests.
 process.env.BANK_ADAPTER_TIMEOUT_MS ??= '60000';
-// Same for guard check.mjs child runs (default 2s): node start under load must not read as a timeout.
+// Same for guard fixture runs (default 2s): node start under load must not read as a timeout.
 process.env.BANK_GUARD_CHECK_TIMEOUT_MS ??= '60000';
+// Runtime check.mjs runs get 75% of the dispatch deadline (default 4000ms), not the fixture timeout above: raise it too.
+process.env.BANK_GUARD_DISPATCH_TIMEOUT_MS ??= '60000';
+// Deadline for a test that must see a check.mjs timeout land before the dispatch deadline; the check gets 75% of it.
+export const GUARD_DEADLINE_MS = process.env.BANK_TEST_GUARD_DEADLINE_MS ?? '4000';
+// Tests assert the default context warn threshold (185k); a user's shell may raise it to silence the hook.
+delete process.env.BANK_CTX_WARN_TOKENS;
 // Teardown: every tmp() dir is removed after the importing test file's run; they used to pile up in tmpdir (100k+ dirs).
 const made = [];
 export const tmp = (prefix = 'bank-t-') => { const d = realpathSync(mkdtempSync(join(tmpdir(), prefix))); made.push(d); return d; };
@@ -91,16 +98,17 @@ export function prepBank() {
   return b;
 }
 
+export const putIn = (f, c) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, c); }; // write a file, creating its step folder
 export const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
 
 // writer report, single manifest or entry; override fields via o
 export const rep = (d, name, o = {}) => {
-  mkdirSync(join(d, 'writer'), { recursive: true });
-  const mf = join(d, 'writer', 'manifest.json');
+  const F = runFiles(d), mf = F.manifest;
+  mkdirSync(dirname(mf), { recursive: true });
   let claims = o.claims;
   if (!claims) {
-    const fIn = join(d, 'claims-fact-grepped.json');
-    const fFact = join(d, 'claims-fact.json');
+    const fIn = F.claimsGrepped;
+    const fFact = F.claimsFact;
     const fDedupIn = join(d, 'dedup-in-fact.json');
     const src = existsSync(fIn) ? fIn : (existsSync(fFact) ? fFact : (existsSync(fDedupIn) ? fDedupIn : null));
     claims = src ? JSON.parse(readFileSync(src, 'utf8')).map(x => x.id) : [];
@@ -129,11 +137,13 @@ export function flow(pre = () => {}, factLine = {}) { // prep + valid batch (fac
   pre(b);
   const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 9, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 9, scope: 'ghost' })], [C]: [c(C, { line: factLine[C] ?? 9, scope: 'ghost' }), c(C, { label: 'lesson', scope: 'global' })] }));
+  mkdirSync(dirname(runFiles(d).extractOut(1)), { recursive: true });
+  writeFileSync(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 9, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 9, scope: 'ghost' })], [C]: [c(C, { line: factLine[C] ?? 9, scope: 'ghost' }), c(C, { label: 'lesson', scope: 'global' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
-  const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
+  const lessons = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8'));
   if (lessons.length) {
-    writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+    mkdirSync(runFiles(d).draftDir, { recursive: true });
+    writeFileSync(runFiles(d).drafts, JSON.stringify([
       { target: 'rules/global/c.md', skip: 'no-evidence', reason: 'lesson', decline_hint: 'rules/global/c.md', claims: lessons.map(x => x.id) }
     ], null, 1) + '\n');
   }

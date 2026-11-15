@@ -3,7 +3,7 @@
 - Date: 2026-11-08
 - Item: drop-recent-from-works
 - Artifact: `bin/feature/context.mjs`, `bin/entity/log-list.mjs`
-- Evidence: `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-08-session-start-works-injection-report.md`, section `## Decision`.
+- Evidence: `/Users/than.an/bank/docs/reports/2026-11-08-session-start-works-injection-report.md`, section `## Decision`.
 
 ## Problem
 

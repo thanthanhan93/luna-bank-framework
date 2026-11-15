@@ -3,7 +3,7 @@ import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpat
 import { join, dirname, resolve, sep } from 'node:path';
 import { BANK, HOME, ROOT } from '../infra/roots.mjs';
 import { dirs, load, load2, clip, realOrSelf, underDir } from '../infra/fs.mjs';
-import { FM_RE } from '../infra/frontmatter.mjs';
+import { FM_RE, isQuotedDescLine } from '../infra/frontmatter.mjs';
 import { isUrlSource, readJson } from '../infra/util.mjs';
 import { cfg } from '../infra/config.mjs';
 
@@ -57,7 +57,9 @@ export const lintSkills = (bank = BANK, scopes = ['global']) => {
     for (const k of ['name', 'description', 'source', 'created']) if (!fm[k]) bad.push(`${rel}: missing frontmatter field '${k}'`);
     if (fm.name && fm.name !== n) bad.push(`${rel}: name '${fm.name}' does not match folder '${n}'`);
     const desc = fullDesc(p.raw); // block-scalar (`>`/`|`) text, not the marker
-    if (desc.length > SKILL_DESC_MAX) bad.push(`${rel}: description is ${desc.length} chars (max ${SKILL_DESC_MAX})`);
+    const line = p.raw.match(FM_RE)[1].split(/\r?\n/).find(l => /^description:/.test(l));
+    if (fm.description && !isQuotedDescLine(line)) bad.push(`${rel}: description must be one line in double quotes, with no " or \\ inside`);
+    else if (desc.length > SKILL_DESC_MAX) bad.push(`${rel}: description is ${desc.length} chars (max ${SKILL_DESC_MAX})`);
     if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: source must be external evidence, not a url`);
   }
   return bad;

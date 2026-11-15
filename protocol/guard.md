@@ -34,7 +34,7 @@ match-content: <regex>             # optional
 - `event` is the canonical Claude Code hook JSON; adapters normalise tool names (opencode `shell` arrives as `Bash`).
 - `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`, created by the dispatcher) or `''` when unavailable; the check keeps its own files there (counters, markers).
 - The check decides only; the engine performs the effect. `detail` is the guard's own words, appended to the message; it must not carry the fact's value, and `detail` itself is clipped to 200 chars.
-- It runs in an isolated child process whose stdout and stderr are discarded. Timeout: `BANK_GUARD_CHECK_TIMEOUT_MS` (default 2000 ms). Any failure fails open and is recorded.
+- It runs in an isolated child process whose stdout and stderr are discarded. The runtime check is bounded at 75% of the dispatch deadline (3000 ms by default); `BANK_GUARD_CHECK_TIMEOUT_MS` (default 2000 ms) bounds fixture runs only. Any failure fails open and is recorded.
 
 ## Stateful guard
 

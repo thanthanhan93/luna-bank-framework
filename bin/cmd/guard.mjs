@@ -25,8 +25,8 @@ async function guardRun(args) {
     const event = JSON.parse(readHookJson());
     if (event === null || typeof event !== 'object' || Array.isArray(event)) return 0;
     const { dispatch } = await import('../feature/guard-dispatch.mjs');
-    const { reply } = await dispatch({ moment, cli, event });
-    if (reply) console.log(JSON.stringify(reply));
+    const { reply, sent } = await dispatch({ moment, cli, event });
+    if (reply && await new Promise(ok => process.stdout.write(JSON.stringify(reply) + '\n', e => ok(!e)))) sent();
   } catch {}
   return 0;
 }
