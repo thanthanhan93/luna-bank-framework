@@ -23,7 +23,7 @@ Otherwise pass all four before any `bank` command, worktree or Agent call; on a 
 1. The prompt orders a change; a described wish is not an order.
 2. The change lands in this project's files and ends in a PR.
 3. A finish line checkable true/false exists: a named backlog item whose kind is not `decision` (kinds: `protocol/backlog.md`), or an Intent you can state from the prompt.
-4. The edits are not yet settled: the conversation has not fixed what to change and where. Settled: edit directly and open the PR yourself, with no backlog item, planner or plan review.
+4. The edits are not yet settled: the conversation has not fixed what to change and where. Settled: branch a worktree from `origin/main`, edit directly, run step 4 checks, one step 5 round, then step 6; no backlog item, planner or plan review.
 
 Questions, research, comparisons, check/decide, brainstorm, grill, `decision` items and bank-data edits fail the gate.
 
@@ -72,7 +72,7 @@ Flow summary:
 
 - Find plan: the item's `Plan:` line (path relative to `$MEMORY_BANK`), or the plan path in the item's `## Notes`.
 - Item with a `Parent:` header line or `Plan:` line is complex (`Parent:` without `Plan:`: read `references/planning.md`).
-- Plan found: 2f when its split was already approved, else 2e.
+- Plan found: 2f when its split was already approved, else 2e; a flat plan not written in this run first gets 2d's review and revise call, unless the item's `## Notes` state who reviewed it.
 - No plan: classify item tier per 2c.
 
 #### 2c. Tier
@@ -128,7 +128,7 @@ Flow summary:
 - With plan: each brief pastes its plan task verbatim (Files, Interfaces, Steps with `Expected:`) and every `Ruling:` line touching it.
 - Plan declined, 2+ calls share interface: before task's first call, list one line per interface, call producing it, calls consuming it, exact name and shape; each brief pastes its lines verbatim.
 - Conflict between two calls' lines: settle before launch, ask user if design choice.
-- Implementer blocker in a complex task: plan wrong or missing a fact: append `Ruling: Task <N>: <change, why>` to plan, then a new implement call with it; design choice: ask user.
+- Implementer blocker in a complex task: plan wrong or missing a fact: append `Ruling: Task <N>: <change, why>` to plan (no plan: to the new call's brief), then a new implement call with it; design choice: ask user.
 - Before writing each implement or fix brief, run `Skill({ skill: 'implementer-brief' })`; it owns what the brief holds.
 - Orchestrate stays verifier-only: the brief states what test to add, the implementer decides the red-green flow; never move test-writing steps into orchestrator or verifier prompts.
 
@@ -136,7 +136,7 @@ Flow summary:
 
 - Verify after every implement or fix call, in its worktree, before next.
 - Before call, record `git rev-parse HEAD` as `<base>`.
-- After: `git diff --stat <base>..HEAD` lists only brief's files (else fix call); run project's own test/lint/build commands; grep each deletion or rename subagent reports; report pass/fail + first error only.
+- After: `git diff --stat <base>..HEAD` lists only brief's files (else fix call); run project's own test/lint/build commands (none, or one cannot run: the call is unchecked, never green; say so in the PR body and final report); grep each deletion or rename subagent reports; report pass/fail + first error only.
 - With plan: compare each step's `Expected:` with real output; code wrong: fix call; plan wrong: append `Ruling: Task <N>: <change, why>` to plan.
 - Every new test must have failed on assertion, not missing module or import, at code before call: judge by the red output the implementer pasted in its report (the Test section of `agents/implementer.md`); missing-module failure or no red evidence = vacuous, fix call.
 - `git stash` forbidden.
@@ -161,8 +161,8 @@ Flow summary:
 ### 6. Push and PR
 
 - Ask user before push/PR.
-- On yes: `git fetch && git merge origin/main` in worktree, re-run step 4, then `git push -u origin <branch>`, write PR body with `Skill({ skill: 'pr' })`, listing every `Ruling:` line of plan, create PR, give PR link to user.
-- On no: stop; leave worktree and branch as they are, say so, then step 7.
+- On yes: record `git diff origin/main...HEAD | git patch-id --stable` (the reviewed range), `git fetch && git merge origin/main` in worktree, re-run step 4, run the same command again; ids differ: step 5 again on the merged range, then this on-yes path again; equal: `git push -u origin <branch>`, write PR body with `Skill({ skill: 'pr' })`, listing every `Ruling:` line of plan, create PR, give PR link to user.
+- On no: stop pushing, leave worktree and branch as they are, say so, and go to step 7.
 - Merge of `origin/main` conflicts: fix call as for a merge conflict in step 4, then continue the on-yes path.
 - The PR body and final report quote every pass/fail or count claim as `cmd→result` from step 4's real output; no unmeasured counts.
 - Stacked PR: when a base PR merges, retarget the child PR to main before merging it; a dependent task branches from the parent branch and waits only until the parent has an open PR.
