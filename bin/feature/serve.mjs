@@ -126,7 +126,7 @@ const server = createServer(async (req, res) => {
       case 'GET /api/refs': { const refs = computeRefs(); return send(200, JSON.stringify({ v: refsCache.v, refs: Object.fromEntries(refs) }), 'application/json'); }
       case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); } // always text/plain: an .html doc shows as source here
       // An .html doc opened as a page, in a new tab: CSP sandbox gives it a null origin, so its scripts cannot call this API.
-      case 'GET /api/open': { const f = safe(q('p')); return f && f.endsWith('.html') ? (res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': 'sandbox allow-scripts' }), res.end(readFileSync(f))) : send(404, 'not found'); }
+      case 'GET /api/open': { const f = safe(q('p')); return f && f.endsWith('.html') ? (res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': 'sandbox allow-scripts', 'x-frame-options': 'DENY' }), res.end(readFileSync(f))) : send(404, 'not found'); }
       case 'GET /api/search': {
         const query = q('q') ?? '', { hasTerms, searchFull } = await import('./search.mjs');
         if (!hasTerms(query)) return send(200, JSON.stringify({ status: '', hits: [] }), 'application/json');

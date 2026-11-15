@@ -47,7 +47,7 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
     const html = await call('/api/file?p=work/p/docs/x/2026-01-01-y-report.html');
     assert.equal(await html.text(), '<title>Hi &amp; page</title><p>hi</p>\n'); assert.equal(s.files.find(f => f.p.endsWith('-report.html')).summary, 'Hi & page'); assert.equal(s.files.find(f => f.p === 'docs/q/z.json').summary, ''); assert.match(html.headers.get('content-type'), /^text\/plain/); // source view, never rendered in the app origin
     const page = await call('/api/open?p=work/p/docs/x/2026-01-01-y-report.html');
-    assert.match(page.headers.get('content-type'), /^text\/html/); assert.equal(page.headers.get('content-security-policy'), 'sandbox allow-scripts');
+    assert.match(page.headers.get('content-type'), /^text\/html/); assert.equal(page.headers.get('content-security-policy'), 'sandbox allow-scripts'); assert.equal(page.headers.get('x-frame-options'), 'DENY');
     assert.equal((await call('/api/open?p=work/p/docs/x/2026-01-01-y-plan.md')).status, 404); // only .html opens as a page
     assert.equal((await call('/api/file?p=knowledge/p/stray.txt')).status, 404);
     assert.equal((await call('/api/file?p=work/p/docs/x/.DS_Store')).status, 404);
