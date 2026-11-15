@@ -103,7 +103,7 @@ test('sweep: replays an idle unrecorded session through the writer as the sweep 
   assert.deepEqual(sweep({ bank: b, now: NOW2, writer: w, sources: [src] }), { scanned: 1, wrote: 1, skipped: 0 });
   assert.deepEqual(w.calls, [{ session_id: 'aaaa1111-x', transcript_path: '/t/aaaa1111-x.jsonl', cwd: '/w', hook_event_name: 'fake sweep' }]);
   assert.equal(src.since, NOW2 - 7 * 864e5);
-  assert.equal(existsSync(join(b, '.cache', 'sweep.lock')), false, 'lock released');
+  assert.equal(existsSync(join(b, '.cache', 'sweep', 'bg.lock')), false, 'lock released');
 });
 
 test('sweep: live session and already-closed record are left alone', () => {
@@ -142,9 +142,8 @@ test('sweep: at most SWEEP_CAP sessions per run, oldest first', () => {
 });
 
 test('sweep: lock - a fresh lock returns zeros without writing; a stale lock is replaced; no bank dir returns zeros', () => {
-  const b = tmp(), w = mkWriter(), lock = join(b, '.cache', 'sweep.lock'), src = () => fakeSource([{ session_id: 'aaaa1111-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1 }]);
-  mkdirSync(join(b, '.cache'), { recursive: true });
-  writeFileSync(lock, '1');
+  const b = tmp(), w = mkWriter(), lock = join(b, '.cache', 'sweep', 'bg.lock'), src = () => fakeSource([{ session_id: 'aaaa1111-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1 }]);
+  mkdirSync(lock, { recursive: true });
   assert.deepEqual(sweep({ bank: b, now: Date.now(), writer: w, sources: [src()] }), { scanned: 0, wrote: 0, skipped: 0 });
   assert.equal(existsSync(lock), true, 'held lock untouched');
   const old = (Date.now() - 20 * 60e3) / 1000; utimesSync(lock, old, old);
@@ -160,9 +159,8 @@ test('eligible: BANK_TRANSCRIPT_FRESH_MS sets the idle gate', () => {
 });
 
 test('sweep: BANK_SWEEP_LOCK_STALE_MS sets the stale decision', () => {
-  const b = tmp(), w = mkWriter(), lock = join(b, '.cache', 'sweep.lock'), src = () => fakeSource([{ session_id: 'aaaa1111-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1 }]);
-  mkdirSync(join(b, '.cache'), { recursive: true });
-  writeFileSync(lock, '1');
+  const b = tmp(), w = mkWriter(), lock = join(b, '.cache', 'sweep', 'bg.lock'), src = () => fakeSource([{ session_id: 'aaaa1111-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1 }]);
+  mkdirSync(lock, { recursive: true });
   const old = (Date.now() - 120e3) / 1000; utimesSync(lock, old, old);
   assert.deepEqual(sweep({ bank: b, now: Date.now(), writer: w, sources: [src()] }), { scanned: 0, wrote: 0, skipped: 0 });
   assert.equal(existsSync(lock), true, 'default stale limit keeps the lock');
@@ -216,7 +214,7 @@ test('log-sweep CLI: exit 0, empty stdout, stub closed at the last record; secon
 
 test('log-sweep CLI: held lock exits 0 without writing; no bank exits 0', () => {
   const e = cliEnv();
-  mkdirSync(join(e.bank, '.cache'), { recursive: true }); writeFileSync(join(e.bank, '.cache', 'sweep.lock'), '1');
+  mkdirSync(join(e.bank, '.cache', 'sweep', 'bg.lock'), { recursive: true });
   const r = e.sweepRun();
   assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.equal(e.stubs().length, 0);
   const nb = spawnSync('node', [SCRIPT, 'log-sweep'], { env: { ...process.env, HOME: e.home, MEMORY_BANK: join(e.bank, 'missing') }, cwd: tmp(), encoding: 'utf8' });

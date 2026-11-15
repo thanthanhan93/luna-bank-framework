@@ -1,5 +1,4 @@
 // Guard view entity: the one owner of the derived views of a guard (signal counts, versions); used by guard list and show.
-export const SILENT = ['snapshot', 'fix', 'rewrite']; // the agent never sees these fires
 
 const list = v => v == null || v === '' ? [] : [].concat(v).map(String);
 export const eventsOf = fm => list(fm?.event);
