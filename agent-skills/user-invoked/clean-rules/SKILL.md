@@ -18,4 +18,5 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 ## Apply
 
 - Apply approved findings in batches: uncontroversial ones first, owner choices after; never edit bank rules without an explicit go-ahead.
+- A rule or learned skill whose fold or edit the user drops on review: the user judged it unneeded, so delete the bank copy too.
 - After each batch, update the backlog item Todo and the session log.
