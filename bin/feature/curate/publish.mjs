@@ -3,7 +3,7 @@
 // lands in the bank tree that `git add -A` commits.
 import fs from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
-import { join, dirname, basename } from 'node:path';
+import { join, dirname } from 'node:path';
 
 export const sha256 = buf => createHash('sha256').update(buf).digest('hex');
 const fsyncDir = d => { const fd = fs.openSync(d, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } };
@@ -25,43 +25,21 @@ export function replaceFile(dest, content, tmpDir) {
 }
 
 // Give src a second name dest without overwrite: throws EEXIST when dest exists.
-// Where src cannot be linked, src's bytes are copied to a private copy name (copyName) beside src
-// (the gitignored run dir, or archive/ where bank check lists a kill leftover; beside dest on EXDEV, so the copy stays on one filesystem)
-// and the complete copy is linked onto dest (no overwrite): a crash mid-copy never leaves a truncated dest.
-// Only on a filesystem with no hard links at all is the copy renamed onto dest after an existence check:
-// Node has no no-replace rename, so that leaves a narrow race against an actor creating dest.
-// resume: a copy-mode dest that already holds src's bytes (a rerun after a crash) counts as published.
+// A filesystem without hard links (exFAT, some SMB mounts) is refused, not worked around.
 const NO_LINK = ['EPERM', 'ENOTSUP', 'EXDEV', 'EMLINK'];
-const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const copyName = destName => `.${destName}.${randomUUID()}.moving`;
-const escapeRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// Copy names a killed linkOrCopy left in dir for dest name destName.
-export const copyLeftovers = (dir, destName) => {
-  const re = new RegExp(`^\\.${escapeRe(destName)}\\.${UUID}\\.moving$`);
-  try { return fs.readdirSync(dir).filter(f => re.test(f)); } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
-};
-const eexist = dest => Object.assign(new Error(`EEXIST: file already exists, ${dest}`), { code: 'EEXIST' });
-export function linkOrCopy(src, dest, { resume = false } = {}) {
-  let linkErr;
-  try { fs.linkSync(src, dest); return; } catch (e) { if (!NO_LINK.includes(e.code)) throw e; linkErr = e; }
-  const bytes = fs.readFileSync(src);
-  const taken = () => fs.existsSync(dest);
-  if (taken()) { if (resume && fs.readFileSync(dest).equals(bytes)) return; throw eexist(dest); }
-  const tmp = join(dirname(linkErr.code === 'EXDEV' ? dest : src), copyName(basename(dest)));
-  try {
-    const fd = fs.openSync(tmp, 'wx');
-    try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-    try { fs.linkSync(tmp, dest); return; } catch (e) { if (!NO_LINK.includes(e.code)) throw e; }
-    if (taken()) throw eexist(dest);
-    fs.renameSync(tmp, dest);
-  } finally { fs.rmSync(tmp, { force: true }); }
+export function linkNew(src, dest) {
+  try { fs.linkSync(src, dest); }
+  catch (e) {
+    if (!NO_LINK.includes(e.code)) throw e;
+    throw Object.assign(new Error(`${e.code}: no hard links from ${src} to ${dest}; the bank needs a filesystem with hard links (APFS, ext4)`, { cause: e }), { code: e.code });
+  }
 }
 
 // Create dest without overwrite: throws EEXIST when another actor created the name after the check.
 export function publishNew(dest, content, tmpDir) {
   fs.mkdirSync(dirname(dest), { recursive: true });
   const tmp = tmpFile(tmpDir, content);
-  try { linkOrCopy(tmp, dest); } finally { fs.rmSync(tmp, { force: true }); }
+  try { linkNew(tmp, dest); } finally { fs.rmSync(tmp, { force: true }); }
   fsyncDir(dirname(dest));
 }
 
