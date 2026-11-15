@@ -208,7 +208,7 @@ Failures shared by every step:
 - **Input**: hook JSON `{tool_name, tool_input, cwd}` plus `session_id` and, on an opencode child, `agent_id`, `agent_type`, `top_level_worker`.
   Tool names are canonical: `shell` or `bash` is `Bash`, others first letter upper-cased (`oc:37`, `pi:70`); opencode input keys become snake case, pi `path` becomes `file_path` (`oc:38`, `pi:71-73`).
 - **Accepts**:
-  - `git-guard` denies `git checkout`/`switch` to another branch in the main checkout and `git push` on a branch whose PR is merged with none open; on `git worktree add -b <b>` with no claiming item it adds a reminder, not a deny; deny is `hookSpecificOutput.permissionDecision = 'deny'` (`bin/feature/git-guard.mjs:13-71`).
+  - `git-guard` denies `git checkout`/`switch` to another branch in the main checkout (also `git checkout <file>` without `--`; `git restore` and `checkout -- <file>` pass; `stash`, `reset --hard` and `clean` are never denied) and `git push` on a branch whose PR is merged with none open; on `git worktree add -b <b>` with no claiming item it adds a reminder, not a deny; deny is `hookSpecificOutput.permissionDecision = 'deny'` (`bin/feature/git-guard.mjs:13-71`).
   - `agent-isolation` (Claude Code only) answers `updatedInput` without `isolation` when the Agent call carries `tool_input.isolation` and names a read-only or implementer type or a brief naming `.worktrees/` (`bin/feature/agent-isolation.mjs:9-21`, `isolation` test at `:13`).
   - A reply never says `allow` (`rules/HOOK_STANDARDS.md` rule 5).
 
