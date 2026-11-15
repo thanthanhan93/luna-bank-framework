@@ -383,6 +383,14 @@ test('curate-repo-grep: the fact line is a hit when a common keyword fills the f
   assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['cache.js', 81]);
 });
 
+test('curate-repo-grep: a claim whose rg output exceeds the grep buffer is grepped and finds the fact past the 50th match', () => {
+  const files = { 'cache.js': `${'cache.get(key);\n'.repeat(80)}// widget cache expires hourly\n` };
+  for (let i = 0; i < 10; i++) files[`c${i}.js`] = 'cache.set(key);\n'.repeat(40);
+  const [c] = grepRepo(files, ['widget cache expires hourly'], { BANK_GREP_MAX_BUFFER_BYTES: '1000' });
+  assert.equal(c.ungrepped, undefined, 'output past the buffer read as a failed grep');
+  assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['cache.js', 81]);
+});
+
 test('curate-repo-grep: rg output stays bounded when many files match on every line', () => {
   const realRg = spawnSync('sh', ['-c', 'command -v rg'], { encoding: 'utf8' }).stdout.trim();
   const shimDir = tmp();
