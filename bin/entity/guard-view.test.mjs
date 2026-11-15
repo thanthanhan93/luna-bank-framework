@@ -4,21 +4,17 @@ import { mkbank, putGuard, putSignals } from '../testkit.mjs';
 import { readGuards } from './guard.mjs';
 import { readSignals } from './guard-signal.mjs';
 import { today } from '../infra/time.mjs';
-import { SILENT, eventsOf, findGuard, tally, byVersion } from './guard-view.mjs';
+import { eventsOf, findGuard, tally, byVersion } from './guard-view.mjs';
 import * as view from './guard-view.mjs';
 
 test('guard-view exports only the list and show read model', () => {
-  assert.deepEqual(Object.keys(view).sort(), ['SILENT', 'byVersion', 'eventsOf', 'findGuard', 'tally']);
+  assert.deepEqual(Object.keys(view).sort(), ['byVersion', 'eventsOf', 'findGuard', 'tally']);
 });
 
 const NOW = new Date('2026-11-02T10:00:00Z');
 const at = min => new Date(NOW.getTime() + min * 60000);
 const bank = () => mkbank();
 const rec = (guard, kind, extra = {}) => ({ guard, version: 'v1', kind, ...extra });
-
-test('SILENT: the silent effects', () => {
-  assert.deepEqual(SILENT, ['snapshot', 'fix', 'rewrite']);
-});
 
 test('eventsOf: string, list, absent', () => {
   assert.deepEqual(eventsOf({ event: 'before-tool' }), ['before-tool']);

@@ -133,14 +133,14 @@ Failures shared by every step:
 - **Accepts**:
   - `skills-sync --hook` links each `skills/global/<name>` into the skills dir and, in a git checkout of a project with `skills/<project>/`, into `<checkout>/.claude/skills/` with a `info/exclude` line per name; it prints `created`, `relinked`, `conflict`, `removed` lines on stderr and, when the checkout holds a project link, `{"hookSpecificOutput":{"hookEventName":"SessionStart","reloadSkills":true}}` on stdout (`bin/cmd/skills-sync.mjs:10-19`, `bin/feature/skills-sync.mjs:14-78`).
     `reloadSkills` makes Claude Code re-scan skills after the SessionStart hooks (hooks doc "SessionStart" output).
-  - `log-sweep --bg` re-spawns itself detached and returns at once; the sweep replays idle Claude Code, pi and opencode sessions whose end hook never ran through the stub writer as an end event (`bin/cmd/log-sweep.mjs:10-19`, `bin/feature/log-sweep.mjs:92-120`); Claude Code transcripts are read from `$CLAUDE_CONFIG_DIR/projects` when set (`paths.claude_config_dir`), else `~/.claude/projects` (`bin/source/claude.mjs` `list()`).
-  - The sweep picks a session when all hold (`bin/feature/log-sweep.mjs:17-21,99-104`):
+  - `log-sweep --bg` re-spawns itself detached and returns at once; the sweep replays idle Claude Code, pi and opencode sessions whose end hook never ran through the stub writer as an end event (`bin/cmd/log-sweep.mjs:10-19`, `bin/feature/log-sweep.mjs:86-114`); Claude Code transcripts are read from `$CLAUDE_CONFIG_DIR/projects` when set (`paths.claude_config_dir`), else `~/.claude/projects` (`bin/source/claude.mjs` `list()`).
+  - The sweep picks a session when all hold (`bin/feature/log-sweep.mjs:18-22,93-98`):
     - Its transcript has been idle longer than `windows.transcript_fresh_ms` (2 h; the file mtime serves only this gate).
     - It is not in the seen ledger `.cache/sweep-seen` at its current mtime.
     - It has no stub yet, or its stub's `closed:` plus 5 s (`CLOSED_TOLERANCE`, `bin/entity/log-list.mjs:15`) is before the last transcript record timestamp, so a resumed session is reopened.
     - Its transcript changed within `windows.sweep_days` (7); at most `windows.sweep_cap_sessions` (20) per run, oldest first.
-    - A session that yields no record goes into the seen ledger by mtime (`log-sweep.mjs:105-113`).
-    - The sources are Claude Code, pi and opencode (`log-sweep.mjs:92`); opencode sessions are the top-level rows of opencode's SQLite `session_v2` table (written by 2.2.6) and the legacy `session` table (older versions), deduped by id, a missing table read as empty (`paths.opencode_db`, env `BANK_OPENCODE_DB`, default `$XDG_DATA_HOME/opencode/opencode.db`), read by `bin/source/opencode.mjs` `list()`; an opencode session's last record timestamp is the newest user or assistant `session_message` `time_created` (session `time_updated` trails it through idle, system and compaction rows), else `time_updated`.
+    - A session that yields no record goes into the seen ledger by mtime (`log-sweep.mjs:99-107`).
+    - The sources are Claude Code, pi and opencode (`log-sweep.mjs:86`); opencode sessions are the top-level rows of opencode's SQLite `session_v2` table (written by 2.2.6) and the legacy `session` table (older versions), deduped by id, a missing table read as empty (`paths.opencode_db`, env `BANK_OPENCODE_DB`, default `$XDG_DATA_HOME/opencode/opencode.db`), read by `bin/source/opencode.mjs` `list()`; an opencode session's last record timestamp is the newest user or assistant `session_message` `time_created` (session `time_updated` trails it through idle, system and compaction rows), else `time_updated`.
   - `curate-bg --quiet` is specified in [curator](curator.md) step 1.
   - `backlog sync --bg` is specified in [README](README.md).
 
@@ -149,7 +149,7 @@ Failures shared by every step:
 | a skills link | entry exists and is not ours | `conflict <path>` on stderr; entry untouched | `skills-sync.mjs:29,34` | the bank skill is not linked; user sees the line only in the hook log |
 | a link of ours | target gone | link removed, `removed <path>` | `skills-sync.mjs:17-20` | none |
 | any error in a scope | exception | swallowed; exit 0 | `skills-sync.mjs:35-37,76` | that scope is skipped this session |
-| sweep lock | held, younger than `timeouts.sweep_lock_stale_ms` (600 s) | sweep exits without writing | `log-sweep.mjs:75-86` | next session start sweeps |
+| sweep lock | held, younger than `timeouts.sweep_lock_stale_ms` (600 s) | sweep exits without writing | `log-sweep.mjs:76-80` | next session start sweeps |
 | sweep error | exception | stderr `bank: log-sweep:`, exit 0 | `bin/cmd/log-sweep.mjs:18` | next session start sweeps |
 | opencode lookup failed | session dir unknown | `backlog sync` and `curate-bg` not spawned this call | `oc:82,88` | spawned on the first later call whose lookup succeeds; `curate-bg` at most once per session id (`oc:63,88-89`) |
 
@@ -367,7 +367,7 @@ Reads from bank-memory core ([README](README.md)):
 - Bank location: `$MEMORY_BANK`, else `~/.config/luna-bank/bank` (link by `bank setup`), else `~/bank` (`bin/infra/roots.mjs:11-13`; pi mirrors it in `pi:32-37`).
 
 Writes to bank-memory:
-- Stubs and `closed:` on logs in `work/<project>/log/` (`log-stub`), `.cache/sweep-seen` and `.cache/sweep.lock` (`log-sweep`), a git commit and push of the bank (`sync`).
+- Stubs and `closed:` on logs in `work/<project>/log/` (`log-stub`), `.cache/sweep-seen` and `.cache/sweep/bg.lock` (`log-sweep`), a git commit and push of the bank (`sync`).
 - Links in the CLI skills dirs and `<checkout>/.claude/skills/` (`skills-sync`), and the CLI install links (`bank setup`).
 
 Guards ([guards](guards.md)):

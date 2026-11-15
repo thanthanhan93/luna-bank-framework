@@ -225,7 +225,7 @@ Failures shared by every command:
 - **Run by**: `log-stub` at session end and compaction, `log-sweep --bg` at session start ([adapters](adapters.md) steps 3, 9 and 10, which own their failure rows).
 - **Accepts**: one stub per session with user text, also when the session wrote a log, rewritten in place on every run through a temp file and rename (`bin/feature/log-stub.mjs:210-242`); content per File formats; user text and paths redacted by `SECRETS` (`log-stub.mjs:54`); no assistant text, no LLM.
   An end event sets `closed:` to the last record time; `signals:` lists up to 3 tool error lines when at least one counted error occurred (`log-stub.mjs:220-227`).
-  The sweep replays at most 20 idle Claude Code and pi sessions of the last 7 days whose end hook never ran (`bin/feature/log-sweep.mjs:91-118`).
+  The sweep replays at most 20 idle Claude Code and pi sessions of the last 7 days whose end hook never ran (`bin/feature/log-sweep.mjs:85-112`).
   Per-CLI transcript reading and the shared rows of `log-stub` (hook JSON, bank, cwd, temp dir) are owned by [adapters](adapters.md) step 10.
 
 | Input | Rejects/failure | How | Check owner | On failure |
@@ -235,10 +235,10 @@ Failures shared by every command:
 | transcript | read ok but no user text | no stub | `log-stub.mjs:219` | nothing to curate |
 | stub file | temp write or rename throws | stderr `bank: log-stub: <msg>`; the dot-name temp file is never listed | `log-stub.mjs:240-241`, `bin/cmd/log-stub.mjs:7` | the previous stub stays whole |
 | `log-stub` | any failure | exit 0 | `bin/cmd/log-stub.mjs:7-8` | the hook never blocks the session |
-| sweep bank | missing | returns, nothing scanned | `log-sweep.mjs:95` | none |
-| sweep lock | held, or cache dir not writable | returns, nothing scanned | `log-sweep.mjs:96-97` | the next session start retries |
-| sweep writer | throws or writes no record | counted skipped; session ledgered by transcript mtime | `log-sweep.mjs:108-112` | not replayed until its transcript changes |
-| sweep | unexpected exception | stderr `bank: sweep: <msg>`; lock released in `finally` | `log-sweep.mjs:113-117` | sessions after the failure wait for the next run |
+| sweep bank | missing | returns, nothing scanned | `log-sweep.mjs:89` | none |
+| sweep lock | held, or cache dir not writable | returns, nothing scanned | `log-sweep.mjs:90-91` | the next session start retries |
+| sweep writer | throws or writes no record | counted skipped; session ledgered by transcript mtime | `log-sweep.mjs:102-106` | not replayed until its transcript changes |
+| sweep | unexpected exception | stderr `bank: sweep: <msg>`; lock released in `finally` | `log-sweep.mjs:107-111` | sessions after the failure wait for the next run |
 | `log-sweep` | any failure, or `--bg` spawn fails | stderr, exit 0 | `bin/cmd/log-sweep.mjs:10-19` | none |
 
 ### 7. Recent
@@ -283,23 +283,23 @@ Failures shared by every command:
 ### 9. Sync
 
 - **Run by**: `sync --bg` at Claude Code `SessionEnd` and pi `session_shutdown` (opencode: none, [adapters](adapters.md) step 10); `curate commit` with `--msg`; the user.
-- **Accepts** (`bin/feature/sync.mjs:15-181`): stages every changed bank file with `git add -A`, un-stages each file whose text matches a `SECRETS` pattern, commits with the `--msg` file or `bank: <project> <YYYY-MM-DD>`, then fetch, `rebase --autostash` when behind, push; prints `bank sync: pulled <n>, pushed <m>` or `up to date`.
+- **Accepts** (`bin/feature/sync.mjs:15-180`): stages every changed bank file with `git add -A`, un-stages each file whose text matches a `SECRETS` pattern, commits with the `--msg` file or `bank: <project> <YYYY-MM-DD>`, then fetch, `rebase --autostash` when behind, push; prints `bank sync: pulled <n>, pushed <m>` or `up to date`.
   `--bg` spawns `sync` detached with stdio ignored and returns after 50 ms (`bin/cmd/sync.mjs:11-18`).
   Every `sync` run ends by writing the one-line reason to `.cache/sync-fail` when a file was held back or a step failed (no repo or detached HEAD, unresolved conflict or merge in progress, commit, fetch, rebase, autostash or push), and by removing the file when nothing was left behind (pushed, up to date, no remote); `bin/entity/cache.mjs` owns the file, so the `--bg` child with no stdio still leaves its failure where the next session start reads it (`context works` prints `bank not synced: <reason>`, step 1).
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| `--msg` | no path, or file unreadable | stderr, exit 1 | `bin/cmd/sync.mjs:10`, `sync.mjs:21-25` | nothing committed |
-| bank | missing or not a repo | stderr, exit 1 | `sync.mjs:17-19,36-39` | none |
-| bank HEAD | detached | stderr, exit 1 | `sync.mjs:42-46` | none |
-| bank | unmerged paths or merge in progress | stderr, exit 0, nothing staged | `sync.mjs:49-58` | resolved by hand |
-| a changed file | possible secret | stderr `held back <file> (possible secret <name>)`; left uncommitted | `sync.mjs:67-73` | stays local until edited; `.cache/sync-fail` names it |
-| commit | fails | stderr, exit 0 | `sync.mjs:80-83` | changes stay staged; next sync retries |
-| remote | none | `no remote, push skipped`, exit 0 | `sync.mjs:101-104` | local commit only |
-| fetch | fails | an empty remote gets a first push; else stderr, exit 0 | `sync.mjs:107-122` | commit local; next sync retries; `.cache/sync-fail` names the reason |
-| rebase | conflict or untracked files in the way | rebase aborted, stderr names the files, exit 0 | `sync.mjs:146-157` | commit local; resolved by hand |
-| autostash | apply conflict | stderr names files and the stash sha, exit 0, no push | `sync.mjs:158-164` | changes kept in the stash |
-| push | fails | stderr, exit 0 | `sync.mjs:170-176` | commit local; next sync retries; `.cache/sync-fail` names the reason |
+| `--msg` | no path, or file unreadable | stderr, exit 1 | `bin/cmd/sync.mjs:10`, `sync.mjs:31-35` | nothing committed |
+| bank | missing or not a repo | stderr, exit 1 | `sync.mjs:17-29,39-40` | none |
+| bank HEAD | detached | stderr, exit 1 | `sync.mjs:43-47` | none |
+| bank | unmerged paths or merge in progress | stderr, exit 0, nothing staged | `sync.mjs:50-59` | resolved by hand |
+| a changed file | possible secret | stderr `held back <file> (possible secret <name>)`; left uncommitted | `sync.mjs:68-74` | stays local until edited; `.cache/sync-fail` names it |
+| commit | fails | stderr, exit 0 | `sync.mjs:81-84` | changes stay staged; next sync retries |
+| remote | none | `no remote, push skipped`, exit 0 | `sync.mjs:102-105` | local commit only |
+| fetch | fails | an empty remote gets a first push; else stderr, exit 0 | `sync.mjs:107-121` | commit local; next sync retries; `.cache/sync-fail` names the reason |
+| rebase | conflict or untracked files in the way | rebase aborted, stderr names the files, exit 0 | `sync.mjs:145-156` | commit local; resolved by hand |
+| autostash | apply conflict | stderr names files and the stash sha, exit 0, no push | `sync.mjs:157-163` | changes kept in the stash |
+| push | fails | stderr, exit 0 | `sync.mjs:169-175` | commit local; next sync retries; `.cache/sync-fail` names the reason |
 
 ### 10. Check
 
@@ -316,8 +316,8 @@ Failures shared by every command:
 | error | a capped context output at 10,000 chars or more; INDEX over 120 lines | `check.mjs:199-200,224` |
 | error | a guard's fixtures fail (`bank check` only) | `check.mjs:271-277` |
 | warn | a capped output at 9,000 chars; `rules/global` or `rules/<p>` bodies over 10,000; learned skill descriptions over 10,000; the whole session-start load (glossary, protocol, global rules and skill descriptions, printed project rules, index, skills, works) over `CONTEXT_WARN` 45,000 per scope; INDEX collapsed | `check.mjs:201,205-225` |
-| warn | in `work/<p>/docs/`: a loose file (`loose file; move it into an item or session folder`), a folder that is neither an open or done backlog item id nor `<YYYY-MM-DD>-<slug>` (`folder names no backlog item or session`); a missing `work/<p>/docs/` gives none; where docs go: `protocol/protocol.md` "Work doc" | `check.mjs:182,236-247` |
-| warn | log headings; a stray archive file; a guard with no dispatcher record; settings permission counts; plugin not installed; skill name clashes and description budget; knowledge refs with line numbers, missing paths (a `work/<p>/log/<name>` source also resolves at `log/archive/<name>`, where curate moves it) or unknown commits | `check.mjs:168-180,227-228,281-315` |
+| warn | in `work/<p>/docs/`: a loose file (`loose file; move it into an item or session folder`), a folder that is neither an open or done backlog item id nor `<YYYY-MM-DD>-<slug>` (`folder names no backlog item or session`); a missing `work/<p>/docs/` gives none; where docs go: `protocol/protocol.md` "Work doc" | `check.mjs:181,232-243` |
+| warn | log headings; a guard with no dispatcher record; settings permission counts; plugin not installed; skill name clashes and description budget; knowledge refs with line numbers, missing paths (a `work/<p>/log/<name>` source also resolves at `log/archive/<name>`, where curate moves it) or unknown commits | `check.mjs:167-179,223-224,277-311` |
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
@@ -334,7 +334,7 @@ Failures shared by every command:
 - **Accepts**: lists every `.md` under `KINDS` (`rules`, `knowledge`, `work`, `skills`; `bin/entity/layers.mjs:16`), with item state, search, the Bank check card and the context switch (steps 2, 8, 10).
   `safe()` serves or deletes any `.md` under `KINDS`, including `work/<p>/log/`, and refuses a symlink (`serve.mjs:87`); delete refuses a log or stub in `work/<p>/log/`.
   `DELETE /api/file` moves the file to `<trash>/<ms timestamp>/<path>` and `POST /api/restore` moves it back (`serve.mjs:101-109,134-136`); nothing purges the trash (`serve.mjs:23`).
-  `POST /api/commit` commits every changed bank file through `snapshotBank()` as a local snapshot and never pushes (`serve.mjs:154-159`, `bin/feature/sync.mjs:15-84`).
+  `POST /api/commit` commits every changed bank file through `snapshotBank()` as a local snapshot and never pushes (`serve.mjs:154-159`, `bin/feature/sync.mjs:15-85`).
   The unpushed badge shows `ahead`, the count of `@{u}..HEAD`; null without an upstream (`serve.mjs:82-83`, `serve.html:1630-1634`).
 
 | Input | Rejects/failure | How | Check owner | On failure |
@@ -350,9 +350,9 @@ Failures shared by every command:
 | restore | not in trash | 404 `not in trash` | `serve.mjs:104` | none |
 | restore | target exists again | 409 `<p> exists again; delete or rename it first` | `serve.mjs:105` | trash copy stays |
 | restore | a parent dir is a symlink | 400 `symlinked dir` | `serve.mjs:106` | trash copy stays |
-| commit | bank not a repo, detached HEAD, unmerged paths, merge in progress | 500 (code 1) or 409 (code 0) with the sync messages | `serve.mjs:157`, `sync.mjs:36-57` | nothing committed |
-| commit | file matches a `SECRETS` pattern | held back, listed in `held`; others committed | `sync.mjs:67-73` | held file stays uncommitted |
-| commit | `git commit` fails | 409 with the message | `sync.mjs:79-83` | changes stay staged |
+| commit | bank not a repo, detached HEAD, unmerged paths, merge in progress | 500 (code 1) or 409 (code 0) with the sync messages | `serve.mjs:157`, `sync.mjs:39-58` | nothing committed |
+| commit | file matches a `SECRETS` pattern | held back, listed in `held`; others committed | `sync.mjs:68-74` | held file stays uncommitted |
+| commit | `git commit` fails | 409 with the message | `sync.mjs:80-84` | changes stay staged |
 | any route | unexpected exception | 500 with the message | `serve.mjs:162` | none |
 
 - **Not checked**: the trash size.
@@ -362,7 +362,7 @@ Failures shared by every command:
 - Bank code writes no file into a project repo, except the git-excluded skill links of `skills-sync` ([adapters](adapters.md) step 3).
 - `context`, `log-stub`, `log-close`, `log-sweep`, `skills-sync` and `backlog sync` exit 0 on every runtime failure; a hook never blocks a session on bank state.
 - Only `bin/feature/sync.mjs` commits in the bank (`syncBank()`, and `snapshotBank()` for `bank ui`, which never pushes); a session never runs git in the bank (`protocol/protocol.md` "Bank").
-- A file matching a `SECRETS` pattern is never committed by sync (`sync.mjs:67-73`).
+- A file matching a `SECRETS` pattern is never committed by sync (`sync.mjs:68-74`).
 - A note with `invalid_at` is in neither INDEX nor search (`bin/entity/note.mjs:13,26`, `search.mjs:134`).
 - An item link is created only by `linkSync`, so two claims of one id never both succeed (`bl:88-98`).
 - A stub is replaced only by rename of a complete temp file (`log-stub.mjs:239-241`).

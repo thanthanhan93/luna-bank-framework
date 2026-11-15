@@ -29,10 +29,10 @@ Guards serve the goal in `docs/goals.md` section "bank-memory", mainly "Followed
 - **Canonical event**: Claude Code hook JSON with Claude Code tool names (opencode `shell` arrives as `Bash`); adapters translate to and from it ([adapters](adapters.md)).
   Hooks fire in Claude Code subagents, and their input carries `agent_id` (`protocol/guard.md:57`).
 - **Signal**: one JSON line `{ts, guard, version, kind, effect?, result?, agent_id?, detail?}` with kind `run`, `fire`, `error` or `dispatcher` (`bin/entity/guard-signal.mjs:12,20-31`); `detail` is clipped to 200 chars (`guard-signal.mjs:14,18`).
-  `result` is `changed`, `unchanged` or `failed` (`guard-signal.mjs:13,24`); `list` and `show` count it per fire (`bin/entity/guard-view.mjs:21-24`).
+  `result` is `changed`, `unchanged` or `failed` (`guard-signal.mjs:13,24`); `tally` counts it per fire and `list --json` carries the counts (`bin/entity/guard-view.mjs:20-23`).
   A dispatcher-level record has `guard: '-'`.
   A fire record names the guard and effect, never the fact's value.
-  The effects `snapshot`, `fix` and `rewrite` are legacy: the engine routes none of them, and only `list` and `show` read them, as fires the agent never sees (`guard-view.mjs:2,23`, `guard-signal.mjs:13,24`, `guard-list.mjs:20,30`, `guard-show.mjs:32`).
+  Lint rejects any effect outside `block` and `inject` (`bin/entity/guard.mjs:20`); `list` and `show` print a declared effect as written, with no per-effect format.
 - **Quiet**: an error recorded as an `error` signal and written to stderr but never put in the user notice; only `not-a-cell` is quiet (`guard-dispatch.mjs:32,52`).
 
 ### Moments
@@ -196,20 +196,20 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 
 - **Run by**: `bank guard list [--scope s] [--json]`, `bank guard show <id> [--scope s]`, `bank ui` `GET /api/guards`, and `bank check` for absence.
 - **Input**: all guard folders; signals from `.cache/guards/*/` and the legacy `work/*/guards/` files (`readSignals`, `bin/entity/guard-signal.mjs:45-63`).
-- **Accepts**: `list` prints one row per guard: id, scope, effect, runs, fires, errors, last fire date, behaviour (60 chars) (`bin/feature/guard-list.mjs:10,14-35`).
-  `show` prints id, scope, behaviour, witness, event, fact, effect, `agent sees fire` (`no` for a legacy effect, else `yes`), created, version, fixture count, counts for all versions and per version, the message, and the `check.mjs` source labelled trusted (`bin/feature/guard-show.mjs:21-42`; the `agent sees fire` line is `guard-show.mjs:32`).
-  Counts tally signals by guard id across all scopes, from the `.cache/guards/` files on this machine and the legacy `work/*/guards/` files (`bin/entity/guard-view.mjs:14-28`).
+- **Accepts**: `list` prints one row per guard: id, scope, effect, runs, fires, errors, last fire date, behaviour (60 chars) (`bin/feature/guard-list.mjs:10,14-34`).
+  `show` prints id, scope, behaviour, witness, event, fact, effect, created, version, fixture count, counts for all versions and per version, the message, and the `check.mjs` source labelled trusted (`bin/feature/guard-show.mjs:20-39`).
+  Counts tally signals by guard id across all scopes, from the `.cache/guards/` files on this machine and the legacy `work/*/guards/` files (`bin/entity/guard-view.mjs:13-27`).
   Absence: for each in-scope guard whose `created` is a date, each session log of an in-scope project dated on or after `created` with no signal file ending `-<sid8>.jsonl` counts as missing, except sessions older than `windows.signal_days`, whose signal files are pruned, and, for a guard on `before-tool`, `after-tool` or `subagent-start`, stubs with `tool uses: 0`, which never reach that moment and, before the heartbeat, wrote no record (`bin/feature/check.mjs:81,98-100`); the heartbeat (step 3) puts a signal file in every session whose dispatcher ran on any moment; `bank check` warns `no dispatcher record in <n> session(s) since <created>` (`check.mjs:81-110,172`).
 - **Rejects and failures**:
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| args | unknown flag; `show` with no id | usage on stderr, exit 2 | `guard-list.mjs:42`, `guard-show.mjs:49-51` | nothing printed |
-| bank | missing | stderr no-bank message, exit 2 | `guard-list.mjs:45`, `guard-show.mjs:53` | nothing printed |
-| id | unknown; in several scopes without `--scope` | stderr message, exit 2 | `guard-show.mjs:55-56` | nothing printed |
-| signals | unreadable | stderr `signals unreadable`, counts 0, exit 0 | `guard-list.mjs:48`, `guard-show.mjs:58` | rows still print |
+| args | unknown flag; `show` with no id | usage on stderr, exit 2 | `guard-list.mjs:41`, `guard-show.mjs:46-48` | nothing printed |
+| bank | missing | stderr no-bank message, exit 2 | `guard-list.mjs:44`, `guard-show.mjs:50` | nothing printed |
+| id | unknown; in several scopes without `--scope` | stderr message, exit 2 | `guard-show.mjs:52-53` | nothing printed |
+| signals | unreadable | stderr `signals unreadable`, counts 0, exit 0 | `guard-list.mjs:47`, `guard-show.mjs:55` | rows still print |
 | signal file or line | unreadable file, bad JSON line | skipped | `guard-signal.mjs:57-75` | counts are a lower bound |
-| no guards | none in scope | `no guards`, exit 0 | `guard-list.mjs:49` | none |
+| no guards | none in scope | `no guards`, exit 0 | `guard-list.mjs:48` | none |
 | absence | a session with no routed event at all, a session on a CLI without the plugin | warn, cannot tell the cases apart | `check.mjs:81-110` | warn only |
 
 ## Invariants
