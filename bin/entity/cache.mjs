@@ -7,6 +7,7 @@ export const dbPath = bank => join(cacheRoot(bank), 'bank.db');
 export const curateDir = bank => join(cacheRoot(bank), 'curate');
 export const BG_LOG_FILE = 'bg.log'; // in curateDir: the bg driver child's stderr
 export const RUNS_LOG_FILE = 'runs.jsonl'; // in curateDir: one line per run end (the ledger), appended by the driver, read by the gate's spend cap and `curate runs`
+export const BG_OFF_FILE = 'bg-off'; // in curateDir: present = background curate is switched off (`bank curate-bg --off`); `--on` removes it
 export const BG_SKIP_FILE = 'bg-skip.json'; // in curateDir: {project, reason, at}; written by curate/bg.mjs, read by context works
 
 // mkdir the cache and self-ignore it ('*\n'). mkdir errors always throw.
