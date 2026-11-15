@@ -92,6 +92,7 @@ const say = (st, p, t = '') => {
 };
 
 // Dangling symlink whose target lies under the framework skills dir: a link of an older layout, safe to replace.
+// A dangling link to a removed bank learned skill is not ours: setup reports conflict; `bank skills-sync` removes it, then setup links.
 function staleFrameworkLink(path, st) {
   if (!st.isSymbolicLink() || existsSync(path)) return false;
   try { return underDir(resolve(dirname(path), readlinkSync(path)), FRAMEWORK_SKILLS_DIR); } catch { return false; }

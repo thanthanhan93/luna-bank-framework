@@ -131,6 +131,7 @@ Failures shared by every step:
 
 - **Input**: cwd, the bank, the skills dirs.
 - **Accepts**:
+  - `skills-sync` runs only at main session start, never at subagent start: a link it creates is seen from the next session (a fresh HOME's first opencode run misses them).
   - `skills-sync --hook` links each `skills/global/<name>` into the skills dir and, in a git checkout of a project with `skills/<project>/`, into `<checkout>/.claude/skills/` with a `info/exclude` line per name; it prints `created`, `relinked`, `conflict`, `removed` lines on stderr and, when the checkout holds a project link, `{"hookSpecificOutput":{"hookEventName":"SessionStart","reloadSkills":true}}` on stdout (`bin/cmd/skills-sync.mjs:10-19`, `bin/feature/skills-sync.mjs:14-78`).
     `reloadSkills` makes Claude Code re-scan skills after the SessionStart hooks (hooks doc "SessionStart" output).
   - `log-sweep --bg` re-spawns itself detached and returns at once; the sweep replays idle Claude Code, pi and opencode sessions whose end hook never ran through the stub writer as an end event (`bin/cmd/log-sweep.mjs:10-19`, `bin/feature/log-sweep.mjs:86-114`); Claude Code transcripts are read from `$CLAUDE_CONFIG_DIR/projects` when set (`paths.claude_config_dir`), else `~/.claude/projects` (`bin/source/claude.mjs` `list()`).
@@ -208,7 +209,7 @@ Failures shared by every step:
 - **Input**: hook JSON `{tool_name, tool_input, cwd}` plus `session_id` and, on an opencode child, `agent_id`, `agent_type`, `top_level_worker`.
   Tool names are canonical: `shell` or `bash` is `Bash`, others first letter upper-cased (`oc:37`, `pi:70`); opencode input keys become snake case, pi `path` becomes `file_path` (`oc:38`, `pi:71-73`).
 - **Accepts**:
-  - `git-guard` denies `git checkout`/`switch` to another branch in the main checkout and `git push` on a branch whose PR is merged with none open; on `git worktree add -b <b>` with no claiming item it adds a reminder, not a deny; deny is `hookSpecificOutput.permissionDecision = 'deny'` (`bin/feature/git-guard.mjs:13-71`).
+  - `git-guard` denies `git checkout`/`switch` to another branch in the main checkout (also `git checkout <file>` without `--`; `git restore` and `checkout -- <file>` pass; `stash`, `reset --hard` and `clean` are never denied) and `git push` on a branch whose PR is merged with none open; on `git worktree add -b <b>` with no claiming item it adds a reminder, not a deny; deny is `hookSpecificOutput.permissionDecision = 'deny'` (`bin/feature/git-guard.mjs:13-71`).
   - `agent-isolation` (Claude Code only) answers `updatedInput` without `isolation` when the Agent call carries `tool_input.isolation` and names a read-only or implementer type or a brief naming `.worktrees/` (`bin/feature/agent-isolation.mjs:9-21`, `isolation` test at `:13`).
   - A reply never says `allow` (`rules/HOOK_STANDARDS.md` rule 5).
 

@@ -180,7 +180,7 @@ export function checkData(allScopes = false) {
     }
     warn.push(...workDocsWarns(p));
   }
-  // Prints file:line and pattern name, never the match.
+  // Prints file:line and pattern name, never the match. Layer, work and docs dirs are scanned for .md only: other file types there go unscanned.
   const scan = (rel, text) => text.split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
   for (const k of [...layerDirs(), WORK_DIR, DOCS_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
   for (const g of guardsInScope()) { // GUARD.md is covered above; check.mjs and fixtures are not markdown
@@ -268,7 +268,7 @@ export function formatCheck({ bad, warn, sizes, shared }) {
   const pct = s => Math.round(100 * s.session / CONTEXT_WARN);
   const rowColor = s => (s.session > CONTEXT_WARN ? 'red' : pct(s) >= 80 ? 'yellow' : null);
   out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} session / limit`);
-  for (const s of sizes) {
+  for (const s of sizes) { // session size includes the INDEX header, which holds the running checkout bank.mjs path: a worktree run reads larger
     const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.session} / ${CONTEXT_WARN}  (${pct(s)}%)${s.session > CONTEXT_WARN ? ' !' : ''}`;
     out.push(rowColor(s) ? color(rowColor(s), row) : row);
   }
