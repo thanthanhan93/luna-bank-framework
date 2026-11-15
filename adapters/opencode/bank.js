@@ -187,21 +187,17 @@ async function setup(ctx) {
   // Log stub (pointer for the curator), fire and forget, at every turn end and compaction: log-stub reads the session export, so it removes the stub once a log
   // was written and refreshes signals. v2 has no session.idle; turn end = session.execution.succeeded. Not on session.deleted: its export fails, which would leave a pointer stub.
   // Session end = location.shutdown (no sessionID; probed 2026-11-14 on 2.2.6: fires at `opencode run` exit, export still works there): an end event for every main session stubbed in this process, then `sync --bg`.
-  // wait: resolve when log-stub exits or the adapter budget runs out (the child keeps running), so the end `sync` commits the closed stub.
-  const stub = async (sid, ev, wait = false) => {
+  const stub = async (sid, ev) => {
     if (adapterMs() === null) return;
     try {
       const s = await session(sid);
       if (s.child) return;
       stubbed.add(sid);
       const c = spawn('node', [SCRIPT, 'log-stub'], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
-      // Referenced timer: it keeps the exiting host alive until log-stub exits or the budget runs out.
-      const done = wait && new Promise(ok => { const t = setTimeout(ok, Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || adapterMs()); c.on('close', () => { clearTimeout(t); ok(); }); c.on('error', () => { clearTimeout(t); ok(); }); });
       c.on('error', err => console.error('bank: log-stub:', err.message));
       c.stdin.on('error', () => {});
       c.stdin.end(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: ev }));
       c.unref();
-      if (wait) await done;
     } catch (e) { console.error('bank: log-stub:', e.message); }
   };
   await ctx.session.hook('compaction', async e => {
@@ -210,12 +206,16 @@ async function setup(ctx) {
     await stub(e.sessionID, 'opencode compaction');
   });
   // ponytail: assumes ctx.event.subscribe() is an async iterable (verified 2.0.26 by probe); the stream ends at shutdown.
+  // One detached child runs each end log-stub (bounded by the adapter budget, then killed) and then `sync --bg`, so the commit holds the closed stub.
+  // Not awaited here: opencode exits without waiting for this handler (live run 2026-11-15: an awaited log-stub left `sync` never spawned).
+  const END = "const [s, ms, ...js] = process.argv.slice(1), cp = require('node:child_process'); for (const j of js) cp.spawnSync('node', [s, 'log-stub'], { input: j, stdio: ['pipe', 'ignore', 'ignore'], timeout: Number(ms) }); cp.spawn('node', [s, 'sync', '--bg'], { detached: true, stdio: 'ignore' }).unref();";
   const end = async () => {
     const ids = [...stubbed]; stubbed.clear();
-    await Promise.all(ids.map(sid => stub(sid, 'opencode SessionEnd', true)));
     if (adapterMs() === null) return;
+    const inputs = [];
+    for (const sid of ids) try { const s = await session(sid); if (!s.child) inputs.push(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: 'opencode SessionEnd' })); } catch (e) { console.error('bank: log-stub:', e.message); }
     try {
-      const c = spawn('node', [SCRIPT, 'sync', '--bg'], { detached: true, stdio: 'ignore' });
+      const c = spawn('node', ['-e', END, SCRIPT, String(Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || adapterMs()), ...inputs], { detached: true, stdio: 'ignore' });
       c.on('error', err => console.error('bank: sync:', err.message));
       c.unref();
     } catch (err) { console.error('bank: sync:', err.message); }
