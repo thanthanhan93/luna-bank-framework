@@ -220,7 +220,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 
 - **Run by**: `bank curate grep --run <id>` (`curate/repo-grep.mjs:230-295`), from the driver (`driver.mjs:137`).
 - **Input**: `claims-fact.json`; per claim its scope's repo: a path under `## Repo path` (or a `Repo:` line) in `knowledge/<scope>/overview.md`, else none: a stub `cwd:` is never used; only the git root of that path counts, a non-git path is `ungrepped` (`repo-grep.mjs:39-100`).
-- **Accepts**: per claim `rg --fixed-strings` per keyword and `git log --grep`, each within 10 s (`grep_ms`); attaches `grep {hits (top 5), count (matches of the rarest keyword found), generic (count >= 50)}`; a claim citing `file:line`, or with no keyword, gets empty `grep`; writes `claims-fact-grepped.json`, exit 0 (`repo-grep.mjs:149-227,249-293`).
+- **Accepts**: per claim one `rg --fixed-strings` pass over all keywords (lines cut to a 300-column preview), one `rg --count-matches` per keyword and `git log --grep` per keyword, each within 10 s (`grep_ms`), output size unbounded; attaches `grep {hits (top 5 lines or commit subjects by number of distinct keywords held, ties in rg order), count (matches of the rarest keyword found), generic (count >= 50)}`; a claim with no keyword gets empty `grep`; a claim citing `file:line` is grepped like any other; writes `claims-fact-grepped.json`, exit 0 (`repo-grep.mjs:runRipgrep,repoGrep`).
 - **Rejects and failures**:
 
 | Case | Check owner | What happens | State left and resume | Citation |
