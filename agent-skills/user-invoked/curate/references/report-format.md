@@ -4,14 +4,14 @@ Reached from SKILL.md step 3 (report changes, approve rules and skills); read on
 
 ## Writer manifest
 
-The writer wrote one entry per fact group into `<run dir>/writer/manifest.json`; `bank curate apply --run <id> --show` prints it as the `MANIFEST` block and verify checks the schema. Entry: `{target, status: new|updated|skip, claims: [<claim id>], summary, reason?, note?, ungrepped?, skipped_before?}`:
+The writer wrote one entry per fact group into `<run dir>/write/manifest.json`; `bank curate apply --run <id> --show` prints it as the `MANIFEST` block and verify checks the schema. Entry: `{target, status: new|updated|skip, claims: [<claim id>], summary, reason?, note?, ungrepped?, skipped_before?}`:
 
 - `target`: `<scope>/<slug>`, the note is `knowledge/<target>.md`.
 - `status`: `new` (note created), `updated` (note edited) or `skip` (nothing written).
 - `claims`: non-empty array of the group's claim ids (`<log>:<line>:<k>`).
 - `summary`: one line, at most 80 chars, mirrored into the note frontmatter.
 - `reason` (skip only): one of `in-repo` (the repo's own docs already hold the fact), `dup-note` (an existing note says it), `thin` (too thin to be a note), `pointer` (a pointer, not an explaining fact), `unstable` (a state snapshot, not durable), `procedure` (a procedure is a skill, not a note), `repo-home` (its home is repo docs or a code comment), `user-ordered` (a user order in the claim's `(bank: <target>)` line already decides it).
-- Drafts (rule and skill groups) carry their own skip values in `drafts.json`: `no-evidence` (evidence missing), `covered` (a rule, protocol heading or skill already holds it; reason names the path), `not-rule` (fails a rule condition, and no skill moment fits), `user-ordered`.
+- Drafts (rule and skill groups) carry their own skip values in `draft/drafts.json`: `no-evidence` (evidence missing), `covered` (a rule, protocol heading or skill already holds it; reason names the path), `not-rule` (fails a rule condition, and no skill moment fits), `user-ordered`.
 - `note`: optional free text from the writer; not printed by `--show`.
 - `ungrepped`: optional boolean, true when a claim of the group could not be placed by the repo-grep pre-step; not printed by `--show`.
 - `skipped_before`: optional object `{date, reason}` on any status; the group's topic matched a skip line in the writer's `decisions=` slice (date + reason from that line), and the writer weighed it. Printed by `--show` as `skipped-before=<date> <reason>`.
@@ -38,14 +38,14 @@ ___
 
 - KNOWLEDGE groups notes under a bold `**<scope>/**` heading, one group per scope (e.g. `**global/**`); each note is 3 lines: `[mark] slug`, the summary compressed to ≤8 words in the user's language, indented 4 spaces under the tree connector, then `src:`. An entry with `skipped_before` gains an optional 4th line `Skipped before <date>: <reason>` (mirroring `Declined before` in Rule drafts); omit it when the entry has none.
 - Marks: `[+]` new, `[~]` updated. Lines come from the `MANIFEST` block of `bank curate apply --run <id> --show` (one line per entry: `<target>  <status>  claims=<ids>  <summary>`, two-space separators, plus `  reason=<reason>` on skips and `  skipped-before=<date> <reason>` on entries with `skipped_before`); `src:` names the source logs of the entry's `claims` (strip each id's `:<line>:<k>`, then shorten to the title part: drop the date prefix and `.md`, comma-separate several: `src: 1900-curate-split-modules, 1758-mixup-rescue`).
-- Skips render as one `✂️ SKIPPED` group under KNOWLEDGE, one `<reason>: <n>` count line per reason (`n` = entries with that `reason` in the `MANIFEST` block; `summary.txt` prints the same counts as `skip <reason>: <n>` lines). A skip has no note file and no per-slug line. Omit the group when there are none (never print "none").
+- Skips render as one `✂️ SKIPPED` group under KNOWLEDGE, one `<reason>: <n>` count line per reason (`n` = entries with that `reason` in the `MANIFEST` block; `verify/summary.txt` prints the same counts as `skip <reason>: <n>` lines). A skip has no note file and no per-slug line. Omit the group when there are none (never print "none").
 - Every `warn:` line `bank curate verify` printed (e.g. `warn: skill edit <target> removes <n> of <m> lines`) is shown to the user verbatim above the report block; verify exits 0 on a warn, so it is easy to drop.
-- DROPS = count of `drops.json` (claims dropped at extract: `unknown-project:<scope>` when the scope's folders are absent). Their text lives only in `drops.json` and the run's files, not in the commit body; the user may record a dropped claim by hand from its source log. Each `unknown-project` drop also arrives as a `warn: dropped unknown-project:<scope> ...` line, shown with the other `warn:` lines.
+- DROPS = count of `validate/drops.json` (claims dropped at extract: `unknown-project:<scope>` when the scope's folders are absent). Their text lives only in `validate/drops.json` and the run's files, not in the commit body; the user may record a dropped claim by hand from its source log. Each `unknown-project` drop also arrives as a `warn: dropped unknown-project:<scope> ...` line, shown with the other `warn:` lines.
 - There is no backlog section: curate writes no backlog items. An empty section says "none". Show the block even when there are no drafts.
 
 ## Rule drafts
 
-Rule and skill drafts share this flow; skill drafts differ only as listed under Skill drafts. Rendered from the `bank curate apply --run <id> --show` output and `<run dir>/drafts.json`; read nothing else for this.
+Rule and skill drafts share this flow; skill drafts differ only as listed under Skill drafts. Rendered from the `bank curate apply --run <id> --show` output and `<run dir>/draft/drafts.json`; read nothing else for this.
 
 - Input (`--show` output), in order: the `DRAFTS <n>` line (the draft count; `DRAFTS 0` means no drafts), the `MANIFEST` block (notes; staged in the run, written to the bank by apply unless vetoed; rendered in the Report block, not here), then optional `SKIPPED <n>` lines (`- <skip> <target>: <reason> (src: <log file or ->)` each followed by a `decline-hint: <hint>` line), then per draft: number, `NEW|EDIT|move`, target, for a skill draft a `description:` line, `quote:`, `src: <log file>`, optional `declined-before: <date> run=<run> src=<src> summary=<summary>`, raw `git diff --no-index`, and a trailing `decline-hint: <hint>`. `---` separates the blocks.
 - `decline-hint:` is display-only: the covering rule/protocol/skill path or near-skip rationale the drafter weighed. Use it to frame the ask, never as a decision.

@@ -1,6 +1,7 @@
 // Curate archive move and archive proof.
 // Moves resolved source files from work/<project>/log/ to work/<project>/log/archive/ without overwriting an archived name.
 // Preserves source files with unresolved/dropped claims in work/<project>/log/.
+import { runFiles } from '../../entity/run.mjs';
 import fs from 'node:fs';
 import { join, dirname } from 'node:path';
 import { readJson } from '../../infra/util.mjs';
@@ -67,7 +68,7 @@ export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
   const refused = ap && !Array.isArray(ap) && Array.isArray(ap.refused) ? ap.refused : [];
   const vetoed = ap && !Array.isArray(ap) && Array.isArray(ap.vetoed) ? ap.vetoed : [];
 
-  const dropFile = R?.dir ? join(R.dir, 'dropped.json') : null;
+  const dropFile = R?.dir ? runFiles(R.dir).dropped : null;
   const diskDrops = dropFile && exists(dropFile) ? (readJson(dropFile) || []) : [];
   const combine = entries => {
     const byTarget = new Map();
@@ -81,7 +82,7 @@ export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
   };
   const dropped = combine([...(Array.isArray(diskDrops) ? diskDrops : []), ...apDropped]);
 
-  const refFile = R?.dir ? join(R.dir, 'refused.json') : null;
+  const refFile = R?.dir ? runFiles(R.dir).refused : null;
   const diskRefused = refFile && exists(refFile) ? (readJson(refFile) || []) : [];
   const allRefused = combine([...(Array.isArray(diskRefused) ? diskRefused : []), ...refused]);
 

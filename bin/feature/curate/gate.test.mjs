@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, put, mkbank } from '../../testkit.mjs';
+import { tmp, put, mkbank, putIn } from '../../testkit.mjs';
 import { writeJson } from '../../infra/util.mjs';
+import { runFiles } from '../../entity/run.mjs';
 
 // One fixture bank per file: the bank root is pinned from MEMORY_BANK at first import (gate counts the bank's logs).
 const bank = mkbank();
@@ -17,7 +18,7 @@ const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
   const d = join(cache, id);
   mkdirSync(d, { recursive: true });
   writeJson(join(d, 'units.json'), { project, units: files.map(f => ({ log: f, stub: null })), noise: [] });
-  if (status) writeJson(join(d, 'status.json'), { project, ...status });
+  if (status) writeJson(runFiles(d).status, { project, ...status });
   return d;
 };
 const logs = (proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`); };
@@ -233,7 +234,7 @@ test('gate: reviewing the only ready run reopens the gate', async () => {
   const now = Date.now(), c = tmp();
   const dir = readyRun(c, 'r0', 'd', now);
   assert.deepEqual(await any(c, { now }), { ok: false, reason: 'unreviewed', ready: 1 });
-  writeFileSync(join(dir, 'committed.txt'), 'abc\n');
+  putIn(runFiles(dir).committed, 'abc\n');
   assert.deepEqual(await any(c, { now }), { ok: true, project: 'd' });
 });
 

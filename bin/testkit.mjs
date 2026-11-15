@@ -6,6 +6,7 @@ import { spawnSync, execFileSync } from 'node:child_process';
 import assert from 'node:assert/strict';
 import { after } from 'node:test';
 import { today } from './infra/time.mjs';
+import { runFiles } from './entity/run.mjs';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 // Raise infra/git.mjs git() timeout (default 2000ms) so tests do not flake under load.
@@ -97,16 +98,17 @@ export function prepBank() {
   return b;
 }
 
+export const putIn = (f, c) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, c); }; // write a file, creating its step folder
 export const KN = (s = 'a note') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n---\nbody\n`;
 
 // writer report, single manifest or entry; override fields via o
 export const rep = (d, name, o = {}) => {
-  mkdirSync(join(d, 'writer'), { recursive: true });
-  const mf = join(d, 'writer', 'manifest.json');
+  const F = runFiles(d), mf = F.manifest;
+  mkdirSync(dirname(mf), { recursive: true });
   let claims = o.claims;
   if (!claims) {
-    const fIn = join(d, 'claims-fact-grepped.json');
-    const fFact = join(d, 'claims-fact.json');
+    const fIn = F.claimsGrepped;
+    const fFact = F.claimsFact;
     const fDedupIn = join(d, 'dedup-in-fact.json');
     const src = existsSync(fIn) ? fIn : (existsSync(fFact) ? fFact : (existsSync(fDedupIn) ? fDedupIn : null));
     claims = src ? JSON.parse(readFileSync(src, 'utf8')).map(x => x.id) : [];
@@ -135,11 +137,13 @@ export function flow(pre = () => {}, factLine = {}) { // prep + valid batch (fac
   pre(b);
   const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 9, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 9, scope: 'ghost' })], [C]: [c(C, { line: factLine[C] ?? 9, scope: 'ghost' }), c(C, { label: 'lesson', scope: 'global' })] }));
+  mkdirSync(dirname(runFiles(d).extractOut(1)), { recursive: true });
+  writeFileSync(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { line: factLine[A] ?? 9, scope: 'ghost' })], [B]: [c(B, { line: factLine[B] ?? 9, scope: 'ghost' })], [C]: [c(C, { line: factLine[C] ?? 9, scope: 'ghost' }), c(C, { label: 'lesson', scope: 'global' })] }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
-  const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
+  const lessons = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8'));
   if (lessons.length) {
-    writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+    mkdirSync(runFiles(d).draftDir, { recursive: true });
+    writeFileSync(runFiles(d).drafts, JSON.stringify([
       { target: 'rules/global/c.md', skip: 'no-evidence', reason: 'lesson', decline_hint: 'rules/global/c.md', claims: lessons.map(x => x.id) }
     ], null, 1) + '\n');
   }
