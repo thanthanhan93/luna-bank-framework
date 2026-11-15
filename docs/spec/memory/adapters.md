@@ -231,7 +231,7 @@ Failures shared by every step:
 | opencode | `tool.hook('execute.after')` | `guard run after-tool --cli opencode`; context pushed as `{type:'text'}` to `e.result.content` (`oc:160-171`) |
 | pi | `tool_result` | `guard run after-tool --cli pi` with `tool_response`; context or block reason appended as one text block (`pi:261-273`) |
 
-- **Input**: step 6 payload; pi adds `tool_response` (`pi:268`); opencode sends the text parts of the tool result joined by newlines (`oc:167`).
+- **Input**: step 6 payload; pi adds `tool_response` (`pi:268`); opencode sends the text parts of the tool result joined by newlines (`oc:169`).
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
@@ -427,7 +427,7 @@ No doc or source opened this run settles these; each needs a live probe before i
 
 - U1. How should opencode sessions sync the bank and close their stubs: settled by the owner on 2026-11-14: wire opencode `location.shutdown` as the end event, sending an end event to `log-stub` and then `sync --bg`, after a live probe confirms it fires and the export works there.
   Not `session.deleted`: its export fails (`oc:181-182`) and would leave a pointer-only stub.
-  Changes: AD1 intent updated; the probe comes first.
+  Changes: none; the probe comes first.
 - U2. Main inject ceiling: settled with bank core Undecided 2 ([README](README.md) Undecided 2).
 - U3. Stub content format: settled by the owner on 2026-11-14: the format lives in [README](README.md) "File formats".
   Changes: new item AD12; the Stub row in README File formats holds fields, excerpts, files sections and signals, and Terms and step 10 here point to it.
