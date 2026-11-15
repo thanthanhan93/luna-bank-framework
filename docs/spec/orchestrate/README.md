@@ -39,19 +39,18 @@ Every progress reply in every step is one line per event, and a reply holds stat
 
 Serves: Consistency, Flexibility, Autonomy.
 
-- **Input**: the user's message or the `/orchestrate [auto]` invoke, and the item the user names.
+- **Input**: the typed `/orchestrate [auto]` invoke and the item the user names; the model never starts the skill on its own (`disable-model-invocation: true`, `SKILL.md:4`), so other change requests route to pstack's `poteto-mode` (`.agents/playbooks/bank.md` bridges it to the bank).
 - **Accepts**: on invoke the main session reads the named item, including its `## Notes` (`SKILL.md:9`).
   With the arg `auto`, its first action is the Bash command `echo auto-mode-on`, then it reads `auto.md` (`SKILL.md:16`).
   Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules, except rows marked `ask` or `stop` in `decisions.md` (`SKILL.md:15`).
   Before any stop, in either mode, the main session reads `references/decisions.md`, and the mark (`ask`, `settle`, `stop`) of the first row whose property holds decides; a stop that fits no earlier row is D7, `settle` (`SKILL.md:17`, `decisions.md:4-9`). `decisions.md` owns which decisions ask the user inside a run.
   Auto mode routes into the Idea phase (section A) when the requested outcome is an answer or a decision, or a file change has no checkable finish line; a concrete file change with a checkable finish line goes on to the Entry gate (`auto.md:7`).
-  A typed `/orchestrate` without the arg `auto` skips the Entry gate (`SKILL.md:21`); a self-started run, and an auto run with a concrete-change request (an answer or decision request runs the Idea phase first, `SKILL.md:21`), passes all four gate conditions before any `bank` command, worktree or Agent call (`SKILL.md:22-26`).
+  A typed `/orchestrate` without the arg `auto` skips the Entry gate (`SKILL.md:21`); an auto run with a concrete-change request (an answer or decision request runs the Idea phase first, `SKILL.md:21`), passes all four gate conditions before any `bank` command, worktree or Agent call (`SKILL.md:22-26`).
   Settled edit (gate condition 4 fails): attended and auto alike, the main session branches a worktree from `origin/main`, edits, runs step 4 checks, one step 5 round, then step 6, with no item, planner or plan review (`SKILL.md:26,30`).
 - **Check owner**: prompt; in auto mode the bank guard `auto-mode-override` re-injects the override text (`$MEMORY_BANK/guards/global/auto-mode-override/check.mjs:30-53`).
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| self-started run, a gate condition fails (no order, not this project's files, no checkable finish line, or a question, research, `decision` item, bank-data edit) | run refused | no state change | prompt `SKILL.md:22,28` | nothing changed; the main session answers the message normally |
 | typed `/orchestrate` without `auto`, an answer or decision request (a `decision` item included) | run refused | tells the user it runs only with `/orchestrate auto` | prompt `SKILL.md:40` | nothing changed |
 | auto mode, a gate condition other than 4 fails | run ends | final report | prompt `SKILL.md:30` | nothing changed; the user sees the final report |
 | auto wording without the `auto` arg | auto mode not entered | attended rules apply | prompt `SKILL.md:3,14` | attended run |

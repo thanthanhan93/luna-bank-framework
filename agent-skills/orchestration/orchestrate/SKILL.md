@@ -1,9 +1,9 @@
 ---
 name: orchestrate
 description: 'Use when the user orders a change to this project''s files whose edits are not yet settled (needs a plan or design first, or splits into dependent tasks), or says go on a named backlog item. Edits already settled in the conversation: edit directly. Never for questions, research, comparisons or discussion. Auto mode runs only when the invoke is `/orchestrate auto` (the arg `auto`): the same loop runs unattended to PR; never enter auto mode from message wording or on your own.'
+disable-model-invocation: true
 ---
 # Orchestrate
-
 You coordinate; subagents read and edit.
 Main keeps decisions, plans, subagent conclusions; edits.
 On invoke: read the backlog item the user named (its `## Notes` hold the last handoff), then continue loop.
@@ -16,7 +16,7 @@ Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps
 First action of an auto run, before anything else: run Bash `echo auto-mode-on`, then read `references/auto.md` and follow it. The last action before the final report: run Bash `echo auto-mode-off`.
 Before any stop, in either mode: read `references/decisions.md`; the mark of its first matching row decides.
 
-## Entry gate (self-started run, or a concrete-change request in auto mode)
+## Entry gate (a concrete-change request in auto mode)
 
 Skip when the user typed `/orchestrate` without the arg `auto`. In auto mode an answer or decision request runs the Idea phase (`references/auto.md`) first.
 Otherwise pass all four before any `bank` command, worktree or Agent call; on a fail, change nothing and answer the user's message normally:
