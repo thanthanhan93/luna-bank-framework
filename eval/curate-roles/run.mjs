@@ -106,7 +106,7 @@ export const toolScope = root => ['Read', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(
 async function main() {
   const argv = process.argv.slice(2), { models, repeat, jobs, cap, dry, only, agentsDir, framework } = parseArgs(argv);
   const unknown = (only || []).filter(o => !CASES.some(c => c.id === o));
-  if (unknown.length || !(repeat >= 1) || !(jobs >= 1)) { console.error(`usage: run.mjs [--models ${DEFAULT_MODELS}] [--repeat 2] [--jobs 4] [--only ${CASES.map(c => c.id).join(',')}] [--cap 15] [--agents-dir dir] [--dry]${unknown.length ? ` (unknown case: ${unknown})` : ''}`); process.exit(2); }
+  if (unknown.length || !(repeat >= 1) || !(jobs >= 1)) { console.error(`usage: run.mjs [--models ${DEFAULT_MODELS}] [--repeat 2] [--jobs 4] [--only ${CASES.map(c => c.id).join(',')}] [--cap 15] [--framework checkout] [--agents-dir dir] [--dry]${unknown.length ? ` (unknown case: ${unknown})` : ''}`); process.exit(2); }
   const used = [...new Set(CASES.filter(c => !only || only.includes(c.id)).map(c => c.agent))], files = {};
   for (const k of used) {
     files[k] = join(agentsDir, AGENTS[k].file);

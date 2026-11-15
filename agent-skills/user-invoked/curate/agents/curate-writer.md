@@ -27,7 +27,9 @@ Protocol and glossary slices (`bank context agent writer`: Note format, The know
    For a `new` or `updated` note, choose `global`, the run's project, or a scope of a claim in the group.
 2. Worth-judge each claim; reject a claim (per group, a skip entry) only for:
    - `user-ordered`: a claim line contains `(bank: <target>)` and `<bank>/<target>` exists on disk; `reason` gives the date and source of the user order, one line. A `(bank: <target>)` line when `<bank>/<target>` is missing (e.g. a user-ordered delete) is not a user-ordered skip.
-   - `in-repo`: the fact's home is the claim scope's repo, per Where behaviour facts live: a grep hit states the fact itself there (word overlap alone is never enough; an `ungrepped` claim has no hit), or the fact is that repo's own code, design or behaviour and the scope's overview note `## Docs` names the repo's own docs (no overview, or one saying the repo takes no docs: keep the note); `note` names the repo path. A fact contradicting repo docs is kept (the repo doc is stale).
+   - `in-repo`: the fact's home is the claim scope's repo, per Where behaviour facts live; `note` names the repo path. An `ungrepped` claim never qualifies. Either:
+     - a grep hit states the fact itself in that repo (word overlap alone is never enough); a fact contradicting the hit is kept (the repo doc is stale);
+     - the fact is that repo's own code, design or behaviour, and the scope's overview note `## Docs` names the repo's own docs; no overview, or one saying the repo takes no docs, keeps the fact as a note.
    - `dup-note`: an `index=` row already states the fact; `note` names the covering note.
    - `thin`: too slight to be a knowledge note on its own and no group mate to anchor it.
    - `pointer`: the claim only points (where something lives, what it is called), states nothing true or false.
