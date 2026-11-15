@@ -110,7 +110,7 @@ Citations are against `main` at the time of writing.
 | stdin | not JSON, or not an object | exit 0, no output | `guard.mjs:25-26,30` | fail open, nothing recorded |
 | moment, CLI | outside `CELLS` or `CLIS` (a stale plugin calling `turn-end`) | no reply, exit 0 | `guard-dispatch.mjs:108` | fail open, nothing recorded |
 | any | uncaught throw | stderr `bank guard: dispatcher: crash: <msg>`, exit 0 | `guard-dispatch.mjs:129`, `guard.mjs:30-31` | fail open |
-| dispatcher process | fails to start, or exceeds `timeouts.adapter_ms` (5000 ms, env `BANK_ADAPTER_TIMEOUT_MS`, `config/defaults.json:16`) | no reply, nothing recorded | adapter or host | fail open; detected only by the absence check (step 6) |
+| dispatcher process | fails to start, or exceeds `timeouts.adapter_ms` (5000 ms, env `BANK_ADAPTER_TIMEOUT_MS`, `config/defaults.json:17`) | no reply, nothing recorded | adapter or host | fail open; detected only by the absence check (step 6) |
 
 `bank guard` with another sub prints the usage and exits 2; a sub that throws exits 1 (`guard.mjs:39-47`).
 
@@ -240,7 +240,7 @@ Writes:
 - `$TMPDIR/bank-guard-error-<sid>-<id|-dispatcher|-heartbeat>` (once-per-session markers, never removed).
 - Never writes `guards/` itself.
 
-Needs from adapters: one `guard run <moment> --cli <cli>` call per routed moment, a hook timeout equal to `timeouts.adapter_ms` (5000 ms, above the 4000 ms dispatch deadline; pinned by `bin/infra/config.test.mjs:169-178`), and the reply mapped to the CLI's block or context channel ([adapters](adapters.md)).
+Needs from adapters: one `guard run <moment> --cli <cli>` call per routed moment, a hook timeout equal to `timeouts.adapter_ms` (5000 ms, above the 4000 ms dispatch deadline; pinned by `bin/infra/config.test.mjs:178-191`), and the reply mapped to the CLI's block or context channel ([adapters](adapters.md)).
 
 ## Reference
 
