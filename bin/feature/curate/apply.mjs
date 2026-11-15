@@ -45,7 +45,7 @@ function finishMoves(R, entries) {
   return kept;
 }
 
-// Review time of a draft = appliedAt - shownAt (epoch ms): shownAt is the last `--show` that listed it, appliedAt the moment its decision was written.
+// Review time of a draft = appliedAt - shownAt (epoch ms): shownAt is the last `--show` that listed it, appliedAt the moment its decision was first written (a rerun with the same outcome keeps both stamps).
 const shownAtOf = R => (existsSync(shownFile(R)) ? readJson(shownFile(R)).shownAt : undefined);
 const stamps = (R, appliedAt) => { const shownAt = shownAtOf(R); return { ...(shownAt ? { shownAt } : {}), appliedAt }; };
 const appliedRow = (R, e) => ({ target: e.target, kind: e.kind, status: e.status, sha256: e.sha256, ...(e.from ? { from: e.from } : {}), ...stamps(R, e.appliedAt) });
@@ -55,7 +55,8 @@ function mergeApplyLog(R, { applied = [], declined = [], vetoed = [], refused = 
   const prev = existsSync(apFile(R)) ? readJson(apFile(R)) : {};
   const vetoAll = new Map([...(prev.vetoed || []), ...vetoed].map(v => [v.target, v]));
   const decided = new Set([...applied, ...declined].map(x => x.target));
-  const mergeBy = (old, add) => new Map([...(old || []).filter(x => !decided.has(x.target)).map(x => [x.target, x]), ...add.map(x => [x.target, x])]).values();
+  const firstStamps = (old, x) => { const o = (old || []).find(p => p.target === x.target); return o?.appliedAt ? { ...x, appliedAt: o.appliedAt, ...(o.shownAt ? { shownAt: o.shownAt } : {}) } : x; };
+  const mergeBy = (old, add) => new Map([...(old || []).filter(x => !decided.has(x.target)).map(x => [x.target, x]), ...add.map(x => [x.target, firstStamps(old, x)])]).values();
   const allRefused = [...new Map([...(prev.refused || []), ...refused].map(r => [r.target, r])).values()];
   const allKept = [...new Map([...(prev.fromKept || []), ...fromKept].map(k => [k.from, k])).values()];
   writeReceipt(apFile(R), {

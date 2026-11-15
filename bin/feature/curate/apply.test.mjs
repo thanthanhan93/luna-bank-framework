@@ -228,6 +228,22 @@ test('apply --yes: applied and declined rows carry shownAt and appliedAt (epoch 
   }
 });
 
+test('apply rerun with the same decline keeps the first appliedAt and shownAt', () => {
+  const { b, id, d } = flow();
+  const t = 'rules/p/rule-1.md';
+  wDrafts(d, [{ target: t, summary: 'rule 1', quote: 'q1' }]);
+  wStaged(d, t, 'c1\n');
+  assert.equal(runT(b, 'curate', 'apply', '--run', id, '--show').status, 0);
+  const decline = () => runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', '--decline-reasons', JSON.stringify({ 1: 'no' }));
+  assert.equal(decline().status, 0);
+  const first = readJson(join(d, 'apply.json')).declined[0];
+  assert.equal(runT(b, 'curate', 'apply', '--run', id, '--show').status, 0);
+  assert.equal(decline().status, 0);
+  const again = readJson(join(d, 'apply.json')).declined[0];
+  assert.equal(again.appliedAt, first.appliedAt);
+  assert.equal(again.shownAt, first.shownAt);
+});
+
 test('apply --yes without a prior --show: rows carry appliedAt and no shownAt', () => {
   const { b, id, d } = flow();
   const t = 'rules/p/rule-1.md';
