@@ -168,7 +168,7 @@ Serves: High quality, Consistency, Lower cost at kept quality.
   The implementer edits only listed files, writes the test red first, commits its own files, never stashes, runs a runnable path once on real inputs, and reports in at most 15 lines (`agents/implementer.md:13-34`).
   On Claude Code only, the Agent `isolation` parameter is removed for implementer, reviewer, researcher, thinker and Explore spawns and for briefs naming `.worktrees/` (`bin/feature/agent-isolation.mjs:9-20`, wired at `hooks/hooks.json:169`); opencode and pi have no such hook.
   With the user naming Orca, `orca-dispatch` replaces implement, fix, plan and proposal spawns (`agent-skills/orchestration/orca-dispatch/SKILL.md:6-9`).
-- **Open**: no wait limit or give-up rule for a stalled subagent (Open O1).
+- **Stalled subagent**: the per-role tool cap (`tool-cap-block`) is the only stop; no wait limit is stated, by the owner's decision of 2026-11-15 (the cap bounds the number of tool calls; a single hung call is not bounded).
 - **Check owner**: prompt; code for isolation (Claude Code only).
 
 | Input | Rejects or failure | How | Check owner | On failure |
@@ -178,7 +178,7 @@ Serves: High quality, Consistency, Lower cost at kept quality.
 | implementer needs a file outside the brief | edit refused | blocker | prompt `agents/implementer.md:14` | as the row above |
 | subagent reaches its tool-call cap | the call numbered cap and every later call blocked | bank guard `tool-cap-block` fires when `count >= cap` (implementer 60, default 60) | code `$MEMORY_BANK/guards/global/tool-cap-block/check.mjs:7-8,26-27`, `tool-cap-block/GUARD.md:8` (`effect: block`) | report lists what remains; the remainder is a new task, never a resumed agent (`delegate-to-subagent/SKILL.md:23`) |
 | subagent starts a subagent | Agent call blocked | bank guard `no-nested-subagent` | code `$MEMORY_BANK/guards/global/no-nested-subagent/GUARD.md` | the subagent does the work or reports back |
-| subagent stalls without error | none | no stated wait limit; `delegate-to-subagent/SKILL.md:3` advertises stalled-agent handling, its body `:17-23` has none | none | unspecified (Open O1) |
+| subagent stalls without error | none | no wait limit stated; the tool cap bounds the run | none | the main session waits for the agent or the user's interrupt |
 
 ### 4. Verify
 
@@ -320,11 +320,3 @@ Boundary:
 | ADRs | `docs/adr/0042-orchestrate-one-item-loop.md` |
 | Map | `docs/map.md:75`, `docs/overview/11-backlog-orchestrate.html` |
 | Index | `docs/project-index.md` "orchestrate" |
-
-## Open
-
-### Code versus intent
-
-One line each: `path:line`, what the prompt or code does, `intent:`, `(goal line)`.
-
-- O1 `agent-skills/orchestration/delegate-to-subagent/SKILL.md:3,17-23`, `~/bank/guards/global/tool-cap-block/check.mjs:7-8`: a subagent in a tool-call loop is stopped by the per-role tool cap guard (`tool-cap-block`, e.g. implementer 60, default 60); a subagent stalled without tool calls (a hung command, a long model turn) has no wait limit, and the main session waits until the user interrupts. intent: a subagent with no progress past a max wall-clock wait is stopped and reported (Time, Autonomy).
