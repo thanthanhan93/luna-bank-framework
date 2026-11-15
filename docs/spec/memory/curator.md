@@ -50,7 +50,7 @@ Owner: `bin/entity/run-state.mjs`, `bin/infra/lock.mjs`.
 Agent prompts: `agent-skills/user-invoked/curate/agents/curate-{extractor,writer,drafter}.md`.
 The task prompt carries run data lines plus the role's protocol and glossary slice from `bank context agent <role>` (`bin/feature/curate/role-prompt.mjs:6-20`).
 
-**Role call** (`runRole`, `bin/feature/curate/runner.mjs:109-162`): one `claude -p --bare` process on 9router; Bash disallowed; Read limited to the bank (plus framework skills for the drafter); Edit and Write limited to the run dir (`runner.mjs:42-51`); budget $5 and a timeout per role (`config/defaults.json` `curate_extractor_ms` 600 s, `curate_writer_ms` and `curate_drafter_ms` 900 s).
+**Role call** (`runRole`, `bin/feature/curate/runner.mjs:109-162`): one `claude -p --bare` process on 9router; Bash disallowed; Read limited to the bank (plus framework skills for the drafter); Edit and Write limited to the run dir (`runner.mjs:42-51`); budget $5 and a timeout per role (`config/defaults.json` `curate_extractor_ms` 600 s, `curate_writer_ms` and `curate_drafter_ms` 900 s); `API_TIMEOUT_MS` is set from `curate_api_timeout_ms` (180 s) so one request the router never answers is re-sent after 3 min, not after the CLI's 10 min default.
 
 | Case | Check owner | What happens | State left and resume | Citation |
 |---|---|---|---|---|

@@ -53,6 +53,7 @@ export function runnerEnv(env = process.env) {
   const { ANTHROPIC_BASE_URL: _u, ANTHROPIC_API_KEY: _k, ...rest } = bgEnv(env);
   return {
     ...rest,
+    API_TIMEOUT_MS: String(cfg('timeouts.curate_api_timeout_ms', env)), // a request the router never answers is re-sent after this, not after the CLI's 10 min default
     ...(env.NINEROUTER_URL && {
       ANTHROPIC_BASE_URL: env.NINEROUTER_URL,
       ANTHROPIC_DEFAULT_HAIKU_MODEL: cfg('paths.router_haiku_model', env),
