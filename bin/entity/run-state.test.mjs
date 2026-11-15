@@ -215,7 +215,8 @@ test('readyRuns: ready runs oldest first with their project; failed, running, re
 test('failClass: infra reasons, timeout, everything else content; writeStatus stamps class on failed only', () => {
   for (const e of ['preflight: haiku (x) HTTP 404', 'is_error: There\'s an issue with the selected model (claude-h', 'is_error: Failed to authenticate. API Error: 401', 'error_max_budget_usd', 'is_error: API Error: API returned an empty or malformed response', '[claude-code:unrecognized_model] {}']) assert.equal(failClass(e), 'infra', e);
   assert.equal(failClass('timeout'), 'timeout');
-  for (const e of ['false receipt: skip x', 'orphan staged note y', 'output a.json: missing; result: r', undefined]) assert.equal(failClass(e), 'content', String(e));
+  assert.equal(failClass('stuck: 5 failed calls in a row: Read {"file_path":"x"}'), 'timeout');
+  for (const e of ['not stuck: x', 'false receipt: skip x', 'orphan staged note y', 'output a.json: missing; result: r', undefined]) assert.equal(failClass(e), 'content', String(e));
   const d = tmp();
   writeStatus(d, { state: 'failed', step: 'draft', error: 'timeout' });
   assert.equal(readStatus(d).class, 'timeout');
