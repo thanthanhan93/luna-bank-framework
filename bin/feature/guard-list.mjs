@@ -2,7 +2,7 @@
 import { existsSync } from 'node:fs';
 import { readGuards } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
-import { SILENT, tally } from '../entity/guard-view.mjs';
+import { tally } from '../entity/guard-view.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { clip } from '../infra/fs.mjs';
 import { one } from '../infra/util.mjs';
@@ -17,7 +17,6 @@ function rowOf(g, recs) {
     id: g.id, scope: g.scope, effect, runs: t.runs, fires: t.fires, errors: t.errors,
     last: t.last ? t.last.slice(0, 10) : '-',
     changed: t.changed, failed: t.failed,
-    silent: SILENT.includes(effect),
     behaviour: clip(one(g.fm?.behaviour ?? ''), 60),
   };
 }
@@ -27,7 +26,7 @@ export const rowsOf = (guards, recs) => [...guards].sort((a, b) => cmp(a.scope, 
 export function listLines(guards, recs) {
   const table = [HEADER, ...rowsOf(guards, recs).map(r => [
     r.id, r.scope, r.effect, String(r.runs),
-    r.silent ? `${r.fires} (changed=${r.changed} failed=${r.failed})` : String(r.fires),
+    String(r.fires),
     String(r.errors), r.last, r.behaviour,
   ])];
   const w = HEADER.map((_, i) => Math.max(...table.map(r => [...r[i]].length)));

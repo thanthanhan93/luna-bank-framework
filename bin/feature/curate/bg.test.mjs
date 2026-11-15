@@ -5,6 +5,7 @@ import { existsSync, rmSync, readFileSync, mkdirSync, writeFileSync, readdirSync
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { tmp, put, mkbank, SCRIPT } from '../../testkit.mjs';
+import { runFiles } from '../../entity/run.mjs';
 
 // One fixture bank per file: the bank root is pinned from MEMORY_BANK at first import.
 const bank = mkbank();
@@ -216,7 +217,7 @@ const { writeJson } = await import('../../infra/util.mjs');
 const mkready = (id, project, state = 'ready', files = ['a.md']) => {
   const d = join(cache, id); mkdirSync(d, { recursive: true });
   writeJson(join(d, 'units.json'), { project, units: files.map(f => ({ log: f, stub: null })), noise: [] });
-  writeJson(join(d, 'status.json'), { project, state, at: Date.now() });
+  writeJson(runFiles(d).status, { project, state, at: Date.now() });
 };
 const { releaseLock } = await import('../../infra/lock.mjs');
 const chainFx = (outcomes, picks) => {

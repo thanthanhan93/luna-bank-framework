@@ -1,6 +1,6 @@
 // Guard lint: the one owner of the GUARD.md lint messages. Used by: bank check.
 import { basename } from 'node:path';
-import { CELLS, UNROUTED, EVENTS, EFFECTS, MATCH_KEYS, GUARD_ID_RE, GUARD_ID_MAX, GUARD_BODY_MAX } from './guard.mjs';
+import { GUARD_FILE, CELLS, UNROUTED, EVENTS, EFFECTS, MATCH_KEYS, GUARD_ID_RE, GUARD_ID_MAX, GUARD_BODY_MAX } from './guard.mjs';
 import { fieldProblems } from './note.mjs';
 import { hasMatch } from './guard-match.mjs';
 import { DATE_RE } from '../infra/time.mjs';
@@ -83,4 +83,16 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
   if (!text) bad.push(P('message body is empty'));
   else if (text.length > GUARD_BODY_MAX) bad.push(P(`message body is over ${GUARD_BODY_MAX} characters`));
   return { bad, warn };
+}
+
+// Problems across guard folders: an id used in two scopes, a folder with no GUARD.md. Only folders passed in `inScope` (scope names) are reported.
+export function folderProblems(guards, bare, inScope) {
+  const bad = [], at = g => `guards/${g.scope}/${g.id}`;
+  for (const g of guards) {
+    if (!inScope.includes(g.scope)) continue;
+    const others = guards.filter(o => o.id === g.id && o.scope !== g.scope);
+    if (others.length) bad.push(`${at(g)}: id also used by ${others.map(at).join(', ')}; an id is unique across scopes`);
+  }
+  for (const f of bare) if (inScope.includes(f.scope)) bad.push(`${at(f)}: no ${GUARD_FILE}; the dispatcher cannot read this guard folder`);
+  return bad;
 }

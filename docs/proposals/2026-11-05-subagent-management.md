@@ -34,7 +34,7 @@ Every change replaces or removes a line; none adds an exception that lengthens a
 5. **Delegation threshold goes from 4 to 5 tool calls** (ticket 08).
    Measured over 30 days: boot of one spawn is 10.5K-17.4K eq, about 1.1 main turns; a median spawn equals 4.9 (`Explore`) to 8.2 (`luna-bank:critic`) main tool calls.
    The break-even ignores the context an inline result leaves in main, so 5 sits at the bottom of the measured range.
-   Script: bank `work/luna-bank-framework/docs/2026-11-05-spawn-cost-measure.mjs.txt`.
+   Script: bank `docs/reports/2026-11-05-spawn-cost-measure.mjs.txt`.
 
 ## Edits (PR 1, prompts only)
 
@@ -58,7 +58,7 @@ After merge: skills are live through the symlink; agent files need `bank setup` 
 ## Later
 
 - **Guard item** (new backlog item on approval): probe first that a subagent's hook event carries `agent_type` and that an injected or blocking message reaches the subagent's model; check `critic` vs `luna-bank:critic` naming; then build test-first.
-- **Re-measure** about a week after merge: re-run `2026-11-04-orchestrate-audit-measure.mjs.txt` and the spawn-cost script; create an agent file for `general-purpose` if it still does research or audit work; revisit the threshold if a median spawn exceeds 10 main turns or boot exceeds 2.
+- **Re-measure** about a week after merge: re-run `docs/reports/2026-11-04-orchestrate-audit-measure.mjs.txt` and the spawn-cost script; create an agent file for `general-purpose` if it still does research or audit work; revisit the threshold if a median spawn exceeds 10 main turns or boot exceeds 2.
 
 ## Not checked
 

@@ -9,11 +9,12 @@ import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import { readJson } from '../infra/util.mjs';
 import { appendRows, readHistory, isoWeek, lastSnapshotAt, HISTORY_REL } from '../entity/audit-history.mjs';
 import { auditDir, curateDir, ensureCache } from '../entity/cache.mjs';
-import { RUN_RE, unitsFile } from '../entity/run.mjs';
+import { RUN_RE, runFilesOrFlat } from '../entity/run.mjs';
+import { readFindings } from '../entity/findings.mjs';
 import { readStatus, runState, readRunEnds } from '../entity/run-state.mjs';
 import { readSignals, SIGNAL_KINDS, SIGNAL_RESULTS } from '../entity/guard-signal.mjs';
 
-const RUN_FILES = ['status.json', basename(unitsFile('')), 'drafts.json', 'apply.json', 'committed.txt', 'roles.jsonl'];
+const RUN_FILES = ['status', 'units', 'drafts', 'apply', 'committed', 'roles', 'findings']; // keys of runFilesOrFlat
 const KIND_OF_DIR = { rules: 'rule', skills: 'skill', knowledge: 'note' };
 
 const tryJson = f => { try { return readJson(f); } catch { return null; } };
@@ -37,15 +38,27 @@ function applyCounts(a) {
   };
 }
 
+// Per-run findings counts by severity and class; a run without findings.jsonl (old run, pruned dir) gets null, not zeros.
+function findingCounts(dir, has) {
+  if (!dir || !has.includes('findings.jsonl')) return null;
+  const bySeverity = {}, byClass = {};
+  for (const f of readFindings(dir)) {
+    bySeverity[f.severity] = (bySeverity[f.severity] ?? 0) + 1;
+    if (f.class) byClass[f.class] = (byClass[f.class] ?? 0) + 1;
+  }
+  return { bySeverity, byClass };
+}
+
 // One curate-run row from whatever the run left: run dir files, ledger lines, or the ledger alone for a pruned dir.
 function runRow(run, dir, ends, now) {
-  const has = dir ? RUN_FILES.filter(f => existsSync(join(dir, f))) : [];
+  const F = dir ? runFilesOrFlat(dir) : null;
+  const has = F ? RUN_FILES.map(k => F[k]).filter(existsSync).map(f => basename(f)) : [];
   const s = dir ? readStatus(dir) : null;
   const last = ends.at(-1);
   const committed = has.includes('committed.txt');
   const state = s ? (runState(dir, now) ?? s.state ?? 'unknown') : committed ? 'committed' : last?.state ?? 'unknown';
-  const drafts = dir ? tryJson(join(dir, 'drafts.json')) : null;
-  const units = dir ? tryJson(unitsFile(dir)) : null;
+  const drafts = dir ? tryJson(F.drafts) : null;
+  const units = dir ? tryJson(F.units) : null;
   return {
     kind: 'curate-run',
     week: isoWeek(runStart(run) ?? new Date(now)),
@@ -62,7 +75,8 @@ function runRow(run, dir, ends, now) {
     drafts: Array.isArray(drafts) ? drafts.length : s?.counts?.drafts ?? null,
     newNotes: s?.counts?.newNotes ?? null,
     updates: s?.counts?.updates ?? null,
-    ...applyCounts(dir ? tryJson(join(dir, 'apply.json')) : null),
+    ...applyCounts(dir ? tryJson(F.apply) : null),
+    findings: findingCounts(dir, has),
     committed,
     files: ends.length ? [...has, 'runs.jsonl'] : has,
   };

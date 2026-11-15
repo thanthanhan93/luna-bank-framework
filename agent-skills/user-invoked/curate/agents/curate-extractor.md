@@ -17,7 +17,7 @@ A validate-failure respawn appends validate's error lines.
 - `project=` the project being curated.
 - `projects=` comma-separated names of the existing projects.
 - `out=` candidate JSON output file.
-- `units=` path of `batch-<k>.prompt.md`. Each unit is under `=== UNIT <log file> ===`; log lines carry an embedded `N:` prefix.
+- `units=` path of `prep/batch-<k>.prompt.md`. Each unit is under `=== UNIT <log file> ===`; log lines carry an embedded `N:` prefix.
 
 Definitions (glossary terms, log-section meanings) arrive with your task prompt; you need not read them from disk.
 
@@ -36,7 +36,7 @@ Scope per glossary, chosen only from `projects=` plus `global`; a point about a 
 
 ## Procedure
 1. Read only your units.
-2. Every line under `Facts:`, `Lessons:` and `Failures:`, and every user correction, pushback or interrupt-redirect quote (in `Lessons:` or `Failures:`), yields one candidate. Split a line that holds several claims.
+2. Every line under `Facts:`, `Lessons:` and `Failures:`, and every user correction, pushback or interrupt-redirect quote (in `Lessons:` or `Failures:`), yields one candidate. A placeholder line (`- none`, or `- (self, <scope>) none`) yields none. Split a line that holds several claims.
 3. Assign `label`, `section` and `scope`.
 
 ## Output

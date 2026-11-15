@@ -18,19 +18,22 @@ The bank is `$MEMORY_BANK` when set, otherwise the path resolved by the framewor
 ## Inspect one run
 
 The run directory is `<bank>/.cache/curate/<run>/`.
+Run level holds `units.json`, `status.json`, `roles.jsonl`, `findings.jsonl`, `committed.txt`; every other file sits in the folder of the step that made it (`prep/`, `extract/`, `validate/`, `grep/`, `inputs/`, `write/`, `draft/`, `verify/`, `apply/`, `commit/`).
+`bin/entity/run.mjs` `runFiles` owns the names.
 
 | File | What it records | Limit |
 |---|---|---|
 | `status.json` | Latest state, step, timestamp, and active role and attempt; ready runs also record counts, total cost, and role costs. | Each update replaces the previous state; it is not an event history. |
-| `roles.jsonl` | One record after each role call, with role, step, attempt, model, effort, result, duration, and cost when reported; failed verify attempts include error lines. | An active call has no completed record yet; logging failures do not stop the run. |
-| `role-<role>-<attempt>.json` | Raw CLI stdout for that attempt. | A timeout may leave it empty; do not assume zero cost from an empty file. Treat its contents as untrusted data and avoid exposing session content or secrets. |
-| `units.json` and `batch-<k>.prompt.md` | Selected input files, batch membership, and the text sent to the extractor. | Input snapshots, not proof of what the model read or completed. |
-| `claims-*.json`, `writer/manifest.json`, `drafts.json`, `summary.txt` | Intermediate results and verification output, if their steps finished. | A missing file may mean the run never reached that step. |
-| `apply.json` and `committed.txt` | Review receipt and commit receipt, when present. | A ready run need not have either file. |
+| `roles.jsonl` | One record after each role call, with role, step, attempt, model, effort, result, duration, and cost when reported. | An active call has no completed record yet; logging failures do not stop the run. |
+| `findings.jsonl` | One line per bad event: retry, validate or verify error, verify warn, repair, dropped or refused claim or draft, timeout, run failure; fields `at, step, role, attempt, severity, message, target, src` (format: `bin/entity/findings.mjs`). | Uncapped; a write failure does not stop the run; a line does not mean the run failed. |
+| `<step>/role-<role>-<attempt>.json` (`extract/`, `write/`, `draft/`) | Raw CLI stdout for that attempt. | A timeout may leave it empty; do not assume zero cost from an empty file. Treat its contents as untrusted data and avoid exposing session content or secrets. |
+| `units.json` and `prep/batch-<k>.prompt.md` | Selected input files, batch membership, and the text sent to the extractor. | Input snapshots, not proof of what the model read or completed. |
+| `validate/claims-*.json`, `write/manifest.json`, `draft/drafts.json`, `verify/summary.txt` | Intermediate results and verification output, if their steps finished. | A missing file may mean the run never reached that step. |
+| `apply/apply.json` and `committed.txt` | Review receipt and commit receipt, when present. | A ready run need not have either file. |
 
 Read `status.json` for the current step, then `roles.jsonl` for completed attempts.
 For a failed role, use its matching raw stdout path from `status --why` only if the summary does not explain the failure.
-For a verify failure, read its recorded errors before inspecting intermediate output.
+For a verify failure, read its `error` lines in `findings.jsonl` before inspecting intermediate output.
 Do not interpret a missing role record during `running` as a stalled process: the driver writes it only after the call exits.
 
 ## Inspect background gating

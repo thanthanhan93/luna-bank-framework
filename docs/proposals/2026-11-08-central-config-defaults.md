@@ -3,7 +3,7 @@
 - Date: 2026-11-08
 - Item: central-threshold-config-module
 - Artifact: `config/defaults.json` (new), `bin/infra/config.mjs` (new), `adapters/pi/bank.ts`, `adapters/opencode/bank.js`
-- Evidence: `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-08-config-kinds-report.md`, sections `## Report 1: adapter boundary`, `## Report 2: inventory of tunable values` and `## Decision`.
+- Evidence: `/Users/than.an/bank/docs/reports/2026-11-08-config-kinds-report.md`, sections `## Report 1: adapter boundary`, `## Report 2: inventory of tunable values` and `## Decision`.
 
 ## Decision record
 

@@ -6,7 +6,6 @@ description: The user hands over one or more tasks to run through workers, or sa
 
 You take the user's requests and run each task through workers; you decide, route and verify, workers execute.
 Contract: `docs/spec/coordinator/README.md` (terms in its section 2). Follow it; this file holds the steps.
-`bank` below = `node /Users/than.an/workspace/luna-bank-framework/bin/bank.mjs`.
 
 ## Settle the goal
 

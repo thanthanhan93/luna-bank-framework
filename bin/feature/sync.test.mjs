@@ -458,3 +458,28 @@ test('bank sync: truly detached HEAD still exits 1', () => {
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test('bank sync: a failed or held sync leaves a marker that context works prints until a sync succeeds', () => {
+  const env = mkSyncRepos();
+  try {
+    const marker = join(env.bank, '.cache/sync-fail');
+    const works = () => run(env.bank, env.bank, 'context', 'works').stdout;
+    put(env.bank, 'rules/global/new.md', '# N\n');
+    rmSync(env.remote, { recursive: true, force: true });
+    assert.equal(run(env.bank, env.bank, 'sync').status, 0);
+    assert.ok(existsSync(marker));
+    assert.match(works(), /^bank not synced: /m);
+    g(env.bank, 'remote', 'remove', 'origin');
+    assert.equal(run(env.bank, env.bank, 'sync').status, 0);
+    assert.ok(!existsSync(marker));
+    assert.doesNotMatch(works(), /bank not synced/);
+    put(env.bank, 'work/myproj/secret.md', 'token ghp_' + 'a'.repeat(36) + '\n');
+    run(env.bank, env.bank, 'sync');
+    assert.match(works(), /^bank not synced: .*held back work\/myproj\/secret\.md/m);
+    rmSync(join(env.bank, 'work/myproj/secret.md'));
+    run(env.bank, env.bank, 'sync');
+    assert.doesNotMatch(works(), /bank not synced/);
+  } finally {
+    env.cleanup();
+  }
+});

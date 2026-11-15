@@ -6,14 +6,16 @@ import { writeFileSync, mkdirSync, existsSync, utimesSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { writeJson } from '../infra/util.mjs';
 import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, infraBreaker } from './run-state.mjs';
+import { runFiles } from './run.mjs';
+import { putIn } from '../testkit.mjs';
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
   const d = join(cache, id);
   mkdirSync(d, { recursive: true });
   if (units) writeJson(join(d, 'units.json'), { project, units: [{ log: 'a.md', stub: null }], noise: [] });
-  if (status) writeJson(join(d, 'status.json'), { project, ...status });
-  if (committed) writeFileSync(join(d, 'committed.txt'), 'x');
+  if (status) writeJson(runFiles(d).status, { project, ...status });
+  if (committed) putIn(runFiles(d).committed, 'x');
   return d;
 };
 
@@ -52,7 +54,7 @@ test('writeStatus / readStatus: round trip adds at; invalid or missing reads nul
   assert.ok(s.at >= before && s.at <= Date.now());
   writeStatus(d, { state: 'failed', error: 'x'.repeat(ERROR_MAX + 50) });
   assert.equal(readStatus(d).error.length, ERROR_MAX);
-  writeFileSync(join(d, 'status.json'), '{bad');
+  putIn(runFiles(d).status, '{bad');
   assert.equal(readStatus(d), null);
 });
 
@@ -215,7 +217,8 @@ test('readyRuns: ready runs oldest first with their project; failed, running, re
 test('failClass: infra reasons, timeout, everything else content; writeStatus stamps class on failed only', () => {
   for (const e of ['preflight: haiku (x) HTTP 404', 'is_error: There\'s an issue with the selected model (claude-h', 'is_error: Failed to authenticate. API Error: 401', 'error_max_budget_usd', 'is_error: API Error: API returned an empty or malformed response', '[claude-code:unrecognized_model] {}']) assert.equal(failClass(e), 'infra', e);
   assert.equal(failClass('timeout'), 'timeout');
-  for (const e of ['false receipt: skip x', 'orphan staged note y', 'output a.json: missing; result: r', undefined]) assert.equal(failClass(e), 'content', String(e));
+  assert.equal(failClass('stuck: 5 failed calls in a row: Read {"file_path":"x"}'), 'timeout');
+  for (const e of ['not stuck: x', 'false receipt: skip x', 'orphan staged note y', 'output a.json: missing; result: r', undefined]) assert.equal(failClass(e), 'content', String(e));
   const d = tmp();
   writeStatus(d, { state: 'failed', step: 'draft', error: 'timeout' });
   assert.equal(readStatus(d).class, 'timeout');

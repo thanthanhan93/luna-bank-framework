@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { put, g, runT as run, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, mkrepo } from '../../testkit.mjs';
+import { put, g, runT as run, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, mkrepo, putIn } from '../../testkit.mjs';
+import { runFiles } from '../../entity/run.mjs';
 
 test('commit: resolved logs and stubs moved to archive; exact bytes preserved without stamp', () => {
   const { b, id, d, A, B } = flow();
@@ -86,11 +87,11 @@ test('commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); co
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  const body = readFileSync(join(d, 'body.txt'), 'utf8').split('\n');
+  const body = readFileSync(runFiles(d).body, 'utf8').split('\n');
   assert.match(body[0], /^curate: p: 1 knowledge, 0 rules, 5 logs$/); assert.equal(body[1], '');
   assert.ok(body.includes(`run: ${id}`)); assert.doesNotMatch(body.join('\n'), /session-written|held-back/);
   const sha = g(b, 'rev-parse', '--short', 'HEAD').trim();
-  assert.equal(readFileSync(join(d, 'committed.txt'), 'utf8').trim(), sha); assert.match(r.stdout, new RegExp(`^committed ${sha}: curate: p: `, 'm'));
+  assert.equal(readFileSync(runFiles(d).committed, 'utf8').trim(), sha); assert.match(r.stdout, new RegExp(`^committed ${sha}: curate: p: `, 'm'));
   assert.ok(!existsSync(join(b, 'work/p/log', A)));
   assert.ok(existsSync(join(b, 'work/p/log/archive', A)));
   assert.equal(commitC(b, id).status, 1); // rerun after committed.txt refuses
@@ -103,10 +104,10 @@ test('commit: sync exits 0 but makes no commit (index.lock) -> 1, no committed.t
   const head = g(b, 'rev-parse', 'HEAD'), lock = join(b, '.git', 'index.lock'); writeFileSync(lock, '');
   const r = commitC(b, id); assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, new RegExp(`no commit with run: ${id}`)); assert.doesNotMatch(r.stdout, /^committed /m);
-  assert.ok(!existsSync(join(d, 'committed.txt'))); assert.equal(g(b, 'rev-parse', 'HEAD'), head);
+  assert.ok(!existsSync(runFiles(d).committed)); assert.equal(g(b, 'rev-parse', 'HEAD'), head);
   rmSync(lock);
   const r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
-  const sha = readFileSync(join(d, 'committed.txt'), 'utf8').trim();
+  const sha = readFileSync(runFiles(d).committed, 'utf8').trim();
   assert.match(g(b, 'log', '-1', sha, '--format=%B'), new RegExp(`^run: ${id}$`, 'm'));
 });
 
@@ -116,7 +117,7 @@ test('commit D3: a check error is printed as warn and the commit still succeeds'
   put(b, 'knowledge/p/broken.md', 'no frontmatter at all\n', 0);
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^warn: .*broken\.md/m); assert.ok(existsSync(join(d, 'committed.txt')));
+  assert.match(r.stdout, /^warn: .*broken\.md/m); assert.ok(existsSync(runFiles(d).committed));
 });
 
 test('commit D3: sync failure returns 1 without committed.txt; archive stays; rerun after fix succeeds', () => {
@@ -125,7 +126,7 @@ test('commit D3: sync failure returns 1 without committed.txt; archive stays; re
   assert.equal(verify(b, id).status, 0);
   g(b, 'checkout', '-q', '--detach');
   const r = commitC(b, id); assert.equal(r.status, 1); assert.match(r.stderr, /detached HEAD/);
-  assert.ok(!existsSync(join(d, 'committed.txt')));
+  assert.ok(!existsSync(runFiles(d).committed));
   const archA = join(b, 'work/p/log/archive', A);
   assert.ok(existsSync(archA));
   assert.ok(!existsSync(join(b, 'work/p/log', A)));
@@ -133,7 +134,7 @@ test('commit D3: sync failure returns 1 without committed.txt; archive stays; re
   g(b, 'checkout', '-q', '-'); // back on the branch
   const r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.equal(readFileSync(archA, 'utf8'), t1); // bytes preserved
-  assert.ok(existsSync(join(d, 'committed.txt')));
+  assert.ok(existsSync(runFiles(d).committed));
 });
 
 test('regression: writer recreate during or after archive is never stamped by commit', () => {
@@ -149,9 +150,9 @@ test('regression: writer recreate during or after archive is never stamped by co
 
 test('commit D4: unknown-project candidate is dropped, run goes on; drops stay out of the body', () => {
   const { b, id, d, A } = flow(), c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
-  const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
+  const batch = JSON.parse(readFileSync(runFiles(d).extractOut(1), 'utf8'));
   batch[A].push(c(A, { scope: 'ghost' }));
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
+  putIn(runFiles(d).extractOut(1), JSON.stringify(batch));
   const v = run(b, 'curate', 'validate', '--run', id); assert.equal(v.status, 0, v.stdout);
   assert.match(v.stdout, /4 drops/);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
@@ -167,11 +168,11 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+  putIn(runFiles(d).drafts, JSON.stringify([
     { target: 'rules/p/ok.md', src: '2026-01-01-0100-a.md' },
     { target: 'rules/p/no.md', src: '2026-01-01-0200-b.md' },
   ]));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+  putIn(runFiles(d).apply, JSON.stringify({
     applied: [
       { target: 'rules/p/ok.md', kind: 'rule', status: 'new' },
       { target: 'p/note-one', kind: 'note', status: 'new' },
@@ -190,17 +191,17 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
 test('commit: outcome none and approved rules line', () => {
   const x = flow(), { b, id, d, A, B, C } = x;
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify({ [A]: [c(A), c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { label: 'lesson', scope: 'p' }), c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 9, scope: 'ghost' })] }));
+  putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { label: 'lesson', scope: 'p' }), c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 9, scope: 'ghost' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  const lessons = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8'));
-  const staged = join(d, 'rules/p/ok.md');
+  const lessons = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8'));
+  const staged = join(runFiles(d).draftDir, 'rules/p/ok.md');
   mkdirSync(join(staged, '..'), { recursive: true });
   writeFileSync(staged, 'content\n');
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', summary: 'ok', src: A, quote: 'user 2026-01-01 "a fact"', claims: lessons.map(x => x.id), decline_hint: 'rules/p/ok.md' }]));
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/ok.md', summary: 'ok', src: A, quote: 'user 2026-01-01 "a fact"', claims: lessons.map(x => x.id), decline_hint: 'rules/p/ok.md' }]));
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
-  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+  putIn(runFiles(d).apply, JSON.stringify({
     applied: [
       { target: 'rules/p/ok.md', kind: 'rule', status: 'new' },
       { target: 'p/note-one', kind: 'note', status: 'new' },
@@ -224,7 +225,7 @@ test('C5: a rejected push still writes committed.txt and tells the user the comm
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  const sha = readFileSync(join(d, 'committed.txt'), 'utf8').trim();
+  const sha = readFileSync(runFiles(d).committed, 'utf8').trim();
   assert.match(r.stderr, new RegExp(`^bank: curate commit: ${sha} not pushed: `, 'm'));
 });
 
