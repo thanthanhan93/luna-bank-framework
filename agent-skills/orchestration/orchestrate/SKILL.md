@@ -153,7 +153,7 @@ Flow summary:
 - Docs, skills or specs in the diff: `reviewer` (M, stance reviewer) gets range, only task in user's words and the plan's `Ruling:` lines, plus "flag anything beyond the ask".
 - Review by subsystem: an artifact is one subsystem's changed docs, skill or spec files (one skill with its references, one spec), never one task; a file outside any subsystem joins the subsystem it documents, else it is its own artifact. A skill and its spec changed together: each brief names the other as an owner file.
 - One `reviewer` agent per artifact, never two artifacts in one call; multiple artifacts get parallel reviewer calls.
-- Each `reviewer` call carries one checklist: goal fit, contradiction with owner files, beyond the ask; a later round reviews only the fixed diff.
+- A later round's range is the fixed diff only.
 - Name step 4's test command in the review call's prompt, for `code-review` and `reviewer` alike.
 - A report whose findings cite no `cmd→result` for it is unverified: say so in the PR body, no re-run.
 - You triage each finding: blocking = reviewer `[high]`, or code-review's hard Standards violation or any Spec finding; gets fix call (back to 3, finding's text and repro in brief).

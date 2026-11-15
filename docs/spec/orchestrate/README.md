@@ -207,7 +207,7 @@ Serves: High quality, Verified, High confidence, No bugs from the process.
 
 - **Input**: range `origin/main...HEAD` after `git fetch` (`SKILL.md:151`).
 - **Accepts**: code in the diff goes to the `code-review` skill with args `origin/main <item path>`; docs, skills or specs in the diff go to one M `reviewer` per artifact, mixed diffs to both with the task in the user's words, the plan's `Ruling:` lines and "flag anything beyond the ask" (`SKILL.md:152-155`).
-  An artifact is one subsystem's changed docs, skill or spec files, never one task; a file outside any subsystem joins the subsystem it documents, else it is its own artifact; a skill and its spec changed together name each other as owner files; each `reviewer` call carries one checklist (goal fit, contradiction with owner files, beyond the ask), and a later round reviews only the fixed diff (`SKILL.md:154,156`).
+  An artifact is one subsystem's changed docs, skill or spec files, never one task; a file outside any subsystem joins the subsystem it documents, else it is its own artifact; a skill and its spec changed together name each other as owner files; a later round's range is the fixed diff only (`SKILL.md:154,156`).
   Auto complex tier adds an L reviewer; auto simple tier keeps one M (`auto.md:35`).
   Auto fixes real defects only (bug, factual error, contradiction, goal miss); nits, `UNVERIFIED` and beyond-the-ask findings go to the PR body (`auto.md:35`).
   Every review prompt names step 4's test command (`SKILL.md:157`).
