@@ -69,6 +69,7 @@ The item format is owned by `protocol/backlog.md`; code reads these parts.
 | Open Todo | each `- [ ]` line; the first is next; `(blocked:` in the first sets flag `blocked`; ` when ` in every one sets `parked` | `bin/entity/backlog.mjs:131-135` |
 | Link `<id>.claim` | line 1 branch, `checkout: <git common dir>`, `linked: <ISO time>`; readers compare line 1 | `bin/entity/backlog.mjs:65-74` |
 | `Done:` line | `Done: <evidence>[, branch <b>]`, appended in `done/`; the last one gives the branch | `bin/entity/backlog.mjs:42-43,67` |
+| `Cause:` and `catchable:` lines | on a `kind: fix` item: `Cause: <path:line or PR n>`, `catchable: yes\|no`; kept in `done/`; `backlog done` and `backlog sync` warn when missing | `causeWarning()` in `bin/entity/backlog.mjs` |
 
 - **Item state**: `done`, `in review`, `in worktree`, `idle` (with a reason) or `open`, plus flags, derived from the link, the sync cache and `git worktree list`; definition owned by `protocol/glossary.md` "Item status", code `itemState()` (`bin/entity/backlog.mjs:160-176`).
 - **Sync cache**: `.cache/backlog-sync.json`, `{"<project>/<id>": {pr, prState, base, at, ghOk}}`, written only by `backlog sync`; a missing or corrupt file reads as `{}` (`bin/entity/cache.mjs:22-42`).
