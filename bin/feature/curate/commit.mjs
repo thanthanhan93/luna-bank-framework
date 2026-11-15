@@ -55,80 +55,68 @@ export function skipDecisions(R, drafts, reports, lg) {
   return out;
 }
 
-export async function commit(R, ctx) {
-  const { git } = ctx;
-  const F = runFiles(R.dir);
-  const p = R.project;
-  const draftsFile = F.drafts,
-    applyFile = F.apply;
-  const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
-  if ((R.staged || (Array.isArray(drafts) && drafts.some(d => !d?.skip))) && !existsSync(applyFile)) {
-    console.error('bank: curate commit: missing apply.json; run curate apply first');
-    return 1;
-  }
-  const lg = lessonGroups(R);
-  const srcMap = new Map(
-    (Array.isArray(drafts) ? drafts : [])
-      .filter(d => d?.src)
-      .map(d => [d.target, d.src]),
-  );
-  const srcOf = t => srcMap.get(t) || groupSrc(lg, t);
-  const ap = existsSync(applyFile) ? readJson(applyFile) : null;
-  const applied = ap && !Array.isArray(ap) && Array.isArray(ap.applied) ? ap.applied : [];
-  const declined = ap && !Array.isArray(ap) && Array.isArray(ap.declined) ? ap.declined : [];
+const fail = msg => { console.error(`bank: curate commit: ${msg}`); return 1; };
+
+const listOf = v => Array.isArray(v) ? v : [];
+
+// apply.json is the receipt: its applied and declined lists, [] when the file or a section is absent.
+function outcomesOf(ap) {
+  const ok = ap && !Array.isArray(ap);
+  return { applied: ok && Array.isArray(ap.applied) ? ap.applied : [], declined: ok && Array.isArray(ap.declined) ? ap.declined : [] };
+}
+
+function hasUndecidedDraft(drafts, applied, declined) {
   const decided = new Set([...applied.filter(e => isDraftLayer(e?.kind)), ...declined].map(e => e?.target));
-  for (const draft of Array.isArray(drafts) ? drafts : []) {
-    if (!draft?.skip && !decided.has(draft?.target)) {
-      console.error(`bank: curate commit: undecided draft: ${draft?.target}`);
-      return 1;
-    }
-  }
-  // apply.json is the receipt: a non-skip manifest note absent from applied (vetoed)
-  // leaves the body and the head count; with no apply.json the raw manifest reports.
-  const noteApplied = new Set(applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
-  const dec = [
+  return listOf(drafts).findIndex(d => !d?.skip && !decided.has(d?.target));
+}
+
+// The approved and declined decisions of the run, each with its source files.
+function decisionsOf(drafts, lg, applied, declined) {
+  const srcMap = new Map(listOf(drafts).filter(d => d?.src).map(d => [d.target, d.src]));
+  const srcOf = t => srcMap.get(t) || groupSrc(lg, t);
+  return [
     ...applied.filter(e => isDraftLayer(e?.kind)).map(e => ({ path: e.target, outcome: 'approved', src: srcOf(e.target) })),
     ...declined.map(e => ({ path: e?.target, outcome: 'declined', src: srcOf(e?.target) })),
   ];
-  const approved = new Set(dec.filter(d => d.outcome === 'approved').map(d => d.path));
-  if (existsSync(F.committed)) {
-    const committedSha = readFileSync(F.committed, 'utf8').trim();
-    console.error(`bank: curate commit: run ${R.run} already committed (${committedSha})`);
-    return 1;
-  }
-  if (!existsSync(F.summary)) {
-    console.error('bank: curate commit: run curate verify first');
-    return 1;
-  }
-  for (const x of approved) {
-    if (layerOf(x, p) === null) {
-      console.error(`bank: curate commit: approved path not allowed: ${x}`);
-      return 1;
-    }
-  }
-  // R2: commit records the run's drafter and writer skips in the ledger (apply writes the
-  // user declines); bank sync then commits the ledger file. A rerun after a failed sync
-  // re-records: the merge key makes that idempotent (RF4). recordDecisions validates: a
-  // problem prints the ledger message and exits 1 before anything is stamped or committed.
-  const reports = readReports(R);
+}
+
+// R2: commit records the run's drafter and writer skips in the ledger (apply writes the
+// user declines); bank sync then commits the ledger file. A rerun after a failed sync
+// re-records: the merge key makes that idempotent (RF4). recordDecisions validates: a
+// problem returns the ledger message before anything is stamped or committed.
+function recordSkips(R, drafts, reports, lg) {
   const sk = skipDecisions(R, drafts, reports, lg);
   try {
     recordDecisions(sk);
   } catch (e) {
-    console.error(`bank: curate commit: ledger: ${e.message}`);
-    return 1;
+    return `ledger: ${e.message}`;
   }
-  // C5: a written file sync will hold back as a possible secret leaves the commit, so its sources stay in log/
+  return null;
+}
+
+// C5: a written file sync will hold back as a possible secret leaves the commit, so its sources stay in log/
+function archiveResolved(R, ap, reports, drafts, dec) {
   const held = [
     ...reports.filter(r => r && typeof r === 'object' && WRITES.includes(r.status) && secretOf(reportPath(r))),
     ...dec.filter(d => d.outcome === 'approved' && secretOf(d.path)),
   ];
   const { toArchive } = archiveProof(R, ap, reports, drafts, held);
-  archiveSourceFiles(BANK, p, toArchive);
+  archiveSourceFiles(BANK, R.project, toArchive);
+  return toArchive;
+}
+
+function printDataWarnings() {
   const { bad, warn } = checkData(); // output is a note for the user, never halts
   for (const m of [...bad, ...warn]) {
     console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
   }
+}
+
+// apply.json is the receipt: a non-skip manifest note absent from applied (vetoed)
+// leaves the body and the head count; with no apply.json the raw manifest reports.
+function commitMessage(R, ap, applied, reports, dec, toArchive) {
+  const p = R.project;
+  const noteApplied = new Set(applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
   const shown = ap
     ? reports.filter(r => !r || typeof r !== 'object' || r.status === 'skip' || noteApplied.has(r.target))
     : reports;
@@ -144,24 +132,45 @@ export async function commit(R, ctx) {
     ...outcomeLines(R, shown, dec),
     `run: ${R.run}`,
   ].join('\n') + '\n';
+  return { head, body };
+}
+
+async function syncAndStamp(R, F, git, { head, body }) {
   const msg = F.body;
   mkdirSync(dirname(msg), { recursive: true });
   writeFileSync(msg, body);
   const synced = await syncBank(msg);
-  if (synced.code) {
-    console.error('bank: curate commit: bank sync failed; rerun curate commit');
-    return 1;
-  }
+  if (synced.code) return fail('bank sync failed; rerun curate commit');
   // sync exits 0 on a failed commit (index.lock, hook, identity) and may rebase our commit:
   // find it by its run: line, anchored so run id `a` never matches `a-2`
   const sha = git('log', '-1', '--grep', `^run: ${R.run}$`, '--format=%h').trim();
-  if (!sha) {
-    console.error(`bank: curate commit: no commit with run: ${R.run} (see bank sync line above); rerun curate commit`);
-    return 1;
-  }
+  if (!sha) return fail(`no commit with run: ${R.run} (see bank sync line above); rerun curate commit`);
   writeFileSync(F.committed, sha + '\n');
   console.log(`committed ${sha}: ${head}`);
   // the commit stands; a later `bank sync` pushes it (C5: the user sees it is local only)
   if (synced.unpushed) console.error(`bank: curate commit: ${sha} not pushed: ${synced.unpushed}; run bank sync to push`);
   return 0;
+}
+
+export async function commit(R, ctx) {
+  const F = runFiles(R.dir);
+  const drafts = existsSync(F.drafts) ? readJson(F.drafts) : [];
+  if ((R.staged || (Array.isArray(drafts) && drafts.some(d => !d?.skip))) && !existsSync(F.apply)) return fail('missing apply.json; run curate apply first');
+  const lg = lessonGroups(R);
+  const ap = existsSync(F.apply) ? readJson(F.apply) : null;
+  const { applied, declined } = outcomesOf(ap);
+  const undecided = hasUndecidedDraft(drafts, applied, declined);
+  if (undecided >= 0) return fail(`undecided draft: ${drafts[undecided]?.target}`);
+  const dec = decisionsOf(drafts, lg, applied, declined);
+  if (existsSync(F.committed)) return fail(`run ${R.run} already committed (${readFileSync(F.committed, 'utf8').trim()})`);
+  if (!existsSync(F.summary)) return fail('run curate verify first');
+  for (const d of dec) {
+    if (d.outcome === 'approved' && layerOf(d.path, R.project) === null) return fail(`approved path not allowed: ${d.path}`);
+  }
+  const reports = readReports(R);
+  const ledgerError = recordSkips(R, drafts, reports, lg);
+  if (ledgerError) return fail(ledgerError);
+  const toArchive = archiveResolved(R, ap, reports, drafts, dec);
+  printDataWarnings();
+  return syncAndStamp(R, F, ctx.git, commitMessage(R, ap, applied, reports, dec, toArchive));
 }
