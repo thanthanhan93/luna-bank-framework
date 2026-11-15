@@ -146,7 +146,7 @@ test('index: skips invalid_at, includes global + project only', () => {
   assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: node "/[^"]+" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${bank}/knowledge"\\)$`));
   assert.equal(o.length, 5); assert.equal(o[1], '## p3'); assert.match(o[2], /new:/);
   assert.equal(o[3], '## global'); assert.match(o[4], /global fact/);
-  assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.join().includes('stale'));
+  assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.slice(1).join().includes('stale'), 'invalid_at note has no row'); // o[0] holds the bank.mjs path, which may contain 'stale'
 });
 
 test('index: collapses over 120 lines', () => {
