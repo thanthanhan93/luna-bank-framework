@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "e81223218d589a625f0cb5766e0d0d1095cbfaf1"
+      "revision": "22054bfec19e979e7df0e968c1684cd27d3ab662"
     },
     "legend": {
       "entries": {
@@ -625,12 +625,31 @@
       ]
     },
     {
+      "id": "bin_feature_curate_drop_mjs",
+      "type": "backend",
+      "label": "drop.mjs",
+      "sublabel": "curate verify --final: drop the…",
+      "pos": [
+        266,
+        490
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/curate/drop.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_curate_index_mjs",
       "type": "backend",
       "label": "index.mjs",
       "sublabel": "Curate dispatcher; commands live…",
       "pos": [
-        266,
+        492,
         490
       ],
       "size": [
@@ -649,7 +668,7 @@
       "label": "inputs.mjs",
       "sublabel": "curate inputs: write the run-dir…",
       "pos": [
-        492,
+        718,
         490
       ],
       "size": [
@@ -668,7 +687,7 @@
       "label": "live.mjs",
       "sublabel": "Live sessions across the CLI…",
       "pos": [
-        718,
+        944,
         490
       ],
       "size": [
@@ -687,8 +706,8 @@
       "label": "preflight.mjs",
       "sublabel": "Curate preflight: one short…",
       "pos": [
-        944,
-        490
+        40,
+        540
       ],
       "size": [
         214,
@@ -706,7 +725,7 @@
       "label": "prep.mjs",
       "sublabel": "curate prep: group fresh session…",
       "pos": [
-        40,
+        266,
         540
       ],
       "size": [
@@ -725,7 +744,7 @@
       "label": "publish.mjs",
       "sublabel": "Bank file writes for curate apply",
       "pos": [
-        266,
+        492,
         540
       ],
       "size": [
@@ -744,7 +763,7 @@
       "label": "repair.mjs",
       "sublabel": "curate repair: fix pure mechanical…",
       "pos": [
-        492,
+        718,
         540
       ],
       "size": [
@@ -763,7 +782,7 @@
       "label": "repo-grep.mjs",
       "sublabel": "Pre-step for curate funnel: grep…",
       "pos": [
-        718,
+        944,
         540
       ],
       "size": [
@@ -782,8 +801,8 @@
       "label": "reports.mjs",
       "sublabel": "Curate run reports, group…",
       "pos": [
-        944,
-        540
+        40,
+        590
       ],
       "size": [
         214,
@@ -801,7 +820,7 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        40,
+        266,
         590
       ],
       "size": [
@@ -820,7 +839,7 @@
       "label": "runner.mjs",
       "sublabel": "Curate role runner: spawns claude…",
       "pos": [
-        266,
+        492,
         590
       ],
       "size": [
@@ -839,7 +858,7 @@
       "label": "schema.mjs",
       "sublabel": "Curate batch and report schemas…",
       "pos": [
-        492,
+        718,
         590
       ],
       "size": [
@@ -858,7 +877,7 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        718,
+        944,
         590
       ],
       "size": [
@@ -877,8 +896,8 @@
       "label": "target.mjs",
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
-        944,
-        590
+        40,
+        640
       ],
       "size": [
         214,
@@ -896,7 +915,7 @@
       "label": "validate.mjs",
       "sublabel": "curate validate: checks batch…",
       "pos": [
-        40,
+        266,
         640
       ],
       "size": [
@@ -915,7 +934,7 @@
       "label": "verify.mjs",
       "sublabel": "curate verify: check writer…",
       "pos": [
-        266,
+        492,
         640
       ],
       "size": [
@@ -1657,6 +1676,7 @@
         "bin_feature_curate_commit_mjs",
         "bin_feature_curate_drive_mjs",
         "bin_feature_curate_driver_mjs",
+        "bin_feature_curate_drop_mjs",
         "bin_feature_curate_index_mjs",
         "bin_feature_curate_inputs_mjs",
         "bin_feature_curate_live_mjs",
@@ -1704,6 +1724,7 @@
         "bin_feature_curate_commit_mjs",
         "bin_feature_curate_drive_mjs",
         "bin_feature_curate_driver_mjs",
+        "bin_feature_curate_drop_mjs",
         "bin_feature_curate_index_mjs",
         "bin_feature_curate_inputs_mjs",
         "bin_feature_curate_live_mjs",

@@ -13,7 +13,7 @@ const U = [{ log: 'l1.md', lines: 10 }];
 
 const cand = (o = {}) => ({ line: 3, section: 's', claim: 'c', label: 'fact', scope: 'p', ...o });
 
-const val = (obj, has = () => true) => validateBatch(obj, U, 'p', has).errors;
+const val = (obj, has = () => true) => validateBatch(obj, U, 'p', has).errors.map(e => e.message);
 
 test('validateBatch: each error class', () => {
   assert.deepEqual(val({ 'l1.md': [cand()] }), []);
@@ -46,18 +46,18 @@ test('validate: match key rejected', () => {
 
 test('validate: ids <log>:<line>:<k>, k counts per line', () => {
   const r = validateBatch({ 'l1.md': [cand({ line: 3 }), cand({ line: 5, label: 'lesson' }), cand({ line: 3 }), cand({ line: 5 })] }, U, 'p', () => true);
-  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.errors.map(e => e.message), []);
   assert.deepEqual(r.cands.map(x => x.id), ['l1.md:3:1', 'l1.md:5:1', 'l1.md:3:2', 'l1.md:5:2']);
 });
 
 test('validate: scope of a missing project becomes drop unknown-project:<p>, run goes on', () => {
   const run1 = (c, has) => validateBatch({ 'l1.md': [c] }, U, 'p', has);
   let r = run1(cand({ scope: 'other' }), rel => rel === 'knowledge/other');
-  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, 'other');
+  assert.deepEqual(r.errors.map(e => e.message), []); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, 'other');
   r = run1(cand({ label: 'lesson', scope: 'other' }), rel => rel === 'work/other');
-  assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'lesson');
+  assert.deepEqual(r.errors.map(e => e.message), []); assert.equal(r.cands[0].label, 'lesson');
   r = run1(cand({ scope: 'ghost' }), () => false);
-  assert.deepEqual(r.errors, []); assert.equal(r.cands.length, 1);
+  assert.deepEqual(r.errors.map(e => e.message), []); assert.equal(r.cands.length, 1);
   assert.deepEqual([r.cands[0].label, r.cands[0].reason, r.cands[0].log, r.cands[0].id], ['drop', 'unknown-project:ghost', 'l1.md', 'l1.md:3:1']);
   assert.equal(run1(cand({ label: 'lesson', scope: 'ghost' }), () => false).cands[0].reason, 'unknown-project:ghost');
   assert.equal(run1(cand({ scope: 'global' }), () => false).cands[0].label, 'fact');
@@ -66,7 +66,7 @@ test('validate: scope of a missing project becomes drop unknown-project:<p>, run
 test('validateBatch: own project with non-slug chars (My_Repo, foo.js) accepted', () => {
   for (const proj of ['My_Repo', 'foo.js']) {
     const r = validateBatch({ 'l1.md': [cand({ scope: proj })] }, U, proj, () => false);
-    assert.deepEqual(r.errors, []); assert.equal(r.cands.length, 1); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, proj);
+    assert.deepEqual(r.errors.map(e => e.message), []); assert.equal(r.cands.length, 1); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, proj);
   }
   assert.equal(validateBatch({ 'l1.md': [cand({ scope: 'fooxjs' })] }, U, 'foo.js', () => false).cands[0].reason, 'unknown-project:fooxjs'); // '.' is escaped
 });
@@ -74,9 +74,9 @@ test('validateBatch: own project with non-slug chars (My_Repo, foo.js) accepted'
 test('validateBatch: another project named with _, . or capitals is keep or drop, never a batch failure', () => {
   for (const other of ['My_Repo', 'foo.js']) {
     let r = validateBatch({ 'l1.md': [cand({ scope: other })] }, U, 'p', rel => rel === `knowledge/${other}`);
-    assert.deepEqual(r.errors, []); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, other);
+    assert.deepEqual(r.errors.map(e => e.message), []); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, other);
     r = validateBatch({ 'l1.md': [cand({ label: 'lesson', scope: other })] }, U, 'p', () => false);
-    assert.deepEqual(r.errors, []); assert.deepEqual([r.cands[0].label, r.cands[0].reason], ['drop', `unknown-project:${other}`]);
+    assert.deepEqual(r.errors.map(e => e.message), []); assert.deepEqual([r.cands[0].label, r.cands[0].reason], ['drop', `unknown-project:${other}`]);
   }
 });
 
@@ -89,10 +89,10 @@ test('validateReport: path with . or .. segment rejected', () => {
 test('validateBatch: a candidate log is the unit log; a stub or other file is rejected', () => {
   const UP = [{ log: 'l1.md', lines: 5 }];
   const v = c => validateBatch({ 'l1.md': [c] }, UP, 'p', () => true);
-  assert.match(v(cand({ line: 9 })).errors[0], /line 9 not an integer in 1\.\.5/);
-  const r = v(cand({ log: 'l1.md', line: 5 })); assert.deepEqual(r.errors, []); assert.equal(r.cands[0].log, 'l1.md');
+  assert.match(v(cand({ line: 9 })).errors[0].message, /line 9 not an integer in 1\.\.5/);
+  const r = v(cand({ log: 'l1.md', line: 5 })); assert.deepEqual(r.errors.map(e => e.message), []); assert.equal(r.cands[0].log, 'l1.md');
   assert.equal(v(cand({ line: 2 })).cands[0].log, 'l1.md');
-  assert.match(v(cand({ log: 's1.md', line: 2 })).errors[0], /log 's1\.md' is not this unit's log/);
+  assert.match(v(cand({ log: 's1.md', line: 2 })).errors[0].message, /log 's1\.md' is not this unit's log/);
 });
 
 function validateSetup() {
@@ -232,7 +232,7 @@ test('validate: lesson quote is written to claims-lesson.json verbatim, key abse
 test('validateBatch: quote must be a string; a newline collapses to one space; blank is dropped', () => {
   assert.match(val({ 'l1.md': [cand({ label: 'lesson', quote: 5 })] })[0], /quote must be a string/);
   const r = validateBatch({ 'l1.md': [cand({ label: 'lesson', quote: 'user 2026-11-01 "a\nb"' }), cand({ line: 4, label: 'lesson', quote: '' })] }, U, 'p', () => true);
-  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.errors.map(e => e.message), []);
   assert.equal(r.cands[0].quote, 'user 2026-11-01 "a b"');
   assert.ok(!('quote' in r.cands[1]));
 });
@@ -252,9 +252,9 @@ test('validate: quote reaches claims-lesson.json only; claims-fact.json entries 
 test('validateBatch: a curatable log line with no candidate is an error (E2)', () => {
   const UT = [{ log: 'l1.md', lines: 8, logText: 'Done:\nx\nFacts:\n- fact one\n- none\nLessons:\n- lesson two\n' }];
   const r = validateBatch({ 'l1.md': [cand({ line: 4 })] }, UT, 'p', () => true);
-  assert.deepEqual(r.errors, ['l1.md: line 7 of l1.md has no candidate']);
+  assert.deepEqual(r.errors.map(e => e.message), ['l1.md: line 7 of l1.md has no candidate']);
   const ok = validateBatch({ 'l1.md': [cand({ line: 4 }), cand({ line: 7, label: 'lesson' })] }, UT, 'p', () => true);
-  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.errors.map(e => e.message), []);
 });
 
 test('findings: validate records every batch error line on each call, with src for an out-of-range line', () => {

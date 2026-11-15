@@ -11,7 +11,7 @@ export { logOf };
 export const groupSrc = (lg, target) => lg.get(target)?.[0] ? logOf(lg.get(target)[0]) : '?';
 export const reportSlug = r => String(r.target).split('/').pop();
 export const reportPath = r => `knowledge/${r.target}.md`;
-export const reportSrc = r => [...new Set([].concat(r.claims || []).map(logOf))];
+export const reportSrc = r => [...new Set([].concat(r.claims || []).filter(c => typeof c === 'string').map(logOf))];
 
 // Writer manifest entries -> summary lines (also the commit body notes section).
 // Writes print one line each; skips print one count line per reason.
