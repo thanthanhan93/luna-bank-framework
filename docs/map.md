@@ -62,7 +62,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `bank:.cache/curate/<run>/`: curate run files (see the /curate flow).
 - `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`. Only `bin/entity/backlog.mjs` reads this layout; exceptions: `bin/feature/serve.html` open chip (browser code) and eval fixture banks (`eval/questions.mjs`, `eval/run.mjs`).
 - `bank:work/<p>/handoff/`: handoff notes live in the item `## Notes`; the dir is read by no code.
-- `bank:work/<p>/docs/`: project work docs: plans always; proposals, specs, reports, design notes when the repo forbids docs.
+- `bank:work/<p>/docs/<item-id or date-slug>/`: work docs of one item or session. `bank:docs/<p>/`: durable docs of a repo that forbids docs (mirrors repo `docs/`).
 - `bank:rules/`: `global/` and per-project rules loaded at session start.
 - `bank:skills/`: learned skills `skills/<scope>/<name>/SKILL.md` (scope `global` | `<project>`; frontmatter `name` = folder, `description`, `source`, `created`). `skills/global/*` is linked into `skillsHome()` by `skills-sync`; `skills/<project>/*` is linked into each checkout's `<checkout>/.claude/skills/` by `skills-sync` (git-excluded per name) and listed by `skillsOutput()` for that project. `bank check` lints them via `lintSkills()`.
 - `bank:guards/`: guards `guards/<scope>/<id>/` (`GUARD.md`, optional `check.mjs`, `fixtures/`); read by `readGuards()` in `bin/entity/guard.mjs`, run by the dispatcher, edited by hand, then `bank check`; per-session signals in `work/<project|global>/guards/<date>-<sid8>.jsonl` (contract: `docs/spec/memory/guards.md`).

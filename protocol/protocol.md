@@ -68,6 +68,6 @@
 
 ### Work doc
 `docs/`:
-- Read: with repo docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`; many hits → a subagent summarises with sources.
-- Write: every plan; any proposal, spec, report, design, eval or audit for a project whose repo forbids committed docs (overview `## Docs`).
+- Read: with repo docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/docs/<project>/" "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`; many hits → a subagent summarises with sources.
+- Write: plans and intermediate output of an item go to `work/<p>/docs/<item-id>/`, of a session with no item to a `work/<p>/docs/` folder named `<date>-<log-slug>`. A session on several items writes each doc into the folder of the item it serves. A doc serving several items goes to their shared `Parent:` item, else to the item whose `Plan:` names it; the other items cite its path. Durable docs (still needed after the PR merges) go to repo `docs/`, or to bank `docs/<p>/` mirroring the repo tree when the overview `## Docs` says the repo takes no docs.
 - Change: record a rename in `work/<project>/RENAMES.md`.

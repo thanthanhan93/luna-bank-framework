@@ -7,7 +7,7 @@ The coordinator never decides an open technical choice itself: researcher and th
 ## Steps
 
 1. **Classify the change.** A clear change has a settled approach, identifiable target files, behaviour and checks, and meets the standards named in spec section 6: it needs no proposal, at any size; hand it to an execution worker. An open technical choice needs an approved proposal first: continue.
-2. **Reuse check.** Search `docs/proposals/` and `$MEMORY_BANK/work/<project>/docs/`. Reuse a proposal that covers the same problem and constraints, is not `Superseded by:` and whose assumptions still hold, unless the user asked for fresh research. A reused proposal goes to step 5.
+2. **Reuse check.** Search existing proposals. Reuse a proposal that covers the same problem and constraints, is not `Superseded by:` and whose assumptions still hold, unless the user asked for fresh research. A reused proposal goes to step 5.
 3. **Research.** Start researcher workers, one question each; the brief holds the user's goal in their words and the sources. Reports go to a file; read them by pointer.
 4. **Decide.** Start two thinker workers on different models (`pick-model`), briefed with the goal and the report path, not with a preferred option. Write the proposal to `docs/proposals/<date>-<slug>.md` in the item's worktree: the choice, the rejected options with one reason each.
 5. **Approve.**
