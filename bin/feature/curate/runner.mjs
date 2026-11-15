@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv } from '../../infra/util.mjs';
 import { FRAMEWORK_SKILLS_DIR } from '../../entity/skill.mjs';
+import { stuckError } from '../../entity/run-state.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
@@ -111,7 +112,7 @@ export function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
         const key = b.is_error ? uses.get(b.tool_use_id) : null;
         n = key && key === last ? n + 1 : (key ? 1 : 0);
         last = key;
-        if (n >= limit) return `stuck: ${n} failed calls in a row: ${key.slice(0, 200)}`;
+        if (n >= limit) return stuckError(n, key.slice(0, 200));
       }
     }
     return null;

@@ -31,7 +31,7 @@ Owner: `bin/entity/run-state.mjs`, `bin/infra/lock.mjs`.
   A `ready` run stays ready at any age.
   Prune (at a passing gate) deletes failed and reviewed runs older than 30 days; run dirs without `status.json` go when their mtime is older than 30 days (`run-state.mjs` `pruneRuns`).
 - **Open run**: a running or ready run; its unit and noise files are **held** (`run-state.mjs:45-57`).
-- **Failure class** (`run-state.mjs:18-23`): `infra` for an error matching `/^preflight:|unrecognized_model|selected model|authenticate|invalid api key|error_max_budget|empty or malformed|ECONNREFUSED|fetch failed/i`; `timeout` for exactly `timeout`; else `content`.
+- **Failure class** (`run-state.mjs` `failClass`): `infra` for an error matching `/^preflight:|unrecognized_model|selected model|authenticate|invalid api key|error_max_budget|empty or malformed|ECONNREFUSED|fetch failed/i`; `timeout` for exactly `timeout` or a stuck kill (`stuck: ` prefix, built by `stuckError`); else `content`.
 - **Run ledger** `.cache/curate/runs.jsonl`: one line per run end `{run, project, state, step?, class?, costUsd, costUnknown, durationMs, manual?, at}`; `costUsd` sums the known costs and `costUnknown` counts role calls whose cost is unknown (timed out), shown as `+ N calls of unknown cost` by `costText` (`run-state.mjs`) when N > 0, an old line without the field reads as 0; a write failure is ignored (`driver.mjs:232-235`).
 - **Cooldown**: the project's newest non-manual failed run is younger than 6 h (`run-state.mjs:94-103`).
 - **Breaker**: the 2 newest ledger lines of any project, manual included, are both failed with class `infra` (`run-state.mjs:128-133`).
