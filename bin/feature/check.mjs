@@ -12,7 +12,7 @@ import { parse } from '../infra/frontmatter.mjs';
 import { color } from '../infra/color.mjs';
 import { sessionOf, logDate, archivedLog } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
-import { DATE_RE, today } from '../infra/time.mjs';
+import { DATE_RE, today, isSessionDir } from '../infra/time.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { items, doneItems } from '../entity/backlog.mjs';
@@ -234,7 +234,6 @@ export function checkData(allScopes = false) {
   return { bad, warn, sizes, shared };
 }
 // work/<p>/docs/ holds item folders (<backlog id>/, open or done) and session folders (<YYYY-MM-DD>-<slug>/); anything else warns.
-const isSessionDir = d => DATE_RE.test(d.slice(0, 10)) && /^-[a-z0-9-]+$/.test(d.slice(10));
 function workDocsWarns(p) {
   const root = join(BANK, 'work', p, 'docs');
   if (!existsSync(root)) return [];

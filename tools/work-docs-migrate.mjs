@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BANK } from '../bin/infra/roots.mjs';
-import { today } from '../bin/infra/time.mjs';
+import { today, sessionDir } from '../bin/infra/time.mjs';
 
 const USAGE = 'node tools/work-docs-migrate.mjs --project <p> --repo <checkout> [--repo-docs yes|no] [--apply]';
 const TYPE_RE = /-(plan|proposal|spec|report|design|eval|audit)$/;
@@ -20,11 +20,12 @@ const stemOf = name => name.split('.')[0].replace(TYPE_RE, '');
 const typeOf = name => name.split('.')[0].match(TYPE_RE)?.[1] || 'other';
 const dateOf = name => name.match(/^\d{4}-\d{2}-\d{2}/)?.[0] || '';
 
+const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 // True when text cites file: bare basename not inside a longer name (`x-plan.md.txt`, `y-x-plan.md`); a `work/<p>/docs/<rel>` path ends in the basename, so it matches too.
 export function citedIn(text, file) {
   if (!text.includes(file)) return false;
-  const esc = file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?<![\\w.-])${esc}(?![\\w-])(?!\\.\\w)`).test(text);
+  return new RegExp(`(?<![\\w.-])${esc(file)}(?![\\w-])(?!\\.\\w)`).test(text);
 }
 
 // log-name citers -> folder: earliest named log, else null
@@ -32,7 +33,7 @@ function sessionOf(logCiters) {
   const named = logCiters.filter(l => !/-stub-/.test(l)).sort();
   if (!named.length) return null;
   const m = named[0].match(/^(\d{4}-\d{2}-\d{2})-\d{4}-(.+?)(?:\.md)?$/);
-  return m ? `${m[1]}-${m[2]}` : null;
+  return m ? sessionDir(m[1], m[2]) : null;
 }
 
 export function classify(file, facts) {
@@ -50,7 +51,9 @@ export function classify(file, facts) {
   if (logCiters.length) {
     const s = sessionOf(logCiters);
     if (s) return into(`session:${s}`, 'earliest named citing log');
-    return into(`session:${dateOf(file)}${stemOf(file).slice(dateOf(file).length)}`, 'stub logs only: doc slug');
+    const d = dateOf(file), own = d && sessionDir(d, stemOf(file).slice(d.length + 1));
+    if (!own) return { class: '?', dest: '', reason: 'stub logs only and the doc name has no leading date and slug' };
+    return into(`session:${own}`, 'stub logs only: doc slug');
   }
   if (companion) {
     const dir = path.posix.dirname(companion.dest), dest = dir === '.' ? file : `${dir}/${file}`;
@@ -126,8 +129,6 @@ export function buildManifest({ bank, project, repo, repoDocs }) {
   return ['src\tclass\tdest\tciters\treason',
     ...rows.map(x => [x.u.name, x.r.class, x.r.dest, cite(x.f), x.r.reason].join('\t'))];
 }
-
-const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // Where a manifest row lands: item/session folders sit under work/<p>/docs/, `bank:` dests are bank-relative, `repo:` dests are repo-relative.
 function placeOf(row, { bank, repo, project }) {

@@ -172,3 +172,12 @@ test('apply: a row whose dest already exists with src present is skipped, not ov
   assert.equal(x.r(`work/p/docs/${A}`), 'new');
   assert.equal(x.r('work/p/backlog/it.md'), `Plan: ${A}\n`);
 });
+
+test('classify: undated stub-only doc is ?', () => {
+  const r = classify('notes-report.md', { ...base, type: 'report', logCiters: ['2026-11-02-0900-stub-abc12345.md'] });
+  assert.equal(r.class, '?');
+});
+
+test('classify: stub-only doc with a date and an invalid slug is ?', () => {
+  assert.equal(classify('2026-11-01-Bad_Slug-report.md', { ...base, type: 'report', logCiters: ['2026-11-02-0900-stub-abc12345.md'] }).class, '?');
+});
