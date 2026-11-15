@@ -54,13 +54,14 @@ Writing rules for each file are owned by the protocol references (`protocol/know
 | Rule | frontmatter required with `source` (not a url) and `created`; `paths:` is an error | `bin/entity/rule.mjs:16-22` |
 | Learned skill | `name` equal to the folder, `description` one line in double quotes, at most 250 chars, `source` (not a url), `created` | `bin/entity/skill.mjs:45-54` |
 | Log | headings `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` in order, plain; `session:`, `cwd:`, `closed:` frontmatter | warn only, `bin/feature/check.mjs:73-79` |
-| Stub | header line, `session:`, `transcript:`, `cwd:`, `branch:`, `item:`, `user turns:`, `tool uses:`, `user:`, `denied:`, `bank writes:`, `files modified:`, `files read:`, `signals:`; frontmatter `closed:`, `started:` (content below) | written only by `log-stub` (`bin/entity/stub.mjs:112-118`) |
+| Stub | header line, `session:`, `transcript:`, `cwd:`, `branch:`, `item:`, `user turns:`, `tool uses:`, `user:`, `denied:`, `bank writes:`, `files modified:`, `files read:`, `bank items used:`, `signals:`; frontmatter `closed:`, `started:` (content below) | written only by `log-stub` (`bin/entity/stub.mjs:112-118`) |
 
 Stub content (`bin/entity/stub.mjs`, `bin/feature/log-stub.mjs`):
 - **Header and pointers**: `# Log stub (<event>): session wrote a log; transcript for signals only` or `session left no log`, then `session:`, `transcript:`, `cwd:`, `branch:` and, when the branch claims an item, `item: <id>`.
 - **User excerpts**: `user:` holds turn 1 (`- L<n>: <text>`), later turns (`- L<n> mid: ...` or `- L<n> after interrupt: ...`), each clipped to 160 chars and redacted by `SECRETS`; over `USER_MAX` (8) lines, the middle becomes one `- (+k omitted)` line, keeping turn 1 and the latest. `denied:` holds up to 10 denied tool calls, 100 chars each.
 - **Bank writes**: `bank writes:` lists the bank commands and bank-file writes the session made.
 - **Files sections**: `files modified:` (`- <path> t<turn> L<line>`, or `- <path> (sub)` for a subagent write) and `files read:` (at most `READ_MAX` 15 paths) share `FILES_CAP` 4,096 bytes, modified first; an over-cap section keeps its first and last entries and one `- (+k omitted)` line.
+- **Bank items used**: `bank items used:` lists `<layer>/<scope>/<name>: read|skill|search|injected` per bank item the session used, sharing its own cap `ITEMS_CAP`; the Used row of the audit spec owns the scope.
 - **Signals**: `signals:` is written when the session counted at least one tool error (`ERROR_AT`): `- tool errors: <n>` and up to 3 distinct error lines. An end event writes it; opencode writes it on every run.
 - **Curator hint**: the last line tells the curator to read only the signals when the session wrote a log, else to triage from `user:`, `denied:` and `bank writes:`.
 
