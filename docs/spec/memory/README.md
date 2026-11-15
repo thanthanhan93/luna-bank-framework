@@ -398,7 +398,7 @@ Failures shared by every command:
 | Goal | `docs/goals.md` "bank-memory" |
 | Decisions | `docs/adr/0032-memory-bank.md` (one bank, layers, budgets as constants), `0034-backlog-replaces-state.md`, `0039-work-layer-derived-states.md` (links, derived states), `0036-ollama-embeddings.md` (search), `0037-layer-membership-definitions.md` and `0040-rule-skill-boundary-retrieval-reachability.md` (what belongs in which layer) |
 | Map | `docs/map.md` (code per command, data layout, exit codes); `docs/project-index.md` |
-| Explainers | `docs/overview/03-knowledge-lifecycle.html`, `11-backlog-orchestrate.html`, `12-retrieval.html`, `14-claude-context-load.html` |
+| Explainers | `docs/overview/01-component-map.html`, `06-curate.html`, `11-backlog-orchestrate.html`, `12-retrieval.html`, `14-claude-context-load.html` |
 | Limits | `bin/feature/context.mjs:21` (`INDEX_MAX`, `SKILLS_MAX`, `SKILLS_DESC_WARN`, `OUT_WARN`, `RULES_WARN`, `CONTEXT_WARN`), `bin/feature/context.mjs:22` (`BACKLOG_MAX`, `CLEANUP_MAX`, `DONE_DAYS`, `TODO_MAX`), `bin/infra/roots.mjs:8` (`OUT_MAX`); tunables in `config/defaults.json` |
 | Measures | `eval/README.md`, [eval](eval.md) |
 
