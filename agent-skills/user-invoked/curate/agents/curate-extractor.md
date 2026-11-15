@@ -36,7 +36,7 @@ Scope per glossary, chosen only from `projects=` plus `global`; a point about a 
 
 ## Procedure
 1. Read only your units.
-2. Every line under `Facts:`, `Lessons:` and `Failures:`, and every user correction, pushback or interrupt-redirect quote (in `Lessons:` or `Failures:`), yields one candidate. Split a line that holds several claims.
+2. Every line under `Facts:`, `Lessons:` and `Failures:`, and every user correction, pushback or interrupt-redirect quote (in `Lessons:` or `Failures:`), yields one candidate. A placeholder line (`- none`, or `- (self, <scope>) none`) yields none. Split a line that holds several claims.
 3. Assign `label`, `section` and `scope`.
 
 ## Output
