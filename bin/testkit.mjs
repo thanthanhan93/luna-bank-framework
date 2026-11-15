@@ -29,7 +29,8 @@ after(() => { for (const d of made) try { rmSync(d, { recursive: true, force: tr
 export const mkput = defAge => (root, rel, s, age = defAge) => { const f = join(root, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); const t = Date.now() / 1000 - age; utimesSync(f, t, t); };
 export const put = mkput(2 * 3600);
 export const g = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
-export const run = (bank, cwd, ...a) => spawnSync('node', [SCRIPT, ...a], { env: { ...process.env, MEMORY_BANK: bank }, cwd, encoding: 'utf8' });
+import { runInProc } from '../tools/inproc.mjs';
+export const run = (bank, cwd, ...a) => process.env.BANK_TEST_SPAWN ? spawnSync('node', [SCRIPT, ...a], { env: { ...process.env, MEMORY_BANK: bank }, cwd, encoding: 'utf8' }) : runInProc(SCRIPT, a, { env: { ...process.env, MEMORY_BANK: bank }, cwd });
 export const runT = (bank, ...a) => run(bank, tmp(), ...a); // cwd = fresh tmp dir
 export const mkrepo = (name, branch) => { const r = join(tmp(), name); mkdirSync(r); g(r, 'init', '-q', ...(branch ? ['-b', branch] : [])); g(r, 'commit', '-q', '--allow-empty', '-m', 'i'); return r; };
 // setup/uninstall tests: run bank.mjs with a controlled HOME/PATH (no MEMORY_BANK); `extra` env wins.

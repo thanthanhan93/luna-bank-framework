@@ -561,7 +561,7 @@ test('guard failure modes all let the call through', { skip: !canTs }, async () 
 test('guard dispatcher timeout: a hanging bank lets the call through', { skip: !canTs }, async () => {
   const saved = process.env.BANK_ADAPTER_TIMEOUT_MS;
   try {
-    process.env.BANK_ADAPTER_TIMEOUT_MS = '5000';
+    process.env.BANK_ADAPTER_TIMEOUT_MS = process.env.BANK_HANG_TIMEOUT_MS || '1500'; // long enough for node to start and write the marker file under load; env override for slower machines
     const root = tmp();
     mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
     copyFileSync(new URL('../../config/defaults.json', import.meta.url), join(root, 'config', 'defaults.json'));
@@ -769,7 +769,7 @@ test('session_compact still only writes the stub', { skip: !canTs }, async () =>
 test('guard dispatcher timeout: all three events fail open', { skip: !canTs }, async () => {
   const saved = process.env.BANK_ADAPTER_TIMEOUT_MS;
   try {
-    process.env.BANK_ADAPTER_TIMEOUT_MS = '5000';
+    process.env.BANK_ADAPTER_TIMEOUT_MS = process.env.BANK_HANG_TIMEOUT_MS || '1500'; // long enough for node to start and write the marker file under load; env override for slower machines
     const root = tmp();
     mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
     copyFileSync(new URL('../../config/defaults.json', import.meta.url), join(root, 'config', 'defaults.json'));
@@ -780,7 +780,7 @@ test('guard dispatcher timeout: all three events fail open', { skip: !canTs }, a
     register({ on: (e, f) => { events[e] = f; } });
     const ctx = { sessionManager: { getSessionId: () => 's-hang' } };
     for (const n of ['input', 'tool_result', 'session_before_compact']) assert.equal(typeof events[n], 'function', n);
-    // Parallel: each event waits out its own 5 s budget, so three in a row cost 15 s.
+    // Parallel: each event waits out its own budget, so three in a row cost three budgets.
     const replies = await Promise.all([events.input(inputEv('hi'), ctx), events.tool_result(resultEv(), ctx), events.session_before_compact({ reason: 'threshold' }, ctx)]);
     assert.deepEqual(replies, [undefined, undefined, undefined]);
     assert.equal(existsSync(join(root, 'spawned')), true);
@@ -826,9 +826,11 @@ test('session_start spawns backlog sync --bg for the cwd project; the handler re
     process.chdir(env.repo);
     const ret = h.events.session_start(EV.session_start, h.ctx('sync1234', undefined));
     assert.equal(ret, undefined);
-    assert.ok(await ghSeen(log, /pr list --head feat-s/), 'sync reached gh pr list');
+    // The first gh call is `repo view` (default branch): it blocks on the gate, and `pr list` only starts once it ends (waiting for `pr list` here waits out gh_ms, 5 s).
+    assert.ok(await ghSeen(log, /repo view/), 'sync reached gh');
     assert.ok(!existsSync(done), 'gh is still blocked on the gate: the handler did not wait for it');
     writeFileSync(gate, '');
+    assert.ok(await ghSeen(log, /pr list --head feat-s/), 'sync reached gh pr list');
     for (const end = Date.now() + Number(process.env.BANK_ADAPTER_TIMEOUT_MS || 60000); !existsSync(done) && Date.now() < end;) await new Promise(f => setTimeout(f, 50));
     assert.ok(existsSync(done), 'gh finished once released');
   } finally {
