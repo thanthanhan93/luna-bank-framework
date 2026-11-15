@@ -383,6 +383,15 @@ test('curate-repo-grep: the fact line is a hit when a common keyword fills the f
   assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['cache.js', 81]);
 });
 
+test('curate-repo-grep: a claim whose rg output is larger than any buffer is grepped and finds the fact past the 50th match', () => {
+  const files = { 'cache.js': `${'cache.get(key);\n'.repeat(80)}// widget cache expires hourly\n` };
+  for (let i = 0; i < 10; i++) files[`c${i}.js`] = 'cache.set(key);\n'.repeat(40);
+  // the removed BANK_GREP_MAX_BUFFER_BYTES cap failed this claim at 1000 bytes: a reintroduced output buffer fails here
+  const [c] = grepRepo(files, ['widget cache expires hourly'], { BANK_GREP_MAX_BUFFER_BYTES: '1000' });
+  assert.equal(c.ungrepped, undefined, 'large rg output read as a failed grep');
+  assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['cache.js', 81]);
+});
+
 test('curate-repo-grep: rg output stays bounded when many files match on every line', () => {
   const realRg = spawnSync('sh', ['-c', 'command -v rg'], { encoding: 'utf8' }).stdout.trim();
   const shimDir = tmp();
@@ -398,8 +407,5 @@ test('curate-repo-grep: rg output stays bounded when many files match on every l
   assert.equal(c.ungrepped, undefined);
   assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['z.md', 2]);
   const largest = Math.max(...readFileSync(sizes, 'utf8').trim().split('\n').map(Number));
-  assert.ok(largest < 512 * 1024, `one rg call wrote ${largest} bytes for node to buffer`);
-
-  const [capped] = grepRepo(files, claim, { ...env, BANK_GREP_MAX_BUFFER_BYTES: '1000' });
-  assert.equal(capped.ungrepped, true, 'output past BANK_GREP_MAX_BUFFER_BYTES reads as a failed grep');
+  assert.ok(largest < 512 * 1024, `one rg call wrote ${largest} bytes`);
 });
