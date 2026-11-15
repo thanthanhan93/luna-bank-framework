@@ -1,5 +1,5 @@
 // Guard dispatcher: runs the guards of one hook event, fails open, records every run and fire. Used by: bin/cmd/guard.mjs `run`.
-// Static imports are entity and infra only (`bank guard run` is a hot command); limits, check and reply load by dynamic import. No queue: an inject replies at its moment or not at all.
+// Static imports are entity and infra only (`bank guard run` is a hot command); limits, check and reply load by dynamic import. The caller calls `sent()` once the reply is on stdout. No queue: an inject replies at its moment or not at all.
 import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { readGuards, CELLS, CLIS, MOMENT_OF } from '../entity/guard.mjs';
@@ -12,7 +12,7 @@ import { join } from 'node:path';
 const LIM = () => import('./guard-limits.mjs'), CHECK = () => import('./guard-check.mjs'), REPLY = () => import('./guard-reply.mjs');
 
 const list = v => v == null ? [] : [].concat(v).map(String);
-const none = () => ({ reply: null, wrote: false });
+const none = () => ({ reply: null, wrote: false, sent: () => {} });
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
 // Stderr diagnostic for every fail-open path (proposal 4.2): one line, stdout and exit code unchanged.
@@ -69,43 +69,62 @@ async function step(x, g, decide, timeoutMs) {
   } catch (e) { return fail(x, g, 'crash', false, e); }
 }
 
-async function flow(x, targeted, lim) {
-  const { composeReply } = await REPLY();
-  const { decide } = await CHECK();
-  const timeoutMs = Math.floor(lim.DISPATCH_TIMEOUT_MS() * 0.75);
-  const shown = (await Promise.all(targeted.map(g => step(x, g, decide, timeoutMs)))).filter(Boolean);
-  const reply = composeReply(x.m, shown).reply;
+// Builds the one reply from the fires decided so far; notices are offered, and claimed only by `sent()` once the reply is on stdout.
+function answer(x, compose, failure) {
+  if (failure) rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: failure });
+  const shown = [...x.fires];
+  const reply = compose ? compose(x.m, shown).reply : null;
   for (const f of shown) rec(x, { guard: f.id, version: f.version, kind: 'fire', effect: f.effect });
-  const told = [...x.errs].filter(([id]) => lim.firstError(x.sid, id)).map(([id, detail]) => `guard ${id}: ${detail} (failed open; later errors are recorded only)`);
-  return { reply: told.length ? { ...(reply ?? {}), systemMessage: told.join('\n') } : reply, wrote: x.wrote };
+  x.dead = true;
+  const notes = [...x.errs].map(([id, detail]) => [id, `guard ${id}: ${detail} (failed open; later errors are recorded only)`]);
+  if (failure) notes.push([DISPATCHER_KEY, `guards failed open for this event: ${failure} (later dispatcher errors are recorded only)`]);
+  const fresh = x.lim ? notes.filter(([k]) => x.lim.unclaimed(x.sid, k)) : [];
+  return {
+    reply: fresh.length ? { ...(reply ?? {}), systemMessage: fresh.map(n => n[1]).join('\n') } : reply,
+    wrote: x.wrote,
+    sent: () => { for (const [k] of fresh) x.lim.claim(x.sid, k); },
+  };
+}
+const DISPATCHER_KEY = '-dispatcher', HEARTBEAT_KEY = '-heartbeat';
+
+async function flow(x, targeted) {
+  const decide = x.deps.decide ?? (await CHECK()).decide;
+  const timeoutMs = Math.floor(x.lim.DISPATCH_TIMEOUT_MS() * 0.75);
+  await Promise.all(targeted.map(async g => { const f = await step(x, g, decide, timeoutMs); if (f && !x.dead) x.fires.push(f); }));
 }
 
 async function run(x) {
   let guards;
   try { guards = (x.deps.readGuards ?? readGuards)(x.bank); }
-  catch (e) { rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'read-declarations' }); dlog('dispatcher', `read-declarations: ${e?.message ?? e}`); return { reply: null, wrote: x.wrote }; }
-  // Targeted by moment only: an unknown effect or a pair outside CELLS is targeted so its error is recorded.
-  const targeted = guards.filter(g => !g.fm || list(g.fm.event).includes(x.m));
-  if (!targeted.length) return none();
-  const lim = await LIM();
-  const p = flow(x, targeted, lim);
+  catch (e) {
+    dlog('dispatcher', `read-declarations: ${e?.message ?? e}`);
+    x.lim = await LIM();
+    return answer(x, null, 'read-declarations');
+  }
+  if (!guards.length) return none();
+  const lim = x.lim = await LIM();
+  // One heartbeat per session, written even when no guard targets the event: `bank check` reads it to tell a dispatcher that never ran.
+  if (lim.unclaimed(x.sid, HEARTBEAT_KEY)) { rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'heartbeat' }); if (x.wrote) lim.claim(x.sid, HEARTBEAT_KEY); }
+  // A `<project>` guard runs only in that project. Targeted by moment only otherwise: an unknown effect or a pair outside CELLS is targeted so its error is recorded.
+  const targeted = guards.filter(g => (g.scope === 'global' || g.scope === proj(x)) && (!g.fm || list(g.fm.event).includes(x.m)));
+  if (!targeted.length) return { ...none(), wrote: x.wrote };
+  const { composeReply } = await REPLY();
+  const p = flow(x, targeted);
   p.catch(() => {});
   try {
     const out = await lim.withDeadline(p, lim.DISPATCH_TIMEOUT_MS());
-    if (!out.timedOut) return out.value;
-    rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'timeout' });
+    if (!out.timedOut) return answer(x, composeReply);
     dlog('dispatcher', 'timeout');
-    return { reply: null, wrote: x.wrote };
+    return answer(x, composeReply, 'timeout');
   } catch (e) {
-    rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'crash' });
     dlog('dispatcher', `crash: ${e?.message ?? e}`);
-    return { reply: null, wrote: x.wrote };
-  } finally { x.dead = true; }
+    return answer(x, composeReply, 'crash');
+  }
 }
 
 export async function dispatch({ moment, cli, event, bank = BANK, now = new Date() } = {}, deps = {}) {
   const m = moment ?? MOMENT_OF[event?.hook_event_name];
   if (!Object.hasOwn(CELLS, m) || !CLIS.includes(cli) || !isObj(event)) return none();
-  const x = { m, cli, event, bank, now, deps, sid: String(event.session_id || 'unknown'), wrote: false, dead: false, noProject: false, errs: new Map() };
-  try { return await run(x); } catch (e) { x.dead = true; dlog('dispatcher', `crash: ${e?.message ?? e}`); return { reply: null, wrote: x.wrote }; }
+  const x = { m, cli, event, bank, now, deps, sid: String(event.session_id || 'unknown'), wrote: false, dead: false, noProject: false, errs: new Map(), fires: [], lim: null };
+  try { return await run(x); } catch (e) { x.dead = true; dlog('dispatcher', `crash: ${e?.message ?? e}`); return { reply: null, wrote: x.wrote, sent: () => {} }; }
 }

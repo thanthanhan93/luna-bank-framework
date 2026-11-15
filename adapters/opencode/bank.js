@@ -60,11 +60,8 @@ async function setup(ctx) {
   // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
   // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
   const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map(), verdicts = new Map(), subStarted = new Set(), bgStarted = new Set(), stubbed = new Set();
-  // A guard's systemMessage goes into the session as a described synthetic message: plugin stderr reaches neither `opencode run` output nor the user (probed 2026-11-14, 2.2.6), and the plugin ctx has no toast API.
-  const tell = async (sid, text) => {
-    try { await ctx.session.synthetic({ sessionID: sid, text, description: 'bank guard', delivery: 'steer', resume: false }); }
-    catch (err) { console.error(text); console.error('bank: tell:', err.message); }
-  };
+  // A guard's failure notice goes to stderr only, never into the session: opencode has no user-only channel (no toast API; a synthetic message is read by the model, probed 2026-11-14 on 2.2.6), and the owner chose audit-only (signals) over a notice the model reads.
+  const tell = text => console.error('bank: guard:', text);
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
   const session = async sid => {
     let s = sessions.get(sid);
@@ -115,7 +112,7 @@ async function setup(ctx) {
       if (s.child && !subStarted.has(e.sessionID)) {
         subStarted.add(e.sessionID);
         const v = verdictOf(await bank(s.dir, { hook_event_name: 'SubagentStart', session_id: e.sessionID, cwd: s.dir, ...who(e.sessionID, s) }, 'guard', 'run', 'subagent-start', '--cli', 'opencode'));
-        if (v.systemMessage) await tell(e.sessionID, v.systemMessage);
+        if (v.systemMessage) tell(v.systemMessage);
         if (v.context) e.system.push({ type: 'text', text: v.context });
       }
     } catch (err) { console.error('bank: guard:', err.message); }
@@ -130,7 +127,7 @@ async function setup(ctx) {
       dump('hook.prompt', { sessionID: e.sessionID, prompt: e.prompt });
       const s = await session(e.sessionID);
       const v = verdictOf(await bank(s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'));
-      if (v.systemMessage) await tell(e.sessionID, v.systemMessage);
+      if (v.systemMessage) tell(v.systemMessage);
       if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }
       if (v.context) e.prompt.text = text + '\n\n' + v.context;
     } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
@@ -155,7 +152,7 @@ async function setup(ctx) {
       let d; try { d = JSON.parse(gitOut)?.hookSpecificOutput; } catch {}
       if (d?.permissionDecision === 'deny') { blocked = new Error(d.permissionDecisionReason ?? 'git-guard: denied'); throw blocked; }
       const v = verdictOf(guardOut);
-      if (v.systemMessage) await tell(e.sessionID, v.systemMessage);
+      if (v.systemMessage) tell(v.systemMessage);
       if (v.kind !== 'block') return;
       verdicts.set(e.sessionID, { tool, resource: resourceOf(tool, input), ...v });
       blocked = new Error(v.text); throw blocked;
@@ -171,7 +168,7 @@ async function setup(ctx) {
       const s = await session(e.sessionID), cwd = s.dir;
       const tool_response = e.result.content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
       const v = verdictOf(await bank(cwd, { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), tool_response, ...who(e.sessionID, s) }, 'guard', 'run', 'after-tool', '--cli', 'opencode'));
-      if (v.systemMessage) await tell(e.sessionID, v.systemMessage);
+      if (v.systemMessage) tell(v.systemMessage);
       if (v.context) e.result.content.push({ type: 'text', text: v.context });
     } catch (err) { console.error('bank: guard:', err.message); }
   });
