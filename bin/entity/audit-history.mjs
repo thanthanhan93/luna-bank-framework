@@ -4,6 +4,7 @@
 // - curate-run: key `<run>|<state>` (a run that moves ready -> reviewed gets a second row); week of the run start. run, project, state, step, class, costUsd, costUnknown, roleCosts, durationMs, manual, drafts, newNotes, updates, applied, declined, vetoed, appliedByKind {rule, skill, note}, committed, files.
 // - guard: key `<week>|<project>|<guard>`; one row per ended ISO week. project, guard, kinds {run, fire, error, dispatcher}, results {changed, unchanged, failed}.
 // - context-size: key `<week>|<scope>`; the `bank check` sizes row. scope, rules, works, index, lines, skills, total, session, warn (the CONTEXT_WARN it was compared to).
+// - measure: key `<week>|<id>`; one audit script measure (docs/spec/audit/instruments.md, History rows). id (measure id, `.<split>` suffix for a split), row (audit row), value (null when n is 0), n, unit, missing (fields a proxy or partial number lacks).
 // - snapshot: key `<week>`; written last, marks a completed snapshot; `--due` reads the newest one's `at`.
 import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -17,6 +18,7 @@ export const KINDS = Object.freeze({
   'curate-run': r => `${r.run}|${r.state}`,
   guard: r => `${r.week}|${r.project}|${r.guard}`,
   'context-size': r => `${r.week}|${r.scope}`,
+  measure: r => `${r.week}|${r.id}`,
   snapshot: r => r.week,
 });
 

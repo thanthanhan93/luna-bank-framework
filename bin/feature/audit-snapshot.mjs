@@ -12,29 +12,22 @@ import { auditDir, curateDir, ensureCache } from '../entity/cache.mjs';
 import { RUN_RE, unitsFile } from '../entity/run.mjs';
 import { readStatus, runState, readRunEnds } from '../entity/run-state.mjs';
 import { readSignals, SIGNAL_KINDS, SIGNAL_RESULTS } from '../entity/guard-signal.mjs';
+import { applyLists, entryKind } from '../entity/curate-apply.mjs';
+import { mergedPrs } from '../infra/gh.mjs';
 
 const RUN_FILES = ['status.json', basename(unitsFile('')), 'drafts.json', 'apply.json', 'committed.txt', 'roles.jsonl'];
-const KIND_OF_DIR = { rules: 'rule', skills: 'skill', knowledge: 'note' };
 
 const tryJson = f => { try { return readJson(f); } catch { return null; } };
 // Run id stamp is UTC (run.mjs runStamp): yyyymmdd-hhmmss.
 const runStart = run => { const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(run); return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null; };
 const sum = xs => xs.reduce((a, b) => a + b, 0);
 
-// apply.json: { applied, declined, vetoed } or the early array form [{ target, outcome: written|declined }].
 function applyCounts(a) {
   if (!a) return { applied: null, declined: null, vetoed: null, appliedByKind: null };
-  const legacy = Array.isArray(a);
-  const applied = legacy ? a.filter(e => e?.outcome === 'written') : a.applied || [];
+  const { applied, declined, vetoed } = applyLists(a);
   const byKind = { rule: 0, skill: 0, note: 0 };
-  // A row's own kind (rule|skill|note) wins; the legacy form has none, so its target folder decides.
-  for (const e of applied) { const k = Object.hasOwn(byKind, e?.kind) ? e.kind : KIND_OF_DIR[String(e?.target ?? '').split('/')[0]]; if (k) byKind[k]++; }
-  return {
-    applied: applied.length,
-    declined: legacy ? a.filter(e => e?.outcome === 'declined').length : (a.declined || []).length,
-    vetoed: legacy ? 0 : (a.vetoed || []).length,
-    appliedByKind: byKind,
-  };
+  for (const e of applied) { const k = entryKind(e); if (k) byKind[k]++; }
+  return { applied: applied.length, declined: declined.length, vetoed: vetoed.length, appliedByKind: byKind };
 }
 
 // One curate-run row from whatever the run left: run dir files, ledger lines, or the ledger alone for a pruned dir.
@@ -107,12 +100,18 @@ export async function snapshot(bank = BANK, now = Date.now()) {
   if (!takeLock(dir, now)) return { locked: true };
   const token = lockToken(dir);
   try {
-    const rows = [...curateRunRows(bank, now), ...guardRows(bank, now), ...await contextRows()];
+    const context = await contextRows();
+    const { measureRows } = await import('./audit-measures.mjs');
+    let prs;
+    const loadPrs = fields => { if (prs === undefined) prs = mergedPrs(ROOT, fields); if (!prs) throw new Error('gh pr list failed'); return prs; };
+    const ctx = { bank, repo: ROOT, now, contextRows: context, prs: loadPrs };
+    const measures = measureRows(ctx);
+    const rows = [...curateRunRows(bank, now), ...guardRows(bank, now), ...context, ...measures.rows];
     const written = appendRows(bank, rows, new Date(now));
     written.push(...appendRows(bank, [{ kind: 'snapshot' }], new Date(now)));
     const counts = {};
     for (const r of written) counts[r.kind] = (counts[r.kind] || 0) + 1;
-    return { counts };
+    return { counts, failed: measures.failed };
   } finally { releaseLock(dir, token); }
 }
 
@@ -135,6 +134,7 @@ export async function auditMain([sub, ...args]) {
     const r = await snapshot(BANK);
     if (r.locked) { console.error('bank: audit snapshot: another snapshot holds the lock'); return 1; }
     const total = readHistory(BANK).length;
+    for (const f of r.failed) console.error(`bank: audit snapshot: measure skipped: ${f}`);
     console.log(`audit snapshot: ${Object.entries(r.counts).map(([k, n]) => `${k} ${n}`).join(', ') || 'no new rows'} -> ${HISTORY_REL} (${total} rows)`);
     return 0;
   } catch (e) { console.error(`bank: audit snapshot: ${e.message}`); return 1; }
