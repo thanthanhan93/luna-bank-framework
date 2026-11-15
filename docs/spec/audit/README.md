@@ -56,6 +56,7 @@ Eval, diagnosis and design review are not audits; `docs/spec/practices/README.md
 ## Piece 2: the audit set
 
 One row per success line of `docs/goals.md`; the line's value tag decides its group.
+`instruments.md` holds, per row, the script inputs and steps, the judge labels and prompts, and what the 2026-11-14 audit can reuse (proposal pending the owner's review).
 Columns:
 
 - **Claim:** the falsifiable sentence an audit judges.

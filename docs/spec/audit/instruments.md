@@ -1,0 +1,574 @@
+# Audit instruments
+
+Status: proposal (2026-11-15), pending the owner's review.
+For each row of `README.md` Piece 2, this doc fixes what a script measures, what a judge model labels, and from which data.
+`README.md` owns each row's claim, measure formula, readiness and the judge rules; this doc cites rows by their `Line` name and never restates them.
+It sets no bar.
+Data shapes below were opened on 2026-11-15; each names the file or field it was read from.
+
+## Shared conventions
+
+### History rows
+
+- Each script measure has a stable `measure id` (kebab case), written as `{kind:"measure", key:"<week>|<measure id>", value, n, unit, missing}` in bank `work/global/audit/history.jsonl` (not present on 2026-11-15; the `bank audit snapshot` work creates it).
+- `<week>` is the ISO week of the measure run, as `2026-W46`.
+- `missing` lists the fields a `proxy` or `partial` number lacks, named as in this doc (for example `["orchestrate-filter"]`).
+- A measure split by platform appends `.<platform>` to its id (`claude-code`, `opencode`, `pi`); see Every platform.
+
+### Shared populations
+
+- **Merged PRs:** `gh pr list --state merged --limit 1000 --json number,title,createdAt,mergedAt,headRefName,headRefOid,body,files,commits` (fields opened on PR 463; 418 merged PRs on 2026-11-15).
+  PR type is the conventional prefix of `title` (`fix(...)`, `fix:`, `feat(...)`).
+- **Non-doc file:** a path not under `docs/` and not containing `.test.` (rule of `D/2026-11-15-audit-set-reuse-recount.py` `isdoc`).
+- **Main transcript:** `~/.claude/projects/<dir>/<session>.jsonl`; subagents in `<session>/subagents/agent-<id>.jsonl` with `agent-<id>.meta.json` (`agentType`, `description`, `model`, `parentAgentId`, `spawnDepth`).
+- **Human turn:** a `type: "user"` record whose `origin.kind` is `"human"` (also `turnOrigin: "human"`); tool results carry `toolUseResult`, task notifications carry `origin.kind: "task-notification"` (opened on one transcript of 2026-11-15).
+- **Orchestrate run:** a main transcript with a human turn containing `<command-name>/orchestrate</command-name>` (or `/luna-bank:orchestrate`, `/auto-mode`, `/coordinator`), or an assistant `tool_use` with `name: "Skill"` and `input.skill` matching `^(luna-bank:)?(orchestrate|orchestration|auto-mode|coordinator)$`.
+  In the 80 main transcripts of the last 3 days, 8 carry the slash form and 4 carry `"skill":"orchestration"`.
+  The 2026-11-14 regex `RUNSK` in `A/orchestration/s04_runs.py` omits `orchestration`, so it misses the second form.
+  A run spans from the invocation to the next invocation or the file end (the `s04_runs.py` segmenting rule).
+- **Run to PR link:** a `type: "pr-link"` record (`prNumber`, `prRepository`, `prUrl`, `timestamp`) inside the run's span; 19 of the 80 recent transcripts carry one.
+  This is the proxy until R2 records the PR per run.
+- **Run model:** the most frequent `message.model` of the run's assistant records, plus each subagent `meta.json` `model`.
+- **Bank logs:** `~/bank/work/<p>/log/*.md` and `log/archive/*.md`, date from the file name prefix `YYYY-MM-DD-HHMM`.
+  A log has sections `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` (opened `2026-11-14-0701-system-audit-figure-recheck.md`).
+  A stub is `*-stub-<sid8>.md` with lines `session:`, `transcript:`, `user turns:`, `tool uses:`, `user:`, `bank writes:`, `files modified:`, `files read:` (opened `2026-11-14-0649-stub-08462a19.md`; 1087 stubs across `work/`).
+- **Backlog items:** `~/bank/work/<p>/backlog/*.md` and `backlog/done/*.md`, frontmatter `created:`, `kind:` (`chore`, `decision`, `feat`, `fix`), `prio:`; body `Intent:`, `Todo:`, `Done:`.
+- **Curate commits:** bank git commits with subject `curate: <p>: <n> knowledge, <n> rules, <n> skills, <n> logs` (99 since 2026-10-17); 63 of them carry a `run: <run id>` body line.
+
+### Judge instrument
+
+- **Labels file:** the judge writes `work/global/audit/judge/<week>/<judge id>.jsonl`, one line `{id, label, evidence}` per item; the measure script reads it.
+- **Sample:** order the population by `sha256("<seed>|<item id>")` ascending and take the first n; the seed is the week key (`2026-W46`), recorded with the number.
+- **Owner check:** items 1 to 5 of each block of 20 in that order go to the owner, unseen labels, same label set; a script compares the two label sets.
+- **Model:** `cx/gpt-6.1-terra` through the 9router (`http://127.0.0.1:20128/v1/chat/completions`, the provider prefix named, never a `role-*` combo).
+  The combos in `~/.9router/db/data.sqlite` table `combos` list Claude models first (`role-standard` = `ag/gemini-4-argon-low`, `cx/gpt-6.1-terra`, `ag/gemini-3.8-flash-medium`; `role-lead` starts with `cc/claude-sonnet-5-5`), so a combo can fall back to Claude.
+  Most work is Claude: `usageHistory` `model` since 2026-11-08 is led by `claude-sonnet-5-5` (14015 rows) and `claude-opus-5-5` (10636).
+  Probe 2026-11-15: `cx/gpt-6.1-terra` answered `429 The usage limit has been reached`; `ag/gemini-4-argon-medium` and `ag/gemini-3.8-flash-high` answered `No active credentials for provider: antigravity`.
+  Constraint: one non-Claude judge is reachable today, and it is rate-limited; a judge run waits for it and never falls back to another model, since a model change starts a new baseline.
+  An item whose work the router served from `gpt-6.1-terra` (served model per call via `tools/session-analysis/router.mjs` `join9`) leaves the sample.
+- **Prompt:** the fixed text per judge id is in the Appendix; a changed prompt starts a new baseline.
+
+### Prior audit
+
+`A/` is `~/bank/.cache/audit-2026-11-14/`; `D/` is `~/bank/work/luna-bank-framework/docs/`.
+The audit scripts read data files in a working directory built by `extract.py`, `scan.py` or `s02_extract.py`; that directory `/tmp/bank-audit-2026-11-14/` still exists on 2026-11-15 (listed) but does not survive a reboot.
+"Reusable" below means the script's logic reads live data with an input swap only; each verdict names the input lines opened.
+
+## Quality
+
+### orchestrate / High quality
+
+**Script.**
+- Measure id `hq-no-rework-share-proxy`, unit share.
+- Inputs: merged PRs (`number`, `title`, `mergedAt`, `files[].path`).
+- Steps: (1) take PRs merged in the 30 days ending 14 days before the run, so each has a full 14-day look-ahead; (2) for each, look for a fix-type PR merged within 14 days after it that shares a non-doc file; (3) value = PRs with none / PRs.
+- Population: all merged PRs; `missing: ["orchestrate-filter", "acceptance"]` (R2).
+- After the R2 backfill, `acceptance` comes from judge J5 (see Right requirement).
+
+**Judge.** None for the proxy.
+
+**Reuse.** `D/2026-11-15-audit-set-reuse-recount.py` section R3 computes this formula on the snapshot `A/improvement-basis/prs-enriched.json` (lines 20-23); the logic is reusable with the input swapped to live `gh`.
+`A/improvement-basis/churn-pr.mjs` looks back 7 days per fix PR (last block), a different formula: not reusable for this row.
+
+**Extractable now.** Yes, as proxy; step: port R3 to read live `gh`.
+
+### orchestrate / Verified
+
+**Script.**
+- Measure id `verified-test-after-last-commit`, unit share.
+- Inputs: merged PRs; orchestrate runs linked by `pr-link.prNumber`; in the run, assistant `tool_use` `name: "Bash"` with `input.command`, and its `toolUseResult` (`stdout`, `stderr`, `interrupted`).
+- Steps: (1) find the last Bash command matching `git commit` before the PR's `mergedAt`; (2) look for a later Bash command matching the repo test command (`node --test`) or `eval/run.mjs`, not `interrupted`; (3) value = PRs with one / linked orchestrate PRs.
+- Population: orchestrate PRs merged in 30 days; `missing: ["run-pr-link"]` while `pr-link` is the link (R2).
+- Helper for the judge: whether the body contains the first 7 characters of `headRefOid`.
+
+**Judge.**
+- Judge id J1, measure id `verified-body-complete`, unit share.
+- Per PR it labels three facts, each `yes`/`no`: suite and result named, head named, untested parts listed; an item counts when all three are `yes`.
+- Evidence: the quoted body line per `yes`.
+- Sample: 20 orchestrate PRs, seeded; owner checks 5.
+
+**Reuse.** `A/improvement-basis/afterkw.mjs` scans keyword wording of the snapshot bodies; it does not test the three facts: not reusable.
+`A/improvement-basis/classify-final.mjs` holds hand classes as literals: not reusable.
+
+**Extractable now.** Partial: the script part runs on transcripts that carry a `pr-link`; step: write the run finder (shared with Consistency, Autonomy, Flexibility).
+
+### orchestrate / No bugs from the process
+
+**Script.**
+- Measure ids `fix-prs-per-merged-pr` and `catchable-fixes-per-merged-pr`, per month, unit ratio.
+- Inputs: merged PRs (type from `title`); `~/bank/work/*/backlog/done/*.md` with `kind: fix` and lines `Cause:` and `catchable:` (`docs/spec/practices/README.md:34`).
+- Steps: (1) count fix-type PRs and merged PRs per calendar month; (2) count done fix items with `catchable: yes` per month of `Done:`.
+- Missing today: 17 done fix items carry 0 `Cause:` and 0 `catchable:` lines (grep 2026-11-15); R5 fills it.
+
+**Judge.**
+- Judge id J2, measure id `catchable-fix-share-judged`, unit share, until R5.
+- Per fix PR: `catchable` / `not-catchable` / `unknown`, the PR that introduced the bug, and the check that would have caught it.
+- Evidence: the fix diff hunk and the introducing PR's body line.
+- Sample: every fix-type PR of the last 30 days (39 strict fix PRs in the 28-day audit window); owner checks 5 of each 20.
+
+**Reuse.** `A/improvement-basis/churn-pr.mjs` counts fix PRs by `type` on the snapshot; the count is one filter, rewrite rather than reuse.
+
+**Extractable now.** Partial: fix PR count yes; step: count from live `gh`; catchable needs J2 or R5.
+
+### orchestrate / Consistency
+
+**Script.**
+- Measure ids `consistency-pr-sections-share` (per run model and platform) and `consistency-steps-planned-share`, unit share.
+- Inputs: orchestrate runs; run model; platform from the source; PR `body` headings `^## `; template headings of `agent-skills/orchestration/pr/SKILL.md:17-40` (Summary, Asked vs delivered, Not asked but done, Evidence, Merge Danger).
+- Steps: (1) per run, does the linked PR body carry every template heading; (2) per run, is a plan recorded (a `TaskCreate` or `TodoWrite` tool_use, or a `Write` of a plan file; the plan-file path that `references/planning.md` prescribes is not yet checked) before the first subagent `Edit` or `Write`; (3) group (1) by run model and platform.
+- Observed: of the last 60 merged PR bodies, 7 carry the five template headings; other common sets are `Why, What changed, Scope, Blast Radius, Verification` (5) and `Why, What, Left, Verification` (3).
+- Missing: `kind` per run (R2); until the R2 backfill, judge J3 labels it.
+
+**Judge.**
+- Judge id J3: per run, the task kind from a fixed list (`feat`, `fix`, `refactor`, `docs-spec`, `research`, `chore`), with the first human turn quoted.
+- Sample: 20 runs, seeded; owner checks 5.
+
+**Reuse.** None: `A/orchestration/runs.json` holds agent models per run, but no split by kind (reuse report row 4).
+
+**Extractable now.** Partial: section match per model yes; step: the run finder plus a heading parser.
+
+### bank-memory / No repeated mistakes
+
+**Script.**
+- Measure ids `recorded-mistakes` (count) and `mistake-recurrences-per-100-sessions`, unit rate.
+- Inputs: bank logs, bullet lines under `Failures:` and `Lessons:` that are not `- none`, dated by the log file name; later stubs (`user:` lines) and logs of the same project.
+- Steps: (1) pull dated mistakes; (2) for each sampled one, list candidate later sessions of the same project; (3) read J4 labels; (4) recurrences / sampled mistakes, scaled per 100 later stubs.
+
+**Judge.**
+- Judge id J4: per mistake, `recurred` / `not-recurred` / `no-opportunity`, quoting the later line and its file.
+- Sample: 20 mistakes from logs at least 14 days old, seeded; owner checks 5.
+
+**Reuse.** `A/bank-effect/t1_rules.py` takes rules, not recorded mistakes, as its unit and reads `logs_idx.json`, `idx_sessions.jsonl`, `idx_user.jsonl` built in the audit working dir (docstring lines 2-8): its candidate sources are reusable as design, not as code.
+
+**Extractable now.** Partial: the pull is a log parse; step: write it.
+
+### bank-memory / Followed
+
+**Script.**
+- Measure ids `guard-block-fires-per-session` and `guard-inject-fires-per-session` (per guard), and `eval-rule-fail-share`, unit rate and share.
+- Inputs: `~/bank/.cache/guards/<p>/<date>-<sid8>.jsonl`, records `{ts, guard, version, kind, effect?, result?, agent_id?, detail?}` (`docs/spec/memory/guards.md:31`); on 2026-11-15, 71 files, kinds `run` 89614, `fire` 615, `dispatcher` 164, effects `inject` 566 and `block` 49, `result` on 0 records.
+  Eval results `eval/results/*.json`, `results[]` with `group`, `id`, `pass`; questions with `group: 'rule'` are 4 of 26 in `eval/questions.mjs`.
+- Steps: (1) sessions = signal files; (2) per guard, `block` fires / sessions and `inject` fires / sessions; (3) eval: `rule` questions with `pass: false` / `rule` questions in the latest result file.
+- A `block` fire is a stopped attempt, not a held violation; violations that no guard covers stay invisible to this script.
+- Missing: history across machines and the 30-day deletion (R6, the snapshot kind `guard`); eval results are not current (newest file 2026-10-17).
+
+**Judge.** None.
+
+**Reuse.** `A/observability/guard_signals.mjs` reads `$MEMORY_BANK/.cache/guards` and `work/<p>/guards` live (lines 4-7): reusable.
+
+**Extractable now.** Yes for the guard half; the eval half needs a live eval run.
+
+### bank-memory / Right requirement
+
+**Script.**
+- Measure id `right-requirement-first-pass-share`, unit share.
+- Inputs: done backlog items closed in the window; stubs whose `bank writes:` names the item path link item to session; the stub's `files read:` and `transcript:` give its bank reads.
+- Steps: (1) link items to sessions; (2) read J5 labels; (3) first-pass items / items that used bank context.
+- Missing: acceptance (R2) and items used (R3).
+
+**Judge.**
+- Judge id J5: per item, `bank_context` (`used` / `not-used`) and `first_delivery` (`accepted` / `rework` / `unknown`), quoting the bank read and the human turn that accepted or asked for rework.
+- Sample: 20 closed items, seeded; owner checks 5.
+
+**Reuse.** None (reuse report row 7).
+
+**Extractable now.** Partial: the link script runs today; the measure is the judge.
+
+### bank-memory / Not misled
+
+**Script.**
+- Measure id `corrects-lines-per-month`, unit count; with J6, `harmful-corrects-per-month`.
+- Inputs: bank log lines `- CORRECTS <path>: <text>` (form opened in luna-bank-framework logs; 21 log files under `work/*/log` carry one); R5 `harm:` field (0 lines today).
+- Steps: count `CORRECTS` lines per month of the log date; join J6 labels.
+
+**Judge.**
+- Judge id J6: per `CORRECTS` line, `wrong-result` / `caught-before-use` / `unknown`, quoting the session text where the stale item was used.
+- Sample: all lines (the spec row says all); owner checks 5 of each 20.
+
+**Reuse.** `A/bank-effect/t5_corrections.py` reads `logs_idx.json` and `lf_items.json` from its own dir (lines 15-16): not reusable as is; the count is a grep.
+
+**Extractable now.** Yes for the count; J6 can run now.
+
+### curate / Survives
+
+**Script.**
+- Measure id `curate-written-invalidated-share`, per write month, unit share.
+- Inputs: curate commits (`git log --grep='^curate: '`, `git show --name-status`); knowledge frontmatter `invalid_at:` (112 files on 2026-11-15); `CORRECTS` lines naming a path; current tree for deleted paths.
+- Steps: (1) items written = paths added or modified under `knowledge/`, `rules/`, `skills/` by a curate commit, keyed by write month; (2) mark an item invalidated when it later carries `invalid_at:`, is named by a `CORRECTS` path, or is deleted; (3) per month, invalidated / written.
+
+**Judge.** None.
+
+**Reuse.** `D/2026-11-14-system-proposal-v3-recount.py` sections A6 and A12 and `A/bank-effect/t3_vanished.py` read live `~/bank` (`B = ~/bank`, line 4; `t3_vanished.py` `expanduser('~/bank')`): reusable for the deleted and `invalid_at:` halves; the per-commit join is new.
+
+**Extractable now.** Yes.
+
+### curate / Reliable
+
+**Script.**
+- Measure ids `curate-failed-run-share` (by `class` and `step`) and `curate-fix-prs-per-month`, units share and count.
+- Inputs: `~/bank/.cache/curate/runs.jsonl` fields `run`, `state`, `step`, `class`, `at` (14 lines from 2026-11-12, 13 distinct runs); merged fix-type PRs whose `files` touch `bin/feature/curate/`.
+- Steps: (1) the last line per `run`, last 30 runs by `at`; (2) failed / ended, split by `class` and `step`; (3) fix PRs per month.
+- Missing: history off this machine (R6, the snapshot kind `curate-run`).
+
+**Judge.** None.
+
+**Reuse.** `D/2026-11-14-system-proposal-v3-recount.py` section A4 reads live `runs.jsonl` (line 138): reusable.
+
+**Extractable now.** Yes.
+
+## Cost
+
+### orchestrate / Lower cost at kept quality
+
+**Script.**
+- Measure ids `usd-per-merged-orchestrate-pr` and `untied-cost-share`, units USD and share.
+- Inputs: router DB `usageHistory` (`timestamp`, `provider`, `model`, `completionTokens`, `cost`, `tokens`; `meta` is `{}`, no session id; 194340 rows 2026-10-16 to 2026-11-15); transcript assistant `timestamp` and `message.usage.output_tokens`; orchestrate runs and their `pr-link`.
+- Steps: (1) join each call of each run, subagents included, to a router row with `tools/session-analysis/router.mjs` `join9` (timestamp within `JOIN_MS`, equal output tokens); (2) sum cost per run; (3) per PR, sum its runs; (4) value = median USD per linked PR; untied = router cost not joined to any linked run / router cost.
+- Missing: `run-pr-link` (R2); calls outside 9router are not counted.
+
+**Judge.** None.
+
+**Reuse.** `A/cost/t6.py` reads `tx.sqlite` and `prs.json` in its working dir (inputs grep): its two attribution rules are reusable as design; `router.mjs` is tested repo code and replaces it.
+
+**Extractable now.** Partial; step: run finder plus `join9` per run.
+
+### orchestrate / Time
+
+**Script.**
+- Measure id `pr-open-to-merge-hours-median-proxy`, unit hours.
+- Inputs: merged PRs `createdAt`, `mergedAt`.
+- Steps: median of `mergedAt - createdAt` over PRs merged in the week.
+- Missing: request time (R2).
+
+**Judge.** None.
+
+**Reuse.** `D/2026-11-15-audit-set-reuse-recount.py` section R2 computes it on the snapshot `prs.json` (line 15): reusable with a live `gh` input.
+
+**Extractable now.** Yes.
+
+### orchestrate / Lean process
+
+**Script.**
+- Measure ids `orchestrate-skill-bytes` and `orchestrate-bytes-loaded-per-run`, unit bytes.
+- Inputs: repo git `git ls-tree -r -l <commit> agent-skills/orchestration/orchestrate/` (today `SKILL.md`, `references/auto.md`, `references/planning.md`); orchestrate runs' `Read` tool_use `input.file_path` on those files.
+- Steps: (1) bytes of the tree at the last commit of the week; (2) per run, bytes of `SKILL.md` plus each reference file the run read, at the commit current at the run's start; median per week.
+
+**Judge.** None.
+
+**Reuse.** `D/2026-11-15-audit-set-reuse-recount.py` section R4 reads git only (line 40 `git()`): reusable for (1).
+
+**Extractable now.** Yes for (1); (2) needs the run finder.
+
+### bank-memory / Faster
+
+**Script.**
+- Measure ids `faster-research-calls-ratio` and `faster-research-seconds-ratio`, unit ratio.
+- Inputs: `eval/results/*.json`, `results[]` fields `group`, `id`, `pass`, `toolCalls` (a count of every tool call, `eval/run.mjs:118,125`); the `claude -p` stream `result` event is read at `eval/run.mjs:119` and not kept.
+- Steps: run both arms with `--repeat 3` on questions of `group` `recall`, `temporal`, `stale`; per question, median `toolCalls` with bank / without; median over questions.
+- Missing: seconds (R7); `toolCalls` counts all calls, not those before the first answer.
+
+**Judge.** None.
+
+**Reuse.** None (reuse report row 14).
+
+**Extractable now.** Partial: calls after one live eval run of both arms.
+
+### bank-memory / Worth its context
+
+**Script.**
+- Measure id `items-unused-90d-share`, unit share.
+- Inputs: bank items `knowledge/**/*.md`, `skills/**/SKILL.md` (not invalidated); R3 used items; proxy until R3: stub `files read:` paths under `~/bank/`, transcript `Skill` `input.skill`, Bash `bank search` output paths.
+- Steps: items with no use in 90 days / items older than 90 days.
+- Missing: R3; injected rules leave no trace; a 90-day window needs transcripts to 2026-10-16 onward (oldest file found 2026-10-16, `cleanupPeriodDays: 100`).
+
+**Judge.** None.
+
+**Reuse.** `A/bank-usage/d_knowledge.py` and `b_skills.py` read `/tmp/bank-audit-2026-11-14/...` stats files (one `/tmp` path each): not reusable without `scan.py`.
+
+**Extractable now.** Partial as proxy on stubs.
+
+### bank-memory / Lean context
+
+**Script.**
+- Measure id `session-start-chars`, per project, unit chars.
+- Inputs: `bin/feature/check.mjs` `checkData()` (line 150) returns `{bad, warn, sizes, shared}` (line 229); `sizes[].scope`, `sizes[].session`; `CONTEXT_WARN` at `bin/feature/context.mjs:21`.
+- Steps: call `checkData()` per project; write `sizes[].session` per scope.
+
+**Judge.** None.
+
+**Reuse.** `D/2026-11-14-system-proposal-v3-recount.py` section A8 calls `checkData()` (lines 226-244): reusable; the snapshot kind `context-size` overlaps and may own it.
+
+**Extractable now.** Yes.
+
+### curate / Valuable
+
+**Script.**
+- Measure id `curated-item-eval-delta`, unit percentage points.
+- Inputs: eval cases built from curated items (none today); eval results per arm.
+- Steps: per item, pass rate with the item minus without it; mean over items.
+- Missing: eval cases and R3 to pick used items.
+
+**Judge.**
+- Judge id J12: for cases without a script check, per answer `meets` / `misses` the item's expected behaviour, quoting the answer line.
+- Sample: about 20 curated items, seeded from items R3 shows used; owner checks 5.
+
+**Reuse.** None (reuse report row 17).
+
+**Extractable now.** No; step: build eval cases from 20 curated items.
+
+### curate / Cost per kept item
+
+**Script.**
+- Measure id `curate-usd-per-kept-item`, unit USD.
+- Inputs: `~/bank/.cache/curate/<run>/status.json` (`costUsd`, `roleCosts`, `counts`, `state`); `apply.json` `{applied[], declined[], vetoed[]}` with `applied[]` `{target, kind, status, sha256}`, `kind` in `rule`, `skill`, `note`; `runs.jsonl` `costUsd`, `costUnknown`; curate commit `run:` lines; surviving notes from Survives.
+- Steps: (1) per run, cost from `status.json`, else `runs.jsonl`; (2) kept = applied rules and skills plus applied notes not invalidated; (3) sum cost / sum kept over runs with both.
+- Missing: cost before 2026-11-12 lives only in run dirs (39 `status.json`, 36 `apply.json` of 116 dirs); 36 of 99 curate commits carry no `run:` line.
+
+**Judge.** None.
+
+**Reuse.** `D/2026-11-14-system-proposal-v3-recount.py` section A3 reads live run dirs (line 117): reusable for steps 1 and 3.
+
+**Extractable now.** Partial; step: add the survivor join.
+
+## Automation
+
+### orchestrate / Autonomy
+
+**Script.**
+- Measure id `unassigned-user-turn-share`, unit share.
+- Inputs: orchestrate runs; human turns; stub `user turns:`.
+- Steps: (1) split runs; (2) list human turns per run with the previous assistant text; (3) read J7 labels; (4) turns labelled `A` or `Q` / human turns.
+- Missing: decision points (R2).
+
+**Judge.**
+- Judge id J7: per human turn, one class of the rater brief `D/2026-11-14-orchestrate-vs-pstack-rater-brief.md` (G, A, Q, C, R, F, N, S, X, H, Z), with its priority order and the cited source for G, A, Q.
+- Sample: 20 runs, seeded, all turns of each; owner checks 5 runs.
+
+**Reuse.** `A/orchestration/s04_runs.py` splits runs but reads `/tmp/bank-audit-2026-11-14/orchestration/events.jsonl` (line 3-5) and misses the `orchestration` skill form; its segmenting rule is reusable as design.
+The rater brief's classes are reusable; its set paths and blind rule are specific to the pstack comparison, so J7 restates the classes as a fixed prompt.
+`A/orchestration/s19_labels.py` labels are literals: not reusable.
+
+**Extractable now.** Partial; step: run finder.
+
+### orchestrate / Flexibility
+
+**Script.**
+- Measure id `unwanted-stop-or-workaround-share`, per kind, unit share.
+- Inputs: orchestrate runs; human turns; run args from the invocation text.
+- Steps: list runs; read J8 labels; labelled runs / runs, per kind from J3 until R2.
+- Missing: stop reasons and kind (R2).
+
+**Judge.**
+- Judge id J8: per run, `unwanted-stop` / `workaround` / `both` / `none`, quoting the turn or tool call.
+- Sample: 20 runs, seeded; owner checks 5.
+
+**Reuse.** `A/orchestration/s21_regex_judged.py` (16 lines) holds its judgements as literals and reads `/tmp`: not reusable.
+
+**Extractable now.** Partial: judge on runs now; kind from J3.
+
+### orchestrate / High confidence
+
+**Script.**
+- Measure id `cited-claim-share`, unit share.
+- Inputs: merged PR `body`; bank reports `~/bank/work/<p>/docs/*-report.md`.
+- Steps: draw samples; read J9 labels; cited claims / claims.
+
+**Judge.**
+- Judge id J9: per factual claim, `cited` / `uncited`, quoting the claim and its evidence pointer (path:line, command, PR, URL).
+- Sample: 20 PRs and 10 reports, seeded; owner checks 5 of the PRs and 5 of the reports, judged per claim.
+
+**Reuse.** None (reuse report row 21).
+
+**Extractable now.** Yes, as a judge run.
+
+### curate / Captured
+
+**Script.**
+- Measure id `captured-repeat-share`, unit share.
+- Inputs: applied items with `status: new` from `apply.json` of runs at least 30 days old; the item's source logs from the curate commit body lines `- <log> -> <layer>:<slug>`; the next 30 days of stubs (`user:`) and logs (`Lessons:`, `Failures:`) of the same project.
+- Steps: list items and their later windows; read J10 labels; repeats / items.
+
+**Judge.**
+- Judge id J10: per item, `repeated` / `not-repeated`, quoting the later user line that gives the same instruction again.
+- Sample: 30 items, seeded; owner checks 5 of each 20.
+
+**Reuse.** `D/2026-11-14-system-proposal-v3-covered-recount.py` reads live `~/bank` (no `/tmp`): reusable for the covered-skip view, which starts from recurrences, not from curated items.
+`A/bank-effect/t4_clusters.py` needs `lf_items.json` from `logs_parse.py`: not reusable.
+
+**Extractable now.** Yes, as a judge run; applied items exist from runs since 2026-10-24.
+
+### curate / Good drafts
+
+**Script.**
+- Measure ids `curate-accept-share` (per layer) and `curate-review-seconds-per-draft`, units share and seconds.
+- Inputs: per run dir, `apply.json` `applied`, `declined`, `vetoed`; `drafts.json` `[{target, claims, skip, reason, decline_hint}]`, `skip` in `covered`, `not-rule`, or absent; `shown.json` `{targets}`; `~/bank/curate/decisions.jsonl` (835 lines, `kind` `new`/`edit`/`skip`, `layer`, `run`, `date`).
+- Steps: (1) per layer, accepted = `applied` of rules and skills; declined = `declined` plus `vetoed`; skipped = drafts with `skip`; (2) share over the README formula.
+- Missing: review seconds (R4): `applied[]` keys are `target`, `kind`, `status`, `sha256`, no `shownAt` or `appliedAt`.
+- Older run dirs hold an `apply.json` list shape `[{outcome, target}]` (`A/bank-effect/t3b_curate.py` docstring).
+
+**Judge.** None.
+
+**Reuse.** `A/bank-effect/t3b_curate.py` reads live run dirs and handles both `apply.json` shapes, but also reads `logs_idx.json` from the audit dir (inputs grep); `D/2026-11-14-system-proposal-v3-recount.py` A1 and A2 read live run dirs: reusable for the share.
+
+**Extractable now.** Yes for the share; review time after R4.
+
+## Precondition
+
+### bank-memory / Used
+
+**Script.**
+- Measure id `items-used-of-applied-share`, unit share.
+- Inputs: per session, used items = stub `files read:` paths under `~/bank/knowledge/`, `~/bank/skills/`, `~/bank/rules/`, transcript `Skill` `input.skill` matching a learned skill name, Bash `bank search` commands; applicable items from J11.
+- Steps: draw sessions; read J11 labels; per session, used and applicable / applicable; mean over sessions.
+- Missing: injected rules leave no read trace (R3).
+
+**Judge.**
+- Judge id J11: per session and bank item from the session's INDEX, `applies` / `does-not-apply`, quoting the user turn that makes it apply.
+- Sample: 20 main sessions with 5 or more tool calls from the last 30 days, seeded; owner checks 5.
+
+**Reuse.** `A/bank-usage/h_sessions.py` imports from `/tmp/bank-audit-2026-11-14/bank-usage` (line 3): not reusable without `scan.py`.
+
+**Extractable now.** Partial; step: the used-items pull from stubs.
+
+### bank-memory / Every platform
+
+**Script.**
+- Measure ids: each bank-memory measure id with a `.<platform>` suffix.
+- Inputs: Claude Code transcripts; opencode `~/.local/share/opencode/opencode.db` table `session_v2` (1959 rows; columns include `directory`, `model`, `agent`, `cost`, `tokens_input`, `tokens_output`, `time_created`); pi `~/.pi/agent/sessions/**/*.jsonl` (68 files); readers `bin/source/claude.mjs`, `opencode.mjs`, `pi.mjs`; guard signal files by session id shape (8 hex for Claude Code, `ses_` for opencode).
+- Steps: run each bank-memory script once per source reader.
+- Missing: eval runs on Claude Code only.
+
+**Judge.** None of its own; judge rows split their sample by platform.
+
+**Reuse.** `D/2026-11-14-system-proposal-v3-recount.py` A7 counts guard files by id shape: reusable for that count only.
+
+**Extractable now.** Partial: guard and stub halves; the transcript halves need the readers wired into each script.
+
+## Summary
+
+| Row | Type | Extractable now | Blocking recorder | Reuse |
+|---|---|---|---|---|
+| orchestrate / High quality | script-only (judge J5 after R2 backfill) | yes, proxy | R2 | recount R3 logic, input swap |
+| orchestrate / Verified | script+judge | partial | R2 | none |
+| orchestrate / No bugs from the process | script+judge | partial | R5 | none (one filter) |
+| orchestrate / Consistency | script+judge | partial | R2 | none |
+| bank-memory / No repeated mistakes | script+judge | partial | none | design only (`t1_rules.py`) |
+| bank-memory / Followed | script-only | yes (guards) | R6 | `guard_signals.mjs` |
+| bank-memory / Right requirement | script+judge | partial | R2, R3 | none |
+| bank-memory / Not misled | script+judge | yes | R5 | none (grep) |
+| curate / Survives | script-only | yes | none | recount A6, A12, `t3_vanished.py` |
+| curate / Reliable | script-only | yes | R6 | recount A4 |
+| orchestrate / Lower cost at kept quality | script-only | partial | R2 | `router.mjs`; `t6.py` design |
+| orchestrate / Time | script-only | yes, proxy | R2 | recount R2, input swap |
+| orchestrate / Lean process | script-only | yes (tree bytes) | none | recount R4 |
+| bank-memory / Faster | script-only | partial | R7 | none |
+| bank-memory / Worth its context | script-only | partial, proxy | R3 | none |
+| bank-memory / Lean context | script-only | yes | R6 | recount A8 |
+| curate / Valuable | script+judge | no | R3, eval cases | none |
+| curate / Cost per kept item | script-only | partial | R6 | recount A3 |
+| orchestrate / Autonomy | script+judge | partial | R2 | J7 classes from the rater brief |
+| orchestrate / Flexibility | script+judge | partial | R2 | none |
+| orchestrate / High confidence | judge-only | yes | none | none |
+| curate / Captured | script+judge | yes | none | covered-recount (other view) |
+| curate / Good drafts | script-only | yes (share) | R4 | recount A1, A2; `t3b_curate.py` |
+| bank-memory / Used | script+judge | partial | R3 | none |
+| bank-memory / Every platform | script-only | partial | none | recount A7 |
+
+"recount" is `D/2026-11-14-system-proposal-v3-recount.py` for sections A1 to A18 and `D/2026-11-15-audit-set-reuse-recount.py` for sections R1 to R4.
+
+## Appendix: judge prompts
+
+Each prompt is sent as the user message with `temperature: 0`; `{...}` slots are filled by the script.
+Every prompt ends with the same output rule:
+
+> Return one JSON line per item and nothing else: `{"id": "<item id>", "label": "<label>", "evidence": "<verbatim quote, at most 300 chars, with its source>"}`. Use only labels from the list. When the material does not settle the label, use `unknown` if the list has it, else the closest label and start the evidence with `UNSURE:`.
+
+### J1 Verified: PR body facts
+
+> You grade whether a pull request body reports its verification. Read the body of PR {number} below.
+> Label three facts, each `yes` or `no`:
+> `suite`: the body names a test suite or check that ran and states its result (pass, fail, counts).
+> `head`: the body names the commit (hash) or the branch head the suite ran on.
+> `untested`: the body lists what was not tested, or states that everything changed was tested.
+> Output one line per fact, id `{number}:suite`, `{number}:head`, `{number}:untested`; the evidence is the body line that makes the fact `yes`, or `none`.
+> Body: {body}
+
+### J2 No bugs from the process: catchable fix
+
+> You judge whether the development process should have caught a bug before it merged. Inputs: fix PR {number} (title, body, diff), and the merged PRs that last changed the fixed lines before it ({introducing}).
+> Label: `catchable` when a test, review step or check the process requires would have shown the bug at the introducing PR; `not-catchable` when the bug needed information that did not exist then (a new external behaviour, a later requirement); `unknown` when the introducing PR cannot be found.
+> Evidence: the fix diff line and the introducing PR number.
+
+### J3 Consistency: run kind
+
+> You classify one orchestrate run by the kind of task it was given. Read the run's first human turn and its PR title.
+> Labels: `feat` (new behaviour), `fix` (a defect), `refactor` (same behaviour, new structure), `docs-spec` (specs, docs, ADRs), `research` (a question answered, no code shipped), `chore` (cleanup, config, dependencies).
+> Evidence: the quoted request.
+
+### J4 No repeated mistakes: recurrence
+
+> You check whether a recorded mistake happened again. The mistake, recorded on {date} in {log}: {line}.
+> Later sessions of the same project, each with its user lines and log lines: {candidates}.
+> Label: `recurred` when a later session shows the same mistake (the same wrong action or the user correcting the same thing again); `not-recurred` when a later session met the same situation and did it right; `no-opportunity` when no later session met the situation.
+> Evidence: the later line and its file, or for `no-opportunity` the word `none`.
+
+### J5 Right requirement: bank context and first delivery
+
+> You judge one closed backlog item. Inputs: the item file, the session stub that wrote it (user lines, files read), and the human turns after its delivery.
+> Output two lines.
+> Id `{item}:context`, label `used` when the session read a bank note, rule or skill that states a business or project requirement the task depended on, else `not-used`; evidence: the path read.
+> Id `{item}:delivery`, label `accepted` when the user took the first delivery without asking for a change, `rework` when the user asked for a change to it, `unknown` when no human turn follows the delivery; evidence: the user line.
+
+### J6 Not misled: harm of a correction
+
+> You judge whether a wrong or stale bank item caused a wrong result. The correction line: {line}, from {log}. The session transcript excerpt around it: {excerpt}.
+> Label: `wrong-result` when an agent acted on the wrong item and produced a wrong output, decision or edit before the correction; `caught-before-use` when the item was found wrong before anything used it; `unknown` when the excerpt does not show.
+> Evidence: the line where the wrong item was used, or where it was caught.
+
+### J7 Autonomy: turn class
+
+> You label each human turn of one orchestrate run. For each turn you get the previous assistant message and the turn text. The process text is `agent-skills/orchestration/orchestrate/SKILL.md` and `references/auto.md`, and the user rules loaded in the session.
+> Apply classes in this priority: C and R, then G, A and Q, then F, then N, S, X.
+> `C` correction: the user says a step the agent took or skipped was wrong.
+> `R` redirect: the user adds, skips or removes a stage, or drops the flow, because the flow did not fit the work.
+> `G` designed gate: the user answers a stop that the process text, a loaded user rule or the user's own invocation args require.
+> `A` could settle: the agent asked, and a file line, plan line or earlier turn held the answer at that moment; cite it.
+> `Q` unrequired question: the agent asked or waited where no required stop applies, with no citable answer.
+> `F` recovery: the turn resumes after an API error, rate limit or permission block.
+> `N` new request, scope change or housekeeping after a result.
+> `S` status, explanation or bare acknowledgement.
+> `X` session control: re-send, interrupt with no stated reason, end of session.
+> `H` a block with no human (hook, permission, tool). `Z` a gate of another workflow.
+> Id is `{run}:{turn index}`; evidence for C, R, G, A, Q is the quoted rule, file line or turn; for the others, the turn's first words.
+
+### J8 Flexibility: stops and workarounds
+
+> You judge one orchestrate run. Inputs: its invocation args, human turns with the previous assistant message, and its tool calls in order.
+> Label: `unwanted-stop` when the run stopped or waited where neither the process text nor the user's args asked it to, and the user had to restart or push it on; `workaround` when the user or the agent stepped outside the process to get the work done (a stage skipped by hand, work done outside the run, the flow dropped); `both`; `none`.
+> A stop the user asked for in the args is not unwanted.
+> Evidence: the turn or tool call.
+
+### J9 High confidence: claim citation
+
+> You grade each factual claim in one document: a statement of what is, was measured or happened, not a plan or opinion.
+> Label each claim `cited` when the same sentence or its bullet names its evidence (a path with line, a command, a PR or commit, a URL, a named data file), else `uncited`. Do not judge whether the evidence is true.
+> Id is `{doc}:{claim index}`; evidence is the claim text.
+
+### J10 Captured: repeat after curation
+
+> You check whether the user had to give the same thing again after it was saved. The saved item, written on {date}: {path} with body {body}.
+> The user lines and log lessons of the next 30 days in the same project: {window}.
+> Label: `repeated` when a later user line gives the same instruction, fact or correction again; `not-repeated` otherwise.
+> Evidence: the later line and its file, or `none`.
+
+### J11 Used: which items applied
+
+> You decide which bank items applied to one session. Inputs: the session's human turns and the bank items listed in its session-start INDEX (path and one-line summary).
+> For each item, label `applies` when the session's work fell under what the item says (its trigger, topic or project), else `does-not-apply`.
+> Id is `{session}:{item path}`; evidence: the human turn that makes it apply, or `none`.
+
+### J12 Valuable: answer meets the item
+
+> You grade one eval answer against the behaviour a curated item asks for. The item: {path} with body {body}. The question: {question}. The answer: {answer}.
+> Label `meets` when the answer does what the item asks, `misses` when it does not.
+> Evidence: the answer line.
