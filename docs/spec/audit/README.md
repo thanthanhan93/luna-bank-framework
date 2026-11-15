@@ -179,8 +179,9 @@ Retention of each source, and what is lost without a recorder:
 | Source | Kept | Evidence | Without a recorder |
 |---|---|---|---|
 | Claude Code transcripts | 100 days (owner 2026-11-15; default 30) | `cleanupPeriodDays` in `~/.claude/settings.json`; default `30` (code.claude.com settings reference) | every judge baseline older than 100 days |
-| opencode, pi sessions | unverified | - | unverified |
-| Router DB `usageHistory` | unverified; rows from 2026-10-16 | `sqlite3` row count | cost history, if 9router prunes |
+| opencode sessions | until deleted by hand; only tool-output files are cleaned after 7 days | oldest session 2026-09-21 present on 2026-11-15 in `~/.local/share/opencode/opencode.db` | nothing, unless deleted by hand |
+| pi sessions | until deleted by hand | no auto-delete in pi `docs/session-format.md`; oldest 2026-10-02 present on 2026-11-15 | nothing, unless deleted by hand |
+| Router DB `usageHistory` | not pruned; rows from 2026-10-16 | no `DELETE FROM usageHistory` in the 9router 0.5.119 bundle; only `requestDetails` is capped | nothing, unless 9router starts pruning |
 | Curate run dirs | 30 days after failed or reviewed | `PRUNE_AFTER_MS` (`bin/entity/run-state.mjs:11`) | per-run cost, timing, drafts |
 | `runs.jsonl` | gitignored, one machine | `.cache/.gitignore` | Reliable and cost history on disk loss |
 | Guard signals | per machine; 30-day deletion settled, not built | `docs/spec/memory/guards.md` "Signal file" | Followed history |
