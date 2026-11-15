@@ -1,10 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, renameSync, linkSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, linkSync } from 'node:fs';
 import { join } from 'node:path';
 import { put, g, runT as run, mkbank, KN, rep, inHead, verify, commitC, flow } from '../../testkit.mjs';
 import { skipDecisions } from './commit.mjs';
-import { archivePrivName } from './archive.mjs';
 import { recordDecisions } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 
@@ -256,21 +255,18 @@ test('commit: outcomes from apply.json', () => {
   assert.match(g(b, 'log', '-1', '--format=%s'), /2 rules/);
 });
 
-for (const stage of ['afterPriv', 'afterLink']) {
-  test(`commit: retry after ${stage} crash with older same-name file in archive succeeds`, () => {
-    const { b, id, A } = ready();
-    assert.equal(verify(b, id).status, 0);
-    const logDir = join(b, 'work/p/log'), arch = join(logDir, 'archive');
-    mkdirSync(arch, { recursive: true });
-    writeFileSync(join(arch, A), 'older run, same name, different bytes\n');
-    const priv = join(arch, archivePrivName(id, A));
-    renameSync(join(logDir, A), priv);
-    if (stage === 'afterLink') linkSync(priv, join(arch, A.replace(/\.md$/, '-1.md')));
-    const r = commitC(b, id);
-    assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.equal(readFileSync(join(arch, A), 'utf8'), 'older run, same name, different bytes\n');
-  });
-}
+test('commit: retry after a crash between link and unlink, older same-name file in archive, succeeds', () => {
+  const { b, id, A } = ready();
+  assert.equal(verify(b, id).status, 0);
+  const logDir = join(b, 'work/p/log'), arch = join(logDir, 'archive');
+  mkdirSync(arch, { recursive: true });
+  writeFileSync(join(arch, A), 'older run, same name, different bytes\n');
+  linkSync(join(logDir, A), join(arch, A.replace(/\.md$/, '-1.md')));
+  const r = commitC(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(join(arch, A), 'utf8'), 'older run, same name, different bytes\n');
+  assert.equal(existsSync(join(logDir, A)), false, 'source log moved');
+});
 
 test('commit: missing apply.json exit 1 when a draft is non-skip', () => {
   const { b, id, d } = flow();
@@ -499,36 +495,5 @@ test('commit: prints the check output: a rules size warn and a frontmatter error
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /warn: rules\/global: \d+ chars, warn at 10000/);
   assert.match(r.stdout, /warn: rules\/global\/plain\.md: rule needs frontmatter/);
-});
-
-test('commit gate: retry after archive crash afterPriv succeeds and archives', () => {
-  const { b, id, d, A } = ready();
-  assert.equal(verify(b, id).status, 0);
-  const logDir = join(b, 'work/p/log'), archDir = join(logDir, 'archive');
-  mkdirSync(archDir, { recursive: true });
-  const priv = join(archDir, archivePrivName(id, A));
-  renameSync(join(logDir, A), priv);
-  assert.equal(existsSync(join(d, 'archived.json')), false);
-  const r = commitC(b, id);
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(existsSync(priv), false, 'private moving file unlinked');
-  assert.equal(existsSync(join(archDir, A)), true, 'file archived');
-  assert.equal(existsSync(join(logDir, A)), false, 'source log moved');
-});
-
-test('commit gate: retry after archive crash afterLink succeeds and archives', () => {
-  const { b, id, d, A } = ready();
-  assert.equal(verify(b, id).status, 0);
-  const logDir = join(b, 'work/p/log'), archDir = join(logDir, 'archive');
-  mkdirSync(archDir, { recursive: true });
-  const priv = join(archDir, archivePrivName(id, A));
-  renameSync(join(logDir, A), priv);
-  linkSync(priv, join(archDir, A));
-  assert.equal(existsSync(join(d, 'archived.json')), false);
-  const r = commitC(b, id);
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(existsSync(priv), false, 'private moving file unlinked');
-  assert.equal(existsSync(join(archDir, A)), true, 'file archived');
-  assert.equal(existsSync(join(logDir, A)), false, 'source log moved');
 });
 

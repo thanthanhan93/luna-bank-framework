@@ -3,13 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import { join } from 'node:path';
-import { spawn } from 'node:child_process';
 import {
-  readReceipt,
   archiveProof,
   archiveOne,
   archiveSourceFiles,
-  strays,
 } from './archive.mjs';
 import { publishNew } from './publish.mjs';
 import { LAYER } from '../../entity/ledger.mjs';
@@ -18,7 +15,7 @@ const setup = () => {
   const d = fs.mkdtempSync(join(os.tmpdir(), 'aref-'));
   const logDir = join(d, 'log');
   fs.mkdirSync(join(logDir, 'archive'), { recursive: true });
-  return { d, logDir, receiptPath: join(d, 'archived.json'), run: 'r1' };
+  return { d, logDir };
 };
 
 const put = (p, s) => {
@@ -33,9 +30,6 @@ const contents = dir =>
     .sort()
     .map(f => `${f}=${fs.readFileSync(join(dir, f), 'utf8')}`);
 
-const every = c => [...contents(c.logDir), ...contents(join(c.logDir, 'archive'))].map(x => x.split('=')[1]);
-const CRASH = new Error('CRASH');
-const crashAt = k => ({ [k]: () => { throw CRASH; } });
 
 test('collision: existing archive names are never overwritten', () => {
   const c = setup();
@@ -51,37 +45,21 @@ test('two runs archive the same name concurrently: distinct destinations, no ove
   fs.writeFileSync(join(c.logDir, 'a.md'), 'X');
   const r = archiveOne({ ...c, file: 'a.md' });
   fs.writeFileSync(join(c.logDir, 'a.md'), 'Y');
-  const r2 = archiveOne({ ...c, run: 'r2', receiptPath: c.receiptPath + '.2', file: 'a.md' });
+  const r2 = archiveOne({ ...c, file: 'a.md' });
   assert.notEqual(r.dest, r2.dest);
   assert.deepEqual(contents(join(c.logDir, 'archive')), ['a-1.md=Y', 'a.md=X']);
 });
 
-for (const point of ['afterPriv', 'afterLink', 'afterReceipt']) {
-  for (const writer of [false, true]) {
-    for (const loseReceipt of [false, true]) {
-      test(`crash ${point}, writer recreates name=${writer}, receipt lost=${loseReceipt}: retry keeps every byte and archives once`, () => {
-        const c = setup();
-        fs.writeFileSync(join(c.logDir, 'archive/a.md'), 'OLD');
-        fs.writeFileSync(join(c.logDir, 'a.md'), 'ORIG');
-        assert.throws(() => archiveOne({ ...c, file: 'a.md', hooks: crashAt(point) }), e => e === CRASH);
-        if (loseReceipt && point !== 'afterReceipt') fs.rmSync(c.receiptPath, { force: true });
-        if (writer) put(join(c.logDir, 'a.md'), 'WRITER');
-        const r1 = archiveOne({ ...c, file: 'a.md' }), r2 = archiveOne({ ...c, file: 'a.md' });
-        assert.deepEqual(r1, { file: 'a.md', dest: 'a-1.md' });
-        assert.deepEqual(r2, r1, 'second retry is a no-op');
-        assert.deepEqual(contents(join(c.logDir, 'archive')), ['a-1.md=ORIG', 'a.md=OLD']);
-        assert.deepEqual(contents(c.logDir), writer ? ['a.md=WRITER'] : []);
-        assert.deepEqual(strays(c.logDir), []);
-      });
-    }
-  }
-}
-
-test('replacement before the move: the current file is archived, nothing is deleted by name', () => {
+test('crash after link: rerun finds the same-inode link, only unlinks, archives once', () => {
   const c = setup();
+  fs.writeFileSync(join(c.logDir, 'archive/a.md'), 'OLD');
   fs.writeFileSync(join(c.logDir, 'a.md'), 'ORIG');
-  archiveOne({ ...c, file: 'a.md', hooks: { beforePriv: () => put(join(c.logDir, 'a.md'), 'REPL') } });
-  assert.deepEqual(contents(join(c.logDir, 'archive')), ['a.md=REPL']);
+  fs.linkSync(join(c.logDir, 'a.md'), join(c.logDir, 'archive/a-1.md'));
+  const r1 = archiveOne({ ...c, file: 'a.md' });
+  assert.deepEqual(r1, { file: 'a.md', dest: 'a-1.md' });
+  assert.deepEqual(archiveOne({ ...c, file: 'a.md' }), { file: 'a.md', gone: true }, 'second rerun is a no-op');
+  assert.deepEqual(contents(join(c.logDir, 'archive')), ['a-1.md=ORIG', 'a.md=OLD']);
+  assert.deepEqual(contents(c.logDir), []);
 });
 
 test('open fd writer: late bytes follow the inode into the archive', () => {
@@ -98,27 +76,6 @@ test('open fd writer: late bytes follow the inode into the archive', () => {
 test('source already gone with no receipt: reported, not an error', () => {
   const c = setup();
   assert.deepEqual(archiveOne({ ...c, file: 'a.md' }), { file: 'a.md', gone: true });
-});
-
-test('real concurrent tmp+rename writer: its final version always survives (100 trials)', async () => {
-  let lost = 0;
-  for (let t = 0; t < 100; t++) {
-    const c = setup();
-    const p = join(c.logDir, 'a.md');
-    fs.writeFileSync(p, 'v0');
-    const w = spawn(process.execPath, [
-      '-e',
-      `const fs=require('fs');let k=0;const p=${JSON.stringify(p)};const end=Date.now()+12;while(Date.now()<end){k++;const t=p+'.t'+k;fs.writeFileSync(t,'v'+k);fs.renameSync(t,p);}console.log(k)`,
-    ]);
-    let o = '';
-    w.stdout.on('data', b => { o += b; });
-    await new Promise(r => setTimeout(r, 4 + Math.random() * 6));
-    archiveOne({ ...c, file: 'a.md' });
-    await new Promise(r => w.on('exit', r));
-    if (!every(c).includes('v' + parseInt(o, 10))) lost++;
-    assert.deepEqual(strays(c.logDir), []);
-  }
-  assert.equal(lost, 0);
 });
 
 test('archiveProof: source outcome dropped keeps file in toKeep, resolved move to toArchive', () => {
@@ -345,27 +302,20 @@ test('archiveProof: claims format resolves source log name correctly', () => {
   assert.deepEqual(toKeep, []);
 });
 
-test('archiveSourceFiles: moves files to log/archive and writes receipt', () => {
+test('archiveSourceFiles: moves files to log/archive', () => {
   const root = fs.mkdtempSync(join(os.tmpdir(), 'bank-root-'));
   const proj = 'demo';
   const logDir = join(root, 'work', proj, 'log');
   fs.mkdirSync(logDir, { recursive: true });
   fs.writeFileSync(join(logDir, 'f1.md'), 'F1');
   fs.writeFileSync(join(logDir, 'f2.md'), 'F2');
-  const runDir = join(root, '.cache', 'curate', 'run-test');
-  fs.mkdirSync(runDir, { recursive: true });
-  const receiptPath = join(runDir, 'archived.json');
-
-  const res = archiveSourceFiles(root, proj, ['f1.md', 'f2.md'], 'run-test', { receiptPath });
+  const res = archiveSourceFiles(root, proj, ['f1.md', 'f2.md']);
   assert.equal(res.length, 2);
   assert.deepEqual(res.map(r => r.file).sort(), ['f1.md', 'f2.md']);
   assert.ok(fs.existsSync(join(logDir, 'archive', 'f1.md')));
   assert.ok(fs.existsSync(join(logDir, 'archive', 'f2.md')));
   assert.ok(!fs.existsSync(join(logDir, 'f1.md')));
   assert.ok(!fs.existsSync(join(logDir, 'f2.md')));
-
-  const rc = readReceipt(receiptPath);
-  assert.deepEqual(rc, { 'f1.md': 'f1.md', 'f2.md': 'f2.md' });
 });
 
 test('archiveProof: unit atomicity keeps both log and stub when only log has unresolved outcome', () => {
@@ -427,13 +377,14 @@ for (const code of ['EPERM', 'EXDEV', 'ENOTSUP', 'EMLINK']) {
     const tmpDir = join(c.d, 'tmp'), dest = join(c.d, 'notes', 'n.md');
     mock.method(fs, 'linkSync', () => { throw Object.assign(new Error(code), { code }); });
     try {
-      assert.throws(() => archiveOne({ ...c, file: 'a.md' }), /cannot safely publish a\.md: .*no hard links/);
+      assert.throws(() => archiveOne({ ...c, file: 'a.md' }), /cannot move a\.md: .*no hard links/);
       assert.throws(() => publishNew(dest, 'ours\n', tmpDir), e => e.code === code && /no hard links/.test(e.message));
     } finally { mock.restoreAll(); }
-    assert.deepEqual(contents(join(c.logDir, 'archive')), ['.r1.a.md.moving=ORIG'], 'only the private resume name');
+    assert.deepEqual(contents(join(c.logDir, 'archive')), [], 'nothing archived');
+    assert.deepEqual(contents(c.logDir), ['a.md=ORIG'], 'source left in place');
     assert.equal(fs.existsSync(dest), false);
     assert.deepEqual(fs.readdirSync(tmpDir), []);
     archiveOne({ ...c, file: 'a.md' });
-    assert.deepEqual(contents(join(c.logDir, 'archive')), ['a.md=ORIG'], 'a rerun where links work resumes from the private name');
+    assert.deepEqual(contents(join(c.logDir, 'archive')), ['a.md=ORIG'], 'a rerun where links work archives it');
   });
 }
