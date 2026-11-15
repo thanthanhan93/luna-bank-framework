@@ -22,8 +22,6 @@ const adapterMs = () => {
   }
 };
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
-// `context rules` prints bank/infra/roots.mjs NO_BANK on stdout (exit 0) when the bank is missing; that is a notice for a terminal, never prompt context (process boundary: match its fixed prefix, no import).
-const NO_BANK_PREFIX = 'bank: no bank at ';
 const dispatched = () => process.env.BANK_DISPATCH === '1'; // Orca-dispatched session marker, set with `opencode --standalone`; read per call so tests can set it
 const bank = (cwd, input, ...a) => { const ms = adapterMs(); if (ms === null) return Promise.resolve(''); return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout: Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || ms }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); }); };
 
@@ -100,7 +98,7 @@ async function setup(ctx) {
       const sync = worker ? undefined : bank(cwd, undefined, 'skills-sync');
       const parts = await Promise.all(worker ? [bank(cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
       await sync;
-      t = parts.filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n');
+      t = parts.filter(Boolean).join('\n\n');
       if (sessions.has(e.sessionID)) sys.set(e.sessionID, t); // cache only once the right dir is known
     }
     if (t) e.system.push({ type: 'text', text: t });
