@@ -1,7 +1,7 @@
 // Curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, repair+verify with one retry per failing role; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via runRole.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, existsSync, readdirSync, appendFileSync, readFileSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { dirname, join, basename } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson } from '../../infra/util.mjs';
 import { cfg } from '../../infra/config.mjs';
@@ -9,9 +9,8 @@ import { realOrSelf } from '../../infra/fs.mjs';
 import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
 import { curateDir } from '../../entity/cache.mjs';
 import { projectList } from '../../entity/project.mjs';
-import { runStamp, rolesLogFile } from '../../entity/run.mjs';
+import { runStamp, runFiles } from '../../entity/run.mjs';
 import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
-import { unitsFile } from '../../entity/run.mjs';
 import { runRole, ROLES } from './runner.mjs';
 import { preflight } from './preflight.mjs';
 
@@ -78,8 +77,8 @@ function resumeStep(S, cost, attempts, unknown) {
   if (runState(dir) !== STATES.failed) return refuse(`state is ${runState(dir)}, only a failed run resumes`);
   if (st.project !== S.project) return refuse(`run belongs to ${st.project}, not ${S.project}`);
   let R;
-  try { R = readJson(unitsFile(dir)); } catch { return refuse('units.json unreadable'); }
-  for (const l of slurpLines(join(dir, 'roles.jsonl'))) {
+  try { R = readJson(runFiles(dir).units); } catch { return refuse('units.json unreadable'); }
+  for (const l of slurpLines(runFiles(dir).roles)) {
     if (!l.role || !(l.role in cost)) continue;
     attempts[l.role] = Math.max(attempts[l.role] || 0, l.attempt || 0);
     cost[l.role] += typeof l.costUsd === 'number' && Number.isFinite(l.costUsd) ? l.costUsd : 0;
@@ -97,9 +96,9 @@ async function extractStep(S) {
   S.step('extract');
   const exCtx = S.ctxOf('extractor');
   if (exCtx === null) return S.fail('extract', 'context agent extractor failed');
-  const exOut = k => join(S.runDir, `batch-${k}.json`);
+  const exOut = k => runFiles(S.runDir).extractOut(k);
   const projects = projectList(S.bank).join(',');
-  const exPrompt = k => lines({ ...S.common, out: exOut(k), units: join(S.runDir, `batch-${k}.prompt.md`), projects }) + '\n' + exCtx;
+  const exPrompt = k => lines({ ...S.common, out: exOut(k), units: runFiles(S.runDir).prepPrompt(k), projects }) + '\n' + exCtx;
   const batches = Array.from({ length: S.nb }, (_, i) => i + 1);
   const have = k => S.resume && !!slurp(exOut(k), null); // a resumed run keeps a batch output that parses; validate still judges it
   const bad1 = firstBad(await pool(batches, BG_PARALLEL, async k => {
@@ -142,10 +141,12 @@ async function writeDraftStep(S) {
   const wCtx = S.ctxOf('writer'), dCtx = S.ctxOf('drafter'), { runDir } = S;
   if (wCtx === null) return S.fail('write', 'context agent writer failed');
   if (dCtx === null) return S.fail('draft', 'context agent drafter failed');
+  const F = runFiles(runDir);
   S.roleRun = {
-    writer: { step: 'write', out: join(runDir, 'writer', 'manifest.json'), prompt: lines({ ...S.common, facts: join(runDir, 'claims-fact-grepped.json'), index: join(runDir, 'index.txt'), decisions: join(runDir, 'decisions-note.txt'), out: join(runDir, 'writer', 'manifest.json'), stage: join(runDir, 'stage') }) + '\n' + wCtx },
-    drafter: { step: 'draft', out: join(runDir, 'drafts.json'), prompt: lines({ ...S.common, lessons: join(runDir, 'claims-lesson.json'), index: join(runDir, 'index.txt'), rules: join(runDir, 'rules.json'), skills: join(runDir, 'skills.txt'), decisions: join(runDir, 'decisions-rule.txt'), decisions_skill: join(runDir, 'decisions-skill.txt'), out: join(runDir, 'drafts.json') }) + '\n' + dCtx },
+    writer: { step: 'write', out: F.manifest, prompt: lines({ ...S.common, facts: F.claimsGrepped, index: F.index, decisions: F.decisions('note'), out: F.manifest, stage: F.stage }) + '\n' + wCtx },
+    drafter: { step: 'draft', out: F.drafts, prompt: lines({ ...S.common, lessons: F.claimsLesson, index: F.index, rules: F.rules, skills: F.skills, decisions: F.decisions('rule'), decisions_skill: F.decisions('skill'), out: F.drafts }) + '\n' + dCtx },
   };
+
   const results = await Promise.all(Object.entries(S.roleRun).map(async ([role, { prompt, out }]) => [role, S.done.has(role) ? { ok: true } : await S.ask(role, prompt, out)]));
   for (const [role, r] of results) {
     if (r.ok) continue;
@@ -229,7 +230,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
     return { code: timedOut ? 1 : (r.status ?? 1), stdout: r.stdout || '', stderr: r.stderr || '', timedOut };
   };
   const logLine = obj => { // one roles.jsonl line; a log failure never fails the run
-    try { appendFileSync(rolesLogFile(S.runDir), JSON.stringify(obj) + '\n'); } catch {}
+    try { appendFileSync(runFiles(S.runDir).roles, JSON.stringify(obj) + '\n'); } catch {}
   };
   const S = {
     project, cacheDir, bank, manual, skipSession, runDir: null, logLine,
@@ -252,7 +253,9 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
       const attempt = (attempts[role] = (attempts[role] || 0) + 1);
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, role, attempt, ...mark });
       const t0 = Date.now();
-      const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, out, fresh, saveTo: join(S.runDir, `role-${role}-${attempt}.json`) });
+      mkdirSync(dirname(out), { recursive: true }); // the model writes to out=: its step folder must exist
+      mkdirSync(dirname(runFiles(S.runDir).roleSave(role, attempt)), { recursive: true });
+      const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, out, fresh, saveTo: runFiles(S.runDir).roleSave(role, attempt) });
       const at = Date.now();
       called = true;
       logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), ...(r.costUnknown && { costUnknown: true }), durationMs: at - t0, at }); // one line per role call
@@ -272,8 +275,8 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
       ? (await extractStep(S)) ?? (await writeDraftStep(S)) ?? (await verifyStep(S))
       : noiseOnlySteps(S);
     if (failed) return failed;
-    const drafts = slurp(join(S.runDir, 'drafts.json'), []).filter(e => !e.skip).length;
-    const man = slurp(join(S.runDir, 'writer', 'manifest.json'), []);
+    const drafts = slurp(runFiles(S.runDir).drafts, []).filter(e => !e.skip).length;
+    const man = slurp(runFiles(S.runDir).manifest, []);
     const count = st => man.filter(e => e.status === st).length;
     writeStatus(S.runDir, { state: STATES.ready, project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, costUsd: round(total()), costUnknown: unknown.n, roleCosts: { extractor: round(cost.extractor), writer: round(cost.writer), drafter: round(cost.drafter) }, ...mark });
     S.end(STATES.ready);
