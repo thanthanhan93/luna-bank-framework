@@ -154,6 +154,23 @@ test('verify: note source under work/ (a log path) is rejected as not re-checkab
   assert.equal(r.status, 0, r.stdout);
 });
 
+test('verify: note source under work/<p>/docs/ (a bank work doc) is accepted; log and archive paths are rejected', () => {
+  const { b, id, d } = flow();
+  mkdirSync(join(d, 'writer'), { recursive: true });
+  const fids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
+  writeFileSync(join(d, 'writer', 'manifest.json'), JSON.stringify([{ target: 'p/note-one', status: 'new', summary: 'ok summary', claims: fids }]));
+  const f = join(b, 'knowledge/p/note-one.md');
+  mkdirSync(join(f, '..'), { recursive: true });
+  const run = src => {
+    writeFileSync(f, KN().replace('source: src/a.ts', `source: ${src}`));
+    utimesSync(f, (started(d) + 5000) / 1000, (started(d) + 5000) / 1000);
+    return verify(b, id);
+  };
+  assert.equal(run('work/p/docs/2026-01-01-x-report.md').status, 0);
+  assert.equal(run('work/p/log/archive/2026-01-01-0900-x.md').status, 1);
+  assert.equal(run('work/p/log/2026-01-01-0900-stub-ab12cd34.md').status, 1);
+});
+
 test('verify: new note written after started passes; unreported knowledge file does not halt', () => {
   const { b, id, d } = flow();
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); touch(b, 'knowledge/p/sneaky.md', started(d) + 5000);
@@ -811,13 +828,15 @@ test('verify: draft claims invariant vs claims-lesson.json', () => {
   ]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, new RegExp(`duplicate draft target ${target.replace(/\./g, '\\.')}`));
-  // repair leaves the duplicate untouched, so verify still rejects it
-  const before = readFileSync(join(d, 'drafts.json'), 'utf8'), log = console.log;
+  // repair merges the duplicate (claims union, first entry wins), so verify then passes the merged set
+  const log = console.log;
   console.log = () => {};
   try { repair({ dir: d, staged: false }); } finally { console.log = log; }
-  assert.equal(readFileSync(join(d, 'drafts.json'), 'utf8'), before);
-  r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /duplicate draft target/);
+  const merged = JSON.parse(readFileSync(join(d, 'drafts.json'), 'utf8'));
+  assert.equal(merged.length, 1);
+  assert.deepEqual(merged[0].claims, [lid, lid2]);
+  assert.equal(merged[0].summary, 's');
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   writeFileSync(join(d, 'claims-lesson.json'), lessonsOrig);
 
   // full valid set passes
@@ -1156,6 +1175,10 @@ test('verify: a user quote must occur in the cited log; a commit sha must exist 
   assert.match(r.stdout, /user quote not found in the cited log: "never invented by anyone"/);
 
   draft('user 2026-01-01 "fetch before branching"');
+  r = verify(b, id); assert.equal(r.status, 0, r.stdout);
+
+  put(b, `work/p/log/${logName}`, `${readFileSync(join(b, 'work/p/log', logName), 'utf8')}- saw it (user 2026-01-01 "does the line \\"(test: x)\\" stay?", global)\n`);
+  draft('user 2026-01-01 "does the line "(test: x)" stay?"');
   r = verify(b, id); assert.equal(r.status, 0, r.stdout);
 
   const repo = tmp(); g(repo, 'init', '-q'); writeFileSync(join(repo, 'a'), 'x'); g(repo, 'add', '.'); g(repo, 'commit', '-q', '-m', 'init');

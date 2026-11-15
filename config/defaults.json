@@ -25,7 +25,9 @@
   "bg_spawn_ms": { "default": 200, "env": "BANK_BG_SPAWN_MS" },
   "curate_extractor_ms": { "default": 600000, "env": "BANK_CURATE_EXTRACTOR_TIMEOUT_MS" },
   "curate_writer_ms": { "default": 900000, "env": "BANK_CURATE_WRITER_TIMEOUT_MS" },
-  "curate_drafter_ms": { "default": 900000, "env": "BANK_CURATE_DRAFTER_TIMEOUT_MS" },
+  "curate_drafter_ms": { "default": 1500000, "env": "BANK_CURATE_DRAFTER_TIMEOUT_MS" },
+  "curate_api_timeout_ms": { "default": 180000, "env": "BANK_CURATE_API_TIMEOUT_MS" },
+  "curate_stream_idle_ms": { "default": 120000, "env": "BANK_CURATE_STREAM_IDLE_MS" },
   "curate_cli_ms": { "default": 300000, "env": "BANK_CURATE_CLI_TIMEOUT_MS" }
  },
  "windows": {

@@ -39,9 +39,27 @@ test('repair: an unstaged run is left alone', () => {
   assert.ok(has(R, 'global/a'));
 });
 
-test('repair: repeated draft targets are left for verify to reject; drafts.json is not rewritten', () => {
-  const d = [{ target: 't', claims: ['1'], quote: 'q' }, { target: 't', claims: ['2'], quote: 'q' }];
+test('repair: repeated draft targets merge into one entry: claims union, first non-skip entry wins, a skip only when all skip', () => {
+  const d = [
+    { target: 't', claims: ['1'], quote: 'q1', summary: 's1' },
+    { target: 'u', claims: ['9'], skip: 'covered' },
+    { target: 't', claims: ['2', '1'], quote: 'q2', summary: 's2' },
+    { target: 'u', claims: ['8'], skip: 'covered' },
+    { target: 'v', claims: ['5'], skip: 'covered', reason: 'r' },
+    { target: 'v', claims: ['6'], quote: 'q6', summary: 's6' },
+  ];
   const R = run([], [], d);
+  const out = quiet(() => repair(R));
+  assert.deepEqual(out.sort(), ['repaired: merged repeated draft target t', 'repaired: merged repeated draft target u', 'repaired: merged repeated draft target v']);
+  const got = JSON.parse(readFileSync(join(R.dir, 'drafts.json'), 'utf8'));
+  assert.deepEqual(got.map(x => x.target), ['t', 'u', 'v']);
+  assert.deepEqual(got[0], { target: 't', claims: ['1', '2'], quote: 'q1', summary: 's1' });
+  assert.deepEqual(got[1].claims, ['9', '8']);
+  assert.deepEqual([got[2].quote, got[2].skip, got[2].claims], ['q6', undefined, ['5', '6']]);
+});
+
+test('repair: distinct draft targets leave drafts.json byte-identical', () => {
+  const R = run([], [], [{ target: 'a', claims: ['1'] }, { target: 'b', claims: ['2'] }]);
   const before = readFileSync(join(R.dir, 'drafts.json'), 'utf8');
   assert.deepEqual(quiet(() => repair(R)), []);
   assert.equal(readFileSync(join(R.dir, 'drafts.json'), 'utf8'), before);
