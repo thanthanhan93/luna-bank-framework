@@ -11,7 +11,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CHECK_FILE } from '../entity/guard.mjs';
+import { CHECK_FILE, FIXTURE_NAME_RE } from '../entity/guard.mjs';
 import { hasMatch, matchError, matchGuard } from '../entity/guard-match.mjs';
 import { cfg } from '../infra/config.mjs';
 import { redact } from '../infra/secrets.mjs';
@@ -112,9 +112,11 @@ export async function runFixtures(guard) {
       let fires = 0, passes = 0;
       for (const n of names) {
         const name = n.slice(0, -'.json'.length);
+        if (!FIXTURE_NAME_RE.test(name)) { failed.push(name); continue; }
         let f;
         try { f = readJson(join(guard.dir, 'fixtures', n)); } catch { failed.push(name); continue; }
         if (!isObj(f) || !['fire', 'pass'].includes(f.expect) || !isObj(f.event)) { failed.push(name); continue; }
+        if (f.env !== undefined && (!isObj(f.env) || !Object.values(f.env).every(v => typeof v === 'string'))) { failed.push(name); continue; }
         if (f.expect === 'fire') fires++; else passes++;
         const env = { BANK_GUARD_STATE_DIR: stage, ...(isObj(f.env) ? f.env : {}) };
         const r = await decide(guard, f.event, { env });

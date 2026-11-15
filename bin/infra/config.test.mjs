@@ -42,6 +42,7 @@ const KEYS = {
   'windows.transcript_fresh_ms': ['BANK_TRANSCRIPT_FRESH_MS', 7200000],
   'windows.sweep_days': ['BANK_SWEEP_DAYS', 7],
   'windows.sweep_cap_sessions': ['BANK_SWEEP_CAP', 20],
+  'windows.signal_days': ['BANK_SIGNAL_DAYS', 30],
   'paths.memory_bank': ['MEMORY_BANK', ''],
   'paths.ollama_host': ['OLLAMA_HOST', 'http://127.0.0.1:11434'],
   'paths.embed_model': ['BANK_EMBED_MODEL', 'bge-m3'],

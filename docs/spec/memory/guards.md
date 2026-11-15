@@ -10,7 +10,7 @@ Guards serve the goal in `docs/goals.md` section "bank-memory", mainly "Followed
 - **Bank guard**: a guard declared in the bank under `guards/<scope>/<id>/`; the subject of this spec.
   **Framework guard**: a check shipped in the framework code (`git-guard`, the `context-check` checks), changed by PR; its behaviour is in [adapters](adapters.md) steps "6. Before tool" and "8. Turn end: context check".
 - **Guard folder**: `guards/<scope>/<id>/` holding `GUARD.md` (required), `check.mjs` (optional), `fixtures/` (optional); scope by folder as for rules (`protocol/glossary.md` "Scope").
-  A dot-named scope or id folder is skipped, and a folder without `GUARD.md` is skipped (`bin/entity/guard.mjs:24,29-33`).
+  A dot-named scope or id folder is skipped, and a folder without `GUARD.md` is skipped by the dispatcher and reported by `bank check` (`bin/entity/guard.mjs`).
 - **Declaration**: the `GUARD.md` frontmatter; the body is the **message**.
   Format owner: `protocol/guard.md`.
   Lint requires all seven fields: `id`, `behaviour`, `fact`, `source`, `created`, `event`, `effect` (`REQUIRED`, `bin/entity/guard-lint.mjs:8`).
@@ -82,20 +82,19 @@ Citations are against `main` at the time of writing.
 |---|---|---|---|---|
 | `GUARD.md` | no frontmatter; a required field missing or falsy | error `missing frontmatter` or `missing frontmatter field '<k>'`; `bank check` exit 1 | `guard-lint.mjs:43-44`, `bin/entity/note.mjs:16` | guard unchanged; at run time it fails open with `unreadable` or runs on what parses (step 3) |
 | `source` | not a witness: empty, a `CORRECTS` line, neither `user order` nor a `Lessons:`/`Failures:` line with a quote | error `source is not a witness (<why>)` | `guard-lint.mjs:11-37,45` | runtime ignores `source`; the guard still runs |
-| `id` | differs from folder, not a slug, over 60 chars | error | `guard-lint.mjs:47-52` | runtime keys signals by folder name, not by `id` |
+| `id` | differs from folder, not a slug, over 60 chars; also the id of a guard in another scope | error | `guard-lint.mjs:47-52` | runtime keys signals by folder name, not by `id` |
 | `created` | not `YYYY-MM-DD` | error | `guard-lint.mjs:53` | absence check skips the guard (step 6) |
 | `event` | empty list; unknown name | error | `guard-lint.mjs:55-61` | a guard with no known moment is never targeted; the session heartbeat is its only record (`guard-dispatch.mjs:107,109`) |
 | `effect` | empty list; unknown name; more than one effect | error | `guard-lint.mjs:55-60,62-63` | runtime records `unknown-effect` (step 3) |
 | match keys | unknown `match*` key; invalid regex | error | `guard-lint.mjs:65-70` | runtime records `bad-regex:<key>` |
-| fact reading | no match key and no `check.mjs` | error `neither a match key nor check.mjs` | `guard-lint.mjs:71` | runtime records `check` (decide error `no-fact-reading`; `guard-dispatch.mjs:66`, `guard-check.mjs:85`) |
+| fact reading | no match key and no `check.mjs` | error `neither a match key nor check.mjs` | `guard-lint.mjs:71` | runtime records `check: no-fact-reading` (`guard-dispatch.mjs:66`, `guard-check.mjs:85`) |
 | (event, effect) | pair outside `CELLS` | error `<event> <effect> is not a routed cell` | `guard-lint.mjs:73-77` | runtime records a quiet `not-a-cell` |
 | (event, effect) | pair in `UNROUTED` | warn `... is not routed on <cli>` | `guard-lint.mjs:78` | the guard does not run on that CLI |
 | `cli` key | present | warn `cli is ignored` | `guard-lint.mjs:80` | one declaration runs on every CLI |
 | body | empty, or over 2000 chars (`GUARD_BODY_MAX`) | error | `guard-lint.mjs:82-84` | no runtime cap; the full body is delivered |
 | `check.mjs`, `fixtures/*.json` | secret pattern on a line | error `<path>:<line>: possible secret (<name>)` | `bin/feature/check.mjs:184-188` | file unchanged |
-| fixtures (guards with `check.mjs` only) | none; a file not JSON or not `{expect: fire\|pass, event}`; decision error or mismatch; no `fire` or no `pass` fixture | error `fixtures failed: <names>` incl. `no-fixtures`, `missing-fire`, `missing-pass` | `bin/feature/guard-check.mjs:104-131`, `check.mjs:271-277` | fixtures run with a temp state dir, removed after (`guard-check.mjs:109,119,127`) |
+| fixtures (every guard) | none; a file name outside `[a-z][a-z0-9-]*`; a file not JSON or not `{expect: fire\|pass, event}`; an `env` that is not an object of strings; decision error or mismatch; no `fire` or no `pass` fixture | error `fixtures failed: <names>` incl. `no-fixtures`, `missing-fire`, `missing-pass` | `bin/feature/guard-check.mjs:104-131`, `check.mjs:271-277` | fixtures run with a temp state dir, removed after (`guard-check.mjs:109,119,127`) |
 
-- **Not checked**: fixtures of a guard without `check.mjs` (GD4); fixture file names and `env` value types (GD5); id uniqueness across scopes (GD2).
 
 ### 2. Dispatcher entry
 
@@ -126,7 +125,7 @@ Citations are against `main` at the time of writing.
   Each targeted guard writes a `run` signal, then is checked in order: readable, one known effect, effect in the moment's cell, valid regexes, match prefilter, then the check (`guard-dispatch.mjs:45-70`).
   All targeted guards run in parallel under one dispatch deadline of `timeouts.guard_dispatch_ms` (4000 ms, env `BANK_GUARD_DISPATCH_TIMEOUT_MS`) (`guard-dispatch.mjs:93,115`, `bin/feature/guard-limits.mjs:7,16-19`).
   A check runs in a detached child node process with the event on stdin, its stdout and stderr discarded, its result read from fd 3, and `ctx.state.dir` = `.cache/guard-state/<scope>/<id>/` (`guard-dispatch.mjs:57-64`, `bin/feature/guard-check.mjs:22-61`).
-  Its timeout is 75% of the dispatch deadline, 3000 ms by default (`guard-dispatch.mjs:92`) (GD3).
+  Its timeout is 75% of the dispatch deadline, 3000 ms by default (`guard-dispatch.mjs:92`); `BANK_GUARD_CHECK_TIMEOUT_MS` bounds fixture runs only.
   A guard with match keys and no `check.mjs` fires on a prefilter hit (`guard-check.mjs:85`).
   A fire carries the body, plus a newline and the check's `detail` (redacted, one line, 200 chars) when given (`guard-dispatch.mjs:37-43`, `guard-check.mjs:38,70`).
 - **Rejects and failures**: every row fails open for that guard only; the error signal is the `detail` shown; the user notice is step 4.
@@ -140,15 +139,15 @@ Citations are against `main` at the time of writing.
 | match regex | invalid | `error` `bad-regex:<key>` | `guard-dispatch.mjs:53-54`, `bin/entity/guard-match.mjs:53-60` | guard skipped |
 | event | prefilter miss | no fire, no error | `guard-dispatch.mjs:55` | counted as a run |
 | state dir | mkdir fails | stderr `state-dir: <msg>`; check runs with `ctx.state.dir` `''` | `guard-dispatch.mjs:58-64` | check decides without state |
-| `check.mjs` | absent with no match keys | `error` `check` (decide error `no-fact-reading`) | `guard-check.mjs:85`, `guard-dispatch.mjs:66` | guard skipped |
-| `check.mjs` | spawn fails; load error; no default export; throws; exits without a result | `error` `check` | `guard-check.mjs:86-96` | guard skipped |
-| `check.mjs` | runs past its timeout | process group SIGKILLed; `error` `check` | `guard-check.mjs:55-58,88` | guard skipped; state files may be half-written |
-| `check.mjs` | returns neither boolean nor `{fire: boolean, detail?: string}` | `error` `check` (`bad-return`) | `guard-check.mjs:65-68` | guard skipped |
+| `check.mjs` | absent with no match keys | `error` `check: no-fact-reading` | `guard-check.mjs:85`, `guard-dispatch.mjs:66` | guard skipped |
+| `check.mjs` | spawn fails; load error; no default export; throws; exits without a result | `error` `check: <kind>` | `guard-check.mjs:86-96` | guard skipped |
+| `check.mjs` | runs past its timeout | process group SIGKILLed; `error` `check: timeout` | `guard-check.mjs:55-58,88` | guard skipped; state files may be half-written |
+| `check.mjs` | returns neither boolean nor `{fire: boolean, detail?: string}` | `error` `check: bad-return` | `guard-check.mjs:65-68` | guard skipped |
 | guard step | throws | `error` `crash`, stderr line | `guard-dispatch.mjs:69` | guard skipped |
 | all guards | dispatch deadline passes | `dispatcher` signal `timeout`, stderr line, dispatcher notice (step 4); later records dropped | `guard-dispatch.mjs:115-118` | guards still undecided fail open for this event; fires decided before the deadline are replied |
 | flow | throws | `dispatcher` signal `crash`, stderr line, dispatcher notice (step 4) | `guard-dispatch.mjs:119-122` | guards still undecided fail open |
 
-The specific decide error kind (`timeout`, `exit:<n>`, ...) is not recorded: the signal, the user notice and stderr say only `check` (`guard-dispatch.mjs:66`), so `bank guard show` cannot tell the kinds apart (GD10).
+A failed check records `check: <kind>` as the signal detail, the user notice and the stderr line, with `<kind>` the decide error (`timeout`, `exit:<n>`, `bad-return`, ...; `guard-dispatch.mjs:66`).
 Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 
 ### 4. Reply
@@ -183,6 +182,7 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
   An unresolved project adds one `dispatcher` record `no-project` per dispatch (`guard-dispatch.mjs:30`).
   Fire records are written after the reply is composed (`guard-dispatch.mjs:77`).
   `.cache/` is gitignored, so signals are per machine and never synced.
+  Creating a session file deletes signal files older than `windows.signal_days` (30 days, env `BANK_SIGNAL_DAYS`) by their date prefix; the `run` line per event stays.
 - **Rejects and failures**:
 
 | Input | Rejects/failure | How | Check owner | On failure |
@@ -199,7 +199,7 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 - **Accepts**: `list` prints one row per guard: id, scope, effect, runs, fires, errors, last fire date, behaviour (60 chars) (`bin/feature/guard-list.mjs:10,14-35`).
   `show` prints id, scope, behaviour, witness, event, fact, effect, `agent sees fire` (`no` for a legacy effect, else `yes`), created, version, fixture count, counts for all versions and per version, the message, and the `check.mjs` source labelled trusted (`bin/feature/guard-show.mjs:21-42`; the `agent sees fire` line is `guard-show.mjs:32`).
   Counts tally signals by guard id across all scopes, from the `.cache/guards/` files on this machine and the legacy `work/*/guards/` files (`bin/entity/guard-view.mjs:14-28`).
-  Absence: for each in-scope guard whose `created` is a date, each session log of an in-scope project dated on or after `created` with no signal file ending `-<sid8>.jsonl` counts as missing (`bin/feature/check.mjs:95-99`); the heartbeat (step 3) puts a signal file in every session whose dispatcher ran on any moment; `bank check` warns `no dispatcher record in <n> session(s) since <created>` (`check.mjs:81-106,168`).
+  Absence: for each in-scope guard whose `created` is a date, each session log of an in-scope project dated on or after `created` with no signal file ending `-<sid8>.jsonl` counts as missing, except sessions older than `windows.signal_days`, whose signal files are pruned (`bin/feature/check.mjs:95-99`); the heartbeat (step 3) puts a signal file in every session whose dispatcher ran on any moment; `bank check` warns `no dispatcher record in <n> session(s) since <created>` (`check.mjs:81-107,170`).
 - **Rejects and failures**:
 
 | Input | Rejects/failure | How | Check owner | On failure |
@@ -210,7 +210,7 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 | signals | unreadable | stderr `signals unreadable`, counts 0, exit 0 | `guard-list.mjs:48`, `guard-show.mjs:58` | rows still print |
 | signal file or line | unreadable file, bad JSON line | skipped | `guard-signal.mjs:48-56` | counts are a lower bound |
 | no guards | none in scope | `no guards`, exit 0 | `guard-list.mjs:49` | none |
-| absence | a session with no routed event at all, a session on a CLI without the plugin | warn, cannot tell the cases apart | `check.mjs:81-106` | warn only |
+| absence | a session with no routed event at all, a session on a CLI without the plugin | warn, cannot tell the cases apart | `check.mjs:81-107` | warn only |
 
 ## Invariants
 
@@ -230,7 +230,7 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 Reads:
 - `guards/<scope>/<id>/` (`GUARD.md`, `check.mjs`, `fixtures/*.json`).
 - The canonical event on stdin from the adapters and hooks ([adapters](adapters.md)); `cwd` resolves the project, `session_id` names the signal file, `agent_id` is copied.
-- `config/defaults.json` `timeouts.guard_dispatch_ms`, `timeouts.guard_check_ms` (fixtures only, GD3).
+- `config/defaults.json` `timeouts.guard_dispatch_ms`, `timeouts.guard_check_ms` (fixtures only), `windows.signal_days` (30, env `BANK_SIGNAL_DAYS`).
 - `work/<p>/log/*.md` `session:` lines, for absence (`bank check`).
 
 Writes:
@@ -268,8 +268,6 @@ One line each: where, what the code does, what is intended, which "bank-memory" 
 - GD5 `bin/feature/guard-check.mjs:107,117-119`: fixture file names and `env` value types are not checked, unlike `protocol/guard.md:88`; intent: the lint enforces both (Followed).
 - GD9 `bin/entity/guard.mjs:33`: a guard folder with no `GUARD.md` (a misnamed `guard.md` on a case-sensitive disk) is skipped silently by the dispatcher and by `bank check`; intent: `bank check` reports a guard folder it cannot read (Followed).
 
-- GD10 `bin/feature/guard-dispatch.mjs:66`, `bin/feature/guard-check.mjs:87,99`: a failed check is recorded as `check` whatever the cause, and the user notice names no cause; intent: the recorded detail names the error kind (`timeout`, `exit:<n>`, `bad-return`, ...) (Followed: the user cannot tell a slow check from a broken one).
-- GD11 `bin/entity/guard-signal.mjs`: signal files in `.cache/guards/` are never pruned; intent: files older than 30 days are deleted (owner, U2) (Lean context).
 
 ### Undecided
 
