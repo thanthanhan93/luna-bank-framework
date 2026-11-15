@@ -2,7 +2,7 @@
 
 - **Status:** proposed 2026-11-08
 - **Item:** auto-mode-override-block
-- **Decision record:** bank `work/luna-bank-framework/docs/2026-11-08-auto-mode-override-mechanism-report.md`, `## Decision` (winner, rejected approaches, open points). Evidence: `2026-11-08-auto-mode-session-stops-report.md`.
+- **Decision record:** bank `docs/reports/2026-11-08-auto-mode-override-mechanism-report.md`, `## Decision` (winner, rejected approaches, open points). Evidence: `docs/reports/2026-11-08-auto-mode-session-stops-report.md`.
 
 ## Problem
 

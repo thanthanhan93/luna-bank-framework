@@ -5,7 +5,7 @@ Item: `coordinator-wayfinding-map`.
 Map: [map.md](../../wayfinder/multi-task-coordinator/map.md).
 User-settled baseline: [tickets/00-coordinator-goal-and-boundaries.md](../../wayfinder/multi-task-coordinator/tickets/00-coordinator-goal-and-boundaries.md).
 Rationale, alternatives, probe record: [proposal.md](../../proposals/2026-11-11-multi-task-coordinator.md).
-Overlap check against the bank: `$MEMORY_BANK/work/luna-bank-framework/docs/2026-11-11-coordinator-bank-overlap-report.md`.
+Overlap check against the bank: `$MEMORY_BANK/docs/reports/2026-11-11-coordinator-bank-overlap-report.md`.
 This spec owns the contract; the proposal owns the why.
 
 ## 1. Purpose
@@ -111,7 +111,7 @@ The item format, link and status are owned by `protocol/backlog.md`, the glossar
 | branch, worktree | the item link and its worktree |
 | status | derived (ADR 0039) |
 
-**What the backlog does not hold, and where it goes** (decided 2026-11-12, `$MEMORY_BANK/work/luna-bank-framework/docs/2026-11-12-coordinator-slice-2-decisions-report.md`):
+**What the backlog does not hold, and where it goes** (decided 2026-11-12, `$MEMORY_BANK/docs/reports/2026-11-12-coordinator-slice-2-decisions-report.md`):
 - **Dispatch** (worker handle, run, terminal, retry token): held by the runtime, never written to the item (ADR 0039 keeps worker liveness out of bank files). The coordinator starts each worker with `--task-title "<project>/<id>"` and `--worktree branch:<branch>`; after a restart it finds the dispatch with `run-list`, then `task-list --run` and `worker-list --run`, matched on the title or the workspace path.
 - **Authority level and priority:** lines in the item's `## Notes`: `Authority: <local|external write|user sign-off>` (absent means `local`) and `Priority: <n>` (absent means last). No new header field and no change to `protocol/backlog.md`.
 - **Approval:** while pending, the first `Todo:` line is `Approve <proposal path> (blocked: waiting on you: ...)`; once settled, `Approval: <user|thinkers>` in `## Notes`; a deadlock is a pending line that names both sides.

@@ -6,7 +6,7 @@ Pilot for `docs/proposals/2026-10-24-curate-role-split.md` (decision 12): 20 aud
 - Run: `node eval/curate-pilot/run.mjs --arm all --jobs 3 [--dry] [--only substr,..] [--limit-units K] [--no-judge|--judge-only] [--force]`; then `node eval/curate-pilot/report.mjs` (writes `/tmp/curate-pilot/report.md`).
 - Outputs: `/tmp/curate-pilot/runs/<arm>/{calls,judge}/*.json`, `candidates.json`. Finished calls are skipped unless `--force`.
 - Isolation: each call has `MEMORY_BANK` = the sandbox, an empty `CLAUDE_CONFIG_DIR=/tmp/curate-pilot/cfg` (no hooks, no log-stub, no skills), cwd in the sandbox.
-- Ground truth: lives in the bank at `work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth-eval.json` (this repo holds no bank data); `run.mjs` and `report.mjs` read it from `$MEMORY_BANK` (default `~/bank`) or `--gt <path>`. Only the audit doc's points; `expected_label` is stated or inferred (`label_basis`), null when unclear.
+- Ground truth: lives in this repo at `docs/reports/2026-10-24-curate-pilot-ground-truth-eval.json`; `run.mjs` and `report.mjs` read it from there or `--gt <path>`. Only the audit doc's points; `expected_label` is stated or inferred (`label_basis`), null when unclear.
 - Decision rules (proposal):
   - P1 within acceptable parity of P2: adopt haiku.
   - P2 within acceptable parity of P3: adopt N=3 (if P2 is significantly worse than P3, try sonnet N=2).

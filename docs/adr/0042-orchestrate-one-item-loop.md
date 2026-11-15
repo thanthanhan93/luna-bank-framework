@@ -3,7 +3,7 @@
 - **Status:** accepted.
   Merged proposals: `docs/proposals/2026-10-24-orchestrate-briefs.md`, `docs/proposals/2026-10-25-orchestrate-one-item.md`, `docs/proposals/2026-11-01-orchestrate-audit-fixes-options.md`, `docs/proposals/2026-11-06-orca-dispatch.md`, `docs/proposals/2026-11-07-level-1-plan-definition.md`, `docs/proposals/2026-11-05-subagent-management.md`, `docs/proposals/2026-11-06-judgment-based-agent-roles.md`, `docs/proposals/2026-11-10-agent-isolation-hook.md`, `docs/proposals/2026-11-07-group-framework-skills.md`, `docs/proposals/2026-11-08-pstack-gap-import.md` (merged = accepted, ADR 0039 "Proposal status").
   Settled by the owner on 2026-11-14 (`docs/spec/orchestrate/README.md:103,317`): `docs/proposals/2026-11-09-task-tiers-in-orchestrate.md`, `docs/proposals/2026-11-08-auto-mode-override-block.md`.
-  Bank decision record: `$MEMORY_BANK/work/luna-bank-framework/docs/2026-11-12-merge-orchestrate-auto-report.md` (auto as an arg).
+  Bank decision record: `$MEMORY_BANK/docs/reports/2026-11-12-merge-orchestrate-auto-report.md` (auto as an arg).
 - **Date:** 2026-11-14
 - **Behaviour:** `docs/spec/orchestrate/README.md` owns steps, caps, models and failure paths; this ADR holds only why.
 
@@ -30,8 +30,8 @@
 - **Claims are quoted from real output:** the PR body and final report quote each pass/fail or count as command and result; the reviewer names the test command (`2026-11-01-orchestrate-audit-fixes-options.md:33-35`).
   - Rejected for now, each with its reason at `2026-11-01-orchestrate-audit-fixes-options.md:38-44`: stacked-PR sync direction, worktree path rule, general-purpose agent cap, push allowlist (seen once; the allowlist also widens security surface), PreCompact and log fixes (class not seen), telemetry (a direction, not decided), docs-fix merge (class already improved).
 - **Two tiers decided by the main session:** a simple item skips proposal, planner and plan review and escalates to complex on stated signals; a complex item keeps the full planning path (`2026-11-09-task-tiers-in-orchestrate.md:16-28`).
-  - Rejected: a script-only classifier: it scores a guess (decision record `2026-11-09-simple-vs-complex-task-tiers-report.md:32`; file count is unknown before planning, `:19`).
-  - Rejected: no plan review for any task: large plans show real `[high]` defects (`2026-11-09-simple-vs-complex-task-tiers-report.md:32`).
+  - Rejected: a script-only classifier: it scores a guess (decision record `docs/reports/2026-11-09-simple-vs-complex-task-tiers-report.md:32`; file count is unknown before planning, `:19`).
+  - Rejected: no plan review for any task: large plans show real `[high]` defects (`docs/reports/2026-11-09-simple-vs-complex-task-tiers-report.md:32`).
   - Rejected: main-turn cuts only: a different problem, separate item (same line).
 - **A large plan is a level-1 plan of slices, each planned and reviewed on its own:** the definition lives in `writing-plans` "Large plans" and orchestrate follows `references/planning.md` (`2026-11-07-level-1-plan-definition.md:6,34-40`).
   - Rejected options and reasons: `2026-11-07-level-1-plan-definition.md:60-70` (among them a dedicated level-1 reviewer agent: fixing the review brief is enough, `:69`).
@@ -59,7 +59,7 @@
 - **Auto is an arg of orchestrate, not a second skill:** one loop runs attended or unattended (merge report `:6,13`; `agent-skills/orchestration/orchestrate/SKILL.md:15`).
   - Rejected: a permanent `/auto-mode` alias: keeps a second trigger surface (merge report `:20`); `$ARGUMENTS`: opencode lacks it for skills (`:21`); reverting to two skills over the lost frontmatter block: behavioural guards cover it (`:22`).
 - **Auto mode overrides ask-and-wait text with one injected block, not per-text exceptions** (`2026-11-08-auto-mode-override-block.md:16-20`).
-  - Rejected: per-text exceptions: 11 open texts and every author must remember (decision record `2026-11-08-auto-mode-override-mechanism-report.md:95`); a prompt-submit reminder alone: it does not fire mid-run (`:96`); a Stop gate now: Claude-only, needs a classifier with false positives (`:97-98`).
+  - Rejected: per-text exceptions: 11 open texts and every author must remember (decision record `docs/reports/2026-11-08-auto-mode-override-mechanism-report.md:95`); a prompt-submit reminder alone: it does not fire mid-run (`:96`); a Stop gate now: Claude-only, needs a classifier with false positives (`:97-98`).
 
 ## Superseded
 - The pre-edit block of `2026-10-24-orchestrate-briefs.md:15`: replaced by the one-line blocker rule (`2026-10-25-orchestrate-one-item.md:5,25`).
