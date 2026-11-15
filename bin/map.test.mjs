@@ -767,10 +767,10 @@ const checkBoundary = files => { // Map<path, text> -> 'file:line: imports <spec
   return bad;
 };
 
-// Test files are skipped: adapter tests legitimately import ../../bin/testkit.mjs.
+// Test files and their shared testkit.mjs are skipped: adapter tests legitimately import ../../bin/testkit.mjs.
 // hooks/ holds only hooks.json today (no imports), so the scan covers adapters/ in practice.
 const boundaryFiles = () => new Map(['adapters', 'hooks'].filter(dir => existsSync(resolve(root, dir)))
-  .flatMap(dir => walkFiles(dir, (_rel, name) => /\.(js|mjs|ts)$/.test(name) && !/\.test\.(js|mjs|ts)$/.test(name)))
+  .flatMap(dir => walkFiles(dir, (_rel, name) => /\.(js|mjs|ts)$/.test(name) && !/(\.test\.(js|mjs|ts)|^testkit\.mjs)$/.test(name)))
   .map(rel => [rel, src(rel)]));
 
 test('structure[boundary]: adapters and hooks never import bin/', t => {
