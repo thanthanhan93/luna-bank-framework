@@ -8,7 +8,7 @@ import { writeJson } from '../../infra/util.mjs';
 // One fixture bank per file: the bank root is pinned from MEMORY_BANK at first import (gate counts the bank's logs).
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
-const { gate, GATE_SKIP_NOTICE } = await import('./bg.mjs');
+const { gate, GATE_SKIP_NOTICE, curateBg } = await import('./bg.mjs');
 const { releaseLock, lockToken, LOCK_STALE_MS } = await import('../../infra/lock.mjs');
 const { FAILED_COOLDOWN_MS, RUN_STALE_MS, appendRunEnd } = await import('../../entity/run-state.mjs');
 
@@ -31,7 +31,7 @@ test('LOCK_STALE_MS === RUN_STALE_MS', () => {
 });
 
 test('GATE_SKIP_NOTICE lists the reasons the user must see', () => {
-  assert.deepEqual(GATE_SKIP_NOTICE, ['no-claude', 'no-key', 'no-router', 'breaker']);
+  assert.deepEqual(GATE_SKIP_NOTICE, ['off', 'no-claude', 'no-key', 'no-router', 'breaker']);
 });
 
 test('gate: ok holds the lock; second call locked; release frees it', async () => {
@@ -279,4 +279,18 @@ test('gate: breaker after 2 infra failures in the ledger, before the router ping
   appendRunEnd(d, { run: 'b', state: 'ready', costUsd: 5 });
   assert.deepEqual(await run('g10', d), { ok: true, project: 'g10' });
   releaseLock(d, lockToken(d));
+});
+
+test('curate-bg --off refuses every gate with off and takes no lock; --on restores it', async () => {
+  logs('g11', 5);
+  const c = join(bank, '.cache', 'curate');
+  rmSync(c, { recursive: true, force: true });
+  assert.equal(await curateBg(['--off']), 0);
+  assert.deepEqual(await run('g11', c), { ok: false, reason: 'off' });
+  assert.equal(lockToken(c), null);
+  const spawnImpl = () => { throw new Error('spawned while off'); };
+  assert.equal(await curateBg(['--quiet'], { spawnImpl }), 0);
+  assert.equal(await curateBg(['--on']), 0);
+  assert.deepEqual(await run('g11', c), { ok: true, project: 'g11' });
+  releaseLock(c, lockToken(c));
 });
