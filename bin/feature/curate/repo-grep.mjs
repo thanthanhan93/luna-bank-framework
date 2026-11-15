@@ -10,8 +10,10 @@ import { overviewPath } from '../../entity/note.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 
 export const NO_REPO_PATH = 'no-repo-path';
-const FILE_LINE_RE = /[\w./-]+\.\w+:\d+/;
+// a claim whose most distinctive keyword matches this often is generic
+const GENERIC_COUNT = 50;
 const grepMs = () => cfg('timeouts.grep_ms');
+const grepBufferBytes = () => cfg('limits.grep_buffer_bytes');
 
 // Expand ~ in path
 function expandHome(p) {
@@ -121,6 +123,7 @@ export function extractKeywords(text) {
 // Run ripgrep + git log for identifiers on the target repo.
 // count is decided per term: the hit count of the most distinctive keyword
 // (the one with the fewest matches), not summed across keywords.
+// hits: the 5 lines or commit subjects holding the most distinct keywords; ties keep rg order, files before commits.
 function runRipgrep(repoPath, keywords) {
   // Check if rg is available
   const check = spawnSync('rg', ['--version'], { encoding: 'utf8' });
@@ -128,72 +131,69 @@ function runRipgrep(repoPath, keywords) {
     return { ok: false, hits: [], count: 0 };
   }
 
-  const allHits = [];
-  const hitKeys = new Set();
-  const pushHit = (file, line, text) => {
+  const candidates = new Map();
+  const addCandidate = (file, line, text) => {
     const key = `${file}:${line}`;
-    if (!hitKeys.has(key) && allHits.length < 5) {
-      hitKeys.add(key);
-      allHits.push({ file, line, text });
-    }
+    if (!candidates.has(key)) candidates.set(key, { file, line, text, score: keywords.filter(k => text.includes(k)).length });
   };
 
   let minCount = Infinity;
   // rg exits 0 on a match, 1 on none; a spawn error, timeout (signal) or exit 2 is a failed call
   const rgFailed = r => !!r.error || r.status === null || r.status > 1;
   let failed = false;
+  // node's 1 MB default buffer is too small for a repo with minified files; output past grep_buffer_bytes is a failed call
+  const run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: grepMs(), maxBuffer: grepBufferBytes() });
 
-  for (const kw of keywords) {
-    // Fixed string search, max-count 5 per file; attach top 5 hits overall
-    let kwHits = 0;
-    const res = spawnSync('rg', ['--fixed-strings', '--line-number', '--max-count', '5', '--', kw, repoPath], {
-      encoding: 'utf8',
-      timeout: grepMs(),
-    });
-    if (rgFailed(res)) failed = true;
-    if (!res.error && res.status === 0 && res.stdout) {
-      for (const line of res.stdout.trim().split('\n')) {
-        if (!line) continue;
-        // Output format: <file>:<line>:<text>
-        const match = line.match(/^([^:]+):(\d+):(.*)$/);
-        if (!match) continue;
-        kwHits++;
-        let f = match[1];
-        if (f.startsWith(repoPath)) {
-          f = f.slice(repoPath.length).replace(/^[/\\]+/, '');
-        }
-        pushHit(f, Number(match[2]), match[3].trim());
+  const addRgLines = stdout => {
+    for (const line of stdout.trim().split('\n')) {
+      // Output format: <file>:<line>:<text>
+      const match = line.match(/^([^:]+):(\d+):(.*)$/);
+      if (!match) continue;
+      let f = match[1];
+      if (f.startsWith(repoPath)) {
+        f = f.slice(repoPath.length).replace(/^[/\\]+/, '');
       }
+      addCandidate(f, Number(match[2]), match[3].trim());
     }
+  };
+  const rgLines = (extra, kws) => run('rg', ['--fixed-strings', '--line-number', ...extra, '--max-columns', '300', '--max-columns-preview', ...kws.flatMap(k => ['-e', k]), '--', repoPath]);
 
+  // one pass over the first 50 lines per file holding any keyword; long lines are cut to a preview so a minified file stays small
+  const res = rgLines(['--max-count', '50'], keywords);
+  if (rgFailed(res)) failed = true;
+  if (!res.error && res.status === 0 && res.stdout) addRgLines(res.stdout);
+
+  const counts = new Map();
+  for (const kw of keywords) {
     // Total match count for this keyword:
     // rg --fixed-strings --count-matches <kw> <repoPath>
-    let kwCount = null;
-    const countRes = spawnSync('rg', ['--fixed-strings', '--count-matches', '--', kw, repoPath], {
-      encoding: 'utf8',
-      timeout: grepMs(),
-    });
+    let kwCount = 0;
+    const countRes = run('rg', ['--fixed-strings', '--count-matches', '--', kw, repoPath]);
     if (rgFailed(countRes)) failed = true;
     if (!countRes.error && countRes.status === 0 && countRes.stdout) {
-      kwCount = 0;
       for (const cl of countRes.stdout.trim().split('\n')) {
         const num = Number(cl.split(':').pop());
         if (!isNaN(num)) kwCount += num;
       }
     }
-    if (kwCount === null) kwCount = kwHits;
     // Most distinctive term: fewest matches among terms that actually appear.
     // A 0-match keyword is absent from the repo and does not decide the count.
     if (kwCount > 0 && kwCount < minCount) minCount = kwCount;
+    counts.set(kw, kwCount);
+  }
+
+  // the per-file cap can hide the fact line below 50 lines of a common keyword: the rarest keywords are grepped uncapped too,
+  // only when they are not generic, so this pass prints fewer than GENERIC_COUNT lines
+  if (minCount < GENERIC_COUNT) {
+    const rare = rgLines([], keywords.filter(k => counts.get(k) === minCount));
+    if (rgFailed(rare)) failed = true;
+    if (!rare.error && rare.status === 0 && rare.stdout) addRgLines(rare.stdout);
   }
 
   const inGit = !!gitRoot(repoPath);
   // git log --grep hits: matching commits as hits, shape {file: <sha>, line: 0, text: <subject>}
   for (const kw of keywords) {
-    const res = spawnSync('git', ['-C', repoPath, 'log', '--fixed-strings', `--grep=${kw}`, '--format=%H%x1f%s'], {
-      encoding: 'utf8',
-      timeout: grepMs(),
-    });
+    const res = run('git', ['-C', repoPath, 'log', '--fixed-strings', `--grep=${kw}`, '--format=%H%x1f%s']);
     // a non-git repo path makes git log exit 128 every time: only a timeout or a failure inside a git repo counts
     if (res.error || res.status === null || (res.status !== 0 && inGit)) failed = true;
     if (!res.error && res.status === 0 && res.stdout) {
@@ -201,13 +201,14 @@ function runRipgrep(repoPath, keywords) {
         if (!line) continue;
         const sep = line.indexOf('\x1f');
         if (sep < 0) continue;
-        pushHit(line.slice(0, sep), 0, line.slice(sep + 1).trim());
+        addCandidate(line.slice(0, sep), 0, line.slice(sep + 1).trim());
       }
     }
   }
 
   if (failed) return { ok: false, hits: [], count: 0 };
-  return { ok: true, hits: allHits.slice(0, 5), count: Number.isFinite(minCount) ? minCount : 0 };
+  const hits = [...candidates.values()].sort((a, b) => b.score - a.score).slice(0, 5).map(({ file, line, text }) => ({ file, line, text }));
+  return { ok: true, hits, count: Number.isFinite(minCount) ? minCount : 0 };
 }
 
 // Main repoGrep function
@@ -228,15 +229,6 @@ export async function repoGrep(R) {
         ...claim,
         ungrepped: true,
         ...(claim.scope === 'global' ? {} : { gap: NO_REPO_PATH }),
-      });
-      continue;
-    }
-
-    // Skip a claim with a file:line citation
-    if (FILE_LINE_RE.test(claim.claim)) {
-      out.push({
-        ...claim,
-        grep: { hits: [], count: 0, generic: false },
       });
       continue;
     }
@@ -265,7 +257,7 @@ export async function repoGrep(R) {
       continue;
     }
 
-    const generic = rgRes.count >= 50;
+    const generic = rgRes.count >= GENERIC_COUNT;
     out.push({
       ...claim,
       grep: {
