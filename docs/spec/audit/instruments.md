@@ -208,7 +208,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 - Measure ids `curate-failed-run-share` (by `class` and `step`), `curate-dropped-items-per-run`, `curate-omissions-per-run` and `curate-fix-prs-per-month`, units share, per run and count.
 - Inputs: `~/bank/.cache/curate/runs.jsonl` fields `run`, `state`, `step`, `class`, `at` (14 lines from 2026-11-12, 13 distinct runs); per run `findings.jsonl` (from 2026-11-15, format `bin/entity/findings.mjs`), lines by `severity` and `class`; merged fix-type PRs whose `files` touch `bin/feature/curate/`.
 - Steps: (1) the last line per `run`, last 30 runs by `at`; (2) failed / ended, split by `class` and `step`; (3) over the same runs in the step-folder layout (a run with step folders and no `findings.jsonl` had no bad event and counts as zero), mean lines with `severity: dropped` and mean lines with `class: omission` (a run that does not fail may still drop items); (4) fix PRs per month.
-- Missing: history off this machine (R6, the snapshot kind `curate-run`, which keeps per-run findings counts); flat-layout runs (before 2026-11-15) have no findings ledger and are left out of step (3), with `missing: ["findings.jsonl"]`.
+- Missing: history off this machine (R6, the snapshot kind `curate-run`, which keeps per-run findings counts); flat-layout runs (before the step-folder layout) have no findings ledger and are left out of step (3), with `missing: ["findings.jsonl"]`.
 
 **Judge.** None.
 
