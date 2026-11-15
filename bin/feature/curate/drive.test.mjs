@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { put, mkbank } from '../../testkit.mjs';
+import { put, mkbank, putIn } from '../../testkit.mjs';
+import { runFiles } from '../../entity/run.mjs';
 
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
@@ -22,7 +23,7 @@ const mkRun = (id, project, state, extra = {}) => {
   const d = join(cache, id);
   mkdirSync(d, { recursive: true });
   writeFileSync(join(d, 'units.json'), JSON.stringify({ project, units: [], noise: [] }));
-  writeFileSync(join(d, 'status.json'), JSON.stringify({ state, project, at: Date.now(), ...extra }));
+  putIn(runFiles(d).status, JSON.stringify({ state, project, at: Date.now(), ...extra }));
 };
 // fake detached child: records argv/options; `onSpawn` may create runs; exits with `exit` when set
 const fakeSpawn = ({ onSpawn, exit } = {}) => {
@@ -283,7 +284,7 @@ test('status --why: failed run prints one line per role call, verify errors and 
     { kind: 'verify', attempt: 1, ok: false, errors: ['note a: summary too long'], at: 2 },
     { role: 'writer', attempt: 1, step: 'write', model: 'opus', effort: 'low', ok: false, code: 1, error: 'error_max_budget_usd', durationMs: 5000, at: 3 },
   ].map(x => JSON.stringify(x)).join('\n') + '\nnot json\n');
-  writeFileSync(join(d, 'role-writer-1.json'), '{}');
+  putIn(runFiles(d).roleSave('writer', 1), '{}');
   const o = { cacheDir: cache, pollMs: 10 };
   let r = await capture(() => status('r-fail', false, { ...o, why: true }));
   assert.equal(r.code, 1);
@@ -293,7 +294,7 @@ test('status --why: failed run prints one line per role call, verify errors and 
     'verify#1 failed',
     '  note a: summary too long',
     'writer#1 step=write model=opus effort=low failed code=1 5s error: error_max_budget_usd',
-    `stdout ${join(d, 'role-writer-1.json')}`,
+    `stdout ${runFiles(d).roleSave('writer', 1)}`,
   ]);
   r = await capture(() => status('r-fail', false, o));
   assert.equal(r.out.length, 3);
@@ -348,7 +349,7 @@ test('drive: child exits non-zero after a prep failure -> prints the -prepfail s
   const onSpawn = () => {
     const d = join(cache, '20260101-000000-demo-prepfail');
     mkdirSync(d, { recursive: true });
-    writeFileSync(join(d, 'status.json'), JSON.stringify({ state: 'failed', project: 'demo', step: 'prep', error: 'prep exploded: no units', at: Date.now() }));
+    putIn(runFiles(d).status, JSON.stringify({ state: 'failed', project: 'demo', step: 'prep', error: 'prep exploded: no units', at: Date.now() }));
   };
   const { code, out } = await capture(() => drive({ project: 'demo' }, opts(fakeSpawn({ exit: 1, onSpawn }))));
   assert.equal(code, 1);

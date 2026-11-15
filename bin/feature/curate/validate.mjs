@@ -1,5 +1,6 @@
 // curate validate: checks batch JSONs from extractors and writes claims-<kind>.json
 // (repo-grep/writer inputs) and drops.json for the run.
+import { runFiles } from '../../entity/run.mjs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
@@ -21,7 +22,7 @@ export function validate(R, ctx) {
       lines: nl(u.log),
       logText: load2(join(BANK, 'work', R.project, 'log', u.log)),
     }));
-    const f = join(R.dir, `batch-${k}.json`);
+    const f = runFiles(R.dir).extractOut(k);
     const e = [];
     let obj;
     try {
@@ -55,9 +56,9 @@ export function validate(R, ctx) {
   const claimObj = x => ({ id: x.id, line: x.line, section: x.section, claim: x.claim, scope: x.scope, log: x.log });
 
   const facts = [...c.fact.values()].flat();
-  writeJson(join(R.dir, 'claims-fact.json'), facts.map(claimObj));
-  writeJson(join(R.dir, 'claims-lesson.json'), c.lesson.map(x => ({ ...claimObj(x), ...(x.quote ? { quote: x.quote } : {}) })));
-  writeJson(join(R.dir, 'drops.json'), c.drop);
+  writeJson(runFiles(R.dir).claimsFact, facts.map(claimObj));
+  writeJson(runFiles(R.dir).claimsLesson, c.lesson.map(x => ({ ...claimObj(x), ...(x.quote ? { quote: x.quote } : {}) })));
+  writeJson(runFiles(R.dir).drops, c.drop);
 
   const factCount = facts.length;
   console.log(

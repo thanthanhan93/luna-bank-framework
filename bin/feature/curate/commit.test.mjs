@@ -2,10 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, linkSync } from 'node:fs';
 import { join } from 'node:path';
-import { put, g, runT as run, mkbank, KN, rep, inHead, verify, commitC, flow } from '../../testkit.mjs';
+import { put, g, runT as run, mkbank, KN, rep, inHead, verify, commitC, flow, putIn } from '../../testkit.mjs';
 import { skipDecisions } from './commit.mjs';
 import { recordDecisions } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
+import { runFiles } from '../../entity/run.mjs';
 
 const RULE = '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n';
 
@@ -83,17 +84,17 @@ test('commit: session-written file with bad frontmatter (no run writer) is a war
 test('commit: body from writer manifest and apply.json; no todo or dedup artifacts', () => {
   const { b, id, d, A } = flow();
   // a second fact claim so a skip entry can hold its own claim id
-  const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
+  const batch = JSON.parse(readFileSync(runFiles(d).extractOut(1), 'utf8'));
   batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's' });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
+  putIn(runFiles(d).extractOut(1), JSON.stringify(batch));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  const ids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
+  const ids = JSON.parse(readFileSync(runFiles(d).claimsFact, 'utf8')).map(x => x.id);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', { claims: [ids[0]] });
   rep(d, 'w2', { target: 'p/skipped', status: 'skip', reason: 'thin', summary: 'thin note', claims: [ids[1]] });
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', RULE, 0);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', src: A }]));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/ok.md', src: A }]));
+  putIn(runFiles(d).apply, JSON.stringify({
     applied: [
       { target: 'rules/p/ok.md', kind: 'rule', status: 'new' },
       { target: 'p/note-one', kind: 'note', status: 'new' },
@@ -119,15 +120,15 @@ test('commit: apply.json absent -> rule-decision sections omitted', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }]));
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }]));
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
   assert.doesNotMatch(body, /^applied:/m); assert.doesNotMatch(body, /^declined /m); assert.doesNotMatch(body, /^vetoed /m);
 });
 
 const decide = (d, rules) => {
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify(rules.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+  putIn(runFiles(d).drafts, JSON.stringify(rules.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
+  putIn(runFiles(d).apply, JSON.stringify({
     applied: rules.filter(([, o]) => o === 'approved').map(([target]) => ({ target, kind: 'rule', status: 'new' })),
     declined: rules.filter(([, o]) => o === 'declined').map(([target]) => ({ target, reason: 'user declined' })),
     vetoed: [],
@@ -151,7 +152,7 @@ test('commit D3: approved path outside rules/ or with .. halts, nothing committe
     decide(d, [[bad, 'approved']]);
     const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
     assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(r.stderr.includes(`bank: curate commit: approved path not allowed: ${bad}`), r.stderr);
-    assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(join(d, 'committed.txt')), false);
+    assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(runFiles(d).committed), false);
   }
 });
 
@@ -169,7 +170,7 @@ test('commit: approved skill path accepted; agent-skills and traversal refused',
     decide(d, [[bad, 'approved']]);
     const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
     assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(r.stderr.includes(`bank: curate commit: approved path not allowed: ${bad}`), r.stderr);
-    assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(join(d, 'committed.txt')), false);
+    assert.equal(g(b, 'rev-parse', 'HEAD'), head); assert.equal(existsSync(runFiles(d).committed), false);
   }
 });
 
@@ -177,8 +178,8 @@ const skillRun = (applied) => {
   const x = flow(); const { b, d } = x;
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, x.id).status, 0);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify(applied.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify({ applied: applied.map(([target, kind, status]) => ({ target, kind, status })), declined: [], vetoed: [] }));
+  putIn(runFiles(d).drafts, JSON.stringify(applied.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
+  putIn(runFiles(d).apply, JSON.stringify({ applied: applied.map(([target, kind, status]) => ({ target, kind, status })), declined: [], vetoed: [] }));
   for (const [t, k] of applied) put(b, t, k === 'skill' ? '---\nname: x\ndescription: d\nsource: s\ncreated: 2026-01-01\n---\nbody\n' : RULE, 0);
   const r = commitC(b, x.id); assert.equal(r.status, 0, r.stdout + r.stderr);
   return { b, subject: g(b, 'log', '-1', '--format=%s').trim(), body: g(b, 'log', '-1', '--format=%b') };
@@ -210,8 +211,8 @@ test('commit: rules only -> head unchanged, no skills count', () => {
 test('commit: drafter skip on a project skill target is a ledger row layer skill', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  const ids = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8')).map(x => x.id);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+  const ids = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8')).map(x => x.id);
+  putIn(runFiles(d).drafts, JSON.stringify([
     { target: 'skills/p/x/SKILL.md', skip: 'not-rule', reason: 'not a rule', decline_hint: 'h', claims: ids },
   ]));
   assert.equal(verify(b, id).status, 0);
@@ -229,12 +230,12 @@ test('commit: outcomes from apply.json', () => {
   const t1 = 'rules/p/written.md';
   const t2 = 'rules/p/moved.md';
   const t3 = 'rules/p/declined.md';
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+  putIn(runFiles(d).drafts, JSON.stringify([
     { target: t1, quote: 'quote 1', src: '2026-01-01-0100-a.md' },
     { target: t2, quote: 'quote 2', src: '2026-01-01-0200-b.md' },
     { target: t3, quote: 'quote 3', src: '2026-01-01-0300-c.md' },
   ]));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+  putIn(runFiles(d).apply, JSON.stringify({
     applied: [
       { target: t1, kind: 'rule', status: 'new' },
       { target: t2, kind: 'rule', status: 'updated' },
@@ -273,7 +274,7 @@ test('commit: missing apply.json exit 1 when a draft is non-skip', () => {
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
 
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+  putIn(runFiles(d).drafts, JSON.stringify([
     { target: 'rules/p/r1.md', quote: 'q1' },
   ]));
 
@@ -289,7 +290,7 @@ test('commit: staged run with no drafts requires apply', () => {
   const units = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   units.staged = true;
   writeFileSync(join(d, 'units.json'), JSON.stringify(units));
-  writeFileSync(join(d, 'drafts.json'), '[]');
+  putIn(runFiles(d).drafts, '[]');
   const r = commitC(b, id);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /missing apply\.json/);
@@ -299,8 +300,8 @@ test('commit: refuses an undecided draft after partial apply', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/r1.md', quote: 'q1' }]));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify({ applied: [], declined: [], vetoed: [] }));
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/r1.md', quote: 'q1' }]));
+  putIn(runFiles(d).apply, JSON.stringify({ applied: [], declined: [], vetoed: [] }));
   const r = commitC(b, id);
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stderr, /undecided draft/);
@@ -311,7 +312,7 @@ test('commit: no apply.json needed when all skipped', () => {
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
 
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+  putIn(runFiles(d).drafts, JSON.stringify([
     { target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] },
     { target: 'rules/p/r2.md', skip: 'user-ordered', reason: 'user ordered', claims: [] },
   ]));
@@ -323,16 +324,16 @@ test('commit: no apply.json needed when all skipped', () => {
 test('commit: vetoed new note absent from body lines and head knowledge count', () => {
   const { b, id, d, A } = flow();
   // a second fact claim so the vetoed note can hold its own claim id
-  const batch = JSON.parse(readFileSync(join(d, 'batch-1.json'), 'utf8'));
+  const batch = JSON.parse(readFileSync(runFiles(d).extractOut(1), 'utf8'));
   batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's' });
-  writeFileSync(join(d, 'batch-1.json'), JSON.stringify(batch));
+  putIn(runFiles(d).extractOut(1), JSON.stringify(batch));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  const ids = JSON.parse(readFileSync(join(d, 'claims-fact.json'), 'utf8')).map(x => x.id);
+  const ids = JSON.parse(readFileSync(runFiles(d).claimsFact, 'utf8')).map(x => x.id);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', { claims: [ids[0]] });
   put(b, 'knowledge/p/note-two.md', KN(), 0); rep(d, 'w2', { target: 'p/note-two', summary: 'adds note two', claims: [ids[1]] });
   assert.equal(verify(b, id).status, 0);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/sk.md', skip: 'no-evidence', reason: 'thin', claims: [] }]));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/sk.md', skip: 'no-evidence', reason: 'thin', claims: [] }]));
+  putIn(runFiles(d).apply, JSON.stringify({
     applied: [{ target: 'p/note-one', kind: 'note', status: 'new' }],
     declined: [],
     vetoed: [{ target: 'p/note-two', status: 'new' }],
@@ -364,10 +365,10 @@ test('commit: rule src derived from drafts.json claims', () => {
   assert.equal(verify(b, id).status, 0);
 
   const t1 = 'rules/p/derived.md';
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+  putIn(runFiles(d).drafts, JSON.stringify([
     { target: t1, summary: 'some summary', quote: 'quote 1', claims: [`${A}:14:1`, 'other.md:20:2'] },
   ]));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify({
+  putIn(runFiles(d).apply, JSON.stringify({
     applied: [{ target: t1, kind: 'rule', status: 'new' }],
     declined: [],
     vetoed: [],
@@ -402,8 +403,8 @@ test('commit: writer skip lands in curate/decisions.jsonl and in the commit', ()
 test('commit: drafter skip with no apply.json is recorded', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  const ids = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8')).map(x => x.id);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+  const ids = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8')).map(x => x.id);
+  putIn(runFiles(d).drafts, JSON.stringify([
     { target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', decline_hint: 'h', claims: ids },
   ]));
   assert.equal(verify(b, id).status, 0);
@@ -418,8 +419,8 @@ test('commit: drafter skip with no apply.json is recorded', () => {
 test('commit: drafter covered skip is recorded', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  const ids = JSON.parse(readFileSync(join(d, 'claims-lesson.json'), 'utf8')).map(x => x.id);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([
+  const ids = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8')).map(x => x.id);
+  putIn(runFiles(d).drafts, JSON.stringify([
     { target: 'rules/p/r1.md', skip: 'covered', reason: 'covered by rules/p/other.md', decline_hint: 'h', claims: ids },
   ]));
   assert.equal(verify(b, id).status, 0);
@@ -456,8 +457,8 @@ test('commit: non-skip drafts and written notes add no ledger lines', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/ok.md', src: '2026-01-01-0100-a.md' }]));
-  writeFileSync(join(d, 'apply.json'), JSON.stringify({ applied: [{ target: 'rules/p/ok.md', kind: 'rule', status: 'new' }], declined: [], vetoed: [] }));
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/ok.md', src: '2026-01-01-0100-a.md' }]));
+  putIn(runFiles(d).apply, JSON.stringify({ applied: [{ target: 'rules/p/ok.md', kind: 'rule', status: 'new' }], declined: [], vetoed: [] }));
   put(b, 'rules/p/ok.md', RULE, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(!existsSync(join(b, 'curate', 'decisions.jsonl')), 'no ledger file');
@@ -467,7 +468,7 @@ test('commit: an invalid skip decision exits 1 naming the ledger problem, nothin
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
-  writeFileSync(join(d, 'drafts.json'), JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence' }]));
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence' }]));
   const r = commitC(b, id);
   assert.equal(r.status, 1);
   assert.match(r.stderr, /bank: curate commit: ledger: decision rules\/p\/r1\.md: claims must be an array of non-empty strings/);

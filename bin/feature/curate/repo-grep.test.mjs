@@ -6,6 +6,8 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkbank, g, runT } from '../../testkit.mjs';
 import { extractKeywords } from './repo-grep.mjs';
+import { runFiles } from '../../entity/run.mjs';
+import { putIn } from '../../testkit.mjs';
 
 const RUN_ID = '20260101-120000-p';
 
@@ -37,11 +39,11 @@ test('curate-repo-grep: ungrepped when no repo path found', () => {
   const b = mkbank();
   const rDir = makeRun(b);
   const claims = [{ id: 'f1', line: 10, section: 'Facts', claim: 'User login with authService', scope: 'p', log: '2026-01-01-log.md' }];
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify(claims));
+  putIn(runFiles(rDir).claimsFact, JSON.stringify(claims));
 
   const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
   assert.equal(res.status, 0);
-  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  const out = JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'));
   assert.equal(out.length, 1);
   assert.equal(out[0].ungrepped, true);
   assert.equal(out[0].grep, undefined);
@@ -65,11 +67,11 @@ test('curate-repo-grep: greps claims with and without a file:line citation', () 
     { id: 'f1', line: 10, section: 'Facts', claim: 'Found bug in src/auth.js:42 authService logic', scope: 'p', log: '2026-01-01-log.md' },
     { id: 'f2', line: 11, section: 'Facts', claim: 'Uses authService component', scope: 'p', log: '2026-01-01-log.md' },
   ];
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify(claims));
+  putIn(runFiles(rDir).claimsFact, JSON.stringify(claims));
 
   const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
   assert.equal(res.status, 0);
-  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  const out = JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'));
   assert.equal(out.length, 2);
   // f1 cites file:line and is still grepped
   assert.ok(out[0].grep.hits.some(h => h.file === 'auth.js'));
@@ -90,13 +92,13 @@ test('curate-repo-grep: BANK_GREP_TIMEOUT_MS bounds the rg calls', () => {
   mkdirSync(pOverview, { recursive: true });
   writeFileSync(join(pOverview, 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
   const rDir = makeRun(b);
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+  putIn(runFiles(rDir).claimsFact, JSON.stringify([
     { id: 'f1', line: 10, section: 'Facts', claim: 'Uses authService component', scope: 'p', log: '2026-01-01-log.md' },
   ]));
   const fakeBin = tmp();
   writeFileSync(join(fakeBin, 'rg'), '#!/bin/sh\nsleep 1\necho "x.js:1:authService"\n', { mode: 0o755 });
   const runGrep = env => spawnSync('node', [SCRIPT, 'curate', 'grep', '--run', RUN_ID], { env, cwd: tmp(), encoding: 'utf8' });
-  const claim = () => JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0];
+  const claim = () => JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'))[0];
   const hits = () => claim().grep.hits;
   const env = { ...process.env, MEMORY_BANK: b, PATH: `${fakeBin}:${process.env.PATH}`, BANK_GREP_TIMEOUT_MS: '100' };
 
@@ -125,11 +127,11 @@ test('curate-repo-grep: 50+ matches marks generic: true', () => {
   const claims = [
     { id: 'f1', line: 10, section: 'Facts', claim: 'Check fooBarItem in file', scope: 'p', log: '2026-01-01-log.md' },
   ];
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify(claims));
+  putIn(runFiles(rDir).claimsFact, JSON.stringify(claims));
 
   const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
   assert.equal(res.status, 0);
-  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  const out = JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'));
   assert.equal(out[0].grep.generic, true);
   assert.equal(out[0].grep.count >= 50, true);
   assert.equal(out[0].grep.hits.length <= 5, true);
@@ -158,13 +160,13 @@ test('curate-repo-grep: generic decided per term, count from most distinctive te
   writeFileSync(join(pOverview, 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
 
   const rDir = makeRun(b);
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+  putIn(runFiles(rDir).claimsFact, JSON.stringify([
     { id: 'f1', line: 10, section: 'Facts', claim: 'fooBarItem with helperFunc', scope: 'p', log: '2026-01-01-log.md' },
   ]));
 
   const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
   assert.equal(res.status, 0);
-  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  const out = JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'));
   assert.equal(out[0].grep.generic, false, 'rarest term has 1 hit, not generic');
   assert.equal(out[0].grep.count, 1, 'count is the rarest term hit count, not summed');
 });
@@ -182,13 +184,13 @@ test('curate-repo-grep: repo path tolerates backticks and trailing punctuation',
   writeFileSync(join(pOverview, 'overview.md'), `---\nsummary: test\n---\n## Repo path\n\`${repo}\`.\n`);
 
   const rDir = makeRun(b);
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+  putIn(runFiles(rDir).claimsFact, JSON.stringify([
     { id: 'f1', line: 10, section: 'Facts', claim: 'tickHelper runs quickly', scope: 'p', log: '2026-01-01-log.md' },
   ]));
 
   const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
   assert.equal(res.status, 0);
-  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  const out = JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'));
   assert.ok(out[0].grep && out[0].grep.count >= 1, 'expected grep hits from backticked repo path with trailing period');
 });
 
@@ -205,13 +207,13 @@ test('curate-repo-grep: git log --grep commits become hits with shape {file: sha
   writeFileSync(join(pOverview, 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
 
   const rDir = makeRun(b);
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+  putIn(runFiles(rDir).claimsFact, JSON.stringify([
     { id: 'f1', line: 10, section: 'Facts', claim: 'gitHelper added recently', scope: 'p', log: '2026-01-01-log.md' },
   ]));
 
   const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
   assert.equal(res.status, 0);
-  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  const out = JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'));
   assert.ok(
     out[0].grep.hits.some(h => h.line === 0 && /^[0-9a-f]{7,40}$/.test(h.file) && h.text.includes('gitHelper')),
     'expected a git log hit {file: sha, line: 0, text: subject}'
@@ -243,9 +245,9 @@ test('curate-repo-grep: each claim uses its scope repo, unknown scope has no evi
     writeFileSync(join(b, 'knowledge', scope, 'overview.md'), `## Repo path\n${repo}\n`);
   }
   const dir = makeRun(b);
-  writeFileSync(join(dir, 'claims-fact.json'), JSON.stringify(['p', 'beta', 'unknown'].map(scope => ({ scope, log: 'x.md', claim: 'QuasarWidget' }))));
+  putIn(runFiles(dir).claimsFact, JSON.stringify(['p', 'beta', 'unknown'].map(scope => ({ scope, log: 'x.md', claim: 'QuasarWidget' }))));
   assert.equal(runT(b, 'curate', 'grep', '--run', RUN_ID).status, 0);
-  const claims = JSON.parse(readFileSync(join(dir, 'claims-fact-grepped.json'), 'utf8'));
+  const claims = JSON.parse(readFileSync(runFiles(dir).claimsGrepped, 'utf8'));
   assert.deepEqual(claims[0].grep.hits.map(h => h.file), ['alpha.txt']);
   assert.deepEqual(claims[1].grep.hits.map(h => h.file), ['beta.txt']);
   assert.equal(claims[2].ungrepped, true);
@@ -265,9 +267,9 @@ function repoBank(file, text) {
   return { b, repo, rDir };
 }
 const grepOut = (b, rDir, claim) => {
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([{ id: 'f1', line: 10, section: 'Facts', claim, scope: 'p', log: '2026-01-01-log.md' }]));
+  putIn(runFiles(rDir).claimsFact, JSON.stringify([{ id: 'f1', line: 10, section: 'Facts', claim, scope: 'p', log: '2026-01-01-log.md' }]));
   assert.equal(runT(b, 'curate', 'grep', '--run', RUN_ID).status, 0);
-  return JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0];
+  return JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'))[0];
 };
 
 test('curate-repo-grep: a keyword starting with - is searched as a literal string', () => {
@@ -280,10 +282,10 @@ test('curate-repo-grep: an rg error reads as ungrepped, not zero hits', () => {
   const { b, rDir } = repoBank('auth.js', 'export const authService = 1;\n');
   const fakeBin = tmp();
   writeFileSync(join(fakeBin, 'rg'), '#!/bin/sh\n[ "$1" = "--version" ] && echo rg-fake && exit 0\nexit 2\n', { mode: 0o755 });
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([{ id: 'f1', line: 10, section: 'Facts', claim: 'Uses authService component', scope: 'p', log: '2026-01-01-log.md' }]));
+  putIn(runFiles(rDir).claimsFact, JSON.stringify([{ id: 'f1', line: 10, section: 'Facts', claim: 'Uses authService component', scope: 'p', log: '2026-01-01-log.md' }]));
   const env = { ...process.env, MEMORY_BANK: b, PATH: `${fakeBin}:${process.env.PATH}` };
   assert.equal(spawnSync('node', [SCRIPT, 'curate', 'grep', '--run', RUN_ID], { env, cwd: tmp(), encoding: 'utf8' }).status, 0);
-  const c = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0];
+  const c = JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'))[0];
   assert.equal(c.ungrepped, true, JSON.stringify(c));
   assert.equal(c.grep, undefined);
 });
@@ -299,11 +301,11 @@ test('curate-repo-grep: a project overview without ## Repo path is a gap; stub c
   mkdirSync(join(b, 'work', 'p', 'log'), { recursive: true });
   writeFileSync(join(b, 'work', 'p', 'log', stubName), `# Log stub\ncwd: ${repo}\nsession: cls1234\n`);
   const rDir = makeRun(b);
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+  putIn(runFiles(rDir).claimsFact, JSON.stringify([
     { id: 'f1', line: 10, section: 'Facts', claim: 'helperFunc runs quickly', scope: 'p', log: stubName },
   ]));
   assert.equal(runT(b, 'curate', 'grep', '--run', RUN_ID).status, 0);
-  const c = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0];
+  const c = JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'))[0];
   assert.equal(c.ungrepped, true, JSON.stringify(c));
   assert.equal(c.gap, 'no-repo-path');
   assert.equal(c.grep, undefined);
@@ -313,11 +315,11 @@ test('curate-repo-grep: global claims are never grepped, even when knowledge/glo
   const { b, repo, rDir } = repoBank('util.js', 'export function helperFunc() {}\n');
   mkdirSync(join(b, 'knowledge', 'global'), { recursive: true });
   writeFileSync(join(b, 'knowledge', 'global', 'overview.md'), `## Repo path\n${repo}\n`);
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+  putIn(runFiles(rDir).claimsFact, JSON.stringify([
     { id: 'f1', line: 10, section: 'Facts', claim: 'helperFunc runs quickly', scope: 'global', log: 'x.md' },
   ]));
   assert.equal(runT(b, 'curate', 'grep', '--run', RUN_ID).status, 0);
-  const c = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'))[0];
+  const c = JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'))[0];
   assert.equal(c.ungrepped, true);
   assert.equal(c.gap, undefined);
   assert.equal(c.grep, undefined);
@@ -335,14 +337,14 @@ test('curate-repo-grep: a non-git repo path is not scanned (overview and stub cw
   writeFileSync(join(b, 'work', 'q', 'log', stubName), `# Log stub\nsession: plain123\ncwd: ${dir}\n`);
 
   const rDir = makeRun(b, RUN_ID, 'q');
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify([
+  putIn(runFiles(rDir).claimsFact, JSON.stringify([
     { id: 'f1', line: 1, section: 'Facts', claim: 'plainHelper runs quickly', scope: 'p', log: '2026-01-01-log.md' },
     { id: 'f2', line: 2, section: 'Facts', claim: 'plainHelper runs quickly', scope: 'q', log: stubName },
   ]));
 
   const res = runT(b, 'curate', 'grep', '--run', RUN_ID);
   assert.equal(res.status, 0);
-  const out = JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  const out = JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'));
   assert.deepEqual(out.map(c => [c.id, c.ungrepped, c.grep]), [['f1', true, undefined], ['f2', true, undefined]]);
 });
 
@@ -356,10 +358,10 @@ function grepRepo(files, claims, env = {}) {
   mkdirSync(join(b, 'knowledge', 'p'), { recursive: true });
   writeFileSync(join(b, 'knowledge', 'p', 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
   const rDir = makeRun(b);
-  writeFileSync(join(rDir, 'claims-fact.json'), JSON.stringify(claims.map((claim, i) => ({ id: `f${i}`, line: i, section: 'Facts', claim, scope: 'p', log: 'l.md' }))));
+  putIn(runFiles(rDir).claimsFact, JSON.stringify(claims.map((claim, i) => ({ id: `f${i}`, line: i, section: 'Facts', claim, scope: 'p', log: 'l.md' }))));
   const res = spawnSync('node', [SCRIPT, 'curate', 'grep', '--run', RUN_ID], { env: { ...process.env, MEMORY_BANK: b, ...env }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(res.status, 0, res.stderr);
-  return JSON.parse(readFileSync(join(rDir, 'claims-fact-grepped.json'), 'utf8'));
+  return JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'));
 }
 
 test('curate-repo-grep: a keyword with over 1 MB of rg output is still grepped', () => {

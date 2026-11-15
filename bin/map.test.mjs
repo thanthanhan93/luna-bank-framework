@@ -910,3 +910,12 @@ test('checkAdapterDefaults: adapter defaults on synthetic input', () => {
   assert.deepEqual(run('const a = 50000;\nconst b = 15000;\n'), []);
 });
 
+
+// One owner per path: every file name in a curate run dir lives in runFiles (bin/entity/run.mjs).
+export const RUN_DIR_JOIN = /\bjoin\(\s*(?:R\??\.dir|runDir|rdir|S\.runDir|dir|d)\s*,\s*['`](?!\.\.')/;
+test('curate modules take run-dir file names from runFiles, never join(<run dir>, <literal>)', () => {
+  const files = tracked.filter(f => /^bin\/feature\/curate\/[^/]+\.mjs$/.test(f) && !f.endsWith('.test.mjs'));
+  assert.ok(files.length > 5);
+  const bad = files.flatMap(f => readFileSync(resolve(root, f), 'utf8').split('\n').map((l, i) => RUN_DIR_JOIN.test(l) ? `${f}:${i + 1}: ${l.trim()}` : null).filter(Boolean));
+  assert.deepEqual(bad, []);
+});

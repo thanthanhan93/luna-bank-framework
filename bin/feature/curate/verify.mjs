@@ -1,6 +1,7 @@
 // curate verify: check writer reports, staged rule and skill draft files, and claim id invariants, per role. Result {writer, drafter, warnings}: the error lines of each role (a non-empty list gets that role's retry) and lines for summary.txt only (summary over 80 chars, false receipt, staged file missing).
-import { existsSync, statSync, writeFileSync, readFileSync } from 'node:fs';
-import { join, isAbsolute, normalize, relative, resolve } from 'node:path';
+import { runFiles } from '../../entity/run.mjs';
+import { existsSync, mkdirSync, statSync, writeFileSync, readFileSync } from 'node:fs';
+import { dirname, join, isAbsolute, normalize, relative, resolve } from 'node:path';
 import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs';
 import { ruleProblems } from '../../entity/rule.mjs';
 import { archivedLog } from '../../entity/log.mjs';
@@ -83,7 +84,7 @@ function skillDraftProblems(R, d) {
   else if (!canQuoteDesc(desc)) problem('description has a double quote or backslash');
   summaryProblem(d, problem, m => warnings.push(`warn: skill draft ${d.target}: ${m}`));
   if (d.from !== undefined) problem('from not allowed');
-  const staged = join(R.dir, d.target);
+  const staged = runFiles(R.dir).draftFile(d.target);
   const existing = join(BANK, d.target);
   if (existsSync(staged) && FM_RE.test(readFileSync(staged, 'utf8'))) problem('staged body has frontmatter');
   if (existsSync(staged) && existsSync(existing)) {
@@ -106,13 +107,13 @@ export function verify(R, ctx) {
   const warns = [];
 
   // Input fact claims source: claims-fact-grepped.json (Task 14) else claims-fact.json (Task 13)
-  const greppedFile = join(R.dir, 'claims-fact-grepped.json');
-  const factFile = join(R.dir, 'claims-fact.json');
+  const greppedFile = runFiles(R.dir).claimsGrepped;
+  const factFile = runFiles(R.dir).claimsFact;
   const inputClaimsFile = existsSync(greppedFile) ? greppedFile : factFile;
   const inputClaims = existsSync(inputClaimsFile) ? readJson(inputClaimsFile) : [];
   const expectedClaimIds = new Set(inputClaims.map(c => c.id));
   const factScopes = new Map(inputClaims.map(c => [c.id, c.scope]));
-  const dropsFile = join(R.dir, 'drops.json');
+  const dropsFile = runFiles(R.dir).drops;
   const drops = existsSync(dropsFile) ? readJson(dropsFile) : [];
   for (const x of drops) {
     if (typeof x?.reason === 'string' && x.reason.startsWith('unknown-project:')) warns.push(`warn: dropped ${x.reason} ${x.id}: ${x.claim}`);
@@ -157,7 +158,7 @@ export function verify(R, ctx) {
   }
 
   // Staged run: writer notes live under <run>/stage/knowledge/<target>.md; else in the bank.
-  const noteRoot = R.staged ? join(R.dir, 'stage') : BANK;
+  const noteRoot = R.staged ? runFiles(R.dir).stage : BANK;
   const mt = rel => {
     try {
       return statSync(join(noteRoot, rel)).mtimeMs;
@@ -205,8 +206,8 @@ export function verify(R, ctx) {
     }
   }
 
-  const dff = join(R.dir, 'drafts.json');
-  const dlf = join(R.dir, 'claims-lesson.json');
+  const dff = runFiles(R.dir).drafts;
+  const dlf = runFiles(R.dir).claimsLesson;
   if (existsSync(dff) || existsSync(dlf)) {
     const lessonClaims = existsSync(dlf) ? readJson(dlf) : [];
     const lessonClaimIds = new Set(lessonClaims.map(x => x?.id).filter(Boolean));
@@ -267,7 +268,7 @@ export function verify(R, ctx) {
               drafter.push(`draft ${d.target}: skip ${d.skip} needs reason`);
             }
           } else {
-            if (!existsSync(join(R.dir, d.target))) {
+            if (!existsSync(runFiles(R.dir).draftFile(d.target))) {
               warns.push(`warn: ${layer === LAYER.skill ? 'skill draft' : 'draft'} ${d.target}: staged file missing`);
             }
             if (typeof d.quote !== 'string' || !d.quote.trim()) {
@@ -324,7 +325,7 @@ export function verify(R, ctx) {
             }
             if (layer === LAYER.rule) {
               summaryProblem(d, m => drafter.push(`draft ${d.target}: ${m}`), m => warns.push(`warn: draft ${d.target}: ${m}`));
-              const staged = join(R.dir, d.target);
+              const staged = runFiles(R.dir).draftFile(d.target);
               if (existsSync(staged)) {
                 const raw = readFileSync(staged, 'utf8');
                 const dest = join(BANK, d.target);
@@ -372,7 +373,8 @@ export function verify(R, ctx) {
   }
 
   const sum = summaryLines(reports);
-  writeFileSync(join(R.dir, 'summary.txt'), [...sum, ...warns].map(l => l + '\n').join(''));
+  mkdirSync(dirname(runFiles(R.dir).summary), { recursive: true });
+  writeFileSync(runFiles(R.dir).summary, [...sum, ...warns].map(l => l + '\n').join(''));
   if (sum.length) console.log(sum.join('\n'));
   else console.log('(no knowledge changes)');
   console.log(`verified ${reports.length} reports`);

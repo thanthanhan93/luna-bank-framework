@@ -6,16 +6,18 @@ import { tmp, prepBank, runT, runId, runDir } from '../../testkit.mjs';
 import { repair, cleanJson } from './repair.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 import { today } from '../../infra/time.mjs';
+import { runFiles } from '../../entity/run.mjs';
+import { putIn } from '../../testkit.mjs';
 
 const run = (manifest, notes, drafts) => {
   const dir = tmp();
-  mkdirSync(join(dir, 'writer'), { recursive: true });
-  if (manifest) writeFileSync(join(dir, 'writer', 'manifest.json'), typeof manifest === 'string' ? manifest : JSON.stringify(manifest));
-  for (const n of notes) { mkdirSync(join(dir, 'stage/knowledge/global'), { recursive: true }); writeFileSync(join(dir, `stage/knowledge/${n}.md`), 'x'); }
-  if (drafts) writeFileSync(join(dir, 'drafts.json'), JSON.stringify(drafts));
+  mkdirSync(runFiles(dir).dir + '/write', { recursive: true });
+  if (manifest) putIn(runFiles(dir).manifest, typeof manifest === 'string' ? manifest : JSON.stringify(manifest));
+  for (const n of notes) { mkdirSync(join(runFiles(dir).stage, 'knowledge/global'), { recursive: true }); writeFileSync(join(runFiles(dir).stage, `knowledge/${n}.md`), 'x'); }
+  if (drafts) putIn(runFiles(dir).drafts, JSON.stringify(drafts));
   return { dir, staged: true };
 };
-const has = (R, n) => existsSync(join(R.dir, `stage/knowledge/${n}.md`));
+const has = (R, n) => existsSync(join(runFiles(R.dir).stage, `knowledge/${n}.md`));
 const quiet = fn => { const l = console.log, out = []; console.log = m => out.push(m); try { fn(); } finally { console.log = l; } return out; };
 
 test('repair: orphan and skip-entry staged notes go, written notes stay', () => {
@@ -51,7 +53,7 @@ test('repair: repeated draft targets merge into one entry: claims union, first n
   const R = run([], [], d);
   const out = quiet(() => repair(R));
   assert.deepEqual(out.sort(), ['repaired: merged repeated draft target t', 'repaired: merged repeated draft target u', 'repaired: merged repeated draft target v']);
-  const got = JSON.parse(readFileSync(join(R.dir, 'drafts.json'), 'utf8'));
+  const got = JSON.parse(readFileSync(runFiles(R.dir).drafts, 'utf8'));
   assert.deepEqual(got.map(x => x.target), ['t', 'u', 'v']);
   assert.deepEqual(got[0], { target: 't', claims: ['1', '2'], quote: 'q1', summary: 's1' });
   assert.deepEqual(got[1].claims, ['9', '8']);
@@ -65,7 +67,7 @@ test('repair: a claim id repeated inside one manifest entry is listed once; entr
   ];
   const R = run(m, ['global/a']);
   const out = quiet(() => assert.equal(repair(R), 0));
-  const got = JSON.parse(readFileSync(join(R.dir, 'writer', 'manifest.json'), 'utf8'));
+  const got = JSON.parse(readFileSync(runFiles(R.dir).manifest, 'utf8'));
   assert.deepEqual(got.map(x => x.claims), [['x:1:1', 'x:2:1'], ['x:3:1']]);
   assert.deepEqual(got.map(x => x.target), ['global/a', 'global/b']);
   assert.ok(out.includes('repaired: removed repeated claim id x:1:1 in writer entry global/a'), out.join('|'));
@@ -73,29 +75,29 @@ test('repair: a claim id repeated inside one manifest entry is listed once; entr
 
 test('repair: a manifest with no repeated claim id is left byte-identical', () => {
   const R = run([{ target: 'global/a', status: 'new', claims: ['x:1:1'], summary: 's' }], ['global/a']);
-  const before = readFileSync(join(R.dir, 'writer', 'manifest.json'), 'utf8');
+  const before = readFileSync(runFiles(R.dir).manifest, 'utf8');
   quiet(() => repair(R));
-  assert.equal(readFileSync(join(R.dir, 'writer', 'manifest.json'), 'utf8'), before);
+  assert.equal(readFileSync(runFiles(R.dir).manifest, 'utf8'), before);
 });
 
 test('repair: distinct draft targets leave drafts.json byte-identical', () => {
   const R = run([], [], [{ target: 'a', claims: ['1'] }, { target: 'b', claims: ['2'] }]);
-  const before = readFileSync(join(R.dir, 'drafts.json'), 'utf8');
+  const before = readFileSync(runFiles(R.dir).drafts, 'utf8');
   assert.deepEqual(quiet(() => repair(R)), []);
-  assert.equal(readFileSync(join(R.dir, 'drafts.json'), 'utf8'), before);
+  assert.equal(readFileSync(runFiles(R.dir).drafts, 'utf8'), before);
 });
 
 test('repair: bank curate repair --run <id> runs through the CLI and removes an orphan staged note', () => {
   const b = prepBank();
   const id = runId(runT(b, 'curate', 'prep', '--project', 'p', '--stage').stdout), d = runDir(b, 'p');
-  mkdirSync(join(d, 'writer'), { recursive: true });
-  writeFileSync(join(d, 'writer', 'manifest.json'), '[]');
-  mkdirSync(join(d, 'stage/knowledge/p'), { recursive: true });
-  writeFileSync(join(d, 'stage/knowledge/p/orphan.md'), 'x');
+  mkdirSync(runFiles(d).dir + '/write', { recursive: true });
+  putIn(runFiles(d).manifest, '[]');
+  mkdirSync(join(runFiles(d).stage, 'knowledge/p'), { recursive: true });
+  writeFileSync(join(runFiles(d).stage, 'knowledge/p/orphan.md'), 'x');
   const r = runT(b, 'curate', 'repair', '--run', id);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /repaired: removed orphan staged note knowledge\/p\/orphan\.md/);
-  assert.ok(!existsSync(join(d, 'stage/knowledge/p/orphan.md')));
+  assert.ok(!existsSync(join(runFiles(d).stage, 'knowledge/p/orphan.md')));
 });
 
 test('cleanJson: strips a code fence or trailing prose around one JSON value; gives up on a second value', () => {
@@ -113,10 +115,10 @@ test('cleanJson: strips a code fence or trailing prose around one JSON value; gi
 
 test('repair: a written staged note missing created: gets the run date; one that has it is left alone', () => {
   const R = run([{ target: 'global/a', status: 'new', claims: ['1'] }, { target: 'global/b', status: 'new', claims: ['2'] }], []);
-  mkdirSync(join(R.dir, 'stage/knowledge/global'), { recursive: true });
-  writeFileSync(join(R.dir, 'stage/knowledge/global/a.md'), '---\nsource: x\nsummary: s\n---\nbody\n');
-  writeFileSync(join(R.dir, 'stage/knowledge/global/b.md'), '---\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
+  mkdirSync(join(runFiles(R.dir).stage, 'knowledge/global'), { recursive: true });
+  writeFileSync(join(runFiles(R.dir).stage, 'knowledge/global/a.md'), '---\nsource: x\nsummary: s\n---\nbody\n');
+  writeFileSync(join(runFiles(R.dir).stage, 'knowledge/global/b.md'), '---\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
   assert.deepEqual(quiet(() => repair(R)), ['repaired: added created: to staged note knowledge/global/a.md']);
-  assert.equal(parse(readFileSync(join(R.dir, 'stage/knowledge/global/a.md'), 'utf8')).fm.created, today());
-  assert.equal(parse(readFileSync(join(R.dir, 'stage/knowledge/global/b.md'), 'utf8')).fm.created, '2026-01-01');
+  assert.equal(parse(readFileSync(join(runFiles(R.dir).stage, 'knowledge/global/a.md'), 'utf8')).fm.created, today());
+  assert.equal(parse(readFileSync(join(runFiles(R.dir).stage, 'knowledge/global/b.md'), 'utf8')).fm.created, '2026-01-01');
 });

@@ -1,5 +1,6 @@
 // Pre-step for curate funnel: grep claims against repository code.
 // Spec: docs/proposals/2026-10-24-curate-role-split.md / Task 14.
+import { runFiles } from '../../entity/run.mjs';
 import { existsSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -220,7 +221,7 @@ async function runRipgrep(repoPath, keywords) {
 
 // Main repoGrep function
 export async function repoGrep(R) {
-  const claimsPath = join(R.dir, 'claims-fact.json');
+  const claimsPath = runFiles(R.dir).claimsFact;
   if (!existsSync(claimsPath)) {
     throw new Error(`claims-fact.json missing in ${R.dir}`);
   }
@@ -275,6 +276,6 @@ export async function repoGrep(R) {
     });
   }
 
-  writeJson(join(R.dir, 'claims-fact-grepped.json'), out);
+  writeJson(runFiles(R.dir).claimsGrepped, out);
   return 0;
 }
