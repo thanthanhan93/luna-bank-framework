@@ -58,10 +58,13 @@
   - Other rejected return paths and reasons: `2026-11-06-orca-dispatch.md:150-151,154`.
 - **Auto is an arg of orchestrate, not a second skill:** one loop runs attended or unattended (merge report `:6,13`; `agent-skills/orchestration/orchestrate/SKILL.md:15`).
   - Rejected: a permanent `/auto-mode` alias: keeps a second trigger surface (merge report `:20`); `$ARGUMENTS`: opencode lacks it for skills (`:21`); reverting to two skills over the lost frontmatter block: behavioural guards cover it (`:22`).
+- **Orchestrate runs only when typed; pstack `poteto-mode` owns self-started change work** (`docs/proposals/2026-11-15-pstack-bank-bridge.md`; `agent-skills/orchestration/orchestrate/SKILL.md:4`).
+  - Rejected options and reasons: the proposal's Options weighed and Rejected sections (fork pstack, port pstack into `agent-skills/`, a `WorktreeCreate` hook).
 - **Auto mode overrides ask-and-wait text with one injected block, not per-text exceptions** (`2026-11-08-auto-mode-override-block.md:16-20`).
   - Rejected: per-text exceptions: 11 open texts and every author must remember (decision record `docs/reports/2026-11-08-auto-mode-override-mechanism-report.md:95`); a prompt-submit reminder alone: it does not fire mid-run (`:96`); a Stop gate now: Claude-only, needs a classifier with false positives (`:97-98`).
 
 ## Superseded
+- Self-started orchestrate runs (merge report decision 2 accepted losing `disable-model-invocation`): replaced by typed-only orchestrate (`docs/proposals/2026-11-15-pstack-bank-bridge.md` "Reverses").
 - The pre-edit block of `2026-10-24-orchestrate-briefs.md:15`: replaced by the one-line blocker rule (`2026-10-25-orchestrate-one-item.md:5,25`).
 - "Merged into the integration branch" (`2026-10-24-orchestrate-briefs.md:17`): the item worktree is the integration (`2026-10-25-orchestrate-one-item.md:22`).
 - "Main commits, subagents never" (`2026-10-25-orchestrate-one-item.md:24`): implementers commit their own call and main merges (`SKILL.md:142`, `agents/implementer.md:31`).

@@ -166,10 +166,7 @@ if (existsSync(oc)) {
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
   for (const f of ['reviewer.md', 'thinker.md', 'implementer.md', 'researcher.md']) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
-  link(join(oc, 'commands', 'handoff.md'), join(skills.get('handoff'), 'SKILL.md'));
-  link(join(oc, 'commands', 'log.md'), join(skills.get('log'), 'SKILL.md'));
-  link(join(oc, 'commands', 'overview.md'), join(skills.get('overview'), 'SKILL.md'));
-  link(join(oc, 'commands', 'shot.md'), join(skills.get('shot'), 'SKILL.md'));
+  for (const n of ['handoff', 'log', 'overview', 'shot', 'orchestrate']) link(join(oc, 'commands', `${n}.md`), join(skills.get(n), 'SKILL.md'));
 }
 // 8 pi (user level only: gated on ~/.pi, ADR 0038)
 if (existsSync(join(HOME, '.pi'))) {

@@ -52,6 +52,13 @@ test('shared agents linked into opencode only (claude gets them from the plugin)
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*(implementer|researcher)/m);
 });
 
+test('every typed-only framework skill gets an opencode command, since opencode drops its /name', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const typedOnly = ['orchestrate', 'handoff', 'log', 'overview', 'shot'];
+  for (const n of typedOnly) assert.ok(existsSync(join(home, '.config/opencode/commands', `${n}.md`)), `opencode command ${n}`);
+});
+
 test('overview skill linked into claude and opencode command, rerun ok', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/user-invoked/overview');
