@@ -270,12 +270,8 @@ function parseYes(v, max) {
   return new Set(nums.filter(n => n >= 1));
 }
 
-function applyChosen(R, ctx) {
-  const { o } = ctx;
-  reviewDrops(R, ctx);
-  const draftsFile = F(R).drafts;
-  // a staged run with no drafts.json (noise-only) still promotes notes and writes apply.json
-  if (!existsSync(draftsFile) && !R.staged) return 0;
+// The drafts that need a decision; {code} when a target lies outside rules/ and skills/<scope>/<name>/SKILL.md.
+function loadDrafts(R, draftsFile) {
   const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   const nonSkip = drafts.filter(d => !d.skip);
   for (const d of nonSkip) {
@@ -283,73 +279,81 @@ function applyChosen(R, ctx) {
       console.error(
         `bank: curate apply: target path outside rules/ or skills/<scope>/<name>/SKILL.md: ${d.target}`,
       );
-      return 1;
+      return { code: 1 };
     }
   }
-  // Task 18: --decline-reasons is one JSON object {"<n>": "<reason>"}, <n> = the draft's
-  // 1-based number from apply --show. Malformed input is a usage error.
-  let userReasons = null;
-  if (o['decline-reasons'] !== undefined) {
-    try {
-      userReasons = JSON.parse(String(o['decline-reasons']));
-      if (!userReasons || typeof userReasons !== 'object' || Array.isArray(userReasons)) {
-        throw new Error('not an object');
-      }
-    } catch {
-      console.error('bank: curate apply: --decline-reasons must be a JSON object {"<n>": "<reason>"}');
-      return 2;
+  return { nonSkip };
+}
+
+// Task 18: --decline-reasons is one JSON object {"<n>": "<reason>"}, <n> = the draft's
+// 1-based number from apply --show. Malformed input is a usage error.
+function parseDeclineReasons(o) {
+  if (o['decline-reasons'] === undefined) return { userReasons: null };
+  try {
+    const userReasons = JSON.parse(String(o['decline-reasons']));
+    if (!userReasons || typeof userReasons !== 'object' || Array.isArray(userReasons)) {
+      throw new Error('not an object');
     }
+    return { userReasons };
+  } catch {
+    console.error('bank: curate apply: --decline-reasons must be a JSON object {"<n>": "<reason>"}');
+    return { code: 2 };
   }
-  // Task 18: note veto. The writer already wrote the notes into knowledge/; a veto undoes
-  // that: new -> rm, updated -> restore from R.startCommit.
-  const manifestFile = F(R).manifest;
-  const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
-  // Validate everything that can fail before any write, delete or veto: a failed call
-  // changes nothing and a retry with corrected flags works.
+}
+
+// Task 18: note veto. The writer already wrote the notes into knowledge/; a veto undoes
+// that: new -> rm, updated -> restore from R.startCommit. Returns the manifest entries to veto
+// after the checks that can refuse; {code} on a refusal.
+function checkVetoes(R, ctx, o, manifest) {
   const found = [];
-  if (o['veto-notes'] !== undefined) {
-    if (o['veto-notes'] === true) {
-      console.error('bank: curate apply: --veto-notes needs a comma-separated list of note targets');
-      return 2;
+  if (o['veto-notes'] === undefined) return { found };
+  if (o['veto-notes'] === true) {
+    console.error('bank: curate apply: --veto-notes needs a comma-separated list of note targets');
+    return { code: 2 };
+  }
+  const byTarget = new Map(
+    (Array.isArray(manifest) ? manifest : []).filter(e => e && e.target).map(e => [e.target, e]),
+  );
+  for (const t of String(o['veto-notes']).split(',').map(s => s.trim()).filter(Boolean)) {
+    const e = byTarget.get(t);
+    if (!e || (e.status !== 'new' && e.status !== 'updated')) {
+      console.error(`bank: curate apply: --veto-notes: no vetoable note "${t}" in writer manifest`);
+      return { code: 1 };
     }
-    const byTarget = new Map(
-      (Array.isArray(manifest) ? manifest : []).filter(e => e && e.target).map(e => [e.target, e]),
-    );
-    for (const t of String(o['veto-notes']).split(',').map(s => s.trim()).filter(Boolean)) {
-      const e = byTarget.get(t);
-      if (!e || (e.status !== 'new' && e.status !== 'updated')) {
-        console.error(`bank: curate apply: --veto-notes: no vetoable note "${t}" in writer manifest`);
-        return 1;
-      }
-      found.push(e);
-    }
-    for (const e of found) {
-      if (R.staged || e.status !== 'updated') continue;
-      const rel = join('knowledge', `${e.target}.md`);
-      // refuse when the note changed after run start for another reason
-      if (ctx.git('log', '--oneline', `${R.startCommit}..HEAD`, '--', rel).trim()) {
-        console.error(`bank: curate apply: veto refused: ${rel} changed after run start`);
-        return 1;
-      }
+    found.push(e);
+  }
+  for (const e of found) {
+    if (R.staged || e.status !== 'updated') continue;
+    const rel = join('knowledge', `${e.target}.md`);
+    // refuse when the note changed after run start for another reason
+    if (ctx.git('log', '--oneline', `${R.startCommit}..HEAD`, '--', rel).trim()) {
+      console.error(`bank: curate apply: veto refused: ${rel} changed after run start`);
+      return { code: 1 };
     }
   }
-  // --yes absent (veto only): drafts stay undecided for a later call.
-  let chosen = null;
-  if (o.yes !== undefined) {
-    chosen = parseYes(o.yes, nonSkip.length);
-    if (!chosen) {
-      console.error(`bank: curate apply: --yes needs draft numbers 1..${nonSkip.length} (comma-separated) or none\n${USAGE}`);
-      return 2;
-    }
-    // numbers are the ones --show printed: refuse when the list changed under them
-    const shown = existsSync(shownFile(R)) ? readJson(shownFile(R)).targets : null;
-    if (shown && JSON.stringify(shown) !== JSON.stringify(nonSkip.map(d => d.target))) {
-      console.error('bank: curate apply: drafts changed since --show; rerun --show');
-      return 1;
-    }
+  return { found };
+}
+
+// --yes absent (veto only): chosen is null and the drafts stay undecided for a later call.
+function checkYes(R, o, nonSkip) {
+  if (o.yes === undefined) return { chosen: null };
+  const chosen = parseYes(o.yes, nonSkip.length);
+  if (!chosen) {
+    console.error(`bank: curate apply: --yes needs draft numbers 1..${nonSkip.length} (comma-separated) or none\n${USAGE}`);
+    return { code: 2 };
   }
-  const now = today();
-  const lg = lessonGroups(R);
+  // numbers are the ones --show printed: refuse when the list changed under them
+  const shown = existsSync(shownFile(R)) ? readJson(shownFile(R)).targets : null;
+  if (shown && JSON.stringify(shown) !== JSON.stringify(nonSkip.map(d => d.target))) {
+    console.error('bank: curate apply: drafts changed since --show; rerun --show');
+    return { code: 1 };
+  }
+  return { chosen };
+}
+
+// One {d, accept, reason} per draft: chosen drafts are accepted after their from and staged file check,
+// the rest are declined and each needs a reason. {code} when a check refuses.
+function buildPlan(R, nonSkip, chosen, userReasons) {
   const own = ownTargets(R);
   const plan = [];
   const noReason = [];
@@ -363,11 +367,11 @@ function applyChosen(R, ctx) {
         const fp = d.from === undefined ? null : fromProblem(BANK, d.from, d.target);
         if (fp) {
           console.error(`bank: curate apply: draft ${d.target}: ${fp}`);
-          return 1;
+          return { code: 1 };
         }
         if (!existsSync(F(R).draftFile(d.target))) {
           console.error(`bank: curate apply: draft ${d.target}: staged file missing`);
-          return 1;
+          return { code: 1 };
         }
         plan.push({ d, accept: true });
       } else {
@@ -381,10 +385,13 @@ function applyChosen(R, ctx) {
     console.error(
       `bank: curate apply: declined without a reason (pass --decline-reasons): ${noReason.join(', ')}`,
     );
-    return 1;
+    return { code: 1 };
   }
-  const writes = plan.filter(p => p.accept).map(({ d }) => draftWrite(R, ctx, d, now));
-  // From here on nothing validates; effects only.
+  return { plan };
+}
+
+// Undoes the writer's notes: staged discards the staged file, new is removed, updated is restored from R.startCommit.
+function applyVetoes(R, ctx, found) {
   const vetoed = [];
   for (const e of found) {
     const rel = join('knowledge', `${e.target}.md`);
@@ -394,20 +401,27 @@ function applyChosen(R, ctx) {
     else ctx.git('checkout', R.startCommit, '--', rel); // non-zero exit throws -> exit 1
     vetoed.push({ target: e.target, status: e.status });
   }
-  // Journal every write by content hash before the first one: a crash or a refused write
-  // leaves landed targets recognisable as this run's output (recoverApply), never as changed.
-  if (writes.length) {
-    writeReceipt(pendingFile(R), { entries: writes.map(({ content, ...e }) => e) });
-    try {
-      for (const w of writes) {
-        try { (w.status === 'new' ? publishNew : replaceFile)(join(BANK, w.target), w.content, tmpDir(R)); }
-        catch (e) {
-          if (e.code === 'EEXIST') throw new Error(`draft ${w.target}: target created by another writer after the check; rerun --show`);
-          throw e;
-        }
+  return vetoed;
+}
+
+// Journal every write by content hash before the first one: a crash or a refused write
+// leaves landed targets recognisable as this run's output (recoverApply), never as changed.
+function writeDrafts(R, writes) {
+  if (!writes.length) return;
+  writeReceipt(pendingFile(R), { entries: writes.map(({ content, ...e }) => e) });
+  try {
+    for (const w of writes) {
+      try { (w.status === 'new' ? publishNew : replaceFile)(join(BANK, w.target), w.content, tmpDir(R)); }
+      catch (e) {
+        if (e.code === 'EEXIST') throw new Error(`draft ${w.target}: target created by another writer after the check; rerun --show`);
+        throw e;
       }
-    } finally { recoverApply(R); }
-  }
+    }
+  } finally { recoverApply(R); }
+}
+
+// Records the declined drafts in the decisions ledger; returns their apply.json entries.
+function recordDeclines(R, plan, lg, now) {
   const declined = [];
   const declinedRows = [];
   for (const { d, accept, reason } of plan) {
@@ -426,6 +440,11 @@ function applyChosen(R, ctx) {
     });
   }
   if (declinedRows.length) recordDecisions(declinedRows); // merge key (R3) makes reruns idempotent
+  return declined;
+}
+
+// Promotes the staged notes and merges applied, declined, vetoed and refused into apply.json.
+function logApply(R, ctx, manifest, vetoed, declined) {
   const prevVetoed = existsSync(apFile(R)) ? readJson(apFile(R)).vetoed || [] : [];
   const vetoTargets = new Set([...prevVetoed, ...vetoed].map(v => v.target));
   let notes = Array.isArray(manifest) ? manifest : [];
@@ -437,6 +456,37 @@ function applyChosen(R, ctx) {
     .filter(e => e?.target && WRITES.includes(e.status) && !vetoTargets.has(e.target))
     .map(e => ({ target: e.target, kind: LAYER.note, status: e.status }));
   mergeApplyLog(R, { applied: noteRows, declined, vetoed, refused });
+}
+
+// Validates everything that can fail before any write, delete or veto (a failed call changes
+// nothing and a retry with corrected flags works), then applies the effects.
+function applyChosen(R, ctx) {
+  const { o } = ctx;
+  reviewDrops(R, ctx);
+  const draftsFile = F(R).drafts;
+  // a staged run with no drafts.json (noise-only) still promotes notes and writes apply.json
+  if (!existsSync(draftsFile) && !R.staged) return 0;
+  const loaded = loadDrafts(R, draftsFile);
+  if (loaded.code) return loaded.code;
+  const { nonSkip } = loaded;
+  const reasons = parseDeclineReasons(o);
+  if (reasons.code) return reasons.code;
+  const manifestFile = F(R).manifest;
+  const manifest = existsSync(manifestFile) ? readJson(manifestFile) : [];
+  const vetoes = checkVetoes(R, ctx, o, manifest);
+  if (vetoes.code) return vetoes.code;
+  const yes = checkYes(R, o, nonSkip);
+  if (yes.code) return yes.code;
+  const now = today();
+  const lg = lessonGroups(R);
+  const planned = buildPlan(R, nonSkip, yes.chosen, reasons.userReasons);
+  if (planned.code) return planned.code;
+  const writes = planned.plan.filter(p => p.accept).map(({ d }) => draftWrite(R, ctx, d, now));
+  // From here on nothing validates; effects only.
+  const vetoed = applyVetoes(R, ctx, vetoes.found);
+  writeDrafts(R, writes);
+  const declined = recordDeclines(R, planned.plan, lg, now);
+  logApply(R, ctx, manifest, vetoed, declined);
   return 0;
 }
 
