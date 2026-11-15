@@ -40,6 +40,7 @@ const KEYS = {
   'timeouts.curate_api_timeout_ms': ['BANK_CURATE_API_TIMEOUT_MS', 180000],
   'timeouts.curate_stream_idle_ms': ['BANK_CURATE_STREAM_IDLE_MS', 120000],
   'timeouts.curate_cli_ms': ['BANK_CURATE_CLI_TIMEOUT_MS', 300000],
+  'context.curate_stuck_turns': ['BANK_CURATE_STUCK_TURNS', 5],
   'windows.slice_days': ['BANK_SLICE_DAYS', 90],
   'windows.log_fresh_ms': ['BANK_LOG_FRESH_MS', 3600000],
   'windows.transcript_fresh_ms': ['BANK_TRANSCRIPT_FRESH_MS', 7200000],

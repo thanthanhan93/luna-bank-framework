@@ -195,6 +195,47 @@ test('runRole: non-zero exit reports the stdout result subtype, not the stderr w
   assert.equal(n.error, 'exit 3');
 });
 
+// stream-json lines: an assistant tool_use event and its failing tool_result, as `claude -p --output-format stream-json --verbose` prints them
+const failingRead = (i, path) => [
+  { type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${i}`, name: 'Read', input: { file_path: path } }] } },
+  { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, is_error: true, content: 'File does not exist.' }] } },
+].map(e => JSON.stringify(e) + '\n').join('');
+
+test('runRole: a model repeating one failing tool call is killed as stuck, long before the timeout', async () => {
+  const garbled = '/bank/.cache/curate/r/claims-lesson.json  garbled  -  nope';
+  let killed = false;
+  const spawnImpl = () => {
+    const c = new EventEmitter();
+    c.stdout = new EventEmitter(); c.stderr = new EventEmitter();
+    c.kill = () => { killed = true; setImmediate(() => c.emit('close', null)); };
+    let i = 0;
+    const tick = setInterval(() => { if (killed) return clearInterval(tick); c.stdout.emit('data', failingRead(i++, garbled)); }, 1);
+    return c;
+  };
+  const t0 = Date.now();
+  const r = await runRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', timeoutMs: 5000, spawnImpl });
+  assert.ok(killed, 'child killed');
+  assert.ok(Date.now() - t0 < 2000, 'stopped before the timeout');
+  assert.equal(r.ok, false); assert.equal(r.stuck, true); assert.equal(r.costUnknown, true);
+  assert.match(r.error, /^stuck: 5 failed calls in a row: Read .*garbled/);
+});
+
+test('runRole: failing calls with different inputs, or a success between repeats, are not stuck', async () => {
+  const lines = [0, 1, 2, 3, 4, 5].map(i => failingRead(i, `/b/f${i}.json`)).join('')
+    + [6, 7, 8, 9].map(i => failingRead(i, '/b/same.json')).join('')
+    + JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't9', is_error: false }] } }) + '\n'
+    + [10, 11, 12].map(i => failingRead(i, '/b/same.json')).join('')
+    + JSON.stringify(RESULT[1]) + '\n';
+  const r = await runRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', lines); c.emit('close', 0); }) });
+  assert.deepEqual(r, { ok: true, code: 0, costUsd: 0.02 });
+});
+
+test('parseResult: reads the result event from stream-json lines', () => {
+  const stream = [{ type: 'system' }, { type: 'assistant' }, RESULT[1]].map(e => JSON.stringify(e)).join('\n') + '\n';
+  assert.deepEqual(parseResult(stream), { ok: true, costUsd: 0.02 });
+  assert.equal(resultText([{ type: 'system' }, { type: 'result', result: 'hi' }].map(e => JSON.stringify(e)).join('\n')), 'hi');
+});
+
 test('resultText: extracts result text from stdout; garbage gives empty string', () => {
   assert.equal(resultText('garbage'), '');
   assert.equal(resultText(JSON.stringify([{ type: 'result', result: 'hello world' }])), 'hello world');
@@ -212,8 +253,20 @@ test('runRole: out missing, stale or not JSON fails with path, reason and result
   const fenced = await go(f, () => writeFileSync(f, 'Here it is:\n```json\n[{"a":"]"}]\n```\nDone.'));
   assert.equal(fenced.ok, true, fenced.error); assert.equal(readFileSync(f, 'utf8'), '[{"a":"]"}]\n');
   writeFileSync(f, '[]'); utimesSync(f, new Date(0), new Date(0));
-  const stale = await go(f);
-  assert.equal(stale.ok, false); assert.match(stale.error, /: stale;/);
   assert.deepEqual(await go(f, undefined, { fresh: false }), { ok: true, code: 0, costUsd: 0.02 }, 'a retry may keep a valid output from an earlier attempt');
+  const prev = await go(f);
+  assert.equal(prev.ok, false); assert.match(prev.error, /: missing;/, 'a fresh call removes the earlier output, so an untouched file cannot pass');
+  const stale = await go(f, () => { writeFileSync(f, '[]'); utimesSync(f, new Date(0), new Date(0)); });
+  assert.equal(stale.ok, false); assert.match(stale.error, /: stale;/);
   assert.deepEqual(await go(f, () => writeFileSync(f, '[]')), { ok: true, code: 0, costUsd: 0.02 });
+});
+
+test('runRole: a fresh call over an earlier output can create the file again (Edit with empty old_string refuses an existing file)', async () => {
+  const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result: 'wrote it', total_cost_usd: 0.02 }]);
+  const d = tmp(), f = join(d, 'batch-1.json');
+  writeFileSync(f, '{"old":1}'); utimesSync(f, new Date(0), new Date(0));
+  const editCreate = () => { try { writeFileSync(f, '{"new":1}', { flag: 'wx' }); } catch {} };
+  const r = await runRole({ role: 'extractor', runDir: d, bank: tmp(), prompt: 'p', out: f, spawnImpl: fakeSpawn(c => { editCreate(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
+  assert.deepEqual(r, { ok: true, code: 0, costUsd: 0.02 });
+  assert.equal(readFileSync(f, 'utf8'), '{"new":1}');
 });

@@ -256,20 +256,20 @@ test('context-check: checked at turn end from the last step tokens; >= 185k warn
   p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 40000, cache: { read: 10000 } } }));
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
   await new Promise(f => setTimeout(f, 200));
-  assert.doesNotMatch(await p.system('ses_main1'), /context-check/);
+  assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/);
   // at or above threshold: next context call contains context-check
   p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 120000, cache: { read: 70000 } } }));
-  assert.doesNotMatch(await p.system('ses_main1'), /context-check/); // not per step
+  assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/); // not per step
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
   // the guard runs a bank subprocess (node startup): deadline poll, not a fixed count, so CPU load cannot make it give up early
   for (const end = Date.now() + 15000; Date.now() < end;) {
-    if ((await p.system('ses_main1')).includes('context-check')) break;
+    if ((await p.system('ses_main1')).includes('context-check: Context')) break;
     await new Promise(f => setTimeout(f, 25));
   }
-  assert.match(await p.system('ses_main1'), /context-check/);
+  assert.match(await p.system('ses_main1'), /context-check: Context/);
   // after compaction: gone
   await p.hooks.compaction({ sessionID: 'ses_main1' });
-  assert.doesNotMatch(await p.system('ses_main1'), /context-check/);
+  assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/);
 });
 
 test('context-check: turn nudge fires at the turn end with no step tokens, then clears itself on the next turn', async () => {
@@ -328,7 +328,7 @@ test('recorded turn end: session.step.ended then session.execution.succeeded lea
   p.emit(step); p.emit(end);
   const [s] = await p.stubs();
   assert.match(s, new RegExp(`session: ${end.data.sessionID}`));
-  assert.doesNotMatch(await p.system(end.data.sessionID), /context-check/);
+  assert.doesNotMatch(await p.system(end.data.sessionID), /context-check: Context/);
 });
 
 test('BANK_DUMP_EVENTS: hook inputs, session.get replies and stream events are written as <n>-<kind>.json', async () => {

@@ -424,6 +424,14 @@ test('driver: a role call that fails outright (no output error) fails its step w
   assert.deepEqual([w.status().step, w.roles.filter(r => r.role === 'drafter').length], ['draft', 1]);
 });
 
+test('driver: a drafter call killed as stuck after its output error is retried once, and the run reaches ready', async () => {
+  const stuck = { ok: false, code: null, error: 'stuck: 5 failed calls in a row: Read {}', stuck: true, costUnknown: true };
+  const w = world({ noOut: (r, n) => r === 'drafter' && n === 1, role: (r, n) => r === 'drafter' && n === 2 ? stuck : null });
+  assert.equal(await w.run(), 0);
+  assert.deepEqual(w.roles.filter(r => r.role === 'drafter').map(r => r.saveTo.split('/').pop()), ['role-drafter-1.json', 'role-drafter-2.json', 'role-drafter-3.json']);
+  assert.equal(w.status().state, 'ready');
+});
+
 // ---- resume ----
 const failedRun = (w, { roles = [], batch = true } = {}) => {
   mkdirSync(w.runDir, { recursive: true });
