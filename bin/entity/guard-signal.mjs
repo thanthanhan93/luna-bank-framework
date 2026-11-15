@@ -54,9 +54,10 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   } catch { return false; }
 }
 
-export function readSignals(bank = BANK) {
+// withProject: each record also carries `project`, the folder it came from ('global' for a session without a project).
+export function readSignals(bank = BANK, { withProject = false } = {}) {
   const out = [];
-  const scan = dir => {
+  const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
     for (const f of files) {
       let text; try { text = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
@@ -64,12 +65,12 @@ export function readSignals(bank = BANK) {
         if (!line) continue;
         try {
           const obj = JSON.parse(line);
-          if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push(obj);
+          if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push(withProject ? { ...obj, project } : obj);
         } catch {}
       }
     }
   };
-  for (const p of dirs(join(cacheRoot(bank), 'guards')).sort()) scan(join(cacheRoot(bank), 'guards', p));
-  for (const p of dirs(join(bank, WORK_DIR)).sort()) scan(join(bank, WORK_DIR, p, 'guards'));
+  for (const p of dirs(join(cacheRoot(bank), 'guards')).sort()) scan(join(cacheRoot(bank), 'guards', p), p);
+  for (const p of dirs(join(bank, WORK_DIR)).sort()) scan(join(bank, WORK_DIR, p, 'guards'), p);
   return out.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
 }
