@@ -34,7 +34,8 @@ Request: <the request in plain words>
 
 ## Evidence
 
-- **Success line:** <goal doc line the change moves, with path:line> - re-check: <check, or Todo on the item>
+- **Success line:** <goal doc line the change moves, path:line>
+- **Re-check:** <the check that ran, or the item Todo that runs it>
 - **Before:** <screenshot/output/failing test run>
   **After:** <screenshot/output/passing test run>
 
@@ -189,8 +190,9 @@ Required whenever the diff touches ADRs, specs, skills or a proposal's `Supersed
 
 ### Evidence
 
-First line: the success line of the repo's goal doc the change moves (`docs/goals.md` or the nearest goal file, cited `path:line`), and how it is re-checked: the check that ran, or a ` when ` Todo on the claimed item for a check that needs later data.
-No goal doc in the repo: write `Success line: none (no goal doc)`.
+Open with the success line the change moves, cited from the repo's goal doc (`docs/goals.md`).
+Re-check names the check that ran, or a ` when ` Todo on the claimed item when the check needs later data.
+No goal doc, or no success line the change moves: drop both lines.
 Then show concrete before and after proof that the change works.
 Best: screenshots, when the change is visual and the environment can take them.
 Next: execution output (test results, console output), naming the exact test that failed before and passes now, in pseudocode.
