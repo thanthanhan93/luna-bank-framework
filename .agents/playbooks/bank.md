@@ -7,7 +7,7 @@ when: Any change to this repository's files run through poteto-mode, and any pau
 The memory bank owns work state in this repository: backlog items, item worktrees, session logs and handoff notes (the bank protocol injected at session start).
 These changes keep a pstack run on those owners.
 The owner's rules and `CLAUDE.md` still take precedence over pstack text.
-Before the final reply of every run, write or update the session log per the bank protocol's Log section, whether or not a PR opened.
+Before the final reply of every run, Read the bank's `log.md` (path in the bank protocol's Log section), then write or update the session log, whether or not a PR opened; this needs no go-ahead.
 
 - **After** "Give every file-writing delegate its own worktree" add: here that worktree is always an exclusive branch you create at `.worktrees/<branch>` (`git worktree add .worktrees/<branch> -b <branch> <base>`), named in the brief, and the spawn sets no `isolation`; the harness puts isolation copies under `.claude/worktrees/`, which the owner's rules forbid
 - **Replace** "Work from a git worktree off main." with: Work from the item worktree at `.worktrees/<branch>`, branched from `origin/main` after `git fetch`; when the run will not see its PR merged, add and claim a backlog item from inside it, per the bank protocol's Backlog item section.
