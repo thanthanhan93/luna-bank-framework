@@ -504,3 +504,15 @@ test('prep: an unclosed log without session: is held while a session of its proj
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
   assert.deepEqual(u.units.map(x => x.log), [A], 'transcript idle: the log is settled');
 });
+
+test('unitText: every numbered line the extractor sees is a line of the unit log, so a cited line is never out of range', async () => {
+  const { unitText } = await import('./sections.mjs');
+  const log = ['---', 'session: s1', '---', 'Done:', '- x', 'Lessons:', '- a', 'Facts:', '- b'].join('\n');
+  const stub = Array.from({ length: 40 }, (_, i) => i === 30 ? 'signals:' : `line ${i}`).join('\n');
+  const text = unitText({ log: '2026-01-01-0100-log.md', stub: '2026-01-01-0101-stub-abcd1234.md' }, log, stub);
+  const nums = [...text.matchAll(/^(\d+): /gm)].map(m => Number(m[1]));
+  const logLines = log.split('\n').length;
+  assert.ok(nums.length > 0, 'unit text carries numbered lines');
+  assert.ok(nums.every(n => n >= 1 && n <= logLines), `numbered lines ${nums} must lie within the log's ${logLines} lines`);
+  for (const n of nums) assert.ok(text.includes(`${n}: ${log.split('\n')[n - 1]}`), `line ${n} quotes the log's own line ${n}`);
+});
