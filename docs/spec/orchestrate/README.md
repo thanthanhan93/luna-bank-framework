@@ -35,6 +35,23 @@ Every step lists **Input**, **Accepts**, **Check owner**, and one failure table:
 Citations are against `main` at the time of writing.
 Every progress reply in every step is one line per event, and a reply holds state changes only (`SKILL.md:34`).
 
+### Run record
+
+Serves: High quality, Consistency, Time, Autonomy, Flexibility (audit recorder R2; field list owned by `docs/spec/audit/README.md` Piece 3).
+
+- **Accepts**: the main session runs `bank run start` when it states the split, `bank run event decision|stop --reason` at each wait for the user and each other halt, and `bank run end --verified-head <sha>` when the PR opens (`SKILL.md` "Run record").
+  Code reads every field the program can see; the agent passes only the steps, the event reasons and the verified head (`bin/feature/run.mjs`).
+  The record is `$MEMORY_BANK/work/<project>/runs/<run>.json`, format owned by `bin/entity/run-record.mjs`.
+  Accepted on first delivery is set by `backlog sync` when the item's PR merges: yes when the merged head is the head at `run end`, no when commits followed the delivery (`settleRuns()`).
+- **Check owner**: code for the record and acceptance; prompt for when each call runs.
+
+| Input | Rejects or failure | How | Check owner | On failure |
+|---|---|---|---|---|
+| `event` or `end` with no started run on the branch | nothing written | exit 1, message names `bank run start` | code `bin/feature/run.mjs` | no record; the step goes on |
+| a second `end` | no change | returns the ended record, exit 0 | code `bin/entity/run-record.mjs` | record unchanged |
+| `start` on a branch with an open run (resumed session) | no new run | reuses it, replaces steps when given | code | one record per run |
+| opencode or pi session | model and request time empty; pi platform empty | env and transcript readers cover Claude Code only | code | backfill from transcripts (audit policy step 2) |
+
 ### 0. Invoke, mode and Entry gate
 
 Serves: Consistency, Flexibility, Autonomy.

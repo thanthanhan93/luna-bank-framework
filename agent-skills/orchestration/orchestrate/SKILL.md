@@ -35,6 +35,13 @@ Reply = state change only. Progress: one line per event - what finished, what st
 
 Set `model` and effort on every Agent call; band S/M/L/XL, model refs and effort: `pick-model` skill.
 
+## Run record (every step, in the item worktree)
+
+- Split stated (2c, 2f or 2g): `bank run start --steps "<task names, comma-separated>"`.
+- Each question you wait on that a step assigns (1, 2g, 6): `bank run event decision --reason "<what the user decides>"`.
+- Each other halt (round cap, mismatch, blocker, user stop): `bank run event stop --reason "<why>"`.
+- PR opened: `bank run end --verified-head <head step 4 last passed on>`.
+
 ## Loop per request
 
 Choose the finish line from the user's requested outcome: an answer after the requested investigation, a decision after recording the choice and completing any file change it entails, or a concrete file change after verification, review and PR. Continue until that outcome is delivered.
