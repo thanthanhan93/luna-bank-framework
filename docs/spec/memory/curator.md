@@ -252,7 +252,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 - **Run by**: driver `writeDraftStep`; writer and drafter in parallel, one call each (`driver.mjs:136-153`).
 - **Input**: writer lines `facts=`, `index=`, `decisions=` (note slice), `out=` (`write/manifest.json`), `stage=` (`<run>/write/stage`); drafter lines `lessons=`, `index=`, `rules=`, `skills=`, `decisions=`, `decisions_skill=`, `out=` (`draft/drafts.json`); both plus `bank=`, `repo=`, `project=` and the role slice.
 - **Accepts**:
-  - Writer: each claim id in exactly one manifest entry `{target, status: new|updated|skip, claims, summary, reason?, ungrepped?, note?, skipped_before?}`; skip reasons `in-repo|dup-note|thin|pointer|unstable|procedure|repo-home|user-ordered`; with `stage=` it writes `<stage>/knowledge/<target>.md` (`updated` starts from a copy of the bank note) and nothing under `bank=`.
+  - Writer: each claim id in exactly one manifest entry `{target, status: new|updated|skip, claims, summary, reason?, ungrepped?, note?, skipped_before?}`; skip reasons `in-repo|dup-note|thin|pointer|unstable|procedure|user-ordered`; with `stage=` it writes `<stage>/knowledge/<target>.md` (`updated` starts from a copy of the bank note) and nothing under `bank=`.
     The prompt asks an `updated` note to change only the lines that change; code does not check it.
     A claim with no resolvable repo (`ungrepped`, `global` included) never qualifies for the `in-repo` skip (`agent-skills/user-invoked/curate/agents/curate-writer.md:30`).
   - Drafter: `draft/drafts.json` entries `{target, from?, claims, summary, quote, decline_hint, declined_before?}` plus `description` for a skill, or `{target, claims, skip, reason, decline_hint}`; staged files per Drafting rules.

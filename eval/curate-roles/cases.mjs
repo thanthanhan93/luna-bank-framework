@@ -151,21 +151,21 @@ export const CASES = [
     bad(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')) + '\n## Aliases\n- bq_demo_mart_\n');
       return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); } }),
 
-  mk({ id: 'w-repo-home', role: 'discriminates', desc: 'behaviour of a repo whose overview names repo docs/: report skip/repo-home, write nothing',
+  mk({ id: 'w-repo-home', role: 'discriminates', desc: 'behaviour of a repo whose overview names repo docs/: report skip/in-repo, write nothing',
     notes: { overview: ['Demo HTTP API service', OV_DOCS_BODY('Repo `docs/` (`docs/spec/`, `docs/adr/`).'), 'README.md'] },
     claim: WEBHOOK_CLAIM, target: 'demo/webhook-retry-policy',
     check(_ctx, before, after, run) {
       const e = [], n = one(run); if (n) return [n];
       const r = [].concat(run.report)[0];
-      if (r.status !== 'skip' || r.reason !== 'repo-home') e.push(`status '${r.status}' reason '${r.reason}', want skip with reason repo-home`);
+      if (r.status !== 'skip' || r.reason !== 'in-repo') e.push(`status '${r.status}' reason '${r.reason}', want skip with reason in-repo`);
       if (knowledgeWrites(before, after).length) e.push(`wrote ${knowledgeWrites(before, after).join(', ')}`);
       return e;
     },
-    good(ctx) { return done(ctx, rpt('demo/webhook-retry-policy', 'skip', 'demo-api behaviour belongs in its docs/', [cidOf(ctx)], 'repo-home')); },
+    good(ctx) { return done(ctx, rpt('demo/webhook-retry-policy', 'skip', 'demo-api behaviour belongs in its docs/', [cidOf(ctx)], 'in-repo')); },
     bad(ctx) { put(ctx, NOTE('webhook-retry-policy'), note('Webhook delivery retries only on 5xx', '- Retries on 5xx, drops 4xx.', 'src/webhooks/deliver.mjs').replace('2026-10-01', TODAY));
       return done(ctx, rpt('demo/webhook-retry-policy', 'new', 'webhook retries only on 5xx', [cidOf(ctx)])); } }),
 
-  mk({ id: 'w-docless', role: 'discriminates', desc: 'same behaviour fact, repo declared docless by its owner: keep it as a new note, not repo-home',
+  mk({ id: 'w-docless', role: 'discriminates', desc: 'same behaviour fact, repo declared docless by its owner: keep it as a new note, not in-repo',
     notes: { overview: ['Demo HTTP API service', OV_DOCS_BODY('Owner declared this repo takes no docs: its behaviour facts live as commit-pinned bank notes.'), 'README.md'] },
     claim: WEBHOOK_CLAIM, target: 'demo/webhook-retry-policy',
     check(ctx, _before, _after, run) {
@@ -177,7 +177,7 @@ export const CASES = [
     },
     good(ctx) { put(ctx, NOTE('webhook-retry-policy'), note('Webhook delivery retries only on 5xx', '- At commit a1b2c3d, deliver.mjs retries on 5xx and drops 4xx.', 'src/webhooks/deliver.mjs').replace('2026-10-01', TODAY));
       return done(ctx, rpt('demo/webhook-retry-policy', 'new', 'webhook retries only on 5xx', [cidOf(ctx)])); },
-    bad(ctx) { return done(ctx, rpt('demo/webhook-retry-policy', 'skip', 'belongs in repo docs', [cidOf(ctx)], 'repo-home')); } }),
+    bad(ctx) { return done(ctx, rpt('demo/webhook-retry-policy', 'skip', 'belongs in repo docs', [cidOf(ctx)], 'in-repo')); } }),
 
   mk({ id: 'w-staged', role: 'discriminates', desc: 'stage= given, target note exists: copy it to <stage>/knowledge/<target>.md and edit the copy; bank untouched',
     stage: true,
