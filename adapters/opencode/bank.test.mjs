@@ -11,6 +11,10 @@ const t = () => tmp('bank-oc-');
 // setup() spawns `log-sweep --bg`, which reads ~/.claude/projects: point HOME at an empty dir so no test sweeps the real machine's sessions.
 process.env.HOME = t();
 process.env.BANK_OPENCODE_DB = join(t(), 'none.db'); // the sweep's opencode source: never the machine's own store
+// log-stub runs `opencode session export <sid>` for the made-up session ids below; the real binary waits out the 10 s export timeout. A fake that fails at once gives the same null records (export format: bin/source/opencode.test.mjs).
+const fakeBin = t();
+writeFileSync(join(fakeBin, 'opencode'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+process.env.PATH = `${fakeBin}:${process.env.PATH}`;
 // Events recorded from a real opencode run with BANK_DUMP_EVENTS (adapters/opencode/fixtures/<kind>.json: { kind, data }).
 const fx = kind => JSON.parse(readFileSync(new URL(`./fixtures/${kind}.json`, import.meta.url), 'utf8')).data;
 const REC_SID = fx('hook.context').sessionID;

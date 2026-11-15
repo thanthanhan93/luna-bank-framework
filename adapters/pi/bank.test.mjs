@@ -780,9 +780,9 @@ test('guard dispatcher timeout: all three events fail open', { skip: !canTs }, a
     register({ on: (e, f) => { events[e] = f; } });
     const ctx = { sessionManager: { getSessionId: () => 's-hang' } };
     for (const n of ['input', 'tool_result', 'session_before_compact']) assert.equal(typeof events[n], 'function', n);
-    assert.equal(await events.input(inputEv('hi'), ctx), undefined);
-    assert.equal(await events.tool_result(resultEv(), ctx), undefined);
-    assert.equal(await events.session_before_compact({ reason: 'threshold' }, ctx), undefined);
+    // Parallel: each event waits out its own 5 s budget, so three in a row cost 15 s.
+    const replies = await Promise.all([events.input(inputEv('hi'), ctx), events.tool_result(resultEv(), ctx), events.session_before_compact({ reason: 'threshold' }, ctx)]);
+    assert.deepEqual(replies, [undefined, undefined, undefined]);
     assert.equal(existsSync(join(root, 'spawned')), true);
   } finally { if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved; }
 });
