@@ -77,7 +77,6 @@ function curateRunRows(bank, now) {
   return runs.map(r => runRow(r, names.includes(r) ? join(cache, r) : null, byRun.get(r) || [], now));
 }
 
-// Guard counts per ended ISO week, project and guard.
 function guardRows(bank, now) {
   const current = isoWeek(new Date(now)), groups = new Map();
   for (const r of readSignals(bank, { withProject: true })) {
@@ -102,7 +101,6 @@ async function contextRows() {
 
 export const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
 
-// Writes every new row, then the week's snapshot marker. Returns { locked } or { counts } (rows written per kind).
 export async function snapshot(bank = BANK, now = Date.now()) {
   ensureCache(bank);
   const dir = auditDir(bank);

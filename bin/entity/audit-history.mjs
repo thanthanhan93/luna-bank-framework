@@ -5,7 +5,6 @@
 // - guard: key `<week>|<project>|<guard>`; one row per ended ISO week. project, guard, kinds {run, fire, error, dispatcher}, results {changed, unchanged, failed}.
 // - context-size: key `<week>|<scope>`; the `bank check` sizes row. scope, rules, works, index, lines, skills, total, session, warn (the CONTEXT_WARN it was compared to).
 // - snapshot: key `<week>`; written last, marks a completed snapshot; `--due` reads the newest one's `at`.
-// A new kind is one KINDS entry: its key function.
 import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { WORK_DIR } from './layers.mjs';
@@ -42,7 +41,6 @@ export function readHistory(bank) {
   return out;
 }
 
-// Newest snapshot row's `at` in ms, or null when none.
 export function lastSnapshotAt(bank) {
   let best = null;
   for (const r of readHistory(bank)) if (r.kind === 'snapshot') { const t = Date.parse(r.at); if (Number.isFinite(t) && (best === null || t > best)) best = t; }
@@ -61,7 +59,6 @@ const endsWithNewline = file => {
   } catch { return true; } finally { if (fd !== undefined) closeSync(fd); }
 };
 
-// Appends rows whose (kind, key) is new, in one write; returns the rows written. Each input is { kind, ...fields }; `week` defaults to the week of `now`.
 // A torn last line from a crashed write is closed with a newline first, so it stays one skipped line and never swallows a new row.
 export function appendRows(bank, rows, now = new Date()) {
   const seen = new Set(readHistory(bank).map(r => `${r.kind}\n${r.key}`));
