@@ -54,8 +54,9 @@ The task prompt carries run data lines plus the role's protocol and glossary sli
 
 | Case | Check owner | What happens | State left and resume | Citation |
 |---|---|---|---|---|
+| the stream-json stdout shows `curate_stuck_turns` (5) failed tool calls in a row with the same tool and input (a model repeating a garbled Read path never recovers; seen in run 20261114-222140, where it burned 900 s twice) | runner | process group SIGKILLed at once; call fails with `stuck: <n> failed calls in a row: <call>`, `stuck: true`, `costUnknown: true` | driver (`S.ask`) retries once, as a timeout | `runner.mjs` `stuckWatch` |
 | spawn error; timeout (process group SIGKILLed; no real cost source exists for a killed `claude -p` (probes 2026-11-14), so the call returns `costUnknown: true`, counted in `status.json` and the ledger, never as 0); non-zero exit; exit 0 with `is_error` or an `error*` subtype | runner | call fails with `timeout`, the subtype, result text or stderr tail | caller decides | `runner.mjs:91-96,118-135` |
-| output file missing, older than the call start (`stale`, first call only: a verify retry keeps the valid file its first attempt wrote, since the verify errors may name other files), or not JSON | runner | call fails as an output error `output <path>: <why>; result: <text>` | caller retries once | `runner.mjs:136-157`, `driver.mjs:184` |
+| output file missing, older than the call start (`stale`, first call only: a verify retry keeps the valid file its first attempt wrote, since the verify errors may name other files), or not JSON | runner | call fails as an output error `output <path>: <why>; result: <text>` | caller retries once; a call other than a verify retry first removes the earlier output, since the role creates files with Edit `old_string ""`, which refuses an existing file | `runner.mjs:94-148`, `driver.mjs:184` |
 | output JSON inside one code fence or followed by prose | runner | rewritten to the bare value, call ok; two fences or a second `[`/`{` value stay an output error | caller retries once | `runner.mjs:146-149`, `repair.mjs:22-35` |
 
 ### Label rules
@@ -263,7 +264,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | grep or inputs exits non-zero | driver | run fails at that step | resume | `driver.mjs:137` |
 | writer or drafter slice empty or non-zero | driver | run fails at `write` or `draft` | resume | `driver.mjs:139-141` |
 | role output error | runner | kept for that role's one retry in step 10 | none | `driver.mjs:150` |
-| a role call times out | driver (`S.ask`) | the call is retried once; a second timeout fails the run at `write` or `draft` | resume reruns only the failed role | `driver.mjs` |
+| a role call times out or is killed as stuck | driver (`S.ask`) | the call is retried once; a second timeout fails the run at `write` or `draft` | resume reruns only the failed role | `driver.mjs` |
 | other role failure (crash, budget) | runner | no retry; run fails at `write` or `draft` | resume reruns only the failed role | `driver.mjs:149` |
 
 - **Not checked**: worth, grouping, destination and evidence choice are the prompts' (Label rules, Drafting rules).
@@ -354,7 +355,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 |---|---|---|---|---|
 | staged run or non-skip drafts without `apply.json` (`curate commit: missing apply.json; run curate apply first`); a non-skip draft neither applied nor declined (`curate commit: undecided draft: <target>`); `committed.txt` exists (`already committed`); no `summary.txt` (`run curate verify first`); an approved path outside the rule and skill layers | `commit` | exit 1, before any write | finish apply or verify, then rerun | `commit.mjs:61-64,75-81,82-104` |
 | ledger unreadable or a skip entry invalid | `recordDecisions` | exit 1 `ledger: <problem>` | applied rules and skills stay; fix the line, rerun | `commit.mjs:111-116`, `ledger.mjs:113-117` |
-| receipt names a missing archive file; rename or link fails (also: a failed link falls back to an exclusive copy, `linkOrCopy`) | `archiveOne` | exit 1 `archive cannot safely move|publish <file>` | ledger written; file may sit as `archive/.<run>.<file>.moving`; rerun resumes | `archive.mjs:192-195,199-211` |
+| receipt names a missing archive file; rename or link fails (also: a failed link falls back to a copy at a private `.moving` name renamed onto the target when complete, `linkOrCopy`: a kill mid-copy leaves no truncated archive name) | `archiveOne` | exit 1 `archive cannot safely move|publish <file>` | ledger written; file may sit as `archive/.<run>.<file>.moving`; rerun resumes | `archive.mjs:192-195,199-211` |
 | `bank sync` returns non-zero (not a repo, detached HEAD, unreadable message) | `commit` | exit 1 `bank sync failed; rerun curate commit` | ledger and archive done; rerun | `commit.mjs:140-143`, `bin/feature/sync.mjs:14-48` |
 | sync exits 0 without a commit holding `run: <id>` (index.lock, hook, identity, unresolved conflict, merge in progress, every file held back) | `commit` | exit 1 `no commit with run: <id>`; no `committed.txt` | rerun | `commit.mjs:144-150`, `sync.mjs:49-58` |
 | a file matching a secret pattern | `bank sync` | `bank sync: held back <f> (possible secret <name>)`; file left out of the commit | the run still commits; sources of an outcome whose written file is held stay in `log/` | `sync.mjs:12-14,69-72`, `commit.mjs:117-122`, `archive.mjs:154-157` |
@@ -384,7 +385,7 @@ Each step command (`prep`, `validate`, `grep`, `inputs`, `repair`, `verify`, `ap
 - `apply` and `commit` refuse a run that is not ready or whose `status.json` is unreadable; a manual prep with no `status.json` stays allowed.
 - A curate option given twice exits 2 naming it (no last-wins).
 - A lock is released only by the process holding its owner token (`releaseLock(dir, token)`).
-- The decision ledger is written to a temp file in `.cache` and renamed, so a reader or a crash sees a whole old or new file; two concurrent writers are last-wins (backlog curate-ledger-concurrent-writers).
+- The decision ledger is written to a temp file in `.cache` and renamed, so a reader or a crash sees a whole old or new file; the read-merge-write runs under a per-bank lock (`.cache/ledger/bg.lock`, `bin/infra/lock.mjs`), so two concurrent writers both keep their decisions; a waiting writer retries every `timeouts.ledger_lock_poll_ms`, and one that waits past `timeouts.ledger_lock_wait_ms` throws, and a lock older than `timeouts.ledger_lock_stale_ms` (crashed writer) is reclaimed.
 
 ## Invariants
 

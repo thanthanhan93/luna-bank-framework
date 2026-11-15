@@ -27,6 +27,13 @@ test('context-check: warns at 185k on main thread only, Stop only in a hook loop
   assert.equal(cg('{"transcript_path":"/nope"}').status, 0);
 });
 
+test('context-check: turn 1 before the transcript file exists prints nothing', () => {
+  const r = spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: `t1${process.pid}`, transcript_path: join(tmp(), 'absent.jsonl') }), encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr, '');
+  assert.equal(r.stdout, '');
+});
+
 test('context-check: stops at compact boundary, PreCompact resets Stop-loop marker', () => {
   const d = tmp(), f = join(d, 't.jsonl');
   const a = tok => JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
