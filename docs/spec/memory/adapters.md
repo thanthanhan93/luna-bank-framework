@@ -133,7 +133,7 @@ Failures shared by every step:
 - **Accepts**:
   - `skills-sync --hook` links each `skills/global/<name>` into the skills dir and, in a git checkout of a project with `skills/<project>/`, into `<checkout>/.claude/skills/` with a `info/exclude` line per name; it prints `created`, `relinked`, `conflict`, `removed` lines on stderr and, when the checkout holds a project link, `{"hookSpecificOutput":{"hookEventName":"SessionStart","reloadSkills":true}}` on stdout (`bin/cmd/skills-sync.mjs:10-19`, `bin/feature/skills-sync.mjs:14-78`).
     `reloadSkills` makes Claude Code re-scan skills after the SessionStart hooks (hooks doc "SessionStart" output).
-  - `log-sweep --bg` re-spawns itself detached and returns at once; the sweep replays idle Claude Code, pi and opencode sessions whose end hook never ran through the stub writer as an end event (`bin/cmd/log-sweep.mjs:10-19`, `bin/feature/log-sweep.mjs:88-116`).
+  - `log-sweep --bg` re-spawns itself detached and returns at once; the sweep replays idle Claude Code, pi and opencode sessions whose end hook never ran through the stub writer as an end event (`bin/cmd/log-sweep.mjs:10-19`, `bin/feature/log-sweep.mjs:88-116`); Claude Code transcripts are read from `$CLAUDE_CONFIG_DIR/projects` when set (`paths.claude_config_dir`), else `~/.claude/projects` (`bin/source/claude.mjs` `list()`).
   - The sweep picks a session when all hold (`bin/feature/log-sweep.mjs:16-19,98-103`):
     - Its transcript has been idle longer than `windows.transcript_fresh_ms` (2 h; the file mtime serves only this gate).
     - It is not in the seen ledger `.cache/sweep-seen` at its current mtime.
