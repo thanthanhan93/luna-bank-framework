@@ -54,6 +54,7 @@ The task prompt carries run data lines plus the role's protocol and glossary sli
 
 | Case | Check owner | What happens | State left and resume | Citation |
 |---|---|---|---|---|
+| the stream-json stdout shows `curate_stuck_turns` (5) failed tool calls in a row with the same tool and input (a model repeating a garbled Read path never recovers; seen in run 20261114-222140, where it burned 900 s twice) | runner | process group SIGKILLed at once; call fails with `stuck: <n> failed calls in a row: <call>`, `stuck: true`, `costUnknown: true` | driver (`S.ask`) retries once, as a timeout | `runner.mjs` `stuckWatch` |
 | spawn error; timeout (process group SIGKILLed; no real cost source exists for a killed `claude -p` (probes 2026-11-14), so the call returns `costUnknown: true`, counted in `status.json` and the ledger, never as 0); non-zero exit; exit 0 with `is_error` or an `error*` subtype | runner | call fails with `timeout`, the subtype, result text or stderr tail | caller decides | `runner.mjs:91-96,118-135` |
 | output file missing, older than the call start (`stale`, first call only: a verify retry keeps the valid file its first attempt wrote, since the verify errors may name other files), or not JSON | runner | call fails as an output error `output <path>: <why>; result: <text>` | caller retries once | `runner.mjs:136-157`, `driver.mjs:184` |
 | output JSON inside one code fence or followed by prose | runner | rewritten to the bare value, call ok; two fences or a second `[`/`{` value stay an output error | caller retries once | `runner.mjs:146-149`, `repair.mjs:22-35` |
@@ -263,7 +264,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | grep or inputs exits non-zero | driver | run fails at that step | resume | `driver.mjs:137` |
 | writer or drafter slice empty or non-zero | driver | run fails at `write` or `draft` | resume | `driver.mjs:139-141` |
 | role output error | runner | kept for that role's one retry in step 10 | none | `driver.mjs:150` |
-| a role call times out | driver (`S.ask`) | the call is retried once; a second timeout fails the run at `write` or `draft` | resume reruns only the failed role | `driver.mjs` |
+| a role call times out or is killed as stuck | driver (`S.ask`) | the call is retried once; a second timeout fails the run at `write` or `draft` | resume reruns only the failed role | `driver.mjs` |
 | other role failure (crash, budget) | runner | no retry; run fails at `write` or `draft` | resume reruns only the failed role | `driver.mjs:149` |
 
 - **Not checked**: worth, grouping, destination and evidence choice are the prompts' (Label rules, Drafting rules).
