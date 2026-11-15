@@ -700,7 +700,7 @@ test('subagent-start: a main session never runs the guard', () => withMode('inje
   assert.equal(subCalls(p).length, 0);
 }));
 test('subagent-start: crash, garbage and hang leave e.system unchanged, and the child is still marked done', async () => {
-  for (const m of ['crash', 'garbage', 'hang']) await withMode(m, async p => { if (m === 'hang') process.env.BANK_ADAPTER_TIMEOUT_MS = process.env.BANK_HANG_TIMEOUT_MS || '3000'; try {
+  for (const m of ['crash', 'garbage', 'hang']) await withMode(m, async p => { if (m === 'hang') process.env.BANK_ADAPTER_TIMEOUT_MS = process.env.BANK_HANG_TIMEOUT_MS || '300'; try {
     assert.deepEqual(await ctxCall(p, 'ses_child_a'), []);
     assert.deepEqual(await ctxCall(p, 'ses_child_a'), []);
     assert.equal(subCalls(p).length, 1);
