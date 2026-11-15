@@ -7,6 +7,9 @@ import { runDriver, takeReady, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs'
 import { ROLES } from './runner.mjs';
 import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
 import { RUN_STALE_MS, readRunEnds } from '../../entity/run-state.mjs';
+import { runFiles } from '../../entity/run.mjs';
+import { readFindings } from '../../entity/findings.mjs';
+import { putIn } from '../../testkit.mjs';
 
 // Fake world: `spawnImpl` stands in for `node bank.mjs <args>`, `runRoleImpl` for runRole. `cfg` breaks one thing per test.
 const world = (cfg = {}) => {
@@ -26,7 +29,7 @@ const world = (cfg = {}) => {
       if (cfg.nothing) return out('demo: nothing to curate\n');
       mkdirSync(runDir, { recursive: true });
       writeFileSync(join(runDir, 'units.json'), JSON.stringify({ project: 'demo', batch: 3, units: [] }));
-      writeFileSync(join(runDir, 'status.json'), JSON.stringify({ state: 'running', project: 'demo', at: Date.now() }));
+      putIn(runFiles(runDir).status, JSON.stringify({ state: 'running', project: 'demo', at: Date.now() }));
       return out(JSON.stringify({ run: '20260101-000000-demo', dir: runDir, units: cfg.units ?? 1, batches: cfg.batches ?? 1 }) + '\n');
     }
     return out('');
@@ -37,16 +40,16 @@ const world = (cfg = {}) => {
     if (cfg.noOut?.(role, n)) return { ok: false, code: 0, output: true, error: `output ${out}: missing; result: r`, costUsd: 0.01 };
     if (cfg.role?.(role, n)) return cfg.role(role, n);
     if (role === 'writer') {
-      mkdirSync(join(rd, 'writer'), { recursive: true });
+      mkdirSync(runFiles(rd).dir + '/write', { recursive: true });
       const man = cfg.manifest ?? [{ target: 'demo/n1', status: 'new', summary: 's', claims: [] }];
-      writeFileSync(join(rd, 'writer', 'manifest.json'), JSON.stringify(man));
-      if (!cfg.noStaged) { mkdirSync(join(rd, 'stage/knowledge/demo'), { recursive: true }); writeFileSync(join(rd, 'stage/knowledge/demo/n1.md'), 'x'); }
+      putIn(runFiles(rd).manifest, JSON.stringify(man));
+      if (!cfg.noStaged) { mkdirSync(join(runFiles(rd).stage, 'knowledge/demo'), { recursive: true }); writeFileSync(join(runFiles(rd).stage, 'knowledge/demo/n1.md'), 'x'); }
     }
-    if (role === 'drafter') writeFileSync(join(rd, 'drafts.json'), JSON.stringify(cfg.drafts ?? []));
+    if (role === 'drafter') putIn(runFiles(rd).drafts, JSON.stringify(cfg.drafts ?? []));
     return { ok: true, costUsd: cfg.noCost ? undefined : 0.01 };
   };
   const run = (extra = {}) => runDriver({ project: 'demo', mode: 'bg', cacheDir, bank: join(cacheDir, '..'), bankJs: '/stub/bank.mjs', spawnImpl, runRoleImpl, preflightImpl: async () => cfg.preflight ?? null, ...extra });
-  const status = () => existsSync(join(runDir, 'status.json')) ? JSON.parse(readFileSync(join(runDir, 'status.json'), 'utf8')) : null;
+  const status = () => existsSync(runFiles(runDir).status) ? JSON.parse(readFileSync(runFiles(runDir).status, 'utf8')) : null;
   return { cacheDir, cli, roles, run, status, runDir, lockGone: () => !existsSync(join(cacheDir, 'bg.lock')) };
 };
 const subs = w => w.cli.filter(c => c.a[0] === 'curate').map(c => c.a[1]);
@@ -190,7 +193,7 @@ test('driver: both roles failing verify each re-run once with only their own err
   assert.ok(d2.prompt.includes(D_ERR) && !d2.prompt.includes(W_ERR));
 });
 
-test('driver: a role still failing verify after its retry fails the run at verify with the error lines in roles.jsonl', async () => {
+test('driver: a role still failing verify after its retry fails the run at verify; roles.jsonl holds role calls only', async () => {
   const w = world({ verifyCode: 1, verifyOut: vOut([], [D_ERR]) });
   assert.equal(await w.run(), 1);
   const s = w.status();
@@ -198,15 +201,17 @@ test('driver: a role still failing verify after its retry fails the run at verif
   assert.equal(s.error, D_ERR);
   assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
   assert.equal(w.roles.filter(r => r.role === 'writer').length, 1);
-  const V = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => l.kind === 'verify');
-  assert.deepEqual(V.map(l => [l.attempt, l.errors]), [[1, [D_ERR]], [2, [D_ERR]]]);
+  assert.ok(jsonl(runFiles(w.runDir).roles).every(l => l.role && !l.kind), 'no verify lines in roles.jsonl');
+  const F = readFindings(w.runDir);
+  assert.deepEqual(F.filter(f => f.severity === 'retry').map(f => [f.step, f.role, f.message]), [['verify', 'drafter', D_ERR]]);
+  assert.deepEqual(F.filter(f => f.severity === 'fail').map(f => [f.step, f.message]), [['verify', D_ERR]]);
   assert.ok(w.lockGone());
 });
 
 test('driver: roles.jsonl has one line per role call, the re-run writer is attempt 2', async () => {
   const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]) });
   assert.equal(await w.run(), 0);
-  const L = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => !l.kind); // lines with `kind` are verify lines
+  const L = jsonl(runFiles(w.runDir).roles);
   assert.equal(L.length, w.roles.length);
   assert.deepEqual(L.filter(l => l.role === 'writer').map(l => l.attempt), [1, 2]);
   assert.deepEqual(L.filter(l => l.role === 'drafter').map(l => l.attempt), [1]);
@@ -220,29 +225,29 @@ test('driver: each role call gets a saveTo role-<role>-<attempt>.json in the run
   const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]) });
   assert.equal(await w.run(), 0);
   const save = (role, i) => w.roles.filter(r => r.role === role)[i].saveTo;
-  assert.equal(save('extractor', 0), join(realpathSync(w.runDir), 'role-extractor-1.json'));
-  assert.equal(save('writer', 0), join(realpathSync(w.runDir), 'role-writer-1.json'));
-  assert.equal(save('writer', 1), join(realpathSync(w.runDir), 'role-writer-2.json'));
-  const L = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => !l.kind);
+  assert.equal(save('extractor', 0), runFiles(realpathSync(w.runDir)).roleSave('extractor', 1));
+  assert.equal(save('writer', 0), runFiles(realpathSync(w.runDir)).roleSave('writer', 1));
+  assert.equal(save('writer', 1), runFiles(realpathSync(w.runDir)).roleSave('writer', 2));
+  const L = jsonl(runFiles(w.runDir).roles).filter(l => !l.kind);
   assert.equal(L.find(l => l.role === 'writer').model, ROLES.writer.model);
   assert.equal(L.find(l => l.role === 'writer').effort, 'low');
   assert.equal(L.find(l => l.role === 'extractor').model, ROLES.extractor.model);
   assert.equal(L.find(l => l.role === 'extractor').effort, 'low');
 });
 
-test('driver: a failed verify leaves a kind:verify line with its error lines, per attempt', async () => {
+test('driver: a failed verify leaves one retry finding per failing role with its error lines, none in roles.jsonl', async () => {
   const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR], ['bad draft entry 2']) });
   assert.equal(await w.run(), 0);
-  const V = jsonl(join(w.runDir, 'roles.jsonl')).filter(l => l.kind === 'verify');
-  assert.equal(V.length, 1);
-  assert.equal(V[0].attempt, 1); assert.equal(V[0].ok, false); assert.equal(typeof V[0].at, 'number');
-  assert.deepEqual(V[0].errors, [W_ERR, 'bad draft entry 2']);
+  assert.ok(!jsonl(runFiles(w.runDir).roles).some(l => l.kind === 'verify'));
+  const R = readFindings(w.runDir).filter(f => f.severity === 'retry');
+  assert.deepEqual(R.map(f => [f.step, f.role, f.message]).sort(), [['verify', 'drafter', 'bad draft entry 2'], ['verify', 'writer', W_ERR]]);
+  assert.ok(R.every(f => typeof f.at === 'number'));
 });
 
 test('driver: a failing role leaves its error in roles.jsonl and status.json', async () => {
   const w = world({ role: role => role === 'writer' ? { ok: false, code: 1, error: 'error_max_budget_usd', costUsd: 0.4 } : null });
   assert.equal(await w.run(), 1);
-  const l = jsonl(join(w.runDir, 'roles.jsonl')).find(x => x.role === 'writer');
+  const l = jsonl(runFiles(w.runDir).roles).find(x => x.role === 'writer');
   assert.equal(l.ok, false); assert.equal(l.code, 1); assert.equal(l.error, 'error_max_budget_usd'); assert.equal(l.costUsd, 0.4); assert.equal(l.step, 'write');
   assert.equal(w.status().error, 'error_max_budget_usd');
 });
@@ -281,8 +286,8 @@ test('driver: writer prompt carries stage=<runDir>/stage and every prompt the st
   const w = world();
   await w.run();
   const wr = w.roles.find(r => r.role === 'writer');
-  assert.ok(wr.prompt.split('\n').includes(`stage=${w.runDir}/stage`));
-  assert.ok(wr.prompt.split('\n').includes(`out=${w.runDir}/writer/manifest.json`));
+  assert.ok(wr.prompt.split('\n').includes(`stage=${w.runDir}/write/stage`));
+  assert.ok(wr.prompt.split('\n').includes(`out=${w.runDir}/write/manifest.json`));
   for (const r of w.roles) assert.match(r.prompt, new RegExp(`^CTX-${r.role}$`, 'm'));
   assert.match(w.roles.find(r => r.role === 'drafter').prompt, /^decisions_skill=/m);
 });
@@ -357,11 +362,11 @@ test('driver: each role call gets its output path', async () => {
   const w = world();
   assert.equal(await w.run(), 0);
   const ex = w.roles.find(r => r.role === 'extractor');
-  assert.ok(ex?.out?.endsWith('batch-1.json'), ex?.out);
+  assert.ok(ex?.out?.endsWith('extract/batch-1.json'), ex?.out);
   const wr = w.roles.find(r => r.role === 'writer');
-  assert.ok(wr?.out?.endsWith('writer/manifest.json'), wr?.out);
+  assert.ok(wr?.out?.endsWith('write/manifest.json'), wr?.out);
   const dr = w.roles.find(r => r.role === 'drafter');
-  assert.ok(dr?.out?.endsWith('drafts.json'), dr?.out);
+  assert.ok(dr?.out?.endsWith('draft/drafts.json'), dr?.out);
 });
 
 test('driver: extractor output failure retries the batch once with the diagnostic, then validate passes', async () => {
@@ -392,7 +397,7 @@ test('driver: a writer with no output goes straight to its one retry with the ou
   assert.equal(await w.run(), 0);
   const wr = w.roles.filter(r => r.role === 'writer');
   assert.equal(wr.length, 2);
-  assert.match(wr[1].prompt, /output .*writer\/manifest\.json: missing; result: r$/);
+  assert.match(wr[1].prompt, /output .*write\/manifest\.json: missing; result: r$/);
   assert.equal(w.roles.filter(r => r.role === 'drafter').length, 1);
   assert.equal(w.status().state, 'ready');
 });
@@ -424,14 +429,31 @@ test('driver: a role call that fails outright (no output error) fails its step w
   assert.deepEqual([w.status().step, w.roles.filter(r => r.role === 'drafter').length], ['draft', 1]);
 });
 
+test('driver: a drafter call killed as stuck after its output error is retried once, and the run reaches ready', async () => {
+  const stuck = { ok: false, code: null, error: 'stuck: 5 failed calls in a row: Read {}', stuck: true, costUnknown: true };
+  const w = world({ noOut: (r, n) => r === 'drafter' && n === 1, role: (r, n) => r === 'drafter' && n === 2 ? stuck : null });
+  assert.equal(await w.run(), 0);
+  assert.deepEqual(w.roles.filter(r => r.role === 'drafter').map(r => r.saveTo.split('/').pop()), ['role-drafter-1.json', 'role-drafter-2.json', 'role-drafter-3.json']);
+  assert.equal(w.status().state, 'ready');
+});
+
+test('driver: a drafter killed as stuck twice fails the run at draft with class timeout in status and ledger', async () => {
+  const stuck = { ok: false, code: null, error: 'stuck: 5 failed calls in a row: Read {}', stuck: true, costUnknown: true };
+  const w = world({ role: r => r === 'drafter' ? stuck : null });
+  assert.equal(await w.run(), 1);
+  const s = w.status();
+  assert.deepEqual([s.state, s.step, s.class], ['failed', 'draft', 'timeout']);
+  assert.deepEqual(readRunEnds(w.cacheDir).map(e => [e.state, e.step, e.class]), [['failed', 'draft', 'timeout']]);
+});
+
 // ---- resume ----
 const failedRun = (w, { roles = [], batch = true } = {}) => {
   mkdirSync(w.runDir, { recursive: true });
   const f = join(w.runDir, 'log-a.md'); // stands in for a unit log under the bank
   writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ project: 'demo', run: '20260101-000000-demo', batch: null, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: [], started: Date.now(), staged: true }));
-  writeFileSync(join(w.runDir, 'status.json'), JSON.stringify({ state: 'failed', project: 'demo', step: 'draft', error: 'timeout', run: '20260101-000000-demo', at: Date.now() }));
-  if (batch) writeFileSync(join(w.runDir, 'batch-1.json'), '[]');
-  writeFileSync(join(w.runDir, 'roles.jsonl'), roles.map(r => JSON.stringify(r)).join('\n') + '\n');
+  putIn(runFiles(w.runDir).status, JSON.stringify({ state: 'failed', project: 'demo', step: 'draft', error: 'timeout', run: '20260101-000000-demo', at: Date.now() }));
+  if (batch) putIn(runFiles(w.runDir).extractOut(1), '[]');
+  putIn(runFiles(w.runDir).roles, roles.map(r => JSON.stringify(r)).join('\n') + '\n');
   return f;
 };
 const R = (role, attempt, ok, costUsd = 0.5) => ({ role, attempt, step: 'x', ok, costUsd });
@@ -467,8 +489,8 @@ test('driver resume: a missing batch output re-asks the extractor only', async (
 
 test('driver resume: refuses a run that is not failed or belongs to another project', async () => {
   for (const [mut, msg] of [
-    [(d) => writeFileSync(join(d, 'status.json'), JSON.stringify({ state: 'ready', project: 'demo', at: Date.now() })), /only a failed run resumes/],
-    [(d) => writeFileSync(join(d, 'status.json'), JSON.stringify({ state: 'failed', project: 'other', at: Date.now() })), /belongs to other/],
+    [(d) => putIn(runFiles(d).status, JSON.stringify({ state: 'ready', project: 'demo', at: Date.now() })), /only a failed run resumes/],
+    [(d) => putIn(runFiles(d).status, JSON.stringify({ state: 'failed', project: 'other', at: Date.now() })), /belongs to other/],
   ]) {
     const w = world();
     failedRun(w);
@@ -511,7 +533,7 @@ test('driver: a timed-out call is counted as unknown cost, never 0, in status.js
   const s = w.status();
   assert.deepEqual([s.costUsd, s.costUnknown], [0.03, 1]);
   assert.deepEqual(readRunEnds(w.cacheDir).map(e => [e.state, e.costUsd, e.costUnknown]), [['ready', 0.03, 1]]);
-  const lines = readFileSync(join(w.runDir, 'roles.jsonl'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
+  const lines = readFileSync(runFiles(w.runDir).roles, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l));
   assert.deepEqual(lines.map(l => [l.role, l.costUnknown === true]), [['extractor', true], ['extractor', false], ['writer', false], ['drafter', false]]);
 });
 
@@ -544,4 +566,51 @@ test('driver: extractor prompt lists the existing projects (knowledge/ and work/
   await w.run({ bank });
   const ex = w.roles.find(r => r.role === 'extractor');
   assert.ok(ex.prompt.split('\n').includes('projects=alpha,beta'), ex.prompt);
+});
+
+test('findings: an extractor re-asked after a bad output is one retry line with the output error', async () => {
+  const w = world({ noOut: (r, n) => r === 'extractor' && n === 1 });
+  assert.equal(await w.run(), 0);
+  const R = readFindings(w.runDir).filter(f => f.severity === 'retry');
+  assert.deepEqual(R.map(f => [f.step, f.role]), [['extract', 'extractor']]);
+  assert.match(R[0].message, /^output .*: missing; result: r$/);
+});
+
+test('findings: an extractor re-asked after validate is one retry line with the batch error lines', async () => {
+  const w = world({ validateCode: 1, validateTimes: 1, validateOut: 'batch-1: bad json\nfailed: 1\n' });
+  assert.equal(await w.run(), 0);
+  const R = readFindings(w.runDir).filter(f => f.severity === 'retry');
+  assert.deepEqual(R.map(f => [f.step, f.role, f.message]), [['validate', 'extractor', 'batch-1: bad json']]);
+});
+
+test('findings: a timed-out role call is one timeout line with role and attempt, its re-ask a retry line', async () => {
+  const w = world({ role: (role, n) => role === 'extractor' && n === 1 ? { ok: false, code: null, error: 'timeout', costUnknown: true } : null });
+  assert.equal(await w.run(), 0);
+  const F = readFindings(w.runDir);
+  assert.deepEqual(F.filter(f => f.severity === 'timeout').map(f => [f.step, f.role, f.attempt]), [['extract', 'extractor', 1]]);
+  assert.deepEqual(F.filter(f => f.severity === 'retry').map(f => [f.step, f.role, f.message]), [['extract', 'extractor', 'timeout']]);
+});
+
+test('findings: a writer re-asked after verify is one retry line per role; a passing run has no fail line', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]) });
+  assert.equal(await w.run(), 0);
+  const F = readFindings(w.runDir);
+  assert.deepEqual(F.filter(f => f.severity === 'retry').map(f => [f.step, f.role, f.message]), [['verify', 'writer', W_ERR]]);
+  assert.ok(!F.some(f => f.severity === 'fail'));
+});
+
+test('findings: the run failure is one fail line with its step and error', async () => {
+  const w = world({ grepCode: 1, grepErr: 'grep boom' });
+  assert.equal(await w.run(), 1);
+  assert.deepEqual(readFindings(w.runDir).filter(f => f.severity === 'fail').map(f => [f.step, f.message]), [['grep', 'grep boom']]);
+});
+
+test('findings: an unwritable findings path leaves the run result unchanged', async () => {
+  for (const [cfg, code, state] of [[{}, 0, 'ready'], [{ grepCode: 1, grepErr: 'grep boom' }, 1, 'failed']]) {
+    const w = world(cfg);
+    mkdirSync(runFiles(w.runDir).findings, { recursive: true }); // a dir where the file goes: every append throws
+    assert.equal(await w.run(), code);
+    assert.equal(w.status().state, state);
+    assert.deepEqual(readFindings(w.runDir), []);
+  }
 });

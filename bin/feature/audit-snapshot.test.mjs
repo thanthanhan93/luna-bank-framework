@@ -221,3 +221,25 @@ test('audit snapshot --due --bg: a due bank starts a detached child that writes 
   assert.equal(rows(b, 'snapshot').length, 1);
   assert.ok(rows(b, 'curate-run').length >= 1);
 });
+
+test('audit snapshot: a new-layout run reads step-folder files and counts findings by severity and class; a flat run has findings null', () => {
+  const b = mkBank();
+  const NEW = '20261115-101010-p';
+  put(b, join(runDir(b, NEW), 'draft', 'drafts.json'), [{ target: 'rules/global/a.md' }]);
+  put(b, join(runDir(b, NEW), 'apply', 'apply.json'), { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [], vetoed: [] });
+  put(b, join(runDir(b, NEW), 'committed.txt'), 'abc\n');
+  const line = o => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...o });
+  put(b, join(runDir(b, NEW), 'findings.jsonl'), [line({ severity: 'error', class: 'omission' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'retry' }), 'not json'].join('\n') + '\n');
+  put(b, join(runDir(b), 'drafts.json'), [{ target: 'rules/global/b.md' }]);
+  put(b, join(runDir(b), 'committed.txt'), 'abc\n');
+  const r = snap(b);
+  assert.equal(r.status, 0, r.stderr);
+  const byRun = Object.fromEntries(rows(b, 'curate-run').map(x => [x.run, x]));
+  const n = byRun[NEW], flat = byRun[RUN];
+  assert.equal(n.drafts, 1);
+  assert.equal(n.applied, 1);
+  assert.deepEqual(n.findings, { bySeverity: { error: 1, dropped: 2, retry: 1 }, byClass: { omission: 1, item: 2 } });
+  assert.deepEqual(n.files, ['drafts.json', 'apply.json', 'committed.txt', 'findings.jsonl']);
+  assert.equal(flat.drafts, 1);
+  assert.equal(flat.findings, null);
+});

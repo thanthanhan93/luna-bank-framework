@@ -6,7 +6,7 @@ Backlog item: `chore-memory-system-ideas-report`.
 
 ## Sources and evidence tags
 
-- Bank reports: `work/luna-bank-framework/docs/2026-11-04-memory-systems-mechanics-report.md`, `work/luna-bank-framework/docs/2026-11-04-memory-derive-entities-report.md`, `work/luna-bank-framework/docs/2026-10-27-signet-hermes-memory-comparison-report.md`.
+- Bank reports: `docs/reports/2026-11-04-memory-systems-mechanics-report.md`, `docs/reports/2026-11-04-memory-derive-entities-report.md`, `docs/reports/2026-10-27-signet-hermes-memory-comparison-report.md`.
 - Bank knowledge notes: `knowledge/global/{agentmemory,claude-mem,hindsight-memory-mechanics,mem0,openviking-context-db-internals,signet-memory-mechanics,memory-frameworks-comparison}.md`.
 - Repos read this run: local clones of rohitg00/agentmemory and vectorize-io/hindsight; getzep/graphiti, langchain-ai/langmem, WujiangXu/A-mem, basicmachines-co/basic-memory via raw GitHub files.
 - Docs read this run: https://docs.letta.com/guides/agents/architectures/sleeptime, https://code.claude.com/docs/en/memory.

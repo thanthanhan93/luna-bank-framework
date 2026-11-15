@@ -25,23 +25,21 @@ export function replaceFile(dest, content, tmpDir) {
 }
 
 // Give src a second name dest without overwrite: throws EEXIST when dest exists.
-// Where the filesystem has no hard links, dest is an exclusive-create copy of src's bytes.
-// resume: a copy-mode dest that already holds src's bytes (a rerun after a crash) counts as published.
+// A filesystem without hard links (exFAT, some SMB mounts) is refused, not worked around.
 const NO_LINK = ['EPERM', 'ENOTSUP', 'EXDEV', 'EMLINK'];
-export function linkOrCopy(src, dest, { resume = false } = {}) {
-  try { fs.linkSync(src, dest); return; } catch (e) { if (!NO_LINK.includes(e.code)) throw e; }
-  const bytes = fs.readFileSync(src);
-  let fd;
-  try { fd = fs.openSync(dest, 'wx'); }
-  catch (e) { if (e.code === 'EEXIST' && resume && fs.readFileSync(dest).equals(bytes)) return; throw e; }
-  try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+export function linkNew(src, dest) {
+  try { fs.linkSync(src, dest); }
+  catch (e) {
+    if (!NO_LINK.includes(e.code)) throw e;
+    throw Object.assign(new Error(`${e.code}: no hard links from ${src} to ${dest}; the bank needs a filesystem with hard links (APFS, ext4)`, { cause: e }), { code: e.code });
+  }
 }
 
 // Create dest without overwrite: throws EEXIST when another actor created the name after the check.
 export function publishNew(dest, content, tmpDir) {
   fs.mkdirSync(dirname(dest), { recursive: true });
   const tmp = tmpFile(tmpDir, content);
-  try { linkOrCopy(tmp, dest); } finally { fs.rmSync(tmp, { force: true }); }
+  try { linkNew(tmp, dest); } finally { fs.rmSync(tmp, { force: true }); }
   fsyncDir(dirname(dest));
 }
 

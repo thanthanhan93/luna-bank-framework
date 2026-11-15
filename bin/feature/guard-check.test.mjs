@@ -255,6 +255,16 @@ test('runFixtures: unparsable json, bad expect, missing event are named', async 
   assert.deepEqual(r.failed, ['bad', 'noevent', 'worse']);
 });
 
+test('runFixtures: a fixture file name outside [a-z][a-z0-9-]* is named as failed', async () => {
+  const g = mk({ 'match-command': '^git push' }, undefined, { 'fire.json': FIRE, 'ok.json': OK, 'Bad_Name.json': FIRE, '1st.json': OK });
+  assert.deepEqual((await runFixtures(g)).failed, ['1st', 'Bad_Name']);
+});
+
+test('runFixtures: an env that is not an object of strings fails the fixture', async () => {
+  const g = mk({ 'match-command': '^git push' }, undefined, { 'fire.json': FIRE, 'ok.json': OK, 'num.json': { ...OK, env: { A: 1 } }, 'arr.json': { ...OK, env: ['A'] }, 'str.json': { ...OK, env: { A: '1' } } });
+  assert.deepEqual((await runFixtures(g)).failed, ['arr', 'num']);
+});
+
 test('runFixtures: a check error fails the fixture', async () => {
   const g = mk({}, "export default () => { throw new Error('x'); };", { 'fire.json': FIRE, 'ok.json': OK });
   const r = await runFixtures(g);

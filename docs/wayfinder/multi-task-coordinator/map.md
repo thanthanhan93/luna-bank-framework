@@ -17,7 +17,7 @@ The specification covers tasks added while work is running, dependencies, confli
 - The user approved four provisional implementation slices: one task end-to-end, multiple tasks, research and decision, and recovery and Orca integration.
 - Slices are planning inputs, not commitments to PR boundaries; implementation is outside this map.
 - A grilling ticket requires the user's participation; independent thinkers may advise but do not impersonate the user.
-- In this auto-mode run, the user expressly delegated ticket choices to autonomous evaluation without intermediate involvement, so tickets 01 through 06 carry `## Resolution (proposed by auto mode)` pointers to [proposal.md](../../proposals/2026-11-11-multi-task-coordinator.md) (decision record: `$MEMORY_BANK/work/luna-bank-framework/docs/2026-11-11-coordinator-route-report.md#decision`).
+- In this auto-mode run, the user expressly delegated ticket choices to autonomous evaluation without intermediate involvement, so tickets 01 through 06 carry `## Resolution (proposed by auto mode)` pointers to [proposal.md](../../proposals/2026-11-11-multi-task-coordinator.md) (decision record: `$MEMORY_BANK/docs/reports/2026-11-11-coordinator-route-report.md#decision`).
 - By content-derived ticket status, tickets 01 through 06 are resolved by autonomous choice (not user-approved and not pending decision), superseding their former `wayfinder:grilling` (HITL) labels under auto-mode delegation while preserving ticket 00 as the only user-settled baseline.
 - Separate user assessment of [proposal.md](../../proposals/2026-11-11-multi-task-coordinator.md) is required before specification edits or implementation.
 - Existing decisions are recorded in [Coordinator goal and operating boundaries](tickets/00-coordinator-goal-and-boundaries.md).
@@ -33,7 +33,7 @@ The specification covers tasks added while work is running, dependencies, confli
 ## Specification (approved 2026-11-11)
 
 - [Coordinator specification](../../spec/coordinator/README.md): the contract for goal standard, per-unit placement (coordinator runs small bounded operations itself, delegates the rest), playbooks, proposal gate, state, session port, conflicts, recovery. Approved by the user; lands in one merge with the proposal and map.
-- Level-1 implementation plan: `$MEMORY_BANK/work/luna-bank-framework/docs/2026-11-11-multi-task-coordinator-plan.md`. Level-1 plan not yet approved.
+- Level-1 implementation plan: `$MEMORY_BANK/docs/reports/2026-11-11-multi-task-coordinator-plan.md`. Level-1 plan not yet approved.
 - Probe results (4 of 7 run, 2026-11-11): [Live probe results](../../proposals/2026-11-11-multi-task-coordinator.md#live-probe-results-2026-11-11-orca-142255).
 
 ## Not yet specified

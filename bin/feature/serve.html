@@ -54,6 +54,8 @@
   --pill-work-text: #059669;
   --pill-skills-bg: #fffbeb;
   --pill-skills-text: #b45309;
+  --pill-docs-bg: #f0f9ff;
+  --pill-docs-text: #0369a1;
 
   --code-bg: #f8fafc;
   --code-border: #e2e8f0;
@@ -127,6 +129,8 @@
     --pill-work-text: #6ee7b7;
     --pill-skills-bg: #271e0b;
     --pill-skills-text: #fbbf24;
+    --pill-docs-bg: #0c2233;
+    --pill-docs-text: #7dd3fc;
 
     --code-bg: #111827;
     --code-border: #1f2937;
@@ -578,17 +582,23 @@ summary:focus-visible {
 .g-knowledge { border-left: 2px solid var(--pill-knowledge-text); }
 .g-work { border-left: 2px solid var(--pill-work-text); }
 .g-skills { border-left: 2px solid var(--pill-skills-text); }
+.g-docs { border-left: 2px solid var(--pill-docs-text); }
 
 .g-rules .g-kind { color: var(--pill-rules-text); }
 .g-knowledge .g-kind { color: var(--pill-knowledge-text); }
 .g-work .g-kind { color: var(--pill-work-text); }
 .g-skills .g-kind { color: var(--pill-skills-text); }
+.g-docs .g-kind { color: var(--pill-docs-text); }
 .hide-g-kind .g-kind { display: none; }
 .g-rest { font-weight: 500; text-transform: none; letter-spacing: normal; color: var(--text); }
 
 details > .f {
   margin-left: 8px;
 }
+
+/* second tree level: a subfolder inside a work entity or a bank docs project */
+details.g-sub { margin: 0 0 2px 8px; }
+details.g-sub > summary { position: static; text-transform: none; letter-spacing: normal; font-weight: 500; padding: 5px 10px; }
 
 .f {
   display: flex;
@@ -806,6 +816,7 @@ details > .f {
 .pill-knowledge { background: var(--pill-knowledge-bg); color: var(--pill-knowledge-text); }
 .pill-work { background: var(--pill-work-bg); color: var(--pill-work-text); }
 .pill-skills { background: var(--pill-skills-bg); color: var(--pill-skills-text); }
+.pill-docs { background: var(--pill-docs-bg); color: var(--pill-docs-text); }
 
 .chip {
   font-size: 10px;
@@ -851,6 +862,7 @@ details > .f {
 .chip-idle { opacity: 0.7; }
 .chip-blocked { background: var(--state-blocked); border-color: transparent; color: #fff; }
 .chip-parked { background: var(--state-parked); border-color: transparent; color: #fff; }
+.chip-gh-stale { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
 .chip-open { background: var(--primary-light); border-color: var(--primary-border); color: var(--state-open); }
 .chip-done { background: var(--pill-work-bg); border-color: transparent; color: var(--state-done); }
 .chip-curated { background: var(--curated-bg); border-color: transparent; color: var(--curated-text); }
@@ -875,6 +887,8 @@ details > .f {
   box-shadow: var(--shadow-xs);
   transition: all 0.15s var(--ease);
 }
+
+a.btn { text-decoration: none; }
 
 .btn:hover {
   background: var(--hover);
@@ -1512,6 +1526,7 @@ table.fm td:first-child {
         <button class="tab-btn" role="tab" aria-selected="false" data-val="rules">Rules</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-val="knowledge">Knowledge</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-val="work">Work</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-val="docs">Docs</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-val="skills">Skills</button>
       </div>
       <div id=bar-filters>
@@ -1656,8 +1671,8 @@ async function fetchRefs() {
 
 const sc = f => f.p.split('/')[1];
 const chip = (txt, cls) => el('span', txt, 'chip ' + (cls || ''));
-// backlog state chip (in review, in worktree, idle, open, done) with reason and PR number, then one chip per flag (blocked, parked)
-const stateChips = f => [chip([f.state, f.reason ? ': ' + f.reason : '', typeof f.pr === 'number' ? ' PR ' + f.pr : ''].join(''), 'chip-' + f.state.replace(/ /g, '-')), ...(f.flags || []).map(x => chip(x, 'chip-' + x.split(':')[0]))];
+// backlog state chip (in review, in worktree, idle, open, done) with reason and PR number, then one chip per flag (blocked, parked, gh as of <age>)
+const stateChips = f => [chip([f.state, f.reason ? ': ' + f.reason : '', typeof f.pr === 'number' ? ' PR ' + f.pr : ''].join(''), 'chip-' + f.state.replace(/ /g, '-')), ...(f.flags || []).map(x => chip(x, x.startsWith('gh as of') ? 'chip-gh-stale' : 'chip-' + x.split(':')[0]))];
 const isOpenWork = f => ['in review', 'in worktree', 'idle'].includes(f.state) || (f.flags || []).includes('blocked');
 const scopeChip = f => chip(sc(f), sc(f) === 'global' ? 'chip-global' : '');
 function group(title, rows, key, filtering, head) {
@@ -1757,6 +1772,9 @@ function trashRow(x) {
   return r;
 }
 
+// Tree level 1: work/<p>/<entity> (docs, log, backlog), docs/<p>, else the file's own folder; anything deeper is a level-2 subfolder group.
+const topDir = f => { const [kind] = f.p.split('/'), n = { work: 3, docs: 2 }[kind]; return n ? f.dir.split('/').slice(0, n).join('/') : f.dir; };
+
 function draw() {
   const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, hd = $('hd').checked, uc = $('uc').checked, filtering = !!q, t = $('t'), st0 = t.scrollTop;
   t.replaceChildren();
@@ -1801,7 +1819,7 @@ function draw() {
     return diff;
   });
 
-  const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
+  const g = {}; for (const f of fs) (g[topDir(f)] ||= []).push(f);
   const open = fs.filter(isOpenWork);
   if (open.length) {
     const rows = baseSort([...open]).map(f => row(f, false, true));
@@ -1818,8 +1836,15 @@ function draw() {
         filesInDir = [ov, ...filesInDir];
       }
     }
-    const rows = filesInDir.map(f => row(f, false));
-    t.append(group(dir, rows, dir, filtering, { kind, scope, rest: rest.join('/') }));
+    const subs = {}, rows = [];
+    for (const f of filesInDir) f.dir === dir ? rows.push(row(f, false)) : (subs[f.dir.slice(dir.length + 1)] ||= []).push(f);
+    const newest = k => subs[k].reduce((m, f) => f.mtime > m ? f.mtime : m, ''); // most recently touched subfolder first
+    for (const sub of Object.keys(subs).sort((a, b) => newest(b).localeCompare(newest(a)) || a.localeCompare(b))) {
+      const sg = group(sub, subs[sub].map(f => row(f, false)), dir + '/' + sub, filtering); sg.classList.add('g-sub'); rows.push(sg);
+    }
+    const tg = group(dir, rows, dir, filtering, { kind, scope, rest: rest.join('/') });
+    tg.querySelector(':scope > summary > .badge').textContent = String(filesInDir.length);
+    t.append(tg);
   }
   if (!fs.length) t.append(el('p', 'No matching files found.', 'm empty-msg'));
   if (S.trash.length) t.append(group('Deleted', S.trash.map(trashRow), '#trash', false));
@@ -1835,12 +1860,12 @@ function draw() {
 
 async function show(p) {
   const f = S.files.find(x => x.p === p); if (!f) return;
-  cur = p; opened.add(f.dir);
+  cur = p; opened.add(topDir(f)); opened.add(f.dir);
   if (location.hash !== '#' + encodeURI(p)) location.hash = '#' + encodeURI(p);
   const kb = document.activeElement?.classList.contains('f'); // draw() rebuilds rows: keep keyboard focus
   draw(); if (kb) $('t').querySelector('.f.on')?.focus();
   const text = await (await api('/api/file?p=' + qp(p))).text();
-  const r = $('r'), del = el('button', 'Delete', 'btn btn-danger'), tog = el('button', raw ? 'Rendered' : 'Raw', 'btn'), cls = el('button', '✕', 'btn');
+  const md = p.endsWith('.md'), r = $('r'), del = el('button', 'Delete', 'btn btn-danger'), tog = el('button', raw ? 'Rendered' : 'Raw', 'btn'), cls = el('button', '✕', 'btn');
   cls.title = 'Back to dashboard';
   cls.onclick = home;
   tog.onclick = () => { raw = !raw; show(p); };
@@ -1854,8 +1879,11 @@ async function show(p) {
   };
   const rl = f.refs || [], refs = el('p', 'Referenced by: ' + (rl.length ? '' : 'none'), 'm doc-refs');
   rl.forEach((x, i) => { const a = el('a', x); a.href = '#' + encodeURI(x); /* hashchange opens it; focusable */ refs.append(i ? ', ' : '', a); });
-  const body = el('div', null, 'doc-body'); if (raw) body.append(el('pre', text)); else body.innerHTML = render(text);
-  const bar = el('div', null, 'doc-bar'); bar.append(del, tog, cls);
+  const body = el('div', null, 'doc-body'); if (raw || !md) body.append(el('pre', text)); else body.innerHTML = render(text);
+  const bar = el('div', null, 'doc-bar'); bar.append(del);
+  if (md) bar.append(tog);
+  if (p.endsWith('.html')) { const o = el('a', 'Open in browser', 'btn'); o.href = '/api/open?p=' + qp(p); o.target = '_blank'; o.rel = 'noopener'; bar.append(o); }
+  bar.append(cls);
   const doc = el('article', null, 'doc');
   doc.append(el('h2', p, 'doc-path'), el('p', [`${f.lines} lines`, 'created ' + (f.created || '?'), 'modified ' + f.mtime, f.tracked ? 'git-tracked' : 'untracked'].join(' · '), 'm doc-meta'), refs, bar, body);
   r.replaceChildren(doc);
@@ -1879,7 +1907,7 @@ function dashItem(f, extra) {
 }
 
 const fmt = n => n.toLocaleString('en-US');
-const CTX_LIMIT = 20000, CTX_SUB = { rules: 'project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
+const CTX_LIMIT = 45000, CTX_SUB = { rules: 'project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
 const hbadge = (txt, cls) => el('span', txt, 'hbadge' + (cls ? ' ' + cls : ''));
 
 // The 8 parts of what a session receives; both cards read this one list (colours: --part-* in :root).
@@ -1913,8 +1941,8 @@ function checkCard(c, x, z, scope) {
     item.append(partDot(p), p.label, el('b', off ? 'off' : fmt(n)));
     legend.append(item);
   }
-  const limit = el('div', null, 'limit'), left = CTX_LIMIT - z.total;
-  limit.append(`Limit ${fmt(CTX_LIMIT)} counts global rules, global skills, rules, index, skills: `, el('strong', fmt(z.total)), ' ');
+  const limit = el('div', null, 'limit'), left = CTX_LIMIT - z.session;
+  limit.append(`Limit ${fmt(CTX_LIMIT)} counts the whole session-start load: `, el('strong', fmt(z.session)), ' ');
   limit.append(left < 0 ? el('span', `over by ${fmt(-left)}`, 'over') : el('span', `${fmt(left)} left`));
   card.append(stack, legend, limit);
   const msgs = [...c.bad.map(m => [m, 'bad']), ...c.warn.map(m => [m, ''])];

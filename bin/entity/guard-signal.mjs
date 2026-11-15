@@ -1,8 +1,9 @@
 // Guard signal entity: the one owner of guard signal records, their folder and their read. Used by: the guard dispatcher and `guard list`.
-import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, existsSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
-import { today } from '../infra/time.mjs';
+import { today, DATE_RE } from '../infra/time.mjs';
+import { cfg, DAY_MS } from '../infra/config.mjs';
 import { dirs } from '../infra/fs.mjs';
 import { isProjectName } from './project.mjs';
 import { WORK_DIR } from './layers.mjs';
@@ -31,6 +32,16 @@ const shape = rec => {
   return r;
 };
 
+// The first record of a session file prunes signal files whose date prefix is older than `windows.signal_days`.
+function pruneSignals(bank, now) {
+  const cutoff = today(new Date(now.getTime() - cfg('windows.signal_days') * DAY_MS));
+  const root = join(cacheRoot(bank), 'guards');
+  for (const p of dirs(root)) {
+    let files = []; try { files = readdirSync(join(root, p)); } catch {}
+    for (const f of files) if (f.endsWith('.jsonl') && DATE_RE.test(f.slice(0, 10)) && f.slice(0, 10) < cutoff) { try { rmSync(join(root, p, f), { force: true }); } catch {} }
+  }
+}
+
 export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() } = {}) {
   const r = shape(rec);
   if (!r || !existsSync(bank)) return false;
@@ -39,6 +50,7 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   try {
     ensureCache(bank, { swallow: true });
     mkdirSync(dir, { recursive: true });
+    if (!existsSync(file)) pruneSignals(bank, now);
     appendFileSync(file, JSON.stringify({ ts: now.toISOString(), ...r }) + '\n');
     return true;
   } catch { return false; }

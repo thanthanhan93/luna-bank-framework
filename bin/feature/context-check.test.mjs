@@ -27,6 +27,13 @@ test('context-check: warns at 185k on main thread only, Stop only in a hook loop
   assert.equal(cg('{"transcript_path":"/nope"}').status, 0);
 });
 
+test('context-check: turn 1 before the transcript file exists prints nothing', () => {
+  const r = spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: `t1${process.pid}`, transcript_path: join(tmp(), 'absent.jsonl') }), encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  assert.equal(r.stderr, '');
+  assert.equal(r.stdout, '');
+});
+
 test('context-check: stops at compact boundary, PreCompact resets Stop-loop marker', () => {
   const d = tmp(), f = join(d, 't.jsonl');
   const a = tok => JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: tok - 10, cache_creation_input_tokens: 0 } } });
@@ -164,5 +171,26 @@ test('context-check: BANK_TURN_NUDGE_TURNS=2 nudges on turn 2 and the message sa
     assert.match(JSON.parse(turn(sid)).hookSpecificOutput.additionalContext, /2 user turns this session, no bank log written yet/);
     assert.equal(turn(sid), '', 'turn 3 silent');
     assert.match(JSON.parse(turn(sid)).hookSpecificOutput.additionalContext, /2 user turns this session/, 'turn 4 fires again');
+  } finally { rmSync(tf, { force: true }); }
+});
+
+test('context-check: the turn nudge counts opencode and pi calls, the bank decides the threshold', () => {
+  const bank = tmp(), repo = mkrepo('nudge-cli-proj');
+  const cg = payload => spawnSync('node', [SCRIPT, 'context-check'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  for (const cli of ['pi', 'opencode']) {
+    const sid = `nudge-${cli}${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
+    rmSync(tf, { force: true });
+    try {
+      for (let i = 1; i <= 9; i++) assert.equal(cg({ hook_event_name: cli, session_id: sid, cwd: repo, tokens: 1000 }).stdout, '', `${cli} turn ${i} silent below the threshold`);
+      const ctx = JSON.parse(cg({ hook_event_name: cli, session_id: sid, cwd: repo, tokens: 1000 }).stdout).hookSpecificOutput.additionalContext;
+      assert.match(ctx, /10 user turns this session, no bank log written yet/, cli);
+      assert.doesNotMatch(ctx, /Context \d+k tokens/, 'below warn_tokens: no token warning');
+    } finally { rmSync(tf, { force: true }); }
+  }
+  const sid = `nudge-notok${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
+  rmSync(tf, { force: true });
+  try {
+    for (let i = 1; i <= 9; i++) cg({ hook_event_name: 'pi', session_id: sid, cwd: repo });
+    assert.match(JSON.parse(cg({ hook_event_name: 'pi', session_id: sid, cwd: repo }).stdout).hookSpecificOutput.additionalContext, /10 user turns/, 'pi without tokens still counts');
   } finally { rmSync(tf, { force: true }); }
 });
