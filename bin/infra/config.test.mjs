@@ -24,6 +24,9 @@ const KEYS = {
   'timeouts.adapter_ms': ['BANK_ADAPTER_TIMEOUT_MS', 5000],
   'timeouts.fetch_skill_ms': ['BANK_FETCH_SKILL_TIMEOUT_MS', 5000],
   'timeouts.sweep_lock_stale_ms': ['BANK_SWEEP_LOCK_STALE_MS', 600000],
+  'timeouts.ledger_lock_wait_ms': ['BANK_LEDGER_LOCK_WAIT_MS', 10000],
+  'timeouts.ledger_lock_stale_ms': ['BANK_LEDGER_LOCK_STALE_MS', 60000],
+  'timeouts.ledger_lock_poll_ms': ['BANK_LEDGER_LOCK_POLL_MS', 20],
   'timeouts.sqlite_busy_ms': ['BANK_SQLITE_BUSY_MS', 5000],
   'timeouts.curate_start_ms': ['BANK_CURATE_START_MS', 30000],
   'timeouts.curate_poll_ms': ['BANK_CURATE_POLL_MS', 5000],
@@ -37,12 +40,14 @@ const KEYS = {
   'timeouts.curate_api_timeout_ms': ['BANK_CURATE_API_TIMEOUT_MS', 180000],
   'timeouts.curate_stream_idle_ms': ['BANK_CURATE_STREAM_IDLE_MS', 120000],
   'timeouts.curate_cli_ms': ['BANK_CURATE_CLI_TIMEOUT_MS', 300000],
+  'context.curate_stuck_turns': ['BANK_CURATE_STUCK_TURNS', 5],
   'windows.slice_days': ['BANK_SLICE_DAYS', 90],
   'windows.log_fresh_ms': ['BANK_LOG_FRESH_MS', 3600000],
   'windows.transcript_fresh_ms': ['BANK_TRANSCRIPT_FRESH_MS', 7200000],
   'windows.sweep_days': ['BANK_SWEEP_DAYS', 7],
   'windows.sweep_cap_sessions': ['BANK_SWEEP_CAP', 20],
   'windows.signal_days': ['BANK_SIGNAL_DAYS', 30],
+  'limits.grep_buffer_bytes': ['BANK_GREP_MAX_BUFFER_BYTES', 67108864],
   'paths.memory_bank': ['MEMORY_BANK', ''],
   'paths.ollama_host': ['OLLAMA_HOST', 'http://127.0.0.1:11434'],
   'paths.embed_model': ['BANK_EMBED_MODEL', 'bge-m3'],
@@ -58,7 +63,7 @@ const KEYS = {
 const flat = () => Object.entries(read()).flatMap(([g, ks]) => Object.entries(ks).map(([k, v]) => [`${g}.${k}`, v]));
 
 test('defaults.json: groups in order, every key with its env name and unchanged default', () => {
-  assert.deepEqual(Object.keys(read()), ['context', 'timeouts', 'windows', 'paths']);
+  assert.deepEqual(Object.keys(read()), ['context', 'timeouts', 'windows', 'limits', 'paths']);
   assert.deepEqual(Object.fromEntries(flat().map(([k, v]) => [k, [v.env, v.default]])), KEYS);
 });
 
@@ -66,7 +71,7 @@ test('defaults.json: numeric keys are positive integers with a unit suffix, stri
   for (const [key, v] of flat()) {
     if (typeof v.default === 'number') {
       assert.ok(Number.isInteger(v.default) && v.default > 0, `${key} default must be a positive integer`);
-      assert.ok(/_(ms|days|tokens|turns|sessions|cents)$/.test(key), `${key} must end with a unit suffix`);
+      assert.ok(/_(ms|days|tokens|turns|sessions|cents|bytes)$/.test(key), `${key} must end with a unit suffix`);
     } else {
       assert.equal(typeof v.default, 'string', `${key} default must be a number or string`);
     }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkbank, tmp, mkrepo } from '../testkit.mjs';
+import { mkbank, tmp, mkrepo, GUARD_DEADLINE_MS } from '../testkit.mjs';
 import { mkdirSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGuards } from '../entity/guard.mjs';
@@ -8,8 +8,8 @@ import { readSignals } from '../entity/guard-signal.mjs';
 import { dispatch } from './guard-dispatch.mjs';
 
 const withEnv = async (vars, fn) => { const old = {}; for (const [k, v] of Object.entries(vars)) { old[k] = process.env[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v; } try { return await fn(); } finally { for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } } };
-// Each test: own TMPDIR (error markers, inject queues) and the limit env unset unless given.
-const T = (name, fn, env = {}) => test(name, () => withEnv({ TMPDIR: tmp(), BANK_GUARD_DISPATCH_TIMEOUT_MS: undefined, ...env }, fn));
+// Each test: own TMPDIR (error markers, inject queues); the dispatch deadline is testkit's unless given.
+const T = (name, fn, env = {}) => test(name, () => withEnv({ TMPDIR: tmp(), ...env }, fn));
 const addGuard = (bank, id, fm, body = 'stop it', check) => { const d = join(bank, 'guards', 'global', id); mkdirSync(d, { recursive: true }); const head = Object.entries({ id, behaviour: 'b', fact: 'f', parent: 'user order', source: 'user order', created: '2026-11-02', ...fm }).map(([k, v]) => `${k}: ${v}`).join('\n'); writeFileSync(join(d, 'GUARD.md'), `---\n${head}\n---\n${body}\n`); if (check) writeFileSync(join(d, 'check.mjs'), check); return d; };
 const NOW = new Date('2026-11-02T10:00:00Z');
 const ev = (o = {}) => ({ session_id: 'sess-aaaa1111', cwd: tmp(), hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'rm -rf x' }, ...o });
@@ -93,7 +93,7 @@ T('dispatch: a check.mjs that never settles ends as an error record before the d
   const k = kinds(bank);
   assert.ok(k.some(x => x.startsWith('bad:error:check')));
   assert.ok(!k.includes('-:dispatcher:timeout'));
-}, { BANK_GUARD_DISPATCH_TIMEOUT_MS: '1000' });
+}, { BANK_GUARD_DISPATCH_TIMEOUT_MS: GUARD_DEADLINE_MS });
 
 T('dispatch: an effect outside the vocabulary is an error and does nothing', async () => {
   const bank = mkbank();
