@@ -1,6 +1,7 @@
-// curate repair: fix pure mechanical role-output syntax in code (a code fence or trailing text after the JSON value, a staged note missing `created:`, orphan or skip-entry staged notes) so no role retry is paid for it. No semantic edit: repeated draft targets stay for verify to reject.
+// curate repair: fix pure mechanical role-output syntax in code (a code fence or trailing text after the JSON value, a staged note missing `created:`, orphan or skip-entry staged notes, repeated draft targets, a claim id listed twice in one manifest entry) so no role retry is paid for it.
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { readJson } from '../../infra/util.mjs';
 import { parse, setFm } from '../../infra/frontmatter.mjs';
 import { today } from '../../infra/time.mjs';
 import { WRITES } from './schema.mjs';
@@ -59,16 +60,67 @@ function notesMissingCreated(R) {
     });
 }
 
+// drafts.json entries repeating a target merge into one: claims union, the first non-skip entry's fields win (a skip entry only when every entry skips). Repeated targets share one staged file, so the merge loses no body; the merged claims ride the kept entry's own quote and apply still shows that draft to the user.
+export function mergeDraftTargets(drafts) {
+  const out = [], at = new Map(), merged = [];
+  for (const d of drafts) {
+    const ok = d && typeof d === 'object' && typeof d.target === 'string' && Array.isArray(d.claims);
+    const i = ok ? at.get(d.target) : undefined;
+    if (i === undefined) {
+      if (ok) at.set(d.target, out.length);
+      out.push(d);
+      continue;
+    }
+    const keep = out[i].skip === undefined || d.skip !== undefined ? out[i] : d;
+    out[i] = { ...keep, claims: [...new Set([...out[i].claims, ...d.claims])] };
+    merged.push(d.target);
+  }
+  return { drafts: out, merged };
+}
+
+// writer/manifest.json entries listing one claim id twice keep it once, first position; a mechanical fix: the same id twice names the same claim. A claim id shared by two entries stays for verify (which group owns it is a judgement). Returns the repeated ids as {entry, id} pairs, [] when nothing changes or the manifest is absent or malformed.
+function dedupeManifestClaims(R) {
+  const mf = join(R.dir, 'writer', 'manifest.json');
+  if (!existsSync(mf) || manifestProblem(R)) return [];
+  let entries;
+  try { entries = readJson(mf); } catch { return []; }
+  const fixed = [];
+  for (const e of entries) {
+    if (!e || typeof e !== 'object' || !Array.isArray(e.claims)) continue;
+    const seen = new Set();
+    e.claims = e.claims.filter(id => {
+      if (typeof id !== 'string' || !seen.has(id)) { seen.add(id); return true; }
+      fixed.push({ entry: e.target, id });
+      return false;
+    });
+  }
+  if (fixed.length) writeFileSync(mf, JSON.stringify(entries, null, 2) + '\n');
+  return fixed;
+}
+
 // Prints one `repaired: ...` line per fix; always exit 0 (verify stays the judge).
 export function repair(R) {
   for (const { path, why } of staleStagedNotes(R)) {
     rmSync(join(R.dir, 'stage', path), { force: true });
     console.log(`repaired: removed ${why} staged note ${path}`);
   }
+  for (const { entry, id } of dedupeManifestClaims(R)) console.log(`repaired: removed repeated claim id ${id} in writer entry ${entry}`);
   for (const p of notesMissingCreated(R)) {
     const f = join(R.dir, 'stage', p);
     writeFileSync(f, setFm(readFileSync(f, 'utf8'), { created: today() }));
     console.log(`repaired: added created: to staged note ${p}`);
+  }
+  const df = join(R.dir, 'drafts.json');
+  if (existsSync(df)) {
+    let drafts;
+    try { drafts = readJson(df); } catch { return 0; }
+    if (Array.isArray(drafts)) {
+      const { drafts: next, merged } = mergeDraftTargets(drafts);
+      if (merged.length) {
+        writeFileSync(df, JSON.stringify(next, null, 2) + '\n');
+        for (const t of new Set(merged)) console.log(`repaired: merged repeated draft target ${t}`);
+      }
+    }
   }
   return 0;
 }

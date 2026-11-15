@@ -40,7 +40,7 @@ export function fromProblem(bank, from, target) {
   return null;
 }
 
-const squash = t => t.replace(/\s+/g, ' ');
+const squash = t => t.replace(/\\"/g, '"').replace(/\s+/g, ' '); // a log line stores an inner quote as \" ; the drafter copies it as "
 const readLog = (p, name) => [join('log', name), join('log', 'archive', name)].map(r => { try { return readFileSync(join(BANK, 'work', p, r), 'utf8'); } catch { return null; } }).find(t => t !== null) ?? null;
 
 // Problem text when a `user <date> "<text>"` quote is not in any claim's log, or a `commit <sha>` is not in the claims' repo (an unresolvable repo cannot be checked), else null.
@@ -183,7 +183,7 @@ export function verify(R, ctx) {
             if (!fm.source || typeof fm.source !== 'string' || !fm.source.trim()) {
               bad.push(`note frontmatter source missing in ${path}`);
             }
-            if (typeof fm.source === 'string' && fm.source.trim().startsWith('work/')) {
+            if (typeof fm.source === 'string' && /^work\/[^/]+\/log\//.test(fm.source.trim())) {
               bad.push(`note frontmatter source is a log path (not re-checkable) in ${path}`);
             }
             if (!fm.created || typeof fm.created !== 'string' || !fm.created.trim()) {
