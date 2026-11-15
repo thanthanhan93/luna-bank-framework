@@ -51,6 +51,7 @@ function collect(h, out) {
     out.push(msg);
   };
   if (hasTok) return warn(h.tokens);
+  if (!existsSync(h.transcript_path)) return; // Claude Code writes the transcript after turn 1's UserPromptSubmit: no usage to read yet
   const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
   try { readSync(fd, buf, 0, n, size - n); } finally { closeSync(fd); }
   let cutoff = 0; try { cutoff = Number(readFileSync(stamp, 'utf8')) || 0; } catch {}
