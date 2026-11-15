@@ -596,6 +596,10 @@ details > .f {
   margin-left: 8px;
 }
 
+/* second tree level: a subfolder inside a work entity or a bank docs project */
+details.g-sub { margin: 0 0 2px 8px; }
+details.g-sub > summary { position: static; text-transform: none; letter-spacing: normal; font-weight: 500; padding: 5px 10px; }
+
 .f {
   display: flex;
   flex-direction: column;
@@ -1768,6 +1772,9 @@ function trashRow(x) {
   return r;
 }
 
+// Tree level 1: work/<p>/<entity> (docs, log, backlog), docs/<p>, else the file's own folder; anything deeper is a level-2 subfolder group.
+const topDir = f => { const [kind] = f.p.split('/'), n = { work: 3, docs: 2 }[kind]; return n ? f.dir.split('/').slice(0, n).join('/') : f.dir; };
+
 function draw() {
   const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, hd = $('hd').checked, uc = $('uc').checked, filtering = !!q, t = $('t'), st0 = t.scrollTop;
   t.replaceChildren();
@@ -1812,7 +1819,7 @@ function draw() {
     return diff;
   });
 
-  const g = {}; for (const f of fs) (g[f.dir] ||= []).push(f);
+  const g = {}; for (const f of fs) (g[topDir(f)] ||= []).push(f);
   const open = fs.filter(isOpenWork);
   if (open.length) {
     const rows = baseSort([...open]).map(f => row(f, false, true));
@@ -1829,8 +1836,15 @@ function draw() {
         filesInDir = [ov, ...filesInDir];
       }
     }
-    const rows = filesInDir.map(f => row(f, false));
-    t.append(group(dir, rows, dir, filtering, { kind, scope, rest: rest.join('/') }));
+    const subs = {}, rows = [];
+    for (const f of filesInDir) f.dir === dir ? rows.push(row(f, false)) : (subs[f.dir.slice(dir.length + 1)] ||= []).push(f);
+    const newest = k => subs[k].reduce((m, f) => f.mtime > m ? f.mtime : m, ''); // most recently touched subfolder first
+    for (const sub of Object.keys(subs).sort((a, b) => newest(b).localeCompare(newest(a)) || a.localeCompare(b))) {
+      const sg = group(sub, subs[sub].map(f => row(f, false)), dir + '/' + sub, filtering); sg.classList.add('g-sub'); rows.push(sg);
+    }
+    const tg = group(dir, rows, dir, filtering, { kind, scope, rest: rest.join('/') });
+    tg.querySelector(':scope > summary > .badge').textContent = String(filesInDir.length);
+    t.append(tg);
   }
   if (!fs.length) t.append(el('p', 'No matching files found.', 'm empty-msg'));
   if (S.trash.length) t.append(group('Deleted', S.trash.map(trashRow), '#trash', false));
@@ -1846,7 +1860,7 @@ function draw() {
 
 async function show(p) {
   const f = S.files.find(x => x.p === p); if (!f) return;
-  cur = p; opened.add(f.dir);
+  cur = p; opened.add(topDir(f)); opened.add(f.dir);
   if (location.hash !== '#' + encodeURI(p)) location.hash = '#' + encodeURI(p);
   const kb = document.activeElement?.classList.contains('f'); // draw() rebuilds rows: keep keyboard focus
   draw(); if (kb) $('t').querySelector('.f.on')?.focus();
