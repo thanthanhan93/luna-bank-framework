@@ -1,5 +1,6 @@
 // curate repair: fix pure mechanical role-output syntax in code (a code fence or trailing text after the JSON value, a staged note missing `created:`, orphan or skip-entry staged notes, repeated draft targets, a claim id listed twice in one manifest entry) so no role retry is paid for it.
 import { runFiles } from '../../entity/run.mjs';
+import { appendFinding } from '../../entity/findings.mjs';
 const F = R => runFiles(R.dir);
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -100,17 +101,18 @@ function dedupeManifestClaims(R) {
   return fixed;
 }
 
-// Prints one `repaired: ...` line per fix; always exit 0 (verify stays the judge).
+// Prints one `repaired: ...` line per fix, each also a findings line; always exit 0 (verify stays the judge).
 export function repair(R) {
+  const said = (message, target) => { console.log(message); appendFinding(R.dir, { step: 'verify', severity: 'repaired', message, target }); };
   for (const { path, why } of staleStagedNotes(R)) {
     rmSync(join(F(R).stage, path), { force: true });
-    console.log(`repaired: removed ${why} staged note ${path}`);
+    said(`repaired: removed ${why} staged note ${path}`);
   }
-  for (const { entry, id } of dedupeManifestClaims(R)) console.log(`repaired: removed repeated claim id ${id} in writer entry ${entry}`);
+  for (const { entry, id } of dedupeManifestClaims(R)) said(`repaired: removed repeated claim id ${id} in writer entry ${entry}`, entry);
   for (const p of notesMissingCreated(R)) {
     const f = join(F(R).stage, p);
     writeFileSync(f, setFm(readFileSync(f, 'utf8'), { created: today() }));
-    console.log(`repaired: added created: to staged note ${p}`);
+    said(`repaired: added created: to staged note ${p}`);
   }
   const df = F(R).drafts;
   if (existsSync(df)) {
@@ -120,7 +122,7 @@ export function repair(R) {
       const { drafts: next, merged } = mergeDraftTargets(drafts);
       if (merged.length) {
         writeFileSync(df, JSON.stringify(next, null, 2) + '\n');
-        for (const t of new Set(merged)) console.log(`repaired: merged repeated draft target ${t}`);
+        for (const t of new Set(merged)) said(`repaired: merged repeated draft target ${t}`, t);
       }
     }
   }

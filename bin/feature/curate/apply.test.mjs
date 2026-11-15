@@ -7,6 +7,7 @@ import { readJson } from '../../infra/util.mjs';
 import { today } from '../../infra/time.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 import { runFiles } from '../../entity/run.mjs';
+import { readFindings } from '../../entity/findings.mjs';
 
 // apply.json with the content hash of each applied draft dropped (asserted by the journal tests)
 const apNoSha = d => { const aj = readJson(runFiles(d).apply); return { ...aj, applied: aj.applied.map(({ sha256, ...x }) => x) }; };
@@ -932,4 +933,19 @@ test('apply --yes: a ready run 40 days old still applies (no expiry)', () => {
   const r = yes0(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(existsSync(join(b, 'knowledge/demo/fresh.md')));
+});
+
+test('findings: apply records a refused note and a dropped draft as dropped lines with their targets', () => {
+  const { b, id, d, A, B } = stagedNotes();
+  put(b, 'knowledge/demo/fresh.md', 'bank text\n');
+  const t1 = 'rules/p/changed.md';
+  wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1', claims: [`${A}:4:1`] }]);
+  wStaged(d, t1, 'draft 1\n');
+  put(b, t1, 'appeared after start\n');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(readFindings(d).filter(f => f.step === 'apply').map(f => [f.severity, f.step, f.target, f.message]).sort(), [
+    ['dropped', 'apply', 'demo/fresh', 'refused demo/fresh: exists'],
+    ['dropped', 'apply', t1, `dropped ${t1}: target-changed`],
+  ]);
 });
