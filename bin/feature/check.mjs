@@ -27,7 +27,6 @@ import { SECRETS } from '../infra/secrets.mjs';
 import { sliceMarkdownSections } from './curate/sections.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { parseLedgerLines, LEDGER_REL } from '../entity/ledger.mjs';
-import { strays } from './curate/archive.mjs';
 const ruleChars = scope => rulesOf(scope).reduce((a, [, x]) => a + x.body.trim().length, 0); // rule bodies as printed (after frontmatter)
 const descChars = scope => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0); // learned-skill descriptions a session of scope is shown
 
@@ -177,9 +176,6 @@ export function checkData(allScopes = false) {
     for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) { // warn-only format checks; archived (curated) logs are not listed
       const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
       warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
-    }
-    for (const f of strays(join(BANK, 'work', p, 'log'))) {
-      warn.push(`warn: work/${p}/log/archive/${f}: stray in-flight archive file; rerun curate commit or remove`);
     }
   }
   // Prints file:line and pattern name, never the match.

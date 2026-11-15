@@ -1,5 +1,5 @@
 // Curate archive move and archive proof.
-// Moves resolved source files from work/<project>/log/ to work/<project>/log/archive/ with collision safety and receipt.
+// Moves resolved source files from work/<project>/log/ to work/<project>/log/archive/ without overwriting an archived name.
 // Preserves source files with unresolved/dropped claims in work/<project>/log/.
 import fs from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -12,13 +12,6 @@ const exists = p => { try { fs.lstatSync(p); return true; } catch (e) { if (e.co
 const sameFile = (a, b) => { try { const x = fs.statSync(a), y = fs.statSync(b); return x.dev === y.dev && x.ino === y.ino; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
 const fsyncDir = d => { const fd = fs.openSync(d, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } };
 const suffixed = (f, i) => i ? f.replace(/(\.md)?$/, `-${i}$1`) : f;
-
-export function readReceipt(path) {
-  if (!exists(path)) return {};
-  const r = JSON.parse(fs.readFileSync(path, 'utf8'));
-  if (!r || typeof r !== 'object' || Array.isArray(r)) throw new Error(`archive receipt malformed: ${path}`);
-  return r;
-}
 
 export function writeReceipt(path, r) {
   const dir = dirname(path);
@@ -186,61 +179,29 @@ export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
   return { toArchive, toKeep };
 }
 
-// Archive private moving name for crash recovery and uniqueness per run.
-export const archivePrivName = (run, file) => `.${run}.${file}.moving`;
-
-// Archive one file safely: private rename -> no-overwrite link -> durable receipt -> unlink private name.
-// Never unlinks a path another actor can write.
-export function archiveOne({ logDir, run, receiptPath, file, hooks = {} }) {
+// Archive one file: hard-link it under the first free name in archive/ (never overwrites), then
+// unlink the log/ name. A rerun after a crash between the two finds the link (same inode) and only
+// unlinks. Accepted risk: a writer that replaces log/<file> between link and unlink loses that write.
+export function archiveOne({ logDir, file }) {
   const archive = join(logDir, 'archive');
   fs.mkdirSync(archive, { recursive: true });
-  const src = join(logDir, file), priv = join(archive, archivePrivName(run, file));
-  const rc = readReceipt(receiptPath);
-  const dest = rc[file];
-  if (dest && !exists(priv)) {
-    if (!exists(join(archive, dest))) throw new Error(`archive receipt names a missing file: archive/${dest}`);
-    return { file, dest };
-  }
-  if (!exists(priv)) {
-    if (!exists(src)) return { file, gone: true };
-    hooks.beforePriv?.();
-    try { fs.renameSync(src, priv); }
-    catch (e) { throw new Error(`archive cannot safely move ${file}: ${e.message}`, { cause: e }); }
-    hooks.afterPriv?.();
-  }
-  let name = dest && sameFile(priv, join(archive, dest)) ? dest : null;
+  const src = join(logDir, file);
+  if (!exists(src)) return { file, gone: true };
+  let name = null;
   for (let i = 0; !name; i++) {
     const cand = suffixed(file, i);
-    try { linkNew(priv, join(archive, cand)); name = cand; }
+    if (sameFile(src, join(archive, cand))) { name = cand; break; }
+    try { linkNew(src, join(archive, cand)); name = cand; }
     catch (e) {
-      if (e.code !== 'EEXIST') {
-        throw new Error(`archive cannot safely publish ${file}: ${e.message}`, { cause: e });
-      }
-      if (!name && sameFile(priv, join(archive, cand))) name = cand;
+      if (e.code !== 'EEXIST') throw new Error(`archive cannot move ${file}: ${e.message}`, { cause: e });
     }
   }
-  fsyncDir(archive);
-  hooks.afterLink?.();
-  writeReceipt(receiptPath, { ...readReceipt(receiptPath), [file]: name });
-  hooks.afterReceipt?.();
-  fs.unlinkSync(priv);
+  fs.unlinkSync(src);
   return { file, dest: name };
 }
 
-// Move a batch of files for a project run according to archive proof.
-export function archiveSourceFiles(bankRoot, project, files, run, options = {}) {
+// Move a batch of resolved files of a project to log/archive/.
+export function archiveSourceFiles(bankRoot, project, files) {
   const logDir = join(bankRoot, 'work', project, 'log');
-  const runDir = options.runDir || (run ? join(bankRoot, '.cache', 'curate', run) : null);
-  const receiptPath = options.receiptPath || (runDir ? join(runDir, 'archived.json') : null);
-  const archived = [];
-  for (const f of files) {
-    const res = archiveOne({ logDir, run, receiptPath, file: f, hooks: options.hooks });
-    if (!res.gone) archived.push(res);
-  }
-  return archived;
+  return files.map(file => archiveOne({ logDir, file })).filter(r => !r.gone);
 }
-
-// Stray private moving names of any run, for bank check and recovery.
-export const strays = logDir => exists(join(logDir, 'archive'))
-  ? fs.readdirSync(join(logDir, 'archive')).filter(f => f.startsWith('.') && f.endsWith('.moving'))
-  : [];
