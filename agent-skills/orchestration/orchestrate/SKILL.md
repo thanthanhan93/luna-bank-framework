@@ -31,16 +31,10 @@ Auto mode: gate condition 4 fail (settled edit): branch a worktree from `origin/
 
 ## Reply discipline (every step)
 
+Halt not assigned to a user decision (round cap, mismatch, blocker, user stop): first run `bank run event stop --reason "<why>"` in the item worktree.
 Reply = state change only. Progress: one line per event - what finished, what starts next; on spawn: what runs and where its output lands. No sha, test status, verify or waiting narration (plan `done` lines hold it). Step-specific content (decision para + table, verify pass/fail + first error, PR link) stays with its step.
 
 Set `model` and effort on every Agent call; band S/M/L/XL, model refs and effort: `pick-model` skill.
-
-## Run record (every step, in the item worktree)
-
-- Split stated (2c, 2f or 2g): `bank run start --steps "<task names, comma-separated>"`.
-- Each question you wait on that a step assigns (1, 2g, 6): `bank run event decision --reason "<what the user decides>"`.
-- Each other halt (round cap, mismatch, blocker, user stop): `bank run event stop --reason "<why>"`.
-- PR opened: `bank run end --verified-head <head step 4 last passed on>`.
 
 ## Loop per request
 
@@ -60,7 +54,7 @@ Flow summary:
 ### 1. Decide
 
 - No open question (the prompt names the change and a checkable finish line): state the reading in ≤3 lines and go to step 2. Questions asked: no split, worktrees or file edits until the user answers; ask only on blocking ambiguity, a design choice or an option decision.
-- Decision between options for user: brief (today, finding, options), ask numbered questions.
+- Decision between options for user: brief (today, finding, options), ask numbered questions; in an item worktree first run `bank run event decision --reason "<what the user decides>"`.
 - Run 2 `thinker` agents (M + L) only if user asks.
 - Plain clarification questions: ask directly.
 - No split, worktrees or file edits until user answers.
@@ -87,7 +81,7 @@ Flow summary:
 - Complex: any condition fails or cannot be verified.
 - Simple flow: skip proposal, planner and plan review.
 - Simple flow: split as for a declined plan (in 2e), writing each brief yourself via `Skill({ skill: 'implementer-brief' })`.
-- Simple flow: state the split in ≤5 lines and continue at step 3 without waiting.
+- Simple flow: state the split in ≤5 lines, run `bank run start --steps "<task names, comma-separated>"` in the item worktree, continue at step 3 without waiting.
 - Escalation: simple becomes complex if the implementer reports a design blocker, a fix call needs a file outside the brief, or a second fix call is needed for the task's own tests/checks (step 4; step 5 review fixes do not count).
 - Escalation: then keep existing commits and continue at Complex flow with what was learned.
 
@@ -116,13 +110,13 @@ Flow summary:
 
 - Resume (plan and task split already approved, worktree and claim already exist): before any call, read plan's `Task <N>: done <sha>` lines, check each sha is in the item worktree's `git log`, and `git status --porcelain` is empty.
 - Do not rerun plan check.
-- Clean resume: state in one line 'done: <N list>, next: <N>' and continue directly at first task without a done line without waiting on the gate in 2g.
+- Clean resume: state in one line 'done: <N list>, next: <N>', run `bank run start --steps "<task names>"`, and continue directly at first task without a done line without waiting on the gate in 2g.
 - Mismatch (sha missing, dirty tree): ask user.
 - Unapproved plan or new plan: run plan check and split gate.
 
 #### 2g. Fresh split
 
-- Fresh split: before launch, state split (task, calls, files, depends-on) and plan path to user in ≤5 lines and wait.
+- Fresh split: before launch, state split (task, calls, files, depends-on) and plan path to user in ≤5 lines, run `bank run start --steps "<task names>"`, then `bank run event decision --reason "approve split"`, and wait.
 - Approved: step 3.
 - Changes asked: revise call (M) with user's words, then ask again.
 - Plan declined: drop it, split without it, state new split, then step 3.
@@ -165,8 +159,8 @@ Flow summary:
 
 ### 6. Push and PR
 
-- Ask user before push/PR.
-- On yes: `git fetch && git merge origin/main` in worktree, re-run step 4, then `git push -u origin <branch>`, write PR body with `Skill({ skill: 'pr' })`, listing every `Ruling:` line of plan, create PR, give PR link to user.
+- Ask user before push/PR; first run `bank run event decision --reason "push and PR"`.
+- On yes: `git fetch && git merge origin/main` in worktree, re-run step 4, then `git push -u origin <branch>`, write PR body with `Skill({ skill: 'pr' })`, listing every `Ruling:` line of plan, create PR, run `bank run end --verified-head <head step 4 last passed on>`, give PR link to user.
 - The PR body and final report quote every pass/fail or count claim as `cmd→result` from step 4's real output; no unmeasured counts.
 - Stacked PR: when a base PR merges, retarget the child PR to main before merging it; a dependent task branches from the parent branch and waits only until the parent has an open PR.
 
