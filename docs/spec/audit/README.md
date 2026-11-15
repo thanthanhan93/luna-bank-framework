@@ -1,161 +1,240 @@
 # Audit framework spec
 
-Status: draft for owner review (2026-11-14); nothing changes until the owner approves the six decisions at the end.
+Status: approved by the owner (2026-11-15) except the bars, which a separate session proposes (Owner decisions 2).
+The Ground truth and Out of scope columns are proposals pending the owner's review.
 On approval this file is the one definition of the audit practice and supersedes the two bank specs it was written from.
 Source decision record: bank `work/luna-bank-framework/docs/2026-11-14-audit-topic-owner-proposal.md`.
-Bank paths below start at `~/bank/work/luna-bank-framework/`; repo paths are relative to this repo.
+Bank paths start at `~/bank/`; repo paths are relative to this repo.
 
 ## Purpose
 
-One standing definition of how the framework is audited, in four pieces:
+Say, for every success line of `docs/goals.md`, what is audited, how its first baseline is taken, and which data proves it and how that data stays recoverable.
+The framework values (quality, cost, automation) decide what is audited; no audit exists for a mechanism that serves no success line.
+
+Four pieces:
 
 1. **The standard:** how one audit runs.
-2. **The inputs:** what each part records, and where.
-3. **The policy:** which parts are audited, how often, and what starts it.
-4. **The register:** how each finding reaches a decision.
+2. **The audit set:** one claim, measure, data source and baseline method per success line, grouped by the value it serves.
+3. **The recorders:** the few records the audit set needs that do not exist today, and how each data source is kept.
+4. **The policy and register:** order, cadence, trigger, and how each finding reaches a decision.
 
 ## Piece 1: the standard
-
-Carried over from bank `docs/2026-11-14-audit-standard-spec.md`, unchanged in substance.
 
 An audit verifies a stated claim against a bar with evidence, and ends in recorded changes.
 
 Charter, filled before any data is read:
 
-- **Claim:** one falsifiable sentence, the thing being judged.
-- **Bar:** thresholds that decide pass or fail, frozen before any data is read, approved by the owner.
-- **Data:** named paths of telemetry the audit will read.
+- **Claim:** one falsifiable sentence, taken from the audit set row.
+- **Bar:** thresholds that decide pass or fail, set by the owner before the data is read.
+- **Data:** named paths the audit will read, from the audit set row.
 - **Ground truth:** at least one source independent of the claim's author.
 - **Baseline:** a prior measurement on the same instrument, or a comparison arm.
 - **Out of scope:** what this audit will not judge.
 
 Process:
 
-1. Charter approved by the owner; the bar is the owner's call, never the auditor's.
-2. Measurement by a repeatable script, never ad-hoc greps.
-3. Evidence read by someone independent of the audited work (isolated readers; the coordinating context holds only their reports).
+1. The owner approves the charter; the bar is the owner's call, never the auditor's.
+2. A repeatable script reads the data and produces the number; a judge model labels only what a script cannot, on a stated sample (judge rules below).
+3. Readers independent of the audited work read the evidence; the coordinating context holds only their reports.
 4. One verdict per claim: justified, partial, or not; every verdict cites evidence.
-5. Findings ranked by impact; each carries a number and its proof.
-6. Changes recorded in a durable place: rule, guard, backlog item, or protocol edit.
-7. New baseline written where the old one lives.
+5. Findings are ranked by impact; each carries a number and its proof.
+6. Changes are recorded in a durable place: rule, guard, backlog item, or protocol edit.
+7. The new baseline is written where the old one lives.
 
-Output contract, all four required: verdicts per claim, findings ranked by impact, recorded changes, new baseline.
+A line with a measure and no bar shows its number and no verdict.
 
-Routing, when it is not an audit:
+Judge rules, for every number a judge model helps produce:
 
-| Situation | Activity | Input | Output |
-|---|---|---|---|
-| A bar can be named and a claim stated | Audit | claim, bar, data, ground truth, baseline | verdict |
-| No bar exists yet; need a number first | Eval | self-set bar plus measurement cases | measured rate |
-| "Why does it keep failing" | Diagnosis | repeated symptom | root cause |
-| "How should it work" | Design review | a design plus alternatives | decision or ADR |
+1. **Labels in a file:** the judge writes one line per item (id, label, quoted evidence); a script reads that file and computes the number.
+2. **Fixed instrument:** the judge prompt, the model and the sample size are recorded with the number, so the next measure uses the same instrument.
+3. **Independent judge:** the judge model differs from the model that produced the work being judged.
+4. **Owner check:** the owner labels 5 of each 20 sampled items; this is the ground truth, and a number whose judge labels disagree with the owner's is not used.
+5. **Instrument change breaks the baseline:** a new prompt or model starts a new baseline; it is never compared with the old one.
 
-Scope of this framework: it owns audits; the routing table sends the other three activities to homes that already exist (the eval harness, the diagnosing loop, `settle-decision`).
-This is owner decision 1.
+Eval, diagnosis and design review are not audits; `docs/spec/practices/README.md` defines when each starts and what it outputs.
 
-## Piece 2: the inputs
+## Piece 2: the audit set
 
-Five inputs, one set per part; an audit of a part runs only when all five exist at named paths.
-The four domains of bank `docs/2026-11-14-audit-inputs-spec.md` fold into the three parts of `docs/goals.md`.
+One row per success line of `docs/goals.md`; the line's value tag decides its group.
+Columns:
 
-### Part: orchestrate
+- **Claim:** the falsifiable sentence an audit judges.
+- **Measure:** the number, as a formula.
+- **Data:** where the evidence lives today.
+- **Readiness:** how far today's data answers the claim:
+  - `ready`: a script computes it now.
+  - `ready, judge`: the data exists; a judge labels a sample, then a script counts the labels.
+  - `proxy`: a script computes a stand-in number, named in the measure, until a recorder lands.
+  - `partial`: part of the measure is computable; the rest needs the named recorder.
+  - `missing`: no data; needs the named recorder.
+- **Baseline method:** how the first number is taken; `script` means no model, `judge` means a model labels a sample.
 
-- **Claims it will judge:** avoidable waste below its bar; spawns run on their `pick-model` band; cost per deliverable within N times a single-agent run on the same task class.
-- **Telemetry:** `tools/session-analysis/session-analysis.mjs` over `~/.claude/projects/**`, cost join from the 9router DB, the run record (instrument O2).
-- **Ground truth:** merged PRs, `backlog/done/`, bank work docs.
-- **Baseline:** one day, 2026-11-14, about $374 top sessions and 25-35 percent avoidable waste, in bank `backlog/session-cost-discipline.md` Notes.
-- **To start:** a weekly re-measure on every orchestrate day; the spawn-band conformance count beside the cost totals; one single-agent comparison run of the same task class.
+Shared data sources, named once:
 
-### Part: curate
+- **Transcripts:** Claude Code session files under `~/.claude/projects/**` (subagents under `<session>/subagents/`); opencode in `~/.local/share/opencode/`; pi in `~/.pi/agent/sessions/`.
+- **Router DB:** `~/.9router/db/data.sqlite`, table `usageHistory` (cost per request, rows from 2026-10-16), read by `tools/session-analysis/`.
+- **PR history:** merged PRs and their bodies, read with `gh`.
+- **Bank history:** the bank git repo: logs (`work/<p>/log/`, `log/archive/`), stubs, `backlog/done/`, `invalid_at:` fields, `CORRECTS` lines, curate commit bodies (`run:` commits), `curate/decisions.jsonl`.
+- **Curate cache:** `~/bank/.cache/curate/<run>/` (`apply.json`, `drafts.json`, `status.json`, `roles.jsonl`) and `runs.jsonl`; gitignored.
+- **Guard signals:** `~/bank/.cache/guards/<p>/<date>-<sid8>.jsonl` (`docs/spec/memory/guards.md` "Signal file"); per machine, gitignored.
+- **Eval:** `eval/run.mjs` with the `--no-bank` control arm; results in gitignored `eval/results/`.
 
-- **Claims it will judge:** of notes written in a period, at most N percent are later corrected or invalidated; at most M percent of runs fail on pipeline bugs.
-- **Bar:** the protocol's four rule conditions, the knowledge test, the log format rules (exists).
-- **Telemetry:** curate run outputs (claims, drafts, `apply.json`), the run ledger, the curate history (instrument K6), `CORRECTS` lines, `invalid_at:` fields.
-- **Baseline:** missing; the first monthly defect count is the baseline.
-- **To start:** one log `Facts:` line per curate run (date, claims in, notes/rules out, failures); the monthly count of CORRECTS plus invalidations against notes written.
+### Quality
 
-### Part: bank-memory
+| Line | Claim | Measure | Data | Readiness | Baseline method |
+|---|---|---|---|---|---|
+| orchestrate / High quality | A result meets the task's goal on first delivery | deliveries accepted with no rework / deliveries; proxy until R2 records acceptance: merged PRs with no fix PR on the same files within 14 days | PR history, `git log` file overlap, `backlog/done/` | proxy: acceptance not recorded (R2) | script for the proxy over 30 days of merged PRs |
+| orchestrate / Verified | No result is called done before a check on the final head; unchecked parts are named | PRs whose body names the suite, its result and the head it ran on, and lists what was not tested / orchestrate PRs | PR bodies; transcript test calls after the last commit | ready, judge | script for test-after-last-commit, judge for the body, 20 PRs |
+| orchestrate / No bugs from the process | Bugs found after merge that the process should have caught fall | catchable fix items / merged PRs, per month | `kind: fix` backlog items, fix PRs | missing: needs R5 | judge triage of 30 days of fix PRs, then R5 forward |
+| orchestrate / Consistency | The same task kind yields the same shape and quality on any model or platform, and the steps are known before the run | runs matching the kind's expected PR sections and steps / runs, split by model and platform, read beside High quality per split; runs whose plan named the steps before running / runs | transcripts calling orchestrate; PR bodies against `agent-skills/orchestration/pr/SKILL.md` | partial: kind, model, platform per run not recorded (R2) | script over 20 runs |
+| bank-memory / No repeated mistakes | A mistake recorded in `Failures:` or `Lessons:` does not recur after its date | recurrences / recorded mistakes, per 100 later sessions | bank history logs and stubs | ready, judge: the judge links later corrections to the recorded mistake | script pulls dated mistakes, judge scans later stubs |
+| bank-memory / Followed | A behaviour required every time holds in every session | violations / sessions, per guard or rule | guard signals; eval rule-compliance questions | partial: signals not synced, not aggregated (R6) | script over guard signals plus eval rule questions |
+| bank-memory / Right requirement | A task needing business context the bank holds meets the requirement on first delivery | first-pass deliveries / deliveries whose task used bank context | transcripts, backlog Done lines | missing: needs R2 and R3 | judge on 20 closed items: did the task use bank context, was the first delivery accepted |
+| bank-memory / Not misled | No wrong result traces to a wrong or stale bank item | `CORRECTS` lines that caused a wrong result, per month | `CORRECTS` lines in bank history | ready, judge: the judge labels harm until R5 records it | script count of `CORRECTS`, judge labels harm on all |
+| curate / Survives | The share of written content later corrected or invalidated falls | items with `invalid_at:` or a path-naming `CORRECTS` / items written by curate, per write month | bank history: curate `run:` commits, `invalid_at:`, `CORRECTS` | ready: undercounts `CORRECTS` lines that name no path | script over all curate commits |
+| curate / Reliable | Runs complete without failure; the user fixes no pipeline bug | failed runs / ended runs by `class` and `step`; `fix:` PRs touching `bin/feature/curate/` per month | `runs.jsonl` (from 2026-11-12), `roles.jsonl`, PR history | ready | script over the last 30 run ends and 30 days of PRs |
 
-- **Claims it will judge:** retrieval hit rate at least H percent on the eval case set; reviewer verdicts flip in at most R percent of cases with rules injected versus not; no wrong result traces to a wrong or stale item.
-- **Telemetry:** session transcripts (retrieval misses), guard signal files, the eval harness (instrument C7), `eval/search.mjs`.
-- **Ground truth:** merged PRs, corrections, artifacts.
-- **Baseline:** partial, rule eval 77 of 81 on 2026-10-24 (`eval/README.md` "Baseline"); no retrieval-in-sessions baseline.
-- **To start:** one log `Facts:` line per retrieval miss (session guessed where a note should have been found), about 20 collected, then the hit definition, the eval set and the bar from that data; guard fires aggregated weekly, before the 30-day deletion of signal files.
+### Cost
 
-### Where the numbers live
+| Line | Claim | Measure | Data | Readiness | Baseline method |
+|---|---|---|---|---|---|
+| orchestrate / Lower cost at kept quality | Cost per deliverable falls while the quality lines hold | USD per merged PR, read only beside the same period's High quality and Verified rates; avoidable waste share of session cost as the diagnostic | router DB via `tools/session-analysis/session-analysis.mjs`, PR history | partial: no run-to-PR link (R2) | script over orchestrate sessions joined to their PRs |
+| orchestrate / Time | Time from request to accepted result falls | median hours from the request to acceptance; proxy until R2 records the request time: PR `createdAt` to `mergedAt` | PR `createdAt`/`mergedAt`, transcript timestamps | proxy: request time not recorded, backlog `created:` has the date only (R2) | script over all merged PRs |
+| orchestrate / Lean process | Instructions orchestrate loads stay small and shrink while the quality lines hold | bytes of orchestrate skills loaded per run, read beside the same period's High quality and Verified rates | git history of `agent-skills/orchestration/` (skill at `agent-skills/orchestration/orchestrate/`); transcripts for skills loaded | ready | script: `wc -c` per commit |
+| bank-memory / Faster | A bank-covered task takes less research time, checking the knowledge included, than without the bank | with-bank / no-bank median of research tool calls and seconds before the first answer or edit | eval with `--no-bank` | partial: results keep tool calls, not time (R7) | script on research tool calls now, time after R7; eval knowledge questions, `--repeat 3`, both arms |
+| bank-memory / Worth its context | The share of bank items that help no task falls | items with no use in 90 days / items | per-session used items | missing: needs R3 | script once R3 has 90 days |
+| bank-memory / Lean context | Context loaded at session start stays within a ceiling | session-start chars per project, against `CONTEXT_WARN` (`bin/feature/context.mjs:21`) | `bank check` output | ready: current value only, no history (R6) | script: `bank check` per project |
+| curate / Valuable | What curate writes helps an agent do a task, not only gets loaded | eval pass rate with the curated item minus without it, over curated items | eval cases built from curated items; per-session used items to pick them | missing: needs R3 and eval cases | judge, eval on about 20 curated items, with and without each |
+| curate / Cost per kept item | Cost per accepted rule or skill, and per surviving note, falls | run `costUsd` / (accepted rules and skills plus surviving notes) | `runs.jsonl`, `status.json`, `apply.json`, Survives result | partial: cost before 2026-11-12 only in run dirs not yet pruned | script joining `runs.jsonl` to curate commits |
 
-A bar named only in chat dies with the session.
-Each bar lands in exactly one of: `protocol/` (behaviour spec), `rules/` (bank rule), or the part's section of this spec; the project overview points at it.
-The Measure, Baseline and Bar cells of `docs/project-index.md` show each part's current numbers (owner decision record, 2026-11-14).
-The weekly rows live in one history file in the bank; the cells point at the latest row (owner decision 5).
+### Automation
 
-## Piece 3: the policy
+| Line | Claim | Measure | Data | Readiness | Baseline method |
+|---|---|---|---|---|---|
+| orchestrate / Autonomy | The user steps in only for decisions the process assigns | unassigned user turns / user turns, per run | transcripts; stub `user turns:` | ready, judge: the judge classes turns until R2 records decision points | script splits runs, judge classes turns, 20 runs |
+| orchestrate / Flexibility | Each kind of work runs through the one process without workarounds or unwanted stops | runs with an unwanted stop or workaround / runs, per kind | transcripts | missing: stop reasons not recorded (R2) | judge on 20 runs |
+| orchestrate / High confidence | Each claim in a result carries its evidence | cited claims / claims, sampled | PR bodies; bank reports | ready, judge: the judge grades the text | judge on 20 PRs and 10 reports |
+| curate / Captured | Something the user gave once is not given again in a later session | repeats / curated items | curate commit bodies, `claims-lesson.json`, later logs | ready, judge: the judge links repeats to curated items | judge, 30 curated items against the next 30 days of logs |
+| curate / Good drafts | The user's review time per draft falls and the accepted share rises | accepted / (accepted + declined + skipped); review seconds per draft | `apply.json`, `curate/decisions.jsonl`, curate commit bodies | partial: accept share ready; review time needs R4 | script for accept share; review time after R4 |
 
-Which parts and components are audited, how often, and what starts it.
+### Precondition
 
-**Trigger:** the session-start hook starts the weekly re-measure when the last row is older than 7 days, the way it starts curate today; nothing depends on the owner remembering.
-The row fills every input of the part it re-measures and lists each part past its cadence.
-The same trigger starts the audit when a part is past its cadence (owner decision 4).
+| Line | Claim | Measure | Data | Readiness | Baseline method |
+|---|---|---|---|---|---|
+| bank-memory / Used | Sessions use the rules, skills and notes that apply to their work | items used / items that applied, per session | transcripts (`Read`, `Skill`, `bank search` on bank paths); stub `files read:` | missing: injected rules leave no read trace (R3) | script over 30 days, judge decides which items applied |
+| bank-memory / Every platform | Each bank-memory line holds on Claude Code, opencode and pi | each measure above, split by platform | transcripts of all three; readers in `bin/source/` | partial: eval runs on Claude Code only | rerun the line scripts per platform source |
 
-**Coverage table** (cadences are proposals; owner decision 3):
+### Charter proposals: ground truth and out of scope
 
-| Part and component | Last audit | Proposed cadence |
+Proposed per row (owner review pending); a charter copies its row.
+Ground truth is a source independent of whoever made the claim, usually the owner's reaction or an outside record.
+
+| Line | Ground truth | Out of scope |
 |---|---|---|
-| bank-memory / rules, skills, notes: form and truth | 2026-11-14, sampled | Every 8 weeks, sampled |
-| bank-memory / start text and index | 2026-11-14 | Weekly, by the row |
-| bank-memory / guards: fires | 2026-11-14, fires only | Weekly, by the row; effect when C6 lands |
-| bank-memory / adapters and hooks | No eval for 7 of 8 hook events | Every 8 weeks |
-| bank-memory / eval harness | Dry run only | Weekly live subset (instrument C7) |
-| curate / runs and yield | No area report | Weekly, by the row |
-| curate / verdict quality | 2026-11-02 skip audits, pre-fix | Every 8 weeks, as a re-audit (instrument K3) |
-| orchestrate / gates and corrections | 2026-11-14, sampled | Weekly counts; labels monthly |
-| orchestrate / cost over time | Added after the audit | Weekly, by the row |
-| orchestrate / coordinator and Orca dispatch | Probes only | At the end of the O4 trial (owner question) |
+| bank-memory / Used | a judge on another model, sample approved by the owner | whether the item's content is right |
+| bank-memory / Faster | the eval's `--no-bank` arm | answer quality |
+| bank-memory / No repeated mistakes | owner corrections in later sessions | mistakes never recorded |
+| bank-memory / Followed | owner corrections, not guard signals | whether the guard's design is right |
+| bank-memory / Right requirement | the owner accepting or asking for rework | tasks that need no bank context |
+| bank-memory / Not misled | `CORRECTS` lines the owner raised | wrong items nobody has found |
+| bank-memory / Worth its context | R3 data, not the bank's own rating | the quality of each item |
+| bank-memory / Lean context | character count by script | whether the loaded text helps |
+| bank-memory / Every platform | the same script run per platform source | features only one CLI has |
+| curate / Captured | owner turns in later sessions | things never curated |
+| curate / Good drafts | owner review decisions (`apply.json`) | notes written without review |
+| curate / Survives | `CORRECTS` and `invalid_at:` written by the owner or another session | wrong notes not yet found |
+| curate / Valuable | eval with and without the item | items with no eval case |
+| curate / Reliable | run state and fix PRs | failures of the model provider, such as timeouts |
+| curate / Cost per kept item | router or `status.json` cost | the value of each item |
+| orchestrate / High quality | later fix PRs, owner rework requests | work that ends in no PR |
+| orchestrate / Verified | test commands in the transcript, not the PR body | whether the tests cover enough |
+| orchestrate / No bugs from the process | the owner's `catchable` mark | bugs caused by a wrong request |
+| orchestrate / Consistency | PR template comparison, judged | task kinds run only once |
+| orchestrate / Lower cost at kept quality | router DB, not the agent's estimate | cost outside 9router |
+| orchestrate / Time | GitHub timestamps | time waiting on the owner's reply |
+| orchestrate / Lean process | byte count in git | the quality of the skill text |
+| orchestrate / Autonomy | the owner classing a sample of turns | turns outside orchestrate |
+| orchestrate / Flexibility | stop reasons in R2, sample checked by the owner | stops the owner chose |
+| orchestrate / High confidence | a judge on another model, sample checked by the owner | whether the evidence is true |
 
-**Growth limits:** a metric enters the weekly row only with the decision it informs named beside it; a metric that informed no decision in 8 weeks is dropped; the row holds the part's measures and one line per ceiling.
+## Piece 3: the recorders
 
-## Piece 4: the register
+Most rows need no new code, only data that is kept.
+Rows not marked `ready` share seven recorders; build them in the order of the policy.
+R2 and R3 are also backfilled from kept data in step 2 of the policy.
 
-Each audit doc ends with a findings table: one row per finding - the finding, its impact, the owner's decision (accept, reject or defer), the date, and the backlog item for accepted findings.
-The agent presenting an audit asks for every decision before the session ends, and records them in the same turn.
+| Id | Records | Serves | Smallest form |
+|---|---|---|---|
+| R1 | Transcripts kept past 30 days | every row reading transcripts | `cleanupPeriodDays: 100` in `~/.claude/settings.json` |
+| R2 | One run record per orchestrate run | High quality, Consistency, Right requirement, Lower cost, Time, Autonomy, Flexibility | run id, item, kind, model, platform, request time, steps planned, stops with reasons, user decision points, verified head, PR, accepted on first delivery (yes or no) |
+| R3 | Bank items used per session | Used, Worth its context, Right requirement, Valuable | a `bank items used:` section in the stub (stubs are kept in the bank) |
+| R4 | Review time per curate draft | Good drafts | `shownAt` and `appliedAt` per draft in `apply.json` |
+| R5 | Cause and harm fields | No bugs from the process, Not misled | `Cause: <path:line or PR n>` and `catchable: yes` or `no` on fix items (`docs/spec/practices/README.md` "Diagnosis"); `harm:` on `CORRECTS` lines |
+| R6 | Weekly snapshot of gitignored and per-machine data | Followed, Lean context, Reliable, Cost per kept item | one history file in the bank: guard counts per guard, `bank check` sizes, `runs.jsonl` rows, curate run summaries |
+| R7 | Research time per eval question | Faster | duration and token fields of the `claude -p` result kept in eval results |
+
+Retention of each source, and what is lost without a recorder:
+
+| Source | Kept | Evidence | Without a recorder |
+|---|---|---|---|
+| Claude Code transcripts | 100 days (owner 2026-11-15; default 30) | `cleanupPeriodDays` in `~/.claude/settings.json`; default `30` (code.claude.com settings reference) | every judge baseline older than 100 days |
+| opencode, pi sessions | unverified | - | unverified |
+| Router DB `usageHistory` | unverified; rows from 2026-10-16 | `sqlite3` row count | cost history, if 9router prunes |
+| Curate run dirs | 30 days after failed or reviewed | `PRUNE_AFTER_MS` (`bin/entity/run-state.mjs:11`) | per-run cost, timing, drafts |
+| `runs.jsonl` | gitignored, one machine | `.cache/.gitignore` | Reliable and cost history on disk loss |
+| Guard signals | per machine; 30-day deletion settled, not built | `docs/spec/memory/guards.md` "Signal file" | Followed history |
+| Bank history | forever | bank git | nothing |
+| PR history | forever | GitHub | nothing |
+
+The bank file `~/bank/.cache/cost/ledger.jsonl` was last written 2026-10-31 and no producer exists in this repo; the router DB replaces it as the cost source.
+
+## Piece 4: the policy and register
+
+**Order.** Build in this order, each step ending in a check:
+
+1. **Keep the data (R1, R6).** Without them, every later baseline loses its history; check: a transcript older than the 30-day default still exists, and the first snapshot row is in the bank.
+2. **Take the script baselines.** Every row marked `ready`, `proxy` or `partial` whose baseline method starts with `script`; a `proxy` or `partial` row's number is labelled with the field it lacks; check: each number sits in the history file with its date and script.
+   In the same step, backfill R2 and R3 from kept transcripts and PRs (run records for past orchestrate sessions; bank items read per session, injected rules excepted), so the rows that wait on them have past data; acceptance on first delivery stays a judge label.
+3. **Add the cheap fields (R4, R5, R7).** They change one file each; check: the next curate run and the next fix item carry the field.
+4. **Add the run record and used items (R2, R3).** They unlock the remaining cost and automation rows; check: one orchestrate run and one session carry them.
+5. **Take the judge baselines.** Sampled, each with its stated sample size.
+
+**Cadence.** Script rows re-measure weekly into the history file.
+Judge rows re-audit every 8 weeks on a fresh sample.
+A row whose number informed no decision in 8 weeks leaves the weekly run.
+
+**Trigger.** The session-start hook starts the weekly re-measure when the last history row is older than 7 days, the way it starts curate today.
+
+**Where the numbers live.** The weekly rows live in one history file in the bank.
+The Measure, Baseline and Bar cells of `docs/project-index.md` point at this spec for the measure and at the latest history row for the baseline.
+Each bar the owner sets lands in this spec, in the row's part, with its date.
+
+**Register.** Each audit doc ends with a findings table: one row per finding, with its impact, the owner's decision (accept, reject or defer), the date, and the backlog item for an accepted finding.
+The agent presenting an audit asks for every decision before the session ends and records them in the same turn.
+
 - **Accept:** the finding becomes a backlog item, named in the register row.
 - **Reject:** the row records it; nothing follows.
-- **Defer:** the finding becomes a dated follow-up, a backlog Todo line `<action> when <date>`; session start lists the ones due, and at most 10 dated follow-ups are open at once (`bin/entity/backlog.mjs` already reads ` when ` as a trigger).
-
-## Retention
-
-Auditable-in-future fails silently if records are pruned.
-Keep: the 9router DB, Claude transcripts under `~/.claude/projects/`, bank correction records (`CORRECTS`, `invalid_at:`, `backlog/done/`), and the session-analysis totals.
-Aggregate before deletion: guard signal files are deleted after 30 days (owner 2026-11-14, `docs/spec/memory/guards.md` U2), so the weekly row counts them first.
-Open: whether Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays` is unset; the oldest main transcript was 29 days old at the spec check); if it does, the owner picks what is copied and where.
-
-## Instruments this framework reads but does not own
-
-From bank `docs/2026-11-14-system-improvement-proposal.md`, each stays in its part and names the input it feeds:
-
-- **C2** effect check per behaviour-changing PR - feeds the measure and baseline cells.
-- **C6** guard fire outcome - feeds the guards input of bank-memory.
-- **C7** eval history and weekly live subset - feeds the bank-memory eval baseline.
-- **O2** orchestrate run record - feeds the orchestrate telemetry.
-- **K6** curate history - feeds the curate telemetry.
+- **Defer:** the finding becomes a backlog Todo line `<action> when <date>`; session start lists the ones due.
 
 ## Owner decisions
 
-1. **Scope:** audits only, with routing to the existing homes of eval, diagnosis and design review (recommended), or all four activities defined here.
-2. **The orchestrate bar:** accept avoidable waste below 15 percent of session cost (bank `docs/2026-11-14-audit-inputs-spec.md` states it; `docs/project-index.md` says the bar is missing, so one of the two is wrong today), or name another value now.
-3. **The cadences** of the coverage table: accept as proposed, or change rows.
-4. **The trigger:** the session-start hook starts the weekly re-measure when the last row is older than 7 days (recommended, the curate-bg pattern), or the owner runs it by hand.
-5. **Where the weekly rows live:** one history file in the bank, with the project-index cells pointing at the latest row (recommended: no weekly repo commit), or the cells are edited weekly in the repo.
-6. **Measures per success line:** this spec sets the mechanism - one measure, one baseline, one bar per success line of `docs/goals.md`, shown in the project-index cells - and the owner picks the measures when the sixth Todo of the owning backlog item runs.
+Answered 2026-11-15:
+
+1. **Transcript retention (R1):** `cleanupPeriodDays: 100`.
+2. **Bars:** not set; a separate session proposes a bar per row, and the owner approves each before that row's next measure.
+   Until then every row shows its number and no verdict.
+3. **Order:** the five steps stand; R2 and R3 are backfilled from kept data in step 2, and their forward recorders stay in step 4.
+4. **Trigger:** the session-start hook.
+5. **Scope:** this spec covers audits only; eval, diagnosis and design review have their own policy in `docs/spec/practices/README.md`.
 
 ## Worked if
 
-At the first weekly re-measure after the inputs start, every input of every part is filled at a named path with a baseline, and no new doc was written to make it true.
-(the owning backlog item's Intent, as a check)
+At the first weekly re-measure after step 2, every row marked `ready`, `proxy` or `partial` whose baseline method starts with `script` has a dated number in the history file, and no new doc was written to make it true.
 
 ## Rejected
 
-- **A fifth piece for control:** the improvement proposal's Control part is not a part of the framework (owner 2026-11-14); its measurement half is the project-index cells, its audit half is this spec.
-- **All four activities in one framework:** each of eval, diagnosis and design review already has a standing home; defining them again here would give the same decision two owners.
-- **A separate scorecard doc:** the weekly rows fill the parts' input table and the project-index cells; a second doc would restate them.
-- **Keeping the settled definition in the bank:** the bank work layer is disposable; the spec lives in the repo next to the code that implements it (the trigger), and the bank holds the decision record and the audit trail.
+- **Audit by mechanism (waste share, spawn bands, retrieval hit rate) instead of by success line:** it covered three lines of 25 and left most quality and automation lines with no audit.
+- **Baselines computed in this spec:** this spec sets direction; numbers come from scripts into the history file.
+- **The bank cost ledger as cost source:** it stopped on 2026-10-31 and has no producer in this repo.
+- **A separate scorecard doc:** the history file and the project-index cells hold the numbers; a second doc would restate them.
+- **Keeping the settled definition in the bank:** the bank work layer is disposable; the spec lives in the repo next to the code that implements it.
