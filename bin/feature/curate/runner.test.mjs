@@ -253,8 +253,20 @@ test('runRole: out missing, stale or not JSON fails with path, reason and result
   const fenced = await go(f, () => writeFileSync(f, 'Here it is:\n```json\n[{"a":"]"}]\n```\nDone.'));
   assert.equal(fenced.ok, true, fenced.error); assert.equal(readFileSync(f, 'utf8'), '[{"a":"]"}]\n');
   writeFileSync(f, '[]'); utimesSync(f, new Date(0), new Date(0));
-  const stale = await go(f);
-  assert.equal(stale.ok, false); assert.match(stale.error, /: stale;/);
   assert.deepEqual(await go(f, undefined, { fresh: false }), { ok: true, code: 0, costUsd: 0.02 }, 'a retry may keep a valid output from an earlier attempt');
+  const prev = await go(f);
+  assert.equal(prev.ok, false); assert.match(prev.error, /: missing;/, 'a fresh call removes the earlier output, so an untouched file cannot pass');
+  const stale = await go(f, () => { writeFileSync(f, '[]'); utimesSync(f, new Date(0), new Date(0)); });
+  assert.equal(stale.ok, false); assert.match(stale.error, /: stale;/);
   assert.deepEqual(await go(f, () => writeFileSync(f, '[]')), { ok: true, code: 0, costUsd: 0.02 });
+});
+
+test('runRole: a fresh call over an earlier output can create the file again (Edit with empty old_string refuses an existing file)', async () => {
+  const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result: 'wrote it', total_cost_usd: 0.02 }]);
+  const d = tmp(), f = join(d, 'batch-1.json');
+  writeFileSync(f, '{"old":1}'); utimesSync(f, new Date(0), new Date(0));
+  const editCreate = () => { try { writeFileSync(f, '{"new":1}', { flag: 'wx' }); } catch {} };
+  const r = await runRole({ role: 'extractor', runDir: d, bank: tmp(), prompt: 'p', out: f, spawnImpl: fakeSpawn(c => { editCreate(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
+  assert.deepEqual(r, { ok: true, code: 0, costUsd: 0.02 });
+  assert.equal(readFileSync(f, 'utf8'), '{"new":1}');
 });

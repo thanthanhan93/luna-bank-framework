@@ -1,6 +1,6 @@
 // Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools.
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv } from '../../infra/util.mjs';
@@ -125,6 +125,8 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, timeo
     const t0 = Date.now();
     const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch {} }; // raw stdout for debugging; a failure never changes the result
     const fin = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+    // the role creates files with Edit old_string "" (BARE_NOTE), which refuses an existing file: a fresh call must start without the earlier attempt's output
+    if (fresh && expectedOut) try { rmSync(expectedOut, { force: true }); } catch {}
     let c;
     try {
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
