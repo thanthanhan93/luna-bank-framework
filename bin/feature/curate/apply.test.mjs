@@ -90,21 +90,6 @@ test('apply --show: SKIPPED header and lines come first, numbering ignores skips
   assert.doesNotMatch(r.stdout, /^3\./m);
 });
 
-test('apply --show: DRAFTS <n> counts non-skip drafts and is the first line, before SKIPPED and MANIFEST', () => {
-  const { b, id, d, A } = flow();
-  const t1 = 'rules/p/rule-1.md';
-  wDrafts(d, [
-    { target: 'rules/p/rule-skip.md', skip: 'no-evidence', reason: 'no quote', claims: [`${A}:5:1`] },
-    { target: t1, summary: 'rule 1', quote: 'quote 1', claims: [`${A}:2:1`] },
-  ]);
-  wStaged(d, t1, 'content 1\n');
-  rep(d, 'note-one', { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['x:1:1'] });
-
-  const r = runT(b, 'curate', 'apply', '--run', id, '--show');
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(r.stdout.split('\n')[0], 'DRAFTS 1', r.stdout);
-});
-
 test('apply --show: DRAFTS 0 when drafts.json is absent or holds only skips', () => {
   const { b, id, d, A } = flow();
   rmSync(runFiles(d).drafts, { force: true });

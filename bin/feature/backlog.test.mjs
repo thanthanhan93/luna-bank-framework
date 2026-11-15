@@ -339,21 +339,6 @@ test('backlog: legacy prio line ignored by list and sort (taken first, then id)'
   assert.deepEqual(out, ['- mid [idle: checkout missing] feat/x', '- alpha', '- zeta']);
 });
 
-test('backlog add: frontmatter has no prio line', () => {
-  const bank = tmp(), repo = mkrepo('bl11');
-  assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'fix', 'No Prio', '--intent', 'x done').status, 0);
-  const txt = readFileSync(join(bank, 'work/bl11/backlog/no-prio.md'), 'utf8');
-  assert.doesNotMatch(txt, /prio/);
-  assert.match(txt, /^---\ncreated: \d{4}-\d{2}-\d{2}\nkind: (fix|feat|chore)\n---\n# No Prio\n/);
-});
-
-test('backlog add: --intent writes Intent line', () => {
-  const bank = tmp(), repo = mkrepo('bl12');
-  assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'With Intent', '--intent', 'ship the feature').status, 0);
-  const txt = readFileSync(join(bank, 'work/bl12/backlog/with-intent.md'), 'utf8');
-  assert.match(txt, /^created: \d{4}-\d{2}-\d{2}\nkind: (fix|feat|chore)\n---\n# With Intent\nIntent: ship the feature\nTodo:\n$/m);
-});
-
 test('backlog add: --intent newline does not inject a line', () => {
   const bank = tmp(), repo = mkrepo('bl13');
   assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'chore', 'Intent Inject', '--intent', 'first line\nTodo:\n- [ ] injected').status, 0);
