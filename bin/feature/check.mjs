@@ -6,13 +6,13 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, inRoot, OUT_MAX } from '../infra/roots.mjs';
 import { git, project } from '../infra/git.mjs';
-import { cfg } from '../infra/config.mjs';
+import { cfg, DAY_MS } from '../infra/config.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { color } from '../infra/color.mjs';
 import { sessionOf, logDate } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
-import { DATE_RE } from '../infra/time.mjs';
+import { DATE_RE, today } from '../infra/time.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { rulesOf } from '../entity/rule.mjs';
@@ -80,6 +80,7 @@ export const lintLog = (body, rel) => {
 // Guards that fire on before-tool: a closed session since the guard's `created` date with no signal file means the dispatcher never ran (docs/spec/memory/guards.md "6. Read: list, show, absence"). The session's CLI is unknown, so guards on other events are not asked about.
 export function dispatcherAbsence(bank, guards, projects) {
   const out = [], names = d => { try { return readdirSync(d); } catch { return []; } };
+  const kept = today(new Date(Date.now() - cfg('windows.signal_days') * DAY_MS));
   for (const g of guards) {
     const created = String(g.fm?.created ?? '');
     if (![].concat(g.fm?.event ?? []).includes('before-tool') || !DATE_RE.test(created)) continue;
@@ -94,7 +95,7 @@ export function dispatcherAbsence(bank, guards, projects) {
       ];
       for (const f of mds(join(bank, 'work', p, 'log'))) {
         const id = sessionOf(load2(join(bank, 'work', p, 'log', f)));
-        if (!id || logDate(f) < created) continue;
+        if (!id || logDate(f) < created || logDate(f) < kept) continue;
         const sid8 = sidSafe(id).slice(0, 8);
         if (have.some(n => n.endsWith(`-${sid8}.jsonl`))) continue;
         missing++;

@@ -692,6 +692,17 @@ test('check: missing dispatcher line is reported', () => {
   assert.match(r.stdout, ABSENT);
 });
 
+const daysAgo = n => today(new Date(Date.now() - n * 864e5));
+
+test('check: a session older than the signal retention window is not reported', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext({ created: daysAgo(60) }));
+  sess(bank, 'p', `${daysAgo(40)}-0900-a`, 'abcd1234-ffff');
+  sess(bank, 'p', `${daysAgo(2)}-0900-b`, 'ffff0000-2');
+  const r = run(bank, tmp(), 'check');
+  assert.match(r.stdout, new RegExp(`no dispatcher record in 1 session\\(s\\) since ${daysAgo(60)} \\(latest ffff0000\\)`));
+});
+
 test('check: a session with a signal file is not reported', () => {
   const bank = tmp();
   guard(bank, 'global', 'g1', gtext());
