@@ -4,7 +4,8 @@ import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, run, mkrepo } from '../testkit.mjs';
-import { stubName } from '../entity/stub.mjs';
+import { stubName, stubSection } from '../entity/stub.mjs';
+import { jl, uMsg, tUse, stubIn } from '../testkit.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -542,4 +543,33 @@ test('logStub returns true when it wrote a stub, false for every skip', () => {
   });`;
   const r = spawnSync('node', ['--input-type=module', '-e', code], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.stdout.trim(), '[false,false,false,true]', r.stderr);
+});
+
+test('log-stub: bank items used - Read, learned Skill and bank search give one line each; non-bank reads excluded', () => {
+  const bank = tmp(), repo = mkrepo('bi1'), dir = join(bank, 'work/bi1/log'), tr = join(tmp(), 't.jsonl');
+  put(bank, 'knowledge/bank/overview.md', '---\nsummary: s\n---\nbody\n');
+  put(bank, 'skills/global/my-skill/SKILL.md', '---\nname: my-skill\ndescription: d\n---\nbody\n');
+  put(bank, 'rules/global/r1.md', '---\nsource: x\ncreated: 2026-01-01\n---\nrule\n');
+  put(bank, 'rules/bi1/r2.md', '---\nsource: x\ncreated: 2026-01-01\n---\nrule\n');
+  put(bank, 'rules/other/r3.md', '---\nsource: x\ncreated: 2026-01-01\n---\nrule\n');
+  writeFileSync(tr, jl(
+    uMsg('hi'),
+    tUse('Read', { file_path: join(bank, 'knowledge/bank/overview.md') }, 'a'),
+    tUse('Read', { file_path: join(repo, 'src/code.mjs') }, 'b'),
+    tUse('Read', { file_path: join(bank, 'work/bi1/log/2026-01-01-0000-x.md') }, 'c'),
+    tUse('Skill', { skill: 'my-skill' }, 'd'),
+    tUse('Skill', { skill: 'not-a-learned-skill' }, 'e'),
+    tUse('Bash', { command: 'node ~/bank/bin/bank.mjs search "rule words"' }, 'f'),
+    { type: 'user', timestamp: '2026-01-01T00:00:01Z', message: { content: [{ type: 'tool_result', tool_use_id: 'f', content: 'knowledge/bank/overview.md\tfts\tbm25=4.31\tsummary\n  > snippet\nskills/global/found-skill/SKILL.md\tfts\tbm25=2.00\ts\n  > x\n' }] } },
+  ));
+  stubIn(bank, repo, { session_id: 'abcdef12-3456', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const text = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
+  assert.deepEqual(stubSection(text, 'bank items used'), [
+    '- knowledge/bank/overview: read, search',
+    '- skills/global/my-skill: skill',
+    '- skills/global/found-skill: search',
+    '- rules/global/r1: injected',
+    '- rules/bi1/r2: injected',
+  ]);
+  assert.ok(!/src\/code/.test(stubSection(text, 'bank items used').join('\n')) && !/rules\/other/.test(text));
 });

@@ -8,8 +8,11 @@ import { mds, isDir, load2, clip } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
-import { isStub, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, USER_MAX, renderFiles } from '../entity/stub.mjs';
+import { isStub, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, USER_MAX, renderFiles, renderItems } from '../entity/stub.mjs';
 import { claimedItem } from '../entity/backlog.mjs';
+import { ruleItems } from '../entity/rule.mjs';
+import { learnedSkillItem } from '../entity/skill.mjs';
+import { bankItemOf, itemOfRel } from '../entity/layers.mjs';
 import * as piSource from '../source/pi.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
@@ -110,6 +113,13 @@ function gitAddPaths(command, cwd) {
   return out;
 }
 
+// Bank items a Bash command reads with cat/head/tail/bat: [absolute path] of its bank-spelled file arguments (`root` = regex source of the bank spellings). Pure string work.
+const catPaths = (cmd, root) => cmd.split(/[;&|\n]/).flatMap(seg => {
+  const t = seg.trim().split(/\s+/);
+  return /^(?:cat|head|tail|bat)$/.test(t[0]) ? t.slice(1).map(a => a.replace(/^['"]|['"]$/g, '')).filter(a => new RegExp(`^${root}/`).test(a)).map(a => a.replace(new RegExp(`^${root}`), BANK)) : [];
+});
+const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(b => b?.text || '').join('\n') : '';
+
 // Reads the session records once: what it wrote (logs, bank files), user text, denials, tool errors. Pure: no bank writes; cwd-independent.
 function scanSession(read, proj, dir) {
   const logPath = `${esc(dir + '/')}(?!${STUB_PREFIX})[^\\s'"]*\\.md`;
@@ -123,11 +133,13 @@ function scanSession(read, proj, dir) {
     const a = cmd.match(new RegExp(`\\b${m[1]}=['"]?${root}(/[^\\s'";&|]*?)?/?['"]?(?:[\\s;&|]|$)`));
     return a ? [join(a[1] || '/', m[2]).slice(1)] : [];
   }).filter(r => r && !r.startsWith('..'));
+  const SEARCH_RE = /\bbank(?:\.mjs)?"?\s+search\b/;
   const logRel = `work/${proj}/log/`, isLogRel = r => r.startsWith(logRel) && r.endsWith('.md') && !STUB_PREFIX_RE.test(r.slice(logRel.length));
   const logRe = new RegExp(`^${logPath}$`);
   const inputs = [];
   const tools = {}, tin = {}; let firstT = null, lastT = null, wrote = false, user = false, start = Infinity, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false; const errLines = [];
   const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
+  const used = new Map(), useItem = (item, how) => { if (item) (used.get(item) ?? used.set(item, new Set()).get(item)).add(how); }; // bank items used: item -> uses
   const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set(), modified = [], readSet = new Set();
   for (const o of read.records ?? []) {
     const c = o.message?.content, t = Date.parse(o.timestamp);
@@ -159,15 +171,20 @@ function scanSession(read, proj, dir) {
           if (i.file_path.startsWith(BANK + '/')) bankWrites.add(i.file_path.slice(BANK.length + 1));
         }
         if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') modified.push(o._sub ? { path: i.file_path, t: null, L: null, sub: true } : { path: i.file_path, t: turns, L: o._l, sub: false });
-        if (x.name === 'Read' && typeof i.file_path === 'string') readSet.add(i.file_path);
+        if (x.name === 'Read' && typeof i.file_path === 'string') { readSet.add(i.file_path); useItem(bankItemOf(i.file_path), 'read'); }
+        if (x.name === 'Skill') useItem(learnedSkillItem(i.skill ?? i.name), 'skill');
         if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
         if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
         if (x.name === 'Bash' && typeof i.command === 'string') {
           inputs.push(i.command);
+          for (const p of catPaths(i.command, root)) useItem(bankItemOf(p), 'read');
           for (const p of gitAddPaths(i.command, o.cwd)) modified.push(o._sub ? { path: p, t: null, L: null, sub: true } : { path: p, t: turns, L: o._l, sub: false });
           for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (r.includes('$(')) dateWrote = true; else bashLogs.add(join(BANK, r)); } }
           for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
         }
+      }
+      if (x.type === 'tool_result' && tools[x.tool_use_id] === 'Bash' && SEARCH_RE.test(tin[x.tool_use_id]?.command ?? '')) { // `bank search` hit lines: `<path>\t<via>\t<strength>\t<summary>`
+        for (const l of textOf(x.content).split('\n')) if (l.includes('\t')) useItem(itemOfRel(l.split('\t')[0]), 'search');
       }
       if (!o._sub && x.type === 'tool_result') {
         if (x.is_error) {
@@ -189,6 +206,7 @@ function scanSession(read, proj, dir) {
       }
     }
   }
+  for (const r of ruleItems('global').concat(ruleItems(proj))) useItem(r, 'injected'); // the rule files `context rules` prints at start (Claude Code: global via ~/.claude/rules/bank, project via the hook; opencode, pi: both via the hook)
   // wrote a log = Write/Edit on a file in this log dir, a Bash redirect (`>`/tee) to one, or a log in it changed since the session started whose heading line is in
   // this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
   const headLogs = new Set();
@@ -203,7 +221,7 @@ function scanSession(read, proj, dir) {
   }
   // Bound (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest); secrets redacted by snip().
   if (userLines.length > USER_MAX) { const k = userLines.length - USER_MAX; userLines.splice(1, k, `- (+${k} omitted)`); }
-  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: bashLogs, headLogs, turns, toolUses, userLines, denied, bankWrites: [...bankWrites], filesText: renderFiles(modified, [...readSet], snip), firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
+  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: bashLogs, headLogs, turns, toolUses, userLines, denied, bankWrites: [...bankWrites], filesText: renderFiles(modified, [...readSet], snip), itemsText: renderItems(used), firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
 }
 
 // Writes (or rewrites) the stub for one session; true when written.

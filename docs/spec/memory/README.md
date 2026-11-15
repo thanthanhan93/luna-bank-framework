@@ -53,7 +53,7 @@ Writing rules for each file are owned by the protocol references (`protocol/know
 | Rule | frontmatter required with `source` (not a url) and `created`; `paths:` is an error | `bin/entity/rule.mjs:16-22` |
 | Learned skill | `name` equal to the folder, `description` at most 250 chars, `source` (not a url), `created` | `bin/entity/skill.mjs:45-54` |
 | Log | headings `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` in order, plain; `session:`, `cwd:`, `closed:` frontmatter | warn only, `bin/feature/check.mjs:73-79` |
-| Stub | header line, `session:`, `transcript:`, `cwd:`, `branch:`, `item:`, `user turns:`, `tool uses:`, `user:`, `denied:`, `bank writes:`, `files modified:`, `files read:`, `signals:`; frontmatter `closed:`, `started:` | written only by `log-stub` (`bin/entity/stub.mjs:112-118`) |
+| Stub | header line, `session:`, `transcript:`, `cwd:`, `branch:`, `item:`, `user turns:`, `tool uses:`, `user:`, `denied:`, `bank writes:`, `files modified:`, `files read:`, `bank items used:`, `signals:`; frontmatter `closed:`, `started:` | written only by `log-stub` (`bin/entity/stub.mjs:112-118`) |
 
 ### Backlog item format
 

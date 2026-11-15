@@ -30,6 +30,13 @@ export const skillRel = (scope, name) => join(SKILLS_DIR, scope, name, 'SKILL.md
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };
 const lst = p => { try { return lstatSync(p); } catch { return null; } };
 
+// Bank item (`skills/<scope>/<name>`) of a learned skill called by name; '' when no scope of the bank holds it.
+export const learnedSkillItem = (name, bank = BANK) => {
+  if (typeof name !== 'string' || !/^[\w.-]+$/.test(name)) return '';
+  const scope = dirs(skillsRoot(bank)).find(s => existsSync(skillFile(skillsDir(s, bank), name)));
+  return scope ? `${SKILLS_DIR}/${scope}/${name}` : '';
+};
+
 // Ours = symlink whose target lies under <bank>/skills/ (realpath, or resolved readlink when dangling).
 export const isOurs = (linkPath, bank = BANK) => {
   if (!lst(linkPath)?.isSymbolicLink()) return false;

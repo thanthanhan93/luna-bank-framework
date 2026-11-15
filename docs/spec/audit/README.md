@@ -121,7 +121,7 @@ Shared data sources, named once:
 
 | Line | Claim | Measure | Data | Readiness | Baseline method |
 |---|---|---|---|---|---|
-| bank-memory / Used | Sessions use the rules, skills and notes that apply to their work | items used / items that applied, per session | transcripts (`Read`, `Skill`, `bank search` on bank paths); stub `files read:` | missing: injected rules leave no read trace (R3) | script over 30 days, judge decides which items applied |
+| bank-memory / Used | Sessions use the rules, skills and notes that apply to their work | items used / items that applied, per session | transcripts (`Read`, `Skill`, `bank search` on bank paths); stub `files read:` | R3 `bank items used:` in the stub (injected rules: global and project rule files of the stub's project) | script over 30 days, judge decides which items applied |
 | bank-memory / Every platform | Each bank-memory line holds on Claude Code, opencode and pi | each measure above, split by platform | transcripts of all three; readers in `bin/source/` | partial: eval runs on Claude Code only | rerun the line scripts per platform source |
 
 ### Charter proposals: ground truth and out of scope

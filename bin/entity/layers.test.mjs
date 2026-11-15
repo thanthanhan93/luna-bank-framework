@@ -31,3 +31,12 @@ test('SWITCHABLE is the context subs plus works, no undefined', () => {
   assert.deepEqual(SWITCHABLE, ['rules', 'index', 'skills', 'works']);
   assert.ok(SWITCHABLE.every(n => typeof n === 'string'));
 });
+
+test('itemOfRel / bankItemOf: layer/scope/name without extension; paths outside the layers give nothing', () => {
+  assert.equal(L.itemOfRel('rules/global/a.md'), 'rules/global/a');
+  assert.equal(L.itemOfRel('skills/global/s/SKILL.md'), 'skills/global/s');
+  assert.equal(L.itemOfRel('knowledge/bank/overview.md'), 'knowledge/bank/overview');
+  for (const r of ['work/p/log/x.md', 'rules/global', 'rules/../x/y', '', 'README.md']) assert.equal(L.itemOfRel(r), '', r);
+  assert.equal(L.bankItemOf('/b/rules/g/a.md', '/b'), 'rules/g/a');
+  assert.equal(L.bankItemOf('/elsewhere/rules/g/a.md', '/b'), '');
+});
