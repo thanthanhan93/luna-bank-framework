@@ -12,7 +12,7 @@ import { rulesDir } from '../entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
 import { DEPENDENCY_SKILLS } from '../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
-import { LAYERS, WORK_DIR } from '../entity/layers.mjs';
+import { LAYERS, WORK_DIR, DOCS_DIR } from '../entity/layers.mjs';
 import { check } from './check.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
@@ -123,7 +123,7 @@ section('Core & Bank');
 if (existsSync(BANK)) say('ok', BANK);
 else if (DRY) say('would create', BANK);
 else {
-  for (const d of [...LAYERS.map(l => join(l.dir, 'global')), WORK_DIR]) mkdirSync(join(BANK, d), { recursive: true });
+  for (const d of [...LAYERS.map(l => join(l.dir, 'global')), WORK_DIR, DOCS_DIR]) mkdirSync(join(BANK, d), { recursive: true });
   spawnSync('git', ['init', '-q', BANK], { stdio: 'ignore' });
   say('created', BANK);
 }

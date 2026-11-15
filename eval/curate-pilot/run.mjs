@@ -6,7 +6,6 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, append
 import { join, dirname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { readJson } from '../../bin/infra/util.mjs';
-import { BANK } from '../../bin/infra/roots.mjs';
 import { isStub } from '../../bin/entity/stub.mjs';
 import { sessionOf } from '../../bin/entity/log.mjs';
 
@@ -30,8 +29,8 @@ const arms = opt.arm === 'all' ? ALL : [opt.arm];
 const sh = (cmd, args, o = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...o });
 const sandbox = arm => `${ROOT}/bank-${arm}`;
 const fill = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
-const GT_PATH = flag('gt', join(BANK, 'work/luna-bank-framework/docs/2026-10-24-curate-pilot-ground-truth-eval.json')); // resolved at startup: real bank, read-only
-if (!existsSync(GT_PATH)) { console.error(`ground truth not found: ${GT_PATH} (pass --gt <path>; it lives in the bank under work/luna-bank-framework/docs/, not in this repo)`); process.exit(2); }
+const GT_PATH = flag('gt', join(REPO, 'docs/reports/2026-10-24-curate-pilot-ground-truth-eval.json')); // resolved at startup, read-only
+if (!existsSync(GT_PATH)) { console.error(`ground truth not found: ${GT_PATH} (pass --gt <path>; it lives in this repo under docs/reports/)`); process.exit(2); }
 const gt = readJson(GT_PATH);
 
 function units(sb) { // unit = log + its stub (matched by session:); an orphan stub is noise, not a unit

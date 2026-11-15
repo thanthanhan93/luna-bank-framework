@@ -8,6 +8,7 @@ import { say } from '../infra/hook.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { cfg } from '../infra/config.mjs';
 const CTX_TAIL = 1 << 20;
+const TURN_EVENTS = new Set(['UserPromptSubmit', 'opencode', 'pi']); // one call per user turn on each CLI (Claude hook, opencode turn end, pi agent_settled)
 const COMPACT_NOTE = 'Leave out of the summary any context size or token count and any advice to run /handoff or /clear taken from a "Context <N>k tokens" warning: it measured the context before this compaction.\n';
 // Warn at context.warn_tokens; on Stop, only warn inside /goal loop.
 // Every context.turn_nudge_turns user turns: if the bank has no work log newer than the counter's birth (session start), nudge.
@@ -39,7 +40,7 @@ function collect(h, out) {
   const stamp = join(tmpdir(), `bank-ctx-compact-${san}`);
   // PreCompact stdout (exit 0) is the summary instruction (Claude Code hooks doc, "PreCompact output"): the warning below sizes the pre-compact context, stale after it.
   if (h.hook_event_name === 'PreCompact') { if (h.session_id) { rmSync(mark, { force: true }); writeFileSync(stamp, String(Date.now())); } process.stdout.write(COMPACT_NOTE); return; }
-  if (h.hook_event_name === 'UserPromptSubmit' && san) turnNudge(h, san, out);
+  if (TURN_EVENTS.has(h.hook_event_name) && san) turnNudge(h, san, out);
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.stop_hook_active || !h.session_id || existsSync(mark)))) return;
   const warn = t => {
@@ -50,6 +51,7 @@ function collect(h, out) {
     out.push(msg);
   };
   if (hasTok) return warn(h.tokens);
+  if (!existsSync(h.transcript_path)) return; // Claude Code writes the transcript after turn 1's UserPromptSubmit: no usage to read yet
   const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
   try { readSync(fd, buf, 0, n, size - n); } finally { closeSync(fd); }
   let cutoff = 0; try { cutoff = Number(readFileSync(stamp, 'utf8')) || 0; } catch {}

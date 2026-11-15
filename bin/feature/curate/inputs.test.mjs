@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync, readFileSync, existsSync, symlinkSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, mkbank, runT, put, KN } from '../../testkit.mjs';
+import { tmp, mkbank, runT, put, KN, putIn } from '../../testkit.mjs';
 import { today } from '../../infra/time.mjs';
+import { runFiles } from '../../entity/run.mjs';
 
 const RUN_ID = '20260101-120000-p';
 // One fixture bank per file: curate-inputs.mjs pins BANK from MEMORY_BANK at first import.
@@ -19,7 +20,7 @@ const SK = (name, desc) => `---\nname: ${name}\ndescription: ${desc}\n---\nbody\
 const skillsTxt = async (dir, opts) => {
   mkdirSync(dir, { recursive: true });
   await curateInputs({ run: 'r', dir, project: 'p' }, {}, opts);
-  return readFileSync(join(dir, 'skills.txt'), 'utf8');
+  return readFileSync(runFiles(dir).skills, 'utf8');
 };
 const emptyHome = () => ({ skillsHome: join(tmp(), 'none'), systemDir: join(tmp(), 'none'), frameworkDir: join(tmp(), 'none') });
 
@@ -111,25 +112,25 @@ test('curate-inputs: writes index.txt, rules.json, skills.txt into the run dir',
 
   const code = await curateInputs({ run: RUN_ID, dir, project: 'p' }, {}, { ...emptyHome(), systemDir: skillsDir });
   assert.equal(code, 0);
-  assert.ok(existsSync(join(dir, 'index.txt')), 'index.txt written');
-  assert.ok(existsSync(join(dir, 'rules.json')), 'rules.json written');
-  assert.ok(existsSync(join(dir, 'skills.txt')), 'skills.txt written');
+  assert.ok(existsSync(runFiles(dir).index), 'index.txt written');
+  assert.ok(existsSync(runFiles(dir).rules), 'rules.json written');
+  assert.ok(existsSync(runFiles(dir).skills), 'skills.txt written');
 
-  const index = readFileSync(join(dir, 'index.txt'), 'utf8');
+  const index = readFileSync(runFiles(dir).index, 'utf8');
   assert.match(index, /search: node ".*bank\.mjs" search <terms>/);
   assert.match(index, /rg -i <terms> ".*\/knowledge"/);
   assert.ok(index.includes('## p') && index.includes('## global'), 'index covers project + global');
   assert.ok(index.includes('- note-one: note one summary'), index);
   assert.ok(index.includes('- g-note: global note summary'), index);
 
-  const rules = JSON.parse(readFileSync(join(dir, 'rules.json'), 'utf8'));
+  const rules = JSON.parse(readFileSync(runFiles(dir).rules, 'utf8'));
   assert.ok(Array.isArray(rules), 'rules.json is an array');
   const paths = rules.map(r => r.path);
   assert.deepEqual(paths, [...paths].sort(), 'rules sorted by path');
   assert.deepEqual(rules.find(r => r.path === 'rules/global/one.md'), { path: 'rules/global/one.md', summary: 'global rule summary' });
   assert.deepEqual(rules.find(r => r.path === 'rules/p/two.md'), { path: 'rules/p/two.md', summary: '' });
 
-  const skills = readFileSync(join(dir, 'skills.txt'), 'utf8').split('\n').filter(Boolean);
+  const skills = readFileSync(runFiles(dir).skills, 'utf8').split('\n').filter(Boolean);
   assert.ok(!skills.some(l => l.includes(' | system | ')), skills.join(','));
 });
 
@@ -140,11 +141,11 @@ test('curate-inputs: wired through bank curate inputs --run <id>', async () => {
   writeFileSync(join(dir, 'units.json'), JSON.stringify({ project: 'p', run: RUN2 }));
   const res = runT(b, 'curate', 'inputs', '--run', RUN2);
   assert.equal(res.status, 0, res.stderr);
-  assert.ok(existsSync(join(dir, 'index.txt')));
-  assert.ok(existsSync(join(dir, 'rules.json')));
-  assert.ok(existsSync(join(dir, 'skills.txt')));
-  assert.ok(existsSync(join(dir, 'decisions-rule.txt')), 'decisions-rule.txt written');
-  assert.ok(existsSync(join(dir, 'decisions-note.txt')), 'decisions-note.txt written');
+  assert.ok(existsSync(runFiles(dir).index));
+  assert.ok(existsSync(runFiles(dir).rules));
+  assert.ok(existsSync(runFiles(dir).skills));
+  assert.ok(existsSync(runFiles(dir).decisions('rule')), 'decisions-rule.txt written');
+  assert.ok(existsSync(runFiles(dir).decisions('note')), 'decisions-note.txt written');
 });
 
 // Fresh ledger state per test: the bank b is shared, so clear both ledger files first.
@@ -164,8 +165,8 @@ test('curate-inputs: writes decisions-rule.txt and decisions-note.txt (layer-fil
   ].join('\n') + '\n');
   const code = await curateInputs({ run: RUN3, dir, project: 'p' }, {});
   assert.equal(code, 0);
-  const ruleTxt = readFileSync(join(dir, 'decisions-rule.txt'), 'utf8');
-  const noteTxt = readFileSync(join(dir, 'decisions-note.txt'), 'utf8');
+  const ruleTxt = readFileSync(runFiles(dir).decisions('rule'), 'utf8');
+  const noteTxt = readFileSync(runFiles(dir).decisions('note'), 'utf8');
   assert.match(ruleTxt, /^# decisions \(layer=rule/m, 'header first');
   assert.match(ruleTxt, /declined-new rules\/p\/x\.md/);
   assert.match(ruleTxt, /skip:no-evidence rules\/p\/y\.md/);
@@ -181,13 +182,13 @@ test('curate-inputs: decisions-skill.txt holds skill rows only; header-only file
   const dir = join(b, '.cache', 'curate', 'sk5');
   mkdirSync(dir, { recursive: true });
   await curateInputs({ run: 'sk5', dir, project: 'p' }, {}, emptyHome());
-  assert.equal(readFileSync(join(dir, 'decisions-skill.txt'), 'utf8'), '# decisions (layer=skill, last 90 days, newest first; one line each)\n');
+  assert.equal(readFileSync(runFiles(dir).decisions('skill'), 'utf8'), '# decisions (layer=skill, last 90 days, newest first; one line each)\n');
   put(b, 'curate/decisions.jsonl', [
     JSON.stringify(DEC({ layer: 'skill', target: 'skills/global/x/SKILL.md', summary: 'skill sum' })),
     JSON.stringify(DEC({})),
   ].join('\n') + '\n');
   await curateInputs({ run: 'sk5', dir, project: 'p' }, {}, emptyHome());
-  const txt = readFileSync(join(dir, 'decisions-skill.txt'), 'utf8');
+  const txt = readFileSync(runFiles(dir).decisions('skill'), 'utf8');
   assert.match(txt, /declined-new skills\/global\/x\/SKILL\.md/);
   assert.doesNotMatch(txt, /rules\/p\/x\.md/);
 });
@@ -199,8 +200,8 @@ test('curate-inputs: no ledger -> both files exist with only the header', async 
   mkdirSync(dir, { recursive: true });
   const code = await curateInputs({ run: RUN4, dir, project: 'p' }, {});
   assert.equal(code, 0);
-  assert.equal(readFileSync(join(dir, 'decisions-rule.txt'), 'utf8'), '# decisions (layer=rule, last 90 days, newest first; one line each)\n');
-  assert.equal(readFileSync(join(dir, 'decisions-note.txt'), 'utf8'), '# decisions (layer=note, last 90 days, newest first; one line each)\n');
+  assert.equal(readFileSync(runFiles(dir).decisions('rule'), 'utf8'), '# decisions (layer=rule, last 90 days, newest first; one line each)\n');
+  assert.equal(readFileSync(runFiles(dir).decisions('note'), 'utf8'), '# decisions (layer=note, last 90 days, newest first; one line each)\n');
 });
 
 test('curate-inputs: bad ledger line fails through bank curate inputs with exit 1 naming the line', () => {
@@ -224,9 +225,9 @@ test('curate-inputs: index includes every fact scope and global without collapsi
     put(b, `knowledge/${scope}/cross-scope.md`, `---\nsummary: ${summary}\nsource: user\ncreated: 2020-01-01\n---\n`);
   }
   for (let i = 0; i < 120; i++) put(b, `knowledge/other/extra-${i}.md`, `---\nsummary: extra ${i}\nsource: user\ncreated: 2020-01-01\n---\n`);
-  writeFileSync(join(dir, 'claims-fact.json'), JSON.stringify([{ scope: 'other' }, { scope: 'other' }]));
+  putIn(runFiles(dir).claimsFact, JSON.stringify([{ scope: 'other' }, { scope: 'other' }]));
   await curateInputs({ dir, project: 'p' }, {}, emptyHome());
-  const index = readFileSync(join(dir, 'index.txt'), 'utf8');
+  const index = readFileSync(runFiles(dir).index, 'utf8');
   for (const summary of ['Run scope fact', 'Other scope fact', 'Global fact', 'extra 119']) assert.ok(index.includes(summary), summary);
   assert.equal(index.split('Other scope fact').length - 1, 1);
 });
@@ -237,7 +238,7 @@ test('curate-inputs: index.txt rows carry the full summary, collapsed to one lin
   const dir = join(b, '.cache', 'curate', '20260101-120001-p');
   mkdirSync(dir, { recursive: true });
   assert.equal(await curateInputs({ run: '20260101-120001-p', dir, project: 'p' }, {}, emptyHome()), 0);
-  const index = readFileSync(join(dir, 'index.txt'), 'utf8');
+  const index = readFileSync(runFiles(dir).index, 'utf8');
   assert.ok(index.includes(`- long-note: ${long}`), index);
   assert.ok(!index.includes('…'), 'no clipped row');
 });

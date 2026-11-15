@@ -5,7 +5,7 @@ Procedure of auto mode only; SKILL.md's `## Mode` sends you here. Headings in th
 ## Idea phase
 
 Runs when the requested outcome is an answer or a decision, or a file change has no checkable finish line yet. A concrete file change with a checkable finish line skips the Idea phase and enters at the Entry gate.
-1. Research before any thinker: spawn 1-3 `researcher` agents (M) in parallel, one question each that shapes the idea; the brief holds the user's goal in their words and the sources: repo, bank (`bank search`, work docs), external (web, other systems' docs and code). An S Agent writes their reports verbatim into one file, `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-report.md`.
+1. Research before any thinker: spawn 1-3 `researcher` agents (M) in parallel, one question each that shapes the idea; the brief holds the user's goal in their words and the sources: repo, bank (`bank search`, work docs), external (web, other systems' docs and code). An S Agent writes their reports verbatim into one report work doc.
 2. Goal asks only for an answer (research, comparison, no change): final report with the report path, stop.
 3. Option choice with the report path in each thinker's prompt. An S Agent appends `## Decision` to the report: winner, rejected approaches with one reason each. The report is the decision record: never write the decision as a repo file of its own.
    Winner changes no file beyond this report (do nothing, keep the current state, only record the decision): final report with the winner and report path, stop; for a `decision` item the report names `backlog done <id>` as a command the user may run.
@@ -32,6 +32,7 @@ Replaces the checkpoints the Auto checkpoints table marks Option choice: spawn t
 | `planning.md` step 1 design choice | Option choice; write the winner into the proposal first, then one revise call |
 | `planning.md` step 1 wrong proposal line, or `planning.md` step 6 result contradicts a proposal decision | Option choice; write the winner into the proposal, then re-plan from `planning.md` step 1 |
 | `### 3. Implement` conflicting interface lines | Option choice on the interface lines, written to a file |
+| `### 3. Implement` complex-task implementer design blocker | Option choice; append the winner as a `Ruling:` line, then a new implement call |
 | `### 5. Review` triage and "max 2 rounds, then ask" | Simple tier: one M `reviewer` for docs, skills, specs; complex tier: M and L reviewers (`code-review` for code in both). Round limit: step 5. Fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; a further round only when the previous one had blocking findings and the limit allows, on the fixed diff; blocking findings left after the last round: fix call, then name them in the final report instead of asking |
 | `### 6. Push and PR` ask before push or PR | Run step 6's on-yes path |
 | `### 7. End` ask the user to run `/handoff` | Final report names it (Done) |
@@ -39,7 +40,7 @@ Replaces the checkpoints the Auto checkpoints table marks Option choice: spawn t
 ## Done
 
 - Tests and checks pass; PR open after step 5's review; no review after the PR opens. Or an Idea phase stop at step 2 or 3.
-- A task needing more than 3 fix calls for its own tests and checks (step 5 review fixes excluded): final report, stop.
+- A task reaching the fix-call cap of SKILL.md `### 4. Verify`: final report, stop.
 - Message the user only at done or at a stop (final report); one-line progress replies stay.
 - The final report names each follow-up (`backlog done`, `/handoff`) as a command the user may run, never as a question.
 

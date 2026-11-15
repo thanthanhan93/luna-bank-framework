@@ -205,10 +205,10 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### curate / Reliable
 
 **Script.**
-- Measure ids `curate-failed-run-share` (by `class` and `step`) and `curate-fix-prs-per-month`, units share and count.
-- Inputs: `~/bank/.cache/curate/runs.jsonl` fields `run`, `state`, `step`, `class`, `at` (14 lines from 2026-11-12, 13 distinct runs); merged fix-type PRs whose `files` touch `bin/feature/curate/`.
-- Steps: (1) the last line per `run`, last 30 runs by `at`; (2) failed / ended, split by `class` and `step`; (3) fix PRs per month.
-- Missing: history off this machine (R6, the snapshot kind `curate-run`).
+- Measure ids `curate-failed-run-share` (by `class` and `step`), `curate-dropped-items-per-run`, `curate-omissions-per-run` and `curate-fix-prs-per-month`, units share, per run and count.
+- Inputs: `~/bank/.cache/curate/runs.jsonl` fields `run`, `state`, `step`, `class`, `at` (14 lines from 2026-11-12, 13 distinct runs); per run `findings.jsonl` (from 2026-11-15, format `bin/entity/findings.mjs`), lines by `severity` and `class`; merged fix-type PRs whose `files` touch `bin/feature/curate/`.
+- Steps: (1) the last line per `run`, last 30 runs by `at`; (2) failed / ended, split by `class` and `step`; (3) over the same runs that have a `findings.jsonl`, mean lines with `severity: dropped` and mean lines with `class: omission` (a run that does not fail may still drop items); (4) fix PRs per month.
+- Missing: history off this machine (R6, the snapshot kind `curate-run`, which keeps per-run findings counts); runs before 2026-11-15 have no `findings.jsonl` and are left out of step (3), with `missing: ["findings.jsonl"]`.
 
 **Judge.** None.
 
@@ -401,9 +401,10 @@ The rater brief's classes are reusable; its set paths and blind rule are specifi
 
 **Script.**
 - Measure ids `curate-accept-share` (per layer) and `curate-review-seconds-per-draft`, units share and seconds.
-- Inputs: per run dir, `apply.json` `applied`, `declined`, `vetoed`; `drafts.json` `[{target, claims, skip, reason, decline_hint}]`, `skip` in `covered`, `not-rule`, or absent; `shown.json` `{targets}`; `~/bank/curate/decisions.jsonl` (835 lines, `kind` `new`/`edit`/`skip`, `layer`, `run`, `date`).
+- Inputs: per run dir, `apply/apply.json` `applied`, `declined`, `vetoed`; `draft/drafts.json` `[{target, claims, skip, reason, decline_hint}]`, `skip` in `covered`, `not-rule`, or absent; `apply/shown.json` `{targets, shownAt}`; `~/bank/curate/decisions.jsonl` (835 lines, `kind` `new`/`edit`/`skip`, `layer`, `run`, `date`).
 - Steps: (1) per layer, accepted = `applied` of rules and skills; declined = `declined` plus `vetoed`; skipped = drafts with `skip`; (2) share over the README formula.
 - Missing: review seconds (R4): `applied[]` keys are `target`, `kind`, `status`, `sha256`, no `shownAt` or `appliedAt`.
+- Run dir file names are owned by `runFiles()` in `bin/entity/run.mjs` (one folder per step since 2026-11-15); runs before that hold the same files flat at the run dir root, and a reader takes either.
 - Older run dirs hold an `apply.json` list shape `[{outcome, target}]` (`A/bank-effect/t3b_curate.py` docstring).
 
 **Judge.** None.
@@ -457,7 +458,7 @@ The rater brief's classes are reusable; its set paths and blind rule are specifi
 | bank-memory / Right requirement | script+judge | partial | R2, R3 | none |
 | bank-memory / Not misled | script+judge | yes | R5 | none (grep) |
 | curate / Survives | script-only | yes | none | recount A6, A12, `t3_vanished.py` |
-| curate / Reliable | script-only | yes | R6 | recount A4 |
+| curate / Reliable | script-only | yes (findings from 2026-11-15) | R6 | recount A4 |
 | orchestrate / Lower cost at kept quality | script-only | partial | R2 | `router.mjs`; `t6.py` design |
 | orchestrate / Time | script-only | yes, proxy | R2 | recount R2, input swap |
 | orchestrate / Lean process | script-only | yes (tree bytes) | none | recount R4 |

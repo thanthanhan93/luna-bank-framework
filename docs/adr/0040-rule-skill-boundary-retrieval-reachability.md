@@ -2,7 +2,7 @@
 
 - **Status:** accepted (defined and approved in the rule-skill-boundary definition work, 2026-11-13)
 - **Date:** 2026-11-13
-- **Source:** session log `work/luna-bank-framework/log/2026-11-13-0527-claude-sess555-diagnosis-claude-md-trim.md`; plan `work/luna-bank-framework/docs/2026-11-13-rule-skill-boundary-plan.md`; dry-run over the bank inventory (42 rules, 28 learned skills) with 9 boundary scenarios and 5 stress cases.
+- **Source:** session log `work/luna-bank-framework/log/2026-11-13-0527-claude-sess555-diagnosis-claude-md-trim.md`; plan `docs/reports/2026-11-13-rule-skill-boundary-plan.md`; dry-run over the bank inventory (42 rules, 28 learned skills) with 9 boundary scenarios and 5 stress cases.
 - **Extends:** ADR 0037 (layer membership definitions).
 
 ## Context

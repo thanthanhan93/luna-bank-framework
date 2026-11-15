@@ -6,28 +6,28 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, inRoot, OUT_MAX } from '../infra/roots.mjs';
 import { git, project } from '../infra/git.mjs';
-import { cfg } from '../infra/config.mjs';
+import { cfg, DAY_MS } from '../infra/config.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { color } from '../infra/color.mjs';
-import { sessionOf, logDate } from '../entity/log.mjs';
+import { sessionOf, logDate, archivedLog } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
-import { DATE_RE } from '../infra/time.mjs';
+import { DATE_RE, today, isSessionDir } from '../infra/time.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
+import { items, doneItems } from '../entity/backlog.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
 import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
-import { readGuards } from '../entity/guard.mjs';
-import { guardProblems } from '../entity/guard-lint.mjs';
+import { readGuards, guardFoldersWithoutDecl } from '../entity/guard.mjs';
+import { guardProblems, folderProblems } from '../entity/guard-lint.mjs';
 import { runFixtures } from './guard-check.mjs';
-import { LAYERS, CONTEXT_LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
+import { LAYERS, CONTEXT_LAYERS, WORK_DIR, DOCS_DIR, layerDirs } from '../entity/layers.mjs';
 import { offSet } from '../entity/context-switch.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { sliceMarkdownSections } from './curate/sections.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { parseLedgerLines, LEDGER_REL } from '../entity/ledger.mjs';
-import { strays } from './curate/archive.mjs';
 const ruleChars = scope => rulesOf(scope).reduce((a, [, x]) => a + x.body.trim().length, 0); // rule bodies as printed (after frontmatter)
 const descChars = scope => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0); // learned-skill descriptions a session of scope is shown
 
@@ -77,12 +77,14 @@ export const lintLog = (body, rel) => {
   if (b.some(l => /^#+\s+(Done|Failures|Lessons|Facts|Open):?(\s|$)/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
   return w;
 };
-// Guards that fire on before-tool: a closed session since the guard's `created` date with no signal file means the dispatcher never ran (docs/spec/memory/guards.md "6. Read: list, show, absence"). The session's CLI is unknown, so guards on other events are not asked about.
+// A closed session since the guard's `created` date with no signal file means the dispatcher never ran: with any guard declared it writes a heartbeat once per session on every moment (docs/spec/memory/guards.md "6. Read: list, show, absence").
+const TOOL_MOMENTS = new Set(['before-tool', 'after-tool', 'subagent-start']); // a subagent starts through a tool call
 export function dispatcherAbsence(bank, guards, projects) {
   const out = [], names = d => { try { return readdirSync(d); } catch { return []; } };
+  const kept = today(new Date(Date.now() - cfg('windows.signal_days') * DAY_MS));
   for (const g of guards) {
     const created = String(g.fm?.created ?? '');
-    if (![].concat(g.fm?.event ?? []).includes('before-tool') || !DATE_RE.test(created)) continue;
+    if (!DATE_RE.test(created)) continue;
     let missing = 0, latest = '', latestName = '';
     for (const p of projects) {
       if (g.scope !== 'global' && g.scope !== p) continue;
@@ -93,8 +95,9 @@ export function dispatcherAbsence(bank, guards, projects) {
         ...names(join(bank, 'work', 'global', 'guards')),
       ];
       for (const f of mds(join(bank, 'work', p, 'log'))) {
-        const id = sessionOf(load2(join(bank, 'work', p, 'log', f)));
-        if (!id || logDate(f) < created) continue;
+        const text = load2(join(bank, 'work', p, 'log', f)), id = sessionOf(text);
+        // A stub that counted no tool call is skipped for a guard on a tool moment: such a session never reaches that moment, and before the heartbeat only a targeted moment wrote a record.
+        if (!id || logDate(f) < created || logDate(f) < kept || (TOOL_MOMENTS.has(g.fm?.event) && /^tool uses:\s*0$/m.test(text))) continue;
         const sid8 = sidSafe(id).slice(0, 8);
         if (have.some(n => n.endsWith(`-${sid8}.jsonl`))) continue;
         missing++;
@@ -165,6 +168,7 @@ export function checkData(allScopes = false) {
     const r = guardProblems(`guards/${g.scope}/${g.id}`, g.fm, g.body, g.hasCheck);
     bad.push(...r.bad); warn.push(...r.warn.map(w => `warn: ${w}`));
   }
+  bad.push(...folderProblems(readGuards(BANK), guardFoldersWithoutDecl(BANK), skillScopes));
   warn.push(...dispatcherAbsence(BANK, guardsInScope(), projects).map(w => `warn: ${w}`));
   const cd = cfg('paths.claude_config_dir') || join(homedir(), '.claude');
   warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));
@@ -174,13 +178,11 @@ export function checkData(allScopes = false) {
       const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
       warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
     }
-    for (const f of strays(join(BANK, 'work', p, 'log'))) {
-      warn.push(`warn: work/${p}/log/archive/${f}: stray in-flight archive file; rerun curate commit or remove`);
-    }
+    warn.push(...workDocsWarns(p));
   }
   // Prints file:line and pattern name, never the match.
   const scan = (rel, text) => text.split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
-  for (const k of [...layerDirs(), WORK_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
+  for (const k of [...layerDirs(), WORK_DIR, DOCS_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
   for (const g of guardsInScope()) { // GUARD.md is covered above; check.mjs and fixtures are not markdown
     const rel = `guards/${g.scope}/${g.id}`, fx = join(g.dir, 'fixtures');
     if (existsSync(join(g.dir, 'check.mjs'))) scan(`${rel}/check.mjs`, load2(join(g.dir, 'check.mjs')));
@@ -217,16 +219,26 @@ export function checkData(allScopes = false) {
     for (const { context: name } of CONTEXT_LAYERS) bound(`context ${name} (${tag})`, out[name]);
     bound(`context works (${tag})`, w);
     const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: off.has('index') ? 0 : i.length, skills: off.has('skills') ? 0 : k.length, works: off.has('works') ? 0 : w.length }; // printed project parts that `context off` left on; the global row has no project rules
-    const total = gn + gd + parts.rules + parts.index + parts.skills; // global rule bodies and global skill descriptions (always loaded, no switch) + printed project rules, index and skills; works (own bound), glossary and protocol stay out
     const session = shared.glossary + shared.protocol + gn + gd + parts.rules + parts.skills + parts.index + parts.works; // chars the next session receives
-    if (total > CONTEXT_WARN) warn.push(`warn: context total (${tag}): rules + index + skills ${total} chars, warn at ${CONTEXT_WARN}`);
-    sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, total, parts, session });
+    if (session > CONTEXT_WARN) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${CONTEXT_WARN}`);
+    sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, parts, session });
     if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
     if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${INDEX_MAX}-line cap (head and scope headers count), collapsed to one line per scope`);
   }
   warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
   return { bad, warn, sizes, shared };
+}
+// work/<p>/docs/ holds item folders (<backlog id>/, open or done) and session folders (<YYYY-MM-DD>-<slug>/); anything else warns.
+function workDocsWarns(p) {
+  const root = join(BANK, 'work', p, 'docs');
+  if (!existsSync(root)) return [];
+  const ids = new Set([...items(p), ...doneItems(p, Infinity)].map(x => x.id));
+  const dn = dirs(root);
+  return [
+    ...readdirSync(root).filter(f => !dn.includes(f)).sort().map(f => `warn: work/${p}/docs/${f}: loose file; move it into an item or session folder`),
+    ...dn.filter(d => !ids.has(d) && !isSessionDir(d)).sort().map(d => `warn: work/${p}/docs/${d}/: folder names no backlog item or session`),
+  ];
 }
 // One issue per line, flush left so `^warn:` greps match; a "\n" inside a message starts its hint, indented below.
 const issueLines = l => { const [head, ...rest] = l.split('\n'); return [head, ...rest.map(h => `  ${h}`)]; };
@@ -253,11 +265,11 @@ export function formatCheck({ bad, warn, sizes, shared }) {
     for (const [name, ms] of groupWarns(warn)) out.push(color(['bold', 'cyan'], `[${name}] ${ms.length}`), ...ms.flatMap(issueLines));
   }
   const w = Math.max(5, ...sizes.map(s => s.scope.length));
-  const pct = s => Math.round(100 * s.total / CONTEXT_WARN);
-  const rowColor = s => (s.total > CONTEXT_WARN ? 'red' : pct(s) >= 80 ? 'yellow' : null);
-  out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} total / limit`);
+  const pct = s => Math.round(100 * s.session / CONTEXT_WARN);
+  const rowColor = s => (s.session > CONTEXT_WARN ? 'red' : pct(s) >= 80 ? 'yellow' : null);
+  out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} session / limit`);
   for (const s of sizes) {
-    const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.total} / ${CONTEXT_WARN}  (${pct(s)}%)${s.total > CONTEXT_WARN ? ' !' : ''}`;
+    const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.session} / ${CONTEXT_WARN}  (${pct(s)}%)${s.session > CONTEXT_WARN ? ' !' : ''}`;
     out.push(rowColor(s) ? color(rowColor(s), row) : row);
   }
   out.push(`  works: ${sizes.map(s => `${s.scope} ${s.works}`).join(', ')}`, `  glossary ${shared.glossary}, protocol ${shared.protocol}`);
@@ -270,7 +282,7 @@ export function check() {
 // `bank check` only: reruns each in-scope check.mjs guard's fixtures after the sync lint; checkData() stays sync and fixture-free for setup, serve and curate commit.
 export async function checkWithFixtures() {
   const d = checkData();
-  for (const g of guardsInScope().filter(g => g.hasCheck)) {
+  for (const g of guardsInScope()) {
     const r = await runFixtures(g);
     if (!r.pass) d.bad.push(`guards/${g.scope}/${g.id}: fixtures failed: ${r.failed.join(', ')}`);
   }
@@ -306,7 +318,7 @@ function staleRefs(projects) {
         if (abs && !t.startsWith('~/') && (/^\/(private\/)?tmp\//.test(t) || !existsSync('/' + t.split('/')[1]))) continue;
         if (!abs && /^\.\.?\//.test(t)) continue;
         const full = t.startsWith('~/') ? join(homedir(), t.slice(2)) : abs ? t : join(root, t);
-        if (!exists(full)) w(t, 'missing path');
+        if (!exists(full) && !exists(archivedLog(full))) w(t, 'missing path');
       }
       if (mine) for (const m of l.matchAll(COMMIT)) if (!commit(m[1])) w(m[1], 'unknown commit');
     });

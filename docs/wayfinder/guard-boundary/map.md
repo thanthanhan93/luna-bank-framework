@@ -27,7 +27,7 @@ Nothing is built on this map; implementation goes to backlog items.
 - **Evidence:**
   - PR 271 (`tool-call-cap-guard-1105`): list effect, check-chosen effect, fixture `env`, counter state in `bin/feature/tool-cap.mjs`, opencode `agent_id`.
   - PR 272 (`pull-main-bank-guard-1105`): path-less `fix`, result `ran`, fix stdout as a message, opencode after-tool route.
-  - Diagram: bank `work/luna-bank-framework/docs/2026-11-06-guard-engine-limits-pr271-272-design.html`.
+  - Diagram: bank `docs/proposals/2026-11-06-guard-engine-limits-pr271-272-design.html`.
 - **Prior map:** `docs/wayfinder/guard-definition/` (Guard conditions, lifecycle, moments and effects).
 - **Settled specs:**
   - Spec: `docs/spec/memory/guards.md`.

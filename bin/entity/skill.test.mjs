@@ -111,27 +111,24 @@ const lintSkill = (md, name = 'a', scope = 'global') => {
   if (md !== null) writeFileSync(join(d, 'SKILL.md'), md);
   return lintSkills(bank, [scope]);
 };
-const SK = (o = {}) => { const f = { name: 'a', description: 'd', source: 'user 2026-10-31 "q"', created: '2026-10-31', ...o }; return `---\n${Object.entries(f).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}`).join('\n')}\n---\nbody\n`; };
+const SK = (o = {}) => { const f = { name: 'a', description: '"d"', source: 'user 2026-10-31 "q"', created: '2026-10-31', ...o }; return `---\n${Object.entries(f).filter(([, v]) => v !== null).map(([k, v]) => `${k}: ${v}`).join('\n')}\n---\nbody\n`; };
 
 test('lintSkills: valid skill gives no errors', () => {
   assert.deepEqual(lintSkill(SK()), []);
 });
 
 test('lintSkills: description of exactly SKILL_DESC_MAX chars is accepted', () => {
-  assert.deepEqual(lintSkill(SK({ description: 'x'.repeat(SKILL_DESC_MAX) })), []);
+  assert.deepEqual(lintSkill(SK({ description: `"${'x'.repeat(SKILL_DESC_MAX)}"` })), []);
 });
 
 test('lintSkills: description over SKILL_DESC_MAX is an error', () => {
-  assert.deepEqual(lintSkill(SK({ description: 'x'.repeat(SKILL_DESC_MAX + 1) })), [`skills/global/a/SKILL.md: description is ${SKILL_DESC_MAX + 1} chars (max ${SKILL_DESC_MAX})`]);
+  assert.deepEqual(lintSkill(SK({ description: `"${'x'.repeat(SKILL_DESC_MAX + 1)}"` })), [`skills/global/a/SKILL.md: description is ${SKILL_DESC_MAX + 1} chars (max ${SKILL_DESC_MAX})`]);
 });
 
-test('lintSkills: block-scalar (>) description over SKILL_DESC_MAX is measured by its text, not the marker', () => {
-  const half = 'x'.repeat(SKILL_DESC_MAX / 2 + 1), md = SK({ description: `>\n  ${half}\n  ${half}` });
-  assert.deepEqual(lintSkill(md), [`skills/global/a/SKILL.md: description is ${half.length * 2 + 1} chars (max ${SKILL_DESC_MAX})`]);
-});
-
-test('lintSkills: short block-scalar description is accepted', () => {
-  assert.deepEqual(lintSkill(SK({ description: '>\n  one\n  two' })), []);
+const NOT_QUOTED = 'skills/global/a/SKILL.md: description must be one line in double quotes, with no " or \\ inside';
+for (const [label, d] of [['bare with a colon', 'Running x: do y'], ['single-quoted', "'Running x'"], ['block scalar', '>\n  one\n  two'],
+  ['inner double quote', '"say "hi" now"'], ['backslash', '"C:\\x"']]) test(`lintSkills: description ${label} is an error`, () => {
+  assert.deepEqual(lintSkill(SK({ description: d })), [NOT_QUOTED]);
 });
 
 test('lintSkills: no frontmatter', () => {

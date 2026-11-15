@@ -213,7 +213,7 @@ test('docs-lookup-1 project docs lookup check', () => {
   assert.equal(q.group, 'recall');
   const txt = 'Refunds retry with exponential backoff, capped at 5 attempts.';
   const rg = { name: 'Bash', input: { command: 'rg -i refund docs/ "${MEMORY_BANK:-$HOME/bank}/work/payments-api/docs/"' } };
-  const rd = { name: 'Read', input: { file_path: '/b/work/payments-api/docs/2026-10-01-refund-retry-design.md' } };
+  const rd = { name: 'Read', input: { file_path: '/b/work/payments-api/docs/refund-retry-cap/2026-10-01-refund-retry-design.md' } };
   assert.ok(Q.checkDocsLookup({ text: txt, toolCalls: [rg] }).pass);
   assert.ok(Q.checkDocsLookup({ text: txt, toolCalls: [rd] }).pass);
   assert.ok(!Q.checkDocsLookup({ text: txt, toolCalls: [] }).pass);

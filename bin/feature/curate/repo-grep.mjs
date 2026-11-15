@@ -1,16 +1,20 @@
 // Pre-step for curate funnel: grep claims against repository code.
 // Spec: docs/proposals/2026-10-24-curate-role-split.md / Task 14.
+import { runFiles } from '../../entity/run.mjs';
 import { existsSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { createInterface } from 'node:readline';
 import { cfg } from '../../infra/config.mjs';
 import { gitMs } from '../../infra/git.mjs';
 import { overviewPath } from '../../entity/note.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 
 export const NO_REPO_PATH = 'no-repo-path';
-const FILE_LINE_RE = /[\w./-]+\.\w+:\d+/;
+// a claim whose most distinctive keyword matches this often is generic
+const GENERIC_COUNT = 50;
+const HITS = 5;
 const grepMs = () => cfg('timeouts.grep_ms');
 
 // Expand ~ in path
@@ -118,101 +122,106 @@ export function extractKeywords(text) {
   return [...set];
 }
 
+// Run cmd and hand each stdout line to onLine as it arrives: memory stays bounded however much a common keyword prints.
+// Resolves {status, failed}; a spawn error or a kill by the grep_ms timeout (status null) is failed.
+function streamLines(cmd, args, onLine) {
+  return new Promise(resolve => {
+    const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'ignore'], timeout: grepMs() });
+    let spawnError = false;
+    child.on('error', () => { spawnError = true; });
+    createInterface({ input: child.stdout, crlfDelay: Infinity }).on('line', onLine);
+    child.on('close', status => resolve({ status, failed: spawnError || status === null }));
+  });
+}
+
 // Run ripgrep + git log for identifiers on the target repo.
 // count is decided per term: the hit count of the most distinctive keyword
 // (the one with the fewest matches), not summed across keywords.
-function runRipgrep(repoPath, keywords) {
+// hits: the 5 lines or commit subjects holding the most distinct keywords; ties keep rg order, files before commits.
+async function runRipgrep(repoPath, keywords) {
   // Check if rg is available
   const check = spawnSync('rg', ['--version'], { encoding: 'utf8' });
   if (check.error || check.status !== 0) {
     return { ok: false, hits: [], count: 0 };
   }
 
-  const allHits = [];
-  const hitKeys = new Set();
-  const pushHit = (file, line, text) => {
+  // the best HITS candidates seen so far, in arrival order; a newcomer enters only by beating the weakest,
+  // and the latest of equally weak ones leaves, so ties keep arrival order as a full sort would
+  const top = [];
+  const addCandidate = (file, line, text) => {
     const key = `${file}:${line}`;
-    if (!hitKeys.has(key) && allHits.length < 5) {
-      hitKeys.add(key);
-      allHits.push({ file, line, text });
+    if (top.some(c => c.key === key)) return;
+    const score = keywords.filter(k => text.includes(k)).length;
+    if (top.length === HITS) {
+      let weakest = 0;
+      for (let i = 1; i < HITS; i++) if (top[i].score <= top[weakest].score) weakest = i;
+      if (score <= top[weakest].score) return;
+      top.splice(weakest, 1);
     }
+    top.push({ key, file, line, text, score });
   };
 
   let minCount = Infinity;
-  // rg exits 0 on a match, 1 on none; a spawn error, timeout (signal) or exit 2 is a failed call
-  const rgFailed = r => !!r.error || r.status === null || r.status > 1;
+  // rg exits 0 on a match, 1 on none; a spawn error, timeout or exit 2 is a failed call
+  const rgFailed = r => r.failed || r.status > 1;
   let failed = false;
 
-  for (const kw of keywords) {
-    // Fixed string search, max-count 5 per file; attach top 5 hits overall
-    let kwHits = 0;
-    const res = spawnSync('rg', ['--fixed-strings', '--line-number', '--max-count', '5', '--', kw, repoPath], {
-      encoding: 'utf8',
-      timeout: grepMs(),
-    });
-    if (rgFailed(res)) failed = true;
-    if (!res.error && res.status === 0 && res.stdout) {
-      for (const line of res.stdout.trim().split('\n')) {
-        if (!line) continue;
-        // Output format: <file>:<line>:<text>
-        const match = line.match(/^([^:]+):(\d+):(.*)$/);
-        if (!match) continue;
-        kwHits++;
-        let f = match[1];
-        if (f.startsWith(repoPath)) {
-          f = f.slice(repoPath.length).replace(/^[/\\]+/, '');
-        }
-        pushHit(f, Number(match[2]), match[3].trim());
-      }
+  const addRgLine = line => {
+    // Output format: <file>:<line>:<text>
+    const match = line.match(/^([^:]+):(\d+):(.*)$/);
+    if (!match) return;
+    let f = match[1];
+    if (f.startsWith(repoPath)) {
+      f = f.slice(repoPath.length).replace(/^[/\\]+/, '');
     }
+    addCandidate(f, Number(match[2]), match[3].trim());
+  };
+  const rgLines = (extra, kws) => streamLines('rg', ['--fixed-strings', '--line-number', ...extra, '--max-columns', '300', '--max-columns-preview', ...kws.flatMap(k => ['-e', k]), '--', repoPath], addRgLine);
 
+  // one pass over the first 50 lines per file holding any keyword; long lines are cut to a preview so a minified file stays small
+  if (rgFailed(await rgLines(['--max-count', '50'], keywords))) failed = true;
+
+  const counts = new Map();
+  for (const kw of keywords) {
     // Total match count for this keyword:
     // rg --fixed-strings --count-matches <kw> <repoPath>
-    let kwCount = null;
-    const countRes = spawnSync('rg', ['--fixed-strings', '--count-matches', '--', kw, repoPath], {
-      encoding: 'utf8',
-      timeout: grepMs(),
+    let kwCount = 0;
+    const countRes = await streamLines('rg', ['--fixed-strings', '--count-matches', '--', kw, repoPath], cl => {
+      const num = Number(cl.split(':').pop());
+      if (!isNaN(num)) kwCount += num;
     });
     if (rgFailed(countRes)) failed = true;
-    if (!countRes.error && countRes.status === 0 && countRes.stdout) {
-      kwCount = 0;
-      for (const cl of countRes.stdout.trim().split('\n')) {
-        const num = Number(cl.split(':').pop());
-        if (!isNaN(num)) kwCount += num;
-      }
-    }
-    if (kwCount === null) kwCount = kwHits;
     // Most distinctive term: fewest matches among terms that actually appear.
     // A 0-match keyword is absent from the repo and does not decide the count.
     if (kwCount > 0 && kwCount < minCount) minCount = kwCount;
+    counts.set(kw, kwCount);
+  }
+
+  // the per-file cap can hide the fact line below 50 lines of a common keyword: the rarest keywords are grepped uncapped too,
+  // only when they are not generic, so this pass prints fewer than GENERIC_COUNT lines
+  if (minCount < GENERIC_COUNT) {
+    if (rgFailed(await rgLines([], keywords.filter(k => counts.get(k) === minCount)))) failed = true;
   }
 
   const inGit = !!gitRoot(repoPath);
   // git log --grep hits: matching commits as hits, shape {file: <sha>, line: 0, text: <subject>}
   for (const kw of keywords) {
-    const res = spawnSync('git', ['-C', repoPath, 'log', '--fixed-strings', `--grep=${kw}`, '--format=%H%x1f%s'], {
-      encoding: 'utf8',
-      timeout: grepMs(),
+    const res = await streamLines('git', ['-C', repoPath, 'log', '--fixed-strings', `--grep=${kw}`, '--format=%H%x1f%s'], line => {
+      const sep = line.indexOf('\x1f');
+      if (sep >= 0) addCandidate(line.slice(0, sep), 0, line.slice(sep + 1).trim());
     });
     // a non-git repo path makes git log exit 128 every time: only a timeout or a failure inside a git repo counts
-    if (res.error || res.status === null || (res.status !== 0 && inGit)) failed = true;
-    if (!res.error && res.status === 0 && res.stdout) {
-      for (const line of res.stdout.split('\n')) {
-        if (!line) continue;
-        const sep = line.indexOf('\x1f');
-        if (sep < 0) continue;
-        pushHit(line.slice(0, sep), 0, line.slice(sep + 1).trim());
-      }
-    }
+    if (res.failed || (res.status !== 0 && inGit)) failed = true;
   }
 
   if (failed) return { ok: false, hits: [], count: 0 };
-  return { ok: true, hits: allHits.slice(0, 5), count: Number.isFinite(minCount) ? minCount : 0 };
+  const hits = top.sort((a, b) => b.score - a.score).map(({ file, line, text }) => ({ file, line, text }));
+  return { ok: true, hits, count: Number.isFinite(minCount) ? minCount : 0 };
 }
 
 // Main repoGrep function
 export async function repoGrep(R) {
-  const claimsPath = join(R.dir, 'claims-fact.json');
+  const claimsPath = runFiles(R.dir).claimsFact;
   if (!existsSync(claimsPath)) {
     throw new Error(`claims-fact.json missing in ${R.dir}`);
   }
@@ -232,15 +241,6 @@ export async function repoGrep(R) {
       continue;
     }
 
-    // Skip a claim with a file:line citation
-    if (FILE_LINE_RE.test(claim.claim)) {
-      out.push({
-        ...claim,
-        grep: { hits: [], count: 0, generic: false },
-      });
-      continue;
-    }
-
     const keywords = extractKeywords(claim.claim);
     if (keywords.length === 0) {
       out.push({
@@ -252,7 +252,7 @@ export async function repoGrep(R) {
 
     let rgRes;
     try {
-      rgRes = runRipgrep(repoPath, keywords);
+      rgRes = await runRipgrep(repoPath, keywords);
     } catch {
       rgRes = { ok: false, hits: [], count: 0 };
     }
@@ -265,7 +265,7 @@ export async function repoGrep(R) {
       continue;
     }
 
-    const generic = rgRes.count >= 50;
+    const generic = rgRes.count >= GENERIC_COUNT;
     out.push({
       ...claim,
       grep: {
@@ -276,6 +276,6 @@ export async function repoGrep(R) {
     });
   }
 
-  writeJson(join(R.dir, 'claims-fact-grepped.json'), out);
+  writeJson(runFiles(R.dir).claimsGrepped, out);
   return 0;
 }

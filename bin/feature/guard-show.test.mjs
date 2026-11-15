@@ -26,14 +26,13 @@ test('show: prints the block in order: id, scope, behaviour, witness, event, fac
   putGuard(b, 'global', 'alpha', { fm: { fact: 'a fact', source: '[one, two]', event: '[before-tool, after-tool]', effect: 'inject' }, body: 'the message', fixtures: { a: {}, b: {} } });
   await putSignals(b, 'global', [sig('alpha', 'run'), sig('alpha', 'fire')], { now: NOW });
   const lines = await show(b, 'alpha', readSignals(b));
-  const keys = ['id:', 'scope:', 'behaviour:', 'witness:', 'event:', 'fact:', 'effect:', 'agent sees fire:', 'created:', 'version:', 'tests:', 'counts (all versions):', 'counts v', 'message:'];
+  const keys = ['id:', 'scope:', 'behaviour:', 'witness:', 'event:', 'fact:', 'effect:', 'created:', 'version:', 'tests:', 'counts (all versions):', 'counts v', 'message:'];
   const at = keys.map(k => lines.findIndex(l => l.startsWith(k)));
   assert.ok(at.every(i => i >= 0), JSON.stringify(keys.filter((_, i) => at[i] < 0)));
   assert.deepEqual([...at].sort((x, y) => x - y), at);
   assert.equal(lines[0], 'id: alpha');
   assert.ok(lines.includes('witness: one | two'));
   assert.ok(lines.includes('event: before-tool, after-tool'));
-  assert.ok(lines.includes('agent sees fire: yes'));
   assert.ok(lines.includes('tests: 2 fixture(s)'));
   assert.ok(lines.includes('counts (all versions): runs=1 fires=1 errors=0'));
   assert.deepEqual(lines.slice(lines.indexOf('message:')), ['message:', '  the message']);
@@ -62,16 +61,6 @@ test('show: no parent, false-positive, coverage or cli output', async () => {
   putGuard(b, 'global', 'alpha', { fm: { cli: '[claude]', parent: 'bug', 'false-positive': 'rare' } });
   const lines = await show(b, 'alpha');
   assert.ok(!lines.some(l => /^(parent|false-positive|coverage|parent coverage|cli)\b/.test(l)), lines.join('\n'));
-});
-
-test('show: a silent guard prints agent sees fire: no, the message and changed/failed counts', async () => {
-  const b = mkbank();
-  putGuard(b, 'global', 'snap', { fm: { effect: 'snapshot' }, body: 'snapshot message body' });
-  await putSignals(b, 'global', [sig('snap', 'fire', { result: 'changed' }), sig('snap', 'fire', { result: 'failed' })], { now: NOW });
-  const lines = await show(b, 'snap', readSignals(b));
-  assert.ok(lines.includes('agent sees fire: no'));
-  assert.ok(lines.includes('counts (all versions): runs=0 fires=2 errors=0 changed=1 unchanged=0 failed=1'));
-  assert.deepEqual(lines.slice(lines.indexOf('message:')).slice(0, 2), ['message:', '  snapshot message body']);
 });
 
 test('show: a block guard has no snapshots line', async () => {

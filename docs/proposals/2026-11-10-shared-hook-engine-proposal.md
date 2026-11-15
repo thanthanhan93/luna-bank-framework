@@ -8,13 +8,13 @@ Scope: design proposal only, not implementation.
 
 Keep hook behavior and composition in the framework so a CLI adapter translates the host event and the framework result rather than owning the behavior.
 Start with `before-tool`, preserve existing behavior and document how to add parity for a later event.
-The research evidence and probe limits are in `work/luna-bank-framework/docs/2026-11-10-hook-engine-redesign-report.md` in the bank.
+The research evidence and probe limits are in `docs/reports/2026-11-10-hook-engine-redesign-report.md` in the bank.
 This proposal replaces the implementation direction in the earlier worktree proposal `docs/proposals/2026-11-10-unified-hook-behavior.md`.
 
 ## Current problem
 
 The previous proposal assumes checks return values even though they write directly to stdout and does not protect completed results against a shared timeout.
-The previous implementation plan `work/luna-bank-framework/docs/2026-11-10-unify-hook-behavior-plan.md` in the bank also makes the new command depend on the bank even though existing checks can run without it.
+The previous implementation plan `docs/reports/2026-11-10-unify-hook-behavior-plan.md` in the bank also makes the new command depend on the bank even though existing checks can run without it.
 That plan is not safe to execute as written.
 
 ## Proposed design

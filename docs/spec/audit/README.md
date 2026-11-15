@@ -3,7 +3,7 @@
 Status: approved by the owner (2026-11-15) except the bars, which a separate session proposes (Owner decisions 2).
 The Ground truth and Out of scope columns are proposals pending the owner's review.
 On approval this file is the one definition of the audit practice and supersedes the two bank specs it was written from.
-Source decision record: bank `work/luna-bank-framework/docs/2026-11-14-audit-topic-owner-proposal.md`.
+Source decision record: bank `docs/proposals/2026-11-14-audit-topic-owner-proposal.md`.
 Bank paths start at `~/bank/`; repo paths are relative to this repo.
 
 ## Purpose
@@ -76,7 +76,7 @@ Shared data sources, named once:
 - **Router DB:** `~/.9router/db/data.sqlite`, table `usageHistory` (cost per request, rows from 2026-10-16), read by `tools/session-analysis/`.
 - **PR history:** merged PRs and their bodies, read with `gh`.
 - **Bank history:** the bank git repo: logs (`work/<p>/log/`, `log/archive/`), stubs, `backlog/done/`, `invalid_at:` fields, `CORRECTS` lines, curate commit bodies (`run:` commits), `curate/decisions.jsonl`.
-- **Curate cache:** `~/bank/.cache/curate/<run>/` (`apply.json`, `drafts.json`, `status.json`, `roles.jsonl`) and `runs.jsonl`; gitignored.
+- **Curate cache:** `~/bank/.cache/curate/<run>/`, one folder per step (`apply/apply.json`, `draft/drafts.json`, `validate/claims-lesson.json`; names owned by `runFiles()` in `bin/entity/run.mjs`), with `status.json`, `roles.jsonl` and `findings.jsonl` at run level, and `runs.jsonl`; gitignored.
 - **Guard signals:** `~/bank/.cache/guards/<p>/<date>-<sid8>.jsonl` (`docs/spec/memory/guards.md` "Signal file"); per machine, gitignored.
 - **Eval:** `eval/run.mjs` with the `--no-bank` control arm; results in gitignored `eval/results/`.
 
@@ -93,7 +93,7 @@ Shared data sources, named once:
 | bank-memory / Right requirement | A task needing business context the bank holds meets the requirement on first delivery | first-pass deliveries / deliveries whose task used bank context | transcripts, backlog Done lines | missing: needs R2 and R3 | judge on 20 closed items: did the task use bank context, was the first delivery accepted |
 | bank-memory / Not misled | No wrong result traces to a wrong or stale bank item | `CORRECTS` lines that caused a wrong result, per month | `CORRECTS` lines in bank history | ready, judge: the judge labels harm until R5 records it | script count of `CORRECTS`, judge labels harm on all |
 | curate / Survives | The share of written content later corrected or invalidated falls | items with `invalid_at:` or a path-naming `CORRECTS` / items written by curate, per write month | bank history: curate `run:` commits, `invalid_at:`, `CORRECTS` | ready: undercounts `CORRECTS` lines that name no path | script over all curate commits |
-| curate / Reliable | Runs complete without failure; the user fixes no pipeline bug | failed runs / ended runs by `class` and `step`; `fix:` PRs touching `bin/feature/curate/` per month | `runs.jsonl` (from 2026-11-12), `roles.jsonl`, PR history | ready | script over the last 30 run ends and 30 days of PRs |
+| curate / Reliable | Runs complete without failure, the dropped items per run fall, and the user fixes no pipeline bug | failed runs / ended runs by `class` and `step`; per run, `findings.jsonl` lines by `severity` and `class` (dropped items are `severity: dropped`, accepted omissions `class: omission`; a run that does not fail may still drop items); `fix:` PRs touching `bin/feature/curate/` per month | `runs.jsonl` (from 2026-11-12), `roles.jsonl`, `findings.jsonl` (from 2026-11-15), PR history | ready | script over the last 30 run ends and 30 days of PRs |
 
 ### Cost
 
@@ -171,7 +171,7 @@ R2 and R3 are also backfilled from kept data in step 2 of the policy.
 | R3 | Bank items used per session | Used, Worth its context, Right requirement, Valuable | a `bank items used:` section in the stub (stubs are kept in the bank) |
 | R4 | Review time per curate draft | Good drafts | `shownAt` and `appliedAt` per draft in `apply.json` |
 | R5 | Cause and harm fields | No bugs from the process, Not misled | `Cause: <path:line or PR n>` and `catchable: yes` or `no` on fix items (`docs/spec/practices/README.md` "Diagnosis"); `harm:` on `CORRECTS` lines |
-| R6 | Weekly snapshot of gitignored and per-machine data | Followed, Lean context, Reliable, Cost per kept item | one history file in the bank: guard counts per guard, `bank check` sizes, `runs.jsonl` rows, curate run summaries |
+| R6 | Weekly snapshot of gitignored and per-machine data | Followed, Lean context, Reliable, Cost per kept item | one history file in the bank: guard counts per guard, `bank check` sizes, `runs.jsonl` rows, curate run summaries, per-run `findings.jsonl` counts by `severity` and `class` |
 | R7 | Research time per eval question | Faster | duration and token fields of the `claude -p` result kept in eval results |
 
 Retention of each source, and what is lost without a recorder:
@@ -182,7 +182,7 @@ Retention of each source, and what is lost without a recorder:
 | opencode sessions | until deleted by hand; only tool-output files are cleaned after 7 days | oldest session 2026-09-21 present on 2026-11-15 in `~/.local/share/opencode/opencode.db` | nothing, unless deleted by hand |
 | pi sessions | until deleted by hand | no auto-delete in pi `docs/session-format.md`; oldest 2026-10-02 present on 2026-11-15 | nothing, unless deleted by hand |
 | Router DB `usageHistory` | not pruned; rows from 2026-10-16 | no `DELETE FROM usageHistory` in the 9router 0.5.119 bundle; only `requestDetails` is capped | nothing, unless 9router starts pruning |
-| Curate run dirs | 30 days after failed or reviewed | `PRUNE_AFTER_MS` (`bin/entity/run-state.mjs:11`) | per-run cost, timing, drafts |
+| Curate run dirs | 30 days after failed or reviewed | `PRUNE_AFTER_MS` (`bin/entity/run-state.mjs:11`) | per-run cost, timing, drafts, findings (dropped items, accepted omissions) |
 | `runs.jsonl` | gitignored, one machine | `.cache/.gitignore` | Reliable and cost history on disk loss |
 | Guard signals | per machine; 30-day deletion settled, not built | `docs/spec/memory/guards.md` "Signal file" | Followed history |
 | Bank history | forever | bank git | nothing |

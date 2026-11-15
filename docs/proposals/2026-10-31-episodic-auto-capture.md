@@ -98,7 +98,7 @@ User decisions, in the user's words or close to them:
 - Sweep stays in scope (phase b).
 - Out of scope: loading the last 10-15 sessions (log + stub) into context at SessionStart; it is a consumer of this format and a later item.
 Dissent risk recorded: without per-file intent, "why a file changed" rests on the `t<k>` user turn alone, so the `user:` section must stay (capped at `USER_MAX`) or the why is lost once the transcript is pruned (~30 days).
-Layout: `main` split the flat `bin/*.mjs` into `bin/entity|feature|infra|source|cmd` after this proposal; every `bin/<name>.mjs:<line>` citation above is the pre-refactor layout. The port map is in the plan (bank: `work/luna-bank-framework/docs/2026-11-01-episodic-auto-capture-port-plan.md`).
+Layout: `main` split the flat `bin/*.mjs` into `bin/entity|feature|infra|source|cmd` after this proposal; every `bin/<name>.mjs:<line>` citation above is the pre-refactor layout. The port map is in the plan (bank: `docs/reports/2026-11-01-episodic-auto-capture-port-plan.md`).
 
 ## Rejected
 - **Separate `episodes/` dir (B):** a second store with its own format, pairing and count logic beside logs and stubs; the stub already has `session:`, project dir, `recent` and curate pairing, so B duplicates them for no new capability.
