@@ -3,13 +3,13 @@
  "diagram_type": "architecture",
  "meta": {
   "title": "Guard engine (CHẶN): từ hook event đến reply inject hoặc block",
-  "output": "10-guard-engine.html",
+  "output": "docs/overview/10-guard-engine.html",
   "quality_profile": "showcase",
   "locale": "en",
   "repository": {
    "url": "https://github.com/thanthanhan93/luna-bank-framework",
    "provider": "github",
-   "revision": "416740d2d9715273d3dba20a087e5c4297402bcb"
+   "revision": "bc0f7dc439fe3af600d4526e228a84c96b2d3849"
   }
  },
  "components": [
@@ -30,7 +30,8 @@
    "sources": [
     {
      "path": "hooks/hooks.json",
-     "line": 80
+     "line": 83,
+     "end_line": 182
     }
    ]
   },
@@ -51,7 +52,8 @@
    "sources": [
     {
      "path": "adapters/opencode/bank.js",
-     "line": 104
+     "line": 107,
+     "end_line": 172
     }
    ]
   },
@@ -68,11 +70,17 @@
     150,
     68
    ],
-   "tag": "bank guard run",
+   "tag": "4 moment",
    "sources": [
     {
      "path": "adapters/pi/bank.ts",
-     "line": 83
+     "line": 95,
+     "end_line": 98
+    },
+    {
+     "path": "adapters/pi/bank.ts",
+     "line": 225,
+     "end_line": 303
     }
    ]
   },
@@ -93,7 +101,8 @@
    "sources": [
     {
      "path": "bin/cmd/guard.mjs",
-     "line": 21
+     "line": 21,
+     "end_line": 32
     }
    ]
   },
@@ -114,11 +123,13 @@
    "sources": [
     {
      "path": "bin/feature/guard-dispatch.mjs",
-     "line": 106
+     "line": 125,
+     "end_line": 130
     },
     {
      "path": "bin/feature/guard-dispatch.mjs",
-     "line": 45
+     "line": 45,
+     "end_line": 70
     }
    ]
   },
@@ -143,7 +154,8 @@
     },
     {
      "path": "bin/entity/guard.mjs",
-     "line": 26
+     "line": 37,
+     "end_line": 49
     }
    ]
   },
@@ -164,7 +176,8 @@
    "sources": [
     {
      "path": "bin/entity/guard.mjs",
-     "line": 26
+     "line": 22,
+     "end_line": 33
     }
    ]
   },
@@ -181,15 +194,17 @@
     150,
     68
    ],
-   "tag": "child node, 2s",
+   "tag": "child node, 3000ms",
    "sources": [
     {
      "path": "bin/feature/guard-check.mjs",
-     "line": 77
+     "line": 78,
+     "end_line": 97
     },
     {
      "path": "bin/entity/guard-match.mjs",
-     "line": 49
+     "line": 44,
+     "end_line": 51
     }
    ]
   },
@@ -218,7 +233,7 @@
    "id": "limits",
    "type": "security",
    "label": "guard-limits",
-   "sublabel": "deadline 4000ms, firstError",
+   "sublabel": "deadline 4000ms, notice 1 lần/session",
    "pos": [
     560,
     40
@@ -231,7 +246,8 @@
    "sources": [
     {
      "path": "bin/feature/guard-limits.mjs",
-     "line": 7
+     "line": 7,
+     "end_line": 19
     }
    ]
   },
@@ -239,7 +255,7 @@
    "id": "view",
    "type": "backend",
    "label": "guard list | show",
-   "sublabel": "bin/feature/guard-list.mjs",
+   "sublabel": "guard-list.mjs, guard-show.mjs",
    "pos": [
     1080,
     170
@@ -248,15 +264,15 @@
     150,
     68
    ],
-   "tag": "đọc declaration",
+   "tag": "declaration + đếm signal",
    "sources": [
     {
      "path": "bin/feature/guard-list.mjs",
-     "line": 42
+     "line": 36
     },
     {
      "path": "bin/feature/guard-show.mjs",
-     "line": 40
+     "line": 41
     }
    ]
   },
@@ -284,6 +300,33 @@
      "line": 122
     }
    ]
+  },
+  {
+   "id": "signals",
+   "type": "database",
+   "label": "Guard signals",
+   "sublabel": ".cache/guards/<project>/<date>-<sid8>.jsonl",
+   "pos": [
+    820,
+    40
+   ],
+   "size": [
+    230,
+    68
+   ],
+   "tag": "run, fire, error, dispatcher",
+   "sources": [
+    {
+     "path": "bin/entity/guard-signal.mjs",
+     "line": 12,
+     "end_line": 16
+    },
+    {
+     "path": "bin/feature/guard-dispatch.mjs",
+     "line": 23,
+     "end_line": 34
+    }
+   ]
   }
  ],
  "connections": [
@@ -305,7 +348,7 @@
    "id": "c3",
    "from": "pi",
    "to": "cmd",
-   "label": "bank()",
+   "label": "runGuard",
    "variant": "security"
   },
   {
@@ -351,6 +394,13 @@
    "variant": "security"
   },
   {
+   "id": "c15",
+   "from": "dispatch",
+   "to": "signals",
+   "label": "appendSignal",
+   "variant": "default"
+  },
+  {
    "id": "c11",
    "from": "reply",
    "to": "cmd",
@@ -370,6 +420,13 @@
    "to": "store",
    "label": "witness",
    "variant": "default"
+  },
+  {
+   "id": "c16",
+   "from": "signals",
+   "to": "view",
+   "label": "đếm",
+   "variant": "default"
   }
  ],
  "cards": [
@@ -378,15 +435,17 @@
    "title": "Moment và effect (CELLS)",
    "items": [
     "bin/entity/guard.mjs:10: prompt-submit = block, inject; before-tool = block; after-tool = inject; pre-compact = block; subagent-start = inject",
-    "MOMENT_OF ánh xạ UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart sang moment",
-    "Declaration có effect ngoài CELLS: bị ghi error not-a-cell (quiet) và không fire"
+    "MOMENT_OF ánh xạ UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart sang moment (guard.mjs:12)",
+    "Declaration có effect ngoài CELLS: bị ghi error not-a-cell (quiet) và không fire (guard-dispatch.mjs:52)",
+    "Guard scope <project> chỉ chạy trong project đó; global chạy mọi nơi (guard-dispatch.mjs:109)"
    ]
   },
   {
    "dot": "violet",
    "title": "Định tuyến theo CLI",
    "items": [
-    "Bảng định tuyến moment theo từng CLI (Claude Code, opencode, pi): xem trang 04 (Adapter Parity)"
+    "Chưa route: opencode pre-compact (UNROUTED, guard.mjs:11), pi subagent-start (không có marker session con)",
+    "Bảng định tuyến moment theo từng CLI: xem trang 04 (Adapter Parity)"
    ]
   },
   {
@@ -402,10 +461,10 @@
    "dot": "rose",
    "title": "Fail-open",
    "items": [
-    "guard-dispatch.mjs:83-104: lỗi đọc declaration, timeout 4000ms hoặc crash: reply null",
-    "guard-check.mjs: check.mjs lỗi, timeout (BANK_GUARD_CHECK_TIMEOUT_MS, mặc định 2000) hoặc bad-return: fire false",
-    "bin/cmd/guard.mjs:21-33: mọi ngoại lệ của guard run bị nuốt, exit 0",
-    "Lỗi đầu tiên mỗi (session, guard) báo qua systemMessage"
+    "guard-dispatch.mjs:96-123: lỗi đọc declaration, quá deadline 4000ms hoặc crash: reply chỉ giữ fire đã quyết, kèm notice",
+    "guard-check.mjs: check.mjs chạy trong child node; lỗi, bad-return hoặc timeout: fire false. Timeout = 75% deadline (3000ms, guard-dispatch.mjs:92); fixtures dùng BANK_GUARD_CHECK_TIMEOUT_MS, mặc định 2000",
+    "bin/cmd/guard.mjs:21-32: mọi ngoại lệ của guard run bị nuốt, exit 0",
+    "Lỗi đầu tiên mỗi (session, guard) báo qua systemMessage; marker claim chỉ sau khi reply ra stdout (guard-limits.mjs:11-14)"
    ]
   },
   {
@@ -413,9 +472,10 @@
    "title": "Ba trụ: NHỚ, LẤY, CHẶN",
    "items": [
     "Guard là trụ CHẶN: khai báo trong bank (guards/<scope>/<id>/GUARD.md, check.mjs, fixtures/), engine đọc lúc chạy, thêm hoặc bỏ guard không sửa config harness (docs/spec/memory/guards.md)",
-    "NHỚ: source của guard là witness lấy từ Lessons:/Failures: trong log (protocol/glossary.md:122, protocol/guard.md:14)",
+    "NHỚ: source của guard là witness lấy từ Lessons:/Failures: trong log (protocol/glossary.md:129, protocol/guard.md:14)",
     "Reply inject đưa message của guard (bài học đã nhớ) ngược vào agent; block chặn hành động kèm reason",
-    "bank guard list và show <id> chỉ đọc; fixtures/<name>.json {expect: fire|pass, event} được chạy lại bởi bank check"
+    "check.mjs có state dir riêng .cache/guard-state/<scope>/<id> (BANK_GUARD_STATE_DIR, guard-dispatch.mjs:56-64)",
+    "bank check chạy lại fixtures/<name>.json {expect: fire|pass, event} (check.mjs:283) và cảnh báo session không có record dispatcher (heartbeat, check.mjs:107)"
    ]
   }
  ]

@@ -36,7 +36,7 @@ How parts are checked is not a part: audits in `docs/spec/audit/README.md`; eval
 
 - **Spec:** `docs/spec/memory/README.md` (inject, context switch, backlog, log and stub, recent, search, sync, check, UI).
 - **ADRs:** `docs/adr/0032-memory-bank.md`, `0034-backlog-replaces-state.md`, `0036-ollama-embeddings.md`, `0037-layer-membership-definitions.md`, `0039-work-layer-derived-states.md`, `0040-rule-skill-boundary-retrieval-reachability.md`.
-- **Map:** `docs/map.md`, `docs/overview/12-retrieval.html`, `docs/overview/03-knowledge-lifecycle.html`.
+- **Map:** `docs/map.md`, `docs/overview/01-component-map.html`, `docs/overview/12-retrieval.html`, `docs/overview/06-curate.html`.
 
 ### Component: adapters
 
