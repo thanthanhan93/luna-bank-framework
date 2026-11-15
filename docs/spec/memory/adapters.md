@@ -95,9 +95,9 @@ Failures shared by every step:
 | `context rules` | `# Bank rules: ...` then project rule bodies; `--global` adds `rules/global/*` first | without `--global`: whole rules under `OUT_MAX`, later rules listed by path to Read ([README](README.md) step 2); `--global` uncapped |
 | `context skills` | `# SKILLS: ...` then one line per project skill (`SKILL_DESC_MAX` 250 chars per description) | `SKILLS_MAX` 40 lines and under 9,000 chars (`context.mjs:153-169`) |
 | `context index` | `# INDEX: ...` then notes of `knowledge/global/` and `knowledge/<project>/` | `INDEX_MAX` 120 lines; over it, one line per scope (`context.mjs:142-150`) |
-| `context works` | `# Bank works: ...`: claimed item, uncurated count, one curate notice line (ready over failed over skipped), backlog list, cleanup block | `BACKLOG_MAX` 30 items, `CLEANUP_MAX` 10 lines, then `cap()` (`context.mjs:100-127`) |
+| `context works` | `# Bank works: ...`: claimed item, uncurated count, one curate notice line (ready over failed over skipped), backlog list, cleanup block | `BACKLOG_MAX` 30 items, `CLEANUP_MAX` 10 lines, then `cap()` (`context.mjs:22,104-133,251`) |
 
-  - The curate notice line of `context works` (`context.mjs:64-78`), one line, first match wins:
+  - The curate notice line of `context works` (`context.mjs:73-84`), one line, first match wins:
     - `curate run <id> ready (<age>)` followed by ` - run /curate review - background curate paused` (`READY_NOTICE_TAIL`, `bin/entity/run-state.mjs:78`); with two or more ready runs, `<n> curate runs ready (projects <list>)` and the same tail.
     - `bg curate failed: <step> (<age> ago)`.
     - `bg curate skipped: <reason> (<age> ago)`, shown only within 24 h of the skip (`SKIP_NOTICE_MS`, `context.mjs:68`).
@@ -111,8 +111,8 @@ Failures shared by every step:
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
 | bank dir | missing | `context rules` prints the `NO_BANK` line on stderr, stdout empty, exit 0; glossary, protocol, works, index and skills print nothing | `contextMain` | nothing injected on any CLI; the line shows only in the hook log |
-| a layer switched off | `bank context off <name>` | prints nothing, exit 0 | `context.mjs:235` | applies at the next session start, `/clear` or `/compact` |
-| unknown subcommand | not a context layer | usage on stderr, exit 0 | `context.mjs:231-233` | nothing injected |
+| a layer switched off | `bank context off <name>` | prints nothing, exit 0 | `context.mjs:244` | applies at the next session start, `/clear` or `/compact` |
+| unknown subcommand | not a context layer | usage on stderr, exit 0 | `context.mjs:240-243` | nothing injected |
 | any error while building | exception | one line `bank: context <sub> failed: <msg>` on stdout, exit 0 | `context.mjs:256` | that line is injected in place of the block: the one case where fail open still adds text |
 | opencode session lookup | `session.get` throws or has no directory | stderr `bank: session dir:`; uses `ctx.location.directory` or `process.cwd()`, treats the session as main, does not cache | `oc:64-73,102` | the next `context` call looks up again and recomputes |
 | pi cache | none: computed on the first run, kept for the session | `session_start` clears it (`pi:161`) | adapter | a new session recomputes; so does a main session after compaction (`session_compact` clears it, `pi:238-239`) |

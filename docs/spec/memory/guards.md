@@ -14,10 +14,10 @@ Guards serve the goal in `docs/goals.md` section "bank-memory", mainly "Followed
 - **Declaration**: the `GUARD.md` frontmatter; the body is the **message**.
   Format owner: `protocol/guard.md`.
   Lint requires all seven fields: `id`, `behaviour`, `fact`, `source`, `created`, `event`, `effect` (`REQUIRED`, `bin/entity/guard-lint.mjs:8`).
-  The dispatcher reads only `event`, `effect` and the match keys (`bin/feature/guard-dispatch.mjs:49,53,88`).
+  The dispatcher reads only `event`, `effect` and the match keys (`bin/feature/guard-dispatch.mjs:49,53,109`).
 - **Version**: first 8 hex chars of the sha256 of `GUARD.md` with CRLF normalised (`declVersion`, `bin/entity/guard.mjs:23`); any edit makes a new version.
 - **Id**: a slug (`GUARD_ID_RE`), at most 60 chars, equal to its folder name (`bin/entity/guard.mjs:16-17`, `bin/entity/guard-lint.mjs:47-52`).
-- **Match keys**: `match-tool` (tool name), `match-path` (glob), `match-command` (regex), `match-content` (regex); no other `match*` key is valid (`MATCH_KEYS`, `bin/entity/guard.mjs:18`).
+- **Match keys**: `match-tool` (tool name), `match-path` (glob), `match-command` (regex), `match-content` (regex); no other `match*` key is valid (`MATCH_KEYS`, `bin/entity/guard.mjs:19`).
   Keys AND with each other, values inside one key are any-of, an empty key is absent (`bin/entity/guard-match.mjs:44-51`).
   `match-path` tests the tool's `file_path`, `path` or `notebook_path`, as given and relative to `cwd` (`guard-match.mjs:13-16,25-31`).
   It tests absolute paths, so a path outside the bank differs per machine (`guard-match.mjs:25-31`).
@@ -60,7 +60,7 @@ Where a block reason lands is a CLI limit, not a parity gap.
 - Claude Code auto-compact block is unverified; the smoke covers manual `/compact` only (`matrix.md:70-71`).
 - pi without a UI (`-p`) shows no failure notice; the signal still records the error (`adapters/pi/bank.ts:102`).
 - opencode shows no guard failure notice to the user, and nothing reaches the model: opencode has no user-only channel (the plugin API has no toast, plugin stderr reaches neither `opencode run` output nor the TUI, and a synthetic session message is read by the model; probed 2026-11-14 on 2.2.6).
-  The owner chose audit only (2026-11-15, PR #460): the adapter writes `systemMessage` to its stderr as one `bank: guard:` line, and the failure is recorded in the guard signals (`adapters/opencode/bank.js:63-64`).
+  The owner chose audit only (2026-11-15, PR #460): the adapter writes `systemMessage` to its stderr as one `bank: guard:` line, and the failure is recorded in the guard signals (`adapters/opencode/bank.js:61-62`).
 - Unverified: a Claude Code subagent's hook input carries its own `session_id`; `!` commands fire `PreToolUse`.
 
 ## Steps
@@ -175,7 +175,7 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 
 ### 5. Record signals
 
-- **Run by**: `appendSignal()` (`bin/entity/guard-signal.mjs:32-43`) from the dispatcher.
+- **Run by**: `appendSignal()` (`bin/entity/guard-signal.mjs:43-55`) from the dispatcher.
 - **Input**: one record, project of the event's `cwd` (`bin/infra/git.mjs:15-19`), `session_id`.
 - **Accepts**: a well-formed record is appended to `<bank>/.cache/guards/<project>/<local date>-<sid8>.jsonl`; an unresolved or invalid project name writes to `.cache/guards/global/` (`guard-signal.mjs:16,46-47`).
   Records carry `agent_id` when the event has one (`guard-dispatch.mjs:25`).
@@ -208,7 +208,7 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 | bank | missing | stderr no-bank message, exit 2 | `guard-list.mjs:45`, `guard-show.mjs:53` | nothing printed |
 | id | unknown; in several scopes without `--scope` | stderr message, exit 2 | `guard-show.mjs:55-56` | nothing printed |
 | signals | unreadable | stderr `signals unreadable`, counts 0, exit 0 | `guard-list.mjs:48`, `guard-show.mjs:58` | rows still print |
-| signal file or line | unreadable file, bad JSON line | skipped | `guard-signal.mjs:48-56` | counts are a lower bound |
+| signal file or line | unreadable file, bad JSON line | skipped | `guard-signal.mjs:57-75` | counts are a lower bound |
 | no guards | none in scope | `no guards`, exit 0 | `guard-list.mjs:49` | none |
 | absence | a session with no routed event at all, a session on a CLI without the plugin | warn, cannot tell the cases apart | `check.mjs:81-107` | warn only |
 
