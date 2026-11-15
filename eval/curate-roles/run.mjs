@@ -52,7 +52,7 @@ const reader = (key, fileKey, name) => ctx => { try { return { [key]: JSON.parse
 // One config per case agent kind: system-prompt file, task prompt lines, output reader (-> keys of the run object that check() reads).
 export const AGENTS = {
   writer: { file: 'curate-writer.md', read: reader('report', 'report', 'report'),
-    prompt: ctx => `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\ntarget=${ctx.slug}\nfacts=${ctx.facts}\nreport=${ctx.report}\n${ctx.stage ? `stage=${ctx.stage}\n` : ''}` },
+    prompt: ctx => `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\ntarget=${ctx.slug}\nfacts=${ctx.facts}\nout=${ctx.report}\n${ctx.stage ? `stage=${ctx.stage}\n` : ''}` },
   extractor: { file: 'curate-extractor.md', read: reader('extract', 'extractOut', 'extractor'),
     prompt: ctx => `bank=${ctx.bank}\nrepo=${ctx.repo}\nproject=${PROJECT}\nout=${ctx.extractOut}\nunits=${ctx.units}\n` },
   drafter: { file: 'curate-drafter.md', read: reader('drafts', 'draftsOut', 'drafter'),
@@ -84,8 +84,9 @@ export const DEFAULT_MODELS = [...new Set(Object.values(ROLES).map(r => r.model)
 
 export function parseArgs(argv) {
   const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+  const framework = flag('framework', REPO);
   return { models: flag('models', DEFAULT_MODELS.join(',')).split(','), repeat: +flag('repeat', 2), jobs: +flag('jobs', 4), cap: +flag('cap', 15), dry: argv.includes('--dry'),
-    only: flag('only', '') ? flag('only').split(',') : null, agentsDir: flag('agents-dir', join(REPO, 'agent-skills/user-invoked/curate/agents')) };
+    only: flag('only', '') ? flag('only').split(',') : null, framework, agentsDir: flag('agents-dir', join(framework, 'agent-skills/user-invoked/curate/agents')) };
 }
 
 // Child env of one call: the driver's 9router env (runnerEnv) plus the eval's isolation. Unset 9router vars leave no ANTHROPIC_* key.
@@ -93,10 +94,17 @@ export function callEnv(env, cfg, bank) {
   return Object.fromEntries(Object.entries({ ...runnerEnv(env), CLAUDE_CONFIG_DIR: cfg, MEMORY_BANK: bank }).filter(([, v]) => v !== undefined));
 }
 
+// The role's protocol and glossary slices, built by the framework under test the way the driver does (driver.mjs ctxOf): `--framework` picks old or new text.
+export function roleSlice(framework, role, bank) {
+  const r = spawnSync('node', [join(framework, 'bin/bank.mjs'), 'context', 'agent', role], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  if (r.status !== 0 || !r.stdout.trim()) throw new Error(`context agent ${role} failed in ${framework}: ${r.stderr.trim()}`);
+  return r.stdout.trim();
+}
+
 export const toolScope = root => ['Read', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(MEMORY_BANK=*)', 'Bash(jq:*)', 'Bash(grep:*)', 'Bash(rg:*)', 'Bash(ls:*)', 'Bash(cat:*)', 'Bash(sed:*)', `Write(/${root}/**)`, `Edit(/${root}/**)`];
 
 async function main() {
-  const argv = process.argv.slice(2), { models, repeat, jobs, cap, dry, only, agentsDir } = parseArgs(argv);
+  const argv = process.argv.slice(2), { models, repeat, jobs, cap, dry, only, agentsDir, framework } = parseArgs(argv);
   const unknown = (only || []).filter(o => !CASES.some(c => c.id === o));
   if (unknown.length || !(repeat >= 1) || !(jobs >= 1)) { console.error(`usage: run.mjs [--models ${DEFAULT_MODELS}] [--repeat 2] [--jobs 4] [--only ${CASES.map(c => c.id).join(',')}] [--cap 15] [--agents-dir dir] [--dry]${unknown.length ? ` (unknown case: ${unknown})` : ''}`); process.exit(2); }
   const used = [...new Set(CASES.filter(c => !only || only.includes(c.id)).map(c => c.agent))], files = {};
@@ -133,7 +141,7 @@ async function main() {
     const tag = `${model}-${c.id}-${rep}`, ctx = mkCaseBank(join(dir, 'banks', tag), c);
     spawnSync('node', [join(REPO, 'bin/bank.mjs'), 'search', '--index'], { env: { ...process.env, MEMORY_BANK: ctx.bank }, stdio: 'ignore' });
     const before = snapshot(ctx.bank);
-    const ag = AGENTS[c.agent], prompt = ag.prompt(ctx);
+    const ag = AGENTS[c.agent], prompt = ag.prompt(ctx) + '\n' + roleSlice(framework, c.agent, ctx.bank);
     const args = ['-p', '--model', model, '--system-prompt-file', sysFile[c.agent], '--output-format', 'stream-json', '--verbose', '--allowedTools', ...TOOLS, '--disable-slash-commands', '--no-session-persistence', '--add-dir', ctx.bank, '--add-dir', REPO];
     const r = await exec(args, prompt, { cwd: ctx.bank, env: callEnv(process.env, CFG, ctx.bank), timeout: 10 * 60000 });
     writeFileSync(join(dir, 'raw', `${tag}.jsonl`), r.out + (r.er ? `\n# stderr\n${r.er}\n` : ''));

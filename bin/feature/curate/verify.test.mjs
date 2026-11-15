@@ -257,7 +257,7 @@ test('verify: skip without reason rejected, skip with each valid reason passes',
   assert.match(r.stdout, /skip needs reason in in-repo\|dup-note\|thin\|pointer/);
 
   // Each valid reason passes
-  for (const reason of ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure', 'user-ordered']) {
+  for (const reason of ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure', 'repo-home', 'user-ordered']) {
     rep(d, 'w1', { status: 'skip', reason, summary: `skipped because ${reason}` });
     r = verify(b, id); assert.equal(r.status, 0, r.stdout);
   }

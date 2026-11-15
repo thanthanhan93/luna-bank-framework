@@ -597,6 +597,7 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.match(wr.stdout, /<!-- protocol\/knowledge\.md -->/);
   assert.match(wr.stdout, /<!-- protocol\/glossary\.md -->/);
   assert.match(wr.stdout, /## Note format/);
+  assert.match(wr.stdout, /## Where behaviour facts live/);
   assert.match(wr.stdout, /#### Knowledge note/);
   assert.ok(wr.stdout.length < 10000);
   assert.doesNotMatch(wr.stdout, /rest in the file/);
