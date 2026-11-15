@@ -18,6 +18,8 @@ import { readRunEnds } from '../entity/run-state.mjs';
 import { readSignals, signalStem } from '../entity/guard-signal.mjs';
 import { readGuards } from '../entity/guard.mjs';
 import { CURATE_COMMIT_PREFIX } from './curate/commit.mjs';
+import { runDir, runFilesOrFlat } from '../entity/run.mjs';
+import { countFindings } from '../entity/findings.mjs';
 import { applyLists, entryKind } from '../entity/curate-apply.mjs';
 
 const FIX_RE = /^fix(\(|:|!)/;
@@ -87,10 +89,15 @@ function survives({ bank }) {
   return perMonth([...firstWrite].map(([p, date]) => ({ date, k: invalid(p) ? 1 : 0 })), 'share').map(r => ({ ...r, value: share(r.value, r.n) }));
 }
 
-function curateFailed({ bank }) {
+// Last state per run, the 30 most recent ended runs.
+function lastEnds(bank) {
   const last = new Map();
   for (const e of readRunEnds(curateDir(bank))) if (typeof e?.run === 'string') last.set(e.run, e);
-  const ends = [...last.values()].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).slice(-30), n = ends.length;
+  return [...last.values()].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).slice(-30);
+}
+
+function curateFailed({ bank }) {
+  const ends = lastEnds(bank), n = ends.length;
   if (!n) return [];
   const failed = ends.filter(e => e.state === 'failed');
   const out = [{ value: share(failed.length, n), n, unit: 'share' }];
@@ -128,18 +135,30 @@ function orchestrateBytes({ repo }) {
 
 const sessionStartChars = ({ contextRows }) => contextRows.map(r => ({ suffix: r.scope, value: r.session, n: 1, unit: 'chars' }));
 
+// Mean findings per run over the same last-30 ended runs as curate-failed-run-share; a run with no findings file is not counted and `missing` names findings.jsonl.
+function perRunFindings(bank, pick) {
+  const ends = lastEnds(bank);
+  const counted = ends.map(e => ({ run: e.run, c: countFindings(runDir(bank, e.run)) }));
+  const have = counted.filter(x => x.c);
+  if (!have.length) return [];
+  return [{ value: share(have.reduce((a, x) => a + pick(x.c), 0), have.length), n: have.length, unit: 'per run', missing: counted.some(x => !x.c) ? ['findings.jsonl'] : [] }];
+}
+const curateDropped = ({ bank }) => perRunFindings(bank, c => c.bySeverity.dropped ?? 0);
+const curateOmissions = ({ bank }) => perRunFindings(bank, c => c.byClass.omission ?? 0);
+
 // drafts.json `skip` marks a skipped draft.
 function acceptShare({ bank }) {
   const c = { rule: { a: 0, d: 0, s: 0 }, skill: { a: 0, d: 0, s: 0 } };
   const add = (e, f) => { const l = entryKind(e); if (Object.hasOwn(c, l)) c[l][f]++; };
   const dir = curateDir(bank);
   for (const run of dirs(dir).filter(r => RUN_RE.test(r))) {
-    const a = tryJson(join(dir, run, 'apply.json'));
+    const F = runFilesOrFlat(join(dir, run));
+    const a = tryJson(F.apply);
     if (!a) continue;
     const { applied, declined, vetoed } = applyLists(a);
     for (const e of applied) add(e, 'a');
     for (const e of [...declined, ...vetoed]) add(e, 'd');
-    const drafts = tryJson(join(dir, run, 'drafts.json'));
+    const drafts = tryJson(F.drafts);
     if (Array.isArray(drafts)) for (const e of drafts) if (e?.skip) add(e, 's');
   }
   return Object.entries(c).map(([l, { a, d, s }]) => ({ suffix: l, value: share(a, a + d + s), n: a + d + s, unit: 'share' }));
@@ -153,6 +172,8 @@ export const MEASURES = [
   { id: 'corrects-lines-per-month', row: 'bank-memory / Not misled', run: correctsLines },
   { id: 'curate-written-invalidated-share', row: 'curate / Survives', run: survives },
   { id: 'curate-failed-run-share', row: 'curate / Reliable', run: curateFailed },
+  { id: 'curate-dropped-items-per-run', row: 'curate / Reliable', run: curateDropped },
+  { id: 'curate-omissions-per-run', row: 'curate / Reliable', run: curateOmissions },
   { id: 'curate-fix-prs-per-month', row: 'curate / Reliable', run: curateFixPrs },
   { id: 'pr-open-to-merge-hours-median-proxy', row: 'orchestrate / Time', run: openToMerge },
   { id: 'orchestrate-skill-bytes', row: 'orchestrate / Lean process', run: orchestrateBytes },

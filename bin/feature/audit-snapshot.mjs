@@ -10,7 +10,7 @@ import { tryJson } from '../infra/util.mjs';
 import { appendRows, readHistory, isoWeek, lastSnapshotAt, HISTORY_REL } from '../entity/audit-history.mjs';
 import { auditDir, curateDir, ensureCache } from '../entity/cache.mjs';
 import { RUN_RE, runFilesOrFlat } from '../entity/run.mjs';
-import { readFindings } from '../entity/findings.mjs';
+import { countFindings } from '../entity/findings.mjs';
 import { readStatus, runState, readRunEnds } from '../entity/run-state.mjs';
 import { readSignals, SIGNAL_KINDS, SIGNAL_RESULTS } from '../entity/guard-signal.mjs';
 import { applyLists, entryKind } from '../entity/curate-apply.mjs';
@@ -28,17 +28,6 @@ function applyCounts(a) {
   const byKind = { rule: 0, skill: 0, note: 0 };
   for (const e of applied) { const k = entryKind(e); if (k) byKind[k]++; }
   return { applied: applied.length, declined: declined.length, vetoed: vetoed.length, appliedByKind: byKind };
-}
-
-// Per-run findings counts by severity and class; a run without findings.jsonl (old run, pruned dir) gets null, not zeros.
-function findingCounts(dir, has) {
-  if (!dir || !has.includes('findings.jsonl')) return null;
-  const bySeverity = {}, byClass = {};
-  for (const f of readFindings(dir)) {
-    bySeverity[f.severity] = (bySeverity[f.severity] ?? 0) + 1;
-    if (f.class) byClass[f.class] = (byClass[f.class] ?? 0) + 1;
-  }
-  return { bySeverity, byClass };
 }
 
 // One curate-run row from whatever the run left: run dir files, ledger lines, or the ledger alone for a pruned dir.
@@ -68,7 +57,7 @@ function runRow(run, dir, ends, now) {
     newNotes: s?.counts?.newNotes ?? null,
     updates: s?.counts?.updates ?? null,
     ...applyCounts(dir ? tryJson(F.apply) : null),
-    findings: findingCounts(dir, has),
+    findings: dir ? countFindings(dir) : null,
     committed,
     files: ends.length ? [...has, 'runs.jsonl'] : has,
   };

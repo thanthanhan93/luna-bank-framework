@@ -125,6 +125,9 @@ function measureBank() {
   put(b, '.cache/curate/runs.jsonl', ledger.map(e => JSON.stringify(e)).join('\n') + '\n');
   put(b, join(runDir(b), 'apply.json'), { applied: [{ target: 'rules/global/r.md', kind: 'rule' }], declined: [{ target: 'rules/global/d.md' }], vetoed: [{ target: 'skills/global/v/SKILL.md' }] });
   put(b, join(runDir(b), 'drafts.json'), [{ target: 'rules/global/s.md', skip: 'covered' }, { target: 'rules/global/r.md' }]);
+  const fl = (...o) => o.map(x => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...x })).join('\n') + '\n';
+  put(b, join(runDir(b, '20261101-000000-p'), 'findings.jsonl'), fl({ severity: 'dropped', class: 'item' }, { severity: 'dropped', class: 'item' }, { severity: 'error', class: 'omission' }));
+  put(b, join(runDir(b, '20261103-000000-p'), 'findings.jsonl'), fl({ severity: 'retry' }));
   put(b, join(runDir(b, '20261021-000000-p'), 'apply.json'), [{ target: 'rules/global/old.md', outcome: 'written' }]);
   const prs = [
     { number: 1, title: 'feat(a): x', createdAt: iso(now - 20 * day - 36e5), mergedAt: iso(now - 20 * day), files: [{ path: 'bin/a.mjs' }, { path: 'docs/d.md' }] },
@@ -159,6 +162,9 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     const failed = measure(b, 'curate-failed-run-share');
     assert.deepEqual([failed.value, failed.n], [1 / 3, 3], 'last state per run: one failed of three runs');
     assert.equal(measure(b, 'curate-failed-run-share.class.timeout').value, 1 / 3);
+    const dropped = measure(b, 'curate-dropped-items-per-run'), omissions = measure(b, 'curate-omissions-per-run');
+    assert.deepEqual([dropped.value, dropped.n, dropped.missing], [1, 2, ['findings.jsonl']], 'two dropped over the two runs with a findings file; the third run is excluded');
+    assert.deepEqual([omissions.value, omissions.n], [0.5, 2]);
     assert.deepEqual([measure(b, 'curate-accept-share.rule').value, measure(b, 'curate-accept-share.rule').n], [0.5, 4], 'rules: two applied (both apply.json shapes), one declined, one skipped draft');
     assert.equal(measure(b, 'curate-accept-share.skill').value, 0, 'the vetoed skill counts as declined');
     assert.deepEqual([measure(b, 'hq-no-rework-share-proxy').value, measure(b, 'hq-no-rework-share-proxy').n], [2 / 3, 3], 'PRs 1 to 3 merged 14 to 44 days ago; only PR 1 has a later fix on a shared code file');
