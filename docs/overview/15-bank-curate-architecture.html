@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kiến trúc và hành vi: bank và curate</title>
+<style>
+  :root { --bg:#0f1419; --panel:#171e26; --line:#2a3542; --text:#d8dee6; --muted:#8b98a8;
+          --harness:#3b82f6; --cli:#a855f7; --hook:#14b8a6; --data:#f59e0b; --role:#ec4899; --risk:#ef4444; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.6 -apple-system,"Segoe UI",Roboto,sans-serif; }
+  main { max-width:1100px; margin:0 auto; padding:32px 24px 80px; }
+  h1 { font-size:28px; margin:0 0 4px; }
+  h2 { font-size:22px; margin:48px 0 12px; padding-bottom:6px; border-bottom:1px solid var(--line); }
+  h3 { font-size:17px; margin:28px 0 8px; }
+  p.lead { color:var(--muted); margin-top:0; }
+  .bluf { background:var(--panel); border-left:4px solid var(--cli); padding:12px 16px; border-radius:6px; }
+  nav { background:var(--panel); padding:12px 16px; border-radius:6px; margin:20px 0; }
+  nav a { color:var(--text); }
+  a { color:#7cb7ff; }
+  code { background:#0b0f14; padding:1px 5px; border-radius:4px; font-size:13px; color:#e5c07b; }
+  svg { width:100%; height:auto; background:var(--panel); border-radius:8px; margin:12px 0; }
+  svg text { fill:var(--text); font:13px -apple-system,"Segoe UI",sans-serif; }
+  svg .small { font-size:11px; fill:var(--muted); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px 16px; }
+  .card h4 { margin:0 0 8px; font-size:16px; }
+  .card dl { margin:0; display:grid; grid-template-columns:96px 1fr; gap:4px 10px; }
+  .card dt { color:var(--muted); font-size:13px; }
+  .card dd { margin:0; font-size:14px; }
+  .risk { border-left:3px solid var(--risk); padding:6px 10px; margin-top:10px; background:#2a1416; border-radius:4px; font-size:14px; }
+  details { margin-top:10px; font-size:13px; }
+  details summary { cursor:pointer; color:var(--muted); }
+  details ul { margin:6px 0 0; padding-left:18px; }
+  table { border-collapse:collapse; width:100%; font-size:14px; margin:10px 0; }
+  th, td { border:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  th { background:#1e2731; }
+  ol li, ul li { margin:3px 0; }
+  .tag { display:inline-block; font-size:11px; padding:0 6px; border-radius:10px; margin-right:4px; }
+  .t-h { background:#14b8a633; color:#5eead4; } .t-c { background:#a855f733; color:#d8b4fe; }
+  .t-r { background:#ec489933; color:#f9a8d4; } .t-d { background:#f59e0b33; color:#fcd34d; }
+  .legend span { margin-right:14px; font-size:13px; }
+  .note { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<main>
+
+<h1>Bank và curate: kiến trúc và hành vi của code</h1>
+<p class="lead">Mục đích: nhìn một PR fix là biết nó nằm ở thành phần nào, thành phần đó chạy khi nào, đọc ghi gì, và hỏng thì ra sao.
+Viết theo code trên <code>main</code> ngày 2026-11-15.</p>
+
+<div class="bluf">
+<p><b>Tóm tắt.</b> Cả hệ thống là một CLI Node duy nhất (<code>bank</code>) mà ba CLI agent (Claude Code, opencode, pi) gọi tại các sự kiện của session.</p>
+<p>Phần <b>bank</b> là nhiều lệnh ngắn, độc lập, chạy song song từ nhiều session; gần như mọi lệnh lỗi thì im lặng bỏ qua (fail-open) để không chặn agent.</p>
+<p>Phần <b>curate</b> là một pipeline dài chạy nền: đọc log, gọi ba vai model (extractor, writer, drafter), kiểm tra đầu ra, chờ người duyệt, rồi ghi vào bank.</p>
+<p>Phần lớn các PR fix gần đây rơi vào ba nhóm: <b>nhiều tiến trình cùng ghi một file</b>, <b>timeout và retry khi gọi model</b>, và <b>hợp đồng định dạng giữa hai bước</b> (bước sau đọc sai đầu ra bước trước).</p>
+</div>
+
+<nav>
+<b>Tầng 1: Kiến trúc</b>
+<ol>
+<li><a href="#t1-big">Bức tranh lớn: ai gọi bank</a></li>
+<li><a href="#t1-timeline">Một session đi qua bank thế nào</a></li>
+<li><a href="#t1-curate">Pipeline curate</a></li>
+<li><a href="#t1-state">Dữ liệu và state nằm đâu</a></li>
+<li><a href="#t1-fixmap">Cách đặt một PR fix lên bản đồ</a></li>
+</ol>
+<b>Tầng 2: Hành vi từng thành phần</b>
+<ol start="6">
+<li><a href="#t2-bank">Các thành phần phía bank</a></li>
+<li><a href="#t2-curate">Các bước của curate</a></li>
+<li><a href="#t2-runstate">Vòng đời một run curate</a></li>
+</ol>
+</nav>
+
+<!-- ============================ TẦNG 1 ============================ -->
+<h2 id="t1-big">1. Bức tranh lớn: ai gọi bank</h2>
+
+<p>Bank không có server chạy thường trực.
+Mỗi lần CLI agent có sự kiện (session mở, user gửi prompt, agent sắp chạy tool, session đóng), nó gọi một lệnh <code>bank ...</code>.
+Lệnh đó chạy vài trăm mili giây đến vài giây rồi thoát.
+Vài lệnh tự tách ra chạy nền (<code>--bg</code>) để không làm agent chờ.</p>
+
+<svg viewBox="0 0 1040 470" role="img" aria-label="Sơ đồ kiến trúc bank">
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8b98a8"/></marker></defs>
+  <!-- harnesses -->
+  <text x="20" y="28" class="small">CLI AGENT (nơi phát sự kiện)</text>
+  <rect x="20" y="40" width="200" height="60" rx="8" fill="#3b82f633" stroke="#3b82f6"/>
+  <text x="34" y="66">Claude Code</text><text x="34" y="86" class="small">hooks/hooks.json</text>
+  <rect x="20" y="115" width="200" height="60" rx="8" fill="#3b82f633" stroke="#3b82f6"/>
+  <text x="34" y="141">opencode</text><text x="34" y="161" class="small">adapters/opencode/bank.js</text>
+  <rect x="20" y="190" width="200" height="60" rx="8" fill="#3b82f633" stroke="#3b82f6"/>
+  <text x="34" y="216">pi</text><text x="34" y="236" class="small">adapters/pi/bank.ts</text>
+  <!-- CLI -->
+  <rect x="280" y="100" width="150" height="90" rx="8" fill="#a855f733" stroke="#a855f7"/>
+  <text x="296" y="132">bank CLI</text><text x="296" y="152" class="small">bin/bank.mjs</text><text x="296" y="170" class="small">chọn 1 lệnh, chạy, thoát</text>
+  <line x1="220" y1="70" x2="278" y2="130" stroke="#8b98a8" marker-end="url(#a)"/>
+  <line x1="220" y1="145" x2="278" y2="145" stroke="#8b98a8" marker-end="url(#a)"/>
+  <line x1="220" y1="220" x2="278" y2="160" stroke="#8b98a8" marker-end="url(#a)"/>
+  <!-- components -->
+  <text x="480" y="28" class="small">THÀNH PHẦN (mỗi cái là một lệnh)</text>
+  <g>
+    <rect x="480" y="40" width="250" height="44" rx="6" fill="#14b8a633" stroke="#14b8a6"/><text x="492" y="60">Nạp context</text><text x="492" y="76" class="small">rules, works, index, skills, protocol</text>
+    <rect x="480" y="92" width="250" height="44" rx="6" fill="#14b8a633" stroke="#14b8a6"/><text x="492" y="112">Ghi stub + quét session sót</text><text x="492" y="128" class="small">log-stub, log-sweep, log-close</text>
+    <rect x="480" y="144" width="250" height="44" rx="6" fill="#14b8a633" stroke="#14b8a6"/><text x="492" y="164">Canh hành động agent</text><text x="492" y="180" class="small">git-guard, agent-isolation, guard run</text>
+    <rect x="480" y="196" width="250" height="44" rx="6" fill="#14b8a633" stroke="#14b8a6"/><text x="492" y="216">Nhắc khi context đầy / thiếu log</text><text x="492" y="232" class="small">context-check</text>
+    <rect x="480" y="248" width="250" height="44" rx="6" fill="#14b8a633" stroke="#14b8a6"/><text x="492" y="268">Backlog</text><text x="492" y="284" class="small">add, claim, done, sync (đọc PR qua gh)</text>
+    <rect x="480" y="300" width="250" height="44" rx="6" fill="#14b8a633" stroke="#14b8a6"/><text x="492" y="320">Tìm kiếm note</text><text x="492" y="336" class="small">search (SQLite FTS + ollama)</text>
+    <rect x="480" y="352" width="250" height="44" rx="6" fill="#14b8a633" stroke="#14b8a6"/><text x="492" y="372">Đồng bộ bank lên git</text><text x="492" y="388" class="small">sync (add -A, commit, rebase, push)</text>
+    <rect x="480" y="404" width="250" height="44" rx="6" fill="#ec489933" stroke="#ec4899"/><text x="492" y="424">Curate (pipeline chạy nền)</text><text x="492" y="440" class="small">curate-bg, /curate  -  xem mục 3</text>
+  </g>
+  <line x1="430" y1="145" x2="478" y2="62" stroke="#8b98a8" marker-end="url(#a)"/>
+  <line x1="430" y1="145" x2="478" y2="145" stroke="#8b98a8" marker-end="url(#a)"/>
+  <line x1="430" y1="145" x2="478" y2="270" stroke="#8b98a8" marker-end="url(#a)"/>
+  <line x1="430" y1="145" x2="478" y2="426" stroke="#8b98a8" marker-end="url(#a)"/>
+  <!-- data -->
+  <text x="790" y="28" class="small">DỮ LIỆU ($MEMORY_BANK, một repo git)</text>
+  <rect x="790" y="40" width="230" height="120" rx="8" fill="#f59e0b22" stroke="#f59e0b"/>
+  <text x="804" y="64">Các lớp (git theo dõi)</text>
+  <text x="804" y="86" class="small">rules/  knowledge/  skills/  guards/</text>
+  <text x="804" y="104" class="small">work/&lt;p&gt;/log/  (log + stub)</text>
+  <text x="804" y="122" class="small">work/&lt;p&gt;/backlog/  (item + claim)</text>
+  <text x="804" y="140" class="small">curate/decisions.jsonl</text>
+  <rect x="790" y="175" width="230" height="110" rx="8" fill="#f59e0b22" stroke="#f59e0b" stroke-dasharray="4 3"/>
+  <text x="804" y="199">.cache/ (không vào git)</text>
+  <text x="804" y="221" class="small">bank.db, backlog-sync.json, sync-fail</text>
+  <text x="804" y="239" class="small">sweep.lock, guards/, guard-state/</text>
+  <text x="804" y="257" class="small">curate/&lt;run&gt;/, bg.lock, runs.jsonl</text>
+  <rect x="790" y="300" width="230" height="70" rx="8" fill="#f59e0b22" stroke="#f59e0b" stroke-dasharray="4 3"/>
+  <text x="804" y="324">Thư mục tmp của OS</text>
+  <text x="804" y="346" class="small">đếm lượt prompt, cờ đã cảnh báo</text>
+  <rect x="790" y="385" width="230" height="60" rx="8" fill="#3b82f622" stroke="#3b82f6"/>
+  <text x="804" y="409">Bên ngoài</text><text x="804" y="429" class="small">git remote, GitHub (gh), 9router, ollama</text>
+  <line x1="730" y1="100" x2="788" y2="100" stroke="#8b98a8" marker-end="url(#a)"/>
+  <line x1="730" y1="230" x2="788" y2="230" stroke="#8b98a8" marker-end="url(#a)"/>
+  <line x1="730" y1="374" x2="788" y2="415" stroke="#8b98a8" marker-end="url(#a)"/>
+</svg>
+
+<p><b>Ba điều quan trọng khi đọc sơ đồ:</b></p>
+<ol>
+<li><b>Cùng lệnh, ba đường gọi.</b> Claude Code gọi bank qua file khai báo hook; opencode và pi gọi qua adapter (một plugin JS/TS tự spawn lệnh <code>bank</code>). Cùng một hành vi nên giống nhau trên ba CLI, nhưng thứ tự và thời điểm gọi khác nhau. Nhiều fix "adapter parity" là để kéo ba đường này về cùng hành vi.</li>
+<li><b>Fail-open.</b> Lệnh hook lỗi thì thoát 0 và không in gì (hoặc in một dòng nhắc). Agent không bao giờ bị chặn vì bank hỏng. Hệ quả: bug thường <i>im lặng</i>, chỉ thấy khi dữ liệu thiếu sau này (thiếu stub, thiếu rule trong context).</li>
+<li><b>Nhiều session cùng lúc.</b> Bạn chạy nhiều session song song trên cùng một bank. Không có tiến trình trung tâm điều phối, nên mọi file dùng chung là chỗ có thể tranh chấp.</li>
+</ol>
+
+<h2 id="t1-timeline">2. Một session đi qua bank thế nào</h2>
+<p>Ví dụ trên Claude Code. opencode và pi làm tương tự qua adapter.</p>
+<table>
+<tr><th>Thời điểm</th><th>Bank làm gì</th><th>Thành phần</th></tr>
+<tr><td><b>Mở session</b></td><td>In vào context: protocol, glossary, rules, backlog (works), INDEX note, skills dự án. Đồng thời tách ra chạy nền: quét session cũ bị sót stub, đồng bộ trạng thái backlog với GitHub, và thử khởi động curate nền.</td><td><span class="tag t-h">context</span><span class="tag t-h">skills-sync</span><span class="tag t-h">log-sweep</span><span class="tag t-h">backlog sync</span><span class="tag t-r">curate-bg</span></td></tr>
+<tr><td><b>Mỗi prompt của user</b></td><td>Đếm lượt; cứ 10 lượt mà chưa có log nào thì nhắc ghi log; context quá 185k token thì cảnh báo. Rồi chạy guard của thời điểm "prompt-submit".</td><td><span class="tag t-h">context-check</span><span class="tag t-h">guard</span></td></tr>
+<tr><td><b>Trước mỗi lệnh Bash</b></td><td>Chặn <code>git checkout/switch</code> trên checkout chính; chặn push lên branch có PR đã merge; nhắc claim backlog khi tạo worktree. Rồi chạy guard "before-tool".</td><td><span class="tag t-h">git-guard</span><span class="tag t-h">guard</span></td></tr>
+<tr><td><b>Trước khi spawn subagent</b></td><td>Bỏ cờ <code>isolation</code> cho các agent chỉ đọc hoặc agent đã có worktree. Subagent nhận context riêng (gọn hơn).</td><td><span class="tag t-h">agent-isolation</span><span class="tag t-h">context subagent</span></td></tr>
+<tr><td><b>Sau mỗi tool</b></td><td>Guard "after-tool".</td><td><span class="tag t-h">guard</span></td></tr>
+<tr><td><b>Compact</b></td><td>Ghi stub (chưa đóng), nhắc sau compact; sau compact thì SessionStart chạy lại và nạp lại context.</td><td><span class="tag t-h">log-stub</span><span class="tag t-h">context-check</span></td></tr>
+<tr><td><b>Đóng session</b></td><td>Ghi stub có dòng <code>closed:</code> (trỏ tới transcript, các lỗi tool, các log session đã viết). Rồi chạy nền: <code>git add -A</code>, commit, rebase, push cả bank.</td><td><span class="tag t-h">log-stub</span><span class="tag t-h">sync</span></td></tr>
+<tr><td><b>Sau đó</b></td><td>Session nào chết mà chưa kịp chạy bước đóng: lần mở session sau, log-sweep thấy nó im quá 2 giờ thì ghi stub thay. Khi một dự án gom đủ 5 log đã đóng, curate nền chạy.</td><td><span class="tag t-h">log-sweep</span><span class="tag t-r">curate-bg</span></td></tr>
+</table>
+
+<h2 id="t1-curate">3. Pipeline curate</h2>
+<p>Curate biến log của session thành rule, skill và knowledge note.
+Nó chạy nền (hàng chục phút), dùng ba vai model, và <b>không ghi gì vào bank trước khi bạn duyệt</b>.
+Mọi đầu ra trung gian nằm trong một <b>thư mục run</b> <code>.cache/curate/&lt;run&gt;/</code>.</p>
+
+<svg viewBox="0 0 1040 360" role="img" aria-label="Pipeline curate">
+  <defs><marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8b98a8"/></marker></defs>
+  <text x="20" y="24" class="small">PHẦN TỰ ĐỘNG (driver chạy nền, trạng thái run = running)</text>
+  <!-- row 1 -->
+  <rect x="20" y="36" width="110" height="64" rx="6" fill="#a855f733" stroke="#a855f7"/><text x="30" y="60">0. Cổng</text><text x="30" y="80" class="small">đủ điều kiện?</text>
+  <rect x="150" y="36" width="110" height="64" rx="6" fill="#a855f733" stroke="#a855f7"/><text x="160" y="60">1. Prep</text><text x="160" y="80" class="small">chọn log, chia lô</text>
+  <rect x="280" y="36" width="130" height="64" rx="6" fill="#ec489933" stroke="#ec4899"/><text x="290" y="60">2. Extractor</text><text x="290" y="80" class="small">haiku, ≤4 lô song song</text>
+  <rect x="430" y="36" width="110" height="64" rx="6" fill="#a855f733" stroke="#a855f7"/><text x="440" y="60">3. Validate</text><text x="440" y="80" class="small">kiểm tra claim</text>
+  <rect x="560" y="36" width="120" height="64" rx="6" fill="#a855f733" stroke="#a855f7"/><text x="570" y="60">4. Repo grep</text><text x="570" y="80" class="small">fact đã có trong repo?</text>
+  <rect x="700" y="36" width="110" height="64" rx="6" fill="#a855f733" stroke="#a855f7"/><text x="710" y="60">5. Inputs</text><text x="710" y="80" class="small">gom ngữ cảnh</text>
+  <line x1="130" y1="68" x2="148" y2="68" stroke="#8b98a8" marker-end="url(#b)"/>
+  <line x1="260" y1="68" x2="278" y2="68" stroke="#8b98a8" marker-end="url(#b)"/>
+  <line x1="410" y1="68" x2="428" y2="68" stroke="#8b98a8" marker-end="url(#b)"/>
+  <line x1="540" y1="68" x2="558" y2="68" stroke="#8b98a8" marker-end="url(#b)"/>
+  <line x1="680" y1="68" x2="698" y2="68" stroke="#8b98a8" marker-end="url(#b)"/>
+  <path d="M480,100 C480,125 340,125 340,102" stroke="#ef4444" fill="none" stroke-dasharray="4 3" marker-end="url(#b)"/>
+  <text x="350" y="130" class="small">lô lỗi: hỏi lại extractor 1 lần</text>
+  <!-- row 2 -->
+  <rect x="830" y="20" width="190" height="44" rx="6" fill="#ec489933" stroke="#ec4899"/><text x="842" y="40">6a. Writer (sonnet)</text><text x="842" y="56" class="small">fact → knowledge note</text>
+  <rect x="830" y="72" width="190" height="44" rx="6" fill="#ec489933" stroke="#ec4899"/><text x="842" y="92">6b. Drafter (sonnet)</text><text x="842" y="108" class="small">lesson → rule / skill</text>
+  <line x1="810" y1="68" x2="828" y2="44" stroke="#8b98a8" marker-end="url(#b)"/>
+  <line x1="810" y1="68" x2="828" y2="94" stroke="#8b98a8" marker-end="url(#b)"/>
+  <rect x="830" y="150" width="190" height="64" rx="6" fill="#a855f733" stroke="#a855f7"/><text x="842" y="174">7. Repair + Verify</text><text x="842" y="194" class="small">sửa lỗi vặt, kiểm tra chặt</text>
+  <line x1="925" y1="116" x2="925" y2="148" stroke="#8b98a8" marker-end="url(#b)"/>
+  <path d="M1020,182 C1040,182 1040,60 1022,50" stroke="#ef4444" fill="none" stroke-dasharray="4 3" marker-end="url(#b)"/>
+  <text x="890" y="232" class="small">lỗi: gọi lại vai đó 1 lần</text>
+  <!-- divider -->
+  <line x1="20" y1="252" x2="1020" y2="252" stroke="#2a3542"/>
+  <text x="20" y="272" class="small">PHẦN CÓ NGƯỜI (trạng thái run = ready, chờ bạn)</text>
+  <rect x="560" y="284" width="140" height="60" rx="6" fill="#3b82f633" stroke="#3b82f6"/><text x="572" y="308">8. Review</text><text x="572" y="326" class="small">bạn duyệt từng draft</text>
+  <rect x="720" y="284" width="140" height="60" rx="6" fill="#a855f733" stroke="#a855f7"/><text x="732" y="308">9. Apply</text><text x="732" y="326" class="small">ghi vào bank</text>
+  <rect x="880" y="284" width="140" height="60" rx="6" fill="#a855f733" stroke="#a855f7"/><text x="892" y="308">10. Commit</text><text x="892" y="326" class="small">lưu log, sổ quyết định, sync</text>
+  <line x1="925" y1="214" x2="640" y2="282" stroke="#8b98a8" marker-end="url(#b)"/>
+  <line x1="700" y1="314" x2="718" y2="314" stroke="#8b98a8" marker-end="url(#b)"/>
+  <line x1="860" y1="314" x2="878" y2="314" stroke="#8b98a8" marker-end="url(#b)"/>
+  <text x="20" y="300" class="small">Hai cửa vào:</text>
+  <text x="20" y="318" class="small">• curate-bg: tự chạy khi mở session</text>
+  <text x="20" y="336" class="small">• /curate: bạn gọi, chạy cùng driver, rồi dẫn bạn qua review</text>
+</svg>
+
+<p><b>Bốn ý cần nắm về curate:</b></p>
+<ol>
+<li><b>Một driver, hai cửa vào.</b> Cả curate nền lẫn <code>/curate</code> đều chạy cùng một hàm điều phối (driver). <code>/curate</code> không tự spawn subagent; nó chỉ khởi động driver, chờ, rồi dẫn bạn qua review.</li>
+<li><b>Model chỉ viết file vào thư mục run.</b> Mỗi vai model chạy như một tiến trình <code>claude -p</code> riêng, chỉ được ghi vào thư mục run. Code (không phải model) kiểm tra file đầu ra, rồi bước sau mới đọc. Nên phần lớn bug curate là ở <b>ranh giới giữa model và code</b>: model ghi file thiếu, cũ, sai dạng, hoặc treo.</li>
+<li><b>Thử lại đúng một lần.</b> Mỗi chỗ có thể sai đều có đúng một lần thử lại: role bị timeout, lô extractor sai định dạng, vai writer/drafter không qua verify. Thử lại vẫn hỏng thì run chuyển <code>failed</code>; lần sau có thể resume, tái dùng phần đã xong.</li>
+<li><b>Chỉ một run một lúc.</b> Một lock (<code>bg.lock</code>) bảo đảm không có hai driver cùng chạy. Một run <code>ready</code> chưa duyệt sẽ chặn run mới.</li>
+</ol>
+
+<h2 id="t1-state">4. Dữ liệu và state nằm đâu</h2>
+<p>Khi một fix nói "file X bị ghi đè" hay "đọc phải bản cũ", hãy tìm file đó trong bảng này để biết ai ghi, ai đọc.</p>
+<table>
+<tr><th>Nơi</th><th>Chứa gì</th><th>Ai ghi</th><th>Ai đọc</th><th>Có lock?</th></tr>
+<tr><td><code>work/&lt;p&gt;/log/*.md</code></td><td>Log do agent viết, và stub do hook viết</td><td>Agent; log-stub (từ hook đóng, compact, sweep)</td><td>curate prep, context works</td><td>Không</td></tr>
+<tr><td><code>work/&lt;p&gt;/backlog/</code></td><td>Item, file claim, thư mục done</td><td>Lệnh backlog; backlog sync</td><td>context works, git-guard</td><td>Claim dùng hard-link nguyên tử; còn lại không</td></tr>
+<tr><td><code>rules/ knowledge/ skills/ guards/</code></td><td>Bộ nhớ dài hạn</td><td>Agent (khi bạn ra lệnh); curate apply</td><td>context, search, guard</td><td>Không</td></tr>
+<tr><td><code>curate/decisions.jsonl</code></td><td>Sổ quyết định của curate (đã duyệt, đã bỏ)</td><td>curate apply, commit</td><td>curate inputs</td><td>Không (ghi qua file tạm rồi đổi tên)</td></tr>
+<tr><td><code>.cache/curate/&lt;run&gt;/</code></td><td>Toàn bộ đầu ra trung gian của một run</td><td>Driver, các vai model</td><td>Các bước sau trong run</td><td>Có, <code>bg.lock</code></td></tr>
+<tr><td><code>.cache/</code> còn lại</td><td>Index tìm kiếm, cache backlog, cờ sync lỗi, tín hiệu guard</td><td>search, backlog sync, sync, guard</td><td>context works, search</td><td>Chỉ <code>sweep.lock</code></td></tr>
+<tr><td>Git của bank</td><td>Lịch sử bank, đẩy lên remote</td><td>sync (mỗi session đóng), curate commit</td><td>Máy khác</td><td>Không</td></tr>
+<tr><td>tmp của OS</td><td>Bộ đếm lượt, cờ "đã cảnh báo" theo session</td><td>context-check, guard</td><td>Chính chúng</td><td>Không</td></tr>
+</table>
+
+<h2 id="t1-fixmap">5. Cách đặt một PR fix lên bản đồ</h2>
+<p>Đọc tiêu đề PR và hỏi bốn câu, theo thứ tự:</p>
+<ol>
+<li><b>Thành phần nào?</b> Tìm tên lệnh hoặc bước trong mục 1 và 3 (ví dụ "log-stub", "drafter", "apply").</li>
+<li><b>Thời điểm nào?</b> Tìm trong bảng mục 2 (lúc mở, mỗi prompt, lúc đóng, chạy nền) hoặc bước nào của curate.</li>
+<li><b>Nhóm lỗi nào?</b> Gần như mọi fix rơi vào một trong năm nhóm dưới đây.</li>
+<li><b>File nào?</b> Tìm trong bảng mục 4 để thấy ai khác cũng đọc ghi file đó (tác động lan).</li>
+</ol>
+<table>
+<tr><th>Nhóm lỗi</th><th>Hình dạng</th><th>Ví dụ gần đây</th></tr>
+<tr><td><b>Nhiều tiến trình cùng ghi</b></td><td>Hai session, hoặc hook và tiến trình nền, cùng đọc-sửa-ghi một file; một bên mất thay đổi</td><td>Sổ quyết định curate ghi đồng thời; stub bị nhiều hook ghi; lock bị thu hồi khi run dài</td></tr>
+<tr><td><b>Timeout, treo, retry</b></td><td>Một vai model hoặc lệnh con treo; retry đọc nhầm file cũ</td><td>Role treo vì một tool lỗi lặp; retry thấy file của lần trước; test guard chập chờn khi máy bận</td></tr>
+<tr><td><b>Hợp đồng định dạng</b></td><td>Bước sau đọc đầu ra bước trước theo một định dạng ngầm; bên kia đổi, bên này đọc sai</td><td>Dòng lesson "none" có tag; heading có gạch nối kết thúc section; trích dẫn có dấu nháy lồng</td></tr>
+<tr><td><b>Khác nhau giữa ba CLI</b></td><td>Claude Code, opencode, pi phát sự kiện khác thời điểm hoặc khác dạng</td><td>opencode đóng session qua <code>location.shutdown</code>; sweep đọc nhầm thư mục config Claude thật</td></tr>
+<tr><td><b>Thiếu dữ liệu khi khởi đầu</b></td><td>File chưa tồn tại ở lượt đầu hoặc sau crash</td><td>Transcript chưa có ở lượt 1; copy dở dang khi lưu trữ log</td></tr>
+</table>
+
+<!-- ============================ TẦNG 2 ============================ -->
+<h2 id="t2-bank">6. Các thành phần phía bank</h2>
+<p class="legend">Mỗi thẻ: <b>Khi nào</b> chạy, <b>Đọc</b>, <b>Ghi</b>, <b>Khi lỗi</b>, <b>Nối với</b>. "Chỗ hay hỏng" là nhận định từ hình dạng code, chưa tái hiện. Chi tiết kỹ thuật nằm trong mục thu gọn.</p>
+
+<div class="grid">
+
+<div class="card">
+<h4>CLI bank (cửa vào chung)</h4>
+<dl>
+<dt>Khi nào</dt><dd>Mỗi lần bất kỳ hook hoặc adapter gọi <code>bank &lt;lệnh&gt;</code>.</dd>
+<dt>Làm gì</dt><dd>Tìm lệnh trong danh sách, chỉ nạp code của lệnh đó, đọc stdin nếu lệnh cần (JSON của hook), chạy, thoát.</dd>
+<dt>Tìm bank</dt><dd><code>MEMORY_BANK</code>, nếu không có thì <code>~/.config/luna-bank/bank</code>, rồi <code>~/bank</code>.</dd>
+<dt>Khi lỗi</dt><dd>Lệnh hook bắt mọi lỗi và thoát 0. Thiếu bank: lệnh cần bank thoát với thông báo.</dd>
+</dl>
+<details><summary>Technical</summary><ul>
+<li><code>bin/bank.mjs:22-41</code> dispatch; <code>bin/registry.mjs:2-46</code> danh sách lệnh.</li>
+<li><code>bin/infra/roots.mjs:13</code> tìm bank.</li>
+<li>Mỗi lệnh có descriptor <code>{needsBank, stdin, run}</code> trong <code>bin/cmd/</code>; code chính ở <code>bin/feature/</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>Nạp context</h4>
+<dl>
+<dt>Khi nào</dt><dd>Mở session, sau compact, khi resume. Subagent nhận bản riêng khi spawn.</dd>
+<dt>Đọc</dt><dd>rules, backlog + claim + worktree, INDEX note, skills dự án, protocol, glossary, cờ tắt/bật phần nào.</dd>
+<dt>Ghi</dt><dd>Không ghi file. In ra stdout để CLI agent đưa vào context.</dd>
+<dt>Khi lỗi</dt><dd>Phần nào lỗi thì in một dòng "failed" cho phần đó, phần khác vẫn in. Rule quá dài thì liệt kê theo đường dẫn, không cắt giữa rule.</dd>
+<dt>Nối với</dt><dd>works đọc cache của backlog sync, cờ sync lỗi, thông báo curate (run ready, bị từ chối).</dd>
+</dl>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/context.mjs:224-258</code> <code>contextMain()</code>.</li>
+<li>Rules: <code>:37-44</code>, giới hạn <code>OUT_MAX</code> 10000 ký tự. Works: <code>:104-133</code>. Index: <code>:148-160</code>. Skills: <code>:163-179</code>. Subagent: <code>:205-221</code>.</li>
+<li>Cờ tắt/bật: <code>.cache/context-off</code>, <code>bin/entity/context-switch.mjs</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>log-stub: ghi con trỏ tới session</h4>
+<dl>
+<dt>Khi nào</dt><dd>Đóng session, trước compact, opencode sau mỗi lượt, và khi log-sweep gọi thay.</dd>
+<dt>Đọc</dt><dd>Transcript của session (Claude, opencode hoặc pi): lời user, file đã ghi, lệnh <code>git add</code>, lệnh backlog, lỗi tool.</dd>
+<dt>Ghi</dt><dd>File stub <code>work/&lt;p&gt;/log/&lt;ngày&gt;-&lt;giờ&gt;-stub-&lt;id&gt;.md</code> (ghi file tạm rồi đổi tên). Đóng dấu <code>session:</code>, <code>cwd:</code> và <code>closed:</code> vào các log mà session đã viết.</dd>
+<dt>Khi lỗi</dt><dd>Im lặng, thoát 0. Session trong thư mục tmp bị bỏ qua (trừ khi bank cũng ở tmp).</dd>
+<dt>Nối với</dt><dd>Curate prep dùng stub và dấu <code>closed:</code> để biết log nào đã "nguội" và được curate.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> nhiều sự kiện cùng đọc-sửa-ghi một stub. Việc nhận ra "session đã viết log nào" dựa vào phân tích chữ của lệnh shell; nhận sai thì curate thiếu hoặc thừa log.</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/log-stub.mjs:34-43</code> <code>logStub()</code>; quét: <code>scanSession()</code> <code>:114-207</code>; ghi: <code>stubRun()</code> <code>:210-254</code>.</li>
+<li>Bộ tách lệnh shell <code>:60-111</code>; regex chuyển hướng Bash <code>:115-125</code>; so heading <code>:194-203</code>.</li>
+<li>Sự kiện đóng: <code>:28</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>log-sweep: vớt session bị sót</h4>
+<dl>
+<dt>Khi nào</dt><dd>Mở session (chạy nền).</dd>
+<dt>Làm gì</dt><dd>Liệt kê session 7 ngày qua của ba CLI. Session im lặng quá 2 giờ mà chưa có stub, hoặc stub cũ hơn bản ghi cuối: gọi log-stub thay. Tối đa 20 session mỗi lần, cũ trước.</dd>
+<dt>Ghi</dt><dd>Stub (qua log-stub); <code>.cache/sweep-seen</code> nhớ session không cho ra stub.</dd>
+<dt>Khi lỗi</dt><dd>Có lock <code>.cache/sweep.lock</code>; lock cũ hơn 10 phút bị thay.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> đọc nhầm thư mục session (ví dụ thư mục config Claude thật trong test), hoặc viết lại stub của session opencode đã đóng.</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/log-sweep.mjs:92-120</code> <code>sweep()</code>; lock <code>:77-87</code>; ngưỡng im lặng <code>:18</code> dùng <code>windows.transcript_fresh_ms</code> (7200000, env <code>BANK_TRANSCRIPT_FRESH_MS</code>).</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>context-check: nhắc ghi log, cảnh báo context đầy</h4>
+<dl>
+<dt>Khi nào</dt><dd>Mỗi prompt, khi dừng, trước compact.</dd>
+<dt>Làm gì</dt><dd>Đếm lượt; mỗi 10 lượt, nếu chưa có log nào mới thì nhắc. Đọc số token (từ adapter hoặc cuối transcript); vượt 185000 thì cảnh báo. Trước compact: in ghi chú sau-compact.</dd>
+<dt>Ghi</dt><dd>File đếm và cờ trong tmp của OS, theo id session.</dd>
+<dt>Khi lỗi</dt><dd>Im lặng.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> transcript chưa tồn tại ở lượt đầu; bộ đếm không nguyên tử; tmp bị dọn thì đếm lại từ đầu.</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/context-check.mjs</code>: nhắc lượt <code>:15-29</code>, compact <code>:42</code>, token <code>:54-65</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>git-guard và agent-isolation</h4>
+<dl>
+<dt>Khi nào</dt><dd>Trước mỗi lệnh Bash (git-guard); trước mỗi lần spawn agent (agent-isolation).</dd>
+<dt>git-guard</dt><dd>Chặn checkout/switch trên checkout chính. Chặn push lên branch mà PR đã merge và không còn PR mở. Nhắc (không chặn) khi tạo worktree mà chưa claim backlog.</dd>
+<dt>agent-isolation</dt><dd>Bỏ cờ isolation cho agent chỉ đọc hoặc agent có prompt chứa <code>.worktrees/</code>.</dd>
+<dt>Khi lỗi</dt><dd>gh lỗi hoặc quá 5 giây: cho push. Git quá 2 giây: bỏ qua.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> git-guard xét thư mục của hook, không thấy <code>cd</code> đứng trước trong lệnh.</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/git-guard.mjs:26-70</code>; <code>bin/infra/gh.mjs:8-20</code>.</li>
+<li><code>bin/feature/agent-isolation.mjs:9-21</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>Guard dispatcher</h4>
+<dl>
+<dt>Khi nào</dt><dd>Mỗi "thời điểm" (moment): prompt-submit, before-tool, after-tool, subagent-start, pre-compact.</dd>
+<dt>Làm gì</dt><dd>Đọc các guard trong <code>guards/</code> thuộc dự án hiện tại hoặc global và đúng thời điểm; chạy <code>check.mjs</code> của chúng song song, mỗi cái là một tiến trình con có hạn giờ; gộp kết quả thành một phản hồi cho CLI agent (chặn, nhắc).</dd>
+<dt>Ghi</dt><dd>Tín hiệu mỗi session ở <code>.cache/guards/&lt;p&gt;/</code>; state riêng của guard ở <code>.cache/guard-state/</code>.</dd>
+<dt>Khi lỗi</dt><dd>Check treo hoặc lỗi: bị kill khi hết giờ, ghi tín hiệu lỗi, báo một lần mỗi session; luôn thoát 0.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> bốn tầng timeout lồng nhau (check, dispatch 4 giây, hook 5 giây, adapter 5 giây). Máy bận thì guard bị bỏ qua, và test về hạn giờ chập chờn.</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/cmd/guard.mjs:21-32</code>; <code>bin/feature/guard-dispatch.mjs:107-115</code>; <code>bin/feature/guard-check.mjs:42-58,92</code>; <code>bin/feature/guard-limits.mjs:12-19</code>.</li>
+<li>Cặp moment/effect hợp lệ: <code>CELLS</code> ở <code>bin/entity/guard.mjs:10</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>Adapter opencode và pi</h4>
+<dl>
+<dt>Khi nào</dt><dd>Sống trong tiến trình của opencode hoặc pi, nghe sự kiện của chúng.</dd>
+<dt>Làm gì</dt><dd>Ánh xạ sự kiện của CLI đó sang cùng các lệnh bank như Claude Code: nạp context lúc đầu (và cache lại), git-guard và guard trước tool, context-check cuối lượt, log-stub rồi sync khi đóng.</dd>
+<dt>Khi lỗi</dt><dd>Mỗi lệnh gọi có hạn 5 giây, lỗi trả về rỗng.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> sự kiện đóng session khác nhau giữa CLI. Ở pi, log-stub và sync được tách chạy riêng, không chờ nhau, nên sync có thể commit trước khi stub được ghi.</div>
+<details><summary>Technical</summary><ul>
+<li>opencode <code>adapters/opencode/bank.js</code>: context <code>:76-106</code>, trước tool <code>:138-151</code>, đóng <code>:206-213</code>, cuối lượt <code>:224-240</code>.</li>
+<li>pi <code>adapters/pi/bank.ts</code>: mở <code>:160-165</code>, context <code>:167-185</code>, đóng <code>:205-211</code>, tool <code>:285-292</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>Backlog</h4>
+<dl>
+<dt>Khi nào</dt><dd>Agent gọi lệnh (add, claim, done); sync chạy nền khi mở session.</dd>
+<dt>Làm gì</dt><dd><b>claim</b> gắn item với branch + worktree (từ chối trên checkout chính). <b>sync</b> hỏi GitHub PR nào của branch đã merge, chuyển item sang <code>done/</code>. Trạng thái item (done, in review, in worktree, idle, open) được suy ra mỗi lần đọc, không lưu.</dd>
+<dt>Ghi</dt><dd>File item, file claim, <code>done/</code>, <code>.cache/backlog-sync.json</code>.</dd>
+<dt>Khi lỗi</dt><dd>gh lỗi: giữ trạng thái cũ, gắn nhãn "gh as of".</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> hai lần sync chạy cùng lúc thì bên ghi sau thắng; <code>done</code> tay có thể đua với sync.</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/backlog.mjs</code>: add <code>:72</code>, claim <code>:80-101</code>, done <code>:129-142</code>.</li>
+<li><code>bin/feature/backlog-sync.mjs:19-55</code>; trạng thái <code>bin/entity/backlog.mjs:160-176</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>Search</h4>
+<dl>
+<dt>Khi nào</dt><dd>Agent gọi <code>bank search</code>.</dd>
+<dt>Làm gì</dt><dd>Đồng bộ note vào SQLite theo hash nội dung, tìm toàn văn (FTS); nếu ollama chạy thì tìm thêm theo nghĩa và trộn kết quả.</dd>
+<dt>Khi lỗi</dt><dd>ollama chậm hoặc tắt: chỉ dùng FTS. DB hỏng: xóa và tạo lại một lần. DB không ghi được: dùng DB trong bộ nhớ.</dd>
+</dl>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/search.mjs</code>: mở DB <code>:103-123</code>, sync note <code>:128-146</code>, ngân sách embed 5 giây <code>:187-194</code>, dựng lại <code>:245-250</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>Sync: đẩy bank lên git</h4>
+<dl>
+<dt>Khi nào</dt><dd>Mỗi session đóng (chạy nền); curate commit gọi trực tiếp.</dd>
+<dt>Làm gì</dt><dd><code>git add -A</code> cả bank, bỏ ra các file trông như chứa secret, commit, fetch, rebase, push.</dd>
+<dt>Khi lỗi</dt><dd>Ghi lý do vào <code>.cache/sync-fail</code>; lần mở session sau, context works hiện dòng đó. Conflict thì hủy rebase.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> không có lock. Nhiều session đóng cùng lúc, hoặc đúng lúc curate commit, đều chạy git trên cùng repo; <code>add -A</code> có thể gom cả file một session khác đang ghi dở.</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/sync.mjs</code>: snapshot <code>:52-80</code>, push <code>:102-180</code>, ghi lỗi <code>:97-98</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>check, setup, skills-sync</h4>
+<dl>
+<dt>check</dt><dd>Kiểm tra toàn bank: định dạng log, lớp, skill, guard, quét secret, kích thước context. Chạy tay và trong curate commit.</dd>
+<dt>setup</dt><dd>Cài một lần: tạo bank, link CLI, skill, agent, plugin Claude, adapter opencode/pi, git hook.</dd>
+<dt>skills-sync</dt><dd>Mở session: link skill global và skill dự án vào chỗ CLI tìm thấy. Không bao giờ ném lỗi.</dd>
+</dl>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/check.mjs:151-230</code>; <code>bin/feature/setup.mjs:121-216</code>; <code>bin/feature/skills-sync.mjs:14-78</code>.</li>
+</ul></details>
+</div>
+
+</div>
+
+<h2 id="t2-curate">7. Các bước của curate</h2>
+<p class="note">Mọi file "ghi" bên dưới nằm trong thư mục run <code>.cache/curate/&lt;run&gt;/</code>, trừ khi ghi rõ là bank. Ba vai model chạy là <span class="tag t-r">role</span>; các bước còn lại là code.</p>
+
+<div class="grid">
+
+<div class="card">
+<h4>0. Cổng vào (curate-bg và /curate)</h4>
+<dl>
+<dt>Khi nào</dt><dd>curate-bg: mỗi lần mở session. /curate: khi bạn gọi.</dd>
+<dt>Kiểm tra</dt><dd>Theo thứ tự: có lệnh <code>claude</code>; có key và URL của 9router; không có run nào đang chạy; chưa có 2 lỗi hạ tầng liên tiếp; không có run ready chưa duyệt; có dự án đủ 5 log đã đóng, không thuộc session đang sống; ping được 9router; lấy được lock.</dd>
+<dt>Làm gì</dt><dd>Tách một tiến trình nền chạy driver, mang theo token của lock. Tiến trình con chỉ chạy nếu token khớp người giữ lock.</dd>
+<dt>Khi bị từ chối</dt><dd>Lý do bạn cần thấy được ghi vào <code>bg-skip.json</code> và hiện trong context lần sau.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> lock tính tuổi theo thời điểm tạo, không được làm mới. Run dài gần 3 giờ thì một driver khác có thể coi lock đã cũ và chạy song song.</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/curate/bg.mjs:42-58</code> cổng; <code>:116,131-140</code> spawn; <code>:62-68</code> bg-skip.</li>
+<li><code>bin/feature/curate/drive.mjs:79-137</code> cửa /curate; <code>bin/infra/lock.mjs:6-26</code> lock, cũ sau 3 giờ.</li>
+<li>Skill: <code>agent-skills/user-invoked/curate/SKILL.md</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>1. Preflight và Prep</h4>
+<dl>
+<dt>Preflight</dt><dd>Gọi thử mỗi model một câu ngắn. Hỏng: run thất bại ngay, tính là lỗi hạ tầng.</dd>
+<dt>Prep đọc</dt><dd><code>work/&lt;p&gt;/log/*.md</code>. Bỏ log thuộc run khác đang mở, log của session đang sống, log quá mới.</dd>
+<dt>Prep làm</dt><dd>Stub mồ côi và log không có section curate được thì xếp vào "noise". Còn lại xếp theo thời gian, chia lô theo ngân sách ký tự. Curate nền chỉ lấy lô đầu; phần còn lại chờ run sau.</dd>
+<dt>Ghi</dt><dd><code>units.json</code> (log nào trong lô nào), <code>status.json</code> = running, prompt cho từng lô.</dd>
+</dl>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/curate/preflight.mjs:14-35</code>; <code>bin/feature/curate/prep.mjs:23-125</code>.</li>
+<li>Driver đọc dòng JSON cuối của stdout: <code>driver.mjs:49</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>2. Extractor <span class="tag t-r">role</span></h4>
+<dl>
+<dt>Model</dt><dd>haiku, tối đa 10 phút mỗi lô, tối đa 4 lô song song.</dd>
+<dt>Đọc</dt><dd>Các log của lô, danh sách dự án.</dd>
+<dt>Ghi</dt><dd><code>batch-&lt;k&gt;.json</code>: với mỗi log, danh sách điểm (dòng, câu khẳng định, nhãn fact hoặc lesson, scope, trích dẫn).</dd>
+<dt>Khi lỗi</dt><dd>File thiếu hoặc sai dạng: hỏi lại một lần kèm lỗi. Resume: lô nào đã có file đọc được thì giữ.</dd>
+</dl>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/curate/driver.mjs:96-116</code> <code>extractStep</code>; prompt vai: <code>agent-skills/user-invoked/curate/agents/curate-extractor.md</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>3. Validate</h4>
+<dl>
+<dt>Kiểm tra</dt><dd>Mỗi điểm trỏ đúng log và dòng có thật; nhãn và scope hợp lệ; <b>mỗi dòng curate được trong log phải có ít nhất một điểm</b> (không bỏ sót). Scope là dự án lạ: chuyển sang bỏ.</dd>
+<dt>Ghi</dt><dd>Chỉ khi mọi lô qua: <code>claims-fact.json</code>, <code>claims-lesson.json</code>, <code>drops.json</code>.</dd>
+<dt>Khi lỗi</dt><dd>In <code>failed: k,k</code>; driver hỏi lại extractor cho lô đó một lần.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> quy tắc "mỗi dòng phải có điểm" phụ thuộc vào việc nhận ra đâu là section, đâu là dòng curate được. Nhiều fix gần đây sửa đúng chỗ này (heading có gạch nối, dòng "none" có tag).</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/curate/validate.mjs:10-68</code>; <code>bin/feature/curate/schema.mjs:18-54</code> (quy tắc phủ dòng <code>:51</code>).</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>4. Repo grep và 5. Inputs</h4>
+<dl>
+<dt>Repo grep</dt><dd>Với mỗi fact, tìm từ khóa trong repo của dự án (rg và git log). Gắn kết quả để writer biết fact đã nằm trong repo (khỏi viết note). Lỗi tìm kiếm: đánh dấu chưa grep, không làm hỏng run.</dd>
+<dt>Inputs</dt><dd>Gom ngữ cảnh cho hai vai sau: danh sách rule, INDEX note, skill hiện có, và lát cắt sổ quyết định cũ (để không đề xuất lại thứ bạn đã từ chối).</dd>
+<dt>Khi lỗi</dt><dd>Sổ quyết định có một dòng hỏng: cả run thất bại.</dd>
+</dl>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/curate/repo-grep.mjs:214-281</code> ghi <code>claims-fact-grepped.json</code>.</li>
+<li><code>bin/feature/curate/inputs.mjs:19-49</code>; <code>bin/entity/ledger.mjs:132,141</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>6. Writer và Drafter <span class="tag t-r">role</span></h4>
+<dl>
+<dt>Chạy</dt><dd>Song song, đều là sonnet. Writer tối đa 15 phút, drafter tối đa 25 phút.</dd>
+<dt>Writer</dt><dd>Gom các fact, quyết định viết note mới, cập nhật note cũ, hay bỏ. Ghi <code>writer/manifest.json</code> và các note nháp trong <code>stage/knowledge/</code>.</dd>
+<dt>Drafter</dt><dd>Gom các lesson, chọn rule, skill hay bỏ. Ghi <code>drafts.json</code> và thân rule/skill nháp.</dd>
+<dt>Khi lỗi</dt><dd>Lỗi đầu ra: để dành cho lần thử lại ở bước verify. Lỗi khác: run thất bại.</dd>
+</dl>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/curate/driver.mjs:139-156</code>; timeout ở <code>config/defaults.json</code> (<code>curate_writer_ms</code>, <code>curate_drafter_ms</code>).</li>
+<li>Prompt vai: <code>agent-skills/user-invoked/curate/agents/curate-writer.md</code>, <code>curate-drafter.md</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>7. Repair và Verify</h4>
+<dl>
+<dt>Repair</dt><dd>Code tự sửa lỗi vặt của model: xóa note nháp mồ côi, bỏ id lặp, thêm <code>created:</code>, gộp draft trùng đích. Luôn thành công.</dd>
+<dt>Verify</dt><dd>Kiểm tra chặt: mọi fact được xử lý đúng một lần, không có id bịa; frontmatter đủ; trích dẫn lời user khớp log; scope và lớp hợp lệ.</dd>
+<dt>Khi lỗi</dt><dd>Vai nào lỗi thì gọi lại vai đó một lần, kèm danh sách lỗi; file của lần đầu vẫn được tính. Còn lỗi: run thất bại. Qua: <code>status.json</code> = ready, kèm số lượng và chi phí.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> ở lần gọi lại, code không loại file cũ của lần đầu, nên file sai của lần đầu có thể bị coi là kết quả lần hai.</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/curate/repair.mjs:102-126</code>; <code>bin/feature/curate/verify.mjs:96-383</code>.</li>
+<li>Thử lại: <code>driver.mjs:162-200</code>, gọi với <code>fresh=false</code> ở <code>:187</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>Bộ chạy vai model (dùng cho bước 2 và 6)</h4>
+<dl>
+<dt>Làm gì</dt><dd>Spawn <code>claude -p</code> với định nghĩa agent nội tuyến, chỉ được đọc bank và ghi thư mục run, không có Bash, giới hạn 5 USD.</dd>
+<dt>Hết giờ</dt><dd>Kill cả nhóm tiến trình, ghi chi phí là không rõ; driver thử lại một lần.</dd>
+<dt>Kiểm tra đầu ra</dt><dd>File thiếu, file cũ (sửa trước lúc bắt đầu gọi), hoặc JSON hỏng: đều tính là lỗi đầu ra.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> model treo vì một tool lỗi lặp đi lặp lại; model báo đã ghi file nhưng thực ra không ghi; timeout của API 9router và timeout của vai chồng lên nhau.</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/curate/runner.mjs:94-147</code>; kiểm tra file <code>:121-142</code>; env 9router <code>:56-57</code>.</li>
+<li>Thử lại khi timeout: <code>driver.mjs:247-250</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>8. Review và 9. Apply</h4>
+<dl>
+<dt>Review</dt><dd>/curate in danh sách draft (<code>apply --show</code>), bạn quyết từng cái: nhận, sửa, từ chối kèm lý do.</dd>
+<dt>Apply</dt><dd>Bỏ draft mà file đích đã đổi từ lúc run bắt đầu. Kiểm tra mọi thứ trước khi ghi (draft không đổi từ lúc hiện, có lý do từ chối). Ghi nhật ký dự định, rồi ghi rule/skill/note vào bank (file tạm, fsync, đổi tên). Ghi quyết định vào sổ.</dd>
+<dt>Ghi</dt><dd>Bank: <code>rules/</code>, <code>skills/</code>, <code>knowledge/</code>, <code>curate/decisions.jsonl</code>. Run: <code>apply.json</code>, <code>refused.json</code>, <code>dropped.json</code>.</dd>
+<dt>Khi lỗi</dt><dd>Run không phải ready: từ chối. Crash giữa chừng: lần sau đọc nhật ký dự định và khôi phục.</dd>
+</dl>
+<div class="risk"><b>Chỗ hay hỏng:</b> sổ quyết định đọc-sửa-ghi không có lock; <code>apply.json</code> có nhiều đường ghi, kể cả đường khôi phục sau crash.</div>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/curate/apply.mjs</code>: <code>reviewDrops</code> <code>:90-115</code>, kiểm tra <code>:331-371</code>, ghi <code>:385-396</code>, quyết định <code>:414</code>, note <code>:121-169</code>.</li>
+<li><code>bin/feature/curate/publish.mjs:20-62</code>; <code>bin/entity/ledger.mjs:117-131</code>.</li>
+</ul></details>
+</div>
+
+<div class="card">
+<h4>10. Commit</h4>
+<dl>
+<dt>Điều kiện</dt><dd>Đã apply, không còn draft chưa quyết, chưa commit, verify đã qua.</dd>
+<dt>Làm gì</dt><dd>Ghi quyết định "bỏ" vào sổ. Chuyển log đã curate vào <code>log/archive/</code> (từng file: đổi tên, link, ghi nhận, xóa bản cũ). Chạy check (cảnh báo, không dừng). Sync bank. Ghi <code>committed.txt</code>: run thành reviewed.</dd>
+<dt>Khi lỗi</dt><dd>Chạy lại được: phần lưu trữ tiếp tục từ <code>archived.json</code>; commit đã có thì tìm lại theo dòng <code>run: &lt;id&gt;</code>.</dd>
+</dl>
+<details><summary>Technical</summary><ul>
+<li><code>bin/feature/curate/commit.mjs:55-162</code>; <code>bin/feature/curate/archive.mjs:194-228</code>.</li>
+</ul></details>
+</div>
+
+</div>
+
+<h2 id="t2-runstate">8. Vòng đời một run curate</h2>
+<svg viewBox="0 0 1040 200" role="img" aria-label="Trạng thái run curate">
+  <defs><marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#8b98a8"/></marker></defs>
+  <rect x="30" y="70" width="140" height="50" rx="25" fill="#a855f733" stroke="#a855f7"/><text x="72" y="100">running</text>
+  <rect x="330" y="70" width="140" height="50" rx="25" fill="#3b82f633" stroke="#3b82f6"/><text x="380" y="100">ready</text>
+  <rect x="630" y="70" width="160" height="50" rx="25" fill="#14b8a633" stroke="#14b8a6"/><text x="672" y="100">reviewed</text>
+  <rect x="330" y="150" width="140" height="40" rx="20" fill="#ef444433" stroke="#ef4444"/><text x="382" y="175">failed</text>
+  <line x1="170" y1="95" x2="328" y2="95" stroke="#8b98a8" marker-end="url(#c)"/><text x="190" y="85" class="small">verify qua</text>
+  <line x1="470" y1="95" x2="628" y2="95" stroke="#8b98a8" marker-end="url(#c)"/><text x="490" y="85" class="small">apply + commit xong</text>
+  <line x1="120" y1="120" x2="328" y2="170" stroke="#ef4444" marker-end="url(#c)"/><text x="150" y="160" class="small">lỗi, hoặc im quá 3 giờ</text>
+  <path d="M330,180 C200,200 60,170 80,122" stroke="#8b98a8" fill="none" stroke-dasharray="4 3" marker-end="url(#c)"/><text x="40" y="196" class="small">resume (tái dùng phần đã xong)</text>
+  <text x="560" y="160" class="small">failed: chặn curate nền cho dự án đó 6 giờ</text>
+  <text x="560" y="178" class="small">failed và reviewed: tự xóa sau 30 ngày</text>
+  <text x="30" y="40" class="small">ready chưa duyệt: chặn mọi run nền mới. 2 lỗi hạ tầng liên tiếp: tạm dừng curate nền.</text>
+</svg>
+<details><summary>Technical</summary><ul>
+<li><code>bin/entity/run-state.mjs:10-50</code> trạng thái; <code>RUN_STALE_MS</code> = <code>LOCK_STALE_MS</code> = 3 giờ; <code>FAILED_COOLDOWN_MS</code> 6 giờ; xóa sau 30 ngày (<code>:101-125</code>); cầu dao hạ tầng <code>:144-149</code>.</li>
+<li>Sổ các run đã kết thúc: <code>.cache/curate/runs.jsonl</code>, đọc bằng <code>bank curate runs</code>.</li>
+<li>Resume: <code>driver.mjs:74-92</code>.</li>
+</ul></details>
+
+<p class="note">Nguồn: đọc code trên <code>origin/main</code> ngày 2026-11-15. Các mục "Chỗ hay hỏng" là suy luận từ hình dạng code, chưa được tái hiện. Bản đồ code chi tiết hơn: <code>docs/map.md</code>, <code>docs/overview/09-module-catalog.html</code>.</p>
+
+</main>
+</body>
+</html>
