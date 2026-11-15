@@ -42,8 +42,8 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   } catch { return false; }
 }
 
-// withProject: each record also carries `project`, the folder it came from ('global' for a session without a project).
-export function readSignals(bank = BANK, { withProject = false } = {}) {
+// withProject: each record also carries `project`, the folder it came from ('global' for a session without a project); withFile: `file`, the signal file stem `<date>-<sid8>` (one file per session and day).
+export function readSignals(bank = BANK, { withProject = false, withFile = false } = {}) {
   const out = [];
   const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
@@ -53,7 +53,7 @@ export function readSignals(bank = BANK, { withProject = false } = {}) {
         if (!line) continue;
         try {
           const obj = JSON.parse(line);
-          if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push(withProject ? { ...obj, project } : obj);
+          if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push({ ...obj, ...(withProject && { project }), ...(withFile && { file: f.slice(0, -6) }) });
         } catch {}
       }
     }
