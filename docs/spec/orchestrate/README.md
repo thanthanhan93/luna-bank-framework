@@ -20,7 +20,7 @@ Behaviour lives mostly in prompt text; a check owner "prompt" means the orchestr
 - **Call**: one implementer subagent run on one brief; it holds one behaviour plus its test and at most 2 non-test files, or one docs topic, or a batch of same-shape edits listed line by line (task-size cap, `SKILL.md:97`).
 - **Task**: a sequence of calls run in one worktree; tasks with disjoint files and no dependency run in parallel (`SKILL.md:104`).
 - **Brief**: the whole input of a call; `implementer-brief` owns its content (`SKILL.md:131`).
-- **Plan**: a file written by `writing-plans` in `$MEMORY_BANK/work/<project>/docs/` and linked by the item's `Plan:` line (`agent-skills/orchestration/writing-plans/SKILL.md:16`).
+- **Plan**: a work doc written by `writing-plans` in the item folder `$MEMORY_BANK/work/<project>/docs/<item-id>/` and linked by the item's `Plan:` line (`agent-skills/orchestration/writing-plans/SKILL.md:16`).
   A flat plan has at most 8 tasks; a larger one is a level-1 plan with a `## Slices` section and one level-2 plan per slice (`writing-plans/SKILL.md:28`).
 - **Ledger lines**: `Task <N>: done <sha>` (history) and `Ruling: Task <N>: ...` (binding on later tasks), appended to the plan by the main session (`writing-plans/SKILL.md:173-181`).
   The `For slice <N>:` line is a level-1 review finding that belongs to one slice, appended to the level-1 plan; that slice's planner receives it (`planning.md:8`, `writing-plans/SKILL.md:179`).
@@ -261,7 +261,7 @@ Serves: Time, Autonomy.
 Serves: Flexibility, Autonomy, High quality.
 
 - **Input**: an answer or decision request, or a file change with no checkable finish line (`auto.md:7`).
-- **Accepts**: 1-3 M `researcher` agents, one question each; an S agent writes their reports verbatim into `$MEMORY_BANK/work/<project>/docs/<date>-<slug>-report.md` (`auto.md:8`).
+- **Accepts**: 1-3 M `researcher` agents, one question each; an S agent writes their reports verbatim into one report work doc (`$MEMORY_BANK/work/<project>/docs/<item-id or date-slug>/<date>-<slug>-report.md`) (`auto.md:8`).
   An answer request stops with the report path (`auto.md:9`).
   Otherwise Option choice picks a winner, an S agent appends `## Decision` to the report, and a winner that changes files continues at step 2b on the named or a new item in this run (`auto.md:10-14`).
   The report is the decision record: no decision is written as a repo file of its own (`auto.md:10`); a `decision` item's Intent is rewritten to the winner's file-change finish line (`auto.md:14`).
@@ -290,8 +290,8 @@ Serves: Flexibility, Autonomy, High quality.
 
 Reads from and writes to bank-memory:
 - Backlog items, claims, `backlog add|claim|done|sync`, item states and the session-start item print: owned by `docs/spec/memory/README.md` ("Backlog item format", "Who writes what"); orchestrate is their main user.
-- Plans in `$MEMORY_BANK/work/<project>/docs/*-plan.md`, ledger lines appended by the main session (`writing-plans/SKILL.md:16,173-181`).
-- Idea phase reports in `$MEMORY_BANK/work/<project>/docs/*-report.md` (`auto.md:8`).
+- Plans in `$MEMORY_BANK/work/<project>/docs/<item-id>/*-plan.md`, ledger lines appended by the main session (`writing-plans/SKILL.md:16,173-181`).
+- Idea phase reports in `$MEMORY_BANK/work/<project>/docs/<item-id or date-slug>/*-report.md` (`auto.md:8`).
 - Bank guards `auto-mode-override`, `tool-cap-block`, `no-nested-subagent` in `$MEMORY_BANK/guards/global/`, run by the guard engine (`docs/spec/memory/guards.md`).
   The guard `pull-main` is not listed: no orchestrate prompt uses it (it fires after any `gh pr merge`, `pull-main/GUARD.md:7-10`).
 

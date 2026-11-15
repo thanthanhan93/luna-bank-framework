@@ -118,7 +118,7 @@ test('serve: skills layer is listed and deletable/restorable; backlog items carr
     const call = (path, method = 'GET') => fetch(base + path, { method, headers: { 'x-bank': '1' } });
     const st = async () => (await call('/api/state')).json();
     let s = await st();
-    assert.deepEqual(s.kinds, ['rules', 'knowledge', 'work', 'skills']);
+    assert.deepEqual(s.kinds, ['rules', 'knowledge', 'work', 'docs', 'skills']);
     assert.ok(s.files.some(f => f.p === sk));
     const skf = s.files.find(f => f.p === sk);
     assert.equal(skf.dir, 'skills/global'); assert.equal(skf.summary, 'd');

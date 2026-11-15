@@ -56,7 +56,7 @@ created: YYYY-MM-DD
 - **Purpose**: <=~10 sentences, in order, absent point omitted: what it does and for whom; place in the system (inputs from, outputs to, exact entity names); boundaries (what it owns vs does not though often confused, pointing to Related); 3-6 key terms; status (live, legacy, replaced by). No internals, numbers, history, task state.
 - **Aliases**: every name the entity is known by (bank project name, remote `org/repo`, local checkout name, workspace name, dataset prefix).
 - **Repo path**: remote (host + `org/repo`, host stated for GHE) and local checkout path(s).
-- **Docs**: where its docs live: repo `docs/`, bank `work/<p>/docs/`, Confluence/Jira URL.
+- **Docs**: where its docs live: repo `docs/`, bank `docs/<p>/`, external URL (Confluence/Jira).
 - **Entry points**: one line per "problem or task -> file to open"; repo with `docs/map.md`: one line `-> docs/map.md`; an object family is one pattern line (`table <dataset>.<t> -> models/<dataset>/<t>.sql`), not one line per object.
 - **Related**: cross-project pointers (bank project name + repo/path + relation), written in both projects' overviews.
 

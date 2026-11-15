@@ -2,6 +2,7 @@
 
 - **Status:** accepted 2026-10-23; amended by PR #200 (naming `<date>-<slug>-<type>`, plans always in the bank)
 - **Date:** 2026-10-23
+- **Superseded by:** `protocol/protocol.md` Work doc section (item and session folders; durable docs in repo `docs/` or bank `docs/<p>/`)
 - **Source:** design discussion with the user, 2026-10-23
 
 ## Problem
