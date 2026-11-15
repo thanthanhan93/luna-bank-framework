@@ -10,7 +10,7 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 
 ### History rows
 
-- Each script measure has a stable `measure id` (kebab case), written as `{kind:"measure", key:"<week>|<measure id>", value, n, unit, missing}` in bank `work/global/audit/history.jsonl` (not present on 2026-11-15; the `bank audit snapshot` work creates it).
+- Each script measure has a stable `measure id` (kebab case), written as `{kind:"measure", key:"<week>|<measure id>", value, n, unit, missing}` in bank `work/global/audit/history.jsonl` (created by `bank audit snapshot`, PR 466; rows of kind `measure` come with step-2 code).
 - `<week>` is the ISO week of the measure run, as `2026-W46`.
 - `missing` lists the fields a `proxy` or `partial` number lacks, named as in this doc (for example `["orchestrate-filter"]`).
 - A measure split by platform appends `.<platform>` to its id (`claude-code`, `opencode`, `pi`); see Every platform.
