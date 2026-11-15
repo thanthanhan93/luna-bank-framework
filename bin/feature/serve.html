@@ -1879,7 +1879,7 @@ function dashItem(f, extra) {
 }
 
 const fmt = n => n.toLocaleString('en-US');
-const CTX_LIMIT = 20000, CTX_SUB = { rules: 'project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
+const CTX_LIMIT = 45000, CTX_SUB = { rules: 'project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
 const hbadge = (txt, cls) => el('span', txt, 'hbadge' + (cls ? ' ' + cls : ''));
 
 // The 8 parts of what a session receives; both cards read this one list (colours: --part-* in :root).
@@ -1913,8 +1913,8 @@ function checkCard(c, x, z, scope) {
     item.append(partDot(p), p.label, el('b', off ? 'off' : fmt(n)));
     legend.append(item);
   }
-  const limit = el('div', null, 'limit'), left = CTX_LIMIT - z.total;
-  limit.append(`Limit ${fmt(CTX_LIMIT)} counts global rules, global skills, rules, index, skills: `, el('strong', fmt(z.total)), ' ');
+  const limit = el('div', null, 'limit'), left = CTX_LIMIT - z.session;
+  limit.append(`Limit ${fmt(CTX_LIMIT)} counts the whole session-start load: `, el('strong', fmt(z.session)), ' ');
   limit.append(left < 0 ? el('span', `over by ${fmt(-left)}`, 'over') : el('span', `${fmt(left)} left`));
   card.append(stack, legend, limit);
   const msgs = [...c.bad.map(m => [m, 'bad']), ...c.warn.map(m => [m, ''])];

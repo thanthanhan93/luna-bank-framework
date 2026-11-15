@@ -12,21 +12,21 @@ Behaviour lives mostly in prompt text; a check owner "prompt" means the orchestr
 - **Main session**: the agent running the skill; it decides, keeps plans and subagent conclusions, briefs, verifies, merges and talks to the user; subagents read and edit (`SKILL.md:7-8`).
   The planner agent writes plans (`SKILL.md:91`).
 - **Attended mode**: the default; every stop for the user runs as written (`SKILL.md:14`).
-- **Auto mode**: entered only by the invoke `/orchestrate auto`; it latches until the final report or the user's stop, and replaces each attended stop by the rule in the auto checkpoints table (`SKILL.md:15-17`, `auto.md:20-37`).
+- **Auto mode**: entered only by the invoke `/orchestrate auto`; it latches until the final report or the user's stop, and replaces each attended stop by the rule in the auto checkpoints table (`SKILL.md:15-17`, `auto.md:20-38`).
 - **Finish line**: the outcome the run must deliver, checkable true or false: a file change after verification, review and PR; in auto mode also an answer or a recorded decision through the Idea phase (`SKILL.md:40`, `auto.md:7`); a typed `/orchestrate` without `auto` refuses an answer or decision request (`SKILL.md:40`).
 - **Item**: one backlog item `work/<project>/backlog/<id>.md`; one run handles one item (`SKILL.md:65-66`).
 - **Item worktree**: `.worktrees/<item-slug>-<MMDD>`, branched from `origin/main`; it is the PR branch and the place tasks merge (`SKILL.md:67`).
 - **Task worktree**: `.worktrees/<item-slug>-<task>`, branched from the item branch's HEAD, for one parallel task (`SKILL.md:106`).
 - **Call**: one implementer subagent run on one brief; it holds one behaviour plus its test and at most 2 non-test files, or one docs topic, or a batch of same-shape edits listed line by line (task-size cap, `SKILL.md:97`).
 - **Task**: a sequence of calls run in one worktree; tasks with disjoint files and no dependency run in parallel (`SKILL.md:104`).
-- **Brief**: the whole input of a call; `implementer-brief` owns its content (`SKILL.md:130`).
+- **Brief**: the whole input of a call; `implementer-brief` owns its content (`SKILL.md:131`).
 - **Plan**: a file written by `writing-plans` in `$MEMORY_BANK/work/<project>/docs/` and linked by the item's `Plan:` line (`agent-skills/orchestration/writing-plans/SKILL.md:16`).
   A flat plan has at most 8 tasks; a larger one is a level-1 plan with a `## Slices` section and one level-2 plan per slice (`writing-plans/SKILL.md:28`).
 - **Ledger lines**: `Task <N>: done <sha>` (history) and `Ruling: Task <N>: ...` (binding on later tasks), appended to the plan by the main session (`writing-plans/SKILL.md:173-181`).
   The `For slice <N>:` line is a level-1 review finding that belongs to one slice, appended to the level-1 plan; that slice's planner receives it (`planning.md:8`, `writing-plans/SKILL.md:179`).
 - **Tier**: simple when all four conditions of `SKILL.md:79` hold (no open design choice; briefs writable from opened `file:line` in at most 5 tool calls; at most 3 calls or one docs topic; no shared contract); complex otherwise (`SKILL.md:80`).
 - **Band**: S, M, L or XL; `pick-model` maps a task row to a band and effort, and a band to a model per mode (`agent-skills/orchestration/pick-model/SKILL.md:15-27`).
-- **Blocking finding**: a reviewer `[high]`, a `code-review` hard Standards violation, or any `code-review` Spec finding (`SKILL.md:155`).
+- **Blocking finding**: a reviewer `[high]`, a `code-review` hard Standards violation, or any `code-review` Spec finding (`SKILL.md:156`).
 - **Option choice**: the auto-mode replacement for a user decision: two `thinker` agents (M and L) and a fixed tie rule (`auto.md:18`).
 
 ## Steps
@@ -90,7 +90,7 @@ Serves: Consistency, High quality, Lean process, Lower cost at kept quality.
 | `backlog add` without `--kind`, `--intent`, or with a title over 5 words or an unknown `--parent` | item not created | exit 2 with message | code `bin/feature/backlog.mjs:40-50` | no item; the main session retries with fixed args (implied, unspecified) |
 | claim from the main checkout | claim refused | exit 1, message names the worktree command | code `bin/feature/backlog.mjs:65` | no claim |
 | claim on a detached HEAD | claim refused | exit 1 | code `bin/feature/backlog.mjs:67` | no claim |
-| item claimed by another branch | claim refused | stdout `<id> taken by <owner>`, exit 1 | code `bin/feature/backlog.mjs:77-80` | worktree exists, no claim; next action unspecified (Open O7) |
+| item claimed by another branch | claim refused | stdout `<id> taken by <owner>`, exit 1 | code `bin/feature/backlog.mjs:77-80` | the prompt states no handling: a claim is a signal to the bank, the user's order stands and the run continues; the reaction to a refused claim belongs to `bank backlog` |
 | `git worktree add -b <b>` for an unclaimed branch | none | reminder line to add and claim an item | code `bin/feature/git-guard.mjs:56-69` | worktree created |
 
 #### 2b. Find plan and 2c. Tier
@@ -164,60 +164,60 @@ Serves: High quality, Consistency, Lower cost at kept quality.
 - **Input**: one call: its plan task verbatim and every `Ruling:` touching it, or interface lines the main session lists when 2+ planless calls share an interface (`SKILL.md:127-128`).
 - **Accepts**: each call uses `luna-bank:implementer` (opencode: `implementer`) with `model` and effort from `pick-model`, and its brief names the task worktree (`SKILL.md:36,125`).
   Calls in a task run in dependency order; no brief states as done what a later call creates (`SKILL.md:126`).
-  Orchestrate stays verifier-only: the brief states what test to add, the implementer decides the red-green flow (`SKILL.md:131`).
+  Orchestrate stays verifier-only: the brief states what test to add, the implementer decides the red-green flow (`SKILL.md:132`).
   The implementer edits only listed files, writes the test red first, commits its own files, never stashes, runs a runnable path once on real inputs, and reports in at most 15 lines (`agents/implementer.md:13-34`).
   On Claude Code only, the Agent `isolation` parameter is removed for implementer, reviewer, researcher, thinker and Explore spawns and for briefs naming `.worktrees/` (`bin/feature/agent-isolation.mjs:9-20`, wired at `hooks/hooks.json:169`); opencode and pi have no such hook.
   With the user naming Orca, `orca-dispatch` replaces implement, fix, plan and proposal spawns (`agent-skills/orchestration/orca-dispatch/SKILL.md:6-9`).
-- **Open**: no wait limit or give-up rule for a stalled subagent (Open O1).
+- **Stalled subagent**: the per-role tool cap (`tool-cap-block`) is the only stop; no wait limit is stated, by the owner's decision of 2026-11-15 (the cap bounds the number of tool calls; a single hung call is not bounded).
 - **Check owner**: prompt; code for isolation (Claude Code only).
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
 | two calls' interface lines conflict | launch stops | settled before launch; a design choice goes to the user (auto: Option choice, written to a file) | prompt `SKILL.md:129`, `auto.md:34` | no call launched |
-| implementer meets a contradiction or missing fact | call stops | report names the blocker with `file:line` | prompt `agents/implementer.md:11` | partial or no commit; simple tier escalates (`SKILL.md:84`); complex tier: unspecified (Open O3) |
+| implementer meets a contradiction or missing fact | call stops | report names the blocker with `file:line` | prompt `agents/implementer.md:11` | partial or no commit; simple tier escalates (`SKILL.md:84`); complex tier: plan wrong or missing a fact gets a `Ruling:` line and a new implement call, a design choice goes to the user (`SKILL.md:130`); auto: Option choice, winner as a `Ruling:` line (`auto.md:35`) |
 | implementer needs a file outside the brief | edit refused | blocker | prompt `agents/implementer.md:14` | as the row above |
 | subagent reaches its tool-call cap | the call numbered cap and every later call blocked | bank guard `tool-cap-block` fires when `count >= cap` (implementer 60, default 60) | code `$MEMORY_BANK/guards/global/tool-cap-block/check.mjs:7-8,26-27`, `tool-cap-block/GUARD.md:8` (`effect: block`) | report lists what remains; the remainder is a new task, never a resumed agent (`delegate-to-subagent/SKILL.md:23`) |
 | subagent starts a subagent | Agent call blocked | bank guard `no-nested-subagent` | code `$MEMORY_BANK/guards/global/no-nested-subagent/GUARD.md` | the subagent does the work or reports back |
-| subagent stalls without error | none | no stated wait limit; `delegate-to-subagent/SKILL.md:3` advertises stalled-agent handling, its body `:17-23` has none | none | unspecified (Open O1) |
+| subagent stalls without error | none | no wait limit stated; the tool cap bounds the run | none | the main session waits for the agent or the user's interrupt |
 
 ### 4. Verify
 
 Serves: Verified, High confidence, No bugs from the process.
 
-- **Input**: the worktree after one implement or fix call, `<base>` recorded as `git rev-parse HEAD` before the call (`SKILL.md:136`).
-- **Accepts**: `git diff --stat <base>..HEAD` lists only the brief's files; the project's own test, lint and build commands pass; each reported deletion or rename is grepped; the reply gives pass/fail and the first error only (`SKILL.md:137`).
-  With a plan, each step's `Expected:` matches real output (`SKILL.md:138`).
-  Each new test failed on an assertion before the call, judged from the red output in the implementer's report (`SKILL.md:139`).
-  Green with a plan: the main session appends `Task <N>: done <sha>`; a parallel batch is merged into the item worktree, checked again there, committed on green, and each clean task worktree is removed (`SKILL.md:143-144`).
+- **Input**: the worktree after one implement or fix call, `<base>` recorded as `git rev-parse HEAD` before the call (`SKILL.md:137`).
+- **Accepts**: `git diff --stat <base>..HEAD` lists only the brief's files; the project's own test, lint and build commands pass; each reported deletion or rename is grepped; the reply gives pass/fail and the first error only (`SKILL.md:138`).
+  With a plan, each step's `Expected:` matches real output (`SKILL.md:139`).
+  Each new test failed on an assertion before the call, judged from the red output in the implementer's report (`SKILL.md:140`).
+  Green with a plan: the main session appends `Task <N>: done <sha>`; a parallel batch is merged into the item worktree, checked again there, committed on green, and each clean task worktree is removed (`SKILL.md:144-145`).
 - **Check owner**: prompt; the main session runs the commands.
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| diff touches a file outside the brief | call rejected | fix call | prompt `SKILL.md:137` | commit stays; fix call commits on top (`agents/implementer.md:31`) |
-| test, lint or build red | call rejected | fix call listing earlier attempts | prompt `SKILL.md:142`, `implementer-brief/SKILL.md:10` | as above; simple tier escalates at the second fix call; more than 3 fix calls on a task stops the run: attended asks the user (`SKILL.md:142`), auto writes the final report (`auto.md:42`) |
-| new test with no red evidence, or red on a missing module | test rejected as vacuous | fix call | prompt `SKILL.md:139` | as above |
-| `Expected:` differs, plan wrong | plan corrected | `Ruling:` line appended | prompt `SKILL.md:138` | later briefs carry the ruling |
-| parallel merge conflict | merge rejected | fix call in the item worktree with both intents and hunks | prompt `SKILL.md:145` | conflicted merge in item worktree |
-| project has no test command, or the command cannot run | call not green | reported unchecked | prompt `SKILL.md:137` | PR body and final report say unchecked |
+| diff touches a file outside the brief | call rejected | fix call | prompt `SKILL.md:138` | commit stays; fix call commits on top (`agents/implementer.md:31`) |
+| test, lint or build red | call rejected | fix call listing earlier attempts | prompt `SKILL.md:143`, `implementer-brief/SKILL.md:10` | as above; simple tier escalates at the second fix call; auto stops after more than 3 fix calls; more than 3 fix calls on a task stops the run: attended asks the user (`SKILL.md:143`), auto writes the final report (`auto.md:43`) |
+| new test with no red evidence, or red on a missing module | test rejected as vacuous | fix call | prompt `SKILL.md:140` | as above |
+| `Expected:` differs, plan wrong | plan corrected | `Ruling:` line appended | prompt `SKILL.md:139` | later briefs carry the ruling |
+| parallel merge conflict | merge rejected | fix call in the item worktree with both intents and hunks | prompt `SKILL.md:146` | conflicted merge in item worktree |
+| project has no test command, or the command cannot run | call not green | reported unchecked | prompt `SKILL.md:138` | PR body and final report say unchecked |
 
 ### 5. Review
 
 Serves: High quality, Verified, High confidence, No bugs from the process.
 
-- **Input**: range `origin/main...HEAD` after `git fetch` (`SKILL.md:149`).
-- **Accepts**: code diffs go to the `code-review` skill with args `origin/main <item path>`; docs, skills or specs go to one M `reviewer` per artifact with the task in the user's words, the plan's `Ruling:` lines and "flag anything beyond the ask" (`SKILL.md:150-152`).
-  Auto complex tier adds an L reviewer; auto simple tier keeps one M (`auto.md:35`).
-  Auto fixes real defects only (bug, factual error, contradiction, goal miss); nits, `UNVERIFIED` and beyond-the-ask findings go to the PR body (`auto.md:35`).
-  Every review prompt names step 4's test command (`SKILL.md:153`).
+- **Input**: range `origin/main...HEAD` after `git fetch` (`SKILL.md:150`).
+- **Accepts**: code diffs go to the `code-review` skill with args `origin/main <item path>`; docs, skills or specs go to one M `reviewer` per artifact with the task in the user's words, the plan's `Ruling:` lines and "flag anything beyond the ask" (`SKILL.md:151-153`).
+  Auto complex tier adds an L reviewer; auto simple tier keeps one M (`auto.md:36`).
+  Auto fixes real defects only (bug, factual error, contradiction, goal miss); nits, `UNVERIFIED` and beyond-the-ask findings go to the PR body (`auto.md:36`).
+  Every review prompt names step 4's test command (`SKILL.md:154`).
   The reviewer runs the change, tags each premise `observed` or `inferred`, inventories replaced outputs, and returns APPROVE, CHANGES or REJECT in at most 15 lines (`agents/reviewer.md:16-35`).
-  Blocking findings get a fix call, then step 4; other findings go to the PR body or the item's Todo (`SKILL.md:155-156`).
+  Blocking findings get a fix call, then step 4; other findings go to the PR body or the item's Todo (`SKILL.md:156-157`).
 - **Check owner**: prompt; the main session triages.
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| finding cites no `cmd→result` | not re-run | marked unverified in the PR body | prompt `SKILL.md:154` | PR body says so |
-| blocking findings left after 2 rounds (simple tier: 1) | loop stops | attended: asks the user; auto: fix call, then the findings are named in the final report | prompt `SKILL.md:157`, `auto.md:35` | fixed commits on the branch |
-| review returns no findings | none | step 6 (implied) | prompt `SKILL.md:155-157` | none |
+| finding cites no `cmd→result` | not re-run | marked unverified in the PR body | prompt `SKILL.md:155` | PR body says so |
+| blocking findings left after 2 rounds (simple tier: 1) | loop stops | attended: asks the user; auto: fix call, then the findings are named in the final report | prompt `SKILL.md:158`, `auto.md:36` | fixed commits on the branch |
+| review returns no findings | none | step 6 (implied) | prompt `SKILL.md:156-158` | none |
 | reviewer report missing, truncated or inconclusive | not a pass | gap routed as a new task or reported | prompt `delegate-to-subagent/SKILL.md:29` | review not counted |
 
 ### 6. Push and PR
@@ -225,35 +225,35 @@ Serves: High quality, Verified, High confidence, No bugs from the process.
 Serves: Verified, High confidence, Autonomy.
 
 - **Input**: the reviewed branch.
-- **Accepts**: attended asks before push or PR; auto runs the yes path (`SKILL.md:161`, `auto.md:36`).
-  On yes: `git diff origin/main...HEAD | git patch-id --stable` recorded, `git fetch && git merge origin/main`, step 4 again, the patch-id taken again; equal ids: `git push -u origin <branch>`, PR body from the `pr` skill listing every `Ruling:` line, PR created, link given (`SKILL.md:162`).
-  Every pass/fail or count claim in the PR body and final report is quoted as `cmd→result` from step 4 output (`SKILL.md:163`).
-  Stacked PRs: a merged base's child is retargeted to `main` before merging; a dependent task branches from the parent branch and waits only until the parent has an open PR (`SKILL.md:164`).
-  Auto done state: the run is done when the PR is open after the step 5 review, with no review after the PR opens; the user is messaged only at done or at a stop, and progress replies stay one line (`auto.md:41,43`).
+- **Accepts**: attended asks before push or PR; auto runs the yes path (`SKILL.md:162`, `auto.md:37`).
+  On yes: `git diff origin/main...HEAD | git patch-id --stable` recorded, `git fetch && git merge origin/main`, step 4 again, the patch-id taken again; equal ids: `git push -u origin <branch>`, PR body from the `pr` skill listing every `Ruling:` line, PR created, link given (`SKILL.md:163`).
+  Every pass/fail or count claim in the PR body and final report is quoted as `cmd→result` from step 4 output (`SKILL.md:166`).
+  Stacked PRs: a merged base's child is retargeted to `main` before merging; a dependent task branches from the parent branch and waits only until the parent has an open PR (`SKILL.md:167`).
+  Auto done state: the run is done when the PR is open after the step 5 review, with no review after the PR opens; the user is messaged only at done or at a stop, and progress replies stay one line (`auto.md:42,44`).
 - **Check owner**: prompt; code for push to a merged branch.
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| user says no | no push | stop | prompt `SKILL.md:161` | branch local; unspecified next step |
-| merge of `origin/main` conflicts or step 4 red after it | unspecified | none stated beyond step 4's fix call | prompt `SKILL.md:162` | unspecified |
+| user says no | no push | stop pushing, leave worktree and branch, say so, go to step 7 | prompt `SKILL.md:164` | branch local; worktree stays |
+| merge of `origin/main` conflicts or step 4 red after it | push waits | fix call as for a step 4 merge conflict, then the on-yes path continues | prompt `SKILL.md:165`, `SKILL.md:146` | no push until step 4 is green |
 | push of a branch whose PR is merged and none open | push denied | PreToolUse deny with a message to branch anew | code `bin/feature/git-guard.mjs:46-52` | nothing pushed |
 | push when `gh` is unavailable or the PR list fails | push allowed | the guard checks the deny only when `ok` is true | code `bin/feature/git-guard.mjs:50`, `bin/infra/gh.mjs:8-11,18` | push goes through |
-| patch-id of `origin/main...HEAD` differs after the merge (main changed the branch's hunks) | push held | step 5 again on the merged range, then the on-yes path again | prompt `SKILL.md:162` | nothing pushed until the re-review |
-| merge of the PR | never automatic | auto final report asks for approval | prompt `auto.md:48` | PR open |
+| patch-id of `origin/main...HEAD` differs after the merge (main changed the branch's hunks) | push held | step 5 again on the merged range, then the on-yes path again | prompt `SKILL.md:163` | nothing pushed until the re-review |
+| merge of the PR | never automatic | auto final report asks for approval | prompt `auto.md:49` | PR open |
 
 ### 7. End
 
 Serves: Time, Autonomy.
 
 - **Input**: the open or merged PR.
-- **Accepts**: the main session asks the user to run `/handoff` (it cannot invoke it); auto names it in the final report (`SKILL.md:168`, `auto.md:37`).
-  A merged item is closed by `backlog sync`; a merged worktree is removed only when `git status --porcelain` is empty there (`SKILL.md:169-170`).
-  Auto runs `echo auto-mode-off` before the final report, and the report names each follow-up as a command, never a question (`SKILL.md:17`, `auto.md:44`).
+- **Accepts**: the main session asks the user to run `/handoff` (it cannot invoke it); auto names it in the final report (`SKILL.md:171`, `auto.md:38`).
+  A merged item is closed by `backlog sync`; a merged worktree is removed only when `git status --porcelain` is empty there (`SKILL.md:172-173`).
+  Auto runs `echo auto-mode-off` before the final report, and the report names each follow-up as a command, never a question (`SKILL.md:17`, `auto.md:45`).
 - **Check owner**: prompt; code for sync (`protocol/backlog.md:26`, `bin/feature/backlog.mjs:147`).
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| worktree with uncommitted files | not removed | skip | prompt `SKILL.md:170` | worktree stays |
+| worktree with uncommitted files | not removed | skip | prompt `SKILL.md:173` | worktree stays |
 | PR not yet merged | item stays open | sync does not move it | code, see Interfaces | item open with its claim |
 
 ### A. Auto only: Idea phase and Option choice
@@ -272,18 +272,18 @@ Serves: Flexibility, Autonomy, High quality.
 |---|---|---|---|---|
 | winner changes no file | no item, no PR | final report with winner and report path; a `decision` item gets `backlog done <id>` as a command | prompt `auto.md:11` | report file only |
 | finding outside the winner | no new item | final report and log `Open:` | prompt `auto.md:13` | none |
-| irreversible or outward-facing action beyond the goal | action held | asks the user first | prompt `auto.md:49` | run waits |
+| irreversible or outward-facing action beyond the goal | action held | asks the user first | prompt `auto.md:50` | run waits |
 
 ## Invariants
 
 - A run that claims an item handles one item, on one item worktree and one PR (`SKILL.md:65-67`).
 - No item is claimed and no branch is switched in the main checkout (`bin/feature/backlog.mjs:65`, `bin/feature/git-guard.mjs:31-42`).
-- Inside the loop, implementer subagents make every project file edit and commit their own call; the main session merges task branches and appends plan ledger lines (`SKILL.md:7,141,143`).
-- `git stash` is never run (`SKILL.md:140`, `agents/implementer.md:31`).
+- Inside the loop, implementer subagents make every project file edit and commit their own call; the main session merges task branches and appends plan ledger lines (`SKILL.md:7,142,144`).
+- `git stash` is never run (`SKILL.md:141`, `agents/implementer.md:31`).
 - Every Agent call sets `model` and effort from `pick-model` (`SKILL.md:36`).
-- Every implement or fix call is verified before the next call starts (`SKILL.md:135`).
-- Every pass/fail or count claim in the PR body and final report quotes `cmd→result` (`SKILL.md:163`).
-- In auto mode, a merge of the PR waits for the user's explicit approval (`auto.md:48`); the attended text states no merge rule.
+- Every implement or fix call is verified before the next call starts (`SKILL.md:136`).
+- Every pass/fail or count claim in the PR body and final report quotes `cmd→result` (`SKILL.md:166`).
+- In auto mode, a merge of the PR waits for the user's explicit approval (`auto.md:49`); the attended text states no merge rule.
 - Reviewer, researcher and thinker agents change no file or git state (`agents/reviewer.md:14`, `agents/researcher.md:10`, `agents/thinker.md:12`).
 
 ## Interfaces
@@ -320,14 +320,3 @@ Boundary:
 | ADRs | `docs/adr/0042-orchestrate-one-item-loop.md` |
 | Map | `docs/map.md:75`, `docs/overview/11-backlog-orchestrate.html` |
 | Index | `docs/project-index.md` "orchestrate" |
-
-## Open
-
-### Code versus intent
-
-One line each: `path:line`, what the prompt or code does, `intent:`, `(goal line)`.
-
-- O1 `agent-skills/orchestration/delegate-to-subagent/SKILL.md:3,17-23`, `~/bank/guards/global/tool-cap-block/check.mjs:7-8`: a subagent in a tool-call loop is stopped by the per-role tool cap guard (`tool-cap-block`, e.g. implementer 60, default 60); a subagent stalled without tool calls (a hung command, a long model turn) has no wait limit, and the main session waits until the user interrupts. intent: a subagent with no progress past a max wall-clock wait is stopped and reported (Time, Autonomy).
-- O3 `SKILL.md:84-85`, `agents/implementer.md:11`: an implementer blocker escalates only a simple task; in a complex task the next action is unspecified. intent: an implementer blocker in a complex task has a named next action (Flexibility, Autonomy).
-- O7 `SKILL.md:68`, `bin/feature/backlog.mjs:79-80`: a claim refused as `taken by <owner>` has no stated next action; the worktree is already created. intent: a refused claim has a named next action (Autonomy).
-- O8 `SKILL.md:161-162`: after the user declines push, or after the `origin/main` merge conflicts, the next step is unspecified. intent: a declined push and a conflicting merge each have a named next step (Flexibility).

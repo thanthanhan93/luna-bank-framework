@@ -291,7 +291,7 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
     assert.ok(c.sizes.some(z => z.scope === 'global'));
     assert.ok(c.shared.glossary > 0 && c.shared.protocol > 0 && c.shared.globalRules > 0 && c.shared.globalSkills >= 0); // global rules and skills: always loaded, no switch
     assert.ok(c.sizes.some(z => z.scope === 'p')); // one row per project in the bank, not just the server cwd scope: the UI picks the scope
-    const t0 = c.sizes.find(z => z.scope === c.scope).total;
+    const t0 = c.sizes.find(z => z.scope === c.scope).session;
 
     let x = await (await fetch(`${base}/api/context`)).json();
     assert.deepEqual(x.switchable, ['rules', 'index', 'skills', 'works']);
@@ -300,7 +300,8 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
 
     x = await (await post('name=works&set=off')).json();
     assert.deepEqual(x.off, ['works']);
-    assert.equal((await (await fetch(`${base}/api/check`)).json()).sizes.find(z => z.scope === c.scope).total, t0); // works is outside the total
+    const s1 = (await (await fetch(`${base}/api/check`)).json()).sizes.find(z => z.scope === c.scope);
+    assert.equal(s1.session, t0 - s1.works); // works counts in the session-start load
     assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), 'works\n'); // the file `bank context off` reads
     const cli = spawnSync('node', [BANK_CLI, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
     assert.equal(cli.stdout, ''); // the CLI honours what the UI wrote
@@ -339,7 +340,6 @@ test('serve: /api/check row carries parts and session that move with the switche
     await post('name=rules&set=off');
     ({ row } = await rowOf());
     assert.equal(row.parts.rules, 0);
-    assert.equal(row.total, mid.total - mid.parts.rules);
     assert.equal(row.session, mid.session - mid.parts.rules);
   } finally { srv.kill(); }
 });
@@ -395,7 +395,7 @@ test('serve.html: cards share one 8-part model', () => {
   assert.doesNotMatch(html, /hshared/);
   for (const t of ['Always loaded (no switch)', 'Switchable (', 'chars next session', 'Limit ']) assert.ok(html.includes(t), t);
   assert.match(html, /z\.session/);
-  assert.match(html, /z\.total/);
+  assert.doesNotMatch(html, /z\.total/);
   assert.doesNotMatch(html, /shared\.glossary\s*\+\s*[^;]*parts/);
 });
 

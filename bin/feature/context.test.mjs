@@ -80,7 +80,7 @@ test('skills, agents, and protocol independent of repo docs and ADRs', () => {
 test('missing bank: rules warns once, index silent, exit 0', () => {
   const none = join(tmp(), 'nobank'), cwd = tmp();
   const r = run(none, cwd, 'context', 'rules'), i = run(none, cwd, 'context', 'index');
-  assert.equal(r.status, 0); assert.match(r.stdout, /no bank at .*nobank/);
+  assert.equal(r.status, 0); assert.equal(r.stdout, '', 'no bank text on stdout: Claude Code adds hook stdout to the model context'); assert.match(r.stderr, /no bank at .*nobank/);
   assert.equal(i.status, 0); assert.equal(i.stdout, '');
   const w = run(none, cwd, 'context', 'works');
   assert.equal(w.status, 0); assert.equal(w.stdout, '');
@@ -153,7 +153,8 @@ test('index: collapses over 120 lines', () => {
   const bank = tmp(), repo = mkrepo('p4');
   for (let i = 0; i < 70; i++) { put(bank, `knowledge/global/n${i}.md`, note('s')); put(bank, `knowledge/p4/m${i}.md`, note('s')); }
   const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
-  assert.equal(o.length, 3); assert.match(o[1], /knowledge\/p4: 70 notes/); assert.match(o[2], /knowledge\/global: 70 notes/); assert.ok(o.slice(1).every(l => l.length <= 80));
+  assert.equal(o.length, 73); assert.equal(o[1], '## p4'); assert.equal(o.filter(l => /^- m\d+:/.test(l)).length, 70, 'project rows in full');
+  assert.match(o[72], /^- knowledge\/global: 70 notes/); assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.includes('## global'), 'global collapsed to one line');
   assert.equal(run(tmp(), repo, 'context', 'index').stdout, ''); // no notes: no header
 });
 
@@ -523,12 +524,24 @@ test('context rules loads 125 plain rules', () => {
   assert.doesNotMatch(o, /not loaded/);
 });
 
-test('cap: under 10000 chars, marker, no split surrogate', () => {
-  const bank = tmp(), repo = mkrepo('p9');
-  put(bank, 'rules/p9/cap.md', 'x'.repeat(9912) + '😀'.repeat(50));
-  const o = run(bank, repo, 'context', 'rules').stdout;
+test('cap: under 10000 chars, marker, no split surrogate', async () => {
+  const { cap } = await import('../infra/fs.mjs');
+  const o = cap('x'.repeat(9912) + '😀'.repeat(50));
   assert.ok(o.length < 10000); assert.match(o, /\[truncated to output cap\]/);
-  assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/); assert.doesNotMatch(o, /not loaded/);
+  assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/);
+});
+
+test('rules over the output cap: never cut mid-rule; each rule past the cap is named by path to Read', () => {
+  const bank = tmp(), repo = mkrepo('p9');
+  for (let i = 0; i < 12; i++) put(bank, `rules/p9/r${String(i).padStart(2, '0')}.md`, FM + `RULE-${i}-START ${'x'.repeat(1000)} RULE-${i}-END\n`);
+  const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
+  assert.equal(r.status, 0); assert.ok(o.length < 10000, `length ${o.length}`);
+  assert.doesNotMatch(o, /\[truncated to output cap\]/);
+  for (let i = 0; i < 12; i++) {
+    const shown = o.includes(`RULE-${i}-START`), listed = o.includes(join(bank, 'rules', 'p9', `r${String(i).padStart(2, '0')}.md`));
+    assert.ok(shown !== listed, `rule ${i}: shown ${shown}, listed ${listed}`);
+    if (shown) assert.ok(o.includes(`RULE-${i}-END`), `rule ${i} cut mid-rule`);
+  }
 });
 
 test('a rule with an empty body prints no blank block', () => {
