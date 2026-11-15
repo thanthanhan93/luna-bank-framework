@@ -6,7 +6,7 @@ import { join, basename } from 'node:path';
 import { BANK, ROOT } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
-import { readJson } from '../infra/util.mjs';
+import { tryJson } from '../infra/util.mjs';
 import { appendRows, readHistory, isoWeek, lastSnapshotAt, HISTORY_REL } from '../entity/audit-history.mjs';
 import { auditDir, curateDir, ensureCache } from '../entity/cache.mjs';
 import { RUN_RE, unitsFile } from '../entity/run.mjs';
@@ -17,7 +17,6 @@ import { mergedPrs } from '../infra/gh.mjs';
 
 const RUN_FILES = ['status.json', basename(unitsFile('')), 'drafts.json', 'apply.json', 'committed.txt', 'roles.jsonl'];
 
-const tryJson = f => { try { return readJson(f); } catch { return null; } };
 // Run id stamp is UTC (run.mjs runStamp): yyyymmdd-hhmmss.
 const runStart = run => { const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(run); return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null; };
 const sum = xs => xs.reduce((a, b) => a + b, 0);
@@ -108,10 +107,10 @@ export async function snapshot(bank = BANK, now = Date.now()) {
     const measures = measureRows(ctx);
     const rows = [...curateRunRows(bank, now), ...guardRows(bank, now), ...context, ...measures.rows];
     const written = appendRows(bank, rows, new Date(now));
-    written.push(...appendRows(bank, [{ kind: 'snapshot' }], new Date(now)));
+    written.push(...appendRows(bank, [{ kind: 'snapshot', ...(measures.failed.length && { partial: true }) }], new Date(now)));
     const counts = {};
     for (const r of written) counts[r.kind] = (counts[r.kind] || 0) + 1;
-    return { counts, failed: measures.failed };
+    return { counts, failed: measures.failed.map(f => `${f.id}: ${f.error}`) };
   } finally { releaseLock(dir, token); }
 }
 

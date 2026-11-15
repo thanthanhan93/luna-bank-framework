@@ -180,7 +180,44 @@ test('audit snapshot: gh failing skips only the PR measures; the others and the 
   const r = snap(b);
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stderr, /measure skipped: hq-no-rework-share-proxy: gh pr list failed/);
-  assert.ok(!rows(b, 'measure').some(x => /^(hq-|fix-prs|curate-fix-prs|pr-open)/.test(x.id)), 'no PR measure row');
+  assert.ok(!rows(b, 'measure').some(x => /^(hq-|fix-prs|curate-fix-prs|pr-open)/.test(x.id) && !x.error), 'no PR measure value row');
   assert.ok(measure(b, 'curate-failed-run-share'), 'non-PR measures still written');
   assert.equal(rows(b, 'snapshot').length, 1);
+});
+
+test('audit snapshot: a skipped measure leaves an error row and a partial marker; --due retries, and a later real value lands', async () => {
+  const { b, gh } = measureBank();
+  assert.equal(snap(b).status, 0);
+  const err = measure(b, 'hq-no-rework-share-proxy');
+  assert.equal(err.value, null);
+  assert.match(err.error, /gh pr list failed/);
+  assert.match(err.key, /\|error$/);
+  assert.equal(rows(b, 'snapshot')[0].partial, true);
+  assert.match(snap(b, '--due').stdout, /audit snapshot: /, 'partial marker: due again');
+  assert.doesNotMatch(snap(b, '--due').stdout, /not due/);
+  process.env.FAKE_GH_OUT = gh;
+  try {
+    assert.equal(snap(b, '--due').status, 0);
+    assert.ok(readHistory(b).some(r => r.kind === 'measure' && r.id === 'hq-no-rework-share-proxy' && r.value !== null), 'real value written after the error row');
+    assert.ok(rows(b, 'snapshot').some(r => !r.partial));
+    assert.match(snap(b, '--due').stdout, /not due/);
+  } finally { delete process.env.FAKE_GH_OUT; }
+});
+
+test('audit snapshot: a guard with sessions but no fires gets a 0 row, not a missing one', async () => {
+  const b = mkbank();
+  put(b, 'guards/global/quiet/GUARD.md', '---\nevent: UserPromptSubmit\n---\nb\n');
+  await putSignals(b, 'p', [{ guard: 'other', kind: 'run' }], { sid: 'abcdef12' });
+  assert.equal(snap(b).status, 0);
+  assert.equal(measure(b, 'guard-block-fires-per-session.quiet.claude-code').value, 0);
+});
+
+test('audit snapshot --due --bg: a due bank starts a detached child that writes rows', async () => {
+  const b = mkBank();
+  put(b, `${runDir(b)}/apply.json`, { applied: [] });
+  const r = snap(b, '--due', '--bg');
+  assert.equal(r.status, 0, r.stderr);
+  for (let i = 0; i < 100 && !rows(b, 'snapshot').length; i++) await new Promise(res => setTimeout(res, 100));
+  assert.equal(rows(b, 'snapshot').length, 1);
+  assert.ok(rows(b, 'curate-run').length >= 1);
 });

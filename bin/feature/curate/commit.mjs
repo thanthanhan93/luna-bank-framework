@@ -15,6 +15,8 @@ import { today } from '../../infra/time.mjs';
 // Rule and skill decision body lines from apply.json
 // (pinned shape {applied: [{target, kind: 'rule'|'skill'|'note', status: 'new'|'updated'}], declined: [{target, reason}], vetoed: [{target, status}]});
 // absent file or sections -> no lines, no error.
+export const CURATE_COMMIT_PREFIX = 'curate: ';
+
 export function applyLines(ap) {
   if (!ap || typeof ap !== 'object' || Array.isArray(ap)) return [];
   const applied = Array.isArray(ap.applied) ? ap.applied : [];
@@ -131,7 +133,7 @@ export async function commit(R, ctx) {
   const nk = shown.filter(r => WRITES.includes(r.status)).length;
   const approvedCount = layer => dec.filter(d => d.outcome === 'approved' && layerOf(d.path, p) === layer).length;
   const ruleCount = approvedCount(LAYER.rule), skillCount = approvedCount(LAYER.skill);
-  const head = `curate: ${p}: ${nk} knowledge, ${ruleCount} rules, ${skillCount > 0 ? `${skillCount} skills, ` : ''}${toArchive.length} logs`;
+  const head = `${CURATE_COMMIT_PREFIX}${p}: ${nk} knowledge, ${ruleCount} rules, ${skillCount > 0 ? `${skillCount} skills, ` : ''}${toArchive.length} logs`;
   const body = [
     head,
     '',

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DAY_MS } from '../infra/config.mjs';
 import { git } from '../infra/git.mjs';
 import { mds, dirs } from '../infra/fs.mjs';
-import { readJson } from '../infra/util.mjs';
+import { tryJson } from '../infra/util.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { WORK_DIR } from '../entity/layers.mjs';
 import { section, logDate } from '../entity/log.mjs';
@@ -15,7 +15,9 @@ import { isInvalid } from '../entity/note.mjs';
 import { curateDir } from '../entity/cache.mjs';
 import { RUN_RE } from '../entity/run.mjs';
 import { readRunEnds } from '../entity/run-state.mjs';
-import { readSignals } from '../entity/guard-signal.mjs';
+import { readSignals, signalStem } from '../entity/guard-signal.mjs';
+import { readGuards } from '../entity/guard.mjs';
+import { CURATE_COMMIT_PREFIX } from './curate/commit.mjs';
 import { applyLists, entryKind } from '../entity/curate-apply.mjs';
 
 const FIX_RE = /^fix(\(|:|!)/;
@@ -26,10 +28,9 @@ const ORCH_TREE = 'agent-skills/orchestration/orchestrate/';
 const share = (k, n) => (n ? k / n : null);
 const median = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 const month = iso => String(iso).slice(0, 7);
-const tryJson = f => { try { return readJson(f); } catch { return null; } };
 const isDocFile = p => p.startsWith('docs/') || p.includes('.test.');
 // Session id part of a signal file stem `<date>-<sid8>`: `ses_` is opencode, 8 hex is Claude Code (instruments.md, Every platform); pi ids also cut to 8 hex, hence `pi-split` missing.
-const platformOf = stem => (stem.slice(11).startsWith('ses') ? 'opencode' : 'claude-code');
+const platformOf = stem => (signalStem(stem).sid.startsWith('ses') ? 'opencode' : 'claude-code');
 
 // Logs (real logs, not stubs) of every project, live and archived: [{ file, date, text }].
 function bankLogs(bank) {
@@ -57,6 +58,7 @@ function followed({ bank }) {
     fires.set(r.guard, g);
     g[r.effect].set(pf, (g[r.effect].get(pf) || 0) + 1);
   }
+  for (const { id } of readGuards(bank)) if (!fires.has(id)) fires.set(id, { block: new Map(), inject: new Map() });
   const out = [];
   for (const [guard, g] of [...fires].sort()) for (const effect of ['block', 'inject']) for (const [pf, s] of [...sessions].sort()) {
     const k = g[effect].get(pf) || 0;
@@ -68,10 +70,10 @@ function followed({ bank }) {
 const correctsLines = ({ bank }) => perMonth(bankLogs(bank).map(l => ({ date: l.date, k: l.text.split('\n').filter(x => x.startsWith('- CORRECTS ')).length })), 'lines').map(r => ({ ...r, missing: ['harm', 'platform-split'] }));
 
 const mistakeLines = t => ['Failures', 'Lessons'].flatMap(h => section(t, h).split('\n')).filter(l => /^- /.test(l) && !/^- none\b/i.test(l.trim())).length;
-const recordedMistakes = ({ bank }) => perMonth(bankLogs(bank).map(l => ({ date: l.date, k: mistakeLines(l.text) })), 'mistakes').map(r => ({ ...r, missing: ['recurrence', 'platform-split'] }));
+const recordedMistakes = ({ bank }) => perMonth(bankLogs(bank).map(l => ({ date: l.date, k: mistakeLines(l.text) })), 'count').map(r => ({ ...r, missing: ['recurrence', 'platform-split'] }));
 
 function survives({ bank }) {
-  const log = git('log', '--grep=^curate: ', '--name-status', '--format=@%cI', { cwd: bank, long: true });
+  const log = git('log', `--grep=^${CURATE_COMMIT_PREFIX}`, '--name-status', '--format=@%cI', { cwd: bank, long: true });
   if (!log) throw new Error('no curate commits');
   const firstWrite = new Map();
   let at = null;
@@ -100,7 +102,7 @@ function curateFailed({ bank }) {
   return out;
 }
 
-const curateFixPrs = ({ prs }) => perMonth(prs(PR_FIELDS).map(p => ({ date: p.mergedAt, k: FIX_RE.test(p.title || '') && (p.files || []).some(f => f.path.startsWith('bin/feature/curate/')) ? 1 : 0 })), 'PRs');
+const curateFixPrs = ({ prs }) => perMonth(prs(PR_FIELDS).map(p => ({ date: p.mergedAt, k: FIX_RE.test(p.title || '') && (p.files || []).some(f => f.path.startsWith('bin/feature/curate/')) ? 1 : 0 })), 'count');
 
 const fixPerMerged = ({ prs }) => perMonth(prs(PR_FIELDS).map(p => ({ date: p.mergedAt, k: FIX_RE.test(p.title || '') ? 1 : 0 })), 'ratio').map(r => ({ ...r, value: share(r.value, r.n) }));
 
@@ -158,13 +160,14 @@ export const MEASURES = [
   { id: 'curate-accept-share', row: 'curate / Good drafts', run: acceptShare },
 ];
 
-// Measure rows for the history file, plus the ids whose script threw (they record nothing; the others still run).
+// Measure rows for the history file; a script that threw yields an error row (value null, `error`) and `failed` entry, the others still run.
 export function measureRows(ctx) {
   const rows = [], failed = [];
   for (const m of MEASURES) {
     let res;
-    try { res = m.run(ctx); } catch (e) { failed.push(`${m.id}: ${e.message}`); continue; }
+    try { res = m.run(ctx); } catch (e) { failed.push({ id: m.id, error: e.message }); continue; }
     for (const { id, suffix, value, n, unit, missing = [] } of res) rows.push({ kind: 'measure', id: id ?? (suffix ? `${m.id}.${suffix}` : m.id), row: m.row, value, n, unit, missing });
   }
+  for (const { id, error } of failed) rows.push({ kind: 'measure', id, error, value: null, n: 0, unit: 'count', missing: [] });
   return { rows, failed };
 }

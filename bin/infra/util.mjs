@@ -6,6 +6,7 @@ export const one = s => String(s).replace(/\s+/g, ' ').trim();
 // A source naming a url is not external evidence (bank rule/skill sources are user quotes, file:line or commits).
 export const isUrlSource = s => /^(\w+:\/\/|www\.)/i.test(String(s).trim());
 export const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
+export const tryJson = f => { try { return readJson(f); } catch { return null; } };
 // Atomic: temp file in the same dir, then rename, so a concurrent reader sees the old or the new file, never a partial one.
 export const writeJson = (f, o) => {
   mkdirSync(join(f, '..'), { recursive: true });
