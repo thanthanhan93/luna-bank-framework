@@ -258,6 +258,7 @@ Failures shared by every step:
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
 | hook JSON | not JSON; no tokens and no transcript or session | returns, no output | `context-check.mjs:31,44` | no warning this turn |
+| transcript | file absent (turn 1 of a new Claude session: the file is written after `UserPromptSubmit`) | returns, no output | `context-check.mjs:54` | no warning this turn |
 | transcript | unreadable | exception caught, stderr `bank: context-check:`, exit 0 | `bin/cmd/context-check.mjs:7` | no warning this turn |
 | reply (opencode, pi) | not JSON or empty | treated as no warning, the stored one is cleared | `oc:234-237`, `pi:194-196` | no warning this turn; the next turn end asks again |
 | opencode child | child session | not checked | `oc:234` | no warning |
