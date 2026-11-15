@@ -12,8 +12,12 @@ export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
 process.env.BANK_GIT_TIMEOUT_MS ??= '60000';
 // Same for the opencode adapter's bank() spawn (default 5s): node startup under CPU load must not time out the system prompt tests.
 process.env.BANK_ADAPTER_TIMEOUT_MS ??= '60000';
-// Same for guard check.mjs child runs (default 2s): node start under load must not read as a timeout.
+// Same for guard fixture runs (default 2s): node start under load must not read as a timeout.
 process.env.BANK_GUARD_CHECK_TIMEOUT_MS ??= '60000';
+// Runtime check.mjs runs get 75% of the dispatch deadline (default 4000ms), not the fixture timeout above: raise it too.
+process.env.BANK_GUARD_DISPATCH_TIMEOUT_MS ??= '60000';
+// Deadline for a test that must see a check.mjs timeout land before the dispatch deadline; the check gets 75% of it.
+export const GUARD_DEADLINE_MS = process.env.BANK_TEST_GUARD_DEADLINE_MS ?? '4000';
 // Teardown: every tmp() dir is removed after the importing test file's run; they used to pile up in tmpdir (100k+ dirs).
 const made = [];
 export const tmp = (prefix = 'bank-t-') => { const d = realpathSync(mkdtempSync(join(tmpdir(), prefix))); made.push(d); return d; };

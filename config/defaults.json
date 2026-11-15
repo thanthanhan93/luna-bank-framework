@@ -1,7 +1,8 @@
 {
  "context": {
   "warn_tokens": { "default": 185000, "env": "BANK_CTX_WARN_TOKENS" },
-  "turn_nudge_turns": { "default": 10, "env": "BANK_TURN_NUDGE_TURNS" }
+  "turn_nudge_turns": { "default": 10, "env": "BANK_TURN_NUDGE_TURNS" },
+  "curate_stuck_turns": { "default": 5, "env": "BANK_CURATE_STUCK_TURNS" }
  },
  "timeouts": {
   "git_ms": { "default": 2000, "env": "BANK_GIT_TIMEOUT_MS" },
