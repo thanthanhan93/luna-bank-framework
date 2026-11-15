@@ -111,10 +111,10 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   if (!existsSync(BANK)) return 0; // no bank: nothing to curate, never create one
   if (o.project === true) { console.error('bank: curate-bg: --project: missing value'); return 2; }
   const cacheDir = curateDir(BANK);
-  if (o.off === true || o.on === true) {
-    const f = join(cacheDir, BG_OFF_FILE);
-    if (o.off === true) { mkdirSync(cacheDir, { recursive: true }); writeJson(f, { at: Date.now() }); } else rmSync(f, { force: true });
-    console.log(`bank: curate-bg: background curate ${o.off === true ? 'off' : 'on'}`);
+  if ('off' in o || 'on' in o) {
+    const f = join(cacheDir, BG_OFF_FILE), off = 'off' in o;
+    if (off) { mkdirSync(cacheDir, { recursive: true }); writeJson(f, { at: Date.now() }); } else { rmSync(f, { force: true }); rmSync(join(cacheDir, BG_SKIP_FILE), { force: true }); }
+    console.log(`bank: curate-bg: background curate ${off ? 'off' : 'on'}`);
     return 0;
   }
   // The detached child runs with BANK_BG=1; it runs the driver only when it proves it owns the lock (token from the gating parent).

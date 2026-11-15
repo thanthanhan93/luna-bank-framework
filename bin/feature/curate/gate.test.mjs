@@ -290,7 +290,8 @@ test('curate-bg --off refuses every gate with off and takes no lock; --on restor
   assert.equal(lockToken(c), null);
   const spawnImpl = () => { throw new Error('spawned while off'); };
   assert.equal(await curateBg(['--quiet'], { spawnImpl }), 0);
-  assert.equal(await curateBg(['--on']), 0);
+  assert.equal(await curateBg(['--on', 'x']), 0);
+  assert.equal(existsSync(join(c, 'bg-skip.json')), false);
   assert.deepEqual(await run('g11', c), { ok: true, project: 'g11' });
   releaseLock(c, lockToken(c));
 });

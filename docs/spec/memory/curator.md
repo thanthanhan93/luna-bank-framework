@@ -88,26 +88,26 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 
 ### 1. Background start
 
-- **Run by**: `bank curate-bg --quiet` at session start (Claude Code `SessionStart` in `hooks/hooks.json`, pi `session_start` in `adapters/pi/bank.ts`, opencode once per main session in `adapters/opencode/bank.js`), or by hand with `[--project p]` (`curate/bg.mjs:100-140`).
+- **Run by**: `bank curate-bg --quiet` at session start (Claude Code `SessionStart` in `hooks/hooks.json`, pi `session_start` in `adapters/pi/bank.ts`, opencode once per main session in `adapters/opencode/bank.js`), or by hand with `[--project p]` (`curate/bg.mjs:109-155`).
   No session-end trigger exists.
 - **Input**: PATH, `NINEROUTER_KEY`, `NINEROUTER_URL`, run states, `runs.jsonl`, `work/*/log/`.
-- **Accepts**: the gate passes every check in this order (`gate()`, `bg.mjs:39-55`): background curate not switched off (no `.cache/curate/bg-off`; `bank curate-bg --off` writes it, `--on` removes it); `claude` on PATH; key and URL set; no running run of any project; no breaker; no ready run of any project; a project qualifies; the router answers any HTTP response within 2 s; the lock is free.
+- **Accepts**: the gate passes every check in this order (`gate()`, `bg.mjs:42-58`): background curate not switched off (no `.cache/curate/bg-off`; `bank curate-bg --off` writes it, `--on` removes it); `claude` on PATH; key and URL set; no running run of any project; no breaker; no ready run of any project; a project qualifies; the router answers any HTTP response within 2 s; the lock is free.
   A project qualifies with at least 5 settled logs (`CURATE_AT`) and no cooldown; the one whose oldest settled log is oldest wins, ties by name; `--project` is the only candidate (`bg.mjs:24-36`).
-  Then the lock is held, old runs are pruned, a passing gate deletes `bg-skip.json`, and a detached child runs the driver (step 3) with stderr to `.cache/curate/bg.log` (`bg.mjs:124-133`).
-  The child chains: after a run that ends `ready` it gates again and runs the next pick; it stops when the gate refuses, a run fails or ends without a new ready run, or `--project` was given (`bg.mjs:63-72`).
+  Then the lock is held, old runs are pruned, a passing gate deletes `bg-skip.json`, and a detached child runs the driver (step 3) with stderr to `.cache/curate/bg.log` (`bg.mjs:138-148`).
+  The child chains: after a run that ends `ready` it gates again and runs the next pick; it stops when the gate refuses, a run fails or ends without a new ready run, or `--project` was given (`bg.mjs:72-81`).
   In practice the chain stops after the first `ready` run.
 - **Rejects and failures**:
 
 | Case | Check owner | What happens | State left and resume | Citation |
 |---|---|---|---|---|
-| no bank dir; called inside a background child | `curateBg` | exit 0, nothing | none | `bg.mjs:102,113` |
-| `--project` without value | `curateBg` | exit 2 | none | `bg.mjs:103` |
-| refusal `off`, `no-claude`, `no-key`, `no-router`, `breaker` | `gate()` | writes `bg-skip.json` `{project, reason, at}`; a write error removes the earlier file; `--quiet` exit 0, else exit 1 with the reason | `context works` shows `bg curate skipped: <reason>` for 24 h when no ready or failed notice applies; breaker clears when a run ends other than infra-failed | `bg.mjs:15,57-60,117-123`, `bin/feature/context.mjs:64,69-80` |
-| refusal `running`, `cooldown`, `below-threshold`, `locked` | `gate()` | deletes `bg-skip.json`; `--quiet` exit 0, else exit 1 | next session start gates again | `bg.mjs:117-122` |
-| refusal `unreviewed` (with count) | `gate()` | deletes `bg-skip.json`; `--quiet` exit 0, else exit 1 | background curate of every project pauses until the ready run is committed | `bg.mjs:45-46,119` |
-| refusal inside the chain | `runChain` | as above for the reason; exit 0 | as above | `bg.mjs:68-69` |
-| child spawn error | `curateBg` | lock released; `--quiet` exit 0, else exit 1 | none | `bg.mjs:130-137` |
-| child without the current lock token | `curateBg --bg-run` | exit 0, no run | none | `bg.mjs:109` |
+| no bank dir; called inside a background child | `curateBg` | exit 0, nothing | none | `bg.mjs:111,128` |
+| `--project` without value | `curateBg` | exit 2 | none | `bg.mjs:112` |
+| refusal `off`, `no-claude`, `no-key`, `no-router`, `breaker` | `gate()` | writes `bg-skip.json` `{project, reason, at}`; a write error removes the earlier file; `--quiet` exit 0, else exit 1 with the reason | `context works` shows `bg curate skipped: <reason>` for 24 h when no ready or failed notice applies; breaker clears when a run ends other than infra-failed | `bg.mjs:15,63-69,114-120,130-136`, `bin/feature/context.mjs:64,69-80` |
+| refusal `running`, `cooldown`, `below-threshold`, `locked` | `gate()` | deletes `bg-skip.json`; `--quiet` exit 0, else exit 1 | next session start gates again | `bg.mjs:130-136` |
+| refusal `unreviewed` (with count) | `gate()` | deletes `bg-skip.json`; `--quiet` exit 0, else exit 1 | background curate of every project pauses until the ready run is committed | `bg.mjs:50,133` |
+| refusal inside the chain | `runChain` | as above for the reason; exit 0 | as above | `bg.mjs:77-78` |
+| child spawn error | `curateBg` | lock released; `--quiet` exit 0, else exit 1 | none | `bg.mjs:149-153` |
+| child without the current lock token | `curateBg --bg-run` | exit 0, no run | none | `bg.mjs:122-124` |
 
 - **Not checked**: the router ping proves reachability only; model and key are checked by preflight (step 3).
 
