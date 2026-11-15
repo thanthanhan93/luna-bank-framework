@@ -5,7 +5,7 @@
 - Dry self-check (no claude calls, must pass): `node eval/run.mjs --dry`
 - Real run: `node eval/run.mjs [--only id,id] [--model sonnet] [--jobs 4] [--rules-pad N]` (`--rules-pad` writes `rules/<project>/zz-pad-*.md` until the project has N plain-rule lines; above ~10000 chars the Claude Code hook output is cut by `cap()`, pads sort last as `zz-pad-*`)
 - Each question gets a temp fixture bank, a git repo named after the project, and an isolated `CLAUDE_CONFIG_DIR` with a SessionStart hook (`bank.mjs context protocol|rules|works|index`) and `rules/bank` symlinked to the fixture's `rules/global`.
-- Output: table, per-group totals, JSON in `eval/results/` (gitignored).
+- Output: table, per-group totals, JSON in `eval/results/` (gitignored). Each live result record also carries the `claude -p` result fields `duration_ms`, `duration_api_ms`, `num_turns`, `total_cost_usd` and `usage` (`input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`), from `resultStats()` in `eval/stats.mjs`; a run with no result event carries none, and the judge call is not counted.
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
 - Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (worked example `eval/curate-pilot/`).
 - Curate extractor, writer and drafter roles on fixture cases (13 cases): `eval/curate-roles/` (README there).
