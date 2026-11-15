@@ -15,6 +15,7 @@ import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
 import { DATE_RE, today } from '../infra/time.mjs';
 import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
+import { items, doneItems } from '../entity/backlog.mjs';
 import { rulesOf } from '../entity/rule.mjs';
 import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
 import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
@@ -178,6 +179,7 @@ export function checkData(allScopes = false) {
       const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
       warn.push(...lintLog(pl.body || '', `work/${p}/log/${f}`));
     }
+    warn.push(...workDocsWarns(p));
     for (const f of strays(join(BANK, 'work', p, 'log'))) {
       warn.push(`warn: work/${p}/log/archive/${f}: stray in-flight archive file; rerun curate commit or remove`);
     }
@@ -230,6 +232,18 @@ export function checkData(allScopes = false) {
   warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
   return { bad, warn, sizes, shared };
+}
+// work/<p>/docs/ holds item folders (<backlog id>/, open or done) and session folders (<YYYY-MM-DD>-<slug>/); anything else warns.
+const isSessionDir = d => DATE_RE.test(d.slice(0, 10)) && /^-[a-z0-9-]+$/.test(d.slice(10));
+function workDocsWarns(p) {
+  const root = join(BANK, 'work', p, 'docs');
+  if (!existsSync(root)) return [];
+  const ids = new Set([...items(p), ...doneItems(p, Infinity)].map(x => x.id));
+  const dn = dirs(root);
+  return [
+    ...readdirSync(root).filter(f => !dn.includes(f)).sort().map(f => `warn: work/${p}/docs/${f}: loose file; move it into an item or session folder`),
+    ...dn.filter(d => !ids.has(d) && !isSessionDir(d)).sort().map(d => `warn: work/${p}/docs/${d}/: folder names no backlog item or session`),
+  ];
 }
 // One issue per line, flush left so `^warn:` greps match; a "\n" inside a message starts its hint, indented below.
 const issueLines = l => { const [head, ...rest] = l.split('\n'); return [head, ...rest.map(h => `  ${h}`)]; };

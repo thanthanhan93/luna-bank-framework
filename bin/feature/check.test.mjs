@@ -1000,3 +1000,22 @@ test('formatCheck: WARN lines group by message prefix, each keeps its flush-left
   assert.doesNotMatch(out, /\[Settings\]/);
   assert.equal(out.match(/^warn: /gm).length, 5, 'every warn stays a flush-left line');
 });
+
+test('check: work docs layout warns on loose files and unknown folders', () => {
+  const bank = tmp();
+  put(bank, 'work/p/backlog/foo.md', '# foo\n');
+  put(bank, 'work/p/backlog/done/bar-2026-11-01.md', '# bar\nDone: x\n');
+  put(bank, 'work/p/docs/foo/a-plan.md', 'x\n');
+  put(bank, 'work/p/docs/bar/b-report.md', 'x\n');
+  put(bank, 'work/p/docs/2026-11-01-some-session/c.py', 'x\n');
+  put(bank, 'work/p/docs/loose-plan.md', 'x\n');
+  put(bank, 'work/p/docs/misc/d.md', 'x\n');
+  put(bank, 'work/q/backlog/baz.md', '# baz\n'); // project without a docs folder: no warn, no crash
+  const r = run(bank, tmp(), 'check');
+  const warns = r.stdout.split('\n').filter(l => /^warn: work\/\w+\/docs\//.test(l));
+  assert.deepEqual(warns, [
+    'warn: work/p/docs/loose-plan.md: loose file; move it into an item or session folder',
+    'warn: work/p/docs/misc/: folder names no backlog item or session',
+  ]);
+  assert.equal(r.status, 0);
+});
