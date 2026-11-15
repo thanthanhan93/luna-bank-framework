@@ -18,6 +18,7 @@ export const COMMANDS = [
   },
   { name: 'check', help: ['check'], load: () => import('./cmd/check.mjs') },
   { name: 'backlog', help: ['backlog list|add --kind <kind> [--parent <id>]|claim|release|rename|drop|done|sync [--bg] [--project p]'], load: () => import('./cmd/backlog.mjs') },
+  { name: 'run', help: ['run start [--kind <kind>] [--steps "<a,b,c>"] | run event <stop|decision> --reason "<why>" | run end --verified-head <sha> (orchestrate run record)'], load: () => import('./cmd/run.mjs') },
   { name: 'recent', help: ['recent [--days N | --file <path>]'], load: () => import('./cmd/recent.mjs') },
   {
     name: 'curate',

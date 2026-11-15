@@ -2,6 +2,7 @@
 import { readFileSync, readdirSync, existsSync, statSync, openSync, readSync, closeSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
+import { cfg } from '../infra/config.mjs';
 
 const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { return ''; } };
 const jsonl = f => load2(f).split('\n').flatMap((l, i) => { try { return [{ ...JSON.parse(l), _l: i + 1 }]; } catch { return []; } });
@@ -83,6 +84,17 @@ function chunkLines(f, from, size) {
     const n = readSync(fd, buf, 0, buf.length, start);
     return buf.toString('utf8', 0, n).split('\n').flatMap(l => { try { const o = JSON.parse(l); return o && typeof o === 'object' ? [o] : []; } catch { return []; } });
   } catch { return []; } finally { if (fd !== undefined) try { closeSync(fd); } catch { /* ignore */ } }
+}
+
+// { requested, model } of session sid from its transcript: the first user record's timestamp and the first assistant model; '' when unknown. Reads the whole file (attachment records can fill the first 64 KB). Never throws.
+export function sessionFacts(sid, root = join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects')) {
+  const none = { requested: '', model: '' };
+  if (!sid || /[\\/]/.test(sid)) return none;
+  let dirs; try { dirs = readdirSync(root); } catch { return none; }
+  const p = dirs.map(d => join(root, d, `${sid}.jsonl`)).find(existsSync);
+  if (!p) return none;
+  const head = jsonl(p);
+  return { requested: head.find(o => o.type === 'user' && typeof o.timestamp === 'string')?.timestamp || '', model: head.find(o => typeof o.message?.model === 'string')?.message.model || '' };
 }
 
 // Recent top-level transcripts under root (subagents/ skipped), newest first. Reads only the first and last 64 KB of each file; lastRecordTs = ms of the last line

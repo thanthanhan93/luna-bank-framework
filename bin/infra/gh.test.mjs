@@ -54,13 +54,13 @@ test('ghMs: default 5000, env wins, fraction and negative fall back', async () =
   }
 });
 
-const OK = '[{"number":7,"state":"MERGED","baseRefName":"main","mergedAt":"2026-11-07T10:00:00Z"}]';
+const OK = '[{"number":7,"state":"MERGED","baseRefName":"main","mergedAt":"2026-11-07T10:00:00Z","headRefOid":"h7"}]';
 
 test('prsByHead: parses the json, passes branch, runs in cwd', () => {
   const f = fake();
   const res = call('prsByHead', [f.cwd, 'feat-x'], { path: `${f.bin}:${BASE_PATH}`, env: { GH_LOG: f.log, GH_OUT: OK, GH_RC: '0' } });
-  assert.deepEqual(res, { ok: true, prs: [{ number: 7, state: 'MERGED', baseRefName: 'main', mergedAt: '2026-11-07T10:00:00Z' }] });
-  assert.equal(readFileSync(f.log, 'utf8').trim(), `${realpathSync(f.cwd)} pr list --head feat-x --state all --json number,state,baseRefName,mergedAt`);
+  assert.deepEqual(res, { ok: true, prs: [{ number: 7, state: 'MERGED', baseRefName: 'main', mergedAt: '2026-11-07T10:00:00Z', headRefOid: 'h7' }] });
+  assert.equal(readFileSync(f.log, 'utf8').trim(), `${realpathSync(f.cwd)} pr list --head feat-x --state all --json number,state,baseRefName,mergedAt,headRefOid`);
 });
 
 test('prsByHead: nonzero exit, invalid json, non-array json and timeout give ok:false with no prs', () => {

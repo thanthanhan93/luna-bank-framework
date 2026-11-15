@@ -197,3 +197,14 @@ test('sync: an unwritable cache is reported as "cache:" on stderr while moved li
   assert.match(r.stderr, /^bank: backlog sync: cache: /m);
   assert.deepEqual(JSON.parse(r.stdout).lines, ['moved a: PR 7 merged 2026-11-05, 1 open Todo lines left']);
 });
+
+test('sync: a merged PR settles its run records: accepted when the merged head is the delivered head', () => {
+  const s = setup();
+  const rec = (run, head, pr = 7) => ({ run, item: 'a', branch: 'feat-s', head, pr, accepted: null, events: [], steps: [] });
+  put(s.bank, 'work/p/runs/r1.json', JSON.stringify(rec('r1', 'h1')));
+  put(s.bank, 'work/p/runs/r2.json', JSON.stringify(rec('r2', 'h0')));
+  put(s.bank, 'work/p/runs/r3.json', JSON.stringify(rec('r3', 'h1', 8)));
+  sync(s, { GH_PR: JSON.stringify([{ ...pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z'), headRefOid: 'h1' }]) });
+  const acc = id => JSON.parse(readFileSync(join(s.bank, 'work/p/runs', `${id}.json`), 'utf8')).accepted;
+  assert.deepEqual([acc('r1'), acc('r2'), acc('r3')], [true, false, null]);
+});

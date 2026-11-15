@@ -57,7 +57,7 @@ test('git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; 
     return r.stdout;
   };
   const out = push(pr('MERGED'), wt);
-  assert.match(readFileSync(argsLog, 'utf8'), /^pr list --head feat --state all --json number,state,baseRefName,mergedAt$/m);
+  assert.match(readFileSync(argsLog, 'utf8'), /^pr list --head feat --state all --json number,state,baseRefName,mergedAt,headRefOid$/m);
   const o = JSON.parse(out);
   assert.equal(o.hookSpecificOutput.hookEventName, 'PreToolUse');
   assert.equal(o.hookSpecificOutput.permissionDecision, 'deny');

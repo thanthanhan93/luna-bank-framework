@@ -516,10 +516,10 @@ const registeredCommands = () => new Set(
 const adapterCommands = (text, registered) => {
   const out = new Set();
   if (!text) return out;
-  const re = /(?:bank\s*\([^)]*?,\s*|\[[^\]]*?,\s*)['"]([a-z][a-z0-9-]*)['"](?:\s*,\s*['"]([a-z][a-z0-9-]*)['"])?/g;
+  const re = /(bank\s*\([^)]*?,\s*|\[[^\]]*?,\s*)['"]([a-z][a-z0-9-]*)['"](?:\s*,\s*['"]([a-z][a-z0-9-]*)['"])?/g;
   for (const m of text.matchAll(re)) {
-    const [, cmd, sub] = m;
-    if (!registered.has(cmd)) continue;
+    const [, pre, cmd, sub] = m;
+    if (!registered.has(cmd) || /['"][\w-]+['"]\s*,\s*$/.test(pre)) continue; // after a quoted word it is an argument (`'guard', 'run'`), not a command
     if ((cmd === 'backlog' || cmd === 'context' || cmd === 'guard') && sub) out.add(`${cmd} ${sub}`);
     else if (cmd !== 'context') out.add(cmd);
   }

@@ -14,9 +14,9 @@ const ghJson = (cwd, args) => {
 export const prsByHead = (cwd, branch) => {
   const fail = { ok: false, prs: [] };
   if (typeof branch !== 'string' || !branch || branch.startsWith('-')) return fail; // gh would read it as a flag
-  const j = ghJson(cwd, ['pr', 'list', '--head', branch, '--state', 'all', '--json', 'number,state,baseRefName,mergedAt']);
+  const j = ghJson(cwd, ['pr', 'list', '--head', branch, '--state', 'all', '--json', 'number,state,baseRefName,mergedAt,headRefOid']);
   if (!Array.isArray(j)) return fail;
-  return { ok: true, prs: j.map(({ number, state, baseRefName, mergedAt }) => ({ number, state, baseRefName, mergedAt })) };
+  return { ok: true, prs: j.map(({ number, state, baseRefName, mergedAt, headRefOid }) => ({ number, state, baseRefName, mergedAt, headRefOid })) };
 };
 
 export const defaultBranch = (cwd) => {
