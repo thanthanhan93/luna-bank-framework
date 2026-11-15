@@ -133,10 +133,10 @@ export function recordDecisions(incoming, bank = BANK) {
 // Read-merge-write runs under one lock per bank, so two curate processes (apply, commit) both keep their decisions; a writer that cannot get the lock in time throws rather than drop its decisions.
 function withLedgerLock(bank, fn) {
   ensureCache(bank);
-  const dir = join(cacheRoot(bank), 'ledger'), stale = cfg('timeouts.ledger_lock_stale_ms'), until = Date.now() + cfg('timeouts.ledger_lock_wait_ms');
+  const dir = join(cacheRoot(bank), 'ledger'), stale = cfg('timeouts.ledger_lock_stale_ms'), poll = cfg('timeouts.ledger_lock_poll_ms'), until = Date.now() + cfg('timeouts.ledger_lock_wait_ms');
   while (!takeLock(dir, Date.now(), process.pid, stale)) {
     if (Date.now() > until) throw new Error(`${LEDGER_REL}: lock held by another writer (${join(dir, 'bg.lock')})`);
-    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, poll);
   }
   const token = lockToken(dir);
   try { return fn(); } finally { releaseLock(dir, token); }

@@ -18,6 +18,7 @@
   "sweep_lock_stale_ms": { "default": 600000, "env": "BANK_SWEEP_LOCK_STALE_MS" },
   "ledger_lock_wait_ms": { "default": 10000, "env": "BANK_LEDGER_LOCK_WAIT_MS" },
   "ledger_lock_stale_ms": { "default": 60000, "env": "BANK_LEDGER_LOCK_STALE_MS" },
+  "ledger_lock_poll_ms": { "default": 20, "env": "BANK_LEDGER_LOCK_POLL_MS" },
   "sqlite_busy_ms": { "default": 5000, "env": "BANK_SQLITE_BUSY_MS" },
   "curate_start_ms": { "default": 30000, "env": "BANK_CURATE_START_MS" },
   "curate_poll_ms": { "default": 5000, "env": "BANK_CURATE_POLL_MS" },

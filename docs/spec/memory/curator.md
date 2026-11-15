@@ -384,7 +384,7 @@ Each step command (`prep`, `validate`, `grep`, `inputs`, `repair`, `verify`, `ap
 - `apply` and `commit` refuse a run that is not ready or whose `status.json` is unreadable; a manual prep with no `status.json` stays allowed.
 - A curate option given twice exits 2 naming it (no last-wins).
 - A lock is released only by the process holding its owner token (`releaseLock(dir, token)`).
-- The decision ledger is written to a temp file in `.cache` and renamed, so a reader or a crash sees a whole old or new file; the read-merge-write runs under a per-bank lock (`.cache/ledger/bg.lock`, `bin/infra/lock.mjs`), so two concurrent writers both keep their decisions; a writer that waits past `timeouts.ledger_lock_wait_ms` throws, and a lock older than `timeouts.ledger_lock_stale_ms` (crashed writer) is reclaimed.
+- The decision ledger is written to a temp file in `.cache` and renamed, so a reader or a crash sees a whole old or new file; the read-merge-write runs under a per-bank lock (`.cache/ledger/bg.lock`, `bin/infra/lock.mjs`), so two concurrent writers both keep their decisions; a waiting writer retries every `timeouts.ledger_lock_poll_ms`, and one that waits past `timeouts.ledger_lock_wait_ms` throws, and a lock older than `timeouts.ledger_lock_stale_ms` (crashed writer) is reclaimed.
 
 ## Invariants
 
