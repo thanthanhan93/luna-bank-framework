@@ -145,7 +145,7 @@ test('apply --show: MANIFEST line carries skipped-before', () => {
   assert.match(r.stdout, /p\/note-one  updated  claims=.*  adds note one  skipped-before=2026-10-01 thin: one-off/);
 });
 
-test('apply --show: no manifest block when writer/manifest.json absent', () => {
+test('apply --show: no manifest block when write/manifest.json absent', () => {
   const { b, id, d } = flow();
   const target = 'rules/p/my-rule.md';
   wDrafts(d, [{ target, summary: 'adds my rule', quote: 'quote from session' }]);

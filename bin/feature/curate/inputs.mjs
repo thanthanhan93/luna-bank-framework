@@ -4,7 +4,7 @@
 // decisions-rule.txt / decisions-note.txt / decisions-skill.txt = bounded slices of the curate decision ledger
 // (curate/decisions.jsonl via readLedger, one file per layer via sliceFor; header-only when empty).
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, dirname } from 'node:path';
 import { indexItems } from '../../entity/note.mjs';
 import { rulesOf } from '../../entity/rule.mjs';
 import { BANK } from '../../infra/roots.mjs';
@@ -19,7 +19,7 @@ const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
 export function curateInputs(R, _ctx, opts = {}) {
   const F = runFiles(R.dir);
-  mkdirSync(join(F.dir, 'inputs'), { recursive: true });
+  mkdirSync(dirname(F.index), { recursive: true });
   const led = readLedger(); // throws on a bad ledger line: the dispatcher prints and exits 1
   const rules = [];
   for (const scope of [...new Set(['global', R.project].filter(Boolean))])

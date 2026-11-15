@@ -59,12 +59,12 @@ function readManifest(R) {
   try {
     const parsed = readJson(mf);
     if (!Array.isArray(parsed)) {
-      console.error('bank: curate: writer/manifest.json malformed: not a JSON array');
+      console.error('bank: curate: write/manifest.json malformed: not a JSON array');
       return [];
     }
     return parsed;
   } catch (e) {
-    console.error(`bank: curate: writer/manifest.json malformed: ${e.message}`);
+    console.error(`bank: curate: write/manifest.json malformed: ${e.message}`);
     return [];
   }
 }
@@ -97,7 +97,7 @@ export function lessonGroups(R) {
   return m;
 }
 
-// Problem text when writer/manifest.json exists but is not a JSON array, else null (readReports itself reads such a file as []).
+// Problem text when write/manifest.json exists but is not a JSON array, else null (readReports itself reads such a file as []).
 export function manifestProblem(R) {
   const mf = runFiles(R.dir).manifest;
   if (!existsSync(mf)) return null;
@@ -108,7 +108,7 @@ export function manifestProblem(R) {
   }
 }
 
-// Writer manifest entries (each carries its `claims`); [] when writer/manifest.json is absent.
+// Writer manifest entries (each carries its `claims`); [] when write/manifest.json is absent.
 export function readReports(R) {
   return readManifest(R) ?? [];
 }

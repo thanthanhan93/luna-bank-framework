@@ -80,7 +80,7 @@ export function mergeDraftTargets(drafts) {
   return { drafts: out, merged };
 }
 
-// writer/manifest.json entries listing one claim id twice keep it once, first position; a mechanical fix: the same id twice names the same claim. A claim id shared by two entries stays for verify (which group owns it is a judgement). Returns the repeated ids as {entry, id} pairs, [] when nothing changes or the manifest is absent or malformed.
+// write/manifest.json entries listing one claim id twice keep it once, first position; a mechanical fix: the same id twice names the same claim. A claim id shared by two entries stays for verify (which group owns it is a judgement). Returns the repeated ids as {entry, id} pairs, [] when nothing changes or the manifest is absent or malformed.
 function dedupeManifestClaims(R) {
   const mf = F(R).manifest;
   if (!existsSync(mf) || manifestProblem(R)) return [];

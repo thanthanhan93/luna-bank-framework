@@ -927,19 +927,19 @@ test('readReports: reports malformed manifest.json on stderr and returns empty a
   putIn(runFiles(dir).manifest, '');
   const { res: rEmpty, err: errEmpty } = capture(() => readReports({ dir }));
   assert.deepEqual(rEmpty, []);
-  assert.match(errEmpty, /^bank: curate: writer\/manifest\.json malformed: /);
+  assert.match(errEmpty, /^bank: curate: write\/manifest\.json malformed: /);
 
   // 3. Truncated JSON
   putIn(runFiles(dir).manifest, '[{"target": "a"');
   const { res: rTrunc, err: errTrunc } = capture(() => readReports({ dir }));
   assert.deepEqual(rTrunc, []);
-  assert.match(errTrunc, /^bank: curate: writer\/manifest\.json malformed: /);
+  assert.match(errTrunc, /^bank: curate: write\/manifest\.json malformed: /);
 
   // 4. Valid {} object (not an array)
   putIn(runFiles(dir).manifest, '{}');
   const { res: rObj, err: errObj } = capture(() => readReports({ dir }));
   assert.deepEqual(rObj, []);
-  assert.equal(errObj, 'bank: curate: writer/manifest.json malformed: not a JSON array');
+  assert.equal(errObj, 'bank: curate: write/manifest.json malformed: not a JSON array');
 
   rmSync(dir, { recursive: true, force: true });
 });

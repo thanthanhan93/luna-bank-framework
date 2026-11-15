@@ -55,7 +55,7 @@ Auditing past runs: read the run's `apply/apply.json` and `draft/drafts.json`, n
    `DRAFTS 0`: run `bank curate apply --run <id> --yes none`, append `--veto-notes <scope>/<slug>,...` for notes the user vetoes, then continue to step 4.
    A declined skill draft needs the user's own reason like a rule draft; apply records it in `curate/decisions.jsonl`, and the next run's `inputs/decisions-skill.txt` carries it to the drafter.
 4. **Commit**: `bank curate commit --run <id>`.
-   Moves resolved source files (logs, stubs, noise stubs) to `log/archive/` per archive proof (unresolved files stay in `log/`), also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
+   Moves resolved source files (logs, stubs, noise stubs) to `log/archive/` per archive proof (unresolved files stay in `log/`), also records this run's drafter (rule and skill) and writer skips in `curate/decisions.jsonl`, runs `bank check` and prints failures as `warn:` lines without halting, writes `<run dir>/commit/body.txt`, calls `bank sync --msg` itself: one `curate:` commit of whole bank with summary and a `run: <id>` line, then push.
    Show the `bank check` output (`warn:` lines) to the user as a note after the commit; curate neither fixes nor acts on it, and budget warnings are the user's to trim.
    Sync failure: commit returns 1; show `bank sync: ...` line to user, do not retry.
    A `<sha> not pushed: ...` line (exit 0): the commit stands locally; tell the user it is not pushed and show the line.

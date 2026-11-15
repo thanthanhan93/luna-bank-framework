@@ -4,7 +4,7 @@ Reached from SKILL.md step 3 (report changes, approve rules and skills); read on
 
 ## Writer manifest
 
-The writer wrote one entry per fact group into `<run dir>/writer/manifest.json`; `bank curate apply --run <id> --show` prints it as the `MANIFEST` block and verify checks the schema. Entry: `{target, status: new|updated|skip, claims: [<claim id>], summary, reason?, note?, ungrepped?, skipped_before?}`:
+The writer wrote one entry per fact group into `<run dir>/write/manifest.json`; `bank curate apply --run <id> --show` prints it as the `MANIFEST` block and verify checks the schema. Entry: `{target, status: new|updated|skip, claims: [<claim id>], summary, reason?, note?, ungrepped?, skipped_before?}`:
 
 - `target`: `<scope>/<slug>`, the note is `knowledge/<target>.md`.
 - `status`: `new` (note created), `updated` (note edited) or `skip` (nothing written).
@@ -45,7 +45,7 @@ ___
 
 ## Rule drafts
 
-Rule and skill drafts share this flow; skill drafts differ only as listed under Skill drafts. Rendered from the `bank curate apply --run <id> --show` output and `<run dir>/drafts.json`; read nothing else for this.
+Rule and skill drafts share this flow; skill drafts differ only as listed under Skill drafts. Rendered from the `bank curate apply --run <id> --show` output and `<run dir>/draft/drafts.json`; read nothing else for this.
 
 - Input (`--show` output), in order: the `DRAFTS <n>` line (the draft count; `DRAFTS 0` means no drafts), the `MANIFEST` block (notes; staged in the run, written to the bank by apply unless vetoed; rendered in the Report block, not here), then optional `SKIPPED <n>` lines (`- <skip> <target>: <reason> (src: <log file or ->)` each followed by a `decline-hint: <hint>` line), then per draft: number, `NEW|EDIT|move`, target, for a skill draft a `description:` line, `quote:`, `src: <log file>`, optional `declined-before: <date> run=<run> src=<src> summary=<summary>`, raw `git diff --no-index`, and a trailing `decline-hint: <hint>`. `---` separates the blocks.
 - `decline-hint:` is display-only: the covering rule/protocol/skill path or near-skip rationale the drafter weighed. Use it to frame the ask, never as a decision.
