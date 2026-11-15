@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { lintLog, checkProtocolRefs, checkRoleSections, formatCheck } from './check.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { OUT_MAX } from '../infra/roots.mjs';
-import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv, SCRIPT } from '../testkit.mjs';
+import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv, SCRIPT, stub } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 
 // `check` now reads settings files under the home, so every `run` test needs an empty one.
@@ -695,6 +695,16 @@ test('check: missing dispatcher line is reported', () => {
   const bank = tmp();
   guard(bank, 'global', 'g1', gtext());
   sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, ABSENT);
+});
+
+test('check: a session that ran no tool call is not reported; one that ran tools still is', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext());
+  put(bank, 'work/p/log/2026-11-02-0900-stub-a.md', `---\nclosed: 2026-11-02T09:00:00.000Z\n---\n${stub('ses_e3e077985ffe', 1, 0)}`);
+  put(bank, 'work/p/log/2026-11-02-0901-stub-b.md', `---\nclosed: 2026-11-02T09:01:00.000Z\n---\n${stub('abcd1234-ffff', 1, 2)}`);
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
   assert.match(r.stdout, ABSENT);

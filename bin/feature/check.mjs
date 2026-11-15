@@ -94,8 +94,9 @@ export function dispatcherAbsence(bank, guards, projects) {
         ...names(join(bank, 'work', 'global', 'guards')),
       ];
       for (const f of mds(join(bank, 'work', p, 'log'))) {
-        const id = sessionOf(load2(join(bank, 'work', p, 'log', f)));
-        if (!id || logDate(f) < created || logDate(f) < kept) continue;
+        const text = load2(join(bank, 'work', p, 'log', f)), id = sessionOf(text);
+        // A stub that counted no tool call is skipped: such a session reaches no tool moment, and before the heartbeat only a targeted moment wrote a record, so its absence proves nothing.
+        if (!id || logDate(f) < created || logDate(f) < kept || /^tool uses:\s*0$/m.test(text)) continue;
         const sid8 = sidSafe(id).slice(0, 8);
         if (have.some(n => n.endsWith(`-${sid8}.jsonl`))) continue;
         missing++;
