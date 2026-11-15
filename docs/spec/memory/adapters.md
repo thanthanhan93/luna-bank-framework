@@ -393,7 +393,7 @@ CLI facts this spec relies on:
 | Standards | `rules/HOOK_STANDARDS.md` |
 | Map | `docs/map.md`; `docs/overview/04-adapter-parity.html`, `13-opencode-context-load.html`, `14-claude-context-load.html` |
 | Adapter tests | `adapters/opencode/bank.test.mjs`, `adapters/pi/bank.test.mjs`, fixtures in `adapters/*/fixtures/` recorded with `BANK_DUMP_EVENTS=<dir>` |
-| Config | `config/defaults.json`: `timeouts.adapter_ms`, `context.warn_tokens`, `context.turn_nudge_turns`, `timeouts.sweep_lock_stale_ms`, `windows.sweep_days`, `windows.sweep_cap_sessions`, `timeouts.opencode_ms`, `paths.memory_bank`, `paths.dump_events_dir`; shell-level `BANK_FRAMEWORK` (default `~/.config/luna-bank/framework`) |
+| Config | `config/defaults.json`: `timeouts.adapter_ms`, `context.warn_tokens`, `context.turn_nudge_turns`, `timeouts.sweep_lock_stale_ms`, `windows.sweep_days`, `windows.sweep_cap_sessions`, `timeouts.opencode_ms`, `paths.memory_bank`; shell-level `BANK_FRAMEWORK` (default `~/.config/luna-bank/framework`) |
 | Package pin | pi: `@earendil-works/pi-coding-agent` (the npm names `pi` and `@mariozechner/pi` are unrelated, ADR 0038) |
 | Live tests | opencode with `-m 9router/role-fast` only |
 
