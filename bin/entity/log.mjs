@@ -7,7 +7,7 @@ export const LOG_NAME_HEAD = String.raw`\d{4}-\d\d-\d\d-\d{4}-`; // regex source
 export const LOG_NAME_HEAD_RE = new RegExp('^' + LOG_NAME_HEAD); // true when a filename starts like a log
 export const logSlug = f => f.replace(LOG_NAME_HEAD_RE, '').replace(/\.md$/, '');
 export const archivedLog = f => f.replace(/^((?:.*\/)?work\/[^/]+\/log)\/([^/]+)$/, '$1/archive/$2'); // where curate moves a log path; unchanged when f is no log/<name>
-export const logOf =id => String(id).replace(/:\d+:\d+$/, '');
+export const logOf = id => String(id).replace(/:\d+:\d+$/, '');
 export const logDate = f => (f.match(/^\d{4}-\d{2}-\d{2}/) || ['?'])[0]; // '?' when the name has no date
 export const logOpenMs = f => { const m = f.match(/^(\d{4})-(\d\d)-(\d\d)-(\d\d)(\d\d)-/); return m ? new Date(+m[1], m[2] - 1, +m[3], +m[4], +m[5]).getTime() : 0; }; // local time stamped in the name head; 0 when absent
 
