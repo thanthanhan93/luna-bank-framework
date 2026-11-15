@@ -11,5 +11,4 @@ description: 'Writing any implement or fix brief for an implementer subagent. Us
 - When a brief changes a shared schema, list every fixture and test support file writing the old shape, by `file:line` from a grep of the old file name.
 - When a brief deletes code, name the imports and variables it orphans in test files, so the implementer cleans them in the same call.
 - When a brief is a "verbatim move" of shape-polymorphic code, state the shape matrix (which fields hold string vs array content): without it the mover re-implements and narrows the shape.
-- When the call runs bank commands (`bank check`, curate) only to test, set `MEMORY_BANK` to a fresh temporary directory in the brief.
 - Require the implementer report to prove the full-suite exit code, not "tests pass".
