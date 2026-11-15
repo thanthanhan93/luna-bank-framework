@@ -760,12 +760,12 @@ test('check: a before-tool guard is asked for a record even with a leftover cli 
   assert.match(r.stdout, ABSENT);
 });
 
-test('check: a guard without before-tool is not asked for a record', () => {
+test('check: a guard on any moment is asked for a record (the heartbeat is written on every moment)', () => {
   const bank = tmp();
   guard(bank, 'global', 'g2', gtext({ event: 'prompt-submit' }).replace('id: g1', 'id: g2'));
   sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
   const r = run(bank, tmp(), 'check');
-  assert.doesNotMatch(r.stdout, /no dispatcher record/);
+  assert.match(r.stdout, /guards\/global\/g2: no dispatcher record in 1 session/);
 });
 
 test('check: a session older than the guard is not reported', () => {

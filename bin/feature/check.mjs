@@ -77,13 +77,13 @@ export const lintLog = (body, rel) => {
   if (b.some(l => /^#+\s+(Done|Failures|Lessons|Facts|Open):?(\s|$)/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
   return w;
 };
-// Guards that fire on before-tool: a closed session since the guard's `created` date with no signal file means the dispatcher never ran (docs/spec/memory/guards.md "6. Read: list, show, absence"). The session's CLI is unknown, so guards on other events are not asked about.
+// A closed session since the guard's `created` date with no signal file means the dispatcher never ran: with any guard declared it writes a heartbeat once per session on every moment (docs/spec/memory/guards.md "6. Read: list, show, absence").
 export function dispatcherAbsence(bank, guards, projects) {
   const out = [], names = d => { try { return readdirSync(d); } catch { return []; } };
   const kept = today(new Date(Date.now() - cfg('windows.signal_days') * DAY_MS));
   for (const g of guards) {
     const created = String(g.fm?.created ?? '');
-    if (![].concat(g.fm?.event ?? []).includes('before-tool') || !DATE_RE.test(created)) continue;
+    if (!DATE_RE.test(created)) continue;
     let missing = 0, latest = '', latestName = '';
     for (const p of projects) {
       if (g.scope !== 'global' && g.scope !== p) continue;
