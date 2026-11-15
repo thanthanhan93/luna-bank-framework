@@ -20,7 +20,7 @@ Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-kno
 - `agents/*.md` reach Claude Code only through the plugin cache (`luna-bank:<name>`, not live on merge: re-run `bank setup` after merge) and opencode through a symlink.
 
 ## Orchestration
-- An order to change files of this repo that touches more than one file, or needs a design choice: invoke the `pstack:poteto-mode` skill before the first edit. `.agents/playbooks/bank.md` keeps it on the bank's backlog, item worktrees, session log and handoff. Run `node <pstack>/skills/poteto-mode/scripts/check-playbooks.mjs` after a pstack upgrade.
+- An order to change files of this repo that touches more than one file, or needs a design choice: invoke the `pstack:poteto-mode` skill, then Read `.agents/playbooks/bank.md` and apply its changes to the matched playbook, both before the first edit. The playbook keeps the run on the bank's backlog, item worktrees, session log and handoff. Run `node <pstack>/skills/poteto-mode/scripts/check-playbooks.mjs` after a pstack upgrade.
 - `/orchestrate` runs only when the user types it; a session it started uses no pstack skill.
 - pstack's Orchestrate playbook (a standing program of many subagents) runs only on the user's word.
 
