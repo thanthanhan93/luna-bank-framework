@@ -146,7 +146,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
   Severities and their producer:
   - `retry`: driver, each role re-ask (extractor after a bad output or after validate, writer or drafter after verify, any role after a timeout or stuck kill); message = the text appended to the prompt.
   - `error`: `validate`, each `batch-<k>: ...` line it prints (`src` on a line-out-of-range or no-candidate line); `verify`, each writer or drafter error line (`role`, `target` when the line names one). Written on every call, re-validate and second verify included.
-  - `warn`: `verify`, each `warn:` line, on every call.
+  - `warn`: `verify`, each `warn:` line, on every call; `apply`, each `from-kept <from>: <reason>` (a move whose source note is kept, `target` = the move target).
   - `repaired`: `repair`, each `repaired: ...` action.
   - `dropped`: `validate`, each claim written to `validate/drops.json`; `apply`, each entry written to `apply/dropped.json` or `apply/refused.json`.
   - `timeout`: driver, each role call that timed out (`role`, `attempt`).

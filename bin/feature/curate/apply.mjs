@@ -45,7 +45,11 @@ function finishMoves(R, entries) {
     if (res === 'changed') kept.push({ from: e.from, target: e.target, reason: 'changed' });
     if (res === 'conflict') kept.push({ from: e.from, target: e.target, reason: 'conflict', copy: priv });
   }
-  for (const k of kept) console.log(`from-kept ${k.from}: ${k.reason}${k.copy ? `; copy at ${k.copy}` : ''}`);
+  for (const k of kept) {
+    const msg = `from-kept ${k.from}: ${k.reason}${k.copy ? `; copy at ${k.copy}` : ''}`;
+    console.log(msg);
+    appendFinding(R.dir, { step: 'apply', severity: 'warn', message: msg, target: k.target });
+  }
   return kept;
 }
 
