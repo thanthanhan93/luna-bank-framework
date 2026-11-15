@@ -1,16 +1,19 @@
 #!/usr/bin/env node
 // Classifies every entry of bank work/<p>/docs/ into a manifest (src, class, dest, citers, reason). Read-only except manifest.tsv.
-// Usage: node tools/work-docs-migrate.mjs --project <p> --repo <checkout> [--repo-docs yes|no]  (default: yes when <checkout>/docs exists)
+// Usage: node tools/work-docs-migrate.mjs --project <p> --repo <checkout> [--repo-docs yes|no] [--apply]  (repo-docs default: yes when <checkout>/docs exists)
+// --apply moves every non-`?` row of the existing manifest.tsv, rewrites citers (mtimes kept), appends work/<p>/RENAMES.md.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BANK } from '../bin/infra/roots.mjs';
+import { today } from '../bin/infra/time.mjs';
 
-const USAGE = 'node tools/work-docs-migrate.mjs --project <p> --repo <checkout> [--repo-docs yes|no]';
+const USAGE = 'node tools/work-docs-migrate.mjs --project <p> --repo <checkout> [--repo-docs yes|no] [--apply]';
 const TYPE_RE = /-(plan|proposal|spec|report|design|eval|audit)$/;
 const PROPOSAL_TYPES = ['proposal', 'design', 'spec'];
 const WORK_DIR = 'work-docs-cleanup';
 const REPO_SCAN = ['docs', 'protocol', 'agent-skills', 'agents'], BANK_SCAN = ['knowledge', 'rules', 'skills'];
+const REPO_REWRITE = [...REPO_SCAN, 'eval'];
 const SKIP_DIRS = new Set(['node_modules', '.git', 'graphify-out']);
 
 const stemOf = name => name.split('.')[0].replace(TYPE_RE, '');
@@ -74,6 +77,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (!a.startsWith('--')) throw new Error('bad arg ' + a + '\n' + USAGE);
+    if (a === '--apply') { o.apply = true; continue; }
     o[a.slice(2)] = argv[++i];
   }
   if (!o.project || !o.repo) throw new Error(USAGE);
@@ -123,10 +127,75 @@ export function buildManifest({ bank, project, repo, repoDocs }) {
     ...rows.map(x => [x.u.name, x.r.class, x.r.dest, cite(x.f), x.r.reason].join('\t'))];
 }
 
+const esc = t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Where a manifest row lands: item/session folders sit under work/<p>/docs/, `bank:` dests are bank-relative, `repo:` dests are repo-relative.
+function placeOf(row, { bank, repo, project }) {
+  const kind = row.class.split(':')[0], dest = row.dest.replace(/\/$/, '');
+  const from = path.join(bank, 'work', project, 'docs', row.src);
+  if (kind === 'repo') return { from, to: path.join(repo, dest), shown: `repo:${dest}`, cited: dest, dropsPrefix: true };
+  if (kind === 'bank') return { from, to: path.join(bank, dest), shown: dest, cited: dest, dropsPrefix: true };
+  return { from, to: path.join(bank, 'work', project, 'docs', dest), shown: `work/${project}/docs/${dest}`, cited: dest, dropsPrefix: false };
+}
+
+// Rewrites old -> new in one text. A match is `work/<p>/docs/<old>` or a bare <old> bounded as in citedIn; a bare match preceded by `/` is already a path in the new place, so a rerun changes nothing.
+function rewriteText(text, moves, project) {
+  let out = text;
+  for (const m of moves) {
+    if (!out.includes(m.src)) continue;
+    const re = new RegExp(`(?:(?<![\\w.-])(work/${esc(project)}/docs/)|(?<![\\w./-]))${esc(m.src)}(?![\\w-])(?!\\.\\w)`, 'g');
+    out = out.replace(re, (_, prefix) => (prefix && !m.dropsPrefix ? prefix : '') + m.cited);
+  }
+  return out;
+}
+
+function rewriteFile(f, moves, project) {
+  let buf; try { buf = fs.readFileSync(f); } catch { return; }
+  if (buf.includes(0)) return;
+  const text = buf.toString('utf8'), next = rewriteText(text, moves, project);
+  if (next === text) return;
+  const st = fs.statSync(f);
+  fs.writeFileSync(f, next);
+  fs.utimesSync(f, st.atime, st.mtime);
+}
+
+// Moves manifest rows; a row whose dest exists is skipped (done earlier, or a conflict: never overwritten). Returns counts.
+export function applyManifest({ bank, project, repo }) {
+  const docs = path.join(bank, 'work', project, 'docs');
+  const lines = fs.readFileSync(path.join(docs, WORK_DIR, 'manifest.tsv'), 'utf8').split('\n').slice(1).filter(Boolean);
+  const rows = lines.map(l => { const [src, cls, dest] = l.split('\t'); return { src, class: cls, dest }; });
+  const n = { moved: 0, skipped: 0, unresolved: 0 }, moves = [], renames = [];
+  for (const row of rows) {
+    if (row.class === '?') { n.unresolved++; continue; }
+    const p = placeOf(row, { bank, repo, project });
+    if (!fs.existsSync(p.from)) { n.skipped++; if (fs.existsSync(p.to)) moves.push({ src: row.src, cited: p.cited, dropsPrefix: p.dropsPrefix }); continue; } // done earlier: finish its citer rewrite, no RENAMES line
+    if (fs.existsSync(p.to)) { n.skipped++; continue; } // conflict: never overwrite
+    fs.mkdirSync(path.dirname(p.to), { recursive: true });
+    if (row.class.startsWith('repo:')) { fs.cpSync(p.from, p.to, { recursive: true }); fs.rmSync(p.from, { recursive: true }); } else fs.renameSync(p.from, p.to);
+    moves.push({ src: row.src, cited: p.cited, dropsPrefix: p.dropsPrefix });
+    renames.push(`work/${project}/docs/${row.src} -> ${p.shown} (${today()})`);
+    n.moved++;
+  }
+  if (moves.length) {
+    const wp = path.join(bank, 'work', project);
+    const files = [...['log', 'backlog'].flatMap(d => walk(path.join(wp, d))), ...walk(docs).filter(f => !f.startsWith(path.join(docs, WORK_DIR) + path.sep)),
+      ...BANK_SCAN.flatMap(d => walk(path.join(bank, d))), path.join(bank, 'curate', 'decisions.jsonl'),
+      ...REPO_REWRITE.flatMap(d => walk(path.join(repo, d)))];
+    for (const f of files) rewriteFile(f, moves, project);
+    if (renames.length) fs.appendFileSync(path.join(wp, 'RENAMES.md'), renames.join('\n') + '\n');
+  }
+  return n;
+}
+
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const o = parseArgs(process.argv.slice(2));
     const repo = path.resolve(o.repo);
+    if (o.apply) {
+      const n = applyManifest({ bank: BANK, project: o.project, repo });
+      console.log(`moved ${n.moved}, skipped ${n.skipped}, unresolved ${n.unresolved}`);
+      process.exit(0);
+    }
     const repoDocs = o['repo-docs'] ? o['repo-docs'] === 'yes' : fs.existsSync(path.join(repo, 'docs'));
     const lines = buildManifest({ bank: BANK, project: o.project, repo, repoDocs });
     const out = path.join(BANK, 'work', o.project, 'docs', WORK_DIR, 'manifest.tsv');
