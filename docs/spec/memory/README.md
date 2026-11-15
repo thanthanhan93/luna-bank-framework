@@ -54,13 +54,14 @@ Writing rules for each file are owned by the protocol references (`protocol/know
 | Rule | frontmatter required with `source` (not a url) and `created`; `paths:` is an error | `bin/entity/rule.mjs:16-22` |
 | Learned skill | `name` equal to the folder, `description` one line in double quotes, at most 250 chars, `source` (not a url), `created` | `bin/entity/skill.mjs:45-54` |
 | Log | headings `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` in order, plain; `session:`, `cwd:`, `closed:` frontmatter | warn only, `bin/feature/check.mjs:73-79` |
-| Stub | header line, `session:`, `transcript:`, `cwd:`, `branch:`, `item:`, `user turns:`, `tool uses:`, `user:`, `denied:`, `bank writes:`, `files modified:`, `files read:`, `signals:`; frontmatter `closed:`, `started:` (content below) | written only by `log-stub` (`bin/entity/stub.mjs:112-118`) |
+| Stub | header line, `session:`, `transcript:`, `cwd:`, `branch:`, `item:`, `user turns:`, `tool uses:`, `user:`, `denied:`, `bank writes:`, `files modified:`, `files read:`, `bank items used:`, `signals:`; frontmatter `closed:`, `started:` (content below) | written only by `log-stub` (`bin/entity/stub.mjs:112-118`) |
 
 Stub content (`bin/entity/stub.mjs`, `bin/feature/log-stub.mjs`):
 - **Header and pointers**: `# Log stub (<event>): session wrote a log; transcript for signals only` or `session left no log`, then `session:`, `transcript:`, `cwd:`, `branch:` and, when the branch claims an item, `item: <id>`.
 - **User excerpts**: `user:` holds turn 1 (`- L<n>: <text>`), later turns (`- L<n> mid: ...` or `- L<n> after interrupt: ...`), each clipped to 160 chars and redacted by `SECRETS`; over `USER_MAX` (8) lines, the middle becomes one `- (+k omitted)` line, keeping turn 1 and the latest. `denied:` holds up to 10 denied tool calls, 100 chars each.
 - **Bank writes**: `bank writes:` lists the bank commands and bank-file writes the session made.
 - **Files sections**: `files modified:` (`- <path> t<turn> L<line>`, or `- <path> (sub)` for a subagent write) and `files read:` (at most `READ_MAX` 15 paths) share `FILES_CAP` 4,096 bytes, modified first; an over-cap section keeps its first and last entries and one `- (+k omitted)` line.
+- **Bank items used**: `bank items used:` lists `<layer>/<scope>/<name>: read|skill|search|injected` per bank item the session used, sharing its own cap `ITEMS_CAP`; the Used row of the audit spec owns the scope.
 - **Signals**: `signals:` is written when the session counted at least one tool error (`ERROR_AT`): `- tool errors: <n>` and up to 3 distinct error lines. An end event writes it; opencode writes it on every run.
 - **Curator hint**: the last line tells the curator to read only the signals when the session wrote a log, else to triage from `user:`, `denied:` and `bank writes:`.
 
@@ -78,6 +79,7 @@ The item format is owned by `protocol/backlog.md`; code reads these parts.
 | Open Todo | each `- [ ]` line; the first is next; `(blocked:` in the first sets flag `blocked`; ` when ` in every one sets `parked` | `bin/entity/backlog.mjs:131-135` |
 | Link `<id>.claim` | line 1 branch, `checkout: <git common dir>`, `linked: <ISO time>`; readers compare line 1 | `bin/entity/backlog.mjs:65-74` |
 | `Done:` line | `Done: <evidence>[, branch <b>]`, appended in `done/`; the last one gives the branch | `bin/entity/backlog.mjs:42-43,67` |
+| `Cause:` and `catchable:` lines | on a `kind: fix` item: `Cause: <path:line or PR n>`, `catchable: yes\|no`; kept in `done/`; `backlog done` and `backlog sync` warn when missing | `causeWarning()` in `bin/entity/backlog.mjs` |
 
 - **Item state**: `done`, `in review`, `in worktree`, `idle` (with a reason) or `open`, plus flags, derived from the link, the sync cache and `git worktree list`; definition owned by `protocol/glossary.md` "Item status", code `itemState()` (`bin/entity/backlog.mjs:160-176`).
 - **Sync cache**: `.cache/backlog-sync.json`, `{"<project>/<id>": {pr, prState, base, at, ghOk}}`, written only by `backlog sync`; a missing or corrupt file reads as `{}` (`bin/entity/cache.mjs:22-42`).
@@ -398,7 +400,7 @@ Failures shared by every command:
 | Goal | `docs/goals.md` "bank-memory" |
 | Decisions | `docs/adr/0032-memory-bank.md` (one bank, layers, budgets as constants), `0034-backlog-replaces-state.md`, `0039-work-layer-derived-states.md` (links, derived states), `0036-ollama-embeddings.md` (search), `0037-layer-membership-definitions.md` and `0040-rule-skill-boundary-retrieval-reachability.md` (what belongs in which layer) |
 | Map | `docs/map.md` (code per command, data layout, exit codes); `docs/project-index.md` |
-| Explainers | `docs/overview/03-knowledge-lifecycle.html`, `11-backlog-orchestrate.html`, `12-retrieval.html`, `14-claude-context-load.html` |
+| Explainers | `docs/overview/01-component-map.html`, `06-curate.html`, `11-backlog-orchestrate.html`, `12-retrieval.html`, `14-claude-context-load.html` |
 | Limits | `bin/feature/context.mjs:21` (`INDEX_MAX`, `SKILLS_MAX`, `SKILLS_DESC_WARN`, `OUT_WARN`, `RULES_WARN`, `CONTEXT_WARN`), `bin/feature/context.mjs:22` (`BACKLOG_MAX`, `CLEANUP_MAX`, `DONE_DAYS`, `TODO_MAX`), `bin/infra/roots.mjs:8` (`OUT_MAX`); tunables in `config/defaults.json` |
 | Measures | `eval/README.md`, [eval](eval.md) |
 

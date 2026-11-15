@@ -780,9 +780,9 @@ test('guard dispatcher timeout: all three events fail open', { skip: !canTs }, a
     register({ on: (e, f) => { events[e] = f; } });
     const ctx = { sessionManager: { getSessionId: () => 's-hang' } };
     for (const n of ['input', 'tool_result', 'session_before_compact']) assert.equal(typeof events[n], 'function', n);
-    assert.equal(await events.input(inputEv('hi'), ctx), undefined);
-    assert.equal(await events.tool_result(resultEv(), ctx), undefined);
-    assert.equal(await events.session_before_compact({ reason: 'threshold' }, ctx), undefined);
+    // Parallel: each event waits out its own 5 s budget, so three in a row cost 15 s.
+    const replies = await Promise.all([events.input(inputEv('hi'), ctx), events.tool_result(resultEv(), ctx), events.session_before_compact({ reason: 'threshold' }, ctx)]);
+    assert.deepEqual(replies, [undefined, undefined, undefined]);
     assert.equal(existsSync(join(root, 'spawned')), true);
   } finally { if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved; }
 });
@@ -915,22 +915,22 @@ const fakeNodeBin = () => {
   return bin;
 };
 
-test('session_start spawns curate-bg --quiet after backlog sync --bg; the handler returns synchronously', { skip: !canTs }, async () => {
+test('session_start spawns curate-bg --quiet and audit snapshot --due --bg after backlog sync --bg; the handler returns synchronously', { skip: !canTs }, async () => {
   const log = join(tmp(), 'node.log'), h = await setup();
   const saved = { PATH: process.env.PATH, NODE_LOG: process.env.NODE_LOG };
   process.env.PATH = fakeNodeBin() + ':' + saved.PATH; process.env.NODE_LOG = log;
   try {
     const ret = h.events.session_start(EV.session_start, h.ctx('curate1234', undefined));
     assert.equal(ret, undefined);
-    assert.ok(await ghSeen(log, /^(.*\n){3}/), 'all three bg commands were spawned');
+    assert.ok(await ghSeen(log, /^(.*\n){4}/), 'all four bg commands were spawned');
     const argv = readFileSync(log, 'utf8').trim().split('\n').map(l => l.split(' ').slice(1).join(' '));
-    assert.deepEqual(argv.sort(), ['backlog sync --bg', 'curate-bg --quiet', 'log-sweep --bg']); // children race on the log: order is not asserted
+    assert.deepEqual(argv.sort(), ['audit snapshot --due --bg', 'backlog sync --bg', 'curate-bg --quiet', 'log-sweep --bg']); // children race on the log: order is not asserted
   } finally {
     for (const k of ['PATH', 'NODE_LOG']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
   }
 });
 
-test('pstack child session_start spawns backlog sync --bg only: no log-sweep, no curate-bg', { skip: !canTs }, async () => {
+test('pstack child session_start spawns backlog sync --bg only: no log-sweep, no curate-bg, no audit snapshot', { skip: !canTs }, async () => {
   const log = join(tmp(), 'node.log'), h = await setup(undefined, undefined, undefined, CHILD_ARGV);
   const saved = { PATH: process.env.PATH, NODE_LOG: process.env.NODE_LOG };
   process.env.PATH = fakeNodeBin() + ':' + saved.PATH; process.env.NODE_LOG = log;

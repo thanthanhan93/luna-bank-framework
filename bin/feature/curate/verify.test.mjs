@@ -849,7 +849,7 @@ test('verify: draft claims invariant vs claims-lesson.json', () => {
 });
 
 test('lessonGroups: returns target -> ids from drafts.json and merges repeated target', () => {
-  const dir = '/tmp/test-lesson-groups-' + Date.now();
+  const dir = tmp('test-lesson-groups-');
   mkdirSync(dir, { recursive: true });
   putIn(runFiles(dir).drafts, JSON.stringify([
     { target: 'rules/a.md', claims: ['c1', 'c2'] },
@@ -864,7 +864,7 @@ test('lessonGroups: returns target -> ids from drafts.json and merges repeated t
 });
 
 test('lessonGroups: reports malformed drafts.json on stderr and returns empty Map', () => {
-  const dir = '/tmp/test-lesson-groups-malformed-' + Date.now();
+  const dir = tmp('test-lesson-groups-malformed-');
   mkdirSync(dir, { recursive: true });
   const capture = fn => {
     const orig = console.error;
@@ -905,7 +905,7 @@ test('lessonGroups: reports malformed drafts.json on stderr and returns empty Ma
 });
 
 test('readReports: reports malformed manifest.json on stderr and returns empty array', () => {
-  const dir = '/tmp/test-read-reports-malformed-' + Date.now();
+  const dir = tmp('test-read-reports-malformed-');
   mkdirSync(runFiles(dir).dir + '/write', { recursive: true });
   const capture = fn => {
     const orig = console.error;

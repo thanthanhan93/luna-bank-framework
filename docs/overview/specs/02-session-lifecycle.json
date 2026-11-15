@@ -3,7 +3,7 @@
   "diagram_type": "sequence",
   "meta": {
     "title": "Vòng đời Session & Trình tự Tương tác luna-bank-framework",
-    "output": "02-session-lifecycle.html",
+    "output": "docs/overview/02-session-lifecycle.html",
     "column_fit": "spread",
     "animation": "trace",
     "quality_profile": "showcase",
@@ -11,7 +11,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "ab8a00ef686fda72edc111b24bfce80d60712add"
+      "revision": "bc0f7dc439fe3af600d4526e228a84c96b2d3849"
     }
   },
   "participants": [
@@ -37,20 +37,20 @@
       "sources": [
         {
           "path": "bin/feature/context.mjs",
-          "line": 118,
-          "end_line": 151,
+          "line": 104,
+          "end_line": 221,
           "label": "context outputs"
         },
         {
           "path": "bin/feature/log-stub.mjs",
           "line": 34,
-          "end_line": 188,
+          "end_line": 43,
           "label": "log stub"
         },
         {
           "path": "bin/feature/guard-dispatch.mjs",
-          "line": 106,
-          "end_line": 111,
+          "line": 125,
+          "end_line": 130,
           "label": "guard dispatcher"
         }
       ]
@@ -64,7 +64,7 @@
         {
           "path": "agent-skills/user-invoked/log/SKILL.md",
           "line": 1,
-          "end_line": 19,
+          "end_line": 18,
           "label": "/log skill"
         }
       ]
@@ -84,7 +84,7 @@
         {
           "path": "protocol/protocol.md",
           "line": 1,
-          "end_line": 72,
+          "end_line": 73,
           "label": "protocol"
         }
       ]
@@ -113,7 +113,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 170,
-      "label": "SessionStart: inject bank context — chi tiết: trang 12",
+      "label": "SessionStart: nạp context - chi tiết: trang 14, 13",
       "variant": "emphasis"
     },
     {
@@ -137,7 +137,7 @@
       "from": "bank_cli",
       "to": "bank_fs",
       "y": 380,
-      "label": "Link skills/global; ghi stub cho phiên idle không có SessionEnd",
+      "label": "Link skill global và project; ghi stub cho phiên idle không có SessionEnd",
       "variant": "default"
     },
     {
@@ -145,7 +145,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 430,
-      "label": "UserPromptSubmit: context-check, nudge, guard prompt-submit",
+      "label": "UserPromptSubmit: context-check, guard prompt-submit",
       "variant": "security"
     },
     {
@@ -161,15 +161,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 510,
-      "label": "PreToolUse(Bash): git-guard, rồi guard run before-tool",
-      "variant": "security"
-    },
-    {
-      "id": "m8b",
-      "from": "harness",
-      "to": "bank_cli",
-      "y": 550,
-      "label": "PreToolUse(Agent): agent-isolation",
+      "label": "PreToolUse: git-guard, agent-isolation, guard",
       "variant": "security"
     },
     {
@@ -177,7 +169,7 @@
       "from": "bank_cli",
       "to": "worktree",
       "y": 590,
-      "label": "Kiểm tra branch, PR state (gh pr view) & git-dir",
+      "label": "Kiểm tra branch, git-dir, PR state (gh pr list)",
       "variant": "default"
     },
     {
@@ -185,7 +177,7 @@
       "from": "bank_cli",
       "to": "harness",
       "y": 630,
-      "label": "Phản hồi allow/deny (checkout, push PR MERGED, worktree claim)",
+      "label": "deny (checkout main, push PR đã merge) / nhắc claim",
       "variant": "security"
     },
     {
@@ -201,7 +193,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 710,
-      "label": "SubagentStart: guard subagent-start",
+      "label": "SubagentStart: context subagent, guard subagent-start",
       "variant": "security"
     },
     {
@@ -378,21 +370,21 @@
       "dot": "rose",
       "title": "Điểm căng thẳng: Thất bại khi Ghi Log chỉ Dựa vào Prompt",
       "items": [
-        "Ghi log 5 heading chỉ dựa vào prompt, runtime CLI không ép buộc; stub & signals cơ học (tool error) là lưới an toàn — chi tiết: trang 03 (log-stub, signals & sweep)"
+        "Ghi log 5 heading chỉ dựa vào prompt, runtime CLI không ép buộc; stub và signals cơ học (lỗi tool) là lưới an toàn"
       ]
     },
     {
       "dot": "amber",
       "title": "Điểm căng thẳng: Hai lớp Guard và Khác biệt giữa các Adapter",
       "items": [
-        "Hai lớp guard (git-guard + guard engine) và khác biệt route giữa Claude Code, opencode, pi — chi tiết: trang 04 (adapter parity); worktree claim & PR state trong git-guard: trang 11"
+        "Hai lớp guard (git-guard + guard engine) và khác biệt route giữa Claude Code, opencode, pi - chi tiết: trang 04 (adapter parity); worktree claim và PR state trong git-guard: trang 11"
       ]
     },
     {
       "dot": "violet",
       "title": "Điểm căng thẳng: Giám sát Ngưỡng Token Context 185k",
       "items": [
-        "Vòng đời vẫn giữ m12: context-check cảnh báo token >= 185k (cfg context.warn_tokens) một lần mỗi session; cách mỗi adapter đọc token & gap nudge — chi tiết: trang 04"
+        "context-check cảnh báo token >= 185k (cfg context.warn_tokens) một lần mỗi session, ở UserPromptSubmit và Stop; cách mỗi adapter đọc token - chi tiết: trang 04"
       ]
     }
   ]

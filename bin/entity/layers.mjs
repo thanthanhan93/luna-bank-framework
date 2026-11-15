@@ -1,5 +1,8 @@
 // Layers entity: the one owner of the bank's layer table (rules, knowledge, skills); check, context, setup and serve loop over it.
-import { SKILLS_DIR } from './skill.mjs';
+import { dirname } from 'node:path';
+import { BANK } from '../infra/roots.mjs';
+import { realOrSelf } from '../infra/fs.mjs';
+import { SKILLS_DIR, skillsHome } from './skill.mjs';
 import { ruleProblems } from './rule.mjs';
 import { noteProblems } from './note.mjs';
 
@@ -18,3 +21,14 @@ export const KINDS = ['rules', 'knowledge', WORK_DIR, DOCS_DIR, SKILLS_DIR]; // 
 // Work docs (work/<p>/docs/) and bank docs (docs/) take any file kind; every other bank file is .md. Dotfiles (.DS_Store) are not bank files.
 export const bankFile = rel => !/(^|\/)\./.test(rel) && (rel.endsWith('.md') || new RegExp(`^(${WORK_DIR}/[^/]+/)?${DOCS_DIR}/`).test(rel));
 export const layerDirs = () => LAYERS.map(l => l.dir);
+
+export const itemOfRel = rel => {
+  const [l, s, n] = String(rel).split('/');
+  return layerDirs().includes(l) && s && n && s !== '..' && n !== '..' ? `${l}/${s}/${n.replace(/\.md$/, '')}` : '';
+};
+export const bankItemOf = (p, bank = BANK) => {
+  const under = (q, b) => q.startsWith(b + '/') ? q.slice(b.length + 1) : '';
+  let rel = under(p, bank);
+  if (!rel && p.startsWith(dirname(skillsHome()) + '/')) rel = under(realOrSelf(p), realOrSelf(bank));
+  return itemOfRel(rel);
+};

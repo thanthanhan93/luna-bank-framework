@@ -3,13 +3,13 @@
   "diagram_type": "dataflow",
   "meta": {
     "title": "LAY (retrieve): agent lấy lại knowledge qua đường đẩy và đường kéo",
-    "output": "12-retrieval.html",
+    "output": "docs/overview/12-retrieval.html",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "ab8a00ef686fda72edc111b24bfce80d60712add"
+      "revision": "bc0f7dc439fe3af600d4526e228a84c96b2d3849"
     }
   },
   "stages": [
@@ -38,11 +38,11 @@
       "sources": [
         {
           "path": "bin/feature/context.mjs",
-          "line": 20
+          "line": 25
         },
         {
           "path": "bin/feature/context.mjs",
-          "line": 21
+          "line": 26
         }
       ]
     },
@@ -50,14 +50,15 @@
       "id": "rules",
       "type": "database",
       "label": "rules/",
-      "sublabel": "global + project",
+      "sublabel": "project (opencode, pi: + global)",
       "stage": 0,
       "row": 1,
-      "tag": "đầy đủ",
+      "tag": "nguyên rule, không cắt",
       "sources": [
         {
           "path": "bin/feature/context.mjs",
-          "line": 29
+          "line": 37,
+          "end_line": 44
         }
       ]
     },
@@ -72,8 +73,8 @@
       "sources": [
         {
           "path": "bin/feature/context.mjs",
-          "line": 83,
-          "end_line": 109
+          "line": 104,
+          "end_line": 133
         }
       ]
     },
@@ -88,7 +89,8 @@
       "sources": [
         {
           "path": "bin/feature/context.mjs",
-          "line": 87
+          "line": 163,
+          "end_line": 179
         }
       ]
     },
@@ -118,11 +120,12 @@
       "sources": [
         {
           "path": "bin/entity/context-switch.mjs",
-          "line": 7
+          "line": 7,
+          "end_line": 8
         },
         {
           "path": "bin/feature/context.mjs",
-          "line": 138
+          "line": 244
         }
       ]
     },
@@ -133,15 +136,15 @@
       "sublabel": "bin/feature/context.mjs",
       "stage": 1,
       "row": 2,
-      "tag": "10 lệnh con",
+      "tag": "6 lớp đẩy",
       "sources": [
         {
           "path": "bin/feature/context.mjs",
-          "line": 132
+          "line": 224
         },
         {
           "path": "bin/feature/context.mjs",
-          "line": 214
+          "line": 240
         }
       ]
     },
@@ -164,7 +167,7 @@
         },
         {
           "path": "bin/feature/search.mjs",
-          "line": 135
+          "line": 134
         }
       ]
     },
@@ -179,11 +182,11 @@
       "sources": [
         {
           "path": "bin/feature/search.mjs",
-          "line": 61
+          "line": 60
         },
         {
           "path": "bin/feature/search.mjs",
-          "line": 232
+          "line": 259
         }
       ]
     },
@@ -194,19 +197,20 @@
       "sublabel": "hooks.json, bank.js, bank.ts",
       "stage": 2,
       "row": 2,
-      "tag": "stdout ≤10000 ký tự",
+      "tag": "mỗi lệnh <10000 ký tự",
       "sources": [
         {
           "path": "hooks/hooks.json",
-          "line": 22
+          "line": 3,
+          "end_line": 37
         },
         {
           "path": "adapters/opencode/bank.js",
-          "line": 68
+          "line": 97
         },
         {
           "path": "adapters/pi/bank.ts",
-          "line": 144
+          "line": 176
         }
       ]
     },
@@ -225,7 +229,7 @@
         },
         {
           "path": "bin/feature/search.mjs",
-          "line": 129
+          "line": 128
         }
       ]
     },
@@ -251,14 +255,14 @@
       "id": "f2",
       "from": "rules",
       "to": "ctx",
-      "label": "rules đầy đủ",
+      "label": "rules nguyên văn",
       "variant": "emphasis"
     },
     {
       "id": "f3",
       "from": "work",
       "to": "ctx",
-      "label": "claimed + Todos + cleanup",
+      "label": "claimed + backlog",
       "variant": "emphasis"
     },
     {
@@ -330,25 +334,29 @@
       "dot": "emerald",
       "title": "Đường đẩy (session start)",
       "items": [
-        "Hook/adapter chạy bank context glossary, protocol, rules, works, index, skills; resume bỏ glossary, protocol, index",
-        "Claude Code cắt stdout mỗi lệnh ở 10000 ký tự; opencode và pi gọi ở context call đầu, pi nối vào system prompt",
-        "bank context off|on tắt rules, index, skills, works; glossary và protocol luôn bật"
+        "Claude Code (hooks/hooks.json:3-37): startup, clear, compact chạy glossary, protocol, index, rules, works, skills; resume và fork chỉ chạy rules, works, skills",
+        "opencode (adapters/opencode/bank.js:97) và pi (adapters/pi/bank.ts:176) chạy cùng 6 lệnh, rules kèm --global, rồi nối vào system prompt",
+        "Mỗi lệnh dưới OUT_MAX 10000 ký tự (bin/infra/roots.mjs:8); rule không cắt giữa chừng, rule quá cap chỉ in path (context.mjs:37-44)",
+        "INDEX ≤120 dòng: quá cap thì global gộp thành 1 dòng (context.mjs:148-160); skills ≤40 dòng (SKILLS_MAX, context.mjs:21)",
+        "Subagent (SubagentStart): chỉ rules + skills qua bank context subagent (context.mjs:205-221)",
+        "bank context off|on tắt rules, index, skills, works; glossary và protocol luôn bật (context-switch.mjs:7)"
       ]
     },
     {
       "dot": "orange",
       "title": "Đường kéo (theo yêu cầu)",
       "items": [
-        "bank search: FTS5 BM25 cộng embeddings ollama bge-m3, hợp nhất bằng rrf()",
-        "Index nằm ở bank:.cache/bank.db, sync khi note đổi hash",
-        "Ollama lỗi hoặc host không loopback: # mode: fts-only (ADR 0036)"
+        "Dòng đầu INDEX chỉ agent lệnh bank search (context.mjs:146)",
+        "bank search: FTS5 BM25 cộng embeddings ollama bge-m3, hợp nhất bằng rrf(); mặc định 5 hit (search.mjs:290)",
+        "bank:.cache/bank.db sync note khi hash đổi (search.mjs:128-146); embed trong ngân sách 5000 ms (config/defaults.json:13)",
+        "Ollama lỗi hoặc host không loopback: # mode: fts-only (search.mjs:22, :221; ADR 0036)"
       ]
     },
     {
       "dot": "rose",
       "title": "Lọc note invalidated",
       "items": [
-        "isInvalid(fm) loại note có invalid_at khỏi INDEX và khỏi index search",
+        "isInvalid(fm) loại note có invalid_at khỏi INDEX (note.mjs:26) và khỏi index search (search.mjs:134)",
         "Guard inject là route thứ ba theo event, không vẽ ở đây (xem 10-guard-engine)"
       ]
     }

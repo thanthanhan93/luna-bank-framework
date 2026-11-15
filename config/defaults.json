@@ -1,4 +1,7 @@
 {
+ "audit": {
+  "snapshot_days": { "default": 7, "env": "BANK_AUDIT_SNAPSHOT_DAYS" }
+ },
  "context": {
   "warn_tokens": { "default": 185000, "env": "BANK_CTX_WARN_TOKENS" },
   "turn_nudge_turns": { "default": 10, "env": "BANK_TURN_NUDGE_TURNS" },
@@ -8,6 +11,7 @@
   "git_ms": { "default": 2000, "env": "BANK_GIT_TIMEOUT_MS" },
   "git_long_ms": { "default": 60000, "env": "BANK_GIT_LONG_TIMEOUT_MS" },
   "gh_ms": { "default": 5000, "env": "BANK_GH_TIMEOUT_MS" },
+  "gh_long_ms": { "default": 120000, "env": "BANK_GH_LONG_TIMEOUT_MS" },
   "opencode_ms": { "default": 10000, "env": "BANK_OPENCODE_TIMEOUT_MS" },
   "grep_ms": { "default": 10000, "env": "BANK_GREP_TIMEOUT_MS" },
   "embed_budget_ms": { "default": 5000, "env": "BANK_EMBED_BUDGET_MS" },
