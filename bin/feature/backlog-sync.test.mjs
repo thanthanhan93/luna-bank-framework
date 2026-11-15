@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkrepo, g, put, tmp, mkEnv, BASE, SCRIPT } from '../testkit.mjs';
+import { mkrepo, put, tmp, mkEnv, BASE, SCRIPT } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 
 const MOD = new URL('./backlog-sync.mjs', import.meta.url).href;
@@ -234,6 +234,7 @@ test('sync: a failed run-record write is reported and the item still moves', () 
     assert.match(r.stderr, /bank: backlog sync: a: run record: /);
     assert.deepEqual(JSON.parse(r.stdout).lines, ['moved a: PR 7 merged 2026-11-05, 1 open Todo lines left']);
   } finally { chmodSync(join(s.bank, 'work/p/runs'), 0o755); }
+});
 
 test('sync: a merged kind fix item without Cause: adds a warn line; a kind fix item with both stays quiet', () => {
   const fix = '---\nkind: fix\n---\n# a\nTodo:\n';

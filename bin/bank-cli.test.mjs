@@ -184,10 +184,10 @@ test('bin/cmd/guard.mjs imports nothing relative statically', () => {
   assert.match(src, /await import\('\.\.\/feature\/guard-dispatch\.mjs'\)/);
 });
 
-test('bin/registry.mjs exports COMMANDS with 20 entries in exact USAGE order', async () => {
+test('bin/registry.mjs exports COMMANDS with 21 entries in exact USAGE order', async () => {
   const mod = await import('./registry.mjs').catch(() => null);
   assert.ok(mod && Array.isArray(mod.COMMANDS), 'bin/registry.mjs must export COMMANDS');
-  assert.equal(mod.COMMANDS.length, 20);
+  assert.equal(mod.COMMANDS.length, 21);
   assert.deepEqual(mod.COMMANDS.map(c => c.name), ['context', 'log-stub', 'log-sweep', 'log-close', 'context-check', 'git-guard', 'agent-isolation', 'guard', 'check', 'backlog', 'run', 'recent', 'curate', 'curate-bg', 'audit', 'search', 'sync', 'skills-sync', 'ui', 'setup', 'uninstall']);
   const ctx = mod.COMMANDS.find(c => c.name === 'context');
   assert.deepEqual(ctx.help, ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context off|on [--subagent] [rules|works|index|skills ...]', 'context subagent --cli <claude|opencode|pi>', 'context status']);
