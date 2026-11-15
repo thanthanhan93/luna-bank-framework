@@ -305,7 +305,7 @@ Failures shared by every command:
 | error | a capped context output at 10,000 chars or more; INDEX over 120 lines | `check.mjs:199-200,224` |
 | error | a guard's fixtures fail (`bank check` only) | `check.mjs:271-277` |
 | warn | a capped output at 9,000 chars; `rules/global` or `rules/<p>` bodies over 10,000; learned skill descriptions over 10,000; the whole session-start load (glossary, protocol, global rules and skill descriptions, printed project rules, index, skills, works) over `CONTEXT_WARN` 45,000 per scope; INDEX collapsed | `check.mjs:201,205-225` |
-| warn | log headings; a stray archive file; a before-tool guard with no dispatcher record; settings permission counts; plugin not installed; skill name clashes and description budget; knowledge refs with line numbers, missing paths or unknown commits | `check.mjs:168-180,227-228,281-315` |
+| warn | log headings; a stray archive file; a guard with no dispatcher record; settings permission counts; plugin not installed; skill name clashes and description budget; knowledge refs with line numbers, missing paths or unknown commits | `check.mjs:168-180,227-228,281-315` |
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|

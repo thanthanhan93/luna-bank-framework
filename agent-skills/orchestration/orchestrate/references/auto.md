@@ -32,6 +32,7 @@ Replaces the checkpoints the Auto checkpoints table marks Option choice: spawn t
 | `planning.md` step 1 design choice | Option choice; write the winner into the proposal first, then one revise call |
 | `planning.md` step 1 wrong proposal line, or `planning.md` step 6 result contradicts a proposal decision | Option choice; write the winner into the proposal, then re-plan from `planning.md` step 1 |
 | `### 3. Implement` conflicting interface lines | Option choice on the interface lines, written to a file |
+| `### 3. Implement` complex-task implementer design blocker | Option choice; append the winner as a `Ruling:` line, then a new implement call |
 | `### 5. Review` triage and "max 2 rounds, then ask" | Simple tier: one M `reviewer` for docs, skills, specs; complex tier: M and L reviewers (`code-review` for code in both). Round limit: step 5. Fix real defects only (bug, factual error, contradiction, goal miss), each via a fix call (step 3, then step 4); nits, UNVERIFIED and beyond-the-ask findings go to the PR body; a further round only when the previous one had blocking findings and the limit allows, on the fixed diff; blocking findings left after the last round: fix call, then name them in the final report instead of asking |
 | `### 6. Push and PR` ask before push or PR | Run step 6's on-yes path |
 | `### 7. End` ask the user to run `/handoff` | Final report names it (Done) |

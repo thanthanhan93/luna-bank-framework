@@ -35,7 +35,8 @@
   "log_fresh_ms": { "default": 3600000, "env": "BANK_LOG_FRESH_MS" },
   "transcript_fresh_ms": { "default": 7200000, "env": "BANK_TRANSCRIPT_FRESH_MS" },
   "sweep_days": { "default": 7, "env": "BANK_SWEEP_DAYS" },
-  "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" }
+  "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" },
+  "signal_days": { "default": 30, "env": "BANK_SIGNAL_DAYS" }
  },
  "paths": {
   "memory_bank": { "default": "", "env": "MEMORY_BANK" },
@@ -44,6 +45,7 @@
   "git_hooks_dir": { "default": "", "env": "BANK_GIT_HOOKS_DIR" },
   "dump_events_dir": { "default": "", "env": "BANK_DUMP_EVENTS" },
   "claude_config_dir": { "default": "", "env": "CLAUDE_CONFIG_DIR" },
+  "opencode_db": { "default": "", "env": "BANK_OPENCODE_DB" },
   "trash_dir": { "default": "", "env": "BANK_TRASH" },
   "router_haiku_model": { "default": "role-fast", "env": "ANTHROPIC_DEFAULT_HAIKU_MODEL" },
   "router_sonnet_model": { "default": "role-strong[1m]", "env": "ANTHROPIC_DEFAULT_SONNET_MODEL" },

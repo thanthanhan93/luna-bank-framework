@@ -562,7 +562,14 @@ test('check: learned-skill descriptions over 10000 warn, exit 0', () => {
 // GUARD.md lint (guards layer: in LAYERS, not in CONTEXT_LAYERS)
 const DECL = (id = 'g1', body = 'Do not force push.\n') => `---\nid: ${id}\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\nmatch-command: git push .*--force\n---\n${body}`;
 const BAD_CELL_DECL = `---\nid: g1\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: inject\nmatch-command: git push .*--force\n---\nDo not force push.\n`;
-const guard = (bank, scope, id, text) => put(bank, `guards/${scope}/${id}/GUARD.md`, text);
+const guardRaw = (bank, scope, id, text) => put(bank, `guards/${scope}/${id}/GUARD.md`, text);
+const guard = (bank, scope, id, text) => {
+  guardRaw(bank, scope, id, text);
+  if (!/^match-(command|content):/m.test(text)) return;
+  const ev = command => JSON.stringify({ tool_name: 'Bash', tool_input: { command, content: command === 'ls' ? 'y' : 'x' } });
+  put(bank, `guards/${scope}/${id}/fixtures/fire.json`, JSON.stringify({ expect: 'fire', event: JSON.parse(ev('git push --force')) }));
+  put(bank, `guards/${scope}/${id}/fixtures/pass.json`, JSON.stringify({ expect: 'pass', event: JSON.parse(ev('ls')) }));
+};
 
 test('check: a valid guard passes and the context size loop ignores the guards layer', () => {
   const bank = tmp();
@@ -693,6 +700,17 @@ test('check: missing dispatcher line is reported', () => {
   assert.match(r.stdout, ABSENT);
 });
 
+const daysAgo = n => today(new Date(Date.now() - n * 864e5));
+
+test('check: a session older than the signal retention window is not reported', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext({ created: daysAgo(60) }));
+  sess(bank, 'p', `${daysAgo(40)}-0900-a`, 'abcd1234-ffff');
+  sess(bank, 'p', `${daysAgo(2)}-0900-b`, 'ffff0000-2');
+  const r = run(bank, tmp(), 'check');
+  assert.match(r.stdout, new RegExp(`no dispatcher record in 1 session\\(s\\) since ${daysAgo(60)} \\(latest ffff0000\\)`));
+});
+
 test('check: a session with a signal file is not reported', () => {
   const bank = tmp();
   guard(bank, 'global', 'g1', gtext());
@@ -750,12 +768,12 @@ test('check: a before-tool guard is asked for a record even with a leftover cli 
   assert.match(r.stdout, ABSENT);
 });
 
-test('check: a guard without before-tool is not asked for a record', () => {
+test('check: a guard on any moment is asked for a record (the heartbeat is written on every moment)', () => {
   const bank = tmp();
   guard(bank, 'global', 'g2', gtext({ event: 'prompt-submit' }).replace('id: g1', 'id: g2'));
   sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
   const r = run(bank, tmp(), 'check');
-  assert.doesNotMatch(r.stdout, /no dispatcher record/);
+  assert.match(r.stdout, /guards\/global\/g2: no dispatcher record in 1 session/);
 });
 
 test('check: a session older than the guard is not reported', () => {
@@ -895,12 +913,44 @@ test('check: a guard with check.mjs and no fixtures fails with no-fixtures', () 
   assert.equal(r.status, 1);
   assert.match(r.stdout, /fixtures failed: no-fixtures/);
 });
-test('check: a match-only guard is not rerun', () => {
+test('check: a match-only guard with no fixtures fails with no-fixtures', () => {
   const bank = tmp();
-  guard(bank, 'global', 'g1', DECL('g1'));
+  guardRaw(bank, 'global', 'g1', DECL('g1'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: fixtures failed: no-fixtures$/m);
+});
+test('check: a match-only guard whose regex misses its fire fixture is named', () => {
+  const bank = tmp();
+  guardRaw(bank, 'global', 'g1', DECL('g1'));
+  put(bank, 'guards/global/g1/fixtures/fire.json', fx('fire', 'ls'));
+  put(bank, 'guards/global/g1/fixtures/pass.json', fx('pass', 'ls'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: fixtures failed: fire$/m);
+});
+test('check: a match-only guard whose fixtures hold passes', () => {
+  const bank = tmp();
+  guardRaw(bank, 'global', 'g1', DECL('g1'));
+  put(bank, 'guards/global/g1/fixtures/fire.json', fx('fire', 'git push --force'));
+  put(bank, 'guards/global/g1/fixtures/pass.json', fx('pass', 'ls'));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stdout, /fixtures failed/);
+});
+test('check: an id used in two scopes is an error naming both folders', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', DECL('g1'));
+  guard(bank, 'p', 'g1', DECL('g1'));
+  const r = run(bank, mkrepo('p'), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: id also used by guards\/p\/g1/m);
+});
+test('check: a guard folder with no GUARD.md (misnamed declaration) is an error', () => {
+  const bank = tmp();
+  put(bank, 'guards/global/g1/GUARD.txt', DECL('g1'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: no GUARD\.md/m);
 });
 test('check: fixtures of a guard in another project scope are not rerun', () => {
   const bank = tmp();

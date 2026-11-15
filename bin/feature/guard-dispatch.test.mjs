@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkbank, tmp } from '../testkit.mjs';
-import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkbank, tmp, mkrepo } from '../testkit.mjs';
+import { mkdirSync, writeFileSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGuards } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
@@ -13,8 +13,8 @@ const T = (name, fn, env = {}) => test(name, () => withEnv({ TMPDIR: tmp(), BANK
 const addGuard = (bank, id, fm, body = 'stop it', check) => { const d = join(bank, 'guards', 'global', id); mkdirSync(d, { recursive: true }); const head = Object.entries({ id, behaviour: 'b', fact: 'f', parent: 'user order', source: 'user order', created: '2026-11-02', ...fm }).map(([k, v]) => `${k}: ${v}`).join('\n'); writeFileSync(join(d, 'GUARD.md'), `---\n${head}\n---\n${body}\n`); if (check) writeFileSync(join(d, 'check.mjs'), check); return d; };
 const NOW = new Date('2026-11-02T10:00:00Z');
 const ev = (o = {}) => ({ session_id: 'sess-aaaa1111', cwd: tmp(), hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'rm -rf x' }, ...o });
-const go = (bank, o = {}, deps) => dispatch({ moment: 'before-tool', cli: 'claude', event: ev(o.event), bank, now: NOW, ...o.args }, deps);
-const kinds = bank => readSignals(bank).map(r => `${r.guard}:${r.kind}${r.detail ? ':' + r.detail : ''}`).filter(k => k !== '-:dispatcher:no-project');
+const go = async (bank, o = {}, deps) => { const r = await dispatch({ moment: 'before-tool', cli: 'claude', event: ev(o.event), bank, now: NOW, ...o.args }, deps); const { sent = () => {}, ...rest } = r; sent(); return rest; };
+const kinds = bank => readSignals(bank).map(r => `${r.guard}:${r.kind}${r.detail ? ':' + r.detail : ''}`).filter(k => k !== '-:dispatcher:no-project' && k !== '-:dispatcher:heartbeat');
 const fake = mods => name => name in mods ? Promise.resolve({ default: mods[name] }) : Promise.reject(Object.assign(new Error('nope'), { code: 'ERR_MODULE_NOT_FOUND' }));
 const BLOCK = { event: 'before-tool', effect: 'block', 'match-tool': 'Bash', 'match-command': 'rm -rf' };
 const PROMPT = { event: 'prompt-submit' };
@@ -24,12 +24,13 @@ const AFTER = { event: { hook_event_name: 'PostToolUse' }, args: { moment: 'afte
 const denied = r => r?.hookSpecificOutput?.permissionDecision === 'deny';
 const noWork = bank => assert.equal(existsSync(join(bank, 'work')), false);
 
-T('dispatch: no guard for the event writes nothing and returns null', async () => {
+T('dispatch: no guard for the event returns null and writes only the heartbeat', async () => {
   const bank = mkbank();
   assert.deepEqual(await go(bank), { reply: null, wrote: false });
-  addGuard(bank, 'no-rm', BLOCK);
-  assert.deepEqual(await go(bank, { event: { hook_event_name: 'UserPromptSubmit' }, args: { moment: 'prompt-submit' } }), { reply: null, wrote: false });
   noWork(bank);
+  addGuard(bank, 'no-rm', BLOCK);
+  assert.equal((await go(bank, { event: { hook_event_name: 'UserPromptSubmit' }, args: { moment: 'prompt-submit' } })).reply, null);
+  assert.deepEqual(readSignals(bank).filter(r => r.detail !== 'no-project').map(r => `${r.guard}:${r.kind}:${r.detail}`), ['-:dispatcher:heartbeat']);
 });
 
 T('dispatch: unknown moment returns null and writes nothing', async () => {
@@ -79,7 +80,7 @@ T('dispatch: a check.mjs that throws is an error record and does not stop other 
   addGuard(bank, 'bad', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => { throw new Error(\'boom\') }');
   addGuard(bank, 'no-rm', BLOCK);
   const r = await go(bank);
-  assert.ok(kinds(bank).includes('bad:error:check'));
+  assert.ok(kinds(bank).some(k => k.startsWith('bad:error:check')));
   assert.ok(denied(r.reply));
 });
 
@@ -90,7 +91,7 @@ T('dispatch: a check.mjs that never settles ends as an error record before the d
   const r = await go(bank);
   assert.ok(denied(r.reply));
   const k = kinds(bank);
-  assert.ok(k.includes('bad:error:check'));
+  assert.ok(k.some(x => x.startsWith('bad:error:check')));
   assert.ok(!k.includes('-:dispatcher:timeout'));
 }, { BANK_GUARD_DISPATCH_TIMEOUT_MS: '1000' });
 
@@ -150,7 +151,7 @@ T('dispatch: readGuards throwing records dispatcher and fails open', async () =>
   const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
   let r;
   try { r = await go(bank, {}, { readGuards: () => { throw new Error('boom'); } }); } finally { console.error = le; }
-  assert.equal(r.reply, null);
+  assert.equal(r.reply.hookSpecificOutput, undefined);
   assert.deepEqual(kinds(bank), ['-:dispatcher:read-declarations']);
   assert.equal(err.length, 1);
   assert.match(err[0], /^bank guard: /);
@@ -192,7 +193,7 @@ T('dispatch: the first error per guard and session also returns a systemMessage,
   assert.match(r1.reply.systemMessage, /bad/);
   assert.doesNotMatch(r1.reply.systemMessage, /\n/);
   assert.equal((await go(bank)).reply, null);
-  assert.equal(kinds(bank).filter(k => k === 'bad:error:check').length, 2);
+  assert.equal(kinds(bank).filter(k => k.startsWith('bad:error:check')).length, 2);
   const r3 = await go(bank, { event: { session_id: 'sess-bbbb2222' } });
   assert.match(r3.reply.systemMessage, /bad/);
 });
@@ -271,6 +272,14 @@ T('dispatch: a check.mjs that throws logs a bank guard stderr line and keeps rep
   assert.ok(err.some(l => l.includes('bad') && l.includes('check')), err.join('\n'));
 });
 
+T('dispatch: a failed check records the error kind in the signal detail and the user notice', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'bad', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => "nope"');
+  const r = await go(bank);
+  assert.deepEqual(kinds(bank).filter(k => k.startsWith('bad:error')), ['bad:error:check: bad-return']);
+  assert.match(r.reply.systemMessage, /guard bad: check: bad-return/);
+});
+
 T('dispatch: a stale turn-end call is skipped even when a guard declares turn-end', async () => {
   const bank = mkbank();
   addGuard(bank, 'g', { event: 'turn-end', effect: 'inject' }, 'later', TRUE);
@@ -324,3 +333,68 @@ T('dispatch: an effect outside every cell (fix) is an unknown-effect error and d
   assert.ok(!kinds(bank).some(k => k.startsWith('old-fix:fire')));
   assert.match(r.reply?.systemMessage ?? '', /old-fix/);
 });
+
+const scoped = (bank, scope, id, fm) => { const d = addGuard(bank, id, fm); const to = join(bank, 'guards', scope, id); mkdirSync(join(to, '..'), { recursive: true }); renameSync(d, to); };
+T('dispatch: a project guard runs only in its own project; global runs everywhere', async () => {
+  const bank = mkbank(), repo = mkrepo('mine');
+  scoped(bank, 'other', 'theirs', BLOCK);
+  scoped(bank, 'mine', 'ours', BLOCK);
+  const r = await go(bank, { event: { cwd: repo } });
+  assert.match(r.reply.hookSpecificOutput.permissionDecisionReason, /ours/);
+  assert.doesNotMatch(r.reply.hookSpecificOutput.permissionDecisionReason, /theirs/);
+  assert.equal((await go(bank)).reply, null);
+});
+
+T('dispatch: a passed dispatch deadline tells the user once per session that guards failed open', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'no-rm', BLOCK);
+  const deps = { decide: () => new Promise(() => {}) };
+  const r1 = await go(bank, {}, deps);
+  assert.match(r1.reply?.systemMessage ?? '', /guards failed open.*timeout/);
+  assert.equal(r1.reply.hookSpecificOutput, undefined);
+  assert.equal((await go(bank, {}, deps)).reply, null);
+}, { BANK_GUARD_DISPATCH_TIMEOUT_MS: '200' });
+
+T('dispatch: a declarations read failure tells the user once per session', async () => {
+  const bank = mkbank();
+  const deps = { readGuards: () => { throw new Error('boom'); } }, le = console.error;
+  console.error = () => {};
+  try {
+    assert.match((await go(bank, {}, deps)).reply?.systemMessage ?? '', /guards failed open.*read-declarations/);
+    assert.equal((await go(bank, {}, deps)).reply, null);
+  } finally { console.error = le; }
+});
+
+T('dispatch: a reply never sent does not consume the first-error notice', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'bad', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => { throw new Error(\'boom\') }');
+  const raw = () => dispatch({ moment: 'before-tool', cli: 'claude', event: ev(), bank, now: NOW });
+  assert.match((await raw()).reply.systemMessage, /bad/);
+  const r2 = await raw();
+  assert.match(r2.reply.systemMessage, /bad/);
+  r2.sent?.();
+  assert.equal((await raw()).reply, null);
+});
+
+T('dispatch: one dispatcher heartbeat per session when any guard exists, whatever the moment', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'p', { event: 'prompt-submit', effect: 'inject' }, 'x', TRUE);
+  const beats = () => readSignals(bank).filter(r => r.guard === '-' && r.kind === 'dispatcher' && r.detail === 'heartbeat').length;
+  await go(bank);
+  await go(bank);
+  assert.equal(beats(), 1);
+  await go(bank, { event: { session_id: 'sess-bbbb2222' } });
+  assert.equal(beats(), 2);
+});
+
+T('dispatch: a block decided before the deadline still holds when another guard runs past it', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'no-rm', BLOCK);
+  addGuard(bank, 'slow', BLOCK);
+  const deps = { decide: g => g.id === 'slow' ? new Promise(() => {}) : Promise.resolve({ fire: true }) };
+  const r = await go(bank, {}, deps);
+  assert.ok(denied(r.reply));
+  assert.match(r.reply.hookSpecificOutput.permissionDecisionReason, /no-rm/);
+  assert.match(r.reply.systemMessage, /timeout/);
+  assert.ok(kinds(bank).includes('no-rm:fire'));
+}, { BANK_GUARD_DISPATCH_TIMEOUT_MS: '200' });

@@ -10,6 +10,7 @@ import { isStub, stubId } from '../entity/stub.mjs';
 import { cacheRoot, ensureCache } from '../entity/cache.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as piSource from '../source/pi.mjs';
+import * as opencodeSource from '../source/opencode.mjs';
 
 // A session needs a record when its transcript is idle (mtime only serves this gate) and it has no record yet, or its record was closed
 // before the last transcript RECORD timestamp (never mtime: real transcripts end with timestamp-less lines). rec = { closedMs } | null.
@@ -88,7 +89,7 @@ function takeLock(bank, now) {
 // Replays idle, unrecorded (or reopened) sessions of the sources through `writer` as the source's sweep event; at most SWEEP_CAP per run, oldest first.
 // writer(inputJson: string) returns truthy when it wrote a record; the caller injects it (runSweep passes logStub). A session that yields no record
 // is ledgered by transcript mtime. Never throws; the lock is released in finally.
-export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, piSource] } = {}) {
+export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, piSource, opencodeSource] } = {}) {
   const res = { scanned: 0, wrote: 0, skipped: 0 };
   let lock = '';
   try {
