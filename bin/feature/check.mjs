@@ -22,7 +22,7 @@ import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, f
 import { readGuards, guardFoldersWithoutDecl } from '../entity/guard.mjs';
 import { guardProblems, folderProblems } from '../entity/guard-lint.mjs';
 import { runFixtures } from './guard-check.mjs';
-import { LAYERS, CONTEXT_LAYERS, WORK_DIR, layerDirs } from '../entity/layers.mjs';
+import { LAYERS, CONTEXT_LAYERS, WORK_DIR, DOCS_DIR, layerDirs } from '../entity/layers.mjs';
 import { offSet } from '../entity/context-switch.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { sliceMarkdownSections } from './curate/sections.mjs';
@@ -186,7 +186,7 @@ export function checkData(allScopes = false) {
   }
   // Prints file:line and pattern name, never the match.
   const scan = (rel, text) => text.split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
-  for (const k of [...layerDirs(), WORK_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
+  for (const k of [...layerDirs(), WORK_DIR, DOCS_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
   for (const g of guardsInScope()) { // GUARD.md is covered above; check.mjs and fixtures are not markdown
     const rel = `guards/${g.scope}/${g.id}`, fx = join(g.dir, 'fixtures');
     if (existsSync(join(g.dir, 'check.mjs'))) scan(`${rel}/check.mjs`, load2(join(g.dir, 'check.mjs')));

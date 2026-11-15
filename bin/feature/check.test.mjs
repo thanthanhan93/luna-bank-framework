@@ -204,6 +204,22 @@ test('check: rule without frontmatter or without paths key has no paths: line', 
   assert.doesNotMatch(r.stdout, /frontmatter 'paths:'/);
 });
 
+test('check: secret scan covers bank docs/', () => {
+  const bank = tmp();
+  put(bank, 'docs/proj/reports/x.md', 'aws AKIA' + 'ABCDEFGHIJKLMNOP\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout.match(/possible secret/g).length, 1, r.stdout);
+  assert.match(r.stdout, /docs\/proj\/reports\/x\.md:1: possible secret \(aws key\)/);
+});
+
+test('check: bank without docs/ passes', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stdout, /docs/);
+});
+
 test('check: flags secrets without echoing them', () => {
   const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
   put(bank, 'knowledge/p/a.md', note('ok') + `aws ${key}\n`);
