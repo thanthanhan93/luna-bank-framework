@@ -26,18 +26,19 @@ export function replaceFile(dest, content, tmpDir) {
 
 // Give src a second name dest without overwrite: throws EEXIST when dest exists.
 // Where the filesystem has no hard links, src's bytes are copied to a private `.moving` name beside src
-// (the gitignored run dir, or archive/ where bank check lists a kill leftover) and renamed onto dest only when complete:
+// (the gitignored run dir, or archive/ where bank check lists a kill leftover; beside dest on EXDEV, so the rename stays on one filesystem) and renamed onto dest only when complete:
 // a crash mid-copy never leaves a truncated dest. Node has no no-replace rename, so the
 // existence check before the rename leaves a narrow race against an actor creating dest.
 // resume: a copy-mode dest that already holds src's bytes (a rerun after a crash) counts as published.
 const NO_LINK = ['EPERM', 'ENOTSUP', 'EXDEV', 'EMLINK'];
 const eexist = dest => Object.assign(new Error(`EEXIST: file already exists, ${dest}`), { code: 'EEXIST' });
 export function linkOrCopy(src, dest, { resume = false } = {}) {
-  try { fs.linkSync(src, dest); return; } catch (e) { if (!NO_LINK.includes(e.code)) throw e; }
+  let linkErr;
+  try { fs.linkSync(src, dest); return; } catch (e) { if (!NO_LINK.includes(e.code)) throw e; linkErr = e; }
   const bytes = fs.readFileSync(src);
   const taken = () => fs.existsSync(dest);
   if (taken()) { if (resume && fs.readFileSync(dest).equals(bytes)) return; throw eexist(dest); }
-  const tmp = join(dirname(src), `.${basename(dest)}.${randomUUID()}.moving`);
+  const tmp = join(dirname(linkErr.code === 'EXDEV' ? dest : src), `.${basename(dest)}.${randomUUID()}.moving`);
   try {
     const fd = fs.openSync(tmp, 'wx');
     try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
