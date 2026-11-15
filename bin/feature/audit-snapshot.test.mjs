@@ -127,7 +127,7 @@ function measureBank() {
   put(b, join(runDir(b), 'drafts.json'), [{ target: 'rules/global/s.md', skip: 'covered' }, { target: 'rules/global/r.md' }]);
   const fl = (...o) => o.map(x => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...x })).join('\n') + '\n';
   put(b, join(runDir(b, '20261101-000000-p'), 'findings.jsonl'), fl({ severity: 'dropped', class: 'item' }, { severity: 'dropped', class: 'item' }, { severity: 'error', class: 'omission' }));
-  put(b, join(runDir(b, '20261103-000000-p'), 'findings.jsonl'), fl({ severity: 'retry' }));
+  put(b, join(runDir(b, '20261103-000000-p'), 'draft', 'drafts.json'), []); // new layout, no bad event: no findings.jsonl, counts zero
   put(b, join(runDir(b, '20261021-000000-p'), 'apply.json'), [{ target: 'rules/global/old.md', outcome: 'written' }]);
   const prs = [
     { number: 1, title: 'feat(a): x', createdAt: iso(now - 20 * day - 36e5), mergedAt: iso(now - 20 * day), files: [{ path: 'bin/a.mjs' }, { path: 'docs/d.md' }] },
@@ -163,7 +163,7 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     assert.deepEqual([failed.value, failed.n], [1 / 3, 3], 'last state per run: one failed of three runs');
     assert.equal(measure(b, 'curate-failed-run-share.class.timeout').value, 1 / 3);
     const dropped = measure(b, 'curate-dropped-items-per-run'), omissions = measure(b, 'curate-omissions-per-run');
-    assert.deepEqual([dropped.value, dropped.n, dropped.missing], [1, 2, ['findings.jsonl']], 'two dropped over the two runs with a findings file; the third run is excluded');
+    assert.deepEqual([dropped.value, dropped.n, dropped.missing], [1, 2, ['findings.jsonl']], 'two dropped over the new-layout runs, the clean one counted as 0; the run with no dir is excluded');
     assert.deepEqual([omissions.value, omissions.n], [0.5, 2]);
     assert.deepEqual([measure(b, 'curate-accept-share.rule').value, measure(b, 'curate-accept-share.rule').n], [0.5, 4], 'rules: two applied (both apply.json shapes), one declined, one skipped draft');
     assert.equal(measure(b, 'curate-accept-share.skill').value, 0, 'the vetoed skill counts as declined');
@@ -248,4 +248,13 @@ test('audit snapshot: a new-layout run reads step-folder files and counts findin
   assert.deepEqual(n.files, ['drafts.json', 'apply.json', 'committed.txt', 'findings.jsonl']);
   assert.equal(flat.drafts, 1);
   assert.equal(flat.findings, null);
+});
+
+test('audit snapshot: a new-layout run with no findings file has zero findings, not null', () => {
+  const b = mkBank();
+  const NEW = '20261115-111111-p';
+  put(b, join(runDir(b, NEW), 'draft', 'drafts.json'), []);
+  put(b, join(runDir(b, NEW), 'committed.txt'), 'abc\n');
+  assert.equal(snap(b).status, 0);
+  assert.deepEqual(rows(b, 'curate-run').find(x => x.run === NEW).findings, { bySeverity: {}, byClass: {} });
 });

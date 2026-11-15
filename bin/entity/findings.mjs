@@ -25,9 +25,12 @@ export function readFindings(dir) {
   return text.split('\n').filter(Boolean).flatMap(l => { try { return [JSON.parse(l)]; } catch { return []; } });
 }
 
-// Counts of a run's findings by severity and class; null when the run has no findings file (an old run), so it is not read as zero findings.
+// A run in the step-folder layout has a ledger even when no bad event created the file; a flat-layout run (old, pruned 30 days after review) has none.
+const stepFolders = dir => { const F = runFiles(dir); return [F.claimsFact, F.claimsGrepped, F.index, F.manifest, F.drafts, F.summary, F.apply, F.body].map(dirname); };
+
+// Counts of a run's findings by severity and class; null for a flat-layout run, so it is not read as zero findings.
 export function countFindings(dir) {
-  if (!existsSync(runFiles(dir).findings)) return null;
+  if (!existsSync(runFiles(dir).findings) && !stepFolders(dir).some(existsSync)) return null;
   const bySeverity = {}, byClass = {};
   for (const f of readFindings(dir)) {
     bySeverity[f.severity] = (bySeverity[f.severity] ?? 0) + 1;
