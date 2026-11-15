@@ -2,32 +2,33 @@
 
 Main session nhận context từ các hook **SessionStart**. Subagent chỉ nhận rules và skill project từ một hook **SubagentStart**, cộng guard của nó.[](source:hooks-json)
 
-- Glossary, protocol và INDEX chạy ở `startup|clear|compact`. Rules, works, skills và `skills-sync` chạy ở `startup|resume|clear|compact`.[](source:hooks-json)
+- Glossary, protocol và INDEX chạy ở `startup|clear|compact`. Rules, works, skills và `skills-sync` chạy ở `startup|resume|clear|compact|fork`.[](source:hooks-json)
 - Hook SubagentStart không có matcher: mọi loại subagent nhận cùng một inject.[](source:hooks-json)
-- Rules global và skill global không đi qua hook. Harness nạp chúng từ symlink `~/.claude/rules/bank` và `~/.claude/skills`, cho cả main lẫn subagent.[](source:setup-mjs)
+- Rules global và skill global không đi qua hook. Harness nạp chúng từ symlink `~/.claude/rules/bank` và `~/.claude/skills`, cho cả main lẫn subagent.[](source:setup-mjs)[](source:skills-sync)
 
 @answer scope="Claude Code · chỉ context từ bank (rules, skills, knowledge, work) · bỏ qua CLAUDE.md và mặc định của harness"
 @meta locale=en
-@source hooks-json title="hooks/hooks.json" path=hooks/hooks.json lines=1:112
-@source context-mjs title="bin/feature/context.mjs: subagent policy" path=bin/feature/context.mjs lines=176:192
+@source hooks-json title="hooks/hooks.json" path=hooks/hooks.json lines=3:113
+@source context-mjs title="bin/feature/context.mjs: subagent policy" path=bin/feature/context.mjs lines=204:221
 @source switch-mjs title="bin/entity/context-switch.mjs" path=bin/entity/context-switch.mjs lines=8:8
-@source setup-mjs title="bin/feature/setup.mjs: link rules" path=bin/feature/setup.mjs lines=73:73
-@source adapters-md title="docs/spec/memory/adapters.md" path=docs/spec/memory/adapters.md lines=83:84
+@source setup-mjs title="bin/feature/setup.mjs: link rules" path=bin/feature/setup.mjs lines=148:148
+@source skills-sync title="bin/feature/skills-sync.mjs: global and project pass" path=bin/feature/skills-sync.mjs lines=56:79
+@source adapters-md title="docs/spec/memory/adapters.md" path=docs/spec/memory/adapters.md lines=82:83
 
 ## Phần nào của bank vào main, phần nào vào subagent? {#matrix}
 
 | Phần của bank | Main session | Subagent |
 | --- | --- | --- |
 | Glossary, protocol | Có {good:SessionStart} | Không |
-| INDEX knowledge | Có, thu về một dòng mỗi scope khi quá 120 dòng | Không |
+| INDEX knowledge | Có; quá 120 dòng thì global thu về một dòng | Không |
 | Rules project | Có {good:context rules} | Có {good:SubagentStart} |
 | Rules global | Qua symlink `~/.claude/rules/bank` | Có, cùng symlink {good:đã probe} |
 | Works: claimed item, backlog | Có {good:context works} | Không |
-| Skill project (learned) | Có, tối đa 40 dòng | Có, bị bỏ trước nếu quá cap |
+| Skill project (learned) | Có, tối đa 40 dòng; `skills-sync` còn link vào `.claude/skills` của checkout | Có, bị bỏ nếu quá cap |
 | Skill global và framework | `skills-sync --hook` rồi harness liệt kê | Có, qua `~/.claude/skills`, chỉ hiện tên {good:đã probe} |
 | Guard `subagent-start` | Không | Có |
 
-Mỗi phần bị cắt ở `OUT_MAX` (10000 ký tự) kèm dấu `[truncated to output cap]`. Khi rules cộng skills của subagent vượt cap, skills bị bỏ trước, rồi rules bị cắt, kèm một cảnh báo stderr.[](source:context-mjs)
+Glossary, protocol, INDEX, works và skills bị cắt ở `OUT_MAX` (10000 ký tự) kèm dấu `[truncated to output cap]`. Rules không bị cắt giữa chừng: rule vượt cap được liệt kê theo path. Khi rules cộng skills của subagent vượt cap, skills bị bỏ, kèm một cảnh báo stderr.[](source:context-mjs)
 
 ## Hai đường nạp tách nhau như thế nào? {#paths}
 
@@ -46,7 +47,7 @@ Mỗi phần bị cắt ở `OUT_MAX` (10000 ký tự) kèm dấu `[truncated to
 | harness > sub | skill global | dashed |
 
 @steps id=claude-path-steps
-| sstart | Hook SessionStart | Hai nhóm matcher chạy các lệnh `context` và `skills-sync --hook`. Cái sau trả `reloadSkills`. | claude-paths | sstart |
+| sstart | Hook SessionStart | Ba nhóm: glossary, protocol, INDEX; rules, works, skills; rồi `skills-sync --hook` và các job nền. `skills-sync` trả `reloadSkills` khi checkout có link skill project. | claude-paths | sstart |
 | substart | Hook SubagentStart | Chạy `context subagent --cli claude`, trả JSON `additionalContext`. | claude-paths | substart |
 | symlink | Symlink rules/bank | `bank setup` trỏ `~/.claude/rules/bank` tới `rules/global`. Hook không in rules global; harness nạp chúng cho cả subagent. | claude-paths | symlink |
 
@@ -55,7 +56,7 @@ Mỗi phần bị cắt ở `OUT_MAX` (10000 ký tự) kèm dấu `[truncated to
 | Thời điểm | Điều xảy ra | Áp dụng cho |
 | --- | --- | --- |
 | `startup`, `clear`, `compact` | Nạp glossary, protocol, INDEX | Main |
-| `startup`, `resume`, `clear`, `compact` | Nạp rules, works, skills, chạy `skills-sync` | Main |
+| `startup`, `resume`, `clear`, `compact`, `fork` | Nạp rules, works, skills, chạy `skills-sync` | Main |
 | Subagent khởi động | Một inject JSON, cùng nội dung cho mọi loại subagent | Subagent |
 | UserPromptSubmit, Stop, PreCompact | Chỉ chạy `context-check` và guard, không nạp lại context | Main |
 | `context off\|on` | Có hiệu lực ở SessionStart kế hoặc lần subagent kế | Theo nhóm |

@@ -3,7 +3,7 @@
   "diagram_type": "architecture",
   "meta": {
     "title": "Tính Tương đương Adapter & Bất đối xứng Kiến trúc: Claude Code, Opencode, pi",
-    "output": "04-adapter-parity.html",
+    "output": "docs/overview/04-adapter-parity.html",
     "quality_profile": "showcase",
     "locale": "en"
   },
@@ -12,560 +12,250 @@
       "id": "cc_context",
       "type": "frontend",
       "label": "Context Claude Code",
-      "sublabel": "10 lệnh context, resume bỏ 3",
-      "pos": [
-        40,
-        80
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "hooks.json:3-35"
+      "sublabel": "SessionStart: 6 lệnh context, resume/fork bỏ 3",
+      "pos": [40, 80],
+      "size": [240, 68],
+      "tag": "hooks.json:3-58"
     },
     {
       "id": "core_context",
       "type": "backend",
       "label": "Bộ tạo Context",
-      "sublabel": "glossary|protocol|rules|works|index|skills",
-      "pos": [
-        420,
-        80
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "bin/feature/context.mjs:29-95"
+      "sublabel": "glossary|protocol|rules|skills|index|works",
+      "pos": [420, 80],
+      "size": [240, 68],
+      "tag": "bin/feature/context.mjs:30-163"
     },
     {
       "id": "oc_context",
       "type": "frontend",
-      "label": "Hook Context Opencode",
-      "sublabel": "session.hook(context) 1 lần + bg: backlog sync, curate-bg",
-      "pos": [
-        800,
-        80
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/opencode/bank.js:62"
+      "label": "Context Opencode",
+      "sublabel": "session.hook(context), cache 1 lần/session",
+      "pos": [800, 80],
+      "size": [240, 68],
+      "tag": "adapters/opencode/bank.js:76-104"
     },
     {
       "id": "pi_context",
       "type": "frontend",
       "label": "Context pi",
-      "sublabel": "before_agent_start 1 lần + bg: backlog sync, curate-bg",
-      "pos": [
-        1180,
-        80
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/pi/bank.ts:137"
+      "sublabel": "before_agent_start, cache, nối lại mỗi run",
+      "pos": [1180, 80],
+      "size": [240, 68],
+      "tag": "adapters/pi/bank.ts:167-183"
     },
     {
-      "id": "cc_git_guard",
+      "id": "cc_guard",
       "type": "security",
-      "label": "Git Guard CC",
-      "sublabel": "PreToolUse chặn push/switch",
-      "pos": [
-        40,
-        320
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "hooks.json:154-163"
+      "label": "Guard Claude Code",
+      "sublabel": "PreToolUse git-guard + guard run 5 moment",
+      "pos": [40, 200],
+      "size": [240, 68],
+      "tag": "hooks.json:83-182"
     },
     {
-      "id": "core_guards",
+      "id": "core_guard",
       "type": "security",
-      "label": "Engine Git Guard",
-      "sublabel": "deny push PR merged, checkout ở main",
-      "pos": [
-        420,
-        320
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "bin/feature/git-guard.mjs:13"
+      "label": "git-guard + Guard Dispatcher",
+      "sublabel": "deny push PR merged/checkout ở main; CELLS",
+      "pos": [420, 200],
+      "size": [240, 68],
+      "tag": "git-guard.mjs:17-51, guard-dispatch.mjs:125"
     },
     {
-      "id": "oc_missing_guard",
+      "id": "oc_guard",
       "type": "security",
-      "label": "Git Guard Opencode",
-      "sublabel": "tool.hook(execute.before): deny → throw",
-      "pos": [
-        800,
-        320
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/opencode/bank.js:106"
+      "label": "Guard Opencode",
+      "sublabel": "prompt, execute.before/after, context; deny → throw",
+      "pos": [800, 200],
+      "size": [240, 68],
+      "tag": "adapters/opencode/bank.js:107-181"
     },
     {
-      "id": "pi_git_guard",
+      "id": "pi_guard",
       "type": "security",
-      "label": "Git Guard pi",
-      "sublabel": "tool_call bash: deny → block",
-      "pos": [
-        1180,
-        320
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/pi/bank.ts:252"
+      "label": "Guard pi",
+      "sublabel": "input, tool_call/result, before_compact; deny → block",
+      "pos": [1180, 200],
+      "size": [240, 68],
+      "tag": "adapters/pi/bank.ts:225-303"
     },
     {
       "id": "cc_ctx_guard",
       "type": "backend",
-      "label": "Context Guard CC",
-      "sublabel": "Prompt/Stop/PreCompact + nudge lượt 10",
-      "pos": [
-        40,
-        440
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "hooks.json:71-141, context-check.mjs:12-27"
+      "label": "Context Check CC",
+      "sublabel": "UserPromptSubmit/Stop/PreCompact",
+      "pos": [40, 320],
+      "size": [240, 68],
+      "tag": "hooks.json:71-141"
     },
     {
       "id": "core_tokens",
       "type": "backend",
-      "label": "Logic Token Guard",
-      "sublabel": "cảnh báo ở warn_tokens=185k (config)",
-      "pos": [
-        420,
-        440
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "bin/feature/context-check.mjs:9-27"
+      "label": "context-check",
+      "sublabel": "warn_tokens 185k + nudge mỗi 10 lượt",
+      "pos": [420, 320],
+      "size": [240, 68],
+      "tag": "bin/feature/context-check.mjs:11-52"
     },
     {
       "id": "oc_token_guard",
       "type": "backend",
-      "label": "Token Guard Opencode",
-      "sublabel": "session.step.ended -> turn end",
-      "pos": [
-        800,
-        440
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/opencode/bank.js:175"
+      "label": "Context Check Opencode",
+      "sublabel": "tokens từ step.ended, gọi ở turn end",
+      "pos": [800, 320],
+      "size": [240, 68],
+      "tag": "adapters/opencode/bank.js:228-238"
     },
     {
       "id": "pi_token_guard",
       "type": "backend",
-      "label": "Token Guard pi",
-      "sublabel": "agent_settled, 1 lần/session",
-      "pos": [
-        1180,
-        440
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/pi/bank.ts:160"
+      "label": "Context Check pi",
+      "sublabel": "agent_settled mỗi lượt, getContextUsage",
+      "pos": [1180, 320],
+      "size": [240, 68],
+      "tag": "adapters/pi/bank.ts:188-197"
     },
     {
       "id": "cc_log_stub",
       "type": "database",
-      "label": "Hook Log Stub CC",
+      "label": "Log Stub CC",
       "sublabel": "SessionEnd + sync --bg, PreCompact, sweep",
-      "pos": [
-        40,
-        560
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "hooks.json:60-93"
+      "pos": [40, 440],
+      "size": [240, 68],
+      "tag": "hooks.json:46-77"
     },
     {
       "id": "core_capture",
       "type": "database",
-      "label": "Ghi nhận Ma sát & Stub",
-      "sublabel": "logStub + sweep, 3 source: pi|claude|opencode",
-      "pos": [
-        420,
-        560
-      ],
-      "size": [
-        240,
-        68
-      ],
+      "label": "log-stub & log-sweep",
+      "sublabel": "3 source: pi|claude|opencode",
+      "pos": [420, 440],
+      "size": [240, 68],
       "tag": "bin/feature/log-stub.mjs:26-34"
     },
     {
       "id": "oc_log_stub",
       "type": "database",
-      "label": "Hook Log Stub Opencode",
-      "sublabel": "spawn log-stub + log-sweep ở setup",
-      "pos": [
-        800,
-        560
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/opencode/bank.js:38-43,149-160"
+      "label": "Log Stub Opencode",
+      "sublabel": "turn end, compaction, shutdown + sync --bg",
+      "pos": [800, 440],
+      "size": [240, 68],
+      "tag": "adapters/opencode/bank.js:185-222"
     },
     {
       "id": "pi_log_stub",
       "type": "database",
-      "label": "Hook Log Stub pi",
-      "sublabel": "shutdown: log-stub + sync --bg; sweep",
-      "pos": [
-        1180,
-        560
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/pi/bank.ts:132-194"
+      "label": "Log Stub pi",
+      "sublabel": "shutdown + sync --bg, compaction, sweep",
+      "pos": [1180, 440],
+      "size": [240, 68],
+      "tag": "adapters/pi/bank.ts:160-240"
     },
     {
       "id": "cc_skills",
       "type": "frontend",
-      "label": "Skills & Subagent CC",
-      "sublabel": "skills-sync + curate agents + plugin",
-      "pos": [
-        40,
-        800
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "hooks.json:36-45, setup.mjs"
+      "label": "Skills & Agent CC",
+      "sublabel": "skills-sync + plugin + curate agents",
+      "pos": [40, 560],
+      "size": [240, 68],
+      "tag": "hooks.json:39-44, setup.mjs:137-160"
     },
     {
       "id": "core_setup",
       "type": "backend",
-      "label": "Setup & skills-sync Core",
-      "sublabel": "install-time + SessionStart",
-      "pos": [
-        420,
-        800
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "bin/feature/setup.mjs, skills-sync.mjs:12"
+      "label": "bank setup & skills-sync",
+      "sublabel": "symlink lúc cài + mỗi session start",
+      "pos": [420, 560],
+      "size": [240, 68],
+      "tag": "bin/feature/setup.mjs, skills-sync.mjs:73"
     },
     {
       "id": "oc_commands",
       "type": "frontend",
-      "label": "Commands & Agent Opencode",
-      "sublabel": "commands, agents, skills-sync (bỏ output)",
-      "pos": [
-        800,
-        800
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/opencode/bank.js:67"
+      "label": "Plugin, Agent & Skills Opencode",
+      "sublabel": "symlink plugin, agents; skills-sync (bỏ output)",
+      "pos": [800, 560],
+      "size": [240, 68],
+      "tag": "setup.mjs:162-168, bank.js:96-98"
     },
     {
       "id": "pi_skills",
       "type": "frontend",
       "label": "Skills pi",
-      "sublabel": "resources_discover, không symlink",
-      "pos": [
-        1180,
-        800
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/pi/bank.ts:243"
-    },
-    {
-      "id": "cc_guard_engine",
-      "type": "security",
-      "label": "Guard Hook CC",
-      "sublabel": "5 moment: prompt/tool/compact/subagent",
-      "pos": [
-        40,
-        680
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "hooks.json:94-182"
-    },
-    {
-      "id": "core_guard_engine",
-      "type": "security",
-      "label": "Guard Dispatcher",
-      "sublabel": "guards/<scope>/<id>, CELLS, fail open",
-      "pos": [
-        420,
-        680
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "bin/feature/guard-dispatch.mjs:106"
-    },
-    {
-      "id": "oc_guard_engine",
-      "type": "security",
-      "label": "Guard Opencode",
-      "sublabel": "subagent-start giả lập ở lượt context đầu",
-      "pos": [
-        800,
-        680
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/opencode/bank.js:78-141"
-    },
-    {
-      "id": "pi_guard_engine",
-      "type": "security",
-      "label": "Guard pi",
-      "sublabel": "input, tool_result; subagent-start: gap",
-      "pos": [
-        1180,
-        680
-      ],
-      "size": [
-        240,
-        68
-      ],
-      "tag": "adapters/pi/bank.ts:213-252"
+      "sublabel": "resources_discover skillPaths, không symlink",
+      "pos": [1180, 560],
+      "size": [240, 68],
+      "tag": "adapters/pi/bank.ts:275-279"
     }
   ],
   "boundaries": [
     {
       "kind": "region",
-      "label": "Hook Engine CC (hooks/hooks.json)",
-      "wraps": [
-        "cc_git_guard",
-        "cc_ctx_guard",
-        "cc_log_stub",
-        "cc_guard_engine"
-      ]
+      "label": "Claude Code (hooks/hooks.json)",
+      "wraps": ["cc_context", "cc_guard", "cc_ctx_guard", "cc_log_stub", "cc_skills"]
     },
     {
       "kind": "security-group",
-      "label": "Bank Core Engine Dùng chung (bin/bank.mjs, feature/, entity/)",
-      "wraps": [
-        "core_context",
-        "core_guards",
-        "core_tokens",
-        "core_capture",
-        "core_setup",
-        "core_guard_engine"
-      ]
+      "label": "Bank Core dùng chung (bin/bank.mjs, feature/, entity/)",
+      "wraps": ["core_context", "core_guard", "core_tokens", "core_capture", "core_setup"]
     },
     {
       "kind": "region",
-      "label": "Harness Opencode (adapters/opencode/ & commands)",
-      "wraps": [
-        "oc_context",
-        "oc_missing_guard",
-        "oc_token_guard",
-        "oc_log_stub",
-        "oc_commands",
-        "oc_guard_engine"
-      ]
+      "label": "Plugin Opencode (adapters/opencode/bank.js)",
+      "wraps": ["oc_context", "oc_guard", "oc_token_guard", "oc_log_stub", "oc_commands"]
     },
     {
       "kind": "region",
       "label": "Extension pi (adapters/pi/bank.ts, ADR 0038)",
-      "wraps": [
-        "pi_context",
-        "pi_git_guard",
-        "pi_token_guard",
-        "pi_log_stub",
-        "pi_skills",
-        "pi_guard_engine"
-      ]
+      "wraps": ["pi_context", "pi_guard", "pi_token_guard", "pi_log_stub", "pi_skills"]
     }
   ],
   "connections": [
-    {
-      "id": "c_cc_ctx",
-      "from": "cc_context",
-      "to": "core_context",
-      "label": "thu thập stdout (<=10k)",
-      "variant": "emphasis"
-    },
-    {
-      "id": "c_oc_ctx",
-      "from": "oc_context",
-      "to": "core_context",
-      "label": "execFile bất đồng bộ",
-      "variant": "emphasis"
-    },
-    {
-      "id": "c_cc_git",
-      "from": "cc_git_guard",
-      "to": "core_guards",
-      "label": "regex Bash ở PreToolUse",
-      "variant": "security"
-    },
-    {
-      "id": "c_oc_git",
-      "from": "oc_missing_guard",
-      "to": "core_guards",
-      "label": "execute.before: deny → throw",
-      "variant": "security"
-    },
-    {
-      "id": "c_cc_token",
-      "from": "cc_ctx_guard",
-      "to": "core_tokens",
-      "label": "1MB JSONL tail scan",
-      "variant": "default"
-    },
-    {
-      "id": "c_oc_token",
-      "from": "oc_token_guard",
-      "to": "core_tokens",
-      "label": "JSON stdin: tokens",
-      "variant": "default"
-    },
-    {
-      "id": "c_cc_stub",
-      "from": "cc_log_stub",
-      "to": "core_capture",
-      "label": "SessionEnd đóng log & stub",
-      "variant": "default"
-    },
-    {
-      "id": "c_oc_stub",
-      "from": "oc_log_stub",
-      "to": "core_capture",
-      "label": "spawn log-stub",
-      "variant": "default"
-    },
-    {
-      "id": "c_pi_ctx",
-      "from": "pi_context",
-      "to": "core_context",
-      "label": "inject vào system prompt",
-      "variant": "emphasis"
-    },
-    {
-      "id": "c_pi_git",
-      "from": "pi_git_guard",
-      "to": "core_guards",
-      "label": "tool_call bash: deny → block",
-      "variant": "security"
-    },
-    {
-      "id": "c_pi_token",
-      "from": "pi_token_guard",
-      "to": "core_tokens",
-      "label": "getContextUsage >= CTX_WARN",
-      "variant": "default"
-    },
-    {
-      "id": "c_pi_stub",
-      "from": "pi_log_stub",
-      "to": "core_capture",
-      "label": "spawn log-stub + sync --bg",
-      "variant": "default"
-    },
-    {
-      "id": "c_cc_skills",
-      "from": "core_setup",
-      "to": "cc_skills",
-      "label": "skills-sync + symlink agents",
-      "variant": "dashed"
-    },
-    {
-      "id": "c_oc_skills",
-      "from": "core_setup",
-      "to": "oc_commands",
-      "label": "symlink commands & agents",
-      "variant": "dashed"
-    },
-    {
-      "id": "c_pi_skills",
-      "from": "core_setup",
-      "to": "pi_skills",
-      "label": "setup links extension user-level",
-      "variant": "dashed"
-    },
-    {
-      "id": "c_cc_guard",
-      "from": "cc_guard_engine",
-      "to": "core_guard_engine",
-      "label": "guard run --cli claude",
-      "variant": "security"
-    },
-    {
-      "id": "c_oc_guard",
-      "from": "oc_guard_engine",
-      "to": "core_guard_engine",
-      "label": "guard run --cli opencode",
-      "variant": "security"
-    },
-    {
-      "id": "c_pi_guard",
-      "from": "pi_guard_engine",
-      "to": "core_guard_engine",
-      "label": "guard run --cli pi",
-      "variant": "security"
-    }
+    { "id": "c_cc_ctx", "from": "cc_context", "to": "core_context", "label": "stdout (<=10k/lệnh)", "variant": "emphasis" },
+    { "id": "c_oc_ctx", "from": "oc_context", "to": "core_context", "label": "execFile → e.system", "variant": "emphasis" },
+    { "id": "c_pi_ctx", "from": "pi_context", "to": "core_context", "label": "nối vào systemPrompt", "variant": "emphasis" },
+    { "id": "c_cc_guard", "from": "cc_guard", "to": "core_guard", "label": "--cli claude", "variant": "security" },
+    { "id": "c_oc_guard", "from": "oc_guard", "to": "core_guard", "label": "--cli opencode", "variant": "security" },
+    { "id": "c_pi_guard", "from": "pi_guard", "to": "core_guard", "label": "--cli pi", "variant": "security" },
+    { "id": "c_cc_token", "from": "cc_ctx_guard", "to": "core_tokens", "label": "1MB transcript tail", "variant": "default" },
+    { "id": "c_oc_token", "from": "oc_token_guard", "to": "core_tokens", "label": "stdin tokens", "variant": "default" },
+    { "id": "c_pi_token", "from": "pi_token_guard", "to": "core_tokens", "label": "stdin tokens", "variant": "default" },
+    { "id": "c_cc_stub", "from": "cc_log_stub", "to": "core_capture", "label": "hook command", "variant": "default" },
+    { "id": "c_oc_stub", "from": "oc_log_stub", "to": "core_capture", "label": "spawn detached", "variant": "default" },
+    { "id": "c_pi_stub", "from": "pi_log_stub", "to": "core_capture", "label": "spawn detached", "variant": "default" },
+    { "id": "c_cc_skills", "from": "core_setup", "to": "cc_skills", "label": "symlink skills, agents", "variant": "dashed" },
+    { "id": "c_oc_skills", "from": "core_setup", "to": "oc_commands", "label": "symlink plugin, agents", "variant": "dashed" },
+    { "id": "c_pi_skills", "from": "core_setup", "to": "pi_skills", "label": "symlink extension", "variant": "dashed" }
   ],
   "cards": [
     {
       "dot": "rose",
-      "title": "Điểm căng thẳng: Git Guard và Guard Engine giữa các Adapter",
+      "title": "Guard: chỗ các CLI khác nhau",
       "items": [
-        "Bất đối xứng git-guard & guard engine (subagent-start giả lập, pre-compact UNROUTED) — chi tiết: trang 10 (guard engine)"
+        "Claude Code route 5 moment; opencode thiếu pre-compact (UNROUTED, bin/entity/guard.mjs:11); pi thiếu subagent-start (không có marker session con)",
+        "opencode không có event SubagentStart: chạy guard subagent-start ở lượt context đầu của session con (bank.js:107-116)",
+        "systemMessage (guard lỗi, fail open): opencode chỉ ghi stderr, pi dùng ui.notify khi có UI (bank.js:61-62, bank.ts:102)",
+        "Chi tiết engine: trang 10 (guard engine)"
       ]
     },
     {
       "dot": "violet",
-      "title": "Điểm căng thẳng: Marker Tạm thời vs Heap In-Memory",
+      "title": "Context check: trạng thái mỗi CLI",
       "items": [
-        "Token guard stateful khác nhau theo từng hàng trong ma trận trên: CC giữ marker đĩa + transcript tail, opencode mất trạng thái khi server restart, pi cảnh báo 1 lần mỗi session"
+        "Cả 3 CLI gọi cùng context-check: cảnh báo ở 185k token và nudge viết log mỗi 10 lượt (TURN_EVENTS, context-check.mjs:11)",
+        "Claude Code đọc 1MB cuối transcript; opencode và pi gửi số token trên stdin",
+        "opencode và pi giữ cảnh báo trong Map bộ nhớ, đưa vào system prompt lượt sau; mất khi server/extension restart"
       ]
     },
     {
       "dot": "cyan",
-      "title": "Điểm căng thẳng: Log Stub, Sweep và Skills",
+      "title": "Session start, session con và chỉ-CC",
       "items": [
-        "Log stub, sweep & skills-sync mỗi adapter (sweep chưa quét opencode) — chi tiết: trang 03 (log-stub, signals & sweep)",
-        "opencode & pi chạy bg backlog sync --bg + curate-bg --quiet mỗi session; session con chỉ nhận context subagent --cli (bank.js:83-99, bank.ts:161-176)"
+        "opencode và pi spawn nền backlog sync --bg + curate-bg --quiet mỗi session (bank.js:82-95, bank.ts:160-165)",
+        "Session con (opencode parentID, pi --pstack-depth) chỉ nhận context subagent --cli; không stub, không curate-bg",
+        "log-sweep quét session của cả 3 CLI (SOURCES, log-stub.mjs:26)",
+        "Chỉ Claude Code: PreToolUse agent-isolation (hooks.json:165-169)"
       ]
     }
   ]

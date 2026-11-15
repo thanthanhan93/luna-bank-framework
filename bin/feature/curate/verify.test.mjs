@@ -1,8 +1,7 @@
 import { test } from 'node:test';
 import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
-import { tmpdir } from 'node:os';
-import { mkdirSync, mkdtempSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { summaryLines, validateReport, appendTodo, outcomeLines } from './index.mjs';
 import { lessonGroups, readReports } from './reports.mjs';
@@ -850,7 +849,7 @@ test('verify: draft claims invariant vs claims-lesson.json', () => {
 });
 
 test('lessonGroups: returns target -> ids from drafts.json and merges repeated target', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'test-lesson-groups-'));
+  const dir = tmp('test-lesson-groups-');
   mkdirSync(dir, { recursive: true });
   putIn(runFiles(dir).drafts, JSON.stringify([
     { target: 'rules/a.md', claims: ['c1', 'c2'] },
@@ -865,7 +864,7 @@ test('lessonGroups: returns target -> ids from drafts.json and merges repeated t
 });
 
 test('lessonGroups: reports malformed drafts.json on stderr and returns empty Map', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'test-lesson-groups-malformed-'));
+  const dir = tmp('test-lesson-groups-malformed-');
   mkdirSync(dir, { recursive: true });
   const capture = fn => {
     const orig = console.error;
@@ -906,8 +905,8 @@ test('lessonGroups: reports malformed drafts.json on stderr and returns empty Ma
 });
 
 test('readReports: reports malformed manifest.json on stderr and returns empty array', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'test-read-reports-malformed-'));
-  mkdirSync(join(dir, 'write'), { recursive: true });
+  const dir = tmp('test-read-reports-malformed-');
+  mkdirSync(runFiles(dir).dir + '/write', { recursive: true });
   const capture = fn => {
     const orig = console.error;
     const lines = [];

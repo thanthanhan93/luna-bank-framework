@@ -56,6 +56,7 @@ Eval, diagnosis and design review are not audits; `docs/spec/practices/README.md
 ## Piece 2: the audit set
 
 One row per success line of `docs/goals.md`; the line's value tag decides its group.
+`instruments.md` holds, per row, the script inputs and steps, the judge labels and prompts, and what the 2026-11-14 audit can reuse (proposal pending the owner's review).
 Columns:
 
 - **Claim:** the falsifiable sentence an audit judges.
@@ -121,7 +122,7 @@ Shared data sources, named once:
 
 | Line | Claim | Measure | Data | Readiness | Baseline method |
 |---|---|---|---|---|---|
-| bank-memory / Used | Sessions use the rules, skills and notes that apply to their work | items used / items that applied, per session | transcripts (`Read`, `Skill`, `bank search` on bank paths); stub `files read:` | missing: injected rules leave no read trace (R3) | script over 30 days, judge decides which items applied |
+| bank-memory / Used | Sessions use the rules, skills and notes that apply to their work | items used / items that applied, per session | transcripts (`Read`, `Skill`, `bank search` on bank paths); stub `files read:` | R3 `bank items used:` in the stub (injected rules: global and project rule files present when the stub is written; reads count `Read` and `cat`/`head`/`tail`/`bat` of bank paths) | script over 30 days, judge decides which items applied |
 | bank-memory / Every platform | Each bank-memory line holds on Claude Code, opencode and pi | each measure above, split by platform | transcripts of all three; readers in `bin/source/` | partial: eval runs on Claude Code only | rerun the line scripts per platform source |
 
 ### Charter proposals: ground truth and out of scope
@@ -178,8 +179,9 @@ Retention of each source, and what is lost without a recorder:
 | Source | Kept | Evidence | Without a recorder |
 |---|---|---|---|
 | Claude Code transcripts | 100 days (owner 2026-11-15; default 30) | `cleanupPeriodDays` in `~/.claude/settings.json`; default `30` (code.claude.com settings reference) | every judge baseline older than 100 days |
-| opencode, pi sessions | unverified | - | unverified |
-| Router DB `usageHistory` | unverified; rows from 2026-10-16 | `sqlite3` row count | cost history, if 9router prunes |
+| opencode sessions | until deleted by hand; only tool-output files are cleaned after 7 days | oldest session 2026-09-21 present on 2026-11-15 in `~/.local/share/opencode/opencode.db` | nothing, unless deleted by hand |
+| pi sessions | until deleted by hand | no auto-delete in pi `docs/session-format.md`; oldest 2026-10-02 present on 2026-11-15 | nothing, unless deleted by hand |
+| Router DB `usageHistory` | not pruned; rows from 2026-10-16 | no `DELETE FROM usageHistory` in the 9router 0.5.119 bundle; only `requestDetails` is capped | nothing, unless 9router starts pruning |
 | Curate run dirs | 30 days after failed or reviewed | `PRUNE_AFTER_MS` (`bin/entity/run-state.mjs:11`) | per-run cost, timing, drafts, findings (dropped items, accepted omissions) |
 | `runs.jsonl` | gitignored, one machine | `.cache/.gitignore` | Reliable and cost history on disk loss |
 | Guard signals | per machine; 30-day deletion settled, not built | `docs/spec/memory/guards.md` "Signal file" | Followed history |

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, FILES_CAP, READ_MAX, renderFiles, stubFiles, stubBranch, stubFirstUser, stubSec, stubBody, stubText } from './stub.mjs';
+import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, FILES_CAP, READ_MAX, renderFiles, stubFiles, stubBranch, stubFirstUser, stubSec, stubBody, stubText, renderItems, stubItems, ITEMS_CAP } from './stub.mjs';
 
 test('stub name: STUB_MARK / STUB_PREFIX / stubName / stubId / isStub round trip', () => {
   assert.equal(STUB_MARK, '-stub-');
@@ -140,4 +140,15 @@ test('stub readers: edge cases of the written format', () => {
   assert.equal(f.omitted, 0);
   assert.deepEqual(stubFiles('files modified:\n- (+5 omitted)\n- /a t1 L1\nfiles read:\n- (+2 omitted)\n'), { modified: [{ path: '/a', t: 1, L: 1, sub: false }], read: [], omitted: 7 });
   assert.equal(stubBranch('branch: \n'), '');
+});
+
+test('renderItems: used items first, uses in fixed order, reader round-trips, capped with an omitted line', () => {
+  const items = new Map([['rules/global/a', new Set(['injected'])], ['knowledge/p/n', new Set(['search', 'read'])]]);
+  const out = renderItems(items);
+  assert.equal(out, 'bank items used:\n- knowledge/p/n: read, search\n- rules/global/a: injected\n');
+  assert.deepEqual(stubItems(out), [{ item: 'knowledge/p/n', uses: ['read', 'search'] }, { item: 'rules/global/a', uses: ['injected'] }]);
+  assert.equal(renderItems(new Map()), '');
+  const many = new Map(Array.from({ length: 400 }, (_, i) => [`knowledge/p/note-${i}`, new Set(['read'])]));
+  const big = renderItems(many);
+  assert.ok(Buffer.byteLength(big) <= ITEMS_CAP && /- \(\+\d+ omitted\)/.test(big));
 });

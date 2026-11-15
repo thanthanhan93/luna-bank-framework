@@ -12,8 +12,9 @@ On invoke: read the backlog item the user named (its `## Notes` hold the last ha
 
 Attended is the default: every section below runs as written.
 Auto mode: the invoke is `/orchestrate auto` (the arg `auto`), never message wording. It latches from the invoke to the final report or until the user says stop.
-Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules.
+Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules, except rows marked `ask` or `stop` in `references/decisions.md`.
 First action of an auto run, before anything else: run Bash `echo auto-mode-on`, then read `references/auto.md` and follow it. The last action before the final report: run Bash `echo auto-mode-off`.
+Before any stop, in either mode: read `references/decisions.md`; the mark of its first matching row decides.
 
 ## Entry gate (self-started run, or a concrete-change request in auto mode)
 
@@ -148,14 +149,16 @@ Flow summary:
 ### 5. Review
 
 - Review range `origin/main...HEAD` (after `git fetch`).
-- Diff touches code: `code-review` skill, args `origin/main <backlog item path>`.
-- Docs, skills or specs only: `reviewer` (M, stance reviewer) gets range, only task in user's words and the plan's `Ruling:` lines, plus "flag anything beyond the ask".
+- Code in the diff: `code-review` skill on it, args `origin/main <backlog item path>`.
+- Docs, skills or specs in the diff: `reviewer` (M, stance reviewer) gets range, only task in user's words and the plan's `Ruling:` lines, plus "flag anything beyond the ask".
+- Review by subsystem: an artifact is one subsystem's changed docs, skill or spec files (one skill with its references, one spec), never one task; a file outside any subsystem joins the subsystem it documents, else it is its own artifact. A skill and its spec changed together: each brief names the other as an owner file.
 - One `reviewer` agent per artifact, never two artifacts in one call; multiple artifacts get parallel reviewer calls.
+- A later round's range is the fixed diff only.
 - Name step 4's test command in the review call's prompt, for `code-review` and `reviewer` alike.
 - A report whose findings cite no `cmd→result` for it is unverified: say so in the PR body, no re-run.
 - You triage each finding: blocking = reviewer `[high]`, or code-review's hard Standards violation or any Spec finding; gets fix call (back to 3, finding's text and repro in brief).
 - Rest (`UNVERIFIED`, lower severity, judgement calls) go to the PR body or the claimed item's Todo, unless user asks to fix.
-- Max 2 rounds (simple tier: max 1 round), then ask user.
+- Max 2 rounds (simple tier: max 1 round); blocking findings left: `references/decisions.md`.
 
 ### 6. Push and PR
 

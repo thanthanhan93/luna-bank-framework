@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
-import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, parentOf, doneLine, itemState } from './backlog.mjs';
+import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, parentOf, doneLine, itemState, causeWarning } from './backlog.mjs';
 
 test('okId / ITEM_ID: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -277,4 +277,14 @@ test('doneChecker and doneItems share the done file name pattern', () => {
   const run = code => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { doneChecker, doneItems } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)}; ${code}`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
   assert.deepEqual(run("const c = doneChecker('p'); console.log(JSON.stringify(['x', 'fix-1-a', 'fix-1', 'y'].map(c)))"), [true, true, false, false]);
   assert.deepEqual(run("console.log(JSON.stringify(doneItems('p', Infinity).map(d => d.id).sort()))"), ['fix-1-a', 'x']);
+});
+
+test('causeWarning: only kind fix, needs a Cause: line and catchable: yes|no', () => {
+  const ok = '# t\nIntent: x\nCause: bin/a.mjs:12\ncatchable: no\nTodo:\n';
+  assert.equal(causeWarning('a', 'fix', ok), '');
+  assert.equal(causeWarning('a', 'fix', '# t\nCause: PR 7\ncatchable: yes\n'), '');
+  assert.equal(causeWarning('a', 'fix', '# t\nTodo:\n'), 'warn: a is kind fix and closes without Cause: and catchable: yes|no');
+  assert.equal(causeWarning('a', 'fix', '# t\nCause: x:1\n'), 'warn: a is kind fix and closes without catchable: yes|no');
+  assert.equal(causeWarning('a', 'fix', '# t\nCause:\ncatchable: maybe\n'), 'warn: a is kind fix and closes without Cause: and catchable: yes|no');
+  for (const k of ['feat', 'chore', 'decision', '']) assert.equal(causeWarning('a', k, '# t\n'), '', k);
 });

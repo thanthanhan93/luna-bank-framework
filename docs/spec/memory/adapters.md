@@ -344,7 +344,7 @@ One row per bank command a hook or adapter calls; cells start with `done:`, `gap
 | `curate-bg` | done: SessionStart | done: context hook | done: session_start |
 | `git-guard` | done: PreToolUse (Bash) | done: tool.hook('execute.before') | done: tool_call |
 | `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) | done: input, tool_call, tool_result, session_before_compact (subagent-start unrouted) |
-| `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction | done: session_shutdown, session_before_compact, session_compact |
+| `log-stub` | done: SessionEnd, PreCompact; `bank items used:` read, skill, search, injected | done: turn end, compaction; `bank items used:` read, search, injected (gap: `Skill` calls are not mapped by `bin/source/opencode.mjs`) | done: session_shutdown, session_before_compact, session_compact; `bank items used:` read, search, injected (gap: pi has no `Skill` call in the source mapping, `skill` use is not recorded; not probed live) |
 | `log-sweep` | done: SessionStart | done: setup | done: session_start |
 | `skills-sync` | done: SessionStart | done: context hook | n/a: pi serves skills via resources_discover |
 | `sync` | done: SessionEnd | done: location.shutdown | done: session_shutdown |

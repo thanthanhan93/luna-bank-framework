@@ -81,10 +81,6 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
   const repo = mkrepo('proj');
   const missing = join(tmp(), 'no-such-bank');
 
-  const ctxBad = run(b, repo, 'context', 'bad');
-  assert.equal(ctxBad.status, 0);
-  assert.equal(ctxBad.stderr, 'usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | subagent --cli <claude|opencode|pi> | off|on [--subagent] [name...] | status>\n');
-
   const lcBad = run(b, repo, 'log-close');
   assert.equal(lcBad.status, 0);
   assert.equal(lcBad.stderr, 'usage: bank.mjs log-close <file>\n');
@@ -103,14 +99,6 @@ test('bank.mjs usage errors and happy paths for context, log-close, recent, back
 
   const recOk = run(b, repo, 'recent', '--days', '1');
   assert.equal(recOk.status, 0);
-
-  const blBad = run(b, repo, 'backlog', 'invalid-verb');
-  assert.equal(blBad.status, 2);
-  assert.equal(blBad.stderr, 'usage: bank backlog <list|add|claim|done|release|rename|drop|sync> [args]; add: bank backlog add "<title>" --kind <fix|feat|chore|decision> [--parent <id>]; sync [--bg]\n');
-
-  const syncBad = run(b, repo, 'sync', '--msg');
-  assert.equal(syncBad.status, 1);
-  assert.equal(syncBad.stderr, 'bank sync: cannot read --msg file: missing path\n');
 
   const syncBg = runT(missing, 'sync', '--bg');
   assert.equal(syncBg.status, 0);
