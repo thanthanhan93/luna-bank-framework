@@ -98,20 +98,24 @@ function skillDraftProblems(R, d) {
   return { problems, warnings };
 }
 
-// One verify pass over the run files: {errs: {writer, drafter}, warns, warnTargets, reports}.
-function check(R) {
-  const p = R.project;
-  const reports = readReports(R);
-  // Each error is {class, message, target?}; target is the item the checks are on when it was found (set by mark).
+
+// Collects the findings of one check pass: each error is {class, message, target?}; target is the item the checks are on when it was found (set by mark).
+function makeSink() {
   const errs = { writer: [], drafter: [] };
   const warns = [], warnTargets = [];
   let cur;
   const mark = target => { cur = target; };
   const add = (role, cls) => message => errs[role].push({ class: cls, message, ...(cur && { target: cur }) });
-  const wFormat = add('writer', CLASSES.format), wItem = add('writer', CLASSES.item), wOmit = add('writer', CLASSES.omission);
-  const dFormat = add('drafter', CLASSES.format), dItem = add('drafter', CLASSES.item), dOmit = add('drafter', CLASSES.omission);
   const warn = m => { warns.push(m); warnTargets.push(cur); };
+  return {
+    errs, warns, warnTargets, mark, warn,
+    wFormat: add('writer', CLASSES.format), wItem: add('writer', CLASSES.item), wOmit: add('writer', CLASSES.omission),
+    dFormat: add('drafter', CLASSES.format), dItem: add('drafter', CLASSES.item), dOmit: add('drafter', CLASSES.omission),
+  };
+}
 
+// Fact claims of the run (grepped file, else the raw one): their ids and scopes, plus the drop and repo-path warnings.
+function checkInputClaims(R, { warn }) {
   // Input fact claims source: claims-fact-grepped.json (Task 14) else claims-fact.json (Task 13)
   const greppedFile = runFiles(R.dir).claimsGrepped;
   const factFile = runFiles(R.dir).claimsFact;
@@ -127,7 +131,12 @@ function check(R) {
   for (const scope of new Set(inputClaims.filter(c => c.gap === NO_REPO_PATH).map(c => c.scope))) {
     warn(`warn: project ${scope} has no ## Repo path in knowledge/${scope}/overview.md: its fact claims were not checked against a repo`);
   }
+  return { expectedClaimIds, factScopes };
+}
 
+// Writer reports: schema, summary length, claim scope and the partition of claim ids. Returns the usable reports and the claim ids they cover.
+function checkWriterReports(R, { mark, warn, wItem, wFormat }, reports, { expectedClaimIds, factScopes }) {
+  const p = R.project;
   // Check writer reports schema and partition of claim ids
   const seenClaimIds = new Set();
   const okReports = [];
@@ -156,7 +165,11 @@ function check(R) {
       }
     }
   }
+  return { okReports, seenClaimIds };
+}
 
+// The writer manifest parses, and every input claim id appears in a writer report.
+function checkManifest(R, { mark, wFormat, wOmit }, expectedClaimIds, seenClaimIds) {
   mark();
   const mp = manifestProblem(R);
   if (mp) wFormat(mp);
@@ -165,7 +178,10 @@ function check(R) {
       wOmit(`claim id '${id}' missing from writer manifest`);
     }
   }
+}
 
+// Receipts against the notes: a written status needs a note touched during the run with valid frontmatter; any other status needs none changed.
+function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
   // Staged run: writer notes live under <run>/stage/knowledge/<target>.md; else in the bank.
   const noteRoot = R.staged ? runFiles(R.dir).stage : BANK;
   const mt = rel => {
@@ -216,6 +232,155 @@ function check(R) {
     }
   }
 
+}
+
+
+// One draft entry: target, claims, decline_hint and claim scope, then a skip needs its reason, a real draft needs its file, quote, rule or skill problems and declined_before.
+function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, lessonClaims, lessonScopes }) {
+  const p = R.project;
+  const { mark, warn, dFormat, dItem, dOmit } = S;
+  mark(typeof d?.target === 'string' ? d.target : undefined);
+  if (!d || typeof d.target !== 'string') {
+    dFormat(`bad draft entry: ${JSON.stringify(d)}`);
+    return;
+  }
+  if (draftTargets.has(d.target)) {
+    dItem(`duplicate draft target ${d.target}`);
+  }
+  draftTargets.add(d.target);
+  if (!Array.isArray(d.claims) || !d.claims.length || !d.claims.every(c => typeof c === 'string' && c.trim())) {
+    dItem(`draft ${d.target}: claims must be a non-empty array of strings`);
+  } else {
+    for (const id of d.claims) {
+      if (!lessonClaimIds.has(id)) {
+        dItem(`claim ${id} not in claims-lesson.json`);
+      }
+      if (seenLessonIds.has(id)) {
+        dItem(`claim ${id} in more than one draft`);
+      } else {
+        seenLessonIds.add(id);
+      }
+    }
+  }
+  if (typeof d.decline_hint !== 'string' || !d.decline_hint.trim()) {
+    dOmit(`draft ${d.target}: decline_hint missing`);
+  }
+  const layer = layerOf(d.target, p);
+  if (layer === null) {
+    dItem(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
+    return;
+  }
+  if (d.skip === undefined && layer === LAYER.rule && Array.isArray(d.claims)) {
+    const targetScope = d.target.split('/')[1];
+    if (targetScope !== 'global' && targetScope !== p && !d.claims.some(id => lessonScopes.get(id) === targetScope)) {
+      dItem(`scope of claims does not match draft target ${d.target}`);
+    }
+  }
+  if (d.skip !== undefined) {
+    if (!DRAFT_SKIPS.includes(d.skip)) {
+      dItem(`draft ${d.target}: bad skip reason '${d.skip}'`);
+    } else if (typeof d.reason !== 'string' || !d.reason.trim()) {
+      dItem(`draft ${d.target}: skip ${d.skip} needs reason`);
+    }
+  } else {
+    if (!existsSync(runFiles(R.dir).draftFile(d.target))) {
+      warn(`warn: ${layer === LAYER.skill ? 'skill draft' : 'draft'} ${d.target}: staged file missing`);
+    }
+    checkQuote(R, S, d, lessonClaims);
+    if (layer === LAYER.rule) {
+      summaryProblem(d, m => dItem(`draft ${d.target}: ${m}`), m => warn(`warn: draft ${d.target}: ${m}`));
+      const staged = runFiles(R.dir).draftFile(d.target);
+      if (existsSync(staged)) {
+        const raw = readFileSync(staged, 'utf8');
+        const dest = join(BANK, d.target);
+        const old = existsSync(dest) ? readFileSync(dest, 'utf8') : '';
+        const { fm } = parse(setDraftFm(raw, old, { source: d.quote || '', summary: d.summary || '' }, 'pending'));
+        const existingProblems = new Set(ruleProblems(d.target, parse(old).fm));
+        ruleProblems(d.target, fm).filter(problem => !old || !existingProblems.has(problem)).forEach(dItem);
+      }
+    }
+    if (layer === LAYER.rule && d.from !== undefined) {
+      const fp = fromProblem(BANK, d.from, d.target);
+      if (fp) dItem(`draft ${d.target}: ${fp}`);
+    }
+    if (layer === LAYER.skill) {
+      const check = skillDraftProblems(R, d);
+      check.problems.forEach(dItem);
+      check.warnings.forEach(warn);
+    }
+    if (d.declined_before !== undefined) {
+      const db = d.declined_before;
+      const ok = db && typeof db === 'object' && !Array.isArray(db) &&
+        ['summary', 'src', 'run', 'date'].every(k => typeof db[k] === 'string' && db[k].trim());
+      if (!ok) {
+        dItem(`draft ${d.target}: bad declined_before`);
+      }
+    }
+  }
+}
+
+// The quote of a draft is evidence: a user line, a commit, or a path:line that is in range and, for a log, carries a (source: ...) and is not the claim's own line.
+function checkQuote(R, S, d, lessonClaims) {
+  const p = R.project;
+  const { dItem } = S;
+  if (typeof d.quote !== 'string' || !d.quote.trim()) {
+    dItem(`draft ${d.target}: quote missing`);
+  } else {
+    const q = d.quote.trim();
+    const isUser = /^user [0-9]{4}-[0-9]{2}-[0-9]{2} ".+"$/.test(q);
+    const isCommit = /^commit [0-9a-fA-F]+$/.test(q);
+    const pathLineMatch = q.match(/^([^:\s]+):(\d+)$/);
+    let isEvidence = (isUser || isCommit) && !q.startsWith('log ');
+    if (!isEvidence && pathLineMatch !== null && !q.startsWith('log ')) {
+      const [, pth, lineStr] = pathLineMatch;
+      const logLine = Number(lineStr);
+      const claims = Array.isArray(d.claims) ? d.claims : [];
+      const ownLogLine = new Set(claims.map(id => { const m = String(id).match(/^(.+):(\d+):\d+$/); return m ? `${m[1]}:${m[2]}` : ''; }));
+      const inWork = pth.startsWith('work/');
+      const cited = inWork ? normalize(pth) : pth;
+      const base = cited.split('/').pop();
+      const isLog = inWork ? /^work\/[^/]+\/log\//.test(cited) : pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth)) || existsSync(join(BANK, 'work', p, 'log', 'archive', pth));
+      if (inWork && cited.split('/')[0] === '..') {
+        dItem(`draft ${d.target}: cited path outside the bank: ${pth}:${logLine}`);
+      } else if (ownLogLine.has(`${base}:${logLine}`)) {
+        dItem(`draft ${d.target}: quote cites the claim's own log line — not a witness`);
+      } else if (inWork && !isLog) {
+        try {
+          const n = readFileSync(join(BANK, cited), 'utf8').replace(/\n$/, '').split('\n').length;
+          if (logLine >= 1 && logLine <= n) isEvidence = true;
+          else dItem(`draft ${d.target}: cited line out of range: ${pth}:${logLine}`);
+        } catch {
+          dItem(`draft ${d.target}: cited line unreadable: ${pth}:${logLine}`);
+        }
+      } else if (isLog) {
+        let rel = inWork ? cited : join('work', p, 'log', pth);
+        // a cited log already archived by an earlier run resolves to log/archive/
+        if (!existsSync(join(BANK, rel)) && existsSync(join(BANK, archivedLog(rel)))) rel = archivedLog(rel);
+        try {
+          const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';
+          if (line.includes('(source: ')) isEvidence = true;
+          else dItem(`draft ${d.target}: cited log line has no (source: …) — not a recorded miss`);
+        } catch {
+          dItem(`draft ${d.target}: cited log line unreadable: ${rel}:${logLine}`);
+        }
+      } else {
+        isEvidence = true;
+      }
+    }
+    if (!isEvidence) {
+      dItem(`draft ${d.target}: quote is a log line, not evidence`);
+    } else if (isUser || isCommit) {
+      const own = lessonClaims.filter(c => Array.isArray(d.claims) && d.claims.includes(c.id));
+      const wp = own.length ? witnessProblem(q, own, p) : null;
+      if (wp) dItem(`draft ${d.target}: ${wp}`);
+    }
+  }
+}
+
+
+// drafts.json against claims-lesson.json: one checkDraft per entry, then every lesson claim must sit in a draft.
+function checkDrafts(R, S) {
+  const { mark, dFormat, dOmit } = S;
   mark();
   const dff = runFiles(R.dir).drafts;
   const dlf = runFiles(R.dir).claimsLesson;
@@ -235,137 +400,7 @@ function check(R) {
       } else {
         const draftTargets = new Set();
         const seenLessonIds = new Set();
-        for (const d of drafts) {
-          mark(typeof d?.target === 'string' ? d.target : undefined);
-          if (!d || typeof d.target !== 'string') {
-            dFormat(`bad draft entry: ${JSON.stringify(d)}`);
-            continue;
-          }
-          if (draftTargets.has(d.target)) {
-            dItem(`duplicate draft target ${d.target}`);
-          }
-          draftTargets.add(d.target);
-          if (!Array.isArray(d.claims) || !d.claims.length || !d.claims.every(c => typeof c === 'string' && c.trim())) {
-            dItem(`draft ${d.target}: claims must be a non-empty array of strings`);
-          } else {
-            for (const id of d.claims) {
-              if (!lessonClaimIds.has(id)) {
-                dItem(`claim ${id} not in claims-lesson.json`);
-              }
-              if (seenLessonIds.has(id)) {
-                dItem(`claim ${id} in more than one draft`);
-              } else {
-                seenLessonIds.add(id);
-              }
-            }
-          }
-          if (typeof d.decline_hint !== 'string' || !d.decline_hint.trim()) {
-            dOmit(`draft ${d.target}: decline_hint missing`);
-          }
-          const layer = layerOf(d.target, p);
-          if (layer === null) {
-            dItem(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
-            continue;
-          }
-          if (d.skip === undefined && layer === LAYER.rule && Array.isArray(d.claims)) {
-            const targetScope = d.target.split('/')[1];
-            if (targetScope !== 'global' && targetScope !== p && !d.claims.some(id => lessonScopes.get(id) === targetScope)) {
-              dItem(`scope of claims does not match draft target ${d.target}`);
-            }
-          }
-          if (d.skip !== undefined) {
-            if (!DRAFT_SKIPS.includes(d.skip)) {
-              dItem(`draft ${d.target}: bad skip reason '${d.skip}'`);
-            } else if (typeof d.reason !== 'string' || !d.reason.trim()) {
-              dItem(`draft ${d.target}: skip ${d.skip} needs reason`);
-            }
-          } else {
-            if (!existsSync(runFiles(R.dir).draftFile(d.target))) {
-              warn(`warn: ${layer === LAYER.skill ? 'skill draft' : 'draft'} ${d.target}: staged file missing`);
-            }
-            if (typeof d.quote !== 'string' || !d.quote.trim()) {
-              dItem(`draft ${d.target}: quote missing`);
-            } else {
-              const q = d.quote.trim();
-              const isUser = /^user [0-9]{4}-[0-9]{2}-[0-9]{2} ".+"$/.test(q);
-              const isCommit = /^commit [0-9a-fA-F]+$/.test(q);
-              const pathLineMatch = q.match(/^([^:\s]+):(\d+)$/);
-              let isEvidence = (isUser || isCommit) && !q.startsWith('log ');
-              if (!isEvidence && pathLineMatch !== null && !q.startsWith('log ')) {
-                const [, pth, lineStr] = pathLineMatch;
-                const logLine = Number(lineStr);
-                const claims = Array.isArray(d.claims) ? d.claims : [];
-                const ownLogLine = new Set(claims.map(id => { const m = String(id).match(/^(.+):(\d+):\d+$/); return m ? `${m[1]}:${m[2]}` : ''; }));
-                const inWork = pth.startsWith('work/');
-                const cited = inWork ? normalize(pth) : pth;
-                const base = cited.split('/').pop();
-                const isLog = inWork ? /^work\/[^/]+\/log\//.test(cited) : pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth)) || existsSync(join(BANK, 'work', p, 'log', 'archive', pth));
-                if (inWork && cited.split('/')[0] === '..') {
-                  dItem(`draft ${d.target}: cited path outside the bank: ${pth}:${logLine}`);
-                } else if (ownLogLine.has(`${base}:${logLine}`)) {
-                  dItem(`draft ${d.target}: quote cites the claim's own log line — not a witness`);
-                } else if (inWork && !isLog) {
-                  try {
-                    const n = readFileSync(join(BANK, cited), 'utf8').replace(/\n$/, '').split('\n').length;
-                    if (logLine >= 1 && logLine <= n) isEvidence = true;
-                    else dItem(`draft ${d.target}: cited line out of range: ${pth}:${logLine}`);
-                  } catch {
-                    dItem(`draft ${d.target}: cited line unreadable: ${pth}:${logLine}`);
-                  }
-                } else if (isLog) {
-                  let rel = inWork ? cited : join('work', p, 'log', pth);
-                  // a cited log already archived by an earlier run resolves to log/archive/
-                  if (!existsSync(join(BANK, rel)) && existsSync(join(BANK, archivedLog(rel)))) rel = archivedLog(rel);
-                  try {
-                    const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';
-                    if (line.includes('(source: ')) isEvidence = true;
-                    else dItem(`draft ${d.target}: cited log line has no (source: …) — not a recorded miss`);
-                  } catch {
-                    dItem(`draft ${d.target}: cited log line unreadable: ${rel}:${logLine}`);
-                  }
-                } else {
-                  isEvidence = true;
-                }
-              }
-              if (!isEvidence) {
-                dItem(`draft ${d.target}: quote is a log line, not evidence`);
-              } else if (isUser || isCommit) {
-                const own = lessonClaims.filter(c => Array.isArray(d.claims) && d.claims.includes(c.id));
-                const wp = own.length ? witnessProblem(q, own, p) : null;
-                if (wp) dItem(`draft ${d.target}: ${wp}`);
-              }
-            }
-            if (layer === LAYER.rule) {
-              summaryProblem(d, m => dItem(`draft ${d.target}: ${m}`), m => warn(`warn: draft ${d.target}: ${m}`));
-              const staged = runFiles(R.dir).draftFile(d.target);
-              if (existsSync(staged)) {
-                const raw = readFileSync(staged, 'utf8');
-                const dest = join(BANK, d.target);
-                const old = existsSync(dest) ? readFileSync(dest, 'utf8') : '';
-                const { fm } = parse(setDraftFm(raw, old, { source: d.quote || '', summary: d.summary || '' }, 'pending'));
-                const existingProblems = new Set(ruleProblems(d.target, parse(old).fm));
-                ruleProblems(d.target, fm).filter(problem => !old || !existingProblems.has(problem)).forEach(dItem);
-              }
-            }
-            if (layer === LAYER.rule && d.from !== undefined) {
-              const fp = fromProblem(BANK, d.from, d.target);
-              if (fp) dItem(`draft ${d.target}: ${fp}`);
-            }
-            if (layer === LAYER.skill) {
-              const check = skillDraftProblems(R, d);
-              check.problems.forEach(dItem);
-              check.warnings.forEach(warn);
-            }
-            if (d.declined_before !== undefined) {
-              const db = d.declined_before;
-              const ok = db && typeof db === 'object' && !Array.isArray(db) &&
-                ['summary', 'src', 'run', 'date'].every(k => typeof db[k] === 'string' && db[k].trim());
-              if (!ok) {
-                dItem(`draft ${d.target}: bad declined_before`);
-              }
-            }
-          }
-        }
+        for (const d of drafts) checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, lessonClaims, lessonScopes });
         mark();
         for (const id of lessonClaimIds) {
           if (!seenLessonIds.has(id)) {
@@ -375,8 +410,18 @@ function check(R) {
       }
     }
   }
+}
 
-  return { errs, warns, warnTargets, reports };
+// One verify pass over the run files: {errs: {writer, drafter}, warns, warnTargets, reports}.
+function check(R) {
+  const reports = readReports(R);
+  const S = makeSink();
+  const input = checkInputClaims(R, S);
+  const { okReports, seenClaimIds } = checkWriterReports(R, S, reports, input);
+  checkManifest(R, S, input.expectedClaimIds, seenClaimIds);
+  checkWrittenNotes(R, S, okReports);
+  checkDrafts(R, S);
+  return { errs: S.errs, warns: S.warns, warnTargets: S.warnTargets, reports };
 }
 
 // One `warn: dropped <target>: <error>` line per item verify --final dropped this run (apply/dropped.json `reason: verify: ...`), for the reviewer's report.
