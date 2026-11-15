@@ -14,10 +14,10 @@ Guards serve the goal in `docs/goals.md` section "bank-memory", mainly "Followed
 - **Declaration**: the `GUARD.md` frontmatter; the body is the **message**.
   Format owner: `protocol/guard.md`.
   Lint requires all seven fields: `id`, `behaviour`, `fact`, `source`, `created`, `event`, `effect` (`REQUIRED`, `bin/entity/guard-lint.mjs:8`).
-  The dispatcher reads only `event`, `effect` and the match keys (`bin/feature/guard-dispatch.mjs:49,53,88`).
-- **Version**: first 8 hex chars of the sha256 of `GUARD.md` with CRLF normalised (`declVersion`, `bin/entity/guard.mjs:22`); any edit makes a new version.
+  The dispatcher reads only `event`, `effect` and the match keys (`bin/feature/guard-dispatch.mjs:49,53,109`).
+- **Version**: first 8 hex chars of the sha256 of `GUARD.md` with CRLF normalised (`declVersion`, `bin/entity/guard.mjs:23`); any edit makes a new version.
 - **Id**: a slug (`GUARD_ID_RE`), at most 60 chars, equal to its folder name (`bin/entity/guard.mjs:16-17`, `bin/entity/guard-lint.mjs:47-52`).
-- **Match keys**: `match-tool` (tool name), `match-path` (glob), `match-command` (regex), `match-content` (regex); no other `match*` key is valid (`MATCH_KEYS`, `bin/entity/guard.mjs:18`).
+- **Match keys**: `match-tool` (tool name), `match-path` (glob), `match-command` (regex), `match-content` (regex); no other `match*` key is valid (`MATCH_KEYS`, `bin/entity/guard.mjs:19`).
   Keys AND with each other, values inside one key are any-of, an empty key is absent (`bin/entity/guard-match.mjs:44-51`).
   `match-path` tests the tool's `file_path`, `path` or `notebook_path`, as given and relative to `cwd` (`guard-match.mjs:13-16,25-31`).
   It tests absolute paths, so a path outside the bank differs per machine (`guard-match.mjs:25-31`).
@@ -25,14 +25,14 @@ Guards serve the goal in `docs/goals.md` section "bank-memory", mainly "Followed
   Regexes take no flags; a regex that throws at match time counts as no match (`guard-match.mjs:49`).
 - **Check**: `check.mjs`, contract in `protocol/guard.md` "check.mjs(event, ctx)": it returns `boolean` or `{fire, detail?}` and performs nothing; the engine performs the effect.
 - **Fact reading**: a guard has at least one match key or a check; with both, the match keys run first as a prefilter.
-- **Effect**: `block` or `inject`, exactly one per guard (`EFFECTS`, `bin/entity/guard.mjs:19`); no other effect is valid for a guard.
+- **Effect**: `block` or `inject`, exactly one per guard (`EFFECTS`, `bin/entity/guard.mjs:20`); no other effect is valid for a guard.
 - **Canonical event**: Claude Code hook JSON with Claude Code tool names (opencode `shell` arrives as `Bash`); adapters translate to and from it ([adapters](adapters.md)).
   Hooks fire in Claude Code subagents, and their input carries `agent_id` (`protocol/guard.md:57`).
-- **Signal**: one JSON line `{ts, guard, version, kind, effect?, result?, agent_id?, detail?}` with kind `run`, `fire`, `error` or `dispatcher` (`bin/entity/guard-signal.mjs:11,19-30`); `detail` is clipped to 200 chars (`guard-signal.mjs:13,17`).
-  `result` is `changed`, `unchanged` or `failed` (`guard-signal.mjs:12,23`); `list` and `show` count it per fire (`bin/entity/guard-view.mjs:21-24`).
+- **Signal**: one JSON line `{ts, guard, version, kind, effect?, result?, agent_id?, detail?}` with kind `run`, `fire`, `error` or `dispatcher` (`bin/entity/guard-signal.mjs:12,20-31`); `detail` is clipped to 200 chars (`guard-signal.mjs:14,18`).
+  `result` is `changed`, `unchanged` or `failed` (`guard-signal.mjs:13,24`); `list` and `show` count it per fire (`bin/entity/guard-view.mjs:21-24`).
   A dispatcher-level record has `guard: '-'`.
   A fire record names the guard and effect, never the fact's value.
-  The effects `snapshot`, `fix` and `rewrite` are legacy: the engine routes none of them, and only `list` and `show` read them, as fires the agent never sees (`guard-view.mjs:2,23`, `guard-signal.mjs:12,23`, `guard-list.mjs:20,30`, `guard-show.mjs:32`).
+  The effects `snapshot`, `fix` and `rewrite` are legacy: the engine routes none of them, and only `list` and `show` read them, as fires the agent never sees (`guard-view.mjs:2,23`, `guard-signal.mjs:13,24`, `guard-list.mjs:20,30`, `guard-show.mjs:32`).
 - **Quiet**: an error recorded as an `error` signal and written to stderr but never put in the user notice; only `not-a-cell` is quiet (`guard-dispatch.mjs:32,52`).
 
 ### Moments
@@ -50,17 +50,17 @@ How each CLI wires a cell: [adapters](adapters.md).
 Where a block reason lands is a CLI limit, not a parity gap.
 
 - The prompt-submit block reason reaches the user on Claude Code and is lost on opencode (`UnexpectedStatus: 500`, `docs/research/cli-effect-parity/matrix.md:38`).
-  On pi it is shown to the user only when a UI exists, and the adapter never sends it to the model (`adapters/pi/bank.ts:104,254`; `docs/research/cli-effect-parity/matrix.md:38`; `protocol/guard.md:53` says `works` for pi and disagrees).
+  On pi it is shown to the user only when a UI exists, and the adapter never sends it to the model (`adapters/pi/bank.ts:102,251`; `docs/research/cli-effect-parity/matrix.md:38`; `protocol/guard.md:53` says `works` for pi and disagrees).
 - A pre-compact block reason never reaches the model (`matrix.md:35`).
 - opencode pre-compact block is not routed: a throw kills the run (`matrix.md:35`).
-- pi pre-compact block on `overflow` is not routed (`adapters/pi/bank.ts:238`).
+- pi pre-compact block on `overflow` is not routed (`adapters/pi/bank.ts:232`).
 - pi subagent-start inject is not routed: pi gives a child session no marker (probed 2026-11-07).
 - pi sends no `agent_id`, so a guard that reads it never fires on pi (`protocol/guard.md` "CLI limits").
 - after-tool inject skips failed calls on pi and opencode; opencode recognises failure on the shell tool only ([adapters](adapters.md)).
 - Claude Code auto-compact block is unverified; the smoke covers manual `/compact` only (`matrix.md:70-71`).
-- pi without a UI (`-p`) shows no failure notice; the signal still records the error (`adapters/pi/bank.ts:104`).
+- pi without a UI (`-p`) shows no failure notice; the signal still records the error (`adapters/pi/bank.ts:102`).
 - opencode shows no guard failure notice to the user, and nothing reaches the model: opencode has no user-only channel (the plugin API has no toast, plugin stderr reaches neither `opencode run` output nor the TUI, and a synthetic session message is read by the model; probed 2026-11-14 on 2.2.6).
-  The owner chose audit only (2026-11-15, PR #460): the adapter writes `systemMessage` to its stderr as one `bank: guard:` line, and the failure is recorded in the guard signals (`adapters/opencode/bank.js:63-64`).
+  The owner chose audit only (2026-11-15, PR #460): the adapter writes `systemMessage` to its stderr as one `bank: guard:` line, and the failure is recorded in the guard signals (`adapters/opencode/bank.js:61-62`).
 - Unverified: a Claude Code subagent's hook input carries its own `session_id`; `!` commands fire `PreToolUse`.
 
 ## Steps
@@ -75,7 +75,7 @@ Citations are against `main` at the time of writing.
 - **Input**: guard folders in scope `global` plus the current project; outside a git repo, every scope (`guardsInScope`, `bin/feature/check.mjs:141-149`).
   Guards lint by folder, not by file (`bin/entity/layers.mjs:11`).
 - **Accepts**: every `guardProblems` check passes (`bin/entity/guard-lint.mjs:41-86`), no secret pattern in `GUARD.md`, `check.mjs` or fixtures, and each guard with a `check.mjs` passes its fixtures.
-  Fixtures run only in `bank check` (`bin/feature/check.mjs:270-272`), not in `checkData()`, which setup, serve and curate commit use (`bin/feature/curate/commit.mjs:119`, `bin/feature/serve.mjs:92`).
+  Fixtures run only in `bank check` (`bin/feature/check.mjs:271-273`), not in `checkData()`, which setup, serve and curate commit use (`bin/feature/curate/commit.mjs:124`, `bin/feature/serve.mjs:92`).
 - **Rejects and failures**:
 
 | Input | Rejects/failure | How | Check owner | On failure |
@@ -93,15 +93,15 @@ Citations are against `main` at the time of writing.
 | `cli` key | present | warn `cli is ignored` | `guard-lint.mjs:80` | one declaration runs on every CLI |
 | body | empty, or over 2000 chars (`GUARD_BODY_MAX`) | error | `guard-lint.mjs:82-84` | no runtime cap; the full body is delivered |
 | `check.mjs`, `fixtures/*.json` | secret pattern on a line | error `<path>:<line>: possible secret (<name>)` | `bin/feature/check.mjs:184-188` | file unchanged |
-| fixtures (every guard) | none; a file name outside `[a-z][a-z0-9-]*`; a file not JSON or not `{expect: fire\|pass, event}`; an `env` that is not an object of strings; decision error or mismatch; no `fire` or no `pass` fixture | error `fixtures failed: <names>` incl. `no-fixtures`, `missing-fire`, `missing-pass` | `bin/feature/guard-check.mjs:104-131`, `check.mjs:271-277` | fixtures run with a temp state dir, removed after (`guard-check.mjs:109,119,127`) |
+| fixtures (every guard) | none; a file name outside `[a-z][a-z0-9-]*`; a file not JSON or not `{expect: fire\|pass, event}`; an `env` that is not an object of strings; decision error or mismatch; no `fire` or no `pass` fixture | error `fixtures failed: <names>` incl. `no-fixtures`, `missing-fire`, `missing-pass` | `bin/feature/guard-check.mjs:104-131`, `check.mjs:271-277` | fixtures run with a temp state dir, removed after (`guard-check.mjs:109,121,127`) |
 
 
 ### 2. Dispatcher entry
 
 - **Run by**: an adapter, once per event of a routed moment, as `bank guard run <moment> --cli <claude|opencode|pi>` with the canonical event on stdin ([adapters](adapters.md)).
 - **Input**: argv, stdin JSON.
-- **Accepts**: a moment in `CELLS`, a CLI in `CLIS`, and a JSON object (`bin/cmd/guard.mjs:21-28`, `bin/feature/guard-dispatch.mjs:106-108`).
-  `session_id` missing reads as `unknown` (`guard-dispatch.mjs:109`).
+- **Accepts**: a moment in `CELLS`, a CLI in `CLIS`, and a JSON object (`bin/cmd/guard.mjs:21-28`, `bin/feature/guard-dispatch.mjs:125-128`).
+  `session_id` missing reads as `unknown` (`guard-dispatch.mjs:128`).
 - **Rejects and failures**:
 
 | Input | Rejects/failure | How | Check owner | On failure |
@@ -109,8 +109,8 @@ Citations are against `main` at the time of writing.
 | argv | moment or `--cli` missing | exit 0, no output | `bin/cmd/guard.mjs:24` | fail open, nothing recorded |
 | stdin | not JSON, or not an object | exit 0, no output | `guard.mjs:25-26,30` | fail open, nothing recorded |
 | moment, CLI | outside `CELLS` or `CLIS` (a stale plugin calling `turn-end`) | no reply, exit 0 | `guard-dispatch.mjs:108` | fail open, nothing recorded |
-| any | uncaught throw | stderr `bank guard: dispatcher: crash: <msg>`, exit 0 | `guard-dispatch.mjs:110`, `guard.mjs:30-31` | fail open |
-| dispatcher process | fails to start, or exceeds `timeouts.adapter_ms` (5000 ms, env `BANK_ADAPTER_TIMEOUT_MS`, `config/defaults.json:16`) | no reply, nothing recorded | adapter or host | fail open; detected only by the absence check (step 6) |
+| any | uncaught throw | stderr `bank guard: dispatcher: crash: <msg>`, exit 0 | `guard-dispatch.mjs:129`, `guard.mjs:30-31` | fail open |
+| dispatcher process | fails to start, or exceeds `timeouts.adapter_ms` (5000 ms, env `BANK_ADAPTER_TIMEOUT_MS`, `config/defaults.json:17`) | no reply, nothing recorded | adapter or host | fail open; detected only by the absence check (step 6) |
 
 `bank guard` with another sub prints the usage and exits 2; a sub that throws exits 1 (`guard.mjs:39-47`).
 
@@ -124,7 +124,7 @@ Citations are against `main` at the time of writing.
   With no targeted guard it replies nothing (`guard-dispatch.mjs:110`).
   Each targeted guard writes a `run` signal, then is checked in order: readable, one known effect, effect in the moment's cell, valid regexes, match prefilter, then the check (`guard-dispatch.mjs:45-70`).
   All targeted guards run in parallel under one dispatch deadline of `timeouts.guard_dispatch_ms` (4000 ms, env `BANK_GUARD_DISPATCH_TIMEOUT_MS`) (`guard-dispatch.mjs:93,115`, `bin/feature/guard-limits.mjs:7,16-19`).
-  A check runs in a detached child node process with the event on stdin, its stdout and stderr discarded, its result read from fd 3, and `ctx.state.dir` = `.cache/guard-state/<scope>/<id>/` (`guard-dispatch.mjs:57-64`, `bin/feature/guard-check.mjs:22-61`).
+  A check runs in a detached child node process with the event on stdin, its stdout and stderr discarded, its result read from fd 3, and `ctx.state.dir` = `.cache/guard-state/<scope>/<id>/` (`guard-dispatch.mjs:56-64`, `bin/feature/guard-check.mjs:22-61`).
   Its timeout is 75% of the dispatch deadline, 3000 ms by default (`guard-dispatch.mjs:92`); `BANK_GUARD_CHECK_TIMEOUT_MS` bounds fixture runs only.
   A guard with match keys and no `check.mjs` fires on a prefilter hit (`guard-check.mjs:85`).
   A fire carries the body, plus a newline and the check's `detail` (redacted, one line, 200 chars) when given (`guard-dispatch.mjs:37-43`, `guard-check.mjs:38,70`).
@@ -175,9 +175,9 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 
 ### 5. Record signals
 
-- **Run by**: `appendSignal()` (`bin/entity/guard-signal.mjs:32-43`) from the dispatcher.
+- **Run by**: `appendSignal()` (`bin/entity/guard-signal.mjs:43-55`) from the dispatcher.
 - **Input**: one record, project of the event's `cwd` (`bin/infra/git.mjs:15-19`), `session_id`.
-- **Accepts**: a well-formed record is appended to `<bank>/.cache/guards/<project>/<local date>-<sid8>.jsonl`; an unresolved or invalid project name writes to `.cache/guards/global/` (`guard-signal.mjs:15,36`).
+- **Accepts**: a well-formed record is appended to `<bank>/.cache/guards/<project>/<local date>-<sid8>.jsonl`; an unresolved or invalid project name writes to `.cache/guards/global/` (`guard-signal.mjs:16,46-47`).
   Records carry `agent_id` when the event has one (`guard-dispatch.mjs:25`).
   An unresolved project adds one `dispatcher` record `no-project` per dispatch (`guard-dispatch.mjs:30`).
   Fire records are written after the reply is composed (`guard-dispatch.mjs:77`).
@@ -188,8 +188,8 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
 | record | not an object, no guard, unknown kind | not written | `guard-signal.mjs:19-23,33` | counts miss it |
-| bank | missing | not written | `guard-signal.mjs:34` | counts miss it |
-| file | mkdir or append fails | not written, no message | `guard-signal.mjs:37-42` | counts are a lower bound |
+| bank | missing | not written | `guard-signal.mjs:45` | counts miss it |
+| file | mkdir or append fails | not written, no message | `guard-signal.mjs:48-54` | counts are a lower bound |
 | dispatch | already answered (deadline passed) | later records dropped | `guard-dispatch.mjs:29,78` | runs and fires after the deadline are not counted |
 
 ### 6. Read: list, show, absence
@@ -208,7 +208,7 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
 | bank | missing | stderr no-bank message, exit 2 | `guard-list.mjs:45`, `guard-show.mjs:53` | nothing printed |
 | id | unknown; in several scopes without `--scope` | stderr message, exit 2 | `guard-show.mjs:55-56` | nothing printed |
 | signals | unreadable | stderr `signals unreadable`, counts 0, exit 0 | `guard-list.mjs:48`, `guard-show.mjs:58` | rows still print |
-| signal file or line | unreadable file, bad JSON line | skipped | `guard-signal.mjs:48-56` | counts are a lower bound |
+| signal file or line | unreadable file, bad JSON line | skipped | `guard-signal.mjs:57-75` | counts are a lower bound |
 | no guards | none in scope | `no guards`, exit 0 | `guard-list.mjs:49` | none |
 | absence | a session with no routed event at all, a session on a CLI without the plugin | warn, cannot tell the cases apart | `check.mjs:81-107` | warn only |
 
@@ -240,7 +240,7 @@ Writes:
 - `$TMPDIR/bank-guard-error-<sid>-<id|-dispatcher|-heartbeat>` (once-per-session markers, never removed).
 - Never writes `guards/` itself.
 
-Needs from adapters: one `guard run <moment> --cli <cli>` call per routed moment, a hook timeout equal to `timeouts.adapter_ms` (5000 ms, above the 4000 ms dispatch deadline; pinned by `bin/infra/config.test.mjs:169-178`), and the reply mapped to the CLI's block or context channel ([adapters](adapters.md)).
+Needs from adapters: one `guard run <moment> --cli <cli>` call per routed moment, a hook timeout equal to `timeouts.adapter_ms` (5000 ms, above the 4000 ms dispatch deadline; pinned by `bin/infra/config.test.mjs:178-191`), and the reply mapped to the CLI's block or context channel ([adapters](adapters.md)).
 
 ## Reference
 
