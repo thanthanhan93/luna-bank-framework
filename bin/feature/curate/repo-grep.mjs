@@ -10,6 +10,8 @@ import { overviewPath } from '../../entity/note.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 
 export const NO_REPO_PATH = 'no-repo-path';
+// a claim whose most distinctive keyword matches this often is generic
+const GENERIC_COUNT = 50;
 const grepMs = () => cfg('timeouts.grep_ms');
 const grepBufferBytes = () => cfg('limits.grep_buffer_bytes');
 
@@ -142,11 +144,8 @@ function runRipgrep(repoPath, keywords) {
   // node's 1 MB default buffer is too small for a repo with minified files; output past grep_buffer_bytes is a failed call
   const run = (cmd, args) => spawnSync(cmd, args, { encoding: 'utf8', timeout: grepMs(), maxBuffer: grepBufferBytes() });
 
-  // one pass over the first 50 lines per file holding any keyword; long lines are cut to a preview so a minified file stays small
-  const res = run('rg', ['--fixed-strings', '--line-number', '--max-count', '50', '--max-columns', '300', '--max-columns-preview', ...keywords.flatMap(k => ['-e', k]), '--', repoPath]);
-  if (rgFailed(res)) failed = true;
-  if (!res.error && res.status === 0 && res.stdout) {
-    for (const line of res.stdout.trim().split('\n')) {
+  const addRgLines = stdout => {
+    for (const line of stdout.trim().split('\n')) {
       // Output format: <file>:<line>:<text>
       const match = line.match(/^([^:]+):(\d+):(.*)$/);
       if (!match) continue;
@@ -156,8 +155,15 @@ function runRipgrep(repoPath, keywords) {
       }
       addCandidate(f, Number(match[2]), match[3].trim());
     }
-  }
+  };
+  const rgLines = (extra, kws) => run('rg', ['--fixed-strings', '--line-number', ...extra, '--max-columns', '300', '--max-columns-preview', ...kws.flatMap(k => ['-e', k]), '--', repoPath]);
 
+  // one pass over the first 50 lines per file holding any keyword; long lines are cut to a preview so a minified file stays small
+  const res = rgLines(['--max-count', '50'], keywords);
+  if (rgFailed(res)) failed = true;
+  if (!res.error && res.status === 0 && res.stdout) addRgLines(res.stdout);
+
+  const counts = new Map();
   for (const kw of keywords) {
     // Total match count for this keyword:
     // rg --fixed-strings --count-matches <kw> <repoPath>
@@ -173,6 +179,15 @@ function runRipgrep(repoPath, keywords) {
     // Most distinctive term: fewest matches among terms that actually appear.
     // A 0-match keyword is absent from the repo and does not decide the count.
     if (kwCount > 0 && kwCount < minCount) minCount = kwCount;
+    counts.set(kw, kwCount);
+  }
+
+  // the per-file cap can hide the fact line below 50 lines of a common keyword: the rarest keywords are grepped uncapped too,
+  // only when they are not generic, so this pass prints fewer than GENERIC_COUNT lines
+  if (minCount < GENERIC_COUNT) {
+    const rare = rgLines([], keywords.filter(k => counts.get(k) === minCount));
+    if (rgFailed(rare)) failed = true;
+    if (!rare.error && rare.status === 0 && rare.stdout) addRgLines(rare.stdout);
   }
 
   const inGit = !!gitRoot(repoPath);
@@ -242,7 +257,7 @@ export async function repoGrep(R) {
       continue;
     }
 
-    const generic = rgRes.count >= 50;
+    const generic = rgRes.count >= GENERIC_COUNT;
     out.push({
       ...claim,
       grep: {

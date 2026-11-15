@@ -377,6 +377,12 @@ test('curate-repo-grep: hits rank by keywords matched, so the line stating the f
   assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['z.md', 2]);
 });
 
+test('curate-repo-grep: the fact line is a hit when a common keyword fills the file above it', () => {
+  const cache = `${'cache.get(key);\n'.repeat(80)}// widget cache expires hourly\n`;
+  const [c] = grepRepo({ 'cache.js': cache }, ['widget cache expires hourly']);
+  assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['cache.js', 81]);
+});
+
 test('curate-repo-grep: rg output stays bounded when many files match on every line', () => {
   const realRg = spawnSync('sh', ['-c', 'command -v rg'], { encoding: 'utf8' }).stdout.trim();
   const shimDir = tmp();
