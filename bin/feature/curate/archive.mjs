@@ -37,9 +37,10 @@ export function runSourceFiles(R) {
 }
 
 // Resolve source files referenced by an outcome report/draft entry.
-export function outcomeSrcFiles(entry) {
+export function outcomeSrcFiles(entry) { return srcFilesOf(entry); }
+function srcFilesOf(entry) {
   if (Array.isArray(entry?.claims) && entry.claims.length) {
-    return [...new Set(entry.claims.map(logOf).filter(Boolean))];
+    return [...new Set(entry.claims.filter(c => typeof c === 'string').map(logOf).filter(Boolean))];
   }
   if (Array.isArray(entry?.src) && entry.src.length) {
     return [...new Set(entry.src.map(x => typeof x === 'string' ? x.trim() : x).filter(Boolean))];
@@ -53,6 +54,9 @@ export function outcomeSrcFiles(entry) {
   return [];
 }
 
+const UNREADABLE = Symbol('unreadable');
+const readOr = f => { try { return readJson(f); } catch { return UNREADABLE; } }; // unreadable outcome file: its entries are unknown, so archiveProof keeps every file
+
 // Archive proof:
 // A source file moves to log/archive/ only when every outcome sourced by its claims
 // was applied, declined, or skipped. If any outcome was dropped (conflict), refused,
@@ -62,6 +66,8 @@ export function outcomeSrcFiles(entry) {
 // held: outcomes (report or draft entries) whose written file sync holds back as a possible secret; their sources stay.
 export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
   const allFiles = runSourceFiles(R);
+  const known = new Set(allFiles);
+  const outcomeSrcFiles = e => srcFilesOf(e).filter(f => known.has(f)); // a name not in this run (junk claim id) is no source: the entry falls back to every file
   const applied = ap && !Array.isArray(ap) && Array.isArray(ap.applied) ? ap.applied : [];
   const declined = ap && !Array.isArray(ap) && Array.isArray(ap.declined) ? ap.declined : [];
   const apDropped = ap && !Array.isArray(ap) && Array.isArray(ap.dropped) ? ap.dropped : [];
@@ -69,7 +75,7 @@ export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
   const vetoed = ap && !Array.isArray(ap) && Array.isArray(ap.vetoed) ? ap.vetoed : [];
 
   const dropFile = R?.dir ? runFiles(R.dir).dropped : null;
-  const diskDrops = dropFile && exists(dropFile) ? (readJson(dropFile) || []) : [];
+  const diskDrops = dropFile && exists(dropFile) ? (readOr(dropFile) || []) : [];
   const combine = entries => {
     const byTarget = new Map();
     for (const entry of entries) {
@@ -84,13 +90,14 @@ export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
 
   // A candidate validate --final dropped as invalid keeps its log; an unknown-project drop is a decision and does not.
   const vdFile = R?.dir ? runFiles(R.dir).drops : null;
-  const vDrops = vdFile && exists(vdFile) ? (readJson(vdFile) || []) : [];
+  const vDrops = vdFile && exists(vdFile) ? (readOr(vdFile) || []) : [];
   const invalidLogs = (Array.isArray(vDrops) ? vDrops : [])
     .filter(x => typeof x?.reason === 'string' && x.reason.startsWith('invalid:'))
     .map(x => x.log);
 
   const refFile = R?.dir ? runFiles(R.dir).refused : null;
-  const diskRefused = refFile && exists(refFile) ? (readJson(refFile) || []) : [];
+  const diskRefused = refFile && exists(refFile) ? (readOr(refFile) || []) : [];
+  const unreadable = [diskDrops, vDrops, diskRefused].includes(UNREADABLE);
   const allRefused = combine([...(Array.isArray(diskRefused) ? diskRefused : []), ...refused]);
 
   const appliedNotes = new Set(applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
@@ -171,6 +178,8 @@ export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
     if (!src.length) for (const f of allFiles) unresolvedFiles.add(f);
     else for (const f of src) unresolvedFiles.add(f);
   }
+
+  if (unreadable) for (const f of allFiles) unresolvedFiles.add(f);
 
   // Unit atomicity: a unit's log and stub belong together.
   // If either file of a unit is kept in log/ (unresolved), the other must also stay.

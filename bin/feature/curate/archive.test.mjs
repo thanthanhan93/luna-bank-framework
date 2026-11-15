@@ -413,3 +413,22 @@ test('archiveProof: a log whose only candidate was an invalid: validate drop sta
   assert.deepEqual(toKeep, ['log-a.md', 'log-c.md']);
   assert.deepEqual(toArchive, ['log-b.md']);
 });
+
+test('archiveProof: a dropped draft whose claims are junk (non-string or unknown) keeps every run log, not none', () => {
+  const dir = fs.mkdtempSync(join(os.tmpdir(), 'ap-junk-claims-'));
+  putIn(runFiles(dir).dropped, JSON.stringify([{ target: 'rules/p/r.md', reason: 'verify: claims must be strings' }]));
+  const R = { dir, units: [{ log: 'log-a.md' }, { log: 'log-b.md' }], noise: [] };
+  const drafts = [{ target: 'rules/p/r.md', claims: [1, { x: 1 }, 'not-a-run-log.md:1:1'] }];
+  const { toArchive, toKeep } = archiveProof(R, { applied: [], declined: [], dropped: [], vetoed: [] }, [], drafts);
+  assert.deepEqual(toKeep, ['log-a.md', 'log-b.md']);
+  assert.deepEqual(toArchive, []);
+});
+
+test('archiveProof: an unreadable drop file keeps every run log instead of throwing', () => {
+  const dir = fs.mkdtempSync(join(os.tmpdir(), 'ap-corrupt-drops-'));
+  putIn(runFiles(dir).drops, '{not json');
+  const R = { dir, units: [{ log: 'log-a.md' }], noise: [] };
+  const { toArchive, toKeep } = archiveProof(R, { applied: [], declined: [], dropped: [], vetoed: [] }, [], []);
+  assert.deepEqual(toKeep, ['log-a.md']);
+  assert.deepEqual(toArchive, []);
+});
