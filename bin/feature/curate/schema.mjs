@@ -16,7 +16,7 @@ export const WRITES = ['new', 'updated'];
 // Extractor schema: {line, section, claim, label, scope, quote?}; label in fact|lesson; `target`/`match` rejected; other extra fields are ignored.
 // Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
 // Returns {errors: [{class, message: '<log>: <problem>', src?}], cands}; src is `<log>:<line>` when the problem names a log line.
-// Classes (CLASSES): a curatable line with no candidate is an omission; a line out of range or a foreign `log` is an item error and its candidate becomes a drop (reason `invalid: <problem>`); every other problem is format.
+// Classes (CLASSES): a curatable line with no candidate is an omission; a problem inside one candidate object is an item error and its candidate becomes a drop (reason `invalid: <problem>`, first problem); a batch, key or list problem or a candidate that is not an object is format.
 export function validateBatch(obj, unitsInfo, proj, has) {
   const errors = [], cands = [], seen = new Map();
   const fail = (cls, message, src) => errors.push({ class: cls, message, ...(src && { src }) });
@@ -28,17 +28,16 @@ export function validateBatch(obj, unitsInfo, proj, has) {
     if (!Array.isArray(arr)) { fail(CLASSES.format, `${u.log}: no key or candidate list is not an array`); continue; }
     arr.forEach((c, i) => {
       const msg = m => `${u.log}: #${i + 1}: ${m}`;
-      const bad = m => fail(CLASSES.format, msg(m));
-      if (!c || typeof c !== 'object') return bad('not an object');
-      if (!LABELS.includes(c.label)) return bad(`label '${c.label}' not in ${LABELS.join('|')}`);
-      if (typeof c.section !== 'string' || !c.section.trim()) bad('empty or non-string section');
-      if (c.quote != null && typeof c.quote !== 'string') bad('quote must be a string');
+      if (!c || typeof c !== 'object' || Array.isArray(c)) return fail(CLASSES.format, msg('not an object'));
       const src = Number.isInteger(c.line) ? `${u.log}:${c.line}` : undefined;
       let invalid = null;
-      const itemBad = m => { fail(CLASSES.item, msg(m), src); invalid ??= m; };
-      if (c.log != null && c.log !== u.log) itemBad(`log '${c.log}' is not this unit's log`);
+      const bad = m => { fail(CLASSES.item, msg(m), src); invalid ??= m; };
+      if (!LABELS.includes(c.label)) bad(`label '${c.label}' not in ${LABELS.join('|')}`);
+      if (typeof c.section !== 'string' || !c.section.trim()) bad('empty or non-string section');
+      if (c.quote != null && typeof c.quote !== 'string') bad('quote must be a string');
+      if (c.log != null && c.log !== u.log) bad(`log '${c.log}' is not this unit's log`);
       const lineOk = Number.isInteger(c.line) && c.line >= 1 && c.line <= u.lines;
-      if (!lineOk) itemBad(`line ${JSON.stringify(c.line)} not an integer in 1..${u.lines}`);
+      if (!lineOk) bad(`line ${JSON.stringify(c.line)} not an integer in 1..${u.lines}`);
       if (typeof c.claim !== 'string' || !c.claim.trim()) bad('empty claim');
       for (const key of ['target', 'match']) if (key in c) bad(`'${key}' is not allowed`);
       let out = { ...c, log: u.log };

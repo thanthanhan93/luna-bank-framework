@@ -56,7 +56,7 @@ export function outcomeSrcFiles(entry) {
 // Archive proof:
 // A source file moves to log/archive/ only when every outcome sourced by its claims
 // was applied, declined, or skipped. If any outcome was dropped (conflict), refused,
-// or remains undecided, the file stays in log/ for a later run.
+// or remains undecided, or a candidate of it was dropped as invalid at validate, the file stays in log/ for a later run.
 // A file that yielded no claims (noise stub, blank unit) is archived.
 // Fail-closed: an unresolvable outcome with no determinable source files retains all run source files.
 // held: outcomes (report or draft entries) whose written file sync holds back as a possible secret; their sources stay.
@@ -81,6 +81,13 @@ export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
     return [...byTarget].map(([target, sources]) => ({ target, src: [...sources] }));
   };
   const dropped = combine([...(Array.isArray(diskDrops) ? diskDrops : []), ...apDropped]);
+
+  // A candidate validate --final dropped as invalid keeps its log; an unknown-project drop is a decision and does not.
+  const vdFile = R?.dir ? runFiles(R.dir).drops : null;
+  const vDrops = vdFile && exists(vdFile) ? (readJson(vdFile) || []) : [];
+  const invalidLogs = (Array.isArray(vDrops) ? vDrops : [])
+    .filter(x => typeof x?.reason === 'string' && x.reason.startsWith('invalid:'))
+    .map(x => x.log);
 
   const refFile = R?.dir ? runFiles(R.dir).refused : null;
   const diskRefused = refFile && exists(refFile) ? (readJson(refFile) || []) : [];
@@ -145,6 +152,8 @@ export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
     if (!src.length) for (const f of allFiles) unresolvedFiles.add(f);
     else for (const f of src) unresolvedFiles.add(f);
   }
+
+  for (const log of invalidLogs) for (const f of log ? [log] : allFiles) unresolvedFiles.add(f);
 
   for (const h of held) {
     const src = outcomeSrcFiles(h);

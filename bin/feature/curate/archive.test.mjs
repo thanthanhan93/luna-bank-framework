@@ -400,3 +400,16 @@ test('archiveProof: a log whose only claim was dropped by verify --final stays i
   assert.deepEqual(toKeep, ['log-a.md']);
   assert.deepEqual(toArchive, ['log-b.md']);
 });
+
+test('archiveProof: a log whose only candidate was an invalid: validate drop stays in toKeep; an unknown-project drop does not keep it', () => {
+  const dir = fs.mkdtempSync(join(os.tmpdir(), 'ap-validate-drop-'));
+  putIn(runFiles(dir).drops, JSON.stringify([
+    { log: 'log-a.md', line: 3, label: 'drop', reason: 'invalid: empty claim', src: 'log-a.md:3' },
+    { log: 'log-c.md', label: 'drop', reason: "invalid: line 'x' not an integer in 1..9" },
+    { log: 'log-b.md', line: 3, label: 'drop', reason: 'unknown-project:ghost', id: 'log-b.md:3:1' },
+  ]));
+  const R = { dir, units: [{ log: 'log-a.md' }, { log: 'log-b.md' }, { log: 'log-c.md' }], noise: [] };
+  const { toArchive, toKeep } = archiveProof(R, { applied: [], declined: [], dropped: [], vetoed: [] }, [], []);
+  assert.deepEqual(toKeep, ['log-a.md', 'log-c.md']);
+  assert.deepEqual(toArchive, ['log-b.md']);
+});

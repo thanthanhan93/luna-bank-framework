@@ -136,8 +136,8 @@ function check(R) {
     mark(typeof r?.target === 'string' ? r.target : undefined);
     const pr = validateReport(r);
     if (pr.length) {
-      // a report whose only problem is a missing summary is still a usable item: drop it, never fail the run on it
-      (pr.length === 1 && pr[0] === 'summary missing' ? wItem : wFormat)(`bad writer report ${r?.target ?? '?'}: ${pr.join('; ')}`);
+      // a report with a string target is one usable item: drop it; with none, nothing names what to drop
+      (typeof r?.target === 'string' && r.target ? wItem : wFormat)(`bad writer report ${r?.target ?? '?'}: ${pr.join('; ')}`);
     } else {
       okReports.push(r);
       if (r.summary.length > 80) warn(`warn: writer report ${r.target}: summary over 80 chars (${r.summary.length})`);
@@ -246,7 +246,7 @@ function check(R) {
           }
           draftTargets.add(d.target);
           if (!Array.isArray(d.claims) || !d.claims.length || !d.claims.every(c => typeof c === 'string' && c.trim())) {
-            dFormat(`draft ${d.target}: claims must be a non-empty array of strings`);
+            dItem(`draft ${d.target}: claims must be a non-empty array of strings`);
           } else {
             for (const id of d.claims) {
               if (!lessonClaimIds.has(id)) {
@@ -264,7 +264,7 @@ function check(R) {
           }
           const layer = layerOf(d.target, p);
           if (layer === null) {
-            dFormat(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
+            dItem(`target ${d.target} not under rules/ or skills/<scope>/<name>/SKILL.md`);
             continue;
           }
           if (d.skip === undefined && layer === LAYER.rule && Array.isArray(d.claims)) {
@@ -275,9 +275,9 @@ function check(R) {
           }
           if (d.skip !== undefined) {
             if (!DRAFT_SKIPS.includes(d.skip)) {
-              dFormat(`draft ${d.target}: bad skip reason '${d.skip}'`);
+              dItem(`draft ${d.target}: bad skip reason '${d.skip}'`);
             } else if (typeof d.reason !== 'string' || !d.reason.trim()) {
-              dFormat(`draft ${d.target}: skip ${d.skip} needs reason`);
+              dItem(`draft ${d.target}: skip ${d.skip} needs reason`);
             }
           } else {
             if (!existsSync(runFiles(R.dir).draftFile(d.target))) {
@@ -393,6 +393,10 @@ export function verify(R, ctx) {
     return 1;
   }
   const final = ctx?.o?.final === true;
+  if (final && !R.staged) {
+    console.error('bank: curate verify: --final drops items from a staged run only; this run is not staged');
+    return 2;
+  }
   let c = check(R);
   const record = c2 => {
     for (const role of ['writer', 'drafter']) for (const e of c2.errs[role]) appendFinding(R.dir, { step: 'verify', role, severity: 'error', class: e.class, message: e.message, target: e.target });
