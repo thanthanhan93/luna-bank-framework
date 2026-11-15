@@ -103,7 +103,7 @@ test('sweep: replays an idle unrecorded session through the writer as the sweep 
   assert.deepEqual(sweep({ bank: b, now: NOW2, writer: w, sources: [src] }), { scanned: 1, wrote: 1, skipped: 0 });
   assert.deepEqual(w.calls, [{ session_id: 'aaaa1111-x', transcript_path: '/t/aaaa1111-x.jsonl', cwd: '/w', hook_event_name: 'fake sweep' }]);
   assert.equal(src.since, NOW2 - 7 * 864e5);
-  assert.equal(existsSync(join(b, '.cache', 'sweep.lock')), false, 'lock released');
+  assert.equal(existsSync(join(b, '.cache', 'sweep', 'bg.lock')), false, 'lock released');
 });
 
 test('sweep: live session and already-closed record are left alone', () => {
@@ -142,9 +142,8 @@ test('sweep: at most SWEEP_CAP sessions per run, oldest first', () => {
 });
 
 test('sweep: lock - a fresh lock returns zeros without writing; a stale lock is replaced; no bank dir returns zeros', () => {
-  const b = tmp(), w = mkWriter(), lock = join(b, '.cache', 'sweep.lock'), src = () => fakeSource([{ session_id: 'aaaa1111-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1 }]);
-  mkdirSync(join(b, '.cache'), { recursive: true });
-  writeFileSync(lock, '1');
+  const b = tmp(), w = mkWriter(), lock = join(b, '.cache', 'sweep', 'bg.lock'), src = () => fakeSource([{ session_id: 'aaaa1111-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1 }]);
+  mkdirSync(lock, { recursive: true });
   assert.deepEqual(sweep({ bank: b, now: Date.now(), writer: w, sources: [src()] }), { scanned: 0, wrote: 0, skipped: 0 });
   assert.equal(existsSync(lock), true, 'held lock untouched');
   const old = (Date.now() - 20 * 60e3) / 1000; utimesSync(lock, old, old);
@@ -160,9 +159,8 @@ test('eligible: BANK_TRANSCRIPT_FRESH_MS sets the idle gate', () => {
 });
 
 test('sweep: BANK_SWEEP_LOCK_STALE_MS sets the stale decision', () => {
-  const b = tmp(), w = mkWriter(), lock = join(b, '.cache', 'sweep.lock'), src = () => fakeSource([{ session_id: 'aaaa1111-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1 }]);
-  mkdirSync(join(b, '.cache'), { recursive: true });
-  writeFileSync(lock, '1');
+  const b = tmp(), w = mkWriter(), lock = join(b, '.cache', 'sweep', 'bg.lock'), src = () => fakeSource([{ session_id: 'aaaa1111-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1 }]);
+  mkdirSync(lock, { recursive: true });
   const old = (Date.now() - 120e3) / 1000; utimesSync(lock, old, old);
   assert.deepEqual(sweep({ bank: b, now: Date.now(), writer: w, sources: [src()] }), { scanned: 0, wrote: 0, skipped: 0 });
   assert.equal(existsSync(lock), true, 'default stale limit keeps the lock');
@@ -187,7 +185,7 @@ test('sweep pins ignore env: SWEEP_DAYS, SWEEP_CAP, LOCK_STALE_MS keep the file 
 
 // ---- CLI: bank.mjs log-sweep ----
 import { spawnSync } from 'node:child_process';
-import { readdirSync, utimesSync as utimes } from 'node:fs';
+import { readdirSync, renameSync, utimesSync as utimes } from 'node:fs';
 import { SCRIPT, mkrepo } from '../testkit.mjs';
 
 // tmp HOME holding one idle Claude Code transcript (2 user turns, cwd = repo); returns the pieces a CLI run needs.
@@ -197,9 +195,10 @@ const cliEnv = () => {
   const rec = (type, ts, text) => JSON.stringify({ type, sessionId: 'sess1234-aaaa', cwd: repo, gitBranch: 'smoke', timestamp: ts, message: { content: text } }) + '\n';
   writeFileSync(tr, rec('user', '2026-01-01T00:00:00Z', 'first') + rec('assistant', '2026-01-01T00:05:00Z', 'ok') + rec('user', '2026-01-01T00:10:00Z', 'second'));
   const old = (Date.now() - 3 * H) / 1000; utimes(tr, old, old);
-  const sweepRun = (...a) => spawnSync('node', [SCRIPT, 'log-sweep', ...a], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  const sweepRun = (...a) => sweepEnv({}, ...a);
+  const sweepEnv = (extra, ...a) => { const env = { ...process.env, HOME: home, MEMORY_BANK: bank, ...extra }; if (!extra.CLAUDE_CONFIG_DIR) delete env.CLAUDE_CONFIG_DIR; return spawnSync('node', [SCRIPT, 'log-sweep', ...a], { env, cwd: tmp(), encoding: 'utf8' }); };
   const stubs = () => { const d = join(bank, 'work', 'psw', 'log'); return existsSync(d) ? readdirSync(d).filter(f => f.includes('-stub-')) : []; };
-  return { home, bank, repo, tr, sweepRun, stubs, text: () => readFileSync(join(bank, 'work', 'psw', 'log', stubs()[0]), 'utf8') };
+  return { home, bank, repo, tr, sweepRun, sweepEnv, stubs, text: () => readFileSync(join(bank, 'work', 'psw', 'log', stubs()[0]), 'utf8') };
 };
 
 test('log-sweep CLI: exit 0, empty stdout, stub closed at the last record; second run writes nothing', () => {
@@ -215,7 +214,7 @@ test('log-sweep CLI: exit 0, empty stdout, stub closed at the last record; secon
 
 test('log-sweep CLI: held lock exits 0 without writing; no bank exits 0', () => {
   const e = cliEnv();
-  mkdirSync(join(e.bank, '.cache'), { recursive: true }); writeFileSync(join(e.bank, '.cache', 'sweep.lock'), '1');
+  mkdirSync(join(e.bank, '.cache', 'sweep', 'bg.lock'), { recursive: true });
   const r = e.sweepRun();
   assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.equal(e.stubs().length, 0);
   const nb = spawnSync('node', [SCRIPT, 'log-sweep'], { env: { ...process.env, HOME: e.home, MEMORY_BANK: join(e.bank, 'missing') }, cwd: tmp(), encoding: 'utf8' });
@@ -227,4 +226,14 @@ test('log-sweep CLI: --bg returns at once with empty stdout and the stub appears
   assert.equal(r.status, 0); assert.equal(r.stdout, '');
   for (let i = 0; i < 100 && !e.stubs().length; i++) await new Promise(f => setTimeout(f, 50));
   assert.equal(e.stubs().length, 1);
+});
+
+test('log-sweep CLI: CLAUDE_CONFIG_DIR set -> reads <dir>/projects, never ~/.claude/projects', () => {
+  const e = cliEnv(), cfgDir = tmp();
+  assert.equal(e.sweepEnv({ CLAUDE_CONFIG_DIR: cfgDir }).status, 0);
+  assert.equal(e.stubs().length, 0, 'a transcript under ~/.claude is ignored when CLAUDE_CONFIG_DIR points elsewhere');
+  renameSync(join(e.home, '.claude', 'projects'), join(cfgDir, 'projects'));
+  assert.equal(e.sweepEnv({ CLAUDE_CONFIG_DIR: cfgDir }).status, 0);
+  assert.equal(e.stubs().length, 1, 'the transcript under CLAUDE_CONFIG_DIR is swept');
+  assert.match(e.text(), new RegExp(cfgDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
 });

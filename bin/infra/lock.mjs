@@ -1,12 +1,12 @@
-// Global background-curate lock: one atomic mkdir dir across projects. Leaf module (node: builtins only).
+// Atomic mkdir lock: the global background-curate lock, the decision-ledger lock and the log-sweep lock. Leaf module (node: builtins only).
 import { mkdirSync, writeFileSync, readFileSync, statSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 export const LOCK_STALE_MS = 3 * 36e5; // a live driver's lock is never reclaimed; entity/run-state.mjs derives RUN_STALE_MS from it
 
-// Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than LOCK_STALE_MS (crashed driver) is reclaimed by renaming it to a unique name (one rename wins, the loser gets ENOENT and returns false), removing it, then retaking once.
-export function takeLock(dir, now = Date.now(), pid = process.pid) {
+// Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than `stale` (default LOCK_STALE_MS: crashed driver) is reclaimed by renaming it to a unique name (one rename wins, the loser gets ENOENT and returns false), removing it, then retaking once.
+export function takeLock(dir, now = Date.now(), pid = process.pid, stale = LOCK_STALE_MS) {
   const lock = join(dir, 'bg.lock');
   mkdirSync(dir, { recursive: true });
   for (let i = 0; i < 2; i++) {
@@ -17,7 +17,7 @@ export function takeLock(dir, now = Date.now(), pid = process.pid) {
       catch { rmSync(lock, { recursive: true, force: true }); return false; }
     }
     let age; try { age = now - statSync(lock).mtimeMs; } catch { continue; }
-    if (age <= LOCK_STALE_MS) return false;
+    if (age <= stale) return false;
     const moved = join(dir, `bg.lock.stale-${process.pid}-${Date.now()}`);
     try { renameSync(lock, moved); } catch { return false; }
     rmSync(moved, { recursive: true, force: true });

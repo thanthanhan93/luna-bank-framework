@@ -20,6 +20,7 @@ Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model
 | complex or uncertain implement (`implementer`)                          | M    | medium |
 | proposal or plan writing and its revise call (`writing-plans`)          | M    | medium |
 | review of code and docs (`reviewer`)                                    | M    | medium |
+| final review round before merge (`reviewer`)                            | L    | medium |
 | plan review (`reviewer`)                                                | L    | medium |
 | design trade-offs, approach selection (`thinker`)                       | L    | high   |
 | read-only bug diagnosis, bounded (`researcher`)                         | L    | medium |
@@ -27,6 +28,7 @@ Harness: subagent tool taking `providerID/modelID` refs = opencode; Agent `model
 | design trade-offs nobody else can settle; only on explicit user request | XL   | high   |
 
 - Pick the row by the task, not the agent type: a `researcher` reading logs is not a bug diagnosis.
+- `pstack:poteto-agent`, `general-purpose`, ``pstack:comment-sicko` map by what they do (implement, research, review);
 - Effort follows the task, not the band: never raise it for volume-heavy work (many reads, browser driving), where tokens go to context, not reasoning.
 - Source per row: plan, proposal, revise and review rows are the user's order; the two diagnosis rows are `syzon-system/extracted/rules/Model_Selection_Policy.md:65-66` (opus at medium: A/B in `docs/wayfinder/syzon-standards/03-bug-diagnosis-on-opus.md`); every other row is our own choice, unmeasured.
 - Raise the band or effort for a fix or retry call only when the failure names a capability gap (e.g. the call needed a cross-file design the lower band missed); a second red alone is not one.

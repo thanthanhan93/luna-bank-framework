@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Guard engine: cấu trúc hiện tại và giới hạn PR 271 / 272</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<style>
+  body { font: 14px/1.5 -apple-system, system-ui, sans-serif; max-width: 1200px; margin: 24px auto; padding: 0 16px; color: #1f2328; }
+  h1 { font-size: 22px; } h2 { font-size: 17px; margin-top: 32px; border-bottom: 1px solid #d0d7de; padding-bottom: 4px; }
+  code { background: #f6f8fa; padding: 1px 4px; border-radius: 4px; font-size: 12.5px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border: 1px solid #d0d7de; padding: 6px 8px; vertical-align: top; text-align: left; }
+  th { background: #f6f8fa; }
+  .l { font-weight: 600; color: #cf222e; }
+  .p271 { color: #0969da; font-weight: 600; } .p272 { color: #8250df; font-weight: 600; }
+  .note { color: #57606a; font-size: 13px; }
+  .mermaid { background: #fff; border: 1px solid #d0d7de; border-radius: 6px; padding: 12px; }
+</style>
+</head>
+<body>
+<h1>Guard engine: cấu trúc trên <code>main</code> và giới hạn mà PR 271 / 272 vá</h1>
+<p class="note">Đọc từ <code>main</code> @ e5810b3 và diff của PR 271 (<code>tool-call-cap-guard-1105</code>), PR 272 (<code>pull-main-bank-guard-1105</code>). Ô đỏ = giới hạn; nhãn L1-L6 khớp bảng bên dưới.</p>
+
+<h2>1. Cấu trúc hiện tại (main)</h2>
+<pre class="mermaid">
+flowchart TB
+  subgraph DECL["Guard declaration: guards/&lt;scope&gt;/&lt;id&gt;/"]
+    FM["GUARD.md frontmatter<br/>event · cli · match-* · paths · command<br/><b>effect: một chuỗi</b>"]
+    CK["check.mjs<br/>(event) =&gt; bool | {fire, detail, rewrite}<br/><i>decides only</i>"]
+    FX["fixtures/*.json<br/>{expect, event}"]
+  end
+
+  subgraph AD["Adapters"]
+    CC["Claude Code hooks.json<br/>5 moments"]
+    OC["opencode bank.js<br/>chỉ before-tool"]
+    PI["pi bank.ts<br/>5 moments"]
+  end
+
+  AD -->|"bank guard run &lt;moment&gt; --cli X<br/>event JSON"| T
+
+  subgraph DISP["guard-dispatch.mjs"]
+    T["targeted filter<br/>event ∈ fm.event, cli ∈ fm.cli,<br/>effectPath(moment, effect, cli) ≠ none<br/>(PATHS, guard-lint.mjs:11)"]
+    M["match-* prefilter"]
+    D["decide(guard, event)<br/>child process, guard-check.mjs:74"]
+    F["fireOf: effect = String(fm.effect)<br/>guard-dispatch.mjs:33"]
+    S{"effect ∈ SILENT_EFFECTS?<br/>snapshot · fix · relay"}
+    ACT["act: guard-effect-&lt;name&gt;.mjs<br/>record result<br/>changed · unchanged · failed"]
+    R["composeReply<br/>block · ask · inject · continue · replace"]
+  end
+
+  FM --> T --> M --> D --> F --> S
+  CK -.-> D
+  S -- yes --> ACT
+  S -- no --> R
+  R -->|"reply JSON"| AD
+  ACT -->|"chỉ ghi signal,<br/>không về agent"| SIG["guard signal log"]
+  R --> SIG
+
+  subgraph FIXR["bank guard add: runFixtures"]
+    RF["decide(guard, fixture.event)<br/>không env, không state dir"]
+  end
+  FX --> RF
+
+  L1["L1 effect cố định<br/>một guard = một effect"]:::lim -.- F
+  L2["L2 check không có state<br/>fixture không cô lập state"]:::lim -.- CK
+  L3["L3 opencode không gửi<br/>agent_id cho child session"]:::lim -.- OC
+  L4["L4 fix cần paths (no-paths),<br/>stdout bị bỏ, silent không về agent"]:::lim -.- ACT
+  L5["L5 opencode after-tool<br/>không route"]:::lim -.- T
+  L6["L6 tập result hard-code<br/>ở 4 file"]:::lim -.- ACT
+
+  classDef lim fill:#ffebe9,stroke:#cf222e,color:#82071e;
+</pre>
+
+<h2>2. Giới hạn và cách mỗi PR vá</h2>
+<table>
+<tr><th>Giới hạn</th><th>Ở đâu trên main</th><th>Guard cần gì</th><th>PR vá thế nào</th><th>Số file đụng</th></tr>
+<tr><td class="l">L1 effect cố định</td><td><code>guard-dispatch.mjs:45</code> <code>EFFECTS.includes(String(fm.effect))</code>; <code>:33</code> <code>effect: String(fm.effect)</code></td><td>tool-cap: warn (inject) ở 80%, block ở cap</td><td><span class="p271">271</span>: <code>effect: [inject, block]</code>; check trả <code>effect</code>; dispatcher chọn, fixture gate áp cùng luật</td><td>6: lint, add, check, dispatch, edit, view</td></tr>
+<tr><td class="l">L2 check không state</td><td><code>guards.md:56</code> "decides only"; fixture chỉ <code>{expect, event}</code> (<code>guard-write.mjs:213</code>)</td><td>tool-cap: đếm call theo <code>agent_id</code> qua nhiều event</td><td><span class="p271">271</span>: state đặt trong <code>bin/feature/tool-cap.mjs</code> (counter + marker file); fixture thêm <code>env</code> trỏ <code>/tmp/bank-fixture-cap-*</code></td><td>3: check, write, tool-cap mới</td></tr>
+<tr><td class="l">L3 thiếu agent_id</td><td><code>adapters/opencode/bank.js</code> before-tool chỉ gửi <code>session_id</code></td><td>tool-cap: phân biệt subagent</td><td><span class="p271">271</span>: <code>childFields</code> = <code>agent_id</code>, <code>agent_type</code> (fallback <code>session.agent</code>), <code>tool_use_id</code></td><td>1</td></tr>
+<tr><td class="l">L4 fix chỉ cho file</td><td><code>guard-effect-fix.mjs:57</code> <code>no-paths</code> = failed; <code>:42</code> <code>stdio: 'ignore'</code>; silent effect không vào reply (<code>guard-dispatch.mjs:112</code>)</td><td>pull-main: chạy lệnh không path, báo "main chưa pull" cho agent</td><td><span class="p272">272</span>: fix không path cho phép; đọc stdout (2000 ký tự); stdout thành message kiểu <code>inject</code></td><td>3: effect-fix, dispatch, add</td></tr>
+<tr><td class="l">L5 opencode after-tool</td><td><code>guard-lint.mjs:19</code> opencode chỉ <code>before-tool: block ask</code></td><td>pull-main chạy trên opencode</td><td><span class="p272">272</span>: route <code>tool.execute.after</code>; <code>PATHS</code> thêm <code>after-tool: fix</code> (opencode), <code>fix relay</code> (pi)</td><td>3: opencode adapter, pi adapter, lint</td></tr>
+<tr><td class="l">L6 tập result cố định</td><td><code>['changed','unchanged','failed']</code> lặp ở signal, view, dispatch, show</td><td>pull-main: không có digest để so</td><td><span class="p272">272</span>: thêm result <code>ran</code> vào cả 4 chỗ</td><td>4</td></tr>
+</table>
+
+<h2>3. Hình dạng chung của giới hạn</h2>
+<pre class="mermaid">
+flowchart LR
+  A["Engine giả định:<br/>1 guard = 1 effect cố định<br/>check thuần, không state<br/>effect silent = chỉ đổi file"] --> B["Guard thật cần:<br/>outcome chọn lúc chạy (L1)<br/>state qua nhiều event (L2)<br/>effect trả message (L4)"]
+  B --> C["Mỗi PR vá tại chỗ:<br/>list(effect) ở 6 file<br/>result 'ran' ở 4 file<br/>env hack cho fixture"]
+  C --> D["Guard thứ 3 lặp lại:<br/>ngữ nghĩa effect không có<br/>nơi chứa chung"]
+  classDef lim fill:#ffebe9,stroke:#cf222e,color:#82071e;
+  class D lim;
+</pre>
+<p class="note">Hai PR conflict nhau ở <code>adapters/opencode/bank.test.mjs</code> và <code>bin/feature/guard-dispatch.test.mjs</code> (git merge-tree), và cùng sửa <code>guard-dispatch.mjs</code>, <code>guard-view.mjs</code>, <code>guard-lint.mjs</code>, <code>guards.md</code>.</p>
+
+<script>mermaid.initialize({ startOnLoad: true, theme: 'default', flowchart: { htmlLabels: true } });</script>
+</body>
+</html>

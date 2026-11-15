@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { lintLog, checkProtocolRefs, checkRoleSections, formatCheck } from './check.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { OUT_MAX } from '../infra/roots.mjs';
-import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv, SCRIPT } from '../testkit.mjs';
+import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv, SCRIPT, stub } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 
 // `check` now reads settings files under the home, so every `run` test needs an empty one.
@@ -33,6 +33,16 @@ test('check: invalid_at knowledge notes are not path-linted, live notes are', ()
   assert.match(r.stdout, /live\.md.*missing path/);
 });
 
+test('check: a source log that curate moved to log/archive/ resolves, a truly missing log still warns', () => {
+  const bank = tmp(), repo = mkrepo('p'), log = n => join(bank, 'work/p/log', n);
+  put(bank, 'work/p/log/archive/2026-10-28-2131-moved.md', 'x\n');
+  put(bank, 'knowledge/global/moved.md', `---\nsource: ${log('2026-10-28-2131-moved.md')}\ncreated: 2026-01-01\nsummary: x\n---\nbody\n`);
+  put(bank, 'knowledge/global/gone.md', `---\nsource: ${log('2026-10-28-2132-gone.md')}\ncreated: 2026-01-01\nsummary: x\n---\nbody\n`);
+  const r = run(bank, repo, 'check');
+  assert.doesNotMatch(r.stdout, /moved\.md \(missing path/);
+  assert.match(r.stdout, /gone\.md \(missing path/);
+});
+
 test('check: scopes to the cwd repo project, global still checked', () => {
   const bank = tmp(), repo = mkrepo('p');
   put(bank, 'knowledge/p/a.md', note('ok'));
@@ -51,21 +61,21 @@ test('check: SIZE table has a row per scope and shared sizes once, exit 0', () =
   assert.equal(r.status, 0);
   assert.match(r.stdout, /^bank check: /m);
   assert.match(r.stdout, /^SIZE \(chars\)$/m);
-  assert.match(r.stdout, /^  scope +rules +index +lines +skills +total \/ limit$/m);
-  assert.match(r.stdout, /^  global +\d+ +\d+ +\d+\/120 +\d+ +\d+ \/ 20000 +\(\d+%\)$/m);
+  assert.match(r.stdout, /^  scope +rules +index +lines +skills +session \/ limit$/m);
+  assert.match(r.stdout, /^  global +\d+ +\d+ +\d+\/120 +\d+ +\d+ \/ 45000 +\(\d+%\)$/m);
   assert.match(r.stdout, /^  works: global \d+/m);
   assert.equal(r.stdout.match(/^  glossary \d+, protocol \d+$/gm)?.length, 1, 'shared sizes printed exactly once');
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
 });
 
 test('formatCheck: ok line, ERROR/WARN sections flush left with indented hint, over-limit row marked', () => {
-  const sizes = [{ scope: 'p', rules: 1, works: 2, index: 3, lines: 4, skills: 5, total: 20001 }], shared = { glossary: 6, protocol: 7 };
+  const sizes = [{ scope: 'p', rules: 1, works: 2, index: 3, lines: 4, skills: 5, session: 45001 }], shared = { glossary: 6, protocol: 7 };
   assert.match(formatCheck({ bad: [], warn: [], sizes, shared }), /^bank check: ok$/m);
   const out = formatCheck({ bad: ['k/a.md: unreadable'], warn: ['warn: skills: too big\nraise the budget'], sizes, shared });
   assert.match(out, /^bank check: 1 error, 1 warn$/m);
   assert.match(out, /^ERROR\nk\/a\.md: unreadable$/m);
   assert.match(out, /^WARN\n\[Skills\] 1\nwarn: skills: too big\n  raise the budget$/m);
-  assert.match(out, /^  p +1 +3 +4\/120 +5 +20001 \/ 20000 +\(100%\) !$/m);
+  assert.match(out, /^  p +1 +3 +4\/120 +5 +45001 \/ 45000 +\(100%\) !$/m);
 });
 
 test('check: warns when the index collapses over the 120-line cap; 118 notes stay quiet', () => {
@@ -192,6 +202,22 @@ test('check: rule without frontmatter or without paths key has no paths: line', 
   put(bank, 'rules/p/fm.md', '---\ncreated: 2026-01-01\nsource: x\n---\nL\n');
   const r = run(bank, tmp(), 'check');
   assert.doesNotMatch(r.stdout, /frontmatter 'paths:'/);
+});
+
+test('check: secret scan covers bank docs/', () => {
+  const bank = tmp();
+  put(bank, 'docs/proj/reports/x.md', 'aws AKIA' + 'ABCDEFGHIJKLMNOP\n');
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout.match(/possible secret/g).length, 1, r.stdout);
+  assert.match(r.stdout, /docs\/proj\/reports\/x\.md:1: possible secret \(aws key\)/);
+});
+
+test('check: bank without docs/ passes', () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  const r = run(bank, tmp(), 'check');
+  assert.doesNotMatch(r.stdout, /docs/);
 });
 
 test('check: flags secrets without echoing them', () => {
@@ -395,7 +421,7 @@ test('check: secret in the ledger is flagged', () => {
 
 test('check reports a skill missing source', () => {
   const bank = tmp();
-  put(bank, 'skills/global/x/SKILL.md', '---\nname: x\ndescription: d\ncreated: 2026-10-31\n---\nbody\n');
+  put(bank, 'skills/global/x/SKILL.md', '---\nname: x\ndescription: "d"\ncreated: 2026-10-31\n---\nbody\n');
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 1);
   assert.match(r.stdout, /skills\/global\/x\/SKILL\.md: missing frontmatter field 'source'/);
@@ -403,7 +429,7 @@ test('check reports a skill missing source', () => {
 
 test('check scans skills/ for secrets', () => {
   const bank = tmp(), key = 'AKIA' + 'ABCDEFGHIJKLMNOP';
-  put(bank, 'skills/global/x/SKILL.md', `---\nname: x\ndescription: d\nsource: commit abc1234\ncreated: 2026-10-31\n---\n${key}\n`);
+  put(bank, 'skills/global/x/SKILL.md', `---\nname: x\ndescription: "d"\nsource: commit abc1234\ncreated: 2026-10-31\n---\n${key}\n`);
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 1);
   assert.match(r.stdout, /skills\/global\/x\/SKILL\.md:\d+: possible secret \(aws key\)/);
@@ -440,29 +466,39 @@ test('check prints the skills budget warning and still exits 0', () => {
 const skillsBank = (withSkills) => {
   const bank = tmp();
   for (let i = 0; i < 100; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
-  if (withSkills) for (let i = 0; i < 40; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(200)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
+  if (withSkills) for (let i = 0; i < 40; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
   return bank;
 };
 const checkIn = (bank, repo) => spawnSync('node', [SCRIPT, 'check'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo, encoding: 'utf8' });
 
-test('check warns, never fails, when rules + index + skills pass 20000', () => {
+test('check warns, never fails, when the whole session-start load passes 45000', () => {
   const over = tmp(), under = tmp();
-  put(over, 'rules/global/big.md', FM + 'x'.repeat(20001));
+  put(over, 'rules/global/big.md', FM + 'x'.repeat(45001));
   put(under, 'rules/global/mid.md', FM + 'x'.repeat(15000));
   const r = checkIn(over, tmp());
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /^warn: context total \(global\): rules \+ index \+ skills \d+ chars, warn at 20000$/m);
-  assert.doesNotMatch(r.stdout, /^(?!warn: ).*context total/m);
+  assert.match(r.stdout, /^warn: context session \(global\): session-start load \d+ chars, warn at 45000$/m);
+  assert.doesNotMatch(r.stdout, /^(?!warn: ).*context session/m);
   const u = checkIn(under, tmp());
   assert.equal(u.status, 0);
-  assert.doesNotMatch(u.stdout, /context total/);
+  assert.doesNotMatch(u.stdout, /context session/);
 });
 
-test('check total skips the project rules switched off, keeps global rules', () => {
+test('check: the ceiling counts glossary, protocol and works, not only rules, index and skills', () => {
   const bank = tmp(), repo = mkrepo('p');
-  put(bank, 'rules/global/big.md', FM + 'x'.repeat(20001));
+  put(bank, 'rules/global/g.md', FM + 'x'.repeat(28000)); // with glossary and protocol (about 14000) under 45000
+  for (let i = 0; i < 30; i++) put(bank, `work/p/backlog/i${i}.md`, `# item ${i}\nIntent: ${'w'.repeat(200)}\n`);
+  const r = checkIn(bank, repo), p = +r.stdout.match(/^  p +\d+ +\d+ +\d+\/120 +\d+ +(\d+) \/ 45000 /m)[1];
+  assert.ok(p > 45000, `session ${p}`);
+  assert.match(r.stdout, /^warn: context session \(p\): session-start load \d+ chars, warn at 45000$/m);
+  assert.doesNotMatch(r.stdout, /^warn: context session \(global\)/m, 'global scope has no works: stays under');
+});
+
+test('check session skips the project rules switched off, keeps global rules', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  put(bank, 'rules/global/big.md', FM + 'x'.repeat(45001));
   put(bank, 'rules/p/mine.md', FM + 'y'.repeat(500));
-  const total = out => +out.match(/context total \(p\): rules \+ index \+ skills (\d+) chars/)[1];
+  const total = out => +out.match(/context session \(p\): session-start load (\d+) chars/)[1];
   const on = total(checkIn(bank, repo).stdout);
   const rulesCol = +checkIn(bank, repo).stdout.match(/^  p +(\d+) /m)[1]; // printed project rules, as the SIZE table shows them
   put(bank, '.cache/context-off', 'rules\n');
@@ -471,16 +507,16 @@ test('check total skips the project rules switched off, keeps global rules', () 
   assert.ok(on - off > 500); // printed length carries the header line on top of the 500 body chars
 });
 
-test('check total is printed project rules + index + skills + global rule bodies', () => {
+test('check session is glossary + protocol + global rule bodies + printed project rules, index, skills, works', () => {
   const bank = tmp();
   put(bank, 'rules/global/g.md', FM + 'x'.repeat(1000));
   put(bank, 'rules/p/r.md', FM + 'x'.repeat(500));
   put(bank, 'work/p/backlog/item.md', 'b'.repeat(3000));
   put(bank, 'work/p/log/2026-01-01-0100-x.md', 'l'.repeat(3000));
   const r = checkIn(bank, mkrepo('p'));
-  const m = r.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 20000 /m);
-  assert.ok(m);
-  assert.equal(+m[4], 1000 + +m[1] + +m[2] + +m[3]); // global skills are 0 here
+  const m = r.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 45000 /m), sh = r.stdout.match(/glossary (\d+), protocol (\d+)/), works = +r.stdout.match(/works: .*\bp (\d+)/)[1];
+  assert.ok(m && sh);
+  assert.equal(+m[4], +sh[1] + +sh[2] + 1000 + +m[1] + +m[2] + +m[3] + works); // global skills are 0 here
 });
 
 // checkData is bound to MEMORY_BANK at import, so it runs in a child process with the bank and repo of the test.
@@ -496,11 +532,10 @@ test('checkData: sizes carry parts and session that agree with total, switches z
   put(bank, 'rules/p/r.md', FM + 'y'.repeat(500));
   put(bank, 'work/p/backlog/item.md', 'b'.repeat(3000));
   for (let i = 0; i < 5; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
-  for (let i = 0; i < 3; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(200)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
+  for (let i = 0; i < 3; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
   const sum = (d, s) => d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + s.parts.rules + s.parts.skills + s.parts.index + s.parts.works;
   const on = checkDataIn(bank, repo), p = on.sizes.find(s => s.scope === 'p'), gl = on.sizes.find(s => s.scope === 'global');
   assert.ok(p.parts && gl.parts, 'sizes rows carry parts');
-  assert.equal(p.parts.rules + p.parts.index + p.parts.skills + on.shared.globalRules + on.shared.globalSkills, p.total);
   assert.equal(p.session, sum(on, p));
   assert.equal(p.parts.rules, p.rules);
   assert.equal(p.parts.works, p.works);
@@ -510,31 +545,30 @@ test('checkData: sizes carry parts and session that agree with total, switches z
   const off = checkDataIn(bank, repo), q = off.sizes.find(s => s.scope === 'p');
   assert.equal(q.parts.rules, 0);
   assert.equal(q.parts.works, 0);
-  assert.equal(p.total - q.total, p.rules);
   assert.equal(p.session - q.session, p.rules + p.works);
   assert.equal(q.session, sum(off, q));
   assert.equal(q.rules, p.rules); // raw lengths ignore the switches
   assert.equal(q.works, p.works);
 });
 
-test('check total grows by exactly the skills chars when skills exist', () => {
+test('check session grows by exactly the skills chars when skills exist', () => {
   const repo = mkrepo('p');
-  const total = r => Number(r.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 20000/m)[4]);
+  const total = r => Number(r.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 45000/m)[4]);
   const without = checkIn(skillsBank(false), repo), withS = checkIn(skillsBank(true), repo);
   assert.equal(without.status, 0); assert.equal(withS.status, 0);
-  const sk = Number(withS.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 20000/m)[3]);
+  const sk = Number(withS.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 45000/m)[3]);
   assert.ok(sk > 0);
   assert.equal(total(withS) - total(without), sk);
 });
 
 test('check size line mentions skills', () => {
   const r = checkIn(skillsBank(true), mkrepo('p'));
-  assert.match(r.stdout, /^  scope +rules +index +lines +skills +total \/ limit$/m);
-  assert.ok(Number(r.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 20000/m)[3]) > 0);
+  assert.match(r.stdout, /^  scope +rules +index +lines +skills +session \/ limit$/m);
+  assert.ok(Number(r.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 45000/m)[3]) > 0);
 });
 
 test('check: learned-skill descriptions over 10000 warn, exit 0', () => {
-  const mkSkills = (bank, scope, n) => { for (let i = 0; i < n; i++) put(bank, `skills/${scope}/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: ${'d'.repeat(250)}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`); return bank; };
+  const mkSkills = (bank, scope, n) => { for (let i = 0; i < n; i++) put(bank, `skills/${scope}/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(250)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`); return bank; };
   const over = checkIn(mkSkills(tmp(), 'global', 41), tmp());
   assert.equal(over.status, 0);
   assert.match(over.stdout, /^warn: skills \(global\): learned descriptions total 10250 chars, warn at 10000$/m);
@@ -554,7 +588,14 @@ test('check: learned-skill descriptions over 10000 warn, exit 0', () => {
 // GUARD.md lint (guards layer: in LAYERS, not in CONTEXT_LAYERS)
 const DECL = (id = 'g1', body = 'Do not force push.\n') => `---\nid: ${id}\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\nmatch-command: git push .*--force\n---\n${body}`;
 const BAD_CELL_DECL = `---\nid: g1\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: inject\nmatch-command: git push .*--force\n---\nDo not force push.\n`;
-const guard = (bank, scope, id, text) => put(bank, `guards/${scope}/${id}/GUARD.md`, text);
+const guardRaw = (bank, scope, id, text) => put(bank, `guards/${scope}/${id}/GUARD.md`, text);
+const guard = (bank, scope, id, text) => {
+  guardRaw(bank, scope, id, text);
+  if (!/^match-(command|content):/m.test(text)) return;
+  const ev = command => JSON.stringify({ tool_name: 'Bash', tool_input: { command, content: command === 'ls' ? 'y' : 'x' } });
+  put(bank, `guards/${scope}/${id}/fixtures/fire.json`, JSON.stringify({ expect: 'fire', event: JSON.parse(ev('git push --force')) }));
+  put(bank, `guards/${scope}/${id}/fixtures/pass.json`, JSON.stringify({ expect: 'pass', event: JSON.parse(ev('ls')) }));
+};
 
 test('check: a valid guard passes and the context size loop ignores the guards layer', () => {
   const bank = tmp();
@@ -685,6 +726,36 @@ test('check: missing dispatcher line is reported', () => {
   assert.match(r.stdout, ABSENT);
 });
 
+test('check: a session that ran no tool call is not reported; one that ran tools still is', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext());
+  put(bank, 'work/p/log/2026-11-02-0900-stub-a.md', `---\nclosed: 2026-11-02T09:00:00.000Z\n---\n${stub('ses_e3e077985ffe', 1, 0)}`);
+  put(bank, 'work/p/log/2026-11-02-0901-stub-b.md', `---\nclosed: 2026-11-02T09:01:00.000Z\n---\n${stub('abcd1234-ffff', 1, 2)}`);
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, ABSENT);
+});
+
+test('check: a toolless session still counts for a prompt-submit guard', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext({ event: 'prompt-submit', effect: 'inject' }));
+  put(bank, 'work/p/log/2026-11-02-0900-stub-a.md', `---\nclosed: 2026-11-02T09:00:00.000Z\n---\n${stub('abcd1234-ffff', 1, 0)}`);
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, ABSENT);
+});
+
+const daysAgo = n => today(new Date(Date.now() - n * 864e5));
+
+test('check: a session older than the signal retention window is not reported', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext({ created: daysAgo(60) }));
+  sess(bank, 'p', `${daysAgo(40)}-0900-a`, 'abcd1234-ffff');
+  sess(bank, 'p', `${daysAgo(2)}-0900-b`, 'ffff0000-2');
+  const r = run(bank, tmp(), 'check');
+  assert.match(r.stdout, new RegExp(`no dispatcher record in 1 session\\(s\\) since ${daysAgo(60)} \\(latest ffff0000\\)`));
+});
+
 test('check: a session with a signal file is not reported', () => {
   const bank = tmp();
   guard(bank, 'global', 'g1', gtext());
@@ -742,12 +813,12 @@ test('check: a before-tool guard is asked for a record even with a leftover cli 
   assert.match(r.stdout, ABSENT);
 });
 
-test('check: a guard without before-tool is not asked for a record', () => {
+test('check: a guard on any moment is asked for a record (the heartbeat is written on every moment)', () => {
   const bank = tmp();
   guard(bank, 'global', 'g2', gtext({ event: 'prompt-submit' }).replace('id: g1', 'id: g2'));
   sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
   const r = run(bank, tmp(), 'check');
-  assert.doesNotMatch(r.stdout, /no dispatcher record/);
+  assert.match(r.stdout, /guards\/global\/g2: no dispatcher record in 1 session/);
 });
 
 test('check: a session older than the guard is not reported', () => {
@@ -887,12 +958,44 @@ test('check: a guard with check.mjs and no fixtures fails with no-fixtures', () 
   assert.equal(r.status, 1);
   assert.match(r.stdout, /fixtures failed: no-fixtures/);
 });
-test('check: a match-only guard is not rerun', () => {
+test('check: a match-only guard with no fixtures fails with no-fixtures', () => {
   const bank = tmp();
-  guard(bank, 'global', 'g1', DECL('g1'));
+  guardRaw(bank, 'global', 'g1', DECL('g1'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: fixtures failed: no-fixtures$/m);
+});
+test('check: a match-only guard whose regex misses its fire fixture is named', () => {
+  const bank = tmp();
+  guardRaw(bank, 'global', 'g1', DECL('g1'));
+  put(bank, 'guards/global/g1/fixtures/fire.json', fx('fire', 'ls'));
+  put(bank, 'guards/global/g1/fixtures/pass.json', fx('pass', 'ls'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: fixtures failed: fire$/m);
+});
+test('check: a match-only guard whose fixtures hold passes', () => {
+  const bank = tmp();
+  guardRaw(bank, 'global', 'g1', DECL('g1'));
+  put(bank, 'guards/global/g1/fixtures/fire.json', fx('fire', 'git push --force'));
+  put(bank, 'guards/global/g1/fixtures/pass.json', fx('pass', 'ls'));
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stdout, /fixtures failed/);
+});
+test('check: an id used in two scopes is an error naming both folders', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', DECL('g1'));
+  guard(bank, 'p', 'g1', DECL('g1'));
+  const r = run(bank, mkrepo('p'), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: id also used by guards\/p\/g1/m);
+});
+test('check: a guard folder with no GUARD.md (misnamed declaration) is an error', () => {
+  const bank = tmp();
+  put(bank, 'guards/global/g1/GUARD.txt', DECL('g1'));
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^guards\/global\/g1: no GUARD\.md/m);
 });
 test('check: fixtures of a guard in another project scope are not rerun', () => {
   const bank = tmp();
@@ -912,4 +1015,23 @@ test('formatCheck: WARN lines group by message prefix, each keeps its flush-left
   assert.match(out, /^\[Other\] 1\nwarn: odd thing$/m);
   assert.doesNotMatch(out, /\[Settings\]/);
   assert.equal(out.match(/^warn: /gm).length, 5, 'every warn stays a flush-left line');
+});
+
+test('check: work docs layout warns on loose files and unknown folders', () => {
+  const bank = tmp();
+  put(bank, 'work/p/backlog/foo.md', '# foo\n');
+  put(bank, 'work/p/backlog/done/bar-2026-11-01.md', '# bar\nDone: x\n');
+  put(bank, 'work/p/docs/foo/a-plan.md', 'x\n');
+  put(bank, 'work/p/docs/bar/b-report.md', 'x\n');
+  put(bank, 'work/p/docs/2026-11-01-some-session/c.py', 'x\n');
+  put(bank, 'work/p/docs/loose-plan.md', 'x\n');
+  put(bank, 'work/p/docs/misc/d.md', 'x\n');
+  put(bank, 'work/q/backlog/baz.md', '# baz\n'); // project without a docs folder: no warn, no crash
+  const r = run(bank, tmp(), 'check');
+  const warns = r.stdout.split('\n').filter(l => /^warn: work\/\w+\/docs\//.test(l));
+  assert.deepEqual(warns, [
+    'warn: work/p/docs/loose-plan.md: loose file; move it into an item or session folder',
+    'warn: work/p/docs/misc/: folder names no backlog item or session',
+  ]);
+  assert.equal(r.status, 0);
 });

@@ -100,8 +100,8 @@ export function sessionFacts(sid, root = join(cfg('paths.claude_config_dir') || 
 }
 
 // Recent top-level transcripts under root (subagents/ skipped), newest first. Reads only the first and last 64 KB of each file; lastRecordTs = ms of the last line
-// carrying a string timestamp (real transcripts end with timestamp-less lines such as cost-state, so mtime is later). Never throws.
-export function list(sinceMs, root = join(homedir(), '.claude', 'projects')) {
+// carrying a string timestamp (real transcripts end with timestamp-less lines such as cost-state, so mtime is later). Root: $CLAUDE_CONFIG_DIR/projects when set. Never throws.
+export function list(sinceMs, root = join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects')) {
   const out = [];
   try {
     for (const dir of readdirSync(root)) {

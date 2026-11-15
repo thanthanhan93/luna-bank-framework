@@ -2,7 +2,7 @@
 
 - Date: 2026-11-08
 - Item: chore-pstack-gap-import-proposal
-- Evidence: research report `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-08-pstack-analysis-report.md` (Reports 1-5); Luna path:line cited below were opened on 2026-11-08 in this run unless marked UNVERIFIED.
+- Evidence: research report `/Users/than.an/bank/docs/reports/2026-11-08-pstack-analysis-report.md` (Reports 1-5); Luna path:line cited below were opened on 2026-11-08 in this run unless marked UNVERIFIED.
 - pstack paths are relative to `/tmp/pstack-KxS9Sv/r/pstack/` (shallow clone of `cursor/plugins`, temporary); taken from the report, not reopened, unless marked.
 - Exceptions: `watch-pr` is `skills/poteto-mode/scripts/watch-pr/` (Bun shebang; `commander` imported at `cli.ts:7`, opened this run); the CI file is `.github/workflows/validate-plugins.yml` at the `cursor/plugins` repo root, not under `pstack/` (not found in the temporary clone this run, path from the review).
 
@@ -94,7 +94,7 @@ Red proof today: `grep -c 'max wait'` is 0 and the smoke fails to stop the agent
 
 | idea | pstack path | value | Luna owner file | evidence | verdict | size |
 |-|-|-|-|-|-|-|
-| Explain the Number: decision-changing result and noise floor before a run | `skills/explain-the-number` (report) | fix: single-run pilot "a trend, not a measurement" (`2026-11-07-pilot-skills-layer-eval.md:65`, per report) | `rules/DESIGN_STANDARDS.md` "Testing prompt changes" (`:30`) | seen | adapt (one line) | S |
+| Explain the Number: decision-changing result and noise floor before a run | `skills/explain-the-number` (report) | fix: single-run pilot "a trend, not a measurement" (`docs/reports/2026-11-07-pilot-skills-layer-eval.md:65`, per report) | `rules/DESIGN_STANDARDS.md` "Testing prompt changes" (`:30`) | seen | adapt (one line) | S |
 | Eval blinding: no meta words in candidate-visible names, judge sees labels | `playbooks/eval.md:5-23` (report) | extend | `eval/README.md`, `eval/run.mjs:129` | seen | adapt | S |
 | Three verdicts VERIFIED / NOT VERIFIED / INCONCLUSIVE | report | extend `agents/reviewer.md:19` tags | `agents/reviewer.md` already has APPROVE / CHANGES / REJECT | seen | park: O2 covers it in one line | - |
 | Blast-radius ladder | `skills/blast-radius` | no recorded miss | `ready-to-merge-claim` | seen | park | - |
@@ -283,7 +283,7 @@ Source: `~/.agents/.skill-lock.json`; six `principle-*` skills are installed and
 Each `principle-*` skill whose principle already has a Luna owner (for example `rules/CODING_STANDARDS.md:27` for smallest change) is a second owner (`rules/DESIGN_STANDARDS.md:23`): drop it. The basis is the existing owner, not `docs/principles.md`, which holds only the index. Dropping removes the link and skill by the user; not executed by this proposal.
 - **Drop (existing owner):** `principle-prove-it-works`, `principle-laziness-protocol`, `principle-encode-lessons-in-structure`, `principle-redesign-from-first-principles` (each has an owner cited in P1 or extends one).
 - **Keep until an owner exists:** `principle-fix-root-causes` (owner is `systematic-debugging`; add an index row or drop), `principle-guard-the-context-window` (no Luna row: context budget lives in `bin/feature/context.mjs:16`).
-- **Other pstack skills (`how`, `why`, `arena`, `teach`, `technical-writing`, `architect`, `reflect`):** decisions of the earlier round stand: drop `architect` and `reflect`; keep the rest. Usage count was 0 of 834 bank logs by slash or Skill-call form (script `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-08-pstack-uptake-count.sh`); transcripts not counted.
+- **Other pstack skills (`how`, `why`, `arena`, `teach`, `technical-writing`, `architect`, `reflect`):** decisions of the earlier round stand: drop `architect` and `reflect`; keep the rest. Usage count was 0 of 834 bank logs by slash or Skill-call form (script `/Users/than.an/bank/docs/reports/2026-11-08-pstack-uptake-count.sh`); transcripts not counted.
 
 ## Follow-up backlog items (not created)
 

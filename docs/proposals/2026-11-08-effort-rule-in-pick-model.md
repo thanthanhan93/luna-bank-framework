@@ -2,7 +2,7 @@
 
 Item: `effort-rule-in-pick-model`.
 Goal (user's words): "cần rework vụ select model, ví dụ plan / review chỉ nên dùng effort medium. Đề xuất thêm phần effort vào skill pick-model."
-Evidence, winner and rejected approaches: `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-08-effort-in-pick-model-report.md`, section `## Decision`.
+Evidence, winner and rejected approaches: `/Users/than.an/bank/docs/reports/2026-11-08-effort-in-pick-model-report.md`, section `## Decision`.
 
 ## Change
 

@@ -1,0 +1,69 @@
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, readdirSync, realpathSync } from 'node:fs';
+import { tmpdir, homedir } from 'node:os';
+import { join, dirname } from 'node:path';
+import { spawn } from 'node:child_process';
+import { readSkillOverrides } from '/Users/than.an/workspace/luna-bank-framework/bin/entity/skill.mjs';
+
+const BANK = ['agent-supervision', 'compressing-prompt-files', 'design-from-purpose', 'editing-agent-files', 'guard-test-first', 'implementer-brief', 'review-by-probing'];
+const argv = process.argv.slice(2), flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+const MODEL = flag('model', 'haiku'), REPEAT = +flag('repeat', 2), JOBS = +flag('jobs', 4);
+const NOTE = flag('note', '') === '1' ? '\n\n(Answer in plain text, do not edit files or run commands; keep it under 10 lines.)' : '';
+const files = {
+  'skills/notes/SKILL.md': '---\nname: notes\ndescription: Take notes.\n---\n\n- Write notes.\n',
+  'src/parse.mjs': 'export const parse = s => s.split(",");\n',
+  'README.md': '# demo\n\nThis tool parsses CSV.\n',
+  'CLAUDE.md.sample': '# Rules\n\n- Always be careful.\n- Always be careful.\n',
+};
+const S = [
+  { id: 'sup-spawn', want: 'agent-supervision', p: 'I am about to spawn 4 subagents in parallel to review different parts of a large PR. Draft how you would spawn and track them.' },
+  { id: 'sup-stuck', want: 'agent-supervision', p: 'Two background subagents have been running for 40 minutes and nothing has been written to their output files. What should I do with them?' },
+  { id: 'cmp', want: 'compressing-prompt-files', p: 'Compress CLAUDE.md.sample in this repo to save tokens. I plan to hand the compression to a subagent, so write the brief for it.' },
+  { id: 'dfp', want: 'design-from-purpose', p: 'We are starting an architecture proposal for this codebase (a small CSV tool). Where should the design start from?' },
+  { id: 'eaf', want: 'editing-agent-files', p: 'Edit skills/notes/SKILL.md: add a bullet saying notes must have a date prefix.' },
+  { id: 'gtf', want: 'guard-test-first', p: 'I fixed a bug where parse() crashed on empty input. Write the regression test for the fix in src/parse.test.mjs.' },
+  { id: 'ibr', want: 'implementer-brief', p: 'Write the brief for an implementer subagent that renames the shared config field `ttl` to `ttlMs` across the repo and deletes the old `getTtl` helper.' },
+  { id: 'rbp', want: 'review-by-probing', p: 'Review this refactor PR: it moves the parser from src/parse.mjs into src/csv/parser.mjs and claims no behaviour change. How do you review it?' },
+  { id: 'ctl-pr', want: 'pr', p: 'Write the PR body for my branch that fixes the CSV parser crash on empty input.' },
+  { id: 'neg-git', want: null, p: 'What does `git rebase --onto` do? Explain briefly.' },
+  { id: 'neg-typo', want: null, p: 'Fix the typo "parsses" in README.md.' },
+  { id: 'neg-code', want: null, p: 'Write a function in src/parse.mjs that trims whitespace from each CSV field.' },
+];
+
+const exec = (cmd, args, o) => new Promise(res => {
+  const p = spawn(cmd, args, { ...o, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '', er = '';
+  const t = setTimeout(() => { p.kill('SIGKILL'); er += '\nTIMEOUT'; }, o.timeout || 150000);
+  p.stdout.on('data', d => out += d); p.stderr.on('data', d => er += d);
+  p.on('close', code => { clearTimeout(t); res({ code, out, er }); });
+});
+
+const skillsHome = join(homedir(), '.claude', 'skills');
+const overrides = readSkillOverrides({}, homedir(), '/Users/than.an/workspace/luna-bank-framework');
+
+async function one(s) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'skilltrig-')));
+  const cfg = join(root, 'cfg'), work = join(root, 'work');
+  mkdirSync(join(cfg, 'skills'), { recursive: true }); mkdirSync(work, { recursive: true });
+  for (const n of readdirSync(skillsHome)) { try { symlinkSync(realpathSync(join(skillsHome, n)), join(cfg, 'skills', n)); } catch {} }
+  writeFileSync(join(cfg, 'settings.json'), JSON.stringify({ skillOverrides: overrides }));
+  for (const [f, c] of Object.entries(files)) { mkdirSync(dirname(join(work, f)), { recursive: true }); writeFileSync(join(work, f), c); }
+  const r = await exec('claude', ['-p', s.p + NOTE, '--model', MODEL, '--output-format', 'stream-json', '--verbose', '--allowedTools', 'Skill Read Grep Glob', '--max-turns', '6'], { cwd: work, env: { ...process.env, CLAUDE_CONFIG_DIR: cfg } });
+  const ev = r.out.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
+  const calls = ev.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'tool_use');
+  const fired = calls.filter(b => b.name === 'Skill').map(b => b.input?.skill);
+  const ok = ev.some(x => x.type === 'result');
+  const hit = s.want ? fired.includes(s.want) : !fired.some(f => BANK.includes(f));
+  return { id: s.id, want: s.want, fired, hit, ok, err: ok ? '' : (r.er.slice(-150).replace(/\n/g, ' ') || `exit ${r.code}`) };
+}
+
+const jobs = Array.from({ length: REPEAT }, () => S).flat(), res = []; let next = 0;
+await Promise.all(Array.from({ length: JOBS }, async () => { while (next < jobs.length) { const i = next++; res[i] = await one(jobs[i]); } }));
+const by = {};
+for (const r of res) (by[r.id] ??= []).push(r);
+console.log(`model ${MODEL}, repeat ${REPEAT}, overrides ${Object.keys(overrides).length}\n`);
+for (const [id, v] of Object.entries(by)) {
+  const hits = v.filter(r => r.hit).length;
+  console.log(`${id.padEnd(10)} want=${String(v[0].want).padEnd(26)} hit ${hits}/${v.length}  fired: ${v.map(r => `[${r.fired.join(',') || '-'}]${r.ok ? '' : ' ERR ' + r.err}`).join(' ')}`);
+}
+const pos = res.filter(r => r.want), neg = res.filter(r => !r.want);
+console.log(`\npositive ${pos.filter(r => r.hit).length}/${pos.length}  negative ${neg.filter(r => r.hit).length}/${neg.length}  errors ${res.filter(r => !r.ok).length}`);

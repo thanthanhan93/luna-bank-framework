@@ -3,7 +3,7 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGuards, CHECK_FILE } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
-import { SILENT, findGuard, tally, byVersion, eventsOf } from '../entity/guard-view.mjs';
+import { findGuard, tally, byVersion, eventsOf } from '../entity/guard-view.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { load2 } from '../infra/fs.mjs';
 import { one } from '../infra/util.mjs';
@@ -16,11 +16,9 @@ const indent = text => {
 };
 const fixtureCount = dir => { try { return readdirSync(join(dir, 'fixtures')).filter(f => f.endsWith('.json')).length; } catch { return 0; } };
 const counts = t => `runs=${t.runs} fires=${t.fires} errors=${t.errors}`;
-const silentCounts = t => ` changed=${t.changed} unchanged=${t.unchanged} failed=${t.failed}`;
 
 export async function showLines(guard, recs) {
-  const fm = guard.fm ?? {}, effect = String(fm.effect ?? ''), silent = SILENT.includes(effect);
-  const extra = t => (silent ? silentCounts(t) : '');
+  const fm = guard.fm ?? {}, effect = String(fm.effect ?? '');
   const out = [
     `id: ${guard.id}`,
     `scope: ${guard.scope}`,
@@ -29,13 +27,12 @@ export async function showLines(guard, recs) {
     `event: ${eventsOf(fm).join(', ')}`,
     `fact: ${one(fm.fact ?? '')}`,
     `effect: ${effect}`,
-    `agent sees fire: ${silent ? 'no' : 'yes'}`,
     `created: ${one(fm.created ?? '')}`,
     `version: ${guard.version}`,
   ];
   out.push(`tests: ${fixtureCount(guard.dir)} fixture(s)`);
-  out.push(`counts (all versions): ${counts(tally(recs, guard.id))}${extra(tally(recs, guard.id))}`);
-  for (const v of byVersion(recs, guard.id)) out.push(`counts v${v.version}${v.version === guard.version ? ' (current)' : ''}: ${counts(v)}${extra(v)}`);
+  out.push(`counts (all versions): ${counts(tally(recs, guard.id))}`);
+  for (const v of byVersion(recs, guard.id)) out.push(`counts v${v.version}${v.version === guard.version ? ' (current)' : ''}: ${counts(v)}`);
   out.push('message:', ...indent(guard.body ?? ''));
   if (guard.hasCheck) out.push('check.mjs (trusted code):', ...indent(load2(join(guard.dir, CHECK_FILE))));
   return out;

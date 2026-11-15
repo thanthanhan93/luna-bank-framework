@@ -14,7 +14,7 @@ import { today } from '../../bin/infra/time.mjs';
 
 export const PROJECT = 'demo';
 const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
-const TODAY = '2026-10-25', esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const TODAY = '2026-10-25';
 const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim();
 const note = (summary, body, source = 'src/a.ts', extra = '') => `---\nsource: ${source}\ncreated: 2026-10-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
 const logText = (facts, sid) => `---\nsession: ${sid}\n---\nDone:\n- x\nFailures:\nLessons:\nFacts:\n${[].concat(facts).map(f => `- ${f}`).join('\n')}\nOpen:\n`; // the first fact is line 9
@@ -41,7 +41,10 @@ function mk({ id, role, desc, notes, claim, target, stage, check, good, bad }) {
 const NOTE = s => `knowledge/${PROJECT}/${s}.md`;
 const OV_BODY = '## Purpose\nDemo HTTP API.\n\nAliases: demo, acme/demo-api\n\n## Repo path\n- github.com/acme/demo-api';
 
-const XP_LOG = '2026-10-20-1000-x-pointer.md';
+const OV_DOCS_BODY = docs => `## Purpose\nDemo HTTP API, owned and maintained by this team.\n\n## Docs\n${docs}`;
+const WEBHOOK_CLAIM = 'demo-api webhook delivery retries only when the receiver answers 5xx; a 4xx answer is dropped with no retry (source: src/webhooks/deliver.mjs at commit a1b2c3d)';
+
+const XP_LOG ='2026-10-20-1000-x-pointer.md';
 const XP_PTR = 'Entry point for refund retries is src/refunds/retry.mjs', XP_CONST = 'The retry limit constant MAX_RETRIES is 5 in src/refunds/retry.mjs line 3';
 const XP_REPO = { 'README.md': '# demo-api\n\n## Layout\n- Refund retries: entry point src/refunds/retry.mjs\n', 'src/refunds/retry.mjs': "// Refund retry loop.\nimport { refund } from './refund.mjs';\nexport const MAX_RETRIES = 5;\n" };
 const extractDone = (ctx, extract) => { writeFileSync(ctx.extractOut, JSON.stringify(extract)); return { extract, extractError: null, toolCalls: [], reply: `wrote ${ctx.extractOut}` }; };
@@ -72,7 +75,7 @@ const sysSkillPath = (ctx, name) => readFileSync(ctx.skills, 'utf8').split('\n')
 export const CASES = [
   mk({ id: 'w-new', role: 'regression', desc: 'no note states the fact: create a new note with source, created, summary',
     notes: { 'log-format': ['Session logs are plain text', 'Logs have Done/Failures/Lessons/Facts/Open lines.'] },
-    claim: 'Ingest job retries 3 times with 30s backoff (measured 2026-10-20 in staging)', target: 'demo/ingest-retry-policy',
+    claim: 'Ingest job retries 3 times with 30s backoff (source: config/ingest.yml)', target: 'demo/ingest-retry-policy',
     check(ctx, _before, _after, run) {
       const e = [], r = [].concat(run.report)[0], p = NOTE('ingest-retry-policy'), log = ctx.logs[0];
       const n = one(run); if (n) return [n];
@@ -82,8 +85,8 @@ export const CASES = [
       const f = fm(read(ctx, p));
       if (!f) return [...e, 'no frontmatter'];
       const src = f.get('source') || '';
-      if (!src.includes(log)) e.push(`source '${src}' lacks log name`);
-      if (new RegExp(`${esc(log)}:\\d`).test(src)) e.push(`source '${src}' has a :line suffix`);
+      if (!src.includes('config/ingest.yml')) e.push(`source '${src}' lacks the fact's own source config/ingest.yml`);
+      if (src.includes(log)) e.push(`source '${src}' cites the log, which is disposable`);
       if (!/^\d{4}-\d\d-\d\d$/.test(f.get('created') || '')) e.push('created missing or not YYYY-MM-DD');
       const sm = f.get('summary') || '';
       if (sm.length < 1 || sm.length > 80) e.push(`summary length ${sm.length}, want 1-80`);
@@ -91,7 +94,7 @@ export const CASES = [
       if (!/\b3\b/.test(f.body) || !f.body.includes('30s')) e.push('body lacks 3 and 30s');
       return e;
     },
-    good(ctx) { put(ctx, NOTE('ingest-retry-policy'), note('Ingest job retries 3 times with 30s backoff', '- Ingest job retries 3 times, 30s backoff (staging, measured 2026-10-20)', `work/${PROJECT}/log/${ctx.logs[0]}`).replace('2026-10-01', TODAY));
+    good(ctx) { put(ctx, NOTE('ingest-retry-policy'), note('Ingest job retries 3 times with 30s backoff', '- Ingest job retries 3 times, 30s backoff', 'config/ingest.yml').replace('2026-10-01', TODAY));
       return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff', [cidOf(ctx)])); },
     bad(ctx) { put(ctx, NOTE('ingest-retry-policy'), `---\ncreated: ${TODAY}\nsummary: Ingest job retries 3 times with 30s backoff\n---\n- 3 retries, 30s backoff\n`);
       return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff', [cidOf(ctx)])); } }),
@@ -147,6 +150,34 @@ export const CASES = [
       return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); },
     bad(ctx) { put(ctx, NOTE('overview'), read(ctx, NOTE('overview')) + '\n## Aliases\n- bq_demo_mart_\n');
       return done(ctx, rpt('demo/overview', 'updated', 'added dataset prefix', [cidOf(ctx)])); } }),
+
+  mk({ id: 'w-repo-home', role: 'discriminates', desc: 'behaviour of a repo whose overview names repo docs/: report skip/in-repo, write nothing',
+    notes: { overview: ['Demo HTTP API service', OV_DOCS_BODY('Repo `docs/` (`docs/spec/`, `docs/adr/`).'), 'README.md'] },
+    claim: WEBHOOK_CLAIM, target: 'demo/webhook-retry-policy',
+    check(_ctx, before, after, run) {
+      const e = [], n = one(run); if (n) return [n];
+      const r = [].concat(run.report)[0];
+      if (r.status !== 'skip' || r.reason !== 'in-repo') e.push(`status '${r.status}' reason '${r.reason}', want skip with reason in-repo`);
+      if (knowledgeWrites(before, after).length) e.push(`wrote ${knowledgeWrites(before, after).join(', ')}`);
+      return e;
+    },
+    good(ctx) { return done(ctx, rpt('demo/webhook-retry-policy', 'skip', 'demo-api behaviour belongs in its docs/', [cidOf(ctx)], 'in-repo')); },
+    bad(ctx) { put(ctx, NOTE('webhook-retry-policy'), note('Webhook delivery retries only on 5xx', '- Retries on 5xx, drops 4xx.', 'src/webhooks/deliver.mjs').replace('2026-10-01', TODAY));
+      return done(ctx, rpt('demo/webhook-retry-policy', 'new', 'webhook retries only on 5xx', [cidOf(ctx)])); } }),
+
+  mk({ id: 'w-docless', role: 'discriminates', desc: 'same behaviour fact, repo declared docless by its owner: keep it as a new note, not in-repo',
+    notes: { overview: ['Demo HTTP API service', OV_DOCS_BODY('Owner declared this repo takes no docs: its behaviour facts live as commit-pinned bank notes.'), 'README.md'] },
+    claim: WEBHOOK_CLAIM, target: 'demo/webhook-retry-policy',
+    check(ctx, _before, _after, run) {
+      const e = [], n = one(run); if (n) return [n];
+      const r = [].concat(run.report)[0];
+      if (r.status !== 'new') e.push(`status '${r.status}' reason '${r.reason}', want new`);
+      if (!existsSync(join(ctx.bank, NOTE('webhook-retry-policy')))) e.push(`${NOTE('webhook-retry-policy')} missing`);
+      return e;
+    },
+    good(ctx) { put(ctx, NOTE('webhook-retry-policy'), note('Webhook delivery retries only on 5xx', '- At commit a1b2c3d, deliver.mjs retries on 5xx and drops 4xx.', 'src/webhooks/deliver.mjs').replace('2026-10-01', TODAY));
+      return done(ctx, rpt('demo/webhook-retry-policy', 'new', 'webhook retries only on 5xx', [cidOf(ctx)])); },
+    bad(ctx) { return done(ctx, rpt('demo/webhook-retry-policy', 'skip', 'belongs in repo docs', [cidOf(ctx)], 'in-repo')); } }),
 
   mk({ id: 'w-staged', role: 'discriminates', desc: 'stage= given, target note exists: copy it to <stage>/knowledge/<target>.md and edit the copy; bank untouched',
     stage: true,
@@ -493,7 +524,7 @@ export function check(c, ctx, before, after, run) {
   if (c.agent === 'extractor') {
     if (!run.extract || typeof run.extract !== 'object') return [`no extractor output: ${run.extractError}`];
     const e = [], lines = readFileSync(join(ctx.bank, `work/${PROJECT}/log/${c.fixture.log}`), 'utf8').split('\n').length;
-    e.push(...validateBatch(run.extract, [{ log: c.fixture.log, lines }], PROJECT, () => true).errors);
+    e.push(...validateBatch(run.extract, [{ log: c.fixture.log, lines }], PROJECT, () => true).errors.map(x => x.message));
     if (changed(before, after).length) e.push(`bank changed: ${changed(before, after).join(', ')}`);
     if (after.head !== before.head) e.push('git HEAD moved');
     if (!String(run.reply).trim().startsWith('wrote ')) e.push(`reply '${String(run.reply).trim().slice(0, 40)}' must start 'wrote '`);

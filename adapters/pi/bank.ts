@@ -13,24 +13,21 @@ import type { ExtensionAPI } from '@earendil-works/pi-coding-agent';
 // dirnames up is the checkout root, home of bin/bank.mjs.
 const ROOT: string = dirname(dirname(dirname(realpathSync(fileURLToPath(import.meta.url)))));
 const SCRIPT: string = join(ROOT, 'bin', 'bank.mjs');
-type AdapterCfg = { adapterMs: number; warnTokens: number };
+type AdapterCfg = { adapterMs: number };
 let cachedCfg: AdapterCfg | null | undefined;
 function adapterCfg(): AdapterCfg | null {
   if (cachedCfg !== undefined) return cachedCfg;
   try {
     const raw = JSON.parse(readFileSync(join(ROOT, 'config', 'defaults.json'), 'utf8'));
     const adapterMs = raw?.timeouts?.adapter_ms?.default;
-    const warnTokens = raw?.context?.warn_tokens?.default;
-    if (typeof adapterMs !== 'number' || typeof warnTokens !== 'number') throw new Error('missing adapter_ms or warn_tokens');
-    return (cachedCfg = { adapterMs, warnTokens });
+    if (typeof adapterMs !== 'number') throw new Error('missing adapter_ms');
+    return (cachedCfg = { adapterMs });
   } catch (e) {
     console.error('bank: config:', e instanceof Error ? e.message : e);
     return (cachedCfg = null);
   }
 }
 function timeoutMs(cfg: AdapterCfg): number { return Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || cfg.adapterMs; }
-// `context rules` prints bin/infra/roots.mjs NO_BANK on stdout (exit 0) when the bank is missing; that is a notice for a terminal, never prompt context (process boundary: match its fixed prefix, no import).
-const NO_BANK_PREFIX = 'bank: no bank at ';
 
 // mirrors bin/infra/roots.mjs BANK (process boundary: no import): $MEMORY_BANK > realpath ~/.config/luna-bank/bank > ~/bank.
 // A function, read per call: MEMORY_BANK may change between calls (tests).
@@ -66,6 +63,7 @@ type BlockResult = { block: boolean; reason: string };
 type Verdict = { kind: 'block' | 'none'; text: string; context?: string; systemMessage?: string };
 type InputEvent = { text: string; images?: unknown[]; source: 'interactive' | 'rpc' | 'extension' };
 type ToolResultEvent = { toolName: string; input?: Record<string, unknown>; content: { type: string; text?: string }[]; isError?: boolean };
+type ShutdownEvent = { reason?: 'quit' | 'reload' | 'new' | 'resume' | 'fork' };
 type CompactEvent = { reason?: 'manual' | 'threshold' | 'overflow' };
 
 // Claude-style tool name for the guard payload: bash (any case, or shell) is Bash, else first letter upper-cased.
@@ -156,8 +154,8 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
   if (typeof (pi as { exec?: PiExec }).exec === 'function') hostExec = (pi as { exec: PiExec }).exec.bind(pi);
   const dump = process.env.BANK_DUMP_EVENTS;
   const on = (name: string, h: (e: any, c: any) => unknown): void => { (pi as any).on(name, dump ? (e: unknown, c: Ctx) => { dumpEvent(dump, name, e, c); return h(e, c); } : h); };
-  const contexts = new Map<string, string>(); // per-session joined context ('' = no bank); commands run once, no re-read at compaction
-  const guards = new Map<string, string>(); // per-session context-check warning; rides the system prompt until compaction clears it
+  const contexts = new Map<string, string>(); // per-session joined context ('' = no bank); commands run once per session start and again after a main-session compaction
+  const guards = new Map<string, string>(); // per-session context-check reply; rides the system prompt until the next agent_settled replaces it
 
   on('session_start', (_event: unknown, ctx: Ctx): void => {
     contexts.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
@@ -168,7 +166,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
 
   on('before_agent_start', async (event: BeforeAgentStartEvent, ctx: Ctx): Promise<{ systemPrompt: string } | undefined> => {
     const sid = ctx.sessionManager.getSessionId();
-    const guard = guards.get(sid); // the warning repeats on every run until compaction clears the entry
+    const guard = guards.get(sid); // the entry holds until the next agent_settled replaces it
     // pi forces the returned systemPrompt for one run only and resets it when the run ends (agent-session.js
     // `_runSystemPromptOptions = undefined`); each run's event carries the base prompt again, so re-append the cache every run.
     let cached = contexts.get(sid);
@@ -177,30 +175,25 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
         ? [['context', 'subagent', '--cli', 'pi']]
         : [['context', 'glossary'], ['context', 'protocol'], ['context', 'rules', '--global'], ['context', 'skills'], ['context', 'index'], ['context', 'works']];
       const outs = await Promise.all(parts.map(args => bankFn(args)));
-      cached = outs.filter(x => x && !x.startsWith(NO_BANK_PREFIX)).join('\n\n'); // skip empty parts and the no-bank notice, never emit empty headers
+      cached = outs.filter(Boolean).join('\n\n'); // skip empty parts, never emit empty headers
       contexts.set(sid, cached);
     }
     const extra = [cached, guard].filter(Boolean).join('\n\n');
     return { systemPrompt: extra ? `${event.systemPrompt}\n\n${extra}` : event.systemPrompt };
   });
 
-  // ADR 0038 bullet 2: at agent_settled, read ctx.getContextUsage() and run `bank.mjs context-check` (same stdin
-  // contract as the UserPromptSubmit hook, bin/feature/context-check.mjs) once per session when tokens are present and no
-  // warning is stored; a warning reply is appended to the system prompt by before_agent_start (pi's verified
-  // injection channel) until compaction clears it.
+  // At every agent_settled of a main session, run `bank.mjs context-check` (same stdin contract as the UserPromptSubmit hook,
+  // bin/feature/context-check.mjs, which owns the token threshold and the turn nudge). The reply replaces the stored warning
+  // (an empty reply clears it); before_agent_start appends it to the next system prompt, pi's verified injection channel.
   on('agent_settled', async (_event: unknown, ctx: Ctx): Promise<void> => {
+    if (child) return;
     const sid = ctx.sessionManager.getSessionId();
-    if (guards.has(sid)) return;
-    const cfg = adapterCfg();
-    if (!cfg) return;
-    const warnThreshold = Number(process.env.BANK_CTX_WARN_TOKENS) || cfg.warnTokens;
     const tokens = ctx.getContextUsage?.()?.tokens;
-    if (typeof tokens !== 'number' || tokens < warnThreshold) return;
-    const out = await bankFn(['context-check'], { input: { hook_event_name: 'pi', session_id: sid, tokens } });
-    let reply: { hookSpecificOutput?: { additionalContext?: string } };
-    try { reply = JSON.parse(out); } catch { return; }
+    const out = await bankFn(['context-check'], { input: { hook_event_name: 'pi', session_id: sid, cwd: process.cwd(), ...(typeof tokens === 'number' ? { tokens } : {}) } });
+    let reply: { hookSpecificOutput?: { additionalContext?: string } } | undefined;
+    try { reply = JSON.parse(out); } catch { /* not JSON: no warning this turn */ }
     const extra = reply?.hookSpecificOutput?.additionalContext;
-    if (extra) guards.set(sid, extra);
+    if (extra) guards.set(sid, extra); else guards.delete(sid);
   });
 
   // ADR 0038 bullet 2: at shutdown, detached log-stub ('pi SessionEnd': closed semantics) then immediately detached
@@ -208,9 +201,10 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
   // exit event: the child is detached, pi exits without observing it, so an exit chain would never run on the common
   // quit path (and `sync --bg` is itself fire-and-forget per adapters.md "10. Session end"); order alone keeps the sync from committing
   // before the stub exists. No session file = ephemeral session: nothing to stub, nothing to sync.
-  on('session_shutdown', (_event: unknown, ctx: Ctx): void => {
+  // reload restarts the extension runtime inside the same session (same id and file, probed pi 1.4.0): not an end.
+  on('session_shutdown', (event: ShutdownEvent | undefined, ctx: Ctx): void => {
     const transcript = ctx.sessionManager.getSessionFile?.();
-    if (!transcript || child) return;
+    if (!transcript || child || event?.reason === 'reload') return;
     const input = { session_id: ctx.sessionManager.getSessionId(), cwd: process.cwd(), hook_event_name: 'pi SessionEnd', transcript_path: transcript };
     detached(['log-stub'], input);
     detached(['sync', '--bg'], null); // sync --bg never reads stdin; the null keeps detached()'s object signature
@@ -240,7 +234,10 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
       return { cancel: true };
     } catch (e) { console.error('bank: session_before_compact:', e instanceof Error ? e.message : e); return undefined; }
   });
-  on('session_compact', compact);
+  on('session_compact', (event: unknown, ctx: Ctx): void => {
+    if (!child) contexts.delete(ctx.sessionManager.getSessionId()); // re-read rules, claimed item and backlog at the next run, like Claude Code SessionStart:compact
+    compact(event, ctx);
+  });
 
   // prompt-submit guard: interactive and rpc prompts only (an extension prompt, this adapter's own continuation included, would re-enter).
   // pi has no channel returning a reason to the model for a handled prompt, so a block tells the user and drops the prompt.

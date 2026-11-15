@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, parseLedgerLines, LEDGER_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './ledger.mjs';
-import { existsSync, readFileSync, writeFileSync, statSync, utimesSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync, statSync, utimesSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { mkbank, put } from '../testkit.mjs';
@@ -376,4 +376,35 @@ test('recordDecisions X3: a crash between write and rename leaves no temp file g
   }
   const status = execFileSync('git', ['status', '--porcelain', '-uall'], { cwd: bank, encoding: 'utf8' });
   assert.doesNotMatch(status, /tmp-/, `git sees a stray temp file:\n${status}`);
+});
+
+test('recordDecisions: concurrent writers in separate processes keep every decision', async () => {
+  const b = mkbank(), procs = 4, each = 25;
+  const mod = new URL('./ledger.mjs', import.meta.url).href;
+  const child = i => `import { recordDecisions } from ${JSON.stringify(mod)};
+    for (let k = 0; k < ${each}; k++) recordDecisions([${JSON.stringify(ruleDecline())}].map(d => ({ ...d, target: 'rules/p/w${i}-' + k + '.md' })), ${JSON.stringify(b)});`;
+  const { spawn } = await import('node:child_process');
+  const codes = await Promise.all(Array.from({ length: procs }, (_, i) => new Promise(res => {
+    const p = spawn(process.execPath, ['--input-type=module', '-e', child(i)], { stdio: ['ignore', 'ignore', 'inherit'] });
+    p.on('exit', res);
+  })));
+  assert.deepEqual(codes, Array(procs).fill(0));
+  assert.equal(readLedger(b).length, procs * each);
+});
+
+test('recordDecisions: a live ledger lock makes the writer throw after the wait; a stale one (crashed writer) is reclaimed', () => {
+  const b = mkbank(), lock = join(b, '.cache/ledger/bg.lock');
+  mkdirSync(lock, { recursive: true });
+  const env = { BANK_LEDGER_LOCK_WAIT_MS: process.env.BANK_LEDGER_LOCK_WAIT_MS, BANK_LEDGER_LOCK_STALE_MS: process.env.BANK_LEDGER_LOCK_STALE_MS };
+  process.env.BANK_LEDGER_LOCK_WAIT_MS = '50';
+  process.env.BANK_LEDGER_LOCK_STALE_MS = '60000';
+  try {
+    assert.throws(() => recordDecisions([ruleDecline()], b), /lock held by another writer/);
+    assert.deepEqual(readLedger(b), []);
+    const t = Date.now() / 1000 - 120; utimesSync(lock, t, t);
+    assert.equal(recordDecisions([ruleDecline()], b), 1);
+    assert.ok(!existsSync(lock), 'lock released after the write');
+  } finally {
+    for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
 });

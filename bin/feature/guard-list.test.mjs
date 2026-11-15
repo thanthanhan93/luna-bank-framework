@@ -38,17 +38,6 @@ test('list: one row per guard with counts, last fire date and behaviour', async 
   for (const l of lines.slice(1)) assert.ok(/^\S/.test(l.slice(at)) && /\s\s$/.test(l.slice(at - 2, at)), l);
 });
 
-test('list: a silent guard shows changed and failed, a block guard does not', async () => {
-  const b = mkbank();
-  putGuard(b, 'global', 'snap', { fm: { effect: 'snapshot' } });
-  putGuard(b, 'global', 'blk');
-  await putSignals(b, 'global', [sig('snap', 'fire', { result: 'changed' }), sig('snap', 'fire', { result: 'changed' }), sig('snap', 'fire', { result: 'failed' }), sig('blk', 'fire')], { now: NOW });
-  const lines = listLines(readGuards(b), readSignals(b));
-  const row = id => lines.find(l => l.startsWith(id + ' '));
-  assert.ok(row('snap').includes('3 (changed=2 failed=1)'), row('snap'));
-  assert.ok(!row('blk').includes('changed='), row('blk'));
-});
-
 test('list: empty signals gives zero counts and last dash', () => {
   const b = mkbank();
   putGuard(b, 'global', 'alpha');

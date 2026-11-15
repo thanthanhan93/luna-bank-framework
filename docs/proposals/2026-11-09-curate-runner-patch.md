@@ -1,6 +1,6 @@
 # Curate runner patch
 
-Decision and rejected approaches: `/Users/than.an/bank/work/luna-bank-framework/docs/2026-11-09-curate-headless-alternatives-report.md` § Decision.
+Decision and rejected approaches: `/Users/than.an/bank/docs/reports/2026-11-09-curate-headless-alternatives-report.md` § Decision.
 Ticket: `/Users/than.an/bank/work/luna-bank-framework/backlog/curate-extractor-model-fails.md`.
 
 ## Change

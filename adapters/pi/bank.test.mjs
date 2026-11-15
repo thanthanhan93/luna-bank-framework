@@ -13,7 +13,7 @@ const canTs = !!process.features.typescript;
 process.env.HOME = tmp();
 
 // Events recorded from a real pi run with BANK_DUMP_EVENTS (adapters/pi/fixtures/<event>.json: { name, event, ctx }); the system prompt body is cut.
-// Not recorded, still hand-built: session_before_compact and session_compact (no compaction run yet); tool_call with another tool or command swaps fields of the recorded bash event.
+// Not recorded, still hand-built: session_before_compact and session_compact (no compaction run yet); the session_shutdown reason "reload" (the fixture records "quit" only); tool_call with another tool or command swaps fields of the recorded bash event.
 const bashCall = command => ({ ...EV.tool_call, input: { ...EV.tool_call.input, command } });
 const fx = name => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
 const EV = Object.fromEntries(['session_start', 'resources_discover', 'before_agent_start', 'agent_settled', 'session_shutdown', 'tool_call'].map(n => [n, fx(n).event]));
@@ -212,27 +212,54 @@ test('tokens at or above the guard threshold surface a warning in the next syste
   const h = await setup(null, guardBankImpl(guardCalls), { tokens: 190000 });
   await h.run('s-guard'); // first run injects bank context
   await h.events.agent_settled(EV.agent_settled, h.ctx('s-guard'));
-  assert.deepEqual(guardCalls, [{ hook_event_name: 'pi', session_id: 's-guard', tokens: 190000 }]);
+  assert.deepEqual(guardCalls, [{ hook_event_name: 'pi', session_id: 's-guard', cwd: process.cwd(), tokens: 190000 }]);
   const res = await h.run('s-guard'); // next before_agent_start rides the warning on the prompt
   assert.ok(res.systemPrompt.includes(GUARD_MSG));
 });
 
-test('below threshold or a second settled event adds nothing', { skip: !canTs }, async () => {
+test('below threshold the adapter still calls context-check: the bank command decides, no reply adds nothing', { skip: !canTs }, async () => {
   const guardCalls = [];
-  // below threshold: context-check is not called at all
-  let h = await setup(null, guardBankImpl(guardCalls), { tokens: 40000 });
+  const h = await setup(null, async (args, opts) => { if (args[0] === 'context-check') { guardCalls.push(opts.input); return ''; } return CANNED[args[1]] ?? ''; }, { tokens: 40000 });
   await h.run('s-low');
   await h.events.agent_settled(EV.agent_settled, h.ctx('s-low'));
-  assert.equal(guardCalls.length, 0);
-  const low = await h.run('s-low'); // bank context rides every run; no guard warning
+  await h.events.agent_settled(EV.agent_settled, h.ctx('s-low'));
+  assert.deepEqual(guardCalls, [
+    { hook_event_name: 'pi', session_id: 's-low', cwd: process.cwd(), tokens: 40000 },
+    { hook_event_name: 'pi', session_id: 's-low', cwd: process.cwd(), tokens: 40000 },
+  ]);
+  const low = await h.run('s-low');
   assert.ok(low.systemPrompt.includes('# Memory bank protocol') && !low.systemPrompt.includes(GUARD_MSG));
-  // two settled events in a row call context-check once
-  const twice = [];
-  h = await setup(null, guardBankImpl(twice), { tokens: 190000 });
-  await h.run('s-twice');
-  await h.events.agent_settled(EV.agent_settled, h.ctx('s-twice'));
-  await h.events.agent_settled(EV.agent_settled, h.ctx('s-twice'));
-  assert.equal(twice.length, 1);
+});
+
+test('no token count: context-check is still called, without tokens, so the turn nudge counts', { skip: !canTs }, async () => {
+  const guardCalls = [];
+  const h = await setup(null, guardBankImpl(guardCalls), undefined);
+  await h.events.agent_settled(EV.agent_settled, h.ctx('s-notok'));
+  assert.deepEqual(guardCalls, [{ hook_event_name: 'pi', session_id: 's-notok', cwd: process.cwd() }]);
+});
+
+test('each reply replaces the stored warning: an empty reply clears it (a nudge is one-shot)', { skip: !canTs }, async () => {
+  const replies = ['NUDGE ONE', '', 'NUDGE TWO'];
+  const h = await setup(null, async (args) => args[0] === 'context-check'
+    ? (replies[0] === undefined ? '' : JSON.stringify({ hookSpecificOutput: { additionalContext: replies.shift() } }))
+    : CANNED[args[1]] ?? '', { tokens: 1000 });
+  await h.run('s-rep');
+  await h.events.agent_settled(EV.agent_settled, h.ctx('s-rep'));
+  assert.ok((await h.run('s-rep')).systemPrompt.includes('NUDGE ONE'));
+  await h.events.agent_settled(EV.agent_settled, h.ctx('s-rep'));
+  assert.ok(!(await h.run('s-rep')).systemPrompt.includes('NUDGE ONE'));
+  await h.events.agent_settled(EV.agent_settled, h.ctx('s-rep'));
+  const p = (await h.run('s-rep')).systemPrompt;
+  assert.ok(p.includes('NUDGE TWO'));
+});
+
+test('pstack child: agent_settled calls no context-check and stores no warning', { skip: !canTs }, async () => {
+  const guardCalls = [];
+  const h = await setup(null, guardBankImpl(guardCalls), { tokens: 190000 }, CHILD_ARGV);
+  await h.run('s-child-guard');
+  await h.events.agent_settled(EV.agent_settled, h.ctx('s-child-guard'));
+  assert.equal(guardCalls.length, 0);
+  assert.ok(!(await h.run('s-child-guard')).systemPrompt.includes(GUARD_MSG));
 });
 
 test('warning repeats in the prompt until compaction clears it', { skip: !canTs }, async t => {
@@ -415,8 +442,9 @@ test('recorded events: the real session lifecycle runs through the adapter', { s
   assert.deepEqual((await h.events.resources_discover(EV.resources_discover, ctx)).skillPaths.length >= 1, true);
   const res = await h.events.before_agent_start({ ...rec.event, systemPrompt: 'BASE' }, ctx);
   assert.ok(res.systemPrompt.startsWith('BASE\n\n') && res.systemPrompt.includes('# Memory bank protocol'));
-  await h.events.agent_settled({ ...EV.agent_settled }, h.ctx(sid, rec.ctx.sessionFile)); // recorded tokens < 185000
-  assert.equal(guardCalls.length, 0);
+  await h.events.agent_settled({ ...EV.agent_settled }, h.ctx(sid, rec.ctx.sessionFile));
+  assert.equal(guardCalls.length, 1);
+  assert.equal(guardCalls[0].tokens, settled.usage.tokens);
 });
 
 test('BANK_DUMP_EVENTS: dumpEvent writes <n>-<event>.json with the event and the ctx values the adapter reads', { skip: !canTs }, async () => {
@@ -841,23 +869,18 @@ test('config: broken or missing defaults.json spawns nothing and logs one error'
   }
 });
 
-test('config: BANK_CTX_WARN_TOKENS gates agent_settled at the overridden threshold', { skip: !canTs }, async () => {
-  const prev = process.env.BANK_CTX_WARN_TOKENS;
-  try {
-    process.env.BANK_CTX_WARN_TOKENS = '1000';
-    const guardCalls = [];
-    let h = await setup(null, guardBankImpl(guardCalls), { tokens: 5000 });
-    await h.events.agent_settled(EV.agent_settled, h.ctx('s-warn-override'));
-    assert.equal(guardCalls.length, 1);
-
-    delete process.env.BANK_CTX_WARN_TOKENS;
-    const unsetCalls = [];
-    h = await setup(null, guardBankImpl(unsetCalls), { tokens: 5000 });
-    await h.events.agent_settled(EV.agent_settled, h.ctx('s-warn-unset'));
-    assert.equal(unsetCalls.length, 0);
-  } finally {
-    if (prev === undefined) delete process.env.BANK_CTX_WARN_TOKENS; else process.env.BANK_CTX_WARN_TOKENS = prev;
-  }
+test('config: the adapter reads no warn_tokens: defaults.json without it still works', { skip: !canTs }, async () => {
+  const root = tmp();
+  mkdirSync(join(root, 'adapters', 'pi'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
+  writeFileSync(join(root, 'adapters', 'pi', 'bank.ts'), readFileSync(new URL('./bank.ts', import.meta.url)));
+  writeFileSync(join(root, 'bin', 'bank.mjs'), `process.stdout.write('PING');\n`);
+  writeFileSync(join(root, 'config', 'defaults.json'), JSON.stringify({ timeouts: { adapter_ms: { default: 5000 } } }));
+  const { default: register } = await import(join(root, 'adapters', 'pi', 'bank.ts'));
+  const events = {};
+  register({ on: (e, f) => { events[e] = f; } });
+  const ctx = { sessionManager: { getSessionId: () => 's-nowarn', getSessionFile: () => undefined }, getContextUsage: () => ({ tokens: 1 }) };
+  const res = await events.before_agent_start({ ...EV.before_agent_start, systemPrompt: 'BASE' }, ctx);
+  assert.ok(res.systemPrompt.includes('PING'), 'bank ran: config accepted without warn_tokens');
 });
 
 test('config: adapter timeout comes from config/defaults.json', { skip: !canTs }, async () => {
@@ -920,5 +943,45 @@ test('pstack child session_start spawns backlog sync --bg only: no log-sweep, no
     assert.deepEqual(argv, ['backlog sync --bg']);
   } finally {
     for (const k of ['PATH', 'NODE_LOG']) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+});
+
+test('compaction drops the cached main inject: the next run re-runs the context commands', { skip: !canTs }, async () => {
+  const h = await setup(cannedExec());
+  await h.run('s-recompute');
+  const n = h.calls.length;
+  await h.events.session_compact({}, h.ctx('s-recompute'));
+  await h.run('s-recompute');
+  assert.equal(h.calls.length, n * 2, 'six commands ran again after compaction');
+});
+
+test('pstack child compaction keeps its cached subagent inject', { skip: !canTs }, async () => {
+  const h = await setup(cannedExec(), undefined, undefined, CHILD_ARGV);
+  await h.run('s-child-keep');
+  const n = h.calls.length;
+  await h.events.session_compact({}, h.ctx('s-child-keep'));
+  await h.run('s-child-keep');
+  assert.equal(h.calls.length, n);
+});
+
+// Probed live 2026-11-14 on pi 1.4.0: ctx.reload() fired session_shutdown {reason:'reload'} then session_start {reason:'reload'}, same session id and same session file.
+test('reload shutdown leaves no stub and spawns no sync: the session goes on', { skip: !canTs }, async () => {
+  const env = stubEnv();
+  const h = await setup();
+  await withCwd(env.repo, async () => {
+    h.events.session_shutdown({ type: 'session_shutdown', reason: 'reload' }, h.ctx('reload-sid1', env.file));
+    await new Promise(r => setTimeout(r, 600));
+    assert.equal(anyStub(env.bank).length, 0);
+  });
+});
+
+test('session replacement shutdowns (new, resume, fork) still stub the ended session', { skip: !canTs }, async () => {
+  for (const reason of ['new', 'resume', 'fork']) {
+    const env = stubEnv();
+    const h = await setup();
+    await withCwd(env.repo, async () => {
+      h.events.session_shutdown({ type: 'session_shutdown', reason }, h.ctx(`replace-${reason}1`, env.file));
+      assert.equal((await stubs(env.bank)).length, 1, reason);
+    });
   }
 });
