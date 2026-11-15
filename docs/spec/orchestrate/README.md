@@ -11,11 +11,11 @@ Behaviour lives mostly in prompt text; a check owner "prompt" means the orchestr
 
 - **Main session**: the agent running the skill; it decides, keeps plans and subagent conclusions, briefs, verifies, merges and talks to the user; subagents read and edit (`SKILL.md:7-8`).
   The planner agent writes plans (`SKILL.md:92`).
-- **Attended mode**: the default; every stop for the user runs as written (`SKILL.md:14`).
-- **Auto mode**: entered only by the invoke `/orchestrate auto`; it latches until the final report or the user's stop, and replaces each attended stop by the rule in the auto checkpoints table (`SKILL.md:15-18`, `auto.md:20-38`).
-- **Finish line**: the outcome the run must deliver, checkable true or false: a file change after verification, review and PR; in auto mode also an answer or a recorded decision through the Idea phase (`SKILL.md:41`, `auto.md:7`); a typed `/orchestrate` without `auto` refuses an answer or decision request (`SKILL.md:41`).
-- **Item**: one backlog item `work/<project>/backlog/<id>.md`; one run handles one item (`SKILL.md:66-67`).
-- **Item worktree**: `.worktrees/<item-slug>-<MMDD>`, branched from `origin/main`; it is the PR branch and the place tasks merge (`SKILL.md:68`).
+- **Attended mode**: the default; every stop for the user runs as written (`SKILL.md:13`).
+- **Auto mode**: entered only by the invoke `/orchestrate auto`; it latches until the final report or the user's stop, and replaces each attended stop by the rule in the auto checkpoints table (`SKILL.md:14-16`, `auto.md:20-38`).
+- **Finish line**: the outcome the run must deliver, checkable true or false: a file change after verification, review and PR; in auto mode also an answer or a recorded decision through the Idea phase (`SKILL.md:40`, `auto.md:7`); a typed `/orchestrate` without `auto` refuses an answer or decision request (`SKILL.md:40`).
+- **Item**: one backlog item `work/<project>/backlog/<id>.md`; one run handles one item (`SKILL.md:65-66`).
+- **Item worktree**: `.worktrees/<item-slug>-<MMDD>`, branched from `origin/main`; it is the PR branch and the place tasks merge (`SKILL.md:67`).
 - **Task worktree**: `.worktrees/<item-slug>-<task>`, branched from the item branch's HEAD, for one parallel task (`SKILL.md:107`).
 - **Call**: one implementer subagent run on one brief; it holds one behaviour plus its test and at most 2 non-test files, or one docs topic, or a batch of same-shape edits listed line by line (task-size cap, `SKILL.md:98`).
 - **Task**: a sequence of calls run in one worktree; tasks with disjoint files and no dependency run in parallel (`SKILL.md:105`).
@@ -33,7 +33,7 @@ Behaviour lives mostly in prompt text; a check owner "prompt" means the orchestr
 
 Every step lists **Input**, **Accepts**, **Check owner**, and one failure table: Input | Rejects or failure | How | Check owner | On failure (state left, what resumes, what the user sees).
 Citations are against `main` at the time of writing.
-Every progress reply in every step is one line per event, and a reply holds state changes only (`SKILL.md:35`).
+Every progress reply in every step is one line per event, and a reply holds state changes only (`SKILL.md:34`).
 
 ### 0. Invoke, mode and Entry gate
 
@@ -41,20 +41,20 @@ Serves: Consistency, Flexibility, Autonomy.
 
 - **Input**: the user's message or the `/orchestrate [auto]` invoke, and the item the user names.
 - **Accepts**: on invoke the main session reads the named item, including its `## Notes` (`SKILL.md:9`).
-  With the arg `auto`, its first action is the Bash command `echo auto-mode-on`, then it reads `auto.md` (`SKILL.md:18`).
-  Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules (`SKILL.md:16`).
+  With the arg `auto`, its first action is the Bash command `echo auto-mode-on`, then it reads `auto.md` (`SKILL.md:16`).
+  Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules (`SKILL.md:15`).
   Before any stop that asks the user, in either mode, the main session reads `references/decisions.md` and settles the rows it marks `settle` (`SKILL.md:17`); `decisions.md` owns which decisions ask the user inside a run.
   Auto mode routes into the Idea phase (section A) when the requested outcome is an answer or a decision, or a file change has no checkable finish line; a concrete file change with a checkable finish line goes on to the Entry gate (`auto.md:7`).
-  A typed `/orchestrate` without the arg `auto` skips the Entry gate (`SKILL.md:22`); a self-started run, and an auto run with a concrete-change request (an answer or decision request runs the Idea phase first, `SKILL.md:22`), passes all four gate conditions before any `bank` command, worktree or Agent call (`SKILL.md:23-27`).
-  Settled edit (gate condition 4 fails): attended and auto alike, the main session branches a worktree from `origin/main`, edits, runs step 4 checks, one step 5 round, then step 6, with no item, planner or plan review (`SKILL.md:27,31`).
+  A typed `/orchestrate` without the arg `auto` skips the Entry gate (`SKILL.md:21`); a self-started run, and an auto run with a concrete-change request (an answer or decision request runs the Idea phase first, `SKILL.md:21`), passes all four gate conditions before any `bank` command, worktree or Agent call (`SKILL.md:22-26`).
+  Settled edit (gate condition 4 fails): attended and auto alike, the main session branches a worktree from `origin/main`, edits, runs step 4 checks, one step 5 round, then step 6, with no item, planner or plan review (`SKILL.md:26,30`).
 - **Check owner**: prompt; in auto mode the bank guard `auto-mode-override` re-injects the override text (`$MEMORY_BANK/guards/global/auto-mode-override/check.mjs:30-53`).
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| self-started run, a gate condition fails (no order, not this project's files, no checkable finish line, or a question, research, `decision` item, bank-data edit) | run refused | no state change | prompt `SKILL.md:23,29` | nothing changed; the main session answers the message normally |
-| typed `/orchestrate` without `auto`, an answer or decision request (a `decision` item included) | run refused | tells the user it runs only with `/orchestrate auto` | prompt `SKILL.md:41` | nothing changed |
-| auto mode, a gate condition other than 4 fails | run ends | final report | prompt `SKILL.md:31` | nothing changed; the user sees the final report |
-| auto wording without the `auto` arg | auto mode not entered | attended rules apply | prompt `SKILL.md:3,15` | attended run |
+| self-started run, a gate condition fails (no order, not this project's files, no checkable finish line, or a question, research, `decision` item, bank-data edit) | run refused | no state change | prompt `SKILL.md:22,28` | nothing changed; the main session answers the message normally |
+| typed `/orchestrate` without `auto`, an answer or decision request (a `decision` item included) | run refused | tells the user it runs only with `/orchestrate auto` | prompt `SKILL.md:40` | nothing changed |
+| auto mode, a gate condition other than 4 fails | run ends | final report | prompt `SKILL.md:30` | nothing changed; the user sees the final report |
+| auto wording without the `auto` arg | auto mode not entered | attended rules apply | prompt `SKILL.md:3,14` | attended run |
 | `echo auto-mode-on` from a subagent | flag not set | guard ignores events with `agent_id` | code `auto-mode-override/check.mjs:30,40` | no injection |
 | auto run that never reaches `echo auto-mode-off` | flag stays | expires after 12 h (`BANK_AUTO_MODE_TTL_MS`) | code `auto-mode-override/check.mjs:9,47-51` | injection every 3rd main-agent tool call until expiry (`docs/proposals/2026-11-08-auto-mode-override-block.md:16,41`; a per-CLI live smoke may later justify 5) |
 
@@ -63,14 +63,14 @@ Serves: Consistency, Flexibility, Autonomy.
 Serves: High quality, Autonomy.
 
 - **Input**: the request after the gate.
-- **Accepts**: with no open question, the main session states its reading in at most 3 lines and goes to step 2 (`SKILL.md:56`).
-  An option decision gets a brief (today, finding, options) and numbered questions; plain clarifications are asked directly; two `thinker` agents (M and L) run only when the user asks (`SKILL.md:57-59`).
-  A scope gate (explore first) runs only on user request: S subagents gather facts as `file:line` (`SKILL.md:42`).
+- **Accepts**: with no open question, the main session states its reading in at most 3 lines and goes to step 2 (`SKILL.md:55`).
+  An option decision gets a brief (today, finding, options) and numbered questions; plain clarifications are asked directly; two `thinker` agents (M and L) run only when the user asks (`SKILL.md:56-58`).
+  A scope gate (explore first) runs only on user request: S subagents gather facts as `file:line` (`SKILL.md:41`).
 - **Check owner**: prompt.
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| question open, attended | no split, worktree or file edit | waits for the answer | prompt `SKILL.md:56,60` | no state; the user sees the questions |
+| question open, attended | no split, worktree or file edit | waits for the answer | prompt `SKILL.md:55,59` | no state; the user sees the questions |
 | question open, auto | no user ask | Idea phase step 1 (research), then Option choice; the winner is taken | prompt `auto.md:24-25` | the decision is written to the Idea phase report |
 
 ### 2. Split
@@ -80,14 +80,14 @@ Serves: Consistency, High quality, Lean process, Lower cost at kept quality.
 #### 2a. Item and worktree
 
 - **Input**: one item, or an ad-hoc request.
-- **Accepts**: an ad-hoc request first becomes an item through `bank backlog add "<title>" --kind <kind> --intent "<finish line>"`, and the next reply names its id and Intent (`SKILL.md:66`).
-  After `git fetch`, the item gets one branch and the item worktree from `origin/main`, and is claimed from there with `bank backlog claim <id>` (`SKILL.md:68-69`).
+- **Accepts**: an ad-hoc request first becomes an item through `bank backlog add "<title>" --kind <kind> --intent "<finish line>"`, and the next reply names its id and Intent (`SKILL.md:65`).
+  After `git fetch`, the item gets one branch and the item worktree from `origin/main`, and is claimed from there with `bank backlog claim <id>` (`SKILL.md:67-68`).
 - **Check owner**: prompt for order; code for add and claim (`bin/feature/backlog.mjs:38-60,62-84`).
   A re-claim of an item already claimed by the same branch succeeds (`bin/feature/backlog.mjs:78`).
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| several items | run does not start | asks to pick one or open one session per item; auto takes the named item, else the first | prompt `SKILL.md:67`, `auto.md:26` | no state |
+| several items | run does not start | asks to pick one or open one session per item; auto takes the named item, else the first | prompt `SKILL.md:66`, `auto.md:26` | no state |
 | `backlog add` without `--kind`, `--intent`, or with a title over 5 words or an unknown `--parent` | item not created | exit 2 with message | code `bin/feature/backlog.mjs:40-50` | no item; the main session retries with fixed args (implied, unspecified) |
 | claim from the main checkout | claim refused | exit 1, message names the worktree command | code `bin/feature/backlog.mjs:65` | no claim |
 | claim on a detached HEAD | claim refused | exit 1 | code `bin/feature/backlog.mjs:67` | no claim |
@@ -163,7 +163,7 @@ Serves: Consistency, High quality, Lean process, Lower cost at kept quality.
 Serves: High quality, Consistency, Lower cost at kept quality.
 
 - **Input**: one call: its plan task verbatim and every `Ruling:` touching it, or interface lines the main session lists when 2+ planless calls share an interface (`SKILL.md:128-129`).
-- **Accepts**: each call uses `luna-bank:implementer` (opencode: `implementer`) with `model` and effort from `pick-model`, and its brief names the task worktree (`SKILL.md:37,126`).
+- **Accepts**: each call uses `luna-bank:implementer` (opencode: `implementer`) with `model` and effort from `pick-model`, and its brief names the task worktree (`SKILL.md:36,126`).
   Calls in a task run in dependency order; no brief states as done what a later call creates (`SKILL.md:127`).
   Orchestrate stays verifier-only: the brief states what test to add, the implementer decides the red-green flow (`SKILL.md:133`).
   The implementer edits only listed files, writes the test red first, commits its own files, never stashes, runs a runnable path once on real inputs, and reports in at most 15 lines (`agents/implementer.md:13-34`).
@@ -250,7 +250,7 @@ Serves: Time, Autonomy.
 - **Input**: the open or merged PR.
 - **Accepts**: the main session asks the user to run `/handoff` (it cannot invoke it); auto names it in the final report (`SKILL.md:174`, `auto.md:38`).
   A merged item is closed by `backlog sync`; a merged worktree is removed only when `git status --porcelain` is empty there (`SKILL.md:175-176`).
-  Auto runs `echo auto-mode-off` before the final report, and the report names each follow-up as a command, never a question (`SKILL.md:18`, `auto.md:45`).
+  Auto runs `echo auto-mode-off` before the final report, and the report names each follow-up as a command, never a question (`SKILL.md:16`, `auto.md:45`).
 - **Check owner**: prompt; code for sync (`protocol/backlog.md:26`, `bin/feature/backlog.mjs:147`).
 
 | Input | Rejects or failure | How | Check owner | On failure |
@@ -278,11 +278,11 @@ Serves: Flexibility, Autonomy, High quality.
 
 ## Invariants
 
-- A run that claims an item handles one item, on one item worktree and one PR (`SKILL.md:66-68`).
+- A run that claims an item handles one item, on one item worktree and one PR (`SKILL.md:65-67`).
 - No item is claimed and no branch is switched in the main checkout (`bin/feature/backlog.mjs:65`, `bin/feature/git-guard.mjs:31-42`).
 - Inside the loop, implementer subagents make every project file edit and commit their own call; the main session merges task branches and appends plan ledger lines (`SKILL.md:7,143,145`).
 - `git stash` is never run (`SKILL.md:142`, `agents/implementer.md:31`).
-- Every Agent call sets `model` and effort from `pick-model` (`SKILL.md:37`).
+- Every Agent call sets `model` and effort from `pick-model` (`SKILL.md:36`).
 - Every implement or fix call is verified before the next call starts (`SKILL.md:137`).
 - Every pass/fail or count claim in the PR body and final report quotes `cmd→result` (`SKILL.md:169`).
 - A merge of the PR waits for the user's explicit approval, attended and auto (`decisions.md:10`).

@@ -15,7 +15,8 @@ Before any stop that asks the user, find its row here.
 | Go-ahead for the run's own steps (read, check, compare, plan, edit in the worktree) | settle: `/orchestrate` on a change is the explicit go-ahead | settle |
 | Blocking ambiguity in the goal | ask (step 1) | settle: Idea phase |
 | Choice between options or designs | ask (step 1) | settle: Option choice |
-| Approval of a fresh split (2g) | ask | settle: `auto.md` row 2g |
-| Resume mismatch (2f) | ask | settle: `auto.md` rows 2f |
-| Several items given (2a) | ask | settle: the item the goal names, else the first |
+| Approval of a fresh split (2g) | ask | settle per `auto.md` |
+| Resume mismatch (2f) | ask | per `auto.md` (dirty tree: final report, stop) |
+| Several items given (2a) | ask | settle per `auto.md` |
 | Review round limit reached with blocking findings (step 5) | settle: one fix call, then name the findings left in the PR body and final report | settle: same |
+| A task needs more than 3 fix calls for its own checks (step 4) | ask | final report, stop |
