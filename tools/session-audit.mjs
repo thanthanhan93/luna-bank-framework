@@ -33,9 +33,10 @@ const top = (m, n) => Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, n);
 const lineCache = new Map();
 const lines = f => { if (!lineCache.has(f)) { let n = 0; try { n = fs.readFileSync(f, 'utf8').split('\n').length; } catch {} lineCache.set(f, n); } return lineCache.get(f); };
 
-export function collect(o) {
-  const lo = new Date(o.since + 'T00:00:00').getTime();
-  const hi = o.until ? new Date(o.until + 'T23:59:59.999').getTime() : Infinity;
+const newSeen = () => ({ seenBash: new Set(), seenRead: new Set(), seenRes: new Set(), resultBytes: 0 });
+
+// Transcript files modified since `lo`: main sessions and subagent runs, narrowed by --project and --session.
+function listTranscripts(o, lo) {
   const mainFiles = [], subFiles = [];
   for (const d of fs.readdirSync(o.root)) {
     const p = path.join(o.root, d); if (!fs.statSync(p).isDirectory() || (o.project && !d.includes(o.project))) continue;
@@ -48,135 +49,209 @@ export function collect(o) {
       }
     }
   }
-  // fork guard: a dead fork copy's records are a prefix of the live copy's; audit the live one only
+  return { mainFiles, subFiles };
+}
+
+// fork guard: a dead fork copy's records are a prefix of the live copy's; audit the live one only. Removes the dead copies from mainFiles.
+function dropDeadForks(mainFiles) {
   const forks = forkGuard(mainFiles);
   if (forks.families.length) {
     const dead = new Set(forks.families.flatMap(fam => fam.dead.map(d => d.file)));
     for (let i = mainFiles.length - 1; i >= 0; i--) if (dead.has(mainFiles[i])) mainFiles.splice(i, 1);
   }
-  const inWin = r => { if (!r.timestamp) return true; const t = Date.parse(r.timestamp); return t >= lo && t <= hi; };
+  return forks;
+}
+
+// The audit context: the report being filled plus what every step reads (window test, waste counters, per-model totals).
+function newContext(o, lo, hi, mainFiles, subFiles, forks) {
   const R = {
     window: { since: o.since, until: o.until || null }, mainSessions: mainFiles.length, subRuns: subFiles.length,
     forks,
     totals: { main: {}, sub: {} }, growth: {}, base: {}, rebuilds: {}, compactions: { manual: 0, auto: 0, preTokens: [] }, subagents: { groups: [], top: [] },
     waste: { readBig: 0, readBigFiles: {}, dupReads: 0, dupFiles: {}, bypass: 0, bigBash: 0, spawns: 0 },
   };
-  const tot = (kind, model) => (R.totals[kind][model] ??= { turns: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0 });
-  const waste = R.waste, spawnIds = new Set();
-  // usage per unique message id: max of every counter (streamed records grow)
-  const usageByFile = recs => { const by = new Map(); for (const r of recs) { const m = r.message; if (m?.role === 'assistant' && m.usage && inWin(r)) { const u = m.usage; let e = by.get(m.id); if (!e) by.set(m.id, e = { model: m.model || '?', input: 0, cw: 0, cr: 0, out: 0 }); e.input = Math.max(e.input, u.input_tokens || 0); e.cw = Math.max(e.cw, u.cache_creation_input_tokens || 0); e.cr = Math.max(e.cr, u.cache_read_input_tokens || 0); e.out = Math.max(e.out, u.output_tokens || 0); } } return by; };
-  const toolSignals = (recs, st) => {
-    const pend = {}, readCount = {};
-    for (const r of recs) {
-      if (!inWin(r) || !Array.isArray(r.message?.content)) continue;
-      for (const c of r.message.content) {
-        if (c.type === 'tool_use') {
-          pend[c.id] = c;
-          if ((c.name === 'Agent' || c.name === 'Task') && !spawnIds.has(c.id)) { spawnIds.add(c.id); waste.spawns++; }
-          if (c.name === 'Bash' && /^(cd \S+ (&&|;) )*rtk bypass/.test(c.input?.command || '') && !st.seenBash.has(c.id)) { waste.bypass++; }
-          if (c.name === 'Bash') st.seenBash.add(c.id);
-          if (c.name === 'Read' && c.input?.file_path && !IMG_EXT.test(c.input.file_path) && !st.seenRead.has(c.id)) {
-            st.seenRead.add(c.id); const fp = c.input.file_path;
-            if (!c.input.offset && !c.input.limit && lines(fp) > READ_BIG_LINES) { waste.readBig++; add(waste.readBigFiles, fp); }
-            add(readCount, fp + '@' + (c.input.offset || 0));
-          }
-        } else if (c.type === 'tool_result') {
-          const p = pend[c.tool_use_id]; const b = JSON.stringify(c.content ?? '').length;
-          if (p?.name === 'Bash' && b > BASH_BIG_BYTES && !st.seenRes.has(c.tool_use_id)) { st.seenRes.add(c.tool_use_id); waste.bigBash++; }
-          st.resultBytes += b;
-        }
-      }
-    }
-    for (const [k, n] of Object.entries(readCount)) if (n > 1) { waste.dupReads += n - 1; add(waste.dupFiles, k.replace(/@0$/, ''), n - 1); }
+  return {
+    R, waste: R.waste, spawnIds: new Set(),
+    inWin: r => { if (!r.timestamp) return true; const t = Date.parse(r.timestamp); return t >= lo && t <= hi; },
+    tot: (kind, model) => (R.totals[kind][model] ??= { turns: 0, input: 0, cacheWrite: 0, cacheRead: 0, output: 0 }),
   };
-  const agg = {}, big = []; let baseTok = 0, baseTT = 0; const ctx0 = [], attach = {}; let baseN = 0;
-  const gadd = (k, tok, tt) => { const a = (agg[k] ??= { tok: 0, tt: 0, n: 0 }); a.tok += tok; a.tt += tt; a.n++; };
-  const gaps = { '<5m': [0, 0], '5-60m': [0, 0], '>60m': [0, 0] };
+}
 
-  for (const f of mainFiles) {
-    const recs = readJsonl(f); const by = usageByFile(recs);
-    for (const e of by.values()) { const t = tot('main', e.model); t.turns++; t.input += e.input; t.cacheWrite += e.cw; t.cacheRead += e.cr; t.output += e.out; }
-    toolSignals(recs, { seenBash: new Set(), seenRead: new Set(), seenRes: new Set(), resultBytes: 0 });
-    // compactions, cache rebuild gaps
-    const seen = new Set(); let lastT = 0;
-    for (const r of recs) {
-      if (r.compactMetadata && inWin(r)) { const k = r.compactMetadata.trigger === 'manual' ? 'manual' : 'auto'; R.compactions[k]++; R.compactions.preTokens.push(r.compactMetadata.preTokens || 0); }
-      const m = r.message; if (m?.role !== 'assistant' || !m.usage || !inWin(r)) continue;
-      const t = Date.parse(r.timestamp) || 0; const e = by.get(m.id);
-      if (!seen.has(m.id)) { seen.add(m.id); if (e.cw > CW_REBUILD_TOKENS && lastT) { const g = (t - lastT) / 60000; const b = g < 5 ? '<5m' : g < 60 ? '5-60m' : '>60m'; gaps[b][0]++; gaps[b][1] += e.cw; } }
-      if (t) lastT = t;
-    }
-    // base: attachments before the first assistant call
-    let done = false; const local = {};
-    for (const r of recs) {
-      if (done) break; if (!inWin(r)) continue;
-      if (r.message?.role === 'assistant' && r.message.usage) { ctx0.push(ctxOf(r.message.usage)); done = true; break; }
-      if (r.attachment) { const a = r.attachment; add(local, a.hookName || a.type, JSON.stringify(a.content ?? a.stdout ?? a).length); }
-      else if (r.message?.role === 'user') add(local, 'first user msg', JSON.stringify(r.message.content).length);
-    }
-    if (done) { baseN++; for (const [k, v] of Object.entries(local)) add(attach, k, v); }
-    // growth attribution
-    const calls = [], byId = {};
-    recs.forEach((r, i) => { const m = r.message; if (m?.role === 'assistant' && m.usage && inWin(r)) { if (!byId[m.id]) { byId[m.id] = { i, ctx: ctxOf(m.usage), out: 0 }; calls.push(byId[m.id]); } byId[m.id].out = Math.max(byId[m.id].out, m.usage.output_tokens || 0); byId[m.id].last = i; } });
-    if (calls.length < 2) continue;
-    const pend = {}, items = [];
-    recs.forEach((r, i) => {
-      if (!inWin(r)) return;
-      if (r.subtype === 'compact_boundary') items.push({ i, key: 'COMPACT', bytes: 0 });
-      if (r.attachment) { const a = r.attachment; items.push({ i, key: 'attach:' + (a.hookName || a.type), bytes: JSON.stringify(a.content ?? a.stdout ?? a).length }); }
-      const m = r.message; if (!m) return;
-      if (m.role === 'assistant') { if (Array.isArray(m.content)) for (const c of m.content) if (c.type === 'tool_use') pend[c.id] = c; return; }
-      if (typeof m.content === 'string') { const s = m.content; items.push({ i, bytes: s.length, key: r.isCompactSummary ? 'compact-summary' : /<command-name>/.test(s) ? 'slash-cmd' : /<task-notification>/.test(s) ? 'task-notification (bg agent result)' : /^<local-command|<bash-/.test(s) ? 'user !cmd output' : 'user prompt' }); return; }
-      if (Array.isArray(m.content)) for (const c of m.content) {
-        if (c.type === 'tool_result') {
-          const p = pend[c.tool_use_id]; const s = JSON.stringify(c.content ?? ''); const img = s.includes('"type":"image"');
-          let k = img ? 'image' : p?.name === 'Bash' ? bashKey(p.input.command) : p?.name === 'Agent' ? 'Agent result' : 'tool:' + (p?.name || '?');
-          if (p?.name === 'Agent' && /async agent launched/i.test(s)) k = 'Agent launch ack';
-          items.push({ i, key: k, bytes: img ? IMAGE_BYTES : s.length, label: p?.name === 'Read' ? p.input.file_path : p?.name === 'Bash' ? p.input.command.slice(0, 70) : p?.input?.description });
-        } else if (c.type === 'text') items.push({ i, bytes: c.text.length, key: r.isCompactSummary ? 'compact-summary' : /^Base directory for this skill/.test(c.text) ? 'skill body' : /<task-notification>/.test(c.text) ? 'task-notification (bg agent result)' : 'user prompt' });
-      }
-    });
-    const compIdx = items.filter(x => x.key === 'COMPACT').map(x => x.i);
-    const segEnd = ci => { const nc = compIdx.find(x => x > calls[ci].i) ?? Infinity; let j = ci; while (j + 1 < calls.length && calls[j + 1].i < nc) j++; return j; };
-    baseTok += calls[0].ctx; baseTT += calls[0].ctx * (segEnd(0) + 1);
-    for (let ci = 0; ci + 1 < calls.length; ci++) {
-      const a = calls[ci], b = calls[ci + 1]; const delta = b.ctx - a.ctx; if (delta <= 0) continue;
-      const life = segEnd(ci + 1) - ci;
-      const between = items.filter(x => x.i > a.last && x.i < b.i && x.key !== 'COMPACT');
-      const outTok = Math.min(a.out, delta); gadd('assistant output (text+thinking+tool_use args)', outTok, outTok * life);
-      const rest = delta - outTok, tb = between.reduce((s, x) => s + x.bytes, 0);
-      if (!tb) { gadd('unattributed', rest, rest * life); continue; }
-      for (const x of between) { const t = rest * x.bytes / tb; gadd(x.key, t, t * life); if (t > BIG_ITEM_TOKENS) big.push({ tok: t, life, key: x.key, label: (x.label || '').replace(os.homedir(), '~').replace(/\s+/g, ' ').slice(0, 80), session: path.basename(f).slice(0, 8) }); }
+// usage per unique message id: max of every counter (streamed records grow)
+function usageByFile(recs, inWin) {
+  const by = new Map();
+  for (const r of recs) {
+    const m = r.message;
+    if (m?.role === 'assistant' && m.usage && inWin(r)) {
+      const u = m.usage; let e = by.get(m.id);
+      if (!e) by.set(m.id, e = { model: m.model || '?', input: 0, cw: 0, cr: 0, out: 0 });
+      e.input = Math.max(e.input, u.input_tokens || 0); e.cw = Math.max(e.cw, u.cache_creation_input_tokens || 0); e.cr = Math.max(e.cr, u.cache_read_input_tokens || 0); e.out = Math.max(e.out, u.output_tokens || 0);
     }
   }
-  const ttTotal = Object.values(agg).reduce((s, v) => s + v.tt, 0) + baseTT;
-  R.growth = {
-    baseTokens: baseTok, baseTokenTurns: baseTT, totalTokenTurns: ttTotal,
-    sources: top(Object.fromEntries(Object.entries(agg).map(([k, v]) => [k, v.tt])), TOP_SOURCES).map(([k, tt]) => ({ source: k, tokens: Math.round(agg[k].tok), tokenTurns: Math.round(tt), pct: ttTotal ? +(100 * tt / ttTotal).toFixed(1) : 0, n: agg[k].n })),
-    items: big.sort((a, b) => b.tok * b.life - a.tok * a.life).slice(0, TOP_ITEMS).map(x => ({ ...x, tok: Math.round(x.tok) })),
-  };
-  R.base = { sessions: baseN, medianFirstCall: median(ctx0), attachments: top(attach, 10).map(([k, v]) => ({ type: k, avgChars: Math.round(v / baseN), avgTok: Math.round(v / baseN / CHARS_PER_TOKEN) })) };
-  R.rebuilds = Object.fromEntries(Object.entries(gaps).map(([k, [n, tok]]) => [k, { n, tokens: tok }]));
-  R.waste.readBigFiles = top(waste.readBigFiles, TOP_FILES); R.waste.dupFiles = top(waste.dupFiles, TOP_FILES);
+  return by;
+}
 
-  // subagents
+// Adds each message's usage to the totals of its model.
+function countTurns(C, kind, by) {
+  for (const e of by.values()) { const t = C.tot(kind, e.model); t.turns++; t.input += e.input; t.cacheWrite += e.cw; t.cacheRead += e.cr; t.output += e.out; }
+}
+
+// Waste counters of one transcript: spawns, rtk bypass, big Reads, big Bash output, repeated Reads; st collects the result bytes.
+function toolSignals(recs, st, C) {
+  const { inWin, waste, spawnIds } = C;
+  const pend = {}, readCount = {};
+  for (const r of recs) {
+    if (!inWin(r) || !Array.isArray(r.message?.content)) continue;
+    for (const c of r.message.content) {
+      if (c.type === 'tool_use') {
+        pend[c.id] = c;
+        if ((c.name === 'Agent' || c.name === 'Task') && !spawnIds.has(c.id)) { spawnIds.add(c.id); waste.spawns++; }
+        if (c.name === 'Bash' && /^(cd \S+ (&&|;) )*rtk bypass/.test(c.input?.command || '') && !st.seenBash.has(c.id)) { waste.bypass++; }
+        if (c.name === 'Bash') st.seenBash.add(c.id);
+        if (c.name === 'Read' && c.input?.file_path && !IMG_EXT.test(c.input.file_path) && !st.seenRead.has(c.id)) {
+          st.seenRead.add(c.id); const fp = c.input.file_path;
+          if (!c.input.offset && !c.input.limit && lines(fp) > READ_BIG_LINES) { waste.readBig++; add(waste.readBigFiles, fp); }
+          add(readCount, fp + '@' + (c.input.offset || 0));
+        }
+      } else if (c.type === 'tool_result') {
+        const p = pend[c.tool_use_id]; const b = JSON.stringify(c.content ?? '').length;
+        if (p?.name === 'Bash' && b > BASH_BIG_BYTES && !st.seenRes.has(c.tool_use_id)) { st.seenRes.add(c.tool_use_id); waste.bigBash++; }
+        st.resultBytes += b;
+      }
+    }
+  }
+  for (const [k, n] of Object.entries(readCount)) if (n > 1) { waste.dupReads += n - 1; add(waste.dupFiles, k.replace(/@0$/, ''), n - 1); }
+}
+
+// Compactions (manual or auto, with their pre-compaction tokens) and the gap before each large cache rebuild.
+function scanCompactionsAndRebuilds(recs, by, C, gaps) {
+  const { R, inWin } = C;
+  const seen = new Set(); let lastT = 0;
+  for (const r of recs) {
+    if (r.compactMetadata && inWin(r)) { const k = r.compactMetadata.trigger === 'manual' ? 'manual' : 'auto'; R.compactions[k]++; R.compactions.preTokens.push(r.compactMetadata.preTokens || 0); }
+    const m = r.message; if (m?.role !== 'assistant' || !m.usage || !inWin(r)) continue;
+    const t = Date.parse(r.timestamp) || 0; const e = by.get(m.id);
+    if (!seen.has(m.id)) { seen.add(m.id); if (e.cw > CW_REBUILD_TOKENS && lastT) { const g = (t - lastT) / 60000; const b = g < 5 ? '<5m' : g < 60 ? '5-60m' : '>60m'; gaps[b][0]++; gaps[b][1] += e.cw; } }
+    if (t) lastT = t;
+  }
+}
+
+// base: attachments before the first assistant call
+function scanBase(recs, G, inWin) {
+  let done = false; const local = {};
+  for (const r of recs) {
+    if (done) break; if (!inWin(r)) continue;
+    if (r.message?.role === 'assistant' && r.message.usage) { G.ctx0.push(ctxOf(r.message.usage)); done = true; break; }
+    if (r.attachment) { const a = r.attachment; add(local, a.hookName || a.type, JSON.stringify(a.content ?? a.stdout ?? a).length); }
+    else if (r.message?.role === 'user') add(local, 'first user msg', JSON.stringify(r.message.content).length);
+  }
+  if (done) { G.baseN++; for (const [k, v] of Object.entries(local)) add(G.attach, k, v); }
+}
+
+// One entry per assistant call (first record of each message id): its context size and output tokens.
+function growthCalls(recs, inWin) {
+  const calls = [], byId = {};
+  recs.forEach((r, i) => { const m = r.message; if (m?.role === 'assistant' && m.usage && inWin(r)) { if (!byId[m.id]) { byId[m.id] = { i, ctx: ctxOf(m.usage), out: 0 }; calls.push(byId[m.id]); } byId[m.id].out = Math.max(byId[m.id].out, m.usage.output_tokens || 0); byId[m.id].last = i; } });
+  return calls;
+}
+
+// What entered the context, as {i, key, bytes, label?}: compactions, attachments, user text and tool results.
+function growthItems(recs, inWin) {
+  const pend = {}, items = [];
+  recs.forEach((r, i) => {
+    if (!inWin(r)) return;
+    if (r.subtype === 'compact_boundary') items.push({ i, key: 'COMPACT', bytes: 0 });
+    if (r.attachment) { const a = r.attachment; items.push({ i, key: 'attach:' + (a.hookName || a.type), bytes: JSON.stringify(a.content ?? a.stdout ?? a).length }); }
+    const m = r.message; if (!m) return;
+    if (m.role === 'assistant') { if (Array.isArray(m.content)) for (const c of m.content) if (c.type === 'tool_use') pend[c.id] = c; return; }
+    if (typeof m.content === 'string') { const s = m.content; items.push({ i, bytes: s.length, key: r.isCompactSummary ? 'compact-summary' : /<command-name>/.test(s) ? 'slash-cmd' : /<task-notification>/.test(s) ? 'task-notification (bg agent result)' : /^<local-command|<bash-/.test(s) ? 'user !cmd output' : 'user prompt' }); return; }
+    if (Array.isArray(m.content)) for (const c of m.content) {
+      if (c.type === 'tool_result') {
+        const p = pend[c.tool_use_id]; const s = JSON.stringify(c.content ?? ''); const img = s.includes('"type":"image"');
+        let k = img ? 'image' : p?.name === 'Bash' ? bashKey(p.input.command) : p?.name === 'Agent' ? 'Agent result' : 'tool:' + (p?.name || '?');
+        if (p?.name === 'Agent' && /async agent launched/i.test(s)) k = 'Agent launch ack';
+        items.push({ i, key: k, bytes: img ? IMAGE_BYTES : s.length, label: p?.name === 'Read' ? p.input.file_path : p?.name === 'Bash' ? p.input.command.slice(0, 70) : p?.input?.description });
+      } else if (c.type === 'text') items.push({ i, bytes: c.text.length, key: r.isCompactSummary ? 'compact-summary' : /^Base directory for this skill/.test(c.text) ? 'skill body' : /<task-notification>/.test(c.text) ? 'task-notification (bg agent result)' : 'user prompt' });
+    }
+  });
+  return items;
+}
+
+// Splits each context growth between two calls over the items that arrived in between, weighted by bytes and by the turns the growth stays in context.
+function attributeGrowth(calls, items, f, G) {
+  const compIdx = items.filter(x => x.key === 'COMPACT').map(x => x.i);
+  const segEnd = ci => { const nc = compIdx.find(x => x > calls[ci].i) ?? Infinity; let j = ci; while (j + 1 < calls.length && calls[j + 1].i < nc) j++; return j; };
+  const gadd = (k, tok, tt) => { const a = (G.agg[k] ??= { tok: 0, tt: 0, n: 0 }); a.tok += tok; a.tt += tt; a.n++; };
+  G.baseTok += calls[0].ctx; G.baseTT += calls[0].ctx * (segEnd(0) + 1);
+  for (let ci = 0; ci + 1 < calls.length; ci++) {
+    const a = calls[ci], b = calls[ci + 1]; const delta = b.ctx - a.ctx; if (delta <= 0) continue;
+    const life = segEnd(ci + 1) - ci;
+    const between = items.filter(x => x.i > a.last && x.i < b.i && x.key !== 'COMPACT');
+    const outTok = Math.min(a.out, delta); gadd('assistant output (text+thinking+tool_use args)', outTok, outTok * life);
+    const rest = delta - outTok, tb = between.reduce((s, x) => s + x.bytes, 0);
+    if (!tb) { gadd('unattributed', rest, rest * life); continue; }
+    for (const x of between) { const t = rest * x.bytes / tb; gadd(x.key, t, t * life); if (t > BIG_ITEM_TOKENS) G.big.push({ tok: t, life, key: x.key, label: (x.label || '').replace(os.homedir(), '~').replace(/\s+/g, ' ').slice(0, 80), session: path.basename(f).slice(0, 8) }); }
+  }
+}
+
+// All signals of one main session: turns, waste, compactions, base attachments and context growth.
+function scanMainSession(f, C, G) {
+  const recs = readJsonl(f); const by = usageByFile(recs, C.inWin);
+  countTurns(C, 'main', by);
+  toolSignals(recs, newSeen(), C);
+  scanCompactionsAndRebuilds(recs, by, C, G.gaps);
+  scanBase(recs, G, C.inWin);
+  const calls = growthCalls(recs, C.inWin);
+  if (calls.length < 2) return;
+  attributeGrowth(calls, growthItems(recs, C.inWin), f, G);
+}
+
+// Turns the growth accumulators into R.growth, R.base, R.rebuilds and the top waste files.
+function finishGrowth(R, G) {
+  const { agg } = G;
+  const ttTotal = Object.values(agg).reduce((s, v) => s + v.tt, 0) + G.baseTT;
+  R.growth = {
+    baseTokens: G.baseTok, baseTokenTurns: G.baseTT, totalTokenTurns: ttTotal,
+    sources: top(Object.fromEntries(Object.entries(agg).map(([k, v]) => [k, v.tt])), TOP_SOURCES).map(([k, tt]) => ({ source: k, tokens: Math.round(agg[k].tok), tokenTurns: Math.round(tt), pct: ttTotal ? +(100 * tt / ttTotal).toFixed(1) : 0, n: agg[k].n })),
+    items: G.big.sort((a, b) => b.tok * b.life - a.tok * a.life).slice(0, TOP_ITEMS).map(x => ({ ...x, tok: Math.round(x.tok) })),
+  };
+  R.base = { sessions: G.baseN, medianFirstCall: median(G.ctx0), attachments: top(G.attach, 10).map(([k, v]) => ({ type: k, avgChars: Math.round(v / G.baseN), avgTok: Math.round(v / G.baseN / CHARS_PER_TOKEN) })) };
+  R.rebuilds = Object.fromEntries(Object.entries(G.gaps).map(([k, [n, tok]]) => [k, { n, tokens: tok }]));
+  R.waste.readBigFiles = top(R.waste.readBigFiles, TOP_FILES); R.waste.dupFiles = top(R.waste.dupFiles, TOP_FILES);
+}
+
+// Subagent runs: totals per model, waste, groups by type and model, and the biggest runs.
+function auditSubagents(subFiles, C) {
+  const { R } = C;
   const groups = {}, runs = [];
   for (const f of subFiles) {
-    const recs = readJsonl(f); const by = usageByFile(recs); if (!by.size) continue;
+    const recs = readJsonl(f); const by = usageByFile(recs, C.inWin); if (!by.size) continue;
     let meta = {}; try { meta = JSON.parse(fs.readFileSync(f.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch {}
     const mc = {}; let tokens = 0;
-    for (const e of by.values()) { const t = tot('sub', e.model); t.turns++; t.input += e.input; t.cacheWrite += e.cw; t.cacheRead += e.cr; t.output += e.out; add(mc, e.model); tokens += e.input + e.cw + e.cr + e.out; }
-    const actual = top(mc, 1)[0][0]; const st = { seenBash: new Set(), seenRead: new Set(), seenRes: new Set(), resultBytes: 0 };
-    toolSignals(recs, st);
+    for (const e of by.values()) { const t = C.tot('sub', e.model); t.turns++; t.input += e.input; t.cacheWrite += e.cw; t.cacheRead += e.cr; t.output += e.out; add(mc, e.model); tokens += e.input + e.cw + e.cr + e.out; }
+    const actual = top(mc, 1)[0][0]; const st = newSeen();
+    toolSignals(recs, st, C);
     const key = `${meta.agentType || '?'} | ${meta.model || '?'} -> ${actual}`;
     const g = (groups[key] ??= { key, runs: 0, turns: 0, kb: 0 }); g.runs++; g.turns += by.size; g.kb += st.resultBytes / 1000;
     runs.push({ tokens, turns: by.size, type: meta.agentType || '?', model: actual, description: (meta.description || '').slice(0, 60) });
   }
   R.subagents.groups = Object.values(groups).sort((a, b) => b.runs - a.runs).map(g => ({ key: g.key, runs: g.runs, avgTurns: +(g.turns / g.runs).toFixed(1), avgResultKB: +(g.kb / g.runs).toFixed(0) }));
   R.subagents.top = runs.sort((a, b) => b.tokens - a.tokens).slice(0, TOP_RUNS);
-  R.compactions.preMedian = median(R.compactions.preTokens);
-  R.cost = routerCost(o, lo, hi);
-  return R;
+}
+
+export function collect(o) {
+  const lo = new Date(o.since + 'T00:00:00').getTime();
+  const hi = o.until ? new Date(o.until + 'T23:59:59.999').getTime() : Infinity;
+  const { mainFiles, subFiles } = listTranscripts(o, lo);
+  const forks = dropDeadForks(mainFiles);
+  const C = newContext(o, lo, hi, mainFiles, subFiles, forks);
+  const G = { agg: {}, big: [], baseTok: 0, baseTT: 0, ctx0: [], attach: {}, baseN: 0, gaps: { '<5m': [0, 0], '5-60m': [0, 0], '>60m': [0, 0] } };
+  for (const f of mainFiles) scanMainSession(f, C, G);
+  finishGrowth(C.R, G);
+  auditSubagents(subFiles, C);
+  C.R.compactions.preMedian = median(C.R.compactions.preTokens);
+  C.R.cost = routerCost(o, lo, hi);
+  return C.R;
 }
 
 // Fork guard (audit 2026-10-22 item 4): forking a session in Claude Code leaves a dead copy of
