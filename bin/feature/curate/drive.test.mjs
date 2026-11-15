@@ -5,6 +5,7 @@ import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { put, mkbank, putIn } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
+import { appendFinding } from '../../entity/findings.mjs';
 
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
@@ -275,25 +276,26 @@ test('status: ready 0, failed 1 with step and error, running 2, unknown non-zero
   assert.match(r.out.join(''), /unknown run nope/);
 });
 
-test('status --why: failed run prints one line per role call, verify errors and role stdout paths; without --why none', async () => {
+test('status --why: failed run prints one line per role call, verify errors from findings.jsonl and role stdout paths; without --why none', async () => {
   reset();
   mkRun('r-fail', 'demo', 'failed', { step: 'write', error: 'writer: error_max_budget_usd' });
   const d = join(cache, 'r-fail');
   writeFileSync(join(d, 'roles.jsonl'), [
     { role: 'extractor', attempt: 1, step: 'extract', model: 'sonnet', effort: null, ok: true, code: 0, costUsd: 1.234, durationMs: 61000, at: 1 },
-    { kind: 'verify', attempt: 1, ok: false, errors: ['note a: summary too long'], at: 2 },
     { role: 'writer', attempt: 1, step: 'write', model: 'opus', effort: 'low', ok: false, code: 1, error: 'error_max_budget_usd', durationMs: 5000, at: 3 },
   ].map(x => JSON.stringify(x)).join('\n') + '\nnot json\n');
   putIn(runFiles(d).roleSave('writer', 1), '{}');
+  appendFinding(d, { step: 'verify', role: 'writer', severity: 'error', message: 'note a: summary too long' });
+  appendFinding(d, { step: 'verify', severity: 'warn', message: 'warn: not an error' });
   const o = { cacheDir: cache, pollMs: 10 };
   let r = await capture(() => status('r-fail', false, { ...o, why: true }));
   assert.equal(r.code, 1);
   assert.deepEqual(r.out.slice(0, 3), ['run r-fail failed', 'step write', 'error writer: error_max_budget_usd']);
   assert.deepEqual(r.out.slice(3), [
     'extractor#1 step=extract model=sonnet effort=default ok $1.23 61s',
-    'verify#1 failed',
-    '  note a: summary too long',
     'writer#1 step=write model=opus effort=low failed code=1 5s error: error_max_budget_usd',
+    'verify errors',
+    '  writer: note a: summary too long',
     `stdout ${runFiles(d).roleSave('writer', 1)}`,
   ]);
   r = await capture(() => status('r-fail', false, o));

@@ -1,5 +1,6 @@
 // curate verify: check writer reports, staged rule and skill draft files, and claim id invariants, per role. Result {writer, drafter, warnings}: the error lines of each role (a non-empty list gets that role's retry) and lines for summary.txt only (summary over 80 chars, false receipt, staged file missing).
 import { runFiles } from '../../entity/run.mjs';
+import { appendFinding } from '../../entity/findings.mjs';
 import { existsSync, mkdirSync, statSync, writeFileSync, readFileSync } from 'node:fs';
 import { dirname, join, isAbsolute, normalize, relative, resolve } from 'node:path';
 import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs';
@@ -105,6 +106,10 @@ export function verify(R, ctx) {
   const bad = [];
   const drafter = [];
   const warns = [];
+  // A mark opens a span of lines per array that name one target; a line's target is that of the last mark before it.
+  const marks = [];
+  const mark = target => marks.push({ n: [bad.length, drafter.length, warns.length], target });
+  const targetOf = (a, i) => marks.findLast(m => m.n[a] <= i)?.target;
 
   // Input fact claims source: claims-fact-grepped.json (Task 14) else claims-fact.json (Task 13)
   const greppedFile = runFiles(R.dir).claimsGrepped;
@@ -127,6 +132,7 @@ export function verify(R, ctx) {
   const okReports = [];
 
   for (const r of reports) {
+    mark(typeof r?.target === 'string' ? r.target : undefined);
     const pr = validateReport(r);
     if (pr.length) {
       bad.push(`bad writer report ${r?.target ?? '?'}: ${pr.join('; ')}`);
@@ -149,6 +155,7 @@ export function verify(R, ctx) {
     }
   }
 
+  mark();
   const mp = manifestProblem(R);
   if (mp) bad.push(mp);
   for (const id of mp ? [] : expectedClaimIds) {
@@ -168,6 +175,7 @@ export function verify(R, ctx) {
   }; // null: missing
   const written = new Set(okReports.filter(r => WRITES.includes(r.status)).map(reportPath));
   for (const r of okReports) {
+    mark(r.target);
     const path = reportPath(r);
     const m = mt(path);
     const slug = reportSlug(r);
@@ -206,6 +214,7 @@ export function verify(R, ctx) {
     }
   }
 
+  mark();
   const dff = runFiles(R.dir).drafts;
   const dlf = runFiles(R.dir).claimsLesson;
   if (existsSync(dff) || existsSync(dlf)) {
@@ -225,6 +234,7 @@ export function verify(R, ctx) {
         const draftTargets = new Set();
         const seenLessonIds = new Set();
         for (const d of drafts) {
+          mark(typeof d?.target === 'string' ? d.target : undefined);
           if (!d || typeof d.target !== 'string') {
             drafter.push(`bad draft entry: ${JSON.stringify(d)}`);
             continue;
@@ -354,6 +364,7 @@ export function verify(R, ctx) {
             }
           }
         }
+        mark();
         for (const id of lessonClaimIds) {
           if (!seenLessonIds.has(id)) {
             drafter.push(`claim ${id} not in any draft`);
@@ -364,6 +375,10 @@ export function verify(R, ctx) {
   }
 
   const result = { writer: bad, drafter, warnings: warns };
+  const record = (a, list, severity, role) => list.forEach((message, i) => appendFinding(R.dir, { step: 'verify', role, severity, message, target: targetOf(a, i) }));
+  record(0, bad, 'error', 'writer');
+  record(1, drafter, 'error', 'drafter');
+  record(2, warns, 'warn');
   for (const w of warns) console.log(w);
   if (bad.length || drafter.length) {
     for (const m of [...bad, ...drafter]) console.log(m);

@@ -8,6 +8,7 @@ import { ROLES } from './runner.mjs';
 import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
 import { RUN_STALE_MS, readRunEnds } from '../../entity/run-state.mjs';
 import { runFiles } from '../../entity/run.mjs';
+import { readFindings } from '../../entity/findings.mjs';
 import { putIn } from '../../testkit.mjs';
 
 // Fake world: `spawnImpl` stands in for `node bank.mjs <args>`, `runRoleImpl` for runRole. `cfg` breaks one thing per test.
@@ -192,7 +193,7 @@ test('driver: both roles failing verify each re-run once with only their own err
   assert.ok(d2.prompt.includes(D_ERR) && !d2.prompt.includes(W_ERR));
 });
 
-test('driver: a role still failing verify after its retry fails the run at verify with the error lines in roles.jsonl', async () => {
+test('driver: a role still failing verify after its retry fails the run at verify; roles.jsonl holds role calls only', async () => {
   const w = world({ verifyCode: 1, verifyOut: vOut([], [D_ERR]) });
   assert.equal(await w.run(), 1);
   const s = w.status();
@@ -200,15 +201,17 @@ test('driver: a role still failing verify after its retry fails the run at verif
   assert.equal(s.error, D_ERR);
   assert.equal(w.roles.filter(r => r.role === 'drafter').length, 2);
   assert.equal(w.roles.filter(r => r.role === 'writer').length, 1);
-  const V = jsonl(runFiles(w.runDir).roles).filter(l => l.kind === 'verify');
-  assert.deepEqual(V.map(l => [l.attempt, l.errors]), [[1, [D_ERR]], [2, [D_ERR]]]);
+  assert.ok(jsonl(runFiles(w.runDir).roles).every(l => l.role && !l.kind), 'no verify lines in roles.jsonl');
+  const F = readFindings(w.runDir);
+  assert.deepEqual(F.filter(f => f.severity === 'retry').map(f => [f.step, f.role, f.message]), [['verify', 'drafter', D_ERR]]);
+  assert.deepEqual(F.filter(f => f.severity === 'fail').map(f => [f.step, f.message]), [['verify', D_ERR]]);
   assert.ok(w.lockGone());
 });
 
 test('driver: roles.jsonl has one line per role call, the re-run writer is attempt 2', async () => {
   const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]) });
   assert.equal(await w.run(), 0);
-  const L = jsonl(runFiles(w.runDir).roles).filter(l => !l.kind); // lines with `kind` are verify lines
+  const L = jsonl(runFiles(w.runDir).roles);
   assert.equal(L.length, w.roles.length);
   assert.deepEqual(L.filter(l => l.role === 'writer').map(l => l.attempt), [1, 2]);
   assert.deepEqual(L.filter(l => l.role === 'drafter').map(l => l.attempt), [1]);
@@ -232,13 +235,13 @@ test('driver: each role call gets a saveTo role-<role>-<attempt>.json in the run
   assert.equal(L.find(l => l.role === 'extractor').effort, 'low');
 });
 
-test('driver: a failed verify leaves a kind:verify line with its error lines, per attempt', async () => {
+test('driver: a failed verify leaves one retry finding per failing role with its error lines, none in roles.jsonl', async () => {
   const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR], ['bad draft entry 2']) });
   assert.equal(await w.run(), 0);
-  const V = jsonl(runFiles(w.runDir).roles).filter(l => l.kind === 'verify');
-  assert.equal(V.length, 1);
-  assert.equal(V[0].attempt, 1); assert.equal(V[0].ok, false); assert.equal(typeof V[0].at, 'number');
-  assert.deepEqual(V[0].errors, [W_ERR, 'bad draft entry 2']);
+  assert.ok(!jsonl(runFiles(w.runDir).roles).some(l => l.kind === 'verify'));
+  const R = readFindings(w.runDir).filter(f => f.severity === 'retry');
+  assert.deepEqual(R.map(f => [f.step, f.role, f.message]).sort(), [['verify', 'drafter', 'bad draft entry 2'], ['verify', 'writer', W_ERR]]);
+  assert.ok(R.every(f => typeof f.at === 'number'));
 });
 
 test('driver: a failing role leaves its error in roles.jsonl and status.json', async () => {
@@ -563,4 +566,51 @@ test('driver: extractor prompt lists the existing projects (knowledge/ and work/
   await w.run({ bank });
   const ex = w.roles.find(r => r.role === 'extractor');
   assert.ok(ex.prompt.split('\n').includes('projects=alpha,beta'), ex.prompt);
+});
+
+test('findings: an extractor re-asked after a bad output is one retry line with the output error', async () => {
+  const w = world({ noOut: (r, n) => r === 'extractor' && n === 1 });
+  assert.equal(await w.run(), 0);
+  const R = readFindings(w.runDir).filter(f => f.severity === 'retry');
+  assert.deepEqual(R.map(f => [f.step, f.role]), [['extract', 'extractor']]);
+  assert.match(R[0].message, /^output .*: missing; result: r$/);
+});
+
+test('findings: an extractor re-asked after validate is one retry line with the batch error lines', async () => {
+  const w = world({ validateCode: 1, validateTimes: 1, validateOut: 'batch-1: bad json\nfailed: 1\n' });
+  assert.equal(await w.run(), 0);
+  const R = readFindings(w.runDir).filter(f => f.severity === 'retry');
+  assert.deepEqual(R.map(f => [f.step, f.role, f.message]), [['validate', 'extractor', 'batch-1: bad json']]);
+});
+
+test('findings: a timed-out role call is one timeout line with role and attempt, its re-ask a retry line', async () => {
+  const w = world({ role: (role, n) => role === 'extractor' && n === 1 ? { ok: false, code: null, error: 'timeout', costUnknown: true } : null });
+  assert.equal(await w.run(), 0);
+  const F = readFindings(w.runDir);
+  assert.deepEqual(F.filter(f => f.severity === 'timeout').map(f => [f.step, f.role, f.attempt]), [['extract', 'extractor', 1]]);
+  assert.deepEqual(F.filter(f => f.severity === 'retry').map(f => [f.step, f.role, f.message]), [['extract', 'extractor', 'timeout']]);
+});
+
+test('findings: a writer re-asked after verify is one retry line per role; a passing run has no fail line', async () => {
+  const w = world({ verifyCode: 1, verifyTimes: 1, verifyOut: vOut([W_ERR]) });
+  assert.equal(await w.run(), 0);
+  const F = readFindings(w.runDir);
+  assert.deepEqual(F.filter(f => f.severity === 'retry').map(f => [f.step, f.role, f.message]), [['verify', 'writer', W_ERR]]);
+  assert.ok(!F.some(f => f.severity === 'fail'));
+});
+
+test('findings: the run failure is one fail line with its step and error', async () => {
+  const w = world({ grepCode: 1, grepErr: 'grep boom' });
+  assert.equal(await w.run(), 1);
+  assert.deepEqual(readFindings(w.runDir).filter(f => f.severity === 'fail').map(f => [f.step, f.message]), [['grep', 'grep boom']]);
+});
+
+test('findings: an unwritable findings path leaves the run result unchanged', async () => {
+  for (const [cfg, code, state] of [[{}, 0, 'ready'], [{ grepCode: 1, grepErr: 'grep boom' }, 1, 'failed']]) {
+    const w = world(cfg);
+    mkdirSync(runFiles(w.runDir).findings, { recursive: true }); // a dir where the file goes: every append throws
+    assert.equal(await w.run(), code);
+    assert.equal(w.status().state, state);
+    assert.deepEqual(readFindings(w.runDir), []);
+  }
 });
