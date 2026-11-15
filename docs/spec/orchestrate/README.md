@@ -55,7 +55,7 @@ Serves: Consistency, Flexibility, Autonomy.
 | auto mode, a gate condition other than 4 fails | run ends | final report | prompt `SKILL.md:30` | nothing changed; the user sees the final report |
 | auto wording without the `auto` arg | auto mode not entered | attended rules apply | prompt `SKILL.md:3,15` | attended run |
 | `echo auto-mode-on` from a subagent | flag not set | guard ignores events with `agent_id` | code `auto-mode-override/check.mjs:30,40` | no injection |
-| auto run that never reaches `echo auto-mode-off` | flag stays | expires after 12 h (`BANK_AUTO_MODE_TTL_MS`) | code `auto-mode-override/check.mjs:9,47-51` | injection every 3rd main-agent tool call until expiry (settled, Undecided U5) |
+| auto run that never reaches `echo auto-mode-off` | flag stays | expires after 12 h (`BANK_AUTO_MODE_TTL_MS`) | code `auto-mode-override/check.mjs:9,47-51` | injection every 3rd main-agent tool call until expiry (`docs/proposals/2026-11-08-auto-mode-override-block.md:16,41`; a per-CLI live smoke may later justify 5) |
 
 ### 1. Decide
 
@@ -100,7 +100,7 @@ Serves: Consistency, High quality, Lean process, Lower cost at kept quality.
   With no plan, the main session classifies the tier (`SKILL.md:79-80`).
   Simple: no proposal, planner or plan review; the main session writes each brief with `implementer-brief`, states the split in at most 5 lines and continues at step 3 without waiting (`SKILL.md:81-83`).
   Simple escalates to complex on an implementer design blocker, a fix call needing a file outside the brief, or a second fix call for the task's own checks; step 5 fix calls do not count toward escalation; commits stay (`SKILL.md:84-85`).
-- **Settled**: the tier design is accepted (Undecided U6); its two measures stay follow-ups.
+- **Settled**: the tier design is accepted (merged proposal, ADR 0039; `Status:` line stays as history); its two measures (role cost split, defect catch on simple tasks) stay follow-ups.
 - **Check owner**: prompt.
 
 | Input | Rejects or failure | How | Check owner | On failure |
@@ -340,8 +340,6 @@ One line each: `path:line`, what the prompt or code does, `intent:`, `(goal line
 - O10 `SKILL.md:92,114`: a flat plan found by `Plan:` goes to split after the main-session plan check only; intent: it gets one reviewer first unless the item's `## Notes` states who reviewed it (owner, U1) (High quality, No bugs from the process).
 - O11 `agent-skills/orchestration/delegate-to-subagent/SKILL.md:25-28`: "Using the report" covers findings and work reports only; a missing, truncated or inconclusive report has no stated handling, so it can pass as done; intent: a line there states a missing, truncated or inconclusive report is a gap to route or report, never a pass (owner, U3) (Verified).
 - O12 `agent-skills/orchestration/orchestrate/SKILL.md:149,162`: step 5 reviews `origin/main...HEAD` and step 6 then merges `origin/main` and re-runs step 4 only, so the verdict covers the pre-merge head; intent: step 6, after the `origin/main` merge, compares `git patch-id --stable` of the reviewed range with the pushed head and re-reviews when they differ; the check lives in orchestrate, not in a bank skill (owner, U4) (Verified, No bugs from the process).
-- O13 `docs/proposals/2026-11-08-auto-mode-override-block.md:16,41`: the proposal says N=5 (`BANK_AUTO_MODE_EVERY`), the live guard defaults to 3 (`/Users/than.an/bank/guards/global/auto-mode-override/check.mjs:10`); intent: the proposal records 3; a per-CLI live smoke may later justify 5 (owner, U5) (Consistency).
-- O14 `docs/proposals/2026-11-09-task-tiers-in-orchestrate.md:4`: the proposal is `Status: draft proposal` while its text is live in `SKILL.md:79-85` and `auto.md:30,35`; intent: the proposal's status is accepted; its two Open measures (role cost split, defect catch on simple tasks) stay follow-ups (owner, U6) (Consistency).
 
 ### Undecided
 
@@ -354,9 +352,3 @@ One line each: `path:line`, what the prompt or code does, `intent:`, `(goal line
 - U4 review verdict versus pushed head: settled by the owner on 2026-11-14: adopt the `git patch-id --stable` check in orchestrate step 6, after the `origin/main` merge, not in a bank skill.
   Changes: new item O12; the proposal's O3 placement in `ready-to-merge-claim` is replaced.
   Proposal: `docs/proposals/2026-11-08-pstack-gap-import.md` (O3).
-- U5 auto-mode override cadence: settled by the owner on 2026-11-14: every 3rd main-agent tool call, as the live guard runs; a smoke may later justify 5.
-  Changes: new item O13.
-  Proposal: `docs/proposals/2026-11-08-auto-mode-override-block.md`.
-- U6 simple/complex tier design: settled by the owner on 2026-11-14: accept the proposal as it stands; its two measures stay follow-ups.
-  Changes: new item O14.
-  Proposal: `docs/proposals/2026-11-09-task-tiers-in-orchestrate.md`.
