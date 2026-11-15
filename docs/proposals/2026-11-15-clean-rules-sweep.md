@@ -63,7 +63,7 @@ Status: awaiting owner approval; nothing edited.
 
 ## Owner decisions
 
-- G-D2 (2026-11-15): 1B. `~/.claude/CLAUDE.md` Context hygiene owns the delegate threshold; move the count-and-stop-at-sixth and delegate-verify lines there; delete `rules/global/delegate-bulk-reading.md`. Not applied yet.
+- G-D2 (2026-11-15): 1A (owner first said 1B, then changed to 1A). `rules/global/delegate-bulk-reading.md` owns the delegate threshold; cut the threshold clause from `~/.claude/CLAUDE.md` Context hygiene and keep its conversation-input line (do it yourself or `fork`, never a fresh agent). Not applied yet.
 
 ## Proposed batches
 
