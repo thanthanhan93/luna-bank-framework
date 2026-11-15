@@ -235,7 +235,7 @@ Mọi đầu ra trung gian nằm trong một <b>thư mục run</b> <code>.cache/
 </ol>
 <table>
 <tr><th>Nhóm lỗi</th><th>Hình dạng</th><th>Ví dụ gần đây</th></tr>
-<tr><td><b>Nhiều tiến trình cùng ghi</b></td><td>Hai session, hoặc hook và tiến trình nền, cùng đọc-sửa-ghi một file; một bên mất thay đổi</td><td>Sổ quyết định curate ghi đồng thời; stub bị nhiều hook ghi; lock bị thu hồi khi run dài</td></tr>
+<tr><td><b>Nhiều tiến trình cùng ghi</b></td><td>Hai session, hoặc hook và tiến trình nền, cùng đọc-sửa-ghi một file; một bên mất thay đổi</td><td>Sổ quyết định curate ghi đồng thời; <code>bank sync</code> của nhiều session chạy git cùng lúc; lock bị thu hồi khi run dài</td></tr>
 <tr><td><b>Timeout, treo, retry</b></td><td>Một vai model hoặc lệnh con treo; retry đọc nhầm file cũ</td><td>Role treo vì một tool lỗi lặp; retry thấy file của lần trước; test guard chập chờn khi máy bận</td></tr>
 <tr><td><b>Hợp đồng định dạng</b></td><td>Bước sau đọc đầu ra bước trước theo một định dạng ngầm; bên kia đổi, bên này đọc sai</td><td>Dòng lesson "none" có tag; heading có gạch nối kết thúc section; trích dẫn có dấu nháy lồng</td></tr>
 <tr><td><b>Khác nhau giữa ba CLI</b></td><td>Claude Code, opencode, pi phát sự kiện khác thời điểm hoặc khác dạng</td><td>opencode đóng session qua <code>location.shutdown</code>; sweep đọc nhầm thư mục config Claude thật</td></tr>
@@ -288,7 +288,8 @@ Mọi đầu ra trung gian nằm trong một <b>thư mục run</b> <code>.cache/
 <dt>Khi lỗi</dt><dd>Im lặng, thoát 0. Session trong thư mục tmp bị bỏ qua (trừ khi bank cũng ở tmp).</dd>
 <dt>Nối với</dt><dd>Curate prep dùng stub và dấu <code>closed:</code> để biết log nào đã "nguội" và được curate.</dd>
 </dl>
-<div class="risk"><b>Chỗ hay hỏng:</b> nhiều sự kiện cùng đọc-sửa-ghi một stub. Việc nhận ra "session đã viết log nào" dựa vào phân tích chữ của lệnh shell; nhận sai thì curate thiếu hoặc thừa log.</div>
+<p><b>Một session, một stub.</b> Stub được tìm theo 8 ký tự đầu của id session: có rồi thì viết lại, chưa có thì tạo. Nhiều sự kiện viết lại cùng stub đó (compact, đóng session, mỗi lượt trên opencode, sweep), nhưng mỗi lần đều đọc lại toàn bộ transcript và thay cả file qua file tạm rồi đổi tên. Hai lần ghi chồng nhau thì lần sau thắng, nội dung vẫn đúng.</p>
+<div class="risk"><b>Chỗ hay hỏng:</b> nhận ra "session đã viết log nào" dựa vào phân tích chữ của lệnh shell; nhận sai thì curate thiếu hoặc thừa log. (Việc nhiều lần ghi vào một stub: rủi ro thấp, xem trên.)</div>
 <details><summary>Technical</summary><ul>
 <li><code>bin/feature/log-stub.mjs:34-43</code> <code>logStub()</code>; quét: <code>scanSession()</code> <code>:114-207</code>; ghi: <code>stubRun()</code> <code>:210-254</code>.</li>
 <li>Bộ tách lệnh shell <code>:60-111</code>; regex chuyển hướng Bash <code>:115-125</code>; so heading <code>:194-203</code>.</li>
@@ -300,6 +301,7 @@ Mọi đầu ra trung gian nằm trong một <b>thư mục run</b> <code>.cache/
 <h4>log-sweep: vớt session bị sót</h4>
 <dl>
 <dt>Khi nào</dt><dd>Mở session (chạy nền).</dd>
+<dt>Vai trò</dt><dd>Lưới an toàn, không phải dọn dẹp: session bị kill hoặc crash không chạy bước đóng, nên không có stub và curate không biết nó đã xong. Sweep ghi stub thay. Không xóa gì.</dd>
 <dt>Làm gì</dt><dd>Liệt kê session 7 ngày qua của ba CLI. Session im lặng quá 2 giờ mà chưa có stub, hoặc stub cũ hơn bản ghi cuối: gọi log-stub thay. Tối đa 20 session mỗi lần, cũ trước.</dd>
 <dt>Ghi</dt><dd>Stub (qua log-stub); <code>.cache/sweep-seen</code> nhớ session không cho ra stub.</dd>
 <dt>Khi lỗi</dt><dd>Có lock <code>.cache/sweep.lock</code>; lock cũ hơn 10 phút bị thay.</dd>
@@ -332,6 +334,7 @@ Mọi đầu ra trung gian nằm trong một <b>thư mục run</b> <code>.cache/
 <dt>agent-isolation</dt><dd>Bỏ cờ isolation cho agent chỉ đọc hoặc agent có prompt chứa <code>.worktrees/</code>.</dd>
 <dt>Khi lỗi</dt><dd>gh lỗi hoặc quá 5 giây: cho push. Git quá 2 giây: bỏ qua.</dd>
 </dl>
+<p><b>Độ trễ</b> (đo trên máy owner 2026-11-15, vài lần mỗi loại): lệnh Bash thường ~0.22 giây (gần như chỉ khởi động node); <code>git push</code> từ branch có PR ~0.6 giây (thêm một lần gọi <code>gh</code>). Chỉ lệnh chứa <code>git push|checkout|switch|commit|worktree</code> mới đi tới phần kiểm tra.</p>
 <div class="risk"><b>Chỗ hay hỏng:</b> git-guard xét thư mục của hook, không thấy <code>cd</code> đứng trước trong lệnh.</div>
 <details><summary>Technical</summary><ul>
 <li><code>bin/feature/git-guard.mjs:26-70</code>; <code>bin/infra/gh.mjs:8-20</code>.</li>
@@ -347,7 +350,16 @@ Mọi đầu ra trung gian nằm trong một <b>thư mục run</b> <code>.cache/
 <dt>Ghi</dt><dd>Tín hiệu mỗi session ở <code>.cache/guards/&lt;p&gt;/</code>; state riêng của guard ở <code>.cache/guard-state/</code>.</dd>
 <dt>Khi lỗi</dt><dd>Check treo hoặc lỗi: bị kill khi hết giờ, ghi tín hiệu lỗi, báo một lần mỗi session; luôn thoát 0.</dd>
 </dl>
-<div class="risk"><b>Chỗ hay hỏng:</b> bốn tầng timeout lồng nhau (check, dispatch 4 giây, hook 5 giây, adapter 5 giây). Máy bận thì guard bị bỏ qua, và test về hạn giờ chập chờn.</div>
+<p><b>Bốn tầng timeout</b>, tầng ngoài là chốt chặn khi tầng trong không kịp trả lời; mục đích: guard không bao giờ giữ agent quá 5 giây.</p>
+<table>
+<tr><th>Tầng</th><th>Hạn</th><th>Hết hạn thì</th></tr>
+<tr><td>1. Mỗi <code>check.mjs</code></td><td>3 giây (0.75 × hạn dispatch)</td><td>Kill nhóm tiến trình; guard đó coi như không bắn, ghi lỗi</td></tr>
+<tr><td>2. Dispatcher cả lượt</td><td>4 giây</td><td>Trả lời với những kết quả đã có</td></tr>
+<tr><td>3. Claude Code kill hook</td><td>5 giây</td><td>Claude Code bỏ qua hook</td></tr>
+<tr><td>4. Adapter opencode/pi</td><td>5 giây</td><td>Adapter trả rỗng</td></tr>
+</table>
+<p><b>Độ trễ</b> (đo 2026-11-15, 6 guard global): ~0.34 giây mỗi lần <code>guard run before-tool</code>, tức thêm vào mỗi lệnh tool.</p>
+<div class="risk"><b>Chỗ hay hỏng:</b> máy bận thì riêng khởi động node đã ăn gần hết hạn; check bị kill, guard im lặng không bắn, và test về hạn giờ chập chờn.</div>
 <details><summary>Technical</summary><ul>
 <li><code>bin/cmd/guard.mjs:21-32</code>; <code>bin/feature/guard-dispatch.mjs:107-115</code>; <code>bin/feature/guard-check.mjs:42-58,92</code>; <code>bin/feature/guard-limits.mjs:12-19</code>.</li>
 <li>Cặp moment/effect hợp lệ: <code>CELLS</code> ở <code>bin/entity/guard.mjs:10</code>.</li>
@@ -376,7 +388,7 @@ Mọi đầu ra trung gian nằm trong một <b>thư mục run</b> <code>.cache/
 <dt>Ghi</dt><dd>File item, file claim, <code>done/</code>, <code>.cache/backlog-sync.json</code>.</dd>
 <dt>Khi lỗi</dt><dd>gh lỗi: giữ trạng thái cũ, gắn nhãn "gh as of".</dd>
 </dl>
-<div class="risk"><b>Chỗ hay hỏng:</b> hai lần sync chạy cùng lúc thì bên ghi sau thắng; <code>done</code> tay có thể đua với sync.</div>
+<p><b>Rủi ro thấp.</b> Mở hai session gần như cùng lúc thì hai <code>backlog sync</code> cùng ghi đè <code>.cache/backlog-sync.json</code>; hai bên hỏi cùng GitHub nên thường ra cùng kết quả, tệ nhất một dòng cache cũ tới lần mở session sau. <code>done</code> tay chạy đua với sync không làm hỏng gì: việc chuyển item bỏ qua khi đích đã có hoặc nguồn đã bị bên kia chuyển đi. Đừng nhầm với <code>bank sync</code> (đẩy git, thẻ bên dưới).</p>
 <details><summary>Technical</summary><ul>
 <li><code>bin/feature/backlog.mjs</code>: add <code>:72</code>, claim <code>:80-101</code>, done <code>:129-142</code>.</li>
 <li><code>bin/feature/backlog-sync.mjs:19-55</code>; trạng thái <code>bin/entity/backlog.mjs:160-176</code>.</li>
@@ -402,7 +414,7 @@ Mọi đầu ra trung gian nằm trong một <b>thư mục run</b> <code>.cache/
 <dt>Làm gì</dt><dd><code>git add -A</code> cả bank, bỏ ra các file trông như chứa secret, commit, fetch, rebase, push.</dd>
 <dt>Khi lỗi</dt><dd>Ghi lý do vào <code>.cache/sync-fail</code>; lần mở session sau, context works hiện dòng đó. Conflict thì hủy rebase.</dd>
 </dl>
-<div class="risk"><b>Chỗ hay hỏng:</b> không có lock. Nhiều session đóng cùng lúc, hoặc đúng lúc curate commit, đều chạy git trên cùng repo; <code>add -A</code> có thể gom cả file một session khác đang ghi dở.</div>
+<div class="risk"><b>Chỗ hay hỏng (rủi ro thật):</b> không có lock. Nhiều session đóng cùng lúc, hoặc đúng lúc curate commit, đều chạy git trên cùng repo; <code>add -A</code> có thể gom cả file một session khác đang ghi dở.</div>
 <details><summary>Technical</summary><ul>
 <li><code>bin/feature/sync.mjs</code>: snapshot <code>:52-80</code>, push <code>:102-180</code>, ghi lỗi <code>:97-98</code>.</li>
 </ul></details>
