@@ -173,6 +173,9 @@ R2 and R3 are also backfilled from kept data in step 2 of the policy.
 | R6 | Weekly snapshot of gitignored and per-machine data | Followed, Lean context, Reliable, Cost per kept item | one history file in the bank: guard counts per guard, `bank check` sizes, `runs.jsonl` rows, curate run summaries |
 | R7 | Research time per eval question | Faster | duration and token fields of the `claude -p` result kept in eval results |
 
+Known limit of R2: `bank run` and `backlog sync` read, change and rewrite a record without a lock (each write is atomic, so a file is never torn); two writers on one record at once keep only the last write.
+The one lock helper, `bin/infra/lock.mjs`, is the global curate lock: it fails rather than waits and holds for hours, so it does not fit.
+
 Retention of each source, and what is lost without a recorder:
 
 | Source | Kept | Evidence | Without a recorder |

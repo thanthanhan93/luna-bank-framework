@@ -29,8 +29,11 @@ test('run start, events and end write one record with program-seen fields', () =
   const tx = join(s.home, '.claude/projects/-r'); mkdirSync(tx, { recursive: true });
   writeFileSync(join(tx, 'sid-1.jsonl'), [
     { type: 'attachment', content: 'x'.repeat(70000) },
-    { type: 'user', timestamp: '2026-11-15T08:00:00.000Z' },
-    { type: 'assistant', timestamp: '2026-11-15T08:01:00.000Z', message: { model: 'claude-opus-4' } },
+    { type: 'user', timestamp: '2026-11-15T07:00:00.000Z', origin: { kind: 'human' } },
+    { type: 'assistant', timestamp: '2026-11-15T07:01:00.000Z', message: { model: 'claude-opus-4' } },
+    { type: 'user', timestamp: '2026-11-15T08:00:00.000Z', origin: { kind: 'human' } },
+    { type: 'user', timestamp: '2026-11-15T08:00:30.000Z', origin: { kind: 'task-notification' } },
+    { type: 'user', timestamp: '2026-11-15T08:00:40.000Z' },
   ].map(o => JSON.stringify(o)).join('\n') + '\n');
   assert.equal(bank(s, ['start', '--steps', 'plan, implement,verify']).status, 0);
   assert.equal(bank(s, ['event', 'decision', '--reason', 'pick option A or B']).status, 0);
@@ -52,7 +55,9 @@ test('run start, events and end write one record with program-seen fields', () =
 test('a second run end is idempotent', () => {
   const s = setup();
   bank(s, ['start', '--kind', 'fix']);
-  assert.equal(bank(s, ['end', '--verified-head', 'aaa']).status, 0);
+  const end = bank(s, ['end', '--verified-head', 'aaa']);
+  assert.equal(end.status, 0);
+  assert.match(end.stderr, /bank: run end: gh failed, PR not recorded/);
   const first = records(s)[0];
   const again = bank(s, ['end', '--verified-head', 'bbb']);
   assert.equal(again.status, 0, again.stderr);
@@ -85,4 +90,12 @@ test('start without a claimed item still records the branch run', () => {
   const r = records(s)[0];
   assert.deepEqual([r.item, r.kind, r.platform, r.session], ['', 'chore', 'opencode', 'ses_1']);
   assert.match(r.run, /^\d{8}-\d{6}-feat$/);
+});
+
+test('a start from another session leaves the open run end-less and starts a new run', () => {
+  const s = setup();
+  bank(s, ['start', '--steps', 'a']);
+  bank(s, ['start', '--steps', 'b'], { CLAUDE_CODE_SESSION_ID: 'sid-2' });
+  const rs = records(s).sort((x, y) => x.session.localeCompare(y.session));
+  assert.deepEqual(rs.map(r => [r.session, r.steps, r.ended]), [['sid-1', ['a'], null], ['sid-2', ['b'], null]]);
 });

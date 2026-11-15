@@ -39,7 +39,9 @@ Every progress reply in every step is one line per event, and a reply holds stat
 
 Serves: High quality, Consistency, Time, Autonomy, Flexibility (audit recorder R2; field list owned by `docs/spec/audit/README.md` Piece 3).
 
-- **Accepts**: the main session runs `bank run start` when it states the split, `bank run event decision|stop --reason` at each wait for the user and each other halt, and `bank run end --verified-head <sha>` when the PR opens (`SKILL.md` "Run record").
+- **Accepts**: the main session runs `bank run start` when it states the split, `bank run event decision|stop --reason` at each wait for the user and each other halt, and `bank run end --verified-head <sha>` when the PR opens (each call sits in the `SKILL.md` step that triggers it: 1, 2c, 2f, 2g, 6, and the halt line under "Reply discipline").
+  A second `run start` on the branch reuses the open run only from the same session; another session's start leaves that run end-less and opens a new one.
+  `run end` with a failed `gh` call prints `bank: run end: gh failed, PR not recorded` and stores `pr: null`; `backlog sync` then settles that record by the merged PR's head branch.
   Code reads every field the program can see; the agent passes only the steps, the event reasons and the verified head (`bin/feature/run.mjs`).
   The record is `$MEMORY_BANK/work/<project>/runs/<run>.json`, format owned by `bin/entity/run-record.mjs`.
   Accepted on first delivery is set by `backlog sync` when the item's PR merges: yes when the merged head is the head at `run end`, no when commits followed the delivery (`settleRuns()`).

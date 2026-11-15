@@ -41,6 +41,7 @@ export function runMain([verb, ...args], env = process.env) {
       const verifiedHead = flag('--verified-head');
       if (!verifiedHead) { console.error(USAGE); return 2; }
       const res = prsByHead(process.cwd(), b), pr = res.prs.find(p => p.state === 'OPEN') || res.prs.find(p => p.state === 'MERGED');
+      if (!res.ok) console.error('bank: run end: gh failed, PR not recorded');
       const r = endRun(proj, b, { verifiedHead, head: git('rev-parse', 'HEAD'), pr: pr?.number ?? null });
       console.log(`run ${r.run} ended${r.pr ? `, PR ${r.pr}` : ''}`);
       return 0;
