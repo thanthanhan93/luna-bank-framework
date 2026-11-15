@@ -1,10 +1,12 @@
 // Commit and push the bank repo, with a secret scan, and snapshot it. Used by: bin/cmd/sync.mjs, bin/feature/curate/commit.mjs, bin/feature/serve.mjs.
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { execFile as execFileCb } from 'node:child_process';
+import { execFile as execFileCb, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { BANK } from '../infra/roots.mjs';
 import { project, gitLongMs } from '../infra/git.mjs';
+import { cfg } from '../infra/config.mjs';
 import { isDir } from '../infra/fs.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { today } from '../infra/time.mjs';
@@ -176,4 +178,14 @@ async function pushBank() {
 
   console.log(`bank sync: pulled ${pulled}, pushed ${pushed}`);
   return ok;
+}
+
+// Starts `bank sync` as a detached child and waits cfg('timeouts.bg_settle_ms') so a spawn error surfaces before the caller exits.
+export async function syncInBackground(msgFile = '') {
+  try {
+    const c = spawn(process.execPath, [fileURLToPath(new URL('../bank.mjs', import.meta.url)), 'sync', ...(msgFile ? ['--msg', msgFile] : [])], { detached: true, stdio: 'ignore', env: process.env });
+    c.on('error', e => console.error(`bank sync --bg: ${e.message}`));
+    c.unref();
+  } catch (e) { console.error(`bank sync --bg: ${e.message}`); }
+  await new Promise(r => setTimeout(r, cfg('timeouts.bg_settle_ms')));
 }
