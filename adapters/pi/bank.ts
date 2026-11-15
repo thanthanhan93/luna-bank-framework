@@ -157,7 +157,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
   const dump = process.env.BANK_DUMP_EVENTS;
   const on = (name: string, h: (e: any, c: any) => unknown): void => { (pi as any).on(name, dump ? (e: unknown, c: Ctx) => { dumpEvent(dump, name, e, c); return h(e, c); } : h); };
   const contexts = new Map<string, string>(); // per-session joined context ('' = no bank); commands run once per session start and again after a main-session compaction
-  const guards = new Map<string, string>(); // per-session context-check reply; rides the system prompt until the next agent_settled replaces it or compaction clears it clears it
+  const guards = new Map<string, string>(); // per-session context-check reply; rides the system prompt until the next agent_settled replaces it
 
   on('session_start', (_event: unknown, ctx: Ctx): void => {
     contexts.delete(ctx.sessionManager.getSessionId()); // reset: the next run re-runs the context commands
@@ -168,7 +168,7 @@ export default function (pi: ExtensionAPI, bankFn: typeof bank = bank, argv: str
 
   on('before_agent_start', async (event: BeforeAgentStartEvent, ctx: Ctx): Promise<{ systemPrompt: string } | undefined> => {
     const sid = ctx.sessionManager.getSessionId();
-    const guard = guards.get(sid); // the warning repeats on every run until compaction clears the entry
+    const guard = guards.get(sid); // the entry holds until the next agent_settled replaces it
     // pi forces the returned systemPrompt for one run only and resets it when the run ends (agent-session.js
     // `_runSystemPromptOptions = undefined`); each run's event carries the base prompt again, so re-append the cache every run.
     let cached = contexts.get(sid);

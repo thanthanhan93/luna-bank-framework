@@ -271,6 +271,26 @@ test('context-check: checked at turn end from the last step tokens; >= 185k warn
   assert.doesNotMatch(await p.system('ses_main1'), /context-check/);
 });
 
+test('context-check: turn nudge fires at the turn end with no step tokens, then clears itself on the next turn', async () => {
+  const keep = process.env.BANK_TURN_NUDGE_TURNS;
+  process.env.BANK_TURN_NUDGE_TURNS = '2';
+  try {
+    const p = await stubEnv(), sid = `ses_nudge${process.pid}${Date.now()}`;
+    const until = async (pred) => { for (const end = Date.now() + 15000; Date.now() < end;) { if (pred(await p.system(sid))) return; await new Promise(f => setTimeout(f, 25)); } };
+    p.emit(ev('session.execution.succeeded', sid));
+    await new Promise(f => setTimeout(f, 300));
+    assert.doesNotMatch(await p.system(sid), /user turns this session/);
+    p.emit(ev('session.execution.succeeded', sid));
+    await until(s => s.includes('user turns this session'));
+    assert.match(await p.system(sid), /2 user turns this session, no bank log written yet/);
+    p.emit(ev('session.execution.succeeded', sid));
+    await until(s => !s.includes('user turns this session'));
+    assert.doesNotMatch(await p.system(sid), /user turns this session/);
+  } finally {
+    if (keep === undefined) delete process.env.BANK_TURN_NUDGE_TURNS; else process.env.BANK_TURN_NUDGE_TURNS = keep;
+  }
+});
+
 const skillMd = d => `---\nname: x\ndescription: ${d}\nsource: user 2026-10-31 "q"\ncreated: 2026-10-31\n---\nbody\n`;
 
 test('context hook links global skills once and injects the project index', async () => {

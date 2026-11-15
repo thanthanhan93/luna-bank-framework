@@ -13,7 +13,7 @@ const canTs = !!process.features.typescript;
 process.env.HOME = tmp();
 
 // Events recorded from a real pi run with BANK_DUMP_EVENTS (adapters/pi/fixtures/<event>.json: { name, event, ctx }); the system prompt body is cut.
-// Not recorded, still hand-built: session_before_compact and session_compact (no compaction run yet); tool_call with another tool or command swaps fields of the recorded bash event.
+// Not recorded, still hand-built: session_before_compact and session_compact (no compaction run yet); the session_shutdown reason "reload" (the fixture records "quit" only); tool_call with another tool or command swaps fields of the recorded bash event.
 const bashCall = command => ({ ...EV.tool_call, input: { ...EV.tool_call.input, command } });
 const fx = name => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), 'utf8'));
 const EV = Object.fromEntries(['session_start', 'resources_discover', 'before_agent_start', 'agent_settled', 'session_shutdown', 'tool_call'].map(n => [n, fx(n).event]));

@@ -250,7 +250,7 @@ Failures shared by every step:
 
 - **Input**: Claude Code: `transcript_path`, `session_id`, `stop_hook_active`; opencode and pi: `tokens`.
 - **Accepts**:
-  - Warns when tokens reach `context.warn_tokens` (185000, env `BANK_CTX_WARN_TOKENS`) with `Context <k>k tokens. Write bank log, then ask user to run /handoff and /clear.`, prefixed `context-check: ` on opencode (`context-check.mjs:45-50`).
+  - Warns when tokens reach `context.warn_tokens` (185000, env `BANK_CTX_WARN_TOKENS`) with `Context <k>k tokens. Write bank log, then ask user to run /handoff and /clear.`, prefixed `context-check: ` on opencode (`context-check.mjs:46-51`).
   - Claude Code reads the last main-chain assistant usage; a `compact_boundary` line ends the scan with its `postTokens`; usage older than the last PreCompact stamp is ignored (`context-check.mjs:53-63`).
   - On `Stop` it warns only inside a hook loop (`stop_hook_active`) and once per session (`context-check.mjs:44`).
   - opencode and pi store the reply and add it to the system prompt on every later call until the next turn end replaces it or compaction clears it (`oc:105-106,214`, `pi:171,183,198`); the nudge therefore rides one turn, the token warning every turn while the context stays above the threshold.
