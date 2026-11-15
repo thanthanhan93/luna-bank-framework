@@ -135,7 +135,7 @@ function orchestrateBytes({ repo }) {
 
 const sessionStartChars = ({ contextRows }) => contextRows.map(r => ({ suffix: r.scope, value: r.session, n: 1, unit: 'chars' }));
 
-// Mean findings per run over the same last-30 ended runs as curate-failed-run-share; a run with no findings file is not counted and `missing` names findings.jsonl.
+// Mean findings per run over the same last-30 ended runs as curate-failed-run-share; a flat-layout run (no findings ledger) is not counted and `missing` names findings.jsonl.
 function perRunFindings(bank, pick) {
   const ends = lastEnds(bank);
   const counted = ends.map(e => ({ run: e.run, c: countFindings(runDir(bank, e.run)) }));
