@@ -5,7 +5,7 @@ import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { prsByHead } from '../infra/gh.mjs';
 import { isProjectName } from '../entity/project.mjs';
 import { claimedItem, items, KINDS } from '../entity/backlog.mjs';
-import { EVENTS, startRun, addEvent, endRun } from '../entity/run-record.mjs';
+import { EVENTS, startRun, addEvent, endRun, latestRun } from '../entity/run-record.mjs';
 import { sessionFacts } from '../source/claude.mjs';
 
 const USAGE = `usage: bank run start [--kind <${KINDS.join('|')}>] [--steps "<a,b,c>"] | run event <${EVENTS.join('|')}> --reason "<why>" | run end --verified-head <sha>`;
@@ -19,21 +19,26 @@ export function runMain([verb, ...args], env = process.env) {
   const flag = k => { const i = args.indexOf(k); return i < 0 ? '' : String(args[i + 1] ?? ''); };
   const proj = project(), b = branch();
   if (!isProjectName(proj) || !b) { console.error('bank: run: needs a git repo on a branch'); return 2; }
+  const platform = platformOf(env), session = sessionOf(env);
+  const begin = (steps, kindFlag = '') => {
+    const item = claimedItem(proj, b)?.id || '';
+    const kind = kindFlag || items(proj, { states: false }).find(x => x.id === item)?.kind || '';
+    const facts = platform === 'claude' ? sessionFacts(session) : { requested: '', model: '' };
+    return startRun(proj, { branch: b, item, kind, model: facts.model, platform, session, requested: facts.requested, steps });
+  };
+  const ownRun = () => { const r = latestRun(proj, b); return r && (r.session || '') === session ? r : null; };
   try {
     if (verb === 'start') {
-      const item = claimedItem(proj, b)?.id || '';
-      const kind = flag('--kind') || items(proj, { states: false }).find(x => x.id === item)?.kind || '';
-      if (!KINDS.includes(kind) && kind) { console.error(USAGE); return 2; }
-      const platform = platformOf(env), session = sessionOf(env);
-      const facts = platform === 'claude' ? sessionFacts(session) : { requested: '', model: '' };
-      const steps = flag('--steps').split(',').map(s => s.trim()).filter(Boolean);
-      const r = startRun(proj, { branch: b, item, kind, model: facts.model, platform, session, requested: facts.requested, steps });
+      const kind = flag('--kind');
+      if (kind && !KINDS.includes(kind)) { console.error(USAGE); return 2; }
+      const r = begin(flag('--steps').split(',').map(s => s.trim()).filter(Boolean), kind);
       console.log(`run ${r.run}`);
       return 0;
     }
     if (verb === 'event') {
       const type = args[0], reason = flag('--reason').trim();
       if (!EVENTS.includes(type) || !reason) { console.error(USAGE); return 2; }
+      if (!ownRun() || ownRun().ended) begin([]);
       addEvent(proj, b, type, reason);
       return 0;
     }
@@ -42,6 +47,7 @@ export function runMain([verb, ...args], env = process.env) {
       if (!verifiedHead) { console.error(USAGE); return 2; }
       const res = prsByHead(process.cwd(), b), pr = res.prs.find(p => p.state === 'OPEN') || res.prs.find(p => p.state === 'MERGED');
       if (!res.ok) console.error('bank: run end: gh failed, PR not recorded');
+      if (!ownRun()) begin([]);
       const r = endRun(proj, b, { verifiedHead, head: git('rev-parse', 'HEAD'), pr: pr?.number ?? null });
       console.log(`run ${r.run} ended${r.pr ? `, PR ${r.pr}` : ''}`);
       return 0;

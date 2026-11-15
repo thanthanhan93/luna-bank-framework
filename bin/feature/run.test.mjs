@@ -64,14 +64,17 @@ test('a second run end is idempotent', () => {
   assert.deepEqual(records(s), [first]);
 });
 
-test('event or end without a start fails with a clear error and writes nothing', () => {
+test('event or end without a start opens the run itself, with no steps', () => {
   const s = setup();
-  for (const args of [['event', 'stop', '--reason', 'r'], ['end', '--verified-head', 'aaa']]) {
-    const r = bank(s, args);
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /no (open )?run for branch feat; run `bank run start` first/);
-  }
-  assert.deepEqual(records(s), []);
+  const ev = bank(s, ['event', 'stop', '--reason', 'r']);
+  assert.equal(ev.status, 0, ev.stderr);
+  const end = bank(s, ['end', '--verified-head', 'aaa']);
+  assert.equal(end.status, 0, end.stderr);
+  const rs = records(s);
+  assert.equal(rs.length, 1);
+  assert.deepEqual(rs[0].steps, []);
+  assert.deepEqual(rs[0].events.map(e => e.reason), ['r']);
+  assert.equal(rs[0].verifiedHead, 'aaa');
 });
 
 test('start on a branch with an open run reuses it; bad usage exits 2', () => {

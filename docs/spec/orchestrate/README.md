@@ -49,7 +49,7 @@ Serves: High quality, Consistency, Time, Autonomy, Flexibility (audit recorder R
 
 | Input | Rejects or failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| `event` or `end` with no started run on the branch | nothing written | exit 1, message names `bank run start` | code `bin/feature/run.mjs` | no record; the step goes on |
+| `event` or `end` with no run of this session on the branch | the run is opened first, with no steps | exit 0 | code `bin/feature/run.mjs` | the record lacks `steps` |
 | a second `end` | no change | returns the ended record, exit 0 | code `bin/entity/run-record.mjs` | record unchanged |
 | `start` on a branch with an open run (resumed session) | no new run | reuses it, replaces steps when given | code | one record per run |
 | opencode or pi session | model and request time empty; pi platform empty | env and transcript readers cover Claude Code only | code | backfill from transcripts (audit policy step 2) |
