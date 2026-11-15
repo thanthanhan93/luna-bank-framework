@@ -16,6 +16,7 @@ const KEYS = {
   'timeouts.git_ms': ['BANK_GIT_TIMEOUT_MS', 2000],
   'timeouts.git_long_ms': ['BANK_GIT_LONG_TIMEOUT_MS', 60000],
   'timeouts.gh_ms': ['BANK_GH_TIMEOUT_MS', 5000],
+  'timeouts.gh_long_ms': ['BANK_GH_LONG_TIMEOUT_MS', 120000],
   'timeouts.opencode_ms': ['BANK_OPENCODE_TIMEOUT_MS', 10000],
   'timeouts.grep_ms': ['BANK_GREP_TIMEOUT_MS', 10000],
   'timeouts.embed_budget_ms': ['BANK_EMBED_BUDGET_MS', 5000],

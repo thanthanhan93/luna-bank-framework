@@ -13,6 +13,8 @@ export const SIGNAL_KINDS = ['run', 'fire', 'error', 'dispatcher'];
 export const SIGNAL_RESULTS = ['changed', 'unchanged', 'failed'];
 export const DETAIL_MAX = 200;
 export const sidSafe = sid => String(sid ?? '').replace(/\W/g, '');
+// Signal file stem `<date>-<sid8>` (appendSignal writes it, readSignals `file` returns it).
+export const signalStem = stem => ({ date: stem.slice(0, 10), sid: stem.slice(11) });
 export const signalDir = (bank, project) => join(cacheRoot(bank), 'guards', typeof project === 'string' && isProjectName(project) ? project : 'global');
 
 const clip = s => { const c = String(s).slice(0, DETAIL_MAX); return /[\ud800-\udbff]$/.test(c) ? c.slice(0, -1) : c; };
@@ -54,8 +56,8 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   } catch { return false; }
 }
 
-// withProject: each record also carries `project`, the folder it came from ('global' for a session without a project).
-export function readSignals(bank = BANK, { withProject = false } = {}) {
+// withProject: each record also carries `project`, the folder it came from ('global' for a session without a project); withFile: `file`, the signal file stem `<date>-<sid8>` (one file per session and day).
+export function readSignals(bank = BANK, { withProject = false, withFile = false } = {}) {
   const out = [];
   const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
@@ -65,7 +67,7 @@ export function readSignals(bank = BANK, { withProject = false } = {}) {
         if (!line) continue;
         try {
           const obj = JSON.parse(line);
-          if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push(withProject ? { ...obj, project } : obj);
+          if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push({ ...obj, ...(withProject && { project }), ...(withFile && { file: f.slice(0, -6) }) });
         } catch {}
       }
     }

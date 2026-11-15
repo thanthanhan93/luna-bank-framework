@@ -2,9 +2,17 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, appendFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, runT } from '../testkit.mjs';
+import { chmodSync } from 'node:fs';
+import { tmp, runT, mkbank, g, putSignals } from '../testkit.mjs';
+import { today } from '../infra/time.mjs';
 import { HISTORY_REL, isoWeek, readHistory, appendRows } from '../entity/audit-history.mjs';
 
+// A fake `gh` first on PATH: prints $FAKE_GH_OUT, or fails when it is unset, so no test reaches GitHub.
+const fakeBin = tmp();
+writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\n[ -n "$FAKE_GH_OUT" ] || exit 1\ncat "$FAKE_GH_OUT"\n');
+chmodSync(join(fakeBin, 'gh'), 0o755);
+process.env.PATH = `${fakeBin}:${process.env.PATH}`;
+delete process.env.FAKE_GH_OUT;
 const mkBank = () => { const b = tmp(); mkdirSync(join(b, 'work', 'p'), { recursive: true }); return b; };
 const put = (b, rel, s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s)); };
 const RUN = '20261020-101010-p';
@@ -98,6 +106,126 @@ test('audit snapshot: a held lock refuses a second snapshot; no bank exits 0 und
   assert.match(r.stderr, /lock/);
   assert.equal(existsSync(join(b, HISTORY_REL)), false);
   assert.equal(runT(join(tmp(), 'none'), 'audit', 'snapshot', '--due', '--bg').status, 0);
+});
+
+const measure = (b, id) => rows(b, 'measure').find(r => r.id === id);
+const iso = ms => new Date(ms).toISOString();
+
+function measureBank() {
+  const b = mkbank(), now = Date.now(), day = 864e5, mo = today().slice(0, 7);
+  put(b, `work/p/log/${today()}-1000-a.md`, 'Done:\n- x\nFailures:\n- broke y\n- none\nLessons:\n- learn z\nOpen:\n- CORRECTS knowledge/p/old.md: was wrong\n');
+  put(b, `work/p/log/archive/${today()}-0900-b.md`, 'Done:\n- x\n- CORRECTS knowledge/p/gone.md: stale\n');
+  put(b, `work/p/log/${today()}-0800-stub-abcdef12.md`, '- CORRECTS knowledge/p/x.md: in a stub\n');
+  put(b, 'knowledge/p/old.md', '---\nsummary: s\n---\nb\n');
+  put(b, 'knowledge/p/inv.md', '---\nsummary: s\ninvalid_at: 2026-01-01\n---\nb\n');
+  put(b, 'knowledge/p/ok.md', '---\nsummary: s\n---\nb\n');
+  put(b, 'rules/global/r.md', 'r\n');
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'curate: p: 3 knowledge, 1 rules, 0 skills, 1 logs');
+  const ledger = [{ run: '20261101-000000-p', state: 'failed', step: 'extract', class: 'timeout', at: now - 3 }, { run: '20261102-000000-p', state: 'failed', step: 'draft', class: 'content', at: now - 2 }, { run: '20261102-000000-p', state: 'ready', at: now - 1 }, { run: '20261103-000000-p', state: 'reviewed', at: now }];
+  put(b, '.cache/curate/runs.jsonl', ledger.map(e => JSON.stringify(e)).join('\n') + '\n');
+  put(b, join(runDir(b), 'apply.json'), { applied: [{ target: 'rules/global/r.md', kind: 'rule' }], declined: [{ target: 'rules/global/d.md' }], vetoed: [{ target: 'skills/global/v/SKILL.md' }] });
+  put(b, join(runDir(b), 'drafts.json'), [{ target: 'rules/global/s.md', skip: 'covered' }, { target: 'rules/global/r.md' }]);
+  const fl = (...o) => o.map(x => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...x })).join('\n') + '\n';
+  put(b, join(runDir(b, '20261101-000000-p'), 'findings.jsonl'), fl({ severity: 'dropped', class: 'item' }, { severity: 'dropped', class: 'item' }, { severity: 'error', class: 'omission' }));
+  put(b, join(runDir(b, '20261103-000000-p'), 'draft', 'drafts.json'), []); // new layout, no bad event: no findings.jsonl, counts zero
+  put(b, join(runDir(b, '20261021-000000-p'), 'apply.json'), [{ target: 'rules/global/old.md', outcome: 'written' }]);
+  const prs = [
+    { number: 1, title: 'feat(a): x', createdAt: iso(now - 20 * day - 36e5), mergedAt: iso(now - 20 * day), files: [{ path: 'bin/a.mjs' }, { path: 'docs/d.md' }] },
+    { number: 2, title: 'feat(b): y', createdAt: iso(now - 21 * day - 36e5), mergedAt: iso(now - 21 * day), files: [{ path: 'bin/b.mjs' }] },
+    { number: 3, title: 'fix(a): z', createdAt: iso(now - 15 * day - 36e5), mergedAt: iso(now - 15 * day), files: [{ path: 'bin/a.mjs' }] },
+    { number: 4, title: 'fix(curate): w', createdAt: iso(now - day - 2 * 36e5), mergedAt: iso(now - day), files: [{ path: 'bin/feature/curate/x.mjs' }] },
+    { number: 5, title: 'docs: v', createdAt: iso(now - 2 * day - 4 * 36e5), mergedAt: iso(now - 2 * day), files: [{ path: 'docs/a.md' }] },
+  ];
+  const gh = join(tmp(), 'prs.json');
+  writeFileSync(gh, JSON.stringify(prs));
+  return { b, gh, mo, prs };
+}
+
+test('audit snapshot: writes one measure row per script measure from bank data and merged PRs; a rerun adds none', async () => {
+  const { b, gh, mo, prs } = measureBank();
+  await putSignals(b, 'p', [{ guard: 'gd', kind: 'fire', effect: 'block' }, { guard: 'gd', kind: 'fire', effect: 'inject' }, { guard: 'gd', kind: 'run' }], { sid: 'abcdef12' });
+  await putSignals(b, 'p', [{ guard: 'gd', kind: 'run' }], { sid: '12345678' });
+  await putSignals(b, 'p', [{ guard: 'gd', kind: 'fire', effect: 'inject' }], { sid: 'ses_abcdef' });
+  process.env.FAKE_GH_OUT = gh;
+  try {
+    const r1 = snap(b);
+    assert.equal(r1.status, 0, r1.stderr);
+    assert.equal(r1.stderr, '', 'no measure skipped');
+    const week = isoWeek(new Date());
+    for (const r of rows(b, 'measure')) assert.equal(r.key, `${week}|${r.id}`);
+    assert.deepEqual(['value', 'n', 'unit', 'missing'].map(k => measure(b, `corrects-lines-per-month.${mo}`)[k]), [2, 2, 'lines', ['harm', 'platform-split']], 'two CORRECTS lines in two logs; the stub does not count');
+    assert.equal(measure(b, `recorded-mistakes.${mo}`).value, 2, 'Failures and Lessons bullets, `- none` excluded');
+    assert.equal(measure(b, 'guard-block-fires-per-session.gd.claude-code').value, 0.5, 'one block over two Claude Code session files');
+    assert.equal(measure(b, 'guard-inject-fires-per-session.gd.opencode').value, 1);
+    assert.equal(measure(b, `curate-written-invalidated-share.${mo}`).value, 0.5, 'of four curate-written paths, inv.md carries invalid_at and old.md is named by a CORRECTS line');
+    assert.equal(measure(b, `curate-written-invalidated-share.${mo}`).n, 4);
+    const failed = measure(b, 'curate-failed-run-share');
+    assert.deepEqual([failed.value, failed.n], [1 / 3, 3], 'last state per run: one failed of three runs');
+    assert.equal(measure(b, 'curate-failed-run-share.class.timeout').value, 1 / 3);
+    const dropped = measure(b, 'curate-dropped-items-per-run'), omissions = measure(b, 'curate-omissions-per-run');
+    assert.deepEqual([dropped.value, dropped.n, dropped.missing], [1, 2, ['findings.jsonl']], 'two dropped over the new-layout runs, the clean one counted as 0; the run with no dir is excluded');
+    assert.deepEqual([omissions.value, omissions.n], [0.5, 2]);
+    assert.deepEqual([measure(b, 'curate-accept-share.rule').value, measure(b, 'curate-accept-share.rule').n], [0.5, 4], 'rules: two applied (both apply.json shapes), one declined, one skipped draft');
+    assert.equal(measure(b, 'curate-accept-share.skill').value, 0, 'the vetoed skill counts as declined');
+    assert.deepEqual([measure(b, 'hq-no-rework-share-proxy').value, measure(b, 'hq-no-rework-share-proxy').n], [2 / 3, 3], 'PRs 1 to 3 merged 14 to 44 days ago; only PR 1 has a later fix on a shared code file');
+    const months = new Map();
+    for (const p of prs) { const m = p.mergedAt.slice(0, 7); const c = months.get(m) || [0, 0]; c[0] += p.title.startsWith('fix') ? 1 : 0; c[1]++; months.set(m, c); }
+    for (const [m, [k, n]] of months) assert.deepEqual([measure(b, `fix-prs-per-merged-pr.${m}`).value, measure(b, `fix-prs-per-merged-pr.${m}`).n], [k / n, n]);
+    assert.equal(rows(b, 'measure').filter(r => r.id.startsWith('curate-fix-prs-per-month.')).reduce((a, r) => a + r.value, 0), 1);
+    assert.equal(measure(b, 'pr-open-to-merge-hours-median-proxy').value, 3, 'median of 2h and 4h over the last 7 days');
+    assert.ok(measure(b, 'orchestrate-skill-bytes').value > 0);
+    assert.ok(rows(b, 'measure').some(r => r.id.startsWith('session-start-chars.')));
+    const before = readFileSync(join(b, HISTORY_REL), 'utf8');
+    assert.equal(snap(b).status, 0);
+    assert.equal(readFileSync(join(b, HISTORY_REL), 'utf8'), before, 'rerun in the same week appended nothing');
+  } finally { delete process.env.FAKE_GH_OUT; }
+});
+
+test('audit snapshot: gh failing skips only the PR measures; the others and the snapshot marker are written', () => {
+  const { b } = measureBank();
+  const r = snap(b);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /measure skipped: hq-no-rework-share-proxy: gh pr list failed/);
+  assert.ok(!rows(b, 'measure').some(x => /^(hq-|fix-prs|curate-fix-prs|pr-open)/.test(x.id) && !x.error), 'no PR measure value row');
+  assert.ok(measure(b, 'curate-failed-run-share'), 'non-PR measures still written');
+  assert.equal(rows(b, 'snapshot').length, 1);
+});
+
+test('audit snapshot: a skipped measure leaves an error row and a partial marker; --due retries, and a later real value lands', async () => {
+  const { b, gh } = measureBank();
+  assert.equal(snap(b).status, 0);
+  const err = measure(b, 'hq-no-rework-share-proxy');
+  assert.equal(err.value, null);
+  assert.match(err.error, /gh pr list failed/);
+  assert.match(err.key, /\|error$/);
+  assert.equal(rows(b, 'snapshot')[0].partial, true);
+  assert.match(snap(b, '--due').stdout, /audit snapshot: /, 'partial marker: due again');
+  assert.doesNotMatch(snap(b, '--due').stdout, /not due/);
+  process.env.FAKE_GH_OUT = gh;
+  try {
+    assert.equal(snap(b, '--due').status, 0);
+    assert.ok(readHistory(b).some(r => r.kind === 'measure' && r.id === 'hq-no-rework-share-proxy' && r.value !== null), 'real value written after the error row');
+    assert.ok(rows(b, 'snapshot').some(r => !r.partial));
+    assert.match(snap(b, '--due').stdout, /not due/);
+  } finally { delete process.env.FAKE_GH_OUT; }
+});
+
+test('audit snapshot: a guard with sessions but no fires gets a 0 row, not a missing one', async () => {
+  const b = mkbank();
+  put(b, 'guards/global/quiet/GUARD.md', '---\nevent: UserPromptSubmit\n---\nb\n');
+  await putSignals(b, 'p', [{ guard: 'other', kind: 'run' }], { sid: 'abcdef12' });
+  assert.equal(snap(b).status, 0);
+  assert.equal(measure(b, 'guard-block-fires-per-session.quiet.claude-code').value, 0);
+});
+
+test('audit snapshot --due --bg: a due bank starts a detached child that writes rows', async () => {
+  const b = mkBank();
+  put(b, `${runDir(b)}/apply.json`, { applied: [] });
+  const r = snap(b, '--due', '--bg');
+  assert.equal(r.status, 0, r.stderr);
+  for (let i = 0; i < 100 && !rows(b, 'snapshot').length; i++) await new Promise(res => setTimeout(res, 100));
+  assert.equal(rows(b, 'snapshot').length, 1);
+  assert.ok(rows(b, 'curate-run').length >= 1);
 });
 
 test('audit snapshot: a new-layout run reads step-folder files and counts findings by severity and class; a flat run has findings null', () => {
