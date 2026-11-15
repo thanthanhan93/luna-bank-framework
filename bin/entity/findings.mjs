@@ -1,14 +1,16 @@
 // Findings entity: the one owner of a curate run's findings.jsonl, the uncapped ledger of every bad event in the run.
-// Line: {at, step, role?, attempt?, severity, message, target?, src?}; src is `<log>:<line>`, target a draft or note target.
+// Line: {at, step, role?, attempt?, severity, class?, message, target?, src?}; src is `<log>:<line>`, target a draft or note target.
+// class (error lines of validate and verify): format = the next step cannot parse or use the output; omission = something left out (accepted after the retry); item = one bad item (dropped after the retry).
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { runFiles } from './run.mjs';
 
 export const SEVERITIES = ['retry', 'error', 'warn', 'repaired', 'dropped', 'timeout', 'fail'];
+export const CLASSES = { format: 'format', omission: 'omission', item: 'item' };
 
 // One line per finding; a ledger write failure never fails the caller.
-export function appendFinding(dir, { step, role, attempt, severity, message, target, src }) {
-  const line = { at: Date.now(), step, ...(role && { role }), ...(attempt && { attempt }), severity, message, ...(target && { target }), ...(src && { src }) };
+export function appendFinding(dir, { step, role, attempt, severity, class: cls, message, target, src }) {
+  const line = { at: Date.now(), step, ...(role && { role }), ...(attempt && { attempt }), severity, ...(cls && { class: cls }), message, ...(target && { target }), ...(src && { src }) };
   try {
     const f = runFiles(dir).findings;
     mkdirSync(dirname(f), { recursive: true });

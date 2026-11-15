@@ -524,7 +524,7 @@ export function check(c, ctx, before, after, run) {
   if (c.agent === 'extractor') {
     if (!run.extract || typeof run.extract !== 'object') return [`no extractor output: ${run.extractError}`];
     const e = [], lines = readFileSync(join(ctx.bank, `work/${PROJECT}/log/${c.fixture.log}`), 'utf8').split('\n').length;
-    e.push(...validateBatch(run.extract, [{ log: c.fixture.log, lines }], PROJECT, () => true).errors);
+    e.push(...validateBatch(run.extract, [{ log: c.fixture.log, lines }], PROJECT, () => true).errors.map(x => x.message));
     if (changed(before, after).length) e.push(`bank changed: ${changed(before, after).join(', ')}`);
     if (after.head !== before.head) e.push('git HEAD moved');
     if (!String(run.reply).trim().startsWith('wrote ')) e.push(`reply '${String(run.reply).trim().slice(0, 40)}' must start 'wrote '`);
