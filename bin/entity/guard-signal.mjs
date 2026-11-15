@@ -57,19 +57,22 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
 }
 
 // withProject: each record also carries `project`, the folder it came from ('global' for a session without a project); withFile: `file`, the signal file stem `<date>-<sid8>` (one file per session and day).
-export function readSignals(bank = BANK, { withProject = false, withFile = false } = {}) {
+export function readSignals(bank = BANK, { withProject = false, withFile = false, warn = m => console.error(`bank: ${m}`) } = {}) {
   const out = [];
   const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
     for (const f of files) {
       let text; try { text = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
+      let bad = 0;
       for (const line of text.split('\n')) {
         if (!line) continue;
         try {
           const obj = JSON.parse(line);
           if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push({ ...obj, ...(withProject && { project }), ...(withFile && { file: f.slice(0, -6) }) });
-        } catch {}
+          else bad++;
+        } catch { bad++; }
       }
+      if (bad) warn(`guard signals: ${join(dir, f)}: ${bad} malformed line(s) skipped`);
     }
   };
   for (const p of dirs(join(cacheRoot(bank), 'guards')).sort()) scan(join(cacheRoot(bank), 'guards', p), p);

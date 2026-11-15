@@ -303,3 +303,12 @@ test('framework skill 9router-web-tool exists and defines web search/fetch dispa
   assert.match(t, /9router-web-fetch/);
 });
 
+
+test('skillsWarnings: an unreadable skills dir is a warning, not a silent skip of the budget check', () => {
+  const dest = join(tmp(), 'not-a-dir');
+  writeFileSync(dest, 'x');
+  const w = skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() });
+  assert.equal(w.length, 1);
+  assert.match(w[0], /cannot read/);
+  assert.ok(w[0].includes(dest));
+});

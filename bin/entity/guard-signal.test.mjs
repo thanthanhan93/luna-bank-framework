@@ -212,3 +212,22 @@ test('appendSignal: a new session file prunes signal files older than 30 days, k
   assert.deepEqual(readdirSync(signalDir(bank, 'p')).sort(), [`${day(29)}-new00000.jsonl`, 'notes.txt', `${today(NOW)}-s.jsonl`].sort());
   assert.deepEqual(readdirSync(signalDir(bank, 'global')), []);
 });
+
+test('readSignals: a malformed line is skipped and reported once per file with its count', () => {
+  const bank = tmp();
+  put(bank, 'p', '2026-11-02-s1.jsonl', `${JSON.stringify(REC)}\n{not json\n[1,2]\n"str"\nbroken\n${JSON.stringify(REC)}\n`);
+  const msgs = [];
+  const recs = readSignals(bank, { warn: m => msgs.push(m) });
+  assert.equal(recs.length, 2);
+  assert.equal(msgs.length, 1);
+  assert.match(msgs[0], /2026-11-02-s1\.jsonl/);
+  assert.match(msgs[0], /4 malformed/);
+});
+
+test('readSignals: valid files report nothing', () => {
+  const bank = tmp();
+  put(bank, 'p', '2026-11-02-s1.jsonl', `${JSON.stringify(REC)}\n`);
+  const msgs = [];
+  readSignals(bank, { warn: m => msgs.push(m) });
+  assert.deepEqual(msgs, []);
+});
