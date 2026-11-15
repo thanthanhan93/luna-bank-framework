@@ -8,6 +8,7 @@ import { one } from '../infra/util.mjs';
 import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 import { ITEM_ID } from './backlog.mjs';
 import { cacheRoot, ensureCache } from './cache.mjs';
+import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 
 // Skip reasons: note layer (SKIP_REASONS) and rule layer (DRAFT_SKIPS).
 export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure', 'user-ordered'];
@@ -119,12 +120,26 @@ export function recordDecisions(incoming, bank = BANK) {
     const p = validateDecision(d);
     if (p.length) throw new Error(`decision ${d.target}: ${p.join('; ')}`);
   }
-  const existing = readLedger(bank);
-  const merged = mergeDecisions(existing, incoming);
-  if (JSON.stringify(merged) === JSON.stringify(existing)) return 0;
-  const changed = merged.filter((d, i) => JSON.stringify(d) !== JSON.stringify(existing[i])).length;
-  writeLedger(merged, bank);
-  return changed;
+  return withLedgerLock(bank, () => {
+    const existing = readLedger(bank);
+    const merged = mergeDecisions(existing, incoming);
+    if (JSON.stringify(merged) === JSON.stringify(existing)) return 0;
+    const changed = merged.filter((d, i) => JSON.stringify(d) !== JSON.stringify(existing[i])).length;
+    writeLedger(merged, bank);
+    return changed;
+  });
+}
+
+// Read-merge-write runs under one lock per bank, so two curate processes (apply, commit) both keep their decisions; a writer that cannot get the lock in time throws rather than drop its decisions.
+function withLedgerLock(bank, fn) {
+  ensureCache(bank);
+  const dir = join(cacheRoot(bank), 'ledger'), stale = cfg('timeouts.ledger_lock_stale_ms'), until = Date.now() + cfg('timeouts.ledger_lock_wait_ms');
+  while (!takeLock(dir, Date.now(), process.pid, stale)) {
+    if (Date.now() > until) throw new Error(`${LEDGER_REL}: lock held by another writer (${join(dir, 'bg.lock')})`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+  const token = lockToken(dir);
+  try { return fn(); } finally { releaseLock(dir, token); }
 }
 
 // ---- Bounded slices for the curate agents (R4) ----
