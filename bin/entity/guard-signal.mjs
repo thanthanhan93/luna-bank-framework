@@ -13,6 +13,8 @@ export const SIGNAL_KINDS = ['run', 'fire', 'error', 'dispatcher'];
 export const SIGNAL_RESULTS = ['changed', 'unchanged', 'failed'];
 export const DETAIL_MAX = 200;
 export const sidSafe = sid => String(sid ?? '').replace(/\W/g, '');
+// Signal file stem `<date>-<sid8>` (appendSignal writes it, readSignals `file` returns it).
+export const signalStem = stem => ({ date: stem.slice(0, 10), sid: stem.slice(11) });
 export const signalDir = (bank, project) => join(cacheRoot(bank), 'guards', typeof project === 'string' && isProjectName(project) ? project : 'global');
 
 const clip = s => { const c = String(s).slice(0, DETAIL_MAX); return /[\ud800-\udbff]$/.test(c) ? c.slice(0, -1) : c; };
@@ -54,9 +56,10 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   } catch { return false; }
 }
 
-export function readSignals(bank = BANK) {
+// withProject: each record also carries `project`, the folder it came from ('global' for a session without a project); withFile: `file`, the signal file stem `<date>-<sid8>` (one file per session and day).
+export function readSignals(bank = BANK, { withProject = false, withFile = false } = {}) {
   const out = [];
-  const scan = dir => {
+  const scan = (dir, project) => {
     let files; try { files = readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort(); } catch { return; }
     for (const f of files) {
       let text; try { text = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
@@ -64,12 +67,12 @@ export function readSignals(bank = BANK) {
         if (!line) continue;
         try {
           const obj = JSON.parse(line);
-          if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push(obj);
+          if (obj && typeof obj === 'object' && !Array.isArray(obj)) out.push({ ...obj, ...(withProject && { project }), ...(withFile && { file: f.slice(0, -6) }) });
         } catch {}
       }
     }
   };
-  for (const p of dirs(join(cacheRoot(bank), 'guards')).sort()) scan(join(cacheRoot(bank), 'guards', p));
-  for (const p of dirs(join(bank, WORK_DIR)).sort()) scan(join(bank, WORK_DIR, p, 'guards'));
+  for (const p of dirs(join(cacheRoot(bank), 'guards')).sort()) scan(join(cacheRoot(bank), 'guards', p), p);
+  for (const p of dirs(join(bank, WORK_DIR)).sort()) scan(join(bank, WORK_DIR, p, 'guards'), p);
   return out.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
 }

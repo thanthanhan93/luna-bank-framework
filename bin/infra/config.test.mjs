@@ -10,11 +10,13 @@ const FILE = new URL('../../config/defaults.json', import.meta.url);
 const read = () => JSON.parse(readFileSync(FILE, 'utf8'));
 // key -> [env, default]: the proposal key table (lines 85-112), defaults unchanged by this work.
 const KEYS = {
+  'audit.snapshot_days': ['BANK_AUDIT_SNAPSHOT_DAYS', 7],
   'context.warn_tokens': ['BANK_CTX_WARN_TOKENS', 185000],
   'context.turn_nudge_turns': ['BANK_TURN_NUDGE_TURNS', 10],
   'timeouts.git_ms': ['BANK_GIT_TIMEOUT_MS', 2000],
   'timeouts.git_long_ms': ['BANK_GIT_LONG_TIMEOUT_MS', 60000],
   'timeouts.gh_ms': ['BANK_GH_TIMEOUT_MS', 5000],
+  'timeouts.gh_long_ms': ['BANK_GH_LONG_TIMEOUT_MS', 120000],
   'timeouts.opencode_ms': ['BANK_OPENCODE_TIMEOUT_MS', 10000],
   'timeouts.grep_ms': ['BANK_GREP_TIMEOUT_MS', 10000],
   'timeouts.embed_budget_ms': ['BANK_EMBED_BUDGET_MS', 5000],
@@ -61,7 +63,7 @@ const KEYS = {
 const flat = () => Object.entries(read()).flatMap(([g, ks]) => Object.entries(ks).map(([k, v]) => [`${g}.${k}`, v]));
 
 test('defaults.json: groups in order, every key with its env name and unchanged default', () => {
-  assert.deepEqual(Object.keys(read()), ['context', 'timeouts', 'windows', 'paths']);
+  assert.deepEqual(Object.keys(read()), ['audit', 'context', 'timeouts', 'windows', 'paths']);
   assert.deepEqual(Object.fromEntries(flat().map(([k, v]) => [k, [v.env, v.default]])), KEYS);
 });
 

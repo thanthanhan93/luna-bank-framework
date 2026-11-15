@@ -584,3 +584,18 @@ test('backlog: usage line names sync', () => {
   assert.equal(r.status, 2);
   assert.match(r.stderr, /list\|add\|claim\|done\|release\|rename\|drop\|sync/);
 });
+
+test('backlog done: a kind fix item without Cause: or catchable: warns on stderr and still closes; with both it is silent', () => {
+  const bank = tmp(), repo = mkrepo('cw1');
+  put(bank, 'work/cw1/backlog/bad.md', '---\nkind: fix\n---\n# B\nIntent: x done\nTodo:\n');
+  put(bank, 'work/cw1/backlog/good.md', '---\nkind: fix\n---\n# G\nIntent: x done\nCause: bin/a.mjs:3\ncatchable: no\nTodo:\n');
+  put(bank, 'work/cw1/backlog/feat-one.md', '---\nkind: feat\n---\n# F\nIntent: x done\nTodo:\n');
+  const bad = run(bank, repo, 'backlog', 'done', 'bad', '--project', 'cw1');
+  assert.equal(bad.status, 0);
+  assert.match(bad.stderr, /^warn: bad is kind fix and closes without Cause: and catchable: yes\|no$/m);
+  assert.equal(existsSync(join(bank, 'work/cw1/backlog/bad.md')), false);
+  for (const id of ['good', 'feat-one']) {
+    const r = run(bank, repo, 'backlog', 'done', id, '--project', 'cw1');
+    assert.equal(r.status, 0); assert.doesNotMatch(r.stderr, /warn:/, id);
+  }
+});
