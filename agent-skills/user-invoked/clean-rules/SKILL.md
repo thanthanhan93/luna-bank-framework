@@ -5,6 +5,7 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 ## Sweep
 
 - Read every rule and learned-skill file in the scope the user names; tag each finding with `file:line`: duplicate (same trigger and outcome), conflict (contradiction or wrong witness), compress (over-long body, prunable `source:`, `summary:` over 80 chars).
+- Tag a readability finding: a long rule whose bullets mix phases or scatter one ordered output; recommend regrouping under headings by phase, with the output steps numbered in order, keeping every instruction.
 - Tag a placement finding too: a rule the Rules conditions in `protocol/protocol.md` no longer admit, or a learned skill those conditions route to a rule instead; recommend demote or promote with the deciding branch.
 - Tag a turn-into-a-check finding: a rule whose condition a mechanical check can decide (a guard per `protocol/guard.md`, a `bank check` lint, a test); name the check that replaces it, and recommend replacing the rule only after that check exists.
 - Apply the File boundaries tests in `protocol/rule-skill.md` to every suspected duplicate: the same entity with a different trigger or outcome is not a duplicate.
