@@ -7,12 +7,12 @@ when: Any change to this repository's files run through poteto-mode, and any pau
 The memory bank owns work state in this repository: backlog items, item worktrees, session logs and handoff notes (the bank protocol injected at session start).
 These changes keep a pstack run on those owners.
 The owner's rules and `CLAUDE.md` still take precedence over pstack text.
+Before the final reply of every run, write or update the session log per the bank protocol's Log section, whether or not a PR opened.
 
 - **After** "Give every file-writing delegate its own worktree" add: here that worktree is always an exclusive branch you create at `.worktrees/<branch>` (`git worktree add .worktrees/<branch> -b <branch> <base>`), named in the brief, and the spawn sets no `isolation`; the harness puts isolation copies under `.claude/worktrees/`, which the owner's rules forbid
 - **Replace** "Work from a git worktree off main." with: Work from the item worktree at `.worktrees/<branch>`, branched from `origin/main` after `git fetch`; when the run will not see its PR merged, add and claim a backlog item from inside it, per the bank protocol's Backlog item section.
 - **Replace** "Commit liberally. Rebase into small, ordered commits before opening PRs." with: Commit liberally. Before opening a PR, `git fetch` and merge `origin/main` into the branch; never rebase a pushed branch.
 - **Before** "The PR body is a one-minute briefing" add: Write the PR body with the `pr` skill; it owns this repository's template and its test-claim lines.
-- **After** "Post the URL and keep building." add: Then write or update the session log, per the bank protocol's Log section.
 - **Before** "Land bottom-up, one PR at a time." add: Ask the owner before each merge to `main`, one PR per approval; an approval covers that PR only.
 - **In** "On GitHub, use `gh pr merge <pr> --repo <owner/repo> --squash --match-head-commit <verified-head>`" use `--merge` instead of `--squash`: this repository keeps merge commits. Move a stacked child onto trunk by merging its new base into it, never by rebase and force-push.
 - **After** "Land bottom-up, one PR at a time." add: After each merge, remove the PR's worktree with `git worktree remove`, and run `bank setup` when the PR changed `agents/`.
