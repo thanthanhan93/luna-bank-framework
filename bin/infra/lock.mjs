@@ -1,4 +1,4 @@
-// Global background-curate lock: one atomic mkdir dir across projects. Leaf module (node: builtins only).
+// Atomic mkdir lock: the global background-curate lock, the decision-ledger lock and the log-sweep lock. Leaf module (node: builtins only).
 import { mkdirSync, writeFileSync, readFileSync, statSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
