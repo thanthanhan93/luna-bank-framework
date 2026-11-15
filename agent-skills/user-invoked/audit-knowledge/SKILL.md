@@ -9,24 +9,22 @@ Tell the owner whether knowledge notes are worth keeping (write side) and whethe
 ## Windows
 
 - Answer every question for two adjacent time windows of equal length (by note `created:` date for write questions, by session date for read questions) and report the change between them: a figure without its previous window is not a finding.
-- Take the previous audit's figures as the earlier window when its method matches; cite it by path:
-  - `work/luna-bank-framework/docs/2026-11-15-knowledge-write-read-audit/2026-11-15-knowledge-write-read-audit-report.md` (all notes graded, search relevance on real queries).
-  - `work/luna-bank-framework/docs/2026-11-14-system-audit/2026-11-14-system-audit-bank-usage-report.md` and `2026-11-14-system-audit-bank-effect-report.md` (usage and effect).
+- Take the previous audit's figures as the earlier window only when its method matches (same grader prompt, same metric script); otherwise measure both windows now.
 
 ## Write questions
 
 1. **Knowledge test.** Does each live note pass the knowledge test in `protocol/knowledge.md`?
-   Data: live notes are `knowledge/<scope>/*.md` without `invalid_at:` in frontmatter; an LLM grader reads each note against the test text.
+   Data: live notes are knowledge notes without `invalid_at:`; an LLM grader reads each note against the test text.
 2. **Still true.** Is each note's fact still true today?
    Data: re-check the note's `source:` (open the file at the cited path, rerun the command, open the URL); unverifiable is its own bucket, not true.
-3. **Duplicate.** Does a note repeat another note, a rule (`rules/`) or a skill (`skills/`, repo `agent-skills/`)?
-   Data: `bank search` with the note's summary terms, plus `rg` over `rules/` and `skills/`.
+3. **Duplicate.** Does a note repeat another note, a rule, a learned skill or a framework skill?
+   Data: `bank search` with the note's summary terms, plus `rg` over rules and learned skills.
 4. **Summary.** Does the `summary:` line let an agent pick the note from the INDEX or a search hit?
    Data: the INDEX the session shows (`bank context index` run from the project's checkout) and the summary line alone, judged against the note body.
 5. **Scope and home.** Is the note in the right scope, and is a note its right home per Where behaviour facts live in `protocol/knowledge.md`?
-   Data: the project overview's `## Docs` line says whether the repo takes docs; a repo without docs keeps its facts as notes.
+   Data: the project overview note's `## Docs` says whether the repo takes docs; a repo without docs keeps its facts as notes.
 6. **Leak.** Why did failing notes get in, and does the write path still let them in?
-   Data: fail rate by `created:` date; `git log` of `protocol/knowledge.md` and `agent-skills/user-invoked/curate/agents/curate-writer.md` for when a clause landed; curate-written notes cite a curate run in the bank's git log, the rest came from a session; curate skips and their reasons are in `curate/decisions.jsonl`.
+   Data: fail rate by `created:` date; `git log` of `protocol/knowledge.md` and the curate writer prompt for when a clause landed; curate-written notes cite a curate run in the bank's git log, the rest came from a session; curate skips and their reasons are in the curate decision ledger.
 
 ## Read questions
 
@@ -39,7 +37,7 @@ Tell the owner whether knowledge notes are worth keeping (write side) and whethe
 10. **Miss side.** For each miss, is the cause on the write side (no note, a bad summary, an invalidated or wrong note) or the search side (the note exists and is good but ranks low)?
     Data: the misses of question 7 and 9, each judged against the gold note.
 11. **Reads.** Which notes are read, and how often?
-    Data: Read tool calls on `knowledge/` paths in transcript JSONL (`~/.claude/projects/*/*.jsonl`, main sessions and subagents counted apart), and the bank items used section of stubs where it exists.
+    Data: Read tool calls on knowledge note paths in transcripts (main sessions and subagents counted apart), and the bank items used section of stubs where it exists.
 12. **Help.** Does a note help when read?
     Data: the note plus the transcript slice right after its Read, graded used, ignored, misled or irrelevant.
 
