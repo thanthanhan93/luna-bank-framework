@@ -50,7 +50,7 @@ Owner: `bin/entity/run-state.mjs`, `bin/infra/lock.mjs`.
 Agent prompts: `agent-skills/user-invoked/curate/agents/curate-{extractor,writer,drafter}.md`.
 The task prompt carries run data lines plus the role's protocol and glossary slice from `bank context agent <role>` (`bin/feature/curate/role-prompt.mjs:6-20`).
 
-**Role call** (`runRole`, `bin/feature/curate/runner.mjs:109-162`): one `claude -p --bare` process on 9router; Bash disallowed; Read limited to the bank (plus framework skills for the drafter); Edit and Write limited to the run dir (`runner.mjs:42-51`); budget $5 and a timeout per role (`config/defaults.json` `curate_extractor_ms` 600 s, `curate_writer_ms` and `curate_drafter_ms` 900 s).
+**Role call** (`runRole`, `bin/feature/curate/runner.mjs:109-162`): one `claude -p --bare` process on 9router; Bash disallowed; Read limited to the bank (plus framework skills for the drafter); Edit and Write limited to the run dir (`runner.mjs:42-51`); budget $5 and a timeout per role (`config/defaults.json` `curate_extractor_ms` 600 s, `curate_writer_ms` 900 s, `curate_drafter_ms` 1500 s: a drafter reading many logs measured 815 s of sequential Reads); `API_TIMEOUT_MS` is set from `curate_api_timeout_ms` (180 s) so one request the router never answers is re-sent after 3 min, not after the CLI's 10 min default; `CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS` is set from `curate_stream_idle_ms` (120 s) so a stream that goes silent after its headers is aborted and re-sent after 2 min (probe: silent stream re-sent at the set interval).
 
 | Case | Check owner | What happens | State left and resume | Citation |
 |---|---|---|---|---|
@@ -273,7 +273,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 - **Run by**: driver `verifyStep`: `bank curate repair --run <id>`, then `bank curate verify --run <id> --json` (`driver.mjs:155-197`).
 - **Input**: manifest, staged notes, `drafts.json`, staged drafts, `claims-fact-grepped.json` (else `claims-fact.json`), `claims-lesson.json`, `started`.
 - **Accepts**:
-  - Repair (always exit 0, one `repaired:` line per fix): deletes staged notes no manifest entry names or whose entry is a skip; adds `created: <today>` to a written staged note without one; does nothing when the manifest is absent or not an array (`curate/repair.mjs:37-74`).
+  - Repair (always exit 0, one `repaired:` line per fix): deletes staged notes no manifest entry names or whose entry is a skip; adds `created: <today>` to a written staged note without one; merges repeated `drafts.json` targets into one entry (claims union, first non-skip entry wins; `verify`'s `duplicate draft target` stays as the backstop); keeps a claim id listed twice inside one writer manifest entry once (an id shared by two entries stays for `verify`); does nothing when the manifest is absent or not an array (`curate/repair.mjs:37-74`).
   - Verify with no error: writes `summary.txt` (manifest summary lines plus warnings), prints `verified <n> reports`, exit 0; `--json` last line `{writer: [], drafter: [], warnings}` (`verify.mjs:331-346`); runs no git command.
   - Warnings, written to `summary.txt`, not failures: a summary over 80 chars; a false receipt (`new|updated` note missing or older than `started`; a skip entry's note changed during the run); a draft without its staged file; a skill edit keeping fewer than half of the existing non-empty lines (`warn: skill edit <target> removes <n> of <m> lines`).
 - **Rejects and failures** (verify prints each error, `verify failed`, exit 1; errors are kept per role):

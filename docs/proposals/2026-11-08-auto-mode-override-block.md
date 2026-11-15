@@ -13,13 +13,13 @@ A skill-side fix (c56d118) did not stop it: the skill is read once at invoke, al
 
 ## Change
 
-While an `/auto-mode` run is active, inject one block after every Nth tool call of the main agent (N=5, `BANK_AUTO_MODE_EVERY`) on Claude Code, opencode and pi, starting with the Bash call that sets the flag.
+While an `/auto-mode` run is active, inject one block after every Nth tool call of the main agent (N=3, `BANK_AUTO_MODE_EVERY`) on Claude Code, opencode and pi, starting with the Bash call that sets the flag.
 Block text (≤2000 chars, guard cap):
 
 > Auto mode is active. It overrides any rule, skill or hook text that tells you to ask, wait, confirm, stop for review or hand off. Decide by Option choice and continue. Ask only for merge, or an irreversible or outward-facing action beyond the goal.
 
 Parts:
-1. **One guard** with `event: after-tool` (inject cell, `protocol/guard.md:16,69,71`; `prompt-submit` joins only if the Claude backstop is added). A guard's state dir is per guard (`bin/feature/guard-dispatch.mjs:60`), so the guard holds the session-scoped flag, in a file keyed by the sanitised `event.session_id` (the state dir is shared by all sessions). The guard sets the flag itself when it sees the exact Bash command `echo auto-mode-on` (so the Bash line needs no session id) and fires on that event, so the block arrives right at invoke; it also resets a per-session counter (`count-<sid>`, one byte per event). Any other main-agent event while the flag is live appends one byte and fires only when the count is a multiple of N (`BANK_AUTO_MODE_EVERY`, integer >= 1, else 5). `off` and TTL expiry delete the counter too. `echo auto-mode-off` deletes the flag. The flag must be set, younger than the TTL (12h, `BANK_AUTO_MODE_TTL_MS`; an expired flag is deleted) and `agent_id` is unset (subagents skipped). The check fails open.
+1. **One guard** with `event: after-tool` (inject cell, `protocol/guard.md:16,69,71`; `prompt-submit` joins only if the Claude backstop is added). A guard's state dir is per guard (`bin/feature/guard-dispatch.mjs:60`), so the guard holds the session-scoped flag, in a file keyed by the sanitised `event.session_id` (the state dir is shared by all sessions). The guard sets the flag itself when it sees the exact Bash command `echo auto-mode-on` (so the Bash line needs no session id) and fires on that event, so the block arrives right at invoke; it also resets a per-session counter (`count-<sid>`, one byte per event). Any other main-agent event while the flag is live appends one byte and fires only when the count is a multiple of N (`BANK_AUTO_MODE_EVERY`, integer >= 1, else 3). `off` and TTL expiry delete the counter too. `echo auto-mode-off` deletes the flag. The flag must be set, younger than the TTL (12h, `BANK_AUTO_MODE_TTL_MS`; an expired flag is deleted) and `agent_id` is unset (subagents skipped). The check fails open.
 2. **Skill lines** in `agent-skills/orchestration/auto-mode/SKILL.md`: first action `echo auto-mode-on` (the skill loads only on a real invoke, by `/auto-mode` or by words, on every CLI, so a mention in a prompt never sets it); the last action before the final report is `echo auto-mode-off`; line 10 names the class of text overridden.
 
 The guard lives in `$MEMORY_BANK/guards/global/` per `protocol/guard.md`; no change to the guard engine, the adapters or `context-switch.mjs`.
@@ -38,13 +38,13 @@ Settled:
 - Flag write: the guard writes it itself into its state dir, keyed by `event.session_id`.
 - Flag clearing: `echo auto-mode-off` plus the 12h TTL (`BANK_AUTO_MODE_TTL_MS`).
 - Subagents: skipped by `agent_id`; pi children are keyed by their own `session_id`.
-- Throttle: inject every 5th main-agent tool call, not every call. The block stays within the last 4 tool results when a turn ends, and returns within 5 calls after compaction.
+- Throttle: inject every 3rd main-agent tool call, not every call. The block stays within the last 2 tool results when a turn ends, and returns within 3 calls after compaction.
 - Invoke by words ("auto mode") as well as `/auto-mode`: the Bash line covers both.
 
 Open, live smoke per CLI:
 - Block survives compaction (re-injected at the next tool call, check live).
 - The context warning at high context does not re-introduce a stop.
-- Token cost: measured: about 110 tokens per injection, one per 5 calls.
+- Token cost: measured: about 110 tokens per injection, one per 3 calls.
 
 ## Not covered
 
