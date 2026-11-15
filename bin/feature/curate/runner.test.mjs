@@ -98,6 +98,12 @@ test('runnerEnv: API_TIMEOUT_MS bounds one unanswered request; BANK_CURATE_API_T
   assert.equal(runnerEnv({ PATH: 'p', BANK_CURATE_API_TIMEOUT_MS: '60000' }).API_TIMEOUT_MS, '60000');
 });
 
+test('runnerEnv: CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS bounds a silent stream; BANK_CURATE_STREAM_IDLE_MS overrides', () => {
+  assert.equal(runnerEnv({ PATH: 'p' }).CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS, '120000');
+  assert.equal(runnerEnv({ PATH: 'p', CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS: '5' }).CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS, '120000');
+  assert.equal(runnerEnv({ PATH: 'p', BANK_CURATE_STREAM_IDLE_MS: '30000' }).CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS, '30000');
+});
+
 test('runnerEnv: 9router sets the claude-9r model mapping, inherited values win, empty falls back', () => {
   const e = runnerEnv({ NINEROUTER_URL: 'http://r', PATH: 'p' });
   assert.equal(e.ANTHROPIC_DEFAULT_HAIKU_MODEL, 'role-fast');

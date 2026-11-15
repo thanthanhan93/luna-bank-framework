@@ -35,6 +35,7 @@ const KEYS = {
   'timeouts.curate_writer_ms': ['BANK_CURATE_WRITER_TIMEOUT_MS', 900000],
   'timeouts.curate_drafter_ms': ['BANK_CURATE_DRAFTER_TIMEOUT_MS', 900000],
   'timeouts.curate_api_timeout_ms': ['BANK_CURATE_API_TIMEOUT_MS', 180000],
+  'timeouts.curate_stream_idle_ms': ['BANK_CURATE_STREAM_IDLE_MS', 120000],
   'timeouts.curate_cli_ms': ['BANK_CURATE_CLI_TIMEOUT_MS', 300000],
   'windows.slice_days': ['BANK_SLICE_DAYS', 90],
   'windows.log_fresh_ms': ['BANK_LOG_FRESH_MS', 3600000],
