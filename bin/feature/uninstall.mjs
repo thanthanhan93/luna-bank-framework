@@ -1,4 +1,4 @@
-// `bank uninstall [--dry]`: reverse of `bank setup`.
+// `bank uninstall [--dry]`: reverse of `bank setup`. `uninstall()` returns the exit code.
 // Removes symlinks into the framework root, rules/bank, and config links.
 // Runs plugin uninstall and marketplace remove.
 // Never touches bank data, repo files, or foreign symlinks.
@@ -42,32 +42,22 @@ function removeLink(path, expectedRoot, owned = false) {
   }
 }
 
-// 1. CLI link
-removeLink(join(HOME, '.local', 'bin', 'bank'), ROOT);
-
-// 2. Config links
-removeLink(join(CFG, 'framework'), ROOT);
-// bank link can resolve to BANK
-const bankTarget = existsSync(BANK) ? realpathSync(BANK) : resolve(BANK);
-removeLink(join(CFG, 'bank'), bankTarget);
-
-// 3. Claude skills and agents pointing into ROOT
-// Skills: scan ~/.claude/skills and skillsHome() (the same dir unless CLAUDE_CONFIG_DIR is set); remove links into ROOT and bank-owned skill links (isOurs, dangling included).
-for (const skillsDir of new Set([skillsHome({}, HOME), skillsHome()])) {
-  if (!existsSync(skillsDir)) continue;
-  for (const f of readdirSync(skillsDir)) { const p = join(skillsDir, f); removeLink(p, ROOT, isOurs(p)); }
-}
-const agentsDir = join(HOME, '.claude', 'agents');
-if (existsSync(agentsDir)) {
-  for (const f of readdirSync(agentsDir)) removeLink(join(agentsDir, f), ROOT);
+function removeClaudeLinks(bankTarget) {
+  // Skills: scan ~/.claude/skills and skillsHome() (the same dir unless CLAUDE_CONFIG_DIR is set); remove links into ROOT and bank-owned skill links (isOurs, dangling included).
+  for (const skillsDir of new Set([skillsHome({}, HOME), skillsHome()])) {
+    if (!existsSync(skillsDir)) continue;
+    for (const f of readdirSync(skillsDir)) { const p = join(skillsDir, f); removeLink(p, ROOT, isOurs(p)); }
+  }
+  const agentsDir = join(HOME, '.claude', 'agents');
+  if (existsSync(agentsDir)) {
+    for (const f of readdirSync(agentsDir)) removeLink(join(agentsDir, f), ROOT);
+  }
+  removeLink(join(HOME, '.claude', 'rules', 'bank'), bankTarget);
 }
 
-// 4. Claude rules/bank pointing into bankTarget
-removeLink(join(HOME, '.claude', 'rules', 'bank'), bankTarget);
-
-// 5. Opencode links pointing into ROOT
-const oc = join(HOME, '.config', 'opencode');
-if (existsSync(oc)) {
+function removeOpencodeLinks() {
+  const oc = join(HOME, '.config', 'opencode');
+  if (!existsSync(oc)) return;
   removeLink(join(oc, 'plugins', 'memory-bank.js'), ROOT);
   const ocAgents = join(oc, 'agents');
   if (existsSync(ocAgents)) {
@@ -79,25 +69,24 @@ if (existsSync(oc)) {
   }
 }
 
-// 6. Pi extension link (setup links it when ~/.pi exists, ADR 0038) pointing into ROOT
-removeLink(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), ROOT);
-
-// 7. Clean up ~/.config/luna-bank if empty
-if (!DRY && existsSync(CFG)) {
+function removeEmptyConfigDir() {
+  if (DRY || !existsSync(CFG)) return;
   try {
     if (readdirSync(CFG).length === 0) rmdirSync(CFG);
   } catch {}
 }
 
-// 7. Claude plugin removal: only what is installed
-let pluginFail = 0;
-const claude = (...a) => spawnSync('claude', a, { encoding: 'utf8' });
-const list = claude('plugin', 'list');
-if (list.error) {
-  console.log('claude not found; run:');
-  console.log('  claude plugin uninstall luna-bank@luna-bank');
-  console.log('  claude plugin marketplace remove luna-bank');
-} else {
+// Claude plugin removal: only what is installed. Returns the number of failed commands.
+function removePlugin() {
+  let pluginFail = 0;
+  const claude = (...a) => spawnSync('claude', a, { encoding: 'utf8' });
+  const list = claude('plugin', 'list');
+  if (list.error) {
+    console.log('claude not found; run:');
+    console.log('  claude plugin uninstall luna-bank@luna-bank');
+    console.log('  claude plugin marketplace remove luna-bank');
+    return pluginFail;
+  }
   const mkts = claude('plugin', 'marketplace', 'list');
   const pCmds = [];
   if (/luna-bank@luna-bank/.test(list.stdout || '')) pCmds.push(['plugin', 'uninstall', 'luna-bank@luna-bank']);
@@ -107,6 +96,17 @@ if (list.error) {
     const r = spawnSync('claude', c, { stdio: 'inherit' });
     if (r.status) { console.error(`bank uninstall: claude ${c.join(' ')} failed`); pluginFail++; }
   }
+  return pluginFail;
 }
 
-process.exit(pluginFail ? 1 : 0);
+export function uninstall() {
+  removeLink(join(HOME, '.local', 'bin', 'bank'), ROOT);
+  removeLink(join(CFG, 'framework'), ROOT);
+  const bankTarget = existsSync(BANK) ? realpathSync(BANK) : resolve(BANK); // the bank link can resolve to BANK
+  removeLink(join(CFG, 'bank'), bankTarget);
+  removeClaudeLinks(bankTarget);
+  removeOpencodeLinks();
+  removeLink(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), ROOT); // setup links it when ~/.pi exists, ADR 0038
+  removeEmptyConfigDir();
+  return removePlugin() ? 1 : 0;
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, mkput, run, mkrepo } from '../testkit.mjs';
+import { SCRIPT, tmp, mkput, run, mkrepo, spawnBank } from '../testkit.mjs';
 import { stubName, stubSection } from '../entity/stub.mjs';
 import { jl, uMsg, tUse, stubIn } from '../testkit.mjs';
 
@@ -15,7 +15,7 @@ test('log-stub: Bash log dir spelled ~, $HOME, $VAR; only this project, writes o
   const say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
   const stubbed = cmd => {
     writeFileSync(tr, say + JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id: 'u', name: 'Bash', input: { command: cmd } }] } }) + '\n');
-    spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: repo, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+    spawnBank(['log-stub'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: repo, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }) });
     const r = existsSync(dir) && readdirSync(dir).length > 0; rmSync(dir, { recursive: true, force: true }); return r;
   };
   for (const c of [`cat > ${dir}/2026-10-18-1200-x.md`, 'cat > ~/bank/work/p10/log/2026-10-18-1200-x.md', 'cat > $HOME/bank/work/p10/log/x.md', 'cat > ${MEMORY_BANK}/work/p10/log/x.md',
@@ -27,7 +27,7 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stub kept 
   const bank = tmp(), repo = mkrepo('p10'), dir = join(bank, 'work/p10/log'), elsewhere = tmp();
   const tr = join(tmp(), 't.jsonl'), say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
   writeFileSync(tr, say);
-  const stub = (h, input = JSON.stringify(h), env = {}) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: elsewhere, input, encoding: 'utf8' });
+  const stub = (h, input = JSON.stringify(h), env = {}) => spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: elsewhere, input });
   const ls = () => existsSync(dir) ? readdirSync(dir) : [], isStubF = f => /-stub-/.test(f);
   const stubOf = id8 => readFileSync(join(dir, ls().find(f => f.endsWith(`-stub-${id8}.md`))), 'utf8');
   const h = { session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: 'PreCompact' };
@@ -147,7 +147,7 @@ test('log-stub: frontmatter log and subagent-written log never make a false no-l
   const bank = tmp(), repo = mkrepo('p10f'), dir = join(bank, 'work/p10f/log'), elsewhere = tmp();
   const say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
   const use = (name, input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
-  const stub = (h, input = JSON.stringify(h)) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input, encoding: 'utf8' });
+  const stub = (h, input = JSON.stringify(h)) => spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input });
   const stubs = () => (existsSync(dir) ? readdirSync(dir) : []).filter(f => /-stub-/.test(f));
   const mkSess = stem => { const d = tmp(); return { tr: join(d, `${stem}.jsonl`), putSub: (f, s) => put(d, `${stem}/subagents/${f}`, s) }; }; // Claude Code subagent transcripts: <stem>/subagents/agent-*.jsonl
 
@@ -309,7 +309,7 @@ test('stub name is anchored: a real log with "-stub-" in its slug is a log, not 
 test('log-stub: started: and filename come from the first record timestamp', () => {
   const bank = tmp(), repo = mkrepo('p8'), dir = join(bank, 'work/p8/log'), elsewhere = tmp(), tr = join(tmp(), 't.jsonl');
   const line = (ts, text) => JSON.stringify({ type: 'user', timestamp: ts, message: { content: text } }) + '\n';
-  const go = (sid, hook = 'PreCompact') => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: sid, transcript_path: tr, cwd: repo, hook_event_name: hook }), encoding: 'utf8' });
+  const go = (sid, hook = 'PreCompact') => spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: sid, transcript_path: tr, cwd: repo, hook_event_name: hook }) });
   const ls = () => readdirSync(dir);
   writeFileSync(tr, line('2026-01-02T03:04:05Z', 'first') + line('2026-01-02T04:00:00Z', 'second'));
   go('abcdef12-3456');
@@ -328,7 +328,7 @@ test('log-stub: started: and filename come from the first record timestamp', () 
 test('log-stub: closed is the last record ts, not the run time; a later SessionEnd restamps it', () => {
   const bank = tmp(), repo = mkrepo('p9'), dir = join(bank, 'work/p9/log'), elsewhere = tmp(), tr = join(tmp(), 't.jsonl');
   const line = (ts, text) => JSON.stringify({ type: 'user', timestamp: ts, message: { content: text } }) + '\n';
-  const go = hook => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: hook }), encoding: 'utf8' });
+  const go = hook => spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: hook }) });
   const text = () => readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
   writeFileSync(tr, line('2026-01-01T00:00:00Z', 'first') + line('2026-01-01T00:10:00Z', 'second'));
   go('SessionEnd');
@@ -342,7 +342,7 @@ test('log-stub: closed is the last record ts, not the run time; a later SessionE
 const deadRun = (bank, spawnCwd, h, lines) => {
   const tr = join(tmp(), 't.jsonl');
   writeFileSync(tr, lines.map(o => JSON.stringify(o)).join('\n') + '\n');
-  return spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: spawnCwd, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, hook_event_name: 'SessionEnd', ...h }), encoding: 'utf8' });
+  return spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: spawnCwd, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, hook_event_name: 'SessionEnd', ...h }) });
 };
 const turn = (extra = {}) => [{ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi there' }, ...extra }];
 
@@ -376,7 +376,7 @@ test('log-stub: dead cwd with gitBranch HEAD gives branch ?', () => {
 test('log-stub: a stub is rewritten on every run, closed: reopens when the transcript is newer', () => {
   const bank = tmp(), repo = mkrepo('p11'), dir = join(bank, 'work/p11/log'), elsewhere = tmp(), tr = join(tmp(), 't.jsonl');
   const line = (ts, text) => JSON.stringify({ type: 'user', timestamp: ts, message: { content: text } }) + '\n';
-  const go = hook => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: hook }), encoding: 'utf8' });
+  const go = hook => spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: hook }) });
   const text = () => readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
   const t1 = line('2026-01-01T00:00:00Z', 'first'), t2 = line('2026-01-01T00:10:00Z', 'second'), t3 = line('2026-01-01T00:20:00Z', 'third');
   writeFileSync(tr, t1); go('PreCompact');
@@ -399,7 +399,7 @@ test('log-stub: files modified (t<k> L<n>, sub tagged) and files read in the stu
   writeFileSync(tr, [user('fix the parser', 0), use('Read', { file_path: '/repo/src/b.ts' }, 'r1'), use('Write', { file_path: '/repo/src/a.ts', content: 'x' }, 'w1'), user('and the lexer', 1),
     use('Edit', { file_path: '/repo/src/c.ts' }, 'w2'), use('Read', { file_path: '/repo/src/b.ts' }, 'r2'), use('Read', { file_path: '/repo/PGPASSWORD=hunter2hunter2.txt' }, 'r3')].join('\n') + '\n');
   put(d, `${stem}/subagents/agent-aaaa11112222.jsonl`, [user('sub task', 0), use('Write', { file_path: '/repo/src/s.ts', content: 'y' }, 's1')].join('\n') + '\n');
-  const r = spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: stem, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+  const r = spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: stem, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }) });
   assert.equal(r.status, 0);
   const s = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
   assert.match(s, /files modified:\n- \/repo\/src\/a\.ts t1 L3\n- \/repo\/src\/c\.ts t2 L5\n- \/repo\/src\/s\.ts \(sub\)\nfiles read:\n- \/repo\/src\/b\.ts\n- \/repo\/\[redacted\]\n/);
@@ -408,7 +408,7 @@ test('log-stub: files modified (t<k> L<n>, sub tagged) and files read in the stu
   assert.doesNotMatch(s, /signals:/);
   // a session with no Write/Edit/Read has no files sections
   const tr2 = join(tmp(), 't2.jsonl'); writeFileSync(tr2, user('hi', 0) + '\n');
-  spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: '77777777-bbbb', transcript_path: tr2, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+  spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: '77777777-bbbb', transcript_path: tr2, cwd: repo, hook_event_name: 'SessionEnd' }) });
   assert.doesNotMatch(readFileSync(join(dir, readdirSync(dir).find(f => f.endsWith('-stub-77777777.md'))), 'utf8'), /files (modified|read):/);
 });
 
@@ -420,7 +420,7 @@ function filesModifiedFor(records) { // records: [{ sub?, cwd?, command?, name?,
   records.forEach((r, i) => (r.sub ? sub : main).push(JSON.stringify({ type: 'assistant', timestamp: ts(1), ...(r.cwd ? { cwd: r.cwd } : {}), message: { content: [{ type: 'tool_use', id: `t${i}`, name: r.name ?? 'Bash', input: r.input ?? { command: r.command } }] } })));
   writeFileSync(tr, main.join('\n') + '\n');
   if (sub.length) put(d, `${stem}/subagents/agent-aaaa11112222.jsonl`, [JSON.stringify({ type: 'user', timestamp: ts(0), message: { content: [{ type: 'text', text: 'sub task' }] } }), ...sub].join('\n') + '\n');
-  const r = spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input: JSON.stringify({ session_id: stem, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
+  const r = spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input: JSON.stringify({ session_id: stem, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }) });
   assert.equal(r.status, 0);
   const s = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8'), m = s.match(/files modified:\n((?:- .*\n)*)/);
   assert.doesNotMatch(s, /git add|git commit/, 'command text is never stored');
@@ -519,7 +519,7 @@ test('log-stub: sweep and pi sweep events close like SessionEnd; PreCompact does
     rec({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'go' } }) +
     rec({ type: 'assistant', timestamp: '2026-01-01T00:05:00Z', message: { content: [{ type: 'tool_use', id: 'w', name: 'Write', input: { file_path: logf, content: 'x' } }] } }) +
     rec({ type: 'user', timestamp: '2026-01-01T00:10:00Z', message: { content: [{ type: 'tool_result', tool_use_id: 'w', is_error: true, content: 'boom failure' }] } }));
-  const go = hook => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: hook }), encoding: 'utf8' });
+  const go = hook => spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: 'abcdef12-3456', transcript_path: tr, cwd: repo, hook_event_name: hook }) });
   const stubText = () => readFileSync(join(dir, readdirSync(dir).find(f => /-stub-/.test(f))), 'utf8');
   go('PreCompact');
   assert.doesNotMatch(stubText(), /^closed:/m); assert.doesNotMatch(readFileSync(logf, 'utf8'), /closed:/);

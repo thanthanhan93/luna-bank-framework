@@ -1,5 +1,5 @@
 // `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, git hooks). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
-// Lazy-imported by bank.mjs (hook startup cost).
+// Lazy-imported by bin/cmd/setup.mjs (hook startup cost). `setup()` returns the exit code.
 import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -118,79 +118,98 @@ function link(path, target, isDir = false) {
   say('created', path, target);
 }
 
-// 1 bank skeleton
-section('Core & Bank');
-if (existsSync(BANK)) say('ok', BANK);
-else if (DRY) say('would create', BANK);
-else {
-  for (const d of [...LAYERS.map(l => join(l.dir, 'global')), WORK_DIR, DOCS_DIR]) mkdirSync(join(BANK, d), { recursive: true });
-  spawnSync('git', ['init', '-q', BANK], { stdio: 'ignore' });
-  say('created', BANK);
+function bankSkeleton() {
+  section('Core & Bank');
+  if (existsSync(BANK)) say('ok', BANK);
+  else if (DRY) say('would create', BANK);
+  else {
+    for (const d of [...LAYERS.map(l => join(l.dir, 'global')), WORK_DIR, DOCS_DIR]) mkdirSync(join(BANK, d), { recursive: true });
+    spawnSync('git', ['init', '-q', BANK], { stdio: 'ignore' });
+    say('created', BANK);
+  }
 }
-// 2 config links; 3 CLI
-link(join(CFG, 'framework'), ROOT, true);
-if (existsSync(BANK)) link(join(CFG, 'bank'), realpathSync(BANK), true);
-else say('would create', join(CFG, 'bank'), BANK);
-link(join(HOME, '.local', 'bin', 'bank'), join(ROOT, 'bin', 'bank.mjs'));
-const lb = join(HOME, '.local', 'bin');
-if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').includes(lb)) console.log('add to your shell profile: export PATH="$HOME/.local/bin:$PATH"');
-// 4 skills, curate agents; 5 rules
-section('Claude Code');
-const skills = new Map();
-for (const [n, d] of frameworkSkills()) {
-  if (skills.has(n)) { conflicts++; say('conflict', n, `${shortPath(skills.get(n))} and ${shortPath(d)}: two framework skills share a name`); } else skills.set(n, d);
+
+function configAndCliLinks() {
+  link(join(CFG, 'framework'), ROOT, true);
+  if (existsSync(BANK)) link(join(CFG, 'bank'), realpathSync(BANK), true);
+  else say('would create', join(CFG, 'bank'), BANK);
+  link(join(HOME, '.local', 'bin', 'bank'), join(ROOT, 'bin', 'bank.mjs'));
+  const lb = join(HOME, '.local', 'bin');
+  if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').includes(lb)) console.log('add to your shell profile: export PATH="$HOME/.local/bin:$PATH"');
 }
-if (conflicts) process.exit(1);
-for (const [n, d] of skills) link(join(skillsHome(), n), d, true);
-const agentDirs = [skills.get('curate')].filter(Boolean).map(d => join(d, 'agents')).filter(d => existsSync(d));
-const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => [d, f]));
-for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));
-link(join(HOME, '.claude', 'rules', 'bank'), rulesDir('global'), true);
-// 6 plugin
-const cmds = [['plugin', 'marketplace', 'add', ROOT], ['plugin', 'install', 'luna-bank@luna-bank']];
-const updates = [['plugin', 'marketplace', 'update', 'luna-bank'], ['plugin', 'update', 'luna-bank@luna-bank']];
-const runClaude = (list, ok) => { for (const c of list) {
-  if (DRY) { say('would run', `claude ${c.join(' ')}`); continue; }
-  const r = spawnSync('claude', c, { stdio: 'inherit' });
-  if (r.status) { console.log(`bank setup: claude ${c.join(' ')} failed`); conflicts++; }
-  else if (ok) say(ok, `claude ${c.join(' ')}`);
-} };
-const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
-if (list.error) { console.log('claude not found; run:'); for (const c of cmds) console.log(`  claude ${c.join(' ')}`); }
-else if (/luna-bank/.test(list.stdout || '')) { say('ok', 'plugin luna-bank'); runClaude(updates, 'updated'); }
-else runClaude(cmds);
-// 7 opencode
-const oc = join(HOME, '.config', 'opencode');
-if (existsSync(oc)) {
+
+// Claude Code links; null when two framework skills share a name (conflict, nothing linked).
+function claudeLinks() {
+  section('Claude Code');
+  const skills = new Map();
+  for (const [n, d] of frameworkSkills()) {
+    if (skills.has(n)) { conflicts++; say('conflict', n, `${shortPath(skills.get(n))} and ${shortPath(d)}: two framework skills share a name`); } else skills.set(n, d);
+  }
+  if (conflicts) return null;
+  for (const [n, d] of skills) link(join(skillsHome(), n), d, true);
+  const agentDirs = [skills.get('curate')].filter(Boolean).map(d => join(d, 'agents')).filter(d => existsSync(d));
+  const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => [d, f]));
+  for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));
+  link(join(HOME, '.claude', 'rules', 'bank'), rulesDir('global'), true);
+  return { skills, agents };
+}
+
+function runClaude(list, ok) {
+  for (const c of list) {
+    if (DRY) { say('would run', `claude ${c.join(' ')}`); continue; }
+    const r = spawnSync('claude', c, { stdio: 'inherit' });
+    if (r.status) { console.log(`bank setup: claude ${c.join(' ')} failed`); conflicts++; }
+    else if (ok) say(ok, `claude ${c.join(' ')}`);
+  }
+}
+
+function pluginStep() {
+  const cmds = [['plugin', 'marketplace', 'add', ROOT], ['plugin', 'install', 'luna-bank@luna-bank']];
+  const updates = [['plugin', 'marketplace', 'update', 'luna-bank'], ['plugin', 'update', 'luna-bank@luna-bank']];
+  const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
+  if (list.error) { console.log('claude not found; run:'); for (const c of cmds) console.log(`  claude ${c.join(' ')}`); }
+  else if (/luna-bank/.test(list.stdout || '')) { say('ok', 'plugin luna-bank'); runClaude(updates, 'updated'); }
+  else runClaude(cmds);
+}
+
+function opencodeStep({ skills, agents }) {
+  const oc = join(HOME, '.config', 'opencode');
+  if (!existsSync(oc)) return;
   section('OpenCode');
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
   for (const f of ['reviewer.md', 'thinker.md', 'implementer.md', 'researcher.md']) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
   for (const n of ['handoff', 'log', 'overview', 'shot', 'orchestrate']) link(join(oc, 'commands', `${n}.md`), join(skills.get(n), 'SKILL.md'));
 }
-// 8 pi (user level only: gated on ~/.pi, ADR 0038)
-if (existsSync(join(HOME, '.pi'))) {
+
+// user level only: gated on ~/.pi, ADR 0038
+function piStep() {
+  if (!existsSync(join(HOME, '.pi'))) return;
   section('Pi');
   link(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), join(ROOT, 'adapters', 'pi', 'bank.ts'));
 }
-// 9 git hooks: graphify extract on new worktree and after merge (shared hooks dir of the framework checkout)
-const gp = cfg('paths.git_hooks_dir') || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
-if (gp) {
+
+// graphify extract on new worktree and after merge (shared hooks dir of the framework checkout)
+function gitHooksStep() {
+  const gp = cfg('paths.git_hooks_dir') || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
+  if (!gp) return;
   section('Git Hooks');
   for (const h of ['post-checkout', 'post-merge']) link(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
 }
 
-// 10 dependency skills
-let depFailed = false;
-const depEnv = process.env.BANK_DEPENDENCY_FETCH;
-if (DRY || depEnv !== 'off') {
-  section('Dependencies');
-}
-if (DRY) {
-  for (const dep of DEPENDENCY_SKILLS) {
-    console.log(`${colorStatus('would install')} dependency skill ${dep.name}`);
+// True when a dependency skill failed to install.
+async function dependencyStep() {
+  const depEnv = process.env.BANK_DEPENDENCY_FETCH;
+  if (DRY || depEnv !== 'off') {
+    section('Dependencies');
   }
-} else if (depEnv !== 'off') {
+  if (DRY) {
+    for (const dep of DEPENDENCY_SKILLS) {
+      console.log(`${colorStatus('would install')} dependency skill ${dep.name}`);
+    }
+    return false;
+  }
+  if (depEnv === 'off') return false;
   const fetchOpts = {
     destDir: skillsHome(),
     dryRun: false,
@@ -205,10 +224,20 @@ if (DRY) {
     const detail = r.status === 'preserved' ? `; warning: ${warnings.shift()}` : r.status === 'failed' ? `; ${errors.shift()}` : '';
     console.log(`dependency skill ${r.name}: ${colorStatus(r.status)}, overwritten: ${r.overwritten}, source: ${r.source}${detail}`);
   }
-  depFailed = !depRes.ok;
+  return !depRes.ok;
 }
 
-// 11 check
-if (existsSync(BANK)) console.log();
-const bad = existsSync(BANK) ? check() : 0;
-process.exit(conflicts || bad || depFailed ? 1 : 0);
+export async function setup() {
+  bankSkeleton();
+  configAndCliLinks();
+  const claude = claudeLinks();
+  if (!claude) return 1;
+  pluginStep();
+  opencodeStep(claude);
+  piStep();
+  gitHooksStep();
+  const depFailed = await dependencyStep();
+  if (existsSync(BANK)) console.log();
+  const bad = existsSync(BANK) ? check() : 0;
+  return conflicts || bad || depFailed ? 1 : 0;
+}
