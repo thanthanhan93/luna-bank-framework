@@ -1,7 +1,7 @@
 // backlogCmd: the `backlog list|add|claim|release|rename|drop|done` flows (`sync` is routed in backlogMain) (a feature after migration step 4). Layout, ids and claim keys live in bin/entity/backlog.mjs.
 import { existsSync, mkdirSync, writeFileSync, appendFileSync, renameSync, rmSync, linkSync, unlinkSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { mds } from '../infra/fs.mjs';
+import { mds, mdsDeep } from '../infra/fs.mjs';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { git, project } from '../infra/git.mjs';
@@ -13,7 +13,7 @@ import { claimKey, linkText, doneLine, donePath, ownerOf, bdir, itemPath, claimP
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] --intent "<finish line>"`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
 
-// Rewrites what points at item `from` after a rename: the `Parent:` header line of open and done items, and `(backlog <from>)` tags in the project's logs and stubs (a log keeps its mtime, so a closed one stays closed).
+// Rewrites what points at item `from` after a rename: the `Parent:` header line of open and done items, and `(backlog <from>)` tags plus stub `item: <from>` lines in the project's logs, archive/ included (a log keeps its mtime, so a closed one stays closed).
 function renameRefs(proj, from, to) {
   const rewrite = (f, re, sub) => {
     try {
@@ -24,10 +24,10 @@ function renameRefs(proj, from, to) {
       utimesSync(f, st.atime, st.mtime);
     } catch { /* an unreadable file keeps its old reference */ }
   };
-  const parentRe = new RegExp(`^(Parent:[ \\t]*)${from}(?=[ \\t]*$)`, 'm'), tagRe = new RegExp(`\\(backlog ${from}\\)`, 'g');
+  const parentRe = new RegExp(`^(Parent:[ \\t]*)${from}(?=[ \\t]*$)`, 'm'), tagRe = new RegExp(`\\(backlog ${from}\\)`, 'g'), itemRe = new RegExp(`^(item:[ \\t]*)${from}(?=[ \\t]*$)`, 'm');
   for (const dir of [bdir(proj), join(bdir(proj), 'done')]) for (const f of mds(dir)) rewrite(join(dir, f), parentRe, `$1${to}`);
   const logs = join(BANK, 'work', proj, 'log');
-  for (const f of mds(logs)) rewrite(join(logs, f), tagRe, `(backlog ${to})`);
+  for (const f of mdsDeep(logs, { soft: true })) { rewrite(join(logs, f), tagRe, `(backlog ${to})`); rewrite(join(logs, f), itemRe, `$1${to}`); }
 }
 
 export function backlogCmd(proj, [verb, ...args]) {

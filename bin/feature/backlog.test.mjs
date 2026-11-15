@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
+import { readFileSync, existsSync, statSync, utimesSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo, mkEnv, BASE, runEnv } from '../testkit.mjs';
@@ -498,6 +498,26 @@ test('backlog rename: children Parent: lines and (backlog <id>) log tags follow 
   assert.match(rd('backlog/done/kid2-2026-11-01.md'), /^Parent: new-par$/m);
   assert.match(rd('log/2026-11-14-1000-s.md'), /\(backlog new-par\)/);
   assert.match(rd('log/2026-11-14-1000-s.md'), /\(backlog old-parent\)/);
+});
+test('backlog rename: archived logs and stub item: lines follow the new id, exact id only, mtimes kept', () => {
+  const bank = tmp(), repo = mkrepo('ra');
+  put(bank, 'work/ra/backlog/old-par.md', '# P\nIntent: x\nTodo:\n');
+  const files = {
+    'log/2026-11-14-1000-s.md': '# L\n- a (backlog old-par)\n',
+    'log/archive/2026-11-01-1000-s.md': '# A\n- b (backlog old-par)\n- c (backlog old-par-x)\n',
+    'log/2026-11-14-1100-stub-aaaa0001.md': 'session: s1\nitem: old-par\nuser:\n',
+    'log/2026-11-14-1200-stub-aaaa0002.md': 'session: s2\nitem: old-par-x\nuser:\n',
+  };
+  const old = new Date('2026-11-02T00:00:00Z');
+  for (const [f, t] of Object.entries(files)) { put(bank, `work/ra/${f}`, t); utimesSync(join(bank, 'work/ra', f), old, old); }
+  assert.equal(run(bank, repo, 'backlog', 'rename', 'old-par', 'new-par').status, 0);
+  const rd = f => readFileSync(join(bank, 'work/ra', f), 'utf8');
+  assert.match(rd('log/2026-11-14-1000-s.md'), /\(backlog new-par\)/);
+  assert.match(rd('log/archive/2026-11-01-1000-s.md'), /\(backlog new-par\)/);
+  assert.match(rd('log/archive/2026-11-01-1000-s.md'), /\(backlog old-par-x\)/);
+  assert.match(rd('log/2026-11-14-1100-stub-aaaa0001.md'), /^item: new-par$/m);
+  assert.match(rd('log/2026-11-14-1200-stub-aaaa0002.md'), /^item: old-par-x$/m);
+  for (const f of Object.keys(files)) assert.equal(statSync(join(bank, 'work/ra', f)).mtimeMs, old.getTime(), f);
 });
 test('backlog done --evidence: odd paths pass through; missing value exits 2 and moves nothing; first --evidence wins', () => {
   const bank = tmp(), repo = mkrepo('de3');

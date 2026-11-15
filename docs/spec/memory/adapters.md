@@ -421,4 +421,4 @@ No doc or source opened this run settles these; each needs a live probe before i
   Changes: none; the probe comes first.
 - U2. Main inject ceiling: settled with bank core Undecided 2 ([README](README.md) Undecided 2).
 - U3. Stub content format: settled by the owner on 2026-11-14: the format lives in [README](README.md) "File formats".
-  Changes: new item AD12; the Stub row in README File formats holds fields, excerpts, files sections and signals, and Terms and step 10 here point to it.
+  Changes: the Stub row in README File formats holds fields, excerpts, files sections and signals, and Terms and step 10 here point to it.

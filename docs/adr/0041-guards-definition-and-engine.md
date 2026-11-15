@@ -52,7 +52,7 @@
 11. **Fail open, record, tell once:** a failing check or dispatcher lets the action through, is recorded, and the user is told once per guard per session (`2026-11-01-guard-definition-and-management.md:126-128,231`; `2026-11-06-guard-engine-v2.md:59-60`).
     - Rejected for now: fail-closed - deferred until a guard needs it; cost accepted: a broken secret-blocking guard lets content through (`2026-11-01-guard-definition-and-management.md:129,231`).
     - Rejected: silent fail-open without logging (`2026-11-06-guard-boundary-and-effect-model.md:85`).
-    - This holds as intent; today's gaps are in `docs/spec/memory/guards.md`: "Recorded CLI limits" (opencode shows no failure notice) and Open GD10 (the error kind is not named).
+    - This holds as intent; today's gaps are in `docs/spec/memory/guards.md`: "Recorded CLI limits" (opencode shows no failure notice) and the gap that the error kind is not named.
 12. **Declarations are read at run time:** one bank-owned dispatcher per moment reads the guard folders, so adding or removing a guard edits no harness config and no other guard (`2026-11-01-guard-definition-and-management.md:147,179`).
     - Rationale for the alternative's rejection not recorded beyond "framework code means a PR per guard" (`:70`).
 13. **Guards are written only on the user's order, by hand, then `bank check`** (`2026-11-06-guard-engine-v2.md:64-70`; `docs/wayfinder/guard-boundary/07-passive-guard-writing.md:22-30`).
