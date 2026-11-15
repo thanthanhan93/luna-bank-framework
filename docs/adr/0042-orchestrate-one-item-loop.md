@@ -2,7 +2,7 @@
 
 - **Status:** accepted.
   Merged proposals: `docs/proposals/2026-10-24-orchestrate-briefs.md`, `docs/proposals/2026-10-25-orchestrate-one-item.md`, `docs/proposals/2026-11-01-orchestrate-audit-fixes-options.md`, `docs/proposals/2026-11-06-orca-dispatch.md`, `docs/proposals/2026-11-07-level-1-plan-definition.md`, `docs/proposals/2026-11-05-subagent-management.md`, `docs/proposals/2026-11-06-judgment-based-agent-roles.md`, `docs/proposals/2026-11-10-agent-isolation-hook.md`, `docs/proposals/2026-11-07-group-framework-skills.md`, `docs/proposals/2026-11-08-pstack-gap-import.md` (merged = accepted, ADR 0039 "Proposal status").
-  Settled by the owner on 2026-11-14 (`docs/spec/orchestrate/README.md:357,360`): `docs/proposals/2026-11-09-task-tiers-in-orchestrate.md`, `docs/proposals/2026-11-08-auto-mode-override-block.md`.
+  Settled by the owner on 2026-11-14 (`docs/spec/orchestrate/README.md:103,317`): `docs/proposals/2026-11-09-task-tiers-in-orchestrate.md`, `docs/proposals/2026-11-08-auto-mode-override-block.md`.
   Bank decision record: `$MEMORY_BANK/work/luna-bank-framework/docs/2026-11-12-merge-orchestrate-auto-report.md` (auto as an arg).
 - **Date:** 2026-11-14
 - **Behaviour:** `docs/spec/orchestrate/README.md` owns steps, caps, models and failure paths; this ADR holds only why.
@@ -39,11 +39,11 @@
   - Rejected options: rationale not recorded.
 - **Auto mode runs an idea phase for an answer or an undecided change, and picks the option by two thinkers:** a goal with no checkable finish line goes through the idea phase and skips the gate; Option choice replaces the user's decision (`agent-skills/orchestration/orchestrate/references/auto.md:7-12`; `docs/spec/orchestrate/README.md` Terms "Option choice"; `2026-11-09-task-tiers-in-orchestrate.md:30`).
   - Rejected options: rationale not recorded.
-- **A plan found by `Plan:` and not written in this run gets one reviewer before split, unless the item's notes say who reviewed it** (owner, `docs/spec/orchestrate/README.md:348`; prompt change pending, `:340`).
+- **A plan found by `Plan:` and not written in this run gets one reviewer before split, unless the item's notes say who reviewed it** (owner, `docs/spec/orchestrate/README.md:99`; `agent-skills/orchestration/orchestrate/SKILL.md:75`).
   - Rejected options: rationale not recorded.
-- **Review verdicts are re-checked against the pushed head:** the check lives in orchestrate, not in a bank skill; the mechanism is spec item O12 (owner, `docs/spec/orchestrate/README.md:354`; prompt change pending, `:342`).
-  - Rejected: placing the check in the bank skill `ready-to-merge-claim` (`docs/spec/orchestrate/README.md:355`): rationale not recorded.
-- **A missing or truncated subagent report is a gap, never a pass:** it is routed or reported, not counted as done (owner, `docs/spec/orchestrate/README.md:351-353`; prompt change pending, item O11 `:341`).
+- **Review verdicts are re-checked against the pushed head:** the check lives in orchestrate, not in a bank skill; the step 6 `git patch-id --stable` check (owner, `docs/spec/orchestrate/README.md:229,241`; `agent-skills/orchestration/orchestrate/SKILL.md:164`).
+  - Rejected: placing the check in the bank skill `ready-to-merge-claim` (`docs/proposals/2026-11-08-pstack-gap-import.md:90`): rationale not recorded.
+- **A missing or truncated subagent report is a gap, never a pass:** it is routed or reported, not counted as done (owner, `docs/spec/orchestrate/README.md:221`; `agent-skills/orchestration/delegate-to-subagent/SKILL.md:29`).
   - Rejected options: rationale not recorded.
 - **Judgment picks the agent role:** `reviewer` gives artifact verdicts, `thinker` picks approaches, and code still goes through `code-review` (`2026-11-06-judgment-based-agent-roles.md:12-16,60`).
   - Rejected: one critic with review and thinker modes: outputs collide and an artifact-first reader anchors on its own solutions (`2026-11-06-judgment-based-agent-roles.md:64`).
@@ -65,6 +65,6 @@
 - The pre-edit block of `2026-10-24-orchestrate-briefs.md:15`: replaced by the one-line blocker rule (`2026-10-25-orchestrate-one-item.md:5,25`).
 - "Merged into the integration branch" (`2026-10-24-orchestrate-briefs.md:17`): the item worktree is the integration (`2026-10-25-orchestrate-one-item.md:22`).
 - "Main commits, subagents never" (`2026-10-25-orchestrate-one-item.md:24`): implementers commit their own call and main merges (`SKILL.md:143`, `agents/implementer.md:31`).
-- Fixes 3 and 11 "rejected for now" (`2026-11-01-orchestrate-audit-fixes-options.md:41`): the owner settled a reviewer for found plans (`docs/spec/orchestrate/README.md:348`).
+- Fixes 3 and 11 "rejected for now" (`2026-11-01-orchestrate-audit-fixes-options.md:41`): the owner settled a reviewer for found plans (`docs/spec/orchestrate/README.md:99`).
 - Auto mode entered by the words "auto mode" (merge report `:7,16`): only the typed arg enters it (`SKILL.md:3,15`).
-- Override cadence in `2026-11-08-auto-mode-override-block.md:16`: the owner kept the live guard's value (`docs/spec/orchestrate/README.md:357`).
+- Override cadence in `2026-11-08-auto-mode-override-block.md:16`: the owner kept the live guard's value (`docs/proposals/2026-11-08-auto-mode-override-block.md:41`).

@@ -41,7 +41,7 @@ Replaces the checkpoints the Auto checkpoints table marks Option choice: spawn t
 ## Done
 
 - Tests and checks pass; PR open after step 5's review; no review after the PR opens. Or an Idea phase stop at step 2 or 3.
-- A task needing more than 3 fix calls for its own tests and checks (step 5 review fixes excluded): final report, stop.
+- A task reaching the fix-call cap of SKILL.md `### 4. Verify`: final report, stop.
 - Message the user only at done or at a stop (final report); one-line progress replies stay.
 - The final report names each follow-up (`backlog done`, `/handoff`) as a command the user may run, never as a question.
 
