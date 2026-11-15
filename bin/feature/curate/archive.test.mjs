@@ -434,4 +434,24 @@ for (const code of ['EPERM', 'EXDEV', 'ENOTSUP', 'EMLINK']) {
     assert.deepEqual(readReceipt(c.receiptPath), { 'a.md': 'a.md' });
     assert.deepEqual(strays(c.logDir), []);
   });
+
+  test(`archiveOne: no hard links (${code}), a crash mid-copy leaves no truncated archive name, rerun converges`, () => {
+    const c = setup();
+    fs.writeFileSync(join(c.logDir, 'a.md'), 'ORIGINAL');
+    const realWrite = fs.writeFileSync;
+    mock.method(fs, 'linkSync', () => { throw Object.assign(new Error(code), { code }); });
+    mock.method(fs, 'writeFileSync', (f, data, ...rest) => {
+      if (Buffer.isBuffer(data) && data.toString() === 'ORIGINAL') { realWrite(f, data.subarray(0, 3), ...rest); throw CRASH; }
+      return realWrite(f, data, ...rest);
+    });
+    try {
+      assert.throws(() => archiveOne({ ...c, file: 'a.md' }), e => e.cause === CRASH);
+      assert.deepEqual(contents(join(c.logDir, 'archive')).filter(f => !f.startsWith('.')), [], 'no truncated archive name after the crash');
+      mock.restoreAll();
+      mock.method(fs, 'linkSync', () => { throw Object.assign(new Error(code), { code }); });
+      archiveOne({ ...c, file: 'a.md' });
+    } finally { mock.restoreAll(); }
+    assert.deepEqual(contents(join(c.logDir, 'archive')), ['a.md=ORIGINAL']);
+    assert.deepEqual(readReceipt(c.receiptPath), { 'a.md': 'a.md' });
+  });
 }
