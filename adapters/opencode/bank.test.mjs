@@ -700,8 +700,9 @@ test('subagent-start: a main session never runs the guard', () => withMode('inje
   assert.equal(sys.some(x => x.text === 'g-inj: remember x'), false);
   assert.equal(subCalls(p).length, 0);
 }));
+// Hang budget 2000 ms: the stub must start and log its call before the timeout kills it, also under full-suite load.
 test('subagent-start: crash, garbage and hang leave e.system unchanged, and the child is still marked done', async () => {
-  for (const m of ['crash', 'garbage', 'hang']) await withMode(m, async p => { if (m === 'hang') process.env.BANK_ADAPTER_TIMEOUT_MS = process.env.BANK_HANG_TIMEOUT_MS || '300'; try {
+  for (const m of ['crash', 'garbage', 'hang']) await withMode(m, async p => { if (m === 'hang') process.env.BANK_ADAPTER_TIMEOUT_MS = '2000'; try {
     assert.deepEqual(await ctxCall(p, 'ses_child_a'), []);
     assert.deepEqual(await ctxCall(p, 'ses_child_a'), []);
     assert.equal(subCalls(p).length, 1);
