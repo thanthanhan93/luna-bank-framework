@@ -17,110 +17,32 @@
   },
   "lanes": [
     {
-      "id": "storage",
-      "label": "Bank ($MEMORY_BANK)",
-      "variant": "normal"
+      "id": "lesson",
+      "label": "Nhánh bài học (lesson)"
     },
     {
-      "id": "user",
-      "label": "Session & User (cổng duyệt)",
-      "variant": "exception"
+      "id": "main",
+      "label": "Luồng chung"
     },
     {
-      "id": "bank_cli",
-      "label": "Driver: bank curate (bin/feature/curate)",
-      "variant": "normal"
-    },
-    {
-      "id": "agents",
-      "label": "Role agents (claude -p, agent-skills/user-invoked/curate/agents)",
-      "variant": "normal"
+      "id": "fact",
+      "label": "Nhánh sự thật (fact)"
     }
   ],
-  "phases": [
-    {
-      "id": "ph1",
-      "label": "1. Chọn log",
-      "fromCol": 0,
-      "toCol": 1
-    },
-    {
-      "id": "ph2",
-      "label": "2. Trích xuất & soạn",
-      "fromCol": 2,
-      "toCol": 3,
-      "variant": "emphasis"
-    },
-    {
-      "id": "ph3",
-      "label": "3. Verify, duyệt & commit",
-      "fromCol": 4,
-      "toCol": 5,
-      "variant": "dashed"
-    }
-  ],
-  "groups": [],
   "mainPath": [
-    "start",
-    "prep",
+    "session",
     "extractor",
     "validate",
     "drafter",
     "verify",
-    "user_gate",
-    "commit"
+    "user_gate"
   ],
   "nodes": [
     {
       "id": "session",
-      "lane": "user",
+      "lane": "main",
       "col": 0,
       "type": "external",
-      "label": "Session",
-      "sublabel": "ghi log + log-stub hook",
-      "tag": "hooks/hooks.json",
-      "sources": [
-        {
-          "path": "hooks/hooks.json",
-          "line": 65,
-          "label": "log-stub at SessionEnd / PreCompact"
-        },
-        {
-          "path": "hooks/hooks.json",
-          "line": 55,
-          "label": "curate-bg --quiet at SessionStart"
-        }
-      ]
-    },
-    {
-      "id": "logs",
-      "lane": "storage",
-      "col": 1,
-      "type": "database",
-      "label": "Logs + stubs",
-      "sublabel": "Lessons: Facts: Failures:",
-      "tag": "work/<p>/log/",
-      "sources": [
-        {
-          "path": "docs/map.md",
-          "line": 61,
-          "label": "session logs and stubs; archive at commit"
-        },
-        {
-          "path": "bin/feature/curate/sections.mjs",
-          "line": 136,
-          "label": "BATCH_BUDGET"
-        }
-      ]
-    },
-    {
-      "id": "start",
-      "lane": "bank_cli",
-      "col": 0,
-      "type": "security",
-      "label": "Start: curate-bg | drive",
-      "sublabel": "gate >= 5 log, lock",
-      "tag": "curate/{bg,drive}.mjs",
       "sources": [
         {
           "path": "bin/feature/curate/bg.mjs",
@@ -133,48 +55,20 @@
           "label": "CURATE_AT = 5 settled logs"
         },
         {
-          "path": "agent-skills/user-invoked/curate/SKILL.md",
-          "line": 33,
-          "end_line": 40,
-          "label": "/curate steps 1-2 drive and wait"
-        }
-      ]
-    },
-    {
-      "id": "prep",
-      "lane": "bank_cli",
-      "col": 1,
-      "type": "backend",
-      "label": "prep",
-      "sublabel": "unit = log + stub, 1 batch",
-      "tag": "curate/prep.mjs:23",
-      "sources": [
-        {
-          "path": "bin/feature/curate/prep.mjs",
-          "line": 23,
-          "label": "prep"
-        },
-        {
           "path": "bin/feature/curate/prep.mjs",
           "line": 104,
           "label": "--one-batch: rest stays uncurated"
-        },
-        {
-          "path": "bin/feature/curate/driver.mjs",
-          "line": 59,
-          "end_line": 61,
-          "label": "driver passes --stage --one-batch"
         }
-      ]
+      ],
+      "label": "Chọn log (prep)",
+      "sublabel": "logs + stubs, >= 5 log, 1 batch",
+      "tag": "curate-bg | /curate"
     },
     {
       "id": "extractor",
-      "lane": "agents",
-      "col": 2,
+      "lane": "main",
+      "col": 1,
       "type": "backend",
-      "label": "Extractor (haiku)",
-      "sublabel": "label fact | lesson",
-      "tag": "curate-extractor",
       "sources": [
         {
           "path": "bin/feature/curate/driver.mjs",
@@ -193,16 +87,16 @@
           "end_line": 30,
           "label": "fact vs lesson"
         }
-      ]
+      ],
+      "label": "Extractor (haiku)",
+      "sublabel": "gán fact | lesson",
+      "tag": "curate-extractor"
     },
     {
       "id": "validate",
-      "lane": "bank_cli",
-      "col": 3,
+      "lane": "main",
+      "col": 2,
       "type": "backend",
-      "label": "validate + grep + inputs",
-      "sublabel": "claims, repo hits, slices",
-      "tag": "curate/{validate,repo-grep,inputs}",
       "sources": [
         {
           "path": "bin/feature/curate/validate.mjs",
@@ -219,43 +113,16 @@
           "line": 20,
           "label": "curateInputs"
         }
-      ]
-    },
-    {
-      "id": "ledger",
-      "lane": "storage",
-      "col": 3,
-      "type": "database",
-      "label": "Decisions ledger",
-      "sublabel": "declines + skips, 90 ngày",
-      "tag": "curate/decisions.jsonl",
-      "sources": [
-        {
-          "path": "bin/entity/ledger.mjs",
-          "line": 147,
-          "end_line": 156,
-          "label": "SLICE_DAYS, SLICE_MAX, sliceFor"
-        },
-        {
-          "path": "bin/feature/curate/inputs.mjs",
-          "line": 37,
-          "label": "decision slice per layer"
-        },
-        {
-          "path": "docs/map.md",
-          "line": 69,
-          "label": "ledger"
-        }
-      ]
+      ],
+      "label": "validate + grep",
+      "sublabel": "tách lesson, fact; đối chiếu repo",
+      "tag": "curate/{validate,repo-grep,inputs}"
     },
     {
       "id": "drafter",
-      "lane": "agents",
+      "lane": "lesson",
       "col": 3,
       "type": "backend",
-      "label": "Drafter (sonnet)",
-      "sublabel": "lesson -> rule | skill | skip",
-      "tag": "curate-drafter",
       "sources": [
         {
           "path": "agent-skills/user-invoked/curate/agents/curate-drafter.md",
@@ -273,16 +140,16 @@
           "line": 141,
           "label": "writeDraftStep: writer and drafter in parallel"
         }
-      ]
+      ],
+      "label": "Drafter (sonnet)",
+      "sublabel": "rule | skill | skip",
+      "tag": "đọc ledger 90 ngày"
     },
     {
       "id": "writer",
-      "lane": "agents",
-      "col": 4,
+      "lane": "fact",
+      "col": 3,
       "type": "backend",
-      "label": "Writer (sonnet)",
-      "sublabel": "fact -> staged note",
-      "tag": "curate-writer",
       "sources": [
         {
           "path": "agent-skills/user-invoked/curate/agents/curate-writer.md",
@@ -300,16 +167,16 @@
           "end_line": 20,
           "label": "staged run: notes reach knowledge only via apply"
         }
-      ]
+      ],
+      "label": "Writer (sonnet)",
+      "sublabel": "note staged | skip",
+      "tag": "curate-writer"
     },
     {
       "id": "verify",
-      "lane": "bank_cli",
+      "lane": "main",
       "col": 4,
       "type": "backend",
-      "label": "repair + verify",
-      "sublabel": "1 retry, rồi drop item",
-      "tag": "curate/verify.mjs",
       "sources": [
         {
           "path": "bin/feature/curate/driver.mjs",
@@ -326,16 +193,16 @@
           "line": 105,
           "label": "repair"
         }
-      ]
+      ],
+      "label": "repair + verify",
+      "sublabel": "lỗi: hỏi lại 1 lần, rồi drop",
+      "tag": "curate/verify.mjs"
     },
     {
       "id": "user_gate",
-      "lane": "user",
-      "col": 4,
+      "lane": "main",
+      "col": 5,
       "type": "security",
-      "label": "User duyệt: apply",
-      "sublabel": "--show, y/n/e, --yes",
-      "tag": "curate/apply.mjs:459",
       "sources": [
         {
           "path": "bin/feature/curate/apply.mjs",
@@ -348,68 +215,20 @@
           "label": "promoteNotes"
         },
         {
-          "path": "agent-skills/user-invoked/curate/SKILL.md",
-          "line": 41,
-          "end_line": 56,
-          "label": "step 3 report and approve"
-        }
-      ]
-    },
-    {
-      "id": "commit",
-      "lane": "user",
-      "col": 5,
-      "type": "backend",
-      "label": "curate commit",
-      "sublabel": "log -> archive/, bank sync",
-      "tag": "curate/commit.mjs:56",
-      "sources": [
-        {
           "path": "bin/feature/curate/commit.mjs",
           "line": 56,
           "label": "commit"
-        },
-        {
-          "path": "bin/feature/curate/archive.mjs",
-          "line": 67,
-          "label": "archiveProof: resolved logs move"
-        },
-        {
-          "path": "bin/feature/curate/commit.mjs",
-          "line": 148,
-          "label": "syncBank"
         }
-      ]
-    },
-    {
-      "id": "knowledge",
-      "lane": "storage",
-      "col": 4,
-      "type": "database",
-      "label": "KNOWLEDGE",
-      "sublabel": "notes new | updated",
-      "tag": "knowledge/<scope>/<slug>.md",
-      "sources": [
-        {
-          "path": "bin/feature/curate/apply.mjs",
-          "line": 130,
-          "label": "staged notes promoted at apply"
-        },
-        {
-          "path": "bin/entity/note.mjs",
-          "line": 13,
-          "label": "isInvalid: invalid_at"
-        }
-      ]
+      ],
+      "label": "Bạn duyệt + commit",
+      "sublabel": "y / n / e từng draft",
+      "tag": "apply + commit"
     },
     {
       "id": "rules_skills",
-      "lane": "storage",
+      "lane": "lesson",
       "col": 5,
       "type": "database",
-      "label": "RULES + SKILLS",
-      "sublabel": "draft được duyệt",
-      "tag": "rules/ | skills/<scope>/<name>/",
       "sources": [
         {
           "path": "bin/feature/curate/apply.mjs",
@@ -421,181 +240,123 @@
           "line": 333,
           "label": "apply writes approved drafts"
         }
-      ]
+      ],
+      "label": "RULES + SKILLS",
+      "sublabel": "draft được duyệt",
+      "tag": "rules/ | skills/<scope>/<name>/"
+    },
+    {
+      "id": "knowledge",
+      "lane": "fact",
+      "col": 5,
+      "type": "database",
+      "sources": [
+        {
+          "path": "bin/feature/curate/apply.mjs",
+          "line": 130,
+          "label": "staged notes promoted at apply"
+        },
+        {
+          "path": "bin/entity/note.mjs",
+          "line": 13,
+          "label": "isInvalid: invalid_at"
+        }
+      ],
+      "label": "KNOWLEDGE",
+      "sublabel": "note mới | cập nhật",
+      "tag": "knowledge/<scope>/<slug>.md"
     }
   ],
   "edges": [
     {
-      "id": "e_write_logs",
+      "id": "e2",
       "from": "session",
-      "to": "logs",
-      "label": "log + stub",
-      "variant": "dashed",
-      "role": "branch"
-    },
-    {
-      "id": "e_start",
-      "from": "session",
-      "to": "start",
-      "label": "SessionStart | /curate",
-      "variant": "default",
-      "role": "branch"
-    },
-    {
-      "id": "e_prep",
-      "from": "start",
-      "to": "prep",
-      "label": "driver",
-      "variant": "emphasis",
-      "role": "main"
-    },
-    {
-      "id": "e_read_logs",
-      "from": "logs",
-      "to": "prep",
-      "label": "settled logs",
-      "variant": "dashed",
-      "role": "branch"
-    },
-    {
-      "id": "e_extract",
-      "from": "prep",
       "to": "extractor",
-      "label": "batch prompt",
-      "variant": "emphasis",
-      "role": "main"
+      "label": "batch",
+      "variant": "emphasis"
     },
     {
-      "id": "e_validate",
+      "id": "e3",
       "from": "extractor",
       "to": "validate",
-      "label": "batch-<k>.json",
-      "variant": "emphasis",
-      "role": "main"
+      "label": "claims",
+      "variant": "emphasis"
     },
     {
-      "id": "e_slices",
-      "from": "ledger",
-      "to": "validate",
-      "label": "slices",
-      "variant": "dashed",
-      "role": "branch"
-    },
-    {
-      "id": "e_lessons",
+      "id": "e4",
       "from": "validate",
       "to": "drafter",
-      "label": "lessons + slices",
-      "variant": "emphasis",
-      "role": "main"
+      "label": "lesson",
+      "variant": "emphasis"
     },
     {
-      "id": "e_facts",
+      "id": "e5",
       "from": "validate",
       "to": "writer",
-      "label": "facts + grep hits",
-      "variant": "emphasis",
-      "role": "branch"
+      "label": "fact + repo hits",
+      "variant": "default"
     },
     {
-      "id": "e_drafts",
+      "id": "e6",
       "from": "drafter",
       "to": "verify",
-      "label": "drafts.json",
-      "variant": "emphasis",
-      "role": "main"
+      "label": "drafts",
+      "variant": "emphasis"
     },
     {
-      "id": "e_manifest",
+      "id": "e7",
       "from": "writer",
       "to": "verify",
-      "label": "manifest",
-      "variant": "emphasis",
-      "role": "branch"
+      "label": "notes",
+      "variant": "default"
     },
     {
-      "id": "e_ready",
+      "id": "e8",
       "from": "verify",
       "to": "user_gate",
       "label": "run ready",
-      "variant": "security",
-      "role": "main"
+      "variant": "emphasis"
     },
     {
-      "id": "e_promote",
-      "from": "user_gate",
-      "to": "knowledge",
-      "label": "promote notes",
-      "variant": "emphasis",
-      "role": "branch"
-    },
-    {
-      "id": "e_approved",
+      "id": "e9",
       "from": "user_gate",
       "to": "rules_skills",
-      "label": "--yes",
-      "variant": "emphasis",
-      "role": "branch"
+      "label": "duyệt",
+      "variant": "emphasis"
     },
     {
-      "id": "e_declines",
+      "id": "e10",
       "from": "user_gate",
-      "to": "ledger",
-      "label": "decline + lý do",
-      "variant": "dashed",
-      "role": "branch"
-    },
-    {
-      "id": "e_commit",
-      "from": "user_gate",
-      "to": "commit",
-      "label": "apply.json",
-      "variant": "emphasis",
-      "role": "main"
+      "to": "knowledge",
+      "label": "duyệt",
+      "variant": "default"
     }
   ],
   "cards": [
     {
       "dot": "cyan",
-      "title": "1. Chọn log & trích xuất",
+      "title": "Hai nhánh",
       "items": [
-        "Session ghi log (Lessons:, Facts:, Failures:) và hook log-stub ghi stub vào work/<p>/log/",
-        "Start: SessionStart chạy curate-bg (gate: >= 5 settled log, không có run ready chưa duyệt, breaker tắt, lock rảnh) hoặc /curate chạy bank curate drive; cả hai chạy driver nền",
-        "prep ghép unit = log + stub cùng session, bỏ log còn live; một run lấy một batch <= 40000 ký tự, phần còn lại chờ run sau",
-        "Extractor (haiku, tối đa 4 cùng lúc) gán fact | lesson và scope cho mỗi dòng"
-      ]
-    },
-    {
-      "dot": "amber",
-      "title": "2. Kiểm tra & soạn",
-      "items": [
-        "validate tách claims-fact, claims-lesson, drops; grep đối chiếu fact với repo của scope; inputs ghi index, rules, skills và slice ledger 90 ngày",
-        "Writer và Drafter chạy song song: Writer ghi note staged trong run dir (new | updated | skip + reason); Drafter chọn rule, learned skill hoặc skip cho mỗi nhóm lesson, cần evidence",
-        "Lesson trùng một decline cũ vẫn được soạn, gắn declined_before; dòng (bank: <target>) mà target còn tồn tại thì skip user-ordered"
+        "Extractor gán mỗi dòng log là lesson hoặc fact",
+        "Lesson: Drafter chọn rule, learned skill hoặc skip; đọc các lần bạn từ chối trong 90 ngày (ledger)",
+        "Fact: grep đối chiếu repo, Writer soạn note trong thư mục run, chưa vào knowledge/"
       ]
     },
     {
       "dot": "emerald",
-      "title": "3. Verify, duyệt & commit",
+      "title": "Duyệt & commit",
       "items": [
-        "repair + verify kiểm format, claim id, scope, evidence; role lỗi được hỏi lại một lần, item còn lỗi bị drop, chỉ lỗi format làm run fail; xong thì run ready",
-        "/curate: apply --show (DRAFTS <n>), user trả lời y/n/e từng draft; --yes ghi rule và skill, promote note (trừ --veto-notes); decline cần lý do của user và vào ledger",
-        "curate commit ghi skip vào ledger, chuyển log đã resolve sang log/archive/ (không xóa log), chạy bank check (chỉ warn), rồi bank sync: một commit curate: có dòng run: <id>"
+        "Chỉ khi bạn trả lời y trong /curate thì rule, skill, note mới được ghi; decline cần lý do và vào ledger",
+        "commit chuyển log đã xử lý sang log/archive/ (không xóa), rồi bank sync"
       ]
     },
     {
       "dot": "rose",
       "title": "Khi lỗi",
       "items": [
-        "Run fail ghi status.json và một dòng runs.jsonl; resume chỉ khi user ra lệnh (drive --resume), chạy lại role đã fail",
-        "Hai run cuối fail do infra thì breaker chặn curate nền; project có run fail < 6 h thì cooldown"
-      ]
-    },
-    {
-      "dot": "violet",
-      "title": "Invalidation",
-      "items": [
-        "Note không còn đúng: thêm invalid_at: <today>, giữ file; note rời INDEX và search (isInvalid trong bin/entity/note.mjs)"
+        "Role lỗi: hỏi lại một lần, item còn lỗi bị drop; chỉ lỗi format làm run fail",
+        "Run fail: chạy lại chỉ khi bạn ra lệnh (drive --resume); hai run infra fail liên tiếp thì curate nền dừng",
+        "Note sai: thêm invalid_at, giữ file; note rời INDEX và search"
       ]
     }
   ]
