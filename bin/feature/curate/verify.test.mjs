@@ -8,6 +8,7 @@ import { lessonGroups, readReports } from './reports.mjs';
 import { repair } from './repair.mjs';
 import { tmp, put, g, runT, runT as run, runId, runDir, prepBank, KN, rep, verify, flow, commitC, putIn } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
+import { readFindings } from '../../entity/findings.mjs';
 
 const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); if (!existsSync(f)) writeFileSync(f, KN()); utimesSync(f, ms / 1000, ms / 1000); };
 
@@ -1205,4 +1206,24 @@ test('verify: a claim dropped as unknown-project is listed in a warn line and in
   assert.equal(r.status, 0, r.stdout);
   assert.match(r.stdout, /^warn: dropped unknown-project:tpyo a\.md:7:1: typo project point$/m);
   assert.match(readFileSync(runFiles(d).summary, 'utf8'), /^warn: dropped unknown-project:tpyo a\.md:7:1: typo project point$/m);
+});
+
+test('findings: a failing verify records each writer and drafter error with its target, and its warn lines', () => {
+  const { b, id, d } = flow();
+  mkdirSync(runFiles(d).dir + '/write', { recursive: true });
+  const fids = JSON.parse(readFileSync(runFiles(d).claimsFact, 'utf8')).map(x => x.id);
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  putIn(runFiles(d).manifest, JSON.stringify([{ target: 'p/note-one', status: 'new', summary: 'a'.repeat(81), claims: [...fids, 'invented-id:1:1'] }]));
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/x.md', claims: [] }]));
+  const r = verify(b, id);
+  assert.equal(r.status, 1, r.stdout);
+  const F = readFindings(d).filter(f => f.step === 'verify');
+  const inv = F.find(f => /invented claim id 'invented-id:1:1'/.test(f.message));
+  assert.deepEqual([inv.severity, inv.step, inv.role, inv.target], ['error', 'verify', 'writer', 'p/note-one']);
+  const dr = F.find(f => /claims must be a non-empty array/.test(f.message) && f.role === 'drafter');
+  assert.deepEqual([dr.severity, dr.step, dr.target], ['error', 'verify', 'rules/p/x.md']);
+  const w = F.find(f => f.severity === 'warn' && /summary over 80/.test(f.message));
+  assert.deepEqual([w.step, w.target, w.message], ['verify', 'p/note-one', 'warn: writer report p/note-one: summary over 80 chars (81)']);
+  const printed = r.stdout.split('\n').filter(l => l && l !== 'verify failed' && !l.startsWith('{'));
+  assert.equal(F.length, printed.length, 'one finding per printed error or warn line');
 });

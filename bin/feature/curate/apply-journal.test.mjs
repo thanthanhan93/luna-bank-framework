@@ -9,6 +9,7 @@ import { readJson } from '../../infra/util.mjs';
 import { publishNew } from './publish.mjs';
 import { fromProblem } from './verify.mjs';
 import { runFiles } from '../../entity/run.mjs';
+import { readFindings } from '../../entity/findings.mjs';
 
 const rj = f => (existsSync(f) ? readJson(f) : null);
 
@@ -111,6 +112,8 @@ test('apply --yes: a move keeps a from edited after run start and reports from-k
   assert.equal(readFileSync(join(b, 'rules/p/old.md'), 'utf8'), 'edited meanwhile\n');
   assert.deepEqual(rj(runFiles(d).apply).fromKept, [{ from: 'rules/p/old.md', target: 'rules/global/new.md', reason: 'changed' }]);
   assert.match(r.stdout, /from-kept rules\/p\/old\.md: changed/);
+  const f = readFindings(d).filter(x => x.step === 'apply' && x.severity === 'warn');
+  assert.deepEqual(f.map(x => [x.target, x.message]), [['rules/global/new.md', 'from-kept rules/p/old.md: changed']]);
 });
 
 test('apply --yes: a move whose from removal fails resumes on retry without losing either file', () => {

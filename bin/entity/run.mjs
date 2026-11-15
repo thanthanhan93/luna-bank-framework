@@ -10,6 +10,7 @@ export const runDir = (bank, run) => join(curateDir(bank), run);
 
 // The one owner of every file name in a run dir: one folder per step, named after it.
 // Run level (no step): units.json, status.json, roles.jsonl (one line per role call; `status --why` reads it),
+// findings.jsonl (every bad event of the run; format owned by entity/findings.mjs),
 // committed.txt (stays here: `runState` reads it to mark a run reviewed).
 export function runFiles(dir) {
   const at = (step, ...rest) => join(dir, step, ...rest);
@@ -20,6 +21,7 @@ export function runFiles(dir) {
     units: join(dir, 'units.json'),
     status: join(dir, 'status.json'),
     roles: join(dir, 'roles.jsonl'),
+    findings: join(dir, 'findings.jsonl'),
     committed: join(dir, 'committed.txt'),
     prepPrompt: k => at('prep', `batch-${k}.prompt.md`),
     extractOut: k => at('extract', `batch-${k}.json`),
