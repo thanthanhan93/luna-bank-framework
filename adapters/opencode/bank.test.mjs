@@ -373,7 +373,7 @@ if (a[0] === 'guard') {
 `;
 
 // Copy of the adapter next to a stub bin/bank.mjs (SCRIPT derives from the adapter's own realpath), so the real bank is never spawned for the guard.
-async function stubPlugin(get) {
+async function stubPlugin(get, synthetic) {
   const root = t();
   mkdirSync(join(root, 'adapters/opencode'), { recursive: true }); mkdirSync(join(root, 'bin'), { recursive: true }); mkdirSync(join(root, 'config'), { recursive: true });
   copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
@@ -383,17 +383,17 @@ async function stubPlugin(get) {
   const log = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, told = [], subs = [];
   // One queue per subscribe() call, like the real bus: every subscriber sees every event.
   const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
-  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, synthetic: async m => { told.push(m); return {}; }, get: get ?? (async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
+  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, synthetic: synthetic ?? (async m => { told.push(m); return {}; }), get: get ?? (async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
   const emit = e => { for (const sub of subs) { sub.q.push(e); sub.wake?.(); } };
   const allCalls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
   const calls = () => allCalls().filter(c => c.a[0] === 'guard'); // existing guard tests count guard spawns only (log-sweep and backlog sync also log)
   const curates = () => existsSync(log + '.curate') ? readFileSync(log + '.curate', 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
   return { tools, perms, hooks, calls, allCalls, curates, emit, told };
 }
-async function withMode(mode, fn, get) {
+async function withMode(mode, fn, get, synthetic) {
   const prev = { m: process.env.STUB_MODE, l: process.env.STUB_LOG };
   process.env.STUB_MODE = mode; process.env.STUB_LOG = join(t(), 'log');
-  try { return await fn(await stubPlugin(get)); }
+  try { return await fn(await stubPlugin(get, synthetic)); }
   finally { for (const [k, v] of [['STUB_MODE', prev.m], ['STUB_LOG', prev.l]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
 }
 const exec = (p, tool, input, sid = REC_SID) => p.tools['execute.before']({ tool, sessionID: sid, input });
@@ -516,6 +516,16 @@ test('guard systemMessage reaches the user as a described synthetic message in t
   await p.hooks.prompt({ sessionID: REC_SID, prompt: { text: 'hi' } });
   assert.deepEqual(p.told.map(m => [m.sessionID, m.text, m.description]), Array(3).fill([REC_SID, 'guard g-broken: error occurred', 'bank guard']));
 }));
+
+test('guard systemMessage falls back to stderr when session.synthetic throws', async () => {
+  const errs = [], prev = console.error;
+  console.error = (...a) => errs.push(a.join(' '));
+  try {
+    await withMode('system_msg', async p => { await exec(p, 'shell', { command: 'ls' }); }, undefined, async () => { throw new Error('no synthetic'); });
+  } finally { console.error = prev; }
+  assert.ok(errs.includes('guard g-broken: error occurred'), errs.join('\n'));
+  assert.ok(errs.includes('bank: tell: no synthetic'), errs.join('\n'));
+});
 
 test('shell call with a missing or empty command spawns no guard; a non-shell tool still does', () => withMode('allow', async p => {
   await exec(p, 'shell', {}); await exec(p, 'shell', { command: '' });

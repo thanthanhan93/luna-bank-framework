@@ -140,7 +140,7 @@ Failures shared by every step:
     - It has no stub yet, or its stub's `closed:` plus 5 s (`CLOSED_TOLERANCE`, `bin/entity/log-list.mjs:15`) is before the last transcript record timestamp, so a resumed session is reopened.
     - Its transcript changed within `windows.sweep_days` (7); at most `windows.sweep_cap_sessions` (20) per run, oldest first.
     - A session that yields no record goes into the seen ledger by mtime (`log-sweep.mjs:104-112`).
-    - The sources are Claude Code, pi and opencode (`log-sweep.mjs:92`); opencode sessions are the top-level rows of opencode's SQLite `session` table (`paths.opencode_db`, env `BANK_OPENCODE_DB`, default `$XDG_DATA_HOME/opencode/opencode.db`), read by `bin/source/opencode.mjs` `list()`.
+    - The sources are Claude Code, pi and opencode (`log-sweep.mjs:92`); opencode sessions are the top-level rows of opencode's SQLite `session_v2` table (written by 2.2.6) and the legacy `session` table (older versions), deduped by id, a missing table read as empty (`paths.opencode_db`, env `BANK_OPENCODE_DB`, default `$XDG_DATA_HOME/opencode/opencode.db`), read by `bin/source/opencode.mjs` `list()`.
   - `curate-bg --quiet` is specified in [curator](curator.md) step 1.
   - `backlog sync --bg` is specified in [README](README.md).
 
@@ -340,7 +340,7 @@ One row per bank command a hook or adapter calls; cells start with `done:`, `gap
 | `git-guard` | done: PreToolUse (Bash) | done: tool.hook('execute.before') | done: tool_call |
 | `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) | done: input, tool_call, tool_result, session_before_compact (subagent-start unrouted) |
 | `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction | done: session_shutdown, session_before_compact, session_compact |
-| `log-sweep` | done: SessionStart | done: setup (sweeps Claude/pi only) | done: session_start |
+| `log-sweep` | done: SessionStart | done: setup | done: session_start |
 | `skills-sync` | done: SessionStart | done: context hook | n/a: pi serves skills via resources_discover |
 | `sync` | done: SessionEnd | done: location.shutdown | done: session_shutdown |
 
