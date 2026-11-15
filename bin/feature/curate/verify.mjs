@@ -98,20 +98,24 @@ function skillDraftProblems(R, d) {
   return { problems, warnings };
 }
 
-// One verify pass over the run files: {errs: {writer, drafter}, warns, warnTargets, reports}.
-function check(R) {
-  const p = R.project;
-  const reports = readReports(R);
-  // Each error is {class, message, target?}; target is the item the checks are on when it was found (set by mark).
+
+// Collects the findings of one check pass: each error is {class, message, target?}; target is the item the checks are on when it was found (set by mark).
+function makeSink() {
   const errs = { writer: [], drafter: [] };
   const warns = [], warnTargets = [];
   let cur;
   const mark = target => { cur = target; };
   const add = (role, cls) => message => errs[role].push({ class: cls, message, ...(cur && { target: cur }) });
-  const wFormat = add('writer', CLASSES.format), wItem = add('writer', CLASSES.item), wOmit = add('writer', CLASSES.omission);
-  const dFormat = add('drafter', CLASSES.format), dItem = add('drafter', CLASSES.item), dOmit = add('drafter', CLASSES.omission);
   const warn = m => { warns.push(m); warnTargets.push(cur); };
+  return {
+    errs, warns, warnTargets, mark, warn,
+    wFormat: add('writer', CLASSES.format), wItem: add('writer', CLASSES.item), wOmit: add('writer', CLASSES.omission),
+    dFormat: add('drafter', CLASSES.format), dItem: add('drafter', CLASSES.item), dOmit: add('drafter', CLASSES.omission),
+  };
+}
 
+// Fact claims of the run (grepped file, else the raw one): their ids and scopes, plus the drop and repo-path warnings.
+function checkInputClaims(R, { warn }) {
   // Input fact claims source: claims-fact-grepped.json (Task 14) else claims-fact.json (Task 13)
   const greppedFile = runFiles(R.dir).claimsGrepped;
   const factFile = runFiles(R.dir).claimsFact;
@@ -127,7 +131,12 @@ function check(R) {
   for (const scope of new Set(inputClaims.filter(c => c.gap === NO_REPO_PATH).map(c => c.scope))) {
     warn(`warn: project ${scope} has no ## Repo path in knowledge/${scope}/overview.md: its fact claims were not checked against a repo`);
   }
+  return { expectedClaimIds, factScopes };
+}
 
+// Writer reports: schema, summary length, claim scope and the partition of claim ids. Returns the usable reports and the claim ids they cover.
+function checkWriterReports(R, { mark, warn, wItem, wFormat }, reports, { expectedClaimIds, factScopes }) {
+  const p = R.project;
   // Check writer reports schema and partition of claim ids
   const seenClaimIds = new Set();
   const okReports = [];
@@ -156,7 +165,11 @@ function check(R) {
       }
     }
   }
+  return { okReports, seenClaimIds };
+}
 
+// The writer manifest parses, and every input claim id appears in a writer report.
+function checkManifest(R, { mark, wFormat, wOmit }, expectedClaimIds, seenClaimIds) {
   mark();
   const mp = manifestProblem(R);
   if (mp) wFormat(mp);
@@ -165,7 +178,10 @@ function check(R) {
       wOmit(`claim id '${id}' missing from writer manifest`);
     }
   }
+}
 
+// Receipts against the notes: a written status needs a note touched during the run with valid frontmatter; any other status needs none changed.
+function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
   // Staged run: writer notes live under <run>/stage/knowledge/<target>.md; else in the bank.
   const noteRoot = R.staged ? runFiles(R.dir).stage : BANK;
   const mt = rel => {
@@ -215,6 +231,19 @@ function check(R) {
       warn(`warn: false receipt: ${r.status} ${slug} but ${path} changed during run`);
     }
   }
+
+}
+
+// One verify pass over the run files: {errs: {writer, drafter}, warns, warnTargets, reports}.
+function check(R) {
+  const p = R.project;
+  const reports = readReports(R);
+  const S = makeSink();
+  const { mark, warn, dFormat, dItem, dOmit } = S;
+  const input = checkInputClaims(R, S);
+  const { okReports, seenClaimIds } = checkWriterReports(R, S, reports, input);
+  checkManifest(R, S, input.expectedClaimIds, seenClaimIds);
+  checkWrittenNotes(R, S, okReports);
 
   mark();
   const dff = runFiles(R.dir).drafts;
@@ -376,7 +405,7 @@ function check(R) {
     }
   }
 
-  return { errs, warns, warnTargets, reports };
+  return { errs: S.errs, warns: S.warns, warnTargets: S.warnTargets, reports };
 }
 
 // One `warn: dropped <target>: <error>` line per item verify --final dropped this run (apply/dropped.json `reason: verify: ...`), for the reviewer's report.
