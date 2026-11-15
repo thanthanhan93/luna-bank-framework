@@ -11,6 +11,7 @@ Arguments, when given, name what the next session will focus on; tailor the Note
    Done when this session's log covers its last change (skip if it already does).
 2. **Backlog item.** Read the `backlog.md` path the protocol names, then rewrite the claimed item `work/<project>/backlog/<id>.md`'s `Todo:` per it.
    No claimed item but a Todo or Notes to carry: `bank.mjs backlog add "<title>" --kind <kind> --intent "<finish line>"` (kind per protocol/backlog.md; name the id and Intent in your next reply to the user), then `bank.mjs backlog claim <id>` from the worktree (claim refuses in the main checkout; there, only add).
+   Write each Todo and Notes line as the next action and its finish line, never where it runs (main thread or subagent): the picking-up agent decides.
    Done when the item exists and its Todo matches the remaining work.
 3. **Notes.** Read the `handoff.md` path the Memory bank protocol names, then overwrite the `## Notes` section of the item from step 2 per it.
    Done when the item's `## Notes` exists and points to existing artifacts rather than repeating them.

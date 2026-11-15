@@ -7,7 +7,7 @@ argument-hint: "[final] What to stress in the log"
 Write the session log now. Format: the log reference named in the Memory bank protocol (session-start context).
 Arguments, when given, name what to stress; a first argument `final` means the session is done (step 3).
 
-1. **Write.** Read the `log.md` path the Memory bank protocol names, then write or update the log per it. Stress any arguments passed to this skill.
+1. **Write.** Read the `log.md` path the Memory bank protocol names, then write or update the log per it. Stress any arguments passed to this skill. Housekeeping session (backlog move or drop, path fix): one-line `Done:` entries, no self-correction bookkeeping.
    Done when the log has the five plain headings in order, each failure with evidence and each fact with a source.
 2. **Todo.** If a backlog item is claimed, Read the `backlog.md` path the protocol names and update the item's Todo per it.
    Done when the Todo matches the remaining work (or no item is claimed).

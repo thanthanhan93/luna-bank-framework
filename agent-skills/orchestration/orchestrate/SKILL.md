@@ -33,7 +33,7 @@ Auto mode: gate condition 4 fail (settled edit): branch a worktree from `origin/
 
 Reply = state change only. Progress: one line per event - what finished, what starts next; on spawn: what runs and where its output lands. No sha, test status, verify or waiting narration (plan `done` lines hold it). Step-specific content (decision para + table, verify pass/fail + first error, PR link) stays with its step.
 
-Set `model` and effort on every Agent call; band S/M/L/XL, model refs and effort: `pick-model` skill.
+Set `model` and effort on every Agent call; band S/M/L/XL, model refs and effort: `pick-model` skill. The user names a model for the run: use it on every spawn (planner, plan reviewer, implementers, wrapper workers); names a model selector: pass no `model` or effort.
 
 ## Loop per request
 
@@ -66,6 +66,7 @@ Flow summary:
 - Several items given: ask user to pick one or open one session per item.
 - Item gets one branch + worktree `.worktrees/<item-slug>-<MMDD>` from `origin/main` after `git fetch`: PR branch and where tasks merge.
 - Claim item from there (`bank backlog claim <id>`) before work starts.
+- Write the item's ADR or proposal in that worktree, never on the main checkout.
 
 #### 2b. Find plan
 
