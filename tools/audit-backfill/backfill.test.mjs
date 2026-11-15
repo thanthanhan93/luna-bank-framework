@@ -130,3 +130,36 @@ test('an unknown argument exits 1 with the usage', () => {
   assert.equal(r.status, 1);
   assert.match(r.stderr, /unknown or incomplete argument --bogus/);
 });
+
+test('copies match their owners: layer folders and run id stamp', async () => {
+  const { LAYER_DIRS, runStamp } = await import('./backfill.mjs');
+  const { layerDirs } = await import('../../bin/entity/layers.mjs');
+  const { runStamp: ownerStamp } = await import('../../bin/entity/run.mjs');
+  assert.deepEqual(LAYER_DIRS, layerDirs());
+  for (const d of ['2026-11-15T08:09:10.123Z', '2026-01-02T00:00:00.000Z']) assert.equal(runStamp(new Date(d)), ownerStamp(new Date(d)));
+});
+
+test('a transcript written in the last 30 minutes is skipped as live', () => {
+  const bank = tmp('bf-bank-'), root = tmp('bf-proj-');
+  mkdirSync(join(bank, 'work', 'demo'), { recursive: true });
+  const dir = join(root, '-w-demo'); mkdirSync(dir);
+  const t = new Date(Date.now() - 6e4).toISOString();
+  const base = { cwd: '/w/demo', gitBranch: 'feat-x', isSidechain: false };
+  writeFileSync(join(dir, `${SID}.jsonl`), [
+    { ...base, type: 'user', timestamp: t, origin: { kind: 'human' }, message: { role: 'user', content: '<command-name>/orchestrate</command-name>' } },
+    { ...base, type: 'assistant', timestamp: t, message: { role: 'assistant', model: 'm', content: [{ type: 'tool_use', id: 'r', name: 'Read', input: { file_path: join(bank, 'rules', 'global', 'a.md') } }] } },
+  ].map(o => JSON.stringify(o)).join('\n') + '\n');
+  const r = spawnSync(process.execPath, [SCRIPT, '--root', root], { encoding: 'utf8', env: { ...process.env, MEMORY_BANK: bank } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /live skipped 1;/);
+  assert.equal(existsSync(join(bank, 'work', 'demo', 'runs')), false);
+  assert.equal(existsSync(join(bank, 'work', 'global', 'audit')), false);
+});
+
+test('--root defaults to the projects folder under CLAUDE_CONFIG_DIR', () => {
+  const bank = tmp('bf-bank-'), cfgDir = tmp('bf-cfg-');
+  mkdirSync(join(cfgDir, 'projects'));
+  const r = spawnSync(process.execPath, [SCRIPT, '--dry'], { encoding: 'utf8', env: { ...process.env, MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfgDir } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^transcripts 0, live skipped 0;/);
+});
