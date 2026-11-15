@@ -3,7 +3,7 @@
 **Status: decided 2026-11-15.**
 The owner adopted two changes, built in the PR that set this status:
 - **Decision table for orchestrate runs (O1, shrunk):** `agent-skills/orchestration/orchestrate/references/decisions.md` owns which decisions inside a run ask the user, as seven rows by property with a default row; the owner delegated the marks.
-- **Batched review per subsystem (from backlog `session-cost-discipline`):** orchestrate step 5 reviews one subsystem's changed files per call with one checklist.
+- **Batched review per subsystem (from backlog `session-cost-discipline`):** orchestrate step 5 reviews one subsystem's changed files per call; a later round reviews only the fixed diff.
 
 Not carried, by the owner's choice on 2026-11-15: every other change below, including O5 (a guard that blocks an `Agent` call with no model), C7 (eval history with a dated baseline) and C2 (a success-line field in the PR body: the `pr` skill serves every project, and not every project has a goal doc).
 Of backlog `session-cost-discipline`'s disciplines, only batched review is built here; the others are not carried.
