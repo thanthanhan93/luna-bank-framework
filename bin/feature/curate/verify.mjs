@@ -286,58 +286,7 @@ function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, less
     if (!existsSync(runFiles(R.dir).draftFile(d.target))) {
       warn(`warn: ${layer === LAYER.skill ? 'skill draft' : 'draft'} ${d.target}: staged file missing`);
     }
-    if (typeof d.quote !== 'string' || !d.quote.trim()) {
-      dItem(`draft ${d.target}: quote missing`);
-    } else {
-      const q = d.quote.trim();
-      const isUser = /^user [0-9]{4}-[0-9]{2}-[0-9]{2} ".+"$/.test(q);
-      const isCommit = /^commit [0-9a-fA-F]+$/.test(q);
-      const pathLineMatch = q.match(/^([^:\s]+):(\d+)$/);
-      let isEvidence = (isUser || isCommit) && !q.startsWith('log ');
-      if (!isEvidence && pathLineMatch !== null && !q.startsWith('log ')) {
-        const [, pth, lineStr] = pathLineMatch;
-        const logLine = Number(lineStr);
-        const claims = Array.isArray(d.claims) ? d.claims : [];
-        const ownLogLine = new Set(claims.map(id => { const m = String(id).match(/^(.+):(\d+):\d+$/); return m ? `${m[1]}:${m[2]}` : ''; }));
-        const inWork = pth.startsWith('work/');
-        const cited = inWork ? normalize(pth) : pth;
-        const base = cited.split('/').pop();
-        const isLog = inWork ? /^work\/[^/]+\/log\//.test(cited) : pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth)) || existsSync(join(BANK, 'work', p, 'log', 'archive', pth));
-        if (inWork && cited.split('/')[0] === '..') {
-          dItem(`draft ${d.target}: cited path outside the bank: ${pth}:${logLine}`);
-        } else if (ownLogLine.has(`${base}:${logLine}`)) {
-          dItem(`draft ${d.target}: quote cites the claim's own log line — not a witness`);
-        } else if (inWork && !isLog) {
-          try {
-            const n = readFileSync(join(BANK, cited), 'utf8').replace(/\n$/, '').split('\n').length;
-            if (logLine >= 1 && logLine <= n) isEvidence = true;
-            else dItem(`draft ${d.target}: cited line out of range: ${pth}:${logLine}`);
-          } catch {
-            dItem(`draft ${d.target}: cited line unreadable: ${pth}:${logLine}`);
-          }
-        } else if (isLog) {
-          let rel = inWork ? cited : join('work', p, 'log', pth);
-          // a cited log already archived by an earlier run resolves to log/archive/
-          if (!existsSync(join(BANK, rel)) && existsSync(join(BANK, archivedLog(rel)))) rel = archivedLog(rel);
-          try {
-            const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';
-            if (line.includes('(source: ')) isEvidence = true;
-            else dItem(`draft ${d.target}: cited log line has no (source: …) — not a recorded miss`);
-          } catch {
-            dItem(`draft ${d.target}: cited log line unreadable: ${rel}:${logLine}`);
-          }
-        } else {
-          isEvidence = true;
-        }
-      }
-      if (!isEvidence) {
-        dItem(`draft ${d.target}: quote is a log line, not evidence`);
-      } else if (isUser || isCommit) {
-        const own = lessonClaims.filter(c => Array.isArray(d.claims) && d.claims.includes(c.id));
-        const wp = own.length ? witnessProblem(q, own, p) : null;
-        if (wp) dItem(`draft ${d.target}: ${wp}`);
-      }
-    }
+    checkQuote(R, S, d, lessonClaims);
     if (layer === LAYER.rule) {
       summaryProblem(d, m => dItem(`draft ${d.target}: ${m}`), m => warn(`warn: draft ${d.target}: ${m}`));
       const staged = runFiles(R.dir).draftFile(d.target);
@@ -369,6 +318,65 @@ function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, less
     }
   }
 }
+
+// The quote of a draft is evidence: a user line, a commit, or a path:line that is in range and, for a log, carries a (source: ...) and is not the claim's own line.
+function checkQuote(R, S, d, lessonClaims) {
+  const p = R.project;
+  const { dItem } = S;
+  if (typeof d.quote !== 'string' || !d.quote.trim()) {
+    dItem(`draft ${d.target}: quote missing`);
+  } else {
+    const q = d.quote.trim();
+    const isUser = /^user [0-9]{4}-[0-9]{2}-[0-9]{2} ".+"$/.test(q);
+    const isCommit = /^commit [0-9a-fA-F]+$/.test(q);
+    const pathLineMatch = q.match(/^([^:\s]+):(\d+)$/);
+    let isEvidence = (isUser || isCommit) && !q.startsWith('log ');
+    if (!isEvidence && pathLineMatch !== null && !q.startsWith('log ')) {
+      const [, pth, lineStr] = pathLineMatch;
+      const logLine = Number(lineStr);
+      const claims = Array.isArray(d.claims) ? d.claims : [];
+      const ownLogLine = new Set(claims.map(id => { const m = String(id).match(/^(.+):(\d+):\d+$/); return m ? `${m[1]}:${m[2]}` : ''; }));
+      const inWork = pth.startsWith('work/');
+      const cited = inWork ? normalize(pth) : pth;
+      const base = cited.split('/').pop();
+      const isLog = inWork ? /^work\/[^/]+\/log\//.test(cited) : pth.includes('/log/') || existsSync(join(BANK, 'work', p, 'log', pth)) || existsSync(join(BANK, 'work', p, 'log', 'archive', pth));
+      if (inWork && cited.split('/')[0] === '..') {
+        dItem(`draft ${d.target}: cited path outside the bank: ${pth}:${logLine}`);
+      } else if (ownLogLine.has(`${base}:${logLine}`)) {
+        dItem(`draft ${d.target}: quote cites the claim's own log line — not a witness`);
+      } else if (inWork && !isLog) {
+        try {
+          const n = readFileSync(join(BANK, cited), 'utf8').replace(/\n$/, '').split('\n').length;
+          if (logLine >= 1 && logLine <= n) isEvidence = true;
+          else dItem(`draft ${d.target}: cited line out of range: ${pth}:${logLine}`);
+        } catch {
+          dItem(`draft ${d.target}: cited line unreadable: ${pth}:${logLine}`);
+        }
+      } else if (isLog) {
+        let rel = inWork ? cited : join('work', p, 'log', pth);
+        // a cited log already archived by an earlier run resolves to log/archive/
+        if (!existsSync(join(BANK, rel)) && existsSync(join(BANK, archivedLog(rel)))) rel = archivedLog(rel);
+        try {
+          const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';
+          if (line.includes('(source: ')) isEvidence = true;
+          else dItem(`draft ${d.target}: cited log line has no (source: …) — not a recorded miss`);
+        } catch {
+          dItem(`draft ${d.target}: cited log line unreadable: ${rel}:${logLine}`);
+        }
+      } else {
+        isEvidence = true;
+      }
+    }
+    if (!isEvidence) {
+      dItem(`draft ${d.target}: quote is a log line, not evidence`);
+    } else if (isUser || isCommit) {
+      const own = lessonClaims.filter(c => Array.isArray(d.claims) && d.claims.includes(c.id));
+      const wp = own.length ? witnessProblem(q, own, p) : null;
+      if (wp) dItem(`draft ${d.target}: ${wp}`);
+    }
+  }
+}
+
 
 // drafts.json against claims-lesson.json: one checkDraft per entry, then every lesson claim must sit in a draft.
 function checkDrafts(R, S) {
