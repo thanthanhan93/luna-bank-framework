@@ -991,8 +991,8 @@ test('verify: bad skill drafts fail with skill draft / target message', () => {
     [draft(t, { description: 'tab\there' }), new RegExp(`skill draft ${t}: description .*one line`)],
     [draft(t, { description: 'a b' }), new RegExp(`skill draft ${t}: description .*one line`)],
     [draft(t, { description: 'a b' }), new RegExp(`skill draft ${t}: description .*one line`)],
-    [draft(t, { description: `it's "both"` }), new RegExp(`skill draft ${t}: description .*apostrophe`)],
-    [draft(t, { description: `it's C:\\x` }), new RegExp(`skill draft ${t}: description .*apostrophe`)],
+    [draft(t, { description: `it's "both"` }), new RegExp(`skill draft ${t}: description has a double quote`)],
+    [draft(t, { description: `it's C:\\x` }), new RegExp(`skill draft ${t}: description has a double quote`)],
     [draft(t, { from: 'skills/global/y/SKILL.md' }), new RegExp(`skill draft ${t}: from not allowed`)],
   ];
   stage(t);

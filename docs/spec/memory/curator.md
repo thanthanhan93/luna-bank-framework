@@ -76,7 +76,7 @@ Owner: the drafter prompt; verify checks the formats (step 10).
 - A `(bank: <target>)` log line whose target exists skips `user-ordered`, no staged file.
 - Every draft, skips included, carries a non-empty `decline_hint`, shown to the user and never stored as a reason.
 - A lesson matching a declined ledger entry (root cause, or same edit to same target) in `decisions-rule.txt` or `decisions-skill.txt` (last 90 days) is still drafted, with `declined_before: {summary, src, run, date}`.
-- Skills: the drafter edits a `bank:<scope>` skill whose `description` owns the moment, never a `framework` skill; a framework skill that holds the lesson gives `skip: covered` with the learned-skill path as target; otherwise a new learned skill.
+- Skills: the drafter edits a `bank:<scope>` skill whose `description` owns the moment, never a `framework` skill; a framework skill that holds the lesson gives `skip: covered` with the learned-skill path as target; otherwise a new learned skill. An edit rewrites the `description` from the whole new body (`protocol/rule-skill.md` Description).
 - A rule edit or skill edit stages the full new body; a skill body has no frontmatter.
 - Rule budget is not enforced here; `bank check` reports it.
 
@@ -288,7 +288,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 | drafter: target not `rules/...` or `skills/<global|project>/<name>/SKILL.md`; non-skip rule draft whose target scope is not `global`, not the project and not the scope of a claim in that draft's own `claims` | `verify`, `layerOf` | drafter error | driver retry | `verify.mjs:219-229`, `curate/target.mjs:13-23` |
 | drafter: `quote` missing or not evidence per Drafting rules (incl. a `work/` path outside the bank, out of range or unreadable); a `user` quote absent from every cited claim's log; a `commit` sha absent from the claim scope's repo (skipped when the scope has no repo path) | `verify` | drafter error | driver retry | `verify.mjs:240-290` |
 | drafter, rule: summary missing; frontmatter after apply's fill fails `ruleProblems` (problems the existing rule already had excepted); bad `from` | `verify`, `fromProblem` | drafter error | driver retry | `verify.mjs:291-306` |
-| drafter, skill: `description` missing, multi-line, over 250 chars, or apostrophe with `"` or `\`; summary missing; `from` present; staged body has frontmatter | `verify` | drafter error | driver retry | `verify.mjs:49-70` |
+| drafter, skill: `description` missing, multi-line, over 250 chars, or holds `"` or `\`; summary missing; `from` present; staged body has frontmatter | `verify` | drafter error | driver retry | `verify.mjs:49-70` |
 | drafter: `declined_before` not four strings `{summary, src, run, date}` | `verify` | drafter error | driver retry | `verify.mjs:312-319` |
 | driver: repair exits non-zero | driver | run fails at `verify` `repair failed: ...` | resume | `driver.mjs:161-162` |
 | driver: verify exits non-zero with no JSON result | driver | run fails at `verify`, no role retry | resume | `driver.mjs:163-165` |
