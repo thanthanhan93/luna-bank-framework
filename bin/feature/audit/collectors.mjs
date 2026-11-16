@@ -1,6 +1,7 @@
 // Collector list: one entry per file of collect/.
 export const COLLECTORS = [
   { name: 'curate-run', load: () => import('./collect/curate-run.mjs') },
+  { name: 'curate-end', load: () => import('./collect/curate-end.mjs') },
   { name: 'guard', load: () => import('./collect/guard.mjs') },
   { name: 'guard-sessions', load: () => import('./collect/guard-sessions.mjs') },
   { name: 'context-size', load: () => import('./collect/context-size.mjs') },

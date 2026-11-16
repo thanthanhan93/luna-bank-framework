@@ -2,7 +2,8 @@
 // A row on disk is { v, kind, key, week, at, ...fields }; the common fields `v kind key week at` are in no schema. `key` is unique within `kind`, so a rerun appends nothing.
 // Schema language: bin/entity/audit-schema.mjs. A field added later bumps the kind's `v` and adds `fields[v]`; old rows keep their own version's schema.
 // Field notes:
-// - curate-run: key `<run>|<state>` (ready -> reviewed gives a second row); week of the run start. v1 is the shape of the rows written before `findings` existed; v2 adds `findings` (null when the run has no findings file).
+// - curate-run: key `<run>|<state>` (ready -> reviewed gives a second row); week of the run start. v1 is the shape of the rows written before `findings` existed; v2 adds `findings` (null when the run has no findings file); v3 adds `source` (`dir`: the run dir was read, `ledger`: only `runs.jsonl` was left) and `declinedByKind`, `vetoedByKind`, `skippedByKind` (null without `apply.json`; skipped drafts are those of `drafts.json` with `skip`).
+// - curate-end: one row per `runs.jsonl` line, raw; `endedAt` is the line's `at` (ms), kept apart from the row's own `at`; key `<run>|<endedAt>`; week of `endedAt`.
 // - guard: one row per ended ISO week, platform, project and guard. v1 (no `platform`, no `effects`) is the shape written before; its key is `<week>|<project>|<guard>`. `effects` counts `fire` records by effect.
 // - guard-sessions: one row per ended ISO week and platform; `sessions` is the distinct signal files (one per session and day) over all guards. The denominator of the guard fires-per-session measures.
 // - context-size: the `bank check` sizes row; `warn` is the CONTEXT_WARN it was compared to.
@@ -25,13 +26,17 @@ const CURATE_RUN_V1 = {
   committed: 'boolean', files: 'array',
 };
 
+const CURATE_RUN_V2 = { ...CURATE_RUN_V1, findings: nullable({ bySeverity: 'object', byClass: 'object' }) };
+const BY_LAYER = nullable({ rule: 'number', skill: 'number' });
+
 export const KIND_TABLE = Object.freeze({
   'curate-run': {
-    name: 'curate-run', v: 2, key: r => `${r.run}|${r.state}`,
-    fields: { 1: CURATE_RUN_V1, 2: {
-      ...CURATE_RUN_V1,
-      findings: nullable({ bySeverity: 'object', byClass: 'object' }),
-    } },
+    name: 'curate-run', v: 3, key: r => `${r.run}|${r.state}`,
+    fields: { 1: CURATE_RUN_V1, 2: CURATE_RUN_V2, 3: { ...CURATE_RUN_V2, source: 'string', declinedByKind: BY_LAYER, vetoedByKind: BY_LAYER, skippedByKind: BY_LAYER } },
+  },
+  'curate-end': {
+    name: 'curate-end', v: 1, key: r => `${r.run}|${r.endedAt}`,
+    fields: { 1: { run: 'string', '?project': 'string|null', state: 'string', '?step': 'string|null', '?class': 'string|null', '?costUsd': 'number|null', '?costUnknown': 'number|null', '?durationMs': 'number|null', '?manual': 'boolean|null', endedAt: 'number' } },
   },
   guard: {
     name: 'guard', v: 2, key: r => (r.platform === undefined ? `${r.week}|${r.project}|${r.guard}` : `${r.week}|${r.platform}|${r.project}|${r.guard}`),
