@@ -99,8 +99,8 @@ test('session-cost history: keys per platform, a rerun appends nothing', async (
   const bank = tmp();
   appendRows(bank, rows, new Date(NOW));
   const keys = readHistory(bank).filter(r => r.kind === 'session-cost').map(r => r.key);
-  assert.ok(keys.includes(`${PAST_WEEK}|claude-code|sess0001|main`));
-  assert.ok(keys.includes(`${PAST_WEEK}|opencode|ses_old`));
+  assert.ok(keys.includes('claude-code|sess0001|main'));
+  assert.ok(keys.includes('opencode|ses_old'));
   assert.equal(appendRows(bank, rows, new Date(NOW)).length, 0);
 });
 
@@ -176,4 +176,18 @@ test('session-cost: a session spanning two ended weeks is a row of the week of i
   const { measureRows } = await import('./audit-measures.mjs');
   const out = new Map(measureRows({ bank: tmp(), repo: tmp(), now: Date.parse(last) + 7 * DAY, prs: () => [], contextRows: [], sessionCost }).rows.map(r => [r.id, r]));
   assert.deepEqual(['claude-code', 'opencode'].map(pf => [out.get(`sessions-per-week.${pf}`).covers, out.get(`sessions-per-week.${pf}`).value]), [[lastWeek, 1], [lastWeek, 1]]);
+});
+
+test('session-cost history: a session resumed in a later ended week keeps one row per platform, not a second one with its cumulative totals', async () => {
+  const first = new Date(NOW - 17 * DAY).toISOString(), later = new Date(NOW - 10 * DAY).toISOString(), root = tmp(), f = 'p1/resu0001.jsonl';
+  put(root, f, [user('resu0001', first), call('a', first, 11)].join('\n') + '\n');
+  const db = ocDb([{ id: 'ses_r', cost: 1, at: Date.parse(first) }]);
+  const bank = tmp(), at = new Date(NOW - 8 * DAY);
+  appendRows(bank, (await sessionCostRows(args({ root, opencodeDb: db, now: NOW - 8 * DAY }))).rows, at);
+  put(root, f, [user('resu0001', first), call('a', first, 11), call('b', later, 22)].join('\n') + '\n');
+  const h = new DatabaseSync(db); h.prepare('update session_v2 set time_updated = ?, cost = 2 where id = ?').run(Date.parse(later), 'ses_r'); h.close();
+  appendRows(bank, (await sessionCostRows(args({ root, opencodeDb: db }))).rows, new Date(NOW));
+  const mine = readHistory(bank).filter(r => r.kind === 'session-cost' && (r.session === 'resu0001' || r.session === 'ses_r'));
+  assert.equal(mine.length, 2, 'one row per platform, not one per week');
+  assert.deepEqual(mine.map(r => [r.platform, r.tokens.out, r.cost]).sort(), [['claude-code', 11, null], ['opencode', 6, 1]], 'the row written first stays: the later call is not counted twice');
 });

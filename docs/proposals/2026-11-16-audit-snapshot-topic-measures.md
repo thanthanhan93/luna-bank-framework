@@ -13,7 +13,7 @@ Finer granularity is preferred: one row per session and agent, not one number pe
 ## Topics
 
 1. **Session cost (first).** New history kind `session-cost`, one row per session and agent in an ended ISO week.
-   - Key: `<week>|claude-code|<session>|<agent>` or `<week>|opencode|<session>`.
+   - Key: `claude-code|<session>|<agent>` or `opencode|<session>`; the week is a field, the week of the session's last call, written once that week has ended. A session resumed after its row was written keeps that one row (a week in the key gave a second row with cumulative totals: found by the review of PR 546).
    - Fields: platform, session, agent, model, project, cost, tokens (in, out, cache read, cache write), `unmatched` (calls with no router row).
    - Claude Code: reuse the transcript-to-router join of `tools/session-analysis/` (timestamp within `SA_JOIN_MS`, equal output tokens); agent from `agent-<id>.meta.json` (`agentType`, `parentAgentId`).
    - opencode: new reader of `session_v2` in `opencode.db` (`cost`, `tokens_*`, `agent`, `model`, `directory`, `parent_id`); it is separate from `bin/source/opencode.mjs`, which only lists sessions and exports stub records.
