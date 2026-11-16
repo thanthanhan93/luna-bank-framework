@@ -1,0 +1,22 @@
+// Measure session-cost-usd-per-week.
+import { perPlatformSessions } from '../measure-kit.mjs';
+
+const costSum = rows => (rows.some(r => r.cost === null) ? null : rows.reduce((a, r) => a + r.cost, 0));
+
+const tok = { in: 10, out: 1, cacheRead: 80, cacheWrite: 10 };
+const row = (platform, session, cost, extra = {}) => ({ v: 1, kind: 'session-cost', week: '2026-W45', at: '2026-11-10T00:00:00.000Z', platform, session, agent: 'main', cost, tokens: tok, ...extra });
+const ROWS = { 'session-cost': [row('claude-code', 's1', 1), row('claude-code', 's1', 2), row('claude-code', 's2', 3), row('opencode', 'ses_p', 4, { parent: null }), row('opencode', 'ses_c', 5, { parent: 'ses_p' })] };
+const NOW = Date.parse('2026-11-16T00:00:00Z');
+
+const GAPS = { 'session-cost': [row('claude-code', 's1', null), row('claude-code', 's2', 3)] };
+
+export default {
+  id: 'session-cost-usd-per-week',
+  row: 'orchestrate / Lower cost at kept quality',
+  inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'cost'] } },
+  window: 'week',
+  unit: 'usd',
+  compute: rows => perPlatformSessions(rows['session-cost'], costSum, 'usd'),
+  cases: [{ rows: ROWS, now: NOW, expected: [{ id: 'session-cost-usd-per-week.claude-code', period: '2026-W45', value: 6, n: 2, unit: 'usd', missing: ['pi'] }, { id: 'session-cost-usd-per-week.opencode', period: '2026-W45', value: 9, n: 1, unit: 'usd', missing: ['pi'] }] },
+    { rows: GAPS, now: NOW, expected: [{ id: 'session-cost-usd-per-week.claude-code', period: '2026-W45', value: null, n: 2, unit: 'usd', missing: ['pi', 'router-db'] }, { id: 'session-cost-usd-per-week.opencode', period: '2026-W45', value: null, n: 0, unit: 'usd', missing: ['pi', 'opencode-db'] }] }],
+};

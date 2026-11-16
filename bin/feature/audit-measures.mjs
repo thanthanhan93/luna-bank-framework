@@ -1,10 +1,9 @@
 // Audit script measures (audit spec Piece 4 step 2): one entry per measure of docs/spec/audit/instruments.md marked extractable now.
-// Each `run(ctx)` returns results `{ id, value, n, unit, missing, covers? }` (`covers`: the ISO week a weekly measure covers, set by the session measures); `id` is the entry id or the id plus a `.<split>` suffix (platform, guard, layer, month).
-// ctx: { bank, repo, now, prs(fields) (merged PRs, throws when gh fails), contextRows, sessionCost: { rows, missing } (session-cost rows of bin/feature/audit-session-cost.mjs) }.
+// Each `run(ctx)` returns results `{ id, value, n, unit, missing }`; `id` is the entry id or the id plus a `.<split>` suffix (platform, guard, layer, month).
+// ctx: { bank, repo, now, prs(fields) (merged PRs, throws when gh fails), contextRows }.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { DAY_MS } from '../infra/config.mjs';
-import { isoWeek } from '../entity/audit-history.mjs';
 import { git } from '../infra/git.mjs';
 import { mds, dirs } from '../infra/fs.mjs';
 import { tryJson } from '../infra/util.mjs';
@@ -23,15 +22,13 @@ import { runDir, runFilesOrFlat } from '../entity/run.mjs';
 import { countFindings } from '../entity/findings.mjs';
 import { applyLists, entryKind } from '../entity/curate-apply.mjs';
 import * as K from './audit-knowledge-measures.mjs';
+import { share, median, perMonth } from './audit/measure-kit.mjs';
 
 const FIX_RE = /^fix(\(|:|!)/;
 const CORRECTS_RE = /^- CORRECTS (\S+?):/;
 const PR_FIELDS = ['number', 'title', 'createdAt', 'mergedAt', 'files'];
 const ORCH_TREE = 'agent-skills/orchestration/orchestrate/';
 
-const share = (k, n) => (n ? k / n : null);
-const median = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
-const month = iso => String(iso).slice(0, 7);
 const isDocFile = p => p.startsWith('docs/') || p.includes('.test.');
 // Session id part of a signal file stem `<date>-<sid8>`: `ses_` is opencode, 8 hex is Claude Code (instruments.md, Every platform); pi ids also cut to 8 hex, hence `pi-split` missing.
 const platformOf = stem => (signalStem(stem).sid.startsWith('ses') ? 'opencode' : 'claude-code');
@@ -44,13 +41,6 @@ function bankLogs(bank) {
       for (const f of mds(d)) if (!isStub(f) && logDate(f) !== '?') { try { out.push({ file: join(d, f), date: logDate(f), text: readFileSync(join(d, f), 'utf8') }); } catch {} }
   return out;
 }
-
-// One result per calendar month of `date`: value = sum of k, n = items in the month.
-const perMonth = (items, unit) => {
-  const m = new Map();
-  for (const { date, k } of items) { const g = m.get(month(date)) || { k: 0, n: 0 }; g.k += k; g.n++; m.set(month(date), g); }
-  return [...m].sort().map(([mo, g]) => ({ suffix: mo, value: g.k, n: g.n, unit }));
-};
 
 function followed({ bank }) {
   const sessions = new Map(), fires = new Map();
@@ -190,25 +180,7 @@ function acceptShare({ bank }) {
   return Object.entries(c).map(([l, { a, d, s }]) => ({ suffix: l, value: share(a, a + d + s), n: a + d + s, unit: 'share' }));
 }
 
-// Weekly session measures over the session-cost rows of the last ended ISO week, one result per platform (`pi` has no source reader: missing).
-const PLATFORMS = ['claude-code', 'opencode'];
-function sessionMeasure(pick, unit) {
-  return ({ now, sessionCost = { rows: [], missing: [] } }) => {
-    const week = isoWeek(new Date(now - 7 * DAY_MS));
-    return PLATFORMS.map(pf => {
-      const rows = sessionCost.rows.filter(r => r.platform === pf && r.week === week), sessions = new Set(rows.map(r => r.parent ?? r.session)); // an opencode child session counts as its parent, as a Claude Code subagent does
-      const src = pf === 'claude-code' ? 'router-db' : 'opencode-db';
-      return { suffix: pf, value: rows.length ? pick(rows, sessions) : null, n: sessions.size, unit, covers: week, missing: ['pi', ...(sessionCost.missing.includes(src) ? [src] : [])] };
-    });
-  };
-}
-const costSum = rows => (rows.some(r => r.cost === null) ? null : rows.reduce((a, r) => a + r.cost, 0));
-const cacheHit = rows => { const t = rows.reduce((a, r) => ({ read: a.read + r.tokens.cacheRead, all: a.all + r.tokens.in + r.tokens.cacheRead + r.tokens.cacheWrite }), { read: 0, all: 0 }); return share(t.read, t.all); };
-
 const MEASURES = [
-  { id: 'session-cost-usd-per-week', row: 'orchestrate / Lower cost at kept quality', run: sessionMeasure(costSum, 'usd') },
-  { id: 'session-cache-hit-share', row: 'orchestrate / Lower cost at kept quality', run: sessionMeasure(cacheHit, 'share') },
-  { id: 'sessions-per-week', row: 'bank-memory / Every platform', run: sessionMeasure((_rows, sessions) => sessions.size, 'sessions') },
   { id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality', run: noRework },
   { id: 'fix-prs-per-merged-pr', row: 'orchestrate / No bugs from the process', run: fixPerMerged },
   { id: 'recorded-mistakes', row: 'bank-memory / No repeated mistakes', run: recordedMistakes },
@@ -238,7 +210,7 @@ export function measureRows(ctx) {
   for (const m of MEASURES) {
     let res;
     try { res = m.run(ctx); } catch (e) { failed.push({ id: m.id, error: e.message }); continue; }
-    for (const { id, suffix, value, n, unit, covers, missing = [] } of res) rows.push({ kind: 'measure', id: id ?? (suffix ? `${m.id}.${suffix}` : m.id), row: m.row, value, n, unit, ...(covers && { covers }), missing });
+    for (const { id, suffix, value, n, unit, missing = [] } of res) rows.push({ kind: 'measure', id: id ?? (suffix ? `${m.id}.${suffix}` : m.id), row: m.row, value, n, unit, missing });
   }
   for (const { id, error } of failed) rows.push({ kind: 'measure', id, error, value: null, n: 0, unit: 'count', missing: [] });
   return { rows, failed };
