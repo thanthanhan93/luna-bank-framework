@@ -5,6 +5,7 @@ import { tmp, mkput, mkbank } from '../../../testkit.mjs';
 import { today } from '../../../infra/time.mjs';
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { checkRow } from '../../../entity/audit-kinds.mjs';
+import { DatabaseSync } from 'node:sqlite';
 import collector from './bank-use.mjs';
 
 const put = mkput(0), DAY = 864e5, NOW = new Date(today() + 'T12:00:00').getTime();
@@ -41,4 +42,51 @@ test('bank-use: a session in the current week and a session already in the histo
   assert.deepEqual(await collector.collect(ctx(bank, root)), []);
   const old = transcripts(bank, 10);
   assert.deepEqual(await collector.collect(ctx(bank, old, [{ kind: 'bank-use', key: 'claude-code|s1' }])), []);
+});
+
+const shell = (id, command, status, text) => ({ type: 'tool', name: 'shell', state: { status, input: { command }, content: text === undefined ? [] : [{ text }] }, id });
+const readTool = path => ({ type: 'tool', name: 'read', state: { status: 'completed', input: { path }, content: [] } });
+function ocDb(sessions, messages) {
+  const file = join(tmp(), 'opencode.db'), db = new DatabaseSync(file);
+  db.exec('CREATE TABLE session_v2 (id text PRIMARY KEY, directory text, parent_id text); CREATE TABLE session_message (id text PRIMARY KEY, session_id text, type text, time_created integer, data text)');
+  for (const s of sessions) db.prepare('INSERT INTO session_v2 VALUES (?, ?, ?)').run(...s);
+  messages.forEach(([sid, t, content], i) => db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?)').run(`m${i}`, sid, 'assistant', NOW - t * DAY, JSON.stringify({ content })));
+  db.close();
+  return file;
+}
+const ocCtx = (bank, opencodeDb, history = []) => ({ bank, now: NOW, history, root: join(tmp(), 'none'), opencodeDb });
+
+test('bank-use opencode: null-result search counts in calls not known; week is the last message; child folds into parent', async () => {
+  const bank = mkbank(), dir = tmp();
+  const db = ocDb([['p', dir, null], ['c', dir, 'p']], [
+    ['p', 20, [shell('a', 'node bin/bank.mjs search foo', 'completed', 'x\tfts')]],
+    ['p', 10, [shell('b', 'node bin/bank.mjs search bar', 'running'), readTool(join(bank, 'knowledge/alpha/new.md'))]],
+    ['c', 9, [shell('c', 'node bin/bank.mjs search baz', 'completed', '# no matches')]],
+  ]);
+  const rows = await collector.collect(ocCtx(bank, db));
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].platform, rows[0].session, rows[0].searches, rows[0].reads], ['opencode', 'p', { calls: 3, known: 2, zero: 1 }, ['knowledge/alpha/new.md']]);
+  assert.equal(rows[0].week, isoWeek(new Date(iso(9))));
+});
+
+test('bank-use opencode: written and current-week sessions give no row', async () => {
+  const bank = mkbank(), dir = tmp();
+  const db = ocDb([['p', dir, null], ['q', dir, null]], [['p', 10, [shell('a', 'bank search x', 'completed', 'y')]], ['q', 0, [shell('b', 'bank search x', 'completed', 'y')]]]);
+  assert.deepEqual(await collector.collect(ocCtx(bank, db, [{ kind: 'bank-use', key: 'opencode|p' }])), []);
+});
+
+test('bank-use: transcript paths under the bank dir give non-empty reads on both platforms', async () => {
+  const bank = mkbank(), db = ocDb([['p', tmp(), null]], [['p', 10, [readTool(join(bank, 'knowledge/alpha/new.md'))]]]);
+  const cc = await collector.collect(ctx(bank, transcripts(bank, 10))), oc = await collector.collect(ocCtx(bank, db));
+  assert.deepEqual([cc[0].reads.length, oc[0].reads.length], [1, 1]);
+});
+
+test('bank-use opencode: messages of a child in a temp directory are dropped, the parent outside temp stays', async () => {
+  const bank = '/nonexistent-bank', outside = '/nonexistent-outside', inTmp = tmp();
+  const db = ocDb([['p', outside, null], ['c', inTmp, 'p']], [
+    ['p', 10, [shell('a', 'bank search one', 'completed', 'y')]],
+    ['c', 9, [shell('b', 'bank search two', 'completed', 'y')]],
+  ]);
+  const rows = await collector.collect(ocCtx(bank, db));
+  assert.deepEqual(rows.map(r => r.searches.calls), [1]);
 });

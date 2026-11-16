@@ -12,7 +12,6 @@ const NO_HITS = '# no matches';
 
 const resultText = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => x?.text ?? '').join('\n') : '';
 const isZeroHit = out => out.includes(NO_HITS) || !out.trim();
-export const isZeroHitText = isZeroHit;
 const bashSearch = cmd => typeof cmd === 'string' && SEARCH_RE.test(commandText(cmd));
 
 // Claude Code transcripts (main + subagents) of one session as { start, searches, reads }; a tool_result line is parsed only when it answers a pending search.
@@ -60,14 +59,18 @@ export function opencodeScan({ bank, sinceMs, db, skip = () => false }) {
   try {
     h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
     const by = new Map();
-    for (const r of h.prepare("SELECT coalesce(s.parent_id, s.id) AS sid, min(m.time_created) AS first, max(m.time_created) AS last, min(s.directory) AS dir FROM session_message m JOIN session_v2 s ON s.id = m.session_id WHERE m.type = 'assistant' AND m.time_created >= ? GROUP BY coalesce(s.parent_id, s.id)").all(sinceMs)) {
-      if ((underTmp(r.dir) && !underTmp(bank)) || skip(r)) continue;
+    const keep = dir => !(underTmp(dir) && !underTmp(bank));
+    for (const r of h.prepare("SELECT coalesce(s.parent_id, s.id) AS sid, s.directory AS dir, min(m.time_created) AS first, max(m.time_created) AS last FROM session_message m JOIN session_v2 s ON s.id = m.session_id WHERE m.type = 'assistant' AND m.time_created >= ? GROUP BY coalesce(s.parent_id, s.id), s.directory ORDER BY first").all(sinceMs)) {
+      if (!keep(r.dir)) continue;
+      const e = by.get(r.sid);
+      if (e) { e.last = Math.max(e.last, r.last); continue; }
       by.set(r.sid, { id: r.sid, cwd: r.dir || '', start: new Date(r.first).toISOString(), last: r.last, searches: [], reads: [] });
     }
+    for (const [sid, e] of by) if (skip({ sid, last: e.last })) by.delete(sid);
     const rows = h.prepare("SELECT coalesce(s.parent_id, s.id) AS sid, s.directory AS dir, m.data AS data FROM session_message m JOIN session_v2 s ON s.id = m.session_id WHERE m.type = 'assistant' AND m.time_created >= ? AND (m.data LIKE '%bank.mjs%' OR m.data LIKE '%knowledge/%' OR m.data LIKE '%bank search%') ORDER BY m.time_created").all(sinceMs);
     for (const r of rows) {
       const s = by.get(r.sid);
-      if (!s) continue;
+      if (!s || !keep(r.dir)) continue;
       let d; try { d = JSON.parse(r.data); } catch { continue; }
       for (const c of Array.isArray(d.content) ? d.content : []) {
         if (c?.type !== 'tool') continue;
