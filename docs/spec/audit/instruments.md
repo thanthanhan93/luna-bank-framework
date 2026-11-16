@@ -10,7 +10,7 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 
 ### History rows
 
-- Each script measure has a stable `measure id` (kebab case), written as `{kind:"measure", key:"<week>|<measure id>", value, n, unit, missing}` in bank `work/global/audit/history.jsonl` (created by `bank audit snapshot`, PR 466; rows of kind `measure` come with step-2 code).
+- Each script measure has a stable `measure id` (kebab case), written as `{kind:"measure", key:"<week>|<measure id>", value, n, unit, missing}` in bank `audit/history.jsonl` (created by `bank audit snapshot`, PR 466; rows of kind `measure` come with step-2 code).
 - `<week>` is the ISO week of the measure run, as `2026-W46`.
 - `missing` lists the fields a `proxy` or `partial` number lacks, named as in this doc (for example `["orchestrate-filter"]`).
 - A measure split by platform appends `.<platform>` to its id (`claude-code`, `opencode`, `pi`); see Every platform.
@@ -39,7 +39,7 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 
 ### Judge instrument
 
-- **Labels file:** the judge writes `work/global/audit/judge/<week>/<judge id>.jsonl`, one line `{id, label, evidence}` per item; the measure script reads it.
+- **Labels file:** the judge writes `audit/judge/<week>/<judge id>.jsonl`, one line `{id, label, evidence}` per item; the measure script reads it.
 - **Sample:** order the population by `sha256("<seed>|<item id>")` ascending and take the first n; the seed is the week key (`2026-W46`), recorded with the number.
 - **Owner check:** items 1 to 5 of each block of 20 in that order go to the owner, unseen labels, same label set; a script compares the two label sets.
 - **Model:** `cx/gpt-6.1-terra` through the 9router (`http://127.0.0.1:20128/v1/chat/completions`, the provider prefix named, never a `role-*` combo).
