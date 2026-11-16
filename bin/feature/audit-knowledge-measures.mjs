@@ -61,7 +61,6 @@ function perPlatform(ctx, fn, unit, extraMissing = () => []) {
 }
 const readRels = (bank, ss) => ss.flatMap(s => s.reads).map(p => noteRel(bank, p)).filter(Boolean);
 
-export const readCount = ctx => perPlatform(ctx, src => { const r = readRels(ctx.bank, recent(src, ctx)); return { value: r.length, n: recent(src, ctx).length }; }, 'reads');
 export const unreadNotes = ctx => {
   const live = notes(ctx.bank).filter(n => !isInvalid(n.fm));
   return perPlatform(ctx, src => { const read = new Set(readRels(ctx.bank, src.sessions)); return { value: live.filter(n => !read.has(n.rel)).length, n: live.length }; }, 'notes', src => shortHistory(src, ctx) ? ['history-90d'] : []);

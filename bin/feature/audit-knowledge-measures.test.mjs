@@ -5,6 +5,7 @@ import { utimesSync } from 'node:fs';
 import { tmp, mkput, mkbank } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 import * as K from './audit-knowledge-measures.mjs';
+import { measureRows } from './audit-measures.mjs';
 
 const put = mkput(0);
 const DAY = 864e5, NOW = Date.now();
@@ -54,6 +55,10 @@ test('unread notes from Claude Code transcripts; opencode and pi named missing',
   const ctx = { bank, now: NOW, knowledge: { claudeRoot: claudeRoot(bank), opencodeDb: join(tmp(), 'none.db') } };
   const unread = K.unreadNotes(ctx);
   assert.deepEqual([by(unread, 'claude-code').value, by(unread, 'claude-code').n], [3, 4]);
+  const { rows, failed } = measureRows(ctx);
+  const saved = rows.find(r => r.id === 'knowledge-notes-unread-90d.claude-code');
+  assert.deepEqual([saved?.value, saved?.n], [3, 4]);
+  assert.equal(failed.some(f => f.id === 'knowledge-notes-unread-90d'), false);
   for (const r of [unread]) {
     assert.deepEqual([by(r, 'opencode').value, by(r, 'opencode').missing], [null, ['source']]);
     assert.deepEqual([by(r, 'pi').value, by(r, 'pi').missing], [null, ['pi']]);
