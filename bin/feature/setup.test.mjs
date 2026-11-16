@@ -59,6 +59,15 @@ test('every typed-only framework skill gets an opencode command, since opencode 
   for (const n of typedOnly) assert.ok(existsSync(join(home, '.config/opencode/commands', `${n}.md`)), `opencode command ${n}`);
 });
 
+test('pstack bank playbook and model sheet linked for every project, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'pstack');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const want = { '.agents/playbooks/bank.md': 'bank.md', '.claude/pstack-models.md': 'pstack-models.md', '.claude/rules/pstack-models.md': 'pstack-models.md' };
+  for (const [p, f] of Object.entries(want)) assert.equal(realpathSync(join(home, p)), realpathSync(join(src, f)), p);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*pstack/m);
+});
+
 test('overview skill linked into claude and opencode command, rerun ok', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/user-invoked/overview');

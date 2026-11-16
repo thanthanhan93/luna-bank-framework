@@ -41,6 +41,7 @@ test('setup then uninstall removes symlinks and runs plugin uninstall; bank data
   assert.equal(existsSync(join(home, '.config/luna-bank/bank')), false);
   assert.equal(existsSync(join(home, '.claude/skills/curate')), false);
   assert.equal(existsSync(join(home, '.claude/rules/bank')), false);
+  for (const p of ['.agents/playbooks/bank.md', '.claude/pstack-models.md', '.claude/rules/pstack-models.md']) assert.equal(existsSync(join(home, p)), false, p);
   assert.equal(existsSync(join(home, '.claude/agents/curate-extractor.md')), false);
   assert.equal(existsSync(join(home, '.config/opencode/plugins/memory-bank.js')), false);
 

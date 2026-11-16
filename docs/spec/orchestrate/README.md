@@ -39,7 +39,7 @@ Every progress reply in every step is one line per event, and a reply holds stat
 
 Serves: Consistency, Flexibility, Autonomy.
 
-- **Input**: the typed `/orchestrate [auto]` invoke and the item the user names; the model never starts the skill on its own (`disable-model-invocation: true`, `SKILL.md:4`), so other change requests route to pstack's `poteto-mode` (`.agents/playbooks/bank.md` bridges it to the bank).
+- **Input**: the typed `/orchestrate [auto]` invoke and the item the user names; the model never starts the skill on its own (`disable-model-invocation: true`, `SKILL.md:4`), so other change requests route to pstack's `poteto-mode` (`pstack/bank.md`, linked to `~/.agents/playbooks/bank.md` by `bank setup`, bridges it to the bank in every project).
 - **Accepts**: on invoke the main session reads the named item, including its `## Notes` (`SKILL.md:9`).
   With the arg `auto`, its first action is the Bash command `echo auto-mode-on`, then it reads `auto.md` (`SKILL.md:16`).
   Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules, except rows marked `ask` or `stop` in `decisions.md` (`SKILL.md:15`).

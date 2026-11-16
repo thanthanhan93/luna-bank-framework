@@ -53,6 +53,7 @@ function removeClaudeLinks(bankTarget) {
     for (const f of readdirSync(agentsDir)) removeLink(join(agentsDir, f), ROOT);
   }
   removeLink(join(HOME, '.claude', 'rules', 'bank'), bankTarget);
+  for (const p of [join(HOME, '.agents', 'playbooks', 'bank.md'), join(HOME, '.claude', 'pstack-models.md'), join(HOME, '.claude', 'rules', 'pstack-models.md')]) removeLink(p, ROOT);
 }
 
 function removeOpencodeLinks() {
