@@ -95,8 +95,6 @@ function curateFailed({ bank }) {
   return out;
 }
 
-const curateFixPrs = ({ prs }) => perMonth(prs(PR_FIELDS).map(p => ({ date: p.mergedAt, k: FIX_RE.test(p.title || '') && (p.files || []).some(f => f.path.startsWith('bin/feature/curate/')) ? 1 : 0 })), 'count');
-
 const fixPerMerged = ({ prs }) => perMonth(prs(PR_FIELDS).map(p => ({ date: p.mergedAt, k: FIX_RE.test(p.title || '') ? 1 : 0 })), 'ratio').map(r => ({ ...r, value: share(r.value, r.n) }));
 
 function openToMerge({ prs, now }) {
@@ -149,7 +147,6 @@ const MEASURES = [
   { id: 'curate-failed-run-share', row: 'curate / Reliable', run: curateFailed },
   { id: 'curate-dropped-items-per-run', row: 'curate / Reliable', run: curateDropped },
   { id: 'curate-omissions-per-run', row: 'curate / Reliable', run: curateOmissions },
-  { id: 'curate-fix-prs-per-month', row: 'curate / Reliable', run: curateFixPrs },
   { id: 'pr-open-to-merge-hours-median-proxy', row: 'orchestrate / Time', run: openToMerge },
   { id: 'curate-accept-share', row: 'curate / Good drafts', run: acceptShare },
   { id: 'bank-search-calls-per-session', row: 'bank-memory / Read use', run: K.searchCallsPerSession },
