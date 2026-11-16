@@ -23,7 +23,7 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
   - `curate-failed-run-share` (`bin/feature/audit/measure/curate-failed-run-share.mjs`): failed over ended, by `class` and `step`, last 30 runs of `curate-end`.
   - `curate-dropped-items-per-run` (`bin/feature/audit/measure/curate-dropped-items-per-run.mjs`): mean `findings.bySeverity.dropped` of the newest `curate-run` row of those 30 runs.
   - `curate-omissions-per-run` (`bin/feature/audit/measure/curate-omissions-per-run.mjs`): mean `findings.byClass.omission`, same runs.
-  - `curate-accept-share` (`bin/feature/audit/measure/curate-accept-share.mjs`): per layer, applied over applied + declined + vetoed + skipped, summed over the newest row per run.
+  - `curate-accept-share` (`bin/feature/audit/measure/curate-accept-share.mjs`): per layer, applied over applied + declined + vetoed + skipped, summed over the newest row per run. Reads `curate-run` v3 rows only: runs written as v1 or v2 are missing, so the number grows as v3 rows accumulate and is not comparable with `measure` rows written before this change (which scanned every run dir).
 ### Shared populations
 
 - **Merged PRs:** `gh pr list --state merged --limit 1000 --json number,title,createdAt,mergedAt,headRefName,headRefOid,body,files,commits` (fields opened on PR 463; 418 merged PRs on 2026-11-15).
