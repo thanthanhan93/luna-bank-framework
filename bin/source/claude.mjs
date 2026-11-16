@@ -9,10 +9,14 @@ const jsonl = f => load2(f).split('\n').flatMap((l, i) => { try { return [{ ...J
 
 // Claude Code keeps subagent (Agent/Task) transcripts beside the main one at <stem>/subagents/agent-*.jsonl: their Write/Bash calls are this
 // session's writes (a subagent-written log must not become a false "left no log" stub); their prompts are not user turns, their noise not signals.
+// Paths of the subagent transcripts of one main transcript, sorted; [] when it has none.
+export function subagentTranscripts(path) {
+  const subDir = join(dirname(path), basename(path).replace(/\.jsonl$/, ''), 'subagents');
+  return existsSync(subDir) ? readdirSync(subDir).filter(f => f.endsWith('.jsonl')).sort().map(f => join(subDir, f)) : [];
+}
 function subRecords(h) {
   if (!h.transcript_path) return [];
-  const subDir = join(dirname(h.transcript_path), basename(h.transcript_path).replace(/\.jsonl$/, ''), 'subagents');
-  return existsSync(subDir) ? readdirSync(subDir).filter(f => f.endsWith('.jsonl')).sort().flatMap(f => jsonl(join(subDir, f)).map(o => ({ ...o, _sub: true }))) : [];
+  return subagentTranscripts(h.transcript_path).flatMap(f => jsonl(f).map(o => ({ ...o, _sub: true })));
 }
 
 // Command markup `<command-name>X</command-name><command-args>Y</command-args>` becomes plain `X Y` text (string content
@@ -69,6 +73,24 @@ export function read(h, sid) {
   const records = claudeRecords(h), main = records.filter(o => !o._sub);
   const gitBranch = main.map(o => o.gitBranch).reverse().find(b => b && b !== 'HEAD') || '';
   return { records, id8: idOf(sid), pointer: h.transcript_path, signalEveryRun: false, gitBranch };
+}
+
+// Tool calls of the main transcript in order as { name, input, ts, line }; a user-typed `/<name>` command is a `Skill` call with input { skill: name },
+// since the harness loads that skill without a tool_use. Lines with neither are skipped unparsed. Never throws.
+export function toolCalls(path) {
+  const out = [];
+  load2(path).split('\n').forEach((l, i) => {
+    const tool = l.includes('"tool_use"'), slash = l.includes('<command-name>');
+    if (!tool && !slash) return;
+    let o; try { o = JSON.parse(l); } catch { return; }
+    const ts = typeof o?.timestamp === 'string' ? o.timestamp : '', c = o?.message?.content;
+    if (slash && o.type === 'user') {
+      const name = cmdText(typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => x?.text ?? '').join('\n') : '')?.match(/^\/(\S+)/)?.[1];
+      if (name) out.push({ name: 'Skill', input: { skill: name }, ts, line: i + 1 });
+    }
+    if (tool && Array.isArray(c)) for (const x of c) if (x?.type === 'tool_use') out.push({ name: x.name, input: x.input || {}, ts, line: i + 1 });
+  });
+  return out;
 }
 
 export const SWEEP_EVENT = 'sweep'; // hook_event_name the sweep replays through the log stub writer

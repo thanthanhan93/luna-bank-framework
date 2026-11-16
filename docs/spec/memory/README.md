@@ -52,7 +52,7 @@ Writing rules for each file are owned by the protocol references (`protocol/know
 |---|---|---|
 | Note | frontmatter `source`, `created`, `summary` required; `invalid_at` drops it from INDEX, search and stale-ref lint | `bin/entity/note.mjs:13,19` |
 | Rule | frontmatter required with `source` (not a url) and `created`; `paths:` is an error | `bin/entity/rule.mjs:16-22` |
-| Learned skill | `name` equal to the folder, `description` one line in double quotes, at most 250 chars, `source` (not a url), `created` | `bin/entity/skill.mjs:45-54` |
+| Learned skill | `name` equal to the folder, `description` one line in double quotes, at most 250 chars, `source` (not a url), `created`; optional `match-command` (glossary Learned skill), a valid regex | `bin/entity/skill.mjs:48-67` |
 | Log | headings `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` in order, plain; `session:`, `cwd:`, `closed:` frontmatter | warn only, `bin/feature/check.mjs:73-79` |
 | Stub | header line, `session:`, `transcript:`, `cwd:`, `branch:`, `item:`, `user turns:`, `tool uses:`, `user:`, `denied:`, `bank writes:`, `files modified:`, `files read:`, `bank items used:`, `signals:`; frontmatter `closed:`, `started:` (content below) | written only by `log-stub` (`bin/entity/stub.mjs:112-118`) |
 
@@ -125,6 +125,7 @@ Failures shared by every command:
 | bank | missing | `rules` prints the `NO_BANK` line on stderr, stdout empty; `protocol`, `glossary`, `works` print nothing; `index`, `skills` find no files and print nothing | `contextMain` | no bank text reaches the model on any CLI |
 | `protocol/glossary.md`, `protocol/protocol.md` | missing or empty | prints `bank: <file> missing at <path>` | `ctx:32-33` | the session gets no protocol; `check` errors |
 | a rule, note or skill file | unreadable | stderr `bank: skipped <file>`, file left out | `bin/infra/fs.mjs:26` | other files still print |
+| skills dir (`skillsHome()`) | unreadable | `bank check` warn `skills: cannot read <dir> (<code>); description budget not checked`; the budget total counts what was read before the error | `bin/entity/skill.mjs:93` (`skillsWarnings`) | other `bank check` findings still print; fix the dir permissions and rerun |
 | project | none (not a git repo) | `rules` prints nothing; `index` prints global only; `skills` nothing; `works` only the curate notice | `ctx:37,132,154,102` | global content only |
 | backlog read | throws | `works` prints `backlog: unavailable` in place of item and list | `ctx:118` | the session sees no backlog this start |
 | cleanup | throws | the block is dropped, the list stays | `ctx:115-116` | no cleanup lines |

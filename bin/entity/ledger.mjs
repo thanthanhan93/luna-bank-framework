@@ -17,7 +17,7 @@ export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered', 'covered'
 export const LAYER = { rule: 'rule', skill: 'skill', note: 'note' };
 export const isDraftLayer = layer => layer === LAYER.rule || layer === LAYER.skill;
 // Text key: drop a trailing `(backlog <id>)` tag, lowercase, strip punctuation, collapse spaces.
-export const TAG = new RegExp(`\\s*\\(backlog (${ITEM_ID})\\)\\s*$`);
+const TAG = new RegExp(`\\s*\\(backlog (${ITEM_ID})\\)\\s*$`);
 export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 
 // Merge key (R3): drafter skips carry no summary, so they merge per target + skip.

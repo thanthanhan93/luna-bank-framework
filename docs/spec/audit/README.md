@@ -171,7 +171,7 @@ R2 and R3 are also backfilled from kept data in step 2 of the policy.
 | R3 | Bank items used per session | Used, Worth its context, Right requirement, Valuable | a `bank items used:` section in the stub (stubs are kept in the bank) |
 | R4 | Review time per curate draft | Good drafts | `shownAt` and `appliedAt` per draft in `apply.json` |
 | R5 | Cause and harm fields | No bugs from the process, Not misled | `Cause: <path:line or PR n>` and `catchable: yes` or `no` on fix items (`docs/spec/practices/README.md` "Diagnosis"); `harm:` on `CORRECTS` lines |
-| R6 | Weekly snapshot of gitignored and per-machine data | Followed, Lean context, Reliable, Cost per kept item | one history file in the bank: guard counts per guard, `bank check` sizes, `runs.jsonl` rows, curate run summaries, per-run `findings.jsonl` counts by `severity` and `class` |
+| R6 | Weekly snapshot of gitignored and per-machine data | Followed, Lean context, Reliable, Cost per kept item, Used | one history file in the bank: guard counts per guard, `bank check` sizes, `runs.jsonl` rows, curate run summaries, per-run `findings.jsonl` counts by `severity` and `class`, learned-skill loads (subagent-only loads as `subLoads`) and misses per week from Claude Code and opencode v2 sessions (kind `skill-use`) |
 | R7 | Research time per eval question | Faster | duration and token fields of the `claude -p` result kept in eval results |
 
 Retention of each source, and what is lost without a recorder:
