@@ -3,4 +3,6 @@ export const MEASURES = [
   { name: 'session-cost-usd-per-week', load: () => import('./measure/session-cost-usd-per-week.mjs') },
   { name: 'session-cache-hit-share', load: () => import('./measure/session-cache-hit-share.mjs') },
   { name: 'sessions-per-week', load: () => import('./measure/sessions-per-week.mjs') },
+  { name: 'guard-block-fires-per-session', load: () => import('./measure/guard-block-fires-per-session.mjs') },
+  { name: 'guard-inject-fires-per-session', load: () => import('./measure/guard-inject-fires-per-session.mjs') },
 ];
