@@ -213,10 +213,8 @@ function noiseOnlySteps(S) {
 }
 
 // mode 'bg': the caller (gate) already holds the lock; released in finally. mode 'fg': the driver takes it (returns 1 `locked` when held) and releases it. bankJs/spawnImpl/runRoleImpl: test seams.
-export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, runRoleImpl = runRole, preflightImpl = preflight, resume }) {
-  bank = realOrSelf(bank);
-  if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
-  const lock = lockToken(cacheDir); // bg: the gate's lock, proven by the child (bg.mjs); fg: taken above
+// The run context S plus the cost and attempt tallies its role calls feed.
+function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, runRoleImpl, resume }) {
   const cost = { extractor: 0, writer: 0, drafter: 0 }; // summed costUsd per role, respawns included; a missing costUsd counts 0
   const unknown = { n: 0 }; // role calls so far whose cost is unknown (timed out), a resume's earlier ones included
   const attempts = {}; // role calls so far in this run, respawns included
@@ -273,6 +271,23 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
       return r;
     },
   };
+  return { S, cost, attempts, unknown, total, round, mark, getStep: () => currentStep };
+}
+
+function markReady(S, { cost, unknown, total, round, mark }) {
+  const drafts = slurp(runFiles(S.runDir).drafts, []).filter(e => !e.skip).length;
+  const man = slurp(runFiles(S.runDir).manifest, []);
+  const count = st => man.filter(e => e.status === st).length;
+  writeStatus(S.runDir, { state: STATES.ready, project: S.project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, costUsd: round(total()), costUnknown: unknown.n, roleCosts: { extractor: round(cost.extractor), writer: round(cost.writer), drafter: round(cost.drafter) }, ...mark });
+  S.end(STATES.ready);
+}
+
+export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, runRoleImpl = runRole, preflightImpl = preflight, resume }) {
+  bank = realOrSelf(bank);
+  if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
+  const lock = lockToken(cacheDir); // bg: the gate's lock, proven by the child (bg.mjs); fg: taken above
+  const X = makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, runRoleImpl, resume });
+  const { S, cost, attempts, unknown } = X;
   try {
     const bad = await preflightImpl();
     if (bad) return failNoRun(S, 'preflight', bad);
@@ -282,14 +297,10 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
       ? (await extractStep(S)) ?? (await writeDraftStep(S)) ?? (await verifyStep(S))
       : noiseOnlySteps(S);
     if (failed) return failed;
-    const drafts = slurp(runFiles(S.runDir).drafts, []).filter(e => !e.skip).length;
-    const man = slurp(runFiles(S.runDir).manifest, []);
-    const count = st => man.filter(e => e.status === st).length;
-    writeStatus(S.runDir, { state: STATES.ready, project, counts: { drafts, updates: count('updated'), newNotes: count('new') }, costUsd: round(total()), costUnknown: unknown.n, roleCosts: { extractor: round(cost.extractor), writer: round(cost.writer), drafter: round(cost.drafter) }, ...mark });
-    S.end(STATES.ready);
+    markReady(S, X);
     return 0;
   } catch (e) {
-    return S.fail(currentStep, e?.message || String(e));
+    return S.fail(X.getStep(), e?.message || String(e));
   } finally {
     releaseLock(cacheDir, lock);
   }
