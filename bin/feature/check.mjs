@@ -149,7 +149,7 @@ function scopes(allScopes = false) {
   if (cur && !allScopes) for (const p of [...projects]) if (p !== cur) projects.delete(p);
   return { projects, skillScopes: ['global', ...projects] };
 }
-export const guardsInScope = () => { const { skillScopes } = scopes(); return readGuards(BANK).filter(g => skillScopes.includes(g.scope)); };
+const guardsInScope = () => { const { skillScopes } = scopes(); return readGuards(BANK).filter(g => skillScopes.includes(g.scope)); };
 export function checkData(allScopes = false) {
   const bad = [], warn = [], sizes = [], shared = {};
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');

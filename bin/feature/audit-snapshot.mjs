@@ -94,7 +94,7 @@ async function contextRows() {
   return checkData(true).sizes.map(({ scope, rules, works, index, lines, skills, total, session }) => ({ kind: 'context-size', scope, rules, works, index, lines, skills, total, session, warn: CONTEXT_WARN }));
 }
 
-export const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
+const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
 
 export async function snapshot(bank = BANK, now = Date.now()) {
   ensureCache(bank);

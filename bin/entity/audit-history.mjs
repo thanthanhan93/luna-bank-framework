@@ -12,9 +12,9 @@ import { WORK_DIR } from './layers.mjs';
 
 const HISTORY_V = 1;
 export const HISTORY_REL = join(WORK_DIR, 'global', 'audit', 'history.jsonl');
-export const historyPath = bank => join(bank, HISTORY_REL);
+const historyPath = bank => join(bank, HISTORY_REL);
 
-export const KINDS = Object.freeze({
+const KINDS = Object.freeze({
   'curate-run': r => `${r.run}|${r.state}`,
   guard: r => `${r.week}|${r.project}|${r.guard}`,
   'context-size': r => `${r.week}|${r.scope}`,
