@@ -159,8 +159,6 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     for (const r of rows(b, 'measure')) assert.equal(r.key, `${week}|${r.id}`);
     assert.deepEqual(['value', 'n', 'unit', 'missing'].map(k => measure(b, `corrects-lines-per-month.${mo}`)[k]), [2, 2, 'lines', ['harm', 'pi']], 'two CORRECTS lines in two logs; the stub does not count');
     assert.equal(measure(b, `recorded-mistakes.${mo}`).value, 2, 'Failures and Lessons bullets, `- none` excluded');
-    assert.equal(measure(b, 'guard-block-fires-per-session.gd.claude-code').value, 0.5, 'one block over two Claude Code session files');
-    assert.equal(measure(b, 'guard-inject-fires-per-session.gd.opencode').value, 1);
     assert.equal(measure(b, `curate-written-invalidated-share.${mo}`).value, 0.5, 'of four curate-written paths, inv.md carries invalid_at and old.md is named by a CORRECTS line');
     assert.equal(measure(b, `curate-written-invalidated-share.${mo}`).n, 4);
     assert.deepEqual([measure(b, 'hq-no-rework-share-proxy').value, measure(b, 'hq-no-rework-share-proxy').n], [2 / 3, 3], 'PRs 1 to 3 merged 14 to 44 days ago; only PR 1 has a later fix on a shared code file');
@@ -204,14 +202,6 @@ test('audit snapshot: a skipped measure leaves an error row and a partial marker
     assert.ok(rows(b, 'snapshot').some(r => !r.partial));
     assert.match(snap(b, '--due').stdout, /not due/);
   } finally { delete process.env.FAKE_GH_OUT; }
-});
-
-test('audit snapshot: a guard with sessions but no fires gets a 0 row, not a missing one', async () => {
-  const b = mkbank();
-  put(b, 'guards/global/quiet/GUARD.md', '---\nevent: UserPromptSubmit\n---\nb\n');
-  await putSignals(b, 'p', [{ guard: 'other', kind: 'run' }], { sid: 'abcdef12' });
-  assert.equal(snap(b).status, 0);
-  assert.equal(measure(b, 'guard-block-fires-per-session.quiet.claude-code').value, 0);
 });
 
 test('audit snapshot: corrects-lines and recorded-mistakes split by the log session platform; no platform-split in missing', () => {
