@@ -10,7 +10,7 @@ import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, s
 import { join, dirname } from 'node:path';
 import { WORK_DIR } from './layers.mjs';
 
-export const HISTORY_V = 1;
+const HISTORY_V = 1;
 export const HISTORY_REL = join(WORK_DIR, 'global', 'audit', 'history.jsonl');
 export const historyPath = bank => join(bank, HISTORY_REL);
 

@@ -9,7 +9,7 @@ import { loadRows, join9 } from './router.mjs';
 
 const USAGE = 'usage: node tools/session-analysis/session-analysis.mjs <session-id|transcript.jsonl>... [--json] [--projects <dir>]';
 
-export function readJsonl(file) {
+function readJsonl(file) {
   const out = [];
   for (const l of readFileSync(file, 'utf8').split('\n')) {
     if (!l) continue;
@@ -29,7 +29,7 @@ export function resolve(arg, projects) {
 }
 
 // Main file plus subagents/agent-*.jsonl; agent id = file name without the agent- prefix.
-export function agentFiles(main) {
+function agentFiles(main) {
   const dir = join(dirname(main), basename(main, '.jsonl'), 'subagents');
   const subs = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.jsonl')).map(f => ({ id: f.replace(/^agent-|\.jsonl$/g, ''), file: join(dir, f) })) : [];
   return [{ id: 'MAIN', file: main }, ...subs];
@@ -41,7 +41,7 @@ function readMeta(file) {
   try { return JSON.parse(readFileSync(m, 'utf8')); } catch { return null; }
 }
 
-export async function analyseSession(main) {
+async function analyseSession(main) {
   const agents = agentFiles(main).map(a => {
     const recs = readJsonl(a.file);
     const meta = a.id === 'MAIN' ? null : readMeta(a.file);
@@ -59,7 +59,7 @@ const M = n => (n / 1e6).toFixed(1) + 'M';
 const k = n => Math.round(n / 1e3) + 'k';
 const top = o => Object.entries(o).sort((a, b) => b[1] - a[1]).map(([m, n]) => `${m.split('/').pop()}:${n}`).join(' ');
 
-export function render(s) {
+function render(s) {
   const L = [];
   const sum = s.agents.reduce((t, a) => ({ cost: t.cost + a.router.cost, cum: t.cum + a.cumulative, rw: t.rw + a.rewriteTokens, err: t.err + a.toolErrors, rerun: t.rerun + a.reruns, ab: t.ab + (a.abandoned ? 1 : 0), un: t.un + a.router.unmatched }), { cost: 0, cum: 0, rw: 0, err: 0, rerun: 0, ab: 0, un: 0 });
   L.push(`## ${s.session}`);

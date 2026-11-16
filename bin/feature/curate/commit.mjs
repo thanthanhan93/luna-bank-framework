@@ -18,7 +18,7 @@ import { runFiles } from '../../entity/run.mjs';
 // absent file or sections -> no lines, no error.
 export const CURATE_COMMIT_PREFIX = 'curate: ';
 
-export function applyLines(ap) {
+function applyLines(ap) {
   if (!ap || typeof ap !== 'object' || Array.isArray(ap)) return [];
   const applied = Array.isArray(ap.applied) ? ap.applied : [];
   const declined = Array.isArray(ap.declined) ? ap.declined : [];

@@ -96,7 +96,7 @@ export function resultText(stdout) {
 const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
 
 // Stream watcher: feed() takes stdout chunks; returns the stuck message once `limit` tool calls in a row fail with the same tool and input (a model repeating a garbled Read path never recovers), else null.
-export function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
+function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
   const uses = new Map();
   let buf = '', last = null, n = 0;
   return chunk => {
