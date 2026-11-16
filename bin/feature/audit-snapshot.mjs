@@ -100,7 +100,7 @@ async function skillUseRows(bank, now, failed) {
   catch (e) { failed.push({ id: 'skill-use', error: e.message }); return []; }
 }
 
-export const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
+const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
 
 export async function snapshot(bank = BANK, now = Date.now()) {
   ensureCache(bank);

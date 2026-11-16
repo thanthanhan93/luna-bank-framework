@@ -66,7 +66,7 @@ const BAND = {
   source: 'source/ - session readers',
 };
 
-export function buildSpec(modules, revision) {
+function buildSpec(modules, revision) {
   const components = [];
   const boundaries = [];
   let y = 24;

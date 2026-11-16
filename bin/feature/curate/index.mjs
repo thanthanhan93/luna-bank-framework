@@ -19,10 +19,9 @@ import { repoGrep } from './repo-grep.mjs';
 import { curateInputs } from './inputs.mjs';
 
 export { pairUnits, unitText } from './sections.mjs';
-export { validateBatch, validateReport } from './schema.mjs';
+export { validateReport } from './schema.mjs';
 export {
-  reportSlug, reportPath, reportSrc, summaryLines,
-  appendTodo, outcomeLines,
+  summaryLines, appendTodo, outcomeLines,
 } from './reports.mjs';
 
 // ---- command ----
