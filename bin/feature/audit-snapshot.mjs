@@ -101,9 +101,17 @@ async function skillUseRows(bank, now, failed) {
 }
 
 // session-cost rows (cost per session and agent, bin/feature/audit-session-cost.mjs, loaded lazily); a failed scan marks the snapshot partial.
-async function sessionCostData(now, failed) {
-  try { const { sessionCostRows } = await import('./audit-session-cost.mjs'); return await sessionCostRows({ now }); }
-  catch (e) { failed.push({ id: 'session-cost', error: e.message }); return { rows: [], missing: [] }; }
+// Splits a session-cost scan against the rows the history already holds: `rows` is what the history will hold (kept rows plus fresh ones), so the measures never read a resumed session's running totals twice; `fresh` is what to append. A written row keeps its totals: the calls after it are not counted.
+export function foldSessionCost(scan, history) {
+  const id = r => `${r.platform}|${r.session}|${r.platform === 'opencode' ? '' : r.agent}`; // the history key without its week
+  const kept = history.filter(r => r.kind === 'session-cost'), written = new Set(kept.map(id));
+  const fresh = scan.rows.filter(r => !written.has(id(r)));
+  return { ...scan, rows: [...kept, ...fresh], fresh };
+}
+
+async function sessionCostData(bank, now, failed) {
+  try { const { sessionCostRows } = await import('./audit-session-cost.mjs'); return foldSessionCost(await sessionCostRows({ now }), readHistory(bank)); }
+  catch (e) { failed.push({ id: 'session-cost', error: e.message }); return { rows: [], missing: [], fresh: [] }; }
 }
 
 const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
@@ -116,14 +124,14 @@ export async function snapshot(bank = BANK, now = Date.now()) {
   try {
     const context = await contextRows();
     const { measureRows } = await import('./audit-measures.mjs');
-    const scFailed = [], sessionCost = await sessionCostData(now, scFailed);
+    const scFailed = [], sessionCost = await sessionCostData(bank, now, scFailed);
     let prs;
     const loadPrs = fields => { if (prs === undefined) prs = mergedPrs(ROOT, fields); if (!prs) throw new Error('gh pr list failed'); return prs; };
     const ctx = { bank, repo: ROOT, now, contextRows: context, prs: loadPrs, sessionCost };
     const measures = measureRows(ctx);
     measures.failed.push(...scFailed);
     const skillUse = await skillUseRows(bank, now, measures.failed);
-    const rows = [...curateRunRows(bank, now), ...guardRows(bank, now), ...context, ...measures.rows, ...sessionCost.rows, ...skillUse];
+    const rows = [...curateRunRows(bank, now), ...guardRows(bank, now), ...context, ...measures.rows, ...sessionCost.fresh, ...skillUse];
     const written = appendRows(bank, rows, new Date(now));
     written.push(...appendRows(bank, [{ kind: 'snapshot', ...(measures.failed.length && { partial: true }) }], new Date(now)));
     const counts = {};
