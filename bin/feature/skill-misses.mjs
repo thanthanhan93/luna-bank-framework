@@ -6,7 +6,7 @@ import { BANK } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { cap, underTmp } from '../infra/fs.mjs';
 import { project, resolveDir } from '../infra/git.mjs';
-import { learnedSkills, matchCommand, runsCommand } from '../entity/skill.mjs';
+import { learnedSkills, matchCommand, runsCommand, commandText } from '../entity/skill.mjs';
 import { cacheRoot, ensureCache } from '../entity/cache.mjs';
 import { list, toolCalls } from '../source/claude.mjs';
 
@@ -16,7 +16,7 @@ export const ledgerPath = bank => join(cacheRoot(bank), 'skill-misses.jsonl');
 export const loadedSkills = c => {
   if (c.name === 'Skill') return [String(c.input.skill ?? c.input.name ?? '').replace(/^.*:/, '')];
   if (c.name === 'Read' && typeof c.input.file_path === 'string' && basename(c.input.file_path) === 'SKILL.md') return [basename(dirname(c.input.file_path))];
-  if (c.name === 'Bash' && typeof c.input.command === 'string') return [...c.input.command.matchAll(/([\w.-]+)\/SKILL\.md\b/g)].map(m => m[1]);
+  if (c.name === 'Bash' && typeof c.input.command === 'string') return [...commandText(c.input.command).matchAll(/([\w.-]+)\/SKILL\.md\b/g)].map(m => m[1]);
   return [];
 };
 

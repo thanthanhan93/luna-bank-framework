@@ -23,15 +23,16 @@ test('skill-misses: a session that ran the match-command before loading the skil
   session(cfgDir, 'read0003', [call('Read', { file_path: '/b/skills/global/wt/SKILL.md' }), bash('git worktree add y')]);
   session(cfgDir, 'cat00006', [bash('cat ~/bank/skills/global/wt/SKILL.md'), bash('git worktree add w')]);
   session(cfgDir, 'slsh0008', [JSON.stringify({ type: 'user', timestamp: '2026-02-01T00:00:01Z', message: { role: 'user', content: '<command-message>wt</command-message>\n<command-name>/wt</command-name>' } }), bash('git worktree add s')]);
+  session(cfgDir, 'hmen0009', [bash("cat > n.md <<'EOF'\nsee skills/global/wt/SKILL.md\nEOF"), bash('git worktree add h')]);
   session(cfgDir, 'none0004', [bash('echo "use git worktree add"')]);
   session(cfgDir, 'hdoc0007', [bash("git commit -F - <<'EOF'\ngit worktree add docs\nEOF")]);
   const r = misses(bank, cfgDir, '--days', '3650');
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^wt \(global\): 1\/5 missed \(20%\)$/m);
+  assert.match(r.stdout, /^wt \(global\): 2\/6 missed \(33%\)$/m);
   assert.match(r.stdout, /^later \(p\): 0\/0 missed$/m, 'a session older than the skill is not counted');
   assert.doesNotMatch(r.stdout, /^plain/m, 'a skill without match-command is not watched');
   const ledger = readFileSync(join(bank, '.cache', 'skill-misses.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
-  assert.deepEqual(ledger.map(l => [l.session, l.skill, l.scope, l.line]), [['miss0001', 'wt', 'global', 2]]);
+  assert.deepEqual(ledger.map(l => [l.session, l.skill, l.scope, l.line]).sort(), [['hmen0009', 'wt', 'global', 3], ['miss0001', 'wt', 'global', 2]]);
 });
 
 test('skill-misses: a project skill counts only sessions in its project; the same name in two scopes is two rows', () => {

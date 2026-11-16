@@ -30,7 +30,7 @@ Skill only: the frontmatter line the agent matches to decide whether to invoke t
 - `Use to` names what the agent gets that it would not do unaided (a project convention, a non-obvious check); the steps stay in the body.
 - Leave out: orders to the agent (MUST, ALWAYS, Load BEFORE), the body's steps, another skill's name or a bank path.
 - Every body edit rewrites the description from the whole new body.
-- A cue that is a shell command (`git worktree add`, `claude -p`) also goes in `match-command: '<regex>'`, anchored to the command start (`(^|[;&|]\s*)git worktree add\b`), so a run that skipped the skill counts as a miss.
+- A cue that is a shell command (`git worktree add`, `claude -p`) also goes in `match-command: '<regex>'`, anchored to the command start (`(^|[;&|]\s*)git worktree add\b`), so a run that skipped the skill counts as a miss; text inside quotes or a heredoc never matches, so `bash -c '...'` is not seen.
 - Cues do not fit in 250 chars: split the skill. No observable cue exists: the description cannot carry the skill; another skill names it at its step, a guard fires it, or it becomes a rule.
 
 ## File boundaries
