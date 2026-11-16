@@ -3,7 +3,6 @@
 // ctx: { bank, repo, now, prs(fields) (merged PRs, throws when gh fails), contextRows }.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { DAY_MS } from '../infra/config.mjs';
 import { git } from '../infra/git.mjs';
 import { mds, dirs } from '../infra/fs.mjs';
 import { tryJson } from '../infra/util.mjs';
@@ -24,11 +23,7 @@ import { applyLists, entryKind } from '../entity/curate-apply.mjs';
 import * as K from './audit-knowledge-measures.mjs';
 import { share, perMonth } from './audit/measure-kit.mjs';
 
-const FIX_RE = /^fix(\(|:|!)/;
 const CORRECTS_RE = /^- CORRECTS (\S+?):/;
-const PR_FIELDS = ['number', 'title', 'createdAt', 'mergedAt', 'files'];
-
-const isDocFile = p => p.startsWith('docs/') || p.includes('.test.');
 // Session id part of a signal file stem `<date>-<sid8>`: `ses_` is opencode, 8 hex is Claude Code (instruments.md, Every platform); pi ids also cut to 8 hex, hence `pi-split` missing.
 const platformOf = stem => (signalStem(stem).sid.startsWith('ses') ? 'opencode' : 'claude-code');
 
@@ -95,14 +90,6 @@ function curateFailed({ bank }) {
   return out;
 }
 
-function noRework({ prs, now }) {
-  const all = prs(PR_FIELDS).map(p => ({ ...p, t: Date.parse(p.mergedAt), code: (p.files || []).map(f => f.path).filter(x => !isDocFile(x)) }));
-  const base = all.filter(p => p.t <= now - 14 * DAY_MS && p.t > now - 44 * DAY_MS);
-  const fixes = all.filter(p => FIX_RE.test(p.title || ''));
-  const clean = base.filter(p => !fixes.some(f => f.number !== p.number && f.t > p.t && f.t - p.t <= 14 * DAY_MS && f.code.some(x => p.code.includes(x))));
-  return [{ value: share(clean.length, base.length), n: base.length, unit: 'share', missing: ['orchestrate-filter', 'acceptance'] }];
-}
-
 // Mean findings per run over the same last-30 ended runs as curate-failed-run-share; a flat-layout run (no findings ledger) is not counted and `missing` names findings.jsonl.
 function perRunFindings(bank, pick) {
   const ends = lastEnds(bank);
@@ -133,7 +120,6 @@ function acceptShare({ bank }) {
 }
 
 const MEASURES = [
-  { id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality', run: noRework },
   { id: 'guard-fires-per-session', row: 'bank-memory / Followed', run: followed },
   { id: 'curate-written-invalidated-share', row: 'curate / Survives', run: survives },
   { id: 'curate-failed-run-share', row: 'curate / Reliable', run: curateFailed },

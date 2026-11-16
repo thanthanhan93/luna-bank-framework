@@ -63,7 +63,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### orchestrate / High quality
 
 **Script.**
-- Measure id `hq-no-rework-share-proxy`, unit share.
+- Measure id `hq-no-rework-share-proxy` (`bin/feature/audit/measure/hq-no-rework-share-proxy.mjs`), unit share.
 - Inputs: merged PRs (`number`, `title`, `mergedAt`, `files[].path`).
 - Steps: (1) take PRs merged in the 30 days ending 14 days before the run, so each has a full 14-day look-ahead; (2) for each, look for a fix-type PR merged within 14 days after it that shares a non-doc file; (3) value = PRs with none / PRs.
 - Population: all merged PRs; `missing: ["orchestrate-filter", "acceptance"]` (R2).
