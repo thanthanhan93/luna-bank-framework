@@ -14,8 +14,8 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 - `<week>` is the ISO week of the measure run, as `2026-W46`.
 - `missing` lists the fields a `proxy` or `partial` number lacks, named as in this doc (for example `["orchestrate-filter"]`).
 - A measure split by platform appends `.<platform>` to its id (`claude-code`, `opencode`, `pi`); see Every platform.
-- Session cost rows: kind `session-cost`, one per session and agent in an ended ISO week, key `<week>|claude-code|<session>|<agent>` or `<week>|opencode|<session>`; shape and rule in `bin/entity/audit-history.mjs`, decision in `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md` (Topic 1).
-- Measures derived from them, split `.claude-code` / `.opencode` (`pi` has no reader: `missing: ["pi"]`), over the last ended week: `session-cost-usd-per-week` (sum of `cost`, router DB for Claude Code, `session_v2.cost` for opencode), `session-cache-hit-share` (`cacheRead` over `in + cacheRead + cacheWrite`), `sessions-per-week` (distinct sessions).
+- Session cost rows: kind `session-cost`, one per session and agent in an ended ISO week, key `<week>|claude-code|<session>|<agent>` or `<week>|opencode|<session>`; a session is written only once its last call (opencode: `time_updated`) lies in an ended week; opencode rows keep `parent` (child sessions count as their parent session); shape and rule in `bin/entity/audit-history.mjs`, decision in `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md` (Topic 1).
+- Measures derived from them, split `.claude-code` / `.opencode` (`pi` has no reader: `missing: ["pi"]`), over the last ended week: `session-cost-usd-per-week` (sum of `cost`, router DB for Claude Code, `session_v2.cost` for opencode), `session-cache-hit-share` (`cacheRead` over `in + cacheRead + cacheWrite`), `sessions-per-week` (distinct sessions, an opencode child session counted as its parent; `session-cost-usd-per-week` is null when any row has no cost, a missing router DB). These rows carry `covers`, the ISO week the value covers; the key week is the snapshot week.
 
 ### Shared populations
 

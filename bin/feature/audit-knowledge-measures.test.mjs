@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { utimesSync } from 'node:fs';
 import { tmp, mkput, mkbank } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 import * as K from './audit-knowledge-measures.mjs';
@@ -66,8 +67,8 @@ test('transcript measures: opencode DB tool calls of session_message feed the sa
   const bank = fixtureBank(), dbFile = join(tmp(), 'opencode.db');
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(dbFile);
-  db.exec('CREATE TABLE session_v2 (id text PRIMARY KEY, directory text); CREATE TABLE session_message (id text PRIMARY KEY, session_id text, type text, time_created integer, data text)');
-  db.prepare('INSERT INTO session_v2 VALUES (?, ?)').run('ses_1', tmp());
+  db.exec('CREATE TABLE session_v2 (id text PRIMARY KEY, directory text, parent_id text); CREATE TABLE session_message (id text PRIMARY KEY, session_id text, type text, time_created integer, data text)');
+  db.prepare('INSERT INTO session_v2 VALUES (?, ?, ?)').run('ses_1', tmp(), null);
   const tool = (name, input, text) => ({ type: 'tool', name, state: { status: 'completed', input, content: [{ type: 'text', text }] } });
   const data = { content: [tool('shell', { command: 'node bin/bank.mjs search zed' }, '# no matches'), tool('read', { path: join(bank, 'knowledge/beta/b.md') }, 'x')] };
   db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?)').run('m1', 'ses_1', 'assistant', NOW - DAY, JSON.stringify(data));
@@ -77,4 +78,13 @@ test('transcript measures: opencode DB tool calls of session_message feed the sa
   assert.equal(by(K.readCount(ctx), 'opencode').value, 1);
   assert.equal(by(K.unreadNotes(ctx), 'opencode').value, 3);
   assert.deepEqual(by(K.readCount(ctx), 'claude-code').missing, ['source']);
+});
+
+test('unread notes: a transcript older than the window still proves the history reaches back', () => {
+  const bank = fixtureBank(), root = tmp();
+  const old = new Date(NOW - 400 * DAY);
+  put(root, 'projects/-p/old1.jsonl', line({ type: 'user', sessionId: 'old1', cwd: tmp(), timestamp: old.toISOString(), message: { role: 'user', content: 'go' } }) + '\n');
+  utimesSync(join(root, 'projects/-p/old1.jsonl'), old, old);
+  const ctx = { bank, now: NOW, knowledge: { claudeRoot: join(root, 'projects'), opencodeDb: join(tmp(), 'none.db') } };
+  assert.deepEqual(by(K.unreadNotes(ctx), 'claude-code').missing, []);
 });

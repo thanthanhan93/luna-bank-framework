@@ -21,8 +21,8 @@ const skipTmp = (cwd, bank) => underTmp(cwd) && !underTmp(bank); // test and eva
 
 function readMeta(file) { try { return JSON.parse(readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch { return null; } }
 
-// Rows of one Claude Code session, grouped by agent type (main = the main thread); week = the session's first call.
-async function claudeSessionRows(main, cwd, routerDb) {
+// Rows of one Claude Code session, grouped by agent type (main = the main thread); week = the session's first call; no row when its last call is not yet in an ended week (the session may still run).
+async function claudeSessionRows(main, cwd, routerDb, current) {
   const groups = new Map();
   for (const a of agentFiles(main)) {
     const meta = a.id === 'MAIN' ? null : readMeta(a.file);
@@ -35,6 +35,7 @@ async function claudeSessionRows(main, cwd, routerDb) {
   const ts = [...groups.values()].flatMap(g => g.calls.map(c => c.ts)).filter(Boolean).sort();
   if (!ts.length) return [];
   const week = isoWeek(new Date(ts[0]));
+  if (isoWeek(new Date(ts.at(-1))) >= current) return [];
   const rows = await loadRows(ts[0], ts.at(-1), routerDb);
   const out = [];
   for (const [agent, g] of groups) {
@@ -51,7 +52,7 @@ async function claudeRows({ bank, current, root, routerDb }) {
   const out = [];
   for (const s of list(0, ...(root ? [root] : []))) {
     if (skipTmp(s.cwd, bank)) continue;
-    for (const r of await claudeSessionRows(s.transcript_path, s.cwd, routerDb)) if (r.week < current) out.push(r);
+    for (const r of await claudeSessionRows(s.transcript_path, s.cwd, routerDb, current)) if (r.week < current) out.push(r);
   }
   return out;
 }
@@ -59,7 +60,7 @@ async function claudeRows({ bank, current, root, routerDb }) {
 async function opencodeRows({ bank, current, db }) {
   const all = await sessionUsage(db);
   if (!all) return null;
-  return all.filter(s => !skipTmp(s.directory, bank)).map(s => ({ kind: 'session-cost', week: isoWeek(new Date(s.createdMs)), platform: 'opencode', session: s.session, agent: s.agent, model: s.model, project: s.directory ? projectOf(s.directory) : '', directory: s.directory || '', cost: s.cost, tokens: s.tokens, unmatched: 0 }))
+  return all.filter(s => !skipTmp(s.directory, bank) && isoWeek(new Date(s.updatedMs)) < current).map(s => ({ kind: 'session-cost', week: isoWeek(new Date(s.createdMs)), platform: 'opencode', session: s.session, parent: s.parent, agent: s.agent, model: s.model, project: s.directory ? projectOf(s.directory) : '', directory: s.directory || '', cost: s.cost, tokens: s.tokens, unmatched: 0 }))
     .filter(r => r.week < current);
 }
 

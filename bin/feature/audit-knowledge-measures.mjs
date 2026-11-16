@@ -72,9 +72,10 @@ function claudeSession(path) {
 }
 
 function claudeScan({ bank, sinceMs, root }) {
-  const files = list(sinceMs, ...(root ? [root] : []));
+  const files = list(0, ...(root ? [root] : []));
   const sessions = [];
   for (const f of files) {
+    if (f.mtimeMs < sinceMs) continue;
     if (underTmp(f.cwd) && !underTmp(bank)) continue;
     const s = claudeSession(f.transcript_path);
     if (s.start && Date.parse(s.start) >= sinceMs) sessions.push(s);
@@ -82,18 +83,19 @@ function claudeScan({ bank, sinceMs, root }) {
   return { sessions, oldest: files.length ? Math.min(...files.map(f => f.mtimeMs)) : null };
 }
 
+// opencode child sessions (parent_id set) fold into their parent session, as Claude Code subagents do.
 // opencode DB: assistant messages of `session_message` hold `content[]` tool items ({ name: 'shell'|'read', state: { input, content: [{ text }] } }); schema read with `sqlite3 -readonly` on opencode.db 2026-11-16.
 // null when the DB or table is absent.
 function opencodeScan({ bank, sinceMs, db }) {
   let h;
   try {
     h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
-    const rows = h.prepare("SELECT m.session_id AS sid, m.time_created AS t, s.directory AS dir, m.data AS data FROM session_message m JOIN session_v2 s ON s.id = m.session_id WHERE m.type = 'assistant' AND m.time_created >= ? ORDER BY m.time_created").all(sinceMs);
+    const rows = h.prepare("SELECT m.session_id AS sid, m.time_created AS t, s.directory AS dir, s.parent_id AS parent, m.data AS data FROM session_message m JOIN session_v2 s ON s.id = m.session_id WHERE m.type = 'assistant' AND m.time_created >= ? ORDER BY m.time_created").all(sinceMs);
     const by = new Map();
     for (const r of rows) {
       if (underTmp(r.dir) && !underTmp(bank)) continue;
-      const s = by.get(r.sid) ?? { start: new Date(r.t).toISOString(), searches: [], reads: [] };
-      by.set(r.sid, s);
+      const s = by.get(r.parent ?? r.sid) ?? { start: new Date(r.t).toISOString(), searches: [], reads: [] };
+      by.set(r.parent ?? r.sid, s);
       if (!r.data.includes('bank.mjs') && !r.data.includes('knowledge/') && !r.data.includes('bank search')) continue;
       let d; try { d = JSON.parse(r.data); } catch { continue; }
       for (const c of Array.isArray(d.content) ? d.content : []) {

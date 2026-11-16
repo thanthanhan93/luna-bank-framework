@@ -28,9 +28,9 @@ function routerDb(rows) {
 
 function ocDb(rows) {
   const f = join(tmp(), 'opencode.db'), h = new DatabaseSync(f);
-  h.exec('create table session_v2 (id text primary key, parent_id text, directory text, agent text, model text, cost real, tokens_input integer, tokens_output integer, tokens_cache_read integer, tokens_cache_write integer, time_created integer)');
-  const ins = h.prepare('insert into session_v2 values (?,?,?,?,?,?,?,?,?,?,?)');
-  for (const r of rows) ins.run(r.id, null, '/nowhere', r.agent ?? null, JSON.stringify({ id: 'm1', providerID: 'pv' }), r.cost, 5, 6, 7, 8, r.at);
+  h.exec('create table session_v2 (id text primary key, parent_id text, directory text, agent text, model text, cost real, tokens_input integer, tokens_output integer, tokens_cache_read integer, tokens_cache_write integer, time_created integer, time_updated integer)');
+  const ins = h.prepare('insert into session_v2 values (?,?,?,?,?,?,?,?,?,?,?,?)');
+  for (const r of rows) ins.run(r.id, null, '/nowhere', r.agent ?? null, JSON.stringify({ id: 'm1', providerID: 'pv' }), r.cost, 5, 6, 7, 8, r.at, r.at);
   h.close();
   return f;
 }
@@ -115,4 +115,50 @@ test('session measures: split by platform, last ended week, pi named missing, nu
   assert.equal(out.get('session-cache-hit-share.claude-code').value, 0.8);
   assert.equal(out.get('sessions-per-week.opencode').value, null);
   assert.deepEqual(out.get('sessions-per-week.opencode').missing, ['pi', 'opencode-db']);
+});
+
+test('session-cost opencode: a row keeps parent; a parent with two children counts as one session', async () => {
+  const f = join(tmp(), 'opencode.db'), h = new DatabaseSync(f);
+  h.exec('create table session_v2 (id text primary key, parent_id text, directory text, agent text, model text, cost real, tokens_input integer, tokens_output integer, tokens_cache_read integer, tokens_cache_write integer, time_created integer, time_updated integer)');
+  const at = Date.parse(PAST);
+  for (const [id, parent] of [['ses_p', null], ['ses_c1', 'ses_p'], ['ses_c2', 'ses_p']]) h.prepare('insert into session_v2 values (?,?,?,?,?,?,?,?,?,?,?,?)').run(id, parent, '/nowhere', 'build', '{}', 1, 1, 1, 1, 1, at, at);
+  h.close();
+  const sessionCost = await sessionCostRows(args({ root: join(tmp(), 'none'), opencodeDb: f }));
+  assert.deepEqual(sessionCost.rows.map(r => [r.session, r.parent]).sort(), [['ses_c1', 'ses_p'], ['ses_c2', 'ses_p'], ['ses_p', null]]);
+  const { measureRows } = await import('./audit-measures.mjs');
+  const out = new Map(measureRows({ bank: tmp(), repo: tmp(), now: NOW, prs: () => [], contextRows: [], sessionCost: { ...sessionCost, rows: sessionCost.rows.map(r => ({ ...r, week: isoWeek(new Date(NOW - 7 * DAY)) })) } }).rows.map(r => [r.id, r]));
+  assert.equal(out.get('sessions-per-week.opencode').value, 1);
+  assert.equal(out.get('sessions-per-week.opencode').covers, isoWeek(new Date(NOW - 7 * DAY)));
+});
+
+test('session-cost claude-code: two subagents of one agentType give one row', async () => {
+  const root = tmp();
+  put(root, 'p1/sess0002.jsonl', [user('sess0002', PAST), call('a', PAST, 11)].join('\n') + '\n');
+  for (const n of ['x1', 'x2']) {
+    put(root, `p1/sess0002/subagents/agent-${n}.jsonl`, call(n, PAST, 33) + '\n');
+    put(root, `p1/sess0002/subagents/agent-${n}.meta.json`, JSON.stringify({ agentType: 'Explore' }));
+  }
+  const { rows } = await sessionCostRows(args({ root }));
+  const mine = rows.filter(r => r.session === 'sess0002');
+  assert.deepEqual(mine.map(r => r.agent).sort(), ['Explore', 'main']);
+  assert.equal(mine.find(r => r.agent === 'Explore').tokens.out, 66);
+});
+
+test('session measures: null cost of any row gives a null cost value, the missing note stays', async () => {
+  const { measureRows } = await import('./audit-measures.mjs');
+  const week = isoWeek(new Date(NOW - 7 * DAY)), tok = { in: 1, out: 1, cacheRead: 1, cacheWrite: 1 };
+  const sessionCost = { rows: [{ platform: 'claude-code', session: 's1', week, cost: null, tokens: tok }, { platform: 'claude-code', session: 's2', week, cost: 2, tokens: tok }], missing: ['router-db'] };
+  const r = measureRows({ bank: tmp(), repo: tmp(), now: NOW, prs: () => [], contextRows: [], sessionCost }).rows.find(x => x.id === 'session-cost-usd-per-week.claude-code');
+  assert.equal(r.value, null);
+  assert.ok(r.missing.includes('router-db'));
+});
+
+test('session-cost: a session whose last call is in the current week is not written yet', async () => {
+  const root = tmp(), recent = new Date(NOW - DAY).toISOString(), now = new Date(NOW);
+  const cur = isoWeek(now);
+  assert.equal(isoWeek(new Date(PAST)) < cur, true);
+  put(root, 'p1/span0001.jsonl', [user('span0001', PAST), call('a', PAST, 11), call('b', new Date(NOW).toISOString(), 22)].join('\n') + '\n');
+  const { rows } = await sessionCostRows(args({ root }));
+  assert.ok(!rows.some(r => r.session === 'span0001'), 'a session crossing into the current week waits');
+  assert.ok(recent);
 });
