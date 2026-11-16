@@ -13,7 +13,7 @@ const pick = (row, paths) => {
     let from = row, to = out;
     for (let i = 0; i < parts.length; i++) {
       if (from === null || typeof from !== 'object' || !(parts[i] in from)) break;
-      if (i === parts.length - 1) to[parts[i]] = from[parts[i]];
+      if (i === parts.length - 1 || from[parts[i]] === null) { to[parts[i]] = from[parts[i]]; break; }
       else { to[parts[i]] ??= Array.isArray(from[parts[i]]) ? [] : {}; to = to[parts[i]]; from = from[parts[i]]; }
     }
   }

@@ -39,3 +39,24 @@ export function perLogMonth(tree, perLog, unit, missing) {
   const split = LOG_PLATFORMS.flatMap(pf => perMonth(items.filter(i => i.platform === pf), unit).map(r => ({ ...r, suffix: `${r.suffix}.${pf}` })));
   return [...perMonth(items, unit), ...split].map(r => ({ ...r, missing }));
 }
+
+// Mean of `pick(findings)` per run over the runs of `curate-end` (already cut to its last runs); a run without a `curate-run` row or without findings is not counted and `missing` names findings.jsonl.
+export function perRunFindings(rows, pick) {
+  const latest = new Map(latestPer(rows['curate-run'], 'run').map(r => [r.run, r]));
+  const runs = [...new Set(rows['curate-end'].map(e => e.run))];
+  if (!runs.length) return [];
+  const have = runs.map(run => latest.get(run)?.findings).filter(Boolean);
+  if (!have.length) return [];
+  return [{ value: have.reduce((a, f) => a + pick(f), 0) / have.length, n: have.length, missing: have.length < runs.length ? ['findings.jsonl'] : [] }];
+}
+
+// Per guard and platform: fires of `effect` over the week's sessions of that platform (guard-sessions). Only v2 guard rows (with `platform`) count; a week with v1 rows only gives one empty result, which the engine reports as missing.
+export function guardFiresPerSession(rows, effect) {
+  const v2 = rows.guard.filter(r => r.platform !== undefined);
+  if (!v2.length) return rows.guard.length ? [{ value: null, n: 0 }] : [];
+  const sessions = new Map(rows['guard-sessions'].map(r => [r.platform, r.sessions]));
+  const fires = new Map();
+  for (const r of v2) { const id = `${r.guard}\t${r.platform}`; fires.set(id, (fires.get(id) ?? 0) + r.effects[effect]); }
+  const guards = [...new Set(v2.map(r => r.guard))].sort();
+  return guards.flatMap(g => [...sessions].sort().map(([pf, n]) => ({ suffix: `${g}.${pf}`, value: share(fires.get(`${g}\t${pf}`) ?? 0, n), n, unit: 'fires/session', missing: ['eval-rule', ...(pf === 'claude-code' ? ['pi-split'] : [])] })));
+}

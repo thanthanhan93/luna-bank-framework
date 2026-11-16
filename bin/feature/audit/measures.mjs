@@ -15,4 +15,10 @@ export const MEASURES = [
   { name: 'recorded-mistakes', load: () => import('./measure/recorded-mistakes.mjs') },
   { name: 'knowledge-summary-defects-share', load: () => import('./measure/knowledge-summary-defects-share.mjs') },
   { name: 'knowledge-notes-invalidated-per-week', load: () => import('./measure/knowledge-notes-invalidated-per-week.mjs') },
+  { name: 'guard-block-fires-per-session', load: () => import('./measure/guard-block-fires-per-session.mjs') },
+  { name: 'guard-inject-fires-per-session', load: () => import('./measure/guard-inject-fires-per-session.mjs') },
+  { name: 'curate-failed-run-share', load: () => import('./measure/curate-failed-run-share.mjs') },
+  { name: 'curate-dropped-items-per-run', load: () => import('./measure/curate-dropped-items-per-run.mjs') },
+  { name: 'curate-omissions-per-run', load: () => import('./measure/curate-omissions-per-run.mjs') },
+  { name: 'curate-accept-share', load: () => import('./measure/curate-accept-share.mjs') },
 ];

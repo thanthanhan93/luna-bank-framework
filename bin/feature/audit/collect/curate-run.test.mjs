@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp } from '../../../testkit.mjs';
+import { curateDir } from '../../../entity/cache.mjs';
+import collector from './curate-run.mjs';
+
+const NOW = Date.UTC(2026, 10, 16);
+const put = (b, run, rel, v) => {
+  const f = join(curateDir(b), run, rel);
+  mkdirSync(join(f, '..'), { recursive: true });
+  writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v));
+};
+const collect = b => Object.fromEntries(collector.collect({ bank: b, now: NOW }).map(r => [r.run, r]));
+const counts = r => [r.applied, r.declined, r.vetoed, r.appliedByKind, r.declinedByKind, r.vetoedByKind, r.skippedByKind];
+
+test('apply.json object shape counts applied, declined, vetoed and skipped drafts by layer', () => {
+  const b = tmp(), run = '20261020-101010-p';
+  put(b, run, 'apply.json', { applied: [{ target: 'rules/global/a.md', kind: 'rule' }, { target: 'p/n.md', kind: 'note' }], declined: [{ target: 'skills/global/s/SKILL.md' }], vetoed: [{ target: 'rules/global/v.md' }] });
+  put(b, run, 'drafts.json', [{ target: 'rules/global/a.md' }, { target: 'skills/global/k/SKILL.md', skip: 'dup' }]);
+  const r = collect(b)[run];
+  assert.equal(r.source, 'dir');
+  assert.deepEqual(counts(r), [2, 1, 1, { rule: 1, skill: 0, note: 1 }, { rule: 0, skill: 1 }, { rule: 1, skill: 0 }, { rule: 0, skill: 1 }]);
+});
+
+test('apply.json array shape: written entries are applied, declined entries declined, no vetoed', () => {
+  const b = tmp(), run = '20261021-000000-p';
+  put(b, run, 'apply.json', [{ target: 'rules/global/old.md', outcome: 'written' }, { target: 'rules/global/x.md', outcome: 'declined' }, { target: 'rules/global/y.md', outcome: 'other' }]);
+  const r = collect(b)[run];
+  assert.deepEqual(counts(r), [1, 1, 0, { rule: 1, skill: 0, note: 0 }, { rule: 1, skill: 0 }, { rule: 0, skill: 0 }, { rule: 0, skill: 0 }]);
+});
+
+test('flat layout and nested apply/ and draft/ layout both read; findings only exist for the nested run', () => {
+  const b = tmp(), flat = '20261020-111111-p', nested = '20261115-101010-p';
+  put(b, flat, 'drafts.json', [{ target: 'rules/global/b.md' }]);
+  put(b, flat, 'committed.txt', 'abc\n');
+  put(b, nested, 'draft/drafts.json', [{ target: 'rules/global/a.md' }]);
+  put(b, nested, 'apply/apply.json', { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [], vetoed: [] });
+  put(b, nested, 'committed.txt', 'abc\n');
+  const line = o => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...o });
+  put(b, nested, 'findings.jsonl', [line({ severity: 'error', class: 'omission' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'retry' }), 'not json'].join('\n') + '\n');
+  const rows = collect(b);
+  assert.deepEqual([rows[flat].drafts, rows[flat].applied, rows[flat].findings, rows[flat].committed, rows[flat].files], [1, null, null, true, ['drafts.json', 'committed.txt']]);
+  assert.deepEqual([rows[nested].drafts, rows[nested].applied, rows[nested].findings, rows[nested].files], [1, 1, { bySeverity: { error: 1, dropped: 2, retry: 1 }, byClass: { omission: 1, item: 2 } }, ['drafts.json', 'apply.json', 'committed.txt', 'findings.jsonl']]);
+});
+
+test('a nested run with no findings.jsonl has zero findings, not null', () => {
+  const b = tmp(), run = '20261115-111111-p';
+  put(b, run, 'draft/drafts.json', []);
+  put(b, run, 'committed.txt', 'abc\n');
+  assert.deepEqual(collect(b)[run].findings, { bySeverity: {}, byClass: {} });
+});
+
+test('a run with only a ledger line has source ledger and null dir-derived fields', () => {
+  const b = tmp(), run = '20261001-000000-p';
+  mkdirSync(curateDir(b), { recursive: true });
+  writeFileSync(join(curateDir(b), 'runs.jsonl'), JSON.stringify({ run, project: 'p', state: 'failed', step: 'verify', class: 'content', costUsd: 0.5, costUnknown: 0, durationMs: 9, at: 1 }) + '\n');
+  const r = collect(b)[run];
+  assert.deepEqual([r.source, r.state, r.project, r.costUsd, r.durationMs, r.findings, r.applied, r.drafts, r.files], ['ledger', 'failed', 'p', 0.5, 9, null, null, null, ['runs.jsonl']]);
+});

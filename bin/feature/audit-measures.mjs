@@ -1,97 +1,9 @@
 // Audit script measures (audit spec Piece 4 step 2): one entry per measure of docs/spec/audit/instruments.md marked extractable now.
 // Each `run(ctx)` returns results `{ id, value, n, unit, missing }`; `id` is the entry id or the id plus a `.<split>` suffix (platform, guard, layer, month).
 // ctx: { bank, repo, now, prs(fields) (merged PRs, throws when gh fails), contextRows }.
-import { join } from 'node:path';
-import { dirs } from '../infra/fs.mjs';
-import { tryJson } from '../infra/util.mjs';
-import { curateDir } from '../entity/cache.mjs';
-import { RUN_RE } from '../entity/run.mjs';
-import { readRunEnds } from '../entity/run-state.mjs';
-import { readSignals, signalStem } from '../entity/guard-signal.mjs';
-import { readGuards } from '../entity/guard.mjs';
-import { runDir, runFilesOrFlat } from '../entity/run.mjs';
-import { countFindings } from '../entity/findings.mjs';
-import { applyLists, entryKind } from '../entity/curate-apply.mjs';
 import * as K from './audit-knowledge-measures.mjs';
-import { share } from './audit/measure-kit.mjs';
-
-// Session id part of a signal file stem `<date>-<sid8>`: `ses_` is opencode, 8 hex is Claude Code (instruments.md, Every platform); pi ids also cut to 8 hex, hence `pi-split` missing.
-const platformOf = stem => (signalStem(stem).sid.startsWith('ses') ? 'opencode' : 'claude-code');
-
-function followed({ bank }) {
-  const sessions = new Map(), fires = new Map();
-  for (const r of readSignals(bank, { withFile: true })) {
-    const pf = platformOf(r.file);
-    sessions.set(pf, (sessions.get(pf) || new Set()).add(r.file));
-    if (r.kind !== 'fire' || typeof r.guard !== 'string' || (r.effect !== 'block' && r.effect !== 'inject')) continue;
-    const g = fires.get(r.guard) || { block: new Map(), inject: new Map() };
-    fires.set(r.guard, g);
-    g[r.effect].set(pf, (g[r.effect].get(pf) || 0) + 1);
-  }
-  for (const { id } of readGuards(bank)) if (!fires.has(id)) fires.set(id, { block: new Map(), inject: new Map() });
-  const out = [];
-  for (const [guard, g] of [...fires].sort()) for (const effect of ['block', 'inject']) for (const [pf, s] of [...sessions].sort()) {
-    const k = g[effect].get(pf) || 0;
-    out.push({ id: `guard-${effect}-fires-per-session.${guard}.${pf}`, value: share(k, s.size), n: s.size, unit: 'fires/session', missing: ['eval-rule', ...(pf === 'claude-code' ? ['pi-split'] : [])] });
-  }
-  return out;
-}
-
-// Last state per run, the 30 most recent ended runs.
-function lastEnds(bank) {
-  const last = new Map();
-  for (const e of readRunEnds(curateDir(bank))) if (typeof e?.run === 'string') last.set(e.run, e);
-  return [...last.values()].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).slice(-30);
-}
-
-function curateFailed({ bank }) {
-  const ends = lastEnds(bank), n = ends.length;
-  if (!n) return [];
-  const failed = ends.filter(e => e.state === 'failed');
-  const out = [{ value: share(failed.length, n), n, unit: 'share' }];
-  for (const f of ['class', 'step']) {
-    const c = new Map();
-    for (const e of failed) c.set(e[f] ?? 'unknown', (c.get(e[f] ?? 'unknown') || 0) + 1);
-    for (const [v, k] of [...c].sort()) out.push({ suffix: `${f}.${v}`, value: share(k, n), n, unit: 'share' });
-  }
-  return out;
-}
-
-// Mean findings per run over the same last-30 ended runs as curate-failed-run-share; a flat-layout run (no findings ledger) is not counted and `missing` names findings.jsonl.
-function perRunFindings(bank, pick) {
-  const ends = lastEnds(bank);
-  const counted = ends.map(e => ({ run: e.run, c: countFindings(runDir(bank, e.run)) }));
-  const have = counted.filter(x => x.c);
-  if (!have.length) return [];
-  return [{ value: share(have.reduce((a, x) => a + pick(x.c), 0), have.length), n: have.length, unit: 'per run', missing: counted.some(x => !x.c) ? ['findings.jsonl'] : [] }];
-}
-const curateDropped = ({ bank }) => perRunFindings(bank, c => c.bySeverity.dropped ?? 0);
-const curateOmissions = ({ bank }) => perRunFindings(bank, c => c.byClass.omission ?? 0);
-
-// drafts.json `skip` marks a skipped draft.
-function acceptShare({ bank }) {
-  const c = { rule: { a: 0, d: 0, s: 0 }, skill: { a: 0, d: 0, s: 0 } };
-  const add = (e, f) => { const l = entryKind(e); if (Object.hasOwn(c, l)) c[l][f]++; };
-  const dir = curateDir(bank);
-  for (const run of dirs(dir).filter(r => RUN_RE.test(r))) {
-    const F = runFilesOrFlat(join(dir, run));
-    const a = tryJson(F.apply);
-    if (!a) continue;
-    const { applied, declined, vetoed } = applyLists(a);
-    for (const e of applied) add(e, 'a');
-    for (const e of [...declined, ...vetoed]) add(e, 'd');
-    const drafts = tryJson(F.drafts);
-    if (Array.isArray(drafts)) for (const e of drafts) if (e?.skip) add(e, 's');
-  }
-  return Object.entries(c).map(([l, { a, d, s }]) => ({ suffix: l, value: share(a, a + d + s), n: a + d + s, unit: 'share' }));
-}
 
 const MEASURES = [
-  { id: 'guard-fires-per-session', row: 'bank-memory / Followed', run: followed },
-  { id: 'curate-failed-run-share', row: 'curate / Reliable', run: curateFailed },
-  { id: 'curate-dropped-items-per-run', row: 'curate / Reliable', run: curateDropped },
-  { id: 'curate-omissions-per-run', row: 'curate / Reliable', run: curateOmissions },
-  { id: 'curate-accept-share', row: 'curate / Good drafts', run: acceptShare },
   { id: 'bank-search-calls-per-session', row: 'bank-memory / Read use', run: K.searchCallsPerSession },
   { id: 'bank-search-zero-hit-share', row: 'bank-memory / Read use', run: K.searchZeroHitShare },
   { id: 'knowledge-read-count', row: 'bank-memory / Read use', run: K.readCount },

@@ -160,17 +160,13 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     for (const r of rows(b, 'measure')) assert.equal(r.key, `${week}|${r.id}`);
     assert.equal(measure(b, `corrects-lines-per-month.${mo}`), undefined);
     assert.equal(measure(b, `recorded-mistakes.${mo}`), undefined);
-    assert.equal(measure(b, 'guard-block-fires-per-session.gd.claude-code').value, 0.5, 'one block over two Claude Code session files');
-    assert.equal(measure(b, 'guard-inject-fires-per-session.gd.opencode').value, 1);
+    assert.equal(measure(b, 'guard-block-fires-per-session.gd.claude-code'), undefined, 'computed on read');
+    assert.equal(measure(b, 'guard-inject-fires-per-session.gd.opencode'), undefined, 'computed on read');
     assert.equal(measure(b, `curate-written-invalidated-share.${mo}`), undefined, 'computed on read');
-    const failed = measure(b, 'curate-failed-run-share');
-    assert.deepEqual([failed.value, failed.n], [1 / 3, 3], 'last state per run: one failed of three runs');
-    assert.equal(measure(b, 'curate-failed-run-share.class.timeout').value, 1 / 3);
-    const dropped = measure(b, 'curate-dropped-items-per-run'), omissions = measure(b, 'curate-omissions-per-run');
-    assert.deepEqual([dropped.value, dropped.n, dropped.missing], [1, 2, ['findings.jsonl']], 'two dropped over the new-layout runs, the clean one counted as 0; the run with no dir is excluded');
-    assert.deepEqual([omissions.value, omissions.n], [0.5, 2]);
-    assert.deepEqual([measure(b, 'curate-accept-share.rule').value, measure(b, 'curate-accept-share.rule').n], [0.5, 4], 'rules: two applied (both apply.json shapes), one declined, one skipped draft');
-    assert.equal(measure(b, 'curate-accept-share.skill').value, 0, 'the vetoed skill counts as declined');
+    assert.equal(measure(b, 'curate-failed-run-share'), undefined, 'computed on read');
+    assert.equal(measure(b, 'curate-dropped-items-per-run'), undefined, 'computed on read');
+    assert.equal(measure(b, 'curate-omissions-per-run'), undefined, 'computed on read');
+    assert.equal(measure(b, 'curate-accept-share.rule'), undefined, 'computed on read');
     assert.equal(measure(b, 'hq-no-rework-share-proxy'), undefined, 'computed on read');
     assert.equal(measure(b, 'orchestrate-skill-bytes'), undefined, 'computed on read, not stored in snapshot');
     assert.ok(!rows(b, 'measure').some(r => r.id.startsWith('session-start-chars.')));
@@ -178,14 +174,6 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     assert.equal(snap(b).status, 0);
     assert.equal(readFileSync(join(b, HISTORY_REL), 'utf8'), before, 'rerun in the same week appended nothing');
   } finally { delete process.env.FAKE_GH_OUT; }
-});
-
-test('audit snapshot: a guard with sessions but no fires gets a 0 row, not a missing one', async () => {
-  const b = mkbank();
-  put(b, 'guards/global/quiet/GUARD.md', '---\nevent: UserPromptSubmit\n---\nb\n');
-  await putSignals(b, 'p', [{ guard: 'other', kind: 'run' }], { sid: 'abcdef12' });
-  assert.equal(snap(b).status, 0);
-  assert.equal(measure(b, 'guard-block-fires-per-session.quiet.claude-code').value, 0);
 });
 
 test('audit report: corrects-lines and recorded-mistakes split by log platform', async () => {
@@ -287,4 +275,26 @@ test('lastSnapshotAt: a bank with only the legacy file reads as no snapshot and 
   put(b, 'work/global/audit/history.jsonl', '{"v":1,"kind":"snapshot","key":"2026-W01","week":"2026-W01","at":"2026-01-01T00:00:00.000Z"}\n');
   const { lastSnapshotAt } = await import('../entity/audit-history.mjs');
   assert.equal(lastSnapshotAt(b), null);
+});
+
+test('audit snapshot: curate-end rows are the raw ledger lines; curate-run v3 carries source and by-kind counts; the curate measures are not written as measure rows', () => {
+  const b = mkBank();
+  put(b, join(runDir(b), 'apply.json'), { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [{ target: 'rules/global/d.md', kind: 'rule' }, { target: 'p/n.md', kind: 'note' }], vetoed: [{ target: 'skills/global/v/SKILL.md', kind: 'skill' }] });
+  put(b, join(runDir(b), 'drafts.json'), [{ target: 'rules/global/s.md', kind: 'rule', skip: 'covered' }, { target: 'skills/global/t/SKILL.md', kind: 'skill', skip: 'not-rule' }, { target: 'rules/global/a.md', kind: 'rule' }]);
+  put(b, join(runDir(b), 'committed.txt'), 'abc\n');
+  const ends = [{ run: RUN, project: 'p', state: 'failed', step: 'extract', class: 'timeout', costUsd: 0, at: 1794514852648 }, { run: RUN, state: 'ready', at: 1794514952648 }];
+  put(b, '.cache/curate/runs.jsonl', ends.map(e => JSON.stringify(e)).join('\n') + '\n');
+  assert.equal(snap(b).status, 0);
+  const [run] = rows(b, 'curate-run');
+  assert.equal(run.v, 3);
+  assert.equal(run.source, 'dir');
+  assert.deepEqual([run.declinedByKind, run.vetoedByKind, run.skippedByKind], [{ rule: 1, skill: 0 }, { rule: 0, skill: 1 }, { rule: 1, skill: 1 }]);
+  const ended = rows(b, 'curate-end');
+  assert.deepEqual(ended.map(r => r.key), [`${RUN}|1794514852648`, `${RUN}|1794514952648`]);
+  assert.deepEqual(ended[0], { ...ended[0], run: RUN, endedAt: 1794514852648, project: 'p', state: 'failed', step: 'extract', class: 'timeout', costUsd: 0 });
+  assert.equal(ended[0].week, isoWeek(new Date(1794514852648)));
+  assert.ok(!rows(b, 'measure').some(r => /^curate-(failed-run-share|dropped-items-per-run|omissions-per-run|accept-share)/.test(r.id)));
+  const before = readFileSync(join(b, HISTORY_REL), 'utf8');
+  assert.equal(snap(b).status, 0);
+  assert.equal(readFileSync(join(b, HISTORY_REL), 'utf8'), before, 'rerun appends nothing');
 });
