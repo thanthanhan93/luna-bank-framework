@@ -157,7 +157,7 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     assert.equal(r1.stderr, '', 'no measure skipped');
     const week = isoWeek(new Date());
     for (const r of rows(b, 'measure')) assert.equal(r.key, `${week}|${r.id}`);
-    assert.deepEqual(['value', 'n', 'unit', 'missing'].map(k => measure(b, `corrects-lines-per-month.${mo}`)[k]), [2, 2, 'lines', ['harm', 'platform-split']], 'two CORRECTS lines in two logs; the stub does not count');
+    assert.deepEqual(['value', 'n', 'unit', 'missing'].map(k => measure(b, `corrects-lines-per-month.${mo}`)[k]), [2, 2, 'lines', ['harm', 'pi']], 'two CORRECTS lines in two logs; the stub does not count');
     assert.equal(measure(b, `recorded-mistakes.${mo}`).value, 2, 'Failures and Lessons bullets, `- none` excluded');
     assert.equal(measure(b, 'guard-block-fires-per-session.gd.claude-code').value, 0.5, 'one block over two Claude Code session files');
     assert.equal(measure(b, 'guard-inject-fires-per-session.gd.opencode').value, 1);
@@ -220,6 +220,25 @@ test('audit snapshot: a guard with sessions but no fires gets a 0 row, not a mis
   await putSignals(b, 'p', [{ guard: 'other', kind: 'run' }], { sid: 'abcdef12' });
   assert.equal(snap(b).status, 0);
   assert.equal(measure(b, 'guard-block-fires-per-session.quiet.claude-code').value, 0);
+});
+
+test('audit snapshot: corrects-lines and recorded-mistakes split by the log session platform; no platform-split in missing', () => {
+  const b = mkbank(), mo = today().slice(0, 7);
+  const log = (n, session, body) => put(b, `work/p/log/${today()}-${n}-x.md`, (session === null ? '' : `session: ${session}\n`) + body);
+  const bad = 'Failures:\n- broke\nOpen:\n- CORRECTS knowledge/p/a.md: wrong\n';
+  log('1000', '0a1b2c3d-1111-2222-3333-444455556666', bad);
+  log('1001', 'abcdef12', bad + '- CORRECTS knowledge/p/b.md: wrong\n');
+  log('1002', 'ses_abc123', bad);
+  log('1003', 'opencode', bad);
+  log('1004', 'opencode-bank-ui-resume', bad);
+  log('1005', 'some-slug', bad);
+  log('1006', null, bad);
+  assert.equal(snap(b).status, 0);
+  const at = (id, pf) => measure(b, `${id}.${mo}${pf ? `.${pf}` : ''}`);
+  assert.deepEqual([at('corrects-lines-per-month')?.value, at('corrects-lines-per-month')?.n], [8, 7], 'existing per-month result stays');
+  assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => [at('corrects-lines-per-month', pf).value, at('corrects-lines-per-month', pf).n]), [[3, 2], [3, 3], [2, 2]]);
+  assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => at('recorded-mistakes', pf).value), [2, 3, 2]);
+  for (const id of ['corrects-lines-per-month', 'recorded-mistakes']) for (const pf of [undefined, 'claude-code', 'opencode', 'unknown']) assert.ok(!at(id, pf).missing.includes('platform-split') && at(id, pf).missing.includes('pi'));
 });
 
 test('audit snapshot --due --bg: a due bank starts a detached child that writes rows', async () => {
