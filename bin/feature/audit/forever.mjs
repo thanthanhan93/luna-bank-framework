@@ -1,5 +1,5 @@
 // Forever sources for measures that read durable trees and history.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { git } from '../../infra/git.mjs';
@@ -23,7 +23,16 @@ function bankTree({ bank }) {
     if (isStub(f)) stubs.push({ text, platform: logPlatform(text), writes: stubLogWrites(text) });
     else if (logDate(f) !== '?') logs.push({ file: join(d, f), name: basename(f), date: logDate(f), text, platform: logPlatform(text) });
   }
-  return { notes, logs, stubs, guards: readGuards(bank), curateHistory: git('log', `--grep=^${CURATE_COMMIT_PREFIX}`, '--name-status', '--format=@%cI', { cwd: bank, long: true }) };
+  const curateHistory = git('log', `--grep=^${CURATE_COMMIT_PREFIX}`, '--name-status', '--format=@%cI', { cwd: bank, long: true });
+  const writes = new Map();
+  let at = null;
+  for (const line of curateHistory.split('\n')) {
+    if (line.startsWith('@')) { at = line.slice(1); continue; }
+    const match = /^[AM]\t((?:knowledge|rules|skills)\/\S+)$/.exec(line);
+    if (match && at) writes.set(match[1], at);
+  }
+  const items = [...writes].map(([path, date]) => { const exists = existsSync(join(bank, path)); return { path, date, exists, fm: exists ? load(join(bank, path))?.fm ?? {} : {} }; });
+  return { notes, logs, stubs, guards: readGuards(bank), curateHistory, items };
 }
 
 function repo({ repo = ROOT } = {}) {
