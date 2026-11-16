@@ -4,7 +4,6 @@ export default {
   inputs: { kinds: {}, forever: ['repo'] },
   window: { days: [0, 0] },
   unit: 'bytes',
-  current: true,
   compute: (_rows, { forever }) => {
     const tree = forever.repo?.orchestrateTree;
     if (tree === undefined) return [];
