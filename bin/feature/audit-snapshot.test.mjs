@@ -147,7 +147,7 @@ function measureBank() {
 }
 
 test('audit snapshot: writes one measure row per script measure from bank data and merged PRs; a rerun adds none', async () => {
-  const { b, gh, mo, prs } = measureBank();
+  const { b, gh, mo } = measureBank();
   await putSignals(b, 'p', [{ guard: 'gd', kind: 'fire', effect: 'block' }, { guard: 'gd', kind: 'fire', effect: 'inject' }, { guard: 'gd', kind: 'run' }], { sid: 'abcdef12' });
   await putSignals(b, 'p', [{ guard: 'gd', kind: 'run' }], { sid: '12345678' });
   await putSignals(b, 'p', [{ guard: 'gd', kind: 'fire', effect: 'inject' }], { sid: 'ses_abcdef' });
@@ -162,8 +162,7 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     assert.equal(measure(b, `recorded-mistakes.${mo}`), undefined);
     assert.equal(measure(b, 'guard-block-fires-per-session.gd.claude-code').value, 0.5, 'one block over two Claude Code session files');
     assert.equal(measure(b, 'guard-inject-fires-per-session.gd.opencode').value, 1);
-    assert.equal(measure(b, `curate-written-invalidated-share.${mo}`).value, 0.5, 'of four curate-written paths, inv.md carries invalid_at and old.md is named by a CORRECTS line');
-    assert.equal(measure(b, `curate-written-invalidated-share.${mo}`).n, 4);
+    assert.equal(measure(b, `curate-written-invalidated-share.${mo}`), undefined, 'computed on read');
     const failed = measure(b, 'curate-failed-run-share');
     assert.deepEqual([failed.value, failed.n], [1 / 3, 3], 'last state per run: one failed of three runs');
     assert.equal(measure(b, 'curate-failed-run-share.class.timeout').value, 1 / 3);
@@ -172,46 +171,12 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     assert.deepEqual([omissions.value, omissions.n], [0.5, 2]);
     assert.deepEqual([measure(b, 'curate-accept-share.rule').value, measure(b, 'curate-accept-share.rule').n], [0.5, 4], 'rules: two applied (both apply.json shapes), one declined, one skipped draft');
     assert.equal(measure(b, 'curate-accept-share.skill').value, 0, 'the vetoed skill counts as declined');
-    assert.deepEqual([measure(b, 'hq-no-rework-share-proxy').value, measure(b, 'hq-no-rework-share-proxy').n], [2 / 3, 3], 'PRs 1 to 3 merged 14 to 44 days ago; only PR 1 has a later fix on a shared code file');
-    const months = new Map();
-    for (const p of prs) { const m = p.mergedAt.slice(0, 7); const c = months.get(m) || [0, 0]; c[0] += p.title.startsWith('fix') ? 1 : 0; c[1]++; months.set(m, c); }
-    for (const [m, [k, n]] of months) assert.deepEqual([measure(b, `fix-prs-per-merged-pr.${m}`).value, measure(b, `fix-prs-per-merged-pr.${m}`).n], [k / n, n]);
-    assert.equal(rows(b, 'measure').filter(r => r.id.startsWith('curate-fix-prs-per-month.')).reduce((a, r) => a + r.value, 0), 1);
-    assert.equal(measure(b, 'pr-open-to-merge-hours-median-proxy').value, 3, 'median of 2h and 4h over the last 7 days');
+    assert.equal(measure(b, 'hq-no-rework-share-proxy'), undefined, 'computed on read');
     assert.equal(measure(b, 'orchestrate-skill-bytes'), undefined, 'computed on read, not stored in snapshot');
     assert.ok(!rows(b, 'measure').some(r => r.id.startsWith('session-start-chars.')));
     const before = readFileSync(join(b, HISTORY_REL), 'utf8');
     assert.equal(snap(b).status, 0);
     assert.equal(readFileSync(join(b, HISTORY_REL), 'utf8'), before, 'rerun in the same week appended nothing');
-  } finally { delete process.env.FAKE_GH_OUT; }
-});
-
-test('audit snapshot: gh failing skips only the PR measures; the others and the snapshot marker are written', () => {
-  const { b } = measureBank();
-  const r = snap(b);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /measure skipped: hq-no-rework-share-proxy: gh pr list failed/);
-  assert.ok(!rows(b, 'measure').some(x => /^(hq-|fix-prs|curate-fix-prs|pr-open)/.test(x.id) && !x.error), 'no PR measure value row');
-  assert.ok(measure(b, 'curate-failed-run-share'), 'non-PR measures still written');
-  assert.equal(rows(b, 'snapshot').length, 1);
-});
-
-test('audit snapshot: a skipped measure leaves an error row and a partial marker; --due retries, and a later real value lands', async () => {
-  const { b, gh } = measureBank();
-  assert.equal(snap(b).status, 0);
-  const err = measure(b, 'hq-no-rework-share-proxy');
-  assert.equal(err.value, null);
-  assert.match(err.error, /gh pr list failed/);
-  assert.match(err.key, /\|error$/);
-  assert.equal(rows(b, 'snapshot')[0].partial, true);
-  assert.match(snap(b, '--due').stdout, /audit snapshot: /, 'partial marker: due again');
-  assert.doesNotMatch(snap(b, '--due').stdout, /not due/);
-  process.env.FAKE_GH_OUT = gh;
-  try {
-    assert.equal(snap(b, '--due').status, 0);
-    assert.ok(readHistory(b).some(r => r.kind === 'measure' && r.id === 'hq-no-rework-share-proxy' && r.value !== null), 'real value written after the error row');
-    assert.ok(rows(b, 'snapshot').some(r => !r.partial));
-    assert.match(snap(b, '--due').stdout, /not due/);
   } finally { delete process.env.FAKE_GH_OUT; }
 });
 
