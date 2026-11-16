@@ -6,6 +6,7 @@ export const MEASURES = [
   { name: 'orchestrate-skill-bytes', load: () => import('./measure/orchestrate-skill-bytes.mjs') },
   { name: 'session-start-chars', load: () => import('./measure/session-start-chars.mjs') },
   { name: 'knowledge-notes-created-per-week', load: () => import('./measure/knowledge-notes-created-per-week.mjs') },
+  { name: 'recorded-mistakes', load: () => import('./measure/recorded-mistakes.mjs') },
   { name: 'knowledge-summary-defects-share', load: () => import('./measure/knowledge-summary-defects-share.mjs') },
   { name: 'knowledge-notes-invalidated-per-week', load: () => import('./measure/knowledge-notes-invalidated-per-week.mjs') },
 ];

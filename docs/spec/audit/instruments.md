@@ -134,7 +134,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### bank-memory / No repeated mistakes
 
 **Script.**
-- Measure ids `recorded-mistakes` (count) and `mistake-recurrences-per-100-sessions`, unit rate.
+- Measure ids `recorded-mistakes` (`bin/feature/audit/measure/recorded-mistakes.mjs`, count) and `mistake-recurrences-per-100-sessions`, unit rate.
 - `recorded-mistakes` also carries a `<month>.<platform>` result per platform (`claude-code`, `opencode`, `unknown`) from the log's `session:` line (`logPlatform`, `bin/entity/log.mjs`), else from the stub that lists the log under `bank writes:` (`stubLogWrites`, `bin/entity/stub.mjs`), else `unknown`; `missing` lists `recurrence` and `pi` (no pi reader).
 - Inputs: bank logs, bullet lines under `Failures:` and `Lessons:` that are not `- none`, dated by the log file name; later stubs (`user:` lines) and logs of the same project.
 - Steps: (1) pull dated mistakes; (2) for each sampled one, list candidate later sessions of the same project; (3) read J4 labels; (4) recurrences / sampled mistakes, scaled per 100 later stubs.

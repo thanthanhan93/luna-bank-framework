@@ -9,7 +9,7 @@ import { mds, dirs } from '../infra/fs.mjs';
 import { tryJson } from '../infra/util.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { WORK_DIR } from '../entity/layers.mjs';
-import { section, logDate, logPlatform, LOG_PLATFORMS } from '../entity/log.mjs';
+import { logDate, logPlatform, LOG_PLATFORMS } from '../entity/log.mjs';
 import { isStub, stubLogWrites } from '../entity/stub.mjs';
 import { isInvalid } from '../entity/note.mjs';
 import { curateDir } from '../entity/cache.mjs';
@@ -86,8 +86,6 @@ function perMonthByPlatform(bank, perLog, unit, missing) {
 
 const correctsLines = ({ bank }) => perMonthByPlatform(bank, t => t.split('\n').filter(x => x.startsWith('- CORRECTS ')).length, 'lines', ['harm', 'pi']);
 
-const mistakeLines = t => ['Failures', 'Lessons'].flatMap(h => section(t, h).split('\n')).filter(l => /^- /.test(l) && !/^- none\b/i.test(l.trim())).length;
-const recordedMistakes = ({ bank }) => perMonthByPlatform(bank, mistakeLines, 'count', ['recurrence', 'pi']);
 
 function survives({ bank }) {
   const log = git('log', `--grep=^${CURATE_COMMIT_PREFIX}`, '--name-status', '--format=@%cI', { cwd: bank, long: true });
@@ -173,7 +171,6 @@ function acceptShare({ bank }) {
 const MEASURES = [
   { id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality', run: noRework },
   { id: 'fix-prs-per-merged-pr', row: 'orchestrate / No bugs from the process', run: fixPerMerged },
-  { id: 'recorded-mistakes', row: 'bank-memory / No repeated mistakes', run: recordedMistakes },
   { id: 'guard-fires-per-session', row: 'bank-memory / Followed', run: followed },
   { id: 'corrects-lines-per-month', row: 'bank-memory / Not misled', run: correctsLines },
   { id: 'curate-written-invalidated-share', row: 'curate / Survives', run: survives },

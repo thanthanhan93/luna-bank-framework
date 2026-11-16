@@ -1,4 +1,5 @@
 // Pure helpers shared by measures.
+import { LOG_PLATFORMS } from '../../entity/log.mjs';
 export const share = (k, n) => (n ? k / n : null);
 
 export const median = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
@@ -28,4 +29,13 @@ export function perPlatformSessions(rows, pick, unit) {
     const gap = pf === 'claude-code' ? (mine.some(r => r.cost === null) ? ['router-db'] : []) : (mine.length ? [] : ['opencode-db']);
     return { suffix: pf, value: mine.length ? pick(mine, sessions) : null, n: sessions.size, unit, missing: ['pi', ...gap] };
   });
+}
+
+export function perLogMonth(tree, perLog, unit, missing) {
+  const seen = new Map();
+  for (const stub of tree?.stubs ?? []) if (stub.platform !== 'unknown') for (const name of stub.writes) seen.set(name, new Set([...(seen.get(name) ?? []), stub.platform]));
+  const viaStub = new Map([...seen].filter(([, platforms]) => platforms.size === 1).map(([name, platforms]) => [name, [...platforms][0]]));
+  const items = (tree?.logs ?? []).map(l => ({ date: l.date, k: perLog(l.text), platform: l.platform !== 'unknown' ? l.platform : viaStub.get(l.name) ?? 'unknown' }));
+  const split = LOG_PLATFORMS.flatMap(pf => perMonth(items.filter(i => i.platform === pf), unit).map(r => ({ ...r, suffix: `${r.suffix}.${pf}` })));
+  return [...perMonth(items, unit), ...split].map(r => ({ ...r, missing }));
 }

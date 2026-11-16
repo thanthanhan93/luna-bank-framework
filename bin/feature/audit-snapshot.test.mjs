@@ -158,7 +158,7 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     const week = isoWeek(new Date());
     for (const r of rows(b, 'measure')) assert.equal(r.key, `${week}|${r.id}`);
     assert.deepEqual(['value', 'n', 'unit', 'missing'].map(k => measure(b, `corrects-lines-per-month.${mo}`)[k]), [2, 2, 'lines', ['harm', 'pi']], 'two CORRECTS lines in two logs; the stub does not count');
-    assert.equal(measure(b, `recorded-mistakes.${mo}`).value, 2, 'Failures and Lessons bullets, `- none` excluded');
+    assert.equal(measure(b, `recorded-mistakes.${mo}`), undefined);
     assert.equal(measure(b, 'guard-block-fires-per-session.gd.claude-code').value, 0.5, 'one block over two Claude Code session files');
     assert.equal(measure(b, 'guard-inject-fires-per-session.gd.opencode').value, 1);
     assert.equal(measure(b, `curate-written-invalidated-share.${mo}`).value, 0.5, 'of four curate-written paths, inv.md carries invalid_at and old.md is named by a CORRECTS line');
@@ -237,8 +237,7 @@ test('audit snapshot: corrects-lines and recorded-mistakes split by the log sess
   const at = (id, pf) => measure(b, `${id}.${mo}${pf ? `.${pf}` : ''}`);
   assert.deepEqual([at('corrects-lines-per-month')?.value, at('corrects-lines-per-month')?.n], [8, 7], 'existing per-month result stays');
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => [at('corrects-lines-per-month', pf).value, at('corrects-lines-per-month', pf).n]), [[3, 2], [3, 3], [2, 2]]);
-  assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => at('recorded-mistakes', pf).value), [2, 3, 2]);
-  for (const id of ['corrects-lines-per-month', 'recorded-mistakes']) for (const pf of [undefined, 'claude-code', 'opencode', 'unknown']) assert.ok(!at(id, pf).missing.includes('platform-split') && at(id, pf).missing.includes('pi'));
+  for (const id of ['corrects-lines-per-month']) for (const pf of [undefined, 'claude-code', 'opencode', 'unknown']) assert.ok(!at(id, pf).missing.includes('platform-split') && at(id, pf).missing.includes('pi'));
 });
 
 test('audit snapshot: a log with no session line takes the platform of the stub that lists it under bank writes', () => {
