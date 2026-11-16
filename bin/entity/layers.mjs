@@ -17,6 +17,7 @@ export const CONTEXT_LAYERS = LAYERS.filter(l => l.context); // layers that serv
 
 export const WORK_DIR = 'work'; // bank folder of task state; not a layer, but every scan of the bank walks it
 export const DOCS_DIR = 'docs'; // bank mirror of a repo `docs/` tree for repos that cannot commit docs; not a layer, free-form <project>/ subfolders, may be absent
+export const AUDIT_DIR = 'audit'; // bank folder of collected audit history (audit spec R6); not a layer and not in KINDS (serve shows .md only), so no scan walks it
 export const KINDS = ['rules', 'knowledge', WORK_DIR, DOCS_DIR, SKILLS_DIR]; // bank top-level folders in UI order (serve tabs)
 // Work docs (work/<p>/docs/) and bank docs (docs/) take any file kind; every other bank file is .md. Dotfiles (.DS_Store) are not bank files.
 export const bankFile = rel => !/(^|\/)\./.test(rel) && (rel.endsWith('.md') || new RegExp(`^(${WORK_DIR}/[^/]+/)?${DOCS_DIR}/`).test(rel));

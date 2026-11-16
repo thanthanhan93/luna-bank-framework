@@ -1,30 +1,15 @@
-// Audit history entity: the one owner of the history file `work/global/audit/history.jsonl` (audit spec R6), its row shape and its week key.
-// One JSON object per line: { v: 1, kind, key, week: 'YYYY-Www', at: <ISO time written>, ...fields }. `key` is unique within `kind`, so a rerun appends nothing.
-// Kinds (fields beyond the common ones):
-// - curate-run: key `<run>|<state>` (a run that moves ready -> reviewed gets a second row); week of the run start. run, project, state, step, class, costUsd, costUnknown, roleCosts, durationMs, manual, drafts, newNotes, updates, applied, declined, vetoed, appliedByKind {rule, skill, note}, committed, files, findings ({ bySeverity, byClass } counts of findings.jsonl lines; null when the run has no findings file).
-// - guard: key `<week>|<project>|<guard>`; one row per ended ISO week. project, guard, kinds {run, fire, error, dispatcher}, results {changed, unchanged, failed}.
-// - context-size: key `<week>|<scope>`; the `bank check` sizes row. scope, rules, works, index, lines, skills, total, session, warn (the CONTEXT_WARN it was compared to).
-// - measure: key `<week>|<id>`; one audit script measure (docs/spec/audit/instruments.md, History rows). id (measure id, `.<split>` suffix for a split), row (audit row), value (null when n is 0), n, unit, covers (only the session measures: the ISO week the value covers, the last ended week before the snapshot; `week` is the snapshot week; other measures cover a rolling window or a month in their id, so carry none), missing (fields a proxy or partial number lacks). A measure script that threw writes key `<week>|<id>|error` with value null and `error`, so a later real value in the week still lands.
-// - skill-use: key `<week>|<scope>/<skill>`; one row per learned skill per ended ISO week (zeros included; written by bin/feature/skill-use.mjs `weeklyUse`). scope, skill, loads (sessions that loaded it, Claude Code subagents and opencode child sessions merged into their parent), subLoads (of those, only a subagent loaded it), sessions (sessions that ran its match-command) and misses (of those, ran it before loading), both null without match-command.
-// - session-cost: key `claude-code|<session>|<agent>` or `opencode|<session>` (no week: a session resumed after its row was written keeps one row, and the calls after that row are not counted); one row per session and agent (Claude Code: per agentType, `main` for the main thread) in the ISO week of the session's last call (opencode: `time_updated`), written only once that week has ended (a session still running or crossing into the current week waits, because a written row is never replaced) (decision: docs/proposals/2026-11-16-audit-snapshot-topic-measures.md, Topic 1; written by bin/feature/audit-session-cost.mjs). platform, session, parent (opencode: the parent session id of a child session, else null; Claude Code rows omit it, subagents are already folded into the main session), agent, model, project, directory (the session cwd; kept because project is empty for a removed or non-git directory), cost (USD; null when the router DB is absent), tokens {in, out, cacheRead, cacheWrite}, unmatched (Claude Code calls with no router row; 0 for opencode).
-// - snapshot: key `<week>`; written last, marks a completed snapshot; `--due` reads the newest one's `at`. A snapshot where a measure failed has `partial: true` and key `<week>|partial`; `--due` ignores it, so the next session retries.
-import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync } from 'node:fs';
+// Audit history entity: the one owner of the history file `audit/history.jsonl` (audit spec R6), its week key and the row append/read.
+// One JSON object per line: { v, kind, key, week: 'YYYY-Www', at: <ISO time written>, ...fields }. Kinds, versions, keys and field schemas: bin/entity/audit-kinds.mjs.
+import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { WORK_DIR } from './layers.mjs';
+import { WORK_DIR, AUDIT_DIR } from './layers.mjs';
+import { KIND_TABLE, checkRow } from './audit-kinds.mjs';
 
-const HISTORY_V = 1;
-export const HISTORY_REL = join(WORK_DIR, 'global', 'audit', 'history.jsonl');
+export const HISTORY_REL = join(AUDIT_DIR, 'history.jsonl');
+const LEGACY_AUDIT_REL = join(WORK_DIR, 'global', 'audit');
 const historyPath = bank => join(bank, HISTORY_REL);
 
-const KINDS = Object.freeze({
-  'curate-run': r => `${r.run}|${r.state}`,
-  guard: r => `${r.week}|${r.project}|${r.guard}`,
-  'context-size': r => `${r.week}|${r.scope}`,
-  'session-cost': r => (r.platform === 'opencode' ? `opencode|${r.session}` : `${r.platform}|${r.session}|${r.agent}`),
-  'skill-use': r => `${r.week}|${r.scope}/${r.skill}`,
-  measure: r => (r.error ? `${r.week}|${r.id}|error` : `${r.week}|${r.id}`),
-  snapshot: r => (r.partial ? `${r.week}|partial` : r.week),
-});
+const stripCommon = ({ v, kind, key, week, at, ...f }) => f;
 
 // ISO 8601 week of a date, in UTC: 'YYYY-Www'. Strings of this shape sort in time order.
 export function isoWeek(d = new Date()) {
@@ -35,15 +20,16 @@ export function isoWeek(d = new Date()) {
   return `${y}-W${String(w).padStart(2, '0')}`;
 }
 
-// Rows in file order; a missing file is [], an unparseable line (a torn write) is skipped.
-export function readHistory(bank) {
+// Rows in file order; a missing file is [], a torn line or a row of an unknown kind is skipped. `check` throws on a row failing the schema of its own v (contract tests, report).
+export function readHistory(bank, { check = false } = {}) {
   let raw = '';
   try { raw = readFileSync(historyPath(bank), 'utf8'); } catch { return []; }
   const out = [];
   for (const l of raw.split('\n')) {
     if (!l.trim()) continue;
-    try { const o = JSON.parse(l); if (o && typeof o === 'object' && !Array.isArray(o) && typeof o.kind === 'string') out.push(o); } catch {}
+    try { const o = JSON.parse(l); if (o && typeof o === 'object' && !Array.isArray(o) && typeof o.kind === 'string' && Object.hasOwn(KIND_TABLE, o.kind)) out.push(o); } catch {}
   }
+  if (check) for (const r of out) { const p = checkRow(r.kind, stripCommon(r), r.v); if (p.length) throw new Error(`audit history: ${r.kind} ${r.key}: ${p[0]}`); }
   return out;
 }
 
@@ -70,12 +56,14 @@ export function appendRows(bank, rows, now = new Date()) {
   const seen = new Set(readHistory(bank).map(r => `${r.kind}\n${r.key}`));
   const at = now.toISOString(), out = [];
   for (const { kind, week: w, ...f } of rows) {
-    if (!Object.hasOwn(KINDS, kind)) throw new Error(`audit history: unknown kind ${kind}`);
-    const week = w ?? isoWeek(now), key = KINDS[kind]({ ...f, week });
+    if (!Object.hasOwn(KIND_TABLE, kind)) throw new Error(`audit history: unknown kind ${kind}`);
+    const problems = checkRow(kind, JSON.parse(JSON.stringify(f))); // as stored: an undefined field is not written
+    if (problems.length) throw new Error(`audit history: ${kind}: ${problems[0]}`);
+    const week = w ?? isoWeek(now), key = KIND_TABLE[kind].key({ ...f, week });
     const id = `${kind}\n${key}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ v: HISTORY_V, kind, key, week, at, ...f });
+    out.push({ v: KIND_TABLE[kind].v, kind, key, week, at, ...f });
   }
   if (!out.length) return out;
   const file = historyPath(bank);
@@ -83,4 +71,37 @@ export function appendRows(bank, rows, now = new Date()) {
   const lead = existsSync(file) && !endsWithNewline(file) ? '\n' : '';
   appendFileSync(file, lead + out.map(r => JSON.stringify(r)).join('\n') + '\n');
   return out;
+}
+
+// Moves the old `work/global/audit/` folder to `audit/`: other entries move whole (one that already exists in the new folder stays); the old history's rows the new file lacks (by kind and key; torn lines and unknown kinds skipped) are appended raw, then the old file is truncated, never deleted, so a machine on old code that appends to it later makes a plain edit, not a sync conflict. Never throws, never runs git.
+export function migrateAudit(bank) {
+  const res = { moved: [], merged: 0 };
+  try {
+    const legacy = join(bank, LEGACY_AUDIT_REL), dest = join(bank, AUDIT_DIR), name = 'history.jsonl';
+    if (!existsSync(legacy)) return res;
+    for (const e of readdirSync(legacy)) {
+      if (e === name || existsSync(join(dest, e))) continue;
+      mkdirSync(dest, { recursive: true });
+      renameSync(join(legacy, e), join(dest, e));
+      res.moved.push(e);
+    }
+    const old = join(legacy, name);
+    if (!existsSync(old) || statSync(old).size === 0) return res;
+    const seen = new Set(readHistory(bank).map(r => `${r.kind}\n${r.key}`)), keep = [];
+    for (const l of readFileSync(old, 'utf8').split('\n')) {
+      let o;
+      try { o = JSON.parse(l); } catch { continue; }
+      if (!o || typeof o !== 'object' || typeof o.kind !== 'string' || !Object.hasOwn(KIND_TABLE, o.kind) || seen.has(`${o.kind}\n${o.key}`)) continue;
+      seen.add(`${o.kind}\n${o.key}`);
+      keep.push(l);
+    }
+    if (keep.length) {
+      const file = historyPath(bank);
+      mkdirSync(dirname(file), { recursive: true });
+      appendFileSync(file, (existsSync(file) && !endsWithNewline(file) ? '\n' : '') + keep.join('\n') + '\n');
+    }
+    writeFileSync(old, '');
+    res.merged = keep.length;
+  } catch {}
+  return res;
 }

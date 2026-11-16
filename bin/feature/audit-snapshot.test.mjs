@@ -295,3 +295,28 @@ test('audit snapshot: a new-layout run with no findings file has zero findings, 
   assert.equal(snap(b).status, 0);
   assert.deepEqual(rows(b, 'curate-run').find(x => x.run === NEW).findings, { bySeverity: {}, byClass: {} });
 });
+
+test('audit snapshot: moves the legacy audit folder first; the old rows lead the new file; a held lock leaves it alone', () => {
+  const OLD = 'work/global/audit', oldRow = '{"v":1,"kind":"context-size","key":"2026-W01|global","week":"2026-W01","at":"2026-01-01T00:00:00.000Z","scope":"global","rules":1,"works":1,"index":1,"lines":1,"skills":0,"session":1,"warn":1}';
+  const locked = mkBank();
+  put(locked, `${OLD}/history.jsonl`, oldRow + '\n');
+  mkdirSync(join(locked, '.cache', 'audit', 'bg.lock'), { recursive: true });
+  assert.equal(snap(locked).status, 1);
+  assert.equal(readFileSync(join(locked, OLD, 'history.jsonl'), 'utf8'), oldRow + '\n');
+  const b = mkBank();
+  put(b, `${OLD}/history.jsonl`, oldRow + '\n');
+  put(b, `${OLD}/items-used-backfill.jsonl`, 'x\n');
+  const r = snap(b);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /audit\/history\.jsonl/);
+  assert.equal(readHistory(b)[0].key, '2026-W01|global');
+  assert.equal(readFileSync(join(b, OLD, 'history.jsonl'), 'utf8'), '');
+  assert.equal(existsSync(join(b, 'audit', 'items-used-backfill.jsonl')), true);
+});
+
+test('lastSnapshotAt: a bank with only the legacy file reads as no snapshot and does not throw', async () => {
+  const b = mkBank();
+  put(b, 'work/global/audit/history.jsonl', '{"v":1,"kind":"snapshot","key":"2026-W01","week":"2026-W01","at":"2026-01-01T00:00:00.000Z"}\n');
+  const { lastSnapshotAt } = await import('../entity/audit-history.mjs');
+  assert.equal(lastSnapshotAt(b), null);
+});
