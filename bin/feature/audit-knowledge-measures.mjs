@@ -10,7 +10,6 @@ import { commandText } from '../entity/skill.mjs';
 import { list } from '../source/claude.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
-const SUMMARY_MAX = 80;
 const SEARCH_RE = /(\bbank\.mjs|(?:^|[;&|(]\s*)bank)\s+search\b/;
 const NO_HITS = '# no matches';
 const share = (k, n) => (n ? k / n : null);
@@ -24,14 +23,6 @@ function notes(bank) {
   }
   return out;
 }
-
-function perScope(items, fn, unit) {
-  const by = new Map();
-  for (const n of items) by.set(n.scope, [...(by.get(n.scope) ?? []), n]);
-  return [...by].sort().map(([scope, ns]) => ({ suffix: scope, ...fn(ns), unit }));
-}
-
-export const summaryDefects = ({ bank }) => perScope(notes(bank).filter(n => !isInvalid(n.fm)), ns => ({ value: share(ns.filter(n => typeof n.fm.summary !== 'string' || !n.fm.summary.trim() || n.fm.summary.length > SUMMARY_MAX).length, ns.length), n: ns.length }), 'share');
 
 // ---- transcript scan: { platform, sessions: [{ start, searches: [{ zero }], reads: [path] }], oldest } ----
 
