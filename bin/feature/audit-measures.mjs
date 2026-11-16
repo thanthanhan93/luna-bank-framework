@@ -1,40 +1,22 @@
 // Audit script measures (audit spec Piece 4 step 2): one entry per measure of docs/spec/audit/instruments.md marked extractable now.
 // Each `run(ctx)` returns results `{ id, value, n, unit, missing }`; `id` is the entry id or the id plus a `.<split>` suffix (platform, guard, layer, month).
 // ctx: { bank, repo, now, prs(fields) (merged PRs, throws when gh fails), contextRows }.
-import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { git } from '../infra/git.mjs';
-import { mds, dirs } from '../infra/fs.mjs';
+import { dirs } from '../infra/fs.mjs';
 import { tryJson } from '../infra/util.mjs';
-import { parse } from '../infra/frontmatter.mjs';
-import { WORK_DIR } from '../entity/layers.mjs';
-import { logDate } from '../entity/log.mjs';
-import { isStub } from '../entity/stub.mjs';
-import { isInvalid } from '../entity/note.mjs';
 import { curateDir } from '../entity/cache.mjs';
 import { RUN_RE } from '../entity/run.mjs';
 import { readRunEnds } from '../entity/run-state.mjs';
 import { readSignals, signalStem } from '../entity/guard-signal.mjs';
 import { readGuards } from '../entity/guard.mjs';
-import { CURATE_COMMIT_PREFIX } from './curate/commit.mjs';
 import { runDir, runFilesOrFlat } from '../entity/run.mjs';
 import { countFindings } from '../entity/findings.mjs';
 import { applyLists, entryKind } from '../entity/curate-apply.mjs';
 import * as K from './audit-knowledge-measures.mjs';
-import { share, perMonth } from './audit/measure-kit.mjs';
+import { share } from './audit/measure-kit.mjs';
 
-const CORRECTS_RE = /^- CORRECTS (\S+?):/;
 // Session id part of a signal file stem `<date>-<sid8>`: `ses_` is opencode, 8 hex is Claude Code (instruments.md, Every platform); pi ids also cut to 8 hex, hence `pi-split` missing.
 const platformOf = stem => (signalStem(stem).sid.startsWith('ses') ? 'opencode' : 'claude-code');
-
-// Logs (real logs, not stubs) of every project, live and archived: [{ file, date, text }].
-function bankLogs(bank) {
-  const out = [];
-  for (const p of dirs(join(bank, WORK_DIR)))
-    for (const d of [join(bank, WORK_DIR, p, 'log'), join(bank, WORK_DIR, p, 'log', 'archive')])
-      for (const f of mds(d)) if (!isStub(f) && logDate(f) !== '?') { try { out.push({ file: join(d, f), date: logDate(f), text: readFileSync(join(d, f), 'utf8') }); } catch {} }
-  return out;
-}
 
 function followed({ bank }) {
   const sessions = new Map(), fires = new Map();
@@ -53,21 +35,6 @@ function followed({ bank }) {
     out.push({ id: `guard-${effect}-fires-per-session.${guard}.${pf}`, value: share(k, s.size), n: s.size, unit: 'fires/session', missing: ['eval-rule', ...(pf === 'claude-code' ? ['pi-split'] : [])] });
   }
   return out;
-}
-
-function survives({ bank }) {
-  const log = git('log', `--grep=^${CURATE_COMMIT_PREFIX}`, '--name-status', '--format=@%cI', { cwd: bank, long: true });
-  if (!log) throw new Error('no curate commits');
-  const firstWrite = new Map();
-  let at = null;
-  for (const l of log.split('\n')) {
-    if (l.startsWith('@')) { at = l.slice(1); continue; }
-    const m = /^[AM]\t((?:knowledge|rules|skills)\/\S+)$/.exec(l);
-    if (m && at) firstWrite.set(m[1], at);
-  }
-  const corrected = new Set(bankLogs(bank).flatMap(x => x.text.split('\n').map(l => CORRECTS_RE.exec(l)?.[1]).filter(Boolean)));
-  const invalid = p => { const f = join(bank, p); if (!existsSync(f)) return true; if (corrected.has(p)) return true; try { return isInvalid(parse(readFileSync(f, 'utf8')).fm); } catch { return false; } };
-  return perMonth([...firstWrite].map(([p, date]) => ({ date, k: invalid(p) ? 1 : 0 })), 'share').map(r => ({ ...r, value: share(r.value, r.n) }));
 }
 
 // Last state per run, the 30 most recent ended runs.
@@ -121,7 +88,6 @@ function acceptShare({ bank }) {
 
 const MEASURES = [
   { id: 'guard-fires-per-session', row: 'bank-memory / Followed', run: followed },
-  { id: 'curate-written-invalidated-share', row: 'curate / Survives', run: survives },
   { id: 'curate-failed-run-share', row: 'curate / Reliable', run: curateFailed },
   { id: 'curate-dropped-items-per-run', row: 'curate / Reliable', run: curateDropped },
   { id: 'curate-omissions-per-run', row: 'curate / Reliable', run: curateOmissions },

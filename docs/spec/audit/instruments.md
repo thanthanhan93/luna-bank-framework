@@ -198,7 +198,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### curate / Survives
 
 **Script.**
-- Measure id `curate-written-invalidated-share`, per write month, unit share.
+- Measure id `curate-written-invalidated-share` (`bin/feature/audit/measure/curate-written-invalidated-share.mjs`), per write month, unit share.
 - Inputs: curate commits (`git log --grep='^curate: '`, `git show --name-status`); knowledge frontmatter `invalid_at:` (112 files on 2026-11-15); `CORRECTS` lines naming a path; current tree for deleted paths.
 - Steps: (1) items written = paths added or modified under `knowledge/`, `rules/`, `skills/` by a curate commit, keyed by write month; (2) mark an item invalidated when it later carries `invalid_at:`, is named by a `CORRECTS` path, or is deleted; (3) per month, invalidated / written.
 

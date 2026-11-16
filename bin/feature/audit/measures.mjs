@@ -1,5 +1,6 @@
 // Measure list: one entry per file of measure/; name is the measure id.
 export const MEASURES = [
+  { name: 'curate-written-invalidated-share', load: () => import('./measure/curate-written-invalidated-share.mjs') },
   { name: 'hq-no-rework-share-proxy', load: () => import('./measure/hq-no-rework-share-proxy.mjs') },
   { name: 'pr-open-to-merge-hours-median-proxy', load: () => import('./measure/pr-open-to-merge-hours-median-proxy.mjs') },
   { name: 'fix-prs-per-merged-pr', load: () => import('./measure/fix-prs-per-merged-pr.mjs') },
