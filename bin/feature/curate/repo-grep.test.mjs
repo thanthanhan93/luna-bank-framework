@@ -348,13 +348,14 @@ test('curate-repo-grep: a non-git repo path is not scanned (overview and stub cw
   assert.deepEqual(out.map(c => [c.id, c.ungrepped, c.grep]), [['f1', true, undefined], ['f2', true, undefined]]);
 });
 
-function grepRepo(files, claims, env = {}) {
+// opts.message: the commit subject
+function grepRepo(files, claims, env = {}, opts = {}) {
   const b = mkbank();
   const repo = tmp();
   g(repo, 'init', '-q');
   for (const [name, text] of Object.entries(files)) writeFileSync(join(repo, name), text);
   g(repo, 'add', '.');
-  g(repo, 'commit', '-q', '-m', 'init');
+  g(repo, 'commit', '-q', '-m', opts.message ?? 'init');
   mkdirSync(join(b, 'knowledge', 'p'), { recursive: true });
   writeFileSync(join(b, 'knowledge', 'p', 'overview.md'), `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
   const rDir = makeRun(b);
@@ -362,6 +363,16 @@ function grepRepo(files, claims, env = {}) {
   const res = spawnSync('node', [SCRIPT, 'curate', 'grep', '--run', RUN_ID], { env: { ...process.env, MEMORY_BANK: b, ...env }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(res.status, 0, res.stderr);
   return JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'));
+}
+
+const lines = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1)).join('\n') + '\n';
+const hitLines = c => c.grep.hits.map(h => h.line);
+const realTool = name => spawnSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' }).stdout.trim();
+// a shim dir whose tool runs the real one except when `guard` (a sh script using $*) exits first
+function shimPath(name, guard) {
+  const dir = tmp();
+  writeFileSync(join(dir, name), `#!/bin/sh\n${guard}\nexec "${realTool(name)}" "$@"\n`, { mode: 0o755 });
+  return `${dir}:${process.env.PATH}`;
 }
 
 test('curate-repo-grep: a keyword with over 1 MB of rg output is still grepped', () => {
@@ -410,4 +421,60 @@ test('curate-repo-grep: rg output stays bounded when many files match on every l
   assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['z.md', 2]);
   const largest = Math.max(...readFileSync(sizes, 'utf8').trim().split('\n').map(Number));
   assert.ok(largest < 512 * 1024, `one rg call wrote ${largest} bytes`);
+});
+
+test('curate-repo-grep: equal-score lines keep arrival order and the latest of the weakest leaves first', () => {
+  const text = ['alpha', 'alpha beta', 'alpha', 'alpha beta', 'alpha', 'alpha beta'].join('\n') + '\n';
+  const [c] = grepRepo({ 'f.txt': text }, ['alpha beta']);
+  assert.deepEqual(hitLines(c), [2, 4, 6, 1, 3]);
+  const [d] = grepRepo({ 'f.txt': lines(8, () => 'alpha') }, ['alpha']);
+  assert.deepEqual(hitLines(d), [1, 2, 3, 4, 5]);
+});
+
+test('curate-repo-grep: a matching line whose text holds file:line:-like colons keeps its real file and line', () => {
+  const [c] = grepRepo({ 'f.txt': '  see widget:7:more\n' }, ['widget']);
+  assert.deepEqual(c.grep.hits.map(h => [h.file, h.line, h.text]), [['f.txt', 1, 'see widget:7:more']]);
+});
+
+test('curate-repo-grep: keywords are literal strings in the rg passes and in git log', () => {
+  const [c] = grepRepo({ 'f.txt': 'call getX( once\n' }, ['`getX(`']);
+  assert.equal(c.ungrepped, undefined, 'a regex-special keyword failed rg');
+  assert.deepEqual(c.grep.hits.map(h => h.file), ['f.txt']);
+  const [d] = grepRepo({ 'f.txt': 'nothing here\n' }, ['`v1.2`'], {}, { message: 'v1x2 release' });
+  assert.deepEqual(d.grep.hits, [], 'git log read the keyword as a regex');
+});
+
+test('curate-repo-grep: a commit subject is trimmed and a git line without the separator is not a hit', () => {
+  const shim = shimPath('git', 'case "$*" in *" log "*) echo "noise-without-separator widget";; esac');
+  const [c] = grepRepo({ 'f.txt': 'x\n' }, ['widget'], { PATH: shim }, { message: '  indented widget subject' });
+  assert.deepEqual(c.grep.hits.map(h => [h.line, h.text]), [[0, 'indented widget subject']]);
+});
+
+test('curate-repo-grep: each failed tool call makes the claim ungrepped', () => {
+  const files = { 'f.txt': 'alpha one\n' };
+  const failing = {
+    'rg --version': ['rg', 'case "$*" in *--version*) exit 3;; esac'],
+    'capped rg pass': ['rg', 'case "$*" in *--max-count*) exit 2;; esac'],
+    'count pass': ['rg', 'case "$*" in *--count-matches*) exit 2;; esac'],
+    'uncapped rg pass': ['rg', 'case "$*" in *--max-count*|*--count-matches*|*--version*) ;; *) exit 2;; esac'],
+    'git log in a git repo': ['git', 'case "$*" in *" log "*) exit 2;; esac'],
+  };
+  for (const [what, [tool, guard]] of Object.entries(failing)) {
+    const [c] = grepRepo(files, ['alpha'], { PATH: shimPath(tool, guard) });
+    assert.equal(c.ungrepped, true, `${what}: ${JSON.stringify(c)}`);
+    assert.equal(c.grep, undefined, what);
+  }
+});
+
+test('curate-repo-grep: a non-numeric count line is ignored', () => {
+  const [c] = grepRepo({ 'f.txt': 'alpha one\n' }, ['alpha'], { PATH: shimPath('rg', 'case "$*" in *--count-matches*) echo junk;; esac') });
+  assert.equal(c.grep.count, 1);
+});
+
+test('curate-repo-grep: generic keywords are read through the first 50 matching lines per file only', () => {
+  const x = Array.from({ length: 60 }, (_, i) => (i === 19 || i === 59 ? 'alpha beta' : 'alpha')).join('\n') + '\n';
+  const [c] = grepRepo({ 'x.txt': x, 'y.txt': lines(60, () => 'beta') }, ['alpha beta']);
+  assert.equal(c.grep.count, 60);
+  assert.deepEqual(c.grep.hits.filter(h => h.text === 'alpha beta').map(h => [h.file, h.line]), [['x.txt', 20]]);
+  assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['x.txt', 20]);
 });
