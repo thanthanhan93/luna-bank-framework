@@ -1,5 +1,5 @@
 // Audit script measures (audit spec Piece 4 step 2): one entry per measure of docs/spec/audit/instruments.md marked extractable now.
-// Each `run(ctx)` returns results `{ id, value, n, unit, missing }`; `id` is the entry id or the id plus a `.<split>` suffix (platform, guard, layer, month).
+// Each `run(ctx)` returns results `{ id, value, n, unit, missing, covers? }` (`covers`: the ISO week a weekly measure covers, set by the session measures); `id` is the entry id or the id plus a `.<split>` suffix (platform, guard, layer, month).
 // ctx: { bank, repo, now, prs(fields) (merged PRs, throws when gh fails), contextRows, sessionCost: { rows, missing } (session-cost rows of bin/feature/audit-session-cost.mjs) }.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
@@ -196,13 +196,13 @@ function sessionMeasure(pick, unit) {
   return ({ now, sessionCost = { rows: [], missing: [] } }) => {
     const week = isoWeek(new Date(now - 7 * DAY_MS));
     return PLATFORMS.map(pf => {
-      const rows = sessionCost.rows.filter(r => r.platform === pf && r.week === week), sessions = new Set(rows.map(r => r.session));
+      const rows = sessionCost.rows.filter(r => r.platform === pf && r.week === week), sessions = new Set(rows.map(r => r.parent ?? r.session)); // an opencode child session counts as its parent, as a Claude Code subagent does
       const src = pf === 'claude-code' ? 'router-db' : 'opencode-db';
-      return { suffix: pf, value: rows.length ? pick(rows, sessions) : null, n: sessions.size, unit, missing: ['pi', ...(sessionCost.missing.includes(src) ? [src] : [])] };
+      return { suffix: pf, value: rows.length ? pick(rows, sessions) : null, n: sessions.size, unit, covers: week, missing: ['pi', ...(sessionCost.missing.includes(src) ? [src] : [])] };
     });
   };
 }
-const costSum = rows => rows.reduce((a, r) => a + (r.cost ?? 0), 0);
+const costSum = rows => (rows.some(r => r.cost === null) ? null : rows.reduce((a, r) => a + r.cost, 0));
 const cacheHit = rows => { const t = rows.reduce((a, r) => ({ read: a.read + r.tokens.cacheRead, all: a.all + r.tokens.in + r.tokens.cacheRead + r.tokens.cacheWrite }), { read: 0, all: 0 }); return share(t.read, t.all); };
 
 const MEASURES = [
@@ -238,7 +238,7 @@ export function measureRows(ctx) {
   for (const m of MEASURES) {
     let res;
     try { res = m.run(ctx); } catch (e) { failed.push({ id: m.id, error: e.message }); continue; }
-    for (const { id, suffix, value, n, unit, missing = [] } of res) rows.push({ kind: 'measure', id: id ?? (suffix ? `${m.id}.${suffix}` : m.id), row: m.row, value, n, unit, missing });
+    for (const { id, suffix, value, n, unit, covers, missing = [] } of res) rows.push({ kind: 'measure', id: id ?? (suffix ? `${m.id}.${suffix}` : m.id), row: m.row, value, n, unit, ...(covers && { covers }), missing });
   }
   for (const { id, error } of failed) rows.push({ kind: 'measure', id, error, value: null, n: 0, unit: 'count', missing: [] });
   return { rows, failed };
