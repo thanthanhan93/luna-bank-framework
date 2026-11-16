@@ -46,154 +46,43 @@ const verdictOf = out => { let r; try { r = JSON.parse(out); } catch { return { 
 // Failed call marker, probed 2026-11-07 on the shell tool: execute.after status stays 'completed', a failing call has result.metadata.exit = 1 (passing: 0). Other tools carry no exit: not probed.
 const isErrorResult = e => Number.isFinite(e?.result?.metadata?.exit) && e.result.metadata.exit !== 0;
 
-// opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
-async function setup(ctx) {
-  // Record sessions whose end hook never ran: detached `log-sweep --bg`, never awaited; a spawn failure does not stop setup. (opencode sessions are swept from opencode's own session store.)
-  if (adapterMs() !== null) try {
-    const c = spawn('node', [SCRIPT, 'log-sweep', '--bg'], { detached: true, stdio: 'ignore' });
-    c.on('error', e => console.error('bank: log-sweep:', e.message));
+// Detached fire-and-forget child, never awaited; a spawn failure is logged under `prefix` and never stops the caller. The prefix is a whole message ('bank: curate:'), never a bare command name: structure[hotpath] reads every quoted command name in this file as a hot command.
+const detach = (prefix, args, opts) => {
+  try {
+    const c = spawn('node', args, { detached: true, stdio: 'ignore', ...opts });
+    c.on('error', e => console.error(prefix, e.message));
     c.unref();
-  } catch (e) { console.error('bank: log-sweep:', e.message); }
-  // Per session: cwd, system text (computed once, like SessionStart).
-  // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
-  // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
-  const sessions = new Map(), sys = new Map(), guards = new Map(), lastTokens = new Map(), verdicts = new Map(), subStarted = new Set(), bgStarted = new Set(), stubbed = new Set();
+  } catch (e) { console.error(prefix, e.message); }
+};
+
+// Per-server state shared by the hooks, and the helpers over it.
+// ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
+// ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
+function newWorld(ctx) {
+  const W = { ctx, sessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set() };
   // A guard's failure notice goes to stderr only, never into the session: opencode has no user-only channel (no toast API; a synthetic message is read by the model, probed 2026-11-14 on 2.2.6), and the owner chose audit-only (signals) over a notice the model reads.
-  const tell = text => console.error('bank: guard:', text);
+  W.tell = text => console.error('bank: guard:', text);
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
-  const session = async sid => {
-    let s = sessions.get(sid);
+  W.session = async sid => {
+    let s = W.sessions.get(sid);
     if (s) return s;
     try {
       const res = await ctx.session.get({ sessionID: sid }), d = res?.location?.directory;
       dump('session.get', res);
-      if (d) { s = { dir: d, child: !!res.parentID || dispatched(), topLevel: !res.parentID && dispatched(), agent: res.agent }; sessions.set(sid, s); return s; }
+      if (d) { s = { dir: d, child: !!res.parentID || dispatched(), topLevel: !res.parentID && dispatched(), agent: res.agent }; W.sessions.set(sid, s); return s; }
     } catch (e) { console.error('bank: session dir:', e.message); }
     return { dir: ctx.location?.directory || process.cwd(), child: false };
   };
   // A child or marked session names itself to the guards: agent_id = its sessionID, agent_type = its agent; the main session sends neither. A marked session with no parentID is a dispatched top-level worker, not a subagent: it also sends top_level_worker so a guard on agent_id can tell it from a child.
-  const who = (sid, s) => s.child ? { agent_id: sid, ...(s.agent ? { agent_type: s.agent } : {}), ...(s.topLevel ? { top_level_worker: true } : {}) } : {};
-  await ctx.session.hook('context', async e => {
-    dump('hook.context', { sessionID: e.sessionID });
-    let t = sys.get(e.sessionID);
-    if (t === undefined) {
-      const { dir: cwd, child } = await session(e.sessionID), worker = child; // failed lookup: child false, full set, uncached, retried
-      // Per session start: detached `backlog sync --bg` for the session's project, never awaited. Only once the dir is known and the result is cached (`sessions.has`): a failed lookup retries every call and would respawn; a falsy cwd would spawn in the plugin's own dir, so skip.
-      if (cwd && sessions.has(e.sessionID) && adapterMs() !== null) try {
-        const c = spawn('node', [SCRIPT, 'backlog', 'sync', '--bg'], { cwd, detached: true, stdio: 'ignore' });
-        c.on('error', err => console.error('bank: backlog sync:', err.message));
-        c.unref();
-      } catch (err) { console.error('bank: backlog sync:', err.message); }
-      // Per session start: detached `curate-bg --quiet` (the gate decides whether a run starts), once per main session ID: the Set outlives a failed lookup that retries. Child sessions spawn nothing (like log-stub).
-      if (cwd && sessions.has(e.sessionID) && !sessions.get(e.sessionID).child && !bgStarted.has(e.sessionID) && adapterMs() !== null) {
-        bgStarted.add(e.sessionID);
-        try {
-          const c = spawn('node', [SCRIPT, 'curate-bg', '--quiet'], { cwd, detached: true, stdio: 'ignore' });
-          c.on('error', err => console.error('bank: curate:', err.message));
-          c.unref();
-        } catch (err) { console.error('bank: curate:', err.message); }
-        // Weekly audit snapshot (audit spec R6): the command checks audit.snapshot_days and detaches; same once-per-main-session gate.
-        try {
-          const c = spawn('node', [SCRIPT, 'audit', 'snapshot', '--due', '--bg'], { cwd, detached: true, stdio: 'ignore' });
-          c.on('error', err => console.error('bank: audit:', err.message));
-          c.unref();
-        } catch (err) { console.error('bank: audit:', err.message); }
-      }
-      // skills-sync output is discarded (never injected); context skills adds the project-skill index.
-      const names = ['glossary', 'protocol', 'rules', 'skills', 'index', 'works'];
-      const sync = worker ? undefined : bank(cwd, undefined, 'skills-sync');
-      const parts = await Promise.all(worker ? [bank(cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
-      await sync;
-      t = parts.filter(Boolean).join('\n\n');
-      if (sessions.has(e.sessionID)) sys.set(e.sessionID, t); // cache only once the right dir is known
-    }
-    if (t) e.system.push({ type: 'text', text: t });
-    const g = guards.get(e.sessionID);
-    if (g) e.system.push({ type: 'text', text: g });
-    // subagent-start inject: first request of a child session only (Claude injects once at spawn). Marked before the call so a concurrent or later request never re-runs it; any failure: nothing pushed.
-    try {
-      const s = await session(e.sessionID);
-      if (s.child && !subStarted.has(e.sessionID)) {
-        subStarted.add(e.sessionID);
-        const v = verdictOf(await bank(s.dir, { hook_event_name: 'SubagentStart', session_id: e.sessionID, cwd: s.dir, ...who(e.sessionID, s) }, 'guard', 'run', 'subagent-start', '--cli', 'opencode'));
-        if (v.systemMessage) tell(v.systemMessage);
-        if (v.context) e.system.push({ type: 'text', text: v.context });
-      }
-    } catch (err) { console.error('bank: guard:', err.message); }
-  });
-  // prompt-submit guards: block throws (the CLI shows UnexpectedStatus: 500 and the reason is lost: recorded limit in docs/spec/memory/guards.md "Recorded CLI limits"), inject appends to the prompt text.
-  // Empty text, empty reply, bad JSON, timeout, crash: the prompt goes through.
-  await ctx.session.hook('prompt', async e => {
-    let blocked;
-    try {
-      const text = e.prompt?.text;
-      if (typeof text !== 'string' || !text) return;
-      dump('hook.prompt', { sessionID: e.sessionID, prompt: e.prompt });
-      const s = await session(e.sessionID);
-      const v = verdictOf(await bank(s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'));
-      if (v.systemMessage) tell(v.systemMessage);
-      if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }
-      if (v.context) e.prompt.text = text + '\n\n' + v.context;
-    } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
-  });
-  // Guards: git-guard (ADR 0038) and `bank guard run before-tool --cli opencode` run in parallel on every tool call; git-guard's deny is thrown first, else the guard verdict applies.
-  // block: throw (blocks the call, the reason reaches the model); the verdict is also cached so permission.evaluate can deny a call whose throw was swallowed upstream.
-  // Allow, empty, bad JSON, timeout, crash: the call proceeds. Only block is cached and thrown; there is no ask kind.
-  // Routed moments: prompt-submit (block, inject), before-tool (block), after-tool (inject), subagent-start (inject, first context call of a child). Not routed: pre-compact (a throw kills the run), turn end. Child sessions are guarded too.
-  // Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`; the adapter reads `agent` from `session.get`, not the event); the bash tool is `shell` there.
-  await ctx.tool.hook('execute.before', async e => {
-    let blocked;
-    try {
-      const tool = canonTool(e.tool), input = e.input ?? {};
-      if (tool === 'Bash' && (typeof input.command !== 'string' || !input.command)) return;
-      dump('hook.tool.execute.before', { tool: e.tool, sessionID: e.sessionID, input: e.input });
-      const s = await session(e.sessionID), cwd = s.dir;
-      verdicts.delete(e.sessionID);
-      const [gitOut, guardOut] = await Promise.all([
-        tool === 'Bash' ? bank(undefined, { tool_name: 'Bash', tool_input: { command: input.command }, cwd }, 'git-guard') : '',
-        bank(cwd, { hook_event_name: 'PreToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), ...who(e.sessionID, s) }, 'guard', 'run', 'before-tool', '--cli', 'opencode'),
-      ]);
-      let d; try { d = JSON.parse(gitOut)?.hookSpecificOutput; } catch {}
-      if (d?.permissionDecision === 'deny') { blocked = new Error(d.permissionDecisionReason ?? 'git-guard: denied'); throw blocked; }
-      const v = verdictOf(guardOut);
-      if (v.systemMessage) tell(v.systemMessage);
-      if (v.kind !== 'block') return;
-      verdicts.set(e.sessionID, { tool, resource: resourceOf(tool, input), ...v });
-      blocked = new Error(v.text); throw blocked;
-    } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
-  });
-  // after-tool inject: only after a successful call (errors skipped: Claude PostToolUse fires on success only). The context joins the tool result the model reads next.
-  await ctx.tool.hook('execute.after', async e => {
-    try {
-      if (isErrorResult(e) || !Array.isArray(e.result?.content)) return;
-      const tool = canonTool(e.tool), input = e.input ?? {};
-      if (tool === 'Bash' && (typeof input.command !== 'string' || !input.command)) return;
-      dump('hook.tool.execute.after', { tool: e.tool, sessionID: e.sessionID, input: e.input, status: e.status, result: e.result });
-      const s = await session(e.sessionID), cwd = s.dir;
-      const tool_response = e.result.content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
-      const v = verdictOf(await bank(cwd, { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), tool_response, ...who(e.sessionID, s) }, 'guard', 'run', 'after-tool', '--cli', 'opencode'));
-      if (v.systemMessage) tell(v.systemMessage);
-      if (v.context) e.result.content.push({ type: 'text', text: v.context });
-    } catch (err) { console.error('bank: guard:', err.message); }
-  });
-  // Deny path: apply the verdict cached by execute.before to the matching permission call (opencode hooks mutate their input; the return is ignored). Spawns nothing.
-  await ctx.permission.hook('evaluate', async e => {
-    dump('hook.permission.evaluate', { sessionID: e.sessionID, action: e.action, resources: e.resources, effect: e.effect });
-    const v = verdicts.get(e.sessionID);
-    if (!v || canonTool(e.action) !== v.tool || !(e.resources ?? []).includes(v.resource)) return;
-    verdicts.delete(e.sessionID);
-    e.effect = 'deny';
-    e.message = v.text;
-  });
+  W.who = (sid, s) => s.child ? { agent_id: sid, ...(s.agent ? { agent_type: s.agent } : {}), ...(s.topLevel ? { top_level_worker: true } : {}) } : {};
   // Log stub (pointer for the curator), fire and forget, at every turn end and compaction: log-stub reads the session export, so it removes the stub once a log
   // was written and refreshes signals. v2 has no session.idle; turn end = session.execution.succeeded. Not on session.deleted: its export fails, which would leave a pointer stub.
-  // Session end = location.shutdown (no sessionID; probed 2026-11-14 on 2.2.6: fires at `opencode run` exit, export still works there): an end event for every main session stubbed in this process, then `sync --bg`.
-  const stub = async (sid, ev) => {
+  W.stub = async (sid, ev) => {
     if (adapterMs() === null) return;
     try {
-      const s = await session(sid);
+      const s = await W.session(sid);
       if (s.child) return;
-      stubbed.add(sid);
+      W.stubbed.add(sid);
       const c = spawn('node', [SCRIPT, 'log-stub'], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
       c.on('error', err => console.error('bank: log-stub:', err.message));
       c.stdin.on('error', () => {});
@@ -201,49 +90,207 @@ async function setup(ctx) {
       c.unref();
     } catch (e) { console.error('bank: log-stub:', e.message); }
   };
-  await ctx.session.hook('compaction', async e => {
-    dump('hook.compaction', { sessionID: e.sessionID });
-    guards.delete(e.sessionID); lastTokens.delete(e.sessionID); sys.delete(e.sessionID); // re-read rules + claimed item, like Claude Code SessionStart:compact
-    await stub(e.sessionID, 'opencode compaction');
-  });
-  // ponytail: assumes ctx.event.subscribe() is an async iterable (verified 2.0.26 by probe); the stream ends at shutdown.
   // One detached child runs each end log-stub (bounded by the adapter budget, then killed) and then `sync --bg`, so the commit holds the closed stub.
   // Not awaited here: opencode exits without waiting for this handler (live run 2026-11-15: an awaited log-stub left `sync` never spawned).
+  // Session end = location.shutdown (no sessionID; probed 2026-11-14 on 2.2.6: fires at `opencode run` exit, export still works there): an end event for every main session stubbed in this process, then `sync --bg`.
   const END = "const [s, ms, ...js] = process.argv.slice(1), cp = require('node:child_process'); for (const j of js) cp.spawnSync('node', [s, 'log-stub'], { input: j, stdio: ['pipe', 'ignore', 'ignore'], timeout: Number(ms) }); cp.spawn('node', [s, 'sync', '--bg'], { detached: true, stdio: 'ignore' }).unref();";
-  const end = async () => {
-    const ids = [...stubbed]; stubbed.clear();
+  W.end = async () => {
+    const ids = [...W.stubbed]; W.stubbed.clear();
     if (adapterMs() === null) return;
     const inputs = [];
-    for (const sid of ids) try { const s = await session(sid); if (!s.child) inputs.push(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: 'opencode SessionEnd' })); } catch (e) { console.error('bank: log-stub:', e.message); }
+    for (const sid of ids) try { const s = await W.session(sid); if (!s.child) inputs.push(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: 'opencode SessionEnd' })); } catch (e) { console.error('bank: log-stub:', e.message); }
     try {
       const c = spawn('node', ['-e', END, SCRIPT, String(Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || adapterMs()), ...inputs], { detached: true, stdio: 'ignore' });
       c.on('error', err => console.error('bank: sync:', err.message));
       c.unref();
     } catch (err) { console.error('bank: sync:', err.message); }
   };
-  // Own subscription: the turn-end loop below awaits context-check, and the process exits soon after shutdown, so a queued shutdown event would be lost.
-  // Sessions are noted here, at receipt: the turn-end stub of the last turn may not have run yet when shutdown arrives (live run: 20 ms apart).
-  (async () => { for await (const e of ctx.event.subscribe()) {
-    if (e.type === 'session.execution.succeeded') stubbed.add(e.properties?.sessionID || e.data?.sessionID);
-    if (e.type === 'location.shutdown') { dump('event.location.shutdown', e); await end(); }
+  return W;
+}
+
+// Record sessions whose end hook never ran: detached `log-sweep --bg`, never awaited; a spawn failure does not stop setup. (opencode sessions are swept from opencode's own session store.)
+function startSweep() {
+  if (adapterMs() !== null) detach('bank: log-sweep:', [SCRIPT, 'log-sweep', '--bg']);
+}
+
+// Per session start: detached `backlog sync --bg` for the session's project, never awaited. Only once the dir is known and the result is cached (`sessions.has`): a failed lookup retries every call and would respawn; a falsy cwd would spawn in the plugin's own dir, so skip.
+// Then detached `curate-bg --quiet` (the gate decides whether a run starts), once per main session ID: the Set outlives a failed lookup that retries. Child sessions spawn nothing (like log-stub).
+function startBackground(W, sid, cwd) {
+  if (cwd && W.sessions.has(sid) && adapterMs() !== null) detach('bank: backlog sync:', [SCRIPT, 'backlog', 'sync', '--bg'], { cwd });
+  if (cwd && W.sessions.has(sid) && !W.sessions.get(sid).child && !W.bgStarted.has(sid) && adapterMs() !== null) {
+    W.bgStarted.add(sid);
+    detach('bank: curate:', [SCRIPT, 'curate-bg', '--quiet'], { cwd });
+    // Weekly audit snapshot (audit spec R6): the command checks audit.snapshot_days and detaches; same once-per-main-session gate.
+    detach('bank: audit:', [SCRIPT, 'audit', 'snapshot', '--due', '--bg'], { cwd });
+  }
+}
+
+// The session's system text, computed once like SessionStart.
+async function systemText(W, sid) {
+  let t = W.sys.get(sid);
+  if (t !== undefined) return t;
+  const { dir: cwd, child } = await W.session(sid), worker = child; // failed lookup: child false, full set, uncached, retried
+  startBackground(W, sid, cwd);
+  // skills-sync output is discarded (never injected); context skills adds the project-skill index.
+  const names = ['glossary', 'protocol', 'rules', 'skills', 'index', 'works'];
+  const sync = worker ? undefined : bank(cwd, undefined, 'skills-sync');
+  const parts = await Promise.all(worker ? [bank(cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
+  await sync;
+  t = parts.filter(Boolean).join('\n\n');
+  if (W.sessions.has(sid)) W.sys.set(sid, t); // cache only once the right dir is known
+  return t;
+}
+
+// subagent-start inject: first request of a child session only (Claude injects once at spawn). Marked before the call so a concurrent or later request never re-runs it; any failure: nothing pushed.
+async function subagentStart(W, e) {
+  try {
+    const s = await W.session(e.sessionID);
+    if (s.child && !W.subStarted.has(e.sessionID)) {
+      W.subStarted.add(e.sessionID);
+      const v = verdictOf(await bank(s.dir, { hook_event_name: 'SubagentStart', session_id: e.sessionID, cwd: s.dir, ...W.who(e.sessionID, s) }, 'guard', 'run', 'subagent-start', '--cli', 'opencode'));
+      if (v.systemMessage) W.tell(v.systemMessage);
+      if (v.context) e.system.push({ type: 'text', text: v.context });
+    }
+  } catch (err) { console.error('bank: guard:', err.message); }
+}
+
+async function hookContext(W) {
+  await W.ctx.session.hook('context', async e => {
+    dump('hook.context', { sessionID: e.sessionID });
+    const t = await systemText(W, e.sessionID);
+    if (t) e.system.push({ type: 'text', text: t });
+    const g = W.guards.get(e.sessionID);
+    if (g) e.system.push({ type: 'text', text: g });
+    await subagentStart(W, e);
+  });
+}
+
+// prompt-submit guards: block throws (the CLI shows UnexpectedStatus: 500 and the reason is lost: recorded limit in docs/spec/memory/guards.md "Recorded CLI limits"), inject appends to the prompt text.
+// Empty text, empty reply, bad JSON, timeout, crash: the prompt goes through.
+async function hookPrompt(W) {
+  await W.ctx.session.hook('prompt', async e => {
+    let blocked;
+    try {
+      const text = e.prompt?.text;
+      if (typeof text !== 'string' || !text) return;
+      dump('hook.prompt', { sessionID: e.sessionID, prompt: e.prompt });
+      const s = await W.session(e.sessionID);
+      const v = verdictOf(await bank(s.dir, { hook_event_name: 'UserPromptSubmit', session_id: e.sessionID, cwd: s.dir, prompt: text }, 'guard', 'run', 'prompt-submit', '--cli', 'opencode'));
+      if (v.systemMessage) W.tell(v.systemMessage);
+      if (v.kind === 'block') { blocked = new Error(v.text); throw blocked; }
+      if (v.context) e.prompt.text = text + '\n\n' + v.context;
+    } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
+  });
+}
+
+// Guards: git-guard (ADR 0038) and `bank guard run before-tool --cli opencode` run in parallel on every tool call; git-guard's deny is thrown first, else the guard verdict applies.
+// block: throw (blocks the call, the reason reaches the model); the verdict is also cached so permission.evaluate can deny a call whose throw was swallowed upstream.
+// Allow, empty, bad JSON, timeout, crash: the call proceeds. Only block is cached and thrown; there is no ask kind.
+// Routed moments: prompt-submit (block, inject), before-tool (block), after-tool (inject), subagent-start (inject, first context call of a child). Not routed: pre-compact (a throw kills the run), turn end. Child sessions are guarded too.
+// Event shape { tool, sessionID, input } from the opencode 2.1.0 binary (`trigger("tool","execute.before",{tool,sessionID,agent,messageID,id,input})`; the adapter reads `agent` from `session.get`, not the event); the bash tool is `shell` there.
+async function hookBeforeTool(W) {
+  await W.ctx.tool.hook('execute.before', async e => {
+    let blocked;
+    try {
+      const tool = canonTool(e.tool), input = e.input ?? {};
+      if (tool === 'Bash' && (typeof input.command !== 'string' || !input.command)) return;
+      dump('hook.tool.execute.before', { tool: e.tool, sessionID: e.sessionID, input: e.input });
+      const s = await W.session(e.sessionID), cwd = s.dir;
+      W.verdicts.delete(e.sessionID);
+      const [gitOut, guardOut] = await Promise.all([
+        tool === 'Bash' ? bank(undefined, { tool_name: 'Bash', tool_input: { command: input.command }, cwd }, 'git-guard') : '',
+        bank(cwd, { hook_event_name: 'PreToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), ...W.who(e.sessionID, s) }, 'guard', 'run', 'before-tool', '--cli', 'opencode'),
+      ]);
+      let d; try { d = JSON.parse(gitOut)?.hookSpecificOutput; } catch {}
+      if (d?.permissionDecision === 'deny') { blocked = new Error(d.permissionDecisionReason ?? 'git-guard: denied'); throw blocked; }
+      const v = verdictOf(guardOut);
+      if (v.systemMessage) W.tell(v.systemMessage);
+      if (v.kind !== 'block') return;
+      W.verdicts.set(e.sessionID, { tool, resource: resourceOf(tool, input), ...v });
+      blocked = new Error(v.text); throw blocked;
+    } catch (err) { if (err === blocked && blocked) throw err; console.error('bank: guard:', err.message); }
+  });
+}
+
+// after-tool inject: only after a successful call (errors skipped: Claude PostToolUse fires on success only). The context joins the tool result the model reads next.
+async function hookAfterTool(W) {
+  await W.ctx.tool.hook('execute.after', async e => {
+    try {
+      if (isErrorResult(e) || !Array.isArray(e.result?.content)) return;
+      const tool = canonTool(e.tool), input = e.input ?? {};
+      if (tool === 'Bash' && (typeof input.command !== 'string' || !input.command)) return;
+      dump('hook.tool.execute.after', { tool: e.tool, sessionID: e.sessionID, input: e.input, status: e.status, result: e.result });
+      const s = await W.session(e.sessionID), cwd = s.dir;
+      const tool_response = e.result.content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
+      const v = verdictOf(await bank(cwd, { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), tool_response, ...W.who(e.sessionID, s) }, 'guard', 'run', 'after-tool', '--cli', 'opencode'));
+      if (v.systemMessage) W.tell(v.systemMessage);
+      if (v.context) e.result.content.push({ type: 'text', text: v.context });
+    } catch (err) { console.error('bank: guard:', err.message); }
+  });
+}
+
+// Deny path: apply the verdict cached by execute.before to the matching permission call (opencode hooks mutate their input; the return is ignored). Spawns nothing.
+async function hookPermission(W) {
+  await W.ctx.permission.hook('evaluate', async e => {
+    dump('hook.permission.evaluate', { sessionID: e.sessionID, action: e.action, resources: e.resources, effect: e.effect });
+    const v = W.verdicts.get(e.sessionID);
+    if (!v || canonTool(e.action) !== v.tool || !(e.resources ?? []).includes(v.resource)) return;
+    W.verdicts.delete(e.sessionID);
+    e.effect = 'deny';
+    e.message = v.text;
+  });
+}
+
+async function hookCompaction(W) {
+  await W.ctx.session.hook('compaction', async e => {
+    dump('hook.compaction', { sessionID: e.sessionID });
+    W.guards.delete(e.sessionID); W.lastTokens.delete(e.sessionID); W.sys.delete(e.sessionID); // re-read rules + claimed item, like Claude Code SessionStart:compact
+    await W.stub(e.sessionID, 'opencode compaction');
+  });
+}
+
+// ponytail: assumes ctx.event.subscribe() is an async iterable (verified 2.0.26 by probe); the stream ends at shutdown.
+// Own subscription: the turn-end loop below awaits context-check, and the process exits soon after shutdown, so a queued shutdown event would be lost.
+// Sessions are noted here, at receipt: the turn-end stub of the last turn may not have run yet when shutdown arrives (live run: 20 ms apart).
+function watchShutdown(W) {
+  (async () => { for await (const e of W.ctx.event.subscribe()) {
+    if (e.type === 'session.execution.succeeded') W.stubbed.add(e.properties?.sessionID || e.data?.sessionID);
+    if (e.type === 'location.shutdown') { dump('event.location.shutdown', e); await W.end(); }
   } })().catch(err => console.error('bank: events:', err.message));
-  (async () => { for await (const e of ctx.event.subscribe()) {
+}
+
+function watchTurns(W) {
+  (async () => { for await (const e of W.ctx.event.subscribe()) {
     const sid = e.properties?.sessionID || e.data?.sessionID;
     if (!sid) continue;
     dump('event.' + e.type, e);
     // Context guard: keep the last step's context size; check once per turn (like Claude's UserPromptSubmit), not per step.
     // bin/feature/context-check.mjs owns the threshold and the turn nudge; each turn's reply replaces the system-prompt entry, so a nudge or warning lasts one turn.
     const tok = e.data?.tokens || e.properties?.tokens;
-    if (e.type === 'session.step.ended' && tok) lastTokens.set(sid, (tok.input || 0) + (tok.cache?.read || 0) + (tok.cache?.write || 0));
+    if (e.type === 'session.step.ended' && tok) W.lastTokens.set(sid, (tok.input || 0) + (tok.cache?.read || 0) + (tok.cache?.write || 0));
     if (e.type !== 'session.execution.succeeded') continue;
-    const s = await session(sid);
+    const s = await W.session(sid);
     if (!s.child) {
-      let res; try { res = JSON.parse(await bank(s.dir, { hook_event_name: 'opencode', session_id: sid, cwd: s.dir, tokens: lastTokens.get(sid) }, 'context-check')); } catch {}
+      let res; try { res = JSON.parse(await bank(s.dir, { hook_event_name: 'opencode', session_id: sid, cwd: s.dir, tokens: W.lastTokens.get(sid) }, 'context-check')); } catch {}
       const extra = res?.hookSpecificOutput?.additionalContext;
-      if (extra) guards.set(sid, extra); else guards.delete(sid);
+      if (extra) W.guards.set(sid, extra); else W.guards.delete(sid);
     }
-    await stub(sid, 'opencode ' + e.type);
+    await W.stub(sid, 'opencode ' + e.type);
   } })().catch(err => console.error('bank: events:', err.message));
+}
+
+// opencode v2 (verified 2.0.26): default `{ id, setup }`; v1 hooks are never called.
+async function setup(ctx) {
+  startSweep();
+  const W = newWorld(ctx);
+  await hookContext(W);
+  await hookPrompt(W);
+  await hookBeforeTool(W);
+  await hookAfterTool(W);
+  await hookPermission(W);
+  await hookCompaction(W);
+  watchShutdown(W);
+  watchTurns(W);
 }
 
 export default { id: 'memory-bank', setup };
