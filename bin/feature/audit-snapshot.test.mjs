@@ -13,6 +13,7 @@ writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\n[ -n "$FAKE_GH_OUT" ] || exit 1\n
 chmodSync(join(fakeBin, 'gh'), 0o755);
 process.env.PATH = `${fakeBin}:${process.env.PATH}`;
 delete process.env.FAKE_GH_OUT;
+// Snapshot scans transcripts and the router and opencode stores: point all three at empty temp stores so no test reads the real home.
 process.env.CLAUDE_CONFIG_DIR = tmp();
 process.env.SA_ROUTER_DB = join(tmp(), 'absent.sqlite');
 process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
