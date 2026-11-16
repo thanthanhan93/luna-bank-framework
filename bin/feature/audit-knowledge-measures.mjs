@@ -9,7 +9,7 @@ import { today } from '../infra/time.mjs';
 import { knowledgeFiles, notesRoot, isInvalid } from '../entity/note.mjs';
 import { commandText } from '../entity/skill.mjs';
 import { list } from '../source/claude.mjs';
-import { dbPath } from '../source/opencode.mjs';
+import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
 const SUMMARY_MAX = 80;
 const SEARCH_RE = /(\bbank\.mjs|(?:^|[;&|(]\s*)bank)\s+search\b/;
@@ -113,7 +113,7 @@ const scans = new WeakMap();
 function scan(ctx) {
   if (scans.has(ctx)) return scans.get(ctx);
   const sinceMs = ctx.now - cfg('windows.unread_days') * DAY_MS, o = ctx.knowledge ?? {};
-  const res = { 'claude-code': claudeScan({ bank: ctx.bank, sinceMs, root: o.claudeRoot }), opencode: opencodeScan({ bank: ctx.bank, sinceMs, db: o.opencodeDb ?? dbPath() }) };
+  const res = { 'claude-code': claudeScan({ bank: ctx.bank, sinceMs, root: o.claudeRoot }), opencode: opencodeScan({ bank: ctx.bank, sinceMs, db: o.opencodeDb ?? opencodeDbPath() }) };
   scans.set(ctx, res);
   return res;
 }

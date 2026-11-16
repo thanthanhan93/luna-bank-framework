@@ -100,6 +100,12 @@ async function skillUseRows(bank, now, failed) {
   catch (e) { failed.push({ id: 'skill-use', error: e.message }); return []; }
 }
 
+// session-cost rows (cost per session and agent, bin/feature/audit-session-cost.mjs, loaded lazily); a failed scan marks the snapshot partial.
+async function sessionCostData(now, failed) {
+  try { const { sessionCostRows } = await import('./audit-session-cost.mjs'); return await sessionCostRows({ now }); }
+  catch (e) { failed.push({ id: 'session-cost', error: e.message }); return { rows: [], missing: [] }; }
+}
+
 const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
 
 export async function snapshot(bank = BANK, now = Date.now()) {
@@ -110,12 +116,14 @@ export async function snapshot(bank = BANK, now = Date.now()) {
   try {
     const context = await contextRows();
     const { measureRows } = await import('./audit-measures.mjs');
+    const scFailed = [], sessionCost = await sessionCostData(now, scFailed);
     let prs;
     const loadPrs = fields => { if (prs === undefined) prs = mergedPrs(ROOT, fields); if (!prs) throw new Error('gh pr list failed'); return prs; };
-    const ctx = { bank, repo: ROOT, now, contextRows: context, prs: loadPrs };
+    const ctx = { bank, repo: ROOT, now, contextRows: context, prs: loadPrs, sessionCost };
     const measures = measureRows(ctx);
+    measures.failed.push(...scFailed);
     const skillUse = await skillUseRows(bank, now, measures.failed);
-    const rows = [...curateRunRows(bank, now), ...guardRows(bank, now), ...context, ...measures.rows, ...skillUse];
+    const rows = [...curateRunRows(bank, now), ...guardRows(bank, now), ...context, ...measures.rows, ...sessionCost.rows, ...skillUse];
     const written = appendRows(bank, rows, new Date(now));
     written.push(...appendRows(bank, [{ kind: 'snapshot', ...(measures.failed.length && { partial: true }) }], new Date(now)));
     const counts = {};
