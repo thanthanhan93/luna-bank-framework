@@ -48,7 +48,8 @@
   "sweep_days": { "default": 7, "env": "BANK_SWEEP_DAYS" },
   "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" },
   "signal_days": { "default": 30, "env": "BANK_SIGNAL_DAYS" },
-  "skill_use_days": { "default": 30, "env": "BANK_SKILL_USE_DAYS" }
+  "skill_use_days": { "default": 30, "env": "BANK_SKILL_USE_DAYS" },
+  "unread_days": { "default": 90, "env": "BANK_UNREAD_DAYS" }
  },
  "paths": {
   "memory_bank": { "default": "", "env": "MEMORY_BANK" },

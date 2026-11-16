@@ -13,6 +13,9 @@ writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\n[ -n "$FAKE_GH_OUT" ] || exit 1\n
 chmodSync(join(fakeBin, 'gh'), 0o755);
 process.env.PATH = `${fakeBin}:${process.env.PATH}`;
 delete process.env.FAKE_GH_OUT;
+// Knowledge measures scan transcripts: point both platform sources at empty temp stores so no test reads the real home.
+process.env.CLAUDE_CONFIG_DIR = tmp();
+process.env.BANK_OPENCODE_DB = join(tmp(), 'none.db');
 const mkBank = () => { const b = tmp(); mkdirSync(join(b, 'work', 'p'), { recursive: true }); return b; };
 const put = (b, rel, s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s)); };
 const RUN = '20261020-101010-p';

@@ -49,7 +49,8 @@ const SESSION_TABLES = { session_v2: "(SELECT max(time_created) FROM session_mes
 
 // Top-level opencode sessions updated since sinceMs, newest first, read from opencode's own SQLite store (`opencode session list` covers the cwd project only).
 // node:sqlite is loaded here, not at import: log-stub imports this module on the adapter's spawn path. Never throws; a missing or unreadable store or table -> no rows from it.
-export function list(sinceMs, db = cfg('paths.opencode_db') || join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode', 'opencode.db')) {
+export const dbPath = () => cfg('paths.opencode_db') || join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode', 'opencode.db');
+export function list(sinceMs, db = dbPath()) {
   const byId = new Map();
   let h;
   try {
