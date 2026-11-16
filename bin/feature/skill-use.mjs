@@ -1,12 +1,13 @@
 // Learned-skill use per week for the audit history: loads per skill, and for a skill with `match-command` the sessions that ran it and the misses
-// (the command ran before the skill was loaded). Read from Claude Code transcripts. Used by: bin/feature/audit-snapshot.mjs.
+// (the command ran before the skill was loaded). Read from Claude Code transcripts (subagents included) and opencode v2 sessions. Used by: bin/feature/audit-snapshot.mjs.
 import { basename, dirname } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { underTmp } from '../infra/fs.mjs';
 import { project, resolveDir } from '../infra/git.mjs';
 import { learnedSkills, matchCommand, runsCommand, commandText } from '../entity/skill.mjs';
-import { list, toolCalls } from '../source/claude.mjs';
+import { list, toolCalls, subagentTranscripts } from '../source/claude.mjs';
+import { toolSessions } from '../source/opencode.mjs';
 import { isoWeek } from '../entity/audit-history.mjs';
 
 // Names of the skills a tool call loads: a Skill call (plugin prefix dropped), a Read of a SKILL.md, or a Bash command naming `<skill>/SKILL.md` (cat, sed).
@@ -45,27 +46,29 @@ const projectOf = cwd => { if (!projects.has(cwd)) { const d = resolveDir(cwd); 
 // calls = its own tool calls { name, input, line, ts }; subCalls = tool calls of the subagents it spawned, same shape.
 // A session with no timestamped tool call has no start and is not yielded.
 
-// Claude Code sessions of the window; test and eval sessions (temp cwd) are skipped, as the log stub skips them, unless the bank is temp too (tests).
-function* claudeSessions(bank, sinceMs, root) {
+// Claude Code sessions of the window, with their `<stem>/subagents/agent-*.jsonl` calls as subCalls.
+function* claudeSessions(sinceMs, root) {
   for (const s of list(sinceMs, ...(root ? [root] : []))) {
-    if (underTmp(s.cwd) && !underTmp(bank)) continue;
     const calls = toolCalls(s.transcript_path), start = calls.find(c => c.ts)?.ts;
-    if (start) yield { session: s.session_id, proj: projectOf(s.cwd), start, calls, subCalls: [] };
+    if (start) yield { session: s.session_id, cwd: s.cwd, start, calls, subCalls: subagentTranscripts(s.transcript_path).flatMap(toolCalls) };
   }
 }
 
-// Sessions of every source, in the shape above.
-const sessions = (bank, sinceMs, root) => claudeSessions(bank, sinceMs, root);
+// Sessions of every source, in the shape above; test and eval sessions (temp cwd) are skipped, as the log stub skips them, unless the bank is temp too (tests).
+function* sessions(bank, sinceMs, root) {
+  for (const { cwd, ...s } of [...claudeSessions(sinceMs, root), ...toolSessions(sinceMs)]) if (!(underTmp(cwd) && !underTmp(bank))) yield { ...s, proj: projectOf(cwd) };
+}
 
 // Audit history rows of kind `skill-use` (bin/entity/audit-history.mjs): one per learned skill and ended ISO week whose start lies inside the window, zeros included,
-// so an unused skill shows; no row before the skill's `created` week. Week = the session's start; loads = sessions in the skill's scope that loaded it; sessions = sessions that ran its match-command, misses = of those, ran it before loading; both null without match-command.
+// so an unused skill shows; no row before the skill's `created` week. Week = the session's start; loads = sessions in the skill's scope that loaded it (main or subagent calls),
+// subLoads = of those, sessions where only a subagent loaded it; sessions = sessions that ran its match-command, misses = of those, ran it before loading; both null without match-command.
 export function weeklyUse({ bank = BANK, days = cfg('windows.skill_use_days'), root, now = Date.now() } = {}) {
   const skills = learnedSkills(bank), watched = watchedSkills(bank), hasTrigger = new Set(watched.map(w => w.key));
   if (!skills.length) return [];
   const current = isoWeek(new Date(now)), first = isoWeek(new Date(now - days * DAY_MS)), cells = new Map();
   const cell = (week, sk) => {
     const id = `${week}|${sk.scope}/${sk.name}`;
-    if (!cells.has(id)) { const t = hasTrigger.has(`${sk.scope}/${sk.name}`); cells.set(id, { kind: 'skill-use', week, scope: sk.scope, skill: sk.name, loads: 0, sessions: t ? 0 : null, misses: t ? 0 : null }); }
+    if (!cells.has(id)) { const t = hasTrigger.has(`${sk.scope}/${sk.name}`); cells.set(id, { kind: 'skill-use', week, scope: sk.scope, skill: sk.name, loads: 0, subLoads: 0, sessions: t ? 0 : null, misses: t ? 0 : null }); }
     return cells.get(id);
   };
   const weeks = new Set();
@@ -76,8 +79,11 @@ export function weeklyUse({ bank = BANK, days = cfg('windows.skill_use_days'), r
   for (const ses of sessions(bank, now - days * DAY_MS, root)) {
     const week = isoWeek(new Date(ses.start));
     if (!weeks.has(week)) continue;
-    const loaded = new Set(ses.calls.flatMap(loadedSkills));
-    for (const sk of skills) if ((sk.scope === 'global' || sk.scope === ses.proj) && live(week, sk) && loaded.has(sk.name)) cell(week, sk).loads++;
+    const main = new Set(ses.calls.flatMap(loadedSkills)), sub = new Set(ses.subCalls.flatMap(loadedSkills));
+    for (const sk of skills) {
+      if (!(sk.scope === 'global' || sk.scope === ses.proj) || !live(week, sk) || !(main.has(sk.name) || sub.has(sk.name))) continue;
+      const c = cell(week, sk); c.loads++; if (!main.has(sk.name)) c.subLoads++;
+    }
     for (const h of sessionHits(ses, watched)) { const c = cell(week, { scope: h.scope, name: h.skill }); c.sessions++; if (!h.loaded) c.misses++; }
   }
   return [...cells.values()];
