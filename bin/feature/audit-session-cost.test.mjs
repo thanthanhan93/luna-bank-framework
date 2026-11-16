@@ -7,7 +7,7 @@ import { tmp, mkput } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 import { isoWeek, appendRows, readHistory } from '../entity/audit-history.mjs';
 import { sessionCostRows } from './audit-session-cost.mjs';
-import { foldSessionCost } from './audit-snapshot.mjs';
+import { freshRows } from './audit/collect/session-cost.mjs';
 
 // measureRows also runs the knowledge scans: keep them off the real home.
 process.env.CLAUDE_CONFIG_DIR = tmp();
@@ -198,11 +198,11 @@ test('session measures: a session resumed in a later ended week is counted once,
   put(root, f, [user('resu0002', w44), call('a', w44, 11)].join('\n') + '\n');
   const router = routerDb([{ ts: w44, out: 11, cost: 1 }, { ts: w45, out: 22, cost: 4 }]);
   const bank = tmp(), first = await sessionCostRows(args({ root, routerDb: router, now: NOW - 20 * DAY }));
-  const week1 = foldSessionCost(first, readHistory(bank));
-  appendRows(bank, week1.fresh, new Date(NOW - 20 * DAY));
+  appendRows(bank, freshRows(first.rows, readHistory(bank)), new Date(NOW - 20 * DAY));
   put(root, f, [user('resu0002', w44), call('a', w44, 11), call('b', w45, 22)].join('\n') + '\n');
-  const next = foldSessionCost(await sessionCostRows(args({ root, routerDb: router, now: NOW - 10 * DAY })), readHistory(bank));
-  assert.equal(next.fresh.length, 0, 'the written row is not replaced');
+  const next = await sessionCostRows(args({ root, routerDb: router, now: NOW - 10 * DAY }));
+  assert.equal(freshRows(next.rows, readHistory(bank)).length, 0, 'the written row is not replaced');
+  next.rows = [...readHistory(bank).filter(r => r.kind === 'session-cost'), ...next.rows.filter(r => !readHistory(bank).some(h => h.session === r.session))];
   const { measureRows } = await import('./audit-measures.mjs');
   const weekOf = iso => measureRows({ bank: tmp(), repo: tmp(), now: Date.parse(iso) + 7 * DAY, prs: () => [], contextRows: [], sessionCost: next }).rows.find(r => r.id === 'session-cost-usd-per-week.claude-code');
   assert.deepEqual([weekOf(w44).value, weekOf(w45).value], [1, null], 'the later week does not count the session again');

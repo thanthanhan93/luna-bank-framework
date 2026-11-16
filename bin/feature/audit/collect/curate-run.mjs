@@ -1,0 +1,69 @@
+// Collector for kind `curate-run` (row shape: bin/entity/audit-kinds.mjs): one row per run from whatever the run left (run dir files, ledger lines, or the ledger alone).
+import { existsSync, readdirSync } from 'node:fs';
+import { join, basename } from 'node:path';
+import { tryJson } from '../../../infra/util.mjs';
+import { isoWeek } from '../../../entity/audit-history.mjs';
+import { curateDir } from '../../../entity/cache.mjs';
+import { RUN_RE, runFilesOrFlat } from '../../../entity/run.mjs';
+import { countFindings } from '../../../entity/findings.mjs';
+import { readStatus, runState, readRunEnds } from '../../../entity/run-state.mjs';
+import { applyLists, entryKind } from '../../../entity/curate-apply.mjs';
+
+const RUN_FILES = ['status', 'units', 'drafts', 'apply', 'committed', 'roles', 'findings']; // keys of runFilesOrFlat
+
+// Run id stamp is UTC (run.mjs runStamp): yyyymmdd-hhmmss.
+const runStart = run => { const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(run); return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null; };
+const sum = xs => xs.reduce((a, b) => a + b, 0);
+
+function applyCounts(a) {
+  if (!a) return { applied: null, declined: null, vetoed: null, appliedByKind: null };
+  const { applied, declined, vetoed } = applyLists(a);
+  const byKind = { rule: 0, skill: 0, note: 0 };
+  for (const e of applied) { const k = entryKind(e); if (k) byKind[k]++; }
+  return { applied: applied.length, declined: declined.length, vetoed: vetoed.length, appliedByKind: byKind };
+}
+
+// One curate-run row from whatever the run left: run dir files, ledger lines, or the ledger alone for a pruned dir.
+function runRow(run, dir, ends, now) {
+  const F = dir ? runFilesOrFlat(dir) : null;
+  const has = F ? RUN_FILES.map(k => F[k]).filter(existsSync).map(f => basename(f)) : [];
+  const s = dir ? readStatus(dir) : null;
+  const last = ends.at(-1);
+  const committed = has.includes('committed.txt');
+  const state = s ? (runState(dir, now) ?? s.state ?? 'unknown') : committed ? 'committed' : last?.state ?? 'unknown';
+  const drafts = dir ? tryJson(F.drafts) : null;
+  const units = dir ? tryJson(F.units) : null;
+  return {
+    kind: 'curate-run',
+    week: isoWeek(runStart(run) ?? new Date(now)),
+    run,
+    project: s?.project ?? units?.project ?? last?.project ?? null,
+    state,
+    step: s?.step ?? last?.step ?? null,
+    class: s?.class ?? last?.class ?? null,
+    costUsd: s?.costUsd ?? (ends.length ? sum(ends.map(e => e.costUsd ?? 0)) : null),
+    costUnknown: s?.costUnknown ?? (ends.length ? sum(ends.map(e => e.costUnknown ?? 0)) : null),
+    roleCosts: s?.roleCosts ?? null,
+    durationMs: ends.length ? sum(ends.map(e => e.durationMs ?? 0)) : null,
+    manual: s?.manual ?? last?.manual ?? null,
+    drafts: Array.isArray(drafts) ? drafts.length : s?.counts?.drafts ?? null,
+    newNotes: s?.counts?.newNotes ?? null,
+    updates: s?.counts?.updates ?? null,
+    ...applyCounts(dir ? tryJson(F.apply) : null),
+    findings: dir ? countFindings(dir) : null,
+    committed,
+    files: ends.length ? [...has, 'runs.jsonl'] : has,
+  };
+}
+
+function curateRunRows(bank, now) {
+  const cache = curateDir(bank), byRun = new Map();
+  for (const e of readRunEnds(cache)) if (typeof e?.run === 'string') byRun.set(e.run, [...(byRun.get(e.run) || []), e]);
+  let names = [];
+  try { names = readdirSync(cache).filter(n => RUN_RE.test(n)); } catch {}
+  const runs = [...new Set([...names, ...byRun.keys()])].sort();
+  return runs.map(r => runRow(r, names.includes(r) ? join(cache, r) : null, byRun.get(r) || [], now));
+}
+
+
+export default { kind: 'curate-run', collect: ({ bank, now }) => curateRunRows(bank, now) };
