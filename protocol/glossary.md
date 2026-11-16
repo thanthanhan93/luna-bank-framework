@@ -111,7 +111,7 @@ Flags: `blocked` (first open Todo has `(blocked:`), `parked` (every open Todo ha
 
 #### Learned skill
 
-`skills/<scope>/<name>/SKILL.md`. A skill the bank holds. Frontmatter: `name` (= folder), `description` (trigger line and index line, at most 250 chars), `source`, `created`.
+`skills/<scope>/<name>/SKILL.md`. A skill the bank holds. Frontmatter: `name` (= folder), `description` (trigger line and index line, at most 250 chars), `source`, `created`, optional `match-command` (regex over a shell command at which the skill should already be loaded).
 
 ### Skill: outside the bank
 
