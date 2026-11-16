@@ -4,7 +4,7 @@ export default {
   row: 'orchestrate / Lean process',
   inputs: { kinds: {}, forever: ['repo'] },
   window: { days: [0, 0] },
-  unit: 'bytes',
+  unit: 'bytes', current: true,
   compute: (_rows, { forever }) => {
     const tree = forever.repo?.orchestrateTree;
     if (tree === undefined) return [];
@@ -12,5 +12,5 @@ export default {
     const sizes = tree.split('\n').map(l => +l.split(/\s+/)[3]).filter(Number.isFinite);
     return [{ value: sizes.reduce((a, b) => a + b, 0), n: sizes.length }];
   },
-  cases: [{ rows: {}, now: 0, forever: { repo: { orchestrateTree: '100644 blob abc 42\tagent-skills/orchestration/orchestrate/SKILL.md' } }, expected: [{ id: 'orchestrate-skill-bytes', period: 'days-0-0', value: 42, n: 1, unit: 'bytes', missing: [] }] }],
+  cases: [{ rows: {}, now: 0, forever: { repo: { orchestrateTree: '100644 blob abc 42\tagent-skills/orchestration/orchestrate/SKILL.md' } }, expected: [{ id: 'orchestrate-skill-bytes', period: 'days-0-0', value: 42, n: 1, unit: 'bytes', current: true, missing: [] }] }],
 };
