@@ -27,7 +27,7 @@ export function readHistory(bank, { check = false } = {}) {
   const out = [];
   for (const l of raw.split('\n')) {
     if (!l.trim()) continue;
-    try { const o = JSON.parse(l); if (o && typeof o === 'object' && !Array.isArray(o) && Object.hasOwn(KIND_TABLE, o.kind)) out.push(o); } catch {}
+    try { const o = JSON.parse(l); if (o && typeof o === 'object' && !Array.isArray(o) && typeof o.kind === 'string' && Object.hasOwn(KIND_TABLE, o.kind)) out.push(o); } catch {}
   }
   if (check) for (const r of out) { const p = checkRow(r.kind, stripCommon(r), r.v); if (p.length) throw new Error(`audit history: ${r.kind} ${r.key}: ${p[0]}`); }
   return out;
@@ -91,7 +91,7 @@ export function migrateAudit(bank) {
     for (const l of readFileSync(old, 'utf8').split('\n')) {
       let o;
       try { o = JSON.parse(l); } catch { continue; }
-      if (!o || typeof o !== 'object' || !Object.hasOwn(KIND_TABLE, o.kind) || seen.has(`${o.kind}\n${o.key}`)) continue;
+      if (!o || typeof o !== 'object' || typeof o.kind !== 'string' || !Object.hasOwn(KIND_TABLE, o.kind) || seen.has(`${o.kind}\n${o.key}`)) continue;
       seen.add(`${o.kind}\n${o.key}`);
       keep.push(l);
     }

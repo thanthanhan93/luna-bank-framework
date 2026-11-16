@@ -37,6 +37,13 @@ test('read skips torn lines and unknown kinds; check mode throws on a bad row', 
   assert.throws(() => readHistory(b, { check: true }), /audit history: guard k: /);
 });
 
+test('a line whose kind is an array is not read', () => {
+  const b = tmp(), f = join(b, HISTORY_REL);
+  mkdirSync(join(f, '..'), { recursive: true });
+  writeFileSync(f, '{"v":1,"kind":["snapshot"],"key":"k","week":"2026-W40","at":"x"}\n');
+  assert.equal(readHistory(b).length, 0);
+});
+
 const OLD = 'work/global/audit', row = (kind, key) => JSON.stringify({ v: 1, kind, key, week: '2026-W40', at: 'x' });
 const put = (b, rel, s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, s); };
 
@@ -52,6 +59,13 @@ test('migrate: the whole folder moves; the old history is emptied, not deleted',
   assert.equal(existsSync(join(b, OLD, 'items-used-backfill.jsonl')), false);
   assert.equal(readFileSync(join(b, OLD, 'history.jsonl'), 'utf8'), '');
   assert.equal(readHistory(b).length, 2);
+});
+
+test('migrate: a line whose kind is an array is not merged', () => {
+  const b = tmp();
+  put(b, `${OLD}/history.jsonl`, `${row(['snapshot'], 'k')}\n`);
+  assert.equal(migrateAudit(b).merged, 0);
+  assert.equal(readHistory(b).length, 0);
 });
 
 test('migrate: only rows the new file lacks are appended; a reappearing old file merges again without duplicates', () => {
