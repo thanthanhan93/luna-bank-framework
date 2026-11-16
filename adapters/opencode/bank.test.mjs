@@ -379,6 +379,8 @@ appendFileSync(process.env.STUB_LOG, JSON.stringify({ a, input }) + '\\n'); // e
 if (a[0] === 'curate-bg' || a[0] === 'audit') appendFileSync(process.env.STUB_LOG + '.curate', JSON.stringify({ a, cwd: process.cwd() }) + '\\n');
 // STUB_LOG_STUB: 'slow' logs a log-stub-done entry after 300 ms (the real log-stub runs opencode session export); 'hang' outlives the test's 5 s wait for sync, so only the adapter budget lets sync run.
 if (a[0] === 'log-stub' && process.env.STUB_LOG_STUB === 'slow') await new Promise(f => setTimeout(f, 300)).then(() => appendFileSync(process.env.STUB_LOG, JSON.stringify({ a: ['log-stub-done'], input }) + '\\n'));
+// STUB_SKILLS_SYNC=slow: skills-sync logs a skills-sync-done entry after 400 ms, so a caller that does not wait for it is visible.
+if (a[0] === 'skills-sync' && process.env.STUB_SKILLS_SYNC === 'slow') await new Promise(f => setTimeout(f, 400)).then(() => appendFileSync(process.env.STUB_LOG, JSON.stringify({ a: ['skills-sync-done'], input }) + '\\n'));
 if (a[0] === 'log-stub' && process.env.STUB_LOG_STUB === 'hang') setTimeout(() => {}, 60000);
 if (a[0] === 'guard') {
   const m = process.env.STUB_MODE, h = { hookEventName: 'PreToolUse' };
@@ -946,3 +948,40 @@ test('BANK_DISPATCH=0 and empty are not marked: the main set runs', async () => 
     assert.deepEqual(ctxCalls(p).map(a => a.join(' ')).sort(), MAIN_SET, `BANK_DISPATCH=${JSON.stringify(v)}`);
   }, recordedGet));
 });
+
+// Skills-sync links the global skills that `context skills` indexes (bank knowledge skills-sync-link-timing): the system text must not resolve before it ends.
+test('context policy: the main session system text waits for a slow skills-sync to finish', async () => {
+  process.env.STUB_SKILLS_SYNC = 'slow';
+  try {
+    await withMode('allow', async p => {
+      await ctxCall(p, REC_SID);
+      assert.ok(p.allCalls().some(c => c.a[0] === 'skills-sync-done'), 'skills-sync had finished when the context call returned');
+    });
+  } finally { delete process.env.STUB_SKILLS_SYNC; }
+});
+
+// A stream event with no sessionID (location.shutdown shape) must not set tokens, run context-check or leave a stub. The sentinel turn after it is logged last, so a wrong spawn by the earlier events would be logged first.
+test('stream events without a sessionID: no context-check, no log-stub; a later event with one still runs', () => withMode('allow', async p => {
+  const noSid = (type, data = {}) => ({ ...ev(type, undefined, data), properties: undefined });
+  p.emit(noSid('session.step.ended', { tokens: { input: 999999 } }));
+  p.emit(noSid('session.execution.succeeded'));
+  p.emit(ev('session.execution.succeeded', REC_SID));
+  for (let i = 0; i < 200 && !p.allCalls().some(c => c.a[0] === 'log-stub'); i++) await new Promise(f => setTimeout(f, 50));
+  await new Promise(f => setTimeout(f, 300));
+  const all = p.allCalls();
+  const checks = all.filter(c => c.a[0] === 'context-check'), stubs = all.filter(c => c.a[0] === 'log-stub');
+  assert.equal(checks.length, 1); assert.equal(JSON.parse(checks[0].input).session_id, REC_SID); assert.equal(JSON.parse(checks[0].input).tokens, undefined);
+  assert.equal(stubs.length, 1); assert.equal(JSON.parse(stubs[0].input).session_id, REC_SID);
+}));
+
+// A detached child whose spawn fails asynchronously (session dir gone: ENOENT) must be logged, never an uncaught 'error' event that kills the server.
+test('detached background spawn failure (session dir missing) is logged and does not crash the process', () => withMode('allow', async p => {
+  const gone = join(t(), 'gone');
+  const errs = [], prev = console.error;
+  console.error = (...a) => errs.push(a.join(' '));
+  try {
+    await p.hooks.context({ sessionID: 'ses_gone1', system: [] });
+    await new Promise(f => setTimeout(f, 300));
+  } finally { console.error = prev; }
+  assert.ok(errs.some(e => e.startsWith('bank: backlog sync:') || e.startsWith('bank: curate:')), errs.join('\n'));
+}, async () => ({ location: { directory: join(tmp('bank-oc-'), 'gone') } })));
