@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { FOREVER } from './forever.mjs';
 import { runMeasures } from './measure-run.mjs';
 
@@ -16,6 +17,27 @@ test('bank tree exposes current notes and logs', () => {
     const tree = FOREVER['bank-tree']({ bank });
     assert.equal(tree.notes[0].rel, 'knowledge/global/a.md');
     assert.equal(tree.logs[0].text, 'test');
+  } finally { rmSync(bank, { recursive: true, force: true }); }
+});
+
+test('bank tree dates curate writes from git history', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-history-'));
+  const git = (...args) => execFileSync('git', args, { cwd: bank, stdio: 'ignore' });
+  try {
+    git('init', '-q');
+    git('config', 'user.name', 'Test');
+    git('config', 'user.email', 'test@example.invalid');
+    mkdirSync(join(bank, 'knowledge', 'global'), { recursive: true });
+    const file = join(bank, 'knowledge', 'global', 'a.md');
+    writeFileSync(file, '---\nsummary: First\n---\n');
+    git('add', '.');
+    execFileSync('git', ['commit', '-qm', 'curate: first'], { cwd: bank, env: { ...process.env, GIT_AUTHOR_DATE: '2026-01-02T12:00:00Z', GIT_COMMITTER_DATE: '2026-01-02T12:00:00Z' } });
+    writeFileSync(file, '---\nsummary: Second\n---\n');
+    git('add', '.');
+    execFileSync('git', ['commit', '-qm', 'curate: second'], { cwd: bank, env: { ...process.env, GIT_AUTHOR_DATE: '2026-02-03T12:00:00Z', GIT_COMMITTER_DATE: '2026-02-03T12:00:00Z' } });
+    assert.deepEqual(FOREVER['bank-tree']({ bank }).items.map(({ path, date }) => ({ path, date })), [
+      { path: 'knowledge/global/a.md', date: '2026-01-02T12:00:00Z' },
+    ]);
   } finally { rmSync(bank, { recursive: true, force: true }); }
 });
 
