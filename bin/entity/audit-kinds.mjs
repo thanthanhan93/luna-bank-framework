@@ -32,12 +32,12 @@ export const KIND_TABLE = Object.freeze({
   },
   'context-size': {
     name: 'context-size', v: 1, key: r => `${r.week}|${r.scope}`,
-    fields: { 1: { scope: 'string', rules: 'number', works: 'number', index: 'number', lines: 'number', skills: 'number', total: 'number', session: 'number', warn: 'number' } },
+    fields: { 1: { scope: 'string', rules: 'number', works: 'number', index: 'number', lines: 'number', skills: 'number', '?total': 'number', session: 'number', warn: 'number' } },
   },
   'session-cost': {
     name: 'session-cost', v: 1, key: r => (r.platform === 'opencode' ? `opencode|${r.session}` : `${r.platform}|${r.session}|${r.agent}`),
     fields: { 1: {
-      platform: 'string', session: 'string', '?parent': 'string|null', agent: 'string', model: 'string|null', project: 'string|null', directory: 'string',
+      platform: 'string', session: 'string', '?parent': 'string|null', agent: 'string|null', model: 'string|null', project: 'string|null', directory: 'string',
       cost: 'number|null', tokens: { in: 'number', out: 'number', cacheRead: 'number', cacheWrite: 'number' }, unmatched: 'number',
     } },
   },
@@ -47,7 +47,7 @@ export const KIND_TABLE = Object.freeze({
   },
   measure: {
     name: 'measure', v: 1, key: r => (r.error ? `${r.week}|${r.id}|error` : `${r.week}|${r.id}`),
-    fields: { 1: { id: 'string', row: 'string|null', value: 'number|null', n: 'number', unit: 'string', '?covers': 'string', missing: 'array', '?error': 'string' } },
+    fields: { 1: { id: 'string', '?row': 'string|null', value: 'number|null', n: 'number', unit: 'string', '?covers': 'string', missing: 'array', '?error': 'string' } },
   },
   snapshot: {
     name: 'snapshot', v: 1, key: r => (r.partial ? `${r.week}|partial` : r.week),
