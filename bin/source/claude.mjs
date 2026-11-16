@@ -9,10 +9,14 @@ const jsonl = f => load2(f).split('\n').flatMap((l, i) => { try { return [{ ...J
 
 // Claude Code keeps subagent (Agent/Task) transcripts beside the main one at <stem>/subagents/agent-*.jsonl: their Write/Bash calls are this
 // session's writes (a subagent-written log must not become a false "left no log" stub); their prompts are not user turns, their noise not signals.
+// Paths of the subagent transcripts of one main transcript, sorted; [] when it has none.
+export function subagentTranscripts(path) {
+  const subDir = join(dirname(path), basename(path).replace(/\.jsonl$/, ''), 'subagents');
+  return existsSync(subDir) ? readdirSync(subDir).filter(f => f.endsWith('.jsonl')).sort().map(f => join(subDir, f)) : [];
+}
 function subRecords(h) {
   if (!h.transcript_path) return [];
-  const subDir = join(dirname(h.transcript_path), basename(h.transcript_path).replace(/\.jsonl$/, ''), 'subagents');
-  return existsSync(subDir) ? readdirSync(subDir).filter(f => f.endsWith('.jsonl')).sort().flatMap(f => jsonl(join(subDir, f)).map(o => ({ ...o, _sub: true }))) : [];
+  return subagentTranscripts(h.transcript_path).flatMap(f => jsonl(f).map(o => ({ ...o, _sub: true })));
 }
 
 // Command markup `<command-name>X</command-name><command-args>Y</command-args>` becomes plain `X Y` text (string content
