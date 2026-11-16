@@ -56,3 +56,22 @@ test('loader failure is reported for its measure without stopping other measures
 test('repo loader reads the committed orchestrate tree', () => {
   assert.match(FOREVER.repo({}).orchestrateTree, /orchestrate\//);
 });
+
+test('bank tree dates notes, logs and guards from their first and last commits', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-dates-'));
+  const git = (...args) => execFileSync('git', args, { cwd: bank, stdio: 'ignore' });
+  try {
+    git('init', '-q'); git('config', 'user.name', 'Test'); git('config', 'user.email', 'test@example.invalid');
+    const paths = ['knowledge/global/a.md', 'work/global/log/2026-01-01-1200-test.md', 'guards/global/example/GUARD.md'];
+    for (const path of paths) { mkdirSync(join(bank, path, '..'), { recursive: true }); writeFileSync(join(bank, path), 'first'); }
+    const commit = date => { git('add', '.'); execFileSync('git', ['commit', '-qm', date], { cwd: bank, env: { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date } }); };
+    commit('2026-01-02T12:00:00Z');
+    for (const path of paths) writeFileSync(join(bank, path), 'second');
+    commit('2026-02-03T12:00:00Z');
+    const tree = FOREVER['bank-tree']({ bank });
+    for (const entry of [tree.notes[0], tree.logs[0], tree.guards[0]]) {
+      assert.equal(entry.firstCommitDate, '2026-01-02T12:00:00Z');
+      assert.equal(entry.lastCommitDate, '2026-02-03T12:00:00Z');
+    }
+  } finally { rmSync(bank, { recursive: true, force: true }); }
+});
