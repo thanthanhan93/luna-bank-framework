@@ -1,3 +1,4 @@
+// Measure session-start context characters by scope.
 export default {
   id: 'session-start-chars', row: 'bank-memory / Lean context',
   inputs: { kinds: { 'context-size': ['scope', 'session'] } },

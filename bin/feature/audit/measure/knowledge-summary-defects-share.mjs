@@ -1,3 +1,4 @@
+// Measure knowledge notes with missing or overlong summaries.
 import { isInvalid } from '../../../entity/note.mjs';
 
 export default {

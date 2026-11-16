@@ -1,3 +1,4 @@
+// Measure fix PRs as a share of merged PRs per month.
 import { perMonth, share } from '../measure-kit.mjs';
 
 export default {

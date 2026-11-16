@@ -1,3 +1,4 @@
+// Measure invalidated curate-written paths per write month.
 import { isInvalid } from '../../../entity/note.mjs';
 import { perMonth, share } from '../measure-kit.mjs';
 

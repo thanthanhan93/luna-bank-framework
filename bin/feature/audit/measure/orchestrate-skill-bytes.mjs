@@ -1,3 +1,4 @@
+// Measure the committed orchestrate skill tree size.
 export default {
   id: 'orchestrate-skill-bytes',
   row: 'orchestrate / Lean process',

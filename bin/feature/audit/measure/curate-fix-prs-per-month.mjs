@@ -1,3 +1,4 @@
+// Count merged curate fix PRs per month.
 import { perMonth } from '../measure-kit.mjs';
 
 export default {

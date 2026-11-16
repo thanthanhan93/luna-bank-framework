@@ -1,3 +1,4 @@
+// Count recorded failures and lessons per log month.
 import { section } from '../../../entity/log.mjs';
 import { perLogMonth } from '../measure-kit.mjs';
 

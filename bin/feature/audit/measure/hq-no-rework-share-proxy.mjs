@@ -1,3 +1,4 @@
+// Estimate the share of PRs without subsequent fix overlap.
 import { DAY_MS } from '../../../infra/config.mjs';
 import { share } from '../measure-kit.mjs';
 

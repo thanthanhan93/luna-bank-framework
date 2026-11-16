@@ -1,3 +1,4 @@
+// Measure median PR open-to-merge time.
 import { DAY_MS } from '../../../infra/config.mjs';
 import { median } from '../measure-kit.mjs';
 

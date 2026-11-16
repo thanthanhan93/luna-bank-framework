@@ -1,3 +1,4 @@
+// Count correction lines per log month.
 import { perLogMonth } from '../measure-kit.mjs';
 
 export default {

@@ -1,3 +1,4 @@
+// Count recently invalidated knowledge notes by scope.
 import { cfg, DAY_MS } from '../../../infra/config.mjs';
 import { today } from '../../../infra/time.mjs';
 
