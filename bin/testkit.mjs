@@ -40,24 +40,10 @@ export const bin = n => dirname(spawnSync('sh', ['-c', `command -v ${n}`], { enc
 export const BASE = [...new Set([bin('node'), bin('git'), '/usr/bin', '/bin'])].join(':');
 export const mkEnv = (home, extra = {}, path = BASE) => { const env = { ...process.env, HOME: home, PATH: path, BANK_GIT_HOOKS_DIR: join(home, '.git-hooks'), BANK_DEPENDENCY_FETCH: 'off', ...extra }; delete env.MEMORY_BANK; delete env.CLAUDE_CONFIG_DIR; return { ...env, ...extra }; };
 export const runEnv = (env, ...a) => spawnSync('node', [SCRIPT, ...a], { env, encoding: 'utf8' });
-// origin (bare) + main checkout `main` + worktree `wt` on branch feat + a second clone `other` that pushes the "merged" commit.
-export function mergeFixture() {
-  const root = tmp(), origin = join(root, 'origin.git'), main = join(root, 'main'), wt = join(root, 'wt'), other = join(root, 'other');
-  g(root, 'init', '-q', '--bare', '-b', 'main', origin);
-  g(root, 'clone', '-q', origin, main);
-  g(main, 'checkout', '-q', '-b', 'main');
-  g(main, 'commit', '-q', '--allow-empty', '-m', 'i');
-  g(main, 'push', '-q', '-u', 'origin', 'main');
-  g(main, 'worktree', 'add', '-q', wt, '-b', 'feat');
-  g(root, 'clone', '-q', origin, other);
-  writeFileSync(join(other, 'merged.txt'), 'x');
-  g(other, 'add', '-A'); g(other, 'commit', '-q', '-m', 'merged pr'); g(other, 'push', '-q', 'origin', 'main');
-  return { main, wt };
-}
 export const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); g(b, 'commit', '-q', '--allow-empty', '-m', 'i'); return b; };
 export const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;
 // guard fixtures: guardMd renders a GUARD.md; putGuard writes guards/<scope>/<id>/ by hand; putSignals (async) appends through the real signal writer.
-export const guardMd = (fm = {}, body = 'msg') => '---\n' + Object.entries(fm).map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : v}\n`).join('') + '---\n' + body + '\n';
+const guardMd = (fm = {}, body = 'msg') => '---\n' + Object.entries(fm).map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : v}\n`).join('') + '---\n' + body + '\n';
 export const putGuard = (bank, scope, id, { fm = {}, body = 'msg', check, fixtures = {} } = {}) => {
   const dir = join(bank, 'guards', scope, id);
   mkdirSync(dir, { recursive: true });

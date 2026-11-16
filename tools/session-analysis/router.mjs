@@ -5,8 +5,8 @@ import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-export const ROUTER_DB = process.env.SA_ROUTER_DB || join(homedir(), '.9router/db/data.sqlite');
-export const JOIN_MS = Number(process.env.SA_JOIN_MS || 3000);
+const ROUTER_DB = process.env.SA_ROUTER_DB || join(homedir(), '.9router/db/data.sqlite');
+const JOIN_MS = Number(process.env.SA_JOIN_MS || 3000);
 
 // Rows in [from-JOIN_MS, to+JOIN_MS]; null when the DB is absent or unreadable (fail-open: cost columns stay empty).
 export async function loadRows(fromIso, toIso, db = ROUTER_DB) {

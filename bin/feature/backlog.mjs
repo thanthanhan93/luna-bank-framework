@@ -154,7 +154,7 @@ function doneVerb(X, a, prev) {
 
 const TAKEN_VERBS = { release: releaseVerb, drop: dropVerb, done: doneVerb };
 
-export function backlogCmd(proj, [verb, ...args]) {
+function backlogCmd(proj, [verb, ...args]) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); return 2; }
   const X = { proj, d: bdir(proj), p: id => itemPath(proj, id), c: id => claimPath(proj, id), args, ...parseVerbArgs(args) };
   const a = X.positional[0];

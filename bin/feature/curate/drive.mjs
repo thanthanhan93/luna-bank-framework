@@ -16,8 +16,8 @@ import { takeReady } from './driver.mjs';
 import { skipSessionError } from './prep.mjs';
 import { preflightWorstMs } from './preflight.mjs';
 
-export const STATUS_WAIT_MAX_MS = 540000; // below the Bash tool cap of 600000 ms
-export const EXIT_UNKNOWN_RUN = 3; // 0 ready, 1 failed, 2 running
+const STATUS_WAIT_MAX_MS = 540000; // below the Bash tool cap of 600000 ms
+const EXIT_UNKNOWN_RUN = 3; // 0 ready, 1 failed, 2 running
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const line = r => `run ${r.run} ${r.state} ${r.project}`;
 
