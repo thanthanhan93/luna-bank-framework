@@ -1,16 +1,35 @@
 // `bank audit snapshot [--due] [--bg]`: weekly snapshot of per-machine data into the audit history file (audit spec R6). Row shapes: bin/entity/audit-history.mjs.
 // Hot path (SessionStart runs `--due --bg`): static imports are entity/infra only; check.mjs loads lazily inside the snapshot.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, ROOT } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import { appendRows, readHistory, lastSnapshotAt, migrateAudit, HISTORY_REL } from '../entity/audit-history.mjs';
 import { auditDir, ensureCache } from '../entity/cache.mjs';
-import { mergedPrs } from '../infra/gh.mjs';
 
 const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
+
+// Removes legacy `measure` rows once, idempotent.
+export function removeMeasureRows(bank) {
+  const file = join(bank, HISTORY_REL);
+  if (!existsSync(file)) return 0;
+  const raw = readFileSync(file, 'utf8');
+  if (!raw.includes('"measure"')) return 0;
+  let removed = 0;
+  const keep = [];
+  for (const l of raw.split('\n')) {
+    if (!l.trim()) continue;
+    try {
+      const o = JSON.parse(l);
+      if (o?.kind === 'measure') { removed++; continue; }
+    } catch {}
+    keep.push(l);
+  }
+  if (removed > 0) writeFileSync(file, keep.join('\n') + (keep.length ? '\n' : ''));
+  return removed;
+}
 
 export async function snapshot(bank = BANK, now = Date.now()) {
   ensureCache(bank);
@@ -19,21 +38,15 @@ export async function snapshot(bank = BANK, now = Date.now()) {
   const token = lockToken(dir);
   try {
     migrateAudit(bank);
+    removeMeasureRows(bank);
     const history = readHistory(bank);
     const { collectRows } = await import('./audit/collect-run.mjs');
     const collected = await collectRows({ bank, now, history });
-    let prs;
-    const loadPrs = fields => { if (prs === undefined) prs = mergedPrs(ROOT, fields); if (!prs) throw new Error('gh pr list failed'); return prs; };
-    const context = collected.rows.filter(r => r.kind === 'context-size');
-    const { measureRows } = await import('./audit-measures.mjs');
-    const measures = measureRows({ bank, repo: ROOT, now, prs: loadPrs, contextRows: context });
-    measures.failed.push(...collected.failed);
-    const rows = [...collected.rows, ...measures.rows];
-    const written = appendRows(bank, rows, new Date(now));
-    written.push(...appendRows(bank, [{ kind: 'snapshot', ...(measures.failed.length && { partial: true }) }], new Date(now)));
+    const written = appendRows(bank, collected.rows, new Date(now));
+    written.push(...appendRows(bank, [{ kind: 'snapshot', ...(collected.failed.length && { partial: true }) }], new Date(now)));
     const counts = {};
     for (const r of written) counts[r.kind] = (counts[r.kind] || 0) + 1;
-    return { counts, failed: measures.failed.map(f => `${f.id}: ${f.error}`) };
+    return { counts, failed: collected.failed.map(f => `${f.id}: ${f.error}`) };
   } finally { releaseLock(dir, token); }
 }
 

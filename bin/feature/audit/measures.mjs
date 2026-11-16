@@ -24,4 +24,5 @@ export const MEASURES = [
   { name: 'curate-dropped-items-per-run', load: () => import('./measure/curate-dropped-items-per-run.mjs') },
   { name: 'curate-omissions-per-run', load: () => import('./measure/curate-omissions-per-run.mjs') },
   { name: 'curate-accept-share', load: () => import('./measure/curate-accept-share.mjs') },
+  { name: 'knowledge-notes-unread-90d', load: () => import('./measure/knowledge-notes-unread-90d.mjs') },
 ];
