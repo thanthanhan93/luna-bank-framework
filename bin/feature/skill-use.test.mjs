@@ -87,3 +87,33 @@ test('audit snapshot: one skill-use row per learned skill per ended week, zeros 
   assert.ok(!use.some(x => x.week <= isoWeek(new Date(Date.now() - 30 * DAY))), 'the oldest, partial week of the window is not written');
   assert.equal(wt.key, `${week}|global/wt`);
 });
+
+test('skill-use: a Claude Code subagent load counts toward loads and, when the main session never loaded it, subLoads', () => {
+  const bank = mkbank(), cfgDir = tmp();
+  put(bank, 'skills/global/wt/SKILL.md', skill('wt', ''));
+  session(cfgDir, 'subo0001', [bash('ls')].map(dated));
+  put(cfgDir, 'projects/-p/subo0001/subagents/agent-a1.jsonl', dated(call('Skill', { skill: 'wt' })) + '\n');
+  session(cfgDir, 'both0002', [call('Skill', { skill: 'wt' })].map(dated));
+  put(cfgDir, 'projects/-p/both0002/subagents/agent-b1.jsonl', dated(call('Read', { file_path: '/b/skills/global/wt/SKILL.md' })) + '\n');
+  const r = snapshot(bank, cfgDir).find(x => x.week === WEEK && x.skill === 'wt');
+  assert.deepEqual([r.loads, r.subLoads], [2, 1]);
+});
+
+test('skill-use: opencode v2 sessions count; child sessions merge into the top-level parent; shell runs are match-command runs', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const bank = mkbank(), db = join(tmp(), 'opencode.db'), d = new DatabaseSync(db), t = Date.parse(PAST);
+  put(bank, 'skills/global/wt/SKILL.md', skill('wt', "match-command: 'git worktree add'\n"));
+  d.exec('CREATE TABLE session_v2 (id text PRIMARY KEY, parent_id text, directory text, time_updated integer)');
+  d.exec('CREATE TABLE session_message (id text PRIMARY KEY, session_id text, type text, seq integer, time_created integer, data text)');
+  const ses = d.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?)'), msg = d.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)');
+  const tool = (name, input, at) => ({ type: 'tool', name, state: { input }, time: { created: at } });
+  for (const [id, parent] of [['ses_top1', null], ['ses_kid1', 'ses_top1'], ['ses_grand1', 'ses_kid1'], ['ses_top2', null]]) ses.run(id, parent, REPO, t);
+  msg.run('m1', 'ses_top1', 'assistant', 1, t, JSON.stringify({ content: [tool('shell', { command: 'git worktree add a' }, t)] }));
+  msg.run('m2', 'ses_grand1', 'assistant', 1, t + 1, JSON.stringify({ content: [tool('skill', { id: 'wt' }, t + 1)] }));
+  msg.run('m3', 'ses_top2', 'assistant', 1, t, JSON.stringify({ content: [tool('skill', { id: 'luna:wt' }, t), tool('bash', { command: 'git worktree add b' }, t + 1)] }));
+  d.close();
+  const r = spawnBank(['audit', 'snapshot'], { env: { ...process.env, MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp(), BANK_OPENCODE_DB: db }, cwd: REPO });
+  assert.equal(r.status, 0, r.stderr);
+  const row = readHistory(bank).find(x => x.kind === 'skill-use' && x.week === WEEK && x.skill === 'wt');
+  assert.deepEqual([row.loads, row.subLoads, row.sessions, row.misses], [2, 1, 2, 1]);
+});

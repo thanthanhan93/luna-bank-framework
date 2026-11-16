@@ -180,7 +180,7 @@ function sessionMeasure(pick, unit) {
 const costSum = rows => rows.reduce((a, r) => a + (r.cost ?? 0), 0);
 const cacheHit = rows => { const t = rows.reduce((a, r) => ({ read: a.read + r.tokens.cacheRead, all: a.all + r.tokens.in + r.tokens.cacheRead + r.tokens.cacheWrite }), { read: 0, all: 0 }); return share(t.read, t.all); };
 
-export const MEASURES = [
+const MEASURES = [
   { id: 'session-cost-usd-per-week', row: 'orchestrate / Lower cost at kept quality', run: sessionMeasure(costSum, 'usd') },
   { id: 'session-cache-hit-share', row: 'orchestrate / Lower cost at kept quality', run: sessionMeasure(cacheHit, 'share') },
   { id: 'sessions-per-week', row: 'bank-memory / Every platform', run: sessionMeasure((_rows, sessions) => sessions.size, 'sessions') },

@@ -64,7 +64,7 @@ function notesMissingCreated(R) {
 }
 
 // drafts.json entries repeating a target merge into one: claims union, the first non-skip entry's fields win (a skip entry only when every entry skips). Repeated targets share one staged file, so the merge loses no body; the merged claims ride the kept entry's own quote and apply still shows that draft to the user.
-export function mergeDraftTargets(drafts) {
+function mergeDraftTargets(drafts) {
   const out = [], at = new Map(), merged = [];
   for (const d of drafts) {
     const ok = d && typeof d === 'object' && typeof d.target === 'string' && Array.isArray(d.claims);

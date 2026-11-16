@@ -25,7 +25,7 @@ export function writeReceipt(path, r) {
 }
 
 // All source files (logs, stubs, noise) recorded in a run.
-export function runSourceFiles(R) {
+function runSourceFiles(R) {
   const units = Array.isArray(R?.units) ? R.units : [];
   const noise = Array.isArray(R?.noise) ? R.noise : [];
   return [
@@ -37,7 +37,7 @@ export function runSourceFiles(R) {
 }
 
 // Resolve source files referenced by an outcome report/draft entry.
-export function outcomeSrcFiles(entry) { return srcFilesOf(entry); }
+function outcomeSrcFiles(entry) { return srcFilesOf(entry); }
 function srcFilesOf(entry) {
   if (Array.isArray(entry?.claims) && entry.claims.length) {
     return [...new Set(entry.claims.filter(c => typeof c === 'string').map(logOf).filter(Boolean))];

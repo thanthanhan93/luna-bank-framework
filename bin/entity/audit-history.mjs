@@ -5,18 +5,18 @@
 // - guard: key `<week>|<project>|<guard>`; one row per ended ISO week. project, guard, kinds {run, fire, error, dispatcher}, results {changed, unchanged, failed}.
 // - context-size: key `<week>|<scope>`; the `bank check` sizes row. scope, rules, works, index, lines, skills, total, session, warn (the CONTEXT_WARN it was compared to).
 // - measure: key `<week>|<id>`; one audit script measure (docs/spec/audit/instruments.md, History rows). id (measure id, `.<split>` suffix for a split), row (audit row), value (null when n is 0), n, unit, missing (fields a proxy or partial number lacks). A measure script that threw writes key `<week>|<id>|error` with value null and `error`, so a later real value in the week still lands.
-// - skill-use: key `<week>|<scope>/<skill>`; one row per learned skill per ended ISO week (zeros included; written by bin/feature/skill-use.mjs `weeklyUse`). scope, skill, loads (sessions that loaded it), sessions (sessions that ran its match-command) and misses (of those, ran it before loading), both null without match-command.
+// - skill-use: key `<week>|<scope>/<skill>`; one row per learned skill per ended ISO week (zeros included; written by bin/feature/skill-use.mjs `weeklyUse`). scope, skill, loads (sessions that loaded it, Claude Code subagents and opencode child sessions merged into their parent), subLoads (of those, only a subagent loaded it), sessions (sessions that ran its match-command) and misses (of those, ran it before loading), both null without match-command.
 // - session-cost: key `<week>|claude-code|<session>|<agent>` or `<week>|opencode|<session>`; one row per session and agent (Claude Code: per agentType, `main` for the main thread) in an ended ISO week of the week's session start (decision: docs/proposals/2026-11-16-audit-snapshot-topic-measures.md, Topic 1; written by bin/feature/audit-session-cost.mjs). platform, session, agent, model, project, cost (USD; null when the router DB is absent), tokens {in, out, cacheRead, cacheWrite}, unmatched (Claude Code calls with no router row; 0 for opencode).
 // - snapshot: key `<week>`; written last, marks a completed snapshot; `--due` reads the newest one's `at`. A snapshot where a measure failed has `partial: true` and key `<week>|partial`; `--due` ignores it, so the next session retries.
 import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { WORK_DIR } from './layers.mjs';
 
-export const HISTORY_V = 1;
+const HISTORY_V = 1;
 export const HISTORY_REL = join(WORK_DIR, 'global', 'audit', 'history.jsonl');
-export const historyPath = bank => join(bank, HISTORY_REL);
+const historyPath = bank => join(bank, HISTORY_REL);
 
-export const KINDS = Object.freeze({
+const KINDS = Object.freeze({
   'curate-run': r => `${r.run}|${r.state}`,
   guard: r => `${r.week}|${r.project}|${r.guard}`,
   'context-size': r => `${r.week}|${r.scope}`,

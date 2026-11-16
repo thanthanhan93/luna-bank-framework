@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "db04ef61f85071b96225e547b48f2174dc09c07d"
+      "revision": "f9000db50ff7ab9dbc3f1742a2e803a22858e9f2"
     },
     "legend": {
       "entries": {
@@ -1480,12 +1480,31 @@
       ]
     },
     {
+      "id": "bin_infra_bg_mjs",
+      "type": "security",
+      "label": "bg.mjs",
+      "sublabel": "Detached background bank.mjs…",
+      "pos": [
+        40,
+        1090
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/bg.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_color_mjs",
       "type": "security",
       "label": "color.mjs",
       "sublabel": "TTY color: styleText on a…",
       "pos": [
-        40,
+        266,
         1090
       ],
       "size": [
@@ -1504,7 +1523,7 @@
       "label": "config.mjs",
       "sublabel": "Infra: central config reader:…",
       "pos": [
-        266,
+        492,
         1090
       ],
       "size": [
@@ -1523,7 +1542,7 @@
       "label": "frontmatter.mjs",
       "sublabel": "Frontmatter parse/set shared by…",
       "pos": [
-        492,
+        718,
         1090
       ],
       "size": [
@@ -1542,8 +1561,8 @@
       "label": "fs.mjs",
       "sublabel": "Infra: generic fs and text helpers",
       "pos": [
-        718,
-        1090
+        40,
+        1140
       ],
       "size": [
         214,
@@ -1561,7 +1580,7 @@
       "label": "gh.mjs",
       "sublabel": "Infra: the one owner of spawning…",
       "pos": [
-        40,
+        266,
         1140
       ],
       "size": [
@@ -1580,7 +1599,7 @@
       "label": "git.mjs",
       "sublabel": "Infra: git wrappers and…",
       "pos": [
-        266,
+        492,
         1140
       ],
       "size": [
@@ -1599,7 +1618,7 @@
       "label": "hook.mjs",
       "sublabel": "Hook output envelope: one owner of…",
       "pos": [
-        492,
+        718,
         1140
       ],
       "size": [
@@ -1618,8 +1637,8 @@
       "label": "lock.mjs",
       "sublabel": "Atomic mkdir lock: the global…",
       "pos": [
-        718,
-        1140
+        40,
+        1190
       ],
       "size": [
         214,
@@ -1637,7 +1656,7 @@
       "label": "opencode-db.mjs",
       "sublabel": "Path of opencode's own SQLite…",
       "pos": [
-        40,
+        266,
         1190
       ],
       "size": [
@@ -1656,7 +1675,7 @@
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        266,
+        492,
         1190
       ],
       "size": [
@@ -1675,7 +1694,7 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        492,
+        718,
         1190
       ],
       "size": [
@@ -1694,8 +1713,8 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        718,
-        1190
+        40,
+        1240
       ],
       "size": [
         214,
@@ -1713,7 +1732,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        40,
+        266,
         1240
       ],
       "size": [
@@ -1935,6 +1954,7 @@
       "kind": "region",
       "label": "infra/ - fs, git, paths, hooks",
       "wraps": [
+        "bin_infra_bg_mjs",
         "bin_infra_color_mjs",
         "bin_infra_config_mjs",
         "bin_infra_frontmatter_mjs",

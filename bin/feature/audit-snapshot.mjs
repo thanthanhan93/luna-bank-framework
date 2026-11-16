@@ -106,7 +106,7 @@ async function sessionCostData(now, failed) {
   catch (e) { failed.push({ id: 'session-cost', error: e.message }); return { rows: [], missing: [] }; }
 }
 
-export const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
+const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
 
 export async function snapshot(bank = BANK, now = Date.now()) {
   ensureCache(bank);

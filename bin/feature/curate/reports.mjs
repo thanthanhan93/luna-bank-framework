@@ -7,7 +7,6 @@ import { logOf } from '../../entity/log.mjs';
 import { skillName } from './target.mjs';
 import { WRITES } from './schema.mjs';
 
-export { logOf };
 export const groupSrc = (lg, target) => lg.get(target)?.[0] ? logOf(lg.get(target)[0]) : '?';
 export const reportSlug = r => String(r.target).split('/').pop();
 export const reportPath = r => `knowledge/${r.target}.md`;
@@ -111,28 +110,4 @@ export function manifestProblem(R) {
 // Writer manifest entries (each carries its `claims`); [] when write/manifest.json is absent.
 export function readReports(R) {
   return readManifest(R) ?? [];
-}
-
-// Id-set check for verify --dedup:
-// out is an array of {target, claims:[id]}, every id of `want` exactly once, none invented.
-// each(g, e) runs per well-formed group. Returns messages.
-export function groupErrors(want, out, each = () => {}) {
-  if (!Array.isArray(out)) return ['not an array'];
-  const bad = [], e = m => bad.push(m), seen = new Set();
-  for (const g of out) {
-    if (!g || typeof g.target !== 'string' || !Array.isArray(g.claims)) {
-      e(`bad group ${JSON.stringify(g)}`);
-      continue;
-    }
-    for (const id of g.claims) {
-      if (seen.has(id)) e(`duplicate id ${id}`);
-      else if (!want.has(id)) e(`invented id ${id}`);
-      seen.add(id);
-    }
-    each(g, e);
-  }
-  for (const id of want) {
-    if (!seen.has(id)) e(`lost id ${id}`);
-  }
-  return bad;
 }

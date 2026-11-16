@@ -14,7 +14,7 @@ export function recent(days) {
 // `bank recent --file <path>`: sessions of the current project that modified or read the path (lines: bin/entity/file-history.mjs `fileLines()`).
 // A relative path resolves against cwd (as git does); `$PWD` is the cwd spelling when it names the same directory (symlinked checkout).
 const cwdSpelling = () => { const pwd = process.env.PWD; try { if (pwd && realpathSync(pwd) === realpathSync(process.cwd())) return pwd; } catch {} return process.cwd(); };
-export function recentFile(path) {
+function recentFile(path) {
   const root = repoRoot(process.cwd()), proj = project(process.cwd());
   const rel = repoRelAny(path.startsWith('/') || path.startsWith('~/') ? path : resolve(cwdSpelling(), path), root);
   const lines = fileLines(proj, rel, root);

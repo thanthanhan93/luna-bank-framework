@@ -94,6 +94,7 @@ Citations are against `main` at the time of writing.
 | body | empty, or over 2000 chars (`GUARD_BODY_MAX`) | error | `guard-lint.mjs:82-84` | no runtime cap; the full body is delivered |
 | `check.mjs`, `fixtures/*.json` | secret pattern on a line | error `<path>:<line>: possible secret (<name>)` | `bin/feature/check.mjs:184-188` | file unchanged |
 | fixtures (every guard) | none; a file name outside `[a-z][a-z0-9-]*`; a file not JSON or not `{expect: fire\|pass, event}`; an `env` that is not an object of strings; decision error or mismatch; no `fire` or no `pass` fixture | error `fixtures failed: <names>` incl. `no-fixtures`, `missing-fire`, `missing-pass` | `bin/feature/guard-check.mjs:104-131`, `check.mjs:271-277` | fixtures run with a temp state dir, removed after (`guard-check.mjs:109,121,127`) |
+| signal file `.cache/guards/<p>/*.jsonl` | a line that is not JSON or not a JSON object | stderr `bank: guard signals: <file>: <n> malformed line(s) skipped`, once per file; `readSignals` still returns the other lines | `bin/entity/guard-signal.mjs:75` | counts for that file are lower; fix or delete the bad lines |
 
 
 ### 2. Dispatcher entry

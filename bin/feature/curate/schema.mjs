@@ -6,9 +6,9 @@ import { isProjectName } from '../../entity/project.mjs';
 import { CLASSES } from '../../entity/findings.mjs';
 import { curatableLines, EXTRACT_SECTIONS } from './sections.mjs';
 
-export const LABELS = ['fact', 'lesson'];
-export const DROP = 'drop';
-export const STATUSES = ['new', 'updated', 'skip'];
+const LABELS = ['fact', 'lesson'];
+const DROP = 'drop';
+const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
 
 // Validate one batch object. unitsInfo: [{log, lines, logText?}];
