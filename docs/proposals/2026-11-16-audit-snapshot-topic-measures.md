@@ -20,7 +20,8 @@ Finer granularity is preferred: one row per session and agent, not one number pe
    - Weekly measures derived from these rows, each split by platform: cost, cache hit, session count, human turns.
 2. **Knowledge.** Script-only measures: new notes per week, invalidated notes per week (`created:`, `invalid_at:`), summaries missing or over 80 characters, `bank search` calls and zero-hit share per session, Read count per note, notes unread in 90 days.
    Quality questions (still true, duplicate, summary usable) need a judge and stay outside the snapshot (judge rules in `docs/spec/audit/README.md`).
-3. **Platform split of existing measures.** `corrects-lines-per-month`, `recorded-mistakes` and any measure marked `missing: ['platform-split']` get the suffix once a platform source exists.
+3. **Platform split of existing measures.** `corrects-lines-per-month` and `recorded-mistakes` get the suffix from the `session:` line of each log (`ses_` id is opencode, hex id is Claude Code); a log with no `session:` line is listed as missing.
+   `curate-fix-prs-per-month` needs none: a PR has no platform (owner 2026-11-16).
    Later item; not in the first PR.
 
 ## Options
