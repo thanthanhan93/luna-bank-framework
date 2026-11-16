@@ -18,11 +18,19 @@ test('wrong type names the field', () => {
 
 test('unknown kind', () => assert.deepEqual(checkRow('nope', {}), ['unknown kind nope']));
 
-test('every kind accepts its sample row and starts at v 1', () => {
+test('every kind accepts its sample row; only curate-run is past v 1', () => {
   for (const k of Object.keys(KIND_TABLE)) {
     assert.deepEqual(checkRow(k, sampleRow(k)), [], k);
-    assert.equal(KIND_TABLE[k].v, 1, k);
+    assert.equal(KIND_TABLE[k].v, k === 'curate-run' ? 2 : 1, k);
   }
+});
+
+test('curate-run v1 rows (no findings) pass at v 1 and report findings missing', () => {
+  const { findings, ...old } = sampleRow('curate-run');
+  assert.deepEqual(checkRow('curate-run', old, 1), []);
+  assert.match(checkRow('curate-run', old).join(), /findings/);
+  assert.ok(missingPaths('curate-run', { v: 1 }).includes('findings'));
+  assert.deepEqual(missingPaths('curate-run', { v: 2 }), []);
 });
 
 test('snapshot key', () => {

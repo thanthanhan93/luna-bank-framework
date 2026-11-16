@@ -2,7 +2,7 @@
 // A row on disk is { v, kind, key, week, at, ...fields }; the common fields `v kind key week at` are in no schema. `key` is unique within `kind`, so a rerun appends nothing.
 // Schema language: bin/entity/audit-schema.mjs. A field added later bumps the kind's `v` and adds `fields[v]`; old rows keep their own version's schema.
 // Field notes:
-// - curate-run: key `<run>|<state>` (ready -> reviewed gives a second row); week of the run start. `findings` is absent on rows written before it existed, null when the run has no findings file.
+// - curate-run: key `<run>|<state>` (ready -> reviewed gives a second row); week of the run start. v1 is the shape of the rows written before `findings` existed; v2 adds `findings` (null when the run has no findings file).
 // - guard: one row per ended ISO week, project and guard.
 // - context-size: the `bank check` sizes row; `warn` is the CONTEXT_WARN it was compared to.
 // - measure: one audit script measure; `covers` only on session measures; a failed measure writes key `<week>|<id>|error` with `error` and value null.
@@ -14,16 +14,20 @@ import { SIGNAL_KINDS, SIGNAL_RESULTS } from './guard-signal.mjs';
 
 const counts = names => Object.fromEntries(names.map(n => [n, 'number']));
 
+const CURATE_RUN_V1 = {
+  run: 'string', project: 'string|null', state: 'string', step: 'string|null', class: 'string|null',
+  costUsd: 'number|null', costUnknown: 'number|null', roleCosts: 'object|null', durationMs: 'number|null', manual: 'boolean|null',
+  drafts: 'number|null', newNotes: 'number|null', updates: 'number|null', applied: 'number|null', declined: 'number|null', vetoed: 'number|null',
+  appliedByKind: nullable({ rule: 'number', skill: 'number', note: 'number' }),
+  committed: 'boolean', files: 'array',
+};
+
 export const KIND_TABLE = Object.freeze({
   'curate-run': {
-    name: 'curate-run', v: 1, key: r => `${r.run}|${r.state}`,
-    fields: { 1: {
-      run: 'string', project: 'string|null', state: 'string', step: 'string|null', class: 'string|null',
-      costUsd: 'number|null', costUnknown: 'number|null', roleCosts: 'object|null', durationMs: 'number|null', manual: 'boolean|null',
-      drafts: 'number|null', newNotes: 'number|null', updates: 'number|null', applied: 'number|null', declined: 'number|null', vetoed: 'number|null',
-      appliedByKind: nullable({ rule: 'number', skill: 'number', note: 'number' }),
-      committed: 'boolean', files: 'array',
-      '?findings': nullable({ bySeverity: 'object', byClass: 'object' }),
+    name: 'curate-run', v: 2, key: r => `${r.run}|${r.state}`,
+    fields: { 1: CURATE_RUN_V1, 2: {
+      ...CURATE_RUN_V1,
+      findings: nullable({ bySeverity: 'object', byClass: 'object' }),
     } },
   },
   guard: {
