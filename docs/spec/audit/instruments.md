@@ -19,6 +19,11 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
   - `session-cost-usd-per-week` (`bin/feature/audit/measure/session-cost-usd-per-week.mjs`): sum of `cost`, router DB for Claude Code, `session_v2.cost` for opencode; null when any row has no cost.
   - `session-cache-hit-share` (`bin/feature/audit/measure/session-cache-hit-share.mjs`): `cacheRead` over `in + cacheRead + cacheWrite`.
   - `sessions-per-week` (`bin/feature/audit/measure/sessions-per-week.mjs`): distinct sessions, an opencode child session counted as its parent.
+- Curate rows: kind `curate-end` (one per `runs.jsonl` line, raw, key `<run>|<endedAt>`) and `curate-run` v3 (adds `source`, `declinedByKind`, `vetoedByKind`, `skippedByKind`; v1 and v2 rows stay as written, so a measure reports those fields `missing` for them). `curate-run` has several rows per run (`<run>|<state>`); a measure that sums per run reads the newest row per run.
+  - `curate-failed-run-share` (`bin/feature/audit/measure/curate-failed-run-share.mjs`): failed over ended, by `class` and `step`, last 30 runs of `curate-end`.
+  - `curate-dropped-items-per-run` (`bin/feature/audit/measure/curate-dropped-items-per-run.mjs`): mean `findings.bySeverity.dropped` of the newest `curate-run` row of those 30 runs.
+  - `curate-omissions-per-run` (`bin/feature/audit/measure/curate-omissions-per-run.mjs`): mean `findings.byClass.omission`, same runs.
+  - `curate-accept-share` (`bin/feature/audit/measure/curate-accept-share.mjs`): per layer, applied over applied + declined + vetoed + skipped, summed over the newest row per run. Reads `curate-run` v3 rows only: runs written as v1 or v2 are missing, so the number grows as v3 rows accumulate and is not comparable with `measure` rows written before this change (which scanned every run dir).
 ### Shared populations
 
 - **Merged PRs:** `gh pr list --state merged --limit 1000 --json number,title,createdAt,mergedAt,headRefName,headRefOid,body,files,commits` (fields opened on PR 463; 418 merged PRs on 2026-11-15).
@@ -151,6 +156,8 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `guard-block-fires-per-session` and `guard-inject-fires-per-session` (per guard), and `eval-rule-fail-share`, unit rate and share.
+- `guard-block-fires-per-session` (`bin/feature/audit/measure/guard-block-fires-per-session.mjs`): `block` fires per session, per guard and platform, from `guard` v2 rows over the `guard-sessions` count (sessions over all guards). v1 guard rows are not read: a week with v1 rows only is reported missing; signal files are pruned at 30 days, so v2 starts with the last 30 days.
+- `guard-inject-fires-per-session` (`bin/feature/audit/measure/guard-inject-fires-per-session.mjs`): the same for `inject` fires.
 - Inputs: `~/bank/.cache/guards/<p>/<date>-<sid8>.jsonl`, records `{ts, guard, version, kind, effect?, result?, agent_id?, detail?}` (`docs/spec/memory/guards.md:31`); on 2026-11-15, 71 files, kinds `run` 89614, `fire` 615, `dispatcher` 164, effects `inject` 566 and `block` 49, `result` on 0 records.
   Eval results `eval/results/*.json`, `results[]` with `group`, `id`, `pass`; questions with `group: 'rule'` are 4 of 26 in `eval/questions.mjs`.
 - Steps: (1) sessions = signal files; (2) per guard, `block` fires / sessions and `inject` fires / sessions; (3) eval: `rule` questions with `pass: false` / `rule` questions in the latest result file.

@@ -6,21 +6,12 @@ import { join, basename } from 'node:path';
 import { DAY_MS } from '../infra/config.mjs';
 import { git } from '../infra/git.mjs';
 import { mds, dirs } from '../infra/fs.mjs';
-import { tryJson } from '../infra/util.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { WORK_DIR } from '../entity/layers.mjs';
 import { section, logDate, logPlatform, LOG_PLATFORMS } from '../entity/log.mjs';
 import { isStub, stubLogWrites } from '../entity/stub.mjs';
 import { isInvalid } from '../entity/note.mjs';
-import { curateDir } from '../entity/cache.mjs';
-import { RUN_RE } from '../entity/run.mjs';
-import { readRunEnds } from '../entity/run-state.mjs';
-import { readSignals, signalStem } from '../entity/guard-signal.mjs';
-import { readGuards } from '../entity/guard.mjs';
 import { CURATE_COMMIT_PREFIX } from './curate/commit.mjs';
-import { runDir, runFilesOrFlat } from '../entity/run.mjs';
-import { countFindings } from '../entity/findings.mjs';
-import { applyLists, entryKind } from '../entity/curate-apply.mjs';
 import * as K from './audit-knowledge-measures.mjs';
 import { share, median, perMonth } from './audit/measure-kit.mjs';
 
@@ -30,8 +21,6 @@ const PR_FIELDS = ['number', 'title', 'createdAt', 'mergedAt', 'files'];
 const ORCH_TREE = 'agent-skills/orchestration/orchestrate/';
 
 const isDocFile = p => p.startsWith('docs/') || p.includes('.test.');
-// Session id part of a signal file stem `<date>-<sid8>`: `ses_` is opencode, 8 hex is Claude Code (instruments.md, Every platform); pi ids also cut to 8 hex, hence `pi-split` missing.
-const platformOf = stem => (signalStem(stem).sid.startsWith('ses') ? 'opencode' : 'claude-code');
 
 // Logs (real logs, not stubs) of every project, live and archived: [{ file, date, text }].
 function bankLogs(bank) {
@@ -39,25 +28,6 @@ function bankLogs(bank) {
   for (const p of dirs(join(bank, WORK_DIR)))
     for (const d of [join(bank, WORK_DIR, p, 'log'), join(bank, WORK_DIR, p, 'log', 'archive')])
       for (const f of mds(d)) if (!isStub(f) && logDate(f) !== '?') { try { out.push({ file: join(d, f), date: logDate(f), text: readFileSync(join(d, f), 'utf8') }); } catch {} }
-  return out;
-}
-
-function followed({ bank }) {
-  const sessions = new Map(), fires = new Map();
-  for (const r of readSignals(bank, { withFile: true })) {
-    const pf = platformOf(r.file);
-    sessions.set(pf, (sessions.get(pf) || new Set()).add(r.file));
-    if (r.kind !== 'fire' || typeof r.guard !== 'string' || (r.effect !== 'block' && r.effect !== 'inject')) continue;
-    const g = fires.get(r.guard) || { block: new Map(), inject: new Map() };
-    fires.set(r.guard, g);
-    g[r.effect].set(pf, (g[r.effect].get(pf) || 0) + 1);
-  }
-  for (const { id } of readGuards(bank)) if (!fires.has(id)) fires.set(id, { block: new Map(), inject: new Map() });
-  const out = [];
-  for (const [guard, g] of [...fires].sort()) for (const effect of ['block', 'inject']) for (const [pf, s] of [...sessions].sort()) {
-    const k = g[effect].get(pf) || 0;
-    out.push({ id: `guard-${effect}-fires-per-session.${guard}.${pf}`, value: share(k, s.size), n: s.size, unit: 'fires/session', missing: ['eval-rule', ...(pf === 'claude-code' ? ['pi-split'] : [])] });
-  }
   return out;
 }
 
@@ -105,26 +75,6 @@ function survives({ bank }) {
   return perMonth([...firstWrite].map(([p, date]) => ({ date, k: invalid(p) ? 1 : 0 })), 'share').map(r => ({ ...r, value: share(r.value, r.n) }));
 }
 
-// Last state per run, the 30 most recent ended runs.
-function lastEnds(bank) {
-  const last = new Map();
-  for (const e of readRunEnds(curateDir(bank))) if (typeof e?.run === 'string') last.set(e.run, e);
-  return [...last.values()].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)).slice(-30);
-}
-
-function curateFailed({ bank }) {
-  const ends = lastEnds(bank), n = ends.length;
-  if (!n) return [];
-  const failed = ends.filter(e => e.state === 'failed');
-  const out = [{ value: share(failed.length, n), n, unit: 'share' }];
-  for (const f of ['class', 'step']) {
-    const c = new Map();
-    for (const e of failed) c.set(e[f] ?? 'unknown', (c.get(e[f] ?? 'unknown') || 0) + 1);
-    for (const [v, k] of [...c].sort()) out.push({ suffix: `${f}.${v}`, value: share(k, n), n, unit: 'share' });
-  }
-  return out;
-}
-
 const curateFixPrs = ({ prs }) => perMonth(prs(PR_FIELDS).map(p => ({ date: p.mergedAt, k: FIX_RE.test(p.title || '') && (p.files || []).some(f => f.path.startsWith('bin/feature/curate/')) ? 1 : 0 })), 'count');
 
 const fixPerMerged = ({ prs }) => perMonth(prs(PR_FIELDS).map(p => ({ date: p.mergedAt, k: FIX_RE.test(p.title || '') ? 1 : 0 })), 'ratio').map(r => ({ ...r, value: share(r.value, r.n) }));
@@ -151,50 +101,16 @@ function orchestrateBytes({ repo }) {
 
 const sessionStartChars = ({ contextRows }) => contextRows.map(r => ({ suffix: r.scope, value: r.session, n: 1, unit: 'chars' }));
 
-// Mean findings per run over the same last-30 ended runs as curate-failed-run-share; a flat-layout run (no findings ledger) is not counted and `missing` names findings.jsonl.
-function perRunFindings(bank, pick) {
-  const ends = lastEnds(bank);
-  const counted = ends.map(e => ({ run: e.run, c: countFindings(runDir(bank, e.run)) }));
-  const have = counted.filter(x => x.c);
-  if (!have.length) return [];
-  return [{ value: share(have.reduce((a, x) => a + pick(x.c), 0), have.length), n: have.length, unit: 'per run', missing: counted.some(x => !x.c) ? ['findings.jsonl'] : [] }];
-}
-const curateDropped = ({ bank }) => perRunFindings(bank, c => c.bySeverity.dropped ?? 0);
-const curateOmissions = ({ bank }) => perRunFindings(bank, c => c.byClass.omission ?? 0);
-
-// drafts.json `skip` marks a skipped draft.
-function acceptShare({ bank }) {
-  const c = { rule: { a: 0, d: 0, s: 0 }, skill: { a: 0, d: 0, s: 0 } };
-  const add = (e, f) => { const l = entryKind(e); if (Object.hasOwn(c, l)) c[l][f]++; };
-  const dir = curateDir(bank);
-  for (const run of dirs(dir).filter(r => RUN_RE.test(r))) {
-    const F = runFilesOrFlat(join(dir, run));
-    const a = tryJson(F.apply);
-    if (!a) continue;
-    const { applied, declined, vetoed } = applyLists(a);
-    for (const e of applied) add(e, 'a');
-    for (const e of [...declined, ...vetoed]) add(e, 'd');
-    const drafts = tryJson(F.drafts);
-    if (Array.isArray(drafts)) for (const e of drafts) if (e?.skip) add(e, 's');
-  }
-  return Object.entries(c).map(([l, { a, d, s }]) => ({ suffix: l, value: share(a, a + d + s), n: a + d + s, unit: 'share' }));
-}
-
 const MEASURES = [
   { id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality', run: noRework },
   { id: 'fix-prs-per-merged-pr', row: 'orchestrate / No bugs from the process', run: fixPerMerged },
   { id: 'recorded-mistakes', row: 'bank-memory / No repeated mistakes', run: recordedMistakes },
-  { id: 'guard-fires-per-session', row: 'bank-memory / Followed', run: followed },
   { id: 'corrects-lines-per-month', row: 'bank-memory / Not misled', run: correctsLines },
   { id: 'curate-written-invalidated-share', row: 'curate / Survives', run: survives },
-  { id: 'curate-failed-run-share', row: 'curate / Reliable', run: curateFailed },
-  { id: 'curate-dropped-items-per-run', row: 'curate / Reliable', run: curateDropped },
-  { id: 'curate-omissions-per-run', row: 'curate / Reliable', run: curateOmissions },
   { id: 'curate-fix-prs-per-month', row: 'curate / Reliable', run: curateFixPrs },
   { id: 'pr-open-to-merge-hours-median-proxy', row: 'orchestrate / Time', run: openToMerge },
   { id: 'orchestrate-skill-bytes', row: 'orchestrate / Lean process', run: orchestrateBytes },
   { id: 'session-start-chars', row: 'bank-memory / Lean context', run: sessionStartChars },
-  { id: 'curate-accept-share', row: 'curate / Good drafts', run: acceptShare },
   { id: 'knowledge-notes-created-per-week', row: 'bank-memory / Knowledge growth', run: K.createdPerWeek },
   { id: 'knowledge-notes-invalidated-per-week', row: 'bank-memory / Knowledge growth', run: K.invalidatedPerWeek },
   { id: 'knowledge-summary-defects-share', row: 'bank-memory / Knowledge quality', run: K.summaryDefects },

@@ -10,6 +10,8 @@ import { WORK_DIR } from './layers.mjs';
 import { cacheRoot, ensureCache } from './cache.mjs';
 
 export const SIGNAL_KINDS = ['run', 'fire', 'error', 'dispatcher'];
+export const SIGNAL_EFFECTS = ['block', 'inject'];
+export const signalPlatform = stem => (signalStem(stem).sid.startsWith('ses') ? 'opencode' : 'claude-code');
 export const SIGNAL_RESULTS = ['changed', 'unchanged', 'failed'];
 export const DETAIL_MAX = 200;
 export const sidSafe = sid => String(sid ?? '').replace(/\W/g, '');
