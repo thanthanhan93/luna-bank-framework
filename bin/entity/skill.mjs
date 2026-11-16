@@ -69,6 +69,11 @@ export const lintSkills = (bank = BANK, scopes = ['global']) => {
 
 // Optional frontmatter `match-command`: a regex (JS source, multiline) over a shell command at which the skill should already be loaded; `bank skill-misses` reads it.
 export const matchCommand = fm => (typeof fm?.['match-command'] === 'string' && fm['match-command'] ? new RegExp(fm['match-command'], 'm') : null);
+// The text a match-command is tested against: heredoc bodies and quoted strings are emptied, since a commit message or doc that mentions a command does not run it.
+export const commandText = cmd => cmd
+  .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s*$)/gm, '<<$2')
+  .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
+export const runsCommand = (re, cmd) => re.test(commandText(cmd));
 const matchCommandProblem = fm => {
   const v = fm?.['match-command'];
   if (v === undefined) return '';

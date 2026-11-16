@@ -8,11 +8,12 @@ const put = mkput(0);
 const skill = (name, extra, created = '2026-01-01') => `---\nname: ${name}\ndescription: "Running x. Use to y."\nsource: user 2026-01-01 "x"\ncreated: ${created}\n${extra}---\nbody\n`;
 const call = (name, input) => JSON.stringify({ type: 'assistant', timestamp: '2026-02-01T00:00:01Z', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name, input }] } });
 const bash = command => call('Bash', { command });
-const session = (cfgDir, id, lines, cwd = '/Users/x/repo') =>
+const session = (cfgDir, id, lines, cwd = REPO) =>
   put(cfgDir, `projects/-p/${id}.jsonl`, [JSON.stringify({ type: 'user', sessionId: id, cwd, timestamp: '2026-02-01T00:00:00Z', message: { role: 'user', content: 'go' } }), ...lines].join('\n') + '\n');
 const misses = (bank, cfgDir, ...args) => spawnBank(['skill-misses', ...args], { env: { ...process.env, MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfgDir }, cwd: mkrepo('p') });
+const REPO = mkrepo('p'), OTHER = mkrepo('q');
 
-test('skill-misses: a session that ran the match-command before loading the skill is a miss; loaded first (Skill, Read or a Bash cat) is not', () => {
+test('skill-misses: a session that ran the match-command before loading the skill is a miss; loaded first (Skill, Read, a Bash cat or a typed /wt) is not', () => {
   const bank = mkbank(), cfgDir = tmp();
   put(bank, 'skills/global/wt/SKILL.md', skill('wt', "match-command: '(^|[;&|]\\s*)git worktree add\\b'\n"));
   put(bank, 'skills/p/plain/SKILL.md', skill('plain', ''));
@@ -21,15 +22,27 @@ test('skill-misses: a session that ran the match-command before loading the skil
   session(cfgDir, 'skil0002', [call('Skill', { skill: 'luna:wt' }), bash('git worktree add x')]);
   session(cfgDir, 'read0003', [call('Read', { file_path: '/b/skills/global/wt/SKILL.md' }), bash('git worktree add y')]);
   session(cfgDir, 'cat00006', [bash('cat ~/bank/skills/global/wt/SKILL.md'), bash('git worktree add w')]);
+  session(cfgDir, 'slsh0008', [JSON.stringify({ type: 'user', timestamp: '2026-02-01T00:00:01Z', message: { role: 'user', content: '<command-message>wt</command-message>\n<command-name>/wt</command-name>' } }), bash('git worktree add s')]);
   session(cfgDir, 'none0004', [bash('echo "use git worktree add"')]);
-  session(cfgDir, 'tmpc0005', [bash('git worktree add z')], '/tmp');
+  session(cfgDir, 'hdoc0007', [bash("git commit -F - <<'EOF'\ngit worktree add docs\nEOF")]);
   const r = misses(bank, cfgDir, '--days', '3650');
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^wt \(global\): 1\/4 missed \(25%\)$/m);
+  assert.match(r.stdout, /^wt \(global\): 1\/5 missed \(20%\)$/m);
   assert.match(r.stdout, /^later \(p\): 0\/0 missed$/m, 'a session older than the skill is not counted');
   assert.doesNotMatch(r.stdout, /^plain/m, 'a skill without match-command is not watched');
   const ledger = readFileSync(join(bank, '.cache', 'skill-misses.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
   assert.deepEqual(ledger.map(l => [l.session, l.skill, l.scope, l.line]), [['miss0001', 'wt', 'global', 2]]);
+});
+
+test('skill-misses: a project skill counts only sessions in its project; the same name in two scopes is two rows', () => {
+  const bank = mkbank(), cfgDir = tmp(), proj = REPO.split('/').pop();
+  put(bank, `skills/${proj}/wt/SKILL.md`, skill('wt', "match-command: 'git worktree add'\n"));
+  put(bank, 'skills/global/wt/SKILL.md', skill('wt', "match-command: 'git worktree add'\n"));
+  session(cfgDir, 'here0001', [bash('git worktree add a')]);
+  session(cfgDir, 'else0002', [bash('git worktree add b')], OTHER);
+  const r = misses(bank, cfgDir, '--days', '3650');
+  assert.match(r.stdout, new RegExp(`^wt \\(${proj}\\): 1/1 missed`, 'm'));
+  assert.match(r.stdout, /^wt \(global\): 2\/2 missed/m);
 });
 
 test('skill-misses: a rerun rebuilds the ledger instead of appending', () => {

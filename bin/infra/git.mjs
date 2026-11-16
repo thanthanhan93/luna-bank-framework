@@ -1,5 +1,6 @@
 // Infra: git wrappers and project/branch names from a cwd. Imports only node builtins and infra.
 import { basename, dirname } from 'node:path';
+import { isDir } from './fs.mjs';
 import { execFileSync } from 'node:child_process';
 import { BANK } from './roots.mjs';
 import { cfg } from './config.mjs';
@@ -17,6 +18,13 @@ export const project = cwd => {
   if (g.includes('/.git/modules/')) return basename(g); // submodule
   return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, ''); // bare repo: proj.git -> proj
 };
+// cwd itself when it is a directory, else the nearest existing ancestor inside a git repo (a removed worktree resolves to its parent repo), else ''.
+export function resolveDir(cwd) {
+  if (typeof cwd !== 'string' || !cwd) return '';
+  if (isDir(cwd)) return cwd;
+  for (let d = dirname(cwd), p = ''; d !== p; p = d, d = dirname(d)) if (isDir(d) && project(d) !== '') return d;
+  return '';
+}
 // Main checkout root (dirname of --git-common-dir); '' outside a repo. Same rule as project().
 export const repoRoot = cwd => {
   const g = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd }); if (!g) return '';

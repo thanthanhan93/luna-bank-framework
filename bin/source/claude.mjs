@@ -71,15 +71,20 @@ export function read(h, sid) {
   return { records, id8: idOf(sid), pointer: h.transcript_path, signalEveryRun: false, gitBranch };
 }
 
-// Tool calls of the main transcript in order as { name, input, ts, line }; lines without a tool_use are skipped unparsed. Never throws.
+// Tool calls of the main transcript in order as { name, input, ts, line }; a user-typed `/<name>` command is a `Skill` call with input { skill: name },
+// since the harness loads that skill without a tool_use. Lines with neither are skipped unparsed. Never throws.
 export function toolCalls(path) {
   const out = [];
   load2(path).split('\n').forEach((l, i) => {
-    if (!l.includes('"tool_use"')) return;
+    const tool = l.includes('"tool_use"'), slash = l.includes('<command-name>');
+    if (!tool && !slash) return;
     let o; try { o = JSON.parse(l); } catch { return; }
-    const c = o?.message?.content;
-    if (!Array.isArray(c)) return;
-    for (const x of c) if (x?.type === 'tool_use') out.push({ name: x.name, input: x.input || {}, ts: typeof o.timestamp === 'string' ? o.timestamp : '', line: i + 1 });
+    const ts = typeof o?.timestamp === 'string' ? o.timestamp : '', c = o?.message?.content;
+    if (slash && o.type === 'user') {
+      const name = cmdText(typeof c === 'string' ? c : Array.isArray(c) ? c.map(x => x?.text ?? '').join('\n') : '')?.match(/^\/(\S+)/)?.[1];
+      if (name) out.push({ name: 'Skill', input: { skill: name }, ts, line: i + 1 });
+    }
+    if (tool && Array.isArray(c)) for (const x of c) if (x?.type === 'tool_use') out.push({ name: x.name, input: x.input || {}, ts, line: i + 1 });
   });
   return out;
 }

@@ -1,20 +1,16 @@
 // `bank skill-misses`: per learned skill with a `match-command`, the Claude Code sessions that ran a matching shell command before loading the skill (a miss).
 // Rebuilds the ledger `<bank>/.cache/skill-misses.jsonl` (one miss per line) and prints a rate per skill. Used by: bin/cmd/skill-misses.mjs.
-import { realpathSync, renameSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { basename, dirname, join, sep } from 'node:path';
+import { renameSync, writeFileSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
-import { cap } from '../infra/fs.mjs';
-import { learnedSkills, matchCommand } from '../entity/skill.mjs';
+import { cap, underTmp } from '../infra/fs.mjs';
+import { project, resolveDir } from '../infra/git.mjs';
+import { learnedSkills, matchCommand, runsCommand } from '../entity/skill.mjs';
 import { cacheRoot, ensureCache } from '../entity/cache.mjs';
 import { list, toolCalls } from '../source/claude.mjs';
 
 export const ledgerPath = bank => join(cacheRoot(bank), 'skill-misses.jsonl');
-
-const rp = p => { try { return realpathSync(p); } catch { return p; } };
-const TMP_ROOTS = [...new Set([rp(tmpdir()), rp('/tmp')])];
-const isTmpCwd = cwd => !!cwd && TMP_ROOTS.some(t => rp(cwd) === t || rp(cwd).startsWith(t + sep));
 
 // Names of the skills a tool call loads: a Skill call (plugin prefix dropped), a Read of a SKILL.md, or a Bash command naming `<skill>/SKILL.md` (cat, sed).
 export const loadedSkills = c => {
@@ -24,34 +20,38 @@ export const loadedSkills = c => {
   return [];
 };
 
-// One session against the watched skills: per skill whose created date is on or before the session start and whose
-// match-command a Bash call matches, the first match as { skill, scope, loaded, line, at }.
-export function sessionHits(calls, watched) {
+// One session against the watched skills: per skill installed in the session's project (scope `global` or that project) whose created date is
+// on or before the session start and whose match-command a Bash call runs, the first match as { key, skill, scope, loaded, line, at }.
+export function sessionHits(calls, watched, proj) {
   const start = calls.find(c => c.ts)?.ts.slice(0, 10) ?? '';
-  const live = watched.filter(w => !w.created || (start && start >= w.created));
+  const live = watched.filter(w => (w.scope === 'global' || w.scope === proj) && (!w.created || (start && start >= w.created)));
   const loaded = new Set(), hits = new Map();
   for (const c of calls) {
     for (const n of loadedSkills(c)) loaded.add(n);
     if (c.name !== 'Bash' || typeof c.input.command !== 'string') continue;
-    for (const w of live) if (!hits.has(w.name) && w.re.test(c.input.command)) hits.set(w.name, { skill: w.name, scope: w.scope, loaded: loaded.has(w.name), line: c.line, at: c.ts });
+    for (const w of live) if (!hits.has(w.key) && runsCommand(w.re, c.input.command)) hits.set(w.key, { key: w.key, skill: w.name, scope: w.scope, loaded: loaded.has(w.name), line: c.line, at: c.ts });
   }
   return [...hits.values()];
 }
 
 export const watchedSkills = (bank = BANK) => learnedSkills(bank).flatMap(({ scope, name, fm }) => {
   let re; try { re = matchCommand(fm); } catch { return []; } // a bad regex is a `bank check` error, not a reason to stop the scan
-  return re ? [{ scope, name, re, created: typeof fm.created === 'string' ? fm.created : '' }] : [];
+  return re ? [{ key: `${scope}/${name}`, scope, name, re, created: typeof fm.created === 'string' ? fm.created : '' }] : [];
 });
 
-// Scan the window; returns { rows (misses), stats: Map<skill, { scope, sessions, misses }> }.
+// Scan the window; returns { rows (misses), stats: Map<`<scope>/<name>`, { name, scope, sessions, misses }> }.
+// Project of a session cwd (a removed worktree resolves to its repo), cached per cwd; '' outside a repo.
+const projects = new Map();
+const projectOf = cwd => { if (!projects.has(cwd)) { const d = resolveDir(cwd); projects.set(cwd, d ? project(d) : ''); }; return projects.get(cwd); };
+
 export function scan({ bank = BANK, days = cfg('windows.skill_miss_days'), root } = {}) {
   const watched = watchedSkills(bank), stats = new Map(), rows = [];
-  for (const w of watched) stats.set(w.name, { scope: w.scope, sessions: 0, misses: 0 });
+  for (const w of watched) stats.set(w.key, { name: w.name, scope: w.scope, sessions: 0, misses: 0 });
   if (!watched.length) return { rows, stats };
   for (const s of list(Date.now() - days * DAY_MS, ...(root ? [root] : []))) {
-    if (isTmpCwd(s.cwd)) continue;
-    for (const h of sessionHits(toolCalls(s.transcript_path), watched)) {
-      const st = stats.get(h.skill); st.sessions++;
+    if (underTmp(s.cwd) && !underTmp(bank)) continue; // test and eval sessions, as the log stub skips them; a temp bank (tests) keeps them
+    for (const h of sessionHits(toolCalls(s.transcript_path), watched, projectOf(s.cwd))) {
+      const st = stats.get(h.key); st.sessions++;
       if (h.loaded) continue;
       st.misses++;
       rows.push({ session: s.session_id, skill: h.skill, scope: h.scope, at: h.at, transcript: s.transcript_path, line: h.line });
@@ -71,7 +71,7 @@ export function reportLines(stats, days) {
   const rows = [...stats.entries()].sort((a, b) => b[1].misses - a[1].misses || (a[0] < b[0] ? -1 : 1));
   if (!rows.length) return ['no learned skill has match-command'];
   return [`skill-misses (${days}d; sessions = sessions that ran the skill's match-command; miss = command ran before the skill was loaded):`,
-    ...rows.map(([n, s]) => `${n} (${s.scope}): ${s.misses}/${s.sessions} missed${s.sessions ? ` (${Math.round(100 * s.misses / s.sessions)}%)` : ''}`)];
+    ...rows.map(([, s]) => `${s.name} (${s.scope}): ${s.misses}/${s.sessions} missed${s.sessions ? ` (${Math.round(100 * s.misses / s.sessions)}%)` : ''}`)];
 }
 
 // `bank skill-misses [--days N]`. Returns the exit code.

@@ -1,10 +1,10 @@
 // SessionEnd/PreCompact log-stub hook: writes a transcript pointer for every session with user text (also when it wrote a log). Used by: bank.mjs (log-stub), hooks/hooks.json
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, statSync, realpathSync, utimesSync } from 'node:fs';
-import { join, resolve, sep, dirname } from 'node:path';
-import { homedir, tmpdir } from 'node:os';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, statSync, utimesSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import { BANK } from '../infra/roots.mjs';
-import { branch, project } from '../infra/git.mjs';
-import { mds, isDir, load2, clip } from '../infra/fs.mjs';
+import { branch, project, resolveDir } from '../infra/git.mjs';
+import { mds, isDir, load2, clip, underTmp } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
@@ -41,16 +41,8 @@ export function logStub(input) {
   const dir = resolveDir(h.cwd), proj = dir && project(dir);
   if (!proj) return false;
   // Test/eval sessions run in temp dirs: no stub, unless the bank is a temp one too (tests; K4 exception).
-  try { const c = realpathSync(dir), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return false; } catch {}
+  if (underTmp(dir) && !underTmp(BANK)) return false;
   return stubRun(h, proj, dir);
-}
-
-// cwd itself when it is a directory, else the nearest existing ancestor inside a git repo (a removed worktree resolves to its parent repo), else ''.
-function resolveDir(cwd) {
-  if (typeof cwd !== 'string' || !cwd) return '';
-  if (isDir(cwd)) return cwd;
-  for (let d = dirname(cwd), p = ''; d !== p; p = d, d = dirname(d)) if (isDir(d) && project(d) !== '') return d;
-  return '';
 }
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
