@@ -208,7 +208,7 @@ A row whose number informed no decision in 8 weeks leaves the weekly run.
 **Trigger.** The session-start hook starts the weekly re-measure when the last history row is older than 7 days, the way it starts curate today: `bank audit snapshot --due --bg` (window `audit.snapshot_days`).
 
 **Where the numbers live.** The weekly rows live in one history file in the bank: `audit/history.jsonl`, written by `bank audit snapshot`; its kinds and row schemas are owned by `bin/entity/audit-kinds.mjs`; `bin/entity/audit-history.mjs` reads, appends and migrates.
-Script measures (step 2) are rows of kind `measure`, one per entry of `MEASURES` in `bin/feature/audit-measures.mjs`; `instruments.md` defines each measure id.
+Script measures (step 2) not yet ported are rows of kind `measure`, one per entry of `MEASURES` in `bin/feature/audit-measures.mjs`. Ported measures (the three session measures so far) are files in `bin/feature/audit/measure/`, computed by `bank audit report` from the collected rows and stored nowhere; collectors are files in `bin/feature/audit/collect/`. `instruments.md` defines each measure id.
 The Measure, Baseline and Bar cells of `docs/project-index.md` point at this spec for the measure and at the latest history row for the baseline.
 Each bar the owner sets lands in this spec, in the row's part, with its date.
 
