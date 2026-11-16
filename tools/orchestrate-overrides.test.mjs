@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { tmp } from '../bin/testkit.mjs';
 import { baseTexts, checkOverrides, OVERRIDE_DIR } from '../agent-skills/orchestration/orchestrate/scripts/check-overrides.mjs';
 
@@ -33,6 +34,38 @@ test('a stale anchor, an unknown stem, a missing when and an unquoted change are
 test('an anchor found only in a playbook the override does not extend is stale', () => {
   const root = repoWith({ 'y.md': '---\nextends: loop\nwhen: x\n---\n- **After** "Reproduce the failure" ok\n' });
   assert.equal(checkOverrides(root, { bases }).length, 1);
+});
+
+test('a BOM and CRLF line ends read like plain LF', () => {
+  const root = repoWith({ 'w.md': '﻿---\r\nextends: loop\r\nwhen: x\r\n---\r\n- **After** "Run the tests." more\r\n' });
+  assert.deepEqual(checkOverrides(root, { bases }), []);
+});
+
+test('a missing extends, a blank anchor and fenced examples', () => {
+  const root = repoWith({ 'v.md': '---\nwhen: x\n---\n- **After** " " x\n```\n- **After** "Not anywhere." example\n```\n' });
+  const p = checkOverrides(root, { bases });
+  assert.equal(p.length, 2, p.join('\n'));
+  assert.match(p[0], /needs an "extends:" line/);
+  assert.match(p[1], /no straight-quoted text/);
+});
+
+test('a directory named like an override is skipped', () => {
+  const root = repoWith({});
+  mkdirSync(join(root, OVERRIDE_DIR, 'dir.md'));
+  assert.deepEqual(checkOverrides(root, { bases }), []);
+});
+
+test('the CLI exits 1 on a missing root and on a stale anchor, 0 when clean', () => {
+  const cli = join(SKILL, 'scripts', 'check-overrides.mjs');
+  const env = { ...process.env, HOME: tmp('orch-home-') };
+  const runCli = root => spawnSync('node', [cli, root], { env, encoding: 'utf8' });
+  assert.equal(runCli('/nonexistent-orch-root').status, 1);
+  const stale = repoWith({ 's.md': '---\nextends: loop\nwhen: x\n---\n- **After** "This line is nowhere in the loop." x\n' });
+  const r = runCli(stale);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /is not in any text it extends/);
+  const ok = repoWith({ 'o.md': '---\nextends: loop\nwhen: x\n---\n- **After** "Ask user before push/PR." x\n' });
+  assert.deepEqual([runCli(ok).status, runCli(ok).stdout.trim()], [0, 'overrides ok']);
 });
 
 test('no override folder means no problems', () => {
