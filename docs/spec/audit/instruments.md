@@ -19,6 +19,11 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
   - `session-cost-usd-per-week` (`bin/feature/audit/measure/session-cost-usd-per-week.mjs`): sum of `cost`, router DB for Claude Code, `session_v2.cost` for opencode; null when any row has no cost.
   - `session-cache-hit-share` (`bin/feature/audit/measure/session-cache-hit-share.mjs`): `cacheRead` over `in + cacheRead + cacheWrite`.
   - `sessions-per-week` (`bin/feature/audit/measure/sessions-per-week.mjs`): distinct sessions, an opencode child session counted as its parent.
+- Curate rows: kind `curate-end` (one per `runs.jsonl` line, raw, key `<run>|<endedAt>`) and `curate-run` v3 (adds `source`, `declinedByKind`, `vetoedByKind`, `skippedByKind`; v1 and v2 rows stay as written, so a measure reports those fields `missing` for them). `curate-run` has several rows per run (`<run>|<state>`); a measure that sums per run reads the newest row per run.
+  - `curate-failed-run-share` (`bin/feature/audit/measure/curate-failed-run-share.mjs`): failed over ended, by `class` and `step`, last 30 runs of `curate-end`.
+  - `curate-dropped-items-per-run` (`bin/feature/audit/measure/curate-dropped-items-per-run.mjs`): mean `findings.bySeverity.dropped` of the newest `curate-run` row of those 30 runs.
+  - `curate-omissions-per-run` (`bin/feature/audit/measure/curate-omissions-per-run.mjs`): mean `findings.byClass.omission`, same runs.
+  - `curate-accept-share` (`bin/feature/audit/measure/curate-accept-share.mjs`): per layer, applied over applied + declined + vetoed + skipped, summed over the newest row per run.
 ### Shared populations
 
 - **Merged PRs:** `gh pr list --state merged --limit 1000 --json number,title,createdAt,mergedAt,headRefName,headRefOid,body,files,commits` (fields opened on PR 463; 418 merged PRs on 2026-11-15).

@@ -29,3 +29,13 @@ export function perPlatformSessions(rows, pick, unit) {
     return { suffix: pf, value: mine.length ? pick(mine, sessions) : null, n: sessions.size, unit, missing: ['pi', ...gap] };
   });
 }
+
+// Mean of `pick(findings)` per run over the runs of `curate-end` (already cut to its last runs); a run without a `curate-run` row or without findings is not counted and `missing` names findings.jsonl.
+export function perRunFindings(rows, pick) {
+  const latest = new Map(latestPer(rows['curate-run'], 'run').map(r => [r.run, r]));
+  const runs = [...new Set(rows['curate-end'].map(e => e.run))];
+  if (!runs.length) return [];
+  const have = runs.map(run => latest.get(run)?.findings).filter(Boolean);
+  if (!have.length) return [];
+  return [{ value: have.reduce((a, f) => a + pick(f), 0) / have.length, n: have.length, missing: have.length < runs.length ? ['findings.jsonl'] : [] }];
+}

@@ -25,13 +25,17 @@ const stamp = (r, by) => (by === 'at' ? Date.parse(r.at) : typeof r[by] === 'num
 export function cut(window, rowsByKind, now) {
   if (window === 'week') return groupBy(rowsByKind, r => r.week ?? null);
   if (window === 'month') return groupBy(rowsByKind, r => (r.week ? weekMonth(r.week) : null));
+  if (window === 'all') return [{ period: 'all', rowsByKind }];
   if (window.last) {
-    const { last, group, by } = window;
-    return [{ period: `last-${last}`, rowsByKind: mapKinds(rowsByKind, rows => {
+    const { last, group, by, of } = window;
+    const newestN = rows => {
       const newest = new Map();
       for (const r of rows) if (!newest.has(r[group]) || stamp(r, by) >= stamp(newest.get(r[group]), by)) newest.set(r[group], r);
       return [...newest.values()].sort((a, b) => stamp(a, by) - stamp(b, by)).slice(-last);
-    }) }];
+    };
+    if (!of) return [{ period: `last-${last}`, rowsByKind: mapKinds(rowsByKind, newestN) }];
+    const kept = new Set(newestN(rowsByKind[of] ?? []).map(r => r[group]));
+    return [{ period: `last-${last}`, rowsByKind: mapKinds(rowsByKind, rows => rows.filter(r => kept.has(r[group]))) }];
   }
   if (window.days) {
     const [from, to] = window.days, by = window.by ?? 'at';
