@@ -25,6 +25,12 @@ test('offline skips measures requiring merged PRs', async () => {
   assert.deepEqual(result.skippedMeasures, ['example']);
 });
 
+test('loader failure is reported for its measure without stopping other measures', async () => {
+  const unit = id => ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: () => [] } }) });
+  const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders: { prs: () => { throw new Error('merged PRs unavailable'); } } });
+  assert.deepEqual(result.results.map(r => [r.id, r.error]), [['a', 'merged PRs unavailable'], ['b', 'merged PRs unavailable']]);
+});
+
 test('repo loader reads the committed orchestrate tree', () => {
   assert.match(FOREVER.repo({}).orchestrateTree, /orchestrate\//);
 });

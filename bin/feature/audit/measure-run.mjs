@@ -70,7 +70,10 @@ export async function runMeasures({ bank, now = Date.now(), ids = null, offline 
     skippedRows.push(...skipped);
     const forever = {};
     let failure = null;
-    for (const n of need) { if (!loaders[n]) failure = `no forever loader ${n}`; else forever[n] = loaders[n]({ bank, now }); }
+    for (const n of need) {
+      if (!loaders[n]) { failure = `no forever loader ${n}`; break; }
+      try { forever[n] = loaders[n]({ bank, now }); } catch (e) { failure = e.message; break; }
+    }
     results.push(...(failure ? [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: failure }] : runMeasure(m, byKind, { now, forever })));
   }
   return { results, skippedRows: [...new Set(skippedRows)], skippedMeasures };
