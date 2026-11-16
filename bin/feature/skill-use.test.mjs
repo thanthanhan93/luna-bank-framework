@@ -49,6 +49,15 @@ test('skill-use: a project skill counts only sessions in its project; the same n
   assert.deepEqual(row(use, 'global', 'wt'), [0, 2, 2]);
 });
 
+test('skill-use: a session that started before the skill was created does not count, even in the same week', () => {
+  const bank = mkbank(), cfgDir = tmp(), created = PAST.slice(0, 10), before = new Date(Date.parse(PAST) - DAY).toISOString();
+  put(bank, 'skills/global/wt/SKILL.md', skill('wt', "match-command: 'git worktree add'\n", created));
+  session(cfgDir, 'late0001', [bash('git worktree add a')].map(dated));
+  put(cfgDir, 'projects/-p/early002.jsonl', [JSON.stringify({ type: 'user', sessionId: 'early002', cwd: REPO, timestamp: before, message: { role: 'user', content: 'go' } }), bash('git worktree add b').replace('2026-02-01T00:00:01Z', before)].join('\n') + '\n');
+  const use = snapshot(bank, cfgDir);
+  assert.deepEqual(row(use, 'global', 'wt'), [0, 1, 1], 'only the session started on or after the created date counts');
+});
+
 test('check: an invalid match-command regex is a skill lint error', () => {
   const bank = mkbank();
   put(bank, 'skills/global/bad/SKILL.md', skill('bad', "match-command: '(['\n"));

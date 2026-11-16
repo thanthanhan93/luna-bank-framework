@@ -10,7 +10,7 @@ import { list, toolCalls } from '../source/claude.mjs';
 import { isoWeek } from '../entity/audit-history.mjs';
 
 // Names of the skills a tool call loads: a Skill call (plugin prefix dropped), a Read of a SKILL.md, or a Bash command naming `<skill>/SKILL.md` (cat, sed).
-export const loadedSkills = c => {
+const loadedSkills = c => {
   if (c.name === 'Skill') return [String(c.input.skill ?? c.input.name ?? '').replace(/^.*:/, '')];
   if (c.name === 'Read' && typeof c.input.file_path === 'string' && basename(c.input.file_path) === 'SKILL.md') return [basename(dirname(c.input.file_path))];
   if (c.name === 'Bash' && typeof c.input.command === 'string') return [...commandText(c.input.command).matchAll(/([\w.-]+)\/SKILL\.md\b/g)].map(m => m[1]);
@@ -19,7 +19,7 @@ export const loadedSkills = c => {
 
 // One session against the watched skills: per skill installed in the session's project (scope `global` or that project) whose created date is
 // on or before the session start and whose match-command a Bash call runs, the first match as { key, skill, scope, loaded, line, at }.
-export function sessionHits(calls, watched, proj) {
+function sessionHits(calls, watched, proj) {
   const start = calls.find(c => c.ts)?.ts.slice(0, 10) ?? '';
   const live = watched.filter(w => (w.scope === 'global' || w.scope === proj) && (!w.created || (start && start >= w.created)));
   const loaded = new Set(), hits = new Map();
@@ -31,7 +31,7 @@ export function sessionHits(calls, watched, proj) {
   return [...hits.values()];
 }
 
-export const watchedSkills = (bank = BANK) => learnedSkills(bank).flatMap(({ scope, name, fm }) => {
+const watchedSkills = (bank = BANK) => learnedSkills(bank).flatMap(({ scope, name, fm }) => {
   let re; try { re = matchCommand(fm); } catch { return []; } // a bad regex is a `bank check` error, not a reason to stop the scan
   return re ? [{ key: `${scope}/${name}`, scope, name, re, created: typeof fm.created === 'string' ? fm.created : '' }] : [];
 });
