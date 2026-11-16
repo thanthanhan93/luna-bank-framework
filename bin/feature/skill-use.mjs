@@ -18,10 +18,10 @@ const loadedSkills = c => {
 };
 
 // One session against the watched skills: per skill installed in the session's project (scope `global` or that project) whose created date is
-// on or before the session start and whose match-command a Bash call runs, the first match as { key, skill, scope, loaded, line, at }.
-function sessionHits(calls, watched, proj) {
-  const start = calls.find(c => c.ts)?.ts.slice(0, 10) ?? '';
-  const live = watched.filter(w => (w.scope === 'global' || w.scope === proj) && (!w.created || (start && start >= w.created)));
+// on or before the session start and whose match-command a main-session Bash call runs, the first match as { key, skill, scope, loaded, line, at }.
+function sessionHits({ proj, start, calls }, watched) {
+  const day = start.slice(0, 10);
+  const live = watched.filter(w => (w.scope === 'global' || w.scope === proj) && (!w.created || day >= w.created));
   const loaded = new Set(), hits = new Map();
   for (const c of calls) {
     for (const n of loadedSkills(c)) loaded.add(n);
@@ -40,13 +40,22 @@ const watchedSkills = (bank = BANK) => learnedSkills(bank).flatMap(({ scope, nam
 const projects = new Map();
 const projectOf = cwd => { if (!projects.has(cwd)) { const d = resolveDir(cwd); projects.set(cwd, d ? project(d) : ''); } return projects.get(cwd); };
 
-// Claude Code sessions of the window as { s, proj, calls }; test and eval sessions (temp cwd) are skipped, as the log stub skips them, unless the bank is temp too (tests).
-function* sessions(bank, sinceMs, root) {
+// The session shape weeklyUse reads, one per main session of any source: { session, proj, start, calls, subCalls }.
+// session = source session id; proj = project of its cwd ('' outside a repo); start = ISO timestamp of its first tool call;
+// calls = its own tool calls { name, input, line, ts }; subCalls = tool calls of the subagents it spawned, same shape.
+// A session with no timestamped tool call has no start and is not yielded.
+
+// Claude Code sessions of the window; test and eval sessions (temp cwd) are skipped, as the log stub skips them, unless the bank is temp too (tests).
+function* claudeSessions(bank, sinceMs, root) {
   for (const s of list(sinceMs, ...(root ? [root] : []))) {
     if (underTmp(s.cwd) && !underTmp(bank)) continue;
-    yield { s, proj: projectOf(s.cwd), calls: toolCalls(s.transcript_path) };
+    const calls = toolCalls(s.transcript_path), start = calls.find(c => c.ts)?.ts;
+    if (start) yield { session: s.session_id, proj: projectOf(s.cwd), start, calls, subCalls: [] };
   }
 }
+
+// Sessions of every source, in the shape above.
+const sessions = (bank, sinceMs, root) => claudeSessions(bank, sinceMs, root);
 
 // Audit history rows of kind `skill-use` (bin/entity/audit-history.mjs): one per learned skill and ended ISO week whose start lies inside the window, zeros included,
 // so an unused skill shows; no row before the skill's `created` week. Week = the session's start; loads = sessions in the skill's scope that loaded it; sessions = sessions that ran its match-command, misses = of those, ran it before loading; both null without match-command.
@@ -64,14 +73,12 @@ export function weeklyUse({ bank = BANK, days = cfg('windows.skill_use_days'), r
   const since = new Map(skills.map(sk => [`${sk.scope}/${sk.name}`, typeof sk.fm.created === 'string' && Number.isFinite(Date.parse(sk.fm.created)) ? isoWeek(new Date(sk.fm.created)) : '']));
   const live = (week, sk) => week >= (since.get(`${sk.scope}/${sk.name}`) ?? ''); // no row for a week before the skill existed
   for (const w of weeks) for (const sk of skills) if (live(w, sk)) cell(w, sk);
-  for (const { proj, calls } of sessions(bank, now - days * DAY_MS, root)) {
-    const ts = calls.find(c => c.ts)?.ts;
-    if (!ts) continue;
-    const week = isoWeek(new Date(ts));
+  for (const ses of sessions(bank, now - days * DAY_MS, root)) {
+    const week = isoWeek(new Date(ses.start));
     if (!weeks.has(week)) continue;
-    const loaded = new Set(calls.flatMap(loadedSkills));
-    for (const sk of skills) if ((sk.scope === 'global' || sk.scope === proj) && live(week, sk) && loaded.has(sk.name)) cell(week, sk).loads++;
-    for (const h of sessionHits(calls, watched, proj)) { const c = cell(week, { scope: h.scope, name: h.skill }); c.sessions++; if (!h.loaded) c.misses++; }
+    const loaded = new Set(ses.calls.flatMap(loadedSkills));
+    for (const sk of skills) if ((sk.scope === 'global' || sk.scope === ses.proj) && live(week, sk) && loaded.has(sk.name)) cell(week, sk).loads++;
+    for (const h of sessionHits(ses, watched)) { const c = cell(week, { scope: h.scope, name: h.skill }); c.sessions++; if (!h.loaded) c.misses++; }
   }
   return [...cells.values()];
 }
