@@ -69,7 +69,7 @@ export function scan({ bank = BANK, days = cfg('windows.skill_miss_days'), root 
 }
 
 // Audit history rows of kind `skill-use` (bin/entity/audit-history.mjs): one per learned skill and ended ISO week whose start lies inside the window, zeros included,
-// so an unused skill shows. Week = the session's start; loads = sessions in the skill's scope that loaded it; sessions and misses as in `scan`, null without match-command.
+// so an unused skill shows; no row before the skill's `created` week. Week = the session's start; loads = sessions in the skill's scope that loaded it; sessions and misses as in `scan`, null without match-command.
 export function weeklyUse({ bank = BANK, days = cfg('windows.skill_miss_days'), root, now = Date.now() } = {}) {
   const skills = learnedSkills(bank), watched = watchedSkills(bank), hasTrigger = new Set(watched.map(w => w.key));
   if (!skills.length) return [];
@@ -81,14 +81,16 @@ export function weeklyUse({ bank = BANK, days = cfg('windows.skill_miss_days'), 
   };
   const weeks = new Set();
   for (let t = now - days * DAY_MS; isoWeek(new Date(t)) < current; t += DAY_MS) { const w = isoWeek(new Date(t)); if (w > first) weeks.add(w); }
-  for (const w of weeks) for (const sk of skills) cell(w, sk);
+  const since = new Map(skills.map(sk => [`${sk.scope}/${sk.name}`, typeof sk.fm.created === 'string' && Number.isFinite(Date.parse(sk.fm.created)) ? isoWeek(new Date(sk.fm.created)) : '']));
+  const live = (week, sk) => week >= (since.get(`${sk.scope}/${sk.name}`) ?? ''); // no row for a week before the skill existed
+  for (const w of weeks) for (const sk of skills) if (live(w, sk)) cell(w, sk);
   for (const { proj, calls } of sessions(bank, now - days * DAY_MS, root)) {
     const ts = calls.find(c => c.ts)?.ts;
     if (!ts) continue;
     const week = isoWeek(new Date(ts));
     if (!weeks.has(week)) continue;
     const loaded = new Set(calls.flatMap(loadedSkills));
-    for (const sk of skills) if ((sk.scope === 'global' || sk.scope === proj) && loaded.has(sk.name)) cell(week, sk).loads++;
+    for (const sk of skills) if ((sk.scope === 'global' || sk.scope === proj) && live(week, sk) && loaded.has(sk.name)) cell(week, sk).loads++;
     for (const h of sessionHits(calls, watched, proj)) { const c = cell(week, { scope: h.scope, name: h.skill }); c.sessions++; if (!h.loaded) c.misses++; }
   }
   return [...cells.values()];
