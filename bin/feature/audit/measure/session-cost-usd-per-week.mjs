@@ -1,3 +1,4 @@
+// Measure session-cost-usd-per-week.
 import { perPlatformSessions } from '../measure-kit.mjs';
 
 const costSum = rows => (rows.some(r => r.cost === null) ? null : rows.reduce((a, r) => a + r.cost, 0));

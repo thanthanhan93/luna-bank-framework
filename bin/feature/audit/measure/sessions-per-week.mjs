@@ -1,3 +1,4 @@
+// Measure sessions-per-week.
 import { perPlatformSessions } from '../measure-kit.mjs';
 
 const tok = { in: 10, out: 1, cacheRead: 80, cacheWrite: 10 };

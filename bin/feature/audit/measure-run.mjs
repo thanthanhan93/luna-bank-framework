@@ -1,3 +1,4 @@
+// Measure engine: loads history rows, cuts windows, runs each measure's compute.
 import { KIND_TABLE, checkRow } from '../../entity/audit-kinds.mjs';
 import { schemaPaths } from '../../entity/audit-schema.mjs';
 import { readHistory } from '../../entity/audit-history.mjs';

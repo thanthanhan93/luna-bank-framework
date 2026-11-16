@@ -1,3 +1,4 @@
+// Measure session-cache-hit-share.
 import { share, perPlatformSessions } from '../measure-kit.mjs';
 
 const cacheHit = rows => {

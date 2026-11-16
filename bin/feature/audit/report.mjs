@@ -1,6 +1,5 @@
+// bank audit report: runs the measures on the collected history and prints one line per result.
 import { BANK } from '../../infra/roots.mjs';
-import { runMeasures } from './measure-run.mjs';
-import { MEASURES } from './measures.mjs';
 
 
 // The newest period of each measure id family (the id without its `.<split>` suffix) unless `all`.
@@ -14,6 +13,8 @@ export function newest(results, all) {
 export const line = r => `${r.id}  ${r.period ?? '-'}  ${r.error ? `error: ${r.error}` : `${r.value === null ? 'null' : r.value}  n=${r.n}  ${r.unit}`}${r.missing.length ? `  missing: ${r.missing.join(',')}` : ''}${r.current ? '  (current)' : ''}`;
 
 export async function report({ bank, now = Date.now(), id = null, all = false, offline = false }) {
+  // dynamic: a static import would put the measure engine on the hot path of `audit` (structure[hotpath])
+  const { runMeasures } = await import('./measure-run.mjs'), { MEASURES } = await import('./measures.mjs');
   const known = MEASURES.map(m => m.name);
   if (id && !known.includes(id)) return { error: `unknown measure id ${id} (known: ${known.join(', ')})` };
   const run = await runMeasures({ bank, now, ids: id ? [id] : null, offline });

@@ -1,3 +1,4 @@
+// Pure helpers shared by measures.
 export const share = (k, n) => (n ? k / n : null);
 
 export const median = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
