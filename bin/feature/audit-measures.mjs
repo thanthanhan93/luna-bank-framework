@@ -183,7 +183,6 @@ const MEASURES = [
   { id: 'curate-fix-prs-per-month', row: 'curate / Reliable', run: curateFixPrs },
   { id: 'pr-open-to-merge-hours-median-proxy', row: 'orchestrate / Time', run: openToMerge },
   { id: 'curate-accept-share', row: 'curate / Good drafts', run: acceptShare },
-  { id: 'knowledge-notes-invalidated-per-week', row: 'bank-memory / Knowledge growth', run: K.invalidatedPerWeek },
   { id: 'knowledge-summary-defects-share', row: 'bank-memory / Knowledge quality', run: K.summaryDefects },
   { id: 'bank-search-calls-per-session', row: 'bank-memory / Read use', run: K.searchCallsPerSession },
   { id: 'bank-search-zero-hit-share', row: 'bank-memory / Read use', run: K.searchZeroHitShare },

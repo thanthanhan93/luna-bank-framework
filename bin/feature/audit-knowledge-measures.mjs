@@ -1,11 +1,10 @@
 // Knowledge measures of the audit snapshot (docs/proposals/2026-11-16-audit-snapshot-topic-measures.md, Topic 2): note growth and summary defects from the bank,
 // `bank search` and note Reads from Claude Code transcripts and the opencode DB. Used by: bin/feature/audit-measures.mjs.
 // Window: the last `audit.snapshot_days` days for the weekly measures, `windows.unread_days` for unread notes; an event belongs to its session's start.
-import { readdirSync, readFileSync, statSync, existsSync, realpathSync } from 'node:fs';
+import { readdirSync, readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute } from 'node:path';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { load, underTmp } from '../infra/fs.mjs';
-import { today } from '../infra/time.mjs';
 import { knowledgeFiles, notesRoot, isInvalid } from '../entity/note.mjs';
 import { commandText } from '../entity/skill.mjs';
 import { list } from '../source/claude.mjs';
@@ -15,7 +14,6 @@ const SUMMARY_MAX = 80;
 const SEARCH_RE = /(\bbank\.mjs|(?:^|[;&|(]\s*)bank)\s+search\b/;
 const NO_HITS = '# no matches';
 const share = (k, n) => (n ? k / n : null);
-const datePart = v => (typeof v === 'string' ? v.slice(0, 10) : '');
 
 // Live and all notes of the bank as { rel, scope, fm }.
 function notes(bank) {
@@ -33,10 +31,6 @@ function perScope(items, fn, unit) {
   return [...by].sort().map(([scope, ns]) => ({ suffix: scope, ...fn(ns), unit }));
 }
 
-const windowStart = now => today(new Date(now - cfg('audit.snapshot_days') * DAY_MS));
-const countIn = (ns, key, from) => ns.filter(n => datePart(n.fm[key]) >= from && datePart(n.fm[key]) !== '').length;
-
-export const invalidatedPerWeek = ({ bank, now }) => { const from = windowStart(now); return perScope(notes(bank), ns => ({ value: countIn(ns, 'invalid_at', from), n: ns.length }), 'notes'); };
 export const summaryDefects = ({ bank }) => perScope(notes(bank).filter(n => !isInvalid(n.fm)), ns => ({ value: share(ns.filter(n => typeof n.fm.summary !== 'string' || !n.fm.summary.trim() || n.fm.summary.length > SUMMARY_MAX).length, ns.length), n: ns.length }), 'share');
 
 // ---- transcript scan: { platform, sessions: [{ start, searches: [{ zero }], reads: [path] }], oldest } ----
