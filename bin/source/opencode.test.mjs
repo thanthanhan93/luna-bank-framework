@@ -340,3 +340,11 @@ test('log-sweep CLI: an opencode stub closed at its last record is not rewritten
     assert.equal(statSync(f).mtimeMs, old + 1000, 'second sweep leaves the closed stub alone');
   });
 });
+
+test('opencode toolSessions(): missing store or v2 tables -> []; a store that cannot be read throws', async () => {
+  const { toolSessions } = await import('./opencode.mjs');
+  assert.deepEqual(toolSessions(0, join(tmp(), 'missing.db')), []);
+  assert.deepEqual(toolSessions(0, await ocStore({ session: [] })), []);
+  const bad = join(tmp(), 'bad.db'); writeFileSync(bad, 'not a sqlite file');
+  assert.throws(() => toolSessions(0, bad));
+});

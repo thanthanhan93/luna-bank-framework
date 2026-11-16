@@ -134,21 +134,13 @@ function streamLines(cmd, args, onLine) {
   });
 }
 
-// Run ripgrep + git log for identifiers on the target repo.
-// count is decided per term: the hit count of the most distinctive keyword
-// (the one with the fewest matches), not summed across keywords.
-// hits: the 5 lines or commit subjects holding the most distinct keywords; ties keep rg order, files before commits.
-async function runRipgrep(repoPath, keywords) {
-  // Check if rg is available
-  const check = spawnSync('rg', ['--version'], { encoding: 'utf8' });
-  if (check.error || check.status !== 0) {
-    return { ok: false, hits: [], count: 0 };
-  }
+const rgFailed = r => r.failed || r.status > 1;
 
-  // the best HITS candidates seen so far, in arrival order; a newcomer enters only by beating the weakest,
-  // and the latest of equally weak ones leaves, so ties keep arrival order as a full sort would
+// Keeps the best HITS candidates seen so far, in arrival order; a newcomer enters only by beating the weakest,
+// and the latest of equally weak ones leaves, so ties keep arrival order as a full sort would.
+function makeTop(keywords) {
   const top = [];
-  const addCandidate = (file, line, text) => {
+  const add = (file, line, text) => {
     const key = `${file}:${line}`;
     if (top.some(c => c.key === key)) return;
     const score = keywords.filter(k => text.includes(k)).length;
@@ -160,13 +152,14 @@ async function runRipgrep(repoPath, keywords) {
     }
     top.push({ key, file, line, text, score });
   };
+  const hits = () => top.sort((a, b) => b.score - a.score).map(({ file, line, text }) => ({ file, line, text }));
+  return { add, hits };
+}
 
-  let minCount = Infinity;
-  // rg exits 0 on a match, 1 on none; a spawn error, timeout or exit 2 is a failed call
-  const rgFailed = r => r.failed || r.status > 1;
-  let failed = false;
-
-  const addRgLine = line => {
+// One rg pass over repoPath for kws, feeding each matching line to top; long lines are cut to a preview so a minified file stays small.
+// rg exits 0 on a match, 1 on none; a spawn error, timeout or exit 2 is a failed call.
+function rgSearch(repoPath, extra, kws, top) {
+  const onLine = line => {
     // Output format: <file>:<line>:<text>
     const match = line.match(/^([^:]+):(\d+):(.*)$/);
     if (!match) return;
@@ -174,49 +167,72 @@ async function runRipgrep(repoPath, keywords) {
     if (f.startsWith(repoPath)) {
       f = f.slice(repoPath.length).replace(/^[/\\]+/, '');
     }
-    addCandidate(f, Number(match[2]), match[3].trim());
+    top.add(f, Number(match[2]), match[3].trim());
   };
-  const rgLines = (extra, kws) => streamLines('rg', ['--fixed-strings', '--line-number', ...extra, '--max-columns', '300', '--max-columns-preview', ...kws.flatMap(k => ['-e', k]), '--', repoPath], addRgLine);
+  return streamLines('rg', ['--fixed-strings', '--line-number', ...extra, '--max-columns', '300', '--max-columns-preview', ...kws.flatMap(k => ['-e', k]), '--', repoPath], onLine);
+}
 
-  // one pass over the first 50 lines per file holding any keyword; long lines are cut to a preview so a minified file stays small
-  if (rgFailed(await rgLines(['--max-count', '50'], keywords))) failed = true;
-
+// Total match count per keyword; minCount is the fewest among keywords that appear.
+// A 0-match keyword is absent from the repo and does not decide the count.
+async function countKeywords(repoPath, keywords) {
   const counts = new Map();
+  let minCount = Infinity;
+  let failed = false;
   for (const kw of keywords) {
-    // Total match count for this keyword:
-    // rg --fixed-strings --count-matches <kw> <repoPath>
     let kwCount = 0;
     const countRes = await streamLines('rg', ['--fixed-strings', '--count-matches', '--', kw, repoPath], cl => {
       const num = Number(cl.split(':').pop());
       if (!isNaN(num)) kwCount += num;
     });
     if (rgFailed(countRes)) failed = true;
-    // Most distinctive term: fewest matches among terms that actually appear.
-    // A 0-match keyword is absent from the repo and does not decide the count.
     if (kwCount > 0 && kwCount < minCount) minCount = kwCount;
     counts.set(kw, kwCount);
   }
+  return { counts, minCount, failed };
+}
 
-  // the per-file cap can hide the fact line below 50 lines of a common keyword: the rarest keywords are grepped uncapped too,
-  // only when they are not generic, so this pass prints fewer than GENERIC_COUNT lines
-  if (minCount < GENERIC_COUNT) {
-    if (rgFailed(await rgLines([], keywords.filter(k => counts.get(k) === minCount)))) failed = true;
-  }
-
+// git log --grep hits: matching commits as hits, shape {file: <sha>, line: 0, text: <subject>}. Returns true when a call failed.
+async function gitLogHits(repoPath, keywords, top) {
   const inGit = !!gitRoot(repoPath);
-  // git log --grep hits: matching commits as hits, shape {file: <sha>, line: 0, text: <subject>}
+  let failed = false;
   for (const kw of keywords) {
     const res = await streamLines('git', ['-C', repoPath, 'log', '--fixed-strings', `--grep=${kw}`, '--format=%H%x1f%s'], line => {
       const sep = line.indexOf('\x1f');
-      if (sep >= 0) addCandidate(line.slice(0, sep), 0, line.slice(sep + 1).trim());
+      if (sep >= 0) top.add(line.slice(0, sep), 0, line.slice(sep + 1).trim());
     });
     // a non-git repo path makes git log exit 128 every time: only a timeout or a failure inside a git repo counts
     if (res.failed || (res.status !== 0 && inGit)) failed = true;
   }
+  return failed;
+}
+
+// Run ripgrep + git log for identifiers on the target repo.
+// count is decided per term: the hit count of the most distinctive keyword
+// (the one with the fewest matches), not summed across keywords.
+// hits: the 5 lines or commit subjects holding the most distinct keywords; ties keep rg order, files before commits.
+async function runRipgrep(repoPath, keywords) {
+  const check = spawnSync('rg', ['--version'], { encoding: 'utf8' });
+  if (check.error || check.status !== 0) {
+    return { ok: false, hits: [], count: 0 };
+  }
+
+  const top = makeTop(keywords);
+  // one pass over the first 50 lines per file holding any keyword
+  let failed = rgFailed(await rgSearch(repoPath, ['--max-count', '50'], keywords, top));
+
+  const { counts, minCount, failed: countFailed } = await countKeywords(repoPath, keywords);
+  if (countFailed) failed = true;
+
+  // the per-file cap can hide the fact line below 50 lines of a common keyword: the rarest keywords are grepped uncapped too,
+  // only when they are not generic, so this pass prints fewer than GENERIC_COUNT lines
+  if (minCount < GENERIC_COUNT) {
+    if (rgFailed(await rgSearch(repoPath, [], keywords.filter(k => counts.get(k) === minCount), top))) failed = true;
+  }
+
+  if (await gitLogHits(repoPath, keywords, top)) failed = true;
 
   if (failed) return { ok: false, hits: [], count: 0 };
-  const hits = top.sort((a, b) => b.score - a.score).map(({ file, line, text }) => ({ file, line, text }));
-  return { ok: true, hits, count: Number.isFinite(minCount) ? minCount : 0 };
+  return { ok: true, hits: top.hits(), count: Number.isFinite(minCount) ? minCount : 0 };
 }
 
 // Main repoGrep function
