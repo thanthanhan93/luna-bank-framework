@@ -21,7 +21,7 @@ process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
 const mkBank = () => { const b = tmp(); mkdirSync(join(b, 'work', 'p'), { recursive: true }); return b; };
 const put = (b, rel, s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s)); };
 const RUN = '20261020-101010-p';
-const runDir = (b, run = RUN) => join('.cache', 'curate', run);
+const runDir = (run = RUN) => join('.cache', 'curate', run);
 const snap = (b, ...a) => runT(b, 'audit', 'snapshot', ...a);
 const rows = (b, kind) => readHistory(b).filter(r => r.kind === kind);
 
@@ -33,9 +33,9 @@ test('isoWeek: ISO 8601 weeks across a year boundary', () => {
 
 test('audit snapshot: a run dir with only apply.json, drafts.json and committed.txt still yields a row; a rerun adds nothing', () => {
   const b = mkBank();
-  put(b, join(runDir(b), 'drafts.json'), [{ target: 'rules/global/a.md' }, { target: 'skills/global/s/SKILL.md' }]);
-  put(b, join(runDir(b), 'apply.json'), { applied: [{ target: 'rules/global/a.md', kind: 'rule' }, { target: 'p/n.md', kind: 'note' }], declined: [{ target: 'skills/global/s/SKILL.md' }], vetoed: [] });
-  put(b, join(runDir(b), 'committed.txt'), 'abc\n');
+  put(b, join(runDir(), 'drafts.json'), [{ target: 'rules/global/a.md' }, { target: 'skills/global/s/SKILL.md' }]);
+  put(b, join(runDir(), 'apply.json'), { applied: [{ target: 'rules/global/a.md', kind: 'rule' }, { target: 'p/n.md', kind: 'note' }], declined: [{ target: 'skills/global/s/SKILL.md' }], vetoed: [] });
+  put(b, join(runDir(), 'committed.txt'), 'abc\n');
   const r1 = snap(b);
   assert.equal(r1.status, 0, r1.stderr);
   const [row] = rows(b, 'curate-run');
@@ -57,10 +57,10 @@ test('audit snapshot: a run dir with only apply.json, drafts.json and committed.
 
 test('audit snapshot: a run that moves ready to reviewed yields a second row; a ledger line whose dir is pruned yields a row', () => {
   const b = mkBank();
-  put(b, join(runDir(b), 'status.json'), { state: 'ready', project: 'p', counts: { drafts: 3, newNotes: 1, updates: 0 }, costUsd: 1.5, costUnknown: 0, roleCosts: { drafter: 1.5 }, at: Date.now() });
+  put(b, join(runDir(), 'status.json'), { state: 'ready', project: 'p', counts: { drafts: 3, newNotes: 1, updates: 0 }, costUsd: 1.5, costUnknown: 0, roleCosts: { drafter: 1.5 }, at: Date.now() });
   appendFileSync(join(b, '.cache', 'curate', 'runs.jsonl'), JSON.stringify({ run: '20261001-000000-p', project: 'p', state: 'failed', step: 'verify', class: 'content', costUsd: 0.5, costUnknown: 0, durationMs: 9 }) + '\n');
   assert.equal(snap(b).status, 0);
-  put(b, join(runDir(b), 'committed.txt'), 'abc\n');
+  put(b, join(runDir(), 'committed.txt'), 'abc\n');
   assert.equal(snap(b).status, 0);
   const keys = rows(b, 'curate-run').map(r => r.key);
   assert.deepEqual(keys, ['20261001-000000-p|failed', `${RUN}|ready`, `${RUN}|reviewed`]);
@@ -128,12 +128,12 @@ function measureBank() {
   g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'curate: p: 3 knowledge, 1 rules, 0 skills, 1 logs');
   const ledger = [{ run: '20261101-000000-p', state: 'failed', step: 'extract', class: 'timeout', at: now - 3 }, { run: '20261102-000000-p', state: 'failed', step: 'draft', class: 'content', at: now - 2 }, { run: '20261102-000000-p', state: 'ready', at: now - 1 }, { run: '20261103-000000-p', state: 'reviewed', at: now }];
   put(b, '.cache/curate/runs.jsonl', ledger.map(e => JSON.stringify(e)).join('\n') + '\n');
-  put(b, join(runDir(b), 'apply.json'), { applied: [{ target: 'rules/global/r.md', kind: 'rule' }], declined: [{ target: 'rules/global/d.md' }], vetoed: [{ target: 'skills/global/v/SKILL.md' }] });
-  put(b, join(runDir(b), 'drafts.json'), [{ target: 'rules/global/s.md', skip: 'covered' }, { target: 'rules/global/r.md' }]);
+  put(b, join(runDir(), 'apply.json'), { applied: [{ target: 'rules/global/r.md', kind: 'rule' }], declined: [{ target: 'rules/global/d.md' }], vetoed: [{ target: 'skills/global/v/SKILL.md' }] });
+  put(b, join(runDir(), 'drafts.json'), [{ target: 'rules/global/s.md', skip: 'covered' }, { target: 'rules/global/r.md' }]);
   const fl = (...o) => o.map(x => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...x })).join('\n') + '\n';
-  put(b, join(runDir(b, '20261101-000000-p'), 'findings.jsonl'), fl({ severity: 'dropped', class: 'item' }, { severity: 'dropped', class: 'item' }, { severity: 'error', class: 'omission' }));
-  put(b, join(runDir(b, '20261103-000000-p'), 'draft', 'drafts.json'), []); // new layout, no bad event: no findings.jsonl, counts zero
-  put(b, join(runDir(b, '20261021-000000-p'), 'apply.json'), [{ target: 'rules/global/old.md', outcome: 'written' }]);
+  put(b, join(runDir('20261101-000000-p'), 'findings.jsonl'), fl({ severity: 'dropped', class: 'item' }, { severity: 'dropped', class: 'item' }, { severity: 'error', class: 'omission' }));
+  put(b, join(runDir('20261103-000000-p'), 'draft', 'drafts.json'), []); // new layout, no bad event: no findings.jsonl, counts zero
+  put(b, join(runDir('20261021-000000-p'), 'apply.json'), [{ target: 'rules/global/old.md', outcome: 'written' }]);
   const prs = [
     { number: 1, title: 'feat(a): x', createdAt: iso(now - 20 * day - 36e5), mergedAt: iso(now - 20 * day), files: [{ path: 'bin/a.mjs' }, { path: 'docs/d.md' }] },
     { number: 2, title: 'feat(b): y', createdAt: iso(now - 21 * day - 36e5), mergedAt: iso(now - 21 * day), files: [{ path: 'bin/b.mjs' }] },
@@ -213,7 +213,7 @@ test('audit report: a log with no session line takes the platform of the stub th
 
 test('audit snapshot --due --bg: a due bank starts a detached child that writes rows', async () => {
   const b = mkBank();
-  put(b, `${runDir(b)}/apply.json`, { applied: [] });
+  put(b, `${runDir()}/apply.json`, { applied: [] });
   const r = snap(b, '--due', '--bg');
   assert.equal(r.status, 0, r.stderr);
   for (let i = 0; i < 100 && !rows(b, 'snapshot').length; i++) await new Promise(res => setTimeout(res, 100));
@@ -224,13 +224,13 @@ test('audit snapshot --due --bg: a due bank starts a detached child that writes 
 test('audit snapshot: a new-layout run reads step-folder files and counts findings by severity and class; a flat run has findings null', () => {
   const b = mkBank();
   const NEW = '20261115-101010-p';
-  put(b, join(runDir(b, NEW), 'draft', 'drafts.json'), [{ target: 'rules/global/a.md' }]);
-  put(b, join(runDir(b, NEW), 'apply', 'apply.json'), { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [], vetoed: [] });
-  put(b, join(runDir(b, NEW), 'committed.txt'), 'abc\n');
+  put(b, join(runDir(NEW), 'draft', 'drafts.json'), [{ target: 'rules/global/a.md' }]);
+  put(b, join(runDir(NEW), 'apply', 'apply.json'), { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [], vetoed: [] });
+  put(b, join(runDir(NEW), 'committed.txt'), 'abc\n');
   const line = o => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...o });
-  put(b, join(runDir(b, NEW), 'findings.jsonl'), [line({ severity: 'error', class: 'omission' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'retry' }), 'not json'].join('\n') + '\n');
-  put(b, join(runDir(b), 'drafts.json'), [{ target: 'rules/global/b.md' }]);
-  put(b, join(runDir(b), 'committed.txt'), 'abc\n');
+  put(b, join(runDir(NEW), 'findings.jsonl'), [line({ severity: 'error', class: 'omission' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'retry' }), 'not json'].join('\n') + '\n');
+  put(b, join(runDir(), 'drafts.json'), [{ target: 'rules/global/b.md' }]);
+  put(b, join(runDir(), 'committed.txt'), 'abc\n');
   const r = snap(b);
   assert.equal(r.status, 0, r.stderr);
   const byRun = Object.fromEntries(rows(b, 'curate-run').map(x => [x.run, x]));
@@ -246,8 +246,8 @@ test('audit snapshot: a new-layout run reads step-folder files and counts findin
 test('audit snapshot: a new-layout run with no findings file has zero findings, not null', () => {
   const b = mkBank();
   const NEW = '20261115-111111-p';
-  put(b, join(runDir(b, NEW), 'draft', 'drafts.json'), []);
-  put(b, join(runDir(b, NEW), 'committed.txt'), 'abc\n');
+  put(b, join(runDir(NEW), 'draft', 'drafts.json'), []);
+  put(b, join(runDir(NEW), 'committed.txt'), 'abc\n');
   assert.equal(snap(b).status, 0);
   assert.deepEqual(rows(b, 'curate-run').find(x => x.run === NEW).findings, { bySeverity: {}, byClass: {} });
 });
@@ -279,9 +279,9 @@ test('lastSnapshotAt: a bank with only the legacy file reads as no snapshot and 
 
 test('audit snapshot: curate-end rows are the raw ledger lines; curate-run v3 carries source and by-kind counts; the curate measures are not written as measure rows', () => {
   const b = mkBank();
-  put(b, join(runDir(b), 'apply.json'), { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [{ target: 'rules/global/d.md', kind: 'rule' }, { target: 'p/n.md', kind: 'note' }], vetoed: [{ target: 'skills/global/v/SKILL.md', kind: 'skill' }] });
-  put(b, join(runDir(b), 'drafts.json'), [{ target: 'rules/global/s.md', kind: 'rule', skip: 'covered' }, { target: 'skills/global/t/SKILL.md', kind: 'skill', skip: 'not-rule' }, { target: 'rules/global/a.md', kind: 'rule' }]);
-  put(b, join(runDir(b), 'committed.txt'), 'abc\n');
+  put(b, join(runDir(), 'apply.json'), { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [{ target: 'rules/global/d.md', kind: 'rule' }, { target: 'p/n.md', kind: 'note' }], vetoed: [{ target: 'skills/global/v/SKILL.md', kind: 'skill' }] });
+  put(b, join(runDir(), 'drafts.json'), [{ target: 'rules/global/s.md', kind: 'rule', skip: 'covered' }, { target: 'skills/global/t/SKILL.md', kind: 'skill', skip: 'not-rule' }, { target: 'rules/global/a.md', kind: 'rule' }]);
+  put(b, join(runDir(), 'committed.txt'), 'abc\n');
   const ends = [{ run: RUN, project: 'p', state: 'failed', step: 'extract', class: 'timeout', costUsd: 0, at: 1794514852648 }, { run: RUN, state: 'ready', at: 1794514952648 }];
   put(b, '.cache/curate/runs.jsonl', ends.map(e => JSON.stringify(e)).join('\n') + '\n');
   assert.equal(snap(b).status, 0);
@@ -297,4 +297,32 @@ test('audit snapshot: curate-end rows are the raw ledger lines; curate-run v3 ca
   const before = readFileSync(join(b, HISTORY_REL), 'utf8');
   assert.equal(snap(b).status, 0);
   assert.equal(readFileSync(join(b, HISTORY_REL), 'utf8'), before, 'rerun appends nothing');
+});
+
+test('audit snapshot: snapshot removes legacy measure rows once, second run does nothing (idempotent)', () => {
+  const b = mkBank();
+  const legacyRow = '{"v":1,"kind":"measure","key":"2026-W40|knowledge-notes-unread-90d.claude-code","week":"2026-W40","id":"knowledge-notes-unread-90d.claude-code","value":3,"n":10,"unit":"notes","missing":[]}';
+  const snapRow = '{"v":1,"kind":"snapshot","key":"2026-W40","week":"2026-W40","at":"2026-10-05T00:00:00.000Z"}';
+  put(b, HISTORY_REL, `${legacyRow}\n${snapRow}\n`);
+  const r1 = snap(b);
+  assert.equal(r1.status, 0, r1.stderr);
+  const raw1 = readFileSync(join(b, HISTORY_REL), 'utf8');
+  assert.ok(!raw1.includes('"measure"'), 'measure rows removed');
+  assert.ok(raw1.includes('"snapshot"'), 'snapshot row preserved');
+  const r2 = snap(b);
+  assert.equal(r2.status, 0, r2.stderr);
+  const raw2 = readFileSync(join(b, HISTORY_REL), 'utf8');
+  assert.equal(raw2, raw1, 'second snapshot run does nothing');
+});
+
+test('audit history: readHistory skips unknown kinds and torn lines', () => {
+  const b = mkBank();
+  const valid = '{"v":1,"kind":"snapshot","key":"2026-W01","week":"2026-W01","at":"2026-01-01T00:00:00.000Z"}';
+  const unknownKind = '{"v":1,"kind":"unknown-future-kind","key":"2026-W01|foo","week":"2026-W01","data":123}';
+  const legacyMeasure = '{"v":1,"kind":"measure","key":"2026-W01|bar","week":"2026-W01","id":"bar","value":1,"n":1,"unit":"count","missing":[]}';
+  const torn = '{"v":1,"kind":"snap';
+  put(b, HISTORY_REL, `${valid}\n${unknownKind}\n${legacyMeasure}\n${torn}\n`);
+  const list = readHistory(b);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].key, '2026-W01');
 });

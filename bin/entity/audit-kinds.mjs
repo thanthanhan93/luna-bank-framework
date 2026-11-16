@@ -66,10 +66,6 @@ export const KIND_TABLE = Object.freeze({
     name: 'bank-use', v: 1, key: r => `${r.platform}|${r.session}`,
     fields: { 1: { platform: 'string', session: 'string', project: 'string', searches: { calls: 'number', known: 'number', zero: 'number' }, reads: 'array' } },
   },
-  measure: {
-    name: 'measure', v: 1, key: r => (r.error ? `${r.week}|${r.id}|error` : `${r.week}|${r.id}`),
-    fields: { 1: { id: 'string', '?row': 'string|null', value: 'number|null', n: 'number', unit: 'string', '?covers': 'string', missing: 'array', '?error': 'string' } },
-  },
   snapshot: {
     name: 'snapshot', v: 1, key: r => (r.partial ? `${r.week}|partial` : r.week),
     fields: { 1: { '?partial': 'boolean' } },

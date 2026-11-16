@@ -1,5 +1,5 @@
 // Reads Claude Code transcripts and the opencode DB for `bank search` calls and note Reads, one record per session { id, cwd, start, searches: [{ zero }], reads: [path] }.
-// Used by: bin/feature/audit/collect/bank-use.mjs, bin/feature/audit-knowledge-measures.mjs (unread notes).
+// Used by: bin/feature/audit/collect/bank-use.mjs.
 import { readdirSync, readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute, basename } from 'node:path';
 import { underTmp } from '../infra/fs.mjs';
