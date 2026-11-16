@@ -241,6 +241,20 @@ test('audit snapshot: corrects-lines and recorded-mistakes split by the log sess
   for (const id of ['corrects-lines-per-month', 'recorded-mistakes']) for (const pf of [undefined, 'claude-code', 'opencode', 'unknown']) assert.ok(!at(id, pf).missing.includes('platform-split') && at(id, pf).missing.includes('pi'));
 });
 
+test('audit snapshot: a log with no session line takes the platform of the stub that lists it under bank writes', () => {
+  const b = mkbank(), mo = today().slice(0, 7), bad = 'Failures:\n- broke\nOpen:\n- CORRECTS knowledge/p/a.md: wrong\n';
+  const stub = (n, session, logs) => put(b, `work/p/log/${today()}-${n}-stub-${n}.md`, `session: ${session}\nbank writes:\n${logs.map(l => `- work/p/log/${l}`).join('\n')}\nfiles modified:\n`);
+  const log = (n, body, session) => put(b, `work/p/log/${today()}-${n}-x.md`, (session ? `session: ${session}\n` : '') + body);
+  log('1100', bad); log('1101', bad); log('1102', bad); log('1103', bad); log('1104', bad, 'ses_own');
+  stub('1100', 'ses_abc', [`${today()}-1100-x.md`]);
+  stub('1101', '0a1b2c3d-1111-2222-3333-444455556666', [`${today()}-1101-x.md`, `archive/${today()}-1103-x.md`]);
+  stub('1102', 'ses_def', [`${today()}-1101-x.md`]);
+  stub('1103', 'not-an-id', [`${today()}-1102-x.md`]);
+  assert.equal(snap(b).status, 0);
+  const n = pf => measure(b, `corrects-lines-per-month.${mo}.${pf}`)?.n ?? 0;
+  assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(n), [1, 2, 2], '1103 claude-code via an archive path, 1100 opencode via stub, 1104 own line; 1101 listed by stubs of two platforms and 1102 by a stub with an unknown id stay unknown');
+});
+
 test('audit snapshot --due --bg: a due bank starts a detached child that writes rows', async () => {
   const b = mkBank();
   put(b, `${runDir(b)}/apply.json`, { applied: [] });

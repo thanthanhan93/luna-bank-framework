@@ -40,6 +40,9 @@ export function stubSection(content, name) {
   return out;
 }
 
+// Log files a stub lists under `bank writes:`, as file names (the log of a project, live or archived).
+export const stubLogWrites = content => stubSection(content, 'bank writes').map(l => l.slice(2).trim().match(/work\/[^/]+\/log\/(?:archive\/)?([^/]+\.md)$/)?.[1]).filter(Boolean);
+
 // Readers: mirror what renderFiles, backlogLine and stubText write; this module is their only parser.
 const OMITTED_RE = /^- \(\+(\d+) omitted\)$/;
 // `files modified:` / `files read:` sections -> { modified: [{ path, t, L, sub }], read: [path], omitted } (omitted = sum of the `(+k omitted)` lines of both sections, not entries).
