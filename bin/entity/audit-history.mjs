@@ -33,9 +33,19 @@ export function readHistory(bank, { check = false } = {}) {
   return out;
 }
 
+// Newest complete snapshot time. Runs on the SessionStart path, so it scans raw lines and parses only those naming kind snapshot, never the whole history.
+const SNAPSHOT_LINE = /"kind"\s*:\s*"snapshot"/;
 export function lastSnapshotAt(bank) {
+  let raw = '';
+  try { raw = readFileSync(historyPath(bank), 'utf8'); } catch { return null; }
   let best = null;
-  for (const r of readHistory(bank)) if (r.kind === 'snapshot' && !r.partial) { const t = Date.parse(r.at); if (Number.isFinite(t) && (best === null || t > best)) best = t; }
+  for (const l of raw.split('\n')) {
+    if (!SNAPSHOT_LINE.test(l)) continue;
+    try {
+      const r = JSON.parse(l);
+      if (r && r.kind === 'snapshot' && !r.partial) { const t = Date.parse(r.at); if (Number.isFinite(t) && (best === null || t > best)) best = t; }
+    } catch {}
+  }
   return best;
 }
 
