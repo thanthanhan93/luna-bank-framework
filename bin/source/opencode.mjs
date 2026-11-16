@@ -1,5 +1,5 @@
 // opencode session source for the log stub and skill-use: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/feature/log-stub.mjs, bin/feature/log-sweep.mjs, bin/feature/skill-use.mjs
-import { readFileSync, rmSync, openSync, closeSync } from 'node:fs';
+import { readFileSync, rmSync, openSync, closeSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir, homedir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -80,12 +80,13 @@ const V2_TOOLS = {
 // Top-level opencode v2 sessions updated since sinceMs with their tool calls, from `session_v2` + `session_message` (read-only; v2 stopped
 // writing the legacy `session`/`part` tables on 2026-10-01). One { session, cwd, start, calls, subCalls } per top-level session with a tool call:
 // calls = its own Bash/Read/Skill calls { name, input, ts, line }, subCalls = those of its child sessions at any depth (`parent_id`), line = message seq.
-// start = ISO time of its first call. Never throws; a missing store or table -> [].
+// start = ISO time of its first call. A missing store or v2 table -> []; any other read error throws, so the audit snapshot is marked partial.
 export function toolSessions(sinceMs, db = dbPath()) {
   const parent = new Map(), dir = new Map(), calls = new Map();
-  let h;
+  if (!existsSync(db)) return [];
+  const h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
   try {
-    h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
+    if (h.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('session_v2', 'session_message')").get().n < 2) return [];
     for (const r of h.prepare('SELECT id, parent_id, directory FROM session_v2').iterate()) { parent.set(r.id, r.parent_id); dir.set(r.id, r.directory); }
     const msgs = h.prepare(`SELECT session_id, seq, time_created, data FROM session_message WHERE type = 'assistant' AND data LIKE '%"type":"tool"%'
       AND session_id IN (SELECT id FROM session_v2 WHERE time_updated >= ?) ORDER BY session_id, seq`);
@@ -99,7 +100,7 @@ export function toolSessions(sinceMs, db = dbPath()) {
         calls.get(m.session_id).push({ name, input, ts: new Date(c.time?.created || m.time_created).toISOString(), line: m.seq });
       }
     }
-  } catch { return []; } finally { try { h?.close(); } catch { /* ignore */ } }
+  } finally { h.close(); }
   const root = id => { const seen = new Set(); while (parent.get(id) && !seen.has(id)) { seen.add(id); id = parent.get(id); } return id; };
   const out = new Map();
   for (const [id, cs] of calls) {
