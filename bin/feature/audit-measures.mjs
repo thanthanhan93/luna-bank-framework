@@ -10,7 +10,7 @@ import { mds, dirs } from '../infra/fs.mjs';
 import { tryJson } from '../infra/util.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { WORK_DIR } from '../entity/layers.mjs';
-import { section, logDate } from '../entity/log.mjs';
+import { section, logDate, logPlatform, LOG_PLATFORMS } from '../entity/log.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { isInvalid } from '../entity/note.mjs';
 import { curateDir } from '../entity/cache.mjs';
@@ -71,10 +71,17 @@ function followed({ bank }) {
   return out;
 }
 
-const correctsLines = ({ bank }) => perMonth(bankLogs(bank).map(l => ({ date: l.date, k: l.text.split('\n').filter(x => x.startsWith('- CORRECTS ')).length })), 'lines').map(r => ({ ...r, missing: ['harm', 'platform-split'] }));
+// Per-month results of `perLog` over all logs, then the same split by log platform with suffix `<month>.<platform>` (no result for a platform with no log in the month).
+function perMonthByPlatform(bank, perLog, unit, missing) {
+  const items = bankLogs(bank).map(l => ({ date: l.date, k: perLog(l.text), platform: logPlatform(l.text) }));
+  const split = LOG_PLATFORMS.flatMap(pf => perMonth(items.filter(i => i.platform === pf), unit).map(r => ({ ...r, suffix: `${r.suffix}.${pf}` })));
+  return [...perMonth(items, unit), ...split].map(r => ({ ...r, missing }));
+}
+
+const correctsLines = ({ bank }) => perMonthByPlatform(bank, t => t.split('\n').filter(x => x.startsWith('- CORRECTS ')).length, 'lines', ['harm', 'pi']);
 
 const mistakeLines = t => ['Failures', 'Lessons'].flatMap(h => section(t, h).split('\n')).filter(l => /^- /.test(l) && !/^- none\b/i.test(l.trim())).length;
-const recordedMistakes = ({ bank }) => perMonth(bankLogs(bank).map(l => ({ date: l.date, k: mistakeLines(l.text) })), 'count').map(r => ({ ...r, missing: ['recurrence', 'platform-split'] }));
+const recordedMistakes = ({ bank }) => perMonthByPlatform(bank, mistakeLines, 'count', ['recurrence', 'pi']);
 
 function survives({ bank }) {
   const log = git('log', `--grep=^${CURATE_COMMIT_PREFIX}`, '--name-status', '--format=@%cI', { cwd: bank, long: true });
