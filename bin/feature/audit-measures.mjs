@@ -27,7 +27,6 @@ import { share, median, perMonth } from './audit/measure-kit.mjs';
 const FIX_RE = /^fix(\(|:|!)/;
 const CORRECTS_RE = /^- CORRECTS (\S+?):/;
 const PR_FIELDS = ['number', 'title', 'createdAt', 'mergedAt', 'files'];
-const ORCH_TREE = 'agent-skills/orchestration/orchestrate/';
 
 const isDocFile = p => p.startsWith('docs/') || p.includes('.test.');
 // Session id part of a signal file stem `<date>-<sid8>`: `ses_` is opencode, 8 hex is Claude Code (instruments.md, Every platform); pi ids also cut to 8 hex, hence `pi-split` missing.
@@ -142,13 +141,6 @@ function noRework({ prs, now }) {
   return [{ value: share(clean.length, base.length), n: base.length, unit: 'share', missing: ['orchestrate-filter', 'acceptance'] }];
 }
 
-function orchestrateBytes({ repo }) {
-  const out = git('ls-tree', '-r', '-l', 'HEAD', ORCH_TREE, { cwd: repo });
-  if (!out) throw new Error(`no tree ${ORCH_TREE}`);
-  const sizes = out.split('\n').map(l => +l.split(/\s+/)[3]).filter(Number.isFinite);
-  return [{ value: sizes.reduce((a, b) => a + b, 0), n: sizes.length, unit: 'bytes' }];
-}
-
 const sessionStartChars = ({ contextRows }) => contextRows.map(r => ({ suffix: r.scope, value: r.session, n: 1, unit: 'chars' }));
 
 // Mean findings per run over the same last-30 ended runs as curate-failed-run-share; a flat-layout run (no findings ledger) is not counted and `missing` names findings.jsonl.
@@ -192,7 +184,6 @@ const MEASURES = [
   { id: 'curate-omissions-per-run', row: 'curate / Reliable', run: curateOmissions },
   { id: 'curate-fix-prs-per-month', row: 'curate / Reliable', run: curateFixPrs },
   { id: 'pr-open-to-merge-hours-median-proxy', row: 'orchestrate / Time', run: openToMerge },
-  { id: 'orchestrate-skill-bytes', row: 'orchestrate / Lean process', run: orchestrateBytes },
   { id: 'session-start-chars', row: 'bank-memory / Lean context', run: sessionStartChars },
   { id: 'curate-accept-share', row: 'curate / Good drafts', run: acceptShare },
   { id: 'knowledge-notes-created-per-week', row: 'bank-memory / Knowledge growth', run: K.createdPerWeek },

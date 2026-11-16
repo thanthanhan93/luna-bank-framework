@@ -255,7 +255,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### orchestrate / Lean process
 
 **Script.**
-- Measure ids `orchestrate-skill-bytes` and `orchestrate-bytes-loaded-per-run`, unit bytes.
+- Measure ids `orchestrate-skill-bytes` (`bin/feature/audit/measure/orchestrate-skill-bytes.mjs`) and `orchestrate-bytes-loaded-per-run`, unit bytes.
 - Inputs: repo git `git ls-tree -r -l <commit> agent-skills/orchestration/orchestrate/` (today `SKILL.md`, `references/auto.md`, `references/planning.md`); orchestrate runs' `Read` tool_use `input.file_path` on those files.
 - Steps: (1) bytes of the tree at the last commit of the week; (2) per run, bytes of `SKILL.md` plus each reference file the run read, at the commit current at the run's start; median per week.
 
