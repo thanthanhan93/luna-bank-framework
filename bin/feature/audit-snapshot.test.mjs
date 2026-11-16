@@ -178,7 +178,7 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     assert.equal(rows(b, 'measure').filter(r => r.id.startsWith('curate-fix-prs-per-month.')).reduce((a, r) => a + r.value, 0), 1);
     assert.equal(measure(b, 'pr-open-to-merge-hours-median-proxy').value, 3, 'median of 2h and 4h over the last 7 days');
     assert.equal(measure(b, 'orchestrate-skill-bytes'), undefined, 'computed on read, not stored in snapshot');
-    assert.ok(rows(b, 'measure').some(r => r.id.startsWith('session-start-chars.')));
+    assert.ok(!rows(b, 'measure').some(r => r.id.startsWith('session-start-chars.')));
     const before = readFileSync(join(b, HISTORY_REL), 'utf8');
     assert.equal(snap(b).status, 0);
     assert.equal(readFileSync(join(b, HISTORY_REL), 'utf8'), before, 'rerun in the same week appended nothing');

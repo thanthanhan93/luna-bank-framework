@@ -296,7 +296,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### bank-memory / Lean context
 
 **Script.**
-- Measure id `session-start-chars`, per project, unit chars.
+- Measure id `session-start-chars` (`bin/feature/audit/measure/session-start-chars.mjs`), per project, unit chars.
 - Inputs: `bin/feature/check.mjs` `checkData()` (line 150) returns `{bad, warn, sizes, shared}` (line 229); `sizes[].scope`, `sizes[].session`; `CONTEXT_WARN` at `bin/feature/context.mjs:21`.
 - Steps: call `checkData()` per project; write `sizes[].session` per scope.
 

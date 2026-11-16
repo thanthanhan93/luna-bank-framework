@@ -141,8 +141,6 @@ function noRework({ prs, now }) {
   return [{ value: share(clean.length, base.length), n: base.length, unit: 'share', missing: ['orchestrate-filter', 'acceptance'] }];
 }
 
-const sessionStartChars = ({ contextRows }) => contextRows.map(r => ({ suffix: r.scope, value: r.session, n: 1, unit: 'chars' }));
-
 // Mean findings per run over the same last-30 ended runs as curate-failed-run-share; a flat-layout run (no findings ledger) is not counted and `missing` names findings.jsonl.
 function perRunFindings(bank, pick) {
   const ends = lastEnds(bank);
@@ -184,7 +182,6 @@ const MEASURES = [
   { id: 'curate-omissions-per-run', row: 'curate / Reliable', run: curateOmissions },
   { id: 'curate-fix-prs-per-month', row: 'curate / Reliable', run: curateFixPrs },
   { id: 'pr-open-to-merge-hours-median-proxy', row: 'orchestrate / Time', run: openToMerge },
-  { id: 'session-start-chars', row: 'bank-memory / Lean context', run: sessionStartChars },
   { id: 'curate-accept-share', row: 'curate / Good drafts', run: acceptShare },
   { id: 'knowledge-notes-created-per-week', row: 'bank-memory / Knowledge growth', run: K.createdPerWeek },
   { id: 'knowledge-notes-invalidated-per-week', row: 'bank-memory / Knowledge growth', run: K.invalidatedPerWeek },
