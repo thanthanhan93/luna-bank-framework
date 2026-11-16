@@ -94,6 +94,12 @@ async function contextRows() {
   return checkData(true).sizes.map(({ scope, rules, works, index, lines, skills, total, session }) => ({ kind: 'context-size', scope, rules, works, index, lines, skills, total, session, warn: CONTEXT_WARN }));
 }
 
+// A failed transcript scan marks the snapshot partial (as a failed measure does), so the next session retries.
+async function skillUseRows(bank, now, failed) {
+  try { const { weeklyUse } = await import('./skill-use.mjs'); return weeklyUse({ bank, now }); }
+  catch (e) { failed.push({ id: 'skill-use', error: e.message }); return []; }
+}
+
 export const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
 
 export async function snapshot(bank = BANK, now = Date.now()) {
@@ -108,7 +114,8 @@ export async function snapshot(bank = BANK, now = Date.now()) {
     const loadPrs = fields => { if (prs === undefined) prs = mergedPrs(ROOT, fields); if (!prs) throw new Error('gh pr list failed'); return prs; };
     const ctx = { bank, repo: ROOT, now, contextRows: context, prs: loadPrs };
     const measures = measureRows(ctx);
-    const rows = [...curateRunRows(bank, now), ...guardRows(bank, now), ...context, ...measures.rows];
+    const skillUse = await skillUseRows(bank, now, measures.failed);
+    const rows = [...curateRunRows(bank, now), ...guardRows(bank, now), ...context, ...measures.rows, ...skillUse];
     const written = appendRows(bank, rows, new Date(now));
     written.push(...appendRows(bank, [{ kind: 'snapshot', ...(measures.failed.length && { partial: true }) }], new Date(now)));
     const counts = {};
