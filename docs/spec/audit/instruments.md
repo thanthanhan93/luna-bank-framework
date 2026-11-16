@@ -421,7 +421,7 @@ The rater brief's classes are reusable; its set paths and blind rule are specifi
 
 ### bank-memory / Knowledge measures (snapshot history)
 
-Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, Topic 2. Code: `bin/feature/audit-knowledge-measures.mjs`. Script only; quality judgments (still true, duplicate, usable summary) stay outside the snapshot.
+Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, Topic 2. Code: `bin/feature/audit/collect/bank-use.mjs`, `bin/feature/audit-bank-scan.mjs`, `bin/feature/audit/measure/bank-search-calls-per-session.mjs`, `bin/feature/audit/measure/bank-search-zero-hit-share.mjs`, `bin/feature/audit/measure/knowledge-read-count.mjs`, `bin/feature/audit-knowledge-measures.mjs` (note growth, summary defects, unread notes). Script only; quality judgments (still true, duplicate, usable summary) stay outside the snapshot.
 
 **Script.**
 - Measure ids, split by scope (folder under `knowledge/`): `knowledge-notes-created-per-week` and `knowledge-notes-invalidated-per-week` (unit notes; notes whose `created:` or `invalid_at:` date lies in the last `audit.snapshot_days` days; `n` = notes of the scope), `knowledge-summary-defects-share` (unit share; live notes with `summary:` missing or over 80 chars).
