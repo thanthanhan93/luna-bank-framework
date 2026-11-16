@@ -1,11 +1,12 @@
 // Audit history entity: the one owner of the history file `audit/history.jsonl` (audit spec R6), its week key and the row append/read.
 // One JSON object per line: { v, kind, key, week: 'YYYY-Www', at: <ISO time written>, ...fields }. Kinds, versions, keys and field schemas: bin/entity/audit-kinds.mjs.
-import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { WORK_DIR } from './layers.mjs';
+import { WORK_DIR, AUDIT_DIR } from './layers.mjs';
 import { KIND_TABLE, checkRow } from './audit-kinds.mjs';
 
-export const HISTORY_REL = join(WORK_DIR, 'global', 'audit', 'history.jsonl');
+export const HISTORY_REL = join(AUDIT_DIR, 'history.jsonl');
+const LEGACY_AUDIT_REL = join(WORK_DIR, 'global', 'audit');
 const historyPath = bank => join(bank, HISTORY_REL);
 
 const stripCommon = ({ v, kind, key, week, at, ...f }) => f;
@@ -70,4 +71,37 @@ export function appendRows(bank, rows, now = new Date()) {
   const lead = existsSync(file) && !endsWithNewline(file) ? '\n' : '';
   appendFileSync(file, lead + out.map(r => JSON.stringify(r)).join('\n') + '\n');
   return out;
+}
+
+// Moves the old `work/global/audit/` folder to `audit/`: other entries move whole (one that already exists in the new folder stays); the old history's rows the new file lacks (by kind and key; torn lines and unknown kinds skipped) are appended raw, then the old file is truncated, never deleted, so a machine on old code that appends to it later makes a plain edit, not a sync conflict. Never throws, never runs git.
+export function migrateAudit(bank) {
+  const res = { moved: [], merged: 0 };
+  try {
+    const legacy = join(bank, LEGACY_AUDIT_REL), dest = join(bank, AUDIT_DIR), name = 'history.jsonl';
+    if (!existsSync(legacy)) return res;
+    for (const e of readdirSync(legacy)) {
+      if (e === name || existsSync(join(dest, e))) continue;
+      mkdirSync(dest, { recursive: true });
+      renameSync(join(legacy, e), join(dest, e));
+      res.moved.push(e);
+    }
+    const old = join(legacy, name);
+    if (!existsSync(old) || statSync(old).size === 0) return res;
+    const seen = new Set(readHistory(bank).map(r => `${r.kind}\n${r.key}`)), keep = [];
+    for (const l of readFileSync(old, 'utf8').split('\n')) {
+      let o;
+      try { o = JSON.parse(l); } catch { continue; }
+      if (!o || typeof o !== 'object' || !Object.hasOwn(KIND_TABLE, o.kind) || seen.has(`${o.kind}\n${o.key}`)) continue;
+      seen.add(`${o.kind}\n${o.key}`);
+      keep.push(l);
+    }
+    if (keep.length) {
+      const file = historyPath(bank);
+      mkdirSync(dirname(file), { recursive: true });
+      appendFileSync(file, (existsSync(file) && !endsWithNewline(file) ? '\n' : '') + keep.join('\n') + '\n');
+    }
+    writeFileSync(old, '');
+    res.merged = keep.length;
+  } catch {}
+  return res;
 }

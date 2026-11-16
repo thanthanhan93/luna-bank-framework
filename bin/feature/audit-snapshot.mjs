@@ -7,7 +7,7 @@ import { BANK, ROOT } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import { tryJson } from '../infra/util.mjs';
-import { appendRows, readHistory, isoWeek, lastSnapshotAt, HISTORY_REL } from '../entity/audit-history.mjs';
+import { appendRows, readHistory, isoWeek, lastSnapshotAt, migrateAudit, HISTORY_REL } from '../entity/audit-history.mjs';
 import { auditDir, curateDir, ensureCache } from '../entity/cache.mjs';
 import { RUN_RE, runFilesOrFlat } from '../entity/run.mjs';
 import { countFindings } from '../entity/findings.mjs';
@@ -122,6 +122,7 @@ export async function snapshot(bank = BANK, now = Date.now()) {
   if (!takeLock(dir, now)) return { locked: true };
   const token = lockToken(dir);
   try {
+    migrateAudit(bank);
     const context = await contextRows();
     const { measureRows } = await import('./audit-measures.mjs');
     const scFailed = [], sessionCost = await sessionCostData(bank, now, scFailed);
