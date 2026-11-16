@@ -43,7 +43,8 @@ Two thinkers (opus, sonnet), briefed with the owner's goal, decided each area in
 ## Verification
 
 - Unit: `tools/orchestrate-overrides.test.mjs` (pass, stale anchor, unknown stem, missing `when:`, unquoted change, router names every playbook file).
-- Headless smoke on a sandbox bank: results in the PR body.
+- Headless smoke on a sandbox bank (one planted bug, one repo override): results in the PR body.
+- The `agents/reviewer.md` verdict reaches Claude Code only after `bank setup` re-runs post-merge.
 
 ## Reversal
 
