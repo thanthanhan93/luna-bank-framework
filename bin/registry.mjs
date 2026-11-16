@@ -41,6 +41,7 @@ export const COMMANDS = [
   },
   { name: 'sync', help: ['sync [--msg <file>] [--bg]'], load: () => import('./cmd/sync.mjs') },
   { name: 'skills-sync', help: ['skills-sync'], load: () => import('./cmd/skills-sync.mjs') },
+  { name: 'skill-misses', help: ['skill-misses [--days N] (sessions that ran the match-command of a learned skill before loading it; rebuilds .cache/skill-misses.jsonl)'], load: () => import('./cmd/skill-misses.mjs') },
   { name: 'ui', help: ['ui [port] [--no-open]'], load: () => import('./cmd/ui.mjs') },
   { name: 'setup', help: ['setup [--dry]'], load: () => import('./cmd/setup.mjs') },
   { name: 'uninstall', help: ['uninstall [--dry]'], load: () => import('./cmd/uninstall.mjs') },

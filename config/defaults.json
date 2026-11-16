@@ -47,7 +47,8 @@
   "transcript_fresh_ms": { "default": 7200000, "env": "BANK_TRANSCRIPT_FRESH_MS" },
   "sweep_days": { "default": 7, "env": "BANK_SWEEP_DAYS" },
   "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" },
-  "signal_days": { "default": 30, "env": "BANK_SIGNAL_DAYS" }
+  "signal_days": { "default": 30, "env": "BANK_SIGNAL_DAYS" },
+  "skill_miss_days": { "default": 30, "env": "BANK_SKILL_MISS_DAYS" }
  },
  "paths": {
   "memory_bank": { "default": "", "env": "MEMORY_BANK" },

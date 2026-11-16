@@ -71,6 +71,19 @@ export function read(h, sid) {
   return { records, id8: idOf(sid), pointer: h.transcript_path, signalEveryRun: false, gitBranch };
 }
 
+// Tool calls of the main transcript in order as { name, input, ts, line }; lines without a tool_use are skipped unparsed. Never throws.
+export function toolCalls(path) {
+  const out = [];
+  load2(path).split('\n').forEach((l, i) => {
+    if (!l.includes('"tool_use"')) return;
+    let o; try { o = JSON.parse(l); } catch { return; }
+    const c = o?.message?.content;
+    if (!Array.isArray(c)) return;
+    for (const x of c) if (x?.type === 'tool_use') out.push({ name: x.name, input: x.input || {}, ts: typeof o.timestamp === 'string' ? o.timestamp : '', line: i + 1 });
+  });
+  return out;
+}
+
 export const SWEEP_EVENT = 'sweep'; // hook_event_name the sweep replays through the log stub writer
 export const idOf = sid => sid.slice(0, 8); // stub filename id of a session
 

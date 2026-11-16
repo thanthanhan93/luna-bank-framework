@@ -61,9 +61,28 @@ export const lintSkills = (bank = BANK, scopes = ['global']) => {
     if (fm.description && !isQuotedDescLine(line)) bad.push(`${rel}: description must be one line in double quotes, with no " or \\ inside`);
     else if (desc.length > SKILL_DESC_MAX) bad.push(`${rel}: description is ${desc.length} chars (max ${SKILL_DESC_MAX})`);
     if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: source must be external evidence, not a url`);
+    const trig = matchCommandProblem(fm);
+    if (trig) bad.push(`${rel}: ${trig}`);
   }
   return bad;
 };
+
+// Optional frontmatter `match-command`: a regex (JS source, multiline) over a shell command at which the skill should already be loaded; `bank skill-misses` reads it.
+export const matchCommand = fm => (typeof fm?.['match-command'] === 'string' && fm['match-command'] ? new RegExp(fm['match-command'], 'm') : null);
+const matchCommandProblem = fm => {
+  const v = fm?.['match-command'];
+  if (v === undefined) return '';
+  if (typeof v !== 'string' || !v) return `match-command must be one quoted regex`;
+  try { matchCommand(fm); return ''; } catch (e) { return `match-command is not a valid regex: ${e.message}`; }
+};
+
+// Every learned skill of every scope as { scope, name, fm } (unreadable or frontmatter-less files skipped).
+export const learnedSkills = (bank = BANK) => dirs(skillsRoot(bank)).flatMap(scope => dirs(skillsDir(scope, bank)).flatMap(name => {
+  const f = skillFile(skillsDir(scope, bank), name);
+  if (!existsSync(f)) return [];
+  const p = load(f);
+  return p?.fm ? [{ scope, name, fm: p.fm }] : [];
+}));
 
 // Chars the harness lists for skill descriptions: 1% of the context window; the docs give no chars-per-token ratio, so 4 is assumed.
 const WINDOW_TOKENS = 200000, CHARS_PER_TOKEN = 4, BUDGET_FRACTION = 0.01;
