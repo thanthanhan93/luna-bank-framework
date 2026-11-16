@@ -39,10 +39,17 @@ test('flat layout and nested apply/ and draft/ layout both read; findings only e
   put(b, nested, 'apply/apply.json', { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [], vetoed: [] });
   put(b, nested, 'committed.txt', 'abc\n');
   const line = o => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...o });
-  put(b, nested, 'findings.jsonl', [line({ severity: 'error', class: 'omission' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'dropped', class: 'item' }), 'not json'].join('\n') + '\n');
+  put(b, nested, 'findings.jsonl', [line({ severity: 'error', class: 'omission' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'retry' }), 'not json'].join('\n') + '\n');
   const rows = collect(b);
   assert.deepEqual([rows[flat].drafts, rows[flat].applied, rows[flat].findings, rows[flat].committed, rows[flat].files], [1, null, null, true, ['drafts.json', 'committed.txt']]);
-  assert.deepEqual([rows[nested].drafts, rows[nested].applied, rows[nested].findings, rows[nested].files], [1, 1, { bySeverity: { error: 1, dropped: 2 }, byClass: { omission: 1, item: 2 } }, ['drafts.json', 'apply.json', 'committed.txt', 'findings.jsonl']]);
+  assert.deepEqual([rows[nested].drafts, rows[nested].applied, rows[nested].findings, rows[nested].files], [1, 1, { bySeverity: { error: 1, dropped: 2, retry: 1 }, byClass: { omission: 1, item: 2 } }, ['drafts.json', 'apply.json', 'committed.txt', 'findings.jsonl']]);
+});
+
+test('a nested run with no findings.jsonl has zero findings, not null', () => {
+  const b = tmp(), run = '20261115-111111-p';
+  put(b, run, 'draft/drafts.json', []);
+  put(b, run, 'committed.txt', 'abc\n');
+  assert.deepEqual(collect(b)[run].findings, { bySeverity: {}, byClass: {} });
 });
 
 test('a run with only a ledger line has source ledger and null dir-derived fields', () => {
