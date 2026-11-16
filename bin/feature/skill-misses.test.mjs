@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, spawnBank, mkbank, mkrepo } from '../testkit.mjs';
 import { readHistory, isoWeek } from '../entity/audit-history.mjs';
+import { today } from '../infra/time.mjs';
 
 const put = mkput(0);
 // A failing fake `gh` first on PATH: the audit snapshot's PR measures never reach GitHub.
@@ -78,7 +79,7 @@ test('audit snapshot: one skill-use row per learned skill per ended week, zeros 
   const bank = mkbank(), cfgDir = tmp(), DAY = 864e5;
   put(bank, 'skills/global/wt/SKILL.md', skill('wt', "match-command: 'git worktree add'\n"));
   put(bank, 'skills/global/idle/SKILL.md', skill('idle', ''));
-  put(bank, 'skills/global/fresh/SKILL.md', skill('fresh', '', new Date().toISOString().slice(0, 10)));
+  put(bank, 'skills/global/fresh/SKILL.md', skill('fresh', '', today()));
   const past = new Date(Date.now() - 10 * DAY).toISOString(), week = isoWeek(new Date(past));
   const at = (id, lines) => put(cfgDir, `projects/-p/${id}.jsonl`, [JSON.stringify({ type: 'user', sessionId: id, cwd: REPO, timestamp: past, message: { role: 'user', content: 'go' } }), ...lines.map(l => l.replace('2026-02-01T00:00:01Z', past))].join('\n') + '\n');
   at('miss0001', [bash('git worktree add a')]);
