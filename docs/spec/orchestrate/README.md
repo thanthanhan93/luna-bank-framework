@@ -40,7 +40,9 @@ Every progress reply in every step is one line per event, and a reply holds stat
 Serves: Consistency, Flexibility, Autonomy.
 
 - **Input**: the user's message or the `/orchestrate [auto]` invoke, and the item the user names.
-- **Accepts**: on invoke the main session reads the named item, including its `## Notes` (`SKILL.md:9`).
+- **Accepts**: on invoke the main session reads the named item, including its `## Notes`, then runs `## Playbooks` before step 1 (`SKILL.md:9`).
+  Playbooks: it picks the first of session-pickup, bug-fix, refactoring, feature whose `when:` holds, applies its steps at the loop steps they name, and names it in its first reply (`SKILL.md:180`, `references/playbooks/`).
+  Overrides: `scripts/check-overrides.mjs` checks every `.agents/orchestrate/*.md` of the user's home and the repo; each override whose `extends:` names `loop` or the picked playbook and whose `when:` holds changes the quoted text it anchors on, the repo one after the user one (`SKILL.md:181`).
   With the arg `auto`, its first action is the Bash command `echo auto-mode-on`, then it reads `auto.md` (`SKILL.md:16`).
   Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules, except rows marked `ask` or `stop` in `decisions.md` (`SKILL.md:15`).
   Before any stop, in either mode, the main session reads `references/decisions.md`, and the mark (`ask`, `settle`, `stop`) of the first row whose property holds decides; a stop that fits no earlier row is D7, `settle` (`SKILL.md:17`, `decisions.md:4-9`). `decisions.md` owns which decisions ask the user inside a run.
@@ -54,6 +56,7 @@ Serves: Consistency, Flexibility, Autonomy.
 | self-started run, a gate condition fails (no order, not this project's files, no checkable finish line, or a question, research, `decision` item, bank-data edit) | run refused | no state change | prompt `SKILL.md:22,28` | nothing changed; the main session answers the message normally |
 | typed `/orchestrate` without `auto`, an answer or decision request (a `decision` item included) | run refused | tells the user it runs only with `/orchestrate auto` | prompt `SKILL.md:40` | nothing changed |
 | auto mode, a gate condition other than 4 fails | run ends | final report | prompt `SKILL.md:30` | nothing changed; the user sees the final report |
+| an override's quoted anchor no longer in its base, an unknown `extends:` stem, or no `when:` | that override not applied | checker exits 1 and names each problem | code `scripts/check-overrides.mjs`, test `tools/orchestrate-overrides.test.mjs`; prompt `SKILL.md:181` | loop runs without that override; the user sees the problems |
 | auto wording without the `auto` arg | auto mode not entered | attended rules apply | prompt `SKILL.md:3,14` | attended run |
 | `echo auto-mode-on` from a subagent | flag not set | guard ignores events with `agent_id` | code `auto-mode-override/check.mjs:30,40` | no injection |
 | auto run that never reaches `echo auto-mode-off` | flag stays | expires after 12 h (`BANK_AUTO_MODE_TTL_MS`) | code `auto-mode-override/check.mjs:9,47-51` | injection every 3rd main-agent tool call until expiry (`docs/proposals/2026-11-08-auto-mode-override-block.md:16,41`; a per-CLI live smoke may later justify 5) |
@@ -66,6 +69,8 @@ Serves: High quality, Autonomy.
 - **Accepts**: with no open question, the main session states its reading in at most 3 lines and goes to step 2 (`SKILL.md:55`).
   An option decision gets a brief (today, finding, options) and numbered questions; plain clarifications are asked directly; two `thinker` agents (M and L) run only when the user asks (`SKILL.md:56-58`).
   A scope gate (explore first) runs only on user request: S subagents gather facts as `file:line` (`SKILL.md:41`).
+  A question whose answer a run can observe runs `references/playbooks/prototype.md` (scratch dir outside the repo, no go-ahead) instead of a user question; the user is asked only a preference call or a `decisions.md` `ask` row (`SKILL.md:182`).
+  Asked whether to do something, the main session gives its real judgment, `no` included (`SKILL.md:183`); before a design choice it reads the matching row of `references/principles.md` and names each principle that changed a choice in the PR body (`SKILL.md:184`).
 - **Check owner**: prompt.
 
 | Input | Rejects or failure | How | Check owner | On failure |
@@ -189,6 +194,7 @@ Serves: Verified, High confidence, No bugs from the process.
 - **Accepts**: `git diff --stat <base>..HEAD` lists only the brief's files; the project's own test, lint and build commands pass; each reported deletion or rename is grepped; the reply gives pass/fail and the first error only (`SKILL.md:139`).
   With a plan, each step's `Expected:` matches real output (`SKILL.md:140`).
   Each new test failed on an assertion before the call, judged from the red output in the implementer's report (`SKILL.md:141`).
+  A result is verified, not verified or inconclusive; inconclusive, wrong-surface or not run is unchecked; before done the change runs once on the surface a user reaches, quoted as command and output (`SKILL.md:188-189`).
   Green with a plan: the main session appends `Task <N>: done <sha>`; a parallel batch is merged into the item worktree, checked again there, committed on green, and each clean task worktree is removed (`SKILL.md:145-146`).
 - **Check owner**: prompt; the main session runs the commands.
 
@@ -211,7 +217,8 @@ Serves: High quality, Verified, High confidence, No bugs from the process.
   Auto complex tier adds an L reviewer; auto simple tier keeps one M (`auto.md:35`).
   Auto fixes real defects only (bug, factual error, contradiction, goal miss); nits, `UNVERIFIED` and beyond-the-ask findings go to the PR body (`auto.md:35`).
   Every review prompt names step 4's test command (`SKILL.md:157`).
-  The reviewer runs the change, tags each premise `observed` or `inferred`, inventories replaced outputs, and returns APPROVE, CHANGES or REJECT in at most 15 lines (`agents/reviewer.md:16-35`).
+  The reviewer runs the change, tags each premise `observed` or `inferred`, inventories replaced outputs, and returns APPROVE, CHANGES, REJECT or INCONCLUSIVE in at most 15 lines (`agents/reviewer.md:16-36`).
+  An `INCONCLUSIVE` verdict is rerun with what it lacked, else the artifact is named unreviewed in the PR body; the main session's own review, tests or CI never count as the independent review (`SKILL.md:190`).
   Blocking findings get a fix call, then step 4; other findings go to the PR body or the item's Todo (`SKILL.md:159-160`).
 - **Check owner**: prompt; the main session triages.
 
@@ -313,11 +320,12 @@ Boundary:
 | Item | Value |
 |---|---|
 | Goal | `docs/goals.md` "orchestrate", "Framework" |
-| Skill | `agent-skills/orchestration/orchestrate/SKILL.md`, `references/auto.md`, `references/planning.md` |
+| Skill | `agent-skills/orchestration/orchestrate/SKILL.md`, `references/auto.md`, `references/planning.md`, `references/decisions.md`, `references/playbooks/`, `references/principles.md`, `scripts/check-overrides.mjs` |
 | Accepted proposals | `docs/proposals/2026-10-24-orchestrate-briefs.md`, `docs/proposals/2026-10-25-orchestrate-one-item.md` |
 | Decided proposal | `docs/proposals/2026-11-01-orchestrate-audit-fixes-options.md`: `## Decision` at `:27-35` ships fixes by SKILL.md text; fixes 3 and 11 are rejected for now at `:41` |
 | Settled proposals (merged = accepted, ADR 0039) | `docs/proposals/2026-11-08-auto-mode-override-block.md`, `docs/proposals/2026-11-09-task-tiers-in-orchestrate.md`; their `Status:` lines stay as history |
 | Proposal with no status line | `docs/proposals/2026-11-08-pstack-gap-import.md`: no status line; `## Decision` points to a bank report |
+| Proposal, pstack port | `docs/proposals/2026-11-16-orchestrate-pstack-port.md` |
 | Proposal, hook shipped | `docs/proposals/2026-11-10-agent-isolation-hook.md`: no status line; the hook is live (`hooks/hooks.json:169`) and the proposal records its live smoke results under `## Verification` |
 | ADRs | `docs/adr/0042-orchestrate-one-item-loop.md` |
 | Map | `docs/map.md:75`, `docs/overview/11-backlog-orchestrate.html` |

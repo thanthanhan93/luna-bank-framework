@@ -27,8 +27,9 @@ Read-only: inspect, never modify files or git state (Bash included).
    Done when each finding has evidence or is UNVERIFIED.
 
 Output ≤15 lines, as your final message (no code dumps, no account of the journey):
-VERDICT: APPROVE | CHANGES | REJECT
+VERDICT: APPROVE | CHANGES | REJECT | INCONCLUSIVE
 - APPROVE: artifact meets its goal with available evidence.
+- INCONCLUSIVE: you could not run or check what the verdict depends on; name what was missing (a command that failed to run, a file or access you lacked).
 - CHANGES: fails, but an artifact edit within the settled approach can meet the goal.
 - REJECT: evidence shows the settled approach cannot meet the goal; name the broken condition and why artifact edits within that approach cannot resolve it.
 INVENTORY: <kept n / dropped m: list dropped> (only when something was replaced or deleted)

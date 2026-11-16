@@ -1,7 +1,7 @@
 # 0042: Orchestrate: one item per run, tiered planning, auto as a mode
 
 - **Status:** accepted.
-  Merged proposals: `docs/proposals/2026-10-24-orchestrate-briefs.md`, `docs/proposals/2026-10-25-orchestrate-one-item.md`, `docs/proposals/2026-11-01-orchestrate-audit-fixes-options.md`, `docs/proposals/2026-11-06-orca-dispatch.md`, `docs/proposals/2026-11-07-level-1-plan-definition.md`, `docs/proposals/2026-11-05-subagent-management.md`, `docs/proposals/2026-11-06-judgment-based-agent-roles.md`, `docs/proposals/2026-11-10-agent-isolation-hook.md`, `docs/proposals/2026-11-07-group-framework-skills.md`, `docs/proposals/2026-11-08-pstack-gap-import.md` (merged = accepted, ADR 0039 "Proposal status").
+  Merged proposals: `docs/proposals/2026-10-24-orchestrate-briefs.md`, `docs/proposals/2026-10-25-orchestrate-one-item.md`, `docs/proposals/2026-11-01-orchestrate-audit-fixes-options.md`, `docs/proposals/2026-11-06-orca-dispatch.md`, `docs/proposals/2026-11-07-level-1-plan-definition.md`, `docs/proposals/2026-11-05-subagent-management.md`, `docs/proposals/2026-11-06-judgment-based-agent-roles.md`, `docs/proposals/2026-11-10-agent-isolation-hook.md`, `docs/proposals/2026-11-07-group-framework-skills.md`, `docs/proposals/2026-11-08-pstack-gap-import.md`, `docs/proposals/2026-11-16-orchestrate-pstack-port.md` (merged = accepted, ADR 0039 "Proposal status").
   Settled by the owner on 2026-11-14 (`docs/spec/orchestrate/README.md:103,317`): `docs/proposals/2026-11-09-task-tiers-in-orchestrate.md`, `docs/proposals/2026-11-08-auto-mode-override-block.md`.
   Bank decision record: `$MEMORY_BANK/docs/reports/2026-11-12-merge-orchestrate-auto-report.md` (auto as an arg).
 - **Date:** 2026-11-14
@@ -58,6 +58,8 @@
   - Other rejected return paths and reasons: `2026-11-06-orca-dispatch.md:150-151,154`.
 - **Auto is an arg of orchestrate, not a second skill:** one loop runs attended or unattended (merge report `:6,13`; `agent-skills/orchestration/orchestrate/SKILL.md:15`).
   - Rejected: a permanent `/auto-mode` alias: keeps a second trigger surface (merge report `:20`); `$ARGUMENTS`: opencode lacks it for skills (`:21`); reverting to two skills over the lost frontmatter block: behavioural guards cover it (`:22`).
+- **Typed playbooks and quoted-anchor overrides shape the one loop; orchestrate stays the single owner** (`docs/proposals/2026-11-16-orchestrate-pstack-port.md`; `agent-skills/orchestration/orchestrate/SKILL.md` "Playbooks").
+  - Rejected options and reasons: the proposal's Rejected section (pstack's router and 23 playbooks, 24 principle skills, never-block-on-the-human as written).
 - **Auto mode overrides ask-and-wait text with one injected block, not per-text exceptions** (`2026-11-08-auto-mode-override-block.md:16-20`).
   - Rejected: per-text exceptions: 11 open texts and every author must remember (decision record `docs/reports/2026-11-08-auto-mode-override-mechanism-report.md:95`); a prompt-submit reminder alone: it does not fire mid-run (`:96`); a Stop gate now: Claude-only, needs a classifier with false positives (`:97-98`).
 
