@@ -61,9 +61,33 @@ export const lintSkills = (bank = BANK, scopes = ['global']) => {
     if (fm.description && !isQuotedDescLine(line)) bad.push(`${rel}: description must be one line in double quotes, with no " or \\ inside`);
     else if (desc.length > SKILL_DESC_MAX) bad.push(`${rel}: description is ${desc.length} chars (max ${SKILL_DESC_MAX})`);
     if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: source must be external evidence, not a url`);
+    const trig = matchCommandProblem(fm);
+    if (trig) bad.push(`${rel}: ${trig}`);
   }
   return bad;
 };
+
+// Optional frontmatter `match-command`: a regex (JS source, multiline) over a shell command at which the skill should already be loaded; the audit `skill-use` rows read it (bin/feature/skill-use.mjs).
+export const matchCommand = fm => (typeof fm?.['match-command'] === 'string' && fm['match-command'] ? new RegExp(fm['match-command'], 'm') : null);
+// The text a match-command is tested against: heredoc bodies and quoted strings are emptied, since a commit message or doc that mentions a command does not run it.
+export const commandText = cmd => cmd
+  .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s*$)/gm, '<<$2')
+  .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
+export const runsCommand = (re, cmd) => re.test(commandText(cmd));
+const matchCommandProblem = fm => {
+  const v = fm?.['match-command'];
+  if (v === undefined) return '';
+  if (typeof v !== 'string' || !v) return `match-command must be one quoted regex`;
+  try { matchCommand(fm); return ''; } catch (e) { return `match-command is not a valid regex: ${e.message}`; }
+};
+
+// Every learned skill of every scope as { scope, name, fm } (unreadable or frontmatter-less files skipped).
+export const learnedSkills = (bank = BANK) => dirs(skillsRoot(bank)).flatMap(scope => dirs(skillsDir(scope, bank)).flatMap(name => {
+  const f = skillFile(skillsDir(scope, bank), name);
+  if (!existsSync(f)) return [];
+  const p = load(f);
+  return p?.fm ? [{ scope, name, fm: p.fm }] : [];
+}));
 
 // Chars the harness lists for skill descriptions: 1% of the context window; the docs give no chars-per-token ratio, so 4 is assumed.
 const WINDOW_TOKENS = 200000, CHARS_PER_TOKEN = 4, BUDGET_FRACTION = 0.01;
