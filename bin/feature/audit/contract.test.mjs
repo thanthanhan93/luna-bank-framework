@@ -64,7 +64,7 @@ for (const { entry, unit, error } of measures) {
   test(`measure ${entry.name}: every golden case gives its expected results`, () => {
     assert.ok(unit, `measure ${entry.name} has no loadable file: ${error}`);
     assert.ok(unit.cases.length >= 1, 'at least one golden case');
-    for (const c of unit.cases) assert.deepEqual(runMeasure(unit, c.rows, { now: c.now, forever: c.forever }), c.expected);
+    for (const c of unit.cases) assert.deepEqual(runMeasure(unit, c.rows, { now: c.now, forever: c.forever }), c.expected.map(r => unit.current ? { ...r, current: true } : r));
   });
 }
 

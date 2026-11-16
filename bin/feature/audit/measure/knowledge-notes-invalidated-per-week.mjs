@@ -1,0 +1,23 @@
+// Count recently invalidated knowledge notes by scope.
+import { invalidDate } from '../../../entity/note.mjs';
+import { cfg, DAY_MS } from '../../../infra/config.mjs';
+import { today } from '../../../infra/time.mjs';
+
+export default {
+  id: 'knowledge-notes-invalidated-per-week', row: 'bank-memory / Knowledge growth',
+  inputs: { kinds: {}, forever: ['bank-tree'] }, window: { days: [0, 0] }, unit: 'notes', current: true,
+  compute: (_rows, { now, forever }) => {
+    const notes = forever['bank-tree']?.notes ?? [], from = today(new Date(now - cfg('audit.snapshot_days') * DAY_MS));
+    const scopes = new Map();
+    for (const note of notes) {
+      const item = scopes.get(note.scope) ?? { value: 0, n: 0 };
+      item.n++;
+      const invalid = invalidDate(note.fm);
+      const date = typeof invalid === 'string' ? invalid.slice(0, 10) : '';
+      if (date && date >= from) item.value++;
+      scopes.set(note.scope, item);
+    }
+    return [...scopes].sort().map(([suffix, counts]) => ({ suffix, ...counts }));
+  },
+  cases: [{ now: Date.parse('2026-11-16T00:00:00Z'), rows: {}, forever: { 'bank-tree': { notes: [{ scope: 'global', fm: { invalid_at: '2026-11-15' } }, { scope: 'global', fm: { invalid_at: '2026-01-01' } }] } }, expected: [{ id: 'knowledge-notes-invalidated-per-week.global', period: 'days-0-0', value: 1, n: 2, unit: 'notes', missing: [] }] }],
+};

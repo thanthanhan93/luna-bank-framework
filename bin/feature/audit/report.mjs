@@ -28,7 +28,7 @@ export async function reportMain(args, bank = BANK) {
   if ((eq || at >= 0) && !id) { console.error('usage: bank.mjs audit report [--id x] [--all] [--json] [--offline]'); return 2; }
   const r = await report({ bank, id, all: args.includes('--all'), offline: args.includes('--offline') });
   if (r.error) { console.error(`bank: audit report: ${r.error}`); return 2; }
-  if (args.includes('--json')) { console.log(JSON.stringify(r.results, null, 2)); return 0; }
+  if (args.includes('--json')) { console.log(JSON.stringify({ results: r.results, skipped: r.skippedMeasures.sort() }, null, 2)); return 0; }
   const groups = new Map();
   for (const x of r.results) groups.set(x.row, [...(groups.get(x.row) ?? []), x]);
   for (const [row, xs] of [...groups].sort((a, b) => String(a[0]).localeCompare(String(b[0])))) { console.log(`${row}`); for (const x of xs) console.log(`  ${line(x)}`); }

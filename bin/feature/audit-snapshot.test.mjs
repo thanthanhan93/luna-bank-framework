@@ -6,6 +6,7 @@ import { chmodSync } from 'node:fs';
 import { tmp, runT, mkbank, g, putSignals } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 import { HISTORY_REL, isoWeek, readHistory, appendRows } from '../entity/audit-history.mjs';
+import { runMeasures } from './audit/measure-run.mjs';
 
 // A fake `gh` first on PATH: prints $FAKE_GH_OUT, or fails when it is unset, so no test reaches GitHub.
 const fakeBin = tmp();
@@ -146,7 +147,7 @@ function measureBank() {
 }
 
 test('audit snapshot: writes one measure row per script measure from bank data and merged PRs; a rerun adds none', async () => {
-  const { b, gh, mo, prs } = measureBank();
+  const { b, gh, mo } = measureBank();
   await putSignals(b, 'p', [{ guard: 'gd', kind: 'fire', effect: 'block' }, { guard: 'gd', kind: 'fire', effect: 'inject' }, { guard: 'gd', kind: 'run' }], { sid: 'abcdef12' });
   await putSignals(b, 'p', [{ guard: 'gd', kind: 'run' }], { sid: '12345678' });
   await putSignals(b, 'p', [{ guard: 'gd', kind: 'fire', effect: 'inject' }], { sid: 'ses_abcdef' });
@@ -157,54 +158,25 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     assert.equal(r1.stderr, '', 'no measure skipped');
     const week = isoWeek(new Date());
     for (const r of rows(b, 'measure')) assert.equal(r.key, `${week}|${r.id}`);
-    assert.deepEqual(['value', 'n', 'unit', 'missing'].map(k => measure(b, `corrects-lines-per-month.${mo}`)[k]), [2, 2, 'lines', ['harm', 'pi']], 'two CORRECTS lines in two logs; the stub does not count');
-    assert.equal(measure(b, `recorded-mistakes.${mo}`).value, 2, 'Failures and Lessons bullets, `- none` excluded');
-    assert.equal(measure(b, `curate-written-invalidated-share.${mo}`).value, 0.5, 'of four curate-written paths, inv.md carries invalid_at and old.md is named by a CORRECTS line');
-    assert.equal(measure(b, `curate-written-invalidated-share.${mo}`).n, 4);
-    assert.deepEqual([measure(b, 'hq-no-rework-share-proxy').value, measure(b, 'hq-no-rework-share-proxy').n], [2 / 3, 3], 'PRs 1 to 3 merged 14 to 44 days ago; only PR 1 has a later fix on a shared code file');
-    const months = new Map();
-    for (const p of prs) { const m = p.mergedAt.slice(0, 7); const c = months.get(m) || [0, 0]; c[0] += p.title.startsWith('fix') ? 1 : 0; c[1]++; months.set(m, c); }
-    for (const [m, [k, n]] of months) assert.deepEqual([measure(b, `fix-prs-per-merged-pr.${m}`).value, measure(b, `fix-prs-per-merged-pr.${m}`).n], [k / n, n]);
-    assert.equal(rows(b, 'measure').filter(r => r.id.startsWith('curate-fix-prs-per-month.')).reduce((a, r) => a + r.value, 0), 1);
-    assert.equal(measure(b, 'pr-open-to-merge-hours-median-proxy').value, 3, 'median of 2h and 4h over the last 7 days');
-    assert.ok(measure(b, 'orchestrate-skill-bytes').value > 0);
-    assert.ok(rows(b, 'measure').some(r => r.id.startsWith('session-start-chars.')));
+    assert.equal(measure(b, `corrects-lines-per-month.${mo}`), undefined);
+    assert.equal(measure(b, `recorded-mistakes.${mo}`), undefined);
+    assert.equal(measure(b, 'guard-block-fires-per-session.gd.claude-code'), undefined, 'computed on read');
+    assert.equal(measure(b, 'guard-inject-fires-per-session.gd.opencode'), undefined, 'computed on read');
+    assert.equal(measure(b, `curate-written-invalidated-share.${mo}`), undefined, 'computed on read');
+    assert.equal(measure(b, 'curate-failed-run-share'), undefined, 'computed on read');
+    assert.equal(measure(b, 'curate-dropped-items-per-run'), undefined, 'computed on read');
+    assert.equal(measure(b, 'curate-omissions-per-run'), undefined, 'computed on read');
+    assert.equal(measure(b, 'curate-accept-share.rule'), undefined, 'computed on read');
+    assert.equal(measure(b, 'hq-no-rework-share-proxy'), undefined, 'computed on read');
+    assert.equal(measure(b, 'orchestrate-skill-bytes'), undefined, 'computed on read, not stored in snapshot');
+    assert.ok(!rows(b, 'measure').some(r => r.id.startsWith('session-start-chars.')));
     const before = readFileSync(join(b, HISTORY_REL), 'utf8');
     assert.equal(snap(b).status, 0);
     assert.equal(readFileSync(join(b, HISTORY_REL), 'utf8'), before, 'rerun in the same week appended nothing');
   } finally { delete process.env.FAKE_GH_OUT; }
 });
 
-test('audit snapshot: gh failing skips only the PR measures; the others and the snapshot marker are written', () => {
-  const { b } = measureBank();
-  const r = snap(b);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /measure skipped: hq-no-rework-share-proxy: gh pr list failed/);
-  assert.ok(!rows(b, 'measure').some(x => /^(hq-|fix-prs|curate-fix-prs|pr-open)/.test(x.id) && !x.error), 'no PR measure value row');
-  assert.ok(rows(b, 'measure').some(x => !x.error && !/^(hq-|fix-prs|curate-fix-prs|pr-open)/.test(x.id)), 'non-PR measures still written');
-  assert.equal(rows(b, 'snapshot').length, 1);
-});
-
-test('audit snapshot: a skipped measure leaves an error row and a partial marker; --due retries, and a later real value lands', async () => {
-  const { b, gh } = measureBank();
-  assert.equal(snap(b).status, 0);
-  const err = measure(b, 'hq-no-rework-share-proxy');
-  assert.equal(err.value, null);
-  assert.match(err.error, /gh pr list failed/);
-  assert.match(err.key, /\|error$/);
-  assert.equal(rows(b, 'snapshot')[0].partial, true);
-  assert.match(snap(b, '--due').stdout, /audit snapshot: /, 'partial marker: due again');
-  assert.doesNotMatch(snap(b, '--due').stdout, /not due/);
-  process.env.FAKE_GH_OUT = gh;
-  try {
-    assert.equal(snap(b, '--due').status, 0);
-    assert.ok(readHistory(b).some(r => r.kind === 'measure' && r.id === 'hq-no-rework-share-proxy' && r.value !== null), 'real value written after the error row');
-    assert.ok(rows(b, 'snapshot').some(r => !r.partial));
-    assert.match(snap(b, '--due').stdout, /not due/);
-  } finally { delete process.env.FAKE_GH_OUT; }
-});
-
-test('audit snapshot: corrects-lines and recorded-mistakes split by the log session platform; no platform-split in missing', () => {
+test('audit report: corrects-lines and recorded-mistakes split by log platform', async () => {
   const b = mkbank(), mo = today().slice(0, 7);
   const log = (n, session, body) => put(b, `work/p/log/${today()}-${n}-x.md`, (session === null ? '' : `session: ${session}\n`) + body);
   const bad = 'Failures:\n- broke\nOpen:\n- CORRECTS knowledge/p/a.md: wrong\n';
@@ -216,14 +188,15 @@ test('audit snapshot: corrects-lines and recorded-mistakes split by the log sess
   log('1005', 'some-slug', bad);
   log('1006', null, bad);
   assert.equal(snap(b).status, 0);
-  const at = (id, pf) => measure(b, `${id}.${mo}${pf ? `.${pf}` : ''}`);
+  const { results } = await runMeasures({ bank: b, ids: ['corrects-lines-per-month', 'recorded-mistakes'] });
+  const at = (id, pf) => results.find(r => r.id === `${id}.${mo}${pf ? `.${pf}` : ''}`);
   assert.deepEqual([at('corrects-lines-per-month')?.value, at('corrects-lines-per-month')?.n], [8, 7], 'existing per-month result stays');
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => [at('corrects-lines-per-month', pf).value, at('corrects-lines-per-month', pf).n]), [[3, 2], [3, 3], [2, 2]]);
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => at('recorded-mistakes', pf).value), [2, 3, 2]);
   for (const id of ['corrects-lines-per-month', 'recorded-mistakes']) for (const pf of [undefined, 'claude-code', 'opencode', 'unknown']) assert.ok(!at(id, pf).missing.includes('platform-split') && at(id, pf).missing.includes('pi'));
 });
 
-test('audit snapshot: a log with no session line takes the platform of the stub that lists it under bank writes', () => {
+test('audit report: a log with no session line takes the platform of the stub that lists it under bank writes', async () => {
   const b = mkbank(), mo = today().slice(0, 7), bad = 'Failures:\n- broke\nOpen:\n- CORRECTS knowledge/p/a.md: wrong\n';
   const stub = (n, session, logs) => put(b, `work/p/log/${today()}-${n}-stub-${n}.md`, `session: ${session}\nbank writes:\n${logs.map(l => `- work/p/log/${l}`).join('\n')}\nfiles modified:\n`);
   const log = (n, body, session) => put(b, `work/p/log/${today()}-${n}-x.md`, (session ? `session: ${session}\n` : '') + body);
@@ -233,7 +206,8 @@ test('audit snapshot: a log with no session line takes the platform of the stub 
   stub('1102', 'ses_def', [`${today()}-1101-x.md`]);
   stub('1103', 'not-an-id', [`${today()}-1102-x.md`]);
   assert.equal(snap(b).status, 0);
-  const n = pf => measure(b, `corrects-lines-per-month.${mo}.${pf}`)?.n ?? 0;
+  const { results } = await runMeasures({ bank: b, ids: ['corrects-lines-per-month'] });
+  const n = pf => results.find(r => r.id === `corrects-lines-per-month.${mo}.${pf}`)?.n ?? 0;
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(n), [1, 2, 2], '1103 claude-code via an archive path, 1100 opencode via stub, 1104 own line; 1101 listed by stubs of two platforms and 1102 by a stub with an unknown id stay unknown');
 });
 

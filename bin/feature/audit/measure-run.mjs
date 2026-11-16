@@ -53,7 +53,7 @@ export function runMeasure(m, rowsByKind, { now, forever = {} } = {}) {
       const lacking = missingFields(m, cutRows);
       const rows = Object.fromEntries(Object.entries(m.inputs.kinds).map(([k, fields]) => [k, (cutRows[k] ?? []).map(r => project(r, fields))]));
       const ctx = { now, forever: Object.fromEntries((m.inputs.forever ?? []).map(n => [n, forever[n]])) };
-      for (const { suffix, value, n, missing = [], covers } of m.compute(rows, ctx)) out.push({ id: suffix ? `${m.id}.${suffix}` : m.id, period, value, n, unit: m.unit, missing: [...missing, ...lacking], ...(covers && { covers }) });
+      for (const { suffix, value, n, missing = [], covers } of m.compute(rows, ctx)) out.push({ id: suffix ? `${m.id}.${suffix}` : m.id, period, value, n, unit: m.unit, missing: [...missing, ...lacking], ...(covers && { covers }), ...(m.current && { current: true }) });
     }
   } catch (e) { return [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: e.message }]; }
   return out;
@@ -70,7 +70,10 @@ export async function runMeasures({ bank, now = Date.now(), ids = null, offline 
     skippedRows.push(...skipped);
     const forever = {};
     let failure = null;
-    for (const n of need) { if (!loaders[n]) failure = `no forever loader ${n}`; else forever[n] = loaders[n]({ bank, now }); }
+    for (const n of need) {
+      if (!loaders[n]) { failure = `no forever loader ${n}`; break; }
+      try { forever[n] = loaders[n]({ bank, now }); } catch (e) { failure = e.message; break; }
+    }
     results.push(...(failure ? [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: failure }] : runMeasure(m, byKind, { now, forever })));
   }
   return { results, skippedRows: [...new Set(skippedRows)], skippedMeasures };

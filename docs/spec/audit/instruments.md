@@ -10,7 +10,9 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 
 ### History rows
 
-- Each script measure has a stable `measure id` (kebab case), written as `{kind:"measure", key:"<week>|<measure id>", value, n, unit, missing}` in bank `audit/history.jsonl` (created by `bank audit snapshot`, PR 466; rows of kind `measure` come with step-2 code).
+- Each script measure has a stable `measure id` (kebab case).
+- Ported measures in `bin/feature/audit/measure/` are computed on read by `bank audit report` and write no `measure` row.
+- Until PR 6b, `bin/feature/audit-measures.mjs` writes `measure` rows for the remaining bank-use and unread ids to bank `audit/history.jsonl`.
 - `<week>` is the ISO week of the measure run, as `2026-W46`.
 - `missing` lists the fields a `proxy` or `partial` number lacks, named as in this doc (for example `["orchestrate-filter"]`).
 - A measure split by platform appends `.<platform>` to its id (`claude-code`, `opencode`, `pi`); see Every platform.
@@ -68,7 +70,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### orchestrate / High quality
 
 **Script.**
-- Measure id `hq-no-rework-share-proxy`, unit share.
+- Measure id `hq-no-rework-share-proxy` (`bin/feature/audit/measure/hq-no-rework-share-proxy.mjs`), unit share.
 - Inputs: merged PRs (`number`, `title`, `mergedAt`, `files[].path`).
 - Steps: (1) take PRs merged in the 30 days ending 14 days before the run, so each has a full 14-day look-ahead; (2) for each, look for a fix-type PR merged within 14 days after it that shares a non-doc file; (3) value = PRs with none / PRs.
 - Population: all merged PRs; `missing: ["orchestrate-filter", "acceptance"]` (R2).
@@ -104,7 +106,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### orchestrate / No bugs from the process
 
 **Script.**
-- Measure ids `fix-prs-per-merged-pr` and `catchable-fixes-per-merged-pr`, per month, unit ratio.
+- Measure ids `fix-prs-per-merged-pr` (`bin/feature/audit/measure/fix-prs-per-merged-pr.mjs`) and `catchable-fixes-per-merged-pr`, per month, unit ratio.
 - Inputs: merged PRs (type from `title`); `~/bank/work/*/backlog/done/*.md` with `kind: fix` and lines `Cause:` and `catchable:` (`docs/spec/practices/README.md:34`).
 - Steps: (1) count fix-type PRs and merged PRs per calendar month; (2) count done fix items with `catchable: yes` per month of `Done:`.
 - Missing today: 17 done fix items carry 0 `Cause:` and 0 `catchable:` lines (grep 2026-11-15); R5 fills it.
@@ -139,7 +141,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### bank-memory / No repeated mistakes
 
 **Script.**
-- Measure ids `recorded-mistakes` (count) and `mistake-recurrences-per-100-sessions`, unit rate.
+- Measure ids `recorded-mistakes` (`bin/feature/audit/measure/recorded-mistakes.mjs`, count) and `mistake-recurrences-per-100-sessions`, unit rate.
 - `recorded-mistakes` also carries a `<month>.<platform>` result per platform (`claude-code`, `opencode`, `unknown`) from the log's `session:` line (`logPlatform`, `bin/entity/log.mjs`), else from the stub that lists the log under `bank writes:` (`stubLogWrites`, `bin/entity/stub.mjs`), else `unknown`; `missing` lists `recurrence` and `pi` (no pi reader).
 - Inputs: bank logs, bullet lines under `Failures:` and `Lessons:` that are not `- none`, dated by the log file name; later stubs (`user:` lines) and logs of the same project.
 - Steps: (1) pull dated mistakes; (2) for each sampled one, list candidate later sessions of the same project; (3) read J4 labels; (4) recurrences / sampled mistakes, scaled per 100 later stubs.
@@ -189,7 +191,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### bank-memory / Not misled
 
 **Script.**
-- Measure id `corrects-lines-per-month`, unit count; with J6, `harmful-corrects-per-month`.
+- Measure id `corrects-lines-per-month` (`bin/feature/audit/measure/corrects-lines-per-month.mjs`), unit lines; with J6, `harmful-corrects-per-month`.
 - Also a `<month>.<platform>` result per platform (`claude-code`, `opencode`, `unknown`) from the log's `session:` line (`logPlatform`, `bin/entity/log.mjs`), else from the stub that lists the log under `bank writes:` (`stubLogWrites`, `bin/entity/stub.mjs`), else `unknown`; `missing` lists `harm` and `pi` (no pi reader).
 - Inputs: bank log lines `- CORRECTS <path>: <text>` (form opened in luna-bank-framework logs; 21 log files under `work/*/log` carry one); R5 `harm:` field (0 lines today).
 - Steps: count `CORRECTS` lines per month of the log date; join J6 labels.
@@ -205,7 +207,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### curate / Survives
 
 **Script.**
-- Measure id `curate-written-invalidated-share`, per write month, unit share.
+- Measure id `curate-written-invalidated-share` (`bin/feature/audit/measure/curate-written-invalidated-share.mjs`), per write month, unit share.
 - Inputs: curate commits (`git log --grep='^curate: '`, `git show --name-status`); knowledge frontmatter `invalid_at:` (112 files on 2026-11-15); `CORRECTS` lines naming a path; current tree for deleted paths.
 - Steps: (1) items written = paths added or modified under `knowledge/`, `rules/`, `skills/` by a curate commit, keyed by write month; (2) mark an item invalidated when it later carries `invalid_at:`, is named by a `CORRECTS` path, or is deleted; (3) per month, invalidated / written.
 
@@ -218,7 +220,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### curate / Reliable
 
 **Script.**
-- Measure ids `curate-failed-run-share` (by `class` and `step`), `curate-dropped-items-per-run`, `curate-omissions-per-run` and `curate-fix-prs-per-month`, units share, per run and count.
+- Measure ids `curate-failed-run-share` (by `class` and `step`), `curate-dropped-items-per-run`, `curate-omissions-per-run` and `curate-fix-prs-per-month` (`bin/feature/audit/measure/curate-fix-prs-per-month.mjs`), units share, per run and count.
 - Inputs: `~/bank/.cache/curate/runs.jsonl` fields `run`, `state`, `step`, `class`, `at` (14 lines from 2026-11-12, 13 distinct runs); per run `findings.jsonl` (from 2026-11-15, format `bin/entity/findings.mjs`), lines by `severity` and `class`; merged fix-type PRs whose `files` touch `bin/feature/curate/`.
 - Steps: (1) the last line per `run`, last 30 runs by `at`; (2) failed / ended, split by `class` and `step`; (3) over the same runs in the step-folder layout (a run with step folders and no `findings.jsonl` had no bad event and counts as zero), mean lines with `severity: dropped` and mean lines with `class: omission` (a run that does not fail may still drop items); (4) fix PRs per month.
 - Missing: history off this machine (R6, the snapshot kind `curate-run`, which keeps per-run findings counts); flat-layout runs (before the step-folder layout) have no findings ledger and are left out of step (3), with `missing: ["findings.jsonl"]`.
@@ -248,7 +250,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### orchestrate / Time
 
 **Script.**
-- Measure id `pr-open-to-merge-hours-median-proxy`, unit hours.
+- Measure id `pr-open-to-merge-hours-median-proxy` (`bin/feature/audit/measure/pr-open-to-merge-hours-median-proxy.mjs`), unit hours.
 - Inputs: merged PRs `createdAt`, `mergedAt`.
 - Steps: median of `mergedAt - createdAt` over PRs merged in the week.
 - Missing: request time (R2).
@@ -262,7 +264,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### orchestrate / Lean process
 
 **Script.**
-- Measure ids `orchestrate-skill-bytes` and `orchestrate-bytes-loaded-per-run`, unit bytes.
+- Measure ids `orchestrate-skill-bytes` (`bin/feature/audit/measure/orchestrate-skill-bytes.mjs`) and `orchestrate-bytes-loaded-per-run`, unit bytes.
 - Inputs: repo git `git ls-tree -r -l <commit> agent-skills/orchestration/orchestrate/` (today `SKILL.md`, `references/auto.md`, `references/planning.md`); orchestrate runs' `Read` tool_use `input.file_path` on those files.
 - Steps: (1) bytes of the tree at the last commit of the week; (2) per run, bytes of `SKILL.md` plus each reference file the run read, at the commit current at the run's start; median per week.
 
@@ -303,7 +305,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### bank-memory / Lean context
 
 **Script.**
-- Measure id `session-start-chars`, per project, unit chars.
+- Measure id `session-start-chars` (`bin/feature/audit/measure/session-start-chars.mjs`), per project, unit chars.
 - Inputs: `bin/feature/check.mjs` `checkData()` (line 150) returns `{bad, warn, sizes, shared}` (line 229); `sizes[].scope`, `sizes[].session`; `CONTEXT_WARN` at `bin/feature/context.mjs:21`.
 - Steps: call `checkData()` per project; write `sizes[].session` per scope.
 
@@ -428,11 +430,11 @@ The rater brief's classes are reusable; its set paths and blind rule are specifi
 
 ### bank-memory / Knowledge measures (snapshot history)
 
-Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, Topic 2. Code: `bin/feature/audit/collect/bank-use.mjs`, `bin/feature/audit-bank-scan.mjs`, `bin/feature/audit/measure/bank-search-calls-per-session.mjs`, `bin/feature/audit/measure/bank-search-zero-hit-share.mjs`, `bin/feature/audit/measure/knowledge-read-count.mjs`, `bin/feature/audit-knowledge-measures.mjs` (note growth, summary defects, unread notes). Script only; quality judgments (still true, duplicate, usable summary) stay outside the snapshot.
+Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, Topic 2. Code: `bin/feature/audit/collect/bank-use.mjs`, `bin/feature/audit-bank-scan.mjs`, `bin/feature/audit/measure/` (ported measures), `bin/feature/audit-knowledge-measures.mjs` (unread notes). Script only; quality judgments (still true, duplicate, usable summary) stay outside the snapshot.
 
 **Script.**
-- Measure ids, split by scope (folder under `knowledge/`): `knowledge-notes-created-per-week` and `knowledge-notes-invalidated-per-week` (unit notes; notes whose `created:` or `invalid_at:` date lies in the last `audit.snapshot_days` days; `n` = notes of the scope), `knowledge-summary-defects-share` (unit share; live notes with `summary:` missing or over 80 chars).
-- Measure ids, split by platform suffix `.claude-code`, `.opencode`, `.pi`, with the first three read from collected `bank-use` rows (one per session in an ended week), per week: `bank-search-calls-per-session` (`bin/feature/audit/measure/bank-search-calls-per-session.mjs`: Bash calls running `bank.mjs search` per session), `bank-search-zero-hit-share` (`bin/feature/audit/measure/bank-search-zero-hit-share.mjs`: calls whose output is `# no matches` or empty; calls without a result are not counted), `knowledge-read-count` (`bin/feature/audit/measure/knowledge-read-count.mjs`: Read calls on `<bank>/knowledge/**/*.md`); `knowledge-notes-unread-90d` (live notes with no such Read in the last `windows.unread_days` days; `n` = live notes) still runs from `bin/feature/audit-knowledge-measures.mjs`; PR 6 ports it with the `bank-tree` loader.
+- Measure ids, split by scope (folder under `knowledge/`): `knowledge-notes-created-per-week` (`bin/feature/audit/measure/knowledge-notes-created-per-week.mjs`) and `knowledge-notes-invalidated-per-week` (`bin/feature/audit/measure/knowledge-notes-invalidated-per-week.mjs`) (unit notes; notes whose `created:` or `invalid_at:` date lies in the last `audit.snapshot_days` days; `n` = notes of the scope), `knowledge-summary-defects-share` (`bin/feature/audit/measure/knowledge-summary-defects-share.mjs`) (unit share; live notes with `summary:` missing or over 80 chars).
+- Measure ids, split by platform suffix `.claude-code`, `.opencode`, `.pi`, with the first three read from collected `bank-use` rows (one per session in an ended week), per week: `bank-search-calls-per-session` (`bin/feature/audit/measure/bank-search-calls-per-session.mjs`: Bash calls running `bank.mjs search` per session), `bank-search-zero-hit-share` (`bin/feature/audit/measure/bank-search-zero-hit-share.mjs`: calls whose output is `# no matches` or empty; calls without a result are not counted), `knowledge-read-count` (`bin/feature/audit/measure/knowledge-read-count.mjs`: Read calls on `<bank>/knowledge/**/*.md`); `knowledge-notes-unread-90d` (live notes with no such Read in the last `windows.unread_days` days; `n` = live notes) still runs from `bin/feature/audit-knowledge-measures.mjs`; PR 6b ports it with the `bank-tree` loader.
 - Inputs: bank `knowledge/**/*.md` frontmatter; Claude Code transcripts and subagent transcripts via `list()` of `bin/source/claude.mjs`; opencode `opencode.db` tables `session_message` (type `assistant`, `data.content[]` items of type `tool`, names `shell` and `read`) joined to `session_v2.directory` (schema read with `sqlite3 -readonly` 2026-11-16; the legacy `part` table stops at 2026-10-01 and is not read).
 - Missing: `source` when a platform source is absent; `pi` always (no reader); `history-90d` on unread-90d when the oldest transcript or message is under 89 days old; injected notes leave no Read trace (R3).
 

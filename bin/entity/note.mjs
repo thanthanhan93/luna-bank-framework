@@ -10,7 +10,8 @@ export const noteRel = (scope, f) => join('knowledge', scope, f);
 export const overviewPath = project => join(noteDir(project), 'overview.md');
 
 // A note with `invalid_at` is invalidated: left out of INDEX, search and stale-ref lint.
-export const isInvalid = fm => !!fm?.invalid_at;
+export const invalidDate = fm => fm?.invalid_at;
+export const isInvalid = fm => !!invalidDate(fm);
 
 // Problem lines for one missing-field check (shared by rule and note lint): frontmatter absent, or each key empty, in key order.
 export const fieldProblems = (rel, fm, keys) => fm ? keys.filter(k => !fm[k]).map(k => `${rel}: missing frontmatter field '${k}'`) : [`${rel}: missing frontmatter`];
