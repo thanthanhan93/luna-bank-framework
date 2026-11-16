@@ -2,15 +2,15 @@
 // Each `run(ctx)` returns results `{ id, value, n, unit, missing }`; `id` is the entry id or the id plus a `.<split>` suffix (platform, guard, layer, month).
 // ctx: { bank, repo, now, prs(fields) (merged PRs, throws when gh fails), contextRows }.
 import { existsSync, readFileSync } from 'node:fs';
-import { join, basename } from 'node:path';
+import { join } from 'node:path';
 import { DAY_MS } from '../infra/config.mjs';
 import { git } from '../infra/git.mjs';
 import { mds, dirs } from '../infra/fs.mjs';
 import { tryJson } from '../infra/util.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { WORK_DIR } from '../entity/layers.mjs';
-import { logDate, logPlatform, LOG_PLATFORMS } from '../entity/log.mjs';
-import { isStub, stubLogWrites } from '../entity/stub.mjs';
+import { logDate } from '../entity/log.mjs';
+import { isStub } from '../entity/stub.mjs';
 import { isInvalid } from '../entity/note.mjs';
 import { curateDir } from '../entity/cache.mjs';
 import { RUN_RE } from '../entity/run.mjs';
@@ -59,33 +59,6 @@ function followed({ bank }) {
   }
   return out;
 }
-
-// Log file name -> the one platform of the stubs that list it under `bank writes:`; a log listed by stubs of two platforms is left out.
-function stubLogPlatforms(bank) {
-  const seen = new Map();
-  for (const p of dirs(join(bank, WORK_DIR)))
-    for (const d of [join(bank, WORK_DIR, p, 'log'), join(bank, WORK_DIR, p, 'log', 'archive')])
-      for (const f of mds(d)) {
-        if (!isStub(f)) continue;
-        let t; try { t = readFileSync(join(d, f), 'utf8'); } catch { continue; }
-        const pf = logPlatform(t); // a stub carries the same `session:` line as a log
-        if (pf !== 'unknown') for (const name of stubLogWrites(t)) seen.set(name, new Set([...(seen.get(name) ?? []), pf]));
-      }
-  return new Map([...seen].filter(([, v]) => v.size === 1).map(([k, v]) => [k, [...v][0]]));
-}
-
-// Per-month results of `perLog` over all logs, then the same split by log platform with suffix `<month>.<platform>` (no result for a platform with no log in the month).
-// A log's platform is its own `session:` line, else the stub that lists the log under `bank writes:`, else `unknown`.
-function perMonthByPlatform(bank, perLog, unit, missing) {
-  const viaStub = stubLogPlatforms(bank);
-  const platformOf = l => { const own = logPlatform(l.text); return own !== 'unknown' ? own : viaStub.get(basename(l.file)) ?? 'unknown'; };
-  const items = bankLogs(bank).map(l => ({ date: l.date, k: perLog(l.text), platform: platformOf(l) }));
-  const split = LOG_PLATFORMS.flatMap(pf => perMonth(items.filter(i => i.platform === pf), unit).map(r => ({ ...r, suffix: `${r.suffix}.${pf}` })));
-  return [...perMonth(items, unit), ...split].map(r => ({ ...r, missing }));
-}
-
-const correctsLines = ({ bank }) => perMonthByPlatform(bank, t => t.split('\n').filter(x => x.startsWith('- CORRECTS ')).length, 'lines', ['harm', 'pi']);
-
 
 function survives({ bank }) {
   const log = git('log', `--grep=^${CURATE_COMMIT_PREFIX}`, '--name-status', '--format=@%cI', { cwd: bank, long: true });
@@ -172,7 +145,6 @@ const MEASURES = [
   { id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality', run: noRework },
   { id: 'fix-prs-per-merged-pr', row: 'orchestrate / No bugs from the process', run: fixPerMerged },
   { id: 'guard-fires-per-session', row: 'bank-memory / Followed', run: followed },
-  { id: 'corrects-lines-per-month', row: 'bank-memory / Not misled', run: correctsLines },
   { id: 'curate-written-invalidated-share', row: 'curate / Survives', run: survives },
   { id: 'curate-failed-run-share', row: 'curate / Reliable', run: curateFailed },
   { id: 'curate-dropped-items-per-run', row: 'curate / Reliable', run: curateDropped },

@@ -6,6 +6,7 @@ import { chmodSync } from 'node:fs';
 import { tmp, runT, mkbank, g, putSignals } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 import { HISTORY_REL, isoWeek, readHistory, appendRows } from '../entity/audit-history.mjs';
+import { runMeasures } from './audit/measure-run.mjs';
 
 // A fake `gh` first on PATH: prints $FAKE_GH_OUT, or fails when it is unset, so no test reaches GitHub.
 const fakeBin = tmp();
@@ -157,7 +158,7 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     assert.equal(r1.stderr, '', 'no measure skipped');
     const week = isoWeek(new Date());
     for (const r of rows(b, 'measure')) assert.equal(r.key, `${week}|${r.id}`);
-    assert.deepEqual(['value', 'n', 'unit', 'missing'].map(k => measure(b, `corrects-lines-per-month.${mo}`)[k]), [2, 2, 'lines', ['harm', 'pi']], 'two CORRECTS lines in two logs; the stub does not count');
+    assert.equal(measure(b, `corrects-lines-per-month.${mo}`), undefined);
     assert.equal(measure(b, `recorded-mistakes.${mo}`), undefined);
     assert.equal(measure(b, 'guard-block-fires-per-session.gd.claude-code').value, 0.5, 'one block over two Claude Code session files');
     assert.equal(measure(b, 'guard-inject-fires-per-session.gd.opencode').value, 1);
@@ -222,7 +223,7 @@ test('audit snapshot: a guard with sessions but no fires gets a 0 row, not a mis
   assert.equal(measure(b, 'guard-block-fires-per-session.quiet.claude-code').value, 0);
 });
 
-test('audit snapshot: corrects-lines and recorded-mistakes split by the log session platform; no platform-split in missing', () => {
+test('audit report: corrects-lines and recorded-mistakes split by log platform', async () => {
   const b = mkbank(), mo = today().slice(0, 7);
   const log = (n, session, body) => put(b, `work/p/log/${today()}-${n}-x.md`, (session === null ? '' : `session: ${session}\n`) + body);
   const bad = 'Failures:\n- broke\nOpen:\n- CORRECTS knowledge/p/a.md: wrong\n';
@@ -234,13 +235,15 @@ test('audit snapshot: corrects-lines and recorded-mistakes split by the log sess
   log('1005', 'some-slug', bad);
   log('1006', null, bad);
   assert.equal(snap(b).status, 0);
-  const at = (id, pf) => measure(b, `${id}.${mo}${pf ? `.${pf}` : ''}`);
+  const { results } = await runMeasures({ bank: b, ids: ['corrects-lines-per-month', 'recorded-mistakes'] });
+  const at = (id, pf) => results.find(r => r.id === `${id}.${mo}${pf ? `.${pf}` : ''}`);
   assert.deepEqual([at('corrects-lines-per-month')?.value, at('corrects-lines-per-month')?.n], [8, 7], 'existing per-month result stays');
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => [at('corrects-lines-per-month', pf).value, at('corrects-lines-per-month', pf).n]), [[3, 2], [3, 3], [2, 2]]);
-  for (const id of ['corrects-lines-per-month']) for (const pf of [undefined, 'claude-code', 'opencode', 'unknown']) assert.ok(!at(id, pf).missing.includes('platform-split') && at(id, pf).missing.includes('pi'));
+  assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => at('recorded-mistakes', pf).value), [2, 3, 2]);
+  for (const id of ['corrects-lines-per-month', 'recorded-mistakes']) for (const pf of [undefined, 'claude-code', 'opencode', 'unknown']) assert.ok(!at(id, pf).missing.includes('platform-split') && at(id, pf).missing.includes('pi'));
 });
 
-test('audit snapshot: a log with no session line takes the platform of the stub that lists it under bank writes', () => {
+test('audit report: a log with no session line takes the platform of the stub that lists it under bank writes', async () => {
   const b = mkbank(), mo = today().slice(0, 7), bad = 'Failures:\n- broke\nOpen:\n- CORRECTS knowledge/p/a.md: wrong\n';
   const stub = (n, session, logs) => put(b, `work/p/log/${today()}-${n}-stub-${n}.md`, `session: ${session}\nbank writes:\n${logs.map(l => `- work/p/log/${l}`).join('\n')}\nfiles modified:\n`);
   const log = (n, body, session) => put(b, `work/p/log/${today()}-${n}-x.md`, (session ? `session: ${session}\n` : '') + body);
@@ -250,7 +253,8 @@ test('audit snapshot: a log with no session line takes the platform of the stub 
   stub('1102', 'ses_def', [`${today()}-1101-x.md`]);
   stub('1103', 'not-an-id', [`${today()}-1102-x.md`]);
   assert.equal(snap(b).status, 0);
-  const n = pf => measure(b, `corrects-lines-per-month.${mo}.${pf}`)?.n ?? 0;
+  const { results } = await runMeasures({ bank: b, ids: ['corrects-lines-per-month'] });
+  const n = pf => results.find(r => r.id === `corrects-lines-per-month.${mo}.${pf}`)?.n ?? 0;
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(n), [1, 2, 2], '1103 claude-code via an archive path, 1100 opencode via stub, 1104 own line; 1101 listed by stubs of two platforms and 1102 by a stub with an unknown id stay unknown');
 });
 

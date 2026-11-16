@@ -182,7 +182,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### bank-memory / Not misled
 
 **Script.**
-- Measure id `corrects-lines-per-month`, unit count; with J6, `harmful-corrects-per-month`.
+- Measure id `corrects-lines-per-month` (`bin/feature/audit/measure/corrects-lines-per-month.mjs`), unit count; with J6, `harmful-corrects-per-month`.
 - Also a `<month>.<platform>` result per platform (`claude-code`, `opencode`, `unknown`) from the log's `session:` line (`logPlatform`, `bin/entity/log.mjs`), else from the stub that lists the log under `bank writes:` (`stubLogWrites`, `bin/entity/stub.mjs`), else `unknown`; `missing` lists `harm` and `pi` (no pi reader).
 - Inputs: bank log lines `- CORRECTS <path>: <text>` (form opened in luna-bank-framework logs; 21 log files under `work/*/log` carry one); R5 `harm:` field (0 lines today).
 - Steps: count `CORRECTS` lines per month of the log date; join J6 labels.
