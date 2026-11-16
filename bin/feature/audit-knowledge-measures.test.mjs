@@ -49,21 +49,18 @@ function claudeRoot(bank) {
   return join(root, 'projects');
 }
 
-test('transcript measures: Claude Code search calls, zero-hit share, note reads and unread notes; opencode and pi named missing', () => {
+test('unread notes from Claude Code transcripts; opencode and pi named missing', () => {
   const bank = fixtureBank();
   const ctx = { bank, now: NOW, knowledge: { claudeRoot: claudeRoot(bank), opencodeDb: join(tmp(), 'none.db') } };
-  const calls = K.searchCallsPerSession(ctx), zero = K.searchZeroHitShare(ctx), reads = K.readCount(ctx), unread = K.unreadNotes(ctx);
-  assert.deepEqual([by(calls, 'claude-code').value, by(calls, 'claude-code').n], [2, 1]);
-  assert.equal(by(zero, 'claude-code').value, 0.5);
-  assert.equal(by(reads, 'claude-code').value, 1);
+  const unread = K.unreadNotes(ctx);
   assert.deepEqual([by(unread, 'claude-code').value, by(unread, 'claude-code').n], [3, 4]);
-  for (const r of [calls, zero, reads, unread]) {
+  for (const r of [unread]) {
     assert.deepEqual([by(r, 'opencode').value, by(r, 'opencode').missing], [null, ['source']]);
     assert.deepEqual([by(r, 'pi').value, by(r, 'pi').missing], [null, ['pi']]);
   }
 });
 
-test('transcript measures: opencode DB tool calls of session_message feed the same measures', async () => {
+test('unread notes: opencode DB tool calls of session_message feed the measure', async () => {
   const bank = fixtureBank(), dbFile = join(tmp(), 'opencode.db');
   const { DatabaseSync } = await import('node:sqlite');
   const db = new DatabaseSync(dbFile);
@@ -74,10 +71,8 @@ test('transcript measures: opencode DB tool calls of session_message feed the sa
   db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?)').run('m1', 'ses_1', 'assistant', NOW - DAY, JSON.stringify(data));
   db.close();
   const ctx = { bank, now: NOW, knowledge: { claudeRoot: join(tmp(), 'absent'), opencodeDb: dbFile } };
-  assert.equal(by(K.searchZeroHitShare(ctx), 'opencode').value, 1);
-  assert.equal(by(K.readCount(ctx), 'opencode').value, 1);
   assert.equal(by(K.unreadNotes(ctx), 'opencode').value, 3);
-  assert.deepEqual(by(K.readCount(ctx), 'claude-code').missing, ['source']);
+  assert.deepEqual(by(K.unreadNotes(ctx), 'claude-code').missing, ['source']);
 });
 
 test('unread notes: a transcript older than the window still proves the history reaches back', () => {

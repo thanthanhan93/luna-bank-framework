@@ -29,3 +29,9 @@ export function perPlatformSessions(rows, pick, unit) {
     return { suffix: pf, value: mine.length ? pick(mine, sessions) : null, n: sessions.size, unit, missing: ['pi', ...gap] };
   });
 }
+
+// `pick(rows)` over one platform's rows; a platform with no rows has value null and `missing: ['source']`; `pi` has no reader.
+export const perPlatform = (rows, pick, unit, n = r => r.length) => ['claude-code', 'opencode'].map(pf => {
+  const mine = rows.filter(r => r.platform === pf);
+  return { suffix: pf, value: mine.length ? pick(mine) : null, n: mine.length ? n(mine) : 0, unit, missing: mine.length ? ['pi'] : ['pi', 'source'] };
+});

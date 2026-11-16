@@ -8,6 +8,7 @@
 // - measure: one audit script measure; `covers` only on session measures; a failed measure writes key `<week>|<id>|error` with `error` and value null.
 // - skill-use: one row per learned skill per ended ISO week (bin/feature/skill-use.mjs `weeklyUse`); `misses` and `sessions` are null without match-command.
 // - session-cost: key has no week (a session resumed after its row was written keeps one row); one row per session and agent (bin/feature/audit-session-cost.mjs); `parent` only opencode child sessions, Claude Code rows omit it.
+// - bank-use: key has no week (a resumed session keeps one row); one row per session in an ended week; `searches` counts `bank search` calls, those with a known result and the zero-hit ones; `reads` lists the bank-relative `knowledge/**/*.md` paths the session read (bin/feature/audit-bank-scan.mjs).
 // - snapshot: written last, marks a completed snapshot; a snapshot where a measure failed has `partial: true` and key `<week>|partial`; `--due` ignores it.
 import { nullable, checkFields, sampleFields, schemaPaths } from './audit-schema.mjs';
 import { SIGNAL_KINDS, SIGNAL_RESULTS } from './guard-signal.mjs';
@@ -48,6 +49,10 @@ export const KIND_TABLE = Object.freeze({
   'skill-use': {
     name: 'skill-use', v: 1, key: r => `${r.week}|${r.scope}/${r.skill}`,
     fields: { 1: { scope: 'string', skill: 'string', loads: 'number', subLoads: 'number', sessions: 'number|null', misses: 'number|null' } },
+  },
+  'bank-use': {
+    name: 'bank-use', v: 1, key: r => `${r.platform}|${r.session}`,
+    fields: { 1: { platform: 'string', session: 'string', project: 'string', searches: { calls: 'number', known: 'number', zero: 'number' }, reads: 'array' } },
   },
   measure: {
     name: 'measure', v: 1, key: r => (r.error ? `${r.week}|${r.id}|error` : `${r.week}|${r.id}`),
