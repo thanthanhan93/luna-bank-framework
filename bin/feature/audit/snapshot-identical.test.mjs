@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync, appendFileSync, readFileSync, chmodSync } fro
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, runT } from '../../testkit.mjs';
+import { today } from '../../infra/time.mjs';
 import { HISTORY_REL, readHistory, isoWeek } from '../../entity/audit-history.mjs';
 
 const fakeBin = tmp();
@@ -32,7 +33,7 @@ function fixtureBank() {
 const normalized = b => readHistory(b)
   .filter(r => r.kind !== 'measure')
   .map(({ at, ...r }) => (r.kind === 'context-size' ? { kind: r.kind, key: r.key } : r))
-  .map(r => JSON.stringify(r).replaceAll(isoWeek(new Date()), '<current>')).sort().join('\n') + '\n';
+  .map(r => JSON.stringify(r).replaceAll(isoWeek(new Date(today() + 'T12:00:00')), '<current>')).sort().join('\n') + '\n';
 
 test('audit snapshot on a fixture bank writes the golden rows, and a rerun appends nothing', () => {
   const b = fixtureBank();

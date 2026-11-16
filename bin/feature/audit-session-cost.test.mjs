@@ -52,7 +52,7 @@ function claudeRoot() {
   put(root, 'p1/sess0001/subagents/agent-x1.jsonl', call('c', PAST, 33) + '\n');
   put(root, 'p1/sess0001/subagents/agent-x1.meta.json', JSON.stringify({ agentType: 'Explore', model: 'claude-y' }));
   put(root, 'p1/old00001.jsonl', [user('old00001', OLD), call('d', OLD, 44)].join('\n') + '\n');
-  const recent = new Date().toISOString();
+  const recent = new Date(NOW).toISOString();
   put(root, 'p1/cur00001.jsonl', [user('cur00001', recent), call('e', recent, 55)].join('\n') + '\n');
   return root;
 }
