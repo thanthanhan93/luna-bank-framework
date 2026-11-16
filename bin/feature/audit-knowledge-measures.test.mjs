@@ -25,8 +25,7 @@ function fixtureBank() {
 
 test('knowledge notes: created and invalidated in the last week and summary defects, split by scope', () => {
   const ctx = { bank: fixtureBank(), now: NOW };
-  const created = K.createdPerWeek(ctx), inval = K.invalidatedPerWeek(ctx), defects = K.summaryDefects(ctx);
-  assert.deepEqual([by(created, 'alpha').value, by(created, 'alpha').n, by(created, 'beta').value], [2, 4, 1]);
+  const inval = K.invalidatedPerWeek(ctx), defects = K.summaryDefects(ctx);
   assert.deepEqual([by(inval, 'alpha').value, by(inval, 'beta').value], [1, 0]);
   assert.deepEqual([by(defects, 'alpha').value, by(defects, 'alpha').n, by(defects, 'beta').value], [2 / 3, 3, 0]);
 });

@@ -5,4 +5,5 @@ export const MEASURES = [
   { name: 'sessions-per-week', load: () => import('./measure/sessions-per-week.mjs') },
   { name: 'orchestrate-skill-bytes', load: () => import('./measure/orchestrate-skill-bytes.mjs') },
   { name: 'session-start-chars', load: () => import('./measure/session-start-chars.mjs') },
+  { name: 'knowledge-notes-created-per-week', load: () => import('./measure/knowledge-notes-created-per-week.mjs') },
 ];

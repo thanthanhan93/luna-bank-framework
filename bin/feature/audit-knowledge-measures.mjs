@@ -36,7 +36,6 @@ function perScope(items, fn, unit) {
 const windowStart = now => today(new Date(now - cfg('audit.snapshot_days') * DAY_MS));
 const countIn = (ns, key, from) => ns.filter(n => datePart(n.fm[key]) >= from && datePart(n.fm[key]) !== '').length;
 
-export const createdPerWeek = ({ bank, now }) => { const from = windowStart(now); return perScope(notes(bank), ns => ({ value: countIn(ns, 'created', from), n: ns.length }), 'notes'); };
 export const invalidatedPerWeek = ({ bank, now }) => { const from = windowStart(now); return perScope(notes(bank), ns => ({ value: countIn(ns, 'invalid_at', from), n: ns.length }), 'notes'); };
 export const summaryDefects = ({ bank }) => perScope(notes(bank).filter(n => !isInvalid(n.fm)), ns => ({ value: share(ns.filter(n => typeof n.fm.summary !== 'string' || !n.fm.summary.trim() || n.fm.summary.length > SUMMARY_MAX).length, ns.length), n: ns.length }), 'share');
 
