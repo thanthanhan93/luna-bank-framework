@@ -9,7 +9,7 @@ import { loadRows, join9 } from './router.mjs';
 
 const USAGE = 'usage: node tools/session-analysis/session-analysis.mjs <session-id|transcript.jsonl>... [--json] [--projects <dir>]';
 
-function readJsonl(file) {
+export function readJsonl(file) {
   const out = [];
   for (const l of readFileSync(file, 'utf8').split('\n')) {
     if (!l) continue;
@@ -29,7 +29,7 @@ export function resolve(arg, projects) {
 }
 
 // Main file plus subagents/agent-*.jsonl; agent id = file name without the agent- prefix.
-function agentFiles(main) {
+export function agentFiles(main) {
   const dir = join(dirname(main), basename(main, '.jsonl'), 'subagents');
   const subs = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.jsonl')).map(f => ({ id: f.replace(/^agent-|\.jsonl$/g, ''), file: join(dir, f) })) : [];
   return [{ id: 'MAIN', file: main }, ...subs];

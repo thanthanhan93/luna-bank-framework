@@ -11,7 +11,7 @@ import { sessionUsage } from '../source/opencode-usage.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 import { agentFiles, readJsonl } from '../../tools/session-analysis/session-analysis.mjs';
 import { calls } from '../../tools/session-analysis/signals.mjs';
-import { loadRows, join9, ROUTER_DB } from '../../tools/session-analysis/router.mjs';
+import { loadRows, join9 } from '../../tools/session-analysis/router.mjs';
 
 const zero = () => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0 });
 const projects = new Map();
@@ -64,7 +64,7 @@ async function opencodeRows({ bank, current, db }) {
 }
 
 // { rows, missing }: `missing` names a source that was absent or unreadable (its rows are absent, never invented).
-export async function sessionCostRows({ bank = BANK, now = Date.now(), root, routerDb = ROUTER_DB, opencodeDb = opencodeDbPath() } = {}) {
+export async function sessionCostRows({ bank = BANK, now = Date.now(), root, routerDb, opencodeDb = opencodeDbPath() } = {}) {
   const current = isoWeek(new Date(now)), missing = [];
   const claude = await claudeRows({ bank, current, root, routerDb });
   if (claude.some(r => r.cost === null)) missing.push('router-db');

@@ -14,6 +14,7 @@ chmodSync(join(fakeBin, 'gh'), 0o755);
 process.env.PATH = `${fakeBin}:${process.env.PATH}`;
 delete process.env.FAKE_GH_OUT;
 process.env.CLAUDE_CONFIG_DIR = tmp();
+process.env.SA_ROUTER_DB = join(tmp(), 'absent.sqlite');
 process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
 const mkBank = () => { const b = tmp(); mkdirSync(join(b, 'work', 'p'), { recursive: true }); return b; };
 const put = (b, rel, s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s)); };
