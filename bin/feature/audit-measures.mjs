@@ -21,6 +21,7 @@ import { CURATE_COMMIT_PREFIX } from './curate/commit.mjs';
 import { runDir, runFilesOrFlat } from '../entity/run.mjs';
 import { countFindings } from '../entity/findings.mjs';
 import { applyLists, entryKind } from '../entity/curate-apply.mjs';
+import * as K from './audit-knowledge-measures.mjs';
 
 const FIX_RE = /^fix(\(|:|!)/;
 const CORRECTS_RE = /^- CORRECTS (\S+?):/;
@@ -179,6 +180,13 @@ const MEASURES = [
   { id: 'orchestrate-skill-bytes', row: 'orchestrate / Lean process', run: orchestrateBytes },
   { id: 'session-start-chars', row: 'bank-memory / Lean context', run: sessionStartChars },
   { id: 'curate-accept-share', row: 'curate / Good drafts', run: acceptShare },
+  { id: 'knowledge-notes-created-per-week', row: 'bank-memory / Knowledge growth', run: K.createdPerWeek },
+  { id: 'knowledge-notes-invalidated-per-week', row: 'bank-memory / Knowledge growth', run: K.invalidatedPerWeek },
+  { id: 'knowledge-summary-defects-share', row: 'bank-memory / Knowledge quality', run: K.summaryDefects },
+  { id: 'bank-search-calls-per-session', row: 'bank-memory / Read use', run: K.searchCallsPerSession },
+  { id: 'bank-search-zero-hit-share', row: 'bank-memory / Read use', run: K.searchZeroHitShare },
+  { id: 'knowledge-read-count', row: 'bank-memory / Read use', run: K.readCount },
+  { id: 'knowledge-notes-unread-90d', row: 'bank-memory / Read use', run: K.unreadNotes },
 ];
 
 // Measure rows for the history file; a script that threw yields an error row (value null, `error`) and `failed` entry, the others still run.

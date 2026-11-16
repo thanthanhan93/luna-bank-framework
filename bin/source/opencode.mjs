@@ -46,7 +46,7 @@ export const idOf = sid => String(sid).slice(-8); // stub filename id of a sessi
 // lastRecordTs: newest user/assistant session_message time_created (a lower bound on the export's last record timestamp, which the stub's closed: holds);
 // time_updated trails it by seconds to hours (idle, system and compaction rows), which would rewrite a closed stub. Legacy `session` (or no messages): time_updated.
 // opencode's SQLite store: `paths.opencode_db`, else $XDG_DATA_HOME (default ~/.local/share)/opencode/opencode.db.
-const dbPath = () => cfg('paths.opencode_db') || join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode', 'opencode.db');
+export const dbPath = () => cfg('paths.opencode_db') || join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode', 'opencode.db');
 
 const SESSION_TABLES = { session_v2: "(SELECT max(time_created) FROM session_message m WHERE m.session_id = s.id AND m.type IN ('user', 'assistant'))", session: 'NULL' };
 
