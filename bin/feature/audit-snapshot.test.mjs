@@ -277,6 +277,25 @@ test('lastSnapshotAt: a bank with only the legacy file reads as no snapshot and 
   assert.equal(lastSnapshotAt(b), null);
 });
 
+test('lastSnapshotAt: newest complete snapshot wins; partial rows, torn lines, other kinds and a snapshot word inside a field are ignored', async () => {
+  const b = mkBank();
+  const { lastSnapshotAt, readHistory } = await import('../entity/audit-history.mjs');
+  const row = o => JSON.stringify({ v: 1, week: '2026-W01', ...o });
+  put(b, 'audit/history.jsonl', [
+    row({ kind: 'snapshot', key: '2026-W01', at: '2026-01-01T00:00:00.000Z' }),
+    row({ kind: 'snapshot', key: '2026-W02', at: '2026-01-09T00:00:00.000Z' }),
+    row({ kind: 'snapshot', key: '2026-W03|partial', at: '2026-01-20T00:00:00.000Z', partial: true }),
+    row({ kind: 'guard', key: 'g', at: '2026-02-01T00:00:00.000Z', note: '"kind":"snapshot"' }),
+    '{"kind": "snapshot", "key": "spaced", "at": "2026-01-05T00:00:00.000Z"}',
+    '{"v":1,"kind":"snapshot","key":"torn","at":"2026-03-0',
+    ''
+  ].join('\n'));
+  assert.equal(lastSnapshotAt(b), Date.parse('2026-01-09T00:00:00.000Z'));
+  const viaRead = Math.max(...readHistory(b).filter(r => r.kind === 'snapshot' && !r.partial).map(r => Date.parse(r.at)).filter(Number.isFinite));
+  assert.equal(lastSnapshotAt(b), viaRead);
+  assert.equal(lastSnapshotAt(mkBank()), null);
+});
+
 test('audit snapshot: curate-end rows are the raw ledger lines; curate-run v3 carries source and by-kind counts; the curate measures are not written as measure rows', () => {
   const b = mkBank();
   put(b, join(runDir(), 'apply.json'), { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [{ target: 'rules/global/d.md', kind: 'rule' }, { target: 'p/n.md', kind: 'note' }], vetoed: [{ target: 'skills/global/v/SKILL.md', kind: 'skill' }] });
