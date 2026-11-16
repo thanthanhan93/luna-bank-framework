@@ -8,6 +8,7 @@ import { CLOSED_TOLERANCE } from '../entity/log-list.mjs';
 import { closedMs, sessionOf } from '../entity/log.mjs';
 import { isStub, stubId } from '../entity/stub.mjs';
 import { cacheRoot, ensureCache } from '../entity/cache.mjs';
+import { spawnBankBg } from '../infra/bg.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as piSource from '../source/pi.mjs';
@@ -118,3 +119,6 @@ export async function runSweep(opts = {}) {
   const { logStub } = await import('./log-stub.mjs');
   return sweep({ writer: logStub, ...opts });
 }
+
+// `log-sweep --bg`: re-spawns the sweep detached and returns at once (no settle wait). cmd may not import infra, so the call goes through this feature.
+export const sweepInBackground = () => spawnBankBg(['log-sweep'], { label: 'bank: log-sweep' });
