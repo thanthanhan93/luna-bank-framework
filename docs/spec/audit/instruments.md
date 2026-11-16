@@ -10,7 +10,9 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 
 ### History rows
 
-- Each script measure has a stable `measure id` (kebab case), written as `{kind:"measure", key:"<week>|<measure id>", value, n, unit, missing}` in bank `audit/history.jsonl` (created by `bank audit snapshot`, PR 466; rows of kind `measure` come with step-2 code).
+- Each script measure has a stable `measure id` (kebab case).
+- Ported measures in `bin/feature/audit/measure/` are computed on read by `bank audit report` and write no `measure` row.
+- Until PR 6b, `bin/feature/audit-measures.mjs` writes `measure` rows for the remaining guard, curate-run, bank-use and unread ids to bank `audit/history.jsonl`.
 - `<week>` is the ISO week of the measure run, as `2026-W46`.
 - `missing` lists the fields a `proxy` or `partial` number lacks, named as in this doc (for example `["orchestrate-filter"]`).
 - A measure split by platform appends `.<platform>` to its id (`claude-code`, `opencode`, `pi`); see Every platform.
@@ -182,7 +184,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### bank-memory / Not misled
 
 **Script.**
-- Measure id `corrects-lines-per-month` (`bin/feature/audit/measure/corrects-lines-per-month.mjs`), unit count; with J6, `harmful-corrects-per-month`.
+- Measure id `corrects-lines-per-month` (`bin/feature/audit/measure/corrects-lines-per-month.mjs`), unit lines; with J6, `harmful-corrects-per-month`.
 - Also a `<month>.<platform>` result per platform (`claude-code`, `opencode`, `unknown`) from the log's `session:` line (`logPlatform`, `bin/entity/log.mjs`), else from the stub that lists the log under `bank writes:` (`stubLogWrites`, `bin/entity/stub.mjs`), else `unknown`; `missing` lists `harm` and `pi` (no pi reader).
 - Inputs: bank log lines `- CORRECTS <path>: <text>` (form opened in luna-bank-framework logs; 21 log files under `work/*/log` carry one); R5 `harm:` field (0 lines today).
 - Steps: count `CORRECTS` lines per month of the log date; join J6 labels.
@@ -421,7 +423,7 @@ The rater brief's classes are reusable; its set paths and blind rule are specifi
 
 ### bank-memory / Knowledge measures (snapshot history)
 
-Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, Topic 2. Code: `bin/feature/audit-knowledge-measures.mjs`. Script only; quality judgments (still true, duplicate, usable summary) stay outside the snapshot.
+Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, Topic 2. Code: `bin/feature/audit/measure/` for ported measures and `bin/feature/audit-knowledge-measures.mjs` for the remaining measures. Script only; quality judgments (still true, duplicate, usable summary) stay outside the snapshot.
 
 **Script.**
 - Measure ids, split by scope (folder under `knowledge/`): `knowledge-notes-created-per-week` (`bin/feature/audit/measure/knowledge-notes-created-per-week.mjs`) and `knowledge-notes-invalidated-per-week` (`bin/feature/audit/measure/knowledge-notes-invalidated-per-week.mjs`) (unit notes; notes whose `created:` or `invalid_at:` date lies in the last `audit.snapshot_days` days; `n` = notes of the scope), `knowledge-summary-defects-share` (`bin/feature/audit/measure/knowledge-summary-defects-share.mjs`) (unit share; live notes with `summary:` missing or over 80 chars).
