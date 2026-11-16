@@ -1,9 +1,10 @@
 // Audit script measures (audit spec Piece 4 step 2): one entry per measure of docs/spec/audit/instruments.md marked extractable now.
 // Each `run(ctx)` returns results `{ id, value, n, unit, missing }`; `id` is the entry id or the id plus a `.<split>` suffix (platform, guard, layer, month).
-// ctx: { bank, repo, now, prs(fields) (merged PRs, throws when gh fails), contextRows }.
+// ctx: { bank, repo, now, prs(fields) (merged PRs, throws when gh fails), contextRows, sessionCost: { rows, missing } (session-cost rows of bin/feature/audit-session-cost.mjs) }.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DAY_MS } from '../infra/config.mjs';
+import { isoWeek } from '../entity/audit-history.mjs';
 import { git } from '../infra/git.mjs';
 import { mds, dirs } from '../infra/fs.mjs';
 import { tryJson } from '../infra/util.mjs';
@@ -164,7 +165,25 @@ function acceptShare({ bank }) {
   return Object.entries(c).map(([l, { a, d, s }]) => ({ suffix: l, value: share(a, a + d + s), n: a + d + s, unit: 'share' }));
 }
 
+// Weekly session measures over the session-cost rows of the last ended ISO week, one result per platform (`pi` has no source reader: missing).
+const PLATFORMS = ['claude-code', 'opencode'];
+function sessionMeasure(pick, unit) {
+  return ({ now, sessionCost = { rows: [], missing: [] } }) => {
+    const week = isoWeek(new Date(now - 7 * DAY_MS));
+    return PLATFORMS.map(pf => {
+      const rows = sessionCost.rows.filter(r => r.platform === pf && r.week === week), sessions = new Set(rows.map(r => r.session));
+      const src = pf === 'claude-code' ? 'router-db' : 'opencode-db';
+      return { suffix: pf, value: rows.length ? pick(rows, sessions) : null, n: sessions.size, unit, missing: ['pi', ...(sessionCost.missing.includes(src) ? [src] : [])] };
+    });
+  };
+}
+const costSum = rows => rows.reduce((a, r) => a + (r.cost ?? 0), 0);
+const cacheHit = rows => { const t = rows.reduce((a, r) => ({ read: a.read + r.tokens.cacheRead, all: a.all + r.tokens.in + r.tokens.cacheRead + r.tokens.cacheWrite }), { read: 0, all: 0 }); return share(t.read, t.all); };
+
 export const MEASURES = [
+  { id: 'session-cost-usd-per-week', row: 'orchestrate / Lower cost at kept quality', run: sessionMeasure(costSum, 'usd') },
+  { id: 'session-cache-hit-share', row: 'orchestrate / Lower cost at kept quality', run: sessionMeasure(cacheHit, 'share') },
+  { id: 'sessions-per-week', row: 'bank-memory / Every platform', run: sessionMeasure((_rows, sessions) => sessions.size, 'sessions') },
   { id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality', run: noRework },
   { id: 'fix-prs-per-merged-pr', row: 'orchestrate / No bugs from the process', run: fixPerMerged },
   { id: 'recorded-mistakes', row: 'bank-memory / No repeated mistakes', run: recordedMistakes },

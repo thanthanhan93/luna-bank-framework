@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "56378c56a93603c86571ecf97fec08fc4c60a5d9"
+      "revision": "db04ef61f85071b96225e547b48f2174dc09c07d"
     },
     "legend": {
       "entries": {
@@ -93,12 +93,31 @@
       ]
     },
     {
+      "id": "bin_feature_audit_session_cost_mjs",
+      "type": "backend",
+      "label": "audit-session-cost.mjs",
+      "sublabel": "Audit history rows of kind…",
+      "pos": [
+        492,
+        154
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/audit-session-cost.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_audit_snapshot_mjs",
       "type": "backend",
       "label": "audit-snapshot.mjs",
       "sublabel": "bank audit snapshot [--due]…",
       "pos": [
-        492,
+        718,
         154
       ],
       "size": [
@@ -117,7 +136,7 @@
       "label": "backlog-sync.mjs",
       "sublabel": "Backlog sync: the only caller of…",
       "pos": [
-        718,
+        944,
         154
       ],
       "size": [
@@ -136,8 +155,8 @@
       "label": "backlog.mjs",
       "sublabel": "backlogCmd: the backlog…",
       "pos": [
-        944,
-        154
+        40,
+        204
       ],
       "size": [
         214,
@@ -155,7 +174,7 @@
       "label": "check.mjs",
       "sublabel": "Bank lint (bank check):…",
       "pos": [
-        40,
+        266,
         204
       ],
       "size": [
@@ -174,7 +193,7 @@
       "label": "context-check.mjs",
       "sublabel": "Context-size check run as a hook…",
       "pos": [
-        266,
+        492,
         204
       ],
       "size": [
@@ -193,7 +212,7 @@
       "label": "context.mjs",
       "sublabel": "Session-start context output…",
       "pos": [
-        492,
+        718,
         204
       ],
       "size": [
@@ -212,7 +231,7 @@
       "label": "dependency-install.mjs",
       "sublabel": "Dependency skill installation…",
       "pos": [
-        718,
+        944,
         204
       ],
       "size": [
@@ -231,8 +250,8 @@
       "label": "git-guard.mjs",
       "sublabel": "Git guard run as a PreToolUse hook",
       "pos": [
-        944,
-        204
+        40,
+        254
       ],
       "size": [
         214,
@@ -250,7 +269,7 @@
       "label": "guard-check.mjs",
       "sublabel": "Guard check decision: match…",
       "pos": [
-        40,
+        266,
         254
       ],
       "size": [
@@ -269,7 +288,7 @@
       "label": "guard-dispatch.mjs",
       "sublabel": "Guard dispatcher: runs the guards…",
       "pos": [
-        266,
+        492,
         254
       ],
       "size": [
@@ -288,7 +307,7 @@
       "label": "guard-limits.mjs",
       "sublabel": "Guard dispatcher limits:…",
       "pos": [
-        492,
+        718,
         254
       ],
       "size": [
@@ -307,7 +326,7 @@
       "label": "guard-list.mjs",
       "sublabel": "Guard list: prints one row per…",
       "pos": [
-        718,
+        944,
         254
       ],
       "size": [
@@ -326,8 +345,8 @@
       "label": "guard-reply.mjs",
       "sublabel": "Reply composer: turns the fires of…",
       "pos": [
-        944,
-        254
+        40,
+        304
       ],
       "size": [
         214,
@@ -345,7 +364,7 @@
       "label": "guard-show.mjs",
       "sublabel": "Guard show: prints the full block…",
       "pos": [
-        40,
+        266,
         304
       ],
       "size": [
@@ -364,7 +383,7 @@
       "label": "log-close.mjs",
       "sublabel": "log-close: stamp a closed time on…",
       "pos": [
-        266,
+        492,
         304
       ],
       "size": [
@@ -383,7 +402,7 @@
       "label": "log-stub.mjs",
       "sublabel": "SessionEnd/PreCompact log-stub…",
       "pos": [
-        492,
+        718,
         304
       ],
       "size": [
@@ -402,7 +421,7 @@
       "label": "log-sweep.mjs",
       "sublabel": "Sweep: records sessions whose end…",
       "pos": [
-        718,
+        944,
         304
       ],
       "size": [
@@ -421,8 +440,8 @@
       "label": "recent.mjs",
       "sublabel": "bank recent: session timeline…",
       "pos": [
-        944,
-        304
+        40,
+        354
       ],
       "size": [
         214,
@@ -440,7 +459,7 @@
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        40,
+        266,
         354
       ],
       "size": [
@@ -459,7 +478,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        266,
+        492,
         354
       ],
       "size": [
@@ -478,7 +497,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        492,
+        718,
         354
       ],
       "size": [
@@ -497,7 +516,7 @@
       "label": "skill-use.mjs",
       "sublabel": "Learned-skill use per week for the…",
       "pos": [
-        718,
+        944,
         354
       ],
       "size": [
@@ -516,8 +535,8 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        944,
-        354
+        40,
+        404
       ],
       "size": [
         214,
@@ -535,7 +554,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        40,
+        266,
         404
       ],
       "size": [
@@ -554,7 +573,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        266,
+        492,
         404
       ],
       "size": [
@@ -1613,12 +1632,31 @@
       ]
     },
     {
+      "id": "bin_infra_opencode_db_mjs",
+      "type": "security",
+      "label": "opencode-db.mjs",
+      "sublabel": "Path of opencode's own SQLite…",
+      "pos": [
+        40,
+        1190
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/opencode-db.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_roots_mjs",
       "type": "security",
       "label": "roots.mjs",
       "sublabel": "Infra: bank and framework…",
       "pos": [
-        40,
+        266,
         1190
       ],
       "size": [
@@ -1637,7 +1675,7 @@
       "label": "secrets.mjs",
       "sublabel": "secret-scan regexes",
       "pos": [
-        266,
+        492,
         1190
       ],
       "size": [
@@ -1656,7 +1694,7 @@
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        492,
+        718,
         1190
       ],
       "size": [
@@ -1675,8 +1713,8 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        718,
-        1190
+        40,
+        1240
       ],
       "size": [
         214,
@@ -1708,13 +1746,32 @@
       ]
     },
     {
+      "id": "bin_source_opencode_usage_mjs",
+      "type": "external",
+      "label": "opencode-usage.mjs",
+      "sublabel": "opencode usage source: cost,…",
+      "pos": [
+        968,
+        1140
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/source/opencode-usage.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_source_opencode_mjs",
       "type": "external",
       "label": "opencode.mjs",
       "sublabel": "opencode session source for the…",
       "pos": [
         968,
-        1140
+        1190
       ],
       "size": [
         214,
@@ -1733,7 +1790,7 @@
       "sublabel": "pi session source for the log…",
       "pos": [
         968,
-        1190
+        1240
       ],
       "size": [
         214,
@@ -1761,6 +1818,7 @@
       "wraps": [
         "bin_feature_agent_isolation_mjs",
         "bin_feature_audit_measures_mjs",
+        "bin_feature_audit_session_cost_mjs",
         "bin_feature_audit_snapshot_mjs",
         "bin_feature_backlog_sync_mjs",
         "bin_feature_backlog_mjs",
@@ -1885,6 +1943,7 @@
         "bin_infra_git_mjs",
         "bin_infra_hook_mjs",
         "bin_infra_lock_mjs",
+        "bin_infra_opencode_db_mjs",
         "bin_infra_roots_mjs",
         "bin_infra_secrets_mjs",
         "bin_infra_time_mjs",
@@ -1897,6 +1956,7 @@
       "label": "source/ - session readers",
       "wraps": [
         "bin_source_claude_mjs",
+        "bin_source_opencode_usage_mjs",
         "bin_source_opencode_mjs",
         "bin_source_pi_mjs"
       ],

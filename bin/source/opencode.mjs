@@ -1,9 +1,10 @@
 // opencode session source for the log stub: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/feature/log-stub.mjs, bin/feature/log-sweep.mjs
 import { readFileSync, rmSync, openSync, closeSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { tmpdir, homedir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
 import { cfg } from '../infra/config.mjs';
+import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
 // opencode export → Claude JSONL records for logStub (shell→Bash; read→Read, write/edit/apply_patch→Write/Edit, path resolved from cwd; permission.rejected→denial, aborted→interrupt).
 // Export goes to a file: piped, it is cut at ~300-450KB. null when opencode is missing or the export fails.
@@ -49,7 +50,7 @@ const SESSION_TABLES = { session_v2: "(SELECT max(time_created) FROM session_mes
 
 // Top-level opencode sessions updated since sinceMs, newest first, read from opencode's own SQLite store (`opencode session list` covers the cwd project only).
 // node:sqlite is loaded here, not at import: log-stub imports this module on the adapter's spawn path. Never throws; a missing or unreadable store or table -> no rows from it.
-export function list(sinceMs, db = cfg('paths.opencode_db') || join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'opencode', 'opencode.db')) {
+export function list(sinceMs, db = opencodeDbPath()) {
   const byId = new Map();
   let h;
   try {
