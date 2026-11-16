@@ -1,4 +1,5 @@
 // Count recently invalidated knowledge notes by scope.
+import { invalidDate } from '../../../entity/note.mjs';
 import { cfg, DAY_MS } from '../../../infra/config.mjs';
 import { today } from '../../../infra/time.mjs';
 
@@ -11,7 +12,8 @@ export default {
     for (const note of notes) {
       const item = scopes.get(note.scope) ?? { value: 0, n: 0 };
       item.n++;
-      const date = typeof note.fm.invalid_at === 'string' ? note.fm.invalid_at.slice(0, 10) : '';
+      const invalid = invalidDate(note.fm);
+      const date = typeof invalid === 'string' ? invalid.slice(0, 10) : '';
       if (date && date >= from) item.value++;
       scopes.set(note.scope, item);
     }
