@@ -1,5 +1,6 @@
 // Measure list: one entry per file of measure/; name is the measure id.
 export const MEASURES = [
+  { name: 'pr-open-to-merge-hours-median-proxy', load: () => import('./measure/pr-open-to-merge-hours-median-proxy.mjs') },
   { name: 'fix-prs-per-merged-pr', load: () => import('./measure/fix-prs-per-merged-pr.mjs') },
   { name: 'curate-fix-prs-per-month', load: () => import('./measure/curate-fix-prs-per-month.mjs') },
   { name: 'session-cost-usd-per-week', load: () => import('./measure/session-cost-usd-per-week.mjs') },

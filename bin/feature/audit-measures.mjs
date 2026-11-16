@@ -22,7 +22,7 @@ import { runDir, runFilesOrFlat } from '../entity/run.mjs';
 import { countFindings } from '../entity/findings.mjs';
 import { applyLists, entryKind } from '../entity/curate-apply.mjs';
 import * as K from './audit-knowledge-measures.mjs';
-import { share, median, perMonth } from './audit/measure-kit.mjs';
+import { share, perMonth } from './audit/measure-kit.mjs';
 
 const FIX_RE = /^fix(\(|:|!)/;
 const CORRECTS_RE = /^- CORRECTS (\S+?):/;
@@ -95,11 +95,6 @@ function curateFailed({ bank }) {
   return out;
 }
 
-function openToMerge({ prs, now }) {
-  const hours = prs(PR_FIELDS).filter(p => now - Date.parse(p.mergedAt) < 7 * DAY_MS).map(p => (Date.parse(p.mergedAt) - Date.parse(p.createdAt)) / 36e5);
-  return [{ value: median(hours), n: hours.length, unit: 'hours', missing: ['request-time'] }];
-}
-
 function noRework({ prs, now }) {
   const all = prs(PR_FIELDS).map(p => ({ ...p, t: Date.parse(p.mergedAt), code: (p.files || []).map(f => f.path).filter(x => !isDocFile(x)) }));
   const base = all.filter(p => p.t <= now - 14 * DAY_MS && p.t > now - 44 * DAY_MS);
@@ -144,7 +139,6 @@ const MEASURES = [
   { id: 'curate-failed-run-share', row: 'curate / Reliable', run: curateFailed },
   { id: 'curate-dropped-items-per-run', row: 'curate / Reliable', run: curateDropped },
   { id: 'curate-omissions-per-run', row: 'curate / Reliable', run: curateOmissions },
-  { id: 'pr-open-to-merge-hours-median-proxy', row: 'orchestrate / Time', run: openToMerge },
   { id: 'curate-accept-share', row: 'curate / Good drafts', run: acceptShare },
   { id: 'bank-search-calls-per-session', row: 'bank-memory / Read use', run: K.searchCallsPerSession },
   { id: 'bank-search-zero-hit-share', row: 'bank-memory / Read use', run: K.searchZeroHitShare },

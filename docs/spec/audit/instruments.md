@@ -241,7 +241,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### orchestrate / Time
 
 **Script.**
-- Measure id `pr-open-to-merge-hours-median-proxy`, unit hours.
+- Measure id `pr-open-to-merge-hours-median-proxy` (`bin/feature/audit/measure/pr-open-to-merge-hours-median-proxy.mjs`), unit hours.
 - Inputs: merged PRs `createdAt`, `mergedAt`.
 - Steps: median of `mergedAt - createdAt` over PRs merged in the week.
 - Missing: request time (R2).
