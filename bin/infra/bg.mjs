@@ -1,3 +1,4 @@
+// Detached background `bank.mjs` child: the one spawn helper for sync, backlog sync and log-sweep --bg.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cfg } from './config.mjs';

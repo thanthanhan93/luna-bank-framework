@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "b550b294200120f9fcf12fbea5b66a4a6647a06f"
+      "revision": "63ffd3db53c8f4c87937c450cfd4669f33176336"
     },
     "legend": {
       "entries": {
@@ -1445,7 +1445,7 @@
       "id": "bin_infra_bg_mjs",
       "type": "security",
       "label": "bg.mjs",
-      "sublabel": "",
+      "sublabel": "Detached background bank.mjs…",
       "pos": [
         40,
         1090
