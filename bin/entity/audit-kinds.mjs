@@ -3,16 +3,19 @@
 // Schema language: bin/entity/audit-schema.mjs. A field added later bumps the kind's `v` and adds `fields[v]`; old rows keep their own version's schema.
 // Field notes:
 // - curate-run: key `<run>|<state>` (ready -> reviewed gives a second row); week of the run start. v1 is the shape of the rows written before `findings` existed; v2 adds `findings` (null when the run has no findings file).
-// - guard: one row per ended ISO week, project and guard.
+// - guard: one row per ended ISO week, platform, project and guard. v1 (no `platform`, no `effects`) is the shape written before; its key is `<week>|<project>|<guard>`. `effects` counts `fire` records by effect.
+// - guard-sessions: one row per ended ISO week and platform; `sessions` is the distinct signal files (one per session and day) over all guards. The denominator of the guard fires-per-session measures.
 // - context-size: the `bank check` sizes row; `warn` is the CONTEXT_WARN it was compared to.
 // - measure: one audit script measure; `covers` only on session measures; a failed measure writes key `<week>|<id>|error` with `error` and value null.
 // - skill-use: one row per learned skill per ended ISO week (bin/feature/skill-use.mjs `weeklyUse`); `misses` and `sessions` are null without match-command.
 // - session-cost: key has no week (a session resumed after its row was written keeps one row); one row per session and agent (bin/feature/audit-session-cost.mjs); `parent` only opencode child sessions, Claude Code rows omit it.
 // - snapshot: written last, marks a completed snapshot; a snapshot where a measure failed has `partial: true` and key `<week>|partial`; `--due` ignores it.
 import { nullable, checkFields, sampleFields, schemaPaths } from './audit-schema.mjs';
-import { SIGNAL_KINDS, SIGNAL_RESULTS } from './guard-signal.mjs';
+import { SIGNAL_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from './guard-signal.mjs';
 
 const counts = names => Object.fromEntries(names.map(n => [n, 'number']));
+
+const GUARD_V1 = { project: 'string', guard: 'string', kinds: counts(SIGNAL_KINDS), results: counts(SIGNAL_RESULTS) };
 
 const CURATE_RUN_V1 = {
   run: 'string', project: 'string|null', state: 'string', step: 'string|null', class: 'string|null',
@@ -31,8 +34,12 @@ export const KIND_TABLE = Object.freeze({
     } },
   },
   guard: {
-    name: 'guard', v: 1, key: r => `${r.week}|${r.project}|${r.guard}`,
-    fields: { 1: { project: 'string', guard: 'string', kinds: counts(SIGNAL_KINDS), results: counts(SIGNAL_RESULTS) } },
+    name: 'guard', v: 2, key: r => (r.platform === undefined ? `${r.week}|${r.project}|${r.guard}` : `${r.week}|${r.platform}|${r.project}|${r.guard}`),
+    fields: { 1: GUARD_V1, 2: { ...GUARD_V1, platform: 'string', effects: counts(SIGNAL_EFFECTS) } },
+  },
+  'guard-sessions': {
+    name: 'guard-sessions', v: 1, key: r => `${r.week}|${r.platform}`,
+    fields: { 1: { platform: 'string', sessions: 'number' } },
   },
   'context-size': {
     name: 'context-size', v: 1, key: r => `${r.week}|${r.scope}`,

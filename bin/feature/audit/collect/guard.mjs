@@ -1,19 +1,20 @@
-// Collector for kind `guard`: one row per ended ISO week, project and guard, from the guard signal files.
+// Collector for kind `guard`: one row per ended ISO week, platform, project and guard (v2), from the guard signal files.
 import { isoWeek } from '../../../entity/audit-history.mjs';
-import { readSignals, SIGNAL_KINDS, SIGNAL_RESULTS } from '../../../entity/guard-signal.mjs';
+import { readSignals, signalPlatform, SIGNAL_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from '../../../entity/guard-signal.mjs';
 
 function guardRows(bank, now) {
   const current = isoWeek(new Date(now)), groups = new Map();
-  for (const r of readSignals(bank, { withProject: true })) {
+  for (const r of readSignals(bank, { withProject: true, withFile: true })) {
     const t = Date.parse(r.ts);
     if (!Number.isFinite(t) || typeof r.guard !== 'string') continue;
     const week = isoWeek(new Date(t));
     if (week >= current) continue;
-    const id = `${week}|${r.project}|${r.guard}`;
+    const platform = signalPlatform(r.file), id = `${week}|${platform}|${r.project}|${r.guard}`;
     let g = groups.get(id);
-    if (!g) groups.set(id, g = { kind: 'guard', week, project: r.project, guard: r.guard, kinds: Object.fromEntries(SIGNAL_KINDS.map(k => [k, 0])), results: Object.fromEntries(SIGNAL_RESULTS.map(k => [k, 0])) });
+    if (!g) groups.set(id, g = { kind: 'guard', week, platform, project: r.project, guard: r.guard, kinds: Object.fromEntries(SIGNAL_KINDS.map(k => [k, 0])), results: Object.fromEntries(SIGNAL_RESULTS.map(k => [k, 0])), effects: Object.fromEntries(SIGNAL_EFFECTS.map(k => [k, 0])) });
     if (Object.hasOwn(g.kinds, r.kind)) g.kinds[r.kind]++;
     if (Object.hasOwn(g.results, r.result)) g.results[r.result]++;
+    if (r.kind === 'fire' && Object.hasOwn(g.effects, r.effect)) g.effects[r.effect]++;
   }
   return [...groups.values()];
 }

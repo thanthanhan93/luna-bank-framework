@@ -15,8 +15,6 @@ import { isInvalid } from '../entity/note.mjs';
 import { curateDir } from '../entity/cache.mjs';
 import { RUN_RE } from '../entity/run.mjs';
 import { readRunEnds } from '../entity/run-state.mjs';
-import { readSignals, signalStem } from '../entity/guard-signal.mjs';
-import { readGuards } from '../entity/guard.mjs';
 import { CURATE_COMMIT_PREFIX } from './curate/commit.mjs';
 import { runDir, runFilesOrFlat } from '../entity/run.mjs';
 import { countFindings } from '../entity/findings.mjs';
@@ -30,8 +28,6 @@ const PR_FIELDS = ['number', 'title', 'createdAt', 'mergedAt', 'files'];
 const ORCH_TREE = 'agent-skills/orchestration/orchestrate/';
 
 const isDocFile = p => p.startsWith('docs/') || p.includes('.test.');
-// Session id part of a signal file stem `<date>-<sid8>`: `ses_` is opencode, 8 hex is Claude Code (instruments.md, Every platform); pi ids also cut to 8 hex, hence `pi-split` missing.
-const platformOf = stem => (signalStem(stem).sid.startsWith('ses') ? 'opencode' : 'claude-code');
 
 // Logs (real logs, not stubs) of every project, live and archived: [{ file, date, text }].
 function bankLogs(bank) {
@@ -39,25 +35,6 @@ function bankLogs(bank) {
   for (const p of dirs(join(bank, WORK_DIR)))
     for (const d of [join(bank, WORK_DIR, p, 'log'), join(bank, WORK_DIR, p, 'log', 'archive')])
       for (const f of mds(d)) if (!isStub(f) && logDate(f) !== '?') { try { out.push({ file: join(d, f), date: logDate(f), text: readFileSync(join(d, f), 'utf8') }); } catch {} }
-  return out;
-}
-
-function followed({ bank }) {
-  const sessions = new Map(), fires = new Map();
-  for (const r of readSignals(bank, { withFile: true })) {
-    const pf = platformOf(r.file);
-    sessions.set(pf, (sessions.get(pf) || new Set()).add(r.file));
-    if (r.kind !== 'fire' || typeof r.guard !== 'string' || (r.effect !== 'block' && r.effect !== 'inject')) continue;
-    const g = fires.get(r.guard) || { block: new Map(), inject: new Map() };
-    fires.set(r.guard, g);
-    g[r.effect].set(pf, (g[r.effect].get(pf) || 0) + 1);
-  }
-  for (const { id } of readGuards(bank)) if (!fires.has(id)) fires.set(id, { block: new Map(), inject: new Map() });
-  const out = [];
-  for (const [guard, g] of [...fires].sort()) for (const effect of ['block', 'inject']) for (const [pf, s] of [...sessions].sort()) {
-    const k = g[effect].get(pf) || 0;
-    out.push({ id: `guard-${effect}-fires-per-session.${guard}.${pf}`, value: share(k, s.size), n: s.size, unit: 'fires/session', missing: ['eval-rule', ...(pf === 'claude-code' ? ['pi-split'] : [])] });
-  }
   return out;
 }
 
@@ -184,7 +161,6 @@ const MEASURES = [
   { id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality', run: noRework },
   { id: 'fix-prs-per-merged-pr', row: 'orchestrate / No bugs from the process', run: fixPerMerged },
   { id: 'recorded-mistakes', row: 'bank-memory / No repeated mistakes', run: recordedMistakes },
-  { id: 'guard-fires-per-session', row: 'bank-memory / Followed', run: followed },
   { id: 'corrects-lines-per-month', row: 'bank-memory / Not misled', run: correctsLines },
   { id: 'curate-written-invalidated-share', row: 'curate / Survives', run: survives },
   { id: 'curate-failed-run-share', row: 'curate / Reliable', run: curateFailed },
