@@ -198,9 +198,6 @@ const MEASURES = [
   { id: 'knowledge-notes-created-per-week', row: 'bank-memory / Knowledge growth', run: K.createdPerWeek },
   { id: 'knowledge-notes-invalidated-per-week', row: 'bank-memory / Knowledge growth', run: K.invalidatedPerWeek },
   { id: 'knowledge-summary-defects-share', row: 'bank-memory / Knowledge quality', run: K.summaryDefects },
-  { id: 'bank-search-calls-per-session', row: 'bank-memory / Read use', run: K.searchCallsPerSession },
-  { id: 'bank-search-zero-hit-share', row: 'bank-memory / Read use', run: K.searchZeroHitShare },
-  { id: 'knowledge-read-count', row: 'bank-memory / Read use', run: K.readCount },
   { id: 'knowledge-notes-unread-90d', row: 'bank-memory / Read use', run: K.unreadNotes },
 ];
 
