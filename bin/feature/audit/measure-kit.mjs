@@ -30,6 +30,12 @@ export function perPlatformSessions(rows, pick, unit) {
   });
 }
 
+// `pick(rows)` over one platform's rows; a platform with no rows has value null and `missing: ['source']`; `pi` has no reader.
+export const perPlatform = (rows, pick, unit, n = r => r.length) => ['claude-code', 'opencode'].map(pf => {
+  const mine = rows.filter(r => r.platform === pf);
+  return { suffix: pf, value: mine.length ? pick(mine) : null, n: mine.length ? n(mine) : 0, unit, missing: mine.length ? ['pi'] : ['pi', 'source'] };
+});
+
 // Mean of `pick(findings)` per run over the runs of `curate-end` (already cut to its last runs); a run without a `curate-run` row or without findings is not counted and `missing` names findings.jsonl.
 export function perRunFindings(rows, pick) {
   const latest = new Map(latestPer(rows['curate-run'], 'run').map(r => [r.run, r]));

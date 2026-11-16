@@ -1,0 +1,21 @@
+// Measure bank-search-calls-per-session.
+import { share, perPlatform } from '../measure-kit.mjs';
+
+const row = (platform, session, calls) => ({ v: 1, kind: 'bank-use', week: '2026-W45', at: '2026-11-10T00:00:00.000Z', platform, session, project: 'p', searches: { calls, known: calls, zero: 0 }, reads: [] });
+const NOW = Date.parse('2026-11-16T00:00:00Z');
+
+export default {
+  id: 'bank-search-calls-per-session',
+  row: 'bank-memory / Read use',
+  inputs: { kinds: { 'bank-use': ['platform', 'searches.calls'] } },
+  window: 'week',
+  unit: 'calls/session',
+  compute: rows => perPlatform(rows['bank-use'], rs => share(rs.reduce((a, r) => a + r.searches.calls, 0), rs.length), 'calls/session'),
+  cases: [{
+    rows: { 'bank-use': [row('claude-code', 's1', 3), row('claude-code', 's2', 0), row('opencode', 'o1', 1)] }, now: NOW,
+    expected: [{ id: 'bank-search-calls-per-session.claude-code', period: '2026-W45', value: 1.5, n: 2, unit: 'calls/session', missing: ['pi'] }, { id: 'bank-search-calls-per-session.opencode', period: '2026-W45', value: 1, n: 1, unit: 'calls/session', missing: ['pi'] }],
+  }, {
+    rows: { 'bank-use': [row('claude-code', 's1', 2)] }, now: NOW,
+    expected: [{ id: 'bank-search-calls-per-session.claude-code', period: '2026-W45', value: 2, n: 1, unit: 'calls/session', missing: ['pi'] }, { id: 'bank-search-calls-per-session.opencode', period: '2026-W45', value: null, n: 0, unit: 'calls/session', missing: ['pi', 'source'] }],
+  }],
+};
