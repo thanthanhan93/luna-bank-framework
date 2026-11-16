@@ -107,7 +107,7 @@ export function renderFiles(modified, read, snip) {
 }
 
 export const ITEMS_CAP = 4096;
-export const ITEM_USES = ['injected', 'read', 'skill', 'search'];
+const ITEM_USES = ['injected', 'read', 'skill', 'search'];
 export function renderItems(items) {
   const line = ([i, u]) => `- ${i}: ${ITEM_USES.filter(x => u.has(x)).join(', ')}`;
   const reached = ([, u]) => [...u].some(x => x !== 'injected');

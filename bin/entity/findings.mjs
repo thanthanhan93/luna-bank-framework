@@ -5,7 +5,6 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { runFiles } from './run.mjs';
 
-export const SEVERITIES = ['retry', 'error', 'warn', 'repaired', 'dropped', 'timeout', 'fail'];
 export const CLASSES = { format: 'format', omission: 'omission', item: 'item' };
 
 // One line per finding; a ledger write failure never fails the caller.

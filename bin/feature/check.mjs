@@ -79,7 +79,7 @@ export const lintLog = (body, rel) => {
 };
 // A closed session since the guard's `created` date with no signal file means the dispatcher never ran: with any guard declared it writes a heartbeat once per session on every moment (docs/spec/memory/guards.md "6. Read: list, show, absence").
 const TOOL_MOMENTS = new Set(['before-tool', 'after-tool', 'subagent-start']); // a subagent starts through a tool call
-export function dispatcherAbsence(bank, guards, projects) {
+function dispatcherAbsence(bank, guards, projects) {
   const out = [], names = d => { try { return readdirSync(d); } catch { return []; } };
   const kept = today(new Date(Date.now() - cfg('windows.signal_days') * DAY_MS));
   for (const g of guards) {
@@ -110,7 +110,7 @@ export function dispatcherAbsence(bank, guards, projects) {
 }
 
 // Claude Code settings files the bank knows: the claude home one plus the current repo's .claude/settings*.json (opencode and pi hooks live in adapter files the bank installs).
-export function hookFiles(claudeHome, root) {
+function hookFiles(claudeHome, root) {
   const home = homedir(), files = [], f = join(claudeHome, 'settings.json');
   files.push({ name: f.startsWith(home + '/') ? `~/${f.slice(home.length + 1)}` : f, path: f });
   if (root) {
@@ -120,7 +120,7 @@ export function hookFiles(claudeHome, root) {
   return files;
 }
 // Permission rule count per settings file (rule text is never printed). Foreign hooks are the user's own business and are not listed; files are never written.
-export function permissionRuleWarns(files) {
+function permissionRuleWarns(files) {
   const out = [];
   for (const { name, path } of files) {
     let raw; try { raw = readFileSync(path, 'utf8'); } catch { continue; }
@@ -131,7 +131,7 @@ export function permissionRuleWarns(files) {
   return out;
 }
 // Claude Code runs the bank's hooks through the luna-bank plugin (settings.json is never a source for them); a missing or broken install means its hooks, guards included, do not run there.
-export function pluginHookWarns(dir = join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'plugins')) {
+function pluginHookWarns(dir = join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'plugins')) {
   let j = null;
   try { j = JSON.parse(readFileSync(join(dir, 'installed_plugins.json'), 'utf8')); } catch {}
   const inst = Array.isArray(j?.plugins?.['luna-bank@luna-bank']) ? j.plugins['luna-bank@luna-bank'] : [];
@@ -149,7 +149,7 @@ function scopes(allScopes = false) {
   if (cur && !allScopes) for (const p of [...projects]) if (p !== cur) projects.delete(p);
   return { projects, skillScopes: ['global', ...projects] };
 }
-export const guardsInScope = () => { const { skillScopes } = scopes(); return readGuards(BANK).filter(g => skillScopes.includes(g.scope)); };
+const guardsInScope = () => { const { skillScopes } = scopes(); return readGuards(BANK).filter(g => skillScopes.includes(g.scope)); };
 export function checkData(allScopes = false) {
   const bad = [], warn = [], sizes = [], shared = {};
   if (!protocol()) bad.push('protocol/protocol.md: missing or empty');

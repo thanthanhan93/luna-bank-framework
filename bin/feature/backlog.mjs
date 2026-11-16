@@ -2,13 +2,11 @@
 import { existsSync, mkdirSync, writeFileSync, appendFileSync, renameSync, rmSync, linkSync, unlinkSync, readFileSync, statSync, utimesSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { mds, mdsDeep } from '../infra/fs.mjs';
-import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { git, project } from '../infra/git.mjs';
 import { today } from '../infra/time.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { isProjectName } from '../entity/project.mjs';
-import { cfg } from '../infra/config.mjs';
+import { spawnBankBg } from '../infra/bg.mjs';
 import { claimKey, linkText, doneLine, donePath, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, causeWarning, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] --intent "<finish line>"`;
@@ -156,7 +154,7 @@ function doneVerb(X, a, prev) {
 
 const TAKEN_VERBS = { release: releaseVerb, drop: dropVerb, done: doneVerb };
 
-export function backlogCmd(proj, [verb, ...args]) {
+function backlogCmd(proj, [verb, ...args]) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); return 2; }
   const X = { proj, d: bdir(proj), p: id => itemPath(proj, id), c: id => claimPath(proj, id), args, ...parseVerbArgs(args) };
   const a = X.positional[0];
@@ -194,12 +192,7 @@ export async function backlogMain([sub, ...rest]) {
 async function syncVerb(proj, bg) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog sync: no project'); return 0; }
   if (bg) {
-    try {
-      const c = spawn(process.execPath, [fileURLToPath(new URL('../bank.mjs', import.meta.url)), 'backlog', 'sync', '--project', proj], { detached: true, stdio: 'ignore', env: process.env });
-      c.on('error', e => console.error(`bank: backlog sync --bg: ${e.message}`));
-      c.unref();
-    } catch (e) { console.error(`bank: backlog sync --bg: ${e.message}`); }
-    await new Promise(r => setTimeout(r, cfg('timeouts.bg_settle_ms')));
+    await spawnBankBg(['backlog', 'sync', '--project', proj], { label: 'bank: backlog sync --bg', wait: true });
     return 0;
   }
   try {

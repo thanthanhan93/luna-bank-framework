@@ -145,7 +145,7 @@ export const firstDescLine = skillMd => descLines(skillMd)[0] ?? '';
 export const fullDesc = skillMd => descLines(skillMd).join(' ');
 
 // True when the SKILL.md frontmatter sets `disable-model-invocation: true`: the model never sees the skill, so its description is not listed.
-export const hiddenFromModel = skillMd => /^disable-model-invocation:\s*true\s*$/m.test(skillMd.match(FM_RE)?.[1] ?? '');
+const hiddenFromModel = skillMd => /^disable-model-invocation:\s*true\s*$/m.test(skillMd.match(FM_RE)?.[1] ?? '');
 
 // Directories (at any depth under dir) holding a SKILL.md, as [name, dirPath]; symlinked dirs count (statSync follows).
 function skillDirs(dir) {

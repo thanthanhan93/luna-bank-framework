@@ -165,7 +165,7 @@ function acceptShare({ bank }) {
   return Object.entries(c).map(([l, { a, d, s }]) => ({ suffix: l, value: share(a, a + d + s), n: a + d + s, unit: 'share' }));
 }
 
-export const MEASURES = [
+const MEASURES = [
   { id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality', run: noRework },
   { id: 'fix-prs-per-merged-pr', row: 'orchestrate / No bugs from the process', run: fixPerMerged },
   { id: 'recorded-mistakes', row: 'bank-memory / No repeated mistakes', run: recordedMistakes },

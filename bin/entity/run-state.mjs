@@ -14,7 +14,7 @@ export const ERROR_MAX = 300;
 const within = (at, windowMs, now) => now - at < windowMs;
 
 // Failure classes: infra (model, auth, budget, router, empty reply: a retry cannot help), timeout (killed: out of time, or stuck repeating a failing call), content (a step or verify rejected the output).
-export const FAIL_CLASSES = Object.freeze({ infra: 'infra', timeout: 'timeout', content: 'content' });
+const FAIL_CLASSES = Object.freeze({ infra: 'infra', timeout: 'timeout', content: 'content' });
 const STUCK = 'stuck: ';
 // Error of a role call killed for repeating one failing tool call; owned here so failClass reads it as a kill, not a content failure.
 export const stuckError = (n, call) => `${STUCK}${n} failed calls in a row: ${call}`;
@@ -144,7 +144,7 @@ export function readRunEnds(cacheDir) {
   return out;
 }
 
-export const BREAKER_FAILS = 2;
+const BREAKER_FAILS = 2;
 // True when the newest BREAKER_FAILS ledger lines are all failed with class infra: a retry cannot help, so background curate stops until a run ends otherwise (a manual `drive` that succeeds).
 export function infraBreaker(cacheDir) {
   const last = readRunEnds(cacheDir).slice(-BREAKER_FAILS);
