@@ -8,6 +8,9 @@ import { today } from '../infra/time.mjs';
 import { isoWeek, appendRows, readHistory } from '../entity/audit-history.mjs';
 import { sessionCostRows } from './audit-session-cost.mjs';
 
+// measureRows also runs the knowledge scans: keep them off the real home.
+process.env.CLAUDE_CONFIG_DIR = tmp();
+process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
 const put = mkput(0);
 const DAY = 864e5, NOW = new Date(today() + 'T12:00:00').getTime();
 const PAST = new Date(NOW - 10 * DAY).toISOString(), PAST_WEEK = isoWeek(new Date(PAST));
@@ -154,11 +157,23 @@ test('session measures: null cost of any row gives a null cost value, the missin
 });
 
 test('session-cost: a session whose last call is in the current week is not written yet', async () => {
-  const root = tmp(), recent = new Date(NOW - DAY).toISOString(), now = new Date(NOW);
-  const cur = isoWeek(now);
+  const root = tmp(), now = new Date(NOW), cur = isoWeek(now);
   assert.equal(isoWeek(new Date(PAST)) < cur, true);
   put(root, 'p1/span0001.jsonl', [user('span0001', PAST), call('a', PAST, 11), call('b', new Date(NOW).toISOString(), 22)].join('\n') + '\n');
   const { rows } = await sessionCostRows(args({ root }));
   assert.ok(!rows.some(r => r.session === 'span0001'), 'a session crossing into the current week waits');
-  assert.ok(recent);
+});
+
+test('session-cost: a session spanning two ended weeks is a row of the week of its last call, and that week\'s measure counts it', async () => {
+  const first = new Date(NOW - 17 * DAY).toISOString(), last = new Date(NOW - 10 * DAY).toISOString(), lastWeek = isoWeek(new Date(last));
+  assert.notEqual(isoWeek(new Date(first)), lastWeek);
+  const root = tmp(); put(root, 'p1/span0002.jsonl', [user('span0002', first), call('a', first, 11), call('b', last, 22)].join('\n') + '\n');
+  const router = routerDb([{ ts: first, out: 11, cost: 1 }, { ts: last, out: 22, cost: 2 }]);
+  const db = ocDb([{ id: 'ses_span', cost: 3, at: Date.parse(first) }]);
+  const h = new DatabaseSync(db); h.prepare('update session_v2 set time_updated = ? where id = ?').run(Date.parse(last), 'ses_span'); h.close();
+  const sessionCost = await sessionCostRows(args({ root, routerDb: router, opencodeDb: db }));
+  assert.deepEqual(sessionCost.rows.filter(r => r.session.endsWith('span0002') || r.session === 'ses_span').map(r => [r.platform, r.week, r.cost]).sort(), [['claude-code', lastWeek, 3], ['opencode', lastWeek, 3]]);
+  const { measureRows } = await import('./audit-measures.mjs');
+  const out = new Map(measureRows({ bank: tmp(), repo: tmp(), now: Date.parse(last) + 7 * DAY, prs: () => [], contextRows: [], sessionCost }).rows.map(r => [r.id, r]));
+  assert.deepEqual(['claude-code', 'opencode'].map(pf => [out.get(`sessions-per-week.${pf}`).covers, out.get(`sessions-per-week.${pf}`).value]), [[lastWeek, 1], [lastWeek, 1]]);
 });
