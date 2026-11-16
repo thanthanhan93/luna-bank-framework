@@ -99,7 +99,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### orchestrate / No bugs from the process
 
 **Script.**
-- Measure ids `fix-prs-per-merged-pr` and `catchable-fixes-per-merged-pr`, per month, unit ratio.
+- Measure ids `fix-prs-per-merged-pr` (`bin/feature/audit/measure/fix-prs-per-merged-pr.mjs`) and `catchable-fixes-per-merged-pr`, per month, unit ratio.
 - Inputs: merged PRs (type from `title`); `~/bank/work/*/backlog/done/*.md` with `kind: fix` and lines `Cause:` and `catchable:` (`docs/spec/practices/README.md:34`).
 - Steps: (1) count fix-type PRs and merged PRs per calendar month; (2) count done fix items with `catchable: yes` per month of `Done:`.
 - Missing today: 17 done fix items carry 0 `Cause:` and 0 `catchable:` lines (grep 2026-11-15); R5 fills it.

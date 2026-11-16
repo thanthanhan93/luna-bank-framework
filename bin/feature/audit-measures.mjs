@@ -95,8 +95,6 @@ function curateFailed({ bank }) {
   return out;
 }
 
-const fixPerMerged = ({ prs }) => perMonth(prs(PR_FIELDS).map(p => ({ date: p.mergedAt, k: FIX_RE.test(p.title || '') ? 1 : 0 })), 'ratio').map(r => ({ ...r, value: share(r.value, r.n) }));
-
 function openToMerge({ prs, now }) {
   const hours = prs(PR_FIELDS).filter(p => now - Date.parse(p.mergedAt) < 7 * DAY_MS).map(p => (Date.parse(p.mergedAt) - Date.parse(p.createdAt)) / 36e5);
   return [{ value: median(hours), n: hours.length, unit: 'hours', missing: ['request-time'] }];
@@ -141,7 +139,6 @@ function acceptShare({ bank }) {
 
 const MEASURES = [
   { id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality', run: noRework },
-  { id: 'fix-prs-per-merged-pr', row: 'orchestrate / No bugs from the process', run: fixPerMerged },
   { id: 'guard-fires-per-session', row: 'bank-memory / Followed', run: followed },
   { id: 'curate-written-invalidated-share', row: 'curate / Survives', run: survives },
   { id: 'curate-failed-run-share', row: 'curate / Reliable', run: curateFailed },
