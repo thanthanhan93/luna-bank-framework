@@ -21,7 +21,7 @@ export function ensureCache(bank, { swallow = false } = {}) {
   else if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
 }
 
-export const syncFailPath = bank => join(cacheRoot(bank), 'sync-fail'); // one line: why the last sync did not reach the remote; absent after a sync that did
+const syncFailPath = bank => join(cacheRoot(bank), 'sync-fail'); // one line: why the last sync did not reach the remote; absent after a sync that did
 export const readSyncFail = bank => { try { return readFileSync(syncFailPath(bank), 'utf8').split('\n')[0].trim(); } catch { return ''; } };
 export function writeSyncFail(bank, reason) {
   ensureCache(bank);

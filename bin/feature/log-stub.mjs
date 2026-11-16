@@ -1,10 +1,10 @@
 // SessionEnd/PreCompact log-stub hook: writes a transcript pointer for every session with user text (also when it wrote a log). Used by: bank.mjs (log-stub), hooks/hooks.json
-import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, statSync, realpathSync, utimesSync } from 'node:fs';
-import { join, resolve, sep, dirname } from 'node:path';
-import { homedir, tmpdir } from 'node:os';
+import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, statSync, utimesSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import { BANK } from '../infra/roots.mjs';
-import { branch, project } from '../infra/git.mjs';
-import { mds, isDir, load2, clip } from '../infra/fs.mjs';
+import { branch, project, resolveDir } from '../infra/git.mjs';
+import { mds, isDir, load2, clip, underTmp } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
@@ -41,16 +41,8 @@ export function logStub(input) {
   const dir = resolveDir(h.cwd), proj = dir && project(dir);
   if (!proj) return false;
   // Test/eval sessions run in temp dirs: no stub, unless the bank is a temp one too (tests; K4 exception).
-  try { const c = realpathSync(dir), b = realpathSync(BANK), under = (p, ts) => ts.some(t => p === t || p.startsWith(t + sep)), ts = [realpathSync(tmpdir()), realpathSync('/tmp')]; if (under(c, ts) && !under(b, ts)) return false; } catch {}
+  if (underTmp(dir) && !underTmp(BANK)) return false;
   return stubRun(h, proj, dir);
-}
-
-// cwd itself when it is a directory, else the nearest existing ancestor inside a git repo (a removed worktree resolves to its parent repo), else ''.
-function resolveDir(cwd) {
-  if (typeof cwd !== 'string' || !cwd) return '';
-  if (isDir(cwd)) return cwd;
-  for (let d = dirname(cwd), p = ''; d !== p; p = d, d = dirname(d)) if (isDir(d) && project(d) !== '') return d;
-  return '';
 }
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
@@ -120,8 +112,8 @@ const catPaths = (cmd, root) => cmd.split(/[;&|\n]/).flatMap(seg => {
 const SEARCH_RE = /\bbank(?:\.mjs)?"?\s+search\b/;
 const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(b => b?.text || '').join('\n') : '';
 
-// Reads the session records once: what it wrote (logs, bank files), user text, denials, tool errors. Pure: no bank writes; cwd-independent.
-function scanSession(read, proj, dir) {
+// Matchers for Bash writes into the bank and for this project's log files.
+function writeMatchers(proj, dir) {
   const logPath = `${esc(dir + '/')}(?!${STUB_PREFIX})[^\\s'"]*\\.md`;
   // Bash `>`/tee into the bank: bank dir spelled as its path, `~`/`$HOME` + its home-relative path, or `$MEMORY_BANK`; or `$VAR/...` with `VAR=<bank path>` in the same
   // command (each Bash call is a fresh shell). Filename may hold `$(date ...)`. Anything else counts as no write: a false match loses the session.
@@ -134,93 +126,118 @@ function scanSession(read, proj, dir) {
     return a ? [join(a[1] || '/', m[2]).slice(1)] : [];
   }).filter(r => r && !r.startsWith('..'));
   const logRel = `work/${proj}/log/`, isLogRel = r => r.startsWith(logRel) && r.endsWith('.md') && !STUB_PREFIX_RE.test(r.slice(logRel.length));
-  const logRe = new RegExp(`^${logPath}$`);
-  const inputs = [];
-  const tools = {}, tin = {}; let firstT = null, lastT = null, wrote = false, user = false, start = Infinity, errCount = 0, turns = 0, afterIntr = 0, toolUses = 0, dateWrote = false; const errLines = [];
-  const writtenLogs = new Set(); // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
-  const used = new Map(), useItem = (item, how) => { if (item) (used.get(item) ?? used.set(item, new Set()).get(item)).add(how); };
-  const bashLogs = new Set(), userLines = [], denied = [], bankWrites = new Set(), modified = [], readSet = new Set();
-  for (const o of read.records ?? []) {
-    const c = o.message?.content, t = Date.parse(o.timestamp);
-    if (t < start) start = t;
-    if (t > 0) { if (firstT === null || t < firstT) firstT = t; if (lastT === null || t > lastT) lastT = t; } // epoch 0 / invalid timestamps (opencode without time) are ignored
-    for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
-      if (!o._sub && o.type === 'user' && x.type === 'text') {
-        const tx = String(x.text);
-        if (!o._noise) {
-          user = true;
-        }
-        const isIntr = tx.startsWith('[Request interrupted');
-        if (isIntr) afterIntr = 2;
-        else if (!o.isMeta) {
-          const txt = !tx.trimStart().startsWith('<') && tx.trim() ? tx : '';
-          if (txt) {
-            turns++;
-            if (turns === 1) userLines.push(`- L${o._l}: ${snip(txt, 160)}`);
-            else if (afterIntr > 0) userLines.push(`- L${o._l} after interrupt: ${snip(txt, 160)}`);
-            else userLines.push(`- L${o._l} mid: ${snip(txt, 160)}`); // mid-session turn: a decision there dies with the stub otherwise
-            if (afterIntr > 0) afterIntr--;
-          }
-        }
-      }
-      if (x.type === 'tool_use') {
-        const i = x.input || {}; toolUses++; tools[x.id] = x.name; tin[x.id] = i;
-        if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') {
-          if (logRe.test(i.file_path)) { wrote = true; writtenLogs.add(i.file_path); }
-          if (i.file_path.startsWith(BANK + '/')) bankWrites.add(i.file_path.slice(BANK.length + 1));
-        }
-        if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') modified.push(o._sub ? { path: i.file_path, t: null, L: null, sub: true } : { path: i.file_path, t: turns, L: o._l, sub: false });
-        if (x.name === 'Read' && typeof i.file_path === 'string') { readSet.add(i.file_path); useItem(bankItemOf(i.file_path), 'read'); }
-        if (x.name === 'Skill') useItem(learnedSkillItem(i.skill ?? i.name), 'skill');
-        if (x.name === 'Write' && typeof i.content === 'string') inputs.push(i.content);
-        if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
-        if (x.name === 'Bash' && typeof i.command === 'string') {
-          inputs.push(i.command);
-          for (const p of catPaths(i.command, root)) useItem(bankItemOf(p), 'read');
-          for (const p of gitAddPaths(i.command, o.cwd)) modified.push(o._sub ? { path: p, t: null, L: null, sub: true } : { path: p, t: turns, L: o._l, sub: false });
-          for (const r of bashPaths(i.command)) { bankWrites.add(r); if (isLogRel(r)) { wrote = true; if (r.includes('$(')) dateWrote = true; else bashLogs.add(join(BANK, r)); } }
-          for (const m of i.command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
-        }
-      }
-      if (x.type === 'tool_result' && tools[x.tool_use_id] === 'Bash' && SEARCH_RE.test(tin[x.tool_use_id]?.command ?? '')) {
-        for (const l of textOf(x.content).split('\n')) if (l.includes('\t')) useItem(itemOfRel(l.split('\t')[0]), 'search');
-      }
-      if (!o._sub && x.type === 'tool_result') {
-        if (x.is_error) {
-          const raw = typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content.map(b => b?.text || '').join('\n') : JSON.stringify(x.content || ''));
-          if (/temporarily unavailable, so auto mode cannot determine the safety of/.test(raw)) { /* skip: outage */ }
-          else if (/denied by .*classifier|permission\.rejected|tool use was rejected|hook (?:error|block)|\bdenied\b.*safety check/i.test(raw)) {
-            const i = tin[x.tool_use_id] || {}, what = i.command ?? i.file_path;
-            if (what && denied.length < 10) denied.push(`- ${tools[x.tool_use_id]}: ${snip(what, 100)}`);
-          }
-          else if (raw === 'aborted') afterIntr = 2;
-          else if (tools[x.tool_use_id] === 'Bash' && /^Exit code 1\b/.test(raw)) { /* skip */ }
-          else {
-            errCount++;
-            const ls = raw.split('\n').map(s => s.trim()).filter(Boolean);
-            const line = redact(one(/^Exit code \d+/.test(ls[0]) && ls[1] ? `${ls[0]} | ${ls[1]}` : (ls[0] || raw))).slice(0, 160);
-            if (line && !errLines.includes(line) && errLines.length < 3) errLines.push(line);
-          }
-        }
-      }
-    }
+  return { root, bashPaths, isLogRel, logRe: new RegExp(`^${logPath}$`) };
+}
+
+const newScan = () => ({
+  inputs: [], tools: {}, tin: {}, firstT: null, lastT: null, wrote: false, user: false, start: Infinity, errCount: 0, turns: 0, afterIntr: 0, toolUses: 0, dateWrote: false, errLines: [],
+  writtenLogs: new Set(), // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
+  used: new Map(), bashLogs: new Set(), userLines: [], denied: [], bankWrites: new Set(), modified: [], readSet: new Set(),
+});
+
+const useItem = (S, item, how) => { if (item) (S.used.get(item) ?? S.used.set(item, new Set()).get(item)).add(how); };
+
+function noteTime(S, t) {
+  if (t < S.start) S.start = t;
+  if (t > 0) { if (S.firstT === null || t < S.firstT) S.firstT = t; if (S.lastT === null || t > S.lastT) S.lastT = t; } // epoch 0 / invalid timestamps (opencode without time) are ignored
+}
+
+function noteUserText(S, o, x) {
+  const tx = String(x.text);
+  if (!o._noise) S.user = true;
+  if (tx.startsWith('[Request interrupted')) { S.afterIntr = 2; return; }
+  if (o.isMeta) return;
+  const txt = !tx.trimStart().startsWith('<') && tx.trim() ? tx : '';
+  if (!txt) return;
+  S.turns++;
+  if (S.turns === 1) S.userLines.push(`- L${o._l}: ${snip(txt, 160)}`);
+  else if (S.afterIntr > 0) S.userLines.push(`- L${o._l} after interrupt: ${snip(txt, 160)}`);
+  else S.userLines.push(`- L${o._l} mid: ${snip(txt, 160)}`); // mid-session turn: a decision there dies with the stub otherwise
+  if (S.afterIntr > 0) S.afterIntr--;
+}
+
+function noteBash(S, M, o, command) {
+  S.inputs.push(command);
+  for (const p of catPaths(command, M.root)) useItem(S, bankItemOf(p), 'read');
+  for (const p of gitAddPaths(command, o.cwd)) S.modified.push(o._sub ? { path: p, t: null, L: null, sub: true } : { path: p, t: S.turns, L: o._l, sub: false });
+  for (const r of M.bashPaths(command)) { S.bankWrites.add(r); if (M.isLogRel(r)) { S.wrote = true; if (r.includes('$(')) S.dateWrote = true; else S.bashLogs.add(join(BANK, r)); } }
+  for (const m of command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) S.bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
+}
+
+function noteToolUse(S, M, o, x) {
+  const i = x.input || {}; S.toolUses++; S.tools[x.id] = x.name; S.tin[x.id] = i;
+  if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') {
+    if (M.logRe.test(i.file_path)) { S.wrote = true; S.writtenLogs.add(i.file_path); }
+    if (i.file_path.startsWith(BANK + '/')) S.bankWrites.add(i.file_path.slice(BANK.length + 1));
   }
-  for (const r of ruleItems('global').concat(ruleItems(proj))) useItem(r, 'injected');
-  // wrote a log = Write/Edit on a file in this log dir, a Bash redirect (`>`/tee) to one, or a log in it changed since the session started whose heading line is in
-  // this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
+  if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') S.modified.push(o._sub ? { path: i.file_path, t: null, L: null, sub: true } : { path: i.file_path, t: S.turns, L: o._l, sub: false });
+  if (x.name === 'Read' && typeof i.file_path === 'string') { S.readSet.add(i.file_path); useItem(S, bankItemOf(i.file_path), 'read'); }
+  if (x.name === 'Skill') useItem(S, learnedSkillItem(i.skill ?? i.name), 'skill');
+  if (x.name === 'Write' && typeof i.content === 'string') S.inputs.push(i.content);
+  if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') S.inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
+  if (x.name === 'Bash' && typeof i.command === 'string') noteBash(S, M, o, i.command);
+}
+
+// A tool error: an outage, a denial, an abort and a plain `Exit code 1` are not errors; the first 3 distinct lines of the rest are kept.
+function noteToolError(S, x) {
+  const raw = typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content.map(b => b?.text || '').join('\n') : JSON.stringify(x.content || ''));
+  if (/temporarily unavailable, so auto mode cannot determine the safety of/.test(raw)) return;
+  if (/denied by .*classifier|permission\.rejected|tool use was rejected|hook (?:error|block)|\bdenied\b.*safety check/i.test(raw)) {
+    const i = S.tin[x.tool_use_id] || {}, what = i.command ?? i.file_path;
+    if (what && S.denied.length < 10) S.denied.push(`- ${S.tools[x.tool_use_id]}: ${snip(what, 100)}`);
+    return;
+  }
+  if (raw === 'aborted') { S.afterIntr = 2; return; }
+  if (S.tools[x.tool_use_id] === 'Bash' && /^Exit code 1\b/.test(raw)) return;
+  S.errCount++;
+  const ls = raw.split('\n').map(s => s.trim()).filter(Boolean);
+  const line = redact(one(/^Exit code \d+/.test(ls[0]) && ls[1] ? `${ls[0]} | ${ls[1]}` : (ls[0] || raw))).slice(0, 160);
+  if (line && !S.errLines.includes(line) && S.errLines.length < 3) S.errLines.push(line);
+}
+
+function noteToolResult(S, o, x) {
+  if (S.tools[x.tool_use_id] === 'Bash' && SEARCH_RE.test(S.tin[x.tool_use_id]?.command ?? '')) {
+    for (const l of textOf(x.content).split('\n')) if (l.includes('\t')) useItem(S, itemOfRel(l.split('\t')[0]), 'search');
+  }
+  if (!o._sub && x.is_error) noteToolError(S, x);
+}
+
+// wrote a log = Write/Edit on a file in this log dir, a Bash redirect (`>`/tee) to one, or a log in it changed since the session started whose heading line is in
+// this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
+// Returns the logs matched by heading (suppresses the stub only; never closes: heading match is not proof).
+function matchHeadLogs(S, dir) {
   const headLogs = new Set();
-  if ((!wrote || dateWrote) && inputs.length) for (const f of mds(dir).filter(f => !isStub(f))) { // suppresses the stub only; never closes (heading match is not proof)
-    try { if (statSync(join(dir, f)).mtimeMs < (start === Infinity ? 0 : start)) continue; } catch { continue; }
+  if (!((!S.wrote || S.dateWrote) && S.inputs.length)) return headLogs;
+  for (const f of mds(dir).filter(f => !isStub(f))) {
+    try { if (statSync(join(dir, f)).mtimeMs < (S.start === Infinity ? 0 : S.start)) continue; } catch { continue; }
     // heading = first non-empty line past YAML frontmatter: a `---` block heads half the bank's logs and is 3 chars < 8
     const ls = load2(join(dir, f)).split('\n');
     let li = ls.findIndex(s => s.trim());
     if (li >= 0 && ls[li].trim() === '---') { const close = ls.findIndex((s, j) => j > li && s.trim() === '---'); li = close >= 0 ? ls.findIndex((s, j) => j > close && s.trim()) : -1; }
     const head = li >= 0 ? ls[li].trim() : '';
-    if (head && head.length >= 8 && inputs.some(s => s.includes(head))) { wrote = true; headLogs.add(join(dir, f)); break; }
+    if (head && head.length >= 8 && S.inputs.some(s => s.includes(head))) { S.wrote = true; headLogs.add(join(dir, f)); break; }
   }
+  return headLogs;
+}
+
+// Reads the session records once: what it wrote (logs, bank files), user text, denials, tool errors. Pure: no bank writes; cwd-independent.
+function scanSession(read, proj, dir) {
+  const M = writeMatchers(proj, dir), S = newScan();
+  for (const o of read.records ?? []) {
+    const c = o.message?.content;
+    noteTime(S, Date.parse(o.timestamp));
+    for (const x of typeof c === 'string' ? [{ type: 'text', text: c }] : Array.isArray(c) ? c : []) {
+      if (!o._sub && o.type === 'user' && x.type === 'text') noteUserText(S, o, x);
+      if (x.type === 'tool_use') noteToolUse(S, M, o, x);
+      if (x.type === 'tool_result') noteToolResult(S, o, x);
+    }
+  }
+  for (const r of ruleItems('global').concat(ruleItems(proj))) useItem(S, r, 'injected');
+  const headLogs = matchHeadLogs(S, dir);
   // Bound (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest); secrets redacted by snip().
+  const userLines = S.userLines;
   if (userLines.length > USER_MAX) { const k = userLines.length - USER_MAX; userLines.splice(1, k, `- (+${k} omitted)`); }
-  return { wrote, user, errCount, errLines, writtenLogs, stampLogs: bashLogs, headLogs, turns, toolUses, userLines, denied, bankWrites: [...bankWrites], filesText: renderFiles(modified, [...readSet], snip), itemsText: renderItems(used), firstTs: firstT === null ? null : new Date(firstT).toISOString(), lastTs: lastT === null ? null : new Date(lastT).toISOString() };
+  return { wrote: S.wrote, user: S.user, errCount: S.errCount, errLines: S.errLines, writtenLogs: S.writtenLogs, stampLogs: S.bashLogs, headLogs, turns: S.turns, toolUses: S.toolUses, userLines, denied: S.denied, bankWrites: [...S.bankWrites], filesText: renderFiles(S.modified, [...S.readSet], snip), itemsText: renderItems(S.used), firstTs: S.firstT === null ? null : new Date(S.firstT).toISOString(), lastTs: S.lastT === null ? null : new Date(S.lastT).toISOString() };
 }
 
 // Writes (or rewrites) the stub for one session; true when written.
