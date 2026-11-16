@@ -55,6 +55,7 @@ test('session-cost claude-code: one row per session and agent, router cost summe
   const mine = rows.filter(r => r.session === 'sess0001').sort((a, b) => a.agent.localeCompare(b.agent));
   assert.deepEqual(mine.map(r => [r.platform, r.agent, r.cost, r.unmatched, r.week]), [['claude-code', 'Explore', 0.25, 0, PAST_WEEK], ['claude-code', 'main', 0.5, 1, PAST_WEEK]]);
   assert.deepEqual(mine[1].tokens, { in: 20, out: 33, cacheRead: 160, cacheWrite: 20 });
+  assert.deepEqual([mine[0].directory, mine[1].directory, mine[1].project], ['/nowhere', '/nowhere', ''], 'the cwd is kept when no git project resolves');
   assert.ok(missing.includes('opencode-db'));
 });
 
@@ -79,6 +80,7 @@ test('session-cost opencode: one row per session from session_v2, ended weeks on
   assert.equal(oc.length, 1);
   assert.deepEqual([oc[0].session, oc[0].agent, oc[0].model, oc[0].cost, oc[0].week], ['ses_old', 'build', 'pv/m1', 1.5, PAST_WEEK]);
   assert.deepEqual(oc[0].tokens, { in: 5, out: 6, cacheRead: 7, cacheWrite: 8 });
+  assert.deepEqual([oc[0].directory, oc[0].project], ['/nowhere', ''], 'the cwd is kept when no git project resolves');
   assert.ok(!missing.includes('opencode-db'));
 });
 
