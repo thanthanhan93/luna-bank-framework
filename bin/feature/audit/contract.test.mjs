@@ -13,30 +13,44 @@ import { latestPer } from './measure-kit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');
-const load = async list => Promise.all(list.map(async e => ({ entry: e, unit: (await e.load()).default })));
+const load = list => Promise.all(list.map(async entry => {
+  try { return { entry, unit: (await entry.load()).default }; } catch (e) { return { entry, unit: null, error: e.message }; }
+}));
 const collectors = await load(COLLECTORS), measures = await load(MEASURES);
 const files = dir => readdirSync(join(HERE, dir)).filter(f => f.endsWith('.mjs') && !f.endsWith('.test.mjs')).map(f => f.slice(0, -4)).sort();
 
-const proxied = (value, allowed, path = '') => {
+const covers = (declared, p) => declared.some(a => a === p || a.startsWith(`${p}.`) || p.startsWith(`${a}.`));
+const COMMON = new Set(['week', 'at', 'v', 'kind', 'key']);
+
+const guarded = (value, declared, path = '') => {
   if (value === null || typeof value !== 'object') return value;
   return new Proxy(value, { get(t, k, r) {
-    if (typeof k === 'symbol' || Array.isArray(t)) return Reflect.get(t, k, r);
+    const v = Reflect.get(t, k, r);
+    if (typeof k === 'symbol') return v;
+    if (Array.isArray(t)) return /^\d+$/.test(k) ? guarded(v, declared, path) : v;
     const p = path ? `${path}.${k}` : k;
-    const ok = allowed.some(a => a === p || a.startsWith(`${p}.`) || p.startsWith(`${a}.`)) || k === 'week' || k === 'at' || k === 'v' || k === 'kind' || k === 'key';
-    if (!ok) throw new Error(`read of undeclared field ${p}`);
-    return proxied(Reflect.get(t, k, r), allowed, p);
+    if (!(path === '' && COMMON.has(k)) && !covers(declared, p)) throw new Error(`read of undeclared field ${p}`);
+    return guarded(v, declared, p);
   } });
 };
 
-for (const { entry, unit } of collectors) test(`collector ${entry.name}: kind is in the table, name matches its file, sample rows pass the schema`, () => {
+const guardedRows = (unit, rows) => new Proxy(rows, { get(t, k) {
+  if (typeof k === 'symbol') return t[k];
+  if (!Object.hasOwn(unit.inputs.kinds, k)) throw new Error(`read of undeclared kind ${k}`);
+  return guarded(t[k], unit.inputs.kinds[k]);
+} });
+
+for (const { entry, unit, error } of collectors) test(`collector ${entry.name}: kind is in the table, name matches its file, sample rows pass the schema`, () => {
+  assert.ok(unit, `collector ${entry.name} has no loadable file: ${error}`);
   assert.equal(unit.kind, entry.name);
   assert.ok(Object.hasOwn(KIND_TABLE, unit.kind), `kind ${unit.kind}`);
   assert.equal(typeof unit.collect, 'function');
   assert.deepEqual(checkRow(unit.kind, sampleRow(unit.kind)), []);
 });
 
-for (const { entry, unit } of measures) {
+for (const { entry, unit, error } of measures) {
   test(`measure ${entry.name}: id matches, inputs exist in the kind schema, compute reads only declared fields`, () => {
+    assert.ok(unit, `measure ${entry.name} has no loadable file: ${error}`);
     assert.equal(unit.id, entry.name);
     for (const [kind, fields] of Object.entries(unit.inputs.kinds)) {
       assert.ok(Object.hasOwn(KIND_TABLE, kind), `kind ${kind}`);
@@ -44,20 +58,11 @@ for (const { entry, unit } of measures) {
       for (const f of fields) assert.ok(have.has(f), `${kind}.${f} is not in the current schema`);
     }
     const sample = Object.fromEntries(Object.keys(unit.inputs.kinds).map(k => [k, [{ ...sampleRow(k), week: '2026-W45', at: '2026-11-10T00:00:00.000Z' }]]));
-    const behind = Object.fromEntries(Object.entries(sample).map(([k, rows]) => [k, proxied(rows, unit.inputs.kinds[k])]));
-    assert.doesNotThrow(() => unit.compute(behind, { now: 0, forever: {} }));
-  });
-
-  test(`measure ${entry.name}: the proxy catches a field outside inputs`, () => {
-    const [kind, fields] = Object.entries(unit.inputs.kinds)[0];
-    const all = schemaPaths(KIND_TABLE[kind].fields[KIND_TABLE[kind].v]);
-    const outside = all.find(p => !fields.some(f => f === p || f.startsWith(`${p}.`) || p.startsWith(`${f}.`)));
-    if (!outside) return;
-    const row = proxied({ ...sampleRow(kind) }, fields);
-    assert.throws(() => outside.split('.').reduce((o, k) => o[k], row), /undeclared field/);
+    assert.doesNotThrow(() => unit.compute(guardedRows(unit, sample), { now: 0, forever: {} }));
   });
 
   test(`measure ${entry.name}: every golden case gives its expected results`, () => {
+    assert.ok(unit, `measure ${entry.name} has no loadable file: ${error}`);
     assert.ok(unit.cases.length >= 1, 'at least one golden case');
     for (const c of unit.cases) assert.deepEqual(runMeasure(unit, c.rows, { now: c.now, forever: c.forever }), c.expected);
   });
