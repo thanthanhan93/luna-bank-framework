@@ -1,5 +1,3 @@
-// Measure engine. A measure `{id, row, inputs: {kinds: {<kind>: [fields]}, forever: [...]}, window, unit, compute(rows, ctx), cases}` runs when the report runs; nothing is stored.
-// Result shape: { id, period, value, n, unit, missing, error }; `compute` returns `[{suffix?, value, n, missing?, covers?}]` per period, the runner adds id, period and unit.
 import { KIND_TABLE, checkRow } from '../../entity/audit-kinds.mjs';
 import { schemaPaths } from '../../entity/audit-schema.mjs';
 import { readHistory } from '../../entity/audit-history.mjs';

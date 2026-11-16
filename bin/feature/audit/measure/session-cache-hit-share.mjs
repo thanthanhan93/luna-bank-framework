@@ -1,4 +1,3 @@
-// Measure `session-cache-hit-share` (docs/spec/audit/instruments.md): `cacheRead` over `in + cacheRead + cacheWrite` of the `session-cost` rows of an ISO week, per platform.
 import { share, perPlatformSessions } from '../measure-kit.mjs';
 
 const cacheHit = rows => {
@@ -11,6 +10,8 @@ const row = (platform, session, cost, extra = {}) => ({ v: 1, kind: 'session-cos
 const ROWS = { 'session-cost': [row('claude-code', 's1', 1), row('claude-code', 's1', 2), row('claude-code', 's2', 3), row('opencode', 'ses_p', 4, { parent: null }), row('opencode', 'ses_c', 5, { parent: 'ses_p' })] };
 const NOW = Date.parse('2026-11-16T00:00:00Z');
 
+const GAPS = { 'session-cost': [row('claude-code', 's1', null), row('claude-code', 's2', 3)] };
+
 export default {
   id: 'session-cache-hit-share',
   row: 'orchestrate / Lower cost at kept quality',
@@ -18,5 +19,6 @@ export default {
   window: 'week',
   unit: 'share',
   compute: rows => perPlatformSessions(rows['session-cost'], cacheHit, 'share'),
-  cases: [{ rows: ROWS, now: NOW, expected: [{ id: 'session-cache-hit-share.claude-code', period: '2026-W45', value: 0.8, n: 2, unit: 'share', missing: ['pi'] }, { id: 'session-cache-hit-share.opencode', period: '2026-W45', value: 0.8, n: 1, unit: 'share', missing: ['pi'] }] }],
+  cases: [{ rows: ROWS, now: NOW, expected: [{ id: 'session-cache-hit-share.claude-code', period: '2026-W45', value: 0.8, n: 2, unit: 'share', missing: ['pi'] }, { id: 'session-cache-hit-share.opencode', period: '2026-W45', value: 0.8, n: 1, unit: 'share', missing: ['pi'] }] },
+    { rows: GAPS, now: NOW, expected: [{ id: 'session-cache-hit-share.claude-code', period: '2026-W45', value: 0.8, n: 2, unit: 'share', missing: ['pi', 'router-db'] }, { id: 'session-cache-hit-share.opencode', period: '2026-W45', value: null, n: 0, unit: 'share', missing: ['pi', 'opencode-db'] }] }],
 };

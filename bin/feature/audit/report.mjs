@@ -1,5 +1,6 @@
-// `bank audit report [--id x] [--all] [--json] [--offline]`: runs the measures on the collected history and prints one line per result, grouped by audit row (proposal "Report"). Stores nothing.
 import { BANK } from '../../infra/roots.mjs';
+import { runMeasures } from './measure-run.mjs';
+import { MEASURES } from './measures.mjs';
 
 
 // The newest period of each measure id family (the id without its `.<split>` suffix) unless `all`.
@@ -13,7 +14,6 @@ export function newest(results, all) {
 export const line = r => `${r.id}  ${r.period ?? '-'}  ${r.error ? `error: ${r.error}` : `${r.value === null ? 'null' : r.value}  n=${r.n}  ${r.unit}`}${r.missing.length ? `  missing: ${r.missing.join(',')}` : ''}${r.current ? '  (current)' : ''}`;
 
 export async function report({ bank, now = Date.now(), id = null, all = false, offline = false }) {
-  const { runMeasures } = await import('./measure-run.mjs'), { MEASURES } = await import('./measures.mjs');
   const known = MEASURES.map(m => m.name);
   if (id && !known.includes(id)) return { error: `unknown measure id ${id} (known: ${known.join(', ')})` };
   const run = await runMeasures({ bank, now, ids: id ? [id] : null, offline });
@@ -23,8 +23,8 @@ export async function report({ bank, now = Date.now(), id = null, all = false, o
 }
 
 export async function reportMain(args, bank = BANK) {
-  const at = args.indexOf('--id'), id = at >= 0 ? args[at + 1] : null;
-  if (at >= 0 && !id) { console.error('usage: bank.mjs audit report [--id x] [--all] [--json] [--offline]'); return 2; }
+  const eq = args.find(a => a.startsWith('--id=')), at = args.indexOf('--id'), id = eq ? eq.slice(5) : at >= 0 ? args[at + 1] : null;
+  if ((eq || at >= 0) && !id) { console.error('usage: bank.mjs audit report [--id x] [--all] [--json] [--offline]'); return 2; }
   const r = await report({ bank, id, all: args.includes('--all'), offline: args.includes('--offline') });
   if (r.error) { console.error(`bank: audit report: ${r.error}`); return 2; }
   if (args.includes('--json')) { console.log(JSON.stringify(r.results, null, 2)); return 0; }

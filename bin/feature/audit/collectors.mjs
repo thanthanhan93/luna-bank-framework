@@ -1,4 +1,3 @@
-// The collector list: one line per file of bin/feature/audit/collect/ (structure test: every file listed, every entry a file). Order is the order rows are appended.
 export const COLLECTORS = [
   { name: 'curate-run', load: () => import('./collect/curate-run.mjs') },
   { name: 'guard', load: () => import('./collect/guard.mjs') },
