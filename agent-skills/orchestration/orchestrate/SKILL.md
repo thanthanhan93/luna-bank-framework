@@ -177,14 +177,14 @@ Flow summary:
 
 ## Playbooks
 
-- Pick the first playbook whose `when:` holds, in this order: `references/playbooks/session-pickup.md`, `references/playbooks/bug-fix.md`, `references/playbooks/refactoring.md`, `references/playbooks/feature.md`; read it and apply its steps at the loop steps they name, on top of the loop. Name the playbook in your first reply.
-- Overrides: run `node <this skill dir>/scripts/check-overrides.mjs <repo root>`; on exit 1 tell the user each problem and run the loop without that override. Then read every `~/.agents/orchestrate/*.md`, then `<repo root>/.agents/orchestrate/*.md`, whose `extends:` names `loop` or the picked playbook and whose `when:` holds, and apply its `**After|Before|Replace|In** "<quoted text>"` changes at the quoted text. A repo override applies after the user one.
+- Pick the first playbook whose `when:` holds, in this order: `references/playbooks/session-pickup.md`, `references/playbooks/bug-fix.md`, `references/playbooks/refactoring.md`, `references/playbooks/feature.md`; read it and apply its steps at the loop steps they name, on top of the loop. Name the playbook in your first reply. Copy its steps verbatim into your todo list; a step you skip stays there as `skip: <reason>`.
+- Overrides: run `node <this skill dir>/scripts/check-overrides.mjs <repo root>`; on exit 1 tell the user each problem and run the loop without that override. Then read every `~/.agents/orchestrate/*.md`, then `<repo root>/.agents/orchestrate/*.md`, whose `extends:` names `loop` or the picked playbook and whose `when:` holds, and apply its `**After|Before|Replace|In** "<quoted text>"` changes at the quoted text. A repo override applies after the user one. An override never removes or weakens a `references/decisions.md` row marked `ask` or `stop`, or a user rule; such a change is not applied, and you say so.
 - A question whose answer you can observe by running something: run `references/playbooks/prototype.md` instead of asking; ask the user only a preference or product call no run can settle, or a `references/decisions.md` row marked `ask`.
 - Asked whether to do something, or shown an approach: give your real judgment; "no, this does not earn its place" is a valid answer.
 - Principles: before a design choice, read `references/principles.md` and the row whose trigger holds; the PR body and final report name each principle that changed a choice and the choice it changed.
 
 ## Verification bar (every playbook)
 
-- Step 4: a result is verified, not verified or inconclusive; an inconclusive or wrong-surface run, a check that could not run, or a missing report is unchecked, never green.
-- Step 4: before calling a change done, run it once on the surface a user reaches (the CLI command, hook, script or skill flow), not only its unit tests; quote the command and its output.
+- Step 4: a result is verified, not verified or inconclusive; an inconclusive or wrong-surface run counts as unchecked, as step 4 states for a check that cannot run.
+- Step 4: before calling a change done, run it once on the surface a user reaches (the CLI command, hook or script), not only its unit tests; quote the command and its output. A headless or paid run (a skill flow, an eval) follows `references/decisions.md` D2 and D3; a docs-only diff has no surface run.
 - Step 5: a reviewer `INCONCLUSIVE` is no verdict: rerun it with what it lacked, else name the artifact as unreviewed in the PR body; your own review, passing tests or CI never stand in for the independent review.

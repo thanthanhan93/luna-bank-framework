@@ -42,7 +42,8 @@ Serves: Consistency, Flexibility, Autonomy.
 - **Input**: the user's message or the `/orchestrate [auto]` invoke, and the item the user names.
 - **Accepts**: on invoke the main session reads the named item, including its `## Notes`, then runs `## Playbooks` before step 1 (`SKILL.md:9`).
   Playbooks: it picks the first of session-pickup, bug-fix, refactoring, feature whose `when:` holds, applies its steps at the loop steps they name, and names it in its first reply (`SKILL.md:180`, `references/playbooks/`).
-  Overrides: `scripts/check-overrides.mjs` checks every `.agents/orchestrate/*.md` of the user's home and the repo; each override whose `extends:` names `loop` or the picked playbook and whose `when:` holds changes the quoted text it anchors on, the repo one after the user one (`SKILL.md:181`).
+  Overrides: `scripts/check-overrides.mjs` checks every `.agents/orchestrate/*.md` of the user's home and the repo; each override whose `extends:` names `loop` or the picked playbook and whose `when:` holds changes the quoted text it anchors on, the repo one after the user one; an override that removes or weakens a `decisions.md` `ask` or `stop` row or a user rule is not applied (`SKILL.md:181`).
+  The playbook's steps are copied into the todo list, a skipped step kept as `skip: <reason>` (`SKILL.md:180`).
   With the arg `auto`, its first action is the Bash command `echo auto-mode-on`, then it reads `auto.md` (`SKILL.md:16`).
   Auto mode suspends the wait-for-yes, wait-for-go-ahead and stop-for-review steps of discussion mode and other loaded rules, except rows marked `ask` or `stop` in `decisions.md` (`SKILL.md:15`).
   Before any stop, in either mode, the main session reads `references/decisions.md`, and the mark (`ask`, `settle`, `stop`) of the first row whose property holds decides; a stop that fits no earlier row is D7, `settle` (`SKILL.md:17`, `decisions.md:4-9`). `decisions.md` owns which decisions ask the user inside a run.
@@ -194,7 +195,7 @@ Serves: Verified, High confidence, No bugs from the process.
 - **Accepts**: `git diff --stat <base>..HEAD` lists only the brief's files; the project's own test, lint and build commands pass; each reported deletion or rename is grepped; the reply gives pass/fail and the first error only (`SKILL.md:139`).
   With a plan, each step's `Expected:` matches real output (`SKILL.md:140`).
   Each new test failed on an assertion before the call, judged from the red output in the implementer's report (`SKILL.md:141`).
-  A result is verified, not verified or inconclusive; inconclusive, wrong-surface or not run is unchecked; before done the change runs once on the surface a user reaches, quoted as command and output (`SKILL.md:188-189`).
+  A result is verified, not verified or inconclusive; inconclusive, wrong-surface or not run is unchecked; before done the change runs once on the surface a user reaches, quoted as command and output; a headless or paid run follows D2 and D3, and a docs-only diff has none (`SKILL.md:188-189`).
   Green with a plan: the main session appends `Task <N>: done <sha>`; a parallel batch is merged into the item worktree, checked again there, committed on green, and each clean task worktree is removed (`SKILL.md:145-146`).
 - **Check owner**: prompt; the main session runs the commands.
 

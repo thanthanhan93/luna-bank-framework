@@ -17,8 +17,8 @@ Check: what catches a breach; `review` means only a reviewer does.
 | Minimize reader load | Code or prose is hard to trace | Count layers and hidden state; collapse one-caller wrappers | `rules/CODING_STANDARDS.md` "A function does one step" | review |
 | Outcome-oriented execution | A planned migration with phases | Converge on the target; no throwaway compatibility state | `references/planning.md` | review |
 | Experience first | A scope or UX trade-off | Prefer what the user sees over implementation ease | - | review |
-| Exhaust the design space | A decision with no precedent in the repo | Compare two or three options before committing | step 1 options brief; `playbooks/prototype.md` | review |
-| Build the lever | Work repeated by hand, or a check a reviewer must rerun | Write the script that does or proves it | - | review |
+| Exhaust the design space | A decision with no precedent in the repo | Build two or three competing prototypes and compare them before committing | step 1 options brief; `playbooks/prototype.md` | review |
+| Build the lever | Any non-trivial edit, migration, analysis or check | Default to the script that does or proves it; the script is what a reviewer reruns | - | review |
 
 ## Architecture
 
