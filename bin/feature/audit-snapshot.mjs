@@ -96,7 +96,7 @@ async function contextRows() {
 
 // A failed transcript scan marks the snapshot partial (as a failed measure does), so the next session retries.
 async function skillUseRows(bank, now, failed) {
-  try { const { weeklyUse } = await import('./skill-misses.mjs'); return weeklyUse({ bank, now }); }
+  try { const { weeklyUse } = await import('./skill-use.mjs'); return weeklyUse({ bank, now }); }
   catch (e) { failed.push({ id: 'skill-use', error: e.message }); return []; }
 }
 

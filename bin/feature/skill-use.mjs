@@ -1,17 +1,13 @@
-// `bank skill-misses`: per learned skill with a `match-command`, the Claude Code sessions that ran a matching shell command before loading the skill (a miss).
-// Rebuilds the ledger `<bank>/.cache/skill-misses.jsonl` (one miss per line) and prints a rate per skill. Used by: bin/cmd/skill-misses.mjs.
-import { renameSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join } from 'node:path';
+// Learned-skill use per week for the audit history: loads per skill, and for a skill with `match-command` the sessions that ran it and the misses
+// (the command ran before the skill was loaded). Read from Claude Code transcripts. Used by: bin/feature/audit-snapshot.mjs.
+import { basename, dirname } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
-import { cap, underTmp } from '../infra/fs.mjs';
+import { underTmp } from '../infra/fs.mjs';
 import { project, resolveDir } from '../infra/git.mjs';
 import { learnedSkills, matchCommand, runsCommand, commandText } from '../entity/skill.mjs';
-import { cacheRoot, ensureCache } from '../entity/cache.mjs';
 import { list, toolCalls } from '../source/claude.mjs';
 import { isoWeek } from '../entity/audit-history.mjs';
-
-export const ledgerPath = bank => join(cacheRoot(bank), 'skill-misses.jsonl');
 
 // Names of the skills a tool call loads: a Skill call (plugin prefix dropped), a Read of a SKILL.md, or a Bash command naming `<skill>/SKILL.md` (cat, sed).
 export const loadedSkills = c => {
@@ -52,25 +48,9 @@ function* sessions(bank, sinceMs, root) {
   }
 }
 
-// Scan the window; returns { rows (misses), stats: Map<`<scope>/<name>`, { name, scope, sessions, misses }> }.
-export function scan({ bank = BANK, days = cfg('windows.skill_miss_days'), root } = {}) {
-  const watched = watchedSkills(bank), stats = new Map(), rows = [];
-  for (const w of watched) stats.set(w.key, { name: w.name, scope: w.scope, sessions: 0, misses: 0 });
-  if (!watched.length) return { rows, stats };
-  for (const { s, proj, calls } of sessions(bank, Date.now() - days * DAY_MS, root)) {
-    for (const h of sessionHits(calls, watched, proj)) {
-      const st = stats.get(h.key); st.sessions++;
-      if (h.loaded) continue;
-      st.misses++;
-      rows.push({ session: s.session_id, skill: h.skill, scope: h.scope, at: h.at, transcript: s.transcript_path, line: h.line });
-    }
-  }
-  return { rows, stats };
-}
-
 // Audit history rows of kind `skill-use` (bin/entity/audit-history.mjs): one per learned skill and ended ISO week whose start lies inside the window, zeros included,
-// so an unused skill shows; no row before the skill's `created` week. Week = the session's start; loads = sessions in the skill's scope that loaded it; sessions and misses as in `scan`, null without match-command.
-export function weeklyUse({ bank = BANK, days = cfg('windows.skill_miss_days'), root, now = Date.now() } = {}) {
+// so an unused skill shows; no row before the skill's `created` week. Week = the session's start; loads = sessions in the skill's scope that loaded it; sessions = sessions that ran its match-command, misses = of those, ran it before loading; both null without match-command.
+export function weeklyUse({ bank = BANK, days = cfg('windows.skill_use_days'), root, now = Date.now() } = {}) {
   const skills = learnedSkills(bank), watched = watchedSkills(bank), hasTrigger = new Set(watched.map(w => w.key));
   if (!skills.length) return [];
   const current = isoWeek(new Date(now)), first = isoWeek(new Date(now - days * DAY_MS)), cells = new Map();
@@ -94,29 +74,4 @@ export function weeklyUse({ bank = BANK, days = cfg('windows.skill_miss_days'), 
     for (const h of sessionHits(calls, watched, proj)) { const c = cell(week, { scope: h.scope, name: h.skill }); c.sessions++; if (!h.loaded) c.misses++; }
   }
   return [...cells.values()];
-}
-
-function writeLedger(bank, rows) {
-  ensureCache(bank);
-  const p = ledgerPath(bank), t = `${p}.tmp-${process.pid}`;
-  writeFileSync(t, rows.map(r => JSON.stringify(r)).join('\n') + (rows.length ? '\n' : ''));
-  renameSync(t, p);
-}
-
-export function reportLines(stats, days) {
-  const rows = [...stats.entries()].sort((a, b) => b[1].misses - a[1].misses || (a[0] < b[0] ? -1 : 1));
-  if (!rows.length) return ['no learned skill has match-command'];
-  return [`skill-misses (${days}d; sessions = sessions that ran the skill's match-command; miss = command ran before the skill was loaded):`,
-    ...rows.map(([, s]) => `${s.name} (${s.scope}): ${s.misses}/${s.sessions} missed${s.sessions ? ` (${Math.round(100 * s.misses / s.sessions)}%)` : ''}`)];
-}
-
-// `bank skill-misses [--days N]`. Returns the exit code.
-export function skillMissesMain(args) {
-  const a = args.filter(Boolean), i = a.indexOf('--days');
-  const days = i >= 0 ? a[i + 1] : String(cfg('windows.skill_miss_days'));
-  if (a.length !== (i >= 0 ? 2 : 0) || !/^[1-9]\d*$/.test(days ?? '')) { console.error('usage: bank.mjs skill-misses [--days N]'); return 2; }
-  const { rows, stats } = scan({ days: Number(days) });
-  writeLedger(BANK, rows);
-  console.log(cap([...reportLines(stats, days), `ledger: ${ledgerPath(BANK)} (${rows.length} misses)`].join('\n')));
-  return 0;
 }

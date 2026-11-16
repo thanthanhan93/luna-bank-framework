@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "64990b9f085da66038d0b22a9988a4c8d3268766"
+      "revision": "56378c56a93603c86571ecf97fec08fc4c60a5d9"
     },
     "legend": {
       "entries": {
@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "21 command descriptors",
+      "label": "20 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -492,10 +492,10 @@
       ]
     },
     {
-      "id": "bin_feature_skill_misses_mjs",
+      "id": "bin_feature_skill_use_mjs",
       "type": "backend",
-      "label": "skill-misses.mjs",
-      "sublabel": "bank skill-misses: per learned…",
+      "label": "skill-use.mjs",
+      "sublabel": "Learned-skill use per week for the…",
       "pos": [
         718,
         354
@@ -506,7 +506,7 @@
       ],
       "sources": [
         {
-          "path": "bin/feature/skill-misses.mjs"
+          "path": "bin/feature/skill-use.mjs"
         }
       ]
     },
@@ -1805,7 +1805,7 @@
         "bin_feature_search_mjs",
         "bin_feature_serve_mjs",
         "bin_feature_setup_mjs",
-        "bin_feature_skill_misses_mjs",
+        "bin_feature_skill_use_mjs",
         "bin_feature_skills_sync_mjs",
         "bin_feature_sync_mjs",
         "bin_feature_uninstall_mjs"
