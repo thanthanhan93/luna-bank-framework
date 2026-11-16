@@ -1,10 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, spawnBank, mkbank, mkrepo } from '../testkit.mjs';
+import { readHistory, isoWeek } from '../entity/audit-history.mjs';
 
 const put = mkput(0);
+// A failing fake `gh` first on PATH: the audit snapshot's PR measures never reach GitHub.
+const fakeBin = tmp();
+writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\nexit 1\n');
+chmodSync(join(fakeBin, 'gh'), 0o755);
+process.env.PATH = `${fakeBin}:${process.env.PATH}`;
 const skill = (name, extra, created = '2026-01-01') => `---\nname: ${name}\ndescription: "Running x. Use to y."\nsource: user 2026-01-01 "x"\ncreated: ${created}\n${extra}---\nbody\n`;
 const call = (name, input) => JSON.stringify({ type: 'assistant', timestamp: '2026-02-01T00:00:01Z', message: { role: 'assistant', content: [{ type: 'tool_use', id: 't', name, input }] } });
 const bash = command => call('Bash', { command });
@@ -66,4 +72,24 @@ test('check: an invalid match-command regex is a skill lint error', () => {
   put(bank, 'skills/global/bad/SKILL.md', skill('bad', "match-command: '(['\n"));
   const r = spawnBank(['check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: mkrepo('p') });
   assert.match(r.stdout + r.stderr, /skills\/global\/bad\/SKILL\.md: match-command is not a valid regex/);
+});
+
+test('audit snapshot: one skill-use row per learned skill per ended week, zeros included; the current week is left out', () => {
+  const bank = mkbank(), cfgDir = tmp(), DAY = 864e5;
+  put(bank, 'skills/global/wt/SKILL.md', skill('wt', "match-command: 'git worktree add'\n"));
+  put(bank, 'skills/global/idle/SKILL.md', skill('idle', ''));
+  const past = new Date(Date.now() - 10 * DAY).toISOString(), week = isoWeek(new Date(past));
+  const at = (id, lines) => put(cfgDir, `projects/-p/${id}.jsonl`, [JSON.stringify({ type: 'user', sessionId: id, cwd: REPO, timestamp: past, message: { role: 'user', content: 'go' } }), ...lines.map(l => l.replace('2026-02-01T00:00:01Z', past))].join('\n') + '\n');
+  at('miss0001', [bash('git worktree add a')]);
+  at('load0002', [call('Skill', { skill: 'wt' }), bash('git worktree add b')]);
+  at('load0003', [call('Skill', { skill: 'wt' })]);
+  put(cfgDir, 'projects/-p/now00004.jsonl', JSON.stringify({ type: 'user', sessionId: 'now00004', cwd: REPO, timestamp: new Date().toISOString(), message: { role: 'user', content: '/wt' } }) + '\n' + bash('git worktree add c').replace('2026-02-01T00:00:01Z', new Date().toISOString()) + '\n');
+  const r = spawnBank(['audit', 'snapshot'], { env: { ...process.env, MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfgDir }, cwd: REPO });
+  assert.equal(r.status, 0, r.stderr);
+  const use = readHistory(bank).filter(x => x.kind === 'skill-use');
+  const wt = use.find(x => x.week === week && x.skill === 'wt'), idle = use.find(x => x.week === week && x.skill === 'idle');
+  assert.deepEqual([wt.loads, wt.sessions, wt.misses], [2, 2, 1]);
+  assert.deepEqual([idle.loads, idle.sessions, idle.misses], [0, null, null], 'a skill no session loaded still gets a row');
+  assert.ok(!use.some(x => x.week === isoWeek(new Date())), 'the current week is not written');
+  assert.equal(wt.key, `${week}|global/wt`);
 });

@@ -5,6 +5,7 @@
 // - guard: key `<week>|<project>|<guard>`; one row per ended ISO week. project, guard, kinds {run, fire, error, dispatcher}, results {changed, unchanged, failed}.
 // - context-size: key `<week>|<scope>`; the `bank check` sizes row. scope, rules, works, index, lines, skills, total, session, warn (the CONTEXT_WARN it was compared to).
 // - measure: key `<week>|<id>`; one audit script measure (docs/spec/audit/instruments.md, History rows). id (measure id, `.<split>` suffix for a split), row (audit row), value (null when n is 0), n, unit, missing (fields a proxy or partial number lacks). A measure script that threw writes key `<week>|<id>|error` with value null and `error`, so a later real value in the week still lands.
+// - skill-use: key `<week>|<scope>/<skill>`; one row per learned skill per ended ISO week (zeros included; written by bin/feature/skill-misses.mjs `weeklyUse`). scope, skill, loads (sessions that loaded it), sessions (sessions that ran its match-command) and misses (of those, ran it before loading), both null without match-command.
 // - snapshot: key `<week>`; written last, marks a completed snapshot; `--due` reads the newest one's `at`. A snapshot where a measure failed has `partial: true` and key `<week>|partial`; `--due` ignores it, so the next session retries.
 import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -18,6 +19,7 @@ export const KINDS = Object.freeze({
   'curate-run': r => `${r.run}|${r.state}`,
   guard: r => `${r.week}|${r.project}|${r.guard}`,
   'context-size': r => `${r.week}|${r.scope}`,
+  'skill-use': r => `${r.week}|${r.scope}/${r.skill}`,
   measure: r => (r.error ? `${r.week}|${r.id}|error` : `${r.week}|${r.id}`),
   snapshot: r => (r.partial ? `${r.week}|partial` : r.week),
 });

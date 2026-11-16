@@ -9,6 +9,7 @@ import { project, resolveDir } from '../infra/git.mjs';
 import { learnedSkills, matchCommand, runsCommand, commandText } from '../entity/skill.mjs';
 import { cacheRoot, ensureCache } from '../entity/cache.mjs';
 import { list, toolCalls } from '../source/claude.mjs';
+import { isoWeek } from '../entity/audit-history.mjs';
 
 export const ledgerPath = bank => join(cacheRoot(bank), 'skill-misses.jsonl');
 
@@ -39,18 +40,25 @@ export const watchedSkills = (bank = BANK) => learnedSkills(bank).flatMap(({ sco
   return re ? [{ key: `${scope}/${name}`, scope, name, re, created: typeof fm.created === 'string' ? fm.created : '' }] : [];
 });
 
-// Scan the window; returns { rows (misses), stats: Map<`<scope>/<name>`, { name, scope, sessions, misses }> }.
 // Project of a session cwd (a removed worktree resolves to its repo), cached per cwd; '' outside a repo.
 const projects = new Map();
-const projectOf = cwd => { if (!projects.has(cwd)) { const d = resolveDir(cwd); projects.set(cwd, d ? project(d) : ''); }; return projects.get(cwd); };
+const projectOf = cwd => { if (!projects.has(cwd)) { const d = resolveDir(cwd); projects.set(cwd, d ? project(d) : ''); } return projects.get(cwd); };
 
+// Claude Code sessions of the window as { s, proj, calls }; test and eval sessions (temp cwd) are skipped, as the log stub skips them, unless the bank is temp too (tests).
+function* sessions(bank, sinceMs, root) {
+  for (const s of list(sinceMs, ...(root ? [root] : []))) {
+    if (underTmp(s.cwd) && !underTmp(bank)) continue;
+    yield { s, proj: projectOf(s.cwd), calls: toolCalls(s.transcript_path) };
+  }
+}
+
+// Scan the window; returns { rows (misses), stats: Map<`<scope>/<name>`, { name, scope, sessions, misses }> }.
 export function scan({ bank = BANK, days = cfg('windows.skill_miss_days'), root } = {}) {
   const watched = watchedSkills(bank), stats = new Map(), rows = [];
   for (const w of watched) stats.set(w.key, { name: w.name, scope: w.scope, sessions: 0, misses: 0 });
   if (!watched.length) return { rows, stats };
-  for (const s of list(Date.now() - days * DAY_MS, ...(root ? [root] : []))) {
-    if (underTmp(s.cwd) && !underTmp(bank)) continue; // test and eval sessions, as the log stub skips them; a temp bank (tests) keeps them
-    for (const h of sessionHits(toolCalls(s.transcript_path), watched, projectOf(s.cwd))) {
+  for (const { s, proj, calls } of sessions(bank, Date.now() - days * DAY_MS, root)) {
+    for (const h of sessionHits(calls, watched, proj)) {
       const st = stats.get(h.key); st.sessions++;
       if (h.loaded) continue;
       st.misses++;
@@ -58,6 +66,32 @@ export function scan({ bank = BANK, days = cfg('windows.skill_miss_days'), root 
     }
   }
   return { rows, stats };
+}
+
+// Audit history rows of kind `skill-use` (bin/entity/audit-history.mjs): one per learned skill and ended ISO week whose start lies inside the window, zeros included,
+// so an unused skill shows. Week = the session's start; loads = sessions in the skill's scope that loaded it; sessions and misses as in `scan`, null without match-command.
+export function weeklyUse({ bank = BANK, days = cfg('windows.skill_miss_days'), root, now = Date.now() } = {}) {
+  const skills = learnedSkills(bank), watched = watchedSkills(bank), hasTrigger = new Set(watched.map(w => w.key));
+  if (!skills.length) return [];
+  const current = isoWeek(new Date(now)), first = isoWeek(new Date(now - days * DAY_MS)), cells = new Map();
+  const cell = (week, sk) => {
+    const id = `${week}|${sk.scope}/${sk.name}`;
+    if (!cells.has(id)) { const t = hasTrigger.has(`${sk.scope}/${sk.name}`); cells.set(id, { kind: 'skill-use', week, scope: sk.scope, skill: sk.name, loads: 0, sessions: t ? 0 : null, misses: t ? 0 : null }); }
+    return cells.get(id);
+  };
+  const weeks = new Set();
+  for (let t = now - days * DAY_MS; isoWeek(new Date(t)) < current; t += DAY_MS) { const w = isoWeek(new Date(t)); if (w > first) weeks.add(w); }
+  for (const w of weeks) for (const sk of skills) cell(w, sk);
+  for (const { proj, calls } of sessions(bank, now - days * DAY_MS, root)) {
+    const ts = calls.find(c => c.ts)?.ts;
+    if (!ts) continue;
+    const week = isoWeek(new Date(ts));
+    if (!weeks.has(week)) continue;
+    const loaded = new Set(calls.flatMap(loadedSkills));
+    for (const sk of skills) if ((sk.scope === 'global' || sk.scope === proj) && loaded.has(sk.name)) cell(week, sk).loads++;
+    for (const h of sessionHits(calls, watched, proj)) { const c = cell(week, { scope: h.scope, name: h.skill }); c.sessions++; if (!h.loaded) c.misses++; }
+  }
+  return [...cells.values()];
 }
 
 function writeLedger(bank, rows) {
