@@ -1,4 +1,4 @@
-// curate inputs: write the run-dir input files the drafter prompts read (Task 14c).
+// curate inputs: write the run-dir input files the drafter prompts read.
 // index.txt = INDEX rows (global, run project and fact scopes); rules.json = [{path, summary}]
 // (global + project, via rulesOf); skills.txt = `<name> | <owner> | <path> | <first description line>` per skill.
 // decisions-rule.txt / decisions-note.txt / decisions-skill.txt = bounded slices of the curate decision ledger

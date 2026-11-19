@@ -8,7 +8,7 @@ import { today } from '../infra/time.mjs';
 import { tmp, mkput, g, run, mkrepo, SCRIPT } from '../testkit.mjs';
 
 
-const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
+const put = mkput(0); // put with no age: mtime = now
 
 const gb = (bank, ...a) => g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a);
 const ago = d => new Date(Date.now() - d * 864e5).toISOString();

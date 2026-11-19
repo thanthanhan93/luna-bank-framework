@@ -21,7 +21,7 @@ function recentFile(path) {
   console.log(cap([`recent --file ${rel} (${proj}; best first: modified, narrow sessions; local times):`, ...(lines.length ? lines : ['no sessions touched this file'])].join('\n')));
 }
 
-// `bank recent [--days N | --file <path>]`: argument check, bank check and error mapping (moved from bin/cmd/recent.mjs). Returns the exit code.
+// `bank recent [--days N | --file <path>]`: argument check, bank check and error mapping. Returns the exit code.
 export function recentMain(args) {
   const a = args.filter(Boolean), USAGE = 'usage: bank.mjs recent [--days N | --file <path>]';
   const fi = a.indexOf('--file'), i = a.indexOf('--days'), n = i >= 0 ? a[i + 1] : '2';

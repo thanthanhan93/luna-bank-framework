@@ -8,7 +8,7 @@ import { cfg, cfgDefault, DAY_MS } from './config.mjs';
 
 const FILE = new URL('../../config/defaults.json', import.meta.url);
 const read = () => JSON.parse(readFileSync(FILE, 'utf8'));
-// key -> [env, default]: the proposal key table (lines 85-112), defaults unchanged by this work.
+// key -> [env, default]: the proposal key table, docs/proposals/2026-11-08-central-config-defaults.md.
 const KEYS = {
   'audit.snapshot_days': ['BANK_AUDIT_SNAPSHOT_DAYS', 7],
   'context.warn_tokens': ['BANK_CTX_WARN_TOKENS', 185000],

@@ -116,7 +116,7 @@ function makeSink() {
 
 // Fact claims of the run (grepped file, else the raw one): their ids and scopes, plus the drop and repo-path warnings.
 function checkInputClaims(R, { warn }) {
-  // Input fact claims source: claims-fact-grepped.json (Task 14) else claims-fact.json (Task 13)
+  // Input fact claims source: claims-fact-grepped.json else claims-fact.json
   const greppedFile = runFiles(R.dir).claimsGrepped;
   const factFile = runFiles(R.dir).claimsFact;
   const inputClaimsFile = existsSync(greppedFile) ? greppedFile : factFile;

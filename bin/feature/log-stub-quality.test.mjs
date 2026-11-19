@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, g, run, mkrepo, stub, jl, uMsg, tUse, tRes, stubIn } from '../testkit.mjs';
 
 
-const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
+const put = mkput(0); // put with no age: mtime = now
 
 test('log-stub: SessionEnd sets closed on session log, PreCompact does not', () => {
   const bank = tmp(), repo = mkrepo('p_end'), dir = join(bank, 'work/p_end/log'), elsewhere = tmp();

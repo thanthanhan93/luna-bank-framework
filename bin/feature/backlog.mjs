@@ -169,7 +169,7 @@ function backlogCmd(proj, [verb, ...args]) {
   return Object.hasOwn(TAKEN_VERBS, verb) ? TAKEN_VERBS[verb](X, a, prev) : 2;
 }
 
-// `bank backlog <verb> [--project p]`: project and verb check, error mapping (moved from bin/cmd/backlog.mjs). Returns the exit code.
+// `bank backlog <verb> [--project p]`: project and verb check, error mapping. Returns the exit code.
 export async function backlogMain([sub, ...rest]) {
   const allRest = [sub, ...rest].filter(Boolean);
   // No bank: the hook-spawned `sync --bg` fails open (exit 0, silent, like the sibling SessionStart hooks); every other verb exits 2 with NO_BANK.

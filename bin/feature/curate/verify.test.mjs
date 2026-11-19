@@ -14,7 +14,6 @@ const touch = (b, rel, ms) => { const f = join(b, rel); mkdirSync(join(f, '..'),
 
 const started = d => JSON.parse(readFileSync(join(d, 'units.json'), 'utf8')).started;
 
-// Tests for single writer manifest verification
 test('verify: manifest id invariant (missing, duplicate, invented)', () => {
   const { b, id, d } = flow();
   mkdirSync(runFiles(d).dir + '/write', { recursive: true });
@@ -396,7 +395,7 @@ test('verify: success writes summary, index untouched, rerun ok', () => {
   const d2 = join(b, '.cache/curate', runId(r0.stdout));
   putIn(runFiles(d2).extractOut(1), readFileSync(runFiles(d).extractOut(1)));
   const id2 = runId(r0.stdout); assert.equal(run(b, 'curate', 'validate', '--run', id2).status, 0);
-  // Post-16b contract: verify needs drafts.json covering every lesson claim in any verified run dir
+  // Contract: verify needs drafts.json covering every lesson claim in any verified run dir
   const lessons2 = JSON.parse(readFileSync(runFiles(d2).claimsLesson, 'utf8'));
   putIn(runFiles(d2).drafts, JSON.stringify([
     { target: 'rules/global/c.md', skip: 'no-evidence', reason: 'lesson', decline_hint: 'rules/global/c.md', claims: lessons2.map(x => x.id) }

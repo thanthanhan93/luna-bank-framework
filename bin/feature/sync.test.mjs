@@ -6,7 +6,7 @@ import { tmp, mkput, g, run, mkrepo } from '../testkit.mjs';
 import { today as localDate } from '../infra/time.mjs';
 
 
-const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
+const put = mkput(0); // put with no age: mtime = now
 
 function mkSyncRepos() {
   const root = tmp();
