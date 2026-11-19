@@ -121,7 +121,7 @@ export function sliceMarkdownSections(content, headings) {
   return collected.join('\n\n');
 }
 
-// Pair each log with the stub of the same session:; stubs left over are orphans. logs/stubs: [{f, session}].
+// Pair each log with the stub of the same session; stubs left over are orphans. logs/stubs: [{f, session}].
 export function pairUnits(logs, stubs) {
   const used = new Set(), units = [];
   for (const l of logs) {

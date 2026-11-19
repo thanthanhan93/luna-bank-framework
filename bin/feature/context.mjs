@@ -17,7 +17,7 @@ import { curateDir, BG_SKIP_FILE, readSyncFail } from '../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../entity/run-state.mjs';
 import { readJson } from '../infra/util.mjs';
 
-// Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the whole session-start load warn (glossary, protocol, rules, index, skills, works), re-baselined on 2026-11-14 from the measured load.
+// Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the whole session-start load warn (glossary, protocol, rules, index, skills, works).
 export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 45000;
 const BACKLOG_MAX = 30, CLEANUP_MAX = 10, DONE_DAYS = 2, TODO_MAX = 5; // internal to worksOutput: backlog list lines, cleanup block lines, days a done item's open Todos show, open Todos shown per done item
 
@@ -220,7 +220,7 @@ function subagentMain(args) {
   return 0;
 }
 
-// `bank context <sub>`: the sub-command dispatch (moved from bin/cmd/context.mjs). Returns 0 on every failure except `agent <role>`, which exits 1 when its slice cannot be built.
+// `bank context <sub>`: the sub-command dispatch. Returns 0 on every failure except `agent <role>`, which exits 1 when its slice cannot be built.
 export async function contextMain([sub, ...rest]) {
   if (sub === 'agent') {
     const role = rest[0];

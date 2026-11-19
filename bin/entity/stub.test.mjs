@@ -6,7 +6,6 @@ test('stub name: STUB_MARK / STUB_PREFIX / stubName / stubId / isStub round trip
   assert.equal(STUB_MARK, '-stub-');
   assert.equal(STUB_PREFIX, String.raw`\d{4}-\d\d-\d\d-\d{4}-stub-`);
   assert.equal(isStub('2026-10-18-0615-stub-abcdef12.md'), true);
-  // PR #166: a log with `-stub-` in its slug is not a stub
   assert.equal(isStub('2026-10-18-0615-opencode-log-stub-export.md'), false);
   assert.equal(isStub('x-stub-1.md'), false); // no date prefix
   assert.equal(STUB_PREFIX_RE.test('2026-10-18-0615-stub-x.md'), true);

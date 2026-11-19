@@ -8,7 +8,7 @@ import { today as localToday } from '../infra/time.mjs';
 import { itemRel, bdirRel, backlogOf } from '../entity/backlog.mjs';
 
 
-const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
+const put = mkput(0); // put with no age: mtime = now
 
 test('backlog add: needs a non-empty --intent, also with --id', () => {
   const bank = tmp(), repo = mkrepo('blint'), f = join(bank, 'work/blint/backlog/gate.md');

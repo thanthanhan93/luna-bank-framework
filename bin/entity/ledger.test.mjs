@@ -1,4 +1,4 @@
-// Tests for the curate decision ledger: line format, validation, merge (Tasks 1-3).
+// Tests for the curate decision ledger: line format, validation, merge.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, parseLedgerLines, LEDGER_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './ledger.mjs';
@@ -18,7 +18,7 @@ const problem = (d, re) => {
   return ps.find(p => re.test(p));
 };
 
-// ---- Task 1: validation ----
+// ---- validation ----
 
 test('validateDecision accepts a rule decline, a drafter skip and a note skip', () => {
   assert.deepEqual(validateDecision(ruleDecline()), []);
@@ -62,7 +62,7 @@ test('validateDecision rejects a missing target', () => {
   assert.ok(problem(ruleDecline({ target: undefined }), /target/));
 });
 
-// ---- Task 1: merge key ----
+// ---- merge key ----
 
 test('decisionKey ignores case and punctuation in summary', () => {
   assert.equal(decisionKey(ruleDecline({ summary: 'Do the Thing!' })), decisionKey(ruleDecline({ summary: 'do the thing' })));
@@ -82,7 +82,7 @@ test('decisionKey differs by skip', () => {
   assert.notEqual(decisionKey(ruleSkip()), decisionKey(ruleSkip({ skip: 'user-ordered' })));
 });
 
-// ---- Task 1: merge ----
+// ---- merge ----
 
 test('mergeDecisions: same key updates run/date/src/reason, unions claims, keeps position', () => {
   const A = ruleDecline({ claims: ['x:1:1'], run: 'r1', date: '2026-10-01' });
@@ -125,7 +125,7 @@ test('mergeDecisions does not mutate its inputs', () => {
   assert.deepEqual(inc, incCopy);
 });
 
-// ---- Task 2: IO and migration ----
+// ---- IO and migration ----
 
 test('readLedger: missing file -> []', () => {
   assert.deepEqual(readLedger(mkbank()), []);
@@ -201,7 +201,7 @@ test('parseLedgerLines: problems carry line numbers, one entry per bad line', ()
   ]);
 });
 
-// ---- Task 3: bounded slices ----
+// ---- bounded slices ----
 
 const NOW = new Date('2026-10-30T12:00:00');
 const header = layer => `# decisions (layer=${layer}, last ${SLICE_DAYS} days, newest first; one line each)`;

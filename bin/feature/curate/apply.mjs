@@ -285,7 +285,7 @@ function loadDrafts(R, draftsFile) {
   return { nonSkip };
 }
 
-// Task 18: --decline-reasons is one JSON object {"<n>": "<reason>"}, <n> = the draft's
+// --decline-reasons is one JSON object {"<n>": "<reason>"}, <n> = the draft's
 // 1-based number from apply --show. Malformed input is a usage error.
 function parseDeclineReasons(o) {
   if (o['decline-reasons'] === undefined) return { userReasons: null };
@@ -301,7 +301,7 @@ function parseDeclineReasons(o) {
   }
 }
 
-// Task 18: note veto. The writer already wrote the notes into knowledge/; a veto undoes
+// Note veto. The writer already wrote the notes into knowledge/; a veto undoes
 // that: new -> rm, updated -> restore from R.startCommit. Returns the manifest entries to veto
 // after the checks that can refuse; {code} on a refusal.
 function checkVetoes(R, ctx, o, manifest) {

@@ -8,7 +8,7 @@ import { tmp, mkput, g, run, mkrepo } from '../testkit.mjs';
 import { MOMENT_OF } from '../entity/guard.mjs';
 
 
-const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
+const put = mkput(0); // put with no age: mtime = now
 
 const bareSync = (name) => { const repo = mkrepo(name); g(repo, 'config', 'user.name', 't'); g(repo, 'config', 'user.email', 't@t'); return repo; };
 
@@ -177,7 +177,6 @@ test('bank sync --bg: returns fast, detached child commits', () => {
     put(repo, 'knowledge/k.md', '# K\n');
     const t0 = Date.now(), r = run(repo, repo, 'sync', '--bg');
     assert.equal(r.status, 0, r.stderr);
-    // Bound widened to 3s: flaky under full-suite load (took 1096-1215ms).
     assert.ok(Date.now() - t0 < 10000, `took ${Date.now() - t0}ms`); // load-sensitive: node start + foreground git under CPU contention measured 1-1.5s; a foreground commit hang would hit the 60s git timeout, so 10s still separates --bg from blocking
     const end = Date.now() + 10000;
     let ok = false;

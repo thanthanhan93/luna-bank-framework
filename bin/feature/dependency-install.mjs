@@ -1,4 +1,4 @@
-// Dependency skill installation feature: downloads, validates, and installs dependency skills.
+// Downloads, validates and installs dependency skills into the bank. Used by: bin/feature/setup.mjs.
 import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEPENDENCY_SKILLS, validateSkillContent, fetchSkill } from '../entity/dependency-skill.mjs';

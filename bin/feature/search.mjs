@@ -284,7 +284,7 @@ export const formatPlain = ({ status, hits }) => [
   ...(hits.length ? hits.flatMap(h => [`${h.path}\t${h.via}\t${strength(h)}\t${h.summary}`, `  > ${h.snippet}`]) : ['# no matches']),
 ].join('\n');
 
-// `bank search ...`: argument parse, bank check, output and error mapping (moved from bin/cmd/search.mjs). Returns the exit code; a usage error exits 0, an unexpected error 2.
+// `bank search ...`: argument parse, bank check, output and error mapping. Returns the exit code; a usage error exits 0, an unexpected error 2.
 export async function searchMain([sub, ...rest]) {
   const a = [sub, ...rest].filter(x => x !== undefined), ki = a.indexOf('--k');
   let k = 5;

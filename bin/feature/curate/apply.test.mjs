@@ -736,7 +736,7 @@ test('apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 
   }
 });
 
-// Task 11: staged runs. Fixture: bank repo with committed knowledge/demo/old.md, staged new demo/fresh (src A), updated demo/old (src B).
+// Staged runs. Fixture: bank repo with committed knowledge/demo/old.md, staged new demo/fresh (src A), updated demo/old (src B).
 function stagedNotes() {
   const f = flow(bb => {
     put(bb, 'knowledge/demo/old.md', 'old\n');

@@ -11,7 +11,7 @@ import { realOrSelf } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 import { cleanJson } from './repair.mjs';
 
-// Model aliases equal each agent file's frontmatter `model:` (runner.test.mjs asserts it); `effort` is not in frontmatter and goes to `--effort`. Caps are tuned later from `costUsd` in status.json.
+// Model aliases equal each agent file's frontmatter `model:` (runner.test.mjs asserts it); `effort` is not in frontmatter and goes to `--effort`.
 export const ROLES = {
   extractor: { agent: 'curate-extractor', model: 'haiku', effort: 'low', budgetUsd: 5, timeoutMs: cfg('timeouts.curate_extractor_ms') },
   writer: { agent: 'curate-writer', model: 'sonnet', effort: 'low', budgetUsd: 5, timeoutMs: cfg('timeouts.curate_writer_ms') },

@@ -8,7 +8,7 @@ import { stubName, stubSection } from '../entity/stub.mjs';
 import { jl, uMsg, tUse, stubIn } from '../testkit.mjs';
 
 
-const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
+const put = mkput(0); // put with no age: mtime = now
 
 test('log-stub: Bash log dir spelled ~, $HOME, $VAR; only this project, writes only', () => {
   const home = tmp(), bank = join(home, 'bank'), repo = mkrepo('p10'), dir = join(bank, 'work/p10/log'), tr = join(tmp(), 't.jsonl'); mkdirSync(bank);

@@ -17,14 +17,12 @@ const GENERIC_COUNT = 50;
 const HITS = 5;
 const grepMs = () => cfg('timeouts.grep_ms');
 
-// Expand ~ in path
 function expandHome(p) {
   if (p === '~') return homedir();
   if (p.startsWith('~/')) return join(homedir(), p.slice(2));
   return p;
 }
 
-// Git root of directory or empty string
 function gitRoot(d) {
   try {
     return execFileSync('git', ['-C', d, 'rev-parse', '--show-toplevel'], {
@@ -88,7 +86,6 @@ const STOPWORDS = new Set([
   'like', 'just', 'want', 'wants', 'here', 'there', 'these', 'those',
 ]);
 
-// Extract keywords from claim
 export function extractKeywords(text) {
   const set = new Set();
   const keep = t => !STOPWORDS.has(t.toLowerCase());
@@ -160,7 +157,6 @@ function makeTop(keywords) {
 // rg exits 0 on a match, 1 on none; a spawn error, timeout or exit 2 is a failed call.
 function rgSearch(repoPath, extra, kws, top) {
   const onLine = line => {
-    // Output format: <file>:<line>:<text>
     const match = line.match(/^([^:]+):(\d+):(.*)$/);
     if (!match) return;
     let f = match[1];
@@ -235,7 +231,6 @@ async function runRipgrep(repoPath, keywords) {
   return { ok: true, hits: top.hits(), count: Number.isFinite(minCount) ? minCount : 0 };
 }
 
-// Main repoGrep function
 export async function repoGrep(R) {
   const claimsPath = runFiles(R.dir).claimsFact;
   if (!existsSync(claimsPath)) {

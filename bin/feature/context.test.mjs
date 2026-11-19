@@ -10,7 +10,7 @@ import { today } from '../infra/time.mjs';
 const SKILLS_MAX = ctx.SKILLS_MAX;
 
 
-const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
+const put = mkput(0); // put with no age: mtime = now
 const FM = '---\nsource: s\ncreated: 2026-01-01\n---\n'; // frontmatter every rule file needs
 
 test('project identity: repo, worktree, non-git', () => {
@@ -468,7 +468,7 @@ test('context rules loads all rules', () => {
   put(bank, 'work/pb/backlog/a1.md', '---\ntitle: item a\n---\nbody\n');
   put(bank, 'work/pb/backlog/mine.md', '---\ntitle: item mine\n---\nIntent: CLAIMED-BODY\n'); put(bank, 'work/pb/backlog/mine.claim', `${br}\n`);
   put(bank, 'work/pb/log/2026-10-21-0900-alpha.md', 'x\n');
-  const each = Math.floor(9500 / 4); // rules total ~9500: above the old 9000 budget, below the 10000 cap
+  const each = Math.floor(9500 / 4); // rules total ~9500: below the 10000 cap
   for (const [n, c] of [['a', 'x'], ['b', 'y'], ['c', 'z'], ['d', 'w']]) put(bank, `rules/pb/${n}.md`, `RULE-${n.toUpperCase()}\n` + c.repeat(each) + '\n');
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0);
