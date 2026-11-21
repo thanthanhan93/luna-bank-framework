@@ -6,6 +6,10 @@ File `work/<project>/backlog/<id>.md`; a long plan goes to a work doc named by `
 ---
 created: YYYY-MM-DD
 kind: fix|feat|chore|decision
+status: triage|todo|ready|running|review|blocked|done
+assignee: <agent>               # optional; Orca agent id holding the item
+waits-on: <item id|condition>   # todo only
+dispatch: <ctx_id>              # optional; Orca dispatch id when running
 ---
 # <title>
 Intent: <why + finish line, one line>
@@ -13,23 +17,22 @@ Parent: <item id>               # optional
 Cause: <path:line or PR n>      # kind fix: the first place the system went wrong
 catchable: yes|no               # kind fix: whether the process should have caught it
 Todo:
-- [ ] next action               # open lines first; the first is next
-- [ ] X (blocked: Y)
-- [ ] <action> when <trigger>   # parked, last
+- [ ] next action               # open lines first; numbered 1..N in show
 - [x] finished line             # kept
 Plan: <path>                    # optional
-## Notes                        # optional
+## Notes                        # optional; overwritten at handoff
+## Comments                     # append-only; written by backlog comment/assign/status
+- YYYY-MM-DD HH:MM <author>: <text>
 ```
 
 - Kind: `fix` restores intended behaviour; `feat` adds behaviour; `chore` changes no behaviour (docs, refactor, data); `decision` the finish line is a recorded decision. Every kind ends as in Done.
 - Id: title slug, no type prefix, title <= 5 words (the sentence goes to Intent); existing ids keep their prefix and it carries no meaning; `--id` remains the escape hatch. Kind is read from frontmatter only.
-- Add: `bank backlog add "<title>" --kind <kind> [--parent <id>] --intent "<finish line>"`; `--kind` and a non-empty `--intent` (the finish line) are required; `--parent` names an open or done item.
-- Link: `<id>.claim`; line 1 the branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Meaning: glossary `Item link`. `claim` refuses a detached HEAD and `done/` items.
+- Add: `bank backlog add "<title>" --kind <kind> [--parent <id>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>]`; `--kind` is required, `--waits-on` requires `--intent` (and not self or a done item id); default status is `triage` (`--intent` + `--waits-on` → `todo`; `--intent` + `--assignee` → `ready`); `--parent` names an open or done item.
+- Link: `<id>.claim`; line 1 the branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Meaning: glossary `Item link`. `claim` accepts `--branch <b> --checkout <dir>` for dispatcher claims; without flags it refuses the main checkout, a detached HEAD and `done/` items.
 - Cause: a `kind: fix` item carries `Cause:` and `catchable:` before it closes; `backlog done` and `backlog sync` warn when either is missing.
-- Done: `backlog sync` moves an item whose link has landed to `done/`; `backlog done <id> --evidence <path>` closes any kind by hand (decision without PR, merge outside GitHub, parent, stacked PR) and writes the same `Done:` line. States: glossary `Item status`.
+- Done: `backlog sync` moves an item whose link has landed to `done/`; `backlog done <id> --evidence <path>` closes any kind by hand (decision without PR, merge outside GitHub, parent, stacked PR), sets `status: done` and writes `Done:`. Statuses: glossary `Item status`.
 - Todo: lines are steps done on the branch before merge; never write merge or `backlog done` steps; a step that must run after merge becomes its own item before the PR opens.
 - Parent: a child item carries `Parent: <item id>` and its own `Plan:`; the parent closes as in Done.
-- Plan: names the plan's bank path, relative to `$MEMORY_BANK`. writing-plans writes it after saving the plan; orchestrate reads it to find the plan.
-- Notes: `## Notes` holds the next-session state (content rule: `handoff.md`).
-- Update the Todo: mark finished lines `[x]` and keep them; remaining `- [ ]` lines go first, in order.
-- Commands: `claim`, `release` (frees the link; used for idle links), `rename <id> <new-id>` (any slug; moves the item and its link), `done [--evidence <path>]`, `drop` (deletes the item), `list`, `sync`. Never create, rename or move a link or item file by hand.
+- Plan: names the plan's bank path, relative to `$MEMORY_BANK`; written after saving a plan and read when running the item.
+- Notes and Comments: `## Notes` holds next-session handoff (`handoff.md`); `## Comments` is append-only results and phase history.
+- Commands: `show <id>` (bounded read view), `status <id> <status> [--intent <s>] [--waits-on <item|condition>] [--dispatch <id>] [--comment "<text>"] [--by <author>]` (dispatcher only; `--by` defaults to `dispatcher`; `blocked` requires `--comment`; `--waits-on` is valid only for `todo`, `--dispatch` only for `running`; refuses `done`, non-`triage` without `Intent:`, `todo` without `waits-on:` or naming self/done item, and `ready`/`running` without `assignee:` or while `waits-on:` names an open item), `assign <id> <agent> [--reason "<text>" | --comment "<text>"] [--by <author>]` (`--by` defaults to `dispatcher`), `comment <id> "<text>" [--by <author>]` (`--by` defaults to `assignee:`, else `dispatcher`), `todo <id> (--add "<text>" | --done <n> | --replace <n> "<text>")` (`--replace` updates open line `<n>` in place without changing checkbox state), `claim`, `release` (frees the link; used for idle links), `done [--evidence <path>]`, `drop` (deletes the item), `list`, `sync`. Never create, edit, rename or move a link or item file by hand (`## Notes` stays written at handoff).

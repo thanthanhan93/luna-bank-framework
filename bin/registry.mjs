@@ -17,7 +17,7 @@ export const COMMANDS = [
     load: () => import('./cmd/guard.mjs'),
   },
   { name: 'check', help: ['check'], load: () => import('./cmd/check.mjs') },
-  { name: 'backlog', help: ['backlog list|add --kind <kind> [--parent <id>]|claim|release|rename|drop|done|sync [--bg] [--project p]'], load: () => import('./cmd/backlog.mjs') },
+  { name: 'backlog', help: ['backlog list|show <id>|add --kind <kind> [--parent <id>] [--intent <s>]|status <id> <status>|assign <id> <agent>|comment <id> "<text>"|todo <id> (--add "<text>" | --done <n> | --replace <n> "<text>")|claim [--branch <b> --checkout <dir>]|release|drop|done|sync [--bg] [--project p]'], load: () => import('./cmd/backlog.mjs') },
   { name: 'recent', help: ['recent [--days N | --file <path>]'], load: () => import('./cmd/recent.mjs') },
   {
     name: 'curate',

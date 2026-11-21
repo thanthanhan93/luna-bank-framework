@@ -1,19 +1,10 @@
-// Backlog sync: the only caller of bin/infra/gh.mjs in the work layer; moves items whose link landed to done/ and writes the sync cache. Used by: bin/feature/backlog.mjs (sync verb, Task 8)
-import { existsSync, mkdirSync, renameSync, appendFileSync, rmSync } from 'node:fs';
-import { dirname } from 'node:path';
+// Backlog sync: the only caller of bin/infra/gh.mjs in the work layer; closes items whose link landed via closeItem() and writes the sync cache. Used by: bin/feature/backlog.mjs (sync verb, Task 8)
+import { existsSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
 import { today } from '../infra/time.mjs';
 import { prsByHead, defaultBranch } from '../infra/gh.mjs';
-import { items, linkOf, itemPath, claimPath, donePath, doneLine, causeWarning } from '../entity/backlog.mjs';
+import { items, linkOf, closeItem } from '../entity/backlog.mjs';
 import { readSyncCache, writeSyncCache, syncKey } from '../entity/cache.mjs';
-
-// true after the move; false when dest exists (already done, file untouched) or src is gone (a racing sync moved it). Other errors throw.
-export function moveToDone(src, dest) {
-  if (existsSync(dest)) return false;
-  mkdirSync(dirname(dest), { recursive: true });
-  try { renameSync(src, dest); } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
-  return true;
-}
 
 // { moved: [{ id, pr, date, branch, openTodos }], lines }; never throws on a gh, move or cache-write failure.
 export function syncBacklog(proj) {
@@ -36,13 +27,16 @@ export function syncBacklog(proj) {
       if (open) { cache[key] = { pr: open.number, prState: 'OPEN', base: open.baseRefName, at: now, ghOk: true }; continue; }
       if (merged) {
         const date = merged.mergedAt.slice(0, 10);
-        if (moveToDone(itemPath(proj, id), donePath(proj, id, today()))) {
-          try { appendFileSync(donePath(proj, id, today()), `\n${doneLine(`PR ${merged.number} merged ${date}`, link.branch)}\n`); }
-          finally { rmSync(claimPath(proj, id), { force: true }); } // the item is already in done/: drop its link even when the Done line fails
-          moved.push({ id, pr: merged.number, date, branch: link.branch, openTodos: item.todos.length });
-          lines.push(`moved ${id}: PR ${merged.number} merged ${date}, ${item.todos.length} open Todo lines left`);
-          const warn = causeWarning(id, item.kind, item.body);
-          if (warn) lines.push(warn);
+        const res = closeItem(proj, id, {
+          date: today(),
+          evidence: `PR ${merged.number} merged ${date}`,
+          branch: link.branch,
+          failOpenLockSetup: true,
+        });
+        if (res.ok) {
+          moved.push({ id, pr: merged.number, date, branch: link.branch, openTodos: res.openTodos });
+          lines.push(`moved ${id}: PR ${merged.number} merged ${date}, ${res.openTodos} open Todo lines left`);
+          if (res.warn) lines.push(res.warn);
         }
         delete cache[key];
         continue;

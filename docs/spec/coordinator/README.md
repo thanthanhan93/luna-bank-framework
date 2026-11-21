@@ -1,6 +1,7 @@
 # Multi-task coordinator specification
 
 Status: approved by the user on 2026-11-11. Spec, proposal and map land in one merge; the spec is not merged before the proposal.
+Merged-tree note (2026-11-21): `agent-skills/orchestration/coordinator/` was deleted on `main` (replaced by `CLAUDE.md` pstack + Orca orchestration) and `orchestrate`, `orca-dispatch`, `pick-model`, `implementer-brief`, `pr`, `writing-plans`, and `delegate-to-subagent` were moved to `archive/agent-skills/orchestration/`; sections 7–10 record the backlog and Orca session-port contract.
 Item: `coordinator-wayfinding-map`.
 Map: [map.md](../../wayfinder/multi-task-coordinator/map.md).
 User-settled baseline: [tickets/00-coordinator-goal-and-boundaries.md](../../wayfinder/multi-task-coordinator/tickets/00-coordinator-goal-and-boundaries.md).
@@ -93,11 +94,11 @@ Reuse a proposal that covers the same problem and constraints, is not `Supersede
 ## 7. Coordination state
 
 A task in a project is a backlog item; the coordinator keeps no task store of its own.
-The item format, link and status are owned by `protocol/backlog.md`, the glossary entry "Item status" and ADR 0039; this section cites them and does not restate them.
+The item format, link and status are owned by `protocol/backlog.md` and the glossary entry "Item status"; this section cites them and does not restate them.
 
 **Creating and assigning:**
 1. The coordinator follows the backlog creation rule (`protocol/backlog.md`): an item exists when the goal must outlive the session or the task ends in a PR the session will not see merged. An operation the coordinator runs itself, or an answer it returns in its own session, needs none.
-2. For a task given to a worker, the coordinator runs `bank backlog add`, creates the worktree under `.worktrees/<branch>`, runs `bank backlog claim` from inside it, then starts the worker on that worktree with a brief that names the item. The claim is the assignment.
+2. For a task given to a worker, the coordinator runs `bank backlog add`, creates the worktree under `.worktrees/<branch>`, runs `bank backlog claim <id> --branch <branch> --checkout .worktrees/<branch>` (or inside it), starts the worker on that worktree with `bank backlog show <id>` in the brief, and moves the item to `running` (`bank backlog status <id> running --dispatch <id>`).
 3. A request that yields several tasks may use a parent item (`Parent:`); a single-task request needs none.
 
 **What the item holds:**
@@ -105,17 +106,17 @@ The item format, link and status are owned by `protocol/backlog.md`, the glossar
 | Task concern | Held by |
 |---|---|
 | finish condition, deliverable | `Intent:` |
-| actions toward it | `Todo:` |
-| dependencies | `Parent:`, `(blocked:` on the first Todo |
+| actions toward it | `Todo:` (via `backlog todo`) |
+| dependencies | `Parent:`, `waits-on:` (`status: todo`) |
 | proposal path, settled-goal link | `Plan:`, `## Notes` |
 | branch, worktree | the item link and its worktree |
-| status | derived (ADR 0039) |
+| status, assignee, dispatch, comments | frontmatter `status:`, `assignee:`, `dispatch:` and `## Comments` (`protocol/backlog.md`) |
 
-**What the backlog does not hold, and where it goes** (decided 2026-11-12, `$MEMORY_BANK/docs/reports/2026-11-12-coordinator-slice-2-decisions-report.md`):
-- **Dispatch** (worker handle, run, terminal, retry token): held by the runtime, never written to the item (ADR 0039 keeps worker liveness out of bank files). The coordinator starts each worker with `--task-title "<project>/<id>"` and `--worktree branch:<branch>`; after a restart it finds the dispatch with `run-list`, then `task-list --run` and `worker-list --run`, matched on the title or the workspace path.
-- **Authority level and priority:** lines in the item's `## Notes`: `Authority: <local|external write|user sign-off>` (absent means `local`) and `Priority: <n>` (absent means last). No new header field and no change to `protocol/backlog.md`.
-- **Approval:** while pending, the first `Todo:` line is `Approve <proposal path> (blocked: waiting on you: ...)`; once settled, `Approval: <user|thinkers>` in `## Notes`; a deadlock is a pending line that names both sides.
-- `/handoff` overwrites `## Notes` (`protocol/handoff.md`): after a handoff the coordinator rewrites its lines. If a live run loses them, the fallback is optional header fields in `protocol/backlog.md`, checked against every consumer first.
+**What the backlog does not hold, and where it goes** (updated by `docs/proposals/2026-11-21-backlog-status-lanes-proposal.md`):
+- **Runtime handle details** (worker handle, run, terminal, retry token): held by the runtime; the item records `dispatch:` when moving to `running` (`backlog status <id> running --dispatch <id>`). The coordinator still starts each worker with `--task-title "<project>/<id>"` and `--worktree branch:<branch>` so recovery can fall back to `run-list`, `task-list --run` and `worker-list --run`.
+- **Authority level and priority:** lines in the item's `## Notes`: `Authority: <local|external write|user sign-off>` (absent means `local`) and `Priority: <n>` (absent means last).
+- **Approval:** while pending, `bank backlog status <id> blocked --comment "Approve <proposal path>: ..."` (glossary "Item status"); once settled, `Approval: <user|thinkers>` in `## Notes`.
+- `/handoff` overwrites `## Notes` (`protocol/handoff.md`): after a handoff the coordinator rewrites its lines.
 
 **Ad hoc tasks:** a task with no project has no item, no claim and no stored state.
 The coordinator runs it and returns the result; after a restart it is not rebuilt.
@@ -157,7 +158,7 @@ Rules:
 ## 9. Concurrency and conflicts
 
 Before dispatching or resuming a unit, check four axes against active work:
-1. declared dependencies (`Parent:`, `(blocked:` on the first Todo);
+1. declared dependencies (`Parent:`, `waits-on:`);
 2. overlapping branch, worktree, bank file or shared doc (read from open items and their links);
 3. the same external target (PR, API, shared system);
 4. runtime concurrency or rate limits.
@@ -172,7 +173,7 @@ Before dispatching or resuming a unit, check four axes against active work:
 ## 10. Recovery
 
 On resume or a silent worker, before any retry:
-1. read the open items (`bank backlog list`; status is derived), then the runtime state (`worker-show`, pending mail);
+1. read the open items (`bank backlog list`; explicit `status:` and `[drift: ...]`), then the runtime state (`worker-show`, pending mail);
 2. inspect commits, `git status`, diffs, branch heads, PR and external state; never reset or discard dirty edits;
 3. `stop` the ambiguous worker and confirm the fence; without a confirmed fence, do not retry on the same target;
 4. classify: finished (verify, do not rerun), waiting on a question (reply), safely retryable (fence confirmed, edits accounted for), or ambiguous side effects (stop and ask the user with the inspected state).
@@ -191,9 +192,9 @@ Each fact is a requirement with a fallback; probe 1, 2 (payload), 4 and 7 (serve
 | Non-Orca coordinator wake | unverified | `check --wait` as a bounded wait |
 | `orca serve` orchestration verbs without the app | `start`, `await`, `read`, `send`, `stop`, `release` confirmed on a headless server beside the app (probe 8); a host with no app installed, `ask`/`reply` and retry unverified | document the boundary; other runtime adapter |
 | 5 to 10 concurrent sessions | 6 concurrent workers confirmed, no refusal (probe 10); 10 and long tasks unverified | configurable default cap |
-| Concurrent item writes: claims use an atomic `linkSync`, `syncBacklog` writes without a lock (`bin/feature/backlog-sync.mjs`) | `add` and `claim` confirmed race-safe; `sync` loses at most a cache update (probe 9) | no lock needed for `add` and `claim`; lock the sync cache only if a probe shows harm |
-| Fields the backlog lacks: authority level, priority across items, approval | decided: lines in `## Notes` and a first `Todo:` line (section 7); the replay used the `(blocked:` line (probe 14); `Authority:`, `Priority:` and approval lines not exercised | optional header fields in `protocol/backlog.md` after a consumer check |
-| How an item id maps to its runtime dispatch | decided: runtime lookup by task title and workspace path (section 7); the lookup verbs work after release (probe 14); recovery from a lost session: dirty edit kept, finished task verified not rerun (probe 16); fence of a live dispatch not yet run | a `Dispatch:` pointer in `## Notes` |
+| Concurrent item writes: claims use an atomic `linkSync`; item mutations and `closeItem()` use `withItemLock()`; `syncBacklog` cache writes without a lock (`bin/entity/backlog.mjs`, `bin/feature/backlog-sync.mjs`) | `add` and `claim` confirmed race-safe; `sync` loses at most a cache update (probe 9) | lock the sync cache only if a probe shows harm |
+| Fields the backlog lacks: authority level and priority across items (approval moved to `status: blocked`) | decided: `Authority:`, `Priority:` and `Approval:` lines in `## Notes`, pending approval via `backlog status <id> blocked --comment ...` (section 7); earlier probe 14 used the retired `(blocked:` line, `Authority:`/`Priority:` not exercised | optional header fields in `protocol/backlog.md` after a consumer check |
+| How an item id maps to its runtime dispatch | decided: `dispatch:` frontmatter written on `backlog status <id> running --dispatch <id>`, with fallback to runtime lookup by task title and workspace path (section 7); lookup verbs after release and recovery from a lost session confirmed (probes 14, 16); fence of a live dispatch not yet run | runtime lookup by `--task-title` and `--worktree branch:<branch>` when `dispatch:` is missing or stale |
 | A worker session can spawn a subagent | confirmed (probe 11: a worker started a `general-purpose` subagent) | n/a |
 | A subagent's own `Agent` call is refused or reaches the guard | not refused without a guard (probe 11); refused with `no-nested-subagent` installed, on Claude Code (probe 12) | the guard in section 8 is the only block; opencode live smoke and pi (unenforced) remain |
 | The nested-spawn guard has a per-CLI key | Claude: `agent_id` in subagents only; opencode: `agent_id` also on a dispatched worker; pi: no marker | opencode: a marker that tells a real child from a dispatched worker (an adapter change, checked against `docs/spec/memory/adapters.md`); pi: limit pi workers to roles that need no subagent, or leave it unenforced and say so |

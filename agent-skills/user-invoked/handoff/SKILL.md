@@ -9,7 +9,7 @@ Arguments, when given, name what the next session will focus on; tailor the Note
 
 1. **Log.** Call `/log` with the Skill tool.
    Done when this session's log covers its last change (skip if it already does).
-2. **Backlog item.** Read the `backlog.md` path the protocol names, then rewrite the claimed backlog item's `Todo:` per it.
+2. **Backlog item.** Read the `backlog.md` path the protocol names, then update the claimed backlog item's Todo through `backlog todo` per it.
    No claimed item but a Todo or Notes to carry: `bank.mjs backlog add "<title>" --kind <kind> --intent "<finish line>"` (kind per protocol/backlog.md; name the id and Intent in your next reply to the user), then `bank.mjs backlog claim <id>` from the worktree (claim refuses in the main checkout; there, only add).
    Write each Todo and Notes line as the next action and its finish line, not where it runs.
    Done when the item exists and its Todo matches the remaining work.

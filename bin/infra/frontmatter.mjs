@@ -30,13 +30,22 @@ export const quoteDesc = x => `"${x}"`;
 // True when a raw `description:` frontmatter line holds a quotable description in double quotes.
 export const isQuotedDescLine = line => { const m = line.match(/^description: "(.*)"\s*$/); return !!m && canQuoteDesc(m[1]); };
 
-// Set/replace flat frontmatter keys (creates the block when missing).
+// Set, replace or remove (`null`) flat frontmatter keys (creates the block when missing).
 export function setFm(content, kv) {
   const m = content.match(FM_RE);
-  let fm = m ? m[1] : '';
+  const lines = m ? m[1].split(/\r?\n/) : [];
   for (const [k, v] of Object.entries(kv)) {
-    const re = new RegExp(`^${k}:[^\\r\\n]*`, 'm');
-    fm = re.test(fm) ? fm.replace(re, () => `${k}: ${v}`) : (fm.trimEnd() ? `${fm.trimEnd()}\n${k}: ${v}` : `${k}: ${v}`);
+    const idx = lines.findIndex(l => l.startsWith(`${k}:`));
+    if (idx >= 0) {
+      let end = idx + 1;
+      if (/^[\w-]+:\s*$/.test(lines[idx])) while (end < lines.length && /^\s*-\s+/.test(lines[end])) end++;
+      if (v === null) lines.splice(idx, end - idx);
+      else lines.splice(idx, end - idx, `${k}: ${v}`);
+    } else if (v !== null) {
+      lines.push(`${k}: ${v}`);
+    }
   }
-  return `---\n${fm.trimEnd()}\n---\n${m ? content.slice(m[0].length) : content}`;
+  const body = m ? content.slice(m[0].length) : content;
+  const fmText = lines.filter((l, i) => l !== '' || i < lines.length - 1).join('\n').trimEnd();
+  return fmText ? `---\n${fmText}\n---\n${body}` : body;
 }

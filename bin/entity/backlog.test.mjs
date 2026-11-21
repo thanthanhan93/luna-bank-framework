@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
-import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, parentOf, doneLine, itemState, causeWarning } from './backlog.mjs';
+import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, parentOf, doneLine, itemState, causeWarning, STATUSES, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow } from './backlog.mjs';
 
 test('okId / ITEM_ID: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -31,32 +31,43 @@ test('backlogOf: project and done flag from a bank-relative path', () => {
   assert.equal(backlogOf('work/p/log/a.md'), null);
 });
 
-test('itemLine: seam layout; kind, state, flags, branch and PR tokens', () => {
-  const base = { id: 'do-x', title: 'do x', kind: '', state: 'open', reason: '', flags: [], owner: '', pr: null };
+test('itemLine: seam layout; kind, status, waits-on, drift, flags, assignee, branch and PR tokens', () => {
+  const base = { id: 'do-x', title: 'do x', kind: '', status: '', waitsOn: '', drift: '', flags: [], assignee: '', owner: '', pr: null };
   assert.equal(itemLine(base), '- do-x');
   assert.equal(itemLine({ ...base, title: 'Do it differently' }), '- do-x: Do it differently');
-  assert.equal(itemLine({ ...base, title: 'Do it', kind: 'fix' }), '- do-x: Do it [fix]');
-  assert.equal(itemLine({ ...base, title: 'Export audit log events', id: 'export-audit', state: 'idle', reason: 'checkout missing', owner: 'feat-foreign' }),
-    '- export-audit: Export audit log events [idle: checkout missing] feat-foreign');
-  assert.equal(itemLine({ ...base, state: 'in review', owner: 'feat-a', pr: 7, flags: ['blocked', 'gh as of 3h00'] }), '- do-x [in review] [blocked] [gh as of 3h00] feat-a PR 7');
+  assert.equal(itemLine({ ...base, title: 'Do it', kind: 'fix', status: 'ready', assignee: 'antigravity' }), '- do-x: Do it [fix] [ready] @antigravity');
+  assert.equal(itemLine({ ...base, title: 'Export audit log events', id: 'export-audit', status: 'running', drift: 'checkout missing', assignee: 'claude', owner: 'feat-foreign' }),
+    '- export-audit: Export audit log events [running] [drift: checkout missing] @claude feat-foreign');
+  assert.equal(itemLine({ ...base, status: 'review', owner: 'feat-a', pr: 7, flags: ['gh as of 3h00'] }), '- do-x [review] [gh as of 3h00] feat-a PR 7');
+  assert.equal(itemLine({ ...base, status: 'todo', waitsOn: 'other-item' }), '- do-x [todo] [waits-on: other-item]');
 });
 test('itemLine: very long title keeps the whole line near 110 chars', () => {
-  const x = { id: 'do-x', title: 'long title '.repeat(30), kind: 'fix', state: 'in review', reason: '', flags: ['blocked'], owner: 'feat-a', pr: 7 };
+  const x = { id: 'do-x', title: 'long title '.repeat(30), kind: 'fix', status: 'review', drift: 'closed PR', flags: [], assignee: 'claude', owner: 'feat-a', pr: 7 };
   const l = itemLine(x);
   assert.ok(l.length <= 112, `${l.length}: ${l}`);
-  assert.ok(l.endsWith('[fix] [in review] [blocked] feat-a PR 7'), l);
+  assert.ok(l.endsWith('[fix] [review] [drift: closed PR] @claude feat-a PR 7'), l);
 });
-test('itemLine: a bare item without state, flags or kind prints no undefined', () => {
+test('itemLine: a bare item without status, drift, flags or kind prints no undefined', () => {
   assert.equal(itemLine({ id: 'do-x', title: 'Do it', owner: 'feat-a' }), '- do-x: Do it feat-a');
   assert.doesNotMatch(itemLine({ id: 'do-x', title: 'do x', owner: '' }), /undefined/);
 });
-test('byTaken: in review, in worktree, idle, open, then id', () => {
-  const xs = [['a', 'open'], ['b', 'idle'], ['c', 'in worktree'], ['d', 'in review'], ['e', 'in review']].map(([id, state]) => ({ id, state }));
-  assert.deepEqual(xs.sort(byTaken).map(x => x.id), ['d', 'e', 'c', 'b', 'a']);
-  assert.deepEqual([{ id: 'b' }, { id: 'a', state: 'weird' }, { id: 'c', state: 'idle' }].sort(byTaken).map(x => x.id), ['c', 'a', 'b']);
+test('byTaken: review, running, blocked, ready, todo, triage, then unset (by derived state), then id', () => {
+  const xs = [
+    ['t', 'triage', 'open'],
+    ['w', 'todo', 'open'],
+    ['y', 'ready', 'open'],
+    ['b', 'blocked', 'open'],
+    ['n', 'running', 'in worktree'],
+    ['r2', 'review', 'open'],
+    ['r1', 'review', 'in review'],
+    ['u2', '', 'idle'],
+    ['u1', '', 'in review'],
+  ].map(([id, status, state]) => ({ id, status, state }));
+  assert.deepEqual(xs.sort(byTaken).map(x => x.id), ['r1', 'r2', 'n', 'b', 'y', 'w', 't', 'u1', 'u2']);
+  assert.deepEqual([{ id: 'b' }, { id: 'a', status: 'weird', state: 'weird' }, { id: 'c', status: '', state: 'idle' }].sort(byTaken).map(x => x.id), ['c', 'a', 'b']);
 });
 
-test('items: parses title, todos, owner, blocked, parked, trigger; skips README, dirs and claims-only', () => {
+test('items: parses title, todos, owner without Todo-text inference; skips README, dirs and claims-only', () => {
   const bank = tmp(), put = mkput(0);
   put(bank, 'work/p/backlog/a.md', '---\ncreated: 2026-01-01\n---\n# Item A\nTodo:\n- [ ] first\n- [x] done one\n- [ ] second\n');
   put(bank, 'work/p/backlog/a.claim', 'feat-a\n');
@@ -68,17 +79,17 @@ test('items: parses title, todos, owner, blocked, parked, trigger; skips README,
   put(bank, 'work/p/backlog/orphan.claim', 'feat-z\n');
   put(bank, 'work/p/backlog/done/e-2026-10-01.md', '# E\n');
   const href = new URL('./backlog.mjs', import.meta.url).href;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { items } from ${JSON.stringify(href)}; console.log(JSON.stringify([items('p', { states: false }).map(({ body, kind, checkout, linked, ...x }) => x).sort((x, y) => x.id.localeCompare(y.id)), items('none')]))`], {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { items } from ${JSON.stringify(href)}; console.log(JSON.stringify([items('p', { states: false }).map(({ body, kind, status, assignee, waitsOn, dispatch, checkout, linked, ...x }) => x).sort((x, y) => x.id.localeCompare(y.id)), items('none')]))`], {
     cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8',
   });
   assert.equal(r.status, 0, r.stderr);
   const [list, none] = JSON.parse(r.stdout.trim());
   assert.deepEqual(none, []);
   assert.deepEqual(list, [
-    { id: 'a', title: 'Item A', todos: ['first', 'second'], owner: 'feat-a', blocked: false, parked: false, trigger: '', intent: '', parent: null },
-    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], owner: '', blocked: true, parked: false, trigger: '', intent: '', parent: null },
-    { id: 'c', title: 'C', todos: ['later when ready'], owner: '', blocked: false, parked: true, trigger: 'ready', intent: '', parent: null },
-    { id: 'd', title: 'd', todos: [], owner: '?', blocked: false, parked: false, trigger: '', intent: '', parent: null },
+    { id: 'a', title: 'Item A', todos: ['first', 'second'], owner: 'feat-a', intent: '', parent: null },
+    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], owner: '', intent: '', parent: null },
+    { id: 'c', title: 'C', todos: ['later when ready'], owner: '', intent: '', parent: null },
+    { id: 'd', title: 'd', todos: [], owner: '?', intent: '', parent: null },
   ]);
 });
 
@@ -102,30 +113,54 @@ test('doneLine: evidence, plus the branch when given', () => {
   assert.equal(doneLine('docs/x.md', 'feat-de'), 'Done: docs/x.md, branch feat-de');
 });
 
-test('itemState: precedence done > in review > in worktree > idle (reasons) > open; flags', () => {
-  const it = { blocked: false, parked: false, trigger: '' };
+test('itemState: derived lifecycle precedence + drift checks against explicit status; no Todo-text flags', () => {
+  const it = { status: '' };
   const link = { branch: 'feat-a', checkout: '/r/.git', linked: '2026-11-01T00:00:00.000Z' };
   const wt = [{ path: '/r', branch: 'main', main: true, commitMs: 0 }, { path: '/r/w', branch: 'feat-a', main: false, commitMs: Date.now() - 185 * 6e4 }];
   const open = { pr: 7, prState: 'OPEN', base: 'main', at: new Date().toISOString(), ghOk: true };
-  assert.deepEqual(itemState({ ...it, done: true }, link, open, wt), { state: 'done', flags: [] });
+  assert.deepEqual(itemState({ ...it, done: true }, link, open, wt), { state: 'done', flags: [], drift: '' });
+  assert.equal(itemState({ status: 'running', done: true }, link, open, wt).drift, 'done');
   assert.equal(itemState(it, link, open, null).state, 'in review');
-  assert.deepEqual(itemState(it, link, undefined, wt), { state: 'in worktree', reason: '3h05', flags: [] });
-  const idle = (c, w = []) => itemState(it, link, c, w);
+  assert.deepEqual(itemState({ status: 'running' }, link, undefined, wt), { state: 'in worktree', reason: '3h05', flags: [], drift: '' });
+  const idle = (c, w = [], s = 'running') => itemState({ status: s }, link, c, w);
   assert.equal(idle(undefined, null).reason, 'checkout missing');
-  assert.equal(itemState(it, { branch: 'feat-old', checkout: '', linked: '' }, undefined, null).reason, 'checkout missing');
-  assert.equal(idle({ ...open, prState: 'CLOSED' }).reason, 'closed PR');
-  assert.equal(idle({ pr: null, prState: null, base: 'develop', at: open.at, ghOk: true }).reason, 'PR into develop, not default');
-  assert.equal(idle({ ...open, prState: 'MERGED' }).reason, 'landing PR merged before link time');
-  assert.equal(idle(undefined).reason, 'worktree missing');
-  assert.deepEqual(itemState(it, null, undefined, null), { state: 'open', flags: [] });
-  assert.deepEqual(itemState(it, null, open, wt), { state: 'open', flags: [] }); // null link + OPEN cache entry: no link means open
-  assert.deepEqual(itemState({ ...it, blocked: true, parked: true, trigger: 'ready' }, null, undefined, null).flags, ['blocked', 'parked: when ready']);
+  assert.equal(idle(undefined, null).drift, 'checkout missing');
+  assert.equal(itemState({ status: 'running' }, { branch: 'feat-old', checkout: '', linked: '' }, undefined, null).drift, 'checkout missing');
+  assert.equal(idle({ ...open, prState: 'CLOSED' }, [], 'review').drift, 'closed PR');
+  assert.equal(idle({ pr: null, prState: null, base: 'develop', at: open.at, ghOk: true }).drift, 'PR into develop, not default');
+  assert.equal(idle({ ...open, prState: 'MERGED' }).drift, 'landing PR merged before link time');
+  assert.equal(idle(undefined).drift, 'worktree missing');
+  assert.deepEqual(itemState({ status: 'ready' }, null, undefined, null), { state: 'open', flags: [], drift: '' });
+  assert.deepEqual(itemState({ status: 'ready' }, null, open, wt), { state: 'open', flags: [], drift: '' }); // null link + OPEN cache entry: no link means open
+  // representative status + drift matrix
+  assert.equal(itemState({ status: 'running' }, null, undefined, null).drift, 'no worktree');
+  assert.equal(itemState({ status: 'running' }, link, open, wt).drift, ''); // valid review-fix loop: open PR + existing worktree
+  assert.equal(itemState({ status: 'running' }, link, open, []).drift, 'worktree missing');
+  assert.equal(itemState({ status: 'running' }, link, open, null).drift, 'checkout missing');
+  assert.equal(itemState({ status: 'running' }, link, open, [{ path: '/r', branch: 'feat-a', main: true, commitMs: 1 }]).drift, 'worktree missing');
+  assert.equal(itemState({ status: 'review' }, link, open, wt).drift, '');
+  assert.equal(itemState({ status: 'review' }, link, undefined, wt).drift, '');
+  assert.equal(itemState({ status: 'review' }, link, { ...open, prState: 'CLOSED' }, wt).drift, 'closed PR');
+  assert.equal(itemState({ status: 'review' }, null, undefined, null).drift, ''); // plan review before worktree
+  assert.deepEqual(itemState({ status: 'review' }, null, { ...open, prState: 'CLOSED' }, wt), { state: 'open', flags: [], drift: '' });
+  assert.equal(itemState({ status: 'blocked' }, link, open, wt).drift, ''); // waiting on owner merge approval
+  assert.equal(itemState({ status: 'blocked' }, link, { ...open, prState: 'CLOSED' }, []).drift, 'closed PR');
+  assert.equal(itemState({ status: 'blocked' }, link, { ...open, prState: 'CLOSED' }, wt).drift, 'closed PR');
+  assert.deepEqual(itemState({ status: 'blocked' }, null, { ...open, prState: 'CLOSED' }, wt), { state: 'open', flags: [], drift: '' });
+  assert.equal(itemState({ status: 'ready' }, link, undefined, wt).drift, 'in worktree');
+  assert.equal(itemState({ status: 'todo' }, link, open, wt).drift, 'open PR');
+  assert.equal(itemState({ status: 'triage' }, link, undefined, []).drift, 'worktree missing');
+  assert.equal(itemState({ status: 'done' }, null, undefined, null).drift, 'not in done/');
+  // Todo-text conventions never populate flags
+  assert.deepEqual(itemState({ status: 'ready', blocked: true, parked: true, trigger: 'ready' }, null, undefined, null).flags, []);
   const stale = { ...open, prState: 'OPEN', ghOk: false, at: new Date(Date.now() - 3 * 3600e3).toISOString() };
-  assert.deepEqual(itemState(it, link, stale, wt).flags, ['gh as of 3h00']);
+  assert.deepEqual(itemState({ status: 'review' }, link, stale, wt).flags, ['gh as of 3h00']);
+  assert.deepEqual(itemState({ status: 'review' }, null, { ...stale, prState: 'CLOSED' }, wt), { state: 'open', flags: [], drift: '' });
+  assert.deepEqual(itemState({ status: 'blocked' }, null, { ...stale, prState: 'CLOSED' }, wt), { state: 'open', flags: [], drift: '' });
 });
 
-test('itemState: edge cases (no NaN age, commitMs 0, empty trigger, main entry on the branch)', () => {
-  const it = { blocked: false, parked: false, trigger: '' };
+test('itemState: edge cases (no NaN age, commitMs 0, main entry on the branch)', () => {
+  const it = { status: '' };
   const link = { branch: 'feat-a', checkout: '/r/.git', linked: '' };
   const bad = { pr: 7, prState: 'OPEN', base: 'main', ghOk: false };
   assert.deepEqual(itemState(it, link, bad, null).flags, ['gh as of unknown']);
@@ -133,25 +168,25 @@ test('itemState: edge cases (no NaN age, commitMs 0, empty trigger, main entry o
   const zero = itemState(it, link, undefined, [{ path: '/r/w', branch: 'feat-a', main: false, commitMs: 0 }]);
   assert.equal(zero.state, 'in worktree');
   assert.match(zero.reason, /^\d+d$/);
-  assert.deepEqual(itemState({ ...it, parked: true }, null, undefined, null).flags, ['parked']);
-  assert.equal(itemState(it, link, undefined, [{ path: '/r', branch: 'feat-a', main: true, commitMs: 1 }]).reason, 'worktree missing');
+  assert.equal(zero.drift, 'in worktree');
+  assert.equal(itemState({ status: 'running' }, link, undefined, [{ path: '/r', branch: 'feat-a', main: true, commitMs: 1 }]).drift, 'worktree missing');
 });
 
 const evalIn = (bank, code) => JSON.parse(spawnSync('node', ['--input-type=module', '-e', "import {items, linkOf} from '" + new URL('./backlog.mjs', import.meta.url).href + "'; console.log(JSON.stringify(" + code + "))"], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
-test('items: kind from frontmatter, link fields, derived state from cache and worktrees; legacy link is idle checkout missing', () => {
+test('items: kind and status from frontmatter, link fields, drift from cache and worktrees', () => {
   const bank = tmp(), repo = mkrepo('it1'), wt = join(tmp(), 'wt'), cd = realpathSync(join(repo, '.git'));
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat-it');
-  put(bank, 'work/p/backlog/a.md', '---\nkind: feat\n---\n# A\nIntent: x done\nTodo:\n');
+  put(bank, 'work/p/backlog/a.md', '---\nkind: feat\nstatus: running\nassignee: antigravity\n---\n# A\nIntent: x done\nTodo:\n');
   put(bank, 'work/p/backlog/a.claim', `feat-it\ncheckout: ${cd}\nlinked: 2026-11-01T00:00:00.000Z\n`);
-  put(bank, 'work/p/backlog/b.md', '# B\nIntent: x done\nTodo:\n');
-  put(bank, 'work/p/backlog/b.claim', 'feat-old\n');
-  put(bank, 'work/p/backlog/c.md', '---\nkind: bogus\n---\n# C\nIntent: x done\nTodo:\n');
+  put(bank, 'work/p/backlog/b.md', '---\nstatus: running\n---\n# B\nIntent: x done\nTodo:\n');
+  put(bank, 'work/p/backlog/b.claim', 'feat-old\ncheckout: /nonexistent/dir\nlinked: 2026-11-01T00:00:00.000Z\n');
+  put(bank, 'work/p/backlog/c.md', '---\nkind: bogus\nstatus: ready\n---\n# C\nIntent: x done\nTodo:\n');
   const out = JSON.parse(spawnSync('node', ['--input-type=module', '-e', "import {items} from '" + new URL('./backlog.mjs', import.meta.url).href + "'; console.log(JSON.stringify(items('p')))"], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
   const by = id => out.find(x => x.id === id);
-  assert.equal(by('a').kind, 'feat'); assert.equal(by('a').state, 'in worktree'); assert.equal(by('a').checkout, cd);
-  assert.equal(by('b').state, 'idle'); assert.equal(by('b').reason, 'checkout missing'); assert.equal(by('b').owner, 'feat-old');
-  assert.equal(by('c').kind, ''); assert.equal(by('c').state, 'open'); assert.equal(by('c').pr, null);
+  assert.equal(by('a').kind, 'feat'); assert.equal(by('a').status, 'running'); assert.equal(by('a').drift, ''); assert.equal(by('a').checkout, cd);
+  assert.equal(by('b').status, 'running'); assert.equal(by('b').drift, 'checkout missing'); assert.equal(by('b').owner, 'feat-old');
+  assert.equal(by('c').kind, ''); assert.equal(by('c').status, 'ready'); assert.equal(by('c').drift, ''); assert.equal(by('c').pr, null);
 });
 
 test('items: states false skips cache and git reads (bogus checkout, no state field)', () => {
@@ -163,42 +198,47 @@ test('items: states false skips cache and git reads (bogus checkout, no state fi
   assert.equal('state' in a, false); assert.equal('pr' in a, false);
 });
 
-test('linkOf: null without link; legacy, CRLF, trailing spaces, empty line 1, branch-only', () => {
+test('linkOf: null without link or on legacy/incomplete links; resolves 3-line link with CRLF and trailing spaces', () => {
   const bank = tmp();
   put(bank, 'work/p/backlog/legacy.claim', 'old-br\n');
   put(bank, 'work/p/backlog/crlf.claim', 'br\r\ncheckout: /x/.git\r\nlinked: 2026-11-01T00:00:00.000Z\r\n');
   put(bank, 'work/p/backlog/sp.claim', '  br  \ncheckout: /x/.git   \nlinked: t  \n');
-  put(bank, 'work/p/backlog/empty.claim', '\ncheckout: /y\n');
-  put(bank, 'work/p/backlog/only.claim', 'br\n\n');
+  put(bank, 'work/p/backlog/empty.claim', '\ncheckout: /y\nlinked: t\n');
+  put(bank, 'work/p/backlog/only.claim', 'br\ncheckout: /x/.git\n');
   const r = evalIn(bank, "['none','legacy','crlf','sp','empty','only'].map(i => linkOf('p', i))");
   assert.deepEqual(r, [
     null,
-    { branch: 'old-br', checkout: '', linked: '' },
+    null,
     { branch: 'br', checkout: '/x/.git', linked: '2026-11-01T00:00:00.000Z' },
     { branch: 'br', checkout: '/x/.git', linked: 't' },
-    { branch: '?', checkout: '/y', linked: '' },
-    { branch: 'br', checkout: '', linked: '' },
+    null,
+    null,
   ]);
 });
 
-test('itemState: a long parked trigger is clipped to 40 chars', () => {
-  const it = { id: 'a', todos: [], blocked: false, parked: true, trigger: 'x'.repeat(100) };
-  const flags = itemState(it, null, undefined, null).flags;
-  assert.ok(flags[0].length <= 'parked: when '.length + 40, flags[0]);
-  const l = itemLine({ id: 'a', title: 'a', state: 'open', flags, owner: '', pr: null });
-  assert.ok(l.length <= 110, `${l.length}`);
+test('itemState: long waitsOn is clipped on itemLine', () => {
+  const l = itemLine({ id: 'a', title: 'a', status: 'todo', waitsOn: 'x'.repeat(100), drift: '', flags: [], assignee: '', owner: '', pr: null });
+  assert.ok(l.length <= 110, `${l.length}: ${l}`);
+  assert.match(l, /\[todo\] \[waits-on: x{29}…\]$/);
 });
 
-test('items: a released item (no link) shows no PR from a stale cache entry', () => {
+test('items: a released item (no link) shows no PR, drift or gh flag from a stale cache entry', () => {
   const bank = tmp(), put = mkput(0);
-  put(bank, 'work/p/backlog/a.md', '# A\nTodo:\n- [ ] x\n');
-  put(bank, '.cache/backlog-sync.json', JSON.stringify({ 'p/a': { pr: 7, prState: 'OPEN', base: 'main', at: '2026-11-08T10:00:00.000Z', ghOk: true } }));
+  put(bank, 'work/p/backlog/a.md', '---\nstatus: review\n---\n# A\nTodo:\n- [ ] x\n');
+  put(bank, 'work/p/backlog/b.md', '---\nstatus: blocked\n---\n# B\nTodo:\n- [ ] y\n');
+  put(bank, '.cache/backlog-sync.json', JSON.stringify({
+    'p/a': { pr: 7, prState: 'CLOSED', base: 'main', at: '2026-11-08T10:00:00.000Z', ghOk: false },
+    'p/b': { pr: 8, prState: 'CLOSED', base: 'main', at: '2026-11-08T10:00:00.000Z', ghOk: false },
+  }));
   const href = new URL('./backlog.mjs', import.meta.url).href;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { items } from ${JSON.stringify(href)}; const [x] = items('p'); console.log(JSON.stringify({ pr: x.pr, at: x.cachedAt }))`], {
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { items } from ${JSON.stringify(href)}; console.log(JSON.stringify(items('p').sort((x, y) => x.id.localeCompare(y.id)).map(x => ({ id: x.id, pr: x.pr, at: x.cachedAt, drift: x.drift, flags: x.flags }))))`], {
     cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8',
   });
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(JSON.parse(r.stdout.trim()), { pr: null, at: '' });
+  assert.deepEqual(JSON.parse(r.stdout.trim()), [
+    { id: 'a', pr: null, at: '', drift: '', flags: [] },
+    { id: 'b', pr: null, at: '', drift: '', flags: [] },
+  ]);
 });
 
 const localDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -287,4 +327,176 @@ test('causeWarning: only kind fix, needs a Cause: line and catchable: yes|no', (
   assert.equal(causeWarning('a', 'fix', '# t\nCause: x:1\n'), 'warn: a is kind fix and closes without catchable: yes|no');
   assert.equal(causeWarning('a', 'fix', '# t\nCause:\ncatchable: maybe\n'), 'warn: a is kind fix and closes without Cause: and catchable: yes|no');
   for (const k of ['feat', 'chore', 'decision', '']) assert.equal(causeWarning('a', k, '# t\n'), '', k);
+});
+
+test('items: parses explicit status, assignee, waits-on, dispatch; unknown status becomes empty', () => {
+  const bank = tmp();
+  put(bank, 'work/p/backlog/a.md', '---\nkind: feat\nstatus: running\nassignee: antigravity\ndispatch: ctx_123\n---\n# A\n');
+  put(bank, 'work/p/backlog/b.md', '---\nstatus: todo\nwaits-on: a\n---\n# B\n');
+  put(bank, 'work/p/backlog/c.md', '---\nstatus: bogus\n---\n# C\n');
+  const out = evalIn(bank, "items('p', { states: false })").sort((x, y) => x.id.localeCompare(y.id));
+  assert.equal(out[0].status, 'running'); assert.equal(out[0].assignee, 'antigravity'); assert.equal(out[0].dispatch, 'ctx_123'); assert.equal(out[0].waitsOn, '');
+  assert.equal(out[1].status, 'todo'); assert.equal(out[1].waitsOn, 'a'); assert.equal(out[1].assignee, '');
+  assert.equal(out[2].status, '');
+  assert.deepEqual(STATUSES, ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done']);
+});
+
+test('appendComment: creates or appends under ## Comments while preserving ## Notes', () => {
+  const base = '---\nstatus: ready\n---\n# T\n## Notes\nkeep handoff\n';
+  const c1 = appendComment(base, '- 2026-11-21 10:00 antigravity: first');
+  assert.match(c1, /## Notes\nkeep handoff\n## Comments\n- 2026-11-21 10:00 antigravity: first\n$/);
+  const c2 = appendComment(c1, '- 2026-11-21 10:05 dispatcher: second');
+  assert.match(c2, /## Notes\nkeep handoff\n## Comments\n- 2026-11-21 10:00 antigravity: first\n- 2026-11-21 10:05 dispatcher: second\n$/);
+  const beforeNotes = '---\nstatus: ready\n---\n# T\n## Comments\n- 2026-11-21 10:00 a: first\n## Notes\nkeep me\n';
+  const c3 = appendComment(beforeNotes, '- 2026-11-21 10:05 b: second');
+  assert.equal(c3, '---\nstatus: ready\n---\n# T\n## Comments\n- 2026-11-21 10:00 a: first\n- 2026-11-21 10:05 b: second\n## Notes\nkeep me\n');
+});
+
+test('updateTodos: marks 1-based open todo done, keeps open first, adds todos, preserves Plan/Notes/Comments', () => {
+  const doc = '---\nstatus: running\n---\n# T\nTodo:\n- [ ] first\n- [ ] second\n- [x] zero\nPlan: work/p/docs/t/plan.md\n## Notes\nhandoff\n## Comments\n- 2026-11-21 10:00 a: hi\n';
+  const r1 = updateTodos(doc, { done: [1], add: ['third'] });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.content, '---\nstatus: running\n---\n# T\nTodo:\n- [ ] second\n- [ ] third\n- [x] zero\n- [x] first\nPlan: work/p/docs/t/plan.md\n## Notes\nhandoff\n## Comments\n- 2026-11-21 10:00 a: hi\n');
+  assert.equal(updateTodos(doc, { done: [3] }).ok, false);
+  assert.equal(updateTodos(doc, { done: [0] }).ok, false);
+});
+
+test('markDoneContent: sets status done, clears waits-on, appends Done line', () => {
+  const out = markDoneContent('---\ncreated: 2026-11-21\nkind: feat\nstatus: todo\nwaits-on: other\n---\n# T\n## Notes\nh\n', 'PR 9 merged 2026-11-21', 'feat-t');
+  assert.match(out, /^status: done$/m);
+  assert.doesNotMatch(out, /^waits-on:/m);
+  assert.match(out, /## Notes\nh\n\nDone: PR 9 merged 2026-11-21, branch feat-t\n$/);
+});
+
+test('formatShow: bounded view with open todos, notes, latest 30 comments, N older comments and 2KB cap', () => {
+  const comments = Array.from({ length: 35 }, (_, i) => `- 2026-11-21 10:${String(i).padStart(2, '0')} a: msg-${i} ${i === 34 ? 'x'.repeat(2500) : ''}`);
+  const doc = `---\ncreated: 2026-11-21\nkind: feat\nstatus: running\nassignee: antigravity\n---\n# Show Title\nIntent: finish show\nParent: par\nPlan: work/p/docs/s/plan.md\nTodo:\n- [ ] open step\n- [x] closed step\n## Notes\nmy notes\n## Comments\n${comments.join('\n')}\n`;
+  const shown = formatShow(doc, 'show-id');
+  assert.match(shown, /^status: running$/m);
+  assert.match(shown, /^Intent: finish show$/m);
+  assert.match(shown, /^Parent: par$/m);
+  assert.match(shown, /^Plan: work\/p\/docs\/s\/plan\.md$/m);
+  assert.match(shown, /^1\. \[ \] open step$/m);
+  assert.doesNotMatch(shown, /closed step/);
+  assert.match(shown, /^## Notes\nmy notes$/m);
+  assert.match(shown, /^## Comments\n5 older comments\n- 2026-11-21 10:05 a: msg-5/m);
+  assert.doesNotMatch(shown, /msg-4\b/);
+  const lastLine = shown.trim().split('\n').at(-1);
+  assert.ok(Buffer.byteLength(lastLine, 'utf8') <= 2048, `last comment bytes: ${Buffer.byteLength(lastLine, 'utf8')}`);
+  assert.match(lastLine, /… \[truncated\]$/);
+});
+
+test('section boundaries: Intent, Plan, Parent, Todo ignore ## Notes and ## Comments; show numbering matches updateTodos', () => {
+  const doc = [
+    '---',
+    'status: triage',
+    '---',
+    '# Title',
+    'Todo:',
+    '- [x] done first',
+    '- [ ] open one',
+    '- [ ] open two',
+    '## Notes',
+    'Intent: notes intent',
+    'Plan: notes/plan.md',
+    'Parent: notes-parent',
+    'Todo:',
+    '- [ ] notes checklist',
+    '## Comments',
+    '- 2026-11-21 10:00 a: Intent: comment intent',
+    '- [ ] comment checklist',
+    '',
+  ].join('\n');
+  assert.equal(intentOf(doc), '');
+  assert.equal(planOf(doc), '');
+  assert.equal(parentOf({ body: doc }), null);
+
+  const shown = formatShow(doc, 'x');
+  const headerPart = shown.split('## Notes')[0];
+  assert.doesNotMatch(headerPart, /notes intent/);
+  assert.doesNotMatch(headerPart, /notes\/plan\.md/);
+  assert.doesNotMatch(headerPart, /notes-parent/);
+  assert.doesNotMatch(headerPart, /notes checklist/);
+  assert.doesNotMatch(headerPart, /comment checklist/);
+  assert.match(shown, /Todo:\n1\. \[ \] open one\n2\. \[ \] open two\n## Notes/);
+
+  // setIntent inserts in header instead of overwriting Notes
+  const withIntent = setIntent(doc, 'real intent');
+  assert.equal(intentOf(withIntent), 'real intent');
+  assert.match(withIntent, /^# Title\nIntent: real intent\nTodo:/m);
+  assert.match(withIntent, /## Notes\nIntent: notes intent\n/);
+
+  // updateTodos --done 2 marks 'open two' and preserves Notes checklists; inserts Todo before Notes when missing from header
+  const td = updateTodos(doc, { done: [2] });
+  assert.equal(td.ok, true);
+  assert.match(td.content, /Todo:\n- \[ \] open one\n- \[x\] done first\n- \[x\] open two\n## Notes\n[\s\S]*- \[ \] notes checklist/);
+  const noHeaderTodo = '---\nstatus: triage\n---\n# T\n## Notes\nTodo:\n- [ ] in notes\n';
+  assert.doesNotMatch(formatShow(noHeaderTodo, 't').split('## Notes')[0], /^Todo:/m);
+  const added = updateTodos(noHeaderTodo, { add: ['real todo'] });
+  assert.equal(added.ok, true);
+  assert.match(added.content, /# T\nTodo:\n- \[ \] real todo\n## Notes\nTodo:\n- \[ \] in notes/);
+});
+
+test('updateTodos: replace updates 1-based open todo text without changing checkbox state or unrelated text', () => {
+  const doc = [
+    '---',
+    'created: 2026-11-21',
+    'kind: feat',
+    'status: running',
+    'assignee: antigravity',
+    '---',
+    '# Title',
+    'Intent: ship',
+    'Parent: par',
+    'Todo:',
+    '- [x] done zero',
+    '- [ ] open one (blocked: wait)',
+    '- [ ] open two when ready',
+    '- [X] done upper',
+    'Plan: work/p/docs/t/plan.md',
+    '## Notes',
+    '- [ ] notes unchecked',
+    '- [x] notes checked',
+    '## Comments',
+    '- 2026-11-21 10:00 a: note',
+    '',
+  ].join('\n');
+
+  const r1 = updateTodos(doc, { replace: [{ index: 1, text: 'open one clean' }, { index: 2, text: 'open two\n- [x] injected' }] });
+  assert.equal(r1.ok, true);
+  assert.equal(r1.content, [
+    '---',
+    'created: 2026-11-21',
+    'kind: feat',
+    'status: running',
+    'assignee: antigravity',
+    '---',
+    '# Title',
+    'Intent: ship',
+    'Parent: par',
+    'Todo:',
+    '- [ ] open one clean',
+    '- [ ] open two - [x] injected',
+    '- [x] done zero',
+    '- [x] done upper',
+    'Plan: work/p/docs/t/plan.md',
+    '## Notes',
+    '- [ ] notes unchecked',
+    '- [x] notes checked',
+    '## Comments',
+    '- 2026-11-21 10:00 a: note',
+    '',
+  ].join('\n'));
+
+  assert.equal(updateTodos(doc, { replace: [{ index: 0, text: 'x' }] }).ok, false);
+  assert.equal(updateTodos(doc, { replace: [{ index: 3, text: 'x' }] }).ok, false);
+  assert.equal(updateTodos(doc, { replace: [{ index: 1, text: '   \n\t' }] }).ok, false);
+  assert.equal(updateTodos('---\nstatus: running\n---\n# T\nTodo:\n- [x] only done\n', { replace: [{ index: 1, text: 'x' }] }).ok, false);
+
+  const overlap1 = updateTodos(doc, { done: [1], replace: [{ index: 1, text: 'conflict' }] });
+  assert.equal(overlap1.ok, false);
+  assert.match(overlap1.error, /cannot both --done and --replace todo index 1/);
+  const overlap2 = updateTodos(doc, { done: [2, '1'], replace: [{ index: 1, text: 'conflict' }] });
+  assert.equal(overlap2.ok, false);
+  assert.match(overlap2.error, /cannot both --done and --replace todo index 1/);
 });
