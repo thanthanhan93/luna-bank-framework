@@ -198,8 +198,8 @@ test('session measures: a session resumed in a later ended week is counted once,
   const w44 = new Date(NOW - 24 * DAY).toISOString(), w45 = new Date(NOW - 17 * DAY).toISOString(), root = tmp(), f = 'p1/resu0002.jsonl';
   put(root, f, [user('resu0002', w44), call('a', w44, 11)].join('\n') + '\n');
   const router = routerDb([{ ts: w44, out: 11, cost: 1 }, { ts: w45, out: 22, cost: 4 }]);
-  const bank = tmp(), first = await sessionCostRows(args({ root, routerDb: router, now: NOW - 20 * DAY }));
-  appendRows(bank, freshRows(first.rows, readHistory(bank)), new Date(NOW - 20 * DAY));
+  const bank = tmp(), first = await sessionCostRows(args({ root, routerDb: router, now: NOW - 17 * DAY }));
+  appendRows(bank, freshRows(first.rows, readHistory(bank)), new Date(NOW - 17 * DAY));
   put(root, f, [user('resu0002', w44), call('a', w44, 11), call('b', w45, 22)].join('\n') + '\n');
   const next = await sessionCostRows(args({ root, routerDb: router, now: NOW - 10 * DAY }));
   assert.equal(freshRows(next.rows, readHistory(bank)).length, 0, 'the written row is not replaced');

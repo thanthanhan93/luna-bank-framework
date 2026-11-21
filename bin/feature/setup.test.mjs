@@ -171,7 +171,7 @@ const ROOT_DIR = join(dirname(SCRIPT), '..');
 const setupEnv = () => { const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true }); return { home, env: mk(home, {}, `${sd}:${BASE}`) }; };
 const oldLinks = home => {
   const l = [
-    [join(home, '.claude/skills/orchestrate'), join(ROOT_DIR, 'agent-skills/orchestrate')],
+    [join(home, '.claude/skills/pr'), join(ROOT_DIR, 'agent-skills/pr')],
     [join(home, '.claude/agents/curate-writer.md'), join(ROOT_DIR, 'agent-skills/curate/agents/curate-writer.md')],
     [join(home, '.config/opencode/commands/handoff.md'), join(ROOT_DIR, 'agent-skills/handoff/SKILL.md')],
   ];
@@ -179,10 +179,13 @@ const oldLinks = home => {
   return l;
 };
 
-test('every leaf skill linked by name, no group folder linked, rerun creates nothing', () => {
+test('every leaf skill linked by name, no group folder linked, archived skills excluded, rerun creates nothing', () => {
   const { home, env } = setupEnv();
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const n of ['orchestrate', 'curate', 'handoff']) assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), n);
+  for (const n of ['pr', 'coordinator', 'curate', 'handoff']) assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), n);
+  for (const n of ['orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
+    assert.equal(existsSync(join(home, '.claude/skills', n)), false, `archived ${n}`);
+  }
   for (const g of ['orchestration', 'user-invoked']) assert.equal(existsSync(join(home, '.claude/skills', g)), false, g);
   for (const n of ['handoff', 'log', 'overview', 'shot']) assert.ok(existsSync(join(home, '.config/opencode/commands', `${n}.md`)), `opencode ${n}`);
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created /m);
@@ -201,18 +204,98 @@ test('stale links of the old flat layout are relinked, exit 0', () => {
 test('dangling link outside agent-skills and live link elsewhere stay conflict, exit 1', () => {
   const { home, env } = setupEnv(), other = tmp();
   mkdirSync(join(home, '.claude/skills'), { recursive: true });
-  symlinkSync('/nonexistent/x', join(home, '.claude/skills/orchestrate'));
+  symlinkSync('/nonexistent/x', join(home, '.claude/skills/pr'));
   symlinkSync(other, join(home, '.claude/skills/curate'));
   const r = run(env, 'setup'); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /^conflict .*skills\/orchestrate/m); assert.match(r.stdout, /^conflict .*skills\/curate/m);
-  assert.equal(readlinkSync(join(home, '.claude/skills/orchestrate')), '/nonexistent/x'); assert.equal(readlinkSync(join(home, '.claude/skills/curate')), other);
+  assert.match(r.stdout, /^conflict .*skills\/pr/m); assert.match(r.stdout, /^conflict .*skills\/curate/m);
+  assert.equal(readlinkSync(join(home, '.claude/skills/pr')), '/nonexistent/x'); assert.equal(readlinkSync(join(home, '.claude/skills/curate')), other);
 });
 
 test('--dry with stale links prints would relink and changes nothing', () => {
   const { home, env } = setupEnv(), l = oldLinks(home);
   const r = run(env, 'setup', '--dry');
-  assert.match(r.stdout, /^would relink .*skills\/orchestrate/m);
+  assert.match(r.stdout, /^would relink .*skills\/pr/m);
   for (const [p, t] of l) assert.equal(readlinkSync(p), t);
+});
+
+test('setup removes only existing framework links to archived skills, leaving foreign links and dirs intact', () => {
+  const { home, env } = setupEnv();
+  const skillsDir = join(home, '.claude/skills');
+  mkdirSync(skillsDir, { recursive: true });
+  const dangling = join(skillsDir, 'orchestrate');
+  const archived = join(skillsDir, 'writing-plans');
+  const foreignLink = join(skillsDir, 'pick-model');
+  const foreignDir = join(skillsDir, 'implementer-brief');
+  const foreignTarget = tmp();
+  symlinkSync(join(ROOT_DIR, 'agent-skills/orchestration/orchestrate'), dangling);
+  symlinkSync(join(ROOT_DIR, 'archive/agent-skills/orchestration/writing-plans'), archived);
+  symlinkSync(foreignTarget, foreignLink);
+  mkdirSync(foreignDir, { recursive: true });
+  writeFileSync(join(foreignDir, 'SKILL.md'), 'user skill\n');
+
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would remove .*skills\/orchestrate$/m);
+  assert.match(dry.stdout, /^would remove .*skills\/writing-plans$/m);
+  assert.doesNotMatch(dry.stdout, /would remove .*skills\/(pick-model|implementer-brief)/m);
+  assert.ok(lstatSync(dangling).isSymbolicLink());
+  assert.ok(lstatSync(archived).isSymbolicLink());
+
+  const r = run(env, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^removed .*skills\/orchestrate$/m);
+  assert.match(r.stdout, /^removed .*skills\/writing-plans$/m);
+  assert.throws(() => lstatSync(dangling));
+  assert.throws(() => lstatSync(archived));
+  assert.equal(readlinkSync(foreignLink), foreignTarget);
+  assert.equal(readFileSync(join(foreignDir, 'SKILL.md'), 'utf8'), 'user skill\n');
+});
+
+test('setup removes dangling framework links routed via symlinked framework path and honors CLAUDE_CONFIG_DIR', () => {
+  const { home, env } = setupEnv(), cfgDir = tmp();
+  const fwLink = join(home, '.config/luna-bank/framework');
+  mkdirSync(dirname(fwLink), { recursive: true });
+  symlinkSync(ROOT_DIR, fwLink);
+  const skillsDir = join(cfgDir, 'skills');
+  mkdirSync(skillsDir, { recursive: true });
+  const danglingViaCfg = join(skillsDir, 'orchestrate');
+  const archivedViaCfg = join(skillsDir, 'writing-plans');
+  symlinkSync(join(fwLink, 'agent-skills/orchestration/orchestrate'), danglingViaCfg);
+  symlinkSync(join(fwLink, 'archive/agent-skills/orchestration/writing-plans'), archivedViaCfg);
+
+  const r = run({ ...env, CLAUDE_CONFIG_DIR: cfgDir }, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^removed .*skills\/orchestrate$/m);
+  assert.match(r.stdout, /^removed .*skills\/writing-plans$/m);
+  assert.throws(() => lstatSync(danglingViaCfg));
+  assert.throws(() => lstatSync(archivedViaCfg));
+  assert.ok(lstatSync(join(skillsDir, 'pr')).isSymbolicLink());
+});
+
+test('setup preserves regular files at archived and live skill names, and CLI collisions do not skip skill linking or archive cleanup', () => {
+  const { home, env } = setupEnv();
+  // Real-file collision in configAndCliLinks() + regular file at archived skill + regular file at live skill + dangling archived link
+  mkdirSync(join(home, '.local/bin'), { recursive: true });
+  writeFileSync(join(home, '.local/bin/bank'), 'custom bank');
+  const skillsDir = join(home, '.claude/skills');
+  mkdirSync(skillsDir, { recursive: true });
+  const archivedFile = join(skillsDir, 'orchestrate');
+  const liveFile = join(skillsDir, 'pr');
+  const dangling = join(skillsDir, 'pick-model');
+  writeFileSync(archivedFile, 'regular file at archived name');
+  writeFileSync(liveFile, 'regular file at live skill');
+  symlinkSync(join(ROOT_DIR, 'agent-skills/orchestration/pick-model'), dangling);
+
+  const r = run(env, 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict ~\/\.local\/bin\/bank/m);
+  assert.match(r.stdout, /^conflict ~\/\.claude\/skills\/pr/m);
+  assert.match(r.stdout, /^removed ~\/\.claude\/skills\/pick-model$/m);
+  assert.equal(readFileSync(join(home, '.local/bin/bank'), 'utf8'), 'custom bank');
+  assert.equal(readFileSync(archivedFile, 'utf8'), 'regular file at archived name');
+  assert.equal(readFileSync(liveFile, 'utf8'), 'regular file at live skill');
+  assert.throws(() => lstatSync(dangling));
+  assert.ok(lstatSync(join(skillsDir, 'curate')).isSymbolicLink());
 });
 
 test('bank setup --dry prints would install dependency skill <name> without network call', () => {

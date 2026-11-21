@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { HOME, ROOT } from '../infra/roots.mjs';
 import {
-  SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR,
+  SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, ARCHIVE_SKILLS_DIR,
   skillsHome, projectSkillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
   skillIndexLine, firstDescLine, fullDesc, readSkillOverrides, frameworkSkills, skillLines,
 } from './skill.mjs';
@@ -23,11 +23,12 @@ const mkFw = (fw, rel) => {
   writeFileSync(join(d, 'SKILL.md'), `---\nname: x\ndescription: d\n---\nbody\n`);
 };
 
-test('constants: SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR', () => {
+test('constants: SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, ARCHIVE_SKILLS_DIR', () => {
   assert.equal(SKILLS_DIR, 'skills');
   assert.equal(SKILL_DESC_MAX, 250);
   assert.equal(SYSTEM_SKILLS_DIR, join(HOME, '.agents', 'skills'));
   assert.equal(FRAMEWORK_SKILLS_DIR, join(ROOT, 'agent-skills'));
+  assert.equal(ARCHIVE_SKILLS_DIR, join(ROOT, 'archive', 'agent-skills'));
 });
 
 test('skillsHome: CLAUDE_CONFIG_DIR wins, else home/.claude/skills', () => {
@@ -278,6 +279,15 @@ test('skillLines lists a nested framework skill with owner framework', () => {
   assert.deepEqual(out, [`nested | framework | ${join(fw, 'grp/nested/SKILL.md')} | d`]);
 });
 
+test('skillLines excludes skillsHome and systemDir symlinks pointing into ARCHIVE_SKILLS_DIR', () => {
+  const fw = tmp(), home = tmp(), sys = tmp();
+  const archived = join(ARCHIVE_SKILLS_DIR, 'orchestration', 'orchestrate');
+  symlinkSync(archived, join(home, 'orchestrate'));
+  symlinkSync(archived, join(sys, 'orchestrate-sys'));
+  const out = skillLines({ frameworkDir: fw, skillsHome: home, systemDir: sys }, tmp(), 'p');
+  assert.deepEqual(out, []);
+});
+
 test('real agent-skills: top level holds only group folders, leaf names are unique', () => {
   for (const e of readdirSync(FRAMEWORK_SKILLS_DIR, { withFileTypes: true })) {
     assert.ok(e.isDirectory(), `${e.name}: not a folder`);
@@ -285,7 +295,16 @@ test('real agent-skills: top level holds only group folders, leaf names are uniq
   }
   const names = frameworkSkills().map(([n]) => n);
   assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
-  assert.ok(names.includes('orchestrate') && names.includes('curate'));
+  assert.ok(names.includes('pr') && names.includes('coordinator') && names.includes('curate'));
+  for (const archived of ['orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
+    assert.ok(!names.includes(archived), `archived skill must not be discovered: ${archived}`);
+  }
+  const listed = skillLines({ frameworkDir: FRAMEWORK_SKILLS_DIR, skillsHome: tmp(), systemDir: tmp() }, tmp(), 'p');
+  assert.ok(listed.some(l => l.startsWith('pr | framework |')));
+  assert.ok(listed.some(l => l.startsWith('coordinator | framework |')));
+  for (const archived of ['orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
+    assert.ok(!listed.some(l => l.startsWith(`${archived} |`)), `archived skill must not appear in skillLines: ${archived}`);
+  }
 });
 
 test('skillsWarnings silent with no skills dir', () => {

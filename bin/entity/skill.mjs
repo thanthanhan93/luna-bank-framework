@@ -9,7 +9,7 @@ import { cfg } from '../infra/config.mjs';
 
 export const SKILLS_DIR = 'skills'; // bank folder of learned skills: <bank>/skills/<scope>/<name>/SKILL.md
 export const SKILL_DESC_MAX = 250; // skill frontmatter description cap, chars
-export const SYSTEM_SKILLS_DIR = join(HOME, '.agents', 'skills'), FRAMEWORK_SKILLS_DIR = join(ROOT, 'agent-skills');
+export const SYSTEM_SKILLS_DIR = join(HOME, '.agents', 'skills'), FRAMEWORK_SKILLS_DIR = join(ROOT, 'agent-skills'), ARCHIVE_SKILLS_DIR = join(ROOT, 'archive', 'agent-skills');
 
 const CLAUDE_SKILLS_REL = ['.claude', 'skills']; // harness skills dir relative to a home or checkout root
 
@@ -187,10 +187,13 @@ export function skillLines(sources, bank, project) {
         add(`bank:${scope}`, name, join(skillsDir(scope, bank), name), skillRel(scope, name));
   for (const [name, d] of skillDirs(sources.frameworkDir)) add('framework', name, d, join(d, 'SKILL.md'));
   for (const [name, d] of skillDirs(sources.skillsHome)) {
-    if (isOurs(d, bank) || underDir(d, skillsRoot(bank))) continue; // learned skill: listed from the bank
+    if (isOurs(d, bank) || underDir(d, skillsRoot(bank)) || underDir(d, ARCHIVE_SKILLS_DIR)) continue; // learned or archived skill: never system
     add(underDir(d, sources.frameworkDir) ? 'framework' : 'system', name, d, join(d, 'SKILL.md'));
   }
-  for (const [name, d] of skillDirs(sources.systemDir)) add('system', name, d, join(d, 'SKILL.md'));
+  for (const [name, d] of skillDirs(sources.systemDir)) {
+    if (underDir(d, ARCHIVE_SKILLS_DIR)) continue;
+    add('system', name, d, join(d, 'SKILL.md'));
+  }
   const rank = o => OWNER_RANK[o.split(':')[0]];
   const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   return rows.sort((a, b) => rank(a.owner) - rank(b.owner) || cmp(a.name, b.name) || cmp(a.owner, b.owner)).map(r => r.line);

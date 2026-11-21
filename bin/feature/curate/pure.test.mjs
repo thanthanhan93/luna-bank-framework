@@ -65,7 +65,7 @@ test('layerOf: rules/ and learned-skill targets resolve to their layer, everythi
 });
 
 test('skillName: folder name of a skill target, null otherwise', () => {
-  assert.equal(skillName('skills/global/implementer-brief/SKILL.md'), 'implementer-brief');
+  assert.equal(skillName('skills/global/check-cases/SKILL.md'), 'check-cases');
   assert.equal(skillName('rules/a.md'), null);
 });
 

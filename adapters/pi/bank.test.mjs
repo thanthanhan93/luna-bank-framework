@@ -388,6 +388,11 @@ test('resources_discover returns the framework, dependency skills, and bank skil
   const res = await h.events.resources_discover(EV.resources_discover, h.ctx('s-skills'));
   const { skillsHome } = await import('../../bin/entity/skill.mjs');
   assert.deepEqual(res.skillPaths, [join(repoRoot(), 'agent-skills'), skillsHome(), join(bank, 'skills', 'global')]);
+  for (const archived of ['orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
+    assert.equal(existsSync(join(res.skillPaths[0], 'orchestration', archived)), false, `archived ${archived} outside skillPaths`);
+  }
+  assert.equal(existsSync(join(res.skillPaths[0], 'orchestration', 'pr', 'SKILL.md')), true);
+  assert.equal(existsSync(join(res.skillPaths[0], 'orchestration', 'coordinator', 'SKILL.md')), true);
 });
 
 test('skillPaths omits the bank skills dir when it does not exist', { skip: !canTs }, async () => {
