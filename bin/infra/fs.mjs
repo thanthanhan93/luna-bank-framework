@@ -1,15 +1,28 @@
 // Infra: generic fs and text helpers. Imports only node builtins and infra.
 import { readFileSync, readdirSync, existsSync, statSync, realpathSync } from 'node:fs';
-import { join, resolve, isAbsolute, sep } from 'node:path';
+import { join, resolve, isAbsolute, sep, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse } from './frontmatter.mjs';
 import { OUT_MAX, inRoot } from './roots.mjs';
 
 const INDEX_W = 80; // clip width
-export const realOrSelf = p => { try { return realpathSync(p); } catch { return p; } };
+// Resolve through symlinks; for a missing path, resolve the nearest existing ancestor and rejoin the missing tail.
+export const realOrSelf = p => {
+  if (!p) return p;
+  try { return realpathSync(p); } catch {}
+  const tail = [];
+  let cur = resolve(p);
+  while (true) {
+    try { return join(realpathSync(cur), ...tail); } catch {}
+    const parent = dirname(cur);
+    if (parent === cur) return p;
+    tail.unshift(basename(cur));
+    cur = parent;
+  }
+};
 // True when p is the OS temp dir or /tmp, or under one of them (realpath): test and eval sessions run there.
 export const underTmp = p => !!p && [tmpdir(), '/tmp'].some(t => { const r = realOrSelf(p), d = realOrSelf(t); return r === d || r.startsWith(d + sep); });
-export const underDir = (p, dir) => (realOrSelf(p) + sep).startsWith(realOrSelf(dir) + sep); // realpath prefix check; a missing path compares as itself
+export const underDir = (p, dir) => (realOrSelf(p) + sep).startsWith(realOrSelf(dir) + sep); // realpath prefix check; missing paths resolve from nearest existing ancestor
 // root-joined absolute path of an untrusted relative target, or null when absolute, has `..`, or leaves root.
 export function safePath(root, rel) {
   if (typeof rel !== 'string' || !rel || isAbsolute(rel) || rel.split(/[\\/]/).some(s => s === '..')) return null;

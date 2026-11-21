@@ -9,7 +9,7 @@ import { underDir } from '../infra/fs.mjs';
 import { git } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
 import { rulesDir } from '../entity/rule.mjs';
-import { FRAMEWORK_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
+import { FRAMEWORK_SKILLS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
 import { DEPENDENCY_SKILLS } from '../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../entity/layers.mjs';
@@ -63,9 +63,11 @@ const STATUS_COLORS = {
   created: 'cyan',
   installed: 'cyan',
   relinked: 'yellow',
+  removed: 'yellow',
   preserved: 'yellow',
   'would create': 'yellow',
   'would relink': 'yellow',
+  'would remove': 'yellow',
   'would run': 'yellow',
   'would install': 'yellow',
   conflict: 'red',
@@ -138,15 +140,35 @@ function configAndCliLinks() {
   if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').includes(lb)) console.log('add to your shell profile: export PATH="$HOME/.local/bin:$PATH"');
 }
 
+// Remove existing symlinks in skillsHome() pointing into the framework skills dir (now dangling) or the archive dir;
+// live framework skills and foreign links or real directories stay untouched.
+function removeArchivedSkillLinks(dest, liveSkills) {
+  if (!existsSync(dest)) return;
+  for (const name of readdirSync(dest)) {
+    if (liveSkills.has(name)) continue;
+    const p = join(dest, name);
+    let st; try { st = lstatSync(p); } catch { continue; }
+    if (!st.isSymbolicLink()) continue;
+    let target; try { target = resolve(dirname(p), readlinkSync(p)); } catch { continue; }
+    const ours = (underDir(target, FRAMEWORK_SKILLS_DIR) && !existsSync(p)) || underDir(target, ARCHIVE_SKILLS_DIR);
+    if (!ours) continue;
+    if (DRY) { say('would remove', p); continue; }
+    unlinkSync(p);
+    say('removed', p);
+  }
+}
+
 // Claude Code links; null when two framework skills share a name (conflict, nothing linked).
 function claudeLinks() {
   section('Claude Code');
   const skills = new Map();
+  let dupes = 0;
   for (const [n, d] of frameworkSkills()) {
-    if (skills.has(n)) { conflicts++; say('conflict', n, `${shortPath(skills.get(n))} and ${shortPath(d)}: two framework skills share a name`); } else skills.set(n, d);
+    if (skills.has(n)) { dupes++; conflicts++; say('conflict', n, `${shortPath(skills.get(n))} and ${shortPath(d)}: two framework skills share a name`); } else skills.set(n, d);
   }
-  if (conflicts) return null;
+  if (dupes) return null;
   for (const [n, d] of skills) link(join(skillsHome(), n), d, true);
+  removeArchivedSkillLinks(skillsHome(), skills);
   const agentDirs = [skills.get('curate')].filter(Boolean).map(d => join(d, 'agents')).filter(d => existsSync(d));
   const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => [d, f]));
   for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));

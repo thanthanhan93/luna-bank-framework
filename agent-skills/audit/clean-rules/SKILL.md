@@ -11,7 +11,7 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 - Tag a description finding: a learned skill whose `description` breaks the Description section of `protocol/rule-skill.md` or misses a case its body handles; give the rewritten line, or the vehicle that section names when no observable cue exists.
 - Apply the File boundaries tests in `protocol/rule-skill.md` to every suspected duplicate: the same entity with a different trigger or outcome is not a duplicate.
 - When `bank check` warns that a rules scope is over its size warning, sweep that scope and order the findings by chars saved: turn into a check, duplicate, compress, demote, then fold.
-- Report a learned skill whose moment sits inside a framework skill's flow (e.g. briefing an implementer inside orchestrate) as a fold candidate: fold it by a PR into that framework skill, then remove the bank copy.
+- Report a learned skill whose moment sits inside a framework skill's flow (e.g. a PR check inside /pr) as a fold candidate: fold it by a PR into that framework skill, then remove the bank copy.
 
 ## Report
 
