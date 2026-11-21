@@ -26,13 +26,13 @@ const emptyHome = () => ({ skillsHome: join(tmp(), 'none'), systemDir: join(tmp(
 
 test('curate-inputs: skills.txt lists bank, then framework, then system with owner and path', async () => {
   clearSkills();
-  mkSkill(b, 'skills/global/implementer-brief', SK('implementer-brief', 'Brief an implementer. More.'));
+  mkSkill(b, 'skills/global/check-cases', SK('check-cases', 'Check cases before narrowing. More.'));
   const frameworkDir = tmp(), systemDir = tmp();
   const fw = mkSkill(frameworkDir, 'fw-skill', SK('fw-skill', 'Framework one.'));
   mkSkill(systemDir, 'sys-skill', SK('sys-skill', 'System one.'));
   const txt = await skillsTxt(join(b, '.cache', 'curate', 'sk1'), { ...emptyHome(), frameworkDir, systemDir });
   assert.equal(txt, [
-    'implementer-brief | bank:global | skills/global/implementer-brief/SKILL.md | Brief an implementer. More.',
+    'check-cases | bank:global | skills/global/check-cases/SKILL.md | Check cases before narrowing. More.',
     `fw-skill | framework | ${join(fw, 'SKILL.md')} | Framework one.`,
   ].map(l => `${l}\n`).join(''));
 });

@@ -1036,13 +1036,13 @@ test('verify: skill skips use DRAFT_SKIPS and need no staged file; null-layer ta
   wDrafts(d, [skillSkipDraft('skills/global/x/SKILL.md', 'in-repo')]);
   let r = verify(b, id); assert.equal(r.status, 1, r.stdout);
   assert.match(r.stdout, /bad skip reason 'in-repo'/);
-  wDrafts(d, [skillSkipDraft('skills/global/implementer-brief-x/SKILL.md', 'no-evidence', 'covered by implementer-brief')]);
+  wDrafts(d, [skillSkipDraft('skills/global/check-cases-x/SKILL.md', 'no-evidence', 'covered by check-cases')]);
   assert.equal(verify(b, id).status, 0);
-  wDrafts(d, [skillSkipDraft('skills/global/implementer-brief-x/SKILL.md', 'covered', 'covered by implementer-brief')]);
+  wDrafts(d, [skillSkipDraft('skills/global/check-cases-x/SKILL.md', 'covered', 'covered by check-cases')]);
   assert.equal(verify(b, id).status, 0);
-  wDrafts(d, [skillSkipDraft('agent-skills/implementer-brief/SKILL.md', 'no-evidence', 'covered by implementer-brief')]);
+  wDrafts(d, [skillSkipDraft('agent-skills/check-cases/SKILL.md', 'no-evidence', 'covered by check-cases')]);
   r = verify(b, id); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /target agent-skills\/implementer-brief\/SKILL\.md not under rules\/ or skills\/<scope>\/<name>\/SKILL\.md/);
+  assert.match(r.stdout, /target agent-skills\/check-cases\/SKILL\.md not under rules\/ or skills\/<scope>\/<name>\/SKILL\.md/);
 });
 
 test('verify: skill edit removing over half the lines warns, exit unchanged', () => {

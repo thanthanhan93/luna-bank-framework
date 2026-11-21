@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, symlinkSync, chmodSync, realpathSync } from '
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { inRoot } from './roots.mjs';
-import { mdsDeep } from './fs.mjs';
+import { mdsDeep, realOrSelf, underDir } from './fs.mjs';
 import { tmp, put, mkrepo } from '../testkit.mjs';
 
 test('git() timeout follows BANK_GIT_TIMEOUT_MS', () => {
@@ -102,4 +102,15 @@ test('BANK: MEMORY_BANK wins, else the config link, else ~/bank', () => {
   assert.equal(bankOf(linked), realpathSync(target));
   const empty = tmp();
   assert.equal(bankOf(empty), join(realpathSync(empty), 'bank'));
+});
+
+test('realOrSelf and underDir resolve missing tails through symlinked ancestors', () => {
+  const real = tmp(), linkWrap = tmp(), fwLink = join(linkWrap, 'framework');
+  mkdirSync(join(real, 'agent-skills/orchestration'), { recursive: true });
+  symlinkSync(real, fwLink);
+  const missingThroughLink = join(fwLink, 'agent-skills/orchestration/orchestrate');
+  assert.equal(realOrSelf(missingThroughLink), join(realpathSync(real), 'agent-skills/orchestration/orchestrate'));
+  assert.equal(underDir(missingThroughLink, join(real, 'agent-skills')), true);
+  assert.equal(underDir(join(fwLink, 'other/orchestrate'), join(real, 'agent-skills')), false);
+  assert.equal(realOrSelf('/nonexistent-root-zzz/x'), '/nonexistent-root-zzz/x');
 });
