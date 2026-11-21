@@ -5,3 +5,5 @@ eval/results/
 # graphify code graph (regenerate: graphify extract . --code-only)
 graphify-out/
 syzon-system/
+# Playwright CLI output (may contain credentials)
+.playwright-cli/

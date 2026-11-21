@@ -1,11 +1,18 @@
-# CLAUDE.md
+## Điều phối (tạm thời)
+- pstack (poteto-mode) cho quy trình; phiên chính là dispatcher.
+- Nhiều CLI: dispatch qua Orca (`orchestration` skill): claude (9router), opencode (model công ty), antigravity (Gemini).
+- Ưu tiên antigravity (rẻ) cho task không cần bank (không có adapter); task cần ghi bank: opencode/pi.
+- Worker antigravity tự sửa file: subagent pstack trên Antigravity chỉ đọc.
+- Task khó: duyệt kế hoạch rồi duyệt PR; task dễ: chỉ duyệt PR.
+- Worker ghi comment; chỉ phiên chính đổi trạng thái task. Câu hỏi của worker đi qua phiên chính (`orchestration ask`).
+- Bảng task: chưa chốt (beads hay mở rộng bank backlog), xem backlog item `task-board-for-pstack-orca`.
 
 ## Language
 - Talk Vietnamese, keep English technical terms. Code/specs/ADRs in English.
 - User dictates by voice (typos): read by closest meaning; ask only if a typo changes meaning.
 
 ## Purpose
-Code for the memory bank (ADR 0032, `docs/spec/memory/`). Data lives in luna-knowledge-bank at `$MEMORY_BANK` (default `~/bank`); this repo never holds bank data.
+Data lives in luna-knowledge-bank at `$MEMORY_BANK` (default `~/bank`); this repo never holds bank data.
 
 ## Layout
 - Read `docs/map.md` first: code, flows, data layout, where to change what.
