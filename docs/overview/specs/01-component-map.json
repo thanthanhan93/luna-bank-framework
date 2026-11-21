@@ -17,7 +17,7 @@
       "id": "session",
       "type": "frontend",
       "label": "Session agent",
-      "sublabel": "Claude Code hooks | opencode | pi",
+      "sublabel": "Claude Code hooks | opencode",
       "pos": [
         760,
         40
@@ -35,10 +35,6 @@
         {
           "path": "adapters/opencode/bank.js",
           "line": 243
-        },
-        {
-          "path": "adapters/pi/bank.ts",
-          "line": 152
         }
       ]
     },

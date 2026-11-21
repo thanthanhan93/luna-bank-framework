@@ -2,7 +2,7 @@
 
 - pstack (poteto-mode) runs the workflow; the main session is the dispatcher.
 - Several CLIs: dispatch through Orca (`orchestration` skill): claude (9router), opencode (company models), antigravity (Gemini).
-- Prefer antigravity (cheap) for tasks that need no bank (no adapter); tasks that write the bank: opencode or pi.
+- Prefer antigravity (cheap) for tasks that need no bank (no adapter); tasks that write the bank: opencode.
 - Antigravity workers edit files themselves: pstack subagents on Antigravity are read-only.
 - The main session hands every task to a new session through Orca and does not do it itself; it stays in the discussion with the user.
 - New session (lead): Claude CLI `--model role-lead`, running poteto-mode in the item's worktree (`--worktree path:<worktree>`); the lead plans, splits and reviews diffs, and writes no code.

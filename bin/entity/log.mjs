@@ -15,12 +15,34 @@ export const section = (t, head) => { const out = []; let on = false; for (const
 export const logBacklogId = t => { const re = new RegExp(`\\(backlog (${ITEM_ID})`); for (const s of [section(t, 'Done'), section(t, 'Open'), t]) { const m = s.match(re); if (m) return m[1]; } return ''; }; // the first `(backlog <id>)` tag: Done, then Open, then anywhere; '' when none
 
 export const sessionOf = t => t.match(/^session:\s*(\S+)/m)?.[1] || '';
-// Platform from the `session:` value: `ses_` or `opencode` / `opencode-...` is opencode, a uuid or bare 8 hex is Claude Code, anything else or no line is `unknown`.
+// Historical pi stubs (active through 2026-W47) carry UUID session IDs matching Claude Code's regex; keep pi stubs/transcripts as `unknown`.
+// Restrict pi detection to leading stub metadata (after optional frontmatter) so quoted stub/transcript lines in a log or stub body never misclassify.
+const PI_STUB_HEAD_RE = /^# Log stub \(pi\b/;
+const PI_TRANSCRIPT_VAL_RE = /\/\.pi\/agent\/sessions\//;
+const STUB_META_RE = /^(?:session|transcript|cwd|branch|item):(?:\s|$)/;
+function isPiStub(t) {
+  const { fm, body } = parse(t);
+  if (typeof fm?.transcript === 'string' && PI_TRANSCRIPT_VAL_RE.test(fm.transcript)) return true;
+  const lines = body.split(/\r?\n/);
+  let i = 0;
+  while (i < lines.length && !lines[i].trim()) i++;
+  if (i < lines.length && lines[i].startsWith('# Log stub (')) {
+    if (PI_STUB_HEAD_RE.test(lines[i])) return true;
+    i++;
+    while (i < lines.length && !lines[i].trim()) i++;
+  }
+  for (; i < lines.length && STUB_META_RE.test(lines[i]); i++) {
+    const m = lines[i].match(/^transcript:\s*(.*)$/);
+    if (m && PI_TRANSCRIPT_VAL_RE.test(m[1])) return true;
+  }
+  return false;
+}
+// Platform from the `session:` value: `ses_` or `opencode` / `opencode-...` is opencode, a uuid or bare 8 hex (excluding pi stubs/transcripts) is Claude Code, anything else or no line is `unknown`.
 export const LOG_PLATFORMS = ['claude-code', 'opencode', 'unknown'];
 export const logPlatform = t => {
   const v = sessionOf(t);
   if (/^(ses_|opencode(-|$))/.test(v)) return 'opencode';
-  if (/^([0-9a-f]{8}-[0-9a-f-]+|[0-9a-f]{8})$/.test(v)) return 'claude-code';
+  if (/^([0-9a-f]{8}-[0-9a-f-]+|[0-9a-f]{8})$/.test(v)) return isPiStub(t) ? 'unknown' : 'claude-code';
   return 'unknown';
 };
 export const cwdOf = t => t.match(/^cwd:\s*(\S+)/m)?.[1] || '';

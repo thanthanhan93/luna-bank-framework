@@ -139,11 +139,10 @@ test('context-check: turn 10 nudge plus 185k token warning print one JSON envelo
   } finally { rmSync(tf, { force: true }); }
 });
 
-test('context-check: opencode tokens message carries the context-check: prefix, pi and Claude messages carry none', () => {
+test('context-check: opencode tokens message carries the context-check: prefix, Claude message carries none', () => {
   const cc = h => spawnBank(['context-check'], { input: JSON.stringify({ session_id: `pfx${process.pid}`, tokens: 190000, ...h }) });
   const ctx = r => JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
   assert.match(ctx(cc({ hook_event_name: 'opencode' })), /^context-check: Context 190k tokens\. Write bank log/);
-  assert.match(ctx(cc({ hook_event_name: 'pi' })), /^Context 190k tokens\./);
   assert.match(ctx(cc({ hook_event_name: 'UserPromptSubmit' })), /^Context 190k tokens\./);
 });
 
@@ -177,24 +176,22 @@ test('context-check: BANK_TURN_NUDGE_TURNS=2 nudges on turn 2 and the message sa
   } finally { rmSync(tf, { force: true }); }
 });
 
-test('context-check: the turn nudge counts opencode and pi calls, the bank decides the threshold', () => {
+test('context-check: the turn nudge counts opencode calls, the bank decides the threshold', () => {
   const bank = tmp(), repo = mkrepo('nudge-cli-proj');
-  // Threshold 3 through the config env key (default 10 is asserted in the claude test above): the bank decides it, and three turns prove each cli's event is counted.
+  // Threshold 3 through the config env key (default 10 is asserted in the claude test above): the bank decides it, and three turns prove the cli's event is counted.
   const cg = payload => spawnBank(['context-check'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank, BANK_TURN_NUDGE_TURNS: '3' } });
-  for (const cli of ['pi', 'opencode']) {
-    const sid = `nudge-${cli}${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
-    rmSync(tf, { force: true });
-    try {
-      for (let i = 1; i <= 2; i++) assert.equal(cg({ hook_event_name: cli, session_id: sid, cwd: repo, tokens: 1000 }).stdout, '', `${cli} turn ${i} silent below the threshold`);
-      const ctx = JSON.parse(cg({ hook_event_name: cli, session_id: sid, cwd: repo, tokens: 1000 }).stdout).hookSpecificOutput.additionalContext;
-      assert.match(ctx, /3 user turns this session, no bank log written yet/, cli);
-      assert.doesNotMatch(ctx, /Context \d+k tokens/, 'below warn_tokens: no token warning');
-    } finally { rmSync(tf, { force: true }); }
-  }
-  const sid = `nudge-notok${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
+  const sid = `nudge-opencode${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
   rmSync(tf, { force: true });
   try {
-    for (let i = 1; i <= 2; i++) cg({ hook_event_name: 'pi', session_id: sid, cwd: repo });
-    assert.match(JSON.parse(cg({ hook_event_name: 'pi', session_id: sid, cwd: repo }).stdout).hookSpecificOutput.additionalContext, /3 user turns/, 'pi without tokens still counts');
+    for (let i = 1; i <= 2; i++) assert.equal(cg({ hook_event_name: 'opencode', session_id: sid, cwd: repo, tokens: 1000 }).stdout, '', `opencode turn ${i} silent below the threshold`);
+    const ctx = JSON.parse(cg({ hook_event_name: 'opencode', session_id: sid, cwd: repo, tokens: 1000 }).stdout).hookSpecificOutput.additionalContext;
+    assert.match(ctx, /3 user turns this session, no bank log written yet/, 'opencode');
+    assert.doesNotMatch(ctx, /Context \d+k tokens/, 'below warn_tokens: no token warning');
   } finally { rmSync(tf, { force: true }); }
+  const sidNoTok = `nudge-notok${process.pid}`, tfNoTok = join(tmpdir(), `bank-turns-${sidNoTok}`);
+  rmSync(tfNoTok, { force: true });
+  try {
+    for (let i = 1; i <= 2; i++) cg({ hook_event_name: 'opencode', session_id: sidNoTok, cwd: repo });
+    assert.match(JSON.parse(cg({ hook_event_name: 'opencode', session_id: sidNoTok, cwd: repo }).stdout).hookSpecificOutput.additionalContext, /3 user turns/, 'opencode without tokens still counts');
+  } finally { rmSync(tfNoTok, { force: true }); }
 });

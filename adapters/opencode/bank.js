@@ -33,7 +33,7 @@ const dump = (kind, data) => {
   try { mkdirSync(dumpTo, { recursive: true }); writeFileSync(join(dumpTo, `${String(readdirSync(dumpTo).length + 1).padStart(3, '0')}-${kind}.json`), JSON.stringify({ kind, data }, null, 2)); } catch (e) { console.error('bank: dump:', e.message); }
 };
 
-// Guard engine helpers (before-tool and after-tool moments). verdictOf is duplicated in adapters/pi/bank.ts on purpose (process boundary: no shared import between single-file adapters); keep them identical.
+// Guard engine helpers (before-tool and after-tool moments).
 const canonTool = name => /^(shell|bash)$/i.test(name) ? 'Bash' : String(name).replace(/^./, c => c.toUpperCase());
 const canonInput = input => Object.fromEntries(Object.entries(input ?? {}).map(([k, v]) => [k.replace(/[A-Z]/g, c => '_' + c.toLowerCase()), v]));
 const resourceOf = (tool, input) => tool === 'Bash' ? input?.command : (input?.filePath ?? input?.path ?? input?.file_path);

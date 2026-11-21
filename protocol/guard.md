@@ -48,16 +48,16 @@ Per-type caps of that example live in a table inside each `check.mjs`; `BANK_TOO
 
 One declaration runs on every CLI, with these recorded exceptions:
 
-| Cell or field | Claude Code | opencode | pi |
-|---|---|---|---|
-| `prompt-submit` block | reason shown | reason lost (HTTP 500) | works |
-| `pre-compact` block | works | not routed | not on overflow |
-| `subagent-start` inject | works | first model request of a child session | no child marker (probed 2026-11-07), not routed |
-| `after-tool` inject | works | shell tool errors recognised only | skips failed calls |
-| `agent_id`, `agent_type` | subagent only | child session | not sent |
-| `top_level_worker` | not sent | dispatched top-level session (`agent_id` also set) | not sent |
+| Cell or field | Claude Code | opencode |
+|---|---|---|
+| `prompt-submit` block | reason shown | reason lost (HTTP 500) |
+| `pre-compact` block | works | not routed |
+| `subagent-start` inject | works | first model request of a child session |
+| `after-tool` inject | works | shell tool errors recognised only |
+| `agent_id`, `agent_type` | subagent only | child session |
+| `top_level_worker` | not sent | dispatched top-level session (`agent_id` also set) |
 
-A guard that reads `agent_id` therefore never fires on pi: `no-nested-subagent` is unenforced there. On opencode a guard that must spare a dispatched top-level worker passes an event whose `top_level_worker` is `true`.
+On opencode a guard that must spare a dispatched top-level worker passes an event whose `top_level_worker` is `true`.
 Owner of the cells: `CELLS` and `UNROUTED` in `bin/entity/guard.mjs`.
 
 ## Effects

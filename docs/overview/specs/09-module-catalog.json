@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "0face202f5d64d2dc347d722f28b3de5b5b98153"
+      "revision": "7801ebd9e00546bda33d8cceec8612b808cb601b"
     },
     "legend": {
       "entries": {
@@ -229,7 +229,7 @@
       "id": "bin_feature_dependency_install_mjs",
       "type": "backend",
       "label": "dependency-install.mjs",
-      "sublabel": "Dependency skill installation…",
+      "sublabel": "Downloads, validates and installs…",
       "pos": [
         944,
         204
@@ -2618,25 +2618,6 @@
           "path": "bin/source/opencode.mjs"
         }
       ]
-    },
-    {
-      "id": "bin_source_pi_mjs",
-      "type": "external",
-      "label": "pi.mjs",
-      "sublabel": "pi session source for the log…",
-      "pos": [
-        968,
-        1690
-      ],
-      "size": [
-        214,
-        40
-      ],
-      "sources": [
-        {
-          "path": "bin/source/pi.mjs"
-        }
-      ]
     }
   ],
   "boundaries": [
@@ -2878,8 +2859,7 @@
       "wraps": [
         "bin_source_claude_mjs",
         "bin_source_opencode_usage_mjs",
-        "bin_source_opencode_mjs",
-        "bin_source_pi_mjs"
+        "bin_source_opencode_mjs"
       ],
       "pad": 12
     }

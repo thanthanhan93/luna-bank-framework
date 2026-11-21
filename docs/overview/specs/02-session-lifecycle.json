@@ -377,7 +377,7 @@
       "dot": "amber",
       "title": "Điểm căng thẳng: Hai lớp Guard và Khác biệt giữa các Adapter",
       "items": [
-        "Hai lớp guard (git-guard + guard engine) và khác biệt route giữa Claude Code, opencode, pi - chi tiết: trang 04 (adapter parity); worktree claim và PR state trong git-guard: trang 11"
+        "Hai lớp guard (git-guard + guard engine) và khác biệt route giữa Claude Code và opencode - chi tiết: trang 04 (adapter parity); worktree claim và PR state trong git-guard: trang 11"
       ]
     },
     {

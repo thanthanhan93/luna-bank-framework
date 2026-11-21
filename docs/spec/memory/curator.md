@@ -100,7 +100,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
 
 ### 1. Background start
 
-- **Run by**: `bank curate-bg --quiet` at session start (Claude Code `SessionStart` in `hooks/hooks.json`, pi `session_start` in `adapters/pi/bank.ts`, opencode once per main session in `adapters/opencode/bank.js`), or by hand with `[--project p]` (`curate/bg.mjs:109-155`).
+- **Run by**: `bank curate-bg --quiet` at session start (Claude Code `SessionStart` in `hooks/hooks.json`, opencode once per main session in `adapters/opencode/bank.js`), or by hand with `[--project p]` (`curate/bg.mjs:109-155`).
   No session-end trigger exists.
 - **Input**: PATH, `NINEROUTER_KEY`, `NINEROUTER_URL`, run states, `runs.jsonl`, `work/*/log/`.
 - **Accepts**: the gate passes every check in this order (`gate()`, `bg.mjs:42-58`): background curate not switched off (no `.cache/curate/bg-off`; `bank curate-bg --off` writes it, `--on` removes it); `claude` on PATH; key and URL set; no running run of any project; no breaker; no ready run of any project; a project qualifies; the router answers any HTTP response within 2 s; the lock is free.
@@ -183,7 +183,7 @@ A driver step failure always writes `status.json` failed with `step`, `error` (f
     A log without a `session:` line is never matched by `--skip-session`.
   - Kept: a unit whose log is readable, not fresh, and not of a session with a live transcript; no orphan stub is kept (`prep.mjs:68-77`).
     Every log of a session whose stub has a live transcript is left out of the run, including a log with no stub (`prep.mjs:58,68-74`).
-    An unclosed log is also left out while its session's Claude Code or pi transcript is live; a log without `session:` is left out while any session whose cwd is in the project is live, or any stub of the project has a live transcript (`prep.mjs` `liveTranscripts`).
+    An unclosed log is also left out while its session's Claude Code transcript is live; a log without `session:` is left out while any session whose cwd is in the project is live, or any stub of the project has a live transcript (`prep.mjs` `liveTranscripts`).
   - Noise: orphan stubs that are readable, not fresh and not live, and kept units whose log has no curatable line (their paired stub goes with them); listed in `units.json` `noise`, sent to no role, archived at commit (`prep.mjs:78-91`).
   - Unit text holds only log `Lessons:`, `Failures:` and `Facts:` lines, each prefixed with its log line number; a paired stub adds no text (`sections.mjs:137-146`).
   - Units sort by file name; `--latest N` keeps the newest N; batches pack in that order up to `--budget` characters (default 40000) and optionally `--batch` units; a unit over the budget is a batch alone; `--one-batch` keeps the first batch and prints `left for a later run: <m> units` (`prep.mjs:92-115`).

@@ -58,33 +58,6 @@
    ]
   },
   {
-   "id": "pi",
-   "type": "frontend",
-   "label": "pi",
-   "sublabel": "adapters/pi/bank.ts",
-   "pos": [
-    40,
-    300
-   ],
-   "size": [
-    150,
-    68
-   ],
-   "tag": "4 moment",
-   "sources": [
-    {
-     "path": "adapters/pi/bank.ts",
-     "line": 95,
-     "end_line": 98
-    },
-    {
-     "path": "adapters/pi/bank.ts",
-     "line": 225,
-     "end_line": 303
-    }
-   ]
-  },
-  {
    "id": "cmd",
    "type": "backend",
    "label": "guard run",
@@ -345,13 +318,6 @@
    "variant": "security"
   },
   {
-   "id": "c3",
-   "from": "pi",
-   "to": "cmd",
-   "label": "runGuard",
-   "variant": "security"
-  },
-  {
    "id": "c4",
    "from": "cmd",
    "to": "dispatch",
@@ -444,7 +410,7 @@
    "dot": "violet",
    "title": "Định tuyến theo CLI",
    "items": [
-    "Chưa route: opencode pre-compact (UNROUTED, guard.mjs:11), pi subagent-start (không có marker session con)",
+    "Chưa route: opencode pre-compact (UNROUTED, guard.mjs:11)",
     "Bảng định tuyến moment theo từng CLI: xem trang 04 (Adapter Parity)"
    ]
   },

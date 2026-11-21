@@ -5,7 +5,7 @@ const SUBS = {
   list: () => import('../feature/guard-list.mjs'),
   show: () => import('../feature/guard-show.mjs'),
 };
-const USAGE = 'usage: bank.mjs guard run <moment> --cli <claude|opencode|pi> | list | show <id>';
+const USAGE = 'usage: bank.mjs guard run <moment> --cli <claude|opencode> | list | show <id>';
 
 const readHookJson = () => {
   try { return process.stdin.isTTY ? '' : readFileSync(0, 'utf8'); } catch { return ''; }

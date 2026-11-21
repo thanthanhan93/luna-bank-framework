@@ -112,22 +112,6 @@ test('fresh plugin install: no update call', () => {
   assert.doesNotMatch(readFileSync(log, 'utf8'), /plugin (marketplace )?update/);
 });
 
-test('pi extension linked when ~/.pi exists, rerun ok', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.pi'), { recursive: true });
-  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'adapters/pi/bank.ts');
-  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  const p = join(home, '.pi/agent/extensions/bank.ts');
-  assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(src));
-  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*\.pi\/agent\/extensions\/bank\.ts/m);
-});
-
-test('no ~/.pi: setup stays green, no link', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
-  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(existsSync(join(home, '.pi/agent/extensions/bank.ts')), false);
-});
-
 test('bank resolved via config link; MEMORY_BANK overrides', () => {
   const home = tmp(), real = join(tmp(), 'b'); mkdirSync(join(real, 'rules/global'), { recursive: true }); writeFileSync(join(real, 'rules/global/g.md'), 'VIA CFG\n');
   mkdirSync(join(home, '.config/luna-bank'), { recursive: true });
@@ -344,14 +328,12 @@ test('bank setup missing dependency version on fetch error continues setup but e
 test('setup output includes section groups and shorthand path tokens', () => {
   const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
   mkdirSync(join(home, '.config/opencode'), { recursive: true });
-  mkdirSync(join(home, '.pi'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`);
   const r = run(env, 'setup', '--dry');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /\[Core & Bank\]/);
   assert.match(r.stdout, /\[Claude Code\]/);
   assert.match(r.stdout, /\[OpenCode\]/);
-  assert.match(r.stdout, /\[Pi\]/);
   assert.match(r.stdout, /\[Git Hooks\]/);
   assert.match(r.stdout, /\[Dependencies\]/);
   assert.match(r.stdout, /would create <bank>/);
