@@ -29,7 +29,7 @@ Plan: <path>                    # optional
 - Done: `backlog sync` moves an item whose link has landed to `done/`; `backlog done <id> --evidence <path>` closes any kind by hand (decision without PR, merge outside GitHub, parent, stacked PR) and writes the same `Done:` line. States: glossary `Item status`.
 - Todo: lines are steps done on the branch before merge; never write merge or `backlog done` steps; a step that must run after merge becomes its own item before the PR opens.
 - Parent: a child item carries `Parent: <item id>` and its own `Plan:`; the parent closes as in Done.
-- Plan: names the plan's bank path, relative to `$MEMORY_BANK`. writing-plans writes it after saving the plan; orchestrate reads it to find the plan.
+- Plan: names the plan's bank path, relative to `$MEMORY_BANK`.
 - Notes: `## Notes` holds the next-session state (content rule: `handoff.md`).
 - Update the Todo: mark finished lines `[x]` and keep them; remaining `- [ ]` lines go first, in order.
 - Commands: `claim`, `release` (frees the link; used for idle links), `rename <id> <new-id>` (any slug; moves the item and its link), `done [--evidence <path>]`, `drop` (deletes the item), `list`, `sync`. Never create, rename or move a link or item file by hand.

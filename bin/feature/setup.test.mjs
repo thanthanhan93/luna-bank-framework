@@ -52,6 +52,29 @@ test('shared agents linked into opencode only (claude gets them from the plugin)
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*(implementer|researcher)/m);
 });
 
+test('pstack bank playbook linked for every project, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'pstack', 'bank.md');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const dst = join(home, '.agents/playbooks/bank.md');
+  assert.ok(lstatSync(dst).isSymbolicLink());
+  assert.equal(realpathSync(dst), realpathSync(src));
+  assert.equal(existsSync(join(home, '.claude/pstack-models.md')), false);
+  assert.equal(existsSync(join(home, '.claude/rules/pstack-models.md')), false);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*pstack/m);
+});
+
+test('pstack bank playbook conflict leaves foreign file untouched and exits 1', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const dst = join(home, '.agents/playbooks/bank.md');
+  mkdirSync(dirname(dst), { recursive: true });
+  writeFileSync(dst, 'foreign playbook');
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict ~\/\.agents\/playbooks\/bank\.md -> <repo>\/pstack\/bank\.md/m);
+  assert.equal(readFileSync(dst, 'utf8'), 'foreign playbook');
+});
+
 test('overview skill linked into claude and opencode command, rerun ok', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/user-invoked/overview');
@@ -73,7 +96,7 @@ test('conflict leaves foreign file, exit 1', () => {
 
 test('--dry creates nothing', () => {
   const home = tmp(), r = run(mk(home), 'setup', '--dry');
-  assert.match(r.stdout, /would create/); assert.equal(existsSync(join(home, '.local')), false); assert.equal(existsSync(join(home, 'bank')), false);
+  assert.match(r.stdout, /would create/); assert.equal(existsSync(join(home, '.local')), false); assert.equal(existsSync(join(home, 'bank')), false); assert.equal(existsSync(join(home, '.agents')), false);
 });
 
 test('no claude: commands printed', () => {
@@ -171,7 +194,7 @@ const ROOT_DIR = join(dirname(SCRIPT), '..');
 const setupEnv = () => { const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true }); return { home, env: mk(home, {}, `${sd}:${BASE}`) }; };
 const oldLinks = home => {
   const l = [
-    [join(home, '.claude/skills/pr'), join(ROOT_DIR, 'agent-skills/pr')],
+    [join(home, '.claude/skills/shot'), join(ROOT_DIR, 'agent-skills/shot')],
     [join(home, '.claude/agents/curate-writer.md'), join(ROOT_DIR, 'agent-skills/curate/agents/curate-writer.md')],
     [join(home, '.config/opencode/commands/handoff.md'), join(ROOT_DIR, 'agent-skills/handoff/SKILL.md')],
   ];
@@ -182,8 +205,8 @@ const oldLinks = home => {
 test('every leaf skill linked by name, no group folder linked, archived skills excluded, rerun creates nothing', () => {
   const { home, env } = setupEnv();
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const n of ['pr', 'coordinator', 'curate', 'handoff']) assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), n);
-  for (const n of ['orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
+  for (const n of ['curate', 'handoff', 'log', 'shot']) assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), n);
+  for (const n of ['pr', 'coordinator', 'orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
     assert.equal(existsSync(join(home, '.claude/skills', n)), false, `archived ${n}`);
   }
   for (const g of ['orchestration', 'user-invoked']) assert.equal(existsSync(join(home, '.claude/skills', g)), false, g);
@@ -204,17 +227,17 @@ test('stale links of the old flat layout are relinked, exit 0', () => {
 test('dangling link outside agent-skills and live link elsewhere stay conflict, exit 1', () => {
   const { home, env } = setupEnv(), other = tmp();
   mkdirSync(join(home, '.claude/skills'), { recursive: true });
-  symlinkSync('/nonexistent/x', join(home, '.claude/skills/pr'));
+  symlinkSync('/nonexistent/x', join(home, '.claude/skills/shot'));
   symlinkSync(other, join(home, '.claude/skills/curate'));
   const r = run(env, 'setup'); assert.equal(r.status, 1, r.stdout);
-  assert.match(r.stdout, /^conflict .*skills\/pr/m); assert.match(r.stdout, /^conflict .*skills\/curate/m);
-  assert.equal(readlinkSync(join(home, '.claude/skills/pr')), '/nonexistent/x'); assert.equal(readlinkSync(join(home, '.claude/skills/curate')), other);
+  assert.match(r.stdout, /^conflict .*skills\/shot/m); assert.match(r.stdout, /^conflict .*skills\/curate/m);
+  assert.equal(readlinkSync(join(home, '.claude/skills/shot')), '/nonexistent/x'); assert.equal(readlinkSync(join(home, '.claude/skills/curate')), other);
 });
 
 test('--dry with stale links prints would relink and changes nothing', () => {
   const { home, env } = setupEnv(), l = oldLinks(home);
   const r = run(env, 'setup', '--dry');
-  assert.match(r.stdout, /^would relink .*skills\/pr/m);
+  assert.match(r.stdout, /^would relink .*skills\/shot/m);
   for (const [p, t] of l) assert.equal(readlinkSync(p), t);
 });
 
@@ -269,7 +292,7 @@ test('setup removes dangling framework links routed via symlinked framework path
   assert.match(r.stdout, /^removed .*skills\/writing-plans$/m);
   assert.throws(() => lstatSync(danglingViaCfg));
   assert.throws(() => lstatSync(archivedViaCfg));
-  assert.ok(lstatSync(join(skillsDir, 'pr')).isSymbolicLink());
+  assert.ok(lstatSync(join(skillsDir, 'shot')).isSymbolicLink());
 });
 
 test('setup preserves regular files at archived and live skill names, and CLI collisions do not skip skill linking or archive cleanup', () => {
@@ -280,7 +303,7 @@ test('setup preserves regular files at archived and live skill names, and CLI co
   const skillsDir = join(home, '.claude/skills');
   mkdirSync(skillsDir, { recursive: true });
   const archivedFile = join(skillsDir, 'orchestrate');
-  const liveFile = join(skillsDir, 'pr');
+  const liveFile = join(skillsDir, 'shot');
   const dangling = join(skillsDir, 'pick-model');
   writeFileSync(archivedFile, 'regular file at archived name');
   writeFileSync(liveFile, 'regular file at live skill');
@@ -289,7 +312,7 @@ test('setup preserves regular files at archived and live skill names, and CLI co
   const r = run(env, 'setup');
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /^conflict ~\/\.local\/bin\/bank/m);
-  assert.match(r.stdout, /^conflict ~\/\.claude\/skills\/pr/m);
+  assert.match(r.stdout, /^conflict ~\/\.claude\/skills\/shot/m);
   assert.match(r.stdout, /^removed ~\/\.claude\/skills\/pick-model$/m);
   assert.equal(readFileSync(join(home, '.local/bin/bank'), 'utf8'), 'custom bank');
   assert.equal(readFileSync(archivedFile, 'utf8'), 'regular file at archived name');
@@ -350,6 +373,7 @@ test('setup output includes section groups and shorthand path tokens', () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /\[Core & Bank\]/);
   assert.match(r.stdout, /\[Claude Code\]/);
+  assert.match(r.stdout, /\[pstack\]/);
   assert.match(r.stdout, /\[OpenCode\]/);
   assert.match(r.stdout, /\[Pi\]/);
   assert.match(r.stdout, /\[Git Hooks\]/);
@@ -359,4 +383,5 @@ test('setup output includes section groups and shorthand path tokens', () => {
   assert.match(r.stdout, /~\/\.config\/luna-bank\/bank -> <bank>/);
   assert.match(r.stdout, /~\/\.local\/bin\/bank -> <repo>\/bin\/bank\.mjs/);
   assert.match(r.stdout, /~\/\.claude\/rules\/bank -> <bank>\/rules\/global/);
+  assert.match(r.stdout, /~\/\.agents\/playbooks\/bank\.md -> <repo>\/pstack\/bank\.md/);
 });

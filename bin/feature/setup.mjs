@@ -176,6 +176,12 @@ function claudeLinks() {
   return { skills, agents };
 }
 
+// pstack bridge, every project: the bank playbook where poteto-mode reads home playbooks.
+function pstackStep() {
+  section('pstack');
+  link(join(HOME, '.agents', 'playbooks', 'bank.md'), join(ROOT, 'pstack', 'bank.md'));
+}
+
 function runClaude(list, ok) {
   for (const c of list) {
     if (DRY) { say('would run', `claude ${c.join(' ')}`); continue; }
@@ -258,6 +264,7 @@ export async function setup() {
   const claude = claudeLinks();
   if (!claude) return 1;
   pluginStep();
+  pstackStep();
   opencodeStep(claude);
   piStep();
   gitHooksStep();
