@@ -62,13 +62,23 @@ Adapted from the Hermes kanban lanes ("No assignee, no run ... Running and Revie
 
 ## Rules
 
-- Only the dispatcher changes `status:`, through `backlog status <id> <status>`; workers write `## Comments` only.
+- Every write to an item goes through a `backlog` command, Todo lines included (`backlog todo <id> --done <n>`); `## Notes` stays written by `/handoff`. No agent edits the item file by hand.
+- Only the dispatcher changes `status:`, through `backlog status <id> <status>`: one decider, and no two workers move the same item (Hermes, which lets workers move status, needs a run-ownership check for that: `hermes-agent/tools/kanban_tools.py:107-110`).
+- Workers write comments themselves with `backlog comment <id> "<text>"` at each phase change and at the finish; the dispatch spec carries the exact command, so a worker on a CLI without a bank adapter (antigravity) can run it.
+  Hermes (`kanban_comment`) and Orca Linear (one completion comment with the PR link) also let the worker comment.
+- The dispatcher writes the comment when Orca reports a worker stopped without `worker_done` (`escalation`, `exited`, `lost`), since the worker can no longer write it.
 - `backlog status` refuses: `ready` or `running` without `assignee:`; `ready` while `waits-on:` names an open item; leaving `triage` without an Intent.
 - A move to `blocked` requires a comment stating what the owner must do.
 - `assignee:` is the agent holding the item now and changes with the phase (writer, then reviewer, then writer again on a failed review).
   `backlog assign <id> <agent>` writes a comment for each change (`assignee antigravity -> opencode: out of quota`), so the history lives in Comments.
 - When the dispatcher reassigns a running item, it stops the old Orca worker first, then overwrites `dispatch:`.
 - `## Notes` keeps its handoff role (overwritten); `## Comments` is append-only and is where worker results land.
+
+## Reading an item: `backlog show <id>`
+
+A bounded view built by the command, no model summary: frontmatter fields, Intent, open Todo lines, Plan path, Notes, and the latest 30 comments, each cut at 2 KB, with a `N older comments` line when more exist.
+The caps follow Hermes' worker context (`hermes-agent/hermes_cli/kanban_db_context.py:23-27`: 30 comments, 2 KB each, 8 KB body); they are not measured on the bank.
+Readers: the dispatcher pastes it into the Orca dispatch spec, so the worker does not look the item up; a later session picking up an unfinished item reads it instead of the whole file.
 - The dispatcher claims on the worker's behalf: `backlog claim <id> --branch <b> --checkout <dir>`, since Orca creates the worker's worktree; today `claim` refuses the main checkout and reads the caller's own branch (`bin/feature/backlog.mjs:84-88`).
 
 ## Derived state becomes a drift check
@@ -98,7 +108,7 @@ Counted with `grep` on this branch (base `origin/main` eb895300); test files exc
 
 ## Order
 
-1. Format and `backlog status`, `assign`, `comment`, the `claim --branch --checkout` form; `itemState` as drift check; migrate the 13 open items.
+1. Format and `backlog status`, `assign`, `comment`, `todo`, `show`, the `claim --branch --checkout` form; `itemState` as drift check; migrate the 13 open items.
 2. Readers: SessionStart context, `serve`, coordinator skill, protocol and glossary.
 3. Removals: `(blocked:` and ` when ` parsing, `rename`, the legacy link read.
 4. Kanban tab (`backlog-kanban-tab-bank-ui`).
@@ -109,4 +119,7 @@ Counted with `grep` on this branch (base `origin/main` eb895300); test files exc
 - Status derived only from worktree and PR (today): the owner prefers an explicit status, readable at a glance and by workers; derivation stays as the drift check.
 - A Scheduled lane: no open item waits on a time.
 - Phase prefixes in comments instead of a status: superseded by the explicit status.
+- Only the dispatcher writes comments (workers report through Orca): both Hermes and Orca Linear let the worker comment, and a missing bank adapter does not stop a worker from running the CLI.
+- Workers moving status (Hermes `kanban_complete`, `kanban_block`): needs a run-ownership check; one decider is simpler.
+- Agents editing the item file by hand: they read the whole file and can break the format.
 - Linear free (250-issue cap), Hermes kanban (workers are Hermes profiles only), Backlog.md, vibe-kanban (unmaintained): rejected earlier in `task-board-for-pstack-orca`.
