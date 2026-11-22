@@ -60,7 +60,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `bank:.cache/curate/<run>/`: curate run files (see the /curate flow).
 - `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`. Only `bin/entity/backlog.mjs` reads this layout; exceptions: `bin/feature/serve.html` open chip (browser code) and eval fixture banks (`eval/questions.mjs`, `eval/run.mjs`).
 - `bank:work/<p>/handoff/`: legacy dir read by no code; handoffs live in session logs (`Handoff:`).
-- `bank:work/<p>/docs/<item-id or date-slug>/`: work docs of one item or session. `bank:docs/<p>/`: durable docs of a repo that forbids docs (mirrors repo `docs/`).
+- `bank:work/<p>/docs/<item-id or date-slug>/`: work docs of one item or session. `bank:docs/<p>/`: durable docs of a repo that takes no docs PRs (mirrors repo `docs/`).
 - `bank:audit/`: holds `history.jsonl` and the judge and backfill files, written by `audit snapshot`. Collectors in `bin/feature/audit/collect/` write versioned source rows; measures in `bin/feature/audit/measure/` compute on read from those rows and the forever loaders in `bin/feature/audit/forever.mjs`.
 - `bank:rules/`: `global/` and per-project rules loaded at session start.
 - `bank:skills/`: learned skills `skills/<scope>/<name>/SKILL.md` (scope `global` | `<project>`; frontmatter `name` = folder, `description`, `source`, `created`). `skills/global/*` is linked into `skillsHome()` by `skills-sync`; `skills/<project>/*` is linked into each checkout's `<checkout>/.claude/skills/` by `skills-sync` (git-excluded per name) and listed by `skillsOutput()` for that project. `bank check` lints them via `lintSkills()`.

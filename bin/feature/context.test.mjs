@@ -214,6 +214,38 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(lg, /\(bank: <path>\)/);
 });
 
+test('work doc write rule routes durable docs via knowledge search without requiring overview', () => {
+  const bank = tmp(), repo = mkrepo('acme-svc');
+  const proto = run(bank, repo, 'context', 'protocol').stdout;
+  const workDoc = proto.slice(proto.indexOf('### Work doc'));
+  const iAsk = workDoc.indexOf('needed after the PR merges?');
+  const iYes = workDoc.indexOf('Yes (proposal, report, spec, ADR)');
+  const iWork = workDoc.indexOf('work/<p>/docs/<item-id>/');
+  assert.ok(iAsk >= 0 && iYes > iAsk && iWork > iYes, 'protocol asks post-merge need and routes durable docs before work/<p>/docs/');
+  assert.match(workDoc, /`bank search <p> docs`.*owner decisions.*no overview needed/);
+  assert.match(workDoc, /repo `docs\/` when it accepts docs PRs, else bank `docs\/<p>\/`/);
+  assert.doesNotMatch(workDoc, /overview\.md/);
+  // Real search check: without any overview.md, `bank search <p> docs` discovers an owner decision note from another scope.
+  put(bank, 'knowledge/global/no-repo-docs-prs.md', '---\nsource: user 2026-11-15 "no docs PRs"\ncreated: 2026-11-15\nsummary: Owner: no repo-docs PRs to acme-svc\n---\nOwner decision: acme-svc takes no repo-docs PRs; durable docs go to bank docs/acme-svc/.\n');
+  const sr = run(bank, repo, 'search', '--fts-only', 'acme-svc', 'docs');
+  assert.equal(sr.status, 0, sr.stderr);
+  assert.match(sr.stdout, /knowledge\/global\/no-repo-docs-prs\.md/);
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const km = readFileSync(join(root, 'protocol/knowledge.md'), 'utf8');
+  assert.match(km, /declared docless or taking no docs PRs \(in a knowledge note or overview\)/);
+  const wr = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-writer.md'), 'utf8');
+  assert.match(wr, /neither the overview nor any knowledge note \(check `index=`\) says the repo takes no docs or no docs PRs/);
+  const ak = readFileSync(join(root, 'agent-skills/audit/audit-knowledge/SKILL.md'), 'utf8');
+  assert.match(ak, /`bank search <p> docs`.*owner decisions/);
+  const cr = readFileSync(join(root, 'agent-skills/audit/clean-rules/SKILL.md'), 'utf8');
+  assert.match(cr, /bank `docs\/<project>\/proposals\/<date>-<slug>\.md` when the repo takes no docs PRs/);
+  const gl = run(bank, repo, 'context', 'glossary').stdout;
+  const glWork = gl.slice(gl.indexOf('#### Work doc'), gl.indexOf('#### Bank docs'));
+  const typeLine = glWork.match(/`<type>` is `([^`]+)`/)?.[1] || '';
+  assert.equal(typeLine, 'plan|draft|eval|audit');
+  assert.match(gl, /^#### Bank docs[\s\S]*takes no docs PRs/m);
+});
+
 test('curate agents: extractor has no in-repo reason; dedup agent is removed', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const ext = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-extractor.md'), 'utf8');

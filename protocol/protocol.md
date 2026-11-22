@@ -61,12 +61,14 @@
 ### Backlog item
 `backlog/`:
 - Write:
-  - Create an item when a goal must outlive the session; work that lands within its session needs none. Add and link (`node "${BANK_BIN}" backlog add`, then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree) when the session opens a PR it will not see merged or stops with the finish line unmet (except at handoff: handoff never creates, claims, or edits backlog items); format and flags: `backlog.md`. Name the id and Intent in the same turn's reply to the user.
+  - Create an item when a goal outlives the session; work landing in-session needs none. Add and link (`node "${BANK_BIN}" backlog add`, then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree) when the session opens a PR it will not see merged or stops with the finish line unmet (except at handoff: handoff never creates, claims, or edits backlog items); format and flags: `backlog.md`. Name the id and Intent in that turn's reply.
   - After each non-handoff log write with a claimed backlog item, and before work turns away from an unfinished claimed item (except at handoff), Read `${BANK_REF}/backlog.md` and update that item's Todo through `backlog todo` per it.
 - Change: through backlog commands (`backlog.md`), except `## Notes` (item context; never edited at handoff); only the dispatcher runs `backlog status`, workers record results with `backlog comment`. The PR merging closes it (sync); other closes: `backlog.md` Done. Delete on user order: `backlog drop <id>`.
 
 ### Work doc
 `docs/`:
 - Read: with repo docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/docs/<project>/" "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`; many hits → a subagent summarises with sources.
-- Write: item plans and output: `work/<p>/docs/<item-id>/`; no item: `work/<p>/docs/<date>-<log-slug>/`. A multi-item doc: their `Parent:` item's folder, else the `Plan:` owner's; others cite it. Durable docs (needed after the PR merges): repo `docs/`, or bank `docs/<p>/` when overview `## Docs` says the repo takes none.
+- Write: ask "needed after the PR merges?" first —
+  - Yes (proposal, report, spec, ADR): `bank search <p> docs` for owner decisions (no overview needed); repo `docs/` when it accepts docs PRs, else bank `docs/<p>/`.
+  - No (plans, scratch output only): `work/<p>/docs/<item-id>/`; no item: `<date>-<log-slug>/` (multi-item: `Parent:`, else `Plan:` owner; others cite).
 - Change: record a rename in `work/<project>/RENAMES.md`.
