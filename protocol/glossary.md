@@ -82,7 +82,7 @@ A `Facts:` line in a log, with its source.
 
 #### Backlog item
 
-`work/<project>/backlog/<id>.md`. One topic of open work whose Intent states a finish line one can check true or false; Todo lists the actions toward it; it has a `kind` (`backlog.md`).
+`work/<project>/backlog/<id>.md`. One topic of open work; outside triage, its Intent states a finish line one can check true or false. Todo lists the actions toward it; it has a `kind` (`backlog.md`).
 
 #### Item link
 

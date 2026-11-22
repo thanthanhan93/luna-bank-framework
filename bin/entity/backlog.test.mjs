@@ -397,6 +397,15 @@ test('formatShow: bounded view with open todos, notes, latest 30 comments, N old
   assert.match(lastLine, /… \[truncated\]$/);
 });
 
+test('formatShow keeps open todos after continuations and bounds oversized fields', () => {
+  const doc = `---\nstatus: triage\nsource: ${'s'.repeat(12000)}\n---\n# Title\nIntent: ${'i'.repeat(12000)}\nTodo:\n- [ ] first\n  continuation\n- [ ] second\n`;
+  const normal = formatShow('# Title\nTodo:\n- [ ] first\n  continuation\n- [ ] second\n', 'x');
+  assert.match(normal, /1\. \[ \] first\n  continuation\n2\. \[ \] second/);
+  const shown = formatShow(doc, 'x');
+  assert.ok(Buffer.byteLength(shown) <= 8193);
+  assert.match(shown, /… \[truncated\]/);
+});
+
 test('section boundaries: Intent, Plan, Parent, Todo ignore ## Notes and ## Comments; show numbering matches updateTodos', () => {
   const doc = [
     '---',

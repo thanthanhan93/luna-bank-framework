@@ -56,7 +56,7 @@
   - When a piece of work is finished (PR opened, PR merged, user approves), right after the user corrects a fact or settles a decision, after a bank-state change (backlog add/drop/done, any write, edit or delete under `knowledge/` or `rules/`), and at handoff. Later: update that log, never a second one.
   - Close: the session's log file is closed with `node "${BANK_BIN}" log-close <logfile>` only when the user says close, finish or end session ("đóng", "kết thúc", "end session"); never on a merge or `backlog done` alone, since a session can merge several PRs.
 - Change: never delete or move a log or stub, even on user order; say log curation handles logs.
-- Curation: only the user starts log curation; never offer to run it or start it yourself.
+- Curation: an agent starts log curation only on the user's request; never offer to run it.
 
 ### Backlog item
 `backlog/`:
@@ -64,7 +64,7 @@
   - Create an item when a goal must outlive the session; work that lands within its session needs none. Add and link (`node "${BANK_BIN}" backlog add`, then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree) when the session opens a PR it will not see merged or stops with the finish line unmet; format and flags: `backlog.md`. Name the id and Intent in the same turn's reply to the user.
   - After each log write with a claimed backlog item, and before work turns away from an unfinished claimed item, Read `${BANK_REF}/backlog.md` and update that item's Todo through `backlog todo` per it.
   - At handoff, write the item's `## Notes` (Read `${BANK_REF}/handoff.md` first).
-- Change: only through backlog commands (`backlog.md`); only the dispatcher runs `backlog status`, workers record results with `backlog comment`. The PR merging closes it (sync); other closes: `backlog.md` Done. Delete on user order: `backlog drop <id>`.
+- Change: through backlog commands (`backlog.md`), except `## Notes` at handoff (`handoff.md`); only the dispatcher runs `backlog status`, workers record results with `backlog comment`. The PR merging closes it (sync); other closes: `backlog.md` Done. Delete on user order: `backlog drop <id>`.
 
 ### Work doc
 `docs/`:

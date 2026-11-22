@@ -152,12 +152,13 @@ function parseTodoBlock(ls) {
   const sec = headerEnd(ls);
   const ti = ls.slice(0, sec).findIndex(l => /^Todo:[ \t]*$/i.test(l.trim()));
   const open = [], closed = [];
-  let end = ti >= 0 ? ti + 1 : -1;
+  let last = null, end = ti >= 0 ? ti + 1 : -1;
   if (ti >= 0) {
     while (end < sec) {
       const l = ls[end];
-      if (OPEN_TODO.test(l)) { open.push(l.match(OPEN_TODO)[1]); end++; }
-      else if (DONE_TODO.test(l)) { closed.push(l.match(DONE_TODO)[1]); end++; }
+      if (OPEN_TODO.test(l)) { last = open; open.push(l.match(OPEN_TODO)[1]); end++; }
+      else if (DONE_TODO.test(l)) { last = closed; closed.push(l.match(DONE_TODO)[1]); end++; }
+      else if (/^[ \t]+\S/.test(l) && last) { last[last.length - 1] += `\n${l}`; end++; }
       else if (!l.trim() && end + 1 < sec && (OPEN_TODO.test(ls[end + 1]) || DONE_TODO.test(ls[end + 1]))) end++;
       else break;
     }
@@ -225,6 +226,9 @@ export function formatShow(content, id, { maxComments = SHOW_COMMENTS_MAX, maxCo
   const plan = planOf(body); if (plan) out.push(`Plan: ${plan}`);
   const { open } = parseTodoBlock(body.split(/\r?\n/));
   if (open.length) out.push('Todo:', ...open.map((t, i) => `${i + 1}. [ ] ${t}`));
+  const header = clipBytes(out.join('\n'), SHOW_NOTES_BYTES);
+  out.length = 0;
+  out.push(header);
   const notes = notesOf(body);
   if (notes) out.push('## Notes', clipBytes(notes, maxNotesBytes));
   const comments = commentsOf(body);

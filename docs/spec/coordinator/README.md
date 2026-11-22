@@ -97,8 +97,8 @@ A task in a project is a backlog item; the coordinator keeps no task store of it
 The item format, link and status are owned by `protocol/backlog.md` and the glossary entry "Item status"; this section cites them and does not restate them.
 
 **Creating and assigning:**
-1. The coordinator follows the backlog creation rule (`protocol/backlog.md`): an item exists when the goal must outlive the session or the task ends in a PR the session will not see merged. An operation the coordinator runs itself, or an answer it returns in its own session, needs none.
-2. For a task given to a worker, the coordinator runs `bank backlog add`, creates the worktree under `.worktrees/<branch>`, runs `bank backlog claim <id> --branch <branch> --checkout .worktrees/<branch>` (or inside it), starts the worker on that worktree with `bank backlog show <id>` in the brief, and moves the item to `running` (`bank backlog status <id> running --dispatch <id>`).
+1. The coordinator follows the backlog creation rule in `protocol/protocol.md`.
+2. For a task given to a worker, the coordinator runs `bank backlog add`, creates the worktree under `.worktrees/<branch>`, runs `bank backlog claim <id> --branch <branch> --checkout .worktrees/<branch>` (or inside it), assigns the worker with `bank backlog assign <id> <agent>`, starts the worker on that worktree with `bank backlog show <id>` in the brief, and moves the item to `running` (`bank backlog status <id> running --dispatch <id>`).
 3. A request that yields several tasks may use a parent item (`Parent:`); a single-task request needs none.
 
 **What the item holds:**
