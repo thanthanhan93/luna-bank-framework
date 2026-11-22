@@ -853,6 +853,7 @@ details.g-sub > summary { position: static; text-transform: none; letter-spacing
 .chip-t-decision { --h: 60; }
 .chip-t-chore { --h: 220; }
 .chip-t-plan { --h: 150; }
+.chip-t-draft { --h: 32; }
 .chip-t-proposal { --h: 330; }
 .chip-t-spec { --h: 185; }
 .chip-t-report { --h: 48; }
@@ -1776,7 +1777,7 @@ function workType(p) {
   if (!m) return '';
   if (m[1] === 'log') return /-stub-[^/]*\.md$/.test(p) ? 'stub' : 'log';
   if (m[1] !== 'docs') return m[1];
-  return /-(plan|proposal|spec|report|design|eval|audit)\.[^/]+$/.exec(p)?.[1] || 'doc';
+  return /-(plan|draft|proposal|spec|report|design|eval|audit)\.[^/]+$/.exec(p)?.[1] || 'doc';
 }
 
 // loose slug of a display string, for "does the summary just repeat the file name" checks

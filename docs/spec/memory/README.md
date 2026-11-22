@@ -38,7 +38,7 @@ work/<project>/backlog/<id>.md         # open item
 work/<project>/backlog/<id>.claim      # item link
 work/<project>/backlog/done/<id>-<YYYY-MM-DD>.md
 work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>
-docs/<project>/                        # durable docs, mirrors repo docs/ (repo forbids docs)
+docs/<project>/                        # durable docs, mirrors repo docs/ (repo takes no docs PRs)
 work/<project>/RENAMES.md
 curate/decisions.jsonl
 .cache/                                # bank.db, backlog-sync.json, sync-fail, context-off, context-off-subagent, sweep-seen, curate/
@@ -395,7 +395,7 @@ Failures shared by every command:
 | Stub | `log-stub` (also via the sweep) | `log-stub` | never by a session; curate moves it to `archive/`; `bank ui` delete moves it to trash |
 | Backlog item | `backlog add` | `backlog status\|assign\|comment\|todo`; `## Notes` by `/handoff`; `done` and `backlog sync` move it | `backlog drop` |
 | Item link | `backlog claim` | - | `release`, `drop`, `done`, `backlog sync` |
-| Work doc, `RENAMES.md` | the session | the session | the session |
+| Work doc, Bank docs, `RENAMES.md` | the session | the session | the session |
 | Git history | `bank sync` | - | - |
 
 ## Interfaces

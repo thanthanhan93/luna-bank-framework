@@ -15,7 +15,7 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 
 ## Report
 
-- Write the findings to `docs/proposals/<date>-<slug>.md` in the item worktree, one row per finding with its recommendation, and wait for user approval before editing any rule or skill.
+- Write the findings to `docs/proposals/<date>-<slug>.md` in the item worktree (or bank `docs/<project>/proposals/<date>-<slug>.md` when the repo takes no docs PRs, per protocol Work doc), one row per finding with its recommendation, and wait for user approval before editing any rule or skill.
 
 ## Apply
 

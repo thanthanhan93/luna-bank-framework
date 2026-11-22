@@ -103,11 +103,11 @@ Drift & flags: `[drift: ...]` flags disagreement between `status:` and the link,
 
 #### Work doc
 
-`work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>`. A disposable doc in the bank for one project, in the folder of its backlog item or session. `<date>` is YYYY-MM-DD; `<type>` is one of `plan|proposal|spec|report|design|eval|audit`; slug: about 5 topic words; `<ext>` is any file kind (`.md`, `.html`, `.json`, `.mjs.txt`).
+`work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>`. A disposable plan or temporary output in the bank for one project, in the folder of its backlog item or session. `<date>` is YYYY-MM-DD; `<type>` is `plan|draft|eval|audit` (never durable `proposal`, `report`, `spec`, `adr`); slug: ~5 words; `<ext>`: any kind (`.md`, `.html`, `.json`, `.mjs.txt`).
 
 #### Bank docs
 
-`docs/<project>/`. A copy of the repo `docs/` layout (`proposals/`, `reports/`, `spec/`, `adr/`, `research/`) for a repo that cannot commit docs. Durable; not disposable.
+`docs/<project>/`. A copy of the repo `docs/` layout (`proposals/`, `reports/`, `spec/`, `adr/`, `research/`) for a repo that takes no docs PRs. Durable; not disposable.
 
 ### Skills: `skills/<scope>/`
 

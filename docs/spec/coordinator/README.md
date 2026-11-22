@@ -82,7 +82,7 @@ It needs no proposal, at any size.
 A change with an open technical choice needs an approved proposal before execution.
 A clear change that meets an unsettled choice mid-flight escalates to the proposal path and keeps its verified commits.
 
-**Reuse:** before new research, search repo `docs/proposals/` and, for a repo that forbids docs, bank `docs/<project>/proposals/`.
+**Reuse:** before new research, search repo `docs/proposals/` and, for a repo that takes no docs PRs, bank `docs/<project>/proposals/`.
 Reuse a proposal that covers the same problem and constraints, is not `Superseded by:` and whose assumptions still hold, unless the user asked for fresh research.
 
 **Approval:**

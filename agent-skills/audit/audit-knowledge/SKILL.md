@@ -22,7 +22,7 @@ Tell the owner whether knowledge notes are worth keeping (write side) and whethe
 4. **Summary.** Does the `summary:` line let an agent pick the note from the INDEX or a search hit?
    Data: the INDEX the session shows (`bank context index` run from the project's checkout) and the summary line alone, judged against the note body.
 5. **Scope and home.** Is the note in the right scope, and is a note its right home per Where behaviour facts live in `protocol/knowledge.md`?
-   Data: the project overview note's `## Docs` says whether the repo takes docs; a repo without docs keeps its facts as notes.
+   Data: `protocol/knowledge.md` Where behaviour facts live plus `bank search <p> docs` (owner decisions and any project overview `## Docs`) say whether the repo takes docs PRs; a repo that takes none keeps its facts as notes.
 6. **Leak.** Why did failing notes get in, and does the write path still let them in?
    Data: fail rate by `created:` date; `git log` of `protocol/knowledge.md` and the curate writer prompt for when a clause landed; curate-written notes cite a curate run in the bank's git log, the rest came from a session; curate skips and their reasons are in the curate decision ledger.
 
@@ -44,5 +44,5 @@ Tell the owner whether knowledge notes are worth keeping (write side) and whethe
 
 ## Output
 
-- Write the report and its data files to the bank work doc folder of the session or backlog item, per the protocol's Work doc line.
+- Write the audit (`-audit`) and its bank-private data files to the bank work doc folder of the session or backlog item (private transcript data stays out of repo `docs/`).
 - Name each figure's script or grader prompt and its input file next to the figure.
