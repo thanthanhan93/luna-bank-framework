@@ -49,7 +49,7 @@ test('shared agents linked into opencode only (claude gets them from the plugin)
     const p = join(home, '.config/opencode/agents', f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
   }
   for (const f of ['lead.md', 'implementer.md', 'researcher.md']) assert.equal(existsSync(join(home, '.claude/agents', f)), false, f);
-  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*(implementer|researcher)/m);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*(lead|implementer|researcher)/m);
 });
 
 test('pstack bank playbook linked for every project, rerun ok', () => {
