@@ -11,6 +11,7 @@ const read = () => JSON.parse(readFileSync(FILE, 'utf8'));
 // key -> [env, default]: the proposal key table, docs/proposals/2026-11-08-central-config-defaults.md.
 const KEYS = {
   'audit.snapshot_days': ['BANK_AUDIT_SNAPSHOT_DAYS', 7],
+  'knowledge.note_warn_chars': ['BANK_NOTE_WARN_CHARS', 8000],
   'context.warn_tokens': ['BANK_CTX_WARN_TOKENS', 185000],
   'context.turn_nudge_turns': ['BANK_TURN_NUDGE_TURNS', 10],
   'timeouts.git_ms': ['BANK_GIT_TIMEOUT_MS', 2000],
@@ -71,7 +72,7 @@ const KEYS = {
 const flat = () => Object.entries(read()).flatMap(([g, ks]) => Object.entries(ks).map(([k, v]) => [`${g}.${k}`, v]));
 
 test('defaults.json: groups in order, every key with its env name and unchanged default', () => {
-  assert.deepEqual(Object.keys(read()), ['audit', 'context', 'timeouts', 'windows', 'paths']);
+  assert.deepEqual(Object.keys(read()), ['audit', 'knowledge', 'context', 'timeouts', 'windows', 'paths']);
   assert.deepEqual(Object.fromEntries(flat().map(([k, v]) => [k, [v.env, v.default]])), KEYS);
 });
 
@@ -79,7 +80,7 @@ test('defaults.json: numeric keys are positive integers with a unit suffix, stri
   for (const [key, v] of flat()) {
     if (typeof v.default === 'number') {
       assert.ok(Number.isInteger(v.default) && v.default > 0, `${key} default must be a positive integer`);
-      assert.ok(/_(ms|days|tokens|turns|sessions|cents|bytes)$/.test(key), `${key} must end with a unit suffix`);
+      assert.ok(/_(ms|days|tokens|turns|sessions|cents|bytes|chars)$/.test(key), `${key} must end with a unit suffix`);
     } else {
       assert.equal(typeof v.default, 'string', `${key} default must be a number or string`);
     }

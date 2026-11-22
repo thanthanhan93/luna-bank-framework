@@ -481,6 +481,19 @@ test('appendTodo: existing line is not appended twice', () => {
   assert.equal(appendTodo(c, '- [ ] a (src: l.md)'), c);
 });
 
+test('verify: accepts subject note with per-fact (source: ...) and rejects log-path per-fact source', () => {
+  const { b, id, d } = flow();
+  put(b, 'knowledge/p/note-one.md', '---\ncreated: 2026-11-22\nsummary: Subject\n---\n- Fact one (source: src/a.ts)\n');
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  rep(d, 'w1', {});
+  assert.equal(verify(b, id).status, 0);
+  put(b, 'knowledge/p/note-one.md', '---\ncreated: 2026-11-22\nsummary: Subject\n---\n- Fact one (source: work/p/log/2026-01-01-x.md)\n');
+  touch(b, 'knowledge/p/note-one.md', started(d) + 5000);
+  const bad = verify(b, id);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /log path/);
+});
+
 // --- drafter output checks in verify ---
 const wDrafts = (d, arr) => putIn(runFiles(d).drafts, JSON.stringify(arr));
 

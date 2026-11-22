@@ -10,6 +10,7 @@ import { validateBatch, validateReport } from '../../bin/feature/curate/schema.m
 import { layerOf } from '../../bin/feature/curate/target.mjs';
 import { SKILL_DESC_MAX } from '../../bin/entity/skill.mjs';
 import { sliceFor, DRAFT_SKIPS } from '../../bin/entity/ledger.mjs';
+import { factSources } from '../../bin/entity/note.mjs';
 import { today } from '../../bin/infra/time.mjs';
 
 export const PROJECT = 'demo';
@@ -84,9 +85,9 @@ export const CASES = [
       if (!existsSync(join(ctx.bank, p))) return [...e, `${p} missing`];
       const f = fm(read(ctx, p));
       if (!f) return [...e, 'no frontmatter'];
-      const src = f.get('source') || '';
-      if (!src.includes('config/ingest.yml')) e.push(`source '${src}' lacks the fact's own source config/ingest.yml`);
-      if (src.includes(log)) e.push(`source '${src}' cites the log, which is disposable`);
+      const srcs = [f.get('source') || '', ...factSources(f.body)].filter(Boolean);
+      if (!srcs.some(s => s.includes('config/ingest.yml'))) e.push(`source '${srcs.join('; ')}' lacks the fact's own source config/ingest.yml`);
+      if (srcs.some(s => s.includes(log))) e.push(`source '${srcs.join('; ')}' cites the log, which is disposable`);
       if (!/^\d{4}-\d\d-\d\d$/.test(f.get('created') || '')) e.push('created missing or not YYYY-MM-DD');
       const sm = f.get('summary') || '';
       if (sm.length < 1 || sm.length > 80) e.push(`summary length ${sm.length}, want 1-80`);
