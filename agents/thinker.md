@@ -2,7 +2,6 @@
 name: thinker
 description: Selects approaches independently for a goal or compares competing designs. Use when deciding how to achieve a goal or evaluating options. Give it the user's goal and observed constraints.
 disallowedTools: Write, Edit, NotebookEdit, Agent
-model: opus
 mode: subagent
 permission:
   edit: deny

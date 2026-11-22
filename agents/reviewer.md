@@ -2,7 +2,6 @@
 name: reviewer
 description: Evaluates whether a settled plan, code, doc or artifact meets the goal. Use when checking an artifact or diff against requirements. Give it the artifact path, the goal in the user's own words, and optional stance (reviewer | red-team).
 disallowedTools: Write, Edit, NotebookEdit, Agent
-model: sonnet
 mode: subagent
 permission:
   edit: deny
