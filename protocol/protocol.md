@@ -62,7 +62,7 @@
 `backlog/`:
 - Write:
   - Create an item when a goal outlives the session; work landing in-session needs none. Add and link (`node "${BANK_BIN}" backlog add`, then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree) when the session opens a PR it will not see merged or stops with the finish line unmet (except at handoff: handoff never creates, claims, or edits backlog items); format and flags: `backlog.md`. Name the id and Intent in that turn's reply.
-  - After each non-handoff log write with a claimed backlog item, and before work turns away from an unfinished claimed item (except at handoff), Read `${BANK_REF}/backlog.md` and update that item's Todo through `backlog todo` per it.
+  - After each non-handoff log write with a claimed backlog item, before opening its PR and again before reporting a unit done, and before work turns away from an unfinished claimed item (except at handoff), Read `${BANK_REF}/backlog.md` and update that item's Todo through `backlog todo` per it.
 - Change: through backlog commands (`backlog.md`), except `## Notes` (item context; never edited at handoff); only the dispatcher runs `backlog status`, workers record results with `backlog comment`. The PR merging closes it (sync); other closes: `backlog.md` Done. Delete on user order: `backlog drop <id>`.
 
 ### Work doc
