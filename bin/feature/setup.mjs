@@ -205,7 +205,7 @@ function opencodeStep({ skills, agents }) {
   if (!existsSync(oc)) return;
   section('OpenCode');
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
-  for (const f of ['reviewer.md', 'thinker.md', 'implementer.md', 'researcher.md']) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
+  for (const f of readdirSync(join(ROOT, 'agents')).filter(f => f.endsWith('.md'))) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
   link(join(oc, 'commands', 'handoff.md'), join(skills.get('handoff'), 'SKILL.md'));
   link(join(oc, 'commands', 'log.md'), join(skills.get('log'), 'SKILL.md'));
