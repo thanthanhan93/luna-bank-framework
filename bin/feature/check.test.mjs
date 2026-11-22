@@ -1035,3 +1035,14 @@ test('check: work docs layout warns on loose files and unknown folders', () => {
   ]);
   assert.equal(r.status, 0);
 });
+
+test('check: validates pstack/models.md registry and flags external model names', () => {
+  const fw = tmp(), bank = tmp(), repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+  for (const d of ['bin', 'config', 'protocol', 'agents', 'pstack']) cpSync(join(repoRoot, d), join(fw, d), { recursive: true });
+  const ok = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  writeFileSync(join(fw, 'agents/lead.md'), '# lead\nuse sonnet here\n');
+  const bad = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /^agents\/lead\.md:2 model name "sonnet" outside pstack\/models\.md$/m);
+});
