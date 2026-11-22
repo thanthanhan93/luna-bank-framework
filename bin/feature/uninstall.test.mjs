@@ -42,6 +42,7 @@ test('setup then uninstall removes symlinks and runs plugin uninstall; bank data
   assert.equal(existsSync(join(home, '.claude/skills/curate')), false);
   assert.equal(existsSync(join(home, '.claude/rules/bank')), false);
   assert.throws(() => lstatSync(join(home, '.agents/playbooks/bank.md')));
+  assert.throws(() => lstatSync(join(home, '.agents/playbooks/orca.md')));
   assert.equal(existsSync(join(home, '.claude/agents/curate-extractor.md')), false);
   assert.equal(existsSync(join(home, '.config/opencode/plugins/memory-bank.js')), false);
 
@@ -160,14 +161,18 @@ const playbookSetup = () => {
   return { home, env: mk(home, {}, `${sd}:${BASE}`), playbook: join(home, '.agents/playbooks/bank.md') };
 };
 
-test('uninstall removes the pstack bank playbook link created by setup', () => {
-  const { env, playbook } = playbookSetup();
+test('uninstall removes the pstack bank and orca playbook links created by setup', () => {
+  const { home, env, playbook } = playbookSetup();
+  const orcaPlaybook = join(home, '.agents/playbooks/orca.md');
   assert.equal(run(env, 'setup').status, 0);
   assert.ok(lstatSync(playbook).isSymbolicLink());
+  assert.ok(lstatSync(orcaPlaybook).isSymbolicLink());
   const r = run(env, 'uninstall');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.throws(() => lstatSync(playbook));
+  assert.throws(() => lstatSync(orcaPlaybook));
   assert.match(r.stdout, /removed .*\.agents\/playbooks\/bank\.md/);
+  assert.match(r.stdout, /removed .*\.agents\/playbooks\/orca\.md/);
 });
 
 test('uninstall keeps a regular file at the pstack bank playbook path', () => {

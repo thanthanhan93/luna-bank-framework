@@ -106,6 +106,7 @@ export function uninstall() {
   removeLink(join(CFG, 'bank'), bankTarget);
   removeClaudeLinks(bankTarget);
   removeLink(join(HOME, '.agents', 'playbooks', 'bank.md'), ROOT);
+  removeLink(join(HOME, '.agents', 'playbooks', 'orca.md'), ROOT);
   removeOpencodeLinks();
   removeEmptyConfigDir();
   return removePlugin() ? 1 : 0;

@@ -1,7 +1,8 @@
-// `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, git hooks). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
+// `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, pstack pin & sheets, git hooks). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
 // Lazy-imported by bin/cmd/setup.mjs (hook startup cost). `setup()` returns the exit code.
-import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { color } from '../infra/color.mjs';
 import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
@@ -13,7 +14,7 @@ import { FRAMEWORK_SKILLS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome }
 import { DEPENDENCY_SKILLS } from '../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../entity/layers.mjs';
-import { parseModels, renderSheet, PSTACK_MODELS_REL } from '../entity/pstack-models.mjs';
+import { parseModels, renderSheet, readPstackVersion, versionProblems, PSTACK_MODELS_REL, PSTACK_VERSION_REL } from '../entity/pstack-models.mjs';
 import { check } from './check.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
@@ -178,10 +179,287 @@ function claudeLinks() {
   return { skills, agents };
 }
 
-// pstack bridge, every project: the bank playbook where poteto-mode reads home playbooks.
+// pstack bridge, every project: the bank and orca playbooks where poteto-mode reads home playbooks.
 function pstackStep() {
-  section('pstack');
   link(join(HOME, '.agents', 'playbooks', 'bank.md'), join(ROOT, 'pstack', 'bank.md'));
+  link(join(HOME, '.agents', 'playbooks', 'orca.md'), join(ROOT, 'pstack', 'orca.md'));
+}
+
+const claudeConfigDir = () => cfg('paths.claude_config_dir') || join(HOME, '.claude');
+const PSTACK_REPO = 'michael-denyer/pstack-claude';
+const PSTACK_MKT = 'pstack-claude';
+const PSTACK_CLAUDE_URL = `https://github.com/${PSTACK_REPO}.git`;
+const isPstackOcPlugin = x => typeof x === 'string' && /^github:michael-denyer\/pstack-claude(?:$|#)/.test(x);
+const isPinnedMarketplace = (mkt, ver) =>
+  mkt?.source?.source === 'git' && mkt?.source?.url === PSTACK_CLAUDE_URL && mkt?.source?.ref === `v${ver}`;
+
+function readJsonSafe(p) {
+  try { return JSON.parse(readFileSync(p, 'utf8')); } catch { return null; }
+}
+
+function claudePstackEntry(claudeDir) {
+  const j = readJsonSafe(join(claudeDir, 'plugins', 'installed_plugins.json'));
+  const list = j?.plugins?.['pstack@pstack-claude'];
+  return Array.isArray(list) ? list.find(x => x?.scope === 'user') || null : null;
+}
+
+function claudePstackMarketplace(claudeDir) {
+  const j = readJsonSafe(join(claudeDir, 'plugins', 'known_marketplaces.json'));
+  return j?.[PSTACK_MKT] || null;
+}
+
+function agyPstackVersion(geminiDir) {
+  for (const rel of ['.antigravity-plugin/plugin.json', 'plugin.json']) {
+    const v = readJsonSafe(join(geminiDir, 'config', 'plugins', 'pstack', rel))?.version;
+    if (v) return String(v).trim();
+  }
+  return '';
+}
+
+const checkScriptOf = dir => join(dir, 'skills', 'poteto-mode', 'scripts', 'check-playbooks.mjs');
+const hasCheckPlaybooks = dir => Boolean(dir) && existsSync(checkScriptOf(dir));
+const EXCLUDED_PLUGIN_STATE = new Set(['.in_use', '.git']);
+
+function mktMatchesVer(mktRoot, mktPlugin, ver) {
+  try { if (readFileSync(join(mktRoot, 'VERSION'), 'utf8').trim() === ver) return true; } catch {}
+  for (const rel of ['.antigravity-plugin/plugin.json', '.claude-plugin/plugin.json', 'plugin.json']) {
+    if (String(readJsonSafe(join(mktPlugin, rel))?.version || '').trim() === ver) return true;
+  }
+  return false;
+}
+
+function findCheckPlaybooks(claudeDir, geminiDir, ver) {
+  const inst = claudePstackEntry(claudeDir);
+  if (inst?.version === ver && inst.installPath && hasCheckPlaybooks(inst.installPath)) {
+    return checkScriptOf(inst.installPath);
+  }
+  const cached = join(claudeDir, 'plugins', 'cache', 'pstack-claude', 'pstack', ver);
+  if (hasCheckPlaybooks(cached)) return checkScriptOf(cached);
+  const agyDir = join(geminiDir, 'config', 'plugins', 'pstack');
+  if (agyPstackVersion(geminiDir) === ver && hasCheckPlaybooks(agyDir)) return checkScriptOf(agyDir);
+  return '';
+}
+
+function localPinnedPstackDir(claudeDir, ver) {
+  const inst = claudePstackEntry(claudeDir);
+  const mkt = claudePstackMarketplace(claudeDir);
+  if (!inst || inst.version !== ver || !inst.installPath || !existsSync(inst.installPath)) return '';
+  if (mkt && !isPinnedMarketplace(mkt, ver)) return '';
+  const mktRoot = join(claudeDir, 'plugins', 'marketplaces', 'pstack-claude');
+  const mktPlugin = join(mktRoot, 'plugins', 'pstack');
+  if (hasCheckPlaybooks(mktPlugin) && mktMatchesVer(mktRoot, mktPlugin, ver)) return mktPlugin;
+  if (hasCheckPlaybooks(inst.installPath)) return inst.installPath;
+  const cached = join(claudeDir, 'plugins', 'cache', 'pstack-claude', 'pstack', ver);
+  if (hasCheckPlaybooks(cached)) return cached;
+  return '';
+}
+
+function preflightPstackSource(claudeDir, ver) {
+  const local = localPinnedPstackDir(claudeDir, ver);
+  if (local) return { pluginDir: local, tmpClone: '', clean: false };
+  const tmpClone = mkdtempSync(join(tmpdir(), 'pstack-'));
+  const cl = spawnSync('git', ['clone', '--quiet', '--depth', '1', '--branch', `v${ver}`, PSTACK_CLAUDE_URL, tmpClone], { encoding: 'utf8' });
+  const pluginDir = join(tmpClone, 'plugins', 'pstack');
+  if (cl.error || cl.status !== 0 || !hasCheckPlaybooks(pluginDir)) {
+    try { rmSync(tmpClone, { recursive: true, force: true }); } catch {}
+    console.log(`bank setup: pstack v${ver} clone failed`);
+    say('failed', 'check-playbooks.mjs');
+    conflicts++;
+    return null;
+  }
+  return { pluginDir, tmpClone, clean: true };
+}
+
+// Validate the repo's proposed playbooks in an isolated temp dir so fresh installs or existing conflicts never skew or bypass the check.
+function runCheckPlaybooks(scriptPath) {
+  const pstackDir = join(ROOT, 'pstack');
+  if (DRY) { say('would run', `node ${shortPath(scriptPath || 'check-playbooks.mjs')} ${shortPath(pstackDir)}`); return true; }
+  if (!scriptPath || !existsSync(scriptPath)) {
+    say('failed', 'check-playbooks.mjs');
+    conflicts++;
+    return false;
+  }
+  let stage = '';
+  try {
+    stage = mkdtempSync(join(tmpdir(), 'pstack-check-'));
+    const pbDir = join(stage, '.agents', 'playbooks');
+    mkdirSync(pbDir, { recursive: true });
+    const files = readdirSync(pstackDir).filter(n => n.endsWith('.md') && n !== 'models.md');
+    if (!files.length) {
+      say('failed', 'check-playbooks.mjs');
+      conflicts++;
+      return false;
+    }
+    for (const f of files) {
+      writeFileSync(join(pbDir, f), readFileSync(join(pstackDir, f), 'utf8'));
+    }
+    const r = spawnSync(process.execPath, [scriptPath, stage], {
+      encoding: 'utf8',
+      env: { ...process.env, HOME: stage, USERPROFILE: stage },
+    });
+    if (r.error || r.status !== 0) {
+      const msg = [r.error?.message, r.stdout, r.stderr].map(s => (s || '').trim()).filter(Boolean).join('\n');
+      if (msg) console.log(msg);
+      say('failed', 'check-playbooks.mjs');
+      conflicts++;
+      return false;
+    }
+    say('ok', 'check-playbooks.mjs');
+    return true;
+  } finally {
+    if (stage) try { rmSync(stage, { recursive: true, force: true }); } catch {}
+  }
+}
+
+function pstackClaudeStep(claudeDir, ver) {
+  const inst = claudePstackEntry(claudeDir);
+  const mkt = claudePstackMarketplace(claudeDir);
+  if (inst?.version === ver && inst.installPath && existsSync(inst.installPath) && (!mkt || isPinnedMarketplace(mkt, ver))) {
+    say('ok', `plugin pstack@${ver}`);
+    return true;
+  }
+  const pinnedSource = `${PSTACK_CLAUDE_URL}#v${ver}`;
+  const mktList = spawnSync('claude', ['plugin', 'marketplace', 'list'], { encoding: 'utf8' });
+  if (mktList.error?.code === 'ENOENT') {
+    console.log('claude not found; run:');
+    if (mkt && !isPinnedMarketplace(mkt, ver)) console.log(`  claude plugin marketplace remove ${PSTACK_MKT}`);
+    console.log(`  claude plugin marketplace add ${pinnedSource}`);
+    console.log('  claude plugin install pstack@pstack-claude -s user');
+    return true;
+  }
+  if (mktList.error || mktList.status !== 0) {
+    console.log('bank setup: claude plugin marketplace list failed');
+    conflicts++;
+    return false;
+  }
+  const hasMkt = !!mkt || /\bpstack-claude\b/.test(mktList.stdout || '');
+  const cmds = [];
+  if (mkt && isPinnedMarketplace(mkt, ver)) {
+    if (inst) cmds.push(['plugin', 'marketplace', 'update', PSTACK_MKT], ['plugin', 'update', 'pstack@pstack-claude', '-s', 'user']);
+    else cmds.push(['plugin', 'install', 'pstack@pstack-claude', '-s', 'user']);
+  } else {
+    if (hasMkt) cmds.push(['plugin', 'marketplace', 'remove', PSTACK_MKT]);
+    cmds.push(['plugin', 'marketplace', 'add', pinnedSource], ['plugin', 'install', 'pstack@pstack-claude', '-s', 'user']);
+  }
+  return runClaude(cmds, inst ? 'updated' : 'installed');
+}
+
+function findAgyPstackSource(claudeDir, ver) {
+  const mktRoot = join(claudeDir, 'plugins', 'marketplaces', 'pstack-claude');
+  const mktPlugin = join(mktRoot, 'plugins', 'pstack');
+  if (existsSync(mktPlugin) && mktMatchesVer(mktRoot, mktPlugin, ver)) return mktPlugin;
+  const cached = join(claudeDir, 'plugins', 'cache', 'pstack-claude', 'pstack', ver);
+  if (existsSync(cached)) return cached;
+  return '';
+}
+
+function stageCleanPluginDir(srcDir) {
+  const stageRoot = mkdtempSync(join(tmpdir(), 'pstack-agy-'));
+  const dest = join(stageRoot, 'pstack');
+  cpSync(srcDir, dest, {
+    recursive: true,
+    filter: p => !EXCLUDED_PLUGIN_STATE.has(basename(p)),
+  });
+  return { stageRoot, dest };
+}
+
+function pstackAgyStep(claudeDir, geminiDir, ver, srcDir = '', isCleanClone = false) {
+  if (!existsSync(geminiDir)) return true;
+  if (agyPstackVersion(geminiDir) === ver) { say('ok', `agy plugin pstack@${ver}`); return true; }
+  const list = spawnSync('agy', ['plugin', 'list', '--json'], { encoding: 'utf8' });
+  if (list.error?.code === 'ENOENT') { console.log('agy not found; run: agy plugin install <pstack-dir>'); return true; }
+  if (list.error || list.status !== 0) {
+    console.log('bank setup: agy plugin list failed');
+    conflicts++;
+    return false;
+  }
+  let listed = null;
+  try {
+    const j = JSON.parse(list.stdout || '');
+    if (Array.isArray(j)) listed = j;
+  } catch {}
+  if (!listed) {
+    console.log('bank setup: agy plugin list failed: invalid JSON');
+    conflicts++;
+    return false;
+  }
+  const existing = listed.find(p => p?.name === 'pstack' || p?.id === 'pstack');
+  if (existing?.version === ver) { say('ok', `agy plugin pstack@${ver}`); return true; }
+
+  const rawSrc = srcDir || findAgyPstackSource(claudeDir, ver);
+  if (DRY) {
+    if (existing) say('would run', 'agy plugin uninstall pstack');
+    say('would run', `agy plugin install ${rawSrc ? shortPath(rawSrc) : `pstack@${ver}`}`);
+    return true;
+  }
+
+  let tmpClone = '';
+  let stageRoot = '';
+  let installSrc = rawSrc;
+  try {
+    if (!installSrc || !existsSync(installSrc)) {
+      tmpClone = mkdtempSync(join(tmpdir(), 'pstack-'));
+      const cl = spawnSync('git', ['clone', '--quiet', '--depth', '1', '--branch', `v${ver}`, PSTACK_CLAUDE_URL, tmpClone], { encoding: 'utf8' });
+      if (cl.error || cl.status !== 0 || !existsSync(join(tmpClone, 'plugins', 'pstack'))) {
+        console.log(`bank setup: pstack v${ver} clone failed for agy`);
+        conflicts++;
+        return false;
+      }
+      installSrc = join(tmpClone, 'plugins', 'pstack');
+    } else if (!isCleanClone) {
+      const staged = stageCleanPluginDir(installSrc);
+      stageRoot = staged.stageRoot;
+      installSrc = staged.dest;
+    }
+    if (existing) {
+      const un = spawnSync('agy', ['plugin', 'uninstall', 'pstack'], { stdio: 'inherit' });
+      if (un.error || un.status !== 0) {
+        console.log('bank setup: agy plugin uninstall pstack failed');
+        conflicts++;
+        return false;
+      }
+    }
+    const r = spawnSync('agy', ['plugin', 'install', installSrc], { stdio: 'inherit' });
+    if (r.error || r.status !== 0) {
+      console.log(`bank setup: agy plugin install ${ver} failed`);
+      conflicts++;
+      return false;
+    }
+    say('installed', `agy plugin pstack@${ver}`);
+    return true;
+  } finally {
+    if (stageRoot) try { rmSync(stageRoot, { recursive: true, force: true }); } catch {}
+    if (tmpClone) try { rmSync(tmpClone, { recursive: true, force: true }); } catch {}
+  }
+}
+
+function pstackPinStep() {
+  section('pstack');
+  const probs = versionProblems(ROOT);
+  const ver = probs.length ? '' : readPstackVersion(ROOT);
+  if (!ver) {
+    conflicts++;
+    if (probs.length) console.log(probs.join('\n'));
+    say('failed', PSTACK_VERSION_REL);
+    return '';
+  }
+  const claudeDir = claudeConfigDir(), geminiDir = join(HOME, '.gemini');
+  if (DRY) {
+    runCheckPlaybooks(findCheckPlaybooks(claudeDir, geminiDir, ver));
+    pstackClaudeStep(claudeDir, ver);
+    pstackAgyStep(claudeDir, geminiDir, ver, findAgyPstackSource(claudeDir, ver), false);
+    return ver;
+  }
+  const preflight = preflightPstackSource(claudeDir, ver);
+  if (!preflight) return '';
+  try {
+    if (!runCheckPlaybooks(checkScriptOf(preflight.pluginDir))) return '';
+    pstackClaudeStep(claudeDir, ver);
+    pstackAgyStep(claudeDir, geminiDir, ver, preflight.pluginDir, preflight.clean);
+    return ver;
+  } finally {
+    if (preflight.tmpClone) try { rmSync(preflight.tmpClone, { recursive: true, force: true }); } catch {}
+  }
 }
 
 function syncSheet(dest, content) {
@@ -200,34 +478,55 @@ function syncSheet(dest, content) {
   say('created', dest);
 }
 
-function syncOpencodeInstructions(ocJson, sheetPath) {
+function syncOpencodeJson(ocJson, sheetPath, pstackRef) {
   let st = null;
   try { st = lstatSync(ocJson); } catch {}
   if (!st) return;
   if (st.isSymbolicLink() || !st.isFile()) { conflicts++; return say('conflict', ocJson); }
   let obj;
   try { obj = JSON.parse(readFileSync(ocJson, 'utf8')); } catch { conflicts++; return say('conflict', ocJson); }
-  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || ('instructions' in obj && !Array.isArray(obj.instructions))) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) ||
+      ('instructions' in obj && !Array.isArray(obj.instructions)) ||
+      ('plugins' in obj && !Array.isArray(obj.plugins))) {
     conflicts++;
     return say('conflict', ocJson);
   }
+  let changed = false;
   const list = obj.instructions || [];
-  if (list.includes(sheetPath)) return say('ok', ocJson);
+  if (!list.includes(sheetPath)) {
+    obj.instructions = [...list, sheetPath];
+    changed = true;
+  }
+  if (pstackRef) {
+    const plugins = obj.plugins || [];
+    if (!plugins.includes(pstackRef)) {
+      const replaced = plugins.some(isPstackOcPlugin);
+      const next = [];
+      let put = false;
+      for (const entry of plugins) {
+        if (isPstackOcPlugin(entry)) {
+          if (!put) { next.push(pstackRef); put = true; }
+        } else next.push(entry);
+      }
+      if (!replaced) next.push(pstackRef);
+      obj.plugins = next;
+      changed = true;
+    }
+  }
+  if (!changed) return say('ok', ocJson);
   if (DRY) return say('would update', ocJson);
-  obj.instructions = [...list, sheetPath];
   writeFileSync(ocJson, JSON.stringify(obj, null, 2) + '\n');
   say('updated', ocJson);
 }
 
-function pstackSheetsStep() {
+function pstackSheetsStep(pinnedVer) {
   const { models } = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'));
-  const claudeDir = cfg('paths.claude_config_dir') || join(HOME, '.claude');
-  syncSheet(join(claudeDir, 'pstack-models.md'), renderSheet(models, 'claude'));
+  syncSheet(join(claudeConfigDir(), 'pstack-models.md'), renderSheet(models, 'claude'));
   const ocDir = join(HOME, '.config', 'opencode');
   if (existsSync(ocDir)) {
     const ocSheet = join(ocDir, 'pstack-models.md');
     syncSheet(ocSheet, renderSheet(models, 'opencode'));
-    syncOpencodeInstructions(join(ocDir, 'opencode.json'), ocSheet);
+    syncOpencodeJson(join(ocDir, 'opencode.json'), ocSheet, pinnedVer ? `github:${PSTACK_REPO}#v${pinnedVer}` : '');
   }
   const geminiDir = join(HOME, '.gemini');
   if (existsSync(geminiDir)) {
@@ -239,18 +538,36 @@ function runClaude(list, ok) {
   for (const c of list) {
     if (DRY) { say('would run', `claude ${c.join(' ')}`); continue; }
     const r = spawnSync('claude', c, { stdio: 'inherit' });
-    if (r.status) { console.log(`bank setup: claude ${c.join(' ')} failed`); conflicts++; }
-    else if (ok) say(ok, `claude ${c.join(' ')}`);
+    if (r.error || r.status !== 0) { console.log(`bank setup: claude ${c.join(' ')} failed`); conflicts++; return false; }
+    if (ok) say(ok, `claude ${c.join(' ')}`);
   }
+  return true;
 }
 
 function pluginStep() {
   const cmds = [['plugin', 'marketplace', 'add', ROOT], ['plugin', 'install', 'luna-bank@luna-bank']];
   const updates = [['plugin', 'marketplace', 'update', 'luna-bank'], ['plugin', 'update', 'luna-bank@luna-bank']];
   const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
-  if (list.error) { console.log('claude not found; run:'); for (const c of cmds) console.log(`  claude ${c.join(' ')}`); }
+  if (list.error?.code === 'ENOENT') { console.log('claude not found; run:'); for (const c of cmds) console.log(`  claude ${c.join(' ')}`); }
+  else if (list.error || list.status !== 0) { console.log('bank setup: claude plugin list failed'); conflicts++; }
   else if (/luna-bank/.test(list.stdout || '')) { say('ok', 'plugin luna-bank'); runClaude(updates, 'updated'); }
   else runClaude(cmds);
+}
+
+function removeDanglingAgentLinks(dest, liveNames) {
+  if (!existsSync(dest)) return;
+  const agentsDir = join(ROOT, 'agents');
+  for (const name of readdirSync(dest)) {
+    if (liveNames.has(name)) continue;
+    const p = join(dest, name);
+    let st; try { st = lstatSync(p); } catch { continue; }
+    if (!st.isSymbolicLink() || existsSync(p)) continue;
+    let target; try { target = resolve(dirname(p), readlinkSync(p)); } catch { continue; }
+    if (!underDir(target, agentsDir) && !underDir(target, FRAMEWORK_SKILLS_DIR)) continue;
+    if (DRY) { say('would remove', p); continue; }
+    unlinkSync(p);
+    say('removed', p);
+  }
 }
 
 function opencodeStep({ skills, agents }) {
@@ -258,8 +575,10 @@ function opencodeStep({ skills, agents }) {
   if (!existsSync(oc)) return;
   section('OpenCode');
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
-  for (const f of readdirSync(join(ROOT, 'agents')).filter(f => f.endsWith('.md'))) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
+  const repoAgents = readdirSync(join(ROOT, 'agents')).filter(f => f.endsWith('.md'));
+  for (const f of repoAgents) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
+  removeDanglingAgentLinks(join(oc, 'agents'), new Set([...repoAgents, ...agents.map(([, f]) => f)]));
   link(join(oc, 'commands', 'handoff.md'), join(skills.get('handoff'), 'SKILL.md'));
   link(join(oc, 'commands', 'log.md'), join(skills.get('log'), 'SKILL.md'));
   link(join(oc, 'commands', 'overview.md'), join(skills.get('overview'), 'SKILL.md'));
@@ -310,8 +629,9 @@ export async function setup() {
   const claude = claudeLinks();
   if (!claude) return 1;
   pluginStep();
-  pstackStep();
-  pstackSheetsStep();
+  const pinnedVer = pstackPinStep();
+  if (pinnedVer) pstackStep();
+  pstackSheetsStep(pinnedVer);
   opencodeStep(claude);
   gitHooksStep();
   const depFailed = await dependencyStep();

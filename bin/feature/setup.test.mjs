@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync, symlinkSync, readlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT } from '../testkit.mjs';
+import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT, pstackGitFixture } from '../testkit.mjs';
 
 const tmp = () => kitTmp('setup-t-');
 const mk = mkEnv, run = runEnv;
@@ -45,33 +45,36 @@ test('shared agents linked into opencode only (claude gets them from the plugin)
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agents');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const f of ['lead.md', 'reviewer.md', 'thinker.md', 'implementer.md', 'researcher.md']) {
+  for (const f of ['reviewer.md', 'thinker.md', 'implementer.md', 'researcher.md']) {
     const p = join(home, '.config/opencode/agents', f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
   }
-  for (const f of ['lead.md', 'implementer.md', 'researcher.md']) assert.equal(existsSync(join(home, '.claude/agents', f)), false, f);
-  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*(lead|implementer|researcher)/m);
+  for (const f of ['implementer.md', 'researcher.md']) assert.equal(existsSync(join(home, '.claude/agents', f)), false, f);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*(implementer|researcher)/m);
 });
 
-test('pstack bank playbook linked for every project, rerun ok', () => {
+test('pstack bank and orca playbooks linked for every project, rerun ok', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
-  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'pstack', 'bank.md');
+  const env = mk(home, {}, `${sd}:${BASE}`);
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  const dst = join(home, '.agents/playbooks/bank.md');
-  assert.ok(lstatSync(dst).isSymbolicLink());
-  assert.equal(realpathSync(dst), realpathSync(src));
+  for (const name of ['bank.md', 'orca.md']) {
+    const src = join(dirname(SCRIPT), '..', 'pstack', name);
+    const dst = join(home, '.agents/playbooks', name);
+    assert.ok(lstatSync(dst).isSymbolicLink());
+    assert.equal(realpathSync(dst), realpathSync(src));
+  }
   assert.ok(lstatSync(join(home, '.claude/pstack-models.md')).isFile());
   assert.equal(existsSync(join(home, '.claude/rules/pstack-models.md')), false);
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^(created|updated) .*pstack/m);
 });
 
-test('pstack bank playbook conflict leaves foreign file untouched and exits 1', () => {
+test('pstack playbook conflict leaves foreign file untouched and exits 1', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
-  const dst = join(home, '.agents/playbooks/bank.md');
+  const dst = join(home, '.agents/playbooks/orca.md');
   mkdirSync(dirname(dst), { recursive: true });
   writeFileSync(dst, 'foreign playbook');
   const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /^conflict ~\/\.agents\/playbooks\/bank\.md -> <repo>\/pstack\/bank\.md/m);
+  assert.match(r.stdout, /^conflict ~\/\.agents\/playbooks\/orca\.md -> <repo>\/pstack\/orca\.md/m);
   assert.equal(readFileSync(dst, 'utf8'), 'foreign playbook');
 });
 
@@ -103,8 +106,22 @@ test('no claude: commands printed', () => {
   const r = run(mk(tmp(), {}, cleanPath()), 'setup'); assert.match(r.stdout, /claude plugin marketplace add/); assert.match(r.stdout, /claude plugin install luna-bank@luna-bank/);
 });
 
+const seedPinnedPstack = (home, ver = '0.9.146', scriptBody = 'console.log("ok");\n') => {
+  const cacheDir = join(home, '.claude/plugins/cache/pstack-claude/pstack', ver);
+  const scriptDir = join(cacheDir, 'skills/poteto-mode/scripts');
+  mkdirSync(scriptDir, { recursive: true });
+  writeFileSync(join(scriptDir, 'check-playbooks.mjs'), scriptBody);
+  mkdirSync(join(home, '.claude/plugins'), { recursive: true });
+  writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({
+    version: 2,
+    plugins: { 'pstack@pstack-claude': [{ scope: 'user', version: ver, installPath: cacheDir }] },
+  }));
+  return cacheDir;
+};
+
 test('installed plugin: marketplace update then plugin update, no add/install', () => {
   const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log, 'luna-bank');
+  seedPinnedPstack(home);
   const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   const calls = readFileSync(log, 'utf8');
   assert.ok(calls.indexOf('plugin marketplace update luna-bank') >= 0 && calls.indexOf('plugin marketplace update luna-bank') < calls.indexOf('plugin update luna-bank@luna-bank'), calls);
@@ -366,6 +383,7 @@ test('setup output includes section groups and shorthand path tokens', () => {
   assert.match(r.stdout, /~\/\.local\/bin\/bank -> <repo>\/bin\/bank\.mjs/);
   assert.match(r.stdout, /~\/\.claude\/rules\/bank -> <bank>\/rules\/global/);
   assert.match(r.stdout, /~\/\.agents\/playbooks\/bank\.md -> <repo>\/pstack\/bank\.md/);
+  assert.match(r.stdout, /~\/\.agents\/playbooks\/orca\.md -> <repo>\/pstack\/orca\.md/);
 });
 
 test('pstack model sheets: created for claude, opencode, agy when present, rerun prints no created/updated', () => {
@@ -378,7 +396,7 @@ test('pstack model sheets: created for claude, opencode, agy when present, rerun
   const oc = join(home, '.config/opencode/pstack-models.md');
   const agy = join(home, '.gemini/config/pstack-models.md');
   for (const p of [claude, oc, agy]) assert.ok(lstatSync(p).isFile(), p);
-  assert.match(readFileSync(claude, 'utf8'), /feature, refactoring: sonnet/);
+  assert.match(readFileSync(claude, 'utf8'), /feature, refactoring: sonnet @high/);
   assert.match(readFileSync(oc, 'utf8'), /for OpenCode 2/);
   assert.match(readFileSync(agy, 'utf8'), /for Antigravity \(`agy`\)/);
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout);
@@ -421,16 +439,84 @@ test('pstack model sheets: opencode.json preserves keys and adds instructions on
 
   const r1 = run(env, 'setup'); assert.equal(r1.status, 0, r1.stdout + r1.stderr);
   assert.match(r1.stdout, /^updated ~\/\.config\/opencode\/opencode\.json$/m);
-  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')), { model: 'custom', mcp: { a: 1 }, instructions: [ocSheet] });
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')), {
+    model: 'custom',
+    mcp: { a: 1 },
+    instructions: [ocSheet],
+    plugins: ['github:michael-denyer/pstack-claude#v0.9.146'],
+  });
 
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.match(r2.stdout, /^ok ~\/\.config\/opencode\/opencode\.json$/m);
   assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).instructions, [ocSheet]);
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).plugins, ['github:michael-denyer/pstack-claude#v0.9.146']);
 
   writeFileSync(ocJson, '{not json');
   const r3 = run(env, 'setup'); assert.equal(r3.status, 1, r3.stdout + r3.stderr);
   assert.match(r3.stdout, /^conflict ~\/\.config\/opencode\/opencode\.json$/m);
   assert.equal(readFileSync(ocJson, 'utf8'), '{not json');
+});
+
+test('pstack pin: runs check-playbooks first, pins opencode #main -> #v0.9.146, installs agy plugin without copying Claude runtime state', () => {
+  const home = tmp(), sd = join(tmp(), 's'), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt'), stateLog = join(tmp(), 'state.txt');
+  stubClaude(sd, cLog, 'luna-bank');
+  const agyBin = join(sd, 'agy');
+  writeFileSync(agyBin, [
+    '#!/bin/sh',
+    `echo "$@" >> ${aLog}`,
+    '[ "$1 $2 $3" = "plugin list --json" ] && echo \'[]\' && exit 0',
+    'if [ "$1 $2" = "plugin install" ]; then',
+    `  if [ -e "$3/.in_use" ] || [ -e "$3/.git" ]; then echo "leaked" > ${stateLog}; else echo "clean" > ${stateLog}; fi`,
+    'fi',
+    'exit 0',
+  ].join('\n') + '\n');
+  chmodSync(agyBin, 0o755);
+
+  const cacheDir = seedPinnedPstack(home, '0.9.146', 'console.log("checked:" + process.argv[2]);\n');
+  mkdirSync(join(cacheDir, '.in_use'), { recursive: true });
+  writeFileSync(join(cacheDir, '.in_use', '13145'), 'active-pid\n');
+  const ocDir = join(home, '.config/opencode'), ocJson = join(ocDir, 'opencode.json');
+  mkdirSync(ocDir, { recursive: true });
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  writeFileSync(ocJson, JSON.stringify({
+    plugins: ['other@latest', { package: 'lumen@0.1.14' }, 'github:michael-denyer/pstack-claude#main'],
+  }, null, 2) + '\n');
+
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^ok check-playbooks\.mjs$/m);
+  assert.match(r.stdout, /^ok plugin pstack@0\.9\.146$/m);
+  assert.match(r.stdout, /^installed agy plugin pstack@0\.9\.146$/m);
+  assert.doesNotMatch(readFileSync(cLog, 'utf8'), /pstack-claude/);
+  assert.match(readFileSync(aLog, 'utf8'), /^plugin install .*\/pstack$/m);
+  assert.doesNotMatch(readFileSync(aLog, 'utf8'), new RegExp(`plugin install ${cacheDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+  assert.equal(readFileSync(stateLog, 'utf8').trim(), 'clean');
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).plugins, [
+    'other@latest',
+    { package: 'lumen@0.1.14' },
+    'github:michael-denyer/pstack-claude#v0.9.146',
+  ]);
+});
+
+test('pstack pin: failed check-playbooks halts claude, opencode and agy pstack updates', () => {
+  const home = tmp(), sd = join(tmp(), 's'), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt');
+  stubClaude(sd, cLog, 'luna-bank\npstack@pstack-claude');
+  const agyBin = join(sd, 'agy');
+  writeFileSync(agyBin, `#!/bin/sh\necho "$@" >> ${aLog}\n[ "$1 $2 $3" = "plugin list --json" ] && echo '[]'\nexit 0\n`);
+  chmodSync(agyBin, 0o755);
+
+  seedPinnedPstack(home, '0.9.146', 'console.error("broken anchor"); process.exit(1);\n');
+  const ocDir = join(home, '.config/opencode'), ocJson = join(ocDir, 'opencode.json');
+  mkdirSync(ocDir, { recursive: true });
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  writeFileSync(ocJson, JSON.stringify({ plugins: ['github:michael-denyer/pstack-claude#main'] }, null, 2) + '\n');
+
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^failed check-playbooks\.mjs$/m);
+  assert.doesNotMatch(readFileSync(cLog, 'utf8'), /pstack/);
+  assert.equal(existsSync(aLog), false);
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).plugins, ['github:michael-denyer/pstack-claude#main']);
 });
 
 test('pstack model sheets: symlinked opencode.json is a conflict and its target stays unchanged', () => {
@@ -442,4 +528,315 @@ test('pstack model sheets: symlinked opencode.json is a conflict and its target 
   const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /^conflict ~\/\.config\/opencode\/opencode\.json$/m);
   assert.equal(readFileSync(real, 'utf8'), '{"model":"x"}\n');
+});
+
+const writeAgyStub = (sd, aLog, listJson = '[]', failOn = '') => {
+  const agyBin = join(sd, 'agy');
+  writeFileSync(agyBin, `#!/bin/sh\necho "$@" >> ${aLog}\n[ "$1 $2 $3" = "plugin list --json" ] && echo '${listJson}' && exit 0\n[ "$1 $2" = "${failOn}" ] && exit 1\nexit 0\n`);
+  chmodSync(agyBin, 0o755);
+  return agyBin;
+};
+
+const seedMarketplace = (home, source = { source: 'git', url: 'https://github.com/michael-denyer/pstack-claude.git', ref: 'v0.9.146' }) => {
+  mkdirSync(join(home, '.claude/plugins'), { recursive: true });
+  writeFileSync(join(home, '.claude/plugins/known_marketplaces.json'), JSON.stringify({
+    'pstack-claude': { source, installLocation: join(home, '.claude/plugins/marketplaces/pstack-claude') },
+  }));
+};
+
+test('pstack pin: check-playbooks validates actual proposed playbooks in staged dir even fresh or with home conflict', () => {
+  const home = tmp(), sd = join(tmp(), 's'), cLog = join(tmp(), 'c.txt'), checkLog = join(tmp(), 'chk.txt');
+  stubClaude(sd, cLog, 'luna-bank');
+  const scriptBody = [
+    'import { readFileSync, readdirSync, writeFileSync } from "node:fs";',
+    'import { join } from "node:path";',
+    'const arg = process.argv[2];',
+    'const dir = join(arg, ".agents/playbooks");',
+    'const files = readdirSync(dir).sort();',
+    `writeFileSync(${JSON.stringify(checkLog)}, JSON.stringify({ arg, home: process.env.HOME, files, orca: readFileSync(join(dir, "orca.md"), "utf8").slice(0, 40) }));`,
+  ].join('\n');
+  seedPinnedPstack(home, '0.9.146', scriptBody);
+
+  // Fresh ~/.agents/playbooks (absent before setup)
+  const rFresh = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(rFresh.status, 0, rFresh.stdout + rFresh.stderr);
+  const freshSnap = JSON.parse(readFileSync(checkLog, 'utf8'));
+  assert.equal(freshSnap.arg, freshSnap.home);
+  assert.deepEqual(freshSnap.files, ['bank.md', 'orca.md']);
+  assert.match(freshSnap.orca, /^---\nextends: feature/);
+
+  // Conflict at ~/.agents/playbooks/orca.md: check-playbooks still validates proposed playbooks, not foreign file
+  const home2 = tmp(), checkLog2 = join(tmp(), 'chk2.txt');
+  stubClaude(sd, cLog, 'luna-bank');
+  seedPinnedPstack(home2, '0.9.146', scriptBody.replace(JSON.stringify(checkLog), JSON.stringify(checkLog2)));
+  const conflictPlaybook = join(home2, '.agents/playbooks/orca.md');
+  mkdirSync(dirname(conflictPlaybook), { recursive: true });
+  writeFileSync(conflictPlaybook, 'foreign invalid playbook without frontmatter');
+  const rConf = run(mk(home2, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(rConf.status, 1, rConf.stdout + rConf.stderr);
+  assert.match(rConf.stdout, /^ok check-playbooks\.mjs$/m);
+  assert.match(rConf.stdout, /^conflict ~\/\.agents\/playbooks\/orca\.md/m);
+  const confSnap = JSON.parse(readFileSync(checkLog2, 'utf8'));
+  assert.match(confSnap.orca, /^---\nextends: feature/);
+  assert.equal(readFileSync(conflictPlaybook, 'utf8'), 'foreign invalid playbook without frontmatter');
+});
+
+test('pstack pin: fresh install preflights pinned source and runs check-playbooks before any claude, agy, opencode, or playbook mutation', () => {
+  const home = tmp(), sd = join(tmp(), 's'), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt');
+  stubClaude(sd, cLog, 'luna-bank');
+  writeAgyStub(sd, aLog, '[]');
+  const badRepo = pstackGitFixture('0.9.146', 'console.error("bad proposed playbook"); process.exit(1);\n');
+  const ocDir = join(home, '.config/opencode'), ocJson = join(ocDir, 'opencode.json');
+  mkdirSync(ocDir, { recursive: true });
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  writeFileSync(ocJson, JSON.stringify({ plugins: ['github:michael-denyer/pstack-claude#main'] }, null, 2) + '\n');
+
+  const r = run(mk(home, { GIT_CONFIG_KEY_0: `url.${badRepo}.insteadOf` }, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^failed check-playbooks\.mjs$/m);
+  assert.doesNotMatch(readFileSync(cLog, 'utf8'), /pstack-claude/);
+  assert.equal(existsSync(join(home, '.agents/playbooks/orca.md')), false);
+  assert.equal(existsSync(aLog), false);
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).plugins, ['github:michael-denyer/pstack-claude#main']);
+});
+
+test('pstack pin: claude enforces pstack/version and selects user scope', () => {
+  // 1. project scope only (at 0.9.146) is NOT user scope -> installs at -s user with #v0.9.146
+  const home1 = tmp(), sd = join(tmp(), 's'), cLog1 = join(tmp(), 'c1.txt');
+  stubClaude(sd, cLog1, 'luna-bank');
+  const cacheDir = join(home1, '.claude/plugins/cache/pstack-claude/pstack/0.9.146');
+  mkdirSync(join(cacheDir, 'skills/poteto-mode/scripts'), { recursive: true });
+  writeFileSync(join(cacheDir, 'skills/poteto-mode/scripts/check-playbooks.mjs'), 'console.log("ok");\n');
+  mkdirSync(join(home1, '.claude/plugins'), { recursive: true });
+  writeFileSync(join(home1, '.claude/plugins/installed_plugins.json'), JSON.stringify({
+    version: 2,
+    plugins: { 'pstack@pstack-claude': [{ scope: 'project', projectPath: '/other', version: '0.9.146', installPath: cacheDir }] },
+  }));
+  const r1 = run(mk(home1, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r1.status, 0, r1.stdout + r1.stderr);
+  const calls1 = readFileSync(cLog1, 'utf8');
+  assert.match(calls1, /plugin marketplace add https:\/\/github\.com\/michael-denyer\/pstack-claude\.git#v0\.9\.146/);
+  assert.match(calls1, /plugin install pstack@pstack-claude -s user/);
+
+  // 2. project 0.9.140 first + user 0.9.146 second + pinned marketplace -> selects user entry -> ok
+  const home2 = tmp(), cLog2 = join(tmp(), 'c2.txt');
+  stubClaude(sd, cLog2, 'luna-bank');
+  const cache2 = seedPinnedPstack(home2, '0.9.146');
+  seedMarketplace(home2);
+  writeFileSync(join(home2, '.claude/plugins/installed_plugins.json'), JSON.stringify({
+    version: 2,
+    plugins: {
+      'pstack@pstack-claude': [
+        { scope: 'project', projectPath: '/other', version: '0.9.140', installPath: '/nonexistent' },
+        { scope: 'user', version: '0.9.146', installPath: cache2 },
+      ],
+    },
+  }));
+  const r2 = run(mk(home2, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.match(r2.stdout, /^ok plugin pstack@0\.9\.146$/m);
+  assert.doesNotMatch(readFileSync(cLog2, 'utf8'), /pstack-claude/);
+});
+
+test('pstack pin: already-pinned across claude, opencode, and agy is a clean no-op', () => {
+  const home = tmp(), sd = join(tmp(), 's'), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt');
+  stubClaude(sd, cLog, 'luna-bank');
+  writeAgyStub(sd, aLog, '[{"name":"pstack","version":"0.9.146"}]');
+  seedPinnedPstack(home, '0.9.146');
+  seedMarketplace(home);
+  const agyMeta = join(home, '.gemini/config/plugins/pstack/.antigravity-plugin');
+  mkdirSync(agyMeta, { recursive: true });
+  writeFileSync(join(agyMeta, 'plugin.json'), JSON.stringify({ name: 'pstack', version: '0.9.146' }));
+  const ocDir = join(home, '.config/opencode'), ocJson = join(ocDir, 'opencode.json');
+  mkdirSync(ocDir, { recursive: true });
+  writeFileSync(ocJson, JSON.stringify({
+    instructions: [join(ocDir, 'pstack-models.md')],
+    plugins: ['github:michael-denyer/pstack-claude#v0.9.146'],
+  }, null, 2) + '\n');
+
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^ok check-playbooks\.mjs$/m);
+  assert.match(r.stdout, /^ok plugin pstack@0\.9\.146$/m);
+  assert.match(r.stdout, /^ok agy plugin pstack@0\.9\.146$/m);
+  assert.match(r.stdout, /^ok ~\/\.config\/opencode\/opencode\.json$/m);
+  assert.doesNotMatch(readFileSync(cLog, 'utf8'), /pstack/);
+  assert.equal(existsSync(aLog), false);
+});
+
+test('pstack pin: upgrades claude (0.9.145 -> 0.9.146), opencode, and agy after preflighting v0.9.146', () => {
+  const home = tmp(), sd = join(tmp(), 's'), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt');
+  stubClaude(sd, cLog, 'luna-bank');
+  writeAgyStub(sd, aLog, '[{"name":"pstack","version":"0.9.145"}]');
+
+  // Claude only has 0.9.145 installed + old marketplace ref (no 0.9.146 pre-cached in ~/.claude)
+  const oldCache = join(home, '.claude/plugins/cache/pstack-claude/pstack/0.9.145');
+  mkdirSync(oldCache, { recursive: true });
+  seedMarketplace(home, { source: 'github', repo: 'michael-denyer/pstack-claude' });
+  writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({
+    version: 2,
+    plugins: { 'pstack@pstack-claude': [{ scope: 'user', version: '0.9.145', installPath: oldCache }] },
+  }));
+
+  const agyMeta = join(home, '.gemini/config/plugins/pstack/.antigravity-plugin');
+  mkdirSync(agyMeta, { recursive: true });
+  writeFileSync(join(agyMeta, 'plugin.json'), JSON.stringify({ name: 'pstack', version: '0.9.145' }));
+
+  const ocDir = join(home, '.config/opencode'), ocJson = join(ocDir, 'opencode.json');
+  mkdirSync(ocDir, { recursive: true });
+  writeFileSync(ocJson, JSON.stringify({ plugins: ['github:michael-denyer/pstack-claude#v0.9.145'] }, null, 2) + '\n');
+
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^ok check-playbooks\.mjs$/m);
+  const cCalls = readFileSync(cLog, 'utf8');
+  assert.match(cCalls, /plugin marketplace remove pstack-claude/);
+  assert.match(cCalls, /plugin marketplace add https:\/\/github\.com\/michael-denyer\/pstack-claude\.git#v0\.9\.146/);
+  assert.match(cCalls, /plugin install pstack@pstack-claude -s user/);
+  const aCalls = readFileSync(aLog, 'utf8');
+  assert.match(aCalls, /plugin uninstall pstack/);
+  assert.match(aCalls, /^plugin install .*\/plugins\/pstack$/m);
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).plugins, ['github:michael-denyer/pstack-claude#v0.9.146']);
+});
+
+test('pstack pin: agy uninstall failure aborts agy install and exits 1', () => {
+  const home = tmp(), sd = join(tmp(), 's'), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt');
+  stubClaude(sd, cLog, 'luna-bank');
+  writeAgyStub(sd, aLog, '[{"name":"pstack","version":"0.9.145"}]', 'plugin uninstall');
+  seedPinnedPstack(home, '0.9.146');
+  seedMarketplace(home);
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /bank setup: agy plugin uninstall pstack failed/);
+  const aCalls = readFileSync(aLog, 'utf8');
+  assert.match(aCalls, /plugin uninstall pstack/);
+  assert.doesNotMatch(aCalls, /plugin install/);
+});
+
+test('pstack pin: preflight clone failure (unverified tag) fails closed without uninstalling existing Claude plugin or mutating any CLI', () => {
+  const home = tmp(), sd = join(tmp(), 's'), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt');
+  stubClaude(sd, cLog, 'luna-bank');
+  writeAgyStub(sd, aLog, '[{"name":"pstack","version":"0.9.145"}]');
+  const oldCache = join(home, '.claude/plugins/cache/pstack-claude/pstack/0.9.145');
+  mkdirSync(oldCache, { recursive: true });
+  seedMarketplace(home, { source: 'github', repo: 'michael-denyer/pstack-claude' });
+  writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({
+    version: 2,
+    plugins: { 'pstack@pstack-claude': [{ scope: 'user', version: '0.9.145', installPath: oldCache }] },
+  }));
+  const ocDir = join(home, '.config/opencode'), ocJson = join(ocDir, 'opencode.json');
+  mkdirSync(ocDir, { recursive: true });
+  writeFileSync(ocJson, JSON.stringify({ plugins: ['github:michael-denyer/pstack-claude#v0.9.145'] }, null, 2) + '\n');
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+
+  // Point remote at a repo that lacks tag v0.9.146 (only has v0.9.145)
+  const missingTagRepo = pstackGitFixture('0.9.145');
+  const r = run(mk(home, { GIT_CONFIG_KEY_0: `url.${missingTagRepo}.insteadOf` }, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /bank setup: pstack v0\.9\.146 clone failed/);
+  assert.match(r.stdout, /^failed check-playbooks\.mjs$/m);
+  assert.doesNotMatch(readFileSync(cLog, 'utf8'), /pstack-claude|marketplace remove/);
+  assert.equal(existsSync(aLog), false);
+  assert.equal(existsSync(join(home, '.agents/playbooks')), false);
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).plugins, ['github:michael-denyer/pstack-claude#v0.9.145']);
+});
+
+test('pstack pin: handles signal-killed check-playbooks (null status), failed agy plugin list, and invalid agy plugin list JSON', () => {
+  // 1. check-playbooks killed by SIGTERM (status === null) fails closed
+  const home1 = tmp(), sd1 = join(tmp(), 's1'), cLog1 = join(tmp(), 'c1.txt');
+  stubClaude(sd1, cLog1, 'luna-bank');
+  seedPinnedPstack(home1, '0.9.146', 'process.kill(process.pid, "SIGTERM");\n');
+  seedMarketplace(home1);
+  const r1 = run(mk(home1, {}, `${sd1}:${BASE}`), 'setup');
+  assert.equal(r1.status, 1, r1.stdout + r1.stderr);
+  assert.match(r1.stdout, /^failed check-playbooks\.mjs$/m);
+  assert.equal(existsSync(join(home1, '.agents/playbooks')), false);
+
+  // 2. agy plugin list --json exits non-zero -> fails without calling agy plugin install
+  const home2 = tmp(), sd2 = join(tmp(), 's2'), cLog2 = join(tmp(), 'c2.txt'), aLog2 = join(tmp(), 'a2.txt');
+  stubClaude(sd2, cLog2, 'luna-bank');
+  seedPinnedPstack(home2, '0.9.146');
+  seedMarketplace(home2);
+  mkdirSync(join(home2, '.gemini'), { recursive: true });
+  writeFileSync(join(sd2, 'agy'), `#!/bin/sh\necho "$@" >> ${aLog2}\n[ "$1 $2 $3" = "plugin list --json" ] && exit 1\nexit 0\n`);
+  chmodSync(join(sd2, 'agy'), 0o755);
+  const r2 = run(mk(home2, {}, `${sd2}:${BASE}`), 'setup');
+  assert.equal(r2.status, 1, r2.stdout + r2.stderr);
+  assert.match(r2.stdout, /bank setup: agy plugin list failed/);
+  assert.doesNotMatch(readFileSync(aLog2, 'utf8'), /plugin (install|uninstall)/);
+
+  // 3. agy plugin list --json returns invalid or non-array JSON -> fails without calling agy plugin install
+  for (const badOut of ['No plugins installed.', '{"plugins":[]}']) {
+    const home3 = tmp(), sd3 = join(tmp(), 's3'), cLog3 = join(tmp(), 'c3.txt'), aLog3 = join(tmp(), 'a3.txt');
+    stubClaude(sd3, cLog3, 'luna-bank');
+    seedPinnedPstack(home3, '0.9.146');
+    seedMarketplace(home3);
+    mkdirSync(join(home3, '.gemini'), { recursive: true });
+    writeFileSync(join(sd3, 'agy'), `#!/bin/sh\necho "$@" >> ${aLog3}\n[ "$1 $2 $3" = "plugin list --json" ] && echo '${badOut}' && exit 0\nexit 0\n`);
+    chmodSync(join(sd3, 'agy'), 0o755);
+    const r3 = run(mk(home3, {}, `${sd3}:${BASE}`), 'setup');
+    assert.equal(r3.status, 1, r3.stdout + r3.stderr);
+    assert.match(r3.stdout, /bank setup: agy plugin list failed: invalid JSON/);
+    assert.doesNotMatch(readFileSync(aLog3, 'utf8'), /plugin (install|uninstall)/);
+  }
+});
+
+test('pstack pin: --dry prints would run/update without mutating claude, opencode, or agy', () => {
+  const home = tmp(), sd = join(tmp(), 's'), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt');
+  stubClaude(sd, cLog, 'luna-bank');
+  writeAgyStub(sd, aLog, '[{"name":"pstack","version":"0.9.145"}]');
+
+  const oldCache = join(home, '.claude/plugins/cache/pstack-claude/pstack/0.9.145');
+  mkdirSync(oldCache, { recursive: true });
+  seedPinnedPstack(home, '0.9.146');
+  seedMarketplace(home, { source: 'github', repo: 'michael-denyer/pstack-claude' });
+  writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({
+    version: 2,
+    plugins: { 'pstack@pstack-claude': [{ scope: 'user', version: '0.9.145', installPath: oldCache }] },
+  }));
+  const ocDir = join(home, '.config/opencode'), ocJson = join(ocDir, 'opencode.json');
+  mkdirSync(ocDir, { recursive: true });
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  writeFileSync(ocJson, JSON.stringify({ plugins: ['github:michael-denyer/pstack-claude#main'] }, null, 2) + '\n');
+
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup', '--dry');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^would run node .*check-playbooks\.mjs <repo>\/pstack$/m);
+  assert.match(r.stdout, /^would run claude plugin marketplace remove pstack-claude$/m);
+  assert.match(r.stdout, /^would run claude plugin marketplace add https:\/\/github\.com\/michael-denyer\/pstack-claude\.git#v0\.9\.146$/m);
+  assert.match(r.stdout, /^would run claude plugin install pstack@pstack-claude -s user$/m);
+  assert.match(r.stdout, /^would run agy plugin uninstall pstack$/m);
+  assert.match(r.stdout, /^would run agy plugin install /m);
+  assert.match(r.stdout, /^would update ~\/\.config\/opencode\/opencode\.json$/m);
+  assert.doesNotMatch(readFileSync(cLog, 'utf8'), /marketplace (remove|add)|plugin install/);
+  assert.doesNotMatch(readFileSync(aLog, 'utf8'), /plugin (uninstall|install)/);
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).plugins, ['github:michael-denyer/pstack-claude#main']);
+  assert.equal(existsSync(join(home, '.agents/playbooks')), false);
+});
+
+test('opencode setup cleans dangling framework agent symlinks (e.g. removed lead.md) while keeping foreign links', () => {
+  const home = tmp(), sd = join(tmp(), 's');
+  stubClaude(sd, join(tmp(), 'l.txt'));
+  const ocAgents = join(home, '.config/opencode/agents');
+  mkdirSync(ocAgents, { recursive: true });
+  const danglingLead = join(ocAgents, 'lead.md');
+  symlinkSync(join(ROOT_DIR, 'agents/lead.md'), danglingLead);
+  const foreignTarget = join(tmp(), 'comment-sicko.md');
+  writeFileSync(foreignTarget, 'foreign\n');
+  const foreignLink = join(ocAgents, 'comment-sicko.md');
+  symlinkSync(foreignTarget, foreignLink);
+
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would remove ~\/\.config\/opencode\/agents\/lead\.md$/m);
+  assert.ok(lstatSync(danglingLead).isSymbolicLink());
+
+  const r = run(env, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^removed ~\/\.config\/opencode\/agents\/lead\.md$/m);
+  assert.throws(() => lstatSync(danglingLead));
+  assert.equal(readlinkSync(foreignLink), foreignTarget);
 });

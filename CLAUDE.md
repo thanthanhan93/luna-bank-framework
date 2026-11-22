@@ -1,13 +1,8 @@
-## Orchestration (temporary)
+## Orchestration
 
-- pstack (poteto-mode) runs the workflow.
-- Several CLIs: dispatch through Orca (`orchestration` skill): claude (9router), opencode (company models), antigravity (Gemini).
-- Profile (which CLI runs which role), model and effort: `pstack/models.md`. A session picks one profile, default `cheap`. Roles: `agents/`.
-- Prefer antigravity (cheap) for tasks that need no bank (no adapter); tasks that write the bank: opencode.
-- Antigravity workers edit files themselves: pstack subagents on Antigravity are read-only.
-- New session (lead): Claude CLI `--model role-lead`, running poteto-mode in the item's worktree (`--worktree path:<worktree>`); the lead decides how to run the task: do it itself, call pstack subagents, or start Orca workers.
-- Lead never merges a PR.
-- When the lead starts coders and reviewers, prefer antigravity workers through Orca (cheap); take each role's model from `pstack/models.md`; a unit that failed review twice goes to the escalation rule in `agents/lead.md`.
+- `pstack` (`poteto-mode`) runs the workflow; extension playbooks live in `pstack/` (`pstack/bank.md`, `pstack/orca.md`).
+- Presets (`cheap` default), cross-CLI routing through Orca (`orchestration` skill), models and effort: `pstack/models.md` and `pstack/orca.md`; roles: `agents/`.
+- Never merge a PR without owner approval.
 
 ## Language
 

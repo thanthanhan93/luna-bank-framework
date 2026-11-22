@@ -44,36 +44,42 @@ Failures shared by every step:
 ### 1. Install
 
 - **Run by**: the user, `bank setup [--dry]` (`bin/feature/setup.mjs`).
-- **Input**: the framework checkout, `$HOME`, `claude` on PATH, `~/.config/opencode`, `BANK_DEPENDENCY_FETCH`.
+- **Input**: the framework checkout, `$HOME`, `claude` and `agy` on PATH, `~/.config/opencode`, `~/.gemini`, `BANK_DEPENDENCY_FETCH`.
 - **Accepts**:
-  - Bank skeleton: when the bank dir is absent, `git init` with the global layer dirs and the work dir (`setup.mjs:121-129`); `~/.config/luna-bank/{framework,bank}` links and `~/.local/bin/bank` linked to `bin/bank.mjs`, with a PATH hint when `~/.local/bin` is not on PATH (`setup.mjs:130-136`).
-  - Claude Code: skills linked into `skillsHome()` (`setup.mjs:144`), curate agents into `~/.claude/agents/` (`setup.mjs:147`), `~/.claude/rules/bank` linked to `rules/global/` of the bank (`setup.mjs:148`), plugin `luna-bank` installed, or updated when listed (`setup.mjs:150-161`).
-  - pstack bridge, every project (`pstackStep()`): `~/.agents/playbooks/bank.md` linked to `pstack/bank.md` (`setup.mjs:180-183`); `bank uninstall` removes the link.
-  - pstack sheets (`pstackSheetsStep()`): `pstack-models.md` generated from `pstack/models.md` for Claude (`$CLAUDE_CONFIG_DIR` or `~/.claude`), for opencode when `~/.config/opencode` exists and for agy when `~/.gemini` exists (`~/.gemini/config`); an existing file with other content is rewritten (`updated`), a symlink or non-regular file is a conflict; for opencode, `opencode.json` gains the sheet in `instructions` when missing (other keys kept; a symlink, unparsable or non-object file is a conflict).
-  - opencode, only when `~/.config/opencode` exists: plugin link `plugins/memory-bank.js`, `agents/*.md` and curate agents, `commands/{handoff,log,overview,shot}.md` linked to the skills (`setup.mjs:203-214`).
-  - opencode agent files: opencode drops an agent file whose `tools:` is a list string (Claude Code style) or that has no `mode`; the shared agents carry `mode: subagent` and no `tools:`, except `agents/lead.md`, which has neither (`agents/reviewer.md:5`, `agents/thinker.md:5`, `agents/implementer.md:5`, `agents/researcher.md:5`; curate agents `agent-skills/user-invoked/curate/agents/curate-*.md:6`).
+  - Bank skeleton: when the bank dir is absent, `git init` with the global layer dirs and the work dir (`setup.mjs:126-135`); `~/.config/luna-bank/{framework,bank}` links and `~/.local/bin/bank` linked to `bin/bank.mjs`, with a PATH hint when `~/.local/bin` is not on PATH (`setup.mjs:137-144`).
+  - Claude Code: skills linked into `skillsHome()` (`setup.mjs:173`), archived/dangling links cleaned (`setup.mjs:174`), curate agents into `~/.claude/agents/` (`setup.mjs:177`), `~/.claude/rules/bank` linked to `rules/global/` of the bank (`setup.mjs:178`), plugin `luna-bank` installed, or updated when listed (`setup.mjs:547-555`).
+  - pstack pin (`pstackPinStep()`, `setup.mjs:436-463`): reads and validates `pstack/version` (`versionProblems()`, strict semver); preflights the pinned `v<version>` source before any CLI mutation or playbook linking (reusing the local Claude install only when already pinned at `version` with `check-playbooks.mjs`, else shallow-cloning `https://github.com/michael-denyer/pstack-claude.git` at `--branch v<version>`, `preflightPstackSource()`, `setup.mjs:257-271`, failing closed if unavailable); stages the repo's proposed playbooks (`pstack/*.md`, excluding `models.md`) into a temp `.agents/playbooks/` dir with `HOME` pointed there and runs `check-playbooks.mjs` (`runCheckPlaybooks()`, `setup.mjs:274-312`); pins Claude's `pstack-claude` marketplace (`https://github.com/michael-denyer/pstack-claude.git#v<version>`) and `pstack@pstack-claude` at `user` scope (`claudePstackEntry()` selects `scope === 'user'`, removing an unpinned marketplace only after the tag preflight and playbook check succeed, `setup.mjs:200-209,314-345`); and installs/updates `pstack` on `agy` when `~/.gemini` exists (`agy plugin uninstall pstack` if another version is listed, then `agy plugin install` from a clean staged directory excluding Claude runtime state `.in_use` and `.git`, `setup.mjs:356-434`).
+  - pstack bridge, every project (`pstackStep()`, `setup.mjs:183-186`): runs when `pstackPinStep()` succeeded; links `~/.agents/playbooks/{bank,orca}.md` to `pstack/{bank,orca}.md`; `bank uninstall` removes the links.
+  - pstack sheets (`pstackSheetsStep()`, `setup.mjs:465-479,522-535`): `pstack-models.md` generated from `pstack/models.md` for Claude (`$CLAUDE_CONFIG_DIR` or `~/.claude`), for opencode when `~/.config/opencode` exists and for agy when `~/.gemini` exists (`~/.gemini/config`); an existing file with other content is rewritten (`updated`), a symlink or non-regular file is a conflict; for opencode, `opencode.json` gains the sheet in `instructions` when missing and pins `github:michael-denyer/pstack-claude#v<version>` in `plugins` when `pstackPinStep()` succeeded (other keys kept; a symlink, unparsable or non-object file is a conflict, `setup.mjs:481-520`).
+  - opencode, only when `~/.config/opencode` exists: plugin link `plugins/memory-bank.js`, `agents/*.md` and curate agents (cleaning dangling framework agent symlinks via `removeDanglingAgentLinks()`), `commands/{handoff,log,overview,shot}.md` linked to the skills (`setup.mjs:557-586`).
+  - opencode agent files: opencode drops an agent file whose `tools:` is a list string (Claude Code style) or that has no `mode`; the shared agents carry `mode: subagent` and no `tools:` (`agents/reviewer.md:5`, `agents/thinker.md:5`, `agents/implementer.md:5`, `agents/researcher.md:5`; curate agents `agent-skills/user-invoked/curate/agents/curate-*.md:6`).
     The fact rests on bank note `knowledge/global/opencode-v2.md:13` (probed on 2.x); no code in `bin/` or `adapters/` checks it.
   - opencode skills: a skill with `disable-model-invocation: true` is hidden from the model and loses its `/name`, so such skills reach the user as `commands/*.md` links (bank note `knowledge/global/opencode-v2.md:32`, probed on 2.0.26).
     The bank reads the same flag in `bin/entity/skill.mjs:114-115` to leave the skill out of the description budget (`skill.mjs:81`).
-  - Git hooks: `post-checkout` and `post-merge` of `hooks/git/` linked into the checkout's hooks dir, `paths.git_hooks_dir` (env `BANK_GIT_HOOKS_DIR`) or the repo's own (`setup.mjs:179-184`).
-  - Dependency skills: `9router-web-search` and `9router-web-fetch` downloaded into `skillsHome()` (`setup.mjs:186-212`, list in `bin/entity/dependency-skill.mjs:5-14`).
+  - Git hooks: `post-checkout` and `post-merge` of `hooks/git/` linked into the checkout's hooks dir, `paths.git_hooks_dir` (env `BANK_GIT_HOOKS_DIR`) or the repo's own (`setup.mjs:589-594`).
+  - Dependency skills: `9router-web-search` and `9router-web-fetch` downloaded into `skillsHome()` (`setup.mjs:597-624`, list in `bin/entity/dependency-skill.mjs:5-14`).
     Each prints `dependency skill <name>: <status>, overwritten: <bool>, source: <url>`; `overwritten` is true when the skill dir existed before the write (`bin/feature/dependency-install.mjs:40,97`).
-    `BANK_DEPENDENCY_FETCH=off` skips the section, `fail` simulates a network failure (`setup.mjs:188-204`).
-  - Final `check`: `bank check` runs when the bank exists; setup exits 1 on a conflict, a failed check or a failed dependency fetch (`setup.mjs:214-217`).
+    `BANK_DEPENDENCY_FETCH=off` skips the section, `fail` simulates a network failure (`setup.mjs:608-616`).
+  - Final `check`: `bank check` runs when the bank exists; setup exits 1 on a conflict, a failed check or a failed dependency fetch (`setup.mjs:638-640`).
 - **Live after**: `hooks/hooks.json` reaches Claude Code through the plugin cache, so a hook change needs `bank setup` again; `agent-skills/` links are live on merge (`CLAUDE.md`).
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| `claude` | not on PATH | prints `claude not found; run:` and the commands | `setup.mjs:159` | no plugin; Claude Code gets no hooks until the user runs them |
-| `claude plugin ...` | non-zero exit | prints `bank setup: claude <args> failed`, counts a conflict | `setup.mjs:152-157` | setup exits 1; rerun after fixing |
-| a link path | an existing entry that is not the wanted link | prints `conflict <path>`, never overwrites | `setup.mjs:113` | entry left as is; setup exits 1 |
-| a link path | a dangling link whose target is under `agent-skills/` of the framework | removed and recreated, prints `relinked <path>` (`would relink` with `--dry`) | `setup.mjs:95-98,107-111` | link repaired; not a conflict |
-| two framework skills | same name | prints `conflict`, exit 1 before any skill link | `setup.mjs:140-143` | nothing linked after the Core section; rename one skill |
+| `claude` | not on PATH | prints `claude not found; run:` and the commands | `setup.mjs:323-328,551` | no plugin; Claude Code gets no hooks/pstack pin until the user runs them |
+| `claude plugin ...` | non-zero exit | prints `bank setup: claude <args> failed`, counts a conflict | `setup.mjs:330-334,541,552` | stops the command chain; setup exits 1; rerun after fixing |
+| `pstack/version` | missing, empty, or invalid semver | prints `failed pstack/version`, counts a conflict | `setup.mjs:438-445` | skips pstack pin and playbook links; setup exits 1 |
+| `pstack` preflight / `check-playbooks.mjs` | tag clone fails, script missing, or non-zero/signal exit on staged proposed playbooks | prints output and `failed check-playbooks.mjs`, counts a conflict | `setup.mjs:263-306` | fail-closed before any Claude/opencode/agy mutation or playbook linking; setup exits 1 |
+| `agy` | not on PATH (`~/.gemini` present) | prints `agy not found; run: agy plugin install <pstack-dir>` | `setup.mjs:370` | agy pstack skipped; no conflict |
+| `agy` `plugin list --json` / `git clone` / `plugin uninstall` / `plugin install` | non-zero/signal exit, invalid JSON, or missing plugin dir | prints `bank setup: ... failed`, counts a conflict | `setup.mjs:371-427` | list or uninstall failure aborts install; setup exits 1 |
+| `opencode.json` or `pstack-models.md` | symlink, non-regular file, unparsable or bad JSON shape | prints `conflict <path>`, counts a conflict | `setup.mjs:469,485-493` | entry left as is; setup exits 1 |
+| a link path | an existing entry that is not the wanted link | prints `conflict <path>`, never overwrites | `setup.mjs:118` | entry left as is; setup exits 1 |
+| a link path | a dangling link whose target is under `agent-skills/` of the framework | removed and recreated, prints `relinked <path>` (`would relink` with `--dry`) | `setup.mjs:100-116` | link repaired; not a conflict |
+| two framework skills | same name | prints `conflict`, exit 1 before any skill link | `setup.mjs:170-172` | nothing linked after the Core section; rename one skill |
 | dependency skill | an entry that is neither a dir nor a link | status `conflict`, never overwritten | `bin/feature/dependency-install.mjs:41-44` | setup exits 1 |
 | dependency skill | download fails, a valid copy exists | status `preserved` with a warning; the old copy stays | `dependency-install.mjs:100-108` | setup goes on, exit code unchanged |
 | dependency skill | download fails, no valid copy | status `failed` with the error | `dependency-install.mjs:109-118` | setup exits 1; rerun with network |
-| `bank check` | any failed check | check output | `setup.mjs:216-217` | setup exits 1 |
-| `~/.config/opencode` | absent | section skipped, no message | `setup.mjs:164` | that CLI has no bank until setup runs after the CLI is installed |
+| `bank check` | any failed check | check output | `setup.mjs:639-640` | setup exits 1 |
+| `~/.config/opencode` | absent | section skipped, no message | `setup.mjs:575` | that CLI has no bank until setup runs after the CLI is installed |
 
 ### 2. Session start: main inject
 

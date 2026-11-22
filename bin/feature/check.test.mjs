@@ -1042,8 +1042,20 @@ test('check: validates pstack/models.md registry and flags external model names'
   for (const d of ['bin', 'config', 'protocol', 'agents', 'pstack']) cpSync(join(repoRoot, d), join(fw, d), { recursive: true });
   const ok = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  writeFileSync(join(fw, 'agents/lead.md'), '# lead\nuse sonnet here\n');
+  writeFileSync(join(fw, 'agents/implementer.md'), '# implementer\nuse sonnet here\n');
   const bad = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(bad.status, 1);
-  assert.match(bad.stdout, /^agents\/lead\.md:2 model name "sonnet" outside pstack\/models\.md$/m);
+  assert.match(bad.stdout, /^agents\/implementer\.md:2 model name "sonnet" outside pstack\/models\.md$/m);
+});
+
+test('check: flags empty model cell in pstack/models.md and missing pstack/version', () => {
+  const fw = tmp(), bank = tmp(), repoRoot = fileURLToPath(new URL('../..', import.meta.url));
+  for (const d of ['bin', 'config', 'protocol', 'agents', 'pstack']) cpSync(join(repoRoot, d), join(fw, d), { recursive: true });
+  writeFileSync(join(fw, 'pstack/version'), '');
+  const modelsPath = join(fw, 'pstack/models.md');
+  writeFileSync(modelsPath, readFileSync(modelsPath, 'utf8').replace('| escalation | - | - | gemini-4-argon-high |', '| escalation | - |  | gemini-4-argon-high |'));
+  const bad = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout, /^pstack\/models\.md: Models row "escalation" has empty opencode cell/m);
+  assert.match(bad.stdout, /^pstack\/version: empty$/m);
 });
