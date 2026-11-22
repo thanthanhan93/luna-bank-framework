@@ -51,7 +51,7 @@ Adapted from the Hermes kanban lanes ("No assignee, no run ... Running and Revie
 |---|---|---|
 | `triage` | A raw idea, not yet a task | `backlog add` without `--intent` |
 | `todo` | Waits on other items or a condition | `waits-on:` names an item not done, or a condition |
-| `ready` | Can run now | Intent, assignee, nothing to wait on |
+| `ready` | Can run now | Intent, nothing to wait on (no assignee required) |
 | `running` | An agent's lane; the owner keeps hands off | The dispatcher dispatches it through Orca |
 | `review` | A reviewer agent checks the plan or the PR | The worker reports a phase finished |
 | `blocked` | Waits on the owner | Plan approval, merge approval, an owner choice |
@@ -67,7 +67,7 @@ Adapted from the Hermes kanban lanes ("No assignee, no run ... Running and Revie
 - Workers write comments themselves with `backlog comment <id> "<text>"` at each phase change and at the finish; the dispatch spec carries the exact command, so a worker on a CLI without a bank adapter (antigravity) can run it.
   Hermes (`kanban_comment`) and Orca Linear (one completion comment with the PR link) also let the worker comment.
 - The dispatcher writes the comment when Orca reports a worker stopped without `worker_done` (`escalation`, `exited`, `lost`), since the worker can no longer write it.
-- `backlog status` refuses: `ready` or `running` without `assignee:`; `ready` while `waits-on:` names an open item; leaving `triage` without an Intent.
+- `backlog status` refuses: `running` without `assignee:`; `ready` or `running` while `waits-on:` names an open item; leaving `triage` without an Intent.
 - A move to `blocked` requires a comment stating what the owner must do.
 - `assignee:` is the agent holding the item now and changes with the phase (writer, then reviewer, then writer again on a failed review).
   `backlog assign <id> <agent>` writes a comment for each change (`assignee antigravity -> opencode: out of quota`), so the history lives in Comments.

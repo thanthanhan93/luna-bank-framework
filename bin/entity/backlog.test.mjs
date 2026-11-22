@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
-import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, STATUSES, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow } from './backlog.mjs';
+import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow } from './backlog.mjs';
 
 test('okId / ITEM_ID: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -519,4 +519,35 @@ test('updateTodos: replace updates 1-based open todo text without changing check
   const overlap2 = updateTodos(doc, { done: [2, '1'], replace: [{ index: 1, text: 'conflict' }] });
   assert.equal(overlap2.ok, false);
   assert.match(overlap2.error, /cannot both --done and --replace todo index 1/);
+});
+
+test('deriveLane: preserves dispatcher lanes; otherwise no Intent -> triage, active waits-on -> todo, else ready', () => {
+  const bank = tmp();
+  put(bank, 'work/p/backlog/open-dep.md', '---\nstatus: ready\n---\n# Open\nIntent: x\n');
+  put(bank, 'work/p/backlog/done/closed-dep-2026-11-21.md', '# Closed\n');
+  const script = `
+    import { deriveLane, DISPATCHER_LANES } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)};
+    const out = {
+      dispatcher: [...DISPATCHER_LANES].map(s => deriveLane('p', { status: s, intent: '', waitsOn: 'open-dep' })),
+      noIntent: deriveLane('p', { status: 'ready', intent: '', waitsOn: '' }),
+      blankIntent: deriveLane('p', { status: '', intent: '   ', waitsOn: 'cond' }),
+      waitOpen: deriveLane('p', { status: 'triage', intent: 'ship', waitsOn: 'open-dep' }),
+      waitCondition: deriveLane('p', { status: 'triage', intent: 'ship', waitsOn: 'CI is green' }),
+      waitDone: deriveLane('p', { status: 'todo', intent: 'ship', waitsOn: 'closed-dep' }),
+      ready: deriveLane('p', { status: 'triage', intent: 'ship', waitsOn: '' }),
+    };
+    console.log(JSON.stringify(out));
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim());
+  assert.deepEqual(res.dispatcher, ['running', 'review', 'blocked', 'done']);
+  assert.equal(res.noIntent, 'triage');
+  assert.equal(res.blankIntent, 'triage');
+  assert.equal(res.waitOpen, 'todo');
+  assert.equal(res.waitCondition, 'todo');
+  assert.equal(res.waitDone, 'ready');
+  assert.equal(res.ready, 'ready');
 });
