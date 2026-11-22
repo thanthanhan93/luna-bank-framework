@@ -845,6 +845,7 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
   put(bank, 'work/p/backlog/idle-item.claim', `feat/idle-item\ncheckout: ${common}\nlinked: 2026-11-18T00:00:00.000Z\n`);
   put(bank, 'work/p/backlog/done/finished-2026-10-01.md', '---\ncreated: 2026-10-01\nkind: feat\n---\n# Finished item\n');
   put(bank, 'work/q/backlog/other-proj.md', '---\ncreated: 2026-11-21\nstatus: todo\n---\n# Other proj\n- [ ] do\n');
+  put(bank, 'work/q/backlog/legacy.md', '---\ncreated: 2026-11-21\nkind: chore\n---\n# Legacy\n');
   put(bank, '.cache/backlog-sync.json', JSON.stringify({
     'p/rev-item': { pr: 42, prState: 'OPEN', ghOk: true, at: new Date().toISOString() },
     'p/idle-item': { pr: null, prState: null, ghOk: false, at: new Date(Date.now() - 3 * 3600 * 1000).toISOString() },
@@ -902,6 +903,7 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.deepEqual(cols.map(c => c.getAttribute('data-state')), ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done']);
 
     const colCards = st => cols.find(c => c.getAttribute('data-state') === st).querySelectorAll('.kcard');
+    assert.deepEqual(colCards('triage').map(c => c.title), ['work/q/backlog/legacy.md']);
     assert.deepEqual(colCards('todo').map(c => c.title), ['work/q/backlog/other-proj.md']);
     assert.deepEqual(colCards('running').map(c => c.title), ['work/p/backlog/wt-item.md']);
     assert.deepEqual(colCards('review').map(c => c.title), ['work/p/backlog/rev-item.md']);

@@ -1733,7 +1733,7 @@ async function fetchRefs() {
 const sc = f => f.p.split('/')[1];
 const chip = (txt, cls) => el('span', txt, 'chip ' + (cls || ''));
 const KANBAN_STATES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done'];
-const isBacklogItem = f => /^work\/[^/]+\/backlog\//.test(f.p) && KANBAN_STATES.includes(f.status);
+const isBacklogItem = f => /^work\/[^/]+\/backlog\//.test(f.p) && f.state !== undefined;
 const itemStateOf = f => KANBAN_STATES.includes(f.status) ? f.status : 'triage';
 const flagChips = f => (f.flags || []).map(x => chip(x, x.startsWith('gh as of') ? 'chip-gh-stale' : 'chip-' + x.split(':')[0]));
 // backlog status chip (triage, todo, ready, running, review, blocked, done) with PR number, then assignee, waits-on, drift and probe flags
