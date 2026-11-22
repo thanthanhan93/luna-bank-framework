@@ -112,7 +112,7 @@ Serves: Consistency, High quality, Lean process, Lower cost at kept quality.
 #### 2d. Plan (complex)
 
 - **Input**: the item, an existing proposal if any.
-- **Accepts**: an item holding a design decision with no proposal gets one written by an M agent (to `docs/proposals/<date>-<slug>.md`, or to the bank when the repo forbids docs) (`SKILL.md:90`).
+- **Accepts**: an item holding a design decision with no proposal gets one written by an M agent (to `docs/proposals/<date>-<slug>.md`, or to the bank when the repo takes no docs PRs) (`SKILL.md:90`).
   An M agent runs `writing-plans` and returns the plan path only; a flat plan gets one L `reviewer`, and its `[high]` findings go to one M revise call (`SKILL.md:92-93`).
   In auto mode a written proposal also gets one L reviewer and one revise call (`auto.md:14`).
 - **Check owner**: prompt; the planner follows `writing-plans/SKILL.md:183-194` (self-review).

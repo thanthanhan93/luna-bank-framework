@@ -451,6 +451,81 @@ test('serve.html: backlog row without kind falls back to the generic chip; kind 
   assert.match(html, /\.chip-t-backlog \{/);
 });
 
+test('serve.html: workType supports draft and preserves historical doc types', () => {
+  const html = serveHtml();
+  assert.match(html, /\.chip-t-draft \{/);
+  const workType = runInNewContext(`(${fnSrc(html, 'workType')}\n})`, {});
+  for (const t of ['plan', 'draft', 'proposal', 'spec', 'report', 'design', 'eval', 'audit']) {
+    assert.equal(workType(`work/p/docs/x/2026-11-22-y-${t}.md`), t, t);
+  }
+  assert.equal(workType('work/p/docs/x/2026-11-22-y-draft.html'), 'draft');
+  assert.equal(workType('work/p/docs/x/2026-11-22-notes.md'), 'doc');
+  assert.equal(workType('work/p/log/2026-11-22-1000-s.md'), 'log');
+  assert.equal(workType('work/p/log/2026-11-22-1000-stub-abc12345.md'), 'stub');
+  assert.equal(workType('work/p/backlog/item.md'), 'backlog');
+  assert.equal(workType('docs/p/proposals/2026-11-22-x-proposal.md'), '');
+
+  const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
+  const makeNode = (tag, id = '') => {
+    const node = {
+      tagName: tag.toUpperCase(),
+      id,
+      className: '',
+      title: '',
+      textContent: '',
+      value: '',
+      checked: false,
+      style: {},
+      children: [],
+      attrs: {},
+      get firstChild() { return node.children[0] || null; },
+      classList: { toggle() {}, add() {}, remove() {}, contains: c => node.className.split(/\s+/).includes(c) },
+      setAttribute(k, v) { node.attrs[k] = String(v); },
+      getAttribute(k) { return node.attrs[k] ?? null; },
+      append(...xs) {
+        for (const x of xs) if (x != null && x !== false) node.children.push(typeof x === 'string' ? { nodeType: 3, textContent: x, children: [] } : x);
+      },
+      replaceChildren(...xs) { node.children = []; node.append(...xs); },
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+      dispatchEvent() {},
+    };
+    return node;
+  };
+  const ids = new Map();
+  for (const id of ['q', 'k', 'pj', 's', 'hd', 'uc', 'bpath', 'cnt', 'dirty', 'ahead', 'warn', 't', 'r', 'kinds', 'guardsBtn', 'refreshBtn']) {
+    ids.set(id, makeNode('div', id));
+  }
+  ids.get('s').value = 'created';
+  const ctx = vm.createContext({
+    document: { getElementById: id => ids.get(id) || makeNode('div', id), createElement: tag => makeNode(tag) },
+    window: {},
+    location: { hash: '' },
+    localStorage: { getItem: () => null, setItem() {} },
+    fetch: async () => ({ ok: false, json: async () => ({ files: [], trash: [], kinds: [] }) }),
+    Event: class Event { constructor(t) { this.type = t; } },
+    encodeURIComponent,
+    Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
+  });
+  vm.runInContext(script, ctx);
+  vm.runInContext(`S = ${JSON.stringify({ bank: '/bank', curate: '', files: [] })};`, ctx);
+  const rows = vm.runInContext(`[
+    row({ p: 'work/p/docs/x/2026-11-22-y-draft.md', dir: 'work/p/docs/x', summary: '', created: '2026-11-22', mtime: '2026-11-22' }, false),
+    row({ p: 'work/p/docs/x/2026-11-22-y-proposal.md', dir: 'work/p/docs/x', summary: '', created: '2026-11-22', mtime: '2026-11-22' }, false),
+  ]`, ctx);
+  const walk = (n, pred, out = []) => {
+    if (pred(n)) out.push(n);
+    for (const c of n.children || []) walk(c, pred, out);
+    return out;
+  };
+  const chipTexts = Array.from(rows).flatMap(r => walk(r, n => typeof n.className === 'string' && n.className.split(/\s+/).includes('chip-t')))
+    .map(c => [c.className, c.textContent]);
+  assert.deepEqual(chipTexts, [
+    ['chip chip-t chip-t-draft', 'draft'],
+    ['chip chip-t chip-t-proposal', 'proposal'],
+  ]);
+});
+
 test('serve.html: stateChips, isOpenWork, blockedCount and CSS use explicit status lanes and drift', () => {
   const html = serveHtml();
   for (const cls of ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'drift', 'assignee', 'waits-on', 'done']) {

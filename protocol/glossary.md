@@ -93,7 +93,7 @@ A `Facts:` line in a log, with its source.
 Explicit `status:` frontmatter lane (or `done` under `backlog/done/`):
 1. **triage:** a raw idea, not yet a task.
 2. **todo:** waits on another item or condition (`waits-on:`).
-3. **ready:** has `Intent:`, `assignee:`, and nothing to wait on; can run now.
+3. **ready:** has `Intent:` and nothing to wait on; can run now.
 4. **running:** an agent's lane (may carry `dispatch:`); hands off.
 5. **review:** a reviewer checks the plan or PR.
 6. **blocked:** waits on the owner (plan approval, merge approval, or choice).
@@ -103,11 +103,11 @@ Drift & flags: `[drift: ...]` flags disagreement between `status:` and the link,
 
 #### Work doc
 
-`work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>`. A disposable doc in the bank for one project, in the folder of its backlog item or session. `<date>` is YYYY-MM-DD; `<type>` is one of `plan|proposal|spec|report|design|eval|audit`; slug: about 5 topic words; `<ext>` is any file kind (`.md`, `.html`, `.json`, `.mjs.txt`).
+`work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>`. A disposable plan or temporary output in the bank for one project, in the folder of its backlog item or session. `<date>` is YYYY-MM-DD; `<type>` is `plan|draft|eval|audit` (never durable `proposal`, `report`, `spec`, `adr`); slug: ~5 words; `<ext>`: any kind (`.md`, `.html`, `.json`, `.mjs.txt`).
 
 #### Bank docs
 
-`docs/<project>/`. A copy of the repo `docs/` layout (`proposals/`, `reports/`, `spec/`, `adr/`, `research/`) for a repo that cannot commit docs. Durable; not disposable.
+`docs/<project>/`. A copy of the repo `docs/` layout (`proposals/`, `reports/`, `spec/`, `adr/`, `research/`) for a repo that takes no docs PRs. Durable; not disposable.
 
 ### Skills: `skills/<scope>/`
 
