@@ -41,6 +41,7 @@ test('setup then uninstall removes symlinks and runs plugin uninstall; bank data
   assert.equal(existsSync(join(home, '.config/luna-bank/bank')), false);
   assert.equal(existsSync(join(home, '.claude/skills/curate')), false);
   assert.equal(existsSync(join(home, '.claude/rules/bank')), false);
+  assert.throws(() => lstatSync(join(home, '.agents/playbooks/bank.md')));
   assert.equal(existsSync(join(home, '.claude/agents/curate-extractor.md')), false);
   assert.equal(existsSync(join(home, '.config/opencode/plugins/memory-bank.js')), false);
 
@@ -150,4 +151,52 @@ test('uninstall still removes framework skill links under HOME/.claude/skills', 
   const r = run({ ...setupEnv, CLAUDE_CONFIG_DIR: cfg }, 'uninstall');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(existsSync(join(home, '.claude/skills/curate')), false);
+});
+
+// pstack bank playbook link: setup links ~/.agents/playbooks/bank.md unconditionally.
+const playbookSetup = () => {
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt');
+  stubClaude(sd, log, 'other-plugin');
+  return { home, env: mk(home, {}, `${sd}:${BASE}`), playbook: join(home, '.agents/playbooks/bank.md') };
+};
+
+test('uninstall removes the pstack bank playbook link created by setup', () => {
+  const { env, playbook } = playbookSetup();
+  assert.equal(run(env, 'setup').status, 0);
+  assert.ok(lstatSync(playbook).isSymbolicLink());
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.throws(() => lstatSync(playbook));
+  assert.match(r.stdout, /removed .*\.agents\/playbooks\/bank\.md/);
+});
+
+test('uninstall keeps a regular file at the pstack bank playbook path', () => {
+  const { env, playbook } = playbookSetup();
+  mkdirSync(join(playbook, '..'), { recursive: true });
+  writeFileSync(playbook, 'user playbook');
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(readFileSync(playbook, 'utf8'), 'user playbook');
+  assert.match(r.stdout, /skip .*\.agents\/playbooks\/bank\.md/);
+});
+
+test('uninstall keeps a foreign symlink at the pstack bank playbook path', () => {
+  const { env, playbook } = playbookSetup();
+  const foreign = join(tmp(), 'foreign-playbook.md'); writeFileSync(foreign, 'x');
+  mkdirSync(join(playbook, '..'), { recursive: true });
+  symlinkSync(foreign, playbook);
+  const r = run(env, 'uninstall');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(lstatSync(playbook).isSymbolicLink());
+  assert.equal(readlinkSync(playbook), foreign);
+  assert.match(r.stdout, /skip .*\.agents\/playbooks\/bank\.md/);
+});
+
+test('--dry previews the pstack bank playbook removal and leaves the link', () => {
+  const { env, playbook } = playbookSetup();
+  assert.equal(run(env, 'setup').status, 0);
+  const r = run(env, 'uninstall', '--dry');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /would remove .*\.agents\/playbooks\/bank\.md/);
+  assert.ok(lstatSync(playbook).isSymbolicLink());
 });

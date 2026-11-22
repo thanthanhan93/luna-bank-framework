@@ -105,6 +105,7 @@ export function uninstall() {
   const bankTarget = existsSync(BANK) ? realpathSync(BANK) : resolve(BANK); // the bank link can resolve to BANK
   removeLink(join(CFG, 'bank'), bankTarget);
   removeClaudeLinks(bankTarget);
+  removeLink(join(HOME, '.agents', 'playbooks', 'bank.md'), ROOT);
   removeOpencodeLinks();
   removeEmptyConfigDir();
   return removePlugin() ? 1 : 0;

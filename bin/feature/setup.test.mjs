@@ -52,6 +52,29 @@ test('shared agents linked into opencode only (claude gets them from the plugin)
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*(implementer|researcher)/m);
 });
 
+test('pstack bank playbook linked for every project, rerun ok', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'pstack', 'bank.md');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const dst = join(home, '.agents/playbooks/bank.md');
+  assert.ok(lstatSync(dst).isSymbolicLink());
+  assert.equal(realpathSync(dst), realpathSync(src));
+  assert.equal(existsSync(join(home, '.claude/pstack-models.md')), false);
+  assert.equal(existsSync(join(home, '.claude/rules/pstack-models.md')), false);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*pstack/m);
+});
+
+test('pstack bank playbook conflict leaves foreign file untouched and exits 1', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const dst = join(home, '.agents/playbooks/bank.md');
+  mkdirSync(dirname(dst), { recursive: true });
+  writeFileSync(dst, 'foreign playbook');
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict ~\/\.agents\/playbooks\/bank\.md -> <repo>\/pstack\/bank\.md/m);
+  assert.equal(readFileSync(dst, 'utf8'), 'foreign playbook');
+});
+
 test('overview skill linked into claude and opencode command, rerun ok', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/user-invoked/overview');
@@ -73,7 +96,7 @@ test('conflict leaves foreign file, exit 1', () => {
 
 test('--dry creates nothing', () => {
   const home = tmp(), r = run(mk(home), 'setup', '--dry');
-  assert.match(r.stdout, /would create/); assert.equal(existsSync(join(home, '.local')), false); assert.equal(existsSync(join(home, 'bank')), false);
+  assert.match(r.stdout, /would create/); assert.equal(existsSync(join(home, '.local')), false); assert.equal(existsSync(join(home, 'bank')), false); assert.equal(existsSync(join(home, '.agents')), false);
 });
 
 test('no claude: commands printed', () => {
@@ -333,6 +356,7 @@ test('setup output includes section groups and shorthand path tokens', () => {
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /\[Core & Bank\]/);
   assert.match(r.stdout, /\[Claude Code\]/);
+  assert.match(r.stdout, /\[pstack\]/);
   assert.match(r.stdout, /\[OpenCode\]/);
   assert.match(r.stdout, /\[Git Hooks\]/);
   assert.match(r.stdout, /\[Dependencies\]/);
@@ -341,4 +365,5 @@ test('setup output includes section groups and shorthand path tokens', () => {
   assert.match(r.stdout, /~\/\.config\/luna-bank\/bank -> <bank>/);
   assert.match(r.stdout, /~\/\.local\/bin\/bank -> <repo>\/bin\/bank\.mjs/);
   assert.match(r.stdout, /~\/\.claude\/rules\/bank -> <bank>\/rules\/global/);
+  assert.match(r.stdout, /~\/\.agents\/playbooks\/bank\.md -> <repo>\/pstack\/bank\.md/);
 });

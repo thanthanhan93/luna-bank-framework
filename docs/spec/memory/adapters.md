@@ -48,7 +48,8 @@ Failures shared by every step:
 - **Accepts**:
   - Bank skeleton: when the bank dir is absent, `git init` with the global layer dirs and the work dir (`setup.mjs:121-129`); `~/.config/luna-bank/{framework,bank}` links and `~/.local/bin/bank` linked to `bin/bank.mjs`, with a PATH hint when `~/.local/bin` is not on PATH (`setup.mjs:130-136`).
   - Claude Code: skills linked into `skillsHome()` (`setup.mjs:144`), curate agents into `~/.claude/agents/` (`setup.mjs:147`), `~/.claude/rules/bank` linked to `rules/global/` of the bank (`setup.mjs:148`), plugin `luna-bank` installed, or updated when listed (`setup.mjs:150-161`).
-  - opencode, only when `~/.config/opencode` exists: plugin link `plugins/memory-bank.js`, `agents/*.md` and curate agents, `commands/{handoff,log,overview,shot}.md` linked to the skills (`setup.mjs:163-173`).
+  - pstack bridge, every project (`pstackStep()`): `~/.agents/playbooks/bank.md` linked to `pstack/bank.md` (`setup.mjs:180-183`); `bank uninstall` removes the link.
+  - opencode, only when `~/.config/opencode` exists: plugin link `plugins/memory-bank.js`, `agents/*.md` and curate agents, `commands/{handoff,log,overview,shot}.md` linked to the skills (`setup.mjs:203-214`).
   - opencode agent files: opencode drops an agent file whose `tools:` is a list string (Claude Code style) or that has no `mode`; the shared agents carry `mode: subagent` and no `tools:` (`agents/reviewer.md:6`, `agents/thinker.md:6`, `agents/implementer.md:5`, `agents/researcher.md:5`; curate agents `agent-skills/user-invoked/curate/agents/curate-*.md:6`).
     The fact rests on bank note `knowledge/global/opencode-v2.md:13` (probed on 2.x); no code in `bin/` or `adapters/` checks it.
   - opencode skills: a skill with `disable-model-invocation: true` is hidden from the model and loses its `/name`, so such skills reach the user as `commands/*.md` links (bank note `knowledge/global/opencode-v2.md:32`, probed on 2.0.26).
