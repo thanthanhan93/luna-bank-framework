@@ -291,7 +291,7 @@ test('curate-writer: single session, no overview writes, pointer skip, manifest 
   assert.match(wr, /states the fact itself/, 'in-repo reject only when a hit states the fact itself (word overlap is not enough)');
   assert.match(wr, /`in-repo`[\s\S]*`dup-note`[\s\S]*`thin`[\s\S]*`pointer`/, 'skip reasons in-repo | dup-note | thin | pointer');
   assert.match(wr, /`unstable`[\s\S]*`procedure`/, 'skip reasons unstable | procedure');
-  assert.match(wr, /one durable fact per note/, 'atomic notes (knowledge clause 3)');
+  assert.match(wr, /all facts about one subject/, 'subject notes (knowledge clause 3)');
   assert.match(wr, /never the log path itself/, 'source from the Fact line, not the log');
   assert.match(wr, /write\/manifest\.json/, 'manifest output path');
   assert.match(wr, /status.*new\|updated\|skip/, 'manifest statuses new | updated | skip');

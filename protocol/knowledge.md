@@ -2,29 +2,31 @@
 
 ## Note format
 
-File `knowledge/<scope>/<slug>.md`, scope per the glossary's Scope entry; one durable fact per note; it passes the knowledge test.
+File `knowledge/<scope>/<slug>.md`, scope per the glossary's Scope entry; one subject (flow, entity or system) per note; each fact passes the knowledge test.
 
 ```
 ---
-source: <file path, no line | url | commit | cmd <command>, <YYYY-MM-DD> | user <YYYY-MM-DD> "<quote>">
 created: YYYY-MM-DD
 summary: <one line, at most 80 chars; the INDEX shows it>
-invalid_at: YYYY-MM-DD          # only once the note is no longer true
+invalid_at: YYYY-MM-DD          # only once the whole note is no longer true
 ---
-<the fact, short>
+- <fact, short> (source: <file path, no line | url | commit | cmd <command>, <YYYY-MM-DD> | user <YYYY-MM-DD> "<quote>">)
+- <fact, short> (source: <...>; invalid_at: YYYY-MM-DD)   # once this fact is no longer true
 ```
 
-- `source` = where the fact was verified: prefer file path or commit (anyone can re-check them) over url; `user <date> "<quote>"` is the weakest (cannot be re-checked).
-- Invalidate: add `invalid_at: <today>`, keep the file and its body. The note leaves the INDEX and search.
+- `source` per fact line = where that fact was verified: prefer file path or commit (anyone can re-check them) over url; `user <date> "<quote>"` is the weakest (cannot be re-checked). Legacy notes and `overview.md` carry `source:` in frontmatter.
+- Invalidate: add `(invalid_at: <today>)` (or `; invalid_at: <today>` inside the source parens) to a stale fact line, or `invalid_at: <today>` in frontmatter when the whole note is no longer true; keep the file and its text. Invalidated facts leave search; invalidated notes leave the INDEX and search.
+- Size & split: keep one coherent subject per note; when a note grows large (bank check warns at `knowledge.note_warn_chars`, default 8,000 chars) or spans distinct sub-subjects, split into sub-subject notes, never into loose single-fact notes.
+- Cross-project subjects: place a cross-project flow in its primary caller/owner project and link from other projects' `overview.md` `## Related`; place a platform-wide subject with no single caller in `global` (or its infra project).
 - Refs in a note body name the file and a heading or term, never a line number (`bank check` warns).
 
 ## The knowledge test
 
-A fact becomes a note iff all four hold:
+A fact joins a subject note iff all four hold:
 
 1. **External and stable.** Truth changes only by events outside our own activity — the external world or the user — and slowly enough to outlive the tasks that need it; no claim whose truth is a function of our current date, branch, data volume or code. Version pinning declares the boundary; snapshots are log material.
-2. **Re-checkable.** The note carries a `source:` any session can re-check — against the world or with the user — when an occasion arises.
-3. **Atomic declarative fact.** One fact per note; it states what is true (a procedure is a skill; resident behaviour is a rule).
+2. **Re-checkable.** Each fact carries a `source:` any session can re-check — against the world or with the user — when an occasion arises.
+3. **One subject per note; declarative facts.** One subject (flow, entity or system) per note, tested by whether an agent reading only the note can describe the subject end to end; each fact states what is true (a procedure is a skill; resident behaviour is a rule).
 4. **Not cheaply recoverable.** Not found in the current repo with one search or one targeted blame; pointers are exempt.
 
 Cheap first check: still true next month. Dated past events ("on D, X scored Y") of external systems are fixed facts and pass; test suite runs or evals of our own code and present-tense "X passing" are state snapshots → log.

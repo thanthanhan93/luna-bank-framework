@@ -50,7 +50,7 @@ Writing rules for each file are owned by the protocol references (`protocol/know
 
 | File | Fields code reads | Rejected or warned by |
 |---|---|---|
-| Note | frontmatter `source`, `created`, `summary` required; `invalid_at` drops it from INDEX, search and stale-ref lint | `bin/entity/note.mjs:13,19` |
+| Note | frontmatter `created`, `summary` required (`source` in frontmatter for `overview.md`/legacy, or per-fact `(source: ...)` in body); `invalid_at` in frontmatter drops note from INDEX, search and stale-ref lint; per-fact `invalid_at:` drops line from search and stale-ref lint | `bin/entity/note.mjs` |
 | Rule | frontmatter required with `source` (not a url) and `created`; `paths:` is an error | `bin/entity/rule.mjs:16-22` |
 | Learned skill | `name` equal to the folder, `description` one line in double quotes, at most 250 chars, `source` (not a url), `created`; optional `match-command` (glossary Learned skill), a valid regex | `bin/entity/skill.mjs:48-67` |
 | Log | headings `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` in order, plain; `session:`, `cwd:`, `closed:` frontmatter | warn only, `bin/feature/check.mjs:73-79` |
@@ -275,7 +275,7 @@ Failures shared by every command:
 
 - **Run by**: the agent per the INDEX header and `protocol/protocol.md` "Knowledge" Read; `bank ui`.
 - **Input**: `bank search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, or `bank search --index`; notes under `knowledge/`; ollama at `paths.ollama_host`, model `paths.embed_model` (`config/defaults.json`).
-- **Accepts** (`bin/feature/search.mjs:196-262`): every call re-indexes changed notes by content hash into `.cache/bank.db` (FTS5 over the whole file, vectors per heading chunk); notes with `invalid_at` are dropped.
+- **Accepts** (`bin/feature/search.mjs:196-262`): every call re-indexes changed notes by content hash into `.cache/bank.db` (FTS5 over the whole file, vectors per heading chunk); notes with `invalid_at` in frontmatter are dropped, and fact lines with `invalid_at:` are stripped before indexing.
   Hybrid ranks by reciprocal rank fusion of the BM25 list and the cosine list (cosine below 0.43 dropped unless FTS matched); terms are quoted and ORed, and in a mixed Vietnamese and English query only the English words go to FTS (`search.mjs:43-54`).
   Output per hit: `path<TAB>via<TAB>cos=|bm25=<n><TAB>summary` and `  > snippet`; `# no matches` when empty; `# mode: <status>` first when degraded; `--json` prints `{mode, status, results}` (`search.mjs:279-285,299`).
   Search covers `knowledge/` only (`knowledgeFiles()`, `search.mjs:131`; `protocol/protocol.md:54`): lessons of other projects are found with `rg -i` over `rules/`.

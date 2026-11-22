@@ -17,7 +17,7 @@ import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutp
 import { isStub } from '../entity/stub.mjs';
 import { items, doneItems } from '../entity/backlog.mjs';
 import { rulesOf } from '../entity/rule.mjs';
-import { noteDir, noteRel, isInvalid } from '../entity/note.mjs';
+import { noteDir, noteRel, isInvalid, isInvalidFactLine, extractFactSource, isOverview } from '../entity/note.mjs';
 import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
 import { readGuards, guardFoldersWithoutDecl } from '../entity/guard.mjs';
 import { guardProblems, folderProblems } from '../entity/guard-lint.mjs';
@@ -159,11 +159,15 @@ export function checkData(allScopes = false) {
   bad.push(...checkRoleSections(ROLE_SECTIONS, FRAMEWORK_DIR));
   bad.push(...registryProblems(load2(join(FRAMEWORK_DIR, PSTACK_MODELS_REL)), FRAMEWORK_DIR));
   const { projects, skillScopes } = scopes(allScopes);
+  const noteWarnChars = cfg('knowledge.note_warn_chars');
   for (const { dir: k, lint } of LAYERS.filter(l => l.lint)) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
     const rel = join(k, scope, f), p = load(join(BANK, rel));
     if (!p) { bad.push(`${rel}: unreadable`); continue; }
-    const { fm } = p;
-    bad.push(...lint(rel, fm));
+    const { fm, body, raw } = p;
+    bad.push(...lint(rel, fm, body));
+    if (k === 'knowledge' && !isOverview(f) && !isInvalid(fm) && raw.length > noteWarnChars) {
+      warn.push(`warn: ${rel}: ${raw.length} chars, warn at ${noteWarnChars} (split into sub-subjects if multi-topic)`);
+    }
   }
   bad.push(...lintSkills(BANK, skillScopes));
   for (const g of guardsInScope()) { // same scope filter as skills: global plus the current project
@@ -308,13 +312,15 @@ function staleRefs(projects) {
     let fence = false;
     load2(join(BANK, rel)).split('\n').forEach((l, i) => {
       if (/^\s*(```|~~~)/.test(l)) { fence = !fence; return; }
-      if (fence) return;
+      if (fence || isInvalidFactLine(l)) return;
       const src = /^source:/.test(l) && i < 10;
+      const factSrc = !src ? extractFactSource(l) : '';
+      const srcSpan = src ? l : factSrc;
       const w = (ref, why) => out.push(`warn: ${rel}:${i + 1}: ${ref} (${why})`);
       for (const m of l.matchAll(LINE)) w(m[0], 'line ref; ref the file only');
-      if (src) for (const m of l.matchAll(PATH)) {
+      if (srcSpan) for (const m of srcSpan.matchAll(PATH)) {
         let t = m[0].replace(/[.,;:)\]'"`]+$/, '');
-        if (!t || /^[<*{]/.test(l.slice(m.index + m[0].length)) || /^(knowledge|work|rules)\//.test(t)) continue;
+        if (!t || /^[<*{]/.test(srcSpan.slice(m.index + m[0].length)) || /^(knowledge|work|rules)\//.test(t)) continue;
         const abs = t.startsWith('/') || t.startsWith('~/');
         if (!abs && (!mine || !root || !(/\.[A-Za-z]\w*$/.test(t) || t.endsWith('/')))) continue;
         if (abs && !t.startsWith('~/') && (/^\/(private\/)?tmp\//.test(t) || !existsSync('/' + t.split('/')[1]))) continue;

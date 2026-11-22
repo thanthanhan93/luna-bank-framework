@@ -1,5 +1,6 @@
 // curate verify: check writer reports, staged rule and skill draft files, and claim id invariants, per role. Result {writer, drafter, warnings}: the errors of each role as {class, message, target?} (a non-empty list gets that role's retry) and lines for summary.txt only (summary over 80 chars, false receipt, staged file missing).
 import { runFiles } from '../../entity/run.mjs';
+import { factSources } from '../../entity/note.mjs';
 import { appendFinding, CLASSES } from '../../entity/findings.mjs';
 import { dropItems } from './drop.mjs';
 import { repair } from './repair.mjs';
@@ -204,14 +205,16 @@ function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
         // Validate note frontmatter
         try {
           const content = readFileSync(join(noteRoot, path), 'utf8');
-          const { fm } = parse(content);
+          const { fm, body } = parse(content);
           if (!fm || typeof fm !== 'object') {
             wItem(`note frontmatter missing in ${path}`);
           } else {
-            if (!fm.source || typeof fm.source !== 'string' || !fm.source.trim()) {
+            const fmSrc = typeof fm.source === 'string' ? fm.source.trim() : '';
+            const bodySrcs = factSources(body);
+            if (!fmSrc && bodySrcs.length === 0) {
               wItem(`note frontmatter source missing in ${path}`);
             }
-            if (typeof fm.source === 'string' && /^work\/[^/]+\/log\//.test(fm.source.trim())) {
+            if ((fmSrc && /^work\/[^/]+\/log\//.test(fmSrc)) || bodySrcs.some(s => /^work\/[^/]+\/log\//.test(s))) {
               wItem(`note frontmatter source is a log path (not re-checkable) in ${path}`);
             }
             if (!fm.created || typeof fm.created !== 'string' || !fm.created.trim()) {
