@@ -66,17 +66,19 @@ node bin/bank.mjs setup          # `--dry` previews
 Setup's link step never overwrites symlinks.
 After a successful download, it replaces a symlink or directory at a dependency skill path with the upstream copy and reports `overwritten`; a regular file there is left untouched and reported as a conflict.
 `bank setup` installs the upstream `9router-web-search` and `9router-web-fetch` skills and links the `9router-web-tool` entry skill; downloads need network, and offline setup keeps a valid old copy.
-It prints `ok|created|conflict <path> -> <target>` per link and exits 1 on a conflict or a failed `check`.
+It prints status lines (`ok|created|updated|installed|relinked|removed|conflict|failed ...`) and exits 1 on a conflict, failed pstack check/pin, failed dependency install, or failed `check`.
 It does these steps:
 
 1. Creates an empty bank at `~/bank` (`rules/global`, `knowledge/global`, `skills/global`, `guards/global`, `work`, `git init`) if none exists.
    To use the owner's bank instead, clone it to `~/bank` first (`gh auth login` first): `git clone https://github.com/thanthanhan93/luna-knowledge-bank ~/bank`.
 2. Links `~/.config/luna-bank/framework` to the repo and `~/.config/luna-bank/bank` to the bank.
 3. Links `~/.local/bin/bank` to `bin/bank.mjs`, so `bank <command>` works afterwards (add `~/.local/bin` to PATH if setup says so).
-4. Links each leaf skill (a dir holding `SKILL.md`, at any depth under `agent-skills/`) by name into the skills dir; relinks a dangling link that points into `agent-skills/` (`$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`) (opencode reads them too) and the curate agents `agent-skills/user-invoked/curate/agents/*.md` into `~/.claude/agents/`.
+4. Links each leaf skill (a dir holding `SKILL.md`, at any depth under `agent-skills/`) by name into the skills dir (`$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`; relinks dangling framework links and removes links for archived skills; opencode reads them too) and the curate agents `agent-skills/user-invoked/curate/agents/*.md` into `~/.claude/agents/`.
 5. Links `~/.claude/rules/bank` to `<bank>/rules/global` (plugins can't ship rules).
 6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing); when the plugin is already installed it runs `claude plugin marketplace update luna-bank` and `claude plugin update luna-bank@luna-bank` instead. The plugin ships the shared agents as `luna-bank:<name>`; the curate agents come from step 4.
-7. Only when `~/.config/opencode` exists: links the plugin, shared agents, curate agents (`~/.config/opencode/agents/`) and the `handoff`/`log` commands.
+7. Validates `pstack/*.md` playbooks against `check-playbooks.mjs` (staged before linking), pins `pstack` from `pstack/version` across Claude (`pstack-claude` marketplace git ref `#v<version>` at `user` scope), OpenCode (`opencode.json` `plugins`), and Antigravity (`agy plugin install` when `~/.gemini` exists), links `~/.agents/playbooks/{bank,orca}.md` to `pstack/{bank,orca}.md`, and writes `pstack-models.md` from `pstack/models.md` for each present CLI (adding it to OpenCode's `opencode.json` `instructions`).
+8. Only when `~/.config/opencode` exists: links the plugin, shared agents (`agents/*.md`), curate agents (`~/.config/opencode/agents/`, cleaning dangling old framework agent links), and the `handoff`/`log`/`overview`/`shot` commands.
+9. Links `hooks/git/{post-checkout,post-merge}` into the checkout's shared git hooks dir, installs dependency skills, and runs `bank check`.
 
 An empty bank works; the protocol ([protocol/protocol.md](protocol/protocol.md)) is printed by `context protocol`, so the agent is told to write logs.
 

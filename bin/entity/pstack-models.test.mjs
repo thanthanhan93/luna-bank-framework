@@ -4,33 +4,50 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../infra/roots.mjs';
 import { tmp, put } from '../testkit.mjs';
-import { parseModels, renderSheet, modelNames, registryProblems, PSTACK_MODELS_REL } from './pstack-models.mjs';
+import { parseModels, renderSheet, modelNames, registryProblems, readPstackVersion, versionProblems, PSTACK_MODELS_REL, PSTACK_VERSION_REL } from './pstack-models.mjs';
 
 const realText = () => readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8');
 
-test('parseModels parses real pstack/models.md roles, profiles (stripping default), and models', () => {
-  const { roles, profiles, models } = parseModels(realText());
+test('parseModels parses real pstack/models.md roles, presets (stripping default), and models', () => {
+  const { roles, presets, models } = parseModels(realText());
   assert.deepEqual(roles, [
-    { role: 'lead', file: 'agents/lead.md' },
     { role: 'implementer', file: 'agents/implementer.md' },
     { role: 'reviewer', file: 'agents/reviewer.md' },
     { role: 'thinker', file: 'agents/thinker.md' },
     { role: 'researcher', file: 'agents/researcher.md' },
   ]);
-  assert.deepEqual(profiles, [
-    { profile: 'cheap', cells: { lead: 'claude', implementer: 'agy', reviewer: 'agy', thinker: 'agy', researcher: 'agy' } },
-    { profile: 'cross-family', cells: { lead: 'claude', implementer: 'opencode', reviewer: 'agy', thinker: 'claude', researcher: 'agy' } },
-    { profile: 'claude-only', cells: { lead: 'claude', implementer: 'claude', reviewer: 'claude', thinker: 'claude', researcher: 'claude' } },
+  assert.deepEqual(presets, [
+    { preset: 'cheap', cells: { implementer: 'agy', reviewer: 'agy', thinker: 'agy', researcher: 'agy' } },
+    { preset: 'cross-family', cells: { implementer: 'opencode', reviewer: 'agy', thinker: 'claude', researcher: 'agy' } },
+    { preset: 'claude-only', cells: { implementer: 'claude', reviewer: 'claude', thinker: 'claude', researcher: 'claude' } },
   ]);
-  assert.equal(models.length, 14);
+  assert.equal(models.length, 16);
   assert.deepEqual(models[0], {
     pstackRole: 'feature, refactoring',
-    claude: 'sonnet',
-    opencode: 'jet-executor/glm-5p3-flash',
+    claude: 'sonnet @high',
+    opencode: 'jet-executor/glm-5p3-flash#high',
     agy: 'gemini-4-hydrogen-high',
+  });
+  assert.deepEqual(models.at(-4), {
+    pstackRole: 'reviewer',
+    claude: 'opus @high',
+    opencode: 'jet-executor/glm-5p3#high',
+    agy: 'gemini-4-neon-high',
+  });
+  assert.deepEqual(models.at(-3), {
+    pstackRole: 'escalation',
+    claude: '-',
+    opencode: '-',
+    agy: 'gemini-4-argon-high',
   });
   assert.deepEqual(models.at(-2), { pstackRole: 'default effort', claude: 'session', opencode: '-', agy: '-' });
   assert.deepEqual(models.at(-1), { pstackRole: 'session hook', claude: 'on', opencode: 'on', agy: 'on' });
+});
+
+test('readPstackVersion reads pstack/version', () => {
+  assert.equal(PSTACK_VERSION_REL, join('pstack', 'version'));
+  assert.equal(readPstackVersion(ROOT), '0.9.146');
+  assert.equal(readPstackVersion(tmp()), '');
 });
 
 test('renderSheet renders expected header, generated line, role rows, and tail settings per CLI', () => {
@@ -43,9 +60,11 @@ test('renderSheet renders expected header, generated line, role rows, and tail s
   assert.match(claude, /`session hook: off`/);
   assert.ok(claude.includes(gen));
   assert.doesNotMatch(claude, /User policy:/);
-  assert.match(claude, /^feature, refactoring: sonnet$/m);
-  assert.match(claude, /^arena runners: opus, sonnet$/m);
-  assert.match(claude, /\nno-comments reviewer: sonnet\n\ndefault effort: session\nsession hook: on\n$/);
+  assert.match(claude, /^feature, refactoring: sonnet @high$/m);
+  assert.match(claude, /^arena runners: opus @high, sonnet @high$/m);
+  assert.match(claude, /^reviewer: opus @high$/m);
+  assert.doesNotMatch(claude, /^escalation:/m);
+  assert.match(claude, /\nreviewer: opus @high\n\ndefault effort: session\nsession hook: on\n$/);
 
   const opencode = renderSheet(models, 'opencode');
   assert.ok(opencode.endsWith('\n'));
@@ -54,8 +73,9 @@ test('renderSheet renders expected header, generated line, role rows, and tail s
   assert.ok(opencode.includes(gen));
   assert.doesNotMatch(opencode, /User policy:/);
   assert.doesNotMatch(opencode, /^default effort:/m);
-  assert.match(opencode, /^feature, refactoring: jet-executor\/glm-5p3-flash$/m);
-  assert.match(opencode, /\nno-comments reviewer: jet-executor\/glm-5p3-flash\n\nsession hook: on\n$/);
+  assert.doesNotMatch(opencode, /^escalation:/m);
+  assert.match(opencode, /^feature, refactoring: jet-executor\/glm-5p3-flash#high$/m);
+  assert.match(opencode, /\nreviewer: jet-executor\/glm-5p3#high\n\nsession hook: on\n$/);
 
   const agy = renderSheet(models, 'agy');
   assert.ok(agy.endsWith('\n'));
@@ -64,58 +84,59 @@ test('renderSheet renders expected header, generated line, role rows, and tail s
   assert.doesNotMatch(agy, /User policy:/);
   assert.doesNotMatch(agy, /^default effort:/m);
   assert.match(agy, /^feature, refactoring: gemini-4-hydrogen-high$/m);
-  assert.match(agy, /\nno-comments reviewer: gemini-4-hydrogen-high\n\nsession hook: on\n$/);
+  assert.match(agy, /^escalation: gemini-4-argon-high$/m);
+  assert.match(agy, /\nescalation: gemini-4-argon-high\n\nsession hook: on\n$/);
 });
 
-test('modelNames splits comma panels, strips @effort, and excludes default effort and session hook', () => {
+test('modelNames splits comma panels, strips @effort and #variant, and excludes default effort and session hook', () => {
   const names = modelNames([
-    { pstackRole: 'feature', claude: 'sonnet @high', opencode: 'm-a, m-b @xhigh', agy: '-' },
+    { pstackRole: 'feature', claude: 'sonnet @high', opencode: 'm-a#high, m-b @xhigh, jet-executor/glm-5p3-flash#high', agy: '-' },
     { pstackRole: 'default effort', claude: 'session', opencode: '-', agy: '-' },
     { pstackRole: 'session hook', claude: 'on', opencode: 'on', agy: 'on' },
   ]);
-  assert.deepEqual([...names].sort(), ['m-a', 'm-b', 'sonnet']);
+  assert.deepEqual([...names].sort(), ['jet-executor/glm-5p3-flash', 'm-a', 'm-b', 'sonnet']);
 });
 
-test('registryProblems: real repo is clean and fixture errors are reported', () => {
+test('registryProblems: real repo is clean, accepts #variant in opencode cells, and reports fixture errors', () => {
   assert.deepEqual(registryProblems(realText(), ROOT), []);
 
   const clean = tmp();
-  put(clean, 'agents/lead.md', '# lead\nno model names here\n');
+  put(clean, 'agents/implementer.md', '# implementer\nno model names here\n');
   put(clean, 'pstack/bank.md', '# bank\nSonnet capitalized does not trigger\n');
   const cleanText = [
     '## Roles',
     '| role | file |',
     '| --- | --- |',
-    '| lead | agents/lead.md |',
-    '## Profiles',
-    '| profile | lead |',
+    '| implementer | agents/implementer.md |',
+    '## Presets',
+    '| preset | implementer |',
     '| --- | --- |',
     '| cheap (default) | claude |',
     '## Models',
     '| pstack role | claude | opencode | agy |',
     '| --- | --- | --- | --- |',
-    '| feature | sonnet | jet-executor/glm-5p3 | gemini-4-hydrogen-high |',
+    '| feature | sonnet @high | jet-executor/glm-5p3-flash#high | gemini-4-hydrogen-high |',
     '| session hook | on | on | on |',
     '',
   ].join('\n');
   assert.deepEqual(registryProblems(cleanText, clean), []);
 
   const badDir = tmp();
-  put(badDir, 'agents/x.md', 'line 1\nuse sonnet here\nand jet-executor/glm-5p3-flash here\n');
+  put(badDir, 'agents/x.md', 'line 1\nuse sonnet here\nand jet-executor/glm-5p3-flash#high here\n');
   const badText = [
     '## Roles',
     'mention sonnet in Roles prose',
     '| role | file |',
     '| --- | --- |',
-    '| lead | agents/missing.md |',
-    '## Profiles',
-    '| profile | lead | ghost |',
+    '| implementer | agents/missing.md |',
+    '## Presets',
+    '| preset | implementer | ghost |',
     '| --- | --- | --- |',
     '| bad | unknowncli | agy |',
     '## Models',
     '| pstack role | claude | opencode | agy |',
     '| --- | --- | --- | --- |',
-    '| feature | sonnet | jet-executor/glm-5p3 | gemini-4-hydrogen-high |',
+    '| feature | sonnet @high | jet-executor/glm-5p3-flash#high | gemini-4-hydrogen-high |',
     '',
   ].join('\n');
   const probs = registryProblems(badText, badDir);
@@ -123,6 +144,7 @@ test('registryProblems: real repo is clean and fixture errors are reported', () 
   assert.ok(probs.some(p => p.includes('unknown role "ghost"')), probs.join('\n'));
   assert.ok(probs.some(p => p.includes('unknown CLI "unknowncli"')), probs.join('\n'));
   assert.ok(probs.includes('agents/x.md:2 model name "sonnet" outside pstack/models.md'), probs.join('\n'));
+  assert.ok(probs.includes('agents/x.md:3 model name "jet-executor/glm-5p3-flash" outside pstack/models.md'), probs.join('\n'));
   assert.ok(probs.includes('pstack/models.md:2 model name "sonnet" outside pstack/models.md'), probs.join('\n'));
 });
 
@@ -130,7 +152,7 @@ test('registryProblems: prose and fences in the Models section are scanned, tabl
   const d = tmp();
   put(d, 'agents/a.md', 'x\n');
   const text = [
-    '## Roles', '| role | file |', '| --- | --- |', '| lead | agents/a.md |',
+    '## Roles', '| role | file |', '| --- | --- |', '| implementer | agents/a.md |',
     '## Models', 'cell holds `opus @xhigh` here', '```', '## Fake', 'opus in fence', '```',
     '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |', '| feature | opus | - | - |', '',
   ].join('\n');
@@ -139,4 +161,65 @@ test('registryProblems: prose and fences in the Models section are scanned, tabl
     'pstack/models.md:6 model name "opus" outside pstack/models.md',
     'pstack/models.md:9 model name "opus" outside pstack/models.md',
   ]);
+});
+
+test('registryProblems: flags empty Models table, empty role, empty cells, and trailing comma entries', () => {
+  const d = tmp();
+  put(d, 'agents/a.md', 'x\n');
+  const noModels = [
+    '## Roles', '| role | file |', '| --- | --- |', '| implementer | agents/a.md |',
+    '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |', '',
+  ].join('\n');
+  assert.ok(registryProblems(noModels, d).some(p => /Models table missing or empty/.test(p)));
+
+  const badCells = [
+    '## Roles', '| role | file |', '| --- | --- |', '| implementer | agents/a.md |',
+    '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
+    '| | sonnet | - | - |',
+    '| feature | sonnet @high |  | gemini-4-hydrogen-high |',
+    '| arena | opus @high, | m-a | - |', '',
+  ].join('\n');
+  const probs = registryProblems(badCells, d);
+  assert.ok(probs.some(p => p.includes('empty pstack role')), probs.join('\n'));
+  assert.ok(probs.some(p => p.includes('Models row "feature" has empty opencode cell')), probs.join('\n'));
+  assert.ok(probs.some(p => p.includes('Models row "arena" claude cell "opus @high," has empty entry')), probs.join('\n'));
+});
+
+test('versionProblems: validates missing, empty, invalid, and valid pstack/version', () => {
+  const missing = tmp();
+  assert.deepEqual(versionProblems(missing), ['pstack/version: missing']);
+
+  const empty = tmp();
+  put(empty, 'pstack/version', '   \n');
+  assert.deepEqual(versionProblems(empty), ['pstack/version: empty']);
+
+  for (const bad of ['v0.9.146', '../0.9.146', '0.9.146/../../etc', '0.9.146/foo', '0.9', '1.2.3.4', 'main', '--upload-pack=x', '0.9.146#ref', '0.9.146+build', '0.9.146-..', '0.9.146-', '0.9.146 rc1']) {
+    const d = tmp();
+    put(d, 'pstack/version', `${bad}\n`);
+    const probs = versionProblems(d);
+    assert.equal(probs.length, 1, `expected invalid for "${bad}"`);
+    assert.ok(probs[0].includes(`invalid version "${bad}"`), probs[0]);
+  }
+
+  for (const good of ['0.9.146', '1.0.0', '0.10.2-alpha.1', '1.2.3-rc-1']) {
+    const d = tmp();
+    put(d, 'pstack/version', `${good}\n`);
+    assert.deepEqual(versionProblems(d), [], `expected valid for "${good}"`);
+  }
+  assert.deepEqual(versionProblems(ROOT), []);
+});
+
+test('pstack/orca.md: specifies agy quota recovery procedure without literal model names', () => {
+  const orca = readFileSync(join(ROOT, 'pstack', 'orca.md'), 'utf8');
+  for (const needle of [
+    'orca account list --json',
+    'result.antigravity.accounts[].usage',
+    'session.usedPercent',
+    'weekly.usedPercent',
+    'orca account select --agent antigravity --account <id>',
+    'result.antigravity.activeAccountId',
+    'DEFAULT: switched agy account',
+  ]) {
+    assert.ok(orca.includes(needle), `pstack/orca.md missing "${needle}"`);
+  }
 });

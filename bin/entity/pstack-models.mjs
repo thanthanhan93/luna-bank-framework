@@ -1,9 +1,10 @@
-// pstack-models entity: the one owner of pstack/models.md (parse, render sheets, registry lint).
+// pstack-models entity: the one owner of pstack/models.md (parse, render sheets, registry lint) and pstack/version.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mds, safePath } from '../infra/fs.mjs';
 
 export const PSTACK_MODELS_REL = join('pstack', 'models.md');
+export const PSTACK_VERSION_REL = join('pstack', 'version');
 
 const CLIS = ['claude', 'opencode', 'agy'];
 const CLI_SET = new Set(CLIS);
@@ -19,6 +20,25 @@ const HEADERS = {
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const splitRow = line => line.trim().split('|').slice(1, -1).map(c => c.trim());
 const isSepRow = cells => cells.length > 0 && cells.every(c => /^:?-{2,}:?$/.test(c));
+
+export function readPstackVersion(frameworkDir) {
+  try {
+    return readFileSync(join(frameworkDir, PSTACK_VERSION_REL), 'utf8').trim();
+  } catch {
+    return '';
+  }
+}
+
+const SEMVER_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?$/;
+
+export function versionProblems(frameworkDir) {
+  const p = join(frameworkDir, PSTACK_VERSION_REL);
+  if (!existsSync(p)) return ['pstack/version: missing'];
+  const ver = readPstackVersion(frameworkDir);
+  if (!ver) return ['pstack/version: empty'];
+  if (!SEMVER_RE.test(ver)) return [`pstack/version: invalid version "${ver}" (expected bare semver like 0.9.146)`];
+  return [];
+}
 
 function parseTable(lines) {
   let header = null;
@@ -54,14 +74,14 @@ export function parseModels(text) {
   const fIdx = rTab.header.includes('file') ? rTab.header.indexOf('file') : 1;
   const roles = rTab.rows.map(c => ({ role: c[rIdx] ?? '', file: c[fIdx] ?? '' }));
 
-  const pTab = parseTable(secs.get('Profiles') ?? []);
-  const pIdx = Math.max(0, pTab.header.indexOf('profile'));
+  const pTab = parseTable(secs.get('Presets') ?? []);
+  const pIdx = Math.max(0, pTab.header.indexOf('preset'));
   const roleCols = pTab.header.map((h, i) => [h, i]).filter(([, i]) => i !== pIdx);
-  const profiles = pTab.rows.map(c => {
-    const profile = (c[pIdx] ?? '').replace(/\s*\(default\)\s*$/, '').trim();
+  const presets = pTab.rows.map(c => {
+    const preset = (c[pIdx] ?? '').replace(/\s*\(default\)\s*$/, '').trim();
     const cells = {};
     for (const [role, i] of roleCols) cells[role] = c[i] ?? '';
-    return { profile, cells };
+    return { preset, cells };
   });
 
   const mTab = parseTable(secs.get('Models') ?? []);
@@ -76,7 +96,7 @@ export function parseModels(text) {
     agy: c[aIdx] ?? '',
   }));
 
-  return { roles, profiles, models };
+  return { roles, presets, models };
 }
 
 export function renderSheet(models, cli) {
@@ -107,7 +127,7 @@ export function modelNames(models) {
       const cell = row[cli];
       if (!cell || cell === '-') continue;
       for (const part of cell.split(',')) {
-        const name = part.trim().replace(/\s*@\S+$/, '').trim();
+        const name = part.trim().replace(/(?:\s*@\S+|#\S+)$/, '').trim();
         if (name && name !== '-') names.add(name);
       }
     }
@@ -118,7 +138,7 @@ export function modelNames(models) {
 export function registryProblems(text, frameworkDir) {
   if (typeof text !== 'string' || !text.trim()) return ['pstack/models.md: missing or empty'];
   const bad = [];
-  const { roles, profiles, models } = parseModels(text);
+  const { roles, presets, models } = parseModels(text);
 
   const roleSet = new Set();
   for (const { role, file } of roles) {
@@ -127,10 +147,23 @@ export function registryProblems(text, frameworkDir) {
     if (!full || !existsSync(full)) bad.push(`pstack/models.md: role "${role}" file "${file}" missing`);
   }
 
-  for (const { profile, cells } of profiles) {
+  for (const { preset, cells } of presets) {
     for (const [role, cli] of Object.entries(cells)) {
-      if (!roleSet.has(role)) bad.push(`pstack/models.md: profile "${profile}" names unknown role "${role}"`);
-      if (!CLI_SET.has(cli)) bad.push(`pstack/models.md: profile "${profile}" role "${role}" names unknown CLI "${cli}"`);
+      if (!roleSet.has(role)) bad.push(`pstack/models.md: preset "${preset}" names unknown role "${role}"`);
+      if (!CLI_SET.has(cli)) bad.push(`pstack/models.md: preset "${preset}" role "${role}" names unknown CLI "${cli}"`);
+    }
+  }
+
+  if (!models.length) bad.push('pstack/models.md: Models table missing or empty');
+  for (const row of models) {
+    const role = (row.pstackRole ?? '').trim();
+    if (!role) { bad.push('pstack/models.md: Models row has empty pstack role'); continue; }
+    for (const cli of CLIS) {
+      const cell = (row[cli] ?? '').trim();
+      if (!cell) bad.push(`pstack/models.md: Models row "${role}" has empty ${cli} cell (use "-" to omit)`);
+      else if (cell !== '-' && cell.split(',').some(p => !p.trim())) {
+        bad.push(`pstack/models.md: Models row "${role}" ${cli} cell "${cell}" has empty entry`);
+      }
     }
   }
 

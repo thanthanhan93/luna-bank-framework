@@ -40,7 +40,55 @@ export const mkrepo = (name, branch) => { const r = join(tmp(), name); mkdirSync
 // setup/uninstall tests: run bank.mjs with a controlled HOME/PATH (no MEMORY_BANK); `extra` env wins.
 export const bin = n => dirname(spawnSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' }).stdout.trim());
 export const BASE = [...new Set([bin('node'), bin('git'), '/usr/bin', '/bin'])].join(':');
-export const mkEnv = (home, extra = {}, path = BASE) => { const env = { ...process.env, HOME: home, PATH: path, BANK_GIT_HOOKS_DIR: join(home, '.git-hooks'), BANK_DEPENDENCY_FETCH: 'off', ...extra }; delete env.MEMORY_BANK; delete env.CLAUDE_CONFIG_DIR; return { ...env, ...extra }; };
+let pstackGitDir = '';
+export function pstackGitFixture(ver = '0.9.146', scriptBody = [
+  'import { existsSync, readdirSync, readFileSync } from "node:fs";',
+  'import { join } from "node:path";',
+  'const dir = join(process.argv[2] || ".", ".agents/playbooks");',
+  'if (!existsSync(dir)) { console.error("missing playbooks dir"); process.exit(1); }',
+  'const files = readdirSync(dir).filter(f => f.endsWith(".md"));',
+  'if (!files.length) { console.error("no playbooks"); process.exit(1); }',
+  'for (const f of files) {',
+  '  const t = readFileSync(join(dir, f), "utf8");',
+  '  const m = t.match(/^---\\n([\\s\\S]*?)\\n---\\n/);',
+  '  if (!m || !/^extends:\\s*\\S+/m.test(m[1]) || !/^when:\\s*\\S+/m.test(m[1])) { console.error(f + ": bad frontmatter"); process.exit(1); }',
+  '}',
+  'console.log("ok");',
+].join('\n')) {
+  if (pstackGitDir && ver === '0.9.146' && scriptBody.endsWith('console.log("ok");')) return pstackGitDir;
+  const repo = tmp('pstack-git-');
+  const pdir = join(repo, 'plugins/pstack');
+  mkdirSync(join(pdir, '.antigravity-plugin'), { recursive: true });
+  mkdirSync(join(pdir, '.claude-plugin'), { recursive: true });
+  mkdirSync(join(pdir, 'skills/poteto-mode/scripts'), { recursive: true });
+  writeFileSync(join(repo, 'VERSION'), `${ver}\n`);
+  writeFileSync(join(pdir, '.antigravity-plugin/plugin.json'), JSON.stringify({ name: 'pstack', version: ver }));
+  writeFileSync(join(pdir, '.claude-plugin/plugin.json'), JSON.stringify({ name: 'pstack', version: ver }));
+  writeFileSync(join(pdir, 'skills/poteto-mode/scripts/check-playbooks.mjs'), scriptBody);
+  g(repo, 'init', '-q', '-b', 'main');
+  g(repo, 'add', '-A');
+  g(repo, 'commit', '-q', '-m', `v${ver}`);
+  g(repo, 'tag', `v${ver}`);
+  if (ver === '0.9.146' && scriptBody.endsWith('console.log("ok");')) pstackGitDir = repo;
+  return repo;
+}
+export const mkEnv = (home, extra = {}, path = BASE) => {
+  const fixture = pstackGitFixture();
+  const env = {
+    ...process.env,
+    HOME: home,
+    PATH: path,
+    BANK_GIT_HOOKS_DIR: join(home, '.git-hooks'),
+    BANK_DEPENDENCY_FETCH: 'off',
+    GIT_CONFIG_COUNT: '1',
+    GIT_CONFIG_KEY_0: `url.${fixture}.insteadOf`,
+    GIT_CONFIG_VALUE_0: 'https://github.com/michael-denyer/pstack-claude.git',
+    ...extra,
+  };
+  delete env.MEMORY_BANK;
+  delete env.CLAUDE_CONFIG_DIR;
+  return { ...env, ...extra };
+};
 export const runEnv = (env, ...a) => spawnSync('node', [SCRIPT, ...a], { env, encoding: 'utf8' });
 export const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); g(b, 'commit', '-q', '--allow-empty', '-m', 'i'); return b; };
 export const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;

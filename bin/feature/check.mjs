@@ -27,7 +27,7 @@ import { offSet } from '../entity/context-switch.mjs';
 import { SECRETS } from '../infra/secrets.mjs';
 import { sliceMarkdownSections } from './curate/sections.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
-import { registryProblems, PSTACK_MODELS_REL } from '../entity/pstack-models.mjs';
+import { registryProblems, versionProblems, PSTACK_MODELS_REL } from '../entity/pstack-models.mjs';
 import { parseLedgerLines, LEDGER_REL } from '../entity/ledger.mjs';
 const ruleChars = scope => rulesOf(scope).reduce((a, [, x]) => a + x.body.trim().length, 0); // rule bodies as printed (after frontmatter)
 const descChars = scope => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0); // learned-skill descriptions a session of scope is shown
@@ -158,6 +158,7 @@ export function checkData(allScopes = false) {
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
   bad.push(...checkRoleSections(ROLE_SECTIONS, FRAMEWORK_DIR));
   bad.push(...registryProblems(load2(join(FRAMEWORK_DIR, PSTACK_MODELS_REL)), FRAMEWORK_DIR));
+  bad.push(...versionProblems(FRAMEWORK_DIR));
   const { projects, skillScopes } = scopes(allScopes);
   for (const { dir: k, lint } of LAYERS.filter(l => l.lint)) for (const scope of ['global', ...projects]) for (const f of mds(join(BANK, k, scope)).filter(f => inRoot(join(BANK, k), join(BANK, k, scope, f)))) {
     const rel = join(k, scope, f), p = load(join(BANK, rel));

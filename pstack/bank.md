@@ -6,6 +6,7 @@ when: Any change to a project's files run through poteto-mode where the memory b
 
 Use the memory bank protocol for backlog items, session logs and handoff notes.
 The owner's rules and the project's `CLAUDE.md` still take precedence over pstack text.
+Never raise or lower a role's effort; pass only the level the sheet cell names.
 Before the final reply of every run, Read the bank's `log.md` (path in the bank protocol's Log section), then write or update the session log, whether or not a PR opened; this needs no go-ahead.
 
 - **Replace** "Give every file-writing delegate its own worktree** (spawn it with `isolation: "worktree"`, or hand it an exclusive branch)" with: Give every file-writing delegate an exclusive worktree at `.worktrees/<branch>` on its own branch, name that path in the brief, and spawn without `isolation`
