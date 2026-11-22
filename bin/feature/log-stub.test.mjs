@@ -510,7 +510,7 @@ test('log-stub: a session with no known branch (dead cwd, HEAD) gets no item lin
   assert.match(t, /^branch: \?$/m); assert.doesNotMatch(t, /^item:/m);
 });
 
-test('log-stub: sweep and pi sweep events close like SessionEnd; PreCompact does not', () => {
+test('log-stub: sweep closes like SessionEnd; PreCompact does not', () => {
   const bank = tmp(), repo = mkrepo('p27'), dir = join(bank, 'work/p27/log'), elsewhere = tmp(), tr = join(tmp(), 't.jsonl');
   mkdirSync(dir, { recursive: true });
   const logf = join(dir, '2026-01-01-0000-real.md'); writeFileSync(logf, 'x\n');
@@ -527,10 +527,6 @@ test('log-stub: sweep and pi sweep events close like SessionEnd; PreCompact does
   assert.match(stubText(), /^closed: 2026-01-01T00:10:00.000Z$/m);
   assert.match(stubText(), /signals:\n- tool errors: 1/);
   assert.match(readFileSync(logf, 'utf8'), /closed: 2026-01-01T00:10:00.000Z/);
-  rmSync(join(dir, readdirSync(dir).find(f => /-stub-/.test(f))));
-  writeFileSync(logf, 'x\n');
-  go('pi sweep'); // not a pi session: no source applies, nothing written
-  assert.equal(readdirSync(dir).filter(f => /-stub-/.test(f)).length, 0);
 });
 
 test('logStub returns true when it wrote a stub, false for every skip', () => {

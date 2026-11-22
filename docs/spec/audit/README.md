@@ -72,7 +72,7 @@ Columns:
 
 Shared data sources, named once:
 
-- **Transcripts:** Claude Code session files under `~/.claude/projects/**` (subagents under `<session>/subagents/`); opencode in `~/.local/share/opencode/`; pi in `~/.pi/agent/sessions/`.
+- **Transcripts:** Claude Code session files under `~/.claude/projects/**` (subagents under `<session>/subagents/`); opencode in `~/.local/share/opencode/`. (Historical: the pi adapter and `~/.pi/agent/sessions/` were active `2026-10-02`–`2026-11-21` through `2026-W47` and removed afterward with no live reader.)
 - **Router DB:** `~/.9router/db/data.sqlite`, table `usageHistory` (cost per request, rows from 2026-10-16), read by `tools/session-analysis/`.
 - **PR history:** merged PRs and their bodies, read with `gh`.
 - **Bank history:** the bank git repo: logs (`work/<p>/log/`, `log/archive/`), stubs, `backlog/done/`, `invalid_at:` fields, `CORRECTS` lines, curate commit bodies (`run:` commits), `curate/decisions.jsonl`.
@@ -123,7 +123,7 @@ Shared data sources, named once:
 | Line | Claim | Measure | Data | Readiness | Baseline method |
 |---|---|---|---|---|---|
 | bank-memory / Used | Sessions use the rules, skills and notes that apply to their work | items used / items that applied, per session | transcripts (`Read`, `Skill`, `bank search` on bank paths); stub `files read:` | R3 `bank items used:` in the stub (injected rules: global and project rule files present when the stub is written; reads count `Read` and `cat`/`head`/`tail`/`bat` of bank paths) | script over 30 days, judge decides which items applied |
-| bank-memory / Every platform | Each bank-memory line holds on Claude Code, opencode and pi | each measure above, split by platform | transcripts of all three; readers in `bin/source/` | partial: eval runs on Claude Code only | rerun the line scripts per platform source |
+| bank-memory / Every platform | Each bank-memory line holds on Claude Code and opencode | each measure above, split by platform | transcripts of both; readers in `bin/source/` | partial: eval runs on Claude Code only | rerun the line scripts per platform source |
 
 ### Charter proposals: ground truth and out of scope
 
@@ -180,7 +180,6 @@ Retention of each source, and what is lost without a recorder:
 |---|---|---|---|
 | Claude Code transcripts | 100 days (owner 2026-11-15; default 30) | `cleanupPeriodDays` in `~/.claude/settings.json`; default `30` (code.claude.com settings reference) | every judge baseline older than 100 days |
 | opencode sessions | until deleted by hand; only tool-output files are cleaned after 7 days | oldest session 2026-09-21 present on 2026-11-15 in `~/.local/share/opencode/opencode.db` | nothing, unless deleted by hand |
-| pi sessions | until deleted by hand | no auto-delete in pi `docs/session-format.md`; oldest 2026-10-02 present on 2026-11-15 | nothing, unless deleted by hand |
 | Router DB `usageHistory` | not pruned; rows from 2026-10-16 | no `DELETE FROM usageHistory` in the 9router 0.5.119 bundle; only `requestDetails` is capped | nothing, unless 9router starts pruning |
 | Curate run dirs | 30 days after failed or reviewed | `PRUNE_AFTER_MS` (`bin/entity/run-state.mjs:11`) | per-run cost, timing, drafts, findings (dropped items, accepted omissions) |
 | `runs.jsonl` | gitignored, one machine | `.cache/.gitignore` | Reliable and cost history on disk loss |
@@ -189,6 +188,7 @@ Retention of each source, and what is lost without a recorder:
 | PR history | forever | GitHub | nothing |
 
 The bank file `~/bank/.cache/cost/ledger.jsonl` was last written 2026-10-31 and no producer exists in this repo; the router DB replaces it as the cost source.
+The `pi` adapter (`~/.pi/agent/sessions/`, active `2026-10-02`–`2026-11-21`, `2026-W40`–`2026-W47`) was removed after `2026-W47` (`2026-11`). Pre-removal periods (`<= 2026-W47` / `<= 2026-11`, and `knowledge-notes-unread-90d` while its 13-week rolling window overlaps `<= 2026-W47`) preserve `missing: ["pi"]` (or `"pi-split"` on `.claude-code` guard rows) so historical completeness is not rewritten on read; periods after `2026-W47` / `2026-11` omit it. Historical pi stubs (`# Log stub (pi ...)` or `/.pi/agent/sessions/` transcript paths) classify as `unknown` in `logPlatform()`, while pre-removal guard signals from pi UUIDs (`<= 2026-W47`) remain folded into `claude-code` in `signalPlatform()` and `audit/history.jsonl`.
 
 ## Piece 4: the policy and register
 

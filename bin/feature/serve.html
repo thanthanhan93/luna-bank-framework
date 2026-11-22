@@ -333,6 +333,7 @@ body {
 
 #kinds {
   display: flex;
+  flex-wrap: wrap;
   background: var(--bg-subtle);
   padding: 2px;
   border-radius: var(--radius-md);
@@ -341,11 +342,11 @@ body {
 }
 
 .tab-btn {
-  flex: 1;
+  flex: 1 0 auto;
   font: inherit;
   font-size: 11.5px;
   font-weight: 500;
-  padding: 4px 8px;
+  padding: 4px 6px;
   border: none;
   background: transparent;
   color: var(--text-muted);
@@ -821,8 +822,10 @@ details.g-sub > summary { position: static; text-transform: none; letter-spacing
 .chip {
   font-size: 10px;
   line-height: 1.2;
-  padding: 0 7px;
-  height: 18px;
+  padding: 2px 7px;
+  min-height: 18px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-subtle);
   background: var(--bg-subtle);
@@ -1352,6 +1355,33 @@ table.fm tr:last-child td {
 .gnum { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
 .gbeh { font-size: 12px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .gdecl { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+#r:has(> .kanban) { overflow: hidden; }
+.kanban { width: 100%; max-width: 1400px; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.kanban-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; }
+.kanban-head-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.kanban-head h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+.kanban-board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(175px, 1fr)); gap: 12px; overflow-x: auto; align-items: stretch; }
+.kanban-col { display: flex; flex-direction: column; min-height: 0; max-height: 100%; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.kanban-col-head { display: flex; align-items: center; gap: 7px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); background: var(--card-bg); font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); flex-shrink: 0; }
+.kanban-col-head .badge { margin-left: auto; }
+.kanban-col-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--text-faint); }
+.kanban-col[data-state="open"] .kanban-col-dot { background: var(--state-open); }
+.kanban-col[data-state="in worktree"] .kanban-col-dot { background: var(--state-taken); }
+.kanban-col[data-state="in review"] .kanban-col-dot { background: var(--primary); }
+.kanban-col[data-state="idle"] .kanban-col-dot { background: var(--text-muted); }
+.kanban-col[data-state="done"] .kanban-col-dot { background: var(--state-done); }
+.kanban-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
+.kcard { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 11px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; user-select: none; min-width: 0; transition: border-color 0.12s var(--ease), box-shadow 0.12s var(--ease); }
+.kcard:hover { border-color: var(--primary-border); box-shadow: var(--shadow-xs); }
+.kcard:focus-visible { outline: 2px solid var(--focus); outline-offset: -1px; }
+.kcard-parked { border-left: 3px solid var(--state-parked); }
+.kcard-blocked { border-left: 3px solid var(--state-blocked); }
+.kcard-done { opacity: 0.72; }
+.kcard-title { font-size: 12.5px; font-weight: 600; color: var(--text); line-height: 1.35; overflow-wrap: anywhere; }
+.kcard-sum { font-size: 11.5px; color: var(--text-muted); line-height: 1.35; overflow-wrap: anywhere; }
+.kcard-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
+.kcard-chips .chip { flex-shrink: 1; min-width: 0; }
+.kcard-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--text-faint); }
 .sw-row.off .sw-name, .sw-row.off .sw-chars { color: var(--text-faint); text-decoration: line-through; }
 .toggle { position: relative; width: 40px; height: 22px; border-radius: var(--radius-full); background: var(--border); border: 0; cursor: pointer; transition: background .15s var(--ease); padding: 0; }
 .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s var(--ease); }
@@ -1491,6 +1521,21 @@ table.fm td:first-child {
   .dash-stats, .dash-sections, .health {
     grid-template-columns: 1fr;
   }
+  #r:has(> .kanban) {
+    overflow-y: auto;
+    align-items: flex-start;
+  }
+  .kanban {
+    height: auto;
+  }
+  .kanban-board {
+    flex: none;
+    grid-template-columns: 1fr;
+    overflow-x: visible;
+  }
+  .kanban-col {
+    max-height: 55vh;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1530,6 +1575,7 @@ table.fm td:first-child {
         <button class="tab-btn" role="tab" aria-selected="false" data-val="work">Work</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-val="docs">Docs</button>
         <button class="tab-btn" role="tab" aria-selected="false" data-val="skills">Skills</button>
+        <button class="tab-btn" role="tab" aria-selected="false" data-val="kanban">Kanban</button>
       </div>
       <div id=bar-filters>
         <select id=pj aria-label="Filter by project"><option value="">◎ all projects</option></select>
@@ -1561,13 +1607,15 @@ function saveFilters() {
 function restoreFilters() {
   let v; try { v = JSON.parse(localStorage.getItem(FKEY(S.bank)) || ''); } catch {}
   if (!v || typeof v !== 'object') return;
+  let hp = ''; try { hp = decodeURIComponent(location.hash.slice(1)); } catch {}
+  const keepKanban = hp === 'kanban' || /^work\/[^/]+\/backlog\//.test(hp);
   $('q').value = v.q || ''; $('pj').value = v.pj || ''; $('s').value = v.s || 'created';
   $('hd').checked = !!v.hd; $('uc').checked = !!v.uc;
-  selectKindTab(v.k || '');
+  selectKindTab(v.k === 'kanban' && !keepKanban ? '' : (v.k || ''), { nav: false });
   syncPj();
 }
 
-function selectKindTab(val) {
+function selectKindTab(val, { nav = true } = {}) {
   const tabs = $('kinds').querySelectorAll('button[role="tab"]');
   tabs.forEach(t => {
     const active = t.getAttribute('data-val') === val;
@@ -1575,7 +1623,17 @@ function selectKindTab(val) {
     t.setAttribute('aria-selected', active ? 'true' : 'false');
   });
   $('k').value = val;
-  $('k').dispatchEvent(new Event('input'));
+  semHits = null;
+  draw();
+  saveFilters();
+  if (nav) {
+    if (val === 'kanban') {
+      if (location.hash !== '#kanban') location.hash = '#kanban';
+      else hashFile();
+    } else if (location.hash === '#kanban') {
+      location.hash = '';
+    }
+  }
 }
 
 async function doCommit() {
@@ -1668,11 +1726,16 @@ async function fetchRefs() {
     const r = await (await api('/api/refs')).json(), byPath = new Map(S.files.map(f => [f.p, f]));
     for (const [p, refs] of Object.entries(r.refs)) { const f = byPath.get(p); if (f) f.refs = refs; }
     draw();
+    if (location.hash === '#kanban') kanbanView();
   } catch {}
 }
 
 const sc = f => f.p.split('/')[1];
 const chip = (txt, cls) => el('span', txt, 'chip ' + (cls || ''));
+const KANBAN_STATES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done'];
+const isBacklogItem = f => /^work\/[^/]+\/backlog\//.test(f.p) && KANBAN_STATES.includes(f.status);
+const itemStateOf = f => KANBAN_STATES.includes(f.status) ? f.status : 'triage';
+const flagChips = f => (f.flags || []).map(x => chip(x, x.startsWith('gh as of') ? 'chip-gh-stale' : 'chip-' + x.split(':')[0]));
 // backlog status chip (triage, todo, ready, running, review, blocked, done) with PR number, then assignee, waits-on, drift and probe flags
 const stateChips = f => {
   const st = f.status || (f.state === 'done' ? 'done' : 'open');
@@ -1754,7 +1817,6 @@ function row(f, flat, pinned = false) {
   if (f.curated === true) sub.append(chip('curated', 'chip-curated'));
   else if (f.curated === false) sub.append(chip('uncurated', 'chip-uncurated'));
   if (f.status || f.state) for (const c of stateChips(f)) sub.append(c);
-  else if (/^work\/[^/]+\/backlog\//.test(f.p) && !/^work\/[^/]+\/backlog\/done\//.test(f.p)) sub.append(chip('open', 'chip-open'));
   if (f.dead) sub.append(chip('dead', 'chip-dead'));
 
   const meta = el('div', null, 'f-meta');
@@ -1785,15 +1847,32 @@ function trashRow(x) {
 // Tree level 1: work/<p>/<entity> (docs, log, backlog), docs/<p>, else the file's own folder; anything deeper is a level-2 subfolder group.
 const topDir = f => { const [kind] = f.p.split('/'), n = { work: 3, docs: 2 }[kind]; return n ? f.dir.split('/').slice(0, n).join('/') : f.dir; };
 
+const baseSort = list => {
+  const s = $('s').value;
+  return list.sort((a, b) => {
+    if (s === 'name') {
+      const an = a.p.split('/').pop().replace(/\.md$/, ''), bn = b.p.split('/').pop().replace(/\.md$/, '');
+      return an.localeCompare(bn);
+    }
+    if (s === 'modified') return -(a.mtime || '').localeCompare(b.mtime || '');
+    return -(a.created || '0000').localeCompare(b.created || '0000');
+  });
+};
+
+function filterFiles(kind = $('k').value) {
+  const q = $('q').value.toLowerCase(), pj = $('pj').value, hd = $('hd').checked, uc = $('uc').checked;
+  return S.files.filter(f => (!hd || !f.dead) && (!uc || (f.curated === false && workType(f.p) !== 'stub')) && (!kind || (kind === 'kanban' ? isBacklogItem(f) : f.p.startsWith(kind + '/'))) && (!pj || sc(f) === pj) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
+}
+
 function draw() {
-  const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, s = $('s').value, hd = $('hd').checked, uc = $('uc').checked, filtering = !!q, t = $('t'), st0 = t.scrollTop;
+  const q = $('q').value.toLowerCase(), k = $('k').value, pj = $('pj').value, hd = $('hd').checked, filtering = !!q, t = $('t'), st0 = t.scrollTop;
   t.replaceChildren();
   if (semHits !== null) {
     if (['semantic search · knowledge only', semHits.status].filter(Boolean).join(' · '))
       t.append(el('p', ['semantic search · knowledge only', semHits.status].filter(Boolean).join(' · '), 'm'));
     const hits = semHits.hits.filter(h => {
       const f = S.files.find(x => x.p === h.path);
-      return f && (!hd || !f.dead) && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj);
+      return f && (!hd || !f.dead) && (!k || (k === 'kanban' ? isBacklogItem(f) : f.p.startsWith(k + '/'))) && (!pj || sc(f) === pj);
     });
     if (!hits.length) {
       t.append(el('p', 'No semantic matches.', 'm empty-msg'));
@@ -1814,20 +1893,7 @@ function draw() {
     }
     return;
   }
-  const fs = S.files.filter(f => (!hd || !f.dead) && (!uc || (f.curated === false && workType(f.p) !== 'stub')) && (!k || f.p.startsWith(k + '/')) && (!pj || sc(f) === pj) && (f.p + ' ' + f.summary).toLowerCase().includes(q));
-  const baseSort = list => list.sort((a, b) => {
-    let diff = 0;
-    if (s === 'name') {
-      const an = a.p.split('/').pop().replace(/\.md$/, '');
-      const bn = b.p.split('/').pop().replace(/\.md$/, '');
-      diff = an.localeCompare(bn);
-    } else if (s === 'modified') {
-      diff = -(a.mtime || '').localeCompare(b.mtime || '');
-    } else {
-      diff = -(a.created || '0000').localeCompare(b.created || '0000');
-    }
-    return diff;
-  });
+  const fs = filterFiles();
 
   const g = {}; for (const f of fs) (g[topDir(f)] ||= []).push(f);
   const open = fs.filter(isOpenWork);
@@ -1875,15 +1941,18 @@ async function show(p) {
   const kb = document.activeElement?.classList.contains('f'); // draw() rebuilds rows: keep keyboard focus
   draw(); if (kb) $('t').querySelector('.f.on')?.focus();
   const text = await (await api('/api/file?p=' + qp(p))).text();
+  if (cur !== p) return;
   const md = p.endsWith('.md'), r = $('r'), del = el('button', 'Delete', 'btn btn-danger'), tog = el('button', raw ? 'Rendered' : 'Raw', 'btn'), cls = el('button', '✕', 'btn');
-  cls.title = 'Back to dashboard';
-  cls.onclick = home;
+  const backToKanban = $('k').value === 'kanban';
+  cls.title = backToKanban ? 'Back to kanban' : 'Back to dashboard';
+  cls.setAttribute('aria-label', cls.title);
+  cls.onclick = backToKanban ? () => { location.hash = '#kanban'; } : home;
   tog.onclick = () => { raw = !raw; show(p); };
   del.onclick = async () => {
     if (!confirm(`Delete ${p}?\nMoves to "Deleted" (left panel), restorable.` + (f.refs?.length ? '\n\nReferenced by:\n' + f.refs.join('\n') : ''))) return;
     const res = await api('/api/file?p=' + qp(p), 'DELETE');
     if (!res.ok) return alert('delete failed: ' + await res.text());
-    cur = null; location.hash = '';
+    cur = null; location.hash = $('k').value === 'kanban' ? '#kanban' : '';
     const msg = el('div', null, 'empty'); msg.append(el('p', `Deleted ${p}. Restore it from "Deleted" on the left.`, 'm'));
     r.replaceChildren(msg); load();
   };
@@ -2169,11 +2238,78 @@ function dash() {
   $('r').replaceChildren(d);
 }
 
+function kanbanCard(f) {
+  const st = itemStateOf(f), flags = f.flags || [];
+  let cls = 'kcard';
+  if (flags.some(x => x === 'parked' || x.startsWith('parked:'))) cls += ' kcard-parked';
+  if (st === 'blocked') cls += ' kcard-blocked';
+  if (st === 'done') cls += ' kcard-done';
+  const card = el('div', null, cls);
+  card.title = f.p; card.tabIndex = 0; card.setAttribute('role', 'button');
+  card.onclick = () => show(f.p);
+  card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(f.p); } };
+  card.append(el('div', rowName(f, false), 'kcard-title'));
+  if (sumOf(f)) card.append(el('div', f.summary, 'kcard-sum'));
+  const chips = el('div', null, 'kcard-chips');
+  chips.append(scopeChip(f));
+  if (f.kind) chips.append(chip(f.kind, 'chip-t chip-t-' + f.kind));
+  if (f.reason || typeof f.pr === 'number') {
+    const detail = [f.reason, typeof f.pr === 'number' ? 'PR ' + f.pr : ''].filter(Boolean).join(' · ');
+    chips.append(chip(detail, 'chip-' + st.replace(/ /g, '-')));
+  }
+  if (f.assignee) chips.append(chip('@' + f.assignee, 'chip-assignee'));
+  if (f.waitsOn) chips.append(chip('waits-on: ' + f.waitsOn, 'chip-waits-on'));
+  if (f.drift) chips.append(chip('drift: ' + f.drift, 'chip-drift'));
+  chips.append(...flagChips(f));
+  card.append(chips);
+  const meta = el('div', null, 'kcard-meta');
+  meta.append(el('span', ($('s').value === 'modified' ? f.mtime : f.created) || '', 'f-date'));
+  if (f.refs?.length) {
+    const ref = el('span', '↩ ' + f.refs.length, 'badge ref-badge');
+    ref.title = `referenced by ${f.refs.length} file${f.refs.length === 1 ? '' : 's'}`;
+    meta.append(ref);
+  }
+  card.append(meta);
+  return card;
+}
+
+function kanbanView() {
+  const pj = $('pj').value;
+  const list = baseSort(filterFiles('kanban'));
+  const blocked = list.filter(f => f.status === 'blocked').length;
+
+  const v = el('div', null, 'kanban'), head = el('div', null, 'kanban-head'), left = el('div', null, 'kanban-head-left');
+  const x = el('button', '\u2715', 'btn');
+  x.title = 'Back to dashboard'; x.setAttribute('aria-label', 'Back to dashboard'); x.onclick = home;
+  left.append(el('h2', 'Kanban'), el('span', String(list.length), 'badge'), pj ? chip(pj, pj === 'global' ? 'chip-global' : '') : chip('all projects'));
+  head.append(left, x);
+  const note = list.length ? [`${list.length} item${list.length === 1 ? '' : 's'}`, blocked ? `${blocked} blocked` : ''].filter(Boolean).join(' · ') : 'No backlog items.';
+  v.append(head, el('div', note, 'hnote'));
+
+  const board = el('div', null, 'kanban-board');
+  for (const st of KANBAN_STATES) {
+    const colItems = list.filter(f => itemStateOf(f) === st);
+    const col = el('section', null, 'kanban-col');
+    col.setAttribute('data-state', st);
+    col.setAttribute('aria-label', st);
+    const ch = el('div', null, 'kanban-col-head');
+    ch.append(el('span', null, 'kanban-col-dot'), el('span', st), el('span', String(colItems.length), 'badge'));
+    const body = el('div', null, 'kanban-list');
+    if (!colItems.length) body.append(el('div', 'none', 'dash-empty'));
+    else for (const f of colItems) body.append(kanbanCard(f));
+    col.append(ch, body);
+    board.append(col);
+  }
+  v.append(board);
+  $('r').replaceChildren(v);
+}
+
 function hashFile() {
   let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {} // malformed %: ignore
   if (p === 'guards') { cur = null; draw(); openGuards(); }
+  else if (p === 'kanban') { if ($('k').value !== 'kanban') selectKindTab('kanban', { nav: false }); cur = null; draw(); kanbanView(); $('r').scrollTop = 0; }
   else if (p && p !== cur && S.files.some(f => f.p === p)) show(p);
-  else if (!p) { cur = null; draw(); if (S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg')); $('r').scrollTop = 0; }
+  else if (!p) { if ($('k').value === 'kanban') selectKindTab('', { nav: false }); cur = null; draw(); if (S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg')); $('r').scrollTop = 0; }
 }
 async function openGuards() { // fetched once per open; a stale answer after leaving #guards is dropped
   $('r').replaceChildren(el('div', 'Loading guards...', 'm empty-msg')); $('r').scrollTop = 0;
@@ -2183,8 +2319,8 @@ async function openGuards() { // fetched once per open; a stale answer after lea
   } catch { if (location.hash === '#guards') $('r').replaceChildren(el('div', 'Could not load guards.', 'm empty-msg')); }
 }
 $('guardsBtn').onclick = () => { location.hash = '#guards'; };
-$('refreshBtn').onclick = () => { load(); }; // hashFile inside load() re-opens #guards or the current file
-function home() { if (location.hash) location.hash = ''; else hashFile(); } // logo / ✕: back to the dashboard
+$('refreshBtn').onclick = () => { load(); }; // hashFile inside load() re-opens #guards, #kanban or the current file
+function home() { if ($('k').value === 'kanban') selectKindTab('', { nav: false }); if (location.hash) location.hash = ''; else hashFile(); } // logo / ✕: back to the dashboard
 window.onhashchange = hashFile;
 
 // Escape first, then a tiny markdown subset: frontmatter table, headings, lists, ``` fences, `code`, **bold**, http(s) links.
@@ -2240,14 +2376,17 @@ async function doSem() {
 $('sem').onclick = doSem;
 $('q').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); doSem(); } };
 
-$('s').onchange = () => {
+function syncView({ refreshDash = false } = {}) {
   semHits = null;
   draw();
   saveFilters();
-};
+  if (location.hash === '#kanban') kanbanView();
+  else if (refreshDash && !cur && !location.hash) dash();
+}
+$('s').onchange = () => syncView();
 
 function syncPj() { $('pj').classList.toggle('on', !!$('pj').value); }
-for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { if (id === 'pj') { syncPj(); if (!cur) dash(); } semHits = null; draw(); saveFilters(); };
+for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { if (id === 'pj') syncPj(); syncView({ refreshDash: id === 'pj' }); };
 
 const tabs = $('kinds').querySelectorAll('button[role="tab"]');
 tabs.forEach((tab, idx) => {

@@ -111,18 +111,26 @@ test('session-cost history: keys per platform, a rerun appends nothing', async (
   assert.equal(appendRows(bank, rows, new Date(NOW)).length, 0);
 });
 
-test('session measures: split by platform, one result per ended week, pi named missing', async () => {
-  const sameWeek = isoWeek(new Date(NOW - 7 * DAY));
+test('session measures: split by platform, one result per ended week, pi named missing through 2026-W47 only', async () => {
+  const preWeek = '2026-W45', cutoffWeek = '2026-W47', postWeek = '2026-W48';
   const tok = { in: 10, out: 1, cacheRead: 80, cacheWrite: 10 };
-  const mk = (platform, session, cost) => ({ platform, session, week: sameWeek, cost, tokens: tok });
-  const rows = [mk('claude-code', 's1', 1), { ...mk('claude-code', 's1', 2), agent: 'Explore' }, mk('claude-code', 's2', 3)];
-  const get = async (id, pf) => (await measured(rows, id)).get(`${id}.${pf}|${sameWeek}`);
+  const mk = (platform, session, cost, week = preWeek) => ({ platform, session, week, cost, tokens: tok });
+  const rows = [
+    mk('claude-code', 's1', 1, preWeek), { ...mk('claude-code', 's1', 2, preWeek), agent: 'Explore' }, mk('claude-code', 's2', 3, preWeek),
+    mk('claude-code', 's3', 5, cutoffWeek),
+    mk('claude-code', 's4', 4, postWeek),
+  ];
+  const get = async (id, pf, week = preWeek) => (await measured(rows, id)).get(`${id}.${pf}|${week}`);
   assert.equal((await get('session-cost-usd-per-week', 'claude-code')).value, 6);
   assert.equal((await get('sessions-per-week', 'claude-code')).value, 2);
   assert.equal((await get('session-cache-hit-share', 'claude-code')).value, 0.8);
-  const none = await get('sessions-per-week', 'opencode');
-  assert.deepEqual([none.value, none.n, none.missing], [null, 0, ['pi', 'opencode-db']], 'a platform with no rows in the week: null, source named missing');
-  assert.deepEqual((await get('sessions-per-week', 'claude-code')).missing, ['pi']);
+  const none = await get('sessions-per-week', 'opencode', preWeek);
+  assert.deepEqual([none.value, none.n, none.missing], [null, 0, ['pi', 'opencode-db']], 'pre-removal week keeps pi in missing');
+  assert.deepEqual((await get('sessions-per-week', 'claude-code', preWeek)).missing, ['pi']);
+  assert.deepEqual((await get('sessions-per-week', 'claude-code', cutoffWeek)).missing, ['pi'], 'inclusive cutoff week 2026-W47 keeps pi');
+  assert.deepEqual((await get('sessions-per-week', 'opencode', cutoffWeek)).missing, ['pi', 'opencode-db']);
+  assert.deepEqual((await get('sessions-per-week', 'claude-code', postWeek)).missing, []);
+  assert.deepEqual((await get('sessions-per-week', 'opencode', postWeek)).missing, ['opencode-db']);
 });
 
 test('session-cost opencode: a row keeps parent; a parent with two children counts as one session', async () => {

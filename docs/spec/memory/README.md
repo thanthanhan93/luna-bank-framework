@@ -16,7 +16,7 @@ The bank serves the goal in `docs/goals.md` section "bank-memory": it holds the 
 
 | Folder | Holds | Reaches a session | Lint by `check` |
 |---|---|---|---|
-| `rules/<scope>/<slug>.md` | how to behave, every session | session start: Claude Code reads `rules/global/` through the `~/.claude/rules/bank` link (`bin/feature/setup.mjs:148`), `context rules` prints the project scope; opencode and pi get both through `context rules --global` | `ruleProblems()` |
+| `rules/<scope>/<slug>.md` | how to behave, every session | session start: Claude Code reads `rules/global/` through the `~/.claude/rules/bank` link (`bin/feature/setup.mjs:148`), `context rules` prints the project scope; opencode gets both through `context rules --global` | `ruleProblems()` |
 | `skills/<scope>/<name>/SKILL.md` | how to act at a moment of use | global: linked into the CLI skills dir by `skills-sync` ([adapters](adapters.md) step 3); project: one index line each in `context skills` | `lintSkills()` |
 | `knowledge/<scope>/<slug>.md` | durable facts | INDEX at session start (global + project); bodies by `search` | `noteProblems()` |
 | `guards/<scope>/<id>/` | one enforced behaviour each | the dispatcher ([guards](guards.md)) | `guardProblems()` |
@@ -240,7 +240,7 @@ Failures shared by every command:
 - **Run by**: `log-stub` at session end and compaction, `log-sweep --bg` at session start ([adapters](adapters.md) steps 3, 9 and 10, which own their failure rows).
 - **Accepts**: one stub per session with user text, also when the session wrote a log, rewritten in place on every run through a temp file and rename (`bin/feature/log-stub.mjs:210-242`); content per File formats; user text and paths redacted by `SECRETS` (`log-stub.mjs:54`); no assistant text, no LLM.
   An end event sets `closed:` to the last record time; `signals:` lists up to 3 tool error lines when at least one counted error occurred (`log-stub.mjs:220-227`).
-  The sweep replays at most 20 idle Claude Code and pi sessions of the last 7 days whose end hook never ran (`bin/feature/log-sweep.mjs:85-112`).
+  The sweep replays at most 20 idle Claude Code and opencode sessions of the last 7 days whose end hook never ran (`bin/feature/log-sweep.mjs:85-112`).
   Per-CLI transcript reading and the shared rows of `log-stub` (hook JSON, bank, cwd, temp dir) are owned by [adapters](adapters.md) step 10.
 
 | Input | Rejects/failure | How | Check owner | On failure |
@@ -297,7 +297,7 @@ Failures shared by every command:
 
 ### 9. Sync
 
-- **Run by**: `sync --bg` at Claude Code `SessionEnd` and pi `session_shutdown` (opencode: none, [adapters](adapters.md) step 10); `curate commit` with `--msg`; the user.
+- **Run by**: `sync --bg` at Claude Code `SessionEnd` and opencode `location.shutdown` ([adapters](adapters.md) step 10); `curate commit` with `--msg`; the user.
 - **Accepts** (`bin/feature/sync.mjs:15-180`): stages every changed bank file with `git add -A`, un-stages each file whose text matches a `SECRETS` pattern, commits with the `--msg` file or `bank: <project> <YYYY-MM-DD>`, then fetch, `rebase --autostash` when behind, push; prints `bank sync: pulled <n>, pushed <m>` or `up to date`.
   `--bg` spawns `sync` detached with stdio ignored and returns after 50 ms (`bin/cmd/sync.mjs:11-18`).
   Every `sync` run ends by writing the one-line reason to `.cache/sync-fail` when a file was held back or a step failed (no repo or detached HEAD, unresolved conflict or merge in progress, commit, fetch, rebase, autostash or push), and by removing the file when nothing was left behind (pushed, up to date, no remote); `bin/entity/cache.mjs` owns the file, so the `--bg` child with no stdio still leaves its failure where the next session start reads it (`context works` prints `bank not synced: <reason>`, step 1).

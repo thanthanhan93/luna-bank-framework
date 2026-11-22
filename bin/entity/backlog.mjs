@@ -340,6 +340,14 @@ export const backlogOf = rel => {
   const m = rel.match(/^work\/([^/]+)\/backlog\//);
   return m ? { proj: m[1], done: /^work\/[^/]+\/backlog\/done\//.test(rel) } : null;
 };
+// bank-relative path -> { proj, done } when rel is an open or done backlog item (not README or nested subfolder), else null
+export const backlogItemOf = rel => {
+  const m = rel.match(/^work\/([^/]+)\/backlog\/(?:(done)\/)?([^/]+\.md)$/);
+  if (!m) return null;
+  const [, proj, done, file] = m;
+  if (done) return DONE_NAME.test(file) ? { proj, done: true } : null;
+  return file !== 'README.md' ? { proj, done: false } : null;
+};
 export const ID_MAX = 60; // max length of a new item id; the one owner of the cap (okNewId() and the default id cut in feature/backlog.mjs)
 export const slug = (t, max = ID_MAX) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, max).replace(/^-|-$/g, '');
 export const KINDS = ['fix', 'feat', 'chore', 'decision']; // the one owner of the kind list; an item's kind lives in frontmatter only

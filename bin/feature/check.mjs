@@ -109,7 +109,7 @@ function dispatcherAbsence(bank, guards, projects) {
   return out;
 }
 
-// Claude Code settings files the bank knows: the claude home one plus the current repo's .claude/settings*.json (opencode and pi hooks live in adapter files the bank installs).
+// Claude Code settings files the bank knows: the claude home one plus the current repo's .claude/settings*.json (opencode hooks live in adapter files the bank installs).
 function hookFiles(claudeHome, root) {
   const home = homedir(), files = [], f = join(claudeHome, 'settings.json');
   files.push({ name: f.startsWith(home + '/') ? `~/${f.slice(home.length + 1)}` : f, path: f });
@@ -215,7 +215,7 @@ export function checkData(allScopes = false) {
     if (sd > SKILLS_DESC_WARN && (!p || gd <= SKILLS_DESC_WARN)) warn.push(`warn: skills (${tag}): learned descriptions total ${sd} chars, warn at ${SKILLS_DESC_WARN}`); // a global overflow is reported once, not per project
     const pn = p ? ruleChars(p) : 0;
     if (pn > RULES_WARN) warn.push(`warn: rules/${p}: ${pn} chars, warn at ${RULES_WARN}`);
-    const r = rulesOutput(p), w = worksOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k }; // CC hooks run `glossary` + `protocol` + plain `rules` + `skills` + `index` + `works`; opencode and pi run the same with `rules --global`
+    const r = rulesOutput(p), w = worksOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k }; // CC hooks run `glossary` + `protocol` + plain `rules` + `skills` + `index` + `works`; opencode runs the same with `rules --global`
     for (const { context: name } of CONTEXT_LAYERS) bound(`context ${name} (${tag})`, out[name]);
     bound(`context works (${tag})`, w);
     const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: off.has('index') ? 0 : i.length, skills: off.has('skills') ? 0 : k.length, works: off.has('works') ? 0 : w.length }; // printed project parts that `context off` left on; the global row has no project rules

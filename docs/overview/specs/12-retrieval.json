@@ -50,7 +50,7 @@
       "id": "rules",
       "type": "database",
       "label": "rules/",
-      "sublabel": "project (opencode, pi: + global)",
+      "sublabel": "project (opencode: + global)",
       "stage": 0,
       "row": 1,
       "tag": "nguyên rule, không cắt",
@@ -194,7 +194,7 @@
       "id": "hooks",
       "type": "cloud",
       "label": "Hook / adapter",
-      "sublabel": "hooks.json, bank.js, bank.ts",
+      "sublabel": "hooks.json, bank.js",
       "stage": 2,
       "row": 2,
       "tag": "mỗi lệnh <10000 ký tự",
@@ -207,10 +207,6 @@
         {
           "path": "adapters/opencode/bank.js",
           "line": 97
-        },
-        {
-          "path": "adapters/pi/bank.ts",
-          "line": 176
         }
       ]
     },
@@ -335,7 +331,7 @@
       "title": "Đường đẩy (session start)",
       "items": [
         "Claude Code (hooks/hooks.json:3-37): startup, clear, compact chạy glossary, protocol, index, rules, works, skills; resume và fork chỉ chạy rules, works, skills",
-        "opencode (adapters/opencode/bank.js:97) và pi (adapters/pi/bank.ts:176) chạy cùng 6 lệnh, rules kèm --global, rồi nối vào system prompt",
+        "opencode (adapters/opencode/bank.js:97) chạy cùng 6 lệnh, rules kèm --global, rồi nối vào system prompt",
         "Mỗi lệnh dưới OUT_MAX 10000 ký tự (bin/infra/roots.mjs:8); rule không cắt giữa chừng, rule quá cap chỉ in path (context.mjs:37-44)",
         "INDEX ≤120 dòng: quá cap thì global gộp thành 1 dòng (context.mjs:148-160); skills ≤40 dòng (SKILLS_MAX, context.mjs:21)",
         "Subagent (SubagentStart): chỉ rules + skills qua bank context subagent (context.mjs:205-221)",

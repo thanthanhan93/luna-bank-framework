@@ -6,6 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
 import vm from 'node:vm';
+import { runInNewContext } from 'node:vm';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, SCRIPT as BANK_CLI } from '../testkit.mjs';
 
 const put = mkput(0);
@@ -707,4 +708,250 @@ test('serve: delete refuses a log or stub in work/<p>/log/, allows other files a
     for (const p of [lg, stub]) { assert.equal((await del(p)).status, 403, p); assert.ok(existsSync(join(bank, p)), p); }
     for (const p of [old, 'work/p/state.md']) assert.equal((await del(p)).status, 204, p);
   } finally { srv.kill(); }
+});
+
+test('serve.html: Kanban tab exists in #kinds, shares /api/state state/flags model, and allows wrapped chips', () => {
+  const html = serveHtml();
+  const tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
+  assert.match(tabs, /<button[^>]*data-val="kanban"[^>]*>\s*Kanban\s*<\/button>/);
+  assert.match(html, /KANBAN_STATES\s*=\s*\[\s*'triage',\s*'todo',\s*'ready',\s*'running',\s*'review',\s*'blocked',\s*'done'\s*\]/);
+  const fn = fnSrc(html, 'kanbanView');
+  assert.doesNotMatch(fn, /innerHTML/);
+  assert.match(fn, /filterFiles\('kanban'\)/);
+  assert.doesNotMatch(fn, /fetch\(|api\(['"]\/api\/(?!state)/);
+  assert.match(fnSrc(html, 'hashFile'), /p === 'kanban'[\s\S]*kanbanView\(/);
+  const chipCss = (html.match(/\.chip\s*\{([^}]*)\}/) || [])[1];
+  assert.ok(chipCss, '.chip rule');
+  assert.doesNotMatch(chipCss, /(?:^|[\s;])height:/);
+  assert.match(chipCss, /min-height:\s*18px/);
+  assert.match(chipCss, /max-width:\s*100%/);
+  assert.match(chipCss, /overflow-wrap:\s*anywhere/);
+  assert.match(html, /\.kcard-chips\s*\{[^}]*min-width:\s*0/);
+  const narrowCss = html.slice(html.indexOf('@media (max-width: 800px)'), html.indexOf('@media (prefers-reduced-motion: reduce)'));
+  assert.match(narrowCss, /#r:has\(>\s*\.kanban\)\s*\{[^}]*align-items:\s*flex-start/);
+  assert.match(narrowCss, /\.kanban-board\s*\{[^}]*flex:\s*none/);
+});
+
+function createDom(html, base) {
+  const byId = new Map(), attrs = (el, n, v) => v === undefined ? el._a.get(n) : el._a.set(n, String(v));
+  const mk = (tag, id = '') => {
+    const e = {
+      tagName: tag.toUpperCase(), id, _a: new Map(), _ls: new Map(), children: [], style: {},
+      value: '', checked: false, disabled: false, open: false, tabIndex: -1, scrollTop: 0,
+      textContent: '', _cls: '', title: '', href: '',
+      get className() { return this._cls; },
+      set className(v) { this._cls = String(v || ''); this.classList._set(this._cls); },
+      classList: {
+        _s: new Set(),
+        _set(c) { this._s = new Set(String(c).split(/\s+/).filter(Boolean)); },
+        add(...xs) { xs.forEach(x => this._s.add(x)); e._cls = [...this._s].join(' '); },
+        remove(...xs) { xs.forEach(x => this._s.delete(x)); e._cls = [...this._s].join(' '); },
+        toggle(x, f) { const on = f === undefined ? !this._s.has(x) : !!f; on ? this._s.add(x) : this._s.delete(x); e._cls = [...this._s].join(' '); return on; },
+        contains(x) { return this._s.has(x); },
+      },
+      setAttribute(n, v) { attrs(this, n, v); if (n === 'id') { this.id = String(v); byId.set(this.id, this); } },
+      getAttribute(n) { return attrs(this, n) ?? null; },
+      append(...xs) { for (const x of xs) if (x != null && x !== false) this.children.push(typeof x === 'string' ? { nodeType: 3, textContent: x, children: [] } : x); },
+      replaceChildren(...xs) { this.children = []; this.append(...xs); },
+      addEventListener(t, fn) { (this._ls.get(t) || this._ls.set(t, []).get(t)).push(fn); },
+      dispatchEvent(ev) { for (const fn of this._ls.get(ev.type) || []) fn(ev); },
+      click() { this.onclick?.({ stopPropagation() {} }); },
+      focus() {}, scrollIntoView() {},
+      get firstChild() { return this.children[0] || null; },
+      set innerHTML(v) { this._html = String(v); this.children = []; },
+      get innerHTML() { return this._html || ''; },
+      querySelectorAll(sel) {
+        const matchOne = (x, part) => {
+          if (!x.tagName) return false;
+          if (part === 'button[role="tab"]') return x.tagName === 'BUTTON' && x.getAttribute('role') === 'tab';
+          if (part.startsWith('.')) return x.classList?.contains(part.slice(1));
+          return x.tagName.toLowerCase() === part.toLowerCase();
+        };
+        if (sel.startsWith(':scope > ')) {
+          const parts = sel.slice(9).split(' > ');
+          let cur = [this];
+          for (const part of parts) cur = cur.flatMap(n => (n.children || []).filter(c => matchOne(c, part)));
+          return cur;
+        }
+        const out = [];
+        const walk = n => { for (const c of n.children || []) { if (matchOne(c, sel)) out.push(c); walk(c); } };
+        walk(this); return out;
+      },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+      textAll() { return (this.textContent || '') + (this.children || []).map(c => c.textAll ? c.textAll() : c.textContent || '').join(' '); },
+    };
+    if (id) byId.set(id, e);
+    return e;
+  };
+  for (const m of html.matchAll(/id=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/g)) mk('div', m[1] || m[2]);
+  const kinds = byId.get('kinds');
+  for (const m of html.match(/<div id=kinds[\s\S]*?<\/div>/)[0].matchAll(/<button[^>]*data-val="([^"]*)"[^>]*>([^<]*)<\/button>/g)) {
+    const b = mk('button'); b.setAttribute('role', 'tab'); b.setAttribute('data-val', m[1]); b.textContent = m[2].trim(); kinds.append(b);
+  }
+  const s = byId.get('s'); s.value = 'created';
+  const pending = new Set(), requests = [];
+  const track = p => {
+    const w = Promise.resolve(p).finally(() => pending.delete(w));
+    pending.add(w);
+    return p;
+  };
+  const win = { onhashchange: null };
+  const storage = new Map(), location = { _h: '', get hash() { return this._h; }, set hash(v) { this._h = v.startsWith('#') || !v ? v : '#' + v; track(Promise.resolve().then(() => win.onhashchange?.())); } };
+  const doc = { getElementById: id => byId.get(id) || null, createElement: tag => mk(tag), activeElement: null };
+  const ctx = {
+    document: doc, window: win, location,
+    localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) },
+    fetch: (p, o) => {
+      requests.push(p);
+      return track(fetch(base + p, o).then(r => ({
+        ok: r.ok, status: r.status, headers: r.headers,
+        text: () => track(r.text()),
+        json: () => track(r.json()),
+      })));
+    },
+    Event: class { constructor(type) { this.type = type; } },
+    confirm: () => true, alert: () => {},
+    encodeURIComponent, decodeURIComponent, encodeURI, URL, Map, Set, Array, Object, String, Number, Boolean, Date, JSON, Math, RegExp, Promise, Error,
+  };
+  const settled = async () => {
+    for (let i = 0; i < 50; i++) {
+      await new Promise(r => setImmediate(r));
+      if (!pending.size) {
+        await new Promise(r => setImmediate(r));
+        if (!pending.size) return;
+      }
+      await Promise.allSettled([...pending]);
+    }
+    throw new Error(`pending async work did not settle (${pending.size} remaining)`);
+  };
+  return { ctx, byId, win, location, requests, settled };
+}
+
+test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excludes non-items, and avoids dashboard fetch on search keystrokes', async () => {
+  const bank = tmp(), repo = mkrepo('repo', 'main'), wt = join(tmp(), 'wt-one');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat/wt-item');
+  const common = g(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim();
+
+  put(bank, 'work/p/backlog/README.md', '# Backlog README\n');
+  put(bank, 'work/p/backlog/notes/extra.md', '---\ncreated: 2026-11-20\n---\n# Extra notes\n');
+  put(bank, 'work/p/backlog/done/README.md', '# Done README\n');
+  put(bank, 'work/p/backlog/done/undated.md', '# Undated\n');
+  put(bank, 'work/p/backlog/open-item.md', '---\ncreated: 2026-11-20\nkind: feat\nstatus: blocked\nwaits-on: dep\n---\n# Open item\n- [ ] wait when dep (blocked: dep)\n');
+  put(bank, 'work/p/backlog/wt-item.md', '---\ncreated: 2026-11-21\nkind: fix\nstatus: running\n---\n# WT item\n- [ ] step\n');
+  put(bank, 'work/p/backlog/wt-item.claim', `feat/wt-item\ncheckout: ${common}\nlinked: 2026-11-21T00:00:00.000Z\n`);
+  put(bank, 'work/p/backlog/rev-item.md', '---\ncreated: 2026-11-19\nkind: chore\nstatus: review\n---\n# Rev item\n- [ ] step\n');
+  put(bank, 'work/p/backlog/rev-item.claim', `feat/rev-item\ncheckout: ${common}\nlinked: 2026-11-19T00:00:00.000Z\n`);
+  put(bank, 'work/p/backlog/idle-item.md', '---\ncreated: 2026-11-18\nstatus: ready\n---\n# Idle item\n- [ ] step\n');
+  put(bank, 'work/p/backlog/idle-item.claim', `feat/idle-item\ncheckout: ${common}\nlinked: 2026-11-18T00:00:00.000Z\n`);
+  put(bank, 'work/p/backlog/done/finished-2026-10-01.md', '---\ncreated: 2026-10-01\nkind: feat\n---\n# Finished item\n');
+  put(bank, 'work/q/backlog/other-proj.md', '---\ncreated: 2026-11-21\nstatus: todo\n---\n# Other proj\n- [ ] do\n');
+  put(bank, '.cache/backlog-sync.json', JSON.stringify({
+    'p/rev-item': { pr: 42, prState: 'OPEN', ghOk: true, at: new Date().toISOString() },
+    'p/idle-item': { pr: null, prState: null, ghOk: false, at: new Date(Date.now() - 3 * 3600 * 1000).toISOString() },
+  }));
+
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    const r = dom.byId.get('r'), t = dom.byId.get('t');
+    assert.ok(r.querySelector('.dash'), 'initial dashboard rendered');
+
+    // Non-item backlog markdown must not get state or open/done chip in /api/state or tree
+    const state = await (await fetch(base + '/api/state')).json();
+    for (const nonItem of ['work/p/backlog/README.md', 'work/p/backlog/notes/extra.md', 'work/p/backlog/done/README.md', 'work/p/backlog/done/undated.md']) {
+      const f = state.files.find(x => x.p === nonItem);
+      assert.equal(f.state, undefined, `${nonItem} has no state`);
+      const row = t.querySelectorAll('.f').find(x => x.title === nonItem);
+      assert.ok(row, `${nonItem} in tree`);
+      assert.equal(row.querySelector('.chip-open'), null, `${nonItem} has no open chip`);
+      assert.equal(row.querySelector('.chip-done'), null, `${nonItem} has no done chip`);
+    }
+
+    // Typing in search, toggling filters, or changing sort on dashboard must not refetch /api/check or /api/context
+    dom.requests.length = 0;
+    const q = dom.byId.get('q'), s = dom.byId.get('s'), hd = dom.byId.get('hd'), uc = dom.byId.get('uc'), pj = dom.byId.get('pj');
+    q.value = 'o'; q.oninput();
+    q.value = 'op'; q.oninput();
+    s.value = 'modified'; s.onchange();
+    hd.checked = true; hd.oninput();
+    uc.checked = true; uc.oninput();
+    await dom.settled();
+    assert.deepEqual(dom.requests, [], 'no dashboard API requests on search/sort/toggles');
+    q.value = ''; s.value = 'created'; hd.checked = false; uc.checked = false; q.oninput(); s.onchange(); hd.oninput(); uc.oninput();
+
+    // Changing project on dashboard refreshes dashboard cards
+    pj.value = 'p'; pj.oninput();
+    await dom.settled();
+    assert.ok(dom.requests.includes('/api/check') && dom.requests.includes('/api/context'), 'project filter refreshes dashboard');
+    pj.value = ''; pj.oninput();
+    await dom.settled();
+
+    const kanbanTab = dom.byId.get('kinds').querySelectorAll('button[role="tab"]').find(b => b.getAttribute('data-val') === 'kanban');
+    assert.ok(kanbanTab, 'kanban tab button present');
+    kanbanTab.click();
+    await dom.settled();
+
+    assert.equal(dom.location.hash, '#kanban');
+    const cols = r.querySelectorAll('.kanban-col');
+    assert.deepEqual(cols.map(c => c.getAttribute('data-state')), ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done']);
+
+    const colCards = st => cols.find(c => c.getAttribute('data-state') === st).querySelectorAll('.kcard');
+    assert.deepEqual(colCards('todo').map(c => c.title), ['work/q/backlog/other-proj.md']);
+    assert.deepEqual(colCards('running').map(c => c.title), ['work/p/backlog/wt-item.md']);
+    assert.deepEqual(colCards('review').map(c => c.title), ['work/p/backlog/rev-item.md']);
+    assert.deepEqual(colCards('ready').map(c => c.title), ['work/p/backlog/idle-item.md']);
+    assert.deepEqual(colCards('done').map(c => c.title), ['work/p/backlog/done/finished-2026-10-01.md']);
+    for (const bad of ['README', 'extra', 'Undated']) assert.ok(!r.textAll().includes(bad), `non-item ${bad} excluded from kanban`);
+
+    const openCard = colCards('blocked').find(c => c.title.endsWith('open-item.md'));
+    assert.equal(openCard.getAttribute('aria-label'), null, 'card omits aria-label so details stay exposed');
+    const openText = openCard.textAll();
+    assert.match(openText, /waits-on: dep/);
+    assert.match(colCards('review')[0].textAll(), /PR 42/);
+    assert.match(colCards('ready')[0].textAll(), /worktree missing/);
+    assert.match(colCards('ready')[0].textAll(), /gh as of/);
+
+    pj.value = 'p'; pj.oninput();
+    assert.deepEqual(r.querySelectorAll('.kanban-col')[5].querySelectorAll('.kcard').map(c => c.title), ['work/p/backlog/open-item.md']);
+
+    q.value = 'rev-item'; q.oninput();
+    assert.equal(r.querySelectorAll('.kcard').length, 1);
+    assert.equal(r.querySelectorAll('.kcard')[0].title, 'work/p/backlog/rev-item.md');
+    q.value = ''; q.oninput();
+
+    // #uc filters tree and kanban identically
+    uc.checked = true; uc.oninput();
+    assert.equal(t.querySelectorAll('.f').length, 0, 'tree empty when uc is checked on backlog items');
+    assert.equal(r.querySelectorAll('.kcard').length, 0, 'kanban empty when uc is checked');
+    uc.checked = false; uc.oninput();
+    assert.equal(r.querySelectorAll('.kcard').length, 5, 'kanban restored when uc unchecked');
+
+    // Navigate into an item doc and back to kanban
+    r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/open-item.md').click();
+    await dom.settled();
+    assert.equal(dom.location.hash, '#work/p/backlog/open-item.md');
+    assert.ok(r.querySelector('.doc'), 'item doc rendered');
+    const cls = r.querySelector('.doc-bar').children.find(b => b.textContent === '✕');
+    assert.equal(cls.title, 'Back to kanban');
+    cls.click();
+    await dom.settled();
+    assert.equal(dom.location.hash, '#kanban');
+    assert.equal(r.querySelectorAll('.kanban-col').length, 7);
+
+    // Home returns to dashboard and resets tab
+    dom.ctx.home();
+    await dom.settled();
+    assert.equal(dom.location.hash, '');
+    assert.ok(r.querySelector('.dash'), 'dashboard rendered');
+    assert.equal(dom.byId.get('k').value, '');
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
 });

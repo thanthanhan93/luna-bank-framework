@@ -112,22 +112,6 @@ test('fresh plugin install: no update call', () => {
   assert.doesNotMatch(readFileSync(log, 'utf8'), /plugin (marketplace )?update/);
 });
 
-test('pi extension linked when ~/.pi exists, rerun ok', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.pi'), { recursive: true });
-  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'adapters/pi/bank.ts');
-  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  const p = join(home, '.pi/agent/extensions/bank.ts');
-  assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(src));
-  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*\.pi\/agent\/extensions\/bank\.ts/m);
-});
-
-test('no ~/.pi: setup stays green, no link', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
-  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
-  assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.equal(existsSync(join(home, '.pi/agent/extensions/bank.ts')), false);
-});
-
 test('bank resolved via config link; MEMORY_BANK overrides', () => {
   const home = tmp(), real = join(tmp(), 'b'); mkdirSync(join(real, 'rules/global'), { recursive: true }); writeFileSync(join(real, 'rules/global/g.md'), 'VIA CFG\n');
   mkdirSync(join(home, '.config/luna-bank'), { recursive: true });
@@ -171,7 +155,7 @@ const ROOT_DIR = join(dirname(SCRIPT), '..');
 const setupEnv = () => { const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true }); return { home, env: mk(home, {}, `${sd}:${BASE}`) }; };
 const oldLinks = home => {
   const l = [
-    [join(home, '.claude/skills/curate'), join(ROOT_DIR, 'agent-skills/curate')],
+    [join(home, '.claude/skills/handoff'), join(ROOT_DIR, 'agent-skills/handoff')],
     [join(home, '.claude/agents/curate-writer.md'), join(ROOT_DIR, 'agent-skills/curate/agents/curate-writer.md')],
     [join(home, '.config/opencode/commands/handoff.md'), join(ROOT_DIR, 'agent-skills/handoff/SKILL.md')],
   ];
@@ -182,9 +166,9 @@ const oldLinks = home => {
 test('every leaf skill linked by name, no group folder linked, archived skills excluded, rerun creates nothing', () => {
   const { home, env } = setupEnv();
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const n of ['audit-knowledge', 'curate', 'handoff', 'shot']) assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), n);
-  for (const n of ['orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent', 'pr', 'coordinator']) {
-    assert.equal(existsSync(join(home, '.claude/skills', n)), false, `archived or removed ${n}`);
+  for (const n of ['curate', 'handoff']) assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), n);
+  for (const n of ['pr', 'coordinator', 'orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
+    assert.equal(existsSync(join(home, '.claude/skills', n)), false, `archived ${n}`);
   }
   for (const g of ['audit', 'orchestration', 'user-invoked', 'utility']) assert.equal(existsSync(join(home, '.claude/skills', g)), false, g);
   for (const n of ['handoff', 'log', 'overview', 'shot']) assert.ok(existsSync(join(home, '.config/opencode/commands', `${n}.md`)), `opencode ${n}`);
@@ -214,7 +198,7 @@ test('dangling link outside agent-skills and live link elsewhere stay conflict, 
 test('--dry with stale links prints would relink and changes nothing', () => {
   const { home, env } = setupEnv(), l = oldLinks(home);
   const r = run(env, 'setup', '--dry');
-  assert.match(r.stdout, /^would relink .*skills\/curate/m);
+  assert.match(r.stdout, /^would relink .*skills\/handoff/m);
   for (const [p, t] of l) assert.equal(readlinkSync(p), t);
 });
 
@@ -269,7 +253,7 @@ test('setup removes dangling framework links routed via symlinked framework path
   assert.match(r.stdout, /^removed .*skills\/writing-plans$/m);
   assert.throws(() => lstatSync(danglingViaCfg));
   assert.throws(() => lstatSync(archivedViaCfg));
-  assert.ok(lstatSync(join(skillsDir, 'curate')).isSymbolicLink());
+  assert.ok(lstatSync(join(skillsDir, 'handoff')).isSymbolicLink());
 });
 
 test('setup preserves regular files at archived and live skill names, and CLI collisions do not skip skill linking or archive cleanup', () => {
@@ -344,14 +328,12 @@ test('bank setup missing dependency version on fetch error continues setup but e
 test('setup output includes section groups and shorthand path tokens', () => {
   const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
   mkdirSync(join(home, '.config/opencode'), { recursive: true });
-  mkdirSync(join(home, '.pi'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`);
   const r = run(env, 'setup', '--dry');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /\[Core & Bank\]/);
   assert.match(r.stdout, /\[Claude Code\]/);
   assert.match(r.stdout, /\[OpenCode\]/);
-  assert.match(r.stdout, /\[Pi\]/);
   assert.match(r.stdout, /\[Git Hooks\]/);
   assert.match(r.stdout, /\[Dependencies\]/);
   assert.match(r.stdout, /would create <bank>/);

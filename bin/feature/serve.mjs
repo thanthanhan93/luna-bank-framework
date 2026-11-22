@@ -9,7 +9,7 @@ import { BANK as BANK0 } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { gitBank, project } from '../infra/git.mjs';
 import { filesDeep } from '../infra/fs.mjs';
-import { items, backlogOf, itemRel, KINDS as ITEM_KINDS } from '../entity/backlog.mjs';
+import { items, backlogItemOf, itemRel, KINDS as ITEM_KINDS } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { KINDS, bankFile } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
@@ -67,15 +67,16 @@ function state() {
     const entry = { p, dir: skill ? p.split('/').slice(0, 2).join('/') : dirname(p), t, summary: str(fm?.summary ?? (skill ? fm?.description : '')) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) };
     if (/^work\/[^/]+\/log\//.test(p)) entry.curated = /^work\/[^/]+\/log\/archive\//.test(p);
     if (fm && 'invalid_at' in fm) entry.dead = true;
-    if (backlogOf(p) && ITEM_KINDS.includes(fm?.kind)) entry.kind = fm.kind; // frontmatter only; the id prefix is not read
-    if (backlogOf(p)?.done) { entry.status = 'done'; entry.state = 'done'; }
+    const bl = backlogItemOf(p);
+    if (bl && ITEM_KINDS.includes(fm?.kind)) entry.kind = fm.kind; // frontmatter only; the id prefix is not read
+    if (bl?.done) { entry.status = 'done'; entry.state = 'done'; }
     files.push(entry);
   }
   for (const p of bodyCache.keys()) if (!seen.has(p)) { bodyCache.delete(p); version++; } // a deleted file changes refs too
   // refs (referenced-by badges) are the one O(n²) scan (2.5s at 1.4k files): served separately by GET /api/refs so state stays fast. Upgrade: link index at ~1k notes.
   // backlog state from backlog.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
   // items(p) derives lifecycle drift/flags/pr per item (one `git worktree list` per distinct checkout)
-  for (const p of new Set(files.map(f => backlogOf(f.p)?.proj).filter(Boolean)))
+  for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(Boolean)))
     for (const x of items(p)) {
       const f = files.find(f => f.p === itemRel(p, x.id));
       if (f && f.state !== 'done') Object.assign(f, { status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr });

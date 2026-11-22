@@ -8,7 +8,7 @@ import { say } from '../infra/hook.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { cfg } from '../infra/config.mjs';
 const CTX_TAIL = 1 << 20;
-const TURN_EVENTS = new Set(['UserPromptSubmit', 'opencode', 'pi']); // one call per user turn on each CLI (Claude hook, opencode turn end, pi agent_settled)
+const TURN_EVENTS = new Set(['UserPromptSubmit', 'opencode']); // one call per user turn on each CLI (Claude hook, opencode turn end)
 const COMPACT_NOTE = 'Leave out of the summary any context size or token count and any advice to run /handoff or /clear taken from a "Context <N>k tokens" warning: it measured the context before this compaction.\n';
 // Warn at context.warn_tokens; on Stop, only warn inside /goal loop.
 // Every context.turn_nudge_turns user turns: if the bank has no work log newer than the counter's birth (session start), nudge.

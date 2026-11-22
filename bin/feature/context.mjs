@@ -183,7 +183,7 @@ export function skillsOutput(proj) {
 }
 
 // rules and skills switch only the bank inject; what each CLI loads from its own dirs stays on (Claude Code: ~/.claude/rules/bank symlink; all CLIs: their skills dir).
-const SWITCH_NOTE = 'note: rules = project rules (opencode and pi: also global rules); skills = project learned skills; global rules on Claude Code (~/.claude/rules/bank) and global, framework and system skills (the CLI skills dir) are not switched';
+const SWITCH_NOTE = 'note: rules = project rules (opencode: also global rules); skills = project learned skills; global rules on Claude Code (~/.claude/rules/bank) and global, framework and system skills (the CLI skills dir) are not switched';
 
 // `bank context off|on [--subagent] [name...]` and `status`: names are SWITCHABLE entries (SUBAGENT_SWITCHABLE with --subagent); none given means all. Main takes effect at the next SessionStart run (new session, /clear, or /compact); subagent at the next subagent start.
 function switchMain(sub, args) {
@@ -205,7 +205,7 @@ function switchMain(sub, args) {
   return 0;
 }
 
-// `bank context subagent --cli claude|opencode|pi`: the subagent policy (rules, then skills, minus the parts off in the subagent group). claude: project rules + skills as hookSpecificOutput JSON; opencode|pi: plain text, rules with global. Over OUT_MAX (claude): drop skills, one stderr warning.
+// `bank context subagent --cli claude|opencode`: the subagent policy (rules, then skills, minus the parts off in the subagent group). claude: project rules + skills as hookSpecificOutput JSON; opencode: plain text, rules with global. Over OUT_MAX (claude): drop skills, one stderr warning.
 function subagentMain(args) {
   const cli = args[args.indexOf('--cli') + 1];
   if (!args.includes('--cli') || !CLIS.includes(cli)) { console.error(`usage: bank context subagent --cli <${CLIS.join('|')}>`); return 0; }
@@ -242,7 +242,7 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
   if (sub === 'subagent') return subagentMain(rest); // own group switch: the main isOff gate below must not apply
   if (![...CONTEXT_LAYERS.map(l => l.context), 'works', 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | subagent --cli <claude|opencode|pi> | off|on [--subagent] [name...] | status>');
+    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
     return 0;
   }
   if (isOff(BANK, sub)) return 0; // turned off with `context off`: print nothing (hooks and adapters both go through here)

@@ -244,7 +244,7 @@ test('layerOf: folder -> layer', () => {
     ['bin/infra/x.mjs', 'infra'], ['bin/source/x.mjs', 'source'],
     ['bin/bank.mjs', 'entry'], ['bin/registry.mjs', 'entry'],
     ['bin/x.mjs', 'unplaced'], ['bin/testkit.mjs', null], ['bin/x.test.mjs', null],
-    ['adapters/pi/bank.ts', null], ['docs/map.md', null],
+    ['docs/map.md', null],
   ];
   for (const [p, layer] of table) assert.equal(layerOf(p), layer, p);
 });
@@ -457,18 +457,18 @@ const walkHot = (g, hot, commands) => { // -> { violations (closure), registry (
 const checkHot = (g, hot, commands) => { const w = walkHot(g, hot, commands); return [...w.registry, ...w.violations]; };
 
 const hooksPath = resolve(root, 'hooks/hooks.json');
-const ADAPTERS = ['adapters/opencode/bank.js', 'adapters/pi/bank.ts'];
+const ADAPTERS = ['adapters/opencode/bank.js'];
 
-const parseParityTable = md => { // -> Map<cmd, { claude, opencode, pi }>
+const parseParityTable = md => { // -> Map<cmd, { claude, opencode }>
   const sec = md.match(/^## Parity\s*\n([\s\S]*?)(?=^##\s|(?![\s\S]))/m)?.[1] ?? '';
   const out = new Map();
   for (const line of sec.split('\n')) {
     if (!line.startsWith('|')) continue;
     const cells = line.split('|').slice(1, -1).map(s => s.trim());
-    if (cells.length !== 4 || cells[0] === 'Command' || /^-+$/.test(cells[0])) continue;
+    if (cells.length !== 3 || cells[0] === 'Command' || /^-+$/.test(cells[0])) continue;
     const cmd = cells[0].replace(/^`|`$/g, '').trim();
     if (!cmd) continue;
-    out.set(cmd, { claude: cells[1], opencode: cells[2], pi: cells[3] });
+    out.set(cmd, { claude: cells[1], opencode: cells[2] });
   }
   return out;
 };
@@ -540,7 +540,7 @@ const checkParity = (md, hooksJson, adapterMap) => {
     }
   }
   for (const [cmd, row] of table) {
-    for (const cli of ['claude', 'opencode', 'pi']) {
+    for (const cli of ['claude', 'opencode']) {
       const val = row[cli] ?? '';
       const m = val.match(/^(done|gap|n\/a):\s*(.*)$/);
       if (!m) { errors.push(`${cmd} (${cli}): invalid cell "${val}" (must start with done:, gap:, or n/a:)`); continue; }
@@ -559,27 +559,26 @@ test('structure[parity]: hooks.json and adapters match docs/spec/memory/adapters
   const hooks = readJson(hooksPath);
   const adapterMap = {
     opencode: src('adapters/opencode/bank.js'),
-    pi: src('adapters/pi/bank.ts'),
   };
   report(t, 'parity', checkParity(md, hooks, adapterMap), true);
 });
 
 test('structure[parity]: parser and matcher handle negative cases and edge inputs', () => {
-  const baseMd = '## Parity\n| Command | Claude Code | opencode | pi |\n|---|---|---|---|\n| `sync` | done: SessionEnd | gap: no sync | n/a: none |\n';
+  const baseMd = '## Parity\n| Command | Claude Code | opencode |\n|---|---|---|\n| `sync` | done: SessionEnd | gap: no sync |\n';
   const baseHooks = { hooks: { SessionEnd: [{ hooks: [{ command: 'node bank.mjs sync --bg' }] }] } };
-  assert.deepEqual(checkParity(baseMd, baseHooks, { opencode: '', pi: '' }), []);
+  assert.deepEqual(checkParity(baseMd, baseHooks, { opencode: '' }), []);
   // empty reason
   const emptyReasonMd = baseMd.replace('gap: no sync', 'gap:   ');
-  assert.ok(checkParity(emptyReasonMd, baseHooks, { opencode: '', pi: '' }).some(e => e.includes('empty reason')));
+  assert.ok(checkParity(emptyReasonMd, baseHooks, { opencode: '' }).some(e => e.includes('empty reason')));
   // inverse missing wiring (done: without call)
-  assert.ok(checkParity(baseMd, { hooks: {} }, { opencode: '', pi: '' }).some(e => e.includes('does not call command')));
+  assert.ok(checkParity(baseMd, { hooks: {} }, { opencode: '' }).some(e => e.includes('does not call command')));
   // adapter-only command absent from ## Parity table must fail
   assert.ok(
-    checkParity(baseMd, baseHooks, { opencode: "spawn('node', [S, 'log-stub', 'prompt'])", pi: '' }).some(e => e.includes('log-stub')),
+    checkParity(baseMd, baseHooks, { opencode: "spawn('node', [S, 'log-stub', 'prompt'])" }).some(e => e.includes('log-stub')),
   );
   // arbitrary quoted string in adapter is not treated as an invocation
   assert.deepEqual(
-    checkParity(baseMd, baseHooks, { opencode: 'const s = "log-stub";', pi: '' }),
+    checkParity(baseMd, baseHooks, { opencode: 'const s = "log-stub";' }),
     [],
   );
   // distinct backlog sync vs sync

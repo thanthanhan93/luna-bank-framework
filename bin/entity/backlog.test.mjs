@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
-import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, parentOf, doneLine, itemState, causeWarning, STATUSES, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow } from './backlog.mjs';
+import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, STATUSES, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow } from './backlog.mjs';
 
 test('okId / ITEM_ID: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -29,6 +29,17 @@ test('backlogOf: project and done flag from a bank-relative path', () => {
   assert.deepEqual(backlogOf('work/p/backlog/a.md'), { proj: 'p', done: false });
   assert.deepEqual(backlogOf('work/p/backlog/done/a-2026-10-01.md'), { proj: 'p', done: true });
   assert.equal(backlogOf('work/p/log/a.md'), null);
+});
+
+test('backlogItemOf: excludes README, non-item subfolders, and undated done files', () => {
+  assert.deepEqual(backlogItemOf('work/p/backlog/a.md'), { proj: 'p', done: false });
+  assert.deepEqual(backlogItemOf('work/p/backlog/done/a-2026-10-01.md'), { proj: 'p', done: true });
+  assert.equal(backlogItemOf('work/p/backlog/README.md'), null);
+  assert.equal(backlogItemOf('work/p/backlog/notes/extra.md'), null);
+  assert.equal(backlogItemOf('work/p/backlog/done/README.md'), null);
+  assert.equal(backlogItemOf('work/p/backlog/done/undated.md'), null);
+  assert.equal(backlogItemOf('work/p/backlog/done/sub/a-2026-10-01.md'), null);
+  assert.equal(backlogItemOf('work/p/log/a.md'), null);
 });
 
 test('itemLine: seam layout; kind, status, waits-on, drift, flags, assignee, branch and PR tokens', () => {
