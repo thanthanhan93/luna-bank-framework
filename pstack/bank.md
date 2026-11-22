@@ -1,5 +1,5 @@
 ---
-extends: feature, bug-fix, refactoring, opening-a-pr, shipping, pause-safely, session-pickup
+extends: feature, bug-fix, refactoring, opening-a-pr, shipping, pause-safely, session-pickup, autopilot-full
 when: Any change to a project's files run through poteto-mode where the memory bank is set up, and any pause, pickup or landing of that work.
 ---
 ### Bank bridge
@@ -21,3 +21,6 @@ Before the final reply of every run, Read the bank's `log.md` (path in the bank 
 - **Replace** "otherwise save the requested material beside the resume note and link it" with: otherwise save it in the item's bank work docs and link it
 - **Replace** "Publish the checkpoint through `resume.mjs`, which verifies links and files before atomically updating the project pointer. Then read it using only the project directory and check the requested contents before declaring the checkpoint ready." with: Read the session log back and check the requested contents are reachable before declaring the checkpoint ready.
 - **Replace** "Read the project checkpoint first" with: Read the previous session log's `Handoff:` section (`bank recent`) and any claimed item (`bank backlog show`) first; read the project checkpoint only when neither names the work
+- **In** "The grant covers only the queue's items": Build the queue's work list from `bank backlog list` `ready` items (`status: ready`).
+- **In** "Spawn one owner per PR, and keep its work where a replacement can find it.": Only the dispatcher sets item status via `bank backlog status` (`running` with `assignee:` and `--dispatch` when an owner starts, `review` once the PR is open, `blocked --comment` on a blocker); owners record progress with `bank backlog comment` and never run `bank backlog status`.
+- **In** "One waiting on you or the operator is not stuck, so answer it.": Never pause the run to ask the owner on reversible choices; pick the default, record it via `bank backlog comment <id> "DEFAULT: <choice> - owner to confirm"`, and list every `DEFAULT` comment once in a single final report when all items settle.
