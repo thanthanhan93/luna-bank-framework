@@ -1,44 +1,55 @@
-// backlogCmd: the `backlog list|add|claim|release|rename|drop|done` flows (`sync` is routed in backlogMain) (a feature after migration step 4). Layout, ids and claim keys live in bin/entity/backlog.mjs.
-import { existsSync, mkdirSync, writeFileSync, appendFileSync, renameSync, rmSync, linkSync, unlinkSync, readFileSync, statSync, utimesSync } from 'node:fs';
+// backlogCmd: the `backlog list|show|add|status|assign|comment|todo|claim|release|drop|done` flows (`sync` is routed in backlogMain). Layout, ids and claim keys live in bin/entity/backlog.mjs.
+import { existsSync, mkdirSync, writeFileSync, rmSync, linkSync, unlinkSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { mds, mdsDeep } from '../infra/fs.mjs';
+import { randomUUID } from 'node:crypto';
+import { clip } from '../infra/fs.mjs';
 import { git, project } from '../infra/git.mjs';
+import { parse, setFm } from '../infra/frontmatter.mjs';
 import { today } from '../infra/time.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { isProjectName } from '../entity/project.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
-import { claimKey, linkText, doneLine, donePath, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, causeWarning, doneChecker, slug, okId, okNewId, ID_MAX, KINDS } from '../entity/backlog.mjs';
+import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, intentOf, commentsOf, formatComment, appendComment, setIntent, updateTodos, formatShow, withItemLock, mutateItem, closeItem } from '../entity/backlog.mjs';
 
-const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] --intent "<finish line>"`;
+const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>]`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
+const VERBS = ['list', 'show', 'add', 'status', 'assign', 'comment', 'todo', 'claim', 'done', 'release', 'drop', 'sync'];
 
-// Rewrites what points at item `from` after a rename: the `Parent:` header line of open and done items, and `(backlog <from>)` tags plus stub `item: <from>` lines in the project's logs, archive/ included (a log keeps its mtime, so a closed one stays closed).
-function renameRefs(proj, from, to) {
-  const rewrite = (f, re, sub) => {
-    try {
-      const t = readFileSync(f, 'utf8'), next = t.replace(re, sub);
-      if (next === t) return;
-      const st = statSync(f);
-      writeFileSync(f, next);
-      utimesSync(f, st.atime, st.mtime);
-    } catch { /* an unreadable file keeps its old reference */ }
-  };
-  const parentRe = new RegExp(`^(Parent:[ \\t]*)${from}(?=[ \\t]*$)`, 'm'), tagRe = new RegExp(`\\(backlog ${from}\\)`, 'g'), itemRe = new RegExp(`^(item:[ \\t]*)${from}(?=[ \\t]*$)`, 'm');
-  for (const dir of [bdir(proj), join(bdir(proj), 'done')]) for (const f of mds(dir)) rewrite(join(dir, f), parentRe, `$1${to}`);
-  const logs = join(BANK, 'work', proj, 'log');
-  for (const f of mdsDeep(logs, { soft: true })) { rewrite(join(logs, f), tagRe, `(backlog ${to})`); rewrite(join(logs, f), itemRe, `$1${to}`); }
-}
-
-const VALUE_FLAGS = ['--id', '--source', '--intent', '--kind', '--parent', '--evidence'];
+const TODO_USAGE = 'usage: bank backlog todo <id> (--add "<text>" | --done <n> | --replace <n> "<text>")';
+const TODO_FLAGS = new Set(['--done', '--add', '--replace']);
+const VALUE_FLAGS = ['--id', '--source', '--intent', '--kind', '--parent', '--evidence', '--assignee', '--waits-on', '--dispatch', '--comment', '--reason', '--by', '--done', '--add', '--branch', '--checkout'];
+const TWO_VALUE_FLAGS = ['--replace'];
+const badFlagVal = v => v === undefined || v.startsWith('--') || !String(v).trim();
+const oneLine = s => String(s || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
+const badToken = s => badFlagVal(s) || /[\x00-\x20\x7f]/.test(s);
+const isListWaitsOn = v => /^\[.*\]$/.test(String(v || '').trim());
 
 function parseVerbArgs(args) {
-  const flag = k => { const i = args.indexOf(k); return i < 0 ? '' : args[i + 1]; };
-  const positional = [];
+  const positional = [], seen = new Set(), single = new Map(), pairs = new Map();
   for (let i = 0; i < args.length; i++) {
-    if (args[i].startsWith('--')) { if (VALUE_FLAGS.includes(args[i])) i++; continue; }
-    positional.push(args[i]);
+    const k = args[i];
+    if (!k.startsWith('--')) { positional.push(k); continue; }
+    seen.add(k);
+    if (TWO_VALUE_FLAGS.includes(k)) {
+      const a = args[i + 1], b = a !== undefined && !a.startsWith('--') ? args[i + 2] : undefined;
+      if (!pairs.has(k)) pairs.set(k, []);
+      pairs.get(k).push([a, b]);
+      if (a !== undefined && !a.startsWith('--')) {
+        i++;
+        if (b !== undefined && !b.startsWith('--')) i++;
+      }
+    } else if (VALUE_FLAGS.includes(k)) {
+      const v = args[i + 1];
+      if (!single.has(k)) single.set(k, []);
+      single.get(k).push(v);
+      if (v !== undefined && !v.startsWith('--')) i++;
+    }
   }
-  return { flag, positional };
+  const hasFlag = k => seen.has(k);
+  const flag = k => (single.has(k) ? single.get(k)[0] : '');
+  const flags = k => single.get(k) ?? [];
+  const pairFlags = k => pairs.get(k) ?? [];
+  return { hasFlag, flag, flags, pairFlags, seen, positional };
 }
 
 function listVerb(X) {
@@ -48,14 +59,21 @@ function listVerb(X) {
   for (const x of all) {
     console.log(itemLine(x));
     if (x.parent) console.log(`    parent: ${x.parent} (${openIds.has(x.parent) ? 'open' : 'closed'})`);
-    const why = x.blocked && x.todos[0].match(/\(blocked:\s*([^)]*)\)/)?.[1].trim();
-    if (why) console.log(`    blocked by: ${why}`);
+    if (x.status === 'blocked') {
+      const last = commentsOf(x.body).at(-1);
+      if (last) console.log(`    blocked: ${clip(last.replace(/^-\s*/, ''), 100)}`);
+    }
   }
   return 0;
 }
 
+function showVerb(X, a) {
+  process.stdout.write(formatShow(readFileSync(X.p(a), 'utf8'), a));
+  return 0;
+}
+
 function addVerb(X) {
-  const { proj, d, p, c, flag, positional } = X;
+  const { proj, d, p, c, hasFlag, flag, positional } = X;
   const kind = flag('--kind');
   if (!KINDS.includes(kind)) { console.error(`${ADD_USAGE}`); return 2; }
   const title = positional.join(' ').replace(/\s+/g, ' ').trim(); // one line: a newline must not inject Todo lines
@@ -65,89 +83,276 @@ function addVerb(X) {
   if (!okNewId(id)) { console.error(`bank: backlog: bad id '${id}' (give --id <a-z0-9->)`); return 2; }
   const parent = flag('--parent');
   if (parent && !(okId(parent) && (isOpen(proj, parent) || doneChecker(proj)(parent)))) { console.error(`bank: backlog add: unknown --parent ${parent}; run backlog list`); return 2; }
-  const source = (flag('--source') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
-  const intent = (flag('--intent') || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
-  if (!intent) { console.error('bank: backlog add: missing --intent "<finish line>" (the Intent states a checkable finish line)'); return 2; }
-  if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
-  mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true }); // leftover claim of a finished item
-  try {
-    writeFileSync(p(id), `---\ncreated: ${today()}\nkind: ${kind}\n${source ? `source: ${source}\n` : ''}---\n# ${title}\nIntent: ${intent}\n${parent ? `Parent: ${parent}\n` : ''}Todo:\n`, { flag: 'wx' });
-  } catch (e) {
-    if (e.code === 'EEXIST') { console.error(`${id} exists; pick another --id`); return 2; }
-    throw e;
+  if (hasFlag('--intent') && badFlagVal(flag('--intent'))) { console.error('bank: backlog add: --intent needs a non-empty finish line'); return 2; }
+  if (hasFlag('--assignee') && badToken(flag('--assignee'))) { console.error('bank: backlog add: --assignee needs a non-empty agent id'); return 2; }
+  if (hasFlag('--waits-on') && (badFlagVal(flag('--waits-on')) || isListWaitsOn(flag('--waits-on')))) { console.error('bank: backlog add: --waits-on needs a single item id or condition'); return 2; }
+  const source = oneLine(flag('--source'));
+  const intent = oneLine(flag('--intent'));
+  const assignee = hasFlag('--assignee') ? flag('--assignee').trim() : '';
+  const waitsOn = hasFlag('--waits-on') ? oneLine(flag('--waits-on')) : '';
+  if (waitsOn && !intent) { console.error('bank: backlog add: --waits-on requires --intent'); return 2; }
+  if (waitsOn && okId(waitsOn) && (waitsOn === id || (!isOpen(proj, waitsOn) && doneChecker(proj)(waitsOn)))) {
+    console.error(`bank: backlog add: waits-on '${waitsOn}' is invalid or already done`); return 2;
   }
+  const status = !intent ? 'triage' : waitsOn ? 'todo' : assignee ? 'ready' : 'triage';
+  const fmLines = [
+    `created: ${today()}`,
+    `kind: ${kind}`,
+    `status: ${status}`,
+    ...(assignee ? [`assignee: ${assignee}`] : []),
+    ...(waitsOn ? [`waits-on: ${waitsOn}`] : []),
+    ...(source ? [`source: ${source}`] : []),
+  ];
+  const body = `# ${title}\n${intent ? `Intent: ${intent}\n` : ''}${parent ? `Parent: ${parent}\n` : ''}Todo:\n`;
+  const rc = withItemLock(proj, id, () => {
+    if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
+    mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true }); // leftover claim of a finished item
+    try {
+      writeFileSync(p(id), `---\n${fmLines.join('\n')}\n---\n${body}`, { flag: 'wx' });
+    } catch (e) {
+      if (e.code === 'EEXIST') { console.error(`${id} exists; pick another --id`); return 2; }
+      throw e;
+    }
+    return 0;
+  });
+  if (rc !== 0) return rc;
   console.log(id); return 0;
+}
+
+function statusVerb(X, a) {
+  const { proj, hasFlag, flag, positional } = X;
+  const next = positional[1];
+  if (!next || !STATUSES.includes(next)) { console.error(`bank: backlog status: <status> must be one of ${STATUSES.join('|')}`); return 2; }
+  if (next === 'done') { console.error(`bank: backlog status: use backlog done ${a} to mark an item done`); return 2; }
+  if (hasFlag('--intent') && badFlagVal(flag('--intent'))) { console.error('bank: backlog status: --intent needs a non-empty finish line'); return 2; }
+  if (hasFlag('--waits-on') && (badFlagVal(flag('--waits-on')) || isListWaitsOn(flag('--waits-on')))) { console.error('bank: backlog status: --waits-on needs a single item id or condition'); return 2; }
+  if (hasFlag('--waits-on') && next !== 'todo') { console.error('bank: backlog status: --waits-on is only valid for todo'); return 2; }
+  if (hasFlag('--dispatch') && badToken(flag('--dispatch'))) { console.error('bank: backlog status: --dispatch needs a non-empty dispatch id'); return 2; }
+  if (hasFlag('--dispatch') && next !== 'running') { console.error('bank: backlog status: --dispatch is only valid for running'); return 2; }
+  if (hasFlag('--comment') && badFlagVal(flag('--comment'))) { console.error('bank: backlog status: --comment needs non-empty text'); return 2; }
+  if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog status: --by needs a non-empty author'); return 2; }
+
+  const newIntent = hasFlag('--intent') ? oneLine(flag('--intent')) : '';
+  const commentText = hasFlag('--comment') ? flag('--comment').trim() : '';
+  if (next === 'blocked' && !commentText) { console.error(`bank: backlog status: ${a}: blocked requires --comment "<what owner must do>"`); return 2; }
+  const author = hasFlag('--by') ? flag('--by').trim() : 'dispatcher';
+  const dispatchId = hasFlag('--dispatch') ? flag('--dispatch').trim() : '';
+
+  const res = mutateItem(proj, a, content => {
+    const { fm, body } = parse(content);
+    if (fm && Object.hasOwn(fm, 'waits-on') && typeof fm['waits-on'] !== 'string' && !(next === 'todo' && hasFlag('--waits-on'))) {
+      return { ok: false, code: 2, error: `bank: backlog status: ${a}: malformed waits-on (expected string, not a list)` };
+    }
+    const cur = STATUSES.includes(fm?.status) ? fm.status : '';
+    const intent = newIntent || intentOf(body);
+    if (next !== 'triage' && !intent) return { ok: false, code: 2, error: `bank: backlog status: ${a}: cannot leave triage without an Intent` };
+
+    const assignee = typeof fm?.assignee === 'string' ? fm.assignee.trim() : '';
+    if ((next === 'ready' || next === 'running') && !assignee) return { ok: false, code: 2, error: `bank: backlog status: ${a}: ${next} requires an assignee` };
+
+    const existingWait = typeof fm?.['waits-on'] === 'string' ? fm['waits-on'].trim() : '';
+    const waitsOn = next === 'todo' ? (hasFlag('--waits-on') ? oneLine(flag('--waits-on')) : existingWait) : '';
+    if (next === 'todo') {
+      if (!waitsOn) return { ok: false, code: 2, error: `bank: backlog status: ${a}: todo requires --waits-on <item|condition>` };
+      if (okId(waitsOn) && (waitsOn === a || (!isOpen(proj, waitsOn) && doneChecker(proj)(waitsOn)))) {
+        return { ok: false, code: 2, error: `bank: backlog status: ${a}: waits-on '${waitsOn}' is invalid or already done` };
+      }
+    }
+    if ((next === 'ready' || next === 'running') && existingWait && okId(existingWait) && isOpen(proj, existingWait)) {
+      return { ok: false, code: 2, error: `bank: backlog status: ${a}: waits-on open item '${existingWait}'` };
+    }
+
+    let nextContent = newIntent ? setIntent(content, newIntent) : content;
+    const kv = { status: next, 'waits-on': next === 'todo' ? waitsOn : null };
+    if (next === 'running' && dispatchId) kv.dispatch = dispatchId;
+    nextContent = setFm(nextContent, kv);
+    if (commentText) nextContent = appendComment(nextContent, formatComment(author, commentText));
+    return { ok: true, content: nextContent, cur };
+  });
+  if (!res.ok) { console.error(res.error); return res.code || 2; }
+  console.log(`${a}: ${res.cur || 'unset'} -> ${next}`);
+  return 0;
+}
+
+function assignVerb(X, a) {
+  const { proj, hasFlag, flag, positional } = X;
+  const agent = positional[1];
+  if (badToken(agent)) { console.error('bank: backlog assign: missing or invalid <agent>'); return 2; }
+  if (hasFlag('--reason') && badFlagVal(flag('--reason'))) { console.error('bank: backlog assign: --reason needs non-empty text'); return 2; }
+  if (hasFlag('--comment') && badFlagVal(flag('--comment'))) { console.error('bank: backlog assign: --comment needs non-empty text'); return 2; }
+  if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog assign: --by needs a non-empty author'); return 2; }
+  const reason = (hasFlag('--reason') ? flag('--reason') : hasFlag('--comment') ? flag('--comment') : '').replace(/[\r\n]+/g, ' ').trim();
+  const author = hasFlag('--by') ? flag('--by').trim() : 'dispatcher';
+  const res = mutateItem(proj, a, content => {
+    const { fm } = parse(content);
+    const prev = typeof fm?.assignee === 'string' ? fm.assignee.trim() : '';
+    if (prev === agent && !reason) return { ok: true, content, noop: true };
+    const msg = prev && prev !== agent ? `assignee ${prev} -> ${agent}${reason ? `: ${reason}` : ''}` : `assignee ${agent}${reason ? `: ${reason}` : ''}`;
+    let nextContent = setFm(content, { assignee: agent });
+    nextContent = appendComment(nextContent, formatComment(author, msg));
+    return { ok: true, content: nextContent, msg };
+  });
+  if (!res.ok) { console.error(res.error); return res.code || 2; }
+  if (res.noop) { console.log(`${a}: already assigned to ${agent}`); return 0; }
+  console.log(`${a}: ${res.msg}`);
+  return 0;
+}
+
+function commentVerb(X, a) {
+  const { proj, hasFlag, flag, positional } = X;
+  const text = positional.slice(1).join(' ').replace(/[\r\n]+/g, ' ').trim();
+  if (!text) { console.error('bank: backlog comment: missing "<text>"'); return 2; }
+  if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog comment: --by needs a non-empty author'); return 2; }
+  const explicitBy = hasFlag('--by') ? flag('--by').trim() : '';
+  const res = mutateItem(proj, a, content => {
+    const { fm } = parse(content);
+    const author = explicitBy || (typeof fm?.assignee === 'string' && fm.assignee.trim()) || 'dispatcher';
+    const entry = formatComment(author, text);
+    return { ok: true, content: appendComment(content, entry), entry };
+  });
+  if (!res.ok) { console.error(res.error); return res.code || 2; }
+  console.log(res.entry);
+  return 0;
+}
+
+function parseTodoDone(doneRaw) {
+  const done = [];
+  for (const v of doneRaw) {
+    if (badFlagVal(v)) return { ok: false, error: 'bank: backlog todo: --done needs a 1-based open todo index' };
+    for (const s of v.split(',').map(x => x.trim())) {
+      if (!/^\d+$/.test(s)) return { ok: false, error: 'bank: backlog todo: --done needs a 1-based open todo index' };
+      done.push(Number(s));
+    }
+  }
+  return { ok: true, done };
+}
+
+function parseTodoReplace(replaceRaw) {
+  const replace = [];
+  for (const [idxRaw, textRaw] of replaceRaw) {
+    if (badFlagVal(idxRaw) || !/^\d+$/.test(idxRaw.trim())) {
+      return { ok: false, error: 'bank: backlog todo: --replace needs a 1-based open todo index' };
+    }
+    if (badFlagVal(textRaw)) {
+      return { ok: false, error: 'bank: backlog todo: --replace needs non-empty replacement text' };
+    }
+    const text = textRaw.replace(/[\r\n]+/g, ' ').trim();
+    if (!text) return { ok: false, error: 'bank: backlog todo: --replace needs non-empty replacement text' };
+    replace.push({ index: Number(idxRaw.trim()), text });
+  }
+  return { ok: true, replace };
+}
+
+function todoVerb(X, a) {
+  const { proj, flags, pairFlags, seen, positional } = X;
+  for (const f of seen) if (!TODO_FLAGS.has(f)) { console.error(`bank: backlog todo: unknown flag ${f}`); return 2; }
+  if (positional.length > 1) { console.error(TODO_USAGE); return 2; }
+  const doneRaw = flags('--done'), addRaw = flags('--add'), replaceRaw = pairFlags('--replace');
+  if (!doneRaw.length && !addRaw.length && !replaceRaw.length) { console.error(TODO_USAGE); return 2; }
+  const parsedDone = parseTodoDone(doneRaw);
+  if (!parsedDone.ok) { console.error(parsedDone.error); return 2; }
+  for (const v of addRaw) if (badFlagVal(v)) { console.error('bank: backlog todo: --add needs non-empty text'); return 2; }
+  const add = addRaw.map(v => v.replace(/[\r\n]+/g, ' ').trim());
+  const parsedReplace = parseTodoReplace(replaceRaw);
+  if (!parsedReplace.ok) { console.error(parsedReplace.error); return 2; }
+  const res = mutateItem(proj, a, content => updateTodos(content, { done: parsedDone.done, add, replace: parsedReplace.replace }));
+  if (!res.ok) { console.error(`bank: backlog todo: ${a}: ${res.error}`); return res.code || 2; }
+  console.log(`updated todo: ${a}`);
+  return 0;
+}
+
+function resolveClaimTarget(X, a) {
+  const { hasFlag, flag } = X;
+  const hasB = hasFlag('--branch'), hasC = hasFlag('--checkout');
+  if (hasB !== hasC) { console.error('bank: backlog claim: --branch and --checkout must be used together'); return { code: 2 }; }
+  if (hasB) {
+    const me = flag('--branch'), dir = flag('--checkout');
+    if (badToken(me) || me === '?' || me === 'HEAD' || me.split('/').includes('..')) {
+      console.error(`bank: backlog claim: ${a}: invalid --branch '${me || ''}'`); return { code: 2 };
+    }
+    if (badFlagVal(dir) || !existsSync(dir)) {
+      console.error(`bank: backlog claim: ${a}: --checkout directory does not exist`); return { code: 2 };
+    }
+    const cd = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd: dir });
+    if (!cd) { console.error(`bank: backlog claim: ${a}: --checkout '${dir}' is not a git checkout`); return { code: 2 }; }
+    return { me, cd };
+  }
+  const [gd, cd] = git('rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').split('\n'); // ponytail: fails open (git error/timeout, non-git cwd, `worktree add -f` same branch,
+  // two sessions in the same linked worktree); upgrade: per-session key
+  if (gd && gd === cd) { console.error(`bank: backlog: ${a}: main checkout refused; git -C ${git('rev-parse', '--show-toplevel') || '.'} worktree add .worktrees/<branch> -b <branch>, then claim ${a} from there`); return { code: 1 }; }
+  const me = claimKey();
+  if (!me) { console.error(`bank: backlog: ${a}: no branch (detached HEAD or not a git checkout); create a branch, then claim ${a}`); return { code: 1 }; }
+  return { me, cd };
 }
 
 function claimVerb(X, a) {
   const { proj, d, p, c } = X;
-  const [gd, cd] = git('rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').split('\n'); // ponytail: fails open (git error/timeout, non-git cwd, `worktree add -f` same branch,
-  // two sessions in the same linked worktree); upgrade: per-session key
-  if (gd && gd === cd) { console.error(`bank: backlog: ${a}: main checkout refused; git -C ${git('rev-parse', '--show-toplevel') || '.'} worktree add .worktrees/<branch> -b <branch>, then claim ${a} from there`); return 1; }
-  const me = claimKey();
-  if (!me) { console.error(`bank: backlog: ${a}: no branch (detached HEAD or not a git checkout); create a branch, then claim ${a}`); return 1; }
-  const t = join(d, `.tmp-${process.pid}-${Date.now()}`);
+  const target = resolveClaimTarget(X, a);
+  if (target.code) return target.code;
+  const { me, cd } = target;
+  const t = join(d, `.tmp-${process.pid}-${randomUUID()}`);
   writeFileSync(t, linkText(me, cd));
   try {
-    linkSync(t, c(a));
-    if (!existsSync(p(a))) { unlinkSync(c(a)); console.error(`bank: backlog: ${a} was just done`); return 2; }
-    console.log(`claimed ${a} by ${me}`);
-    return 0;
-  } catch (e) {
-    if (e.code !== 'EEXIST') throw e;
-    const owner = ownerOf(proj, a);
-    if (owner === me) { console.log(`claimed ${a} by ${me}`); return 0; }
-    console.log(`${a} taken by ${owner}`);
-    return 1;
+    return withItemLock(proj, a, () => {
+      try {
+        linkSync(t, c(a));
+        if (!existsSync(p(a))) { unlinkSync(c(a)); console.error(`bank: backlog: ${a} was just done`); return 2; }
+        console.log(`claimed ${a} by ${me}`);
+        return 0;
+      } catch (e) {
+        if (e.code !== 'EEXIST') throw e;
+        const owner = ownerOf(proj, a);
+        if (owner === me) { console.log(`claimed ${a} by ${me}`); return 0; }
+        console.log(`${a} taken by ${owner}`);
+        return 1;
+      }
+    });
   } finally {
     try { unlinkSync(t); } catch {}
   }
 }
 
-function renameVerb(X, a) {
-  const { proj, p, c, args, positional } = X;
-  const b = positional[1];
-  if (!b || !okNewId(b)) { console.error(`bank: backlog rename: <new-id> must use a-z0-9- (<=${ID_MAX} chars)`); return 2; }
-  if (existsSync(p(b))) { console.error(`${b} exists; pick another <new-id>`); return 2; }
-  const owner = ownerOf(proj, a); // the link file holds the branch, not the id: it moves with the item
-  if (owner && owner !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${owner}; --force only if that session has no use of the old id`); return 1; }
-  rmSync(c(b), { force: true }); // leftover claim of a finished item
-  renameSync(p(a), p(b));
-  if (owner) renameSync(c(a), c(b));
-  renameRefs(proj, a, b);
-  console.log(`renamed ${a} -> ${b}${owner ? ` (${owner})` : ''}`);
-  return 0;
+function releaseVerb(X, a) {
+  const { proj, c, args } = X;
+  return withItemLock(proj, a, () => {
+    const prev = ownerOf(proj, a);
+    if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
+    rmSync(c(a), { force: true });
+    console.log(`released ${a}${prev ? ` (${prev})` : ''}`);
+    return 0;
+  });
 }
 
-function releaseVerb(X, a, prev) {
-  rmSync(X.c(a), { force: true });
-  console.log(`released ${a}${prev ? ` (${prev})` : ''}`);
-  return 0;
+function dropVerb(X, a) {
+  const { proj, p, c, args } = X;
+  return withItemLock(proj, a, () => {
+    if (!existsSync(p(a))) { console.error(`unknown item ${a}; run backlog list`); return 2; }
+    const prev = ownerOf(proj, a);
+    if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
+    rmSync(p(a), { force: true });
+    rmSync(c(a), { force: true });
+    console.log(`dropped ${a}${prev ? ` (${prev})` : ''}`);
+    return 0;
+  });
 }
 
-function dropVerb(X, a, prev) {
-  rmSync(X.p(a), { force: true });
-  rmSync(X.c(a), { force: true });
-  console.log(`dropped ${a}${prev ? ` (${prev})` : ''}`);
-  return 0;
-}
-
-function doneVerb(X, a, prev) {
-  const { proj, d, p, c, args, flag } = X;
-  const id = a;
+function doneVerb(X, a) {
+  const { proj, d, args, flag } = X;
   const ev = flag('--evidence'); // first --evidence wins; a value starting with -- is a flag, not a path
   if (args.includes('--evidence') && (!ev || ev.startsWith('--'))) { console.error('bank: backlog done: --evidence needs a path'); return 2; }
-  const date = today();
-  const dest = donePath(proj, id, date), rel = relative(d, dest);
-  if (existsSync(dest)) { console.error(`${id} already marked done`); return 2; }
-  mkdirSync(join(d, 'done'), { recursive: true });
-  const it = items(proj, { states: false }).find(x => x.id === id);
-  const warn = it ? causeWarning(id, it.kind, it.body) : '';
-  renameSync(p(a), dest);
-  appendFileSync(dest, `\n${doneLine(ev || 'closed by hand', prev)}\n`); // after the move: never into the open item
-  rmSync(c(a), { force: true });
-  console.log(`done ${a} -> ${rel}`);
-  if (warn) console.error(warn);
+  const res = closeItem(proj, a, {
+    date: today(),
+    evidence: ev || 'closed by hand',
+    checkOwner: args.includes('--force') ? null : cur => (cur && cur !== claimKey() ? `${a} taken by ${cur}; --force only if that branch is gone` : ''),
+  });
+  if (!res.ok) {
+    if (res.reason === 'taken') { console.log(res.message); return 1; }
+    if (res.reason === 'exists') { console.error(`${a} already marked done`); return 2; }
+    console.error(`unknown item ${a}; run backlog list`);
+    return 2;
+  }
+  console.log(`done ${a} -> ${relative(d, res.dest)}`);
+  if (res.warn) console.error(res.warn);
   console.log(DONE_REMINDER);
   return 0;
 }
@@ -162,16 +367,18 @@ function backlogCmd(proj, [verb, ...args]) {
   if (!a) { console.error(`bank: backlog ${verb}: missing <id|title> (an argument starting with -- is read as a flag)`); return 2; }
   if (verb === 'add') return addVerb(X);
   if (!okId(a) || !existsSync(X.p(a))) { console.error(`unknown item ${a}; run backlog list`); return 2; }
+  if (verb === 'show') return showVerb(X, a);
+  if (verb === 'status') return statusVerb(X, a);
+  if (verb === 'assign') return assignVerb(X, a);
+  if (verb === 'comment') return commentVerb(X, a);
+  if (verb === 'todo') return todoVerb(X, a);
   if (verb === 'claim') return claimVerb(X, a);
-  if (verb === 'rename') return renameVerb(X, a);
-  const prev = ownerOf(proj, a);
-  if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
-  return Object.hasOwn(TAKEN_VERBS, verb) ? TAKEN_VERBS[verb](X, a, prev) : 2;
+  return Object.hasOwn(TAKEN_VERBS, verb) ? TAKEN_VERBS[verb](X, a) : 2;
 }
 
 // `bank backlog <verb> [--project p]`: project and verb check, error mapping. Returns the exit code.
-export async function backlogMain([sub, ...rest]) {
-  const allRest = [sub, ...rest].filter(Boolean);
+export async function backlogMain(args = []) {
+  const allRest = args.filter(x => x !== undefined && x !== null);
   // No bank: the hook-spawned `sync --bg` fails open (exit 0, silent, like the sibling SessionStart hooks); every other verb exits 2 with NO_BANK.
   if (!existsSync(BANK)) {
     if (allRest[0] === 'sync' && allRest.includes('--bg')) return 0;
@@ -180,8 +387,8 @@ export async function backlogMain([sub, ...rest]) {
   }
   const i = allRest.indexOf('--project'), proj = i >= 0 ? allRest.splice(i, 2)[1] : project();
   const verb = allRest[0];
-  if (!verb || !['list', 'add', 'claim', 'done', 'release', 'rename', 'drop', 'sync'].includes(verb)) {
-    console.error('usage: bank backlog <list|add|claim|done|release|rename|drop|sync> [args]; add: bank backlog add "<title>" --kind <fix|feat|chore|decision> [--parent <id>]; sync [--bg]');
+  if (!verb || !VERBS.includes(verb)) {
+    console.error(`usage: bank backlog <${VERBS.join('|')}> [args]; add: bank backlog add "<title>" --kind <fix|feat|chore|decision> [--parent <id>]; sync [--bg]`);
     return 2;
   }
   if (verb === 'sync') return await syncVerb(proj, allRest.includes('--bg'));

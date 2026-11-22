@@ -16,7 +16,7 @@ The bank serves the goal in `docs/goals.md` section "bank-memory": it holds the 
 
 | Folder | Holds | Reaches a session | Lint by `check` |
 |---|---|---|---|
-| `rules/<scope>/<slug>.md` | how to behave, every session | session start: Claude Code reads `rules/global/` through the `~/.claude/rules/bank` link (`bin/feature/setup.mjs:148`), `context rules` prints the project scope; opencode and pi get both through `context rules --global` | `ruleProblems()` |
+| `rules/<scope>/<slug>.md` | how to behave, every session | session start: Claude Code reads `rules/global/` through the `~/.claude/rules/bank` link (`bin/feature/setup.mjs:148`), `context rules` prints the project scope; opencode gets both through `context rules --global` | `ruleProblems()` |
 | `skills/<scope>/<name>/SKILL.md` | how to act at a moment of use | global: linked into the CLI skills dir by `skills-sync` ([adapters](adapters.md) step 3); project: one index line each in `context skills` | `lintSkills()` |
 | `knowledge/<scope>/<slug>.md` | durable facts | INDEX at session start (global + project); bodies by `search` | `noteProblems()` |
 | `guards/<scope>/<id>/` | one enforced behaviour each | the dispatcher ([guards](guards.md)) | `guardProblems()` |
@@ -72,16 +72,20 @@ The item format is owned by `protocol/backlog.md`; code reads these parts.
 | Part | Form | Read by |
 |---|---|---|
 | Id | file name; new id `^[a-z0-9][a-z0-9-]*$`, at most 60 chars | `okNewId()`, `bin/entity/backlog.mjs:116-121` |
-| `kind:` | frontmatter, one of `fix`, `feat`, `chore`, `decision`; any other value reads as no kind | `bin/entity/backlog.mjs:118,138` |
-| Title | first `# ` line; the id when absent | `bin/entity/backlog.mjs:130` |
-| `Intent:` | first `Intent:` line | `bin/entity/backlog.mjs:83` |
-| `Parent:` | a `Parent: <id>` line before the first `Todo:` line | `bin/entity/backlog.mjs:85-92` |
-| Open Todo | each `- [ ]` line; the first is next; `(blocked:` in the first sets flag `blocked`; ` when ` in every one sets `parked` | `bin/entity/backlog.mjs:131-135` |
-| Link `<id>.claim` | line 1 branch, `checkout: <git common dir>`, `linked: <ISO time>`; readers compare line 1 | `bin/entity/backlog.mjs:65-74` |
-| `Done:` line | `Done: <evidence>[, branch <b>]`, appended in `done/`; the last one gives the branch | `bin/entity/backlog.mjs:42-43,67` |
+| `kind:` | frontmatter, one of `fix`, `feat`, `chore`, `decision`; any other value reads as no kind | `bin/entity/backlog.mjs` (`KINDS`) |
+| `status:`, `assignee:`, `waits-on:`, `dispatch:` | frontmatter explicit lane (`STATUSES`), Orca agent id, blocker item/condition (`todo` only), Orca dispatch id (`running`) | `bin/entity/backlog.mjs`, `bin/feature/backlog.mjs` |
+| Title | first `# ` line; the id when absent | `bin/entity/backlog.mjs` |
+| `Intent:` | first `Intent:` header line (before `## `) | `intentOf()`, `bin/entity/backlog.mjs` |
+| `Parent:` | a `Parent: <id>` line in the header before `Todo:` or `## ` | `parentOf()`, `bin/entity/backlog.mjs` |
+| `Plan:` | first `Plan:` header line (before `## `) | `planOf()`, `bin/entity/backlog.mjs` |
+| Open Todo | each `- [ ]` line; numbered 1..N in `show`, updated by `backlog todo` | `bin/entity/backlog.mjs` |
+| `## Notes` | optional handoff section, overwritten by `/handoff` | `notesOf()`, `bin/entity/backlog.mjs` |
+| `## Comments` | append-only `- YYYY-MM-DD HH:MM <author>: <text>` lines | `commentsOf()`, `appendComment()`, `bin/entity/backlog.mjs` |
+| Link `<id>.claim` | line 1 branch, `checkout: <git common dir>`, `linked: <ISO time>`; `ownerOf()` compares line 1; `linkOf()` requires all 3 fields | `bin/entity/backlog.mjs` |
+| `Done:` line | `Done: <evidence>[, branch <b>]`, appended in `done/`; the last one gives the branch | `bin/entity/backlog.mjs` |
 | `Cause:` and `catchable:` lines | on a `kind: fix` item: `Cause: <path:line or PR n>`, `catchable: yes\|no`; kept in `done/`; `backlog done` and `backlog sync` warn when missing | `causeWarning()` in `bin/entity/backlog.mjs` |
 
-- **Item state**: `done`, `in review`, `in worktree`, `idle` (with a reason) or `open`, plus flags, derived from the link, the sync cache and `git worktree list`; definition owned by `protocol/glossary.md` "Item status", code `itemState()` (`bin/entity/backlog.mjs:160-176`).
+- **Item status and drift**: explicit `status:` (`triage`, `todo`, `ready`, `running`, `review`, `blocked`, `done`) owned by `protocol/glossary.md` "Item status". `itemState()` (`bin/entity/backlog.mjs`) keeps derived lifecycle facts (`done`, `in review`, `in worktree`, `idle`, `open`) only as `[drift: ...]` when `status:` disagrees with link, cache or `git worktree list`, plus flag `gh as of <age>`.
 - **Sync cache**: `.cache/backlog-sync.json`, `{"<project>/<id>": {pr, prState, base, at, ghOk}}`, written only by `backlog sync`; a missing or corrupt file reads as `{}` (`bin/entity/cache.mjs:22-42`).
 - **Context switch**: `.cache/context-off` (main: `rules`, `index`, `skills`, `works`) and `.cache/context-off-subagent` (`rules`, `skills`), one name per line, missing file = all on (`bin/entity/context-switch.mjs:7-24`).
 
@@ -111,7 +115,7 @@ Failures shared by every command:
 | `rules` | `# Bank rules: ...` then every project rule body in name order; `--global` puts every `rules/global` body first; nothing is shed (`rulesOutput`) | Claude Code: whole rules under `OUT_MAX`; the rule that would pass it and every later one are listed by absolute path under `# Bank rules past the output cap: Read each file now and follow it`, never cut mid-rule; `--global` uncapped |
 | `index` | `INDEX_HEADER` (search command, fallback `rg`), then `## <scope>` and `- <slug>: <summary>` per valid note with a summary, project then global, each row clipped to 80 chars (`ctx:130-149`, `bin/entity/note.mjs:22-30`) | over 119 rows: the current project's rows stay in full and global folds to one line `- knowledge/global: <n> notes (<slugs>)` clipped to 80 chars; when the project rows alone still pass the cap, each scope folds to one line (`indexOutput`) |
 | `skills` | `# SKILLS: ...` then `- <name>: <description> (<path>)` per project skill with a description (`ctx:153-169`) | `SKILLS_MAX` 40 lines and under 9,000 chars, then `- (+n more not listed)` |
-| `works` | `# Bank works: ...`: the item linked to this branch (path, title, `Intent:`, open Todo lines, a pointer to its `## Notes`), the uncurated count with "→ user can run /curate", one curate notice line, the other open items one `itemLine()` each sorted in review, in worktree, idle, open, then id, with an `intent:` line, then a `Cleanup` block (`ctx:100-127`) | `BACKLOG_MAX` 30 items then `…n more`; `CLEANUP_MAX` 10 lines then `…n more cleanup lines`; `cap()` |
+| `works` | `# Bank works: ...`: the item linked to this branch (path, title, `Status:` when set, `Intent:`, open Todo lines, a pointer to its `## Notes`), the uncurated count with "→ user can run /curate", one curate notice line, the other open items one `itemLine()` each sorted by `byTaken()` (explicit status lane `review`, `running`, `blocked`, `ready`, `todo`, `triage`, then unset by derived state, then id), with an `intent:` line, then a `Cleanup` block (`ctx:108-137`) | `BACKLOG_MAX` 30 items then `…n more`; `CLEANUP_MAX` 10 lines then `…n more cleanup lines`; `cap()` |
 
 - **Cleanup lines** (`ctx:43-62`): `idle link:` for idle items the 30-item cap cut; `worktree of done item:` and `worktree without item:` for worktrees of this repo, never the main one or the current branch's; `<id>: all children done`; up to 5 open Todo lines of each item done in the last 2 days.
 - **Sync notice**: while `.cache/sync-fail` exists, `works` prints one line `bank not synced: <reason>` before the curate notice, until a sync succeeds and removes the file.
@@ -151,62 +155,70 @@ Failures shared by every command:
 
 ### 3. Backlog verbs
 
-- **Run by**: the agent per `protocol/protocol.md` "Backlog item" and `protocol/backlog.md`; orchestrate.
-- **Input**: `bank backlog <verb> [args] [--project p]`; project from `--project` or cwd (`bl:156`); branch from cwd.
+- **Run by**: the agent and dispatcher per `protocol/protocol.md` "Backlog item" and `protocol/backlog.md`.
+- **Input**: `bank backlog <verb> [args] [--project p]`; project from `--project` or cwd (`bin/feature/backlog.mjs`); branch from cwd (or `--branch`/`--checkout` for `claim`).
 - **Accepts**:
-  - `list`: one `itemLine()` per open item (`- <id>[: <title>] [<kind>] [<state>[: <reason>]] [<flag>]... <owner> PR <n>`; the `PR <n>` token appears only when the cache holds a number, `bin/entity/backlog.mjs:153`), plus `parent: <id> (open|closed)` and `blocked by: <reason>` lines (`bl:43-54`, `bin/entity/backlog.mjs:150-157`).
-  - `add "<title>" --kind <k> --intent "<finish line>" [--parent <id>] [--id <id>] [--source <s>]`: writes the item with `created:`, `kind:`, optional `source:`, `# <title>`, `Intent:`, optional `Parent:`, `Todo:`, with exclusive create; removes a leftover link of that id; prints the id (`bl:56-78`).
-  - `claim <id>`: from a linked worktree on a branch, writes the 3-line link by `linkSync` (atomic, one winner); a re-claim by the same branch succeeds (`bl:79-102`).
-  - `rename <id> <new-id>`: moves the item and its link, rewrites the `Parent: <id>` header line of every open and done item and every `(backlog <id>)` tag and stub `item: <id>` line in `work/<p>/log/` and `work/<p>/log/archive/` to the new id (exact id match) (a rewritten file keeps its mtime), so `list` and the all-children-done cleanup line follow the rename.
-  - `release <id>`: removes the link; `drop <id>`: removes item and link (`bl:118-128`).
-  - `done <id> [--evidence <path>]`: moves the item to `done/<id>-<today>.md`, appends `Done: <evidence>, branch <owner>` (`Done: closed by hand` without `--evidence`), removes the link, prints `done <id> -> <path>` and a reminder to update the session log (`bl:129-143`).
+  - `list`: one `itemLine()` per open item (`- <id>[: <title>] [<kind>] [<status>] [waits-on: ...] [drift: ...] [gh as of ...] @<assignee> <owner> PR <n>`), plus `parent: <id> (open|closed)` and `blocked: <last comment>` when `status === 'blocked'`.
+  - `show <id>`: bounded read view (`formatShow()`: frontmatter, Intent, Parent, Plan, numbered open Todo lines, Notes clipped to 8 KB, latest 30 comments each clipped to 2 KB with `N older comments` when more exist).
+  - `add "<title>" --kind <k> [--intent "<finish line>"] [--parent <id>] [--id <id>] [--source <s>] [--assignee <agent>] [--waits-on <item|condition>]`: writes the item with `created:`, `kind:`, `status:` (`triage` without `--intent`, else `todo` with `--waits-on`, `ready` with `--assignee`, else `triage`), optional `assignee:`, `waits-on:`, `source:`, `# <title>`, `Intent:`, `Parent:`, `Todo:`, with exclusive create; removes a leftover link of that id; prints the id.
+  - `status <id> <status> [--intent <s>] [--waits-on <item|condition>] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: validates explicit status transitions (`triage`, `todo`, `ready`, `running`, `review`, `blocked`; `done` refused) and required `Intent:`/`assignee:`/`waits-on:`/`--comment`; updates frontmatter (`waits-on` cleared off `todo`) and appends optional comment.
+  - `assign <id> <agent> [--reason "<text>"] [--comment "<text>"] [--by <author>]`: sets `assignee:` and appends an assignment comment (no-op when already assigned to `<agent>` with no reason).
+  - `comment <id> "<text>" [--by <author>]`: appends a dated comment line under `## Comments` (author defaults to `assignee:`, else `dispatcher`).
+  - `todo <id> (--add "<text>" | --done <n> | --replace <n> "<text>")`: marks 1-based open Todo lines done (`--done` repeatable or comma-separated), replaces 1-based open Todo line text in place without changing checkbox state (`--replace` repeatable, rejects overlap with `--done`), and/or appends open lines (`--add` repeatable), rejecting unknown or foreign flags and preserving `## Notes` and `## Comments`.
+  - `claim <id> [--branch <b> --checkout <dir>]`: from a linked worktree on a branch (or from main checkout with `--branch` + `--checkout`), writes the 3-line link by `linkSync` under `withItemLock()` (atomic, one winner); a re-claim by the same branch succeeds.
+  - `release <id>`: removes the link; `drop <id>`: removes item and link.
+  - `done <id> [--evidence <path>]`: runs `closeItem()` under `withItemLock()` — sets `status: done`, clears `waits-on:`, preserves `## Notes` and `## Comments`, appends `Done: <evidence>, branch <owner>` (`Done: closed by hand` without `--evidence`), writes a temp file and links `done/<id>-<today>.md` exclusively (`linkSync`), unlinks the open item, removes the link, warns on stderr (`causeWarning()`) when `kind: fix` lacks `Cause:` or `catchable: yes|no`, and prints `done <id> -> <path>` plus a reminder to update the session log.
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| bank | missing | stderr `NO_BANK`, exit 2 (`sync --bg`: exit 0, silent) | `bl:151-155` | none |
-| verb | missing or unknown | usage, exit 2 | `bl:158-161` | none |
-| project | missing or not `^\w[\w.-]*$` | stderr, exit 2 | `bl:34`, `bin/entity/project.mjs:2` | none |
-| id or title | missing | stderr, exit 2 | `bl:55` | none |
-| `add` `--kind` | not a kind | usage, exit 2 | `bl:58` | none |
-| `add` title | empty, or over 5 slug words | stderr, exit 2 | `bl:60-61` | none |
-| `add` id | bad format or over 60 chars | stderr, exit 2 | `bl:63` | none |
-| `add` `--parent` | not an open or done item | stderr, exit 2 | `bl:65` | none |
-| `add` `--intent` | missing or empty | stderr, exit 2 | `bl:68` | none |
-| `add` id | file exists, also by a race | `<id> exists; pick another --id`, exit 2 | `bl:69,74` | none |
-| other verbs, id | no open item | `unknown item <id>; run backlog list`, exit 2 | `bl:79` | none |
-| `claim` cwd | main checkout | stderr with the `git worktree add` command, exit 1 | `bl:83` | not linked |
-| `claim` branch | detached HEAD or no git | stderr, exit 1 | `bl:85` | not linked |
-| `claim` link | held by another branch | stdout `<id> taken by <owner>`, exit 1 | `bl:94-98` | the other link stays |
-| `claim` item | done while linking | link removed, exit 2 | `bl:90` | not linked |
-| `rename` new id | bad or taken | stderr, exit 2 | `bl:105-106` | none |
-| `rename`, `release`, `drop`, `done` | link held by another branch, no `--force` | stdout `<id> taken by <owner>`, exit 1 | `bl:108,117` | unchanged |
-| `done` `--evidence` | no path after it | stderr, exit 2 | `bl:132` | not done |
-| `done` | `done/<id>-<today>.md` exists | `<id> already marked done`, exit 2 | `bl:135` | item stays open |
-| `done` without `--evidence` | accepted | `Done: closed by hand` | `bl:129-143` | none |
-| any verb | unexpected exception | stderr `bank: backlog: <msg>`, exit 2 | `bl:163` | a partial write may remain |
+| bank | missing | stderr `NO_BANK`, exit 2 (`sync --bg`: exit 0, silent) | `backlogMain` | none |
+| verb | missing or unknown (`rename` removed) | usage, exit 2 | `backlogMain` | none |
+| project | missing or not `^\w[\w.-]*$` | stderr, exit 2 | `backlogCmd`, `bin/entity/project.mjs` | none |
+| id or title | missing | stderr, exit 2 | `backlogCmd` | none |
+| `add` `--kind` | not a kind | usage, exit 2 | `addVerb` | none |
+| `add` title | empty, or over 5 slug words | stderr, exit 2 | `addVerb` | none |
+| `add` id | bad format or over 60 chars | stderr, exit 2 | `addVerb` | none |
+| `add` `--parent` | not an open or done item | stderr, exit 2 | `addVerb` | none |
+| `add` `--intent` | flag passed empty | stderr, exit 2 | `addVerb` | none |
+| `add` `--assignee` / `--waits-on` | empty/invalid token, list `--waits-on`, `--waits-on` without `--intent`, self or done target | stderr, exit 2 | `addVerb` | none |
+| `add` id | file exists, also by a race | `<id> exists; pick another --id`, exit 2 | `addVerb` | none |
+| `status` transition | invalid status, `done`, missing `Intent:`/`assignee:`/`waits-on:`/`--comment`, open `waits-on`, malformed list | stderr, exit 2 | `statusVerb` | item unchanged |
+| `assign`, `comment`, `todo` | missing/invalid `<agent>`, `<text>`, `--done` index, `--add`, `--replace` index or text, `--done`/`--replace` overlap, or unknown/foreign `todo` flags | stderr, exit 2 | `assignVerb`, `commentVerb`, `todoVerb`, `updateTodos` | item unchanged |
+| other verbs, id | no open item | `unknown item <id>; run backlog list`, exit 2 | `backlogCmd` | none |
+| `claim` cwd | main checkout (without `--branch` + `--checkout`) | stderr with the `git worktree add` command, exit 1 | `resolveClaimTarget` | not linked |
+| `claim` branch | detached HEAD or no git | stderr, exit 1 | `resolveClaimTarget` | not linked |
+| `claim` `--branch` / `--checkout` | paired flag missing, bad branch, nonexistent or non-git dir | stderr, exit 2 | `resolveClaimTarget` | not linked |
+| `claim` link | held by another branch | stdout `<id> taken by <owner>`, exit 1 | `claimVerb` | the other link stays |
+| `claim` item | done while linking | link removed, exit 2 | `claimVerb` | not linked |
+| `release`, `drop`, `done` | link held by another branch, no `--force` | stdout `<id> taken by <owner>`, exit 1 | `releaseVerb`, `dropVerb`, `doneVerb` | unchanged |
+| `done` `--evidence` | no path after it | stderr, exit 2 | `doneVerb` | not done |
+| `done` | `done/<id>-<today>.md` exists | `<id> already marked done`, exit 2 | `doneVerb` | item stays open |
+| `done` without `--evidence` | accepted | `Done: closed by hand` | `doneVerb` | none |
+| any verb | unexpected exception | stderr `bank: backlog: <msg>`, exit 2 | `backlogMain` | `mutateItem()`/`closeItem()` keep item writes atomic under `withItemLock()` |
 
-- **Not checked**: `claim` in two sessions of one worktree, or after `git worktree add -f` on the same branch (`bl:81-82`); a `(backlog <id>)` tag or `item:` line outside `work/<p>/log/` and `work/<p>/log/archive/` (covered: both dirs, tested in `bin/feature/backlog.test.mjs`), or a `Parent:` line below the first `Todo:` line, after `rename`.
+- **Not checked**: `claim` in two sessions of one worktree, or after `git worktree add -f` on the same branch; legacy one-line `.claim` files are ignored by `linkOf()` (3-line link required).
 
 ### 4. Backlog sync
 
 - **Run by**: `bank backlog sync --bg` at session start (detached, [adapters](adapters.md) step 3), or by hand without `--bg`.
 - **Input**: open items with a link; per link `gh repo view` and `gh pr list --head <branch>` in the recorded checkout (`bin/infra/gh.mjs`); the sync cache.
-- **Accepts** (`bin/feature/backlog-sync.mjs:19-55`): a landing PR is one whose base is the default branch.
+- **Accepts** (`bin/feature/backlog-sync.mjs`): a landing PR is one whose base is the default branch.
   An open landing PR caches `prState: OPEN`.
-  A landing PR merged after `linked:` moves the item to `done/<id>-<today>.md`, appends `Done: PR <n> merged <date>, branch <b>`, removes the link and the cache entry, and prints `moved <id>: PR <n> merged <date>, <k> open Todo lines left`.
+  A landing PR merged after `linked:` closes the item atomically via `closeItem()` (`bin/entity/backlog.mjs`, `failOpenLockSetup: true`): under `withItemLock()`, sets `status: done`, clears `waits-on:`, preserves `## Notes` and `## Comments`, appends `Done: PR <n> merged <date>, branch <b>`, writes a temp file and links `done/<id>-<today>.md` exclusively (`linkSync`), unlinks the open item, and removes `.claim`. `syncBacklog()` drops the cache entry, emits `moved <id>: PR <n> merged <date>, <k> open Todo lines left`, and appends `causeWarning()` if `kind: fix` lacks `Cause:` or `catchable: yes|no`.
   Otherwise the newest landing PR (or none) is cached; the cache is written once, by temp file and rename.
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
-| project | none | stderr, exit 0 | `bl:168` | none |
-| `--bg` | spawn fails | stderr, exit 0 | `bl:169-177` | next session start retries |
-| item | no link | cache entry removed | `backlog-sync.mjs:25` | state `open` |
-| link | checkout missing | skipped | `backlog-sync.mjs:26` | state `idle: checkout missing` |
-| `gh` | missing, error, timeout, bad JSON | cache entry kept with `ghOk: false` | `backlog-sync.mjs:28-31`, `bin/infra/gh.mjs` | flag `gh as of <age>` in `list` and `works` |
-| `done/` file | exists | no move | `moveToDone()`, `backlog-sync.mjs:12` | cache entry removed; the item stays open with its link |
-| `Done:` line | write fails | link still removed | `backlog-sync.mjs:40-41` | item in `done/` without its line |
-| one item | exception | stderr `bank: backlog sync: <id>: <msg>` | `backlog-sync.mjs:51` | other items go on |
-| cache | write fails | stderr `bank: backlog sync: cache: <msg>`, exit 0 | `backlog-sync.mjs:53` | old cache read next time |
+| project | none | stderr, exit 0 | `syncVerb` | none |
+| `--bg` | spawn fails | stderr, exit 0 | `syncVerb` | next session start retries |
+| item | no link | cache entry removed | `syncBacklog()` | state `open` |
+| link | checkout missing | skipped | `syncBacklog()` | drift `checkout missing` |
+| `gh` | missing, error, timeout, bad JSON | cache entry kept with `ghOk: false` | `syncBacklog()`, `bin/infra/gh.mjs` | flag `gh as of <age>` in `list` and `works` |
+| `done/` file | exists | no move | `closeItem()`, `bin/entity/backlog.mjs` | cache entry removed; the item stays open with its link |
+| close / unlink | temp write, `linkSync`, or source unlink fails (non-ENOENT unlink rolls back `dest`) | throws, caught per item; stderr `bank: backlog sync: <id>: <msg>` | `closeItem()`, `syncBacklog()` | open item, link and cache kept; other items go on |
+| lock setup | cache dir setup fails | fails open and runs `closeItem()` unlocked | `withItemLock()` (`failOpenLockSetup: true`) | atomic `linkSync` prevents duplicate `done/` files |
+| one item | exception | stderr `bank: backlog sync: <id>: <msg>` | `syncBacklog()` | other items go on |
+| cache | write fails | stderr `bank: backlog sync: cache: <msg>`, exit 0 | `syncBacklog()` | old cache read next time |
 
 - With `--bg` the child's stdout and stderr go nowhere; the user sees a move only as a `done` item in the next `works` cleanup.
 
@@ -228,7 +240,7 @@ Failures shared by every command:
 - **Run by**: `log-stub` at session end and compaction, `log-sweep --bg` at session start ([adapters](adapters.md) steps 3, 9 and 10, which own their failure rows).
 - **Accepts**: one stub per session with user text, also when the session wrote a log, rewritten in place on every run through a temp file and rename (`bin/feature/log-stub.mjs:210-242`); content per File formats; user text and paths redacted by `SECRETS` (`log-stub.mjs:54`); no assistant text, no LLM.
   An end event sets `closed:` to the last record time; `signals:` lists up to 3 tool error lines when at least one counted error occurred (`log-stub.mjs:220-227`).
-  The sweep replays at most 20 idle Claude Code and pi sessions of the last 7 days whose end hook never ran (`bin/feature/log-sweep.mjs:85-112`).
+  The sweep replays at most 20 idle Claude Code and opencode sessions of the last 7 days whose end hook never ran (`bin/feature/log-sweep.mjs:85-112`).
   Per-CLI transcript reading and the shared rows of `log-stub` (hook JSON, bank, cwd, temp dir) are owned by [adapters](adapters.md) step 10.
 
 | Input | Rejects/failure | How | Check owner | On failure |
@@ -285,7 +297,7 @@ Failures shared by every command:
 
 ### 9. Sync
 
-- **Run by**: `sync --bg` at Claude Code `SessionEnd` and pi `session_shutdown` (opencode: none, [adapters](adapters.md) step 10); `curate commit` with `--msg`; the user.
+- **Run by**: `sync --bg` at Claude Code `SessionEnd` and opencode `location.shutdown` ([adapters](adapters.md) step 10); `curate commit` with `--msg`; the user.
 - **Accepts** (`bin/feature/sync.mjs:15-180`): stages every changed bank file with `git add -A`, un-stages each file whose text matches a `SECRETS` pattern, commits with the `--msg` file or `bank: <project> <YYYY-MM-DD>`, then fetch, `rebase --autostash` when behind, push; prints `bank sync: pulled <n>, pushed <m>` or `up to date`.
   `--bg` spawns `sync` detached with stdio ignored and returns after 50 ms (`bin/cmd/sync.mjs:11-18`).
   Every `sync` run ends by writing the one-line reason to `.cache/sync-fail` when a file was held back or a step failed (no repo or detached HEAD, unresolved conflict or merge in progress, commit, fetch, rebase, autostash or push), and by removing the file when nothing was left behind (pushed, up to date, no remote); `bin/entity/cache.mjs` owns the file, so the `--bg` child with no stdio still leaves its failure where the next session start reads it (`context works` prints `bank not synced: <reason>`, step 1).
@@ -380,8 +392,8 @@ Failures shared by every command:
 | Note, overview | the session (protocol `Knowledge` Write); curate writer; `/overview` | same; `invalid_at` on user order or by curate | `rm` only on user order |
 | Log | the session | the session; `log-stub` stamps `session:`, `cwd:`, `closed:`; `log-close` stamps `closed:` | never by a session; curate moves it to `archive/`; `bank ui` delete moves it to trash |
 | Stub | `log-stub` (also via the sweep) | `log-stub` | never by a session; curate moves it to `archive/`; `bank ui` delete moves it to trash |
-| Backlog item | `backlog add` | Todo and `## Notes` edited in place by the session or `/handoff`; `rename`; `done` and `backlog sync` move it | `backlog drop` |
-| Item link | `backlog claim` | `backlog rename` | `release`, `drop`, `done`, `backlog sync` |
+| Backlog item | `backlog add` | `backlog status\|assign\|comment\|todo`; `## Notes` by `/handoff`; `done` and `backlog sync` move it | `backlog drop` |
+| Item link | `backlog claim` | - | `release`, `drop`, `done`, `backlog sync` |
 | Work doc, `RENAMES.md` | the session | the session | the session |
 | Git history | `bank sync` | - | - |
 
@@ -390,7 +402,7 @@ Failures shared by every command:
 - **Adapters** ([adapters](adapters.md)): call every command named here on each CLI's events and own the subagent inject; read the stdout blocks of step 1.
 - **Guards** ([guards](guards.md)): own `guards/`, `bank guard`, the dispatcher and `git-guard`; `check` runs their lint and fixtures (step 10); `git-guard` reads item links through `claimedBy()` (`bin/entity/backlog.mjs:76-82`).
 - **Curator** ([curator](curator.md)): reads `work/<p>/log/`, `knowledge/`, `rules/`, `skills/`, `curate/decisions.jsonl`; writes `knowledge/`, `rules/`, `skills/`, `log/archive/`, the ledger; commits through `bank sync --msg`; its notice line appears in `context works` (`ctx:69-80`).
-- **Orchestrate**: uses items, links and worktrees through the backlog verbs (step 3) and their states.
+- **Orchestrate**: uses items, links and worktrees through the backlog verbs (step 3) and their status lanes.
 - **Protocol** (`protocol/`): the agent-facing rules for every write named here; `glossary.md` and `protocol.md` are printed at start, the other files read on demand through `${BANK_REF}`.
 - **External tools**: `git` (bank commits, project and branch names, worktree lists), `gh` through `bin/infra/gh.mjs` only (backlog sync and `git-guard`), ollama on loopback (search embeddings), `node:sqlite` (search index).
 

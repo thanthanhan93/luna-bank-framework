@@ -62,7 +62,7 @@ created: YYYY-MM-DD
 
 Rules:
 - Legacy `Label:` line (`Aliases:`, `Repo:`, `Entry points:`) counts as that section: add under it, never add a duplicate heading beside it.
-- `source` lists the files read when the overview is created or rewritten by `/overview`; a pointer edit leaves `source` unchanged.
+- `source` lists the files read when the overview is created or after an `Overview rewrite`; a pointer edit leaves `source` unchanged.
 - Never index the project's other notes in the overview (`bank search` finds them).
 - Session pointer edit (add or replace a verified-wrong pointer):
   Put the line under its section (create the heading if absent, leave the rest of a legacy overview as is).

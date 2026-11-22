@@ -83,11 +83,15 @@ export function curateNoticeLine(proj, now = Date.now()) {
   } catch { return ''; }
 }
 
-// Claimed item block in worksOutput: title, intent, open todos from Todo:, and notes pointer.
+// Claimed item block in worksOutput: title, status, intent, open todos from Todo:, and notes pointer.
 function claimedItemLines(proj, x) {
   const p = itemRel(proj, x.id), out = [`Claimed by this branch: ${p}`];
   const bl = (x.body || '').split(/\r?\n/), t = bl.find(l => /^#\s+/.test(l));
   if (t) out.push(t.trim());
+  if (x.status) {
+    const meta = [x.status, x.assignee ? `@${x.assignee}` : '', x.drift ? `[drift: ${x.drift}]` : ''].filter(Boolean).join(' ');
+    out.push(`Status: ${meta}`);
+  }
   if (x.intent) out.push(`Intent: ${x.intent}`);
   const ti = bl.findIndex(l => /^Todo:\s*$/i.test(l.trim()));
   if (ti >= 0) {
@@ -114,7 +118,7 @@ export function worksOutput(proj) {
           other.sort(byTaken);
           const ls = other.slice(0, BACKLOG_MAX).map(x => itemLine(x) + (x.intent ? `\n    intent: ${clip(x.intent, 100)}` : ''));
           if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
-          list = `Backlog (${bdirRel(proj)}, taken first; commands in the protocol):\n` + ls.join('\n');
+          list = `Backlog (${bdirRel(proj)}, by status; commands in the protocol):\n` + ls.join('\n');
         }
         let cl = []; // cleanup is best effort: a failure drops the block, not the backlog list
         try { cl = cleanupLines(proj, all, other.slice(BACKLOG_MAX), me); } catch {}
@@ -179,7 +183,7 @@ export function skillsOutput(proj) {
 }
 
 // rules and skills switch only the bank inject; what each CLI loads from its own dirs stays on (Claude Code: ~/.claude/rules/bank symlink; all CLIs: their skills dir).
-const SWITCH_NOTE = 'note: rules = project rules (opencode and pi: also global rules); skills = project learned skills; global rules on Claude Code (~/.claude/rules/bank) and global, framework and system skills (the CLI skills dir) are not switched';
+const SWITCH_NOTE = 'note: rules = project rules (opencode: also global rules); skills = project learned skills; global rules on Claude Code (~/.claude/rules/bank) and global, framework and system skills (the CLI skills dir) are not switched';
 
 // `bank context off|on [--subagent] [name...]` and `status`: names are SWITCHABLE entries (SUBAGENT_SWITCHABLE with --subagent); none given means all. Main takes effect at the next SessionStart run (new session, /clear, or /compact); subagent at the next subagent start.
 function switchMain(sub, args) {
@@ -201,7 +205,7 @@ function switchMain(sub, args) {
   return 0;
 }
 
-// `bank context subagent --cli claude|opencode|pi`: the subagent policy (rules, then skills, minus the parts off in the subagent group). claude: project rules + skills as hookSpecificOutput JSON; opencode|pi: plain text, rules with global. Over OUT_MAX (claude): drop skills, one stderr warning.
+// `bank context subagent --cli claude|opencode`: the subagent policy (rules, then skills, minus the parts off in the subagent group). claude: project rules + skills as hookSpecificOutput JSON; opencode: plain text, rules with global. Over OUT_MAX (claude): drop skills, one stderr warning.
 function subagentMain(args) {
   const cli = args[args.indexOf('--cli') + 1];
   if (!args.includes('--cli') || !CLIS.includes(cli)) { console.error(`usage: bank context subagent --cli <${CLIS.join('|')}>`); return 0; }
@@ -238,7 +242,7 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
   if (sub === 'subagent') return subagentMain(rest); // own group switch: the main isOff gate below must not apply
   if (![...CONTEXT_LAYERS.map(l => l.context), 'works', 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | subagent --cli <claude|opencode|pi> | off|on [--subagent] [name...] | status>');
+    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
     return 0;
   }
   if (isOff(BANK, sub)) return 0; // turned off with `context off`: print nothing (hooks and adapters both go through here)

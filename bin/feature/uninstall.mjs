@@ -107,7 +107,6 @@ export function uninstall() {
   removeClaudeLinks(bankTarget);
   removeLink(join(HOME, '.agents', 'playbooks', 'bank.md'), ROOT);
   removeOpencodeLinks();
-  removeLink(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), ROOT); // setup links it when ~/.pi exists, ADR 0038
   removeEmptyConfigDir();
   return removePlugin() ? 1 : 0;
 }

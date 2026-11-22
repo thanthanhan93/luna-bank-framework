@@ -13,7 +13,6 @@ import { claimedItem } from '../entity/backlog.mjs';
 import { ruleItems } from '../entity/rule.mjs';
 import { learnedSkillItem } from '../entity/skill.mjs';
 import { bankItemOf, itemOfRel } from '../entity/layers.mjs';
-import * as piSource from '../source/pi.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
 
@@ -26,9 +25,9 @@ import * as opencodeSource from '../source/opencode.mjs';
 // - user text starting '<' - markup, never a turn (covers <system-reminder>).
 // - tool_result content matching the outage regex (below) or the denial regex (below, includes permission.rejected) - not counted as tool errors; denial records a `denied:` line.
 // Claude-only command markup (<command-name>, <command-args>): the claude source rewrites non-control commands to plain "name args" text; control commands keep their markup so the < guard treats them as never-a-turn. The writer parses neither.
-const SOURCES = [piSource, claudeSource, opencodeSource];
+const SOURCES = [claudeSource, opencodeSource];
 // End events: the hook events that close a session. A source's SWEEP_EVENT (the sweep replays an idle session as one) counts as an end.
-const END_EVENTS = new Set(['SessionEnd', 'pi SessionEnd', 'opencode SessionEnd', ...SOURCES.map(s => s.SWEEP_EVENT).filter(Boolean)]);
+const END_EVENTS = new Set(['SessionEnd', 'opencode SessionEnd', ...SOURCES.map(s => s.SWEEP_EVENT).filter(Boolean)]);
 
 const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
 
@@ -161,7 +160,7 @@ function noteBash(S, M, o, command) {
   for (const p of catPaths(command, M.root)) useItem(S, bankItemOf(p), 'read');
   for (const p of gitAddPaths(command, o.cwd)) S.modified.push(o._sub ? { path: p, t: null, L: null, sub: true } : { path: p, t: S.turns, L: o._l, sub: false });
   for (const r of M.bashPaths(command)) { S.bankWrites.add(r); if (M.isLogRel(r)) { S.wrote = true; if (r.includes('$(')) S.dateWrote = true; else S.bashLogs.add(join(BANK, r)); } }
-  for (const m of command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) S.bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
+  for (const m of command.matchAll(/\bbank(?:\.mjs)?"?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|status|assign|comment|todo|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) S.bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
 }
 
 function noteToolUse(S, M, o, x) {

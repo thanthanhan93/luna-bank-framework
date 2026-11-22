@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, realpathSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkrepo, g, put, tmp, mkEnv, BASE, SCRIPT } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
@@ -44,7 +44,7 @@ const pr = (number, state, base = 'main', mergedAt = null) => ({ number, state, 
 test('backlog-sync exports', async () => {
   const m = await import('./backlog-sync.mjs');
   assert.equal(typeof m.syncBacklog, 'function');
-  assert.equal(typeof m.moveToDone, 'function');
+  assert.equal('moveToDone' in m, false);
 });
 
 test('sync: a landing PR merged after link time moves the item to done/ with the Done line and drops link and cache entry', () => {
@@ -55,8 +55,19 @@ test('sync: a landing PR merged after link time moves the item to done/ with the
   assert.equal(existsSync(join(bdir(s), 'a.md')), false);
   assert.equal(existsSync(join(bdir(s), 'a.claim')), false);
   const txt = readFileSync(join(bdir(s), 'done', DAY), 'utf8');
+  assert.match(txt, /^status: done$/m);
   assert.ok(txt.endsWith('\nDone: PR 7 merged 2026-11-05, branch feat-s\n'), txt);
   assert.equal('p/a' in cacheOf(s), false);
+});
+
+test('sync: sets status done, clears waits-on, and preserves Notes and Comments', () => {
+  const s = setup({ item: '---\ncreated: 2026-11-01\nkind: feat\nstatus: review\nassignee: antigravity\nwaits-on: old-wait\n---\n# a\nIntent: ship\n## Notes\nhandoff\n## Comments\n- 2026-11-01 10:00 antigravity: PR opened\n' });
+  const r = sync(s, { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });
+  assert.equal(r.moved.length, 1);
+  const txt = readFileSync(join(bdir(s), 'done', DAY), 'utf8');
+  assert.match(txt, /^status: done$/m);
+  assert.doesNotMatch(txt, /^waits-on:/m);
+  assert.match(txt, /## Notes\nhandoff\n## Comments\n- 2026-11-01 10:00 antigravity: PR opened\n\nDone: PR 7 merged 2026-11-05, branch feat-s\n$/);
 });
 
 test('sync: a merged PR from before the link time does not close the item; entry records MERGED', () => {
@@ -159,20 +170,6 @@ test('sync: one failing item does not stop the others', { skip: process.platform
   } finally { chmodSync(done, 0o755); }
 });
 
-test('moveToDone: ENOENT path (source removed between read and move) counts as already done', async () => {
-  const { moveToDone } = await import('./backlog-sync.mjs');
-  const d = tmp(), src = join(d, 'a.md'), dest = join(d, 'done', 'a-2026-11-08.md');
-  writeFileSync(src, 'x\n');
-  assert.equal(moveToDone(src, dest), true);
-  assert.equal(readFileSync(dest, 'utf8'), 'x\n');
-  assert.equal(moveToDone(src, dest), false);
-  assert.equal(readFileSync(dest, 'utf8'), 'x\n');
-  const dest2 = join(d, 'done', 'b-2026-11-08.md');
-  assert.equal(moveToDone(join(d, 'gone.md'), dest2), false);
-  assert.equal(existsSync(dest2), false);
-  assert.deepEqual(readdirSync(join(d, 'done')), ['a-2026-11-08.md']);
-});
-
 const syncRaw = (s, extra = {}) => spawnSync('node', ['--input-type=module', '-e', `import {syncBacklog} from '${MOD}'; console.log(JSON.stringify(syncBacklog('p')))`], { env: envOf(s, extra), encoding: 'utf8' });
 const MERGED = JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]);
 
@@ -204,4 +201,37 @@ test('sync: a merged kind fix item without Cause: adds a warn line; a kind fix i
   assert.deepEqual(r.lines, ['moved a: PR 7 merged 2026-11-05, 0 open Todo lines left', 'warn: a is kind fix and closes without Cause: and catchable: yes|no']);
   const ok = sync(setup({ item: fix.replace('Todo:', 'Cause: PR 3\ncatchable: yes\nTodo:') }), { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });
   assert.deepEqual(ok.lines, ['moved a: PR 7 merged 2026-11-05, 0 open Todo lines left']);
+});
+
+test('sync: concurrent comment while gh runs is preserved in done/ and never leaves a torn item', () => {
+  const s = setup({ item: '---\ncreated: 2026-11-01\nkind: feat\nstatus: review\nassignee: antigravity\n---\n# a\nIntent: ship\nTodo:\n## Notes\nhandoff\n' });
+  const bin = join(tmp(), 'bin');
+  mkdirSync(bin);
+  writeFileSync(join(bin, 'gh'), [
+    '#!/bin/sh',
+    'if [ "$1" = pr ]; then',
+    '  sleep 0.3',
+    '  printf "%s" "$GH_PR"',
+    'else',
+    '  printf "%s" "$GH_REPO"',
+    'fi',
+    '',
+  ].join('\n'));
+  chmodSync(join(bin, 'gh'), 0o755);
+  const env = envOf({ ...s, bin }, { GH_PR: MERGED });
+  const outs = tmp();
+  const sh = [
+    `(node --input-type=module -e "import {syncBacklog} from '${MOD}'; console.log(JSON.stringify(syncBacklog('p')))" >'${outs}/sync.out' 2>'${outs}/sync.err'; echo $? >'${outs}/sync.rc') &`,
+    `(sleep 0.08; node '${SCRIPT}' backlog comment a "late review note" --project p >'${outs}/c.out' 2>&1; echo $? >'${outs}/c.rc') &`,
+    'wait',
+  ].join(' ');
+  spawnSync('sh', ['-c', sh], { env, encoding: 'utf8' });
+  assert.equal(Number(readFileSync(join(outs, 'sync.rc'), 'utf8')), 0, readFileSync(join(outs, 'sync.err'), 'utf8'));
+  const doneTxt = readFileSync(join(bdir(s), 'done', DAY), 'utf8');
+  assert.match(doneTxt, /^status: done$/m);
+  assert.match(doneTxt, /^Done: PR 7 merged 2026-11-05, branch feat-s$/m);
+  assert.equal(existsSync(join(bdir(s), 'a.md')), false);
+  if (Number(readFileSync(join(outs, 'c.rc'), 'utf8')) === 0) {
+    assert.match(doneTxt, /antigravity: late review note/);
+  }
 });

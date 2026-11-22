@@ -1,6 +1,6 @@
 // Command registry: one owner of command names, help lines and order (USAGE order). Each entry loads its descriptor `{needsBank, stdin, run}` from bin/cmd/ by dynamic import, so importing this file loads no command and a hot command never pulls a cold module.
 export const COMMANDS = [
-  { name: 'context', help: ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context off|on [--subagent] [rules|works|index|skills ...]', 'context subagent --cli <claude|opencode|pi>', 'context status'], load: () => import('./cmd/context.mjs') },
+  { name: 'context', help: ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context off|on [--subagent] [rules|works|index|skills ...]', 'context subagent --cli <claude|opencode>', 'context status'], load: () => import('./cmd/context.mjs') },
   { name: 'log-stub', help: ['log-stub < hook.json'], load: () => import('./cmd/log-stub.mjs') },
   { name: 'log-sweep', help: ['log-sweep [--bg]'], load: () => import('./cmd/log-sweep.mjs') },
   { name: 'log-close', help: ['log-close <file>'], load: () => import('./cmd/log-close.mjs') },
@@ -10,14 +10,14 @@ export const COMMANDS = [
   {
     name: 'guard',
     help: [
-      'guard run <moment> --cli <claude|opencode|pi> < hook.json',
+      'guard run <moment> --cli <claude|opencode> < hook.json',
       'guard list',
       'guard show <id>',
     ],
     load: () => import('./cmd/guard.mjs'),
   },
   { name: 'check', help: ['check'], load: () => import('./cmd/check.mjs') },
-  { name: 'backlog', help: ['backlog list|add --kind <kind> [--parent <id>]|claim|release|rename|drop|done|sync [--bg] [--project p]'], load: () => import('./cmd/backlog.mjs') },
+  { name: 'backlog', help: ['backlog list|show <id>|add --kind <kind> [--parent <id>] [--intent <s>]|status <id> <status>|assign <id> <agent>|comment <id> "<text>"|todo <id> (--add "<text>" | --done <n> | --replace <n> "<text>")|claim [--branch <b> --checkout <dir>]|release|drop|done|sync [--bg] [--project p]'], load: () => import('./cmd/backlog.mjs') },
   { name: 'recent', help: ['recent [--days N | --file <path>]'], load: () => import('./cmd/recent.mjs') },
   {
     name: 'curate',

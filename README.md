@@ -20,12 +20,12 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
 | `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path; ≤40 lines) | SessionStart hook | `context` hook |
 | `skills-sync` | links global bank skills into the harness skills dir and project skills into each checkout; heals moved links | SessionStart hook; reloads project skills | `context` hook (output discarded) |
-| backlog & claims | `work/<project>/backlog/<id>.md`, atomic link (`.claim`) per branch; `backlog list\|add\|claim\|release\|drop\|done\|rename\|sync` | yes | yes |
+| backlog & claims | `work/<project>/backlog/<id>.md`, explicit status lanes, atomic link (`.claim`) per branch; `backlog list\|show\|add\|status\|assign\|comment\|todo\|claim\|release\|drop\|done\|sync` | yes | yes |
 | `context off\|on\|status` | switch SessionStart output blocks on or off (`--subagent`: the rules and skills a subagent gets); `bank ui` shows live switches | CLI | CLI |
 | `recent` | read-only session timeline across projects; `--days N` defaults to 2, `--file` finds sessions associated with a file | CLI | CLI |
 | **During session** | | | |
 | `context-check` | warns at 185k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
-| `guard` | declared guards (`guards/<scope>/<id>/GUARD.md`) run by one dispatcher per hook event in Claude Code, opencode and pi; `guard list\|show` manage them; `guard run <moment> --cli <cli>` is the hook entry | PreToolUse, PostToolUse, UserPromptSubmit, PreCompact, SubagentStart | each CLI adapter |
+| `guard` | declared guards (`guards/<scope>/<id>/GUARD.md`) run by one dispatcher per hook event in Claude Code and opencode; `guard list\|show` manage them; `guard run <moment> --cli <cli>` is the hook entry | PreToolUse, PostToolUse, UserPromptSubmit, PreCompact, SubagentStart | each CLI adapter |
 | **Session end: capture** | | | |
 | `log-sweep` | stubs sessions that never ended; `--bg` at session start | SessionStart hook | spawned at setup |
 | `log-stub` | session ended without a log → pointer stub with last assistant text and user turns | SessionEnd, PreCompact | turn end, compaction |
@@ -46,10 +46,9 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
-| `/pr`, `/define-concept`, `/changelog` | PR body template, concept definition and taxonomy, changelog update | skill | same skill dir |
+| `/define-concept`, `/changelog` | concept definition and taxonomy, changelog update | skill | same skill dir |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
 | `/audit-knowledge` | audits knowledge notes (write side) and their retrieval (read side) over two adjacent windows; scripts in `scripts/` | skill | same skill dir |
-| pi extension | `adapters/pi/bank.ts`: context injection, git-guard, context-check, log-stub, bank skills; linked by `bank setup` at `~/.pi/agent/extensions/` (ADR 0038) | - | - (pi only) |
 | Shared agents | `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, and `implementer` makes changes | plugin `luna-bank:<name>` | symlinks in `agents/` |
 | eval | 33 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 

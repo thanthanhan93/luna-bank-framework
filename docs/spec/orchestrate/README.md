@@ -167,7 +167,7 @@ Serves: High quality, Consistency, Lower cost at kept quality.
   Calls in a task run in dependency order; no brief states as done what a later call creates (`SKILL.md:127`).
   Orchestrate stays verifier-only: the brief states what test to add, the implementer decides the red-green flow (`SKILL.md:133`).
   The implementer edits only listed files, writes the test red first, commits its own files, never stashes, runs a runnable path once on real inputs, and reports in at most 15 lines (`agents/implementer.md:13-34`).
-  On Claude Code only, the Agent `isolation` parameter is removed for implementer, reviewer, researcher, thinker and Explore spawns and for briefs naming `.worktrees/` (`bin/feature/agent-isolation.mjs:9-20`, wired at `hooks/hooks.json:169`); opencode and pi have no such hook.
+  On Claude Code only, the Agent `isolation` parameter is removed for implementer, reviewer, researcher, thinker and Explore spawns and for briefs naming `.worktrees/` (`bin/feature/agent-isolation.mjs:9-20`, wired at `hooks/hooks.json:169`); opencode has no such hook.
   With the user naming Orca, `orca-dispatch` replaces implement, fix, plan and proposal spawns (`agent-skills/orchestration/orca-dispatch/SKILL.md:6-9`).
 - **Stalled subagent**: the per-role tool cap (`tool-cap-block`) is the only stop; no wait limit is stated, by the owner's decision of 2026-11-15 (the cap bounds the number of tool calls; a single hung call is not bounded).
 - **Check owner**: prompt; code for isolation (Claude Code only).
@@ -299,7 +299,7 @@ Reads from and writes to bank-memory:
 
 Reads from and writes to the repo:
 - Proposals in `docs/proposals/` (`SKILL.md:90`); branches and worktrees under `.worktrees/`; PRs through `gh`.
-- Hooks: `git-guard` as PreToolUse in all three CLIs (`hooks/hooks.json:160`, `adapters/opencode/bank.js:147`, `adapters/pi/bank.ts:295`); `agent-isolation` as PreToolUse on Claude Code only (`hooks/hooks.json:169`).
+- Hooks: `git-guard` as PreToolUse in both CLIs (`hooks/hooks.json:160`, `adapters/opencode/bank.js:147`); `agent-isolation` as PreToolUse on Claude Code only (`hooks/hooks.json:169`).
 
 Calls:
 - Skills: `pick-model`, `implementer-brief`, `delegate-to-subagent`, `writing-plans`, `pr`, `orca-dispatch` (in `agent-skills/orchestration/`), `code-review` (outside this repo), `tdd` (by the implementer).

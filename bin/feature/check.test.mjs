@@ -317,7 +317,7 @@ test('protocol: glossary.md headings follow original layering without tables', (
     { heading: '### Work: `work/<project>/`', prefix: '### Work: ', level: '####', terms: ['Log', 'Fact', 'Stub', 'Backlog item', 'Item link', 'Item status', 'Work doc'] },
     { heading: '### Skills: `skills/<scope>/`', prefix: '### Skills: ', level: '####', terms: ['Learned skill'] },
     { heading: '## Shared fields', level: '###', terms: ['Slug', '`summary:`', '`source:` on a rule'] },
-    { heading: '## Writers', level: '###', terms: ['/overview'] },
+    { heading: '## Writers', level: '###', terms: ['Overview rewrite'] },
   ];
 
   let prevIdx = -1;

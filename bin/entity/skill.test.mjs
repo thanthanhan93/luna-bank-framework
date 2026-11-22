@@ -295,14 +295,13 @@ test('real agent-skills: top level holds only group folders, leaf names are uniq
   }
   const names = frameworkSkills().map(([n]) => n);
   assert.deepEqual(names.filter((n, i) => names.indexOf(n) !== i), []);
-  assert.ok(names.includes('pr') && names.includes('coordinator') && names.includes('curate'));
-  for (const archived of ['orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
+  assert.ok(names.includes('curate'));
+  for (const archived of ['pr', 'coordinator', 'orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
     assert.ok(!names.includes(archived), `archived skill must not be discovered: ${archived}`);
   }
   const listed = skillLines({ frameworkDir: FRAMEWORK_SKILLS_DIR, skillsHome: tmp(), systemDir: tmp() }, tmp(), 'p');
-  assert.ok(listed.some(l => l.startsWith('pr | framework |')));
-  assert.ok(listed.some(l => l.startsWith('coordinator | framework |')));
-  for (const archived of ['orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
+  assert.ok(listed.some(l => l.startsWith('curate | framework |')));
+  for (const archived of ['pr', 'coordinator', 'orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
     assert.ok(!listed.some(l => l.startsWith(`${archived} |`)), `archived skill must not appear in skillLines: ${archived}`);
   }
 });

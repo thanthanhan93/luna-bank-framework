@@ -213,13 +213,6 @@ function opencodeStep({ skills, agents }) {
   link(join(oc, 'commands', 'shot.md'), join(skills.get('shot'), 'SKILL.md'));
 }
 
-// user level only: gated on ~/.pi, ADR 0038
-function piStep() {
-  if (!existsSync(join(HOME, '.pi'))) return;
-  section('Pi');
-  link(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), join(ROOT, 'adapters', 'pi', 'bank.ts'));
-}
-
 // graphify extract on new worktree and after merge (shared hooks dir of the framework checkout)
 function gitHooksStep() {
   const gp = cfg('paths.git_hooks_dir') || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
@@ -266,7 +259,6 @@ export async function setup() {
   pluginStep();
   pstackStep();
   opencodeStep(claude);
-  piStep();
   gitHooksStep();
   const depFailed = await dependencyStep();
   if (existsSync(BANK)) console.log();

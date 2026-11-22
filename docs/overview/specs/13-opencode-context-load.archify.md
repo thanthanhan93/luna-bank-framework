@@ -8,12 +8,12 @@ Main session nhận đủ sáu phần của bank **một lần mỗi phiên**. C
 
 @answer scope="opencode · chỉ context từ bank (rules, skills, knowledge, work) · bỏ qua AGENTS.md và mặc định của harness"
 @meta locale=en
-@source bank-js title="adapters/opencode/bank.js" path=adapters/opencode/bank.js lines=76:117
+@source bank-js title="adapters/opencode/bank.js" path=adapters/opencode/bank.js lines=128:166
 @source context-mjs title="bin/feature/context.mjs: subagent policy" path=bin/feature/context.mjs lines=204:221
 @source switch-mjs title="bin/entity/context-switch.mjs" path=bin/entity/context-switch.mjs lines=8:8
-@source skills-sync title="bin/feature/skills-sync.mjs" path=bin/feature/skills-sync.mjs lines=71:79
-@source adapters-md title="docs/spec/memory/adapters.md" path=docs/spec/memory/adapters.md lines=84:84
-@source bank-js-turn title="adapters/opencode/bank.js: context-check cuối lượt" path=adapters/opencode/bank.js lines=228:238
+@source skills-sync title="bin/feature/skills-sync.mjs" path=bin/feature/skills-sync.mjs lines=72:78
+@source adapters-md title="docs/spec/memory/adapters.md" path=docs/spec/memory/adapters.md lines=82:82
+@source bank-js-turn title="adapters/opencode/bank.js: context-check cuối lượt" path=adapters/opencode/bank.js lines=262:280
 
 ## Phần nào của bank vào main, phần nào vào child? {#matrix}
 

@@ -510,7 +510,7 @@ test('log-stub: a session with no known branch (dead cwd, HEAD) gets no item lin
   assert.match(t, /^branch: \?$/m); assert.doesNotMatch(t, /^item:/m);
 });
 
-test('log-stub: sweep and pi sweep events close like SessionEnd; PreCompact does not', () => {
+test('log-stub: sweep closes like SessionEnd; PreCompact does not', () => {
   const bank = tmp(), repo = mkrepo('p27'), dir = join(bank, 'work/p27/log'), elsewhere = tmp(), tr = join(tmp(), 't.jsonl');
   mkdirSync(dir, { recursive: true });
   const logf = join(dir, '2026-01-01-0000-real.md'); writeFileSync(logf, 'x\n');
@@ -527,10 +527,6 @@ test('log-stub: sweep and pi sweep events close like SessionEnd; PreCompact does
   assert.match(stubText(), /^closed: 2026-01-01T00:10:00.000Z$/m);
   assert.match(stubText(), /signals:\n- tool errors: 1/);
   assert.match(readFileSync(logf, 'utf8'), /closed: 2026-01-01T00:10:00.000Z/);
-  rmSync(join(dir, readdirSync(dir).find(f => /-stub-/.test(f))));
-  writeFileSync(logf, 'x\n');
-  go('pi sweep'); // not a pi session: no source applies, nothing written
-  assert.equal(readdirSync(dir).filter(f => /-stub-/.test(f)).length, 0);
 });
 
 test('logStub returns true when it wrote a stub, false for every skip', () => {
@@ -570,5 +566,30 @@ test('log-stub: bank items used - Read, learned Skill and bank search give one l
     '- skills/global/found-skill: search',
     '- rules/global/r1: injected',
     '- rules/bi1/r2: injected',
+  ]);
+});
+
+test('log-stub: bank writes records mutating backlog verbs (status, assign, comment, todo, add) and ignores read verbs', () => {
+  const bank = tmp(), repo = mkrepo('blw'), dir = join(bank, 'work/blw/log'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(
+    uMsg('run backlog commands'),
+    tUse('Bash', { command: [
+      'bank backlog list --project blw',
+      'bank backlog show item-1',
+      'bank backlog add "Ship lanes" --kind feat',
+      'node "/tmp/bin/bank.mjs" backlog status item-1 running --dispatch ctx_abc',
+      'bank backlog assign item-1 antigravity --reason "unit 3"',
+      'bank backlog comment item-1 "finished edits"',
+      'bank.mjs backlog todo item-1 --done 1',
+    ].join('; ') }, 'b1'),
+  ));
+  stubIn(bank, repo, { session_id: 'blw12345-6789', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  const text = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
+  assert.deepEqual(stubSection(text, 'bank writes'), [
+    '- backlog add Ship lanes',
+    '- backlog status item-1',
+    '- backlog assign item-1',
+    '- backlog comment item-1',
+    '- backlog todo item-1',
   ]);
 });

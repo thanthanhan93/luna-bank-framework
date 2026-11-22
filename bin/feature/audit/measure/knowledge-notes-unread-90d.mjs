@@ -2,19 +2,33 @@
 import { invalidDate } from '../../../entity/note.mjs';
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { DAY_MS } from '../../../infra/config.mjs';
+import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
 
 const NOW = Date.parse('2026-11-16T00:00:00Z');
+const OVERLAP_POST_REMOVAL = Date.parse('2026-11-23T00:00:00Z'); // 2026-W48: 13-week window (2026-W35..2026-W47) still overlaps <= 2026-W47
+const OVERLAP_CUTOFF_EDGE = Date.parse('2027-02-15T00:00:00Z'); // 2027-W07: 13-week window starts 2026-W47 (inclusive cutoff)
+const CLEARED = Date.parse('2027-02-22T00:00:00Z'); // 2027-W08: 13-week window starts 2026-W48 > 2026-W47
+const TREE = {
+  'bank-tree': {
+    notes: [
+      { rel: 'knowledge/alpha/a.md', fm: {} },
+      { rel: 'knowledge/alpha/b.md', fm: {} },
+      { rel: 'knowledge/alpha/dead.md', fm: { invalid_at: '2026-10-01' } },
+    ],
+  },
+};
 
 export function compute(rows, { now, forever }) {
   const notes = (forever?.['bank-tree']?.notes ?? []).filter(n => !invalidDate(n.fm));
   const bankUse = rows['bank-use'] ?? [];
   const weeks = new Set(Array.from({ length: 13 }, (_, i) => isoWeek(new Date(now - (i + 1) * 7 * DAY_MS))));
   const minWeek = [...weeks].sort()[0];
+  const pi = hasPreRemovalPiWeek(minWeek) ? ['pi'] : [];
   return ['claude-code', 'opencode'].map(pf => {
     const mine = bankUse.filter(r => r.platform === pf);
-    if (!mine.length) return { suffix: pf, value: null, n: 0, missing: ['pi', 'source'] };
+    if (!mine.length) return { suffix: pf, value: null, n: 0, missing: [...pi, 'source'] };
     const oldest = mine.map(r => r.week).sort()[0];
-    const missing = ['pi', ...(oldest > minWeek ? ['history-90d'] : [])];
+    const missing = [...pi, ...(oldest > minWeek ? ['history-90d'] : [])];
     const read = new Set(mine.filter(r => weeks.has(r.week)).flatMap(r => r.reads ?? []));
     return { suffix: pf, value: notes.filter(n => !read.has(n.rel)).length, n: notes.length, missing };
   });
@@ -37,18 +51,44 @@ export default {
       ],
     },
     now: NOW,
-    forever: {
-      'bank-tree': {
-        notes: [
-          { rel: 'knowledge/alpha/a.md', fm: {} },
-          { rel: 'knowledge/alpha/b.md', fm: {} },
-          { rel: 'knowledge/alpha/dead.md', fm: { invalid_at: '2026-10-01' } },
-        ],
-      },
-    },
+    forever: TREE,
     expected: [
       { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: ['pi'] },
       { id: 'knowledge-notes-unread-90d.opencode', period: 'all', value: 2, n: 2, unit: 'notes', missing: ['pi', 'history-90d'] },
+    ],
+  }, {
+    rows: { 'bank-use': [{ platform: 'claude-code', session: 's1', week: '2026-W47', reads: ['knowledge/alpha/a.md'] }] },
+    now: OVERLAP_POST_REMOVAL,
+    forever: TREE,
+    expected: [
+      { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: ['pi', 'history-90d'] },
+      { id: 'knowledge-notes-unread-90d.opencode', period: 'all', value: null, n: 0, unit: 'notes', missing: ['pi', 'source'] },
+    ],
+  }, {
+    rows: {
+      'bank-use': [
+        { platform: 'claude-code', session: 's1', week: '2026-W47', reads: [] },
+        { platform: 'claude-code', session: 's2', week: '2027-W06', reads: ['knowledge/alpha/a.md'] },
+      ],
+    },
+    now: OVERLAP_CUTOFF_EDGE,
+    forever: TREE,
+    expected: [
+      { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: ['pi'] },
+      { id: 'knowledge-notes-unread-90d.opencode', period: 'all', value: null, n: 0, unit: 'notes', missing: ['pi', 'source'] },
+    ],
+  }, {
+    rows: {
+      'bank-use': [
+        { platform: 'claude-code', session: 's1', week: '2026-W48', reads: [] },
+        { platform: 'claude-code', session: 's2', week: '2027-W07', reads: ['knowledge/alpha/a.md'] },
+      ],
+    },
+    now: CLEARED,
+    forever: TREE,
+    expected: [
+      { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 1, n: 2, unit: 'notes', missing: [] },
+      { id: 'knowledge-notes-unread-90d.opencode', period: 'all', value: null, n: 0, unit: 'notes', missing: ['source'] },
     ],
   }],
 };

@@ -9,7 +9,7 @@ import { COLLECTORS } from './collectors.mjs';
 import { MEASURES } from './measures.mjs';
 import { runMeasure } from './measure-run.mjs';
 import { cut, weekMonth } from './windows.mjs';
-import { latestPer } from './measure-kit.mjs';
+import { latestPer, hasPreRemovalPiWeek, perPlatform, perPlatformSessions, guardFiresPerSession, perLogMonth } from './measure-kit.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '..', '..', '..');
@@ -97,4 +97,33 @@ test('windows: month takes the Thursday of the ISO week; days and last cut as de
 test('latestPer keeps the newest row of each entity', () => {
   const rs = [{ run: 'a', state: 'ready', at: '1' }, { run: 'a', state: 'reviewed', at: '2' }, { run: 'b', state: 'failed', at: '1' }];
   assert.deepEqual(latestPer(rs, 'run').map(r => r.state), ['reviewed', 'failed']);
+});
+
+test('pi removal cutoff: inclusive 2026-W47 / 2026-11 boundary and week/month shape validation', () => {
+  assert.equal(hasPreRemovalPiWeek('2026-W47'), true);
+  assert.equal(hasPreRemovalPiWeek('2026-W48'), false);
+  for (const bad of ['', '2026-11', '2026', '2026-W00', '2026-W54', '2026-W5', '2026-W47-1', 'all', 'days-0-0', null, undefined, 2026]) {
+    assert.equal(hasPreRemovalPiWeek(bad), false, `rejects invalid week ${JSON.stringify(bad)}`);
+  }
+
+  const sessRows = [{ platform: 'claude-code', session: 's1', cost: 1, week: '2026-W47' }];
+  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-W47').map(r => r.missing), [['pi'], ['pi', 'opencode-db']]);
+  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-W48').map(r => r.missing), [[], ['opencode-db']]);
+  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-11').map(r => r.missing), [[], ['opencode-db']], 'non-week period is never treated as pre-removal week');
+
+  const platRows = [{ platform: 'claude-code', week: '2026-W47' }];
+  assert.deepEqual(perPlatform(platRows, rs => rs.length, 'n', { period: '2026-W47' }).map(r => r.missing), [['pi'], ['pi', 'source']]);
+  assert.deepEqual(perPlatform(platRows, rs => rs.length, 'n', { period: '2026-W48' }).map(r => r.missing), [[], ['source']]);
+  assert.deepEqual(perPlatform(platRows, rs => rs.length, 'n', { period: '' }).map(r => r.missing), [[], ['source']]);
+
+  const gRows = { guard: [{ v: 2, platform: 'claude-code', guard: 'gd', effects: { block: 1 } }], 'guard-sessions': [{ platform: 'claude-code', sessions: 2, week: '2026-W47' }, { platform: 'opencode', sessions: 1, week: '2026-W47' }] };
+  assert.deepEqual(guardFiresPerSession(gRows, 'block', '2026-W47').map(r => r.missing), [['eval-rule', 'pi-split'], ['eval-rule']]);
+  assert.deepEqual(guardFiresPerSession(gRows, 'block', '2026-W48').map(r => r.missing), [['eval-rule'], ['eval-rule']]);
+  assert.deepEqual(guardFiresPerSession(gRows, 'block', '2026-11').map(r => r.missing), [['eval-rule'], ['eval-rule']]);
+
+  const tree = { logs: [{ name: 'a.md', date: '2026-11-30', platform: 'claude-code', text: 'x' }, { name: 'b.md', date: '2026-12-01', platform: 'claude-code', text: 'x' }, { name: 'c.md', date: 'bad-date', platform: 'claude-code', text: 'x' }], stubs: [] };
+  const bySuffix = Object.fromEntries(perLogMonth(tree, () => 1, 'count', ['harm']).map(r => [r.suffix, r.missing]));
+  assert.deepEqual(bySuffix['2026-11'], ['harm', 'pi']);
+  assert.deepEqual(bySuffix['2026-12'], ['harm']);
+  assert.deepEqual(bySuffix['bad-dat'], ['harm']);
 });

@@ -50,15 +50,10 @@ How each CLI wires a cell: [adapters](adapters.md).
 Where a block reason lands is a CLI limit, not a parity gap.
 
 - The prompt-submit block reason reaches the user on Claude Code and is lost on opencode (`UnexpectedStatus: 500`, `docs/research/cli-effect-parity/matrix.md:38`).
-  On pi it is shown to the user only when a UI exists, and the adapter never sends it to the model (`adapters/pi/bank.ts:102,251`; `docs/research/cli-effect-parity/matrix.md:38`; `protocol/guard.md:53` says `works` for pi and disagrees).
 - A pre-compact block reason never reaches the model (`matrix.md:35`).
 - opencode pre-compact block is not routed: a throw kills the run (`matrix.md:35`).
-- pi pre-compact block on `overflow` is not routed (`adapters/pi/bank.ts:232`).
-- pi subagent-start inject is not routed: pi gives a child session no marker (probed 2026-11-07).
-- pi sends no `agent_id`, so a guard that reads it never fires on pi (`protocol/guard.md` "CLI limits").
-- after-tool inject skips failed calls on pi and opencode; opencode recognises failure on the shell tool only ([adapters](adapters.md)).
+- after-tool inject skips failed calls on opencode; opencode recognises failure on the shell tool only ([adapters](adapters.md)).
 - Claude Code auto-compact block is unverified; the smoke covers manual `/compact` only (`matrix.md:70-71`).
-- pi without a UI (`-p`) shows no failure notice; the signal still records the error (`adapters/pi/bank.ts:102`).
 - opencode shows no guard failure notice to the user, and nothing reaches the model: opencode has no user-only channel (the plugin API has no toast, plugin stderr reaches neither `opencode run` output nor the TUI, and a synthetic session message is read by the model; probed 2026-11-14 on 2.2.6).
   The owner chose audit only (2026-11-15, PR #460): the adapter writes `systemMessage` to its stderr as one `bank: guard:` line, and the failure is recorded in the guard signals (`adapters/opencode/bank.js:61-62`).
 - Unverified: a Claude Code subagent's hook input carries its own `session_id`; `!` commands fire `PreToolUse`.
@@ -99,7 +94,7 @@ Citations are against `main` at the time of writing.
 
 ### 2. Dispatcher entry
 
-- **Run by**: an adapter, once per event of a routed moment, as `bank guard run <moment> --cli <claude|opencode|pi>` with the canonical event on stdin ([adapters](adapters.md)).
+- **Run by**: an adapter, once per event of a routed moment, as `bank guard run <moment> --cli <claude|opencode>` with the canonical event on stdin ([adapters](adapters.md)).
 - **Input**: argv, stdin JSON.
 - **Accepts**: a moment in `CELLS`, a CLI in `CLIS`, and a JSON object (`bin/cmd/guard.mjs:21-28`, `bin/feature/guard-dispatch.mjs:125-128`).
   `session_id` missing reads as `unknown` (`guard-dispatch.mjs:128`).
@@ -162,7 +157,7 @@ Only `spawn` and `throw` log through `dlog` (`guard-check.mjs:87,99`).
   A guard's first non-quiet error in a session adds `systemMessage` `guard <id>: <detail> (failed open; later errors are recorded only)` (`guard-dispatch.mjs:80`).
   The first dispatcher-level failure in a session (`timeout`, `crash`, `read-declarations`) adds `systemMessage` `guards failed open for this event: <failure> (later dispatcher errors are recorded only)` (`guard-dispatch.mjs:81`).
   "First" is a marker file `bank-guard-error-<sid>-<id>` (`-dispatcher` for dispatcher failures) in the OS temp dir; a notice is offered while its marker is absent and the marker is claimed only after the reply is written to stdout, so a reply never written keeps its notice (`guard-dispatch.mjs:81-85`, `bin/feature/guard-limits.mjs:11-14`, `bin/cmd/guard.mjs:28-29`).
-  The adapter delivers `systemMessage` to the user where the CLI has a user-only channel; on opencode and on pi without a UI it is not shown and the signal is the only record ("Recorded CLI limits").
+  The adapter delivers `systemMessage` to the user where the CLI has a user-only channel; on opencode it is not shown and the signal is the only record ("Recorded CLI limits").
   The reply is printed on stdout as one JSON line; exit is always 0 (`bin/cmd/guard.mjs:28-31`).
 - **Rejects and failures**:
 

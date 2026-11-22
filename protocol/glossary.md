@@ -82,7 +82,7 @@ A `Facts:` line in a log, with its source.
 
 #### Backlog item
 
-`work/<project>/backlog/<id>.md`. One topic of open work whose Intent states a finish line one can check true or false; Todo lists the actions toward it; it has a `kind` (`backlog.md`).
+`work/<project>/backlog/<id>.md`. One topic of open work; outside triage, its Intent states a finish line one can check true or false. Todo lists the actions toward it; it has a `kind` (`backlog.md`).
 
 #### Item link
 
@@ -90,14 +90,16 @@ A `Facts:` line in a log, with its source.
 
 #### Item status
 
-Derived from the link, PR and worktree. A landing PR is a PR whose head is the linked branch and whose base is the repo's default branch; the link has landed when a landing PR merged after the link time and no landing PR is open. The first match in this order:
-1. **done:** the item file is in `backlog/done/`.
-2. **in review:** a link exists and a landing PR is open.
-3. **in worktree:** a link exists and the recorded checkout has a worktree on the branch; carries the age of its last commit.
-4. **idle:** a link exists and none of the above; reason: closed PR, PR merged into a non-default base, a landing PR merged before the link time, checkout or worktree missing.
-5. **open:** no link.
+Explicit `status:` frontmatter lane (or `done` under `backlog/done/`):
+1. **triage:** a raw idea, not yet a task.
+2. **todo:** waits on another item or condition (`waits-on:`).
+3. **ready:** has `Intent:`, `assignee:`, and nothing to wait on; can run now.
+4. **running:** an agent's lane (may carry `dispatch:`); hands off.
+5. **review:** a reviewer checks the plan or PR.
+6. **blocked:** waits on the owner (plan approval, merge approval, or choice).
+7. **done:** finished; item file is in `backlog/done/`.
 
-Flags: `blocked` (first open Todo has `(blocked:`), `parked` (every open Todo has ` when `), `gh as of <age>` (this link's last `gh` read failed).
+Drift & flags: `[drift: ...]` flags disagreement between `status:` and the link, landing PR (head = linked branch, base = repo default branch; landed = merged after link time with no open landing PR) or worktree (`no worktree`, `worktree missing`, `checkout missing`, `closed PR`, `in worktree`, `open PR`, `not in done/`, `done`). Flag: `gh as of <age>` (last `gh` read failed).
 
 #### Work doc
 
@@ -146,6 +148,6 @@ A witness to the trigger: a recorded miss - `user <YYYY-MM-DD> "<quote>"`, `file
 
 ## Writers
 
-### /overview
+### Overview rewrite
 
-The user-invoked skill that rewrites an overview note and splits explaining facts out into separate notes. Only it rewrites the Purpose of an existing overview.
+A user-invoked rewrite of an overview note that splits explaining facts out into separate notes. Only a user-invoked rewrite changes the Purpose of an existing overview.

@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, existsSync, symlinkSync, rmSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, symlinkSync, rmSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
-import { tmp, mkput, mkbank, g, putGuard, putSignals, SCRIPT as BANK_CLI } from '../testkit.mjs';
+import vm from 'node:vm';
+import { runInNewContext } from 'node:vm';
+import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, SCRIPT as BANK_CLI } from '../testkit.mjs';
 
 const put = mkput(0);
 
@@ -35,8 +37,8 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
     assert.deepEqual(s.files.map(f => f.p).sort(), ['docs/q/z.json', 'knowledge/p/note-a.md', 'knowledge/p/note-list.md', 'rules/global/r.md', 'work/p/backlog/a-taken.md', 'work/p/backlog/b-blocked.md', 'work/p/backlog/c-plain.md', 'work/p/docs/x/2026-01-01-y-plan.md', 'work/p/docs/x/2026-01-01-y-report.html']); // symlink, dotfile, non-.md outside docs not listed
     const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
     const itOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`);
-    assert.equal(stOf('a-taken'), 'idle'); assert.equal(itOf('a-taken').reason, 'checkout missing'); // linked, checkout gone
-    assert.equal(stOf('b-blocked'), 'open'); assert.deepEqual(itOf('b-blocked').flags, ['blocked']); assert.equal(stOf('c-plain'), 'open');
+    assert.equal(stOf('a-taken'), 'idle'); assert.equal(itOf('a-taken').drift, 'checkout missing'); // linked, checkout gone
+    assert.equal(stOf('b-blocked'), 'open'); assert.deepEqual(itOf('b-blocked').flags, []); assert.equal(stOf('c-plain'), 'open');
     const a = s.files.find(f => f.p === 'knowledge/p/note-a.md');
     assert.equal(a.summary, 'note A'); assert.equal(s.files.find(f => f.p === 'knowledge/p/note-list.md').summary, 'x y');
     const refs = await (await call('/api/refs')).json(); // refs are the slow O(n²) scan: separate endpoint, merged client-side
@@ -112,18 +114,20 @@ test('serve: state flags curated/dead/done', async () => {
     assert.equal('dead' in byP['knowledge/p/active.md'], false);
     assert.equal('dead' in byP['work/p/log/archive/a.md'], false);
 
+    assert.equal(byP['work/p/backlog/done/z-2026-10-01.md'].status, 'done');
     assert.equal(byP['work/p/backlog/done/z-2026-10-01.md'].state, 'done');
     assert.equal(byP['work/p/backlog/open.md'].state, 'open');
   } finally { srv.kill(); }
 });
 
-test('serve: skills layer is listed and deletable/restorable; backlog items carry derived state and flags', async () => {
+test('serve: skills layer is listed and deletable/restorable; backlog items carry explicit status, assignee, waitsOn, drift and no Todo-text flags', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash'), sk = 'skills/global/my-skill/SKILL.md';
   put(bank, sk, '---\nname: my-skill\ndescription: d\n---\nbody\n');
-  put(bank, 'work/p/backlog/park.md', '# park\n- [ ] do when x happens\n');
-  put(bank, 'work/p/backlog/park-taken.md', '# pt\n- [ ] do when x\n'); put(bank, 'work/p/backlog/park-taken.claim', 'sess1\ncheckout: /nonexistent/bogus\nlinked: 2026-11-01T00:00:00.000Z\n');
-  put(bank, 'work/p/backlog/park-blocked.md', '# pb\n- [ ] do when x (blocked: y)\n');
-  put(bank, 'work/p/backlog/plain.md', '# plain\n- [ ] do\n- [ ] more when x\n');
+  put(bank, 'work/p/backlog/todo-item.md', '---\nkind: feat\nstatus: todo\nwaits-on: blocker\n---\n# todo\n- [ ] do when x happens\n');
+  put(bank, 'work/p/backlog/run-drift.md', '---\nkind: feat\nstatus: running\nassignee: antigravity\n---\n# rd\n- [ ] do\n');
+  put(bank, 'work/p/backlog/run-drift.claim', 'sess1\ncheckout: /nonexistent/bogus\nlinked: 2026-11-01T00:00:00.000Z\n');
+  put(bank, 'work/p/backlog/blk-item.md', '---\nkind: fix\nstatus: blocked\nassignee: dispatcher\n---\n# pb\n- [ ] do\n');
+  put(bank, 'work/p/backlog/plain.md', '---\nstatus: ready\nassignee: claude\n---\n# plain\n- [ ] do (blocked: y)\n- [ ] more when x\n');
   const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
   try {
     const [line] = await once(srv.stdout, 'data');
@@ -135,11 +139,11 @@ test('serve: skills layer is listed and deletable/restorable; backlog items carr
     assert.ok(s.files.some(f => f.p === sk));
     const skf = s.files.find(f => f.p === sk);
     assert.equal(skf.dir, 'skills/global'); assert.equal(skf.summary, 'd');
-    const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
-    const flagsOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).flags;
-    assert.equal(stOf('park'), 'open'); assert.deepEqual(flagsOf('park'), ['parked: when x happens']);
-    assert.equal(stOf('park-taken'), 'idle'); assert.equal(stOf('park-blocked'), 'open'); assert.deepEqual(flagsOf('park-blocked'), ['blocked', 'parked: when x (blocked: y)']);
-    assert.equal(stOf('plain'), 'open'); assert.deepEqual(flagsOf('plain'), []);
+    const byId = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`);
+    assert.equal(byId('todo-item').status, 'todo'); assert.equal(byId('todo-item').waitsOn, 'blocker'); assert.equal(byId('todo-item').drift, ''); assert.deepEqual(byId('todo-item').flags, []);
+    assert.equal(byId('run-drift').status, 'running'); assert.equal(byId('run-drift').assignee, 'antigravity'); assert.equal(byId('run-drift').drift, 'checkout missing');
+    assert.equal(byId('blk-item').status, 'blocked'); assert.equal(byId('blk-item').assignee, 'dispatcher'); assert.equal(byId('blk-item').drift, '');
+    assert.equal(byId('plain').status, 'ready'); assert.equal(byId('plain').assignee, 'claude'); assert.deepEqual(byId('plain').flags, []); assert.equal(byId('plain').waitsOn, '');
 
     assert.equal((await call(`/api/file?p=${sk}`)).status, 200);
     assert.equal((await call(`/api/file?p=${sk}`, 'DELETE')).status, 204);
@@ -447,6 +451,134 @@ test('serve.html: backlog row without kind falls back to the generic chip; kind 
   assert.match(html, /\.chip-t-backlog \{/);
 });
 
+test('serve.html: stateChips, isOpenWork, blockedCount and CSS use explicit status lanes and drift', () => {
+  const html = serveHtml();
+  for (const cls of ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'drift', 'assignee', 'waits-on', 'done']) {
+    assert.match(html, new RegExp(`\\.chip-${cls}\\b`), `missing .chip-${cls}`);
+  }
+  assert.match(html, /chip\('drift: ' \+ f\.drift, 'chip-drift'\)/);
+  assert.match(html, /chip\('@' \+ f\.assignee, 'chip-assignee'\)/);
+  assert.match(html, /chip\('waits-on: ' \+ f\.waitsOn, 'chip-waits-on'\)/);
+  assert.match(html, /const isOpenWork = f => \['running', 'review', 'blocked', 'ready'\]\.includes\(f\.status\)/);
+  assert.match(html, /openWork\.filter\(f => f\.status === 'blocked'\)\.length/);
+  assert.doesNotMatch(html, /\(f\.flags \|\| \[\]\)\.includes\('blocked'\)/);
+});
+
+test('serve: /api/state reports closed PR drift on review with worktree, no drift on running review-fix loop, and worktree missing drift', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash'), repo = mkrepo('srvd', 'main'), cd = realpathSync(join(repo, '.git'));
+  g(repo, 'worktree', 'add', '-q', join(tmp(), 'wt-rev'), '-b', 'feat-rev');
+  g(repo, 'worktree', 'add', '-q', join(tmp(), 'wt-fix'), '-b', 'feat-fix');
+  put(bank, 'work/srvd/backlog/rev-closed.md', '---\nkind: fix\nstatus: review\nassignee: claude\n---\n# Rev Closed\n');
+  put(bank, 'work/srvd/backlog/rev-closed.claim', `feat-rev\ncheckout: ${cd}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+  put(bank, 'work/srvd/backlog/run-fix.md', '---\nkind: feat\nstatus: running\nassignee: antigravity\n---\n# Run Fix\n');
+  put(bank, 'work/srvd/backlog/run-fix.claim', `feat-fix\ncheckout: ${cd}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+  put(bank, 'work/srvd/backlog/run-nowt.md', '---\nkind: feat\nstatus: running\nassignee: opencode\n---\n# Run Nowt\n');
+  put(bank, 'work/srvd/backlog/run-nowt.claim', `feat-nowt\ncheckout: ${cd}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+  put(bank, '.cache/backlog-sync.json', JSON.stringify({
+    'srvd/rev-closed': { pr: 12, prState: 'CLOSED', base: 'main', at: '2026-11-21T00:00:00.000Z', ghOk: true },
+    'srvd/run-fix': { pr: 15, prState: 'OPEN', base: 'main', at: '2026-11-21T00:00:00.000Z', ghOk: true },
+    'srvd/run-nowt': { pr: 16, prState: 'OPEN', base: 'main', at: '2026-11-21T00:00:00.000Z', ghOk: true },
+  }));
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1];
+    const s = await (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { 'x-bank': '1' } })).json();
+    const byId = n => s.files.find(f => f.p === `work/srvd/backlog/${n}.md`);
+    assert.equal(byId('rev-closed').drift, 'closed PR');
+    assert.equal(byId('rev-closed').pr, 12);
+    assert.equal(byId('run-fix').drift, '');
+    assert.equal(byId('run-fix').pr, 15);
+    assert.equal(byId('run-nowt').drift, 'worktree missing');
+    assert.equal(byId('run-nowt').pr, 16);
+  } finally { srv.kill(); }
+});
+
+test('serve.html: dashboard Open work displays drift chips alongside status chips', () => {
+  const html = serveHtml();
+  const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
+  const makeNode = (tag, id = '') => {
+    const node = {
+      tagName: tag.toUpperCase(),
+      id,
+      className: '',
+      textContent: '',
+      value: '',
+      checked: false,
+      style: {},
+      children: [],
+      attrs: {},
+      get firstChild() { return node.children[0] || null; },
+      classList: { toggle() {}, add() {}, remove() {} },
+      setAttribute(k, v) { node.attrs[k] = String(v); },
+      getAttribute(k) { return node.attrs[k] ?? null; },
+      append(...xs) { for (const x of xs) if (x != null) node.children.push(typeof x === 'string' ? { tagName: '#text', textContent: x, children: [] } : x); },
+      replaceChildren(...xs) { node.children = []; node.append(...xs); },
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+      dispatchEvent() {},
+    };
+    return node;
+  };
+  const ids = new Map();
+  for (const id of ['q', 'k', 'pj', 's', 'hd', 'uc', 'bpath', 'cnt', 'dirty', 'ahead', 'warn', 't', 'r', 'kinds', 'guardsBtn', 'refreshBtn']) {
+    ids.set(id, makeNode('div', id));
+  }
+  const ctx = vm.createContext({
+    document: { getElementById: id => ids.get(id) || makeNode('div', id), createElement: tag => makeNode(tag) },
+    window: {},
+    location: { hash: '' },
+    localStorage: { getItem: () => null, setItem() {} },
+    fetch: async () => ({ ok: false, json: async () => ({ files: [], trash: [], kinds: [] }) }),
+    Event: class Event { constructor(t) { this.type = t; } },
+    encodeURIComponent,
+    Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
+  });
+  vm.runInContext(script, ctx);
+  vm.runInContext(`S = ${JSON.stringify({
+    bank: '/bank',
+    curate: '',
+    files: [
+      { p: 'work/p/backlog/rev-closed.md', status: 'review', assignee: 'claude', drift: 'closed PR', pr: 12, created: '2026-11-21', mtime: '2026-11-21' },
+      { p: 'work/p/backlog/run-nowt.md', status: 'running', assignee: 'opencode', drift: 'worktree missing', pr: 16, created: '2026-11-20', mtime: '2026-11-20' },
+      { p: 'work/p/backlog/todo-wt.md', status: 'todo', waitsOn: 'other', drift: 'in worktree', created: '2026-11-19', mtime: '2026-11-19' },
+      { p: 'work/p/backlog/run-fix.md', status: 'running', assignee: 'antigravity', drift: '', pr: 15, created: '2026-11-18', mtime: '2026-11-18' },
+    ],
+  })}; dash();`, ctx);
+  const walk = (n, pred, out = []) => {
+    if (pred(n)) out.push(n);
+    for (const c of n.children || []) walk(c, pred, out);
+    return out;
+  };
+  const items = walk(ids.get('r'), n => typeof n.className === 'string' && n.className.split(' ').includes('dash-item'));
+  const itemByPath = p => items.find(i => i.attrs['aria-label'] === p);
+  const chipsOf = p => walk(itemByPath(p), n => typeof n.className === 'string' && n.className.split(' ').includes('chip')).map(c => [c.className, c.textContent]);
+
+  assert.deepEqual(chipsOf('work/p/backlog/rev-closed.md'), [
+    ['chip ', 'p'],
+    ['chip chip-review', 'review PR 12'],
+    ['chip chip-assignee', '@claude'],
+    ['chip chip-drift', 'drift: closed PR'],
+  ]);
+  assert.deepEqual(chipsOf('work/p/backlog/run-nowt.md'), [
+    ['chip ', 'p'],
+    ['chip chip-running', 'running PR 16'],
+    ['chip chip-assignee', '@opencode'],
+    ['chip chip-drift', 'drift: worktree missing'],
+  ]);
+  assert.deepEqual(chipsOf('work/p/backlog/todo-wt.md'), [
+    ['chip ', 'p'],
+    ['chip chip-todo', 'todo'],
+    ['chip chip-waits-on', 'waits-on: other'],
+    ['chip chip-drift', 'drift: in worktree'],
+  ]);
+  assert.deepEqual(chipsOf('work/p/backlog/run-fix.md'), [
+    ['chip ', 'p'],
+    ['chip chip-running', 'running PR 15'],
+    ['chip chip-assignee', '@antigravity'],
+  ]);
+});
+
 test('serve: GET /api/guards lists guards with counts, fm and body; read-only', async () => {
   const bank = tmp();
   putGuard(bank, 'global', 'g-one', { fm: { effect: 'block', behaviour: 'stop it' }, body: 'BODY ONE' });
@@ -576,4 +708,252 @@ test('serve: delete refuses a log or stub in work/<p>/log/, allows other files a
     for (const p of [lg, stub]) { assert.equal((await del(p)).status, 403, p); assert.ok(existsSync(join(bank, p)), p); }
     for (const p of [old, 'work/p/state.md']) assert.equal((await del(p)).status, 204, p);
   } finally { srv.kill(); }
+});
+
+test('serve.html: Kanban tab exists in #kinds, shares /api/state state/flags model, and allows wrapped chips', () => {
+  const html = serveHtml();
+  const tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
+  assert.match(tabs, /<button[^>]*data-val="kanban"[^>]*>\s*Kanban\s*<\/button>/);
+  assert.match(html, /KANBAN_STATES\s*=\s*\[\s*'triage',\s*'todo',\s*'ready',\s*'running',\s*'review',\s*'blocked',\s*'done'\s*\]/);
+  const fn = fnSrc(html, 'kanbanView');
+  assert.doesNotMatch(fn, /innerHTML/);
+  assert.match(fn, /filterFiles\('kanban'\)/);
+  assert.doesNotMatch(fn, /fetch\(|api\(['"]\/api\/(?!state)/);
+  assert.match(fnSrc(html, 'hashFile'), /p === 'kanban'[\s\S]*kanbanView\(/);
+  const chipCss = (html.match(/\.chip\s*\{([^}]*)\}/) || [])[1];
+  assert.ok(chipCss, '.chip rule');
+  assert.doesNotMatch(chipCss, /(?:^|[\s;])height:/);
+  assert.match(chipCss, /min-height:\s*18px/);
+  assert.match(chipCss, /max-width:\s*100%/);
+  assert.match(chipCss, /overflow-wrap:\s*anywhere/);
+  assert.match(html, /\.kcard-chips\s*\{[^}]*min-width:\s*0/);
+  const narrowCss = html.slice(html.indexOf('@media (max-width: 800px)'), html.indexOf('@media (prefers-reduced-motion: reduce)'));
+  assert.match(narrowCss, /#r:has\(>\s*\.kanban\)\s*\{[^}]*align-items:\s*flex-start/);
+  assert.match(narrowCss, /\.kanban-board\s*\{[^}]*flex:\s*none/);
+});
+
+function createDom(html, base) {
+  const byId = new Map(), attrs = (el, n, v) => v === undefined ? el._a.get(n) : el._a.set(n, String(v));
+  const mk = (tag, id = '') => {
+    const e = {
+      tagName: tag.toUpperCase(), id, _a: new Map(), _ls: new Map(), children: [], style: {},
+      value: '', checked: false, disabled: false, open: false, tabIndex: -1, scrollTop: 0,
+      textContent: '', _cls: '', title: '', href: '',
+      get className() { return this._cls; },
+      set className(v) { this._cls = String(v || ''); this.classList._set(this._cls); },
+      classList: {
+        _s: new Set(),
+        _set(c) { this._s = new Set(String(c).split(/\s+/).filter(Boolean)); },
+        add(...xs) { xs.forEach(x => this._s.add(x)); e._cls = [...this._s].join(' '); },
+        remove(...xs) { xs.forEach(x => this._s.delete(x)); e._cls = [...this._s].join(' '); },
+        toggle(x, f) { const on = f === undefined ? !this._s.has(x) : !!f; on ? this._s.add(x) : this._s.delete(x); e._cls = [...this._s].join(' '); return on; },
+        contains(x) { return this._s.has(x); },
+      },
+      setAttribute(n, v) { attrs(this, n, v); if (n === 'id') { this.id = String(v); byId.set(this.id, this); } },
+      getAttribute(n) { return attrs(this, n) ?? null; },
+      append(...xs) { for (const x of xs) if (x != null && x !== false) this.children.push(typeof x === 'string' ? { nodeType: 3, textContent: x, children: [] } : x); },
+      replaceChildren(...xs) { this.children = []; this.append(...xs); },
+      addEventListener(t, fn) { (this._ls.get(t) || this._ls.set(t, []).get(t)).push(fn); },
+      dispatchEvent(ev) { for (const fn of this._ls.get(ev.type) || []) fn(ev); },
+      click() { this.onclick?.({ stopPropagation() {} }); },
+      focus() {}, scrollIntoView() {},
+      get firstChild() { return this.children[0] || null; },
+      set innerHTML(v) { this._html = String(v); this.children = []; },
+      get innerHTML() { return this._html || ''; },
+      querySelectorAll(sel) {
+        const matchOne = (x, part) => {
+          if (!x.tagName) return false;
+          if (part === 'button[role="tab"]') return x.tagName === 'BUTTON' && x.getAttribute('role') === 'tab';
+          if (part.startsWith('.')) return x.classList?.contains(part.slice(1));
+          return x.tagName.toLowerCase() === part.toLowerCase();
+        };
+        if (sel.startsWith(':scope > ')) {
+          const parts = sel.slice(9).split(' > ');
+          let cur = [this];
+          for (const part of parts) cur = cur.flatMap(n => (n.children || []).filter(c => matchOne(c, part)));
+          return cur;
+        }
+        const out = [];
+        const walk = n => { for (const c of n.children || []) { if (matchOne(c, sel)) out.push(c); walk(c); } };
+        walk(this); return out;
+      },
+      querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+      textAll() { return (this.textContent || '') + (this.children || []).map(c => c.textAll ? c.textAll() : c.textContent || '').join(' '); },
+    };
+    if (id) byId.set(id, e);
+    return e;
+  };
+  for (const m of html.matchAll(/id=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/g)) mk('div', m[1] || m[2]);
+  const kinds = byId.get('kinds');
+  for (const m of html.match(/<div id=kinds[\s\S]*?<\/div>/)[0].matchAll(/<button[^>]*data-val="([^"]*)"[^>]*>([^<]*)<\/button>/g)) {
+    const b = mk('button'); b.setAttribute('role', 'tab'); b.setAttribute('data-val', m[1]); b.textContent = m[2].trim(); kinds.append(b);
+  }
+  const s = byId.get('s'); s.value = 'created';
+  const pending = new Set(), requests = [];
+  const track = p => {
+    const w = Promise.resolve(p).finally(() => pending.delete(w));
+    pending.add(w);
+    return p;
+  };
+  const win = { onhashchange: null };
+  const storage = new Map(), location = { _h: '', get hash() { return this._h; }, set hash(v) { this._h = v.startsWith('#') || !v ? v : '#' + v; track(Promise.resolve().then(() => win.onhashchange?.())); } };
+  const doc = { getElementById: id => byId.get(id) || null, createElement: tag => mk(tag), activeElement: null };
+  const ctx = {
+    document: doc, window: win, location,
+    localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) },
+    fetch: (p, o) => {
+      requests.push(p);
+      return track(fetch(base + p, o).then(r => ({
+        ok: r.ok, status: r.status, headers: r.headers,
+        text: () => track(r.text()),
+        json: () => track(r.json()),
+      })));
+    },
+    Event: class { constructor(type) { this.type = type; } },
+    confirm: () => true, alert: () => {},
+    encodeURIComponent, decodeURIComponent, encodeURI, URL, Map, Set, Array, Object, String, Number, Boolean, Date, JSON, Math, RegExp, Promise, Error,
+  };
+  const settled = async () => {
+    for (let i = 0; i < 50; i++) {
+      await new Promise(r => setImmediate(r));
+      if (!pending.size) {
+        await new Promise(r => setImmediate(r));
+        if (!pending.size) return;
+      }
+      await Promise.allSettled([...pending]);
+    }
+    throw new Error(`pending async work did not settle (${pending.size} remaining)`);
+  };
+  return { ctx, byId, win, location, requests, settled };
+}
+
+test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excludes non-items, and avoids dashboard fetch on search keystrokes', async () => {
+  const bank = tmp(), repo = mkrepo('repo', 'main'), wt = join(tmp(), 'wt-one');
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat/wt-item');
+  const common = g(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim();
+
+  put(bank, 'work/p/backlog/README.md', '# Backlog README\n');
+  put(bank, 'work/p/backlog/notes/extra.md', '---\ncreated: 2026-11-20\n---\n# Extra notes\n');
+  put(bank, 'work/p/backlog/done/README.md', '# Done README\n');
+  put(bank, 'work/p/backlog/done/undated.md', '# Undated\n');
+  put(bank, 'work/p/backlog/open-item.md', '---\ncreated: 2026-11-20\nkind: feat\nstatus: blocked\nwaits-on: dep\n---\n# Open item\n- [ ] wait when dep (blocked: dep)\n');
+  put(bank, 'work/p/backlog/wt-item.md', '---\ncreated: 2026-11-21\nkind: fix\nstatus: running\n---\n# WT item\n- [ ] step\n');
+  put(bank, 'work/p/backlog/wt-item.claim', `feat/wt-item\ncheckout: ${common}\nlinked: 2026-11-21T00:00:00.000Z\n`);
+  put(bank, 'work/p/backlog/rev-item.md', '---\ncreated: 2026-11-19\nkind: chore\nstatus: review\n---\n# Rev item\n- [ ] step\n');
+  put(bank, 'work/p/backlog/rev-item.claim', `feat/rev-item\ncheckout: ${common}\nlinked: 2026-11-19T00:00:00.000Z\n`);
+  put(bank, 'work/p/backlog/idle-item.md', '---\ncreated: 2026-11-18\nstatus: ready\n---\n# Idle item\n- [ ] step\n');
+  put(bank, 'work/p/backlog/idle-item.claim', `feat/idle-item\ncheckout: ${common}\nlinked: 2026-11-18T00:00:00.000Z\n`);
+  put(bank, 'work/p/backlog/done/finished-2026-10-01.md', '---\ncreated: 2026-10-01\nkind: feat\n---\n# Finished item\n');
+  put(bank, 'work/q/backlog/other-proj.md', '---\ncreated: 2026-11-21\nstatus: todo\n---\n# Other proj\n- [ ] do\n');
+  put(bank, 'work/q/backlog/legacy.md', '---\ncreated: 2026-11-21\nkind: chore\n---\n# Legacy\n');
+  put(bank, '.cache/backlog-sync.json', JSON.stringify({
+    'p/rev-item': { pr: 42, prState: 'OPEN', ghOk: true, at: new Date().toISOString() },
+    'p/idle-item': { pr: null, prState: null, ghOk: false, at: new Date(Date.now() - 3 * 3600 * 1000).toISOString() },
+  }));
+
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    const r = dom.byId.get('r'), t = dom.byId.get('t');
+    assert.ok(r.querySelector('.dash'), 'initial dashboard rendered');
+
+    // Non-item backlog markdown must not get state or open/done chip in /api/state or tree
+    const state = await (await fetch(base + '/api/state')).json();
+    for (const nonItem of ['work/p/backlog/README.md', 'work/p/backlog/notes/extra.md', 'work/p/backlog/done/README.md', 'work/p/backlog/done/undated.md']) {
+      const f = state.files.find(x => x.p === nonItem);
+      assert.equal(f.state, undefined, `${nonItem} has no state`);
+      const row = t.querySelectorAll('.f').find(x => x.title === nonItem);
+      assert.ok(row, `${nonItem} in tree`);
+      assert.equal(row.querySelector('.chip-open'), null, `${nonItem} has no open chip`);
+      assert.equal(row.querySelector('.chip-done'), null, `${nonItem} has no done chip`);
+    }
+
+    // Typing in search, toggling filters, or changing sort on dashboard must not refetch /api/check or /api/context
+    dom.requests.length = 0;
+    const q = dom.byId.get('q'), s = dom.byId.get('s'), hd = dom.byId.get('hd'), uc = dom.byId.get('uc'), pj = dom.byId.get('pj');
+    q.value = 'o'; q.oninput();
+    q.value = 'op'; q.oninput();
+    s.value = 'modified'; s.onchange();
+    hd.checked = true; hd.oninput();
+    uc.checked = true; uc.oninput();
+    await dom.settled();
+    assert.deepEqual(dom.requests, [], 'no dashboard API requests on search/sort/toggles');
+    q.value = ''; s.value = 'created'; hd.checked = false; uc.checked = false; q.oninput(); s.onchange(); hd.oninput(); uc.oninput();
+
+    // Changing project on dashboard refreshes dashboard cards
+    pj.value = 'p'; pj.oninput();
+    await dom.settled();
+    assert.ok(dom.requests.includes('/api/check') && dom.requests.includes('/api/context'), 'project filter refreshes dashboard');
+    pj.value = ''; pj.oninput();
+    await dom.settled();
+
+    const kanbanTab = dom.byId.get('kinds').querySelectorAll('button[role="tab"]').find(b => b.getAttribute('data-val') === 'kanban');
+    assert.ok(kanbanTab, 'kanban tab button present');
+    kanbanTab.click();
+    await dom.settled();
+
+    assert.equal(dom.location.hash, '#kanban');
+    const cols = r.querySelectorAll('.kanban-col');
+    assert.deepEqual(cols.map(c => c.getAttribute('data-state')), ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done']);
+
+    const colCards = st => cols.find(c => c.getAttribute('data-state') === st).querySelectorAll('.kcard');
+    assert.deepEqual(colCards('triage').map(c => c.title), ['work/q/backlog/legacy.md']);
+    assert.deepEqual(colCards('todo').map(c => c.title), ['work/q/backlog/other-proj.md']);
+    assert.deepEqual(colCards('running').map(c => c.title), ['work/p/backlog/wt-item.md']);
+    assert.deepEqual(colCards('review').map(c => c.title), ['work/p/backlog/rev-item.md']);
+    assert.deepEqual(colCards('ready').map(c => c.title), ['work/p/backlog/idle-item.md']);
+    assert.deepEqual(colCards('done').map(c => c.title), ['work/p/backlog/done/finished-2026-10-01.md']);
+    for (const bad of ['README', 'extra', 'Undated']) assert.ok(!r.textAll().includes(bad), `non-item ${bad} excluded from kanban`);
+
+    const openCard = colCards('blocked').find(c => c.title.endsWith('open-item.md'));
+    assert.equal(openCard.getAttribute('aria-label'), null, 'card omits aria-label so details stay exposed');
+    const openText = openCard.textAll();
+    assert.match(openText, /waits-on: dep/);
+    assert.match(colCards('review')[0].textAll(), /PR 42/);
+    assert.match(colCards('ready')[0].textAll(), /worktree missing/);
+    assert.match(colCards('ready')[0].textAll(), /gh as of/);
+
+    pj.value = 'p'; pj.oninput();
+    assert.deepEqual(r.querySelectorAll('.kanban-col')[5].querySelectorAll('.kcard').map(c => c.title), ['work/p/backlog/open-item.md']);
+
+    q.value = 'rev-item'; q.oninput();
+    assert.equal(r.querySelectorAll('.kcard').length, 1);
+    assert.equal(r.querySelectorAll('.kcard')[0].title, 'work/p/backlog/rev-item.md');
+    q.value = ''; q.oninput();
+
+    // #uc filters tree and kanban identically
+    uc.checked = true; uc.oninput();
+    assert.equal(t.querySelectorAll('.f').length, 0, 'tree empty when uc is checked on backlog items');
+    assert.equal(r.querySelectorAll('.kcard').length, 0, 'kanban empty when uc is checked');
+    uc.checked = false; uc.oninput();
+    assert.equal(r.querySelectorAll('.kcard').length, 5, 'kanban restored when uc unchecked');
+
+    // Navigate into an item doc and back to kanban
+    r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/open-item.md').click();
+    await dom.settled();
+    assert.equal(dom.location.hash, '#work/p/backlog/open-item.md');
+    assert.ok(r.querySelector('.doc'), 'item doc rendered');
+    const cls = r.querySelector('.doc-bar').children.find(b => b.textContent === '✕');
+    assert.equal(cls.title, 'Back to kanban');
+    cls.click();
+    await dom.settled();
+    assert.equal(dom.location.hash, '#kanban');
+    assert.equal(r.querySelectorAll('.kanban-col').length, 7);
+
+    // Home returns to dashboard and resets tab
+    dom.ctx.home();
+    await dom.settled();
+    assert.equal(dom.location.hash, '');
+    assert.ok(r.querySelector('.dash'), 'dashboard rendered');
+    assert.equal(dom.byId.get('k').value, '');
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
 });
