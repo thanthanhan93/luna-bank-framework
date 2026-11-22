@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parse, FM_RE, bodyOf } from '../infra/frontmatter.mjs'; // same frontmatter parser as `context index`
-import { knowledgeFiles, isInvalid } from '../entity/note.mjs';
+import { knowledgeFiles, isInvalid, stripInvalidFacts } from '../entity/note.mjs';
 export { knowledgeFiles }; // moved to the note entity; search tests import it from here
 import { cacheRoot, dbPath, ensureCache } from '../entity/cache.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
@@ -68,7 +68,7 @@ const oneLine = (s, n = 140) => String(s ?? '').replace(/\s+/g, ' ').trim().slic
 const headOf = c => oneLine(bodyOf(c).split('\n').find(l => l.trim()) || '');
 // Snippet from the body (frontmatter stripped): window around the first query word, else the first body line.
 function snippetOf(bank, path, query) {
-  let body; try { body = bodyOf(readFileSync(join(bank, path), 'utf8')); } catch { return ''; }
+  let body; try { body = bodyOf(stripInvalidFacts(readFileSync(join(bank, path), 'utf8'))); } catch { return ''; }
   const low = body.toLowerCase();
   const at = Math.min(...(String(query).toLowerCase().match(/[\p{L}\p{N}]+/gu) || []).map(w => low.indexOf(w)).filter(i => i >= 0), Infinity);
   return at === Infinity ? headOf(body) : oneLine(body.slice(Math.max(0, at - 50)));
@@ -132,13 +132,17 @@ function syncNotes(db, bank) {
     const path = join('knowledge', f);
     let text; try { text = readFileSync(join(bank, path), 'utf8'); } catch { continue; }
     if (isInvalid(parse(text).fm)) continue; // invalidated: not indexed, and dropped below if it was
+    const rawBody = bodyOf(text).trim();
+    const indexedText = stripInvalidFacts(text);
+    const liveBody = bodyOf(indexedText).replace(/^#{1,6}\s.*$/gm, '').trim();
+    if (rawBody && !liveBody) continue; // all facts invalidated: exclude from FTS, notes, and vecs
     seen.add(path);
     const hash = createHash('sha1').update(text).digest('hex');
     if (have.get(path) === hash) continue;
     const summary = summaryOf(text);
     tx(db, () => { // body is the whole file, so frontmatter `source:` and `summary:` are searchable too
       db.prepare('DELETE FROM fts WHERE path=?').run(path); db.prepare('DELETE FROM vecs WHERE path=?').run(path);
-      db.prepare('INSERT INTO fts(path, summary, body) VALUES(?,?,?)').run(path, summary, text);
+      db.prepare('INSERT INTO fts(path, summary, body) VALUES(?,?,?)').run(path, summary, indexedText);
       db.prepare('INSERT OR REPLACE INTO notes(path, hash, summary) VALUES(?,?,?)').run(path, hash, summary);
     });
   }
@@ -167,7 +171,7 @@ async function syncVecs(db, bank, embed, model, empty = new Set()) {
   };
   for (const p of todo) {
     let text; try { text = readFileSync(join(bank, p), 'utf8'); } catch { continue; }
-    const chunks = chunkNote(text); if (!chunks.length) { empty.add(p); continue; }
+    const chunks = chunkNote(stripInvalidFacts(text)); if (!chunks.length) { empty.add(p); continue; }
     if (size && size + chunks.length > BATCH) await flush();
     group.push({ path: p, chunks }); size += chunks.length;
   }

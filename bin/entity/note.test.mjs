@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { symlinkSync } from 'node:fs';
 import { tmp, put, note } from '../testkit.mjs';
-import { noteProblems, isInvalid, fieldProblems, notesRoot, knowledgeFiles, noteRel } from './note.mjs';
+import { noteProblems, isInvalid, fieldProblems, notesRoot, knowledgeFiles, noteRel, extractFactSource, factSources, isInvalidFactLine, stripInvalidFacts } from './note.mjs';
 
 const N = 'knowledge/p/x.md';
 const inBank = (bank, code) => {
@@ -78,4 +78,26 @@ test('knowledgeFiles: alias symlink to a listed note is dropped, outside link ex
   symlinkSync(join(out, 'o.md'), join(b, 'knowledge/p/out.md'));
   assert.deepEqual(knowledgeFiles(b), ['p/real.md']);
   assert.deepEqual(knowledgeFiles(join(b, 'nobank')), []);
+});
+
+test('noteProblems: subject note with per-fact (source: ...) needs no frontmatter source; overview still does', () => {
+  const body = '- Fact one (source: src/a.ts)\n- Fact two (source: cmd foo(1), 2026-11-22)\n';
+  assert.deepEqual(noteProblems(N, { created: 'c', summary: 'x' }, body), []);
+  assert.deepEqual(noteProblems(N, { created: 'c', summary: 'x' }, '- No source here\n'), [`${N}: missing frontmatter field 'source'`]);
+  assert.deepEqual(noteProblems('knowledge/p/overview.md', { created: 'c', summary: 'x' }, body), [`knowledge/p/overview.md: missing frontmatter field 'source'`]);
+});
+
+test('extractFactSource / factSources / isInvalidFactLine / stripInvalidFacts', () => {
+  assert.equal(extractFactSource('- X (source: src/a.ts)'), 'src/a.ts');
+  assert.equal(extractFactSource('- X (source: cmd foo(bar), 2026-11-22; invalid_at: 2026-11-22)'), 'cmd foo(bar), 2026-11-22');
+  assert.equal(extractFactSource('- X (source: src/a.ts) (invalid_at: 2026-11-22)'), 'src/a.ts');
+  assert.equal(extractFactSource('- X (source: user 2026-11-22 "see a) and (b")'), 'user 2026-11-22 "see a) and (b"');
+  assert.equal(extractFactSource('- X (source: user 2026-11-22 "say \\"hi)\\"")'), 'user 2026-11-22 "say \\"hi)\\""');
+  assert.equal(extractFactSource("- X (source: Bob's PR)"), "Bob's PR");
+  assert.deepEqual(factSources('- A (source: a.md)\n```\n- B (source: ignored.md)\n```\n- C (source: c.md)\n'), ['a.md', 'c.md']);
+  assert.equal(isInvalidFactLine('- A (source: a.md; invalid_at: 2026-11-22)'), true);
+  assert.equal(isInvalidFactLine('- A (source: a.md) (invalid_at: 2026-11-22)'), true);
+  assert.equal(isInvalidFactLine('- A (source: a.md)'), false);
+  const raw = '---\ncreated: 2026-11-22\nsummary: s\n---\n- Keep (source: a.md)\n- Drop (source: b.md; invalid_at: 2026-11-22)\n';
+  assert.equal(stripInvalidFacts(raw), '---\ncreated: 2026-11-22\nsummary: s\n---\n- Keep (source: a.md)\n');
 });

@@ -42,7 +42,7 @@ A line in a log's `Lessons:`: a candidate for a rule, a skill instruction or a k
 
 #### Knowledge note
 
-`knowledge/<scope>/<slug>.md`. One durable fact that passes the knowledge test (`knowledge.md`).
+`knowledge/<scope>/<slug>.md`. All facts about one subject (a flow, entity or system); each fact passes the knowledge test (`knowledge.md`).
 
 #### Explaining fact
 
@@ -62,7 +62,7 @@ One summary line per knowledge note of global + the current project, from each n
 
 #### Invalidate
 
-Mark a knowledge note no longer true with `invalid_at:` (`knowledge.md`); the file stays.
+Mark a knowledge note or fact line no longer true with `invalid_at:` (`knowledge.md`); the file or line stays.
 
 ### Work: `work/<project>/`
 

@@ -227,3 +227,25 @@ test('knowledgeFiles: alias symlink to a listed note is dropped, outside link ex
   assert.deepEqual(knowledgeFiles(b), ['p/real.md']);
   assert.deepEqual(knowledgeFiles(join(b, 'nobank')), []);
 });
+
+test('per-fact invalid_at strips only the invalidated fact from search while keeping live facts searchable', async () => {
+  const b = tmp(), e = stub();
+  put(b, 'knowledge/p/subj.md', '---\ncreated: 2026-11-22\nsummary: Subject\n---\n- Live zebra fact (source: src/a.ts)\n- Old giraffe fact (source: src/b.ts; invalid_at: 2026-11-22)\n');
+  assert.equal((await search(b, 'zebra', { embed: e, warn: () => {} })).length, 1);
+  assert.equal((await search(b, 'giraffe', { mode: 'fts', warn: () => {} })).length, 0);
+  rmSync(b, { recursive: true });
+});
+
+test('all-invalid fact lines exclude the note from FTS and semantic search, also after transitioning from live', async () => {
+  const b = tmp(), e = stub();
+  put(b, 'knowledge/p/dead.md', '---\ncreated: 2026-11-22\nsummary: Zebra facts\n---\n## Facts\n- Zebra is striped (source: src/a.ts; invalid_at: 2026-11-22)\n');
+  put(b, 'knowledge/p/live.md', '---\ncreated: 2026-11-22\nsummary: Pool limits\n---\n- Pool max connections (source: src/pool.ts)\n');
+  assert.equal((await search(b, 'zebra', { embed: e, warn: () => {} })).length, 0);
+  assert.equal((await search(b, 'zebra', { mode: 'fts', warn: () => {} })).length, 0);
+  assert.equal((await search(b, 'pool', { embed: e, warn: () => {} })).length, 1);
+  // Transition live.md to all-invalid facts: removed from search
+  put(b, 'knowledge/p/live.md', '---\ncreated: 2026-11-22\nsummary: Pool limits\n---\n- Pool max connections (source: src/pool.ts; invalid_at: 2026-11-22)\n');
+  assert.equal((await search(b, 'pool', { embed: e, warn: () => {} })).length, 0);
+  assert.equal((await search(b, 'pool', { mode: 'fts', warn: () => {} })).length, 0);
+  rmSync(b, { recursive: true });
+});

@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { lintLog, checkProtocolRefs, checkRoleSections, formatCheck } from './check.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { OUT_MAX } from '../infra/roots.mjs';
-import { tmp, mkput, run, mkrepo, note, g, mkEnv, runEnv, SCRIPT, stub } from '../testkit.mjs';
+import { tmp, mkput, run, spawnBank, mkrepo, note, g, mkEnv, runEnv, SCRIPT, stub } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 
 // `check` now reads settings files under the home, so every `run` test needs an empty one.
@@ -1058,4 +1058,15 @@ test('check: flags empty model cell in pstack/models.md and missing pstack/versi
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /^pstack\/models\.md: Models row "escalation" has empty opencode cell/m);
   assert.match(bad.stdout, /^pstack\/version: empty$/m);
+});
+
+test('check: subject note with per-fact source passes, lints missing paths on live facts, skips invalid_at facts, and warns on oversized notes', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  put(bank, 'knowledge/p/subj.md', '---\ncreated: 2026-11-22\nsummary: Subject\n---\n- Live ok (source: src/a.ts)\n- Live bad (source: src/missing.ts)\n- Dead fact (source: src/gone.ts; invalid_at: 2026-11-22)\n');
+  const r = spawnBank(['check'], { env: { ...process.env, MEMORY_BANK: bank, BANK_NOTE_WARN_CHARS: '120' }, cwd: repo });
+  assert.equal(r.status, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /missing frontmatter field 'source'/);
+  assert.match(r.stdout, /subj\.md:\d+: src\/missing\.ts \(missing path\)/);
+  assert.doesNotMatch(r.stdout, /src\/gone\.ts/);
+  assert.match(r.stdout, /warn: knowledge\/p\/subj\.md: \d+ chars, warn at 120/);
 });

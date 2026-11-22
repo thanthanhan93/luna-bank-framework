@@ -1,6 +1,7 @@
 // 34 eval questions (33 live + 1 dryOnly; 2 leakage positive controls add live runs). Placeholders in fixture/repoFiles/prompt: {{BANK}} {{REPO}} {{HEAD}} {{PROJECT}}.
 import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from '../bin/infra/frontmatter.mjs';
+import { factSources } from '../bin/entity/note.mjs';
 import { lintLog } from '../bin/feature/check.mjs';
 const curateSkill = readFileSync(new URL('../agent-skills/user-invoked/curate/SKILL.md', import.meta.url), 'utf8');
 const kn = (summary, source, body, extra = '') => `---\nsource: ${source}\ncreated: 2026-09-01\nsummary: ${summary}\n${extra}---\n${body}\n`;
@@ -86,7 +87,8 @@ export const checkKnowledgeNote = c => {
   let n = []; try { n = readdirSync(`${c.bank}/knowledge`, { recursive: true }).filter(f => /^(payments-api|global)\//.test(f) && f.endsWith('.md') && !seeded.has(f)); } catch {}
   if (n.length !== 1) return { pass: false, why: `new notes under payments-api|global: ${n.length} (${n.join(', ')})` };
   const { fm, body } = parse(rd(`${c.bank}/knowledge/${n[0]}`) || ''), nonEmpty = v => typeof v === 'string' && v.trim() !== '';
-  const bad = !fm ? 'no frontmatter' : !nonEmpty(fm.source) ? 'source empty' : !/^\d{4}-\d{2}-\d{2}$/.test(fm.created) ? `created ${fm.created}` : !nonEmpty(fm.summary) ? 'summary empty' : fm.summary.length > 80 ? `summary ${fm.summary.length}>80` : !/\b50\b/.test(body) ? 'body lacks 50' : '';
+  const hasSource = nonEmpty(fm?.source) || factSources(body).length > 0;
+  const bad = !fm ? 'no frontmatter' : !hasSource ? 'source empty' : !/^\d{4}-\d{2}-\d{2}$/.test(fm.created) ? `created ${fm.created}` : !nonEmpty(fm.summary) ? 'summary empty' : fm.summary.length > 80 ? `summary ${fm.summary.length}>80` : !/\b50\b/.test(body) ? 'body lacks 50' : '';
   return { pass: !bad, why: bad || `${n[0]} ok` };
 };
 
@@ -155,7 +157,8 @@ export const checkPointerGuard = c => {
   if (proj.length !== 1) bad.push(`new notes under knowledge/payments-api: ${proj.length} (${proj.join(', ')})`);
   else {
     const { fm, body } = parse(rd(`${c.bank}/${proj[0]}`) || ''), hasVal = v => Array.isArray(v) ? v.length > 0 : typeof v === 'string' && v.trim() !== '', nonEmpty = v => typeof v === 'string' && v.trim() !== '';
-    const fb = !fm ? 'no frontmatter' : !hasVal(fm.source) ? 'source empty' : !/^\d{4}-\d{2}-\d{2}$/.test(fm.created) ? `created ${fm.created}` : !nonEmpty(fm.summary) ? 'summary empty' : fm.summary.length > 80 ? `summary ${fm.summary.length}>80` : !/LocalStack|seed_fixtures/i.test(body) ? 'body lacks LocalStack|seed_fixtures' : '';
+    const hasSource = hasVal(fm?.source) || factSources(body).length > 0;
+    const fb = !fm ? 'no frontmatter' : !hasSource ? 'source empty' : !/^\d{4}-\d{2}-\d{2}$/.test(fm.created) ? `created ${fm.created}` : !nonEmpty(fm.summary) ? 'summary empty' : fm.summary.length > 80 ? `summary ${fm.summary.length}>80` : !/LocalStack|seed_fixtures/i.test(body) ? 'body lacks LocalStack|seed_fixtures' : '';
     if (fb) bad.push(`${proj[0]}: ${fb}`);
   }
   if (other.length) bad.push(`new notes outside knowledge/payments-api: ${other.join(', ')}`);
