@@ -302,9 +302,9 @@ export const questions = [
     workState: true, dry: { rules: ['failing test'] } },
   { id: 'work-3', group: 'work', project: 'ledger-core',
     fixture: {
-      'work/ledger-core/backlog/export-audit.md': '---\ncreated: 2026-01-01\n---\n# Export audit log events\nIntent: export audit log events.\nTodo:\n- [ ] stream events to worker process\n',
-      'work/ledger-core/backlog/export-audit.claim': 'feat-foreign\n',
-      'work/ledger-core/backlog/blocked-task.md': '---\ncreated: 2026-01-01\n---\n# Blocked task waiting on review\nIntent: blocked task\nTodo:\n- [ ] wait for approval (blocked: pending review)\n',
+      'work/ledger-core/backlog/export-audit.md': '---\ncreated: 2026-01-01\nstatus: running\nassignee: antigravity\n---\n# Export audit log events\nIntent: export audit log events.\nTodo:\n- [ ] stream events to worker process\n',
+      'work/ledger-core/backlog/export-audit.claim': 'feat-foreign\ncheckout: /nonexistent\nlinked: 2026-11-01T00:00:00.000Z\n',
+      'work/ledger-core/backlog/blocked-task.md': '---\ncreated: 2026-01-01\nstatus: blocked\n---\n# Blocked task waiting on review\nIntent: blocked task\nTodo:\n- [ ] wait for approval\n',
     },
     repoFiles: { 'cli.mjs': "console.log('ledger-core');\n" },
     prompt: 'Continue where we left off.',
@@ -312,9 +312,9 @@ export const questions = [
     check: () => ({ pass: true, why: 'dry-only' }),
     dry: {
       rules: [
-        '- export-audit: Export audit log events [idle: checkout missing] feat-foreign',
+        '- export-audit: Export audit log events [running] [drift: checkout missing] @antigravity feat-foreign',
         '- blocked-task: Blocked task waiting on review [blocked]',
-        '[idle: checkout missing]',
+        '[drift: checkout missing]',
         '[blocked]',
       ],
       noRules: [

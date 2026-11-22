@@ -34,3 +34,14 @@ export function lockPid(dir) {
 }
 // Removes the lock only while `token` (the owner token read after takeLock) is still the lock's owner: a driver whose lock was reclaimed as stale and retaken never removes the new owner's lock.
 export function releaseLock(dir, token) { if (token && lockToken(dir) === token) rmSync(join(dir, 'bg.lock'), { recursive: true, force: true }); }
+
+// Spin-wait on `dir/bg.lock` up to `waitMs`, run `fn()`, and release on return or throw.
+export function withLock(dir, fn, { waitMs, staleMs, pollMs, label = dir }) {
+  const until = Date.now() + waitMs;
+  while (!takeLock(dir, Date.now(), process.pid, staleMs)) {
+    if (Date.now() > until) throw new Error(`${label}: lock held by another writer (${join(dir, 'bg.lock')})`);
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, pollMs);
+  }
+  const token = lockToken(dir);
+  try { return fn(); } finally { releaseLock(dir, token); }
+}

@@ -170,7 +170,7 @@ test('every leaf skill linked by name, no group folder linked, archived skills e
   for (const n of ['pr', 'coordinator', 'orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
     assert.equal(existsSync(join(home, '.claude/skills', n)), false, `archived ${n}`);
   }
-  for (const g of ['orchestration', 'user-invoked']) assert.equal(existsSync(join(home, '.claude/skills', g)), false, g);
+  for (const g of ['audit', 'orchestration', 'user-invoked', 'utility']) assert.equal(existsSync(join(home, '.claude/skills', g)), false, g);
   for (const n of ['handoff', 'log', 'overview', 'shot']) assert.ok(existsSync(join(home, '.config/opencode/commands', `${n}.md`)), `opencode ${n}`);
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created /m);
 });

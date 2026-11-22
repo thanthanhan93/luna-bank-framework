@@ -233,7 +233,7 @@ export function checkData(allScopes = false) {
 function workDocsWarns(p) {
   const root = join(BANK, 'work', p, 'docs');
   if (!existsSync(root)) return [];
-  const ids = new Set([...items(p), ...doneItems(p, Infinity)].map(x => x.id));
+  const ids = new Set([...items(p, { states: false }), ...doneItems(p, Infinity)].map(x => x.id));
   const dn = dirs(root);
   return [
     ...readdirSync(root).filter(f => !dn.includes(f)).sort().map(f => `warn: work/${p}/docs/${f}: loose file; move it into an item or session folder`),

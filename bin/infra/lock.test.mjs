@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { utimesSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
-import { takeLock, lockToken, lockPid, releaseLock, LOCK_STALE_MS } from './lock.mjs';
+import { takeLock, lockToken, lockPid, releaseLock, withLock, LOCK_STALE_MS } from './lock.mjs';
 import { BG_ENV, isBg, bgEnv } from './util.mjs';
 
 const H = 36e5;
@@ -86,4 +86,15 @@ test('releaseLock G5: a driver whose lock was taken over leaves the new owner lo
   assert.equal(lockToken(c), 'new-owner', 'the new owner keeps its lock');
   releaseLock(c, 'new-owner');
   assert.equal(lockToken(c), null);
+});
+
+test('withLock: runs fn under lock, releases on throw, and rejects on timeout', () => {
+  const c = tmp();
+  assert.equal(withLock(c, () => 42, { waitMs: 500, staleMs: 60000, pollMs: 5 }), 42);
+  assert.equal(lockToken(c), null);
+  assert.throws(() => withLock(c, () => { throw new Error('boom'); }, { waitMs: 500, staleMs: 60000, pollMs: 5 }), /boom/);
+  assert.equal(lockToken(c), null);
+  assert.equal(takeLock(c), true);
+  assert.throws(() => withLock(c, () => 1, { waitMs: 30, staleMs: 60000, pollMs: 5, label: 'test-lock' }), /test-lock: lock held by another writer/);
+  releaseLock(c, lockToken(c));
 });

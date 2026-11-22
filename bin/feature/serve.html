@@ -861,12 +861,13 @@ details.g-sub > summary { position: static; text-transform: none; letter-spacing
 .chip-t-audit { --h: 5; }
 .chip-t-doc { --h: 220; opacity: 0.65; }
 .chip-global { background: var(--primary-light); color: var(--primary); border-color: var(--primary-border); }
-.chip-in-review, .chip-in-worktree, .chip-idle { background: var(--state-taken); border-color: transparent; color: #fff; }
-.chip-idle { opacity: 0.7; }
+.chip-running, .chip-review { background: var(--state-taken); border-color: transparent; color: #fff; }
+.chip-triage { background: var(--bg-subtle); border-color: var(--border); color: var(--text-muted); }
+.chip-todo { background: var(--state-parked); border-color: transparent; color: #fff; }
+.chip-ready, .chip-open { background: var(--primary-light); border-color: var(--primary-border); color: var(--state-open); }
 .chip-blocked { background: var(--state-blocked); border-color: transparent; color: #fff; }
-.chip-parked { background: var(--state-parked); border-color: transparent; color: #fff; }
-.chip-gh-stale { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
-.chip-open { background: var(--primary-light); border-color: var(--primary-border); color: var(--state-open); }
+.chip-drift, .chip-gh-stale { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+.chip-assignee, .chip-waits-on { background: var(--bg-subtle); border-color: var(--border); color: var(--text-muted); }
 .chip-done { background: var(--pill-work-bg); border-color: transparent; color: var(--state-done); }
 .chip-curated { background: var(--curated-bg); border-color: transparent; color: var(--curated-text); }
 .chip-uncurated { background: var(--uncurated-bg); border-color: var(--uncurated-bg); color: var(--uncurated-text); font-weight: 700; }
@@ -1465,6 +1466,7 @@ table.fm tr:last-child td {
 .dash-item-sub {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   min-width: 0;
   font-size: 11px;
@@ -1730,13 +1732,21 @@ async function fetchRefs() {
 
 const sc = f => f.p.split('/')[1];
 const chip = (txt, cls) => el('span', txt, 'chip ' + (cls || ''));
-const KANBAN_STATES = ['open', 'in worktree', 'in review', 'idle', 'done'];
-const isBacklogItem = f => /^work\/[^/]+\/backlog\//.test(f.p) && KANBAN_STATES.includes(f.state);
-const itemStateOf = f => KANBAN_STATES.includes(f.state) ? f.state : 'open';
+const KANBAN_STATES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done'];
+const isBacklogItem = f => /^work\/[^/]+\/backlog\//.test(f.p) && f.state !== undefined;
+const itemStateOf = f => KANBAN_STATES.includes(f.status) ? f.status : 'triage';
 const flagChips = f => (f.flags || []).map(x => chip(x, x.startsWith('gh as of') ? 'chip-gh-stale' : 'chip-' + x.split(':')[0]));
-// backlog state chip (in review, in worktree, idle, open, done) with reason and PR number, then one chip per flag (blocked, parked, gh as of <age>)
-const stateChips = f => [chip([f.state, f.reason ? ': ' + f.reason : '', typeof f.pr === 'number' ? ' PR ' + f.pr : ''].join(''), 'chip-' + f.state.replace(/ /g, '-')), ...flagChips(f)];
-const isOpenWork = f => ['in review', 'in worktree', 'idle'].includes(f.state) || (f.flags || []).includes('blocked');
+// backlog status chip (triage, todo, ready, running, review, blocked, done) with PR number, then assignee, waits-on, drift and probe flags
+const stateChips = f => {
+  const st = f.status || (f.state === 'done' ? 'done' : 'open');
+  const chips = [chip(st + (typeof f.pr === 'number' && st !== 'done' ? ' PR ' + f.pr : ''), 'chip-' + st)];
+  if (f.assignee) chips.push(chip('@' + f.assignee, 'chip-assignee'));
+  if (f.waitsOn) chips.push(chip('waits-on: ' + f.waitsOn, 'chip-waits-on'));
+  if (f.drift) chips.push(chip('drift: ' + f.drift, 'chip-drift'));
+  for (const x of f.flags || []) chips.push(chip(x, x.startsWith('gh as of') ? 'chip-gh-stale' : 'chip-' + x.split(':')[0]));
+  return chips;
+};
+const isOpenWork = f => ['running', 'review', 'blocked', 'ready'].includes(f.status) || (!f.status && ['in review', 'in worktree', 'idle'].includes(f.state)) || !!f.drift;
 const scopeChip = f => chip(sc(f), sc(f) === 'global' ? 'chip-global' : '');
 function group(title, rows, key, filtering, head) {
   const d = el('details'); d.open = filtering || opened.has(key);
@@ -1784,7 +1794,7 @@ function row(f, flat, pinned = false) {
   let cls = 'f' + (f.p === cur ? ' on' : '');
   if (isOv) cls += ' f-overview';
   if (f.dead) cls += ' f-dead';
-  if (f.state === 'done') cls += ' f-done';
+  if (f.status === 'done' || f.state === 'done') cls += ' f-done';
   const s = $('s').value, r = el('div', null, cls);
   r.title = f.p; r.tabIndex = 0; r.setAttribute('role', 'button'); r.setAttribute('aria-label', f.p);
   r.onclick = () => { fromTree = true; show(f.p); };
@@ -1806,7 +1816,7 @@ function row(f, flat, pinned = false) {
   if (isOv) sub.append(chip('overview', 'chip-overview'));
   if (f.curated === true) sub.append(chip('curated', 'chip-curated'));
   else if (f.curated === false) sub.append(chip('uncurated', 'chip-uncurated'));
-  if (f.state) for (const c of stateChips(f)) sub.append(c);
+  if (f.status || f.state) for (const c of stateChips(f)) sub.append(c);
   if (f.dead) sub.append(chip('dead', 'chip-dead'));
 
   const meta = el('div', null, 'f-meta');
@@ -1970,7 +1980,8 @@ function dashItem(f, extra) {
   const sub = el('div', null, 'dash-item-sub');
   sub.append(scopeChip(f));
   if (sumOf(f)) sub.append(el('span', f.summary, 'dash-item-sum'));
-  if (extra) sub.append(extra);
+  if (Array.isArray(extra)) sub.append(...extra);
+  else if (extra) sub.append(extra);
   item.append(main, sub);
   return item;
 }
@@ -2120,7 +2131,7 @@ function dash() {
   const pjv = $('pj').value, pf = f => !pjv || sc(f) === pjv;
   const uncurated = S.files.filter(f => pf(f) && f.curated === false && workType(f.p) !== 'stub');
   const openWork = S.files.filter(pf).filter(isOpenWork);
-  const blockedCount = openWork.filter(f => (f.flags || []).includes('blocked')).length;
+  const blockedCount = openWork.filter(f => f.status === 'blocked').length;
   const deadKnowledge = S.files.filter(pf).filter(f => f.dead);
 
   // Stat cards
@@ -2176,7 +2187,7 @@ function dash() {
   // Lists section
   const secs = el('div', null, 'dash-sections');
 
-  // List 1: Open work (newest created first, max 6, state chip + project scope chip + summary)
+  // List 1: Open work (newest created first, max 6, scope chip + summary + status/drift chips)
   const s1 = el('div', null, 'dash-sec');
   const h1 = el('div', null, 'dash-sec-head');
   h1.append(el('h3', 'Open work', 'dash-sec-title'), el('span', String(openWork.length), 'badge'));
@@ -2185,7 +2196,7 @@ function dash() {
   if (!sortedOpen.length) l1.append(el('div', 'none', 'dash-empty'));
   else {
     for (const f of sortedOpen) {
-      const extra = f.state ? stateChips(f)[0] : chip('open', 'chip-open');
+      const extra = (f.status || f.state || f.drift) ? stateChips(f) : chip('open', 'chip-open');
       l1.append(dashItem(f, extra));
     }
   }
@@ -2231,7 +2242,7 @@ function kanbanCard(f) {
   const st = itemStateOf(f), flags = f.flags || [];
   let cls = 'kcard';
   if (flags.some(x => x === 'parked' || x.startsWith('parked:'))) cls += ' kcard-parked';
-  if (flags.includes('blocked')) cls += ' kcard-blocked';
+  if (st === 'blocked') cls += ' kcard-blocked';
   if (st === 'done') cls += ' kcard-done';
   const card = el('div', null, cls);
   card.title = f.p; card.tabIndex = 0; card.setAttribute('role', 'button');
@@ -2246,6 +2257,9 @@ function kanbanCard(f) {
     const detail = [f.reason, typeof f.pr === 'number' ? 'PR ' + f.pr : ''].filter(Boolean).join(' · ');
     chips.append(chip(detail, 'chip-' + st.replace(/ /g, '-')));
   }
+  if (f.assignee) chips.append(chip('@' + f.assignee, 'chip-assignee'));
+  if (f.waitsOn) chips.append(chip('waits-on: ' + f.waitsOn, 'chip-waits-on'));
+  if (f.drift) chips.append(chip('drift: ' + f.drift, 'chip-drift'));
   chips.append(...flagChips(f));
   card.append(chips);
   const meta = el('div', null, 'kcard-meta');
@@ -2262,15 +2276,14 @@ function kanbanCard(f) {
 function kanbanView() {
   const pj = $('pj').value;
   const list = baseSort(filterFiles('kanban'));
-  const blocked = list.filter(f => (f.flags || []).includes('blocked')).length;
-  const parked = list.filter(f => (f.flags || []).some(x => x === 'parked' || x.startsWith('parked:'))).length;
+  const blocked = list.filter(f => f.status === 'blocked').length;
 
   const v = el('div', null, 'kanban'), head = el('div', null, 'kanban-head'), left = el('div', null, 'kanban-head-left');
   const x = el('button', '\u2715', 'btn');
   x.title = 'Back to dashboard'; x.setAttribute('aria-label', 'Back to dashboard'); x.onclick = home;
   left.append(el('h2', 'Kanban'), el('span', String(list.length), 'badge'), pj ? chip(pj, pj === 'global' ? 'chip-global' : '') : chip('all projects'));
   head.append(left, x);
-  const note = list.length ? [`${list.length} item${list.length === 1 ? '' : 's'}`, blocked ? `${blocked} blocked` : '', parked ? `${parked} parked` : ''].filter(Boolean).join(' · ') : 'No backlog items.';
+  const note = list.length ? [`${list.length} item${list.length === 1 ? '' : 's'}`, blocked ? `${blocked} blocked` : ''].filter(Boolean).join(' · ') : 'No backlog items.';
   v.append(head, el('div', note, 'hnote'));
 
   const board = el('div', null, 'kanban-board');

@@ -219,7 +219,7 @@ The agent presenting an audit asks for every decision before the session ends an
 
 - **Accept:** the finding becomes a backlog item, named in the register row.
 - **Reject:** the row records it; nothing follows.
-- **Defer:** the finding becomes a backlog Todo line `<action> when <date>`; session start lists the ones due.
+- **Defer:** the finding becomes a backlog item in `status: todo` with `waits-on: <date or condition>` (`backlog add ... --waits-on ...`).
 
 ## Owner decisions
 

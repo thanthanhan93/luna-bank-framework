@@ -160,7 +160,7 @@ function noteBash(S, M, o, command) {
   for (const p of catPaths(command, M.root)) useItem(S, bankItemOf(p), 'read');
   for (const p of gitAddPaths(command, o.cwd)) S.modified.push(o._sub ? { path: p, t: null, L: null, sub: true } : { path: p, t: S.turns, L: o._l, sub: false });
   for (const r of M.bashPaths(command)) { S.bankWrites.add(r); if (M.isLogRel(r)) { S.wrote = true; if (r.includes('$(')) S.dateWrote = true; else S.bashLogs.add(join(BANK, r)); } }
-  for (const m of command.matchAll(/\bbank(?:\.mjs)?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) S.bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
+  for (const m of command.matchAll(/\bbank(?:\.mjs)?"?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|status|assign|comment|todo|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) S.bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
 }
 
 function noteToolUse(S, M, o, x) {

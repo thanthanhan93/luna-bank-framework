@@ -19,9 +19,13 @@ test('FM_RE/bodyOf: closing --- at EOF without newline; non-ASCII value', () => 
   assert.equal(bodyOf('---\nsummary: tìm kiếm\n---'), '');
   assert.equal(parse('---\nsummary: "tìm kiếm"\n---\nb').fm.summary, 'tìm kiếm');
 });
-test('setFm: replaces key in CRLF block, creates block when missing', () => {
+test('setFm: replaces key in CRLF block, creates block when missing, removes key on null', () => {
   assert.equal(setFm('---\r\nk: 1\r\n---\r\nb', { k: 2 }), '---\nk: 2\n---\nb');
   assert.equal(setFm('b', { k: 2 }), '---\nk: 2\n---\nb');
+  assert.equal(setFm('---\na: 1\nb: 2\n---\nbody\n', { a: null, c: 3 }), '---\nb: 2\nc: 3\n---\nbody\n');
+  assert.equal(setFm('---\na: 1\n---\nbody\n', { a: null }), 'body\n');
+  assert.equal(setFm('---\na:\n- one\n- two\nb: 2\n---\nbody\n', { a: null }), '---\nb: 2\n---\nbody\n');
+  assert.equal(setFm('---\na:\n- one\n- two\nb: 2\n---\nbody\n', { a: 'x' }), '---\na: x\nb: 2\n---\nbody\n');
 });
 
 test('quoteDesc: always double quotes and round-trips through parse; canQuoteDesc rejects a double quote or backslash', () => {

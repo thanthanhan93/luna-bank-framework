@@ -69,15 +69,18 @@ function state() {
     if (fm && 'invalid_at' in fm) entry.dead = true;
     const bl = backlogItemOf(p);
     if (bl && ITEM_KINDS.includes(fm?.kind)) entry.kind = fm.kind; // frontmatter only; the id prefix is not read
-    if (bl?.done) entry.state = 'done';
+    if (bl?.done) { entry.status = 'done'; entry.state = 'done'; }
     files.push(entry);
   }
   for (const p of bodyCache.keys()) if (!seen.has(p)) { bodyCache.delete(p); version++; } // a deleted file changes refs too
   // refs (referenced-by badges) are the one O(n²) scan (2.5s at 1.4k files): served separately by GET /api/refs so state stays fast. Upgrade: link index at ~1k notes.
   // backlog state from backlog.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
-  // items(p) derives state/reason/flags/pr per item (one `git worktree list` per distinct checkout)
-  for (const p of new Set(files.map(f => backlogItemOf(f.p)).filter(b => b && !b.done).map(b => b.proj)))
-    for (const x of items(p)) { const f = files.find(f => f.p === itemRel(p, x.id)); if (f && f.state !== 'done') Object.assign(f, { state: x.state, reason: x.reason, flags: x.flags, pr: x.pr }); }
+  // items(p) derives lifecycle drift/flags/pr per item (one `git worktree list` per distinct checkout)
+  for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(Boolean)))
+    for (const x of items(p)) {
+      const f = files.find(f => f.p === itemRel(p, x.id));
+      if (f && f.state !== 'done') Object.assign(f, { status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr });
+    }
   for (const f of files) delete f.t;
   const trash = filesDeep(trashDir(), { soft: true }).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]) && bankFile(x.p));
   const a = git('rev-list', '--count', '@{u}..HEAD').trim(); // '' = no upstream or git error

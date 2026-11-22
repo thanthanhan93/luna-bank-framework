@@ -1,12 +1,15 @@
 // Backlog entity: the one owner of the backlog file layout (ADR 0034), item ids, claim keys and item parsing. Used by: bin/feature/backlog.mjs, bin/feature/context.mjs, bin/feature/curate/commit.mjs, bin/feature/git-guard.mjs, bin/feature/serve.mjs, bin/entity/ledger.mjs. Imports entity/cache.mjs (sync cache) and infra/git.mjs (worktrees).
-import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readdirSync, mkdirSync, writeFileSync, renameSync, rmSync, linkSync, unlinkSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { BANK } from '../infra/roots.mjs';
 import { branch, worktrees } from '../infra/git.mjs';
-import { readSyncCache, syncKey } from './cache.mjs';
+import { cacheRoot, ensureCache, readSyncCache, syncKey } from './cache.mjs';
 import { isDir, load2, load, clip } from '../infra/fs.mjs';
-import { ageText } from '../infra/time.mjs';
-import { DAY_MS } from '../infra/config.mjs';
+import { FM_RE, parse, setFm } from '../infra/frontmatter.mjs';
+import { withLock } from '../infra/lock.mjs';
+import { ageText, today, clock } from '../infra/time.mjs';
+import { cfg, DAY_MS } from '../infra/config.mjs';
 
 
 export const claimKey = () => branch() || null; // null on detached HEAD / no git: such a session cannot claim and owns nothing
@@ -22,6 +25,12 @@ export const bdirRel = proj => `work/${proj}/backlog/`;
 export const isOpen = (proj, id) => existsSync(itemPath(proj, id));
 const DONE_NAME = /^(.+)-(\d{4})-(\d{2})-(\d{2})\.md$/; // done/<id>-<YYYY-MM-DD>.md: the one owner of the done file name pattern (donePath writes the name, this reads it); doneChecker, itemIntent, doneItems and doneParents all match through it
 const OPEN_TODO = /^\s*-\s*\[ \]\s*(.*)$/; // the one owner of the open-Todo line pattern
+const DONE_TODO = /^\s*-\s*\[[xX]\]\s*(.*)$/;
+export const STATUSES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done']; // the one owner of valid explicit item statuses
+export const SHOW_COMMENTS_MAX = 30;
+export const SHOW_COMMENT_BYTES = 2048;
+export const SHOW_NOTES_BYTES = 8192;
+const FM_SHOW_ORDER = ['created', 'kind', 'status', 'assignee', 'waits-on', 'dispatch', 'source'];
 const doneNames = d => (existsSync(d) ? readdirSync(d) : []).map(n => n.match(DONE_NAME)).filter(Boolean); // [match, id, y, m, d] per done file
 // id => closed under work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md (dir listed once; missing dir = none)
 export const doneChecker = proj => {
@@ -61,16 +70,17 @@ export const closedTargets = (p, todos) => {
   const isDone = doneChecker(p);
   return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));
 };
-// Link file <id>.claim (seam `link file`): line 1 branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Readers compare line 1 only; a legacy one-line link still resolves.
+// Link file <id>.claim (seam `link file`): line 1 branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Readers compare line 1 only.
 export const linkText = (branch, checkout, iso = new Date().toISOString()) => `${branch}\ncheckout: ${checkout}\nlinked: ${iso}\n`;
 // Done line (seam `Done line`, evidence form): `Done: <evidence>[, branch <branch>]`, no trailing newline; sync writes `Done: PR <n> merged <date>, branch <branch>`.
 export const doneLine = (evidence, branch = '') => `Done: ${evidence}${branch ? `, branch ${branch}` : ''}`;
 export const ownerOf = (proj, id) => load2(claimPath(proj, id)).split('\n')[0].trim(); // '' without a link file
-// Link of item id (seam `link file`): { branch, checkout, linked }, '' for an absent field; null without a link file. Branch = ownerOf (empty line 1 gives '?').
+// Link of item id (seam `link file`): { branch, checkout, linked } when all three fields are present; null without a link file or on an incomplete/legacy link.
 export const linkOf = (proj, id) => {
   if (!existsSync(claimPath(proj, id))) return null;
   const lines = load2(claimPath(proj, id)).split(/\r?\n/), val = k => lines.find(l => l.startsWith(k + ':'))?.slice(k.length + 1).trim() || '';
-  return { branch: ownerOf(proj, id) || '?', checkout: val('checkout'), linked: val('linked') };
+  const branch = ownerOf(proj, id), checkout = val('checkout'), linked = val('linked');
+  return branch && checkout && linked ? { branch, checkout, linked } : null;
 };
 // id of the open item whose link line 1 equals owner equals owner, else '' (leftover claim without an open item = unclaimed)
 export const claimedBy = (proj, owner) => {
@@ -80,16 +90,231 @@ export const claimedBy = (proj, owner) => {
     && ownerOf(proj, f.slice(0, -6)) === owner);
   return f ? f.slice(0, -6) : '';
 };
-const intentOf = body => body.match(/^Intent:[ \t]*(.*)$/m)?.[1].trim() || '';
+const headerEnd = ls => { const i = ls.findIndex(l => /^##\s+/.test(l)); return i < 0 ? ls.length : i; };
+const headerLines = (body = '') => { const ls = body.split(/\r?\n/); return ls.slice(0, headerEnd(ls)); };
+const fieldOf = (body, name) => {
+  const re = new RegExp(`^${name}:[ \\t]*(.*)$`);
+  for (const l of headerLines(body)) {
+    const m = l.match(re);
+    if (m) return m[1].trim();
+  }
+  return '';
+};
+export const intentOf = body => fieldOf(body, 'Intent');
+export const planOf = body => fieldOf(body, 'Plan');
+function sectionBounds(lines, name) {
+  const re = new RegExp(`^##\\s+${name}\\s*$`, 'i');
+  const start = lines.findIndex(l => re.test(l.trim()));
+  if (start < 0) return null;
+  let end = lines.length;
+  for (let i = start + 1; i < lines.length; i++) {
+    if (/^##\s+/.test(lines[i])) { end = i; break; }
+  }
+  return { start, end };
+}
+export function notesOf(body = '') {
+  const ls = body.split(/\r?\n/), b = sectionBounds(ls, 'Notes');
+  return b ? ls.slice(b.start + 1, b.end).join('\n').trim() : '';
+}
+export function commentsOf(body = '') {
+  const ls = body.split(/\r?\n/), b = sectionBounds(ls, 'Comments');
+  if (!b) return [];
+  const out = [];
+  for (const l of ls.slice(b.start + 1, b.end)) {
+    if (/^\s*-\s+/.test(l)) out.push(l.trim());
+    else if (l.trim() && out.length) out[out.length - 1] += `\n${l}`;
+  }
+  return out;
+}
+export const formatComment = (author, text, d = new Date()) => `- ${today(d)} ${clock(d)} ${author}: ${String(text).replace(/[\r\n]+/g, ' ').trim()}`;
+export function appendComment(content, line) {
+  const m = content.match(FM_RE), head = m ? m[0] : '', body = m ? content.slice(head.length) : content;
+  const ls = body.split(/\r?\n/), b = sectionBounds(ls, 'Comments');
+  if (!b) {
+    const base = body.replace(/\s+$/, '');
+    return `${head}${base ? `${base}\n` : ''}## Comments\n${line}\n`;
+  }
+  let at = b.end;
+  while (at > b.start + 1 && !ls[at - 1].trim()) at--;
+  ls.splice(at, 0, line);
+  return `${head}${ls.join('\n').replace(/\n*$/, '\n')}`;
+}
+export function setIntent(content, intent) {
+  const m = content.match(FM_RE), head = m ? m[0] : '', body = m ? content.slice(head.length) : content;
+  const ls = body.split(/\r?\n/), end = headerEnd(ls);
+  const idx = ls.slice(0, end).findIndex(l => /^Intent:/i.test(l));
+  if (idx >= 0) { ls[idx] = `Intent: ${intent}`; return head + ls.join('\n'); }
+  const h1 = ls.slice(0, end).findIndex(l => /^#\s+/.test(l));
+  ls.splice(h1 >= 0 ? h1 + 1 : 0, 0, `Intent: ${intent}`);
+  return head + ls.join('\n');
+}
+function parseTodoBlock(ls) {
+  const sec = headerEnd(ls);
+  const ti = ls.slice(0, sec).findIndex(l => /^Todo:[ \t]*$/i.test(l.trim()));
+  const open = [], closed = [];
+  let last = null, end = ti >= 0 ? ti + 1 : -1;
+  if (ti >= 0) {
+    while (end < sec) {
+      const l = ls[end];
+      if (OPEN_TODO.test(l)) { last = open; open.push(l.match(OPEN_TODO)[1]); end++; }
+      else if (DONE_TODO.test(l)) { last = closed; closed.push(l.match(DONE_TODO)[1]); end++; }
+      else if (/^[ \t]+\S/.test(l) && last) { last[last.length - 1] += `\n${l}`; end++; }
+      else if (!l.trim() && end + 1 < sec && (OPEN_TODO.test(ls[end + 1]) || DONE_TODO.test(ls[end + 1]))) end++;
+      else break;
+    }
+  }
+  return { ti, end, sec, open, closed };
+}
+function parseTodoIndex(raw, openCount) {
+  const n = typeof raw === 'number' ? raw : (/^\d+$/.test(String(raw ?? '').trim()) ? Number(raw) : NaN);
+  if (!Number.isInteger(n) || n < 1 || n > openCount) {
+    return { ok: false, error: openCount ? `todo index ${raw} out of range (1..${openCount})` : 'no open todo lines' };
+  }
+  return { ok: true, index: n - 1 };
+}
+export function updateTodos(content, { done = [], add = [], replace = [] } = {}) {
+  const m = content.match(FM_RE), head = m ? m[0] : '', body = m ? content.slice(head.length) : content;
+  const ls = body.split(/\r?\n/), { ti, end, sec, open, closed } = parseTodoBlock(ls);
+  const working = [...open];
+  const replaced = new Set();
+  for (const entry of replace) {
+    const idx = parseTodoIndex(entry?.index, open.length);
+    if (!idx.ok) return idx;
+    const text = String(entry?.text ?? '').replace(/[\r\n]+/g, ' ').trim();
+    if (!text) return { ok: false, error: 'replacement todo text must be non-empty' };
+    replaced.add(idx.index);
+    working[idx.index] = text;
+  }
+  const mark = new Set();
+  for (const raw of done) {
+    const idx = parseTodoIndex(raw, open.length);
+    if (!idx.ok) return idx;
+    if (replaced.has(idx.index)) return { ok: false, error: `cannot both --done and --replace todo index ${idx.index + 1}` };
+    mark.add(idx.index);
+  }
+  const nextOpen = [], nextClosed = [...closed];
+  working.forEach((text, i) => { if (mark.has(i)) nextClosed.push(text); else nextOpen.push(text); });
+  for (const text of add) nextOpen.push(text);
+  const block = ['Todo:', ...nextOpen.map(t => `- [ ] ${t}`), ...nextClosed.map(t => `- [x] ${t}`)];
+  if (ti >= 0) ls.splice(ti, end - ti, ...block);
+  else ls.splice(sec, 0, ...block);
+  return { ok: true, content: head + ls.join('\n').replace(/\n*$/, '\n') };
+}
+export function markDoneContent(content, evidence, branch = '') {
+  const next = setFm(content, { status: 'done', 'waits-on': null });
+  return `${next.replace(/\n*$/, '')}\n\n${doneLine(evidence, branch)}\n`;
+}
+function clipBytes(s, max) {
+  if (Buffer.byteLength(s, 'utf8') <= max) return s;
+  const suffix = '… [truncated]';
+  const limit = max - Buffer.byteLength(suffix, 'utf8');
+  let out = Buffer.from(s, 'utf8').subarray(0, Math.max(0, limit)).toString('utf8');
+  while (Buffer.byteLength(out, 'utf8') > limit || out.endsWith('\uFFFD')) out = out.slice(0, -1);
+  return out + suffix;
+}
+export function formatShow(content, id, { maxComments = SHOW_COMMENTS_MAX, maxCommentBytes = SHOW_COMMENT_BYTES, maxNotesBytes = SHOW_NOTES_BYTES } = {}) {
+  const { fm, body } = parse(content), out = [];
+  if (fm && Object.keys(fm).length) {
+    const keys = [...FM_SHOW_ORDER.filter(k => k in fm), ...Object.keys(fm).filter(k => !FM_SHOW_ORDER.includes(k))];
+    out.push('---', ...keys.map(k => `${k}: ${Array.isArray(fm[k]) ? `[${fm[k].join(', ')}]` : fm[k]}`), '---');
+  }
+  const hdr = headerLines(body);
+  const title = hdr.find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
+  out.push(`# ${title}`);
+  const intent = intentOf(body); if (intent) out.push(`Intent: ${intent}`);
+  const parent = parentOf({ body }); if (parent) out.push(`Parent: ${parent}`);
+  const plan = planOf(body); if (plan) out.push(`Plan: ${plan}`);
+  const { open } = parseTodoBlock(body.split(/\r?\n/));
+  if (open.length) out.push('Todo:', ...open.map((t, i) => `${i + 1}. [ ] ${t}`));
+  const header = clipBytes(out.join('\n'), SHOW_NOTES_BYTES);
+  out.length = 0;
+  out.push(header);
+  const notes = notesOf(body);
+  if (notes) out.push('## Notes', clipBytes(notes, maxNotesBytes));
+  const comments = commentsOf(body);
+  if (comments.length) {
+    out.push('## Comments');
+    if (comments.length > maxComments) out.push(`${comments.length - maxComments} older comments`);
+    for (const c of comments.slice(-maxComments)) out.push(clipBytes(c, maxCommentBytes));
+  }
+  return out.join('\n') + '\n';
+}
+export function writeAtomic(file, content) {
+  const dir = dirname(file);
+  mkdirSync(dir, { recursive: true });
+  const tmp = join(dir, `.tmp-${process.pid}-${randomUUID()}`);
+  writeFileSync(tmp, content);
+  try { renameSync(tmp, file); }
+  catch (e) { try { unlinkSync(tmp); } catch {} throw e; }
+}
+export function withItemLock(proj, id, fn, { failOpenSetup = false } = {}) {
+  const dir = join(cacheRoot(BANK), 'backlog', proj, id);
+  let setupOk = true;
+  try {
+    ensureCache(BANK);
+    mkdirSync(dir, { recursive: true });
+  } catch (e) {
+    if (!failOpenSetup) throw e;
+    setupOk = false;
+  }
+  if (!setupOk) return fn();
+  return withLock(dir, fn, {
+    waitMs: cfg('timeouts.backlog_lock_wait_ms'),
+    staleMs: cfg('timeouts.backlog_lock_stale_ms'),
+    pollMs: cfg('timeouts.backlog_lock_poll_ms'),
+    label: itemRel(proj, id),
+  });
+}
+export function mutateItem(proj, id, fn) {
+  const path = itemPath(proj, id);
+  return withItemLock(proj, id, () => {
+    if (!existsSync(path)) return { ok: false, code: 2, error: `unknown item ${id}; run backlog list` };
+    const content = readFileSync(path, 'utf8');
+    const res = fn(content);
+    if (!res.ok) return res;
+    if (res.content !== undefined && res.content !== content) writeAtomic(path, res.content);
+    return res;
+  });
+}
+export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = null, failOpenLockSetup = false } = {}) {
+  const src = itemPath(proj, id), dest = donePath(proj, id, date);
+  return withItemLock(proj, id, () => {
+    if (!existsSync(src)) return { ok: false, reason: 'missing' };
+    const curOwner = ownerOf(proj, id);
+    if (checkOwner) {
+      const denied = checkOwner(curOwner);
+      if (denied) return { ok: false, reason: 'taken', message: denied };
+    }
+    if (existsSync(dest)) return { ok: false, reason: 'exists' };
+    const raw = readFileSync(src, 'utf8');
+    const parsed = parse(raw), body = parsed?.body || '';
+    const kind = KINDS.includes(parsed?.fm?.kind) ? parsed.fm.kind : '';
+    const warn = causeWarning(id, kind, body);
+    const openTodos = body.split(/\r?\n/).filter(l => OPEN_TODO.test(l)).length;
+    const prev = branch || curOwner;
+    const next = markDoneContent(raw, evidence, prev);
+    const doneDir = dirname(dest);
+    mkdirSync(doneDir, { recursive: true });
+    const tmp = join(doneDir, `.tmp-${process.pid}-${randomUUID()}`);
+    writeFileSync(tmp, next);
+    try { linkSync(tmp, dest); }
+    catch (e) { if (e.code === 'EEXIST') return { ok: false, reason: 'exists' }; throw e; }
+    finally { try { unlinkSync(tmp); } catch {} }
+    try { unlinkSync(src); }
+    catch (e) { if (e.code !== 'ENOENT') { try { unlinkSync(dest); } catch {} throw e; } }
+    rmSync(claimPath(proj, id), { force: true });
+    return { ok: true, dest, warn, branch: prev, openTodos };
+  }, { failOpenSetup: failOpenLockSetup });
+}
 // A `kind: fix` item closes with `Cause: <path:line or PR n>` and `catchable: yes|no` (docs/spec/practices/README.md Diagnosis); '' when it does, else the warn line. Other kinds never warn.
 export const causeWarning = (id, kind, body = '') => {
   if (kind !== 'fix') return '';
   const miss = [/^Cause:[ \t]*\S/m.test(body) ? '' : 'Cause:', /^catchable:[ \t]*(yes|no)\b/m.test(body) ? '' : 'catchable: yes|no'].filter(Boolean);
   return miss.length ? `warn: ${id} is kind fix and closes without ${miss.join(' and ')}` : '';
 };
-// Parent id of an item (seam `Parent field`): the `Parent: <id>` line in the header, i.e. before the first `Todo:` line; null without it.
+// Parent id of an item (seam `Parent field`): the `Parent: <id>` line in the header, i.e. before the first `Todo:` or `## ` section; null without it.
 export const parentOf = item => {
-  for (const l of (item.body || '').split(/\r?\n/)) {
+  for (const l of headerLines(item.body || '')) {
     if (/^Todo:/.test(l)) return null;
     const m = l.match(/^Parent:[ \t]*(\S+)/);
     if (m) return m[1];
@@ -144,47 +369,90 @@ export function items(proj, { states = true } = {}) {
     const title = p?.body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
     const todos = (p?.body || '').split('\n').map(l => l.match(OPEN_TODO)).filter(Boolean).map(m => m[1]);
     const owner = fs.includes(`${id}.claim`) ? (ownerOf(proj, id) || '?') : '';
-    const blocked = todos.length > 0 && todos[0].includes('(blocked:');
-    const parked = todos.length > 0 && todos.every(t => / when /.test(t));
-    const trigger = todos[0]?.includes(' when ') ? todos[0].slice(todos[0].indexOf(' when ') + 6).trim() : '';
     const body = p?.body || '';
     const link = fs.includes(`${id}.claim`) ? linkOf(proj, id) : null;
     const kind = KINDS.includes(p?.fm?.kind) ? p.fm.kind : '';
-    const item = { id, title, todos, owner, blocked, parked, trigger, intent: intentOf(body), parent: parentOf({ body }), body, kind, checkout: link?.checkout || '', linked: link?.linked || '' };
+    const status = STATUSES.includes(p?.fm?.status) ? p.fm.status : '';
+    const assignee = typeof p?.fm?.assignee === 'string' ? p.fm.assignee.trim() : '';
+    const waitsOn = typeof p?.fm?.['waits-on'] === 'string' ? p.fm['waits-on'].trim() : '';
+    const dispatch = typeof p?.fm?.dispatch === 'string' ? p.fm.dispatch.trim() : '';
+    const item = { id, title, todos, owner, intent: intentOf(body), parent: parentOf({ body }), body, kind, status, assignee, waitsOn, dispatch, checkout: link?.checkout || '', linked: link?.linked || '' };
     if (!states) return item;
-    const ce = cache[syncKey(proj, id)];
+    const ce = link ? cache[syncKey(proj, id)] : undefined;
     if (link?.checkout && !wts.has(link.checkout)) wts.set(link.checkout, worktrees(link.checkout));
     const st = itemState(item, link, ce, link?.checkout ? wts.get(link.checkout) : null);
-    return { ...item, state: st.state, reason: st.reason || '', flags: st.flags, pr: link ? (ce?.pr ?? null) : null, cachedAt: link ? ce?.at || '' : '' };
+    return { ...item, state: st.state, reason: st.reason || '', flags: st.flags, drift: st.drift || '', pr: ce?.pr ?? null, cachedAt: ce?.at || '' };
   });
 }
+const STATUS_ORDER = ['review', 'running', 'blocked', 'ready', 'todo', 'triage'];
 const STATE_ORDER = ['in review', 'in worktree', 'idle'];
-const stateRank = x => { const i = STATE_ORDER.indexOf(x.state); return i < 0 ? STATE_ORDER.length : i; }; // unknown or missing state sorts as open
-export const byTaken = (x, y) => stateRank(x) - stateRank(y) || x.id.localeCompare(y.id); // in review, in worktree, idle, open, then id
+const statusRank = x => {
+  const i = STATUS_ORDER.indexOf(x.status);
+  if (i >= 0) return i;
+  const j = STATE_ORDER.indexOf(x.state);
+  return STATUS_ORDER.length + (j < 0 ? STATE_ORDER.length : j); // unset status falls back to derived lifecycle rank after explicit lanes
+};
+export const byTaken = (x, y) => statusRank(x) - statusRank(y) || x.id.localeCompare(y.id);
 export const itemLine = x => {
   const showTitle = slug(x.title) !== x.id;
-  const state = x.state && x.state !== 'open' ? `[${x.state}${x.reason ? `: ${x.reason}` : ''}]` : '';
-  const tokens = [x.kind ? `[${x.kind}]` : '', state, ...(x.flags || []).map(f => `[${f}]`), x.owner ? clip(x.owner, 40) : '', typeof x.pr === 'number' ? `PR ${x.pr}` : ''].filter(Boolean);
+  const tokens = [
+    x.kind ? `[${x.kind}]` : '',
+    x.status ? `[${x.status}]` : '',
+    x.waitsOn ? `[waits-on: ${clip(x.waitsOn, 30)}]` : '',
+    x.drift ? `[drift: ${clip(x.drift, 40)}]` : '',
+    ...(x.flags || []).map(f => `[${f}]`),
+    x.assignee ? `@${clip(x.assignee, 24)}` : '',
+    x.owner ? clip(x.owner, 40) : '',
+    typeof x.pr === 'number' ? `PR ${x.pr}` : '',
+  ].filter(Boolean);
   const tags = tokens.map(t => ` ${t}`).join('');
   const head = `- ${x.id}`;
   return head + (showTitle ? `: ${clip(x.title, Math.max(10, 110 - head.length - 2 - tags.length))}` : '') + tags; // ponytail: title gets what is left of 110 (min 10), tags never clipped; keeps 30 lines ~3.3k of OUT_MAX
 };
-// Lifecycle state of an item (seam `item state`), pure. Precedence: done > in review > in worktree > idle > open; the last three of those with a link only.
+const UNCLAIMED_STATUSES = new Set(['triage', 'todo', 'ready']);
+function driftReason(status, state, reason, done, { wt = null, prState = null, hasCheckout = false } = {}) {
+  if (done) return status && status !== 'done' ? 'done' : '';
+  if (status === 'done') return 'not in done/';
+  if (status === 'running') {
+    if (wt) return '';
+    if (state === 'open') return 'no worktree';
+    if (state === 'idle') return reason;
+    return hasCheckout ? 'worktree missing' : 'checkout missing';
+  }
+  if (status === 'review' || status === 'blocked') {
+    if (state === 'idle') return reason;
+    return prState === 'CLOSED' ? 'closed PR' : '';
+  }
+  if (UNCLAIMED_STATUSES.has(status)) {
+    if (state === 'open') return '';
+    return state === 'idle' ? reason : state === 'in worktree' ? 'in worktree' : 'open PR';
+  }
+  // Unset or unknown status: flag only when link/PR/worktree facts show non-open lifecycle state.
+  if (state === 'open') return '';
+  return state === 'idle' ? reason : state;
+}
+// Derived lifecycle facts + drift check against explicit `item.status`, pure. Precedence: done > in review > in worktree > idle > open.
 // link { branch, checkout, linked } | null; cacheEntry = sync cache value | undefined; worktrees = worktrees(link.checkout) | null.
 export const itemState = (item, link, cacheEntry, worktrees) => {
+  const ce = link ? cacheEntry : null;
   const flags = [];
-  if (item.blocked) flags.push('blocked');
-  if (item.parked) flags.push(item.trigger ? `parked: when ${clip(item.trigger, 40)}` : 'parked');
-  if (cacheEntry?.ghOk === false) { const t = Date.parse(cacheEntry.at); flags.push(`gh as of ${Number.isNaN(t) ? 'unknown' : ageText(Date.now() - t)}`); }
-  if (item.done) return { state: 'done', flags };
-  if (!link) return { state: 'open', flags };
-  if (cacheEntry?.prState === 'OPEN') return { state: 'in review', flags };
-  const wt = worktrees?.find(w => !w.main && w.branch === link.branch);
-  if (wt) return { state: 'in worktree', reason: ageText(Date.now() - wt.commitMs), flags };
-  const reason = !link.checkout || worktrees === null ? 'checkout missing'
-    : cacheEntry?.prState === 'CLOSED' ? 'closed PR'
-    : cacheEntry && cacheEntry.pr === null && cacheEntry.base ? `PR into ${cacheEntry.base}, not default`
-    : cacheEntry?.prState === 'MERGED' ? 'landing PR merged before link time'
-    : 'worktree missing';
-  return { state: 'idle', reason, flags };
+  if (ce?.ghOk === false) { const t = Date.parse(ce.at); flags.push(`gh as of ${Number.isNaN(t) ? 'unknown' : ageText(Date.now() - t)}`); }
+  let state = 'open', reason = '';
+  const hasCheckout = Boolean(link?.checkout && worktrees !== null);
+  const wt = link ? worktrees?.find(w => !w.main && w.branch === link.branch) || null : null;
+  if (item.done) state = 'done';
+  else if (link) {
+    if (ce?.prState === 'OPEN') state = 'in review';
+    else if (wt) { state = 'in worktree'; reason = ageText(Date.now() - wt.commitMs); }
+    else {
+      state = 'idle';
+      reason = !hasCheckout ? 'checkout missing'
+        : ce?.prState === 'CLOSED' ? 'closed PR'
+        : ce && ce.pr === null && ce.base ? `PR into ${ce.base}, not default`
+        : ce?.prState === 'MERGED' ? 'landing PR merged before link time'
+        : 'worktree missing';
+    }
+  }
+  const drift = driftReason(item.status || '', state, reason, !!item.done, { wt, prState: ce?.prState || null, hasCheckout });
+  return reason ? { state, reason, flags, drift } : { state, flags, drift };
 };
