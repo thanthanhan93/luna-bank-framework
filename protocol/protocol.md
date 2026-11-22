@@ -53,7 +53,7 @@
 `log/`:
 - Read: asked what was done today / last time / earlier, or about activity or task state: run `node "${BANK_BIN}" recent` first (`--days N` for older; asked what changed in a file or why it is the way it is: `recent --file <path>` before `git log`; `search` covers `knowledge/` only). Chain: recent → log → transcript → knowledge.
 - Write (first Read `${BANK_REF}/log.md`):
-  - When a piece of work is finished (PR opened, PR merged, user approves), right after the user corrects a fact or settles a decision, after a bank-state change (backlog add/drop/done, any write, edit or delete under `knowledge/` or `rules/`), and at handoff. Later: update that log, never a second one.
+  - When a piece of work is finished (PR opened, PR merged, user approves), right after the user corrects a fact or settles a decision, after a bank-state change (backlog add/drop/done, any write, edit or delete under `knowledge/` or `rules/`), and at handoff (write `Handoff:` per `log.md`). Later: update that log, never a second one.
   - Close: the session's log file is closed with `node "${BANK_BIN}" log-close <logfile>` only when the user says close, finish or end session ("đóng", "kết thúc", "end session"); never on a merge or `backlog done` alone, since a session can merge several PRs.
 - Change: never delete or move a log or stub, even on user order; say log curation handles logs.
 - Curation: an agent starts log curation only on the user's request; never offer to run it.
@@ -61,10 +61,9 @@
 ### Backlog item
 `backlog/`:
 - Write:
-  - Create an item when a goal outlives the session; work landing in-session needs none. Add and link (`node "${BANK_BIN}" backlog add`, then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree) when the session opens a PR it will not see merged or stops with the finish line unmet; format and flags: `backlog.md`. Name the id and Intent in that turn's reply.
-  - After each log write with a claimed backlog item, and before work turns away from an unfinished claimed item, Read `${BANK_REF}/backlog.md` and update that item's Todo through `backlog todo` per it.
-  - At handoff, write the item's `## Notes` (Read `${BANK_REF}/handoff.md` first).
-- Change: through backlog commands (`backlog.md`), except `## Notes` at handoff (`handoff.md`); only the dispatcher runs `backlog status`, workers record results with `backlog comment`. The PR merging closes it (sync); other closes: `backlog.md` Done. Delete on user order: `backlog drop <id>`.
+  - Create an item when a goal outlives the session; work landing in-session needs none. Add and link (`node "${BANK_BIN}" backlog add`, then `node "${BANK_BIN}" backlog claim <id>` from inside its worktree) when the session opens a PR it will not see merged or stops with the finish line unmet (except at handoff: handoff never creates, claims, or edits backlog items); format and flags: `backlog.md`. Name the id and Intent in that turn's reply.
+  - After each non-handoff log write with a claimed backlog item, and before work turns away from an unfinished claimed item (except at handoff), Read `${BANK_REF}/backlog.md` and update that item's Todo through `backlog todo` per it.
+- Change: through backlog commands (`backlog.md`), except `## Notes` (item context; never edited at handoff); only the dispatcher runs `backlog status`, workers record results with `backlog comment`. The PR merging closes it (sync); other closes: `backlog.md` Done. Delete on user order: `backlog drop <id>`.
 
 ### Work doc
 `docs/`:

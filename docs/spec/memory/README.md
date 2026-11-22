@@ -79,7 +79,7 @@ The item format is owned by `protocol/backlog.md`; code reads these parts.
 | `Parent:` | a `Parent: <id>` line in the header before `Todo:` or `## ` | `parentOf()`, `bin/entity/backlog.mjs` |
 | `Plan:` | first `Plan:` header line (before `## `) | `planOf()`, `bin/entity/backlog.mjs` |
 | Open Todo | each `- [ ]` line; numbered 1..N in `show`, updated by `backlog todo` | `bin/entity/backlog.mjs` |
-| `## Notes` | optional handoff section, overwritten by `/handoff` | `notesOf()`, `bin/entity/backlog.mjs` |
+| `## Notes` | optional item context (work doc pointer, gotchas), updated during work | `notesOf()`, `bin/entity/backlog.mjs` |
 | `## Comments` | append-only `- YYYY-MM-DD HH:MM <author>: <text>` lines | `commentsOf()`, `appendComment()`, `bin/entity/backlog.mjs` |
 | Link `<id>.claim` | line 1 branch, `checkout: <git common dir>`, `linked: <ISO time>`; `ownerOf()` compares line 1; `linkOf()` requires all 3 fields | `bin/entity/backlog.mjs` |
 | `Done:` line | `Done: <evidence>[, branch <b>]`, appended in `done/`; the last one gives the branch | `bin/entity/backlog.mjs` |
@@ -115,7 +115,7 @@ Failures shared by every command:
 | `rules` | `# Bank rules: ...` then every project rule body in name order; `--global` puts every `rules/global` body first; nothing is shed (`rulesOutput`) | Claude Code: whole rules under `OUT_MAX`; the rule that would pass it and every later one are listed by absolute path under `# Bank rules past the output cap: Read each file now and follow it`, never cut mid-rule; `--global` uncapped |
 | `index` | `INDEX_HEADER` (search command, fallback `rg`), then `## <scope>` and `- <slug>: <summary>` per valid note with a summary, project then global, each row clipped to 80 chars (`ctx:130-149`, `bin/entity/note.mjs:22-30`) | over 119 rows: the current project's rows stay in full and global folds to one line `- knowledge/global: <n> notes (<slugs>)` clipped to 80 chars; when the project rows alone still pass the cap, each scope folds to one line (`indexOutput`) |
 | `skills` | `# SKILLS: ...` then `- <name>: <description> (<path>)` per project skill with a description (`ctx:153-169`) | `SKILLS_MAX` 40 lines and under 9,000 chars, then `- (+n more not listed)` |
-| `works` | `# Bank works: ...`: the item linked to this branch (path, title, `Status:` when set, `Intent:`, open Todo lines, a pointer to its `## Notes`), the uncurated count with "→ user can run /curate", one curate notice line, the other open items one `itemLine()` each sorted by `byTaken()` (explicit status lane `review`, `running`, `blocked`, `ready`, `todo`, `triage`, then unset by derived state, then id), with an `intent:` line, then a `Cleanup` block (`ctx:108-137`) | `BACKLOG_MAX` 30 items then `…n more`; `CLEANUP_MAX` 10 lines then `…n more cleanup lines`; `cap()` |
+| `works` | `# Bank works: ...`: the item linked to this branch (path, title, `Status:` when set, `Intent:`, open Todo lines, a pointer to its `## Notes` for item context and the previous session log's `Handoff:`), the uncurated count with "→ user can run /curate", one curate notice line, the other open items one `itemLine()` each sorted by `byTaken()` (explicit status lane `review`, `running`, `blocked`, `ready`, `todo`, `triage`, then unset by derived state, then id), with an `intent:` line, then a `Cleanup` block (`ctx:108-137`) | `BACKLOG_MAX` 30 items then `…n more`; `CLEANUP_MAX` 10 lines then `…n more cleanup lines`; `cap()` |
 
 - **Cleanup lines** (`ctx:43-62`): `idle link:` for idle items the 30-item cap cut; `worktree of done item:` and `worktree without item:` for worktrees of this repo, never the main one or the current branch's; `<id>: all children done`; up to 5 open Todo lines of each item done in the last 2 days.
 - **Sync notice**: while `.cache/sync-fail` exists, `works` prints one line `bank not synced: <reason>` before the curate notice, until a sync succeeds and removes the file.
@@ -394,7 +394,7 @@ Failures shared by every command:
 | Note, overview | the session (protocol `Knowledge` Write); curate writer; `/overview` | same; `invalid_at` on user order or by curate | `rm` only on user order |
 | Log | the session | the session; `log-stub` stamps `session:`, `cwd:`, `closed:`; `log-close` stamps `closed:` | never by a session; curate moves it to `archive/`; `bank ui` delete moves it to trash |
 | Stub | `log-stub` (also via the sweep) | `log-stub` | never by a session; curate moves it to `archive/`; `bank ui` delete moves it to trash |
-| Backlog item | `backlog add` | `backlog status\|assign\|comment\|todo`; `## Notes` by `/handoff`; `done` and `backlog sync` move it | `backlog drop` |
+| Backlog item | `backlog add` | `backlog status\|assign\|comment\|todo`; `## Notes` updated in place during work; `done` and `backlog sync` move it | `backlog drop` |
 | Item link | `backlog claim` | - | `release`, `drop`, `done`, `backlog sync` |
 | Work doc, Bank docs, `RENAMES.md` | the session | the session | the session |
 | Git history | `bank sync` | - | - |

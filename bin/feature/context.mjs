@@ -83,7 +83,7 @@ export function curateNoticeLine(proj, now = Date.now()) {
   } catch { return ''; }
 }
 
-// Claimed item block in worksOutput: title, status, intent, open todos from Todo:, and notes pointer.
+// Claimed item block in worksOutput: title, status, intent, open todos from Todo:, and item-context/handoff pointer.
 function claimedItemLines(proj, x) {
   const p = itemRel(proj, x.id), out = [`Claimed by this branch: ${p}`];
   const bl = (x.body || '').split(/\r?\n/), t = bl.find(l => /^#\s+/.test(l));
@@ -100,7 +100,7 @@ function claimedItemLines(proj, x) {
       if (/^\s*-\s*\[ \]\s*/.test(bl[i])) out.push(bl[i].trim());
     }
   }
-  out.push(`Notes: read ## Notes in ${p} when you need the last handoff.`);
+  out.push(`Notes: read ## Notes in ${p} for item context; read Handoff: in the previous session log (bank recent) when you need the last handoff.`);
   return out.join('\n');
 }
 

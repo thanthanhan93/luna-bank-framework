@@ -855,7 +855,7 @@ test('works: claimed item prints only title, Intent, open todos and pointer; Not
   put(bank, 'work/ry/backlog/big.md', '# big\nIntent: finish big item\nTodo:\n- [ ] open step 1\n- [x] done step 2\n- [ ] open step 3\n## Notes\nNOTE_LATE\n');
   put(bank, 'work/ry/backlog/big.claim', 'feat-me\n');
   const w = worksIn(bank, repo).stdout;
-  assert.match(w, /Claimed by this branch: work\/ry\/backlog\/big\.md\n# big\nIntent: finish big item\n- \[ \] open step 1\n- \[ \] open step 3\nNotes: read ## Notes in work\/ry\/backlog\/big\.md when you need the last handoff\./);
+  assert.match(w, /Claimed by this branch: work\/ry\/backlog\/big\.md\n# big\nIntent: finish big item\n- \[ \] open step 1\n- \[ \] open step 3\nNotes: read ## Notes in work\/ry\/backlog\/big\.md for item context; read Handoff: in the previous session log \(bank recent\) when you need the last handoff\./);
   assert.doesNotMatch(w, /done step 2/);
   assert.doesNotMatch(w, /NOTE_LATE/);
 });
@@ -866,21 +866,21 @@ test('works: claimed item edge cases - no Todo section, no Intent, empty body', 
   put(bank, 'work/rye/backlog/notodo.md', '# No Todo\nIntent: just intent\n');
   put(bank, 'work/rye/backlog/notodo.claim', 'feat-edge\n');
   let w = worksIn(bank, repo).stdout;
-  assert.match(w, /Claimed by this branch: work\/rye\/backlog\/notodo\.md\n# No Todo\nIntent: just intent\nNotes: read ## Notes in work\/rye\/backlog\/notodo\.md when you need the last handoff\./);
+  assert.match(w, /Claimed by this branch: work\/rye\/backlog\/notodo\.md\n# No Todo\nIntent: just intent\nNotes: read ## Notes in work\/rye\/backlog\/notodo\.md for item context; read Handoff: in the previous session log \(bank recent\) when you need the last handoff\./);
   assert.doesNotMatch(w, /- \[ \]/);
 
   put(bank, 'work/rye/backlog/nointent.md', '# No Intent\nTodo:\n- [ ] only step\n');
   put(bank, 'work/rye/backlog/nointent.claim', 'feat-edge\n');
   rmSync(join(bank, 'work/rye/backlog/notodo.claim'), { force: true });
   w = worksIn(bank, repo).stdout;
-  assert.match(w, /Claimed by this branch: work\/rye\/backlog\/nointent\.md\n# No Intent\n- \[ \] only step\nNotes: read ## Notes in work\/rye\/backlog\/nointent\.md when you need the last handoff\./);
+  assert.match(w, /Claimed by this branch: work\/rye\/backlog\/nointent\.md\n# No Intent\n- \[ \] only step\nNotes: read ## Notes in work\/rye\/backlog\/nointent\.md for item context; read Handoff: in the previous session log \(bank recent\) when you need the last handoff\./);
   assert.doesNotMatch(w, /Intent:/);
 
   put(bank, 'work/rye/backlog/empty.md', '');
   put(bank, 'work/rye/backlog/empty.claim', 'feat-edge\n');
   rmSync(join(bank, 'work/rye/backlog/nointent.claim'), { force: true });
   w = worksIn(bank, repo).stdout;
-  assert.match(w, /Claimed by this branch: work\/rye\/backlog\/empty\.md\nNotes: read ## Notes in work\/rye\/backlog\/empty\.md when you need the last handoff\./);
+  assert.match(w, /Claimed by this branch: work\/rye\/backlog\/empty\.md\nNotes: read ## Notes in work\/rye\/backlog\/empty\.md for item context; read Handoff: in the previous session log \(bank recent\) when you need the last handoff\./);
   assert.doesNotMatch(w, /Claimed by this branch:.*\n\n.*Notes:/);
 });
 

@@ -31,3 +31,8 @@
 ## Open
 
 - Work left undone, anything waiting on the user, unresolved reviewer or thinker points; an item already in the backlog is one pointer line `(backlog <id>)`, never restated; decisions and closures belong in `Done:`, not here.
+
+## Handoff
+
+- Optional, at handoff; plain `Handoff:` after `Open:` with `- ` bullets (overwritten on each handoff of the session).
+- Holds: where the session stopped, every touched backlog item as a `(backlog <id>)` pointer (never edit or restate the item), next step, and unverified points or constraints (plus suggested skills if any).

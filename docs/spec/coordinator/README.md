@@ -116,7 +116,7 @@ The item format, link and status are owned by `protocol/backlog.md` and the glos
 - **Runtime handle details** (worker handle, run, terminal, retry token): held by the runtime; the item records `dispatch:` when moving to `running` (`backlog status <id> running --dispatch <id>`). The coordinator still starts each worker with `--task-title "<project>/<id>"` and `--worktree branch:<branch>` so recovery can fall back to `run-list`, `task-list --run` and `worker-list --run`.
 - **Authority level and priority:** lines in the item's `## Notes`: `Authority: <local|external write|user sign-off>` (absent means `local`) and `Priority: <n>` (absent means last).
 - **Approval:** while pending, `bank backlog status <id> blocked --comment "Approve <proposal path>: ..."` (glossary "Item status"); once settled, `Approval: <user|thinkers>` in `## Notes`.
-- `/handoff` overwrites `## Notes` (`protocol/handoff.md`): after a handoff the coordinator rewrites its lines.
+- `/handoff` writes the session log's `Handoff:` section (`protocol/log.md`) and never edits backlog items, so `## Notes` stays intact across handoffs.
 
 **Ad hoc tasks:** a task with no project has no item, no claim and no stored state.
 The coordinator runs it and returns the result; after a restart it is not rebuilt.

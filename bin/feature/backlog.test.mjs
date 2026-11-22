@@ -283,7 +283,7 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, unavailabl
   put(bank, 'work/bl2/backlog/open-item.md', '---\nstatus: ready\nassignee: claude\n---\n# Open Item\nIntent: go\nTodo:\n- [ ] wait (blocked: false positive)\n- [ ] run when ready\n');
 
   const ctx = run(bank, repo, 'context', 'works').stdout;
-  assert.match(ctx, /Claimed by this branch: work\/bl2\/backlog\/own-task\.md\n# Own Task\nIntent: finish it\n- \[ \] do step 1\nNotes: read ## Notes in work\/bl2\/backlog\/own-task\.md when you need the last handoff\./);
+  assert.match(ctx, /Claimed by this branch: work\/bl2\/backlog\/own-task\.md\n# Own Task\nIntent: finish it\n- \[ \] do step 1\nNotes: read ## Notes in work\/bl2\/backlog\/own-task\.md for item context; read Handoff: in the previous session log \(bank recent\) when you need the last handoff\./);
   assert.match(ctx, /- taken-item \[running\] \[drift: checkout missing\] @antigravity feat\/other/);
   assert.match(ctx, /- blocked-item \[blocked\] @dispatcher/);
   assert.match(ctx, /- parked-item \[todo\] \[waits-on: CI is green\]/);
