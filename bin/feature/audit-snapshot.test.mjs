@@ -193,7 +193,28 @@ test('audit report: corrects-lines and recorded-mistakes split by log platform',
   assert.deepEqual([at('corrects-lines-per-month')?.value, at('corrects-lines-per-month')?.n], [8, 7], 'existing per-month result stays');
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => [at('corrects-lines-per-month', pf).value, at('corrects-lines-per-month', pf).n]), [[3, 2], [3, 3], [2, 2]]);
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => at('recorded-mistakes', pf).value), [2, 3, 2]);
-  for (const id of ['corrects-lines-per-month', 'recorded-mistakes']) for (const pf of [undefined, 'claude-code', 'opencode', 'unknown']) assert.ok(!at(id, pf).missing.includes('platform-split') && at(id, pf).missing.includes('pi'));
+  for (const id of ['corrects-lines-per-month', 'recorded-mistakes']) for (const pf of [undefined, 'claude-code', 'opencode', 'unknown']) {
+    assert.ok(!at(id, pf).missing.includes('platform-split'));
+    assert.equal(at(id, pf).missing.includes('pi'), mo <= '2026-11');
+  }
+});
+
+test('audit report: historical 2026-11 logs keep pi missing, 2026-12 logs omit it, and pi UUID stubs stay unknown', async () => {
+  const b = mkbank();
+  const body = 'Failures:\n- broke\nOpen:\n- CORRECTS knowledge/p/a.md: wrong\n';
+  put(b, 'work/p/log/2026-11-10-1000-pre.md', body);
+  put(b, 'work/p/log/2026-12-02-1000-post.md', `session: 0a1b2c3d-1111-2222-3333-444455556666\n${body}`);
+  put(b, 'work/p/log/2026-11-10-1000-stub-bba305ed.md',
+    '# Log stub (pi SessionEnd): session left no log\n\nsession: 01a2000a-e6d6-77c8-86b4-6a53bba305ed\ntranscript: /Users/than.an/.pi/agent/sessions/--repo--/s.jsonl\nbank writes:\n- work/p/log/2026-11-10-1000-pre.md\nfiles modified:\n');
+  assert.equal(snap(b).status, 0);
+  const { results } = await runMeasures({ bank: b, ids: ['corrects-lines-per-month', 'recorded-mistakes'] });
+  const at = (id, mo, pf) => results.find(r => r.id === `${id}.${mo}${pf ? `.${pf}` : ''}`);
+  for (const id of ['corrects-lines-per-month', 'recorded-mistakes']) {
+    assert.ok(at(id, '2026-11').missing.includes('pi'), `${id} 2026-11 preserves missing pi`);
+    assert.ok(!at(id, '2026-12').missing.includes('pi'), `${id} 2026-12 omits pi`);
+    assert.equal(at(id, '2026-11', 'unknown')?.n, 1, `${id}: log written by pi UUID stub stays unknown`);
+    assert.equal(at(id, '2026-11', 'claude-code'), undefined, `${id}: pi UUID stub is not misattributed to claude-code`);
+  }
 });
 
 test('audit report: a log with no session line takes the platform of the stub that lists it under bank writes', async () => {

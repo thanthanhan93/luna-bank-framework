@@ -78,31 +78,6 @@
       ]
     },
     {
-      "id": "pi",
-      "type": "frontend",
-      "label": "pi adapter",
-      "sublabel": "bank.ts",
-      "pos": [
-        40,
-        260
-      ],
-      "size": [
-        120,
-        60
-      ],
-      "sources": [
-        {
-          "path": "adapters/pi/bank.ts",
-          "line": 15
-        },
-        {
-          "path": "adapters/pi/bank.ts",
-          "line": 122,
-          "label": "execFile node bank.mjs"
-        }
-      ]
-    },
-    {
       "id": "entry",
       "type": "backend",
       "label": "bank.mjs",
@@ -261,7 +236,7 @@
       "id": "source",
       "type": "cloud",
       "label": "source/",
-      "sublabel": "claude, opencode, pi",
+      "sublabel": "claude, opencode",
       "pos": [
         410,
         320
@@ -271,11 +246,6 @@
         70
       ],
       "sources": [
-        {
-          "path": "bin/source/pi.mjs",
-          "line": 1,
-          "end_line": 8
-        },
         {
           "path": "bin/source/opencode.mjs",
           "line": 14,
@@ -334,8 +304,7 @@
       "label": "adapters/ + hooks/: no import of bin/",
       "wraps": [
         "hooks",
-        "opencode",
-        "pi"
+        "opencode"
       ]
     },
     {
@@ -363,13 +332,6 @@
     {
       "id": "oc-spawn",
       "from": "opencode",
-      "to": "entry",
-      "label": "spawn",
-      "variant": "emphasis"
-    },
-    {
-      "id": "pi-spawn",
-      "from": "pi",
       "to": "entry",
       "label": "spawn",
       "variant": "emphasis"
@@ -450,14 +412,14 @@
         "feature (47 files incl. curate/): check, context, context-check, guard-dispatch, git-guard, agent-isolation, log-stub, log-sweep, search, serve, setup, sync",
         "entity (22): layers, log, stub, backlog, ledger, skill, rule, note, guard, guard-lint, guard-match, run, run-state",
         "infra (12): roots, config, fs, git, gh, lock, frontmatter, secrets, time, util, hook, color",
-        "source (3): claude, opencode, pi (import only infra/config)"
+        "source (2): claude, opencode (import only infra/config)"
       ]
     },
     {
       "dot": "violet",
       "title": "Process boundary",
       "items": [
-        "Adapters (adapters/opencode, adapters/pi) and hooks/hooks.json run node bin/bank.mjs <sub>; none imports bin/",
+        "Adapters (adapters/opencode) and hooks/hooks.json run node bin/bank.mjs <sub>; none imports bin/",
         "Adapter tests replay fixtures dumped via BANK_DUMP_EVENTS",
         "registry.mjs imports no cmd statically: one cmd loads per run"
       ]

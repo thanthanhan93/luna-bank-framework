@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from '../infra/frontmatter.mjs';
-import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, logSlug, logDate, sessionOf, cwdOf, setClosedFrontmatter, closedMs, startedMs } from './log.mjs';
+import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, logSlug, logDate, sessionOf, logPlatform, cwdOf, setClosedFrontmatter, closedMs, startedMs } from './log.mjs';
 
 test('LOG_NAME_HEAD / logSlug / logDate: <yyyy-mm-dd>-<hhmm>-<slug>.md', () => {
   assert.equal(LOG_NAME_HEAD, String.raw`\d{4}-\d\d-\d\d-\d{4}-`);
@@ -38,4 +38,31 @@ test('startedMs: reads started: frontmatter', () => {
   assert.equal(startedMs('---\nstarted: 2026-01-02T03:04:05.000Z\n---\nb\n'), Date.parse('2026-01-02T03:04:05.000Z'));
   assert.equal(startedMs('body only\n'), 0);
   assert.equal(startedMs('---\nstarted: nope\n---\nb\n'), 0);
+});
+
+test('logPlatform: classifies opencode, claude-code, and keeps historical pi stubs/transcripts unknown', () => {
+  assert.equal(logPlatform('session: ses_abc123\n'), 'opencode');
+  assert.equal(logPlatform('session: opencode\n'), 'opencode');
+  assert.equal(logPlatform('session: opencode-resume\n'), 'opencode');
+  assert.equal(logPlatform('session: 0a1b2c3d-1111-2222-3333-444455556666\n'), 'claude-code');
+  assert.equal(logPlatform('session: abcdef12\n'), 'claude-code');
+  assert.equal(logPlatform('session: custom-slug\n'), 'unknown');
+  assert.equal(logPlatform('no session line\n'), 'unknown');
+  assert.equal(logPlatform('# Log stub (pi SessionEnd): session left no log\n\nsession: 01a2000a-e6d6-77c8-86b4-6a53bba305ed\ntranscript: /tmp/nope.jsonl\n'), 'unknown');
+  assert.equal(logPlatform('---\nclosed: 2026-11-10T10:00:00.000Z\nstarted: 2026-11-10T09:00:00.000Z\n---\n# Log stub (pi SessionEnd): session left no log\n\nsession: 01a2000a-e6d6-77c8-86b4-6a53bba305ed\ntranscript: /tmp/nope.jsonl\n'), 'unknown');
+  assert.equal(logPlatform('# Log stub (pi sweep): session left no log\n\nsession: 01a18d72-b8a0-7309-ad2c-bf69a41134f8\n'), 'unknown');
+  assert.equal(logPlatform('session: 01a2000a-e6d6-77c8-86b4-6a53bba305ed\ntranscript: ~/.pi/agent/sessions/--x--/s.jsonl\n'), 'unknown');
+  assert.equal(logPlatform('session: 01a2000a-e6d6-77c8-86b4-6a53bba305ed\ntranscript: /Users/than.an/.pi/agent/sessions/--x--/s.jsonl\n'), 'unknown');
+  assert.equal(logPlatform('---\ntranscript: ~/.pi/agent/sessions/--x--/s.jsonl\n---\nsession: 01a2000a-e6d6-77c8-86b4-6a53bba305ed\n'), 'unknown');
+  assert.equal(logPlatform('# Log stub (SessionEnd): session left no log\n\nsession: 01a2000a-e6d6-77c8-86b4-6a53bba305ed\ntranscript: /Users/than.an/.pi/agent/sessions/--x--/s.jsonl\n'), 'unknown');
+});
+
+test('logPlatform: quoted pi stub or transcript lines in body never misclassify opencode or claude-code', () => {
+  const quoted = '# Log stub (pi SessionEnd): quoted example\ntranscript: /Users/than.an/.pi/agent/sessions/--x--/s.jsonl\n';
+  assert.equal(logPlatform(`session: ses_abc123\n\n${quoted}`), 'opencode');
+  assert.equal(logPlatform(`# Log stub (pi SessionEnd): quoted\n\nsession: ses_abc123\ntranscript: ~/.pi/agent/sessions/--x--/s.jsonl\n`), 'opencode');
+  assert.equal(logPlatform(`---\nsession: 0a1b2c3d-1111-2222-3333-444455556666\n---\nDone:\n${quoted}`), 'claude-code');
+  assert.equal(logPlatform(`session: 0a1b2c3d-1111-2222-3333-444455556666\nDone:\n${quoted}`), 'claude-code');
+  assert.equal(logPlatform(`session: 0a1b2c3d-1111-2222-3333-444455556666\n\n${quoted}`), 'claude-code');
+  assert.equal(logPlatform(`# Log stub (SessionEnd): session left no log\n\nsession: 0a1b2c3d-1111-2222-3333-444455556666\ntranscript: /tmp/claude.jsonl\ncwd: /repo\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: ${quoted}`), 'claude-code');
 });
