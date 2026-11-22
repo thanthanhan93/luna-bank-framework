@@ -274,13 +274,14 @@ test('K7 check: log heading warnings, warn only (no length cap)', () => {
   const bank = tmp();
   const good = ['Done:', '- a', 'Failures:', '- none', 'Lessons:', '- none', 'Facts:', '- none', 'Open:', '- none'].join('\n') + '\n';
   put(bank, 'work/k7/log/2026-01-01-0100-good.md', good);
+  put(bank, 'work/k7/log/2026-01-01-0150-handoff.md', good + 'Handoff:\n- stopped after tests (backlog my-item)\n');
   put(bank, 'work/k7/log/2026-01-01-0200-long.md', good + Array.from({ length: 30 }, (_, i) => `- l${i}`).join('\n') + '\n');
   put(bank, 'work/k7/log/2026-01-01-0300-order.md', ['Failures:', 'Done:', 'Lessons:', 'Facts:', 'Open:'].join('\n') + '\n');
   put(bank, 'work/k7/log/2026-01-01-0400-md.md', '---\nclosed: 2026-01-01T00:00:00Z\n---\n' + good.split('\n').map(l => /:$/.test(l) ? `## ${l}` : l).join('\n'));
   put(bank, 'work/k7/log/2026-01-01-0500-stub-abcdefgh.md', 'nothing\n');
   const r = run(bank, tmp(), 'check');
   assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stdout, /0100-good|0500-stub/);
+  assert.doesNotMatch(r.stdout, /0100-good|0150-handoff|0500-stub/);
   assert.doesNotMatch(r.stdout, /0200-long/);
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0300-order\.md headings/);
   assert.match(r.stdout, /warn: work\/k7\/log\/2026-01-01-0400-md\.md markdown heading/);

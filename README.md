@@ -29,7 +29,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Session end: capture** | | | |
 | `log-sweep` | stubs sessions that never ended; `--bg` at session start | SessionStart hook | spawned at setup |
 | `log-stub` | session ended without a log → pointer stub with last assistant text and user turns | SessionEnd, PreCompact | turn end, compaction |
-| `/handoff` | next-session state into the claimed item's `## Notes` | skill | command symlink to SKILL.md |
+| `/handoff` | session report (`Handoff:`) into the session log + starter prompt | skill | command symlink to SKILL.md |
 | `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |
 | `sync` | one git writer for the bank: `add -A` (possible secrets held back), commit, rebase `--autostash`, push; SessionEnd runs `sync --bg` | SessionEnd hook, CLI | CLI |
 | `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | same skill dir |

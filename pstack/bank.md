@@ -4,7 +4,7 @@ when: Any change to a project's files run through poteto-mode where the memory b
 ---
 ### Bank bridge
 
-Use the memory bank protocol for backlog items, session logs and handoff notes.
+Use the memory bank protocol for backlog items, session logs and handoffs.
 The owner's rules and the project's `CLAUDE.md` still take precedence over pstack text.
 Before the final reply of every run, Read the bank's `log.md` (path in the bank protocol's Log section), then write or update the session log, whether or not a PR opened; this needs no go-ahead.
 
@@ -16,7 +16,7 @@ Before the final reply of every run, Read the bank's `log.md` (path in the bank 
 - **After** "Body: a one-minute briefing under 40 lines" add: Add an `## Asked vs delivered` section at the end (`Request: <the request in plain words>`, then a `| Asked | Result |` table with one row per requested item: `done`, `already done`, or `not done`).
 - **Before** "Land bottom-up, one PR at a time." add: Ask the owner before each merge to trunk, one PR per approval; an approval covers that PR only.
 - **After** "Land bottom-up, one PR at a time." add: After each merge, remove the PR's worktree with `git worktree remove`.
-- **Replace** "Write the resume note off-context. Capture intent, what you were doing, progress and what's verified, current state, next steps, key files, and gotchas. Use the canonical checkpoint directory from [Resume storage](../references/resume-storage.md), which defines the shared writer/reader locator for every runtime." with: Write the handoff using the bank protocol's Backlog item section and `handoff.md`; add and claim an item first when required by the protocol.
+- **Replace** "Write the resume note off-context. Capture intent, what you were doing, progress and what's verified, current state, next steps, key files, and gotchas. Use the canonical checkpoint directory from [Resume storage](../references/resume-storage.md), which defines the shared writer/reader locator for every runtime." with: Write the handoff in the session log's `Handoff:` section per the bank protocol's Log section and `log.md`; never edit backlog items at handoff.
 - **Replace** "otherwise save the requested material beside the resume note and link it" with: otherwise save it in the item's bank work docs and link it
-- **Replace** "Publish the checkpoint through `resume.mjs`, which verifies links and files before atomically updating the project pointer. Then read it using only the project directory and check the requested contents before declaring the checkpoint ready." with: Read the claimed item back and check the requested contents are reachable before declaring the checkpoint ready.
-- **Replace** "Read the project checkpoint first" with: Read the claimed item first with `bank backlog show`, then `bank recent`; read the project checkpoint only when neither names the work
+- **Replace** "Publish the checkpoint through `resume.mjs`, which verifies links and files before atomically updating the project pointer. Then read it using only the project directory and check the requested contents before declaring the checkpoint ready." with: Read the session log back and check the requested contents are reachable before declaring the checkpoint ready.
+- **Replace** "Read the project checkpoint first" with: Read the previous session log's `Handoff:` section (`bank recent`) and any claimed item (`bank backlog show`) first; read the project checkpoint only when neither names the work
