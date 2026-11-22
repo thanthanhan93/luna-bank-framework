@@ -1,7 +1,7 @@
 // Measure bank-search-zero-hit-share.
 import { share, perPlatform } from '../measure-kit.mjs';
 
-const row = (platform, session, known, zero) => ({ v: 1, kind: 'bank-use', week: '2026-W45', at: '2026-11-10T00:00:00.000Z', platform, session, project: 'p', searches: { calls: known + 1, known, zero }, reads: [] });
+const row = (platform, session, known, zero, week = '2026-W45') => ({ v: 1, kind: 'bank-use', week, at: '2026-11-10T00:00:00.000Z', platform, session, project: 'p', searches: { calls: known + 1, known, zero }, reads: [] });
 const NOW = Date.parse('2026-11-16T00:00:00Z');
 
 export default {
@@ -10,12 +10,15 @@ export default {
   inputs: { kinds: { 'bank-use': ['platform', 'searches.known', 'searches.zero'] } },
   window: 'week',
   unit: 'share',
-  compute: rows => perPlatform(rows['bank-use'], rs => share(rs.reduce((a, r) => a + r.searches.zero, 0), rs.reduce((a, r) => a + r.searches.known, 0)), 'share', rs => rs.reduce((a, r) => a + r.searches.known, 0)),
+  compute: (rows, { period }) => perPlatform(rows['bank-use'], rs => share(rs.reduce((a, r) => a + r.searches.zero, 0), rs.reduce((a, r) => a + r.searches.known, 0)), 'share', { n: rs => rs.reduce((a, r) => a + r.searches.known, 0), period }),
   cases: [{
     rows: { 'bank-use': [row('claude-code', 's1', 3, 1), row('claude-code', 's2', 1, 1), row('opencode', 'o1', 2, 0)] }, now: NOW,
     expected: [{ id: 'bank-search-zero-hit-share.claude-code', period: '2026-W45', value: 0.5, n: 4, unit: 'share', missing: ['pi'] }, { id: 'bank-search-zero-hit-share.opencode', period: '2026-W45', value: 0, n: 2, unit: 'share', missing: ['pi'] }],
   }, {
     rows: { 'bank-use': [row('claude-code', 's1', 0, 0)] }, now: NOW,
     expected: [{ id: 'bank-search-zero-hit-share.claude-code', period: '2026-W45', value: null, n: 0, unit: 'share', missing: ['pi'] }, { id: 'bank-search-zero-hit-share.opencode', period: '2026-W45', value: null, n: 0, unit: 'share', missing: ['pi', 'source'] }],
+  }, {
+    rows: { 'bank-use': [row('claude-code', 's1', 2, 1, '2026-W48')] }, now: NOW,
+    expected: [{ id: 'bank-search-zero-hit-share.claude-code', period: '2026-W48', value: 0.5, n: 2, unit: 'share', missing: [] }, { id: 'bank-search-zero-hit-share.opencode', period: '2026-W48', value: null, n: 0, unit: 'share', missing: ['source'] }],
   }],
 };

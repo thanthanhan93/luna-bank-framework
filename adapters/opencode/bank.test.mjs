@@ -616,7 +616,7 @@ test('after-tool inject: a successful call gets the context pushed as a text par
   const i = JSON.parse(c.input);
   assert.equal(i.hook_event_name, 'PostToolUse'); assert.equal(i.tool_name, 'Bash'); assert.equal(i.tool_input.command, 'echo smoke-ok');
 }));
-test('after-tool payload carries tool_response: the text parts of the result, like pi and Claude Code', () => withMode('allow', async p => {
+test('after-tool payload carries tool_response: the text parts of the result, like Claude Code', () => withMode('allow', async p => {
   await after(p, 'shell', { command: 'ls' }, { result: { content: [{ type: 'text', text: 'a' }, { type: 'image', url: 'x' }, { type: 'text', text: 'b' }] } });
   assert.equal(JSON.parse(p.calls().find(x => x.a[2] === 'after-tool').input).tool_response, 'a\nb');
 }));

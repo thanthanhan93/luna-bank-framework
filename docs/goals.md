@@ -19,7 +19,7 @@ Success lines name what is observed and the direction it should move; the measur
 
 Bank, guards, backlog (work layer) and adapters.
 
-- **Serves:** coding agents working for the user, in any project, on Claude Code, opencode and pi.
+- **Serves:** coding agents working for the user, in any project, on Claude Code and opencode.
 - **Outcome:** agents adapt to the user's way of working and carry what was learned across sessions.
   They have the business context and knowledge a task needs, about other systems, processes and working practices, so they meet the standards the user has set.
   Knowledge is a reference that shortens the agent's research, not a source of truth: it can be wrong or out of date, and checking it still takes less time than finding it from scratch.
@@ -32,7 +32,7 @@ Bank, guards, backlog (work layer) and adapters.
   - **Not misled:** no wrong result traces to a wrong or stale item in the bank. (quality)
   - **Worth its context:** the share of bank items that help no task falls. (cost)
   - **Lean context:** the context loaded at session start stays within a ceiling. (cost)
-  - **Every platform:** the success lines above hold on each of Claude Code, opencode and pi. (precondition)
+  - **Every platform:** the success lines above hold on each of Claude Code and opencode. (precondition)
 
 ## curate
 

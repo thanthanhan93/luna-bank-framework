@@ -826,7 +826,7 @@ test('works: cleanup failure drops only the cleanup block, backlog list stays', 
   } finally { chmodSync(d, 0o755); }
 });
 
-// subagent group: second state file context-off-subagent; `context subagent --cli claude|opencode|pi` owns the policy
+// subagent group: second state file context-off-subagent; `context subagent --cli claude|opencode` owns the policy
 test('context subagent: own switch, independent of the main switch; works is rejected; status shows both lines', () => {
   const bank = tmp(), repo = mkrepo('sub1');
   put(bank, 'rules/sub1/r.md', 'PROJECT RULE\n');
@@ -858,10 +858,8 @@ test('context subagent --cli claude: JSON, project rules only; opencode: plain t
   assert.equal(j.hookSpecificOutput.hookEventName, 'SubagentStart');
   assert.ok(j.hookSpecificOutput.additionalContext.includes('PROJECT RULE "quotes"\nline two đ'));
   assert.doesNotMatch(c.stdout, /GLOBAL RULE/);
-  for (const cli of ['opencode', 'pi']) {
-    const o = run(bank, repo, 'context', 'subagent', '--cli', cli).stdout;
-    assert.match(o, /PROJECT RULE/); assert.match(o, /GLOBAL RULE/); assert.doesNotMatch(o, /^\{/);
-  }
+  const o = run(bank, repo, 'context', 'subagent', '--cli', 'opencode').stdout;
+  assert.match(o, /PROJECT RULE/); assert.match(o, /GLOBAL RULE/); assert.doesNotMatch(o, /^\{/);
   const np = run(bank, tmp(), 'context', 'subagent', '--cli', 'opencode').stdout; // no project: skills empty, project rule absent, global rule stays
   assert.match(np, /GLOBAL RULE/); assert.doesNotMatch(np, /PROJECT RULE|# SKILLS:/);
   const nb = run(join(tmp(), 'nobank'), repo, 'context', 'subagent', '--cli', 'claude');
@@ -885,7 +883,7 @@ test('context subagent: all parts off prints nothing; missing --cli prints usage
   put(bank, 'rules/sub4/r.md', 'PROJECT RULE\n');
   run(bank, repo, 'context', 'off', '--subagent');
   for (const cli of ['claude', 'opencode']) assert.equal(run(bank, repo, 'context', 'subagent', '--cli', cli).stdout, '');
-  const m = run(bank, repo, 'context', 'subagent'); assert.equal(m.status, 0); assert.equal(m.stdout, ''); assert.match(m.stderr, /usage: bank context subagent --cli <claude\|opencode\|pi>/);
+  const m = run(bank, repo, 'context', 'subagent'); assert.equal(m.status, 0); assert.equal(m.stdout, ''); assert.match(m.stderr, /usage: bank context subagent --cli <claude\|opencode>/);
   const b = run(bank, repo, 'context', 'subagent', '--cli', 'vim'); assert.match(b.stderr, /usage: bank context subagent/);
 });
 

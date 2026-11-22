@@ -132,9 +132,8 @@ The block is a before-tool guard that refuses the `Agent` tool for a calling sub
 Its key differs per CLI:
 - Claude Code: the hook input carries `agent_id` in subagents only (`docs/spec/memory/guards.md:51`).
 - opencode: the adapter also sends `agent_id` for a dispatched top-level worker (`adapters/opencode/bank.js:27,70,75`), so `agent_id` alone would block that worker's own `Agent` calls.
-- pi: no marker is sent (`docs/spec/memory/guards.md:80`).
 
-The per-CLI key: Claude `agent_id`; opencode `agent_id` unless the event carries `top_level_worker: true` (sent by the adapter for a dispatched top-level session); pi has no marker, so the guard is unenforced there.
+The per-CLI key: Claude `agent_id`; opencode `agent_id` unless the event carries `top_level_worker: true` (sent by the adapter for a dispatched top-level session).
 The guard is `no-nested-subagent` under `protocol/guard.md` (bank `guards/global/`), written test first.
 
 | Port verb | Meaning | Orca 1.4.255 verb | Verified |
@@ -195,8 +194,8 @@ Each fact is a requirement with a fallback; probe 1, 2 (payload), 4 and 7 (serve
 | Fields the backlog lacks: authority level, priority across items, approval | decided: lines in `## Notes` and a first `Todo:` line (section 7); the replay used the `(blocked:` line (probe 14); `Authority:`, `Priority:` and approval lines not exercised | optional header fields in `protocol/backlog.md` after a consumer check |
 | How an item id maps to its runtime dispatch | decided: runtime lookup by task title and workspace path (section 7); the lookup verbs work after release (probe 14); recovery from a lost session: dirty edit kept, finished task verified not rerun (probe 16); fence of a live dispatch not yet run | a `Dispatch:` pointer in `## Notes` |
 | A worker session can spawn a subagent | confirmed (probe 11: a worker started a `general-purpose` subagent) | n/a |
-| A subagent's own `Agent` call is refused or reaches the guard | not refused without a guard (probe 11); refused with `no-nested-subagent` installed, on Claude Code (probe 12) | the guard in section 8 is the only block; opencode live smoke and pi (unenforced) remain |
-| The nested-spawn guard has a per-CLI key | Claude: `agent_id` in subagents only; opencode: `agent_id` also on a dispatched worker; pi: no marker | opencode: a marker that tells a real child from a dispatched worker (an adapter change, checked against `docs/spec/memory/adapters.md`); pi: limit pi workers to roles that need no subagent, or leave it unenforced and say so |
+| A subagent's own `Agent` call is refused or reaches the guard | not refused without a guard (probe 11); refused with `no-nested-subagent` installed, on Claude Code (probe 12) | the guard in section 8 is the only block; opencode live smoke remains |
+| The nested-spawn guard has a per-CLI key | Claude: `agent_id` in subagents only; opencode: `agent_id` also on a dispatched worker | opencode: a marker that tells a real child from a dispatched worker (an adapter change, checked against `docs/spec/memory/adapters.md`) |
 
 ## 12. Authority
 

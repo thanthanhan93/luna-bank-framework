@@ -106,7 +106,6 @@ export function uninstall() {
   removeLink(join(CFG, 'bank'), bankTarget);
   removeClaudeLinks(bankTarget);
   removeOpencodeLinks();
-  removeLink(join(HOME, '.pi', 'agent', 'extensions', 'bank.ts'), ROOT); // setup links it when ~/.pi exists, ADR 0038
   removeEmptyConfigDir();
   return removePlugin() ? 1 : 0;
 }

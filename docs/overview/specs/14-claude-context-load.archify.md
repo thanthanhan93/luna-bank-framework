@@ -8,12 +8,12 @@ Main session nhận context từ các hook **SessionStart**. Subagent chỉ nh�
 
 @answer scope="Claude Code · chỉ context từ bank (rules, skills, knowledge, work) · bỏ qua CLAUDE.md và mặc định của harness"
 @meta locale=en
-@source hooks-json title="hooks/hooks.json" path=hooks/hooks.json lines=3:113
+@source hooks-json title="hooks/hooks.json" path=hooks/hooks.json lines=3:117
 @source context-mjs title="bin/feature/context.mjs: subagent policy" path=bin/feature/context.mjs lines=204:221
 @source switch-mjs title="bin/entity/context-switch.mjs" path=bin/entity/context-switch.mjs lines=8:8
-@source setup-mjs title="bin/feature/setup.mjs: link rules" path=bin/feature/setup.mjs lines=148:148
-@source skills-sync title="bin/feature/skills-sync.mjs: global and project pass" path=bin/feature/skills-sync.mjs lines=56:79
-@source adapters-md title="docs/spec/memory/adapters.md" path=docs/spec/memory/adapters.md lines=82:83
+@source setup-mjs title="bin/feature/setup.mjs: link rules" path=bin/feature/setup.mjs lines=175:175
+@source skills-sync title="bin/feature/skills-sync.mjs: global and project pass" path=bin/feature/skills-sync.mjs lines=57:78
+@source adapters-md title="docs/spec/memory/adapters.md" path=docs/spec/memory/adapters.md lines=80:81
 
 ## Phần nào của bank vào main, phần nào vào subagent? {#matrix}
 
