@@ -1,6 +1,6 @@
 // `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, git hooks). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
 // Lazy-imported by bin/cmd/setup.mjs (hook startup cost). `setup()` returns the exit code.
-import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, lstatSync, readdirSync, readlinkSync, realpathSync, symlinkSync, unlinkSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { color } from '../infra/color.mjs';
@@ -13,6 +13,7 @@ import { FRAMEWORK_SKILLS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome }
 import { DEPENDENCY_SKILLS } from '../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../entity/layers.mjs';
+import { parseModels, renderSheet, PSTACK_MODELS_REL } from '../entity/pstack-models.mjs';
 import { check } from './check.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
@@ -66,6 +67,7 @@ const STATUS_COLORS = {
   removed: 'yellow',
   preserved: 'yellow',
   'would create': 'yellow',
+  'would update': 'yellow',
   'would relink': 'yellow',
   'would remove': 'yellow',
   'would run': 'yellow',
@@ -182,6 +184,57 @@ function pstackStep() {
   link(join(HOME, '.agents', 'playbooks', 'bank.md'), join(ROOT, 'pstack', 'bank.md'));
 }
 
+function syncSheet(dest, content) {
+  let st = null;
+  try { st = lstatSync(dest); } catch {}
+  if (st) {
+    if (st.isSymbolicLink() || !st.isFile()) { conflicts++; return say('conflict', dest); }
+    if (readFileSync(dest, 'utf8') === content) return say('ok', dest);
+    if (DRY) return say('would update', dest);
+    writeFileSync(dest, content);
+    return say('updated', dest);
+  }
+  if (DRY) return say('would create', dest);
+  mkdirSync(dirname(dest), { recursive: true });
+  writeFileSync(dest, content);
+  say('created', dest);
+}
+
+function syncOpencodeInstructions(ocJson, sheetPath) {
+  let st = null;
+  try { st = lstatSync(ocJson); } catch {}
+  if (!st) return;
+  if (st.isSymbolicLink() || !st.isFile()) { conflicts++; return say('conflict', ocJson); }
+  let obj;
+  try { obj = JSON.parse(readFileSync(ocJson, 'utf8')); } catch { conflicts++; return say('conflict', ocJson); }
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj) || ('instructions' in obj && !Array.isArray(obj.instructions))) {
+    conflicts++;
+    return say('conflict', ocJson);
+  }
+  const list = obj.instructions || [];
+  if (list.includes(sheetPath)) return say('ok', ocJson);
+  if (DRY) return say('would update', ocJson);
+  obj.instructions = [...list, sheetPath];
+  writeFileSync(ocJson, JSON.stringify(obj, null, 2) + '\n');
+  say('updated', ocJson);
+}
+
+function pstackSheetsStep() {
+  const { models } = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'));
+  const claudeDir = cfg('paths.claude_config_dir') || join(HOME, '.claude');
+  syncSheet(join(claudeDir, 'pstack-models.md'), renderSheet(models, 'claude'));
+  const ocDir = join(HOME, '.config', 'opencode');
+  if (existsSync(ocDir)) {
+    const ocSheet = join(ocDir, 'pstack-models.md');
+    syncSheet(ocSheet, renderSheet(models, 'opencode'));
+    syncOpencodeInstructions(join(ocDir, 'opencode.json'), ocSheet);
+  }
+  const geminiDir = join(HOME, '.gemini');
+  if (existsSync(geminiDir)) {
+    syncSheet(join(geminiDir, 'config', 'pstack-models.md'), renderSheet(models, 'agy'));
+  }
+}
+
 function runClaude(list, ok) {
   for (const c of list) {
     if (DRY) { say('would run', `claude ${c.join(' ')}`); continue; }
@@ -258,6 +311,7 @@ export async function setup() {
   if (!claude) return 1;
   pluginStep();
   pstackStep();
+  pstackSheetsStep();
   opencodeStep(claude);
   gitHooksStep();
   const depFailed = await dependencyStep();

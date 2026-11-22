@@ -59,9 +59,9 @@ test('pstack bank playbook linked for every project, rerun ok', () => {
   const dst = join(home, '.agents/playbooks/bank.md');
   assert.ok(lstatSync(dst).isSymbolicLink());
   assert.equal(realpathSync(dst), realpathSync(src));
-  assert.equal(existsSync(join(home, '.claude/pstack-models.md')), false);
+  assert.ok(lstatSync(join(home, '.claude/pstack-models.md')).isFile());
   assert.equal(existsSync(join(home, '.claude/rules/pstack-models.md')), false);
-  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*pstack/m);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^(created|updated) .*pstack/m);
 });
 
 test('pstack bank playbook conflict leaves foreign file untouched and exits 1', () => {
@@ -366,4 +366,80 @@ test('setup output includes section groups and shorthand path tokens', () => {
   assert.match(r.stdout, /~\/\.local\/bin\/bank -> <repo>\/bin\/bank\.mjs/);
   assert.match(r.stdout, /~\/\.claude\/rules\/bank -> <bank>\/rules\/global/);
   assert.match(r.stdout, /~\/\.agents\/playbooks\/bank\.md -> <repo>\/pstack\/bank\.md/);
+});
+
+test('pstack model sheets: created for claude, opencode, agy when present, rerun prints no created/updated', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const claude = join(home, '.claude/pstack-models.md');
+  const oc = join(home, '.config/opencode/pstack-models.md');
+  const agy = join(home, '.gemini/config/pstack-models.md');
+  for (const p of [claude, oc, agy]) assert.ok(lstatSync(p).isFile(), p);
+  assert.match(readFileSync(claude, 'utf8'), /feature, refactoring: sonnet/);
+  assert.match(readFileSync(oc, 'utf8'), /for OpenCode 2/);
+  assert.match(readFileSync(agy, 'utf8'), /for Antigravity \(`agy`\)/);
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout);
+  assert.doesNotMatch(r2.stdout, /^(created|updated) /m);
+});
+
+test('pstack model sheets: changed sheet rewritten as updated, symlink is conflict', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  assert.equal(run(env, 'setup').status, 0);
+  const claude = join(home, '.claude/pstack-models.md');
+  const expected = readFileSync(claude, 'utf8');
+  writeFileSync(claude, 'stale content\n');
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^updated ~\/\.claude\/pstack-models\.md$/m);
+  assert.equal(readFileSync(claude, 'utf8'), expected);
+
+  mkdirSync(join(home, '.gemini/config'), { recursive: true });
+  const agy = join(home, '.gemini/config/pstack-models.md');
+  symlinkSync('/nonexistent/target', agy);
+  const rc = run(env, 'setup'); assert.equal(rc.status, 1, rc.stdout + rc.stderr);
+  assert.match(rc.stdout, /^conflict ~\/\.gemini\/config\/pstack-models\.md$/m);
+  assert.equal(readlinkSync(agy), '/nonexistent/target');
+});
+
+test('pstack model sheets: opencode.json preserves keys and adds instructions once; unparsable -> conflict; --dry writes nothing', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const ocDir = join(home, '.config/opencode'), ocJson = join(ocDir, 'opencode.json'), ocSheet = join(ocDir, 'pstack-models.md');
+  mkdirSync(ocDir, { recursive: true });
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  writeFileSync(ocJson, JSON.stringify({ model: 'custom', mcp: { a: 1 } }, null, 2) + '\n');
+  const env = mk(home, {}, `${sd}:${BASE}`);
+
+  const dry = run(env, 'setup', '--dry'); assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would create ~\/\.claude\/pstack-models\.md$/m);
+  assert.match(dry.stdout, /^would update ~\/\.config\/opencode\/opencode\.json$/m);
+  assert.equal(existsSync(ocSheet), false);
+  assert.equal(existsSync(join(home, '.gemini/config')), false);
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')), { model: 'custom', mcp: { a: 1 } });
+
+  const r1 = run(env, 'setup'); assert.equal(r1.status, 0, r1.stdout + r1.stderr);
+  assert.match(r1.stdout, /^updated ~\/\.config\/opencode\/opencode\.json$/m);
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')), { model: 'custom', mcp: { a: 1 }, instructions: [ocSheet] });
+
+  const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.match(r2.stdout, /^ok ~\/\.config\/opencode\/opencode\.json$/m);
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).instructions, [ocSheet]);
+
+  writeFileSync(ocJson, '{not json');
+  const r3 = run(env, 'setup'); assert.equal(r3.status, 1, r3.stdout + r3.stderr);
+  assert.match(r3.stdout, /^conflict ~\/\.config\/opencode\/opencode\.json$/m);
+  assert.equal(readFileSync(ocJson, 'utf8'), '{not json');
+});
+
+test('pstack model sheets: symlinked opencode.json is a conflict and its target stays unchanged', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const ocDir = join(home, '.config/opencode'), real = join(tmp(), 'real.json');
+  mkdirSync(ocDir, { recursive: true });
+  writeFileSync(real, '{"model":"x"}\n');
+  symlinkSync(real, join(ocDir, 'opencode.json'));
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict ~\/\.config\/opencode\/opencode\.json$/m);
+  assert.equal(readFileSync(real, 'utf8'), '{"model":"x"}\n');
 });

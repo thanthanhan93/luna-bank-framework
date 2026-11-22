@@ -327,6 +327,7 @@ Failures shared by every command:
 | error | `protocol.md` or `glossary.md` missing; a `${BANK_REF}` ref missing or a ref file not named in `protocol.md`; a curate role heading missing | `check.mjs:38-70,152-155` |
 | error | an unreadable layer file; note, rule, skill or guard lint problem | `check.mjs:157-166` |
 | error | a possible secret in any layer, `work/`, bank `docs/<p>/` (may be absent), guard code, fixtures or the ledger (path:line and pattern name, never the match) | `check.mjs:182-196` |
+| error | `pstack/models.md`: a registry row whose file is missing, a profile naming an unknown role or CLI, a model name outside the Models table in `agents/`, `pstack/` or the rest of `models.md` | `check.mjs:160` |
 | error | a ledger line that does not parse | `check.mjs:194` |
 | error | a capped context output at 10,000 chars or more; INDEX over 120 lines | `check.mjs:199-200,224` |
 | error | a guard's fixtures fail (`bank check` only) | `check.mjs:271-277` |
