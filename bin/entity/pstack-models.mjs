@@ -149,11 +149,12 @@ export function registryProblems(text, frameworkDir) {
     if (f !== 'models.md') scanFile(`pstack/${f}`, readFileSync(join(frameworkDir, 'pstack', f), 'utf8'));
   }
 
-  let inModels = false;
+  let inModels = false, fence = false;
   text.split('\n').forEach((line, i) => {
-    if (/^##\s+Models\s*$/.test(line)) { inModels = true; return; }
-    if (/^##\s+/.test(line)) inModels = false;
-    if (!inModels) scanLine('pstack/models.md', line, i + 1);
+    if (/^\s*(```|~~~)/.test(line)) fence = !fence;
+    else if (!fence && /^##\s+/.test(line)) inModels = /^##\s+Models\s*$/.test(line);
+    if (inModels && !fence && line.trim().startsWith('|')) return;
+    scanLine('pstack/models.md', line, i + 1);
   });
 
   return bad;

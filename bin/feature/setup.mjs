@@ -201,7 +201,10 @@ function syncSheet(dest, content) {
 }
 
 function syncOpencodeInstructions(ocJson, sheetPath) {
-  if (!existsSync(ocJson)) return;
+  let st = null;
+  try { st = lstatSync(ocJson); } catch {}
+  if (!st) return;
+  if (st.isSymbolicLink() || !st.isFile()) { conflicts++; return say('conflict', ocJson); }
   let obj;
   try { obj = JSON.parse(readFileSync(ocJson, 'utf8')); } catch { conflicts++; return say('conflict', ocJson); }
   if (!obj || typeof obj !== 'object' || Array.isArray(obj) || ('instructions' in obj && !Array.isArray(obj.instructions))) {

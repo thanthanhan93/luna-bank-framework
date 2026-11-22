@@ -125,3 +125,18 @@ test('registryProblems: real repo is clean and fixture errors are reported', () 
   assert.ok(probs.includes('agents/x.md:2 model name "sonnet" outside pstack/models.md'), probs.join('\n'));
   assert.ok(probs.includes('pstack/models.md:2 model name "sonnet" outside pstack/models.md'), probs.join('\n'));
 });
+
+test('registryProblems: prose and fences in the Models section are scanned, table rows are not', () => {
+  const d = tmp();
+  put(d, 'agents/a.md', 'x\n');
+  const text = [
+    '## Roles', '| role | file |', '| --- | --- |', '| lead | agents/a.md |',
+    '## Models', 'cell holds `opus @xhigh` here', '```', '## Fake', 'opus in fence', '```',
+    '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |', '| feature | opus | - | - |', '',
+  ].join('\n');
+  const probs = registryProblems(text, d);
+  assert.deepEqual(probs, [
+    'pstack/models.md:6 model name "opus" outside pstack/models.md',
+    'pstack/models.md:9 model name "opus" outside pstack/models.md',
+  ]);
+});

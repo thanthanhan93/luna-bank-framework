@@ -432,3 +432,14 @@ test('pstack model sheets: opencode.json preserves keys and adds instructions on
   assert.match(r3.stdout, /^conflict ~\/\.config\/opencode\/opencode\.json$/m);
   assert.equal(readFileSync(ocJson, 'utf8'), '{not json');
 });
+
+test('pstack model sheets: symlinked opencode.json is a conflict and its target stays unchanged', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const ocDir = join(home, '.config/opencode'), real = join(tmp(), 'real.json');
+  mkdirSync(ocDir, { recursive: true });
+  writeFileSync(real, '{"model":"x"}\n');
+  symlinkSync(real, join(ocDir, 'opencode.json'));
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict ~\/\.config\/opencode\/opencode\.json$/m);
+  assert.equal(readFileSync(real, 'utf8'), '{"model":"x"}\n');
+});
