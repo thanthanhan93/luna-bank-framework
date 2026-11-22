@@ -27,6 +27,7 @@ const DONE_NAME = /^(.+)-(\d{4})-(\d{2})-(\d{2})\.md$/; // done/<id>-<YYYY-MM-DD
 const OPEN_TODO = /^\s*-\s*\[ \]\s*(.*)$/; // the one owner of the open-Todo line pattern
 const DONE_TODO = /^\s*-\s*\[[xX]\]\s*(.*)$/;
 export const STATUSES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done']; // the one owner of valid explicit item statuses
+export const DISPATCHER_LANES = new Set(['running', 'review', 'blocked', 'done']);
 export const SHOW_COMMENTS_MAX = 30;
 export const SHOW_COMMENT_BYTES = 2048;
 export const SHOW_NOTES_BYTES = 8192;
@@ -265,7 +266,7 @@ export function withItemLock(proj, id, fn, { failOpenSetup = false } = {}) {
     label: itemRel(proj, id),
   });
 }
-export function mutateItem(proj, id, fn) {
+export function mutateItem(proj, id, fn, { failOpenSetup = false } = {}) {
   const path = itemPath(proj, id);
   return withItemLock(proj, id, () => {
     if (!existsSync(path)) return { ok: false, code: 2, error: `unknown item ${id}; run backlog list` };
@@ -274,7 +275,7 @@ export function mutateItem(proj, id, fn) {
     if (!res.ok) return res;
     if (res.content !== undefined && res.content !== content) writeAtomic(path, res.content);
     return res;
-  });
+  }, { failOpenSetup });
 }
 export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = null, failOpenLockSetup = false } = {}) {
   const src = itemPath(proj, id), dest = donePath(proj, id, date);
@@ -358,6 +359,16 @@ export const KINDS = ['fix', 'feat', 'chore', 'decision']; // the one owner of t
 export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = title slug (no kind prefix; older ids keep theirs); the one owner of the id format
 export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id); // format only: lookups of existing items
 export const okNewId = id => id.length <= ID_MAX && okId(id); // a new item's id: format and cap
+// One owner of automatic lane derivation: dispatcher-set lanes stay as set;
+// otherwise no Intent -> triage, waits-on open item or condition -> todo, else ready.
+export function deriveLane(proj, { status = '', intent = '', waitsOn = '' } = {}, isDone = null) {
+  if (DISPATCHER_LANES.has(status)) return status;
+  if (!String(intent || '').trim()) return 'triage';
+  const w = String(waitsOn || '').trim();
+  if (!w) return 'ready';
+  if (okId(w) && !isOpen(proj, w) && (isDone || doneChecker(proj))(w)) return 'ready';
+  return 'todo';
+}
 export function items(proj, { states = true } = {}) {
   const d = bdir(proj);
   if (!existsSync(d)) return [];
