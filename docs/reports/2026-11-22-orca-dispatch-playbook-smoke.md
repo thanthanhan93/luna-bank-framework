@@ -23,4 +23,15 @@ Setup installed pstack plugins in the temporary HOME, not the real HOME.
 
 The smoke explicitly directed Claude to use the temporary HOME playbooks and start the worker.
 It therefore does not establish unprompted discovery or autonomous delegation on a normal feature task.
-The Antigravity pstack playbook-loading probe remains unverified in an authenticated isolated HOME.
+The Antigravity pstack playbook-loading probe was not run successfully in an authenticated isolated HOME.
+A symlink to the existing credential-user-scope file did not supply authentication, and the temporary HOME was removed.
+The probe must establish that Antigravity loads the pinned pstack plugin, reads the home Orca playbook, and uses the preset model without changing its effort.
+After arranging an authorized isolated HOME with pstack installed and working authentication, run:
+
+```sh
+HOME="$ISOLATED_HOME" agy \
+  --model gemini-4-hydrogen-high \
+  --dangerously-skip-permissions \
+  --print 'Invoke /poteto-mode for a small feature. Do not edit files or spawn agents. Report whether the pstack plugin loads, whether ~/.agents/playbooks/orca.md is read, and the model and effort flags for the cheap preset.' \
+  --output-format json
+```
