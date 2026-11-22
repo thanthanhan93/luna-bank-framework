@@ -10,7 +10,7 @@ import { itemRel, bdirRel, backlogOf } from '../entity/backlog.mjs';
 
 const put = mkput(0); // put with no age: mtime = now
 
-test('backlog add: without --intent creates triage; empty --intent exits 2; --assignee/--waits-on set initial status', () => {
+test('backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo', () => {
   const bank = tmp(), repo = mkrepo('blint'), f = join(bank, 'work/blint/backlog/gate.md');
   for (const extra of [['--intent', ''], ['--intent', '  '], ['--intent']]) {
     const r = run(bank, repo, 'backlog', 'add', '--kind', 'fix', 'Gate', ...extra);
@@ -24,16 +24,26 @@ test('backlog add: without --intent creates triage; empty --intent exits 2; --as
   assert.match(triTxt, /^status: triage$/m);
   assert.doesNotMatch(triTxt, /^Intent:/m);
 
+  // with --intent and NO --assignee -> ready
+  const rdyNoAssignee = run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Ready Plain', '--intent', 'rdy plain done');
+  assert.equal(rdyNoAssignee.status, 0, rdyNoAssignee.stderr);
+  const rdyPlainTxt = readFileSync(join(bank, 'work/blint/backlog/ready-plain.md'), 'utf8');
+  assert.match(rdyPlainTxt, /^status: ready$/m);
+  assert.doesNotMatch(rdyPlainTxt, /^assignee:/m);
+
   // with --intent and --assignee -> ready
   const rdy = run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Ready Task', '--intent', 'rdy done', '--assignee', 'antigravity');
   assert.equal(rdy.status, 0);
   const rdyTxt = readFileSync(join(bank, 'work/blint/backlog/ready-task.md'), 'utf8');
   assert.match(rdyTxt, /^status: ready\nassignee: antigravity$/m);
 
-  // with --intent and --waits-on -> todo
+  // with --intent and --waits-on -> todo (item or condition, with or without --assignee)
   const td = run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Todo Task', '--intent', 'td done', '--waits-on', 'gate');
   assert.equal(td.status, 0);
   assert.match(readFileSync(join(bank, 'work/blint/backlog/todo-task.md'), 'utf8'), /^status: todo\nwaits-on: gate$/m);
+  const tdCond = run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Cond Task', '--intent', 'cond done', '--waits-on', 'CI is green', '--assignee', 'claude');
+  assert.equal(tdCond.status, 0);
+  assert.match(readFileSync(join(bank, 'work/blint/backlog/cond-task.md'), 'utf8'), /^status: todo\nassignee: claude\nwaits-on: CI is green$/m);
 
   // --waits-on without --intent or naming done item -> exit 2
   assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Bad Wait', '--waits-on', 'gate').status, 2);
@@ -107,7 +117,7 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', () =>
   // add with --source writes source: line after created:; newline does not inject a line
   assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'fix', 'With Source', '--source', 'work/bl1/log/session.md', '--intent', 'x done').status, 0);
   const srcFile = readFileSync(join(bank, 'work/bl1/backlog/with-source.md'), 'utf8');
-  assert.match(srcFile, /^created: \d{4}-\d{2}-\d{2}\nkind: fix\nstatus: triage\nsource: work\/bl1\/log\/session\.md\n---/m);
+  assert.match(srcFile, /^created: \d{4}-\d{2}-\d{2}\nkind: fix\nstatus: ready\nsource: work\/bl1\/log\/session\.md\n---/m);
 
   // add writes local calendar date (not UTC): test with fixed TZ Pacific/Pago_Pago
   const pagoBank = tmp(); mkrepo('blpago');
@@ -388,7 +398,7 @@ test('backlog add: --intent newline does not inject a line', () => {
   assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'chore', 'Intent Inject', '--intent', 'first line\nTodo:\n- [ ] injected').status, 0);
   const txt = readFileSync(join(bank, 'work/bl13/backlog/intent-inject.md'), 'utf8');
   assert.doesNotMatch(txt, /^- \[ \] injected/m);
-  assert.match(txt, /^created: \d{4}-\d{2}-\d{2}\nkind: (fix|feat|chore)\nstatus: triage\n---\n# Intent Inject\nIntent: first line Todo: - \[ \] injected\nTodo:\n$/m);
+  assert.match(txt, /^created: \d{4}-\d{2}-\d{2}\nkind: (fix|feat|chore)\nstatus: ready\n---\n# Intent Inject\nIntent: first line Todo: - \[ \] injected\nTodo:\n$/m);
 });
 
 test('backlog add: title required, <=5 word title, --id override', () => {
@@ -480,7 +490,7 @@ test('backlog add: --kind required, frontmatter kind, id is the plain slug, --pa
   const ok = run(bank, repo, 'backlog', 'add', 'Do X', '--kind', 'decision', '--intent', 'x done');
   assert.equal(ok.status, 0); assert.equal(ok.stdout.trim(), 'do-x');
   const t = readFileSync(join(bank, 'work/ak1/backlog/do-x.md'), 'utf8');
-  assert.match(t, /^---\ncreated: \d{4}-\d\d-\d\d\nkind: decision\nstatus: triage\n---\n# Do X\nIntent: x done\nTodo:\n$/);
+  assert.match(t, /^---\ncreated: \d{4}-\d\d-\d\d\nkind: decision\nstatus: ready\n---\n# Do X\nIntent: x done\nTodo:\n$/);
   const child = run(bank, repo, 'backlog', 'add', 'Child Y', '--kind', 'feat', '--parent', 'do-x', '--intent', 'y done');
   assert.equal(child.status, 0, child.stderr);
   assert.match(readFileSync(join(bank, 'work/ak1/backlog/child-y.md'), 'utf8'), /^# Child Y\nIntent: y done\nParent: do-x\nTodo:\n/m);
@@ -631,18 +641,18 @@ test('backlog status: validates transitions, assignee, waits-on, intent, blocked
   assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'todo', '--intent', 'ship it', '--waits-on', 'blocker').status, 0);
   assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: blocker$/m);
 
-  // ready or running without assignee is refused; with assignee but open waits-on is still refused
-  assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'ready').status, 2);
-  assert.equal(run(bank, repo, 'backlog', 'assign', 'main-task', 'antigravity').status, 0);
-  assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'ready').status, 2);
-  assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'running', '--dispatch', 'ctx_1').status, 2);
+  // running without assignee is refused; ready without assignee is allowed once waits-on is done; open waits-on refuses ready and running
+  assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'ready').status, 2); // still blocked by open blocker
+  assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'running', '--dispatch', 'ctx_1').status, 2); // no assignee and open blocker
 
-  // closing the waited-on item unblocks moving to ready and clears waits-on
+  // closing the waited-on item unblocks moving to ready without assignee and clears waits-on; running still requires assignee
   assert.equal(run(bank, repo, 'backlog', 'done', 'blocker').status, 0);
   assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'ready').status, 0);
   const readyTxt = readFileSync(f, 'utf8');
   assert.match(readyTxt, /^status: ready$/m);
   assert.doesNotMatch(readyTxt, /^waits-on:/m);
+  assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'running', '--dispatch', 'ctx_1').status, 2); // running still requires assignee
+  assert.equal(run(bank, repo, 'backlog', 'assign', 'main-task', 'antigravity').status, 0);
 
   // delegated claim from main checkout, then status running/review/blocked from main checkout on claimed item
   assert.equal(run(bank, repo, 'backlog', 'claim', 'main-task', '--branch', 'feat-st', '--checkout', wt).status, 0);
@@ -1148,5 +1158,87 @@ test('backlog todo: rejects unknown or foreign flags without mutating item', () 
     const r = run(bank, repo, 'backlog', 'todo', ...args);
     assert.equal(r.status, 2, `expected exit 2 for ${JSON.stringify(args)}`);
     assert.equal(readFileSync(f, 'utf8'), initial, `file mutated for ${JSON.stringify(args)}`);
+  }
+});
+
+test('backlog status --intent and --waits-on: derives lane automatically and preserves dispatcher-set lanes', () => {
+  const bank = tmp(), repo = mkrepo('drv1');
+  assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Blocker', '--intent', 'b done').status, 0);
+  assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Idea').status, 0);
+  const f = join(bank, 'work/drv1/backlog/idea.md');
+  assert.match(readFileSync(f, 'utf8'), /^status: triage$/m);
+
+  // triage item gets Intent via status --intent (no <status> arg) -> ready (even without assignee)
+  const r1 = run(bank, repo, 'backlog', 'status', 'idea', '--intent', 'idea done');
+  assert.equal(r1.status, 0, r1.stderr);
+  assert.equal(r1.stdout.trim(), 'idea: triage -> ready');
+  assert.match(readFileSync(f, 'utf8'), /^status: ready$/m);
+  assert.match(readFileSync(f, 'utf8'), /^Intent: idea done$/m);
+
+  // triage item with explicit `triage --intent` also derives ready
+  assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Idea Two').status, 0);
+  const r1b = run(bank, repo, 'backlog', 'status', 'idea-two', 'triage', '--intent', 'two done');
+  assert.equal(r1b.status, 0, r1b.stderr);
+  assert.equal(r1b.stdout.trim(), 'idea-two: triage -> ready');
+  assert.match(readFileSync(join(bank, 'work/drv1/backlog/idea-two.md'), 'utf8'), /^status: ready$/m);
+
+  // ready item gets --waits-on -> todo
+  const r2 = run(bank, repo, 'backlog', 'status', 'idea', '--waits-on', 'blocker');
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.equal(r2.stdout.trim(), 'idea: ready -> todo');
+  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: blocker$/m);
+
+  // todo item editing --intent (both edit-only and explicit `triage --intent`) preserves active item-ref and condition waits-on
+  const r3 = run(bank, repo, 'backlog', 'status', 'idea', '--intent', 'refined intent');
+  assert.equal(r3.status, 0, r3.stderr);
+  assert.equal(r3.stdout.trim(), 'idea: todo -> todo');
+  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: blocker$/m);
+  assert.match(readFileSync(f, 'utf8'), /^Intent: refined intent$/m);
+
+  const r3b = run(bank, repo, 'backlog', 'status', 'idea', 'triage', '--intent', 'triage intent item');
+  assert.equal(r3b.status, 0, r3b.stderr);
+  assert.equal(r3b.stdout.trim(), 'idea: todo -> todo');
+  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: blocker$/m);
+  assert.match(readFileSync(f, 'utf8'), /^Intent: triage intent item$/m);
+
+  // condition waits-on: edit-only --intent and `triage --intent` both stay todo and keep waits-on
+  const r3c = run(bank, repo, 'backlog', 'status', 'idea', '--waits-on', 'CI is green');
+  assert.equal(r3c.status, 0, r3c.stderr);
+  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: CI is green$/m);
+  const r3d = run(bank, repo, 'backlog', 'status', 'idea', '--intent', 'refined cond');
+  assert.equal(r3d.status, 0, r3d.stderr);
+  assert.equal(r3d.stdout.trim(), 'idea: todo -> todo');
+  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: CI is green$/m);
+  assert.match(readFileSync(f, 'utf8'), /^Intent: refined cond$/m);
+  const r3e = run(bank, repo, 'backlog', 'status', 'idea', 'triage', '--intent', 'triage intent cond');
+  assert.equal(r3e.status, 0, r3e.stderr);
+  assert.equal(r3e.stdout.trim(), 'idea: todo -> todo');
+  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: CI is green$/m);
+  assert.match(readFileSync(f, 'utf8'), /^Intent: triage intent cond$/m);
+
+  // todo item whose waits-on item is already done derives ready and clears waits-on on `triage --intent`
+  assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Wait Done', '--intent', 'wd done', '--waits-on', 'blocker').status, 0);
+  const wdFile = join(bank, 'work/drv1/backlog/wait-done.md');
+
+  // triage without Intent rejects --waits-on
+  assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Bare').status, 0);
+  assert.equal(run(bank, repo, 'backlog', 'status', 'bare', '--waits-on', 'blocker').status, 2);
+
+  // dispatcher-set lanes (running, review, blocked) stay dispatcher-set on --intent edit, and reject --waits-on without explicit todo
+  assert.equal(run(bank, repo, 'backlog', 'done', 'blocker').status, 0);
+  const r3f = run(bank, repo, 'backlog', 'status', 'wait-done', 'triage', '--intent', 'wd ready');
+  assert.equal(r3f.status, 0, r3f.stderr);
+  assert.equal(r3f.stdout.trim(), 'wait-done: todo -> ready');
+  assert.match(readFileSync(wdFile, 'utf8'), /^status: ready$/m);
+  assert.doesNotMatch(readFileSync(wdFile, 'utf8'), /^waits-on:/m);
+  assert.equal(run(bank, repo, 'backlog', 'status', 'idea', 'ready').status, 0);
+  assert.equal(run(bank, repo, 'backlog', 'assign', 'idea', 'antigravity').status, 0);
+  for (const [lane, extra] of [['running', ['--dispatch', 'ctx_d1']], ['review', []], ['blocked', ['--comment', 'owner choice']]]) {
+    assert.equal(run(bank, repo, 'backlog', 'status', 'idea', lane, ...extra).status, 0);
+    const keep = run(bank, repo, 'backlog', 'status', 'idea', '--intent', `intent in ${lane}`);
+    assert.equal(keep.status, 0, keep.stderr);
+    assert.equal(keep.stdout.trim(), `idea: ${lane} -> ${lane}`);
+    assert.match(readFileSync(f, 'utf8'), new RegExp(`^status: ${lane}$`, 'm'));
+    assert.equal(run(bank, repo, 'backlog', 'status', 'idea', '--waits-on', 'CI green').status, 2);
   }
 });
