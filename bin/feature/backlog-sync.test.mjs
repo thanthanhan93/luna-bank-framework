@@ -235,3 +235,32 @@ test('sync: concurrent comment while gh runs is preserved in done/ and never lea
     assert.match(doneTxt, /antigravity: late review note/);
   }
 });
+
+test('sync: moves a todo item to ready and clears waits-on once its waits-on item is done', () => {
+  // (a) waited item closed earlier via done/
+  const s = setup({ link: false, item: '---\ncreated: 2026-11-21\nkind: feat\nstatus: todo\nwaits-on: blocker\n---\n# a\nIntent: ship a\nTodo:\n' });
+  put(s.bank, 'work/p/backlog/done/blocker-2026-11-22.md', '---\nstatus: done\n---\n# Blocker\n');
+  put(s.bank, 'work/p/backlog/cond.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: todo\nwaits-on: CI is green\n---\n# Cond\nIntent: ship cond\n');
+  put(s.bank, 'work/p/backlog/run.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: running\nassignee: claude\nwaits-on: blocker\n---\n# Run\nIntent: keep running\n');
+  const r = sync(s, { GH_PR: '[]' });
+  assert.deepEqual(r.lines, ['a: todo -> ready (blocker done)']);
+  const aTxt = readFileSync(join(bdir(s), 'a.md'), 'utf8');
+  assert.match(aTxt, /^status: ready$/m);
+  assert.doesNotMatch(aTxt, /^waits-on:/m);
+  assert.match(readFileSync(join(bdir(s), 'cond.md'), 'utf8'), /^status: todo\nwaits-on: CI is green$/m);
+  assert.match(readFileSync(join(bdir(s), 'run.md'), 'utf8'), /^status: running$/m);
+});
+
+test('sync: promotes a todo item in the same sync run that lands its waits-on item', () => {
+  const s = setup({ item: '---\ncreated: 2026-11-21\nkind: feat\nstatus: running\nassignee: antigravity\n---\n# a\nIntent: finish a\nTodo:\n' });
+  put(s.bank, 'work/p/backlog/00-waiter.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: todo\nwaits-on: a\n---\n# Waiter\nIntent: ship after a\nTodo:\n');
+  const r = sync(s, { GH_PR: MERGED });
+  assert.equal(r.moved.length, 1);
+  assert.deepEqual(r.lines, [
+    'moved a: PR 7 merged 2026-11-05, 0 open Todo lines left',
+    '00-waiter: todo -> ready (a done)',
+  ]);
+  const wTxt = readFileSync(join(bdir(s), '00-waiter.md'), 'utf8');
+  assert.match(wTxt, /^status: ready$/m);
+  assert.doesNotMatch(wTxt, /^waits-on:/m);
+});

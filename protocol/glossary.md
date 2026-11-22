@@ -93,7 +93,7 @@ A `Facts:` line in a log, with its source.
 Explicit `status:` frontmatter lane (or `done` under `backlog/done/`):
 1. **triage:** a raw idea, not yet a task.
 2. **todo:** waits on another item or condition (`waits-on:`).
-3. **ready:** has `Intent:`, `assignee:`, and nothing to wait on; can run now.
+3. **ready:** has `Intent:` and nothing to wait on; can run now.
 4. **running:** an agent's lane (may carry `dispatch:`); hands off.
 5. **review:** a reviewer checks the plan or PR.
 6. **blocked:** waits on the owner (plan approval, merge approval, or choice).

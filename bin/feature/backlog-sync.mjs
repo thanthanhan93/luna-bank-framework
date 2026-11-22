@@ -3,7 +3,8 @@ import { existsSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
 import { today } from '../infra/time.mjs';
 import { prsByHead, defaultBranch } from '../infra/gh.mjs';
-import { items, linkOf, closeItem } from '../entity/backlog.mjs';
+import { parse, setFm } from '../infra/frontmatter.mjs';
+import { items, linkOf, closeItem, okId, isOpen, doneChecker, mutateItem, deriveLane, intentOf } from '../entity/backlog.mjs';
 import { readSyncCache, writeSyncCache, syncKey } from '../entity/cache.mjs';
 
 // { moved: [{ id, pr, date, branch, openTodos }], lines }; never throws on a gh, move or cache-write failure.
@@ -47,5 +48,22 @@ export function syncBacklog(proj) {
     } catch (e) { console.error(`bank: backlog sync: ${id}: ${e.message}`); } // one item failing must not stop the others
   }
   try { writeSyncCache(BANK, cache); } catch (e) { console.error(`bank: backlog sync: cache: ${e.message}`); } // the cache is rebuildable; the write failure is still reported
+  const isDone = doneChecker(proj);
+  for (const item of items(proj, { states: false })) {
+    if (item.status !== 'todo' || !item.waitsOn) continue;
+    if (!okId(item.waitsOn) || isOpen(proj, item.waitsOn) || !isDone(item.waitsOn)) continue;
+    try {
+      const res = mutateItem(proj, item.id, content => {
+        const { fm, body } = parse(content);
+        if (fm?.status !== 'todo') return { ok: true, changed: false };
+        const waitsOn = typeof fm['waits-on'] === 'string' ? fm['waits-on'].trim() : '';
+        if (!waitsOn || !okId(waitsOn) || isOpen(proj, waitsOn) || !isDone(waitsOn)) return { ok: true, changed: false };
+        const next = deriveLane(proj, { status: fm.status, intent: intentOf(body), waitsOn }, isDone);
+        if (next === fm.status) return { ok: true, changed: false };
+        return { ok: true, changed: true, content: setFm(content, { status: next, 'waits-on': next === 'todo' ? waitsOn : null }), next, waitsOn };
+      }, { failOpenSetup: true });
+      if (res.ok && res.changed) lines.push(`${item.id}: todo -> ${res.next} (${res.waitsOn} done)`);
+    } catch (e) { console.error(`bank: backlog sync: ${item.id}: ${e.message}`); }
+  }
   return { moved, lines };
 }

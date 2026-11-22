@@ -9,7 +9,7 @@ import { today } from '../infra/time.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { isProjectName } from '../entity/project.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
-import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, intentOf, commentsOf, formatComment, appendComment, setIntent, updateTodos, formatShow, withItemLock, mutateItem, closeItem } from '../entity/backlog.mjs';
+import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, updateTodos, formatShow, withItemLock, mutateItem, closeItem } from '../entity/backlog.mjs';
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>]`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
@@ -94,7 +94,7 @@ function addVerb(X) {
   if (waitsOn && okId(waitsOn) && (waitsOn === id || (!isOpen(proj, waitsOn) && doneChecker(proj)(waitsOn)))) {
     console.error(`bank: backlog add: waits-on '${waitsOn}' is invalid or already done`); return 2;
   }
-  const status = !intent ? 'triage' : waitsOn ? 'todo' : assignee ? 'ready' : 'triage';
+  const status = deriveLane(proj, { intent, waitsOn });
   const fmLines = [
     `created: ${today()}`,
     `kind: ${kind}`,
@@ -121,56 +121,70 @@ function addVerb(X) {
 
 function statusVerb(X, a) {
   const { proj, hasFlag, flag, positional } = X;
-  const next = positional[1];
-  if (!next || !STATUSES.includes(next)) { console.error(`bank: backlog status: <status> must be one of ${STATUSES.join('|')}`); return 2; }
-  if (next === 'done') { console.error(`bank: backlog status: use backlog done ${a} to mark an item done`); return 2; }
+  const nextArg = positional[1];
+  const isEditOnly = !nextArg && (hasFlag('--intent') || hasFlag('--waits-on'));
+  if (!isEditOnly) {
+    if (!nextArg || !STATUSES.includes(nextArg)) { console.error(`bank: backlog status: <status> must be one of ${STATUSES.join('|')}`); return 2; }
+    if (nextArg === 'done') { console.error(`bank: backlog status: use backlog done ${a} to mark an item done`); return 2; }
+  }
   if (hasFlag('--intent') && badFlagVal(flag('--intent'))) { console.error('bank: backlog status: --intent needs a non-empty finish line'); return 2; }
   if (hasFlag('--waits-on') && (badFlagVal(flag('--waits-on')) || isListWaitsOn(flag('--waits-on')))) { console.error('bank: backlog status: --waits-on needs a single item id or condition'); return 2; }
-  if (hasFlag('--waits-on') && next !== 'todo') { console.error('bank: backlog status: --waits-on is only valid for todo'); return 2; }
+  if (!isEditOnly && hasFlag('--waits-on') && nextArg !== 'todo') { console.error('bank: backlog status: --waits-on is only valid for todo'); return 2; }
   if (hasFlag('--dispatch') && badToken(flag('--dispatch'))) { console.error('bank: backlog status: --dispatch needs a non-empty dispatch id'); return 2; }
-  if (hasFlag('--dispatch') && next !== 'running') { console.error('bank: backlog status: --dispatch is only valid for running'); return 2; }
+  if (hasFlag('--dispatch') && (isEditOnly || nextArg !== 'running')) { console.error('bank: backlog status: --dispatch is only valid for running'); return 2; }
   if (hasFlag('--comment') && badFlagVal(flag('--comment'))) { console.error('bank: backlog status: --comment needs non-empty text'); return 2; }
   if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog status: --by needs a non-empty author'); return 2; }
 
   const newIntent = hasFlag('--intent') ? oneLine(flag('--intent')) : '';
   const commentText = hasFlag('--comment') ? flag('--comment').trim() : '';
-  if (next === 'blocked' && !commentText) { console.error(`bank: backlog status: ${a}: blocked requires --comment "<what owner must do>"`); return 2; }
+  if (!isEditOnly && nextArg === 'blocked' && !commentText) { console.error(`bank: backlog status: ${a}: blocked requires --comment "<what owner must do>"`); return 2; }
   const author = hasFlag('--by') ? flag('--by').trim() : 'dispatcher';
   const dispatchId = hasFlag('--dispatch') ? flag('--dispatch').trim() : '';
 
   const res = mutateItem(proj, a, content => {
     const { fm, body } = parse(content);
-    if (fm && Object.hasOwn(fm, 'waits-on') && typeof fm['waits-on'] !== 'string' && !(next === 'todo' && hasFlag('--waits-on'))) {
+    const cur = STATUSES.includes(fm?.status) ? fm.status : '';
+    if (fm && Object.hasOwn(fm, 'waits-on') && typeof fm['waits-on'] !== 'string' && !(hasFlag('--waits-on') && (isEditOnly || nextArg === 'todo'))) {
       return { ok: false, code: 2, error: `bank: backlog status: ${a}: malformed waits-on (expected string, not a list)` };
     }
-    const cur = STATUSES.includes(fm?.status) ? fm.status : '';
+    if (isEditOnly && hasFlag('--waits-on') && DISPATCHER_LANES.has(cur)) {
+      return { ok: false, code: 2, error: `bank: backlog status: ${a}: --waits-on is only valid for todo` };
+    }
     const intent = newIntent || intentOf(body);
-    if (next !== 'triage' && !intent) return { ok: false, code: 2, error: `bank: backlog status: ${a}: cannot leave triage without an Intent` };
+    if (!isEditOnly && nextArg !== 'triage' && !intent) return { ok: false, code: 2, error: `bank: backlog status: ${a}: cannot leave triage without an Intent` };
+    if (isEditOnly && hasFlag('--waits-on') && !intent) return { ok: false, code: 2, error: `bank: backlog status: ${a}: --waits-on requires an Intent` };
 
     const assignee = typeof fm?.assignee === 'string' ? fm.assignee.trim() : '';
-    if ((next === 'ready' || next === 'running') && !assignee) return { ok: false, code: 2, error: `bank: backlog status: ${a}: ${next} requires an assignee` };
+    if (!isEditOnly && nextArg === 'running' && !assignee) return { ok: false, code: 2, error: `bank: backlog status: ${a}: running requires an assignee` };
 
     const existingWait = typeof fm?.['waits-on'] === 'string' ? fm['waits-on'].trim() : '';
-    const waitsOn = next === 'todo' ? (hasFlag('--waits-on') ? oneLine(flag('--waits-on')) : existingWait) : '';
-    if (next === 'todo') {
+    const newWait = hasFlag('--waits-on') ? oneLine(flag('--waits-on')) : '';
+    const waitsOn = hasFlag('--waits-on') ? newWait : (isEditOnly || nextArg === 'todo' || nextArg === 'triage' ? existingWait : '');
+    if ((!isEditOnly && nextArg === 'todo') || (isEditOnly && hasFlag('--waits-on'))) {
       if (!waitsOn) return { ok: false, code: 2, error: `bank: backlog status: ${a}: todo requires --waits-on <item|condition>` };
       if (okId(waitsOn) && (waitsOn === a || (!isOpen(proj, waitsOn) && doneChecker(proj)(waitsOn)))) {
         return { ok: false, code: 2, error: `bank: backlog status: ${a}: waits-on '${waitsOn}' is invalid or already done` };
       }
     }
-    if ((next === 'ready' || next === 'running') && existingWait && okId(existingWait) && isOpen(proj, existingWait)) {
+    if (!isEditOnly && (nextArg === 'ready' || nextArg === 'running') && existingWait && okId(existingWait) && isOpen(proj, existingWait)) {
       return { ok: false, code: 2, error: `bank: backlog status: ${a}: waits-on open item '${existingWait}'` };
     }
+
+    const next = isEditOnly
+      ? deriveLane(proj, { status: cur, intent, waitsOn })
+      : (DISPATCHER_LANES.has(nextArg) || (!hasFlag('--intent') && !hasFlag('--waits-on') && nextArg === 'triage'))
+        ? nextArg
+        : deriveLane(proj, { status: '', intent, waitsOn });
 
     let nextContent = newIntent ? setIntent(content, newIntent) : content;
     const kv = { status: next, 'waits-on': next === 'todo' ? waitsOn : null };
     if (next === 'running' && dispatchId) kv.dispatch = dispatchId;
     nextContent = setFm(nextContent, kv);
     if (commentText) nextContent = appendComment(nextContent, formatComment(author, commentText));
-    return { ok: true, content: nextContent, cur };
+    return { ok: true, content: nextContent, cur, next };
   });
   if (!res.ok) { console.error(res.error); return res.code || 2; }
-  console.log(`${a}: ${res.cur || 'unset'} -> ${next}`);
+  console.log(`${a}: ${res.cur || 'unset'} -> ${res.next}`);
   return 0;
 }
 
