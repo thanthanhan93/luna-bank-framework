@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 // Bank browser: `bank ui [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
-// Lists bank files under KINDS (.md, plus any kind under work/<p>/docs/ and docs/: bankFile); delete moves to a trash dir (restorable). Commits only on explicit POST /api/commit (local snapshot via snapshotBank, never pushes). Localhost only. Page: bin/feature/serve.html (re-read per request).
+// Lists bank files under KINDS (.md, plus any kind under work/<p>/docs/ and docs/: bankFile); delete moves to a per-bank trash dir (.cache/ui-trash, legacy shared dir migrated), auto-purge after trash.max_age_days, purge endpoint. Commits only on explicit POST /api/commit (local snapshot via snapshotBank, never pushes). Localhost only. Page: bin/feature/serve.html (re-read per request).
 import { createServer } from 'node:http';
-import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync } from 'node:fs';
+import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync, readdirSync, cpSync } from 'node:fs';
 import { join, dirname, sep, basename, relative } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK as BANK0 } from '../infra/roots.mjs';
-import { cfg } from '../infra/config.mjs';
+import { cfg, DAY_MS } from '../infra/config.mjs';
 import { gitBank, project } from '../infra/git.mjs';
 import { filesDeep } from '../infra/fs.mjs';
 import { items, doneItems, backlogItemOf, itemRel, parentOf, KINDS as ITEM_KINDS } from '../entity/backlog.mjs';
@@ -16,17 +16,65 @@ import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/conte
 import { readGuards } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
+import { cacheRoot, ensureCache } from '../entity/cache.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
-// ponytail: one trash for every bank, never purged; upgrade: per-bank dir / purge button if it grows.
-const trashDir = () => cfg('paths.trash_dir') || join(homedir(), '.cache', 'bank-ui-trash');
+const perBankTrash = () => join(cacheRoot(BANK), 'ui-trash');
+const trashDir = () => cfg('paths.trash_dir') || perBankTrash();
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
 
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } }; // errors -> ''
 const walk = (d, top = '') => filesDeep(d, { soft: true, keep: f => bankFile(top + f) }); // unreadable dir -> [] for that subtree
-const move = (a, b) => { mkdirSync(dirname(b), { recursive: true }); try { renameSync(a, b); } catch (e) { if (e.code !== 'EXDEV') throw e; try { copyFileSync(a, b); } catch (x) { rmSync(b, { force: true }); throw x; } rmSync(a); } };
+const move = (a, b) => {
+  mkdirSync(dirname(b), { recursive: true });
+  try {
+    renameSync(a, b);
+  } catch (e) {
+    if (e.code !== 'EXDEV') throw e;
+    if (lstatSync(a).isDirectory()) {
+      try { cpSync(a, b, { recursive: true }); } catch (x) { rmSync(b, { recursive: true, force: true }); throw x; }
+      rmSync(a, { recursive: true, force: true });
+    } else {
+      try { copyFileSync(a, b); } catch (x) { rmSync(b, { force: true }); throw x; }
+      rmSync(a);
+    }
+  }
+};
+
+let migrated = false;
+function migrateTrash() {
+  if (migrated || cfg('paths.trash_dir')) return;
+  migrated = true;
+  const legacy = join(homedir(), '.cache', 'bank-ui-trash');
+  if (!existsSync(legacy)) return;
+  const dstRoot = perBankTrash();
+  if (trashDir() === perBankTrash()) ensureCache(BANK);
+  mkdirSync(dstRoot, { recursive: true });
+  let entries;
+  try { entries = readdirSync(legacy, { withFileTypes: true }); } catch { return; }
+  for (const ent of entries) {
+    if (!ent.isDirectory() || !/^\d+$/.test(ent.name)) continue;
+    const dst = join(dstRoot, ent.name);
+    if (taken(dst)) continue;
+    try { move(join(legacy, ent.name), dst); } catch { /* skip unreadable/odd entry */ }
+  }
+}
+
+function purgeTrash() {
+  migrateTrash();
+  const dir = trashDir();
+  const cutoff = Date.now() - cfg('trash.max_age_days') * DAY_MS;
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+  for (const ent of entries) {
+    if (!ent.isDirectory() || !/^\d+$/.test(ent.name)) continue;
+    if (Number(ent.name) < cutoff) {
+      try { rmSync(join(dir, ent.name), { recursive: true, force: true }); } catch { /* skip unreadable/odd entry */ }
+    }
+  }
+}
 
 // body cache keyed by mtimeMs+size: warm /api/state calls skip re-reading every file (1450+ files made each load take seconds).
 // refs depend on all bodies, so they recompute only when some body changed: any cache miss or pruned path bumps `version`.
@@ -98,9 +146,10 @@ function state() {
     }
   }
   for (const f of files) delete f.t;
+  purgeTrash();
   const trash = filesDeep(trashDir(), { soft: true }).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]) && bankFile(x.p));
   const a = git('rev-list', '--count', '@{u}..HEAD').trim(); // '' = no upstream or git error
-  return { bank: BANK, kinds: KINDS, files, trash, dirty: git('status', '--porcelain').split('\n').filter(Boolean).length, ahead: a === '' ? null : +a };
+  return { bank: BANK, kinds: KINDS, files, trash, trashMaxAgeDays: cfg('trash.max_age_days'), dirty: git('status', '--porcelain').split('\n').filter(Boolean).length, ahead: a === '' ? null : +a };
 }
 
 // rel → real bank file at BANK/<kind>/… (bankFile); symlinks refused (realpath must equal the joined path).
@@ -119,6 +168,7 @@ async function contextState() {
 }
 
 function restore(id, p) {
+  migrateTrash();
   if (!/^\d+$/.test(id || '') || !new RegExp(`^(${KINDS.join('|')})/.+`).test(p || '') || !bankFile(p) || p.split('/').includes('..')) return [400, 'bad id or path'];
   const src = join(trashDir(), id, p), dst = join(BANK, p);
   if (!existsSync(src)) return [404, 'not in trash'];
@@ -126,6 +176,26 @@ function restore(id, p) {
   let d = BANK; for (const s of dirname(p).split('/')) { d = join(d, s); try { if (lstatSync(d).isSymbolicLink()) return [400, 'symlinked dir']; } catch { break; } }
   move(src, dst);
   if (!filesDeep(join(trashDir(), id), { soft: true }).length) rmSync(join(trashDir(), id), { recursive: true, force: true });
+  return [204, ''];
+}
+
+function purgeKind(kind) {
+  if (!KINDS.includes(kind)) return [400, 'bad kind'];
+  migrateTrash();
+  const dir = trashDir();
+  let entries;
+  try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return [204, '']; }
+  for (const ent of entries) {
+    if (!ent.isDirectory() || !/^\d+$/.test(ent.name)) continue;
+    const entryDir = join(dir, ent.name);
+    const kindDir = join(entryDir, kind);
+    if (taken(kindDir)) {
+      try { rmSync(kindDir, { recursive: true, force: true }); } catch {}
+    }
+    if (!filesDeep(entryDir, { soft: true }).length) {
+      try { rmSync(entryDir, { recursive: true, force: true }); } catch {}
+    }
+  }
   return [204, ''];
 }
 
@@ -156,6 +226,8 @@ const server = createServer(async (req, res) => {
       case 'DELETE /api/file': {
         const f = safe(q('p')); if (!f) return send(404, 'not found');
         if (/^work\/[^/]+\/log\/[^/]+\.md$/.test(relative(BANK, f).split(sep).join('/'))) return send(403, 'a log or stub leaves log/ only through curate');
+        migrateTrash();
+        if (trashDir() === perBankTrash()) ensureCache(BANK);
         move(f, join(trashDir(), String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${trashDir()}`); return send(204);
       }
       case 'GET /api/check': return send(200, JSON.stringify(await checkState()), 'application/json');
@@ -174,6 +246,7 @@ const server = createServer(async (req, res) => {
         return send(200, JSON.stringify(rowsOf(guards, recs).map(r => { const g = by.get(`${r.scope}/${r.id}`); return { ...r, fm: g.fm ?? {}, event: [g.fm?.event ?? []].flat().map(String), body: g.body }; })), 'application/json');
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
+      case 'POST /api/purge': return send(...purgeKind(q('kind')));
       case 'POST /api/commit': {
         const r = await snapshotBank();
         if (r.committed) console.log('committed bank snapshot');
