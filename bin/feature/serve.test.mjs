@@ -691,15 +691,12 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
 const serveHtml = () => readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
 const fnSrc = (html, name) => { const at = html.indexOf(`function ${name}`); assert.ok(at > 0, `${name} exists`); return html.slice(at, html.indexOf('\n}\n', at)); };
 
-test('serve.html: Guards is a header button routed by #guards, not a tab and not on the dashboard', () => {
+test('serve.html: Guards is a view-bar button routed by #guards, not a tab and not on the dashboard', () => {
   const html = serveHtml(), hdr = html.slice(html.indexOf('<header id=hdr>'), html.indexOf('</header>')), tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
-  assert.match(hdr, /<button[^>]*id=guardsBtn[^>]*>\s*Guards/);
-  assert.match(hdr, /id=guardsBtn[^>]*class="btn btn-sm"/, 'guardsBtn is styled as a button, not a badge');
+  assert.match(hdr, /<nav class="views"[\s\S]*<button[^>]*data-view="guards"[^>]*>\s*Guards/);
   assert.doesNotMatch(tabs, /Guards/);
   assert.doesNotMatch(tabs, /data-val="guards"/);
-  assert.match(html, /guardsBtn'\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*location\.hash\s*=\s*'#guards'/);
-  assert.match(hdr, /<button[^>]*id=refreshBtn[^>]*>/);
-  assert.match(html, /refreshBtn'\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*load\(\)/);
+  assert.doesNotMatch(html, /refreshBtn/);
   assert.match(fnSrc(html, 'hashFile'), /p === 'guards'[\s\S]*openGuards\(\)/);
   assert.match(fnSrc(html, 'openGuards'), /\/api\/guards[\s\S]*guardsView\(/);
   assert.doesNotMatch(fnSrc(html, 'dash'), /guardsCard|guardsView/, 'dash() must not render guards');
@@ -765,9 +762,10 @@ test('serve: /api/state ahead counts unpushed commits, null without upstream', a
   } finally { a.srv.kill(); b.srv.kill(); }
 });
 
-test('serve.html: curate line and ahead badge exist', () => {
+test('serve.html: curate line and status chip unpushed count exist', () => {
   const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
-  assert.match(html, /id=ahead/);
+  assert.match(html, /id="status-text"/);
+  assert.match(html, /unpushed/);
   assert.match(html, /S\.curate/);
 });
 
@@ -785,10 +783,12 @@ test('serve: delete refuses a log or stub in work/<p>/log/, allows other files a
   } finally { srv.kill(); }
 });
 
-test('serve.html: Kanban tab exists in #kinds, shares /api/state state/flags model, and allows wrapped chips', () => {
+test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state state/flags model, and allows wrapped chips', () => {
   const html = serveHtml();
+  const hdr = html.slice(html.indexOf('<header id=hdr>'), html.indexOf('</header>'));
   const tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
-  assert.match(tabs, /<button[^>]*data-val="kanban"[^>]*>\s*Kanban\s*<\/button>/);
+  assert.match(hdr, /<button[^>]*data-view="kanban"[^>]*>\s*Kanban\s*<\/button>/);
+  assert.doesNotMatch(tabs, /data-val="kanban"/);
   assert.match(html, /KANBAN_STATES\s*=\s*\[\s*'triage',\s*'todo',\s*'ready',\s*'running',\s*'review',\s*'blocked',\s*'done'\s*\]/);
   const fn = fnSrc(html, 'kanbanView');
   assert.doesNotMatch(fn, /innerHTML/);
@@ -839,6 +839,8 @@ function createDom(html, base) {
         const matchOne = (x, part) => {
           if (!x.tagName) return false;
           if (part === 'button[role="tab"]') return x.tagName === 'BUTTON' && x.getAttribute('role') === 'tab';
+          if (part === 'button[data-val]') return x.tagName === 'BUTTON' && x.getAttribute('data-val') !== null;
+          if (part === 'button[data-view]') return x.tagName === 'BUTTON' && x.getAttribute('data-view') !== null;
           if (part.startsWith('.')) return x.classList?.contains(part.slice(1));
           return x.tagName.toLowerCase() === part.toLowerCase();
         };
@@ -861,7 +863,11 @@ function createDom(html, base) {
   for (const m of html.matchAll(/id=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/g)) mk('div', m[1] || m[2]);
   const kinds = byId.get('kinds');
   for (const m of html.match(/<div id=kinds[\s\S]*?<\/div>/)[0].matchAll(/<button[^>]*data-val="([^"]*)"[^>]*>([^<]*)<\/button>/g)) {
-    const b = mk('button'); b.setAttribute('role', 'tab'); b.setAttribute('data-val', m[1]); b.textContent = m[2].trim(); kinds.append(b);
+    const b = mk('button'); b.setAttribute('data-val', m[1]); b.textContent = m[2].trim(); kinds.append(b);
+  }
+  const views = byId.get('views');
+  for (const m of html.match(/<nav[\s\S]*?<\/nav>/)[0].matchAll(/<button[^>]*data-view="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
+    const b = mk('button'); b.setAttribute('data-view', m[1]); b.textContent = m[2].replace(/<[^>]+>/g, '').trim(); views.append(b);
   }
   const s = byId.get('s'); s.value = 'created';
   const pending = new Set(), requests = [];
@@ -968,9 +974,7 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     pj.value = ''; pj.oninput();
     await dom.settled();
 
-    const kanbanTab = dom.byId.get('kinds').querySelectorAll('button[role="tab"]').find(b => b.getAttribute('data-val') === 'kanban');
-    assert.ok(kanbanTab, 'kanban tab button present');
-    kanbanTab.click();
+    dom.location.hash = '#kanban';
     await dom.settled();
 
     assert.equal(dom.location.hash, '#kanban');
@@ -1031,4 +1035,28 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     await dom?.settled().catch(() => {});
     srv.kill();
   }
+});
+
+test('serve.html: layout shell has 5 data-view buttons, status chip with doCommit, no refreshBtn, no kanban in #kinds, and panel state helpers', () => {
+  const html = serveHtml();
+  const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
+  for (const v of ['dash', 'files', 'kanban', 'guards', 'trash']) {
+    assert.match(nav, new RegExp(`data-view="${v}"`), `nav has data-view=${v}`);
+  }
+  assert.doesNotMatch(html, /id=refreshBtn/);
+  assert.doesNotMatch(html, /id=cnt\b/);
+  assert.match(html, /visibilitychange/);
+  assert.match(html, /id="status-chip"/);
+  assert.match(html, /id="status-commit"/);
+  assert.match(html, /\$\('status-commit'\)\)\s*\$\('status-commit'\)\.onclick\s*=\s*doCommit/);
+  const kinds = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
+  assert.doesNotMatch(kinds, /data-val="kanban"/);
+  for (const k of ['', 'rules', 'knowledge', 'work', 'docs', 'skills']) {
+    assert.match(kinds, new RegExp(`data-val="${k}"`), `missing kind chip ${k || 'all'}`);
+  }
+  assert.match(html, /function savePanelState\s*\(/);
+  assert.match(html, /function restorePanelState\s*\(/);
+  assert.match(html, /function setSide\s*\(/);
+  assert.match(html, /function trashView\s*\(/);
+  assert.doesNotMatch(fnSrc(html, 'draw'), /group\('Deleted'/);
 });

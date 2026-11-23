@@ -202,12 +202,88 @@ body {
 #hdr {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 16px;
   padding: 10px 20px;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
   flex-shrink: 0;
   min-height: 52px;
+}
+
+nav.views {
+  display: flex;
+  gap: 2px;
+  background: var(--bg-subtle);
+  padding: 3px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+}
+
+nav.views button {
+  border: 0;
+  background: none;
+  padding: 5px 14px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+nav.views button:hover {
+  color: var(--text);
+}
+
+nav.views button.on {
+  background: var(--card-bg);
+  color: var(--text);
+  font-weight: 600;
+  box-shadow: var(--shadow-xs);
+}
+
+.status {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 3px 4px 3px 12px;
+  font-size: 12px;
+  color: var(--text-muted);
+  background: var(--card-bg);
+  white-space: nowrap;
+}
+
+.status .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--state-done);
+  flex-shrink: 0;
+}
+
+.status.dirty .dot {
+  background: var(--state-parked);
+}
+
+.status button {
+  border: 0;
+  background: var(--primary);
+  color: #fff;
+  border-radius: 999px;
+  padding: 3px 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.status button:hover {
+  background: var(--primary-hover);
 }
 
 .brand {
@@ -260,13 +336,87 @@ body {
 }
 
 #l {
-  width: 44%;
-  min-width: 320px;
-  max-width: 460px;
+  position: relative;
+  width: 300px;
+  min-width: 200px;
+  max-width: 520px;
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   border-right: 1px solid var(--border);
   background: var(--side-bg);
+}
+
+#l.collapsed {
+  width: 44px !important;
+  min-width: 44px;
+  overflow: hidden;
+}
+
+#l.collapsed .panel-body,
+#l.collapsed .panel-title,
+#l.collapsed .resize-handle {
+  display: none;
+}
+
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+
+.panel-head .panel-toggle {
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text);
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  font: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.panel-head .panel-toggle:hover {
+  border-color: var(--text-muted);
+}
+
+.panel-title {
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.panel-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.resize-handle {
+  position: absolute;
+  top: 0;
+  right: -2px;
+  bottom: 0;
+  width: 5px;
+  cursor: col-resize;
+  z-index: 5;
+}
+
+.resize-handle:hover,
+.resize-handle.dragging {
+  background: var(--primary);
+  opacity: 0.4;
 }
 
 #bar {
@@ -331,45 +481,82 @@ body {
   transform: scale(0.98);
 }
 
-#kinds {
+#kinds.kinds {
   display: flex;
   flex-wrap: wrap;
-  background: var(--bg-subtle);
-  padding: 2px;
-  border-radius: var(--radius-md);
-  border: 1px solid var(--border-subtle);
-  gap: 2px;
+  gap: 4px;
 }
 
-.tab-btn {
-  flex: 1 0 auto;
+#kinds.kinds button {
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text);
+  border-radius: 999px;
+  padding: 2px 10px;
   font: inherit;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
-  padding: 4px 6px;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  border-radius: calc(var(--radius-md) - 2px);
   cursor: pointer;
-  text-align: center;
   transition: all 0.12s var(--ease);
 }
 
-.tab-btn:hover {
-  color: var(--text);
+#kinds.kinds button:hover {
+  border-color: var(--text-muted);
 }
 
-.tab-btn.active, .tab-btn[aria-selected="true"] {
-  background: var(--primary-hover);
-  color: #fff;
-  font-weight: 700;
-  box-shadow: var(--shadow-xs);
+#kinds.kinds button.on {
+  background: var(--text);
+  color: var(--card-bg);
+  border-color: var(--text);
+  font-weight: 600;
 }
 
-.tab-btn:focus-visible {
+#kinds.kinds button:focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: -1px;
+  outline-offset: 1px;
+}
+
+.trash-view {
+  max-width: 900px;
+}
+
+.trash-grp {
+  margin-bottom: 14px;
+}
+
+.trash-grp .h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  font-size: 13px;
+  text-transform: capitalize;
+  margin-bottom: 4px;
+}
+
+.trow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 6px;
+  font-size: 13px;
+  border-bottom: 1px solid var(--border);
+}
+
+.trow .p {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.trow .age {
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 #bar-filters {
@@ -1356,6 +1543,17 @@ table.fm tr:last-child td {
 .gnum { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
 .gbeh { font-size: 12px; color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
 .gdecl { white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+.tview { max-width: 960px; display: flex; flex-direction: column; gap: 12px; }
+.tview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.tview-head-left { display: flex; align-items: center; gap: 8px; }
+.tview-head h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+.trash-grp { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; }
+.trash-grp .h { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; text-transform: capitalize; margin-bottom: 6px; }
+.trow { display: flex; align-items: center; gap: 10px; padding: 5px 4px; font-size: 13px; border-top: 1px solid var(--border-subtle); }
+.trow .p { flex: 1; font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.trow .age { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
+.trow button { border: 1px solid var(--border); background: var(--card-bg); color: var(--text); border-radius: 6px; font: inherit; font-size: 12px; padding: 2px 10px; cursor: pointer; }
+.trow button:hover { border-color: var(--primary); color: var(--primary); }
 #r:has(> .kanban) { overflow: hidden; }
 .kanban { width: 100%; max-width: 1400px; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
 .kanban-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; }
@@ -1507,12 +1705,13 @@ table.fm td:first-child {
     flex-direction: column;
   }
   #l {
-    width: 100%;
+    width: 100% !important;
     max-width: none;
     max-height: 45vh;
     border-right: none;
     border-bottom: 1px solid var(--border);
   }
+  #l-resize { display: none; }
   #r {
     padding: 20px 16px;
   }
@@ -1553,42 +1752,53 @@ table.fm td:first-child {
     <h1 style="cursor:pointer" title="Back to dashboard" onclick=home()>Memory bank</h1>
     <span id=bpath></span>
   </div>
-  <div style="display:flex;align-items:center;gap:8px;">
-    <button id=refreshBtn class="btn btn-sm" title="Reload state from the bank">⟳ Refresh</button>
-    <button id=guardsBtn class="btn btn-sm" title="Read-only list of guards, grouped by when they fire">Guards</button>
-    <button id=dirty class="badge badge-warn" style="display:none;" aria-label="Uncommitted changes"></button>
-    <button id=ahead class="badge" style="display:none;" aria-label="Unpushed commits"></button>
-    <span id=cnt class=badge></span>
+  <nav class="views" id="views" aria-label="View">
+    <button type="button" data-view="dash">Dashboard</button>
+    <button type="button" data-view="files">Files</button>
+    <button type="button" data-view="kanban">Kanban</button>
+    <button type="button" data-view="guards">Guards</button>
+    <button type="button" data-view="trash">Trash<span id="trash-cnt" class="chip" style="display:none"></span></button>
+  </nav>
+  <div class="status" id="status-chip" title="Replaces Refresh, dirty and ahead badges. Auto-reloads on tab focus.">
+    <span class="dot" id="status-dot"></span>
+    <span id="status-text">loading...</span>
+    <button type="button" id="status-commit">Commit</button>
   </div>
 </header>
 <div id=app>
   <aside id=l>
-    <div id=bar>
-      <div id=bar-search>
-        <input id=q placeholder="Filter files, or press Enter for semantic search" autofocus aria-label="Filter path or summary">
-        <button id=sem class=btn title="Semantic search over knowledge/ (meaning-based, not just keywords). Enter also runs it.">Search</button>
-      </div>
-      <div id=kinds role="tablist" aria-label="Filter by kind">
-        <input type="hidden" id="k" value="">
-        <button class="tab-btn active" role="tab" aria-selected="true" data-val="">All</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-val="rules">Rules</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-val="knowledge">Knowledge</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-val="work">Work</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-val="docs">Docs</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-val="skills">Skills</button>
-        <button class="tab-btn" role="tab" aria-selected="false" data-val="kanban">Kanban</button>
-      </div>
-      <div id=bar-filters>
-        <select id=pj aria-label="Filter by project"><option value="">◎ all projects</option></select>
-        <select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=modified>modified</option></select>
-        <div id=bar-toggles>
-          <label class=hide-dead><input type=checkbox id=hd> hide dead</label>
-          <label class=hide-dead><input type=checkbox id=uc> uncurated only</label>
+    <div class="panel-head">
+      <button type="button" class="panel-toggle" id="tog" title="Collapse / expand panel ([)">⟨</button>
+      <span class="panel-title">Files</span>
+    </div>
+    <div class="panel-body">
+      <div id=bar>
+        <div id=bar-search>
+          <input id=q placeholder="Filter files, or press Enter for semantic search" autofocus aria-label="Filter path or summary">
+          <button id=sem class=btn title="Semantic search over knowledge/ (meaning-based, not just keywords). Enter also runs it.">Search</button>
+        </div>
+        <div id=kinds class="kinds" aria-label="Filter by kind">
+          <input type="hidden" id="k" value="">
+          <button type="button" class="on" data-val="">All</button>
+          <button type="button" data-val="rules">Rules</button>
+          <button type="button" data-val="knowledge">Knowledge</button>
+          <button type="button" data-val="work">Work</button>
+          <button type="button" data-val="docs">Docs</button>
+          <button type="button" data-val="skills">Skills</button>
+        </div>
+        <div id=bar-filters>
+          <select id=pj aria-label="Filter by project"><option value="">◎ all projects</option></select>
+          <select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=modified>modified</option></select>
+          <div id=bar-toggles>
+            <label class=hide-dead><input type=checkbox id=hd> hide dead</label>
+            <label class=hide-dead><input type=checkbox id=uc> uncurated only</label>
+          </div>
         </div>
       </div>
+      <div id=warn role=status></div>
+      <div id=t></div>
     </div>
-    <div id=warn role=status></div>
-    <div id=t></div>
+    <div id="l-resize" class="resize-handle" title="Drag to resize"></div>
   </aside>
   <main id=r><div class=empty><p class=m>Pick a file on the left to read it.</p></div></main>
 </div>
@@ -1596,11 +1806,68 @@ table.fm td:first-child {
 const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
-let S = { files: [], trash: [], kinds: [] }, cur = null, raw = false, semHits = null, fromTree = false, fromDash = false, commitMsg = null;
+let S = { files: [], trash: [], kinds: [] }, cur = null, raw = false, semHits = null, fromTree = false, fromDash = false, fromKanban = false, commitMsg = null, lastLoadedAt = 0;
 const opened = new Set(['#open']);
 
-// filter bar survives a reload: saved per bank in localStorage, restored by load(); the open doc already survives via the hash
+// filter bar and panel layout survive a reload: saved per bank in localStorage, restored by load()
 const FKEY = b => 'bank-ui-filters:' + b;
+const PKEY = b => 'bank-ui-panel:' + b;
+let panelState = { collapsed: false, width: 300 }, panelBank = null;
+
+function setSide(c) {
+  const l = $('l'), tog = $('tog');
+  if (!l || !tog) return;
+  l.classList.toggle('collapsed', !!c);
+  tog.textContent = c ? '⟩' : '⟨';
+}
+
+function savePanelState() {
+  if (!S.bank) return;
+  try { localStorage.setItem(PKEY(S.bank), JSON.stringify(panelState)); } catch {}
+}
+
+function restorePanelState() {
+  if (!S.bank || panelBank === S.bank) return;
+  panelBank = S.bank;
+  let v; try { v = JSON.parse(localStorage.getItem(PKEY(S.bank)) || ''); } catch {}
+  if (v && typeof v === 'object') {
+    panelState.collapsed = !!v.collapsed;
+    if (typeof v.width === 'number' && v.width >= 200 && v.width <= 520) panelState.width = v.width;
+  }
+  const l = $('l');
+  if (l && l.style) l.style.width = panelState.width + 'px';
+  setSide(panelState.collapsed);
+}
+
+function setActiveView(view) {
+  const nav = $('views');
+  if (nav) {
+    for (const b of nav.querySelectorAll('button[data-view]')) {
+      b.classList.toggle('on', b.getAttribute('data-view') === view);
+    }
+  }
+  setSide(view === 'kanban' || view === 'trash' ? true : panelState.collapsed);
+}
+
+function formatAge(ms) {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  if (s < 60) return s + 's';
+  const m = Math.floor(s / 60);
+  if (m < 60) return m + 'm';
+  const h = Math.floor(m / 60);
+  if (h < 24) return h + 'h';
+  return Math.floor(h / 24) + 'd';
+}
+
+function renderStatus() {
+  const chipEl = $('status-chip'), txt = $('status-text');
+  if (!chipEl || !txt) return;
+  const dirty = S.dirty || 0;
+  const aheadTxt = S.ahead == null ? 'no upstream' : `${S.ahead} unpushed`;
+  const ageTxt = lastLoadedAt ? formatAge(Date.now() - lastLoadedAt) : '0s';
+  txt.textContent = `${dirty} uncommitted · ${aheadTxt} · updated ${ageTxt} ago`;
+  chipEl.classList.toggle('dirty', dirty > 0 || (S.ahead != null && S.ahead > 0));
+}
 function saveFilters() {
   if (!S.bank) return;
   try { localStorage.setItem(FKEY(S.bank), JSON.stringify({ q: $('q').value, k: $('k').value, pj: $('pj').value, s: $('s').value, hd: $('hd').checked, uc: $('uc').checked })); } catch {}
@@ -1617,11 +1884,11 @@ function restoreFilters() {
 }
 
 function selectKindTab(val, { nav = true } = {}) {
-  const tabs = $('kinds').querySelectorAll('button[role="tab"]');
+  const tabs = $('kinds').querySelectorAll('button[data-val]');
   tabs.forEach(t => {
     const active = t.getAttribute('data-val') === val;
-    t.classList.toggle('active', active);
-    t.setAttribute('aria-selected', active ? 'true' : 'false');
+    t.classList.toggle('on', active);
+    t.setAttribute('aria-pressed', active ? 'true' : 'false');
   });
   $('k').value = val;
   semHits = null;
@@ -1685,29 +1952,23 @@ function renderWarn() {
 
 async function load() {
   S = await (await api('/api/state')).json();
+  lastLoadedAt = Date.now();
   $('bpath').textContent = S.bank;
-  $('cnt').textContent = `${S.files.length} file${S.files.length === 1 ? '' : 's'}`;
-  const dirtyBtn = $('dirty');
-  if (S.dirty) {
-    dirtyBtn.style.display = 'inline-flex';
-    dirtyBtn.textContent = `${S.dirty} uncommitted`;
-    dirtyBtn.title = `${S.dirty} uncommitted change(s) in ${S.bank}`;
-    renderWarn();
-  } else {
-    dirtyBtn.style.display = 'none';
-    if (commitMsg) {
-      renderWarn();
-      $('warn').style.display = 'flex';
-    } else {
-      $('warn').style.display = 'none';
-    }
+  renderStatus();
+  const tc = $('trash-cnt');
+  if (tc) {
+    if (S.trash && S.trash.length) { tc.textContent = String(S.trash.length); tc.style.display = 'inline-block'; }
+    else { tc.textContent = ''; tc.style.display = 'none'; }
   }
-  const aheadBtn = $('ahead');
-  if (S.ahead > 0) {
-    aheadBtn.style.display = 'inline-flex';
-    aheadBtn.textContent = `${S.ahead} unpushed`;
-    aheadBtn.title = `${S.ahead} commit(s) in ${S.bank} not pushed to its upstream`;
-  } else aheadBtn.style.display = 'none';
+  if (S.dirty) {
+    renderWarn();
+    $('warn').style.display = 'flex';
+  } else if (commitMsg) {
+    renderWarn();
+    $('warn').style.display = 'flex';
+  } else {
+    $('warn').style.display = 'none';
+  }
   const pj = $('pj'), prev = pj.value;
   const projs = [...new Set(S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   pj.replaceChildren(el('option', '◎ all projects', ''));
@@ -1715,6 +1976,7 @@ async function load() {
   for (const p of projs.sort((a, b) => (b === 'global') - (a === 'global'))) { const opt = el('option', (p === 'global' ? '🌐 ' : '📁 ') + p); opt.value = p; pj.append(opt); }
   if (projs.includes(prev)) pj.value = prev; else pj.value = '';
   syncPj();
+  restorePanelState();
   restoreFilters();
   draw();
   hashFile();
@@ -1833,16 +2095,53 @@ function row(f, flat, pinned = false) {
   return r;
 }
 
-function trashRow(x) {
-  const r = el('div', null, 'f'), b = el('button', 'Restore', 'btn btn-sm');
-  b.onclick = async e => {
-    e.stopPropagation();
-    const res = await api(`/api/restore?id=${x.id}&p=${qp(x.p)}`, 'POST');
-    if (!res.ok) alert('restore failed: ' + await res.text());
-    load();
-  };
-  r.append(el('span', x.p, 'n'), el('span', new Date(+x.id).toLocaleString(), 'm f-date'), b);
-  return r;
+function trashView() {
+  const v = el('div', null, 'trash-view');
+  const card = el('div', null, 'card');
+  const h2 = el('h2', 'Trash ');
+  h2.append(el('span', 'this bank', 'chip'));
+  card.append(h2);
+  if (!S.trash || !S.trash.length) {
+    card.append(el('p', 'Trash is empty.', 'm empty-msg'));
+    v.append(card);
+    $('r').replaceChildren(v);
+    return;
+  }
+  const groups = new Map();
+  for (const x of S.trash) {
+    const kind = x.p.split('/')[0] || 'other';
+    if (!groups.has(kind)) groups.set(kind, []);
+    groups.get(kind).push(x);
+  }
+  const order = ['rules', 'knowledge', 'work', 'docs', 'skills'];
+  const kinds = [...groups.keys()].sort((a, b) => {
+    const ia = order.indexOf(a), ib = order.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
+  });
+  for (const kind of kinds) {
+    const items = groups.get(kind);
+    const grp = el('div', null, 'trash-grp');
+    const hdr = el('div', null, 'h');
+    hdr.append(el('span', kind), el('span', String(items.length), 'chip'));
+    grp.append(hdr);
+    for (const x of items) {
+      const rowEl = el('div', null, 'trow');
+      const ageEl = el('span', `deleted ${formatAge(Date.now() - +x.id)} ago`, 'age');
+      ageEl.title = new Date(+x.id).toLocaleString();
+      const btn = el('button', 'Restore', 'btn btn-sm');
+      btn.onclick = async e => {
+        e.stopPropagation();
+        const res = await api(`/api/restore?id=${x.id}&p=${qp(x.p)}`, 'POST');
+        if (!res.ok) alert('restore failed: ' + await res.text());
+        load();
+      };
+      rowEl.append(el('span', x.p, 'p'), ageEl, btn);
+      grp.append(rowEl);
+    }
+    card.append(grp);
+  }
+  v.append(card);
+  $('r').replaceChildren(v);
 }
 
 // Tree level 1: work/<p>/<entity> (docs, log, backlog), docs/<p>, else the file's own folder; anything deeper is a level-2 subfolder group.
@@ -1924,7 +2223,6 @@ function draw() {
     t.append(tg);
   }
   if (!fs.length) t.append(el('p', 'No matching files found.', 'm empty-msg'));
-  if (S.trash.length) t.append(group('Deleted', S.trash.map(trashRow), '#trash', false));
   t.scrollTop = st0; // a rebuild must not yank the tree scroll
   if (cur) {
     if (!fromTree && !fromDash) { // dashboard clicks open the doc without dragging the tree along; hash/ref navigation still reveals the row
@@ -1938,23 +2236,25 @@ function draw() {
 async function show(p) {
   const f = S.files.find(x => x.p === p); if (!f) return;
   cur = p; opened.add(topDir(f)); opened.add(f.dir);
+  setActiveView('files');
   if (location.hash !== '#' + encodeURI(p)) location.hash = '#' + encodeURI(p);
   const kb = document.activeElement?.classList.contains('f'); // draw() rebuilds rows: keep keyboard focus
   draw(); if (kb) $('t').querySelector('.f.on')?.focus();
   const text = await (await api('/api/file?p=' + qp(p))).text();
   if (cur !== p) return;
   const md = p.endsWith('.md'), r = $('r'), del = el('button', 'Delete', 'btn btn-danger'), tog = el('button', raw ? 'Rendered' : 'Raw', 'btn'), cls = el('button', '✕', 'btn');
-  const backToKanban = $('k').value === 'kanban';
+  const backToKanban = fromKanban || $('k').value === 'kanban';
+  fromKanban = false;
   cls.title = backToKanban ? 'Back to kanban' : 'Back to dashboard';
   cls.setAttribute('aria-label', cls.title);
   cls.onclick = backToKanban ? () => { location.hash = '#kanban'; } : home;
-  tog.onclick = () => { raw = !raw; show(p); };
+  tog.onclick = () => { raw = !raw; fromKanban = backToKanban; show(p); };
   del.onclick = async () => {
-    if (!confirm(`Delete ${p}?\nMoves to "Deleted" (left panel), restorable.` + (f.refs?.length ? '\n\nReferenced by:\n' + f.refs.join('\n') : ''))) return;
+    if (!confirm(`Delete ${p}?\nMoves to Trash, restorable.` + (f.refs?.length ? '\n\nReferenced by:\n' + f.refs.join('\n') : ''))) return;
     const res = await api('/api/file?p=' + qp(p), 'DELETE');
     if (!res.ok) return alert('delete failed: ' + await res.text());
     cur = null; location.hash = $('k').value === 'kanban' ? '#kanban' : '';
-    const msg = el('div', null, 'empty'); msg.append(el('p', `Deleted ${p}. Restore it from "Deleted" on the left.`, 'm'));
+    const msg = el('div', null, 'empty'); msg.append(el('p', `Deleted ${p}. Restore it from Trash.`, 'm'));
     r.replaceChildren(msg); load();
   };
   const rl = f.refs || [], refs = el('p', 'Referenced by: ' + (rl.length ? '' : 'none'), 'm doc-refs');
@@ -2247,8 +2547,8 @@ function kanbanCard(f) {
   if (st === 'done') cls += ' kcard-done';
   const card = el('div', null, cls);
   card.title = f.p; card.tabIndex = 0; card.setAttribute('role', 'button');
-  card.onclick = () => show(f.p);
-  card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); show(f.p); } };
+  card.onclick = () => { fromKanban = true; show(f.p); };
+  card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fromKanban = true; show(f.p); } };
   card.append(el('div', rowName(f, false), 'kcard-title'));
   if (sumOf(f)) card.append(el('div', f.summary, 'kcard-sum'));
   const chips = el('div', null, 'kcard-chips');
@@ -2307,10 +2607,21 @@ function kanbanView() {
 
 function hashFile() {
   let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {} // malformed %: ignore
-  if (p === 'guards') { cur = null; draw(); openGuards(); }
-  else if (p === 'kanban') { if ($('k').value !== 'kanban') selectKindTab('kanban', { nav: false }); cur = null; draw(); kanbanView(); $('r').scrollTop = 0; }
+  if (p === 'guards') { cur = null; setActiveView('guards'); draw(); openGuards(); }
+  else if (p === 'kanban') { setActiveView('kanban'); cur = null; draw(); kanbanView(); $('r').scrollTop = 0; }
+  else if (p === 'trash') { cur = null; setActiveView('trash'); draw(); trashView(); $('r').scrollTop = 0; }
+  else if (p === 'files') {
+    cur = null; setActiveView('files'); draw();
+    const emp = el('div', null, 'empty'); emp.append(el('p', 'Pick a file on the left to read it.', 'm'));
+    $('r').replaceChildren(emp); $('r').scrollTop = 0;
+  }
   else if (p && p !== cur && S.files.some(f => f.p === p)) show(p);
-  else if (!p) { if ($('k').value === 'kanban') selectKindTab('', { nav: false }); cur = null; draw(); if (S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg')); $('r').scrollTop = 0; }
+  else if (!p) {
+    if ($('k').value === 'kanban') selectKindTab('', { nav: false });
+    cur = null; setActiveView('dash'); draw();
+    if (S.files.length) dash(); else $('r').replaceChildren(el('div', 'No files in bank.', 'm empty-msg'));
+    $('r').scrollTop = 0;
+  }
 }
 async function openGuards() { // fetched once per open; a stale answer after leaving #guards is dropped
   $('r').replaceChildren(el('div', 'Loading guards...', 'm empty-msg')); $('r').scrollTop = 0;
@@ -2319,10 +2630,64 @@ async function openGuards() { // fetched once per open; a stale answer after lea
     $('r').replaceChildren(res.ok ? guardsView(await res.json()) : el('div', 'Could not load guards.', 'm empty-msg'));
   } catch { if (location.hash === '#guards') $('r').replaceChildren(el('div', 'Could not load guards.', 'm empty-msg')); }
 }
-$('guardsBtn').onclick = () => { location.hash = '#guards'; };
-$('refreshBtn').onclick = () => { load(); }; // hashFile inside load() re-opens #guards, #kanban or the current file
 function home() { if ($('k').value === 'kanban') selectKindTab('', { nav: false }); if (location.hash) location.hash = ''; else hashFile(); } // logo / ✕: back to the dashboard
 window.onhashchange = hashFile;
+
+if ($('views')) {
+  for (const b of $('views').querySelectorAll('button[data-view]')) {
+    b.onclick = () => {
+      const v = b.getAttribute('data-view');
+      if (v === 'dash') home();
+      else if (v === 'files') {
+        if (cur && S.files.some(f => f.p === cur)) {
+          if (location.hash !== '#' + encodeURI(cur)) location.hash = '#' + encodeURI(cur);
+          else setActiveView('files');
+        } else location.hash = '#files';
+      }
+      else if (v === 'kanban') location.hash = '#kanban';
+      else if (v === 'guards') location.hash = '#guards';
+      else if (v === 'trash') location.hash = '#trash';
+    };
+  }
+}
+if ($('status-commit')) $('status-commit').onclick = doCommit;
+if ($('tog')) {
+  $('tog').onclick = () => {
+    const next = !$('l').classList.contains('collapsed');
+    panelState.collapsed = next;
+    savePanelState();
+    setSide(next);
+  };
+}
+if ($('l-resize') && document.addEventListener) {
+  $('l-resize').onmousedown = ev => {
+    ev.preventDefault();
+    const l = $('l'), h = $('l-resize');
+    h.classList.add('dragging');
+    const onMove = e => {
+      const w = Math.min(520, Math.max(200, e.clientX));
+      panelState.width = w;
+      l.style.width = w + 'px';
+    };
+    const onUp = () => {
+      h.classList.remove('dragging');
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      savePanelState();
+    };
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  };
+}
+if (document.addEventListener) {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') load();
+  });
+}
+if (window.addEventListener) {
+  window.addEventListener('focus', () => load());
+}
+if (typeof setInterval === 'function') setInterval(renderStatus, 10000);
 
 // Escape first, then a tiny markdown subset: frontmatter table, headings, lists, ``` fences, `code`, **bold**, http(s) links.
 // ponytail: no tables/nesting/emphasis; upgrade: a real renderer if notes need it.
@@ -2389,7 +2754,7 @@ $('s').onchange = () => syncView();
 function syncPj() { $('pj').classList.toggle('on', !!$('pj').value); }
 for (const id of ['q', 'k', 'pj', 'hd', 'uc']) $(id).oninput = () => { if (id === 'pj') syncPj(); syncView({ refreshDash: id === 'pj' }); };
 
-const tabs = $('kinds').querySelectorAll('button[role="tab"]');
+const tabs = $('kinds').querySelectorAll('button[data-val]');
 tabs.forEach((tab, idx) => {
   tab.onclick = () => selectKindTab(tab.getAttribute('data-val'));
   tab.onkeydown = e => {
@@ -2406,12 +2771,6 @@ tabs.forEach((tab, idx) => {
     }
   };
 });
-
-$('dirty').onclick = () => {
-  commitMsg = null;
-  const w = $('warn');
-  w.style.display = (w.style.display === 'none' || !w.style.display) ? 'flex' : 'none';
-};
 
 load();
 </script>
