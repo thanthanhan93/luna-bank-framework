@@ -21,7 +21,7 @@ b = required in every repo; r = include when the condition holds.
    - Flows that cross files only.
 3. `## Data and storage layout` (r): required when the repo owns persisted state (DB schema, migrations, file store, external data repo). Name each store, its layout and lifecycle.
 4. `## Annotated directory tree` (b): root directories and core packages, each with its responsibility and when to touch it. Skip dependencies and generated output. Monorepo: the root map lists packages; add `<pkg>/docs/map.md` only when it passes the inclusion test.
-5. `## Entry points and external dependencies` (b): main files, CLI dispatch, routes, migrations, hook or plugin manifests; external systems, CLIs shelled out to, env vars read.
+5. `## Entry points` (b): entry files and CLI dispatch in one or two lines. When a generated module catalog serves the per-module detail, point to it (the spec, its generator command, the symbol-lookup tool) and list no modules; hand-list modules only when no generator owns them.
 6. `## Boundaries and conventions` (b): which module may call which and through what; naming, error handling and exit codes, test locations.
 7. `## Invariants and gotchas` (b): what breaks silently and the code does not reveal. When nothing qualifies, the body is the single line "None beyond CLAUDE.md/AGENTS.md".
 8. `## Docs map` (r): table folder | holds | naming, when the repo has 3+ doc kinds.
