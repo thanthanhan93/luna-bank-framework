@@ -21,6 +21,7 @@ import { noteDir, noteRel, isInvalid, isInvalidFactLine, extractFactSource, isOv
 import { lintSkills, skillsWarnings, readSkillOverrides, skillsDir, skillFile, fullDesc } from '../entity/skill.mjs';
 import { readGuards, guardFoldersWithoutDecl } from '../entity/guard.mjs';
 import { guardProblems, folderProblems } from '../entity/guard-lint.mjs';
+import { eventsOf } from '../entity/guard-view.mjs';
 import { runFixtures } from './guard-check.mjs';
 import { LAYERS, CONTEXT_LAYERS, WORK_DIR, DOCS_DIR, layerDirs } from '../entity/layers.mjs';
 import { offSet } from '../entity/context-switch.mjs';
@@ -98,7 +99,7 @@ function dispatcherAbsence(bank, guards, projects) {
       for (const f of mds(join(bank, 'work', p, 'log'))) {
         const text = load2(join(bank, 'work', p, 'log', f)), id = sessionOf(text);
         // A stub that counted no tool call is skipped for a guard on a tool moment: such a session never reaches that moment, and before the heartbeat only a targeted moment wrote a record.
-        if (!id || logDate(f) < created || logDate(f) < kept || (TOOL_MOMENTS.has(g.fm?.event) && /^tool uses:\s*0$/m.test(text))) continue;
+        if (!id || logDate(f) < created || logDate(f) < kept || (eventsOf(g.fm).some(m => TOOL_MOMENTS.has(m)) && /^tool uses:\s*0$/m.test(text))) continue;
         const sid8 = sidSafe(id).slice(0, 8);
         if (have.some(n => n.endsWith(`-${sid8}.jsonl`))) continue;
         missing++;
