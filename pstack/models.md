@@ -31,24 +31,26 @@ Soft guidance for `pstack/orca.md`, not enforced.
 
 Model per pstack role and CLI.
 A cell holds one model, or a comma list for a panel (one entry per spawned subagent).
-Effort lives in the cell per CLI syntax: claude `@level`, opencode `#variant`, agy name suffix.
+A cell names the model only: the orchestrator picks the effort per unit at dispatch (claude `@level`, opencode `#variant`, agy `-level` name suffix), starting from the `default effort` row.
+On opencode the default effort is the model's own default variant: pass the bare `provider/model` with no `#variant` (glm variants are `low|high|max` only, no `medium`).
+On agy the cell holds the base name; compose the exact full id `<base>-<level>` at dispatch (`agy models` lists the suffixed ids).
 Cell `-` omits the line from that CLI's sheet.
 
 | pstack role | claude | opencode | agy |
 | --- | --- | --- | --- |
-| feature, refactoring | sonnet @high | jet-executor/glm-5p3-flash#high | gemini-4-hydrogen-high |
-| bug-fix | opus @high | jet-executor/glm-5p3#high | gemini-4-neon-high |
-| perf-issue | opus @high | jet-executor/glm-5p3#high | gemini-4-neon-high |
-| hillclimb | opus @high | jet-executor/glm-5p3#high | gemini-4-neon-high |
-| judgment and prose | opus @high | jet-executor/glm-5p3#high | gemini-4-neon-high |
-| strongest judgment | opus @high | jet-executor/glm-5p3#high | gemini-4-neon-high |
-| arena runners | opus @high, sonnet @high | jet-executor/glm-5p3#high, jet-executor/glm-5p3-flash#high | gemini-4-neon-high, gemini-4-hydrogen-high |
-| arena cross-judge pool | opus @high, sonnet @high | jet-executor/glm-5p3#high, jet-executor/glm-5p3-flash#high | gemini-4-neon-high, gemini-4-hydrogen-high |
-| swarm workers | sonnet @high | jet-executor/glm-5p3-flash#high | gemini-4-hydrogen-high |
-| interrogate reviewers | opus @high, sonnet @high | jet-executor/glm-5p3#high, jet-executor/glm-5p3-flash#high | gemini-4-neon-high, gemini-4-hydrogen-high |
-| thermos reviewers | opus @high | jet-executor/glm-5p3#high | gemini-4-neon-high |
-| no-comments reviewer | sonnet @high | jet-executor/glm-5p3-flash#high | gemini-4-hydrogen-high |
-| reviewer | opus @high | jet-executor/glm-5p3#high | gemini-4-neon-high |
-| escalation | - | - | gemini-4-argon-high |
-| default effort | session | - | - |
+| feature, refactoring | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
+| bug-fix | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| perf-issue | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| hillclimb | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| judgment and prose | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| strongest judgment | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| arena runners | opus, sonnet | jet-executor/glm-5p3, jet-executor/glm-5p3-flash | gemini-4-neon, gemini-4-hydrogen |
+| arena cross-judge pool | opus, sonnet | jet-executor/glm-5p3, jet-executor/glm-5p3-flash | gemini-4-neon, gemini-4-hydrogen |
+| swarm workers | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
+| interrogate reviewers | opus, sonnet | jet-executor/glm-5p3, jet-executor/glm-5p3-flash | gemini-4-neon, gemini-4-hydrogen |
+| thermos reviewers | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| no-comments reviewer | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
+| reviewer | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| escalation | - | - | gemini-4-argon |
+| default effort | medium | - | medium |
 | session hook | on | on | on |

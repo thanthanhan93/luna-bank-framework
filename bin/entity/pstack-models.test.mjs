@@ -24,23 +24,23 @@ test('parseModels parses real pstack/models.md roles, presets (stripping default
   assert.equal(models.length, 16);
   assert.deepEqual(models[0], {
     pstackRole: 'feature, refactoring',
-    claude: 'sonnet @high',
-    opencode: 'jet-executor/glm-5p3-flash#high',
-    agy: 'gemini-4-hydrogen-high',
+    claude: 'sonnet',
+    opencode: 'jet-executor/glm-5p3-flash',
+    agy: 'gemini-4-hydrogen',
   });
   assert.deepEqual(models.at(-4), {
     pstackRole: 'reviewer',
-    claude: 'opus @high',
-    opencode: 'jet-executor/glm-5p3#high',
-    agy: 'gemini-4-neon-high',
+    claude: 'opus',
+    opencode: 'jet-executor/glm-5p3',
+    agy: 'gemini-4-neon',
   });
   assert.deepEqual(models.at(-3), {
     pstackRole: 'escalation',
     claude: '-',
     opencode: '-',
-    agy: 'gemini-4-argon-high',
+    agy: 'gemini-4-argon',
   });
-  assert.deepEqual(models.at(-2), { pstackRole: 'default effort', claude: 'session', opencode: '-', agy: '-' });
+  assert.deepEqual(models.at(-2), { pstackRole: 'default effort', claude: 'medium', opencode: '-', agy: 'medium' });
   assert.deepEqual(models.at(-1), { pstackRole: 'session hook', claude: 'on', opencode: 'on', agy: 'on' });
 });
 
@@ -60,32 +60,34 @@ test('renderSheet renders expected header, generated line, role rows, and tail s
   assert.match(claude, /`session hook: off`/);
   assert.ok(claude.includes(gen));
   assert.doesNotMatch(claude, /User policy:/);
-  assert.match(claude, /^feature, refactoring: sonnet @high$/m);
-  assert.match(claude, /^arena runners: opus @high, sonnet @high$/m);
-  assert.match(claude, /^reviewer: opus @high$/m);
+  assert.match(claude, /^feature, refactoring: sonnet$/m);
+  assert.match(claude, /^arena runners: opus, sonnet$/m);
+  assert.match(claude, /^reviewer: opus$/m);
   assert.doesNotMatch(claude, /^escalation:/m);
-  assert.match(claude, /\nreviewer: opus @high\n\ndefault effort: session\nsession hook: on\n$/);
+  assert.match(claude, /\nreviewer: opus\n\ndefault effort: medium\nsession hook: on\n$/);
 
   const opencode = renderSheet(models, 'opencode');
   assert.ok(opencode.endsWith('\n'));
   assert.match(opencode, /for OpenCode 2/);
   assert.match(opencode, /`subagent` call/);
+  assert.match(opencode, /default variant/);
   assert.ok(opencode.includes(gen));
   assert.doesNotMatch(opencode, /User policy:/);
+  assert.doesNotMatch(opencode, /#high/);
   assert.doesNotMatch(opencode, /^default effort:/m);
   assert.doesNotMatch(opencode, /^escalation:/m);
-  assert.match(opencode, /^feature, refactoring: jet-executor\/glm-5p3-flash#high$/m);
-  assert.match(opencode, /\nreviewer: jet-executor\/glm-5p3#high\n\nsession hook: on\n$/);
+  assert.match(opencode, /^feature, refactoring: jet-executor\/glm-5p3-flash$/m);
+  assert.match(opencode, /\nreviewer: jet-executor\/glm-5p3\n\nsession hook: on\n$/);
 
   const agy = renderSheet(models, 'agy');
   assert.ok(agy.endsWith('\n'));
   assert.match(agy, /for Antigravity \(`agy`\)/);
+  assert.match(agy, /effort suffix/);
   assert.ok(agy.includes(gen));
   assert.doesNotMatch(agy, /User policy:/);
-  assert.doesNotMatch(agy, /^default effort:/m);
-  assert.match(agy, /^feature, refactoring: gemini-4-hydrogen-high$/m);
-  assert.match(agy, /^escalation: gemini-4-argon-high$/m);
-  assert.match(agy, /\nescalation: gemini-4-argon-high\n\nsession hook: on\n$/);
+  assert.match(agy, /^feature, refactoring: gemini-4-hydrogen$/m);
+  assert.match(agy, /^escalation: gemini-4-argon$/m);
+  assert.match(agy, /\nescalation: gemini-4-argon\n\ndefault effort: medium\nsession hook: on\n$/);
 });
 
 test('modelNames splits comma panels, strips @effort and #variant, and excludes default effort and session hook', () => {
@@ -97,7 +99,7 @@ test('modelNames splits comma panels, strips @effort and #variant, and excludes 
   assert.deepEqual([...names].sort(), ['jet-executor/glm-5p3-flash', 'm-a', 'm-b', 'sonnet']);
 });
 
-test('registryProblems: real repo is clean, accepts #variant in opencode cells, and reports fixture errors', () => {
+test('registryProblems: real repo is clean, accepts bare cells, and reports fixture errors', () => {
   assert.deepEqual(registryProblems(realText(), ROOT), []);
 
   const clean = tmp();
@@ -115,7 +117,7 @@ test('registryProblems: real repo is clean, accepts #variant in opencode cells, 
     '## Models',
     '| pstack role | claude | opencode | agy |',
     '| --- | --- | --- | --- |',
-    '| feature | sonnet @high | jet-executor/glm-5p3-flash#high | gemini-4-hydrogen-high |',
+    '| feature | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |',
     '| session hook | on | on | on |',
     '',
   ].join('\n');
@@ -183,6 +185,21 @@ test('registryProblems: flags empty Models table, empty role, empty cells, and t
   assert.ok(probs.some(p => p.includes('empty pstack role')), probs.join('\n'));
   assert.ok(probs.some(p => p.includes('Models row "feature" has empty opencode cell')), probs.join('\n'));
   assert.ok(probs.some(p => p.includes('Models row "arena" claude cell "opus @high," has empty entry')), probs.join('\n'));
+});
+
+test('registryProblems: flags effort suffixes in Models role cells', () => {
+  const d = tmp();
+  put(d, 'agents/a.md', 'x\n');
+  const text = [
+    '## Roles', '| role | file |', '| --- | --- |', '| implementer | agents/a.md |',
+    '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
+    '| feature | sonnet @high | m#high | gemini-4-hydrogen-medium |', '',
+  ].join('\n');
+  const probs = registryProblems(text, d);
+  assert.equal(probs.length, 3, probs.join('\n'));
+  assert.ok(probs.some(p => p.includes('Models row "feature" claude cell "sonnet @high"')), probs.join('\n'));
+  assert.ok(probs.some(p => p.includes('Models row "feature" opencode cell "m#high"')), probs.join('\n'));
+  assert.ok(probs.some(p => p.includes('Models row "feature" agy cell "gemini-4-hydrogen-medium"')), probs.join('\n'));
 });
 
 test('versionProblems: validates missing, empty, invalid, and valid pstack/version', () => {
