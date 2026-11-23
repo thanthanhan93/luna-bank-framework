@@ -14,7 +14,7 @@ Reviewers and implementers check code against this file.
 - `bin/cmd/` files are thin descriptors `{name, help, run}`; a new command is one descriptor + one domain module.
 - Cold commands import their domain module lazily (dynamic import inside `run`).
 - A behaviour change updates its spec in `docs/spec/` in the same PR; a fixed "Code versus intent" item leaves Open.
-- Hook and adapter standards (hot path, process boundary, recorded payloads): see `rules/HOOK_STANDARDS.md`.
+- Hook and adapter standards (hot path, process boundary, recorded payloads): see `docs/policies/hook-standards.md`.
 
 ## Architecture (as built)
 Layers, imports point down only: `cmd` → `feature` → `entity` → `infra`, with `source/` (CLI transcript readers) at the edge.

@@ -10,7 +10,7 @@ The adapters serve the goal in `docs/goals.md` section "bank-memory", mainly "Ev
 - **Adapter**: the per-CLI wiring that maps a host event to one bank command and maps the reply back.
   Claude Code: plugin hooks in `hooks/hooks.json`.
   opencode: plugin `adapters/opencode/bank.js` (in-process, `setup(ctx)`).
-- **Bank command**: `node bin/bank.mjs <command>`, one process per call; an adapter never imports `bin/` (`rules/HOOK_STANDARDS.md` rule 1).
+- **Bank command**: `node bin/bank.mjs <command>`, one process per call; an adapter never imports `bin/` (`docs/policies/hook-standards.md` rule 1).
   Payload and reply are Claude Code hook JSON; the opencode adapter translates.
 - **Main session** and **child session**: a child is a Claude Code subagent (Agent tool, `SubagentStart`); an opencode session with `parentID` or in a process with `BANK_DISPATCH=1` (`adapters/opencode/bank.js:25,70`).
   A dispatched opencode session with no `parentID` is a **top-level worker**: treated as a child, and its guard payloads carry `top_level_worker: true` (`bank.js:70,75`).
@@ -207,7 +207,7 @@ Failures shared by every step:
 - **Accepts**:
   - `git-guard` denies `git checkout`/`switch` to another branch in the main checkout (also `git checkout <file>` without `--`; `git restore` and `checkout -- <file>` pass; `stash`, `reset --hard` and `clean` are never denied) and `git push` on a branch whose PR is merged with none open; on `git worktree add -b <b>` with no claiming item it adds a reminder, not a deny; deny is `hookSpecificOutput.permissionDecision = 'deny'` (`bin/feature/git-guard.mjs:13-71`).
   - `agent-isolation` (Claude Code only) answers `updatedInput` without `isolation` when the Agent call carries `tool_input.isolation` and names a read-only or implementer type or a brief naming `.worktrees/` (`bin/feature/agent-isolation.mjs:9-21`, `isolation` test at `:13`).
-  - A reply never says `allow` (`rules/HOOK_STANDARDS.md` rule 5).
+  - A reply never says `allow` (`docs/policies/hook-standards.md` rule 5).
 
 | Input | Rejects/failure | How | Check owner | On failure |
 |---|---|---|---|---|
@@ -334,10 +334,10 @@ One row per bank command a hook or adapter calls; cells start with `done:`, `gap
 
 ## Invariants
 
-- Every bank command a hook or adapter calls exits 0 at runtime; only a broken checkout (`config/defaults.json`) exits 1 (`bin/bank.mjs:7-11`, `rules/HOOK_STANDARDS.md` rule 6).
+- Every bank command a hook or adapter calls exits 0 at runtime; only a broken checkout (`config/defaults.json`) exits 1 (`bin/bank.mjs:7-11`, `docs/policies/hook-standards.md` rule 6).
 - Every adapter path fails open: no bank failure blocks a prompt, tool call, compaction or session end; only a guard or `git-guard` deny reply blocks.
 - No Claude Code hook sets `onFailure: "block"` (`hooks/hooks.json`).
-- Each check that can deny runs as its own Claude Code entry or its own parallel adapter call (`HOOK_STANDARDS.md` rule 5).
+- Each check that can deny runs as its own Claude Code entry or its own parallel adapter call (`docs/policies/hook-standards.md` rule 5).
 - A main session gets the main inject once per session start (Claude Code: per `SessionStart` matcher), and again after compaction on every CLI (`hooks.json:5,22`, `oc:198-202`).
   A child gets the subagent inject only.
 - A child session writes no stub and starts no `curate-bg` or `log-sweep` on opencode; Claude Code folds subagent records into the parent's stub (`bin/source/claude.mjs:10-15`).
@@ -374,7 +374,7 @@ CLI facts this spec relies on:
 |---|---|
 | Goal | `docs/goals.md` "bank-memory" ("Every platform", "Lean context", "Used") |
 | Decisions | `docs/proposals/2026-11-11-hook-standards.md`; `docs/proposals/2026-11-10-agent-isolation-hook.md` |
-| Standards | `rules/HOOK_STANDARDS.md` |
+| Standards | `docs/policies/hook-standards.md` |
 | Map | `docs/map.md`; `docs/overview/04-adapter-parity.html`, `13-opencode-context-load.html`, `14-claude-context-load.html` |
 | Adapter tests | `adapters/opencode/bank.test.mjs`, fixtures in `adapters/*/fixtures/` recorded with `BANK_DUMP_EVENTS=<dir>` |
 | Config | `config/defaults.json`: `timeouts.adapter_ms`, `context.warn_tokens`, `context.turn_nudge_turns`, `timeouts.sweep_lock_stale_ms`, `windows.sweep_days`, `windows.sweep_cap_sessions`, `timeouts.opencode_ms`, `paths.memory_bank`; shell-level `BANK_FRAMEWORK` (default `~/.config/luna-bank/framework`) |

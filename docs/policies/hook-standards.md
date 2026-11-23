@@ -16,4 +16,4 @@ Reviewers and implementers check hook and adapter changes against this file.
    - adapter tests use fixtures recorded from the real CLI (`BANK_DUMP_EVENTS=<dir>`, fixtures in `adapters/*/fixtures/`), never hand-built ones; an event not yet recorded is named in the test file;
    - a two-turn live smoke on each changed CLI before merge.
 
-Rules 1 and 6 take over `rules/CODING_STANDARDS.md` "Rules for new code" hook lines (hot path, process boundary, adapter tests).
+Rules 1 and 6 take over `docs/policies/coding-standards.md` "Rules for new code" hook lines (hot path, process boundary, adapter tests).

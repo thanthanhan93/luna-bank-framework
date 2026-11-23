@@ -49,7 +49,7 @@ test('map.md: every hook event is in the Mental model section', () => {
   for (const e of events) assert.ok(m[1].includes(`\`${e}\``), `add \`${e}\` (backticked) to docs/map.md Mental model and main flows`);
 });
 
-// CODING_STANDARDS.md "Rules for new code", enforced below: layers are folders (bin/cmd, feature, entity, infra, source; layer = folder name, no hand-listed
+// docs/policies/coding-standards.md "Rules for new code", enforced below: layers are folders (bin/cmd, feature, entity, infra, source; layer = folder name, no hand-listed
 // modules), imports point down only with no cycles, and one owner per invariant (a shared format/constant lives in exactly one module; everyone else imports it).
 const ENTRY = ['bin/bank.mjs', 'bin/registry.mjs']; // [CLI entry, command registry]
 const [, ENTRY_REGISTRY] = ENTRY;
@@ -143,7 +143,7 @@ test('design rules: one owner per invariant', () => {
     if (!(found.length === 1 && found[0].startsWith(`${owner}:`)))
       bad.push(`invariant '${invariant}' must live only in ${owner}, found in: ${found.join(', ') || 'nowhere (owner lost it)'}`);
   }
-  assert.ok(!bad.length, `violates CODING_STANDARDS.md "Rules for new code" (one owner per invariant):\n${bad.join('\n')}`);
+  assert.ok(!bad.length, `violates docs/policies/coding-standards.md "Rules for new code" (one owner per invariant):\n${bad.join('\n')}`);
 });
 
 // Structure tests: docs/proposals/2026-10-31-code-architecture.md 5B. The layer of a file is its folder under bin/ (proposal 2A).
@@ -696,7 +696,7 @@ test('checkLayerArrays: layer-name arrays on synthetic input', () => {
   assert.deepEqual(run("const L = ['rules/global'];\n"), []);
 });
 
-// Rule 6: no numeric timeout literal outside cfg() / process.env (CODING_STANDARDS.md: an environment assumption is a key in config/defaults.json, read through cfg).
+// Rule 6: no numeric timeout literal outside cfg() / process.env (docs/policies/coding-standards.md: an environment assumption is a key in config/defaults.json, read through cfg).
 // Line-based: a non-comment line with `timeout...: N` or `timeout... = N` is a violation unless it calls cfg( or reads process.env.
 const checkTimeoutLiterals = files => { // Map<path, text> -> 'file:line: timeout literal - use cfg (bin/infra/config.mjs)' per violating line
   const bad = [];
@@ -740,7 +740,7 @@ test('checkTimeoutLiterals: timeout literals on synthetic input', () => {
   assert.deepEqual(run('let timeoutMs = 60000;\n'), ['bin/x.mjs:1: timeout literal - use cfg (bin/infra/config.mjs)']);
 });
 
-// Rule 5: process boundary (CODING_STANDARDS.md): adapters and hooks spawn bin/bank.mjs as a CLI, they never import bin/.
+// Rule 5: process boundary (docs/policies/coding-standards.md): adapters and hooks spawn bin/bank.mjs as a CLI, they never import bin/.
 // Only import statements count; strings that name bin/bank.mjs (spawn path, new URL(...), join(ROOT, 'bin', ...)) are not imports.
 const checkBoundary = files => { // Map<path, text> -> 'file:line: imports <spec> - ...' per import whose relative specifier resolves under bin/
   const bad = [];
