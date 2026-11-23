@@ -1125,3 +1125,30 @@ test('check: CONTEXT_WARN counts glossary, protocol, global rules and skills, pl
   assert.equal(pOff.parts.rules, 0);
   assert.equal(p.session - pOff.session, p.rules);
 });
+
+test('check: valid in-scope declarations and their fire and pass fixtures pass validation', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  guard(bank, 'global', 'g1', DECL('g1'));
+  guard(bank, 'p', 'g2', CHECK_DECL().replace('id: g1', 'id: g2'));
+  put(bank, 'guards/p/g2/check.mjs', CHECK);
+  put(bank, 'guards/p/g2/fixtures/fire.json', fx('fire', 'x'));
+  put(bank, 'guards/p/g2/fixtures/pass.json', fx('pass', 'y'));
+  guardRaw(bank, 'q', 'broken', 'no frontmatter\n');
+  const r = run(bank, repo, 'check');
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^bank check: (ok|0 error)/m);
+  assert.doesNotMatch(r.stdout, /guards\/q\//);
+  assert.doesNotMatch(r.stdout, /fixtures failed/);
+});
+
+test('check: in-scope eligible session without dispatcher record warns', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  guard(bank, 'p', 'g1', gtext());
+  guard(bank, 'q', 'g2', gtext().replace('id: g1', 'id: g2'));
+  put(bank, 'work/p/log/2026-11-02-0900-stub-a.md', `---\nclosed: 2026-11-02T09:00:00.000Z\n---\n${stub('abcd1234-ffff', 1, 2)}`);
+  put(bank, 'work/q/log/2026-11-02-0900-stub-b.md', `---\nclosed: 2026-11-02T09:00:00.000Z\n---\n${stub('bbbb2222-ffff', 1, 2)}`);
+  const r = run(bank, repo, 'check');
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^warn: guards\/p\/g1: no dispatcher record in 1 session\(s\) since 2026-11-01 \(latest abcd1234\)$/m);
+  assert.doesNotMatch(r.stdout, /guards\/q\//);
+});
