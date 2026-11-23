@@ -1,8 +1,8 @@
 # Audit instruments
 
 Status: proposal (2026-11-15), pending the owner's review.
-For each row of `README.md` Piece 2, this doc fixes what a script measures, what a judge model labels, and from which data.
-`README.md` owns each row's claim, measure formula, readiness and the judge rules; this doc cites rows by their `Line` name and never restates them.
+For each success line of `docs/goals.md`, this measures document names the script, judge labels and data.
+It includes proposed baseline methods and sets no bar.
 It sets no bar.
 Data shapes below were opened on 2026-11-15; each names the file or field it was read from.
 
@@ -15,8 +15,8 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 - `<week>` is the ISO week of the measure run, as `2026-W46`.
 - `missing` lists the fields a `proxy` or `partial` number lacks, named as in this doc (for example `["orchestrate-filter"]`).
 - A measure split by platform appends `.<platform>` to its id (`claude-code`, `opencode`); see Every platform. (Historical pi removal cutoff: `2026-W47` / `2026-11`. Pre-removal periods `<= 2026-W47` / `<= 2026-11` preserve `pi` or `pi-split` in `missing` so read-time reports do not rewrite historical completeness; `>= 2026-W48` / `>= 2026-12` omit them.)
-- Session cost rows: kind `session-cost`, one per session and agent in an ended ISO week, key `claude-code|<session>|<agent>` or `opencode|<session>` (no week, so a resumed session keeps its one row and its later calls are not counted); a session is written only once its last call (opencode: `time_updated`) lies in an ended week; opencode rows keep `parent` (child sessions count as their parent session); shape and rule in `bin/entity/audit-history.mjs`, decision in `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md` (Topic 1).
-- Measures derived from them are computed on read by `bank audit report` (`bin/feature/audit/`), one result per platform (`.claude-code`, `.opencode`; weeks `<= 2026-W47` also list `pi` in `missing` because pi had no reader while active `2026-10-02`–`2026-11-21`, and `>= 2026-W48` omit it) and ISO week of the row, never stored as `measure` rows; the report shows the newest week, `--all` every week; a Claude Code week with a row without cost names `router-db` missing, a platform with no rows in a week gives value null and names its source (`router-db`, `opencode-db`) missing:
+- Session cost rows: kind `session-cost`, one per session and agent in an ended ISO week, key `claude-code|<session>|<agent>` or `opencode|<session>` (no week, so a resumed session keeps its one row and its later calls are not counted); a session is written only once its last call (opencode: `time_updated`) lies in an ended week; opencode rows keep `parent` (child sessions count as their parent session); decision in `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md` (Topic 1).
+- Measures derived from them are computed on read by `bank audit report`, one result per platform (`.claude-code`, `.opencode`; weeks `<= 2026-W47` also list `pi` in `missing` because pi had no reader while active `2026-10-02`–`2026-11-21`, and `>= 2026-W48` omit it) and ISO week of the row, never stored as `measure` rows; the report shows the newest week, `--all` every week; a Claude Code week with a row without cost names `router-db` missing, a platform with no rows in a week gives value null and names its source (`router-db`, `opencode-db`) missing:
   - `session-cost-usd-per-week` (`bin/feature/audit/measure/session-cost-usd-per-week.mjs`): sum of `cost`, router DB for Claude Code, `session_v2.cost` for opencode; null when any row has no cost.
   - `session-cache-hit-share` (`bin/feature/audit/measure/session-cache-hit-share.mjs`): `cacheRead` over `in + cacheRead + cacheWrite`.
   - `sessions-per-week` (`bin/feature/audit/measure/sessions-per-week.mjs`): distinct sessions, an opencode child session counted as its parent.
@@ -106,7 +106,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `fix-prs-per-merged-pr` (`bin/feature/audit/measure/fix-prs-per-merged-pr.mjs`) and `catchable-fixes-per-merged-pr`, per month, unit ratio.
-- Inputs: merged PRs (type from `title`); `~/bank/work/*/backlog/done/*.md` with `kind: fix` and lines `Cause:` and `catchable:` (`docs/spec/practices/README.md:34`).
+- Inputs: merged PRs (type from `title`); `~/bank/work/*/backlog/done/*.md` with `kind: fix` and lines `Cause:` and `catchable:` (`docs/spec/practices/README.md` § Diagnosis).
 - Steps: (1) count fix-type PRs and merged PRs per calendar month; (2) count done fix items with `catchable: yes` per month of `Done:`.
 - Missing today: 17 done fix items carry 0 `Cause:` and 0 `catchable:` lines (grep 2026-11-15); R5 fills it.
 
@@ -124,7 +124,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `consistency-pr-sections-share` (per run model and platform) and `consistency-steps-planned-share`, unit share.
-- Inputs: orchestrate runs; run model; platform from the source; PR `body` headings `^## `; template headings of `agent-skills/orchestration/pr/SKILL.md:17-40` (Summary, Asked vs delivered, Not asked but done, Evidence, Merge Danger).
+- Inputs: orchestrate runs; run model; platform from the source; PR `body` headings `^## `; template headings of the historical PR template (Summary, Asked vs delivered, Not asked but done, Evidence, Merge Danger).
 - Steps: (1) per run, does the linked PR body carry every template heading; (2) per run, is a plan recorded (a `TaskCreate` or `TodoWrite` tool_use, or a `Write` of a plan file; the plan-file path that `references/planning.md` prescribes is not yet checked) before the first subagent `Edit` or `Write`; (3) group (1) by run model and platform.
 - Observed: of the last 60 merged PR bodies, 7 carry the five template headings; other common sets are `Why, What changed, Scope, Blast Radius, Verification` (5) and `Why, What, Left, Verification` (3).
 - Missing: `kind` per run (R2); until the R2 backfill, judge J3 labels it.
@@ -141,7 +141,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `recorded-mistakes` (`bin/feature/audit/measure/recorded-mistakes.mjs`, count) and `mistake-recurrences-per-100-sessions`, unit rate.
-- `recorded-mistakes` also carries a `<month>.<platform>` result per platform (`claude-code`, `opencode`, `unknown`) from the log's `session:` line (`logPlatform`, `bin/entity/log.mjs`), else from the stub that lists the log under `bank writes:` (`stubLogWrites`, `bin/entity/stub.mjs`), else `unknown`; `logPlatform()` keeps historical pi stubs (`# Log stub (pi ...)` or `/.pi/agent/sessions/` transcript paths) in `unknown` rather than matching their UUIDs as `claude-code` (bare UUID logs without a pi marker stay indistinguishable from `claude-code`); `missing` lists `recurrence` plus `pi` for months `<= 2026-11` (omitted from `2026-12` onward).
+- `recorded-mistakes` also carries a `<month>.<platform>` result per platform (`claude-code`, `opencode`, `unknown`) from the log's `session:` line, else from the stub that lists the log under `bank writes:`, else `unknown`; Platform classification keeps historical pi stubs (`# Log stub (pi ...)` or `/.pi/agent/sessions/` transcript paths) in `unknown` rather than matching their UUIDs as `claude-code` (bare UUID logs without a pi marker stay indistinguishable from `claude-code`); `missing` lists `recurrence` plus `pi` for months `<= 2026-11` (omitted from `2026-12` onward).
 - Inputs: bank logs, bullet lines under `Failures:` and `Lessons:` that are not `- none`, dated by the log file name; later stubs (`user:` lines) and logs of the same project.
 - Steps: (1) pull dated mistakes; (2) for each sampled one, list candidate later sessions of the same project; (3) read J4 labels; (4) recurrences / sampled mistakes, scaled per 100 later stubs.
 
@@ -157,9 +157,9 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `guard-block-fires-per-session` and `guard-inject-fires-per-session` (per guard), and `eval-rule-fail-share`, unit rate and share.
-- `guard-block-fires-per-session` (`bin/feature/audit/measure/guard-block-fires-per-session.mjs`): `block` fires per session, per guard and platform, from `guard` v2 rows over the `guard-sessions` count (sessions over all guards). v1 guard rows are not read: a week with v1 rows only is reported missing; signal files are pruned at 30 days, so v2 starts with the last 30 days. Because `signalPlatform()` (`bin/entity/guard-signal.mjs`) folds every non-`ses*` signal file stem into `claude-code`, pre-removal weeks `<= 2026-W47` (e.g. `2026-W46` in `audit/history.jsonl`) include `pi-split` in `missing` on `.claude-code` (alongside `eval-rule`); weeks `>= 2026-W48` omit `pi-split`.
+- `guard-block-fires-per-session` (`bin/feature/audit/measure/guard-block-fires-per-session.mjs`): `block` fires per session, per guard and platform, from `guard` v2 rows over the `guard-sessions` count (sessions over all guards). v1 guard rows are not read: a week with v1 rows only is reported missing; signal files are pruned at 30 days, so v2 starts with the last 30 days. Because platform classification folds every non-`ses*` signal file stem into `claude-code`, pre-removal weeks `<= 2026-W47` (e.g. `2026-W46` in `audit/history.jsonl`) include `pi-split` in `missing` on `.claude-code` (alongside `eval-rule`); weeks `>= 2026-W48` omit `pi-split`.
 - `guard-inject-fires-per-session` (`bin/feature/audit/measure/guard-inject-fires-per-session.mjs`): the same for `inject` fires.
-- Inputs: `~/bank/.cache/guards/<p>/<date>-<sid8>.jsonl`, records `{ts, guard, version, kind, effect?, result?, agent_id?, detail?}` (`docs/spec/memory/guards.md:31`); on 2026-11-15, 71 files, kinds `run` 89614, `fire` 615, `dispatcher` 164, effects `inject` 566 and `block` 49, `result` on 0 records.
+- Inputs: `~/bank/.cache/guards/<p>/<date>-<sid8>.jsonl`, records `{ts, guard, version, kind, effect?, result?, agent_id?, detail?}` (`docs/spec/memory/guards.md` § Signal file); on 2026-11-15, 71 files, kinds `run` 89614, `fire` 615, `dispatcher` 164, effects `inject` 566 and `block` 49, `result` on 0 records.
   Eval results `eval/results/*.json`, `results[]` with `group`, `id`, `pass`; questions with `group: 'rule'` are 4 of 26 in `eval/questions.mjs`.
 - Steps: (1) sessions = signal files; (2) per guard, `block` fires / sessions and `inject` fires / sessions; (3) eval: `rule` questions with `pass: false` / `rule` questions in the latest result file.
 - A `block` fire is a stopped attempt, not a held violation; violations that no guard covers stay invisible to this script.
@@ -191,13 +191,13 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure id `corrects-lines-per-month` (`bin/feature/audit/measure/corrects-lines-per-month.mjs`), unit lines; with J6, `harmful-corrects-per-month`.
-- Also a `<month>.<platform>` result per platform (`claude-code`, `opencode`, `unknown`) from the log's `session:` line (`logPlatform`, `bin/entity/log.mjs`), else from the stub that lists the log under `bank writes:` (`stubLogWrites`, `bin/entity/stub.mjs`), else `unknown`; `logPlatform()` keeps historical pi stubs (`# Log stub (pi ...)` or `/.pi/agent/sessions/` transcript paths) in `unknown` rather than matching their UUIDs as `claude-code`; `missing` lists `harm` plus `pi` for months `<= 2026-11` (omitted from `2026-12` onward).
+- Also a `<month>.<platform>` result per platform (`claude-code`, `opencode`, `unknown`) from the log's `session:` line, else from the stub that lists the log under `bank writes:`, else `unknown`; Platform classification keeps historical pi stubs (`# Log stub (pi ...)` or `/.pi/agent/sessions/` transcript paths) in `unknown` rather than matching their UUIDs as `claude-code`; `missing` lists `harm` plus `pi` for months `<= 2026-11` (omitted from `2026-12` onward).
 - Inputs: bank log lines `- CORRECTS <path>: <text>` (form opened in luna-bank-framework logs; 21 log files under `work/*/log` carry one); R5 `harm:` field (0 lines today).
 - Steps: count `CORRECTS` lines per month of the log date; join J6 labels.
 
 **Judge.**
 - Judge id J6: per `CORRECTS` line, `wrong-result` / `caught-before-use` / `unknown`, quoting the session text where the stale item was used.
-- Sample: all lines (the spec row says all); owner checks 5 of each 20.
+- Sample: all lines ; owner checks 5 of each 20.
 
 **Reuse.** `A/bank-effect/t5_corrections.py` reads `logs_idx.json` and `lf_items.json` from its own dir (lines 15-16): not reusable as is; the count is a grep.
 
@@ -220,7 +220,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `curate-failed-run-share` (by `class` and `step`), `curate-dropped-items-per-run`, `curate-omissions-per-run` and `curate-fix-prs-per-month` (`bin/feature/audit/measure/curate-fix-prs-per-month.mjs`), units share, per run and count.
-- Inputs: `~/bank/.cache/curate/runs.jsonl` fields `run`, `state`, `step`, `class`, `at` (14 lines from 2026-11-12, 13 distinct runs); per run `findings.jsonl` (from 2026-11-15, format `bin/entity/findings.mjs`), lines by `severity` and `class`; merged fix-type PRs whose `files` touch `bin/feature/curate/`.
+- Inputs: `~/bank/.cache/curate/runs.jsonl` fields `run`, `state`, `step`, `class`, `at` (14 lines from 2026-11-12, 13 distinct runs); per run `findings.jsonl` (from 2026-11-15), lines by `severity` and `class`; merged fix-type PRs whose `files` touch curate code.
 - Steps: (1) the last line per `run`, last 30 runs by `at`; (2) failed / ended, split by `class` and `step`; (3) over the same runs in the step-folder layout (a run with step folders and no `findings.jsonl` had no bad event and counts as zero), mean lines with `severity: dropped` and mean lines with `class: omission` (a run that does not fail may still drop items); (4) fix PRs per month.
 - Missing: history off this machine (R6, the snapshot kind `curate-run`, which keeps per-run findings counts); flat-layout runs (before the step-folder layout) have no findings ledger and are left out of step (3), with `missing: ["findings.jsonl"]`.
 
@@ -277,7 +277,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `faster-research-calls-ratio` and `faster-research-seconds-ratio`, unit ratio.
-- Inputs: `eval/results/*.json`, `results[]` fields `group`, `id`, `pass`, `toolCalls` (a count of every tool call, `eval/run.mjs:118,125`); the `claude -p` stream `result` event is read at `eval/run.mjs:119` and not kept.
+- Inputs: `eval/results/*.json`, `results[]` fields `group`, `id`, `pass`, `toolCalls` (a count of every tool call); the `claude -p` stream `result` event is not kept.
 - Steps: run both arms with `--repeat 3` on questions of `group` `recall`, `temporal`, `stale`; per question, median `toolCalls` with bank / without; median over questions.
 - Missing: seconds (R7); `toolCalls` counts all calls, not those before the first answer.
 
@@ -305,8 +305,8 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure id `session-start-chars` (`bin/feature/audit/measure/session-start-chars.mjs`), per project, unit chars.
-- Inputs: `bin/feature/check.mjs` `checkData()` (line 150) returns `{bad, warn, sizes, shared}` (line 229); `sizes[].scope`, `sizes[].session`; `CONTEXT_WARN` at `bin/feature/context.mjs:21`.
-- Steps: call `checkData()` per project; write `sizes[].session` per scope.
+- Inputs: bank check output fields `sizes[].scope` and `sizes[].session`; `CONTEXT_WARN`.
+- Steps: read the session size per scope.
 
 **Judge.** None.
 
@@ -416,9 +416,9 @@ The rater brief's classes are reusable; its set paths and blind rule are specifi
 **Script.**
 - Measure ids `curate-accept-share` (per layer) and `curate-review-seconds-per-draft`, units share and seconds.
 - Inputs: per run dir, `apply/apply.json` `applied`, `declined`, `vetoed`; `draft/drafts.json` `[{target, claims, skip, reason, decline_hint}]`, `skip` in `covered`, `not-rule`, or absent; `apply/shown.json` `{targets, shownAt}`; `~/bank/curate/decisions.jsonl` (835 lines, `kind` `new`/`edit`/`skip`, `layer`, `run`, `date`).
-- Steps: (1) per layer, accepted = `applied` of rules and skills; declined = `declined` plus `vetoed`; skipped = drafts with `skip`; (2) share over the README formula.
+- Steps: (1) per layer, accepted = `applied` of rules and skills; declined = `declined` plus `vetoed`; skipped = drafts with `skip`; (2) share over accepted, declined and skipped drafts.
 - Missing: review seconds (R4): `applied[]` keys are `target`, `kind`, `status`, `sha256`, no `shownAt` or `appliedAt`.
-- Run dir file names are owned by `runFiles()` in `bin/entity/run.mjs` (one folder per step since 2026-11-15); runs before that hold the same files flat at the run dir root, and a reader takes either.
+- Run files use one folder per step since 2026-11-15; earlier runs hold the same files flat at the run dir root, and a reader takes either.
 - Older run dirs hold an `apply.json` list shape `[{outcome, target}]` (`A/bank-effect/t3b_curate.py` docstring).
 
 **Judge.** None.
@@ -429,12 +429,12 @@ The rater brief's classes are reusable; its set paths and blind rule are specifi
 
 ### bank-memory / Knowledge measures (snapshot history)
 
-Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, Topic 2. Code: `bin/feature/audit/collect/bank-use.mjs`, `bin/feature/audit-bank-scan.mjs`, `bin/feature/audit/measure/` (computed on read). Script only; quality judgments (still true, duplicate, usable summary) stay outside the snapshot.
+Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, Topic 2. Measures are computed on read. Script only; quality judgments (still true, duplicate, usable summary) stay outside the snapshot.
 
 **Script.**
 - Measure ids, split by scope (folder under `knowledge/`): `knowledge-notes-created-per-week` (`bin/feature/audit/measure/knowledge-notes-created-per-week.mjs`) and `knowledge-notes-invalidated-per-week` (`bin/feature/audit/measure/knowledge-notes-invalidated-per-week.mjs`) (unit notes; notes whose `created:` or `invalid_at:` date lies in the last `audit.snapshot_days` days; `n` = notes of the scope), `knowledge-summary-defects-share` (`bin/feature/audit/measure/knowledge-summary-defects-share.mjs`) (unit share; live notes with `summary:` missing or over 80 chars).
 - Measure ids, split by platform suffix `.claude-code`, `.opencode`, with the first three read from collected `bank-use` rows (one per session in an ended week), per week: `bank-search-calls-per-session` (`bin/feature/audit/measure/bank-search-calls-per-session.mjs`: Bash calls running `bank.mjs search` per session), `bank-search-zero-hit-share` (`bin/feature/audit/measure/bank-search-zero-hit-share.mjs`: calls whose output is `# no matches` or empty; calls without a result are not counted), `knowledge-read-count` (`bin/feature/audit/measure/knowledge-read-count.mjs`: Read calls on `<bank>/knowledge/**/*.md`); `knowledge-notes-unread-90d` (`bin/feature/audit/measure/knowledge-notes-unread-90d.mjs`: live notes with no Read in the last 13 ISO weeks, combining `bank-use` collected rows and the `bank-tree` forever loader; `bank-use` stores week and bank-relative reads without a per-read timestamp, so the window is 13 ISO weeks (91 days) rather than exact 90 days; `n` = live notes).
-- Inputs: bank `knowledge/**/*.md` frontmatter; Claude Code transcripts and subagent transcripts via `list()` of `bin/source/claude.mjs`; opencode `opencode.db` tables `session_message` (type `assistant`, `data.content[]` items of type `tool`, names `shell` and `read`) joined to `session_v2.directory` (schema read with `sqlite3 -readonly` 2026-11-16; the legacy `part` table stops at 2026-10-01 and is not read).
+- Inputs: bank `knowledge/**/*.md` frontmatter; Claude Code transcripts and subagent transcripts ; opencode `opencode.db` tables `session_message` (type `assistant`, `data.content[]` items of type `tool`, names `shell` and `read`) joined to `session_v2.directory` (schema read with `sqlite3 -readonly` 2026-11-16; the legacy `part` table stops at 2026-10-01 and is not read).
 - Missing: `source` when a platform source is absent; `pi` on `bank-search-calls-per-session`, `bank-search-zero-hit-share`, and `knowledge-read-count` for weeks `<= 2026-W47` (omitted `>= 2026-W48`), and on `knowledge-notes-unread-90d` while its 13-week rolling window overlaps `<= 2026-W47` (clears in `2027-W08` when `minWeek >= 2026-W48`); `history-90d` on unread-90d when the oldest transcript or message is under 89 days old; injected notes leave no Read trace (R3).
 
 **Judge.** None.
@@ -461,7 +461,7 @@ Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, T
 
 **Script.**
 - Measure ids: each bank-memory measure id with a `.<platform>` suffix.
-- Inputs: Claude Code transcripts; opencode `~/.local/share/opencode/opencode.db` table `session_v2` (1959 rows; columns include `directory`, `model`, `agent`, `cost`, `tokens_input`, `tokens_output`, `time_created`); readers `bin/source/claude.mjs`, `opencode.mjs`; guard signal files by session id shape (`ses*` for opencode, all others folded into `claude-code`—conflating pre-removal `<= 2026-W47` pi UUID stems, hence `pi-split` on `.claude-code` for `<= 2026-W47`). Historical pi sessions (`~/.pi/agent/sessions/`, active `2026-10-02`–`2026-11-21` / `2026-W47`) are preserved via `missing: ["pi"]` on periods `<= 2026-W47` / `<= 2026-11` and `unknown` classification for pi stubs in `logPlatform()`.
+- Inputs: Claude Code transcripts; opencode `~/.local/share/opencode/opencode.db` table `session_v2` (1959 rows; columns include `directory`, `model`, `agent`, `cost`, `tokens_input`, `tokens_output`, `time_created`); guard signal files by session id shape (`ses*` for opencode, all others folded into `claude-code`—conflating pre-removal `<= 2026-W47` pi UUID stems, hence `pi-split` on `.claude-code` for `<= 2026-W47`). Historical pi sessions (`~/.pi/agent/sessions/`, active `2026-10-02`–`2026-11-21` / `2026-W47`) are preserved via `missing: ["pi"]` on periods `<= 2026-W47` / `<= 2026-11` and `unknown` classification for pi stubs.
 - Steps: run each bank-memory script once per source reader.
 - Missing: eval runs on Claude Code only.
 

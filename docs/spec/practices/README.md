@@ -1,63 +1,77 @@
-# Practices spec: eval, diagnosis, design review
-
-Status: approved by the owner (2026-11-15).
-Audits are defined in `docs/spec/audit/README.md`; this file defines the three other activities and how each one starts, runs and ends.
+# Practices: eval, diagnosis and design review
 
 ## Purpose
 
-Each activity answers one kind of question and ends in one recorded output, so no question is answered twice in two places.
+These practices serve `docs/goals.md` § Framework by measuring behaviour, finding causes and recording design decisions.
 
-| Activity | Question it answers | Output |
-|---|---|---|
-| Eval | What number does this behaviour reach? | A measured rate with its date |
-| Diagnosis | Why does this keep failing? | A root cause and a fix item |
-| Design review | How should this work? | A recorded decision or an ADR |
+## Terms
 
-## Eval
+Shared backlog terms are defined in `protocol/glossary.md`.
+A diagnosis identifies the first place a failure occurred; an eval measures behaviour; a design review settles how a change should work.
 
-- **Starts when:** a success line needs a number and has none, or a PR changes how agents behave (protocol, skill, rule, hook text).
-- **Input:** the cases the change touches, and a control arm (`--no-bank`, or the old text).
-- **Runs:** `eval/run.mjs` on the touched cases only; the harness and case format are owned by `docs/spec/memory/eval.md`.
-- **Accepts:** the eval is complete when every touched case has a recorded result in both arms.
-- **Output:** the rate per case and per arm, with model, date and head, written to the history file named in the audit spec.
-- **Decides:** the owner; an eval reports a number and never sets its own bar.
-- **On failure:** a case that errors is reported as not run, never as failed or passed.
-- **Open:** the harness covers bank-memory only; curate and orchestrate have no eval cases.
+## Owners
 
-## Diagnosis
+- `protocol/backlog.md` § Backlog item format: fix-item fields.
+- `docs/policies/design-standards.md` § Testing prompt changes: eval rung and comparison.
+- `agent-skills/utility/project-standard/SKILL.md` § ADR: when an ADR is needed.
+- The `redesign` and `settle-decision` skills: design option and decision workflows.
 
-- **Starts when:** the same symptom is seen twice, or an audit question fails its bar.
-- **Input:** each occurrence of the symptom, by `path:line`, transcript or run id.
-- **Runs:** in a backlog item of `kind: fix`, opened before the first fix attempt.
-  1. Reproduce the symptom, or cite the record that shows it.
-  2. Trace it back to the first place the system went wrong.
-  3. Write the cause into the item as `Cause: <path:line or PR n>` and `catchable: yes` or `no` (whether the process should have caught it).
-  4. Fix it there; a guard counts as the fix only when the state it handles is legitimate.
-- **Output:** the fix PR, and the `Cause:` line kept in `backlog/done/`.
-- **Decides:** the agent finds the cause; the owner approves the fix.
-- **On failure:** with no root cause found, the item stays open, lists each hypothesis it ruled out, and is not closed by a workaround.
+## Interfaces
 
-## Design review
+- **Reads**: goals, audit findings, failure evidence, current behaviour and design options.
+- **Writes**: eval results, a fix item and its cause, or a recorded decision and an ADR when needed.
+- **Audit**: uses eval results and fix-item causes; its contract is `docs/spec/audit/README.md`.
+- **Memory eval**: case selection, execution and output are in `docs/spec/memory/eval.md`.
 
-- **Starts when:** the question is "how should this work", or an audit or diagnosis finding needs a design change.
-- **Input:** the goal line the design serves, the current behaviour (spec and `path:line`), and at least two options.
-- **Runs:**
-  1. Open the options with the `redesign` skill.
-  2. The owner chooses.
-  3. Record the choice with the `settle-decision` skill; it decides whether an ADR is needed.
-  4. Spec edits follow the recorded decision, never precede it.
-- **Output:** a proposal with the choice marked, and an ADR when the decision outlives the change.
-- **Decides:** the owner.
-- **On failure:** a choice the owner has not made stays open in the proposal; no code or spec changes on an open choice.
+## Steps
 
-## How the activities connect
+### Eval
 
-- **Audit to eval:** an audit question with no number yet starts an eval.
-- **Audit to diagnosis:** an audit question that fails its bar starts a diagnosis.
-- **Diagnosis to design review:** a cause the current design cannot fix starts a design review.
-- **Back to audit:** eval numbers and `Cause:` lines are audit data (Faster, Valuable and No bugs from the process in the audit set).
+**Trigger/Input**: a success line needs a measurement or an agent-behaviour change needs evaluation; affected cases and a control.
 
-## Rejected
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| affected cases | normal | compare old and new under the same run conditions and classify failures | - | prompt: docs/policies/design-standards.md § Testing prompt changes |
+| failed case | a failure occurs | classify it as definition, check, infrastructure or flaky | infrastructure failures are rerun | prompt: docs/policies/design-standards.md § Testing prompt changes |
 
-- **Defining the activities inside the audit spec:** each activity has its own trigger and output; in one file the audit charter would have to describe all four.
-- **A new diagnosis skill:** a fix item with a required `Cause:` line does the job and also feeds the audit set.
+### Diagnosis
+
+**Trigger/Input**: a repeated symptom or an audit finding requiring a fix; occurrence evidence.
+
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| fix item | normal | the item records `Cause: <path:line or PR n>` and `catchable: yes\|no` before closure, per `protocol/backlog.md` § Backlog item format | - | prompt: protocol/backlog.md § Backlog item format |
+| fix item | either field missing at `backlog done` | stderr warns and the item still closes | missing evidence remains missing | test: bin/feature/backlog.test.mjs "backlog done: a kind fix item without Cause: or catchable: warns on stderr and still closes; with both it is silent" |
+| fix item | either field missing at backlog sync | warning; merged item still closes | missing evidence remains missing | test: bin/feature/backlog-sync.test.mjs "sync: a merged kind fix item without Cause: adds a warn line; a kind fix item with both stays quiet" |
+
+### Design review
+
+**Trigger/Input**: a design question or a finding requiring a design change; the goal, current behaviour and candidate options.
+
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| design question | normal | options are evaluated against the user's goal using the `redesign` skill | - | none |
+| settled choice | normal | the `settle-decision` skill records the choice and whether an ADR is needed before dependent spec edits | - | none |
+| choice | not settled | no decision is recorded as settled | the question remains open | none |
+
+## Invariants
+
+| Invariant | Proven by |
+|---|---|
+| A fix-item cause and catchability are retained in the item. | prompt: protocol/backlog.md § Backlog item format |
+| The owner chooses the design. | none |
+
+## Reference
+
+- `docs/spec/audit/README.md`: audit questions and data.
+- `docs/spec/memory/eval.md`: memory eval contract.
+
+## Open
+
+### Code versus intent
+
+None found.
+
+### Undecided
+
+None.
