@@ -68,11 +68,12 @@ const KEYS = {
   'paths.router_haiku_model': ['ANTHROPIC_DEFAULT_HAIKU_MODEL', 'role-fast'],
   'paths.router_sonnet_model': ['ANTHROPIC_DEFAULT_SONNET_MODEL', 'role-strong[1m]'],
   'paths.router_opus_model': ['ANTHROPIC_DEFAULT_OPUS_MODEL', 'role-specialist[1m]'],
+  'trash.max_age_days': ['BANK_TRASH_MAX_AGE_DAYS', 30],
 };
 const flat = () => Object.entries(read()).flatMap(([g, ks]) => Object.entries(ks).map(([k, v]) => [`${g}.${k}`, v]));
 
 test('defaults.json: groups in order, every key with its env name and unchanged default', () => {
-  assert.deepEqual(Object.keys(read()), ['audit', 'knowledge', 'context', 'timeouts', 'windows', 'paths']);
+  assert.deepEqual(Object.keys(read()), ['audit', 'knowledge', 'context', 'timeouts', 'windows', 'paths', 'trash']);
   assert.deepEqual(Object.fromEntries(flat().map(([k, v]) => [k, [v.env, v.default]])), KEYS);
 });
 
