@@ -285,7 +285,7 @@ Not checked: other projects' files when run inside a repo.
 | commit | not a repo, detached HEAD, merge in progress, commit fails | 500 or 409 with the sync message | nothing committed | test: bin/feature/sync-commit.test.mjs "snapshotBank: not a git repo returns code 1 and stop true" |
 | state | unpushed commits | `ahead` count; null without upstream | - | test: bin/feature/serve.test.mjs "serve: /api/state ahead counts unpushed commits, null without upstream" |
 | `GET /api/refs` | normal | JSON `{ v, refs }` mapping each listed bank file path to paths citing it (separate O(n²) scan); consumed by referenced-by badges loaded after first render | - | test: bin/feature/serve.test.mjs "serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations" |
-| `GET /api/guards` | normal | JSON row per guard with signal counts, `effect`, `fm`, declared `event` list and `body`; consumed by guards tab | unreadable signals leave zero counts, not a 500 | test: bin/feature/serve.test.mjs "serve: GET /api/guards lists guards with counts, fm and body; read-only" |
+| `GET /api/guards` | normal | JSON row per guard with signal counts, `effect`, `fm`, declared `event` list and `body`; consumed by Guards view | unreadable signals leave zero counts, not a 500 | test: bin/feature/serve.test.mjs "serve: GET /api/guards lists guards with counts, fm and body; read-only" |
 | port | in use | prints busy, opens that URL | old server keeps serving | none |
 | bank | missing | exits non-zero, no server | none | none |
 
