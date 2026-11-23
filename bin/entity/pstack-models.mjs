@@ -165,7 +165,7 @@ export function registryProblems(text, frameworkDir) {
         bad.push(`pstack/models.md: Models row "${role}" ${cli} cell "${cell}" has empty entry`);
       } else if (cli === 'agy' && cell !== '-' && cell.split(',').some(p => /-(?:low|medium|high|xhigh)$/.test(p.trim()))) {
         bad.push(`pstack/models.md: Models row "${role}" agy cell "${cell}" carries an effort name suffix (compose <base>-<level> at dispatch; see the default effort row)`);
-      } else if (cell !== '-' && cell.split(',').some(p => /[@#]/.test(p.trim()))) {
+      } else if (cell !== '-' && cell.split(',').some(p => /(?:\s*@\S+|#\S+)$/.test(p.trim()))) {
         bad.push(`pstack/models.md: Models row "${role}" ${cli} cell "${cell}" carries an effort suffix (effort is chosen per unit; see the default effort row)`);
       }
     }
