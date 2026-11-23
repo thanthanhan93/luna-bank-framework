@@ -1,9 +1,8 @@
-<!doctype html><meta charset=utf-8><title>Memory bank</title>
+<!doctype html><html lang=en data-theme=indigo><meta charset=utf-8><title>Memory bank</title>
 <!-- Bank browser page, served by bin/feature/serve.mjs (re-read per request: edit and reload). -->
 <style>
 *, *:before, *:after { box-sizing: border-box; }
 :root {
-  color-scheme: light dark;
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Inter", sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
   --radius-sm: 6px;
@@ -15,6 +14,85 @@
   --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.08), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
   --shadow-focus: 0 0 0 3px rgba(99, 102, 241, 0.22);
   --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-theme=indigo] {
+  color-scheme: dark;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -2px rgba(0, 0, 0, 0.4);
+  --shadow-focus: 0 0 0 3px rgba(99, 102, 241, 0.35);
+
+  --bg: #090d16;
+  --bg-subtle: #111827;
+  --side-bg: #0d121f;
+  --card-bg: #111827;
+  --border: #1f2937;
+  --border-subtle: #182234;
+
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --text-faint: #64748b;
+
+  --primary: #818cf8;
+  --primary-hover: #6366f1;
+  --primary-light: #1e1e38;
+  --primary-border: #312e81;
+
+  --hover: #162032;
+  --selected: #1a2236;
+  --selected-border: #818cf8;
+  --focus: #818cf8;
+
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --danger-bg: #291419;
+  --danger-border: #451a20;
+
+  --warn-bg: #221d10;
+  --warn-border: #4a3e1a;
+  --warn-text: #fde047;
+
+  --pill-rules-bg: #291419;
+  --pill-rules-text: #f87171;
+  --pill-knowledge-bg: #1e1e38;
+  --pill-knowledge-text: #a5b4fc;
+  --pill-work-bg: #0e291e;
+  --pill-work-text: #6ee7b7;
+  --pill-skills-bg: #271e0b;
+  --pill-skills-text: #fbbf24;
+  --pill-docs-bg: #0c2233;
+  --pill-docs-text: #7dd3fc;
+
+  --code-bg: #111827;
+  --code-border: #1f2937;
+
+  --state-taken: #818cf8;
+  --state-blocked: #f87171;
+  --state-parked: #fbbf24;
+  --state-done: #34d399;
+  --state-open: #818cf8;
+
+  --curated-bg: #0e291e;
+  --curated-text: #6ee7b7;
+  --uncurated-bg: #ea580c;
+  --uncurated-text: #ffffff;
+
+  --overview: #fbbf24;
+  --overview-bg: #2a210d;
+
+  --part-protocol: #818cf8;
+  --part-glossary: #22d3ee;
+  --part-global-rules: #e11d48;
+  --part-global-skills: #d97706;
+  --part-rules: #fda4af;
+  --part-index: #34d399;
+  --part-skills: #fcd34d;
+  --part-works: #a78bfa;
+}
+
+[data-theme=light] {
+  color-scheme: light;
 
   --bg: #ffffff;
   --bg-subtle: #f8fafc;
@@ -84,80 +162,158 @@
   --part-works: #7c3aed;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
-    --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
-    --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -2px rgba(0, 0, 0, 0.4);
-    --shadow-focus: 0 0 0 3px rgba(99, 102, 241, 0.35);
+[data-theme=dark] {
+  color-scheme: dark;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.5), 0 2px 4px -2px rgba(0, 0, 0, 0.4);
+  --shadow-focus: 0 0 0 3px rgba(108, 140, 255, 0.35);
 
-    --bg: #090d16;
-    --bg-subtle: #111827;
-    --side-bg: #0d121f;
-    --card-bg: #111827;
-    --border: #1f2937;
-    --border-subtle: #182234;
+  --bg: #16161a;
+  --bg-subtle: #1a1a20;
+  --side-bg: #1a1a20;
+  --card-bg: #1f1f25;
+  --border: #2e2e36;
+  --border-subtle: #26262e;
 
-    --text: #f1f5f9;
-    --text-muted: #94a3b8;
-    --text-faint: #64748b;
+  --text: #e6e6ea;
+  --text-muted: #9a9aa6;
+  --text-faint: #62626e;
 
-    --primary: #818cf8;
-    --primary-hover: #6366f1;
-    --primary-light: #1e1e38;
-    --primary-border: #312e81;
+  --primary: #6c8cff;
+  --primary-hover: #5677f0;
+  --primary-light: #20273d;
+  --primary-border: #334375;
 
-    --hover: #162032;
-    --selected: #1a2236;
-    --selected-border: #818cf8;
-    --focus: #818cf8;
+  --hover: #26304d;
+  --selected: #232b42;
+  --selected-border: #6c8cff;
+  --focus: #6c8cff;
 
-    --danger: #ef4444;
-    --danger-hover: #dc2626;
-    --danger-bg: #291419;
-    --danger-border: #451a20;
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --danger-bg: #2c181d;
+  --danger-border: #4c222a;
 
-    --warn-bg: #221d10;
-    --warn-border: #4a3e1a;
-    --warn-text: #fde047;
+  --warn-bg: #262115;
+  --warn-border: #4a3f1f;
+  --warn-text: #fde047;
 
-    --pill-rules-bg: #291419;
-    --pill-rules-text: #f87171;
-    --pill-knowledge-bg: #1e1e38;
-    --pill-knowledge-text: #a5b4fc;
-    --pill-work-bg: #0e291e;
-    --pill-work-text: #6ee7b7;
-    --pill-skills-bg: #271e0b;
-    --pill-skills-text: #fbbf24;
-    --pill-docs-bg: #0c2233;
-    --pill-docs-text: #7dd3fc;
+  --pill-rules-bg: #2c181d;
+  --pill-rules-text: #f87171;
+  --pill-knowledge-bg: #20273d;
+  --pill-knowledge-text: #9db4ff;
+  --pill-work-bg: #142a22;
+  --pill-work-text: #6ee7b7;
+  --pill-skills-bg: #282113;
+  --pill-skills-text: #fbbf24;
+  --pill-docs-bg: #142433;
+  --pill-docs-text: #7dd3fc;
 
-    --code-bg: #111827;
-    --code-border: #1f2937;
+  --code-bg: #2a2a33;
+  --code-border: #2e2e36;
 
-    --state-taken: #818cf8;
-    --state-blocked: #f87171;
-    --state-parked: #fbbf24;
-    --state-done: #34d399;
-    --state-open: #818cf8;
+  --state-taken: #6c8cff;
+  --state-blocked: #f87171;
+  --state-parked: #fbbf24;
+  --state-done: #34d399;
+  --state-open: #6c8cff;
 
-    --curated-bg: #0e291e;
-    --curated-text: #6ee7b7;
-    --uncurated-bg: #ea580c;
-    --uncurated-text: #ffffff;
+  --curated-bg: #142a22;
+  --curated-text: #6ee7b7;
+  --uncurated-bg: #ea580c;
+  --uncurated-text: #ffffff;
 
-    --overview: #fbbf24;
-    --overview-bg: #2a210d;
+  --overview: #fbbf24;
+  --overview-bg: #2a2213;
 
-    --part-protocol: #818cf8;
-    --part-glossary: #22d3ee;
-    --part-global-rules: #e11d48;
-    --part-global-skills: #d97706;
-    --part-rules: #fda4af;
-    --part-index: #34d399;
-    --part-skills: #fcd34d;
-    --part-works: #a78bfa;
-  }
+  --part-protocol: #6c8cff;
+  --part-glossary: #22d3ee;
+  --part-global-rules: #e11d48;
+  --part-global-skills: #d97706;
+  --part-rules: #fda4af;
+  --part-index: #34d399;
+  --part-skills: #fcd34d;
+  --part-works: #a78bfa;
+}
+
+[data-theme=terminal] {
+  color-scheme: dark;
+  --font-sans: var(--font-mono);
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.55), 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.6), 0 2px 4px -2px rgba(0, 0, 0, 0.45);
+  --shadow-focus: 0 0 0 3px rgba(57, 211, 83, 0.32);
+
+  --bg: #0b0f0b;
+  --bg-subtle: #0e140e;
+  --side-bg: #0e140e;
+  --card-bg: #111711;
+  --border: #1f3a1f;
+  --border-subtle: #162a16;
+
+  --text: #c8f7c5;
+  --text-muted: #7fb87a;
+  --text-faint: #4a6e47;
+
+  --primary: #39d353;
+  --primary-hover: #2eb846;
+  --primary-light: #16241a;
+  --primary-border: #24522a;
+
+  --hover: #16301a;
+  --selected: #162a18;
+  --selected-border: #39d353;
+  --focus: #39d353;
+
+  --danger: #ff5f56;
+  --danger-hover: #e0443e;
+  --danger-bg: #261414;
+  --danger-border: #522121;
+
+  --warn-bg: #231e0e;
+  --warn-border: #4d4016;
+  --warn-text: #ffbd2e;
+
+  --pill-rules-bg: #261414;
+  --pill-rules-text: #ff5f56;
+  --pill-knowledge-bg: #122429;
+  --pill-knowledge-text: #8be9fd;
+  --pill-work-bg: #16241a;
+  --pill-work-text: #39d353;
+  --pill-skills-bg: #231e0e;
+  --pill-skills-text: #ffbd2e;
+  --pill-docs-bg: #122429;
+  --pill-docs-text: #8be9fd;
+
+  --code-bg: #16241a;
+  --code-border: #1f3a1f;
+
+  --state-taken: #39d353;
+  --state-blocked: #ff5f56;
+  --state-parked: #ffbd2e;
+  --state-done: #39d353;
+  --state-open: #8be9fd;
+
+  --curated-bg: #16241a;
+  --curated-text: #a6e3a1;
+  --uncurated-bg: #ea580c;
+  --uncurated-text: #ffffff;
+
+  --overview: #ffbd2e;
+  --overview-bg: #231e0e;
+
+  --part-protocol: #39d353;
+  --part-glossary: #8be9fd;
+  --part-global-rules: #ff5f56;
+  --part-global-skills: #ffbd2e;
+  --part-rules: #ff8a80;
+  --part-index: #a6e3a1;
+  --part-skills: #ffd166;
+  --part-works: #8be9fd;
 }
 
 html, body {
@@ -302,6 +458,85 @@ nav.views button.on {
 
 .status.err .dot {
   background: var(--danger);
+}
+
+.theme-wrap {
+  position: relative;
+  flex-shrink: 0;
+}
+
+#theme-btn {
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  color: var(--text);
+  border-radius: 999px;
+  width: 30px;
+  height: 30px;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#theme-btn:hover {
+  background: var(--hover);
+}
+
+.theme-pop {
+  display: none;
+  position: absolute;
+  right: 0;
+  top: 38px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 6px;
+  box-shadow: 0 6px 20px #0003;
+  z-index: 20;
+  min-width: 170px;
+}
+
+.theme-pop.open {
+  display: block;
+}
+
+.theme-pop button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-pop button:hover,
+.theme-pop button.on {
+  background: var(--hover);
+}
+
+.sw {
+  width: 28px;
+  height: 18px;
+  border-radius: 4px;
+  border: 1px solid #8884;
+  display: flex;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.sw i {
+  flex: 1;
 }
 
 .brand {
@@ -1618,20 +1853,27 @@ table.fm tr:last-child td {
 .trow .age { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
 .trow button { border: 1px solid var(--border); background: var(--card-bg); color: var(--text); border-radius: 6px; font: inherit; font-size: 12px; padding: 2px 10px; cursor: pointer; }
 .trow button:hover { border-color: var(--primary); color: var(--primary); }
-#r:has(> .kanban) { overflow: hidden; }
-.kanban { width: 100%; max-width: 1400px; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
-.kanban-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; }
+#r:has(> .kanban) { overflow: hidden; padding: 20px 24px; }
+.kanban { width: 100%; max-width: none; height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+.kanban-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; flex-wrap: wrap; }
 .kanban-head-left { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .kanban-head h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
-.kanban-board { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(5, minmax(175px, 1fr)); gap: 12px; overflow-x: auto; align-items: stretch; }
-.kanban-col { display: flex; flex-direction: column; min-height: 0; max-height: 100%; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.kanban-board { flex: 1; min-height: 0; display: flex; flex-wrap: nowrap; gap: 10px; overflow-x: auto; align-items: stretch; }
+.kanban-col { flex: 1 1 0; min-width: 115px; display: flex; flex-direction: column; min-height: 0; max-height: 100%; background: var(--bg-subtle); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+.kanban-col.rail { flex: 0 0 52px; min-width: 52px; cursor: pointer; align-items: center; padding-top: 10px; }
+.kanban-col.rail .kanban-col-head { writing-mode: vertical-rl; transform: rotate(180deg); border: 0; background: none; padding: 6px 0; }
+.kanban-col.rail .kanban-list, .kanban-col.rail .x { display: none; }
 .kanban-col-head { display: flex; align-items: center; gap: 7px; padding: 10px 12px; border-bottom: 1px solid var(--border-subtle); background: var(--card-bg); font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); flex-shrink: 0; }
 .kanban-col-head .badge { margin-left: auto; }
+.kanban-col-head .x { border: 0; background: none; color: var(--text-faint); cursor: pointer; padding: 0 2px; font: inherit; line-height: 1; }
+.kanban-col-head .x:hover { color: var(--text); }
 .kanban-col-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--text-faint); }
-.kanban-col[data-state="open"] .kanban-col-dot { background: var(--state-open); }
-.kanban-col[data-state="in worktree"] .kanban-col-dot { background: var(--state-taken); }
-.kanban-col[data-state="in review"] .kanban-col-dot { background: var(--primary); }
-.kanban-col[data-state="idle"] .kanban-col-dot { background: var(--text-muted); }
+.kanban-col[data-state="triage"] .kanban-col-dot { background: var(--text-faint); }
+.kanban-col[data-state="todo"] .kanban-col-dot { background: var(--state-parked); }
+.kanban-col[data-state="ready"] .kanban-col-dot { background: var(--state-open); }
+.kanban-col[data-state="running"] .kanban-col-dot { background: var(--state-taken); }
+.kanban-col[data-state="review"] .kanban-col-dot { background: var(--primary); }
+.kanban-col[data-state="blocked"] .kanban-col-dot { background: var(--state-blocked); }
 .kanban-col[data-state="done"] .kanban-col-dot { background: var(--state-done); }
 .kanban-list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 8px; }
 .kcard { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 10px 11px; display: flex; flex-direction: column; gap: 6px; cursor: pointer; user-select: none; min-width: 0; transition: border-color 0.12s var(--ease), box-shadow 0.12s var(--ease); }
@@ -1640,11 +1882,16 @@ table.fm tr:last-child td {
 .kcard-parked { border-left: 3px solid var(--state-parked); }
 .kcard-blocked { border-left: 3px solid var(--state-blocked); }
 .kcard-done { opacity: 0.72; }
+.kcard .par { font-size: 11px; color: var(--text-muted); }
 .kcard-title { font-size: 12.5px; font-weight: 600; color: var(--text); line-height: 1.35; overflow-wrap: anywhere; }
 .kcard-sum { font-size: 11.5px; color: var(--text-muted); line-height: 1.35; overflow-wrap: anywhere; }
+.kcard .why { font-size: 12px; color: var(--danger); background: color-mix(in srgb, var(--danger) 14%, transparent); border-left: 3px solid var(--danger); padding: 3px 6px; border-radius: 3px; line-height: 1.35; overflow-wrap: anywhere; }
 .kcard-chips { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-width: 0; }
 .kcard-chips .chip { flex-shrink: 1; min-width: 0; }
 .kcard-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 11px; color: var(--text-faint); }
+.group-label { font-size: 11px; font-weight: 700; color: var(--text-muted); margin: 4px 2px 0; }
+.showall { border: 0; background: none; color: var(--primary); font: inherit; font-size: 12px; padding: 4px; cursor: pointer; text-align: left; }
+.showall:hover { text-decoration: underline; }
 .sw-row.off .sw-name, .sw-row.off .sw-chars { color: var(--text-faint); text-decoration: line-through; }
 .toggle { position: relative; width: 40px; height: 22px; border-radius: var(--radius-full); background: var(--border); border: 0; cursor: pointer; transition: background .15s var(--ease); padding: 0; }
 .toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s var(--ease); }
@@ -1794,11 +2041,27 @@ table.fm td:first-child {
   }
   .kanban-board {
     flex: none;
-    grid-template-columns: 1fr;
+    flex-direction: column;
     overflow-x: visible;
   }
   .kanban-col {
+    flex: none;
+    min-width: 0;
     max-height: 55vh;
+  }
+  .kanban-col.rail {
+    flex: none;
+    width: 100%;
+    min-width: 0;
+    align-items: stretch;
+    padding-top: 0;
+  }
+  .kanban-col.rail .kanban-col-head {
+    writing-mode: horizontal-tb;
+    transform: none;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--card-bg);
   }
 }
 
@@ -1827,6 +2090,15 @@ table.fm td:first-child {
     <span class="dot" id="status-dot"></span>
     <span id="status-text">loading...</span>
     <button type="button" id="status-commit">Commit</button>
+  </div>
+  <div class="theme-wrap">
+    <button type="button" id="theme-btn" title="Theme" aria-label="Theme">◐</button>
+    <div id="theme-pop" class="theme-pop">
+      <button type="button" data-theme="indigo"><span class="sw"><i style="background:#090d16"></i><i style="background:#818cf8"></i></span>Indigo</button>
+      <button type="button" data-theme="light"><span class="sw"><i style="background:#f7f7f8"></i><i style="background:#3b5bdb"></i></span>Light</button>
+      <button type="button" data-theme="dark"><span class="sw"><i style="background:#16161a"></i><i style="background:#6c8cff"></i></span>Dark</button>
+      <button type="button" data-theme="terminal"><span class="sw"><i style="background:#0b0f0b"></i><i style="background:#39d353"></i></span>Terminal</button>
+    </div>
   </div>
 </header>
 <div id=app>
@@ -1870,14 +2142,71 @@ table.fm td:first-child {
 const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
+const TKEY = 'bank-ui-theme', THEMES = ['indigo', 'light', 'dark', 'terminal'];
+function applyTheme(t) {
+  const theme = THEMES.includes(t) ? t : 'indigo';
+  if (document.documentElement) {
+    if (!document.documentElement.dataset) document.documentElement.dataset = {};
+    document.documentElement.dataset.theme = theme;
+  }
+  const pop = $('theme-pop');
+  if (pop) {
+    for (const b of pop.querySelectorAll('button')) {
+      b.classList.toggle('on', b.getAttribute('data-theme') === theme);
+    }
+  }
+  return theme;
+}
+{
+  let savedTheme = null;
+  try { savedTheme = localStorage.getItem(TKEY); } catch {}
+  applyTheme(savedTheme);
+  const btn = $('theme-btn'), pop = $('theme-pop');
+  if (btn && pop) {
+    btn.onclick = e => { e?.stopPropagation?.(); pop.classList.toggle('open'); };
+    pop.onclick = e => { e?.stopPropagation?.(); };
+    for (const b of pop.querySelectorAll('button')) {
+      b.onclick = () => {
+        const t = applyTheme(b.getAttribute('data-theme'));
+        try { localStorage.setItem(TKEY, t); } catch {}
+        pop.classList.remove('open');
+      };
+    }
+    if (document.addEventListener) {
+      document.addEventListener('click', () => pop.classList.remove('open'));
+    }
+  }
+}
 let S = { files: [], trash: [], kinds: [] }, cur = null, raw = false, semHits = null, fromTree = false, fromDash = false, fromKanban = false, commitMsg = null, committing = false, lastLoadedAt = 0, loadInFlight = null;
 const opened = new Set(['#open']);
 
 // filter bar and panel layout survive a reload: saved per bank in localStorage, restored by load()
 const FKEY = b => 'bank-ui-filters:' + b;
 const PKEY = b => 'bank-ui-panel:' + b;
+const KKEY = b => 'bank-ui-kanban:' + b;
+const DONE_DAYS = 14;
 let panelState = { collapsed: false, width: 300 }, panelBank = null, activeView = null;
+let kanbanState = { cols: {}, group: 'parent', parent: '' }, kanbanBank = null, showAllDone = false;
 const isAutoCollapseView = v => v === 'kanban' || v === 'trash';
+
+function saveKanbanState() {
+  if (!S.bank) return;
+  try { localStorage.setItem(KKEY(S.bank), JSON.stringify(kanbanState)); } catch {}
+}
+
+function restoreKanbanState() {
+  if (!S.bank || kanbanBank === S.bank) return;
+  kanbanBank = S.bank;
+  kanbanState = { cols: {}, group: 'parent', parent: '' };
+  let v; try { v = JSON.parse(localStorage.getItem(KKEY(S.bank)) || ''); } catch {}
+  if (v && typeof v === 'object') {
+    if (v.cols && typeof v.cols === 'object') {
+      for (const st of KANBAN_STATES) if (typeof v.cols[st] === 'boolean') kanbanState.cols[st] = v.cols[st];
+    }
+    if (v.group === 'none' || v.group === 'parent') kanbanState.group = v.group;
+    if (typeof v.parent === 'string') kanbanState.parent = v.parent;
+  }
+}
 
 function setSide(c) {
   const l = $('l'), tog = $('tog');
@@ -2051,6 +2380,7 @@ async function load() {
     if (projs.includes(prev)) pj.value = prev; else pj.value = '';
     syncPj();
     restorePanelState();
+    restoreKanbanState();
     restoreFilters();
     draw();
     hashFile();
@@ -2697,6 +3027,18 @@ function dash() {
   $('r').replaceChildren(d);
 }
 
+const isColRail = (st, count) => Object.prototype.hasOwnProperty.call(kanbanState.cols, st)
+  ? !!kanbanState.cols[st]
+  : (st === 'triage' || st === 'done' || count === 0);
+
+function isRecentDone(f) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(f.doneDate || f.mtime || '');
+  if (!m) return false;
+  const n = new Date(Date.now());
+  const todayMs = Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
+  return Date.UTC(+m[1], +m[2] - 1, +m[3]) >= todayMs - DONE_DAYS * 86400000;
+}
+
 function kanbanCard(f) {
   const st = itemStateOf(f), flags = f.flags || [];
   let cls = 'kcard';
@@ -2707,6 +3049,7 @@ function kanbanCard(f) {
   card.title = f.p; card.tabIndex = 0; card.setAttribute('role', 'button');
   card.onclick = () => { fromKanban = true; show(f.p); };
   card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fromKanban = true; show(f.p); } };
+  if (f.parent) card.append(el('div', '\u21b3 ' + f.parent, 'par'));
   card.append(el('div', rowName(f, false), 'kcard-title'));
   if (sumOf(f)) card.append(el('div', f.summary, 'kcard-sum'));
   const chips = el('div', null, 'kcard-chips');
@@ -2721,6 +3064,7 @@ function kanbanCard(f) {
   if (f.drift) chips.append(chip('drift: ' + f.drift, 'chip-drift'));
   chips.append(...flagChips(f));
   card.append(chips);
+  if (st === 'blocked' && f.blockedReason) card.append(el('div', '\u26d4 ' + f.blockedReason, 'why'));
   const meta = el('div', null, 'kcard-meta');
   meta.append(el('span', ($('s').value === 'modified' ? f.mtime : f.created) || '', 'f-date'));
   if (f.refs?.length) {
@@ -2734,28 +3078,95 @@ function kanbanCard(f) {
 
 function kanbanView() {
   const pj = $('pj').value;
-  const list = baseSort(filterFiles('kanban'));
+  const allItems = baseSort(filterFiles('kanban'));
+  const parents = [...new Set(allItems.map(f => f.parent).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const activeParent = parents.includes(kanbanState.parent) ? kanbanState.parent : '';
+  const list = activeParent ? allItems.filter(f => f.parent === activeParent) : allItems;
+  const openCount = list.filter(f => itemStateOf(f) !== 'done').length;
   const blocked = list.filter(f => f.status === 'blocked').length;
 
   const v = el('div', null, 'kanban'), head = el('div', null, 'kanban-head'), left = el('div', null, 'kanban-head-left');
+  const grpSel = el('select', null, 'kb-grp');
+  grpSel.setAttribute('aria-label', 'Group cards');
+  const grpParent = el('option', 'group by parent'); grpParent.value = 'parent';
+  const grpNone = el('option', 'no grouping'); grpNone.value = 'none';
+  grpSel.append(grpParent, grpNone);
+  grpSel.value = kanbanState.group;
+  grpSel.onchange = () => { kanbanState.group = grpSel.value === 'none' ? 'none' : 'parent'; saveKanbanState(); kanbanView(); };
+
+  const parSel = el('select', null, 'kb-par' + (activeParent ? ' on' : ''));
+  parSel.setAttribute('aria-label', 'Filter by parent');
+  const parAll = el('option', 'parent: all'); parAll.value = '';
+  parSel.append(parAll);
+  for (const p of parents) { const opt = el('option', p); opt.value = p; parSel.append(opt); }
+  parSel.value = activeParent;
+  parSel.onchange = () => { kanbanState.parent = parSel.value; saveKanbanState(); kanbanView(); };
+
   const x = el('button', '\u2715', 'btn');
   x.title = 'Back to dashboard'; x.setAttribute('aria-label', 'Back to dashboard'); x.onclick = home;
-  left.append(el('h2', 'Kanban'), el('span', String(list.length), 'badge'), pj ? chip(pj, pj === 'global' ? 'chip-global' : '') : chip('all projects'));
+  left.append(el('h2', 'Kanban'), el('span', `${openCount} open`, 'badge'), pj ? chip(pj, pj === 'global' ? 'chip-global' : '') : chip('all projects'), grpSel, parSel);
   head.append(left, x);
-  const note = list.length ? [`${list.length} item${list.length === 1 ? '' : 's'}`, blocked ? `${blocked} blocked` : ''].filter(Boolean).join(' · ') : 'No backlog items.';
+  const note = list.length ? [`${openCount} open`, blocked ? `${blocked} blocked` : ''].filter(Boolean).join(' · ') : 'No backlog items.';
   v.append(head, el('div', note, 'hnote'));
 
   const board = el('div', null, 'kanban-board');
   for (const st of KANBAN_STATES) {
     const colItems = list.filter(f => itemStateOf(f) === st);
-    const col = el('section', null, 'kanban-col');
+    const recentItems = st === 'done' ? colItems.filter(isRecentDone) : colItems;
+    const visibleItems = st === 'done' && !showAllDone ? recentItems : colItems;
+    const rail = isColRail(st, visibleItems.length);
+    const col = el('section', null, 'kanban-col' + (rail ? ' rail' : ''));
     col.setAttribute('data-state', st);
     col.setAttribute('aria-label', st);
+    if (rail) col.title = visibleItems.length === 0 && !Object.prototype.hasOwnProperty.call(kanbanState.cols, st) ? 'Empty: auto-rail' : 'Click to expand';
+    col.onclick = () => {
+      if (!col.classList.contains('rail')) return;
+      kanbanState.cols[st] = false;
+      saveKanbanState();
+      col.classList.remove('rail');
+      col.title = '';
+    };
+
     const ch = el('div', null, 'kanban-col-head');
-    ch.append(el('span', null, 'kanban-col-dot'), el('span', st), el('span', String(colItems.length), 'badge'));
+    const badgeText = st === 'done' && !showAllDone && colItems.length > recentItems.length
+      ? `${recentItems.length} / ${DONE_DAYS}d`
+      : String(visibleItems.length);
+    const colX = el('button', '\u2715', 'x');
+    colX.type = 'button'; colX.title = 'Collapse column'; colX.setAttribute('aria-label', 'Collapse ' + st);
+    colX.onclick = ev => {
+      ev.stopPropagation();
+      kanbanState.cols[st] = true;
+      saveKanbanState();
+      col.classList.add('rail');
+      col.title = 'Click to expand';
+    };
+    ch.append(el('span', null, 'kanban-col-dot'), el('span', st), el('span', badgeText, 'badge'), colX);
+
     const body = el('div', null, 'kanban-list');
-    if (!colItems.length) body.append(el('div', 'none', 'dash-empty'));
-    else for (const f of colItems) body.append(kanbanCard(f));
+    if (!visibleItems.length) {
+      if (!(st === 'done' && colItems.length > 0)) body.append(el('div', 'none', 'dash-empty'));
+    } else if (kanbanState.group === 'parent') {
+      const groups = new Map();
+      for (const f of visibleItems) {
+        const k = f.parent || '';
+        if (!groups.has(k)) groups.set(k, []);
+        groups.get(k).push(f);
+      }
+      const keys = [...groups.keys()].sort((a, b) => !a ? 1 : !b ? -1 : a.localeCompare(b));
+      for (const k of keys) {
+        const items = groups.get(k);
+        body.append(el('div', `\u25be ${k || 'no parent'} (${items.length})`, 'group-label'));
+        for (const f of items) body.append(kanbanCard(f));
+      }
+    } else {
+      for (const f of visibleItems) body.append(kanbanCard(f));
+    }
+    if (st === 'done' && colItems.length > recentItems.length) {
+      const btn = el('button', showAllDone ? `show last ${DONE_DAYS}d (${recentItems.length})` : `show all ${colItems.length} done`, 'showall');
+      btn.type = 'button';
+      btn.onclick = ev => { ev.stopPropagation(); showAllDone = !showAllDone; kanbanView(); };
+      body.append(btn);
+    }
     col.append(ch, body);
     board.append(col);
   }

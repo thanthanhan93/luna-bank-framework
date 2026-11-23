@@ -9,7 +9,7 @@ import { BANK as BANK0 } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { gitBank, project } from '../infra/git.mjs';
 import { filesDeep } from '../infra/fs.mjs';
-import { items, backlogItemOf, itemRel, KINDS as ITEM_KINDS } from '../entity/backlog.mjs';
+import { items, doneItems, backlogItemOf, itemRel, parentOf, KINDS as ITEM_KINDS } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { KINDS, bankFile } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
@@ -101,6 +101,14 @@ function computeRefs() {
   return refs;
 }
 
+function firstBlockedReason(todos = []) {
+  for (const t of todos) {
+    const m = t.match(/\(blocked:\s*(.+?)\)(?:\s|$)/i) || t.match(/\(blocked:\s*([^)]+)\)/i);
+    if (m && m[1].trim()) return m[1].trim();
+  }
+  return '';
+}
+
 function state() {
   const tracked = new Set(git('ls-files').split('\n')), files = [], seen = new Set();
   for (const k of KINDS) for (const f of walk(join(BANK, k), k + '/')) {
@@ -117,18 +125,26 @@ function state() {
     if (fm && 'invalid_at' in fm) entry.dead = true;
     const bl = backlogItemOf(p);
     if (bl && ITEM_KINDS.includes(fm?.kind)) entry.kind = fm.kind; // frontmatter only; the id prefix is not read
-    if (bl?.done) { entry.status = 'done'; entry.state = 'done'; }
+    if (bl?.done) {
+      entry.status = 'done'; entry.state = 'done'; entry.doneDate = entry.mtime;
+      entry.parent = parentOf({ body }) || '';
+    }
     files.push(entry);
   }
   for (const p of bodyCache.keys()) if (!seen.has(p)) { bodyCache.delete(p); version++; } // a deleted file changes refs too
   // refs (referenced-by badges) are the one O(n²) scan (2.5s at 1.4k files): served separately by GET /api/refs so state stays fast. Upgrade: link index at ~1k notes.
   // backlog state from backlog.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
   // items(p) derives lifecycle drift/flags/pr per item (one `git worktree list` per distinct checkout)
-  for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(Boolean)))
+  for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(Boolean))) {
     for (const x of items(p)) {
       const f = files.find(f => f.p === itemRel(p, x.id));
-      if (f && f.state !== 'done') Object.assign(f, { status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr });
+      if (f && f.state !== 'done') Object.assign(f, { status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
     }
+    for (const d of doneItems(p, Infinity)) {
+      const f = files.find(f => f.p === `work/${p}/backlog/done/${d.id}-${d.date}.md`);
+      if (f) f.doneDate = d.date;
+    }
+  }
   for (const f of files) delete f.t;
   purgeTrash();
   const trash = filesDeep(trashDir(), { soft: true }).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]) && bankFile(x.p));

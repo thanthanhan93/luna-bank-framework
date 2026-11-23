@@ -869,6 +869,15 @@ function createDom(html, base) {
   for (const m of html.match(/<nav[\s\S]*?<\/nav>/)[0].matchAll(/<button[^>]*data-view="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
     const b = mk('button'); b.setAttribute('data-view', m[1]); b.textContent = m[2].replace(/<[^>]+>/g, '').trim(); views.append(b);
   }
+  const themePop = byId.get('theme-pop');
+  if (themePop) {
+    const popM = html.match(/<div id="?theme-pop"?[\s\S]*?<\/div>/);
+    if (popM) {
+      for (const m of popM[0].matchAll(/<button[^>]*data-theme="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
+        const b = mk('button'); b.setAttribute('data-theme', m[1]); b.textContent = m[2].replace(/<[^>]+>/g, '').trim(); themePop.append(b);
+      }
+    }
+  }
   const s = byId.get('s'); s.value = 'created';
   const pending = new Set(), requests = [];
   const track = p => {
@@ -884,6 +893,7 @@ function createDom(html, base) {
   };
   const storage = new Map(), location = { _h: '', get hash() { return this._h; }, set hash(v) { this._h = v.startsWith('#') || !v ? v : '#' + v; track(Promise.resolve().then(() => win.onhashchange?.())); } };
   const doc = {
+    documentElement: { dataset: {} },
     getElementById: id => byId.get(id) || null, createElement: tag => mk(tag), activeElement: null, visibilityState: 'visible',
     addEventListener(t, fn) { (docLs.get(t) || docLs.set(t, []).get(t)).push(fn); },
     dispatchEvent(ev) { for (const fn of docLs.get(ev.type) || []) fn(ev); },
@@ -935,7 +945,9 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
   put(bank, 'work/p/backlog/rev-item.claim', `feat/rev-item\ncheckout: ${common}\nlinked: 2026-11-19T00:00:00.000Z\n`);
   put(bank, 'work/p/backlog/idle-item.md', '---\ncreated: 2026-11-18\nstatus: ready\n---\n# Idle item\n- [ ] step\n');
   put(bank, 'work/p/backlog/idle-item.claim', `feat/idle-item\ncheckout: ${common}\nlinked: 2026-11-18T00:00:00.000Z\n`);
-  put(bank, 'work/p/backlog/done/finished-2026-10-01.md', '---\ncreated: 2026-10-01\nkind: feat\n---\n# Finished item\n');
+  const nowD = new Date();
+  const recentDone = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+  put(bank, `work/p/backlog/done/finished-${recentDone}.md`, '---\ncreated: 2026-10-01\nkind: feat\n---\n# Finished item\n');
   put(bank, 'work/q/backlog/other-proj.md', '---\ncreated: 2026-11-21\nstatus: todo\n---\n# Other proj\n- [ ] do\n');
   put(bank, 'work/q/backlog/legacy.md', '---\ncreated: 2026-11-21\nkind: chore\n---\n# Legacy\n');
   put(bank, '.cache/backlog-sync.json', JSON.stringify({
@@ -998,7 +1010,7 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.deepEqual(colCards('running').map(c => c.title), ['work/p/backlog/wt-item.md']);
     assert.deepEqual(colCards('review').map(c => c.title), ['work/p/backlog/rev-item.md']);
     assert.deepEqual(colCards('ready').map(c => c.title), ['work/p/backlog/idle-item.md']);
-    assert.deepEqual(colCards('done').map(c => c.title), ['work/p/backlog/done/finished-2026-10-01.md']);
+    assert.deepEqual(colCards('done').map(c => c.title), [`work/p/backlog/done/finished-${recentDone}.md`]);
     for (const bad of ['README', 'extra', 'Undated']) assert.ok(!r.textAll().includes(bad), `non-item ${bad} excluded from kanban`);
 
     const openCard = colCards('blocked').find(c => c.title.endsWith('open-item.md'));
@@ -1362,7 +1374,6 @@ test('serve: POST /api/purge purges by kind, validates kind and x-bank header', 
     assert.ok(existsSync(join(trash, id3, 'rules/p/r.md')));
   } finally { srv.kill(); }
 });
-
 test('serve.html: doc view renders folded Referenced-by card below body with grouped limits, show-all, stub hiding, and empty fallback', async () => {
   const bank = tmp();
   put(bank, 'knowledge/p/target.md', '# Target\nBody paragraph\n');
@@ -1376,7 +1387,6 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
   put(bank, 'work/p/log/archive/2026-11-02-0900-l2.md', 'refs p/target\n');
   put(bank, 'work/p/log/2026-11-03-0900-stub-aaaaaaaa.md', 'refs p/target\n');
   put(bank, 'work/p/log/archive/2026-11-04-0900-stub-bbbbbbbb.md', 'refs p/target\n');
-
   const { srv, base } = await openSrv(bank);
   let dom;
   try {
@@ -1439,7 +1449,124 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
     srv.kill();
   }
 });
+test('serve.html: kanban rails default, X collapses, rail click expands, choices persist per bank in localStorage, blocked reason, parent grouping/filter, done 14d window + showall, conditional chips', async () => {
+  const bank = tmp();
+  const fmtDate = ms => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const recentDoneDate = fmtDate(Date.now() - 3 * 86400000);
+  const oldDoneDate = fmtDate(Date.now() - 30 * 86400000);
 
+  put(bank, 'work/p/backlog/triage-a.md', '---\ncreated: 2026-11-20\nstatus: triage\n---\n# Triage A\n');
+  put(bank, 'work/p/backlog/todo-p1.md', '---\ncreated: 2026-11-20\nstatus: todo\nassignee: claude\n---\n# Todo P1\nParent: alpha\n');
+  put(bank, 'work/p/backlog/ready-p1.md', '---\ncreated: 2026-11-20\nstatus: ready\n---\n# Ready P1\nParent: alpha\n');
+  put(bank, 'work/p/backlog/ready-free.md', '---\ncreated: 2026-11-19\nstatus: ready\n---\n# Ready Free\n');
+  put(bank, 'work/p/backlog/run-b.md', '---\ncreated: 2026-11-20\nstatus: running\n---\n# Run B\nParent: beta\n');
+  put(bank, 'work/p/backlog/blk-1.md', '---\ncreated: 2026-11-20\nstatus: blocked\nwaits-on: dep\n---\n# Blk 1\nParent: alpha\nTodo:\n- [ ] normal step\n- [ ] ship it (blocked: user approval)\n- [ ] second (blocked: ignored)\n');
+  put(bank, 'work/p/backlog/ready-stale.md', '---\ncreated: 2026-11-18\nstatus: ready\n---\n# Ready Stale\nTodo:\n- [ ] old (blocked: should not show on non-blocked card)\n');
+  put(bank, `work/p/backlog/done/recent-one-${recentDoneDate}.md`, '---\ncreated: 2026-11-01\n---\n# Recent One\nParent: alpha\n');
+  put(bank, `work/p/backlog/done/old-one-${oldDoneDate}.md`, '---\ncreated: 2026-10-01\n---\n# Old One\n');
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const st = await stateOf(base);
+    const byP = Object.fromEntries(st.files.map(f => [f.p, f]));
+    assert.equal(byP['work/p/backlog/todo-p1.md'].parent, 'alpha');
+    assert.equal(byP['work/p/backlog/ready-free.md'].parent, '');
+    assert.equal(byP['work/p/backlog/blk-1.md'].blockedReason, 'user approval');
+    assert.equal(byP['work/p/backlog/done/recent-one-' + recentDoneDate + '.md'].doneDate, recentDoneDate);
+    assert.equal(byP['work/p/backlog/done/old-one-' + oldDoneDate + '.md'].doneDate, oldDoneDate);
+    
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const r = dom.byId.get('r');
+    const colOf = s => r.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s);
+
+    // 1. Default rails: triage, done, and empty review are rails; non-empty todo/ready/running/blocked are expanded
+    assert.equal(colOf('triage').classList.contains('rail'), true, 'triage defaults to rail');
+    assert.equal(colOf('done').classList.contains('rail'), true, 'done defaults to rail');
+    assert.equal(colOf('review').classList.contains('rail'), true, 'empty review defaults to rail');
+    for (const s of ['todo', 'ready', 'running', 'blocked']) {
+      assert.equal(colOf(s).classList.contains('rail'), false, `${s} defaults expanded`);
+    }
+
+    // 2. X button collapses a column to rail, clicking rail expands it, choices persist in localStorage
+    colOf('todo').querySelector('.x').click();
+    assert.equal(colOf('todo').classList.contains('rail'), true, 'X collapses todo to rail');
+    colOf('triage').click();
+    assert.equal(colOf('triage').classList.contains('rail'), false, 'clicking rail expands triage');
+    const saved = JSON.parse(dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank));
+    assert.equal(saved.cols.todo, true);
+    assert.equal(saved.cols.triage, false);
+
+    // Reload into a fresh DOM with the same localStorage
+    const dom2 = createDom(html, base);
+    dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
+    runInNewContext(script, dom2.ctx);
+    await dom2.settled();
+    dom2.location.hash = '#kanban';
+    await dom2.settled();
+    const colOf2 = s => dom2.byId.get('r').querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s);
+    assert.equal(colOf2('todo').classList.contains('rail'), true, 'persisted collapsed todo');
+    assert.equal(colOf2('triage').classList.contains('rail'), false, 'persisted expanded triage');
+    await dom2.settled();
+
+    // 3. Done column shows last 14 days only + showall reveals older done items
+    const doneCardsInitial = colOf('done').querySelectorAll('.kcard').map(c => c.title);
+    assert.deepEqual(doneCardsInitial, [`work/p/backlog/done/recent-one-${recentDoneDate}.md`]);
+    const showAllBtn = colOf('done').querySelector('.showall');
+    assert.ok(showAllBtn, 'showall button present when older done items exist');
+    showAllBtn.click();
+    const doneCardsAll = colOf('done').querySelectorAll('.kcard').map(c => c.title);
+    assert.equal(doneCardsAll.length, 2);
+    assert.ok(doneCardsAll.includes(`work/p/backlog/done/old-one-${oldDoneDate}.md`));
+
+    // 4. Blocked card shows first (blocked:) Todo reason; non-blocked card does not
+    const blkCard = colOf('blocked').querySelectorAll('.kcard')[0];
+    assert.match(blkCard.querySelector('.why').textContent, /user approval/);
+    const staleCard = colOf('ready').querySelectorAll('.kcard').find(c => c.title.endsWith('ready-stale.md'));
+    assert.equal(staleCard.querySelector('.why'), null, 'non-blocked card omits .why');
+
+    // 5. Assignee / waits-on chips only on items that have them
+    const todoCard = colOf('todo').querySelectorAll('.kcard')[0];
+    assert.ok(todoCard.querySelector('.chip-assignee'), 'todo card has assignee chip');
+    assert.equal(todoCard.querySelector('.chip-waits-on'), null, 'todo card omits waits-on chip');
+    assert.ok(blkCard.querySelector('.chip-waits-on'), 'blk card has waits-on chip');
+    assert.equal(blkCard.querySelector('.chip-assignee'), null, 'blk card omits assignee chip');
+    assert.equal(staleCard.querySelector('.chip-assignee'), null, 'stale card omits assignee chip');
+    assert.equal(staleCard.querySelector('.chip-waits-on'), null, 'stale card omits waits-on chip');
+
+    // 6. Parent grouping (default = parent) & parent filter
+    const readyGroups = colOf('ready').querySelectorAll('.group-label').map(g => g.textContent);
+    assert.equal(readyGroups.length, 2);
+    assert.match(readyGroups[0], /alpha \(1\)/);
+    assert.match(readyGroups[1], /no parent \(2\)/);
+
+    const grpSel = r.querySelector('.kb-grp');
+    assert.equal(grpSel.value, 'parent');
+    grpSel.value = 'none'; grpSel.onchange();
+    assert.equal(colOf('ready').querySelectorAll('.group-label').length, 0, 'no group labels when grouping is none');
+
+    const parSel = r.querySelector('.kb-par');
+    const parOpts = parSel.querySelectorAll('option').map(o => o.value);
+    assert.deepEqual(parOpts, ['', 'alpha', 'beta']);
+    parSel.value = 'alpha'; parSel.onchange();
+    const visibleTitles = r.querySelectorAll('.kcard').map(c => c.title);
+    assert.ok(visibleTitles.every(t => t.includes('p1') || t.includes('blk-1') || t.includes('recent-one')));
+    assert.equal(visibleTitles.some(t => t.includes('run-b')), false);
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});
 test('serve.html: trash view shows age/purge countdown, max age meta line, and Purge-now button per kind', async () => {
   const bank = tmp(), trash = join(tmp(), 'trash');
   put(bank, 'knowledge/p/k.md', 'k\n');
@@ -1481,6 +1608,60 @@ test('serve.html: trash view shows age/purge countdown, max age meta line, and P
     assert.ok(r.querySelector('.trash-grp').textAll().includes('rules/p/r.md'), 'other kind intact');
   } finally {
     await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});
+test('serve.html: theme picker defaults to indigo, switches and persists via localStorage, and toggles popover on button and outside click', async () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/note.md', '# Note\n');
+  const { srv, base } = await openSrv(bank);
+  let dom, dom2;
+  try {
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    const docEl = dom.ctx.document.documentElement;
+    assert.equal(docEl.dataset.theme, 'indigo', 'default theme is indigo when nothing is stored');
+
+    const btn = dom.byId.get('theme-btn'), pop = dom.byId.get('theme-pop');
+    assert.ok(btn, 'theme-btn exists');
+    assert.ok(pop, 'theme-pop exists');
+    const entries = pop.querySelectorAll('button');
+    assert.deepEqual(entries.map(b => b.getAttribute('data-theme')), ['indigo', 'light', 'dark', 'terminal']);
+    assert.equal(entries.find(b => b.getAttribute('data-theme') === 'indigo').classList.contains('on'), true);
+
+    assert.equal(pop.classList.contains('open'), false);
+    btn.click();
+    assert.equal(pop.classList.contains('open'), true, 'theme button opens popover');
+    btn.click();
+    assert.equal(pop.classList.contains('open'), false, 'theme button toggles popover closed');
+
+    btn.click();
+    assert.equal(pop.classList.contains('open'), true);
+    dom.ctx.document.dispatchEvent(new dom.ctx.Event('click'));
+    assert.equal(pop.classList.contains('open'), false, 'outside click closes popover');
+
+    btn.click();
+    const terminalEntry = entries.find(b => b.getAttribute('data-theme') === 'terminal');
+    terminalEntry.click();
+    assert.equal(docEl.dataset.theme, 'terminal');
+    assert.equal(dom.ctx.localStorage.getItem('bank-ui-theme'), 'terminal');
+    assert.equal(terminalEntry.classList.contains('on'), true);
+    assert.equal(entries.find(b => b.getAttribute('data-theme') === 'indigo').classList.contains('on'), false);
+    assert.equal(pop.classList.contains('open'), false, 'clicking entry closes popover');
+
+    dom2 = createDom(html, base);
+    dom2.ctx.localStorage.setItem('bank-ui-theme', 'dark');
+    runInNewContext(script, dom2.ctx);
+    await dom2.settled();
+    assert.equal(dom2.ctx.document.documentElement.dataset.theme, 'dark', 'stored theme applied on load');
+    assert.equal(dom2.byId.get('theme-pop').querySelectorAll('button').find(b => b.getAttribute('data-theme') === 'dark').classList.contains('on'), true);
+  } finally {
+    await dom?.settled().catch(() => {});
+    await dom2?.settled().catch(() => {});
     srv.kill();
   }
 });
