@@ -869,6 +869,15 @@ function createDom(html, base) {
   for (const m of html.match(/<nav[\s\S]*?<\/nav>/)[0].matchAll(/<button[^>]*data-view="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
     const b = mk('button'); b.setAttribute('data-view', m[1]); b.textContent = m[2].replace(/<[^>]+>/g, '').trim(); views.append(b);
   }
+  const themePop = byId.get('theme-pop');
+  if (themePop) {
+    const popM = html.match(/<div id="?theme-pop"?[\s\S]*?<\/div>/);
+    if (popM) {
+      for (const m of popM[0].matchAll(/<button[^>]*data-theme="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
+        const b = mk('button'); b.setAttribute('data-theme', m[1]); b.textContent = m[2].replace(/<[^>]+>/g, '').trim(); themePop.append(b);
+      }
+    }
+  }
   const s = byId.get('s'); s.value = 'created';
   const pending = new Set(), requests = [];
   const track = p => {
@@ -884,6 +893,7 @@ function createDom(html, base) {
   };
   const storage = new Map(), location = { _h: '', get hash() { return this._h; }, set hash(v) { this._h = v.startsWith('#') || !v ? v : '#' + v; track(Promise.resolve().then(() => win.onhashchange?.())); } };
   const doc = {
+    documentElement: { dataset: {} },
     getElementById: id => byId.get(id) || null, createElement: tag => mk(tag), activeElement: null, visibilityState: 'visible',
     addEventListener(t, fn) { (docLs.get(t) || docLs.set(t, []).get(t)).push(fn); },
     dispatchEvent(ev) { for (const fn of docLs.get(ev.type) || []) fn(ev); },
@@ -1373,6 +1383,61 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(visibleTitles.some(t => t.includes('run-b')), false);
   } finally {
     await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});
+
+test('serve.html: theme picker defaults to indigo, switches and persists via localStorage, and toggles popover on button and outside click', async () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/note.md', '# Note\n');
+  const { srv, base } = await openSrv(bank);
+  let dom, dom2;
+  try {
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    const docEl = dom.ctx.document.documentElement;
+    assert.equal(docEl.dataset.theme, 'indigo', 'default theme is indigo when nothing is stored');
+
+    const btn = dom.byId.get('theme-btn'), pop = dom.byId.get('theme-pop');
+    assert.ok(btn, 'theme-btn exists');
+    assert.ok(pop, 'theme-pop exists');
+    const entries = pop.querySelectorAll('button');
+    assert.deepEqual(entries.map(b => b.getAttribute('data-theme')), ['indigo', 'light', 'dark', 'terminal']);
+    assert.equal(entries.find(b => b.getAttribute('data-theme') === 'indigo').classList.contains('on'), true);
+
+    assert.equal(pop.classList.contains('open'), false);
+    btn.click();
+    assert.equal(pop.classList.contains('open'), true, 'theme button opens popover');
+    btn.click();
+    assert.equal(pop.classList.contains('open'), false, 'theme button toggles popover closed');
+
+    btn.click();
+    assert.equal(pop.classList.contains('open'), true);
+    dom.ctx.document.dispatchEvent(new dom.ctx.Event('click'));
+    assert.equal(pop.classList.contains('open'), false, 'outside click closes popover');
+
+    btn.click();
+    const terminalEntry = entries.find(b => b.getAttribute('data-theme') === 'terminal');
+    terminalEntry.click();
+    assert.equal(docEl.dataset.theme, 'terminal');
+    assert.equal(dom.ctx.localStorage.getItem('bank-ui-theme'), 'terminal');
+    assert.equal(terminalEntry.classList.contains('on'), true);
+    assert.equal(entries.find(b => b.getAttribute('data-theme') === 'indigo').classList.contains('on'), false);
+    assert.equal(pop.classList.contains('open'), false, 'clicking entry closes popover');
+
+    dom2 = createDom(html, base);
+    dom2.ctx.localStorage.setItem('bank-ui-theme', 'dark');
+    runInNewContext(script, dom2.ctx);
+    await dom2.settled();
+    assert.equal(dom2.ctx.document.documentElement.dataset.theme, 'dark', 'stored theme applied on load');
+    assert.equal(dom2.byId.get('theme-pop').querySelectorAll('button').find(b => b.getAttribute('data-theme') === 'dark').classList.contains('on'), true);
+  } finally {
+    await dom?.settled().catch(() => {});
+    await dom2?.settled().catch(() => {});
     srv.kill();
   }
 });
