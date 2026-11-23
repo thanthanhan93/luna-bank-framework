@@ -1,11 +1,134 @@
 #!/bin/sh
 # Installed by `bank setup` as a symlink in the shared git hooks dir.
-# New worktree (old ref = all zeros): build the graphify code graph and wait for it, so the graph exists when `git worktree add` returns.
-# Fail-open: a missing graphify or a failed extract never blocks the checkout.
+# New worktree (old ref = all zeros): copy main checkout's graphify-out when present, update if stale, and stamp meta.json.
+# Fail-open: any missing tool, failed copy/extract, or failed stamp write never blocks the checkout.
 [ "$1" = "0000000000000000000000000000000000000000" ] || exit 0
-command -v graphify >/dev/null 2>&1 || exit 0
-cd "$(git rev-parse --show-toplevel)" || exit 0
-graphify extract . --code-only --no-viz >/dev/null 2>&1
+_top=$(CDPATH= cd "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null && pwd -P) || exit 0
+cd "$_top" || exit 0
+
+_head_sha=$(git rev-parse HEAD 2>/dev/null || printf '%s' "$2")
+_checked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf '')
+
+_write_stamp() {
+  _ok="$1"
+  _val="$2"
+  mkdir -p graphify-out 2>/dev/null || return 0
+  if [ "$_ok" = "true" ]; then
+    printf '{"head_sha":"%s","graph_sha256":"%s","checked_at":"%s","ok":true}\n' \
+      "$_head_sha" "$_val" "$_checked_at" > graphify-out/meta.json.tmp 2>/dev/null && \
+      mv -f graphify-out/meta.json.tmp graphify-out/meta.json 2>/dev/null || true
+  else
+    _err=$(printf '%s' "$_val" | tr -d '\n\r"\\')
+    printf '{"ok":false,"error":"%s","head_sha":"%s","checked_at":"%s"}\n' \
+      "$_err" "$_head_sha" "$_checked_at" > graphify-out/meta.json.tmp 2>/dev/null && \
+      mv -f graphify-out/meta.json.tmp graphify-out/meta.json 2>/dev/null || true
+  fi
+}
+
+_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" 2>/dev/null | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" 2>/dev/null | awk '{print $1}'
+  elif command -v node >/dev/null 2>&1; then
+    node -e 'const c=require("node:crypto"),fs=require("node:fs");process.stdout.write(c.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"))' "$1" 2>/dev/null
+  fi
+}
+
+_stamp_after_graph() {
+  _rc="$1"
+  _label="$2"
+  if [ "$_rc" -eq 0 ]; then
+    if [ -f graphify-out/graph.json ]; then
+      _gsha=$(_sha256 graphify-out/graph.json)
+      if [ -n "$_gsha" ]; then
+        _write_stamp true "$_gsha"
+      else
+        _write_stamp false "sha256 failed"
+      fi
+    else
+      _write_stamp false "missing graph.json"
+    fi
+  elif [ "$_rc" -eq 124 ]; then
+    _write_stamp false "$_label timeout"
+  else
+    _write_stamp false "$_label failed (exit $_rc)"
+  fi
+}
+
+_run_timed() {
+  _t="${GRAPHIFY_HOOK_TIMEOUT:-120}"
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$_t" "$@" >/dev/null 2>&1
+    return $?
+  elif command -v node >/dev/null 2>&1; then
+    node -e '
+      const { spawnSync } = require("node:child_process");
+      const t = Math.max(0.1, Number(process.argv[1]) || 120) * 1000;
+      const r = spawnSync(process.argv[2], process.argv.slice(3), { timeout: t, stdio: "ignore" });
+      if (r.error && r.error.code === "ETIMEDOUT") process.exit(124);
+      process.exit(r.status === null ? 1 : r.status);
+    ' "$_t" "$@" >/dev/null 2>&1
+    return $?
+  else
+    "$@" >/dev/null 2>&1
+    return $?
+  fi
+}
+
+_main_meta_matches() {
+  _meta="$1"
+  _sha="$2"
+  [ -f "$_meta" ] && [ -n "$_sha" ] || return 1
+  if command -v node >/dev/null 2>&1; then
+    node -e 'const fs=require("node:fs");try{const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));process.exit(m&&m.ok===true&&m.head_sha===process.argv[2]?0:1)}catch{process.exit(1)}' "$_meta" "$_sha" 2>/dev/null
+    return $?
+  elif command -v python3 >/dev/null 2>&1; then
+    python3 -c 'import json,sys;m=json.load(open(sys.argv[1]));sys.exit(0 if isinstance(m,dict) and m.get("ok") is True and m.get("head_sha")==sys.argv[2] else 1)' "$_meta" "$_sha" 2>/dev/null
+    return $?
+  fi
+  return 1
+}
+
+_common_dir=$(git rev-parse --git-common-dir 2>/dev/null)
+_common_abs=$(CDPATH= cd "$_common_dir" 2>/dev/null && pwd -P)
+_main_top=$(CDPATH= cd "$_common_abs/.." 2>/dev/null && pwd -P)
+
+if [ -n "$_main_top" ] && [ "$_main_top" != "$_top" ] && [ -d "$_main_top/graphify-out" ]; then
+  if _main_meta_matches "$_main_top/graphify-out/meta.json" "$_head_sha"; then
+    rm -rf graphify-out 2>/dev/null
+    if cp -R "$_main_top/graphify-out" graphify-out >/dev/null 2>&1; then
+      _stamp_after_graph 0 copy
+    else
+      _write_stamp false "copy failed"
+    fi
+    exit 0
+  fi
+  rm -rf graphify-out 2>/dev/null
+  if ! cp -R "$_main_top/graphify-out" graphify-out >/dev/null 2>&1; then
+    _write_stamp false "copy failed"
+    exit 0
+  fi
+  if ! command -v graphify >/dev/null 2>&1; then
+    _write_stamp false "graphify not found"
+    exit 0
+  fi
+  if graphify --help 2>/dev/null | grep -qE '^[[:space:]]+update[[:space:]]'; then
+    _run_timed graphify update .
+    _stamp_after_graph $? update
+  else
+    _run_timed graphify extract . --code-only --no-viz
+    _stamp_after_graph $? extract
+  fi
+  exit 0
+fi
+
+if ! command -v graphify >/dev/null 2>&1; then
+  _write_stamp false "graphify not found"
+  exit 0
+fi
+_run_timed graphify extract . --code-only --no-viz
+_stamp_after_graph $? extract
 exit 0
 
 # graphify-checkout-hook-start

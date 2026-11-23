@@ -1,0 +1,249 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { tmp, g, BASE } from '../../bin/testkit.mjs';
+
+const ROOT = resolve(import.meta.dirname, '../..');
+const POST_CHECKOUT = join(ROOT, 'hooks/git/post-checkout');
+const POST_MERGE = join(ROOT, 'hooks/git/post-merge');
+const ZEROS = '0'.repeat(40);
+
+const sha256 = text => createHash('sha256').update(text).digest('hex');
+
+function makeStub(dir, body) {
+  const stubDir = join(dir, 'stubs');
+  mkdirSync(stubDir, { recursive: true });
+  writeFileSync(join(stubDir, 'graphify'), `#!/bin/sh\n${body}\n`);
+  chmodSync(join(stubDir, 'graphify'), 0o755);
+  return stubDir;
+}
+
+function initGitRepo(root, name = 'main') {
+  const dir = join(root, name);
+  mkdirSync(dir, { recursive: true });
+  g(dir, 'init', '-q', '-b', 'main');
+  writeFileSync(join(dir, 'app.js'), 'export const x = 1;\n');
+  g(dir, 'add', 'app.js');
+  g(dir, 'commit', '-q', '-m', 'init');
+  return dir;
+}
+
+test('post-checkout: writes ok:true meta.json stamp on direct extract in main checkout', () => {
+  const root = tmp('hook-pc-main-');
+  const main = initGitRepo(root);
+  const head = g(main, 'rev-parse', 'HEAD').trim();
+  const log = join(root, 'calls.log');
+  const graphBody = '{"nodes":[{"id":"a"}],"links":[]}\n';
+  const stubDir = makeStub(root, `
+echo "$@" >> "${log}"
+mkdir -p graphify-out
+printf '%s\n' '${graphBody.trim()}' > graphify-out/graph.json
+`);
+
+  const r = spawnSync('sh', [POST_CHECKOUT, ZEROS, head, '1'], {
+    cwd: main,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(log, 'utf8'), /extract \. --code-only --no-viz/);
+
+  const meta = JSON.parse(readFileSync(join(main, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(meta.ok, true);
+  assert.equal(meta.head_sha, head);
+  assert.equal(meta.graph_sha256, sha256(graphBody));
+  assert.ok(!Number.isNaN(Date.parse(meta.checked_at)), `invalid checked_at: ${meta.checked_at}`);
+});
+
+test('post-checkout: writes ok:false meta.json stamp on extract failure and timeout, stays fail-open', () => {
+  const root = tmp('hook-pc-fail-');
+  const mainFail = initGitRepo(root, 'fail');
+  const headFail = g(mainFail, 'rev-parse', 'HEAD').trim();
+  const stubFail = makeStub(join(root, 's1'), 'exit 2');
+  const rFail = spawnSync('sh', [POST_CHECKOUT, ZEROS, headFail, '1'], {
+    cwd: mainFail,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubFail}:${BASE}` },
+  });
+  assert.equal(rFail.status, 0, rFail.stderr);
+  const metaFail = JSON.parse(readFileSync(join(mainFail, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(metaFail.ok, false);
+  assert.equal(metaFail.head_sha, headFail);
+  assert.ok(metaFail.error && metaFail.error.length > 0);
+  assert.ok(!Number.isNaN(Date.parse(metaFail.checked_at)));
+
+  const mainTo = initGitRepo(root, 'timeout');
+  const headTo = g(mainTo, 'rev-parse', 'HEAD').trim();
+  const stubTo = makeStub(join(root, 's2'), 'sleep 5');
+  const rTo = spawnSync('sh', [POST_CHECKOUT, ZEROS, headTo, '1'], {
+    cwd: mainTo,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubTo}:${BASE}`, GRAPHIFY_HOOK_TIMEOUT: '1' },
+  });
+  assert.equal(rTo.status, 0, rTo.stderr);
+  const metaTo = JSON.parse(readFileSync(join(mainTo, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(metaTo.ok, false);
+  assert.equal(metaTo.head_sha, headTo);
+  assert.match(metaTo.error, /timeout/i);
+});
+
+test('post-checkout: new worktree copies full main graphify-out without re-extracting when main stamp is fresh', () => {
+  const root = tmp('hook-wt-fresh-');
+  const main = initGitRepo(root);
+  const head = g(main, 'rev-parse', 'HEAD').trim();
+  const log = join(root, 'calls.log');
+  const stubDir = makeStub(root, `echo "$@" >> "${log}"\nexit 1`);
+
+  const graphBody = '{"nodes":[{"id":"main"}],"links":[]}\n';
+  mkdirSync(join(main, 'graphify-out/cache'), { recursive: true });
+  writeFileSync(join(main, 'graphify-out/graph.json'), graphBody);
+  writeFileSync(join(main, 'graphify-out/cache/parse.bin'), 'CACHED_PARSE');
+  const mainMetaRaw = JSON.stringify({
+    ok: true,
+    head_sha: head,
+    graph_sha256: sha256(graphBody),
+    checked_at: '2026-11-23T00:00:00Z',
+  });
+  writeFileSync(join(main, 'graphify-out/meta.json'), mainMetaRaw);
+
+  mkdirSync(join(main, '.git/hooks'), { recursive: true });
+  symlinkSync(POST_CHECKOUT, join(main, '.git/hooks/post-checkout'));
+
+  const wt = join(root, 'wt');
+  const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'feat'], {
+    cwd: main,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(existsSync(log), false, 'graphify CLI must not run when main graphify-out is fresh');
+  assert.equal(readFileSync(join(wt, 'graphify-out/cache/parse.bin'), 'utf8'), 'CACHED_PARSE');
+  assert.equal(readFileSync(join(main, 'graphify-out/meta.json'), 'utf8'), mainMetaRaw);
+
+  const wtMeta = JSON.parse(readFileSync(join(wt, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(wtMeta.ok, true);
+  assert.equal(wtMeta.head_sha, head);
+  assert.equal(wtMeta.graph_sha256, sha256(graphBody));
+});
+
+test('post-checkout: new worktree copies main graphify-out and runs incremental update when main stamp mismatches', () => {
+  const root = tmp('hook-wt-stale-');
+  const main = initGitRepo(root);
+  const firstHead = g(main, 'rev-parse', 'HEAD').trim();
+  writeFileSync(join(main, 'app.js'), 'export const x = 2;\n');
+  g(main, 'add', 'app.js');
+  g(main, 'commit', '-q', '-m', 'second');
+
+  const log = join(root, 'calls.log');
+  const updatedGraph = '{"nodes":[{"id":"updated"}],"links":[]}\n';
+  const stubDir = makeStub(root, `
+if [ "$1" = "--help" ]; then
+  echo "Commands:"
+  echo "  update <path>           re-extract code files and update the graph (no LLM needed)"
+  echo "  extract <path>          headless full extraction"
+  exit 0
+fi
+echo "$@" >> "${log}"
+printf '%s\n' '${updatedGraph.trim()}' > graphify-out/graph.json
+`);
+
+  mkdirSync(join(main, 'graphify-out/cache'), { recursive: true });
+  writeFileSync(join(main, 'graphify-out/graph.json'), '{"nodes":[]}\n');
+  writeFileSync(join(main, 'graphify-out/cache/parse.bin'), 'CACHED_PARSE');
+  const mainMetaRaw = JSON.stringify({ ok: false, error: 'stale', head_sha: firstHead, checked_at: '2026-11-23T00:00:00Z' });
+  writeFileSync(join(main, 'graphify-out/meta.json'), mainMetaRaw);
+
+  mkdirSync(join(main, '.git/hooks'), { recursive: true });
+  symlinkSync(POST_CHECKOUT, join(main, '.git/hooks/post-checkout'));
+
+  const wt = join(root, 'wt');
+  const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'feat', firstHead], {
+    cwd: main,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(join(wt, 'graphify-out/cache/parse.bin'), 'utf8'), 'CACHED_PARSE');
+  assert.equal(readFileSync(log, 'utf8').trim(), 'update .');
+  assert.equal(readFileSync(join(main, 'graphify-out/meta.json'), 'utf8'), mainMetaRaw);
+
+  const wtMeta = JSON.parse(readFileSync(join(wt, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(wtMeta.ok, true);
+  assert.equal(wtMeta.head_sha, firstHead);
+  assert.equal(wtMeta.graph_sha256, sha256(updatedGraph));
+});
+
+test('post-checkout: falls back to extract --code-only --no-viz when graphify --help lacks update', () => {
+  const root = tmp('hook-wt-noupdate-');
+  const main = initGitRepo(root);
+  const head = g(main, 'rev-parse', 'HEAD').trim();
+  const log = join(root, 'calls.log');
+  const stubDir = makeStub(root, `
+if [ "$1" = "--help" ]; then
+  echo "Commands:"
+  echo "  extract <path>          headless full extraction"
+  exit 0
+fi
+echo "$@" >> "${log}"
+printf '%s' '{"nodes":[]}' > graphify-out/graph.json
+`);
+  mkdirSync(join(main, 'graphify-out'), { recursive: true });
+  writeFileSync(join(main, 'graphify-out/graph.json'), '{}');
+
+  mkdirSync(join(main, '.git/hooks'), { recursive: true });
+  symlinkSync(POST_CHECKOUT, join(main, '.git/hooks/post-checkout'));
+
+  const wt = join(root, 'wt');
+  const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'feat'], {
+    cwd: main,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(log, 'utf8').trim(), 'extract . --code-only --no-viz');
+  const wtMeta = JSON.parse(readFileSync(join(wt, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(wtMeta.ok, true);
+  assert.equal(wtMeta.head_sha, head);
+});
+
+test('post-merge: stamps ok:true on extract success and ok:false on extract failure', () => {
+  const root = tmp('hook-pm-');
+  const repoOk = initGitRepo(root, 'ok');
+  const headOk = g(repoOk, 'rev-parse', 'HEAD').trim();
+  const log = join(root, 'calls.log');
+  const graphBody = '{"nodes":[{"id":"m"}],"links":[]}\n';
+  const stubOk = makeStub(join(root, 's1'), `
+echo "$@" >> "${log}"
+mkdir -p graphify-out
+printf '%s\n' '${graphBody.trim()}' > graphify-out/graph.json
+`);
+  const rOk = spawnSync('sh', [POST_MERGE, '0'], {
+    cwd: repoOk,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubOk}:${BASE}` },
+  });
+  assert.equal(rOk.status, 0, rOk.stderr);
+  const calls = readFileSync(log, 'utf8').trim().split('\n');
+  assert.deepEqual(calls, ['extract . --code-only --no-viz', 'cluster-only . --no-label']);
+  const metaOk = JSON.parse(readFileSync(join(repoOk, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(metaOk.ok, true);
+  assert.equal(metaOk.head_sha, headOk);
+  assert.equal(metaOk.graph_sha256, sha256(graphBody));
+
+  const repoFail = initGitRepo(root, 'fail');
+  const headFail = g(repoFail, 'rev-parse', 'HEAD').trim();
+  const stubFail = makeStub(join(root, 's2'), 'exit 3');
+  const rFail = spawnSync('sh', [POST_MERGE, '0'], {
+    cwd: repoFail,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubFail}:${BASE}` },
+  });
+  assert.equal(rFail.status, 0, rFail.stderr);
+  const metaFail = JSON.parse(readFileSync(join(repoFail, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(metaFail.ok, false);
+  assert.equal(metaFail.head_sha, headFail);
+  assert.ok(metaFail.error);
+});
