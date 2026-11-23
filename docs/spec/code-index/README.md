@@ -62,7 +62,7 @@ Every claim about code relationships carries the graphify output it came from, o
 ## Reference
 
 - ADR: `docs/adr/0044-code-index-layering.md` (why this layering, what was rejected).
-- Backlog: `graphify-stamp-and-worktree-cache`, `wip-node-overlap-between-branches`, `graphify-edge-certainty-annotations`, `graphify-drift-health-checks` (grafts, not yet landed).
+- Backlog: `graphify-stamp-and-worktree-cache` (in flight), `wip-node-overlap-between-branches` (parked, triage), `graphify-drift-health-checks` (dropped by owner 2026-11-23), `graphify-edge-certainty-annotations` (landed: PR #581).
 - Related: `docs/spec/memory/README.md` (the bank, the sibling context layer), `protocol/knowledge.md`, `agent-skills/user-invoked/map/SKILL.md`.
 
 ## Open
