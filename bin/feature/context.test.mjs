@@ -970,3 +970,25 @@ test('works notice: skip older than 24 h shows nothing', () => {
   const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - DAY - 6e4);
   assert.doesNotMatch(f.works(), /bg curate/);
 });
+
+test('context commands with missing bank: every block is absent and exits 0', () => {
+  const missing = join(tmp(), 'nobank'), repo = mkrepo('mb');
+  for (const args of [['glossary'], ['protocol'], ['index'], ['rules'], ['rules', '--global'], ['works'], ['skills']]) {
+    const r = run(missing, repo, 'context', ...args);
+    assert.equal(r.status, 0, args.join(' '));
+    assert.equal(r.stdout, '', args.join(' '));
+  }
+  const bank = tmp();
+  put(bank, 'rules/global/g.md', FM + 'GLOBAL\n');
+  assert.match(run(bank, repo, 'context', 'rules', '--global').stdout, /GLOBAL/);
+});
+
+test('context subagent with missing bank: prints nothing for claude and opencode, exits 0', () => {
+  const missing = join(tmp(), 'nobank'), repo = mkrepo('mb-sub');
+  for (const cli of ['claude', 'opencode']) {
+    const r = run(missing, repo, 'context', 'subagent', '--cli', cli);
+    assert.equal(r.status, 0, cli);
+    assert.equal(r.stdout, '', cli);
+    assert.equal(r.stderr, '', cli);
+  }
+});

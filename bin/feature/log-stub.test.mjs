@@ -593,3 +593,54 @@ test('log-stub: bank writes records mutating backlog verbs (status, assign, comm
     '- backlog todo item-1',
   ]);
 });
+
+test('log-stub: write failure exits 0 with no updated stub, later call retries', () => {
+  const bank = tmp(), repo = mkrepo('wfail'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('hello')));
+  mkdirSync(join(bank, 'work/wfail'), { recursive: true });
+  const blocker = join(bank, 'work/wfail/log');
+  writeFileSync(blocker, 'file blocking log dir\n');
+  const r1 = stubIn(bank, repo, { session_id: 'wf123456-7890', transcript_path: tr, hook_event_name: 'PreCompact' });
+  assert.equal(r1.status, 0);
+  assert.match(r1.stderr, /log-stub:/);
+  rmSync(blocker);
+  const r2 = stubIn(bank, repo, { session_id: 'wf123456-7890', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  assert.equal(r2.status, 0);
+  assert.equal(readdirSync(blocker).filter(f => f.includes('-stub-wf123456')).length, 1);
+});
+
+test('log-stub: missing bank writes no stub and exits 0; later sweep retries once bank exists', () => {
+  const home = tmp(), bank = join(tmp(), 'missing-bank'), repo = mkrepo('mb-stub');
+  const claudeDir = join(home, '.claude/projects/p'), tr = join(claudeDir, 'mb123456-aaaa.jsonl');
+  mkdirSync(claudeDir, { recursive: true });
+  const old = (Date.now() - 3 * 3600e3) / 1000;
+  writeFileSync(tr, JSON.stringify({ type: 'user', sessionId: 'mb123456-aaaa', cwd: repo, timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n');
+  spawnSync('node', ['-e', `require('fs').utimesSync(${JSON.stringify(tr)}, ${old}, ${old})`]);
+  const r1 = spawnBank(['log-stub'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: repo, input: JSON.stringify({ session_id: 'mb123456-aaaa', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }) });
+  assert.equal(r1.status, 0);
+  assert.equal(existsSync(bank), false);
+  mkdirSync(bank, { recursive: true });
+  const r2 = spawnSync(process.execPath, [SCRIPT, 'log-sweep'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r2.status, 0);
+  assert.equal(readdirSync(join(bank, 'work/mb-stub/log')).filter(f => f.includes('-stub-mb123456')).length, 1);
+});
+
+test('log-stub: invalid session id writes no stub and exits 0', () => {
+  const bank = tmp(), repo = mkrepo('bad-sid'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('hello')));
+  for (const sid of ['', 'short', '../../escape', 'bad/id']) {
+    const r = stubIn(bank, repo, { session_id: sid, transcript_path: tr, hook_event_name: 'SessionEnd' });
+    assert.equal(r.status, 0, sid);
+  }
+  assert.equal(existsSync(join(bank, 'work')), false);
+});
+
+test('log-stub: no project writes no stub and exits 0', () => {
+  const bank = tmp(), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('hello')));
+  for (const cwd of [tmp(), join(tmp(), 'missing/dir')]) {
+    const r = stubIn(bank, cwd, { session_id: 'np123456-7890', transcript_path: tr, hook_event_name: 'SessionEnd' });
+    assert.equal(r.status, 0);
+  }
+  assert.equal(existsSync(join(bank, 'work')), false);
+});

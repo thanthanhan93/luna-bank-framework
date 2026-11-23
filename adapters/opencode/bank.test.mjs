@@ -986,3 +986,420 @@ test('detached background spawn failure (session dir missing) is logged and does
   } finally { console.error = prev; }
   assert.ok(errs.some(e => e.startsWith('bank: backlog sync:') || e.startsWith('bank: curate:')), errs.join('\n'));
 }, async () => ({ location: { directory: join(tmp('bank-oc-'), 'gone') } })));
+
+const spawnReal = (bankPath, cwd, args, input, env = {}) => spawnSync('node', [new URL('../../bin/bank.mjs', import.meta.url).pathname, ...args], {
+  env: { ...process.env, MEMORY_BANK: bankPath, ...env },
+  cwd,
+  input: input === undefined ? undefined : (typeof input === 'string' ? input : JSON.stringify(input)),
+  encoding: 'utf8',
+});
+
+async function customPlugin(bankScript, get) {
+  const root = t();
+  mkdirSync(join(root, 'adapters/opencode'), { recursive: true });
+  mkdirSync(join(root, 'bin'), { recursive: true });
+  mkdirSync(join(root, 'config'), { recursive: true });
+  copyFileSync(new URL('./bank.js', import.meta.url), join(root, 'adapters/opencode/bank.js'));
+  copyFileSync(new URL('../../config/defaults.json', import.meta.url), join(root, 'config/defaults.json'));
+  writeFileSync(join(root, 'bin/bank.mjs'), bankScript);
+  const { default: plugin } = await import(pathToFileURL(join(root, 'adapters/opencode/bank.js')).href);
+  const hooks = {}, tools = {}, perms = {}, subs = [];
+  const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
+  await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, get: get ?? (async () => ({ location: { directory: repo } })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
+  const emit = e => { for (const sub of subs) { sub.q.push(e); sub.wake?.(); } };
+  return { hooks, tools, perms, emit, root };
+}
+
+test('opencode main session: joins glossary, protocol, global and project rules, skills, index and works in order and caches per session', async () => {
+  process.env.MEMORY_BANK = bank;
+  put('rules/p4/proj-order.md', '---\nsource: x\ncreated: 2026-01-01\n---\nPROJECT ORDER RULE\n');
+  try {
+    const p = await load();
+    const out1 = await p.system('ses_order_cache');
+    const markers = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', 'PROJECT ORDER RULE', '# SKILLS:', '# INDEX:', '# Bank works'];
+    const pos = markers.map(m => out1.indexOf(m));
+    assert.ok(pos[0] >= 0, 'glossary present');
+    for (let i = 1; i < pos.length; i++) assert.ok(pos[i] > pos[i - 1], `${markers[i]} after ${markers[i - 1]}`);
+    put('rules/p4/proj-order.md', '---\nsource: x\ncreated: 2026-01-01\n---\nCHANGED PROJECT RULE\n');
+    const out2 = await p.system('ses_order_cache');
+    assert.equal(out2, out1);
+    assert.doesNotMatch(out2, /CHANGED PROJECT RULE/);
+  } finally { rmSync(join(bank, 'rules/p4/proj-order.md'), { force: true }); }
+});
+
+test('opencode session lookup: empty directory falls back to ctx.location and main-session treatment, uncached, retries next call', async () => {
+  process.env.MEMORY_BANK = bank;
+  let reply = { parentID: 'ses_parent' }; // no location.directory -> falls back to ctx.location and main treatment
+  const { default: plugin } = await import('./bank.js');
+  const hooks = {};
+  await plugin.setup({
+    location: { directory: repo },
+    session: { hook: (n, f) => { hooks[n] = f; }, get: async () => reply },
+    tool: { hook() {} },
+    permission: { hook() {} },
+    event: { subscribe: async function* () {} },
+  });
+  const sys = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
+  const first = await sys('ses_nodir1');
+  assert.match(first, /# Memory bank protocol/);
+  assert.match(first, /STATE P4/);
+  reply = { location: { directory: repo }, parentID: 'ses_parent' }; // now has directory + parentID -> retried as child
+  const second = await sys('ses_nodir1');
+  assert.doesNotMatch(second, /# Memory bank protocol/);
+  assert.match(second, /GLOBAL RULE/);
+});
+
+test('context command failure: failed context command omits only that block in opencode; context-building exception prints an error line', async () => {
+  const script = `
+    const a = process.argv.slice(2);
+    if (a[0] === 'context' && a[1] === 'works') process.exit(1);
+    if (a[0] === 'context') process.stdout.write('BLOCK:' + a[1] + '\\n');
+  `;
+  const p = await customPlugin(script);
+  const e = { sessionID: 'ses_failblk', system: [] };
+  await p.hooks.context(e);
+  const joined = e.system.map(x => x.text).join('\n');
+  for (const b of ['glossary', 'protocol', 'rules', 'skills', 'index']) assert.match(joined, new RegExp(`BLOCK:${b}`));
+  assert.doesNotMatch(joined, /BLOCK:works/);
+
+  const bErr = t(), rErr = mkrepo('ctxerr');
+  mkdirSync(join(bErr, 'rules'), { recursive: true });
+  writeFileSync(join(bErr, 'rules/ctxerr'), 'file-not-dir');
+  const cli = spawnReal(bErr, rErr, ['context', 'rules']);
+  assert.equal(cli.status, 0);
+  assert.match(cli.stdout, /^bank: context rules failed: /);
+});
+
+test('opencode context: successful lookup starts backlog sync in session dir; main session also syncs skills and starts curate-bg and due audit', () => withMode('allow', async p => {
+  await ctxOnce(p, REC_SID);
+  await ctxOnce(p, 'ses_child_a');
+  for (let i = 0; i < 200 && p.curates().length < 1; i++) await new Promise(f => setTimeout(f, 25));
+  await new Promise(f => setTimeout(f, 150));
+  const cmds = p.allCalls().map(c => c.a.join(' '));
+  assert.ok(cmds.includes('skills-sync'));
+  assert.ok(cmds.includes('curate-bg --quiet'));
+  assert.ok(cmds.includes('audit snapshot --due --bg'));
+  assert.equal(cmds.filter(c => c === 'backlog sync --bg').length, 2, 'backlog sync started for both main and child');
+  assert.equal(p.curates().length, 1);
+  assert.equal(p.audits().length, 1);
+  assert.equal(realpathSync(p.curates()[0].cwd), realpathSync(repo));
+}));
+
+test('opencode lookup failure: skips backlog sync, curate-bg and audit snapshot until a later lookup succeeds', async () => {
+  let fail = true;
+  await withMode('allow', async p => {
+    await ctxOnce(p, 'ses_lfail');
+    await new Promise(f => setTimeout(f, 200));
+    assert.equal(p.allCalls().filter(c => ['backlog', 'curate-bg', 'audit'].includes(c.a[0])).length, 0);
+    fail = false;
+    await ctxOnce(p, 'ses_lfail');
+    await curatesAfter(p, 1);
+    const cmds = p.allCalls().map(c => c.a[0]);
+    assert.ok(cmds.includes('backlog'));
+    assert.ok(cmds.includes('curate-bg'));
+    assert.ok(cmds.includes('audit'));
+  }, async () => { if (fail) throw new Error('down'); return { location: { directory: repo } }; });
+});
+
+test('subagent start: injects subagent context and runs subagent-start guard (once per child on opencode)', async () => {
+  // Claude Code SubagentStart commands in hooks.json
+  const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')).hooks;
+  const subCmds = hooksJson.SubagentStart.flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1]));
+  assert.deepEqual(subCmds, ['context subagent --cli claude', 'guard run subagent-start --cli claude']);
+  const b = t(), r = mkrepo('subboth');
+  mkput(0)(b, 'rules/subboth/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nSUB RULE\n');
+  mkput(0)(b, 'guards/global/sg/GUARD.md', '---\nid: sg\nbehaviour: sub\nfact: sub\nparent: p\nsource: user\ncreated: 2026-11-01\nevent: subagent-start\neffect: inject\n---\nsub inject\n');
+  mkput(0)(b, 'guards/global/sg/check.mjs', 'export default () => ({ fire: true });\n');
+  const cCtx = spawnReal(b, r, ['context', 'subagent', '--cli', 'claude']);
+  assert.equal(JSON.parse(cCtx.stdout).hookSpecificOutput.hookEventName, 'SubagentStart');
+  assert.match(JSON.parse(cCtx.stdout).hookSpecificOutput.additionalContext, /SUB RULE/);
+  const cGuard = spawnReal(b, r, ['guard', 'run', 'subagent-start', '--cli', 'claude'], { hook_event_name: 'SubagentStart', session_id: 'ses-sub-1', cwd: r });
+  assert.match(JSON.parse(cGuard.stdout).hookSpecificOutput.additionalContext, /sub inject/);
+
+  // opencode child runs context subagent + subagent-start guard once
+  await withMode('inject', async p => {
+    const sys1 = await ctxCall(p, 'ses_child_a');
+    assert.match(sys1.map(x => x.text).join('\n'), /g-inj: remember x/);
+    const sys2 = await ctxCall(p, 'ses_child_a');
+    assert.equal(sys2.some(x => x.text === 'g-inj: remember x'), false);
+    assert.deepEqual(ctxCalls(p), [['context', 'subagent', '--cli', 'opencode']]);
+    assert.equal(subCalls(p).length, 1);
+  });
+});
+
+test('opencode marked worker: uses child context and sends agent_id, with top_level_worker: true only when parentless', () => withMarker('1', () => withMode('inject', async p => {
+  await ctxCall(p, REC_SID);
+  await exec(p, 'shell', { command: 'ls' }, REC_SID);
+  await exec(p, 'shell', { command: 'ls' }, 'ses_child_a');
+  assert.deepEqual(ctxCalls(p), [['context', 'subagent', '--cli', 'opencode']]);
+  const sub = JSON.parse(subCalls(p)[0].input);
+  assert.equal(sub.agent_id, REC_SID);
+  assert.equal(sub.top_level_worker, true);
+  const [topExec, childExec] = p.calls().filter(c => c.a[2] === 'before-tool').map(c => JSON.parse(c.input));
+  assert.equal(topExec.agent_id, REC_SID);
+  assert.equal(topExec.top_level_worker, true);
+  assert.equal(childExec.agent_id, 'ses_child_a');
+  assert.equal('top_level_worker' in childExec, false);
+}, async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: repo }, ...(sessionID === 'ses_child_a' ? { parentID: REC_SID, agent: 'probe-cap' } : {}) }))));
+
+test('prompt submit: runs prompt-submit guard on both CLIs and context-check on Claude Code', async () => {
+  const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')).hooks;
+  assert.deepEqual(hooksJson.UserPromptSubmit.flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1])), ['context-check', 'guard run prompt-submit --cli claude']);
+  const b = t(), r = mkrepo('psboth'), tr = join(t(), 'tr.jsonl');
+  writeFileSync(tr, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 189990, cache_creation_input_tokens: 0 } } }) + '\n');
+  mkput(0)(b, 'guards/global/pg/GUARD.md', '---\nid: pg\nbehaviour: p\nfact: p\nparent: p\nsource: user\ncreated: 2026-11-01\nevent: prompt-submit\neffect: inject\n---\nprompt note\n');
+  mkput(0)(b, 'guards/global/pg/check.mjs', 'export default () => ({ fire: true });\n');
+  const cc = spawnReal(b, r, ['context-check'], { hook_event_name: 'UserPromptSubmit', session_id: 'ps-1', transcript_path: tr, cwd: r });
+  assert.match(JSON.parse(cc.stdout).hookSpecificOutput.additionalContext, /Context 190k tokens/);
+  const cg = spawnReal(b, r, ['guard', 'run', 'prompt-submit', '--cli', 'claude'], { hook_event_name: 'UserPromptSubmit', session_id: 'ps-1', cwd: r, prompt: 'hi' });
+  assert.match(JSON.parse(cg.stdout).hookSpecificOutput.additionalContext, /prompt note/);
+  await withMode('inject', async p => {
+    const e = await prompt(p, 'hi');
+    assert.equal(e.prompt.text, 'hi\n\ng-inj: remember x');
+  });
+});
+
+test('before tool: runs before-tool guard, git-guard on Bash/shell, and agent-isolation on Claude Agent calls', async () => {
+  const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')).hooks;
+  assert.deepEqual(hooksJson.PreToolUse.map(g => [g.matcher ?? '*', g.hooks[0].command.split('bank.mjs" ')[1]]), [
+    ['Bash', 'git-guard'],
+    ['Agent', 'agent-isolation'],
+    ['*', 'guard run before-tool --cli claude'],
+  ]);
+  const b = t(), r = mkrepo('btboth', 'main');
+  mkput(0)(b, 'guards/global/bg/GUARD.md', '---\nid: bg\nbehaviour: b\nfact: b\nparent: p\nsource: user\ncreated: 2026-11-01\nevent: before-tool\neffect: block\nmatch-tool: Read\n---\nno read\n');
+  assert.equal(JSON.parse(spawnReal(b, r, ['git-guard'], { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git checkout x' }, cwd: r }).stdout).hookSpecificOutput.permissionDecision, 'deny');
+  assert.equal(JSON.parse(spawnReal(b, r, ['agent-isolation'], { hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: 'researcher', isolation: 'worktree', prompt: 'x' } }).stdout).hookSpecificOutput.updatedInput.isolation, undefined);
+  assert.equal(JSON.parse(spawnReal(b, r, ['guard', 'run', 'before-tool', '--cli', 'claude'], { hook_event_name: 'PreToolUse', session_id: 'bt-1', cwd: r, tool_name: 'Read', tool_input: { file_path: '/x' } }).stdout).hookSpecificOutput.permissionDecision, 'deny');
+  await withMode('allow', async p => {
+    await exec(p, 'shell', { command: 'ls' });
+    await exec(p, 'read', { filePath: '/x' });
+    const cmds = p.allCalls().filter(c => c.a[0] === 'git-guard' || c.a[0] === 'guard').map(c => c.a[0]);
+    assert.deepEqual(cmds.slice(0, 2).sort(), ['git-guard', 'guard']);
+    assert.deepEqual(cmds.slice(2), ['guard']);
+  });
+});
+
+test('opencode git guard: deny throws git-guard reason before applying before-tool guard reply', async () => {
+  const errs = [], prev = console.error;
+  console.error = (...a) => errs.push(a.join(' '));
+  try {
+    const p = await customPlugin(`
+      const a = process.argv.slice(2);
+      if (a[0] === 'git-guard') process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'git-guard: main stays on main' } }));
+      if (a[0] === 'guard') process.stdout.write(JSON.stringify({ systemMessage: 'guard g-other: err', hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'g-other: blocked' } }));
+    `);
+    await assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } }), e => e.message === 'git-guard: main stays on main');
+    assert.equal(errs.filter(e => e.includes('g-other')).length, 0);
+    const perm = { sessionID: REC_SID, action: 'shell', resources: ['git checkout x'], effect: 'allow' };
+    await p.perms.evaluate(perm);
+    assert.equal(perm.effect, 'allow');
+  } finally { console.error = prev; }
+});
+
+test('before tool: git-guard or guard error produces no denial and allows other checks to decide', async () => {
+  const modeFile = join(t(), 'mode');
+  const script = `
+    import { readFileSync } from 'node:fs';
+    const mode = readFileSync(${JSON.stringify(modeFile)}, 'utf8').trim(), a = process.argv.slice(2);
+    if (a[0] === 'git-guard') {
+      if (mode === 'gg-err-allow' || mode === 'gg-err-gblock') process.exit(2);
+      process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'gg-denied' } }));
+    }
+    if (a[0] === 'guard') {
+      if (mode === 'g-err-ggdeny') process.exit(2);
+      if (mode === 'gg-err-gblock') process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'guard-denied' } }));
+    }
+  `;
+  const p = await customPlugin(script);
+  writeFileSync(modeFile, 'gg-err-allow');
+  await p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } });
+  writeFileSync(modeFile, 'gg-err-gblock');
+  await assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } }), e => e.message === 'guard-denied');
+  writeFileSync(modeFile, 'g-err-ggdeny');
+  await assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } }), e => e.message === 'gg-denied');
+});
+
+test('before tool: git-guard or guard timeout produces no denial and allows other checks to decide', async () => {
+  const prev = process.env.BANK_ADAPTER_TIMEOUT_MS;
+  process.env.BANK_ADAPTER_TIMEOUT_MS = '250';
+  try {
+    const modeFile = join(t(), 'mode');
+    const script = `
+      import { readFileSync } from 'node:fs';
+      const mode = readFileSync(${JSON.stringify(modeFile)}, 'utf8').trim(), a = process.argv.slice(2);
+      if (a[0] === 'git-guard') {
+        if (mode === 'gg-hang-allow' || mode === 'gg-hang-gblock') setInterval(() => {}, 1000);
+        else process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'gg-denied' } }));
+      }
+      if (a[0] === 'guard') {
+        if (mode === 'g-hang-ggdeny') setInterval(() => {}, 1000);
+        else if (mode === 'gg-hang-gblock') process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'guard-denied' } }));
+      }
+    `;
+    const p = await customPlugin(script);
+    writeFileSync(modeFile, 'gg-hang-allow');
+    await p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } });
+    writeFileSync(modeFile, 'gg-hang-gblock');
+    await assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } }), e => e.message === 'guard-denied');
+    writeFileSync(modeFile, 'g-hang-ggdeny');
+    await assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } }), e => e.message === 'gg-denied');
+  } finally {
+    if (prev === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = prev;
+  }
+});
+
+test('after-tool: non-array result.content skips guard and leaves result unchanged', () => withMode('inject', async p => {
+  const e1 = await after(p, 'shell', { command: 'ls' }, { result: {} });
+  const e2 = await after(p, 'shell', { command: 'ls' }, { result: { content: 'plain text' } });
+  assert.equal(p.calls().length, 0);
+  assert.deepEqual(e1.result, {});
+  assert.deepEqual(e2.result, { content: 'plain text' });
+}));
+
+test('turn end context check: main session emits context-size warning or log nudge, held by opencode for later context calls', async () => {
+  const keep = process.env.BANK_TURN_NUDGE_TURNS;
+  process.env.BANK_TURN_NUDGE_TURNS = '1';
+  try {
+    const p = await stubEnv(), sid = `ses_bothchk${process.pid}${Date.now()}`;
+    p.emit(ev('session.step.ended', sid, { tokens: { input: 120000, cache: { read: 70000 } } }));
+    p.emit(ev('session.execution.succeeded', sid));
+    for (const end = Date.now() + 15000; Date.now() < end;) {
+      const s = await p.system(sid);
+      if (s.includes('context-check: Context') && s.includes('user turns this session')) break;
+      await new Promise(f => setTimeout(f, 25));
+    }
+    const out = await p.system(sid);
+    assert.match(out, /context-check: Context 190k tokens/);
+    assert.match(out, /1 user turns this session, no bank log written yet/);
+  } finally {
+    if (keep === undefined) delete process.env.BANK_TURN_NUDGE_TURNS; else process.env.BANK_TURN_NUDGE_TURNS = keep;
+  }
+});
+
+const runReplyCheckTest = async (clearReply) => {
+  const stepFile = join(t(), 'step');
+  writeFileSync(stepFile, '1');
+  const script = `
+    import { readFileSync } from 'node:fs';
+    if (process.argv[2] === 'context-check') {
+      const step = readFileSync(${JSON.stringify(stepFile)}, 'utf8').trim();
+      if (step === '1') process.stdout.write(JSON.stringify({ hookSpecificOutput: { additionalContext: 'WARN-ONE' } }));
+      else if (step === '2') process.stdout.write(${JSON.stringify(clearReply)});
+      else if (step === '3') process.stdout.write(JSON.stringify({ hookSpecificOutput: { additionalContext: 'WARN-THREE' } }));
+    }
+  `;
+  const p = await customPlugin(script);
+  const sys = async () => { const e = { sessionID: REC_SID, system: [] }; await p.hooks.context(e); return e.system.map(x => x.text).join('\n'); };
+  const waitFor = async (pred) => { for (let i = 0; i < 200; i++) { if (pred(await sys())) return; await new Promise(f => setTimeout(f, 25)); } };
+  p.emit(ev('session.execution.succeeded', REC_SID));
+  await waitFor(s => s.includes('WARN-ONE'));
+  assert.match(await sys(), /WARN-ONE/);
+  writeFileSync(stepFile, '2');
+  p.emit(ev('session.execution.succeeded', REC_SID));
+  await waitFor(s => !s.includes('WARN-ONE'));
+  assert.doesNotMatch(await sys(), /WARN-ONE/);
+  writeFileSync(stepFile, '3');
+  p.emit(ev('session.execution.succeeded', REC_SID));
+  await waitFor(s => s.includes('WARN-THREE'));
+  assert.match(await sys(), /WARN-THREE/);
+};
+
+test('opencode turn end: empty context-check reply clears prior warning and next turn checks again', () => runReplyCheckTest(''));
+
+test('opencode turn end: invalid context-check reply clears prior warning and next turn checks again', () => runReplyCheckTest('not json {'));
+
+test('compaction: Claude Code runs stub, context-check and pre-compact guard; opencode clears cached context and warning and starts stub', async () => {
+  const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')).hooks;
+  assert.deepEqual(hooksJson.PreCompact.flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1])), ['log-stub', 'context-check', 'guard run pre-compact --cli claude']);
+  const log = join(t(), 'cmp.log');
+  const script = `
+    import { appendFileSync, readFileSync } from 'node:fs';
+    const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
+    appendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n');
+    if (a[0] === 'context' && a[1] === 'works') process.stdout.write(readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter(Boolean).length < 10 ? 'WORKS-1' : 'WORKS-2');
+    if (a[0] === 'context-check') process.stdout.write(JSON.stringify({ hookSpecificOutput: { additionalContext: 'CTX-WARN' } }));
+  `;
+  const p = await customPlugin(script);
+  const sys = async () => { const e = { sessionID: REC_SID, system: [] }; await p.hooks.context(e); return e.system.map(x => x.text).join('\n'); };
+  p.emit(ev('session.execution.succeeded', REC_SID));
+  for (let i = 0; i < 100 && !(await sys()).includes('CTX-WARN'); i++) await new Promise(f => setTimeout(f, 25));
+  assert.match(await sys(), /CTX-WARN/);
+  await p.hooks.compaction({ sessionID: REC_SID });
+  for (let i = 0; i < 100 && !readFileSync(log, 'utf8').includes('log-stub'); i++) await new Promise(f => setTimeout(f, 25));
+  const after = await sys();
+  assert.doesNotMatch(after, /CTX-WARN/);
+  assert.match(after, /WORKS-2/, 'cached context was cleared and re-fetched');
+  assert.match(readFileSync(log, 'utf8'), /\["log-stub"\]/);
+});
+
+test('session end: Claude runs stub then sync --bg; opencode writes turn stubs and shutdown runs end stubs then sync --bg', async () => {
+  const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')).hooks;
+  assert.equal(hooksJson.SessionEnd.length, 1);
+  assert.match(hooksJson.SessionEnd[0].hooks[0].command, /log-stub;\s*node .* sync --bg/);
+  process.env.STUB_LOG_STUB = 'slow';
+  try {
+    await withMode('allow', async p => {
+      p.emit(ev('session.execution.succeeded', REC_SID));
+      for (let i = 0; i < 100 && !p.allCalls().some(c => c.a[0] === 'log-stub-done'); i++) await new Promise(f => setTimeout(f, 25));
+      p.emit(fx('event.location.shutdown'));
+      for (let i = 0; i < 100 && !p.allCalls().some(c => c.a[0] === 'sync'); i++) await new Promise(f => setTimeout(f, 25));
+      const all = p.allCalls();
+      const endStubs = all.filter(c => c.a[0] === 'log-stub' && JSON.parse(c.input).hook_event_name === 'opencode SessionEnd');
+      assert.equal(endStubs.length, 1);
+      assert.ok(all.some(c => c.a[0] === 'sync' && c.a[1] === '--bg'));
+    });
+  } finally { delete process.env.STUB_LOG_STUB; }
+});
+
+test('invariant: failed opencode awaited calls return no reply and never deny the host action', async () => {
+  const p = await customPlugin('process.exit(2);\n', async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(sessionID === 'ses_child_a' ? { parentID: 'ses_parent' } : {}) }));
+  const ctxMain = { sessionID: REC_SID, system: [] };
+  await p.hooks.context(ctxMain);
+  assert.deepEqual(ctxMain.system, []);
+  const ctxChild = { sessionID: 'ses_child_a', system: [] };
+  await p.hooks.context(ctxChild);
+  assert.deepEqual(ctxChild.system, []);
+  const pr = { sessionID: REC_SID, messageID: 'm1', prompt: { text: 'keep me' }, metadata: {}, delivery: 'immediate' };
+  await p.hooks.prompt(pr);
+  assert.equal(pr.prompt.text, 'keep me');
+  await p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } });
+  const perm = { sessionID: REC_SID, action: 'shell', resources: ['git checkout x'], effect: 'allow' };
+  await p.perms.evaluate(perm);
+  assert.equal(perm.effect, 'allow');
+  const af = { tool: 'shell', sessionID: REC_SID, input: { command: 'ls' }, status: 'completed', result: { content: [{ type: 'text', text: 'out' }] } };
+  await p.tools['execute.after'](af);
+  assert.deepEqual(af.result.content, [{ type: 'text', text: 'out' }]);
+  p.emit(ev('session.execution.succeeded', REC_SID));
+  await new Promise(f => setTimeout(f, 150));
+  const ctxAfter = { sessionID: REC_SID, system: [] };
+  await p.hooks.context(ctxAfter);
+  assert.deepEqual(ctxAfter.system, []);
+});
+
+test('invariant: opencode child sessions write no session stubs and start no background curate', async () => {
+  const p = await stubEnv(), SENTINEL = 'ses_main_sentinel';
+  await p.system(SENTINEL);
+  p.children.add('ses_child_inv');
+  await p.system('ses_child_inv');
+  p.emit(ev('session.execution.succeeded', 'ses_child_inv'));
+  await p.hooks.compaction({ sessionID: 'ses_child_inv' });
+  await withMarker('1', async () => {
+    await p.system(REC_SID);
+    p.emit(ev('session.execution.succeeded', REC_SID));
+    await p.hooks.compaction({ sessionID: REC_SID });
+  });
+  p.emit(ev('session.execution.succeeded', SENTINEL));
+  const got = await p.stubs(1);
+  await new Promise(f => setTimeout(f, 300));
+  const all = await p.stubs(1);
+  assert.ok(got.some(s => s.includes(`session: ${SENTINEL}`)));
+  assert.equal(all.some(s => s.includes('ses_child_inv') || s.includes(REC_SID)), false);
+  await withMode('allow', async m => {
+    await ctxOnce(m, 'ses_child_a');
+    await withMarker('1', () => ctxOnce(m, REC_SID));
+    await ctxOnce(m, 'ses_main_sent2');
+    const curates = await curatesAfter(m, 1);
+    assert.equal(curates.length, 1);
+  });
+});

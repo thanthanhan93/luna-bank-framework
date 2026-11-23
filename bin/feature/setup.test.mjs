@@ -860,3 +860,271 @@ test('opencode setup cleans dangling framework agent symlinks (e.g. removed lead
   assert.throws(() => lstatSync(danglingLead));
   assert.equal(readlinkSync(foreignLink), foreignTarget);
 });
+
+test('setup: normal run creates bank and CLI links, installs plugins and skills, configures pstack, installs git hooks and runs bank check', () => {
+  const home = tmp(), sd = join(tmp(), 's'), clog = join(tmp(), 'c.log'), glog = join(tmp(), 'g.log');
+  stubClaude(sd, clog);
+  writeFileSync(join(sd, 'graphify'), `#!/bin/sh\necho "$@" >> ${glog}\n`);
+  chmodSync(join(sd, 'graphify'), 0o755);
+  mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.ok(existsSync(join(home, 'bank/.git')));
+  assert.ok(lstatSync(join(home, '.config/luna-bank/framework')).isSymbolicLink());
+  assert.ok(lstatSync(join(home, '.config/luna-bank/bank')).isSymbolicLink());
+  assert.ok(lstatSync(join(home, '.local/bin/bank')).isSymbolicLink());
+  assert.ok(lstatSync(join(home, '.claude/skills/curate')).isSymbolicLink());
+  assert.ok(lstatSync(join(home, '.claude/rules/bank')).isSymbolicLink());
+  assert.ok(lstatSync(join(home, '.config/opencode/plugins/memory-bank.js')).isSymbolicLink());
+  assert.ok(lstatSync(join(home, '.agents/playbooks/orca.md')).isSymbolicLink());
+  assert.ok(existsSync(join(home, '.claude/pstack-models.md')));
+  assert.ok(lstatSync(join(home, '.git-hooks/post-checkout')).isSymbolicLink());
+  assert.ok(lstatSync(join(home, '.git-hooks/post-merge')).isSymbolicLink());
+  const calls = readFileSync(clog, 'utf8');
+  assert.match(calls, /plugin install luna-bank@luna-bank/);
+  assert.match(calls, /plugin install pstack@pstack-claude -s user/);
+  assert.match(r.stdout, /^bank check: /m);
+});
+
+test('graphify step: installed runs graphify install --platform for claude and opencode; --dry reports commands instead', () => {
+  const root = tmp(), stubs = join(root, 'stubs'), glog = join(root, 'g.log'), sd = join(tmp(), 's');
+  mkdirSync(stubs, { recursive: true });
+  stubClaude(sd, join(tmp(), 'c.log'));
+  writeFileSync(join(stubs, 'graphify'), `#!/bin/sh\necho "$@" >> ${glog}\n`);
+  chmodSync(join(stubs, 'graphify'), 0o755);
+  const env = mk(root, {}, `${stubs}:${sd}:${BASE}`);
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would run graphify install --platform claude$/m);
+  assert.match(dry.stdout, /^would run graphify install --platform opencode$/m);
+  assert.doesNotMatch(readFileSync(glog, 'utf8'), /install --platform/);
+  const r = run(env, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const calls = readFileSync(glog, 'utf8').trim().split('\n');
+  assert.ok(calls.includes('install --platform claude') && calls.includes('install --platform opencode'));
+});
+
+test('graphify install: failing platform reports error, counts conflict, exits 1, and still attempts other platforms', () => {
+  const root = tmp(), bad = join(root, 'bad'), glog = join(root, 'g.log'), sd = join(tmp(), 's');
+  mkdirSync(bad, { recursive: true });
+  stubClaude(sd, join(tmp(), 'c.log'));
+  writeFileSync(join(bad, 'graphify'), `#!/bin/sh\necho "$@" >> ${glog}\n[ "$1 $2 $3" = "install --platform claude" ] && exit 1\nexit 0\n`);
+  chmodSync(join(bad, 'graphify'), 0o755);
+  const noG = tmp();
+  for (const n of ['node', 'git']) spawnSync('ln', ['-s', join(bin(n), n), join(noG, n)]);
+  const r = run(mk(root, {}, `${noG}:${bad}:${sd}`), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /bank setup: graphify install --platform claude failed/);
+  assert.match(r.stdout, /^installed graphify install --platform opencode$/m);
+  const calls = readFileSync(glog, 'utf8').trim().split('\n');
+  assert.deepEqual(calls, ['--version', 'install --platform claude', 'install --platform opencode']);
+});
+
+test('setup: conflicting link or configuration entry reports conflict, leaves entry unchanged, and exits 1', () => {
+  const home = tmp(), sd = join(tmp(), 's');
+  stubClaude(sd, join(tmp(), 'c.log'));
+  mkdirSync(join(home, '.local/bin'), { recursive: true });
+  writeFileSync(join(home, '.local/bin/bank'), 'custom-cli');
+  const ocJson = join(home, '.config/opencode/opencode.json');
+  mkdirSync(dirname(ocJson), { recursive: true });
+  writeFileSync(ocJson, '{invalid');
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^conflict ~\/\.local\/bin\/bank/m);
+  assert.match(r.stdout, /^conflict ~\/\.config\/opencode\/opencode\.json/m);
+  assert.equal(readFileSync(join(home, '.local/bin/bank'), 'utf8'), 'custom-cli');
+  assert.equal(readFileSync(ocJson, 'utf8'), '{invalid');
+});
+
+test('setup: pstack source or proposed playbooks preflight failure skips pstack mutations and playbook links, exits 1', () => {
+  const home1 = tmp(), sd1 = join(tmp(), 's1'), cLog1 = join(tmp(), 'c1.log');
+  stubClaude(sd1, cLog1, 'luna-bank');
+  const missingTag = pstackGitFixture('0.9.145');
+  const r1 = run(mk(home1, { GIT_CONFIG_KEY_0: `url.${missingTag}.insteadOf` }, `${sd1}:${BASE}`), 'setup');
+  assert.equal(r1.status, 1, r1.stdout + r1.stderr);
+  assert.match(r1.stdout, /^failed check-playbooks\.mjs$/m);
+  assert.doesNotMatch(readFileSync(cLog1, 'utf8'), /pstack/);
+  assert.equal(existsSync(join(home1, '.agents/playbooks/orca.md')), false);
+
+  const home2 = tmp(), sd2 = join(tmp(), 's2'), cLog2 = join(tmp(), 'c2.log');
+  stubClaude(sd2, cLog2, 'luna-bank');
+  const badPlaybooks = pstackGitFixture('0.9.146', 'console.error("bad"); process.exit(1);\n');
+  const r2 = run(mk(home2, { GIT_CONFIG_KEY_0: `url.${badPlaybooks}.insteadOf` }, `${sd2}:${BASE}`), 'setup');
+  assert.equal(r2.status, 1, r2.stdout + r2.stderr);
+  assert.match(r2.stdout, /^failed check-playbooks\.mjs$/m);
+  assert.doesNotMatch(readFileSync(cLog2, 'utf8'), /pstack/);
+  assert.equal(existsSync(join(home2, '.agents/playbooks/orca.md')), false);
+});
+
+test('setup: failing final bank check reports findings and exits 1', () => {
+  const home = tmp(), sd = join(tmp(), 's');
+  stubClaude(sd, join(tmp(), 'c.log'));
+  mkdirSync(join(home, 'bank/knowledge/global'), { recursive: true });
+  writeFileSync(join(home, 'bank/knowledge/global/broken.md'), 'no frontmatter\n');
+  const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /knowledge\/global\/broken\.md: missing frontmatter/);
+});
+
+const gitRepoWithHook = (hookName) => {
+  const root = tmp(), main = join(root, 'main'), stubs = join(root, 'stubs'), log = join(root, 'g.log');
+  mkdirSync(stubs, { recursive: true });
+  const g = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
+  g(root, 'init', '-q', '-b', 'main', main);
+  g(main, 'commit', '-q', '--allow-empty', '-m', 'init');
+  mkdirSync(join(main, '.git/hooks'), { recursive: true });
+  symlinkSync(join(dirname(SCRIPT), '..', 'hooks/git', hookName), join(main, '.git/hooks', hookName));
+  return { root, main, stubs, log, g };
+};
+
+test('post-checkout hook: matching main graph stamp copies main graph and stamps the copy without invoking graphify', () => {
+  const { root, main, stubs, log, g } = gitRepoWithHook('post-checkout');
+  const head = g(main, 'rev-parse', 'HEAD').stdout.trim();
+  mkdirSync(join(main, 'graphify-out'), { recursive: true });
+  writeFileSync(join(main, 'graphify-out/graph.json'), '{"nodes":[1]}\n');
+  writeFileSync(join(main, 'graphify-out/.graphify_root'), '/old/root');
+  writeFileSync(join(main, 'graphify-out/meta.json'), JSON.stringify({ head_sha: head, graph_sha256: 'abc', ok: true }));
+  writeFileSync(join(stubs, 'graphify'), `#!/bin/sh\necho "$@" >> ${log}\nexit 1\n`);
+  chmodSync(join(stubs, 'graphify'), 0o755);
+  const wt = join(root, 'wt');
+  const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'w-copy'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}` } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(existsSync(log), false, 'graphify must not run when main stamp matches HEAD');
+  assert.equal(existsSync(join(wt, 'graphify-out/.graphify_root')), false);
+  assert.equal(readFileSync(join(wt, 'graphify-out/graph.json'), 'utf8'), '{"nodes":[1]}\n');
+  const meta = JSON.parse(readFileSync(join(wt, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(meta.ok, true);
+  assert.equal(meta.head_sha, head);
+  assert.match(meta.graph_sha256, /^[0-9a-f]{64}$/);
+});
+
+test('post-checkout hook: stale main graph stamp with update available copies main graph, runs update, and stamps', () => {
+  const { root, main, stubs, log } = gitRepoWithHook('post-checkout');
+  mkdirSync(join(main, 'graphify-out'), { recursive: true });
+  writeFileSync(join(main, 'graphify-out/graph.json'), '{"nodes":["main"]}\n');
+  writeFileSync(join(main, 'graphify-out/meta.json'), JSON.stringify({ head_sha: '0000000', ok: true }));
+  writeFileSync(join(stubs, 'graphify'), [
+    '#!/bin/sh',
+    'if [ "$1" = "--help" ]; then echo "  update  incremental"; exit 0; fi',
+    `echo "$@" >> ${log}`,
+    'grep -q main graphify-out/graph.json && echo "copied-first" >> ' + log,
+    'printf \'{"nodes":["updated"]}\\n\' > graphify-out/graph.json',
+  ].join('\n') + '\n');
+  chmodSync(join(stubs, 'graphify'), 0o755);
+  const wt = join(root, 'wt');
+  const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'w-upd'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}` } });
+  assert.equal(r.status, 0, r.stderr);
+  const lines = readFileSync(log, 'utf8').trim().split('\n');
+  assert.deepEqual(lines, ['update .', 'copied-first']);
+  const meta = JSON.parse(readFileSync(join(wt, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(meta.ok, true);
+  assert.match(meta.graph_sha256, /^[0-9a-f]{64}$/);
+});
+
+test('post-checkout hook: stale main graph stamp without update copies main graph, runs extract, and stamps', () => {
+  const { root, main, stubs, log } = gitRepoWithHook('post-checkout');
+  mkdirSync(join(main, 'graphify-out'), { recursive: true });
+  writeFileSync(join(main, 'graphify-out/graph.json'), '{"nodes":["main"]}\n');
+  writeFileSync(join(main, 'graphify-out/meta.json'), JSON.stringify({ head_sha: '0000000', ok: true }));
+  writeFileSync(join(stubs, 'graphify'), [
+    '#!/bin/sh',
+    'if [ "$1" = "--help" ]; then echo "  extract  full"; exit 0; fi',
+    `echo "$@" >> ${log}`,
+    'grep -q main graphify-out/graph.json && echo "copied-first" >> ' + log,
+    'printf \'{"nodes":["extracted"]}\\n\' > graphify-out/graph.json',
+  ].join('\n') + '\n');
+  chmodSync(join(stubs, 'graphify'), 0o755);
+  const wt = join(root, 'wt');
+  const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'w-ext'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}` } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), ['extract . --code-only --no-viz', 'copied-first']);
+  assert.equal(JSON.parse(readFileSync(join(wt, 'graphify-out/meta.json'), 'utf8')).ok, true);
+});
+
+test('post-checkout hook: main graph unavailable extracts a graph and stamps it', () => {
+  const { root, main, stubs, log } = gitRepoWithHook('post-checkout');
+  writeFileSync(join(stubs, 'graphify'), `#!/bin/sh\necho "$@" >> ${log}\nmkdir -p graphify-out\nprintf '{"nodes":[]}\\n' > graphify-out/graph.json\n`);
+  chmodSync(join(stubs, 'graphify'), 0o755);
+  const wt = join(root, 'wt');
+  const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'w-fresh'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}` } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(log, 'utf8').trim(), 'extract . --code-only --no-viz');
+  const meta = JSON.parse(readFileSync(join(wt, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(meta.ok, true);
+  assert.match(meta.graph_sha256, /^[0-9a-f]{64}$/);
+});
+
+test('post-merge hook: extracts graph, attempts clustering, and stamps extraction result', () => {
+  const { main, stubs, log, g } = gitRepoWithHook('post-merge');
+  g(main, 'checkout', '-q', '-b', 'side');
+  writeFileSync(join(main, 'f.txt'), 'hi\n');
+  g(main, 'add', 'f.txt');
+  g(main, 'commit', '-q', '-m', 'side');
+  g(main, 'checkout', '-q', 'main');
+  writeFileSync(join(stubs, 'graphify'), [
+    '#!/bin/sh',
+    `echo "$@" >> ${log}`,
+    'if [ "$1" = "extract" ]; then mkdir -p graphify-out; printf \'{"nodes":[2]}\\n\' > graphify-out/graph.json; exit 0; fi',
+    'exit 1',
+  ].join('\n') + '\n');
+  chmodSync(join(stubs, 'graphify'), 0o755);
+  const r = spawnSync('git', ['merge', '--no-ff', '-q', 'side', '-m', 'merge'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}` } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), ['extract . --code-only --no-viz', 'cluster-only . --no-label']);
+  const meta = JSON.parse(readFileSync(join(main, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(meta.ok, true);
+  assert.match(meta.graph_sha256, /^[0-9a-f]{64}$/);
+});
+
+test('git graph hooks: copy, graphify, or hashing failure writes failed stamp when possible and does not block git', () => {
+  const { root, main, stubs } = gitRepoWithHook('post-checkout');
+  // graphify fails -> exit 0, failed stamp
+  writeFileSync(join(stubs, 'graphify'), '#!/bin/sh\nexit 2\n');
+  chmodSync(join(stubs, 'graphify'), 0o755);
+  const wt1 = join(root, 'wt1');
+  const r1 = spawnSync('git', ['worktree', 'add', '-q', wt1, '-b', 'w-gfail'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}` } });
+  assert.equal(r1.status, 0, r1.stderr);
+  const m1 = JSON.parse(readFileSync(join(wt1, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(m1.ok, false);
+  assert.match(m1.error, /extract failed \(exit 2\)/);
+
+  // copy fails (unreadable main graphify-out) -> exit 0, failed stamp
+  if (process.getuid?.() !== 0) {
+    mkdirSync(join(main, 'graphify-out'), { recursive: true });
+    chmodSync(join(main, 'graphify-out'), 0o000);
+    try {
+      const wt2 = join(root, 'wt2');
+      const r2 = spawnSync('git', ['worktree', 'add', '-q', wt2, '-b', 'w-cfail'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}` } });
+      assert.equal(r2.status, 0, r2.stderr);
+      const m2 = JSON.parse(readFileSync(join(wt2, 'graphify-out/meta.json'), 'utf8'));
+      assert.equal(m2.ok, false);
+      assert.equal(m2.error, 'copy failed');
+    } finally { chmodSync(join(main, 'graphify-out'), 0o755); }
+  }
+
+  // hashing fails (extract writes graph.json, no sha256sum/shasum/node on PATH) -> exit 0, failed stamp
+  writeFileSync(join(stubs, 'graphify'), '#!/bin/sh\nmkdir -p graphify-out\nprintf "{}" > graphify-out/graph.json\n');
+  chmodSync(join(stubs, 'graphify'), 0o755);
+  const wt3 = join(root, 'wt3'), minBin = tmp();
+  for (const n of ['git', 'mkdir', 'rm', 'cp', 'date', 'cat', 'mv', 'tr']) {
+    const d = bin(n);
+    if (d) spawnSync('ln', ['-s', join(d, n), join(minBin, n)]);
+  }
+  const r3 = spawnSync('git', ['worktree', 'add', '-q', wt3, '-b', 'w-hfail'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${minBin}` } });
+  assert.equal(r3.status, 0, r3.stderr);
+  const m3 = JSON.parse(readFileSync(join(wt3, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(m3.ok, false);
+  assert.equal(m3.error, 'sha256 failed');
+});
+
+test('git graph hooks: graphify timeout writes failed timeout stamp and does not block git', () => {
+  const { root, main, stubs } = gitRepoWithHook('post-checkout');
+  writeFileSync(join(stubs, 'graphify'), '#!/bin/sh\nsleep 5\n');
+  chmodSync(join(stubs, 'graphify'), 0o755);
+  const wt = join(root, 'wt-to');
+  const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'w-to'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}`, GRAPHIFY_HOOK_TIMEOUT: '1' } });
+  assert.equal(r.status, 0, r.stderr);
+  const meta = JSON.parse(readFileSync(join(wt, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(meta.ok, false);
+  assert.equal(meta.error, 'extract timeout');
+});

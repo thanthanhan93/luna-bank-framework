@@ -1072,3 +1072,29 @@ test('check: subject note with per-fact source passes, lints missing paths on li
   assert.doesNotMatch(r.stdout, /src\/gone\.ts/);
   assert.match(r.stdout, /warn: knowledge\/p\/subj\.md: \d+ chars, warn at 120/);
 });
+
+test('check: CONTEXT_WARN counts glossary, protocol, global rules and skills, plus enabled project parts, warning only', () => {
+  const bank = tmp(), repo = mkrepo('cw'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, 'rules/global/g.md', FM + 'g'.repeat(16000) + '\n');
+  for (let i = 0; i < 20; i++) put(bank, `skills/global/gs${i}/SKILL.md`, `---\nname: gs${i}\ndescription: "${'d'.repeat(240)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
+  put(bank, 'rules/cw/p.md', FM + 'p'.repeat(4000) + '\n');
+  for (let i = 0; i < 10; i++) put(bank, `skills/cw/ps${i}/SKILL.md`, `---\nname: ps${i}\ndescription: "${'s'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
+  for (let i = 0; i < 10; i++) put(bank, `knowledge/cw/n${i}.md`, note('k'.repeat(70) + i));
+  put(bank, 'work/cw/backlog/item.md', `# item\nIntent: ${'w'.repeat(4000)}\n`);
+  put(bank, 'work/cw/backlog/item.claim', `${br}\n`);
+  const d = checkDataIn(bank, repo), p = d.sizes.find(s => s.scope === 'cw');
+  assert.ok(d.shared.glossary > 0 && d.shared.protocol > 0 && d.shared.globalRules >= 16000 && d.shared.globalSkills >= 4800);
+  assert.ok(p.parts.rules > 4000 && p.parts.skills > 2000 && p.parts.index > 0 && p.parts.works > 4000);
+  assert.equal(p.session, d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + p.parts.rules + p.parts.skills + p.parts.index + p.parts.works);
+  assert.ok(p.session > 45000);
+  const r = checkIn(bank, repo);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^warn: context session \(cw\): session-start load \d+ chars, warn at 45000$/m);
+  // no load-time enforcement: context commands still deliver full content
+  assert.match(run(bank, repo, 'context', 'rules').stdout, /p{4000}/);
+  // switching off a project part drops it from the counted total
+  put(bank, '.cache/context-off', 'rules\n');
+  const dOff = checkDataIn(bank, repo), pOff = dOff.sizes.find(s => s.scope === 'cw');
+  assert.equal(pOff.parts.rules, 0);
+  assert.equal(p.session - pOff.session, p.rules);
+});
