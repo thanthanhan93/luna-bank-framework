@@ -4,9 +4,9 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp, g, BASE } from '../../bin/testkit.mjs';
+import { tmp, g, BASE } from '../bin/testkit.mjs';
 
-const ROOT = resolve(import.meta.dirname, '../..');
+const ROOT = resolve(import.meta.dirname, '..');
 const POST_CHECKOUT = join(ROOT, 'hooks/git/post-checkout');
 const POST_MERGE = join(ROOT, 'hooks/git/post-merge');
 const ZEROS = '0'.repeat(40);
@@ -101,6 +101,7 @@ test('post-checkout: new worktree copies full main graphify-out without re-extra
   mkdirSync(join(main, 'graphify-out/cache'), { recursive: true });
   writeFileSync(join(main, 'graphify-out/graph.json'), graphBody);
   writeFileSync(join(main, 'graphify-out/cache/parse.bin'), 'CACHED_PARSE');
+  writeFileSync(join(main, 'graphify-out/.graphify_root'), `${main}\n`);
   const mainMetaRaw = JSON.stringify({
     ok: true,
     head_sha: head,
@@ -121,6 +122,7 @@ test('post-checkout: new worktree copies full main graphify-out without re-extra
   assert.equal(r.status, 0, r.stderr);
   assert.equal(existsSync(log), false, 'graphify CLI must not run when main graphify-out is fresh');
   assert.equal(readFileSync(join(wt, 'graphify-out/cache/parse.bin'), 'utf8'), 'CACHED_PARSE');
+  assert.equal(existsSync(join(wt, 'graphify-out/.graphify_root')), false);
   assert.equal(readFileSync(join(main, 'graphify-out/meta.json'), 'utf8'), mainMetaRaw);
 
   const wtMeta = JSON.parse(readFileSync(join(wt, 'graphify-out/meta.json'), 'utf8'));
@@ -146,6 +148,9 @@ if [ "$1" = "--help" ]; then
   echo "  extract <path>          headless full extraction"
   exit 0
 fi
+if [ -e graphify-out/.graphify_root ]; then
+  echo "LEAKED_GRAPHIFY_ROOT" >> "${log}"
+fi
 echo "$@" >> "${log}"
 printf '%s\n' '${updatedGraph.trim()}' > graphify-out/graph.json
 `);
@@ -153,6 +158,7 @@ printf '%s\n' '${updatedGraph.trim()}' > graphify-out/graph.json
   mkdirSync(join(main, 'graphify-out/cache'), { recursive: true });
   writeFileSync(join(main, 'graphify-out/graph.json'), '{"nodes":[]}\n');
   writeFileSync(join(main, 'graphify-out/cache/parse.bin'), 'CACHED_PARSE');
+  writeFileSync(join(main, 'graphify-out/.graphify_root'), `${main}\n`);
   const mainMetaRaw = JSON.stringify({ ok: false, error: 'stale', head_sha: firstHead, checked_at: '2026-11-23T00:00:00Z' });
   writeFileSync(join(main, 'graphify-out/meta.json'), mainMetaRaw);
 
@@ -167,6 +173,7 @@ printf '%s\n' '${updatedGraph.trim()}' > graphify-out/graph.json
   });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(join(wt, 'graphify-out/cache/parse.bin'), 'utf8'), 'CACHED_PARSE');
+  assert.equal(existsSync(join(wt, 'graphify-out/.graphify_root')), false);
   assert.equal(readFileSync(log, 'utf8').trim(), 'update .');
   assert.equal(readFileSync(join(main, 'graphify-out/meta.json'), 'utf8'), mainMetaRaw);
 
@@ -246,4 +253,88 @@ printf '%s\n' '${graphBody.trim()}' > graphify-out/graph.json
   assert.equal(metaFail.ok, false);
   assert.equal(metaFail.head_sha, headFail);
   assert.ok(metaFail.error);
+});
+
+test('post-checkout and post-merge: exit 0 without creating graphify-out outside a git repo', () => {
+  const root = tmp('hook-nogit-');
+  const nonGit = join(root, 'plain');
+  mkdirSync(nonGit, { recursive: true });
+  const log = join(root, 'calls.log');
+  const stubDir = makeStub(root, `echo "$@" >> "${log}"\nmkdir -p graphify-out\necho '{}' > graphify-out/graph.json`);
+
+  const rPc = spawnSync('sh', [POST_CHECKOUT, ZEROS, 'a'.repeat(40), '1'], {
+    cwd: nonGit,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+  });
+  assert.equal(rPc.status, 0, rPc.stderr);
+  assert.equal(existsSync(join(nonGit, 'graphify-out')), false);
+  assert.equal(existsSync(log), false);
+
+  const rPm = spawnSync('sh', [POST_MERGE, '0'], {
+    cwd: nonGit,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+  });
+  assert.equal(rPm.status, 0, rPm.stderr);
+  assert.equal(existsSync(join(nonGit, 'graphify-out')), false);
+  assert.equal(existsSync(log), false);
+});
+
+test('post-checkout: skips copy branch and runs plain extract when git-common-dir is not .git or is empty', () => {
+  const root = tmp('hook-bad-commondir-');
+  const repo = join(root, 'repo');
+  const sepGit = join(root, 'custom-gitdir');
+  mkdirSync(repo, { recursive: true });
+  g(repo, 'init', '-q', '-b', 'main', `--separate-git-dir=${sepGit}`);
+  writeFileSync(join(repo, 'app.js'), 'export const x = 1;\n');
+  g(repo, 'add', 'app.js');
+  g(repo, 'commit', '-q', '-m', 'init');
+  const head = g(repo, 'rev-parse', 'HEAD').trim();
+
+  // Parent directory has a stale/unrelated graphify-out with matching meta.json:
+  // without the basename == .git guard, _common_abs/.. resolves to root and copies it.
+  mkdirSync(join(root, 'graphify-out'), { recursive: true });
+  writeFileSync(join(root, 'graphify-out/sentinel'), 'PARENT');
+  writeFileSync(join(root, 'graphify-out/graph.json'), '{}');
+  writeFileSync(join(root, 'graphify-out/meta.json'), JSON.stringify({ ok: true, head_sha: head }));
+
+  const log = join(root, 'calls.log');
+  const stubDir = makeStub(root, `
+echo "$@" >> "${log}"
+mkdir -p graphify-out
+printf '%s\n' '{"nodes":[]}' > graphify-out/graph.json
+`);
+
+  const rSep = spawnSync('sh', [POST_CHECKOUT, ZEROS, head, '1'], {
+    cwd: repo,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubDir}:${BASE}` },
+  });
+  assert.equal(rSep.status, 0, rSep.stderr);
+  assert.equal(existsSync(join(repo, 'graphify-out/sentinel')), false);
+  assert.match(readFileSync(log, 'utf8'), /extract \. --code-only --no-viz/);
+
+  // Also verify empty --git-common-dir output skips copy branch instead of cd "" -> pwd -P.
+  const repo2 = initGitRepo(root, 'repo2');
+  const head2 = g(repo2, 'rev-parse', 'HEAD').trim();
+  writeFileSync(join(root, 'graphify-out/meta.json'), JSON.stringify({ ok: true, head_sha: head2 }));
+  const log2 = join(root, 'calls2.log');
+  const stubDir2 = makeStub(join(root, 's2'), `
+echo "$@" >> "${log2}"
+mkdir -p graphify-out
+printf '%s\n' '{"nodes":[]}' > graphify-out/graph.json
+`);
+  const realGit = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8' }).stdout.trim();
+  writeFileSync(join(stubDir2, 'git'), `#!/bin/sh\nif [ "$1" = "rev-parse" ] && [ "$2" = "--git-common-dir" ]; then exit 0; fi\nexec "${realGit}" "$@"\n`);
+  chmodSync(join(stubDir2, 'git'), 0o755);
+
+  const rEmpty = spawnSync('sh', [POST_CHECKOUT, ZEROS, head2, '1'], {
+    cwd: repo2,
+    encoding: 'utf8',
+    env: { ...process.env, PATH: `${stubDir2}:${BASE}` },
+  });
+  assert.equal(rEmpty.status, 0, rEmpty.stderr);
+  assert.equal(existsSync(join(repo2, 'graphify-out/sentinel')), false);
+  assert.match(readFileSync(log2, 'utf8'), /extract \. --code-only --no-viz/);
 });

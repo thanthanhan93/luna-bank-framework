@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Check graphify-out/meta.json freshness against current git HEAD. Zero deps.
+// Check graphify-out/meta.json freshness against current git HEAD, or write --stamp. Zero deps.
 import { execFileSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -9,23 +10,52 @@ function git(cwd, args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 }
 
-export function isGraphFresh(cwd = process.cwd()) {
-  let top;
-  let head;
+function gitRepoState(cwd) {
   try {
-    top = git(cwd, ['rev-parse', '--show-toplevel']);
-    head = git(cwd, ['rev-parse', 'HEAD']);
+    const top = git(cwd, ['rev-parse', '--show-toplevel']);
+    const head = git(cwd, ['rev-parse', 'HEAD']);
+    return top && head ? { top, head } : null;
   } catch {
-    return false;
+    return null;
   }
-  if (!top || !head) return false;
+}
+
+export function isGraphFresh(cwd = process.cwd()) {
+  const repo = gitRepoState(cwd);
+  if (!repo) return false;
   let meta;
   try {
-    meta = JSON.parse(readFileSync(join(top, 'graphify-out', 'meta.json'), 'utf8'));
+    meta = JSON.parse(readFileSync(join(repo.top, 'graphify-out', 'meta.json'), 'utf8'));
   } catch {
     return false;
   }
-  return Boolean(meta && meta.ok === true && meta.head_sha === head);
+  return Boolean(meta && meta.ok === true && meta.head_sha === repo.head);
+}
+
+/** Recompute head_sha and graph.json sha256 and write graphify-out/meta.json. */
+export function stampGraph(cwd = process.cwd()) {
+  const repo = gitRepoState(cwd);
+  if (!repo) return false;
+  const outDir = join(repo.top, 'graphify-out');
+  const graphPath = join(outDir, 'graph.json');
+  if (!existsSync(graphPath)) return false;
+  let graphSha;
+  try {
+    graphSha = createHash('sha256').update(readFileSync(graphPath)).digest('hex');
+  } catch {
+    return false;
+  }
+  const stamp = {
+    head_sha: repo.head,
+    graph_sha256: graphSha,
+    checked_at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+    ok: true,
+  };
+  const metaPath = join(outDir, 'meta.json');
+  const tmpPath = `${metaPath}.tmp`;
+  writeFileSync(tmpPath, `${JSON.stringify(stamp)}\n`);
+  renameSync(tmpPath, metaPath);
+  return true;
 }
 
 const isEntry = () => {
@@ -38,7 +68,7 @@ const isEntry = () => {
 };
 
 if (isEntry()) {
-  const ok = isGraphFresh(process.cwd());
+  const ok = process.argv.includes('--stamp') ? stampGraph(process.cwd()) : isGraphFresh(process.cwd());
   process.stdout.write(ok ? 'OK\n' : 'STALE\n');
   process.exit(ok ? 0 : 1);
 }

@@ -3,8 +3,10 @@
 # New worktree (old ref = all zeros): copy main checkout's graphify-out when present, update if stale, and stamp meta.json.
 # Fail-open: any missing tool, failed copy/extract, or failed stamp write never blocks the checkout.
 [ "$1" = "0000000000000000000000000000000000000000" ] || exit 0
-_top=$(CDPATH= cd "$(git rev-parse --show-toplevel 2>/dev/null)" 2>/dev/null && pwd -P) || exit 0
-cd "$_top" || exit 0
+_raw_top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+[ -n "$_raw_top" ] || exit 0
+_top=$(CDPATH= cd "$_raw_top" 2>/dev/null && pwd -P) || exit 0
+[ -n "$_top" ] && cd "$_top" || exit 0
 
 _head_sha=$(git rev-parse HEAD 2>/dev/null || printf '%s' "$2")
 _checked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf '')
@@ -90,14 +92,20 @@ _main_meta_matches() {
   return 1
 }
 
-_common_dir=$(git rev-parse --git-common-dir 2>/dev/null)
-_common_abs=$(CDPATH= cd "$_common_dir" 2>/dev/null && pwd -P)
-_main_top=$(CDPATH= cd "$_common_abs/.." 2>/dev/null && pwd -P)
+_main_top=""
+_common_dir=$(git rev-parse --git-common-dir 2>/dev/null) || _common_dir=""
+if [ -n "$_common_dir" ] && [ -d "$_common_dir" ]; then
+  _common_abs=$(CDPATH= cd "$_common_dir" 2>/dev/null && pwd -P) || _common_abs=""
+  if [ -n "$_common_abs" ] && [ "${_common_abs##*/}" = ".git" ]; then
+    _main_top=$(CDPATH= cd "$_common_abs/.." 2>/dev/null && pwd -P) || _main_top=""
+  fi
+fi
 
 if [ -n "$_main_top" ] && [ "$_main_top" != "$_top" ] && [ -d "$_main_top/graphify-out" ]; then
   if _main_meta_matches "$_main_top/graphify-out/meta.json" "$_head_sha"; then
     rm -rf graphify-out 2>/dev/null
     if cp -R "$_main_top/graphify-out" graphify-out >/dev/null 2>&1; then
+      rm -f graphify-out/.graphify_root 2>/dev/null || true
       _stamp_after_graph 0 copy
     else
       _write_stamp false "copy failed"
@@ -109,6 +117,7 @@ if [ -n "$_main_top" ] && [ "$_main_top" != "$_top" ] && [ -d "$_main_top/graphi
     _write_stamp false "copy failed"
     exit 0
   fi
+  rm -f graphify-out/.graphify_root 2>/dev/null || true
   if ! command -v graphify >/dev/null 2>&1; then
     _write_stamp false "graphify not found"
     exit 0
