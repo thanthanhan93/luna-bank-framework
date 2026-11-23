@@ -275,7 +275,9 @@ Not checked: other projects' files when run inside a repo.
 |---|---|---|---|---|
 | browser | normal | lists bank files with item state, search, check card, context switch, guards, kanban | - | test: bin/feature/serve.test.mjs "serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations" |
 | request | `Host` not the loopback port, or a mutation without `x-bank: 1` | 403 | none | test: bin/feature/serve.test.mjs "serve: POST /api/commit without x-bank header returns 403" |
-| delete | normal | file moved to the trash; restore moves it back; nothing purges the trash | - | test: bin/feature/serve.test.mjs "serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations" |
+| delete | normal | file moved to the trash; restore moves it back | - | test: bin/feature/serve.test.mjs "serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations" |
+| trash entry | older than `trash.max_age_days` | purged automatically when the UI loads state | entries under the limit stay | test: bin/feature/serve.test.mjs "serve: auto-purges expired trash entries on /api/state and honours BANK_TRASH_MAX_AGE_DAYS" |
+| purge now | kind valid and `x-bank: 1` sent | trash entries of that kind purged | missing header 403, bad or missing kind 400 | test: bin/feature/serve.test.mjs "serve: POST /api/purge purges by kind, validates kind and x-bank header" |
 | delete | a log or stub in `work/<p>/log/` (not archive) | 403 | file unchanged | test: bin/feature/serve.test.mjs "serve: delete refuses a log or stub in work/<p>/log/, allows other files and the archive" |
 | delete, read | traversal, symlink, not a bank file | 404 | file unchanged | test: bin/feature/serve.test.mjs "serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations" |
 | restore | bad id or path / not in trash / target exists / symlinked dir | 400 / 404 / 409 / 400 | trash copy stays | none |
