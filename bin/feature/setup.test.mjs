@@ -204,6 +204,11 @@ test('graphify step: installs per-CLI skills, fail-open without the CLI', () => 
   const noG = tmp(); for (const n of ['node', 'git']) spawnSync('ln', ['-s', join(bin(n), n), join(noG, n)]);
   const r2 = run(mk(root, {}, `${noG}:${sd}`), 'setup'); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.match(r2.stdout, /uv tool install graphifyy/);
+  // parity with pluginStep: a failing graphify install surfaces as a conflict, exit 1
+  const bad = join(root, 'bad'); mkdirSync(bad, { recursive: true });
+  writeFileSync(join(bad, 'graphify'), '#!/bin/sh\n[ "$1 $2" = "install --platform" ] && exit 1\nexit 0\n'); chmodSync(join(bad, 'graphify'), 0o755);
+  const r3 = run(mk(root, {}, `${noG}:${bad}:${sd}`), 'setup'); assert.equal(r3.status, 1, r3.stdout + r3.stderr);
+  assert.match(r3.stdout, /bank setup: graphify install --platform claude failed/);
 });
 
 const ROOT_DIR = join(dirname(SCRIPT), '..');
