@@ -1,6 +1,6 @@
 # 0042: Orchestrate: one item per run, tiered planning, auto as a mode
 
-- **Status:** accepted.
+- **Status:** accepted; superseded by pstack `poteto-mode`, `pstack/bank.md`, `pstack/orca.md`, `pstack/models.md` and `docs/adr/0045-orchestrator-picks-per-unit-effort.md` (the orchestrate skill family was archived in commit 9fc571ed; behaviour: `docs/spec/orchestrate/README.md`).
   Merged proposals: `docs/proposals/2026-10-24-orchestrate-briefs.md`, `docs/proposals/2026-10-25-orchestrate-one-item.md`, `docs/proposals/2026-11-01-orchestrate-audit-fixes-options.md`, `docs/proposals/2026-11-06-orca-dispatch.md`, `docs/proposals/2026-11-07-level-1-plan-definition.md`, `docs/proposals/2026-11-05-subagent-management.md`, `docs/proposals/2026-11-06-judgment-based-agent-roles.md`, `docs/proposals/2026-11-10-agent-isolation-hook.md`, `docs/proposals/2026-11-07-group-framework-skills.md`, `docs/proposals/2026-11-08-pstack-gap-import.md` (merged = accepted, ADR 0039 "Proposal status").
   Settled by the owner on 2026-11-14 (`docs/spec/orchestrate/README.md:103,317`): `docs/proposals/2026-11-09-task-tiers-in-orchestrate.md`, `docs/proposals/2026-11-08-auto-mode-override-block.md`.
   Bank decision record: `$MEMORY_BANK/docs/reports/2026-11-12-merge-orchestrate-auto-report.md` (auto as an arg).

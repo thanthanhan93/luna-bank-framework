@@ -71,9 +71,9 @@ How parts are checked is not a part: audits in `docs/spec/audit/README.md`; eval
 ## orchestrate
 
 - **Goal:** `docs/goals.md` "orchestrate".
-- **Spec:** `docs/spec/orchestrate/README.md`; points where a proposal is unsettled are marked open.
-- **ADRs:** `docs/adr/0042-orchestrate-one-item-loop.md` (sources: the orchestrate proposals it names).
-- **Map:** `docs/map.md` "agent-skills", `docs/overview/11-backlog-orchestrate.html`.
+- **Spec:** `docs/spec/orchestrate/README.md`; behaviour owners are pstack `poteto-mode`, `pstack/bank.md`, `pstack/orca.md`, `pstack/models.md`, `protocol/backlog.md` and `agents/`.
+- **ADRs:** `docs/adr/0045-orchestrator-picks-per-unit-effort.md`; `docs/adr/0042-orchestrate-one-item-loop.md` is superseded (the orchestrate skill family is archived).
+- **Map:** `docs/map.md` "Annotated directory tree" (`pstack/`, `agents/`), `docs/overview/11-backlog-orchestrate.html`.
 - **Measure:** defined per success line in `docs/spec/audit/README.md` "Piece 2"; not yet computed.
 - **Baseline:** partial, one day: about $374 in the top sessions, about 25-35% avoidable waste (bank `work/luna-bank-framework/backlog/session-cost-discipline.md` Notes).
 - **Bar:** missing.

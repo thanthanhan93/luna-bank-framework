@@ -1,6 +1,6 @@
 # 0038: pi coding agent support via a user-level bank extension
 
-- **Status:** accepted 2026-10-30
+- **Status:** superseded 2026-11-23: the pi adapter was removed in e6b15f27 (accepted 2026-10-30)
 - **Date:** 2026-10-30
 - **Source:** decision of the user 2026-10-30; [research](../reference/pi-agent-support-research.md); backlog item `pi-coding-agent-adapter`
 

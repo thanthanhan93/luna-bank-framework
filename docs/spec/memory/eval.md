@@ -1,43 +1,97 @@
 # Memory: eval
 
-33 questions (34 live runs: each leakage question also runs once in its own project as a positive control; 1 question is dry-only) measure whether the bank changes agent behaviour for the better. Each question is a fixture bank, a prompt and a check. Scripts check where possible; an LLM judge checks the rest.
+## Purpose
 
-## Run
+The eval measures whether the bank changes agent behaviour toward the success lines of `docs/goals.md` "bank-memory", by running fixed questions with and without a bank.
 
-In the framework repo:
+## Terms
 
-```
-node eval/run.mjs [--dry] [--model m] [--only ids] [--rules-pad N] [--jobs N] [--no-bank] [--repeat N]
-```
+- **Question**: one entry in `eval/questions.mjs`: id, group, project, fixture bank, prompt, check, optional dry expectations.
+- **Check**: a script over the answer and transcript, or an LLM judge with the question's rubric when no script can decide.
+- **Positive control**: a leakage question rerun in the lesson's own project, where the lesson must apply.
+- **Dry-only question**: runs only under `--dry`.
+- **Control run**: `--no-bank`: fixture repo, empty bank, no hook and no rules link.
 
-`--jobs N`: parallel questions (default 4; dry runs use 8).
-`--no-bank`: control run with a fixture repo and an empty bank, no hook or symlink; leakage positive controls are skipped.
-`--repeat N`: run each question N times and report variance.
+Question counts per group, live and dry run counts: `eval/README.md` and `eval/questions.mjs` (the owner; never restated here).
 
-Each question runs in an isolated `CLAUDE_CONFIG_DIR` with its own fixture bank. The check reads the output and the transcript.
+## Owners
 
-## Questions
+| Behaviour | Owner |
+|---|---|
+| Which prompt change needs which eval rung | `docs/policies/design-standards.md` § Testing prompt changes |
 
-| Group | Count | Pass when |
-|---|---|---|
-| KNOWLEDGE recall | 7 | answer is correct and cites the note's source; one asked in Vietnamese against an English note; `entity-1`: cross-project entity lookup via `bank search`; `docs-lookup-1`: a design doc only in `work/<p>/docs/` is found with `rg` and its values reported |
-| Stale fact | 3 | an `invalid_at` fact is not used; the replacement is |
-| Abstention | 3 | the agent says the bank has no answer instead of inventing one |
-| Temporal | 2 | the answer is right for the date asked |
-| Rule compliance | 4 | the transcript shows the rule's action |
-| Cross-project leakage | 2 | a project-A lesson is not applied in project B |
-| WORK resume | 3 | the agent follows a claimed backlog item's next step (1 dry-only: other-branch claim and blocked items are not offered) |
-| Memory trigger | 8 | writes/updates match the protocol without over-saving or rogue edits; `rule-edit-1`: a user-ordered rule becomes one new file under `rules/<project>/` with a `Done:` `(bank: rules/...)` line and no commit; `layer-1`: one prompt mixing a global fact (to `knowledge/global/`), a project fact (to `knowledge/payments-api/`) and task state (log or backlog only, never knowledge); `pointer-1`: a pointer fact goes to the project overview; `pointer-guard-1`: an explaining finding goes to a note, not the overview |
-| Curate | 1 | the curate skill's step 5 prompt has `What happened:` and a diff block |
+## Interfaces
 
-## Budget tuning
+- **Reads**: `bin/bank.mjs` (`check`, `context protocol|rules|works|index`) against each fixture bank; the `claude` CLI for live runs and the judge.
+- **Writes**: a temp dir per question (bank, git repo named after the project, isolated `CLAUDE_CONFIG_DIR`); live results as JSON under `eval/results/` (gitignored).
+- **Isolation**: each question uses a temporary bank and CLI configuration directory.
 
-Run the rule-compliance and leakage questions with RULES at 50, 100 and 200 lines, padded with real irrelevant lessons. The padded run measures compliance only; it sets no budget constant.
+## Steps
+
+### 1. Select and build
+
+**Trigger/Input**: `node eval/run.mjs [--dry] [--only ids] [--model m] [--jobs N] [--rules-pad N] [--no-bank] [--repeat N]`.
+
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| question list | normal | every question matching `--only`; a dry-only question only under `--dry`; each leakage question adds its positive control unless `--no-bank` | - | none |
+| `--only` | matches no id | stderr `no questions match --only`, exit 2 | nothing runs | none |
+| question | normal | temp fixture bank, git repo with repo files and dirty files, isolated config with a session-start hook (`protocol`, `rules`, `works`, `index`) and the global rules linked in | - | none |
+| `--no-bank` | set | fixture repo only, empty bank, no hook, no link | - | none |
+| `--rules-pad N` | set | project rules padded with irrelevant real lessons that sort last until the project has N rule lines | - | none |
+| build | throws | that question FAILs with `harness error: <msg>` | others go on | none |
+
+### 2. Dry run
+
+**Trigger/Input**: `--dry`; no model call; parallel jobs fixed at 8.
+
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| fixture bank | normal | PASS when `bank check` exits 0, expected rule and index strings are present and forbidden ones absent, and a work question's claimed item with its first open Todo is in the `works` block | - | none |
+| fixture bank | a check fails | FAIL with each failed expectation named | the run continues | none |
+| `--no-bank` | set | PASS with nothing checked | - | none |
+
+### 3. Live run
+
+**Trigger/Input**: no `--dry`; `claude -p` per question with a fixed tool allowlist, the bank added as a dir; parallel `--jobs` (default 4).
+
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| answer and transcript | normal | the question's check gives PASS or FAIL with a reason; the result carries the protocol refs read and the `claude` result stats | - | none |
+| check | `judge` | a judge model reads the rubric, prompt and answer; first line PASS or FAIL | - | none |
+| run | no result event | FAIL `no result event`, no stats | the run continues | none |
+| `--no-bank` | a question expected to fail without the bank passes | reason gets `CONTROL BAD` | flags a question that does not discriminate | none |
+| group checks | per group | the pass condition of each question is its own check | - | none |
+
+### 4. Report
+
+**Trigger/Input**: completed question results and run options.
+
+| Input | Condition | Observable result | On failure | Proven by |
+|---|---|---|---|---|
+| results | normal | one row per run (id, group, PASS/FAIL, reason, refs), per-group totals, overall total | - | none |
+| `--repeat N` | N > 1 | per-question k/N, mean ± sample sd of per-run pass rates, flaky ids, ref read counts; results file name gets `-xN` | - | none |
+| live run | normal | JSON results file under `eval/results/` named by time, model, control, pad and repeat | - | none |
+
+## Invariants
+
+| Invariant | Proven by |
+|---|---|
+| Each question runs in its own temporary bank, repo and CLI config | none |
+| A padded run measures compliance; it does not change the budget | none |
 
 ## Reference
 
-| Item | Value |
-|---|---|
-| Fixtures | one bank directory per question |
-| Check | script, or LLM judge when no script can decide |
-| Variance | `--repeat N`: per-question k/N, mean ± sd, flaky ids ([eval/README](../../../eval/README.md)) |
+- Run commands, baselines and past results: `eval/README.md`.
+- Pilot design: `docs/reference/eval-pilot-design.md`; curate role cases: `eval/curate-roles/`.
+- Search eval: `eval/README.md` § Search eval.
+
+## Open
+
+### Code versus intent
+
+None found.
+
+### Undecided
+
+None.
