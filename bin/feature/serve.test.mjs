@@ -842,6 +842,8 @@ function createDom(html, base) {
           if (part === 'button[role="tab"]') return x.tagName === 'BUTTON' && x.getAttribute('role') === 'tab';
           if (part === 'button[data-val]') return x.tagName === 'BUTTON' && x.getAttribute('data-val') !== null;
           if (part === 'button[data-view]') return x.tagName === 'BUTTON' && x.getAttribute('data-view') !== null;
+          const attrM = part.match(/^([a-zA-Z0-9]+)\[([a-zA-Z0-9_-]+)="([^"]*)"\]$/);
+          if (attrM) return x.tagName.toLowerCase() === attrM[1].toLowerCase() && x.getAttribute(attrM[2]) === attrM[3];
           if (part.startsWith('.')) return x.classList?.contains(part.slice(1));
           return x.tagName.toLowerCase() === part.toLowerCase();
         };
@@ -861,10 +863,49 @@ function createDom(html, base) {
     if (id) byId.set(id, e);
     return e;
   };
-  for (const m of html.matchAll(/id=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/g)) mk('div', m[1] || m[2]);
+  const bodyHtml = html.slice(0, html.indexOf('<script>'));
+  for (const m of bodyHtml.matchAll(/<([a-zA-Z0-9]+)\b([^>]*\bid=(?:"([^"]+)"|([a-zA-Z0-9_-]+))[^>]*)>/g)) {
+    const node = mk(m[1], m[3] || m[4]);
+    const al = m[2].match(/\baria-label="([^"]*)"/);
+    if (al) node.setAttribute('aria-label', al[1]);
+  }
   const kinds = byId.get('kinds');
-  for (const m of html.match(/<div id=kinds[\s\S]*?<\/div>/)[0].matchAll(/<button[^>]*data-val="([^"]*)"[^>]*>([^<]*)<\/button>/g)) {
-    const b = mk('button'); b.setAttribute('data-val', m[1]); b.textContent = m[2].trim(); kinds.append(b);
+  for (const m of html.match(/<div id=kinds[\s\S]*?<\/div>/)[0].matchAll(/<button([^>]*)>([^<]*)<\/button>/g)) {
+    const valM = m[1].match(/\bdata-val="([^"]*)"/);
+    if (!valM) continue;
+    const b = mk('button');
+    b.setAttribute('data-val', valM[1]);
+    const clsM = m[1].match(/\bclass=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/);
+    if (clsM) b.className = clsM[1] || clsM[2];
+    b.textContent = m[2].trim();
+    kinds.append(b);
+  }
+  const barFilters = byId.get('bar-filters');
+  const bfM = bodyHtml.match(/<div id=bar-filters>[\s\S]*?<\/div>/);
+  if (barFilters && bfM) {
+    for (const m of bfM[0].matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label>/g)) {
+      const lbl = mk('label');
+      const fM = m[1].match(/\bfor=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/);
+      if (fM) lbl.setAttribute('for', fM[1] || fM[2]);
+      lbl.textContent = m[2].replace(/<select[\s\S]*?<\/select>/g, '').replace(/<[^>]+>/g, '').trim();
+      const target = fM && byId.get(fM[1] || fM[2]);
+      if (target) lbl.append(target);
+      barFilters.append(lbl);
+    }
+  }
+  const barToggles = byId.get('bar-toggles');
+  const btM = bodyHtml.match(/<div id=bar-toggles>[\s\S]*?<\/div>/);
+  if (barToggles && btM) {
+    for (const m of btM[0].matchAll(/<label\b([^>]*)>([\s\S]*?)<\/label>/g)) {
+      const lbl = mk('label');
+      const clsM = m[1].match(/\bclass=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/);
+      if (clsM) lbl.className = clsM[1] || clsM[2];
+      lbl.textContent = m[2].replace(/<[^>]+>/g, '').trim();
+      const idM = m[2].match(/\bid=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/);
+      const target = idM && byId.get(idM[1] || idM[2]);
+      if (target) lbl.append(target);
+      barToggles.append(lbl);
+    }
   }
   const views = byId.get('views');
   for (const m of html.match(/<nav[\s\S]*?<\/nav>/)[0].matchAll(/<button[^>]*data-view="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
@@ -1734,6 +1775,78 @@ test('serve.html: held-back banner renders middle-ellipsis short name with full 
     assert.ok(!warn.children.some(c => c.id === 'warn-body'), '#warn-body clears when only held files remain');
     assert.match(dom.byId.get('status-text').textContent, /^0 uncommitted/);
     assert.equal(dom.byId.get('status-commit').disabled, true);
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});
+
+test('serve.html: Files panel groups controls with segmented kind tabs in order, labelled Project/Sort dropdowns, and working switch toggles', async () => {
+  const bank = tmp();
+  put(bank, 'rules/global/r1.md', '# Rule 1\n');
+  put(bank, 'skills/global/s1/SKILL.md', '---\nname: s1\ndescription: Skill one\n---\n');
+  put(bank, 'knowledge/p/alive.md', '---\nsummary: alive\n---\n# Alive\n');
+  put(bank, 'knowledge/p/dead.md', '---\ninvalid_at: 2026-01-01\nsummary: dead\n---\n# Dead\n');
+  put(bank, 'docs/p/d1.md', '# Doc 1\n');
+  put(bank, 'work/p/log/archive/curated.md', 'Curated log\n');
+  put(bank, 'work/p/log/uncurated.md', 'Uncurated log\n');
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    const kinds = dom.byId.get('kinds');
+    const tabs = kinds.querySelectorAll('button[data-val]');
+    assert.deepEqual(tabs.map(b => b.textContent.trim()), ['All', 'Rules', 'Skills', 'Knowledge', 'Docs', 'Work']);
+    assert.deepEqual(tabs.map(b => b.getAttribute('data-val')), ['', 'rules', 'skills', 'knowledge', 'docs', 'work']);
+
+    const kInput = dom.byId.get('k');
+    assert.equal(kInput.value, '');
+    assert.equal(tabs[0].classList.contains('on'), true);
+
+    const skillsTab = tabs.find(b => b.getAttribute('data-val') === 'skills');
+    skillsTab.click();
+    assert.equal(kInput.value, 'skills');
+    assert.equal(skillsTab.classList.contains('on'), true);
+    assert.equal(skillsTab.getAttribute('aria-pressed'), 'true');
+    assert.equal(tabs[0].classList.contains('on'), false);
+    assert.equal(tabs[0].getAttribute('aria-pressed'), 'false');
+    const t = dom.byId.get('t');
+    assert.deepEqual(t.querySelectorAll('.f').map(f => f.title), ['skills/global/s1/SKILL.md']);
+
+    tabs[0].click();
+    assert.equal(kInput.value, '');
+    assert.equal(tabs[0].classList.contains('on'), true);
+    assert.equal(skillsTab.classList.contains('on'), false);
+
+    const barFilters = dom.byId.get('bar-filters');
+    const pj = dom.byId.get('pj'), s = dom.byId.get('s');
+    const pjLbl = barFilters.querySelector('label[for="pj"]');
+    const sLbl = barFilters.querySelector('label[for="s"]');
+    assert.ok(pjLbl, 'Project label present for #pj');
+    assert.equal(pjLbl.textContent, 'Project');
+    assert.equal(pj.getAttribute('aria-label'), 'Filter by project');
+    assert.ok(sLbl, 'Sort label present for #s');
+    assert.equal(sLbl.textContent, 'Sort');
+    assert.equal(s.getAttribute('aria-label'), 'Sort files');
+
+    const hd = dom.byId.get('hd'), uc = dom.byId.get('uc');
+    const visiblePaths = () => t.querySelectorAll('.f').map(f => f.title);
+    assert.ok(visiblePaths().includes('knowledge/p/dead.md'), 'dead note visible before #hd checked');
+    hd.checked = true; hd.oninput();
+    assert.equal(visiblePaths().includes('knowledge/p/dead.md'), false, '#hd hides dead notes');
+    assert.ok(visiblePaths().includes('knowledge/p/alive.md'), '#hd keeps non-dead notes');
+    hd.checked = false; hd.oninput();
+    assert.ok(visiblePaths().includes('knowledge/p/dead.md'), 'dead note restored when #hd unchecked');
+
+    uc.checked = true; uc.oninput();
+    assert.deepEqual(visiblePaths(), ['work/p/log/uncurated.md'], '#uc shows uncurated files only');
+    uc.checked = false; uc.oninput();
+    assert.ok(visiblePaths().includes('work/p/log/archive/curated.md'), 'curated files restored when #uc unchecked');
   } finally {
     await dom?.settled().catch(() => {});
     srv.kill();

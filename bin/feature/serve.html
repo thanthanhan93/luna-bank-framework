@@ -737,31 +737,38 @@ nav.views button.on {
 #kinds.kinds {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 2px;
+  background: var(--bg-subtle);
+  padding: 3px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
 }
 
 #kinds.kinds button {
-  border: 1px solid var(--border);
-  background: var(--card-bg);
-  color: var(--text);
-  border-radius: 999px;
-  padding: 2px 10px;
+  flex: 1 1 auto;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  border-radius: var(--radius-sm);
+  padding: 4px 6px;
   font: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
-  transition: all 0.12s var(--ease);
+  text-align: center;
+  white-space: nowrap;
+  transition: color 0.12s var(--ease), background-color 0.12s var(--ease);
 }
 
 #kinds.kinds button:hover {
-  border-color: var(--text-muted);
+  color: var(--text);
 }
 
 #kinds.kinds button.on {
-  background: var(--text);
-  color: var(--card-bg);
-  border-color: var(--text);
+  background: var(--card-bg);
+  color: var(--text);
   font-weight: 600;
+  box-shadow: var(--shadow-xs);
 }
 
 #kinds.kinds button:focus-visible {
@@ -778,13 +785,37 @@ nav.views button.on {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  align-items: center;
+  align-items: flex-end;
+}
+
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.filter-field:first-child {
+  flex: 1 1 130px;
+}
+
+.filter-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  padding-left: 2px;
+}
+
+.filter-field select {
+  width: 100%;
 }
 
 #bar-toggles {
   display: flex;
-  flex-basis: 100%;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  padding-top: 2px;
 }
 
 select {
@@ -824,43 +855,69 @@ select:focus {
   box-shadow: var(--shadow-focus);
 }
 
-.hide-dead {
+.switch-toggle {
   position: relative;
   display: inline-flex;
   align-items: center;
-  height: 28px;
-  padding: 0 10px;
+  gap: 7px;
   font-size: 12px;
   color: var(--text-muted);
-  background: var(--card-bg);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-full);
   cursor: pointer;
   user-select: none;
-  transition: color 0.15s var(--ease), border-color 0.15s var(--ease), background-color 0.15s var(--ease);
+  transition: color 0.15s var(--ease);
 }
 
-.hide-dead input {
+.switch-toggle input {
   position: absolute;
   opacity: 0;
+  width: 0;
+  height: 0;
+  margin: 0;
   pointer-events: none;
 }
 
-.hide-dead:hover {
+.switch-track {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: var(--radius-full);
+  background: var(--border);
+  flex-shrink: 0;
+  transition: background-color 0.15s var(--ease);
+}
+
+.switch-track::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s var(--ease);
+}
+
+.switch-toggle:hover {
   color: var(--text);
-  border-color: var(--text-muted);
 }
 
-.hide-dead:has(input:checked) {
-  background: var(--primary-hover);
-  border-color: var(--primary-hover);
-  color: #fff;
-  font-weight: 600;
+.switch-toggle input:checked + .switch-track {
+  background: var(--primary);
 }
 
-.hide-dead:has(input:focus-visible) {
+.switch-toggle input:checked + .switch-track::after {
+  transform: translateX(14px);
+}
+
+.switch-toggle input:checked ~ span:last-child {
+  color: var(--text);
+}
+
+.switch-toggle input:focus-visible + .switch-track {
   outline: 2px solid var(--focus);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 #warn {
@@ -2138,18 +2195,18 @@ table.fm td:first-child {
           <input type="hidden" id="k" value="">
           <button type="button" class="on" data-val="">All</button>
           <button type="button" data-val="rules">Rules</button>
-          <button type="button" data-val="knowledge">Knowledge</button>
-          <button type="button" data-val="work">Work</button>
-          <button type="button" data-val="docs">Docs</button>
           <button type="button" data-val="skills">Skills</button>
+          <button type="button" data-val="knowledge">Knowledge</button>
+          <button type="button" data-val="docs">Docs</button>
+          <button type="button" data-val="work">Work</button>
         </div>
         <div id=bar-filters>
-          <select id=pj aria-label="Filter by project"><option value="">◎ all projects</option></select>
-          <select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=modified>modified</option></select>
-          <div id=bar-toggles>
-            <label class=hide-dead><input type=checkbox id=hd> hide dead</label>
-            <label class=hide-dead><input type=checkbox id=uc> uncurated only</label>
-          </div>
+          <label class=filter-field for=pj><span class=filter-label>Project</span><select id=pj aria-label="Filter by project"><option value="">◎ all projects</option></select></label>
+          <label class=filter-field for=s><span class=filter-label>Sort</span><select id=s aria-label="Sort files"><option value=name>name</option><option value=created selected>created</option><option value=modified>modified</option></select></label>
+        </div>
+        <div id=bar-toggles>
+          <label class=switch-toggle><input type=checkbox id=hd><span class=switch-track aria-hidden=true></span><span>hide dead</span></label>
+          <label class=switch-toggle><input type=checkbox id=uc><span class=switch-track aria-hidden=true></span><span>uncurated only</span></label>
         </div>
       </div>
       <div id=warn role=status></div>
