@@ -86,7 +86,7 @@ test('missing bank: rules warns once, index silent, exit 0', () => {
   assert.equal(w.status, 0); assert.equal(w.stdout, '');
 });
 
-test('rules and works split: rules carry rules only, works carry claimed item, nudge, list; no recent logs', () => {
+test('rules and works split: rules carry rules only, works carry claimed item and nudge; no backlog list or recent logs', () => {
   const bank = tmp(), repo = mkrepo('p1'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'rules/p1/a.md', 'PLAIN\n');
   put(bank, 'rules/p1/b.md', '---\npaths: [src/**]\nsource: x\n---\nCONDITIONAL\n');
@@ -98,25 +98,24 @@ test('rules and works split: rules carry rules only, works carry claimed item, n
   assert.match(o, /PLAIN/); assert.match(o, /CONDITIONAL/); assert.match(o, /# Bank rules/);
   assert.doesNotMatch(o, /BACKLOG_ITEM/); assert.doesNotMatch(o, /session logs not curated/); assert.doesNotMatch(o, /Claimed by this branch/); assert.doesNotMatch(o, /^Recent session logs \(/m);
   const w = run(bank, repo, 'context', 'works').stdout;
-  assert.equal(w.split('# Bank works').length, 2); assert.match(w, /BACKLOG_ITEM/);
+  assert.equal(w.split('# Bank works').length, 2);
+  assert.doesNotMatch(w, /BACKLOG_ITEM/); assert.doesNotMatch(w, /Backlog \(/);
   assert.match(w, /\d+ session logs not curated \(oldest 2026-02-01\) → user can run \/curate/);
   assert.doesNotMatch(w, /Recent session logs/);
-  const [c, n, l] = ['Claimed by this branch', 'session logs not curated', 'Backlog ('].map(s => w.indexOf(s));
-  assert.ok(c >= 0 && c < n && n < l, `order ${[c, n, l]}`);
+  const [c, n] = ['Claimed by this branch', 'session logs not curated'].map(s => w.indexOf(s));
+  assert.ok(c >= 0 && c < n, `order ${[c, n]}`);
 });
 
-test('works: backlog list shows each item\'s Intent on its own line, clipped; no line for an empty Intent; backlog list CLI stays one line per item', () => {
+test('works drops backlog list; backlog list CLI stays one line per item', () => {
   const bank = tmp(), repo = mkrepo('pi');
   const long = 'L'.repeat(150), exact = 'E'.repeat(100);
   put(bank, 'work/pi/backlog/feat-long.md', `# Long item\n\nIntent: ${long}\n`);
   put(bank, 'work/pi/backlog/feat-empty.md', '# Empty item\n\nIntent:\n');
   put(bank, 'work/pi/backlog/feat-exact.md', `# Exact item\n\nIntent: ${exact}   \n`);
   const w = run(bank, repo, 'context', 'works').stdout;
-  assert.match(w, new RegExp(`- feat-long: Long item\\n    intent: ${'L'.repeat(99)}…\\n`));
-  assert.match(w, new RegExp(`- feat-exact: Exact item\\n    intent: ${exact}\\n`));
-  assert.doesNotMatch(w, /- feat-exact: Exact item\n    intent: .*…/);
-  assert.doesNotMatch(w, /- feat-empty: Empty item\n    intent:/);
+  assert.equal(w, '');
   const cli = run(bank, repo, 'backlog', 'list').stdout;
+  assert.match(cli, /- feat-long: Long item/);
   assert.doesNotMatch(cli, /intent:/);
 });
 
@@ -510,8 +509,8 @@ test('context rules loads all rules', () => {
   assert.ok(o.length > 9000 && o.length < 10000, `length ${o.length}`);
   const w = run(bank, repo, 'context', 'works'); // works is independent of rules pressure
   assert.equal(w.status, 0);
-  for (const m of ['CLAIMED-BODY', 'Backlog (work/pb']) assert.ok(w.stdout.includes(m), `works missing ${m}`);
-  assert.doesNotMatch(w.stdout, /RULE-|not loaded/);
+  assert.ok(w.stdout.includes('CLAIMED-BODY'), 'works missing CLAIMED-BODY');
+  assert.doesNotMatch(w.stdout, /RULE-|not loaded|Backlog \(|item a/);
 });
 
 test('context rules loads 340 one-line rules', () => {
@@ -693,7 +692,7 @@ const fakeGhLog = () => {
 const worksIn = (bank, repo, extra = {}) => spawnSync('node', [SCRIPT, 'context', 'works'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, ...extra }), cwd: repo, encoding: 'utf8' });
 const cacheEntry = (pr, prState) => ({ pr, prState, base: 'main', at: '2026-11-08T10:00:00.000Z', ghOk: true });
 
-test('works: other items show drift when unmigrated, in review first; idle link and worktree cleanup lines; no gh call', () => {
+test('works: worktree cleanup lines (done item, without item); no backlog list, no idle link, no gh call', () => {
   const bank = tmp(), repo = mkrepo('rp', 'main'), cd = realpathSync(join(repo, '.git')), gh = fakeGhLog();
   g(repo, 'checkout', '-q', '-b', 'feat-me');
   const link = (id, br, co = cd) => put(bank, `work/rp/backlog/${id}.claim`, `${br}\ncheckout: ${co}\nlinked: 2026-11-01T00:00:00.000Z\n`);
@@ -708,11 +707,9 @@ test('works: other items show drift when unmigrated, in review first; idle link 
   put(bank, 'work/rp/backlog/done/l0-2026-11-01.md', '# l0\nDone: PR 1 merged 2026-11-01, branch feat-l\n'); // branch now used by live item l
   const r = worksIn(bank, repo, { PATH: gh.bin + ':' + BASE, GH_LOG: gh.log }), w = r.stdout;
   assert.equal(r.status, 0, r.stderr);
-  const a = w.indexOf('- r [drift: in review] feat-r PR 7'), b = w.indexOf('- i [drift: checkout missing] feat-old'), c = w.search(/^- f$/m);
-  assert.ok(a >= 0 && a < b && b < c, `order ${[a, b, c]}\n${w}`);
-  assert.match(w, /^- l \[drift: in worktree\] feat-l$/m);
+  assert.doesNotMatch(w, /Backlog \(|^- r |^- i |^- f$|^- l /m);
+  assert.doesNotMatch(w, /idle link:/);
   assert.match(w, /^Cleanup \(commands in the protocol\):$/m);
-  assert.doesNotMatch(w, /idle link: i /); // i is in the item list
   assert.match(w, new RegExp(`^worktree without item: ${orphan} \\(feat-orphan\\)$`, 'm'));
   assert.match(w, new RegExp(`^worktree of done item: ${wtDone} \\(d\\)$`, 'm'));
   assert.equal(w.split(wtDone).length, 2, 'matching both rules: listed once');
@@ -723,22 +720,6 @@ test('works: other items show drift when unmigrated, in review first; idle link 
   assert.doesNotMatch(w, /wt-l|wt-r|feat-me\)/); // linked worktrees and the current branch never listed
   assert.doesNotMatch(w, new RegExp(`worktree [a-z ]+: ${repo}`)); // main worktree never listed
   assert.equal(existsSync(gh.log), false);
-});
-
-test('works: idle item cut by the 30-line cap gets an idle link line; cleanup block is capped (own limit) with an overflow line', () => {
-  const bank = tmp(), repo = mkrepo('rq', 'main'), cache = {};
-  g(repo, 'checkout', '-q', '-b', 'feat-me');
-  for (let n = 0; n < 31; n++) { const id = `a${String(n).padStart(2, '0')}`; put(bank, `work/rq/backlog/${id}.md`, `# ${id}\n`); put(bank, `work/rq/backlog/${id}.claim`, `feat-${id}\ncheckout: /nonexistent\nlinked: 2026-11-01T00:00:00.000Z\n`); cache[`rq/${id}`] = cacheEntry(n + 1, 'OPEN'); }
-  put(bank, 'work/rq/backlog/zz.md', '# zz\n'); put(bank, 'work/rq/backlog/zz.claim', 'feat-zz\ncheckout: /nonexistent\nlinked: 2026-11-01T00:00:00.000Z\n');
-  put(bank, '.cache/backlog-sync.json', JSON.stringify(cache));
-  let w = worksIn(bank, repo).stdout;
-  assert.doesNotMatch(w, /^- zz /m);
-  assert.match(w, /^idle link: zz \[checkout missing\] feat-zz \(backlog release zz\)$/m);
-  assert.equal(w.split('idle link: zz').length, 2);
-  for (let n = 0; n < 33; n++) wtAdd(repo, `o${n}`, '-b', `feat-o${n}`, '@');
-  w = worksIn(bank, repo).stdout;
-  const block = w.split('Cleanup (commands in the protocol):\n')[1].split('\n\n')[0].trim().split('\n');
-  assert.equal(block.length, 11); assert.equal(block.at(-1), '…24 more cleanup lines'); // 1 idle + 33 worktrees = 34 lines, 10 shown (CLEANUP_MAX)
 });
 
 test('works: no cleanup header without cleanup lines; non-git cwd gives none', () => {
@@ -756,49 +737,14 @@ test('works: unreadable backlog dir prints backlog: unavailable', { skip: proces
 
 const dayName = n => { const d = new Date(Date.now() - n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
-test('works: "<id>: all children done" and open Todo lines of items done within 2 days; older done items stay silent; no gh call', () => {
-  const bank = tmp(), repo = mkrepo('ru', 'main'), gh = fakeGhLog(), today = dayName(0), old = dayName(5);
+test('works: omits done-parent and done-Todo cleanup lines', () => {
+  const bank = tmp(), repo = mkrepo('ru', 'main'), today = dayName(0);
   g(repo, 'checkout', '-q', '-b', 'feat-me');
-  put(bank, 'work/ru/backlog/P.md'.replace('P', 'par'), '# P\n');
-  put(bank, 'work/ru/backlog/open-par.md', '# Q\n');
-  put(bank, 'work/ru/backlog/open-kid.md', '# kid\nParent: open-par\nTodo:\n- [ ] x\n');
+  put(bank, 'work/ru/backlog/par.md', '# P\n');
   put(bank, 'work/ru/backlog/done/c1-2026-11-05.md', '# c1\nParent: par\nDone: x\n');
-  put(bank, 'work/ru/backlog/done/c2-2026-11-06.md', '# c2\nParent: par\nDone: y\n');
-  put(bank, 'work/ru/backlog/done/c9-2026-11-06.md', '# c9\nParent: open-par\nDone: y\n');
   put(bank, `work/ru/backlog/done/x-${today}.md`, '# x\nDone: PR 1 merged\nTodo:\n- [ ] merge step\n');
-  put(bank, `work/ru/backlog/done/y-${old}.md`, '# y\nDone: PR 2 merged\nTodo:\n- [ ] old step\n');
-  const r = worksIn(bank, repo, { PATH: gh.bin + ':' + BASE, GH_LOG: gh.log }), w = r.stdout;
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(w, /^Cleanup \(commands in the protocol\):$/m);
-  assert.match(w, /^par: all children done$/m);
-  assert.doesNotMatch(w, /^open-par: all children done$/m); // one open child
-  assert.match(w, new RegExp(`^done x \\(${today}\\) has open Todo: merge step$`, 'm'));
-  assert.doesNotMatch(w, /old step/);
-  assert.equal(existsSync(gh.log), false);
-});
-
-test('works: open Todo lines of a done item: at most 5, then a count line; each Todo clipped at 100', () => {
-  const bank = tmp(), repo = mkrepo('rv', 'main'), today = dayName(0);
-  g(repo, 'checkout', '-q', '-b', 'feat-me');
-  const todos = Array.from({ length: 8 }, (_, n) => `- [ ] t${n} ${'z'.repeat(150)}`).join('\n');
-  put(bank, `work/rv/backlog/done/big-${today}.md`, `# big\nDone: x\nTodo:\n${todos}\n`);
-  const w = worksIn(bank, repo).stdout, lines = w.split('\n').filter(l => l.startsWith('done big'));
-  assert.equal(lines.length, 5);
-  assert.match(lines[0], /has open Todo: t0 z+/);
-  assert.ok(lines[0].split('open Todo: ')[1].length <= 100, lines[0]);
-  assert.match(w, new RegExp(`^…3 more in done/big-${today}\\.md$`, 'm'));
-});
-
-test('works: new cleanup lines share the block cap and overflow line', () => {
-  const bank = tmp(), repo = mkrepo('rw', 'main'), today = dayName(0);
-  g(repo, 'checkout', '-q', '-b', 'feat-me');
-  put(bank, 'work/rw/backlog/par.md', '# P\n');
-  put(bank, 'work/rw/backlog/done/c1-2026-11-05.md', '# c1\nParent: par\n');
-  put(bank, `work/rw/backlog/done/x-${today}.md`, '# x\nDone: z\nTodo:\n- [ ] one\n');
-  for (let n = 0; n < 30; n++) wtAdd(repo, `o${n}`, '-b', `feat-o${n}`, '@');
   const w = worksIn(bank, repo).stdout;
-  const block = w.split('Cleanup (commands in the protocol):\n')[1].split('\n\n')[0].trim().split('\n');
-  assert.equal(block.length, 11); assert.equal(block.at(-1), '…22 more cleanup lines'); // 30 worktrees + 2 new lines = 32, 10 shown (CLEANUP_MAX)
+  assert.doesNotMatch(w, /all children done|has open Todo:|Cleanup/);
 });
 
 test('works: cleanup block has its own limit of 10 lines', () => {
@@ -810,7 +756,7 @@ test('works: cleanup block has its own limit of 10 lines', () => {
   assert.equal(block.length, 11); assert.equal(block.at(-1), '…2 more cleanup lines');
 });
 
-test('works: explicit status lanes, assignee, waits-on and drift on claimed and other items; no Todo-text inference', () => {
+test('works: explicit status lanes, assignee, waits-on and drift on claimed item only; other items omitted', () => {
   const bank = tmp(), repo = mkrepo('stx', 'main'), cd = realpathSync(join(repo, '.git'));
   const wt = wtAdd(repo, 'wt-me', '-b', 'feat-me', '@');
   put(bank, 'work/stx/backlog/mine.md', '---\nkind: feat\nstatus: ready\nassignee: antigravity\n---\n# Mine\nIntent: ship mine\n');
@@ -820,15 +766,10 @@ test('works: explicit status lanes, assignee, waits-on and drift on claimed and 
   put(bank, 'work/stx/backlog/rdy-item.md', '---\nkind: feat\nstatus: ready\nassignee: opencode\n---\n# Rdy Item\nIntent: go\nTodo:\n- [ ] wait (blocked: false)\n- [ ] run when green\n');
   const w = worksIn(bank, wt).stdout;
   assert.match(w, /Claimed by this branch: work\/stx\/backlog\/mine\.md\n# Mine\nStatus: ready @antigravity \[drift: in worktree\]\nIntent: ship mine/);
-  assert.match(w, /Backlog \(work\/stx\/backlog\/, by status; commands in the protocol\):/);
-  assert.match(w, /^- run-bad \[fix\] \[running\] \[drift: no worktree\] @claude$/m);
-  assert.match(w, /^- rdy-item \[feat\] \[ready\] @opencode$/m);
-  assert.match(w, /^- wait-item \[feat\] \[todo\] \[waits-on: other\]$/m);
-  assert.doesNotMatch(w, /\[blocked\]|\[parked/);
-  assert.ok(w.indexOf('- run-bad') < w.indexOf('- rdy-item') && w.indexOf('- rdy-item') < w.indexOf('- wait-item'));
+  assert.doesNotMatch(w, /Backlog \(|run-bad|rdy-item|wait-item|\[blocked\]|\[parked/);
 });
 
-test('works: review-fix loop has no drift; closed PR on review with worktree and missing worktree on running still drift', () => {
+test('works: review-fix loop on claimed item has no drift; other items omitted', () => {
   const bank = tmp(), repo = mkrepo('sty', 'main'), cd = realpathSync(join(repo, '.git'));
   const wtFix = wtAdd(repo, 'wt-fix', '-b', 'feat-fix', '@');
   wtAdd(repo, 'wt-rev', '-b', 'feat-rev', '@');
@@ -845,8 +786,7 @@ test('works: review-fix loop has no drift; closed PR on review with worktree and
   }));
   const w = worksIn(bank, wtFix).stdout;
   assert.match(w, /Claimed by this branch: work\/sty\/backlog\/fix-loop\.md\n# Fix Loop\nStatus: running @antigravity\nIntent: finish fix/);
-  assert.match(w, /^- rev-closed \[fix\] \[review\] \[drift: closed PR\] @claude feat-rev PR 12$/m);
-  assert.match(w, /^- run-nowt \[feat\] \[running\] \[drift: worktree missing\] @opencode feat-nowt PR 16$/m);
+  assert.doesNotMatch(w, /rev-closed|run-nowt|Backlog \(/);
 });
 
 test('works: claimed item prints only title, Intent, open todos and pointer; Notes and done todos omitted', () => {
@@ -884,14 +824,15 @@ test('works: claimed item edge cases - no Todo section, no Intent, empty body', 
   assert.doesNotMatch(w, /Claimed by this branch:.*\n\n.*Notes:/);
 });
 
-test('works: cleanup failure drops only the cleanup block, backlog list stays', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
-  const bank = tmp(), repo = mkrepo('rz', 'main'), d = join(bank, 'work/rz/backlog/done');
+test('works: cleanup failure drops only the cleanup block, claimed item stays', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const bank = tmp(), repo = mkrepo('rz', 'main'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim(), d = join(bank, 'work/rz/backlog/done');
   put(bank, 'work/rz/backlog/x.md', '# x\n');
+  put(bank, 'work/rz/backlog/x.claim', `${br}\n`);
   put(bank, 'work/rz/backlog/done/a-2026-11-05.md', '# a\n');
   chmodSync(d, 0o000);
   try {
     const w = worksIn(bank, repo).stdout;
-    assert.match(w, /^- x$/m);
+    assert.match(w, /Claimed by this branch: work\/rz\/backlog\/x\.md/);
     assert.doesNotMatch(w, /backlog: unavailable/);
     assert.doesNotMatch(w, /Cleanup/);
   } finally { chmodSync(d, 0o755); }

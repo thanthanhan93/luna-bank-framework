@@ -66,6 +66,18 @@ export const doneParents = proj => {
   }
   return [...listed].filter(id => !blocked.has(id) && openIds.has(id)).sort();
 };
+// Worktree cleanup lines for `context works`: worktrees of this repo of a done item or without an item (never the main worktree or current branch).
+export function worktreeLines(proj, all, wts, me) {
+  const out = [];
+  const linked = new Set(all.map(x => x.owner).filter(Boolean)), doneBy = new Map();
+  for (const d of doneItems(proj, Infinity)) if (d.branch && !linked.has(d.branch) && !doneBy.has(d.branch)) doneBy.set(d.branch, d.id);
+  for (const w of wts) {
+    if (w.main || (me && w.branch === me)) continue;
+    if (doneBy.has(w.branch)) out.push(`worktree of done item: ${w.path} (${doneBy.get(w.branch)})`);
+    else if (!linked.has(w.branch)) out.push(`worktree without item: ${w.path} (${w.branch || 'detached'})`);
+  }
+  return out;
+}
 // todo targets with no open backlog file that are closed under backlog/done/
 export const closedTargets = (p, todos) => {
   const isDone = doneChecker(p);

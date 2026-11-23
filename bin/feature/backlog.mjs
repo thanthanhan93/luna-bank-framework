@@ -9,7 +9,7 @@ import { today } from '../infra/time.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { isProjectName } from '../entity/project.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
-import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, updateTodos, formatShow, withItemLock, mutateItem, closeItem } from '../entity/backlog.mjs';
+import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, updateTodos, formatShow, withItemLock, mutateItem, closeItem } from '../entity/backlog.mjs';
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>]`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
@@ -52,6 +52,18 @@ function parseVerbArgs(args) {
   return { hasFlag, flag, flags, pairFlags, seen, positional };
 }
 
+const DONE_DAYS = 2, TODO_MAX = 5; // days a done item's open Todos show, open Todos shown per done item
+
+function listCleanupLines(proj, all) {
+  const out = all.filter(x => x.state === 'idle').map(x => `idle link: ${x.id} [${x.reason}] ${x.owner} (backlog release ${x.id})`);
+  for (const id of doneParents(proj)) out.push(`${id}: all children done`);
+  for (const d of doneItems(proj, DONE_DAYS)) {
+    for (const t of d.openTodos.slice(0, TODO_MAX)) out.push(`done ${d.id} (${d.date}) has open Todo: ${clip(t, 100)}`);
+    if (d.openTodos.length > TODO_MAX) out.push(`…${d.openTodos.length - TODO_MAX} more in done/${d.id}-${d.date}.md`);
+  }
+  return out;
+}
+
 function listVerb(X) {
   const all = items(X.proj);
   all.sort(byTaken);
@@ -63,6 +75,13 @@ function listVerb(X) {
       const last = commentsOf(x.body).at(-1);
       if (last) console.log(`    blocked: ${clip(last.replace(/^-\s*/, ''), 100)}`);
     }
+  }
+  let cl = [];
+  try { cl = listCleanupLines(X.proj, all); } catch {}
+  if (cl.length) {
+    if (all.length) console.log('');
+    console.log('Cleanup (commands in the protocol):');
+    for (const l of cl) console.log(l);
   }
   return 0;
 }

@@ -11,7 +11,7 @@ import { CONTEXT_LAYERS } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
 import { indexItems } from '../entity/note.mjs';
 import { CLIS } from '../entity/guard.mjs';
-import { claimKey, bdir, items, doneItems, doneParents, byTaken, itemLine, itemRel, bdirRel } from '../entity/backlog.mjs';
+import { claimKey, bdir, items, itemRel, worktreeLines } from '../entity/backlog.mjs';
 import { logs } from '../entity/log-list.mjs';
 import { curateDir, BG_SKIP_FILE, readSyncFail } from '../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../entity/run-state.mjs';
@@ -19,7 +19,7 @@ import { readJson } from '../infra/util.mjs';
 
 // Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the whole session-start load warn (glossary, protocol, rules, index, skills, works).
 export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 45000;
-const BACKLOG_MAX = 30, CLEANUP_MAX = 10, DONE_DAYS = 2, TODO_MAX = 5; // internal to worksOutput: backlog list lines, cleanup block lines, days a done item's open Todos show, open Todos shown per done item
+const CLEANUP_MAX = 10; // internal to worksOutput: worktree cleanup block lines
 
 // Glossary and protocol print from their own commands (`context protocol`, own output cap); global rules only with 'global'.
 export const PROTOCOL = new URL('../../protocol/protocol.md', import.meta.url);
@@ -41,28 +41,6 @@ export function rulesOutput(proj, global = false, max = Infinity) {
   let k = rs.length;
   while (k > 0 && out(k).length >= max) k--; // the most whole rules that fit with the rest listed
   return out(k);
-}
-
-// Cleanup lines: idle links whose item line the cap cut, worktrees of this repo without an item or of a done item, parents with all children done, open Todos of items done within DONE_DAYS days. Main worktree and the current branch's never listed.
-function cleanupLines(proj, all, cut, me) {
-  const out = cut.filter(x => x.state === 'idle').map(x => `idle link: ${x.id} [${x.reason}] ${x.owner} (backlog release ${x.id})`);
-  const wts = worktrees(git('rev-parse', '--path-format=absolute', '--git-common-dir'));
-  if (wts) worktreeLines(proj, all, wts, me, out);
-  for (const id of doneParents(proj)) out.push(`${id}: all children done`);
-  for (const d of doneItems(proj, DONE_DAYS)) {
-    for (const t of d.openTodos.slice(0, TODO_MAX)) out.push(`done ${d.id} (${d.date}) has open Todo: ${clip(t, 100)}`);
-    if (d.openTodos.length > TODO_MAX) out.push(`…${d.openTodos.length - TODO_MAX} more in done/${d.id}-${d.date}.md`);
-  }
-  return out;
-}
-function worktreeLines(proj, all, wts, me, out) {
-  const linked = new Set(all.map(x => x.owner).filter(Boolean)), doneBy = new Map();
-  for (const d of doneItems(proj, Infinity)) if (d.branch && !linked.has(d.branch) && !doneBy.has(d.branch)) doneBy.set(d.branch, d.id);
-  for (const w of wts) {
-    if (w.main || (me && w.branch === me)) continue;
-    if (doneBy.has(w.branch)) out.push(`worktree of done item: ${w.path} (${doneBy.get(w.branch)})`);
-    else if (!linked.has(w.branch)) out.push(`worktree without item: ${w.path} (${w.branch || 'detached'})`);
-  }
 }
 
 const SKIP_NOTICE_MS = 24 * 36e5, MIN_MS = 6e4, HOUR_MS = 36e5, DAY_MS = 24 * HOUR_MS; // skip notice window; age units
@@ -104,25 +82,21 @@ function claimedItemLines(proj, x) {
   return out.join('\n');
 }
 
-// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, backlog list, cleanup block. Falsy proj: only the global curate notice line.
+// Work state at session start (own hook, own cap, no shed): claimed item(s), uncurated count, sync/curate notices, worktree cleanup. Falsy proj: only the global curate notice line.
 export function worksOutput(proj) {
-  const parts = []; let list = '';
+  const parts = []; let cleanup = '';
   if (proj) {
     if (existsSync(bdir(proj))) {
       try {
         const me = claimKey();
         const all = items(proj);
         for (const x of all.filter(x => x.owner === me)) parts.push(claimedItemLines(proj, x)); // trimmed (intent, open todos, notes pointer); check warns on the works size (OUT_WARN)
-        const other = all.filter(x => x.owner !== me);
-        if (other.length) {
-          other.sort(byTaken);
-          const ls = other.slice(0, BACKLOG_MAX).map(x => itemLine(x) + (x.intent ? `\n    intent: ${clip(x.intent, 100)}` : ''));
-          if (other.length > BACKLOG_MAX) ls.push(`…${other.length - BACKLOG_MAX} more (backlog list)`);
-          list = `Backlog (${bdirRel(proj)}, by status; commands in the protocol):\n` + ls.join('\n');
-        }
-        let cl = []; // cleanup is best effort: a failure drops the block, not the backlog list
-        try { cl = cleanupLines(proj, all, other.slice(BACKLOG_MAX), me); } catch {}
-        if (cl.length) list += (list ? '\n\n' : '') + 'Cleanup (commands in the protocol):\n' + (cl.length > CLEANUP_MAX ? [...cl.slice(0, CLEANUP_MAX), `…${cl.length - CLEANUP_MAX} more cleanup lines`] : cl).join('\n');
+        let cl = []; // cleanup is best effort: a failure drops the block, not the claimed item
+        try {
+          const wts = worktrees(git('rev-parse', '--path-format=absolute', '--git-common-dir'));
+          if (wts) cl = worktreeLines(proj, all, wts, me);
+        } catch {}
+        if (cl.length) cleanup = 'Cleanup (commands in the protocol):\n' + (cl.length > CLEANUP_MAX ? [...cl.slice(0, CLEANUP_MAX), `…${cl.length - CLEANUP_MAX} more cleanup lines`] : cl).join('\n');
       } catch { parts.push('backlog: unavailable'); }
     }
     const { real, stubs } = logs(proj);
@@ -131,9 +105,9 @@ export function worksOutput(proj) {
   const unsynced = readSyncFail(BANK);
   if (unsynced) parts.push(`bank not synced: ${unsynced}`);
   parts.push(curateNoticeLine(proj));
-  if (list) parts.push(list);
+  if (cleanup) parts.push(cleanup);
   const b = parts.filter(Boolean).join('\n\n');
-  return b ? `# Bank works: claimed item, open backlog and cleanup of this project\n\n${b}\n` : '';
+  return b ? `# Bank works: claimed item, notices and worktree cleanup of this project\n\n${b}\n` : '';
 }
 
 // Index rows before the cap: scope headers + note rows; the cap (INDEX_MAX lines) also holds the one head line.
