@@ -214,5 +214,4 @@ None identified.
 
 ### Undecided
 
-- `docs/adr/0038-pi-coding-agent-adapter.md` remains accepted despite removal of the pi adapter in commit `e6b15f27`; decide whether its status or scope needs revision.
 - Host behaviour on Claude Code auto-compaction and opencode prompt-block presentation needs a current live probe before reliance.
