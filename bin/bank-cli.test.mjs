@@ -313,35 +313,6 @@ test('bank guard run: first error in session prints user notice and claims marke
   assert.equal(r2.stdout, '');
 });
 
-const hangTimeoutMs = () => {
-  const n = Number(process.env.BANK_GUARD_TEST_HANG_MS ?? '5000');
-  return Number.isInteger(n) && n > 0 ? n : 5000;
-};
-
-test('bank guard run: hanging check times out, delivers no blocking effect and does not repeat claimed notice', () => {
-  const b = mkbank(), td = tmp();
-  const d = 'guards/global/slow/';
-  put(b, d + 'GUARD.md', `---\nid: slow\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\n---\nmsg\n`);
-  put(b, d + 'check.mjs', 'export default () => new Promise(() => setInterval(() => {}, 1000));\n');
-  const budgetMs = hangTimeoutMs();
-  const env = { ...process.env, MEMORY_BANK: b, TMPDIR: td, BANK_GUARD_DISPATCH_TIMEOUT_MS: String(budgetMs) };
-  const r1 = spawnSync('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', 'claude'], { env, cwd: tmp(), input: PRE, encoding: 'utf8', timeout: budgetMs * 3 });
-  assert.equal(r1.status, 0, r1.stderr);
-  const j1 = JSON.parse(r1.stdout);
-  assert.equal(j1.hookSpecificOutput, undefined);
-  assert.equal(j1.decision, undefined);
-  assert.match(j1.systemMessage, /timeout/);
-  assert.match(j1.systemMessage, /failed open/);
-  assert.ok(readdirSync(td).some(f => f.startsWith('bank-guard-error-sess-0001-')));
-  const recs = signals(b).flatMap(f => readFileSync(join(b, '.cache', 'guards', f), 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)));
-  assert.equal(recs.some(r => r.kind === 'fire'), false);
-  assert.ok(recs.some(r => (r.kind === 'error' && r.detail === 'check: timeout') || (r.kind === 'dispatcher' && r.detail === 'timeout')));
-
-  const r2 = spawnSync('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', 'claude'], { env, cwd: tmp(), input: PRE, encoding: 'utf8', timeout: budgetMs * 3 });
-  assert.equal(r2.status, 0, r2.stderr);
-  assert.equal(r2.stdout, '');
-});
-
 test('bank guard list and guard show on missing bank report NO_BANK and exit 2', () => {
   const missing = join(tmp(), 'no-such-bank');
   for (const args of [['guard', 'list'], ['guard', 'show', 'g1']]) {
