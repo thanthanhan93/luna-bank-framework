@@ -1,11 +1,92 @@
 #!/bin/sh
 # Installed by `bank setup` as a symlink in the shared git hooks dir.
-# After a merge (a `git pull` that merged): rebuild the graphify code graph and its report in this checkout.
-# Fail-open: a missing graphify or a failed extract never fails the merge.
-command -v graphify >/dev/null 2>&1 || exit 0
-cd "$(git rev-parse --show-toplevel)" || exit 0
-graphify extract . --code-only --no-viz >/dev/null 2>&1
-graphify cluster-only . --no-label >/dev/null 2>&1
+# After a merge (a `git pull` that merged): rebuild the graphify code graph, its report, and stamp meta.json.
+# Fail-open: any missing tool, failed extract, or failed stamp write never fails the merge.
+_raw_top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
+[ -n "$_raw_top" ] || exit 0
+_top=$(CDPATH= cd "$_raw_top" 2>/dev/null && pwd -P) || exit 0
+[ -n "$_top" ] && cd "$_top" || exit 0
+
+_head_sha=$(git rev-parse HEAD 2>/dev/null || printf '')
+_checked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf '')
+
+_write_stamp() {
+  _ok="$1"
+  _val="$2"
+  mkdir -p graphify-out 2>/dev/null || return 0
+  if [ "$_ok" = "true" ]; then
+    printf '{"head_sha":"%s","graph_sha256":"%s","checked_at":"%s","ok":true}\n' \
+      "$_head_sha" "$_val" "$_checked_at" > graphify-out/meta.json.tmp 2>/dev/null && \
+      mv -f graphify-out/meta.json.tmp graphify-out/meta.json 2>/dev/null || true
+  else
+    _err=$(printf '%s' "$_val" | tr -d '\n\r"\\')
+    printf '{"ok":false,"error":"%s","head_sha":"%s","checked_at":"%s"}\n' \
+      "$_err" "$_head_sha" "$_checked_at" > graphify-out/meta.json.tmp 2>/dev/null && \
+      mv -f graphify-out/meta.json.tmp graphify-out/meta.json 2>/dev/null || true
+  fi
+}
+
+_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" 2>/dev/null | awk '{print $1}'
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" 2>/dev/null | awk '{print $1}'
+  elif command -v node >/dev/null 2>&1; then
+    node -e 'const c=require("node:crypto"),fs=require("node:fs");process.stdout.write(c.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"))' "$1" 2>/dev/null
+  fi
+}
+
+_stamp_after_graph() {
+  _rc="$1"
+  _label="$2"
+  if [ "$_rc" -eq 0 ]; then
+    if [ -f graphify-out/graph.json ]; then
+      _gsha=$(_sha256 graphify-out/graph.json)
+      if [ -n "$_gsha" ]; then
+        _write_stamp true "$_gsha"
+      else
+        _write_stamp false "sha256 failed"
+      fi
+    else
+      _write_stamp false "missing graph.json"
+    fi
+  elif [ "$_rc" -eq 124 ]; then
+    _write_stamp false "$_label timeout"
+  else
+    _write_stamp false "$_label failed (exit $_rc)"
+  fi
+}
+
+_run_timed() {
+  _t="${GRAPHIFY_HOOK_TIMEOUT:-120}"
+  if command -v timeout >/dev/null 2>&1; then
+    timeout "$_t" "$@" >/dev/null 2>&1
+    return $?
+  elif command -v node >/dev/null 2>&1; then
+    node -e '
+      const { spawnSync } = require("node:child_process");
+      const t = Math.max(0.1, Number(process.argv[1]) || 120) * 1000;
+      const r = spawnSync(process.argv[2], process.argv.slice(3), { timeout: t, stdio: "ignore" });
+      if (r.error && r.error.code === "ETIMEDOUT") process.exit(124);
+      process.exit(r.status === null ? 1 : r.status);
+    ' "$_t" "$@" >/dev/null 2>&1
+    return $?
+  else
+    "$@" >/dev/null 2>&1
+    return $?
+  fi
+}
+
+if ! command -v graphify >/dev/null 2>&1; then
+  _write_stamp false "graphify not found"
+  exit 0
+fi
+_run_timed graphify extract . --code-only --no-viz
+_rc=$?
+if [ "$_rc" -eq 0 ]; then
+  _run_timed graphify cluster-only . --no-label || true
+fi
+_stamp_after_graph "$_rc" extract
 exit 0
 
 # graphify-merge-hook-start
