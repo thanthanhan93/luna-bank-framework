@@ -766,6 +766,15 @@ test('check: a session with no dispatcher record under a list-event tool-moment 
   assert.match(r.stdout, ABSENT);
 });
 
+test('check: a toolless session still counts for a mixed-moment list-event guard', () => {
+  const bank = tmp();
+  guard(bank, 'global', 'g1', gtext({ event: '[prompt-submit, after-tool]', effect: 'inject' }));
+  put(bank, 'work/p/log/2026-11-02-0900-stub-a.md', `---\nclosed: 2026-11-02T09:00:00.000Z\n---\n${stub('abcd1234-ffff', 1, 0)}`);
+  const r = run(bank, tmp(), 'check');
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, ABSENT);
+});
+
 const daysAgo = n => today(new Date(Date.now() - n * 864e5));
 
 test('check: a session older than the signal retention window is not reported', () => {

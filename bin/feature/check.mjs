@@ -87,6 +87,8 @@ function dispatcherAbsence(bank, guards, projects) {
   for (const g of guards) {
     const created = String(g.fm?.created ?? '');
     if (!DATE_RE.test(created)) continue;
+    const ev = eventsOf(g.fm);
+    const toolOnly = ev.length > 0 && ev.every(m => TOOL_MOMENTS.has(m));
     let missing = 0, latest = '', latestName = '';
     for (const p of projects) {
       if (g.scope !== 'global' && g.scope !== p) continue;
@@ -98,8 +100,8 @@ function dispatcherAbsence(bank, guards, projects) {
       ];
       for (const f of mds(join(bank, 'work', p, 'log'))) {
         const text = load2(join(bank, 'work', p, 'log', f)), id = sessionOf(text);
-        // A stub that counted no tool call is skipped for a guard on a tool moment: such a session never reaches that moment, and before the heartbeat only a targeted moment wrote a record.
-        if (!id || logDate(f) < created || logDate(f) < kept || (eventsOf(g.fm).some(m => TOOL_MOMENTS.has(m)) && /^tool uses:\s*0$/m.test(text))) continue;
+        // A stub that counted no tool call is skipped only when the guard targets exclusively tool moments: a non-tool moment (e.g. prompt-submit) is still reached, and before the heartbeat only a targeted moment wrote a record.
+        if (!id || logDate(f) < created || logDate(f) < kept || (toolOnly && /^tool uses:\s*0$/m.test(text))) continue;
         const sid8 = sidSafe(id).slice(0, 8);
         if (have.some(n => n.endsWith(`-${sid8}.jsonl`))) continue;
         missing++;
