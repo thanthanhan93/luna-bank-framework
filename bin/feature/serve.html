@@ -770,6 +770,7 @@ nav.views button.on {
 }
 
 .trash-view {
+  width: 100%;
   max-width: 900px;
 }
 
@@ -1411,7 +1412,7 @@ a.btn { text-decoration: none; }
 }
 
 .doc-refs {
-  margin: 0 0 16px;
+  margin: 20px 0 0;
   font-size: 12px;
   color: var(--text-muted);
 }
@@ -1426,6 +1427,86 @@ a.btn { text-decoration: none; }
 
 .doc-refs a:hover {
   text-decoration: underline;
+}
+
+.refs {
+  margin-top: 24px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-xs);
+  overflow: hidden;
+}
+
+.refs > summary {
+  padding: 10px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+}
+
+.refs > summary:hover {
+  background: var(--hover);
+}
+
+.refs-body {
+  border-top: 1px solid var(--border-subtle);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.refs .grp {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.refs .grp-h {
+  font-size: 11px;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+}
+
+.refs .refs-links, .refs .refs-stubs {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.refs .grp a {
+  color: var(--primary);
+  text-decoration: none;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.refs .grp a:hover {
+  text-decoration: underline;
+}
+
+.refs-ctrl {
+  margin-top: 2px;
+}
+
+.refs-stub-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 2px;
 }
 
 .doc-bar {
@@ -1761,8 +1842,12 @@ table.fm tr:last-child td {
 .tview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .tview-head-left { display: flex; align-items: center; gap: 8px; }
 .tview-head h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
+.trash-view .card { display: flex; flex-direction: column; gap: 12px; }
+.trash-view h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; display: flex; align-items: center; gap: 8px; }
+.trash-meta { margin: 0; }
 .trash-grp { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; margin-bottom: 12px; }
 .trash-grp .h { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; text-transform: capitalize; margin-bottom: 6px; }
+.trash-grp .h .btn { margin-left: auto; }
 .trow { display: flex; align-items: center; gap: 10px; padding: 5px 4px; font-size: 13px; border-top: 1px solid var(--border-subtle); }
 .trow .p { flex: 1; font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
 .trow .age { color: var(--text-muted); font-size: 12px; white-space: nowrap; }
@@ -2312,6 +2397,13 @@ async function fetchRefs() {
     for (const [p, refs] of Object.entries(r.refs)) { const f = byPath.get(p); if (f) f.refs = refs; }
     draw();
     if (location.hash === '#kanban') kanbanView();
+    if (cur && location.hash === '#' + encodeURI(cur)) {
+      const doc = $('r').querySelector('.doc'), f = byPath.get(cur);
+      if (doc && f) {
+        const old = doc.querySelector('.refs') || doc.querySelector('.doc-refs');
+        if (old) doc.replaceChildren(...[...doc.children].map(c => c === old ? buildRefs(f) : c));
+      }
+    }
   } catch {}
 }
 
@@ -2423,6 +2515,10 @@ function trashView() {
   const h2 = el('h2', 'Trash ');
   h2.append(el('span', 'this bank', 'chip'));
   card.append(h2);
+  const maxDays = Number(S.trashMaxAgeDays);
+  if (Number.isFinite(maxDays)) {
+    card.append(el('p', `Files purge automatically ${maxDays} days after delete (trash.max_age_days). Restore puts the file back at its path.`, 'm trash-meta'));
+  }
   if (!S.trash || !S.trash.length) {
     card.append(el('p', 'Trash is empty.', 'm empty-msg'));
     v.append(card);
@@ -2444,11 +2540,21 @@ function trashView() {
     const items = groups.get(kind);
     const grp = el('div', null, 'trash-grp');
     const hdr = el('div', null, 'h');
-    hdr.append(el('span', kind), el('span', String(items.length), 'chip'));
+    const pbtn = el('button', `Purge ${items.length} now`, 'btn btn-sm btn-danger');
+    pbtn.type = 'button';
+    pbtn.onclick = async () => {
+      const res = await api(`/api/purge?kind=${qp(kind)}`, 'POST');
+      if (!res.ok) alert('purge failed: ' + await res.text());
+      load();
+    };
+    hdr.append(el('span', kind), el('span', String(items.length), 'chip'), pbtn);
     grp.append(hdr);
     for (const x of items) {
       const rowEl = el('div', null, 'trow');
-      const ageEl = el('span', `deleted ${formatAge(Date.now() - +x.id)} ago`, 'age');
+      const now = Date.now();
+      const ageTxt = `deleted ${formatAge(now - +x.id)} ago`;
+      const purgeTxt = Number.isFinite(maxDays) ? ` · purges in ${formatAge(+x.id + maxDays * 864e5 - now)}` : '';
+      const ageEl = el('span', ageTxt + purgeTxt, 'age');
       ageEl.title = new Date(+x.id).toLocaleString();
       const btn = el('button', 'Restore', 'btn btn-sm');
       btn.onclick = async e => {
@@ -2555,6 +2661,68 @@ function draw() {
   }
 }
 
+const REF_CAP = 10;
+const refKindLabel = p => {
+  const k = p.split('/')[0];
+  if (k === 'work') return /^work\/[^/]+\/log\//.test(p) ? 'work logs' : 'work';
+  return k;
+};
+function buildRefs(f) {
+  const rl = f.refs || [];
+  if (!rl.length) return el('p', 'Referenced by: none', 'm doc-refs');
+  const det = el('details', null, 'refs');
+  const sum = el('summary');
+  sum.append(`Referenced by ${rl.length} file${rl.length === 1 ? '' : 's'}`);
+  const groups = new Map();
+  for (const p of rl) {
+    const lbl = refKindLabel(p);
+    if (!groups.has(lbl)) groups.set(lbl, []);
+    groups.get(lbl).push(p);
+  }
+  const order = ['rules', 'knowledge', 'skills', 'docs', 'work logs', 'work'];
+  const labels = [...groups.keys()].sort((a, b) => {
+    const ia = order.indexOf(a), ib = order.indexOf(b);
+    return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib) || a.localeCompare(b);
+  });
+  for (const lbl of labels) sum.append(chip(`${lbl} ${groups.get(lbl).length}`));
+  det.append(sum);
+
+  const body = el('div', null, 'refs-body');
+  const mkLink = p => { const a = el('a', p); a.href = '#' + encodeURI(p); return a; };
+  for (const lbl of labels) {
+    const list = groups.get(lbl);
+    const grp = el('div', null, 'grp');
+    grp.append(el('div', `${lbl} (${list.length})`, 'grp-h'));
+    const stubs = lbl === 'work logs' ? list.filter(p => workType(p) === 'stub') : [];
+    const main = lbl === 'work logs' ? list.filter(p => workType(p) !== 'stub') : list;
+    const linksBox = el('div', null, 'refs-links');
+    for (const p of main.slice(0, REF_CAP)) linksBox.append(mkLink(p));
+    grp.append(linksBox);
+    if (main.length > REF_CAP) {
+      const ctrl = el('div', null, 'refs-ctrl');
+      const moreBtn = el('button', `show all ${main.length}`, 'btn btn-sm');
+      moreBtn.type = 'button';
+      moreBtn.onclick = () => { linksBox.replaceChildren(...main.map(mkLink)); ctrl.replaceChildren(); };
+      ctrl.append(moreBtn);
+      grp.append(ctrl);
+    }
+    if (stubs.length) {
+      const stubBox = el('div', null, 'refs-stubs');
+      const line = el('div', null, 'refs-stub-line');
+      line.append(el('span', `+ ${stubs.length} stub log${stubs.length === 1 ? '' : 's'} (hidden)`));
+      const sbtn = el('button', 'show', 'btn btn-sm');
+      sbtn.type = 'button';
+      sbtn.onclick = () => { stubBox.replaceChildren(...stubs.map(mkLink)); };
+      line.append(sbtn);
+      stubBox.append(line);
+      grp.append(stubBox);
+    }
+    body.append(grp);
+  }
+  det.append(body);
+  return det;
+}
+
 async function show(p) {
   const f = S.files.find(x => x.p === p); if (!f) return;
   cur = p; opened.add(topDir(f)); opened.add(f.dir);
@@ -2579,15 +2747,13 @@ async function show(p) {
     const msg = el('div', null, 'empty'); msg.append(el('p', `Deleted ${p}. Restore it from Trash.`, 'm'));
     r.replaceChildren(msg); load();
   };
-  const rl = f.refs || [], refs = el('p', 'Referenced by: ' + (rl.length ? '' : 'none'), 'm doc-refs');
-  rl.forEach((x, i) => { const a = el('a', x); a.href = '#' + encodeURI(x); /* hashchange opens it; focusable */ refs.append(i ? ', ' : '', a); });
   const body = el('div', null, 'doc-body'); if (raw || !md) body.append(el('pre', text)); else body.innerHTML = render(text);
   const bar = el('div', null, 'doc-bar'); bar.append(del);
   if (md) bar.append(tog);
   if (p.endsWith('.html')) { const o = el('a', 'Open in browser', 'btn'); o.href = '/api/open?p=' + qp(p); o.target = '_blank'; o.rel = 'noopener'; bar.append(o); }
   bar.append(cls);
   const doc = el('article', null, 'doc');
-  doc.append(el('h2', p, 'doc-path'), el('p', [`${f.lines} lines`, 'created ' + (f.created || '?'), 'modified ' + f.mtime, f.tracked ? 'git-tracked' : 'untracked'].join(' · '), 'm doc-meta'), refs, bar, body);
+  doc.append(el('h2', p, 'doc-path'), el('p', [`${f.lines} lines`, 'created ' + (f.created || '?'), 'modified ' + f.mtime, f.tracked ? 'git-tracked' : 'untracked'].join(' · '), 'm doc-meta'), bar, body, buildRefs(f));
   r.replaceChildren(doc);
 }
 

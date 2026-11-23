@@ -68,5 +68,8 @@
   "router_haiku_model": { "default": "role-fast", "env": "ANTHROPIC_DEFAULT_HAIKU_MODEL" },
   "router_sonnet_model": { "default": "role-strong[1m]", "env": "ANTHROPIC_DEFAULT_SONNET_MODEL" },
   "router_opus_model": { "default": "role-specialist[1m]", "env": "ANTHROPIC_DEFAULT_OPUS_MODEL" }
+ },
+ "trash": {
+  "max_age_days": { "default": 30, "env": "BANK_TRASH_MAX_AGE_DAYS" }
  }
 }

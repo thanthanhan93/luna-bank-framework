@@ -1267,6 +1267,188 @@ test('serve.html: kanban delete redirects back to #kanban and focus reload is th
   }
 });
 
+const openSrvEnv = async (bank, extraEnv = {}) => {
+  const env = { ...process.env, MEMORY_BANK: bank, ...extraEnv };
+  if (!('BANK_TRASH' in extraEnv)) delete env.BANK_TRASH;
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env });
+  const [line] = await once(srv.stdout, 'data');
+  return { srv, base: `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}` };
+};
+
+test('serve: default per-bank trash dir under .cache/ui-trash and restore works', async () => {
+  const bank = tmp(), home = tmp();
+  put(bank, 'knowledge/p/note.md', 'note body\n');
+  const { srv, base } = await openSrvEnv(bank, { HOME: home });
+  try {
+    const del = await fetch(`${base}/api/file?p=knowledge/p/note.md`, { method: 'DELETE', headers: { 'x-bank': '1' } });
+    assert.equal(del.status, 204);
+    assert.ok(!existsSync(join(bank, 'knowledge/p/note.md')));
+
+    const st = await stateOf(base);
+    assert.equal(st.trash.length, 1);
+    assert.equal(st.trash[0].p, 'knowledge/p/note.md');
+    const id = st.trash[0].id;
+    assert.ok(existsSync(join(bank, '.cache', 'ui-trash', id, 'knowledge/p/note.md')), 'trash entry lands under <bank>/.cache/ui-trash');
+    assert.ok(existsSync(join(bank, '.cache', '.gitignore')), 'per-bank trash ensures .cache/.gitignore exists');
+    assert.ok(!existsSync(join(home, '.cache', 'bank-ui-trash')), 'legacy homedir trash not created');
+
+    const res = await fetch(`${base}/api/restore?id=${id}&p=knowledge/p/note.md`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(res.status, 204);
+    assert.ok(existsSync(join(bank, 'knowledge/p/note.md')));
+    assert.equal((await stateOf(base)).trash.length, 0);
+  } finally { srv.kill(); }
+});
+
+test('serve: migrates legacy shared ~/.cache/bank-ui-trash entries lazily without deleting legacy dir', async () => {
+  const bank = tmp(), home = tmp();
+  const legacyDir = join(home, '.cache', 'bank-ui-trash');
+  const id = String(Date.now() - 1000);
+  put(legacyDir, `${id}/knowledge/global/old.md`, 'legacy note\n');
+  const { srv, base } = await openSrvEnv(bank, { HOME: home });
+  try {
+    const st = await stateOf(base);
+    assert.deepEqual(st.trash, [{ id, p: 'knowledge/global/old.md' }]);
+    assert.ok(existsSync(join(bank, '.cache', 'ui-trash', id, 'knowledge/global/old.md')));
+    assert.ok(existsSync(join(bank, '.cache', '.gitignore')), 'migrated per-bank trash ensures .cache/.gitignore exists');
+    assert.ok(existsSync(legacyDir), 'legacy dir itself is preserved');
+    assert.ok(!existsSync(join(legacyDir, id)), 'migrated entry moved out of legacy dir');
+
+    const res = await fetch(`${base}/api/restore?id=${id}&p=knowledge/global/old.md`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(res.status, 204);
+    assert.equal(readFileSync(join(bank, 'knowledge/global/old.md'), 'utf8'), 'legacy note\n');
+  } finally { srv.kill(); }
+});
+
+test('serve: auto-purges expired trash entries on /api/state and honours BANK_TRASH_MAX_AGE_DAYS', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  const day = 864e5;
+  const oldId = String(Date.now() - 31 * day);
+  const youngId = String(Date.now() - 2 * day);
+  put(trash, `${oldId}/knowledge/p/old.md`, 'old\n');
+  put(trash, `${youngId}/knowledge/p/young.md`, 'young\n');
+
+  const a = await openSrvEnv(bank, { BANK_TRASH: trash });
+  try {
+    const st = await stateOf(a.base);
+    assert.equal(st.trashMaxAgeDays, 30);
+    assert.deepEqual(st.trash.map(x => x.id), [youngId]);
+    assert.ok(!existsSync(join(trash, oldId)), 'expired entry removed from disk');
+    assert.ok(existsSync(join(trash, youngId)), 'young entry kept on disk');
+  } finally { a.srv.kill(); }
+
+  const bank2 = tmp(), trash2 = join(tmp(), 'trash2');
+  const sixDays = String(Date.now() - 6 * day);
+  const twoDays = String(Date.now() - 2 * day);
+  put(trash2, `${sixDays}/rules/p/r1.md`, 'r1\n');
+  put(trash2, `${twoDays}/rules/p/r2.md`, 'r2\n');
+  const b = await openSrvEnv(bank2, { BANK_TRASH: trash2, BANK_TRASH_MAX_AGE_DAYS: '5' });
+  try {
+    const st = await stateOf(b.base);
+    assert.equal(st.trashMaxAgeDays, 5);
+    assert.deepEqual(st.trash.map(x => x.id), [twoDays]);
+    assert.ok(!existsSync(join(trash2, sixDays)));
+    assert.ok(existsSync(join(trash2, twoDays)));
+  } finally { b.srv.kill(); }
+});
+
+test('serve: POST /api/purge purges by kind, validates kind and x-bank header', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  const now = Date.now();
+  const id1 = String(now - 1000), id2 = String(now - 2000), id3 = String(now - 3000);
+  put(trash, `${id1}/knowledge/p/a.md`, 'a\n');
+  put(trash, `${id2}/knowledge/p/b.md`, 'b\n');
+  put(trash, `${id3}/rules/p/r.md`, 'r\n');
+  const { srv, base } = await openSrvEnv(bank, { BANK_TRASH: trash });
+  try {
+    assert.equal((await fetch(`${base}/api/purge?kind=knowledge`, { method: 'POST' })).status, 403);
+    assert.equal((await fetch(`${base}/api/purge?kind=bogus`, { method: 'POST', headers: { 'x-bank': '1' } })).status, 400);
+    assert.equal((await fetch(`${base}/api/purge`, { method: 'POST', headers: { 'x-bank': '1' } })).status, 400);
+
+    const res = await fetch(`${base}/api/purge?kind=knowledge`, { method: 'POST', headers: { 'x-bank': '1' } });
+    assert.equal(res.status, 204);
+
+    const st = await stateOf(base);
+    assert.deepEqual(st.trash, [{ id: id3, p: 'rules/p/r.md' }]);
+    assert.ok(!existsSync(join(trash, id1)));
+    assert.ok(!existsSync(join(trash, id2)));
+    assert.ok(existsSync(join(trash, id3, 'rules/p/r.md')));
+  } finally { srv.kill(); }
+});
+test('serve.html: doc view renders folded Referenced-by card below body with grouped limits, show-all, stub hiding, and empty fallback', async () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/target.md', '# Target\nBody paragraph\n');
+  put(bank, 'knowledge/p/lonely.md', '# Lonely\nNo refs here\n');
+  put(bank, 'rules/global/r1.md', 'refs p/target\n');
+  put(bank, 'rules/p/r2.md', 'refs p/target\n');
+  for (let i = 1; i <= 12; i++) put(bank, `knowledge/p/k${String(i).padStart(2, '0')}.md`, 'refs p/target\n');
+  put(bank, 'skills/global/s1/SKILL.md', '---\nname: s1\ndescription: d\n---\nrefs p/target\n');
+  put(bank, 'docs/p/d1.md', 'refs p/target\n');
+  put(bank, 'work/p/log/2026-11-01-0900-l1.md', 'refs p/target\n');
+  put(bank, 'work/p/log/archive/2026-11-02-0900-l2.md', 'refs p/target\n');
+  put(bank, 'work/p/log/2026-11-03-0900-stub-aaaaaaaa.md', 'refs p/target\n');
+  put(bank, 'work/p/log/archive/2026-11-04-0900-stub-bbbbbbbb.md', 'refs p/target\n');
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#knowledge/p/target.md';
+    await dom.settled();
+
+    const r = dom.byId.get('r');
+    const doc = r.querySelector('.doc');
+    assert.ok(doc, 'doc rendered');
+    const bodyIdx = doc.children.findIndex(c => c.classList?.contains('doc-body'));
+    const refsIdx = doc.children.findIndex(c => c.classList?.contains('refs'));
+    assert.ok(bodyIdx >= 0 && refsIdx > bodyIdx, 'refs card sits below doc-body');
+
+    const refs = doc.children[refsIdx];
+    assert.equal(refs.tagName, 'DETAILS');
+    assert.equal(refs.open, false, 'refs card collapsed by default');
+    const sum = refs.querySelector('summary');
+    assert.match(sum.textAll(), /Referenced by 20 files/);
+    const chipTexts = sum.querySelectorAll('.chip').map(c => c.textAll().trim());
+    assert.ok(chipTexts.some(t => /rules\s+2/.test(t)), 'rules count chip');
+    assert.ok(chipTexts.some(t => /knowledge\s+12/.test(t)), 'knowledge count chip');
+    assert.ok(chipTexts.some(t => /skills\s+1/.test(t)), 'skills count chip');
+    assert.ok(chipTexts.some(t => /docs\s+1/.test(t)), 'docs count chip');
+    assert.ok(chipTexts.some(t => /work logs\s+4/.test(t)), 'work logs count chip');
+
+    const grps = refs.querySelectorAll('.grp');
+    const kGrp = grps.find(g => /knowledge \(12\)/.test(g.textAll()));
+    assert.ok(kGrp, 'knowledge group rendered');
+    assert.equal(kGrp.querySelectorAll('a').length, 10, 'at most 10 links rendered initially');
+    const showAllBtn = kGrp.querySelectorAll('button').find(b => /show all 12/i.test(b.textContent));
+    assert.ok(showAllBtn, 'show all 12 button present');
+    showAllBtn.click();
+    assert.equal(kGrp.querySelectorAll('a').length, 12, 'show all reveals remaining links');
+
+    const wGrp = grps.find(g => /work logs \(4\)/.test(g.textAll()));
+    assert.ok(wGrp, 'work logs group rendered');
+    assert.equal(wGrp.querySelectorAll('a').length, 2, 'only non-stub logs shown initially');
+    assert.match(wGrp.textAll(), /\+ 2 stub logs \(hidden\)/);
+    const stubBtn = wGrp.querySelectorAll('button').find(b => /^show$/i.test(b.textContent.trim()));
+    assert.ok(stubBtn, 'stub show button present');
+    stubBtn.click();
+    assert.equal(wGrp.querySelectorAll('a').length, 4, 'show reveals stub logs');
+
+    dom.location.hash = '#knowledge/p/lonely.md';
+    await dom.settled();
+    const lonelyDoc = r.querySelector('.doc');
+    const lBodyIdx = lonelyDoc.children.findIndex(c => c.classList?.contains('doc-body'));
+    const lRefsIdx = lonelyDoc.children.findIndex(c => c.classList?.contains('doc-refs'));
+    assert.ok(lBodyIdx >= 0 && lRefsIdx > lBodyIdx, 'empty-refs line sits below doc-body');
+    assert.equal(lonelyDoc.querySelector('.refs'), null);
+    assert.match(lonelyDoc.children[lRefsIdx].textAll(), /Referenced by: none/);
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});
 test('serve.html: kanban rails default, X collapses, rail click expands, choices persist per bank in localStorage, blocked reason, parent grouping/filter, done 14d window + showall, conditional chips', async () => {
   const bank = tmp();
   const fmtDate = ms => {
@@ -1285,7 +1467,6 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
   put(bank, 'work/p/backlog/ready-stale.md', '---\ncreated: 2026-11-18\nstatus: ready\n---\n# Ready Stale\nTodo:\n- [ ] old (blocked: should not show on non-blocked card)\n');
   put(bank, `work/p/backlog/done/recent-one-${recentDoneDate}.md`, '---\ncreated: 2026-11-01\n---\n# Recent One\nParent: alpha\n');
   put(bank, `work/p/backlog/done/old-one-${oldDoneDate}.md`, '---\ncreated: 2026-10-01\n---\n# Old One\n');
-
   const { srv, base } = await openSrv(bank);
   let dom;
   try {
@@ -1294,9 +1475,9 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(byP['work/p/backlog/todo-p1.md'].parent, 'alpha');
     assert.equal(byP['work/p/backlog/ready-free.md'].parent, '');
     assert.equal(byP['work/p/backlog/blk-1.md'].blockedReason, 'user approval');
-    assert.equal(byP[`work/p/backlog/done/recent-one-${recentDoneDate}.md`].doneDate, recentDoneDate);
-    assert.equal(byP[`work/p/backlog/done/old-one-${oldDoneDate}.md`].doneDate, oldDoneDate);
-
+    assert.equal(byP['work/p/backlog/done/recent-one-' + recentDoneDate + '.md'].doneDate, recentDoneDate);
+    assert.equal(byP['work/p/backlog/done/old-one-' + oldDoneDate + '.md'].doneDate, oldDoneDate);
+    
     const html = await (await fetch(base + '/')).text();
     const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
     dom = createDom(html, base);
@@ -1386,7 +1567,50 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     srv.kill();
   }
 });
+test('serve.html: trash view shows age/purge countdown, max age meta line, and Purge-now button per kind', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash');
+  put(bank, 'knowledge/p/k.md', 'k\n');
+  put(bank, 'rules/p/r.md', 'r\n');
+  const { srv, base } = await openSrvEnv(bank, { BANK_TRASH: trash, BANK_TRASH_MAX_AGE_DAYS: '30' });
+  let dom;
+  try {
+    await fetch(`${base}/api/file?p=knowledge/p/k.md`, { method: 'DELETE', headers: { 'x-bank': '1' } });
+    await fetch(`${base}/api/file?p=rules/p/r.md`, { method: 'DELETE', headers: { 'x-bank': '1' } });
 
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    dom.advanceMs(3 * 864e5);
+    dom.location.hash = '#trash';
+    await dom.settled();
+
+    const r = dom.byId.get('r');
+    assert.match(r.textAll(), /Files purge automatically 30 days after delete \(trash\.max_age_days\)\. Restore puts the file back at its path\./);
+
+    const ages = r.querySelectorAll('.age').map(a => a.textContent);
+    assert.equal(ages.length, 2);
+    for (const txt of ages) assert.match(txt, /^deleted 3d ago · purges in 2[67]d$/);
+
+    const grps = r.querySelectorAll('.trash-grp');
+    assert.equal(grps.length, 2);
+    const kGrp = grps.find(g => g.querySelector('.h').textAll().includes('knowledge'));
+    const purgeBtn = kGrp.querySelector('.h').querySelectorAll('button').find(b => /Purge 1 now/.test(b.textContent));
+    assert.ok(purgeBtn, 'Purge N now button in kind header');
+
+    dom.requests.length = 0;
+    purgeBtn.click();
+    await dom.settled();
+    assert.ok(dom.requests.includes('/api/purge?kind=knowledge'), 'Purge click POSTs /api/purge?kind=knowledge');
+    assert.equal(r.querySelectorAll('.trash-grp').length, 1, 'purged kind removed after reload');
+    assert.ok(r.querySelector('.trash-grp').textAll().includes('rules/p/r.md'), 'other kind intact');
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});
 test('serve.html: theme picker defaults to indigo, switches and persists via localStorage, and toggles popover on button and outside click', async () => {
   const bank = tmp();
   put(bank, 'knowledge/p/note.md', '# Note\n');
