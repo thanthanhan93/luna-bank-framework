@@ -231,3 +231,19 @@ test('readSignals: valid files report nothing', () => {
   readSignals(bank, { warn: m => msgs.push(m) });
   assert.deepEqual(msgs, []);
 });
+
+test('appendSignal: appends local per-project per-session records and routes unresolved project to global', () => {
+  const bank = tmp();
+  const t1 = NOW, t2 = new Date(NOW.getTime() + 1000), t3 = new Date(NOW.getTime() + 2000), t4 = new Date(NOW.getTime() + 3000);
+  assert.equal(appendSignal({ guard: 'g1', version: 'v1', kind: 'run' }, { bank, project: 'projA', sid: 'sessAAAA', now: t1 }), true);
+  assert.equal(appendSignal({ guard: 'g1', version: 'v1', kind: 'fire', effect: 'block' }, { bank, project: 'projA', sid: 'sessAAAA', now: t2 }), true);
+  assert.equal(appendSignal({ guard: 'g1', version: 'v1', kind: 'run' }, { bank, project: 'projA', sid: 'sessBBBB', now: t3 }), true);
+  assert.equal(appendSignal({ guard: 'g2', version: 'v2', kind: 'run' }, { bank, project: '', sid: 'sessCCCC', now: t4 }), true);
+  assert.deepEqual(readdirSync(signalDir(bank, 'projA')).sort(), [`${today(NOW)}-sessAAAA.jsonl`, `${today(NOW)}-sessBBBB.jsonl`]);
+  assert.deepEqual(readdirSync(signalDir(bank, 'global')), [`${today(NOW)}-sessCCCC.jsonl`]);
+  assert.equal(lines(join(signalDir(bank, 'projA'), `${today(NOW)}-sessAAAA.jsonl`)).length, 2);
+  assert.equal(lines(join(signalDir(bank, 'global'), `${today(NOW)}-sessCCCC.jsonl`)).length, 1);
+  assert.deepEqual(readSignals(bank, { withProject: true }).map(r => `${r.project}:${r.guard}:${r.kind}`), [
+    'projA:g1:run', 'projA:g1:fire', 'projA:g1:run', 'global:g2:run',
+  ]);
+});

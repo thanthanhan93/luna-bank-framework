@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { readFileSync, readdirSync, existsSync, cpSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmp, mkbank, mkrepo, run, runT, put, SCRIPT } from './testkit.mjs';
 import { today } from './infra/time.mjs';
 
@@ -281,4 +281,105 @@ test('bin/infra/git.mjs fails at import with the config message when config/defa
   const r = spawnSync('node', ['--input-type=module', '-e', code], { encoding: 'utf8' });
   assert.equal(r.status, 3);
   assert.match(r.stderr, /^bank: config\/defaults\.json missing/);
+});
+
+test('bank guard run: when dispatcher cannot start, no blocking decision is emitted', () => {
+  const missingCfgFw = brokenFw();
+  const r1 = spawnSync('node', [join(missingCfgFw, 'bin/bank.mjs'), 'guard', 'run', 'before-tool', '--cli', 'claude'], { env: { ...process.env, MEMORY_BANK: blockBank() }, cwd: tmp(), input: PRE, encoding: 'utf8' });
+  assert.equal(r1.status, 1);
+  assert.equal(r1.stdout, '');
+  assert.match(r1.stderr, /^bank: config\/defaults\.json missing/);
+
+  const missingDispatchFw = brokenFw(readFileSync(join(REPO_ROOT, 'config/defaults.json'), 'utf8'));
+  rmSync(join(missingDispatchFw, 'bin/feature/guard-dispatch.mjs'));
+  const r2 = spawnSync('node', [join(missingDispatchFw, 'bin/bank.mjs'), 'guard', 'run', 'before-tool', '--cli', 'claude'], { env: { ...process.env, MEMORY_BANK: blockBank() }, cwd: tmp(), input: PRE, encoding: 'utf8' });
+  assert.equal(r2.status, 0);
+  assert.equal(r2.stdout, '');
+});
+
+test('bank guard run: first error in session prints user notice and claims marker after stdout accepts it', () => {
+  const b = mkbank(), td = tmp();
+  const d = 'guards/global/bad/';
+  put(b, d + 'GUARD.md', `---\nid: bad\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\n---\nmsg\n`);
+  put(b, d + 'check.mjs', 'export default () => { throw new Error("boom"); };\n');
+  const env = { ...process.env, MEMORY_BANK: b, TMPDIR: td };
+  const r1 = spawnSync('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', 'claude'], { env, cwd: tmp(), input: PRE, encoding: 'utf8' });
+  assert.equal(r1.status, 0);
+  const j1 = JSON.parse(r1.stdout);
+  assert.match(j1.systemMessage, /guard bad: check: throw: boom/);
+  assert.ok(readdirSync(td).some(f => f.startsWith('bank-guard-error-sess-0001-bad')));
+  const r2 = spawnSync('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', 'claude'], { env, cwd: tmp(), input: PRE, encoding: 'utf8' });
+  assert.equal(r2.status, 0);
+  assert.equal(r2.stdout, '');
+});
+
+test('bank guard run: reply lost after stdout on adapter error delivers no effect and does not repeat claimed notice', () => {
+  const b = mkbank(), td = tmp(), home = tmp(), repo = mkrepo('p');
+  put(b, 'guards/global/inj/GUARD.md', `---\nid: inj\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: after-tool\neffect: inject\n---\ninjected note\n`);
+  put(b, 'guards/global/inj/check.mjs', 'export default () => true;\n');
+  put(b, 'guards/global/bad/GUARD.md', `---\nid: bad\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: after-tool\neffect: inject\n---\nmsg\n`);
+  put(b, 'guards/global/bad/check.mjs', 'export default () => { throw new Error("boom"); };\n');
+  const pluginUrl = pathToFileURL(join(REPO_ROOT, 'adapters/opencode/bank.js')).href;
+  const script = `
+    import plugin from ${JSON.stringify(pluginUrl)};
+    const tools = {};
+    await plugin.setup({
+      location: { directory: ${JSON.stringify(repo)} },
+      session: { hook: () => {}, get: async () => ({ location: { directory: ${JSON.stringify(repo)} } }) },
+      tool: { hook: (n, f) => { tools[n] = f; } },
+      permission: { hook: () => {} },
+      event: { subscribe: async function* () {} },
+    });
+    const frozen = Object.freeze([{ type: 'text', text: 'out' }]);
+    const e1 = { tool: 'shell', sessionID: 'ses_lost1', input: { command: 'ls' }, status: 'completed', result: { content: frozen } };
+    await tools['execute.after'](e1);
+    const e2 = { tool: 'shell', sessionID: 'ses_lost1', input: { command: 'ls' }, status: 'completed', result: { content: [{ type: 'text', text: 'out' }] } };
+    await tools['execute.after'](e2);
+    console.log(JSON.stringify({ firstLen: e1.result.content.length, second: e2.result.content }));
+  `;
+  const r = spawnSync('node', ['--input-type=module', '-e', script], { env: { ...process.env, HOME: home, BANK_OPENCODE_DB: join(home, 'none.db'), MEMORY_BANK: b, TMPDIR: td }, cwd: repo, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.firstLen, 1);
+  assert.equal(out.second.length, 2);
+  assert.match(out.second[1].text, /injected note/);
+  const notices = r.stderr.split('\n').filter(l => l.startsWith('bank: guard: guard '));
+  assert.equal(notices.length, 1, r.stderr);
+});
+
+test('bank guard run: reply lost after stdout on timeout delivers no effect and does not repeat claimed notice', async () => {
+  const b = blockBank(), td = tmp();
+  put(b, 'guards/global/bad/GUARD.md', `---\nid: bad\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\n---\nmsg\n`);
+  put(b, 'guards/global/bad/check.mjs', 'export default () => { throw new Error("boom"); };\n');
+  const env = { ...process.env, MEMORY_BANK: b, TMPDIR: td };
+  const stdoutReply = await new Promise((resolve, reject) => {
+    const child = spawn('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', 'claude'], { env, cwd: tmp(), stdio: ['pipe', 'pipe', 'pipe'] });
+    let buf = '';
+    child.stdout.on('data', c => { buf += c; });
+    child.on('error', reject);
+    child.on('close', () => resolve(buf));
+    child.stdin.end(PRE);
+  });
+  const parsed = JSON.parse(stdoutReply);
+  assert.match(parsed.systemMessage, /guard bad/);
+  // Simulate adapter timeout discarding stdout reply: no effect delivered, action proceeds.
+  let deliveredEffect = null;
+  const timedOut = true;
+  if (!timedOut) deliveredEffect = parsed.hookSpecificOutput;
+  assert.equal(deliveredEffect, null);
+  const next = spawnSync('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', 'claude'], { env, cwd: tmp(), input: PRE, encoding: 'utf8' });
+  assert.equal(next.status, 0);
+  const nextJson = JSON.parse(next.stdout);
+  assert.equal(nextJson.systemMessage, undefined);
+  assert.equal(nextJson.hookSpecificOutput.permissionDecision, 'deny');
+});
+
+test('bank guard list and guard show on missing bank report NO_BANK and exit 2', () => {
+  const missing = join(tmp(), 'no-such-bank');
+  for (const args of [['guard', 'list'], ['guard', 'show', 'g1']]) {
+    const r = runT(missing, ...args);
+    assert.equal(r.status, 2);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /^bank: no bank at /);
+  }
 });

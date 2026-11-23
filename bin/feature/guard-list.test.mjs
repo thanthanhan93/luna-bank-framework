@@ -4,8 +4,9 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, tmp, putGuard, putSignals, run } from '../testkit.mjs';
 import { readGuards } from '../entity/guard.mjs';
-import { readSignals } from '../entity/guard-signal.mjs';
+import { readSignals, signalDir } from '../entity/guard-signal.mjs';
 import { listLines, main } from './guard-list.mjs';
+import { main as showMain } from './guard-show.mjs';
 
 const NOW = new Date('2026-11-02T10:00:00Z');
 const DAY = '2026-11-02';
@@ -137,4 +138,39 @@ test('list: a signal record of another version is still counted under the id', a
   await putSignals(b, 'global', [sig('alpha', 'run'), { guard: 'alpha', version: g.version, kind: 'run' }, { guard: 'alpha', version: '', kind: 'run' }], { now: NOW });
   const lines = listLines([g], readSignals(b));
   assert.equal(cells(lines[1])[3], '3');
+});
+
+test('list and show: unreadable signal files are skipped without failing and valid counts remain', async () => {
+  const b = mkbank();
+  putGuard(b, 'global', 'alpha');
+  await putSignals(b, 'global', [sig('alpha', 'run'), sig('alpha', 'fire')], { now: NOW });
+  mkdirSync(join(signalDir(b, 'global'), '2026-11-02-unreadable.jsonl'));
+  const lr = await capture(() => main([], { bank: b }));
+  assert.equal(lr.code, 0);
+  assert.deepEqual(cells(lr.out.split('\n')[1]).slice(3, 6), ['1', '1', '0']);
+  const sr = await capture(() => showMain(['alpha'], { bank: b }));
+  assert.equal(sr.code, 0);
+  assert.ok(sr.out.includes('counts (all versions): runs=1 fires=1 errors=0'));
+});
+
+test('list and show: malformed signal lines are skipped and valid counts remain', async () => {
+  const b = mkbank();
+  putGuard(b, 'global', 'alpha');
+  const dir = signalDir(b, 'global');
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, '2026-11-02-badlines.jsonl'), [
+    JSON.stringify({ ts: NOW.toISOString(), ...sig('alpha', 'run') }),
+    '{not json',
+    '[1, 2]',
+    '"str"',
+    JSON.stringify({ ts: NOW.toISOString(), ...sig('alpha', 'fire') }),
+  ].join('\n') + '\n');
+  const lr = await capture(() => main([], { bank: b }));
+  assert.equal(lr.code, 0);
+  assert.deepEqual(cells(lr.out.split('\n')[1]).slice(3, 6), ['1', '1', '0']);
+  assert.match(lr.err, /malformed/);
+  const sr = await capture(() => showMain(['alpha'], { bank: b }));
+  assert.equal(sr.code, 0);
+  assert.ok(sr.out.includes('counts (all versions): runs=1 fires=1 errors=0'));
+  assert.match(sr.err, /malformed/);
 });

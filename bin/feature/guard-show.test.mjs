@@ -150,3 +150,29 @@ test('show via the CLI: bank guard show <id> exits 0, bank guard show nope exits
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /unknown guard nope/);
 });
+
+test('show: normal run prints declaration, message, fixture and signal counts, and check.mjs when present', async () => {
+  const b = mkbank();
+  putGuard(b, 'global', 'with-check', {
+    fm: { fact: 'f', source: 'user order', event: 'before-tool', effect: 'block' },
+    body: 'stop running that',
+    check: 'export default () => true;\n',
+    fixtures: { fire: { expect: 'fire', event: {} }, pass: { expect: 'pass', event: {} } },
+  });
+  putGuard(b, 'global', 'no-check', { body: 'match only msg' });
+  await putSignals(b, 'global', [sig('with-check', 'run'), sig('with-check', 'fire')], { now: NOW });
+  const withC = await capture(() => main(['with-check'], { bank: b }));
+  assert.equal(withC.code, 0);
+  for (const needle of [
+    'id: with-check',
+    'scope: global',
+    'tests: 2 fixture(s)',
+    'counts (all versions): runs=1 fires=1 errors=0',
+    'message:\n  stop running that',
+    'check.mjs (trusted code):\n  export default () => true;',
+  ]) assert.ok(withC.out.includes(needle), needle);
+  const noC = await capture(() => main(['no-check'], { bank: b }));
+  assert.equal(noC.code, 0);
+  assert.ok(noC.out.includes('message:\n  match only msg'));
+  assert.ok(!noC.out.includes('check.mjs'));
+});

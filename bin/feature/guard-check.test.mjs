@@ -304,3 +304,15 @@ export default (event, ctx) => { writeFileSync('stage.txt', ctx?.state?.dir ?? '
   assert.ok(stage.includes('bank-guard-fixture-'), stage);
   assert.ok(!existsSync(stage), stage);
 });
+
+test('invariant: check.mjs runs in a separate killable process', async () => {
+  const g = mk({}, `import { writeFileSync } from 'node:fs';
+export default () => { writeFileSync('pid.txt', String(process.pid)); return new Promise(() => setInterval(() => {}, 1000)); };`);
+  const r = await decide(g, BASH('x'), { timeoutMs: 250 });
+  assert.deepEqual(r, { fire: false, error: 'timeout' });
+  const childPid = Number(readFileSync(join(g.dir, 'pid.txt'), 'utf8'));
+  assert.ok(Number.isInteger(childPid) && childPid > 0);
+  assert.notEqual(childPid, process.pid);
+  await new Promise(ok => setTimeout(ok, 50));
+  assert.throws(() => process.kill(childPid, 0), { code: 'ESRCH' });
+});
