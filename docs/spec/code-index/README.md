@@ -50,7 +50,7 @@ Every claim about code relationships carries the graphify output it came from, o
 - Re-extract semantics by hand when whitelisted docs change; incremental runs re-chunk only changed files (measured 2026-11-23: 34 files re-extracted, 291 cached, $0.4044 est. deepseek cost, 183,401 in / 245,200 out tokens).
 - After changing `.graphifyignore`, stale nodes of removed files are purged by `graphify update . --force` at zero LLM cost (measured 2026-11-23: 22 stale nodes purged, semantic edges untouched; graphify keeps its own backup of the previous semantic graph under `graphify-out/<date>/`); a full `graphify extract --force` re-runs the semantic pass and costs ~$0.40 — only for scope-wide rebuilds.
 - `graphify update --force` also regenerates `GRAPH_REPORT.md` and `graph.html` free (communities named by hub node, not LLM) — the human-facing views; agent-facing answers come from the graph itself.
-- AST freshness per worktree comes from the checkout hook; a failed or timed-out extract leaves the previous graph with no warning — stamp and staleness check are tracked in backlog `graphify-stamp-and-worktree-cache`.
+- AST freshness per worktree comes from the checkout and merge hooks, which write `graphify-out/meta.json` (`head_sha`, `graph_sha256`, `checked_at`, `ok`), including `ok: false` on failure; staleness is checked with `node tools/graphify-fresh.mjs` (re-stamped after manual extract with `--stamp`).
 
 ## Invariants
 
