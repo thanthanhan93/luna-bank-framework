@@ -100,7 +100,7 @@ Failures shared by every step:
 | `context rules` | `# Bank rules: ...` then project rule bodies; `--global` adds `rules/global/*` first | without `--global`: whole rules under `OUT_MAX`, later rules listed by path to Read ([README](README.md) step 2); `--global` uncapped |
 | `context skills` | `# SKILLS: ...` then one line per project skill (`SKILL_DESC_MAX` 250 chars per description) | `SKILLS_MAX` 40 lines and under 9,000 chars (`context.mjs:153-169`) |
 | `context index` | `# INDEX: ...` then notes of `knowledge/global/` and `knowledge/<project>/` | `INDEX_MAX` 120 lines; over it, one line per scope (`context.mjs:142-150`) |
-| `context works` | `# Bank works: ...`: claimed item, uncurated count, one curate notice line (ready over failed over skipped), backlog list, cleanup block | `BACKLOG_MAX` 30 items, `CLEANUP_MAX` 10 lines, then `cap()` (`context.mjs:22,104-133,251`) |
+| `context works` | `# Bank works: ...`: claimed item, uncurated count, sync notice, one curate notice line (ready over failed over skipped), worktree cleanup block | `CLEANUP_MAX` 10 lines, then `cap()` (`context.mjs:22,86-111,229`) |
 
   - The curate notice line of `context works` (`context.mjs:73-84`), one line, first match wins:
     - `curate run <id> ready (<age>)` followed by ` - run /curate review - background curate paused` (`READY_NOTICE_TAIL`, `bin/entity/run-state.mjs:78`); with two or more ready runs, `<n> curate runs ready (projects <list>)` and the same tail.

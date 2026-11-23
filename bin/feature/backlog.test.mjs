@@ -284,27 +284,29 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, unavailabl
 
   const ctx = run(bank, repo, 'context', 'works').stdout;
   assert.match(ctx, /Claimed by this branch: work\/bl2\/backlog\/own-task\.md\n# Own Task\nIntent: finish it\n- \[ \] do step 1\nNotes: read ## Notes in work\/bl2\/backlog\/own-task\.md for item context; read Handoff: in the previous session log \(bank recent\) when you need the last handoff\./);
-  assert.match(ctx, /- taken-item \[running\] \[drift: checkout missing\] @antigravity feat\/other/);
-  assert.match(ctx, /- blocked-item \[blocked\] @dispatcher/);
-  assert.match(ctx, /- parked-item \[todo\] \[waits-on: CI is green\]/);
-  assert.match(ctx, /- open-item \[ready\] @claude/);
-  assert.doesNotMatch(ctx, /\[parked:/);
+  assert.doesNotMatch(ctx, /taken-item|blocked-item|parked-item|open-item|Backlog \(/);
 
-  // sort check: running before blocked before ready before todo
-  const posTaken = ctx.indexOf('- taken-item');
-  const posBlocked = ctx.indexOf('- blocked-item');
-  const posOpen = ctx.indexOf('- open-item');
-  const posParked = ctx.indexOf('- parked-item');
+  // backlog list: sorted by explicit status lane then id; no Todo-text inference
+  const listOut = run(bank, repo, 'backlog', 'list').stdout;
+  assert.match(listOut, /- taken-item \[running\] \[drift: checkout missing\] @antigravity feat\/other/);
+  assert.match(listOut, /- blocked-item \[blocked\] @dispatcher/);
+  assert.match(listOut, /- parked-item \[todo\] \[waits-on: CI is green\]/);
+  assert.match(listOut, /- open-item \[ready\] @claude/);
+  assert.doesNotMatch(listOut, /\[parked:/);
+
+  const posTaken = listOut.indexOf('- taken-item');
+  const posBlocked = listOut.indexOf('- blocked-item');
+  const posOpen = listOut.indexOf('- open-item');
+  const posParked = listOut.indexOf('- parked-item');
   assert.ok(posTaken >= 0 && posBlocked >= 0 && posOpen >= 0 && posParked >= 0);
   assert.ok(posTaken < posBlocked && posBlocked < posOpen && posOpen < posParked, 'sorted by explicit status lane');
 
-  // cap: 35 items -> 30 lines + …5 more
+  // backlog list is uncapped: 35 items -> all 35 lines
   const capBank = tmp(), capRepo = mkrepo('blcap');
   for (let i = 0; i < 35; i++) put(capBank, `work/blcap/backlog/item-${String(i).padStart(2, '0')}.md`, `# Item ${i}\n`);
-  const capCtx = run(capBank, capRepo, 'context', 'works').stdout;
-  assert.match(capCtx, /…5 more \(backlog list\)/);
-  const capLines = capCtx.split('\n').filter(l => l.startsWith('- item-'));
-  assert.equal(capLines.length, 30);
+  const capList = run(capBank, capRepo, 'backlog', 'list').stdout;
+  assert.equal(capList.split('\n').filter(l => l.startsWith('- item-')).length, 35);
+  assert.equal(run(capBank, capRepo, 'context', 'works').stdout, '');
 });
 
 test('context: claimed item filters out [x] lines', () => {
@@ -390,7 +392,14 @@ test('backlog: legacy prio line ignored by list and sort (taken first, then id)'
   put(bank, 'work/bl10/backlog/mid.md', '---\nprio: 1\n---\n# Mid\n');
   put(bank, 'work/bl10/backlog/mid.claim', 'feat/x\ncheckout: /nonexistent\nlinked: 2026-11-01T00:00:00.000Z\n');
   const out = run(bank, repo, 'backlog', 'list').stdout.trim().split('\n');
-  assert.deepEqual(out, ['- mid [drift: checkout missing] feat/x', '- alpha', '- zeta']);
+  assert.deepEqual(out, [
+    '- mid [drift: checkout missing] feat/x',
+    '- alpha',
+    '- zeta',
+    '',
+    'Cleanup (commands in the protocol):',
+    'idle link: mid [checkout missing] feat/x (backlog release mid)',
+  ]);
 });
 
 test('backlog add: --intent newline does not inject a line', () => {
@@ -1241,4 +1250,60 @@ test('backlog status --intent and --waits-on: derives lane automatically and pre
     assert.match(readFileSync(f, 'utf8'), new RegExp(`^status: ${lane}$`, 'm'));
     assert.equal(run(bank, repo, 'backlog', 'status', 'idea', '--waits-on', 'CI green').status, 2);
   }
+});
+
+const dayName = n => { const d = new Date(Date.now() - n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+
+test('backlog list: cleanup block shows idle links, all-children-done parents, and done open Todos (max 5/item, clipped 100, uncapped total); no worktree lines', () => {
+  const bank = tmp(), repo = mkrepo('blcl', 'main'), today = dayName(0), old = dayName(5);
+  const wtOrphan = join(tmp(), 'wt-orphan');
+  g(repo, 'worktree', 'add', '-q', wtOrphan, '-b', 'feat-orphan');
+  put(bank, 'work/blcl/backlog/par.md', '# P\n');
+  put(bank, 'work/blcl/backlog/open-par.md', '# Q\n');
+  put(bank, 'work/blcl/backlog/open-kid.md', '# kid\nParent: open-par\nTodo:\n- [ ] x\n');
+  put(bank, 'work/blcl/backlog/done/c1-2026-11-05.md', '# c1\nParent: par\nDone: x\n');
+  put(bank, 'work/blcl/backlog/done/c2-2026-11-06.md', '# c2\nParent: par\nDone: y\n');
+  put(bank, 'work/blcl/backlog/done/c9-2026-11-06.md', '# c9\nParent: open-par\nDone: y\n');
+  put(bank, `work/blcl/backlog/done/x-${today}.md`, '# x\nDone: PR 1 merged\nTodo:\n- [ ] merge step\n');
+  put(bank, `work/blcl/backlog/done/y-${old}.md`, '# y\nDone: PR 2 merged\nTodo:\n- [ ] old step\n');
+  const todos = Array.from({ length: 8 }, (_, n) => `- [ ] t${n} ${'z'.repeat(150)}`).join('\n');
+  put(bank, `work/blcl/backlog/done/big-${today}.md`, `# big\nDone: x\nTodo:\n${todos}\n`);
+  for (let n = 0; n < 12; n++) {
+    const id = `i${String(n).padStart(2, '0')}`;
+    put(bank, `work/blcl/backlog/${id}.md`, `# ${id}\n`);
+    put(bank, `work/blcl/backlog/${id}.claim`, `feat-${id}\ncheckout: /nonexistent\nlinked: 2026-11-01T00:00:00.000Z\n`);
+  }
+  const r = run(bank, repo, 'backlog', 'list');
+  assert.equal(r.status, 0, r.stderr);
+  const out = r.stdout;
+  assert.match(out, /^Cleanup \(commands in the protocol\):$/m);
+  for (let n = 0; n < 12; n++) {
+    const id = `i${String(n).padStart(2, '0')}`;
+    assert.match(out, new RegExp(`^idle link: ${id} \\[checkout missing\\] feat-${id} \\(backlog release ${id}\\)$`, 'm'));
+  }
+  assert.doesNotMatch(out, /more cleanup lines/);
+  assert.doesNotMatch(out, /worktree without item|worktree of done item/);
+  assert.match(out, /^par: all children done$/m);
+  assert.doesNotMatch(out, /^open-par: all children done$/m);
+  assert.match(out, new RegExp(`^done x \\(${today}\\) has open Todo: merge step$`, 'm'));
+  assert.doesNotMatch(out, /old step/);
+  const bigLines = out.split('\n').filter(l => l.startsWith('done big'));
+  assert.equal(bigLines.length, 5);
+  assert.match(bigLines[0], /has open Todo: t0 z+/);
+  assert.ok(bigLines[0].split('open Todo: ')[1].length <= 100, bigLines[0]);
+  assert.match(out, new RegExp(`^…3 more in done/big-${today}\\.md$`, 'm'));
+});
+
+test('backlog list: no cleanup header without cleanup lines; unreadable done dir drops cleanup block only', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const bank = tmp(), repo = mkrepo('blcl2');
+  put(bank, 'work/blcl2/backlog/x.md', '# x\n');
+  assert.doesNotMatch(run(bank, repo, 'backlog', 'list').stdout, /Cleanup/);
+  const d = join(bank, 'work/blcl2/backlog/done');
+  put(bank, 'work/blcl2/backlog/done/a-2026-11-05.md', '# a\n');
+  chmodSync(d, 0o000);
+  try {
+    const out = run(bank, repo, 'backlog', 'list').stdout;
+    assert.match(out, /^- x$/m);
+    assert.doesNotMatch(out, /Cleanup/);
+  } finally { chmodSync(d, 0o755); }
 });

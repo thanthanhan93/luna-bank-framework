@@ -486,9 +486,10 @@ test('check warns, never fails, when the whole session-start load passes 45000',
 });
 
 test('check: the ceiling counts glossary, protocol and works, not only rules, index and skills', () => {
-  const bank = tmp(), repo = mkrepo('p');
+  const bank = tmp(), repo = mkrepo('p'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'rules/global/g.md', FM + 'x'.repeat(28000)); // with glossary and protocol (about 14000) under 45000
-  for (let i = 0; i < 30; i++) put(bank, `work/p/backlog/i${i}.md`, `# item ${i}\nIntent: ${'w'.repeat(200)}\n`);
+  put(bank, 'work/p/backlog/i0.md', `# item 0\nIntent: ${'w'.repeat(3500)}\n`);
+  put(bank, 'work/p/backlog/i0.claim', `${br}\n`);
   const r = checkIn(bank, repo), p = +r.stdout.match(/^  p +\d+ +\d+ +\d+\/120 +\d+ +(\d+) \/ 45000 /m)[1];
   assert.ok(p > 45000, `session ${p}`);
   assert.match(r.stdout, /^warn: context session \(p\): session-start load \d+ chars, warn at 45000$/m);
@@ -528,10 +529,11 @@ const checkDataIn = (bank, repo) => {
 };
 
 test('checkData: sizes carry parts and session that agree with total, switches zero the parts', () => {
-  const bank = tmp(), repo = mkrepo('p');
+  const bank = tmp(), repo = mkrepo('p'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'rules/global/g.md', FM + 'x'.repeat(1000));
   put(bank, 'rules/p/r.md', FM + 'y'.repeat(500));
   put(bank, 'work/p/backlog/item.md', 'b'.repeat(3000));
+  put(bank, 'work/p/backlog/item.claim', `${br}\n`);
   for (let i = 0; i < 5; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
   for (let i = 0; i < 3; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
   const sum = (d, s) => d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + s.parts.rules + s.parts.skills + s.parts.index + s.parts.works;
