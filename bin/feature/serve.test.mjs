@@ -285,7 +285,8 @@ test('serve: POST /api/commit holds back file with secret', async () => {
     assert.ok(body.held.includes('knowledge/x/leaky.md'));
 
     const stAfter = await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json();
-    assert.equal(stAfter.dirty, 1); // leaky.md remains uncommitted
+    assert.equal(stAfter.dirty, 0); // held-back leaky.md is excluded from dirty
+    assert.deepEqual(stAfter.held, [{ p: 'knowledge/x/leaky.md', secret: 'api key sk-' }]);
 
     const ls = g(bank, 'ls-files').split('\n').filter(Boolean);
     assert.ok(ls.includes('knowledge/x/safe.md'));
@@ -1662,6 +1663,79 @@ test('serve.html: theme picker defaults to indigo, switches and persists via loc
   } finally {
     await dom?.settled().catch(() => {});
     await dom2?.settled().catch(() => {});
+    srv.kill();
+  }
+});
+
+test('serve: /api/state excludes held secret files from dirty and clears dirty when only held files remain', async () => {
+  const bank = mkbank();
+  put(bank, 'knowledge/p/base.md', '# Base\n');
+  g(bank, 'add', '-A');
+  g(bank, 'commit', '-q', '-m', 'base');
+
+  put(bank, 'knowledge/p/base.md', '# Base edited\n');
+  const secretPath = 'knowledge/p/secret.md';
+  put(bank, secretPath, 'token ghp_' + 'a'.repeat(36) + '\n');
+
+  const { srv, base } = await openSrv(bank);
+  try {
+    let st = await stateOf(base);
+    assert.equal(st.dirty, 1);
+    assert.deepEqual(st.held, [{ p: secretPath, secret: 'github token' }]);
+
+    g(bank, 'checkout', '--', 'knowledge/p/base.md');
+    st = await stateOf(base);
+    assert.equal(st.dirty, 0);
+    assert.deepEqual(st.held, [{ p: secretPath, secret: 'github token' }]);
+  } finally { srv.kill(); }
+});
+
+test('serve.html: held-back banner renders middle-ellipsis short name with full path in title and clears dirty banner when dirty is 0', async () => {
+  const bank = mkbank();
+  const longPath = 'knowledge/very-long-project-scope-name/nested-directory-segment/sub-segment/secret-token-notes.md';
+  put(bank, 'knowledge/p/normal.md', '# Normal\n');
+  g(bank, 'add', '-A');
+  g(bank, 'commit', '-q', '-m', 'base');
+
+  put(bank, 'knowledge/p/normal.md', '# Normal edited\n');
+  put(bank, longPath, 'token ghp_' + 'a'.repeat(36) + '\n');
+
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    const warn = dom.byId.get('warn');
+    assert.equal(warn.style.display, 'flex');
+    const heldIdx = warn.children.findIndex(c => c.id === 'warn-held');
+    const bodyIdx = warn.children.findIndex(c => c.id === 'warn-body');
+    assert.ok(heldIdx >= 0, '#warn-held rendered');
+    assert.ok(bodyIdx > heldIdx, '#warn-held appears above #warn-body');
+    const heldEl = warn.children[heldIdx];
+    assert.match(heldEl.textAll(), /Held back \(possible secret\) — not committed or synced/);
+    const fileEl = heldEl.querySelector('.warn-held-file');
+    assert.ok(fileEl, 'held file row rendered');
+    assert.ok(fileEl.textContent.includes('…'), 'short name uses middle ellipsis');
+    assert.ok(fileEl.textContent.length < longPath.length, 'short name is shorter than full path');
+    assert.ok(fileEl.title.includes(longPath), 'title carries full path');
+    assert.ok(fileEl.title.includes('github token'), 'title carries secret pattern name');
+
+    g(bank, 'checkout', '--', 'knowledge/p/normal.md');
+    dom.advanceMs(2500);
+    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    await dom.settled();
+
+    assert.equal(warn.style.display, 'flex');
+    assert.ok(warn.children.some(c => c.id === 'warn-held'), '#warn-held stays visible');
+    assert.ok(!warn.children.some(c => c.id === 'warn-body'), '#warn-body clears when only held files remain');
+    assert.match(dom.byId.get('status-text').textContent, /^0 uncommitted/);
+    assert.equal(dom.byId.get('status-commit').disabled, true);
+  } finally {
+    await dom?.settled().catch(() => {});
     srv.kill();
   }
 });

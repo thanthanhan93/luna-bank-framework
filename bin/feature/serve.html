@@ -878,6 +878,27 @@ select:focus {
   line-height: 1.45;
 }
 
+#warn-held {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.warn-held-label {
+  font-weight: 600;
+}
+
+.warn-held-file {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding-left: 12px;
+}
+
+#warn-held + #warn-body {
+  padding-top: 8px;
+  border-top: 1px solid var(--warn-border);
+}
+
 #warn-body {
   display: flex;
   align-items: flex-start;
@@ -2332,9 +2353,25 @@ async function doCommit() {
   load();
 }
 
+function shortPath(p, max = 48) {
+  if (!p || p.length <= max) return p;
+  const keep = max - 1, head = Math.ceil(keep / 2), tail = Math.floor(keep / 2);
+  return p.slice(0, head) + '…' + p.slice(-tail);
+}
+
 function renderWarn() {
   const w = $('warn');
   w.replaceChildren();
+  if (S.held && S.held.length) {
+    const h = el('div', null, null); h.id = 'warn-held';
+    h.append(el('div', 'Held back (possible secret) — not committed or synced', 'warn-held-label'));
+    for (const f of S.held) {
+      const row = el('div', shortPath(f.p), 'warn-held-file');
+      row.title = f.secret ? `${f.p} (${f.secret})` : f.p;
+      h.append(row);
+    }
+    w.append(h);
+  }
   if (S.dirty) {
     const b = el('div', null, null); b.id = 'warn-body';
     b.append(el('span', '⚠️'), el('span', `${S.dirty} uncommitted change(s) in ${S.bank}. Review changes with git -C ${S.bank} status, or commit a local snapshot here.`));
@@ -2363,10 +2400,7 @@ async function load() {
       if (S.trash && S.trash.length) { tc.textContent = String(S.trash.length); tc.style.display = 'inline-block'; }
       else { tc.textContent = ''; tc.style.display = 'none'; }
     }
-    if (S.dirty) {
-      renderWarn();
-      $('warn').style.display = 'flex';
-    } else if (commitMsg) {
+    if (S.dirty || (S.held && S.held.length) || commitMsg) {
       renderWarn();
       $('warn').style.display = 'flex';
     } else {

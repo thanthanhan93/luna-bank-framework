@@ -17,7 +17,7 @@ import { readGuards } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
 import { cacheRoot, ensureCache } from '../entity/cache.mjs';
-import { snapshotBank } from './sync.mjs';
+import { snapshotBank, secretOf } from './sync.mjs';
 import { execFile } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
@@ -109,6 +109,25 @@ function firstBlockedReason(todos = []) {
   return '';
 }
 
+function statusCounts() {
+  const ents = git('status', '--porcelain', '-z', '-uall').split('\0').filter(Boolean);
+  const held = [], seen = new Set();
+  let dirty = 0;
+  for (let i = 0; i < ents.length; i++) {
+    const paths = [ents[i].slice(3)];
+    if (/[RC]/.test(ents[i].slice(0, 2)) && i + 1 < ents.length) paths.push(ents[++i]);
+    let isHeld = false;
+    for (const p of paths) {
+      const secret = secretOf(p);
+      if (!secret) continue;
+      isHeld = true;
+      if (!seen.has(p)) { seen.add(p); held.push({ p, secret }); }
+    }
+    if (!isHeld) dirty++;
+  }
+  return { dirty, held };
+}
+
 function state() {
   const tracked = new Set(git('ls-files').split('\n')), files = [], seen = new Set();
   for (const k of KINDS) for (const f of walk(join(BANK, k), k + '/')) {
@@ -149,7 +168,8 @@ function state() {
   purgeTrash();
   const trash = filesDeep(trashDir(), { soft: true }).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]) && bankFile(x.p));
   const a = git('rev-list', '--count', '@{u}..HEAD').trim(); // '' = no upstream or git error
-  return { bank: BANK, kinds: KINDS, files, trash, trashMaxAgeDays: cfg('trash.max_age_days'), dirty: git('status', '--porcelain').split('\n').filter(Boolean).length, ahead: a === '' ? null : +a };
+  const { dirty, held } = statusCounts();
+  return { bank: BANK, kinds: KINDS, files, trash, trashMaxAgeDays: cfg('trash.max_age_days'), dirty, held, ahead: a === '' ? null : +a };
 }
 
 // rel → real bank file at BANK/<kind>/… (bankFile); symlinks refused (realpath must equal the joined path).
