@@ -1060,3 +1060,48 @@ test('serve.html: layout shell has 5 data-view buttons, status chip with doCommi
   assert.match(html, /function trashView\s*\(/);
   assert.doesNotMatch(fnSrc(html, 'draw'), /group\('Deleted'/);
 });
+
+test('serve.html: restoreFilters maps stale kanban kind to empty and selectKindTab drops kanban branch', () => {
+  const html = serveHtml();
+  const rf = fnSrc(html, 'restoreFilters');
+  assert.doesNotMatch(rf, /keepKanban/);
+  assert.match(rf, /v\.k === 'kanban'/);
+  assert.doesNotMatch(rf, /!keepKanban/);
+  const skt = fnSrc(html, 'selectKindTab');
+  assert.doesNotMatch(skt, /val === 'kanban'/);
+});
+
+test('serve.html: status-commit disables when clean or in-flight and status chip mirrors commitMsg', () => {
+  const html = serveHtml();
+  const rs = fnSrc(html, 'renderStatus');
+  assert.match(rs, /status-commit/);
+  assert.match(rs, /\.disabled\s*=\s*!dirty\s*\|\|\s*committing/);
+  assert.match(rs, /commitMsg/);
+  assert.match(rs, /classList\.toggle\('ok'/);
+  assert.match(rs, /classList\.toggle\('err'/);
+  const dc = fnSrc(html, 'doCommit');
+  assert.match(dc, /if\s*\(!S\.dirty\s*\|\|\s*committing\)\s*return/);
+  assert.match(dc, /status-commit/);
+});
+
+test('serve.html: panel toggle on kanban/trash does not persist collapsed state and unchanged view skips setSide', () => {
+  const html = serveHtml();
+  const sav = fnSrc(html, 'setActiveView');
+  assert.match(sav, /if\s*\(view !== prev\)/);
+  assert.match(html, /isAutoCollapseView/);
+  const togIdx = html.indexOf("$('tog').onclick");
+  assert.ok(togIdx !== -1, '$(\'tog\').onclick present');
+  const togBlock = html.slice(togIdx, togIdx + 260);
+  assert.match(togBlock, /!isAutoCollapseView\(activeView\)/);
+});
+
+test('serve.html: delete uses backToKanban, single .trash-grp/.trow CSS block, and focus reload is throttled', () => {
+  const html = serveHtml();
+  const showSrc = fnSrc(html, 'show');
+  assert.match(showSrc, /location\.hash\s*=\s*backToKanban\s*\?\s*'#kanban'\s*:\s*''/);
+  assert.doesNotMatch(showSrc, /location\.hash\s*=\s*\$\('k'\)\.value === 'kanban'/);
+  assert.equal(html.match(/\.trash-grp\s*\{/g)?.length, 1, 'exactly one .trash-grp rule');
+  assert.equal(html.match(/\.trow\s*\{/g)?.length, 1, 'exactly one .trow rule');
+  assert.match(html, /function reloadOnFocus\s*\(/);
+  assert.match(html, /loadInFlight/);
+});

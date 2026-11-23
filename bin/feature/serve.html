@@ -282,8 +282,26 @@ nav.views button.on {
   cursor: pointer;
 }
 
-.status button:hover {
+.status button:hover:not(:disabled) {
   background: var(--primary-hover);
+}
+
+.status button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.status.ok .dot {
+  background: var(--state-done);
+}
+
+.status.err {
+  border-color: var(--danger-border);
+  color: var(--danger);
+}
+
+.status.err .dot {
+  background: var(--danger);
 }
 
 .brand {
@@ -518,45 +536,6 @@ nav.views button.on {
 
 .trash-view {
   max-width: 900px;
-}
-
-.trash-grp {
-  margin-bottom: 14px;
-}
-
-.trash-grp .h {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 600;
-  font-size: 13px;
-  text-transform: capitalize;
-  margin-bottom: 4px;
-}
-
-.trow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 5px 6px;
-  font-size: 13px;
-  border-bottom: 1px solid var(--border);
-}
-
-.trow .p {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--font-mono);
-  font-size: 12px;
-}
-
-.trow .age {
-  color: var(--text-muted);
-  font-size: 12px;
-  white-space: nowrap;
 }
 
 #bar-filters {
@@ -1547,7 +1526,7 @@ table.fm tr:last-child td {
 .tview-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .tview-head-left { display: flex; align-items: center; gap: 8px; }
 .tview-head h2 { margin: 0; font-size: 20px; font-weight: 650; letter-spacing: -0.02em; }
-.trash-grp { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; }
+.trash-grp { background: var(--card-bg); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 12px 14px; margin-bottom: 12px; }
 .trash-grp .h { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 13px; text-transform: capitalize; margin-bottom: 6px; }
 .trow { display: flex; align-items: center; gap: 10px; padding: 5px 4px; font-size: 13px; border-top: 1px solid var(--border-subtle); }
 .trow .p { flex: 1; font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
@@ -1806,13 +1785,14 @@ table.fm td:first-child {
 const $ = id => document.getElementById(id), qp = encodeURIComponent;
 const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
 const api = (path, method = 'GET') => fetch(path, { method, headers: method === 'GET' ? {} : { 'x-bank': '1' } });
-let S = { files: [], trash: [], kinds: [] }, cur = null, raw = false, semHits = null, fromTree = false, fromDash = false, fromKanban = false, commitMsg = null, lastLoadedAt = 0;
+let S = { files: [], trash: [], kinds: [] }, cur = null, raw = false, semHits = null, fromTree = false, fromDash = false, fromKanban = false, commitMsg = null, committing = false, lastLoadedAt = 0, loadInFlight = null;
 const opened = new Set(['#open']);
 
 // filter bar and panel layout survive a reload: saved per bank in localStorage, restored by load()
 const FKEY = b => 'bank-ui-filters:' + b;
 const PKEY = b => 'bank-ui-panel:' + b;
-let panelState = { collapsed: false, width: 300 }, panelBank = null;
+let panelState = { collapsed: false, width: 300 }, panelBank = null, activeView = null;
+const isAutoCollapseView = v => v === 'kanban' || v === 'trash';
 
 function setSide(c) {
   const l = $('l'), tog = $('tog');
@@ -1840,13 +1820,17 @@ function restorePanelState() {
 }
 
 function setActiveView(view) {
+  const prev = activeView;
+  activeView = view;
   const nav = $('views');
   if (nav) {
     for (const b of nav.querySelectorAll('button[data-view]')) {
       b.classList.toggle('on', b.getAttribute('data-view') === view);
     }
   }
-  setSide(view === 'kanban' || view === 'trash' ? true : panelState.collapsed);
+  if (view !== prev) {
+    setSide(isAutoCollapseView(view) ? true : panelState.collapsed);
+  }
 }
 
 function formatAge(ms) {
@@ -1860,13 +1844,18 @@ function formatAge(ms) {
 }
 
 function renderStatus() {
-  const chipEl = $('status-chip'), txt = $('status-text');
+  const chipEl = $('status-chip'), txt = $('status-text'), cbtn = $('status-commit');
   if (!chipEl || !txt) return;
   const dirty = S.dirty || 0;
   const aheadTxt = S.ahead == null ? 'no upstream' : `${S.ahead} unpushed`;
   const ageTxt = lastLoadedAt ? formatAge(Date.now() - lastLoadedAt) : '0s';
-  txt.textContent = `${dirty} uncommitted · ${aheadTxt} · updated ${ageTxt} ago`;
+  const baseTxt = `${dirty} uncommitted · ${aheadTxt} · updated ${ageTxt} ago`;
+  txt.textContent = commitMsg ? `${commitMsg.text} · ${baseTxt}` : baseTxt;
+  chipEl.title = commitMsg ? commitMsg.text : 'Replaces Refresh, dirty and ahead badges. Auto-reloads on tab focus.';
   chipEl.classList.toggle('dirty', dirty > 0 || (S.ahead != null && S.ahead > 0));
+  chipEl.classList.toggle('ok', !!(commitMsg && !commitMsg.isErr));
+  chipEl.classList.toggle('err', !!(commitMsg && commitMsg.isErr));
+  if (cbtn) cbtn.disabled = !dirty || committing;
 }
 function saveFilters() {
   if (!S.bank) return;
@@ -1875,11 +1864,9 @@ function saveFilters() {
 function restoreFilters() {
   let v; try { v = JSON.parse(localStorage.getItem(FKEY(S.bank)) || ''); } catch {}
   if (!v || typeof v !== 'object') return;
-  let hp = ''; try { hp = decodeURIComponent(location.hash.slice(1)); } catch {}
-  const keepKanban = hp === 'kanban' || /^work\/[^/]+\/backlog\//.test(hp);
   $('q').value = v.q || ''; $('pj').value = v.pj || ''; $('s').value = v.s || 'created';
   $('hd').checked = !!v.hd; $('uc').checked = !!v.uc;
-  selectKindTab(v.k === 'kanban' && !keepKanban ? '' : (v.k || ''), { nav: false });
+  selectKindTab(v.k === 'kanban' ? '' : (v.k || ''), { nav: false });
   syncPj();
 }
 
@@ -1894,21 +1881,19 @@ function selectKindTab(val, { nav = true } = {}) {
   semHits = null;
   draw();
   saveFilters();
-  if (nav) {
-    if (val === 'kanban') {
-      if (location.hash !== '#kanban') location.hash = '#kanban';
-      else hashFile();
-    } else if (location.hash === '#kanban') {
-      location.hash = '';
-    }
+  if (nav && location.hash === '#kanban') {
+    location.hash = '';
   }
 }
 
 async function doCommit() {
+  if (!S.dirty || committing) return;
   const n = S.dirty;
   if (!confirm(`Commit ${n} uncommitted change(s) in ${S.bank} as a local snapshot?\nNothing is pushed.`)) return;
-  const btn = $('commit-btn');
+  committing = true;
+  const btn = $('commit-btn'), sbtn = $('status-commit');
   if (btn) { btn.disabled = true; btn.textContent = 'Committing...'; }
+  if (sbtn) { sbtn.disabled = true; sbtn.textContent = 'Committing...'; }
   try {
     const res = await api('/api/commit', 'POST');
     const data = await res.json().catch(() => ({}));
@@ -1926,6 +1911,9 @@ async function doCommit() {
     }
   } catch (e) {
     commitMsg = { text: 'Commit error: ' + e.message, isErr: true };
+  } finally {
+    committing = false;
+    if (sbtn) sbtn.textContent = 'Commit';
   }
   load();
 }
@@ -1951,36 +1939,40 @@ function renderWarn() {
 }
 
 async function load() {
-  S = await (await api('/api/state')).json();
-  lastLoadedAt = Date.now();
-  $('bpath').textContent = S.bank;
-  renderStatus();
-  const tc = $('trash-cnt');
-  if (tc) {
-    if (S.trash && S.trash.length) { tc.textContent = String(S.trash.length); tc.style.display = 'inline-block'; }
-    else { tc.textContent = ''; tc.style.display = 'none'; }
-  }
-  if (S.dirty) {
-    renderWarn();
-    $('warn').style.display = 'flex';
-  } else if (commitMsg) {
-    renderWarn();
-    $('warn').style.display = 'flex';
-  } else {
-    $('warn').style.display = 'none';
-  }
-  const pj = $('pj'), prev = pj.value;
-  const projs = [...new Set(S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
-  pj.replaceChildren(el('option', '◎ all projects', ''));
-  pj.firstChild.value = '';
-  for (const p of projs.sort((a, b) => (b === 'global') - (a === 'global'))) { const opt = el('option', (p === 'global' ? '🌐 ' : '📁 ') + p); opt.value = p; pj.append(opt); }
-  if (projs.includes(prev)) pj.value = prev; else pj.value = '';
-  syncPj();
-  restorePanelState();
-  restoreFilters();
-  draw();
-  hashFile();
-  fetchRefs();
+  const p = (async () => {
+    S = await (await api('/api/state')).json();
+    lastLoadedAt = Date.now();
+    $('bpath').textContent = S.bank;
+    renderStatus();
+    const tc = $('trash-cnt');
+    if (tc) {
+      if (S.trash && S.trash.length) { tc.textContent = String(S.trash.length); tc.style.display = 'inline-block'; }
+      else { tc.textContent = ''; tc.style.display = 'none'; }
+    }
+    if (S.dirty) {
+      renderWarn();
+      $('warn').style.display = 'flex';
+    } else if (commitMsg) {
+      renderWarn();
+      $('warn').style.display = 'flex';
+    } else {
+      $('warn').style.display = 'none';
+    }
+    const pj = $('pj'), prev = pj.value;
+    const projs = [...new Set(S.files.map(sc).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+    pj.replaceChildren(el('option', '◎ all projects', ''));
+    pj.firstChild.value = '';
+    for (const pr of projs.sort((a, b) => (b === 'global') - (a === 'global'))) { const opt = el('option', (pr === 'global' ? '🌐 ' : '📁 ') + pr); opt.value = pr; pj.append(opt); }
+    if (projs.includes(prev)) pj.value = prev; else pj.value = '';
+    syncPj();
+    restorePanelState();
+    restoreFilters();
+    draw();
+    hashFile();
+    fetchRefs();
+  })();
+  loadInFlight = p;
+  try { await p; } finally { if (loadInFlight === p) loadInFlight = null; }
 }
 
 // referenced-by badges load after the first render: /api/refs is the slow O(n²) scan, state renders without it
@@ -2243,7 +2235,7 @@ async function show(p) {
   const text = await (await api('/api/file?p=' + qp(p))).text();
   if (cur !== p) return;
   const md = p.endsWith('.md'), r = $('r'), del = el('button', 'Delete', 'btn btn-danger'), tog = el('button', raw ? 'Rendered' : 'Raw', 'btn'), cls = el('button', '✕', 'btn');
-  const backToKanban = fromKanban || $('k').value === 'kanban';
+  const backToKanban = fromKanban;
   fromKanban = false;
   cls.title = backToKanban ? 'Back to kanban' : 'Back to dashboard';
   cls.setAttribute('aria-label', cls.title);
@@ -2253,7 +2245,7 @@ async function show(p) {
     if (!confirm(`Delete ${p}?\nMoves to Trash, restorable.` + (f.refs?.length ? '\n\nReferenced by:\n' + f.refs.join('\n') : ''))) return;
     const res = await api('/api/file?p=' + qp(p), 'DELETE');
     if (!res.ok) return alert('delete failed: ' + await res.text());
-    cur = null; location.hash = $('k').value === 'kanban' ? '#kanban' : '';
+    cur = null; location.hash = backToKanban ? '#kanban' : '';
     const msg = el('div', null, 'empty'); msg.append(el('p', `Deleted ${p}. Restore it from Trash.`, 'm'));
     r.replaceChildren(msg); load();
   };
@@ -2654,8 +2646,10 @@ if ($('status-commit')) $('status-commit').onclick = doCommit;
 if ($('tog')) {
   $('tog').onclick = () => {
     const next = !$('l').classList.contains('collapsed');
-    panelState.collapsed = next;
-    savePanelState();
+    if (!isAutoCollapseView(activeView)) {
+      panelState.collapsed = next;
+      savePanelState();
+    }
     setSide(next);
   };
 }
@@ -2679,13 +2673,17 @@ if ($('l-resize') && document.addEventListener) {
     document.addEventListener('mouseup', onUp);
   };
 }
+function reloadOnFocus() {
+  if (loadInFlight || (lastLoadedAt && Date.now() - lastLoadedAt < 2000)) return;
+  load();
+}
 if (document.addEventListener) {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') load();
+    if (document.visibilityState === 'visible') reloadOnFocus();
   });
 }
 if (window.addEventListener) {
-  window.addEventListener('focus', () => load());
+  window.addEventListener('focus', reloadOnFocus);
 }
 if (typeof setInterval === 'function') setInterval(renderStatus, 10000);
 
