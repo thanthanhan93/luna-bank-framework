@@ -585,6 +585,25 @@ function opencodeStep({ skills, agents }) {
   link(join(oc, 'commands', 'shot.md'), join(skills.get('shot'), 'SKILL.md'));
 }
 
+// graphify CLI dependency: refresh its per-CLI skill installs (fail-open when the CLI is absent, like the git hooks that call it)
+const GRAPHIFY_PLATFORMS = ['claude', 'opencode'];
+function graphifyStep() {
+  section('graphify');
+  const probe = spawnSync('graphify', ['--version'], { encoding: 'utf8' });
+  if (probe.error?.code === 'ENOENT' || probe.status !== 0) {
+    console.log('graphify not found; run:');
+    console.log('  uv tool install graphifyy');
+    for (const p of GRAPHIFY_PLATFORMS) console.log(`  graphify install --platform ${p}`);
+    return;
+  }
+  for (const p of GRAPHIFY_PLATFORMS) {
+    if (DRY) { say('would run', `graphify install --platform ${p}`); continue; }
+    const r = spawnSync('graphify', ['install', '--platform', p], { stdio: 'ignore' });
+    if (r.error || r.status !== 0) { console.log(`bank setup: graphify install --platform ${p} failed`); conflicts++; continue; }
+    say('installed', `graphify install --platform ${p}`);
+  }
+}
+
 // graphify extract on new worktree and after merge (shared hooks dir of the framework checkout)
 function gitHooksStep() {
   const gp = cfg('paths.git_hooks_dir') || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
@@ -633,6 +652,7 @@ export async function setup() {
   if (pinnedVer) pstackStep();
   pstackSheetsStep(pinnedVer);
   opencodeStep(claude);
+  graphifyStep();
   gitHooksStep();
   const depFailed = await dependencyStep();
   if (existsSync(BANK)) console.log();

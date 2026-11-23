@@ -191,6 +191,21 @@ test('post-checkout hook: extracts synchronously in a new worktree, fail-open wi
   assert.equal(p.status, 0, p.stderr);
 });
 
+test('graphify step: installs per-CLI skills, fail-open without the CLI', () => {
+  const root = tmp(), stubs = join(root, 'stubs'), glog = join(root, 'g.log');
+  mkdirSync(stubs, { recursive: true });
+  writeFileSync(join(stubs, 'graphify'), `#!/bin/sh\necho "$@" >> ${glog}\n`); chmodSync(join(stubs, 'graphify'), 0o755);
+  const sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const r = run(mk(root, {}, `${stubs}:${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  const calls = readFileSync(glog, 'utf8').trim().split('\n');
+  assert.deepEqual(calls, ['--version', 'install --platform claude', 'install --platform opencode']);
+  assert.match(r.stdout, /^installed graphify install --platform claude/m);
+  // fail-open: graphify absent from PATH, setup still exits 0 with the install hint
+  const noG = tmp(); for (const n of ['node', 'git']) spawnSync('ln', ['-s', join(bin(n), n), join(noG, n)]);
+  const r2 = run(mk(root, {}, `${noG}:${sd}`), 'setup'); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.match(r2.stdout, /uv tool install graphifyy/);
+});
+
 const ROOT_DIR = join(dirname(SCRIPT), '..');
 const setupEnv = () => { const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true }); return { home, env: mk(home, {}, `${sd}:${BASE}`) }; };
 const oldLinks = home => {
