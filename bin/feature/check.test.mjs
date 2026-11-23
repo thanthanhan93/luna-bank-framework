@@ -1053,7 +1053,7 @@ test('check: flags empty model cell in pstack/models.md and missing pstack/versi
   for (const d of ['bin', 'config', 'protocol', 'agents', 'pstack']) cpSync(join(repoRoot, d), join(fw, d), { recursive: true });
   writeFileSync(join(fw, 'pstack/version'), '');
   const modelsPath = join(fw, 'pstack/models.md');
-  writeFileSync(modelsPath, readFileSync(modelsPath, 'utf8').replace('| escalation | - | - | gemini-4-argon-high |', '| escalation | - |  | gemini-4-argon-high |'));
+  writeFileSync(modelsPath, readFileSync(modelsPath, 'utf8').replace('| escalation | - | - | gemini-4-argon |', '| escalation | - |  | gemini-4-argon |'));
   const bad = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(bad.status, 1);
   assert.match(bad.stdout, /^pstack\/models\.md: Models row "escalation" has empty opencode cell/m);

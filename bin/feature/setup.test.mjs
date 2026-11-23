@@ -416,7 +416,7 @@ test('pstack model sheets: created for claude, opencode, agy when present, rerun
   const oc = join(home, '.config/opencode/pstack-models.md');
   const agy = join(home, '.gemini/config/pstack-models.md');
   for (const p of [claude, oc, agy]) assert.ok(lstatSync(p).isFile(), p);
-  assert.match(readFileSync(claude, 'utf8'), /feature, refactoring: sonnet @high/);
+  assert.match(readFileSync(claude, 'utf8'), /feature, refactoring: sonnet\n/);
   assert.match(readFileSync(oc, 'utf8'), /for OpenCode 2/);
   assert.match(readFileSync(agy, 'utf8'), /for Antigravity \(`agy`\)/);
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout);
