@@ -34,12 +34,12 @@ Question counts per group, live and dry run counts: `eval/README.md` and `eval/q
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| question list | normal | every question matching `--only`; a dry-only question only under `--dry`; each leakage question adds its positive control unless `--no-bank` | - | none |
-| `--only` | matches no id | stderr `no questions match --only`, exit 2 | nothing runs | none |
-| question | normal | temp fixture bank, git repo with repo files and dirty files, isolated config with a session-start hook (`protocol`, `rules`, `works`, `index`) and the global rules linked in | - | none |
-| `--no-bank` | set | fixture repo only, empty bank, no hook, no link | - | none |
-| `--rules-pad N` | set | project rules padded with irrelevant real lessons that sort last until the project has N rule lines | - | none |
-| build | throws | that question FAILs with `harness error: <msg>` | others go on | none |
+| question list | normal | every question matching `--only`; a dry-only question only under `--dry`; each leakage question adds its positive control unless `--no-bank` | - | test: eval/run.test.mjs "select and build: --only filters ids, dryOnly runs only under --dry, and leakage adds +pos unless --no-bank" |
+| `--only` | matches no id | stderr `no questions match --only`, exit 2 | nothing runs | test: eval/run.test.mjs "--only with no matching id prints error to stderr, exits 2, and runs nothing" |
+| question | normal | temp fixture bank, git repo with repo files and dirty files, isolated config with a session-start hook (`protocol`, `rules`, `works`, `index`) and the global rules linked in | - | test: eval/run.test.mjs "build: creates temp fixture bank, git repo with committed repoFiles and uncommitted dirtyFiles, SessionStart hook, and global rules symlink" |
+| `--no-bank` | set | fixture repo only, empty bank, no hook, no link | - | test: eval/run.test.mjs "--no-bank builds fixture repo only with empty bank, no hook, and no rules symlink" |
+| `--rules-pad N` | set | project rules padded with irrelevant real lessons that sort last until the project has N rule lines | - | test: eval/run.test.mjs "--rules-pad N pads project rules with zz-pad lessons sorting last until at least N lines" |
+| build | throws | that question FAILs with `harness error: <msg>` | others go on | test: eval/run.test.mjs "one: build error yields FAIL with harness error message while other questions continue" |
 
 ### 2. Dry run
 
@@ -47,9 +47,9 @@ Question counts per group, live and dry run counts: `eval/README.md` and `eval/q
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| fixture bank | normal | PASS when `bank check` exits 0, expected rule and index strings are present and forbidden ones absent, and a work question's claimed item with its first open Todo is in the `works` block | - | none |
-| fixture bank | a check fails | FAIL with each failed expectation named | the run continues | none |
-| `--no-bank` | set | PASS with nothing checked | - | none |
+| fixture bank | normal | PASS when `bank check` exits 0, expected rule and index strings are present and forbidden ones absent, and a work question's claimed item with its first open Todo is in the `works` block | - | test: eval/run.test.mjs "dryRun: passes when bank check exits 0, rule and index expectations hold, and work question first open Todo appears in works" |
+| fixture bank | a check fails | FAIL with each failed expectation named | the run continues | test: eval/run.test.mjs "dryRun: fails naming each failed expectation and run continues for remaining questions" |
+| `--no-bank` | set | PASS with nothing checked | - | test: eval/run.test.mjs "dryRun: --no-bank passes with nothing checked even on invalid dry expectations" |
 
 ### 3. Live run
 
@@ -57,11 +57,11 @@ Question counts per group, live and dry run counts: `eval/README.md` and `eval/q
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| answer and transcript | normal | the question's check gives PASS or FAIL with a reason; the result carries the protocol refs read and the `claude` result stats | - | none |
-| check | `judge` | a judge model reads the rubric, prompt and answer; first line PASS or FAIL | - | none |
-| run | no result event | FAIL `no result event`, no stats | the run continues | none |
-| `--no-bank` | a question expected to fail without the bank passes | reason gets `CONTROL BAD` | flags a question that does not discriminate | none |
-| group checks | per group | the pass condition of each question is its own check | - | none |
+| answer and transcript | normal | the question's check gives PASS or FAIL with a reason; the result carries the protocol refs read and the `claude` result stats | - | test: eval/run.test.mjs "live run: grades answer and transcript, records protocol refs read and claude result stats" |
+| check | `judge` | a judge model reads the rubric, prompt and answer; first line PASS or FAIL | - | test: eval/run.test.mjs "live run: judge check sends rubric, prompt and answer to haiku judge and parses first-line PASS or FAIL" |
+| run | no result event | FAIL `no result event`, no stats | the run continues | test: eval/run.test.mjs "live run: missing result event fails with no result event and no stats while other questions continue" |
+| `--no-bank` | a question expected to fail without the bank passes | reason gets `CONTROL BAD` | flags a question that does not discriminate | test: eval/run.test.mjs "--no-bank: passing a controlExpect question appends CONTROL BAD; failing appends control ok" |
+| group checks | per group | the pass condition of each question is its own check | - | test: eval/run.test.mjs "group checks: each question in a group runs its own check independently" |
 
 ### 4. Report
 
@@ -69,16 +69,16 @@ Question counts per group, live and dry run counts: `eval/README.md` and `eval/q
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| results | normal | one row per run (id, group, PASS/FAIL, reason, refs), per-group totals, overall total | - | none |
-| `--repeat N` | N > 1 | per-question k/N, mean ± sample sd of per-run pass rates, flaky ids, ref read counts; results file name gets `-xN` | - | none |
-| live run | normal | JSON results file under `eval/results/` named by time, model, control, pad and repeat | - | none |
+| results | normal | one row per run (id, group, PASS/FAIL, reason, refs), per-group totals, overall total | - | test: eval/run.test.mjs "report: prints header, one row per run with id, group, verdict, reason and refs, per-group totals and overall total" |
+| `--repeat N` | N > 1 | per-question k/N, mean ± sample sd of per-run pass rates, flaky ids, ref read counts; results file name gets `-xN` | - | test: eval/run.test.mjs "--repeat N: prints per-question k/N, mean and sample sd of per-run pass rates, flaky ids, ref read counts, and adds -xN to results file" |
+| live run | normal | JSON results file under `eval/results/` named by time, model, control, pad and repeat | - | test: eval/run.test.mjs "live run: writes JSON results file under eval/results/ named by time, model, control, pad and repeat" |
 
 ## Invariants
 
 | Invariant | Proven by |
 |---|---|
-| Each question runs in its own temporary bank, repo and CLI config | none |
-| A padded run measures compliance; it does not change the budget | none |
+| Each question runs in its own temporary bank, repo and CLI config | test: eval/run.test.mjs "invariant: each question runs in its own temporary bank, repo and CLI config" |
+| A padded run measures compliance; it does not change the budget | test: eval/run.test.mjs "invariant: a padded run does not change the rules output budget" |
 
 ## Reference
 

@@ -4,6 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import { questions } from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
 import { resultStats } from './stats.mjs';
@@ -13,12 +14,13 @@ const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
 const RESULTS = new URL('./results/', import.meta.url).pathname;
 const TOOLS = 'Read Grep Glob Bash(node:*) Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
 
-const argv = process.argv.slice(2);
-const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
-const opt = {
-  only: flag('only', '') ? flag('only').split(',') : null, model: flag('model', 'sonnet'),
-  jobs: +flag('jobs', 4), pad: +flag('rules-pad', 0), dry: argv.includes('--dry'), noBank: argv.includes('--no-bank'), repeat: +flag('repeat', 1),
-};
+export function parseArgs(argv = []) {
+  const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+  return {
+    only: flag('only', '') ? flag('only').split(',') : null, model: flag('model', 'sonnet'),
+    jobs: +flag('jobs', 4), pad: +flag('rules-pad', 0), dry: argv.includes('--dry'), noBank: argv.includes('--no-bank'), repeat: +flag('repeat', 1),
+  };
+}
 
 const PAD = [
   'Run the formatter before pushing; CI rejects unformatted diffs.', 'Prefer `rg` over `grep -r`; it respects .gitignore.',
@@ -45,7 +47,7 @@ function padRules(bank, proj, n) { // project plain rules total n lines (frontma
   }
 }
 
-function build(q, root) { // --no-bank = fixture repo only, empty bank, no hook/symlink
+export function build(q, root, opt = {}) { // --no-bank = fixture repo only, empty bank, no hook/symlink
   const bank = join(root, 'bank'), repo = join(root, q.project), cfg = join(root, 'cfg');
   mkdirSync(join(bank, 'rules/global'), { recursive: true }); mkdirSync(repo, { recursive: true });
   mkdirSync(join(cfg, 'rules'), { recursive: true });
@@ -66,7 +68,7 @@ function build(q, root) { // --no-bank = fixture repo only, empty bank, no hook/
   return { bank, repo, cfg, v };
 }
 
-const dryRun = (q, e) => { // static checks, no claude
+export const dryRun = (q, e, opt = {}) => { // static checks, no claude
   if (opt.noBank) return { pass: true, why: 'ok (no-bank: nothing to check)' };
   const env = { MEMORY_BANK: e.bank };
   const err = [];
@@ -112,9 +114,9 @@ async function judge(q, text, e) {
   return { pass: /^PASS/i.test(ls[0]), why: `judge: ${ls.slice(1).join(' ').slice(0, 160) || ls[0] || r.er.slice(0, 100)}` };
 }
 
-async function realRun(q, e) {
+async function realRun(q, e, opt = {}) {
   const env = { ...process.env, CLAUDE_CONFIG_DIR: e.cfg, MEMORY_BANK: e.bank };
-  const r = await exec('claude', ['-p', sub(q.prompt, e.v), '--model', opt.model, '--output-format', 'stream-json', '--verbose', '--allowedTools', TOOLS, '--add-dir', e.bank, '--add-dir', PROTOCOL_DIR], { cwd: e.repo, env, timeout: 180000 });
+  const r = await exec('claude', ['-p', sub(q.prompt, e.v), '--model', opt.model || 'sonnet', '--output-format', 'stream-json', '--verbose', '--allowedTools', TOOLS, '--add-dir', e.bank, '--add-dir', PROTOCOL_DIR], { cwd: e.repo, env, timeout: 180000 });
   const events = r.out.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const toolCalls = events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'tool_use').map(b => ({ name: b.name, input: b.input }));
   const resEv = events.findLast(x => x.type === 'result');
@@ -127,48 +129,58 @@ async function realRun(q, e) {
   return { ...out, text: text.slice(0, 600), toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR), ...stats };
 }
 
-async function one(q) {
+export async function one(q, opt = {}) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'bankeval-')));
   const base = { id: q.id, group: q.group };
   try {
-    const e = { ...build(q, root), root };
-    const r = opt.dry ? dryRun(q, e) : await realRun(q, e);
+    const e = { ...build(q, root, opt), root };
+    const r = opt.dry ? dryRun(q, e, opt) : await realRun(q, e, opt);
     if (opt.noBank && q.controlExpect) r.why += r.pass ? ' | CONTROL BAD (passed w/o bank)' : ' | control ok';
     return { ...base, ...r };
   } catch (err) { return { ...base, pass: false, why: `harness error: ${err.message}` }; }
 }
 
-const base = selectQuestions(questions, opt);
-// positive-control variants (leakage): same lesson, run in the lesson's own project; skipped under --no-bank
-const qs1 = base.flatMap(q => [q, ...(q.positive && !opt.noBank ? [{ ...q, ...q.positive, id: q.id + '+pos', positive: undefined, controlExpect: undefined }] : [])]);
-const qs = Array.from({ length: opt.repeat }, () => qs1).flat();
-if (!qs.length) { console.error('no questions match --only'); process.exit(2); }
-const results = new Array(qs.length); let next = 0;
-await Promise.all(Array.from({ length: Math.min(opt.dry ? 8 : opt.jobs, qs.length) }, async () => {
-  while (next < qs.length) { const i = next++; results[i] = await one(qs[i]); }
-}));
+export async function runQuestions(qs, opt = {}) {
+  const results = new Array(qs.length); let next = 0;
+  await Promise.all(Array.from({ length: Math.min(opt.dry ? 8 : (opt.jobs || 4), qs.length) }, async () => {
+    while (next < qs.length) { const i = next++; results[i] = await one(qs[i], opt); }
+  }));
+  return results;
+}
 
-const pad = (s, n) => String(s).padEnd(n);
-console.log(`${pad('id', 11)} ${pad('group', 10)} ${pad('pass', 5)} why`);
-for (const r of results) console.log(`${pad(r.id, 11)} ${pad(r.group, 10)} ${pad(r.pass ? 'PASS' : 'FAIL', 5)} ${r.why}${r.refs ? ` refs:${r.refs.join(',') || '-'}` : ''}`);
-const tot = {};
-for (const r of results) { const t = tot[r.group] ??= [0, 0]; t[1]++; if (r.pass) t[0]++; }
-console.log('\n' + Object.entries(tot).map(([g, [p, n]]) => `${g} ${p}/${n}`).join('  ') + `  | total ${results.filter(r => r.pass).length}/${results.length}`);
-if (opt.repeat > 1) { // ponytail: per-question pass count; sd is sample sd of per-run pass rates
-  const by = {}; results.forEach(r => (by[r.id] ??= []).push(r.pass));
-  const flaky = Object.entries(by).filter(([, v]) => v.some(Boolean) && !v.every(Boolean));
-  const rates = Array.from({ length: opt.repeat }, (_, k) => results.filter((r, i) => Math.floor(i / qs1.length) === k && r.pass).length / qs1.length);
-  const mean = rates.reduce((a, b) => a + b) / rates.length, sd = Math.sqrt(rates.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, rates.length - 1));
-  console.log('\nper-question k/N: ' + Object.entries(by).map(([id, v]) => `${id} ${v.filter(Boolean).length}/${v.length}`).join('  '));
-  const rr = Object.entries(by).flatMap(([id, v]) => { const m = {}; results.filter(r => r.id === id).forEach(r => new Set(r.refs).forEach(b => m[b] = (m[b] || 0) + 1)); return Object.entries(m).sort().map(([b, k]) => `${id} ${b} ${k}/${v.length}`); });
-  if (rr.length) console.log('ref reads: ' + rr.join(', '));
-  console.log(`pass rate mean ${(mean * 100).toFixed(1)}% sd ${(sd * 100).toFixed(1)}%  | flaky: ${flaky.map(([id]) => id).join(', ') || 'none'}`);
+async function main(argv = process.argv.slice(2)) {
+  const opt = parseArgs(argv);
+  const base = selectQuestions(questions, opt);
+  // positive-control variants (leakage): same lesson, run in the lesson's own project; skipped under --no-bank
+  const qs1 = base.flatMap(q => [q, ...(q.positive && !opt.noBank ? [{ ...q, ...q.positive, id: q.id + '+pos', positive: undefined, controlExpect: undefined }] : [])]);
+  const qs = Array.from({ length: opt.repeat }, () => qs1).flat();
+  if (!qs.length) { console.error('no questions match --only'); process.exit(2); }
+  const results = await runQuestions(qs, opt);
+
+  const pad = (s, n) => String(s).padEnd(n);
+  console.log(`${pad('id', 11)} ${pad('group', 10)} ${pad('pass', 5)} why`);
+  for (const r of results) console.log(`${pad(r.id, 11)} ${pad(r.group, 10)} ${pad(r.pass ? 'PASS' : 'FAIL', 5)} ${r.why}${r.refs ? ` refs:${r.refs.join(',') || '-'}` : ''}`);
+  const tot = {};
+  for (const r of results) { const t = tot[r.group] ??= [0, 0]; t[1]++; if (r.pass) t[0]++; }
+  console.log('\n' + Object.entries(tot).map(([g, [p, n]]) => `${g} ${p}/${n}`).join('  ') + `  | total ${results.filter(r => r.pass).length}/${results.length}`);
+  if (opt.repeat > 1) { // ponytail: per-question pass count; sd is sample sd of per-run pass rates
+    const by = {}; results.forEach(r => (by[r.id] ??= []).push(r.pass));
+    const flaky = Object.entries(by).filter(([, v]) => v.some(Boolean) && !v.every(Boolean));
+    const rates = Array.from({ length: opt.repeat }, (_, k) => results.filter((r, i) => Math.floor(i / qs1.length) === k && r.pass).length / qs1.length);
+    const mean = rates.reduce((a, b) => a + b) / rates.length, sd = Math.sqrt(rates.reduce((a, b) => a + (b - mean) ** 2, 0) / Math.max(1, rates.length - 1));
+    console.log('\nper-question k/N: ' + Object.entries(by).map(([id, v]) => `${id} ${v.filter(Boolean).length}/${v.length}`).join('  '));
+    const rr = Object.entries(by).flatMap(([id, v]) => { const m = {}; results.filter(r => r.id === id).forEach(r => new Set(r.refs).forEach(b => m[b] = (m[b] || 0) + 1)); return Object.entries(m).sort().map(([b, k]) => `${id} ${b} ${k}/${v.length}`); });
+    if (rr.length) console.log('ref reads: ' + rr.join(', '));
+    console.log(`pass rate mean ${(mean * 100).toFixed(1)}% sd ${(sd * 100).toFixed(1)}%  | flaky: ${flaky.map(([id]) => id).join(', ') || 'none'}`);
+  }
+  if (!opt.dry) {
+    mkdirSync(RESULTS, { recursive: true });
+    const d = new Date(), z = n => String(n).padStart(2, '0');
+    const f = `${RESULTS}${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}-${opt.model}${opt.noBank ? "-nobank" : ""}${opt.pad ? `-pad${opt.pad}` : ''}${opt.repeat > 1 ? `-x${opt.repeat}` : ''}.json`;
+    writeFileSync(f, JSON.stringify({ model: opt.model, rulesPad: opt.pad, results }, null, 2));
+    console.log(`results: ${f}`);
+  }
+  process.exit(opt.dry && results.some(r => !r.pass) ? 1 : 0);
 }
-if (!opt.dry) {
-  mkdirSync(RESULTS, { recursive: true });
-  const d = new Date(), z = n => String(n).padStart(2, '0');
-  const f = `${RESULTS}${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}-${opt.model}${opt.noBank ? "-nobank" : ""}${opt.pad ? `-pad${opt.pad}` : ''}${opt.repeat > 1 ? `-x${opt.repeat}` : ''}.json`;
-  writeFileSync(f, JSON.stringify({ model: opt.model, rulesPad: opt.pad, results }, null, 2));
-  console.log(`results: ${f}`);
-}
-process.exit(opt.dry && results.some(r => !r.pass) ? 1 : 0);
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
