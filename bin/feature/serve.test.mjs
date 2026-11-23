@@ -1277,6 +1277,7 @@ test('serve: default per-bank trash dir under .cache/ui-trash and restore works'
     assert.equal(st.trash[0].p, 'knowledge/p/note.md');
     const id = st.trash[0].id;
     assert.ok(existsSync(join(bank, '.cache', 'ui-trash', id, 'knowledge/p/note.md')), 'trash entry lands under <bank>/.cache/ui-trash');
+    assert.ok(existsSync(join(bank, '.cache', '.gitignore')), 'per-bank trash ensures .cache/.gitignore exists');
     assert.ok(!existsSync(join(home, '.cache', 'bank-ui-trash')), 'legacy homedir trash not created');
 
     const res = await fetch(`${base}/api/restore?id=${id}&p=knowledge/p/note.md`, { method: 'POST', headers: { 'x-bank': '1' } });
@@ -1296,6 +1297,7 @@ test('serve: migrates legacy shared ~/.cache/bank-ui-trash entries lazily withou
     const st = await stateOf(base);
     assert.deepEqual(st.trash, [{ id, p: 'knowledge/global/old.md' }]);
     assert.ok(existsSync(join(bank, '.cache', 'ui-trash', id, 'knowledge/global/old.md')));
+    assert.ok(existsSync(join(bank, '.cache', '.gitignore')), 'migrated per-bank trash ensures .cache/.gitignore exists');
     assert.ok(existsSync(legacyDir), 'legacy dir itself is preserved');
     assert.ok(!existsSync(join(legacyDir, id)), 'migrated entry moved out of legacy dir');
 

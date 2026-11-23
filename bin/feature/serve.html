@@ -2332,7 +2332,6 @@ function draw() {
 }
 
 const REF_CAP = 10;
-const STUB_RE = /^work\/[^/]+\/log\/.*-stub-[^/]*\.md$/;
 const refKindLabel = p => {
   const k = p.split('/')[0];
   if (k === 'work') return /^work\/[^/]+\/log\//.test(p) ? 'work logs' : 'work';
@@ -2364,8 +2363,8 @@ function buildRefs(f) {
     const list = groups.get(lbl);
     const grp = el('div', null, 'grp');
     grp.append(el('div', `${lbl} (${list.length})`, 'grp-h'));
-    const stubs = lbl === 'work logs' ? list.filter(p => STUB_RE.test(p)) : [];
-    const main = lbl === 'work logs' ? list.filter(p => !STUB_RE.test(p)) : list;
+    const stubs = lbl === 'work logs' ? list.filter(p => workType(p) === 'stub') : [];
+    const main = lbl === 'work logs' ? list.filter(p => workType(p) !== 'stub') : list;
     const linksBox = el('div', null, 'refs-links');
     for (const p of main.slice(0, REF_CAP)) linksBox.append(mkLink(p));
     grp.append(linksBox);

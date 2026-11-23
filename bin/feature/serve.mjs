@@ -16,7 +16,7 @@ import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/conte
 import { readGuards } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
-import { cacheRoot } from '../entity/cache.mjs';
+import { cacheRoot, ensureCache } from '../entity/cache.mjs';
 import { snapshotBank } from './sync.mjs';
 import { execFile } from 'node:child_process';
 
@@ -50,6 +50,7 @@ function migrateTrash() {
   const legacy = join(homedir(), '.cache', 'bank-ui-trash');
   if (!existsSync(legacy)) return;
   const dstRoot = perBankTrash();
+  if (trashDir() === perBankTrash()) ensureCache(BANK);
   mkdirSync(dstRoot, { recursive: true });
   let entries;
   try { entries = readdirSync(legacy, { withFileTypes: true }); } catch { return; }
@@ -210,6 +211,7 @@ const server = createServer(async (req, res) => {
         const f = safe(q('p')); if (!f) return send(404, 'not found');
         if (/^work\/[^/]+\/log\/[^/]+\.md$/.test(relative(BANK, f).split(sep).join('/'))) return send(403, 'a log or stub leaves log/ only through curate');
         migrateTrash();
+        if (trashDir() === perBankTrash()) ensureCache(BANK);
         move(f, join(trashDir(), String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${trashDir()}`); return send(204);
       }
       case 'GET /api/check': return send(200, JSON.stringify(await checkState()), 'application/json');
