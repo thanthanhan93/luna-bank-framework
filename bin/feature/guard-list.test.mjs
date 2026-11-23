@@ -93,7 +93,7 @@ test('list: --scope filters, --json prints one JSON line, unknown flag exits 2 w
   assert.equal(json.out.split('\n').length, 1);
   const arr = JSON.parse(json.out);
   assert.deepEqual(arr.map(x => x.id), ['g1', 'p1']);
-  assert.deepEqual(Object.keys(arr[0]), ['id', 'scope', 'effect', 'runs', 'fires', 'errors', 'last', 'changed', 'failed', 'behaviour']);
+  assert.deepEqual(Object.keys(arr[0]), ['id', 'scope', 'effect', 'runs', 'fires', 'errors', 'last', 'changed', 'unchanged', 'failed', 'behaviour']);
   assert.equal(arr[0].runs, 1);
   assert.equal(arr[0].last, DAY);
   const bad = await capture(() => main(['--nope'], { bank: b }));
@@ -137,4 +137,14 @@ test('list: a signal record of another version is still counted under the id', a
   await putSignals(b, 'global', [sig('alpha', 'run'), { guard: 'alpha', version: g.version, kind: 'run' }, { guard: 'alpha', version: '', kind: 'run' }], { now: NOW });
   const lines = listLines([g], readSignals(b));
   assert.equal(cells(lines[1])[3], '3');
+});
+
+test('list --json: a fire with result unchanged reports unchanged: 1', async () => {
+  const b = mkbank();
+  putGuard(b, 'global', 'g1');
+  await putSignals(b, 'global', [sig('g1', 'fire', { result: 'unchanged' })], { now: NOW });
+  const json = await capture(() => main(['--json'], { bank: b }));
+  assert.equal(json.code, 0);
+  const [row] = JSON.parse(json.out);
+  assert.equal(row.unchanged, 1);
 });
