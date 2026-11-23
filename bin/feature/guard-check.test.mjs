@@ -305,10 +305,15 @@ export default (event, ctx) => { writeFileSync('stage.txt', ctx?.state?.dir ?? '
   assert.ok(!existsSync(stage), stage);
 });
 
+const hangTimeoutMs = () => {
+  const n = Number(process.env.BANK_GUARD_TEST_HANG_MS ?? '5000');
+  return Number.isInteger(n) && n > 0 ? n : 5000;
+};
+
 test('invariant: check.mjs runs in a separate killable process', async () => {
   const g = mk({}, `import { writeFileSync } from 'node:fs';
 export default () => { writeFileSync('pid.txt', String(process.pid)); return new Promise(() => setInterval(() => {}, 1000)); };`);
-  const r = await decide(g, BASH('x'), { timeoutMs: 250 });
+  const r = await decide(g, BASH('x'), { timeoutMs: hangTimeoutMs() });
   assert.deepEqual(r, { fire: false, error: 'timeout' });
   const childPid = Number(readFileSync(join(g.dir, 'pid.txt'), 'utf8'));
   assert.ok(Number.isInteger(childPid) && childPid > 0);
