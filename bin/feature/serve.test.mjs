@@ -935,7 +935,9 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
   put(bank, 'work/p/backlog/rev-item.claim', `feat/rev-item\ncheckout: ${common}\nlinked: 2026-11-19T00:00:00.000Z\n`);
   put(bank, 'work/p/backlog/idle-item.md', '---\ncreated: 2026-11-18\nstatus: ready\n---\n# Idle item\n- [ ] step\n');
   put(bank, 'work/p/backlog/idle-item.claim', `feat/idle-item\ncheckout: ${common}\nlinked: 2026-11-18T00:00:00.000Z\n`);
-  put(bank, 'work/p/backlog/done/finished-2026-10-01.md', '---\ncreated: 2026-10-01\nkind: feat\n---\n# Finished item\n');
+  const nowD = new Date();
+  const recentDone = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+  put(bank, `work/p/backlog/done/finished-${recentDone}.md`, '---\ncreated: 2026-10-01\nkind: feat\n---\n# Finished item\n');
   put(bank, 'work/q/backlog/other-proj.md', '---\ncreated: 2026-11-21\nstatus: todo\n---\n# Other proj\n- [ ] do\n');
   put(bank, 'work/q/backlog/legacy.md', '---\ncreated: 2026-11-21\nkind: chore\n---\n# Legacy\n');
   put(bank, '.cache/backlog-sync.json', JSON.stringify({
@@ -998,7 +1000,7 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.deepEqual(colCards('running').map(c => c.title), ['work/p/backlog/wt-item.md']);
     assert.deepEqual(colCards('review').map(c => c.title), ['work/p/backlog/rev-item.md']);
     assert.deepEqual(colCards('ready').map(c => c.title), ['work/p/backlog/idle-item.md']);
-    assert.deepEqual(colCards('done').map(c => c.title), ['work/p/backlog/done/finished-2026-10-01.md']);
+    assert.deepEqual(colCards('done').map(c => c.title), [`work/p/backlog/done/finished-${recentDone}.md`]);
     for (const bad of ['README', 'extra', 'Undated']) assert.ok(!r.textAll().includes(bad), `non-item ${bad} excluded from kanban`);
 
     const openCard = colCards('blocked').find(c => c.title.endsWith('open-item.md'));
@@ -1249,6 +1251,126 @@ test('serve.html: kanban delete redirects back to #kanban and focus reload is th
     dom.ctx.document.dispatchEvent(new dom.ctx.Event('visibilitychange'));
     await dom.settled();
     assert.equal(dom.requests.filter(p => p === '/api/state').length, 1, 'reloads once after throttle window and dedups while in-flight');
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});
+
+test('serve.html: kanban rails default, X collapses, rail click expands, choices persist per bank in localStorage, blocked reason, parent grouping/filter, done 14d window + showall, conditional chips', async () => {
+  const bank = tmp();
+  const fmtDate = ms => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+  const recentDoneDate = fmtDate(Date.now() - 3 * 86400000);
+  const oldDoneDate = fmtDate(Date.now() - 30 * 86400000);
+
+  put(bank, 'work/p/backlog/triage-a.md', '---\ncreated: 2026-11-20\nstatus: triage\n---\n# Triage A\n');
+  put(bank, 'work/p/backlog/todo-p1.md', '---\ncreated: 2026-11-20\nstatus: todo\nassignee: claude\n---\n# Todo P1\nParent: alpha\n');
+  put(bank, 'work/p/backlog/ready-p1.md', '---\ncreated: 2026-11-20\nstatus: ready\n---\n# Ready P1\nParent: alpha\n');
+  put(bank, 'work/p/backlog/ready-free.md', '---\ncreated: 2026-11-19\nstatus: ready\n---\n# Ready Free\n');
+  put(bank, 'work/p/backlog/run-b.md', '---\ncreated: 2026-11-20\nstatus: running\n---\n# Run B\nParent: beta\n');
+  put(bank, 'work/p/backlog/blk-1.md', '---\ncreated: 2026-11-20\nstatus: blocked\nwaits-on: dep\n---\n# Blk 1\nParent: alpha\nTodo:\n- [ ] normal step\n- [ ] ship it (blocked: user approval)\n- [ ] second (blocked: ignored)\n');
+  put(bank, 'work/p/backlog/ready-stale.md', '---\ncreated: 2026-11-18\nstatus: ready\n---\n# Ready Stale\nTodo:\n- [ ] old (blocked: should not show on non-blocked card)\n');
+  put(bank, `work/p/backlog/done/recent-one-${recentDoneDate}.md`, '---\ncreated: 2026-11-01\n---\n# Recent One\nParent: alpha\n');
+  put(bank, `work/p/backlog/done/old-one-${oldDoneDate}.md`, '---\ncreated: 2026-10-01\n---\n# Old One\n');
+
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const st = await stateOf(base);
+    const byP = Object.fromEntries(st.files.map(f => [f.p, f]));
+    assert.equal(byP['work/p/backlog/todo-p1.md'].parent, 'alpha');
+    assert.equal(byP['work/p/backlog/ready-free.md'].parent, '');
+    assert.equal(byP['work/p/backlog/blk-1.md'].blockedReason, 'user approval');
+    assert.equal(byP[`work/p/backlog/done/recent-one-${recentDoneDate}.md`].doneDate, recentDoneDate);
+    assert.equal(byP[`work/p/backlog/done/old-one-${oldDoneDate}.md`].doneDate, oldDoneDate);
+
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const r = dom.byId.get('r');
+    const colOf = s => r.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s);
+
+    // 1. Default rails: triage, done, and empty review are rails; non-empty todo/ready/running/blocked are expanded
+    assert.equal(colOf('triage').classList.contains('rail'), true, 'triage defaults to rail');
+    assert.equal(colOf('done').classList.contains('rail'), true, 'done defaults to rail');
+    assert.equal(colOf('review').classList.contains('rail'), true, 'empty review defaults to rail');
+    for (const s of ['todo', 'ready', 'running', 'blocked']) {
+      assert.equal(colOf(s).classList.contains('rail'), false, `${s} defaults expanded`);
+    }
+
+    // 2. X button collapses a column to rail, clicking rail expands it, choices persist in localStorage
+    colOf('todo').querySelector('.x').click();
+    assert.equal(colOf('todo').classList.contains('rail'), true, 'X collapses todo to rail');
+    colOf('triage').click();
+    assert.equal(colOf('triage').classList.contains('rail'), false, 'clicking rail expands triage');
+    const saved = JSON.parse(dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank));
+    assert.equal(saved.cols.todo, true);
+    assert.equal(saved.cols.triage, false);
+
+    // Reload into a fresh DOM with the same localStorage
+    const dom2 = createDom(html, base);
+    dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
+    runInNewContext(script, dom2.ctx);
+    await dom2.settled();
+    dom2.location.hash = '#kanban';
+    await dom2.settled();
+    const colOf2 = s => dom2.byId.get('r').querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s);
+    assert.equal(colOf2('todo').classList.contains('rail'), true, 'persisted collapsed todo');
+    assert.equal(colOf2('triage').classList.contains('rail'), false, 'persisted expanded triage');
+    await dom2.settled();
+
+    // 3. Done column shows last 14 days only + showall reveals older done items
+    const doneCardsInitial = colOf('done').querySelectorAll('.kcard').map(c => c.title);
+    assert.deepEqual(doneCardsInitial, [`work/p/backlog/done/recent-one-${recentDoneDate}.md`]);
+    const showAllBtn = colOf('done').querySelector('.showall');
+    assert.ok(showAllBtn, 'showall button present when older done items exist');
+    showAllBtn.click();
+    const doneCardsAll = colOf('done').querySelectorAll('.kcard').map(c => c.title);
+    assert.equal(doneCardsAll.length, 2);
+    assert.ok(doneCardsAll.includes(`work/p/backlog/done/old-one-${oldDoneDate}.md`));
+
+    // 4. Blocked card shows first (blocked:) Todo reason; non-blocked card does not
+    const blkCard = colOf('blocked').querySelectorAll('.kcard')[0];
+    assert.match(blkCard.querySelector('.why').textContent, /user approval/);
+    const staleCard = colOf('ready').querySelectorAll('.kcard').find(c => c.title.endsWith('ready-stale.md'));
+    assert.equal(staleCard.querySelector('.why'), null, 'non-blocked card omits .why');
+
+    // 5. Assignee / waits-on chips only on items that have them
+    const todoCard = colOf('todo').querySelectorAll('.kcard')[0];
+    assert.ok(todoCard.querySelector('.chip-assignee'), 'todo card has assignee chip');
+    assert.equal(todoCard.querySelector('.chip-waits-on'), null, 'todo card omits waits-on chip');
+    assert.ok(blkCard.querySelector('.chip-waits-on'), 'blk card has waits-on chip');
+    assert.equal(blkCard.querySelector('.chip-assignee'), null, 'blk card omits assignee chip');
+    assert.equal(staleCard.querySelector('.chip-assignee'), null, 'stale card omits assignee chip');
+    assert.equal(staleCard.querySelector('.chip-waits-on'), null, 'stale card omits waits-on chip');
+
+    // 6. Parent grouping (default = parent) & parent filter
+    const readyGroups = colOf('ready').querySelectorAll('.group-label').map(g => g.textContent);
+    assert.equal(readyGroups.length, 2);
+    assert.match(readyGroups[0], /alpha \(1\)/);
+    assert.match(readyGroups[1], /no parent \(2\)/);
+
+    const grpSel = r.querySelector('.kb-grp');
+    assert.equal(grpSel.value, 'parent');
+    grpSel.value = 'none'; grpSel.onchange();
+    assert.equal(colOf('ready').querySelectorAll('.group-label').length, 0, 'no group labels when grouping is none');
+
+    const parSel = r.querySelector('.kb-par');
+    const parOpts = parSel.querySelectorAll('option').map(o => o.value);
+    assert.deepEqual(parOpts, ['', 'alpha', 'beta']);
+    parSel.value = 'alpha'; parSel.onchange();
+    const visibleTitles = r.querySelectorAll('.kcard').map(c => c.title);
+    assert.ok(visibleTitles.every(t => t.includes('p1') || t.includes('blk-1') || t.includes('recent-one')));
+    assert.equal(visibleTitles.some(t => t.includes('run-b')), false);
   } finally {
     await dom?.settled().catch(() => {});
     srv.kill();
