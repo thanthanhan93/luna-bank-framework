@@ -1,0 +1,15 @@
+/*
+!bin/
+!adapters/
+!hooks/
+!tools/
+!protocol/
+!rules/
+!docs/
+docs/proposals/
+docs/reference/
+docs/reports/
+docs/research/
+docs/goals.md
+docs/wayfinder/
+docs/plans/
