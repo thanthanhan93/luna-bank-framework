@@ -691,15 +691,12 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
 const serveHtml = () => readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
 const fnSrc = (html, name) => { const at = html.indexOf(`function ${name}`); assert.ok(at > 0, `${name} exists`); return html.slice(at, html.indexOf('\n}\n', at)); };
 
-test('serve.html: Guards is a header button routed by #guards, not a tab and not on the dashboard', () => {
+test('serve.html: Guards is a view-bar button routed by #guards, not a tab and not on the dashboard', () => {
   const html = serveHtml(), hdr = html.slice(html.indexOf('<header id=hdr>'), html.indexOf('</header>')), tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
-  assert.match(hdr, /<button[^>]*id=guardsBtn[^>]*>\s*Guards/);
-  assert.match(hdr, /id=guardsBtn[^>]*class="btn btn-sm"/, 'guardsBtn is styled as a button, not a badge');
+  assert.match(hdr, /<nav class="views"[\s\S]*<button[^>]*data-view="guards"[^>]*>\s*Guards/);
   assert.doesNotMatch(tabs, /Guards/);
   assert.doesNotMatch(tabs, /data-val="guards"/);
-  assert.match(html, /guardsBtn'\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*location\.hash\s*=\s*'#guards'/);
-  assert.match(hdr, /<button[^>]*id=refreshBtn[^>]*>/);
-  assert.match(html, /refreshBtn'\)\.onclick\s*=\s*\(\)\s*=>\s*\{\s*load\(\)/);
+  assert.doesNotMatch(html, /refreshBtn/);
   assert.match(fnSrc(html, 'hashFile'), /p === 'guards'[\s\S]*openGuards\(\)/);
   assert.match(fnSrc(html, 'openGuards'), /\/api\/guards[\s\S]*guardsView\(/);
   assert.doesNotMatch(fnSrc(html, 'dash'), /guardsCard|guardsView/, 'dash() must not render guards');
@@ -765,9 +762,10 @@ test('serve: /api/state ahead counts unpushed commits, null without upstream', a
   } finally { a.srv.kill(); b.srv.kill(); }
 });
 
-test('serve.html: curate line and ahead badge exist', () => {
+test('serve.html: curate line and status chip unpushed count exist', () => {
   const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
-  assert.match(html, /id=ahead/);
+  assert.match(html, /id="status-text"/);
+  assert.match(html, /unpushed/);
   assert.match(html, /S\.curate/);
 });
 
@@ -785,10 +783,12 @@ test('serve: delete refuses a log or stub in work/<p>/log/, allows other files a
   } finally { srv.kill(); }
 });
 
-test('serve.html: Kanban tab exists in #kinds, shares /api/state state/flags model, and allows wrapped chips', () => {
+test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state state/flags model, and allows wrapped chips', () => {
   const html = serveHtml();
+  const hdr = html.slice(html.indexOf('<header id=hdr>'), html.indexOf('</header>'));
   const tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
-  assert.match(tabs, /<button[^>]*data-val="kanban"[^>]*>\s*Kanban\s*<\/button>/);
+  assert.match(hdr, /<button[^>]*data-view="kanban"[^>]*>\s*Kanban\s*<\/button>/);
+  assert.doesNotMatch(tabs, /data-val="kanban"/);
   assert.match(html, /KANBAN_STATES\s*=\s*\[\s*'triage',\s*'todo',\s*'ready',\s*'running',\s*'review',\s*'blocked',\s*'done'\s*\]/);
   const fn = fnSrc(html, 'kanbanView');
   assert.doesNotMatch(fn, /innerHTML/);
@@ -839,6 +839,8 @@ function createDom(html, base) {
         const matchOne = (x, part) => {
           if (!x.tagName) return false;
           if (part === 'button[role="tab"]') return x.tagName === 'BUTTON' && x.getAttribute('role') === 'tab';
+          if (part === 'button[data-val]') return x.tagName === 'BUTTON' && x.getAttribute('data-val') !== null;
+          if (part === 'button[data-view]') return x.tagName === 'BUTTON' && x.getAttribute('data-view') !== null;
           if (part.startsWith('.')) return x.classList?.contains(part.slice(1));
           return x.tagName.toLowerCase() === part.toLowerCase();
         };
@@ -861,7 +863,11 @@ function createDom(html, base) {
   for (const m of html.matchAll(/id=(?:"([^"]+)"|([a-zA-Z0-9_-]+))/g)) mk('div', m[1] || m[2]);
   const kinds = byId.get('kinds');
   for (const m of html.match(/<div id=kinds[\s\S]*?<\/div>/)[0].matchAll(/<button[^>]*data-val="([^"]*)"[^>]*>([^<]*)<\/button>/g)) {
-    const b = mk('button'); b.setAttribute('role', 'tab'); b.setAttribute('data-val', m[1]); b.textContent = m[2].trim(); kinds.append(b);
+    const b = mk('button'); b.setAttribute('data-val', m[1]); b.textContent = m[2].trim(); kinds.append(b);
+  }
+  const views = byId.get('views');
+  for (const m of html.match(/<nav[\s\S]*?<\/nav>/)[0].matchAll(/<button[^>]*data-view="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
+    const b = mk('button'); b.setAttribute('data-view', m[1]); b.textContent = m[2].replace(/<[^>]+>/g, '').trim(); views.append(b);
   }
   const s = byId.get('s'); s.value = 'created';
   const pending = new Set(), requests = [];
@@ -870,9 +876,20 @@ function createDom(html, base) {
     pending.add(w);
     return p;
   };
-  const win = { onhashchange: null };
+  const winLs = new Map(), docLs = new Map();
+  const win = {
+    onhashchange: null,
+    addEventListener(t, fn) { (winLs.get(t) || winLs.set(t, []).get(t)).push(fn); },
+    dispatchEvent(ev) { for (const fn of winLs.get(ev.type) || []) fn(ev); },
+  };
   const storage = new Map(), location = { _h: '', get hash() { return this._h; }, set hash(v) { this._h = v.startsWith('#') || !v ? v : '#' + v; track(Promise.resolve().then(() => win.onhashchange?.())); } };
-  const doc = { getElementById: id => byId.get(id) || null, createElement: tag => mk(tag), activeElement: null };
+  const doc = {
+    getElementById: id => byId.get(id) || null, createElement: tag => mk(tag), activeElement: null, visibilityState: 'visible',
+    addEventListener(t, fn) { (docLs.get(t) || docLs.set(t, []).get(t)).push(fn); },
+    dispatchEvent(ev) { for (const fn of docLs.get(ev.type) || []) fn(ev); },
+  };
+  let nowOffset = 0;
+  const FakeDate = class extends Date { static now() { return Date.now() + nowOffset; } };
   const ctx = {
     document: doc, window: win, location,
     localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) },
@@ -886,7 +903,7 @@ function createDom(html, base) {
     },
     Event: class { constructor(type) { this.type = type; } },
     confirm: () => true, alert: () => {},
-    encodeURIComponent, decodeURIComponent, encodeURI, URL, Map, Set, Array, Object, String, Number, Boolean, Date, JSON, Math, RegExp, Promise, Error,
+    encodeURIComponent, decodeURIComponent, encodeURI, URL, Map, Set, Array, Object, String, Number, Boolean, Date: FakeDate, JSON, Math, RegExp, Promise, Error,
   };
   const settled = async () => {
     for (let i = 0; i < 50; i++) {
@@ -899,7 +916,7 @@ function createDom(html, base) {
     }
     throw new Error(`pending async work did not settle (${pending.size} remaining)`);
   };
-  return { ctx, byId, win, location, requests, settled };
+  return { ctx, byId, win, location, requests, settled, advanceMs: ms => { nowOffset += ms; } };
 }
 
 test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excludes non-items, and avoids dashboard fetch on search keystrokes', async () => {
@@ -968,9 +985,7 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     pj.value = ''; pj.oninput();
     await dom.settled();
 
-    const kanbanTab = dom.byId.get('kinds').querySelectorAll('button[role="tab"]').find(b => b.getAttribute('data-val') === 'kanban');
-    assert.ok(kanbanTab, 'kanban tab button present');
-    kanbanTab.click();
+    dom.location.hash = '#kanban';
     await dom.settled();
 
     assert.equal(dom.location.hash, '#kanban');
@@ -1027,6 +1042,213 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.equal(dom.location.hash, '');
     assert.ok(r.querySelector('.dash'), 'dashboard rendered');
     assert.equal(dom.byId.get('k').value, '');
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});
+
+test('serve.html: layout shell has 5 data-view buttons, status chip with doCommit, no refreshBtn, no kanban in #kinds, and panel state helpers', () => {
+  const html = serveHtml();
+  const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
+  for (const v of ['dash', 'files', 'kanban', 'guards', 'trash']) {
+    assert.match(nav, new RegExp(`data-view="${v}"`), `nav has data-view=${v}`);
+  }
+  assert.doesNotMatch(html, /id=refreshBtn/);
+  assert.doesNotMatch(html, /id=cnt\b/);
+  assert.match(html, /visibilitychange/);
+  assert.match(html, /id="status-chip"/);
+  assert.match(html, /id="status-commit"/);
+  assert.match(html, /\$\('status-commit'\)\)\s*\$\('status-commit'\)\.onclick\s*=\s*doCommit/);
+  const kinds = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
+  assert.doesNotMatch(kinds, /data-val="kanban"/);
+  for (const k of ['', 'rules', 'knowledge', 'work', 'docs', 'skills']) {
+    assert.match(kinds, new RegExp(`data-val="${k}"`), `missing kind chip ${k || 'all'}`);
+  }
+  assert.match(html, /function savePanelState\s*\(/);
+  assert.match(html, /function restorePanelState\s*\(/);
+  assert.match(html, /function setSide\s*\(/);
+  assert.match(html, /function trashView\s*\(/);
+  assert.doesNotMatch(fnSrc(html, 'draw'), /group\('Deleted'/);
+});
+
+test('serve.html: restoreFilters resets stale kanban kind in localStorage to empty', async () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/note.md', '# Note\n');
+  put(bank, 'work/p/backlog/item.md', '---\ncreated: 2026-11-20\nstatus: todo\n---\n# Item\n');
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const st = await stateOf(base);
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    dom.ctx.localStorage.setItem('bank-ui-filters:' + st.bank, JSON.stringify({ q: 'Note', k: 'kanban', pj: '', s: 'modified', hd: true, uc: false }));
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    assert.equal(dom.byId.get('k').value, '');
+    assert.equal(dom.byId.get('q').value, 'Note');
+    assert.equal(dom.byId.get('s').value, 'modified');
+    assert.equal(dom.byId.get('hd').checked, true);
+    const allChip = dom.byId.get('kinds').querySelectorAll('button[data-val]').find(b => b.getAttribute('data-val') === '');
+    assert.ok(allChip.classList.contains('on'), 'All chip active');
+    assert.equal(allChip.getAttribute('aria-pressed'), 'true');
+    assert.equal(dom.byId.get('kinds').querySelectorAll('button[data-val]').find(b => b.getAttribute('data-val') === 'kanban'), undefined);
+    assert.ok(dom.byId.get('t').querySelectorAll('.f').some(f => f.title === 'knowledge/p/note.md'));
+    assert.equal(JSON.parse(dom.ctx.localStorage.getItem('bank-ui-filters:' + st.bank)).k, '');
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});
+
+test('serve.html: status-commit disables when clean or in-flight and status chip mirrors commitMsg', async () => {
+  const bank = mkbank();
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    const chip = dom.byId.get('status-chip'), txt = dom.byId.get('status-text'), btn = dom.byId.get('status-commit');
+    assert.equal(btn.disabled, true, 'disabled when clean');
+    assert.match(txt.textContent, /^0 uncommitted/);
+    assert.equal(chip.classList.contains('dirty'), false);
+    assert.equal(chip.classList.contains('ok'), false);
+    assert.equal(chip.classList.contains('err'), false);
+
+    dom.requests.length = 0;
+    btn.click();
+    await dom.settled();
+    assert.ok(!dom.requests.includes('/api/commit'), 'click when clean does not call /api/commit');
+
+    put(bank, 'knowledge/p/new.md', '# New\n');
+    dom.advanceMs(2500);
+    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    await dom.settled();
+    assert.equal(btn.disabled, false, 'enabled when dirty');
+    assert.match(txt.textContent, /^1 uncommitted/);
+    assert.equal(chip.classList.contains('dirty'), true);
+
+    dom.requests.length = 0;
+    btn.click();
+    assert.equal(btn.disabled, true, 'disabled while commit is in-flight');
+    assert.equal(btn.textContent, 'Committing...');
+    await dom.settled();
+
+    assert.ok(dom.requests.includes('/api/commit'));
+    assert.equal(btn.textContent, 'Commit');
+    assert.equal(btn.disabled, true, 'disabled again once clean');
+    assert.equal(chip.classList.contains('ok'), true);
+    assert.equal(chip.classList.contains('err'), false);
+    assert.match(txt.textContent, /^Committed\. · 0 uncommitted/);
+    assert.equal(chip.title, 'Committed.');
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});
+
+test('serve.html: left panel auto-collapses on kanban/trash without persisting toggle and keeps state on same-view reload', async () => {
+  const bank = tmp();
+  put(bank, 'knowledge/p/note.md', '# Note\n');
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const st = await stateOf(base);
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    const side = dom.byId.get('l'), tog = dom.byId.get('tog');
+    assert.equal(side.classList.contains('collapsed'), false, 'expanded on dash');
+
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    assert.equal(side.classList.contains('collapsed'), true, 'auto-collapsed on kanban');
+
+    tog.click();
+    assert.equal(side.classList.contains('collapsed'), false, 'temporarily expanded on kanban');
+    dom.advanceMs(2500);
+    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    await dom.settled();
+    assert.equal(side.classList.contains('collapsed'), false, 'same-view reload preserves temporary toggle');
+
+    tog.click();
+    assert.equal(side.classList.contains('collapsed'), true);
+    dom.location.hash = '';
+    await dom.settled();
+    assert.equal(side.classList.contains('collapsed'), false, 'dash stays expanded; kanban toggle not persisted');
+
+    dom.location.hash = '#files';
+    await dom.settled();
+    tog.click();
+    assert.equal(side.classList.contains('collapsed'), true, 'collapsed on files');
+    assert.equal(JSON.parse(dom.ctx.localStorage.getItem('bank-ui-panel:' + st.bank)).collapsed, true);
+
+    dom.location.hash = '#trash';
+    await dom.settled();
+    assert.equal(side.classList.contains('collapsed'), true, 'auto-collapsed on trash');
+    tog.click();
+    assert.equal(side.classList.contains('collapsed'), false, 'temporarily expanded on trash');
+
+    dom.location.hash = '#files';
+    await dom.settled();
+    assert.equal(side.classList.contains('collapsed'), true, 'files keeps persisted collapsed state');
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});
+
+test('serve.html: kanban delete redirects back to #kanban and focus reload is throttled', async () => {
+  const bank = tmp();
+  put(bank, 'work/p/backlog/del-item.md', '---\ncreated: 2026-11-20\nstatus: todo\n---\n# Del item\n');
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+
+    const r = dom.byId.get('r');
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/del-item.md').click();
+    await dom.settled();
+    assert.equal(dom.location.hash, '#work/p/backlog/del-item.md');
+
+    const delBtn = r.querySelector('.doc-bar').children.find(b => b.textContent === 'Delete');
+    delBtn.click();
+    await dom.settled();
+    assert.equal(dom.location.hash, '#kanban', 'delete from kanban item redirects to #kanban');
+    assert.equal(r.querySelectorAll('.kcard').length, 0);
+
+    dom.requests.length = 0;
+    dom.ctx.document.visibilityState = 'hidden';
+    dom.ctx.document.dispatchEvent(new dom.ctx.Event('visibilitychange'));
+    await dom.settled();
+    assert.deepEqual(dom.requests, [], 'no reload when document is hidden');
+
+    dom.ctx.document.visibilityState = 'visible';
+    dom.ctx.document.dispatchEvent(new dom.ctx.Event('visibilitychange'));
+    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    await dom.settled();
+    assert.deepEqual(dom.requests, [], 'focus reload throttled within 2000ms');
+
+    dom.advanceMs(2500);
+    dom.win.dispatchEvent(new dom.ctx.Event('focus'));
+    dom.ctx.document.dispatchEvent(new dom.ctx.Event('visibilitychange'));
+    await dom.settled();
+    assert.equal(dom.requests.filter(p => p === '/api/state').length, 1, 'reloads once after throttle window and dedups while in-flight');
   } finally {
     await dom?.settled().catch(() => {});
     srv.kill();
