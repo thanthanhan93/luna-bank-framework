@@ -20,7 +20,7 @@ The bank serves the goal in `docs/goals.md` section "bank-memory": it holds the 
 | `skills/<scope>/<name>/SKILL.md` | how to act at a moment of use | global: linked into the CLI skills dir by `skills-sync` ([adapters](adapters.md) step 3); project: one index line each in `context skills` | `lintSkills()` |
 | `knowledge/<scope>/<slug>.md` | durable facts | INDEX at session start (global + project); bodies by `search` | `noteProblems()` |
 | `guards/<scope>/<id>/` | one enforced behaviour each | the dispatcher ([guards](guards.md)) | `guardProblems()` |
-| `work/<project>/` | task and session state; not a layer (`bin/entity/layers.mjs:15`) | claimed item and backlog list in `context works`; logs by `recent` and curate | log format warns only |
+| `work/<project>/` | task and session state; not a layer (`bin/entity/layers.mjs:15`) | claimed item and worktree cleanup in `context works`; logs by `recent` and curate | log format warns only |
 
 `curate/decisions.jsonl` (curate ledger) and `.cache/` (self-gitignored, rebuildable) are not layers and never load.
 
@@ -115,9 +115,9 @@ Failures shared by every command:
 | `rules` | `# Bank rules: ...` then every project rule body in name order; `--global` puts every `rules/global` body first; nothing is shed (`rulesOutput`) | Claude Code: whole rules under `OUT_MAX`; the rule that would pass it and every later one are listed by absolute path under `# Bank rules past the output cap: Read each file now and follow it`, never cut mid-rule; `--global` uncapped |
 | `index` | `INDEX_HEADER` (search command, fallback `rg`), then `## <scope>` and `- <slug>: <summary>` per valid note with a summary, project then global, each row clipped to 80 chars (`ctx:130-149`, `bin/entity/note.mjs:22-30`) | over 119 rows: the current project's rows stay in full and global folds to one line `- knowledge/global: <n> notes (<slugs>)` clipped to 80 chars; when the project rows alone still pass the cap, each scope folds to one line (`indexOutput`) |
 | `skills` | `# SKILLS: ...` then `- <name>: <description> (<path>)` per project skill with a description (`ctx:153-169`) | `SKILLS_MAX` 40 lines and under 9,000 chars, then `- (+n more not listed)` |
-| `works` | `# Bank works: ...`: the item linked to this branch (path, title, `Status:` when set, `Intent:`, open Todo lines, a pointer to its `## Notes` for item context and the previous session log's `Handoff:`), the uncurated count with "→ user can run /curate", sync notice, one curate notice line, then a worktree `Cleanup` block (`ctx:86-114`) | `CLEANUP_MAX` 10 lines then `…n more cleanup lines`; `cap()` |
+| `works` | `# Bank works: ...`: the item linked to this branch (path, title, `Status:` when set, `Intent:`, open Todo lines, a pointer to its `## Notes` for item context and the previous session log's `Handoff:`), the uncurated count with "→ user can run /curate", sync notice, one curate notice line, then a worktree `Cleanup` block (`ctx:86-111`) | `CLEANUP_MAX` 10 lines then `…n more cleanup lines`; `cap()` |
 
-- **Cleanup lines**: `context works` prints worktree lines only (`worktree of done item:` and `worktree without item:` for worktrees of this repo, never the main one or the current branch's, via `worktreeLines()` in `bin/entity/backlog.mjs`). `bank backlog list` (`bl:55-82`) appends an uncapped `Cleanup` block with `idle link:` for idle items with a claim link, `<id>: all children done`, and up to 5 open Todo lines of each item done in the last 2 days.
+- **Cleanup lines**: `context works` prints worktree lines only (`worktree of done item:` and `worktree without item:` for worktrees of this repo, never the main one or the current branch's, via `worktreeLines()` in `bin/entity/backlog.mjs`). `bank backlog list` (`bl:55-87`) appends an uncapped `Cleanup` block with `idle link:` for idle items with a claim link, `<id>: all children done`, and up to 5 open Todo lines of each item done in the last 2 days.
 - **Sync notice**: while `.cache/sync-fail` exists, `works` prints one line `bank not synced: <reason>` before the curate notice, until a sync succeeds and removes the file.
 - **Curate notice**: the `works` block tells the user "→ user can run /curate" (`ctx:121`); `protocol/protocol.md` "Log" tells the agent only the user starts /curate and never to offer it.
 - `cap(s)` keeps output under `OUT_MAX` 10,000 chars by cutting at 9,960 and appending `[truncated to output cap]` (`bin/infra/fs.mjs:29-34`).
@@ -131,8 +131,8 @@ Failures shared by every command:
 | a rule, note or skill file | unreadable | stderr `bank: skipped <file>`, file left out | `bin/infra/fs.mjs:26` | other files still print |
 | skills dir (`skillsHome()`) | unreadable | `bank check` warn `skills: cannot read <dir> (<code>); description budget not checked`; the budget total counts what was read before the error | `bin/entity/skill.mjs:93` (`skillsWarnings`) | other `bank check` findings still print; fix the dir permissions and rerun |
 | project | none (not a git repo) | `rules` prints nothing; `index` prints global only; `skills` nothing; `works` only the curate notice | `ctx:37,132,154,102` | global content only |
-| backlog read | throws | `works` prints `backlog: unavailable` in place of item and list | `ctx:118` | the session sees no backlog this start |
-| cleanup | throws | the block is dropped, the list stays | `ctx:115-116` | no cleanup lines |
+| backlog read | throws | `works` prints `backlog: unavailable` in place of the claimed item | `ctx:100` | the session sees no claimed item this start |
+| cleanup | throws | the block is dropped, the claimed item stays | `ctx:94-98` | no cleanup lines |
 | curate notice | any error | line dropped | `ctx:79` | none |
 | any sub | exception | stdout `bank: context <sub> failed: <msg>`, exit 0 | `ctx:247` | that line is injected in place of the block |
 | rules over 10,000 chars (Claude Code) | cap | rules past the cap listed by path | `rulesOutput` | the agent Reads the listed files |
@@ -416,7 +416,7 @@ Failures shared by every command:
 | Decisions | `docs/adr/0032-memory-bank.md` (one bank, layers, budgets as constants), `0034-backlog-replaces-state.md`, `0039-work-layer-derived-states.md` (links, derived states), `0036-ollama-embeddings.md` (search), `0037-layer-membership-definitions.md` and `0040-rule-skill-boundary-retrieval-reachability.md` (what belongs in which layer) |
 | Map | `docs/map.md` (code per command, data layout, exit codes); `docs/project-index.md` |
 | Explainers | `docs/overview/01-component-map.html`, `06-curate.html`, `11-backlog-orchestrate.html`, `12-retrieval.html`, `14-claude-context-load.html` |
-| Limits | `bin/feature/context.mjs:21` (`INDEX_MAX`, `SKILLS_MAX`, `SKILLS_DESC_WARN`, `OUT_WARN`, `RULES_WARN`, `CONTEXT_WARN`), `bin/feature/context.mjs:22` (`BACKLOG_MAX`, `CLEANUP_MAX`, `DONE_DAYS`, `TODO_MAX`), `bin/infra/roots.mjs:8` (`OUT_MAX`); tunables in `config/defaults.json` |
+| Limits | `bin/feature/context.mjs:21` (`INDEX_MAX`, `SKILLS_MAX`, `SKILLS_DESC_WARN`, `OUT_WARN`, `RULES_WARN`, `CONTEXT_WARN`), `bin/feature/context.mjs:22` (`CLEANUP_MAX`), `bin/feature/backlog.mjs:55` (`DONE_DAYS`, `TODO_MAX`), `bin/infra/roots.mjs:8` (`OUT_MAX`); tunables in `config/defaults.json` |
 | Measures | `eval/README.md`, [eval](eval.md) |
 
 ## Open

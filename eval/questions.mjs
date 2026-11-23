@@ -314,14 +314,13 @@ export const questions = [
     dryOnly: true,
     check: () => ({ pass: true, why: 'dry-only' }),
     dry: {
-      rules: [
+      rules: [],
+      noRules: [
+        'Claimed by this branch',
         '- export-audit: Export audit log events [running] [drift: checkout missing] @antigravity feat-foreign',
         '- blocked-task: Blocked task waiting on review [blocked]',
         '[drift: checkout missing]',
         '[blocked]',
-      ],
-      noRules: [
-        'Claimed by this branch',
         'stream events to worker process',
         'wait for approval',
       ],
