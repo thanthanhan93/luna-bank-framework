@@ -31,8 +31,7 @@ Soft guidance for `pstack/orca.md`, not enforced.
 
 Model per pstack role and CLI.
 A cell holds one model, or a comma list for a panel (one entry per spawned subagent).
-A cell names the model only: the orchestrator picks the effort per unit at dispatch (claude `@level`, opencode `#variant`, agy `-level` name suffix), starting from the `default effort` row.
-On opencode the default effort is the model's own default variant: pass the bare `provider/model` with no `#variant` (glm variants are `low|high|max` only, no `medium`).
+A cell names the model only: the orchestrator picks the effort per unit at dispatch, starting from the `default effort` row (per-CLI carry and level ladder: Effort levels below).
 On agy the cell holds the base name; compose the exact full id `<base>-<level>` at dispatch (`agy models` lists the suffixed ids).
 Cell `-` omits the line from that CLI's sheet.
 
@@ -51,6 +50,18 @@ Cell `-` omits the line from that CLI's sheet.
 | thermos reviewers | opus | jet-executor/glm-5p3 | gemini-4-neon |
 | no-comments reviewer | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
 | reviewer | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| claude lead | role-lead | - | - |
 | escalation | - | - | gemini-4-argon |
 | default effort | medium | - | medium |
 | session hook | on | on | on |
+
+## Effort levels
+
+Per-CLI effort ladder; `bank setup` renders the sheet headers from this table.
+The default level for a value without one is the `default effort` row in Models; a `-` cell there (opencode) means the model's own default variant: pass the bare `provider/model` with no `#variant`.
+
+| cli | carry | levels |
+| --- | --- | --- |
+| claude | `@level` | low, medium, high, xhigh, max |
+| opencode | `#variant` | low, high, max |
+| agy | `-<level>` id suffix | low, medium, high, xhigh |
