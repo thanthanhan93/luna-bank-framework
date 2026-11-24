@@ -34,31 +34,19 @@ match-content: <regex>             # optional
 - `event` is the canonical Claude Code hook JSON; adapters normalise tool names (opencode `shell` arrives as `Bash`).
 - `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`, created by the dispatcher) or `''` when unavailable; the check keeps its own files there (counters, markers).
 - The check decides only; the engine performs the effect. `detail` is the guard's own words, appended to the message; it must not carry the fact's value, and `detail` itself is clipped to 200 chars.
-- It runs in an isolated child process whose stdout and stderr are discarded. The runtime check is bounded at 75% of the dispatch deadline (3000 ms by default); `BANK_GUARD_CHECK_TIMEOUT_MS` (default 2000 ms) bounds fixture runs only. Any failure fails open and is recorded.
+- It runs in an isolated child process whose stdout and stderr are discarded. The runtime check is bounded at 75% of `timeouts.guard_dispatch_ms` (`config/defaults.json`, env `BANK_GUARD_DISPATCH_TIMEOUT_MS`, per `bin/feature/guard-dispatch.mjs`); `timeouts.guard_check_ms` (`config/defaults.json`, env `BANK_GUARD_CHECK_TIMEOUT_MS`) bounds fixture runs only. Any failure fails open and is recorded.
+- A guard folder is copied by hand into `guards/<scope>/`: keep `check.mjs` free of imports outside `node:` builtins; a test file beside it may load the framework through `BANK_FRAMEWORK`.
 
 ## Stateful guard
 
-A guard that counts or remembers keeps its files in `ctx.state.dir` and decides in `check.mjs`.
-Worked example: `guards/global/tool-cap-block/` in the bank (counts attempts per subagent, appends one byte per attempt) and `tool-cap-warn/` (claims a marker with `openSync(file, 'wx')` so it fires once); each carries its own `*.test.mjs`, which loads the framework from `BANK_FRAMEWORK`.
-Such a guard fails open on any error and writes nothing for a session it does not apply to.
-A guard folder is copied by hand into `guards/<scope>/`: keep `check.mjs` free of imports outside `node:` builtins; a test file beside it may load the framework through `BANK_FRAMEWORK`.
+A guard that counts or remembers keeps its files in `ctx.state.dir`, writes nothing for a session it does not apply to, and decides in `check.mjs`.
+Worked example: `guards/global/tool-cap-block/` in the bank (counts attempts per subagent, appends one byte per attempt) and `tool-cap-warn/` (claims a marker with `openSync(file, 'wx')` so it fires once); each carries its own `*.test.mjs`.
 Per-type caps of that example live in a table inside each `check.mjs`; `BANK_TOOL_CAP_TABLE` (JSON, type to integer above 0) overrides it, used for smoke runs.
 
 ## CLI limits
 
-One declaration runs on every CLI, with these recorded exceptions:
-
-| Cell or field | Claude Code | opencode |
-|---|---|---|
-| `prompt-submit` block | reason shown | reason lost (HTTP 500) |
-| `pre-compact` block | works | not routed |
-| `subagent-start` inject | works | first model request of a child session |
-| `after-tool` inject | works | shell tool errors recognised only |
-| `agent_id`, `agent_type` | subagent only | child session |
-| `top_level_worker` | not sent | dispatched top-level session (`agent_id` also set) |
-
-On opencode a guard that must spare a dispatched top-level worker passes an event whose `top_level_worker` is `true`.
-Owner of the cells: `CELLS` and `UNROUTED` in `bin/entity/guard.mjs`.
+One declaration runs on every CLI; `CELLS` and `UNROUTED` in `bin/entity/guard.mjs` own the supported and unrouted `(event, effect)` cells, and the CLI adapters (`hooks/hooks.json`, `adapters/opencode/bank.js`) own per-CLI event wiring, host reply limits, and child/dispatched fields.
+On opencode, a guard that must spare a dispatched top-level worker passes an event whose `top_level_worker` is `true`.
 
 ## Effects
 

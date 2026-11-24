@@ -1,6 +1,6 @@
 # Backlog item format
 
-File `work/<project>/backlog/<id>.md`; a long plan goes to a work doc named by `Plan:`.
+File `work/<project>/backlog/<id>.md`; a plan with design detail beyond `Todo:` lines (or over `SHOW_NOTES_BYTES` in `bin/entity/backlog.mjs`) goes to a work doc named by `Plan:`.
 
 ```
 ---
@@ -35,4 +35,24 @@ Plan: <path>                    # optional
 - Parent: a child item carries `Parent: <item id>` and its own `Plan:`; the parent closes as in Done.
 - Plan: names the plan's bank path, relative to `$MEMORY_BANK`; written after saving a plan and read when running the item.
 - Notes and Comments: `## Notes` holds item context (pointer to work doc, gotchas) updated during work; `## Comments` is append-only results and phase history.
-- Commands: `show <id>` (bounded read view), `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--dispatch <id>] [--comment "<text>"] [--by <author>]` (dispatcher only; `--by` defaults to `dispatcher`; `<status>` optional when editing `--intent` or `--waits-on`; pre-dispatch lane derives from `Intent:` and `waits-on:`—no `Intent:` → `triage`, active `waits-on:` → `todo`, else `ready`—while `running`/`review`/`blocked`/`done` stay dispatcher-set; `blocked` requires `--comment`, `running` requires `assignee:`, `--waits-on` is valid only for `todo` or pre-dispatch edit, `--dispatch` only for `running`; refuses `done`, non-`triage` without `Intent:`, `todo` without `waits-on:` or naming self/done item, and `ready`/`running` while `waits-on:` names an open item), `assign <id> <agent> [--reason "<text>" | --comment "<text>"] [--by <author>]` (`--by` defaults to `dispatcher`), `comment <id> "<text>" [--by <author>]` (`--by` defaults to `assignee:`, else `dispatcher`), `todo <id> (--add "<text>" | --done <n,...> | --replace <n> "<text>")` (run `show <id>` first for current 1-based open-line numbers—they renumber after each call, so pass all finished indices in one `--done <n,...>` call; `--replace` updates open line `<n>` in place without changing checkbox state), `claim`, `release` (frees the link; used for idle links), `done [--evidence <path>]`, `drop` (deletes the item), `list` (open items by status lane with parent and blocked sub-lines, plus `Cleanup`: idle links, parents with all children done, and open Todo lines of items done in the last 2 days), `sync`. Never create, edit, rename or move a link or item file by hand, except `## Notes` for item context.
+- Commands: create, edit, rename, and move links and item files only through `backlog` commands, except `## Notes` for item context.
+  - `show <id>`: bounded read view.
+  - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: dispatcher only.
+    - `--by` defaults to `dispatcher`.
+    - `<status>` is optional when editing `--intent` or `--waits-on`; pre-dispatch lane derives as in Add, while `running`/`review`/`blocked`/`done` stay dispatcher-set.
+    - `blocked` requires `--comment`; `running` requires `assignee:`.
+    - `--waits-on` is valid only for `todo` or pre-dispatch edit; `--dispatch` only for `running`.
+    - Refuses `done`, non-`triage` without `Intent:`, `todo` without `waits-on:` or naming self/done item, and `ready`/`running` while `waits-on:` names an open item.
+  - `assign <id> <agent> [--reason "<text>" | --comment "<text>"] [--by <author>]`
+    - `--by` defaults to `dispatcher`.
+  - `comment <id> "<text>" [--by <author>]`
+    - `--by` defaults to `assignee:`, else `dispatcher`.
+  - `todo <id> (--add "<text>" | --done <n,...> | --replace <n> "<text>")`
+    - Run `show <id>` first for current 1-based open-line numbers; they renumber after each call, so pass all finished indices in one `--done <n,...>` call.
+    - `--replace` updates open line `<n>` in place without changing checkbox state.
+  - `claim <id> [--branch <b> --checkout <dir>]`: links the item (see Link).
+  - `release <id> [--force]`: frees the link; used for idle links (`--force` only if the owning branch is gone).
+  - `done <id> [--evidence <path>] [--force]`: closes the item (see Done).
+  - `drop <id> [--force]`: deletes the item.
+  - `list`: open items by status lane with `parent:` and `blocked:` sub-lines, plus `Cleanup`: idle links, parents with all children done, and open Todo lines of items done within `DONE_DAYS` (`bin/feature/backlog.mjs`).
+  - `sync`: closes items with merged landing PRs and promotes unblocked `todo` items (see Done).
