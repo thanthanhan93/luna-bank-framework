@@ -32,10 +32,10 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `/handoff` | session report (`Handoff:`) into the session log + starter prompt | skill | command symlink to SKILL.md |
 | `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |
 | `sync` | one git writer for the bank: `add -A` (possible secrets held back), commit, rebase `--autostash`, push; SessionEnd runs `sync --bg` | SessionEnd hook, CLI | CLI |
-| `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | same skill dir |
+| `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | command symlink to SKILL.md |
 | stub `signals:` | repeated Bash, outage, denials, tool errors, interrupts, long waits → hint for curate; `closed:` marker lets curate skip its wait | yes | yes |
 | **Curate: logs → memory** | | | |
-| `/curate` | logs → knowledge/rules (trace, cross-run patterns); moves curated logs to `log/archive/`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor`, `curate-writer`, `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | same skill dir + `~/.config/opencode/agents/` |
+| `/curate` | logs → knowledge/rules (trace, cross-run patterns); moves curated logs to `log/archive/`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor`, `curate-writer`, `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | command symlink to SKILL.md + `~/.config/opencode/agents/` |
 | `curate prep` | pairs logs and stubs into units, writes run dir `.cache/curate/<run>/`, no commit; `--all` runs across repo-backed projects; `--skip-session <id>` leaves out the live session | CLI | CLI |
 | background curate | processes eligible projects in the background and stages notes and drafts for review | SessionStart hook | session start |
 | `curate validate\|verify\|commit` | check extractor output, verify writer notes, archive resolved logs to `log/archive/`, commit via `bank sync`; skips and declines go to the ledger `curate/decisions.jsonl` | CLI | CLI |
@@ -46,7 +46,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
-| `/define-concept`, `/changelog` | concept definition and taxonomy, changelog update | skill | same skill dir |
+| `/define-concept`, `/changelog` | concept definition and taxonomy, changelog update | skill | command symlink to SKILL.md |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
 | `/audit-knowledge` | audits knowledge notes (write side) and their retrieval (read side) over two adjacent windows; scripts in `scripts/` | skill | same skill dir |
 | Shared agents | `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, and `implementer` makes changes | plugin `luna-bank:<name>` | symlinks in `agents/` |
@@ -73,11 +73,11 @@ It does these steps:
    To use the owner's bank instead, clone it to `~/bank` first (`gh auth login` first): `git clone https://github.com/thanthanhan93/luna-knowledge-bank ~/bank`.
 2. Links `~/.config/luna-bank/framework` to the repo and `~/.config/luna-bank/bank` to the bank.
 3. Links `~/.local/bin/bank` to `bin/bank.mjs`, so `bank <command>` works afterwards (add `~/.local/bin` to PATH if setup says so).
-4. Links each leaf skill (a dir holding `SKILL.md`, at any depth under `agent-skills/`) by name into the skills dir (`$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`; relinks dangling framework links and removes links for archived skills; opencode reads them too) and the curate agents `agent-skills/user-invoked/curate/agents/*.md` into `~/.claude/agents/`.
+4. Links each leaf skill (a dir holding `SKILL.md`, at any depth under `agent-skills/` and `commands/`) by name into the skills dir (`$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`; relinks dangling framework links and removes links for archived skills; opencode reads them too) and the curate agents `commands/curate/agents/*.md` into `~/.claude/agents/`.
 5. Links `~/.claude/rules/bank` to `<bank>/rules/global` (plugins can't ship rules).
 6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing); when the plugin is already installed it runs `claude plugin marketplace update luna-bank` and `claude plugin update luna-bank@luna-bank` instead. The plugin ships the shared agents as `luna-bank:<name>`; the curate agents come from step 4.
 7. Validates `pstack/*.md` playbooks against `check-playbooks.mjs` (staged before linking), pins `pstack` from `pstack/version` across Claude (`pstack-claude` marketplace git ref `#v<version>` at `user` scope), OpenCode (`opencode.json` `plugins`), and Antigravity (`agy plugin install` when `~/.gemini` exists), links `~/.agents/playbooks/{bank,orca}.md` to `pstack/{bank,orca}.md`, and writes `pstack-models.md` from `pstack/models.md` for each present CLI (adding it to OpenCode's `opencode.json` `instructions`).
-8. Only when `~/.config/opencode` exists: links the plugin, shared agents (`agents/*.md`), curate agents (`~/.config/opencode/agents/`, cleaning dangling old framework agent links), and the `handoff`/`log`/`overview`/`shot` commands.
+8. Only when `~/.config/opencode` exists: links the plugin, shared agents (`agents/*.md`), curate agents (`~/.config/opencode/agents/`, cleaning dangling old framework agent links), and each `commands/<name>/SKILL.md` into `~/.config/opencode/commands/<name>.md`.
 9. Links `hooks/git/{post-checkout,post-merge}` into the checkout's shared git hooks dir, installs dependency skills, and runs `bank check`.
 
 An empty bank works; the protocol ([protocol/protocol.md](protocol/protocol.md)) is printed by `context protocol`, so the agent is told to write logs.
@@ -102,14 +102,14 @@ Do the same by hand:
 mkdir -p ~/.config/luna-bank ~/.claude/skills ~/.claude/rules
 ln -s "$PWD" ~/.config/luna-bank/framework
 ln -s ~/bank ~/.config/luna-bank/bank
-for s in agent-skills/*/*/; do ln -s "$PWD/$s" ~/.claude/skills/$(basename "$s"); done
+for s in agent-skills/*/*/ commands/*/; do ln -s "$PWD/$s" ~/.claude/skills/$(basename "$s"); done
 ln -s ~/bank/rules/global ~/.claude/rules/bank
 claude plugin marketplace add "$PWD"
 claude plugin install luna-bank@luna-bank
 ```
 
 On Windows use junctions instead of `ln -s`, e.g. `mklink /J %USERPROFILE%\.claude\rules\bank %USERPROFILE%\bank\rules\global`.
-opencode: link `adapters/opencode/bank.js` to `~/.config/opencode/plugins/memory-bank.js`, the files in `agents/` and `agent-skills/user-invoked/curate/agents/` to `~/.config/opencode/agents/`, and the `SKILL.md` of `handoff`, `log`, `overview` and `shot` (under `agent-skills/`) to `~/.config/opencode/commands/<name>.md`.
+opencode: link `adapters/opencode/bank.js` to `~/.config/opencode/plugins/memory-bank.js`, the files in `agents/` and `commands/curate/agents/` to `~/.config/opencode/agents/`, and each `commands/<name>/SKILL.md` to `~/.config/opencode/commands/<name>.md`.
 The plugin must be a symlink, not a copy: it finds `bin/bank.mjs` through it.
 
 ## 3. Verify
@@ -135,7 +135,7 @@ Page: `bin/serve.html`, edit and reload.
 ## 5. Notes
 
 - Claude auto-memory is a second memory writer. Once the bank works, turn it off: `autoMemoryEnabled: false` in settings, or `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
-- Upgrading from the old manual install: delete all `bank.mjs` hooks from `~/.claude/settings.json` (else they run twice) and re-point `~/.claude/skills/curate` to `agent-skills/user-invoked/curate`.
+- Upgrading from the old manual install: delete all `bank.mjs` hooks from `~/.claude/settings.json` (else they run twice) and re-point `~/.claude/skills/curate` to `commands/curate`.
 - CLI differences: [docs/spec/memory/adapters.md](docs/spec/memory/adapters.md).
 
 ## Development

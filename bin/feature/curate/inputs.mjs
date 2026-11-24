@@ -8,7 +8,7 @@ import { join, dirname } from 'node:path';
 import { indexItems } from '../../entity/note.mjs';
 import { rulesOf } from '../../entity/rule.mjs';
 import { BANK } from '../../infra/roots.mjs';
-import { FRAMEWORK_SKILLS_DIR, SYSTEM_SKILLS_DIR, skillsHome, skillLines } from '../../entity/skill.mjs';
+import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, SYSTEM_SKILLS_DIR, skillsHome, skillLines } from '../../entity/skill.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { readLedger, sliceFor } from '../../entity/ledger.mjs';
@@ -40,7 +40,7 @@ export function curateInputs(R, _ctx, opts = {}) {
   const skills = skillLines({
     skillsHome: opts.skillsHome ?? skillsHome(),
     systemDir: opts.systemDir ?? SYSTEM_SKILLS_DIR,
-    frameworkDir: opts.frameworkDir ?? FRAMEWORK_SKILLS_DIR,
+    frameworkDir: opts.frameworkDir ?? [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR],
   }, BANK, R.project);
   const allowed = skills.filter(s => !s.includes(' | system | ')).map(s => {
     const parts = s.split(' | ');

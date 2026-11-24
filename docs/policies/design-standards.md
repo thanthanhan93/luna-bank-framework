@@ -1,5 +1,5 @@
 # Design standards
-Product prompt files: `protocol/`, `agent-skills/`, `agents/`.
+Product prompt files: `protocol/`, `agent-skills/`, `commands/`, `agents/`.
 
 ## File roles
 
@@ -8,9 +8,9 @@ Product prompt files: `protocol/`, `agent-skills/`, `agents/`.
 | `protocol/glossary.md` | what a term is and where it lives: one definition per term | procedure (who does what, when), load mechanics, another file's conditions or format |
 | `protocol/protocol.md` | what a session does with each bank entity; the Rules block (membership conditions) | term definitions, file formats, curate internals |
 | `protocol/{knowledge,log,backlog,guard}.md` | the format of one bank file type; for guard.md also the guard effect rules and CLI usage | when to write that file (`protocol.md` owns it) |
-| `agent-skills/<skill>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
-| `agent-skills/<skill>/references/` | terms and formats only that skill uses; the procedure of one conditional path | bank terms (the glossary owns them) |
-| `agent-skills/user-invoked/curate/agents/*.md`, `agents/*.md` | how one role judges, and its output schema | definitions owned elsewhere; orchestrator steps |
+| `agent-skills/<skill>/SKILL.md`, `commands/<cmd>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
+| `agent-skills/<skill>/references/`, `commands/<cmd>/references/` | terms and formats only that skill or command uses; the procedure of one conditional path | bank terms (the glossary owns them) |
+| `commands/curate/agents/*.md`, `agents/*.md` | how one role judges, and its output schema | definitions owned elsewhere; orchestrator steps |
 
 ## Layout
 - `protocol.md`: one section per entity, named by its glossary term and nested as in the glossary (`## Work` holds `### Log`, ...); a policy for every bank file goes in `## Bank`.
@@ -20,7 +20,7 @@ Product prompt files: `protocol/`, `agent-skills/`, `agents/`.
 
 ## Rules
 - A sentence that fits two rows is two sentences, one in each file.
-- Each term, condition, enum or format has one owner file; others point to it, never paraphrase it. A parenthesised summary of an owner's content is a paraphrase: name the owner instead. A spawned agent that cannot receive the owner's section holds a verbatim copy. Changing one: grep its old wording across `protocol/`, `agent-skills/`, `agents/` and fix each hit in the same commit.
+- Each term, condition, enum or format has one owner file; others point to it, never paraphrase it. A parenthesised summary of an owner's content is a paraphrase: name the owner instead. A spawned agent that cannot receive the owner's section holds a verbatim copy. Changing one: grep its old wording across `protocol/`, `agent-skills/`, `commands/`, `agents/` and fix each hit in the same commit.
 - An agent file names the owner sections it receives, never restates them; adding a section updates that list in the same commit.
 - Never state how or when a file is loaded, linked or built (session start, INDEX, symlinks); state only what the reader does or tells the user.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
@@ -28,7 +28,7 @@ Product prompt files: `protocol/`, `agent-skills/`, `agents/`.
 - Adding to `protocol/protocol.md` or `protocol/glossary.md`: run `node bin/bank.mjs check`; the `warn: context session` line stays absent (the whole session-start load under `CONTEXT_WARN` in `bin/feature/context.mjs`).
 
 ## Testing prompt changes
-Applies to any edit of text an agent reads (`protocol/`, `agent-skills/`, `agents/`, `rules/`, hook output in `bin/feature/context.mjs`). Question answered: is the new text better, or at least not worse, than the old.
+Applies to any edit of text an agent reads (`protocol/`, `agent-skills/`, `commands/`, `agents/`, `rules/`, hook output in `bin/feature/context.mjs`). Question answered: is the new text better, or at least not worse, than the old.
 
 Pick the cheapest rung that can catch the change; climb only when it cannot.
 

@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv } from '../../infra/util.mjs';
-import { FRAMEWORK_SKILLS_DIR } from '../../entity/skill.mjs';
+import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../../entity/skill.mjs';
 import { stuckError } from '../../entity/run-state.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
@@ -18,7 +18,7 @@ export const ROLES = {
   drafter: { agent: 'curate-drafter', model: 'sonnet', budgetUsd: 5, timeoutMs: cfg('timeouts.curate_drafter_ms') },
 };
 
-const AGENT_DIR = join(ROOT, 'agent-skills', 'user-invoked', 'curate', 'agents');
+const AGENT_DIR = join(ROOT, 'commands', 'curate', 'agents');
 const list = v => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(s => s.trim()).filter(Boolean);
 
 // `--bare` offers only Bash, Edit and Read, no Write tool (claude 2.1.318, live probe 2026-11-08). Edit with an empty old_string creates a file, so Edit stands in for Write; `--allowedTools` under dontAsk confines it to the run dir.
@@ -44,7 +44,7 @@ export function runnerArgv({ role, runDir, bank, prompt }) {
     '--model', r.model, '--output-format', 'stream-json', '--verbose', '--max-budget-usd', String(r.budgetUsd),
     '--permission-mode', 'dontAsk', '--tools', 'Read,Edit,Write', '--disallowedTools', 'Bash',
     '--allowedTools', scope('Read', bank),
-    ...(role === 'drafter' ? [scope('Read', FRAMEWORK_SKILLS_DIR)] : []),
+    ...(role === 'drafter' ? [scope('Read', FRAMEWORK_SKILLS_DIR), scope('Read', FRAMEWORK_COMMANDS_DIR)] : []),
     scope('Edit', runDir), scope('Write', runDir),
     ...(r.effort ? ['--effort', r.effort] : [])];
 }

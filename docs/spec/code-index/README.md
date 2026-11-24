@@ -12,7 +12,7 @@ The code index serves `docs/goals.md` § Framework by helping agents find the ri
 ## Owners
 
 - `docs/policies/graphify.md`: relationship queries, freshness, confidence and maintenance rules.
-- `agent-skills/user-invoked/map/SKILL.md`: maintaining the map.
+- `commands/map/SKILL.md`: maintaining the map.
 - `protocol/knowledge.md`: bank knowledge.
 
 ## Interfaces
