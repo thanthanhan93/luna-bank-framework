@@ -58,6 +58,9 @@ const KEYS = {
   'windows.signal_days': ['BANK_SIGNAL_DAYS', 30],
   'windows.skill_use_days': ['BANK_SKILL_USE_DAYS', 30],
   'windows.unread_days': ['BANK_UNREAD_DAYS', 90],
+  'idle.amber_days': ['BANK_IDLE_AMBER_DAYS', 7],
+  'idle.orange_days': ['BANK_IDLE_ORANGE_DAYS', 14],
+  'idle.red_days': ['BANK_IDLE_RED_DAYS', 30],
   'paths.memory_bank': ['MEMORY_BANK', ''],
   'paths.ollama_host': ['OLLAMA_HOST', 'http://127.0.0.1:11434'],
   'paths.embed_model': ['BANK_EMBED_MODEL', 'bge-m3'],
@@ -73,7 +76,7 @@ const KEYS = {
 const flat = () => Object.entries(read()).flatMap(([g, ks]) => Object.entries(ks).map(([k, v]) => [`${g}.${k}`, v]));
 
 test('defaults.json: groups in order, every key with its env name and unchanged default', () => {
-  assert.deepEqual(Object.keys(read()), ['audit', 'knowledge', 'context', 'timeouts', 'windows', 'paths', 'trash']);
+  assert.deepEqual(Object.keys(read()), ['audit', 'knowledge', 'context', 'timeouts', 'windows', 'idle', 'paths', 'trash']);
   assert.deepEqual(Object.fromEntries(flat().map(([k, v]) => [k, [v.env, v.default]])), KEYS);
 });
 

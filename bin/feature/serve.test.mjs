@@ -21,7 +21,7 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   put(bank, 'knowledge/p/note-list.md', '---\nsummary:\n  - x\n  - y\n---\nbody\n');
   put(bank, 'knowledge/p/note-a.md', '---\nsource: x\ncreated: 2026-01-01\nsummary: note A\n---\nbody\n');
   put(bank, 'rules/global/r.md', 'RULE ONE, see note-a\n');
-  put(bank, 'work/p/docs/x/2026-01-01-y-plan.md', 'plan\n');
+  put(bank, 'work/p/docs/x/2026-01-01-y-plan.md', 'plan\n'); put(bank, 'work/p/docs/x/2026-01-02-z-report.html', '<code>2026-01-01-y-plan.html</code>\n'); // an .html name cites its .md sibling
   put(bank, 'work/p/docs/x/2026-01-01-y-report.html', '<title>Hi &amp; page</title><p>hi</p>\n'); put(bank, 'work/p/docs/x/.DS_Store', 'x');
   put(bank, 'docs/q/z.json', '{}\n'); put(bank, 'knowledge/p/stray.txt', 'not a bank file\n');
   put(bank, 'work/p/backlog/a-taken.md', '# a\n- [ ] do\n'); put(bank, 'work/p/backlog/a-taken.claim', 'sess1\ncheckout: /nonexistent/bogus\nlinked: 2026-11-01T00:00:00.000Z\n');
@@ -42,7 +42,8 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
     const knowledgeText = await knowledgeResponse.text();
     assert.ok(Buffer.byteLength(knowledgeText) < Buffer.byteLength(stateText), 'knowledge tab is smaller than fixture state');
     assert.deepEqual(Object.keys(JSON.parse(knowledgeText)).sort(), ['knowledge/p/note-a.md', 'knowledge/p/note-list.md']);
-    assert.deepEqual(s.files.map(f => f.p).sort(), ['docs/q/z.json', 'knowledge/p/note-a.md', 'knowledge/p/note-list.md', 'rules/global/r.md', 'work/p/backlog/a-taken.md', 'work/p/backlog/b-blocked.md', 'work/p/backlog/c-plain.md', 'work/p/docs/x/2026-01-01-y-plan.md', 'work/p/docs/x/2026-01-01-y-report.html']); // symlink, dotfile, non-.md outside docs not listed
+    assert.deepEqual(s.files.map(f => f.p).sort(), ['docs/q/z.json', 'knowledge/p/note-a.md', 'knowledge/p/note-list.md', 'rules/global/r.md', 'work/p/backlog/a-taken.md', 'work/p/backlog/b-blocked.md', 'work/p/backlog/c-plain.md', 'work/p/docs/x/2026-01-01-y-plan.md', 'work/p/docs/x/2026-01-01-y-report.html', 'work/p/docs/x/2026-01-02-z-report.html']); // symlink, dotfile, non-.md outside docs not listed
+
     const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
     const itOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`);
     assert.equal(stOf('a-taken'), 'idle'); assert.equal(itOf('a-taken').drift, 'checkout missing'); // linked, checkout gone
@@ -50,8 +51,9 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
     const meta = await (await call('/api/tab')).json();
     assert.equal(meta['knowledge/p/note-a.md'][0], 'note A'); assert.equal(meta['knowledge/p/note-list.md'][0], 'x y');
     const refs = await (await call('/api/refs')).json(); // refs are the slow O(n²) scan: separate endpoint, merged client-side
-    assert.deepEqual(refs.refs['knowledge/p/note-a.md'], ['rules/global/r.md']); assert.deepEqual(refs.refs['work/p/docs/x/2026-01-01-y-plan.md'], []); // empty array: listed, unreferenced
+    assert.deepEqual(refs.refs['knowledge/p/note-a.md'], ['rules/global/r.md']); assert.deepEqual(refs.refs['work/p/docs/x/2026-01-01-y-plan.md'], ['work/p/docs/x/2026-01-02-z-report.html']); assert.deepEqual(refs.refs['work/p/docs/x/2026-01-01-y-report.html'], []); // empty array: listed, unreferenced
     assert.equal(meta['rules/global/r.md'][0], 'RULE ONE, see note-a');
+
     assert.equal(await (await call('/api/file?p=rules/global/r.md')).text(), 'RULE ONE, see note-a\n');
     assert.equal((await call('/')).status, 200);
     const html = await call('/api/file?p=work/p/docs/x/2026-01-01-y-report.html');
@@ -1957,4 +1959,59 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
     const td = await post(f, 'todo'); // a todo drop without waits-on gets a default one
     assert.equal(td.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: /m);
   } finally { srv.kill(); }
+});
+
+test('serve: /api/state carries idle age and tier for open items only; Kanban idle chip beside the date with a stale only filter', async () => {
+  const bank = tmp(), repo = mkrepo('kbstale', 'main');
+  const pad = n => String(n).padStart(2, '0');
+  const old = new Date(Date.now() - 40 * 864e5);
+  const oldDate = `${old.getFullYear()}-${pad(old.getMonth() + 1)}-${pad(old.getDate())}`;
+  const t = new Date();
+  const todayStr = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+  put(bank, 'work/p/backlog/stale-item.md', `---\ncreated: ${oldDate}\nkind: feat\nstatus: ready\n---\n# Stale\n- [ ] x\n`);
+  put(bank, 'work/p/backlog/fresh-item.md', `---\ncreated: ${todayStr}\nkind: feat\nstatus: ready\n---\n# Fresh\n- [ ] x\n`);
+  put(bank, `work/p/backlog/done/closed-${todayStr}.md`, `---\ncreated: ${oldDate}\nkind: feat\n---\n# Closed\n`);
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const s = await stateOf(base);
+    const stale = s.files.find(f => f.p === 'work/p/backlog/stale-item.md');
+    assert.equal(stale.idle, 40);
+    assert.equal(stale.idleTier, 'red'); // 40d >= red tier (30)
+    assert.equal(s.files.find(f => f.p === 'work/p/backlog/fresh-item.md').idle, 0);
+    const done = s.files.find(f => f.p === `work/p/backlog/done/closed-${todayStr}.md`);
+    assert.equal(done.state, 'done');
+    assert.equal('idle' in done, false, 'done item carries no idle');
+    assert.equal('idleTier' in done, false, 'done item carries no idleTier');
+
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    const r = dom.byId.get('r');
+    const cardOf = name => r.querySelectorAll('.kcard').find(c => c.title.endsWith(name));
+    const staleCard = cardOf('stale-item.md');
+    assert.ok(staleCard, 'stale card rendered');
+    const meta = staleCard.querySelector('.kcard-meta');
+    const tierChip = meta && meta.querySelectorAll('.chip-idle-red')[0];
+    assert.ok(tierChip, 'idle chip is in the meta row with the red tier class');
+    assert.match(tierChip.textAll(), /idle 40d/);
+    assert.equal(cardOf('fresh-item.md').querySelectorAll('.chip-idle-red, .chip-idle-orange, .chip-idle-amber').length, 0, 'fresh card has no idle chip');
+    assert.equal(cardOf(`closed-${todayStr}.md`).querySelectorAll('.chip-idle-red, .chip-idle-orange, .chip-idle-amber').length, 0, 'done card has no idle chip');
+
+    const cb = r.querySelector('.kb-stale')?.querySelector('input');
+    assert.ok(cb, 'stale only toggle on the kanban head');
+    cb.checked = true; cb.onchange();
+    await dom.settled();
+    assert.deepEqual(r.querySelectorAll('.kcard').map(c => c.title), ['work/p/backlog/stale-item.md'], 'stale only hides fresh and done cards');
+    cb.checked = false; cb.onchange();
+    await dom.settled();
+    assert.equal(r.querySelectorAll('.kcard').length, 3, 'stale only off restores every card');
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
 });

@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
-import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow } from './backlog.mjs';
+import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow, mutateItem, lastChangeMs, idleDays, idleTier } from './backlog.mjs';
 
 test('okId / ITEM_ID: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -80,7 +80,9 @@ test('byTaken: review, running, blocked, ready, todo, triage, then unset (by der
 
 test('items: parses title, todos, owner without Todo-text inference; skips README, dirs and claims-only', () => {
   const bank = tmp(), put = mkput(0);
-  put(bank, 'work/p/backlog/a.md', '---\ncreated: 2026-01-01\n---\n# Item A\nTodo:\n- [ ] first\n- [x] done one\n- [ ] second\n');
+  const t = new Date(), z = n => String(n).padStart(2, '0');
+  const todayStr = `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}`;
+  put(bank, 'work/p/backlog/a.md', `---\ncreated: ${todayStr}\n---\n# Item A\nTodo:\n- [ ] first\n- [x] done one\n- [ ] second\n`);
   put(bank, 'work/p/backlog/a.claim', 'feat-a\n');
   put(bank, 'work/p/backlog/b.md', '# B\nTodo:\n- [ ] wait (blocked: review)\n');
   put(bank, 'work/p/backlog/c.md', '# C\nTodo:\n- [ ] later when ready\n');
@@ -97,10 +99,10 @@ test('items: parses title, todos, owner without Todo-text inference; skips READM
   const [list, none] = JSON.parse(r.stdout.trim());
   assert.deepEqual(none, []);
   assert.deepEqual(list, [
-    { id: 'a', title: 'Item A', todos: ['first', 'second'], owner: 'feat-a', intent: '', parent: null },
-    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], owner: '', intent: '', parent: null },
-    { id: 'c', title: 'C', todos: ['later when ready'], owner: '', intent: '', parent: null },
-    { id: 'd', title: 'd', todos: [], owner: '?', intent: '', parent: null },
+    { id: 'a', title: 'Item A', todos: ['first', 'second'], owner: 'feat-a', intent: '', parent: null, idle: 0, idleTier: '' },
+    { id: 'b', title: 'B', todos: ['wait (blocked: review)'], owner: '', intent: '', parent: null, idle: null, idleTier: '' },
+    { id: 'c', title: 'C', todos: ['later when ready'], owner: '', intent: '', parent: null, idle: null, idleTier: '' },
+    { id: 'd', title: 'd', todos: [], owner: '?', intent: '', parent: null, idle: null, idleTier: '' },
   ]);
 });
 
@@ -550,4 +552,43 @@ test('deriveLane: preserves dispatcher lanes; otherwise no Intent -> triage, act
   assert.equal(res.waitCondition, 'todo');
   assert.equal(res.waitDone, 'ready');
   assert.equal(res.ready, 'ready');
+});
+
+test('idleDays: newest of touched stamp, comment timestamps and created date; null without any; future stamps count as 0', () => {
+  const now = new Date(2026, 10, 24, 12, 0).getTime(); // local 2026-11-24 12:00
+  const iso = ms => new Date(ms).toISOString();
+  // no timestamp source at all -> null (never flagged)
+  assert.equal(idleDays({}, '# T\n', now), null);
+  // created date fallback (local midnight): 11-20 00:00 -> 4d12h -> 4
+  assert.equal(idleDays({ created: '2026-11-20' }, '# T\n', now), 4);
+  // comment timestamp beats an older created date: 11-23 08:00 -> 1d4h -> 1
+  assert.equal(idleDays({ created: '2026-11-20' }, '## Comments\n- 2026-11-23 08:00 dispatcher: note\n', now), 1);
+  // touched stamp beats an older comment: 3.2 days ago -> 3
+  assert.equal(idleDays({ created: '2026-11-20', touched: iso(now - 3.2 * 864e5) }, '## Comments\n- 2026-11-20 09:30 dispatcher: note\n', now), 3);
+  // a future stamp (clock skew) never goes negative
+  assert.equal(idleDays({ created: '2026-11-20', touched: iso(now + 864e5) }, '# T\n', now), 0);
+  // lastChangeMs agrees with the days math
+  assert.equal(lastChangeMs({ created: '2026-11-20' }, '# T\n'), new Date(2026, 10, 20).getTime());
+});
+
+test('idleTier: amber at 7d, orange at 14d, red at 30d; tiers overridable; null or fresh means none', () => {
+  assert.equal(idleTier(null), '');
+  assert.equal(idleTier(0), '');
+  assert.equal(idleTier(6), '');
+  assert.equal(idleTier(7), 'amber');
+  assert.equal(idleTier(13), 'amber');
+  assert.equal(idleTier(14), 'orange');
+  assert.equal(idleTier(29), 'orange');
+  assert.equal(idleTier(30), 'red');
+  assert.equal(idleTier(90), 'red');
+  assert.equal(idleTier(8, [10, 20, 40]), '');
+  assert.equal(idleTier(20, [10, 20, 40]), 'orange');
+  assert.equal(idleTier(40, [10, 20, 40]), 'red');
+});
+
+test('itemLine: [idle <n>d] is the last token when stale, absent when fresh or unknown', () => {
+  assert.equal(itemLine({ id: 'do-x', title: 'Do x', status: 'ready', idle: 12, idleTier: 'amber' }), '- do-x [ready] [idle 12d]');
+  assert.equal(itemLine({ id: 'do-x', title: 'Do x', status: 'review', owner: 'feat-a', pr: 7, idle: 31, idleTier: 'red' }), '- do-x [review] feat-a PR 7 [idle 31d]');
+  assert.equal(itemLine({ id: 'do-x', title: 'Do x', idle: 3, idleTier: '' }), '- do-x');
+  assert.equal(itemLine({ id: 'do-x', title: 'Do x' }), '- do-x');
 });
