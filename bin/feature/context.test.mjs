@@ -66,6 +66,7 @@ test('skills, agents, and protocol independent of repo docs and ADRs', () => {
   const re = /\bADR \d|docs\/spec\/memory|README\.md#/;
   const files = [
     ...readdirSync(join(root, 'agent-skills'), { recursive: true }).filter(f => f.endsWith('.md')).map(f => join('agent-skills', f)),
+    ...readdirSync(join(root, 'commands'), { recursive: true }).filter(f => f.endsWith('.md')).map(f => join('commands', f)),
     ...readdirSync(join(root, 'agents')).filter(f => f.endsWith('.md')).map(f => join('agents', f)),
     ...readdirSync(join(root, 'protocol')).filter(f => f.endsWith('.md')).map(f => join('protocol', f)),
   ];
@@ -232,7 +233,7 @@ test('work doc write rule routes durable docs via knowledge search without requi
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const km = readFileSync(join(root, 'protocol/knowledge.md'), 'utf8');
   assert.match(km, /declared docless or taking no docs PRs \(in a knowledge note or overview\)/);
-  const wr = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-writer.md'), 'utf8');
+  const wr = readFileSync(join(root, 'commands/curate/agents/curate-writer.md'), 'utf8');
   assert.match(wr, /neither the overview nor any knowledge note \(check `index=`\) says the repo takes no docs or no docs PRs/);
   const ak = readFileSync(join(root, 'agent-skills/audit/audit-knowledge/SKILL.md'), 'utf8');
   assert.match(ak, /`bank search <p> docs`.*owner decisions/);
@@ -247,30 +248,30 @@ test('work doc write rule routes durable docs via knowledge search without requi
 
 test('curate agents: extractor has no in-repo reason; dedup agent is removed', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const ext = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-extractor.md'), 'utf8');
+  const ext = readFileSync(join(root, 'commands/curate/agents/curate-extractor.md'), 'utf8');
   assert.ok(!ext.includes('in-repo'), 'curate-extractor.md must not carry the `in-repo` drop reason (repo-grep pre-step owns in-repo evidence)');
   assert.ok(!ext.includes('protocol/knowledge.md'), 'extractor does not receive the knowledge slice: no clause pre-judging');
   assert.ok(!ext.includes("keep"), "extractor has no keep field: stub signals are not curated");
-  const dr = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-drafter.md'), 'utf8');
+  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
   assert.match(dr, /"skip": "not-rule"/, 'drafter membership fail skips with not-rule');
   assert.ok(!/Membership[^\n]*no-evidence/.test(dr), 'membership bullet no longer uses no-evidence');
-  assert.ok(!existsSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-dedup.md')), 'curate-dedup.md must be gone (dedup role removed from the funnel)');
+  assert.ok(!existsSync(join(root, 'commands/curate/agents/curate-dedup.md')), 'curate-dedup.md must be gone (dedup role removed from the funnel)');
 });
 
 test('curate agents: extractor emits an optional quote; drafter lessons= line documents it', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const ext = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-extractor.md'), 'utf8');
+  const ext = readFileSync(join(root, 'commands/curate/agents/curate-extractor.md'), 'utf8');
   assert.match(ext, /\{line, section, claim, label, scope, quote\?\}/, 'candidate schema lists quote?');
   assert.match(ext, /- `quote`[^\n]*user <YYYY-MM-DD> "<text>"/, 'a quote bullet names the shape');
   assert.match(ext, /"label": "lesson"[^\n]*"quote": "user /, 'the example carries one quote');
-  const dr = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-drafter.md'), 'utf8');
+  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
   const l = dr.split('\n').find(x => x.startsWith('- `lessons=`'));
   assert.match(l, /quote/, 'lessons= line documents quote');
 });
 
 test('curate-drafter: evidence takes a user quote from the claim and an untagged Failures line; curator.md matches', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const dr = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-drafter.md'), 'utf8');
+  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
   const ev = dr.split('\n').find(l => l.startsWith('   - Evidence:'));
   assert.ok(ev, 'Evidence bullet exists');
   assert.match(ev, /claim's `quote`/);
@@ -283,7 +284,7 @@ test('curate-drafter: evidence takes a user quote from the claim and an untagged
 
 test('curate-drafter: an already-covered lesson skips as covered, never no-evidence', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const dr = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-drafter.md'), 'utf8');
+  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
   const bullet = n => dr.split('\n').find(l => l.startsWith(`   - ${n}:`));
   assert.match(bullet('Worth'), /"skip": "covered"/);
   assert.match(bullet('Worth'), /a path you did not read is not a cover/, 'drafter reads the covering path before citing it');
@@ -295,7 +296,7 @@ test('curate-drafter: an already-covered lesson skips as covered, never no-evide
 
 test('curate-drafter: a situation that recurs by its nature meets rule condition 1 with one witness (Destination)', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const dr = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-drafter.md'), 'utf8');
+  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
   const dest = dr.split('\n').find(l => l.startsWith('   - Destination:'));
   assert.match(dest, /recurs by (its|the) nature[^.]*one witness/, 'Destination bullet carries the recurrence reading');
   const mem = dr.split('\n').find(l => l.startsWith('   - Membership:'));
@@ -304,9 +305,9 @@ test('curate-drafter: a situation that recurs by its nature meets rule condition
 
 test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const wr = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-writer.md'), 'utf8');
-  const sk = readFileSync(join(root, 'agent-skills/user-invoked/curate/SKILL.md'), 'utf8');
-  const rf = readFileSync(join(root, 'agent-skills/user-invoked/curate/references/report-format.md'), 'utf8');
+  const wr = readFileSync(join(root, 'commands/curate/agents/curate-writer.md'), 'utf8');
+  const sk = readFileSync(join(root, 'commands/curate/SKILL.md'), 'utf8');
+  const rf = readFileSync(join(root, 'commands/curate/references/report-format.md'), 'utf8');
   assert.match(wr, /^model: sonnet$/m, 'writer is one sonnet session (commit a3e8bce)');
   assert.ok(!wr.includes('curate-dedup'), 'writer must not reference the removed dedup role');
   assert.ok(!wr.includes('overview.md'), 'writer never creates knowledge/<p>/overview.md (pointer-routing cut)');
@@ -330,8 +331,8 @@ test('curate-writer: single session, no overview writes, pointer skip, manifest 
 
 test('curate-drafter: reads decisions= slice, not the ledger', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const dr = readFileSync(join(root, 'agent-skills/user-invoked/curate/agents/curate-drafter.md'), 'utf8');
-  const sk = readFileSync(join(root, 'agent-skills/user-invoked/curate/SKILL.md'), 'utf8');
+  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
+  const sk = readFileSync(join(root, 'commands/curate/SKILL.md'), 'utf8');
   assert.match(dr, /decisions=.*decisions-rule\.txt/, 'decisions= input is decisions-rule.txt');
   assert.ok(!dr.includes('rules/declined.jsonl'), 'drafter never reads the ledger itself');
   assert.match(dr, /declined_before/, 'declined_before mechanism kept');
@@ -595,7 +596,7 @@ test('decision ledger: no stale rules/declined.jsonl references', () => {
   const pr = run(bank, repo, 'context', 'protocol').stdout;
   assert.doesNotMatch(pr, /rules\/declined\.jsonl/);
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const paths = ['protocol', 'agent-skills', 'docs/spec', 'docs/map.md', 'bin/*.mjs', 'eval',
+  const paths = ['protocol', 'agent-skills', 'commands', 'docs/spec', 'docs/map.md', 'bin/*.mjs', 'eval',
     ':(exclude)bin/entity/ledger.mjs', ':(exclude)**/*.test.mjs', ':(exclude)*.test.mjs'];
   const grep = spawnSync('git', ['grep', '-n', 'rules/declined.jsonl', '--', ...paths], { cwd: root, encoding: 'utf8' });
   assert.equal(grep.status, 1, `stale rules/declined.jsonl references:\n${grep.stdout}`);

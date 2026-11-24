@@ -10,7 +10,7 @@ import { underDir } from '../infra/fs.mjs';
 import { git } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
 import { rulesDir } from '../entity/rule.mjs';
-import { FRAMEWORK_SKILLS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
+import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
 import { DEPENDENCY_SKILLS } from '../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../entity/layers.mjs';
@@ -96,10 +96,13 @@ const say = (st, p, t = '') => {
   console.log(`${badge} ${shortP}${shortTarget}`);
 };
 
-// Dangling symlink whose target lies under the framework skills dir: a link of an older layout, safe to replace.
+// Dangling symlink whose target lies under the framework skills or commands dir: a link of an older layout, safe to replace.
 function staleFrameworkLink(path, st) {
   if (!st.isSymbolicLink() || existsSync(path)) return false;
-  try { return underDir(resolve(dirname(path), readlinkSync(path)), FRAMEWORK_SKILLS_DIR); } catch { return false; }
+  try {
+    const t = resolve(dirname(path), readlinkSync(path));
+    return underDir(t, FRAMEWORK_SKILLS_DIR) || underDir(t, FRAMEWORK_COMMANDS_DIR);
+  } catch { return false; }
 }
 
 function link(path, target, isDir = false) {
@@ -153,7 +156,7 @@ function removeArchivedSkillLinks(dest, liveSkills) {
     let st; try { st = lstatSync(p); } catch { continue; }
     if (!st.isSymbolicLink()) continue;
     let target; try { target = resolve(dirname(p), readlinkSync(p)); } catch { continue; }
-    const ours = (underDir(target, FRAMEWORK_SKILLS_DIR) && !existsSync(p)) || underDir(target, ARCHIVE_SKILLS_DIR);
+    const ours = ((underDir(target, FRAMEWORK_SKILLS_DIR) || underDir(target, FRAMEWORK_COMMANDS_DIR)) && !existsSync(p)) || underDir(target, ARCHIVE_SKILLS_DIR);
     if (!ours) continue;
     if (DRY) { say('would remove', p); continue; }
     unlinkSync(p);
@@ -563,14 +566,14 @@ function removeDanglingAgentLinks(dest, liveNames) {
     let st; try { st = lstatSync(p); } catch { continue; }
     if (!st.isSymbolicLink() || existsSync(p)) continue;
     let target; try { target = resolve(dirname(p), readlinkSync(p)); } catch { continue; }
-    if (!underDir(target, agentsDir) && !underDir(target, FRAMEWORK_SKILLS_DIR)) continue;
+    if (!underDir(target, agentsDir) && !underDir(target, FRAMEWORK_SKILLS_DIR) && !underDir(target, FRAMEWORK_COMMANDS_DIR)) continue;
     if (DRY) { say('would remove', p); continue; }
     unlinkSync(p);
     say('removed', p);
   }
 }
 
-function opencodeStep({ skills, agents }) {
+function opencodeStep({ agents }) {
   const oc = join(HOME, '.config', 'opencode');
   if (!existsSync(oc)) return;
   section('OpenCode');
@@ -579,10 +582,9 @@ function opencodeStep({ skills, agents }) {
   for (const f of repoAgents) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
   removeDanglingAgentLinks(join(oc, 'agents'), new Set([...repoAgents, ...agents.map(([, f]) => f)]));
-  link(join(oc, 'commands', 'handoff.md'), join(skills.get('handoff'), 'SKILL.md'));
-  link(join(oc, 'commands', 'log.md'), join(skills.get('log'), 'SKILL.md'));
-  link(join(oc, 'commands', 'overview.md'), join(skills.get('overview'), 'SKILL.md'));
-  link(join(oc, 'commands', 'shot.md'), join(skills.get('shot'), 'SKILL.md'));
+  for (const [name, dir] of frameworkSkills(FRAMEWORK_COMMANDS_DIR)) {
+    link(join(oc, 'commands', `${name}.md`), join(dir, 'SKILL.md'));
+  }
 }
 
 // graphify CLI dependency: refresh its per-CLI skill installs (fail-open when the CLI is absent, like the git hooks that call it)

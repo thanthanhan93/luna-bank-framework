@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SECRETS, redact } from './secrets.mjs';
+import { SECRETS, redact, scanExempt } from './secrets.mjs';
 
 const pat = label => SECRETS.find(([l]) => l === label)[1];
 
@@ -75,4 +75,45 @@ test('secrets: env assignment leaves non-secrets alone', () => {
     assert.ok(!envRule(s), s);
     assert.equal(redact(s), s);
   }
+});
+
+// False positives from the held-back Archify HTML pages (JS code, not secrets).
+const CODE = [
+  "viewer.frame.contentWindow.postMessage({kind:'archify-explainer-host',token:viewer.token,theme:root.dataset.theme},'*')",
+  "const token = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');",
+  'const password = getPasswordFromVault(arg);',
+  'secret: config.secrets.value',
+  'API_TOKEN=$(vault read thing)',
+  'GH_TOKEN=settings.auth.value',
+  'SOME_KEY=lookup(thing)',
+];
+for (const line of CODE) {
+  test(`secrets: code line is not a secret: ${line.slice(0, 40)}`, () => {
+    for (const [, re] of SECRETS) assert.doesNotMatch(line, re);
+    assert.equal(redact(line), line);
+  });
+}
+
+// Real literals that must keep matching.
+const KEPT = [
+  ['assignment', 'password: hunter2hunter2'],
+  ['assignment', 'token = "abcdef1234567890xyz"'],
+  ['env assignment', 'DB_PASSWORD=hunter2hunter2'],
+  ['env assignment', 'API_KEY="abcd1234efgh"'],
+];
+for (const [label, line] of KEPT) {
+  test(`secrets: ${label} still matches ${line}`, () => assert.match(line, pat(label)));
+}
+
+test('secrets: scanExempt covers only .html under docs/ and work/<p>/docs/', () => {
+  assert.ok(scanExempt('work/cds-morpheus/docs/x/page.html'));
+  assert.ok(scanExempt('docs/p/page.HTML'));
+  assert.ok(!scanExempt('work/p/docs/x/note.md'));
+  assert.ok(!scanExempt('work/p/log/page.html'));
+  assert.ok(!scanExempt('knowledge/p/page.html'));
+});
+
+test('secrets: redact keeps the full list on exempt html text', () => {
+  const t = 'ghp_' + 'a'.repeat(36);
+  assert.equal(redact(t), '[redacted]');
 });

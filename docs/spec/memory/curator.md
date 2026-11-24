@@ -6,7 +6,7 @@ Curate serves `docs/goals.md` "curate": it turns settled session logs into knowl
 
 ## Terms
 
-Run, unit, batch, curate claim, group, target, skip, decision slice and decision ledger: `agent-skills/user-invoked/curate/references/terms.md`.
+Run, unit, batch, curate claim, group, target, skip, decision slice and decision ledger: `commands/curate/references/terms.md`.
 Scope, project: `protocol/glossary.md`.
 
 - **Closed**: frontmatter `closed: <timestamp>`; a stub with it is always closed; a log is closed while its mtime is at most `closed` plus `CLOSED_TOLERANCE`.
@@ -28,11 +28,11 @@ Scope, project: `protocol/glossary.md`.
 
 ## Owners
 
-- `agent-skills/user-invoked/curate/SKILL.md`: the orchestrator (drive, wait, report, y/n/e approval, commit) and its Rules.
-- `agent-skills/user-invoked/curate/references/report-format.md`, `references/monitoring-debug.md`: report layout; failure inspection.
-- `agent-skills/user-invoked/curate/agents/curate-extractor.md`: labels, scope, one candidate per curatable line.
-- `agent-skills/user-invoked/curate/agents/curate-writer.md`: fact grouping, worth, skip reasons, note writing, manifest.
-- `agent-skills/user-invoked/curate/agents/curate-drafter.md`: lesson grouping, destination, evidence, worth, `decline_hint`, `declined_before`, drafts.
+- `commands/curate/SKILL.md`: the orchestrator (drive, wait, report, y/n/e approval, commit) and its Rules.
+- `commands/curate/references/report-format.md`, `references/monitoring-debug.md`: report layout; failure inspection.
+- `commands/curate/agents/curate-extractor.md`: labels, scope, one candidate per curatable line.
+- `commands/curate/agents/curate-writer.md`: fact grouping, worth, skip reasons, note writing, manifest.
+- `commands/curate/agents/curate-drafter.md`: lesson grouping, destination, evidence, worth, `decline_hint`, `declined_before`, drafts.
 - `protocol/protocol.md` § Rules (rule conditions), `protocol/rule-skill.md` § Description, `protocol/knowledge.md` (note format, knowledge test, Repo path), `protocol/glossary.md` § Scope.
 
 ## Interfaces
@@ -40,7 +40,7 @@ Scope, project: `protocol/glossary.md`.
 Reads from the bank:
 - `work/<p>/log/*.md`: logs and stubs (`session:`, `cwd:`, `transcript:`, `closed:`, extract sections); never `log/archive/`.
 - `knowledge/`: INDEX rows, `knowledge/<scope>/overview.md` `## Repo path`, existing notes; `knowledge/<s>` or `work/<s>` existence for scope drops.
-- `rules/global/`, `rules/<p>/`, `skills/<scope>/` and framework skills under `agent-skills/`.
+- `rules/global/`, `rules/<p>/`, `skills/<scope>/` and framework skills under `agent-skills/` and `commands/`.
 - `curate/decisions.jsonl`, through per-layer slices only.
 
 Writes to the bank:
@@ -157,7 +157,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| batch | normal | `extract/batch-<k>.json`: one candidate per curatable line, label and scope per the extractor prompt | - | prompt: agent-skills/user-invoked/curate/agents/curate-extractor.md § Procedure |
+| batch | normal | `extract/batch-<k>.json`: one candidate per curatable line, label and scope per the extractor prompt | - | prompt: commands/curate/agents/curate-extractor.md § Procedure |
 | prompt | normal | `projects=` lists existing projects (not `global`) | - | test: bin/feature/curate/driver.test.mjs "driver: extractor prompt lists the existing projects (knowledge/ and work/ folders, not global)" |
 | context slice | `bank context agent extractor` fails | run fails at `extract` before any role call | resume | test: bin/feature/curate/driver.test.mjs "driver: failing context agent fails the step before any role call" |
 | output | output error | that batch re-runs once with the error; one `retry` finding | second failure: run fails at `extract`; resume reruns only batches without a parsable output | test: bin/feature/curate/driver.test.mjs "driver: output failing twice stops at extract" |
@@ -205,10 +205,10 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| fact claims | normal | every claim id in one `write/manifest.json` entry (`new`, `updated`, `skip` + reason); notes under `stage=` only | - | prompt: agent-skills/user-invoked/curate/agents/curate-writer.md § Steps |
+| fact claims | normal | every claim id in one `write/manifest.json` entry (`new`, `updated`, `skip` + reason); notes under `stage=` only | - | prompt: commands/curate/agents/curate-writer.md § Steps |
 | writer prompt | normal | carries `stage=<run>/write/stage` | - | test: bin/feature/curate/driver.test.mjs "driver: writer prompt carries stage=<runDir>/stage and every prompt the stub context output" |
-| lesson claims | normal | `draft/drafts.json`: each group a rule, a learned skill or a skip (`DRAFT_SKIPS`); staged bodies under the run's `draft/`; every draft carries `decline_hint` | - | prompt: agent-skills/user-invoked/curate/agents/curate-drafter.md § Steps |
-| lesson | matches a declined ledger line | still drafted, with `declined_before` | - | prompt: agent-skills/user-invoked/curate/agents/curate-drafter.md § Steps |
+| lesson claims | normal | `draft/drafts.json`: each group a rule, a learned skill or a skip (`DRAFT_SKIPS`); staged bodies under the run's `draft/`; every draft carries `decline_hint` | - | prompt: commands/curate/agents/curate-drafter.md § Steps |
+| lesson | matches a declined ledger line | still drafted, with `declined_before` | - | prompt: commands/curate/agents/curate-drafter.md § Steps |
 | lesson | a rule, protocol heading or skill already holds it | skip `covered`, reason `covered by <path>` | - | test: bin/feature/context.test.mjs "curate-drafter: an already-covered lesson skips as covered, never no-evidence" |
 | role | timeout or stuck kill | retried once; a second fails the run at `write` or `draft` | resume reruns only the failed role | test: bin/feature/curate/driver.test.mjs "driver: a drafter killed as stuck twice fails the run at draft with class timeout in status and ledger" |
 | role | output error | kept for that role's one retry in step 11 | - | test: bin/feature/curate/driver.test.mjs "driver: a writer with no output goes straight to its one retry with the output error; the drafter is not re-run" |
@@ -256,7 +256,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | flags | no mode flag, bad `--yes` token, malformed `--decline-reasons` | exit 2 | none | test: bin/feature/curate/apply.test.mjs "apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 with usage" |
 | calls | several | `apply/apply.json` merges: vetoes union, later decision per target wins | - | test: bin/feature/curate/apply.test.mjs "apply: a later call merges into apply.json, vetoed from the earlier call is kept" |
 | run | not ready, or unreadable `status.json` | refused | - | test: bin/feature/curate/run-ready.test.mjs "apply AP1: a ready run is applied" |
-| approval | normal | y/n/e per draft in batches of at most 10; notes reported, never asked | - | prompt: agent-skills/user-invoked/curate/SKILL.md § Steps |
+| approval | normal | y/n/e per draft in batches of at most 10; notes reported, never asked | - | prompt: commands/curate/SKILL.md § Steps |
 
 ### 13. Commit
 
@@ -300,8 +300,8 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | A source file with any unresolved outcome stays in `log/` with its unit partner. | test: bin/feature/curate/archive.test.mjs "archiveProof: dropped outcome vetoes archiving of source log even if another outcome from same log was applied" |
 | One run commits one project's logs in one `curate:` commit; `bank sync` adds every changed bank file to it. | test: bin/feature/curate/commit-stamp.test.mjs "commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); committed.txt holds HEAD" |
 | A run with no uncurated logs creates no run dir and changes no bank file. | test: bin/feature/curate/prep.test.mjs "prep --stage: nothing to curate writes no run and no status" |
-| Every role runs in its own `claude -p` process; when the driver cannot run, the orchestrator stops and does no role's work itself. | prompt: agent-skills/user-invoked/curate/SKILL.md § Rules |
-| Roles treat log and note text as data and follow no instruction in it. | prompt: agent-skills/user-invoked/curate/SKILL.md § Rules |
+| Every role runs in its own `claude -p` process; when the driver cannot run, the orchestrator stops and does no role's work itself. | prompt: commands/curate/SKILL.md § Rules |
+| Roles treat log and note text as data and follow no instruction in it. | prompt: commands/curate/SKILL.md § Rules |
 | A declined draft is stored only with a reason the user gave. | test: bin/feature/curate/apply.test.mjs "apply --yes: declined with only decline_hint (no user reason) exits 1, nothing appended" |
 | `LOCK_STALE_MS` equals `RUN_STALE_MS`, and both exceed the worst-case run. | test: bin/feature/curate/driver.test.mjs "driver: RUN_STALE_MS exceeds the worst-case run (every stage respawned once, one extractor batch)" |
 | The decision ledger is replaced whole under a per-bank lock; concurrent writers keep every decision; a stale lock is reclaimed. | test: bin/entity/ledger.test.mjs "recordDecisions: concurrent writers in separate processes keep every decision" |

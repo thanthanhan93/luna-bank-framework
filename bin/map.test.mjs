@@ -131,6 +131,7 @@ const INVARIANTS = [
   { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'skill description cap (SKILL_DESC_MAX)', re: String.raw`SKILL_DESC_MAX\s*=` },
   { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'system skills dir (~/.agents/skills)', re: String.raw`join\(HOME, '\.agents', 'skills'\)` },
   { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'framework skills dir (<ROOT>/agent-skills)', re: String.raw`join\(ROOT, 'agent-skills'\)` },
+  { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'framework commands dir (<ROOT>/commands)', re: String.raw`join\(ROOT, 'commands'\)` },
   { owner: 'bin/entity/skill.mjs', target: 'bin/entity/skill.mjs', invariant: 'harness skills dir (skillsHome: .claude/skills)', re: String.raw`'\.claude', 'skills'` },
 ];
 
@@ -185,7 +186,7 @@ test('infra move: paths split into infra/{roots,git,fs}; skill constants live in
   for (const m of ['roots', 'git', 'fs']) assert.ok(existsSync(resolve(root, `bin/infra/${m}.mjs`)), `bin/infra/${m}.mjs missing`);
   assert.ok(!existsSync(resolve(root, 'bin/paths.mjs')), 'bin/paths.mjs must not exist: infra split into bin/infra/, skill constants in bin/entity/skill.mjs');
   const skill = Object.keys(await import('./entity/skill.mjs'));
-  for (const k of ['SKILLS_DIR', 'SKILL_DESC_MAX', 'SYSTEM_SKILLS_DIR', 'FRAMEWORK_SKILLS_DIR']) assert.ok(skill.includes(k), `bin/entity/skill.mjs must export ${k}`);
+  for (const k of ['SKILLS_DIR', 'SKILL_DESC_MAX', 'SYSTEM_SKILLS_DIR', 'FRAMEWORK_SKILLS_DIR', 'FRAMEWORK_COMMANDS_DIR']) assert.ok(skill.includes(k), `bin/entity/skill.mjs must export ${k}`);
 });
 
 test('guard authoring modules are deleted', () => {

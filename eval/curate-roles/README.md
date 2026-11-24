@@ -10,7 +10,7 @@ Runner config: `AGENTS` in `run.mjs` maps each agent kind to its system file, ta
 - Dry (no model): `node eval/curate-roles/run.mjs --dry` lists the planned calls and checks each case's `good` passes and `bad` fails.
 - Live: `node eval/curate-roles/run.mjs` (defaults: `--models` = the sorted distinct `ROLES[*].model` aliases of `bin/feature/curate/runner.mjs` (now `haiku,sonnet`), `--repeat 2 --jobs 4 --cap 15`; 16 cases x 2 models x 2 repeats = 64 planned calls).
 - Old vs new text: `--framework <checkout>` builds the role slices (`bank context agent <role>`, appended to the task prompt as the driver does) and the agents dir from another checkout, e.g. a `git worktree add /tmp/fw-old origin/main`.
-- Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `agent-skills/user-invoked/curate/agents`, files `curate-writer.md`, `curate-extractor.md`, `curate-drafter.md`).
+- Flags: `--only w-dup,w-vi`, `--agents-dir <dir>` (default `commands/curate/agents`, files `curate-writer.md`, `curate-extractor.md`, `curate-drafter.md`).
 
 ## Isolation
 - Root `/tmp/curate-roles`; empty `CLAUDE_CONFIG_DIR` at `cfg/` (no hooks, skills, settings).
