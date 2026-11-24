@@ -615,6 +615,11 @@ test('findings: an unwritable findings path leaves the run result unchanged', as
   }
 });
 
+const cliTestTimeoutMs = () => {
+  const n = Number(process.env.BANK_CURATE_TEST_CLI_MS ?? '5000');
+  return Number.isInteger(n) && n > 0 ? n : 5000;
+};
+
 test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class timeout and can resume', async () => {
   const bank = tmp(), cacheDir = join(bank, '.cache/curate'), runDir = join(cacheDir, '20260101-000000-demo');
   mkdirSync(cacheDir, { recursive: true });
@@ -635,7 +640,7 @@ test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class ti
     "  console.log(JSON.stringify({ run: '20260101-000000-demo', dir: runDir, units: 1, batches: 1 }));",
     '  process.exit(0);',
     '}',
-    "if (a[1] === 'grep' && existsSync(slowFlag)) { setTimeout(() => {}, 5000); }",
+    "if (a[1] === 'grep' && existsSync(slowFlag)) { setInterval(() => {}, 1000); }",
     "else if (a[1] === 'verify') { console.log(JSON.stringify({ writer: [], drafter: [], warnings: [] })); }",
     "else { process.exit(0); }",
   ].join('\n'));
@@ -647,7 +652,8 @@ test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class ti
     if (role === 'drafter') putIn(runFiles(rd).drafts, '[]');
     return { ok: true, costUsd: 0.01 };
   };
-  const rc1 = await runDriver({ project: 'demo', mode: 'bg', cacheDir, bank, bankJs: fakeBankJs, cliTimeoutMs: 400, runRoleImpl, preflightImpl: async () => null });
+  const timeoutMs = cliTestTimeoutMs();
+  const rc1 = await runDriver({ project: 'demo', mode: 'bg', cacheDir, bank, bankJs: fakeBankJs, cliTimeoutMs: timeoutMs, runRoleImpl, preflightImpl: async () => null });
   assert.equal(rc1, 1);
   const st1 = JSON.parse(readFileSync(runFiles(runDir).status, 'utf8'));
   assert.deepEqual([st1.state, st1.step, st1.error, st1.class], ['failed', 'grep', 'timeout', 'timeout']);
@@ -655,7 +661,7 @@ test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class ti
 
   rmSync(slowFlag);
   takeLock(cacheDir);
-  const rc2 = await runDriver({ project: 'demo', mode: 'bg', cacheDir, bank, bankJs: fakeBankJs, cliTimeoutMs: 5000, runRoleImpl, preflightImpl: async () => null, resume: '20260101-000000-demo' });
+  const rc2 = await runDriver({ project: 'demo', mode: 'bg', cacheDir, bank, bankJs: fakeBankJs, cliTimeoutMs: Math.max(timeoutMs, 5000), runRoleImpl, preflightImpl: async () => null, resume: '20260101-000000-demo' });
   assert.equal(rc2, 0);
   assert.equal(JSON.parse(readFileSync(runFiles(runDir).status, 'utf8')).state, 'ready');
 });
