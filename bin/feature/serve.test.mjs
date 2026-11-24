@@ -1947,3 +1947,58 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
     assert.equal(td.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: /m);
   } finally { srv.kill(); }
 });
+
+test('serve: /api/state carries idle age and tier for open items only; Kanban idle chip beside the date with a stale only filter', async () => {
+  const bank = tmp(), repo = mkrepo('kbstale', 'main');
+  const pad = n => String(n).padStart(2, '0');
+  const old = new Date(Date.now() - 40 * 864e5);
+  const oldDate = `${old.getFullYear()}-${pad(old.getMonth() + 1)}-${pad(old.getDate())}`;
+  const t = new Date();
+  const todayStr = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+  put(bank, 'work/p/backlog/stale-item.md', `---\ncreated: ${oldDate}\nkind: feat\nstatus: ready\n---\n# Stale\n- [ ] x\n`);
+  put(bank, 'work/p/backlog/fresh-item.md', `---\ncreated: ${todayStr}\nkind: feat\nstatus: ready\n---\n# Fresh\n- [ ] x\n`);
+  put(bank, `work/p/backlog/done/closed-${todayStr}.md`, `---\ncreated: ${oldDate}\nkind: feat\n---\n# Closed\n`);
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const s = await stateOf(base);
+    const stale = s.files.find(f => f.p === 'work/p/backlog/stale-item.md');
+    assert.equal(stale.idle, 40);
+    assert.equal(stale.idleTier, 'red'); // 40d >= red tier (30)
+    assert.equal(s.files.find(f => f.p === 'work/p/backlog/fresh-item.md').idle, 0);
+    const done = s.files.find(f => f.p === `work/p/backlog/done/closed-${todayStr}.md`);
+    assert.equal(done.state, 'done');
+    assert.equal('idle' in done, false, 'done item carries no idle');
+    assert.equal('idleTier' in done, false, 'done item carries no idleTier');
+
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    const r = dom.byId.get('r');
+    const cardOf = name => r.querySelectorAll('.kcard').find(c => c.title.endsWith(name));
+    const staleCard = cardOf('stale-item.md');
+    assert.ok(staleCard, 'stale card rendered');
+    const meta = staleCard.querySelector('.kcard-meta');
+    const tierChip = meta && meta.querySelectorAll('.chip-idle-red')[0];
+    assert.ok(tierChip, 'idle chip is in the meta row with the red tier class');
+    assert.match(tierChip.textAll(), /idle 40d/);
+    assert.equal(cardOf('fresh-item.md').querySelectorAll('.chip-idle-red, .chip-idle-orange, .chip-idle-amber').length, 0, 'fresh card has no idle chip');
+    assert.equal(cardOf(`closed-${todayStr}.md`).querySelectorAll('.chip-idle-red, .chip-idle-orange, .chip-idle-amber').length, 0, 'done card has no idle chip');
+
+    const cb = r.querySelector('.kb-stale')?.querySelector('input');
+    assert.ok(cb, 'stale only toggle on the kanban head');
+    cb.checked = true; cb.onchange();
+    await dom.settled();
+    assert.deepEqual(r.querySelectorAll('.kcard').map(c => c.title), ['work/p/backlog/stale-item.md'], 'stale only hides fresh and done cards');
+    cb.checked = false; cb.onchange();
+    await dom.settled();
+    assert.equal(r.querySelectorAll('.kcard').length, 3, 'stale only off restores every card');
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
+});

@@ -285,7 +285,9 @@ export function mutateItem(proj, id, fn, { failOpenSetup = false } = {}) {
     const content = readFileSync(path, 'utf8');
     const res = fn(content);
     if (!res.ok) return res;
-    if (res.content !== undefined && res.content !== content) writeAtomic(path, res.content);
+    // Every status change, comment, assign and Todo tick goes through here: stamp `touched` so
+    // idle age (lastChangeMs) reads the change from the file, not from a volatile mtime.
+    if (res.content !== undefined && res.content !== content) writeAtomic(path, setFm(res.content, { touched: new Date().toISOString() }));
     return res;
   }, { failOpenSetup });
 }
@@ -381,6 +383,39 @@ export function deriveLane(proj, { status = '', intent = '', waitsOn = '' } = {}
   if (okId(w) && !isOpen(proj, w) && (isDone || doneChecker(proj))(w)) return 'ready';
   return 'todo';
 }
+// Comment timestamp of a Comments line (formatComment): `- <YYYY-MM-DD> <HH:MM> <author>: <text>`, local time; NaN without one.
+const commentMs = line => {
+  const m = line.match(/^- (\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) /);
+  return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : NaN;
+};
+// Last change of an open item (ms): the newest of the `touched:` frontmatter stamp (written on every
+// status change, comment and Todo tick by mutateItem) and the comment timestamps; falls back to the
+// `created:` date (local midnight). NaN when the item holds none of the three.
+export const lastChangeMs = (fm, body, now = Date.now()) => {
+  const stamps = [];
+  const t = Date.parse(typeof fm?.touched === 'string' ? fm.touched : '');
+  if (!Number.isNaN(t)) stamps.push(t);
+  for (const c of commentsOf(body)) {
+    const cm = commentMs(c);
+    if (!Number.isNaN(cm)) stamps.push(cm);
+  }
+  const d = String(fm?.created || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (d) stamps.push(new Date(+d[1], +d[2] - 1, +d[3]).getTime());
+  return stamps.length ? Math.max(...stamps) : NaN;
+};
+// Idle age of an open item in whole days since its last change; null without a readable timestamp.
+// Never negative: a future stamp (clock skew) counts as 0 days.
+export const idleDays = (fm, body, now = Date.now()) => {
+  const ms = lastChangeMs(fm, body, now);
+  return Number.isNaN(ms) ? null : Math.max(0, Math.floor((now - ms) / DAY_MS));
+};
+// Stale tier of an idle age in days: 'red' at red_days (30), 'orange' at orange_days (14), 'amber' at
+// amber_days (7), else '' (fresh or unknown). Tiers from config, env-overridable; the one tier owner
+// for the list suffix and the ui chip.
+export const idleTier = (days, tiers = [cfg('idle.amber_days'), cfg('idle.orange_days'), cfg('idle.red_days')]) => {
+  if (days == null || days < tiers[0]) return '';
+  return days >= tiers[2] ? 'red' : days >= tiers[1] ? 'orange' : 'amber';
+};
 export function items(proj, { states = true } = {}) {
   const d = bdir(proj);
   if (!existsSync(d)) return [];
@@ -399,7 +434,8 @@ export function items(proj, { states = true } = {}) {
     const assignee = typeof p?.fm?.assignee === 'string' ? p.fm.assignee.trim() : '';
     const waitsOn = typeof p?.fm?.['waits-on'] === 'string' ? p.fm['waits-on'].trim() : '';
     const dispatch = typeof p?.fm?.dispatch === 'string' ? p.fm.dispatch.trim() : '';
-    const item = { id, title, todos, owner, intent: intentOf(body), parent: parentOf({ body }), body, kind, status, assignee, waitsOn, dispatch, checkout: link?.checkout || '', linked: link?.linked || '' };
+    const idle = idleDays(p?.fm, body); // days since the last status change, comment or Todo tick; null without a timestamp
+    const item = { id, title, todos, owner, intent: intentOf(body), parent: parentOf({ body }), body, kind, status, assignee, waitsOn, dispatch, idle, idleTier: idleTier(idle), checkout: link?.checkout || '', linked: link?.linked || '' };
     if (!states) return item;
     const ce = link ? cache[syncKey(proj, id)] : undefined;
     if (link?.checkout && !wts.has(link.checkout)) wts.set(link.checkout, worktrees(link.checkout));
@@ -427,6 +463,7 @@ export const itemLine = x => {
     x.assignee ? `@${clip(x.assignee, 24)}` : '',
     x.owner ? clip(x.owner, 40) : '',
     typeof x.pr === 'number' ? `PR ${x.pr}` : '',
+    x.idleTier ? `[idle ${x.idle}d]` : '', // stale suffix, last token; gated by idleTier so fresh items print none
   ].filter(Boolean);
   const tags = tokens.map(t => ` ${t}`).join('');
   const head = `- ${x.id}`;

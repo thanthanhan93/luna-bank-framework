@@ -57,6 +57,11 @@
   "skill_use_days": { "default": 30, "env": "BANK_SKILL_USE_DAYS" },
   "unread_days": { "default": 90, "env": "BANK_UNREAD_DAYS" }
  },
+ "idle": {
+  "amber_days": { "default": 7, "env": "BANK_IDLE_AMBER_DAYS" },
+  "orange_days": { "default": 14, "env": "BANK_IDLE_ORANGE_DAYS" },
+  "red_days": { "default": 30, "env": "BANK_IDLE_RED_DAYS" }
+ },
  "paths": {
   "memory_bank": { "default": "", "env": "MEMORY_BANK" },
   "ollama_host": { "default": "http://127.0.0.1:11434", "env": "OLLAMA_HOST" },
