@@ -21,7 +21,7 @@ const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
   if (status) writeJson(runFiles(d).status, { project, ...status });
   return d;
 };
-const logs = (proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`); };
+const logs = (proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-01-${String(i + 1).padStart(2, '0')}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`); };
 const yes = () => true;
 const env = { NINEROUTER_KEY: 'k', NINEROUTER_URL: 'http://r' };
 const spy = (answer = true) => { const f = async url => { f.calls.push(url); if (answer instanceof Error) throw answer; return answer; }; f.calls = []; return f; };
@@ -36,7 +36,7 @@ test('GATE_SKIP_NOTICE lists the reasons the user must see', () => {
 });
 
 test('gate: ok holds the lock; second call locked; release frees it', async () => {
-  logs('g1', 5);
+  logs('g1', 10);
   const c = tmp();
   assert.deepEqual(await run('g1', c), { ok: true, project: 'g1' });
   assert.deepEqual(await run('g1', c), { ok: false, reason: 'locked' });
@@ -45,7 +45,7 @@ test('gate: ok holds the lock; second call locked; release frees it', async () =
 });
 
 test('gate: no-claude, no-key (key or url empty or missing), below-threshold', async () => {
-  logs('g2', 5); logs('g3', 4);
+  logs('g2', 10); logs('g3', 4);
   assert.deepEqual(await run('g2', tmp(), { which: () => false }), { ok: false, reason: 'no-claude' });
   for (const e of [{ ...env, NINEROUTER_KEY: '' }, { ...env, NINEROUTER_URL: '' }, {}]) {
     const c = tmp();
@@ -61,7 +61,7 @@ test('gate: check order claude before key, key before file checks', async () => 
 });
 
 test('gate: a running run of any project blocks; ping not called', async () => {
-  logs('g4', 5);
+  logs('g4', 10);
   const now = Date.now();
   for (const o of [{ project: 'other', status: { state: 'running', at: now } }, { project: 'g4', status: { state: 'running', at: now } }]) {
     const c = tmp(), ping = spy();
@@ -73,7 +73,7 @@ test('gate: a running run of any project blocks; ping not called', async () => {
 });
 
 test('gate: a ready run (any age) of the project or of another project refuses an explicit project (unreviewed); ping not called, no lock', async () => {
-  logs('g4', 5);
+  logs('g4', 10);
   const now = Date.now();
   for (const o of [
     { project: 'g4', status: { state: 'ready', at: now } },
@@ -96,7 +96,7 @@ test('gate: below-threshold does not ping', async () => {
 });
 
 test('gate: failed run of the project within cooldown blocks and skips ping; older or other-project failures do not', async () => {
-  logs('g5', 5);
+  logs('g5', 10);
   const now = Date.now();
   assert.equal(FAILED_COOLDOWN_MS, 6 * H);
   let c = tmp(), ping = spy();
@@ -113,7 +113,7 @@ test('gate: failed run of the project within cooldown blocks and skips ping; old
 });
 
 test('gate: a fresh manual run blocks (running); an old abandoned manual run starts no cooldown', async () => {
-  logs('g6', 5);
+  logs('g6', 10);
   const now = Date.now();
   let c = tmp();
   mkrun(c, 'r', { project: 'g6', status: { state: 'running', manual: true, at: now - H } });
@@ -124,7 +124,7 @@ test('gate: a fresh manual run blocks (running); an old abandoned manual run sta
 });
 
 test('gate: no-router when ping answers false, rejects or throws; ping gets NINEROUTER_URL; no lock left', async () => {
-  logs('g8', 5);
+  logs('g8', 10);
   for (const answer of [false, new Error('boom')]) {
     const c = tmp(), ping = spy(answer);
     assert.deepEqual(await run('g8', c, { ping }), { ok: false, reason: 'no-router' });
@@ -138,7 +138,7 @@ test('gate: no-router when ping answers false, rejects or throws; ping gets NINE
 
 test('gate: default ping treats any HTTP response as answering and a dead port as no-router', async () => {
   const { createServer } = await import('node:http');
-  logs('g9', 5);
+  logs('g9', 10);
   const srv = createServer((_, res) => { res.statusCode = 404; res.end(); });
   await new Promise(r => srv.listen(0, '127.0.0.1', r));
   try {
@@ -151,7 +151,7 @@ test('gate: default ping treats any HTTP response as answering and a dead port a
 // All-project pick: no `project` -> candidates are every dir under work/. The bank is shared in this file, so each test starts from an empty work/.
 const fresh = () => rmSync(join(bank, 'work'), { recursive: true, force: true });
 const logsOn = (proj, dates) => dates.forEach((d, i) => put(bank, `work/${proj}/log/${d}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`));
-const five = start => Array.from({ length: 5 }, (_, i) => `2025-${start}-0${i + 1}`);
+const five = start => Array.from({ length: 10 }, (_, i) => `2025-${start}-${String(i + 1).padStart(2, '0')}`);
 const any = (cacheDir, o = {}) => gate({ cacheDir, which: yes, env, ping: spy(), ...o });
 
 test('gate (all projects): picks the project whose oldest settled log is oldest', async () => {
@@ -267,7 +267,7 @@ test('gate (all projects): a project name with unusual characters is returned ve
 });
 
 test('gate: breaker after 2 infra failures in the ledger, before the router ping', async () => {
-  logs('g10', 5);
+  logs('g10', 10);
   const c = tmp(), ping = spy();
   appendRunEnd(c, { run: 'a', state: 'failed', class: 'infra', costUsd: 0 });
   assert.deepEqual(await run('g10', c, { ping }), { ok: true, project: 'g10' });
@@ -283,7 +283,7 @@ test('gate: breaker after 2 infra failures in the ledger, before the router ping
 });
 
 test('curate-bg --off refuses every gate with off and takes no lock; --on restores it', async () => {
-  logs('g11', 5);
+  logs('g11', 10);
   const c = join(bank, '.cache', 'curate');
   rmSync(c, { recursive: true, force: true });
   assert.equal(await curateBg(['--off']), 0);
@@ -294,5 +294,14 @@ test('curate-bg --off refuses every gate with off and takes no lock; --on restor
   assert.equal(await curateBg(['--on', 'x']), 0);
   assert.equal(existsSync(join(c, 'bg-skip.json')), false);
   assert.deepEqual(await run('g11', c), { ok: true, project: 'g11' });
+  releaseLock(c, lockToken(c));
+});
+
+test('gate: boundary at 9 vs 10 settled logs', async () => {
+  logs('g12', 9);
+  assert.deepEqual(await run('g12', tmp()), { ok: false, reason: 'below-threshold' });
+  logs('g12', 10);
+  const c = tmp();
+  assert.deepEqual(await run('g12', c), { ok: true, project: 'g12' });
   releaseLock(c, lockToken(c));
 });

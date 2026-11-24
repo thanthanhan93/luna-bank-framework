@@ -12,7 +12,7 @@ const bank = mkbank();
 process.env.MEMORY_BANK = bank;
 process.env.HOME = tmp(); // the gate scans live transcripts under HOME: never the real ~/.claude
 delete process.env.BANK_BG;
-for (let i = 0; i < 5; i++) put(bank, `work/demo/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
+for (let i = 0; i < 10; i++) put(bank, `work/demo/log/2026-01-${String(i + 1).padStart(2, '0')}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
 const { curateBg } = await import('./bg.mjs');
 const { gate } = await import('./bg.mjs');
 const { curateDir } = await import('../../entity/cache.mjs');
@@ -192,12 +192,12 @@ test('gate R1: an unclosed log whose session is live is not counted toward the t
   try {
     process.env.HOME = home;
     const idle = await lockOf({ project: 'demo', cacheDir: cache });
-    assert.equal(idle.ok, true, 'no live session: the five settled logs qualify');
+    assert.equal(idle.ok, true, 'no live session: the ten settled logs qualify');
     releaseLock(cache, lockToken(cache));
     reset();
     put(home, '.claude/projects/x/s0.jsonl', JSON.stringify({ type: 'user', sessionId: 's0', cwd: tmp(), timestamp: new Date().toISOString(), message: { content: 'hi' } }) + '\n', 60);
     const live = await lockOf({ project: 'demo', cacheDir: cache });
-    assert.deepEqual([live.ok, live.reason], [false, 'below-threshold'], 'session s0 is live: only four logs are curatable');
+    assert.deepEqual([live.ok, live.reason], [false, 'below-threshold'], 'session s0 is live: only nine logs are curatable');
   } finally {
     process.env.HOME = prevHome;
     reset();
@@ -256,7 +256,7 @@ test('chain: the lock is taken again between runs (second takeLock true after re
 
 test('chain with the real gate: stops when a ready run exists; a cooling project is skipped; hyphenated names run', async () => {
   reset();
-  for (const p of ['a-1', 'b-2', 'c-3']) for (let i = 0; i < 5; i++) put(bank, `work/${p}/log/2025-0${'abc'.indexOf(p[0]) + 1}-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx\n`);
+  for (const p of ['a-1', 'b-2', 'c-3']) for (let i = 0; i < 10; i++) put(bank, `work/${p}/log/2025-0${'abc'.indexOf(p[0]) + 1}-${String(i + 1).padStart(2, '0')}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx\n`);
   mkready('old', 'b-2', 'failed'); // b-2 in cooldown
   assert.ok(takeLock(cache));
   const ran = [];
@@ -265,7 +265,7 @@ test('chain with the real gate: stops when a ready run exists; a cooling project
   await runChain({ project: 'a-1', cacheDir: cache, run: driver, gateImpl });
   assert.deepEqual(ran, ['a-1']); // stops after 1st run leaves a ready run; later qualifying projects wait
   reset(); rmSync(join(bank, 'work'), { recursive: true, force: true });
-  for (let i = 0; i < 5; i++) put(bank, `work/demo/log/2026-01-0${i + 1}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
+  for (let i = 0; i < 10; i++) put(bank, `work/demo/log/2026-01-${String(i + 1).padStart(2, '0')}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`);
 });
 
 test('chain: the first run in a chain is taken with the lock of the gate; a lock taken by another owner between runs survives and the chain stops (locked)', async () => {

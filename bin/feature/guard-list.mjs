@@ -16,7 +16,7 @@ function rowOf(g, recs) {
   return {
     id: g.id, scope: g.scope, effect, runs: t.runs, fires: t.fires, errors: t.errors,
     last: t.last ? t.last.slice(0, 10) : '-',
-    changed: t.changed, failed: t.failed,
+    changed: t.changed, unchanged: t.unchanged, failed: t.failed,
     behaviour: clip(one(g.fm?.behaviour ?? ''), 60),
   };
 }
@@ -47,7 +47,7 @@ export async function main(args, ctx) {
   try { recs = readSignals(bank); } catch (e) { console.error(`bank: guard list: signals unreadable (${e.code ?? e.message})`); }
   if (!guards.length) { console.log('no guards'); return 0; }
   if (json) {
-    console.log(JSON.stringify(rowsOf(guards, recs).map(({ id, scope: s, effect, runs, fires, errors, last, changed, failed, behaviour }) => ({ id, scope: s, effect, runs, fires, errors, last, changed, failed, behaviour }))));
+    console.log(JSON.stringify(rowsOf(guards, recs).map(({ id, scope: s, effect, runs, fires, errors, last, changed, unchanged, failed, behaviour }) => ({ id, scope: s, effect, runs, fires, errors, last, changed, unchanged, failed, behaviour }))));
     return 0;
   }
   for (const l of listLines(guards, recs)) console.log(l);
