@@ -274,6 +274,8 @@ Not checked: other projects' files when run inside a repo.
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | browser | normal | lists bank files with item state, search, check card, context switch, guards, kanban | - | test: bin/feature/serve.test.mjs "serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations" |
+| browser | Kanban drag: `POST /api/backlog-status?p=<item>&status=<lane>` | runs the `backlog status` code (`applyStatus`), file `status:` changes, reload shows the new column | - | test: bin/feature/serve.test.mjs "serve: POST /api/backlog-status moves a card through the backlog status code; done, unknown, foreign Host and headerless are refused" |
+| browser | Kanban drop on `done`, unknown or done item, foreign Host, missing x-bank header | 400 / 404 / 403, drop snaps back with an error | item file unchanged | test: bin/feature/serve.test.mjs "serve: POST /api/backlog-status moves a card through the backlog status code; done, unknown, foreign Host and headerless are refused" |
 | request | `Host` not the loopback port, or a mutation without `x-bank: 1` | 403 | none | test: bin/feature/serve.test.mjs "serve: POST /api/commit without x-bank header returns 403" |
 | delete | normal | file moved to the trash; restore moves it back | - | test: bin/feature/serve.test.mjs "serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations" |
 | trash entry | older than `trash.max_age_days` | purged automatically when the UI loads state | entries under the limit stay | test: bin/feature/serve.test.mjs "serve: auto-purges expired trash entries on /api/state and honours BANK_TRASH_MAX_AGE_DAYS" |

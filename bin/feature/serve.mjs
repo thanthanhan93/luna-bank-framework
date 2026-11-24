@@ -9,10 +9,11 @@ import { BANK as BANK0 } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { gitBank, project } from '../infra/git.mjs';
 import { filesDeep } from '../infra/fs.mjs';
-import { items, doneItems, backlogItemOf, itemRel, parentOf, KINDS as ITEM_KINDS } from '../entity/backlog.mjs';
+import { items, doneItems, backlogItemOf, itemRel, parentOf, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { KINDS, bankFile } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
+import { isProjectName } from '../entity/project.mjs';
 import { readGuards } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
@@ -264,6 +265,17 @@ const server = createServer(async (req, res) => {
         try { recs = readSignals(BANK); } catch {}
         const by = new Map(guards.map(g => [`${g.scope}/${g.id}`, g]));
         return send(200, JSON.stringify(rowsOf(guards, recs).map(r => { const g = by.get(`${r.scope}/${r.id}`); return { ...r, fm: g.fm ?? {}, event: [g.fm?.event ?? []].flat().map(String), body: g.body }; })), 'application/json');
+      }
+      case 'POST /api/backlog-status': { // Kanban drag: the same code path as `bank backlog status`; done stays with `backlog done`
+        const it = backlogItemOf(q('p') ?? ''), to = q('status');
+        if (!it || it.done || !isProjectName(it.proj)) return send(404, 'unknown item'); // isProjectName: proj '.' or '..' would resolve outside the project backlog
+        if (!ITEM_STATUSES.includes(to) || to === 'done') return send(400, `status must be one of ${ITEM_STATUSES.filter(s => s !== 'done').join('|')} (done: use backlog done)`);
+        const id = basename(q('p'), '.md'), flags = to === 'blocked' ? { '--comment': 'moved to blocked in bank ui', '--by': 'bank ui' } : { '--by': 'bank ui' };
+        if (!okId(id) || !isOpen(it.proj, id)) return send(404, 'unknown item');
+        const { applyStatus } = await import('./backlog.mjs');
+        if (to === 'todo' && !String(parse(readFileSync(join(BANK, q('p')), 'utf8'))?.fm?.['waits-on'] ?? '').trim()) flags['--waits-on'] = 'owner moved it to todo in bank ui'; // todo needs a waits-on
+        const r = applyStatus({ proj: it.proj, hasFlag: k => k in flags, flag: k => flags[k] }, id, { isEditOnly: false, nextArg: to });
+        return r.ok ? send(200, JSON.stringify({ id, from: r.cur, status: r.next }), 'application/json') : send(409, r.error);
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
       case 'POST /api/purge': return send(...purgeKind(q('kind')));
