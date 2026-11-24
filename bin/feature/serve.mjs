@@ -93,10 +93,24 @@ function bodyOf(p, st) {
 // referenced-by per path, recomputed only when some body changed (refsCache.v tracks the last version seen)
 function computeRefs() {
   if (refsCache.v === version) return refsCache.refs;
-  const ents = [...bodyCache.entries()].map(([p, { t }]) => ({ p, t })), refs = new Map();
-  for (const f of ents) {
-    const slug = basename(f.p, '.md'), pats = [`${f.p.split('/')[1]}/${slug}`, ...(slug.includes('-') ? [slug] : [])];
-    refs.set(f.p, ents.filter(o => o.p !== f.p && pats.some(x => o.t.includes(x))).map(o => o.p));
+  const refs = new Map(), owners = new Map(); // owners: pattern -> paths it names (`<scope>/<slug>`, or a hyphenated `<slug>`)
+  for (const p of bodyCache.keys()) {
+    const slug = basename(p, '.md'), pats = [`${p.split('/')[1]}/${slug}`, ...(slug.includes('-') ? [slug] : [])];
+    refs.set(p, []);
+    for (const x of pats) { if (!owners.has(x)) owners.set(x, []); owners.get(x).push(p); }
+  }
+  // one pass per body: tokenise path-like words, look each part and adjacent part pair up in `owners` (was O(n^2) includes(): 12s+ blocking the server at 2.9k files)
+  for (const [o, { t }] of bodyCache) {
+    const hit = new Set();
+    for (const tok of t.match(/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*/g) ?? []) {
+      // each part as written and without its extension: `x.html` also names `x.md` (a sibling doc), `x.md` names `x`
+      const parts = tok.split('/').map(x => { x = x.replace(/\.+$/, ''); const bare = x.replace(/\.[A-Za-z0-9]+$/, ''); return bare && bare !== x ? [x, bare] : [x]; });
+      for (let i = 0; i < parts.length; i++) {
+        const cs = [...parts[i], ...(i + 1 < parts.length ? parts[i].flatMap(a => parts[i + 1].map(b => `${a}/${b}`)) : [])];
+        for (const c of cs) for (const p of owners.get(c) ?? []) if (p !== o) hit.add(p);
+      }
+    }
+    for (const p of hit) refs.get(p).push(o);
   }
   refsCache.v = version; refsCache.refs = refs;
   return refs;
@@ -129,7 +143,19 @@ function statusCounts() {
   return { dirty, held };
 }
 
-function state() {
+// cheap freshness fingerprint over bank file paths + mtimes + sizes (no body reads): the page reloads on focus only when it changes
+function stampOf() {
+  let h = 0x811c9dc5, n = 0;
+  const mix = s => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } };
+  for (const k of KINDS) for (const f of walk(join(BANK, k), k + '/')) {
+    const p = join(k, f); let st;
+    try { st = lstatSync(join(BANK, p)); if (!st.isFile()) continue; } catch { continue; }
+    n++; mix(`${p}\u0000${st.mtimeMs}\u0000${st.size}\u0001`);
+  }
+  return `${n}:${(h >>> 0).toString(36)}`;
+}
+
+function indexFiles() {
   const tracked = new Set(git('ls-files').split('\n')), files = [], seen = new Set();
   for (const k of KINDS) for (const f of walk(join(BANK, k), k + '/')) {
     const p = join(k, f); let st;
@@ -140,7 +166,7 @@ function state() {
     const { fm, body } = p.endsWith('.md') ? parse(t) : { fm: null, body: (/<title>([^<]*)/i.exec(t)?.[1] ?? '').replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]) }, str = v => [].concat(v ?? '').join(' '); // a non-.md doc: summary is its html <title>, else none
     const skill = k === SKILLS_DIR; // skills/<scope>/<name>/SKILL.md: group by scope like rules and knowledge, summary is the description
     /** @type {Record<string, any>} */
-    const entry = { p, dir: skill ? p.split('/').slice(0, 2).join('/') : dirname(p), t, summary: str(fm?.summary ?? (skill ? fm?.description : '')) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) };
+    const entry = { p, summary: str(fm?.summary ?? (skill ? fm?.description : '')) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) }; // no dir: the client derives it from p (skills groups one level up)
     if (/^work\/[^/]+\/log\//.test(p)) entry.curated = /^work\/[^/]+\/log\/archive\//.test(p);
     if (fm && 'invalid_at' in fm) entry.dead = true;
     const bl = backlogItemOf(p);
@@ -152,6 +178,14 @@ function state() {
     files.push(entry);
   }
   for (const p of bodyCache.keys()) if (!seen.has(p)) { bodyCache.delete(p); version++; } // a deleted file changes refs too
+  // /api/state stays a light index (tree, chips, kanban fields): summary/created/lines derive from the body and are served per tab by GET /api/tab
+  const meta = new Map(files.map(f => [f.p, [f.summary, f.created, f.lines, f.mtime]]));
+  for (const f of files) { delete f.summary; delete f.created; delete f.lines; delete f.mtime; }
+  return { files, meta };
+}
+
+function state() {
+  const { files } = indexFiles();
   // refs (referenced-by badges) are the one O(n²) scan (2.5s at 1.4k files): served separately by GET /api/refs so state stays fast. Upgrade: link index at ~1k notes.
   // backlog state from backlog.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
   // items(p) derives lifecycle drift/flags/pr per item (one `git worktree list` per distinct checkout)
@@ -165,12 +199,11 @@ function state() {
       if (f) f.doneDate = d.date;
     }
   }
-  for (const f of files) delete f.t;
   purgeTrash();
   const trash = filesDeep(trashDir(), { soft: true }).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]) && bankFile(x.p));
   const a = git('rev-list', '--count', '@{u}..HEAD').trim(); // '' = no upstream or git error
   const { dirty, held } = statusCounts();
-  return { bank: BANK, kinds: KINDS, files, trash, trashMaxAgeDays: cfg('trash.max_age_days'), dirty, held, ahead: a === '' ? null : +a };
+  return { bank: BANK, kinds: KINDS, files, trash, trashMaxAgeDays: cfg('trash.max_age_days'), dirty, held, ahead: a === '' ? null : +a, stamp: stampOf() };
 }
 
 // rel → real bank file at BANK/<kind>/… (bankFile); symlinks refused (realpath must equal the joined path).
@@ -232,9 +265,27 @@ const server = createServer(async (req, res) => {
       case 'GET /api/state': {
         let curate = ''; // notice failure must not break the state
         try { curate = (await import('./context.mjs')).curateNoticeLine(project(process.cwd())); } catch { /* keep '' */ }
-        return send(200, JSON.stringify({ ...state(), curate }), 'application/json');
+        const snapshot = state(), dirs = [], indexes = new Map();
+        const files = snapshot.files.map(({ p, tracked, curated, ...rest }) => {
+          const split = p.lastIndexOf('/'), dir = p.slice(0, split);
+          if (!indexes.has(dir)) { indexes.set(dir, dirs.length); dirs.push(dir); }
+          const flags = (tracked ? 1 : 0) | (curated === true ? 2 : curated === false ? 4 : 0);
+          const row = [indexes.get(dir), p.slice(split + 1), flags];
+          if (Object.keys(rest).length) row.push(rest);
+          return row;
+        });
+        return send(200, JSON.stringify({ ...snapshot, dirs, files, curate }), 'application/json');
       }
       case 'GET /api/refs': { const refs = computeRefs(); return send(200, JSON.stringify({ v: refsCache.v, refs: Object.fromEntries(refs) }), 'application/json'); }
+      // per-tab payload (summary, created, lines) for the light /api/state; k='' is all kinds, kanban is the backlog subset
+      case 'GET /api/tab': {
+        const k = q('k') ?? '';
+        if (k && !KINDS.includes(k) && k !== 'kanban') return send(400, 'bad tab');
+        const { meta } = indexFiles(), out = {};
+        for (const [p, m] of meta) if (!k || (k === 'kanban' ? p.includes('/backlog/') : p.startsWith(k + '/'))) out[p] = m;
+        return send(200, JSON.stringify(out), 'application/json');
+      }
+      case 'GET /api/stamp': return send(200, JSON.stringify({ stamp: stampOf() }), 'application/json');
       case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); } // always text/plain: an .html doc shows as source here
       // An .html doc opened as a page, in a new tab: CSP sandbox gives it a null origin, so its scripts cannot call this API.
       case 'GET /api/open': { const f = safe(q('p')); return f && f.endsWith('.html') ? (res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': 'sandbox allow-scripts', 'x-frame-options': 'DENY' }), res.end(readFileSync(f))) : send(404, 'not found'); }
