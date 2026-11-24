@@ -87,6 +87,20 @@ test('bank sync: secret file anywhere stays unstaged and named; non-ASCII path o
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
+test('bank sync: Archify html under work/<p>/docs/ is committed, same text in a note is held', () => {
+  const repo = bareSync('exempthtml');
+  try {
+    const js = "const token = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');\npassword: hunter2hunter2\n";
+    put(repo, 'work/p/docs/x/page.html', js);
+    put(repo, 'knowledge/p/n.md', 'password: hunter2hunter2\n');
+    const r = run(repo, repo, 'sync');
+    assert.equal(r.status, 0, r.stderr);
+    assert.doesNotMatch(r.stderr, /page\.html/);
+    assert.match(r.stderr, /held back knowledge\/p\/n\.md/);
+    assert.ok(g(repo, 'ls-tree', '-r', '--name-only', 'HEAD').includes('work/p/docs/x/page.html'));
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+});
+
 test('bank sync: only a secret file dirty makes no commit', () => {
   const repo = bareSync('seconly');
   try {
