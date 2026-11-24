@@ -14,7 +14,9 @@ import { existsSync } from 'node:fs';
 import { logState, liveHold } from '../../entity/log-list.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { liveTranscripts } from './live.mjs';
-import { isStub, stubId } from '../../entity/stub.mjs';
+import { isStub, stubId, stubLoadedSkills } from '../../entity/stub.mjs';
+import { LAYER } from '../../entity/ledger.mjs';
+import { layerOf } from './target.mjs';
 import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS, BATCH_BUDGET } from './sections.mjs';
 
 // Owner of the --skip-session check (prep and drive): null when absent or valid.
@@ -76,7 +78,12 @@ function classifyUnits(E, p, live, latest) {
   const curatable = [];
   for (const u of keep) {
     if (!hasCuratable(byF[u.log].text, EXTRACT_SECTIONS)) noise.push(...[u.log, u.stub].filter(Boolean));
-    else curatable.push(u);
+    else {
+      const loadedSkills = u.stub
+        ? stubLoadedSkills(byF[u.stub].text).filter(t => layerOf(t, p) === LAYER.skill && existsSync(join(BANK, t)))
+        : [];
+      curatable.push(loadedSkills.length ? { ...u, loadedSkills } : u);
+    }
   }
   keep = curatable;
   // log names are YYYY-MM-DD-HHMM: sort by name = time, so batches run in time order and --latest keeps the newest N (orphan stubs are noise, not units)

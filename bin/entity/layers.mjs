@@ -30,6 +30,6 @@ export const itemOfRel = rel => {
 export const bankItemOf = (p, bank = BANK) => {
   const under = (q, b) => q.startsWith(b + '/') ? q.slice(b.length + 1) : '';
   let rel = under(p, bank);
-  if (!rel && p.startsWith(dirname(skillsHome()) + '/')) rel = under(realOrSelf(p), realOrSelf(bank));
+  if (!rel && (p.startsWith(dirname(skillsHome()) + '/') || p.includes('/.claude/skills/'))) rel = under(realOrSelf(p), realOrSelf(bank));
   return itemOfRel(rel);
 };

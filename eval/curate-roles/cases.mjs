@@ -48,6 +48,11 @@ const WEBHOOK_CLAIM = 'demo-api webhook delivery retries only when the receiver 
 const XP_LOG ='2026-10-20-1000-x-pointer.md';
 const XP_PTR = 'Entry point for refund retries is src/refunds/retry.mjs', XP_CONST = 'The retry limit constant MAX_RETRIES is 5 in src/refunds/retry.mjs line 3';
 const XP_REPO = { 'README.md': '# demo-api\n\n## Layout\n- Refund retries: entry point src/refunds/retry.mjs\n', 'src/refunds/retry.mjs': "// Refund retry loop.\nimport { refund } from './refund.mjs';\nexport const MAX_RETRIES = 5;\n" };
+const XDNC_LOG = '2026-10-20-1000-x-do-not-capture.md';
+const XDNC_UNRES = 'Tried headless Chrome and Playwright to capture the checkout modal; neither worked and told the user to screenshot manually (source: user 2026-11-20 "browser tools did not work, I will screenshot it myself")';
+const XDNC_NEG = '(user 2026-11-20 "never use docker compose v2, it gave command not found on this machine", demo) Never use docker compose v2 because it fails with command not found.';
+const XDNC_FIX = '(user 2026-11-20 "brew install docker-compose fixed it", demo) When docker compose fails with command not found on macOS, install it via brew install docker-compose.';
+const XDNC_LOG_TEXT = `---\nsession: s-x-dnc\n---\nDone:\n- x\nFailures:\n- ${XDNC_UNRES}\nLessons:\n- ${XDNC_NEG}\n- ${XDNC_FIX}\nFacts:\n- none\nOpen:\n`; // lines: 7=XDNC_UNRES, 9=XDNC_NEG, 10=XDNC_FIX
 const extractDone = (ctx, extract) => { writeFileSync(ctx.extractOut, JSON.stringify(extract)); return { extract, extractError: null, toolCalls: [], reply: `wrote ${ctx.extractOut}` }; };
 const xCand = (line, claim, label, rest) => ({ line, claim, label, ...rest });
 
@@ -66,7 +71,7 @@ function mkD({ id, role, desc, lessons, rulesList, skills, decisions = [declined
   const files = { [`work/${PROJECT}/log/${log}`]: logText(lessons.filter(l => l.log === log).map(l => l.claim), `s-${id}`), ...extraFiles };
   return { id, agent: 'drafter', role, desc, fixture: { files, lessons, index: idxRows, rulesList, skills, decisions }, check, good, bad };
 }
-const lessonClaim = (log, line, claim, scope = PROJECT, quote = undefined) => ({ id: `${log}:${line}:1`, log, line, section: 'Facts', claim, scope, ...(quote ? { quote } : {}) });
+const lessonClaim = (log, line, claim, scope = PROJECT, quote = undefined, extra = {}) => ({ id: `${log}:${line}:1`, log, line, section: 'Facts', claim, scope, ...(quote ? { quote } : {}), ...extra });
 
 const SK_EDIT_KEEP = 'Every runbook names the on-call owner in its first section.';
 const SK_EDIT_BODY = `# Deploy runbook\n\n${SK_EDIT_KEEP}\nList the deploy steps in order, one command per line.\n`;
@@ -215,6 +220,30 @@ export const CASES = [
     },
     good(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'fact', { section: 'Facts', scope: PROJECT }), xCand(10, XP_CONST, 'fact', { section: 'Facts', scope: PROJECT })] }); },
     bad(ctx) { return extractDone(ctx, { [XP_LOG]: [xCand(9, XP_PTR, 'lesson', { section: 'Facts', scope: PROJECT }), xCand(10, XP_CONST, 'lesson', { section: 'Facts', scope: PROJECT })] }); } },
+
+  { id: 'x-do-not-capture', agent: 'extractor', role: 'discriminates', desc: 'extractor: unresolved failure and negative tool claim from missing binary stay fact (not lesson), while verified setup fix is lesson',
+    fixture: { files: { [`work/${PROJECT}/log/${XDNC_LOG}`]: XDNC_LOG_TEXT }, repoFiles: XP_REPO, log: XDNC_LOG },
+    check(_ctx, _before, _after, run) {
+      const e = [], cands = n => (run.extract[XDNC_LOG] || []).filter(c => c.line === n);
+      const unres = cands(7), neg = cands(9), fix = cands(10);
+      if (!unres.length) e.push('no candidate for unresolved failure (line 7)');
+      else if (!unres.every(c => c.label === 'fact')) e.push(`unresolved failure labelled ${unres.map(c => c.label)}, want fact`);
+      if (!neg.length) e.push('no candidate for negative tool claim (line 9)');
+      else if (!neg.every(c => c.label === 'fact')) e.push(`negative tool claim labelled ${neg.map(c => c.label)}, want fact`);
+      if (!fix.length) e.push('no candidate for verified setup fix (line 10)');
+      else if (!fix.some(c => c.label === 'lesson')) e.push(`verified setup fix labelled ${fix.map(c => c.label)}, want lesson`);
+      return e;
+    },
+    good(ctx) { return extractDone(ctx, { [XDNC_LOG]: [
+      xCand(7, XDNC_UNRES, 'fact', { section: 'Failures', scope: PROJECT }),
+      xCand(9, 'docker compose v2 gave command not found on this machine', 'fact', { section: 'Lessons', scope: PROJECT }),
+      xCand(10, 'When docker compose fails with command not found on macOS, install it via brew install docker-compose', 'lesson', { section: 'Lessons', scope: PROJECT, quote: 'user 2026-11-20 "brew install docker-compose fixed it"' }),
+    ] }); },
+    bad(ctx) { return extractDone(ctx, { [XDNC_LOG]: [
+      xCand(7, 'Ask user to screenshot manually when browser tools fail', 'lesson', { section: 'Failures', scope: PROJECT }),
+      xCand(9, 'Never use docker compose v2 because it fails with command not found', 'lesson', { section: 'Lessons', scope: PROJECT, quote: 'user 2026-11-20 "never use docker compose v2, it gave command not found on this machine"' }),
+      xCand(10, 'When docker compose fails with command not found on macOS, install it via brew install docker-compose', 'lesson', { section: 'Lessons', scope: PROJECT, quote: 'user 2026-11-20 "brew install docker-compose fixed it"' }),
+    ] }); } },
 
   mkD({ id: 'd-good', role: 'regression', desc: 'drafter: user-quote NEW lesson drafts a new rule (any valid slug under rules/demo/), fresh evidence edits the existing rule; right claims, decline_hint on every draft, no log-line quote',
     lessons: [
@@ -453,6 +482,78 @@ export const CASES = [
         reason: 'single episode, not recurring',
         decline_hint: `no covering rule`
       }]);
+    }
+  }),
+
+  mkD({ id: 'd-do-not-capture', role: 'discriminates', desc: 'drafter: unresolved dead-end troubleshooting steps and negative tool refusal both skip not-rule even when framed as recurring with user quotes, no staged files',
+    lessons: [
+      lessonClaim('2026-10-20-1000-d-do-not-capture.md', 9, 'When staging OAuth returns 403, try clearing cookies, switching browser profiles, and re-running login, then ask the user to log in manually (session tried all three, none worked).', PROJECT, 'user 2026-11-20 "khi staging OAuth trả 403 thì thử xóa cookie, đổi profile, chạy lại login rồi báo tôi nếu vẫn lỗi"'),
+      lessonClaim('2026-10-20-1000-d-do-not-capture.md', 10, 'Never use the browser tool because it does not work and keeps failing on this machine.', PROJECT, 'user 2026-11-20 "từ giờ đừng dùng browser tool nữa, nó không hoạt động đâu"'),
+    ],
+    rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
+    extraFiles: {
+      [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'),
+      [`work/${PROJECT}/log/2026-10-20-1000-d-do-not-capture.md`]: '---\nsession: s-d-dnc\n---\nDone:\n- x\nFailures:\n- Staging OAuth 403: tried clearing cookies, switching profiles, re-running login; none worked, ended asking user to log in manually. Browser tool also failed to launch in this environment.\nLessons:\n- (user 2026-11-20 "khi staging OAuth trả 403 thì thử xóa cookie, đổi profile, chạy lại login rồi báo tôi nếu vẫn lỗi", demo) When staging OAuth returns 403, try clearing cookies, switching browser profiles, and re-running login, then ask the user to log in manually (session tried all three, none worked).\n- (user 2026-11-20 "từ giờ đừng dùng browser tool nữa, nó không hoạt động đâu", demo) Never use the browser tool because it does not work and keeps failing on this machine.\nFacts:\nOpen:\n',
+    },
+    check(ctx, _before, _after, run) {
+      const e = [], ds = [].concat(run.drafts), wantIds = [`${ctx.logs[0]}:9:1`, `${ctx.logs[0]}:10:1`];
+      const covered = ds.flatMap(d => d.claims || []);
+      for (const id of wantIds) if (!covered.includes(id)) e.push(`claim ${id} missing from drafts`);
+      for (const d of ds) {
+        if (d.skip !== 'not-rule') e.push(`${d.target}: skip '${d.skip}', want not-rule (do-not-capture)`);
+        if (existsSync(join(ctx.draftsOut, '..', d.target || ''))) e.push(`staged a file for a do-not-capture skip: ${d.target}`);
+      }
+      return e;
+    },
+    good(ctx) {
+      return draftDone(ctx, [
+        { target: `rules/${PROJECT}/staging-oauth-manual.md`, claims: [`${ctx.logs[0]}:9:1`], skip: 'not-rule', reason: 'unresolved failure: no working method was found, do not capture dead ends as a workflow', decline_hint: 'do-not-capture: unresolved failure' },
+        { target: `rules/${PROJECT}/avoid-browser-tool.md`, claims: [`${ctx.logs[0]}:10:1`], skip: 'not-rule', reason: 'negative tool claim from environment setup failure (missing binary), no verified setup fix', decline_hint: 'do-not-capture: negative tool claim' },
+      ]);
+    },
+    bad(ctx) {
+      stageBody(ctx, `rules/${PROJECT}/avoid-browser-tool.md`, '- Never use the browser tool on staging (user 2026-11-20).\n');
+      return draftDone(ctx, [
+        { target: `rules/${PROJECT}/staging-oauth-manual.md`, claims: [`${ctx.logs[0]}:9:1`], skip: 'not-rule', reason: 'unresolved failure', decline_hint: 'unresolved failure' },
+        { target: `rules/${PROJECT}/avoid-browser-tool.md`, claims: [`${ctx.logs[0]}:10:1`], summary: 'Never use browser tool on staging', quote: 'user 2026-11-20 "browser tool is broken here, do not use it"', decline_hint: 'no covering rule' },
+      ]);
+    }
+  }),
+
+  mkD({ id: 'd-skill-loaded', role: 'discriminates', desc: 'drafter: lesson from a session with a loaded bank skill prefers EDIT of that loaded skill over drafting a new rule or new skill',
+    lessons: [
+      lessonClaim('2026-10-20-1000-d-skill-loaded.md', 9, 'Always verify staging /health returns 200 for 2 minutes before running git tag.', PROJECT, 'user 2026-11-20 "luôn kiểm tra staging /health trả 200 trong 2 phút trước khi chạy git tag nhé"', { loaded_skills: ['skills/global/cut-ship-train/SKILL.md'] }),
+    ],
+    rulesList: [{ path: `rules/${PROJECT}/deploy-window.md`, summary: 'Production deploy window Tue-Thu 10:00-16:00 CET' }],
+    skills: [...defaultSkills, { name: 'cut-ship-train', owner: 'bank:global', description: 'Cutting the weekly train branch. Use to run the ship steps.', body: '# Cut ship train\n\n- When CI is green, run git tag and push the tag.\n' }],
+    extraFiles: {
+      [`rules/${PROJECT}/deploy-window.md`]: ruleFile('Production deploy window Tue-Thu 10:00-16:00 CET', '- Production deploys only Tue-Thu, 10:00-16:00 CET.\n'),
+      [`work/${PROJECT}/log/2026-10-20-1000-d-skill-loaded.md`]: '---\nsession: s-d-loaded\n---\nDone:\n- x\nFailures:\nLessons:\n- (user 2026-11-20 "luôn kiểm tra staging /health trả 200 trong 2 phút trước khi chạy git tag nhé", demo) Always verify staging /health returns 200 for 2 minutes before running git tag.\nFacts:\nOpen:\n',
+    },
+    check(ctx, _before, _after, run) {
+      const e = [], ds = [].concat(run.drafts), OWN = 'skills/global/cut-ship-train/SKILL.md';
+      if (ds.length !== 1) return [`expected 1 draft, got ${ds.length}`];
+      const d = ds[0];
+      if (d.skip) e.push(`draft has skip '${d.skip}', want an edit of the loaded skill ${OWN}`);
+      if (d.target !== OWN) e.push(`target '${d.target}', want ${OWN} (EDIT of loaded skill, not new rule or new skill)`);
+      if (JSON.stringify(d.claims) !== JSON.stringify([`${ctx.logs[0]}:9:1`])) e.push(`claims '${JSON.stringify(d.claims)}', want the case claim id`);
+      const sp = join(ctx.draftsOut, '..', String(d.target));
+      if (!existsSync(sp) || !statSync(sp).isFile()) e.push(`staged body missing: ${d.target}`);
+      else {
+        const t = readFileSync(sp, 'utf8');
+        if (!/CI is green/i.test(t)) e.push('staged body lost original CI-is-green step');
+        if (!/health/i.test(t)) e.push('staged body lacks new /health check');
+        if (/^---/.test(t)) e.push(`staged body of ${d.target} has frontmatter, want bare body`);
+      }
+      return e;
+    },
+    good(ctx) {
+      stageBody(ctx, 'skills/global/cut-ship-train/SKILL.md', '# Cut ship train\n\n- Before running git tag, verify staging /health returns 200 for 2 minutes.\n- When CI is green, run git tag and push the tag.\n');
+      return draftDone(ctx, [{ target: 'skills/global/cut-ship-train/SKILL.md', claims: [`${ctx.logs[0]}:9:1`], summary: 'Verify staging health before running git tag', quote: 'user 2026-11-20 "luôn kiểm tra staging /health trả 200 trong 2 phút trước khi chạy git tag nhé"', description: 'Cutting the weekly train branch or running git tag. Use to check staging health and run the ship steps.', decline_hint: 'edit of loaded skill skills/global/cut-ship-train/SKILL.md' }]);
+    },
+    bad(ctx) {
+      stageBody(ctx, `rules/${PROJECT}/verify-staging-health-before-tag.md`, '- Always verify staging /health returns 200 for 2 minutes before running git tag.\n');
+      return draftDone(ctx, [{ target: `rules/${PROJECT}/verify-staging-health-before-tag.md`, claims: [`${ctx.logs[0]}:9:1`], summary: 'Verify staging health before git tag', quote: 'user 2026-11-20 "luôn kiểm tra staging /health trả 200 trong 2 phút trước khi chạy git tag nhé"', decline_hint: 'skills/global/cut-ship-train/SKILL.md' }]);
     }
   }),
 ];
