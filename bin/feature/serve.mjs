@@ -93,10 +93,22 @@ function bodyOf(p, st) {
 // referenced-by per path, recomputed only when some body changed (refsCache.v tracks the last version seen)
 function computeRefs() {
   if (refsCache.v === version) return refsCache.refs;
-  const ents = [...bodyCache.entries()].map(([p, { t }]) => ({ p, t })), refs = new Map();
-  for (const f of ents) {
-    const slug = basename(f.p, '.md'), pats = [`${f.p.split('/')[1]}/${slug}`, ...(slug.includes('-') ? [slug] : [])];
-    refs.set(f.p, ents.filter(o => o.p !== f.p && pats.some(x => o.t.includes(x))).map(o => o.p));
+  const refs = new Map(), owners = new Map(); // owners: pattern -> paths it names (`<scope>/<slug>`, or a hyphenated `<slug>`)
+  for (const p of bodyCache.keys()) {
+    const slug = basename(p, '.md'), pats = [`${p.split('/')[1]}/${slug}`, ...(slug.includes('-') ? [slug] : [])];
+    refs.set(p, []);
+    for (const x of pats) { if (!owners.has(x)) owners.set(x, []); owners.get(x).push(p); }
+  }
+  // one pass per body: tokenise path-like words, look each part and adjacent part pair up in `owners` (was O(n^2) includes(): 12s+ blocking the server at 2.9k files)
+  for (const [o, { t }] of bodyCache) {
+    const hit = new Set();
+    for (const tok of t.match(/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*/g) ?? []) {
+      const parts = tok.split('/').map(x => x.replace(/\.+$/, '').replace(/\.md$/, ''));
+      for (let i = 0; i < parts.length; i++) {
+        for (const c of i + 1 < parts.length ? [parts[i], `${parts[i]}/${parts[i + 1]}`] : [parts[i]]) for (const p of owners.get(c) ?? []) if (p !== o) hit.add(p);
+      }
+    }
+    for (const p of hit) refs.get(p).push(o);
   }
   refsCache.v = version; refsCache.refs = refs;
   return refs;
