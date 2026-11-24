@@ -4,17 +4,7 @@ Reached from SKILL.md step 3 (report changes, approve rules and skills); read on
 
 ## Writer manifest
 
-The writer wrote one entry per fact group into `<run dir>/write/manifest.json`; `bank curate apply --run <id> --show` prints it as the `MANIFEST` block and verify checks the schema. Entry: `{target, status: new|updated|skip, claims: [<claim id>], summary, reason?, note?, ungrepped?, skipped_before?}`:
-
-- `target`: `<scope>/<slug>`, the note is `knowledge/<target>.md`.
-- `status`: `new` (note created), `updated` (note edited) or `skip` (nothing written).
-- `claims`: non-empty array of the group's claim ids (`<log>:<line>:<k>`).
-- `summary`: one line, at most 80 chars, mirrored into the note frontmatter.
-- `reason` (skip only): one of `in-repo` (the fact's home is the repo: its docs hold it, or it is that documented repo's own behaviour), `dup-note` (an existing note says it), `thin` (too thin to be a note), `pointer` (a pointer, not an explaining fact), `unstable` (a state snapshot, not durable), `procedure` (a procedure is a skill, not a note), `user-ordered` (a user order in the claim's `(bank: <target>)` line already decides it).
-- Drafts (rule and skill groups) carry their own skip values in `draft/drafts.json`: `no-evidence` (evidence missing), `covered` (a rule, protocol heading or skill already holds it; reason names the path), `not-rule` (fails a rule condition, and no skill moment fits), `user-ordered`.
-- `note`: optional free text from the writer; not printed by `--show`.
-- `ungrepped`: optional boolean, true when a claim of the group could not be placed by the repo-grep pre-step; not printed by `--show`.
-- `skipped_before`: optional object `{date, reason}` on any status; the group's topic matched a skip line in the writer's `decisions=` slice (date + reason from that line), and the writer weighed it. Printed by `--show` as `skipped-before=<date> <reason>`.
+`<run dir>/write/manifest.json` schema and writer skip reasons are owned by `agents/curate-writer.md` (code schema: `bin/feature/curate/schema.mjs`); draft skip values in `draft/drafts.json` are owned by `agents/curate-drafter.md`. `bank curate apply --run <id> --show` prints the manifest as the `MANIFEST` block (`note` and `ungrepped` are omitted; `skipped_before` prints as `skipped-before=<date> <reason>`).
 
 ## Report block
 
@@ -55,15 +45,15 @@ Rule and skill drafts share this flow; skill drafts differ only as listed under 
   - Heading `SKIPPED (not asked) - <n>`
   - One bullet per skip: `- <skip> \`<target>\`: <reason> (src: <src>)`
   - View-only, never truncated, no y/n; omitted when none (never print "none").
-- Then LESSONS in batches of at most 10 drafts per prompt, rule drafts first, then skill drafts, never interleaved:
+- Then LESSONS (batched per `SKILL.md` step 3), rule drafts first, then skill drafts, never interleaved:
   - Heading `💡 LESSONS - batch <b> (drafts <from>-<to> / <n>)` then `===` once above the batch's drafts.
   - Group line `RULES` on its own line above the batch's rule drafts and `SKILLS` above its skill drafts; each type gets its group line even when alone in the batch.
   - `[i/n]` numbering is run-wide across all non-skip drafts; items separated by `---`, rendered as Markdown (not wrapped in one code block).
 - When the draft has `declined_before` (`declined-before:` line in `--show`), right under `*Source: <src from --show>, <quote>*`:
   - Render `Declined before <date> (run <run>): <summary>. Earlier source: <src>`
   - `Recommend` is chosen by the agent from the quote and diff, as for any draft; the one-line reason may cite the earlier decline.
-- **Decline reasons**: a draft answered `n` is declined. Apply refuses to run without the user's own reason for every decline: `bank curate apply --run <id> --yes <chosen> --decline-reasons '{"<n>": "<reason>"}'` (`<n>` = the draft's number; exit 1 when a declined draft has none). Capture the reason in the user's words when they answer; the `decline-hint:` line may seed the question but never stands in for their words. Reasons land in `curate/decisions.jsonl` and the commit body (`declined <target>: <reason>`).
-- **Skill drafts**: a draft whose target is `skills/<scope>/<name>/SKILL.md` renders with the same columns as a rule draft (`[i/n]`, mark, target, `+<added> -<removed>`, What happened, Source, Recommend, diff) plus its `description` (the `description:` line of `--show`) on its own line right under the heading counts. They sit in the same LESSONS batches under the `SKILLS` group line, with run-wide numbering and the same y/n/e flow, and a decline needs the user's own reason as for rules; the diff of an EDIT is the whole new body against the existing one (`--show` prints it), so say in What happened when most lines were removed.
+- **Decline reasons**: decline flow and `--decline-reasons` live in `SKILL.md` step 3; declined drafts land in the commit body as `declined <target>: <reason>`.
+- **Skill drafts**: a draft whose target is `skills/<scope>/<name>/SKILL.md` renders with the same columns as a rule draft (`[i/n]`, mark, target, `+<added> -<removed>`, What happened, Source, Recommend, diff) plus its `description` (the `description:` line of `--show`) on its own line right under the heading counts. They sit in the same LESSONS batches under the `SKILLS` group line, with run-wide numbering and the `SKILL.md` step 3 approval flow; the diff of an EDIT is the whole new body against the existing one (`--show` prints it), so say in What happened when most lines were removed.
 - **Note veto**: the user may retract a written note from the `MANIFEST` block: `bank curate apply --run <id> --veto-notes <target,...>`. Only `new`/`updated` entries are vetoable; a note changed after run start for another reason blocks the veto. `new` → the note file is removed, `updated` → restored to the run's start commit. No y/n rendering; vetoed notes show up in the commit body as `vetoed <target>: <status>`.
 
 Template per draft:
