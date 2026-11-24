@@ -272,17 +272,13 @@ const server = createServer(async (req, res) => {
         if (!ITEM_STATUSES.includes(to) || to === 'done') return send(400, `status must be one of ${ITEM_STATUSES.filter(s => s !== 'done').join('|')} (done: use backlog done)`);
         const id = basename(q('p'), '.md');
         if (!okId(id) || !isOpen(it.proj, id)) return send(404, 'unknown item');
-        // The lane's required input travels with the drop (the UI prompts for it); there is no placeholder default: applyStatus refuses a move that lacks its input (409, message shown in the UI).
-        const flags = { '--by': 'bank ui' };
+        // The lane's required input travels with the drop (the UI prompts for it); there is no placeholder default: applyStatus refuses a move that lacks its input (409, message shown in the UI). Values are validated in the cores (same rejections as the CLI); the assign for `running` happens inside the same applyStatus mutation, so a refused move writes nothing.
+        const flags = { '--by': 'bank-ui' };
         for (const [flag, key] of [['--assignee', 'assignee'], ['--comment', 'comment'], ['--waits-on', 'waits-on']]) {
           const v = (q(key) ?? '').trim();
           if (v) flags[flag] = v;
         }
-        const { applyStatus, applyAssign } = await import('./backlog.mjs');
-        if (to === 'running' && flags['--assignee']) { // the CLI pair assign + status: applyStatus reads the assignee from frontmatter
-          const ar = applyAssign(it.proj, id, flags['--assignee'], { author: 'bank ui' });
-          if (!ar.ok) return send(409, ar.error);
-        }
+        const { applyStatus } = await import('./backlog.mjs');
         const r = applyStatus({ proj: it.proj, hasFlag: k => k in flags, flag: k => flags[k] }, id, { isEditOnly: false, nextArg: to });
         return r.ok ? send(200, JSON.stringify({ id, from: r.cur, status: r.next }), 'application/json') : send(409, r.error);
       }
@@ -295,11 +291,11 @@ const server = createServer(async (req, res) => {
         if (!value) return send(400, 'value must be non-empty');
         const { applyStatus, applyAssign, applyComment } = await import('./backlog.mjs');
         const flagsOf = kv => ({ proj: it.proj, hasFlag: k => k in kv, flag: k => kv[k] ?? '' });
-        const r = field === 'assignee' ? applyAssign(it.proj, id, value, { author: 'bank ui' })
-          : field === 'comment' ? applyComment(it.proj, id, value, { fallback: 'bank ui' })
+        const r = field === 'assignee' ? applyAssign(it.proj, id, value, { author: 'bank-ui' })
+          : field === 'comment' ? applyComment(it.proj, id, value, { fallback: 'bank-ui' })
           : field === 'intent' ? applyStatus(flagsOf({ '--intent': value }), id, { isEditOnly: true, nextArg: '' })
           : field === 'waits-on' ? applyStatus(flagsOf({ '--waits-on': value }), id, { isEditOnly: true, nextArg: '' })
-          : applyStatus(flagsOf({ '--comment': value, '--by': 'bank ui' }), id, { isEditOnly: true, nextArg: '' }); // blocked reason = the CLI blocked comment
+          : applyStatus(flagsOf({ '--comment': value, '--by': 'bank-ui' }), id, { isEditOnly: true, nextArg: '' }); // blocked reason = the CLI blocked comment
         return r.ok ? send(200, JSON.stringify({ id, field }), 'application/json') : send(409, r.error);
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));

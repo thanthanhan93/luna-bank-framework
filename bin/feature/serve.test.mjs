@@ -1922,9 +1922,12 @@ test('serve: missing bank exits non-zero without starting a server', () => {
 test('serve: POST /api/backlog-status moves a card through the backlog status code; lane-required input is refused, never defaulted; done, unknown, foreign Host and headerless are refused', async () => {
   const bank = tmp(), f = 'work/p/backlog/mv-item.md', file = join(bank, f);
   put(bank, f, '---\ncreated: 2026-11-20\nkind: feat\nstatus: ready\n---\n# Mv item\nIntent: finish it\nTodo:\n');
+  const tri = 'work/p/backlog/tri-1.md', triFile = join(bank, tri);
+  put(bank, tri, '---\ncreated: 2026-11-20\nkind: feat\nstatus: triage\n---\n# Tri 1\nTodo:\n'); // no Intent: nothing may leave triage
   const { srv, base } = await openSrv(bank);
   const post = (p, st, h = { 'x-bank': '1' }) => fetch(`${base}/api/backlog-status?p=${encodeURIComponent(p)}&status=${st}`, { method: 'POST', headers: h });
   const postQ = qs => fetch(`${base}/api/backlog-status?${qs}`, { method: 'POST', headers: { 'x-bank': '1' } });
+  const qf = p => encodeURIComponent(p);
   try {
     const before = readFileSync(file, 'utf8');
     assert.ok((await post(f, 'bogus')).status >= 400, 'bogus refused');
@@ -1953,7 +1956,7 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
     const bl2 = await postQ(`p=${encodeURIComponent(f)}&status=blocked&comment=${encodeURIComponent('owner must rebase')}`);
     assert.equal(bl2.status, 200);
     assert.match(readFileSync(file, 'utf8'), /^status: blocked$/m);
-    assert.match(readFileSync(file, 'utf8'), /bank ui: owner must rebase/);
+    assert.match(readFileSync(file, 'utf8'), /bank-ui: owner must rebase/);
     assert.match((await stateOf(base)).files.find(x => x.p === f).blockedReason, /owner must rebase/); // card shows the reason
     // todo without waits-on: refused, no default waits-on; with waits-on it moves and records it
     const td = await post(f, 'todo');
@@ -1962,16 +1965,29 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
     assert.doesNotMatch(readFileSync(file, 'utf8'), /owner moved it to todo in bank ui/, 'default waits-on is gone');
     const td2 = await postQ(`p=${encodeURIComponent(f)}&status=todo&waits-on=${encodeURIComponent('other-item')}`);
     assert.equal(td2.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: other-item$/m);
-    // running needs an assignee: without one in frontmatter or on the drop, refused; with one, assign + status run together
+    // running needs an assignee: without one in frontmatter or on the drop, refused; with one, assign + status run in one atomic mutation
     const run = await post(f, 'running');
     assert.equal(run.status, 409); assert.match(await run.text(), /running requires an assignee/);
-    const run2 = await postQ(`p=${encodeURIComponent(f)}&status=running&assignee=${encodeURIComponent('worker-x')}`);
+    const run2 = await postQ(`p=${qf(f)}&status=running&assignee=${encodeURIComponent('worker-x')}`);
     assert.equal(run2.status, 200);
     assert.match(readFileSync(file, 'utf8'), /^status: running$/m); assert.match(readFileSync(file, 'utf8'), /^assignee: worker-x$/m);
     assert.match(readFileSync(file, 'utf8'), /assignee worker-x$/m); // the assign comment
     const back = await post(f, 'review'); assert.equal(back.status, 200);
     const run3 = await post(f, 'running'); // assignee already in frontmatter: no assignee param needed
     assert.equal(run3.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: running$/m);
+    // CLI value formats are enforced on the API too: a spaced agent id and a list waits-on are refused, files unchanged
+    const beforeBad = readFileSync(file, 'utf8');
+    const badA = await postQ(`p=${qf(f)}&status=review&assignee=${encodeURIComponent('bad agent')}`);
+    assert.equal(badA.status, 409); assert.match(await badA.text(), /--assignee needs a non-empty agent id/);
+    const badW = await postQ(`p=${qf(f)}&status=todo&waits-on=${encodeURIComponent('[a,b]')}`);
+    assert.equal(badW.status, 409); assert.match(await badW.text(), /--waits-on needs a single item id or condition/);
+    assert.equal(readFileSync(file, 'utf8'), beforeBad, 'bad values write nothing');
+    // atomic assign + move: a refused running move (no Intent) writes no assignee
+    const atomic = await postQ(`p=${qf(tri)}&status=running&assignee=${encodeURIComponent('worker-x')}`);
+    assert.equal(atomic.status, 409); assert.match(await atomic.text(), /cannot leave triage without an Intent/);
+    assert.doesNotMatch(readFileSync(triFile, 'utf8'), /^assignee:/m, 'refused move writes no assignee');
+    assert.doesNotMatch(readFileSync(triFile, 'utf8'), /assignee worker-x/);
+    assert.match(readFileSync(triFile, 'utf8'), /^status: triage$/m);
   } finally { srv.kill(); }
 });
 
@@ -1983,7 +1999,7 @@ test('serve: POST /api/backlog-edit writes assignee, intent, waits-on, comment a
   try {
     assert.equal((await edit('assignee', 'worker-x')).status, 200);
     assert.match(readFileSync(file, 'utf8'), /^assignee: worker-x$/m);
-    assert.match(readFileSync(file, 'utf8'), /bank ui: assignee worker-x$/m); // assign comment logged
+    assert.match(readFileSync(file, 'utf8'), /bank-ui: assignee worker-x$/m); // assign comment logged
     assert.equal((await edit('intent', 'new finish line')).status, 200);
     assert.match(readFileSync(file, 'utf8'), /^Intent: new finish line$/m);
     assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); // an intent edit keeps the lane
@@ -1993,9 +2009,11 @@ test('serve: POST /api/backlog-edit writes assignee, intent, waits-on, comment a
     assert.equal((await edit('comment', 'a note from the ui')).status, 200);
     assert.match(readFileSync(file, 'utf8'), /a note from the ui/);
     assert.equal((await edit('reason', 'needs rebase')).status, 200);
-    assert.match(readFileSync(file, 'utf8'), /bank ui: needs rebase/);
+    assert.match(readFileSync(file, 'utf8'), /bank-ui: needs rebase/);
     assert.equal((await edit('bogus', 'x')).status, 400);
     assert.equal((await edit('comment', '')).status, 400);
+    assert.equal((await edit('assignee', 'bad agent')).status, 409); // CLI agent format enforced through the core
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /^assignee: bad agent$/m);
     assert.equal((await fetch(`${base}/api/backlog-edit?p=${encodeURIComponent('work/p/backlog/nope.md')}&field=comment&value=x`, { method: 'POST', headers: { 'x-bank': '1' } })).status, 404);
     assert.equal((await fetch(`${base}/api/backlog-edit?p=${encodeURIComponent(f)}&field=comment&value=x`, { method: 'POST' })).status, 403); // no x-bank header
     // waits-on edit on a non-todo lane moves the item to todo, the same as `backlog status <id> --waits-on`
@@ -2008,7 +2026,7 @@ test('serve: POST /api/backlog-edit writes assignee, intent, waits-on, comment a
 
 test('serve.html: kanban card edit dialog prefills, posts only changed fields through /api/backlog-edit; a drag into a lane that needs input prompts for it and sends it, a cancel keeps the card', async () => {
   const bank = tmp();
-  put(bank, 'work/p/backlog/blk-1.md', '---\ncreated: 2026-11-20\nstatus: blocked\n---\n# Blk 1\nIntent: ship it\nTodo:\n');
+  put(bank, 'work/p/backlog/blk-1.md', '---\ncreated: 2026-11-20\nstatus: blocked\nwaits-on: dep\n---\n# Blk 1\nIntent: ship it\nTodo:\n');
   put(bank, 'work/p/backlog/ready-1.md', '---\ncreated: 2026-11-20\nstatus: ready\n---\n# Ready 1\nIntent: be ready\nTodo:\n');
   const { srv, base } = await openSrv(bank);
   let dom;
@@ -2035,18 +2053,18 @@ test('serve.html: kanban card edit dialog prefills, posts only changed fields th
     const inputs = modal.querySelectorAll('input');
     assert.equal(inputs.length, 5, 'assignee, intent, waits-on, comment, reason');
     assert.equal(inputs[1].value, 'ship it', 'intent prefilled');
+    assert.equal(inputs[2].value, 'dep', 'waits-on prefilled');
     assert.equal(inputs[0].value, '', 'assignee empty');
-    inputs[1].value = 'ship it faster';
+    inputs[2].value = 'dep'; // unchanged waits-on on a blocked card: must not be reposted
     inputs[4].value = 'needs review';
     const posts = () => dom.requests.filter(p => String(p).startsWith('/api/backlog-edit'));
     const before = posts().length;
     [...modal.querySelectorAll('button')].find(b => b.textContent === 'Save').click();
     await dom.settled();
-    assert.equal(posts().length - before, 2, 'only changed fields posted');
-    assert.ok(posts().some(p => String(p).includes('field=intent')), 'intent posted');
+    assert.equal(posts().length - before, 1, 'only the changed field posted; the unchanged waits-on was not reposted');
     assert.ok(posts().some(p => String(p).includes('field=reason')), 'reason posted');
-    assert.match(readFileSync(fileOf('blk-1'), 'utf8'), /^Intent: ship it faster$/m);
-    assert.match(readFileSync(fileOf('blk-1'), 'utf8'), /bank ui: needs review/);
+    assert.ok(!posts().some(p => String(p).includes('field=waits-on')), 'unchanged waits-on not reposted (would fail on a blocked card)');
+    assert.match(readFileSync(fileOf('blk-1'), 'utf8'), /bank-ui: needs review/);
     assert.equal(dom.ctx.document.body.querySelector('.modal-ov'), null, 'dialog closes after save');
 
     // Drag to running prompts for the missing assignee and sends it with the drop

@@ -685,6 +685,35 @@ test('backlog status: validates transitions, assignee, waits-on, intent, blocked
   assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'review', '--dispatch', 'ctx_2').status, 2);
 });
 
+test('backlog status --assignee: assign and move in one atomic mutation; bad values rejected with the CLI messages', () => {
+  const bank = tmp(), repo = mkrepo('sta1');
+  put(bank, 'work/sta1/backlog/with-intent.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: ready\n---\n# With intent\nIntent: x\nTodo:\n');
+  put(bank, 'work/sta1/backlog/no-intent.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: triage\n---\n# No intent\nTodo:\n');
+  const fi = join(bank, 'work/sta1/backlog/with-intent.md');
+  // atomic assign + move: assignee and the assign comment land with the move
+  assert.equal(run(bank, repo, 'backlog', 'status', 'with-intent', 'running', '--assignee', 'worker-x').status, 0);
+  const txt = readFileSync(fi, 'utf8');
+  assert.match(txt, /^status: running$/m);
+  assert.match(txt, /^assignee: worker-x$/m);
+  assert.match(txt, /^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} dispatcher: assignee worker-x$/m);
+  // a refused move writes no assignee: the mutation is all or nothing
+  const fn = join(bank, 'work/sta1/backlog/no-intent.md');
+  const r = run(bank, repo, 'backlog', 'status', 'no-intent', 'running', '--assignee', 'worker-x');
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /cannot leave triage without an Intent/);
+  const nt = readFileSync(fn, 'utf8');
+  assert.match(nt, /^status: triage$/m);
+  assert.doesNotMatch(nt, /^assignee:/m);
+  assert.doesNotMatch(nt, /assignee worker-x/);
+  // CLI flag-value formats enforced in the core
+  const bad = run(bank, repo, 'backlog', 'status', 'with-intent', 'review', '--assignee', 'bad agent');
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /--assignee needs a non-empty agent id/);
+  const badW = run(bank, repo, 'backlog', 'status', 'with-intent', 'todo', '--waits-on', '[a,b]');
+  assert.equal(badW.status, 2);
+  assert.match(badW.stderr, /--waits-on needs a single item id or condition/);
+});
+
 test('backlog assign & comment: append-only Comments history, preserves Notes, validates inputs', () => {
   const bank = tmp(), repo = mkrepo('ac1');
   put(bank, 'work/ac1/backlog/item.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: ready\n---\n# Item\nIntent: x\nTodo:\n## Notes\nimportant handoff\n');

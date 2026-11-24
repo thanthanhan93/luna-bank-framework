@@ -3219,15 +3219,15 @@ function openCardEdit(f) {
   const close = () => ov.remove();
   ov.onclick = e => { if (e.target === ov) close(); };
   cancel.onclick = close;
-  const edits = [ // [field, input]; a field posts only when non-empty (comment and reason are add-only)
-    ['assignee', aIn], ['intent', iIn], ['waits-on', wIn], ['comment', cIn], ['reason', rIn],
+  const edits = [ // [field, current value, input]; a field posts only when non-empty and changed (comment and reason are add-only), so an unchanged waits-on is never reposted and fails nothing on a non-todo lane
+    ['assignee', f.assignee || '', aIn], ['intent', f.intent || '', iIn], ['waits-on', f.waitsOn || '', wIn], ['comment', '', cIn], ['reason', '', rIn],
   ];
   save.onclick = async () => {
     save.disabled = true;
     try {
-      for (const [field, inp] of edits) {
+      for (const [field, cur, inp] of edits) {
         const v = inp.value.trim();
-        if (!v) continue;
+        if (!v || v === cur) continue;
         const res = await api('/api/backlog-edit?p=' + encodeURIComponent(f.p) + '&field=' + field + '&value=' + encodeURIComponent(v), 'POST');
         if (!res.ok) { err.textContent = field + ': ' + await res.text(); save.disabled = false; return; }
       }
