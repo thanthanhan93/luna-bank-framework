@@ -25,11 +25,12 @@ test('parseModels parses real pstack/models.md roles, presets (stripping default
     { role: 'thinker', file: 'agents/thinker.md' },
     { role: 'researcher', file: 'agents/researcher.md' },
     { role: 'dumbee', file: 'agents/dumbee.md' },
+    { role: 'lead', file: 'pstack/orca.md' },
   ]);
   assert.deepEqual(presets, [
-    { preset: 'cheap', cells: { implementer: 'agy', reviewer: 'agy', thinker: 'agy', researcher: 'agy' } },
-    { preset: 'cross-family', cells: { implementer: 'opencode', reviewer: 'agy', thinker: 'claude', researcher: 'agy' } },
-    { preset: 'claude-only', cells: { implementer: 'claude', reviewer: 'claude', thinker: 'claude', researcher: 'claude' } },
+    { preset: 'cheap', cells: { lead: 'claude', implementer: 'agy', reviewer: 'agy', thinker: 'agy', researcher: 'agy' } },
+    { preset: 'cross-family', cells: { lead: 'claude', implementer: 'opencode', reviewer: 'agy', thinker: 'claude', researcher: 'agy' } },
+    { preset: 'claude-only', cells: { lead: 'claude', implementer: 'claude', reviewer: 'claude', thinker: 'claude', researcher: 'claude' } },
   ]);
   assert.equal(models.length, 18);
   assert.deepEqual(models[0], {
