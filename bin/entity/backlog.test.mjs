@@ -568,7 +568,7 @@ test('idleDays: newest of touched stamp, comment timestamps and created date; nu
   // a future stamp (clock skew) never goes negative
   assert.equal(idleDays({ created: '2026-11-20', touched: iso(now + 864e5) }, '# T\n', now), 0);
   // lastChangeMs agrees with the days math
-  assert.equal(lastChangeMs({ created: '2026-11-20' }, '# T\n', now), new Date(2026, 10, 20).getTime());
+  assert.equal(lastChangeMs({ created: '2026-11-20' }, '# T\n'), new Date(2026, 10, 20).getTime());
 });
 
 test('idleTier: amber at 7d, orange at 14d, red at 30d; tiers overridable; null or fresh means none', () => {

@@ -1369,7 +1369,7 @@ test('backlog list: [idle <n>d] suffix from last status change, comment or Todo 
   // created date fallback: created 8d ago, no touched, no comments -> amber tier
   put(bank, 'work/idle1/backlog/created-item.md', `---\ncreated: ${dateStr(8)}\nkind: chore\nstatus: ready\n---\nIntent: finish created\n# Created\n- [ ] x\n`);
   // fresh item: created today -> no suffix
-  put(bank, 'work/idle1/backlog/fresh-item.md', `---\ncreated: ${dateStr(0)}\nkind: chore\nstatus: ready\n---\nIntent: finish fresh\n# Fresh\n- [ ] x\n`);
+  put(bank, 'work/idle1/backlog/fresh-item.md', `---\ncreated: ${dateStr(0)}\nkind: chore\nstatus: ready\n---\nIntent: finish fresh\n# Fresh\nTodo:\n- [ ] x\n`);
 
   const r = run(bank, repo, 'backlog', 'list');
   assert.equal(r.status, 0, r.stderr);
@@ -1391,6 +1391,10 @@ test('backlog list: [idle <n>d] suffix from last status change, comment or Todo 
   const blockedRow = after.stdout.split('\n').find(l => l.includes('touched-item'));
   assert.ok(blockedRow, 'moved item listed');
   assert.doesNotMatch(blockedRow, /\[idle /);
+
+  // a comment-less Todo tick stamps touched too (the tick itself, not a comment, resets the age)
+  assert.equal(run(bank, repo, 'backlog', 'todo', 'fresh-item', '--done', '1').status, 0);
+  assert.match(readFileSync(join(bank, 'work/idle1/backlog/fresh-item.md'), 'utf8'), /^touched: \S/m);
 
   // done items are never flagged: close the stale item, the suffix never prints again
   assert.equal(run(bank, repo, 'backlog', 'release', 'created-item').status, 0);

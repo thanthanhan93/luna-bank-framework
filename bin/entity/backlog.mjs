@@ -391,7 +391,7 @@ const commentMs = line => {
 // Last change of an open item (ms): the newest of the `touched:` frontmatter stamp (written on every
 // status change, comment and Todo tick by mutateItem) and the comment timestamps; falls back to the
 // `created:` date (local midnight). NaN when the item holds none of the three.
-export const lastChangeMs = (fm, body, now = Date.now()) => {
+export const lastChangeMs = (fm, body) => {
   const stamps = [];
   const t = Date.parse(typeof fm?.touched === 'string' ? fm.touched : '');
   if (!Number.isNaN(t)) stamps.push(t);
