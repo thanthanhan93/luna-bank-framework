@@ -3185,7 +3185,9 @@ async function moveCard(p, st) {
   if (!f || itemStateOf(f) === st) return;
   const res = await api('/api/backlog-status?p=' + encodeURIComponent(p) + '&status=' + st, 'POST');
   if (!res.ok) { alert('move failed: ' + await res.text()); return; } // card stays in its column
-  await load();
+  f.status = st; // optimistic: the card lands now, the reload below corrects derived fields (state, drift, flags)
+  if (location.hash === '#kanban') kanbanView();
+  load().then(() => { if (location.hash === '#kanban') kanbanView(); });
 }
 
 function kanbanView() {
