@@ -2369,6 +2369,20 @@ function restoreFilters() {
   syncPj();
 }
 
+async function loadTab(val) {
+  const snapshot = S;
+  const response = await api('/api/tab?k=' + encodeURIComponent(val));
+  if (!response.ok) throw new Error('Tab request failed: ' + response.status);
+  const meta = await response.json();
+  if (S !== snapshot) return;
+  for (const f of S.files) {
+    const m = meta[f.p];
+    if (m) [f.summary, f.created, f.lines, f.mtime] = m;
+  }
+  draw();
+  if (location.hash === '#kanban') kanbanView();
+}
+
 function selectKindTab(val, { nav = true } = {}) {
   const tabs = $('kinds').querySelectorAll('button[data-val]');
   tabs.forEach(t => {
@@ -2378,6 +2392,7 @@ function selectKindTab(val, { nav = true } = {}) {
   });
   $('k').value = val;
   semHits = null;
+  if (S.bank) loadTab(val).catch(console.error);
   draw();
   saveFilters();
   if (nav && location.hash === '#kanban') {
@@ -2456,6 +2471,10 @@ function renderWarn() {
 async function load() {
   const p = (async () => {
     S = await (await api('/api/state')).json();
+    S.files = S.files.map(([dir, name, flags, rest]) => {
+      const p = S.dirs[dir] + '/' + name;
+      return { ...rest, p, tracked: !!(flags & 1), ...((flags & 6) ? { curated: !!(flags & 2) } : {}), dir: p.startsWith('skills/') ? p.split('/').slice(0, 2).join('/') : S.dirs[dir] };
+    });
     lastLoadedAt = Date.now();
     $('bpath').textContent = S.bank;
     renderStatus();
@@ -2480,6 +2499,7 @@ async function load() {
     restorePanelState();
     restoreKanbanState();
     restoreFilters();
+    await loadTab(location.hash === '#kanban' ? 'kanban' : $('k').value);
     draw();
     hashFile();
     fetchRefs();
@@ -3301,7 +3321,7 @@ function kanbanView() {
 function hashFile() {
   let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {} // malformed %: ignore
   if (p === 'guards') { cur = null; setActiveView('guards'); draw(); openGuards(); }
-  else if (p === 'kanban') { setActiveView('kanban'); cur = null; draw(); kanbanView(); $('r').scrollTop = 0; }
+  else if (p === 'kanban') { setActiveView('kanban'); cur = null; draw(); kanbanView(); loadTab('kanban').catch(console.error); $('r').scrollTop = 0; }
   else if (p === 'trash') { cur = null; setActiveView('trash'); draw(); trashView(); $('r').scrollTop = 0; }
   else if (p === 'files') {
     cur = null; setActiveView('files'); draw();
@@ -3374,9 +3394,14 @@ if ($('l-resize') && document.addEventListener) {
     document.addEventListener('mouseup', onUp);
   };
 }
-function reloadOnFocus() {
-  if (loadInFlight || (lastLoadedAt && Date.now() - lastLoadedAt < 2000)) return;
-  load();
+async function reloadOnFocus() {
+  if (loadInFlight) return;
+  try {
+    const response = await api('/api/stamp');
+    if (!response.ok) throw new Error('Stamp request failed: ' + response.status);
+    const { stamp } = await response.json();
+    if (stamp !== S.stamp && !loadInFlight) await load();
+  } catch (err) { console.error(err); }
 }
 if (document.addEventListener) {
   document.addEventListener('visibilitychange', () => {
