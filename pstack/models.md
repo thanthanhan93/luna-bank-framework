@@ -14,6 +14,7 @@ Registry: each framework role and the file that defines it.
 | reviewer | agents/reviewer.md |
 | thinker | agents/thinker.md |
 | researcher | agents/researcher.md |
+| dumbee | agents/dumbee.md |
 
 ## Presets
 
@@ -50,6 +51,7 @@ Cell `-` omits the line from that CLI's sheet.
 | thermos reviewers | opus | jet-executor/glm-5p3 | gemini-4-neon |
 | no-comments reviewer | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
 | reviewer | opus | jet-executor/glm-5p3 | gemini-4-neon |
+| dumbee | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
 | claude lead | role-lead | - | - |
 | escalation | - | - | gemini-4-argon |
 | default effort | medium | - | medium |

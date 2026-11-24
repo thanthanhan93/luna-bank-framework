@@ -41,7 +41,7 @@ test('agent-isolation: passes through throwaway probes, other tools, clean calls
 });
 
 test('agent-isolation: strips isolation for read-only and implementer tiers even without an item path', () => {
-  for (const type of ['Explore', 'researcher', 'thinker', 'reviewer', 'luna-bank:implementer']) {
+  for (const type of ['Explore', 'researcher', 'thinker', 'reviewer', 'dumbee', 'luna-bank:implementer']) {
     const out = hook({ hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: type, isolation: 'worktree', prompt: 'Investigate the failure with no item path.' } });
     const o = JSON.parse(out);
     assert.equal(o.hookSpecificOutput.updatedInput.isolation, undefined, `${type}: isolation stripped`);

@@ -49,7 +49,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `/define-concept`, `/changelog` | concept definition and taxonomy, changelog update | skill | command symlink to SKILL.md |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
 | `/audit-knowledge` | audits knowledge notes (write side) and their retrieval (read side) over two adjacent windows; scripts in `scripts/` | skill | same skill dir |
-| Shared agents | `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, and `implementer` makes changes | plugin `luna-bank:<name>` | symlinks in `agents/` |
+| Shared agents | `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, `implementer` makes changes, `dumbee` answers trivial lookups | plugin `luna-bank:<name>` | symlinks in `agents/` |
 | eval | 33 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup

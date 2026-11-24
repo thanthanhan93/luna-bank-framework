@@ -22,7 +22,7 @@ Shared terms (item, item link, item status, log) are owned by `protocol/glossary
 - `pstack/orca.md` "Orca cross-CLI dispatch": presets, Orca workers and leads, review then escalation, backlog `review` gate.
 - `pstack/models.md`: roles, presets, model per role and CLI, `default effort`; `docs/adr/0045-orchestrator-picks-per-unit-effort.md` for the per-unit effort decision.
 - `protocol/protocol.md` "Backlog item" and "Log"; `protocol/backlog.md` (lanes, verbs, link); `protocol/log.md` "Handoff".
-- `agents/implementer.md`, `agents/reviewer.md`, `agents/thinker.md`, `agents/researcher.md`: role contracts.
+- `agents/implementer.md`, `agents/reviewer.md`, `agents/thinker.md`, `agents/researcher.md`, `agents/dumbee.md`: role contracts.
 - Bank guards `tool-cap-block`, `no-nested-subagent`, `auto-mode-override` in `$MEMORY_BANK/guards/global/`: owned and run by the guard engine (`docs/spec/memory/guards.md`), not tested in this repo.
 
 ## Interfaces
@@ -155,7 +155,7 @@ Trigger/Input: end of the run, a pause, or a pickup.
 - Only the dispatcher writes item status. Proven by: prompt: `pstack/bank.md` § Bank bridge.
 - A pushed branch is never rebased. Proven by: prompt: `pstack/bank.md` § Bank bridge.
 - Model names live only in `pstack/models.md` Models. Proven by: test: bin/entity/pstack-models.test.mjs "registryProblems: real repo is clean, accepts bare cells, and reports fixture errors".
-- Reviewer, thinker and researcher change no file or git state. Proven by: prompt: `agents/reviewer.md`, `agents/thinker.md`, `agents/researcher.md`.
+- Reviewer, thinker, researcher and dumbee change no file or git state. Proven by: prompt: `agents/reviewer.md`, `agents/thinker.md`, `agents/researcher.md`, `agents/dumbee.md`.
 
 ## Reference
 
