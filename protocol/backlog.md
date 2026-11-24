@@ -37,7 +37,7 @@ Plan: <path>                    # optional
 - Notes and Comments: `## Notes` holds item context (pointer to work doc, gotchas) updated during work; `## Comments` is append-only results and phase history.
 - Commands: create, edit, rename, and move links and item files only through `backlog` commands, except `## Notes` for item context.
   - `show <id>`: bounded read view.
-  - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: dispatcher only.
+  - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: dispatcher only; one exception: the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
     - `--by` defaults to `dispatcher`.
     - `<status>` is optional when editing `--intent` or `--waits-on`; pre-dispatch lane derives as in Add, while `running`/`review`/`blocked`/`done` stay dispatcher-set.
     - `blocked` requires `--comment`; `running` requires `assignee:`.

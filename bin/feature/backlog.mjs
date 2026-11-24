@@ -154,13 +154,22 @@ function statusVerb(X, a) {
   if (hasFlag('--comment') && badFlagVal(flag('--comment'))) { console.error('bank: backlog status: --comment needs non-empty text'); return 2; }
   if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog status: --by needs a non-empty author'); return 2; }
 
+  const res = applyStatus(X, a, { isEditOnly, nextArg });
+  if (!res.ok) { console.error(res.error); return res.code || 2; }
+  console.log(`${a}: ${res.cur || 'unset'} -> ${res.next}`);
+  return 0;
+}
+
+// Core of `backlog status`, also called by `bank ui` (POST /api/backlog-status): X = { proj, hasFlag, flag }. Returns the mutateItem result ({ ok, cur, next } or { ok: false, code, error }).
+export function applyStatus(X, a, { isEditOnly, nextArg }) {
+  const { proj, hasFlag, flag } = X;
   const newIntent = hasFlag('--intent') ? oneLine(flag('--intent')) : '';
   const commentText = hasFlag('--comment') ? flag('--comment').trim() : '';
-  if (!isEditOnly && nextArg === 'blocked' && !commentText) { console.error(`bank: backlog status: ${a}: blocked requires --comment "<what owner must do>"`); return 2; }
+  if (!isEditOnly && nextArg === 'blocked' && !commentText) return { ok: false, code: 2, error: `bank: backlog status: ${a}: blocked requires --comment "<what owner must do>"` };
   const author = hasFlag('--by') ? flag('--by').trim() : 'dispatcher';
   const dispatchId = hasFlag('--dispatch') ? flag('--dispatch').trim() : '';
 
-  const res = mutateItem(proj, a, content => {
+  return mutateItem(proj, a, content => {
     const { fm, body } = parse(content);
     const cur = STATUSES.includes(fm?.status) ? fm.status : '';
     if (fm && Object.hasOwn(fm, 'waits-on') && typeof fm['waits-on'] !== 'string' && !(hasFlag('--waits-on') && (isEditOnly || nextArg === 'todo'))) {
@@ -202,9 +211,6 @@ function statusVerb(X, a) {
     if (commentText) nextContent = appendComment(nextContent, formatComment(author, commentText));
     return { ok: true, content: nextContent, cur, next };
   });
-  if (!res.ok) { console.error(res.error); return res.code || 2; }
-  console.log(`${a}: ${res.cur || 'unset'} -> ${res.next}`);
-  return 0;
 }
 
 function assignVerb(X, a) {
