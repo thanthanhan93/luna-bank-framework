@@ -7,7 +7,7 @@ File `knowledge/<scope>/<slug>.md`, scope per the glossary's Scope entry; one su
 ```
 ---
 created: YYYY-MM-DD
-summary: <one line, at most 80 chars; the INDEX shows it>
+summary: <glossary `summary:`>
 invalid_at: YYYY-MM-DD          # only once the whole note is no longer true
 ---
 - <fact, short> (source: <file path, no line | url | commit | cmd <command>, <YYYY-MM-DD> | user <YYYY-MM-DD> "<quote>">)
@@ -16,7 +16,7 @@ invalid_at: YYYY-MM-DD          # only once the whole note is no longer true
 
 - `source` per fact line = where that fact was verified: prefer file path or commit (anyone can re-check them) over url; `user <date> "<quote>"` is the weakest (cannot be re-checked). Legacy notes and `overview.md` carry `source:` in frontmatter.
 - Invalidate: add `(invalid_at: <today>)` (or `; invalid_at: <today>` inside the source parens) to a stale fact line, or `invalid_at: <today>` in frontmatter when the whole note is no longer true; keep the file and its text. Invalidated facts leave search; invalidated notes leave the INDEX and search.
-- Size & split: keep one coherent subject per note; when a note grows large (bank check warns at `knowledge.note_warn_chars`, default 8,000 chars) or spans distinct sub-subjects, split into sub-subject notes, never into loose single-fact notes.
+- Size & split: keep one coherent subject per note; when a note exceeds `knowledge.note_warn_chars` (default 8,000, `config/defaults.json`, warned by `bank check`) or spans distinct sub-subjects, split into sub-subject notes, never into loose single-fact notes.
 - Cross-project subjects: place a cross-project flow in its primary caller/owner project and link from other projects' `overview.md` `## Related`; place a platform-wide subject with no single caller in `global` (or its infra project).
 - Refs in a note body name the file and a heading or term, never a line number (`bank check` warns).
 
@@ -43,7 +43,7 @@ Template (headings verbatim; drop any heading with no content, never write `none
 
 ```
 ---
-summary: <what the project does, one line, <=80 chars>
+summary: <what the project does; glossary `summary:`>
 source: <files actually read: README, docs/map.md, layout, a Confluence URL>
 created: YYYY-MM-DD
 ---

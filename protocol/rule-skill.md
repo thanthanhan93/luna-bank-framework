@@ -17,21 +17,22 @@ Both:
 
 Rule only:
 - Every line passes Rules condition (4) in protocol.md: a line that fires at a moment a skill description could name moves to a skill.
+- When a scope's rule bodies together pass `RULES_WARN` (`bin/feature/context.mjs`, warned by `bank check`), trim the bodies or move skill-reachable lines to skills.
 
 Skill only:
-- Steps in run order; a long body groups them under headings by phase (before / while / after).
+- Steps in run order; steps spanning several phases group under phase headings (before / while / after).
 - Do not restate the trigger: the `description` carries it.
 
 ## Description
 Skill only: the frontmatter line the agent matches to decide whether to invoke the skill.
-- Format: `description: "<cues>. Use to <outcome>."`: one line, in double quotes, at most 250 chars, no `"` or `\` inside.
+- Format: `description: "<cues>. Use to <outcome>."`: one line, in double quotes, within the glossary `Learned skill` cap, no `"` or `\` inside.
 - Cues first: what the agent is doing or sees at the moment: an action on a concrete object (`Running gh pr merge`, `Editing a file under bin/`), the user's wording, or an observable state (`After merging origin/main`); an abstract noun (mechanism, layer, state) is not a cue.
 - One cue per case the body handles: a case with no cue never fires; synonyms of one case are one cue.
 - `Use to` names what the agent gets that it would not do unaided (a project convention, a non-obvious check); the steps stay in the body.
 - Leave out: orders to the agent (MUST, ALWAYS, Load BEFORE), the body's steps, another skill's name or a bank path.
 - Every body edit rewrites the description from the whole new body.
 - A cue that is a shell command (`git worktree add`, `claude -p`) also goes in `match-command: '<regex>'`, anchored to the command start (`(^|[;&|]\s*)git worktree add\b`), so the weekly audit counts a run that skipped the skill as a miss; text inside quotes or a heredoc never matches, so `bash -c '...'` is not seen.
-- Cues do not fit in 250 chars: split the skill. No observable cue exists: the description cannot carry the skill; another skill names it at its step, a guard fires it, or it becomes a rule.
+- Cues exceed the glossary `Learned skill` cap: split the skill. No observable cue exists: the description cannot carry the skill; another skill names it at its step, a guard fires it, or it becomes a rule.
 
 ## File boundaries
 - One triggered behavior per file: one triggering situation, one observable outcome; every line serves it.
