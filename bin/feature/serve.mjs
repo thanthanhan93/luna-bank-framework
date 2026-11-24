@@ -9,7 +9,7 @@ import { BANK as BANK0 } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { gitBank, project } from '../infra/git.mjs';
 import { filesDeep } from '../infra/fs.mjs';
-import { items, doneItems, backlogItemOf, itemRel, parentOf, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen } from '../entity/backlog.mjs';
+import { items, doneItems, backlogItemOf, itemRel, parentOf, KINDS as ITEM_KINDS, STATUSES as ITEM_STATUSES, okId, isOpen, commentsOf } from '../entity/backlog.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { KINDS, bankFile } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
@@ -158,7 +158,7 @@ function state() {
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(Boolean))) {
     for (const x of items(p)) {
       const f = files.find(f => f.p === itemRel(p, x.id));
-      if (f && f.state !== 'done') Object.assign(f, { status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
+      if (f && f.state !== 'done') Object.assign(f, { status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, parent: x.parent || '', intent: x.intent || '', blockedReason: firstBlockedReason(x.todos) || (x.status === 'blocked' ? (commentsOf(f.t || '').at(-1) || '').replace(/^-\s*/, '').slice(0, 200) : '') });
     }
     for (const d of doneItems(p, Infinity)) {
       const f = files.find(f => f.p === `work/${p}/backlog/done/${d.id}-${d.date}.md`);
@@ -270,12 +270,37 @@ const server = createServer(async (req, res) => {
         const it = backlogItemOf(q('p') ?? ''), to = q('status');
         if (!it || it.done || !isProjectName(it.proj)) return send(404, 'unknown item'); // isProjectName: proj '.' or '..' would resolve outside the project backlog
         if (!ITEM_STATUSES.includes(to) || to === 'done') return send(400, `status must be one of ${ITEM_STATUSES.filter(s => s !== 'done').join('|')} (done: use backlog done)`);
-        const id = basename(q('p'), '.md'), flags = to === 'blocked' ? { '--comment': 'moved to blocked in bank ui', '--by': 'bank ui' } : { '--by': 'bank ui' };
+        const id = basename(q('p'), '.md');
         if (!okId(id) || !isOpen(it.proj, id)) return send(404, 'unknown item');
-        const { applyStatus } = await import('./backlog.mjs');
-        if (to === 'todo' && !String(parse(readFileSync(join(BANK, q('p')), 'utf8'))?.fm?.['waits-on'] ?? '').trim()) flags['--waits-on'] = 'owner moved it to todo in bank ui'; // todo needs a waits-on
+        // The lane's required input travels with the drop (the UI prompts for it); there is no placeholder default: applyStatus refuses a move that lacks its input (409, message shown in the UI).
+        const flags = { '--by': 'bank ui' };
+        for (const [flag, key] of [['--assignee', 'assignee'], ['--comment', 'comment'], ['--waits-on', 'waits-on']]) {
+          const v = (q(key) ?? '').trim();
+          if (v) flags[flag] = v;
+        }
+        const { applyStatus, applyAssign } = await import('./backlog.mjs');
+        if (to === 'running' && flags['--assignee']) { // the CLI pair assign + status: applyStatus reads the assignee from frontmatter
+          const ar = applyAssign(it.proj, id, flags['--assignee'], { author: 'bank ui' });
+          if (!ar.ok) return send(409, ar.error);
+        }
         const r = applyStatus({ proj: it.proj, hasFlag: k => k in flags, flag: k => flags[k] }, id, { isEditOnly: false, nextArg: to });
         return r.ok ? send(200, JSON.stringify({ id, from: r.cur, status: r.next }), 'application/json') : send(409, r.error);
+      }
+      case 'POST /api/backlog-edit': { // Card edit: the same code paths as `backlog assign|comment|status --intent|--waits-on`, no bank file writing here
+        const it = backlogItemOf(q('p') ?? ''), field = q('field'), value = (q('value') ?? '').trim();
+        if (!it || it.done || !isProjectName(it.proj)) return send(404, 'unknown item');
+        const id = basename(q('p'), '.md');
+        if (!okId(id) || !isOpen(it.proj, id)) return send(404, 'unknown item');
+        if (!['assignee', 'intent', 'waits-on', 'comment', 'reason'].includes(field)) return send(400, 'field must be one of assignee|intent|waits-on|comment|reason');
+        if (!value) return send(400, 'value must be non-empty');
+        const { applyStatus, applyAssign, applyComment } = await import('./backlog.mjs');
+        const flagsOf = kv => ({ proj: it.proj, hasFlag: k => k in kv, flag: k => kv[k] ?? '' });
+        const r = field === 'assignee' ? applyAssign(it.proj, id, value, { author: 'bank ui' })
+          : field === 'comment' ? applyComment(it.proj, id, value, { fallback: 'bank ui' })
+          : field === 'intent' ? applyStatus(flagsOf({ '--intent': value }), id, { isEditOnly: true, nextArg: '' })
+          : field === 'waits-on' ? applyStatus(flagsOf({ '--waits-on': value }), id, { isEditOnly: true, nextArg: '' })
+          : applyStatus(flagsOf({ '--comment': value, '--by': 'bank ui' }), id, { isEditOnly: true, nextArg: '' }); // blocked reason = the CLI blocked comment
+        return r.ok ? send(200, JSON.stringify({ id, field }), 'application/json') : send(409, r.error);
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
       case 'POST /api/purge': return send(...purgeKind(q('kind')));

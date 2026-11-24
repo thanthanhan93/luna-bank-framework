@@ -213,6 +213,20 @@ export function applyStatus(X, a, { isEditOnly, nextArg }) {
   });
 }
 
+// Core of `backlog assign`, also called by `bank ui` (POST /api/backlog-edit, POST /api/backlog-status): sets fm assignee and logs one comment. Returns the mutateItem result ({ ok, msg } | { ok: false, code, error }).
+export function applyAssign(proj, a, agent, { reason = '', author = 'dispatcher' } = {}) {
+  const why = String(reason || '').replace(/[\r\n]+/g, ' ').trim();
+  return mutateItem(proj, a, content => {
+    const { fm } = parse(content);
+    const prev = typeof fm?.assignee === 'string' ? fm.assignee.trim() : '';
+    if (prev === agent && !why) return { ok: true, content, noop: true };
+    const msg = prev && prev !== agent ? `assignee ${prev} -> ${agent}${why ? `: ${why}` : ''}` : `assignee ${agent}${why ? `: ${why}` : ''}`;
+    let nextContent = setFm(content, { assignee: agent });
+    nextContent = appendComment(nextContent, formatComment(author, msg));
+    return { ok: true, content: nextContent, msg };
+  });
+}
+
 function assignVerb(X, a) {
   const { proj, hasFlag, flag, positional } = X;
   const agent = positional[1];
@@ -220,21 +234,25 @@ function assignVerb(X, a) {
   if (hasFlag('--reason') && badFlagVal(flag('--reason'))) { console.error('bank: backlog assign: --reason needs non-empty text'); return 2; }
   if (hasFlag('--comment') && badFlagVal(flag('--comment'))) { console.error('bank: backlog assign: --comment needs non-empty text'); return 2; }
   if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog assign: --by needs a non-empty author'); return 2; }
-  const reason = (hasFlag('--reason') ? flag('--reason') : hasFlag('--comment') ? flag('--comment') : '').replace(/[\r\n]+/g, ' ').trim();
+  const reason = hasFlag('--reason') ? flag('--reason') : hasFlag('--comment') ? flag('--comment') : '';
   const author = hasFlag('--by') ? flag('--by').trim() : 'dispatcher';
-  const res = mutateItem(proj, a, content => {
-    const { fm } = parse(content);
-    const prev = typeof fm?.assignee === 'string' ? fm.assignee.trim() : '';
-    if (prev === agent && !reason) return { ok: true, content, noop: true };
-    const msg = prev && prev !== agent ? `assignee ${prev} -> ${agent}${reason ? `: ${reason}` : ''}` : `assignee ${agent}${reason ? `: ${reason}` : ''}`;
-    let nextContent = setFm(content, { assignee: agent });
-    nextContent = appendComment(nextContent, formatComment(author, msg));
-    return { ok: true, content: nextContent, msg };
-  });
+  const res = applyAssign(proj, a, agent, { reason, author });
   if (!res.ok) { console.error(res.error); return res.code || 2; }
   if (res.noop) { console.log(`${a}: already assigned to ${agent}`); return 0; }
   console.log(`${a}: ${res.msg}`);
   return 0;
+}
+
+// Core of `backlog comment`, also called by `bank ui` (POST /api/backlog-edit): appends one comment line. `by` wins; else the item's assignee, else `fallback`. Returns the mutateItem result ({ ok, entry } | { ok: false, code, error }).
+export function applyComment(proj, a, text, { by = '', fallback = 'dispatcher' } = {}) {
+  const clean = String(text || '').replace(/[\r\n]+/g, ' ').trim();
+  if (!clean) return { ok: false, code: 2, error: 'bank: backlog comment: missing "<text>"' };
+  return mutateItem(proj, a, content => {
+    const { fm } = parse(content);
+    const author = by || (typeof fm?.assignee === 'string' && fm.assignee.trim()) || fallback;
+    const entry = formatComment(author, clean);
+    return { ok: true, content: appendComment(content, entry), entry };
+  });
 }
 
 function commentVerb(X, a) {
@@ -242,13 +260,7 @@ function commentVerb(X, a) {
   const text = positional.slice(1).join(' ').replace(/[\r\n]+/g, ' ').trim();
   if (!text) { console.error('bank: backlog comment: missing "<text>"'); return 2; }
   if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog comment: --by needs a non-empty author'); return 2; }
-  const explicitBy = hasFlag('--by') ? flag('--by').trim() : '';
-  const res = mutateItem(proj, a, content => {
-    const { fm } = parse(content);
-    const author = explicitBy || (typeof fm?.assignee === 'string' && fm.assignee.trim()) || 'dispatcher';
-    const entry = formatComment(author, text);
-    return { ok: true, content: appendComment(content, entry), entry };
-  });
+  const res = applyComment(proj, a, text, { by: hasFlag('--by') ? flag('--by').trim() : '' });
   if (!res.ok) { console.error(res.error); return res.code || 2; }
   console.log(res.entry);
   return 0;

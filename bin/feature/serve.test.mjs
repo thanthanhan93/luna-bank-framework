@@ -827,11 +827,12 @@ function createDom(html, base) {
       },
       setAttribute(n, v) { attrs(this, n, v); if (n === 'id') { this.id = String(v); byId.set(this.id, this); } },
       getAttribute(n) { return attrs(this, n) ?? null; },
-      append(...xs) { for (const x of xs) if (x != null && x !== false) this.children.push(typeof x === 'string' ? { nodeType: 3, textContent: x, children: [] } : x); },
+      append(...xs) { for (const x of xs) if (x != null && x !== false) { if (typeof x === 'object') x._parent = this; this.children.push(typeof x === 'string' ? { nodeType: 3, textContent: x, children: [] } : x); } },
       replaceChildren(...xs) { this.children = []; this.append(...xs); },
       addEventListener(t, fn) { (this._ls.get(t) || this._ls.set(t, []).get(t)).push(fn); },
       dispatchEvent(ev) { for (const fn of this._ls.get(ev.type) || []) fn(ev); },
       click() { this.onclick?.({ stopPropagation() {} }); },
+      remove() { const p = this._parent; if (p) { const i = p.children.indexOf(this); if (i >= 0) p.children.splice(i, 1); } },
       focus() {}, scrollIntoView() {},
       get firstChild() { return this.children[0] || null; },
       set innerHTML(v) { this._html = String(v); this.children = []; },
@@ -936,6 +937,7 @@ function createDom(html, base) {
   const storage = new Map(), location = { _h: '', get hash() { return this._h; }, set hash(v) { this._h = v.startsWith('#') || !v ? v : '#' + v; track(Promise.resolve().then(() => win.onhashchange?.())); } };
   const doc = {
     documentElement: { dataset: {} },
+    body: mk('body'),
     getElementById: id => byId.get(id) || null, createElement: tag => mk(tag), activeElement: null, visibilityState: 'visible',
     addEventListener(t, fn) { (docLs.get(t) || docLs.set(t, []).get(t)).push(fn); },
     dispatchEvent(ev) { for (const fn of docLs.get(ev.type) || []) fn(ev); },
@@ -954,7 +956,7 @@ function createDom(html, base) {
       })));
     },
     Event: class { constructor(type) { this.type = type; } },
-    confirm: () => true, alert: () => {},
+    confirm: () => true, alert: () => {}, prompt: () => null,
     encodeURIComponent, decodeURIComponent, encodeURI, URL, Map, Set, Array, Object, String, Number, Boolean, Date: FakeDate, JSON, Math, RegExp, Promise, Error,
   };
   const settled = async () => {
@@ -1917,11 +1919,12 @@ test('serve: missing bank exits non-zero without starting a server', () => {
   assert.match(r.stderr, /ENOENT/);
 });
 
-test('serve: POST /api/backlog-status moves a card through the backlog status code; done, unknown, foreign Host and headerless are refused', async () => {
+test('serve: POST /api/backlog-status moves a card through the backlog status code; lane-required input is refused, never defaulted; done, unknown, foreign Host and headerless are refused', async () => {
   const bank = tmp(), f = 'work/p/backlog/mv-item.md', file = join(bank, f);
-  put(bank, f, '---\ncreated: 2026-11-20\nkind: feat\nstatus: ready\nassignee: a\n---\n# Mv item\nIntent: finish it\nTodo:\n');
+  put(bank, f, '---\ncreated: 2026-11-20\nkind: feat\nstatus: ready\n---\n# Mv item\nIntent: finish it\nTodo:\n');
   const { srv, base } = await openSrv(bank);
   const post = (p, st, h = { 'x-bank': '1' }) => fetch(`${base}/api/backlog-status?p=${encodeURIComponent(p)}&status=${st}`, { method: 'POST', headers: h });
+  const postQ = qs => fetch(`${base}/api/backlog-status?${qs}`, { method: 'POST', headers: { 'x-bank': '1' } });
   try {
     const before = readFileSync(file, 'utf8');
     assert.ok((await post(f, 'bogus')).status >= 400, 'bogus refused');
@@ -1941,9 +1944,130 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
     assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { id: 'mv-item', from: 'ready', status: 'review' });
     assert.match(readFileSync(file, 'utf8'), /^status: review$/m);
     assert.equal((await stateOf(base)).files.find(x => x.p === f).status, 'review'); // reload shows the new column
+    // blocked without a reason: refused with the CLI message, no placeholder comment written
     const bl = await post(f, 'blocked');
-    assert.equal(bl.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: blocked$/m);
-    const td = await post(f, 'todo'); // a todo drop without waits-on gets a default one
-    assert.equal(td.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: /m);
+    assert.equal(bl.status, 409); assert.match(await bl.text(), /blocked requires --comment/);
+    assert.match(readFileSync(file, 'utf8'), /^status: review$/m, 'refused blocked move leaves the file unchanged');
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /moved to blocked in bank ui/, 'placeholder comment is gone');
+    // blocked with a reason: the reason travels with the drop and lands as a comment
+    const bl2 = await postQ(`p=${encodeURIComponent(f)}&status=blocked&comment=${encodeURIComponent('owner must rebase')}`);
+    assert.equal(bl2.status, 200);
+    assert.match(readFileSync(file, 'utf8'), /^status: blocked$/m);
+    assert.match(readFileSync(file, 'utf8'), /bank ui: owner must rebase/);
+    assert.match((await stateOf(base)).files.find(x => x.p === f).blockedReason, /owner must rebase/); // card shows the reason
+    // todo without waits-on: refused, no default waits-on; with waits-on it moves and records it
+    const td = await post(f, 'todo');
+    assert.equal(td.status, 409); assert.match(await td.text(), /todo requires --waits-on/);
+    assert.match(readFileSync(file, 'utf8'), /^status: blocked$/m, 'refused todo move leaves the file unchanged');
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /owner moved it to todo in bank ui/, 'default waits-on is gone');
+    const td2 = await postQ(`p=${encodeURIComponent(f)}&status=todo&waits-on=${encodeURIComponent('other-item')}`);
+    assert.equal(td2.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: other-item$/m);
+    // running needs an assignee: without one in frontmatter or on the drop, refused; with one, assign + status run together
+    const run = await post(f, 'running');
+    assert.equal(run.status, 409); assert.match(await run.text(), /running requires an assignee/);
+    const run2 = await postQ(`p=${encodeURIComponent(f)}&status=running&assignee=${encodeURIComponent('worker-x')}`);
+    assert.equal(run2.status, 200);
+    assert.match(readFileSync(file, 'utf8'), /^status: running$/m); assert.match(readFileSync(file, 'utf8'), /^assignee: worker-x$/m);
+    assert.match(readFileSync(file, 'utf8'), /assignee worker-x$/m); // the assign comment
+    const back = await post(f, 'review'); assert.equal(back.status, 200);
+    const run3 = await post(f, 'running'); // assignee already in frontmatter: no assignee param needed
+    assert.equal(run3.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: running$/m);
   } finally { srv.kill(); }
+});
+
+test('serve: POST /api/backlog-edit writes assignee, intent, waits-on, comment and blocked reason through the backlog code paths', async () => {
+  const bank = tmp(), f = 'work/p/backlog/edit-item.md', file = join(bank, f);
+  put(bank, f, '---\ncreated: 2026-11-20\nkind: feat\nstatus: todo\nwaits-on: other\n---\n# Edit item\nIntent: first line\nTodo:\n');
+  const { srv, base } = await openSrv(bank);
+  const edit = (field, value) => fetch(`${base}/api/backlog-edit?p=${encodeURIComponent(f)}&field=${field}&value=${encodeURIComponent(value)}`, { method: 'POST', headers: { 'x-bank': '1' } });
+  try {
+    assert.equal((await edit('assignee', 'worker-x')).status, 200);
+    assert.match(readFileSync(file, 'utf8'), /^assignee: worker-x$/m);
+    assert.match(readFileSync(file, 'utf8'), /bank ui: assignee worker-x$/m); // assign comment logged
+    assert.equal((await edit('intent', 'new finish line')).status, 200);
+    assert.match(readFileSync(file, 'utf8'), /^Intent: new finish line$/m);
+    assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); // an intent edit keeps the lane
+    assert.match(readFileSync(file, 'utf8'), /^waits-on: other$/m); // waits-on untouched by an intent edit
+    assert.equal((await edit('waits-on', 'cond-2')).status, 200);
+    assert.match(readFileSync(file, 'utf8'), /^waits-on: cond-2$/m);
+    assert.equal((await edit('comment', 'a note from the ui')).status, 200);
+    assert.match(readFileSync(file, 'utf8'), /a note from the ui/);
+    assert.equal((await edit('reason', 'needs rebase')).status, 200);
+    assert.match(readFileSync(file, 'utf8'), /bank ui: needs rebase/);
+    assert.equal((await edit('bogus', 'x')).status, 400);
+    assert.equal((await edit('comment', '')).status, 400);
+    assert.equal((await fetch(`${base}/api/backlog-edit?p=${encodeURIComponent('work/p/backlog/nope.md')}&field=comment&value=x`, { method: 'POST', headers: { 'x-bank': '1' } })).status, 404);
+    assert.equal((await fetch(`${base}/api/backlog-edit?p=${encodeURIComponent(f)}&field=comment&value=x`, { method: 'POST' })).status, 403); // no x-bank header
+    // waits-on edit on a non-todo lane moves the item to todo, the same as `backlog status <id> --waits-on`
+    put(bank, f, readFileSync(file, 'utf8').replace(/^status: todo$/m, 'status: ready'));
+    assert.equal((await edit('waits-on', 'cond-3')).status, 200);
+    assert.match(readFileSync(file, 'utf8'), /^status: todo$/m);
+    assert.match(readFileSync(file, 'utf8'), /^waits-on: cond-3$/m);
+  } finally { srv.kill(); }
+});
+
+test('serve.html: kanban card edit dialog prefills, posts only changed fields through /api/backlog-edit; a drag into a lane that needs input prompts for it and sends it, a cancel keeps the card', async () => {
+  const bank = tmp();
+  put(bank, 'work/p/backlog/blk-1.md', '---\ncreated: 2026-11-20\nstatus: blocked\n---\n# Blk 1\nIntent: ship it\nTodo:\n');
+  put(bank, 'work/p/backlog/ready-1.md', '---\ncreated: 2026-11-20\nstatus: ready\n---\n# Ready 1\nIntent: be ready\nTodo:\n');
+  const { srv, base } = await openSrv(bank);
+  let dom;
+  try {
+    const html = await (await fetch(base + '/')).text();
+    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
+    dom = createDom(html, base);
+    runInNewContext(script, dom.ctx);
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+
+    const r = dom.byId.get('r');
+    const colOf = s => r.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s);
+    const fileOf = id => join(bank, 'work/p/backlog', id + '.md');
+
+    // Edit dialog: prefills with the card's fields, posts only the changed non-empty ones
+    const card = colOf('blocked').querySelector('.kcard');
+    const editBtn = card.querySelectorAll('button').find(b => b.title === 'Edit card');
+    assert.ok(editBtn, 'edit button on the card');
+    editBtn.click();
+    const modal = dom.ctx.document.body.querySelector('.modal-ov');
+    assert.ok(modal, 'edit dialog opens');
+    const inputs = modal.querySelectorAll('input');
+    assert.equal(inputs.length, 5, 'assignee, intent, waits-on, comment, reason');
+    assert.equal(inputs[1].value, 'ship it', 'intent prefilled');
+    assert.equal(inputs[0].value, '', 'assignee empty');
+    inputs[1].value = 'ship it faster';
+    inputs[4].value = 'needs review';
+    const posts = () => dom.requests.filter(p => String(p).startsWith('/api/backlog-edit'));
+    const before = posts().length;
+    [...modal.querySelectorAll('button')].find(b => b.textContent === 'Save').click();
+    await dom.settled();
+    assert.equal(posts().length - before, 2, 'only changed fields posted');
+    assert.ok(posts().some(p => String(p).includes('field=intent')), 'intent posted');
+    assert.ok(posts().some(p => String(p).includes('field=reason')), 'reason posted');
+    assert.match(readFileSync(fileOf('blk-1'), 'utf8'), /^Intent: ship it faster$/m);
+    assert.match(readFileSync(fileOf('blk-1'), 'utf8'), /bank ui: needs review/);
+    assert.equal(dom.ctx.document.body.querySelector('.modal-ov'), null, 'dialog closes after save');
+
+    // Drag to running prompts for the missing assignee and sends it with the drop
+    dom.ctx.prompt = () => 'worker-y';
+    const drop = { dataTransfer: { getData: () => 'work/p/backlog/ready-1.md' }, preventDefault() {} };
+    colOf('running').ondrop(drop);
+    await dom.settled();
+    const stReq = dom.requests.filter(p => String(p).startsWith('/api/backlog-status')).map(String);
+    assert.ok(stReq.some(p => p.includes('status=running') && p.includes('assignee=worker-y')), 'assignee travels with the drop');
+    assert.match(readFileSync(fileOf('ready-1'), 'utf8'), /^status: running$/m);
+    assert.match(readFileSync(fileOf('ready-1'), 'utf8'), /^assignee: worker-y$/m);
+
+    // Cancel in the prompt: no POST, card stays
+    const reqsBefore = dom.requests.length;
+    dom.ctx.prompt = () => null;
+    colOf('todo').ondrop({ dataTransfer: { getData: () => 'work/p/backlog/blk-1.md' }, preventDefault() {} });
+    await dom.settled();
+    assert.equal(dom.requests.length, reqsBefore, 'cancelled prompt posts nothing');
+    assert.match(readFileSync(fileOf('blk-1'), 'utf8'), /^status: blocked$/m);
+  } finally {
+    await dom?.settled().catch(() => {});
+    srv.kill();
+  }
 });
