@@ -1932,6 +1932,8 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
     assert.equal((await post('work/p/backlog/nope.md', 'ready')).status, 404);
     assert.equal((await post('work/p/backlog/done/x-2026-01-01.md', 'ready')).status, 404);
     assert.equal((await post('knowledge/p/x.md', 'ready')).status, 404);
+    assert.equal((await post('work/../backlog/evil.md', 'ready')).status, 404); // proj '..' escapes the project backlog
+    assert.equal((await post('work/./p/backlog/mv-item.md', 'ready')).status, 404);
     assert.equal((await post(f, 'review', {})).status, 403); // no x-bank header
     assert.equal(await raw(+base.split(':').pop(), `/api/backlog-status?p=${f}&status=review`, 'evil.test'), 403);
     assert.equal(readFileSync(file, 'utf8'), before);

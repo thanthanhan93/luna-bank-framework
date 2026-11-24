@@ -13,6 +13,7 @@ import { items, doneItems, backlogItemOf, itemRel, parentOf, KINDS as ITEM_KINDS
 import { parse } from '../infra/frontmatter.mjs';
 import { KINDS, bankFile } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, setOff } from '../entity/context-switch.mjs';
+import { isProjectName } from '../entity/project.mjs';
 import { readGuards } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
@@ -267,7 +268,7 @@ const server = createServer(async (req, res) => {
       }
       case 'POST /api/backlog-status': { // Kanban drag: the same code path as `bank backlog status`; done stays with `backlog done`
         const it = backlogItemOf(q('p') ?? ''), to = q('status');
-        if (!it || it.done) return send(404, 'unknown item');
+        if (!it || it.done || !isProjectName(it.proj)) return send(404, 'unknown item'); // isProjectName: proj '.' or '..' would resolve outside the project backlog
         if (!ITEM_STATUSES.includes(to) || to === 'done') return send(400, `status must be one of ${ITEM_STATUSES.filter(s => s !== 'done').join('|')} (done: use backlog done)`);
         const id = basename(q('p'), '.md'), flags = to === 'blocked' ? { '--comment': 'moved to blocked in bank ui', '--by': 'bank ui' } : { '--by': 'bank ui' };
         if (!okId(id) || !isOpen(it.proj, id)) return send(404, 'unknown item');
