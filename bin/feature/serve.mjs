@@ -158,7 +158,7 @@ function state() {
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(Boolean))) {
     for (const x of items(p)) {
       const f = files.find(f => f.p === itemRel(p, x.id));
-      if (f && f.state !== 'done') Object.assign(f, { status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
+      if (f && f.state !== 'done') Object.assign(f, { status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
     }
     for (const d of doneItems(p, Infinity)) {
       const f = files.find(f => f.p === `work/${p}/backlog/done/${d.id}-${d.date}.md`);

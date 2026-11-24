@@ -54,5 +54,5 @@ Plan: <path>                    # optional
   - `release <id> [--force]`: frees the link; used for idle links (`--force` only if the owning branch is gone).
   - `done <id> [--evidence <path>] [--force]`: closes the item (see Done).
   - `drop <id> [--force]`: deletes the item.
-  - `list`: open items by status lane with `parent:` and `blocked:` sub-lines, plus `Cleanup`: idle links, parents with all children done, and open Todo lines of items done within `DONE_DAYS` (`bin/feature/backlog.mjs`).
+  - `list`: open items by status lane with `parent:` and `blocked:` sub-lines, a `[idle <n>d]` suffix on rows stale for `idle.amber_days` (7) or more, plus `Cleanup`: idle links, parents with all children done, and open Todo lines of items done within `DONE_DAYS` (`bin/feature/backlog.mjs`).
   - `sync`: closes items with merged landing PRs and promotes unblocked `todo` items (see Done).
