@@ -9,7 +9,7 @@ import { cfg } from '../infra/config.mjs';
 
 export const SKILLS_DIR = 'skills'; // bank folder of learned skills: <bank>/skills/<scope>/<name>/SKILL.md
 export const SKILL_DESC_MAX = 250; // skill frontmatter description cap, chars
-export const SYSTEM_SKILLS_DIR = join(HOME, '.agents', 'skills'), FRAMEWORK_SKILLS_DIR = join(ROOT, 'agent-skills'), ARCHIVE_SKILLS_DIR = join(ROOT, 'archive', 'agent-skills');
+export const SYSTEM_SKILLS_DIR = join(HOME, '.agents', 'skills'), FRAMEWORK_SKILLS_DIR = join(ROOT, 'agent-skills'), FRAMEWORK_COMMANDS_DIR = join(ROOT, 'commands'), ARCHIVE_SKILLS_DIR = join(ROOT, 'archive', 'agent-skills');
 
 const CLAUDE_SKILLS_REL = ['.claude', 'skills']; // harness skills dir relative to a home or checkout root
 
@@ -105,7 +105,7 @@ export const readSkillOverrides = (env = process.env, home = HOME, cwd = process
 
 // Warning strings (never errors): description budget over the skills dir, and learned skills shadowing a system or framework skill.
 // overrides: skill name -> `off` (not listed) or `name-only` (listed without its description); other values list the description in full.
-export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = FRAMEWORK_SKILLS_DIR, scopes = dirs(skillsRoot(bank)), overrides = {} } = {}) => {
+export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR], scopes = dirs(skillsRoot(bank)), overrides = {} } = {}) => {
   const w = [];
   let total = 0;
   try {
@@ -164,13 +164,15 @@ function skillDirs(dir) {
   return out;
 }
 
-// Leaf skills of the framework dir as [name, dirPath]: skills sit in group folders, so the walk owns the layout.
-export const frameworkSkills = (dir = FRAMEWORK_SKILLS_DIR) => skillDirs(dir);
+const toArr = x => (Array.isArray(x) ? x : [x]);
+
+// Leaf skills of the framework dirs (agent-skills/ and commands/) as [name, dirPath]: skills sit in group or command folders, so the walk owns the layout.
+export const frameworkSkills = (dirs = [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR]) => toArr(dirs).flatMap(skillDirs);
 
 const OWNER_RANK = { bank: 0, framework: 1, system: 2 };
 
 // skills.txt lines `<name> | <owner> | <path> | <first description line>`; owner `bank:<scope>`, `framework` or `system`.
-// sources = {skillsHome, systemDir, frameworkDir}; bank skills are read from <bank>/skills/<scope>/<name>/SKILL.md,
+// sources = {skillsHome, systemDir, frameworkDir}; frameworkDir may be a path or array of paths; bank skills are read from <bank>/skills/<scope>/<name>/SKILL.md,
 // scope `global` and the run's project only (the scopes verify/apply accept via layerOf).
 // Order bank, framework, system (then name); deduped by realpath; the same name under two owners keeps both lines.
 export function skillLines(sources, bank, project) {
@@ -181,14 +183,15 @@ export function skillLines(sources, bank, project) {
     seen.add(real);
     rows.push({ owner, name, line: `${name} | ${owner} | ${path} | ${firstDescLine(readFileSync(join(dir, 'SKILL.md'), 'utf8'))}` });
   };
+  const fwDirs = [...toArr(sources.frameworkDir), ...(sources.commandsDir ? toArr(sources.commandsDir) : [])].filter(Boolean);
   for (const scope of dirs(skillsRoot(bank)).filter(s => s === 'global' || s === project))
     for (const name of dirs(skillsDir(scope, bank)))
       if (existsSync(skillFile(skillsDir(scope, bank), name)))
         add(`bank:${scope}`, name, join(skillsDir(scope, bank), name), skillRel(scope, name));
-  for (const [name, d] of skillDirs(sources.frameworkDir)) add('framework', name, d, join(d, 'SKILL.md'));
+  for (const fd of fwDirs) for (const [name, d] of skillDirs(fd)) add('framework', name, d, join(d, 'SKILL.md'));
   for (const [name, d] of skillDirs(sources.skillsHome)) {
     if (isOurs(d, bank) || underDir(d, skillsRoot(bank)) || underDir(d, ARCHIVE_SKILLS_DIR)) continue; // learned or archived skill: never system
-    add(underDir(d, sources.frameworkDir) ? 'framework' : 'system', name, d, join(d, 'SKILL.md'));
+    add(fwDirs.some(fd => underDir(d, fd)) ? 'framework' : 'system', name, d, join(d, 'SKILL.md'));
   }
   for (const [name, d] of skillDirs(sources.systemDir)) {
     if (underDir(d, ARCHIVE_SKILLS_DIR)) continue;

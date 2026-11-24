@@ -73,11 +73,11 @@ It does these steps:
    To use the owner's bank instead, clone it to `~/bank` first (`gh auth login` first): `git clone https://github.com/thanthanhan93/luna-knowledge-bank ~/bank`.
 2. Links `~/.config/luna-bank/framework` to the repo and `~/.config/luna-bank/bank` to the bank.
 3. Links `~/.local/bin/bank` to `bin/bank.mjs`, so `bank <command>` works afterwards (add `~/.local/bin` to PATH if setup says so).
-4. Links each leaf skill (a dir holding `SKILL.md`, at any depth under `agent-skills/`) by name into the skills dir (`$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`; relinks dangling framework links and removes links for archived skills; opencode reads them too) and the curate agents `agent-skills/user-invoked/curate/agents/*.md` into `~/.claude/agents/`.
+4. Links each leaf skill (a dir holding `SKILL.md`, at any depth under `agent-skills/` and `commands/`) by name into the skills dir (`$CLAUDE_CONFIG_DIR/skills`, else `~/.claude/skills`; relinks dangling framework links and removes links for archived skills; opencode reads them too) and the curate agents `commands/curate/agents/*.md` into `~/.claude/agents/`.
 5. Links `~/.claude/rules/bank` to `<bank>/rules/global` (plugins can't ship rules).
 6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing); when the plugin is already installed it runs `claude plugin marketplace update luna-bank` and `claude plugin update luna-bank@luna-bank` instead. The plugin ships the shared agents as `luna-bank:<name>`; the curate agents come from step 4.
 7. Validates `pstack/*.md` playbooks against `check-playbooks.mjs` (staged before linking), pins `pstack` from `pstack/version` across Claude (`pstack-claude` marketplace git ref `#v<version>` at `user` scope), OpenCode (`opencode.json` `plugins`), and Antigravity (`agy plugin install` when `~/.gemini` exists), links `~/.agents/playbooks/{bank,orca}.md` to `pstack/{bank,orca}.md`, and writes `pstack-models.md` from `pstack/models.md` for each present CLI (adding it to OpenCode's `opencode.json` `instructions`).
-8. Only when `~/.config/opencode` exists: links the plugin, shared agents (`agents/*.md`), curate agents (`~/.config/opencode/agents/`, cleaning dangling old framework agent links), and the `handoff`/`log`/`overview`/`shot` commands.
+8. Only when `~/.config/opencode` exists: links the plugin, shared agents (`agents/*.md`), curate agents (`~/.config/opencode/agents/`, cleaning dangling old framework agent links), and each `commands/<name>/SKILL.md` into `~/.config/opencode/commands/<name>.md`.
 9. Links `hooks/git/{post-checkout,post-merge}` into the checkout's shared git hooks dir, installs dependency skills, and runs `bank check`.
 
 An empty bank works; the protocol ([protocol/protocol.md](protocol/protocol.md)) is printed by `context protocol`, so the agent is told to write logs.
@@ -102,14 +102,14 @@ Do the same by hand:
 mkdir -p ~/.config/luna-bank ~/.claude/skills ~/.claude/rules
 ln -s "$PWD" ~/.config/luna-bank/framework
 ln -s ~/bank ~/.config/luna-bank/bank
-for s in agent-skills/*/*/; do ln -s "$PWD/$s" ~/.claude/skills/$(basename "$s"); done
+for s in agent-skills/*/*/ commands/*/; do ln -s "$PWD/$s" ~/.claude/skills/$(basename "$s"); done
 ln -s ~/bank/rules/global ~/.claude/rules/bank
 claude plugin marketplace add "$PWD"
 claude plugin install luna-bank@luna-bank
 ```
 
 On Windows use junctions instead of `ln -s`, e.g. `mklink /J %USERPROFILE%\.claude\rules\bank %USERPROFILE%\bank\rules\global`.
-opencode: link `adapters/opencode/bank.js` to `~/.config/opencode/plugins/memory-bank.js`, the files in `agents/` and `agent-skills/user-invoked/curate/agents/` to `~/.config/opencode/agents/`, and the `SKILL.md` of `handoff`, `log`, `overview` and `shot` (under `agent-skills/`) to `~/.config/opencode/commands/<name>.md`.
+opencode: link `adapters/opencode/bank.js` to `~/.config/opencode/plugins/memory-bank.js`, the files in `agents/` and `commands/curate/agents/` to `~/.config/opencode/agents/`, and each `commands/<name>/SKILL.md` to `~/.config/opencode/commands/<name>.md`.
 The plugin must be a symlink, not a copy: it finds `bin/bank.mjs` through it.
 
 ## 3. Verify
@@ -135,7 +135,7 @@ Page: `bin/serve.html`, edit and reload.
 ## 5. Notes
 
 - Claude auto-memory is a second memory writer. Once the bank works, turn it off: `autoMemoryEnabled: false` in settings, or `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
-- Upgrading from the old manual install: delete all `bank.mjs` hooks from `~/.claude/settings.json` (else they run twice) and re-point `~/.claude/skills/curate` to `agent-skills/user-invoked/curate`.
+- Upgrading from the old manual install: delete all `bank.mjs` hooks from `~/.claude/settings.json` (else they run twice) and re-point `~/.claude/skills/curate` to `commands/curate`.
 - CLI differences: [docs/spec/memory/adapters.md](docs/spec/memory/adapters.md).
 
 ## Development

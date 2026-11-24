@@ -82,7 +82,7 @@
           "label": "ROLES: models"
         },
         {
-          "path": "agent-skills/user-invoked/curate/agents/curate-extractor.md",
+          "path": "commands/curate/agents/curate-extractor.md",
           "line": 28,
           "end_line": 30,
           "label": "fact vs lesson"
@@ -125,7 +125,7 @@
       "type": "backend",
       "sources": [
         {
-          "path": "agent-skills/user-invoked/curate/agents/curate-drafter.md",
+          "path": "commands/curate/agents/curate-drafter.md",
           "line": 35,
           "end_line": 40,
           "label": "destination, evidence, skips"
@@ -152,7 +152,7 @@
       "type": "backend",
       "sources": [
         {
-          "path": "agent-skills/user-invoked/curate/agents/curate-writer.md",
+          "path": "commands/curate/agents/curate-writer.md",
           "line": 47,
           "label": "manifest entry and skip reasons"
         },

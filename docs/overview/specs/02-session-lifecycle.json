@@ -62,7 +62,7 @@
       "sublabel": "Trợ lý LLM",
       "sources": [
         {
-          "path": "agent-skills/user-invoked/log/SKILL.md",
+          "path": "commands/log/SKILL.md",
           "line": 1,
           "end_line": 18,
           "label": "/log skill"

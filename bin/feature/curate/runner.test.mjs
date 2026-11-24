@@ -7,12 +7,12 @@ import { join } from 'node:path';
 import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, resultText, runRole } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
-import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, skillsHome } from '../../entity/skill.mjs';
+import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, skillsHome } from '../../entity/skill.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { putIn } from '../../testkit.mjs';
 
-const agentFile = a => join(ROOT, 'agent-skills', 'user-invoked', 'curate', 'agents', `${a}.md`);
+const agentFile = a => join(ROOT, 'commands', 'curate', 'agents', `${a}.md`);
 const tmp = () => mkdtempSync(join(tmpdir(), 'runner-'));
 
 // Fake child: stdout/stderr emitters; `emit` runs after listeners attach.
@@ -70,11 +70,14 @@ test('runnerArgv: writer and extractor run at effort low, drafter carries no --e
 test('runnerArgv: only the drafter may Read framework skills; writes stay in the run dir', () => {
   const allowed = role => { const a = runnerArgv({ role, runDir: tmp(), bank: tmp(), prompt: 'p' }); return a.slice(a.indexOf('--allowedTools') + 1); };
   const fwScope = `Read(//${realOrSelf(FRAMEWORK_SKILLS_DIR)}/**)`;
+  const cmdScope = `Read(//${realOrSelf(FRAMEWORK_COMMANDS_DIR)}/**)`;
   const droppedScopes = [SYSTEM_SKILLS_DIR, skillsHome()].map(p => `Read(//${realOrSelf(p)}/**)`);
   assert.ok(allowed('drafter').includes(fwScope));
+  assert.ok(allowed('drafter').includes(cmdScope));
   for (const s of droppedScopes) assert.ok(!allowed('drafter').includes(s));
   for (const r of ['extractor', 'writer']) {
     assert.ok(!allowed(r).includes(fwScope), r);
+    assert.ok(!allowed(r).includes(cmdScope), r);
     for (const s of droppedScopes) assert.ok(!allowed(r).includes(s), r);
   }
   for (const r of Object.keys(ROLES)) assert.ok(!allowed(r).some(x => /^(Edit|Write)\(/.test(x) && /skills/.test(x)), r);

@@ -33,7 +33,7 @@ test('framework skills link into $CLAUDE_CONFIG_DIR/skills when set', () => {
 
 test('curate agents linked into claude and opencode, rerun ok', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
-  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/user-invoked/curate/agents');
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'commands/curate/agents');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   for (const f of ['curate-extractor.md', 'curate-writer.md', 'curate-drafter.md']) for (const d of ['.claude/agents', '.config/opencode/agents']) {
     const p = join(home, d, f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
@@ -80,7 +80,7 @@ test('pstack playbook conflict leaves foreign file untouched and exits 1', () =>
 
 test('overview skill linked into claude and opencode command, rerun ok', () => {
   const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
-  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agent-skills/user-invoked/overview');
+  const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'commands/overview');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   const cs = join(home, '.claude/skills/overview'), oc = join(home, '.config/opencode/commands/overview.md');
   assert.ok(existsSync(cs) && lstatSync(cs).isSymbolicLink(), cs); assert.equal(realpathSync(cs), realpathSync(src));
@@ -223,16 +223,33 @@ const oldLinks = home => {
   return l;
 };
 
-test('every leaf skill linked by name, no group folder linked, archived skills excluded, rerun creates nothing', () => {
+test('every leaf skill and command linked by name, no group folder linked, archived skills excluded, rerun creates nothing', () => {
   const { home, env } = setupEnv();
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const n of ['curate', 'handoff']) assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), n);
+  const commands = ['brainstormer', 'changelog', 'curate', 'define-concept', 'dispatcher', 'handoff', 'log', 'map', 'overview', 'shot', 'warm-up'];
+  for (const n of commands) {
+    assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), `claude ${n}`);
+    assert.ok(existsSync(join(home, '.config/opencode/commands', `${n}.md`)), `opencode ${n}`);
+  }
   for (const n of ['pr', 'coordinator', 'orchestrate', 'orca-dispatch', 'writing-plans', 'pick-model', 'implementer-brief', 'delegate-to-subagent']) {
     assert.equal(existsSync(join(home, '.claude/skills', n)), false, `archived ${n}`);
   }
   for (const g of ['audit', 'orchestration', 'user-invoked', 'utility']) assert.equal(existsSync(join(home, '.claude/skills', g)), false, g);
-  for (const n of ['handoff', 'log', 'overview', 'shot']) assert.ok(existsSync(join(home, '.config/opencode/commands', `${n}.md`)), `opencode ${n}`);
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created /m);
+});
+
+test('bank setup links dispatcher and brainstormer for both Claude Code and opencode', () => {
+  const { home, env } = setupEnv();
+  const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  for (const n of ['dispatcher', 'brainstormer']) {
+    const src = join(ROOT_DIR, 'commands', n);
+    const cs = join(home, '.claude/skills', n);
+    const oc = join(home, '.config/opencode/commands', `${n}.md`);
+    assert.ok(lstatSync(cs).isSymbolicLink(), cs);
+    assert.equal(realpathSync(cs), realpathSync(src));
+    assert.ok(lstatSync(oc).isSymbolicLink(), oc);
+    assert.equal(realpathSync(oc), realpathSync(join(src, 'SKILL.md')));
+  }
 });
 
 test('stale links of the old flat layout are relinked, exit 0', () => {

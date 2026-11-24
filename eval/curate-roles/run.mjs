@@ -86,7 +86,7 @@ export function parseArgs(argv) {
   const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
   const framework = flag('framework', REPO);
   return { models: flag('models', DEFAULT_MODELS.join(',')).split(','), repeat: +flag('repeat', 2), jobs: +flag('jobs', 4), cap: +flag('cap', 15), dry: argv.includes('--dry'),
-    only: flag('only', '') ? flag('only').split(',') : null, framework, agentsDir: flag('agents-dir', join(framework, 'agent-skills/user-invoked/curate/agents')) };
+    only: flag('only', '') ? flag('only').split(',') : null, framework, agentsDir: flag('agents-dir', join(framework, 'commands/curate/agents')) };
 }
 
 // Child env of one call: the driver's 9router env (runnerEnv) plus the eval's isolation. Unset 9router vars leave no ANTHROPIC_* key.
