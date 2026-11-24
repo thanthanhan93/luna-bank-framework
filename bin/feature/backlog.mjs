@@ -146,6 +146,13 @@ function statusVerb(X, a) {
     if (!nextArg || !STATUSES.includes(nextArg)) { console.error(`bank: backlog status: <status> must be one of ${STATUSES.join('|')}`); return 2; }
     if (nextArg === 'done') { console.error(`bank: backlog status: use backlog done ${a} to mark an item done`); return 2; }
   }
+  if (hasFlag('--intent') && badFlagVal(flag('--intent'))) { console.error('bank: backlog status: --intent needs a non-empty finish line'); return 2; }
+  if (hasFlag('--waits-on') && (badFlagVal(flag('--waits-on')) || isListWaitsOn(flag('--waits-on')))) { console.error('bank: backlog status: --waits-on needs a single item id or condition'); return 2; }
+  if (!isEditOnly && hasFlag('--waits-on') && nextArg !== 'todo') { console.error('bank: backlog status: --waits-on is only valid for todo'); return 2; }
+  if (hasFlag('--dispatch') && badToken(flag('--dispatch'))) { console.error('bank: backlog status: --dispatch needs a non-empty dispatch id'); return 2; }
+  if (hasFlag('--dispatch') && (isEditOnly || nextArg !== 'running')) { console.error('bank: backlog status: --dispatch is only valid for running'); return 2; }
+  if (hasFlag('--comment') && badFlagVal(flag('--comment'))) { console.error('bank: backlog status: --comment needs non-empty text'); return 2; }
+  if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog status: --by needs a non-empty author'); return 2; }
 
   const res = applyStatus(X, a, { isEditOnly, nextArg });
   if (!res.ok) { console.error(res.error); return res.code || 2; }
@@ -153,30 +160,14 @@ function statusVerb(X, a) {
   return 0;
 }
 
-// Flag-value formats for the flags applyStatus consumes: validated in the core, so the CLI verbs and `bank ui` (POST /api/backlog-status, POST /api/backlog-edit) reject the same values with the same messages. Returns the error result or ''.
-function statusFlagError(hasFlag, flag) {
-  if (hasFlag('--intent') && badFlagVal(flag('--intent'))) return { ok: false, code: 2, error: 'bank: backlog status: --intent needs a non-empty finish line' };
-  if (hasFlag('--waits-on') && (badFlagVal(flag('--waits-on')) || isListWaitsOn(flag('--waits-on')))) return { ok: false, code: 2, error: 'bank: backlog status: --waits-on needs a single item id or condition' };
-  if (hasFlag('--assignee') && badToken(flag('--assignee'))) return { ok: false, code: 2, error: 'bank: backlog status: --assignee needs a non-empty agent id' };
-  if (hasFlag('--comment') && badFlagVal(flag('--comment'))) return { ok: false, code: 2, error: 'bank: backlog status: --comment needs non-empty text' };
-  if (hasFlag('--dispatch') && badToken(flag('--dispatch'))) return { ok: false, code: 2, error: 'bank: backlog status: --dispatch needs a non-empty dispatch id' };
-  if (hasFlag('--by') && badToken(flag('--by'))) return { ok: false, code: 2, error: 'bank: backlog status: --by needs a non-empty author' };
-  return '';
-}
-
-// Core of `backlog status`, also called by `bank ui` (POST /api/backlog-status, POST /api/backlog-edit): X = { proj, hasFlag, flag }. Accepts --assignee to assign in the same mutation as the move (atomic: a refused move writes nothing). Returns the mutateItem result ({ ok, cur, next } or { ok: false, code, error }).
+// Core of `backlog status`, also called by `bank ui` (POST /api/backlog-status): X = { proj, hasFlag, flag }. Returns the mutateItem result ({ ok, cur, next } or { ok: false, code, error }).
 export function applyStatus(X, a, { isEditOnly, nextArg }) {
   const { proj, hasFlag, flag } = X;
-  const flagErr = statusFlagError(hasFlag, flag);
-  if (flagErr) return flagErr;
-  if (!isEditOnly && hasFlag('--waits-on') && nextArg !== 'todo') return { ok: false, code: 2, error: 'bank: backlog status: --waits-on is only valid for todo' };
-  if (hasFlag('--dispatch') && (isEditOnly || nextArg !== 'running')) return { ok: false, code: 2, error: 'bank: backlog status: --dispatch is only valid for running' };
   const newIntent = hasFlag('--intent') ? oneLine(flag('--intent')) : '';
   const commentText = hasFlag('--comment') ? flag('--comment').trim() : '';
   if (!isEditOnly && nextArg === 'blocked' && !commentText) return { ok: false, code: 2, error: `bank: backlog status: ${a}: blocked requires --comment "<what owner must do>"` };
   const author = hasFlag('--by') ? flag('--by').trim() : 'dispatcher';
   const dispatchId = hasFlag('--dispatch') ? flag('--dispatch').trim() : '';
-  const newAssignee = hasFlag('--assignee') ? flag('--assignee').trim() : '';
 
   return mutateItem(proj, a, content => {
     const { fm, body } = parse(content);
@@ -192,7 +183,7 @@ export function applyStatus(X, a, { isEditOnly, nextArg }) {
     if (isEditOnly && hasFlag('--waits-on') && !intent) return { ok: false, code: 2, error: `bank: backlog status: ${a}: --waits-on requires an Intent` };
 
     const assignee = typeof fm?.assignee === 'string' ? fm.assignee.trim() : '';
-    if (!isEditOnly && nextArg === 'running' && !assignee && !newAssignee) return { ok: false, code: 2, error: `bank: backlog status: ${a}: running requires an assignee` };
+    if (!isEditOnly && nextArg === 'running' && !assignee) return { ok: false, code: 2, error: `bank: backlog status: ${a}: running requires an assignee` };
 
     const existingWait = typeof fm?.['waits-on'] === 'string' ? fm['waits-on'].trim() : '';
     const newWait = hasFlag('--waits-on') ? oneLine(flag('--waits-on')) : '';
@@ -217,55 +208,33 @@ export function applyStatus(X, a, { isEditOnly, nextArg }) {
     const kv = { status: next, 'waits-on': next === 'todo' ? waitsOn : null };
     if (next === 'running' && dispatchId) kv.dispatch = dispatchId;
     nextContent = setFm(nextContent, kv);
-    if (newAssignee && newAssignee !== assignee) {
-      nextContent = setFm(nextContent, { assignee: newAssignee });
-      nextContent = appendComment(nextContent, formatComment(author, `assignee ${assignee ? `${assignee} -> ` : ''}${newAssignee}`));
-    }
     if (commentText) nextContent = appendComment(nextContent, formatComment(author, commentText));
     return { ok: true, content: nextContent, cur, next };
-  });
-}
-
-// Core of `backlog assign`, also called by `bank ui` (POST /api/backlog-edit): sets fm assignee and logs one comment. The agent id format is validated here, so the CLI verb and the API reject the same values. Returns the mutateItem result ({ ok, msg } | { ok: false, code, error }).
-export function applyAssign(proj, a, agent, { reason = '', author = 'dispatcher' } = {}) {
-  if (badToken(agent)) return { ok: false, code: 2, error: 'bank: backlog assign: missing or invalid <agent>' };
-  const why = String(reason || '').replace(/[\r\n]+/g, ' ').trim();
-  return mutateItem(proj, a, content => {
-    const { fm } = parse(content);
-    const prev = typeof fm?.assignee === 'string' ? fm.assignee.trim() : '';
-    if (prev === agent && !why) return { ok: true, content, noop: true };
-    const msg = prev && prev !== agent ? `assignee ${prev} -> ${agent}${why ? `: ${why}` : ''}` : `assignee ${agent}${why ? `: ${why}` : ''}`;
-    let nextContent = setFm(content, { assignee: agent });
-    nextContent = appendComment(nextContent, formatComment(author, msg));
-    return { ok: true, content: nextContent, msg };
   });
 }
 
 function assignVerb(X, a) {
   const { proj, hasFlag, flag, positional } = X;
   const agent = positional[1];
+  if (badToken(agent)) { console.error('bank: backlog assign: missing or invalid <agent>'); return 2; }
   if (hasFlag('--reason') && badFlagVal(flag('--reason'))) { console.error('bank: backlog assign: --reason needs non-empty text'); return 2; }
   if (hasFlag('--comment') && badFlagVal(flag('--comment'))) { console.error('bank: backlog assign: --comment needs non-empty text'); return 2; }
   if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog assign: --by needs a non-empty author'); return 2; }
-  const reason = hasFlag('--reason') ? flag('--reason') : hasFlag('--comment') ? flag('--comment') : '';
+  const reason = (hasFlag('--reason') ? flag('--reason') : hasFlag('--comment') ? flag('--comment') : '').replace(/[\r\n]+/g, ' ').trim();
   const author = hasFlag('--by') ? flag('--by').trim() : 'dispatcher';
-  const res = applyAssign(proj, a, agent, { reason, author });
+  const res = mutateItem(proj, a, content => {
+    const { fm } = parse(content);
+    const prev = typeof fm?.assignee === 'string' ? fm.assignee.trim() : '';
+    if (prev === agent && !reason) return { ok: true, content, noop: true };
+    const msg = prev && prev !== agent ? `assignee ${prev} -> ${agent}${reason ? `: ${reason}` : ''}` : `assignee ${agent}${reason ? `: ${reason}` : ''}`;
+    let nextContent = setFm(content, { assignee: agent });
+    nextContent = appendComment(nextContent, formatComment(author, msg));
+    return { ok: true, content: nextContent, msg };
+  });
   if (!res.ok) { console.error(res.error); return res.code || 2; }
   if (res.noop) { console.log(`${a}: already assigned to ${agent}`); return 0; }
   console.log(`${a}: ${res.msg}`);
   return 0;
-}
-
-// Core of `backlog comment`, also called by `bank ui` (POST /api/backlog-edit): appends one comment line. `by` wins; else the item's assignee, else `fallback`. Returns the mutateItem result ({ ok, entry } | { ok: false, code, error }).
-export function applyComment(proj, a, text, { by = '', fallback = 'dispatcher' } = {}) {
-  const clean = String(text || '').replace(/[\r\n]+/g, ' ').trim();
-  if (!clean) return { ok: false, code: 2, error: 'bank: backlog comment: missing "<text>"' };
-  return mutateItem(proj, a, content => {
-    const { fm } = parse(content);
-    const author = by || (typeof fm?.assignee === 'string' && fm.assignee.trim()) || fallback;
-    const entry = formatComment(author, clean);
-    return { ok: true, content: appendComment(content, entry), entry };
-  });
 }
 
 function commentVerb(X, a) {
@@ -273,7 +242,13 @@ function commentVerb(X, a) {
   const text = positional.slice(1).join(' ').replace(/[\r\n]+/g, ' ').trim();
   if (!text) { console.error('bank: backlog comment: missing "<text>"'); return 2; }
   if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog comment: --by needs a non-empty author'); return 2; }
-  const res = applyComment(proj, a, text, { by: hasFlag('--by') ? flag('--by').trim() : '' });
+  const explicitBy = hasFlag('--by') ? flag('--by').trim() : '';
+  const res = mutateItem(proj, a, content => {
+    const { fm } = parse(content);
+    const author = explicitBy || (typeof fm?.assignee === 'string' && fm.assignee.trim()) || 'dispatcher';
+    const entry = formatComment(author, text);
+    return { ok: true, content: appendComment(content, entry), entry };
+  });
   if (!res.ok) { console.error(res.error); return res.code || 2; }
   console.log(res.entry);
   return 0;
