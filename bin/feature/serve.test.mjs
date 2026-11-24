@@ -2041,6 +2041,7 @@ test('serve.html: kanban card edit dialog prefills, posts only changed fields th
   const bank = tmp();
   put(bank, 'work/p/backlog/blk-1.md', '---\ncreated: 2026-11-20\nstatus: blocked\nwaits-on: dep\n---\n# Blk 1\nIntent: ship it\nTodo:\n');
   put(bank, 'work/p/backlog/ready-1.md', '---\ncreated: 2026-11-20\nstatus: ready\n---\n# Ready 1\nIntent: be ready\nTodo:\n');
+  put(bank, `work/p/backlog/done/fin-1-${new Date().toISOString().slice(0, 10)}.md`, '---\ncreated: 2026-11-20\n---\n# Fin 1\n');
   const { srv, base } = await openSrv(bank);
   let dom;
   try {
@@ -2079,6 +2080,18 @@ test('serve.html: kanban card edit dialog prefills, posts only changed fields th
     assert.ok(!posts().some(p => String(p).includes('field=waits-on')), 'unchanged waits-on not reposted (would fail on a blocked card)');
     assert.match(readFileSync(fileOf('blk-1'), 'utf8'), /bank-ui: needs review/);
     assert.equal(dom.ctx.document.body.querySelector('.modal-ov'), null, 'dialog closes after save');
+
+    // Done cards carry no edit button; a non-blocked card dialog has no blocked-reason field
+    const doneCard = colOf('done').querySelector('.kcard');
+    assert.ok(doneCard, 'done card rendered');
+    assert.equal(doneCard.querySelectorAll('button').find(b => b.title === 'Edit card'), undefined, 'no edit button on a done card');
+    const readyCard = colOf('ready').querySelector('.kcard');
+    readyCard.querySelectorAll('button').find(b => b.title === 'Edit card').click();
+    const readyModal = dom.ctx.document.body.querySelector('.modal-ov');
+    assert.ok(readyModal, 'edit dialog opens on a non-blocked card');
+    assert.equal(readyModal.querySelectorAll('input').length, 4, 'no blocked-reason field off the blocked lane');
+    [...readyModal.querySelectorAll('button')].find(b => b.textContent === 'Cancel').click();
+    assert.equal(dom.ctx.document.body.querySelector('.modal-ov'), null, 'cancel closes the dialog');
 
     // Drag to running prompts for the missing assignee and sends it with the drop
     dom.ctx.prompt = () => 'worker-y';

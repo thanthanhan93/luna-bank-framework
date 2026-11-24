@@ -146,8 +146,6 @@ function statusVerb(X, a) {
     if (!nextArg || !STATUSES.includes(nextArg)) { console.error(`bank: backlog status: <status> must be one of ${STATUSES.join('|')}`); return 2; }
     if (nextArg === 'done') { console.error(`bank: backlog status: use backlog done ${a} to mark an item done`); return 2; }
   }
-  if (!isEditOnly && hasFlag('--waits-on') && nextArg !== 'todo') { console.error('bank: backlog status: --waits-on is only valid for todo'); return 2; }
-  if (hasFlag('--dispatch') && (isEditOnly || nextArg !== 'running')) { console.error('bank: backlog status: --dispatch is only valid for running'); return 2; }
 
   const res = applyStatus(X, a, { isEditOnly, nextArg });
   if (!res.ok) { console.error(res.error); return res.code || 2; }
@@ -171,6 +169,8 @@ export function applyStatus(X, a, { isEditOnly, nextArg }) {
   const { proj, hasFlag, flag } = X;
   const flagErr = statusFlagError(hasFlag, flag);
   if (flagErr) return flagErr;
+  if (!isEditOnly && hasFlag('--waits-on') && nextArg !== 'todo') return { ok: false, code: 2, error: 'bank: backlog status: --waits-on is only valid for todo' };
+  if (hasFlag('--dispatch') && (isEditOnly || nextArg !== 'running')) return { ok: false, code: 2, error: 'bank: backlog status: --dispatch is only valid for running' };
   const newIntent = hasFlag('--intent') ? oneLine(flag('--intent')) : '';
   const commentText = hasFlag('--comment') ? flag('--comment').trim() : '';
   if (!isEditOnly && nextArg === 'blocked' && !commentText) return { ok: false, code: 2, error: `bank: backlog status: ${a}: blocked requires --comment "<what owner must do>"` };

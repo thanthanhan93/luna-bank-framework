@@ -3206,16 +3206,19 @@ function kanbanCard(f) {
     ref.title = `referenced by ${f.refs.length} file${f.refs.length === 1 ? '' : 's'}`;
     meta.append(ref);
   }
-  const edit = el('button', '\u270e', 'x');
-  edit.type = 'button'; edit.title = 'Edit card'; edit.setAttribute('aria-label', 'Edit ' + rowName(f, false));
-  edit.onclick = ev => { ev.stopPropagation(); openCardEdit(f); };
-  meta.append(edit);
+  const edit = st !== 'done' ? el('button', '\u270e', 'x') : null; // done cards leave the board only through backlog done: no edit button (the API would 404)
+  if (edit) {
+    edit.type = 'button'; edit.title = 'Edit card'; edit.setAttribute('aria-label', 'Edit ' + rowName(f, false));
+    edit.onclick = ev => { ev.stopPropagation(); openCardEdit(f); };
+    meta.append(edit);
+  }
   card.append(meta);
   return card;
 }
 
-// Card edit dialog: assignee, intent, waits-on, comment and blocked reason, written through POST /api/backlog-edit (the backlog CLI code paths). Changed non-empty fields post one by one; a failed field alerts in the dialog and keeps it open.
+// Card edit dialog: assignee, intent, waits-on, comment and blocked reason, written through POST /api/backlog-edit (the backlog CLI code paths). Changed non-empty fields post one by one; a failed field alerts in the dialog and keeps it open. The blocked reason field shows on blocked cards only (elsewhere a reason is just a comment).
 function openCardEdit(f) {
+  const st = itemStateOf(f);
   const ov = el('div', null, 'modal-ov'), box = el('div', null, 'modal');
   const form = el('div', null, 'modal-form');
   const mk = (label, val, ph) => {
@@ -3228,7 +3231,7 @@ function openCardEdit(f) {
   const iIn = mk('Intent (finish line)', f.intent);
   const wIn = mk('Waits-on (item id or condition, todo lane only)', f.waitsOn);
   const cIn = mk('Comment', '');
-  const rIn = mk('Blocked reason', '');
+  const rIn = st === 'blocked' ? mk('Blocked reason', '') : null;
   const err = el('div', '', 'modal-err'), btns = el('div', null, 'modal-btns');
   const save = el('button', 'Save', 'btn'), cancel = el('button', 'Cancel', 'btn');
   save.type = 'button'; cancel.type = 'button';
@@ -3240,7 +3243,8 @@ function openCardEdit(f) {
   ov.onclick = e => { if (e.target === ov) close(); };
   cancel.onclick = close;
   const edits = [ // [field, current value, input]; a field posts only when non-empty and changed (comment and reason are add-only), so an unchanged waits-on is never reposted and fails nothing on a non-todo lane
-    ['assignee', f.assignee || '', aIn], ['intent', f.intent || '', iIn], ['waits-on', f.waitsOn || '', wIn], ['comment', '', cIn], ['reason', '', rIn],
+    ['assignee', f.assignee || '', aIn], ['intent', f.intent || '', iIn], ['waits-on', f.waitsOn || '', wIn], ['comment', '', cIn],
+    ...(rIn ? [['reason', '', rIn]] : []),
   ];
   save.onclick = async () => {
     save.disabled = true;
