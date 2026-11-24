@@ -103,9 +103,11 @@ function computeRefs() {
   for (const [o, { t }] of bodyCache) {
     const hit = new Set();
     for (const tok of t.match(/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*/g) ?? []) {
-      const parts = tok.split('/').map(x => x.replace(/\.+$/, '').replace(/\.md$/, ''));
+      // each part as written and without its extension: `x.html` also names `x.md` (a sibling doc), `x.md` names `x`
+      const parts = tok.split('/').map(x => { x = x.replace(/\.+$/, ''); const bare = x.replace(/\.[A-Za-z0-9]+$/, ''); return bare && bare !== x ? [x, bare] : [x]; });
       for (let i = 0; i < parts.length; i++) {
-        for (const c of i + 1 < parts.length ? [parts[i], `${parts[i]}/${parts[i + 1]}`] : [parts[i]]) for (const p of owners.get(c) ?? []) if (p !== o) hit.add(p);
+        const cs = [...parts[i], ...(i + 1 < parts.length ? parts[i].flatMap(a => parts[i + 1].map(b => `${a}/${b}`)) : [])];
+        for (const c of cs) for (const p of owners.get(c) ?? []) if (p !== o) hit.add(p);
       }
     }
     for (const p of hit) refs.get(p).push(o);
