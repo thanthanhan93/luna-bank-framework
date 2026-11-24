@@ -6,6 +6,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
 import vm from 'node:vm';
+import { today } from '../infra/time.mjs';
 import { runInNewContext } from 'node:vm';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, SCRIPT as BANK_CLI } from '../testkit.mjs';
 
@@ -2041,7 +2042,7 @@ test('serve.html: kanban card edit dialog prefills, posts only changed fields th
   const bank = tmp();
   put(bank, 'work/p/backlog/blk-1.md', '---\ncreated: 2026-11-20\nstatus: blocked\nwaits-on: dep\n---\n# Blk 1\nIntent: ship it\nTodo:\n');
   put(bank, 'work/p/backlog/ready-1.md', '---\ncreated: 2026-11-20\nstatus: ready\n---\n# Ready 1\nIntent: be ready\nTodo:\n');
-  put(bank, `work/p/backlog/done/fin-1-${new Date().toISOString().slice(0, 10)}.md`, '---\ncreated: 2026-11-20\n---\n# Fin 1\n');
+  put(bank, `work/p/backlog/done/fin-1-${today()}.md`, '---\ncreated: 2026-11-20\n---\n# Fin 1\n');
   const { srv, base } = await openSrv(bank);
   let dom;
   try {
