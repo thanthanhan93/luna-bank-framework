@@ -3321,7 +3321,7 @@ function kanbanView() {
 function hashFile() {
   let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {} // malformed %: ignore
   if (p === 'guards') { cur = null; setActiveView('guards'); draw(); openGuards(); }
-  else if (p === 'kanban') { setActiveView('kanban'); cur = null; draw(); kanbanView(); $('r').scrollTop = 0; }
+  else if (p === 'kanban') { setActiveView('kanban'); cur = null; draw(); kanbanView(); loadTab('kanban').catch(console.error); $('r').scrollTop = 0; }
   else if (p === 'trash') { cur = null; setActiveView('trash'); draw(); trashView(); $('r').scrollTop = 0; }
   else if (p === 'files') {
     cur = null; setActiveView('files'); draw();
