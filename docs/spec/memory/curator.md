@@ -111,7 +111,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | preflight | non-2xx, error or timeout | run fails at `preflight`, class `infra`, error names alias, model and status; no prep, no role | `-prepfail` dir; counts toward cooldown and breaker; cannot resume | test: bin/feature/curate/driver.test.mjs "driver: preflight failure ends failed at preflight with class infra, no prep, no role, lock released" |
 | foreground | lock held | exit 1 `curate: locked`, lock kept | none | test: bin/feature/curate/driver.test.mjs "driver: fg mode with a held lock returns 1 and keeps the lock" |
 | a step CLI | non-zero exit | run fails at that step with the stderr tail | resume | test: bin/feature/curate/driver.test.mjs "driver: a step CLI exiting non-zero fails with the step and the stderr tail" |
-| a step CLI | over `curate_cli_ms` | run fails at that step, `timeout` | resume | none |
+| a step CLI | over `curate_cli_ms` | run fails at that step, `timeout` | resume | test: bin/feature/curate/driver.test.mjs "driver: a step CLI exceeding cliTimeoutMs fails at that step with class timeout and can resume" |
 | any failure | - | one ledger line with step and class | - | test: bin/feature/curate/driver.test.mjs "driver: a failed run appends one ledger line with step and class" |
 | findings path | unwritable | run result unchanged | - | test: bin/feature/curate/driver.test.mjs "findings: an unwritable findings path leaves the run result unchanged" |
 | run with only noise | normal | validate and verify only, then `ready` | - | test: bin/feature/curate/apply.test.mjs "apply --yes: staged noise-only run (no drafts.json) promotes and writes apply.json, commit succeeds" |
@@ -134,7 +134,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | any option | given twice | exit 2 naming it | none | test: bin/feature/curate/prep.test.mjs "a repeated single-value option exits 2 and names it, for every curate command" |
 | logs | nothing left | `<p>: nothing to curate`, exit 0, no run dir; the driver exits 0, no role | none | test: bin/feature/curate/driver.test.mjs "driver: nothing to curate exits 0, no run, lock released, no role spawned" |
 | driver | prep exits non-zero or prints no JSON | run fails at `prep` in a `-prepfail` dir | cooldown; cannot resume | test: bin/feature/curate/driver.test.mjs "driver: prep failure writes a prepfail run dir with failed status step prep" |
-| `git rev-parse HEAD` | fails | exit 1 after the run dir exists | dir without `units.json`: not an open run | none |
+| `git rev-parse HEAD` | fails | exit 1 after the run dir exists | dir without `units.json`: not an open run | test: bin/feature/curate/prep.test.mjs "prep: git rev-parse HEAD failure exits 1 after creating run dir without units.json, not an open run" |
 
 ### 5. Role call
 
@@ -269,7 +269,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | archive | outcome source unknown or drop file unreadable | every run log kept | - | test: bin/feature/curate/archive.test.mjs "archiveProof: fail-closed keeps all source files when dropped outcome has no determinable source" |
 | archive | name already in `archive/` | first free suffixed name; never overwritten; bytes kept | - | test: bin/feature/curate/archive.test.mjs "collision: existing archive names are never overwritten" |
 | archive | crash between link and unlink | rerun only unlinks | - | test: bin/feature/curate/archive.test.mjs "crash after link: rerun finds the same-inode link, only unlinks, archives once" |
-| filesystem | no hard links | archive and NEW publish fail naming the limit; no copy | files not moved stay in `log/` | none |
+| filesystem | no hard links | archive and NEW publish fail naming the limit; no copy | files not moved stay in `log/` | test: bin/feature/curate/archive.test.mjs "no hard links (EPERM): archiveOne and publishNew fail naming the filesystem limit, no partial dest" |
 | skips | rerun | no duplicate ledger lines | - | test: bin/feature/curate/commit.test.mjs "commit: rerun after a failed sync does not duplicate ledger lines" |
 | `bank check` | problems | printed as `warn:`; commit goes on | - | test: bin/feature/curate/commit-stamp.test.mjs "commit D3: a check error is printed as warn and the commit still succeeds" |
 | apply | missing while a non-skip draft exists | exit 1 before any write | run apply, rerun | test: bin/feature/curate/commit.test.mjs "commit: missing apply.json exit 1 when a draft is non-skip" |

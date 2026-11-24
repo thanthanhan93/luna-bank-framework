@@ -8,7 +8,7 @@
 - Output: table, per-group totals, JSON in `eval/results/` (gitignored). Each live result record also carries the `claude -p` result fields `duration_ms`, `duration_api_ms`, `num_turns`, `total_cost_usd` and `usage` (`input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`), from `resultStats()` in `eval/stats.mjs`; a run with no result event carries none, and the judge call is not counted.
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
 - Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (worked example `eval/curate-pilot/`).
-- Curate extractor, writer and drafter roles on fixture cases (13 cases): `eval/curate-roles/` (README there).
+- Curate extractor, writer and drafter roles on fixture cases (16 cases): `eval/curate-roles/` (README there).
 
 Budget tuning: run the rule + leakage questions at each budget and compare pass rates:
 `for n in 200 400 800; do node eval/run.mjs --only rule-1,rule-2,rule-3,rule-4,leak-1,leak-2 --rules-pad $n; done`

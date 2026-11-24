@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync, readdirSync } from 'node:fs';
+import { rmSync, mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync, readdirSync, chmodSync, utimesSync } from 'node:fs';
 import { tmpdir, homedir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, mkput, g, run, mkrepo, stub, jl, uMsg, tUse, tRes, stubIn } from '../testkit.mjs';
+import { SCRIPT, tmp, mkput, mkbank, g, run, mkrepo, stub, jl, uMsg, tUse, tRes, stubIn } from '../testkit.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now
@@ -223,4 +223,29 @@ test('B9 stub: redaction in denied and backlog arg', () => {
   assert.match(t, /denied:\n- Bash: curl -H "Authorization: \[redacted\]/);
   assert.match(t, /backlog add fix \[redacted\]/);
   assert.doesNotMatch(t, /abcdefghijklmnop/);
+});
+
+test('log-stub: stamp write error is swallowed, log stays unstamped and curate prep waits for fresh window', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const bank = mkbank(), repo = mkrepo('sterr'), dir = join(bank, 'work/sterr/log'), tr = join(tmp(), 't.jsonl');
+  const logRel = 'work/sterr/log/2026-01-01-0900-w.md', logFile = join(bank, logRel);
+  put(bank, logRel, '# w\nFacts:\n- a fact\n');
+  g(bank, 'add', '-A'); g(bank, 'commit', '-q', '-m', 'seed');
+  writeFileSync(tr, jl(uMsg('go'), tUse('Write', { file_path: logFile, content: 'x' }, 'w1')));
+  chmodSync(logFile, 0o444);
+  try {
+    const r = stubIn(bank, repo, { session_id: 'sterr123-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
+    assert.equal(r.status, 0);
+    assert.equal(r.stderr, '');
+    assert.equal(readdirSync(dir).filter(f => f.includes('-stub-sterr123')).length, 1);
+    const body = readFileSync(logFile, 'utf8');
+    assert.doesNotMatch(body, /^closed:|session:|cwd:/m);
+    const p = run(bank, repo, 'curate', 'prep', '--project', 'sterr');
+    assert.equal(p.status, 0, p.stderr);
+    assert.match(p.stdout, /0 units in 0 batches/);
+    const old = Date.now() / 1000 - 2 * 3600;
+    utimesSync(logFile, old, old);
+    const p2 = run(bank, repo, 'curate', 'prep', '--project', 'sterr');
+    assert.equal(p2.status, 0, p2.stderr);
+    assert.match(p2.stdout, /1 units in 1 batches/);
+  } finally { chmodSync(logFile, 0o644); }
 });

@@ -10,8 +10,8 @@ A diagnosis does not authorize changing bank files or retrying a failed run.
 The bank is `$MEMORY_BANK` when set, otherwise the path resolved by the framework.
 
 - `bank curate ready` lists runs waiting for review, oldest first.
-- `bank curate runs 10` lists the latest completed attempts across projects with state, step, failure class, recorded cost, and elapsed time.
-- `bank curate status <run>` returns `0` for ready or reviewed, `1` for failed, `2` for running, and `3` for an unknown run.
+- `bank curate runs [n]` lists the latest completed attempts across projects (default `n` in `bin/feature/curate/drive.mjs`) with state, step, failure class, recorded cost, and elapsed time.
+- `bank curate status <run>` prints run state (and for `failed`, `step` and `error`); exit codes are in `SKILL.md` step 2 (owner: `bin/feature/curate/drive.mjs`).
 - `bank curate status <run> --why` adds per-role attempts, failed verification errors, and raw stdout paths **only when the run failed**.
 - `bank curate status <run> --wait` waits for a state change or returns while it is still running. The `/curate` skill owns the waiting procedure.
 

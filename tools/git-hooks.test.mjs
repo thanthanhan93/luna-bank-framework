@@ -4,11 +4,12 @@ import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp, g, BASE } from '../bin/testkit.mjs';
+import { tmp, g, BASE, bin } from '../bin/testkit.mjs';
 
 const ROOT = resolve(import.meta.dirname, '..');
 const POST_CHECKOUT = join(ROOT, 'hooks/git/post-checkout');
 const POST_MERGE = join(ROOT, 'hooks/git/post-merge');
+const GRAPHIFY_FRESH = join(ROOT, 'tools/graphify-fresh.mjs');
 const ZEROS = '0'.repeat(40);
 
 const sha256 = text => createHash('sha256').update(text).digest('hex');
@@ -337,4 +338,50 @@ printf '%s\n' '{"nodes":[]}' > graphify-out/graph.json
   assert.equal(rEmpty.status, 0, rEmpty.stderr);
   assert.equal(existsSync(join(repo2, 'graphify-out/sentinel')), false);
   assert.match(readFileSync(log2, 'utf8'), /extract \. --code-only --no-viz/);
+});
+
+test('post-checkout: unavailable graphify lets new worktree checkout succeed and stamps ok:false (STALE)', () => {
+  const root = tmp('hook-wt-nographify-');
+  const main = initGitRepo(root);
+  const head = g(main, 'rev-parse', 'HEAD').trim();
+  mkdirSync(join(main, '.git/hooks'), { recursive: true });
+  symlinkSync(POST_CHECKOUT, join(main, '.git/hooks/post-checkout'));
+
+  const noG = join(root, 'nographify');
+  mkdirSync(noG, { recursive: true });
+  for (const name of ['git', 'node']) symlinkSync(join(bin(name), name), join(noG, name));
+  const envNoG = { ...process.env, PATH: `${noG}:/usr/bin:/bin` };
+
+  const wt1 = join(root, 'wt1');
+  const r1 = spawnSync('git', ['worktree', 'add', '-q', wt1, '-b', 'feat1'], {
+    cwd: main,
+    encoding: 'utf8',
+    env: envNoG,
+  });
+  assert.equal(r1.status, 0, r1.stderr);
+  const meta1 = JSON.parse(readFileSync(join(wt1, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(meta1.ok, false);
+  assert.equal(meta1.head_sha, head);
+  assert.equal(meta1.error, 'graphify not found');
+  const f1 = spawnSync(process.execPath, [GRAPHIFY_FRESH], { cwd: wt1, encoding: 'utf8' });
+  assert.equal(f1.status, 1);
+  assert.equal(f1.stdout, 'STALE\n');
+
+  mkdirSync(join(main, 'graphify-out'), { recursive: true });
+  writeFileSync(join(main, 'graphify-out/graph.json'), '{"nodes":[]}\n');
+  writeFileSync(join(main, 'graphify-out/meta.json'), JSON.stringify({ ok: true, head_sha: '0'.repeat(40) }));
+  const wt2 = join(root, 'wt2');
+  const r2 = spawnSync('git', ['worktree', 'add', '-q', wt2, '-b', 'feat2'], {
+    cwd: main,
+    encoding: 'utf8',
+    env: envNoG,
+  });
+  assert.equal(r2.status, 0, r2.stderr);
+  const meta2 = JSON.parse(readFileSync(join(wt2, 'graphify-out/meta.json'), 'utf8'));
+  assert.equal(meta2.ok, false);
+  assert.equal(meta2.head_sha, head);
+  assert.equal(meta2.error, 'graphify not found');
+  const f2 = spawnSync(process.execPath, [GRAPHIFY_FRESH], { cwd: wt2, encoding: 'utf8' });
+  assert.equal(f2.status, 1);
+  assert.equal(f2.stdout, 'STALE\n');
 });

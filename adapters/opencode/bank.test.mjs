@@ -4,8 +4,9 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync,
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
+import { tmp, mkbank, mkput, mkrepo, put as putBank } from '../../bin/testkit.mjs';
 import { UNROUTED } from '../../bin/entity/guard.mjs';
+import { today } from '../../bin/infra/time.mjs';
 
 const t = () => tmp('bank-oc-');
 // setup() spawns `log-sweep --bg`, which reads ~/.claude/projects: point HOME at an empty dir so no test sweeps the real machine's sessions.
@@ -1402,4 +1403,38 @@ test('invariant: opencode child sessions write no session stubs and start no bac
     const curates = await curatesAfter(m, 1);
     assert.equal(curates.length, 1);
   });
+});
+
+test('bank guard run: reply lost after stdout on adapter error delivers no effect and does not repeat claimed notice', () => {
+  const b = mkbank(), td = t(), home = t(), rDir = mkrepo('p');
+  putBank(b, 'guards/global/inj/GUARD.md', `---\nid: inj\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: after-tool\neffect: inject\n---\ninjected note\n`);
+  putBank(b, 'guards/global/inj/check.mjs', 'export default () => true;\n');
+  putBank(b, 'guards/global/bad/GUARD.md', `---\nid: bad\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: after-tool\neffect: inject\n---\nmsg\n`);
+  putBank(b, 'guards/global/bad/check.mjs', 'export default () => { throw new Error("boom"); };\n');
+  const pluginUrl = new URL('./bank.js', import.meta.url).href;
+  const script = `
+    import plugin from ${JSON.stringify(pluginUrl)};
+    const tools = {};
+    await plugin.setup({
+      location: { directory: ${JSON.stringify(rDir)} },
+      session: { hook: () => {}, get: async () => ({ location: { directory: ${JSON.stringify(rDir)} } }) },
+      tool: { hook: (n, f) => { tools[n] = f; } },
+      permission: { hook: () => {} },
+      event: { subscribe: async function* () {} },
+    });
+    const frozen = Object.freeze([{ type: 'text', text: 'out' }]);
+    const e1 = { tool: 'shell', sessionID: 'ses_lost1', input: { command: 'ls' }, status: 'completed', result: { content: frozen } };
+    await tools['execute.after'](e1);
+    const e2 = { tool: 'shell', sessionID: 'ses_lost1', input: { command: 'ls' }, status: 'completed', result: { content: [{ type: 'text', text: 'out' }] } };
+    await tools['execute.after'](e2);
+    console.log(JSON.stringify({ firstLen: e1.result.content.length, second: e2.result.content }));
+  `;
+  const r = spawnSync('node', ['--input-type=module', '-e', script], { env: { ...process.env, HOME: home, BANK_OPENCODE_DB: join(home, 'none.db'), MEMORY_BANK: b, TMPDIR: td }, cwd: rDir, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.equal(out.firstLen, 1);
+  assert.equal(out.second.length, 2);
+  assert.match(out.second[1].text, /injected note/);
+  const notices = r.stderr.split('\n').filter(l => l.startsWith('bank: guard: guard '));
+  assert.equal(notices.length, 1, r.stderr);
 });

@@ -1307,3 +1307,39 @@ test('backlog list: no cleanup header without cleanup lines; unreadable done dir
     assert.doesNotMatch(out, /Cleanup/);
   } finally { chmodSync(d, 0o755); }
 });
+
+test('backlog release, drop, done: link held by another branch without --force prints taken by owner, exits 1, leaves item and claim unchanged', () => {
+  const bank = tmp(), repo = mkrepo('blhold');
+  const wt1 = join(tmp(), 'wt1'), wt2 = join(tmp(), 'wt2');
+  g(repo, 'worktree', 'add', '-q', wt1, '-b', 'feat-holder');
+  g(repo, 'worktree', 'add', '-q', wt2, '-b', 'feat-other');
+  assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Held Item', '--intent', 'done').status, 0);
+  assert.equal(run(bank, wt1, 'backlog', 'claim', 'held-item').status, 0);
+  const itemFile = join(bank, 'work/blhold/backlog/held-item.md');
+  const claimFile = join(bank, 'work/blhold/backlog/held-item.claim');
+  const origItem = readFileSync(itemFile, 'utf8'), origClaim = readFileSync(claimFile, 'utf8');
+  for (const verb of ['release', 'drop', 'done']) {
+    const r = run(bank, wt2, 'backlog', verb, 'held-item');
+    assert.equal(r.status, 1, verb);
+    assert.match(r.stdout, /^held-item taken by feat-holder;/, verb);
+    assert.equal(readFileSync(itemFile, 'utf8'), origItem, verb);
+    assert.equal(readFileSync(claimFile, 'utf8'), origClaim, verb);
+  }
+});
+
+test('backlog done: today\'s done file exists exits 2 with already marked done and leaves item open', () => {
+  const bank = tmp(), repo = mkrepo('bldup');
+  assert.equal(run(bank, repo, 'backlog', 'add', '--kind', 'feat', 'Dup Done', '--intent', 'done').status, 0);
+  const itemFile = join(bank, 'work/bldup/backlog/dup-done.md');
+  const origItem = readFileSync(itemFile, 'utf8');
+  const d0 = localToday();
+  const doneFile = join(bank, 'work/bldup/backlog/done', `dup-done-${d0}.md`);
+  put(bank, `work/bldup/backlog/done/dup-done-${d0}.md`, 'EXISTING DONE\n');
+  const r = run(bank, repo, 'backlog', 'done', 'dup-done');
+  if (localToday() === d0) {
+    assert.equal(r.status, 2);
+    assert.equal(r.stderr, 'dup-done already marked done\n');
+    assert.equal(readFileSync(itemFile, 'utf8'), origItem);
+    assert.equal(readFileSync(doneFile, 'utf8'), 'EXISTING DONE\n');
+  }
+});

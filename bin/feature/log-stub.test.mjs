@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, chmodSync, statSync, linkSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, run, mkrepo, spawnBank } from '../testkit.mjs';
@@ -643,4 +643,40 @@ test('log-stub: no project writes no stub and exits 0', () => {
     assert.equal(r.status, 0);
   }
   assert.equal(existsSync(join(bank, 'work')), false);
+});
+
+test('log-stub: temp write failure prints stderr line, exits 0, and keeps previous stub whole', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const bank = tmp(), repo = mkrepo('twfail'), dir = join(bank, 'work/twfail/log'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('first turn')));
+  assert.equal(stubIn(bank, repo, { session_id: 'tw123456-7890', transcript_path: tr, hook_event_name: 'PreCompact' }).status, 0);
+  const stubFile = readdirSync(dir).find(f => f.includes('-stub-tw123456'));
+  const full = join(dir, stubFile), prev = readFileSync(full, 'utf8'), prevIno = statSync(full).ino;
+  writeFileSync(tr, jl(uMsg('first turn'), uMsg('second turn')));
+  chmodSync(dir, 0o555);
+  try {
+    const r = stubIn(bank, repo, { session_id: 'tw123456-7890', transcript_path: tr, hook_event_name: 'SessionEnd' });
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /^bank: log-stub: /);
+    assert.equal(readFileSync(full, 'utf8'), prev);
+    assert.equal(statSync(full).ino, prevIno);
+    assert.deepEqual(readdirSync(dir).filter(f => f.startsWith('.')), []);
+  } finally { chmodSync(dir, 0o755); }
+});
+
+test('log-stub: stub is replaced atomically by temp file and rename (new inode, no leftover tmp)', () => {
+  const bank = tmp(), repo = mkrepo('atomic'), dir = join(bank, 'work/atomic/log'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('turn one')));
+  assert.equal(stubIn(bank, repo, { session_id: 'at123456-7890', transcript_path: tr, hook_event_name: 'PreCompact' }).status, 0);
+  const stubFile = readdirSync(dir).find(f => f.includes('-stub-at123456'));
+  const full = join(dir, stubFile), oldIno = statSync(full).ino, oldText = readFileSync(full, 'utf8');
+  const oldLink = join(tmp(), 'old-inode.md');
+  linkSync(full, oldLink);
+  writeFileSync(tr, jl(uMsg('turn one'), uMsg('turn two')));
+  assert.equal(stubIn(bank, repo, { session_id: 'at123456-7890', transcript_path: tr, hook_event_name: 'SessionEnd' }).status, 0);
+  assert.notEqual(statSync(full).ino, oldIno);
+  assert.equal(readFileSync(oldLink, 'utf8'), oldText);
+  const nextText = readFileSync(full, 'utf8');
+  assert.match(nextText, /^---\nclosed: /);
+  assert.match(nextText, /turn two/);
+  assert.deepEqual(readdirSync(dir).filter(f => f.startsWith('.')), []);
 });

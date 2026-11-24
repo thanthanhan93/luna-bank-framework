@@ -39,7 +39,7 @@ The code index serves `docs/goals.md` § Framework by helping agents find the ri
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | freshness stamp | normal: successful stamp matches HEAD | `OK`, exit 0 | - | test: tools/graphify-fresh.test.mjs "graphify-fresh: prints OK and exits 0 when meta.json has ok:true and matching head_sha" |
-| freshness stamp | missing, invalid, unsuccessful or HEAD differs | `STALE`, exit 1 | rebuild before relying on the graph | none |
+| freshness stamp | missing, invalid, unsuccessful or HEAD differs | `STALE`, exit 1 | rebuild before relying on the graph | test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when meta.json is missing"; test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when meta.json is unparseable JSON"; test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when ok is false"; test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when head_sha mismatches current git HEAD" |
 
 ### 3. Maintenance
 
@@ -47,8 +47,8 @@ The code index serves `docs/goals.md` § Framework by helping agents find the ri
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| new worktree | normal | its graph is copied or refreshed and stamped | - | none |
-| graphify | unavailable during new-worktree setup | checkout continues and freshness is marked unsuccessful | rebuild when graphify is available | none |
+| new worktree | normal | its graph is copied or refreshed and stamped | - | test: tools/git-hooks.test.mjs "post-checkout: new worktree copies full main graphify-out without re-extracting when main stamp is fresh"; test: tools/git-hooks.test.mjs "post-checkout: new worktree copies main graphify-out and runs incremental update when main stamp mismatches"; test: bin/feature/setup.test.mjs "post-checkout hook: main graph unavailable extracts a graph and stamps it" |
+| graphify | unavailable during new-worktree setup | checkout continues and freshness is marked unsuccessful | rebuild when graphify is available | test: tools/git-hooks.test.mjs "post-checkout: unavailable graphify lets new worktree checkout succeed and stamps ok:false (STALE)" |
 | manual freshness stamp | graph exists | successful stamp records current HEAD and graph digest | - | test: tools/graphify-fresh.test.mjs "graphify-fresh --stamp: writes ok:true meta.json when graph.json exists and makes check OK" |
 | manual freshness stamp | graph missing | `STALE`, exit 1 | build the graph before stamping | test: tools/graphify-fresh.test.mjs "graphify-fresh --stamp: prints STALE and exits 1 when graph.json is missing" |
 

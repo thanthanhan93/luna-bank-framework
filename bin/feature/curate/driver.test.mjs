@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
 import { runDriver, takeReady, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
@@ -613,4 +613,55 @@ test('findings: an unwritable findings path leaves the run result unchanged', as
     assert.equal(w.status().state, state);
     assert.deepEqual(readFindings(w.runDir), []);
   }
+});
+
+const cliTestTimeoutMs = () => {
+  const n = Number(process.env.BANK_CURATE_TEST_CLI_MS ?? '5000');
+  return Number.isInteger(n) && n > 0 ? n : 5000;
+};
+
+test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class timeout and can resume', async () => {
+  const bank = tmp(), cacheDir = join(bank, '.cache/curate'), runDir = join(cacheDir, '20260101-000000-demo');
+  mkdirSync(cacheDir, { recursive: true });
+  takeLock(cacheDir);
+  const slowFlag = join(tmp(), 'slow-grep');
+  writeFileSync(slowFlag, '1');
+  const fakeBankJs = join(tmp(), 'fake-bank.mjs');
+  writeFileSync(fakeBankJs, [
+    "import { mkdirSync, writeFileSync, existsSync } from 'node:fs';",
+    "import { join } from 'node:path';",
+    `const runDir = ${JSON.stringify(runDir)}, slowFlag = ${JSON.stringify(slowFlag)};`,
+    'const a = process.argv.slice(2);',
+    "if (a[0] === 'context') { console.log('CTX-' + a[2]); process.exit(0); }",
+    "if (a[1] === 'prep') {",
+    '  mkdirSync(runDir, { recursive: true });',
+    "  writeFileSync(join(runDir, 'units.json'), JSON.stringify({ project: 'demo', batch: null, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: [], started: Date.now(), staged: true }));",
+    "  writeFileSync(join(runDir, 'status.json'), JSON.stringify({ state: 'running', project: 'demo', at: Date.now() }));",
+    "  console.log(JSON.stringify({ run: '20260101-000000-demo', dir: runDir, units: 1, batches: 1 }));",
+    '  process.exit(0);',
+    '}',
+    "if (a[1] === 'grep' && existsSync(slowFlag)) { setInterval(() => {}, 1000); }",
+    "else if (a[1] === 'verify') { console.log(JSON.stringify({ writer: [], drafter: [], warnings: [] })); }",
+    "else { process.exit(0); }",
+  ].join('\n'));
+  const runRoleImpl = async ({ role, runDir: rd }) => {
+    if (role === 'writer') {
+      putIn(runFiles(rd).manifest, JSON.stringify([{ target: 'demo/n1', status: 'new', summary: 's', claims: [] }]));
+      putIn(join(runFiles(rd).stage, 'knowledge/demo/n1.md'), 'x');
+    }
+    if (role === 'drafter') putIn(runFiles(rd).drafts, '[]');
+    return { ok: true, costUsd: 0.01 };
+  };
+  const timeoutMs = cliTestTimeoutMs();
+  const rc1 = await runDriver({ project: 'demo', mode: 'bg', cacheDir, bank, bankJs: fakeBankJs, cliTimeoutMs: timeoutMs, runRoleImpl, preflightImpl: async () => null });
+  assert.equal(rc1, 1);
+  const st1 = JSON.parse(readFileSync(runFiles(runDir).status, 'utf8'));
+  assert.deepEqual([st1.state, st1.step, st1.error, st1.class], ['failed', 'grep', 'timeout', 'timeout']);
+  assert.deepEqual(readRunEnds(cacheDir).map(e => [e.state, e.step, e.class]), [['failed', 'grep', 'timeout']]);
+
+  rmSync(slowFlag);
+  takeLock(cacheDir);
+  const rc2 = await runDriver({ project: 'demo', mode: 'bg', cacheDir, bank, bankJs: fakeBankJs, cliTimeoutMs: Math.max(timeoutMs, 5000), runRoleImpl, preflightImpl: async () => null, resume: '20260101-000000-demo' });
+  assert.equal(rc2, 0);
+  assert.equal(JSON.parse(readFileSync(runFiles(runDir).status, 'utf8')).state, 'ready');
 });

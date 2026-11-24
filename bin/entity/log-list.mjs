@@ -33,7 +33,7 @@ export function logState(fullPath, f, p, now = Date.now()) {
   return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < cfg('windows.log_fresh_ms'), liveTr };
 }
 
-export const CURATE_AT = 5; // settled uncurated logs a project needs before a background curate starts
+export const CURATE_AT = 10; // settled uncurated logs a project needs before a background curate starts
 
 // R1: names of the logs a live session holds. entries: [{f, session, S}] of one project (logs and stubs), live: {ids, projects} of the live transcripts. A log is held while the transcript of its session is live and the log is unclosed; a log without `session:` has no link to a transcript, so it waits while any session of its project is live. A log of a session whose stub is live is held whether closed or not.
 export function liveHold(entries, proj, live) {
