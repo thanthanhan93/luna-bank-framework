@@ -1,8 +1,23 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp, runT } from '../../testkit.mjs';
+import { HISTORY_REL } from '../../entity/audit-history.mjs';
 import { runMeasure } from './measure-run.mjs';
 import { line, reportMain } from './report.mjs';
 import measure from './measure/orchestrate-skill-bytes.mjs';
+
+const scRow = (week, session, cost, platform = 'claude-code') => JSON.stringify({
+  v: 1, kind: 'session-cost', key: `${platform}|${session}|main`, week, at: '2026-11-10T00:00:00.000Z',
+  platform, session, agent: 'main', model: 'm', project: 'p', directory: '/p',
+  cost, tokens: { in: 10, out: 1, cacheRead: 80, cacheWrite: 10 }, unmatched: 0,
+});
+const writeHistory = (bank, lines) => {
+  const file = join(bank, HISTORY_REL);
+  mkdirSync(join(file, '..'), { recursive: true });
+  writeFileSync(file, lines.join('\n') + '\n');
+};
 
 test('current tree measure marks its result and report line', () => {
   const [result] = runMeasure(measure, {}, { now: 0, forever: { repo: { orchestrateTree: '100644 blob abc 42\tarchive/agent-skills/orchestration/orchestrate/SKILL.md' } } });
@@ -19,4 +34,62 @@ test('JSON report names offline skipped measures', async () => {
     assert.ok(Array.isArray(output.results));
     assert.deepEqual(output.skipped, ['hq-no-rework-share-proxy', 'pr-open-to-merge-hours-median-proxy', 'fix-prs-per-merged-pr', 'curate-fix-prs-per-month'].sort());
   } finally { console.log = old; }
+});
+
+test('audit report prints newest period per measure family by default and includes earlier periods with --all', () => {
+  const b = tmp();
+  writeHistory(b, [scRow('2026-W44', 's1', 4), scRow('2026-W45', 's2', 2), scRow('2026-W45', 's3', 4)]);
+  const latest = runT(b, 'audit', 'report', '--id', 'session-cost-usd-per-week');
+  assert.equal(latest.status, 0, latest.stderr);
+  assert.equal(latest.stderr, '');
+  assert.match(latest.stdout, /session-cost-usd-per-week\.claude-code\s+2026-W45\s+6\s+n=2\s+usd\s+missing: pi/);
+  assert.doesNotMatch(latest.stdout, /2026-W44/);
+  const all = runT(b, 'audit', 'report', '--id', 'session-cost-usd-per-week', '--all');
+  assert.equal(all.status, 0, all.stderr);
+  assert.match(all.stdout, /session-cost-usd-per-week\.claude-code\s+2026-W44\s+4\s+n=1\s+usd\s+missing: pi/);
+  assert.match(all.stdout, /session-cost-usd-per-week\.claude-code\s+2026-W45\s+6\s+n=2\s+usd\s+missing: pi/);
+});
+
+test('audit report --id: missing value or unknown measure prints error to stderr and exits 2', () => {
+  const b = tmp();
+  for (const args of [['audit', 'report', '--id'], ['audit', 'report', '--id=']]) {
+    const r = runT(b, ...args);
+    assert.equal(r.status, 2);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /^usage:/);
+  }
+  const unk = runT(b, 'audit', 'report', '--id', 'no-such-measure');
+  assert.equal(unk.status, 2);
+  assert.equal(unk.stdout, '');
+  assert.match(unk.stderr, /unknown measure id no-such-measure/);
+});
+
+test('audit report skips malformed and schema-invalid history rows while keeping valid rows', () => {
+  const b = tmp();
+  const invalid = JSON.stringify({
+    v: 1, kind: 'session-cost', key: 'claude-code|bad|main', week: '2026-W45', at: '2026-11-10T00:00:00.000Z',
+    platform: 'claude-code', session: 'bad', cost: 1,
+  });
+  writeHistory(b, ['{broken', invalid, scRow('2026-W45', 'ok1', 7)]);
+  const r = runT(b, 'audit', 'report', '--id', 'session-cost-usd-per-week');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /session-cost-usd-per-week\.claude-code\s+2026-W45\s+7\s+n=1\s+usd/);
+  assert.match(r.stderr, /bank: audit report: row skipped: session-cost claude-code\|bad\|main:/);
+});
+
+test('audit report without a user-set bar shows each measure number with no pass or fail verdict', () => {
+  const b = tmp();
+  writeHistory(b, [scRow('2026-W45', 's1', 6)]);
+  const text = runT(b, 'audit', 'report', '--id', 'session-cost-usd-per-week');
+  assert.equal(text.status, 0, text.stderr);
+  assert.match(text.stdout, /session-cost-usd-per-week\.claude-code\s+2026-W45\s+6\s+n=1\s+usd/);
+  assert.doesNotMatch(text.stdout, /\b(pass|passed|fail|failed|verdict)\b/i);
+  const json = runT(b, 'audit', 'report', '--id', 'session-cost-usd-per-week', '--json');
+  assert.equal(json.status, 0, json.stderr);
+  const parsed = JSON.parse(json.stdout);
+  const row = parsed.results.find(r => r.id === 'session-cost-usd-per-week.claude-code');
+  assert.equal(row.value, 6);
+  assert.equal(row.n, 1);
+  assert.equal(row.unit, 'usd');
+  for (const field of ['verdict', 'pass', 'fail', 'bar']) assert.equal(field in row, false);
 });

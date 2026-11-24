@@ -366,3 +366,49 @@ test('audit history: readHistory skips unknown kinds and torn lines', () => {
   assert.equal(list.length, 1);
   assert.equal(list[0].key, '2026-W01');
 });
+
+test('audit snapshot: missing bank errors and exits 1 in foreground, exits 0 silently under --bg', () => {
+  const missing = join(tmp(), 'no-such-bank');
+  for (const args of [['audit', 'snapshot'], ['audit', 'snapshot', '--due']]) {
+    const r = runT(missing, ...args);
+    assert.equal(r.status, 1);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /no bank at/);
+  }
+  for (const args of [['audit', 'snapshot', '--bg'], ['audit', 'snapshot', '--due', '--bg']]) {
+    const r = runT(missing, ...args);
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
+    assert.equal(r.stderr, '');
+  }
+});
+
+test('audit snapshot: one failing collector lets others continue, marks snapshot partial, reports failure on stderr and exits 0', () => {
+  const b = mkBank();
+  put(b, join(runDir(), 'committed.txt'), 'abc\n');
+  put(b, 'guards/global/g/GUARD.md', '---\nid: g\nbehaviour: b\neffect: block\nevent: before-tool\nsource: user order\ncreated: 2026-01-01\n---\nmsg\n');
+  put(b, 'guards/global/g/fixtures', 'not-a-dir');
+  const r = snap(b);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /context-size:/);
+  assert.equal(rows(b, 'curate-run').length, 1);
+  const [snapRow] = rows(b, 'snapshot');
+  assert.equal(snapRow.partial, true);
+  assert.match(snapRow.key, /\|partial$/);
+});
+
+test('audit snapshot: unexpected snapshot failure reports error and exits 1 in foreground, exits 0 silently under --bg', async () => {
+  const b = mkBank();
+  mkdirSync(join(b, HISTORY_REL), { recursive: true });
+  const fg = snap(b);
+  assert.equal(fg.status, 1);
+  assert.match(fg.stderr, /^bank: audit snapshot:/);
+  const bg = snap(b, '--bg');
+  assert.equal(bg.status, 0);
+  assert.equal(bg.stdout, '');
+  assert.equal(bg.stderr, '');
+  const deadline = Date.now() + Number(process.env.BANK_AUDIT_TEST_WAIT_MS || 10000);
+  while (Date.now() < deadline && (!existsSync(join(b, '.cache', 'audit')) || existsSync(join(b, '.cache', 'audit', 'bg.lock')))) {
+    await new Promise(res => setTimeout(res, 50));
+  }
+});
