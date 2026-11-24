@@ -264,3 +264,20 @@ test('sync: promotes a todo item in the same sync run that lands its waits-on it
   assert.match(wTxt, /^status: ready$/m);
   assert.doesNotMatch(wTxt, /^waits-on:/m);
 });
+
+test('sync: cache write failure logs to stderr, exits 0, and preserves old cache for next read', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const old = { 'p/a': { pr: 7, prState: 'OPEN', base: 'main', at: '2026-11-01T00:00:00Z', ghOk: true } };
+  const s = setup({ cache: old });
+  const cacheDir = join(s.bank, '.cache');
+  chmodSync(cacheDir, 0o555);
+  try {
+    const r = syncRaw(s, { GH_PR: JSON.stringify([pr(9, 'OPEN')]) });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /^bank: backlog sync: cache: /m);
+    assert.deepEqual(cacheOf(s), old);
+    // Next sync with gh down reads the preserved old cache entry
+    const r2 = syncRaw(s, { GH_RC: '1' });
+    assert.equal(r2.status, 0);
+    assert.equal(cacheOf(s)['p/a'].pr, 7);
+  } finally { chmodSync(cacheDir, 0o755); }
+});

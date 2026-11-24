@@ -322,3 +322,21 @@ test('bank guard list and guard show on missing bank report NO_BANK and exit 2',
     assert.match(r.stderr, /^bank: no bank at /);
   }
 });
+
+test('bank.mjs hook command with TTY stdin prints usage to stderr and exits 2', { skip: process.platform === 'win32' }, () => {
+  const py = [
+    'import json, os, pty, subprocess, sys',
+    'm, s = pty.openpty()',
+    'p = subprocess.run(["node", sys.argv[1], sys.argv[2]], stdin=s, stdout=subprocess.PIPE, stderr=subprocess.PIPE)',
+    'os.close(s); os.close(m)',
+    'print(json.dumps({"rc": p.returncode, "out": p.stdout.decode(), "err": p.stderr.decode()}))',
+  ].join('\n');
+  for (const cmd of ['log-stub', 'git-guard', 'context-check', 'agent-isolation']) {
+    const r = spawnSync('python3', ['-c', py, SCRIPT, cmd], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const res = JSON.parse(r.stdout);
+    assert.equal(res.rc, 2, cmd);
+    assert.equal(res.out, '', cmd);
+    assert.equal(res.err, `usage: bank ${cmd} (reads JSON from stdin)\n`, cmd);
+  }
+});

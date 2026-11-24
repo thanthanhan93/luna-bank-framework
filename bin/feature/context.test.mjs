@@ -992,3 +992,63 @@ test('context subagent with missing bank: prints nothing for claude and opencode
     assert.equal(r.stderr, '', cli);
   }
 });
+
+test('context: unknown or missing sub prints usage to stderr and exits 0 with empty stdout', () => {
+  const bank = tmp(), repo = mkrepo('csub');
+  for (const args of [[], ['bogus']]) {
+    const r = run(bank, repo, 'context', ...args);
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /^usage: bank context </);
+  }
+});
+
+test('context: exception inside sub prints failed line on stdout and exits 0', () => {
+  const bank = tmp(), repo = mkrepo('cexc');
+  put(bank, 'rules/global', 'not a directory\n');
+  put(bank, 'knowledge/cexc', 'not a directory\n');
+  const rr = run(bank, repo, 'context', 'rules', '--global');
+  assert.equal(rr.status, 0);
+  assert.equal(rr.stderr, '');
+  assert.match(rr.stdout, /^bank: context rules failed: /);
+  const ri = run(bank, repo, 'context', 'index');
+  assert.equal(ri.status, 0);
+  assert.equal(ri.stderr, '');
+  assert.match(ri.stdout, /^bank: context index failed: /);
+});
+
+test('context off/on: unknown name prints valid names on stderr, exits 0, and leaves list unchanged', () => {
+  const bank = tmp(), repo = mkrepo('cunk');
+  assert.equal(run(bank, repo, 'context', 'off', 'works').status, 0);
+  const before = readFileSync(join(bank, '.cache/context-off'), 'utf8');
+  for (const verb of ['off', 'on']) {
+    const r = run(bank, repo, 'context', verb, 'bogus');
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /unknown context name bogus; use rules \| index \| skills \| works/);
+    assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), before);
+  }
+});
+
+test('context off/on/status: missing bank prints NO_BANK on stdout and exits 0', () => {
+  const missing = join(tmp(), 'nobank-sw'), repo = mkrepo('cnb');
+  for (const args of [['status'], ['off', 'works'], ['on', 'works']]) {
+    const r = run(missing, repo, 'context', ...args);
+    assert.equal(r.status, 0, args.join(' '));
+    assert.equal(r.stderr, '', args.join(' '));
+    assert.match(r.stdout, /^bank: no bank at /, args.join(' '));
+  }
+});
+
+test('context off/on: write failure prints failed line on stdout, exits 0, and keeps previous list', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const bank = tmp(), repo = mkrepo('cwf');
+  assert.equal(run(bank, repo, 'context', 'off', 'works').status, 0);
+  const offFile = join(bank, '.cache/context-off');
+  chmodSync(offFile, 0o444);
+  try {
+    const r = run(bank, repo, 'context', 'off', 'rules');
+    assert.equal(r.status, 0);
+    assert.match(r.stdout, /^bank: context off failed: /);
+    assert.equal(readFileSync(offFile, 'utf8'), 'works\n');
+  } finally { chmodSync(offFile, 0o644); }
+});

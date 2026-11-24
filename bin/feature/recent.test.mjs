@@ -216,3 +216,15 @@ test('recent --file: a relative path resolves against cwd (subdir, ../), header 
   const home = run(bank, join(repo, 'src/deep'), 'recent', '--file', '~/nowhere/x.ts');
   assert.equal(home.status, 0); assert.ok(home.stdout.startsWith(`recent --file ${homedir()}/nowhere/x.ts `), home.stdout); assert.match(home.stdout, /no sessions touched this file/);
 });
+
+test('recent: empty bank prints no sessions logged and recent --file prints no sessions touched this file, exit 0', () => {
+  const bank = mkbank(), repo = mkrepo('rec-empty');
+  const r1 = run(bank, repo, 'recent');
+  assert.equal(r1.status, 0);
+  assert.equal(r1.stderr, '');
+  assert.match(r1.stdout, /^no sessions logged$/m);
+  const r2 = run(bank, repo, 'recent', '--file', 'missing.mjs');
+  assert.equal(r2.status, 0);
+  assert.equal(r2.stderr, '');
+  assert.match(r2.stdout, /^no sessions touched this file$/m);
+});

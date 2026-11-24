@@ -516,3 +516,22 @@ test('unitText: every numbered line the extractor sees is a line of the unit log
   assert.ok(nums.every(n => n >= 1 && n <= logLines), `numbered lines ${nums} must lie within the log's ${logLines} lines`);
   for (const n of nums) assert.ok(text.includes(`${n}: ${log.split('\n')[n - 1]}`), `line ${n} quotes the log's own line ${n}`);
 });
+
+test('prep: git rev-parse HEAD failure exits 1 after creating run dir without units.json, not an open run', () => {
+  const b = tmp();
+  g(b, 'init', '-q'); // unborn HEAD: no commits yet
+  put(b, 'work/p/log/2026-01-01-0100-a.md', LOG('sess-a1'));
+  const r1 = run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  assert.equal(r1.status, 1);
+  assert.match(r1.stderr, /git rev-parse/);
+  const runs = runsOf(b);
+  assert.equal(runs.length, 1);
+  assert.equal(existsSync(join(b, '.cache/curate', runs[0], 'units.json')), false);
+
+  // An incomplete dir without units.json is not an open run: once HEAD exists, prep takes the log
+  g(b, 'add', '-A');
+  g(b, 'commit', '-q', '-m', 'init');
+  const r2 = run(b, 'curate', 'prep', '--project', 'p', '--stage');
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.match(r2.stdout, /1 units in 1 batches/);
+});

@@ -54,7 +54,7 @@ Which event runs which step is owned by [adapters](adapters.md); this file owns 
 | command | unknown or missing | usage on stderr, exit 2 | nothing runs | test: bin/bank-cli.test.mjs "bank.mjs unknown or missing command prints exact USAGE to stderr and exits 2" |
 | `config/defaults.json` | missing or unparsable | one stderr line naming the file, non-zero exit | nothing runs until the checkout is repaired | test: bin/bank-cli.test.mjs "bank context exits non-zero when config/defaults.json is missing" |
 | bank | missing | `NO_BANK` on stderr; exit code per command (stated per step) | none | test: bin/bank-cli.test.mjs "bank.mjs NO_BANK exit codes and byte-identical output per command" |
-| stdin of a hook command | a TTY | usage on stderr, exit 2 | none | none |
+| stdin of a hook command | a TTY | usage on stderr, exit 2 | none | test: bin/bank-cli.test.mjs "bank.mjs hook command with TTY stdin prints usage to stderr and exits 2" |
 
 ### 1. Session-start inject
 
@@ -80,8 +80,8 @@ Every sub exits 0. Every block except `rules` is cut under `OUT_MAX` with a trun
 | any sub | bank missing | `rules`: `NO_BANK` on stderr, empty stdout; others print nothing | no bank text reaches the model | test: bin/feature/context.test.mjs "missing bank: rules warns once, index silent, exit 0" |
 | any sub | switched off | prints nothing | absent until `context on` and next start | test: bin/feature/context.test.mjs "context off/on/status: switch gates rules, works, index, skills; glossary and protocol stay on" |
 | a rule, note or skill file | unreadable | stderr names it; it is left out | others print | test: bin/feature/context.test.mjs "bad file is skipped, rest still printed" |
-| any sub | unknown sub | usage on stderr, exit 0 | nothing injected | none |
-| any sub | exception | stdout `bank: context <sub> failed: <msg>` | that line is injected | none |
+| any sub | unknown sub | usage on stderr, exit 0 | nothing injected | test: bin/feature/context.test.mjs "context: unknown or missing sub prints usage to stderr and exits 0 with empty stdout" |
+| any sub | exception | stdout `bank: context <sub> failed: <msg>` | that line is injected | test: bin/feature/context.test.mjs "context: exception inside sub prints failed line on stdout and exits 0" |
 
 ### 2. Context switch
 
@@ -91,9 +91,9 @@ Every sub exits 0. Every block except `rules` is cut under `OUT_MAX` with a trun
 |---|---|---|---|---|
 | names | normal | no name means all of the group; prints the new lists and when they apply (next start, `/clear`, `/compact`; next subagent start) | - | test: bin/feature/context.test.mjs "context off/on/status: switch gates rules, works, index, skills; glossary and protocol stay on" |
 | `works` with `--subagent` | not switchable for subagents | stderr `bank: works never goes to subagents`, exit 0 | list unchanged | test: bin/feature/context.test.mjs "context subagent: own switch, independent of the main switch; works is rejected; status shows both lines" |
-| name | unknown | stderr names the valid ones, exit 0 | list unchanged | none |
-| bank | missing | stdout `NO_BANK`, exit 0 | none | none |
-| list | write fails | stdout `bank: context <sub> failed: <msg>`, exit 0 | previous list kept | none |
+| name | unknown | stderr names the valid ones, exit 0 | list unchanged | test: bin/feature/context.test.mjs "context off/on: unknown name prints valid names on stderr, exits 0, and leaves list unchanged" |
+| bank | missing | stdout `NO_BANK`, exit 0 | none | test: bin/feature/context.test.mjs "context off/on/status: missing bank prints NO_BANK on stdout and exits 0" |
+| list | write fails | stdout `bank: context <sub> failed: <msg>`, exit 0 | previous list kept | test: bin/feature/context.test.mjs "context off/on: write failure prints failed line on stdout, exits 0, and keeps previous list" |
 
 Global rules loaded by Claude Code from its own rules dir and skills in CLI skill dirs are not switched.
 
@@ -118,11 +118,11 @@ Global rules loaded by Claude Code from its own rules dir and skills in CLI skil
 | `claim` | normal, from a linked worktree or with `--branch` + `--checkout` | 3-line link written atomically; re-claim by the same branch succeeds | - | test: bin/feature/backlog.test.mjs "backlog claim --branch --checkout: delegated claim from main checkout, idempotent, conflict, validation" |
 | `claim` | main checkout without flags, detached HEAD, no git | stderr, exit 1 | not linked | test: bin/feature/backlog.test.mjs "backlog claim: detached HEAD and non-git cwd are refused, no link written" |
 | `claim` | link held by another branch | stdout `<id> taken by <owner>`, exit 1 | other link stays | test: bin/feature/backlog.test.mjs "backlog: concurrent claimants, context output, sort, tags, cap, unavailable" |
-| `release`, `drop`, `done` | link held by another branch, no `--force` | stdout `<id> taken by <owner>`, exit 1 | unchanged | none |
+| `release`, `drop`, `done` | link held by another branch, no `--force` | stdout `<id> taken by <owner>`, exit 1 | unchanged | test: bin/feature/backlog.test.mjs "backlog release, drop, done: link held by another branch without --force prints taken by owner, exits 1, leaves item and claim unchanged" |
 | `done` | normal | `status: done`, `waits-on:` cleared, Notes and Comments kept, `Done:` line, moved to `done/`, link removed, log reminder printed | - | test: bin/feature/backlog.test.mjs "backlog done: sets status done, clears waits-on, preserves Notes and Comments" |
 | `done` | `kind: fix` without `Cause:` or `catchable:` | stderr warning; still closes | - | test: bin/feature/backlog.test.mjs "backlog done: a kind fix item without Cause: or catchable: warns on stderr and still closes; with both it is silent" |
 | `done` | `--evidence` without a path | stderr, exit 2 | not done | test: bin/feature/backlog.test.mjs "backlog done --evidence: odd paths pass through; missing value exits 2 and moves nothing; first --evidence wins" |
-| `done` | today's done file exists | `<id> already marked done`, exit 2 | item stays open | none |
+| `done` | today's done file exists | `<id> already marked done`, exit 2 | item stays open | test: bin/feature/backlog.test.mjs "backlog done: today's done file exists exits 2 with already marked done and leaves item open" |
 | verb | missing, unknown or removed (`rename`, `clean`) | usage, exit 2 | files untouched | test: bin/feature/backlog.test.mjs "backlog rename: removed verb exits 2 with usage; item, claim and logs untouched" |
 | any write | concurrent writers | every update kept, no torn file | - | test: bin/feature/backlog.test.mjs "backlog: concurrent status/assign/comment/todo/done writes preserve all updates without torn files" |
 | bank | missing | `NO_BANK`, exit 2 (`sync --bg`: silent exit 0) | none | test: bin/bank-cli.test.mjs "backlog sync --bg without a bank fails open: exit 0, no output; other backlog verbs still exit 2" |
@@ -145,7 +145,7 @@ Not checked: two sessions in one worktree claiming the same item.
 | `gh` | missing, error, timeout, bad JSON | nothing moved; entry kept with `gh` failed | flag `gh as of <age>` in `list` and `works` | test: bin/feature/backlog-sync.test.mjs "sync: gh failure moves nothing, keeps the old entry and sets ghOk false" |
 | done file | already exists | no second move | item stays open | test: bin/feature/backlog-sync.test.mjs "sync: existing done/<id>-<today>.md survives; no second Done line" |
 | one item | throws | stderr names the id; exit 0 | other items go on | test: bin/feature/backlog-sync.test.mjs "sync: a failing item is reported on stderr with its id; exit stays 0" |
-| cache | write fails | stderr line, exit 0 | old cache read next time | none |
+| cache | write fails | stderr line, exit 0 | old cache read next time | test: bin/feature/backlog-sync.test.mjs "sync: cache write failure logs to stderr, exits 0, and preserves old cache for next read" |
 | project | none | one stderr line, exit 0 | none | test: bin/feature/backlog.test.mjs "backlog sync: no resolvable project exits 0 with one stderr line" |
 | `--bg` | normal | returns before `gh` finishes; child output discarded | user sees moves in the next `works` and `list` | test: bin/feature/backlog.test.mjs "backlog sync --bg returns before a slow gh finishes" |
 
@@ -160,7 +160,7 @@ Not checked: two sessions in one worktree claiming the same item.
 | end event | a log the session wrote with Write or Edit | `closed:`, `session:`, `cwd:` stamped | - | test: bin/feature/log-stub-quality.test.mjs "log-stub SessionEnd closes only logs this session wrote via Write/Edit" |
 | end event | a log found by Bash redirect or heading match | `session:`, `cwd:` stamped, not `closed:` | - | test: bin/feature/log-stub-quality.test.mjs "K5 SessionEnd stamps session+cwd on Bash-written logs" |
 | compaction | any log | not closed | - | test: bin/feature/log-stub-quality.test.mjs "log-stub: SessionEnd sets closed on session log, PreCompact does not" |
-| stamp | throws | swallowed | log unstamped; curate waits for the fresh window | none |
+| stamp | throws | swallowed | log unstamped; curate waits for the fresh window | test: bin/feature/log-stub-quality.test.mjs "log-stub: stamp write error is swallowed, log stays unstamped and curate prep waits for fresh window" |
 | log headings | missing or out of order | `check` warns (step 10) | log kept | test: bin/feature/check.test.mjs "lintLog: valid log clean; markdown heading, missing or out-of-order heading warn" |
 
 ### 6. Stub and sweep
@@ -178,7 +178,7 @@ A stub holds, in order: header and pointers (`session:`, `transcript:`, `cwd:`, 
 | transcript | only `/clear` markup, no user text | no stub | nothing to curate | test: bin/feature/log-stub.test.mjs "log-stub: transcript whose only user records are /clear markup writes no stub; /clear then a real turn still does" |
 | cwd | under the temp dir while the bank is not | no stub | - | test: bin/feature/log-stub-quality.test.mjs "K4 stub: none when cwd is under os.tmpdir() (symlink-resolved) and the bank is not temp" |
 | cwd | dead with no git ancestor | no stub | - | test: bin/feature/log-stub.test.mjs "log-stub: dead cwd with no git ancestor writes nothing" |
-| stub write | temp write or rename throws | stderr line, exit 0 | previous stub stays whole | none |
+| stub write | temp write or rename throws | stderr line, exit 0 | previous stub stays whole | test: bin/feature/log-stub.test.mjs "log-stub: temp write failure prints stderr line, exits 0, and keeps previous stub whole" |
 | sweep | normal | replays idle sessions of the last `SWEEP_DAYS` whose end hook never ran, at most `SWEEP_CAP` per run, oldest first, closing like an end event | - | test: bin/feature/log-sweep.test.mjs "sweep: at most SWEEP_CAP sessions per run, oldest first" |
 | sweep | live session or already-closed record | left alone | - | test: bin/feature/log-sweep.test.mjs "sweep: live session and already-closed record are left alone" |
 | sweep | writer throws or writes nothing | session recorded by transcript time | not replayed until the transcript changes | test: bin/feature/log-sweep.test.mjs "sweep: a session that yields no record (writer false or throws) is ledgered by mtime and not re-read until the transcript moves" |
@@ -195,7 +195,7 @@ A stub holds, in order: header and pointers (`session:`, `transcript:`, `cwd:`, 
 | `--file <path>` | normal | sessions of this project whose stub lists the path as modified or read, modified and narrow first, with branch and Intent | - | test: bin/feature/recent.test.mjs "recent --file: worktree path of a removed worktree and repo-relative input find the session with its Intent" |
 | args | other forms, `--days` below 1 | usage, exit 2 | none | test: bin/feature/recent.test.mjs "recent: --file usage errors and no repo" |
 | `--file` | cwd not a git repo | stderr, exit 1 | none | test: bin/feature/recent.test.mjs "recent: --file usage errors and no repo" |
-| result | empty | `no sessions logged` or `no sessions touched this file`, exit 0 | none | none |
+| result | empty | `no sessions logged` or `no sessions touched this file`, exit 0 | none | test: bin/feature/recent.test.mjs "recent: empty bank prints no sessions logged and recent --file prints no sessions touched this file, exit 0" |
 | bank | missing | `NO_BANK`, exit 2 | none | test: bin/bank-cli.test.mjs "bank.mjs NO_BANK exit codes and byte-identical output per command" |
 
 ### 8. Search
@@ -214,7 +214,7 @@ Other projects' rules are found with `rg` per `protocol/protocol.md` § Knowledg
 | `OLLAMA_HOST` | not loopback | no request sent; FTS only | note text never leaves the machine | test: bin/feature/search.test.mjs "non-loopback OLLAMA_HOST: no request sent, fts-only status" |
 | embedding | stops part way | `# mode: hybrid (partial index: ...)` | next call embeds the rest | test: bin/feature/search-index.test.mjs "mid-sync embed failure then retry: stops on error, retried next call" |
 | `--k` | not an integer ≥ 1 | stderr warning, k = 5 | - | test: bin/feature/search.test.mjs "--k: non-integer or < 1 uses 5 with a stderr warning" |
-| terms | none usable | usage on stderr, exit 0 | - | none |
+| terms | none usable | usage on stderr, exit 0 | - | test: bin/feature/search.test.mjs "cli: no usable terms (empty, punctuation, operators only) prints usage on stderr and exits 0" |
 | cache | not writable | stderr warning; in-memory index | slower, not persisted | test: bin/feature/search-index.test.mjs "read-only cache: chmod 500 .cache falls back to :memory:, stderr warning, results printed, exit 0" |
 | cache | corrupt or old schema | deleted and rebuilt once, warning | second failure exits 2 | test: bin/feature/search-index.test.mjs "corrupt bank.db (garbage bytes) rebuilds with warning" |
 | `--index` | normal | embeds every note with no shared budget; one summary line | - | test: bin/feature/search-index.test.mjs "bank search --index: full index with no embed budget, one-line summary, exit 0" |
@@ -280,12 +280,12 @@ Not checked: other projects' files when run inside a repo.
 | purge now | kind valid and `x-bank: 1` sent | trash entries of that kind purged | missing header 403, bad or missing kind 400 | test: bin/feature/serve.test.mjs "serve: POST /api/purge purges by kind, validates kind and x-bank header" |
 | delete | a log or stub in `work/<p>/log/` (not archive) | 403 | file unchanged | test: bin/feature/serve.test.mjs "serve: delete refuses a log or stub in work/<p>/log/, allows other files and the archive" |
 | delete, read | traversal, symlink, not a bank file | 404 | file unchanged | test: bin/feature/serve.test.mjs "serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations" |
-| restore | bad id or path / not in trash / target exists / symlinked dir | 400 / 404 / 409 / 400 | trash copy stays | none |
+| restore | bad id or path / not in trash / target exists / symlinked dir | 400 / 404 / 409 / 400 | trash copy stays | test: bin/feature/serve.test.mjs "serve: restore failure cases (400 bad id/path, 404 not in trash, 409 target exists, 400 symlinked dir) keep trash copy" |
 | commit | normal | local snapshot commit, never pushed; secret files held back | - | test: bin/feature/serve.test.mjs "serve: POST /api/commit creates snapshot commit and clears dirty count" |
 | commit | not a repo, detached HEAD, merge in progress, commit fails | 500 or 409 with the sync message | nothing committed | test: bin/feature/sync-commit.test.mjs "snapshotBank: not a git repo returns code 1 and stop true" |
 | state | unpushed commits | `ahead` count; null without upstream | - | test: bin/feature/serve.test.mjs "serve: /api/state ahead counts unpushed commits, null without upstream" |
-| port | in use | prints busy, opens that URL | old server keeps serving | none |
-| bank | missing | exits non-zero, no server | none | none |
+| port | in use | prints busy, opens that URL | old server keeps serving | test: bin/feature/serve.test.mjs "serve: port in use prints busy, opens that URL, and old server keeps serving" |
+| bank | missing | exits non-zero, no server | none | test: bin/feature/serve.test.mjs "serve: missing bank exits non-zero without starting a server" |
 
 ## Invariants
 
@@ -297,7 +297,7 @@ Not checked: other projects' files when run inside a repo.
 | A file matching a `SECRETS` pattern is never committed by sync or the UI snapshot | test: bin/feature/sync-commit.test.mjs "snapshotBank: holds back file matching SECRETS pattern" |
 | A note with `invalid_at` is in neither INDEX nor search | test: bin/feature/search-index.test.mjs "invalid_at notes are not searchable, also when invalidated after indexing" |
 | Two claims of one id never both succeed | test: bin/feature/backlog.test.mjs "backlog: concurrent claimants, context output, sort, tags, cap, unavailable" |
-| A stub is replaced only whole (temp file and rename) | none |
+| A stub is replaced only whole (temp file and rename) | test: bin/feature/log-stub.test.mjs "log-stub: stub is replaced atomically by temp file and rename (new inode, no leftover tmp)" |
 | No bank command deletes a log or stub; curate moves them to `log/archive/` | test: bin/feature/serve.test.mjs "serve: delete refuses a log or stub in work/<p>/log/, allows other files and the archive" |
 | Items and links change only through backlog verbs, except `## Notes` | prompt: protocol/backlog.md § Backlog item format |
 
