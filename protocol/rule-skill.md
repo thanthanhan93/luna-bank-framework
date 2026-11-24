@@ -19,7 +19,7 @@ Rule only:
 - Every line passes Rules condition (4) in protocol.md: a line that fires at a moment a skill description could name moves to a skill.
 
 Skill only:
-- Steps in run order; a body approaching `RULES_WARN` (`bin/feature/context.mjs`) groups them under headings by phase (before / while / after).
+- Steps in run order; steps spanning several phases group under phase headings (before / while / after).
 - Do not restate the trigger: the `description` carries it.
 
 ## Description
