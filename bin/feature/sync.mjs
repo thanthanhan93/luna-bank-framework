@@ -7,13 +7,13 @@ import { BANK } from '../infra/roots.mjs';
 import { project, gitLongMs } from '../infra/git.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
 import { isDir } from '../infra/fs.mjs';
-import { SECRETS } from '../infra/secrets.mjs';
+import { SECRETS, scanExempt } from '../infra/secrets.mjs';
 import { today } from '../infra/time.mjs';
 import { writeSyncFail, clearSyncFail } from '../entity/cache.mjs';
 
 const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRETS) if (re.test(l)) return name; }; // first pattern name hit, never the match
 // Name of the first secret pattern in bank file `rel`, else undefined. snapshotBank holds back such a file; curate commit keeps its sources in log/.
-export const secretOf = rel => { try { return secretIn(readFileSync(join(BANK, rel), 'utf8')); } catch {} }; // unreadable = deleted file: let through, committed as deletion
+export const secretOf = rel => { if (scanExempt(rel)) return; try { return secretIn(readFileSync(join(BANK, rel), 'utf8')); } catch {} }; // unreadable = deleted file: let through, committed as deletion
 const firstLine = r => (r.stderr || r.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'failed';
 
 const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
