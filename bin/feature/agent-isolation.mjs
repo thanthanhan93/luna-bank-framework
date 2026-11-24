@@ -6,7 +6,7 @@
 // Read-only and implementer tiers never keep isolation: read-only agents lose nothing,
 // implementer edits must land on the item's PR branch. Other types keep isolation
 // unless the brief names an item worktree (`.worktrees/`), the placement rule's trigger.
-const STRIP_TYPES = /^(?:luna-bank:)?(?:explore|researcher|thinker|reviewer|implementer)$/;
+const STRIP_TYPES = /^(?:luna-bank:)?(?:explore|researcher|thinker|reviewer|dumbee|implementer)$/;
 
 function agentIsolation(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
