@@ -320,3 +320,17 @@ test('pstack/orca.md: specifies agy quota recovery procedure without literal mod
     assert.ok(orca.includes(needle), `pstack/orca.md missing "${needle}"`);
   }
 });
+
+test('pstack/bank.md: Rebase Replace payloads are identical and Todo-tick sites point to protocol/backlog.md', () => {
+  const bank = readFileSync(join(ROOT, 'pstack', 'bank.md'), 'utf8');
+  const rebasePayloads = [...bank.matchAll(/^- \*\*Replace\*\* "Rebase into [^"]+" with: (.+)$/gm)].map(m => m[1]);
+  assert.equal(rebasePayloads.length, 3, 'expected 3 Rebase Replace bullets');
+  assert.equal(new Set(rebasePayloads).size, 1, `expected identical Rebase payloads, got: ${rebasePayloads.join(' | ')}`);
+
+  const todoSites = [...bank.matchAll(/^- \*\*(?:Before|After)\*\* "Open PRs ready" add: (.+)$/gm)].map(m => m[1]);
+  assert.equal(todoSites.length, 2, 'expected Before and After Open PRs ready bullets');
+  for (const line of todoSites) {
+    assert.ok(line.includes('protocol/backlog.md'), `expected protocol/backlog.md pointer in: ${line}`);
+    assert.ok(!line.includes('bank backlog todo'), `expected no restated bank backlog todo command in: ${line}`);
+  }
+});
