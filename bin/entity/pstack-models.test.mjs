@@ -24,24 +24,31 @@ test('parseModels parses real pstack/models.md roles, presets (stripping default
     { role: 'reviewer', file: 'agents/reviewer.md' },
     { role: 'thinker', file: 'agents/thinker.md' },
     { role: 'researcher', file: 'agents/researcher.md' },
+    { role: 'dumbee', file: 'agents/dumbee.md' },
   ]);
   assert.deepEqual(presets, [
     { preset: 'cheap', cells: { implementer: 'agy', reviewer: 'agy', thinker: 'agy', researcher: 'agy' } },
     { preset: 'cross-family', cells: { implementer: 'opencode', reviewer: 'agy', thinker: 'claude', researcher: 'agy' } },
     { preset: 'claude-only', cells: { implementer: 'claude', reviewer: 'claude', thinker: 'claude', researcher: 'claude' } },
   ]);
-  assert.equal(models.length, 17);
+  assert.equal(models.length, 18);
   assert.deepEqual(models[0], {
     pstackRole: 'feature, refactoring',
     claude: 'sonnet',
     opencode: 'jet-executor/glm-5p3-flash',
     agy: 'gemini-4-hydrogen',
   });
-  assert.deepEqual(models.at(-5), {
+  assert.deepEqual(models.at(-6), {
     pstackRole: 'reviewer',
     claude: 'opus',
     opencode: 'jet-executor/glm-5p3',
     agy: 'gemini-4-neon',
+  });
+  assert.deepEqual(models.at(-5), {
+    pstackRole: 'dumbee',
+    claude: 'sonnet',
+    opencode: 'jet-executor/glm-5p3-flash',
+    agy: 'gemini-4-hydrogen',
   });
   assert.deepEqual(models.at(-4), {
     pstackRole: 'claude lead',
@@ -86,7 +93,7 @@ test('renderSheet renders expected header, generated line, role rows, and tail s
   assert.match(claude, /^reviewer: opus$/m);
   assert.match(claude, /^claude lead: role-lead$/m);
   assert.doesNotMatch(claude, /^escalation:/m);
-  assert.match(claude, /\nreviewer: opus\nclaude lead: role-lead\n\ndefault effort: medium\nsession hook: on\n$/);
+  assert.match(claude, /\nreviewer: opus\ndumbee: sonnet\nclaude lead: role-lead\n\ndefault effort: medium\nsession hook: on\n$/);
 
   const opencode = renderSheet(parsed, 'opencode');
   assert.ok(opencode.endsWith('\n'));
@@ -100,7 +107,7 @@ test('renderSheet renders expected header, generated line, role rows, and tail s
   assert.doesNotMatch(opencode, /^default effort:/m);
   assert.doesNotMatch(opencode, /^escalation:/m);
   assert.match(opencode, /^feature, refactoring: jet-executor\/glm-5p3-flash$/m);
-  assert.match(opencode, /\nreviewer: jet-executor\/glm-5p3\n\nsession hook: on\n$/);
+  assert.match(opencode, /\nreviewer: jet-executor\/glm-5p3\ndumbee: jet-executor\/glm-5p3-flash\n\nsession hook: on\n$/);
 
   const agy = renderSheet(parsed, 'agy');
   assert.ok(agy.endsWith('\n'));
