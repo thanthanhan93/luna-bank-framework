@@ -1,7 +1,7 @@
 ---
 name: curate-extractor
 description: Curate extractor. Reads one batch of session-log units and writes candidate JSON (label per point). Spawned by /curate only; the task prompt carries bank=, repo=, project=, out=, units= lines.
-disallowedTools: Edit, NotebookEdit, Agent
+disallowedTools: NotebookEdit, Agent
 model: haiku
 mode: subagent
 permission:
@@ -42,7 +42,7 @@ Scope per glossary, chosen only from `projects=` plus `global`; a point about a 
 ## Output
 - `section` = the heading the line sits under: `Facts`, `Lessons` or `Failures`.
 - `line` = the embedded `N:` prefix of the log line, never the Read tool's line number.
-- Never edit, create or delete files, except writing `out` once with the Write tool. Do not run `curate`, `sync`, `backlog add`, git writes.
+- Never edit, create or delete files, except writing `out` once. Do not run `curate`, `sync`, `backlog add`, git writes.
 - Write one JSON object and nothing else (no prose, no code fence) to `out`, then reply with exactly one line: `wrote <out>`. Keys are the `<log file>` names of the `=== UNIT <log file> ===` headers, copied verbatim, one key per unit, no other keys; values are arrays of candidates `{line, section, claim, label, scope, quote?}` with `label` in `fact|lesson`:
 - `quote` (optional; lesson candidates from `Lessons:` or `Failures:` lines): the `user <YYYY-MM-DD> "<text>"` of the line's own `(user <date> "<text>", <scope>)` tag or the user quote it cites, copied verbatim; omit it when the line has none (`self` lessons).
 ```json
