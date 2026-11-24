@@ -172,6 +172,5 @@ Trigger/Input: end of the run, a pause, or a pickup.
 
 ### Undecided
 
-- `pstack/orca.md:28` passes `--model role-lead` for Orca leads, while `pstack/models.md:5` says model names live only in its Models table, which has no lead row.
 - `docs/proposals/2026-11-22-orca-dispatch-design-proposal.md:34` names the agy reviewer `gemini-4-neon-high`; `pstack/models.md` `reviewer` row holds `gemini-4-neon` with effort picked per unit (ADR 0045).
 - No owner states a progress-reply format or the auto-mode entry for pstack runs; the bank guard `auto-mode-override` still keys on `echo auto-mode-on`, which no live skill emits.
