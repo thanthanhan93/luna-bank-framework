@@ -520,17 +520,17 @@ function syncOpencodeJson(ocJson, sheetPath, pstackRef) {
 }
 
 function pstackSheetsStep(pinnedVer) {
-  const { models } = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'));
-  syncSheet(join(claudeConfigDir(), 'pstack-models.md'), renderSheet(models, 'claude'));
+  const parsed = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'));
+  syncSheet(join(claudeConfigDir(), 'pstack-models.md'), renderSheet(parsed, 'claude'));
   const ocDir = join(HOME, '.config', 'opencode');
   if (existsSync(ocDir)) {
     const ocSheet = join(ocDir, 'pstack-models.md');
-    syncSheet(ocSheet, renderSheet(models, 'opencode'));
+    syncSheet(ocSheet, renderSheet(parsed, 'opencode'));
     syncOpencodeJson(join(ocDir, 'opencode.json'), ocSheet, pinnedVer ? `github:${PSTACK_REPO}#v${pinnedVer}` : '');
   }
   const geminiDir = join(HOME, '.gemini');
   if (existsSync(geminiDir)) {
-    syncSheet(join(geminiDir, 'config', 'pstack-models.md'), renderSheet(models, 'agy'));
+    syncSheet(join(geminiDir, 'config', 'pstack-models.md'), renderSheet(parsed, 'agy'));
   }
 }
 
