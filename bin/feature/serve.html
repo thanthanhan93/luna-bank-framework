@@ -1348,6 +1348,9 @@ details.g-sub > summary { position: static; text-transform: none; letter-spacing
 .chip-ready, .chip-open { background: var(--primary-light); border-color: var(--primary-border); color: var(--state-open); }
 .chip-blocked { background: var(--state-blocked); border-color: transparent; color: #fff; }
 .chip-drift, .chip-gh-stale { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+.chip-idle-amber { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+.chip-idle-orange { background: color-mix(in srgb, var(--warn-bg) 50%, var(--danger-bg)); border-color: color-mix(in srgb, var(--warn-border) 50%, var(--danger-border)); color: color-mix(in srgb, var(--warn-text) 55%, var(--danger)); }
+.chip-idle-red { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger); }
 .chip-assignee, .chip-waits-on { background: var(--bg-subtle); border-color: var(--border); color: var(--text-muted); }
 .chip-done { background: var(--pill-work-bg); border-color: transparent; color: var(--state-done); }
 .chip-curated { background: var(--curated-bg); border-color: transparent; color: var(--curated-text); }
@@ -1945,6 +1948,7 @@ table.fm tr:last-child td {
 .kanban-col-head .badge { margin-left: auto; }
 .kanban-col-head .x { border: 0; background: none; color: var(--text-faint); cursor: pointer; padding: 0 2px; font: inherit; line-height: 1; }
 .kanban-col-head .x:hover { color: var(--text); }
+.kanban-head .kb-stale { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--text-muted); cursor: pointer; }
 .kanban-col-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--text-faint); }
 .kanban-col[data-state="triage"] .kanban-col-dot { background: var(--text-faint); }
 .kanban-col[data-state="todo"] .kanban-col-dot { background: var(--state-parked); }
@@ -2276,7 +2280,7 @@ const PKEY = b => 'bank-ui-panel:' + b;
 const KKEY = b => 'bank-ui-kanban:' + b;
 const DONE_DAYS = 14;
 let panelState = { collapsed: false, width: 300 }, panelBank = null, activeView = null;
-let kanbanState = { cols: {}, group: 'parent', parent: '' }, kanbanBank = null, showAllDone = false;
+let kanbanState = { cols: {}, group: 'parent', parent: '', stale: false }, kanbanBank = null, showAllDone = false;
 const isAutoCollapseView = v => v === 'kanban' || v === 'trash';
 
 function saveKanbanState() {
@@ -2287,7 +2291,7 @@ function saveKanbanState() {
 function restoreKanbanState() {
   if (!S.bank || kanbanBank === S.bank) return;
   kanbanBank = S.bank;
-  kanbanState = { cols: {}, group: 'parent', parent: '' };
+  kanbanState = { cols: {}, group: 'parent', parent: '', stale: false };
   let v; try { v = JSON.parse(localStorage.getItem(KKEY(S.bank)) || ''); } catch {}
   if (v && typeof v === 'object') {
     if (v.cols && typeof v.cols === 'object') {
@@ -2295,6 +2299,7 @@ function restoreKanbanState() {
     }
     if (v.group === 'none' || v.group === 'parent') kanbanState.group = v.group;
     if (typeof v.parent === 'string') kanbanState.parent = v.parent;
+    if (typeof v.stale === 'boolean') kanbanState.stale = v.stale;
   }
 }
 
@@ -3175,6 +3180,7 @@ function kanbanCard(f) {
   if (st === 'blocked' && f.blockedReason) card.append(el('div', '\u26d4 ' + f.blockedReason, 'why'));
   const meta = el('div', null, 'kcard-meta');
   meta.append(el('span', ($('s').value === 'modified' ? f.mtime : f.created) || '', 'f-date'));
+  if (f.idleTier && st !== 'done') meta.append(chip(`idle ${f.idle}d`, 'chip-idle-' + f.idleTier)); // stale tier chip beside the date; done is never flagged
   if (f.refs?.length) {
     const ref = el('span', '↩ ' + f.refs.length, 'badge ref-badge');
     ref.title = `referenced by ${f.refs.length} file${f.refs.length === 1 ? '' : 's'}`;
@@ -3259,7 +3265,8 @@ function kanbanView() {
   const allItems = baseSort(filterFiles('kanban'));
   const parents = [...new Set(allItems.map(f => f.parent).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const activeParent = parents.includes(kanbanState.parent) ? kanbanState.parent : '';
-  const list = activeParent ? allItems.filter(f => f.parent === activeParent) : allItems;
+  const scoped = activeParent ? allItems.filter(f => f.parent === activeParent) : allItems;
+  const list = kanbanState.stale ? scoped.filter(f => f.idleTier) : scoped; // stale only: cards carrying an idle tier chip
   const openCount = list.filter(f => itemStateOf(f) !== 'done').length;
   const blocked = list.filter(f => f.status === 'blocked').length;
 
@@ -3282,7 +3289,13 @@ function kanbanView() {
 
   const x = el('button', '\u2715', 'btn');
   x.title = 'Back to dashboard'; x.setAttribute('aria-label', 'Back to dashboard'); x.onclick = home;
-  left.append(el('h2', 'Kanban'), el('span', `${openCount} open`, 'badge'), pj ? chip(pj, pj === 'global' ? 'chip-global' : '') : chip('all projects'), grpSel, parSel);
+  const staleCb = el('input'); staleCb.type = 'checkbox';
+  const staleTog = el('label', '', 'kb-stale');
+  staleTog.append(staleCb, 'stale only');
+  staleCb.checked = !!kanbanState.stale;
+  staleTog.onclick = ev => ev.stopPropagation();
+  staleCb.onchange = () => { kanbanState.stale = staleCb.checked; saveKanbanState(); kanbanView(); };
+  left.append(el('h2', 'Kanban'), el('span', `${openCount} open`, 'badge'), pj ? chip(pj, pj === 'global' ? 'chip-global' : '') : chip('all projects'), grpSel, parSel, staleTog);
   head.append(left, x);
   const note = list.length ? [`${openCount} open`, blocked ? `${blocked} blocked` : ''].filter(Boolean).join(' · ') : 'No backlog items.';
   v.append(head, el('div', note, 'hnote'));

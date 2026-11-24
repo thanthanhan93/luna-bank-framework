@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync, statSync, utimesSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, mkput, g, run, mkrepo, mkEnv, BASE, runEnv } from '../testkit.mjs';
+import { SCRIPT, tmp, mkput, g, run, mkrepo, mkEnv, BASE, runEnv, spawnBank } from '../testkit.mjs';
 import { today as localToday } from '../infra/time.mjs';
 import { itemRel, bdirRel, backlogOf } from '../entity/backlog.mjs';
 
 
 const put = mkput(0); // put with no age: mtime = now
+// The `touched:` stamp mutateItem writes on every change is dynamic (ISO of now): drop it before
+// comparing whole file contents; the stamp itself is asserted in its own test below.
+const stripTouched = s => s.replace(/^touched: .*\r?\n/m, '');
 
 test('backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo', () => {
   const bank = tmp(), repo = mkrepo('blint'), f = join(bank, 'work/blint/backlog/gate.md');
@@ -648,7 +651,8 @@ test('backlog status: validates transitions, assignee, waits-on, intent, blocked
   // leaving triage with --intent to todo requires --waits-on
   assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'todo', '--intent', 'ship it').status, 2);
   assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'todo', '--intent', 'ship it', '--waits-on', 'blocker').status, 0);
-  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: blocker$/m);
+  assert.match(readFileSync(f, 'utf8'), /^status: todo$/m);
+  assert.match(readFileSync(f, 'utf8'), /^waits-on: blocker$/m);
 
   // running without assignee is refused; ready without assignee is allowed once waits-on is done; open waits-on refuses ready and running
   assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'ready').status, 2); // still blocked by open blocker
@@ -666,7 +670,9 @@ test('backlog status: validates transitions, assignee, waits-on, intent, blocked
   // delegated claim from main checkout, then status running/review/blocked from main checkout on claimed item
   assert.equal(run(bank, repo, 'backlog', 'claim', 'main-task', '--branch', 'feat-st', '--checkout', wt).status, 0);
   assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'running', '--dispatch', 'ctx_abc').status, 0);
-  assert.match(readFileSync(f, 'utf8'), /^status: running\nassignee: antigravity\ndispatch: ctx_abc$/m);
+  assert.match(readFileSync(f, 'utf8'), /^status: running$/m);
+  assert.match(readFileSync(f, 'utf8'), /^assignee: antigravity$/m);
+  assert.match(readFileSync(f, 'utf8'), /^dispatch: ctx_abc$/m);
   assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'review').status, 0);
   assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'blocked').status, 2); // missing --comment
   assert.equal(run(bank, repo, 'backlog', 'status', 'main-task', 'blocked', '--comment', 'owner approves merge').status, 0);
@@ -715,7 +721,7 @@ test('backlog todo: adds open lines and marks 1-based open todos done while pres
   assert.equal(run(bank, repo, 'backlog', 'todo', 't', '--done', '1', '--add', 'step three').status, 0);
 
   const txt = readFileSync(f, 'utf8');
-  assert.equal(txt, '---\nstatus: running\n---\n# T\nIntent: x\nTodo:\n- [ ] step two\n- [ ] step three\n- [x] pre done\n- [x] step one\nPlan: work/td1/docs/t/plan.md\n## Notes\nhandoff\n## Comments\n- 2026-11-21 10:00 a: note\n');
+  assert.equal(stripTouched(txt), '---\nstatus: running\n---\n# T\nIntent: x\nTodo:\n- [ ] step two\n- [ ] step three\n- [x] pre done\n- [x] step one\nPlan: work/td1/docs/t/plan.md\n## Notes\nhandoff\n## Comments\n- 2026-11-21 10:00 a: note\n');
 });
 
 test('backlog show: bounded output (open todos, notes, latest 30 comments, 2KB cap) from main checkout', () => {
@@ -975,7 +981,7 @@ test('backlog todo --replace: replaces open todo text without changing checkbox 
   const r1 = run(bank, repo, 'backlog', 'todo', '--replace', '1', 'clean step one', 't', '--replace', '2', 'clean step two\n- [x] fake');
   assert.equal(r1.status, 0, r1.stderr);
   assert.equal(r1.stdout.trim(), 'updated todo: t');
-  assert.equal(readFileSync(f, 'utf8'), [
+  assert.equal(stripTouched(readFileSync(f, 'utf8')), [
     '---',
     'created: 2026-11-21',
     'kind: feat',
@@ -1002,7 +1008,7 @@ test('backlog todo --replace: replaces open todo text without changing checkbox 
   // Combining --replace with --add and --done on a different index preserves checkbox states
   const r2 = run(bank, repo, 'backlog', 'todo', 't', '--replace', '1', 'revised step one', '--done', '2', '--add', 'step three');
   assert.equal(r2.status, 0, r2.stderr);
-  assert.equal(readFileSync(f, 'utf8'), [
+  assert.equal(stripTouched(readFileSync(f, 'utf8')), [
     '---',
     'created: 2026-11-21',
     'kind: feat',
@@ -1195,34 +1201,40 @@ test('backlog status --intent and --waits-on: derives lane automatically and pre
   const r2 = run(bank, repo, 'backlog', 'status', 'idea', '--waits-on', 'blocker');
   assert.equal(r2.status, 0, r2.stderr);
   assert.equal(r2.stdout.trim(), 'idea: ready -> todo');
-  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: blocker$/m);
+  assert.match(readFileSync(f, 'utf8'), /^status: todo$/m);
+  assert.match(readFileSync(f, 'utf8'), /^waits-on: blocker$/m);
 
   // todo item editing --intent (both edit-only and explicit `triage --intent`) preserves active item-ref and condition waits-on
   const r3 = run(bank, repo, 'backlog', 'status', 'idea', '--intent', 'refined intent');
   assert.equal(r3.status, 0, r3.stderr);
   assert.equal(r3.stdout.trim(), 'idea: todo -> todo');
-  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: blocker$/m);
+  assert.match(readFileSync(f, 'utf8'), /^status: todo$/m);
+  assert.match(readFileSync(f, 'utf8'), /^waits-on: blocker$/m);
   assert.match(readFileSync(f, 'utf8'), /^Intent: refined intent$/m);
 
   const r3b = run(bank, repo, 'backlog', 'status', 'idea', 'triage', '--intent', 'triage intent item');
   assert.equal(r3b.status, 0, r3b.stderr);
   assert.equal(r3b.stdout.trim(), 'idea: todo -> todo');
-  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: blocker$/m);
+  assert.match(readFileSync(f, 'utf8'), /^status: todo$/m);
+  assert.match(readFileSync(f, 'utf8'), /^waits-on: blocker$/m);
   assert.match(readFileSync(f, 'utf8'), /^Intent: triage intent item$/m);
 
   // condition waits-on: edit-only --intent and `triage --intent` both stay todo and keep waits-on
   const r3c = run(bank, repo, 'backlog', 'status', 'idea', '--waits-on', 'CI is green');
   assert.equal(r3c.status, 0, r3c.stderr);
-  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: CI is green$/m);
+  assert.match(readFileSync(f, 'utf8'), /^status: todo$/m);
+  assert.match(readFileSync(f, 'utf8'), /^waits-on: CI is green$/m);
   const r3d = run(bank, repo, 'backlog', 'status', 'idea', '--intent', 'refined cond');
   assert.equal(r3d.status, 0, r3d.stderr);
   assert.equal(r3d.stdout.trim(), 'idea: todo -> todo');
-  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: CI is green$/m);
+  assert.match(readFileSync(f, 'utf8'), /^status: todo$/m);
+  assert.match(readFileSync(f, 'utf8'), /^waits-on: CI is green$/m);
   assert.match(readFileSync(f, 'utf8'), /^Intent: refined cond$/m);
   const r3e = run(bank, repo, 'backlog', 'status', 'idea', 'triage', '--intent', 'triage intent cond');
   assert.equal(r3e.status, 0, r3e.stderr);
   assert.equal(r3e.stdout.trim(), 'idea: todo -> todo');
-  assert.match(readFileSync(f, 'utf8'), /^status: todo\nwaits-on: CI is green$/m);
+  assert.match(readFileSync(f, 'utf8'), /^status: todo$/m);
+  assert.match(readFileSync(f, 'utf8'), /^waits-on: CI is green$/m);
   assert.match(readFileSync(f, 'utf8'), /^Intent: triage intent cond$/m);
 
   // todo item whose waits-on item is already done derives ready and clears waits-on on `triage --intent`
@@ -1342,4 +1354,52 @@ test('backlog done: today\'s done file exists exits 2 with already marked done a
     assert.equal(readFileSync(itemFile, 'utf8'), origItem);
     assert.equal(readFileSync(doneFile, 'utf8'), 'EXISTING DONE\n');
   }
+});
+
+test('backlog list: [idle <n>d] suffix from last status change, comment or Todo tick; thresholds from config env; done items never flagged', () => {
+  const bank = tmp(), repo = mkrepo('idle1');
+  const daysAgo = d => new Date(Date.now() - d * 864e5);
+  const dateStr = d => { const t = daysAgo(d), z = n => String(n).padStart(2, '0'); return `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}`; };
+  const clockStr = d => { const z = n => String(n).padStart(2, '0'); return `${z(d.getHours())}:${z(d.getMinutes())}`; };
+  // touched stamp source: status change 31d ago -> red tier
+  put(bank, 'work/idle1/backlog/touched-item.md', `---\ncreated: 2026-01-01\nkind: feat\nstatus: ready\ntouched: ${daysAgo(31).toISOString()}\n---\nIntent: finish touched\n# Touched\n- [ ] x\n`);
+  // comment source: last comment 15d ago -> orange tier
+  const c = daysAgo(15.5);
+  put(bank, 'work/idle1/backlog/comment-item.md', `---\ncreated: 2026-01-01\nkind: fix\nstatus: ready\n---\nIntent: finish comment\n# Comment\n## Comments\n- ${dateStr(15.5)} ${clockStr(c)} dispatcher: note\n`);
+  // created date fallback: created 8d ago, no touched, no comments -> amber tier
+  put(bank, 'work/idle1/backlog/created-item.md', `---\ncreated: ${dateStr(8)}\nkind: chore\nstatus: ready\n---\nIntent: finish created\n# Created\n- [ ] x\n`);
+  // fresh item: created today -> no suffix
+  put(bank, 'work/idle1/backlog/fresh-item.md', `---\ncreated: ${dateStr(0)}\nkind: chore\nstatus: ready\n---\nIntent: finish fresh\n# Fresh\nTodo:\n- [ ] x\n`);
+
+  const r = run(bank, repo, 'backlog', 'list');
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /touched-item.*\[idle 31d\]$/m); // suffix is the row's last token
+  assert.match(r.stdout, /comment-item.*\[idle 15d\]$/m);
+  assert.match(r.stdout, /created-item.*\[idle 8d\]$/m);
+  const freshRow = r.stdout.split('\n').find(l => l.includes('fresh-item'));
+  assert.ok(freshRow, 'fresh item listed');
+  assert.doesNotMatch(freshRow, /\[idle /);
+
+  // amber threshold from config env: raising it above every age hides every suffix
+  const raised = spawnBank(['backlog', 'list'], { env: { ...process.env, MEMORY_BANK: bank, BANK_IDLE_AMBER_DAYS: '60' }, cwd: repo });
+  assert.equal(raised.status, 0, raised.stderr);
+  assert.doesNotMatch(raised.stdout, /\[idle /);
+
+  // a new status change (which writes the touched stamp) resets the age: suffix gone after the move
+  assert.equal(run(bank, repo, 'backlog', 'status', 'touched-item', 'blocked', '--comment', 'owner must decide').status, 0);
+  const after = run(bank, repo, 'backlog', 'list');
+  const blockedRow = after.stdout.split('\n').find(l => l.includes('touched-item'));
+  assert.ok(blockedRow, 'moved item listed');
+  assert.doesNotMatch(blockedRow, /\[idle /);
+
+  // a comment-less Todo tick stamps touched too (the tick itself, not a comment, resets the age)
+  assert.equal(run(bank, repo, 'backlog', 'todo', 'fresh-item', '--done', '1').status, 0);
+  assert.match(readFileSync(join(bank, 'work/idle1/backlog/fresh-item.md'), 'utf8'), /^touched: \S/m);
+
+  // done items are never flagged: close the stale item, the suffix never prints again
+  assert.equal(run(bank, repo, 'backlog', 'release', 'created-item').status, 0);
+  assert.equal(run(bank, repo, 'backlog', 'done', 'created-item').status, 0);
+  const doneList = run(bank, repo, 'backlog', 'list');
+  assert.doesNotMatch(doneList.stdout, /created-item.*\[idle /);
+  assert.doesNotMatch(doneList.stdout, /\[idle 8d\]/);
 });
