@@ -32,10 +32,10 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `/handoff` | session report (`Handoff:`) into the session log + starter prompt | skill | command symlink to SKILL.md |
 | `/log` | session log now to bank `work/<project>/log/...`, updates claimed item Todo | skill | command symlink to SKILL.md |
 | `sync` | one git writer for the bank: `add -A` (possible secrets held back), commit, rebase `--autostash`, push; SessionEnd runs `sync --bg` | SessionEnd hook, CLI | CLI |
-| `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | same skill dir |
+| `/map` | refresh `docs/map.md` after code changes; user-invoked | skill | command symlink to SKILL.md |
 | stub `signals:` | repeated Bash, outage, denials, tool errors, interrupts, long waits → hint for curate; `closed:` marker lets curate skip its wait | yes | yes |
 | **Curate: logs → memory** | | | |
-| `/curate` | logs → knowledge/rules (trace, cross-run patterns); moves curated logs to `log/archive/`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor`, `curate-writer`, `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | same skill dir + `~/.config/opencode/agents/` |
+| `/curate` | logs → knowledge/rules (trace, cross-run patterns); moves curated logs to `log/archive/`, one `curate:` commit per run; pushes bank; spawns the agents `curate-extractor`, `curate-writer`, `curate-drafter` (linked by `bank setup`) | skill + agents in `~/.claude/agents/` | command symlink to SKILL.md + `~/.config/opencode/agents/` |
 | `curate prep` | pairs logs and stubs into units, writes run dir `.cache/curate/<run>/`, no commit; `--all` runs across repo-backed projects; `--skip-session <id>` leaves out the live session | CLI | CLI |
 | background curate | processes eligible projects in the background and stages notes and drafts for review | SessionStart hook | session start |
 | `curate validate\|verify\|commit` | check extractor output, verify writer notes, archive resolved logs to `log/archive/`, commit via `bank sync`; skips and declines go to the ledger `curate/decisions.jsonl` | CLI | CLI |
@@ -46,7 +46,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
 | `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
-| `/define-concept`, `/changelog` | concept definition and taxonomy, changelog update | skill | same skill dir |
+| `/define-concept`, `/changelog` | concept definition and taxonomy, changelog update | skill | command symlink to SKILL.md |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
 | `/audit-knowledge` | audits knowledge notes (write side) and their retrieval (read side) over two adjacent windows; scripts in `scripts/` | skill | same skill dir |
 | Shared agents | `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, and `implementer` makes changes | plugin `luna-bank:<name>` | symlinks in `agents/` |

@@ -40,7 +40,7 @@ Scope, project: `protocol/glossary.md`.
 Reads from the bank:
 - `work/<p>/log/*.md`: logs and stubs (`session:`, `cwd:`, `transcript:`, `closed:`, extract sections); never `log/archive/`.
 - `knowledge/`: INDEX rows, `knowledge/<scope>/overview.md` `## Repo path`, existing notes; `knowledge/<s>` or `work/<s>` existence for scope drops.
-- `rules/global/`, `rules/<p>/`, `skills/<scope>/` and framework skills under `agent-skills/`.
+- `rules/global/`, `rules/<p>/`, `skills/<scope>/` and framework skills under `agent-skills/` and `commands/`.
 - `curate/decisions.jsonl`, through per-layer slices only.
 
 Writes to the bank:
