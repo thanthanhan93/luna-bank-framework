@@ -17,6 +17,7 @@ Both:
 
 Rule only:
 - Every line passes Rules condition (4) in protocol.md: a line that fires at a moment a skill description could name moves to a skill.
+- When a scope's rule bodies together pass `RULES_WARN` (`bin/feature/context.mjs`, warned by `bank check`), split rules or move skill-reachable lines to skills rather than shorten the bound.
 
 Skill only:
 - Steps in run order; steps spanning several phases group under phase headings (before / while / after).

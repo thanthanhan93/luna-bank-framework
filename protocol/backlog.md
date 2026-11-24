@@ -26,7 +26,7 @@ Plan: <path>                    # optional
 ```
 
 - Kind: `fix` restores intended behaviour; `feat` adds behaviour; `chore` changes no behaviour (docs, refactor, data); `decision` the finish line is a recorded decision. Every kind ends as in Done.
-- Id: title slug, no type prefix, title <= 5 words (the sentence goes to Intent); existing ids keep their prefix and it carries no meaning; `--id` remains the escape hatch. Kind is read from frontmatter only.
+- Id: title slug, no type prefix, length within `ID_MAX` (`bin/entity/backlog.mjs`), title <= 5 words (the sentence goes to Intent); existing ids keep their prefix and it carries no meaning; `--id` remains the escape hatch. Kind is read from frontmatter only.
 - Add: `bank backlog add "<title>" --kind <kind> [--parent <id>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>]`; `--kind` is required, `--waits-on` requires `--intent` (and not self or a done item id); lane is derived automatically (no `Intent:` → `triage`; `waits-on:` open item or condition → `todo`; else `ready`, no `--assignee` required); `--parent` names an open or done item.
 - Link: `<id>.claim`; line 1 the branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Meaning: glossary `Item link`. `claim` accepts `--branch <b> --checkout <dir>` for dispatcher claims; without flags it refuses the main checkout, a detached HEAD and `done/` items.
 - Cause: a `kind: fix` item carries `Cause:` and `catchable:` before it closes; `backlog done` and `backlog sync` warn when either is missing.
