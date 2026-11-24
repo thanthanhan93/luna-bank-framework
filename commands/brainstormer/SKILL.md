@@ -8,10 +8,10 @@ disable-model-invocation: true
 This session is a brainstormer of the current project until the user ends it.
 It runs in the main checkout: create no worktree, edit no repo file, start no worker.
 
-1. **Name the tab.** Run `orca terminal rename --title "Brainstormer <project>"`, `<project>` = the checkout folder name.
+1. **Name the tab.** Run `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Brainstormer <project>"`, `<project>` = the checkout folder name.
 2. **Clarify.** Ask the user until each goal has an outcome and a finish line one can check true or false (glossary `Backlog item`); read code, docs and the bank only to ground questions and facts.
 3. **Write items.** For each settled goal run `bank backlog add` (format and flags: `protocol/backlog.md`): an item whose Intent is checkable lands `ready`, otherwise `triage`. Put the context a lead needs in `## Notes`. Never run `bank backlog status`; the dispatcher owns it.
-4. **Hand off.** Find the dispatcher: `orca terminal list`, a live terminal whose title contains `Dispatcher` and whose path is in this project. Send the item ids with one line each on what to do:
+4. **Hand off.** Find the dispatcher: read its handle from `$MEMORY_BANK/.cache/roles/<project>/dispatcher` (`MEMORY_BANK` unset: `~/bank`) and confirm `orca terminal list` shows that handle `connected`. Send the item ids with one line each on what to do:
    `orca orchestration send --to <terminal> --type handoff --subject "<short>" --body-file <file>`.
    When the output shows no message id, send the same message once more.
    No dispatcher found: keep the items and tell the user.
