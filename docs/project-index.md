@@ -40,7 +40,7 @@ How parts are checked is not a part: audits in `docs/spec/audit/README.md`; eval
 
 ### Component: adapters
 
-- **Spec:** `docs/spec/memory/adapters.md` (one step per lifecycle event, failure rows per CLI).
+- **Spec:** `docs/spec/memory/adapters.md` (one step per lifecycle event, failure rows per CLI); role x CLI x context-part matrix: `docs/spec/memory/role-context.md`.
 - **ADRs:** `docs/adr/0038-pi-coding-agent-adapter.md` (historical; pi adapter removed); none for Claude Code or opencode.
 - **Map:** `docs/map.md`, `docs/overview/04-adapter-parity.html`, `13-opencode-context-load.html`, `14-claude-context-load.html`.
 
