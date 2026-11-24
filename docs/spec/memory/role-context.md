@@ -69,10 +69,12 @@ Persistent evidence: the Claude transcripts and subagent transcripts under `~/.c
 | P7 | transcript `~/.claude/projects/-…-probe-opencode-agy-sheets-roles/92fa7da3-….jsonl` (Orca-dispatched claude worker told to act as reviewer, 2026-11-22) | Same full main set; role-blind. |
 | P8 | this session, `ses_df0e02eafffesnwAxqb1ypaPHh` (Orca-dispatched opencode lead) | Process env has no `BANK_DISPATCH`; own system context holds glossary, protocol, rules, skills, works, no INDEX; bank global learned skills appear in the invocable skill list. |
 | P9 | `opencode run … '<spawn one explore subagent>'` twice | Child `ses_df0d9c4daffefoiJaxIlqTmADL` (parent `ses_df0d9d6acffc0Gp9Li6ba7iK4O`): all five headings ABSENT; it quoted the repo `CLAUDE.md` "Reader is an agent" line, so the repo file loads for children. Guard signal `bank:.cache/guards/luna-bank-framework/2026-11-24-ses_df0d.jsonl`: `tool-call-inject` run + fire (effect inject) with the child's `agent_id`. A second child reported GUARD-ABSENT for the inject line; per the `run-opencode-headless` skill a self-report can miss an inject, the signal is the evidence. |
-| P10 | `node bin/bank.mjs context status` and `context <part> | wc -c` | main off: `index`; subagent off: `rules`, `skills`. Sizes from this worktree: glossary 6179, protocol 9029, rules 2257, rules `--global` 13371, skills 6277, index 0, works 943, `subagent --cli claude` 0, `subagent --cli opencode` 0. |
+| P10 | `node bin/bank.mjs context status` and `context <part> \| wc -c` | main off: `index`; subagent off: `rules`, `skills`. Sizes from this worktree: glossary 6179, protocol 9029, rules 2257, rules `--global` 13371, skills 6277, index 0, works 943, `subagent --cli claude` 0, `subagent --cli opencode` 0. Works (and any part backed by bank state) drifts: works re-read 996 B the same evening. |
 | P11 | `agy --dangerously-skip-permissions --output-format json -p='<quote-probe>'` | All five headings ABSENT; loaded rules: the repo `AGENTS.md` only. `grep -c SessionStart ~/.gemini/config/hooks.json` = 0. |
 
 ## Observed vs target
+
+A `[P#]` tag names the probe that observed the cell; an untagged cell inherits the probe of its column, named in the section's channel line.
 
 ### Claude Code — top-level sessions
 
@@ -118,8 +120,8 @@ The dispatcher and brainstormer columns hold the user-session channel (P3); the 
 | works | in, 943 B [P3, P10] OK | in [P3] OK | in [P8] OK | in over | none OK |
 | rules (global + project) | in, 13371 B [P3, P10] OK | in [P3] OK | in [P8] OK | in OK | none today (switch off) [P5, P10] gap |
 | skills project | in, 6277 B [P3, P10] OK | in [P3] OK | in [P8] OK | in OK | none today gap |
-| skills global | in, invocable skill list [P8] OK | in OK | in OK | in OK | unprobed (listing not asked) |
-| guards | moments routed [P9 signals] OK | OK | OK | OK | subagent-start guard runs (`bank.js:145-155`, test-proven); live fire unprobed |
+| skills global | in, invocable skill list; the channel is install-level (skills dir linked once per machine, `bin/feature/skills-sync.mjs:73-77`), observed in an Orca-dispatched opencode session [P8] OK | in OK | in OK | in OK | unprobed (listing not asked) |
+| guards | moments routed [P9 signals] OK | OK | OK | main moments, not subagent-start only (`bank.js:147` fires it for children only) [P8 channel] over | subagent-start guard runs (`bank.js:145-155`, test-proven); live fire unprobed |
 
 A lead launched the old way (marker set, `--standalone`) would land in the marked-worker column and lose the main set; `worker-sessions-get-subagent-context` owns splitting lead from worker there.
 
