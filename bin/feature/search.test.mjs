@@ -360,3 +360,15 @@ test('indexAll: BANK_EMBED_INDEX_TIMEOUT_MS is the embed timeout', async () => {
     rmSync(b2, { recursive: true });
   } finally { rmSync(b, { recursive: true }); }
 });
+
+test('cli: no usable terms (empty, punctuation, operators only) prints usage on stderr and exits 0', () => {
+  const b = mk();
+  const runSearch = (...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  for (const args of [[], ['---'], ['AND', 'OR', 'NOT']]) {
+    const r = runSearch(...args);
+    assert.equal(r.status, 0, JSON.stringify(args));
+    assert.equal(r.stdout, '', JSON.stringify(args));
+    assert.match(r.stderr, /^usage: bank\.mjs search /, JSON.stringify(args));
+  }
+  rmSync(b, { recursive: true });
+});

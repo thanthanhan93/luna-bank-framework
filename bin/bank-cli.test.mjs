@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync, existsSync, cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, cpSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -281,4 +281,62 @@ test('bin/infra/git.mjs fails at import with the config message when config/defa
   const r = spawnSync('node', ['--input-type=module', '-e', code], { encoding: 'utf8' });
   assert.equal(r.status, 3);
   assert.match(r.stderr, /^bank: config\/defaults\.json missing/);
+});
+
+test('bank guard run: when dispatcher cannot start, no blocking decision is emitted', () => {
+  const missingCfgFw = brokenFw();
+  const r1 = spawnSync('node', [join(missingCfgFw, 'bin/bank.mjs'), 'guard', 'run', 'before-tool', '--cli', 'claude'], { env: { ...process.env, MEMORY_BANK: blockBank() }, cwd: tmp(), input: PRE, encoding: 'utf8' });
+  assert.equal(r1.status, 1);
+  assert.equal(r1.stdout, '');
+  assert.match(r1.stderr, /^bank: config\/defaults\.json missing/);
+
+  const missingDispatchFw = brokenFw(readFileSync(join(REPO_ROOT, 'config/defaults.json'), 'utf8'));
+  rmSync(join(missingDispatchFw, 'bin/feature/guard-dispatch.mjs'));
+  const r2 = spawnSync('node', [join(missingDispatchFw, 'bin/bank.mjs'), 'guard', 'run', 'before-tool', '--cli', 'claude'], { env: { ...process.env, MEMORY_BANK: blockBank() }, cwd: tmp(), input: PRE, encoding: 'utf8' });
+  assert.equal(r2.status, 0);
+  assert.equal(r2.stdout, '');
+});
+
+test('bank guard run: first error in session prints user notice and claims marker after stdout accepts it', () => {
+  const b = mkbank(), td = tmp();
+  const d = 'guards/global/bad/';
+  put(b, d + 'GUARD.md', `---\nid: bad\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\n---\nmsg\n`);
+  put(b, d + 'check.mjs', 'export default () => { throw new Error("boom"); };\n');
+  const env = { ...process.env, MEMORY_BANK: b, TMPDIR: td };
+  const r1 = spawnSync('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', 'claude'], { env, cwd: tmp(), input: PRE, encoding: 'utf8' });
+  assert.equal(r1.status, 0);
+  const j1 = JSON.parse(r1.stdout);
+  assert.match(j1.systemMessage, /guard bad: check: throw: boom/);
+  assert.ok(readdirSync(td).some(f => f.startsWith('bank-guard-error-sess-0001-bad')));
+  const r2 = spawnSync('node', [SCRIPT, 'guard', 'run', 'before-tool', '--cli', 'claude'], { env, cwd: tmp(), input: PRE, encoding: 'utf8' });
+  assert.equal(r2.status, 0);
+  assert.equal(r2.stdout, '');
+});
+
+test('bank guard list and guard show on missing bank report NO_BANK and exit 2', () => {
+  const missing = join(tmp(), 'no-such-bank');
+  for (const args of [['guard', 'list'], ['guard', 'show', 'g1']]) {
+    const r = runT(missing, ...args);
+    assert.equal(r.status, 2);
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /^bank: no bank at /);
+  }
+});
+
+test('bank.mjs hook command with TTY stdin prints usage to stderr and exits 2', { skip: process.platform === 'win32' }, () => {
+  const py = [
+    'import json, os, pty, subprocess, sys',
+    'm, s = pty.openpty()',
+    'p = subprocess.run(["node", sys.argv[1], sys.argv[2]], stdin=s, stdout=subprocess.PIPE, stderr=subprocess.PIPE)',
+    'os.close(s); os.close(m)',
+    'print(json.dumps({"rc": p.returncode, "out": p.stdout.decode(), "err": p.stderr.decode()}))',
+  ].join('\n');
+  for (const cmd of ['log-stub', 'git-guard', 'context-check', 'agent-isolation']) {
+    const r = spawnSync('python3', ['-c', py, SCRIPT, cmd], { encoding: 'utf8' });
+    assert.equal(r.status, 0, r.stderr);
+    const res = JSON.parse(r.stdout);
+    assert.equal(res.rc, 2, cmd);
+    assert.equal(res.out, '', cmd);
+    assert.equal(res.err, `usage: bank ${cmd} (reads JSON from stdin)\n`, cmd);
+  }
 });

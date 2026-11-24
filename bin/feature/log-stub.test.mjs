@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from 'node:fs';
+import { rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, chmodSync, statSync, linkSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, run, mkrepo, spawnBank } from '../testkit.mjs';
@@ -592,4 +592,91 @@ test('log-stub: bank writes records mutating backlog verbs (status, assign, comm
     '- backlog comment item-1',
     '- backlog todo item-1',
   ]);
+});
+
+test('log-stub: write failure exits 0 with no updated stub, later call retries', () => {
+  const bank = tmp(), repo = mkrepo('wfail'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('hello')));
+  mkdirSync(join(bank, 'work/wfail'), { recursive: true });
+  const blocker = join(bank, 'work/wfail/log');
+  writeFileSync(blocker, 'file blocking log dir\n');
+  const r1 = stubIn(bank, repo, { session_id: 'wf123456-7890', transcript_path: tr, hook_event_name: 'PreCompact' });
+  assert.equal(r1.status, 0);
+  assert.match(r1.stderr, /log-stub:/);
+  rmSync(blocker);
+  const r2 = stubIn(bank, repo, { session_id: 'wf123456-7890', transcript_path: tr, hook_event_name: 'SessionEnd' });
+  assert.equal(r2.status, 0);
+  assert.equal(readdirSync(blocker).filter(f => f.includes('-stub-wf123456')).length, 1);
+});
+
+test('log-stub: missing bank writes no stub and exits 0; later sweep retries once bank exists', () => {
+  const home = tmp(), bank = join(tmp(), 'missing-bank'), repo = mkrepo('mb-stub');
+  const claudeDir = join(home, '.claude/projects/p'), tr = join(claudeDir, 'mb123456-aaaa.jsonl');
+  mkdirSync(claudeDir, { recursive: true });
+  const old = (Date.now() - 3 * 3600e3) / 1000;
+  writeFileSync(tr, JSON.stringify({ type: 'user', sessionId: 'mb123456-aaaa', cwd: repo, timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n');
+  spawnSync('node', ['-e', `require('fs').utimesSync(${JSON.stringify(tr)}, ${old}, ${old})`]);
+  const r1 = spawnBank(['log-stub'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: repo, input: JSON.stringify({ session_id: 'mb123456-aaaa', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }) });
+  assert.equal(r1.status, 0);
+  assert.equal(existsSync(bank), false);
+  mkdirSync(bank, { recursive: true });
+  const r2 = spawnSync(process.execPath, [SCRIPT, 'log-sweep'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r2.status, 0);
+  assert.equal(readdirSync(join(bank, 'work/mb-stub/log')).filter(f => f.includes('-stub-mb123456')).length, 1);
+});
+
+test('log-stub: invalid session id writes no stub and exits 0', () => {
+  const bank = tmp(), repo = mkrepo('bad-sid'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('hello')));
+  for (const sid of ['', 'short', '../../escape', 'bad/id']) {
+    const r = stubIn(bank, repo, { session_id: sid, transcript_path: tr, hook_event_name: 'SessionEnd' });
+    assert.equal(r.status, 0, sid);
+  }
+  assert.equal(existsSync(join(bank, 'work')), false);
+});
+
+test('log-stub: no project writes no stub and exits 0', () => {
+  const bank = tmp(), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('hello')));
+  for (const cwd of [tmp(), join(tmp(), 'missing/dir')]) {
+    const r = stubIn(bank, cwd, { session_id: 'np123456-7890', transcript_path: tr, hook_event_name: 'SessionEnd' });
+    assert.equal(r.status, 0);
+  }
+  assert.equal(existsSync(join(bank, 'work')), false);
+});
+
+test('log-stub: temp write failure prints stderr line, exits 0, and keeps previous stub whole', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
+  const bank = tmp(), repo = mkrepo('twfail'), dir = join(bank, 'work/twfail/log'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('first turn')));
+  assert.equal(stubIn(bank, repo, { session_id: 'tw123456-7890', transcript_path: tr, hook_event_name: 'PreCompact' }).status, 0);
+  const stubFile = readdirSync(dir).find(f => f.includes('-stub-tw123456'));
+  const full = join(dir, stubFile), prev = readFileSync(full, 'utf8'), prevIno = statSync(full).ino;
+  writeFileSync(tr, jl(uMsg('first turn'), uMsg('second turn')));
+  chmodSync(dir, 0o555);
+  try {
+    const r = stubIn(bank, repo, { session_id: 'tw123456-7890', transcript_path: tr, hook_event_name: 'SessionEnd' });
+    assert.equal(r.status, 0);
+    assert.match(r.stderr, /^bank: log-stub: /);
+    assert.equal(readFileSync(full, 'utf8'), prev);
+    assert.equal(statSync(full).ino, prevIno);
+    assert.deepEqual(readdirSync(dir).filter(f => f.startsWith('.')), []);
+  } finally { chmodSync(dir, 0o755); }
+});
+
+test('log-stub: stub is replaced atomically by temp file and rename (new inode, no leftover tmp)', () => {
+  const bank = tmp(), repo = mkrepo('atomic'), dir = join(bank, 'work/atomic/log'), tr = join(tmp(), 't.jsonl');
+  writeFileSync(tr, jl(uMsg('turn one')));
+  assert.equal(stubIn(bank, repo, { session_id: 'at123456-7890', transcript_path: tr, hook_event_name: 'PreCompact' }).status, 0);
+  const stubFile = readdirSync(dir).find(f => f.includes('-stub-at123456'));
+  const full = join(dir, stubFile), oldIno = statSync(full).ino, oldText = readFileSync(full, 'utf8');
+  const oldLink = join(tmp(), 'old-inode.md');
+  linkSync(full, oldLink);
+  writeFileSync(tr, jl(uMsg('turn one'), uMsg('turn two')));
+  assert.equal(stubIn(bank, repo, { session_id: 'at123456-7890', transcript_path: tr, hook_event_name: 'SessionEnd' }).status, 0);
+  assert.notEqual(statSync(full).ino, oldIno);
+  assert.equal(readFileSync(oldLink, 'utf8'), oldText);
+  const nextText = readFileSync(full, 'utf8');
+  assert.match(nextText, /^---\nclosed: /);
+  assert.match(nextText, /turn two/);
+  assert.deepEqual(readdirSync(dir).filter(f => f.startsWith('.')), []);
 });

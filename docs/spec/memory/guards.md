@@ -34,7 +34,7 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| declaration and fixtures | normal | valid in-scope declarations and their fire and pass fixtures pass validation | - | none |
+| declaration and fixtures | normal | valid in-scope declarations and their fire and pass fixtures pass validation | - | test: bin/feature/check.test.mjs "check: valid in-scope declarations and their fire and pass fixtures pass validation" |
 | declaration | missing required field | reports validation error; check exits 1 | declaration unchanged | test: bin/feature/check.test.mjs "check: a guard missing a field is named by id, other guards stay clean" |
 | declaration | missing frontmatter | reports validation error; check exits 1 | declaration unchanged | test: bin/feature/check.test.mjs "check: GUARD.md without frontmatter is a bad line under guards/<scope>/<id>, exit 1" |
 | id | not the folder name | reports validation error | declaration unchanged | test: bin/entity/guard-lint.test.mjs "guardProblems: id must equal the folder name, be a slug and fit the length cap" |
@@ -59,13 +59,13 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| event | normal | dispatcher reads guards and selects those in global or event project scope for the moment | - | none |
+| event | normal | dispatcher reads guards and selects those in global or event project scope for the moment | - | test: bin/feature/guard-dispatch.test.mjs "dispatch: selects global and event-project guards for the moment, skipping other projects and moments" |
 | arguments or event | missing | no guard reply; exit 0 | action proceeds; nothing recorded | test: bin/bank-cli.test.mjs "bank guard run: unknown or missing moment or cli is silent exit 0" |
 | arguments or event | invalid JSON | no guard reply; exit 0 | action proceeds; nothing recorded | test: bin/bank-cli.test.mjs "bank guard run: empty, blank or bad stdin is silent exit 0" |
 | arguments or event | unsupported moment | no guard reply; exit 0 | action proceeds; nothing recorded | test: bin/bank-cli.test.mjs "bank guard run: unknown or missing moment or cli is silent exit 0" |
 | arguments or event | unsupported CLI | no guard reply; exit 0 | action proceeds; nothing recorded | test: bin/bank-cli.test.mjs "bank guard run: unknown or missing moment or cli is silent exit 0" |
-| dispatcher | crashes | no blocking decision from that failure | action proceeds; a crash may be logged | none |
-| dispatcher | cannot start | no blocking decision from that failure | action proceeds; a crash may be logged | none |
+| dispatcher | crashes | no blocking decision from that failure | action proceeds; a crash may be logged | test: bin/feature/guard-dispatch.test.mjs "dispatch: dispatcher crash logs diagnostic and returns no blocking decision" |
+| dispatcher | cannot start | no blocking decision from that failure | action proceeds; a crash may be logged | test: bin/bank-cli.test.mjs "bank guard run: when dispatcher cannot start, no blocking decision is emitted" |
 
 ### 3. Target and decide
 
@@ -73,7 +73,7 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| targeted guard | normal | records a run, evaluates match keys and then the optional check; a match-only guard fires on a match | - | none |
+| targeted guard | normal | records a run, evaluates match keys and then the optional check; a match-only guard fires on a match | - | test: bin/feature/guard-dispatch.test.mjs "dispatch: targeted guard records run, evaluates match then optional check; match-only fires on match" |
 | declarations | no guard declared | no signal and no reply | - | test: bin/bank-cli.test.mjs "bank guard run: no guard declared prints nothing and writes nothing" |
 | session with declarations | first routed event | records a dispatcher heartbeat even if no guard targets that moment | - | test: bin/feature/guard-dispatch.test.mjs "dispatch: one dispatcher heartbeat per session when any guard exists, whatever the moment" |
 | guard | unreadable | records an error and skips that guard | other targeted guards can still decide | test: bin/feature/guard-dispatch.test.mjs "dispatch: unreadable declaration is recorded and the other guards still run" |
@@ -82,10 +82,10 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 | guard | invalid regex | records an error and skips that guard | other targeted guards can still decide | test: bin/feature/guard-dispatch.test.mjs "dispatch: hand-edited bad regex in match-command records error and fails open" |
 | match prefilter | does not match | check is not run and guard does not fire | run remains recorded | test: bin/feature/guard-check.test.mjs "decide: match only, hit fires, miss does not, check.mjs not run on a miss" |
 | check | throws | records an error and skips that guard | other guards can still decide | test: bin/feature/guard-dispatch.test.mjs "dispatch: a check.mjs that throws is an error record and does not stop other guards" |
-| check | exits without a valid result | records an error and skips that guard | other guards can still decide | none |
+| check | exits without a valid result | records an error and skips that guard | other guards can still decide | test: bin/feature/guard-dispatch.test.mjs "dispatch: check exiting without a valid result records error and lets other guards decide" |
 | check | exceeds its deadline | records an error and skips that guard | other guards can still decide; timed-out check is killed and its state may be partial | test: bin/feature/guard-dispatch.test.mjs "dispatch: a check.mjs that never settles ends as an error record before the deadline" |
 | dispatch | deadline passes | records timeout and replies with fires decided so far | undecided guards fail open; later signals are dropped | test: bin/feature/guard-dispatch.test.mjs "dispatch: a block decided before the deadline still holds when another guard runs past it" |
-| state directory | cannot be created | logs a diagnostic and runs the check without a state directory | check decides with empty state path | none |
+| state directory | cannot be created | logs a diagnostic and runs the check without a state directory | check decides with empty state path | test: bin/feature/guard-dispatch.test.mjs "dispatch: unwritable state directory logs diagnostic and runs check with empty state path" |
 
 ### 4. Reply
 
@@ -95,9 +95,9 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 |---|---|---|---|---|
 | fires | normal: block and inject | block wins; all messages are included with block messages first | - | test: bin/feature/guard-reply.test.mjs "block beats inject, and all messages are joined block first" |
 | fires | inject only | returns additional context for the moment | - | test: bin/feature/guard-dispatch.test.mjs "dispatch: several inject guards join into one reply with every id" |
-| non-quiet guard or dispatcher error | first in session | offers a user notice in the reply and claims its notice marker after stdout accepts it | host delivery depends on adapter | none |
+| non-quiet guard or dispatcher error | first in session | offers a user notice in the reply and claims its notice marker after stdout accepts it | host delivery depends on adapter | test: bin/bank-cli.test.mjs "bank guard run: first error in session prints user notice and claims marker after stdout accepts it" |
 | stdout | write fails | notice marker is not claimed | next event can offer that notice again | test: bin/feature/guard-dispatch.test.mjs "dispatch: a reply never sent does not consume the first-error notice" |
-| reply lost after stdout | adapter error | no effect delivered | action proceeds; claimed notice is not repeated | none |
+| reply lost after stdout | adapter error | no effect delivered | action proceeds; claimed notice is not repeated | test: adapters/opencode/bank.test.mjs "bank guard run: reply lost after stdout on adapter error delivers no effect and does not repeat claimed notice" |
 | reply lost after stdout | timeout | no effect delivered | action proceeds; claimed notice is not repeated | none |
 
 ### 5. Record signals
@@ -106,11 +106,11 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| signal | normal | appends a local per-project, per-session record; unresolved project uses global scope | - | none |
+| signal | normal | appends a local per-project, per-session record; unresolved project uses global scope | - | test: bin/entity/guard-signal.test.mjs "appendSignal: appends local per-project per-session records and routes unresolved project to global" |
 | new session signal file | normal | prunes signal files older than `windows.signal_days` | - | test: bin/entity/guard-signal.test.mjs "appendSignal: a new session file prunes signal files older than 30 days, keeps newer ones and other files" |
 | bank or signal destination | missing | signal is not written | counts can be lower than actual events | test: bin/entity/guard-signal.test.mjs "appendSignal: creates missing .cache/guards/<project>, but not a missing bank" |
 | bank or signal destination | unwritable | signal is not written | counts can be lower than actual events | test: bin/feature/guard-dispatch.test.mjs "dispatch: an unwritable signal store does not change the reply" |
-| signal after dispatch answer | deadline already passed | signal is discarded | counts omit late decisions | none |
+| signal after dispatch answer | deadline already passed | signal is discarded | counts omit late decisions | test: bin/feature/guard-dispatch.test.mjs "dispatch: signals arriving after dispatch deadline are discarded and omitted from counts" |
 
 ### 6. Read: list, show and absence
 
@@ -119,22 +119,22 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | list | normal | prints a row per guard with signal counts, last fire date and behaviour | - | test: bin/feature/guard-list.test.mjs "list: one row per guard with counts, last fire date and behaviour" |
-| show | normal | prints declaration, message, fixture and signal counts and check source when present | - | none |
-| `bank check` | in-scope eligible session lacks a dispatcher record | warns about missing dispatcher records | warning cannot distinguish a missing plugin from no routed event | none |
+| show | normal | prints declaration, message, fixture and signal counts and check source when present | - | test: bin/feature/guard-show.test.mjs "show: normal run prints declaration, message, fixture and signal counts, and check.mjs when present" |
+| `bank check` | in-scope eligible session lacks a dispatcher record | warns about missing dispatcher records | warning cannot distinguish a missing plugin from no routed event | test: bin/feature/check.test.mjs "check: in-scope eligible session without dispatcher record warns" |
 | show id | unknown | reports error and exits 2 | nothing shown; specify a valid scope and retry | test: bin/feature/guard-show.test.mjs "show: unknown id -> exit 2 and message on stderr, stdout empty" |
 | show id | ambiguous without scope | reports error and exits 2 | nothing shown; specify a valid scope and retry | test: bin/feature/guard-show.test.mjs "show: id in two scopes -> exit 2 naming both scopes; --scope picks one and exits 0" |
-| bank | missing | reports missing bank and exits 2 | no list or detail | none |
-| signal file or line | unreadable | skips unreadable data | counts can be incomplete | none |
-| signal file or line | malformed | skips unreadable data | counts can be incomplete | none |
+| bank | missing | reports missing bank and exits 2 | no list or detail | test: bin/bank-cli.test.mjs "bank guard list and guard show on missing bank report NO_BANK and exit 2" |
+| signal file or line | unreadable | skips unreadable data | counts can be incomplete | test: bin/feature/guard-list.test.mjs "list and show: unreadable signal files are skipped without failing and valid counts remain" |
+| signal file or line | malformed | skips unreadable data | counts can be incomplete | test: bin/feature/guard-list.test.mjs "list and show: malformed signal lines are skipped and valid counts remain" |
 
 ## Invariants
 
 | Behaviour | Proven by |
 |---|---|
-| A guard reply never grants permission; a block denies or context is injected. | none |
-| A guard check runs in a separate killable process. | none |
-| Guard matching and checks fail open for the affected guard. | none |
-| The engine reads declarations for each dispatch; it does not write guard declarations. | none |
+| A guard reply never grants permission; a block denies or context is injected. | test: bin/feature/guard-dispatch.test.mjs "invariant: guard dispatch never grants permission; replies only deny, block, or inject context" |
+| A guard check runs in a separate killable process. | test: bin/feature/guard-check.test.mjs "invariant: check.mjs runs in a separate killable process" |
+| Guard matching and checks fail open for the affected guard. | test: bin/feature/guard-dispatch.test.mjs "invariant: guard matching and check errors fail open for the affected guard" |
+| The engine reads declarations for each dispatch; it does not write guard declarations. | test: bin/feature/guard-dispatch.test.mjs "invariant: engine reads declarations on each dispatch and never writes guard files" |
 
 ## Reference
 

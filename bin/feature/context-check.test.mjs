@@ -195,3 +195,28 @@ test('context-check: the turn nudge counts opencode calls, the bank decides the 
     assert.match(JSON.parse(cg({ hook_event_name: 'opencode', session_id: sidNoTok, cwd: repo }).stdout).hookSpecificOutput.additionalContext, /3 user turns/, 'opencode without tokens still counts');
   } finally { rmSync(tfNoTok, { force: true }); }
 });
+
+test('context-check: unreadable transcript produces no warning and exits 0; later readable transcript warns', () => {
+  const dirAsFile = tmp(), good = join(tmp(), 'good.jsonl'), sid = `unread${process.pid}`;
+  writeFileSync(good, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 189990, cache_creation_input_tokens: 0 } } }) + '\n');
+  const r1 = spawnBank(['context-check'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: dirAsFile, session_id: sid }) });
+  assert.equal(r1.status, 0);
+  assert.equal(r1.stdout, '');
+  const r2 = spawnBank(['context-check'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: good, session_id: sid }) });
+  assert.equal(r2.status, 0);
+  assert.match(JSON.parse(r2.stdout).hookSpecificOutput.additionalContext, /Context 190k tokens/);
+});
+
+test('context-check: invalid event stdin or invalid transcript lines produce no warning and exit 0; later valid input warns', () => {
+  const badTr = join(tmp(), 'bad.jsonl'), goodTr = join(tmp(), 'good.jsonl'), sid = `inval${process.pid}`;
+  writeFileSync(badTr, '{not json\n{"type":"assistant"}\n');
+  writeFileSync(goodTr, JSON.stringify({ type: 'assistant', message: { usage: { input_tokens: 10, cache_read_input_tokens: 189990, cache_creation_input_tokens: 0 } } }) + '\n');
+  for (const input of ['{not json', '[]', JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: badTr, session_id: sid })]) {
+    const r = spawnBank(['context-check'], { input });
+    assert.equal(r.status, 0);
+    assert.equal(r.stdout, '');
+  }
+  const ok = spawnBank(['context-check'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', transcript_path: goodTr, session_id: sid }) });
+  assert.equal(ok.status, 0);
+  assert.match(JSON.parse(ok.stdout).hookSpecificOutput.additionalContext, /Context 190k tokens/);
+});

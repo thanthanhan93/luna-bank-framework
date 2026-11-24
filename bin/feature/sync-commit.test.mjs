@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
-import { tmp, mkput, g, run, mkrepo } from '../testkit.mjs';
+import { tmp, mkput, g, run, mkrepo, SCRIPT, mkEnv } from '../testkit.mjs';
 import { MOMENT_OF } from '../entity/guard.mjs';
 
 
@@ -384,4 +384,65 @@ test('snapshotBank: not a git repo returns code 1 and stop true', () => {
   } finally {
     rmSync(plainDir, { recursive: true, force: true });
   }
+});
+
+const claudeMatches = (group, source) => new RegExp(`^(?:${group.matcher})$`).test(source);
+const sessionStartCmds = (source) => {
+  const ss = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
+  return ss.filter(g => claudeMatches(g, source)).flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1]));
+};
+
+test('Claude Code SessionStart startup/clear/compact: runs glossary, protocol, index, rules, works and skills commands', () => {
+  const bank = tmp(), repo = mkrepo('cc-ss'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, 'rules/cc-ss/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nCC RULE\n');
+  put(bank, 'knowledge/cc-ss/n.md', '---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: CC NOTE\n---\nbody\n');
+  put(bank, 'work/cc-ss/backlog/item.md', '# CC ITEM\nIntent: ship\n');
+  put(bank, 'work/cc-ss/backlog/item.claim', `${br}\n`);
+  put(bank, 'skills/cc-ss/sk/SKILL.md', '---\nname: sk\ndescription: CC SKILL\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
+  for (const ev of ['startup', 'clear', 'compact']) {
+    const cmds = sessionStartCmds(ev).filter(c => c.startsWith('context '));
+    assert.deepEqual(cmds, ['context glossary', 'context protocol', 'context index', 'context rules', 'context works', 'context skills'], ev);
+  }
+  const outs = Object.fromEntries(sessionStartCmds('startup').filter(c => c.startsWith('context ')).map(c => {
+    const r = run(bank, repo, ...c.split(' '));
+    assert.equal(r.status, 0, c);
+    return [c, r.stdout];
+  }));
+  assert.match(outs['context glossary'], /# Bank glossary/);
+  assert.match(outs['context protocol'], /# Memory bank protocol/);
+  assert.match(outs['context index'], /CC NOTE/);
+  assert.match(outs['context rules'], /CC RULE/);
+  assert.match(outs['context works'], /CC ITEM/);
+  assert.match(outs['context skills'], /CC SKILL/);
+});
+
+test('Claude Code SessionStart resume/fork: runs rules, works and skills commands only', () => {
+  const bank = tmp(), repo = mkrepo('cc-rf'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, 'rules/cc-rf/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nRF RULE\n');
+  put(bank, 'work/cc-rf/backlog/item.md', '# RF ITEM\nIntent: ship\n');
+  put(bank, 'work/cc-rf/backlog/item.claim', `${br}\n`);
+  put(bank, 'skills/cc-rf/sk/SKILL.md', '---\nname: sk\ndescription: RF SKILL\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
+  for (const ev of ['resume', 'fork']) {
+    const cmds = sessionStartCmds(ev).filter(c => c.startsWith('context '));
+    assert.deepEqual(cmds, ['context rules', 'context works', 'context skills'], ev);
+  }
+  for (const c of sessionStartCmds('resume').filter(c => c.startsWith('context '))) {
+    const r = run(bank, repo, ...c.split(' '));
+    assert.equal(r.status, 0, c);
+    assert.ok(r.stdout.length > 0, c);
+  }
+});
+
+test('Claude Code SessionStart background jobs: runs skills-sync, log-sweep, backlog sync, due audit snapshot and curate-bg', () => {
+  const bank = tmp(), repo = mkrepo('cc-bg'), home = tmp();
+  const bg = sessionStartCmds('startup').filter(c => !c.startsWith('context '));
+  assert.deepEqual(bg, ['skills-sync --hook', 'log-sweep --bg', 'backlog sync --bg', 'audit snapshot --due --bg', 'curate-bg --quiet || true']);
+  for (const ev of ['resume', 'clear', 'compact', 'fork']) assert.deepEqual(sessionStartCmds(ev).filter(c => !c.startsWith('context ')), bg, ev);
+  const env = mkEnv(home, { MEMORY_BANK: bank });
+  for (const raw of bg) {
+    const args = raw.replace(/\s*\|\|\s*true$/, '').split(' ');
+    const r = spawnSync(process.execPath, [SCRIPT, ...args], { env, cwd: repo, encoding: 'utf8' });
+    assert.equal(r.status, 0, `${raw}: ${r.stderr}`);
+  }
+  settle(bank);
 });

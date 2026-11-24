@@ -31,14 +31,14 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| setup | normal | creates bank and CLI links, installs plugins and skills, configures pstack, installs git hooks and runs `bank check` | - | none |
-| graphify | installed | runs `graphify install --platform` for Claude and opencode; dry run reports the commands instead | - | none |
+| setup | normal | creates bank and CLI links, installs plugins and skills, configures pstack, installs git hooks and runs `bank check` | - | test: bin/feature/setup.test.mjs "setup: normal run creates bank and CLI links, installs plugins and skills, configures pstack, installs git hooks and runs bank check" |
+| graphify | installed | runs `graphify install --platform` for Claude and opencode; dry run reports the commands instead | - | test: bin/feature/setup.test.mjs "graphify step: installed runs graphify install --platform for claude and opencode; --dry reports commands instead" |
 | graphify | absent | prints installation guidance; does not count a conflict | install graphify and rerun setup | test: bin/feature/setup.test.mjs "graphify step: installs per-CLI skills, fail-open without the CLI" |
-| graphify install | command fails | reports the failed platform and counts a conflict; setup exits 1 | other platforms still attempted; rerun after repair | none |
-| link or configuration | conflicting existing entry | reports conflict and leaves the entry unchanged; setup exits 1 | resolve conflict and rerun | none |
-| pstack source or proposed playbooks | preflight fails | reports failure and counts a conflict; pstack mutations and playbook links are skipped | fix source or playbooks and rerun | none |
-| dependency fetch | fails with no valid existing copy | reports failure; setup exits 1 | rerun after restoring access | none |
-| final check | fails | reports check findings; setup exits 1 | fix findings and rerun | none |
+| graphify install | command fails | reports the failed platform and counts a conflict; setup exits 1 | other platforms still attempted; rerun after repair | test: bin/feature/setup.test.mjs "graphify install: failing platform reports error, counts conflict, exits 1, and still attempts other platforms" |
+| link or configuration | conflicting existing entry | reports conflict and leaves the entry unchanged; setup exits 1 | resolve conflict and rerun | test: bin/feature/setup.test.mjs "setup: conflicting link or configuration entry reports conflict, leaves entry unchanged, and exits 1" |
+| pstack source or proposed playbooks | preflight fails | reports failure and counts a conflict; pstack mutations and playbook links are skipped | fix source or playbooks and rerun | test: bin/feature/setup.test.mjs "setup: pstack source or proposed playbooks preflight failure skips pstack mutations and playbook links, exits 1" |
+| dependency fetch | fails with no valid existing copy | reports failure; setup exits 1 | rerun after restoring access | test: bin/feature/setup.test.mjs "bank setup missing dependency version on fetch error continues setup but exits 1" |
+| final check | fails | reports check findings; setup exits 1 | fix findings and rerun | test: bin/feature/setup.test.mjs "setup: failing final bank check reports findings and exits 1" |
 
 ### 2. Session start: main inject
 
@@ -46,15 +46,15 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| Claude Code startup, clear or compact | normal | glossary, protocol, index, rules, works and skills commands run | - | none |
-| Claude Code resume or fork | normal | rules, works and skills commands run | - | none |
-| opencode main session | normal | glossary, protocol, global and project rules, skills, index and works are joined in that order and cached per session | - | none |
+| Claude Code startup, clear or compact | normal | glossary, protocol, index, rules, works and skills commands run | - | test: bin/feature/sync-commit.test.mjs "Claude Code SessionStart startup/clear/compact: runs glossary, protocol, index, rules, works and skills commands" |
+| Claude Code resume or fork | normal | rules, works and skills commands run | - | test: bin/feature/sync-commit.test.mjs "Claude Code SessionStart resume/fork: runs rules, works and skills commands only" |
+| opencode main session | normal | glossary, protocol, global and project rules, skills, index and works are joined in that order and cached per session | - | test: adapters/opencode/bank.test.mjs "opencode main session: joins glossary, protocol, global and project rules, skills, index and works in order and caches per session" |
 | opencode session lookup | fails | fallback directory and main-session treatment used; result not cached | next context call retries lookup | test: adapters/opencode/bank.test.mjs "session lookup failure: falls back to ctx.location, does not cache" |
-| opencode session lookup | has no directory | fallback directory and main-session treatment used; result not cached | next context call retries lookup | none |
-| context command | bank missing | the affected block is absent, except a context-building exception can produce an error line as context | session continues; next trigger retries | none |
-| context command | switched off | the affected block is absent, except a context-building exception can produce an error line as context | session continues; next trigger retries | none |
-| context command | command fails | the affected block is absent, except a context-building exception can produce an error line as context | session continues; next trigger retries | none |
-| `bank check` | whole session-start load exceeds `CONTEXT_WARN` | warns for that scope, counting glossary, protocol, global rules and skill descriptions, and enabled project rules, skills, index and works | warning only; no load-time enforcement | none |
+| opencode session lookup | has no directory | fallback directory and main-session treatment used; result not cached | next context call retries lookup | test: adapters/opencode/bank.test.mjs "opencode session lookup: empty directory falls back to ctx.location and main-session treatment, uncached, retries next call" |
+| context command | bank missing | the affected block is absent, except a context-building exception can produce an error line as context | session continues; next trigger retries | test: bin/feature/context.test.mjs "context commands with missing bank: every block is absent and exits 0" |
+| context command | switched off | the affected block is absent, except a context-building exception can produce an error line as context | session continues; next trigger retries | test: bin/feature/context.test.mjs "context off/on/status: switch gates rules, works, index, skills; glossary and protocol stay on" |
+| context command | command fails | the affected block is absent, except a context-building exception can produce an error line as context | session continues; next trigger retries | test: adapters/opencode/bank.test.mjs "context command failure: failed context command omits only that block in opencode; context-building exception prints an error line" |
+| `bank check` | whole session-start load exceeds `CONTEXT_WARN` | warns for that scope, counting glossary, protocol, global rules and skill descriptions, and enabled project rules, skills, index and works | warning only; no load-time enforcement | test: bin/feature/check.test.mjs "check: CONTEXT_WARN counts glossary, protocol, global rules and skills, plus enabled project parts, warning only" |
 
 ### 3. Session start: background jobs
 
@@ -62,11 +62,11 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| Claude Code session start | normal | runs skill sync, log sweep, backlog sync, due audit snapshot and background curate | - | none |
+| Claude Code session start | normal | runs skill sync, log sweep, backlog sync, due audit snapshot and background curate | - | test: bin/feature/sync-commit.test.mjs "Claude Code SessionStart background jobs: runs skills-sync, log-sweep, backlog sync, due audit snapshot and curate-bg" |
 | opencode plugin setup | normal | starts a detached log sweep | - | test: adapters/opencode/bank.test.mjs "plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a stub, setup does not wait for it" |
-| opencode context | normal: session lookup succeeds | starts backlog sync in that directory; main sessions also sync skills and start background curate and due audit | - | none |
+| opencode context | normal: session lookup succeeds | starts backlog sync in that directory; main sessions also sync skills and start background curate and due audit | - | test: adapters/opencode/bank.test.mjs "opencode context: successful lookup starts backlog sync in session dir; main session also syncs skills and starts curate-bg and due audit" |
 | background spawn | fails | logs an error; session continues | job did not run; a later trigger can retry | test: adapters/opencode/bank.test.mjs "detached background spawn failure (session dir missing) is logged and does not crash the process" |
-| opencode lookup | fails | skips backlog sync, curate and audit for that call | next successful lookup can start them | none |
+| opencode lookup | fails | skips backlog sync, curate and audit for that call | next successful lookup can start them | test: adapters/opencode/bank.test.mjs "opencode lookup failure: skips backlog sync, curate-bg and audit snapshot until a later lookup succeeds" |
 
 ### 4. Subagent start
 
@@ -74,10 +74,10 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| child | normal | injects subagent context and runs the subagent-start guard; opencode runs that guard once per child session | - | none |
-| opencode marked worker | normal | uses child context; guard payload identifies the session as an agent, and a parentless marked worker carries `top_level_worker: true` | - | none |
-| subagent context | bank missing | no subagent context | session continues | none |
-| Claude Code subagent context | combined output exceeds `OUT_MAX` | skills are dropped and a warning goes to stderr | rules remain; omitted skills are not injected | none |
+| child | normal | injects subagent context and runs the subagent-start guard; opencode runs that guard once per child session | - | test: adapters/opencode/bank.test.mjs "subagent start: injects subagent context and runs subagent-start guard (once per child on opencode)" |
+| opencode marked worker | normal | uses child context; guard payload identifies the session as an agent, and a parentless marked worker carries `top_level_worker: true` | - | test: adapters/opencode/bank.test.mjs "opencode marked worker: uses child context and sends agent_id, with top_level_worker: true only when parentless" |
+| subagent context | bank missing | no subagent context | session continues | test: bin/feature/context.test.mjs "context subagent with missing bank: prints nothing for claude and opencode, exits 0" |
+| Claude Code subagent context | combined output exceeds `OUT_MAX` | skills are dropped and a warning goes to stderr | rules remain; omitted skills are not injected | test: bin/feature/context.test.mjs "context subagent --cli claude: over the cap drops skills first, one stderr warning; skills ride along when it fits" |
 
 ### 5. Prompt submit
 
@@ -85,7 +85,7 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| prompt | normal | runs prompt-submit guard; Claude Code also runs context check | - | none |
+| prompt | normal | runs prompt-submit guard; Claude Code also runs context check | - | test: adapters/opencode/bank.test.mjs "prompt submit: runs prompt-submit guard on both CLIs and context-check on Claude Code" |
 | opencode guard reply | block | prompt hook throws the block reason | prompt text remains unchanged | test: adapters/opencode/bank.test.mjs "prompt-submit block wins: the throw leaves the prompt text unchanged" |
 | opencode prompt | empty text | no guard command runs | prompt proceeds | test: adapters/opencode/bank.test.mjs "prompt-submit: empty or missing prompt text spawns no guard" |
 | opencode prompt | missing text | no guard command runs | prompt proceeds | test: adapters/opencode/bank.test.mjs "prompt-submit: empty or missing prompt text spawns no guard" |
@@ -99,11 +99,11 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| tool call | normal | runs before-tool guard; Bash also runs git guard; Claude Code Agent calls run isolation check | - | none |
+| tool call | normal | runs before-tool guard; Bash also runs git guard; Claude Code Agent calls run isolation check | - | test: adapters/opencode/bank.test.mjs "before tool: runs before-tool guard, git-guard on Bash/shell, and agent-isolation on Claude Agent calls" |
 | opencode before-tool guard | block | throws reason and caches the verdict; a matching permission evaluation sets deny | - | test: adapters/opencode/bank.test.mjs "guard deny path: permission.evaluate sets deny for the matching call when the throw was swallowed" |
-| opencode git guard | denies | throws git guard reason before applying the other guard reply | - | none |
-| git guard lookup or guard call | error | no denial from that failed call | tool proceeds unless another check denies it | none |
-| git guard lookup or guard call | timeout | no denial from that failed call | tool proceeds unless another check denies it | none |
+| opencode git guard | denies | throws git guard reason before applying the other guard reply | - | test: adapters/opencode/bank.test.mjs "opencode git guard: deny throws git-guard reason before applying before-tool guard reply" |
+| git guard lookup or guard call | error | no denial from that failed call | tool proceeds unless another check denies it | test: adapters/opencode/bank.test.mjs "before tool: git-guard or guard error produces no denial and allows other checks to decide" |
+| git guard lookup or guard call | timeout | no denial from that failed call | tool proceeds unless another check denies it | test: adapters/opencode/bank.test.mjs "before tool: git-guard or guard timeout produces no denial and allows other checks to decide" |
 
 ### 7. After tool
 
@@ -113,7 +113,7 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 |---|---|---|---|---|
 | successful opencode tool result | normal | runs after-tool guard and appends injected context to the result | - | test: adapters/opencode/bank.test.mjs "after-tool inject: a successful call gets the context pushed as a text part; the payload is canonical" |
 | opencode tool result | nonzero numeric exit | skips guard | result unchanged | test: adapters/opencode/bank.test.mjs "after-tool: a failed tool call (result.metadata.exit != 0) spawns no guard and pushes nothing" |
-| opencode tool result | content is not an array | skips guard | result unchanged | none |
+| opencode tool result | content is not an array | skips guard | result unchanged | test: adapters/opencode/bank.test.mjs "after-tool: non-array result.content skips guard and leaves result unchanged" |
 | guard call | error | no injected context | result unchanged | test: adapters/opencode/bank.test.mjs "after-tool: allow, crash, garbage and hang push nothing and do not throw" |
 | guard call | invalid reply | no injected context | result unchanged | test: adapters/opencode/bank.test.mjs "after-tool: allow, crash, garbage and hang push nothing and do not throw" |
 
@@ -123,11 +123,11 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| main session | normal | context check can issue a context-size warning or log nudge; opencode holds the reply for later context calls | - | none |
-| opencode turn | empty context-check reply | clears prior stored warning | next completed turn checks again | none |
-| opencode turn | invalid context-check reply | clears prior stored warning | next completed turn checks again | none |
-| transcript or event | unreadable | no warning for this call | session proceeds; later events can retry | none |
-| transcript or event | invalid | no warning for this call | session proceeds; later events can retry | none |
+| main session | normal | context check can issue a context-size warning or log nudge; opencode holds the reply for later context calls | - | test: adapters/opencode/bank.test.mjs "turn end context check: main session emits context-size warning or log nudge, held by opencode for later context calls" |
+| opencode turn | empty context-check reply | clears prior stored warning | next completed turn checks again | test: adapters/opencode/bank.test.mjs "opencode turn end: empty context-check reply clears prior warning and next turn checks again" |
+| opencode turn | invalid context-check reply | clears prior stored warning | next completed turn checks again | test: adapters/opencode/bank.test.mjs "opencode turn end: invalid context-check reply clears prior warning and next turn checks again" |
+| transcript or event | unreadable | no warning for this call | session proceeds; later events can retry | test: bin/feature/context-check.test.mjs "context-check: unreadable transcript produces no warning and exits 0; later readable transcript warns" |
+| transcript or event | invalid | no warning for this call | session proceeds; later events can retry | test: bin/feature/context-check.test.mjs "context-check: invalid event stdin or invalid transcript lines produce no warning and exit 0; later valid input warns" |
 
 ### 9. Compact
 
@@ -135,9 +135,9 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| compaction | normal | Claude Code runs stub, context check and pre-compact guard; opencode clears cached context and warning and starts a stub | - | none |
+| compaction | normal | Claude Code runs stub, context check and pre-compact guard; opencode clears cached context and warning and starts a stub | - | test: adapters/opencode/bank.test.mjs "compaction: Claude Code runs stub, context-check and pre-compact guard; opencode clears cached context and warning and starts stub" |
 | opencode pre-compact guard | unrouted | no pre-compact guard call | compaction continues without that check | test: adapters/opencode/bank.test.mjs "no guard call for an UNROUTED opencode moment: compaction and turn end spawn no `guard run`" |
-| stub | write fails | no updated stub for this call | later turn, end or sweep can retry | none |
+| stub | write fails | no updated stub for this call | later turn, end or sweep can retry | test: bin/feature/log-stub.test.mjs "log-stub: write failure exits 0 with no updated stub, later call retries" |
 
 ### 10. Session end
 
@@ -145,13 +145,13 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| end | normal | Claude Code runs stub then background sync; opencode writes main-session turn stubs and on shutdown starts end stubs followed by sync | - | none |
-| session | missing bank | no stub | later sweep can retry eligible sessions | none |
-| session | invalid id | no stub | later sweep can retry eligible sessions | none |
-| session | no project | no stub | later sweep can retry eligible sessions | none |
-| session | no usable user text | no stub | later sweep can retry eligible sessions | none |
-| opencode export | fails | pointer-only stub can be written | curate treats an unpaired stub as noise | none |
-| process | killed before end event | end hook does not run | later sweep can close eligible sessions | none |
+| end | normal | Claude Code runs stub then background sync; opencode writes main-session turn stubs and on shutdown starts end stubs followed by sync | - | test: adapters/opencode/bank.test.mjs "session end: Claude runs stub then sync --bg; opencode writes turn stubs and shutdown runs end stubs then sync --bg" |
+| session | missing bank | no stub | later sweep can retry eligible sessions | test: bin/feature/log-stub.test.mjs "log-stub: missing bank writes no stub and exits 0; later sweep retries once bank exists" |
+| session | invalid id | no stub | later sweep can retry eligible sessions | test: bin/feature/log-stub.test.mjs "log-stub: invalid session id writes no stub and exits 0" |
+| session | no project | no stub | later sweep can retry eligible sessions | test: bin/feature/log-stub.test.mjs "log-stub: no project writes no stub and exits 0" |
+| session | no usable user text | no stub | later sweep can retry eligible sessions | test: bin/feature/log-stub.test.mjs "log-stub: transcript whose only user records are /clear markup writes no stub; /clear then a real turn still does" |
+| opencode export | fails | pointer-only stub can be written | curate treats an unpaired stub as noise | test: bin/source/opencode.test.mjs "opencode export failure: writes pointer-only stub that curate prep treats as noise" |
+| process | killed before end event | end hook does not run | later sweep can close eligible sessions | test: bin/feature/log-sweep.test.mjs "log-sweep CLI: exit 0, empty stdout, stub closed at the last record; second run writes nothing" |
 
 ### 11. Git graph maintenance
 
@@ -159,13 +159,13 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| new worktree | main graph stamp matches the new HEAD | copies main graph first and stamps the copy | - | none |
-| new worktree | main graph stamp differs from the new HEAD; update is available | copies main graph first, updates then stamps | - | none |
-| new worktree | main graph stamp differs from the new HEAD; update is unavailable | copies main graph first, extracts then stamps | - | none |
-| new worktree | main graph unavailable | extracts a graph and stamps it | - | none |
-| post-merge | normal | extracts the graph, attempts clustering and stamps the extraction result | - | none |
-| copy, graphify or hashing | fails | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | none |
-| copy, graphify or hashing | times out | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | none |
+| new worktree | main graph stamp matches the new HEAD | copies main graph first and stamps the copy | - | test: bin/feature/setup.test.mjs "post-checkout hook: matching main graph stamp copies main graph and stamps the copy without invoking graphify" |
+| new worktree | main graph stamp differs from the new HEAD; update is available | copies main graph first, updates then stamps | - | test: bin/feature/setup.test.mjs "post-checkout hook: stale main graph stamp with update available copies main graph, runs update, and stamps" |
+| new worktree | main graph stamp differs from the new HEAD; update is unavailable | copies main graph first, extracts then stamps | - | test: bin/feature/setup.test.mjs "post-checkout hook: stale main graph stamp without update copies main graph, runs extract, and stamps" |
+| new worktree | main graph unavailable | extracts a graph and stamps it | - | test: bin/feature/setup.test.mjs "post-checkout hook: main graph unavailable extracts a graph and stamps it" |
+| post-merge | normal | extracts the graph, attempts clustering and stamps the extraction result | - | test: bin/feature/setup.test.mjs "post-merge hook: extracts graph, attempts clustering, and stamps extraction result" |
+| copy, graphify or hashing | fails | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup.test.mjs "git graph hooks: copy, graphify, or hashing failure writes failed stamp when possible and does not block git" |
+| copy, graphify or hashing | times out | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup.test.mjs "git graph hooks: graphify timeout writes failed timeout stamp and does not block git" |
 
 ## Parity
 
@@ -196,9 +196,9 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 
 | Behaviour | Proven by |
 |---|---|
-| Failed opencode awaited calls return no reply and do not themselves deny the host action. | none |
+| Failed opencode awaited calls return no reply and do not themselves deny the host action. | test: adapters/opencode/bank.test.mjs "invariant: failed opencode awaited calls return no reply and never deny the host action" |
 | opencode guard failure notices go to stderr, not into session context. | test: adapters/opencode/bank.test.mjs "guard systemMessage on every routed moment puts nothing in the session, still runs the guard (which records the signal), and fails open" |
-| opencode child sessions do not write session stubs or start background curate. | none |
+| opencode child sessions do not write session stubs or start background curate. | test: adapters/opencode/bank.test.mjs "invariant: opencode child sessions write no session stubs and start no background curate" |
 
 ## Reference
 

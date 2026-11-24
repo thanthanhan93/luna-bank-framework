@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync, readdirSync, statSync, utimesSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, mkput, mkrepo, stubIn } from '../testkit.mjs';
+import { SCRIPT, tmp, mkbank, mkput, mkrepo, stubIn } from '../testkit.mjs';
 import { applies, read } from './opencode.mjs';
 
 const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
@@ -347,4 +347,20 @@ test('opencode toolSessions(): missing store or v2 tables -> []; a store that ca
   assert.deepEqual(toolSessions(0, await ocStore({ session: [] })), []);
   const bad = join(tmp(), 'bad.db'); writeFileSync(bad, 'not a sqlite file');
   assert.throws(() => toolSessions(0, bad));
+});
+
+test('opencode export failure: writes pointer-only stub that curate prep treats as noise', () => {
+  const bank = mkbank(), repo = mkrepo('oc-fail'), logDir = join(bank, 'work/oc-fail/log'), failBin = tmp();
+  writeFileSync(join(failBin, 'opencode'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  const sid = 'ses_fail000000000001';
+  const r = spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, PATH: `${failBin}:${process.env.PATH}` }, cwd: repo, input: JSON.stringify({ session_id: sid, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' }), encoding: 'utf8' });
+  assert.equal(r.status, 0);
+  const files = readdirSync(logDir).filter(f => f.includes('-stub-'));
+  assert.equal(files.length, 1);
+  assert.match(readFileSync(join(logDir, files[0]), 'utf8'), new RegExp(`transcript: opencode session export ${sid}`));
+  const old = (Date.now() - 3 * 3600e3) / 1000;
+  utimesSync(join(logDir, files[0]), old, old);
+  const prep = spawnSync('node', [SCRIPT, 'curate', 'prep', '--project', 'oc-fail'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: repo, encoding: 'utf8' });
+  assert.equal(prep.status, 0, prep.stderr);
+  assert.match(prep.stdout, /0 units in 0 batches, 1 noise/);
 });

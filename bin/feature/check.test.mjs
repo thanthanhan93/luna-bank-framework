@@ -1072,3 +1072,56 @@ test('check: subject note with per-fact source passes, lints missing paths on li
   assert.doesNotMatch(r.stdout, /src\/gone\.ts/);
   assert.match(r.stdout, /warn: knowledge\/p\/subj\.md: \d+ chars, warn at 120/);
 });
+
+test('check: CONTEXT_WARN counts glossary, protocol, global rules and skills, plus enabled project parts, warning only', () => {
+  const bank = tmp(), repo = mkrepo('cw'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, 'rules/global/g.md', FM + 'g'.repeat(16000) + '\n');
+  for (let i = 0; i < 20; i++) put(bank, `skills/global/gs${i}/SKILL.md`, `---\nname: gs${i}\ndescription: "${'d'.repeat(240)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
+  put(bank, 'rules/cw/p.md', FM + 'p'.repeat(4000) + '\n');
+  for (let i = 0; i < 10; i++) put(bank, `skills/cw/ps${i}/SKILL.md`, `---\nname: ps${i}\ndescription: "${'s'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
+  for (let i = 0; i < 10; i++) put(bank, `knowledge/cw/n${i}.md`, note('k'.repeat(70) + i));
+  put(bank, 'work/cw/backlog/item.md', `# item\nIntent: ${'w'.repeat(4000)}\n`);
+  put(bank, 'work/cw/backlog/item.claim', `${br}\n`);
+  const d = checkDataIn(bank, repo), p = d.sizes.find(s => s.scope === 'cw');
+  assert.ok(d.shared.glossary > 0 && d.shared.protocol > 0 && d.shared.globalRules >= 16000 && d.shared.globalSkills >= 4800);
+  assert.ok(p.parts.rules > 4000 && p.parts.skills > 2000 && p.parts.index > 0 && p.parts.works > 4000);
+  assert.equal(p.session, d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + p.parts.rules + p.parts.skills + p.parts.index + p.parts.works);
+  assert.ok(p.session > 45000);
+  const r = checkIn(bank, repo);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /^warn: context session \(cw\): session-start load \d+ chars, warn at 45000$/m);
+  // no load-time enforcement: context commands still deliver full content
+  assert.match(run(bank, repo, 'context', 'rules').stdout, /p{4000}/);
+  // switching off a project part drops it from the counted total
+  put(bank, '.cache/context-off', 'rules\n');
+  const dOff = checkDataIn(bank, repo), pOff = dOff.sizes.find(s => s.scope === 'cw');
+  assert.equal(pOff.parts.rules, 0);
+  assert.equal(p.session - pOff.session, p.rules);
+});
+
+test('check: valid in-scope declarations and their fire and pass fixtures pass validation', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  guard(bank, 'global', 'g1', DECL('g1'));
+  guard(bank, 'p', 'g2', CHECK_DECL().replace('id: g1', 'id: g2'));
+  put(bank, 'guards/p/g2/check.mjs', CHECK);
+  put(bank, 'guards/p/g2/fixtures/fire.json', fx('fire', 'x'));
+  put(bank, 'guards/p/g2/fixtures/pass.json', fx('pass', 'y'));
+  guardRaw(bank, 'q', 'broken', 'no frontmatter\n');
+  const r = run(bank, repo, 'check');
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^bank check: (ok|0 error)/m);
+  assert.doesNotMatch(r.stdout, /guards\/q\//);
+  assert.doesNotMatch(r.stdout, /fixtures failed/);
+});
+
+test('check: in-scope eligible session without dispatcher record warns', () => {
+  const bank = tmp(), repo = mkrepo('p');
+  guard(bank, 'p', 'g1', gtext());
+  guard(bank, 'q', 'g2', gtext().replace('id: g1', 'id: g2'));
+  put(bank, 'work/p/log/2026-11-02-0900-stub-a.md', `---\nclosed: 2026-11-02T09:00:00.000Z\n---\n${stub('abcd1234-ffff', 1, 2)}`);
+  put(bank, 'work/q/log/2026-11-02-0900-stub-b.md', `---\nclosed: 2026-11-02T09:00:00.000Z\n---\n${stub('bbbb2222-ffff', 1, 2)}`);
+  const r = run(bank, repo, 'check');
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /^warn: guards\/p\/g1: no dispatcher record in 1 session\(s\) since 2026-11-01 \(latest abcd1234\)$/m);
+  assert.doesNotMatch(r.stdout, /guards\/q\//);
+});

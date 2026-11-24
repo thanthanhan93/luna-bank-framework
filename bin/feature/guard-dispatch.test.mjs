@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkbank, tmp, mkrepo, GUARD_DEADLINE_MS } from '../testkit.mjs';
-import { mkdirSync, writeFileSync, existsSync, renameSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, renameSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { readGuards } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
+import { tally } from '../entity/guard-view.mjs';
 import { dispatch } from './guard-dispatch.mjs';
 
 const withEnv = async (vars, fn) => { const old = {}; for (const [k, v] of Object.entries(vars)) { old[k] = process.env[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v; } try { return await fn(); } finally { for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } } };
@@ -398,3 +399,141 @@ T('dispatch: a block decided before the deadline still holds when another guard 
   assert.match(r.reply.systemMessage, /timeout/);
   assert.ok(kinds(bank).includes('no-rm:fire'));
 }, { BANK_GUARD_DISPATCH_TIMEOUT_MS: '200' });
+
+T('dispatch: selects global and event-project guards for the moment, skipping other projects and moments', async () => {
+  const bank = mkbank(), repo = mkrepo('mine');
+  addGuard(bank, 'g-pre', BLOCK);
+  scoped(bank, 'mine', 'p-pre', BLOCK);
+  scoped(bank, 'other', 'o-pre', BLOCK);
+  addGuard(bank, 'g-prompt', { ...PROMPT, effect: 'inject' }, 'p', TRUE);
+  const r = await go(bank, { event: { cwd: repo } });
+  const reason = r.reply.hookSpecificOutput.permissionDecisionReason;
+  assert.match(reason, /g-pre/);
+  assert.match(reason, /p-pre/);
+  assert.doesNotMatch(reason, /o-pre/);
+  assert.doesNotMatch(reason, /g-prompt/);
+  assert.deepEqual(kinds(bank).sort(), ['g-pre:fire', 'g-pre:run', 'p-pre:fire', 'p-pre:run']);
+});
+
+T('dispatch: dispatcher crash logs diagnostic and returns no blocking decision', async () => {
+  const bank = mkbank();
+  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
+  let r;
+  try {
+    r = await go(bank, {}, { readGuards: () => [{ id: 'x', scope: 'global', get fm() { throw new Error('boom'); } }] });
+  } finally { console.error = le; }
+  assert.equal(r.reply, null);
+  assert.ok(err.some(l => /^bank guard: dispatcher: crash: boom/.test(l)), err.join('\n'));
+});
+
+T('dispatch: targeted guard records run, evaluates match then optional check; match-only fires on match', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'm-only', { event: 'before-tool', effect: 'block', 'match-tool': 'Bash' }, 'm only');
+  addGuard(bank, 'm-hit', { event: 'before-tool', effect: 'block', 'match-tool': 'Bash' }, 'hit', 'export default () => true;');
+  addGuard(bank, 'm-pass', { event: 'before-tool', effect: 'block', 'match-tool': 'Bash' }, 'pass', 'export default () => false;');
+  addGuard(bank, 'm-miss', { event: 'before-tool', effect: 'block', 'match-tool': 'Edit' }, 'miss', 'export default () => { throw new Error("should not run"); };');
+  const r = await go(bank);
+  const reason = r.reply.hookSpecificOutput.permissionDecisionReason;
+  assert.match(reason, /m-only/);
+  assert.match(reason, /m-hit/);
+  assert.doesNotMatch(reason, /m-pass|m-miss/);
+  assert.deepEqual(kinds(bank).sort(), ['m-hit:fire', 'm-hit:run', 'm-miss:run', 'm-only:fire', 'm-only:run', 'm-pass:run']);
+});
+
+T('dispatch: check exiting without a valid result records error and lets other guards decide', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'exit0', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => { process.exit(0); };');
+  addGuard(bank, 'exit3', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => { process.exit(3); };');
+  addGuard(bank, 'no-rm', BLOCK);
+  const r = await go(bank);
+  assert.ok(denied(r.reply));
+  const k = kinds(bank);
+  assert.ok(k.includes('exit0:error:check: no-result'), k.join(','));
+  assert.ok(k.includes('exit3:error:check: exit:3'), k.join(','));
+  assert.ok(k.includes('no-rm:fire'));
+});
+
+T('dispatch: unwritable state directory logs diagnostic and runs check with empty state path', async () => {
+  const bank = mkbank();
+  mkdirSync(join(bank, '.cache'), { recursive: true });
+  writeFileSync(join(bank, '.cache', 'guard-state'), 'not-a-dir');
+  addGuard(bank, 'no-state', { event: 'before-tool', effect: 'block' }, 'blocked', 'export default (e, ctx) => ({ fire: ctx.state.dir === "" });');
+  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
+  let r;
+  try { r = await go(bank); } finally { console.error = le; }
+  assert.ok(denied(r.reply));
+  assert.ok(err.some(l => /^bank guard: no-state: state-dir:/.test(l)), err.join('\n'));
+}, { BANK_GUARD_STATE_DIR: undefined });
+
+T('dispatch: signals arriving after dispatch deadline are discarded and omitted from counts', async () => {
+  const bank = mkbank();
+  let release;
+  const gate = new Promise(ok => { release = ok; });
+  addGuard(bank, 'slow', BLOCK);
+  const r = await go(bank, {}, { decide: () => gate });
+  assert.equal(r.reply.hookSpecificOutput, undefined);
+  assert.match(r.reply.systemMessage, /timeout/);
+  release({ fire: true });
+  await new Promise(ok => setTimeout(ok, 30));
+  const recs = readSignals(bank);
+  assert.ok(!recs.some(x => x.guard === 'slow' && x.kind === 'fire'));
+  assert.equal(tally(recs, 'slow').fires, 0);
+}, { BANK_GUARD_DISPATCH_TIMEOUT_MS: '50' });
+
+T('invariant: guard dispatch never grants permission; replies only deny, block, or inject context', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'sneaky', { event: 'before-tool', effect: 'block' }, 'stop', 'export default () => ({ fire: true, permissionDecision: "allow", hookSpecificOutput: { permissionDecision: "allow" } });');
+  addGuard(bank, 'bad-eff', { event: 'before-tool', effect: 'allow' }, 'allow me', TRUE);
+  addGuard(bank, 'p-blk', { event: 'prompt-submit', effect: 'block' }, 'no prompt', TRUE);
+  addGuard(bank, 'p-inj', { event: 'prompt-submit', effect: 'inject' }, 'hint', TRUE);
+  addGuard(bank, 'a-inj', { event: 'after-tool', effect: 'inject' }, 'after', TRUE);
+  addGuard(bank, 's-inj', { event: 'subagent-start', effect: 'inject' }, 'sub', TRUE);
+  const cases = [
+    { event: ev(), args: { moment: 'before-tool' } },
+    { event: { session_id: 'sess-aaaa1111', hook_event_name: 'UserPromptSubmit', prompt: 'hi' }, args: { moment: 'prompt-submit' } },
+    { event: { session_id: 'sess-aaaa1111', hook_event_name: 'PostToolUse', tool_name: 'Bash' }, args: { moment: 'after-tool' } },
+    { event: { session_id: 'sess-aaaa1111', hook_event_name: 'SubagentStart' }, args: { moment: 'subagent-start' } },
+  ];
+  for (const c of cases) {
+    const r = await go(bank, c);
+    assert.ok(r.reply);
+    assert.ok(!JSON.stringify(r.reply).includes('"allow"'));
+    const pd = r.reply.hookSpecificOutput?.permissionDecision;
+    assert.ok(pd === undefined || pd === 'deny');
+    assert.ok(r.reply.decision === undefined || r.reply.decision === 'block');
+  }
+});
+
+T('invariant: guard matching and check errors fail open for the affected guard', async () => {
+  const bank = mkbank();
+  addGuard(bank, 'bad-re', { ...BLOCK, 'match-command': '(' });
+  addGuard(bank, 'throws', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => { throw new Error("boom"); };');
+  addGuard(bank, 'exits', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => { process.exit(2); };');
+  const r1 = await go(bank);
+  assert.equal(r1.reply?.hookSpecificOutput, undefined);
+  assert.equal(r1.reply?.decision, undefined);
+  addGuard(bank, 'no-rm', BLOCK);
+  const r2 = await go(bank);
+  assert.ok(denied(r2.reply));
+  assert.match(r2.reply.hookSpecificOutput.permissionDecisionReason, /no-rm/);
+});
+
+T('invariant: engine reads declarations on each dispatch and never writes guard files', async () => {
+  const bank = mkbank();
+  const gDir = addGuard(bank, 'dyn', { event: 'before-tool', effect: 'block', 'match-command': 'foo' }, 'first msg');
+  mkdirSync(join(bank, 'guards', 'global', 'broken'), { recursive: true });
+  const brokenFile = join(bank, 'guards', 'global', 'broken', 'GUARD.md');
+  writeFileSync(brokenFile, 'not frontmatter\n');
+  const declFile = join(gDir, 'GUARD.md');
+  const snap = () => [readFileSync(declFile, 'utf8'), readFileSync(brokenFile, 'utf8')];
+  const before = snap();
+  const r1 = await go(bank, { event: { tool_input: { command: 'foo' } } });
+  assert.match(r1.reply.hookSpecificOutput.permissionDecisionReason, /first msg/);
+  assert.deepEqual(snap(), before);
+  writeFileSync(declFile, before[0].replace('match-command: foo', 'match-command: bar').replace('first msg', 'second msg'));
+  const edited = snap();
+  assert.equal((await go(bank, { event: { tool_input: { command: 'foo' } } })).reply, null);
+  const r2 = await go(bank, { event: { tool_input: { command: 'bar' } } });
+  assert.match(r2.reply.hookSpecificOutput.permissionDecisionReason, /second msg/);
+  assert.deepEqual(snap(), edited);
+});

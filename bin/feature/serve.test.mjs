@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, existsSync, symlinkSync, rmSync, realpathSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, symlinkSync, rmSync, realpathSync, mkdirSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
@@ -1851,4 +1851,68 @@ test('serve.html: Files panel groups controls with segmented kind tabs in order,
     await dom?.settled().catch(() => {});
     srv.kill();
   }
+});
+
+test('serve: restore failure cases (400 bad id/path, 404 not in trash, 409 target exists, 400 symlinked dir) keep trash copy', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash'), symTarget = tmp();
+  put(bank, 'knowledge/p/a.md', 'note a\n');
+  put(bank, 'knowledge/sym/b.md', 'note b\n');
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv.stdout, 'data');
+    const base = `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}`;
+    const call = (path, method = 'GET') => fetch(base + path, { method, headers: { 'x-bank': '1' } });
+    const st = async () => (await call('/api/state')).json();
+
+    assert.equal((await call('/api/file?p=knowledge/p/a.md', 'DELETE')).status, 204);
+    assert.equal((await call('/api/file?p=knowledge/sym/b.md', 'DELETE')).status, 204);
+    const tr = (await st()).trash;
+    const idA = tr.find(x => x.p === 'knowledge/p/a.md').id;
+    const idB = tr.find(x => x.p === 'knowledge/sym/b.md').id;
+
+    assert.equal((await call(`/api/restore?id=notnum&p=knowledge/p/a.md`, 'POST')).status, 400);
+    assert.equal((await call(`/api/restore?id=${idA}&p=../evil.md`, 'POST')).status, 400);
+    assert.equal((await call(`/api/restore?id=${idA}&p=knowledge/p/missing.md`, 'POST')).status, 404);
+    put(bank, 'knowledge/p/a.md', 'collision\n');
+    assert.equal((await call(`/api/restore?id=${idA}&p=knowledge/p/a.md`, 'POST')).status, 409);
+
+    rmSync(join(bank, 'knowledge/sym'), { recursive: true, force: true });
+    symlinkSync(symTarget, join(bank, 'knowledge/sym'));
+    assert.equal((await call(`/api/restore?id=${idB}&p=knowledge/sym/b.md`, 'POST')).status, 400);
+
+    const after = (await st()).trash;
+    assert.ok(after.some(x => x.id === idA && x.p === 'knowledge/p/a.md'));
+    assert.ok(after.some(x => x.id === idB && x.p === 'knowledge/sym/b.md'));
+  } finally { srv.kill(); }
+});
+
+test('serve: port in use prints busy, opens that URL, and old server keeps serving', async () => {
+  const bank = tmp(), trash = join(tmp(), 'trash'), bin = tmp(), opened = join(tmp(), 'opened.txt');
+  put(bank, 'knowledge/p/a.md', 'note a\n');
+  const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
+  writeFileSync(join(bin, opener), `#!/bin/sh\nprintf '%s\\n' "$1" > ${JSON.stringify(opened)}\n`);
+  chmodSync(join(bin, opener), 0o755);
+
+  const srv1 = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
+  try {
+    const [line] = await once(srv1.stdout, 'data');
+    const port = +String(line).match(/:(\d+)/)[1];
+    const r2 = spawnSync('node', [SCRIPT, String(port)], {
+      env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash, PATH: `${bin}:${process.env.PATH}` },
+      encoding: 'utf8',
+    });
+    assert.equal(r2.status, 0, r2.stderr);
+    assert.match(r2.stdout, new RegExp(`bank ui: port ${port} busy, assuming it is already running: http://127\\.0\\.0\\.1:${port}`));
+    assert.equal(readFileSync(opened, 'utf8'), `http://127.0.0.1:${port}\n`);
+    const live = await fetch(`http://127.0.0.1:${port}/api/state`);
+    assert.equal(live.status, 200);
+  } finally { srv1.kill(); }
+});
+
+test('serve: missing bank exits non-zero without starting a server', () => {
+  const missing = join(tmp(), 'no-such-bank');
+  const r = spawnSync('node', [BANK_CLI, 'ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: missing }, encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.match(r.stderr, /ENOENT/);
 });
