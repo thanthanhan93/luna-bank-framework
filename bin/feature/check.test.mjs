@@ -1136,3 +1136,44 @@ test('check: in-scope eligible session without dispatcher record warns', () => {
   assert.match(r.stdout, /^warn: guards\/p\/g1: no dispatcher record in 1 session\(s\) since 2026-11-01 \(latest abcd1234\)$/m);
   assert.doesNotMatch(r.stdout, /guards\/q\//);
 });
+
+test('check: silent on global instructions when bank config/CLAUDE.md is absent', () => {
+  const bank = tmp(), home = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  const r = spawnBank(['check'], { env: { ...process.env, MEMORY_BANK: bank, HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude') }, cwd: tmp() });
+  assert.equal(r.status, 0, r.stdout);
+  assert.doesNotMatch(r.stdout, /CLAUDE\.md|GEMINI\.md/);
+});
+
+test('check: warns when global instruction links are missing or point elsewhere, passes when linked', () => {
+  const bank = tmp(), home = tmp();
+  put(bank, 'knowledge/p/a.md', note('ok'));
+  put(bank, 'config/CLAUDE.md', '# global\n');
+  const env = { ...process.env, MEMORY_BANK: bank, HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude') };
+
+  const missing = spawnBank(['check'], { env, cwd: tmp() });
+  assert.equal(missing.status, 0, missing.stdout);
+  assert.match(missing.stdout, /^warn: ~\/\.claude\/CLAUDE\.md: missing/m);
+  assert.match(missing.stdout, /^warn: ~\/\.gemini\/GEMINI\.md: missing/m);
+
+  const foreign = join(tmp(), 'foreign.md');
+  writeFileSync(foreign, 'x\n');
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  symlinkSync(foreign, join(home, '.claude/CLAUDE.md'));
+  writeFileSync(join(home, '.gemini/GEMINI.md'), 'real file\n');
+
+  const wrong = spawnBank(['check'], { env, cwd: tmp() });
+  assert.equal(wrong.status, 0, wrong.stdout);
+  assert.match(wrong.stdout, /^warn: ~\/\.claude\/CLAUDE\.md: /m);
+  assert.match(wrong.stdout, /^warn: ~\/\.gemini\/GEMINI\.md: /m);
+
+  const home2 = tmp();
+  mkdirSync(join(home2, '.claude'), { recursive: true });
+  mkdirSync(join(home2, '.gemini'), { recursive: true });
+  symlinkSync(join(bank, 'config/CLAUDE.md'), join(home2, '.claude/CLAUDE.md'));
+  symlinkSync(join(bank, 'config/CLAUDE.md'), join(home2, '.gemini/GEMINI.md'));
+  const ok = spawnBank(['check'], { env: { ...process.env, MEMORY_BANK: bank, HOME: home2, CLAUDE_CONFIG_DIR: join(home2, '.claude') }, cwd: tmp() });
+  assert.equal(ok.status, 0, ok.stdout);
+  assert.doesNotMatch(ok.stdout, /CLAUDE\.md|GEMINI\.md/);
+});

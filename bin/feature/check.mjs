@@ -1,6 +1,6 @@
 // Bank lint (`bank check`): frontmatter, links, size caps, secrets, log format. Used by: bin/cmd/check.mjs, bin/feature/setup.mjs, bin/feature/curate/commit.mjs (checkData)
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -135,6 +135,31 @@ function pluginHookWarns(dir = join(cfg('paths.claude_config_dir') || join(homed
   if (!existsSync(join(e.installPath, 'hooks', 'hooks.json'))) return [`luna-bank plugin copy has no hooks: ${e.installPath} (fix: bank setup)`];
   return [];
 }
+function isDirectSymlink(dest, target) {
+  try {
+    const st = lstatSync(dest);
+    if (!st.isSymbolicLink()) return false;
+    const raw = resolve(dirname(dest), readlinkSync(dest));
+    return realpathSync(dest) === realpathSync(target) &&
+      realpathSync(dirname(raw)) === realpathSync(dirname(target)) &&
+      basename(raw) === basename(target);
+  } catch { return false; }
+}
+function globalInstructionWarns(bank, home = homedir()) {
+  const bankFile = join(bank, 'config', 'CLAUDE.md');
+  if (!existsSync(bankFile)) return [];
+  const out = [];
+  for (const [label, dest] of [
+    ['~/.claude/CLAUDE.md', join(home, '.claude', 'CLAUDE.md')],
+    ['~/.gemini/GEMINI.md', join(home, '.gemini', 'GEMINI.md')],
+  ]) {
+    let st = null;
+    try { st = lstatSync(dest); } catch {}
+    if (!st) out.push(`warn: ${label}: missing (fix: bank setup)`);
+    else if (!isDirectSymlink(dest, bankFile)) out.push(`warn: ${label}: not a direct symlink to ${bankFile} (fix: bank setup)`);
+  }
+  return out;
+}
 function scopes(allScopes = false) {
   const projects = new Set();
   for (const k of [...layerDirs(), WORK_DIR]) for (const p of dirs(join(BANK, k))) projects.add(p);
@@ -173,6 +198,7 @@ export function checkData(allScopes = false) {
   const cd = cfg('paths.claude_config_dir') || join(homedir(), '.claude');
   warn.push(...permissionRuleWarns(hookFiles(cd, git('rev-parse', '--show-toplevel'))).map(w => `warn: ${w}`));
   warn.push(...pluginHookWarns(join(cd, 'plugins')).map(w => `warn: ${w}`));
+  warn.push(...globalInstructionWarns(BANK));
   for (const p of projects) {
     for (const f of mds(join(BANK, 'work', p, 'log')).filter(f => !isStub(f))) {
       const pl = parse(load2(join(BANK, 'work', p, 'log', f)));
