@@ -282,3 +282,21 @@ test('findings: validate records each dropped claim with its log line', () => {
   assert.deepEqual(D.map(f => [f.step, f.src]), [['validate', `${A}:9`]]);
   assert.match(D[0].message, /unknown-project:ghost/);
 });
+
+test('validate: unit loadedSkills flows to claims-lesson.json loaded_skills only, omitted when absent and never on claims-fact.json', () => {
+  const { b, id, d, A, B, C, c } = validateSetup();
+  const unitsPath = join(d, 'units.json');
+  const u = readJson(unitsPath);
+  u.units[0].loadedSkills = ['skills/global/g-sk/SKILL.md', 'skills/p/p-sk/SKILL.md'];
+  putIn(unitsPath, JSON.stringify(u));
+  putIn(runFiles(d).extractOut(1), JSON.stringify({
+    [A]: [c(A, { label: 'lesson', scope: 'global', claim: 'l-loaded' }), c(A, { label: 'fact', scope: 'p', claim: 'f-loaded' })],
+    [B]: [c(B, { label: 'lesson', scope: 'p', claim: 'l-plain' })],
+  }));
+  putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C)] }));
+  assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  const lessons = readJson(runFiles(d).claimsLesson);
+  assert.deepEqual(lessons.find(x => x.log === A).loaded_skills, ['skills/global/g-sk/SKILL.md', 'skills/p/p-sk/SKILL.md']);
+  assert.ok(!('loaded_skills' in lessons.find(x => x.log === B)), 'unit without loadedSkills omits loaded_skills');
+  assert.ok(readJson(runFiles(d).claimsFact).every(x => !('loaded_skills' in x)), 'fact claims never carry loaded_skills');
+});

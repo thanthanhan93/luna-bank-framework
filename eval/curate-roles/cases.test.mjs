@@ -8,7 +8,7 @@ import { tmp } from '../../bin/testkit.mjs';
 const knowledgeChanged = (b, a) => changed(b, a).filter(p => p.startsWith('knowledge/'));
 const fresh = c => { const dir = join(tmp('roles-t-'), 'bank'), ctx = mkCaseBank(dir, c); return { ctx, before: snapshot(dir) }; };
 
-test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'w-overview', 'w-repo-home', 'w-docless', 'w-staged', 'x-pointer', 'd-good', 'd-dup', 'd-bad', 'd-skill-new', 'd-skill-edit', 'd-skill-system', 'd-quote', 'd-recur']));
+test('case ids and order', () => assert.deepEqual(CASES.map(c => c.id), ['w-new', 'w-dup', 'w-vi', 'w-overview', 'w-repo-home', 'w-docless', 'w-staged', 'x-pointer', 'x-do-not-capture', 'd-good', 'd-dup', 'd-bad', 'd-skill-new', 'd-skill-edit', 'd-skill-system', 'd-quote', 'd-recur', 'd-do-not-capture', 'd-skill-loaded']));
 
 for (const c of CASES) {
   test(`${c.id}: good passes`, () => {

@@ -364,3 +364,17 @@ test('opencode export failure: writes pointer-only stub that curate prep treats 
   assert.equal(prep.status, 0, prep.stderr);
   assert.match(prep.stdout, /0 units in 0 batches, 1 noise/);
 });
+
+test('opencode source: skill tool call maps to Skill and log-stub records bank skill in bank items used', () => {
+  const bank = mkbank(), repo = mkrepo('oc-sk'), dir = join(bank, 'work/oc-sk/log'), bin = tmp();
+  put(bank, 'skills/global/my-oc-skill/SKILL.md', '---\nname: my-oc-skill\ndescription: d\n---\nbody\n');
+  const json = { messages: [
+    { type: 'user', text: 'use skill', time: { created: 1000 } },
+    { type: 'assistant', content: [{ type: 'tool', id: 's1', name: 'skill', time: { created: 2000, completed: 3000 }, state: { input: { name: 'my-oc-skill' }, status: 'completed' } }] },
+  ] };
+  writeFileSync(join(bin, 'opencode'), `#!/bin/sh\ncat <<'EOF'\n${JSON.stringify(json)}\nEOF\n`, { mode: 0o755 });
+  const r = spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, PATH: `${bin}:${process.env.PATH}` }, cwd: tmp(), input: JSON.stringify({ session_id: 'ses_123456789012sk123456', cwd: repo, hook_event_name: 'opencode' }), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const t = readFileSync(join(dir, readdirSync(dir).find(n => /-stub-sk123456\.md$/.test(n))), 'utf8');
+  assert.match(t, /bank items used:\n- skills\/global\/my-oc-skill: skill\n/);
+});

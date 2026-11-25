@@ -118,6 +118,12 @@ export function renderItems(items) {
   return all.length ? fitSection('bank items used', ordered.map(line), ITEMS_CAP) : '';
 }
 export const stubItems = content => stubSection(content, 'bank items used').filter(l => !OMITTED_RE.test(l)).map(l => { const m = l.match(/^- (\S+): (.*)$/); return m && { item: m[1], uses: m[2].split(', ') }; }).filter(Boolean);
+// Bank learned skills loaded in this session (`skills/<scope>/<name>/SKILL.md`), sorted and deduped; `skill` or `read` uses only.
+export const stubLoadedSkills = content => [...new Set(
+  stubItems(content)
+    .filter(x => x.item.startsWith('skills/') && x.uses.some(u => u === 'skill' || u === 'read'))
+    .map(x => `${x.item}/SKILL.md`)
+)].sort();
 
 // Rendering: a section is `<name>:` plus its lines, empty when there are none.
 export const stubSec = (n, l) => l.length ? `${n}:\n${l.join('\n')}\n` : '';

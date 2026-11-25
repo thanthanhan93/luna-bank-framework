@@ -178,7 +178,7 @@ function noteToolUse(S, M, o, x) {
   }
   if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') S.modified.push(o._sub ? { path: i.file_path, t: null, L: null, sub: true } : { path: i.file_path, t: S.turns, L: o._l, sub: false });
   if (x.name === 'Read' && typeof i.file_path === 'string') { S.readSet.add(i.file_path); useItem(S, bankItemOf(i.file_path), 'read'); }
-  if (x.name === 'Skill') useItem(S, learnedSkillItem(i.skill ?? i.name), 'skill');
+  if (x.name === 'Skill') useItem(S, learnedSkillItem(String(i.skill ?? i.name ?? '').replace(/^.*:/, '')), 'skill');
   if (x.name === 'Write' && typeof i.content === 'string') S.inputs.push(i.content);
   if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') S.inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
   if (x.name === 'Bash' && typeof i.command === 'string') noteBash(S, M, o, i.command);

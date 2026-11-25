@@ -28,6 +28,7 @@ Definitions (glossary terms, log-section meanings) arrive with your task prompt;
 - **fact**: describes the external world or the user, external and stable: measurements, tool behaviour, decisions the user settled.
 - A user correction "don't do X" is a lesson; "X is wrong, Y is right" about a thing is a fact.
 - A mixed point (a fact plus steps in one line) is extracted as two claims, one per label, each citing its own evidence; never fold both halves into one claim.
+- Environment/setup failures (missing binary, unconfigured credentials, path mismatch), negative claims about a tool ("tool X does not work", "never use X" due to setup/missing binary), transient errors that resolved in-session, one-off task narratives, and unresolved failures where no working method was found are `fact` only (even when phrased as a user "don't/never" or under `Lessons:`; do not split a `lesson` out of them); label as `lesson` only a verified setup fix, recurring retry pattern, or working alternative.
 
 No evidence filter: the drafter judges evidence. `Failures:` lines are context and evidence: a durable point inside one becomes `fact` or `lesson`.
 

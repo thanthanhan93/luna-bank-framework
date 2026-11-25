@@ -554,6 +554,7 @@ test('log-stub: bank items used - Read, learned Skill and bank search give one l
     tUse('Read', { file_path: join(repo, 'src/code.mjs') }, 'b'),
     tUse('Read', { file_path: join(bank, 'work/bi1/log/2026-01-01-0000-x.md') }, 'c'),
     tUse('Skill', { skill: 'my-skill' }, 'd'),
+    tUse('Skill', { skill: 'plugin:my-skill' }, 'd2'),
     tUse('Skill', { skill: 'not-a-learned-skill' }, 'e'),
     tUse('Bash', { command: 'node ~/bank/bin/bank.mjs search "rule words"' }, 'f'),
     { type: 'user', timestamp: '2026-01-01T00:00:01Z', message: { content: [{ type: 'tool_result', tool_use_id: 'f', content: 'knowledge/bank/overview.md\tfts\tbm25=4.31\tsummary\n  > snippet\nskills/global/found-skill/SKILL.md\tfts\tbm25=2.00\ts\n  > x\n' }] } },

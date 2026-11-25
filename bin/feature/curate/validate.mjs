@@ -52,10 +52,14 @@ export function validate(R, ctx) {
   }
 
   const claimObj = x => ({ id: x.id, line: x.line, section: x.section, claim: x.claim, scope: x.scope, log: x.log });
+  const loadedByLog = new Map((R.units || []).filter(u => Array.isArray(u.loadedSkills) && u.loadedSkills.length).map(u => [u.log, u.loadedSkills]));
 
   const facts = [...c.fact.values()].flat();
   writeJson(runFiles(R.dir).claimsFact, facts.map(claimObj));
-  writeJson(runFiles(R.dir).claimsLesson, c.lesson.map(x => ({ ...claimObj(x), ...(x.quote ? { quote: x.quote } : {}) })));
+  writeJson(runFiles(R.dir).claimsLesson, c.lesson.map(x => {
+    const loaded = loadedByLog.get(x.log);
+    return { ...claimObj(x), ...(x.quote ? { quote: x.quote } : {}), ...(loaded ? { loaded_skills: loaded } : {}) };
+  }));
   writeJson(runFiles(R.dir).drops, c.drop);
   for (const x of c.drop) appendFinding(R.dir, { step: 'validate', severity: 'dropped', message: `dropped ${x.reason} ${x.id ?? x.src ?? x.log}: ${x.claim}`, src: x.src ?? `${x.log}:${x.line}` });
 
