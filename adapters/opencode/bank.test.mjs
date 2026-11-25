@@ -290,7 +290,7 @@ test('config: adapter timeout comes from config/defaults.json', async () => {
     await plugin.setup({ location: { directory: repo }, session: { hook() {}, get: async () => ({ location: { directory: repo } }) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
     const t0 = Date.now();
     await tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'ls' } });
-    assert.ok(Date.now() - t0 < 1000, 'should timeout in <1s using config default 200ms');
+    assert.ok(Date.now() - t0 < 2500, 'should timeout well under the 5s default using config default 200ms');
   } finally {
     if (saved === undefined) delete process.env.BANK_ADAPTER_TIMEOUT_MS; else process.env.BANK_ADAPTER_TIMEOUT_MS = saved;
   }

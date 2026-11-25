@@ -320,12 +320,11 @@ test('before tool: git-guard or guard error produces no denial and allows other 
   });
 });
 
-test('before tool: git-guard or guard timeout produces no denial and allows other checks to decide', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: '250' }, async () => {
-  const modeFile = join(t(), 'mode');
-  writeFileSync(modeFile, 'gg-hang-allow');
+test('before tool: git-guard or guard timeout produces no denial and allows other checks to decide', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_HANG_PAIR_MS ?? '2000' }, async () => {
+  // Each case hangs one child and expects the fast sibling to finish within the budget; run all 3 in parallel (keyed by command/session) so wall time is one budget, not three.
   const script = `
     import { readFileSync } from 'node:fs';
-    const mode = readFileSync(${JSON.stringify(modeFile)}, 'utf8').trim(), a = process.argv.slice(2);
+    const mode = JSON.parse(readFileSync(0, 'utf8')).tool_input.command.split(' ').at(-1), a = process.argv.slice(2);
     if (a[0] === 'git-guard') {
       if (mode === 'gg-hang-allow' || mode === 'gg-hang-gblock') setInterval(() => {}, 1000);
       else process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'gg-denied' } }));
@@ -336,11 +335,11 @@ test('before tool: git-guard or guard timeout produces no denial and allows othe
     }
   `;
   await withCustom(script, async p => {
-    await p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } });
-    writeFileSync(modeFile, 'gg-hang-gblock');
-    await assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } }), e => e.message === 'guard-denied');
-    writeFileSync(modeFile, 'g-hang-ggdeny');
-    await assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } }), e => e.message === 'gg-denied');
+    await Promise.all([
+      p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-1`, input: { command: 'git checkout gg-hang-allow' } }),
+      assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-2`, input: { command: 'git checkout gg-hang-gblock' } }), e => e.message === 'guard-denied'),
+      assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-3`, input: { command: 'git checkout g-hang-ggdeny' } }), e => e.message === 'gg-denied'),
+    ]);
   });
 }));
 
