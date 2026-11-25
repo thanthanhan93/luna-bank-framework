@@ -12,7 +12,7 @@
 - One run took 3 items; shared files on one branch, parallel calls in one worktree reading half-done files, and batch verify let a commit carry 2 failing tests (`2026-10-25-orchestrate-one-item.md:8-13`).
 - Every goal paid for proposal, proposal review, planner and plan review before code, while plan review on large plans caught real `[high]` defects (`2026-11-09-task-tiers-in-orchestrate.md:10-13`).
 - In 27 unattended runs about 20 turns ended on a question, because about 11 loaded texts tell the agent to ask or wait (`2026-11-08-auto-mode-override-block.md:10-12`).
-- The multi-task coordinator runs `orchestrate` per item as a worker and does not edit it (`docs/spec/coordinator/README.md:22-25`); this ADR covers one item only.
+- This ADR covers one item only; the multi-task coordinator spec was removed by the owner on 2026-11-23.
 
 ## Decisions
 - **One item, one worktree, one PR:** a run handles one backlog item; its worktree is the PR branch and the place tasks merge (`2026-10-25-orchestrate-one-item.md:21-23`).
