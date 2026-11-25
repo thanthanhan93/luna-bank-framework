@@ -11,17 +11,17 @@ export const RUNS_LOG_FILE = 'runs.jsonl';
 export const BG_OFF_FILE = 'bg-off';
 export const BG_SKIP_FILE = 'bg-skip.json';
 
-export function ensureCache(bank, { swallow = false } = {}) {
+export function initCacheDir(bank, { ignoreGitignoreError = false } = {}) {
   const root = cacheRoot(bank), ignore = join(root, '.gitignore');
   mkdirSync(root, { recursive: true });
-  if (swallow) { try { writeFileSync(ignore, '*\n'); } catch { } }
+  if (ignoreGitignoreError) { try { writeFileSync(ignore, '*\n'); } catch { } }
   else if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
 }
 
 const syncFailPath = bank => join(cacheRoot(bank), 'sync-fail');
 export const readSyncFail = bank => { try { return readFileSync(syncFailPath(bank), 'utf8').split('\n')[0].trim(); } catch { return ''; } };
 export function writeSyncFail(bank, reason) {
-  ensureCache(bank);
+  initCacheDir(bank);
   const path = syncFailPath(bank), tmpPath = `${path}.tmp-${process.pid}`;
   writeFileSync(tmpPath, `${reason.replace(/\s+/g, ' ').trim()}\n`);
   renameSync(tmpPath, path);
@@ -41,7 +41,7 @@ export function readSyncCache(bank) {
 }
 
 export function writeSyncCache(bank, obj) {
-  ensureCache(bank);
+  initCacheDir(bank);
   const path = syncCachePath(bank), tmpPath = `${path}.tmp-${process.pid}`;
   writeFileSync(tmpPath, JSON.stringify(obj, null, 1) + '\n');
   renameSync(tmpPath, path);
