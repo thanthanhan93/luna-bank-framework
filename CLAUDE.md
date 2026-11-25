@@ -17,9 +17,10 @@ Data lives in luna-knowledge-bank at `$MEMORY_BANK` (default `~/bank`); this rep
 
 - Read `docs/map.md` first: code, flows, data layout, where to change what.
 
-## Rules
+## IMPORTANT Rules
 
 - Reader is an agent: short, dense, no filler.
+- Agreeing to a proposal or answering its questions is not a go: start no work (file edit or agent launch) until the user orders it; after the answers, restate the settled plan and stop.
 - Before reading code you cannot place, editing a function, class or constant, or reviewing a diff: Read `docs/policies/graphify.md`. Never guess relationships; never grep or Read files inside `graphify-out/`.
 - Never work on `main` (parallel sessions; git-guard blocks branch switches and file checkout there): one worktree per plan, merge via PR, then `git worktree remove`.
 - Before opening a PR: `git fetch` and merge `origin/main` into the worktree branch; resolve conflicts before the review stack grows (parallel sessions move `main` under long-running worktrees).
