@@ -21,7 +21,7 @@ test('constants: file name, moment map, events and effects', () => {
 
 test('cells: CELLS, UNROUTED, EFFECTS, MOMENT_OF and EVENTS are the six-cell engine', () => {
   assert.deepEqual(g.CELLS, { 'prompt-submit': ['block', 'inject'], 'before-tool': ['block'], 'after-tool': ['inject'], 'pre-compact': ['block'], 'subagent-start': ['inject'] });
-  assert.deepEqual(g.UNROUTED, [{ cli: 'opencode', moment: 'pre-compact', effect: 'block' }]);
+  assert.deepEqual(g.UNROUTED, [{ cli: 'opencode', moment: 'pre-compact', effect: 'block' }, { cli: 'agy', moment: 'pre-compact', effect: 'block' }]);
   assert.equal(g.GUARD_BODY_MAX, 2000);
   assert.deepEqual(g.EFFECTS, ['block', 'inject']);
   assert.deepEqual(g.MOMENT_OF, { UserPromptSubmit: 'prompt-submit', PreToolUse: 'before-tool', PostToolUse: 'after-tool', PreCompact: 'pre-compact', SubagentStart: 'subagent-start' });

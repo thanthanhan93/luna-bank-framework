@@ -2,11 +2,12 @@
 // Removes symlinks into the framework root, rules/bank, and config links.
 // Runs plugin uninstall and marketplace remove.
 // Never touches bank data, repo files, or foreign symlinks.
-import { existsSync, lstatSync, readdirSync, readlinkSync, realpathSync, unlinkSync, rmdirSync } from 'node:fs';
+import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, unlinkSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
 import { skillsHome, isOurs } from '../entity/skill.mjs';
+import { AGY_HOOK_KEY, agyHooksFile } from '../entity/agy-hooks.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
 
@@ -69,6 +70,22 @@ function removeOpencodeLinks() {
   }
 }
 
+// agy: drop only the bank's named entry from ~/.gemini/config/hooks.json; other named hooks (orca-status) stay. An unreadable file is left untouched.
+function removeAgyHooks() {
+  const file = agyHooksFile(HOME);
+  let hooks;
+  try { hooks = JSON.parse(readFileSync(file, 'utf8')); } catch { return; }
+  if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks) || !Object.hasOwn(hooks, AGY_HOOK_KEY)) return;
+  if (DRY) return say('would remove', `${file} ${AGY_HOOK_KEY}`);
+  delete hooks[AGY_HOOK_KEY];
+  try {
+    writeFileSync(file, JSON.stringify(hooks, null, 2) + '\n');
+    say('removed', `${file} ${AGY_HOOK_KEY}`);
+  } catch (e) {
+    console.error(`bank uninstall: failed to update ${file}: ${e.message}`);
+  }
+}
+
 function removeEmptyConfigDir() {
   if (DRY || !existsSync(CFG)) return;
   try {
@@ -108,6 +125,7 @@ export function uninstall() {
   removeLink(join(HOME, '.agents', 'playbooks', 'bank.md'), ROOT);
   removeLink(join(HOME, '.agents', 'playbooks', 'orca.md'), ROOT);
   removeOpencodeLinks();
+  removeAgyHooks();
   removeEmptyConfigDir();
   return removePlugin() ? 1 : 0;
 }

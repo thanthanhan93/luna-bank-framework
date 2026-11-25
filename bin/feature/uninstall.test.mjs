@@ -14,6 +14,22 @@ const stubClaude = (dir, log, listOut = 'luna-bank@luna-bank') => {
   chmodSync(f, 0o755);
 };
 
+test('setup then uninstall removes only the agy luna-bank hook entry; orca-status stays, dry run changes nothing', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const file = join(home, '.gemini/config/hooks.json'); mkdirSync(join(home, '.gemini/config'), { recursive: true });
+  const other = { PreInvocation: [{ command: 'orca-status' }] };
+  writeFileSync(file, JSON.stringify({ 'orca-status': other }));
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  assert.equal(run(env, 'setup').status, 0);
+  assert.ok(JSON.parse(readFileSync(file, 'utf8'))['luna-bank']);
+  const installed = readFileSync(file, 'utf8');
+  const dry = run(env, 'uninstall', '--dry'); assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /^would remove .*hooks\.json luna-bank$/m);
+  assert.equal(readFileSync(file, 'utf8'), installed);
+  const r = run(env, 'uninstall'); assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'orca-status': other });
+});
+
 test('setup then uninstall removes symlinks and runs plugin uninstall; bank data kept', () => {
   const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt');
   stubClaude(sd, log);

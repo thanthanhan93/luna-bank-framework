@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "4a367b0971c4123491898e7b83ce522d310e7282"
+      "revision": "75830177e77c9969ca56635190cc8d5ae7fb2401"
     },
     "legend": {
       "entries": {
@@ -1803,12 +1803,31 @@
       ]
     },
     {
+      "id": "bin_entity_agy_hooks_mjs",
+      "type": "cloud",
+      "label": "agy-hooks.mjs",
+      "sublabel": "agy hook entry: the one owner of…",
+      "pos": [
+        40,
+        1190
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/agy-hooks.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_audit_history_mjs",
       "type": "cloud",
       "label": "audit-history.mjs",
       "sublabel": "Audit history entity: the one…",
       "pos": [
-        40,
+        266,
         1190
       ],
       "size": [
@@ -1827,7 +1846,7 @@
       "label": "audit-kinds.mjs",
       "sublabel": "Audit kinds entity: the one owner…",
       "pos": [
-        266,
+        492,
         1190
       ],
       "size": [
@@ -1846,7 +1865,7 @@
       "label": "audit-schema.mjs",
       "sublabel": "Schema language for audit history…",
       "pos": [
-        492,
+        718,
         1190
       ],
       "size": [
@@ -1865,7 +1884,7 @@
       "label": "backlog.mjs",
       "sublabel": "owns backlog file layout (ADR…",
       "pos": [
-        718,
+        944,
         1190
       ],
       "size": [
@@ -1884,8 +1903,8 @@
       "label": "cache.mjs",
       "sublabel": "owns bank's .cache root…",
       "pos": [
-        944,
-        1190
+        40,
+        1240
       ],
       "size": [
         214,
@@ -1903,7 +1922,7 @@
       "label": "context-switch.mjs",
       "sublabel": "Context switch entity: the one…",
       "pos": [
-        40,
+        266,
         1240
       ],
       "size": [
@@ -1922,7 +1941,7 @@
       "label": "curate-apply.mjs",
       "sublabel": "Curate apply.json entity: the one…",
       "pos": [
-        266,
+        492,
         1240
       ],
       "size": [
@@ -1941,7 +1960,7 @@
       "label": "dependency-skill.mjs",
       "sublabel": "Dependency skill entity:…",
       "pos": [
-        492,
+        718,
         1240
       ],
       "size": [
@@ -1960,7 +1979,7 @@
       "label": "file-history.mjs",
       "sublabel": "File-history entity: path…",
       "pos": [
-        718,
+        944,
         1240
       ],
       "size": [
@@ -1979,8 +1998,8 @@
       "label": "findings.mjs",
       "sublabel": "owns a curate run's…",
       "pos": [
-        944,
-        1240
+        40,
+        1290
       ],
       "size": [
         214,
@@ -1998,7 +2017,7 @@
       "label": "guard-lint.mjs",
       "sublabel": "Guard lint: the one owner of the…",
       "pos": [
-        40,
+        266,
         1290
       ],
       "size": [
@@ -2017,7 +2036,7 @@
       "label": "guard-match.mjs",
       "sublabel": "Guard match prefilter: owns the…",
       "pos": [
-        266,
+        492,
         1290
       ],
       "size": [
@@ -2036,7 +2055,7 @@
       "label": "guard-signal.mjs",
       "sublabel": "Guard signal entity: the one owner…",
       "pos": [
-        492,
+        718,
         1290
       ],
       "size": [
@@ -2055,7 +2074,7 @@
       "label": "guard-view.mjs",
       "sublabel": "Guard view entity: the one owner…",
       "pos": [
-        718,
+        944,
         1290
       ],
       "size": [
@@ -2074,8 +2093,8 @@
       "label": "guard.mjs",
       "sublabel": "owns guards/<scope>/<id>/GUARD.md…",
       "pos": [
-        944,
-        1290
+        40,
+        1340
       ],
       "size": [
         214,
@@ -2093,7 +2112,7 @@
       "label": "layers.mjs",
       "sublabel": "owns bank's layer table (rules,…",
       "pos": [
-        40,
+        266,
         1340
       ],
       "size": [
@@ -2112,7 +2131,7 @@
       "label": "ledger.mjs",
       "sublabel": "owns curate decision ledger (line…",
       "pos": [
-        266,
+        492,
         1340
       ],
       "size": [
@@ -2131,7 +2150,7 @@
       "label": "log-list.mjs",
       "sublabel": "Session log listing and state, one…",
       "pos": [
-        492,
+        718,
         1340
       ],
       "size": [
@@ -2150,7 +2169,7 @@
       "label": "log.mjs",
       "sublabel": "owns session log file format -…",
       "pos": [
-        718,
+        944,
         1340
       ],
       "size": [
@@ -2169,8 +2188,8 @@
       "label": "note.mjs",
       "sublabel": "owns knowledge/<scope>/<slug>.md…",
       "pos": [
-        944,
-        1340
+        40,
+        1390
       ],
       "size": [
         214,
@@ -2188,7 +2207,7 @@
       "label": "project.mjs",
       "sublabel": "owns project-name format…",
       "pos": [
-        40,
+        266,
         1390
       ],
       "size": [
@@ -2207,7 +2226,7 @@
       "label": "pstack-models.mjs",
       "sublabel": "owns pstack/models.md (parse,…",
       "pos": [
-        266,
+        492,
         1390
       ],
       "size": [
@@ -2226,7 +2245,7 @@
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        492,
+        718,
         1390
       ],
       "size": [
@@ -2245,7 +2264,7 @@
       "label": "run-state.mjs",
       "sublabel": "owns a curate run's status.json,…",
       "pos": [
-        718,
+        944,
         1390
       ],
       "size": [
@@ -2264,8 +2283,8 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        944,
-        1390
+        40,
+        1440
       ],
       "size": [
         214,
@@ -2283,7 +2302,7 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        40,
+        266,
         1440
       ],
       "size": [
@@ -2302,7 +2321,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        266,
+        492,
         1440
       ],
       "size": [
@@ -2822,6 +2841,7 @@
       "kind": "region",
       "label": "entity/ - one owner per bank file format",
       "wraps": [
+        "bin_entity_agy_hooks_mjs",
         "bin_entity_audit_history_mjs",
         "bin_entity_audit_kinds_mjs",
         "bin_entity_audit_schema_mjs",

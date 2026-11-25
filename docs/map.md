@@ -14,6 +14,7 @@ Bank location, first match wins: `cfg('paths.memory_bank')` (env `MEMORY_BANK`),
 | change protocol text | `protocol/protocol.md` | `node bin/bank.mjs check` |
 | recall what was done recently | `bin/feature/recent.mjs` (`recent()`) | `node bin/bank.mjs recent` |
 | port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
+| port a change to agy | `adapters/agy/bank.mjs`, `adapters/agy/README.md` | `node --test adapters/` |
 | change a skill | `agent-skills/<skill>/SKILL.md` | no automated check; review diff |
 | change the learned-skills layer (sync, lint, budget warning, project index, weekly use) | `bin/feature/skills-sync.mjs` (sync: global and per-checkout project links, git excludes), `bin/feature/skill-use.mjs` (audit `skill-use` rows), `bin/entity/skill.mjs` (paths, lint, `match-command`, budget warning, index line), `bin/feature/context.mjs` (`context skills`), `bin/cmd/skills-sync.mjs` | `node --test bin/` |
 | run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/run.mjs --dry` |
@@ -70,7 +71,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 
 ## Annotated directory tree
 
-- `adapters/`: opencode port (`adapters/opencode/`); touch when changing hook behavior, to keep parity. The 10th-turn log nudge (`turnNudge()`) runs on both CLIs (`TURN_EVENTS` in `bin/feature/context-check.mjs`).
+- `adapters/`: opencode port (`adapters/opencode/`) and agy hook script (`adapters/agy/`, installed into `~/.gemini/config/hooks.json` by `bank setup`, events and gaps in `adapters/agy/README.md`); touch when changing hook behavior, to keep parity. The 10th-turn log nudge (`turnNudge()`) runs on both CLIs (`TURN_EVENTS` in `bin/feature/context-check.mjs`).
 - `agent-skills/`: live skills in group folders (`audit/`, `utility/`), one leaf skill dir each (list: `ls agent-skills/*/`; `audit/audit-knowledge` holds the knowledge audit questions and its read-side eval scripts; `redesign`, `settle-decision` and `subagent-delegation` moved to the bank as global skills); touch to change an agent workflow.
 - `commands/`: user-invoked commands (`brainstormer`, `changelog`, `curate`, `define-concept`, `dispatcher`, `handoff`, `log`, `map`, `overview`, `shot`, `warm-up`), linked by `bank setup` into Claude skills and `~/.config/opencode/commands/<name>.md`; touch to change a user-invoked command.
 - `pstack/`: `pstack/bank.md` bridge playbook, `pstack/orca.md` Orca cross-CLI dispatch playbook (extends `feature`, `bug-fix`, `refactoring`, `perf-issue`; Option A keeps `pstack:poteto-agent` in-session) and `pstack/version` pinned version (`bank setup` links `~/.agents/playbooks/{bank,orca}.md`).
