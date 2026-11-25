@@ -675,6 +675,38 @@ test('serve.html: #guards routes to the guards view grouped by moment with close
   }
 });
 
+test('serve.html: Subagents is one compact row, switches keep their aria-labels', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'rules/global/r.md', 'rule one\n');
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    const r = dom.byId.get('r');
+    const subRows = r.querySelectorAll('.sub-row');
+    assert.equal(subRows.length, 1, 'one compact Subagents row');
+    const subRow = subRows[0];
+    assert.equal(subRow.querySelector('.sub-label')?.textContent, 'Subagents');
+    const subSwitches = subRow.querySelectorAll('button[role="switch"]');
+    assert.deepEqual(subSwitches.map(b => b.getAttribute('aria-label')), ['subagent rules', 'subagent skills']);
+    assert.deepEqual(subSwitches.map(b => b.getAttribute('aria-checked')), ['true', 'true']);
+
+    const allSwitches = r.querySelectorAll('button[role="switch"]');
+    assert.deepEqual(allSwitches.map(b => b.getAttribute('aria-label')), ['rules', 'index', 'skills', 'works', 'subagent rules', 'subagent skills']);
+
+    subSwitches[1].click();
+    await dom.settled();
+    assert.ok(dom.requests.includes('/api/context?name=skills&set=off&group=subagent'));
+    const updatedSub = r.querySelector('.sub-row').querySelectorAll('button[role="switch"]');
+    assert.deepEqual(updatedSub.map(b => b.getAttribute('aria-checked')), ['true', 'false']);
+    assert.equal(r.querySelectorAll('.sub-sw')[1].classList.contains('off'), true);
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});
+
 const stateOf = async base => { const res = await fetch(base + '/api/state'); assert.equal(res.status, 200); return unpackState(await res.json()); };
 
 test('serve: /api/state carries curate notice line', async () => {
