@@ -32,6 +32,7 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | setup | normal | creates bank and CLI links, installs plugins and skills, configures pstack, installs git hooks and runs `bank check` | - | test: bin/feature/setup.test.mjs "setup: normal run creates bank and CLI links, installs plugins and skills, configures pstack, installs git hooks and runs bank check" |
+| agy skills | `~/.gemini` exists | links framework skills and commands into `~/.gemini/config/skills`; uninstall removes framework skill links only | conflicts preserve existing entries | test: bin/feature/setup.test.mjs "agy links framework skills idempotently and uninstall preserves unrelated configuration" |
 | graphify | installed | runs `graphify install --platform` for Claude and opencode; dry run reports the commands instead | - | test: bin/feature/setup.test.mjs "graphify step: installed runs graphify install --platform for claude and opencode; --dry reports commands instead" |
 | graphify | absent | prints installation guidance; does not count a conflict | install graphify and rerun setup | test: bin/feature/setup.test.mjs "graphify step: installs per-CLI skills, fail-open without the CLI" |
 | graphify install | command fails | reports the failed platform and counts a conflict; setup exits 1 | other platforms still attempted; rerun after repair | test: bin/feature/setup.test.mjs "graphify install: failing platform reports error, counts conflict, exits 1, and still attempts other platforms" |
@@ -39,6 +40,9 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 | pstack source or proposed playbooks | preflight fails | reports failure and counts a conflict; pstack mutations and playbook links are skipped | fix source or playbooks and rerun | test: bin/feature/setup.test.mjs "setup: pstack source or proposed playbooks preflight failure skips pstack mutations and playbook links, exits 1" |
 | dependency fetch | fails with no valid existing copy | reports failure; setup exits 1 | rerun after restoring access | test: bin/feature/setup.test.mjs "bank setup missing dependency version on fetch error continues setup but exits 1" |
 | final check | fails | reports check findings; setup exits 1 | fix findings and rerun | test: bin/feature/setup.test.mjs "setup: failing final bank check reports findings and exits 1" |
+
+Agy project instructions load through the project's `AGENTS.md`.
+Setup adds no global instructions link: repo and role-specific bank context must not leak across projects or roles.
 
 ### 2. Session start: main inject
 
