@@ -28,7 +28,7 @@ const dispatched = () => process.env.BANK_DISPATCH === '1'; // Orca-dispatched s
 const bank = (cwd, input, ...a) => {
   const c0 = adapterCfg();
   if (c0 === null) return Promise.resolve('');
-  const extraWait = a[0] === 'context' && a[1] === 'role' ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
+  const extraWait = a[0] === 'context' && a[1] === 'role' && process.env.ORCA_AGENT_LAUNCH ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
   const timeout = (Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || c0.adapterMs) + extraWait;
   return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
 };

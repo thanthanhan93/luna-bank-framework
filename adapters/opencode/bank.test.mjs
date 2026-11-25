@@ -1490,8 +1490,8 @@ test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open
   assert.match(worker.system, /OC PROJ RULE/);
   assert.match(worker.system, /inj: role guard\nreviewer:true/);
 
-  // Missing handle polls BANK_ROLE_MAP_WAIT_MS, logs miss, and fails open to full main context.
-  const miss = runCase('term_oc_miss', 'ses_oc_miss1', { BANK_ROLE_MAP_WAIT_MS: '60', BANK_ROLE_MAP_POLL_MS: '15' });
+  // Missing handle on a dispatched launch (ORCA_AGENT_LAUNCH set) polls BANK_ROLE_MAP_WAIT_MS, logs miss, and fails open to full main context.
+  const miss = runCase('term_oc_miss', 'ses_oc_miss1', { ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '60', BANK_ROLE_MAP_POLL_MS: '15' });
   assert.match(miss.system, /# Bank glossary/);
   assert.match(miss.system, /OC ITEM/);
   assert.doesNotMatch(miss.system, /role guard/);

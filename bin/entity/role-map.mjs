@@ -21,6 +21,7 @@ export const isWorkerRole = role => roleMode(role) === 'worker';
 export const HANDLE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
 export const isValidHandle = h => typeof h === 'string' && HANDLE_RE.test(h);
 export const orcaTerminalHandle = (env = process.env) => String(env.ORCA_TERMINAL_HANDLE || '').trim();
+export const isOrcaLaunch = (env = process.env) => Boolean(String(env.ORCA_AGENT_LAUNCH || '').trim());
 
 export const roleMapDir = (bank = BANK) => join(cacheRoot(bank), 'role-map');
 export const roleEntryPath = (handle, bank = BANK) => (isValidHandle(handle) ? join(roleMapDir(bank), `${handle}.json`) : '');
@@ -61,21 +62,23 @@ export function recordRoleMiss({ handle, waitedMs = 0, source = '', bank = BANK,
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/** Poll the role map for `handle` up to `waitMs`, failing open to `{ hit: false, role: null, mode: 'main' }` on miss. */
+/** Poll the role map for `handle` up to `waitMs` when `poll` is true (`ORCA_AGENT_LAUNCH` set), else single immediate read; fails open to `{ hit: false, role: null, mode: 'main' }`. */
 export async function resolveHandleRole(handle, {
   bank = BANK,
   waitMs = cfg('timeouts.role_map_wait_ms'),
   pollMs = cfg('timeouts.role_map_poll_ms'),
+  poll = isOrcaLaunch(),
   logMiss = true,
   source = '',
 } = {}) {
   if (!handle) return { hit: false, role: null, mode: 'main', waitedMs: 0 };
   if (!isValidHandle(handle)) {
-    if (logMiss) recordRoleMiss({ handle, waitedMs: 0, source: source ? `${source}:invalid` : 'invalid', bank });
+    if (poll && logMiss) recordRoleMiss({ handle, waitedMs: 0, source: source ? `${source}:invalid` : 'invalid', bank });
     return { hit: false, role: null, mode: 'main', waitedMs: 0 };
   }
   const first = readRoleEntry(handle, bank);
   if (first) return { hit: true, ...first, waitedMs: 0 };
+  if (!poll) return { hit: false, role: null, mode: 'main', waitedMs: 0 };
   const start = Date.now();
   const deadline = start + Math.max(0, Number(waitMs) || 0);
   const stepMs = Math.max(1, Number(pollMs) || 1);

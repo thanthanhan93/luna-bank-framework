@@ -6,7 +6,7 @@ import { tmp, mkbank } from '../testkit.mjs';
 import { parseModels } from './pstack-models.mjs';
 import { ROOT } from '../infra/roots.mjs';
 import {
-  ROLES, roleMode, isWorkerRole, isValidHandle,
+  ROLES, roleMode, isWorkerRole, isValidHandle, isOrcaLaunch,
   roleMapDir, roleEntryPath, roleMissLogPath,
   writeRoleEntry, readRoleEntry, resolveHandleRole,
   markWorkerSession, isWorkerSession,
@@ -54,15 +54,21 @@ test('writeRoleEntry and readRoleEntry: atomic write, cache gitignore, validatio
   assert.throws(() => writeRoleEntry('term_ok', 'bogus', { bank }), /unknown role/);
 });
 
-test('resolveHandleRole: immediate hit, no-handle fast path, delayed poll hit, and miss fail-open', async () => {
+test('resolveHandleRole: immediate hit, no-handle fast path, interactive non-poll fast path, delayed poll hit, and miss fail-open', async () => {
   const bank = mkbank();
 
-  const noHandle = await resolveHandleRole('', { bank, waitMs: 5000, pollMs: 50 });
+  const noHandle = await resolveHandleRole('', { bank, waitMs: 5000, pollMs: 50, poll: true });
   assert.deepEqual(noHandle, { hit: false, role: null, mode: 'main', waitedMs: 0 });
   assert.equal(existsSync(roleMissLogPath(bank)), false);
 
+  assert.equal(isOrcaLaunch({}), false);
+  assert.equal(isOrcaLaunch({ ORCA_AGENT_LAUNCH: 'launch-1' }), true);
+  const interactive = await resolveHandleRole('term_interactive', { bank, waitMs: 5000, pollMs: 50, poll: false, source: 'interactive' });
+  assert.deepEqual(interactive, { hit: false, role: null, mode: 'main', waitedMs: 0 });
+  assert.equal(existsSync(roleMissLogPath(bank)), false);
+
   writeRoleEntry('term_lead1', 'lead', { bank });
-  const leadHit = await resolveHandleRole('term_lead1', { bank, waitMs: 5000, pollMs: 50 });
+  const leadHit = await resolveHandleRole('term_lead1', { bank, waitMs: 5000, pollMs: 50, poll: true });
   assert.equal(leadHit.hit, true);
   assert.equal(leadHit.role, 'lead');
   assert.equal(leadHit.mode, 'main');
@@ -70,7 +76,7 @@ test('resolveHandleRole: immediate hit, no-handle fast path, delayed poll hit, a
 
   const delayedHandle = 'term_delayed1';
   setTimeout(() => writeRoleEntry(delayedHandle, 'implementer', { bank }), 60);
-  const delayed = await resolveHandleRole(delayedHandle, { bank, waitMs: 2000, pollMs: 15 });
+  const delayed = await resolveHandleRole(delayedHandle, { bank, waitMs: 2000, pollMs: 15, poll: true });
   assert.equal(delayed.hit, true);
   assert.equal(delayed.role, 'implementer');
   assert.equal(delayed.mode, 'worker');
@@ -78,7 +84,7 @@ test('resolveHandleRole: immediate hit, no-handle fast path, delayed poll hit, a
   const errs = [], prevErr = console.error;
   console.error = (...a) => errs.push(a.join(' '));
   try {
-    const miss = await resolveHandleRole('term_absent', { bank, waitMs: 60, pollMs: 15, source: 'test-hook' });
+    const miss = await resolveHandleRole('term_absent', { bank, waitMs: 60, pollMs: 15, poll: true, source: 'test-hook' });
     assert.equal(miss.hit, false);
     assert.equal(miss.role, null);
     assert.equal(miss.mode, 'main');
