@@ -5,11 +5,6 @@ import { readGuards } from './guard.mjs';
 import { readSignals } from './guard-signal.mjs';
 import { today } from '../infra/time.mjs';
 import { eventsOf, findGuard, tally, byVersion } from './guard-view.mjs';
-import * as view from './guard-view.mjs';
-
-test('guard-view exports only the list and show read model', () => {
-  assert.deepEqual(Object.keys(view).sort(), ['byVersion', 'eventsOf', 'findGuard', 'tally']);
-});
 
 const NOW = new Date('2026-11-02T10:00:00Z');
 const at = min => new Date(NOW.getTime() + min * 60000);

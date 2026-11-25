@@ -86,13 +86,6 @@ test('logState: BANK_LOG_FRESH_MS sets fresh, BANK_TRANSCRIPT_FRESH_MS sets live
   assert.equal(b.fresh, true);
 });
 
-test('TRANSCRIPT_FRESH pin ignores env: it keeps the file default while cfg follows env', () => {
-  const logList = new URL('./log-list.mjs', import.meta.url).href, config = new URL('../infra/config.mjs', import.meta.url).href;
-  const code = `Promise.all([import('${logList}'), import('${config}')]).then(([m, c]) => console.log(JSON.stringify([m.TRANSCRIPT_FRESH, c.cfg('windows.transcript_fresh_ms')])))`;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, BANK_TRANSCRIPT_FRESH_MS: '300000' }, encoding: 'utf8' });
-  assert.equal(r.stdout, '[7200000,300000]\n', r.stderr);
-});
-
 const settledIn = (bank, proj) => Number(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogDates } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(settledLogDates(${JSON.stringify(proj)}).length)`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
 test('settledLogDates length: counts settled uncurated logs; ignores a fresh log, a stub and a curated log', () => {

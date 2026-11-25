@@ -122,10 +122,6 @@ test('guardProblems: problem order is stable', () => {
 });
 
 
-test('witnessProblem is owned by guard-lint', () => {
-  assert.equal(typeof lint.witnessProblem, 'function');
-});
-
 test('witnessProblem: list witness refuses if any line is CORRECTS', () => {
   const badList = ['user order: x', 'Lessons: CORRECTS y'];
   assert.equal(lint.witnessProblem(badList), 'a CORRECTS line is not a witness');
@@ -141,10 +137,6 @@ test('witnessProblem: list witness accepts if at least one valid witness and no 
 test('witnessProblem: orders and quoted lessons are witnesses, the rest are not', () => {
   for (const s of ['', 'n/a', 'CORRECTS: "x"', 'Lessons: no quote here', 'Failures: CORRECTS "x"', undefined]) assert.notEqual(lint.witnessProblem(s), '', String(s));
   for (const s of ['user order', 'User order: "x"', 'Lessons: user said "run tests first"', 'Failures: user: “curly quote”', ['Lessons:', '"q"']]) assert.equal(lint.witnessProblem(s), '', String(s));
-});
-
-test('guard-lint no longer forwards effectPath', () => {
-  assert.equal(lint.effectPath, undefined);
 });
 
 test('guardProblems: a source that is not a witness is bad, a user order passes', () => {

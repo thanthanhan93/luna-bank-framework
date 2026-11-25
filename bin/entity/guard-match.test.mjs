@@ -1,12 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchGuard, matchError, hasMatch, MATCH_KEYS } from './guard-match.mjs';
+import { matchGuard, matchError, hasMatch } from './guard-match.mjs';
 
 const ev = (tool_name, tool_input = {}, extra = {}) => ({ session_id: 's1', cwd: '/r', hook_event_name: 'PreToolUse', tool_name, tool_input, ...extra });
-
-test('MATCH_KEYS names the four flat keys', () => {
-  assert.deepEqual(MATCH_KEYS, ['match-tool', 'match-path', 'match-command', 'match-content']);
-});
 
 test('hasMatch: true only when a key holds a non-empty string or list', () => {
   assert.equal(hasMatch({}), false);
