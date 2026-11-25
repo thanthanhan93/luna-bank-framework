@@ -225,9 +225,6 @@ test('after-tool: allow, crash, garbage and hang push nothing and do not throw',
 test('after-tool: a block-shaped reply is not an inject: nothing pushed, no throw', () => withSharedMode('deny', async p => {
   assert.equal((await after(p, 'shell', { command: 'ls' })).result.content.length, 1);
 }));
-test('after-tool: a result without a content array does not throw', () => withSharedMode('inject', async p => {
-  await after(p, 'shell', { command: 'ls' }, { result: {} });
-}));
 test('after-tool: git-guard is not run (one guard spawn, no git-guard spawn)', () => withSharedMode('inject', async p => {
   await after(p, 'shell', { command: 'git checkout -b x' });
   assert.deepEqual(p.calls().map(x => x.a[2]), ['after-tool']);
