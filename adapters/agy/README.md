@@ -19,3 +19,5 @@ PostToolUse runs the after-tool guard, but its injected output has no supported 
 - Stop approximates SessionEnd but can fire on a pause and is not guaranteed on abort.
 - agy has no PreCompact or SubagentStart event.
 - PostToolUse cannot inject after-tool guard context; PreToolUse additional context has no supported channel.
+- `log-stub` has no agy transcript source, so Stop cannot write an agy session stub.
+- `agent-isolation` is not mapped to `invoke_subagent`; its Claude Agent input contract differs.
