@@ -1,0 +1,12 @@
+{
+  "continuationActive": false,
+  "conversationId": "5f51220e-d47f-4d06-b74a-444a313411b9",
+  "cwd": "/tmp",
+  "error": "",
+  "executionNum": 0,
+  "fullyIdle": true,
+  "hookEventName": "Stop",
+  "lastUserInput": "Run the shell command printf adapter_probe, then reply with its output.",
+  "modelName": "gemini-3.8-flash-medium",
+  "terminationReason": "NO_TOOL_CALL"
+}

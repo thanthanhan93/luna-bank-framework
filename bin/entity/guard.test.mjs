@@ -11,7 +11,7 @@ const G = 'guards/global/g-one/GUARD.md';
 
 test('constants: file name, moment map, events and effects', () => {
   assert.equal(GUARD_FILE, 'GUARD.md');
-  assert.deepEqual(CLIS, ['claude', 'opencode']);
+  assert.deepEqual(CLIS, ['claude', 'opencode', 'agy']);
   assert.deepEqual(MATCH_KEYS, ['match-tool', 'match-path', 'match-command', 'match-content']);
   assert.equal(CHECK_FILE, 'check.mjs');
   assert.equal(GUARD_ID_MAX, 60);

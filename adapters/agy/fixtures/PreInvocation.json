@@ -1,0 +1,9 @@
+{
+  "conversationId": "5f51220e-d47f-4d06-b74a-444a313411b9",
+  "cwd": "/tmp",
+  "hookEventName": "PreInvocation",
+  "initialNumSteps": 1,
+  "invocationNum": 0,
+  "lastUserInput": "Run the shell command printf adapter_probe, then reply with its output.",
+  "modelName": "gemini-3.8-flash-medium"
+}

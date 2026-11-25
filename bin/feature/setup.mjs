@@ -644,6 +644,24 @@ async function dependencyStep() {
   return !depRes.ok;
 }
 
+function agyHooksStep() {
+  const dir = join(HOME, '.gemini', 'config');
+  if (!existsSync(dir)) return;
+  const file = join(dir, 'hooks.json');
+  let hooks = {};
+  try { if (existsSync(file)) hooks = JSON.parse(readFileSync(file, 'utf8')); }
+  catch (e) { console.error('bank: agy hooks:', e.message); conflicts++; return; }
+  if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks)) { conflicts++; return; }
+  const command = 'node "${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/adapters/agy/bank.mjs"';
+  const handler = { type: 'command', command };
+  const spec = { SessionStart: [handler], PreInvocation: [handler], Stop: [handler], PreToolUse: [{ matcher: '*', hooks: [handler] }], PostToolUse: [{ matcher: '*', hooks: [handler] }] };
+  if (JSON.stringify(hooks['luna-bank']) === JSON.stringify(spec)) { say('ok', file); return; }
+  if (DRY) { say('would update', file); return; }
+  hooks['luna-bank'] = spec;
+  try { writeFileSync(file, JSON.stringify(hooks, null, 2) + '\n'); say('updated', file); }
+  catch (e) { console.error('bank: agy hooks:', e.message); conflicts++; }
+}
+
 export async function setup() {
   bankSkeleton();
   configAndCliLinks();
@@ -654,6 +672,7 @@ export async function setup() {
   if (pinnedVer) pstackStep();
   pstackSheetsStep(pinnedVer);
   opencodeStep(claude);
+  agyHooksStep();
   graphifyStep();
   gitHooksStep();
   const depFailed = await dependencyStep();

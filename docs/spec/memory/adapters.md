@@ -167,6 +167,12 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 | copy, graphify or hashing | fails | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup.test.mjs "git graph hooks: copy, graphify, or hashing failure writes failed stamp when possible and does not block git" |
 | copy, graphify or hashing | times out | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup.test.mjs "git graph hooks: graphify timeout writes failed timeout stamp and does not block git" |
 
+## agy
+
+The agy adapter translates startup, invocation, tool and stop events to bank commands.
+Its setup, event mappings and explicit parity gaps are documented in [`adapters/agy/README.md`](../../../adapters/agy/README.md).
+Role-dependent context remains owned by `bank:work/luna-bank-framework/backlog/worker-sessions-get-subagent-context.md`.
+
 ## Parity
 
 One row per bank command a hook or adapter calls; cells are machine-parsed.
