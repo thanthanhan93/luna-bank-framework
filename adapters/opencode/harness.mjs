@@ -77,8 +77,12 @@ export const shutdownCalls = async p => {
 };
 
 // The stub replies are the canonical Claude Code hook JSON that bin/feature/guard-reply.test.mjs pins.
+const REAL_BANK_URL = new URL('../../bin/bank.mjs', import.meta.url).href;
 const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
-if (process.env.STUB_CUSTOM) {
+if (process.env.STUB_REAL) {
+  const a = process.argv.slice(2), allow = process.env.STUB_REAL.split(',');
+  if (allow.includes(a[0]) || allow.includes(a[0] + ':' + a[1]) || allow.includes(a[0] + ':' + a[1] + ':' + a[2])) await import(${JSON.stringify(REAL_BANK_URL)});
+} else if (process.env.STUB_CUSTOM) {
   await import(process.env.STUB_CUSTOM);
 } else {
   const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
@@ -89,7 +93,9 @@ if (process.env.STUB_CUSTOM) {
   if (a[0] === 'skills-sync' && process.env.STUB_SKILLS_SYNC === 'slow') await new Promise(f => setTimeout(f, slowMs || 200)).then(() => appendFileSync(process.env.STUB_LOG, JSON.stringify({ a: ['skills-sync-done'], input }) + '\\n'));
   if (a[0] === 'log-stub' && process.env.STUB_LOG_STUB === 'hang') setTimeout(() => {}, 60000);
   if (a[0] === 'guard') {
-    const m = process.env.STUB_MODE, h = { hookEventName: 'PreToolUse' };
+    let m = process.env.STUB_MODE;
+    if (m === 'by-sid') { try { m = JSON.parse(input).session_id.split('__')[1]; } catch {} }
+    const h = { hookEventName: 'PreToolUse' };
     const moment = a[2];
     const hook = { 'before-tool': 'PreToolUse', 'prompt-submit': 'UserPromptSubmit', 'after-tool': 'PostToolUse', 'subagent-start': 'SubagentStart' }[moment];
     const out = { deny: { hookSpecificOutput: { ...h, permissionDecision: 'deny', permissionDecisionReason: 'g-one: no rm here' } },
@@ -144,14 +150,11 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     return { hooks, toolHooks, tools, perms, system, opt };
   }
 
-  // Stub tests: own bank + cached repo copy per test; fake ctx with a pushable event stream.
-  async function stubEnv() {
-    const b = t(), r = mkrepo('px');
-    process.env.MEMORY_BANK = b;
-    const { default: plugin } = await import('./bank.js');
-    const hooks = {}, children = new Set(), subs = [];
-    const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
-    await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
+  // Cached read-only repo for stubEnv() callers that never mutate git state.
+  let pxRepo = null;
+  const getPxRepo = () => (pxRepo ??= mkrepo('px'));
+
+  const makeStubEnvHelpers = (b, r, hooks, children, subs) => {
     const emit = e => { for (const sub of subs) { sub.q.push(e); sub.wake?.(); } };
     const stubDir = join(b, 'work/px/log');
     const stubFiles = () => existsSync(stubDir) ? readdirSync(stubDir).filter(x => !x.startsWith('.') && x.endsWith('.md') && x.includes('-stub-')) : [];
@@ -166,6 +169,59 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     };
     const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
     return { hooks, emit, stubs, stubStat, r, children, system };
+  };
+
+  // Stub tests: own bank + cached repo copy per test; fake ctx with a pushable event stream.
+  async function stubEnv() {
+    const b = t(), r = getPxRepo();
+    process.env.MEMORY_BANK = b;
+    const { default: plugin } = await import('./bank.js');
+    const hooks = {}, children = new Set(), subs = [];
+    const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
+    await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
+    return makeStubEnvHelpers(b, r, hooks, children, subs);
+  }
+
+  // Scoped stubEnv backed by the stub bank.mjs with STUB_REAL delegating only the named commands to real bin/bank.mjs.
+  async function withStubEnv(real, fn) {
+    const b = t(), r = getPxRepo();
+    return withEnv({ MEMORY_BANK: b, TMPDIR: t(), STUB_REAL: real, STUB_CUSTOM: undefined, STUB_LOG: undefined }, async () => {
+      const { plugin } = await getStubPlugin();
+      const hooks = {}, children = new Set(), subs = [];
+      const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
+      await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
+      return fn(makeStubEnvHelpers(b, r, hooks, children, subs));
+    });
+  }
+
+  // Shared stubEnv: reuses one stubPlugin setup() across tests with a fresh bank + TMPDIR per call.
+  let sharedStubEnvInst = null;
+  async function withSharedStubEnv(real, fn) {
+    const b = t(), r = getPxRepo();
+    return withEnv({ MEMORY_BANK: b, TMPDIR: t(), STUB_REAL: real, STUB_CUSTOM: undefined, STUB_LOG: undefined }, async () => {
+      if (!sharedStubEnvInst) {
+        const { plugin } = await getStubPlugin();
+        const hooks = {}, children = new Set(), subs = [];
+        const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
+        await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
+        sharedStubEnvInst = { hooks, children, subs };
+      }
+      sharedStubEnvInst.children.clear();
+      return fn(makeStubEnvHelpers(b, r, sharedStubEnvInst.hooks, sharedStubEnvInst.children, sharedStubEnvInst.subs));
+    });
+  }
+
+  // Real adapter backed by stub bin/bank.mjs that delegates only `real` commands (comma list of `cmd` or `cmd:sub`) to real bin/bank.mjs.
+  async function withReal(real, fn, opt = {}) {
+    const dir = opt.dir ?? repo;
+    return withEnv({ STUB_REAL: real, STUB_CUSTOM: undefined, STUB_LOG: undefined, ...opt.env }, async () => {
+      const { plugin } = await getStubPlugin();
+      const hooks = {}, toolHooks = [], tools = {}, perms = {};
+      const get = opt.get ?? (async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: dir } }; });
+      await plugin.setup({ location: { directory: dir }, session: { hook: (n, f) => { hooks[n] = f; }, get }, tool: { hook: (n, f) => { toolHooks.push(n); tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: async function* () {} } });
+      const system = async sid => { const e = { sessionID: sid, system: [] }; await hooks.context(e); return e.system.map(x => x.text).join(''); };
+      return fn({ hooks, toolHooks, tools, perms, system, opt });
+    });
   }
 
   // Copy of the adapter next to a stub bin/bank.mjs, cached once per test process (each setup() creates fresh per-world state).
@@ -187,28 +243,40 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     return cachedStubPromise;
   };
 
-  async function stubPlugin(get) {
+  async function stubPlugin(get, { dynamicLog = false } = {}) {
     const { plugin } = await getStubPlugin();
-    const log = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, told = [], subs = [];
+    const fixedLog = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, told = [], subs = [];
+    const logPath = () => (dynamicLog ? process.env.STUB_LOG : fixedLog);
     // One queue per subscribe() call, like the real bus: every subscriber sees every event.
     const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
     await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, synthetic: async m => { told.push(m); return {}; }, get: get ?? (async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
     const emit = e => { for (const sub of subs) { sub.q.push(e); sub.wake?.(); } };
-    const allCalls = () => existsSync(log) ? readFileSync(log, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+    const allCalls = () => { const l = logPath(); return l && existsSync(l) ? readFileSync(l, 'utf8').split('\n').filter(Boolean).map(x => JSON.parse(x)) : []; };
     const calls = () => allCalls().filter(c => c.a[0] === 'guard');
-    const bgAll = () => existsSync(log + '.curate') ? readFileSync(log + '.curate', 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
+    const bgAll = () => { const l = logPath(); return l && existsSync(l + '.curate') ? readFileSync(l + '.curate', 'utf8').split('\n').filter(Boolean).map(x => JSON.parse(x)) : []; };
     const curates = () => bgAll().filter(x => x.a[0] === 'curate-bg'), audits = () => bgAll().filter(x => x.a[0] === 'audit');
     return { tools, perms, hooks, calls, allCalls, curates, audits, emit, told };
   }
 
   async function withMode(mode, fn, get) {
-    return withEnv({ STUB_MODE: mode, STUB_LOG: join(t(), 'log'), STUB_CUSTOM: undefined }, async () => fn(await stubPlugin(get)));
+    return withEnv({ STUB_MODE: mode, STUB_LOG: join(t(), 'log'), STUB_CUSTOM: undefined, STUB_REAL: undefined }, async () => fn(await stubPlugin(get)));
+  }
+
+  // Reuses one stubPlugin() per file (one setup() / log-sweep spawn) with a fresh STUB_LOG per call.
+  // Callers must not emit stream events and must use distinct session IDs when leaving verdicts or subagent state.
+  let sharedPluginPromise = null;
+  async function withSharedMode(mode, fn) {
+    return withEnv({ STUB_MODE: mode, STUB_LOG: join(t(), 'log'), STUB_CUSTOM: undefined, STUB_REAL: undefined }, async () => {
+      const p = await (sharedPluginPromise ??= stubPlugin(undefined, { dynamicLog: true }));
+      p.told.length = 0;
+      return fn(p);
+    });
   }
 
   async function withCustom(bankScript, fn, get) {
     const customPath = join(t(), 'custom-bank.mjs');
     writeFileSync(customPath, bankScript);
-    return withEnv({ STUB_CUSTOM: pathToFileURL(customPath).href, STUB_LOG: undefined }, async () => {
+    return withEnv({ STUB_CUSTOM: pathToFileURL(customPath).href, STUB_LOG: undefined, STUB_REAL: undefined }, async () => {
       const { plugin, root } = await getStubPlugin();
       const hooks = {}, tools = {}, perms = {}, subs = [];
       const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
@@ -225,5 +293,5 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     input: input === undefined ? '' : (typeof input === 'string' ? input : JSON.stringify(input)),
   });
 
-  return { t, repo, bank, put, kput, load, stubEnv, withMode, withCustom, recordedGet, spawnReal };
+  return { t, repo, bank, put, kput, load, stubEnv, withStubEnv, withSharedStubEnv, withReal, withMode, withSharedMode, withCustom, recordedGet, spawnReal };
 }
