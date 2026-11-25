@@ -8,7 +8,6 @@ import { cfg, cfgDefault, DAY_MS } from './config.mjs';
 
 const FILE = new URL('../../config/defaults.json', import.meta.url);
 const read = () => JSON.parse(readFileSync(FILE, 'utf8'));
-// key -> [env, default]: the proposal key table, docs/proposals/2026-11-08-central-config-defaults.md.
 const KEYS = {
   'audit.snapshot_days': ['BANK_AUDIT_SNAPSHOT_DAYS', 7],
   'knowledge.note_warn_chars': ['BANK_NOTE_WARN_CHARS', 8000],
@@ -102,8 +101,6 @@ test('defaults.json: no env name appears twice', () => {
   assert.equal(new Set(flat().map(([, v]) => v.env)).size, flat().length);
 });
 
-// Temp tree with a copy of the real module and config/defaults.json holding fileText (no file when undefined).
-// Each call uses a new dir, so the module cache never shares state between tests.
 const MODULE = new URL('./config.mjs', import.meta.url);
 const copyTree = (fileText) => {
   const dir = mkdtempSync(join(tmpdir(), 'bank-config-'));
