@@ -15,6 +15,7 @@ After `explain`, `grep -n` then `Read` with offset/limit.
 
 - Trace from `graphify affected "<name>"`, `graphify explain <path>::<name>` and `graphify path "A" "B"`, never guessed.
 - Never grep or Read inside `graphify-out/`. Sole exception: the confidence-mix script below.
+- `docs/policies/*.md` are intentionally not in the graph. They sit outside the semantic whitelist in `docs/adr/0044-code-index-layering.md`, and code-only rebuilds skip document extraction. Read those policy files directly.
 
 ## Freshness
 

@@ -14,7 +14,7 @@ Done when the required headings exist in the order below, every claim is verifie
 Use these headings verbatim, in this order.
 b = required in every repo; r = include when the condition holds.
 
-1. `## Start here by task` (b): table task | read first | verify. Aim for 5-8 rows. The verify cell is a real check; if none exists write "no automated check; review diff".
+1. `## Start here by task` (b): table task | read first | verify. Aim for 5-12 rows. The verify cell is a real check; if none exists write "no automated check; review diff".
 2. `## Mental model and main flows` (b):
    - Architecture style in one or two lines: monolith CLI, service, monorepo, event-driven, plugin.
    - Each main flow as one chain: trigger (request, event, hook, cron), entry function, functions or services on the way, what it writes or sends.
@@ -28,6 +28,10 @@ b = required in every repo; r = include when the condition holds.
 - `## Commands` (r): required only when the repo has neither `CLAUDE.md` nor `AGENTS.md`.
 
 Other `##` headings may sit between these; keep the listed ones in order.
+
+## Sub-maps
+
+When one area keeps growing inside a listed section, move the per-area detail to `docs/map/<area>.md` (kebab-case topic) and leave in the main map one line per entry: the fact an agent needs first, then `→ [Area name](map/<area>.md)`. A sub-map file starts `# <Area name>`, links back `Router: [docs/map.md](../map.md)`, then holds its own `##` headings; every line passes the inclusion test. Create a sub-map only for an area an agent works in repeatedly; one-off detail stays in the main map or out.
 
 ## Inclusion test
 
@@ -50,9 +54,9 @@ Leave out:
 ## Steps
 
 1. No `docs/map.md`: read README, manifests, entry points and top-level tree. Without README or docs, build from manifests and entry points; never invent. Write the sections per the frame.
-2. Map exists: `git log -1 --format=%H -- docs/map.md`, then `git diff --stat <sha>..HEAD` and `git status --short` for uncommitted work; update every entry naming a changed, renamed or deleted file or symbol, per the frame.
+2. Map exists: `git log -1 --format=%H -- docs/map.md docs/map/`, then `git diff --stat <sha>..HEAD` and `git status --short` for uncommitted work; update every entry naming a changed, renamed or deleted file or symbol, in the main map and each sub-map file, per the frame and the split rule.
 3. Verify every claim at its source: grep the symbol, read the flow, check the exit code, env var and CLI. Mark what you cannot verify `UNVERIFIED`.
-4. Run the inclusion test on every line you added or changed.
+4. Run the inclusion test on every line you added or changed, in the main map and any sub-map file.
 5. Run the repo's map test if one exists (e.g. `node --test bin/map.test.mjs`); fix what it reports.
 6. `CLAUDE.md` or `AGENTS.md` lacks a one-line pointer to `docs/map.md`: add it.
 7. Show `git diff`; commit only if the user says so.
