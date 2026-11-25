@@ -45,7 +45,6 @@ function ocDb(rows) {
   return f;
 }
 
-// One Claude Code session: main makes 2 calls (one has no router row), a subagent of type `Explore` makes 1.
 function claudeRoot() {
   const root = tmp();
   put(root, 'p1/sess0001.jsonl', [user('sess0001', PAST), call('a', PAST, 11), call('b', PAST, 22)].join('\n') + '\n');

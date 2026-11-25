@@ -5,9 +5,9 @@ import { DAY_MS } from '../../../infra/config.mjs';
 import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
 
 const NOW = Date.parse('2026-11-16T00:00:00Z');
-const OVERLAP_POST_REMOVAL = Date.parse('2026-11-23T00:00:00Z'); // 2026-W48: 13-week window (2026-W35..2026-W47) still overlaps <= 2026-W47
-const OVERLAP_CUTOFF_EDGE = Date.parse('2027-02-15T00:00:00Z'); // 2027-W07: 13-week window starts 2026-W47 (inclusive cutoff)
-const CLEARED = Date.parse('2027-02-22T00:00:00Z'); // 2027-W08: 13-week window starts 2026-W48 > 2026-W47
+const OVERLAP_POST_REMOVAL = Date.parse('2026-11-23T00:00:00Z');
+const OVERLAP_CUTOFF_EDGE = Date.parse('2027-02-15T00:00:00Z');
+const CLEARED = Date.parse('2027-02-22T00:00:00Z');
 const TREE = {
   'bank-tree': {
     notes: [

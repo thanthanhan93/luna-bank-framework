@@ -30,13 +30,9 @@ test('agent-isolation: strips isolation when the brief names an item worktree, k
 });
 
 test('agent-isolation: passes through throwaway probes, other tools, clean calls and bad json', () => {
-  // throwaway edit probe: no item worktree in the brief, no read-only/implementer type, isolation stays
   assert.equal(hook({ hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { subagent_type: 'general-purpose', isolation: 'worktree', prompt: 'Throwaway probe: refactor scratch files and report.' } }), '');
-  // no isolation set: nothing to strip
   assert.equal(hook({ hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { prompt: 'Work in .worktrees/x-1110' } }), '');
-  // not the Agent tool
   assert.equal(hook({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { isolation: 'worktree', command: 'ls .worktrees/x-1110' } }), '');
-  // unparseable hook input
   assert.equal(hook('{bad json'), '');
 });
 
