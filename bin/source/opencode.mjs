@@ -6,9 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { cfg } from '../infra/config.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 
-// opencode export → Claude JSONL records for logStub (shell→Bash; read→Read, skill→Skill, write/edit/apply_patch→Write/Edit, path resolved from cwd; permission.rejected→denial, aborted→interrupt).
-// Export goes to a file: piped, it is cut at ~300-450KB. null when opencode is missing or the export fails.
-// ponytail: whole export in memory; stream it if one session nears ~100MB.
+// Export goes to a file: piped, it is cut at ~300-450KB.
 function opencodeRecords(sid) {
   const tmp = join(tmpdir(), `bank-export-${process.pid}-${sid}.json`), out = [];
   let j; try {
@@ -19,7 +17,7 @@ function opencodeRecords(sid) {
   const rec = (type, t, x) => out.push({ type, timestamp: new Date(t || 0).toJSON(), message: { content: [x] } });
   for (const m of Array.isArray(j?.messages) ? j.messages : []) {
     if (m.type === 'user' && m.text) rec('user', m.time?.created, { type: 'text', text: String(m.text) });
-    if (m.type === 'assistant' && m.text) rec('assistant', m.time?.created, { type: 'text', text: String(m.text) }); // final-message excerpt (absent in exports that carry text only on user messages)
+    if (m.type === 'assistant' && m.text) rec('assistant', m.time?.created, { type: 'text', text: String(m.text) });
     for (const c of Array.isArray(m.content) ? m.content : []) {
       if (c?.type !== 'tool') continue;
       const i = c.state?.input || {}, n = String(c.name).toLowerCase(), use = (name, input) => rec('assistant', c.time?.created, { type: 'tool_use', id: c.id, name, input });
@@ -41,18 +39,15 @@ export function read(h, sid) {
   return { records: opencodeRecords(sid)?.map((o, i) => ({ ...o, _l: i + 1 })) ?? null, id8: sid.slice(-8), pointer: `opencode session export ${sid}`, signalEveryRun: true };
 }
 
-export const SWEEP_EVENT = 'opencode sweep'; // hook_event_name the sweep replays through the log stub writer (no transcript_path + ses_ id, so applies() matches)
-export const idOf = sid => String(sid).slice(-8); // stub filename id of a session
+export const SWEEP_EVENT = 'opencode sweep';
+export const idOf = sid => String(sid).slice(-8);
 
 // opencode 2.2.6 writes sessions to `session_v2`; older versions wrote `session` (rows copied into session_v2 on upgrade). Either table may be absent.
 // lastRecordTs: newest user/assistant session_message time_created (a lower bound on the export's last record timestamp, which the stub's closed: holds);
 // time_updated trails it by seconds to hours (idle, system and compaction rows), which would rewrite a closed stub. Legacy `session` (or no messages): time_updated.
-// opencode's SQLite store: `paths.opencode_db`, else $XDG_DATA_HOME (default ~/.local/share)/opencode/opencode.db.
 
 const SESSION_TABLES = { session_v2: "(SELECT max(time_created) FROM session_message m WHERE m.session_id = s.id AND m.type IN ('user', 'assistant'))", session: 'NULL' };
 
-// Top-level opencode sessions updated since sinceMs, newest first, read from opencode's own SQLite store (`opencode session list` covers the cwd project only).
-// node:sqlite is loaded here, not at import: log-stub imports this module on the adapter's spawn path. Never throws; a missing or unreadable store or table -> no rows from it.
 export function list(sinceMs, db = opencodeDbPath()) {
   const byId = new Map();
   let h;
@@ -60,17 +55,16 @@ export function list(sinceMs, db = opencodeDbPath()) {
     h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
     for (const [t, last] of Object.entries(SESSION_TABLES)) {
       let rows = [];
-      for (const lr of [last, 'NULL']) { // session_message absent: retry without it
-        try { rows = h.prepare(`SELECT id, directory, time_updated, ${lr} AS last FROM ${t} s WHERE parent_id IS NULL AND time_updated >= ?`).all(sinceMs); break; } catch { /* table absent in this version */ }
+      for (const lr of [last, 'NULL']) {
+        try { rows = h.prepare(`SELECT id, directory, time_updated, ${lr} AS last FROM ${t} s WHERE parent_id IS NULL AND time_updated >= ?`).all(sinceMs); break; } catch {}
       }
       for (const r of rows) if (!(byId.get(r.id)?.time_updated >= r.time_updated)) byId.set(r.id, r);
     }
-  } catch { /* missing or unreadable store */ } finally { try { h?.close(); } catch { /* ignore */ } }
+  } catch {} finally { try { h?.close(); } catch {} }
   return [...byId.values()].sort((a, b) => b.time_updated - a.time_updated)
     .map(r => ({ session_id: r.id, cwd: r.directory, mtimeMs: r.time_updated, lastRecordTs: r.last ?? r.time_updated }));
 }
 
-// opencode v2 tool name -> the Claude tool shape skill-use reads; other tools are not mapped.
 const V2_TOOLS = {
   shell: i => ['Bash', { command: i.command }],
   bash: i => ['Bash', { command: i.command }],
@@ -78,10 +72,6 @@ const V2_TOOLS = {
   skill: i => ['Skill', { skill: i.id ?? i.name }],
 };
 
-// Top-level opencode v2 sessions updated since sinceMs with their tool calls, from `session_v2` + `session_message` (read-only; v2 stopped
-// writing the legacy `session`/`part` tables on 2026-10-01). One { session, cwd, start, calls, subCalls } per top-level session with a tool call:
-// calls = its own Bash/Read/Skill calls { name, input, ts, line }, subCalls = those of its child sessions at any depth (`parent_id`), line = message seq.
-// start = ISO time of its first call. A missing store or v2 table -> []; any other read error throws, so the audit snapshot is marked partial.
 export function toolSessions(sinceMs, db = opencodeDbPath()) {
   const parent = new Map(), dir = new Map(), calls = new Map();
   if (!existsSync(db)) return [];

@@ -12,11 +12,9 @@ const aRec = (text, extra = {}) => ({ type: 'assistant', timestamp: '2026-01-01T
 test('claude source: transcript jsonl -> records with _l, subagent transcripts appended with _sub', () => {
   const d = tmp(), tr = join(d, 't.jsonl');
   writeFileSync(tr, jl(uRec('hi'), aRec('doing')));
-  // (a) two-line JSONL -> two records with _l 1, 2
   let r = read({ transcript_path: tr }, 'abcdef12-3456');
   assert.deepEqual(r.records.map(o => [o.type, o._l]), [['user', 1], ['assistant', 2]]);
   assert.deepEqual(r.records[0].message, { content: 'hi' });
-  // (b) subagent file under <stem>/subagents/ -> its records appended with _sub: true
   const subDir = join(d, 't', 'subagents');
   mkdirSync(subDir, { recursive: true });
   writeFileSync(join(subDir, 'agent-1.jsonl'), jl(uRec('sub work')));
@@ -28,35 +26,28 @@ test('claude source: transcript jsonl -> records with _l, subagent transcripts a
 
 test('claude source: missing transcript file -> records [] no throw; command markup parsed; applies truth table', () => {
   const d = tmp();
-  // (c) transcript_path pointing at a missing file -> records: [], no throw
   let r = read({ transcript_path: join(d, 'gone.jsonl') }, 'abcdef12-3456');
   assert.deepEqual(r.records, []);
-  // (d) command message -> user record with plain `name args` text
   const tr = join(d, 't.jsonl');
   writeFileSync(tr, jl(uRec('<command-name>/curate</command-name><command-args>now</command-args>')));
   r = read({ transcript_path: tr }, 'abcdef12-3456');
   assert.equal(r.records.length, 1);
   assert.equal(r.records[0].type, 'user');
   assert.equal(r.records[0].message.content, '/curate now');
-  // (e) control command -> record kept with its original markup: the writer's `<` guard makes it never-a-turn,
-  // while S.user still becomes true (old scan semantics: control commands continued but the session had user activity)
   writeFileSync(tr, jl(uRec('<command-name>/clear</command-name>')));
   r = read({ transcript_path: tr }, 'abcdef12-3456');
   assert.equal(r.records.length, 1);
   assert.equal(r.records[0].type, 'user');
   assert.match(r.records[0].message.content, /^<command-name>/);
-  // (e2) command markup inside array content -> plain `name args` text
   writeFileSync(tr, jl(uRec([{ type: 'text', text: '<command-name>/curate</command-name><command-args>now</command-args>' }])));
   r = read({ transcript_path: tr }, 'abcdef12-3456');
   assert.equal(r.records.length, 1);
   assert.equal(r.records[0].type, 'user');
   assert.equal(r.records[0].message.content[0].text, '/curate now');
-  // (e3) control command in array content -> record kept with original markup (same ruling as (e))
   writeFileSync(tr, jl(uRec([{ type: 'text', text: '<command-name>/clear</command-name>' }])));
   r = read({ transcript_path: tr }, 'abcdef12-3456');
   assert.equal(r.records.length, 1);
   assert.equal(r.records[0].message.content[0].text, '<command-name>/clear</command-name>');
-  // (f) applies truth table; read() fields exact
   assert.equal(applies({ transcript_path: '/x' }, 'uuid'), true);
   assert.equal(applies({}, 'ses_x'), false);
   writeFileSync(tr, jl(uRec('hi')));
@@ -69,7 +60,7 @@ test('claude source: read() is exact, non-user records keep markup untouched', (
   const d = tmp(), tr = join(d, 't.jsonl');
   writeFileSync(tr, jl(uRec('<system-reminder>ctx</system-reminder>'), aRec('<command-name>/x</command-name>')));
   const r = read({ transcript_path: tr }, 'sid-1234');
-  assert.equal(r.records.length, 2); // writer's `<` guard owns non-command markup; assistant records unparsed
+  assert.equal(r.records.length, 2);
   assert.equal(r.records[0].message.content, '<system-reminder>ctx</system-reminder>');
 });
 

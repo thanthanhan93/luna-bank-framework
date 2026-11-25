@@ -6,9 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkbank, mkput, mkrepo, stubIn } from '../testkit.mjs';
 import { applies, read } from './opencode.mjs';
 
-const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
+const put = mkput(0);
 
-// fake `opencode` binary on PATH that cats a fixture file
 const fakeOpencode = () => {
   const fakeBin = tmp(), fixPath = join(fakeBin, 'fix.json');
   writeFileSync(join(fakeBin, 'opencode'), `#!/bin/sh\ncat "${fixPath}"\n`, { mode: 0o755 });
@@ -26,12 +25,10 @@ test('opencode source: export -> normalized records with _l; read() fields exact
     { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 't1', name: 'shell', state: { status: 'completed', input: { command: 'ls' } }, time: { completed: 1200 } }] },
   ] }));
   const r = oc.withPath(() => read({}, 'ses_aaaaaaaa11111111'));
-  // (a) user text + shell tool -> user record _l:1, assistant tool_use (shell->Bash) _l:2, then its tool_result
   assert.deepEqual(r.records.map(o => [o.type, o._l]), [['user', 1], ['assistant', 2], ['assistant', 3]]);
   assert.deepEqual(r.records[0].message, { content: [{ type: 'text', text: 'log it' }] });
   assert.deepEqual(r.records[1].message.content[0], { type: 'tool_use', id: 't1', name: 'Bash', input: { command: 'ls' } });
   assert.equal(r.records[0].timestamp, '1970-01-01T00:00:01.000Z');
-  // fields exact
   assert.equal(r.id8, '11111111');
   assert.equal(r.pointer, 'opencode session export ses_aaaaaaaa11111111');
   assert.equal(r.signalEveryRun, true);
@@ -39,16 +36,13 @@ test('opencode source: export -> normalized records with _l; read() fields exact
 
 test('opencode source: missing binary or failed export -> records null; zero messages -> [] not null', () => {
   const oc = fakeOpencode();
-  // (b) binary missing from PATH -> records: null
   let r = oc.withPath(() => read({}, 'ses_aaaaaaaa22222222'), '/nonexistent');
   assert.equal(r.records, null);
   assert.equal(r.signalEveryRun, true);
-  // (c) fake exits 1 -> records: null
   const failBin = tmp();
   writeFileSync(join(failBin, 'opencode'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   r = oc.withPath(() => read({}, 'ses_aaaaaaaa33333333'), `${failBin}:${process.env.PATH}`);
   assert.equal(r.records, null);
-  // (d) export with zero messages -> records: [] (not null)
   writeFileSync(oc.fixPath, JSON.stringify({ messages: [] }));
   r = oc.withPath(() => read({}, 'ses_aaaaaaaa44444444'));
   assert.deepEqual(r.records, []);
@@ -62,9 +56,9 @@ test('opencode source: BANK_OPENCODE_TIMEOUT_MS bounds the export', () => {
   process.env.PATH = `${fakeBin}:${oldPath}`;
   try {
     process.env.BANK_OPENCODE_TIMEOUT_MS = '100';
-    assert.equal(read({}, 'ses_aaaaaaaa11111111').records, null); // killed before cat
+    assert.equal(read({}, 'ses_aaaaaaaa11111111').records, null);
     delete process.env.BANK_OPENCODE_TIMEOUT_MS;
-    assert.deepEqual(read({}, 'ses_aaaaaaaa11111111').records, []); // default lets the 2 s sleep finish
+    assert.deepEqual(read({}, 'ses_aaaaaaaa11111111').records, []);
   } finally {
     process.env.PATH = oldPath;
     if (oldMs === undefined) delete process.env.BANK_OPENCODE_TIMEOUT_MS; else process.env.BANK_OPENCODE_TIMEOUT_MS = oldMs;
@@ -72,11 +66,9 @@ test('opencode source: BANK_OPENCODE_TIMEOUT_MS bounds the export', () => {
 });
 
 test('opencode source: applies truth table; boundary sid 8 chars after ses_', () => {
-  // (e) applies truth table
   assert.equal(applies({}, 'ses_abc'), true);
   assert.equal(applies({ transcript_path: '/x' }, 'ses_abc'), false);
   assert.equal(applies({}, 'uuid'), false);
-  // boundary: sid = 'ses_1234' -> id8 = 'ses_1234' (slice(-8)); export fails (no binary) -> records null
   const r = read({}, 'ses_1234');
   assert.equal(r.id8, 'ses_1234');
   assert.equal(r.pointer, 'opencode session export ses_1234');
@@ -116,13 +108,12 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   const bank = tmp(), repo = mkrepo('p11'), dir = join(bank, 'work/p11/log');
   const fakeBin = tmp(), fixPath = join(fakeBin, 'fix.json');
   writeFileSync(join(fakeBin, 'opencode'), `#!/bin/sh\ncat "${fixPath}"\n`, { mode: 0o755 });
-  const pad = 'x'.repeat(1200000); // >1MB padding to prove no pipe truncation
+  const pad = 'x'.repeat(1200000);
   const setFix = obj => writeFileSync(fixPath, JSON.stringify({ ...obj, pad }));
   const stub = (h, env = { PATH: `${fakeBin}:${process.env.PATH}` }) =>
     spawnSync(process.execPath, [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank, ...env }, cwd: repo, input: JSON.stringify(h), encoding: 'utf8' });
   const ls = () => existsSync(dir) ? readdirSync(dir) : [];
 
-  // (a) ses_ session whose export has a write to <bank>/work/<proj>/log/x.md -> stub kept, covered by the log
   const sidA = 'ses_aaaaaaaa11111111';
   put(bank, 'work/p11/log/2026-01-01-0000-stub-11111111.md', 'stub\n');
   assert.ok(ls().some(f => f.includes('11111111')));
@@ -133,7 +124,6 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   stub({ session_id: sidA, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
   assert.match(readFileSync(join(dir, ls().find(f => f.includes('11111111'))), 'utf8'), /session wrote a log; transcript for signals only/);
 
-  // (b) apply_patch with a RELATIVE *** Add File: path into the log dir resolved from cwd -> wrote
   const sidB = 'ses_aaaaaaaa22222222';
   const relPath = relative(repo, join(dir, '2026-01-01-0000-patch.md'));
   setFix({ messages: [
@@ -143,7 +133,6 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   stub({ session_id: sidB, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
   assert.match(readFileSync(join(dir, ls().find(f => f.includes('22222222'))), 'utf8'), /session wrote a log; transcript for signals only/);
 
-  // (c) 3x permission.rejected, 3x aborted, same command 3x, a shell waiting 200s: no signals (denied: kept); one real tool error: signals at turn end
   const sidC = 'ses_aaaaaaaa33333333';
   const sh = (id, error, time) => ({ type: 'tool', id, name: 'shell', time, state: { status: 'error', input: { command: 'make x' }, error: { type: error } } });
   setFix({ messages: [
@@ -164,7 +153,6 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   stub({ session_id: sidC, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
   assert.match(readFileSync(join(dir, ls().find(f => f.includes('33333333'))), 'utf8'), /signals:\n- tool errors: 1\n  - ExitPlanMode disabled\n/);
 
-  // (d) opencode missing from PATH / export fails -> pointer stub as today
   const sidD = 'ses_aaaaaaaa44444444';
   stub({ session_id: sidD, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' }, { PATH: '/usr/bin:/bin' });
   const s4 = ls().find(f => f.includes('44444444'));
@@ -174,7 +162,6 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   assert.doesNotMatch(s4Body, /signals:/);
   assert.match(s4Body, new RegExp(`transcript: opencode session export ${sidD}`));
 
-  // (e) export with no user text -> no stub
   const sidE = 'ses_aaaaaaaa55555555';
   setFix({ messages: [
     { type: 'assistant', time: { created: 1000 }, content: [{ type: 'tool', id: 't5', name: 'shell', state: { status: 'completed', input: { command: 'echo hi' } } }] }
@@ -182,7 +169,6 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   stub({ session_id: sidE, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
   assert.equal(ls().some(f => f.includes('55555555')), false);
 
-  // export fails with non-zero exit -> pointer stub as today
   const sidD2 = 'ses_aaaaaaaa44444445';
   writeFileSync(join(fakeBin, 'opencode'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   stub({ session_id: sidD2, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
@@ -190,7 +176,6 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   assert.ok(s42);
   assert.match(readFileSync(join(dir, s42), 'utf8'), /session left no log/);
 
-  // (f) assistant text in the export no longer reaches the stub (assistant final dropped)
   const sidF = 'ses_aaaaaaaa66666666';
   writeFileSync(join(fakeBin, 'opencode'), `#!/bin/sh\ncat "${fixPath}"\n`, { mode: 0o755 });
   setFix({ messages: [
@@ -267,14 +252,12 @@ test('opencode turn end keeps a closed log closed and never stamps a log the ses
   assert.match(readFileSync(theirs, 'utf8'), /^session: ses_other00000000000000a$/m, 'a log the session only read keeps its own session');
 });
 
-// Column names from `PRAGMA table_info` on opencode 2.2.6's opencode.db (read 2026-11-15); no session data copied.
 const OC_COLS = {
   session: 'id project_id workspace_id parent_id slug directory path title version share_url summary_additions summary_deletions summary_files summary_diffs metadata cost tokens_input tokens_output tokens_reasoning tokens_cache_read tokens_cache_write revert permission agent model time_created time_updated time_compacting time_archived',
   session_message: 'id session_id type seq time_created time_updated data',
   message: 'id session_id time_created time_updated data',
   session_v2: 'id project_id workspace_id parent_id fork_session_id fork_boundary slug directory path title version share_url summary_additions summary_deletions summary_files summary_diffs metadata cost tokens_input tokens_output tokens_reasoning tokens_cache_read tokens_cache_write revert permission agent model time_created time_updated time_compacting time_archived time_suspended resume_attempts time_idle time_viewed idle_outcome time_busy',
 };
-// Fixture opencode store: tables = { session_v2: [[id, parent_id, directory, time_updated], ...], session: [...], session_message: [] }; a table left out is absent; message rows are inserted by the test.
 async function ocStore(tables) {
   const { DatabaseSync } = await import('node:sqlite');
   const db = join(tmp(), 'opencode.db'), d = new DatabaseSync(db);
