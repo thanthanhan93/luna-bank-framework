@@ -13,6 +13,9 @@ export const ROLE_MODES = {
   researcher: 'worker',
   thinker: 'worker',
   dumbee: 'worker',
+  'comment-sicko': 'worker',
+  'thermo-nuclear-reviewer': 'worker',
+  'poteto-agent': 'worker',
 };
 export const ROLES = Object.keys(ROLE_MODES);
 export const roleMode = role => (typeof role === 'string' && Object.hasOwn(ROLE_MODES, role) ? ROLE_MODES[role] : null);

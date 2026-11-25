@@ -16,6 +16,9 @@ Registry: each framework role and the file that defines it.
 | researcher | agents/researcher.md |
 | dumbee | agents/dumbee.md |
 | lead | agents/lead.md |
+| comment-sicko | agents/comment-sicko.md |
+| thermo-nuclear-reviewer | agents/thermo-nuclear-reviewer.md |
+| poteto-agent | agents/poteto-agent.md |
 
 ## Presets
 
