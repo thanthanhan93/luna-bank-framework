@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "77f4df0792d7342468c2e0c188ff42edcd785190"
+      "revision": "6f1c87bd46d1e3bb34fd1154cfa01185ebb0e0cd"
     },
     "legend": {
       "entries": {
@@ -511,13 +511,32 @@
       ]
     },
     {
+      "id": "bin_feature_setup_helpers_mjs",
+      "type": "backend",
+      "label": "setup-helpers.mjs",
+      "sublabel": "Shared helpers for…",
+      "pos": [
+        944,
+        354
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/setup-helpers.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_setup_mjs",
       "type": "backend",
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        944,
-        354
+        40,
+        404
       ],
       "size": [
         214,
@@ -535,7 +554,7 @@
       "label": "skill-use.mjs",
       "sublabel": "Learned-skill use per week for the…",
       "pos": [
-        40,
+        266,
         404
       ],
       "size": [
@@ -554,7 +573,7 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        266,
+        492,
         404
       ],
       "size": [
@@ -573,7 +592,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        492,
+        718,
         404
       ],
       "size": [
@@ -592,7 +611,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        718,
+        944,
         404
       ],
       "size": [
@@ -2797,6 +2816,7 @@
         "bin_feature_role_register_mjs",
         "bin_feature_search_mjs",
         "bin_feature_serve_mjs",
+        "bin_feature_setup_helpers_mjs",
         "bin_feature_setup_mjs",
         "bin_feature_skill_use_mjs",
         "bin_feature_skills_sync_mjs",
