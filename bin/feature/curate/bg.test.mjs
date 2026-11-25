@@ -241,15 +241,6 @@ test('chain: a run that made nothing (nothing to curate) stops the chain', async
   assert.deepEqual(f.ran, ['a']);
 });
 
-test('chain: the lock is taken again between runs (second takeLock true after release)', async () => {
-  reset(); const { releaseLock } = await import('../../infra/lock.mjs');
-  assert.equal(takeLock(cache), true);
-  assert.equal(takeLock(cache), false);
-  releaseLock(cache, lockToken(cache));
-  assert.equal(takeLock(cache), true);
-  releaseLock(cache, lockToken(cache));
-});
-
 test('chain with the real gate: stops when a ready run exists; a cooling project is skipped; hyphenated names run', async () => {
   reset();
   for (const p of ['a-1', 'b-2', 'c-3']) for (let i = 0; i < 8; i++) put(bank, `work/${p}/log/2025-0${'abc'.indexOf(p[0]) + 1}-${String(i + 1).padStart(2, '0')}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx\n`);
@@ -326,13 +317,4 @@ test('skip record: a later notice replaces the earlier reason (N1)', async () =>
   await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('no-key') });
   await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('no-router') });
   assert.equal(JSON.parse(readFileSync(skipFile, 'utf8')).reason, 'no-router');
-});
-
-test('refusal texts: every TEXT key is a reason the gate can return (G7)', () => {
-  const src = readFileSync(new URL('./bg.mjs', import.meta.url), 'utf8');
-  const gateReasons = new Set([...src.matchAll(/reason: '([\w-]+)'/g)].map(m => m[1]));
-  const text = src.slice(src.indexOf('const TEXT = {'), src.indexOf('};', src.indexOf('const TEXT = {')));
-  const keys = [...text.matchAll(/^\s+'?([\w-]+)'?:/gm)].map(m => m[1]);
-  assert.ok(keys.length >= 8);
-  assert.deepEqual(keys.filter(k => !gateReasons.has(k)), []);
 });

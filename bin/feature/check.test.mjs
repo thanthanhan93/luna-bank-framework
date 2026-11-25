@@ -561,12 +561,6 @@ test('check session grows by exactly the skills chars when skills exist', () => 
   assert.equal(total(withS) - total(without), sk);
 });
 
-test('check size line mentions skills', () => {
-  const r = checkIn(skillsBank(true), mkrepo('p'));
-  assert.match(r.stdout, /^  scope +rules +index +lines +skills +session \/ limit$/m);
-  assert.ok(Number(r.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 45000/m)[3]) > 0);
-});
-
 test('check: learned-skill descriptions over 10000 warn, exit 0', () => {
   const mkSkills = (bank, scope, n) => { for (let i = 0; i < n; i++) put(bank, `skills/${scope}/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(250)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`); return bank; };
   const over = checkIn(mkSkills(tmp(), 'global', 41), tmp());

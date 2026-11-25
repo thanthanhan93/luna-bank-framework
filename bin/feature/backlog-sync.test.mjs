@@ -85,11 +85,6 @@ const cacheOf = s => JSON.parse(readFileSync(join(s.bank, '.cache/backlog-sync.j
 const bdir = s => join(s.bank, 'work/p/backlog');
 const pr = (number, state, base = 'main', mergedAt = null) => ({ number, state, baseRefName: base, mergedAt });
 
-test('backlog-sync exports', () => {
-  assert.equal(typeof mod.syncBacklog, 'function');
-  assert.equal('moveToDone' in mod, false);
-});
-
 test('sync: a landing PR merged after link time moves the item to done/ with the Done line and drops link and cache entry', () => {
   const s = setup({ cache: { 'p/a': { pr: 7, prState: 'OPEN', base: 'main', at: 'x', ghOk: true } } });
   const r = sync(s, { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });

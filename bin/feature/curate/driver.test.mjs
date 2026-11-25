@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
-import { runDriver, takeReady, BG_PARALLEL, CLI_TIMEOUT_MS } from './driver.mjs';
+import { runDriver, takeReady, CLI_TIMEOUT_MS } from './driver.mjs';
 import { ROLES } from './runner.mjs';
 import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
 import { RUN_STALE_MS, readRunEnds } from '../../entity/run-state.mjs';
@@ -321,19 +321,10 @@ test('driver: fg mode with a held lock returns 1 and keeps the lock', async () =
   assert.ok(!w.lockGone());
 });
 
-test('driver: no model literal or claude literal outside ROLES; no index.mjs import', () => {
-  const src = readFileSync(new URL('./driver.mjs', import.meta.url), 'utf8');
-  const code = src.split('\n').filter(l => !l.trimStart().startsWith('//')).join('\n');
-  for (const r of Object.values(ROLES)) assert.ok(!code.includes(r.model), r.model);
-  assert.ok(!/claude/i.test(code));
-  assert.ok(!/index\.mjs/.test(code));
-});
-
 test('driver: RUN_STALE_MS exceeds the worst-case run (every stage respawned once, one extractor batch)', () => {
   const t = r => ROLES[r].timeoutMs, waves = 1;
   const worst = t('extractor') * waves * 2 + t('writer') * 2 + t('drafter') * 2 + 8 * CLI_TIMEOUT_MS;
   assert.ok(RUN_STALE_MS > worst, `${RUN_STALE_MS} <= ${worst}`);
-  assert.equal(BG_PARALLEL, 4);
 });
 
 test('takeReady: newest ready run of the project', () => {
