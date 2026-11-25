@@ -67,30 +67,35 @@ test('decide: bad regex in match -> error bad-regex:match-command, fire false', 
 });
 
 test('decide: check.mjs returning true, false, and {fire, detail}', async () => {
-  for (const [body, want] of [
+  const cases = [
     ['true', { fire: true }],
     ['false', { fire: false }],
     ['({fire: true, detail: "3 turns"})', { fire: true, detail: '3 turns' }],
-  ]) assert.deepEqual(await decide(mk({}, `export default () => ${body};`), BASH('ls'), T), want, body);
+  ];
+  const results = await Promise.all(cases.map(([body]) => decide(mk({}, `export default () => ${body};`), BASH('ls'), T)));
+  cases.forEach(([body, want], i) => assert.deepEqual(results[i], want, body));
 });
 
 test('decide: effect and rewrite in a check result are dropped, not an error', async () => {
   const g = mk({}, 'export default () => ({ fire: true, detail: "d", effect: "inject", rewrite: { command: "ls" } });');
-  assert.deepEqual(await decide(g, BASH('x'), T), { fire: true, detail: 'd' });
   const h = mk({}, 'export default () => ({ fire: true, effect: 123, rewrite: "x" });');
-  assert.deepEqual(await decide(h, BASH('x'), T), { fire: true });
+  const [rg, rh] = await Promise.all([decide(g, BASH('x'), T), decide(h, BASH('x'), T)]);
+  assert.deepEqual(rg, { fire: true, detail: 'd' });
+  assert.deepEqual(rh, { fire: true });
 });
 
 test('decide: async check and sync check behave the same', async () => {
   const a = mk({}, 'export default async e => e.n > 2;');
   const s = mk({}, 'export default e => e.n > 2;');
-  for (const n of [1, 3]) assert.deepEqual(await decide(a, { n }, T), await decide(s, { n }, T));
+  const pairs = await Promise.all([1, 3].map(n => Promise.all([decide(a, { n }, T), decide(s, { n }, T)])));
+  for (const [ra, rs] of pairs) assert.deepEqual(ra, rs);
 });
 
 test('decide: check.mjs sees the event', async () => {
   const g = mk({}, 'export default e => e.n > 2;');
-  assert.deepEqual(await decide(g, { n: 3 }, T), { fire: true });
-  assert.deepEqual(await decide(g, { n: 1 }, T), { fire: false });
+  const [r3, r1] = await Promise.all([decide(g, { n: 3 }, T), decide(g, { n: 1 }, T)]);
+  assert.deepEqual(r3, { fire: true });
+  assert.deepEqual(r1, { fire: false });
 });
 
 test('decide: match and check.mjs both must pass', async () => {
@@ -121,9 +126,9 @@ test('decide: no default export -> error no-export', async () => {
 });
 
 test('decide: bad return shapes -> error bad-return', async () => {
-  for (const body of ['undefined', 'null', "'yes'", '1', '{}', "({fire: 'yes'})", '({fire: true, detail: 5})']) {
-    assert.deepEqual(await decide(mk({}, `export default () => ${body};`), BASH('x'), T), { fire: false, error: 'bad-return' }, body);
-  }
+  const bodies = ['undefined', 'null', "'yes'", '1', '{}', "({fire: 'yes'})", '({fire: true, detail: 5})'];
+  const results = await Promise.all(bodies.map(body => decide(mk({}, `export default () => ${body};`), BASH('x'), T)));
+  bodies.forEach((body, i) => assert.deepEqual(results[i], { fire: false, error: 'bad-return' }, body));
 });
 
 test('decide: timeout -> fire false, error timeout, group killed', async () => {
@@ -137,8 +142,12 @@ test('decide: sync infinite loop -> timeout', async () => {
 });
 
 test('decide: process.exit(0) inside check -> error no-result; process.exit(3) -> exit:3', async () => {
-  assert.deepEqual(await decide(mk({}, 'export default () => { process.exit(0); };'), BASH('x'), T), { fire: false, error: 'no-result' });
-  assert.deepEqual(await decide(mk({}, 'export default () => { process.exit(3); };'), BASH('x'), T), { fire: false, error: 'exit:3' });
+  const [r0, r3] = await Promise.all([
+    decide(mk({}, 'export default () => { process.exit(0); };'), BASH('x'), T),
+    decide(mk({}, 'export default () => { process.exit(3); };'), BASH('x'), T),
+  ]);
+  assert.deepEqual(r0, { fire: false, error: 'no-result' });
+  assert.deepEqual(r3, { fire: false, error: 'exit:3' });
 });
 
 test('decide: noise on stdout and stderr cannot change the result or leak', async () => {
@@ -150,14 +159,16 @@ test('decide: noise on stdout and stderr cannot change the result or leak', asyn
 
 test('decide: detail and error are redacted, one line and cut at 200 chars', async () => {
   const g = mk({}, `export default () => ({fire: true, detail: 'line1\\nline2 ${SECRET}'});`);
-  const r = await decide(g, BASH('x'), T);
+  const [r, long, err] = await Promise.all([
+    decide(g, BASH('x'), T),
+    decide(mk({}, "export default () => ({fire: true, detail: 'x'.repeat(500)});"), BASH('x'), T),
+    decide(mk({}, `export default () => { throw new Error('a\\nb ${SECRET} ' + 'y'.repeat(500)); };`), BASH('x'), T),
+  ]);
   assert.equal(r.fire, true);
   assert.ok(!r.detail.includes(SECRET));
   assert.ok(!r.detail.includes('\n'));
   assert.ok(r.detail.startsWith('line1 line2'));
-  const long = await decide(mk({}, "export default () => ({fire: true, detail: 'x'.repeat(500)});"), BASH('x'), T);
   assert.equal(long.detail.length, 200);
-  const err = await decide(mk({}, `export default () => { throw new Error('a\\nb ${SECRET} ' + 'y'.repeat(500)); };`), BASH('x'), T);
   assert.ok(!err.error.includes(SECRET));
   assert.ok(!err.error.includes('\n'));
   assert.equal(err.error.length, 200);
@@ -210,8 +221,12 @@ test('decide: ctx.state.dir comes from BANK_GUARD_STATE_DIR env, empty without i
   mkdirSync(expected, { recursive: true });
   const g = mk({}, `import { existsSync } from 'node:fs';
 export default (event, ctx) => ({ fire: !!ctx?.state?.dir && ctx.state.dir === ${JSON.stringify(expected)} && existsSync(ctx.state.dir) });`);
-  assert.deepEqual(await decide(g, BASH('x'), { ...T, env: { BANK_GUARD_STATE_DIR: expected } }), { fire: true });
-  assert.deepEqual(await decide(g, BASH('x'), T), { fire: false });
+  const [withEnv, withoutEnv] = await Promise.all([
+    decide(g, BASH('x'), { ...T, env: { BANK_GUARD_STATE_DIR: expected } }),
+    decide(g, BASH('x'), T),
+  ]);
+  assert.deepEqual(withEnv, { fire: true });
+  assert.deepEqual(withoutEnv, { fire: false });
 });
 
 const FIRE = { expect: 'fire', event: BASH('git push') };
@@ -306,8 +321,16 @@ export default (event, ctx) => { writeFileSync('stage.txt', ctx?.state?.dir ?? '
 });
 
 const hangTimeoutMs = () => {
-  const n = Number(process.env.BANK_GUARD_TEST_HANG_MS ?? '5000');
-  return Number.isInteger(n) && n > 0 ? n : 5000;
+  const n = Number(process.env.BANK_GUARD_TEST_HANG_MS ?? '1500');
+  return Number.isInteger(n) && n > 0 ? n : 1500;
+};
+
+const waitDead = async (pid, maxMs = 500) => {
+  const end = Date.now() + maxMs;
+  while (Date.now() < end) {
+    try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') return; throw e; }
+    await new Promise(ok => setTimeout(ok, 5));
+  }
 };
 
 test('invariant: check.mjs runs in a separate killable process', async () => {
@@ -318,6 +341,6 @@ export default () => { writeFileSync('pid.txt', String(process.pid)); return new
   const childPid = Number(readFileSync(join(g.dir, 'pid.txt'), 'utf8'));
   assert.ok(Number.isInteger(childPid) && childPid > 0);
   assert.notEqual(childPid, process.pid);
-  await new Promise(ok => setTimeout(ok, 50));
+  await waitDead(childPid);
   assert.throws(() => process.kill(childPid, 0), { code: 'ESRCH' });
 });
