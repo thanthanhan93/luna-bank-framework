@@ -15,7 +15,6 @@ export const signalPlatform = stem => (signalStem(stem).sid.startsWith('ses') ? 
 export const SIGNAL_RESULTS = ['changed', 'unchanged', 'failed'];
 export const DETAIL_MAX = 200;
 export const sidSafe = sid => String(sid ?? '').replace(/\W/g, '');
-// Signal file stem `<date>-<sid8>` (appendSignal writes it, readSignals `file` returns it).
 export const signalStem = stem => ({ date: stem.slice(0, 10), sid: stem.slice(11) });
 export const signalDir = (bank, project) => join(cacheRoot(bank), 'guards', typeof project === 'string' && isProjectName(project) ? project : 'global');
 
@@ -34,7 +33,6 @@ const shape = rec => {
   return r;
 };
 
-// The first record of a session file prunes signal files whose date prefix is older than `windows.signal_days`.
 function pruneSignals(bank, now) {
   const cutoff = today(new Date(now.getTime() - cfg('windows.signal_days') * DAY_MS));
   const root = join(cacheRoot(bank), 'guards');
@@ -58,7 +56,6 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   } catch { return false; }
 }
 
-// withProject: each record also carries `project`, the folder it came from ('global' for a session without a project); withFile: `file`, the signal file stem `<date>-<sid8>` (one file per session and day).
 export function readSignals(bank = BANK, { withProject = false, withFile = false, warn = m => console.error(`bank: ${m}`) } = {}) {
   const out = [];
   const scan = (dir, project) => {

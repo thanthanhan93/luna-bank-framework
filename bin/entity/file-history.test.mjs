@@ -10,7 +10,6 @@ import { tmp, mkput } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 
 const MOD = fileURLToPath(new URL('./file-history.mjs', import.meta.url));
-// run `expr` (JS using the exports of file-history.mjs, printing JSON) in a child whose bank is `bank`
 const child = (bank, names, expr) => JSON.parse(spawnSync('node', ['--input-type=module', '-e',
   `import { ${names} } from ${JSON.stringify(MOD)}; console.log(JSON.stringify(${expr}))`],
   { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
@@ -108,7 +107,7 @@ test('whyOf: stub item intent, else paired log tag item intent, else first user 
   assert.equal(why(bank, 's2', 'aaaa0002'), 'from the item');
   assert.equal(why(bank, 's3', 'aaaa0003'), 'fix the parser');
   assert.equal(why(bank, '', 'aaaa0004'), '');
-  assert.equal(why(bank, 's5', 'aaaa0005'), ''); // item file missing, no paired log, no user turn
+  assert.equal(why(bank, 's5', 'aaaa0005'), '');
   assert.equal(why(bank, 's6', 'aaaa0006').length, 100);
   assert.equal(why(bank, 's7', 'aaaa0007'), 'falls through');
   assert.equal(why(bank, 's8', 'aaaa0008'), 'from the item');
@@ -134,7 +133,7 @@ test('fileLines: ranked by score then newest, line shape', () => {
   const lines = child(bank, 'fileLines', `fileLines('p', 'bin/x.mjs', ${JSON.stringify(root)})`);
   assert.equal(lines.length, 3);
   assert.match(lines[0], /^ {2}\d\d-\d\d \d\d:\d\d {2}b-1 {2}modified {2}stub intent$/);
-  assert.match(lines[1], / {2}b-3 {2}modified$/); // tie at score 2: newest first
+  assert.match(lines[1], / {2}b-3 {2}modified$/);
   assert.match(lines[2], / {2}b-2 {2}read$/);
 });
 

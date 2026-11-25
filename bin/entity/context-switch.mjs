@@ -4,8 +4,8 @@ import { join } from 'node:path';
 import { cacheRoot, ensureCache } from './cache.mjs';
 import { CONTEXT_LAYERS } from './layers.mjs';
 
-export const SWITCHABLE = [...CONTEXT_LAYERS.map(l => l.context), 'works']; // rules, index, skills, works; glossary and protocol stay always on
-export const SUBAGENT_SWITCHABLE = SWITCHABLE.filter(n => n === 'rules' || n === 'skills'); // the subagent group: works, glossary, protocol and index never go to subagents
+export const SWITCHABLE = [...CONTEXT_LAYERS.map(l => l.context), 'works'];
+export const SUBAGENT_SWITCHABLE = SWITCHABLE.filter(n => n === 'rules' || n === 'skills');
 const groupNames = group => group === 'subagent' ? SUBAGENT_SWITCHABLE : SWITCHABLE;
 const file = (bank, group) => join(cacheRoot(bank), group === 'subagent' ? 'context-off-subagent' : 'context-off');
 
@@ -14,7 +14,6 @@ export function offSet(bank, group = 'main') {
 }
 export const isOff = (bank, sub, group = 'main') => offSet(bank, group).has(sub);
 
-// Turn names off (off = true) or on; returns the new off list in group order.
 export function setOff(bank, names, off, group = 'main') {
   const cur = offSet(bank, group);
   for (const n of names) off ? cur.add(n) : cur.delete(n);

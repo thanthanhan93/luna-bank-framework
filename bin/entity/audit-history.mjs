@@ -1,5 +1,4 @@
 // Audit history entity: the one owner of the history file `audit/history.jsonl` (audit spec R6), its week key and the row append/read.
-// One JSON object per line: { v, kind, key, week: 'YYYY-Www', at: <ISO time written>, ...fields }. Kinds, versions, keys and field schemas: bin/entity/audit-kinds.mjs.
 import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, statSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { WORK_DIR, AUDIT_DIR } from './layers.mjs';
@@ -11,7 +10,6 @@ const historyPath = bank => join(bank, HISTORY_REL);
 
 const stripCommon = ({ v, kind, key, week, at, ...f }) => f;
 
-// ISO 8601 week of a date, in UTC: 'YYYY-Www'. Strings of this shape sort in time order.
 export function isoWeek(d = new Date()) {
   const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
   const wd = t.getUTCDay() || 7;
@@ -20,7 +18,6 @@ export function isoWeek(d = new Date()) {
   return `${y}-W${String(w).padStart(2, '0')}`;
 }
 
-// Rows in file order; a missing file is [], a torn line or a row of an unknown kind is skipped. `check` throws on a row failing the schema of its own v (contract tests, report).
 export function readHistory(bank, { check = false } = {}) {
   let raw = '';
   try { raw = readFileSync(historyPath(bank), 'utf8'); } catch { return []; }
@@ -33,7 +30,6 @@ export function readHistory(bank, { check = false } = {}) {
   return out;
 }
 
-// Newest complete snapshot time. Runs on the SessionStart path, so it scans raw lines and parses only those naming kind snapshot, never the whole history.
 const SNAPSHOT_LINE = /"kind"\s*:\s*"snapshot"/;
 export function lastSnapshotAt(bank) {
   let raw = '';
@@ -61,13 +57,12 @@ const endsWithNewline = file => {
   } catch { return true; } finally { if (fd !== undefined) closeSync(fd); }
 };
 
-// A torn last line from a crashed write is closed with a newline first, so it stays one skipped line and never swallows a new row.
 export function appendRows(bank, rows, now = new Date()) {
   const seen = new Set(readHistory(bank).map(r => `${r.kind}\n${r.key}`));
   const at = now.toISOString(), out = [];
   for (const { kind, week: w, ...f } of rows) {
     if (!Object.hasOwn(KIND_TABLE, kind)) throw new Error(`audit history: unknown kind ${kind}`);
-    const problems = checkRow(kind, JSON.parse(JSON.stringify(f))); // as stored: an undefined field is not written
+    const problems = checkRow(kind, JSON.parse(JSON.stringify(f)));
     if (problems.length) throw new Error(`audit history: ${kind}: ${problems[0]}`);
     const week = w ?? isoWeek(now), key = KIND_TABLE[kind].key({ ...f, week });
     const id = `${kind}\n${key}`;
@@ -83,7 +78,6 @@ export function appendRows(bank, rows, now = new Date()) {
   return out;
 }
 
-// Moves the old `work/global/audit/` folder to `audit/`: other entries move whole (one that already exists in the new folder stays); the old history's rows the new file lacks (by kind and key; torn lines and unknown kinds skipped) are appended raw, then the old file is truncated, never deleted, so a machine on old code that appends to it later makes a plain edit, not a sync conflict. Never throws, never runs git.
 export function migrateAudit(bank) {
   const res = { moved: [], merged: 0 };
   try {

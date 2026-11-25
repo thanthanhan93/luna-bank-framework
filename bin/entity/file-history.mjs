@@ -1,5 +1,4 @@
 // File-history entity: path normalisation, stub scan, why resolution and ranking for `bank recent --file`.
-// Used by: bin/feature/recent.mjs
 import { homedir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
 import { realpathSync } from 'node:fs';
@@ -10,7 +9,6 @@ import { startedMs, closedMs, logOpenMs, sessionOf, logBacklogId } from './log.m
 import { itemIntent } from './backlog.mjs';
 import { day, clock } from '../infra/time.mjs';
 
-// Repo-relative form of a path; pure string work, no fs or git. A path outside `root` stays as given (`~/` expanded).
 export function repoRel(p, root, home = homedir()) {
   if (!p) return p;
   let s = p.startsWith('~/') ? home.replace(/\/+$/, '') + p.slice(1) : p;
@@ -23,7 +21,6 @@ export function repoRel(p, root, home = homedir()) {
   return m && m[1] ? m[1] : s;
 }
 
-// Symlink-resolved form of `p`: realpath of its longest existing ancestor plus the missing tail (a removed worktree stays a path). `~/` is left to repoRel.
 function realish(p) {
   if (!p.startsWith('/')) return p;
   let d = p, tail = '';
@@ -33,7 +30,6 @@ function realish(p) {
   return p;
 }
 
-// repoRel against several spellings of the root (as git reports it, symlink-resolved) and of the path (as given, symlink-resolved); the first that strips a root prefix wins, else repoRel(p, roots[0]).
 export function repoRelAny(p, roots, home = homedir()) {
   if (!p) return p;
   const rs = [...new Set([].concat(roots).flatMap(r => [r, realish(r)]))];
@@ -44,7 +40,6 @@ export function repoRelAny(p, roots, home = homedir()) {
   return first;
 }
 
-// Stubs of `proj` whose `files modified:` or `files read:` hold `rel` (repo-relative to `root`, a string or an array of spellings). Entry: { f, text, sid, openMs, branch, kind, nFiles }; order undefined.
 export function fileSessions(proj, rel, root) {
   const dir = join(BANK, 'work', proj, 'log');
   const files = [
@@ -60,7 +55,6 @@ export function fileSessions(proj, rel, root) {
   });
 }
 
-// Why a session touched the file, clipped to 100 chars: stub `item:` id's intent, else item intent of the non-stub log paired by session id, else first user turn; '' when none.
 export function whyOf(proj, e) {
   const id0 = stubItem(e.text);
   let w = id0 ? itemIntent(proj, id0) : '';
@@ -83,10 +77,8 @@ export function whyOf(proj, e) {
 
 export const FILE_LINES_MAX = 8;
 
-// Rank of a session for a file: modified +2; few files in the session +2 (<=3) or +1 (<=8).
 export const fileScore = e => (e.kind === 'modified' ? 2 : 0) + (e.nFiles <= 3 ? 2 : e.nFiles <= 8 ? 1 : 0);
 
-// Lines `  MM-DD HH:MM  <branch|?>  modified|read  <why>` (local time) for the sessions touching `rel`: score desc, then newest; first FILE_LINES_MAX.
 export function fileLines(proj, rel, root) {
   return fileSessions(proj, rel, root)
     .sort((a, b) => fileScore(b) - fileScore(a) || b.openMs - a.openMs)

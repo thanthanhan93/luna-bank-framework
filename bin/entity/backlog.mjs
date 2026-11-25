@@ -12,35 +12,30 @@ import { ageText, today, clock } from '../infra/time.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 
 
-export const claimKey = () => branch() || null; // null on detached HEAD / no git: such a session cannot claim and owns nothing
+export const claimKey = () => branch() || null;
 
-// Backlog (ADR 0034): work/<p>/backlog/<id>.md = item, <id>.claim = taken, done/<id>-<date>.md = closed.
-// ponytail: single machine (hard link on one fs); claim binds only callers of `backlog claim`; ids = title slugs.
 export const bdir = proj => join(BANK, 'work', proj, 'backlog');
 export const itemPath = (proj, id) => join(bdir(proj), id + '.md');
 export const claimPath = (proj, id) => join(bdir(proj), id + '.claim');
-export const donePath = (proj, id, date) => join(bdir(proj), 'done', `${id}-${date}.md`); // writes the done file name; DONE_NAME reads it
-export const itemRel = (proj, id) => `work/${proj}/backlog/${id}.md`; // bank-relative, '/' separators
+export const donePath = (proj, id, date) => join(bdir(proj), 'done', `${id}-${date}.md`);
+export const itemRel = (proj, id) => `work/${proj}/backlog/${id}.md`;
 export const bdirRel = proj => `work/${proj}/backlog/`;
 export const isOpen = (proj, id) => existsSync(itemPath(proj, id));
-const DONE_NAME = /^(.+)-(\d{4})-(\d{2})-(\d{2})\.md$/; // done/<id>-<YYYY-MM-DD>.md: the one owner of the done file name pattern (donePath writes the name, this reads it); doneChecker, itemIntent, doneItems and doneParents all match through it
-const OPEN_TODO = /^\s*-\s*\[ \]\s*(.*)$/; // the one owner of the open-Todo line pattern
+const DONE_NAME = /^(.+)-(\d{4})-(\d{2})-(\d{2})\.md$/;
+const OPEN_TODO = /^\s*-\s*\[ \]\s*(.*)$/;
 const DONE_TODO = /^\s*-\s*\[[xX]\]\s*(.*)$/;
-export const STATUSES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done']; // the one owner of valid explicit item statuses
+export const STATUSES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done'];
 export const DISPATCHER_LANES = new Set(['running', 'review', 'blocked', 'done']);
 export const SHOW_COMMENTS_MAX = 30;
 export const SHOW_COMMENT_BYTES = 2048;
 export const SHOW_NOTES_BYTES = 8192;
 const FM_SHOW_ORDER = ['created', 'kind', 'status', 'assignee', 'waits-on', 'dispatch', 'source'];
-const doneNames = d => (existsSync(d) ? readdirSync(d) : []).map(n => n.match(DONE_NAME)).filter(Boolean); // [match, id, y, m, d] per done file
-// id => closed under work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md (dir listed once; missing dir = none)
+const doneNames = d => (existsSync(d) ? readdirSync(d) : []).map(n => n.match(DONE_NAME)).filter(Boolean);
 export const doneChecker = proj => {
   const d = join(bdir(proj), 'done');
   const ids = new Set(doneNames(d).map(m => m[1]));
   return id => ids.has(id);
 };
-// Closed items: one per done/<id>-<YYYY-MM-DD>.md (other names skipped). branch = tail of the LAST `Done:` line (`Done: <evidence>, branch <b>`), '' without one; openTodos = `- [ ]` texts.
-// days: keep entries whose date (local midnight) is within `days` days of now; Infinity keeps all. Missing dir = [].
 export const doneItems = (proj, days = 2, now = Date.now()) => {
   const d = join(bdir(proj), 'done');
   if (!existsSync(d)) return [];
@@ -54,7 +49,6 @@ export const doneItems = (proj, days = 2, now = Date.now()) => {
   }
   return out;
 };
-// Ids of open parents named by a `Parent:` line whose every child is done (children: open item bodies = open, done/ files = done; an id with an open file counts as open even with a done copy). Sorted by id.
 export const doneParents = proj => {
   const open = items(proj, { states: false }), openIds = new Set(open.map(x => x.id)), d = join(bdir(proj), 'done');
   const blocked = new Set(open.map(x => x.parent).filter(Boolean)), listed = new Set();
@@ -66,7 +60,6 @@ export const doneParents = proj => {
   }
   return [...listed].filter(id => !blocked.has(id) && openIds.has(id)).sort();
 };
-// Worktree cleanup lines for `context works`: worktrees of this repo of a done item or without an item (never the main worktree or current branch).
 export function worktreeLines(proj, all, wts, me) {
   const out = [];
   const linked = new Set(all.map(x => x.owner).filter(Boolean)), doneBy = new Map();
@@ -78,24 +71,19 @@ export function worktreeLines(proj, all, wts, me) {
   }
   return out;
 }
-// todo targets with no open backlog file that are closed under backlog/done/
 export const closedTargets = (p, todos) => {
   const isDone = doneChecker(p);
   return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));
 };
-// Link file <id>.claim (seam `link file`): line 1 branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Readers compare line 1 only.
 export const linkText = (branch, checkout, iso = new Date().toISOString()) => `${branch}\ncheckout: ${checkout}\nlinked: ${iso}\n`;
-// Done line (seam `Done line`, evidence form): `Done: <evidence>[, branch <branch>]`, no trailing newline; sync writes `Done: PR <n> merged <date>, branch <branch>`.
 export const doneLine = (evidence, branch = '') => `Done: ${evidence}${branch ? `, branch ${branch}` : ''}`;
-export const ownerOf = (proj, id) => load2(claimPath(proj, id)).split('\n')[0].trim(); // '' without a link file
-// Link of item id (seam `link file`): { branch, checkout, linked } when all three fields are present; null without a link file or on an incomplete/legacy link.
+export const ownerOf = (proj, id) => load2(claimPath(proj, id)).split('\n')[0].trim();
 export const linkOf = (proj, id) => {
   if (!existsSync(claimPath(proj, id))) return null;
   const lines = load2(claimPath(proj, id)).split(/\r?\n/), val = k => lines.find(l => l.startsWith(k + ':'))?.slice(k.length + 1).trim() || '';
   const branch = ownerOf(proj, id), checkout = val('checkout'), linked = val('linked');
   return branch && checkout && linked ? { branch, checkout, linked } : null;
 };
-// id of the open item whose link line 1 equals owner equals owner, else '' (leftover claim without an open item = unclaimed)
 export const claimedBy = (proj, owner) => {
   const d = bdir(proj);
   let ents; try { ents = readdirSync(d); } catch { ents = []; }
@@ -285,8 +273,6 @@ export function mutateItem(proj, id, fn, { failOpenSetup = false } = {}) {
     const content = readFileSync(path, 'utf8');
     const res = fn(content);
     if (!res.ok) return res;
-    // Every status change, comment, assign and Todo tick goes through here: stamp `touched` so
-    // idle age (lastChangeMs) reads the change from the file, not from a volatile mtime.
     if (res.content !== undefined && res.content !== content) writeAtomic(path, setFm(res.content, { touched: new Date().toISOString() }));
     return res;
   }, { failOpenSetup });
@@ -321,13 +307,11 @@ export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = 
     return { ok: true, dest, warn, branch: prev, openTodos };
   }, { failOpenSetup: failOpenLockSetup });
 }
-// A `kind: fix` item closes with `Cause: <path:line or PR n>` and `catchable: yes|no` (docs/spec/practices/README.md Diagnosis); '' when it does, else the warn line. Other kinds never warn.
 export const causeWarning = (id, kind, body = '') => {
   if (kind !== 'fix') return '';
   const miss = [/^Cause:[ \t]*\S/m.test(body) ? '' : 'Cause:', /^catchable:[ \t]*(yes|no)\b/m.test(body) ? '' : 'catchable: yes|no'].filter(Boolean);
   return miss.length ? `warn: ${id} is kind fix and closes without ${miss.join(' and ')}` : '';
 };
-// Parent id of an item (seam `Parent field`): the `Parent: <id>` line in the header, i.e. before the first `Todo:` or `## ` section; null without it.
 export const parentOf = item => {
   for (const l of headerLines(item.body || '')) {
     if (/^Todo:/.test(l)) return null;
@@ -336,7 +320,6 @@ export const parentOf = item => {
   }
   return null;
 };
-// { id, title, intent } of the open item claimed by branch b, else null. No item for a missing branch: '', '?' and 'HEAD' are placeholders, not branch names.
 export const claimedItem = (proj, b) => {
   if (!b || b === '?' || b === 'HEAD') return null;
   const id = claimedBy(proj, b);
@@ -344,9 +327,8 @@ export const claimedItem = (proj, b) => {
   const body = load(itemPath(proj, id))?.body || '';
   return { id, title: body.split('\n').find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id, intent: intentOf(body) };
 };
-// Intent of item id, open or closed (newest done/ file); '' when the item is gone.
 export const itemIntent = (proj, id) => {
-  let p = isOpen(proj, id) ? load(itemPath(proj, id)) : null; // isOpen first: load() warns on a missing file
+  let p = isOpen(proj, id) ? load(itemPath(proj, id)) : null;
   if (!p) {
     const d = join(bdir(proj), 'done');
     const n = doneNames(d).filter(m => m[1] === id).map(m => m[0]).sort().pop();
@@ -354,12 +336,10 @@ export const itemIntent = (proj, id) => {
   }
   return p ? intentOf(p.body) : '';
 };
-// bank-relative path -> { proj, done } when inside a project backlog (done = under done/), else null
 export const backlogOf = rel => {
   const m = rel.match(/^work\/([^/]+)\/backlog\//);
   return m ? { proj: m[1], done: /^work\/[^/]+\/backlog\/done\//.test(rel) } : null;
 };
-// bank-relative path -> { proj, done } when rel is an open or done backlog item (not README or nested subfolder), else null
 export const backlogItemOf = rel => {
   const m = rel.match(/^work\/([^/]+)\/backlog\/(?:(done)\/)?([^/]+\.md)$/);
   if (!m) return null;
@@ -367,14 +347,12 @@ export const backlogItemOf = rel => {
   if (done) return DONE_NAME.test(file) ? { proj, done: true } : null;
   return file !== 'README.md' ? { proj, done: false } : null;
 };
-export const ID_MAX = 60; // max length of a new item id; the one owner of the cap (okNewId() and the default id cut in feature/backlog.mjs)
+export const ID_MAX = 60;
 export const slug = (t, max = ID_MAX) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, max).replace(/^-|-$/g, '');
-export const KINDS = ['fix', 'feat', 'chore', 'decision']; // the one owner of the kind list; an item's kind lives in frontmatter only
-export const ITEM_ID = '[a-z0-9][a-z0-9-]*'; // item id = title slug (no kind prefix; older ids keep theirs); the one owner of the id format
-export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id); // format only: lookups of existing items
-export const okNewId = id => id.length <= ID_MAX && okId(id); // a new item's id: format and cap
-// One owner of automatic lane derivation: dispatcher-set lanes stay as set;
-// otherwise no Intent -> triage, waits-on open item or condition -> todo, else ready.
+export const KINDS = ['fix', 'feat', 'chore', 'decision'];
+export const ITEM_ID = '[a-z0-9][a-z0-9-]*';
+export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id);
+export const okNewId = id => id.length <= ID_MAX && okId(id);
 export function deriveLane(proj, { status = '', intent = '', waitsOn = '' } = {}, isDone = null) {
   if (DISPATCHER_LANES.has(status)) return status;
   if (!String(intent || '').trim()) return 'triage';
@@ -383,14 +361,10 @@ export function deriveLane(proj, { status = '', intent = '', waitsOn = '' } = {}
   if (okId(w) && !isOpen(proj, w) && (isDone || doneChecker(proj))(w)) return 'ready';
   return 'todo';
 }
-// Comment timestamp of a Comments line (formatComment): `- <YYYY-MM-DD> <HH:MM> <author>: <text>`, local time; NaN without one.
 const commentMs = line => {
   const m = line.match(/^- (\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) /);
   return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5]).getTime() : NaN;
 };
-// Last change of an open item (ms): the newest of the `touched:` frontmatter stamp (written on every
-// status change, comment and Todo tick by mutateItem) and the comment timestamps; falls back to the
-// `created:` date (local midnight). NaN when the item holds none of the three.
 export const lastChangeMs = (fm, body) => {
   const stamps = [];
   const t = Date.parse(typeof fm?.touched === 'string' ? fm.touched : '');
@@ -403,15 +377,10 @@ export const lastChangeMs = (fm, body) => {
   if (d) stamps.push(new Date(+d[1], +d[2] - 1, +d[3]).getTime());
   return stamps.length ? Math.max(...stamps) : NaN;
 };
-// Idle age of an open item in whole days since its last change; null without a readable timestamp.
-// Never negative: a future stamp (clock skew) counts as 0 days.
 export const idleDays = (fm, body, now = Date.now()) => {
   const ms = lastChangeMs(fm, body, now);
   return Number.isNaN(ms) ? null : Math.max(0, Math.floor((now - ms) / DAY_MS));
 };
-// Stale tier of an idle age in days: 'red' at red_days (30), 'orange' at orange_days (14), 'amber' at
-// amber_days (7), else '' (fresh or unknown). Tiers from config, env-overridable; the one tier owner
-// for the list suffix and the ui chip.
 export const idleTier = (days, tiers = [cfg('idle.amber_days'), cfg('idle.orange_days'), cfg('idle.red_days')]) => {
   if (days == null || days < tiers[0]) return '';
   return days >= tiers[2] ? 'red' : days >= tiers[1] ? 'orange' : 'amber';
@@ -419,7 +388,7 @@ export const idleTier = (days, tiers = [cfg('idle.amber_days'), cfg('idle.orange
 export function items(proj, { states = true } = {}) {
   const d = bdir(proj);
   if (!existsSync(d)) return [];
-  const cache = states ? readSyncCache(BANK) : {}, wts = new Map(); // worktrees() once per distinct checkout per call
+  const cache = states ? readSyncCache(BANK) : {}, wts = new Map();
   const fs = readdirSync(d);
   const open = fs.filter(x => x.endsWith('.md') && x !== 'README.md' && !isDir(join(d, x)));
   return open.map(f => {
@@ -434,7 +403,7 @@ export function items(proj, { states = true } = {}) {
     const assignee = typeof p?.fm?.assignee === 'string' ? p.fm.assignee.trim() : '';
     const waitsOn = typeof p?.fm?.['waits-on'] === 'string' ? p.fm['waits-on'].trim() : '';
     const dispatch = typeof p?.fm?.dispatch === 'string' ? p.fm.dispatch.trim() : '';
-    const idle = idleDays(p?.fm, body); // days since the last status change, comment or Todo tick; null without a timestamp
+    const idle = idleDays(p?.fm, body);
     const item = { id, title, todos, owner, intent: intentOf(body), parent: parentOf({ body }), body, kind, status, assignee, waitsOn, dispatch, idle, idleTier: idleTier(idle), checkout: link?.checkout || '', linked: link?.linked || '' };
     if (!states) return item;
     const ce = link ? cache[syncKey(proj, id)] : undefined;
@@ -449,7 +418,7 @@ const statusRank = x => {
   const i = STATUS_ORDER.indexOf(x.status);
   if (i >= 0) return i;
   const j = STATE_ORDER.indexOf(x.state);
-  return STATUS_ORDER.length + (j < 0 ? STATE_ORDER.length : j); // unset status falls back to derived lifecycle rank after explicit lanes
+  return STATUS_ORDER.length + (j < 0 ? STATE_ORDER.length : j);
 };
 export const byTaken = (x, y) => statusRank(x) - statusRank(y) || x.id.localeCompare(y.id);
 export const itemLine = x => {
@@ -463,11 +432,11 @@ export const itemLine = x => {
     x.assignee ? `@${clip(x.assignee, 24)}` : '',
     x.owner ? clip(x.owner, 40) : '',
     typeof x.pr === 'number' ? `PR ${x.pr}` : '',
-    x.idleTier ? `[idle ${x.idle}d]` : '', // stale suffix, last token; gated by idleTier so fresh items print none
+    x.idleTier ? `[idle ${x.idle}d]` : '',
   ].filter(Boolean);
   const tags = tokens.map(t => ` ${t}`).join('');
   const head = `- ${x.id}`;
-  return head + (showTitle ? `: ${clip(x.title, Math.max(10, 110 - head.length - 2 - tags.length))}` : '') + tags; // ponytail: title gets what is left of 110 (min 10), tags never clipped; keeps 30 lines ~3.3k of OUT_MAX
+  return head + (showTitle ? `: ${clip(x.title, Math.max(10, 110 - head.length - 2 - tags.length))}` : '') + tags;
 };
 const UNCLAIMED_STATUSES = new Set(['triage', 'todo', 'ready']);
 function driftReason(status, state, reason, done, { wt = null, prState = null, hasCheckout = false } = {}) {
@@ -487,12 +456,9 @@ function driftReason(status, state, reason, done, { wt = null, prState = null, h
     if (state === 'open') return '';
     return state === 'idle' ? reason : state === 'in worktree' ? 'in worktree' : 'open PR';
   }
-  // Unset or unknown status: flag only when link/PR/worktree facts show non-open lifecycle state.
   if (state === 'open') return '';
   return state === 'idle' ? reason : state;
 }
-// Derived lifecycle facts + drift check against explicit `item.status`, pure. Precedence: done > in review > in worktree > idle > open.
-// link { branch, checkout, linked } | null; cacheEntry = sync cache value | undefined; worktrees = worktrees(link.checkout) | null.
 export const itemState = (item, link, cacheEntry, worktrees) => {
   const ce = link ? cacheEntry : null;
   const flags = [];
