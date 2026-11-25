@@ -77,7 +77,6 @@ The code index serves `docs/goals.md` § Framework by helping agents find the ri
 ### Code versus intent
 
 - `hooks/git/post-checkout:125`: a stale copied graph uses `graphify update` when available, whereas ADR 0044 specifies a code-only checkout hook; whether that update can run semantic extraction is not established here.
-- `.graphifyignore:8`: `!docs/` with subdirectory exclusions matches `docs/policies/*.md` and `docs/map/*.md` into `manifest.json`. ADR 0044 settles a whitelist that lists the removed `rules/` directory and omits `docs/policies/`, so `docs/policies/*.md` stay absent from `graph.json` under code-only rebuilds.
 
 ### Undecided
 
