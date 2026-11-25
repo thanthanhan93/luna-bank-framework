@@ -23,29 +23,29 @@ const cmdText = tx => {
   const ca = tx.match(/<command-args>([\s\S]*?)<\/command-args>/);
   return `${cm[1]} ${ca ? ca[1].trim() : ''}`.trim();
 };
-const cmdParse = tx => {
+const taskCommandText = tx => {
   const cmdTxt = cmdText(tx);
   return cmdTxt === null || controlRe.test(cmdTxt) ? null : cmdTxt;
 };
-const noiseTx = tx => {
+const isNoiseText = tx => {
   if (/^\s*<local-command-(?:caveat|stdout)>/.test(tx)) return true;
   const cmdTxt = cmdText(tx);
   return cmdTxt !== null && controlRe.exec(cmdTxt)?.[1] === 'clear';
 };
-const isNoise = c => typeof c === 'string' ? noiseTx(c) : Array.isArray(c) && c.length > 0 && c.every(x => x?.type === 'text' && typeof x.text === 'string' && noiseTx(x.text));
-function parseCommand(o) {
+const isNoiseContent = c => typeof c === 'string' ? isNoiseText(c) : Array.isArray(c) && c.length > 0 && c.every(x => x?.type === 'text' && typeof x.text === 'string' && isNoiseText(x.text));
+function recordToUserTurns(o) {
   if (o.type !== 'user') return [o];
   const c = o.message?.content;
-  if (isNoise(c)) return [{ ...o, _noise: true }];
+  if (isNoiseContent(c)) return [{ ...o, _noise: true }];
   if (typeof c === 'string') {
-    const t = cmdParse(c);
+    const t = taskCommandText(c);
     if (t === null) return [o];
     return t === '' ? [] : [{ ...o, message: { ...o.message, content: t } }];
   }
   if (!Array.isArray(c)) return [o];
   const items = c.flatMap(x => {
     if (x?.type !== 'text' || typeof x.text !== 'string') return [x];
-    const t = cmdParse(x.text);
+    const t = taskCommandText(x.text);
     if (t === null) return [x];
     return t === '' ? [] : [{ ...x, text: t }];
   });
@@ -53,7 +53,7 @@ function parseCommand(o) {
 }
 
 function claudeRecords(h) {
-  return jsonl(h.transcript_path).flatMap(parseCommand).concat(subRecords(h));
+  return jsonl(h.transcript_path).flatMap(recordToUserTurns).concat(subRecords(h));
 }
 
 export function applies(h, sid) { return !!h.transcript_path; }
@@ -94,7 +94,7 @@ function chunkLines(f, from, size) {
   } catch { return []; } finally { if (fd !== undefined) try { closeSync(fd); } catch {} }
 }
 
-export function list(sinceMs, root = join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects')) {
+export function recentTranscripts(sinceMs, root = join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'projects')) {
   const out = [];
   try {
     for (const dir of readdirSync(root)) {

@@ -271,16 +271,16 @@ async function ocStore(tables) {
   return db;
 }
 
-test('opencode list(): top-level sessions updated since the window, from session_v2 (2.2.6) and the legacy session table, deduped by id; missing store -> []', async () => {
-  const { list } = await import('./opencode.mjs');
+test('opencode recentSessions(): top-level sessions updated since the window, from session_v2 (2.2.6) and the legacy session table, deduped by id; missing store -> []', async () => {
+  const { recentSessions } = await import('./opencode.mjs');
   const row = (id, cwd, t) => ({ session_id: id, cwd, mtimeMs: t, lastRecordTs: t });
   const v2only = await ocStore({ session_v2: [['ses_old0000000001', null, '/w/a', 100], ['ses_new0000000002', null, '/w/b', 300], ['ses_kid0000000003', 'ses_new0000000002', '/w/b', 400]] });
-  assert.deepEqual(list(200, v2only), [row('ses_new0000000002', '/w/b', 300)]);
+  assert.deepEqual(recentSessions(200, v2only), [row('ses_new0000000002', '/w/b', 300)]);
   const legacyOnly = await ocStore({ session: [['ses_leg0000000001', null, '/w/l', 500]] });
-  assert.deepEqual(list(200, legacyOnly), [row('ses_leg0000000001', '/w/l', 500)]);
+  assert.deepEqual(recentSessions(200, legacyOnly), [row('ses_leg0000000001', '/w/l', 500)]);
   const both = await ocStore({ session: [['ses_dup0000000001', null, '/w/d', 250], ['ses_leg0000000002', null, '/w/l', 260]], session_v2: [['ses_dup0000000001', null, '/w/d', 600], ['ses_new0000000003', null, '/w/n', 700]] });
-  assert.deepEqual(list(200, both), [row('ses_new0000000003', '/w/n', 700), row('ses_dup0000000001', '/w/d', 600), row('ses_leg0000000002', '/w/l', 260)]);
-  assert.deepEqual(list(0, join(tmp(), 'missing.db')), []);
+  assert.deepEqual(recentSessions(200, both), [row('ses_new0000000003', '/w/n', 700), row('ses_dup0000000001', '/w/d', 600), row('ses_leg0000000002', '/w/l', 260)]);
+  assert.deepEqual(recentSessions(0, join(tmp(), 'missing.db')), []);
 });
 
 test('log-sweep CLI: an idle opencode session with no stub gets one, closed by the sweep', () => {
@@ -296,8 +296,8 @@ test('log-sweep CLI: an idle opencode session with no stub gets one, closed by t
   });
 });
 
-test('opencode list(): lastRecordTs = newest user/assistant message time_created, not session time_updated; no messages -> time_updated', async () => {
-  const { list } = await import('./opencode.mjs');
+test('opencode recentSessions(): lastRecordTs = newest user/assistant message time_created, not session time_updated; no messages -> time_updated', async () => {
+  const { recentSessions } = await import('./opencode.mjs');
   const { DatabaseSync } = await import('node:sqlite');
   const db = await ocStore({ session_v2: [['ses_lag0000000001', null, '/w/a', 60000], ['ses_nom0000000002', null, '/w/b', 70000]], session_message: [] });
   const d = new DatabaseSync(db), ins = d.prepare('INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated) VALUES (?, ?, ?, ?, ?, ?)');
@@ -305,7 +305,7 @@ test('opencode list(): lastRecordTs = newest user/assistant message time_created
   ins.run('m2', 'ses_lag0000000001', 'assistant', 2, 2000, 9000);
   ins.run('m3', 'ses_lag0000000001', 'idle', 3, 50000, 60000);
   d.close();
-  assert.deepEqual(list(0, db).map(r => [r.session_id, r.mtimeMs, r.lastRecordTs]), [['ses_nom0000000002', 70000, 70000], ['ses_lag0000000001', 60000, 2000]]);
+  assert.deepEqual(recentSessions(0, db).map(r => [r.session_id, r.mtimeMs, r.lastRecordTs]), [['ses_nom0000000002', 70000, 70000], ['ses_lag0000000001', 60000, 2000]]);
 });
 
 test('log-sweep CLI: an opencode stub closed at its last record is not rewritten when time_updated trails it by more than 5 s', () => {
@@ -324,12 +324,12 @@ test('log-sweep CLI: an opencode stub closed at its last record is not rewritten
   });
 });
 
-test('opencode toolSessions(): missing store or v2 tables -> []; a store that cannot be read throws', async () => {
-  const { toolSessions } = await import('./opencode.mjs');
-  assert.deepEqual(toolSessions(0, join(tmp(), 'missing.db')), []);
-  assert.deepEqual(toolSessions(0, await ocStore({ session: [] })), []);
+test('opencode v2ToolSessions(): missing store or v2 tables -> []; a store that cannot be read throws', async () => {
+  const { v2ToolSessions } = await import('./opencode.mjs');
+  assert.deepEqual(v2ToolSessions(0, join(tmp(), 'missing.db')), []);
+  assert.deepEqual(v2ToolSessions(0, await ocStore({ session: [] })), []);
   const bad = join(tmp(), 'bad.db'); writeFileSync(bad, 'not a sqlite file');
-  assert.throws(() => toolSessions(0, bad));
+  assert.throws(() => v2ToolSessions(0, bad));
 });
 
 test('opencode export failure: writes pointer-only stub that curate prep treats as noise', () => {
