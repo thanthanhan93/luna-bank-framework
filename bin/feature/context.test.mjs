@@ -706,7 +706,7 @@ const fakeGhLog = () => {
   mkdirSync(bin); writeFileSync(join(bin, 'gh'), '#!/bin/sh\necho called >> "$GH_LOG"\nexit 1\n'); chmodSync(join(bin, 'gh'), 0o755);
   return { bin, log };
 };
-const worksIn = (bank, repo, extra = {}) => spawnSync('node', [SCRIPT, 'context', 'works'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, ...extra }), cwd: repo, encoding: 'utf8' });
+const worksIn = (bank, repo, extra = {}) => spawnBank(['context', 'works'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, ...extra }), cwd: repo });
 const cacheEntry = (pr, prState) => ({ pr, prState, base: 'main', at: '2026-11-08T10:00:00.000Z', ghOk: true });
 
 test('works: worktree cleanup lines (done item, without item); no backlog list, no idle link, no gh call', () => {

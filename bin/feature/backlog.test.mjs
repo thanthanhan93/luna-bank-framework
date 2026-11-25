@@ -466,21 +466,29 @@ test('backlog layout: paths, open, done, claimedBy, backlogOf', () => {
   put(bank, 'work/p/backlog/b.claim', 'feat-b\n'); // leftover claim, no open b.md
   put(bank, 'work/p/backlog/done/c-2026-10-01.md', 'closed\n'); put(bank, 'work/p/backlog/done/d.md', 'undated\n');
   const href = new URL('../entity/backlog.mjs', import.meta.url).href;
-  const q = expr => {
-    const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import * as b from ${JSON.stringify(href)}; console.log(JSON.stringify(${expr}))`], {
-      cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8',
-    });
-    assert.equal(r.status, 0, r.stderr || r.stdout);
-    return JSON.parse(r.stdout.trim());
-  };
-  assert.equal(q(`b.itemPath('p','a')`), join(bank, 'work/p/backlog/a.md'));
-  assert.equal(q(`b.claimPath('p','a')`), join(bank, 'work/p/backlog/a.claim'));
-  assert.deepEqual(q(`[b.isOpen('p','a'), b.isOpen('p','c'), b.isOpen('q','a')]`), [true, false, false]);
-  assert.deepEqual(q(`(d => [d('c'), d('a'), d('d'), d('c-2026')])(b.doneChecker('p'))`), [true, false, false, false]);
-  assert.equal(q(`b.doneChecker('none')('c')`), false);
-  assert.deepEqual(q(`[...b.closedTargets('p', [{ target: 'c' }, { target: 'a' }, { target: 'ghost' }, { target: 'd' }])]`), ['c']);
-  assert.deepEqual(q(`[...b.closedTargets('none', [{ target: 'c' }])]`), []);
-  assert.deepEqual(q(`[b.claimedBy('p','feat-a'), b.claimedBy('p','feat-b'), b.claimedBy('p','x'), b.claimedBy('none','feat-a')]`), ['a', '', '', '']);
+  const exprs = [
+    `b.itemPath('p','a')`,
+    `b.claimPath('p','a')`,
+    `[b.isOpen('p','a'), b.isOpen('p','c'), b.isOpen('q','a')]`,
+    `(d => [d('c'), d('a'), d('d'), d('c-2026')])(b.doneChecker('p'))`,
+    `b.doneChecker('none')('c')`,
+    `[...b.closedTargets('p', [{ target: 'c' }, { target: 'a' }, { target: 'ghost' }, { target: 'd' }])]`,
+    `[...b.closedTargets('none', [{ target: 'c' }])]`,
+    `[b.claimedBy('p','feat-a'), b.claimedBy('p','feat-b'), b.claimedBy('p','x'), b.claimedBy('none','feat-a')]`,
+  ];
+  const qr = spawnSync(process.execPath, ['--input-type=module', '-e', `import * as b from ${JSON.stringify(href)}; console.log(JSON.stringify([${exprs.join(',')}]))`], {
+    cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8',
+  });
+  assert.equal(qr.status, 0, qr.stderr || qr.stdout);
+  const [rItem, rClaim, rOpen, rDone, rDoneNone, rClosed, rClosedNone, rClaimed] = JSON.parse(qr.stdout.trim());
+  assert.equal(rItem, join(bank, 'work/p/backlog/a.md'));
+  assert.equal(rClaim, join(bank, 'work/p/backlog/a.claim'));
+  assert.deepEqual(rOpen, [true, false, false]);
+  assert.deepEqual(rDone, [true, false, false, false]);
+  assert.equal(rDoneNone, false);
+  assert.deepEqual(rClosed, ['c']);
+  assert.deepEqual(rClosedNone, []);
+  assert.deepEqual(rClaimed, ['a', '', '', '']);
   // pure, BANK-independent
   assert.equal(itemRel('p', 'a'), 'work/p/backlog/a.md');
   assert.equal(bdirRel('p'), 'work/p/backlog/');
@@ -606,7 +614,7 @@ test('backlog sync --bg returns before a slow gh finishes', () => {
 });
 
 test('backlog sync: no resolvable project exits 0 with one stderr line', () => {
-  const s = syncSetup(), r = spawnSync('node', [SCRIPT, 'backlog', 'sync'], { env: s.env(), cwd: tmp(), encoding: 'utf8' });
+  const s = syncSetup(), r = spawnBank(['backlog', 'sync'], { env: s.env(), cwd: tmp() });
   assert.equal(r.status, 0); assert.equal(r.stdout, '');
   assert.match(r.stderr, /backlog sync: no project/);
 });
