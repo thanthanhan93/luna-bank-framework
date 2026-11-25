@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROLES, BARE_NOTE, agentsJson, runnerArgv, runnerEnv, parseResult, resultText, runRole } from './runner.mjs';
+import { ROLES, BARE_NOTE, agentsJson, claudeArgv, runnerEnv, parseResult, resultText, spawnRole } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, skillsHome } from '../../entity/skill.mjs';
@@ -29,9 +29,9 @@ test('runner: ROLES models equal the agent files frontmatter model', () => {
   }
 });
 
-test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
+test('claudeArgv: prompt position, inline agents, scoped permissions', () => {
   const runDir = tmp(), bank = tmp();
-  const a = runnerArgv({ role: 'extractor', runDir, bank, prompt: 'do it' });
+  const a = claudeArgv({ role: 'extractor', runDir, bank, prompt: 'do it' });
   assert.equal(a[0], '-p'); assert.equal(a[1], 'do it'); assert.equal(a[2], '--bare');
   const after = f => a[a.indexOf(f) + 1];
   assert.equal(after('--setting-sources'), '');
@@ -52,18 +52,18 @@ test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
   assert.ok(!allowed.some(x => x.startsWith('Write(') && x.includes(realpathSync(bank))));
 });
 
-test('runnerArgv: writer and extractor run at effort low, drafter carries no --effort, prompt and --bare keep their slots', () => {
-  const w = runnerArgv({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'do it' });
+test('claudeArgv: writer and extractor run at effort low, drafter carries no --effort, prompt and --bare keep their slots', () => {
+  const w = claudeArgv({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'do it' });
   assert.equal(w[w.indexOf('--effort') + 1], 'low');
   assert.ok(w.includes('--effort'));
   assert.equal(w[1], 'do it'); assert.equal(w[2], '--bare');
-  const e = runnerArgv({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' });
+  const e = claudeArgv({ role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' });
   assert.equal(e[e.indexOf('--effort') + 1], 'low');
-  assert.ok(!runnerArgv({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p' }).includes('--effort'));
+  assert.ok(!claudeArgv({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p' }).includes('--effort'));
 });
 
-test('runnerArgv: only the drafter may Read framework skills; writes stay in the run dir', () => {
-  const allowed = role => { const a = runnerArgv({ role, runDir: tmp(), bank: tmp(), prompt: 'p' }); return a.slice(a.indexOf('--allowedTools') + 1); };
+test('claudeArgv: only the drafter may Read framework skills; writes stay in the run dir', () => {
+  const allowed = role => { const a = claudeArgv({ role, runDir: tmp(), bank: tmp(), prompt: 'p' }); return a.slice(a.indexOf('--allowedTools') + 1); };
   const fwScope = `Read(//${realOrSelf(FRAMEWORK_SKILLS_DIR)}/**)`;
   const cmdScope = `Read(//${realOrSelf(FRAMEWORK_COMMANDS_DIR)}/**)`;
   const droppedScopes = [SYSTEM_SKILLS_DIR, skillsHome()].map(p => `Read(//${realOrSelf(p)}/**)`);
@@ -147,51 +147,51 @@ test('parseResult: is_error with a non-error subtype reports the result text, no
   assert.equal(parseResult(JSON.stringify([{ type: 'result', is_error: true, result: 'x'.repeat(500) }])).error.length, 'is_error: '.length + 200);
 });
 
-test('runRole: is_error stdout with subtype success reports the result text over the stderr warning', async () => {
+test('spawnRole: is_error stdout with subtype success reports the result text over the stderr warning', async () => {
   const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: true, result: 'API Error 404 model not found' }]);
-  const r = await runRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {}'); c.emit('close', 1); }) });
+  const r = await spawnRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {}'); c.emit('close', 1); }) });
   assert.equal(r.ok, false); assert.match(r.error, /API Error 404/);
 });
 
-test('runRole: success, nonzero exit, timeout', async () => {
+test('spawnRole: success, nonzero exit, timeout', async () => {
   const base = { role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' };
-  const ok = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); }) });
+  const ok = await spawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); }) });
   assert.deepEqual(ok, { ok: true, code: 0, costUsd: 0.02 });
-  const bad = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
+  const bad = await spawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
   assert.equal(bad.ok, false); assert.equal(bad.error, 'boom');
-  const to = await runRole({ ...base, timeoutMs: 20, spawnImpl: fakeSpawn() });
+  const to = await spawnRole({ ...base, timeoutMs: 20, spawnImpl: fakeSpawn() });
   assert.equal(to.ok, false); assert.equal(to.error, 'timeout'); assert.equal(to.costUnknown, true); assert.equal(to.costUsd, undefined);
 });
 
-test('runRole: saveTo receives the raw stdout, result shape unchanged; an unwritable saveTo changes nothing', async () => {
+test('spawnRole: saveTo receives the raw stdout, result shape unchanged; an unwritable saveTo changes nothing', async () => {
   const stdout = '{"type":"result","total_cost_usd":0.02}';
   const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.emit('close', 0); }) };
   const saveTo = join(tmp(), 'role-writer-1.json');
-  assert.deepEqual(await runRole({ ...base, saveTo }), { ok: true, code: 0, costUsd: 0.02 });
+  assert.deepEqual(await spawnRole({ ...base, saveTo }), { ok: true, code: 0, costUsd: 0.02 });
   assert.equal(readFileSync(saveTo, 'utf8'), stdout);
-  assert.deepEqual(await runRole({ ...base, saveTo: join(tmp(), 'missing-dir', 'x.json') }), { ok: true, code: 0, costUsd: 0.02 });
+  assert.deepEqual(await spawnRole({ ...base, saveTo: join(tmp(), 'missing-dir', 'x.json') }), { ok: true, code: 0, costUsd: 0.02 });
 });
 
-test('runRole: saveTo holds the stdout collected so far on timeout, and is not written on spawn error', async () => {
+test('spawnRole: saveTo holds the stdout collected so far on timeout, and is not written on spawn error', async () => {
   const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p' };
   const to = join(tmp(), 'to.json');
-  const r = await runRole({ ...base, saveTo: to, timeoutMs: 20, spawnImpl: fakeSpawn(c => c.stdout.emit('data', 'partial')) });
+  const r = await spawnRole({ ...base, saveTo: to, timeoutMs: 20, spawnImpl: fakeSpawn(c => c.stdout.emit('data', 'partial')) });
   assert.equal(r.error, 'timeout');
   assert.equal(readFileSync(to, 'utf8'), 'partial');
   const se = join(tmp(), 'se.json');
-  const e = await runRole({ ...base, saveTo: se, spawnImpl: () => { throw new Error('ENOENT'); } });
+  const e = await spawnRole({ ...base, saveTo: se, spawnImpl: () => { throw new Error('ENOENT'); } });
   assert.equal(e.ok, false);
   assert.ok(!existsSync(se));
 });
 
-test('runRole: non-zero exit reports the stdout result subtype, not the stderr warning; cost kept', async () => {
+test('spawnRole: non-zero exit reports the stdout result subtype, not the stderr warning; cost kept', async () => {
   const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p' };
   const stdout = JSON.stringify([{ type: 'result', subtype: 'error_max_budget_usd', total_cost_usd: 0.4 }]);
-  const r = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {"model":"role-strong[1m]"}'); c.emit('close', 1); }) });
+  const r = await spawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {"model":"role-strong[1m]"}'); c.emit('close', 1); }) });
   assert.equal(r.ok, false); assert.match(r.error, /error_max_budget_usd/); assert.equal(r.costUsd, 0.4); assert.equal(r.code, 1);
-  const e = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
+  const e = await spawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
   assert.equal(e.error, 'boom');
-  const n = await runRole({ ...base, spawnImpl: fakeSpawn(c => { c.emit('close', 3); }) });
+  const n = await spawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.emit('close', 3); }) });
   assert.equal(n.error, 'exit 3');
 });
 
@@ -200,7 +200,7 @@ const failingRead = (i, path) => [
   { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, is_error: true, content: 'File does not exist.' }] } },
 ].map(e => JSON.stringify(e) + '\n').join('');
 
-test('runRole: a model repeating one failing tool call is killed as stuck, long before the timeout', async () => {
+test('spawnRole: a model repeating one failing tool call is killed as stuck, long before the timeout', async () => {
   const garbled = '/bank/.cache/curate/r/claims-lesson.json  garbled  -  nope';
   let killed = false;
   const spawnImpl = () => {
@@ -212,20 +212,20 @@ test('runRole: a model repeating one failing tool call is killed as stuck, long 
     return c;
   };
   const t0 = Date.now();
-  const r = await runRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', timeoutMs: 5000, spawnImpl });
+  const r = await spawnRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', timeoutMs: 5000, spawnImpl });
   assert.ok(killed, 'child killed');
   assert.ok(Date.now() - t0 < 2000, 'stopped before the timeout');
   assert.equal(r.ok, false); assert.equal(r.stuck, true); assert.equal(r.costUnknown, true);
   assert.match(r.error, /^stuck: 5 failed calls in a row: Read .*garbled/);
 });
 
-test('runRole: failing calls with different inputs, or a success between repeats, are not stuck', async () => {
+test('spawnRole: failing calls with different inputs, or a success between repeats, are not stuck', async () => {
   const lines = [0, 1, 2, 3, 4, 5].map(i => failingRead(i, `/b/f${i}.json`)).join('')
     + [6, 7, 8, 9].map(i => failingRead(i, '/b/same.json')).join('')
     + JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't9', is_error: false }] } }) + '\n'
     + [10, 11, 12].map(i => failingRead(i, '/b/same.json')).join('')
     + JSON.stringify(RESULT[1]) + '\n';
-  const r = await runRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', lines); c.emit('close', 0); }) });
+  const r = await spawnRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', lines); c.emit('close', 0); }) });
   assert.deepEqual(r, { ok: true, code: 0, costUsd: 0.02 });
 });
 
@@ -240,9 +240,9 @@ test('resultText: extracts result text from stdout; garbage gives empty string',
   assert.equal(resultText(JSON.stringify([{ type: 'result', result: 'hello world' }])), 'hello world');
 });
 
-test('runRole: out missing, stale or not JSON fails with path, reason and result text; a fenced value is repaired in place; cost kept; valid passes', async () => {
+test('spawnRole: out missing, stale or not JSON fails with path, reason and result text; a fenced value is repaired in place; cost kept; valid passes', async () => {
   const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result: 'wrote it', total_cost_usd: 0.02 }]);
-  const go = (out, write, extra = {}) => runRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', out, ...extra, spawnImpl: fakeSpawn(c => { write?.(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
+  const go = (out, write, extra = {}) => spawnRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', out, ...extra, spawnImpl: fakeSpawn(c => { write?.(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
   const d = tmp(), f = join(d, 'manifest.json');
   const miss = await go(f);
   assert.equal(miss.ok, false); assert.equal(miss.output, true); assert.equal(miss.costUsd, 0.02);
@@ -260,12 +260,12 @@ test('runRole: out missing, stale or not JSON fails with path, reason and result
   assert.deepEqual(await go(f, () => writeFileSync(f, '[]')), { ok: true, code: 0, costUsd: 0.02 });
 });
 
-test('runRole: a fresh call over an earlier output can create the file again (Edit with empty old_string refuses an existing file)', async () => {
+test('spawnRole: a fresh call over an earlier output can create the file again (Edit with empty old_string refuses an existing file)', async () => {
   const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result: 'wrote it', total_cost_usd: 0.02 }]);
   const d = tmp(), f = runFiles(d).extractOut(1);
   putIn(f, '{"old":1}'); utimesSync(f, new Date(0), new Date(0));
   const editCreate = () => { try { writeFileSync(f, '{"new":1}', { flag: 'wx' }); } catch {} };
-  const r = await runRole({ role: 'extractor', runDir: d, bank: tmp(), prompt: 'p', out: f, spawnImpl: fakeSpawn(c => { editCreate(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
+  const r = await spawnRole({ role: 'extractor', runDir: d, bank: tmp(), prompt: 'p', out: f, spawnImpl: fakeSpawn(c => { editCreate(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
   assert.deepEqual(r, { ok: true, code: 0, costUsd: 0.02 });
   assert.equal(readFileSync(f, 'utf8'), '{"new":1}');
 });
