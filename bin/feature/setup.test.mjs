@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, symlinkSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readlinkSync, existsSync, realpathSync, lstatSync, symlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmp, mk, run, cleanPath, claudeEnv, seedPinnedPstack } from './setup-helpers.mjs';
 
@@ -220,6 +220,8 @@ test('global instructions: seeds bank file from real CLAUDE.md, links both CLIs,
   assert.equal(readFileSync(bankMd, 'utf8'), '# my global rules\n');
   assert.ok(lstatSync(claudeMd).isSymbolicLink());
   assert.ok(lstatSync(geminiMd).isSymbolicLink());
+  assert.equal(readlinkSync(claudeMd), bankMd);
+  assert.equal(readlinkSync(geminiMd), bankMd);
   assert.equal(realpathSync(claudeMd), realpathSync(bankMd));
   assert.equal(realpathSync(geminiMd), realpathSync(bankMd));
   assert.equal(existsSync(join(home, '.config/opencode/CLAUDE.md')), false);
@@ -268,4 +270,45 @@ test('global instructions: skips when neither bank file nor local file exists', 
   assert.equal(existsSync(join(home, 'bank/config/CLAUDE.md')), false);
   assert.equal(existsSync(join(home, '.claude/CLAUDE.md')), false);
   assert.equal(existsSync(join(home, '.gemini/GEMINI.md')), false);
+});
+
+test('global instructions: seeds from Gemini-only file and still links Claude', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeMd = join(home, '.claude/CLAUDE.md');
+  const geminiMd = join(home, '.gemini/GEMINI.md');
+  const bankMd = join(home, 'bank/config/CLAUDE.md');
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  writeFileSync(geminiMd, '# gemini seed\n');
+  const env = claudeEnv(home);
+
+  const dry = run(env, 'setup', '--dry');
+  assert.equal(dry.status, 0, dry.stdout + dry.stderr);
+  assert.match(dry.stdout, /would create <bank>\/config\/CLAUDE\.md/);
+  assert.match(dry.stdout, /would relink ~\/\.gemini\/GEMINI\.md -> <bank>\/config\/CLAUDE\.md/);
+  assert.match(dry.stdout, /would create ~\/\.claude\/CLAUDE\.md -> <bank>\/config\/CLAUDE\.md/);
+  assert.equal(existsSync(bankMd), false);
+
+  const first = run(env, 'setup');
+  assert.equal(first.status, 0, first.stdout + first.stderr);
+  assert.equal(readFileSync(bankMd, 'utf8'), '# gemini seed\n');
+  assert.equal(readlinkSync(claudeMd), bankMd);
+  assert.equal(readlinkSync(geminiMd), bankMd);
+  assert.doesNotMatch(first.stdout, /warn: ~\/\.claude\/CLAUDE\.md|warn: ~\/\.gemini\/GEMINI\.md/);
+});
+
+test('global instructions: 2-hop symlink chain reports conflict and leaves link unchanged', () => {
+  const home = tmp(); seedPinnedPstack(home);
+  const claudeMd = join(home, '.claude/CLAUDE.md');
+  const geminiMd = join(home, '.gemini/GEMINI.md');
+  const bankMd = join(home, 'bank/config/CLAUDE.md');
+  mkdirSync(join(home, 'bank/config'), { recursive: true });
+  mkdirSync(join(home, '.gemini'), { recursive: true });
+  writeFileSync(bankMd, '# bank\n');
+  symlinkSync(bankMd, claudeMd);
+  symlinkSync(claudeMd, geminiMd);
+  const r = run(claudeEnv(home), 'setup');
+  assert.equal(r.status, 1, r.stdout + r.stderr);
+  assert.match(r.stdout, /^ok ~\/\.claude\/CLAUDE\.md -> <bank>\/config\/CLAUDE\.md$/m);
+  assert.match(r.stdout, /^conflict ~\/\.gemini\/GEMINI\.md -> <bank>\/config\/CLAUDE\.md$/m);
+  assert.equal(readlinkSync(geminiMd), claudeMd);
 });

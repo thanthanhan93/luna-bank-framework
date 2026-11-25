@@ -160,15 +160,12 @@ function globalInstructionsStep() {
   section('Global Instructions');
   const bankFile = join(BANK, 'config', 'CLAUDE.md');
   let bankExists = existsSync(bankFile);
+  const missing = [];
   for (const dest of [join(HOME, '.claude', 'CLAUDE.md'), join(HOME, '.gemini', 'GEMINI.md')]) {
     let st = null;
     try { st = lstatSync(dest); } catch {}
     if (!st) {
-      if (!bankExists) { say('skipped', dest, 'nothing to migrate'); continue; }
-      if (DRY) { say('would create', dest, bankFile); continue; }
-      mkdirSync(dirname(dest), { recursive: true });
-      symlinkSync(bankFile, dest);
-      say('created', dest, bankFile);
+      missing.push(dest);
       continue;
     }
     if (st.isSymbolicLink()) {
@@ -196,6 +193,13 @@ function globalInstructionsStep() {
     unlinkSync(dest);
     symlinkSync(bankFile, dest);
     say('relinked', dest, bankFile);
+  }
+  for (const dest of missing) {
+    if (!bankExists) { say('skipped', dest, 'nothing to migrate'); continue; }
+    if (DRY) { say('would create', dest, bankFile); continue; }
+    mkdirSync(dirname(dest), { recursive: true });
+    symlinkSync(bankFile, dest);
+    say('created', dest, bankFile);
   }
 }
 
