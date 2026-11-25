@@ -297,10 +297,10 @@ test('curate-bg --off refuses every gate with off and takes no lock; --on restor
   releaseLock(c, lockToken(c));
 });
 
-test('gate: boundary at 9 vs 10 settled logs', async () => {
-  logs('g12', 9);
+test('gate: boundary at 7 vs 8 settled logs', async () => {
+  logs('g12', 7);
   assert.deepEqual(await run('g12', tmp()), { ok: false, reason: 'below-threshold' });
-  logs('g12', 10);
+  logs('g12', 8);
   const c = tmp();
   assert.deepEqual(await run('g12', c), { ok: true, project: 'g12' });
   releaseLock(c, lockToken(c));
