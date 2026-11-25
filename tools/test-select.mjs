@@ -80,17 +80,16 @@ export function selectTests(changed, graph, testFiles, files = new Map()) {
       }
       continue;
     }
-    let matched = false;
-    for (const tf of testFiles) {
-      if (files.get(tf)?.includes(f)) {
-        add(tf, `mentions ${f}`);
-        matched = true;
-        hasNonDocs = true;
+    if (isDocsFile(f)) {
+      for (const tf of testFiles) {
+        if (files.get(tf)?.includes(f)) {
+          add(tf, `mentions ${f}`);
+          hasNonDocs = true;
+        }
       }
+      continue;
     }
-    if (!matched && !isDocsFile(f)) {
-      return { files: [], reasons, full: true, fullReason: `changed non-code file ${f}`, docsOnly: false };
-    }
+    return { files: [], reasons, full: true, fullReason: `changed non-code file ${f}`, docsOnly: false };
   }
 
   const selected = [...reasons.keys()].sort();

@@ -99,19 +99,24 @@ async function main() {
   const lockDir = cfg('paths.test_lock_dir') || join(tmpdir(), cfg('paths.test_lock_name'));
   const token = useLock ? await acquireLock(lockDir) : null;
   let child = null;
+  let termCode = null;
   const cleanup = () => { if (token) releaseLock(lockDir, token); };
   process.on('exit', cleanup);
   for (const sig of ['SIGINT', 'SIGTERM']) {
     process.on(sig, () => {
-      if (child) child.kill(sig);
+      termCode ??= sig === 'SIGINT' ? 130 : 143;
+      if (child && child.exitCode === null && child.signalCode === null) {
+        child.kill(sig);
+        return;
+      }
       cleanup();
-      process.exit(sig === 'SIGINT' ? 130 : 143);
+      process.exit(termCode);
     });
   }
 
   const code = await runNodeTest(targets, (c) => { child = c; });
   cleanup();
-  process.exit(code);
+  process.exit(termCode ?? code);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url) && !process.env.NODE_TEST_CONTEXT) main();

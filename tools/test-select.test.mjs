@@ -51,7 +51,7 @@ test('selectTests: docs-only changes select nothing and do not trigger full suit
   assert.deepEqual(res.files, []);
 });
 
-test('selectTests: changed .md or non-code file mentioned by a test selects that test', () => {
+test('selectTests: changed .md mentioned by a test selects that test; non-doc non-code falls back to full', () => {
   const files = new Map([
     ['bin/map.test.mjs', "const p = 'docs/map.md';\n"],
     ['bin/a.test.mjs', "const cfg = 'config/defaults.json';\n"],
@@ -66,7 +66,7 @@ test('selectTests: changed .md or non-code file mentioned by a test selects that
   assert.deepEqual(docRes.files, ['bin/map.test.mjs']);
 
   const jsonRes = selectTests(['config/defaults.json'], graph, testFiles, files);
-  assert.equal(jsonRes.full, false);
+  assert.equal(jsonRes.full, true);
   assert.equal(jsonRes.docsOnly, false);
-  assert.deepEqual(jsonRes.files, ['bin/a.test.mjs']);
+  assert.match(jsonRes.fullReason, /config\/defaults\.json/);
 });

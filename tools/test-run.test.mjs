@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../bin/testkit.mjs';
 import { takeLock, lockToken, releaseLock } from '../bin/infra/lock.mjs';
@@ -119,5 +119,60 @@ test('test-run: --changed runs only covering tests without taking lock, and skip
     assert.match(codeRun.stdout, /bin\/a\.test\.mjs/);
   } finally {
     releaseLock(lockDir, tok);
+  }
+});
+
+test('test-run: on SIGTERM, holds lock until child process exits', async () => {
+  const lockDir = tmp('tr-sigterm-');
+  const repo = mkTestRepo();
+  const shimDir = join(repo, 'shim');
+  mkdirSync(shimDir, { recursive: true });
+  const readyFile = join(repo, 'ready');
+  const childDoneFile = join(repo, 'child-done');
+  const childScript = join(repo, 'slow-child.mjs');
+  writeFileSync(childScript, `
+    import { writeFileSync } from 'node:fs';
+    process.on('SIGTERM', () => {
+      setTimeout(() => {
+        writeFileSync(${JSON.stringify(childDoneFile)}, 'done');
+        process.exit(0);
+      }, 150);
+    });
+    writeFileSync(${JSON.stringify(readyFile)}, 'ready');
+    setTimeout(() => {}, 10000);
+  `);
+  const shimNode = join(shimDir, 'node');
+  writeFileSync(shimNode, `#!/bin/sh\nexec ${JSON.stringify(process.execPath)} ${JSON.stringify(childScript)}\n`);
+  chmodSync(shimNode, 0o755);
+
+  const runner = spawn(process.execPath, [RUNNER], {
+    cwd: repo,
+    stdio: 'ignore',
+    env: cleanEnv({
+      BANK_TEST_LOCK_DIR: lockDir,
+      PATH: `${shimDir}:${process.env.PATH}`,
+    }),
+  });
+
+  const exited = new Promise((resolve) => runner.on('exit', (code, signal) => resolve({ code, signal })));
+  try {
+    const deadline = Date.now() + 5000;
+    while (!existsSync(readyFile)) {
+      if (Date.now() > deadline) throw new Error('child did not start in time');
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.equal(existsSync(join(lockDir, 'bg.lock')), true, 'lock should be held while child runs');
+
+    runner.kill('SIGTERM');
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(existsSync(childDoneFile), false, 'child should still be exiting');
+    assert.equal(existsSync(join(lockDir, 'bg.lock')), true, 'lock must remain held until child exits');
+
+    const res = await exited;
+    assert.equal(res.code, 143);
+    assert.equal(existsSync(childDoneFile), true, 'child should have exited before runner exited');
+    assert.equal(existsSync(join(lockDir, 'bg.lock')), false, 'lock should be released after child exits');
+  } finally {
+    runner.kill('SIGKILL');
   }
 });
