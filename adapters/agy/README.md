@@ -24,8 +24,9 @@ The adapter therefore prints nothing when no guard denies.
 
 ## Gaps
 
+- **Orca launch:** under an Orca launch (`ORCA_AGENT_LAUNCH` set) each `context` call waits up to `timeouts.role_map_wait_ms` (5000 ms) for the role map, while this adapter kills a call at `timeouts.adapter_ms` (5000 ms), so SessionStart injects nothing (probe in `docs/reports/2026-11-25-agy-adapter-audit-report.md`). Owner: `bank:work/luna-bank-framework/backlog/close-agy-adapter-gaps.md`.
 - **Role-dependent context:** Orca gives agy hooks a terminal handle but no role marker, so every session receives the main set.
-  Worker context and suppression of worker logs depend on `bank:work/luna-bank-framework/backlog/worker-sessions-get-subagent-context.md`.
+  Worker context and suppression of worker logs are owned by `bank:work/luna-bank-framework/backlog/close-agy-adapter-gaps.md`.
 - **In-session subagents:** they fire their own SessionStart with no parent marker and receive the main set.
 - **Resume:** SessionStart does not fire on `--resume`.
 - **PreInvocation:** it fires before every model call; only invocation 0 runs prompt guards, so a guard sees the first prompt of a run only.
