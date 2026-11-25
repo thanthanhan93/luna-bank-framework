@@ -2,26 +2,59 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, rmSync, linkSync } from 'node:fs';
 import { join } from 'node:path';
-import { put, g, runT as run, mkbank, KN, rep, inHead, verify, commitC, flow, putIn } from '../../testkit.mjs';
+import { tmp, copyTree, put, g, runT as run, KN, rep, inHead, verify, commitC, flow, putIn } from '../../testkit.mjs';
 import { skipDecisions } from './commit.mjs';
 import { recordDecisions } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
 const RULE = '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n';
+const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
+
+let verifiedTmpl = null;
+function verifiedFlow() {
+  if (!verifiedTmpl) {
+    const x = flow();
+    put(x.b, 'knowledge/p/note-one.md', KN(), 0);
+    rep(x.d, 'w1', {});
+    assert.equal(verify(x.b, x.id).status, 0);
+    verifiedTmpl = x;
+  }
+  const b = tmp();
+  copyTree(verifiedTmpl.b, b);
+  return { b, id: verifiedTmpl.id, d: join(b, '.cache/curate', verifiedTmpl.id), A, B, C };
+}
+
+let globalXVerifiedTmpl = null;
+function globalXVerifiedFlow() {
+  if (!globalXVerifiedTmpl) {
+    const x = flow(b => put(b, 'knowledge/global/x.md', KN(), 0));
+    put(x.b, 'knowledge/p/note-one.md', KN(), 0);
+    rep(x.d, 'w1', {});
+    assert.equal(verify(x.b, x.id).status, 0);
+    globalXVerifiedTmpl = x;
+  }
+  const b = tmp();
+  copyTree(globalXVerifiedTmpl.b, b);
+  return { b, id: globalXVerifiedTmpl.id, d: join(b, '.cache/curate', globalXVerifiedTmpl.id), A, B, C };
+}
+
+const headCommit = b => {
+  const [subject, body = ''] = g(b, 'log', '-1', '--format=%s%x00%b').split('\0');
+  return { subject: subject.trim(), body };
+};
 
 test('commit: AD note (staged then deleted, never in HEAD) is skipped; run paths still commit', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, id).status, 0);
+  const { b, id } = verifiedFlow();
   put(b, 'knowledge/p/ad.md', KN(), 0); g(b, 'add', 'knowledge/p/ad.md'); rmSync(join(b, 'knowledge/p/ad.md'));
   assert.match(g(b, 'status', '--porcelain'), /^AD knowledge\/p\/ad\.md$/m);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.ok(inHead(b).includes('knowledge/p/note-one.md')); assert.ok(!inHead(b).includes('knowledge/p/ad.md'));
+  const head = inHead(b);
+  assert.ok(head.includes('knowledge/p/note-one.md')); assert.ok(!head.includes('knowledge/p/ad.md'));
 });
 
 test('curate restore: removed; unknown sub prints usage, exits 2', () => {
-  const r = run(mkbank(), 'curate', 'restore', 'HEAD'); assert.equal(r.status, 2); assert.match(r.stderr, /usage: bank.mjs curate prep/);
+  const r = run(tmp(), 'curate', 'restore', 'HEAD'); assert.equal(r.status, 2); assert.match(r.stderr, /usage: bank.mjs curate prep/);
 });
 
 const ready = () => { const x = flow(); put(x.b, 'knowledge/p/note-one.md', KN(), 0); rep(x.d, 'w1', {}); return x; };
@@ -51,8 +84,7 @@ test('commit: non-ASCII file names (session-written and writer-reported) commit;
 });
 
 test('commit: parallel edit of a todo-target backlog item after stage does not fail #12; committed whole (D1)', () => {
-  const { b, id } = ready();
-  assert.equal(verify(b, id).status, 0);
+  const { b, id } = verifiedFlow();
   const f = join(b, 'work/p/backlog/item-x.md');
   mkdirSync(join(b, 'work/p/backlog'), { recursive: true });
   writeFileSync(f, '# Item X\n- [ ] do the thing\n');
@@ -73,8 +105,7 @@ test('verify/commit: writer updating a note a session wrote before prep is no fa
 });
 
 test('commit: session-written file with bad frontmatter (no run writer) is a warning and is committed', () => {
-  const { b, id } = ready();
-  assert.equal(verify(b, id).status, 0);
+  const { b, id } = verifiedFlow();
   put(b, 'knowledge/p/bad.md', 'no frontmatter\n', 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /^warn: knowledge\/p\/bad\.md: missing frontmatter$/m); assert.ok(inHead(b).includes('knowledge/p/bad.md'));
@@ -82,7 +113,7 @@ test('commit: session-written file with bad frontmatter (no run writer) is a war
 
 
 test('commit: body from writer manifest and apply.json; no todo or dedup artifacts', () => {
-  const { b, id, d, A } = flow();
+  const { b, id, d } = flow();
   // a second fact claim so a skip entry can hold its own claim id
   const batch = JSON.parse(readFileSync(runFiles(d).extractOut(1), 'utf8'));
   batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's' });
@@ -103,8 +134,8 @@ test('commit: body from writer manifest and apply.json; no todo or dedup artifac
     vetoed: [{ target: 'p/skipped', status: 'new' }],
   }));
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 1 knowledge, 1 rules, 5 logs$/m);
-  const body = g(b, 'log', '-1', '--format=%b');
+  const { subject, body } = headCommit(b);
+  assert.match(subject, /^curate: p: 1 knowledge, 1 rules, 5 logs$/m);
   assert.match(body, /^new note-one: adds note one \(src: /m);
   assert.match(body, /^skip thin: 1$/m);
   assert.match(body, /^applied: 1 rules \(new: 1\)$/m);
@@ -117,9 +148,7 @@ test('commit: body from writer manifest and apply.json; no todo or dedup artifac
 });
 
 test('commit: apply.json absent -> rule-decision sections omitted', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, id).status, 0);
+  const { b, id, d } = verifiedFlow();
   putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }]));
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
@@ -146,9 +175,7 @@ test('commit D3: declined rule written by the session (dirty at prep, untouched 
 
 test('commit D3: approved path outside rules/ or with .. halts, nothing committed', () => {
   for (const bad of ['../x.md', 'knowledge/global/x.md']) {
-    const { b, id, d } = flow(b => put(b, 'knowledge/global/x.md', KN(), 0));
-    put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-    assert.equal(verify(b, id).status, 0);
+    const { b, id, d } = globalXVerifiedFlow();
     decide(d, [[bad, 'approved']]);
     const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
     assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(r.stderr.includes(`bank: curate commit: approved path not allowed: ${bad}`), r.stderr);
@@ -164,9 +191,7 @@ test('commit: approved skill path accepted; agent-skills and traversal refused',
   decide(ok.d, [[SKILL_TARGET, 'approved']]);
   const r0 = commitC(ok.b, ok.id); assert.equal(r0.status, 0, r0.stdout + r0.stderr);
   for (const bad of ['agent-skills/x/SKILL.md', 'skills/global/../x/SKILL.md']) {
-    const { b, id, d } = flow(b => put(b, 'knowledge/global/x.md', KN(), 0));
-    put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-    assert.equal(verify(b, id).status, 0);
+    const { b, id, d } = globalXVerifiedFlow();
     decide(d, [[bad, 'approved']]);
     const head = g(b, 'rev-parse', 'HEAD'), r = commitC(b, id);
     assert.equal(r.status, 1, r.stdout + r.stderr); assert.ok(r.stderr.includes(`bank: curate commit: approved path not allowed: ${bad}`), r.stderr);
@@ -174,15 +199,13 @@ test('commit: approved skill path accepted; agent-skills and traversal refused',
   }
 });
 
-const skillRun = (applied) => {
-  const x = flow(); const { b, d } = x;
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, x.id).status, 0);
+const skillRun = applied => {
+  const x = verifiedFlow(); const { b, d } = x;
   putIn(runFiles(d).drafts, JSON.stringify(applied.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
   putIn(runFiles(d).apply, JSON.stringify({ applied: applied.map(([target, kind, status]) => ({ target, kind, status })), declined: [], vetoed: [] }));
   for (const [t, k] of applied) put(b, t, k === 'skill' ? '---\nname: x\ndescription: d\nsource: s\ncreated: 2026-01-01\n---\nbody\n' : RULE, 0);
   const r = commitC(b, x.id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  return { b, subject: g(b, 'log', '-1', '--format=%s').trim(), body: g(b, 'log', '-1', '--format=%b') };
+  return { b, ...headCommit(b) };
 };
 
 test('commit: applied skill -> applied line, skills:<name>(approved) outcome, head counts skills', () => {
@@ -223,9 +246,7 @@ test('commit: drafter skip on a project skill target is a ledger row layer skill
 });
 
 test('commit: outcomes from apply.json', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, id).status, 0);
+  const { b, id, d } = verifiedFlow();
 
   const t1 = 'rules/p/written.md';
   const t2 = 'rules/p/moved.md';
@@ -248,17 +269,16 @@ test('commit: outcomes from apply.json', () => {
 
   const r = commitC(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const body = g(b, 'log', '-1', '--format=%b');
+  const { subject, body } = headCommit(b);
   assert.match(body, /^applied: 2 rules \(new: 1, updated: 1\)$/m);
   assert.match(body, /^declined rules\/p\/declined\.md: no evidence$/m);
   assert.match(body, /^- 2026-01-01-0100-a\.md -> .*rules:written\.md\(approved\)/m);
   assert.match(body, /^- 2026-01-01-0200-b\.md -> .*rules:moved\.md\(approved\)/m);
-  assert.match(g(b, 'log', '-1', '--format=%s'), /2 rules/);
+  assert.match(subject, /2 rules/);
 });
 
 test('commit: retry after a crash between link and unlink, older same-name file in archive, succeeds', () => {
-  const { b, id, A } = ready();
-  assert.equal(verify(b, id).status, 0);
+  const { b, id } = verifiedFlow();
   const logDir = join(b, 'work/p/log'), arch = join(logDir, 'archive');
   mkdirSync(arch, { recursive: true });
   writeFileSync(join(arch, A), 'older run, same name, different bytes\n');
@@ -270,9 +290,7 @@ test('commit: retry after a crash between link and unlink, older same-name file 
 });
 
 test('commit: missing apply.json exit 1 when a draft is non-skip', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, id).status, 0);
+  const { b, id, d } = verifiedFlow();
 
   putIn(runFiles(d).drafts, JSON.stringify([
     { target: 'rules/p/r1.md', quote: 'q1' },
@@ -284,9 +302,7 @@ test('commit: missing apply.json exit 1 when a draft is non-skip', () => {
 });
 
 test('commit: staged run with no drafts requires apply', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, id).status, 0);
+  const { b, id, d } = verifiedFlow();
   const units = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
   units.staged = true;
   writeFileSync(join(d, 'units.json'), JSON.stringify(units));
@@ -297,9 +313,7 @@ test('commit: staged run with no drafts requires apply', () => {
 });
 
 test('commit: refuses an undecided draft after partial apply', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, id).status, 0);
+  const { b, id, d } = verifiedFlow();
   putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/r1.md', quote: 'q1' }]));
   putIn(runFiles(d).apply, JSON.stringify({ applied: [], declined: [], vetoed: [] }));
   const r = commitC(b, id);
@@ -308,9 +322,7 @@ test('commit: refuses an undecided draft after partial apply', () => {
 });
 
 test('commit: no apply.json needed when all skipped', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, id).status, 0);
+  const { b, id, d } = verifiedFlow();
 
   putIn(runFiles(d).drafts, JSON.stringify([
     { target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] },
@@ -322,7 +334,7 @@ test('commit: no apply.json needed when all skipped', () => {
 });
 
 test('commit: vetoed new note absent from body lines and head knowledge count', () => {
-  const { b, id, d, A } = flow();
+  const { b, id, d } = flow();
   // a second fact claim so the vetoed note can hold its own claim id
   const batch = JSON.parse(readFileSync(runFiles(d).extractOut(1), 'utf8'));
   batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's' });
@@ -339,19 +351,17 @@ test('commit: vetoed new note absent from body lines and head knowledge count', 
     vetoed: [{ target: 'p/note-two', status: 'new' }],
   }));
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(g(b, 'log', '-1', '--format=%s'), /^curate: p: 1 knowledge, 0 rules, 3 logs$/m);
+  const { subject, body } = headCommit(b);
+  assert.match(subject, /^curate: p: 1 knowledge, 0 rules, 3 logs$/m);
   assert.equal(existsSync(join(b, 'work/p/log', A)), true);
   assert.equal(existsSync(join(b, 'work/p/log', '2026-01-01-0101-stub-aaaa1111.md')), true);
-  const body = g(b, 'log', '-1', '--format=%b');
   assert.match(body, /^new note-one: adds note one \(src: /m);
   assert.doesNotMatch(body, /^new note-two:/m);
   assert.match(body, /^vetoed p\/note-two: new$/m);
 });
 
 test('commit: drops are not in the body (body from manifest + apply.json only)', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, id).status, 0);
+  const { b, id } = verifiedFlow();
   const r = commitC(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const body = g(b, 'log', '-1', '--format=%b');
@@ -360,9 +370,7 @@ test('commit: drops are not in the body (body from manifest + apply.json only)',
 });
 
 test('commit: rule src derived from drafts.json claims', () => {
-  const { b, id, d, A } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, id).status, 0);
+  const { b, id, d } = verifiedFlow();
 
   const t1 = 'rules/p/derived.md';
   putIn(runFiles(d).drafts, JSON.stringify([
@@ -385,7 +393,7 @@ test('commit: rule src derived from drafts.json claims', () => {
 
 
 test('commit: writer skip lands in curate/decisions.jsonl and in the commit', () => {
-  const { b, id, d, A } = flow();
+  const { b, id, d } = flow();
   rep(d, 'w1', { status: 'skip', reason: 'dup-note', summary: 'dup note', note: 'covered by knowledge/p/x.md', claims: [`${A}:2:1`] });
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -433,7 +441,7 @@ test('commit: drafter covered skip is recorded', () => {
 });
 
 test('commit: rerun after a failed sync does not duplicate ledger lines', () => {
-  const { b } = flow();
+  const b = tmp();
   const drafts = [{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }];
   const sk = skipDecisions({ run: 'r1' }, drafts, [], new Map());
   recordDecisions(sk, b);
@@ -443,7 +451,7 @@ test('commit: rerun after a failed sync does not duplicate ledger lines', () => 
 });
 
 test('commit: a skip repeated in a later run merges (run/date updated, one line)', () => {
-  const { b } = flow();
+  const b = tmp();
   const drafts = [{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }];
   recordDecisions(skipDecisions({ run: 'r1' }, drafts, [], new Map()), b);
   recordDecisions(skipDecisions({ run: 'r2' }, drafts, [], new Map()), b);
@@ -454,9 +462,7 @@ test('commit: a skip repeated in a later run merges (run/date updated, one line)
 });
 
 test('commit: non-skip drafts and written notes add no ledger lines', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, id).status, 0);
+  const { b, id, d } = verifiedFlow();
   putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/ok.md', src: '2026-01-01-0100-a.md' }]));
   putIn(runFiles(d).apply, JSON.stringify({ applied: [{ target: 'rules/p/ok.md', kind: 'rule', status: 'new' }], declined: [], vetoed: [] }));
   put(b, 'rules/p/ok.md', RULE, 0);
@@ -465,9 +471,7 @@ test('commit: non-skip drafts and written notes add no ledger lines', () => {
 });
 
 test('commit: an invalid skip decision exits 1 naming the ledger problem, nothing written', () => {
-  const { b, id, d } = flow();
-  put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  assert.equal(verify(b, id).status, 0);
+  const { b, id, d } = verifiedFlow();
   putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/r1.md', skip: 'no-evidence' }]));
   const r = commitC(b, id);
   assert.equal(r.status, 1);
@@ -497,4 +501,3 @@ test('commit: prints the check output: a rules size warn and a frontmatter error
   assert.match(r.stdout, /warn: rules\/global: \d+ chars, warn at 10000/);
   assert.match(r.stdout, /warn: rules\/global\/plain\.md: rule needs frontmatter/);
 });
-
