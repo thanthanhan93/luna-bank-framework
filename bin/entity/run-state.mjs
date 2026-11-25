@@ -7,7 +7,7 @@ import { runFiles, sourceFiles, RUN_RE } from './run.mjs';
 import { RUNS_LOG_FILE } from './cache.mjs';
 
 export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
-export const RUN_STALE_MS = LOCK_STALE_MS, FAILED_COOLDOWN_MS = 6 * 36e5, PRUNE_AFTER_MS = 30 * 864e5;
+export const RUN_FAILED_AFTER_MS = LOCK_STALE_MS, FAILED_COOLDOWN_MS = 6 * 36e5, PRUNE_AFTER_MS = 30 * 864e5;
 export const ERROR_MAX = 300;
 const within = (at, windowMs, now) => now - at < windowMs;
 
@@ -41,7 +41,7 @@ export function runState(runDir, now = Date.now()) {
   const s = readStatus(runDir);
   if (!s) return null;
   if (existsSync(runFiles(runDir).committed)) return STATES.reviewed;
-  if (s.state === STATES.running) return now - s.at > RUN_STALE_MS ? STATES.failed : STATES.running;
+  if (s.state === STATES.running) return now - s.at > RUN_FAILED_AFTER_MS ? STATES.failed : STATES.running;
   if (s.state === STATES.ready) return STATES.ready;
   return s.state === STATES.failed ? STATES.failed : null;
 }

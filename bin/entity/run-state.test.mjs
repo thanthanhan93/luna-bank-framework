@@ -29,7 +29,7 @@ test('runState: ready, reviewed; a ready run 40 days old is still ready', () => 
   assert.equal(runState(mkrun(c, 'r3', { status: { state: 'ready', at: now - 40 * D } }), now), 'ready');
 });
 
-test('runState: running past RUN_STALE_MS is failed; fresh running stays running; failed is failed', () => {
+test('runState: running past RUN_FAILED_AFTER_MS is failed; fresh running stays running; failed is failed', () => {
   const c = tmp(), now = Date.now();
   assert.equal(runState(mkrun(c, 'r1', { status: { state: 'running', at: now - 4 * H } }), now), 'failed');
   assert.equal(runState(mkrun(c, 'r2', { status: { state: 'running', at: now - H } }), now), 'running');

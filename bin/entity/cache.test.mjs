@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, rmSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { cacheRoot, dbPath, curateDir, ensureCache } from './cache.mjs';
+import { cacheRoot, dbPath, curateDir, initCacheDir } from './cache.mjs';
 
 test('paths: root, db and curate dir hang off <bank>/.cache', () => {
   assert.equal(cacheRoot('/b'), '/b/.cache');
@@ -11,41 +11,41 @@ test('paths: root, db and curate dir hang off <bank>/.cache', () => {
   assert.equal(curateDir('/b'), '/b/.cache/curate');
 });
 
-test('ensureCache (default): creates .cache with "*\\n" gitignore, keeps an existing .gitignore, idempotent', () => {
+test('initCacheDir (default): creates .cache with "*\\n" gitignore, keeps an existing .gitignore, idempotent', () => {
   const b = tmp();
-  ensureCache(b);
+  initCacheDir(b);
   assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), '*\n');
   writeFileSync(join(b, '.cache/.gitignore'), 'custom\n');
-  ensureCache(b);
+  initCacheDir(b);
   assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), 'custom\n');
   rmSync(b, { recursive: true });
 });
 
-test('ensureCache (default): a failure to write the gitignore throws', () => {
+test('initCacheDir (default): a failure to write the gitignore throws', () => {
   if (process.getuid && process.getuid() === 0) return;
   const b = tmp();
   mkdirSync(join(b, '.cache'));
   chmodSync(join(b, '.cache'), 0o500);
-  try { assert.throws(() => ensureCache(b), /EACCES/); } finally { chmodSync(join(b, '.cache'), 0o700); rmSync(b, { recursive: true }); }
+  try { assert.throws(() => initCacheDir(b), /EACCES/); } finally { chmodSync(join(b, '.cache'), 0o700); rmSync(b, { recursive: true }); }
 });
 
-test('ensureCache (swallow): overwrites .gitignore, idempotent', () => {
+test('initCacheDir (ignoreGitignoreError): overwrites .gitignore, idempotent', () => {
   const b = tmp();
-  ensureCache(b, { swallow: true });
+  initCacheDir(b, { ignoreGitignoreError: true });
   assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), '*\n');
   writeFileSync(join(b, '.cache/.gitignore'), 'custom\n');
-  ensureCache(b, { swallow: true });
+  initCacheDir(b, { ignoreGitignoreError: true });
   assert.equal(readFileSync(join(b, '.cache/.gitignore'), 'utf8'), '*\n');
   assert.ok(existsSync(join(b, '.cache')));
   rmSync(b, { recursive: true });
 });
 
-test('ensureCache (swallow): an unwritable .cache does not throw', () => {
+test('initCacheDir (ignoreGitignoreError): an unwritable .cache does not throw', () => {
   if (process.getuid && process.getuid() === 0) return;
   const b = tmp();
   mkdirSync(join(b, '.cache'));
   chmodSync(join(b, '.cache'), 0o500);
-  try { assert.doesNotThrow(() => ensureCache(b, { swallow: true })); assert.ok(!existsSync(join(b, '.cache/.gitignore'))); }
+  try { assert.doesNotThrow(() => initCacheDir(b, { ignoreGitignoreError: true })); assert.ok(!existsSync(join(b, '.cache/.gitignore'))); }
   finally { chmodSync(join(b, '.cache'), 0o700); rmSync(b, { recursive: true }); }
 });
 

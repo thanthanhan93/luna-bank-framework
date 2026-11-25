@@ -7,7 +7,7 @@ import { cfg, DAY_MS } from '../infra/config.mjs';
 import { dirs } from '../infra/fs.mjs';
 import { isProjectName } from './project.mjs';
 import { WORK_DIR } from './layers.mjs';
-import { cacheRoot, ensureCache } from './cache.mjs';
+import { cacheRoot, initCacheDir } from './cache.mjs';
 
 export const SIGNAL_KINDS = ['run', 'fire', 'error', 'dispatcher'];
 export const SIGNAL_EFFECTS = ['block', 'inject'];
@@ -48,7 +48,7 @@ export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() 
   const dir = signalDir(bank, project);
   const file = join(dir, `${today(now)}-${sidSafe(sid).slice(0, 8) || 'nosid'}.jsonl`);
   try {
-    ensureCache(bank, { swallow: true });
+    initCacheDir(bank, { ignoreGitignoreError: true });
     mkdirSync(dir, { recursive: true });
     if (!existsSync(file)) pruneSignals(bank, now);
     appendFileSync(file, JSON.stringify({ ts: now.toISOString(), ...r }) + '\n');
