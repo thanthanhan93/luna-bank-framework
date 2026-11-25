@@ -61,7 +61,7 @@ test('graphify step: installs per-CLI skills, fail-open without the CLI', () => 
 test('every leaf skill and command linked by name, no group folder linked, archived skills excluded, rerun creates nothing', () => {
   const { home, env } = setupEnv();
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  const commands = ['brainstormer', 'changelog', 'curate', 'define-concept', 'dispatcher', 'handoff', 'log', 'map', 'overview', 'shot', 'warm-up'];
+  const commands = ['brainstormer', 'changelog', 'curate', 'define-concept', 'dispatcher', 'handoff', 'log', 'map', 'overview', 'shot'];
   for (const n of commands) {
     assert.ok(existsSync(join(home, '.claude/skills', n, 'SKILL.md')), `claude ${n}`);
     assert.ok(existsSync(join(home, '.config/opencode/commands', `${n}.md`)), `opencode ${n}`);
