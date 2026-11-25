@@ -28,7 +28,6 @@ export const roleEntryPath = (handle, bank = BANK) => (isValidHandle(handle) ? j
 export const roleMissLogPath = (bank = BANK) => join(cacheRoot(bank), 'role-map-misses.jsonl');
 export const workerSessionsPath = (bank = BANK) => join(cacheRoot(bank), 'role-map-worker-sessions');
 
-/** Atomically register a terminal handle to a role under `<bank>/.cache/role-map/`. */
 export function writeRoleEntry(handle, role, { bank = BANK, now = Date.now() } = {}) {
   if (!isValidHandle(handle)) throw new Error(`invalid terminal handle: ${String(handle || '')}`);
   const mode = roleMode(role);
@@ -39,7 +38,6 @@ export function writeRoleEntry(handle, role, { bank = BANK, now = Date.now() } =
   return entry;
 }
 
-/** Immediate (non-polling) lookup of a terminal handle; returns null when missing or invalid. */
 export function readRoleEntry(handle, bank = BANK) {
   const file = roleEntryPath(handle, bank);
   if (!file) return null;
@@ -50,7 +48,6 @@ export function readRoleEntry(handle, bank = BANK) {
   return { handle: typeof v.handle === 'string' && v.handle ? v.handle : handle, role: v.role, mode, registeredAt: typeof v.registeredAt === 'string' ? v.registeredAt : '' };
 }
 
-/** Log a role-map miss to stderr and `<bank>/.cache/role-map-misses.jsonl` (fail-open). */
 export function recordRoleMiss({ handle, waitedMs = 0, source = '', bank = BANK, now = Date.now() } = {}) {
   console.error(`bank: role-map: miss for ${handle || '(empty)'} after ${waitedMs}ms${source ? ` (${source})` : ''}; failing open to main`);
   if (!existsSync(bank)) return;
@@ -62,7 +59,6 @@ export function recordRoleMiss({ handle, waitedMs = 0, source = '', bank = BANK,
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/** Poll the role map for `handle` up to `waitMs` when `poll` is true (`ORCA_AGENT_LAUNCH` set), else single immediate read; fails open to `{ hit: false, role: null, mode: 'main' }`. */
 export async function resolveHandleRole(handle, {
   bank = BANK,
   waitMs = cfg('timeouts.role_map_wait_ms'),
@@ -95,7 +91,6 @@ export async function resolveHandleRole(handle, {
 
 const SID_RE = /^[A-Za-z0-9_.:-]{4,128}$/;
 
-/** Record a top-level worker session ID so later log-sweep runs skip writing a stub for it. */
 export function markWorkerSession(sid, bank = BANK) {
   if (typeof sid !== 'string' || !SID_RE.test(sid) || !existsSync(bank)) return;
   try {
@@ -105,7 +100,6 @@ export function markWorkerSession(sid, bank = BANK) {
   } catch {}
 }
 
-/** True when `sid` was recorded as a top-level worker session. */
 export function isWorkerSession(sid, bank = BANK) {
   if (typeof sid !== 'string' || !SID_RE.test(sid)) return false;
   try {

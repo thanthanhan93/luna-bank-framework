@@ -9,12 +9,10 @@ export const rulesDir = scope => join(BANK, 'rules', scope);
 
 export const ruleItems = scope => mds(rulesDir(scope)).map(f => `rules/${scope}/${f.replace(/\.md$/, '')}`);
 
-// [[rel, parsed]] of the readable rules of one scope (rel = rules/<scope>/<slug>.md), in name order.
 export function rulesOf(scope) {
   return mds(rulesDir(scope)).map(f => [join('rules', scope, f), load(join(rulesDir(scope), f))]).filter(([, p]) => p);
 }
 
-// Lint problems of one rule file (fm = parsed frontmatter or null). A rule needs frontmatter (protocol.md: source: required); no frontmatter is a problem.
 export function ruleProblems(rel, fm) {
   if (!fm) return [`${rel}: rule needs frontmatter (source:, created:)`];
   const bad = [];

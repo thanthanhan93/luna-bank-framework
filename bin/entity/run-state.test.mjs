@@ -1,4 +1,3 @@
-// Tests for run state at the public exports of run-state.mjs: status.json, runState, openRuns, recentFailure, noticeRun, pruneRuns.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
@@ -170,7 +169,7 @@ test('noticeRun: a failed run of any project shows from every project; the newes
   mkrun(c, 'r1', { project: 'a', status: { state: 'failed', step: 'x', at: now - 2 * H } });
   mkrun(c, 'r2', { project: 'q', status: { state: 'failed', step: 'y', at: now - H } });
   for (const me of ['q', 'other']) assert.equal(noticeRun(c, me, now).run, 'r2');
-  assert.equal(noticeRun(c, 'a', now).run, 'r1'); // its own project's notice first
+  assert.equal(noticeRun(c, 'a', now).run, 'r1');
   assert.equal(noticeRun(c, 'other', now).status.project, 'q');
   mkrun(c, 'r0', { project: 'z', status: { state: 'ready', at: now - 3 * H } });
   assert.equal(noticeRun(c, 'other', now).run, 'r0');

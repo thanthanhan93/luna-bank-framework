@@ -1,5 +1,4 @@
 // Schema language for audit history rows: the one owner of how a kind declares and checks its fields (see bin/entity/audit-kinds.mjs).
-// A schema is { field: FieldSpec }. FieldSpec is a '|'-joined string of tokens (string number boolean object array null any) or a nested schema. A key starting `?` is optional.
 const NULLABLE = Symbol('nullable');
 const isPlain = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 

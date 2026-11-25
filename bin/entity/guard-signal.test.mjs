@@ -1,4 +1,3 @@
-// Tests for the guard signal store: append-only per-session JSONL, no fact values, tolerant read.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
@@ -8,7 +7,7 @@ import { tmp } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 import { appendSignal, readSignals, signalDir, sidSafe, SIGNAL_KINDS, DETAIL_MAX } from './guard-signal.mjs';
 
-const NOW = new Date(2026, 10, 2, 10, 0, 0); // local time: today(NOW) is 2026-11-02 in any timezone
+const NOW = new Date(2026, 10, 2, 10, 0, 0);
 const lines = file => readFileSync(file, 'utf8').split('\n').filter(Boolean);
 const put = (bank, project, name, text) => { const d = signalDir(bank, project); mkdirSync(d, { recursive: true }); writeFileSync(join(d, name), text); };
 const REC = { guard: 'g-one', version: '0a1b2c3d', kind: 'fire', effect: 'block' };

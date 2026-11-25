@@ -7,13 +7,13 @@ test('stub name: STUB_MARK / STUB_PREFIX / stubName / stubId / isStub round trip
   assert.equal(STUB_PREFIX, String.raw`\d{4}-\d\d-\d\d-\d{4}-stub-`);
   assert.equal(isStub('2026-10-18-0615-stub-abcdef12.md'), true);
   assert.equal(isStub('2026-10-18-0615-opencode-log-stub-export.md'), false);
-  assert.equal(isStub('x-stub-1.md'), false); // no date prefix
+  assert.equal(isStub('x-stub-1.md'), false);
   assert.equal(STUB_PREFIX_RE.test('2026-10-18-0615-stub-x.md'), true);
   assert.equal(STUB_PREFIX_RE.test('2026-10-18-0615-opencode-log-stub-export.md'), false);
   assert.equal(stubId('2026-10-18-0615-stub-abcdef12.md'), 'abcdef12');
   assert.equal(stubId('2026-10-18-0615-a.md'), '');
   assert.equal(stubName(new Date(2026, 9, 18, 6, 15), 'abcdef12'), '2026-10-18-0615-stub-abcdef12.md');
-  assert.equal(stubName(new Date(2026, 0, 2, 3, 4), 'zz999999'), '2026-01-02-0304-stub-zz999999.md'); // zero padded
+  assert.equal(stubName(new Date(2026, 0, 2, 3, 4), 'zz999999'), '2026-01-02-0304-stub-zz999999.md');
   assert.equal(stubId(stubName(new Date(), 'zz999999')), 'zz999999');
   assert.equal(isStub(stubName(new Date(), 'zz999999')), true);
 });
@@ -42,14 +42,14 @@ test('stubNoise: nothing to curate = no signals and (covered by a log, or one tu
   assert.equal(stubNoise(head + 'user turns: 1\ntool uses: 0\nsignals:\n- tool errors: 1\n'), false);
   assert.equal(stubNoise('# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nuser turns: 5\n'), true);
   assert.equal(stubNoise('# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsignals:\n- x\n'), false);
-  assert.equal(stubNoise(head + 'user:\n- L1: hi\n'), false); // old format without counters is a unit
+  assert.equal(stubNoise(head + 'user:\n- L1: hi\n'), false);
 });
 
 test('stubSec / stubBody / stubText: golden stub text, no assistant final', () => {
   assert.equal(USER_MAX, 8);
   assert.equal(stubSec('user', []), '');
   assert.equal(stubSec('user', ['- L1: hi', '- L2 mid: x']), 'user:\n- L1: hi\n- L2 mid: x\n');
-  const S = { turns: 2, toolUses: 1, userLines: ['- L1: hi'], denied: [], bankWrites: ['knowledge/p/x.md'], asstLines: ['- L9: done'] }; // asstLines is ignored: assistant final is gone
+  const S = { turns: 2, toolUses: 1, userLines: ['- L1: hi'], denied: [], bankWrites: ['knowledge/p/x.md'], asstLines: ['- L9: done'] };
   const body = stubBody(S);
   assert.equal(body, 'user turns: 2\ntool uses: 1\nuser:\n- L1: hi\nbank writes:\n- knowledge/p/x.md\n');
   const sig = '\nsignals:\n- tool errors: 1\n  - boom\n';
@@ -85,7 +85,6 @@ test('renderFiles: one 4 KB cap, modified entries first, first and last kept, (+
   assert.match(out, /\/f199\.ts t1 L200\n(?:files read:\n(?:- .*\n)*)?$/);
   const k = +out.match(/\(\+(\d+) omitted\)/)[1];
   assert.equal(out.split('\n').filter(l => /\.ts t1 L/.test(l)).length, 200 - k, 'marker count matches the dropped entries');
-  // read entries are cut before modified ones: small modified list keeps all its entries even with many long reads
   const small = renderFiles(mod.slice(0, 3), Array.from({ length: 15 }, (_, i) => `/${'x'.repeat(400)}${i}`), (t, n) => t.slice(0, n));
   assert.ok(Buffer.byteLength(small) <= FILES_CAP);
   assert.equal(small.split('\n').filter(l => /\.ts t1 L/.test(l)).length, 3);
@@ -96,7 +95,7 @@ test('stubNoise / extractSignals: files modified, files read and item: lines are
   const mk = (turns, tools) => `# Log stub (SessionEnd): session left no log\n\nsession: s1\ntranscript: /t\ncwd: /w\nbranch: b\n${extra}user turns: ${turns}\ntool uses: ${tools}\nuser:\n- L1: hi\n\nCurator: triage\n`;
   assert.equal(stubNoise(mk(1, 0)), true);
   assert.equal(extractSignals(mk(1, 0)), '');
-  assert.equal(stubNoise(mk(1, 2)), false); // existing rule: tool uses make it a unit
+  assert.equal(stubNoise(mk(1, 2)), false);
   assert.equal(extractSignals(mk(1, 2)), '');
   const logged = mk(1, 2).replace('session left no log', 'session wrote a log; transcript for signals only');
   assert.equal(stubNoise(logged), true);
