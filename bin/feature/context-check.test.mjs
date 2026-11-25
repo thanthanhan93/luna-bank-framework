@@ -220,3 +220,21 @@ test('context-check: invalid event stdin or invalid transcript lines produce no 
   assert.equal(ok.status, 0);
   assert.match(JSON.parse(ok.stdout).hookSpecificOutput.additionalContext, /Context 190k tokens/);
 });
+
+test('context-check: worker role skips turn nudge, lead still receives it', () => {
+  const bank = tmp(), repo = mkrepo('cc-role');
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_w', '--role', 'researcher'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_l', '--role', 'lead'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  const sidW = `ccw${process.pid}`, sidL = `ccl${process.pid}`;
+  try {
+    for (let i = 0; i < 2; i++) {
+      assert.equal(spawnBank(['context-check'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: sidW, cwd: repo }), env: { ...process.env, MEMORY_BANK: bank, BANK_TURN_NUDGE_TURNS: '2', ORCA_TERMINAL_HANDLE: 'term_w' } }).stdout, '');
+    }
+    assert.equal(spawnBank(['context-check'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: sidL, cwd: repo }), env: { ...process.env, MEMORY_BANK: bank, BANK_TURN_NUDGE_TURNS: '2', ORCA_TERMINAL_HANDLE: 'term_l' } }).stdout, '');
+    const r = spawnBank(['context-check'], { input: JSON.stringify({ hook_event_name: 'UserPromptSubmit', session_id: sidL, cwd: repo }), env: { ...process.env, MEMORY_BANK: bank, BANK_TURN_NUDGE_TURNS: '2', ORCA_TERMINAL_HANDLE: 'term_l' } });
+    assert.match(JSON.parse(r.stdout).hookSpecificOutput.additionalContext, /2 user turns this session/);
+  } finally {
+    rmSync(join(tmpdir(), `bank-turns-${sidW}`), { force: true });
+    rmSync(join(tmpdir(), `bank-turns-${sidL}`), { force: true });
+  }
+});

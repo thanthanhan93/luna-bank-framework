@@ -1438,3 +1438,62 @@ test('bank guard run: reply lost after stdout on adapter error delivers no effec
   const notices = r.stderr.split('\n').filter(l => l.startsWith('bank: guard: guard '));
   assert.equal(notices.length, 1, r.stderr);
 });
+
+test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open on miss', async () => {
+  const b = mkbank(), rDir = mkrepo('oc-role'), br = execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: rDir, encoding: 'utf8' }).trim();
+  putBank(b, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC GLOBAL RULE\n');
+  putBank(b, 'rules/oc-role/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC PROJ RULE\n');
+  putBank(b, 'work/oc-role/backlog/it.md', '# OC ITEM\nIntent: ship\n');
+  putBank(b, 'work/oc-role/backlog/it.claim', `${br}\n`);
+  putBank(b, 'guards/global/inj/GUARD.md', `---\nid: inj\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: subagent-start\neffect: inject\n---\nrole guard\n`);
+  putBank(b, 'guards/global/inj/check.mjs', 'export default e => ({ fire: !!e.agent_id, detail: String(e.agent_type || "") + ":" + String(!!e.top_level_worker) });\n');
+  assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_lead', '--role', 'lead']).status, 0);
+  assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_rev', '--role', 'reviewer']).status, 0);
+
+  const pluginUrl = new URL('./bank.js', import.meta.url).href;
+  const runCase = (handle, sid, extraEnv = {}) => {
+    const script = `
+      import plugin from ${JSON.stringify(pluginUrl)};
+      const hooks = {}, tools = {}, evs = [];
+      await plugin.setup({
+        location: { directory: ${JSON.stringify(rDir)} },
+        session: { hook: (n, f) => { hooks[n] = f; }, get: async () => ({ location: { directory: ${JSON.stringify(rDir)} } }) },
+        tool: { hook: (n, f) => { tools[n] = f; } },
+        permission: { hook: () => {} },
+        event: { subscribe: async function* () {} },
+      });
+      const e = { sessionID: ${JSON.stringify(sid)}, system: [] };
+      await hooks.context(e);
+      await tools['execute.before']({ tool: 'shell', sessionID: ${JSON.stringify(sid)}, input: { command: 'ls' } });
+      console.log(JSON.stringify({ system: e.system.map(x => x.text).join('\\n') }));
+    `;
+    const r = spawnSync('node', ['--input-type=module', '-e', script], {
+      env: { ...process.env, MEMORY_BANK: b, ORCA_TERMINAL_HANDLE: handle, ...extraEnv },
+      cwd: rDir,
+      encoding: 'utf8',
+    });
+    assert.equal(r.status, 0, r.stderr);
+    return { ...JSON.parse(r.stdout), stderr: r.stderr };
+  };
+
+  // Lead gets full main context even when BANK_DISPATCH=1 is set.
+  const lead = runCase('term_oc_lead', 'ses_oc_lead1', { BANK_DISPATCH: '1' });
+  assert.match(lead.system, /# Bank glossary/);
+  assert.match(lead.system, /# Memory bank protocol/);
+  assert.match(lead.system, /OC ITEM/);
+  assert.doesNotMatch(lead.system, /role guard/);
+
+  // Worker role gets subagent rules + subagent-start guard (with role & top_level_worker) and no main parts.
+  const worker = runCase('term_oc_rev', 'ses_oc_rev1');
+  assert.doesNotMatch(worker.system, /# Bank glossary|# Memory bank protocol|OC ITEM/);
+  assert.match(worker.system, /OC GLOBAL RULE/);
+  assert.match(worker.system, /OC PROJ RULE/);
+  assert.match(worker.system, /inj: role guard\nreviewer:true/);
+
+  // Missing handle polls BANK_ROLE_MAP_WAIT_MS, logs miss, and fails open to full main context.
+  const miss = runCase('term_oc_miss', 'ses_oc_miss1', { BANK_ROLE_MAP_WAIT_MS: '60', BANK_ROLE_MAP_POLL_MS: '15' });
+  assert.match(miss.system, /# Bank glossary/);
+  assert.match(miss.system, /OC ITEM/);
+  assert.doesNotMatch(miss.system, /role guard/);
+  assert.match(readFileSync(join(b, '.cache/role-map-misses.jsonl'), 'utf8'), /term_oc_miss/);
+});

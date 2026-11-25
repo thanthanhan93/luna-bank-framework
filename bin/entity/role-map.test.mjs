@@ -1,0 +1,104 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp, mkbank } from '../testkit.mjs';
+import { parseModels } from './pstack-models.mjs';
+import { ROOT } from '../infra/roots.mjs';
+import {
+  ROLES, roleMode, isWorkerRole, isValidHandle,
+  roleMapDir, roleEntryPath, roleMissLogPath,
+  writeRoleEntry, readRoleEntry, resolveHandleRole,
+  markWorkerSession, isWorkerSession,
+} from './role-map.mjs';
+
+test('ROLES covers every role in pstack/models.md Roles table', () => {
+  const parsed = parseModels(readFileSync(join(ROOT, 'pstack/models.md'), 'utf8'));
+  for (const r of parsed.roles.map(x => x.role)) {
+    assert.ok(ROLES.includes(r), `ROLES missing ${r}`);
+  }
+  assert.equal(roleMode('lead'), 'main');
+  for (const w of ['reviewer', 'implementer', 'researcher', 'thinker', 'dumbee']) {
+    assert.equal(roleMode(w), 'worker', w);
+    assert.equal(isWorkerRole(w), true, w);
+  }
+  assert.equal(isWorkerRole('lead'), false);
+  assert.equal(roleMode('bogus'), null);
+});
+
+test('writeRoleEntry and readRoleEntry: atomic write, cache gitignore, validation', () => {
+  const bank = mkbank();
+  const handle = 'term_abc-123';
+  const entry = writeRoleEntry(handle, 'reviewer', { bank, now: 1700000000000 });
+  assert.equal(entry.handle, handle);
+  assert.equal(entry.role, 'reviewer');
+  assert.equal(entry.mode, 'worker');
+  assert.equal(entry.registeredAt, '2023-11-14T22:13:20.000Z');
+  assert.equal(readFileSync(join(bank, '.cache/.gitignore'), 'utf8'), '*\n');
+  assert.deepEqual(readdirSync(roleMapDir(bank)).filter(f => f.includes('.tmp')), []);
+  assert.deepEqual(readRoleEntry(handle, bank), entry);
+
+  writeRoleEntry(handle, 'lead', { bank });
+  assert.equal(readRoleEntry(handle, bank).mode, 'main');
+
+  assert.equal(readRoleEntry('term_missing', bank), null);
+  assert.equal(readRoleEntry('../escape', bank), null);
+  assert.equal(isValidHandle('../escape'), false);
+  mkdirSync(roleMapDir(bank), { recursive: true });
+  writeFileSync(roleEntryPath('term_corrupt', bank), '{bad json');
+  assert.equal(readRoleEntry('term_corrupt', bank), null);
+  writeFileSync(roleEntryPath('term_badrole', bank), JSON.stringify({ role: 'nope' }));
+  assert.equal(readRoleEntry('term_badrole', bank), null);
+
+  assert.throws(() => writeRoleEntry('../bad', 'lead', { bank }), /invalid terminal handle/);
+  assert.throws(() => writeRoleEntry('term_ok', 'bogus', { bank }), /unknown role/);
+});
+
+test('resolveHandleRole: immediate hit, no-handle fast path, delayed poll hit, and miss fail-open', async () => {
+  const bank = mkbank();
+
+  const noHandle = await resolveHandleRole('', { bank, waitMs: 5000, pollMs: 50 });
+  assert.deepEqual(noHandle, { hit: false, role: null, mode: 'main', waitedMs: 0 });
+  assert.equal(existsSync(roleMissLogPath(bank)), false);
+
+  writeRoleEntry('term_lead1', 'lead', { bank });
+  const leadHit = await resolveHandleRole('term_lead1', { bank, waitMs: 5000, pollMs: 50 });
+  assert.equal(leadHit.hit, true);
+  assert.equal(leadHit.role, 'lead');
+  assert.equal(leadHit.mode, 'main');
+  assert.equal(leadHit.waitedMs, 0);
+
+  const delayedHandle = 'term_delayed1';
+  setTimeout(() => writeRoleEntry(delayedHandle, 'implementer', { bank }), 60);
+  const delayed = await resolveHandleRole(delayedHandle, { bank, waitMs: 2000, pollMs: 15 });
+  assert.equal(delayed.hit, true);
+  assert.equal(delayed.role, 'implementer');
+  assert.equal(delayed.mode, 'worker');
+
+  const errs = [], prevErr = console.error;
+  console.error = (...a) => errs.push(a.join(' '));
+  try {
+    const miss = await resolveHandleRole('term_absent', { bank, waitMs: 60, pollMs: 15, source: 'test-hook' });
+    assert.equal(miss.hit, false);
+    assert.equal(miss.role, null);
+    assert.equal(miss.mode, 'main');
+    assert.ok(miss.waitedMs >= 45, `waited ${miss.waitedMs}ms`);
+  } finally { console.error = prevErr; }
+
+  assert.ok(errs.some(l => l.includes('term_absent') && l.includes('test-hook')));
+  const logged = readFileSync(roleMissLogPath(bank), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.equal(logged.length, 1);
+  assert.equal(logged[0].handle, 'term_absent');
+  assert.equal(logged[0].source, 'test-hook');
+});
+
+test('markWorkerSession and isWorkerSession record unique valid session IDs', () => {
+  const bank = mkbank();
+  assert.equal(isWorkerSession('sess-1234', bank), false);
+  markWorkerSession('sess-1234', bank);
+  markWorkerSession('sess-1234', bank);
+  markWorkerSession('../bad', bank);
+  assert.equal(isWorkerSession('sess-1234', bank), true);
+  assert.equal(isWorkerSession('sess-other', bank), false);
+  assert.equal(isWorkerSession('../bad', bank), false);
+});

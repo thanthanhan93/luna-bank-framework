@@ -1,0 +1,111 @@
+// Role map entity: the one owner of Orca terminal-handle -> role registration, polling lookup, miss logging and worker-session tracking under .cache.
+import { appendFileSync, existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { BANK } from '../infra/roots.mjs';
+import { cfg } from '../infra/config.mjs';
+import { tryJson, writeJson } from '../infra/util.mjs';
+import { cacheRoot, ensureCache } from './cache.mjs';
+
+export const ROLE_MODES = {
+  lead: 'main',
+  reviewer: 'worker',
+  implementer: 'worker',
+  researcher: 'worker',
+  thinker: 'worker',
+  dumbee: 'worker',
+};
+export const ROLES = Object.keys(ROLE_MODES);
+export const roleMode = role => (typeof role === 'string' && Object.hasOwn(ROLE_MODES, role) ? ROLE_MODES[role] : null);
+export const isWorkerRole = role => roleMode(role) === 'worker';
+
+export const HANDLE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+export const isValidHandle = h => typeof h === 'string' && HANDLE_RE.test(h);
+export const orcaTerminalHandle = (env = process.env) => String(env.ORCA_TERMINAL_HANDLE || '').trim();
+
+export const roleMapDir = (bank = BANK) => join(cacheRoot(bank), 'role-map');
+export const roleEntryPath = (handle, bank = BANK) => (isValidHandle(handle) ? join(roleMapDir(bank), `${handle}.json`) : '');
+export const roleMissLogPath = (bank = BANK) => join(cacheRoot(bank), 'role-map-misses.jsonl');
+export const workerSessionsPath = (bank = BANK) => join(cacheRoot(bank), 'role-map-worker-sessions');
+
+/** Atomically register a terminal handle to a role under `<bank>/.cache/role-map/`. */
+export function writeRoleEntry(handle, role, { bank = BANK, now = Date.now() } = {}) {
+  if (!isValidHandle(handle)) throw new Error(`invalid terminal handle: ${String(handle || '')}`);
+  const mode = roleMode(role);
+  if (!mode) throw new Error(`unknown role: ${String(role || '')}; use ${ROLES.join(' | ')}`);
+  ensureCache(bank);
+  const entry = { handle, role, mode, registeredAt: new Date(now).toISOString() };
+  writeJson(roleEntryPath(handle, bank), entry);
+  return entry;
+}
+
+/** Immediate (non-polling) lookup of a terminal handle; returns null when missing or invalid. */
+export function readRoleEntry(handle, bank = BANK) {
+  const file = roleEntryPath(handle, bank);
+  if (!file) return null;
+  const v = tryJson(file);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const mode = roleMode(v.role);
+  if (!mode) return null;
+  return { handle: typeof v.handle === 'string' && v.handle ? v.handle : handle, role: v.role, mode, registeredAt: typeof v.registeredAt === 'string' ? v.registeredAt : '' };
+}
+
+/** Log a role-map miss to stderr and `<bank>/.cache/role-map-misses.jsonl` (fail-open). */
+export function recordRoleMiss({ handle, waitedMs = 0, source = '', bank = BANK, now = Date.now() } = {}) {
+  console.error(`bank: role-map: miss for ${handle || '(empty)'} after ${waitedMs}ms${source ? ` (${source})` : ''}; failing open to main`);
+  if (!existsSync(bank)) return;
+  try {
+    ensureCache(bank);
+    appendFileSync(roleMissLogPath(bank), JSON.stringify({ at: new Date(now).toISOString(), handle, waitedMs, ...(source ? { source } : {}) }) + '\n');
+  } catch {}
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/** Poll the role map for `handle` up to `waitMs`, failing open to `{ hit: false, role: null, mode: 'main' }` on miss. */
+export async function resolveHandleRole(handle, {
+  bank = BANK,
+  waitMs = cfg('timeouts.role_map_wait_ms'),
+  pollMs = cfg('timeouts.role_map_poll_ms'),
+  logMiss = true,
+  source = '',
+} = {}) {
+  if (!handle) return { hit: false, role: null, mode: 'main', waitedMs: 0 };
+  if (!isValidHandle(handle)) {
+    if (logMiss) recordRoleMiss({ handle, waitedMs: 0, source: source ? `${source}:invalid` : 'invalid', bank });
+    return { hit: false, role: null, mode: 'main', waitedMs: 0 };
+  }
+  const first = readRoleEntry(handle, bank);
+  if (first) return { hit: true, ...first, waitedMs: 0 };
+  const start = Date.now();
+  const deadline = start + Math.max(0, Number(waitMs) || 0);
+  const stepMs = Math.max(1, Number(pollMs) || 1);
+  while (Date.now() < deadline) {
+    const step = Math.min(stepMs, Math.max(1, deadline - Date.now()));
+    await sleep(step);
+    const found = readRoleEntry(handle, bank);
+    if (found) return { hit: true, ...found, waitedMs: Date.now() - start };
+  }
+  const waitedMs = Date.now() - start;
+  if (logMiss) recordRoleMiss({ handle, waitedMs, source, bank });
+  return { hit: false, role: null, mode: 'main', waitedMs };
+}
+
+const SID_RE = /^[A-Za-z0-9_.:-]{4,128}$/;
+
+/** Record a top-level worker session ID so later log-sweep runs skip writing a stub for it. */
+export function markWorkerSession(sid, bank = BANK) {
+  if (typeof sid !== 'string' || !SID_RE.test(sid) || !existsSync(bank)) return;
+  try {
+    ensureCache(bank);
+    if (isWorkerSession(sid, bank)) return;
+    appendFileSync(workerSessionsPath(bank), `${sid}\n`);
+  } catch {}
+}
+
+/** True when `sid` was recorded as a top-level worker session. */
+export function isWorkerSession(sid, bank = BANK) {
+  if (typeof sid !== 'string' || !SID_RE.test(sid)) return false;
+  try {
+    return readFileSync(workerSessionsPath(bank), 'utf8').split('\n').includes(sid);
+  } catch { return false; }
+}

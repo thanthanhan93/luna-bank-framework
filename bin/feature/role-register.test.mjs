@@ -1,0 +1,42 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { tmp, mkbank, mkrepo, run, runT } from '../testkit.mjs';
+import { ROLES, readRoleEntry } from '../entity/role-map.mjs';
+
+test('role-register: registers every valid role and overwrites existing handle', () => {
+  const bank = mkbank(), repo = mkrepo('rr');
+  for (const role of ROLES) {
+    const h = `term_${role}_1`;
+    const r = run(bank, repo, 'role-register', '--terminal', h, '--role', role);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, new RegExp(`^registered ${h} as ${role} \\((main|worker)\\)\\n$`));
+    const entry = readRoleEntry(h, bank);
+    assert.equal(entry.role, role);
+    assert.equal(entry.mode, role === 'lead' ? 'main' : 'worker');
+  }
+  const up = run(bank, repo, 'role-register', '--terminal', 'term_reviewer_1', '--role', 'lead');
+  assert.equal(up.status, 0);
+  assert.equal(readRoleEntry('term_reviewer_1', bank).role, 'lead');
+});
+
+test('role-register: rejects bad arguments and missing bank with exit 2', () => {
+  const bank = mkbank(), repo = mkrepo('rr-bad');
+  for (const args of [
+    ['role-register'],
+    ['role-register', '--terminal', 'term_1'],
+    ['role-register', '--role', 'lead'],
+    ['role-register', '--terminal', '../bad', '--role', 'lead'],
+    ['role-register', '--terminal', 'term_1', '--role', 'bogus'],
+    ['role-register', '--terminal', 'term_1', '--role', 'lead', '--extra'],
+  ]) {
+    const r = run(bank, repo, ...args);
+    assert.equal(r.status, 2, args.join(' '));
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /^usage: bank\.mjs role-register --terminal <handle> --role </);
+  }
+  const missing = join(tmp(), 'nobank');
+  const nb = runT(missing, 'role-register', '--terminal', 'term_1', '--role', 'lead');
+  assert.equal(nb.status, 2);
+  assert.match(nb.stderr, /^bank: no bank at /);
+});

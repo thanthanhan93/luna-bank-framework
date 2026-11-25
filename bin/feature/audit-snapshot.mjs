@@ -8,6 +8,7 @@ import { cfg, DAY_MS } from '../infra/config.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import { appendRows, readHistory, lastSnapshotAt, migrateAudit, HISTORY_REL } from '../entity/audit-history.mjs';
 import { auditDir, ensureCache } from '../entity/cache.mjs';
+import { orcaTerminalHandle, resolveHandleRole } from '../entity/role-map.mjs';
 
 const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
 
@@ -56,6 +57,7 @@ export async function auditMain([sub, ...args]) {
   if (!existsSync(BANK)) { if (!bg) console.error(`bank: audit: no bank at ${BANK}`); return bg ? 0 : 1; }
   if (bg) { // hook path: cheap due check here, the snapshot in a detached child; always exit 0
     try {
+      if ((await resolveHandleRole(orcaTerminalHandle(), { bank: BANK, logMiss: false, source: 'audit' })).mode === 'worker') return 0;
       if (!due || isDue(BANK)) {
         const c = spawn(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'audit', 'snapshot', ...(due ? ['--due'] : [])], { detached: true, stdio: 'ignore', env: process.env });
         c.on('error', () => {});

@@ -1,11 +1,13 @@
 // Guard dispatcher: runs the guards of one hook event, fails open, records every run and fire. Used by: bin/cmd/guard.mjs `run`.
 // Static imports are entity and infra only (`bank guard run` is a hot command); limits, check and reply load by dynamic import. The caller calls `sent()` once the reply is on stdout. No queue: an inject replies at its moment or not at all.
 import { BANK } from '../infra/roots.mjs';
+import { cfg } from '../infra/config.mjs';
 import { project } from '../infra/git.mjs';
 import { readGuards, CELLS, CLIS, MOMENT_OF } from '../entity/guard.mjs';
 import { cacheRoot } from '../entity/cache.mjs';
 import { appendSignal } from '../entity/guard-signal.mjs';
 import { matchGuard, matchError } from '../entity/guard-match.mjs';
+import { orcaTerminalHandle, readRoleEntry, resolveHandleRole } from '../entity/role-map.mjs';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -73,7 +75,10 @@ async function step(x, g, decide, timeoutMs) {
 function answer(x, compose, failure) {
   if (failure) rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: failure });
   const shown = [...x.fires];
-  const reply = compose ? compose(x.m, shown).reply : null;
+  let reply = compose ? compose(x.m, shown).reply : null;
+  if (reply?.hookSpecificOutput && x.event.hook_event_name === 'SessionStart') {
+    reply = { ...reply, hookSpecificOutput: { ...reply.hookSpecificOutput, hookEventName: 'SessionStart' } };
+  }
   for (const f of shown) rec(x, { guard: f.id, version: f.version, kind: 'fire', effect: f.effect });
   x.dead = true;
   const notes = [...x.errs].map(([id, detail]) => [id, `guard ${id}: ${detail} (failed open; later errors are recorded only)`]);
@@ -125,6 +130,22 @@ async function run(x) {
 export async function dispatch({ moment, cli, event, bank = BANK, now = new Date() } = {}, deps = {}) {
   const m = moment ?? MOMENT_OF[event?.hook_event_name];
   if (!Object.hasOwn(CELLS, m) || !CLIS.includes(cli) || !isObj(event)) return none();
-  const x = { m, cli, event, bank, now, deps, sid: String(event.session_id || 'unknown'), wrote: false, dead: false, noProject: false, errs: new Map(), fires: [], lim: null };
+  let ev = event;
+  if (!ev.agent_id) {
+    const handle = orcaTerminalHandle();
+    if (ev.hook_event_name === 'SessionStart') {
+      if (!handle || m !== 'subagent-start') return none();
+      const waitBudget = Math.max(0, cfg('timeouts.guard_dispatch_ms') - Math.floor(cfg('timeouts.guard_check_ms') / 2));
+      const roleInfo = await resolveHandleRole(handle, { bank, waitMs: Math.min(cfg('timeouts.role_map_wait_ms'), waitBudget), source: 'guard subagent-start' });
+      if (!roleInfo.hit || roleInfo.mode !== 'worker') return none();
+      ev = { ...ev, agent_id: String(ev.session_id || handle), agent_type: roleInfo.role, top_level_worker: true };
+    } else if (handle) {
+      const entry = readRoleEntry(handle, bank);
+      if (entry?.mode === 'worker') {
+        ev = { ...ev, agent_id: String(ev.session_id || handle), agent_type: entry.role, top_level_worker: true };
+      }
+    }
+  }
+  const x = { m, cli, event: ev, bank, now, deps, sid: String(ev.session_id || 'unknown'), wrote: false, dead: false, noProject: false, errs: new Map(), fires: [], lim: null };
   try { return await run(x); } catch (e) { x.dead = true; dlog('dispatcher', `crash: ${e?.message ?? e}`); return { reply: null, wrote: x.wrote, sent: () => {} }; }
 }
