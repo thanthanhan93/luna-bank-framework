@@ -11,6 +11,21 @@ const stubClaude = (dir, log, listOut = '', failOn = '') => { mkdirSync(dir, { r
 // PATH without claude: BASE may hold a real one; filter by checking
 const cleanPath = () => { const d = tmp(); for (const n of ['node', 'git']) spawnSync('ln', ['-s', join(bin(n), n), join(d, n)]); return d; }; // only node+git: no claude
 
+test('agy setup preserves other hooks and is repeatable', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const file = join(home, '.gemini/config/hooks.json'); mkdirSync(dirname(file), { recursive: true });
+  const other = { PreInvocation: [{ command: 'orca-status' }] };
+  writeFileSync(file, JSON.stringify({ 'orca-status': other }));
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  const first = run(env, 'setup'); assert.equal(first.status, 0, first.stdout + first.stderr);
+  const data = JSON.parse(readFileSync(file, 'utf8'));
+  assert.deepEqual(data['orca-status'], other);
+  assert.match(data['luna-bank'].SessionStart[0].command, /adapters\/agy\/bank.mjs/);
+  const before = readFileSync(file, 'utf8');
+  const second = run(env, 'setup'); assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.equal(readFileSync(file, 'utf8'), before);
+});
+
 test('fresh run creates all, rerun all ok', () => {
   const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
   const env = mk(home, {}, `${sd}:${BASE}`);
@@ -34,11 +49,12 @@ test('agy links framework skills idempotently and uninstall preserves unrelated 
   for (const name of ['curate', 'audit-knowledge']) assert.ok(lstatSync(join(skills, name)).isSymbolicLink());
   const second = run(env, 'setup'); assert.equal(second.status, 0, second.stdout + second.stderr);
   assert.doesNotMatch(second.stdout, /^created .*\.gemini\/config\/skills/m);
-  assert.equal(readFileSync(hooks, 'utf8'), '{"hooks":"keep"}');
+  const after = JSON.parse(readFileSync(hooks, 'utf8'));
+  assert.equal(after.hooks, 'keep'); assert.ok(after['luna-bank']);
   const result = run(env, 'uninstall'); assert.equal(result.status, 0, result.stdout + result.stderr);
   for (const name of ['curate', 'audit-knowledge']) assert.equal(existsSync(join(skills, name)), false);
   assert.equal(realpathSync(join(skills, 'orchestration')), realpathSync(foreign));
-  assert.ok(existsSync(join(skills, 'graphify'))); assert.equal(readFileSync(hooks, 'utf8'), '{"hooks":"keep"}');
+  assert.ok(existsSync(join(skills, 'graphify'))); assert.deepEqual(JSON.parse(readFileSync(hooks, 'utf8')), { hooks: 'keep' });
 });
 
 test('framework skills link into $CLAUDE_CONFIG_DIR/skills when set', () => {

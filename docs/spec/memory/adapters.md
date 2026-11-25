@@ -173,31 +173,37 @@ Setup adds no global instructions link: repo and role-specific bank context must
 | copy, graphify or hashing | fails | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup.test.mjs "git graph hooks: copy, graphify, or hashing failure writes failed stamp when possible and does not block git" |
 | copy, graphify or hashing | times out | writes a failed stamp when possible; git action is not blocked | graph can be stale; repair and rebuild | test: bin/feature/setup.test.mjs "git graph hooks: graphify timeout writes failed timeout stamp and does not block git" |
 
+## agy
+
+The agy adapter translates startup, invocation, tool and stop events to bank commands.
+Its setup, event mappings and explicit parity gaps are documented in [`adapters/agy/README.md`](../../../adapters/agy/README.md).
+Role-dependent context remains owned by `bank:work/luna-bank-framework/backlog/worker-sessions-get-subagent-context.md`.
+
 ## Parity
 
 One row per bank command a hook or adapter calls; cells are machine-parsed.
 
-| Command | Claude Code | opencode |
-|---|---|---|
-| `agent-isolation` | done: PreToolUse (Agent) | n/a: Claude Agent tool isolation field has no counterpart |
-| `backlog sync` | done: SessionStart | done: context hook |
-| `context glossary` | done: SessionStart | done: context hook |
-| `context index` | done: SessionStart | done: context hook |
-| `context protocol` | done: SessionStart | done: context hook |
-| `context role` | n/a: hooks read role map directly | done: context hook |
-| `context rules` | done: SessionStart | done: context hook (--global) |
-| `context skills` | done: SessionStart | done: context hook |
-| `context subagent` | done: SubagentStart | done: context hook (child or dispatched) |
-| `context works` | done: SessionStart | done: context hook |
-| `context-check` | done: UserPromptSubmit, Stop, PreCompact | done: session.step.ended / turn end |
-| `audit snapshot` | done: SessionStart | done: context hook, main session only |
-| `curate-bg` | done: SessionStart | done: context hook |
-| `git-guard` | done: PreToolUse (Bash) | done: execute.before |
-| `guard run` | done: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) |
-| `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction, location.shutdown |
-| `log-sweep` | done: SessionStart | done: setup |
-| `skills-sync` | done: SessionStart | done: context hook |
-| `sync` | done: SessionEnd | done: location.shutdown |
+| Command | Claude Code | opencode | agy |
+|---|---|---|---|
+| `agent-isolation` | done: PreToolUse (Agent) | n/a: Claude Agent tool isolation field has no counterpart | n/a: Claude Agent tool isolation field has no counterpart in agy invoke_subagent |
+| `backlog sync` | done: SessionStart | done: context hook | done: SessionStart |
+| `context glossary` | done: SessionStart | done: context hook | done: SessionStart |
+| `context index` | done: SessionStart | done: context hook | done: SessionStart |
+| `context protocol` | done: SessionStart | done: context hook | done: SessionStart |
+| `context role` | n/a: hooks read role map directly | done: context hook | gap: no role marker (worker-sessions-get-subagent-context) |
+| `context rules` | done: SessionStart | done: context hook (--global) | done: SessionStart (--global) |
+| `context skills` | done: SessionStart | done: context hook | done: SessionStart |
+| `context subagent` | done: SubagentStart | done: context hook (child or dispatched) | gap: no SubagentStart event and no role marker (worker-sessions-get-subagent-context) |
+| `context works` | done: SessionStart | done: context hook | done: SessionStart |
+| `context-check` | done: UserPromptSubmit, Stop, PreCompact | done: session.step.ended / turn end | done: PreInvocation (invocation 0), Stop |
+| `audit snapshot` | done: SessionStart | done: context hook, main session only | done: SessionStart |
+| `curate-bg` | done: SessionStart | done: context hook | done: SessionStart |
+| `git-guard` | done: PreToolUse (Bash) | done: execute.before | done: PreToolUse (run_command) |
+| `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) | done: PreInvocation (invocation 0), PreToolUse, PostToolUse (no inject channel); no PreCompact or SubagentStart |
+| `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction, location.shutdown | gap: no agy transcript source in bin/source/ |
+| `log-sweep` | done: SessionStart | done: setup | done: SessionStart |
+| `skills-sync` | done: SessionStart | done: context hook | done: SessionStart |
+| `sync` | done: SessionEnd | done: location.shutdown | done: Stop (approximates SessionEnd) |
 
 ## Invariants
 
