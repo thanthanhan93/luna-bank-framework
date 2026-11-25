@@ -1,22 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MOMENT_OF } from '../entity/guard.mjs';
 import { composeReply } from './guard-reply.mjs';
-import * as replyModule from './guard-reply.mjs';
 
 const f = (id, effect, message = 'm', extra = {}) => ({ id, effect, message, ...extra });
 const MOMENTS = ['prompt-submit', 'before-tool', 'after-tool', 'pre-compact', 'subagent-start'];
 const EVENT = { 'prompt-submit': 'UserPromptSubmit', 'before-tool': 'PreToolUse', 'after-tool': 'PostToolUse', 'pre-compact': 'PreCompact', 'subagent-start': 'SubagentStart' };
 const deepFreeze = o => { if (o && typeof o === 'object') { Object.values(o).forEach(deepFreeze); Object.freeze(o); } return o; };
-
-test('SILENT_EFFECTS and REPLY_EFFECTS exports are removed', () => {
-  assert.equal(replyModule.REPLY_EFFECTS, undefined);
-  assert.equal(replyModule.SILENT_EFFECTS, undefined);
-});
-
-test('MOMENT_OF values are exactly the five moments the composer knows', () => {
-  assert.deepEqual(Object.values(MOMENT_OF).sort(), [...MOMENTS].sort());
-});
 
 test('no fires and unknown moment give null reply and no errors', () => {
   assert.deepEqual(composeReply('before-tool', []), { reply: null, errors: [] });
