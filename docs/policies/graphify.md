@@ -1,8 +1,19 @@
 # graphify rules
 
-Read before tracing code relationships (who calls / what breaks).
+Read at the moments in "When to use".
 
-- Trace from `graphify affected "<symbol>"` and `graphify explain <path>::<symbol>`, never guessed.
+## When to use
+
+| Moment | Command | Replaces |
+|---|---|---|
+| Before reading code you cannot place (a function in a large file, how A reaches B) | `explain <path>::<name>`, `path "A" "B"` | reading the whole file or following imports by hand |
+| Before editing, renaming or removing a function, class or constant, or reviewing a diff | `affected "<name>"` | grepping the name, guessing the readers |
+
+After `explain`, `grep -n` then `Read` with offset/limit.
+
+## Rules
+
+- Trace from `graphify affected "<name>"`, `graphify explain <path>::<name>` and `graphify path "A" "B"`, never guessed.
 - Never grep or Read inside `graphify-out/`. Sole exception: the confidence-mix script below.
 
 ## Freshness
@@ -15,14 +26,15 @@ Read before tracing code relationships (who calls / what breaks).
 
 ## Commands
 
-- `explain <path>::<symbol>`: locates one symbol (start line + connections; node id when a name is ambiguous). A locator, not an outline or source reader.
+- `explain <path>::<name>`: locates one function, class or constant (start line + connections; node id when a name is ambiguous). A locator, not an outline or source reader.
 - `query`: relationships. Output truncates at default budget.
-- `affected "<symbol>"`: who calls it / what breaks.
+- `affected "<name>"`: who calls it / what breaks.
+- `path "A" "B"`: how A reaches B.
 - Exact structure of branch code: `grep -n`, then `Read` with offset/limit.
 
 ## Quoting conclusions
 
-Report the confidence mix with any `query` or `explain` conclusion (blast radius, affected files):
+Report the confidence mix with any `query`, `explain`, `path` or `affected` conclusion (blast radius, affected files):
 
 - Count `graphify-out/graph.json` edges by `confidence` (`EXTRACTED`/`INFERRED`/`AMBIGUOUS`) and `_origin` (`ast`/`semantic`) with a one-line script.
 - Claim resting on non-`EXTRACTED` edges: open the file to verify first.

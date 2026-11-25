@@ -20,7 +20,7 @@ Data lives in luna-knowledge-bank at `$MEMORY_BANK` (default `~/bank`); this rep
 ## Rules
 
 - Reader is an agent: short, dense, no filler.
-- Before tracing code relationships (who calls / what breaks): Read `docs/policies/graphify.md`. Never guess them; never grep or Read files inside `graphify-out/`.
+- Before reading code you cannot place, editing a function, class or constant, or reviewing a diff: Read `docs/policies/graphify.md`. Never guess relationships; never grep or Read files inside `graphify-out/`.
 - Never work on `main` (parallel sessions; git-guard blocks branch switches and file checkout there): one worktree per plan, merge via PR, then `git worktree remove`.
 - Before opening a PR: `git fetch` and merge `origin/main` into the worktree branch; resolve conflicts before the review stack grows (parallel sessions move `main` under long-running worktrees).
 - `agent-skills/` and `commands/` (skills/commands, and curate agents in `commands/curate/agents/`) are symlinked into `~/.claude/` from the main checkout by `bank setup`: merging to `main` makes them live.
