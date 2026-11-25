@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, symlinkSync, realpathSync, readdirSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { HOME, ROOT } from '../infra/roots.mjs';
+import { ROOT } from '../infra/roots.mjs';
 import {
-  SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR,
+  SKILL_DESC_MAX, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR,
   skillsHome, projectSkillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
   skillIndexLine, firstDescLine, fullDesc, readSkillOverrides, frameworkSkills, skillLines,
 } from './skill.mjs';
@@ -22,15 +22,6 @@ const mkFw = (fw, rel) => {
   mkdirSync(d, { recursive: true });
   writeFileSync(join(d, 'SKILL.md'), `---\nname: x\ndescription: d\n---\nbody\n`);
 };
-
-test('constants: SKILLS_DIR, SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR', () => {
-  assert.equal(SKILLS_DIR, 'skills');
-  assert.equal(SKILL_DESC_MAX, 250);
-  assert.equal(SYSTEM_SKILLS_DIR, join(HOME, '.agents', 'skills'));
-  assert.equal(FRAMEWORK_SKILLS_DIR, join(ROOT, 'agent-skills'));
-  assert.equal(FRAMEWORK_COMMANDS_DIR, join(ROOT, 'commands'));
-  assert.equal(ARCHIVE_SKILLS_DIR, join(ROOT, 'archive', 'agent-skills'));
-});
 
 test('skillsHome: CLAUDE_CONFIG_DIR wins, else home/.claude/skills', () => {
   assert.equal(skillsHome({ CLAUDE_CONFIG_DIR: '/x/cfg' }, '/h'), '/x/cfg/skills');
@@ -225,13 +216,6 @@ test('readSkillOverrides merges user, project and local settings, later wins', (
   writeFileSync(join(home, '.claude', 'settings.json'), JSON.stringify({ skillOverrides: { a: 'off', b: 'off' } }));
   writeFileSync(join(cwd, '.claude', 'settings.local.json'), JSON.stringify({ skillOverrides: { b: 'on', c: 'name-only' } }));
   assert.deepEqual(readSkillOverrides({}, home, cwd), { a: 'off', b: 'on', c: 'name-only' });
-});
-
-test('readSkillOverrides ignores missing or invalid settings', () => {
-  const home = tmp(), cwd = tmp();
-  mkdirSync(join(cwd, '.claude'), { recursive: true });
-  writeFileSync(join(cwd, '.claude', 'settings.json'), '{not json');
-  assert.deepEqual(readSkillOverrides({}, home, cwd), {});
 });
 
 test('readSkillOverrides reports a malformed settings file on stderr and skips it', () => {

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync, utimesSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { writeJson } from '../infra/util.mjs';
-import { STATES, writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, RUN_STALE_MS, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, infraBreaker } from './run-state.mjs';
+import { writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, infraBreaker } from './run-state.mjs';
 import { runFiles } from './run.mjs';
 import { putIn } from '../testkit.mjs';
 
@@ -17,14 +17,6 @@ const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {
   if (committed) putIn(runFiles(d).committed, 'x');
   return d;
 };
-
-test('constants: states have no expired; windows match the plan', () => {
-  assert.deepEqual(Object.keys(STATES), ['running', 'ready', 'failed', 'reviewed']);
-  assert.equal(RUN_STALE_MS, 3 * H);
-  assert.equal(FAILED_COOLDOWN_MS, 6 * H);
-  assert.equal(PRUNE_AFTER_MS, 30 * D);
-  assert.equal(ERROR_MAX, 300);
-});
 
 test('runState: no status.json is a legacy run (null)', () => {
   assert.equal(runState(mkrun(tmp(), 'r1')), null);

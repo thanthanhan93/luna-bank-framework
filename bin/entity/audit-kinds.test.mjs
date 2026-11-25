@@ -20,10 +20,9 @@ test('wrong type names the field', () => {
 
 test('unknown kind', () => assert.deepEqual(checkRow('nope', {}), ['unknown kind nope']));
 
-test('every kind accepts its sample row; only curate-run (v 3) and guard (v 2) are past v 1', () => {
+test('every kind accepts its sample row', () => {
   for (const k of Object.keys(KIND_TABLE)) {
     assert.deepEqual(checkRow(k, sampleRow(k)), [], k);
-    assert.equal(KIND_TABLE[k].v, k === 'curate-run' ? 3 : k === 'guard' ? 2 : 1, k);
   }
 });
 

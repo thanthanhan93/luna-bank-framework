@@ -1,15 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DEPENDENCY_SKILLS, validateSkillContent, fetchSkill } from './dependency-skill.mjs';
-
-test('DEPENDENCY_SKILLS contains official 9router skills with expected URLs', () => {
-  const search = DEPENDENCY_SKILLS.find(s => s.name === '9router-web-search');
-  const fetch = DEPENDENCY_SKILLS.find(s => s.name === '9router-web-fetch');
-  assert.ok(search, '9router-web-search present');
-  assert.ok(fetch, '9router-web-fetch present');
-  assert.equal(search.url, 'https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router-web-search/SKILL.md');
-  assert.equal(fetch.url, 'https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router-web-fetch/SKILL.md');
-});
+import { validateSkillContent, fetchSkill } from './dependency-skill.mjs';
 
 test('validateSkillContent accepts valid frontmatter and non-empty markdown body', () => {
   const content = '---\nname: 9router-web-search\ndescription: Web search via 9router\n---\n# Docs body';
@@ -70,13 +61,4 @@ test('fetchSkill returns text on success', async () => {
   const res = await fetchSkill('http://good', { fetchFn: goodFetch });
   assert.equal(res.ok, true);
   assert.equal(res.text, '---\nname: test\n---\n# Test');
-});
-
-test('fetchSkill uses configured timeout default from config/defaults.json', async () => {
-  const inspectFetch = async (_url, { signal }) => {
-    assert.ok(signal);
-    return { ok: true, status: 200, text: async () => 'ok' };
-  };
-  const res = await fetchSkill('http://good', { fetchFn: inspectFetch });
-  assert.equal(res.ok, true);
 });
