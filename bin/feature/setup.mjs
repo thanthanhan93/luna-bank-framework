@@ -145,6 +145,60 @@ function configAndCliLinks() {
   if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').includes(lb)) console.log('add to your shell profile: export PATH="$HOME/.local/bin:$PATH"');
 }
 
+function isDirectSymlink(dest, target) {
+  try {
+    const st = lstatSync(dest);
+    if (!st.isSymbolicLink()) return false;
+    const raw = resolve(dirname(dest), readlinkSync(dest));
+    return realpathSync(dest) === realpathSync(target) &&
+      realpathSync(dirname(raw)) === realpathSync(dirname(target)) &&
+      basename(raw) === basename(target);
+  } catch { return false; }
+}
+
+function globalInstructionsStep() {
+  section('Global Instructions');
+  const bankFile = join(BANK, 'config', 'CLAUDE.md');
+  let bankExists = existsSync(bankFile);
+  for (const dest of [join(HOME, '.claude', 'CLAUDE.md'), join(HOME, '.gemini', 'GEMINI.md')]) {
+    let st = null;
+    try { st = lstatSync(dest); } catch {}
+    if (!st) {
+      if (!bankExists) { say('skipped', dest, 'nothing to migrate'); continue; }
+      if (DRY) { say('would create', dest, bankFile); continue; }
+      mkdirSync(dirname(dest), { recursive: true });
+      symlinkSync(bankFile, dest);
+      say('created', dest, bankFile);
+      continue;
+    }
+    if (st.isSymbolicLink()) {
+      if (bankExists && isDirectSymlink(dest, bankFile)) { say('ok', dest, bankFile); continue; }
+      conflicts++;
+      say('conflict', dest, bankFile);
+      continue;
+    }
+    if (!st.isFile() || bankExists) {
+      conflicts++;
+      say('conflict', dest, bankFile);
+      continue;
+    }
+    if (DRY) {
+      say('would create', bankFile);
+      say('would relink', dest, bankFile);
+      bankExists = true;
+      continue;
+    }
+    const content = readFileSync(dest, 'utf8');
+    mkdirSync(dirname(bankFile), { recursive: true });
+    writeFileSync(bankFile, content);
+    bankExists = true;
+    say('created', bankFile);
+    unlinkSync(dest);
+    symlinkSync(bankFile, dest);
+    say('relinked', dest, bankFile);
+  }
+}
+
 function removeArchivedSkillLinks(dest, liveSkills) {
   if (!existsSync(dest)) return;
   for (const name of readdirSync(dest)) {
@@ -663,6 +717,7 @@ function agyHooksStep() {
 export async function setup() {
   bankSkeleton();
   configAndCliLinks();
+  globalInstructionsStep();
   const claude = claudeLinks();
   if (!claude) return 1;
   pluginStep();
