@@ -3,7 +3,7 @@
 ## Purpose
 
 The role context matrix: what a session running each role receives from the bank on each CLI, as observed by live probes on 2026-11-24, and the target per the owner decision of 2026-11-24.
-The fix items `work/luna-bank-framework/backlog/worker-sessions-get-subagent-context.md` and `work/luna-bank-framework/backlog/onboard-agy-onto-the-bank.md` take their cell values from this file.
+The fix items `work/luna-bank-framework/backlog/done/worker-sessions-get-subagent-context-2026-11-25.md` and `work/luna-bank-framework/backlog/done/onboard-agy-onto-the-bank-2026-11-24.md` (both done) took their cell values from this file; the open agy gaps are in [adapters](adapters.md) "agy".
 
 ## Terms
 
@@ -22,7 +22,7 @@ Channels and markers:
 - **opencode main session**: the plugin context hook joins glossary, protocol, rules `--global`, skills, INDEX, works (`adapters/opencode/bank.js:135-137`).
 - **opencode child session**: `parentID` set, `ORCA_TERMINAL_HANDLE` mapped to a worker role via `context role` (overrides `BANK_DISPATCH=1`; `lead` keeps main context), or the process marked `BANK_DISPATCH=1` without `ORCA_TERMINAL_HANDLE` (`adapters/opencode/bank.js`); it gets `context subagent --cli opencode` and `subagent-start` only.
   The env markers reach the plugin only when opencode runs the plugin in-process (`--standalone`); a plain `opencode run` attaches to the shared background service, whose process does not see the variable (probes P4, P5).
-- **agy**: no bank adapter (`adapters/` holds only `opencode`); `bank setup` writes `~/.gemini/config/pstack-models.md` and links playbooks, but no hook loads them (`~/.gemini/config/hooks.json` has no `SessionStart` entry).
+- **agy**: adapter `adapters/agy/bank.mjs` is installed by `bank setup` as the `luna-bank` entry in `~/.gemini/config/hooks.json`; the probes P11 (before the adapter) and P12, P13 (with it) below show what reaches a session.
 
 Context parts: glossary, protocol, INDEX, works, rules project, rules global, skills project, skills global, guards; loaded by the commands owned by [adapters](adapters.md) steps 2 and 4.
 
@@ -40,7 +40,7 @@ Cell marks:
 | The role x CLI x part matrix, observed and target | this file |
 | Which CLI event runs which bank command | [adapters](adapters.md) |
 | The bank-wide context switch, main and subagent off lists | [README](README.md) step 2 |
-| Worker marker mechanics and their fixes | `bank:work/luna-bank-framework/backlog/worker-sessions-get-subagent-context.md`, `bank:work/luna-bank-framework/backlog/onboard-agy-onto-the-bank.md` |
+| Worker marker mechanics and their fixes | `bank:work/luna-bank-framework/backlog/done/worker-sessions-get-subagent-context-2026-11-25.md` (claude, opencode; done), the agy adapter gaps item named in [adapters](adapters.md) "agy" (agy) |
 
 ## Target (owner decision, 2026-11-24)
 
@@ -49,7 +49,7 @@ Cell marks:
 - Worker roles (reviewer, implementer, researcher) get the **subagent group only**: rules and skills plus the subagent-start guard; no glossary, protocol, INDEX or works.
 - Worker roles write no session log or stub; results travel via `worker_done` and `backlog comment`.
   Worker roles may spawn subagents (`no-nested-subagent` exempts `top_level_worker: true`).
-- On agy the target has no delivery mechanism today; `onboard-agy-onto-the-bank` owns building it.
+- On agy the delivery mechanism exists (the `SessionStart` hook injects the main set); it has no role marker, so every agy session gets the main set, and under an Orca launch the injection is lost to a timeout (P13).
 
 ## Probes (2026-11-24, this run)
 
@@ -71,6 +71,8 @@ Persistent evidence: the Claude transcripts and subagent transcripts under `~/.c
 | P9 | `opencode run … '<spawn one explore subagent>'` twice | Child `ses_df0d9c4daffefoiJaxIlqTmADL` (parent `ses_df0d9d6acffc0Gp9Li6ba7iK4O`): all five headings ABSENT; it quoted the repo `CLAUDE.md` "Reader is an agent" line, so the repo file loads for children. Guard signal `bank:.cache/guards/luna-bank-framework/2026-11-24-ses_df0d.jsonl`: `tool-call-inject` run + fire (effect inject) with the child's `agent_id`. A second child reported GUARD-ABSENT for the inject line; per the `run-opencode-headless` skill a self-report can miss an inject, the signal is the evidence. |
 | P10 | `node bin/bank.mjs context status` and `context <part> \| wc -c` | main off: `index`; subagent off: `rules`, `skills`. Sizes from this worktree: glossary 6179, protocol 9029, rules 2257, rules `--global` 13371, skills 6277, index 0, works 943, `subagent --cli claude` 0, `subagent --cli opencode` 0. Works (and any part backed by bank state) drifts: works re-read 996 B the same evening. |
 | P11 | `agy --dangerously-skip-permissions --output-format json -p='<quote-probe>'` | All five headings ABSENT; loaded rules: the repo `AGENTS.md` only. `grep -c SessionStart ~/.gemini/config/hooks.json` = 0. |
+| P12 | 2026-11-25, `env -u ORCA_TERMINAL_HANDLE agy --dangerously-skip-permissions --output-format json -p='<list bank headings>'` from `/tmp/agy-probe`, `BANK_FRAMEWORK` = this worktree | The model listed `# Bank glossary` with its sections, `# Memory bank protocol` with its sections, and `# Bank rules` plus a global rule (`# Humanize replies to the user`). Works and skills headings were not in the answer, so those two parts are unconfirmed. |
+| P13 | same run with `ORCA_TERMINAL_HANDLE` set (Orca shell); replay `BANK_ADAPTER_TIMEOUT_MS=5000 node adapters/agy/bank.mjs < <recorded SessionStart payload>` vs `=15000` | Live run: the model reported no bank headings ("None."). Replay: 0 injected steps at 5000 ms, 3 at 15000 ms. `bank context glossary` prints `role-map: miss for term_… after 5000ms; failing open to main` first; `timeouts.adapter_ms` and `timeouts.role_map_wait_ms` are both 5000 (`config/defaults.json`), so the adapter kills each `context` call before it fails open. |
 
 ## Observed vs target
 
@@ -142,20 +144,20 @@ Repo files (`AGENTS.md` / `CLAUDE.md` of the checkout) load for children through
 
 ### agy — all roles
 
-| Part | dispatcher | brainstormer | lead | worker roles |
-|---|---|---|---|---|
-| glossary | none [P11] gap | none gap | none gap | none gap |
-| protocol | none gap | none gap | none gap | none gap |
-| INDEX | none gap | none gap | none gap | none gap |
-| works | none gap | none gap | none gap | none gap |
-| rules project | none [P11] gap | none gap | none gap | none gap |
-| rules global | none gap | none gap | none gap | none gap |
-| skills project | none gap | none gap | none gap | none gap |
-| skills global | none gap | none gap | none gap | none gap |
-| guards | none (no adapter) gap | none gap | none gap | none gap |
+Role-blind: no part differs by role, because agy hooks carry no role marker.
 
-agy loads the repo `AGENTS.md` of its cwd and its own system skills; nothing from the bank reaches it [P11].
-The `cheap` preset (default) routes implementer, reviewer, thinker and researcher to agy (`pstack/models.md` Presets), so in the default preset every worker role runs with zero bank context.
+| Part | Outside an Orca launch [P12] | Under an Orca launch [P13] |
+|---|---|---|
+| glossary | in OK | none (timeout) gap |
+| protocol | in OK | none gap |
+| INDEX | off (trial), as on other CLIs | off |
+| works | unconfirmed | none gap |
+| rules global | in OK | none gap |
+| skills project | unconfirmed | none gap |
+| guards | before-tool, prompt-submit (invocation 0), after-tool run; no inject channel after tools | same hooks fire; the timeout also hits guard calls that wait on the role map (unprobed) |
+
+Target for worker roles (subagent group only) is not met on agy: every role gets the main set when injection works, and none under Orca.
+The `cheap` preset (default) routes implementer, reviewer, thinker and researcher to agy (`pstack/models.md` Presets), so in the default preset a dispatched worker gets either the full main set or nothing.
 
 ## Open
 
