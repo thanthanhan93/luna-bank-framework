@@ -11,7 +11,9 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const mapPath = resolve(root, 'docs/map.md');
 const mapText = () => readFileSync(mapPath, 'utf8');
 const tracked = execFileSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' }).split('\n').filter(Boolean);
+const trackedSet = new Set(tracked);
 const topLevel = new Set(tracked.map(f => f.split('/')[0]));
+const mapAreaFiles = () => tracked.filter(f => /^docs\/map\/[^/]+\.md$/.test(f));
 
 test('map.md: required headings in fixed order', () => {
   const required = ['## Start here by task', '## Mental model and main flows', '## Annotated directory tree', '## Entry points', '## Boundaries and conventions', '## Invariants and gotchas'];
@@ -26,13 +28,19 @@ test('map.md: required headings in fixed order', () => {
 });
 
 test('map.md: repo paths at tracked top-level entries exist', () => {
-  const tokens = [...mapText().matchAll(/`([^`]+)`/g)].map(m => m[1]);
-  const paths = tokens.filter(t => {
-    if (/\s/.test(t) || t.startsWith('bank:') || /[<$~*{}|]/.test(t) || t.startsWith('/')) return false;
-    return topLevel.has(t.split('/')[0]);
-  });
-  assert.ok(paths.length > 10, 'expected repo paths in map.md');
-  for (const p of paths) assert.ok(existsSync(resolve(root, p)), `path in map.md does not exist: ${p}`);
+  const files = ['docs/map.md', ...mapAreaFiles()];
+  let totalPaths = 0;
+  for (const rel of files) {
+    const text = readFileSync(resolve(root, rel), 'utf8');
+    const tokens = [...text.matchAll(/`([^`]+)`/g)].map(m => m[1]);
+    const paths = tokens.filter(t => {
+      if (/\s/.test(t) || t.startsWith('bank:') || /[<$~*{}|]/.test(t) || t.startsWith('/')) return false;
+      return topLevel.has(t.split('/')[0]);
+    });
+    totalPaths += paths.length;
+    for (const p of paths) assert.ok(existsSync(resolve(root, p)), `path in ${rel} does not exist: ${p}`);
+  }
+  assert.ok(totalPaths > 10, 'expected repo paths in map.md');
 });
 
 test('map.md: every top-level repo dir is listed', () => {
@@ -47,6 +55,23 @@ test('map.md: every hook event is in the Mental model section', () => {
   const m = mapText().match(/\n## Mental model and main flows\n([\s\S]*?)(?=\n## |$)/);
   assert.ok(m, 'Mental model section not found');
   for (const e of events) assert.ok(m[1].includes(`\`${e}\``), `add \`${e}\` (backticked) to docs/map.md Mental model and main flows`);
+});
+
+test('map.md: area links resolve and every docs/map/*.md is linked', () => {
+  const links = [...mapText().matchAll(/\]\((map\/[^)]+\.md)\)/g)].map(m => `docs/${m[1]}`);
+  assert.ok(links.length > 0, 'expected area links ](map/<x>.md) in docs/map.md');
+  for (const rel of links) {
+    assert.ok(trackedSet.has(rel) && existsSync(resolve(root, rel)), `linked area file missing or untracked: ${rel}`);
+  }
+  const linked = new Set(links);
+  for (const rel of mapAreaFiles()) {
+    assert.ok(linked.has(rel), `docs/map/*.md file is not linked from docs/map.md: ${rel}`);
+  }
+});
+
+test('map.md: router byte length < 21700', () => {
+  const bytes = Buffer.byteLength(mapText(), 'utf8');
+  assert.ok(bytes < 21700, `docs/map.md is ${bytes} bytes (must be < 21700)`);
 });
 
 // docs/policies/coding-standards.md "Rules for new code", enforced below: layers are folders (bin/cmd, feature, entity, infra, source; layer = folder name, no hand-listed
