@@ -108,7 +108,7 @@ if (process.env.STUB_CUSTOM) {
 }
 `;
 
-export function createHarness({ tmp, mkrepo, mkput, withDefaultBank = false }) {
+export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank = false }) {
   const t = () => tmp('bank-oc-');
   // setup() spawns `log-sweep --bg`, which reads ~/.claude/projects: point HOME at an empty dir so no test sweeps the real machine's sessions.
   process.env.HOME = t();
@@ -219,6 +219,11 @@ export function createHarness({ tmp, mkrepo, mkput, withDefaultBank = false }) {
   }
 
   const recordedGet = async () => ({ ...fx('session.get'), location: { directory: repo } });
+  const spawnReal = (bankPath, cwd, args, input, env = {}) => spawnBank(args, {
+    env: { ...process.env, MEMORY_BANK: bankPath, ...env },
+    cwd,
+    input: input === undefined ? '' : (typeof input === 'string' ? input : JSON.stringify(input)),
+  });
 
-  return { t, repo, bank, put, kput, load, stubEnv, withMode, withCustom, recordedGet };
+  return { t, repo, bank, put, kput, load, stubEnv, withMode, withCustom, recordedGet, spawnReal };
 }
