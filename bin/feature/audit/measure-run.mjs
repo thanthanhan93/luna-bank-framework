@@ -36,7 +36,6 @@ export function loadKinds(bank, names) {
   return { byKind, skipped };
 }
 
-// A declared field the row's own version lacks is reported missing, never inferred.
 const missingFields = (m, rowsByKind) => {
   const out = new Set();
   for (const [kind, fields] of Object.entries(m.inputs.kinds)) for (const r of rowsByKind[kind] ?? []) {

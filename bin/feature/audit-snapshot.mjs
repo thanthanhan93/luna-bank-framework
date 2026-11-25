@@ -1,5 +1,4 @@
 // `bank audit snapshot [--due] [--bg]`: weekly snapshot of per-machine data into the audit history file (audit spec R6). Row shapes: bin/entity/audit-history.mjs.
-// Hot path (SessionStart runs `--due --bg`): static imports are entity/infra only; check.mjs loads lazily inside the snapshot.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +11,6 @@ import { orcaTerminalHandle, resolveHandleRole } from '../entity/role-map.mjs';
 
 const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
 
-// Removes legacy `measure` rows once, idempotent.
 export function removeMeasureRows(bank) {
   const file = join(bank, HISTORY_REL);
   if (!existsSync(file)) return 0;
@@ -55,7 +53,7 @@ export async function auditMain([sub, ...args]) {
   if (sub !== 'snapshot') { console.error('usage: bank.mjs audit snapshot [--due] [--bg] | audit report [--id x] [--all] [--json] [--offline]'); return 2; }
   const due = args.includes('--due'), bg = args.includes('--bg');
   if (!existsSync(BANK)) { if (!bg) console.error(`bank: audit: no bank at ${BANK}`); return bg ? 0 : 1; }
-  if (bg) { // hook path: cheap due check here, the snapshot in a detached child; always exit 0
+  if (bg) {
     try {
       if ((await resolveHandleRole(orcaTerminalHandle(), { bank: BANK, logMiss: false, source: 'audit' })).mode === 'worker') return 0;
       if (!due || isDue(BANK)) {

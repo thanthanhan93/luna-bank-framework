@@ -1,5 +1,4 @@
 // Reads Claude Code transcripts and the opencode DB for `bank search` calls and note Reads, one record per session { id, cwd, start, searches: [{ zero }], reads: [path] }.
-// Used by: bin/feature/audit/collect/bank-use.mjs.
 import { readdirSync, readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute, basename } from 'node:path';
 import { underTmp } from '../infra/fs.mjs';
@@ -14,7 +13,6 @@ const resultText = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(x =
 const isZeroHit = out => out.includes(NO_HITS) || !out.trim();
 const bashSearch = cmd => typeof cmd === 'string' && SEARCH_RE.test(commandText(cmd));
 
-// Claude Code transcripts (main + subagents) of one session as { start, searches, reads }; a tool_result line is parsed only when it answers a pending search.
 function claudeSession(path) {
   const files = [path];
   const sub = join(path.replace(/\.jsonl$/, ''), 'subagents');
@@ -51,9 +49,7 @@ export function claudeScan({ bank, sinceMs, root, skip = () => false }) {
   return { sessions, oldest: files.length ? Math.min(...files.map(f => f.mtimeMs)) : null };
 }
 
-// opencode child sessions (parent_id set) fold into their parent session, as Claude Code subagents do.
 // opencode DB: assistant messages of `session_message` hold `content[]` tool items ({ name: 'shell'|'read', state: { input, content: [{ text }] } }); schema read with `sqlite3 -readonly` on opencode.db 2026-11-16.
-// One query gives each session's span and directory, a second reads the data of messages that mention a search or a note only. null when the DB or table is absent.
 export function opencodeScan({ bank, sinceMs, db, skip = () => false }) {
   let h;
   try {
@@ -81,10 +77,9 @@ export function opencodeScan({ bank, sinceMs, db, skip = () => false }) {
     }
     const oldest = h.prepare('SELECT min(time_created) AS t FROM session_message').get()?.t ?? null;
     return { sessions: [...by.values()], oldest };
-  } catch { return null; } finally { try { h?.close(); } catch { /* ignore */ } }
+  } catch { return null; } finally { try { h?.close(); } catch {} }
 }
 
-// Bank-relative path of a Read target when it lies under <bank>/knowledge/, else null.
 export function noteRel(bank, p) {
   if (!isAbsolute(p)) return null;
   for (const b of new Set([bank, (() => { try { return realpathSync(bank); } catch { return bank; } })()])) {

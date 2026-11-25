@@ -1,5 +1,4 @@
 // Audit history rows of kind `session-cost` (bin/entity/audit-history.mjs; decision: docs/proposals/2026-11-16-audit-snapshot-topic-measures.md, Topic 1).
-// One row per session and agent, in the ISO week of the session's last activity once that week has ended, from Claude Code transcripts joined to the 9router DB and from opencode's session_v2. Used by: bin/feature/audit-snapshot.mjs (lazy import).
 import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
@@ -17,11 +16,10 @@ const zero = () => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0 });
 const projects = new Map();
 const projectOf = cwd => { if (!projects.has(cwd)) { const d = resolveDir(cwd); projects.set(cwd, d ? project(d) : ''); } return projects.get(cwd); };
 const topModel = names => { const c = new Map(); for (const n of names) if (n) c.set(n, (c.get(n) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''; };
-const skipTmp = (cwd, bank) => underTmp(cwd) && !underTmp(bank); // test and eval sessions, as the log stub skips them
+const skipTmp = (cwd, bank) => underTmp(cwd) && !underTmp(bank);
 
 function readMeta(file) { try { return JSON.parse(readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch { return null; } }
 
-// Rows of one Claude Code session, grouped by agent type (main = the main thread); week = the session's last call, no row while that week has not ended (the session may still run).
 async function claudeSessionRows(main, cwd, routerDb, current) {
   const groups = new Map();
   for (const a of agentFiles(main)) {
@@ -64,7 +62,6 @@ async function opencodeRows({ bank, current, db }) {
     .filter(r => r.week < current);
 }
 
-// { rows, missing }: `missing` names a source that was absent or unreadable (its rows are absent, never invented).
 export async function sessionCostRows({ bank = BANK, now = Date.now(), root, routerDb, opencodeDb = opencodeDbPath() } = {}) {
   const current = isoWeek(new Date(now)), missing = [];
   const claude = await claudeRows({ bank, current, root, routerDb });

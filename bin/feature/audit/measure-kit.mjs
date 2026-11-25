@@ -1,7 +1,6 @@
 // Pure helpers shared by measures.
 import { LOG_PLATFORMS } from '../../entity/log.mjs';
 
-// Historical pi adapter removal cutoff: pi was active through 2026-W47 / 2026-11; pre-removal periods preserve `pi` / `pi-split` in `missing` so read-time reports do not rewrite historical completeness.
 export const PI_REMOVAL_WEEK = '2026-W47';
 export const PI_REMOVAL_MONTH = '2026-11';
 const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
@@ -21,7 +20,6 @@ export const perMonth = (items, unit) => {
   return [...m].sort().map(([mo, g]) => ({ suffix: mo, value: g.k, n: g.n, unit }));
 };
 
-// The newest row per distinct `field` value (a kind whose key carries a state, curate-run `<run>|<state>`, has several rows per entity); `at` orders rows, file order breaks ties.
 export function latestPer(rows, field) {
   const last = new Map();
   for (const r of rows) {
@@ -31,7 +29,6 @@ export function latestPer(rows, field) {
   return [...last.values()];
 }
 
-// `pick(rows, sessions)`: value of a platform's rows; `sessions`: distinct sessions (an opencode child counts as its parent).
 export function perPlatformSessions(rows, pick, unit, period = rows[0]?.week) {
   const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
   return ['claude-code', 'opencode'].map(pf => {
@@ -50,7 +47,6 @@ export function perLogMonth(tree, perLog, unit, missing) {
   return [...perMonth(items, unit), ...split].map(r => ({ ...r, missing: [...missing, ...(hasPreRemovalPiMonth(r.suffix.slice(0, 7)) ? ['pi'] : [])] }));
 }
 
-// `pick(rows)` over one platform's rows; a platform with no rows has value null and `missing: ['source']`; pre-removal weeks (`<= PI_REMOVAL_WEEK`) include `'pi'`.
 export const perPlatform = (rows, pick, unit, { n = r => r.length, period = rows[0]?.week } = {}) => {
   const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
   return ['claude-code', 'opencode'].map(pf => {
@@ -59,7 +55,6 @@ export const perPlatform = (rows, pick, unit, { n = r => r.length, period = rows
   });
 };
 
-// Mean of `pick(findings)` per run over the runs of `curate-end` (already cut to its last runs); a run without a `curate-run` row or without findings is not counted and `missing` names findings.jsonl.
 export function perRunFindings(rows, pick) {
   const latest = new Map(latestPer(rows['curate-run'], 'run').map(r => [r.run, r]));
   const runs = [...new Set(rows['curate-end'].map(e => e.run))];
@@ -69,7 +64,6 @@ export function perRunFindings(rows, pick) {
   return [{ value: have.reduce((a, f) => a + pick(f), 0) / have.length, n: have.length, missing: have.length < runs.length ? ['findings.jsonl'] : [] }];
 }
 
-// Per guard and platform: fires of `effect` over the week's sessions of that platform (guard-sessions). Only v2 guard rows (with `platform`) count; a week with v1 rows only gives one empty result, which the engine reports as missing.
 export function guardFiresPerSession(rows, effect, period = rows['guard-sessions']?.[0]?.week) {
   const v2 = rows.guard.filter(r => r.platform !== undefined);
   if (!v2.length) return rows.guard.length ? [{ value: null, n: 0 }] : [];
