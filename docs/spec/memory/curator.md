@@ -122,7 +122,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| logs | normal | units (log plus first unpaired stub of its `session:`); orphan stubs and sectionless units to `noise`; fresh logs left out; `units.json` with `startCommit`; makes no commit | - | test: bin/feature/curate/prep.test.mjs "prep: pairing, orphan, noise, curated and fresh skip, no git change" |
+| logs | normal | units (log plus first unpaired stub of its `session:`, plus `loadedSkills` when the paired stub loaded existing `global`/`<project>` bank skills); orphan stubs and sectionless units to `noise`; fresh logs left out; `units.json` with `startCommit`; makes no commit | - | test: bin/feature/curate/prep.test.mjs "prep: pairing, orphan, noise, curated and fresh skip, no git change" |
 | unit text | normal | only `Lessons:`, `Failures:`, `Facts:` lines, each with its log line number; a paired stub adds no text | - | test: bin/feature/curate/prep.test.mjs "unitText: every numbered line the extractor sees is a line of the unit log, so a cited line is never out of range" |
 | logs | session with a live transcript | every log of that session held out; an unclosed log without `session:` held while any project session is live | stays for a later run | test: bin/feature/curate/prep.test.mjs "prep: all logs of a live session are held" |
 | logs | held by a running or ready run | left out | - | test: bin/feature/curate/prep.test.mjs "prep: a ready run holds its logs too; a failed run frees them" |
@@ -168,7 +168,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| batches | normal | `validate/claims-fact.json`, `validate/claims-lesson.json` (with `quote`), `validate/drops.json`; ids `<log>:<line>:<k>`; exit 0 | - | test: bin/feature/curate/validate.test.mjs "validate: writes claims-fact.json and claims-lesson.json with {id, line, section, claim, scope, log}" |
+| batches | normal | `validate/claims-fact.json`, `validate/claims-lesson.json` (with `quote` and unit `loaded_skills` when present), `validate/drops.json`; ids `<log>:<line>:<k>`; exit 0 | - | test: bin/feature/curate/validate.test.mjs "validate: writes claims-fact.json and claims-lesson.json with {id, line, section, claim, scope, log}" |
 | candidate | scope names a project with neither `knowledge/<s>` nor `work/<s>` | drop `unknown-project:<s>`; run goes on; verify lists it as a `warn:` line | - | test: bin/feature/curate/validate.test.mjs "validate: scope of a missing project becomes drop unknown-project:<p>, run goes on" |
 | batch | bad shape, bad label, empty claim, `target`/`match` key, foreign log, line out of range, curatable line with no candidate | each error `batch-<k>: <log>: <problem>`, `failed: <k,...>`, exit 1, no claims file | the driver re-runs each failed batch once with its errors | test: bin/feature/curate/driver.test.mjs "driver: validate failure retries the failed extractor batch once with its error lines" |
 | after retry | `format` error left | run fails at `validate` | resume | test: bin/feature/curate/driver.test.mjs "driver: validate failing twice ends failed at validate" |
@@ -207,7 +207,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 |---|---|---|---|---|
 | fact claims | normal | every claim id in one `write/manifest.json` entry (`new`, `updated`, `skip` + reason); notes under `stage=` only | - | prompt: commands/curate/agents/curate-writer.md § Steps |
 | writer prompt | normal | carries `stage=<run>/write/stage` | - | test: bin/feature/curate/driver.test.mjs "driver: writer prompt carries stage=<runDir>/stage and every prompt the stub context output" |
-| lesson claims | normal | `draft/drafts.json`: each group a rule, a learned skill or a skip (`DRAFT_SKIPS`); staged bodies under the run's `draft/`; every draft carries `decline_hint` | - | prompt: commands/curate/agents/curate-drafter.md § Steps |
+| lesson claims | normal | `draft/drafts.json`: each group a rule, a learned skill (preferring EDIT of a `loaded_skills` bank skill that governs the moment) or a skip (`DRAFT_SKIPS`; do-not-capture classes skip as `not-rule`); staged bodies under the run's `draft/`; every draft carries `decline_hint` | - | prompt: commands/curate/agents/curate-drafter.md § Steps |
 | lesson | matches a declined ledger line | still drafted, with `declined_before` | - | prompt: commands/curate/agents/curate-drafter.md § Steps |
 | lesson | a rule, protocol heading or skill already holds it | skip `covered`, reason `covered by <path>` | - | test: bin/feature/context.test.mjs "curate-drafter: an already-covered lesson skips as covered, never no-evidence" |
 | role | timeout or stuck kill | retried once; a second fails the run at `write` or `draft` | resume reruns only the failed role | test: bin/feature/curate/driver.test.mjs "driver: a drafter killed as stuck twice fails the run at draft with class timeout in status and ledger" |

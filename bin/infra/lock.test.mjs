@@ -2,15 +2,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { utimesSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
-import { takeLock, lockToken, lockPid, releaseLock, withLock, LOCK_STALE_MS } from './lock.mjs';
+import { takeLock, lockToken, lockPid, releaseLock, withLock, LOCK_STALE_MS, lockPath } from './lock.mjs';
 import { BG_ENV, isBg, bgEnv } from './util.mjs';
 
 const H = 36e5;
 const age = (c, ms) => { const t = (Date.now() - ms) / 1000; utimesSync(join(c, 'bg.lock'), t, t); };
 
 test('LOCK_STALE_MS is 3 h', () => assert.equal(LOCK_STALE_MS, 3 * H));
+
+test('lockPath returns dir/bg.lock and joins optional subpaths', () => {
+  assert.equal(lockPath('/tmp/x'), join('/tmp/x', 'bg.lock'));
+  assert.equal(lockPath('/tmp/x', 'cwd'), join('/tmp/x', 'bg.lock', 'cwd'));
+});
 
 test('takeLock: second taker loses while held; release then retake works', () => {
   const c = tmp();
@@ -97,4 +103,24 @@ test('withLock: runs fn under lock, releases on throw, and rejects on timeout', 
   assert.equal(takeLock(c), true);
   assert.throws(() => withLock(c, () => 1, { waitMs: 30, staleMs: 60000, pollMs: 5, label: 'test-lock' }), /test-lock: lock held by another writer/);
   releaseLock(c, lockToken(c));
+});
+
+const deadPid = () => spawnSync('node', ['-e', ''], { stdio: 'ignore' }).pid;
+
+test('takeLock: crash-orphaned lock (dead pid, younger than LOCK_STALE_MS) is reclaimed', () => {
+  const c = tmp();
+  const dead = deadPid();
+  assert.equal(takeLock(c, Date.now(), dead), true);
+  assert.equal(lockPid(c), dead);
+  assert.equal(takeLock(c, Date.now(), process.pid), true);
+  assert.equal(lockPid(c), process.pid);
+  releaseLock(c, lockToken(c));
+});
+
+test('takeLock: two takers on one dead-pid lock, exactly one wins; no stale dir left behind', () => {
+  const c = tmp();
+  assert.equal(takeLock(c, Date.now(), deadPid()), true);
+  const wins = [takeLock(c, Date.now(), process.pid), takeLock(c, Date.now(), process.pid)].filter(Boolean).length;
+  assert.equal(wins, 1);
+  assert.deepEqual(readdirSync(c).filter(f => f.startsWith('bg.lock.stale-')), []);
 });

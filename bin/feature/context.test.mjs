@@ -303,6 +303,22 @@ test('curate-drafter: a situation that recurs by its nature meets rule condition
   assert.doesNotMatch(mem, /recurs by its nature/, 'Membership bullet does not repeat the recurrence sentence');
 });
 
+test('curate agents: do-not-capture exclusions in extractor and drafter', () => {
+  const root = fileURLToPath(new URL('../..', import.meta.url));
+  const ext = readFileSync(join(root, 'commands/curate/agents/curate-extractor.md'), 'utf8');
+  assert.match(ext, /unresolved failures.*fact/i);
+  assert.match(ext, /negative claims about a tool/i);
+  assert.ok(!ext.includes('keep'), 'extractor still has no keep field');
+  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
+  assert.match(dr, /Do not capture:.*"skip": "not-rule"/);
+  assert.match(dr, /unresolved failures/i);
+  assert.match(dr, /negative claims about tools/i);
+  assert.match(dr, /transient errors/i);
+  assert.match(dr, /one-off task narratives/i);
+  assert.match(dr, /loaded_skills/);
+  assert.match(dr, /prefer an EDIT of that loaded skill/i);
+});
+
 test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const wr = readFileSync(join(root, 'commands/curate/agents/curate-writer.md'), 'utf8');
@@ -896,7 +912,7 @@ test('context subagent: all parts off prints nothing; missing --cli prints usage
   put(bank, 'rules/sub4/r.md', 'PROJECT RULE\n');
   run(bank, repo, 'context', 'off', '--subagent');
   for (const cli of ['claude', 'opencode']) assert.equal(run(bank, repo, 'context', 'subagent', '--cli', cli).stdout, '');
-  const m = run(bank, repo, 'context', 'subagent'); assert.equal(m.status, 0); assert.equal(m.stdout, ''); assert.match(m.stderr, /usage: bank context subagent --cli <claude\|opencode>/);
+  const m = run(bank, repo, 'context', 'subagent'); assert.equal(m.status, 0); assert.equal(m.stdout, ''); assert.match(m.stderr, /usage: bank context subagent --cli <claude\|opencode\|agy>/);
   const b = run(bank, repo, 'context', 'subagent', '--cli', 'vim'); assert.match(b.stderr, /usage: bank context subagent/);
 });
 

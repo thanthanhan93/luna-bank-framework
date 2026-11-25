@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, FILES_CAP, READ_MAX, renderFiles, stubFiles, stubBranch, stubFirstUser, stubSec, stubBody, stubText, renderItems, stubItems, ITEMS_CAP } from './stub.mjs';
+import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, FILES_CAP, READ_MAX, renderFiles, stubFiles, stubBranch, stubFirstUser, stubSec, stubBody, stubText, renderItems, stubItems, stubLoadedSkills, ITEMS_CAP } from './stub.mjs';
 
 test('stub name: STUB_MARK / STUB_PREFIX / stubName / stubId / isStub round trip', () => {
   assert.equal(STUB_MARK, '-stub-');
@@ -150,4 +150,18 @@ test('renderItems: used items first, uses in fixed order, reader round-trips, ca
   const many = new Map(Array.from({ length: 400 }, (_, i) => [`knowledge/p/note-${i}`, new Set(['read'])]));
   const big = renderItems(many);
   assert.ok(Buffer.byteLength(big) <= ITEMS_CAP && /- \(\+\d+ omitted\)/.test(big));
+});
+
+test('stubLoadedSkills: returns sorted bank skill paths for skill/read uses only, ignores search-only and non-skill items', () => {
+  const txt = [
+    'bank items used:',
+    '- skills/p/proj-b: read',
+    '- skills/global/alpha: skill, read',
+    '- skills/global/found-only: search',
+    '- knowledge/p/n: read',
+    '- rules/global/r: injected',
+    '- (+2 omitted)',
+  ].join('\n') + '\n';
+  assert.deepEqual(stubLoadedSkills(txt), ['skills/global/alpha/SKILL.md', 'skills/p/proj-b/SKILL.md']);
+  assert.deepEqual(stubLoadedSkills('user turns: 1\n'), []);
 });

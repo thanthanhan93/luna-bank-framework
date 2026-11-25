@@ -535,3 +535,31 @@ test('prep: git rev-parse HEAD failure exits 1 after creating run dir without un
   assert.equal(r2.status, 0, r2.stderr);
   assert.match(r2.stdout, /1 units in 1 batches/);
 });
+
+test('prep: paired stub loaded bank skills (existing global or project, skill/read only) land on unit.loadedSkills', () => {
+  const b = mkbank(), L = 'work/p/log/';
+  put(b, 'skills/global/g-sk/SKILL.md', '---\nname: g-sk\ndescription: g\n---\nbody\n');
+  put(b, 'skills/p/p-sk/SKILL.md', '---\nname: p-sk\ndescription: p\n---\nbody\n');
+  put(b, 'skills/other/o-sk/SKILL.md', '---\nname: o-sk\ndescription: o\n---\nbody\n');
+  put(b, 'skills/global/search-only/SKILL.md', '---\nname: search-only\ndescription: s\n---\nbody\n');
+  put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
+  put(b, L + '2026-01-01-0101-stub-aaaa1111.md', stub('sess-a1') + [
+    'bank items used:',
+    '- skills/global/g-sk: skill',
+    '- skills/p/p-sk: read',
+    '- skills/other/o-sk: skill',
+    '- skills/global/missing-sk: skill',
+    '- skills/global/search-only: search',
+    '- rules/global/r1: injected',
+    '',
+  ].join('\n'));
+  put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
+  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+  const r = run(b, 'curate', 'prep', '--project', 'p');
+  assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units, [
+    { log: '2026-01-01-0100-a.md', stub: '2026-01-01-0101-stub-aaaa1111.md', loadedSkills: ['skills/global/g-sk/SKILL.md', 'skills/p/p-sk/SKILL.md'] },
+    { log: '2026-01-01-0200-b.md', stub: null },
+  ]);
+});

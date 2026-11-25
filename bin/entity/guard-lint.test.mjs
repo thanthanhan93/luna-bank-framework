@@ -156,12 +156,12 @@ test('guardProblems: a missing source is the field error only, no witness line',
   const fm = ok(); delete fm.source;
   assert.deepEqual(P(fm).bad, [`${R}: missing frontmatter field 'source'`]);
 });
-test('guardProblems: pre-compact block warns as unrouted on opencode, exit-safe (no bad)', () => {
-  assert.deepEqual(P(ok({ event: 'pre-compact', effect: 'block' })), { bad: [], warn: [`${R}: pre-compact block is not routed on opencode`] });
+test('guardProblems: pre-compact block warns as unrouted on opencode and agy, exit-safe (no bad)', () => {
+  assert.deepEqual(P(ok({ event: 'pre-compact', effect: 'block' })), { bad: [], warn: [`${R}: pre-compact block is not routed on opencode`, `${R}: pre-compact block is not routed on agy`] });
 });
 test('guardProblems: a guard on a routed cell has no warn; event list with pre-compact warns once', () => {
   assert.deepEqual(P(ok({ event: 'prompt-submit', effect: 'block' })).warn, []);
-  assert.deepEqual(P(ok({ event: ['prompt-submit', 'pre-compact'], effect: 'block' })).warn, [`${R}: pre-compact block is not routed on opencode`]);
+  assert.deepEqual(P(ok({ event: ['prompt-submit', 'pre-compact'], effect: 'block' })).warn, [`${R}: pre-compact block is not routed on opencode`, `${R}: pre-compact block is not routed on agy`]);
 });
 
 test('folderProblems: an id in two scopes is named at each in-scope site', () => {

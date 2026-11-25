@@ -462,18 +462,19 @@ const walkHot = (g, hot, commands) => { // -> { violations (closure), registry (
 const checkHot = (g, hot, commands) => { const w = walkHot(g, hot, commands); return [...w.registry, ...w.violations]; };
 
 const hooksPath = resolve(root, 'hooks/hooks.json');
-const ADAPTERS = ['adapters/opencode/bank.js'];
+const ADAPTERS = ['adapters/opencode/bank.js', 'adapters/agy/bank.mjs'];
 
-const parseParityTable = md => { // -> Map<cmd, { claude, opencode }>
+const ADAPTER_CLIS = ['opencode', 'agy'];
+const parseParityTable = md => { // -> Map<cmd, { claude, opencode, agy }>
   const sec = md.match(/^## Parity\s*\n([\s\S]*?)(?=^##\s|(?![\s\S]))/m)?.[1] ?? '';
   const out = new Map();
   for (const line of sec.split('\n')) {
     if (!line.startsWith('|')) continue;
     const cells = line.split('|').slice(1, -1).map(s => s.trim());
-    if (cells.length !== 3 || cells[0] === 'Command' || /^-+$/.test(cells[0])) continue;
+    if (cells.length < 3 || cells[0] === 'Command' || /^-+$/.test(cells[0])) continue;
     const cmd = cells[0].replace(/^`|`$/g, '').trim();
     if (!cmd) continue;
-    out.set(cmd, { claude: cells[1], opencode: cells[2] });
+    out.set(cmd, { claude: cells[1], ...Object.fromEntries(ADAPTER_CLIS.map((c, i) => [c, cells[2 + i]])) });
   }
   return out;
 };
@@ -545,7 +546,7 @@ const checkParity = (md, hooksJson, adapterMap) => {
     }
   }
   for (const [cmd, row] of table) {
-    for (const cli of ['claude', 'opencode']) {
+    for (const cli of ['claude', ...Object.keys(adapterMap)]) {
       const val = row[cli] ?? '';
       const m = val.match(/^(done|gap|n\/a):\s*(.*)$/);
       if (!m) { errors.push(`${cmd} (${cli}): invalid cell "${val}" (must start with done:, gap:, or n/a:)`); continue; }
@@ -564,6 +565,7 @@ test('structure[parity]: hooks.json and adapters match docs/spec/memory/adapters
   const hooks = readJson(hooksPath);
   const adapterMap = {
     opencode: src('adapters/opencode/bank.js'),
+    agy: src('adapters/agy/bank.mjs'),
   };
   report(t, 'parity', checkParity(md, hooks, adapterMap), true);
 });

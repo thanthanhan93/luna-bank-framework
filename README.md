@@ -143,7 +143,9 @@ Page: `bin/serve.html`, edit and reload.
 Project map for agents: [docs/map.md](docs/map.md).
 
 ```sh
-node --test bin/ adapters/ tools/
-node eval/run.mjs --dry      # see eval/README.md
+node tools/test-run.mjs              # full suite (machine-wide lock across worktrees, per-file timings)
+node tools/test-run.mjs --changed    # only tests covering changed files (vs origin/main; no lock unless full fallback)
+node --test bin/ adapters/ tools/    # raw runner (still valid, unserialized)
+node eval/run.mjs --dry              # see eval/README.md
 ```
 
