@@ -326,16 +326,16 @@ test('pstack/orca.md: specifies agy quota recovery procedure without literal mod
   }
 });
 
-test('pstack/bank.md: Rebase Replace payloads are identical and Todo-tick sites point to protocol/backlog.md', () => {
+test('pstack/bank.md: Rebase Replace payloads are identical and the Open-PRs-ready site points to protocol/kanban.md', () => {
   const bank = readFileSync(join(ROOT, 'pstack', 'bank.md'), 'utf8');
   const rebasePayloads = [...bank.matchAll(/^- \*\*Replace\*\* "Rebase into [^"]+" with: (.+)$/gm)].map(m => m[1]);
   assert.equal(rebasePayloads.length, 3, 'expected 3 Rebase Replace bullets');
   assert.equal(new Set(rebasePayloads).size, 1, `expected identical Rebase payloads, got: ${rebasePayloads.join(' | ')}`);
 
   const todoSites = [...bank.matchAll(/^- \*\*(?:Before|After)\*\* "Open PRs ready" add: (.+)$/gm)].map(m => m[1]);
-  assert.equal(todoSites.length, 2, 'expected Before and After Open PRs ready bullets');
+  assert.equal(todoSites.length, 1, 'expected one After "Open PRs ready" bullet');
   for (const line of todoSites) {
-    assert.ok(line.includes('protocol/backlog.md'), `expected protocol/backlog.md pointer in: ${line}`);
-    assert.ok(!line.includes('bank backlog todo'), `expected no restated bank backlog todo command in: ${line}`);
+    assert.ok(line.includes('protocol/kanban.md'), `expected protocol/kanban.md pointer in: ${line}`);
+    assert.ok(!line.includes('backlog todo'), `expected no restated backlog todo command in: ${line}`);
   }
 });
