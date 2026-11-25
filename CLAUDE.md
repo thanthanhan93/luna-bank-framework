@@ -34,6 +34,6 @@ Data lives in luna-knowledge-bank at `$MEMORY_BANK` (default `~/bank`); this rep
 
 ## Commands
 
-- Tests: `node --test --test-reporter=dot bin/ adapters/ tools/` (dots on pass; on fail prints `Failed tests:` with name + assertion; exit 1)
+- Tests: `node tools/test-run.mjs` (full suite, machine-wide lock across worktrees, per-file timings); `node tools/test-run.mjs --changed` (only tests covering changed files, unserialized unless full fallback); raw `node --test --test-reporter=dot bin/ adapters/ tools/` is still valid but unserialized (dots on pass; on fail prints `Failed tests:` with name + assertion; exit 1)
 - Bank check: `node bin/bank.mjs check`
 - Eval: `node eval/run.mjs --dry` (no model); live `node eval/run.mjs --model sonnet --jobs 4`, control `--no-bank`. See `eval/README.md`.
