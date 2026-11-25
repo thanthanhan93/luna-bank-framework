@@ -254,7 +254,7 @@ test('hooks.json: SessionStart skips glossary, protocol and index on resume; rul
   assert.equal(ss.length, 3);
   assert.equal(ss[0].matcher, 'startup|clear|compact');
   assert.ok(!ss[0].matcher.includes('resume'));
-  assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol', 'context index']);
+  assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol', 'context index', 'guard run subagent-start --cli claude']);
   assert.ok(ss[1].matcher.includes('resume'));
   assert.ok(!ss[0].matcher.includes('fork'));
   assert.ok(ss[1].matcher.includes('fork') && ss[2].matcher.includes('fork'));
@@ -316,6 +316,10 @@ test('hooks.json: one dispatcher per MOMENT_OF event, last in its event, timeout
     assert.equal(last.hooks[0].command.split('bank.mjs" ')[1], claudeRun(moment), ev);
     assert.equal(last.hooks[0].timeout, 5, ev);
   }
+  const ssGuards = hooksOf('SessionStart').flatMap(g => g.hooks).filter(h => / guard run /.test(h.command));
+  assert.equal(ssGuards.length, 1);
+  assert.equal(ssGuards[0].command.split('bank.mjs" ')[1], claudeRun('subagent-start'));
+  assert.equal(ssGuards[0].timeout, 5);
 });
 
 const runNode = (bank, code) => {
@@ -449,9 +453,9 @@ test('Claude Code SessionStart resume/fork: runs rules, works and skills command
 
 test('Claude Code SessionStart background jobs: runs skills-sync, log-sweep, backlog sync, due audit snapshot and curate-bg', () => {
   const bank = tmp(), repo = mkrepo('cc-bg'), home = tmp();
-  const bg = sessionStartCmds('startup').filter(c => !c.startsWith('context '));
+  const bg = sessionStartCmds('startup').filter(c => !c.startsWith('context ') && !c.startsWith('guard '));
   assert.deepEqual(bg, ['skills-sync --hook', 'log-sweep --bg', 'backlog sync --bg', 'audit snapshot --due --bg', 'curate-bg --quiet || true']);
-  for (const ev of ['resume', 'clear', 'compact', 'fork']) assert.deepEqual(sessionStartCmds(ev).filter(c => !c.startsWith('context ')), bg, ev);
+  for (const ev of ['resume', 'clear', 'compact', 'fork']) assert.deepEqual(sessionStartCmds(ev).filter(c => !c.startsWith('context ') && !c.startsWith('guard ')), bg, ev);
   const env = mkEnv(home, { MEMORY_BANK: bank });
   for (const raw of bg) {
     const args = raw.replace(/\s*\|\|\s*true$/, '').split(' ');

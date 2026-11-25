@@ -537,3 +537,52 @@ T('invariant: engine reads declarations on each dispatch and never writes guard 
   assert.match(r2.reply.hookSpecificOutput.permissionDecisionReason, /second msg/);
   assert.deepEqual(snap(), edited);
 });
+
+T('role map: SessionStart runs subagent-start only for worker roles, marks worker session, bounds wait+dispatch, and sets top_level_worker on top-level calls only', async () => {
+  const { writeRoleEntry, isWorkerSession } = await import('../entity/role-map.mjs');
+  const bank = mkbank();
+  addGuard(bank, 'sub-inj', { event: 'subagent-start', effect: 'inject' }, 'budget', 'export default e => ({ fire: !!e.agent_id, detail: String(e.agent_type || "") });');
+  addGuard(bank, 'no-nest', { event: 'before-tool', effect: 'block', 'match-tool': 'Agent' }, 'blocked', 'export default e => ({ fire: !!e.agent_id && e.top_level_worker !== true });');
+
+  writeRoleEntry('term_rev', 'reviewer', { bank });
+  writeRoleEntry('term_lead', 'lead', { bank });
+
+  // Lead SessionStart: no subagent-start guard runs, no signals written.
+  const leadStart = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_lead', BANK_ROLE_MAP_WAIT_MS: '50' }, () =>
+    dispatch({ moment: 'subagent-start', cli: 'claude', event: { session_id: 'ses-lead', cwd: tmp(), hook_event_name: 'SessionStart' }, bank, now: NOW })
+  );
+  assert.equal(leadStart.reply, null);
+  assert.equal(leadStart.wrote, false);
+  assert.equal(isWorkerSession('ses-lead', bank), false);
+
+  // Worker SessionStart: subagent-start fires with role and hookEventName SessionStart, and marks session_id for log-sweep.
+  const workerStart = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_rev', BANK_ROLE_MAP_WAIT_MS: '50' }, () =>
+    dispatch({ moment: 'subagent-start', cli: 'claude', event: { session_id: 'ses-rev', cwd: tmp(), hook_event_name: 'SessionStart' }, bank, now: NOW })
+  );
+  assert.equal(workerStart.reply.hookSpecificOutput.hookEventName, 'SessionStart');
+  assert.match(workerStart.reply.hookSpecificOutput.additionalContext, /sub-inj: budget\nreviewer/);
+  assert.equal(isWorkerSession('ses-rev', bank), true);
+
+  // Delayed registration consumes part of dispatch deadline so poll + dispatch never exceeds guard_dispatch_ms.
+  const slowBank = mkbank();
+  writeRoleEntry('term_rev', 'reviewer', { bank: slowBank });
+  addGuard(slowBank, 'slow-inj', { event: 'subagent-start', effect: 'inject' }, 'late', 'export default () => new Promise(() => {});');
+  setTimeout(() => writeRoleEntry('term_slow2', 'implementer', { bank: slowBank }), 60);
+  const timed = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_slow2', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '120', BANK_ROLE_MAP_POLL_MS: '15', BANK_GUARD_DISPATCH_TIMEOUT_MS: '180', BANK_GUARD_CHECK_TIMEOUT_MS: '40' }, () =>
+    dispatch({ moment: 'subagent-start', cli: 'claude', event: { session_id: 'ses-slow', cwd: tmp(), hook_event_name: 'SessionStart' }, bank: slowBank, now: NOW })
+  );
+  assert.equal(timed.reply?.hookSpecificOutput, undefined);
+  assert.ok(readSignals(slowBank).some(r => r.guard === 'slow-inj' && r.kind === 'error'), 'slow guard failed open inside remaining budget');
+
+  // Top-level worker calling Agent: exempt via top_level_worker: true.
+  const topAgent = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_rev' }, () =>
+    dispatch({ moment: 'before-tool', cli: 'claude', event: { session_id: 'ses-rev', cwd: tmp(), hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: {} }, bank, now: NOW })
+  );
+  assert.equal(topAgent.reply, null);
+
+  // Nested subagent inside the worker already has Claude's agent_id: blocked (no top_level_worker).
+  const nestedAgent = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_rev' }, () =>
+    dispatch({ moment: 'before-tool', cli: 'claude', event: { session_id: 'ses-rev', agent_id: 'sub-1', cwd: tmp(), hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: {} }, bank, now: NOW })
+  );
+  assert.equal(nestedAgent.reply.hookSpecificOutput.permissionDecision, 'deny');
+});

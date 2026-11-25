@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "4a367b0971c4123491898e7b83ce522d310e7282"
+      "revision": "aaadb3e9ecc3b7ffa6cf4f8bc84959f7f23df47d"
     },
     "legend": {
       "entries": {
@@ -35,7 +35,7 @@
     {
       "id": "cmd",
       "type": "frontend",
-      "label": "20 command descriptors",
+      "label": "21 command descriptors",
       "sublabel": "one per bank command; loads feature/<x>.mjs lazily",
       "pos": [
         40,
@@ -454,12 +454,31 @@
       ]
     },
     {
+      "id": "bin_feature_role_register_mjs",
+      "type": "backend",
+      "label": "role-register.mjs",
+      "sublabel": "Register an Orca terminal handle's…",
+      "pos": [
+        266,
+        354
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/role-register.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_search_mjs",
       "type": "backend",
       "label": "search.mjs",
       "sublabel": "bank search: FTS5 (BM25) + ollama…",
       "pos": [
-        266,
+        492,
         354
       ],
       "size": [
@@ -478,7 +497,7 @@
       "label": "serve.mjs",
       "sublabel": "Bank browser: bank ui [port]…",
       "pos": [
-        492,
+        718,
         354
       ],
       "size": [
@@ -497,7 +516,7 @@
       "label": "setup.mjs",
       "sublabel": "bank setup [--dry]: idempotent…",
       "pos": [
-        718,
+        944,
         354
       ],
       "size": [
@@ -516,8 +535,8 @@
       "label": "skill-use.mjs",
       "sublabel": "Learned-skill use per week for the…",
       "pos": [
-        944,
-        354
+        40,
+        404
       ],
       "size": [
         214,
@@ -535,7 +554,7 @@
       "label": "skills-sync.mjs",
       "sublabel": "Domain module: learned-skill link…",
       "pos": [
-        40,
+        266,
         404
       ],
       "size": [
@@ -554,7 +573,7 @@
       "label": "sync.mjs",
       "sublabel": "Commit and push the bank repo,…",
       "pos": [
-        266,
+        492,
         404
       ],
       "size": [
@@ -573,7 +592,7 @@
       "label": "uninstall.mjs",
       "sublabel": "bank uninstall [--dry]: reverse of…",
       "pos": [
-        492,
+        718,
         404
       ],
       "size": [
@@ -2221,12 +2240,31 @@
       ]
     },
     {
+      "id": "bin_entity_role_map_mjs",
+      "type": "cloud",
+      "label": "role-map.mjs",
+      "sublabel": "Role map entity: the one owner of…",
+      "pos": [
+        492,
+        1390
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/entity/role-map.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_entity_rule_mjs",
       "type": "cloud",
       "label": "rule.mjs",
       "sublabel": "owns rules/<scope>/<slug>.md…",
       "pos": [
-        492,
+        718,
         1390
       ],
       "size": [
@@ -2245,7 +2283,7 @@
       "label": "run-state.mjs",
       "sublabel": "owns a curate run's status.json,…",
       "pos": [
-        718,
+        944,
         1390
       ],
       "size": [
@@ -2264,8 +2302,8 @@
       "label": "run.mjs",
       "sublabel": "owns a curate run's id format, its…",
       "pos": [
-        944,
-        1390
+        40,
+        1440
       ],
       "size": [
         214,
@@ -2283,7 +2321,7 @@
       "label": "skill.mjs",
       "sublabel": "owns learned skills…",
       "pos": [
-        40,
+        266,
         1440
       ],
       "size": [
@@ -2302,7 +2340,7 @@
       "label": "stub.mjs",
       "sublabel": "owns log stub file format - name,…",
       "pos": [
-        266,
+        492,
         1440
       ],
       "size": [
@@ -2737,6 +2775,7 @@
         "bin_feature_log_stub_mjs",
         "bin_feature_log_sweep_mjs",
         "bin_feature_recent_mjs",
+        "bin_feature_role_register_mjs",
         "bin_feature_search_mjs",
         "bin_feature_serve_mjs",
         "bin_feature_setup_mjs",
@@ -2844,6 +2883,7 @@
         "bin_entity_note_mjs",
         "bin_entity_project_mjs",
         "bin_entity_pstack_models_mjs",
+        "bin_entity_role_map_mjs",
         "bin_entity_rule_mjs",
         "bin_entity_run_state_mjs",
         "bin_entity_run_mjs",

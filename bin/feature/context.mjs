@@ -15,6 +15,7 @@ import { claimKey, bdir, items, itemRel, worktreeLines } from '../entity/backlog
 import { logs } from '../entity/log-list.mjs';
 import { curateDir, BG_SKIP_FILE, readSyncFail } from '../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../entity/run-state.mjs';
+import { orcaTerminalHandle, resolveHandleRole, markWorkerSession } from '../entity/role-map.mjs';
 import { readJson } from '../infra/util.mjs';
 
 // Context limits warn only, nothing is shed: one owner (check and bank import these). OUT_MAX (hard cap) lives in infra/roots.mjs; RULES_WARN is the rules size warn; SKILLS_DESC_WARN the learned-skill description warn; CONTEXT_WARN the whole session-start load warn (glossary, protocol, rules, index, skills, works).
@@ -198,6 +199,19 @@ function subagentMain(args) {
   return 0;
 }
 
+// `bank context role [--session <id>]`: resolve the current Orca terminal handle's role (with bounded poll) and mark worker sessions.
+async function roleMain(args) {
+  const si = args.indexOf('--session'), sid = si >= 0 ? args[si + 1] : '';
+  if (!existsSync(BANK)) {
+    process.stdout.write(JSON.stringify({ hit: false, role: null, mode: 'main' }) + '\n');
+    return 0;
+  }
+  const r = await resolveHandleRole(orcaTerminalHandle(), { bank: BANK, source: 'opencode' });
+  if (r.mode === 'worker' && sid) markWorkerSession(sid, BANK);
+  process.stdout.write(JSON.stringify({ hit: r.hit, role: r.role, mode: r.mode }) + '\n');
+  return 0;
+}
+
 // `bank context <sub>`: the sub-command dispatch. Returns 0 on every failure except `agent <role>`, which exits 1 when its slice cannot be built.
 export async function contextMain([sub, ...rest]) {
   if (sub === 'agent') {
@@ -213,15 +227,21 @@ export async function contextMain([sub, ...rest]) {
     } catch (e) { console.error(`bank: context agent ${role} failed: ${clip(e.message)}`); return 1; } // the driver fails the step on a non-zero exit, never passes error text as the slice
     return 0;
   }
+  if (sub === 'role') return roleMain(rest);
   if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
   if (sub === 'subagent') return subagentMain(rest); // own group switch: the main isOff gate below must not apply
   if (![...CONTEXT_LAYERS.map(l => l.context), 'works', 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
+    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
     return 0;
   }
-  if (isOff(BANK, sub)) return 0; // turned off with `context off`: print nothing (hooks and adapters both go through here)
   if (sub === 'rules' && !existsSync(BANK)) { console.error(NO_BANK); return 0; } // stderr: Claude Code adds hook stdout to the model context, and with no bank nothing should reach the model
-  if ((sub === 'protocol' || sub === 'glossary' || sub === 'works') && !existsSync(BANK)) return 0; // rules prints NO_BANK once; protocol, glossary and works are useless without a bank
+  if (!existsSync(BANK)) return 0;
+  const roleInfo = await resolveHandleRole(orcaTerminalHandle(), { bank: BANK, source: `context ${sub}` });
+  if (roleInfo.mode === 'worker') {
+    if (!SUBAGENT_SWITCHABLE.includes(sub) || isOff(BANK, sub, 'subagent')) return 0;
+  } else if (isOff(BANK, sub)) {
+    return 0; // turned off with `context off`: print nothing (hooks and adapters both go through here)
+  }
   try {
     const p = project();
     if (sub === 'rules') {

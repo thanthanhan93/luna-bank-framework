@@ -74,11 +74,13 @@ Setup adds no global instructions link: repo and role-specific bank context must
 
 ### 4. Subagent start
 
-**Trigger/Input**: Claude Code `SubagentStart`, or first opencode context call for a child session.
+**Trigger/Input**: Claude Code `SubagentStart` (or `SessionStart` for an Orca-dispatched worker role), or first opencode context call for a child or worker-role session.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | child | normal | injects subagent context and runs the subagent-start guard; opencode runs that guard once per child session | - | test: adapters/opencode/bank.test.mjs "subagent start: injects subagent context and runs subagent-start guard (once per child on opencode)" |
+| Orca-dispatched worker role | `ORCA_TERMINAL_HANDLE` maps to `reviewer`, `implementer`, `researcher`, `thinker` or `dumbee` | receives subagent rules and skills only (no glossary, protocol, index, works, stubs or bg curate), runs `subagent-start` guard, and carries `top_level_worker: true` in guard events | absent after `BANK_ROLE_MAP_WAIT_MS` poll logs miss and fails open to full main context | test: bin/feature/context.test.mjs "context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps lead full, and fails open on miss" |
+| Orca-dispatched lead | `ORCA_TERMINAL_HANDLE` maps to `lead` | receives full main context, writes stubs, and runs bg jobs (overrides legacy `BANK_DISPATCH=1`) | - | test: adapters/opencode/bank.test.mjs "role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open on miss" |
 | opencode marked worker | normal | uses child context; guard payload identifies the session as an agent, and a parentless marked worker carries `top_level_worker: true` | - | test: adapters/opencode/bank.test.mjs "opencode marked worker: uses child context and sends agent_id, with top_level_worker: true only when parentless" |
 | subagent context | bank missing | no subagent context | session continues | test: bin/feature/context.test.mjs "context subagent with missing bank: prints nothing for claude and opencode, exits 0" |
 | Claude Code subagent context | combined output exceeds `OUT_MAX` | skills are dropped and a warning goes to stderr | rules remain; omitted skills are not injected | test: bin/feature/context.test.mjs "context subagent --cli claude: over the cap drops skills first, one stderr warning; skills ride along when it fits" |
@@ -182,6 +184,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `context glossary` | done: SessionStart | done: context hook |
 | `context index` | done: SessionStart | done: context hook |
 | `context protocol` | done: SessionStart | done: context hook |
+| `context role` | n/a: hooks read role map directly | done: context hook |
 | `context rules` | done: SessionStart | done: context hook (--global) |
 | `context skills` | done: SessionStart | done: context hook |
 | `context subagent` | done: SubagentStart | done: context hook (child or dispatched) |
@@ -190,7 +193,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `audit snapshot` | done: SessionStart | done: context hook, main session only |
 | `curate-bg` | done: SessionStart | done: context hook |
 | `git-guard` | done: PreToolUse (Bash) | done: execute.before |
-| `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) |
+| `guard run` | done: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) |
 | `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction, location.shutdown |
 | `log-sweep` | done: SessionStart | done: setup |
 | `skills-sync` | done: SessionStart | done: context hook |
