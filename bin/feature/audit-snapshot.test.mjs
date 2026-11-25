@@ -8,13 +8,11 @@ import { today } from '../infra/time.mjs';
 import { HISTORY_REL, isoWeek, readHistory, appendRows } from '../entity/audit-history.mjs';
 import { runMeasures } from './audit/measure-run.mjs';
 
-// A fake `gh` first on PATH: prints $FAKE_GH_OUT, or fails when it is unset, so no test reaches GitHub.
 const fakeBin = tmp();
 writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\n[ -n "$FAKE_GH_OUT" ] || exit 1\ncat "$FAKE_GH_OUT"\n');
 chmodSync(join(fakeBin, 'gh'), 0o755);
 process.env.PATH = `${fakeBin}:${process.env.PATH}`;
 delete process.env.FAKE_GH_OUT;
-// Snapshot scans transcripts and the router and opencode stores: point all three at empty temp stores so no test reads the real home.
 process.env.CLAUDE_CONFIG_DIR = tmp();
 process.env.SA_ROUTER_DB = join(tmp(), 'absent.sqlite');
 process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
@@ -132,7 +130,7 @@ function measureBank() {
   put(b, join(runDir(), 'drafts.json'), [{ target: 'rules/global/s.md', skip: 'covered' }, { target: 'rules/global/r.md' }]);
   const fl = (...o) => o.map(x => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...x })).join('\n') + '\n';
   put(b, join(runDir('20261101-000000-p'), 'findings.jsonl'), fl({ severity: 'dropped', class: 'item' }, { severity: 'dropped', class: 'item' }, { severity: 'error', class: 'omission' }));
-  put(b, join(runDir('20261103-000000-p'), 'draft', 'drafts.json'), []); // new layout, no bad event: no findings.jsonl, counts zero
+  put(b, join(runDir('20261103-000000-p'), 'draft', 'drafts.json'), []);
   put(b, join(runDir('20261021-000000-p'), 'apply.json'), [{ target: 'rules/global/old.md', outcome: 'written' }]);
   const prs = [
     { number: 1, title: 'feat(a): x', createdAt: iso(now - 20 * day - 36e5), mergedAt: iso(now - 20 * day), files: [{ path: 'bin/a.mjs' }, { path: 'docs/d.md' }] },

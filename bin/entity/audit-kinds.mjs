@@ -1,17 +1,4 @@
 // Audit kinds entity: the one owner of the history row kinds (audit spec R6): name, version, key function and one field schema per version.
-// A row on disk is { v, kind, key, week, at, ...fields }; the common fields `v kind key week at` are in no schema. `key` is unique within `kind`, so a rerun appends nothing.
-// Schema language: bin/entity/audit-schema.mjs. A field added later bumps the kind's `v` and adds `fields[v]`; old rows keep their own version's schema.
-// Field notes:
-// - curate-run: key `<run>|<state>` (ready -> reviewed gives a second row); week of the run start. v1 is the shape of the rows written before `findings` existed; v2 adds `findings` (null when the run has no findings file); v3 adds `source` (`dir`: the run dir was read, `ledger`: only `runs.jsonl` was left) and `declinedByKind`, `vetoedByKind`, `skippedByKind` (null without `apply.json`; skipped drafts are those of `drafts.json` with `skip`).
-// - curate-end: one row per `runs.jsonl` line, raw; `endedAt` is the line's `at` (ms), kept apart from the row's own `at`; key `<run>|<endedAt>`; week of `endedAt`.
-// - guard: one row per ended ISO week, platform, project and guard. v1 (no `platform`, no `effects`) is the shape written before; its key is `<week>|<project>|<guard>`. `effects` counts `fire` records by effect.
-// - guard-sessions: one row per ended ISO week and platform; `sessions` is the distinct signal files (one per session and day) over all guards. The denominator of the guard fires-per-session measures.
-// - context-size: the `bank check` sizes row; `warn` is the CONTEXT_WARN it was compared to.
-// - measure: one audit script measure; `covers` only on session measures; a failed measure writes key `<week>|<id>|error` with `error` and value null.
-// - skill-use: one row per learned skill per ended ISO week (bin/feature/skill-use.mjs `weeklyUse`); `misses` and `sessions` are null without match-command.
-// - session-cost: key has no week (a session resumed after its row was written keeps one row); one row per session and agent (bin/feature/audit-session-cost.mjs); `parent` only opencode child sessions, Claude Code rows omit it.
-// - bank-use: key has no week (a resumed session keeps one row); one row per session in an ended week; `searches` counts `bank search` calls, those with a known result and the zero-hit ones; `reads` lists the bank-relative `knowledge/**/*.md` paths the session read (bin/feature/audit-bank-scan.mjs).
-// - snapshot: written last, marks a completed snapshot; a snapshot where a measure failed has `partial: true` and key `<week>|partial`; `--due` ignores it.
 import { nullable, checkFields, sampleFields, schemaPaths } from './audit-schema.mjs';
 import { SIGNAL_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from './guard-signal.mjs';
 

@@ -9,10 +9,8 @@ import { isStub } from '../entity/stub.mjs';
 import { orcaTerminalHandle, readRoleEntry } from '../entity/role-map.mjs';
 import { cfg } from '../infra/config.mjs';
 const CTX_TAIL = 1 << 20;
-const TURN_EVENTS = new Set(['UserPromptSubmit', 'opencode']); // one call per user turn on each CLI (Claude hook, opencode turn end)
+const TURN_EVENTS = new Set(['UserPromptSubmit', 'opencode']);
 const COMPACT_NOTE = 'Leave out of the summary any context size or token count and any advice to run /handoff or /clear taken from a "Context <N>k tokens" warning: it measured the context before this compaction.\n';
-// Warn at context.warn_tokens; on Stop, only warn inside /goal loop.
-// Every context.turn_nudge_turns user turns: if the bank has no work log newer than the counter's birth (session start), nudge.
 function turnNudge(h, san, out) {
   const f = join(tmpdir(), `bank-turns-${san}`);
   let n = 0, born = Date.now();
@@ -28,7 +26,6 @@ function turnNudge(h, san, out) {
   const logged = ents.filter(x => !isStub(x)).some(x => { try { return statSync(join(d, x)).mtimeMs > born; } catch { return false; } });
   if (!logged) out.push(`bank: ${every} user turns this session, no bank log written yet. If a decision was settled or a piece of work finished, write the log now and update the claimed backlog item's Todo (protocol ## Write).`);
 }
-// One invocation prints at most one envelope: the nudge and the token warning are joined in one additionalContext.
 function contextCheck(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   const out = [];
@@ -37,7 +34,6 @@ function contextCheck(input) {
 function collect(h, out) {
   const san = String(h.session_id || '').replace(/\W/g, '');
   const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${san}`);
-  // PreCompact stamps the compact start: an assistant message older than the stamp is pre-compact usage, stale until the boundary or a newer message lands.
   const stamp = join(tmpdir(), `bank-ctx-compact-${san}`);
   // PreCompact stdout (exit 0) is the summary instruction (Claude Code hooks doc, "PreCompact output"): the warning below sizes the pre-compact context, stale after it.
   if (h.hook_event_name === 'PreCompact') { if (h.session_id) { rmSync(mark, { force: true }); writeFileSync(stamp, String(Date.now())); } process.stdout.write(COMPACT_NOTE); return; }

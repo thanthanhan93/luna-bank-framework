@@ -12,8 +12,6 @@ export const reportSlug = r => String(r.target).split('/').pop();
 export const reportPath = r => `knowledge/${r.target}.md`;
 export const reportSrc = r => [...new Set([].concat(r.claims || []).filter(c => typeof c === 'string').map(logOf))];
 
-// Writer manifest entries -> summary lines (also the commit body notes section).
-// Writes print one line each; skips print one count line per reason.
 export function summaryLines(reports) {
   const lines = [], skips = new Map();
   for (const r of reports) {
@@ -24,7 +22,6 @@ export function summaryLines(reports) {
   return lines;
 }
 
-// Append `line` to the Todo: section of a backlog item (idempotent: exact line already present -> unchanged).
 export function appendTodo(content, line) {
   if (content.split('\n').includes(line)) return content;
   const ls = content.split('\n'), i = ls.findIndex(l => /^Todo:\s*$/.test(l));
@@ -34,8 +31,6 @@ export function appendTodo(content, line) {
   return ls.join('\n');
 }
 
-// Commit body outcome lines: one per unit log (`<file>.md -> <outcome>`) + noise stubs.
-// Reports attribute by claim log; rule and skill decisions by their src log.
 export function outcomeLines(R, reports, drafts = []) {
   const { units, noise } = R;
   const by = (list, f) => list.filter(f), outs = [];
@@ -77,7 +72,6 @@ function mergeGroups(list, m = new Map()) {
   return m;
 }
 
-// drafts.json -> Map target -> claim ids (a repeated target merges)
 export function lessonGroups(R) {
   const f = runFiles(R.dir).drafts, m = new Map();
   if (existsSync(f)) {
@@ -96,7 +90,6 @@ export function lessonGroups(R) {
   return m;
 }
 
-// Problem text when write/manifest.json exists but is not a JSON array, else null (readReports itself reads such a file as []).
 export function manifestProblem(R) {
   const mf = runFiles(R.dir).manifest;
   if (!existsSync(mf)) return null;
@@ -107,7 +100,6 @@ export function manifestProblem(R) {
   }
 }
 
-// Writer manifest entries (each carries its `claims`); [] when write/manifest.json is absent.
 export function readReports(R) {
   return readManifest(R) ?? [];
 }

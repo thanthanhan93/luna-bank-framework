@@ -1,6 +1,4 @@
 // Curate archive move and archive proof.
-// Moves resolved source files from work/<project>/log/ to work/<project>/log/archive/ without overwriting an archived name.
-// Preserves source files with unresolved/dropped claims in work/<project>/log/.
 import { runFiles } from '../../entity/run.mjs';
 import fs from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -24,7 +22,6 @@ export function writeReceipt(path, r) {
   fsyncDir(dir);
 }
 
-// All source files (logs, stubs, noise) recorded in a run.
 function runSourceFiles(R) {
   const units = Array.isArray(R?.units) ? R.units : [];
   const noise = Array.isArray(R?.noise) ? R.noise : [];
@@ -36,7 +33,6 @@ function runSourceFiles(R) {
   ];
 }
 
-// Resolve source files referenced by an outcome report/draft entry.
 function outcomeSrcFiles(entry) { return srcFilesOf(entry); }
 function srcFilesOf(entry) {
   if (Array.isArray(entry?.claims) && entry.claims.length) {
@@ -55,15 +51,13 @@ function srcFilesOf(entry) {
 }
 
 const UNREADABLE = Symbol('unreadable');
-const readOr = f => { try { return readJson(f); } catch { return UNREADABLE; } }; // unreadable outcome file: its entries are unknown, so archiveProof keeps every file
+const readOr = f => { try { return readJson(f); } catch { return UNREADABLE; } };
 
 const arr = v => Array.isArray(v) ? v : [];
 const obj = v => v && typeof v === 'object';
 
-// Marks the given source files unresolved; an outcome with no determinable source holds back every run file.
 const hold = (unresolved, src, allFiles) => { for (const f of src.length ? src : allFiles) unresolved.add(f); };
 
-// Entries sharing a target merge into one {target, src: [files]}.
 const combineByTarget = (entries, outcomeSrcFiles) => {
   const byTarget = new Map();
   for (const entry of entries) {
@@ -75,13 +69,10 @@ const combineByTarget = (entries, outcomeSrcFiles) => {
   return [...byTarget].map(([target, sources]) => ({ target, src: [...sources] }));
 };
 
-// The outcomes of a run: apply.json lists plus the drop, validate-drop and refused files on disk.
-// unreadable: one of those files could not be parsed, so its entries are unknown.
 function readOutcomes(R, ap, outcomeSrcFiles) {
   const apList = k => ap && !Array.isArray(ap) && Array.isArray(ap[k]) ? ap[k] : [];
   const diskList = f => f && exists(f) ? (readOr(f) || []) : [];
   const diskDrops = diskList(R?.dir ? runFiles(R.dir).dropped : null);
-  // A candidate validate --final dropped as invalid keeps its log; an unknown-project drop is a decision and does not.
   const vDrops = diskList(R?.dir ? runFiles(R.dir).drops : null);
   const diskRefused = diskList(R?.dir ? runFiles(R.dir).refused : null);
   return {
@@ -95,8 +86,6 @@ function readOutcomes(R, ap, outcomeSrcFiles) {
   };
 }
 
-// A writer report is resolved when it is a skip, or its note was applied; unstaged, the writer already wrote it.
-// A refused or vetoed note is not.
 function holdUnresolvedReports(R, reports, o, unresolved, X) {
   const appliedNotes = new Set(o.applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
   const refusedNotes = new Set(o.allRefused.map(e => e?.target));
@@ -119,7 +108,6 @@ function holdUnresolvedReports(R, reports, o, unresolved, X) {
   }
 }
 
-// A draft is resolved when it is a skip, or applied or declined and not dropped.
 function holdUnresolvedDrafts(drafts, o, unresolved, X) {
   const appliedDrafts = new Set(o.applied.filter(e => isDraftLayer(e?.kind)).map(e => e?.target));
   const declinedDrafts = new Set(o.declined.map(e => e?.target));
@@ -138,7 +126,6 @@ function holdUnresolvedDrafts(drafts, o, unresolved, X) {
   }
 }
 
-// A dropped or refused outcome keeps its sources; one without sources borrows those of the report or draft with its target.
 function holdEntries(entries, first, second, unresolved, X) {
   for (const e of entries) {
     if (!obj(e)) continue;
@@ -151,8 +138,6 @@ function holdEntries(entries, first, second, unresolved, X) {
   }
 }
 
-// Unit atomicity: a unit's log and stub belong together.
-// If either file of a unit is kept in log/ (unresolved), the other must also stay.
 function holdUnitPairs(R, unresolved) {
   for (const u of arr(R?.units)) {
     if (u?.log && u?.stub && (unresolved.has(u.log) || unresolved.has(u.stub))) {
@@ -162,17 +147,10 @@ function holdUnitPairs(R, unresolved) {
   }
 }
 
-// Archive proof:
-// A source file moves to log/archive/ only when every outcome sourced by its claims
-// was applied, declined, or skipped. If any outcome was dropped (conflict), refused,
-// or remains undecided, or a candidate of it was dropped as invalid at validate, the file stays in log/ for a later run.
-// A file that yielded no claims (noise stub, blank unit) is archived.
-// Fail-closed: an unresolvable outcome with no determinable source files retains all run source files.
-// held: outcomes (report or draft entries) whose written file sync holds back as a possible secret; their sources stay.
 export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
   const allFiles = runSourceFiles(R);
   const known = new Set(allFiles);
-  const X = { allFiles, outcomeSrcFiles: e => srcFilesOf(e).filter(f => known.has(f)) }; // a name not in this run (junk claim id) is no source: the entry falls back to every file
+  const X = { allFiles, outcomeSrcFiles: e => srcFilesOf(e).filter(f => known.has(f)) };
   const o = readOutcomes(R, ap, X.outcomeSrcFiles);
   const unresolved = new Set();
   holdUnresolvedReports(R, reports, o, unresolved, X);
@@ -186,9 +164,6 @@ export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
   return { toArchive: allFiles.filter(f => !unresolved.has(f)), toKeep: allFiles.filter(f => unresolved.has(f)) };
 }
 
-// Archive one file: hard-link it under the first free name in archive/ (never overwrites), then
-// unlink the log/ name. A rerun after a crash between the two finds the link (same inode) and only
-// unlinks. Accepted risk: a writer that replaces log/<file> between link and unlink loses that write.
 export function archiveOne({ logDir, file }) {
   const archive = join(logDir, 'archive');
   fs.mkdirSync(archive, { recursive: true });
@@ -207,7 +182,6 @@ export function archiveOne({ logDir, file }) {
   return { file, dest: name };
 }
 
-// Move a batch of resolved files of a project to log/archive/.
 export function archiveSourceFiles(bankRoot, project, files) {
   const logDir = join(bankRoot, 'work', project, 'log');
   return files.map(file => archiveOne({ logDir, file })).filter(r => !r.gone);

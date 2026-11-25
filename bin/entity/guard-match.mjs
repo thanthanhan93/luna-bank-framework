@@ -1,7 +1,4 @@
 // Guard match prefilter: owns the `match-*` field names and the prefilter semantics. Used by: bin/feature/guard-check.mjs, guard dispatcher.
-// Keys are flat (frontmatter has no nested map): a key is AND with the others, a list inside a key is any-of. An empty key is absent; no key at all matches any object event.
-// Inline lists split on every comma, so a regex holding a comma must use a block list (`- ^a{1,2}$`).
-// Path globs (`**` included) go through `node:path` matchesGlob, against the path as given and its cwd-relative form. Regexes carry no flags: `^` anchors the whole string, a multi-line command needs `(^|\n)`.
 import { relative, matchesGlob } from 'node:path';
 import { MATCH_KEYS } from './guard.mjs';
 export { MATCH_KEYS } from './guard.mjs';

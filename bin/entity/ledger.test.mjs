@@ -1,4 +1,3 @@
-// Tests for the curate decision ledger: line format, validation, merge.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, parseLedgerLines, LEDGER_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './ledger.mjs';
@@ -7,7 +6,6 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { mkbank, put } from '../testkit.mjs';
 
-// Fixtures: one valid example per producer shape.
 const base = { src: 'work/p/log/a.md', run: '20261030-120000-p', date: '2026-10-30' };
 const ruleDecline = (o = {}) => ({ layer: 'rule', target: 'rules/p/rule-x.md', kind: 'new', reason: 'backed by log', summary: 'Do the thing', claims: ['a.md:2:1'], ...base, ...o });
 const ruleSkip = (o = {}) => ({ layer: 'rule', target: 'rules/p/c.md', kind: 'skip', skip: 'no-evidence', reason: 'lesson', summary: '', claims: [], ...base, ...o });
@@ -18,7 +16,6 @@ const problem = (d, re) => {
   return ps.find(p => re.test(p));
 };
 
-// ---- validation ----
 
 test('validateDecision accepts a rule decline, a drafter skip and a note skip', () => {
   assert.deepEqual(validateDecision(ruleDecline()), []);
@@ -62,7 +59,6 @@ test('validateDecision rejects a missing target', () => {
   assert.ok(problem(ruleDecline({ target: undefined }), /target/));
 });
 
-// ---- merge key ----
 
 test('decisionKey ignores case and punctuation in summary', () => {
   assert.equal(decisionKey(ruleDecline({ summary: 'Do the Thing!' })), decisionKey(ruleDecline({ summary: 'do the thing' })));
@@ -82,7 +78,6 @@ test('decisionKey differs by skip', () => {
   assert.notEqual(decisionKey(ruleSkip()), decisionKey(ruleSkip({ skip: 'user-ordered' })));
 });
 
-// ---- merge ----
 
 test('mergeDecisions: same key updates run/date/src/reason, unions claims, keeps position', () => {
   const A = ruleDecline({ claims: ['x:1:1'], run: 'r1', date: '2026-10-01' });
@@ -125,7 +120,6 @@ test('mergeDecisions does not mutate its inputs', () => {
   assert.deepEqual(inc, incCopy);
 });
 
-// ---- IO and migration ----
 
 test('readLedger: missing file -> []', () => {
   assert.deepEqual(readLedger(mkbank()), []);
@@ -137,7 +131,7 @@ test('recordDecisions writes curate/decisions.jsonl, one JSON per line, creates 
   const f = join(b, LEDGER_REL);
   assert.ok(existsSync(f));
   const ls = readFileSync(f, 'utf8').split('\n');
-  assert.deepEqual(ls.slice(-1), ['']); // \n terminated
+  assert.deepEqual(ls.slice(-1), ['']);
   assert.deepEqual(JSON.parse(ls[0]), ruleDecline());
   assert.deepEqual(readLedger(b), [ruleDecline()]);
 });
@@ -146,11 +140,11 @@ test('recordDecisions rerun with the same lines changes nothing: return 0, bytes
   const b = mkbank();
   recordDecisions([ruleDecline()], b);
   const f = join(b, LEDGER_REL);
-  utimesSync(f, 1000000, 1000000); // pin a distinctive mtime
+  utimesSync(f, 1000000, 1000000);
   const bytes = readFileSync(f, 'utf8');
   assert.equal(recordDecisions([ruleDecline()], b), 0);
   assert.equal(readFileSync(f, 'utf8'), bytes);
-  assert.equal(statSync(f).mtimeMs, 1000000 * 1000); // seconds -> ms
+  assert.equal(statSync(f).mtimeMs, 1000000 * 1000);
 });
 
 test('recordDecisions: same key later run merges instead of appending', () => {
@@ -182,7 +176,6 @@ test('readLedger: schema-invalid line throws naming the line', () => {
   assert.throws(() => readLedger(b), /curate\/decisions\.jsonl:2:.*skip/s);
 });
 
-// ---- parseLedgerLines: pure parse shared by readLedger and bank check ----
 
 test('parseLedgerLines: decisions carry line numbers, blanks skipped', () => {
   const out = parseLedgerLines(JSON.stringify(ruleDecline()) + '\n\n' + JSON.stringify(noteSkip()) + '\n');
@@ -201,7 +194,6 @@ test('parseLedgerLines: problems carry line numbers, one entry per bad line', ()
   ]);
 });
 
-// ---- bounded slices ----
 
 const NOW = new Date('2026-10-30T12:00:00');
 const header = layer => `# decisions (layer=${layer}, last ${SLICE_DAYS} days, newest first; one line each)`;
@@ -247,7 +239,7 @@ test('sliceFor: note skip line (exact string)', () => {
 });
 
 test('sliceFor: clips long summary/reason to 80 chars and collapses newlines', () => {
-  const long = 'word '.repeat(30); // 150 chars, spaces only
+  const long = 'word '.repeat(30);
   const out = sliceFor([noteSkip({ summary: long, reason: `multi\nline\n${long}` })], 'note', NOW);
   const line = dataLines(out)[0];
   const summary = line.split(' | ')[1], reason = line.split(' | ')[2];
@@ -261,7 +253,7 @@ test(`sliceFor: bounded to SLICE_MAX bytes, whole lines, newest first (SLICE_DAY
   const out = sliceFor(many, 'note', NOW);
   assert.ok(Buffer.byteLength(out) <= SLICE_MAX);
   assert.equal(out.split('\n')[0], header('note'));
-  assert.ok(dataLines(out)[0].includes('p/note-4999')); // ties: later ledger line first
+  assert.ok(dataLines(out)[0].includes('p/note-4999'));
   assert.ok(out.endsWith('\n'));
   for (const l of dataLines(out)) assert.match(l, /^\d{4}-\d{2}-\d{2} skip:/);
 });
@@ -295,7 +287,6 @@ test('SLICE_DAYS pin ignores env: it keeps the file default while the live heade
   assert.equal(r.stdout, '[90,"# decisions (layer=note, last 1 days, newest first; one line each)"]\n');
 });
 
-// ---- skill layer ----
 
 const skillDecline = (o = {}) => ({ layer: 'skill', target: 'skills/global/x/SKILL.md', kind: 'new', reason: 'not needed', summary: 'Do the skill thing', claims: ['a.md:2:1'], ...base, ...o });
 const skillSkip = (o = {}) => ({ layer: 'skill', target: 'skills/global/x/SKILL.md', kind: 'skip', skip: 'not-rule', reason: 'lesson', summary: '', claims: [], ...base, ...o });

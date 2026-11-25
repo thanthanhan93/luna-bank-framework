@@ -1,4 +1,3 @@
-// Regression tests: apply never drops or loses its own output, numbers stay tied to --show, moves are safe.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, existsSync, chmodSync, readdirSync, mkdtempSync } from 'node:fs';
@@ -13,7 +12,6 @@ import { readFindings } from '../../entity/findings.mjs';
 
 const rj = f => (existsSync(f) ? readJson(f) : null);
 
-// A staged run with extra rule drafts appended; each staged body is `body <target>`.
 function staged(make, pre) {
   const f = flow(pre);
   const uf = join(f.d, 'units.json');
@@ -141,7 +139,6 @@ test('apply --yes: a case-only move on a case-insensitive volume never loses the
   const { b, id } = staged(({ A }) => [{ target: 'rules/p/foo.md', from: 'rules/p/Foo.md', summary: 's', quote: 'q', claims: [`${A}:2:1`] }],
     bb => { put(bb, 'rules/p/Foo.md', 'old\n'); g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'Foo'); });
   assert.match(fromProblem(b, 'rules/p/Foo.md', 'rules/p/foo.md'), /same file as the draft target/);
-  // apply drops the draft (git sees no foo.md at run start, the volume does) or refuses it
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
   assert.notEqual(r.status, 0, r.stdout + r.stderr);
   assert.deepEqual(readdirSync(join(b, 'rules/p')), ['Foo.md']);

@@ -1,7 +1,5 @@
 import { syncSkillsReport } from '../feature/skills-sync.mjs';
 
-// `skills-sync`: plain lines on stdout. `skills-sync --hook` (SessionStart hook): stdout is only the hook JSON
-// `reloadSkills` when the checkout holds a bank project link, so Claude Code reloads skills; sync lines go to stderr.
 const RELOAD = { hookSpecificOutput: { hookEventName: 'SessionStart', reloadSkills: true } };
 
 export default {

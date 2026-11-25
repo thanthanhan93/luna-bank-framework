@@ -1,7 +1,6 @@
 // Curate apply.json entity: the one reader of its two shapes, { applied, declined, vetoed } and the early array form [{ target, outcome: written|declined }].
 const KIND_OF_DIR = { rules: 'rule', skills: 'skill', knowledge: 'note' };
 
-// An entry's own kind (rule|skill|note) wins; the legacy form has none, so its target folder decides.
 export const entryKind = e => (['rule', 'skill', 'note'].includes(e?.kind) ? e.kind : KIND_OF_DIR[String(e?.target ?? '').split('/')[0]] ?? null);
 
 export function applyLists(a) {

@@ -15,24 +15,20 @@ export const git = (...a) => {
 export const branch = (cwd) => { const b = git('symbolic-ref', '--short', '-q', 'HEAD', { cwd }); return b && !b.split('/').includes('..') ? b : ''; };
 export const project = cwd => {
   const g = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd }); if (!g) return '';
-  if (g.includes('/.git/modules/')) return basename(g); // submodule
-  return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, ''); // bare repo: proj.git -> proj
+  if (g.includes('/.git/modules/')) return basename(g);
+  return basename(g) === '.git' ? basename(dirname(g)) : basename(g).replace(/\.git$/, '');
 };
-// cwd itself when it is a directory, else the nearest existing ancestor inside a git repo (a removed worktree resolves to its parent repo), else ''.
 export function resolveDir(cwd) {
   if (typeof cwd !== 'string' || !cwd) return '';
   if (isDir(cwd)) return cwd;
   for (let d = dirname(cwd), p = ''; d !== p; p = d, d = dirname(d)) if (isDir(d) && project(d) !== '') return d;
   return '';
 }
-// Main checkout root (dirname of --git-common-dir); '' outside a repo. Same rule as project().
 export const repoRoot = cwd => {
   const g = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd }); if (!g) return '';
   return dirname(g);
 };
-// `git -C BANK` wrapper; throws; output untrimmed (porcelain).
 export const gitBank = (...a) => execFileSync('git', ['-C', BANK, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: gitLongMs(), maxBuffer: 1 << 26 });
-// Worktrees of a repo by its git common dir; null when the dir is missing or git fails. A bare entry is skipped, so `main` is false for all then.
 export const worktrees = gitDir => {
   if (!gitDir) return null;
   const out = git('worktree', 'list', '--porcelain', { cwd: gitDir });

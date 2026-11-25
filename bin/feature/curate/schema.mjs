@@ -11,12 +11,6 @@ const DROP = 'drop';
 const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
 
-// Validate one batch object. unitsInfo: [{log, lines, logText?}];
-// with logText, every curatable line of the unit log's extract sections must hold a candidate (curatableLines in sections.mjs); a candidate's `log`, when set, is the unit's log; has(rel): bank-relative file exists.
-// Extractor schema: {line, section, claim, label, scope, quote?}; label in fact|lesson; `target`/`match` rejected; other extra fields are ignored.
-// Every cand gets id `<log>:<line>:<k>` (k = order among claims on one line).
-// Returns {errors: [{class, message: '<log>: <problem>', src?}], cands}; src is `<log>:<line>` when the problem names a log line.
-// Classes (CLASSES): a curatable line with no candidate is an omission; a problem inside one candidate object is an item error and its candidate becomes a drop (reason `invalid: <problem>`, first problem); a batch, key or list problem or a candidate that is not an object is format.
 export function validateBatch(obj, unitsInfo, proj, has) {
   const errors = [], cands = [], seen = new Map();
   const fail = (cls, message, src) => errors.push({ class: cls, message, ...(src && { src }) });
@@ -47,7 +41,6 @@ export function validateBatch(obj, unitsInfo, proj, has) {
       if (q) out.quote = q;
       const s = c.scope;
       if (typeof s !== 'string' || !(s === proj || s === 'global' || isProjectName(s))) bad(`${c.label} scope '${s}' must be <project>|global`);
-      // D4: another project's point goes to that project when it exists; otherwise dropped, run goes on.
       else if (s !== proj && s !== 'global' && !has(`knowledge/${s}`) && !has(`work/${s}`)) {
         out = { ...out, label: DROP, reason: `unknown-project:${s}` };
       }
@@ -60,7 +53,6 @@ export function validateBatch(obj, unitsInfo, proj, has) {
   return { errors, cands };
 }
 
-// Writer report schema: WriterReportEntry {target: <scope>/<slug>, status: new|updated|skip, claims: string[], summary: string (over 80 chars only warns at verify), reason?: 'in-repo'|'dup-note'|'thin'|'pointer'|'unstable'|'procedure'|'user-ordered', ungrepped?: boolean, note?: string, skipped_before?: {date: 'YYYY-MM-DD', reason: string} (R5)}. Returns problems ([] = ok).
 export function validateReport(r) {
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];

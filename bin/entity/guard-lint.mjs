@@ -17,7 +17,6 @@ function checkWitnessLine(line) {
   return 'not-witness';
 }
 
-// '' = ok, else the problem text. source is a string or a list of lines.
 export function witnessProblem(source) {
   if (Array.isArray(source)) {
     if (!source.length) return 'source is empty';
@@ -36,8 +35,6 @@ export function witnessProblem(source) {
   return 'source must be a user order or a Lessons:/Failures: line with a user quote';
 }
 
-// Lint one guard. rel = guards/<scope>/<id>, fm = parsed frontmatter or null, hasCheck = check.mjs exists.
-// Every message starts with `${rel}: `; warn strings carry no `warn: ` prefix.
 export function guardProblems(rel, fm, body, hasCheck = false) {
   const bad = [], warn = [], P = m => `${rel}: ${m}`;
   if (!fm) return { bad: fieldProblems(rel, fm, REQUIRED), warn };
@@ -85,7 +82,6 @@ export function guardProblems(rel, fm, body, hasCheck = false) {
   return { bad, warn };
 }
 
-// Problems across guard folders: an id used in two scopes, a folder with no GUARD.md. Only folders passed in `inScope` (scope names) are reported.
 export function folderProblems(guards, bare, inScope) {
   const bad = [], at = g => `guards/${g.scope}/${g.id}`;
   for (const g of guards) {

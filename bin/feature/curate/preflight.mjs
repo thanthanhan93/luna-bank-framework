@@ -4,11 +4,9 @@ import { ROLES, runnerEnv } from './runner.mjs';
 
 const ALIAS = { haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL', sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL', opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL' };
 
-// null when every role model answers 2xx, else a one-line reason starting `preflight:`. A missing router url or key is the gate's refusal, not ours.
 const ALIASES = [...new Set(Object.values(ROLES).map(r => r.model))];
 const routed = env => Boolean(env.NINEROUTER_URL && env.NINEROUTER_KEY);
 
-// Longest preflight can take: its calls run one after another, each bounded by curate_preflight_ms. drive's start window builds on it.
 export const preflightWorstMs = (env = process.env) => routed(env) ? ALIASES.length * cfg('timeouts.curate_preflight_ms', env) : 0;
 
 export async function preflight({ env = process.env, fetchImpl = fetch } = {}) {

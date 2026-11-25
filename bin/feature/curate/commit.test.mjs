@@ -114,7 +114,6 @@ test('commit: session-written file with bad frontmatter (no run writer) is a war
 
 test('commit: body from writer manifest and apply.json; no todo or dedup artifacts', () => {
   const { b, id, d } = flow();
-  // a second fact claim so a skip entry can hold its own claim id
   const batch = JSON.parse(readFileSync(runFiles(d).extractOut(1), 'utf8'));
   batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's' });
   putIn(runFiles(d).extractOut(1), JSON.stringify(batch));
@@ -335,7 +334,6 @@ test('commit: no apply.json needed when all skipped', () => {
 
 test('commit: vetoed new note absent from body lines and head knowledge count', () => {
   const { b, id, d } = flow();
-  // a second fact claim so the vetoed note can hold its own claim id
   const batch = JSON.parse(readFileSync(runFiles(d).extractOut(1), 'utf8'));
   batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's' });
   putIn(runFiles(d).extractOut(1), JSON.stringify(batch));
@@ -445,7 +443,7 @@ test('commit: rerun after a failed sync does not duplicate ledger lines', () => 
   const drafts = [{ target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', claims: [] }];
   const sk = skipDecisions({ run: 'r1' }, drafts, [], new Map());
   recordDecisions(sk, b);
-  recordDecisions(sk, b); // the rerun after a failed sync
+  recordDecisions(sk, b);
   const rows = readFileSync(join(b, 'curate', 'decisions.jsonl'), 'utf8').trim().split('\n').filter(Boolean);
   assert.equal(rows.length, 1);
 });

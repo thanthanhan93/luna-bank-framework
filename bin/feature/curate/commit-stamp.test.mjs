@@ -47,10 +47,10 @@ test('new log created after commit is curated in next run; archived logs stay ar
   const f = join(b, 'work/p/log/2026-01-01-0200-b.md'), L = 'work/p/log/';
   put(b, L + 'archive/2026-01-01-0700-legacy.md', `Done:\nx\n`);
   const nudge = () => { const repo = mkrepo('p'); return spawnSync('node', [SCRIPT, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
-  assert.match(nudge(), /^1 session logs not curated/m); // only the fresh log; legacy stays curated, archived logs moved
+  assert.match(nudge(), /^1 session logs not curated/m);
   assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /nothing to curate/);
   writeFileSync(f, '---\nsession: sess-b2\n---\nDone:\nx\nFacts:\n- a fact\nLater:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);
-  assert.match(nudge(), /^2 session logs not curated/m); // fresh + the new log
+  assert.match(nudge(), /^2 session logs not curated/m);
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(b, '.cache/curate', runId(r.stdout), 'units.json'), 'utf8'));
   assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md']); assert.doesNotMatch(JSON.stringify(u), /legacy|0100-a/);
@@ -78,7 +78,7 @@ test('commit: moves to archive, one commit, body has summary, OUTCOME lines and 
   }
   assert.ok(changed.includes('knowledge/p/note-one.md')); assert.ok(!changed.some(x => x.includes('fresh')));
   assert.equal(g(b, 'status', '--porcelain'), '');
-  assert.equal(commitC(b, id).status, 1); // already committed
+  assert.equal(commitC(b, id).status, 1);
   const rc = run(b, 'curate', 'prep', '--project', 'p'); assert.match(rc.stdout, /nothing to curate/);
 });
 
@@ -94,7 +94,7 @@ test('commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); co
   assert.equal(readFileSync(runFiles(d).committed, 'utf8').trim(), sha); assert.match(r.stdout, new RegExp(`^committed ${sha}: curate: p: `, 'm'));
   assert.ok(!existsSync(join(b, 'work/p/log', A)));
   assert.ok(existsSync(join(b, 'work/p/log/archive', A)));
-  assert.equal(commitC(b, id).status, 1); // rerun after committed.txt refuses
+  assert.equal(commitC(b, id).status, 1);
 });
 
 test('commit: sync exits 0 but makes no commit (index.lock) -> 1, no committed.txt; rerun after unlock holds the run commit sha', () => {
@@ -131,9 +131,9 @@ test('commit D3: sync failure returns 1 without committed.txt; archive stays; re
   assert.ok(existsSync(archA));
   assert.ok(!existsSync(join(b, 'work/p/log', A)));
   const t1 = readFileSync(archA, 'utf8');
-  g(b, 'checkout', '-q', '-'); // back on the branch
+  g(b, 'checkout', '-q', '-');
   const r2 = commitC(b, id); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
-  assert.equal(readFileSync(archA, 'utf8'), t1); // bytes preserved
+  assert.equal(readFileSync(archA, 'utf8'), t1);
   assert.ok(existsSync(runFiles(d).committed));
 });
 
@@ -180,7 +180,7 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
     declined: [{ target: 'rules/p/no.md', reason: 'user declined' }],
     vetoed: [],
   }));
-  put(b, 'knowledge/p/unrelated-bad.md', 'no frontmatter\n', 0); // appears after stage: not a run path, so the check only warns (D2) and the file is committed
+  put(b, 'knowledge/p/unrelated-bad.md', 'no frontmatter\n', 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /warn: knowledge\/p\/unrelated-bad\.md: missing frontmatter/); assert.ok(inHead(b).includes('knowledge/p/unrelated-bad.md'));
   assert.match(g(b, 'log', '-1', '--format=%s'), /1 knowledge, 1 rules, 5 logs/);

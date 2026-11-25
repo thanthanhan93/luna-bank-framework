@@ -26,7 +26,6 @@ const mkRun = (id, project, state, extra = {}) => {
   writeFileSync(join(d, 'units.json'), JSON.stringify({ project, units: [], noise: [] }));
   putIn(runFiles(d).status, JSON.stringify({ state, project, at: Date.now(), ...extra }));
 };
-// fake detached child: records argv/options; `onSpawn` may create runs; exits with `exit` when set
 const fakeSpawn = ({ onSpawn, exit } = {}) => {
   const f = (cmd, argv, opts) => {
     f.calls.push({ cmd, argv, opts });
@@ -44,9 +43,7 @@ const capture = async fn => {
   console.error = (...a) => out.push(a.join(' ')); console.log = (...a) => out.push(a.join(' '));
   try { return { code: await fn(), out }; } finally { console.error = e; console.log = l; }
 };
-// killImpl default is a no-op so no test signals a real process group; killGraceMs keeps the stop wait short
 const opts = spawnImpl => ({ spawnImpl, cacheDir: cache, startMs: 300, pollMs: 10, killImpl: () => {}, killGraceMs: 20 });
-// fake process group: dies on the signals in `diesOn`; signal 0 throws ESRCH once dead, like process.kill
 const fakeGroup = (diesOn = ['SIGTERM']) => {
   const g = { sent: [], dead: false };
   g.kill = (pid, sig) => {
@@ -243,7 +240,6 @@ test('drive --all: lists runs of two projects, child argv has --all', async () =
   assert.equal(code, 0);
   assert.deepEqual(out.sort(), ['run 20260103-000000-demo running demo', 'run 20260103-000001-other ready other']);
   assert.deepEqual(sp.calls[0].argv.slice(1), ['curate', '--drive-run', '--all']);
-  // idempotent: a second call sees the runs and spawns nothing
   const again = await capture(() => drive({ all: true }, opts(sp)));
   assert.equal(again.code, 0);
   assert.equal(sp.calls.length, 1);

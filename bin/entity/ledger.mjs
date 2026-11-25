@@ -1,5 +1,4 @@
 // Ledger entity: the one owner of the curate decision ledger (line format, skip-reason enums, text normalisation, validation, merge, IO, bounded slices).
-// One line per decision in curate/decisions.jsonl (see docs/spec + protocol/glossary "Declined ledger").
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
@@ -10,20 +9,15 @@ import { ITEM_ID } from './backlog.mjs';
 import { cacheRoot, ensureCache } from './cache.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 
-// Skip reasons: note layer (SKIP_REASONS) and rule layer (DRAFT_SKIPS).
 export const SKIP_REASONS = ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure', 'user-ordered'];
 export const DRAFT_SKIPS = ['no-evidence', 'not-rule', 'user-ordered', 'covered'];
-// Decision layers: one owner for the names. Rule and skill layers are drafted and approved; the note layer is written directly by the writer.
 export const LAYER = { rule: 'rule', skill: 'skill', note: 'note' };
 export const isDraftLayer = layer => layer === LAYER.rule || layer === LAYER.skill;
-// Text key: drop a trailing `(backlog <id>)` tag, lowercase, strip punctuation, collapse spaces.
 const TAG = new RegExp(`\\s*\\(backlog (${ITEM_ID})\\)\\s*$`);
 export const norm = s => String(s).replace(TAG, '').toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 
-// Merge key (R3): drafter skips carry no summary, so they merge per target + skip.
 export const decisionKey = d => [d.layer, d.target ?? '', d.skip ?? d.kind, norm(d.summary)].join('\0');
 
-// Returns problems ([] = ok). Enums are defined above (one owner per invariant); target is required (R9).
 export function validateDecision(d) {
   if (!d || typeof d !== 'object' || Array.isArray(d)) return ['not an object'];
   const p = [];
@@ -46,8 +40,6 @@ export function validateDecision(d) {
   return p;
 }
 
-// Merge (R3): run, date, src, reason, summary take the incoming values; claims is the union (order kept);
-// the existing line keeps its position. Pure: inputs are not mutated.
 const MERGE_FIELDS = ['run', 'date', 'src', 'reason', 'summary'];
 export function mergeDecisions(existing, incoming) {
   const out = existing.map(d => ({ ...d, claims: [...d.claims] }));
@@ -64,7 +56,6 @@ export function mergeDecisions(existing, incoming) {
   return out;
 }
 
-// ---- IO (one JSON decision per line) ----
 
 export const LEDGER_REL = 'curate/decisions.jsonl';
 
@@ -72,14 +63,11 @@ function writeLedger(decisions, bank) {
   const f = join(bank, LEDGER_REL);
   mkdirSync(join(f, '..'), { recursive: true });
   ensureCache(bank);
-  const tmp = join(cacheRoot(bank), `decisions.jsonl.tmp-${process.pid}`); // inside the bank (one filesystem): rename is atomic, so a reader or a crash sees the old ledger or the new one, never part of one; the self-ignored cache keeps a crashed temp out of `bank sync`
+  const tmp = join(cacheRoot(bank), `decisions.jsonl.tmp-${process.pid}`);
   writeFileSync(tmp, decisions.map(d => JSON.stringify(d)).join('\n') + (decisions.length ? '\n' : ''));
   renameSync(tmp, f);
 }
 
-// Pure line parse (R7 shape), no IO: one entry per non-empty line,
-// {line, decision} or {line, problem}. readLedger throws on the first problem; bank check
-// (read-only) consumes the problems itself.
 export function parseLedgerLines(text) {
   const out = [];
   text.split('\n').forEach((l, i) => {
@@ -98,7 +86,6 @@ export function parseLedgerLines(text) {
   return out;
 }
 
-// Strict read (R7): a bad line throws `curate/decisions.jsonl:<n>: <problem>`; data is never silently rewritten or dropped.
 function readLedgerRaw(bank) {
   const f = join(bank, LEDGER_REL);
   if (!existsSync(f)) return [];
@@ -114,7 +101,6 @@ export function readLedger(bank = BANK) {
   return readLedgerRaw(bank);
 }
 
-// Merge incoming decisions into the ledger; writes only when the merged array differs; returns lines added or changed.
 export function recordDecisions(incoming, bank = BANK) {
   for (const d of incoming) {
     const p = validateDecision(d);
@@ -130,7 +116,6 @@ export function recordDecisions(incoming, bank = BANK) {
   });
 }
 
-// Read-merge-write runs under one lock per bank, so two curate processes (apply, commit) both keep their decisions; a writer that cannot get the lock in time throws rather than drop its decisions.
 function withLedgerLock(bank, fn) {
   ensureCache(bank);
   const dir = join(cacheRoot(bank), 'ledger'), stale = cfg('timeouts.ledger_lock_stale_ms'), poll = cfg('timeouts.ledger_lock_poll_ms'), until = Date.now() + cfg('timeouts.ledger_lock_wait_ms');
@@ -142,24 +127,21 @@ function withLedgerLock(bank, fn) {
   try { return fn(); } finally { releaseLock(dir, token); }
 }
 
-// ---- Bounded slices for the curate agents (R4) ----
 
 export const SLICE_DAYS = cfgDefault('windows.slice_days'), SLICE_MAX = 20000;
 
-// Free-text field: collapse newlines (util one) then clip to 80 chars with an ellipsis.
 const clip80 = s => {
   s = one(s);
   return s.length > 80 ? s.slice(0, 79) + '…' : s;
 };
 
-// Slice text for one layer: newest first, day-bounded, byte-bounded (whole lines; the oldest dropped past the cap).
 export function sliceFor(decisions, layer, now = new Date()) {
   const days = cfg('windows.slice_days');
   const cutoff = today(new Date(now.getTime() - days * DAY_MS));
   const kept = decisions
     .map((d, i) => ({ d, i }))
     .filter(({ d }) => d.layer === layer && d.date >= cutoff)
-    .sort((a, b) => b.d.date.localeCompare(a.d.date) || b.i - a.i); // ties: later ledger line first
+    .sort((a, b) => b.d.date.localeCompare(a.d.date) || b.i - a.i);
   const lines = [`# decisions (layer=${layer}, last ${days} days, newest first; one line each)`];
   let size = Buffer.byteLength(lines[0] + '\n');
   for (const { d } of kept) {

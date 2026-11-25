@@ -5,10 +5,9 @@ import { cfg } from './config.mjs';
 export const ghMs = () => cfg('timeouts.gh_ms');
 export const ghLongMs = () => cfg('timeouts.gh_long_ms');
 
-// Runs gh in cwd; returns parsed JSON or undefined on any failure (error, nonzero exit, timeout, missing binary, bad JSON).
 const ghJson = (cwd, args, timeout = ghMs()) => {
   let out;
-  try { out = JSON.parse(execFileSync('gh', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout, maxBuffer: 1 << 28 })); } catch { /* fail-open: out stays undefined */ }
+  try { out = JSON.parse(execFileSync('gh', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout, maxBuffer: 1 << 28 })); } catch {}
   return out;
 };
 
@@ -25,7 +24,6 @@ export const defaultBranch = (cwd) => {
   return typeof name === 'string' && name ? { ok: true, name } : { ok: false };
 };
 
-// Merged PRs of the repo at cwd with the given `--json` fields; null on any failure.
 export const mergedPrs = (cwd, fields, limit = 1000) => {
   const j = ghJson(cwd, ['pr', 'list', '--state', 'merged', '--limit', String(limit), '--json', fields.join(',')], ghLongMs());
   return Array.isArray(j) ? j : null;

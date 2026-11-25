@@ -42,7 +42,6 @@ test('itemOfRel / bankItemOf: layer/scope/name without extension; paths outside 
   for (const r of ['work/p/log/x.md', 'rules/global', 'rules/../x/y', '', 'README.md']) assert.equal(L.itemOfRel(r), '', r);
   assert.equal(L.bankItemOf('/b/rules/g/a.md', '/b'), 'rules/g/a');
   assert.equal(L.bankItemOf('/elsewhere/rules/g/a.md', '/b'), '');
-  // checkout .claude/skills/<name>/SKILL.md symlinked into bank resolves to skills/<scope>/<name>; repo-local non-bank skill gives ''
   const bank = tmp(), repo = tmp();
   mkdirSync(join(bank, 'skills/p/proj-sk'), { recursive: true });
   writeFileSync(join(bank, 'skills/p/proj-sk/SKILL.md'), 'body\n');

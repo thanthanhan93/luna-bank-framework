@@ -39,9 +39,7 @@ test('prep: units.json records startCommit = bank HEAD', () => {
 test('prep: unit whose extract sections slice blank routes to noise (orphan stub, sectionless log)', () => {
   const b = mkbank(), L = 'work/p/log/';
   const S = '2026-01-01-0100-stub-nosig1234.md', A = '2026-01-01-0200-a.md';
-  // orphan stub with user turns: nothing to extract, so noise
   put(b, L + S, '# Log stub (SessionEnd): session left no log\n\nsession: nosig1234\ntranscript: /tmp/x.jsonl\nuser turns: 3\ntool uses: 2\nuser:\n- L1: hello\n');
-  // log with none of Lessons/Failures/Facts: slices to blank
   put(b, L + A, '---\nsession: sess-a9\n---\nDone:\n- stuff\nOpen:\n- next\n');
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
@@ -105,7 +103,6 @@ const batchText = (d, k) => readFileSync(runFiles(d).prepPrompt(k), 'utf8');
 
 test('prep --budget: packs units in time order, splits when the next unit would exceed the budget', () => {
   const b = prepBank();
-  // --budget 1: every unit is oversize, so one per batch; the prompt lengths give each unit's text size
   const r1 = run(b, 'curate', 'prep', '--project', 'p', '--budget', '1'); assert.equal(r1.status, 0, r1.stderr);
   assert.match(r1.stdout, /3 units in 3 batches/);
   const d1 = runDir(b, 'p'), len = [1, 2, 3].map(k => batchText(d1, k).length);
@@ -161,7 +158,7 @@ test('prep: no --project and cwd outside a git repo exits 2 with a message namin
   assert.equal(r.status, 2);
   assert.match(r.stderr, /bank: curate prep needs a project \(git repo or --project <name>\) or --all/);
   assert.equal(r.stdout, '');
-  assert.equal(run(b, 'curate', 'prep', '--project', 'bad name').status, 2); // not a valid project name
+  assert.equal(run(b, 'curate', 'prep', '--project', 'bad name').status, 2);
 });
 
 test('prep: closed log within tolerance skips the 45m wait, edited >5s after closed stays fresh', () => {
@@ -197,7 +194,7 @@ test('prep: stub with closed skips the live-transcript wait', () => {
   const body = `# Log stub (SessionEnd): session left no log\n\nsession: cls1234\ntranscript: ${tr}\ncwd: /tmp\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hi\nCurator: triage\n`;
   const S = '2026-01-01-0100-stub-cls1234.md', O = '2026-01-01-0200-stub-opn5678.md';
   put(b, L + S, `---\nclosed: ${new Date(mt * 1000).toISOString()}\n---\n${body}`, 10 * 60);
-  put(b, L + O, body.replace('cls1234', 'opn5678'), 10 * 60); // no closed: live transcript, stays waiting
+  put(b, L + O, body.replace('cls1234', 'opn5678'), 10 * 60);
   utimesSync(join(b, L + S), mt, mt);
   const r = run(b, 'curate', 'prep', '--project', 'p');
   assert.equal(r.status, 0, r.stderr);
@@ -268,11 +265,11 @@ test('prep --latest: keeps the newest N units, older stay uncurated, bad value e
 
 test('prep --latest: orphan stubs are noise, never counted toward the newest N', () => {
   const b = mkbank(), L = 'work/p/log/';
-  put(b, L + '2026-01-01-0050-stub-eeee5555.md', stub('sess-e5') + 'signals:\n- old orphan work\n');  // orphan, oldest
+  put(b, L + '2026-01-01-0050-stub-eeee5555.md', stub('sess-e5') + 'signals:\n- old orphan work\n');
   put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
-  put(b, L + '2026-01-01-0101-stub-aaaa1111.md', stub('sess-a1'));  // paired with 0100
+  put(b, L + '2026-01-01-0101-stub-aaaa1111.md', stub('sess-a1'));
   put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
-  put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3') + 'signals:\n- new orphan work\n');  // orphan, newest
+  put(b, L + '2026-01-01-0300-stub-cccc3333.md', stub('sess-c3') + 'signals:\n- new orphan work\n');
   g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
   const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', '1'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
@@ -282,7 +279,7 @@ test('prep --latest: orphan stubs are noise, never counted toward the newest N',
 
 test('prep --one-batch: keeps only the oldest units that fit one budget, later ones stay uncurated; without it the bank splits', () => {
   const b = prepBank();
-  run(b, 'curate', 'prep', '--project', 'p', '--budget', '1'); // every unit oversize: prompt lengths give unit sizes
+  run(b, 'curate', 'prep', '--project', 'p', '--budget', '1');
   const len = [1, 2, 3].map(k => batchText(runDir(b, 'p'), k).length), budget = String(len[0] + len[1]);
   assert.match(run(b, 'curate', 'prep', '--project', 'p', '--budget', budget).stdout, /3 units in 2 batches/);
   const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', budget, '--one-batch'); assert.equal(r.status, 0, r.stderr);
@@ -348,13 +345,11 @@ test('unitText: slices the log to EXTRACT_SECTIONS, adds no stub block, handles 
   const uPaired = { log: '2026-01-01-0100-log.md', stub: '2026-01-01-0101-stub.md' };
   const textPaired = unitText(uPaired, logWithAll);
 
-  // Contains Lessons/Failures/Facts with original 1-based line numbers
   assert.match(textPaired, /^=== UNIT 2026-01-01-0100-log\.md ===\n/);
   assert.match(textPaired, /--- log 2026-01-01-0100-log\.md \(line-numbered\) ---\n/);
   assert.match(textPaired, /\n6: Failures:\n7: - failed step A\n8: Lessons:\n9: - learned thing B\n10: Facts:\n11: - fact C\n/);
   assert.doesNotMatch(textPaired, /--- stub|signals|ran tests|fixed bug/);
 
-  // Contains no Done:, Open:, frontmatter, user:, or bank writes:
   assert.doesNotMatch(textPaired, /Done:/);
   assert.doesNotMatch(textPaired, /done task 1/);
   assert.doesNotMatch(textPaired, /Open:/);
@@ -365,7 +360,6 @@ test('unitText: slices the log to EXTRACT_SECTIONS, adds no stub block, handles 
   assert.doesNotMatch(textPaired, /hello/);
   assert.doesNotMatch(textPaired, /bank writes:/);
 
-  // Inline-style log: Done: x, Failures: none, Lessons: + bullet
   const inlineLog = [
     'Done: x',
     'Failures: none',
@@ -519,7 +513,7 @@ test('unitText: every numbered line the extractor sees is a line of the unit log
 
 test('prep: git rev-parse HEAD failure exits 1 after creating run dir without units.json, not an open run', () => {
   const b = tmp();
-  g(b, 'init', '-q'); // unborn HEAD: no commits yet
+  g(b, 'init', '-q');
   put(b, 'work/p/log/2026-01-01-0100-a.md', LOG('sess-a1'));
   const r1 = run(b, 'curate', 'prep', '--project', 'p', '--stage');
   assert.equal(r1.status, 1);
@@ -528,7 +522,6 @@ test('prep: git rev-parse HEAD failure exits 1 after creating run dir without un
   assert.equal(runs.length, 1);
   assert.equal(existsSync(join(b, '.cache/curate', runs[0], 'units.json')), false);
 
-  // An incomplete dir without units.json is not an open run: once HEAD exists, prep takes the log
   g(b, 'add', '-A');
   g(b, 'commit', '-q', '-m', 'init');
   const r2 = run(b, 'curate', 'prep', '--project', 'p', '--stage');

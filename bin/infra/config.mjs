@@ -7,7 +7,6 @@ let FILE;
 
 const oneLine = (s) => String(s).replace(/\s*[\r\n]+\s*/g, ' ');
 
-// Lazy parse, once per process: the first cfg/cfgDefault call, never at import.
 function load() {
   if (FILE) return FILE;
   try {
@@ -18,7 +17,6 @@ function load() {
   return FILE;
 }
 
-// Own properties only, so 'timeouts', 'timeouts.constructor' and '__proto__.x' are unknown.
 function entry(key) {
   const file = load();
   const [group, name, ...rest] = String(key).split('.');

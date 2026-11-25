@@ -9,9 +9,8 @@ import { countFindings } from '../../../entity/findings.mjs';
 import { readStatus, runState, readRunEnds } from '../../../entity/run-state.mjs';
 import { applyLists, entryKind } from '../../../entity/curate-apply.mjs';
 
-const RUN_FILES = ['status', 'units', 'drafts', 'apply', 'committed', 'roles', 'findings']; // keys of runFilesOrFlat
+const RUN_FILES = ['status', 'units', 'drafts', 'apply', 'committed', 'roles', 'findings'];
 
-// Run id stamp is UTC (run.mjs runStamp): yyyymmdd-hhmmss.
 const runStart = run => { const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(run); return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null; };
 const sum = xs => xs.reduce((a, b) => a + b, 0);
 
@@ -26,7 +25,6 @@ function applyCounts(a, drafts) {
   return { applied: applied.length, declined: declined.length, vetoed: vetoed.length, appliedByKind: byKind, declinedByKind: layerCounts(declined), vetoedByKind: layerCounts(vetoed), skippedByKind: layerCounts(skipped) };
 }
 
-// One curate-run row from whatever the run left: run dir files, ledger lines, or the ledger alone for a pruned dir.
 function runRow(run, dir, ends, now) {
   const F = dir ? runFilesOrFlat(dir) : null;
   const has = F ? RUN_FILES.map(k => F[k]).filter(existsSync).map(f => basename(f)) : [];

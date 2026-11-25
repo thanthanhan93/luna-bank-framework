@@ -1,5 +1,3 @@
-// Driver after the role retry, end to end: real `bank curate` steps on a test bank, fake roles and context.
-// Omission errors are accepted, item errors drop their item, format errors fail the run.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -15,7 +13,6 @@ const A = '2026-01-01-0100-a.md';
 const fact = (line = 9, o = {}) => ({ line, section: 'Facts', claim: 'a fact', label: 'fact', scope: 'p', ...o });
 const readJ = f => JSON.parse(readFileSync(f, 'utf8'));
 
-// roles: {extractor(logs), writer(F), drafter(F)} each returns the output value and may stage files; the same answer on every call, so the retry does not fix it.
 async function drive(roles = {}) {
   const b = prepBank(), cacheDir = curateDir(b);
   takeLock(cacheDir);

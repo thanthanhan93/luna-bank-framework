@@ -23,7 +23,6 @@ test('logState: a bare transcript: field does not read the next line as the path
   assert.equal(logState(fullPath, f, p, now).liveTr, true);
 });
 
-// Open stub, no usable transcript: liveTr falls back to the stub's own mtime (curator.md "or the stub's mtime when there is no transcript file").
 const stubState = (transcript, stubAgeMs, trAgeMs) => {
   const dir = mkdtempSync(join(tmpdir(), 'logs-test-')), now = Date.now();
   const f = stubName(new Date(now), 'abcdef12'), fullPath = join(dir, f);
@@ -42,7 +41,6 @@ test('logState: open stub with a missing transcript file uses the stub mtime', (
 
 test('logState: open stub with transcript `?` or `opencode ` prefix uses the stub mtime, even if such a path exists', () => {
   const cwd = process.cwd(), dir = mkdtempSync(join(tmpdir(), 'logs-cwd-')), old = new Date(Date.now() - DAY2);
-  // files named like the markers, with an old mtime, in the cwd the relative paths resolve against: only the marker check keeps them from being read as the transcript
   for (const n of ['?', 'opencode ses_1']) { writeFileSync(join(dir, n), '{}\n'); utimesSync(join(dir, n), old, old); }
   process.chdir(dir);
   try {
@@ -95,7 +93,6 @@ test('TRANSCRIPT_FRESH pin ignores env: it keeps the file default while cfg foll
   assert.equal(r.stdout, '[7200000,300000]\n', r.stderr);
 });
 
-// BANK is pinned at import: count in a child process with MEMORY_BANK set.
 const settledIn = (bank, proj) => Number(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogDates } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(settledLogDates(${JSON.stringify(proj)}).length)`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
 test('settledLogDates length: counts settled uncurated logs; ignores a fresh log, a stub and a curated log', () => {

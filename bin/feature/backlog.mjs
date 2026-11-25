@@ -52,7 +52,7 @@ function parseVerbArgs(args) {
   return { hasFlag, flag, flags, pairFlags, seen, positional };
 }
 
-const DONE_DAYS = 2, TODO_MAX = 5; // days a done item's open Todos show, open Todos shown per done item
+const DONE_DAYS = 2, TODO_MAX = 5;
 
 function listCleanupLines(proj, all) {
   const out = all.filter(x => x.state === 'idle').map(x => `idle link: ${x.id} [${x.reason}] ${x.owner} (backlog release ${x.id})`);
@@ -95,7 +95,7 @@ function addVerb(X) {
   const { proj, d, p, c, hasFlag, flag, positional } = X;
   const kind = flag('--kind');
   if (!KINDS.includes(kind)) { console.error(`${ADD_USAGE}`); return 2; }
-  const title = positional.join(' ').replace(/\s+/g, ' ').trim(); // one line: a newline must not inject Todo lines
+  const title = positional.join(' ').replace(/\s+/g, ' ').trim();
   if (!title) { console.error('bank: backlog add: missing <title> (an argument starting with -- is read as a flag)'); return 2; }
   if (slug(title).split('-').filter(Boolean).length > 5) { console.error('title too long: <=5 words; put the sentence in --intent'); return 2; }
   const id = flag('--id') || slug(title, ID_MAX);
@@ -125,7 +125,7 @@ function addVerb(X) {
   const body = `# ${title}\n${intent ? `Intent: ${intent}\n` : ''}${parent ? `Parent: ${parent}\n` : ''}Todo:\n`;
   const rc = withItemLock(proj, id, () => {
     if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
-    mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true }); // leftover claim of a finished item
+    mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true });
     try {
       writeFileSync(p(id), `---\n${fmLines.join('\n')}\n---\n${body}`, { flag: 'wx' });
     } catch (e) {
@@ -160,7 +160,6 @@ function statusVerb(X, a) {
   return 0;
 }
 
-// Core of `backlog status`, also called by `bank ui` (POST /api/backlog-status): X = { proj, hasFlag, flag }. Returns the mutateItem result ({ ok, cur, next } or { ok: false, code, error }).
 export function applyStatus(X, a, { isEditOnly, nextArg }) {
   const { proj, hasFlag, flag } = X;
   const newIntent = hasFlag('--intent') ? oneLine(flag('--intent')) : '';
@@ -316,8 +315,7 @@ function resolveClaimTarget(X, a) {
     if (!cd) { console.error(`bank: backlog claim: ${a}: --checkout '${dir}' is not a git checkout`); return { code: 2 }; }
     return { me, cd };
   }
-  const [gd, cd] = git('rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').split('\n'); // ponytail: fails open (git error/timeout, non-git cwd, `worktree add -f` same branch,
-  // two sessions in the same linked worktree); upgrade: per-session key
+  const [gd, cd] = git('rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').split('\n');
   if (gd && gd === cd) { console.error(`bank: backlog: ${a}: main checkout refused; git -C ${git('rev-parse', '--show-toplevel') || '.'} worktree add .worktrees/<branch> -b <branch>, then claim ${a} from there`); return { code: 1 }; }
   const me = claimKey();
   if (!me) { console.error(`bank: backlog: ${a}: no branch (detached HEAD or not a git checkout); create a branch, then claim ${a}`); return { code: 1 }; }
@@ -377,7 +375,7 @@ function dropVerb(X, a) {
 
 function doneVerb(X, a) {
   const { proj, d, args, flag } = X;
-  const ev = flag('--evidence'); // first --evidence wins; a value starting with -- is a flag, not a path
+  const ev = flag('--evidence');
   if (args.includes('--evidence') && (!ev || ev.startsWith('--'))) { console.error('bank: backlog done: --evidence needs a path'); return 2; }
   const res = closeItem(proj, a, {
     date: today(),
@@ -415,10 +413,8 @@ function backlogCmd(proj, [verb, ...args]) {
   return Object.hasOwn(TAKEN_VERBS, verb) ? TAKEN_VERBS[verb](X, a) : 2;
 }
 
-// `bank backlog <verb> [--project p]`: project and verb check, error mapping. Returns the exit code.
 export async function backlogMain(args = []) {
   const allRest = args.filter(x => x !== undefined && x !== null);
-  // No bank: the hook-spawned `sync --bg` fails open (exit 0, silent, like the sibling SessionStart hooks); every other verb exits 2 with NO_BANK.
   if (!existsSync(BANK)) {
     if (allRest[0] === 'sync' && allRest.includes('--bg')) return 0;
     console.error(NO_BANK);
@@ -434,7 +430,6 @@ export async function backlogMain(args = []) {
   try { return backlogCmd(proj, allRest); } catch (e) { console.error(`bank: backlog: ${e.message}`); return 2; }
 }
 
-// `backlog sync [--bg]`: exit 0 always. The cold sync module loads only in the foreground branch.
 async function syncVerb(proj, bg) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog sync: no project'); return 0; }
   if (bg) {

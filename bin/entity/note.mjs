@@ -10,11 +10,9 @@ export const noteRel = (scope, f) => join('knowledge', scope, f);
 export const overviewPath = project => join(noteDir(project), 'overview.md');
 export const isOverview = f => f === 'overview.md';
 
-// A note with `invalid_at` is invalidated: left out of INDEX, search and stale-ref lint.
 export const invalidDate = fm => fm?.invalid_at;
 export const isInvalid = fm => !!invalidDate(fm);
 
-// Per-fact invalidation and source extraction for subject notes.
 export const isInvalidFactLine = line => /(?:\(|;\s*)invalid_at:\s*\S/.test(line);
 
 export function extractFactSource(line) {
@@ -62,18 +60,14 @@ export function stripInvalidFacts(text) {
   return out.join('\n');
 }
 
-// Problem lines for one missing-field check (shared by rule and note lint): frontmatter absent, or each key empty, in key order.
 export const fieldProblems = (rel, fm, keys) => fm ? keys.filter(k => !fm[k]).map(k => `${rel}: missing frontmatter field '${k}'`) : [`${rel}: missing frontmatter`];
 
-// Lint problems of one note file (rel = knowledge/<scope>/<slug>.md, fm = parsed frontmatter or null, body = optional body text).
-// Subject notes may carry `(source: ...)` per fact line in `body` instead of frontmatter `source:`; overviews and legacy notes use frontmatter `source:`.
 export function noteProblems(rel, fm, body) {
   if (!fm) return [`${rel}: missing frontmatter`];
   const needSource = !!fm.source || body === undefined || rel.endsWith('/overview.md') || factSources(body).length === 0;
   return fieldProblems(rel, fm, needSource ? ['source', 'created', 'summary'] : ['created', 'summary']);
 }
 
-// INDEX rows `- <slug>: <summary>` of one scope: notes with a summary that are not invalidated, in name order. A row is clipped to `width` (default: the session INDEX width).
 export function indexItems(scope, width) {
   const items = [];
   for (const f of mds(noteDir(scope))) {
@@ -84,7 +78,6 @@ export function indexItems(scope, width) {
   return items;
 }
 
-// Notes under knowledge/ (mdsDeep rules: symlinked dirs not followed, a symlinked .md counts only when its realpath is a file inside knowledge/); a symlink whose realpath is a listed file or an earlier link is dropped.
 export function knowledgeFiles(bank) {
   const root = notesRoot(bank), all = mdsDeep(root); if (!all.length) return [];
   const real = realpathSync(root), isLink = f => { try { return lstatSync(join(root, f)).isSymbolicLink(); } catch { return false; } };

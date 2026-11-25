@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkrepo, spawnBank } from '../testkit.mjs';
-// Same sanitize rule as context-check.mjs (session id -> marker name).
 const markerOf = sid => join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`);
 
 test('context-check: warns at 185k on main thread only, Stop only in a hook loop once, never fails', () => {
@@ -89,24 +88,22 @@ test('context-check: bank log nudge at turn 10/20 with no log, silent when a log
   const sid2 = `logged${process.pid}`, tf2 = join(tmpdir(), `bank-turns-${sid2}`);
   rmSync(tf2, { force: true });
   mkdirSync(logdir, { recursive: true });
-  const lf = join(logdir, '2026-01-01-0100-a.md'); // future mtime: newer than any session start in this test
+  const lf = join(logdir, '2026-01-01-0100-a.md');
   writeFileSync(lf, 'log');
   const fut = new Date(Date.now() + 60000); utimesSync(lf, fut, fut);
   try {
-    // Counter seeded at turn 9 (format `<turns> <birth ms>`, owner: turnNudge): turn 10 is the one that would nudge. Counting to 9 is asserted above.
     writeFileSync(tf2, `9 ${Date.now()}`);
     assert.equal(turn(sid2), '', 'turn 10 silent with session-fresh log');
   } finally { rmSync(tf2, { force: true }); }
   rmSync(lf, { force: true });
 
-  // A real log whose slug contains "-stub-" should count as a log and not be ignored as a stub
   const sid3 = `stubslug${process.pid}`, tf3 = join(tmpdir(), `bank-turns-${sid3}`);
   rmSync(tf3, { force: true });
   const lf3 = join(logdir, '2026-10-29-1200-my-stub-notes.md');
   writeFileSync(lf3, 'log');
   utimesSync(lf3, fut, fut);
   try {
-    writeFileSync(tf3, `9 ${Date.now()}`); // seeded at turn 9, as above
+    writeFileSync(tf3, `9 ${Date.now()}`);
     assert.equal(turn(sid3), '', 'turn 10 silent with log having -stub- in slug');
   } finally { rmSync(tf3, { force: true }); }
 });
@@ -178,7 +175,6 @@ test('context-check: BANK_TURN_NUDGE_TURNS=2 nudges on turn 2 and the message sa
 
 test('context-check: the turn nudge counts opencode calls, the bank decides the threshold', () => {
   const bank = tmp(), repo = mkrepo('nudge-cli-proj');
-  // Threshold 3 through the config env key (default 10 is asserted in the claude test above): the bank decides it, and three turns prove the cli's event is counted.
   const cg = payload => spawnBank(['context-check'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank, BANK_TURN_NUDGE_TURNS: '3' } });
   const sid = `nudge-opencode${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
   rmSync(tf, { force: true });

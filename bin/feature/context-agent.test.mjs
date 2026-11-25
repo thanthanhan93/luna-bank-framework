@@ -1,4 +1,3 @@
-// K1: a failed role slice must fail the step, not reach the role as its slice.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cpSync, rmSync, mkdirSync } from 'node:fs';

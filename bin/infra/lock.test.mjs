@@ -1,4 +1,3 @@
-// Tests for the global bg lock (takeLock/lockToken/releaseLock) and the BANK_BG helpers.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';

@@ -17,7 +17,7 @@ test('slug: ascii fold, đ, dashes, 60-char cut, trimmed dashes', () => {
   assert.equal(slug('Đường dẫn Việt'), 'duong-dan-viet');
   assert.equal(slug('  --x--  '), 'x');
   assert.equal(slug('a'.repeat(70)), 'a'.repeat(60));
-  assert.equal(slug('a'.repeat(59) + ' b'), 'a'.repeat(59)); // cut at 60 leaves a trailing dash, trimmed
+  assert.equal(slug('a'.repeat(59) + ' b'), 'a'.repeat(59));
 });
 
 test('itemRel / bdirRel: bank-relative with / separators', () => {
@@ -144,19 +144,18 @@ test('itemState: derived lifecycle precedence + drift checks against explicit st
   assert.equal(idle({ ...open, prState: 'MERGED' }).drift, 'landing PR merged before link time');
   assert.equal(idle(undefined).drift, 'worktree missing');
   assert.deepEqual(itemState({ status: 'ready' }, null, undefined, null), { state: 'open', flags: [], drift: '' });
-  assert.deepEqual(itemState({ status: 'ready' }, null, open, wt), { state: 'open', flags: [], drift: '' }); // null link + OPEN cache entry: no link means open
-  // representative status + drift matrix
+  assert.deepEqual(itemState({ status: 'ready' }, null, open, wt), { state: 'open', flags: [], drift: '' });
   assert.equal(itemState({ status: 'running' }, null, undefined, null).drift, 'no worktree');
-  assert.equal(itemState({ status: 'running' }, link, open, wt).drift, ''); // valid review-fix loop: open PR + existing worktree
+  assert.equal(itemState({ status: 'running' }, link, open, wt).drift, '');
   assert.equal(itemState({ status: 'running' }, link, open, []).drift, 'worktree missing');
   assert.equal(itemState({ status: 'running' }, link, open, null).drift, 'checkout missing');
   assert.equal(itemState({ status: 'running' }, link, open, [{ path: '/r', branch: 'feat-a', main: true, commitMs: 1 }]).drift, 'worktree missing');
   assert.equal(itemState({ status: 'review' }, link, open, wt).drift, '');
   assert.equal(itemState({ status: 'review' }, link, undefined, wt).drift, '');
   assert.equal(itemState({ status: 'review' }, link, { ...open, prState: 'CLOSED' }, wt).drift, 'closed PR');
-  assert.equal(itemState({ status: 'review' }, null, undefined, null).drift, ''); // plan review before worktree
+  assert.equal(itemState({ status: 'review' }, null, undefined, null).drift, '');
   assert.deepEqual(itemState({ status: 'review' }, null, { ...open, prState: 'CLOSED' }, wt), { state: 'open', flags: [], drift: '' });
-  assert.equal(itemState({ status: 'blocked' }, link, open, wt).drift, ''); // waiting on owner merge approval
+  assert.equal(itemState({ status: 'blocked' }, link, open, wt).drift, '');
   assert.equal(itemState({ status: 'blocked' }, link, { ...open, prState: 'CLOSED' }, []).drift, 'closed PR');
   assert.equal(itemState({ status: 'blocked' }, link, { ...open, prState: 'CLOSED' }, wt).drift, 'closed PR');
   assert.deepEqual(itemState({ status: 'blocked' }, null, { ...open, prState: 'CLOSED' }, wt), { state: 'open', flags: [], drift: '' });
@@ -164,7 +163,6 @@ test('itemState: derived lifecycle precedence + drift checks against explicit st
   assert.equal(itemState({ status: 'todo' }, link, open, wt).drift, 'open PR');
   assert.equal(itemState({ status: 'triage' }, link, undefined, []).drift, 'worktree missing');
   assert.equal(itemState({ status: 'done' }, null, undefined, null).drift, 'not in done/');
-  // Todo-text conventions never populate flags
   assert.deepEqual(itemState({ status: 'ready', blocked: true, parked: true, trigger: 'ready' }, null, undefined, null).flags, []);
   const stale = { ...open, prState: 'OPEN', ghOk: false, at: new Date(Date.now() - 3 * 3600e3).toISOString() };
   assert.deepEqual(itemState({ status: 'review' }, link, stale, wt).flags, ['gh as of 3h00']);
@@ -296,12 +294,12 @@ test('doneParents: parent open, every child done, listed; one open child blocks'
 
 test('doneParents: a done parent, a parent without a file, and a missing done dir are not listed; sorted by id', () => {
   const bank = tmp(), put = mkput(0);
-  assert.deepEqual(parentsIn(bank), []); // no backlog dir at all
+  assert.deepEqual(parentsIn(bank), []);
   put(bank, 'work/p/backlog/zed.md', '# z\n');
-  assert.deepEqual(parentsIn(bank), []); // open parent, no children, no done dir
-  put(bank, 'work/p/backlog/done/a-2026-11-05.md', '# a\nParent: gone\n'); // no file for parent
+  assert.deepEqual(parentsIn(bank), []);
+  put(bank, 'work/p/backlog/done/a-2026-11-05.md', '# a\nParent: gone\n');
   put(bank, 'work/p/backlog/done/b-2026-11-05.md', '# b\nParent: fin\n');
-  put(bank, 'work/p/backlog/done/fin-2026-11-06.md', '# fin\n'); // parent itself done
+  put(bank, 'work/p/backlog/done/fin-2026-11-06.md', '# fin\n');
   put(bank, 'work/p/backlog/done/z1-2026-11-05.md', '# z1\nParent: zed\n');
   put(bank, 'work/p/backlog/mid.md', '# m\n');
   put(bank, 'work/p/backlog/done/m1-2026-11-05.md', '# m1\nParent: mid\n');
@@ -442,13 +440,11 @@ test('section boundaries: Intent, Plan, Parent, Todo ignore ## Notes and ## Comm
   assert.doesNotMatch(headerPart, /comment checklist/);
   assert.match(shown, /Todo:\n1\. \[ \] open one\n2\. \[ \] open two\n## Notes/);
 
-  // setIntent inserts in header instead of overwriting Notes
   const withIntent = setIntent(doc, 'real intent');
   assert.equal(intentOf(withIntent), 'real intent');
   assert.match(withIntent, /^# Title\nIntent: real intent\nTodo:/m);
   assert.match(withIntent, /## Notes\nIntent: notes intent\n/);
 
-  // updateTodos --done 2 marks 'open two' and preserves Notes checklists; inserts Todo before Notes when missing from header
   const td = updateTodos(doc, { done: [2] });
   assert.equal(td.ok, true);
   assert.match(td.content, /Todo:\n- \[ \] open one\n- \[x\] done first\n- \[x\] open two\n## Notes\n[\s\S]*- \[ \] notes checklist/);
@@ -555,19 +551,13 @@ test('deriveLane: preserves dispatcher lanes; otherwise no Intent -> triage, act
 });
 
 test('idleDays: newest of touched stamp, comment timestamps and created date; null without any; future stamps count as 0', () => {
-  const now = new Date(2026, 10, 24, 12, 0).getTime(); // local 2026-11-24 12:00
+  const now = new Date(2026, 10, 24, 12, 0).getTime();
   const iso = ms => new Date(ms).toISOString();
-  // no timestamp source at all -> null (never flagged)
   assert.equal(idleDays({}, '# T\n', now), null);
-  // created date fallback (local midnight): 11-20 00:00 -> 4d12h -> 4
   assert.equal(idleDays({ created: '2026-11-20' }, '# T\n', now), 4);
-  // comment timestamp beats an older created date: 11-23 08:00 -> 1d4h -> 1
   assert.equal(idleDays({ created: '2026-11-20' }, '## Comments\n- 2026-11-23 08:00 dispatcher: note\n', now), 1);
-  // touched stamp beats an older comment: 3.2 days ago -> 3
   assert.equal(idleDays({ created: '2026-11-20', touched: iso(now - 3.2 * 864e5) }, '## Comments\n- 2026-11-20 09:30 dispatcher: note\n', now), 3);
-  // a future stamp (clock skew) never goes negative
   assert.equal(idleDays({ created: '2026-11-20', touched: iso(now + 864e5) }, '# T\n', now), 0);
-  // lastChangeMs agrees with the days math
   assert.equal(lastChangeMs({ created: '2026-11-20' }, '# T\n'), new Date(2026, 10, 20).getTime());
 });
 

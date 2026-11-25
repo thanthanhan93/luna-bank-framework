@@ -13,19 +13,17 @@ import { STATES, openRuns, readyRuns, recentFailure, pruneRuns, infraBreaker } f
 import { orcaTerminalHandle, resolveHandleRole } from '../../entity/role-map.mjs';
 
 
-export const GATE_SKIP_NOTICE = ['off', 'no-claude', 'no-key', 'no-router', 'breaker']; // reasons the user must see
+export const GATE_SKIP_NOTICE = ['off', 'no-claude', 'no-key', 'no-router', 'breaker'];
 
 const onPath = name => (process.env.PATH || '').split(delimiter).some(d => { try { accessSync(join(d, name), constants.X_OK); return true; } catch { return false; } });
-// Any HTTP response counts as answering; a network error or the cap counts as no router.
 const httpPing = async url => {
   try { await fetch(url, { signal: AbortSignal.timeout(cfg('timeouts.router_ping_ms')) }); return true; } catch { return false; }
 };
 
-// Project the gate runs: the explicit one, else among every work/ project at CURATE_AT settled logs with no cooldown of its own, the one whose oldest settled log is oldest (ties by name). Logs held by an open run or by a live session (R1) do not count. Returns {project} or the refusal.
 async function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   const names = project ? [project] : dirs(join(BANK, 'work')).sort();
   let cooling = null, best = null;
-  let live = null; // scanning transcripts is the costly part: only when a project reaches the threshold
+  let live = null;
   for (const p of names) {
     const held = new Set(open.filter(r => r.project === p).flatMap(r => r.files));
     if (settledLogDates(p, now, held).length < CURATE_AT) continue;
@@ -39,7 +37,6 @@ async function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   return cooling ? { reason: 'cooldown', ...cooling } : { reason: 'below-threshold' };
 }
 
-// {ok:true, project} = lock held, the caller releases it. Order: off switch, claude, key, running run of any project, breaker, any ready run, project pick (counts only logs outside the project's open runs), router, lock. The lock is taken last and pruneRuns runs after it, so a refused gate leaves no lock.
 export async function gate({ project, cacheDir, now = Date.now(), which = onPath, env = process.env, ping = httpPing }) {
   if (existsSync(join(cacheDir, BG_OFF_FILE))) return { ok: false, reason: 'off' };
   if (!which('claude')) return { ok: false, reason: 'no-claude' };
@@ -59,8 +56,6 @@ export async function gate({ project, cacheDir, now = Date.now(), which = onPath
   return { ok: true, project: picked.project };
 }
 
-// A refusal the user must see leaves bg-skip.json for the skip notice; any other refusal is a normal end that clears it.
-// The notice always shows the latest refusal: a refusal the user need not see, or a failed write, removes the earlier one.
 function noteSkip(cacheDir, project, reason) {
   const file = join(cacheDir, BG_SKIP_FILE);
   try {
@@ -69,7 +64,6 @@ function noteSkip(cacheDir, project, reason) {
   } catch { try { rmSync(file, { force: true }); } catch {} }
 }
 
-// The detached child's loop: run the driver for `project` (it releases the lock when done); when it left a new ready run, gate again (the gate takes the lock fresh, so its age restarts) and run the project it picks. `once` (explicit --project) stops after the first run. Stops when nothing qualifies, a ready run waits for review (the gate refuses `unreviewed`), or a run fails or makes no ready run; a machine-wide refusal leaves the skip notice. Returns the last driver exit code.
 export async function runChain({ project, cacheDir, run, gateImpl = gate, once = false }) {
   for (;;) {
     const before = new Set(readyRuns(cacheDir).map(r => r.run));
@@ -100,7 +94,6 @@ const args2 = a => {
   return o;
 };
 
-// Resolves null once the child has spawned or after the cap (a slow spawn is not an error); resolves the error on a spawn error.
 const spawned = (c, capMs = cfg('timeouts.bg_spawn_ms')) => new Promise(resolve => {
   const t = setTimeout(() => resolve(null), capMs);
   c.once('spawn', () => { clearTimeout(t); resolve(null); });
@@ -109,7 +102,7 @@ const spawned = (c, capMs = cfg('timeouts.bg_spawn_ms')) => new Promise(resolve 
 
 export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {}) {
   const o = args2(args), quiet = o.quiet === true;
-  if (!existsSync(BANK)) return 0; // no bank: nothing to curate, never create one
+  if (!existsSync(BANK)) return 0;
   if (o.project === true) { console.error('bank: curate-bg: --project: missing value'); return 2; }
   const cacheDir = curateDir(BANK);
   if ('off' in o || 'on' in o) {
@@ -118,7 +111,6 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
     console.log(`bank: curate-bg: background curate ${off ? 'off' : 'on'}`);
     return 0;
   }
-  // The detached child runs with BANK_BG=1; it runs the driver only when it proves it owns the lock (token from the gating parent).
   if (o['bg-run'] === true) {
     const project = o.project;
     if (!project) { console.error('bg-run: no --project'); return 1; }
@@ -139,10 +131,10 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
   }
   rmSync(skipFile, { force: true });
   let err = '', logFd = null;
-  const lock = lockToken(cacheDir); // taken by gate()
+  const lock = lockToken(cacheDir);
   try {
     mkdirSync(cacheDir, { recursive: true });
-    logFd = openSync(join(cacheDir, BG_LOG_FILE), 'a'); // the child's stderr: a failed run leaves a trace
+    logFd = openSync(join(cacheDir, BG_LOG_FILE), 'a');
     const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate-bg', '--bg-run', '--project', g.project, ...(o.project ? ['--once'] : [])], { detached: true, stdio: ['ignore', logFd, logFd], env: { ...bgEnv(), [LOCK_ENV]: lock || '' } });
     const e = await spawned(c);
     if (e) err = e.message;
