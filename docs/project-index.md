@@ -80,5 +80,5 @@ How parts are checked is not a part: audits in `docs/spec/audit/README.md`; eval
 
 ## Not indexed yet
 
-- **Out of this index for now (owner, 2026-11-14):** coordinator (spec `docs/spec/coordinator/README.md`, proposal `docs/proposals/2026-11-11-multi-task-coordinator.md`).
+- **Out of this index for now (owner, 2026-11-14):** coordinator (proposal `docs/proposals/2026-11-11-multi-task-coordinator.md`; its spec was removed by the owner on 2026-11-23).
 - **Inside bank-memory, not yet listed as components:** eval (search and sync are steps of the bank spec).
