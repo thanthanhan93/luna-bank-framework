@@ -10,18 +10,16 @@ import {
 } from './harness.mjs';
 
 // Not recorded: session.deleted, hooks.compaction (the recorded `opencode run` emitted no session.deleted; compaction needs a long session).
-const { t, stubEnv, withMode, withCustom } = createHarness({ tmp, mkrepo, mkput });
+const { t, withStubEnv, withSharedStubEnv, withMode, withCustom } = createHarness({ tmp, mkrepo, mkput });
 
-test('stubs ignores in-flight dotfile temp entries', async () => {
-  const p = await stubEnv();
+test('stubs ignores in-flight dotfile temp entries', () => withSharedStubEnv('none', async p => {
   const d = join(process.env.MEMORY_BANK, 'work/px/log');
   mkdirSync(d, { recursive: true });
   writeFileSync(join(d, '.2026-11-02-1830-stub-bcdef123.md.66687.tmp'), 'temp');
   assert.equal((await p.stubs(0)).length, 0);
-});
+}));
 
-test('compaction leaves one stub with session id and cwd; repeat does not duplicate', async () => {
-  const p = await stubEnv();
+test('compaction leaves one stub with session id and cwd; repeat does not duplicate', () => withSharedStubEnv('log-stub', async p => {
   await p.hooks.compaction({ sessionID: 'ses_abcdef123' });
   const [s] = await p.stubs();
   assert.match(s, /session: ses_abcdef123/); assert.ok(s.includes(`cwd: ${p.r}`));
@@ -29,26 +27,26 @@ test('compaction leaves one stub with session id and cwd; repeat does not duplic
   await p.hooks.compaction({ sessionID: 'ses_abcdef123' });
   await pollUntil(() => { const st = p.stubStat(); return st.count > 1 || st.ino !== before.ino; });
   assert.equal((await p.stubs()).length, 1);
-});
+}));
 
 test('session.execution.succeeded leaves a stub; session.deleted is ignored', async () => {
-  const p1 = await stubEnv();
-  p1.emit(ev('session.step.started', 'ses_other0001')); // ignored
-  p1.emit(ev('session.execution.succeeded', 'ses_end123456'));
-  const all = await p1.stubs();
-  assert.equal(all.length, 1); assert.match(all[0], /session: ses_end123456/); assert.ok(all[0].includes('session.execution.succeeded'));
-
-  const p2 = await stubEnv();
-  p2.emit(ev('session.deleted', 'ses_del123456'));
-  p2.emit(ev('session.execution.succeeded', 'ses_del_sentinel'));
-  const got = await p2.stubs(1);
-  assert.equal(got.length, 1);
-  assert.match(got[0], /session: ses_del_sentinel/);
-  assert.equal(got.some(x => x.includes('ses_del123456')), false);
+  await withSharedStubEnv('log-stub', async p1 => {
+    p1.emit(ev('session.step.started', 'ses_other0001')); // ignored
+    p1.emit(ev('session.execution.succeeded', 'ses_end123456'));
+    const all = await p1.stubs();
+    assert.equal(all.length, 1); assert.match(all[0], /session: ses_end123456/); assert.ok(all[0].includes('session.execution.succeeded'));
+  });
+  await withSharedStubEnv('log-stub', async p2 => {
+    p2.emit(ev('session.deleted', 'ses_del123456'));
+    p2.emit(ev('session.execution.succeeded', 'ses_del_sentinel'));
+    const got = await p2.stubs(1);
+    assert.equal(got.length, 1);
+    assert.match(got[0], /session: ses_del_sentinel/);
+    assert.equal(got.some(x => x.includes('ses_del123456')), false);
+  });
 });
 
-test('child session: end events and compaction leave no stub', async () => {
-  const p = await stubEnv();
+test('child session: end events and compaction leave no stub', () => withSharedStubEnv('log-stub', async p => {
   p.children.add('ses_child1');
   p.emit(ev('session.execution.succeeded', 'ses_child1'));
   await p.hooks.compaction({ sessionID: 'ses_child1' });
@@ -57,10 +55,9 @@ test('child session: end events and compaction leave no stub', async () => {
   assert.equal(got.length, 1);
   assert.match(got[0], /session: ses_child_sentinel/);
   assert.equal(got.some(x => x.includes('ses_child1')), false);
-});
+}));
 
-test('context-check: checked at turn end from the last step tokens; >= 185k warns in later context calls, cleared by compaction', async () => {
-  const p = await stubEnv();
+test('context-check: checked at turn end from the last step tokens; >= 185k warns in later context calls, cleared by compaction', () => withSharedStubEnv('log-stub,context-check', async p => {
   // below threshold: nothing (stub runs after context-check completes in watchTurns)
   p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 40000, cache: { read: 10000 } } }));
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
@@ -76,23 +73,24 @@ test('context-check: checked at turn end from the last step tokens; >= 185k warn
   // after compaction: gone
   await p.hooks.compaction({ sessionID: 'ses_main1' });
   assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/);
-});
+}));
 
-test('context-check: turn nudge fires at the turn end with no step tokens, then clears itself on the next turn', () => withEnv({ BANK_TURN_NUDGE_TURNS: '2' }, async () => {
-  const p = await stubEnv(), sid = `ses_nudge${process.pid}${Date.now()}`;
+test('context-check: turn nudge fires at the turn end with no step tokens, then clears itself on the next turn', () => withEnv({ BANK_TURN_NUDGE_TURNS: '2' }, () => withSharedStubEnv('log-stub,context-check', async p => {
+  // Reuses ses_main1 (already cached in W.sys; TMPDIR is fresh per withSharedStubEnv so turn counter starts at 0).
+  const sid = 'ses_main1';
   p.emit(ev('session.execution.succeeded', sid));
   await p.stubs(1);
   assert.doesNotMatch(await p.system(sid), /user turns this session/);
   p.emit(ev('session.execution.succeeded', sid));
   await pollUntil(async () => (await p.system(sid)).includes('user turns this session'));
   assert.match(await p.system(sid), /2 user turns this session, no bank log written yet/);
+  const before3 = p.stubStat();
   p.emit(ev('session.execution.succeeded', sid));
-  await pollUntil(async () => !(await p.system(sid)).includes('user turns this session'));
+  await pollUntil(async () => !(await p.system(sid)).includes('user turns this session') && p.stubStat().ino !== before3.ino);
   assert.doesNotMatch(await p.system(sid), /user turns this session/);
-}));
+})));
 
-test('recorded events: the real stream and the recorded session.get reply run through the adapter', async () => {
-  const p = await stubEnv();
+test('recorded events: the real stream and the recorded session.get reply run through the adapter', () => withSharedStubEnv('log-stub,context:protocol', async p => {
   assert.match(REC_SID, /^[\w-]{8,}$/);
   for (const k of ['event.session.created', 'event.session.inbox.enqueued', 'event.session.execution.started', 'event.session.instructions.updated', 'event.session.inbox.delivered']) p.emit(fx(k));
   p.emit(fx('event.session.execution.failed')); // a failed turn is not a turn end: no stub
@@ -102,16 +100,16 @@ test('recorded events: the real stream and the recorded session.get reply run th
   assert.equal(got.length, 1);
   assert.match(got[0], /session: ses_rec_sentinel/);
   assert.equal(got.some(x => x.includes(REC_SID)), false);
-});
+}));
 
-test('recorded turn end: session.step.ended then session.execution.succeeded leave one stub for the recorded session and no guard warning below the threshold', async () => {
-  const p = await stubEnv(), end = fx('event.session.execution.succeeded'), step = fx('event.session.step.ended');
+test('recorded turn end: session.step.ended then session.execution.succeeded leave one stub for the recorded session and no guard warning below the threshold', () => withSharedStubEnv('log-stub,context-check', async p => {
+  const end = fx('event.session.execution.succeeded'), step = fx('event.session.step.ended');
   assert.ok(step.data.tokens.input < 185000); // the recorded step is a small turn
   p.emit(step); p.emit(end);
   const [s] = await p.stubs();
   assert.match(s, new RegExp(`session: ${end.data.sessionID}`));
   assert.doesNotMatch(await p.system(end.data.sessionID), /context-check: Context/);
-});
+}));
 
 test('session end: location.shutdown sends opencode SessionEnd to log-stub for each main session of the process, then sync --bg', () => withMode('allow', async p => {
   p.emit(ev('session.execution.succeeded', REC_SID));
@@ -144,8 +142,8 @@ test('stream events without a sessionID: no context-check, no log-stub; a later 
   assert.equal(stubs.length, 1); assert.equal(JSON.parse(stubs[0].input).session_id, REC_SID);
 }));
 
-test('turn end context check: main session emits context-size warning or log nudge, held by opencode for later context calls', () => withEnv({ BANK_TURN_NUDGE_TURNS: '1' }, async () => {
-  const p = await stubEnv(), sid = `ses_bothchk${process.pid}${Date.now()}`;
+test('turn end context check: main session emits context-size warning or log nudge, held by opencode for later context calls', () => withEnv({ BANK_TURN_NUDGE_TURNS: '1' }, () => withSharedStubEnv('context-check', async p => {
+  const sid = 'ses_main1';
   p.emit(ev('session.step.ended', sid, { tokens: { input: 120000, cache: { read: 70000 } } }));
   p.emit(ev('session.execution.succeeded', sid));
   await pollUntil(async () => {
@@ -155,7 +153,7 @@ test('turn end context check: main session emits context-size warning or log nud
   const out = await p.system(sid);
   assert.match(out, /context-check: Context 190k tokens/);
   assert.match(out, /1 user turns this session, no bank log written yet/);
-}));
+})));
 
 const runReplyCheckTest = async (clearReply) => {
   const stepFile = join(t(), 'step');
@@ -231,22 +229,24 @@ test('session end: Claude runs stub then sync --bg; opencode writes turn stubs a
 });
 
 test('invariant: opencode child sessions write no session stubs and start no background curate', async () => {
-  const p = await stubEnv(), SENTINEL = 'ses_main_sentinel';
-  await p.system(SENTINEL);
-  p.children.add('ses_child_inv');
-  await p.system('ses_child_inv');
-  p.emit(ev('session.execution.succeeded', 'ses_child_inv'));
-  await p.hooks.compaction({ sessionID: 'ses_child_inv' });
-  await withMarker('1', async () => {
-    await p.system(REC_SID);
-    p.emit(ev('session.execution.succeeded', REC_SID));
-    await p.hooks.compaction({ sessionID: REC_SID });
+  await withStubEnv('log-stub', async p => {
+    const SENTINEL = 'ses_main_sentinel';
+    await p.system(SENTINEL);
+    p.children.add('ses_child_inv');
+    await p.system('ses_child_inv');
+    p.emit(ev('session.execution.succeeded', 'ses_child_inv'));
+    await p.hooks.compaction({ sessionID: 'ses_child_inv' });
+    await withMarker('1', async () => {
+      await p.system(REC_SID);
+      p.emit(ev('session.execution.succeeded', REC_SID));
+      await p.hooks.compaction({ sessionID: REC_SID });
+    });
+    p.emit(ev('session.execution.succeeded', SENTINEL));
+    const got = await p.stubs(1);
+    const all = await p.stubs(1);
+    assert.ok(got.some(s => s.includes(`session: ${SENTINEL}`)));
+    assert.equal(all.some(s => s.includes('ses_child_inv') || s.includes(REC_SID)), false);
   });
-  p.emit(ev('session.execution.succeeded', SENTINEL));
-  const got = await p.stubs(1);
-  const all = await p.stubs(1);
-  assert.ok(got.some(s => s.includes(`session: ${SENTINEL}`)));
-  assert.equal(all.some(s => s.includes('ses_child_inv') || s.includes(REC_SID)), false);
   await withMode('allow', async m => {
     await ctxOnce(m, 'ses_child_a');
     await withMarker('1', () => ctxOnce(m, REC_SID));
