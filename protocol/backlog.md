@@ -37,9 +37,9 @@ Plan: <path>                    # optional
 - Notes and Comments: `## Notes` holds item context (pointer to work doc, gotchas) updated during work; `## Comments` is append-only results and phase history.
 - Commands: create, edit, rename, and move links and item files only through `backlog` commands, except `## Notes` for item context.
   - `show <id>`: bounded read view.
-  - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: dispatcher only; one exception: the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
-    - `--by` defaults to `dispatcher`.
-    - `<status>` is optional when editing `--intent` or `--waits-on`; pre-dispatch lane derives as in Add, while `running`/`review`/`blocked`/`done` stay dispatcher-set.
+  - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: run by the status mover (`kanban.md` Mover); the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
+    - `--by` defaults to `dispatcher`; a mover that is not the dispatcher passes `--by <agent>`.
+    - `<status>` is optional when editing `--intent` or `--waits-on`; pre-dispatch lane derives as in Add, while `running`/`review`/`blocked` are mover-set and `done` comes from Done.
     - `blocked` requires `--comment`; `running` requires `assignee:`.
     - `--waits-on` is valid only for `todo` or pre-dispatch edit; `--dispatch` only for `running`.
     - Refuses `done`, non-`triage` without `Intent:`, `todo` without `waits-on:` or naming self/done item, and `ready`/`running` while `waits-on:` names an open item.
