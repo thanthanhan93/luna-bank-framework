@@ -24,6 +24,23 @@ test('fresh run creates all, rerun all ok', () => {
   assert.doesNotMatch(r2.stdout, /^created /m); assert.match(r2.stdout, /^ok .*bin\/bank/m);
 });
 
+test('agy links framework skills idempotently and uninstall preserves unrelated configuration', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const skills = join(home, '.gemini/config/skills'); mkdirSync(join(skills, 'graphify'), { recursive: true });
+  const hooks = join(home, '.gemini/config/hooks.json'); writeFileSync(hooks, '{"hooks":"keep"}');
+  const foreign = join(tmp(), 'foreign'); mkdirSync(foreign); symlinkSync(foreign, join(skills, 'orchestration'));
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  const first = run(env, 'setup'); assert.equal(first.status, 0, first.stdout + first.stderr);
+  for (const name of ['curate', 'audit-knowledge']) assert.ok(lstatSync(join(skills, name)).isSymbolicLink());
+  const second = run(env, 'setup'); assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.doesNotMatch(second.stdout, /^created .*\.gemini\/config\/skills/m);
+  assert.equal(readFileSync(hooks, 'utf8'), '{"hooks":"keep"}');
+  const result = run(env, 'uninstall'); assert.equal(result.status, 0, result.stdout + result.stderr);
+  for (const name of ['curate', 'audit-knowledge']) assert.equal(existsSync(join(skills, name)), false);
+  assert.equal(realpathSync(join(skills, 'orchestration')), realpathSync(foreign));
+  assert.ok(existsSync(join(skills, 'graphify'))); assert.equal(readFileSync(hooks, 'utf8'), '{"hooks":"keep"}');
+});
+
 test('framework skills link into $CLAUDE_CONFIG_DIR/skills when set', () => {
   const home = tmp(), cfg = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
   const r = run(mk(home, { CLAUDE_CONFIG_DIR: cfg }, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
