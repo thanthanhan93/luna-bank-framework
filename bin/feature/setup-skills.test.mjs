@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, symlinkSync, readlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { tmp, run, cleanPath, claudeEnv, seedPinnedPstack, setupEnv, oldLinks, ROOT_DIR } from './setup-helpers.mjs';
+import { tmp, run, cleanPath, claudeEnv, seedPinnedPstack, setupEnv, oldLinks, ROOT_DIR, PSTACK_PIN } from './setup-helpers.mjs';
 
 test('framework skills link into $CLAUDE_CONFIG_DIR/skills when set', () => {
-  const home = tmp(), cfg = tmp(); seedPinnedPstack(home, '0.9.146', undefined, cfg);
+  const home = tmp(), cfg = tmp(); seedPinnedPstack(home, PSTACK_PIN, undefined, cfg);
   const r = run(claudeEnv(home, { extra: { CLAUDE_CONFIG_DIR: cfg } }), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(lstatSync(join(cfg, 'skills/curate')).isSymbolicLink());
   assert.ok(!existsSync(join(home, '.claude/skills/curate')));
@@ -149,7 +149,7 @@ test('setup removes only existing framework links to archived skills, leaving fo
 
 test('setup removes dangling framework links routed via symlinked framework path and honors CLAUDE_CONFIG_DIR', () => {
   const { home, env } = setupEnv(), cfgDir = tmp();
-  seedPinnedPstack(home, '0.9.146', undefined, cfgDir);
+  seedPinnedPstack(home, PSTACK_PIN, undefined, cfgDir);
   const fwLink = join(home, '.config/luna-bank/framework');
   mkdirSync(dirname(fwLink), { recursive: true });
   symlinkSync(ROOT_DIR, fwLink);

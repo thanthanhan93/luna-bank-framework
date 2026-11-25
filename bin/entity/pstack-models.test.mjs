@@ -74,7 +74,7 @@ test('parseModels parses real pstack/models.md roles, presets (stripping default
 
 test('readPstackVersion reads pstack/version', () => {
   assert.equal(PSTACK_VERSION_REL, join('pstack', 'version'));
-  assert.equal(readPstackVersion(ROOT), '0.9.146');
+  assert.equal(readPstackVersion(ROOT), readFileSync(join(ROOT, PSTACK_VERSION_REL), 'utf8').trim());
   assert.equal(readPstackVersion(tmp()), '');
 });
 

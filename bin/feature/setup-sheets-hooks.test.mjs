@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync, symlinkSync, readlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp, bin, BASE, run, cleanPath, claudeEnv, graphifyBin, seedPinnedPstack, gitRepoWithHook, ROOT_DIR } from './setup-helpers.mjs';
+import { tmp, bin, BASE, run, cleanPath, claudeEnv, graphifyBin, seedPinnedPstack, gitRepoWithHook, ROOT_DIR, PSTACK_PIN } from './setup-helpers.mjs';
 
 test('pstack bank and orca playbooks linked for every project, rerun ok', () => {
   const home = tmp(); seedPinnedPstack(home);
@@ -88,13 +88,13 @@ test('pstack model sheets: opencode.json preserves keys and adds instructions on
     model: 'custom',
     mcp: { a: 1 },
     instructions: [ocSheet],
-    plugins: ['github:michael-denyer/pstack-claude#v0.9.146'],
+    plugins: [`github:michael-denyer/pstack-claude#v${PSTACK_PIN}`],
   });
 
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.match(r2.stdout, /^ok ~\/\.config\/opencode\/opencode\.json$/m);
   assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).instructions, [ocSheet]);
-  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).plugins, ['github:michael-denyer/pstack-claude#v0.9.146']);
+  assert.deepEqual(JSON.parse(readFileSync(ocJson, 'utf8')).plugins, [`github:michael-denyer/pstack-claude#v${PSTACK_PIN}`]);
 
   writeFileSync(ocJson, '{not json');
   const r3 = run(env, 'setup'); assert.equal(r3.status, 1, r3.stdout + r3.stderr);

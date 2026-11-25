@@ -2,9 +2,9 @@
 import { mkdirSync, writeFileSync, chmodSync, symlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT, pstackGitFixture, mkrepo } from '../testkit.mjs';
+import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT, PSTACK_PIN, pstackGitFixture, mkrepo } from '../testkit.mjs';
 
-export { bin, BASE, SCRIPT, pstackGitFixture };
+export { bin, BASE, SCRIPT, PSTACK_PIN, pstackGitFixture };
 export const ROOT_DIR = join(dirname(SCRIPT), '..');
 export const tmp = () => kitTmp('setup-t-');
 export const mk = mkEnv;
@@ -149,7 +149,7 @@ export const claudeEnv = (home, { log = '', list = '', fail = '', agy = null, gr
   return mk(home, { ...envExtra, ...extra }, dirs.join(':'));
 };
 
-export const seedPinnedPstack = (home, ver = '0.9.146', scriptBody = 'console.log("ok");\n', claudeDir = join(home, '.claude')) => {
+export const seedPinnedPstack = (home, ver = PSTACK_PIN, scriptBody = 'console.log("ok");\n', claudeDir = join(home, '.claude')) => {
   const cacheDir = join(claudeDir, 'plugins/cache/pstack-claude/pstack', ver);
   const scriptDir = join(cacheDir, 'skills/poteto-mode/scripts');
   mkdirSync(scriptDir, { recursive: true });
@@ -162,7 +162,7 @@ export const seedPinnedPstack = (home, ver = '0.9.146', scriptBody = 'console.lo
   return cacheDir;
 };
 
-export const seedMarketplace = (home, source = { source: 'git', url: 'https://github.com/michael-denyer/pstack-claude.git', ref: 'v0.9.146' }) => {
+export const seedMarketplace = (home, source = { source: 'git', url: 'https://github.com/michael-denyer/pstack-claude.git', ref: `v${PSTACK_PIN}` }) => {
   mkdirSync(join(home, '.claude/plugins'), { recursive: true });
   writeFileSync(join(home, '.claude/plugins/known_marketplaces.json'), JSON.stringify({
     'pstack-claude': { source, installLocation: join(home, '.claude/plugins/marketplaces/pstack-claude') },
