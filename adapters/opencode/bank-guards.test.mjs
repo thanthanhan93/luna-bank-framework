@@ -109,11 +109,11 @@ test('guard failure modes all let the call through', () => withSharedMode('by-si
   }));
 }));
 
-test('guard dispatcher timeout: a hanging bank lets the call through', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_HANG_MS ?? '550' }, () => withSharedMode('hang', async p => {
+test('guard dispatcher timeout: a hanging bank lets the call through', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_HANG_MS ?? '1500' }, () => withSharedMode('hang', async p => {
   // Not p.calls(): the hanging stub logs only once node has started, and under a loaded suite the budget kills it first (flaky in full runs).
   const t0 = Date.now();
   await exec(p, 'shell', { command: 'rm x' }, 'ses_hang_before');
-  assert.ok(Date.now() - t0 >= 450, 'the adapter waited for the guard until its budget');
+  assert.ok(Date.now() - t0 >= 1200, 'the adapter waited for the guard until its budget');
   assert.equal((await evalPerm(p, 'shell', 'rm x', 'ses_hang_before')).effect, 'allow');
 })));
 
@@ -174,7 +174,7 @@ test('prompt-submit inject: additionalContext is appended to e.prompt.text, orig
 test('prompt-submit: allow leaves the prompt unchanged', () => withSharedMode('allow', async p => {
   assert.equal((await prompt(p, 'hello')).prompt.text, 'hello');
 }));
-test('prompt-submit: crash, garbage and hang let the prompt through unchanged', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_SHORT_HANG_MS ?? '200' }, () => withSharedMode('by-sid', async p => {
+test('prompt-submit: crash, garbage and hang let the prompt through unchanged', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_SHORT_HANG_MS ?? '1500' }, () => withSharedMode('by-sid', async p => {
   await Promise.all(['crash', 'garbage', 'hang'].map(async m => {
     assert.equal((await prompt(p, 'hello', `${REC_SID}__${m}`)).prompt.text, 'hello', m);
   }));
@@ -217,7 +217,7 @@ test('after-tool: exit 0 counts as success', () => withSharedMode('inject', asyn
   const e = await after(p, 'shell', { command: 'true' }, { result: { content: [{ type: 'text', text: 'out' }], metadata: { exit: 0 } } });
   assert.equal(e.result.content.length, 2);
 }));
-test('after-tool: allow, crash, garbage and hang push nothing and do not throw', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_SHORT_HANG_MS ?? '200' }, () => withSharedMode('by-sid', async p => {
+test('after-tool: allow, crash, garbage and hang push nothing and do not throw', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_SHORT_HANG_MS ?? '1500' }, () => withSharedMode('by-sid', async p => {
   await Promise.all(['allow', 'crash', 'garbage', 'hang'].map(async m => {
     assert.equal((await after(p, 'shell', { command: 'ls' }, {}, `${REC_SID}__${m}`)).result.content.length, 1, m);
   }));

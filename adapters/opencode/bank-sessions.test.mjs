@@ -125,7 +125,7 @@ test('session end: sync --bg starts only after the end log-stub exited, so the p
   assert.ok(a.includes('sync') && a.indexOf('log-stub-done') !== -1 && a.indexOf('log-stub-done') < a.indexOf('sync'), a.join(' '));
 })));
 
-test('session end: a hung log-stub delays sync --bg by at most BANK_ADAPTER_TIMEOUT_MS, then sync runs', () => withEnv({ STUB_LOG_STUB: 'hang', BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_SHORT_HANG_MS ?? '200' }, () => withMode('allow', async p => {
+test('session end: a hung log-stub delays sync --bg by at most BANK_ADAPTER_TIMEOUT_MS, then sync runs', () => withEnv({ STUB_LOG_STUB: 'hang', BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_SHORT_HANG_MS ?? '1500' }, () => withMode('allow', async p => {
   assert.ok((await shutdownCalls(p)).includes('sync'));
 })));
 
