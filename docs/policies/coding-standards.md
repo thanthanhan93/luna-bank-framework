@@ -28,3 +28,11 @@ Migration order and open questions: `docs/proposals/2026-10-31-code-architecture
 - Redesign from first principles: when a new requirement makes a foundational assumption false, do not bolt it on. Redesign as if the requirement had been there from the start, propagate through every reference (types, docs, examples, rationale), and deliver as small incremental diffs.
 - Boundary: an assumption is false when the requirement forces edits across several modules, or when one invariant ends up with more than one owner (see "Rules for new code"). Then redesign; otherwise small change.
 - Review: reject a diff that adds a dependency edge or a private copy of an invariant only to avoid touching the existing design.
+
+## Comments
+- Keep only: external dependency, platform or protocol rules with their source; the module's first-line role comment with its `Used by:` text (`tools/module-catalog.mjs` reads it); public API doc comments; legal headers, `prettier-ignore`, and issue/RFC links.
+- Fix everything else by rename, extract or type, never by a comment; review rejects trailing comments, narration and commented-out code.
+
+## Tests
+- Assert behavior users or callers observe (see `principle-test-behavior-not-implementation`); never test constants or export lists.
+- No literal `pstack` or dependency versions (read `pstack/version`), no dates, no network, and no sleeps.
