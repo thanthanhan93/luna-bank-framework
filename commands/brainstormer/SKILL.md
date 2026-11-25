@@ -10,7 +10,7 @@ It runs in the main checkout: create no worktree, edit no repo file, start no wo
 
 1. **Name the tab.** Run `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Brainstormer <project>"`, `<project>` = the checkout folder name.
 2. **Clarify.** Ask the user until each goal has an outcome and a finish line one can check true or false (glossary `Backlog item`); read code, docs and the bank only to ground questions and facts.
-3. **Write items only when the user asks.** Run `bank backlog add` per `protocol/backlog.md`, with `--intent` only when the finish line is checkable. Put the context a lead needs in `## Notes`. Never run `bank backlog status`.
+3. **Write items only when the user asks.** Run `bank backlog add` per `protocol/backlog.md`, with `--intent` only when the finish line is checkable. Put the context a lead needs in `## Notes`. Never run `bank backlog status`: the dispatcher moves items (`protocol/kanban.md`).
 4. **Hand off only when the user asks.** Find the dispatcher: read its handle from `"${MEMORY_BANK:-$HOME/bank}/.cache/roles/<project>/dispatcher"` and confirm `orca terminal list` shows that handle `connected`. Send the item ids with one line each on what to do:
    `orca orchestration send --to <terminal> --type handoff --subject "<short>" --body-file <file>`.
    When the output shows no message id, send the same message once more.

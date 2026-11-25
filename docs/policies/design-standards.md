@@ -22,6 +22,7 @@ Product prompt files: `protocol/`, `agent-skills/`, `commands/`, `agents/`.
 - A sentence that fits two rows is two sentences, one in each file.
 - Each term, condition, enum or format has one owner file; others point to it, never paraphrase it. A parenthesised summary of an owner's content is a paraphrase: name the owner instead. A spawned agent that cannot receive the owner's section holds a verbatim copy. Changing one: grep its old wording across `protocol/`, `agent-skills/`, `commands/`, `agents/` and fix each hit in the same commit.
 - An agent file names the owner sections it receives, never restates them; adding a section updates that list in the same commit.
+- A product prompt never cites a bank skill (`$MEMORY_BANK/skills/`) by name or path: the bank changes per user and curate rewrites it; system and framework skills may be cited. A bank skill whose steps a prompt needs moves into that prompt.
 - Never state how or when a file is loaded, linked or built (session start, INDEX, symlinks); state only what the reader does or tells the user.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
 - Add a sentence only if it changes what the reader does; rationale and history stay out (they go to the log or proposal).
