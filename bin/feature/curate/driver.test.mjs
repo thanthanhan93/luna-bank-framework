@@ -11,11 +11,10 @@ import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
 import { putIn } from '../../testkit.mjs';
 
-// Fake world: `spawnImpl` stands in for `node bank.mjs <args>`, `runRoleImpl` for runRole. `cfg` breaks one thing per test.
 const world = (cfg = {}) => {
   const cacheDir = join(tmp(), 'curate');
   mkdirSync(cacheDir, { recursive: true });
-  takeLock(cacheDir); // as the gate leaves it (bg mode)
+  takeLock(cacheDir);
   const cli = [], roles = [], counts = {};
   const runDir = join(cacheDir, '20260101-000000-demo');
   const out = (stdout = '', status = 0, stderr = '') => ({ status, stdout, stderr });
@@ -53,7 +52,6 @@ const world = (cfg = {}) => {
   return { cacheDir, cli, roles, run, status, runDir, lockGone: () => !existsSync(join(cacheDir, 'bg.lock')) };
 };
 const subs = w => w.cli.filter(c => c.a[0] === 'curate').map(c => c.a[1]);
-// verify --json stdout: error lines, then the per-role result as the last line
 const vOut = (writer = [], drafter = []) => [...writer, ...drafter, 'verify failed', JSON.stringify({ writer, drafter, warnings: [] })].join('\n') + '\n';
 const W_ERR = "claim id 'a:1:1' missing from writer manifest", D_ERR = 'duplicate draft target rules/demo/r.md';
 
@@ -317,7 +315,7 @@ test('driver: fg mode passes --manual to prep, bg does not; skipSession reaches 
 const rmLock = w => { releaseLock(w.cacheDir, lockToken(w.cacheDir)); };
 
 test('driver: fg mode with a held lock returns 1 and keeps the lock', async () => {
-  const w = world(); // lock held
+  const w = world();
   assert.equal(await w.run({ mode: 'fg' }), 1);
   assert.deepEqual(w.cli, []);
   assert.ok(!w.lockGone());
@@ -332,7 +330,7 @@ test('driver: no model literal or claude literal outside ROLES; no index.mjs imp
 });
 
 test('driver: RUN_STALE_MS exceeds the worst-case run (every stage respawned once, one extractor batch)', () => {
-  const t = r => ROLES[r].timeoutMs, waves = 1; // a background run has one batch: one extractor wave
+  const t = r => ROLES[r].timeoutMs, waves = 1;
   const worst = t('extractor') * waves * 2 + t('writer') * 2 + t('drafter') * 2 + 8 * CLI_TIMEOUT_MS;
   assert.ok(RUN_STALE_MS > worst, `${RUN_STALE_MS} <= ${worst}`);
   assert.equal(BG_PARALLEL, 4);
@@ -344,7 +342,7 @@ test('takeReady: newest ready run of the project', () => {
   mk('20260101-000000-a', 'ready', 'a'); mk('20260102-000000-a', 'ready', 'a'); mk('20260103-000000-a', 'failed', 'a'); mk('20260104-000000-b', 'ready', 'b');
   assert.equal(takeReady(dir, 'a').run, '20260102-000000-a');
   assert.equal(takeReady(dir, 'c'), null);
-  assert.equal(takeReady(dir, undefined).run, '20260104-000000-b'); // any project when omitted
+  assert.equal(takeReady(dir, undefined).run, '20260104-000000-b');
   assert.equal(takeReady(tmp()), null);
 });
 
@@ -446,10 +444,9 @@ test('driver: a drafter killed as stuck twice fails the run at draft with class 
   assert.deepEqual(readRunEnds(w.cacheDir).map(e => [e.state, e.step, e.class]), [['failed', 'draft', 'timeout']]);
 });
 
-// ---- resume ----
 const failedRun = (w, { roles = [], batch = true } = {}) => {
   mkdirSync(w.runDir, { recursive: true });
-  const f = join(w.runDir, 'log-a.md'); // stands in for a unit log under the bank
+  const f = join(w.runDir, 'log-a.md');
   writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ project: 'demo', run: '20260101-000000-demo', batch: null, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: [], started: Date.now(), staged: true }));
   putIn(runFiles(w.runDir).status, JSON.stringify({ state: 'failed', project: 'demo', step: 'draft', error: 'timeout', run: '20260101-000000-demo', at: Date.now() }));
   if (batch) putIn(runFiles(w.runDir).extractOut(1), '[]');
@@ -474,7 +471,7 @@ test('driver resume: a unit log changed since prep does not block the resume', a
   const w = world();
   failedRun(w, { roles: [R('extractor', 1, true), R('writer', 1, true), R('drafter', 1, false)] });
   const u = JSON.parse(readFileSync(join(w.runDir, 'units.json'), 'utf8'));
-  writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ ...u, files: { 'gone.md': 'x' } })); // a prep-time hash that no longer matches
+  writeFileSync(join(w.runDir, 'units.json'), JSON.stringify({ ...u, files: { 'gone.md': 'x' } }));
   assert.equal(await w.run({ resume: '20260101-000000-demo' }), 0);
   assert.equal(w.status().state, 'ready');
   assert.deepEqual(w.roles.map(r => r.role), ['drafter']);
@@ -608,7 +605,7 @@ test('findings: the run failure is one fail line with its step and error', async
 test('findings: an unwritable findings path leaves the run result unchanged', async () => {
   for (const [cfg, code, state] of [[{}, 0, 'ready'], [{ grepCode: 1, grepErr: 'grep boom' }, 1, 'failed']]) {
     const w = world(cfg);
-    mkdirSync(runFiles(w.runDir).findings, { recursive: true }); // a dir where the file goes: every append throws
+    mkdirSync(runFiles(w.runDir).findings, { recursive: true });
     assert.equal(await w.run(), code);
     assert.equal(w.status().state, state);
     assert.deepEqual(readFindings(w.runDir), []);

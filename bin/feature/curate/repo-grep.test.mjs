@@ -105,9 +105,7 @@ test('curate-repo-grep: greps claims with and without a file:line citation', () 
   assert.equal(res.status, 0);
   const out = JSON.parse(readFileSync(runFiles(rDir).claimsGrepped, 'utf8'));
   assert.equal(out.length, 2);
-  // f1 cites file:line and is still grepped
   assert.ok(out[0].grep.hits.some(h => h.file === 'auth.js'));
-  // f2 matched authService
   assert.equal(out[1].grep.count >= 1, true);
   assert.equal(out[1].grep.generic, false);
   assert.ok(out[1].grep.hits.some(h => h.file === 'auth.js' && h.text.includes('authService')));
@@ -134,9 +132,9 @@ test('curate-repo-grep: BANK_GREP_TIMEOUT_MS bounds the rg calls', async () => {
   const hits = () => claim().grep.hits;
 
   await runGrepInProc(rDir, { PATH: `${fakeBin}:${process.env.PATH}`, BANK_GREP_TIMEOUT_MS: '100' });
-  assert.equal(claim().ungrepped, true); // rg killed at 100 ms: a failed grep, not zero hits
+  assert.equal(claim().ungrepped, true);
   await runGrepInProc(rDir, { PATH: `${fakeBin}:${process.env.PATH}`, BANK_GREP_TIMEOUT_MS: undefined });
-  assert.equal(hits().some(h => h.file === 'x.js'), true); // default lets the slow rg finish
+  assert.equal(hits().some(h => h.file === 'x.js'), true);
 });
 
 test('curate-repo-grep: 50+ matches marks generic: true', async () => {
@@ -209,7 +207,6 @@ test('curate-repo-grep: git log --grep commits become hits with shape {file: sha
 });
 
 test('curate-repo-grep: resolves the real overview pointer line with parenthesised default path', () => {
-  // verbatim from the real knowledge/luna-bank-framework/overview.md pointer
   setOverview('luna-bank-framework',
     '---\nsummary: test\n---\nRepo: `$BANK_FRAMEWORK` (default ~/workspace/luna-bank-framework). Docs in repo: `docs/adr/0032-memory-bank.md`, `docs/spec/memory/`.\n');
 
@@ -306,7 +303,6 @@ test('curate-repo-grep: a non-git repo path is not scanned (overview and stub cw
   assert.deepEqual(out.map(c => [c.id, c.ungrepped, c.grep]), [['f1', true, undefined], ['f2', true, undefined]]);
 });
 
-// opts.message: the commit subject
 async function grepRepo(files, claims, env = {}, opts = {}) {
   const repo = makeRepo(files, opts.message);
   setOverview('p', `---\nsummary: test\n---\n## Repo path\n${repo}\n`);
@@ -322,7 +318,6 @@ const realTool = name => {
   if (!toolPaths.has(name)) toolPaths.set(name, spawnSync('sh', ['-c', `command -v ${name}`], { encoding: 'utf8' }).stdout.trim());
   return toolPaths.get(name);
 };
-// a shim dir whose tool runs the real one except when `guard` (a sh script using $*) exits first
 function shimPath(name, guard) {
   const dir = tmp();
   writeFileSync(join(dir, name), `#!/bin/sh\n${guard}\nexec "${realTool(name)}" "$@"\n`, { mode: 0o755 });
@@ -353,7 +348,6 @@ test('curate-repo-grep: the fact line is a hit when a common keyword fills the f
 test('curate-repo-grep: a claim whose rg output is larger than any buffer is grepped and finds the fact past the 50th match', async () => {
   const files = { 'cache.js': `${'cache.get(key);\n'.repeat(80)}// widget cache expires hourly\n` };
   for (let i = 0; i < 10; i++) files[`c${i}.js`] = 'cache.set(key);\n'.repeat(40);
-  // the removed BANK_GREP_MAX_BUFFER_BYTES cap failed this claim at 1000 bytes: a reintroduced output buffer fails here
   const [c] = await grepRepo(files, ['widget cache expires hourly'], { BANK_GREP_MAX_BUFFER_BYTES: '1000' });
   assert.equal(c.ungrepped, undefined, 'large rg output read as a failed grep');
   assert.deepEqual([c.grep.hits[0].file, c.grep.hits[0].line], ['cache.js', 81]);

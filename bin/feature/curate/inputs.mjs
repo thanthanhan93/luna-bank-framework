@@ -1,8 +1,4 @@
 // curate inputs: write the run-dir input files the drafter prompts read.
-// index.txt = INDEX rows (global, run project and fact scopes); rules.json = [{path, summary}]
-// (global + project, via rulesOf); skills.txt = `<name> | <owner> | <path> | <first description line>` per skill.
-// decisions-rule.txt / decisions-note.txt / decisions-skill.txt = bounded slices of the curate decision ledger
-// (curate/decisions.jsonl via readLedger, one file per layer via sliceFor; header-only when empty).
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { indexItems } from '../../entity/note.mjs';
@@ -20,7 +16,7 @@ const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 export function curateInputs(R, _ctx, opts = {}) {
   const F = runFiles(R.dir);
   mkdirSync(dirname(F.index), { recursive: true });
-  const led = readLedger(); // throws on a bad ledger line: the dispatcher prints and exits 1
+  const led = readLedger();
   const rules = [];
   for (const scope of [...new Set(['global', R.project].filter(Boolean))])
     for (const [path, p] of rulesOf(scope)) rules.push({ path, summary: p.fm?.summary || '' });
@@ -30,7 +26,7 @@ export function curateInputs(R, _ctx, opts = {}) {
   const facts = existsSync(factsPath) ? readJson(factsPath) : [];
   const scopes = [...new Set([R.project, 'global', ...facts.map(f => f.scope)].filter(Boolean))];
   const index = scopes.flatMap(scope => {
-    const items = indexItems(scope, Infinity); // the curate roles see the full summary; the session INDEX stays clipped
+    const items = indexItems(scope, Infinity);
     return items.length ? [`## ${scope}`, ...items] : [];
   });
   writeFileSync(F.index, index.length ? `${INDEX_HEADER}\n${index.join('\n')}\n` : '');

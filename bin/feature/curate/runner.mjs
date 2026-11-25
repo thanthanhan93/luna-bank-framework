@@ -11,7 +11,6 @@ import { realOrSelf } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 import { cleanJson } from './repair.mjs';
 
-// Model aliases equal each agent file's frontmatter `model:` (runner.test.mjs asserts it); `effort` is not in frontmatter and goes to `--effort`.
 export const ROLES = {
   extractor: { agent: 'curate-extractor', model: 'haiku', effort: 'low', budgetUsd: 5, timeoutMs: cfg('timeouts.curate_extractor_ms') },
   writer: { agent: 'curate-writer', model: 'sonnet', effort: 'low', budgetUsd: 5, timeoutMs: cfg('timeouts.curate_writer_ms') },
@@ -37,7 +36,6 @@ export function agentsJson(role, file = join(AGENT_DIR, `${ROLES[role].agent}.md
 // `//abs` form from realpath: plain `$R/**` is denied when a parent is a symlink (macOS /var).
 const scope = (tool, p) => `${tool}(//${realOrSelf(p)}/**)`;
 
-// Prompt must stay argv[1] and `--bare` argv[2].
 export function runnerArgv({ role, runDir, bank, prompt }) {
   const r = ROLES[role];
   return ['-p', prompt, '--bare', '--setting-sources', '', '--agents', agentsJson(role), '--agent', r.agent,
@@ -66,7 +64,6 @@ export function runnerEnv(env = process.env) {
   };
 }
 
-// The 'result' event of stdout: `--output-format stream-json` prints one event per line; a JSON array or a single object (`--output-format json`) is read too.
 const resultEntry = stdout => {
   const s = String(stdout).trim();
   try { const j = JSON.parse(s); return (Array.isArray(j) ? j.find(x => x?.type === 'result') : (j?.type === 'result' ? j : null)) ?? null; } catch {}
@@ -81,7 +78,6 @@ export function parseResult(stdout) {
   if (typeof e.total_cost_usd === 'number') res.costUsd = e.total_cost_usd;
   if (e.is_error === true || (typeof e.subtype === 'string' && e.subtype.startsWith('error'))) {
     res.ok = false;
-    // a subtype like 'success' next to is_error:true says nothing; the real reason is the result text
     const text = typeof e.result === 'string' ? e.result.trim() : '';
     res.error = typeof e.subtype === 'string' && e.subtype.startsWith('error') ? e.subtype : `is_error${text ? `: ${text.slice(0, 200)}` : ''}`;
   }
@@ -95,7 +91,6 @@ export function resultText(stdout) {
 
 const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
 
-// Stream watcher: feed() takes stdout chunks; returns the stuck message once `limit` tool calls in a row fail with the same tool and input (a model repeating a garbled Read path never recovers), else null.
 function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
   const uses = new Map();
   let buf = '', last = null, n = 0;
@@ -124,9 +119,8 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, timeo
     let out = '', err = '', timedOut = false, stuck = null, done = false, timer;
     const watch = stuckWatch();
     const t0 = Date.now();
-    const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch {} }; // raw stdout for debugging; a failure never changes the result
+    const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch {} };
     const fin = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
-    // the role creates files with Edit old_string "" (BARE_NOTE), which refuses an existing file: a fresh call must start without the earlier attempt's output
     if (fresh && expectedOut) try { rmSync(expectedOut, { force: true }); } catch {}
     let c;
     try {
@@ -147,11 +141,10 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, timeo
     c.on('error', e => fin({ ok: false, code: null, error: e.message }));
     c.on('close', code => {
       save();
-      if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true }); // SIGKILL: no source reports the spend, so it is unknown, not 0
+      if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true });
       if (stuck) return fin({ ok: false, code, error: stuck, stuck: true, costUnknown: true });
       const res = { ok: code === 0, code };
       const p = parseResult(out);
-      // the stdout result entry holds the real reason (subtype); stderr carries only warnings
       if (code !== 0) res.error = (!p.ok && p.error !== 'no result entry' ? p.error : tail(err.trim())) || `exit ${code}`;
       if (p.costUsd !== undefined) res.costUsd = p.costUsd;
       if (code === 0 && !p.ok) { res.ok = false; res.error = p.error; }
@@ -159,7 +152,7 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, timeo
         let reason = 'missing';
         try {
           const st = statSync(expectedOut);
-          if (fresh && st.mtimeMs < t0) { // fresh false: a retry may keep the valid output an earlier attempt wrote
+          if (fresh && st.mtimeMs < t0) {
             reason = 'stale';
             throw new Error();
           }

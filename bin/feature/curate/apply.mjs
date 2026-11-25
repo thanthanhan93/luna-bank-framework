@@ -26,7 +26,6 @@ const apFile = R => F(R).apply;
 const shownFile = R => F(R).shown;
 const bankSha = rel => { const f = join(BANK, rel); return existsSync(f) ? sha256(readFileSync(f)) : null; };
 
-// Targets whose bank bytes are this run's own recorded output (apply.json applied sha256).
 function ownTargets(R) {
   const ap = existsSync(apFile(R)) ? readJson(apFile(R)) : {};
   const own = new Set();
@@ -34,8 +33,6 @@ function ownTargets(R) {
   return own;
 }
 
-// Take each landed move's from out of the bank: private name under the run dir, unlinked only
-// when its bytes are the startCommit bytes; else put back (or kept when the name was re-created).
 function finishMoves(R, entries) {
   const kept = [];
   for (const e of entries) {
@@ -53,12 +50,10 @@ function finishMoves(R, entries) {
   return kept;
 }
 
-// Review time of a draft = appliedAt - shownAt (epoch ms): shownAt is the last `--show` that listed it, appliedAt the moment its decision was first written (a rerun with the same outcome keeps both stamps).
 const shownAtOf = R => (existsSync(shownFile(R)) ? readJson(shownFile(R)).shownAt : undefined);
 const stamps = (R, appliedAt) => { const shownAt = shownAtOf(R); return { ...(shownAt ? { shownAt } : {}), appliedAt }; };
 const appliedRow = (R, e) => ({ target: e.target, kind: e.kind, status: e.status, sha256: e.sha256, ...(e.from ? { from: e.from } : {}), ...stamps(R, e.appliedAt) });
 
-// Merge rows into apply.json: keyed by target, a later row replaces an earlier one.
 function mergeApplyLog(R, { applied = [], declined = [], vetoed = [], refused = [], fromKept = [] }) {
   const prev = existsSync(apFile(R)) ? readJson(apFile(R)) : {};
   const vetoAll = new Map([...(prev.vetoed || []), ...vetoed].map(v => [v.target, v]));
@@ -76,8 +71,6 @@ function mergeApplyLog(R, { applied = [], declined = [], vetoed = [], refused = 
   });
 }
 
-// A crashed --yes left apply-pending.json: record every journaled target whose bank bytes match
-// its sha as applied, finish its move, drop the journal. A target that never landed stays undecided.
 export function recoverApply(R) {
   if (!R.dir || !existsSync(pendingFile(R))) return;
   const j = readJson(pendingFile(R));
@@ -88,7 +81,6 @@ export function recoverApply(R) {
   rmSync(pendingFile(R));
 }
 
-// True when bank file `rel` differs from its state at R.startCommit (content, or present vs absent).
 function changedSince(R, ctx, rel) {
   let before = true;
   try { ctx.git('cat-file', '-e', `${R.startCommit}:${rel}`); } catch { before = false; }
@@ -97,8 +89,6 @@ function changedSince(R, ctx, rel) {
   try { ctx.git('diff', '--quiet', R.startCommit, '--', rel); return false; } catch { return true; }
 }
 
-// Staged runs only: rule and skill drafts whose bank target changed since startCommit drop; their source files
-// stay in log/ through the archive proof (dropped.json).
 function reviewDrops(R, ctx) {
   if (!R.staged) return;
   const df = F(R).drafts;
@@ -127,10 +117,6 @@ function reviewDrops(R, ctx) {
   }
 }
 
-// Staged runs: copy each writer note (new|updated, not vetoed) from the stage dir into the bank.
-// Refuse a note whose bank target exists (new), moved since R.startCommit (updated), or failed to write:
-// staged copy and manifest entry go; refused.json keeps its source files in log/ for a later run.
-// A byte-identical bank file counts as already promoted (rerun after a partial failure).
 function promoteNotes(R, ctx, manifest, vetoTargets) {
   const promoted = [], refused = [];
   const mf = F(R).manifest;
@@ -187,12 +173,9 @@ function showDrafts(R, ctx) {
   reviewDrops(R, ctx);
   const draftsFile = F(R).drafts;
   const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
-  // after reviewDrops: its `dropped` lines come first, the count is final
   console.log(`DRAFTS ${drafts.filter(d => !d.skip).length}`);
   if (!existsSync(draftsFile)) return 0;
-  // --yes and --decline-reasons numbers map through this list, the order printed below
   writeReceipt(shownFile(R), { targets: drafts.filter(d => !d.skip).map(d => d.target), shownAt: Date.now() });
-  // writer manifest block (E3 lite): titles+summaries for review and veto
   const manifestFile = F(R).manifest;
   if (existsSync(manifestFile)) {
     const entries = readJson(manifestFile);
@@ -256,8 +239,6 @@ function showDrafts(R, ctx) {
 
 const USAGE = 'usage: bank curate apply --run <id> (--show | --yes <numbers|none> [--decline-reasons <json>] [--veto-notes <targets>])';
 
-// --yes value -> Set of draft numbers; null when a token is not an integer in 0..max.
-// `none` (and 0) apply nothing.
 function parseYes(v, max) {
   if (v === true) return null;
   const s = String(v).trim();
@@ -270,7 +251,6 @@ function parseYes(v, max) {
   return new Set(nums.filter(n => n >= 1));
 }
 
-// The drafts that need a decision; {code} when a target lies outside rules/ and skills/<scope>/<name>/SKILL.md.
 function loadDrafts(R, draftsFile) {
   const drafts = existsSync(draftsFile) ? readJson(draftsFile) : [];
   const nonSkip = drafts.filter(d => !d.skip);
@@ -285,8 +265,6 @@ function loadDrafts(R, draftsFile) {
   return { nonSkip };
 }
 
-// --decline-reasons is one JSON object {"<n>": "<reason>"}, <n> = the draft's
-// 1-based number from apply --show. Malformed input is a usage error.
 function parseDeclineReasons(o) {
   if (o['decline-reasons'] === undefined) return { userReasons: null };
   try {
@@ -301,9 +279,6 @@ function parseDeclineReasons(o) {
   }
 }
 
-// Note veto. The writer already wrote the notes into knowledge/; a veto undoes
-// that: new -> rm, updated -> restore from R.startCommit. Returns the manifest entries to veto
-// after the checks that can refuse; {code} on a refusal.
 function checkVetoes(R, ctx, o, manifest) {
   const found = [];
   if (o['veto-notes'] === undefined) return { found };
@@ -325,7 +300,6 @@ function checkVetoes(R, ctx, o, manifest) {
   for (const e of found) {
     if (R.staged || e.status !== 'updated') continue;
     const rel = join('knowledge', `${e.target}.md`);
-    // refuse when the note changed after run start for another reason
     if (ctx.git('log', '--oneline', `${R.startCommit}..HEAD`, '--', rel).trim()) {
       console.error(`bank: curate apply: veto refused: ${rel} changed after run start`);
       return { code: 1 };
@@ -334,7 +308,6 @@ function checkVetoes(R, ctx, o, manifest) {
   return { found };
 }
 
-// --yes absent (veto only): chosen is null and the drafts stay undecided for a later call.
 function checkYes(R, o, nonSkip) {
   if (o.yes === undefined) return { chosen: null };
   const chosen = parseYes(o.yes, nonSkip.length);
@@ -342,7 +315,6 @@ function checkYes(R, o, nonSkip) {
     console.error(`bank: curate apply: --yes needs draft numbers 1..${nonSkip.length} (comma-separated) or none\n${USAGE}`);
     return { code: 2 };
   }
-  // numbers are the ones --show printed: refuse when the list changed under them
   const shown = existsSync(shownFile(R)) ? readJson(shownFile(R)).targets : null;
   if (shown && JSON.stringify(shown) !== JSON.stringify(nonSkip.map(d => d.target))) {
     console.error('bank: curate apply: drafts changed since --show; rerun --show');
@@ -351,8 +323,6 @@ function checkYes(R, o, nonSkip) {
   return { chosen };
 }
 
-// One {d, accept, reason} per draft: chosen drafts are accepted after their from and staged file check,
-// the rest are declined and each needs a reason. {code} when a check refuses.
 function buildPlan(R, nonSkip, chosen, userReasons) {
   const own = ownTargets(R);
   const plan = [];
@@ -362,8 +332,7 @@ function buildPlan(R, nonSkip, chosen, userReasons) {
       const d = nonSkip[i];
       const num = i + 1;
       if (chosen.has(num)) {
-        if (own.has(d.target)) continue; // applied by an earlier call of this run
-        // refuse before any write: a draft's from is untrusted
+        if (own.has(d.target)) continue;
         const fp = d.from === undefined ? null : fromProblem(BANK, d.from, d.target);
         if (fp) {
           console.error(`bank: curate apply: draft ${d.target}: ${fp}`);
@@ -390,22 +359,18 @@ function buildPlan(R, nonSkip, chosen, userReasons) {
   return { plan };
 }
 
-// Undoes the writer's notes: staged discards the staged file, new is removed, updated is restored from R.startCommit.
 function applyVetoes(R, ctx, found) {
   const vetoed = [];
   for (const e of found) {
     const rel = join('knowledge', `${e.target}.md`);
-    // staged: the bank holds no run output yet, so a veto only discards the staged file
     if (R.staged) rmSync(join(noteRoot(R), rel), { force: true });
     else if (e.status === 'new') rmSync(join(BANK, rel), { force: true });
-    else ctx.git('checkout', R.startCommit, '--', rel); // non-zero exit throws -> exit 1
+    else ctx.git('checkout', R.startCommit, '--', rel);
     vetoed.push({ target: e.target, status: e.status });
   }
   return vetoed;
 }
 
-// Journal every write by content hash before the first one: a crash or a refused write
-// leaves landed targets recognisable as this run's output (recoverApply), never as changed.
 function writeDrafts(R, writes) {
   if (!writes.length) return;
   writeReceipt(pendingFile(R), { entries: writes.map(({ content, ...e }) => e) });
@@ -420,7 +385,6 @@ function writeDrafts(R, writes) {
   } finally { recoverApply(R); }
 }
 
-// Records the declined drafts in the decisions ledger; returns their apply.json entries.
 function recordDeclines(R, plan, lg, now) {
   const declined = [];
   const declinedRows = [];
@@ -439,32 +403,26 @@ function recordDeclines(R, plan, lg, now) {
       claims: d.claims || [],
     });
   }
-  if (declinedRows.length) recordDecisions(declinedRows); // merge key (R3) makes reruns idempotent
+  if (declinedRows.length) recordDecisions(declinedRows);
   return declined;
 }
 
-// Promotes the staged notes and merges applied, declined, vetoed and refused into apply.json.
 function logApply(R, ctx, manifest, vetoed, declined) {
   const prevVetoed = existsSync(apFile(R)) ? readJson(apFile(R)).vetoed || [] : [];
   const vetoTargets = new Set([...prevVetoed, ...vetoed].map(v => v.target));
   let notes = Array.isArray(manifest) ? manifest : [];
   let refused = [];
   if (R.staged) ({ promoted: notes, refused } = promoteNotes(R, ctx, manifest, vetoTargets));
-  // each promoted (or, unstaged, writer-applied) note not vetoed lands in applied so the
-  // commit body reports notes from apply.json
   const noteRows = notes
     .filter(e => e?.target && WRITES.includes(e.status) && !vetoTargets.has(e.target))
     .map(e => ({ target: e.target, kind: LAYER.note, status: e.status }));
   mergeApplyLog(R, { applied: noteRows, declined, vetoed, refused });
 }
 
-// Validates everything that can fail before any write, delete or veto (a failed call changes
-// nothing and a retry with corrected flags works), then applies the effects.
 function applyChosen(R, ctx) {
   const { o } = ctx;
   reviewDrops(R, ctx);
   const draftsFile = F(R).drafts;
-  // a staged run with no drafts.json (noise-only) still promotes notes and writes apply.json
   if (!existsSync(draftsFile) && !R.staged) return 0;
   const loaded = loadDrafts(R, draftsFile);
   if (loaded.code) return loaded.code;
@@ -482,7 +440,6 @@ function applyChosen(R, ctx) {
   const planned = buildPlan(R, nonSkip, yes.chosen, reasons.userReasons);
   if (planned.code) return planned.code;
   const writes = planned.plan.filter(p => p.accept).map(({ d }) => draftWrite(R, ctx, d, now));
-  // From here on nothing validates; effects only.
   const vetoed = applyVetoes(R, ctx, vetoes.found);
   writeDrafts(R, writes);
   const declined = recordDeclines(R, planned.plan, lg, now);
@@ -490,8 +447,6 @@ function applyChosen(R, ctx) {
   return 0;
 }
 
-// The bank bytes of one approved draft: frontmatter set, an EDIT keeps created and appends
-// the quote to source. A move also carries the startCommit hash of its from.
 function draftWrite(R, ctx, d, now) {
   const raw = readFileSync(F(R).draftFile(d.target), 'utf8');
   const dest = join(BANK, d.target);
@@ -504,7 +459,7 @@ function draftWrite(R, ctx, d, now) {
   const w = { target: d.target, kind, status: existed ? 'updated' : 'new', sha256: sha256(Buffer.from(content)), appliedAt: Date.now(), content };
   if (d.from) {
     let before = null;
-    try { before = ctx.git('show', `${R.startCommit}:${d.from}`); } catch { /* from absent at run start: never removed */ }
+    try { before = ctx.git('show', `${R.startCommit}:${d.from}`); } catch { }
     Object.assign(w, { from: d.from, fromSha: before === null ? null : sha256(Buffer.from(before)) });
   }
   return w;

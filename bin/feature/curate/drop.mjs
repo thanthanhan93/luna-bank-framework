@@ -1,7 +1,4 @@
 // curate verify --final: drop the items that still carry an item error after the role retry. A writer report leaves
-// write/manifest.json and its staged note; a draft leaves draft/drafts.json and its staged file. Each drop is appended
-// to apply/dropped.json as {target, reason: 'verify: <message>', src: [<log>]}, merged by target (src union) so a resume adds no duplicate,
-// and archiveProof keeps its source logs in log/. A staged file is removed only when its path stays inside the run's stage or draft dir.
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { runFiles } from '../../entity/run.mjs';
 import { appendFinding, CLASSES } from '../../entity/findings.mjs';
@@ -15,7 +12,6 @@ const firstBy = (list, key) => {
   return m;
 };
 
-// errs: {writer, drafter} lists of {class, message, target?}; only item errors with a target drop anything.
 export function dropItems(R, errs) {
   const F = runFiles(R.dir);
   const items = role => firstBy(errs[role].filter(e => e.class === CLASSES.item && e.target), 'target');

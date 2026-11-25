@@ -1,5 +1,4 @@
 // Pre-step for curate funnel: grep claims against repository code.
-// Spec: docs/proposals/2026-10-24-curate-role-split.md / Task 14.
 import { runFiles } from '../../entity/run.mjs';
 import { existsSync, statSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -12,7 +11,6 @@ import { overviewPath } from '../../entity/note.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 
 export const NO_REPO_PATH = 'no-repo-path';
-// a claim whose most distinctive keyword matches this often is generic
 const GENERIC_COUNT = 50;
 const HITS = 5;
 const grepMs = () => cfg('timeouts.grep_ms');
@@ -35,7 +33,6 @@ function gitRoot(d) {
   }
 }
 
-// Repo path of a project scope from its knowledge/<p>/overview.md ('' when it names none); `global` has no repo.
 export function resolveRepoPath(project) {
   if (project === 'global') return '';
   const overviewFile = overviewPath(project);
@@ -52,14 +49,10 @@ export function resolveRepoPath(project) {
         if (inRepoSection && /^##\s+/.test(line)) {
           inRepoSection = false;
         }
-        // Legacy "Repo:" line
         const isLegacyRepo = /^Repo:\s*/i.test(line);
         if (inRepoSection || isLegacyRepo) {
           const content = isLegacyRepo ? line.replace(/^Repo:\s*/i, '') : line;
-          // Match paths starting with / or ~/ ; prefix may be a backtick, so backtick-wrapped paths match too
           for (const m of content.matchAll(/(?:^|[\s`])(~?\/[^\s`]+)/g)) {
-            // Strip trailing punctuation left by prose around the path, including
-            // the closing paren of "(default ~/path)" and closing quotes/brackets
             let p = expandHome(m[1].replace(/[.,;:)\]>'"`]+$/, ''));
             try {
               if (existsSync(p) && statSync(p).isDirectory()) {
@@ -76,7 +69,6 @@ export function resolveRepoPath(project) {
   return '';
 }
 
-// Common English stopwords dropped from keyword extraction
 const STOPWORDS = new Set([
   'this', 'that', 'with', 'note', 'claim', 'claims', 'file', 'check', 'the', 'and', 'for', 'from', 'into',
   'when', 'then', 'than', 'also', 'only', 'some', 'such', 'each', 'which', 'been', 'were', 'will', 'would',
@@ -90,7 +82,6 @@ export function extractKeywords(text) {
   const set = new Set();
   const keep = t => !STOPWORDS.has(t.toLowerCase());
 
-  // Backticked tokens `...`
   const backticked = text.match(/`([^`]+)`/g);
   if (backticked) {
     for (const b of backticked) {
@@ -99,7 +90,6 @@ export function extractKeywords(text) {
     }
   }
 
-  // File paths / names like foo.mjs or path/to/bar.ts
   const files = text.match(/[\w.-]+\/[^\s,;`()]+|[\w-]+\.[a-zA-Z0-9]{1,6}/g);
   if (files) {
     for (const f of files) {
@@ -107,8 +97,6 @@ export function extractKeywords(text) {
     }
   }
 
-  // CamelCase identifiers, snake_case, UPPER_CASE, or alphanumeric tokens >= 4 chars
-  // e.g. fooBar, FooBar, foo_bar, FOO_BAR, foo123. Common English stopwords dropped.
   const tokens = text.match(/\b[A-Za-z_][A-Za-z0-9_]{3,}\b/g);
   if (tokens) {
     for (const t of tokens) {
@@ -119,8 +107,6 @@ export function extractKeywords(text) {
   return [...set];
 }
 
-// Run cmd and hand each stdout line to onLine as it arrives: memory stays bounded however much a common keyword prints.
-// Resolves {status, failed}; a spawn error or a kill by the grep_ms timeout (status null) is failed.
 function streamLines(cmd, args, onLine) {
   return new Promise(resolve => {
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'ignore'], timeout: grepMs() });
@@ -133,8 +119,6 @@ function streamLines(cmd, args, onLine) {
 
 const rgFailed = r => r.failed || r.status > 1;
 
-// Keeps the best HITS candidates seen so far, in arrival order; a newcomer enters only by beating the weakest,
-// and the latest of equally weak ones leaves, so ties keep arrival order as a full sort would.
 function makeTop(keywords) {
   const top = [];
   const add = (file, line, text) => {
@@ -153,7 +137,6 @@ function makeTop(keywords) {
   return { add, hits };
 }
 
-// One rg pass over repoPath for kws, feeding each matching line to top; long lines are cut to a preview so a minified file stays small.
 // rg exits 0 on a match, 1 on none; a spawn error, timeout or exit 2 is a failed call.
 function rgSearch(repoPath, extra, kws, top) {
   const onLine = line => {
@@ -168,8 +151,6 @@ function rgSearch(repoPath, extra, kws, top) {
   return streamLines('rg', ['--fixed-strings', '--line-number', ...extra, '--max-columns', '300', '--max-columns-preview', ...kws.flatMap(k => ['-e', k]), '--', repoPath], onLine);
 }
 
-// Total match count per keyword; minCount is the fewest among keywords that appear.
-// A 0-match keyword is absent from the repo and does not decide the count.
 async function countKeywords(repoPath, keywords) {
   const counts = new Map();
   let minCount = Infinity;
@@ -187,7 +168,6 @@ async function countKeywords(repoPath, keywords) {
   return { counts, minCount, failed };
 }
 
-// git log --grep hits: matching commits as hits, shape {file: <sha>, line: 0, text: <subject>}. Returns true when a call failed.
 async function gitLogHits(repoPath, keywords, top) {
   const inGit = !!gitRoot(repoPath);
   let failed = false;
@@ -202,10 +182,6 @@ async function gitLogHits(repoPath, keywords, top) {
   return failed;
 }
 
-// Run ripgrep + git log for identifiers on the target repo.
-// count is decided per term: the hit count of the most distinctive keyword
-// (the one with the fewest matches), not summed across keywords.
-// hits: the 5 lines or commit subjects holding the most distinct keywords; ties keep rg order, files before commits.
 async function runRipgrep(repoPath, keywords) {
   const check = spawnSync('rg', ['--version'], { encoding: 'utf8' });
   if (check.error || check.status !== 0) {
@@ -213,14 +189,11 @@ async function runRipgrep(repoPath, keywords) {
   }
 
   const top = makeTop(keywords);
-  // one pass over the first 50 lines per file holding any keyword
   let failed = rgFailed(await rgSearch(repoPath, ['--max-count', '50'], keywords, top));
 
   const { counts, minCount, failed: countFailed } = await countKeywords(repoPath, keywords);
   if (countFailed) failed = true;
 
-  // the per-file cap can hide the fact line below 50 lines of a common keyword: the rarest keywords are grepped uncapped too,
-  // only when they are not generic, so this pass prints fewer than GENERIC_COUNT lines
   if (minCount < GENERIC_COUNT) {
     if (rgFailed(await rgSearch(repoPath, [], keywords.filter(k => counts.get(k) === minCount), top))) failed = true;
   }
@@ -243,7 +216,6 @@ export async function repoGrep(R) {
   for (const claim of claims) {
     const repoPath = resolveRepoPath(claim.scope);
     if (!repoPath) {
-      // a project without a repo pointer is a gap verify reports; `global` has no repo by design
       out.push({
         ...claim,
         ungrepped: true,

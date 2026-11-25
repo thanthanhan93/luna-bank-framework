@@ -4,8 +4,6 @@ import { project } from '../../infra/git.mjs';
 import { cfg } from '../../infra/config.mjs';
 import * as claudeSource from '../../source/claude.mjs';
 
-// Sessions whose Claude Code transcript was touched within windows.transcript_fresh_ms: their ids and their projects (project of the transcript's cwd).
-// prep holds an unclosed log of a live session; a log without `session:` has no link to its transcript, so it waits while any session of its project is live.
 export function liveTranscripts(now = Date.now()) {
   const since = now - cfg('windows.transcript_fresh_ms'), ids = new Set(), projects = new Set(), byCwd = new Map();
   for (const c of claudeSource.list(since)) {

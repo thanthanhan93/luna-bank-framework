@@ -15,17 +15,15 @@ import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } fr
 import { runRole, ROLES } from './runner.mjs';
 import { preflight } from './preflight.mjs';
 
-export const BG_PARALLEL = 4; // extractors at once
-export const CLI_TIMEOUT_MS = cfg('timeouts.curate_cli_ms'); // one bank.mjs CLI step
+export const BG_PARALLEL = 4;
+export const CLI_TIMEOUT_MS = cfg('timeouts.curate_cli_ms');
 
 const BANK_JS = join(ROOT, 'bin', 'bank.mjs');
 const lines = o => Object.entries(o).map(([k, v]) => `${k}=${v}`).join('\n');
 const slurp = (f, d) => { try { return readJson(f); } catch { return d; } };
-// Short reason for a failed CLI step or role call: first lines of its output, never empty.
 const why = r => r.timedOut ? 'timeout' : (r.error || r.stderr?.trim() || r.stdout?.trim() || `exit ${r.code}`).split('\n').filter(l => l.trim()).slice(0, 3).join(' | ');
 
 const readdirSafe = d => { try { return readdirSync(d); } catch { return []; } };
-// Newest ready run of the project (any project when omitted): {run, dir} or null.
 export function takeReady(cacheDir, project) {
   if (!existsSync(cacheDir)) return null;
   for (const run of readdirSafe(cacheDir).sort().reverse()) {
@@ -48,14 +46,12 @@ async function pool(items, n, fn) {
 
 const parsePrep = out => { try { const j = JSON.parse(out.trim().split('\n').pop()); return j && typeof j.run === 'string' && Number.isInteger(j.units) && Number.isInteger(j.batches) ? j : null; } catch { return null; } };
 
-// No run id yet: a dir of its own carries the failed status so the gate's cooldown sees it.
 function failNoRun(S, step, error) {
   S.runDir = join(S.cacheDir, `${runStamp()}-${S.project.replace(/[^\w.-]/g, '_')}-prepfail`);
   mkdirSync(S.runDir, { recursive: true });
   return S.fail(step, error);
 }
 
-// Run context S: {project, cacheDir, runDir, id, units, nb, common, curate, ctxOf, ask, finding, fail, step}. A step returns null on success, else the exit code from S.fail.
 function prepStep(S) {
   const prep = S.curate('prep', '--project', S.project, '--stage', '--json', '--one-batch',
     ...(S.manual ? ['--manual'] : []), ...(S.skipSession ? ['--skip-session', S.skipSession] : []));
@@ -65,12 +61,11 @@ function prepStep(S) {
     return { done: failNoRun(S, 'prep', prep.code === 0 ? `unparsed prep output: ${prep.stdout.trim().slice(0, 150)}` : why(prep)) };
   }
   S.id = j.run; S.units = j.units; S.nb = j.batches;
-  S.runDir = realOrSelf(j.dir || join(S.cacheDir, S.id)); // prompts carry realpaths: the runner's Edit scope is a realpath rule (/tmp -> /private/tmp)
+  S.runDir = realOrSelf(j.dir || join(S.cacheDir, S.id));
   S.common = { bank: S.bank, repo: ROOT, project: S.project };
   return null;
 }
 
-// Resume a failed run: reuse its units, batch outputs and finished roles. A role is done when its last roles.jsonl line is ok; costs and attempt counters carry over so role-<role>-<n>.json files are never overwritten.
 function resumeStep(S, cost, attempts, unknown) {
   const dir = join(S.cacheDir, S.resume), refuse = m => { console.error(`bank: curate resume ${S.resume}: ${m}`); return { done: 1 }; };
   const st = readStatus(dir);
@@ -101,7 +96,7 @@ async function extractStep(S) {
   const projects = projectList(S.bank).join(',');
   const exPrompt = k => lines({ ...S.common, out: exOut(k), units: runFiles(S.runDir).prepPrompt(k), projects }) + '\n' + exCtx;
   const batches = Array.from({ length: S.nb }, (_, i) => i + 1);
-  const have = k => S.resume && !!slurp(exOut(k), null); // a resumed run keeps a batch output that parses; validate still judges it
+  const have = k => S.resume && !!slurp(exOut(k), null);
   const bad1 = firstBad(await pool(batches, BG_PARALLEL, async k => {
     if (have(k)) return { ok: true };
     let r = await S.ask('extractor', exPrompt(k), exOut(k));
@@ -116,8 +111,6 @@ async function extractStep(S) {
   return validateStep(S, exPrompt, exOut);
 }
 
-// validate; batches the validator rejects get one extractor retry with the error lines appended (a batch already
-// retried at extract gets none); then `validate --final`: only a format error left fails the run, item candidates drop
 async function validateStep(S, exPrompt, exOut) {
   S.step('validate');
   const v = S.curate('validate', '--run', S.id);
@@ -137,7 +130,6 @@ async function validateStep(S, exPrompt, exOut) {
   return v2.code === 0 ? null : S.fail('validate', why(v2));
 }
 
-// grep + inputs, then writer and drafter in parallel. A role whose output is missing, stale or not JSON leaves its error in S.outErr for verifyStep's one retry; any other role failure fails the run.
 async function writeDraftStep(S) {
   for (const s of ['grep', 'inputs']) { S.step(s); const r = S.curate(s, '--run', S.id); if (r.code !== 0) return S.fail(s, why(r)); }
   S.step('write');
@@ -159,10 +151,8 @@ async function writeDraftStep(S) {
   return null;
 }
 
-// Last stdout line of `verify --json`: {writer: [], drafter: [], warnings: []}, or null when absent.
 const verifyResult = v => { try { const j = JSON.parse(v.stdout.trim().split('\n').pop()); return Array.isArray(j?.writer) && Array.isArray(j?.drafter) ? j : null; } catch { return null; } };
 
-// Repair, then verify (`--final` after the retry: drops item errors, accepts omissions); error lines per role. A role with an output failure keeps that one error.
 function check(S, final) {
   S.step('verify');
   const rep = S.curate('repair', '--run', S.id);
@@ -178,7 +168,6 @@ function check(S, final) {
   return { errs };
 }
 
-// repair + verify; each role with errors re-runs once with its error lines appended (the output file it already wrote counts: the errors may name other files); repair + verify --final; format errors left fail the run
 async function verifyStep(S) {
   const first = check(S);
   if (first.fail) return S.fail('verify', first.fail);
@@ -202,7 +191,6 @@ async function verifyStep(S) {
   return S.fail('verify', left.slice(0, 3).join(' | '));
 }
 
-// Noise-only run: nothing to extract or write, so no role to retry; validate and verify the empty result in final mode.
 function noiseOnlySteps(S) {
   S.step('validate');
   const v0 = S.curate('validate', '--run', S.id, '--final');
@@ -212,41 +200,36 @@ function noiseOnlySteps(S) {
   return ver0.code === 0 ? null : S.fail('verify', why(ver0));
 }
 
-// mode 'bg': the caller (gate) already holds the lock; released in finally. mode 'fg': the driver takes it (returns 1 `locked` when held) and releases it. bankJs/spawnImpl/runRoleImpl: test seams.
-// The run context S plus the cost and attempt tallies its role calls feed.
 function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, runRoleImpl, resume }) {
-  const cost = { extractor: 0, writer: 0, drafter: 0 }; // summed costUsd per role, respawns included; a missing costUsd counts 0
-  const unknown = { n: 0 }; // role calls so far whose cost is unknown (timed out), a resume's earlier ones included
-  const attempts = {}; // role calls so far in this run, respawns included
-  let called = false, currentStep = 'prep', callCost = 0, callUnknown = 0; // callCost, callUnknown: spent and unknown in this call only (a resume's earlier spend is on its earlier ledger line)
+  const cost = { extractor: 0, writer: 0, drafter: 0 };
+  const unknown = { n: 0 };
+  const attempts = {};
+  let called = false, currentStep = 'prep', callCost = 0, callUnknown = 0;
   const t0Run = Date.now();
   const total = () => Object.values(cost).reduce((a, b) => a + b, 0);
   const round = n => Math.round(n * 1e4) / 1e4;
   const costFields = () => called ? { costUsd: round(total()), costUnknown: unknown.n } : {};
-  const mark = manual ? { manual: true } : {}; // writeStatus replaces status.json: carry prep's manual flag
+  const mark = manual ? { manual: true } : {};
   const cli = (args, timeout = cliTimeoutMs) => {
     const r = spawnImpl(process.execPath, [bankJs, ...args], { env: bgEnv(), encoding: 'utf8', maxBuffer: 1 << 26, timeout });
     const timedOut = r.error?.code === 'ETIMEDOUT';
     return { code: timedOut ? 1 : (r.status ?? 1), stdout: r.stdout || '', stderr: r.stderr || '', timedOut };
   };
-  const logLine = obj => { // one roles.jsonl line; a log failure never fails the run
+  const logLine = obj => {
     try { appendFileSync(runFiles(S.runDir).roles, JSON.stringify(obj) + '\n'); } catch {}
   };
   const S = {
     project, cacheDir, bank, manual, skipSession, runDir: null,
     retried: new Set(), done: new Set(), outErr: {}, resume,
-    end: (state, extra = {}) => { // one ledger line per run end; a ledger failure never fails the run
+    end: (state, extra = {}) => {
       if (!S.runDir) return;
-      try { appendRunEnd(cacheDir, { run: S.id || basename(S.runDir), project, state, ...extra, costUsd: round(callCost), costUnknown: callUnknown, durationMs: Date.now() - t0Run, ...mark }); } catch { /* ledger is best effort */ }
+      try { appendRunEnd(cacheDir, { run: S.id || basename(S.runDir), project, state, ...extra, costUsd: round(callCost), costUnknown: callUnknown, durationMs: Date.now() - t0Run, ...mark }); } catch { }
     },
-    // one findings.jsonl line at the current step; a ledger failure never fails the run (appendFinding swallows it)
     finding: f => { if (S.runDir) appendFinding(S.runDir, { step: currentStep, ...f }); },
     fail: (at, error) => { if (S.runDir) { appendFinding(S.runDir, { step: at, severity: 'fail', message: error }); writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); S.end(STATES.failed, { step: at, class: failClass(error) }); } return 1; },
     step: s => { currentStep = s; writeStatus(S.runDir, { state: STATES.running, project, step: s, ...mark }); },
     curate: (sub, ...a) => cli(['curate', sub, ...a]),
-    // a role prompt slice; empty output or a non-zero exit is a step failure (null = failed)
     ctxOf: role => { const r = cli(['context', 'agent', role]); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; },
-    // a timed-out or stuck call is retried once (a slow model or a looping sample, not the unit); the retry's error is the one returned
     ask: async (role, prompt, out, fresh) => {
       const r = await S.call(role, prompt, out, fresh);
       if (r.error !== 'timeout' && !r.stuck) return r;
@@ -257,17 +240,17 @@ function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, sk
       const attempt = (attempts[role] = (attempts[role] || 0) + 1);
       writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, role, attempt, ...mark });
       const t0 = Date.now();
-      mkdirSync(dirname(out), { recursive: true }); // the model writes to out=: its step folder must exist
+      mkdirSync(dirname(out), { recursive: true });
       mkdirSync(dirname(runFiles(S.runDir).roleSave(role, attempt)), { recursive: true });
       const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, out, fresh, saveTo: runFiles(S.runDir).roleSave(role, attempt) });
       const at = Date.now();
       called = true;
       if (r.error === 'timeout') S.finding({ role, attempt, severity: 'timeout', message: `${role} attempt ${attempt} timed out after ${at - t0} ms` });
-      logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), ...(r.costUnknown && { costUnknown: true }), durationMs: at - t0, at }); // one line per role call
+      logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), ...(r.costUnknown && { costUnknown: true }), durationMs: at - t0, at });
       const c = typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : 0;
       cost[role] += c; callCost += c;
       if (r.costUnknown) { unknown.n++; callUnknown++; }
-      writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, ...mark }); // after each agent exits
+      writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, ...mark });
       return r;
     },
   };
@@ -285,7 +268,7 @@ function markReady(S, { cost, unknown, total, round, mark }) {
 export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, runRoleImpl = runRole, preflightImpl = preflight, resume }) {
   bank = realOrSelf(bank);
   if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
-  const lock = lockToken(cacheDir); // bg: the gate's lock, proven by the child (bg.mjs); fg: taken above
+  const lock = lockToken(cacheDir);
   const X = makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, runRoleImpl, resume });
   const { S, cost, attempts, unknown } = X;
   try {

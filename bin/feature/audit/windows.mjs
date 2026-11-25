@@ -1,7 +1,6 @@
 // Windows (proposal "Windows"): a window decides the result key. `cut(window, rowsByKind, now)` returns [{period, rowsByKind}] oldest first; compute runs once per entry.
 import { DAY_MS } from '../../infra/config.mjs';
 
-// Calendar month (YYYY-MM) of the Thursday of an ISO week `YYYY-Www`.
 export function weekMonth(week) {
   const [y, w] = week.split('-W').map(Number);
   const jan4 = Date.UTC(y, 0, 4), dow = new Date(jan4).getUTCDay() || 7;

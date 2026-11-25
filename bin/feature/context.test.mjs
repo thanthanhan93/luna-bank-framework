@@ -10,8 +10,8 @@ import { today } from '../infra/time.mjs';
 const SKILLS_MAX = ctx.SKILLS_MAX;
 
 
-const put = mkput(0); // put with no age: mtime = now
-const FM = '---\nsource: s\ncreated: 2026-01-01\n---\n'; // frontmatter every rule file needs
+const put = mkput(0);
+const FM = '---\nsource: s\ncreated: 2026-01-01\n---\n';
 
 test('project identity: repo, worktree, non-git', () => {
   const bank = tmp(), repo = mkrepo('myproj');
@@ -36,7 +36,7 @@ test('protocol: `context protocol` prints it once, alone; rules and rules --glob
     const o = run(bank, cwd, 'context', 'rules', ...a).stdout;
     assert.doesNotMatch(o, /# Memory bank protocol/); assert.doesNotMatch(o, /bank: protocol\.md missing/);
   }
-  assert.equal(run(bank, tmp(), 'context', 'rules').stdout.trim(), '', 'empty bank, non-git: rules prints nothing'); // protocol left rules
+  assert.equal(run(bank, tmp(), 'context', 'rules').stdout.trim(), '', 'empty bank, non-git: rules prints nothing');
 });
 
 test('glossary: `context glossary` prints protocol/glossary.md once, alone; no bank prints nothing, exit 0', () => {
@@ -53,7 +53,7 @@ test('glossary: `context glossary` prints protocol/glossary.md once, alone; no b
 });
 
 test('protocol: missing protocol.md prints the missing message, exit 0; no bank prints nothing, exit 0', () => {
-  const fw = tmp(), bank = tmp(); cpSync(new URL('..', import.meta.url).pathname, join(fw, 'bin'), { recursive: true }); // framework copy without protocol/
+  const fw = tmp(), bank = tmp(); cpSync(new URL('..', import.meta.url).pathname, join(fw, 'bin'), { recursive: true });
   cpSync(new URL('../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
   const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'context', 'protocol'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 0); assert.equal(r.stdout, `bank: protocol.md missing at ${join(fw, 'protocol/protocol.md')}\n`);
@@ -146,7 +146,7 @@ test('index: skips invalid_at, includes global + project only', () => {
   assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: node "/[^"]+" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${bank}/knowledge"\\)$`));
   assert.equal(o.length, 5); assert.equal(o[1], '## p3'); assert.match(o[2], /new:/);
   assert.equal(o[3], '## global'); assert.match(o[4], /global fact/);
-  assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.slice(1).join().includes('stale'), 'invalid_at note has no row'); // o[0] holds the bank.mjs path, which may contain 'stale'
+  assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.slice(1).join().includes('stale'), 'invalid_at note has no row');
 });
 
 test('index: collapses over 120 lines', () => {
@@ -155,13 +155,12 @@ test('index: collapses over 120 lines', () => {
   const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
   assert.equal(o.length, 73); assert.equal(o[1], '## p4'); assert.equal(o.filter(l => /^- m\d+:/.test(l)).length, 70, 'project rows in full');
   assert.match(o[72], /^- knowledge\/global: 70 notes/); assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.includes('## global'), 'global collapsed to one line');
-  assert.equal(run(tmp(), repo, 'context', 'index').stdout, ''); // no notes: no header
+  assert.equal(run(tmp(), repo, 'context', 'index').stdout, '');
 });
 
 test('index: boundary at 119/120/121 total lines (header + rows): 119 and 120 list every row, 121 collapses', () => {
-  // indexOver: rows (scope headers + note rows) > INDEX_MAX - 1 = 119 collapses; output = 1 head line + rows
   const at = (total) => {
-    const bank = tmp(), repo = mkrepo('p7'), n = total - 2; // n notes + '## p7' header + head = total
+    const bank = tmp(), repo = mkrepo('p7'), n = total - 2;
     for (let i = 0; i < n; i++) put(bank, `knowledge/p7/n${String(i).padStart(3, '0')}.md`, note('s'));
     return run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
   };
@@ -209,7 +208,7 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(km, /pointer edit leaves `source` unchanged/);
   assert.match(km, /never add a duplicate heading/);
   assert.match(km, /every line.*old value/);
-  const lg = readFileSync(fileURLToPath(new URL('../../protocol/log.md', import.meta.url)), 'utf8'); // CORRECTS / (bank: ) formats now live in log.md; knowledge.md points to it
+  const lg = readFileSync(fileURLToPath(new URL('../../protocol/log.md', import.meta.url)), 'utf8');
   assert.match(lg, /CORRECTS <path>: <wrong> -> <right> \(<source>\)/);
   assert.match(lg, /\(bank: <path>\)/);
 });
@@ -225,7 +224,6 @@ test('work doc write rule routes durable docs via knowledge search without requi
   assert.match(workDoc, /`bank search <p> docs`.*owner decisions.*no overview needed/);
   assert.match(workDoc, /repo `docs\/` when it accepts docs PRs, else bank `docs\/<p>\/`/);
   assert.doesNotMatch(workDoc, /overview\.md/);
-  // Real search check: without any overview.md, `bank search <p> docs` discovers an owner decision note from another scope.
   put(bank, 'knowledge/global/no-repo-docs-prs.md', '---\nsource: user 2026-11-15 "no docs PRs"\ncreated: 2026-11-15\nsummary: Owner: no repo-docs PRs to acme-svc\n---\nOwner decision: acme-svc takes no repo-docs PRs; durable docs go to bank docs/acme-svc/.\n');
   const sr = run(bank, repo, 'search', '--fts-only', 'acme-svc', 'docs');
   assert.equal(sr.status, 0, sr.stderr);
@@ -465,7 +463,7 @@ test('context skills prints nothing and exits 0 without skills', () => {
 test('context skills exits 0 on an unreadable skill file', () => {
   const bank = tmp(), repo = mkrepo('sk4');
   put(bank, 'skills/sk4/good/SKILL.md', skill('good', 'fine'));
-  mkdirSync(join(bank, 'skills/sk4/bad/SKILL.md'), { recursive: true }); // a directory where the file should be
+  mkdirSync(join(bank, 'skills/sk4/bad/SKILL.md'), { recursive: true });
   const r = run(bank, repo, 'context', 'skills');
   assert.equal(r.status, 0); assert.match(r.stdout, /^- good: fine \(/m); assert.doesNotMatch(r.stdout, /- bad:/);
 });
@@ -516,15 +514,15 @@ test('context rules loads all rules', () => {
   put(bank, 'work/pb/backlog/a1.md', '---\ntitle: item a\n---\nbody\n');
   put(bank, 'work/pb/backlog/mine.md', '---\ntitle: item mine\n---\nIntent: CLAIMED-BODY\n'); put(bank, 'work/pb/backlog/mine.claim', `${br}\n`);
   put(bank, 'work/pb/log/2026-10-21-0900-alpha.md', 'x\n');
-  const each = Math.floor(9500 / 4); // rules total ~9500: below the 10000 cap
+  const each = Math.floor(9500 / 4);
   for (const [n, c] of [['a', 'x'], ['b', 'y'], ['c', 'z'], ['d', 'w']]) put(bank, `rules/pb/${n}.md`, `RULE-${n.toUpperCase()}\n` + c.repeat(each) + '\n');
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0);
   for (const m of ['RULE-A', 'RULE-B', 'RULE-C', 'RULE-D']) assert.ok(o.includes(m), `missing ${m}`);
   assert.doesNotMatch(o, /not loaded/);
-  assert.doesNotMatch(o, /CLAIMED-BODY|Backlog \(|^Recent session logs \(|session logs not curated/m); // work state is in `context works`, never in rules
+  assert.doesNotMatch(o, /CLAIMED-BODY|Backlog \(|^Recent session logs \(|session logs not curated/m);
   assert.ok(o.length > 9000 && o.length < 10000, `length ${o.length}`);
-  const w = run(bank, repo, 'context', 'works'); // works is independent of rules pressure
+  const w = run(bank, repo, 'context', 'works');
   assert.equal(w.status, 0);
   assert.ok(w.stdout.includes('CLAIMED-BODY'), 'works missing CLAIMED-BODY');
   assert.doesNotMatch(w.stdout, /RULE-|not loaded|Backlog \(|item a/);
@@ -538,7 +536,7 @@ test('context rules loads 340 one-line rules', () => {
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0);
   for (let i = 0; i < 340; i++) assert.ok(o.includes(`Rule number ${i} one line.`), `missing rule ${i}`);
-  assert.doesNotMatch(o, /not loaded/); assert.doesNotMatch(o, /CLAIMED-BODY|Run curate now/); // work state is in `context works`
+  assert.doesNotMatch(o, /not loaded/); assert.doesNotMatch(o, /CLAIMED-BODY|Run curate now/);
   assert.ok(o.length > 8000 && o.length < 10000, `length ${o.length}`);
   const w = run(bank, repo, 'context', 'works').stdout;
   assert.match(w, /CLAIMED-BODY/); assert.doesNotMatch(w, /Run curate now/);
@@ -593,7 +591,6 @@ test('opencode: --global adds global rules; old --no-mirror flag ignored; contex
   assert.equal(r2.status, 0); assert.equal(r2.stdout, r1.stdout);
   assert.ok(!existsSync(join(repo, '.claude/rules/bank')));
   assert.doesNotMatch(r1.stdout, /GLOBAL RULE/);
-  // context always exits 0; removed `paths` sub prints usage, no stdout
   for (const args of [['paths', 'src/a/x.ts'], ['paths'], ['nope'], []]) {
     const r = run(bank, repo, 'context', ...args);
     assert.equal(r.status, 0); assert.equal(r.stdout, ''); assert.match(r.stderr, /usage: bank context <rules \[--global\] \| works \| index \| skills \| glossary \| protocol \| agent <role>/);
@@ -621,7 +618,6 @@ test('decision ledger: no stale rules/declined.jsonl references', () => {
 test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles and bank', () => {
   const bank = tmp(), repo = mkrepo('pa');
 
-  // writer role
   const wr = run(bank, repo, 'context', 'agent', 'writer');
   assert.equal(wr.status, 0);
   assert.equal(wr.stderr, '');
@@ -634,7 +630,6 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.doesNotMatch(wr.stdout, /rest in the file/);
   assert.doesNotMatch(wr.stdout, /\[truncated to output cap\]/);
 
-  // extractor role
   const ex = run(bank, repo, 'context', 'agent', 'extractor');
   assert.equal(ex.status, 0);
   assert.equal(ex.stderr, '');
@@ -646,7 +641,6 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.doesNotMatch(ex.stdout, /rest in the file/);
   assert.doesNotMatch(ex.stdout, /\[truncated to output cap\]/);
 
-  // drafter role
   const dr = run(bank, repo, 'context', 'agent', 'drafter');
   assert.equal(dr.status, 0);
   assert.equal(dr.stderr, '');
@@ -660,7 +654,6 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.doesNotMatch(dr.stdout, /rest in the file/);
   assert.doesNotMatch(dr.stdout, /\[truncated to output cap\]/);
 
-  // unknown or missing role prints usage to stderr, empty stdout, exit 0
   const bogus = run(bank, repo, 'context', 'agent', 'bogus');
   assert.equal(bogus.status, 0);
   assert.equal(bogus.stdout, '');
@@ -671,7 +664,6 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.equal(missing.stdout, '');
   assert.equal(missing.stderr.trim(), 'usage: bank context agent <extractor|writer|drafter>');
 
-  // no bank prints nothing, exit 0
   const nobank = run(join(tmp(), 'nobank'), tmp(), 'context', 'agent', 'writer');
   assert.equal(nobank.status, 0);
   assert.equal(nobank.stdout, '');
@@ -688,7 +680,7 @@ test('context off/on/status: switch gates rules, works, index, skills; glossary 
   const r = ctl('off', 'index', 'works');
   assert.equal(r.status, 0); assert.match(r.stdout, /off: index, works; on: rules, skills; applies at the next/);
   assert.equal(out('index'), ''); assert.equal(out('works'), '');
-  assert.match(out('rules'), /PROJECT RULE/); // rules still on
+  assert.match(out('rules'), /PROJECT RULE/);
   assert.match(out('glossary'), /# Bank glossary/); assert.match(out('protocol'), /# Memory bank protocol/);
   assert.match(ctl('on', 'index').stdout, /off: works; on: rules, index, skills/);
   assert.match(out('index'), /a note/); assert.equal(out('works') === '', true);
@@ -699,7 +691,6 @@ test('context off/on/status: switch gates rules, works, index, skills; glossary 
   assert.match(out('protocol'), /# Memory bank protocol/);
 });
 
-// works cleanup block: fixtures for Task 9. Repo `rp` on branch feat-me; worktrees are siblings under one tmp dir.
 const wtAdd = (repo, name, ...a) => { const p = join(tmp(), name); g(repo, 'worktree', 'add', '-q', ...a.map(x => x === '@' ? p : x)); return p; };
 const fakeGhLog = () => {
   const bin = join(tmp(), 'bin'), log = join(tmp(), 'gh.log');
@@ -720,8 +711,8 @@ test('works: worktree cleanup lines (done item, without item); no backlog list, 
   put(bank, '.cache/backlog-sync.json', JSON.stringify({ 'rp/r': cacheEntry(7, 'OPEN') }));
   const orphan = wtAdd(repo, 'wt-orphan', '-b', 'feat-orphan', '@'), wtDone = wtAdd(repo, 'wt-done', '-b', 'feat-d', '@'), det = wtAdd(repo, 'wt-det', '--detach', '@');
   put(bank, 'work/rp/backlog/done/d-2026-11-05.md', '# d\nDone: PR 3 merged 2026-11-05, branch feat-d\n');
-  put(bank, 'work/rp/backlog/done/old-2026-10-01.md', '# old\nDone: closed by hand\n'); // legacy: no branch tail
-  put(bank, 'work/rp/backlog/done/l0-2026-11-01.md', '# l0\nDone: PR 1 merged 2026-11-01, branch feat-l\n'); // branch now used by live item l
+  put(bank, 'work/rp/backlog/done/old-2026-10-01.md', '# old\nDone: closed by hand\n');
+  put(bank, 'work/rp/backlog/done/l0-2026-11-01.md', '# l0\nDone: PR 1 merged 2026-11-01, branch feat-l\n');
   const r = worksIn(bank, repo, { PATH: gh.bin + ':' + BASE, GH_LOG: gh.log }), w = r.stdout;
   assert.equal(r.status, 0, r.stderr);
   assert.doesNotMatch(w, /Backlog \(|^- r |^- i |^- f$|^- l /m);
@@ -731,11 +722,11 @@ test('works: worktree cleanup lines (done item, without item); no backlog list, 
   assert.match(w, new RegExp(`^worktree of done item: ${wtDone} \\(d\\)$`, 'm'));
   assert.equal(w.split(wtDone).length, 2, 'matching both rules: listed once');
   assert.doesNotMatch(w, /without item: [^\n]*wt-done/);
-  assert.doesNotMatch(w, /of done item: [^\n]*(wt-det|wt-l|wt-r)/); // detached never matches; live-linked done branch skipped
+  assert.doesNotMatch(w, /of done item: [^\n]*(wt-det|wt-l|wt-r)/);
   assert.doesNotMatch(w, /of done item: [^\n]*\((old|l0)\)/);
   assert.match(w, new RegExp(`^worktree without item: ${det} \\(detached\\)$`, 'm'));
-  assert.doesNotMatch(w, /wt-l|wt-r|feat-me\)/); // linked worktrees and the current branch never listed
-  assert.doesNotMatch(w, new RegExp(`worktree [a-z ]+: ${repo}`)); // main worktree never listed
+  assert.doesNotMatch(w, /wt-l|wt-r|feat-me\)/);
+  assert.doesNotMatch(w, new RegExp(`worktree [a-z ]+: ${repo}`));
   assert.equal(existsSync(gh.log), false);
 });
 
@@ -855,7 +846,6 @@ test('works: cleanup failure drops only the cleanup block, claimed item stays', 
   } finally { chmodSync(d, 0o755); }
 });
 
-// subagent group: second state file context-off-subagent; `context subagent --cli claude|opencode` owns the policy
 test('context subagent: own switch, independent of the main switch; works is rejected; status shows both lines', () => {
   const bank = tmp(), repo = mkrepo('sub1');
   put(bank, 'rules/sub1/r.md', 'PROJECT RULE\n');
@@ -872,7 +862,7 @@ test('context subagent: own switch, independent of the main switch; works is rej
   ctl('off', 'rules'); assert.match(sub(), /PROJECT RULE/, 'main off does not hide from subagent'); ctl('on');
   const w = ctl('off', '--subagent', 'works'); assert.equal(w.status, 0); assert.match(w.stderr, /bank: works never goes to subagents/);
   const u = ctl('off', '--subagent', 'index'); assert.match(u.stderr, /unknown context name index; use rules \| skills/);
-  assert.match(ctl('off', '--subagent').stdout, /subagent off: rules, skills; on: none/); // no names = all subagent parts
+  assert.match(ctl('off', '--subagent').stdout, /subagent off: rules, skills; on: none/);
   assert.equal(sub(), ''); assert.match(ctl('status').stdout, /^main off: none; on: rules, index, skills, works/m);
   assert.equal(readFileSync(join(bank, '.cache/context-off-subagent'), 'utf8'), 'rules\nskills\n');
   assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), '', 'main file untouched by subagent writes');
@@ -889,7 +879,7 @@ test('context subagent --cli claude: JSON, project rules only; opencode: plain t
   assert.doesNotMatch(c.stdout, /GLOBAL RULE/);
   const o = run(bank, repo, 'context', 'subagent', '--cli', 'opencode').stdout;
   assert.match(o, /PROJECT RULE/); assert.match(o, /GLOBAL RULE/); assert.doesNotMatch(o, /^\{/);
-  const np = run(bank, tmp(), 'context', 'subagent', '--cli', 'opencode').stdout; // no project: skills empty, project rule absent, global rule stays
+  const np = run(bank, tmp(), 'context', 'subagent', '--cli', 'opencode').stdout;
   assert.match(np, /GLOBAL RULE/); assert.doesNotMatch(np, /PROJECT RULE|# SKILLS:/);
   const nb = run(join(tmp(), 'nobank'), repo, 'context', 'subagent', '--cli', 'claude');
   assert.equal(nb.status, 0); assert.equal(nb.stdout, '');
@@ -916,7 +906,6 @@ test('context subagent: all parts off prints nothing; missing --cli prints usage
   const b = run(bank, repo, 'context', 'subagent', '--cli', 'vim'); assert.match(b.stderr, /usage: bank context subagent/);
 });
 
-// Curate notice in `context works`: seam = CLI `context works` on a fixture bank (status.json / bg-skip.json under .cache/curate).
 const DAY = 864e5;
 const curateFx = (proj = 'cn') => {
   const bank = tmp(), repo = mkrepo(proj), cache = join(bank, '.cache/curate');
@@ -1099,7 +1088,6 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
     assert.match(runWith(['context', 'skills'], { ORCA_TERMINAL_HANDLE: handle }).stdout, /PROJECT SKILL/);
   }
 
-  // Worker roles follow the subagent switch independently of the main switch.
   assert.equal(runWith(['context', 'off', 'rules']).status, 0);
   assert.match(runWith(['context', 'rules'], { ORCA_TERMINAL_HANDLE: 'term_reviewer' }).stdout, /PROJECT RULE/);
   assert.equal(runWith(['context', 'on', 'rules']).status, 0);
@@ -1108,7 +1096,6 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
   assert.match(runWith(['context', 'rules'], { ORCA_TERMINAL_HANDLE: 'term_lead' }).stdout, /PROJECT RULE/);
   assert.equal(runWith(['context', 'on', '--subagent', 'rules']).status, 0);
 
-  // Interactive Orca terminal (no ORCA_AGENT_LAUNCH) skips polling and miss logging, returning full main context immediately.
   const t0 = Date.now();
   const interactive = runWith(['context', 'glossary'], { ORCA_TERMINAL_HANDLE: 'term_interactive', BANK_ROLE_MAP_WAIT_MS: '5000' });
   assert.equal(interactive.status, 0);
@@ -1116,7 +1103,6 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
   assert.ok(Date.now() - t0 < 2000, 'interactive Orca session must not poll 5s');
   assert.equal(existsSync(join(bank, '.cache/role-map-misses.jsonl')), false);
 
-  // Dispatched absent handle (ORCA_AGENT_LAUNCH set) polls BANK_ROLE_MAP_WAIT_MS, logs a miss, and fails open to full main context.
   const miss = runWith(['context', 'glossary'], { ORCA_TERMINAL_HANDLE: 'term_unregistered', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '60', BANK_ROLE_MAP_POLL_MS: '15' });
   assert.equal(miss.status, 0);
   assert.match(miss.stdout, /# Bank glossary/);

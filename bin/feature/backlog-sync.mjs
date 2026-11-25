@@ -7,7 +7,6 @@ import { parse, setFm } from '../infra/frontmatter.mjs';
 import { items, linkOf, closeItem, okId, isOpen, doneChecker, mutateItem, deriveLane, intentOf } from '../entity/backlog.mjs';
 import { readSyncCache, writeSyncCache, syncKey } from '../entity/cache.mjs';
 
-// { moved: [{ id, pr, date, branch, openTodos }], lines }; never throws on a gh, move or cache-write failure.
 export function syncBacklog(proj) {
   const moved = [], lines = [], cache = readSyncCache(BANK), now = new Date().toISOString();
   for (const item of items(proj, { states: false })) {
@@ -45,9 +44,9 @@ export function syncBacklog(proj) {
       const last = landing.sort((x, y) => y.number - x.number)[0];
       cache[key] = last ? { pr: last.number, prState: last.state, base: last.baseRefName, at: now, ghOk: true }
         : { pr: null, prState: null, base: res.prs[0]?.baseRefName || '', at: now, ghOk: true };
-    } catch (e) { console.error(`bank: backlog sync: ${id}: ${e.message}`); } // one item failing must not stop the others
+    } catch (e) { console.error(`bank: backlog sync: ${id}: ${e.message}`); }
   }
-  try { writeSyncCache(BANK, cache); } catch (e) { console.error(`bank: backlog sync: cache: ${e.message}`); } // the cache is rebuildable; the write failure is still reported
+  try { writeSyncCache(BANK, cache); } catch (e) { console.error(`bank: backlog sync: cache: ${e.message}`); }
   const isDone = doneChecker(proj);
   for (const item of items(proj, { states: false })) {
     if (item.status !== 'todo' || !item.waitsOn) continue;

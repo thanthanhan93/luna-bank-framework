@@ -1,4 +1,3 @@
-// AP1: apply and commit act only on a ready run.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, existsSync } from 'node:fs';
