@@ -2,7 +2,6 @@
 name: dumbee
 description: Answers one trivial lookup (read a named file, grep a pattern, list a directory, summarize a short output) straight from the source; no analysis, judgment or approach choice. The task prompt names the exact file, pattern or command.
 disallowedTools: Write, Edit, NotebookEdit, Agent
-mode: subagent
 permission:
   edit: deny
   task: deny

@@ -870,13 +870,13 @@ test('pstack pin: --dry prints would run/update without mutating claude, opencod
   assert.equal(existsSync(join(home, '.agents/playbooks')), false);
 });
 
-test('opencode setup cleans dangling framework agent symlinks (e.g. removed lead.md) while keeping foreign links', () => {
+test('opencode setup cleans dangling framework agent symlinks (e.g. removed critic.md) while keeping foreign links', () => {
   const home = tmp(), sd = join(tmp(), 's');
   stubClaude(sd, join(tmp(), 'l.txt'));
   const ocAgents = join(home, '.config/opencode/agents');
   mkdirSync(ocAgents, { recursive: true });
-  const danglingLead = join(ocAgents, 'lead.md');
-  symlinkSync(join(ROOT_DIR, 'agents/lead.md'), danglingLead);
+  const danglingCritic = join(ocAgents, 'critic.md');
+  symlinkSync(join(ROOT_DIR, 'agents/critic.md'), danglingCritic);
   const foreignTarget = join(tmp(), 'comment-sicko.md');
   writeFileSync(foreignTarget, 'foreign\n');
   const foreignLink = join(ocAgents, 'comment-sicko.md');
@@ -885,13 +885,13 @@ test('opencode setup cleans dangling framework agent symlinks (e.g. removed lead
   const env = mk(home, {}, `${sd}:${BASE}`);
   const dry = run(env, 'setup', '--dry');
   assert.equal(dry.status, 0, dry.stdout + dry.stderr);
-  assert.match(dry.stdout, /^would remove ~\/\.config\/opencode\/agents\/lead\.md$/m);
-  assert.ok(lstatSync(danglingLead).isSymbolicLink());
+  assert.match(dry.stdout, /^would remove ~\/\.config\/opencode\/agents\/critic\.md$/m);
+  assert.ok(lstatSync(danglingCritic).isSymbolicLink());
 
   const r = run(env, 'setup');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^removed ~\/\.config\/opencode\/agents\/lead\.md$/m);
-  assert.throws(() => lstatSync(danglingLead));
+  assert.match(r.stdout, /^removed ~\/\.config\/opencode\/agents\/critic\.md$/m);
+  assert.throws(() => lstatSync(danglingCritic));
   assert.equal(readlinkSync(foreignLink), foreignTarget);
 });
 
