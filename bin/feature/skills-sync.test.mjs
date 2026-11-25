@@ -153,7 +153,6 @@ test('skills-sync prints conflict and exits 0 for a foreign entry', () => {
   assert.equal((r.stdout + r.stderr).split('\n').filter(l => l.startsWith('conflict ')).length, 1);
 });
 
-// Project pass: bank skills/<project>/<name> linked into a checkout's .claude/skills.
 const mkProjSkill = (bank, proj, name, withMd = true) => {
   const d = join(bank, 'skills', proj, name);
   mkdirSync(d, { recursive: true });
@@ -219,7 +218,6 @@ test('syncProjectSkills skips a folder without SKILL.md', () => {
   assert.equal(existsSync(join(dest, 'nomd')), false);
 });
 
-// Project pass with a real git repo: links land in each worktree's own .claude/skills, excluded from git.
 const mkRepo = () => { const repo = join(tmp(), 'proj'); mkdirSync(repo); g(repo, 'init', '-q', '-b', 'main'); g(repo, 'commit', '-q', '--allow-empty', '-m', 'init'); return repo; };
 const addWt = (repo, name) => { const wt = join(tmp(), name); g(repo, 'worktree', 'add', '-q', '-b', name, wt); return wt; };
 const excludeFile = wt => resolve(wt, g(wt, 'rev-parse', '--git-path', 'info/exclude').trim());
@@ -272,7 +270,6 @@ test('project with no skills creates no .claude dir and no exclude line', () => 
   assert.equal(ex.includes('/.claude/skills/'), false);
 });
 
-// Hook mode (`skills-sync --hook`): stdout is only the SessionStart JSON; reload when project skills are linked in the checkout.
 const RELOAD = { hookSpecificOutput: { hookEventName: 'SessionStart', reloadSkills: true } };
 test('skills-sync --hook prints only reloadSkills JSON after a project link is created', () => {
   const home = tmp(), cfg = tmp(), bank = tmp(), repo = mkRepo(), wt = addWt(repo, 'w1');

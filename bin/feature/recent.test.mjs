@@ -8,7 +8,7 @@ import { today } from '../infra/time.mjs';
 import { tmp, mkput, g, run, mkrepo, SCRIPT } from '../testkit.mjs';
 
 
-const put = mkput(0); // put with no age: mtime = now
+const put = mkput(0);
 
 const gb = (bank, ...a) => g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a);
 const ago = d => new Date(Date.now() - d * 864e5).toISOString();
@@ -163,7 +163,6 @@ test('recent --file: output is read-only', () => {
   assert.equal(g(bank, 'status', '--porcelain'), before); assert.throws(() => g(bank, 'log', '--oneline'));
 });
 
-// repo behind a symlink: real dir `<real>/payments`, link `<link>` -> `<real>`; PWD spelled like a shell would.
 function linked() {
   const real = tmp(), link = join(tmp(), 'link'); symlinkSync(real, link);
   const bank = mkbank(), realRepo = join(real, 'payments'); mkdirSync(realRepo); g(realRepo, 'init', '-q'); g(realRepo, 'commit', '-q', '--allow-empty', '-m', 'i');

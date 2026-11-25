@@ -108,7 +108,7 @@ test('git-guard: worktree add reminds on unclaimed branch, silent when a claim m
   writeFileSync(join(bd, 'feat-a.md'), '---\n---\n# feat a\n');
   writeFileSync(join(bd, 'feat-a.claim'), 'feat-a\n');
   assert.equal(gg('git worktree add .worktrees/feat-a -b feat-a'), '', 'open claim matching the branch silences it');
-  writeFileSync(join(bd, 'feat-c.claim'), 'feat-c\n'); // done item leftover: no open feat-c.md
+  writeFileSync(join(bd, 'feat-c.claim'), 'feat-c\n');
   assert.match(JSON.parse(gg('git worktree add .worktrees/x -b feat-c')).hookSpecificOutput.additionalContext, /feat-c has no linked item/);
   assert.equal(gg('git worktree add .worktrees/y -b y', tmp()), '', 'non-git cwd skips silently');
   assert.equal(JSON.parse(gg('git checkout other')).hookSpecificOutput.permissionDecision, 'deny', 'deny path untouched');
@@ -134,7 +134,6 @@ test('git-guard: resolves project name inside a git submodule', () => {
     assert.equal(r.status, 0);
     return r.stdout;
   };
-  // paths.project() returns basename(g), which for '.../.git/modules/my-submod.git' is 'my-submod.git'
   const subBd = join(bank, 'work', 'my-submod.git', 'backlog');
   mkdirSync(subBd, { recursive: true });
   writeFileSync(join(subBd, 'feat-sub.md'), '---\n---\n# feat sub\n');

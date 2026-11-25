@@ -6,7 +6,7 @@ import { tmp, mkput, g, run, mkrepo } from '../testkit.mjs';
 import { today as localDate } from '../infra/time.mjs';
 
 
-const put = mkput(0); // put with no age: mtime = now
+const put = mkput(0);
 
 function mkSyncRepos() {
   const root = tmp();
@@ -161,7 +161,7 @@ test('bank sync: untracked file blocks rebase', () => {
     put(env.bank, 'rules/global/local.md', '# Local\n');
     g(env.bank, 'add', '.');
     g(env.bank, 'commit', '-q', '-m', 'local commit');
-    put(env.bank, 'knowledge/n.md', '# Local n ghp_' + 'a'.repeat(36) + '\n'); // untracked, held back as a secret, collides with remote's file
+    put(env.bank, 'knowledge/n.md', '# Local n ghp_' + 'a'.repeat(36) + '\n');
 
     const r = run(env.bank, env.bank, 'sync');
     assert.equal(r.status, 0);
@@ -189,7 +189,7 @@ test('bank sync: rebase conflict on a dirty tree restores local edits', () => {
     put(env.bank, 'rules/global/init.md', '# Conflict Local\n');
     g(env.bank, 'add', '.');
     g(env.bank, 'commit', '-q', '-m', 'local conflict');
-    put(env.bank, 'knowledge/k.md', 'k base\nlocal edit\n'); // tracked + unstaged: autostash must stash it
+    put(env.bank, 'knowledge/k.md', 'k base\nlocal edit\n');
 
     const r = run(env.bank, env.bank, 'sync');
     assert.equal(r.status, 0);
@@ -310,7 +310,7 @@ test('bank sync: autostash conflict', () => {
     g(env.peer, 'push', '-q', 'origin', 'main');
     const remoteHead = g(env.peer, 'rev-parse', 'HEAD').trim();
 
-    put(env.bank, 'rules/global/init.md', '# Init local edit ghp_' + 'a'.repeat(36) + '\n'); // secret: held back, stays dirty, autostash conflicts
+    put(env.bank, 'rules/global/init.md', '# Init local edit ghp_' + 'a'.repeat(36) + '\n');
 
     const r = run(env.bank, env.bank, 'sync');
     assert.equal(r.status, 0);

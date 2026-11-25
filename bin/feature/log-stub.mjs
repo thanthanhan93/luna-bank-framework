@@ -17,49 +17,32 @@ import { orcaTerminalHandle, readRoleEntry, markWorkerSession, isWorkerSession }
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
 
-// Normalized-record contract: each session source (SOURCES below) hands the writer an array of records
-// { type: 'user'|'assistant', timestamp: <ISO>, message: { content: string | Array<item> }, isMeta?, isSidechain?, _l? };
-// item is { type: 'text', text } or { type: 'tool_use', id, name, input } or { type: 'tool_result', tool_use_id, is_error, content }.
-// _l is the 1-based index behind L<n> pointers; _sub: true marks subagent records; _noise: true marks user records that carry no user text (the claude source flags /clear markup), so they do not make the session count as user activity (spec adapters.md log-stub). Reserved strings and text rules the writer itself knows:
-// - tool_result content 'aborted' - interrupt; arms the after-interrupt window.
-// - user text starting '[Request interrupted' - interrupt; arms the after-interrupt window, never a turn.
-// - user text starting '<' - markup, never a turn (covers <system-reminder>).
-// - tool_result content matching the outage regex (below) or the denial regex (below, includes permission.rejected) - not counted as tool errors; denial records a `denied:` line.
-// Claude-only command markup (<command-name>, <command-args>): the claude source rewrites non-control commands to plain "name args" text; control commands keep their markup so the < guard treats them as never-a-turn. The writer parses neither.
 const SOURCES = [claudeSource, opencodeSource];
-// End events: the hook events that close a session. A source's SWEEP_EVENT (the sweep replays an idle session as one) counts as an end.
 const END_EVENTS = new Set(['SessionEnd', 'opencode SessionEnd', ...SOURCES.map(s => s.SWEEP_EVENT).filter(Boolean)]);
 
-const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interrupt, Bash exit 1 do not count)
+const ERROR_AT = 1;
 
-// SessionEnd / PreCompact hook (Claude Code JSON on stdin): leave a pointer to the session's transcript plus what the curator needs to triage
-// (user text, denied commands, bank writes, tool error text). No LLM, never fails. Returns true when it wrote a stub, false on every skip. The stub is always kept and rewritten on every run (a log-covered one is classed noise by stubNoise).
 export function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return false; }
-  if (!isDir(BANK)) return false; // never create a bank at a mistyped path
+  if (!isDir(BANK)) return false;
   const handle = orcaTerminalHandle();
   if (handle && readRoleEntry(handle, BANK)?.mode === 'worker') {
     markWorkerSession(h.session_id, BANK);
     return false;
   }
   if (h.session_id && isWorkerSession(h.session_id, BANK)) return false;
-  if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd); // only for the sources' relative tool paths (opencode adapter spawns without cwd); project/branch/stamp use `dir`
+  if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd);
   const dir = resolveDir(h.cwd), proj = dir && project(dir);
   if (!proj) return false;
-  // Test/eval sessions run in temp dirs: no stub, unless the bank is a temp one too (tests; K4 exception).
   if (underTmp(dir) && !underTmp(BANK)) return false;
   return stubRun(h, proj, dir);
 }
 
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
-const snip = (t, n) => clip(redact(one(t)), n); // clip() collapses whitespace
+const snip = (t, n) => clip(redact(one(t)), n);
 
-// Paths a Bash command stages with `git add`: [absolute path] (a relative one stays relative when no base is known). Pure string work, no fs. Tracks `cd X` and `git -C X`
-// across `;` `&` `|` newline segments, starting from cwd. Forms that stage "whatever changed" (-A/--all, -u/--update, -p/--patch, -i, -e, `.`) and dry runs (-n, --dry-run) resolve to nothing for that segment.
-// A path token the shell would expand (contains `$`, a backtick, `*`, `?`, `[`, or starts with `~`) is skipped, the segment's other paths are kept. The tokenizer strips quotes, so a
-// single-quoted literal like 'a$b.txt' is skipped too: accepted loss.
 function gitAddPaths(command, cwd) {
-  const segs = [[]], docs = []; let tok = null, q = ''; // docs: pending heredoc delimiters, their bodies start after the next newline
+  const segs = [[]], docs = []; let tok = null, q = '';
   const end = () => { if (tok !== null) segs.at(-1).push(tok); tok = null; };
   for (let k = 0; k < command.length; k++) {
     const ch = command[k];
@@ -70,7 +53,7 @@ function gitAddPaths(command, cwd) {
       const m = /^<<(-?)\s*(?:'([^']*)'|"([^"]*)"|\\?([^\s;&|<>]+))/.exec(command.slice(k));
       if (m) { end(); docs.push({ tabs: !!m[1], word: m[2] ?? m[3] ?? m[4] }); k += m[0].length - 1; } else tok = (tok ?? '') + ch;
     }
-    else if (ch === '\n' && docs.length) { // skip each pending heredoc body up to its delimiter line
+    else if (ch === '\n' && docs.length) {
       end(); segs.push([]);
       for (const d of docs.splice(0)) {
         for (;;) {
@@ -94,7 +77,7 @@ function gitAddPaths(command, cwd) {
     for (; i < t.length && t[i] !== 'add'; i++) {
       if (t[i] === '-C' && t[i + 1]) gb = at(gb, t[++i]);
       else if (t[i] === '-c' || t[i] === '--git-dir' || t[i] === '--work-tree') i++;
-      else if (!t[i].startsWith('-')) { i = t.length; break; } // another subcommand
+      else if (!t[i].startsWith('-')) { i = t.length; break; }
     }
     if (t[i] !== 'add') continue;
     const paths = []; let bail = false, dd = false;
@@ -118,11 +101,8 @@ const catPaths = (cmd, root) => cmd.split(/[;&|\n]/).flatMap(seg => {
 const SEARCH_RE = /\bbank(?:\.mjs)?"?\s+search\b/;
 const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(b => b?.text || '').join('\n') : '';
 
-// Matchers for Bash writes into the bank and for this project's log files.
 function writeMatchers(proj, dir) {
   const logPath = `${esc(dir + '/')}(?!${STUB_PREFIX})[^\\s'"]*\\.md`;
-  // Bash `>`/tee into the bank: bank dir spelled as its path, `~`/`$HOME` + its home-relative path, or `$MEMORY_BANK`; or `$VAR/...` with `VAR=<bank path>` in the same
-  // command (each Bash call is a fresh shell). Filename may hold `$(date ...)`. Anything else counts as no write: a false match loses the session.
   const rel = BANK.startsWith(homedir() + '/') ? `|(?:~|\\$\\{?HOME\\}?)${esc(BANK.slice(homedir().length))}` : '';
   const root = `(?:${esc(BANK)}${rel}|\\$\\{?MEMORY_BANK(?::-[^}\\s]*)?\\}?)`;
   const bashRe = new RegExp(`(?:[^\\d&]>>?|\\btee(?:\\s+-a)?)\\s*['"]?(?:${root}/|\\$\\{?(\\w+)\\}?/)((?:\\$\\([^)]*\\)|[^\\s'"])*)`, 'g');
@@ -137,7 +117,7 @@ function writeMatchers(proj, dir) {
 
 const newScan = () => ({
   inputs: [], tools: {}, tin: {}, firstT: null, lastT: null, wrote: false, user: false, start: Infinity, errCount: 0, turns: 0, afterIntr: 0, toolUses: 0, dateWrote: false, errLines: [],
-  writtenLogs: new Set(), // paths of Write/Edit tool calls only: the sole proof this session wrote that log (parallel sessions share the dir)
+  writtenLogs: new Set(),
   used: new Map(), bashLogs: new Set(), userLines: [], denied: [], bankWrites: new Set(), modified: [], readSet: new Set(),
 });
 
@@ -145,7 +125,7 @@ const useItem = (S, item, how) => { if (item) (S.used.get(item) ?? S.used.set(it
 
 function noteTime(S, t) {
   if (t < S.start) S.start = t;
-  if (t > 0) { if (S.firstT === null || t < S.firstT) S.firstT = t; if (S.lastT === null || t > S.lastT) S.lastT = t; } // epoch 0 / invalid timestamps (opencode without time) are ignored
+  if (t > 0) { if (S.firstT === null || t < S.firstT) S.firstT = t; if (S.lastT === null || t > S.lastT) S.lastT = t; }
 }
 
 function noteUserText(S, o, x) {
@@ -158,7 +138,7 @@ function noteUserText(S, o, x) {
   S.turns++;
   if (S.turns === 1) S.userLines.push(`- L${o._l}: ${snip(txt, 160)}`);
   else if (S.afterIntr > 0) S.userLines.push(`- L${o._l} after interrupt: ${snip(txt, 160)}`);
-  else S.userLines.push(`- L${o._l} mid: ${snip(txt, 160)}`); // mid-session turn: a decision there dies with the stub otherwise
+  else S.userLines.push(`- L${o._l} mid: ${snip(txt, 160)}`);
   if (S.afterIntr > 0) S.afterIntr--;
 }
 
@@ -180,11 +160,10 @@ function noteToolUse(S, M, o, x) {
   if (x.name === 'Read' && typeof i.file_path === 'string') { S.readSet.add(i.file_path); useItem(S, bankItemOf(i.file_path), 'read'); }
   if (x.name === 'Skill') useItem(S, learnedSkillItem(String(i.skill ?? i.name ?? '').replace(/^.*:/, '')), 'skill');
   if (x.name === 'Write' && typeof i.content === 'string') S.inputs.push(i.content);
-  if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') S.inputs.push(i.prompt); // a subagent told the log content: the heading fallback can match what it was told to write
+  if (/^(?:Agent|Task)$/.test(x.name) && typeof i.prompt === 'string') S.inputs.push(i.prompt);
   if (x.name === 'Bash' && typeof i.command === 'string') noteBash(S, M, o, i.command);
 }
 
-// A tool error: an outage, a denial, an abort and a plain `Exit code 1` are not errors; the first 3 distinct lines of the rest are kept.
 function noteToolError(S, x) {
   const raw = typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content.map(b => b?.text || '').join('\n') : JSON.stringify(x.content || ''));
   if (/temporarily unavailable, so auto mode cannot determine the safety of/.test(raw)) return;
@@ -208,15 +187,11 @@ function noteToolResult(S, o, x) {
   if (!o._sub && x.is_error) noteToolError(S, x);
 }
 
-// wrote a log = Write/Edit on a file in this log dir, a Bash redirect (`>`/tee) to one, or a log in it changed since the session started whose heading line is in
-// this session's Write content or Bash command (heredoc with `$B/log/$(date)` etc.); inputs only, so reading another log is not a write.
-// Returns the logs matched by heading (suppresses the stub only; never closes: heading match is not proof).
 function matchHeadLogs(S, dir) {
   const headLogs = new Set();
   if (!((!S.wrote || S.dateWrote) && S.inputs.length)) return headLogs;
   for (const f of mds(dir).filter(f => !isStub(f))) {
     try { if (statSync(join(dir, f)).mtimeMs < (S.start === Infinity ? 0 : S.start)) continue; } catch { continue; }
-    // heading = first non-empty line past YAML frontmatter: a `---` block heads half the bank's logs and is 3 chars < 8
     const ls = load2(join(dir, f)).split('\n');
     let li = ls.findIndex(s => s.trim());
     if (li >= 0 && ls[li].trim() === '---') { const close = ls.findIndex((s, j) => j > li && s.trim() === '---'); li = close >= 0 ? ls.findIndex((s, j) => j > close && s.trim()) : -1; }
@@ -226,7 +201,6 @@ function matchHeadLogs(S, dir) {
   return headLogs;
 }
 
-// Reads the session records once: what it wrote (logs, bank files), user text, denials, tool errors. Pure: no bank writes; cwd-independent.
 function scanSession(read, proj, dir) {
   const M = writeMatchers(proj, dir), S = newScan();
   for (const o of read.records ?? []) {
@@ -240,13 +214,11 @@ function scanSession(read, proj, dir) {
   }
   for (const r of ruleItems('global').concat(ruleItems(proj))) useItem(S, r, 'injected');
   const headLogs = matchHeadLogs(S, dir);
-  // Bound (audit 2026-10-22 §5.5): user lines capped (turn 1 + the latest); secrets redacted by snip().
   const userLines = S.userLines;
   if (userLines.length > USER_MAX) { const k = userLines.length - USER_MAX; userLines.splice(1, k, `- (+${k} omitted)`); }
   return { wrote: S.wrote, user: S.user, errCount: S.errCount, errLines: S.errLines, writtenLogs: S.writtenLogs, stampLogs: S.bashLogs, headLogs, turns: S.turns, toolUses: S.toolUses, userLines, denied: S.denied, bankWrites: [...S.bankWrites], filesText: renderFiles(S.modified, [...S.readSet], snip), itemsText: renderItems(S.used), firstTs: S.firstT === null ? null : new Date(S.firstT).toISOString(), lastTs: S.lastT === null ? null : new Date(S.lastT).toISOString() };
 }
 
-// Writes (or rewrites) the stub for one session; true when written.
 function stubRun(h, proj, cwdDir) {
   const sid = String(h.session_id || '');
   if (!/^[\w-]{8,}$/.test(sid)) return false;
@@ -255,13 +227,9 @@ function stubRun(h, proj, cwdDir) {
   const read = src.read(h, sid);
   const dir = join(BANK, 'work', proj, 'log'), id = read.id8, stub = mds(dir).find(f => stubId(f) === id);
   const S = scanSession(read, proj, dir), { wrote, errCount, errLines } = S;
-  // Read failed (records null): pointer stub as before. Read ok but no user text (missing transcript, empty, /clear right away): nothing to curate, no stub.
   if (read.records !== null && !S.user) return false;
   const isSessionEnd = END_EVENTS.has(h.hook_event_name);
-  const iso = new Date().toISOString(), endIso = S.lastTs || iso, cwd = one(cwdDir); // closed: = last record timestamp, never now
-  // Every run stamps session:/cwd: on the logs this session wrote (opencode has no end event, its turn end is the only run); only an end event closes.
-  // An unchanged file is not rewritten: its mtime feeds freshness.
-  // A heading match is not proof of authorship: it stamps only at the end event (as before), never at a turn end.
+  const iso = new Date().toISOString(), endIso = S.lastTs || iso, cwd = one(cwdDir);
   const stamp = [...S.writtenLogs, ...S.stampLogs, ...(isSessionEnd ? S.headLogs : [])];
   for (const f of stamp) {
     try {
@@ -274,7 +242,6 @@ function stubRun(h, proj, cwdDir) {
       if (/^closed:/m.test(t.split('\n---')[0])) utimesSync(f, st.atime, st.mtime); // a closed log keeps its mtime: closed means mtime <= closed+5s
     } catch {}
   }
-  // Signals (SessionEnd, or every turn end when the source signals every run and its read succeeded): tool error text the agent rarely logs itself; ADR 0033, 0035.
   const sig = (isSessionEnd || (read.signalEveryRun && read.records !== null)) && errCount >= ERROR_AT ? `\nsignals:\n- tool errors: ${errCount}\n${errLines.map(l => `  - ${l}\n`).join('')}` : '';
   const name = stub || stubName(S.firstTs ? new Date(S.firstTs) : new Date(), id);
   mkdirSync(dir, { recursive: true });
@@ -282,12 +249,10 @@ function stubRun(h, proj, cwdDir) {
   const br = one((isDir(h.cwd) ? branch(cwdDir) : read.gitBranch) || '?');
   const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd: one(h.cwd), branch: br, backlog: backlogLine(claimedItem(proj, br)), body: stubBody(S), sig });
   const prev = stub ? parse(readFileSync(join(dir, stub), 'utf8')) : null;
-  // closed: an end event stamps the last record ts; a non-end run keeps the previous one only while the transcript has no newer record (a resumed session reopens).
   const prevClosed = prev?.fm?.closed, lastMs = Date.parse(S.lastTs);
   const keepClosed = prevClosed && (!(lastMs > 0) || lastMs <= Date.parse(prevClosed)) ? prevClosed : '';
   const closed = isSessionEnd ? setClosedFrontmatter(stubContent, endIso) : keepClosed ? setClosedFrontmatter(stubContent, keepClosed) : stubContent;
-  const withStart = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed; // started: after closed: so closed: stays the first key
-  // temp file + rename: SessionEnd, PreCompact and a sweep may write the same stub; a reader never sees half a file. The dot-name is not a `.md` file, so a leftover is never listed.
+  const withStart = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed;
   const tmp = join(dir, `.${name}.${process.pid}.tmp`);
   writeFileSync(tmp, withStart); renameSync(tmp, join(dir, name));
   return true;

@@ -9,7 +9,6 @@ import { tally } from '../entity/guard-view.mjs';
 import { dispatch } from './guard-dispatch.mjs';
 
 const withEnv = async (vars, fn) => { const old = {}; for (const [k, v] of Object.entries(vars)) { old[k] = process.env[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v; } try { return await fn(); } finally { for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } } };
-// Each test: own TMPDIR (error markers, inject queues); the dispatch deadline is testkit's unless given.
 const T = (name, fn, env = {}) => test(name, () => withEnv({ TMPDIR: tmp(), ...env }, fn));
 const addGuard = (bank, id, fm, body = 'stop it', check) => { const d = join(bank, 'guards', 'global', id); mkdirSync(d, { recursive: true }); const head = Object.entries({ id, behaviour: 'b', fact: 'f', parent: 'user order', source: 'user order', created: '2026-11-02', ...fm }).map(([k, v]) => `${k}: ${v}`).join('\n'); writeFileSync(join(d, 'GUARD.md'), `---\n${head}\n---\n${body}\n`); if (check) writeFileSync(join(d, 'check.mjs'), check); return d; };
 const NOW = new Date('2026-11-02T10:00:00Z');
@@ -547,7 +546,6 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks worke
   writeRoleEntry('term_rev', 'reviewer', { bank });
   writeRoleEntry('term_lead', 'lead', { bank });
 
-  // Lead SessionStart: no subagent-start guard runs, no signals written.
   const leadStart = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_lead', BANK_ROLE_MAP_WAIT_MS: '50' }, () =>
     dispatch({ moment: 'subagent-start', cli: 'claude', event: { session_id: 'ses-lead', cwd: tmp(), hook_event_name: 'SessionStart' }, bank, now: NOW })
   );
@@ -555,7 +553,6 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks worke
   assert.equal(leadStart.wrote, false);
   assert.equal(isWorkerSession('ses-lead', bank), false);
 
-  // Worker SessionStart: subagent-start fires with role and hookEventName SessionStart, and marks session_id for log-sweep.
   const workerStart = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_rev', BANK_ROLE_MAP_WAIT_MS: '50' }, () =>
     dispatch({ moment: 'subagent-start', cli: 'claude', event: { session_id: 'ses-rev', cwd: tmp(), hook_event_name: 'SessionStart' }, bank, now: NOW })
   );
@@ -563,7 +560,6 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks worke
   assert.match(workerStart.reply.hookSpecificOutput.additionalContext, /sub-inj: budget\nreviewer/);
   assert.equal(isWorkerSession('ses-rev', bank), true);
 
-  // Delayed registration consumes part of dispatch deadline so poll + dispatch never exceeds guard_dispatch_ms.
   const slowBank = mkbank();
   writeRoleEntry('term_rev', 'reviewer', { bank: slowBank });
   addGuard(slowBank, 'slow-inj', { event: 'subagent-start', effect: 'inject' }, 'late', 'export default () => new Promise(() => {});');
@@ -574,13 +570,11 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks worke
   assert.equal(timed.reply?.hookSpecificOutput, undefined);
   assert.ok(readSignals(slowBank).some(r => r.guard === 'slow-inj' && r.kind === 'error'), 'slow guard failed open inside remaining budget');
 
-  // Top-level worker calling Agent: exempt via top_level_worker: true.
   const topAgent = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_rev' }, () =>
     dispatch({ moment: 'before-tool', cli: 'claude', event: { session_id: 'ses-rev', cwd: tmp(), hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: {} }, bank, now: NOW })
   );
   assert.equal(topAgent.reply, null);
 
-  // Nested subagent inside the worker already has Claude's agent_id: blocked (no top_level_worker).
   const nestedAgent = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_rev' }, () =>
     dispatch({ moment: 'before-tool', cli: 'claude', event: { session_id: 'ses-rev', agent_id: 'sub-1', cwd: tmp(), hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: {} }, bank, now: NOW })
   );

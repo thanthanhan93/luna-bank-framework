@@ -13,8 +13,6 @@ import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
 
-// A session needs a record when its transcript is idle (mtime only serves this gate) and it has no record yet, or its record was closed
-// before the last transcript RECORD timestamp (never mtime: real transcripts end with timestamp-less lines). rec = { closedMs } | null.
 export function eligible(mtimeMs, lastRecordTs, rec, now) {
   if (now - mtimeMs < cfg('windows.transcript_fresh_ms')) return false;
   if (rec === null) return true;
@@ -22,9 +20,7 @@ export function eligible(mtimeMs, lastRecordTs, rec, now) {
 }
 
 export const SWEEP_DAYS = cfgDefault('windows.sweep_days'), SWEEP_CAP = cfgDefault('windows.sweep_cap_sessions'), SEEN_MAX = 2000, LOCK_STALE_MS = cfgDefault('timeouts.sweep_lock_stale_ms');
-// The three pins are the file defaults; live values are cfg(...) per call (env: BANK_SWEEP_DAYS, BANK_SWEEP_CAP, BANK_SWEEP_LOCK_STALE_MS).
 
-// stub id -> { closedMs } over every work/<p>/log stub (and archived stubs); same id in two projects: larger closedMs wins (0 when the stub has no closed:).
 export function indexStubs(bank = BANK) {
   const out = new Map(), work = join(bank, 'work');
   if (!existsSync(work)) return out;
@@ -47,10 +43,8 @@ export function indexStubs(bank = BANK) {
 }
 
 const seenFile = bank => join(cacheRoot(bank), 'sweep-seen');
-const lockDir = bank => join(cacheRoot(bank), 'sweep'); // lock at .cache/sweep/bg.lock (infra/lock.mjs)
+const lockDir = bank => join(cacheRoot(bank), 'sweep');
 
-// Ledger of sessions that yielded no record: session id -> transcript mtimeMs, so they are not re-read every SessionStart.
-// Missing or garbled file/lines read as empty/skipped; a later line wins.
 export function readSeen(bank = BANK) {
   const out = new Map();
   let text;
@@ -62,7 +56,6 @@ export function readSeen(bank = BANK) {
   return out;
 }
 
-// Merge entries into the ledger (last write wins), keep the newest SEEN_MAX, rewrite the file; never throws.
 export function markSeen(entries, bank = BANK) {
   try {
     ensureCache(bank);
@@ -74,15 +67,11 @@ export function markSeen(entries, bank = BANK) {
   }
 }
 
-// Takes the sweep lock (infra/lock.mjs); a lock older than the stale limit is reclaimed. Returns the owner token, or '' when held or unwritable.
 function takeSweepLock(bank, now) {
   try { ensureCache(bank); } catch { return ''; }
   return takeLock(lockDir(bank), now, process.pid, cfg('timeouts.sweep_lock_stale_ms')) ? lockToken(lockDir(bank)) || '' : '';
 }
 
-// Replays idle, unrecorded (or reopened) sessions of the sources through `writer` as the source's sweep event; at most SWEEP_CAP per run, oldest first.
-// writer(inputJson: string) returns truthy when it wrote a record; the caller injects it (runSweep passes logStub). A session that yields no record
-// is ledgered by transcript mtime. Never throws; the lock is released in finally.
 export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, opencodeSource] } = {}) {
   const res = { scanned: 0, wrote: 0, skipped: 0 };
   let lock = '';
@@ -100,7 +89,7 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
     for (const c of todo) {
       res.scanned++;
       let wrote = false;
-      try { wrote = !!writer(JSON.stringify({ session_id: c.session_id, transcript_path: c.transcript_path, cwd: c.cwd, hook_event_name: c.src.SWEEP_EVENT })); } catch { /* counts as skipped */ }
+      try { wrote = !!writer(JSON.stringify({ session_id: c.session_id, transcript_path: c.transcript_path, cwd: c.cwd, hook_event_name: c.src.SWEEP_EVENT })); } catch {}
       if (wrote) res.wrote++;
       else { res.skipped++; noRecord.push([c.session_id, c.mtimeMs]); }
     }
@@ -108,16 +97,14 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
   } catch (e) {
     console.error(`bank: sweep: ${e.message}`);
   } finally {
-    if (lock) try { releaseLock(lockDir(bank), lock); } catch { /* already gone */ }
+    if (lock) try { releaseLock(lockDir(bank), lock); } catch {}
   }
   return res;
 }
 
-// The command's entry: sweep() with the log stub writer. Dynamic import: log-sweep is a hot command (SessionStart hook, adapters), so its static closure may not reach another feature.
 export async function runSweep(opts = {}) {
   const { logStub } = await import('./log-stub.mjs');
   return sweep({ writer: logStub, ...opts });
 }
 
-// `log-sweep --bg`: re-spawns the sweep detached and returns at once (no settle wait). cmd may not import infra, so the call goes through this feature.
 export const sweepInBackground = () => spawnBankBg(['log-sweep'], { label: 'bank: log-sweep' });

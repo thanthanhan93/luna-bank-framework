@@ -15,7 +15,6 @@ function parseArgs(args) {
   return { ok: isValidHandle(terminal) && Boolean(roleMode(role)), terminal, role };
 }
 
-/** CLI handler for `bank role-register --terminal <handle> --role <role>`. */
 export function roleRegisterMain(args = [], { bank = BANK } = {}) {
   const parsed = parseArgs(args);
   if (!parsed.ok) {

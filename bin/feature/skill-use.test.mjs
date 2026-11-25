@@ -7,7 +7,6 @@ import { readHistory, isoWeek } from '../entity/audit-history.mjs';
 import { today } from '../infra/time.mjs';
 
 const put = mkput(0);
-// A failing fake `gh` first on PATH: the audit snapshot's PR measures never reach GitHub.
 const fakeBin = tmp();
 writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\nexit 1\n');
 chmodSync(join(fakeBin, 'gh'), 0o755);

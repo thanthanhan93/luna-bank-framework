@@ -5,7 +5,6 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { decide, runFixtures, checkTimeoutMs } from './guard-check.mjs';
 
-// Guard folder with a spaced, accented name; fixtures values are JSON, a string value is written raw.
 const mk = (fm, check, fixtures = {}) => {
   const dir = join(tmp(), 'g dé');
   mkdirSync(dir, { recursive: true });
@@ -311,7 +310,6 @@ test('runFixtures: passes fixture env to child process', async () => {
 });
 
 test('runFixtures: stages an ephemeral state dir for the check and removes it after the run', async () => {
-  // The check records the stage path it was given (cwd is the guard dir); parallel test processes share tmpdir, so assert on the exact dir, not a global scan.
   const g = mk({}, `import { existsSync, writeFileSync } from 'node:fs';
 export default (event, ctx) => { writeFileSync('stage.txt', ctx?.state?.dir ?? ''); return { fire: event.tool_input.command.startsWith('git push') && !!ctx?.state?.dir && existsSync(ctx.state.dir) }; };`, { 'fire.json': FIRE, 'ok.json': OK });
   assert.deepEqual(await runFixtures(g), { pass: true, failed: [] });

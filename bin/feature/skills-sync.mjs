@@ -9,8 +9,6 @@ import { skillsHome, skillsDir, skillFile, isOurs, projectSkillsHome } from '../
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };
 const lst = p => { try { return lstatSync(p); } catch { return null; } };
 
-// Links `<bank>/skills/<scope>/<name>` into dest for one scope (`global` or a project name); prunes our dangling links in dest first.
-// Returns output lines: `created|relinked|conflict|removed <dest>/<name>`; a correct link yields none. Never throws.
 const linkScope = (bank, scope, dest) => {
   const out = [];
   try {
@@ -25,7 +23,7 @@ const linkScope = (bank, scope, dest) => {
         const st = lst(l);
         if (st) {
           if (st.isSymbolicLink() && (readlinkSync(l) === target || rp(l) === target)) continue;
-          if (isOurs(l, bank)) { unlinkSync(l); symlinkSync(target, l); out.push(`relinked ${l}`); } // our link, stale target (bank moved, skill moved scope)
+          if (isOurs(l, bank)) { unlinkSync(l); symlinkSync(target, l); out.push(`relinked ${l}`); }
           else out.push(`conflict ${l}`);
           continue;
         }
@@ -38,10 +36,8 @@ const linkScope = (bank, scope, dest) => {
   return out;
 };
 
-// Links `<bank>/skills/<project>/<name>` into a checkout's skills dir (`projectSkillsHome`); same output lines. Never throws.
 export const syncProjectSkills = (bank = BANK, name, dest) => linkScope(bank, name, dest);
 
-// Appends `/.claude/skills/<name>` lines to the checkout's info/exclude when absent. Fail-open.
 const excludeLinks = (checkout, names) => {
   try {
     const ex = resolve(checkout, git('rev-parse', '--git-path', 'info/exclude', { cwd: checkout }));
@@ -54,8 +50,6 @@ const excludeLinks = (checkout, names) => {
   } catch {}
 };
 
-// Project pass for a repo cwd: project name from project(cwd), checkout from `git rev-parse --show-toplevel`. Empty result outside a repo or with null cwd.
-// `linked`: the checkout holds at least one bank-owned project link after the pass (new, relinked or already there).
 const syncProjectPass = (bank, cwd) => {
   const none = { lines: [], linked: false };
   if (!cwd) return none;
@@ -69,7 +63,6 @@ const syncProjectPass = (bank, cwd) => {
   return { lines, linked: owned.length > 0 };
 };
 
-// Returns output lines `created|relinked|conflict|removed <dest>/<name>` (global, then project when cwd is a repo; a correct link yields none) and `linked`: a bank project link exists in cwd's checkout. Never throws.
 export const syncSkillsReport = (bank = BANK, dest = skillsHome(), cwd = process.cwd()) => {
   const global = linkScope(bank, 'global', dest);
   let proj = { lines: [], linked: false };
@@ -77,5 +70,4 @@ export const syncSkillsReport = (bank = BANK, dest = skillsHome(), cwd = process
   return { lines: [...global, ...proj.lines], linked: proj.linked };
 };
 
-// Returns output lines only (see syncSkillsReport). Never throws.
 export const syncSkills = (bank = BANK, dest = skillsHome(), cwd = process.cwd()) => syncSkillsReport(bank, dest, cwd).lines;

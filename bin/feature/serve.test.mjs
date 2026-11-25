@@ -95,25 +95,25 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   const knowledgeText = await knowledgeResponse.text();
   assert.ok(Buffer.byteLength(knowledgeText) < Buffer.byteLength(stateText), 'knowledge tab is smaller than fixture state');
   assert.deepEqual(Object.keys(JSON.parse(knowledgeText)).sort(), ['knowledge/p/note-a.md', 'knowledge/p/note-list.md']);
-  assert.deepEqual(s.files.map(f => f.p).sort(), ['docs/q/z.json', 'knowledge/p/note-a.md', 'knowledge/p/note-list.md', 'rules/global/r.md', 'work/p/backlog/a-taken.md', 'work/p/backlog/b-blocked.md', 'work/p/backlog/c-plain.md', 'work/p/docs/x/2026-01-01-y-plan.md', 'work/p/docs/x/2026-01-01-y-report.html', 'work/p/docs/x/2026-01-02-z-report.html']); // symlink, dotfile, non-.md outside docs not listed
+  assert.deepEqual(s.files.map(f => f.p).sort(), ['docs/q/z.json', 'knowledge/p/note-a.md', 'knowledge/p/note-list.md', 'rules/global/r.md', 'work/p/backlog/a-taken.md', 'work/p/backlog/b-blocked.md', 'work/p/backlog/c-plain.md', 'work/p/docs/x/2026-01-01-y-plan.md', 'work/p/docs/x/2026-01-01-y-report.html', 'work/p/docs/x/2026-01-02-z-report.html']);
 
   const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
   const itOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`);
-  assert.equal(stOf('a-taken'), 'idle'); assert.equal(itOf('a-taken').drift, 'checkout missing'); // linked, checkout gone
+  assert.equal(stOf('a-taken'), 'idle'); assert.equal(itOf('a-taken').drift, 'checkout missing');
   assert.equal(stOf('b-blocked'), 'open'); assert.deepEqual(itOf('b-blocked').flags, []); assert.equal(stOf('c-plain'), 'open');
   const meta = await (await call('/api/tab')).json();
   assert.equal(meta['knowledge/p/note-a.md'][0], 'note A'); assert.equal(meta['knowledge/p/note-list.md'][0], 'x y');
-  const refs = await (await call('/api/refs')).json(); // refs are the slow O(n²) scan: separate endpoint, merged client-side
-  assert.deepEqual(refs.refs['knowledge/p/note-a.md'], ['rules/global/r.md']); assert.deepEqual(refs.refs['work/p/docs/x/2026-01-01-y-plan.md'], ['work/p/docs/x/2026-01-02-z-report.html']); assert.deepEqual(refs.refs['work/p/docs/x/2026-01-01-y-report.html'], []); // empty array: listed, unreferenced
+  const refs = await (await call('/api/refs')).json();
+  assert.deepEqual(refs.refs['knowledge/p/note-a.md'], ['rules/global/r.md']); assert.deepEqual(refs.refs['work/p/docs/x/2026-01-01-y-plan.md'], ['work/p/docs/x/2026-01-02-z-report.html']); assert.deepEqual(refs.refs['work/p/docs/x/2026-01-01-y-report.html'], []);
   assert.equal(meta['rules/global/r.md'][0], 'RULE ONE, see note-a');
 
   assert.equal(await (await call('/api/file?p=rules/global/r.md')).text(), 'RULE ONE, see note-a\n');
   assert.equal((await call('/')).status, 200);
   const html = await call('/api/file?p=work/p/docs/x/2026-01-01-y-report.html');
-  assert.equal(await html.text(), '<title>Hi &amp; page</title><p>hi</p>\n'); assert.equal(meta['work/p/docs/x/2026-01-01-y-report.html'][0], 'Hi & page'); assert.equal(meta['docs/q/z.json'][0], ''); assert.match(html.headers.get('content-type'), /^text\/plain/); // source view, never rendered in the app origin
+  assert.equal(await html.text(), '<title>Hi &amp; page</title><p>hi</p>\n'); assert.equal(meta['work/p/docs/x/2026-01-01-y-report.html'][0], 'Hi & page'); assert.equal(meta['docs/q/z.json'][0], ''); assert.match(html.headers.get('content-type'), /^text\/plain/);
   const page = await call('/api/open?p=work/p/docs/x/2026-01-01-y-report.html');
   assert.match(page.headers.get('content-type'), /^text\/html/); assert.equal(page.headers.get('content-security-policy'), 'sandbox allow-scripts'); assert.equal(page.headers.get('x-frame-options'), 'DENY');
-  assert.equal((await call('/api/open?p=work/p/docs/x/2026-01-01-y-plan.md')).status, 404); // only .html opens as a page
+  assert.equal((await call('/api/open?p=work/p/docs/x/2026-01-01-y-plan.md')).status, 404);
   assert.equal((await call('/api/file?p=knowledge/p/stray.txt')).status, 404);
   assert.equal((await call('/api/file?p=work/p/docs/x/.DS_Store')).status, 404);
   assert.equal((await call('/api/file?p=work/p/docs/x/2026-01-01-y-report.html', 'DELETE')).status, 204);
@@ -125,7 +125,7 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
     assert.equal((await call(`/api/file?p=${encodeURIComponent(p)}`, 'DELETE')).status, 404, p);
   assert.ok(existsSync(out));
   assert.equal(await raw(port, '/api/state', 'evil.com'), 403);
-  assert.equal((await call('/api/file?p=knowledge/p/note-a.md', 'DELETE', {})).status, 403); // no x-bank header
+  assert.equal((await call('/api/file?p=knowledge/p/note-a.md', 'DELETE', {})).status, 403);
   assert.ok(existsSync(join(bank, 'knowledge/p/note-a.md')));
 
   assert.equal((await call('/api/file?p=knowledge/p/note-a.md', 'DELETE')).status, 204);
@@ -135,15 +135,15 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   const { id } = s.trash[0];
 
   assert.equal((await call(`/api/restore?id=${id}&p=../outside.md`, 'POST')).status, 400);
-  put(bank, 'knowledge/p/note-a.md', 'new\n'); // late claimant: same path recreated after delete
+  put(bank, 'knowledge/p/note-a.md', 'new\n');
   assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 409);
   put(bank, 'knowledge/p/note-a.md', ''); await call('/api/file?p=knowledge/p/note-a.md', 'DELETE');
   assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 204);
   assert.equal((await call('/api/file?p=knowledge/p/note-a.md')).status, 200);
   assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 404);
-  assert.equal((await st()).trash.length, 1); // the empty file deleted above stays in trash
+  assert.equal((await st()).trash.length, 1);
   const id2 = (await st()).trash[0].id;
-  rmSync(join(bank, 'knowledge/p/note-a.md')); symlinkSync(join(tmp(), 'gone.md'), join(bank, 'knowledge/p/note-a.md')); // dangling symlink at the restore target
+  rmSync(join(bank, 'knowledge/p/note-a.md')); symlinkSync(join(tmp(), 'gone.md'), join(bank, 'knowledge/p/note-a.md'));
   assert.equal((await call(`/api/restore?id=${id2}&p=knowledge/p/note-a.md`, 'POST')).status, 409);
 });
 
@@ -242,10 +242,9 @@ test('serve: walk never follows a symlinked dir, and a symlinked .md whose targe
   const { bank, base } = useBank();
   put(bank, 'knowledge/p/real.md', 'real note\n');
   put(bank, 'knowledge/p/inner.md', 'inner note\n');
-  symlinkSync(join(bank, 'knowledge/p/real.md'), join(bank, 'knowledge/p/alias.md')); // symlink target inside the same root
-  symlinkSync(join(bank, 'knowledge/p'), join(bank, 'knowledge/loop'), 'dir'); // symlinked dir inside the root
+  symlinkSync(join(bank, 'knowledge/p/real.md'), join(bank, 'knowledge/p/alias.md'));
+  symlinkSync(join(bank, 'knowledge/p'), join(bank, 'knowledge/loop'), 'dir');
   const s = unpackState(await (await fetch(`${base}/api/state`)).json());
-  // neither the alias (walk includes it, the lstat isFile check skips it) nor anything under the symlinked dir is listed; no duplicate of the target
   assert.deepEqual(s.files.map(f => f.p).sort(), ['knowledge/p/inner.md', 'knowledge/p/real.md']);
 });
 
@@ -313,7 +312,7 @@ test('serve: POST /api/commit holds back file with secret', async () => {
   assert.ok(body.held.includes('knowledge/x/leaky.md'));
 
   const stAfter = unpackState(await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json());
-  assert.equal(stAfter.dirty, 0); // held-back leaky.md is excluded from dirty
+  assert.equal(stAfter.dirty, 0);
   assert.deepEqual(stAfter.held, [{ p: 'knowledge/x/leaky.md', secret: 'api key sk-' }]);
 
   const ls = g(bank, 'ls-files').split('\n').filter(Boolean);
@@ -330,22 +329,22 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
   const c = await (await fetch(`${base}/api/check`)).json();
   assert.ok(Array.isArray(c.bad) && Array.isArray(c.warn));
   assert.ok(c.sizes.some(z => z.scope === 'global'));
-  assert.ok(c.shared.glossary > 0 && c.shared.protocol > 0 && c.shared.globalRules > 0 && c.shared.globalSkills >= 0); // global rules and skills: always loaded, no switch
-  assert.ok(c.sizes.some(z => z.scope === 'p')); // one row per project in the bank, not just the server cwd scope: the UI picks the scope
+  assert.ok(c.shared.glossary > 0 && c.shared.protocol > 0 && c.shared.globalRules > 0 && c.shared.globalSkills >= 0);
+  assert.ok(c.sizes.some(z => z.scope === 'p'));
   const t0 = c.sizes.find(z => z.scope === c.scope).session;
 
   let x = await (await fetch(`${base}/api/context`)).json();
   assert.deepEqual(x.switchable, ['rules', 'index', 'skills', 'works']);
   assert.deepEqual(x.off, []);
-  assert.ok(!('chars' in x)); // per-scope char counts come from the /api/check rows, not the switch state
+  assert.ok(!('chars' in x));
 
   x = await (await post('name=works&set=off')).json();
   assert.deepEqual(x.off, ['works']);
   const s1 = (await (await fetch(`${base}/api/check`)).json()).sizes.find(z => z.scope === c.scope);
-  assert.equal(s1.session, t0 - s1.works); // works counts in the session-start load
-  assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), 'works\n'); // the file `bank context off` reads
+  assert.equal(s1.session, t0 - s1.works);
+  assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), 'works\n');
   const cli = spawnBank(['context', 'works'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp() });
-  assert.equal(cli.stdout, ''); // the CLI honours what the UI wrote
+  assert.equal(cli.stdout, '');
 
   x = await (await post('name=works&set=on')).json();
   assert.deepEqual(x.off, []);
@@ -394,18 +393,18 @@ test('serve: /api/context group=subagent reads and writes context-off-subagent, 
   assert.deepEqual(x.subagent.off, ['skills']);
   assert.deepEqual(x.off, []);
   assert.equal(readFileSync(subFile, 'utf8'), 'skills\n');
-  assert.ok(!existsSync(join(bank, '.cache/context-off'))); // a subagent write leaves the main file alone
+  assert.ok(!existsSync(join(bank, '.cache/context-off')));
 
   x = await (await post('name=rules&set=off')).json();
   assert.deepEqual(x.off, ['rules']);
-  assert.deepEqual(x.subagent.off, ['skills']); // a main write leaves the subagent file alone
+  assert.deepEqual(x.subagent.off, ['skills']);
 
   assert.equal((await post('name=works&set=off&group=subagent')).status, 400);
   assert.equal(readFileSync(subFile, 'utf8'), 'skills\n');
   assert.equal((await post('name=skills&set=on&group=nope')).status, 400);
 
   const cli = spawnBank(['context', 'status'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp() });
-  assert.match(cli.stdout, /subagent off: skills; on: rules/); // the CLI reads what the UI wrote
+  assert.match(cli.stdout, /subagent off: skills; on: rules/);
 });
 
 test('serve.html: subagent switch label is current', () => {
@@ -442,9 +441,9 @@ test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id 
   assert.equal(byP['work/p/backlog/zzz.md'].kind, 'decision');
   assert.equal(byP['work/p/backlog/crlf.md'].kind, 'fix');
   assert.equal(byP['work/p/backlog/bogus.md'].kind, undefined);
-  assert.equal(byP['work/p/backlog/fix-old.md'].kind, undefined); // the id prefix is not read
+  assert.equal(byP['work/p/backlog/fix-old.md'].kind, undefined);
   assert.equal(byP['work/p/backlog/done/old-done-2026-10-01.md'].kind, 'feat');
-  assert.equal(byP['work/p/docs/x/2026-01-01-y-plan.md'].kind, undefined); // only backlog files carry kind
+  assert.equal(byP['work/p/docs/x/2026-01-01-y-plan.md'].kind, undefined);
 });
 
 test('serve.html: no id-prefix regex for the backlog kind chip', () => {
@@ -662,7 +661,7 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
   putGuard(bank, 'global', 'g-one', { fm: { effect: 'block', behaviour: 'stop it' }, body: 'BODY ONE' });
   putGuard(bank, 'p', 'g-two');
   const dir = putGuard(bank, 'q', 'g-nofm');
-  writeFileSync(join(dir, 'GUARD.md'), 'no frontmatter\n'); // readGuards gives fm: null
+  writeFileSync(join(dir, 'GUARD.md'), 'no frontmatter\n');
   await putSignals(bank, 'global', [{ guard: 'g-one', version: 'ffffffff', kind: 'run' }, { guard: 'g-one', version: 'ffffffff', kind: 'fire' }]);
   const get = async () => { const res = await fetch(base + '/api/guards'); assert.equal(res.status, 200); return res.json(); };
 
@@ -678,10 +677,10 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
   assert.equal((await fetch(base + '/api/guards', { method: 'POST', headers: { 'x-bank': '1' } })).status, 404);
   assert.equal((await fetch(base + '/api/guards', { method: 'DELETE', headers: { 'x-bank': '1' } })).status, 404);
 
-  useBank(); // no guards/ dir
+  useBank();
   assert.deepEqual(await get(), []);
 
-  const { bank: lone } = useBank(); // a guard with no signal files
+  const { bank: lone } = useBank();
   putGuard(lone, 'global', 'solo');
   const [solo] = await get();
   assert.equal(solo.runs, 0); assert.equal(solo.fires, 0); assert.equal(solo.errors, 0); assert.equal(solo.last, '-');
@@ -989,7 +988,6 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     const r = dom.byId.get('r'), t = dom.byId.get('t');
     assert.ok(r.querySelector('.dash'), 'initial dashboard rendered');
 
-    // Non-item backlog markdown must not get state or open/done chip in /api/state or tree
     const state = unpackState(await (await fetch(base + '/api/state')).json());
     for (const nonItem of ['work/p/backlog/README.md', 'work/p/backlog/notes/extra.md', 'work/p/backlog/done/README.md', 'work/p/backlog/done/undated.md']) {
       const f = state.files.find(x => x.p === nonItem);
@@ -1000,7 +998,6 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
       assert.equal(row.querySelector('.chip-done'), null, `${nonItem} has no done chip`);
     }
 
-    // Typing in search, toggling filters, or changing sort on dashboard must not refetch /api/check or /api/context
     dom.requests.length = 0;
     const q = dom.byId.get('q'), s = dom.byId.get('s'), hd = dom.byId.get('hd'), uc = dom.byId.get('uc'), pj = dom.byId.get('pj');
     q.value = 'o'; q.oninput();
@@ -1012,7 +1009,6 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.deepEqual(dom.requests, [], 'no dashboard API requests on search/sort/toggles');
     q.value = ''; s.value = 'created'; hd.checked = false; uc.checked = false; q.oninput(); s.onchange(); hd.oninput(); uc.oninput();
 
-    // Changing project on dashboard refreshes dashboard cards
     pj.value = 'p'; pj.oninput();
     await dom.settled();
     assert.ok(dom.requests.includes('/api/check') && dom.requests.includes('/api/context'), 'project filter refreshes dashboard');
@@ -1051,14 +1047,12 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.equal(r.querySelectorAll('.kcard')[0].title, 'work/p/backlog/rev-item.md');
     q.value = ''; q.oninput();
 
-    // #uc filters tree and kanban identically
     uc.checked = true; uc.oninput();
     assert.equal(t.querySelectorAll('.f').length, 0, 'tree empty when uc is checked on backlog items');
     assert.equal(r.querySelectorAll('.kcard').length, 0, 'kanban empty when uc is checked');
     uc.checked = false; uc.oninput();
     assert.equal(r.querySelectorAll('.kcard').length, 5, 'kanban restored when uc unchecked');
 
-    // Navigate into an item doc and back to kanban
     r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/open-item.md').click();
     await dom.settled();
     assert.equal(dom.location.hash, '#work/p/backlog/open-item.md');
@@ -1070,7 +1064,6 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.equal(dom.location.hash, '#kanban');
     assert.equal(r.querySelectorAll('.kanban-col').length, 7);
 
-    // Home returns to dashboard and resets tab
     dom.ctx.home();
     await dom.settled();
     assert.equal(dom.location.hash, '');
@@ -1475,7 +1468,6 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     const r = dom.byId.get('r');
     const colOf = s => r.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s);
 
-    // 1. Default rails: triage, done, and empty review are rails; non-empty todo/ready/running/blocked are expanded
     assert.equal(colOf('triage').classList.contains('rail'), true, 'triage defaults to rail');
     assert.equal(colOf('done').classList.contains('rail'), true, 'done defaults to rail');
     assert.equal(colOf('review').classList.contains('rail'), true, 'empty review defaults to rail');
@@ -1483,7 +1475,6 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
       assert.equal(colOf(s).classList.contains('rail'), false, `${s} defaults expanded`);
     }
 
-    // 2. X button collapses a column to rail, clicking rail expands it, choices persist in localStorage
     colOf('todo').querySelector('.x').click();
     assert.equal(colOf('todo').classList.contains('rail'), true, 'X collapses todo to rail');
     colOf('triage').click();
@@ -1492,7 +1483,6 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(saved.cols.todo, true);
     assert.equal(saved.cols.triage, false);
 
-    // Reload into a fresh DOM with the same localStorage
     const dom2 = createDom(SERVE_HTML, base);
     dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
     SERVE_SCRIPT.runInNewContext(dom2.ctx);
@@ -1504,7 +1494,6 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(colOf2('triage').classList.contains('rail'), false, 'persisted expanded triage');
     await dom2.settled();
 
-    // 3. Done column shows last 14 days only + showall reveals older done items
     const doneCardsInitial = colOf('done').querySelectorAll('.kcard').map(c => c.title);
     assert.deepEqual(doneCardsInitial, [`work/p/backlog/done/recent-one-${recentDoneDate}.md`]);
     const showAllBtn = colOf('done').querySelector('.showall');
@@ -1514,13 +1503,11 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(doneCardsAll.length, 2);
     assert.ok(doneCardsAll.includes(`work/p/backlog/done/old-one-${oldDoneDate}.md`));
 
-    // 4. Blocked card shows first (blocked:) Todo reason; non-blocked card does not
     const blkCard = colOf('blocked').querySelectorAll('.kcard')[0];
     assert.match(blkCard.querySelector('.why').textContent, /user approval/);
     const staleCard = colOf('ready').querySelectorAll('.kcard').find(c => c.title.endsWith('ready-stale.md'));
     assert.equal(staleCard.querySelector('.why'), null, 'non-blocked card omits .why');
 
-    // 5. Assignee / waits-on chips only on items that have them
     const todoCard = colOf('todo').querySelectorAll('.kcard')[0];
     assert.ok(todoCard.querySelector('.chip-assignee'), 'todo card has assignee chip');
     assert.equal(todoCard.querySelector('.chip-waits-on'), null, 'todo card omits waits-on chip');
@@ -1529,7 +1516,6 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(staleCard.querySelector('.chip-assignee'), null, 'stale card omits assignee chip');
     assert.equal(staleCard.querySelector('.chip-waits-on'), null, 'stale card omits waits-on chip');
 
-    // 6. Parent grouping (default = parent) & parent filter
     const readyGroups = colOf('ready').querySelectorAll('.group-label').map(g => g.textContent);
     assert.equal(readyGroups.length, 2);
     assert.match(readyGroups[0], /alpha \(1\)/);
@@ -1846,18 +1832,18 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
   assert.equal((await post('work/p/backlog/nope.md', 'ready')).status, 404);
   assert.equal((await post('work/p/backlog/done/x-2026-01-01.md', 'ready')).status, 404);
   assert.equal((await post('knowledge/p/x.md', 'ready')).status, 404);
-  assert.equal((await post('work/../backlog/evil.md', 'ready')).status, 404); // proj '..' escapes the project backlog
+  assert.equal((await post('work/../backlog/evil.md', 'ready')).status, 404);
   assert.equal((await post('work/./p/backlog/mv-item.md', 'ready')).status, 404);
-  assert.equal((await post(f, 'review', {})).status, 403); // no x-bank header
+  assert.equal((await post(f, 'review', {})).status, 403);
   assert.equal(await raw(+base.split(':').pop(), `/api/backlog-status?p=${f}&status=review`, 'evil.test'), 403);
   assert.equal(readFileSync(file, 'utf8'), before);
   const ok = await post(f, 'review');
   assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { id: 'mv-item', from: 'ready', status: 'review' });
   assert.match(readFileSync(file, 'utf8'), /^status: review$/m);
-  assert.equal((await stateOf(base)).files.find(x => x.p === f).status, 'review'); // reload shows the new column
+  assert.equal((await stateOf(base)).files.find(x => x.p === f).status, 'review');
   const bl = await post(f, 'blocked');
   assert.equal(bl.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: blocked$/m);
-  const td = await post(f, 'todo'); // a todo drop without waits-on gets a default one
+  const td = await post(f, 'todo');
   assert.equal(td.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: /m);
 });
 
@@ -1876,7 +1862,7 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
     const s = await stateOf(base);
     const stale = s.files.find(f => f.p === 'work/p/backlog/stale-item.md');
     assert.equal(stale.idle, 40);
-    assert.equal(stale.idleTier, 'red'); // 40d >= red tier (30)
+    assert.equal(stale.idleTier, 'red');
     assert.equal(s.files.find(f => f.p === 'work/p/backlog/fresh-item.md').idle, 0);
     const done = s.files.find(f => f.p === `work/p/backlog/done/closed-${todayStr}.md`);
     assert.equal(done.state, 'done');

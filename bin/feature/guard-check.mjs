@@ -1,12 +1,4 @@
 // Guard check decision: match prefilter, then isolated check.mjs, plus the fixtures runner. Used by: guard dispatcher.
-// check.mjs author contract: `export default (event, ctx) => boolean | {fire: boolean, detail?: string}`; sync or async.
-//   `event` is the canonical Claude Code hook JSON; the check reads and decides, it performs nothing.
-//   `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`, created by the dispatcher) or '' when none.
-//   `detail` is the guard's own words and must not carry the fact value (the dispatcher records it).
-// check.mjs runs in a child node process (real timeout, isolation, fresh module load per run); the event goes in on stdin, the result comes back as one JSON line on fd 3, stdout and stderr are discarded.
-// decide never rejects. `error` is one of: bad-regex:<key>, no-fact-reading, load: <msg>, no-export, throw: <msg>, bad-return, timeout, exit:<n>, no-result, spawn.
-// Timeout is key `timeouts.guard_check_ms` in config/defaults.json (env BANK_GUARD_CHECK_TIMEOUT_MS); on timeout the whole process group is killed and the guard fails open (fire false, error recorded).
-// Fixtures: `fixtures/<name>.json` = {expect: 'fire'|'pass', event[, env]}; runFixtures lists failing names plus no-fixtures, missing-fire, missing-pass.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,7 +28,6 @@ process.exit(0);
 `;
 
 const clean = s => one(redact(String(s))).slice(0, 200);
-// Stderr diagnostic for the fail-open paths of `decide` (proposal 4.2): one line, stdout and the return value unchanged.
 const dlog = (where, detail) => { try { console.error(`bank guard: ${where}: ${detail}`); } catch {} };
 
 function runChild(path, dir, event, timeoutMs, extraEnv = {}) {

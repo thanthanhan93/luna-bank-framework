@@ -8,7 +8,7 @@ import { tmp } from '../testkit.mjs';
 import { DAY_MS } from '../infra/config.mjs';
 import { eligible, SWEEP_DAYS, SWEEP_CAP, SEEN_MAX, LOCK_STALE_MS, indexStubs, readSeen, markSeen, sweep } from './log-sweep.mjs';
 
-const H = 3600e3, NOW = Date.UTC(2026, 0, 2), T = Date.UTC(2026, 0, 1, 0, 10); // T = last record timestamp
+const H = 3600e3, NOW = Date.UTC(2026, 0, 2), T = Date.UTC(2026, 0, 1, 0, 10);
 const withEnv = (name, value, fn) => { const old = process.env[name]; process.env[name] = value; try { return fn(); } finally { if (old === undefined) delete process.env[name]; else process.env[name] = old; } };
 
 test('log-list exports the sweep thresholds, log exports closedMs', () => {
@@ -28,7 +28,6 @@ test('eligible: live window gates both clauses; closed compared with the last re
   assert.equal(eligible(NOW - 3 * H, 0, { closedMs: T }, NOW), false, 'no record timestamp');
 });
 
-// ---- ledger, lock, sweep() ----
 const stubFile = (bank, proj, id, closed) => {
   const f = join(bank, 'work', proj, 'log', `2026-01-01-0000-stub-${id}.md`);
   mkdirSync(join(f, '..'), { recursive: true });
@@ -93,7 +92,6 @@ test('ledger: markSeen/readSeen roundtrip, last write wins, self-ignored cache, 
   assert.doesNotThrow(() => markSeen([['x', 1]], join(file, 'bank')));
 });
 
-// fake source: `items` are { session_id, mtimeMs, lastRecordTs }; records the `since` it was asked for
 const fakeSource = items => ({ SWEEP_EVENT: 'fake sweep', idOf: s => s.slice(0, 8), since: null, list(since) { this.since = since; return items.map(i => ({ transcript_path: `/t/${i.session_id}.jsonl`, cwd: '/w', ...i })); } });
 const mkWriter = (result = true) => { const calls = []; const w = input => { calls.push(JSON.parse(input)); if (result instanceof Error) throw result; return result; }; w.calls = calls; return w; };
 const NOW2 = Date.UTC(2026, 0, 10), IDLE = NOW2 - 3 * H;
@@ -131,7 +129,7 @@ test('sweep: a session that yields no record (writer false or throws) is ledgere
   assert.deepEqual([...readSeen(b)].map(e => e[0]).sort(), ['boom2222-x', 'nouser11-x']);
   const w2 = mkWriter();
   assert.equal(sweep({ bank: b, now: NOW2, writer: w2, sources: [fakeSource(items)] }).scanned, 0);
-  items[0].mtimeMs = IDLE + 1; // transcript moved
+  items[0].mtimeMs = IDLE + 1;
   assert.equal(sweep({ bank: b, now: NOW2, writer: w2, sources: [fakeSource(items)] }).scanned, 1);
 });
 
@@ -183,12 +181,10 @@ test('sweep pins ignore env: SWEEP_DAYS, SWEEP_CAP, LOCK_STALE_MS keep the file 
   assert.equal(LOCK_STALE_MS, 600000);
 });
 
-// ---- CLI: bank.mjs log-sweep ----
 import { spawnSync } from 'node:child_process';
 import { readdirSync, renameSync, utimesSync as utimes } from 'node:fs';
 import { SCRIPT, mkrepo } from '../testkit.mjs';
 
-// tmp HOME holding one idle Claude Code transcript (2 user turns, cwd = repo); returns the pieces a CLI run needs.
 const cliEnv = () => {
   const home = tmp(), bank = tmp(), repo = mkrepo('psw'), dir = join(home, '.claude', 'projects', 'p'), tr = join(dir, 'sess1234-aaaa.jsonl');
   mkdirSync(dir, { recursive: true });

@@ -16,19 +16,18 @@ const mk = () => {
   put(b, 'knowledge/p/retry.md', note('Retry with backoff', 'src/retry.ts', 'exponential backoff jitter'));
   return b;
 };
-// stub embed: counts texts, vector = [has "pool", has "backoff"]
 const stub = () => { const f = async ts => { f.n += ts.length; return ts.map(t => [/pool/i.test(t) ? 1 : 0, /backoff/i.test(t) ? 1 : 0, 0.1]); }; f.n = 0; return f; };
 const quiet = { warn: () => {} };
 
 test('incremental: unchanged not re-embedded, changed re-indexed, deleted removed', async () => {
   const b = mk(), e = stub();
   await search(b, 'pool', { embed: e });
-  assert.equal(e.n, 3 + 1); // 3 notes + query
+  assert.equal(e.n, 3 + 1);
   e.n = 0; await search(b, 'pool', { embed: e });
   assert.equal(e.n, 1);
   put(b, 'knowledge/p/retry.md', note('Retry with zebra', 'src/retry.ts', 'changed'));
   e.n = 0; await search(b, 'zebra', { embed: e });
-  assert.equal(e.n, 2); // 1 changed note + query
+  assert.equal(e.n, 2);
   assert.equal((await search(b, 'zebra', { mode: 'fts' }))[0].summary, 'Retry with zebra');
   rmSync(join(b, 'knowledge/p/retry.md'));
   assert.deepEqual(await search(b, 'zebra', { mode: 'fts' }), []);
@@ -66,7 +65,6 @@ test('bank search --index: full index with no embed budget, one-line summary, ex
   const r = await indexAll(b, { embed: e });
   assert.equal(r.notes, 2);
   assert.ok(r.chunks >= 2);
-  // dead ollama: warns, FTS indexed, returns count
   const w = [];
   put(b, 'knowledge/p/c.md', note('C', 's', 'content c'));
   const r2 = await indexAll(b, { embed: async () => { throw new Error('down'); }, warn: m => w.push(m) });
@@ -89,7 +87,7 @@ test('symlinks: loop symlink bank yields each note once', async () => {
 });
 
 test('read-only cache: chmod 500 .cache falls back to :memory:, stderr warning, results printed, exit 0', async () => {
-  if (process.getuid && process.getuid() === 0) return; // skip for root
+  if (process.getuid && process.getuid() === 0) return;
   const b = tmp(), w = [];
   put(b, 'knowledge/p/a.md', note('A note', 's', 'hello world'));
   const cache = join(b, '.cache');
@@ -123,7 +121,7 @@ test('old-schema db rebuilds with warning', async () => {
   const { DatabaseSync } = await import('node:sqlite');
   mkdirSync(join(b, '.cache'), { recursive: true });
   const db = new DatabaseSync(join(b, '.cache', 'bank.db'));
-  db.exec('CREATE TABLE notes(path TEXT PRIMARY KEY, hash TEXT, summary TEXT); CREATE TABLE vecs(path TEXT, vec BLOB);'); // old shape: vecs lacks columns
+  db.exec('CREATE TABLE notes(path TEXT PRIMARY KEY, hash TEXT, summary TEXT); CREATE TABLE vecs(path TEXT, vec BLOB);');
   db.close();
   const res = await search(b, 'alpha', { warn: m => w.push(m), embed: async ts => ts.map(() => [1,0]) });
   assert.equal(res.length, 1);
@@ -142,9 +140,7 @@ test('chunkNote: heading split, tiny-section merge, 2000-char windows', () => {
   ].join('\n');
   const chunks = chunkNote(md);
   assert.ok(chunks.length >= 3);
-  // tiny H2 is merged into adjacent chunk because length < MIN_CHUNK (200)
   assert.ok(chunks[0].includes('Tiny') || chunks[1].includes('Tiny'));
-  // H3 section (> 2000 chars) is split into windows of <= 2000
   assert.ok(chunks.some(c => c.length > 200 && c.length <= 2000));
 });
 
@@ -163,7 +159,6 @@ test('embed budget: embed that never resolves, budgetMs 50 -> returns fts result
   assert.ok(elapsed < 2000, `budgetMs should abort quickly, took ${elapsed}ms`);
   assert.equal(res.mode, 'fts');
   assert.equal(res.hits[0].path, 'knowledge/p/a.md');
-  // next call with working embed succeeds
   const e = stub();
   const res2 = await searchFull(b, 'alpha', { embed: e });
   assert.equal(res2.mode, 'hybrid');
@@ -195,12 +190,11 @@ test('mid-sync embed failure then retry: stops on error, retried next call', asy
   let calls = 0;
   const failingEmbed = async ts => {
     calls++;
-    if (calls === 1) return ts.map(() => [1, 0]); // query vector ok
+    if (calls === 1) return ts.map(() => [1, 0]);
     throw new Error('mid-sync failure');
   };
   await searchFull(b, 'first', { embed: failingEmbed, warn: m => w.push(m) });
   assert.ok(w.some(m => /embedding stopped/i.test(m)));
-  // next call embeds successfully
   const e = stub();
   await searchFull(b, 'first', { embed: e });
   assert.ok(e.n > 0);
@@ -243,7 +237,6 @@ test('all-invalid fact lines exclude the note from FTS and semantic search, also
   assert.equal((await search(b, 'zebra', { embed: e, warn: () => {} })).length, 0);
   assert.equal((await search(b, 'zebra', { mode: 'fts', warn: () => {} })).length, 0);
   assert.equal((await search(b, 'pool', { embed: e, warn: () => {} })).length, 1);
-  // Transition live.md to all-invalid facts: removed from search
   put(b, 'knowledge/p/live.md', '---\ncreated: 2026-11-22\nsummary: Pool limits\n---\n- Pool max connections (source: src/pool.ts; invalid_at: 2026-11-22)\n');
   assert.equal((await search(b, 'pool', { embed: e, warn: () => {} })).length, 0);
   assert.equal((await search(b, 'pool', { mode: 'fts', warn: () => {} })).length, 0);

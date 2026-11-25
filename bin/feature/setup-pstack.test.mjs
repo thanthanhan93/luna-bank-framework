@@ -60,7 +60,6 @@ test('pstack pin: check-playbooks validates actual proposed playbooks in staged 
   ].join('\n');
   seedPinnedPstack(home, '0.9.146', scriptBody);
 
-  // Fresh ~/.agents/playbooks (absent before setup)
   const rFresh = run(claudeEnv(home, { log: cLog, list: 'luna-bank' }), 'setup');
   assert.equal(rFresh.status, 0, rFresh.stdout + rFresh.stderr);
   const freshSnap = JSON.parse(readFileSync(checkLog, 'utf8'));
@@ -68,7 +67,6 @@ test('pstack pin: check-playbooks validates actual proposed playbooks in staged 
   assert.deepEqual(freshSnap.files, ['bank.md', 'orca.md']);
   assert.match(freshSnap.orca, /^---\nextends: feature/);
 
-  // Conflict at ~/.agents/playbooks/orca.md: check-playbooks still validates proposed playbooks, not foreign file
   const home2 = tmp(), checkLog2 = join(tmp(), 'chk2.txt');
   seedPinnedPstack(home2, '0.9.146', scriptBody.replace(JSON.stringify(checkLog), JSON.stringify(checkLog2)));
   const conflictPlaybook = join(home2, '.agents/playbooks/orca.md');
@@ -106,7 +104,6 @@ test('pstack pin: fresh install preflights pinned source and runs check-playbook
 });
 
 test('pstack pin: claude enforces pstack/version and selects user scope', () => {
-  // 1. project scope only (at 0.9.146) is NOT user scope -> installs at -s user with #v0.9.146
   const home1 = tmp(), cLog1 = join(tmp(), 'c1.txt');
   const cacheDir = join(home1, '.claude/plugins/cache/pstack-claude/pstack/0.9.146');
   mkdirSync(join(cacheDir, 'skills/poteto-mode/scripts'), { recursive: true });
@@ -122,7 +119,6 @@ test('pstack pin: claude enforces pstack/version and selects user scope', () => 
   assert.match(calls1, /plugin marketplace add https:\/\/github\.com\/michael-denyer\/pstack-claude\.git#v0\.9\.146/);
   assert.match(calls1, /plugin install pstack@pstack-claude -s user/);
 
-  // 2. project 0.9.140 first + user 0.9.146 second + pinned marketplace -> selects user entry -> ok
   const home2 = tmp(), cLog2 = join(tmp(), 'c2.txt');
   const cache2 = seedPinnedPstack(home2, '0.9.146');
   seedMarketplace(home2);
@@ -167,7 +163,6 @@ test('pstack pin: already-pinned across claude, opencode, and agy is a clean no-
 
 test('pstack pin: upgrades claude (0.9.145 -> 0.9.146), opencode, and agy after preflighting v0.9.146', () => {
   const home = tmp(), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt');
-  // Claude only has 0.9.145 installed + old marketplace ref (no 0.9.146 pre-cached in ~/.claude)
   const oldCache = join(home, '.claude/plugins/cache/pstack-claude/pstack/0.9.145');
   mkdirSync(oldCache, { recursive: true });
   seedMarketplace(home, { source: 'github', repo: 'michael-denyer/pstack-claude' });
@@ -229,7 +224,6 @@ test('pstack pin: preflight clone failure (unverified tag) fails closed without 
   writeFileSync(ocJson, JSON.stringify({ plugins: ['github:michael-denyer/pstack-claude#v0.9.145'] }, null, 2) + '\n');
   mkdirSync(join(home, '.gemini'), { recursive: true });
 
-  // Point remote at a repo that lacks tag v0.9.146 (only has v0.9.145)
   const missingTagRepo = pstackGitFixture('0.9.145');
   const r = run(claudeEnv(home, {
     log: cLog,
@@ -247,7 +241,6 @@ test('pstack pin: preflight clone failure (unverified tag) fails closed without 
 });
 
 test('pstack pin: handles signal-killed check-playbooks (null status), failed agy plugin list, and invalid agy plugin list JSON', () => {
-  // 1. check-playbooks killed by SIGTERM (status === null) fails closed
   const home1 = tmp();
   seedPinnedPstack(home1, '0.9.146', 'process.kill(process.pid, "SIGTERM");\n');
   seedMarketplace(home1);
@@ -256,7 +249,6 @@ test('pstack pin: handles signal-killed check-playbooks (null status), failed ag
   assert.match(r1.stdout, /^failed check-playbooks\.mjs$/m);
   assert.equal(existsSync(join(home1, '.agents/playbooks')), false);
 
-  // 2. agy plugin list --json exits non-zero -> fails without calling agy plugin install
   const home2 = tmp(), aLog2 = join(tmp(), 'a2.txt');
   seedPinnedPstack(home2, '0.9.146');
   seedMarketplace(home2);
@@ -266,7 +258,6 @@ test('pstack pin: handles signal-killed check-playbooks (null status), failed ag
   assert.match(r2.stdout, /bank setup: agy plugin list failed/);
   assert.doesNotMatch(readFileSync(aLog2, 'utf8'), /plugin (install|uninstall)/);
 
-  // 3. agy plugin list --json returns invalid or non-array JSON -> fails without calling agy plugin install
   for (const badOut of ['No plugins installed.', '{"plugins":[]}']) {
     const home3 = tmp(), aLog3 = join(tmp(), 'a3.txt');
     seedPinnedPstack(home3, '0.9.146');

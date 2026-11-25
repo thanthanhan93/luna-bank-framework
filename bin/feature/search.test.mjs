@@ -20,7 +20,7 @@ test('fts-only: ranks, summary returned, source: field searchable, diacritics fo
   const b = mk();
   const r = await search(b, 'backoff', { mode: 'fts' });
   assert.equal(r[0].path, 'knowledge/p/retry.md'); assert.equal(r[0].summary, 'Retry with backoff');
-  assert.equal((await search(b, 'pool.ts', { mode: 'fts' }))[0].path, 'knowledge/global/pool.md'); // only in source:
+  assert.equal((await search(b, 'pool.ts', { mode: 'fts' }))[0].path, 'knowledge/global/pool.md');
   assert.equal((await search(b, 'tim kiem ngu nghia', { mode: 'fts' }))[0].path, 'knowledge/p/jet.md');
   assert.equal((await search(b, 'tìm kiếm', { mode: 'fts' }))[0].path, 'knowledge/p/jet.md');
   assert.equal((await search(b, 'jet-bq', { mode: 'fts' }))[0].path, 'knowledge/p/jet.md');
@@ -42,8 +42,7 @@ test('rrf: sums reciprocal ranks', () => {
 
 test('hybrid: semantic-only hit (zero token overlap) present in hybrid, absent in fts-only', async () => {
   const b = mk();
-  // query "pool" matches pool.md by token; "connections zzz" shares no token with any note title but stub vector (has "pool") needs text with "pool"
-  const q = 'Pool'; // sanity: fts finds it
+  const q = 'Pool';
   assert.ok((await search(b, q, { mode: 'fts' })).length);
   const embed = async ts => ts.map(t => (t === 'xqzv' ? [1, 0, 0.1] : [/pool/i.test(t) ? 1 : 0, /backoff/i.test(t) ? 1 : 0, 0.1]));
   const h = await search(b, 'xqzv', { embed, k: 5 });
@@ -54,15 +53,14 @@ test('hybrid: semantic-only hit (zero token overlap) present in hybrid, absent i
 
 test('hybrid: fts and sem disagree -> RRF rank order asserted', async () => {
   const b = tmp();
-  put(b, 'knowledge/p/a.md', note('alpha', 's', 'kiwi kiwi kiwi'));      // best BM25 for "kiwi"
+  put(b, 'knowledge/p/a.md', note('alpha', 's', 'kiwi kiwi kiwi'));
   put(b, 'knowledge/p/b.md', note('beta', 's', 'kiwi plus other words here to dilute'));
-  put(b, 'knowledge/p/c.md', note('gamma', 's', 'nothing relevant'));     // sem-only winner
-  const vec = t => (/kiwi kiwi/.test(t) ? [0, 1, 0] : /dilute/.test(t) ? [0.6, 0.8, 0] : /nothing relevant/.test(t) ? [1, 0, 0] : [1, 0, 0]); // query -> [1,0,0]
+  put(b, 'knowledge/p/c.md', note('gamma', 's', 'nothing relevant'));
+  const vec = t => (/kiwi kiwi/.test(t) ? [0, 1, 0] : /dilute/.test(t) ? [0.6, 0.8, 0] : /nothing relevant/.test(t) ? [1, 0, 0] : [1, 0, 0]);
   const embed = async ts => ts.map(vec);
   const fts = (await search(b, 'kiwi', { mode: 'fts' })).map(h => h.path);
   assert.deepEqual(fts, ['knowledge/p/a.md', 'knowledge/p/b.md']);
   const h = await search(b, 'kiwi', { embed, k: 5 });
-  // fts list: a,b ; sem list: c (cos 1), b (0.6); a has cos 0 and is below the floor but FTS-matched. RRF: b in both wins, then c (sem rank 1), then a (fts rank 1) -> b, a, c by score? computed: b=1/62+1/62, a=1/61, c=1/61; tie a/c resolved by insertion order (a first)
   assert.deepEqual(h.map(x => x.path), ['knowledge/p/b.md', 'knowledge/p/a.md', 'knowledge/p/c.md']);
   assert.equal(h[0].via, 'fts+sem');
   assert.equal(h[2].via, 'sem');
@@ -152,9 +150,6 @@ test('MIN_COS: sem-only hit below floor dropped; fts hit with low cos kept', asy
   const b = tmp();
   put(b, 'knowledge/p/f.md', note('FTS hit', 's', 'target'));
   put(b, 'knowledge/p/s.md', note('Sem low', 's', 'low cosine candidate'));
-  // query: "target" -> FTS matches f.md. candidate s.md is not matched by FTS.
-  // target f.md has low cos (~0.2 < MIN_COS 0.43) but is an FTS hit so it must be KEPT.
-  // candidate s.md: let target have cos 0.2 and candidate have cos 0.3 (< MIN_COS). Then sem-only candidate dropped!
   const embedLow = async ts => ts.map(t => /query/i.test(t) ? [1, 0] : /target/i.test(t) ? [0.2, 0.9] : /candidate/i.test(t) ? [0.3, 0.9] : [0, 0]);
   const res = await searchFull(b, 'query target', { embed: embedLow, k: 5 });
   const f = res.hits.find(h => h.path.endsWith('f.md'));
@@ -210,11 +205,9 @@ test('--sem-only with embed down falls back: exit 0, falls back to fts with warn
 test('embed response validation: reject non-array / wrong-length / null / NaN vectors', async () => {
   const b = tmp(), w = [];
   put(b, 'knowledge/p/a.md', note('Alpha', 's', 'alpha test'));
-  // null elements in vector
   const nullEmbed = async () => [[null, 1, 2]];
   const r1 = await searchFull(b, 'alpha', { embed: nullEmbed, warn: m => w.push(m) });
   assert.equal(r1.mode, 'fts');
-  // NaN in vector
   const nanEmbed = async () => [[NaN, 1, 2]];
   const r2 = await searchFull(b, 'alpha', { embed: nanEmbed, warn: m => w.push(m) });
   assert.equal(r2.mode, 'fts');
@@ -279,10 +272,8 @@ test('wrong-dimension embeddings are an embed error: warn and fall back', async 
   const b = tmp(), w = [];
   put(b, 'knowledge/p/a.md', note('Alpha', 's', 'alpha one'));
   put(b, 'knowledge/p/b.md', note('Beta', 's', 'alpha two'));
-  // first vector sets dim 3, second batch element has dim 2
   const r = await searchFull(b, 'alpha', { embed: async ts => ts.map((_t, i) => i === 0 ? [1, 0, 0] : [1, 0]), warn: m => w.push(m) });
   assert.equal(r.mode, 'fts'); assert.ok(w.some(m => /dimension mismatch/.test(m)), w.join('|'));
-  // stored dim 3, later reply of dim 2
   const b2 = tmp(), w2 = [];
   put(b2, 'knowledge/p/a.md', note('Alpha', 's', 'alpha one'));
   await searchFull(b2, 'alpha', { embed: async ts => ts.map(() => [1, 0, 0]) });
@@ -301,7 +292,6 @@ test('whitespace-only note is not "not embedded": no partial-index status', asyn
   rmSync(b, { recursive: true });
 });
 
-// Runs fn with env var `name` set to `value` (deleted when undefined); restores the old value.
 const withEnv = async (name, value, fn) => {
   const old = process.env[name];
   if (value === undefined) delete process.env[name]; else process.env[name] = value;

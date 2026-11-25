@@ -1,7 +1,4 @@
 // Reply composer: turns the fires of one hook event into one canonical reply. Used by: the guard dispatcher.
-// Carries only what the CELLS map (entity/guard.mjs) allows per moment: block and inject.
-// Precedence: block over inject; a decision carries every message in its one reason.
-// Never `allow`: permissionDecision is only `deny` (block) or context injection, so a reminder cannot auto-approve a call.
 import { CELLS, MOMENT_OF } from '../entity/guard.mjs';
 import { hookOut } from '../infra/hook.mjs';
 

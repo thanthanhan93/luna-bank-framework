@@ -51,11 +51,9 @@ test('graphify step: installs per-CLI skills, fail-open without the CLI', () => 
   const calls = readFileSync(glog, 'utf8').trim().split('\n');
   assert.deepEqual(calls, ['--version', 'install --platform claude', 'install --platform opencode']);
   assert.match(r.stdout, /^installed graphify install --platform claude/m);
-  // fail-open: graphify absent from PATH, setup still exits 0 with the install hint
   const noG = cleanPath();
   const r2 = run(claudeEnv(root, { base: noG }), 'setup'); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.match(r2.stdout, /uv tool install graphifyy/);
-  // parity with pluginStep: a failing graphify install surfaces as a conflict, exit 1
   const r3 = run(claudeEnv(root, { graphify: { mode: 'fail-install' }, base: noG }), 'setup'); assert.equal(r3.status, 1, r3.stdout + r3.stderr);
   assert.match(r3.stdout, /bank setup: graphify install --platform claude failed/);
 });
@@ -173,7 +171,6 @@ test('setup removes dangling framework links routed via symlinked framework path
 
 test('setup preserves regular files at archived and live skill names, and CLI collisions do not skip skill linking or archive cleanup', () => {
   const { home, env } = setupEnv();
-  // Real-file collision in configAndCliLinks() + regular file at archived skill + regular file at live skill + dangling archived link
   mkdirSync(join(home, '.local/bin'), { recursive: true });
   writeFileSync(join(home, '.local/bin/bank'), 'custom bank');
   const skillsDir = join(home, '.claude/skills');

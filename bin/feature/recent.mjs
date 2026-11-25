@@ -11,8 +11,6 @@ export function recent(days) {
   console.log(cap([`recent (${days}d; newest open time first; local times; "open" = no closed: and not curated, age since last edit):`, ...(lines.length ? lines : ['no sessions logged'])].join('\n')));
 }
 
-// `bank recent --file <path>`: sessions of the current project that modified or read the path (lines: bin/entity/file-history.mjs `fileLines()`).
-// A relative path resolves against cwd (as git does); `$PWD` is the cwd spelling when it names the same directory (symlinked checkout).
 const cwdSpelling = () => { const pwd = process.env.PWD; try { if (pwd && realpathSync(pwd) === realpathSync(process.cwd())) return pwd; } catch {} return process.cwd(); };
 function recentFile(path) {
   const root = repoRoot(process.cwd()), proj = project(process.cwd());
@@ -21,7 +19,6 @@ function recentFile(path) {
   console.log(cap([`recent --file ${rel} (${proj}; best first: modified, narrow sessions; local times):`, ...(lines.length ? lines : ['no sessions touched this file'])].join('\n')));
 }
 
-// `bank recent [--days N | --file <path>]`: argument check, bank check and error mapping. Returns the exit code.
 export function recentMain(args) {
   const a = args.filter(Boolean), USAGE = 'usage: bank.mjs recent [--days N | --file <path>]';
   const fi = a.indexOf('--file'), i = a.indexOf('--days'), n = i >= 0 ? a[i + 1] : '2';

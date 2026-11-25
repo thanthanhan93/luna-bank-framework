@@ -1,7 +1,4 @@
 // curate validate: checks batch JSONs from extractors and writes claims-<kind>.json
-// (repo-grep/writer inputs) and drops.json for the run.
-// Any error fails a batch (exit 1, `failed: <k,..>`), so the driver retries it. With --final (the driver's call after
-// that retry) only format errors fail: omission errors are accepted and item candidates are dropped into drops.json.
 import { runFiles } from '../../entity/run.mjs';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';

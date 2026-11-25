@@ -19,7 +19,6 @@ test('validateBatch: each error class', () => {
   assert.deepEqual(val({ 'l1.md': [cand()] }), []);
   assert.match(val({})[0], /l1\.md: no key or candidate list is not an array/);
   assert.match(val({ 'l1.md': 'nope' })[0], /l1\.md: no key or candidate list is not an array/);
-  // empty candidate list is legal: the extractor contract is one key per unit even when it keeps nothing
   assert.deepEqual(val({ 'l1.md': [] }), []);
   assert.deepEqual(validateBatch({ 'l1.md': [] }, U, 'p', () => true).cands, []);
   assert.match(val({ 'l1.md': [cand()], 'x.md': [cand()] })[0], /x\.md: key is not a unit/);
@@ -68,7 +67,7 @@ test('validateBatch: own project with non-slug chars (My_Repo, foo.js) accepted'
     const r = validateBatch({ 'l1.md': [cand({ scope: proj })] }, U, proj, () => false);
     assert.deepEqual(r.errors.map(e => e.message), []); assert.equal(r.cands.length, 1); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, proj);
   }
-  assert.equal(validateBatch({ 'l1.md': [cand({ scope: 'fooxjs' })] }, U, 'foo.js', () => false).cands[0].reason, 'unknown-project:fooxjs'); // '.' is escaped
+  assert.equal(validateBatch({ 'l1.md': [cand({ scope: 'fooxjs' })] }, U, 'foo.js', () => false).cands[0].reason, 'unknown-project:fooxjs');
 });
 
 test('validateBatch: another project named with _, . or capitals is keep or drop, never a batch failure', () => {
@@ -218,8 +217,8 @@ test('validate: writes claims-fact.json and claims-lesson.json with {id, line, s
 
 test('validate: lesson quote is written to claims-lesson.json verbatim, key absent when none or blank', () => {
   const { b, id, d, A, B, C, c } = validateSetup();
-  const q1 = 'user 2026-11-01 "có hook log-close nữa"';          // unicode
-  const q2 = 'user 2026-11-01 "say "hi" now"';                    // embedded double quote
+  const q1 = 'user 2026-11-01 "có hook log-close nữa"';
+  const q2 = 'user 2026-11-01 "say "hi" now"';
   const L = (line, claim, o = {}) => c(A, { line, label: 'lesson', scope: 'global', claim, ...o });
   putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [L(9, 'l1', { quote: q1 }), L(9, 'l2', { quote: q2 }), L(9, 'l3'), L(9, 'l4', { quote: '  ' })], [B]: [c(B)] }));
   putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C)] }));
