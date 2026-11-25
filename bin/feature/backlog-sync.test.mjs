@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, chmodSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, chmodSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { mkrepo, g, put, tmp, mkEnv, BASE, SCRIPT } from '../testkit.mjs';
+import { mkrepo, put, tmp, BASE, SCRIPT, spawnBank } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
+import { runInProc } from '../../tools/inproc.mjs';
 
 const MOD = new URL('./backlog-sync.mjs', import.meta.url).href;
 const DAY = 'a-' + today() + '.md';
@@ -23,28 +24,71 @@ const fakeGh = () => {
   chmodSync(join(bin, 'gh'), 0o755);
   return bin;
 };
-const setup = ({ link = true, item = '# a\n\n- [ ] merge step\n', cache } = {}) => {
-  const bank = tmp(), repo = mkrepo('r', 'main'), home = tmp(), bin = fakeGh(), log = join(tmp(), 'gh.log');
-  const cd = realpathSync(join(repo, '.git'));
+
+const SHARED_BANK = tmp('bs-bank-');
+process.env.MEMORY_BANK = SHARED_BANK;
+const SHARED_REPO = mkrepo('r', 'main');
+const SHARED_CD = realpathSync(join(SHARED_REPO, '.git'));
+const SHARED_BIN = fakeGh();
+const SHARED_HOME = tmp('bs-home-');
+const RUNNER = join(tmp('bs-run-'), 'sync.mjs');
+writeFileSync(RUNNER, `import { syncBacklog } from ${JSON.stringify(MOD)}; console.log(JSON.stringify(syncBacklog(process.argv[2])));\n`);
+
+const mod = await import('./backlog-sync.mjs');
+const { syncBacklog } = mod;
+
+const setup = ({ link = true, item = '# a\n\n- [ ] merge step\n', cache, isolated = false } = {}) => {
+  const bank = isolated ? tmp() : SHARED_BANK;
+  if (!isolated) {
+    rmSync(join(bank, 'work/p'), { recursive: true, force: true });
+    rmSync(join(bank, '.cache/backlog-sync.json'), { force: true });
+  }
+  const log = join(tmp(), 'gh.log');
   put(bank, 'work/p/backlog/a.md', item);
-  if (link) put(bank, 'work/p/backlog/a.claim', `feat-s\ncheckout: ${cd}\nlinked: 2026-11-01T00:00:00.000Z\n`);
+  if (link) put(bank, 'work/p/backlog/a.claim', `feat-s\ncheckout: ${SHARED_CD}\nlinked: 2026-11-01T00:00:00.000Z\n`);
   if (cache) put(bank, '.cache/backlog-sync.json', JSON.stringify(cache));
-  return { bank, repo, home, bin, log, cd };
+  return { bank, repo: SHARED_REPO, home: SHARED_HOME, bin: SHARED_BIN, log, cd: SHARED_CD };
 };
-const envOf = (s, extra = {}) => mkEnv(s.home, { MEMORY_BANK: s.bank, PATH: s.bin + ':' + BASE, GH_LOG: s.log, GH_REPO: JSON.stringify({ defaultBranchRef: { name: 'main' } }), ...extra });
+const envOf = (s, extra = {}) => ({
+  ...process.env,
+  HOME: s.home,
+  MEMORY_BANK: s.bank,
+  PATH: `${s.bin}:${BASE}`,
+  GH_LOG: s.log,
+  GH_REPO: JSON.stringify({ defaultBranchRef: { name: 'main' } }),
+  ...extra,
+});
 const sync = (s, extra = {}) => {
-  const r = spawnSync('node', ['--input-type=module', '-e', `import {syncBacklog} from '${MOD}'; console.log(JSON.stringify(syncBacklog('p')))`], { env: envOf(s, extra), encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-  return JSON.parse(r.stdout);
+  const vars = {
+    PATH: `${s.bin}:${BASE}`,
+    GH_LOG: s.log,
+    GH_REPO: JSON.stringify({ defaultBranchRef: { name: 'main' } }),
+    GH_PR: undefined,
+    GH_RC: undefined,
+    ...extra,
+  };
+  const saved = {};
+  for (const [k, v] of Object.entries(vars)) {
+    saved[k] = Object.hasOwn(process.env, k) ? process.env[k] : undefined;
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  try { return syncBacklog('p'); }
+  finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
 };
+const syncRaw = (s, extra = {}) => runInProc(RUNNER, ['p'], { env: envOf(s, extra), cwd: s.repo });
 const cacheOf = s => JSON.parse(readFileSync(join(s.bank, '.cache/backlog-sync.json'), 'utf8'));
 const bdir = s => join(s.bank, 'work/p/backlog');
 const pr = (number, state, base = 'main', mergedAt = null) => ({ number, state, baseRefName: base, mergedAt });
 
-test('backlog-sync exports', async () => {
-  const m = await import('./backlog-sync.mjs');
-  assert.equal(typeof m.syncBacklog, 'function');
-  assert.equal('moveToDone' in m, false);
+test('backlog-sync exports', () => {
+  assert.equal(typeof mod.syncBacklog, 'function');
+  assert.equal('moveToDone' in mod, false);
 });
 
 test('sync: a landing PR merged after link time moves the item to done/ with the Done line and drops link and cache entry', () => {
@@ -129,7 +173,7 @@ test('sync: released item (no link) loses its stale OPEN cache entry and lists o
   const s = setup({ link: false, cache: { 'p/a': { pr: 7, prState: 'OPEN', base: 'main', at: new Date().toISOString(), ghOk: true } } });
   sync(s);
   assert.equal('p/a' in cacheOf(s), false);
-  const r = spawnSync('node', [SCRIPT, 'backlog', 'list', '--project', 'p'], { env: envOf(s), encoding: 'utf8' });
+  const r = spawnBank(['backlog', 'list', '--project', 'p'], { env: envOf(s), cwd: s.repo });
   assert.match(r.stdout, /^- a$/m);
   assert.doesNotMatch(r.stdout, /in review/);
 });
@@ -163,18 +207,22 @@ test('sync: one failing item does not stop the others', { skip: process.platform
   const done = join(bdir(s), 'done');
   mkdirSync(done);
   chmodSync(done, 0o555);
+  const origErr = console.error;
+  console.error = () => {};
   try {
     const r = sync(s, { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });
     assert.deepEqual(r.moved, []);
     assert.ok(existsSync(join(bdir(s), 'a.md')) && existsSync(join(bdir(s), 'b.md')));
-  } finally { chmodSync(done, 0o755); }
+  } finally {
+    console.error = origErr;
+    chmodSync(done, 0o755);
+  }
 });
 
-const syncRaw = (s, extra = {}) => spawnSync('node', ['--input-type=module', '-e', `import {syncBacklog} from '${MOD}'; console.log(JSON.stringify(syncBacklog('p')))`], { env: envOf(s, extra), encoding: 'utf8' });
 const MERGED = JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]);
 
 test('sync: a failing item is reported on stderr with its id; exit stays 0', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
-  const s = setup();
+  const s = setup({ isolated: true });
   const done = join(bdir(s), 'done');
   mkdirSync(done);
   chmodSync(done, 0o555);
@@ -187,7 +235,7 @@ test('sync: a failing item is reported on stderr with its id; exit stays 0', { s
 });
 
 test('sync: an unwritable cache is reported as "cache:" on stderr while moved lines still print', () => {
-  const s = setup();
+  const s = setup({ isolated: true });
   put(s.bank, '.cache', 'not a dir\n');
   const r = syncRaw(s, { GH_PR: MERGED });
   assert.equal(r.status, 0, r.stderr);
@@ -204,13 +252,15 @@ test('sync: a merged kind fix item without Cause: adds a warn line; a kind fix i
 });
 
 test('sync: concurrent comment while gh runs is preserved in done/ and never leaves a torn item', () => {
-  const s = setup({ item: '---\ncreated: 2026-11-01\nkind: feat\nstatus: review\nassignee: antigravity\n---\n# a\nIntent: ship\nTodo:\n## Notes\nhandoff\n' });
+  const s = setup({ isolated: true, item: '---\ncreated: 2026-11-01\nkind: feat\nstatus: review\nassignee: antigravity\n---\n# a\nIntent: ship\nTodo:\n## Notes\nhandoff\n' });
   const bin = join(tmp(), 'bin');
   mkdirSync(bin);
+  const ready = join(tmp(), 'gh.ready'), done = join(tmp(), 'c.done');
   writeFileSync(join(bin, 'gh'), [
     '#!/bin/sh',
     'if [ "$1" = pr ]; then',
-    '  sleep 0.3',
+    `  : > '${ready}'`,
+    `  i=0; while [ ! -f '${done}' ] && [ $i -lt 200 ]; do sleep 0.01; i=$((i+1)); done`,
     '  printf "%s" "$GH_PR"',
     'else',
     '  printf "%s" "$GH_REPO"',
@@ -221,8 +271,8 @@ test('sync: concurrent comment while gh runs is preserved in done/ and never lea
   const env = envOf({ ...s, bin }, { GH_PR: MERGED });
   const outs = tmp();
   const sh = [
-    `(node --input-type=module -e "import {syncBacklog} from '${MOD}'; console.log(JSON.stringify(syncBacklog('p')))" >'${outs}/sync.out' 2>'${outs}/sync.err'; echo $? >'${outs}/sync.rc') &`,
-    `(sleep 0.08; node '${SCRIPT}' backlog comment a "late review note" --project p >'${outs}/c.out' 2>&1; echo $? >'${outs}/c.rc') &`,
+    `(node '${RUNNER}' p >'${outs}/sync.out' 2>'${outs}/sync.err'; echo $? >'${outs}/sync.rc') &`,
+    `(i=0; while [ ! -f '${ready}' ] && [ $i -lt 200 ]; do sleep 0.01; i=$((i+1)); done; node '${SCRIPT}' backlog comment a "late review note" --project p >'${outs}/c.out' 2>&1; echo $? >'${outs}/c.rc'; : > '${done}') &`,
     'wait',
   ].join(' ');
   spawnSync('sh', ['-c', sh], { env, encoding: 'utf8' });
@@ -267,7 +317,7 @@ test('sync: promotes a todo item in the same sync run that lands its waits-on it
 
 test('sync: cache write failure logs to stderr, exits 0, and preserves old cache for next read', { skip: process.platform === 'win32' || process.getuid?.() === 0 }, () => {
   const old = { 'p/a': { pr: 7, prState: 'OPEN', base: 'main', at: '2026-11-01T00:00:00Z', ghOk: true } };
-  const s = setup({ cache: old });
+  const s = setup({ isolated: true, cache: old });
   const cacheDir = join(s.bank, '.cache');
   chmodSync(cacheDir, 0o555);
   try {
