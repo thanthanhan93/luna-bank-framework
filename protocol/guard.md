@@ -1,6 +1,6 @@
 # Guard authoring
 
-The format of one bank file type: a guard folder `guards/<scope>/<id>/` - `GUARD.md` (always), optional `check.mjs`, optional `fixtures/`. Definition of a guard: `glossary.md` `Guard`. Management: edit by hand under `guards/`, then `bank check`; `bank guard list|show` only read.
+The format of one bank file type: a guard folder `guards/<scope>/<id>/` holding `GUARD.md` (always), optional `check.mjs`, optional `fixtures/`. Definition of a guard: `glossary.md` `Guard`. Management: edit by hand under `guards/`, then `bank check`; `bank guard list|show` only read.
 
 ## GUARD.md
 
@@ -79,5 +79,5 @@ A guard's `event` and `effect` must form one of the six cells:
 
 ## Commands
 
-- `bank guard list` - one row per guard: behaviour, effect, counts.
-- `bank guard show <id>` - the full declaration, message, witness, counts.
+- `bank guard list`: one row per guard, showing behaviour, effect, counts.
+- `bank guard show <id>`: the full declaration, message, witness, counts.

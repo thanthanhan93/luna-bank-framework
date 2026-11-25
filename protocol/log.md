@@ -13,7 +13,7 @@
 
 ## Done
 
-- One line per piece of work with its PR or path, rewritten on update. The work and its durable pointer only - git and the PR hold the mechanics: no SHAs or timings, no branch or worktree names, no file lists, no check states. A bank file written ends the line `(bank: <path>)`; an Open item already in the backlog ends `(backlog <id>)`.
+- One line per piece of work with its PR or path, rewritten on update. The work and its durable pointer only: git and the PR hold the mechanics. No SHAs or timings, no branch or worktree names, no file lists, no check states. A bank file written ends the line `(bank: <path>)`; an Open item already in the backlog ends `(backlog <id>)`.
 
 ## Failures
 

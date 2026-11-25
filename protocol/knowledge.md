@@ -24,8 +24,8 @@ invalid_at: YYYY-MM-DD          # only once the whole note is no longer true
 
 A fact joins a subject note iff all four hold:
 
-1. **External and stable.** Truth changes only by events outside our own activity — the external world or the user — and slowly enough to outlive the tasks that need it; no claim whose truth is a function of our current date, branch, data volume or code. Version pinning declares the boundary; snapshots are log material.
-2. **Re-checkable.** Each fact carries a `source:` any session can re-check — against the world or with the user — when an occasion arises.
+1. **External and stable.** Truth changes only by events outside our own activity: the external world or the user. It changes slowly enough to outlive the tasks that need it. No claim whose truth is a function of our current date, branch, data volume or code. Version pinning declares the boundary; snapshots are log material.
+2. **Re-checkable.** Each fact carries a `source:` any session can re-check, against the world or with the user, when an occasion arises.
 3. **One subject per note; declarative facts.** One subject (flow, entity or system) per note, tested by whether an agent reading only the note can describe the subject end to end; each fact states what is true (a procedure is a skill; resident behaviour is a rule).
 4. **Not cheaply recoverable.** Not found in the current repo with one search or one targeted blame; pointers are exempt.
 
@@ -33,7 +33,7 @@ Cheap first check: still true next month. Dated past events ("on D, X scored Y")
 
 ## Where behaviour facts live
 
-Home = colocated with the actor that can make the fact false: repo docs for repos we document, code comments for line-level quirks, `knowledge/<B>/` or global for other people's systems, knowledge notes for user preferences. A repo declared docless or taking no docs PRs (in a knowledge note or overview) gets a commit-pinned bank note — pinning turns it into a dated claim ("at commit X, module Y does Z"). Two-actor facts: prefer the home this session can write to now. A preference that must change every action unprompted (e.g. reply language) is resident — CLAUDE.md or a rule; the rest are knowledge notes.
+Home = colocated with the actor that can make the fact false: repo docs for repos we document, code comments for line-level quirks, `knowledge/<B>/` or global for other people's systems, knowledge notes for user preferences. A repo declared docless or taking no docs PRs (in a knowledge note or overview) gets a commit-pinned bank note: pinning turns it into a dated claim ("at commit X, module Y does Z"). Two-actor facts: prefer the home this session can write to now. A preference that must change every action unprompted (e.g. reply language) is resident: CLAUDE.md or a rule; the rest are knowledge notes.
 
 ## Overview note
 

@@ -14,7 +14,7 @@
 
 ## Rules
 `rules/<scope>/<slug>.md`:
-- Belongs: all four hold — (1) a recurring, self-hidden trigger that skill retrieval cannot reach: the behaviour applies continuously with no action pause to fire on, or the trigger is a cue nothing else in the work attends to, or recognizing the moment takes this instruction's own content; (2) it changes what the agent does, not what it believes; (3) a verifiable outcome, with `source:` as a witness: a recorded miss (user correction, bug, waste), or a user order in its place; (4) not demotable: no skill description line fires at any of its trigger moments, per (1).
+- Belongs: all four hold: (1) a recurring, self-hidden trigger that skill retrieval cannot reach: the behaviour applies continuously with no action pause to fire on, or the trigger is a cue nothing else in the work attends to, or recognizing the moment takes this instruction's own content; (2) it changes what the agent does, not what it believes; (3) a verifiable outcome, with `source:` as a witness: a recorded miss (user correction, bug, waste), or a user order in its place; (4) not demotable: no skill description line fires at any of its trigger moments, per (1).
 - Else: a fact is Knowledge; a moment-of-use lesson edits or creates a skill; the rest stay in the log's `Lessons:`. Scope: the trigger's recurrence domain; unsure → project.
 - File: frontmatter `source:` (required; glossary `source:` on a rule), `created:`, optional `summary:`.
 - Write (first Read `${BANK_REF}/rule-skill.md`): on explicit user order; reply names the scope + "takes effect next session"; follow it yourself now.
@@ -34,7 +34,7 @@
 - Change:
   - Delete a note ("delete note X"): invalidate it; `rm` only when the user says to remove the file itself.
   - User says a note or rule is wrong or outdated, ordering no change: add a `CORRECTS` line (format in `log.md`) to the log's `Facts:`, source = the user's quote; leave the file. Re-check to find the truth, not to defend the note: user right → fix; note right → show the evidence and hold; both right at different scopes or versions → update the boundary.
-  - You find a stale or wrong note or rule: tell the user; add a `CORRECTS` line, source = your evidence (file:line or cmd+output). Occasions to go looking: a task edited code or docs a note describes — check that note in the same PR (update it, or CORRECTS + invalidate; a repo-owned fact moves to repo docs); a debug landed a root cause — grep notes for the entity.
+  - You find a stale or wrong note or rule: tell the user; add a `CORRECTS` line, source = your evidence (file:line or cmd+output). Occasions to go looking: a task edited code or docs a note describes: check that note in the same PR (update it, or CORRECTS + invalidate; a repo-owned fact moves to repo docs); a debug landed a root cause: grep notes for the entity.
 
 ## Skills
 `skills/<scope>/<name>/SKILL.md`:
@@ -69,7 +69,7 @@
 ### Work doc
 `docs/`:
 - Read: with repo docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/docs/<project>/" "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`.
-- Write: ask "needed after the PR merges?" first —
+- Write: ask "needed after the PR merges?" first:
   - Yes (proposal, report, spec, ADR): `bank search <p> docs` for owner decisions (no overview needed); repo `docs/` when it accepts docs PRs, else bank `docs/<p>/` (types and layout: glossary `Bank docs`).
   - No (glossary `Work doc`): `work/<p>/docs/<item-id>/`; no item: `<date>-<log-slug>/` (multi-item: `Parent:`, else `Plan:` owner; others cite).
 - Change: record a rename in `work/<project>/RENAMES.md`.

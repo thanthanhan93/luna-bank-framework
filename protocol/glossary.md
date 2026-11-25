@@ -144,7 +144,7 @@ One line, at most 80 chars, in a note or rule frontmatter. The INDEX shows it.
 
 ### `source:` on a rule
 
-A witness to the trigger: a recorded miss - `user <YYYY-MM-DD> "<quote>"`, `file:line` or `commit <sha>` - or a user order in its place. Never a URL.
+A witness to the trigger: a recorded miss, `user <YYYY-MM-DD> "<quote>"`, `file:line` or `commit <sha>`; or a user order in its place. Never a URL.
 
 ## Writers
 
