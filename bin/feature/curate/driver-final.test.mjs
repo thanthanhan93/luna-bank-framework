@@ -2,10 +2,9 @@
 // Omission errors are accepted, item errors drop their item, format errors fail the run.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, basename } from 'node:path';
-import { prepBank, putIn, KN, runT } from '../../testkit.mjs';
+import { prepBank, putIn, KN, runT, spawnBank } from '../../testkit.mjs';
 import { runDriver } from './driver.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
@@ -22,7 +21,7 @@ async function drive(roles = {}) {
   takeLock(cacheDir);
   const spawnImpl = (cmd, args, opts) => args[1] === 'context'
     ? { status: 0, stdout: 'CTX\n', stderr: '' }
-    : spawnSync(cmd, args, { ...opts, env: { ...opts.env, MEMORY_BANK: b } });
+    : spawnBank(args.slice(1), { env: { ...opts.env, MEMORY_BANK: b }, cwd: opts.cwd });
   let dir;
   const runRoleImpl = async ({ role, runDir, out }) => {
     dir = runDir;

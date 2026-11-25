@@ -1,5 +1,5 @@
 // Shared test helpers. Not a *.test.mjs file and not under test/, so `node --test` does not run it.
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, statSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, utimesSync, readdirSync, statSync, lstatSync, rmSync, existsSync, copyFileSync, readlinkSync, symlinkSync, chmodSync, accessSync, constants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
@@ -39,10 +39,49 @@ export const run = (bank, cwd, ...a) => spawnBank(a, { env: { ...process.env, ME
 export const runT = (bank, ...a) => run(bank, tmp(), ...a); // cwd = fresh tmp dir
 // spawnBank(args, opts): drop-in for `spawnSync('node', [SCRIPT, ...args], opts)` with opts { env, cwd, input }: runs in a worker (see tools/inproc.mjs) unless BANK_TEST_SPAWN is set; same result shape (status, stdout, stderr).
 export const spawnBank = (args, { env = process.env, cwd = process.cwd(), input = '' } = {}) => process.env.BANK_TEST_SPAWN ? spawnSync('node', [SCRIPT, ...args], { env, cwd, input, encoding: 'utf8' }) : runInProc(SCRIPT, args, { env, cwd, input });
-export const mkrepo = (name, branch) => { const r = join(tmp(), name); mkdirSync(r); g(r, 'init', '-q', ...(branch ? ['-b', branch] : [])); g(r, 'commit', '-q', '--allow-empty', '-m', 'i'); return r; };
+// Copy a directory tree without fs.cpSync (intermittent ENOENT on .git/objects under Node 26). Preserves symlinks, modes, and mtimes.
+export function copyTree(src, dst) {
+  mkdirSync(dst, { recursive: true });
+  for (const e of readdirSync(src, { withFileTypes: true })) {
+    const s = join(src, e.name), d = join(dst, e.name);
+    if (e.isDirectory()) copyTree(s, d);
+    else if (e.isSymbolicLink()) symlinkSync(readlinkSync(s), d);
+    else {
+      copyFileSync(s, d, constants.COPYFILE_FICLONE);
+      const st = lstatSync(s);
+      utimesSync(d, st.atime, st.mtime);
+      chmodSync(d, st.mode & 0o7777);
+    }
+  }
+  const st = lstatSync(src);
+  utimesSync(dst, st.atime, st.mtime);
+  chmodSync(dst, st.mode & 0o7777);
+}
+const repoTmpls = new Map();
+export const mkrepo = (name, branch) => {
+  const key = branch ?? '';
+  let tmpl = repoTmpls.get(key);
+  if (!tmpl) {
+    tmpl = tmp('repo-tmpl-');
+    g(tmpl, 'init', '-q', ...(branch ? ['-b', branch] : []));
+    g(tmpl, 'commit', '-q', '--allow-empty', '-m', 'i');
+    repoTmpls.set(key, tmpl);
+  }
+  const r = join(tmp(), name);
+  copyTree(tmpl, r);
+  return r;
+};
 // setup/uninstall tests: run bank.mjs with a controlled HOME/PATH (no MEMORY_BANK); `extra` env wins.
-export const bin = n => dirname(spawnSync('sh', ['-c', `command -v ${n}`], { encoding: 'utf8' }).stdout.trim());
-export const BASE = [...new Set([bin('node'), bin('git'), '/usr/bin', '/bin'])].join(':');
+export const bin = n => {
+  if (n === 'node') return dirname(process.execPath);
+  for (const d of (process.env.PATH || '').split(':')) {
+    if (!d) continue;
+    const p = join(d, n);
+    try { accessSync(p, constants.X_OK); if (statSync(p).isFile()) return d; } catch {}
+  }
+  return '';
+};
+export const BASE = [...new Set([bin('node'), bin('git'), '/usr/bin', '/bin'].filter(Boolean))].join(':');
 let pstackGitDir = '';
 export function pstackGitFixture(ver = '0.9.146', scriptBody = [
   'import { existsSync, readdirSync, readFileSync } from "node:fs";',
@@ -92,8 +131,18 @@ export const mkEnv = (home, extra = {}, path = BASE) => {
   delete env.CLAUDE_CONFIG_DIR;
   return { ...env, ...extra };
 };
-export const runEnv = (env, ...a) => spawnSync('node', [SCRIPT, ...a], { env, encoding: 'utf8' });
-export const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); g(b, 'commit', '-q', '--allow-empty', '-m', 'i'); return b; };
+export const runEnv = (env, ...a) => spawnBank(a, { env });
+let bankTmpl = '';
+export const mkbank = () => {
+  if (!bankTmpl) {
+    bankTmpl = tmp('bank-tmpl-');
+    g(bankTmpl, 'init', '-q');
+    g(bankTmpl, 'commit', '-q', '--allow-empty', '-m', 'i');
+  }
+  const b = tmp();
+  copyTree(bankTmpl, b);
+  return b;
+};
 export const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;
 // guard fixtures: guardMd renders a GUARD.md; putGuard writes guards/<scope>/<id>/ by hand; putSignals (async) appends through the real signal writer.
 const guardMd = (fm = {}, body = 'msg') => '---\n' + Object.entries(fm).map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : v}\n`).join('') + '---\n' + body + '\n';
@@ -124,19 +173,25 @@ export const jl = (...o) => o.map(x => JSON.stringify(x)).join('\n') + '\n';
 export const uMsg = (text, extra = {}) => ({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: typeof text === 'string' ? [{ type: 'text', text }] : text }, ...extra });
 export const tUse = (name, input, id) => ({ type: 'assistant', timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
 export const tRes = (id, text) => ({ type: 'user', timestamp: '2026-01-01T00:00:01Z', message: { content: [{ type: 'tool_result', tool_use_id: id, is_error: true, content: text }] } });
-export const stubIn = (bank, cwd, h) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input: JSON.stringify({ cwd, ...h }), encoding: 'utf8' });
+export const stubIn = (bank, cwd, h) => spawnBank(['log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), input: JSON.stringify({ cwd, ...h }) });
 
 // curate fixtures
+let prepBankTmpl = '';
 export function prepBank() {
-  const b = mkbank(), L = 'work/p/log/';
-  put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
-  put(b, L + '2026-01-01-0101-stub-aaaa1111.md', stub('sess-a1'));
-  put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
-  put(b, L + '2026-01-01-0300-c.md', LOG('cccc3333-ffff-0000'));
-  put(b, L + '2026-01-01-0400-stub-dddd4444.md', stub('sess-d4', 1, 0));          // noise
-  put(b, L + 'archive/2026-01-01-0500-done.md', `Done:\n`);
-  put(b, L + '2026-01-01-0600-fresh.md', LOG('sess-f6'), 60);                      // fresh: skipped
-  g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+  if (!prepBankTmpl) {
+    const b = mkbank(), L = 'work/p/log/';
+    put(b, L + '2026-01-01-0100-a.md', LOG('sess-a1'));
+    put(b, L + '2026-01-01-0101-stub-aaaa1111.md', stub('sess-a1'));
+    put(b, L + '2026-01-01-0200-b.md', LOG('sess-b2'));
+    put(b, L + '2026-01-01-0300-c.md', LOG('cccc3333-ffff-0000'));
+    put(b, L + '2026-01-01-0400-stub-dddd4444.md', stub('sess-d4', 1, 0));          // noise
+    put(b, L + 'archive/2026-01-01-0500-done.md', `Done:\n`);
+    put(b, L + '2026-01-01-0600-fresh.md', LOG('sess-f6'), 60);                      // fresh: skipped
+    g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
+    prepBankTmpl = b;
+  }
+  const b = tmp();
+  copyTree(prepBankTmpl, b);
   return b;
 }
 
@@ -174,7 +229,18 @@ export const rep = (d, name, o = {}) => {
   writeFileSync(mf, JSON.stringify(entries, null, 1) + '\n');
 };
 
-export function flow(pre = () => {}, factLine = {}) { // prep + valid batch (fact, lesson, drop) -> validated run; pre(b) runs before prep (baseline state); factLine[log] = line of that log's fact when it is not 9
+let flowTmpl = null;
+export function flow(pre, factLine) { // prep + valid batch (fact, lesson, drop) -> validated run; pre(b) runs before prep (baseline state); factLine[log] = line of that log's fact when it is not 9
+  const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
+  if (!pre && (!factLine || !Object.keys(factLine).length)) {
+    if (!flowTmpl) flowTmpl = buildFlow(() => {}, {});
+    const b = tmp();
+    copyTree(flowTmpl.b, b);
+    return { b, id: flowTmpl.id, d: join(b, '.cache/curate', flowTmpl.id), A, B, C };
+  }
+  return buildFlow(pre ?? (() => {}), factLine ?? {});
+}
+function buildFlow(pre, factLine) {
   const b = prepBank(), A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
   pre(b);
   const r = runT(b, 'curate', 'prep', '--project', 'p'), id = runId(r.stdout), d = runDir(b, 'p');

@@ -470,7 +470,7 @@ const skillsBank = (withSkills) => {
   if (withSkills) for (let i = 0; i < 40; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
   return bank;
 };
-const checkIn = (bank, repo) => spawnSync('node', [SCRIPT, 'check'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo, encoding: 'utf8' });
+const checkIn = (bank, repo) => spawnBank(['check'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo });
 
 test('check warns, never fails, when the whole session-start load passes 45000', () => {
   const over = tmp(), under = tmp();
@@ -892,7 +892,7 @@ const pluginFix = (cfg, copy, present = true) => {
 // inHome registers a working plugin install in the temp home so hook warns stay out of unrelated tests.
 const inHome = (bank, home, cwd) => {
   pluginFix(join(home, '.claude'), tmp());
-  return spawnSync('node', [SCRIPT, 'check'], { env: mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: join(home, '.claude') }), cwd, encoding: 'utf8' });
+  return spawnBank(['check'], { env: mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: join(home, '.claude') }), cwd });
 };
 
 test('check: settings hooks are not listed', () => {

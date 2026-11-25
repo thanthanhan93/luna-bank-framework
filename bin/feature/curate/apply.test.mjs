@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync, rmSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
-import { runT, put, flow, rep, g, commitC, putIn } from '../../testkit.mjs';
+import { tmp, copyTree, runT, put, flow, rep, g, commitC, putIn } from '../../testkit.mjs';
 import { readJson } from '../../infra/util.mjs';
 import { today } from '../../infra/time.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
@@ -737,22 +737,28 @@ test('apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 
 });
 
 // Staged runs. Fixture: bank repo with committed knowledge/demo/old.md, staged new demo/fresh (src A), updated demo/old (src B).
+let stagedTmpl = null;
 function stagedNotes() {
-  const f = flow(bb => {
-    put(bb, 'knowledge/demo/old.md', 'old\n');
-    g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'old note');
-  });
-  const { d, A, B } = f;
-  const uf = join(d, 'units.json');
-  writeFileSync(uf, JSON.stringify({ ...readJson(uf), staged: true }));
-  putIn(join(runFiles(d).stage, 'knowledge/demo/fresh.md'), 'staged fresh\n');
-  putIn(join(runFiles(d).stage, 'knowledge/demo/old.md'), 'staged old edit\n');
-  mkdirSync(runFiles(d).dir + '/write', { recursive: true });
-  putIn(runFiles(d).manifest, JSON.stringify([
-    { target: 'demo/fresh', status: 'new', summary: 'sf', claims: [`${A}:2:1`] },
-    { target: 'demo/old', status: 'updated', summary: 'so', claims: [`${B}:2:1`] },
-  ]));
-  return f;
+  if (!stagedTmpl) {
+    const f = flow(bb => {
+      put(bb, 'knowledge/demo/old.md', 'old\n');
+      g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'old note');
+    });
+    const { d, A, B } = f;
+    const uf = join(d, 'units.json');
+    writeFileSync(uf, JSON.stringify({ ...readJson(uf), staged: true }));
+    putIn(join(runFiles(d).stage, 'knowledge/demo/fresh.md'), 'staged fresh\n');
+    putIn(join(runFiles(d).stage, 'knowledge/demo/old.md'), 'staged old edit\n');
+    mkdirSync(runFiles(d).dir + '/write', { recursive: true });
+    putIn(runFiles(d).manifest, JSON.stringify([
+      { target: 'demo/fresh', status: 'new', summary: 'sf', claims: [`${A}:2:1`] },
+      { target: 'demo/old', status: 'updated', summary: 'so', claims: [`${B}:2:1`] },
+    ]));
+    stagedTmpl = f;
+  }
+  const b = tmp();
+  copyTree(stagedTmpl.b, b);
+  return { b, id: stagedTmpl.id, d: join(b, '.cache/curate', stagedTmpl.id), A: stagedTmpl.A, B: stagedTmpl.B, C: stagedTmpl.C };
 }
 const applyJson = d => readJson(runFiles(d).apply);
 const yes0 = (b, id, ...a) => runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', ...a);
