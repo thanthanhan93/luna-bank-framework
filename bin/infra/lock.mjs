@@ -4,10 +4,9 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 
 export const LOCK_NAME = 'bg.lock';
-export const LOCK_STALE_MS = 3 * 36e5; // a live driver's lock is never reclaimed; entity/run-state.mjs derives RUN_STALE_MS from it
+export const LOCK_STALE_MS = 3 * 36e5;
 export const lockPath = (dir, ...rest) => join(dir, LOCK_NAME, ...rest);
 
-// Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than `stale` (default LOCK_STALE_MS: crashed driver) or whose recorded pid is dead (ESRCH) is reclaimed by renaming it to a unique name (one rename wins, the loser gets ENOENT and returns false), removing it, then retaking once.
 function isPidDead(pid) {
   try { process.kill(pid, 0); return false; }
   catch (e) { return e?.code === 'ESRCH'; }
@@ -33,18 +32,14 @@ export function takeLock(dir, now = Date.now(), pid = process.pid, stale = LOCK_
   }
   return false;
 }
-// Token written into the lock dir by takeLock: the driver spawned after a successful gate proves it owns the lock by presenting it.
 export function lockToken(dir) {
   try { return readFileSync(lockPath(dir, 'owner'), 'utf8'); } catch { return null; }
 }
-// Pid of the process that took the lock (written by takeLock), or null: drive frees a lock only when its own child holds it.
 export function lockPid(dir) {
   try { const n = Number(readFileSync(lockPath(dir, 'pid'), 'utf8')); return Number.isInteger(n) && n > 0 ? n : null; } catch { return null; }
 }
-// Removes the lock only while `token` (the owner token read after takeLock) is still the lock's owner: a driver whose lock was reclaimed as stale and retaken never removes the new owner's lock.
 export function releaseLock(dir, token) { if (token && lockToken(dir) === token) rmSync(lockPath(dir), { recursive: true, force: true }); }
 
-// Spin-wait on `dir/bg.lock` up to `waitMs`, run `fn()`, and release on return or throw.
 export function withLock(dir, fn, { waitMs, staleMs, pollMs, label = dir }) {
   const until = Date.now() + waitMs;
   while (!takeLock(dir, Date.now(), process.pid, staleMs)) {

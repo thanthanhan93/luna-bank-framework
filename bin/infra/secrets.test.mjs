@@ -4,7 +4,6 @@ import { SECRETS, redact, scanExempt } from './secrets.mjs';
 
 const pat = label => SECRETS.find(([l]) => l === label)[1];
 
-// Synthetic samples, assembled from parts so no real-looking credential is committed.
 const S = {
   'aws key': ['AK', 'IA', 'ABCD1234EFGH5678'].join(''),
   'github token': ['gh', 'p_', 'x'.repeat(36)].join(''),
@@ -20,24 +19,21 @@ const S = {
   'assignment': ['api_', 'key = \'', 'fakefakefake123', '\''].join(''),
 };
 
-// Near misses: the sample shape minus the one thing that makes it a match.
 const NEAR = {
-  'aws key': 'AKIAABCD1234EFGH567',            // 15 chars after AKIA
-  'github token': 'ghx_' + 'x'.repeat(36),     // unknown prefix letter
-  'api key sk-': 'sk-short',                   // under 20 chars
-  'slack token': 'xoxz-0000000000-fakefakefake', // z not in [abprs]
-  'private key': '-----BEGIN PUBLIC KEY-----', // not a private key
-  'jwt': 'eyJfakeheaderpart.fakepayloadpart',  // only one segment
-  'gcp api key': 'AIza' + 'x'.repeat(34),      // 34 chars, needs 35
-  'stripe key': 'pk_live_FAKEFAKEFAKEFAKEFAKE', // publishable, not secret
-  'npm token': 'npm_' + 'x'.repeat(35),        // 35 chars, needs 36
-  'url credentials': 'https://host.example/path', // no user:pass@
-  'bearer token': 'Bearer short',              // under 20 chars
-  'assignment': 'api_key = process.env.FAKE_KEY', // env reference, not literal
+  'aws key': 'AKIAABCD1234EFGH567',
+  'github token': 'ghx_' + 'x'.repeat(36),
+  'api key sk-': 'sk-short',
+  'slack token': 'xoxz-0000000000-fakefakefake',
+  'private key': '-----BEGIN PUBLIC KEY-----',
+  'jwt': 'eyJfakeheaderpart.fakepayloadpart',
+  'gcp api key': 'AIza' + 'x'.repeat(34),
+  'stripe key': 'pk_live_FAKEFAKEFAKEFAKEFAKE',
+  'npm token': 'npm_' + 'x'.repeat(35),
+  'url credentials': 'https://host.example/path',
+  'bearer token': 'Bearer short',
+  'assignment': 'api_key = process.env.FAKE_KEY',
 };
 
-// Exact output after redact('x <sample> y'). Pattern boundaries decide the residue:
-// url credentials stops at '@', assignment stops before the closing quote.
 const OUT = {
   'url credentials': 'x [redacted]host.example y',
   'assignment': "x [redacted]' y",
@@ -77,7 +73,6 @@ test('secrets: env assignment leaves non-secrets alone', () => {
   }
 });
 
-// False positives from the held-back Archify HTML pages (JS code, not secrets).
 const CODE = [
   "viewer.frame.contentWindow.postMessage({kind:'archify-explainer-host',token:viewer.token,theme:root.dataset.theme},'*')",
   "const token = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');",
@@ -94,7 +89,6 @@ for (const line of CODE) {
   });
 }
 
-// Real literals that must keep matching.
 const KEPT = [
   ['assignment', 'password: hunter2hunter2'],
   ['assignment', 'token = "abcdef1234567890xyz"'],

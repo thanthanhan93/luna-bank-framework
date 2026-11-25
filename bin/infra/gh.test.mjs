@@ -9,7 +9,6 @@ import { fileURLToPath } from 'node:url';
 const GH = join(dirname(fileURLToPath(import.meta.url)), 'gh.mjs');
 const BASE_PATH = '/usr/bin:/bin';
 
-// Fake `gh` on PATH: logs "$PWD $@" to $GH_LOG, prints $GH_OUT, then sleeps $GH_SLEEP if set (else exits $GH_RC).
 const fake = () => {
   const dir = mkdtempSync(join(tmpdir(), 'gh-fake-'));
   const bin = join(dir, 'bin');
@@ -28,7 +27,6 @@ const fake = () => {
   return { bin, cwd, log: join(dir, 'log') };
 };
 
-// Calls one gh.mjs export in a child with the given PATH and env; returns the parsed result.
 const call = (fn, args, { path, env = {} }) => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import * as g from ${JSON.stringify(GH)}; process.stdout.write(JSON.stringify(g[${JSON.stringify(fn)}](...${JSON.stringify(args)})));`],
