@@ -43,9 +43,30 @@ test('selectTests: changed non-code file triggers full suite fallback', () => {
 });
 
 test('selectTests: docs-only changes select nothing and do not trigger full suite', () => {
-  const graph = buildImportGraph(new Map([['bin/a.test.mjs', '']]));
-  const res = selectTests(['README.md', 'docs/notes.md'], graph, ['bin/a.test.mjs']);
+  const files = new Map([['bin/a.test.mjs', '']]);
+  const graph = buildImportGraph(files);
+  const res = selectTests(['README.md', 'docs/notes.md'], graph, ['bin/a.test.mjs'], files);
   assert.equal(res.full, false);
   assert.equal(res.docsOnly, true);
   assert.deepEqual(res.files, []);
+});
+
+test('selectTests: changed .md or non-code file mentioned by a test selects that test', () => {
+  const files = new Map([
+    ['bin/map.test.mjs', "const p = 'docs/map.md';\n"],
+    ['bin/a.test.mjs', "const cfg = 'config/defaults.json';\n"],
+    ['bin/other.test.mjs', ''],
+  ]);
+  const graph = buildImportGraph(files);
+  const testFiles = ['bin/a.test.mjs', 'bin/map.test.mjs', 'bin/other.test.mjs'];
+
+  const docRes = selectTests(['docs/map.md'], graph, testFiles, files);
+  assert.equal(docRes.full, false);
+  assert.equal(docRes.docsOnly, false);
+  assert.deepEqual(docRes.files, ['bin/map.test.mjs']);
+
+  const jsonRes = selectTests(['config/defaults.json'], graph, testFiles, files);
+  assert.equal(jsonRes.full, false);
+  assert.equal(jsonRes.docsOnly, false);
+  assert.deepEqual(jsonRes.files, ['bin/a.test.mjs']);
 });

@@ -5,12 +5,12 @@ import { join } from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { cfg } from '../bin/infra/config.mjs';
-import { takeLock, lockPid, lockToken, releaseLock } from '../bin/infra/lock.mjs';
-import { buildImportGraph, selectTests, collectRepoFiles, changedFilesFromGit } from './test-select.mjs';
+import { takeLock, lockPid, lockToken, releaseLock, lockPath } from '../bin/infra/lock.mjs';
+import { TEST_ROOTS, buildImportGraph, selectTests, collectRepoFiles, changedFilesFromGit } from './test-select.mjs';
 
 const REPO = process.cwd();
 const REPORTER = fileURLToPath(new URL('./test-reporter.mjs', import.meta.url));
-const FULL_TARGETS = ['bin/', 'adapters/', 'tools/'];
+const FULL_TARGETS = TEST_ROOTS.map((r) => `${r}/`);
 
 function parseArgs(argv) {
   let changed = false;
@@ -30,7 +30,7 @@ function parseArgs(argv) {
 }
 
 function readLockCwd(lockDir) {
-  try { return readFileSync(join(lockDir, 'bg.lock', 'cwd'), 'utf8').trim(); } catch { return ''; }
+  try { return readFileSync(lockPath(lockDir, 'cwd'), 'utf8').trim(); } catch { return ''; }
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -49,13 +49,13 @@ async function acquireLock(lockDir) {
     }
     if (Date.now() >= deadline) {
       const pid = lockPid(lockDir) ?? '?';
-      console.error(`test-run: timed out after ${waitMs}ms waiting for lock held by pid ${pid} (${join(lockDir, 'bg.lock')})`);
+      console.error(`test-run: timed out after ${waitMs}ms waiting for lock held by pid ${pid} (${lockPath(lockDir)})`);
       process.exit(1);
     }
     await sleep(pollMs);
   }
   const token = lockToken(lockDir);
-  try { writeFileSync(join(lockDir, 'bg.lock', 'cwd'), process.cwd()); } catch {}
+  try { writeFileSync(lockPath(lockDir, 'cwd'), process.cwd()); } catch {}
   return token;
 }
 
@@ -82,7 +82,7 @@ async function main() {
     const changedFiles = changedFilesFromGit(REPO, base);
     const { files, testFiles } = collectRepoFiles(REPO);
     const graph = buildImportGraph(files);
-    const sel = selectTests(changedFiles, graph, testFiles);
+    const sel = selectTests(changedFiles, graph, testFiles, files);
     if (sel.full) {
       console.log(`--changed: falling back to full suite (${sel.fullReason})`);
     } else if (sel.files.length === 0) {

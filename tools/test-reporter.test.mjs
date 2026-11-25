@@ -59,3 +59,24 @@ test('test-reporter: respects BANK_TEST_REPORTER_TOP_FILES cap', () => {
   assert.equal(fileLines.length, 2);
   assert.match(r.stdout, /Total:.*\d+ms.*3 files/);
 });
+
+test('test-reporter: reports file-level module-load crash under Failed tests with file path and error', () => {
+  const d = tmp('rep-crash-');
+  const crash = join(d, 'crash.test.mjs');
+  writeFileSync(crash, "throw new Error('import boom');\n");
+  const r = spawnSync('node', ['--test', `--test-reporter=${REPORTER}`, crash], { encoding: 'utf8', env: cleanEnv() });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /Failed tests:/);
+  assert.match(r.stdout, /crash\.test\.mjs/);
+  assert.match(r.stdout, /import boom/);
+});
+
+test('test-reporter: does not print duplicate subtest failed lines for suite whose children already failed', () => {
+  const d = tmp('rep-suite-');
+  const suite = join(d, 'suite.test.mjs');
+  writeFileSync(suite, "import { describe, it } from 'node:test'; import assert from 'node:assert/strict'; describe('outer suite', () => { it('inner fail', () => assert.equal(1, 2)); });\n");
+  const r = spawnSync('node', ['--test', `--test-reporter=${REPORTER}`, suite], { encoding: 'utf8', env: cleanEnv() });
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /inner fail/);
+  assert.doesNotMatch(r.stdout, /subtest failed/);
+});

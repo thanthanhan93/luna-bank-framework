@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.[^'"]*)['"]/g;
-const TEST_ROOTS = ['bin', 'adapters', 'tools'];
+export const TEST_ROOTS = ['bin', 'adapters', 'tools'];
 const isTestFile = (f) => TEST_ROOTS.some((r) => f.startsWith(`${r}/`)) && f.endsWith('.test.mjs');
 const isCodeFile = (f) => /\.(mjs|js|ts)$/.test(f);
 const isDocsFile = (f) => /\.(md|txt)$/i.test(f);
@@ -50,7 +50,7 @@ function reachable(start, graph) {
   return seen;
 }
 
-export function selectTests(changed, graph, testFiles) {
+export function selectTests(changed, graph, testFiles, files = new Map()) {
   if (!changed.length) return { files: [], reasons: new Map(), full: false, fullReason: '', docsOnly: true };
   const reasons = new Map();
   const add = (tf, why) => {
@@ -80,13 +80,21 @@ export function selectTests(changed, graph, testFiles) {
       }
       continue;
     }
-    if (!isDocsFile(f)) {
+    let matched = false;
+    for (const tf of testFiles) {
+      if (files.get(tf)?.includes(f)) {
+        add(tf, `mentions ${f}`);
+        matched = true;
+        hasNonDocs = true;
+      }
+    }
+    if (!matched && !isDocsFile(f)) {
       return { files: [], reasons, full: true, fullReason: `changed non-code file ${f}`, docsOnly: false };
     }
   }
 
-  const files = [...reasons.keys()].sort();
-  return { files, reasons, full: false, fullReason: '', docsOnly: files.length === 0 && !hasNonDocs };
+  const selected = [...reasons.keys()].sort();
+  return { files: selected, reasons, full: false, fullReason: '', docsOnly: selected.length === 0 && !hasNonDocs };
 }
 
 export function collectRepoFiles(root) {
