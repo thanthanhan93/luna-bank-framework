@@ -9,7 +9,6 @@ import { parse } from '../../infra/frontmatter.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
 
-// apply.json with the content hash of each applied draft dropped (asserted by the journal tests)
 const apNoSha = d => {
   const aj = readJson(runFiles(d).apply);
   return {
@@ -59,7 +58,6 @@ test('apply --show: EDIT shows diff', () => {
   assert.match(r.stdout, /\+line 2 modified/);
   assert.equal(readFileSync(join(b, target), 'utf8'), 'line 1\nline 2\n');
 
-  // Review focus: after editing staged file, rerun --show shows edited staged file and bank is unchanged
   wStaged(d, target, 'line 1\nline 2 updated again\n');
   const r2 = runT(b, 'curate', 'apply', '--run', id, '--show');
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
@@ -386,7 +384,6 @@ test('apply --yes: declined drafts append new and edit lines to curate/decisions
     { layer: 'rule', target: tEdit, kind: 'edit', summary: 'edit declined summary', src: B, run: id, date: tDay, reason: 'user declined edit', claims: [`${B}:3:1`] },
     { layer: 'rule', target: tMove, kind: 'edit', summary: 'move declined summary', src: B, run: id, date: tDay, reason: 'user declined move', claims: [`${B}:5:1`] },
   ]);
-  // Rerun same command: the merge key makes it idempotent, the file is unchanged
   const r2 = runT(b, 'curate', 'apply', '--run', id, '--yes', '1', '--decline-reasons', JSON.stringify({ 2: 'user declined new', 3: 'user declined edit', 4: 'user declined move' }));
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.equal(readFileSync(ledgerFile, 'utf8'), text1, 'no duplicates on rerun');
@@ -445,7 +442,6 @@ test('apply --veto-notes: updated note restored to startCommit content', () => {
     g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'note');
   });
   rep(d, 'note-two', { target: 'p/note-two', status: 'updated', summary: 'updates note two', claims: ['x:2:1'] });
-  // writeFileSync, not put(): put() backdates mtime, which hides the edit from git's stat cache
   writeFileSync(join(b, 'knowledge/p/note-two.md'), 'new\n');
   assert.equal(readFileSync(join(b, 'knowledge/p/note-two.md'), 'utf8'), 'new\n');
 
@@ -709,7 +705,6 @@ test('apply: a later call merges into apply.json, vetoed from the earlier call i
     vetoed: [{ target: 'p/note-one', status: 'new' }],
   });
 
-  // a later decision for the same draft replaces the earlier one
   wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1' }]);
   wStaged(d, t1, 'c1\n');
   assert.equal(runT(b, 'curate', 'apply', '--run', id, '--yes', '1').status, 0);
@@ -736,7 +731,6 @@ test('apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 
   }
 });
 
-// Staged runs. Fixture: bank repo with committed knowledge/demo/old.md, staged new demo/fresh (src A), updated demo/old (src B).
 let stagedTmpl = null;
 function stagedNotes() {
   if (!stagedTmpl) {
@@ -842,7 +836,7 @@ test('apply --veto-notes: staged new note veto exits 0, removes the staged file,
 
 test('apply --veto-notes: staged updated note veto leaves the bank note byte-identical, bank not restored', () => {
   const { b, id, d } = stagedNotes();
-  writeFileSync(join(b, 'knowledge/demo/old.md'), 'dirty uncommitted\n'); // a restore from startCommit would revert this
+  writeFileSync(join(b, 'knowledge/demo/old.md'), 'dirty uncommitted\n');
   const r = yes0(b, id, '--veto-notes', 'demo/old,demo/fresh');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(readFileSync(join(b, 'knowledge/demo/old.md'), 'utf8'), 'dirty uncommitted\n');

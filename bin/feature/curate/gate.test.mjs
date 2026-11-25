@@ -6,7 +6,6 @@ import { tmp, put, mkbank, putIn } from '../../testkit.mjs';
 import { writeJson } from '../../infra/util.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
-// One fixture bank per file: the bank root is pinned from MEMORY_BANK at first import (gate counts the bank's logs).
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
 const { gate, GATE_SKIP_NOTICE, curateBg } = await import('./bg.mjs');
@@ -148,7 +147,6 @@ test('gate: default ping treats any HTTP response as answering and a dead port a
   assert.deepEqual(await gate({ project: 'g9', cacheDir: tmp(), which: yes, env: { ...env, NINEROUTER_URL: 'http://127.0.0.1:1' } }), { ok: false, reason: 'no-router' });
 });
 
-// All-project pick: no `project` -> candidates are every dir under work/. The bank is shared in this file, so each test starts from an empty work/.
 const fresh = () => rmSync(join(bank, 'work'), { recursive: true, force: true });
 const logsOn = (proj, dates) => dates.forEach((d, i) => put(bank, `work/${proj}/log/${d}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`));
 const five = start => Array.from({ length: 10 }, (_, i) => `2025-${start}-${String(i + 1).padStart(2, '0')}`);

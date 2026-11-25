@@ -7,7 +7,6 @@ import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
 const RUN_ID = '20260101-120000-p';
-// One fixture bank per file: curate-inputs.mjs pins BANK from MEMORY_BANK at first import.
 const b = mkbank();
 process.env.MEMORY_BANK = b;
 const { curateInputs } = await import('./inputs.mjs');
@@ -70,7 +69,7 @@ test('curate-inputs: skillsHome entries classified by realpath (ours skipped, fr
   const sy = mkSkill(systemDir, 'sys', SK('sys', 'Sys.'));
   symlinkSync(bankSkill, join(home, 'mine'));
   symlinkSync(fw, join(home, 'fw'));
-  symlinkSync(sy, join(home, 'sys-link')); // same skill also reached through systemDir
+  symlinkSync(sy, join(home, 'sys-link'));
   const lines = (await skillsTxt(join(b, '.cache', 'curate', 'sk3'), { skillsHome: home, systemDir, frameworkDir })).split('\n').filter(Boolean);
   assert.equal(lines.filter(l => l.startsWith('mine |')).length, 1, lines.join('\n'));
   assert.equal(lines.filter(l => l.includes('| framework |')).length, 1, lines.join('\n'));
@@ -81,7 +80,7 @@ test('curate-inputs: skillsHome entries classified by realpath (ours skipped, fr
 test('curate-inputs: a skillsHome link to a skill nested inside a framework skill is labelled framework', async () => {
   clearSkills();
   const frameworkDir = tmp(), home = tmp();
-  mkSkill(frameworkDir, 'outer', SK('outer', 'Outer.')); // framework walk stops at a SKILL.md dir, so `inner` is only reachable via home
+  mkSkill(frameworkDir, 'outer', SK('outer', 'Outer.'));
   const inner = mkSkill(frameworkDir, 'outer/inner', SK('inner', 'Inner.'));
   symlinkSync(inner, join(home, 'inner'));
   const lines = (await skillsTxt(join(b, '.cache', 'curate', 'sk5'), { skillsHome: home, systemDir: join(tmp(), 'none'), frameworkDir })).split('\n').filter(Boolean);
@@ -103,7 +102,7 @@ test('curate-inputs: writes index.txt, rules.json, skills.txt into the run dir',
   put(b, 'knowledge/p/note-one.md', KN('note one summary'));
   put(b, 'knowledge/global/g-note.md', KN('global note summary'));
   put(b, 'rules/global/one.md', RULE('global rule summary'));
-  put(b, 'rules/p/two.md', '---\nsource: src/a.ts\n---\nbody\n'); // no summary -> ''
+  put(b, 'rules/p/two.md', '---\nsource: src/a.ts\n---\nbody\n');
   const dir = join(b, '.cache', 'curate', RUN_ID);
   mkdirSync(dir, { recursive: true });
   const skillsDir = tmp();
@@ -148,7 +147,6 @@ test('curate-inputs: wired through bank curate inputs --run <id>', async () => {
   assert.ok(existsSync(runFiles(dir).decisions('note')), 'decisions-note.txt written');
 });
 
-// Fresh ledger state per test: the bank b is shared, so clear both ledger files first.
 const clearLedger = () => { rmSync(join(b, 'curate', 'decisions.jsonl'), { force: true }); };
 const T = today();
 const DEC = (o) => ({ layer: 'rule', target: 'rules/p/x.md', kind: 'new', summary: 's', reason: 'nope', claims: ['a:1:1'], src: 'work/p/log/x.md', run: '20260101-120000-p', date: T, ...o });
@@ -159,9 +157,9 @@ test('curate-inputs: writes decisions-rule.txt and decisions-note.txt (layer-fil
   const dir = join(b, '.cache', 'curate', RUN3);
   mkdirSync(dir, { recursive: true });
   put(b, 'curate/decisions.jsonl', [
-    JSON.stringify(DEC({})), // rule decline
-    JSON.stringify(DEC({ target: 'rules/p/y.md', kind: 'skip', skip: 'no-evidence', summary: '', reason: 'no evidence', claims: [] })), // rule skip
-    JSON.stringify(DEC({ layer: 'note', target: 'knowledge/p/n.md', kind: 'skip', skip: 'dup-note', summary: 'dup', reason: 'covered', claims: [] })), // note skip
+    JSON.stringify(DEC({})),
+    JSON.stringify(DEC({ target: 'rules/p/y.md', kind: 'skip', skip: 'no-evidence', summary: '', reason: 'no evidence', claims: [] })),
+    JSON.stringify(DEC({ layer: 'note', target: 'knowledge/p/n.md', kind: 'skip', skip: 'dup-note', summary: 'dup', reason: 'covered', claims: [] })),
   ].join('\n') + '\n');
   const code = await curateInputs({ run: RUN3, dir, project: 'p' }, {});
   assert.equal(code, 0);

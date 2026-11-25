@@ -10,7 +10,6 @@ import { today } from '../../infra/time.mjs';
 import { WRITES } from './schema.mjs';
 import { manifestProblem, readReports, reportPath } from './reports.mjs';
 
-// End index (exclusive) of the JSON array or object that opens `t`, or -1 when it never closes.
 function valueEnd(t) {
   let depth = 0, str = false, esc = false;
   for (let i = 0; i < t.length; i++) {
@@ -23,7 +22,6 @@ function valueEnd(t) {
   return -1;
 }
 
-// Role output text -> the one JSON value inside a single code fence or before trailing prose, or null when nothing changes or the fix is not mechanical: two fences, or trailing text holding `[` or `{` (a second value: choosing one would be a judgement, so the role's retry fixes it).
 export function cleanJson(text) {
   const fences = [...text.matchAll(/```(?:json)?[ \t]*\r?\n([\s\S]*?)```/g)];
   if (fences.length > 1) return null;
@@ -38,7 +36,6 @@ export function cleanJson(text) {
   return t === text.trim() ? null : t + '\n';
 }
 
-// Staged notes the apply step would never promote: files no manifest entry names, and files of skip entries. Skipped when the manifest is absent or malformed (an empty read would delete every note).
 function staleStagedNotes(R) {
   const mf = F(R).manifest;
   if (!R.staged || !existsSync(mf) || manifestProblem(R)) return [];
@@ -47,13 +44,12 @@ function staleStagedNotes(R) {
   const written = new Set(entries.filter(r => WRITES.includes(r.status)).map(reportPath));
   const root = F(R).stage;
   let files = [];
-  try { files = readdirSync(join(root, 'knowledge'), { recursive: true }); } catch { /* no stage dir: nothing to repair */ }
+  try { files = readdirSync(join(root, 'knowledge'), { recursive: true }); } catch { }
   return files.map(String).filter(f => f.endsWith('.md')).map(f => `knowledge/${f}`)
     .filter(p => !written.has(p))
     .map(p => ({ path: p, why: named.has(p) ? 'skip entry' : 'orphan' }));
 }
 
-// Staged written notes whose frontmatter lacks a non-blank `created:`; a note with no frontmatter is left for verify.
 function notesMissingCreated(R) {
   if (!R.staged || manifestProblem(R)) return [];
   return readReports(R).filter(r => r && typeof r.target === 'string' && WRITES.includes(r.status)).map(reportPath)
@@ -63,7 +59,6 @@ function notesMissingCreated(R) {
     });
 }
 
-// drafts.json entries repeating a target merge into one: claims union, the first non-skip entry's fields win (a skip entry only when every entry skips). Repeated targets share one staged file, so the merge loses no body; the merged claims ride the kept entry's own quote and apply still shows that draft to the user.
 function mergeDraftTargets(drafts) {
   const out = [], at = new Map(), merged = [];
   for (const d of drafts) {
@@ -81,7 +76,6 @@ function mergeDraftTargets(drafts) {
   return { drafts: out, merged };
 }
 
-// write/manifest.json entries listing one claim id twice keep it once, first position; a mechanical fix: the same id twice names the same claim. A claim id shared by two entries stays for verify (which group owns it is a judgement). Returns the repeated ids as {entry, id} pairs, [] when nothing changes or the manifest is absent or malformed.
 function dedupeManifestClaims(R) {
   const mf = F(R).manifest;
   if (!existsSync(mf) || manifestProblem(R)) return [];
@@ -101,7 +95,6 @@ function dedupeManifestClaims(R) {
   return fixed;
 }
 
-// Prints one `repaired: ...` line per fix, each also a findings line; always exit 0 (verify stays the judge).
 export function repair(R) {
   const said = (message, target) => { console.log(message); appendFinding(R.dir, { step: 'verify', severity: 'repaired', message, target }); };
   for (const { path, why } of staleStagedNotes(R)) {

@@ -1,5 +1,3 @@
-// End-to-end curate ledger flow, CLI only: declines, skips, merge (RF4),
-// bounded slices (RF3), and bank check over the final bank.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
@@ -19,8 +17,6 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   const T = today();
   const { b, id, d, A, B, C } = flow();
 
-  // writer skip + one drafter skip + one non-skip draft (staged file, so apply is needed);
-  // verify needs a claim per draft: add a second lesson candidate and revalidate
   rep(d, 'skip-note', { target: NOTE_TARGET, status: 'skip', reason: 'dup-note', summary: 'covered by x' });
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   putIn(runFiles(d).extractOut(1), JSON.stringify({
@@ -37,12 +33,10 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   ]);
   wStaged(d, DECLINE_TARGET, 'rule body\n');
 
-  // inputs slices the ledger
   const rIn = runT(b, 'curate', 'inputs', '--run', id);
   assert.equal(rIn.status, 0, rIn.stdout + rIn.stderr);
   const ledgerFile = join(b, 'curate', 'decisions.jsonl');
 
-  // decline the non-skip draft, verify, commit: ledger holds decline + 2 skips
   const rAp = runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', '--decline-reasons', JSON.stringify({ 1: 'user declined' }));
   assert.equal(rAp.status, 0, rAp.stdout + rAp.stderr);
   assert.equal(verify(b, id).status, 0);
@@ -60,7 +54,6 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   assert.deepEqual(rs.map(r => r.run), [id, id, id]);
   for (const r of rs) assert.deepEqual(validateDecision(r), [], JSON.stringify(r));
 
-  // second run on the same bank: fresh log, same skip + decline -> merge keeps 3 lines (RF4)
   put(b, 'work/p/log/2026-01-02-0100-e.md', LOG('sess-e5'));
   const r2 = runT(b, 'curate', 'prep', '--project', 'p');
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
@@ -88,7 +81,6 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   assert.equal(rs.length, 3, 'merge keeps one line per root cause');
   assert.deepEqual(rs.map(r => r.run), [id2, id2, id2], 'repeated decisions carry the new run id');
 
-  // 3000 extra old-and-new note lines: slices stay bounded (RF3)
   const extra = [];
   for (let i = 0; i < 3000; i++) {
     extra.push(JSON.stringify({ layer: 'note', target: `knowledge/p/n${i}.md`, kind: 'skip', skip: 'thin', summary: `s${i}`, reason: 'thin note', claims: [], src: 'work/p/log/x.md', run: '20260101-000000-p', date: i % 2 ? '2026-01-01' : T }));
@@ -101,7 +93,6 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   const ruleTxt = readFileSync(runFiles(d2).decisions('rule'), 'utf8');
   assert.match(ruleTxt, /declined-new rules\/p\/decline-me\.md/, 'recent decline survives in the rule slice');
 
-  // check exits 0 on the final bank
   const chk = runT(b, 'check');
   assert.equal(chk.status, 0, chk.stdout + chk.stderr);
 });

@@ -15,7 +15,6 @@ import { putIn } from '../../testkit.mjs';
 const agentFile = a => join(ROOT, 'commands', 'curate', 'agents', `${a}.md`);
 const tmp = () => mkdtempSync(join(tmpdir(), 'runner-'));
 
-// Fake child: stdout/stderr emitters; `emit` runs after listeners attach.
 const fakeSpawn = emit => () => {
   const c = new EventEmitter();
   c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.kill = () => c.emit("close", null);
@@ -47,7 +46,7 @@ test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
   const ag = JSON.parse(after('--agents'))['curate-extractor'];
   assert.equal(ag.prompt, `${bodyOf(readFileSync(agentFile('curate-extractor'), 'utf8')).trim()}\n\n${BARE_NOTE}`);
   assert.ok(ag.description && ag.model === 'haiku' && ag.disallowedTools.includes('Bash'));
-  assert.ok(!ag.disallowedTools.includes('Edit'), 'Edit replaces Write under --bare'); // the extractor file disallows Edit
+  assert.ok(!ag.disallowedTools.includes('Edit'), 'Edit replaces Write under --bare');
   const allowed = a.slice(a.indexOf('--allowedTools') + 1);
   assert.ok(!allowed.some(x => x.startsWith('Bash')));
   const rd = realpathSync(runDir);
@@ -200,7 +199,6 @@ test('runRole: non-zero exit reports the stdout result subtype, not the stderr w
   assert.equal(n.error, 'exit 3');
 });
 
-// stream-json lines: an assistant tool_use event and its failing tool_result, as `claude -p --output-format stream-json --verbose` prints them
 const failingRead = (i, path) => [
   { type: 'assistant', message: { content: [{ type: 'tool_use', id: `t${i}`, name: 'Read', input: { file_path: path } }] } },
   { type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: `t${i}`, is_error: true, content: 'File does not exist.' }] } },

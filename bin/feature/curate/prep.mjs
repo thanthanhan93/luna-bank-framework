@@ -19,12 +19,10 @@ import { LAYER } from '../../entity/ledger.mjs';
 import { layerOf } from './target.mjs';
 import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS, BATCH_BUDGET } from './sections.mjs';
 
-// Owner of the --skip-session check (prep and drive): null when absent or valid.
 export const skipSessionError = v => v !== undefined && (typeof v !== 'string' || v.length < 8) ? '--skip-session needs a session id (full or a prefix of >= 8 chars)' : null;
 
 const intFlag = (v, dflt) => v === undefined ? dflt : Number(v);
 
-// Validated options of `curate prep`; { error } carries the message for exit 2.
 function parseOptions(o) {
   const all = !!o.all, batch = intFlag(o.batch, null);
   if (batch !== null && (!Number.isInteger(batch) || batch < 1)) return { error: 'bank: curate prep: --batch needs an integer >= 1' };
@@ -40,7 +38,6 @@ function parseOptions(o) {
   return { batch, budget, projs, latest, skip };
 }
 
-// The log and stub files of project p that no open run holds and --skip-session does not name, each with its parsed state.
 function collectEntries(p, skip, open) {
   const dir = join(BANK, 'work', p, 'log'), now = Date.now();
   let skipped = 0;
@@ -58,7 +55,6 @@ function collectEntries(p, skip, open) {
   return E;
 }
 
-// Units to extract (keep, oldest first) and files that are noise.
 function classifyUnits(E, p, live, latest) {
   const logs = E.filter(e => !isStub(e.f)), stubs = E.filter(e => isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
   const { units, orphans } = pairUnits(logs, stubs), noise = [];
@@ -73,8 +69,6 @@ function classifyUnits(E, p, live, latest) {
     if (!e.S || e.S.fresh || e.S.liveTr) continue;
     noise.push(f);
   }
-  // A unit whose log has every extract section blank or only `- none` has nothing to curate: the extractor would
-  // return [] and validation would deadlock the run. Route it (log and stub) to noise so the extractor never sees an empty unit.
   const curatable = [];
   for (const u of keep) {
     if (!hasCuratable(byF[u.log].text, EXTRACT_SECTIONS)) noise.push(...[u.log, u.stub].filter(Boolean));
@@ -86,13 +80,11 @@ function classifyUnits(E, p, live, latest) {
     }
   }
   keep = curatable;
-  // log names are YYYY-MM-DD-HHMM: sort by name = time, so batches run in time order and --latest keeps the newest N (orphan stubs are noise, not units)
   keep.sort((a, b) => a.log < b.log ? -1 : a.log > b.log ? 1 : 0);
   if (latest && keep.length > latest) keep.splice(0, keep.length - latest);
   return { keep, noise, byF };
 }
 
-// Pack greedily in time order: a new batch starts when the next unit would pass the budget or the unit cap; an oversize unit is alone.
 function packBatches(texts, budget, batch) {
   const batches = [];
   let size = 0;
@@ -129,7 +121,6 @@ function prepProject(ctx, p, opts, run0) {
   const rdir = runDir(BANK, run);
   let texts = keep.map(u => unitText(u, byF[u.log].text));
   const batches = packBatches(texts, budget, batch);
-  // --one-batch: a background run takes only the oldest units that fit one batch; the rest stay out of the run, so they stay uncurated
   let left = 0;
   if (o['one-batch'] && batches.length) {
     const n = batches[0].length;

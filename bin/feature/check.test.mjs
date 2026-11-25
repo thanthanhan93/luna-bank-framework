@@ -10,11 +10,10 @@ import { OUT_MAX } from '../infra/roots.mjs';
 import { tmp, mkput, run, spawnBank, mkrepo, note, g, mkEnv, runEnv, SCRIPT, stub } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 
-// `check` now reads settings files under the home, so every `run` test needs an empty one.
 process.env.HOME = tmp(); delete process.env.CLAUDE_CONFIG_DIR;
 
 const FM = '---\nsource: s\ncreated: 2026-01-01\n---\n';
-const put = mkput(0); // put with no age: mtime = now (as in the old bank.test)
+const put = mkput(0);
 
 test('check: clean bank passes, long backlog item is fine', () => {
   const bank = tmp();
@@ -90,7 +89,7 @@ test('check: warns when the index collapses over the 120-line cap; 118 notes sta
 
 test('check: `protocol` size equals the chars `context protocol` prints for the same bank', () => {
   const bank = tmp(), c = run(bank, tmp(), 'check'), p = run(bank, tmp(), 'context', 'protocol');
-  assert.equal(+c.stdout.match(/^  glossary \d+, protocol (\d+)$/m)[1], [...p.stdout].length); // chars, as OUT_MAX/OUT_WARN count; wc -c counts bytes (protocol has non-ASCII)
+  assert.equal(+c.stdout.match(/^  glossary \d+, protocol (\d+)$/m)[1], [...p.stdout].length);
 });
 
 test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real protocol untouched)', () => {
@@ -161,7 +160,7 @@ test('check: rules warn counts body chars after frontmatter, global and project 
 
 test('check: protocol refs named both ways', () => {
   const d = tmp();
-  for (const f of ['protocol.md', 'glossary.md', 'log.md', 'orphan.md']) put(d, f, 'x\n'); // glossary.md is printed at session start: exempt from "not named"
+  for (const f of ['protocol.md', 'glossary.md', 'log.md', 'orphan.md']) put(d, f, 'x\n');
   assert.deepEqual(checkProtocolRefs('Read ${BANK_REF}/missing-ref.md and ${BANK_REF}/log.md', d), [
     'protocol/protocol.md: ref ${BANK_REF}/missing-ref.md missing',
     'protocol/orphan.md: not named in protocol.md; add a "Read ${BANK_REF}/orphan.md" trigger',
@@ -380,7 +379,6 @@ test('check: ROLE_SECTIONS heading anchors validation', () => {
 });
 
 
-// A valid ledger decision line (ledger schema per validateDecision).
 const ledLine = (o = {}) => JSON.stringify({ layer: 'rule', target: 'rules/p/x.md', kind: 'new', summary: 's', reason: 'nope', claims: ['a:1:1'], src: 'work/p/log/x.md', run: '20260101-120000-p', date: '2026-10-30', ...o });
 
 test('check: valid curate/decisions.jsonl passes', () => {
@@ -487,7 +485,7 @@ test('check warns, never fails, when the whole session-start load passes 45000',
 
 test('check: the ceiling counts glossary, protocol and works, not only rules, index and skills', () => {
   const bank = tmp(), repo = mkrepo('p'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  put(bank, 'rules/global/g.md', FM + 'x'.repeat(28000)); // with glossary and protocol (about 14000) under 45000
+  put(bank, 'rules/global/g.md', FM + 'x'.repeat(28000));
   put(bank, 'work/p/backlog/i0.md', `# item 0\nIntent: ${'w'.repeat(3500)}\n`);
   put(bank, 'work/p/backlog/i0.claim', `${br}\n`);
   const r = checkIn(bank, repo), p = +r.stdout.match(/^  p +\d+ +\d+ +\d+\/120 +\d+ +(\d+) \/ 45000 /m)[1];
@@ -502,11 +500,11 @@ test('check session skips the project rules switched off, keeps global rules', (
   put(bank, 'rules/p/mine.md', FM + 'y'.repeat(500));
   const total = out => +out.match(/context session \(p\): session-start load (\d+) chars/)[1];
   const on = total(checkIn(bank, repo).stdout);
-  const rulesCol = +checkIn(bank, repo).stdout.match(/^  p +(\d+) /m)[1]; // printed project rules, as the SIZE table shows them
+  const rulesCol = +checkIn(bank, repo).stdout.match(/^  p +(\d+) /m)[1];
   put(bank, '.cache/context-off', 'rules\n');
   const off = total(checkIn(bank, repo).stdout);
-  assert.equal(on - off, rulesCol); // the project rules' printed length; global rules have no switch
-  assert.ok(on - off > 500); // printed length carries the header line on top of the 500 body chars
+  assert.equal(on - off, rulesCol);
+  assert.ok(on - off > 500);
 });
 
 test('check session is glossary + protocol + global rule bodies + printed project rules, index, skills, works', () => {
@@ -518,10 +516,9 @@ test('check session is glossary + protocol + global rule bodies + printed projec
   const r = checkIn(bank, mkrepo('p'));
   const m = r.stdout.match(/^  p +(\d+) +(\d+) +\d+\/120 +(\d+) +(\d+) \/ 45000 /m), sh = r.stdout.match(/glossary (\d+), protocol (\d+)/), works = +r.stdout.match(/works: .*\bp (\d+)/)[1];
   assert.ok(m && sh);
-  assert.equal(+m[4], +sh[1] + +sh[2] + 1000 + +m[1] + +m[2] + +m[3] + works); // global skills are 0 here
+  assert.equal(+m[4], +sh[1] + +sh[2] + 1000 + +m[1] + +m[2] + +m[3] + works);
 });
 
-// checkData is bound to MEMORY_BANK at import, so it runs in a child process with the bank and repo of the test.
 const checkDataIn = (bank, repo) => {
   const r = spawnSync('node', ['--input-type=module', '-e', `import(${JSON.stringify(new URL('./check.mjs', import.meta.url).href)}).then(m => console.log(JSON.stringify(m.checkData())))`], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
@@ -550,7 +547,7 @@ test('checkData: sizes carry parts and session that agree with total, switches z
   assert.equal(q.parts.works, 0);
   assert.equal(p.session - q.session, p.rules + p.works);
   assert.equal(q.session, sum(off, q));
-  assert.equal(q.rules, p.rules); // raw lengths ignore the switches
+  assert.equal(q.rules, p.rules);
   assert.equal(q.works, p.works);
 });
 
@@ -588,7 +585,6 @@ test('check: learned-skill descriptions over 10000 warn, exit 0', () => {
   assert.doesNotMatch(globalOver.stdout, /warn: skills \(p\)/);
 });
 
-// GUARD.md lint (guards layer: in LAYERS, not in CONTEXT_LAYERS)
 const DECL = (id = 'g1', body = 'Do not force push.\n') => `---\nid: ${id}\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\nmatch-command: git push .*--force\n---\n${body}`;
 const BAD_CELL_DECL = `---\nid: g1\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: inject\nmatch-command: git push .*--force\n---\nDo not force push.\n`;
 const guardRaw = (bank, scope, id, text) => put(bank, `guards/${scope}/${id}/GUARD.md`, text);
@@ -712,7 +708,6 @@ test('check ok with no guards dir', () => {
   assert.doesNotMatch(r.stdout, /guards\//);
 });
 
-// Dispatcher absence (docs/spec/memory/guards.md "6. Read: list, show, absence") and the luna-bank plugin hook install and foreign settings hooks (docs/spec/memory/README.md "10. Check")
 const gtext = (o = {}) => ['---', 'id: g1', 'behaviour: b', 'fact: f', 'parent: bug', 'source: user order', `created: ${o.created ?? '2026-11-01'}`, `event: ${o.event ?? 'before-tool'}`, 'match-content: x', `effect: ${o.effect ?? 'block'}`, ...(o.cli ? [`cli: ${o.cli}`] : []), '---', 'body', ''].join('\n');
 const sess = (bank, p, name, id) => put(bank, `work/${p}/log/${name}.md`, `---\nsession: ${id}\ncwd: /x\n---\nDone: x\n`);
 const sig = (bank, p, date, sid8) => put(bank, `work/${p}/guards/${date}-${sid8}.jsonl`, '{"ts":"2026-11-02T10:00:00.000Z","guard":"g1","version":"0a1b2c3d","kind":"run"}\n');
@@ -884,12 +879,10 @@ test('check: no guards means no dispatcher report', () => {
 });
 
 const HOOK = (command, matcher = 'Bash', event = 'PreToolUse') => ({ hooks: { [event]: [{ matcher, hooks: [{ type: 'command', command }] }] } });
-// A plugin entry whose copy carries the framework's hooks, as setup installs it.
 const pluginFix = (cfg, copy, present = true) => {
   put(copy, 'hooks/hooks.json', readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8'));
   put(cfg, 'plugins/installed_plugins.json', JSON.stringify({ plugins: present ? { 'luna-bank@luna-bank': [{ scope: 'user', installPath: copy }] } : {} }));
 };
-// inHome registers a working plugin install in the temp home so hook warns stay out of unrelated tests.
 const inHome = (bank, home, cwd) => {
   pluginFix(join(home, '.claude'), tmp());
   return spawnBank(['check'], { env: mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: join(home, '.claude') }), cwd });
@@ -954,7 +947,6 @@ test('check: no settings files gives no settings warns', () => {
   assert.doesNotMatch(r.stdout, /settings\.json/);
 });
 
-// Fixture rerun (bin/cmd/check.mjs only, never checkData)
 const CHECK = 'export default e => e.tool_input?.command === "x";\n';
 const fx = (expect, command) => JSON.stringify({ expect, event: { tool_name: 'Bash', tool_input: { command } } });
 const CHECK_DECL = () => DECL('g1').replace(/match-command: .*\n/, '');
@@ -1056,7 +1048,7 @@ test('check: work docs layout warns on loose files and unknown folders', () => {
   put(bank, 'work/p/docs/2026-11-01-some-session/c.py', 'x\n');
   put(bank, 'work/p/docs/loose-plan.md', 'x\n');
   put(bank, 'work/p/docs/misc/d.md', 'x\n');
-  put(bank, 'work/q/backlog/baz.md', '# baz\n'); // project without a docs folder: no warn, no crash
+  put(bank, 'work/q/backlog/baz.md', '# baz\n');
   const r = run(bank, tmp(), 'check');
   const warns = r.stdout.split('\n').filter(l => /^warn: work\/\w+\/docs\//.test(l));
   assert.deepEqual(warns, [
@@ -1117,9 +1109,7 @@ test('check: CONTEXT_WARN counts glossary, protocol, global rules and skills, pl
   const r = checkIn(bank, repo);
   assert.equal(r.status, 0);
   assert.match(r.stdout, /^warn: context session \(cw\): session-start load \d+ chars, warn at 45000$/m);
-  // no load-time enforcement: context commands still deliver full content
   assert.match(run(bank, repo, 'context', 'rules').stdout, /p{4000}/);
-  // switching off a project part drops it from the counted total
   put(bank, '.cache/context-off', 'rules\n');
   const dOff = checkDataIn(bank, repo), pOff = dOff.sizes.find(s => s.scope === 'cw');
   assert.equal(pOff.parts.rules, 0);

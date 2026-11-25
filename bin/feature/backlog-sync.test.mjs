@@ -10,7 +10,6 @@ import { runInProc } from '../../tools/inproc.mjs';
 const MOD = new URL('./backlog-sync.mjs', import.meta.url).href;
 const DAY = 'a-' + today() + '.md';
 
-// Fake gh: prints $GH_PR for `pr`, $GH_REPO for `repo`, exits $GH_RC, logs "$PWD $@" to $GH_LOG.
 const fakeGh = () => {
   const bin = join(tmp(), 'bin');
   mkdirSync(bin);
@@ -287,7 +286,6 @@ test('sync: concurrent comment while gh runs is preserved in done/ and never lea
 });
 
 test('sync: moves a todo item to ready and clears waits-on once its waits-on item is done', () => {
-  // (a) waited item closed earlier via done/
   const s = setup({ link: false, item: '---\ncreated: 2026-11-21\nkind: feat\nstatus: todo\nwaits-on: blocker\n---\n# a\nIntent: ship a\nTodo:\n' });
   put(s.bank, 'work/p/backlog/done/blocker-2026-11-22.md', '---\nstatus: done\n---\n# Blocker\n');
   put(s.bank, 'work/p/backlog/cond.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: todo\nwaits-on: CI is green\n---\n# Cond\nIntent: ship cond\n');
@@ -325,7 +323,6 @@ test('sync: cache write failure logs to stderr, exits 0, and preserves old cache
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stderr, /^bank: backlog sync: cache: /m);
     assert.deepEqual(cacheOf(s), old);
-    // Next sync with gh down reads the preserved old cache entry
     const r2 = syncRaw(s, { GH_RC: '1' });
     assert.equal(r2.status, 0);
     assert.equal(cacheOf(s)['p/a'].pr, 7);

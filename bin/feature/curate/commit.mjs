@@ -13,9 +13,6 @@ import { recordDecisions, LAYER, isDraftLayer } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
-// Rule and skill decision body lines from apply.json
-// (pinned shape {applied: [{target, kind: 'rule'|'skill'|'note', status: 'new'|'updated'}], declined: [{target, reason}], vetoed: [{target, status}]});
-// absent file or sections -> no lines, no error.
 export const CURATE_COMMIT_PREFIX = 'curate: ';
 
 function applyLines(ap) {
@@ -39,9 +36,6 @@ function applyLines(ap) {
   return lines;
 }
 
-// Ledger decisions for this run's skips (R2): drafter skips from drafts.json, writer skips
-// from the reports (note lines store target = knowledge/<scope>/<slug>.md, R6). Exported for
-// tests. Pure: no IO; entries are validated by the caller / recordDecisions.
 export function skipDecisions(R, drafts, reports, lg) {
   const out = [];
   for (const d of Array.isArray(drafts) ? drafts : []) {
@@ -59,7 +53,6 @@ const fail = msg => { console.error(`bank: curate commit: ${msg}`); return 1; };
 
 const listOf = v => Array.isArray(v) ? v : [];
 
-// apply.json is the receipt: its applied and declined lists, [] when the file or a section is absent.
 function outcomesOf(ap) {
   const ok = ap && !Array.isArray(ap);
   return { applied: ok && Array.isArray(ap.applied) ? ap.applied : [], declined: ok && Array.isArray(ap.declined) ? ap.declined : [] };
@@ -70,7 +63,6 @@ function hasUndecidedDraft(drafts, applied, declined) {
   return listOf(drafts).findIndex(d => !d?.skip && !decided.has(d?.target));
 }
 
-// The approved and declined decisions of the run, each with its source files.
 function decisionsOf(drafts, lg, applied, declined) {
   const srcMap = new Map(listOf(drafts).filter(d => d?.src).map(d => [d.target, d.src]));
   const srcOf = t => srcMap.get(t) || groupSrc(lg, t);
@@ -80,10 +72,6 @@ function decisionsOf(drafts, lg, applied, declined) {
   ];
 }
 
-// R2: commit records the run's drafter and writer skips in the ledger (apply writes the
-// user declines); bank sync then commits the ledger file. A rerun after a failed sync
-// re-records: the merge key makes that idempotent (RF4). recordDecisions validates: a
-// problem returns the ledger message before anything is stamped or committed.
 function recordSkips(R, drafts, reports, lg) {
   const sk = skipDecisions(R, drafts, reports, lg);
   try {
@@ -94,7 +82,6 @@ function recordSkips(R, drafts, reports, lg) {
   return null;
 }
 
-// C5: a written file sync will hold back as a possible secret leaves the commit, so its sources stay in log/
 function archiveResolved(R, ap, reports, drafts, dec) {
   const held = [
     ...reports.filter(r => r && typeof r === 'object' && WRITES.includes(r.status) && secretOf(reportPath(r))),
@@ -106,14 +93,12 @@ function archiveResolved(R, ap, reports, drafts, dec) {
 }
 
 function printDataWarnings() {
-  const { bad, warn } = checkData(); // output is a note for the user, never halts
+  const { bad, warn } = checkData();
   for (const m of [...bad, ...warn]) {
     console.log(m.startsWith('warn:') ? m : `warn: ${m}`);
   }
 }
 
-// apply.json is the receipt: a non-skip manifest note absent from applied (vetoed)
-// leaves the body and the head count; with no apply.json the raw manifest reports.
 function commitMessage(R, ap, applied, reports, dec, toArchive) {
   const p = R.project;
   const noteApplied = new Set(applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
@@ -141,13 +126,10 @@ async function syncAndStamp(R, F, git, { head, body }) {
   writeFileSync(msg, body);
   const synced = await syncBank(msg);
   if (synced.code) return fail('bank sync failed; rerun curate commit');
-  // sync exits 0 on a failed commit (index.lock, hook, identity) and may rebase our commit:
-  // find it by its run: line, anchored so run id `a` never matches `a-2`
   const sha = git('log', '-1', '--grep', `^run: ${R.run}$`, '--format=%h').trim();
   if (!sha) return fail(`no commit with run: ${R.run} (see bank sync line above); rerun curate commit`);
   writeFileSync(F.committed, sha + '\n');
   console.log(`committed ${sha}: ${head}`);
-  // the commit stands; a later `bank sync` pushes it (C5: the user sees it is local only)
   if (synced.unpushed) console.error(`bank: curate commit: ${sha} not pushed: ${synced.unpushed}; run bank sync to push`);
   return 0;
 }
