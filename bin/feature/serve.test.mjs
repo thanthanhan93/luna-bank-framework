@@ -1,22 +1,79 @@
-import { test } from 'node:test';
+import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, existsSync, symlinkSync, rmSync, realpathSync, mkdirSync, chmodSync } from 'node:fs';
+import { writeFileSync, readFileSync, existsSync, symlinkSync, rmSync, realpathSync, mkdirSync, chmodSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { request } from 'node:http';
 import { once } from 'node:events';
 import vm from 'node:vm';
 import { runInNewContext } from 'node:vm';
-import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, SCRIPT as BANK_CLI } from '../testkit.mjs';
+import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank, SCRIPT as BANK_CLI } from '../testkit.mjs';
 
-const put = mkput(0);
+let putAge = 0;
+const put = (root, rel, s, age = putAge) => mkput(age)(root, rel, s);
 const unpackState = s => ({ ...s, files: s.files.map(([dir, name, flags, rest]) => ({ ...rest, p: s.dirs[dir] + "/" + name, tracked: !!(flags & 1), ...((flags & 6) ? { curated: !!(flags & 2) } : {}) })) });
 
 const SCRIPT = new URL('./serve.mjs', import.meta.url).pathname;
+const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+const SERVE_SCRIPT = new vm.Script(SERVE_HTML.slice(SERVE_HTML.indexOf('<script>') + 8, SERVE_HTML.lastIndexOf('</script>')));
 const raw = (port, path, host) => new Promise((ok, no) => request({ port, path, headers: { host } }, r => { r.resume(); ok(r.statusCode); }).on('error', no).end());
 
+const clearDir = (d, keep = null) => {
+  if (!existsSync(d)) return;
+  for (const e of readdirSync(d)) if (e !== keep) rmSync(join(d, e), { recursive: true, force: true });
+};
+
+let sharedSrv, sharedBase, sharedPort, sharedBank, sharedTrash;
+let sharedGitSrv, sharedGitBase, sharedGitBank, sharedGitTrash, sharedGitHead;
+
+const startSrv = async (bank, extraEnv = {}) => {
+  const env = { ...process.env, MEMORY_BANK: bank, ...extraEnv };
+  if (!('BANK_TRASH' in extraEnv)) delete env.BANK_TRASH;
+  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env });
+  const [line] = await once(srv.stdout, 'data');
+  const port = +String(line).match(/:(\d+)/)[1];
+  return { srv, port, base: `http://127.0.0.1:${port}` };
+};
+
+before(async () => {
+  sharedBank = tmp('srv-bank-');
+  sharedTrash = join(tmp('srv-trash-'), 'trash');
+  sharedGitBank = mkbank();
+  sharedGitTrash = join(tmp('srv-gtrash-'), 'trash');
+  sharedGitHead = g(sharedGitBank, 'rev-parse', 'HEAD').trim();
+  const [a, b] = await Promise.all([
+    startSrv(sharedBank, { BANK_TRASH: sharedTrash }),
+    startSrv(sharedGitBank, { BANK_TRASH: sharedGitTrash }),
+  ]);
+  sharedSrv = a.srv; sharedBase = a.base; sharedPort = a.port;
+  sharedGitSrv = b.srv; sharedGitBase = b.base;
+});
+
+after(() => {
+  sharedSrv?.kill();
+  sharedGitSrv?.kill();
+});
+
+const useBank = () => {
+  putAge += 0.1;
+  clearDir(sharedBank);
+  clearDir(sharedTrash);
+  return { bank: sharedBank, trash: sharedTrash, base: sharedBase, port: sharedPort };
+};
+
+const useGitBank = () => {
+  putAge += 0.1;
+  clearDir(sharedGitBank, '.git');
+  clearDir(sharedGitTrash);
+  if (readFileSync(join(sharedGitBank, '.git/config'), 'utf8').includes('[remote "origin"]')) {
+    g(sharedGitBank, 'remote', 'remove', 'origin');
+  }
+  g(sharedGitBank, 'reset', '--hard', '-q', sharedGitHead);
+  return { bank: sharedGitBank, trash: sharedGitTrash, base: sharedGitBase };
+};
+
 test('serve: list+refs, read, delete to trash, restore; refuses traversal, symlinks, foreign Host, headerless mutations', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash'), out = join(tmp(), 'outside.md');
+  const { bank, base, port } = useBank(), out = join(tmp(), 'outside.md');
   writeFileSync(out, 'SECRET');
   put(bank, 'knowledge/p/note-list.md', '---\nsummary:\n  - x\n  - y\n---\nbody\n');
   put(bank, 'knowledge/p/note-a.md', '---\nsource: x\ncreated: 2026-01-01\nsummary: note A\n---\nbody\n');
@@ -27,76 +84,71 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   put(bank, 'work/p/backlog/a-taken.md', '# a\n- [ ] do\n'); put(bank, 'work/p/backlog/a-taken.claim', 'sess1\ncheckout: /nonexistent/bogus\nlinked: 2026-11-01T00:00:00.000Z\n');
   put(bank, 'work/p/backlog/b-blocked.md', '# b\n- [ ] do (blocked: x)\n'); put(bank, 'work/p/backlog/c-plain.md', '# c\n- [ ] do\n');
   symlinkSync(out, join(bank, 'rules/global/link.md'));
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
-    const call = (path, method = 'GET', h = { 'x-bank': '1' }) => fetch(base + path, { method, headers: h });
-    const st = async () => unpackState(await (await call('/api/state')).json());
+  const call = (path, method = 'GET', h = { 'x-bank': '1' }) => fetch(base + path, { method, headers: h });
+  const st = async () => unpackState(await (await call('/api/state')).json());
 
-    const stateResponse = await call('/api/state');
-    const stateText = await stateResponse.text();
-    let s = unpackState(JSON.parse(stateText));
-    assert.ok(Buffer.byteLength(stateText) < 20000, 'fixture state payload remains small');
-    const knowledgeResponse = await call('/api/tab?k=knowledge');
-    const knowledgeText = await knowledgeResponse.text();
-    assert.ok(Buffer.byteLength(knowledgeText) < Buffer.byteLength(stateText), 'knowledge tab is smaller than fixture state');
-    assert.deepEqual(Object.keys(JSON.parse(knowledgeText)).sort(), ['knowledge/p/note-a.md', 'knowledge/p/note-list.md']);
-    assert.deepEqual(s.files.map(f => f.p).sort(), ['docs/q/z.json', 'knowledge/p/note-a.md', 'knowledge/p/note-list.md', 'rules/global/r.md', 'work/p/backlog/a-taken.md', 'work/p/backlog/b-blocked.md', 'work/p/backlog/c-plain.md', 'work/p/docs/x/2026-01-01-y-plan.md', 'work/p/docs/x/2026-01-01-y-report.html', 'work/p/docs/x/2026-01-02-z-report.html']); // symlink, dotfile, non-.md outside docs not listed
+  const stateResponse = await call('/api/state');
+  const stateText = await stateResponse.text();
+  let s = unpackState(JSON.parse(stateText));
+  assert.ok(Buffer.byteLength(stateText) < 20000, 'fixture state payload remains small');
+  const knowledgeResponse = await call('/api/tab?k=knowledge');
+  const knowledgeText = await knowledgeResponse.text();
+  assert.ok(Buffer.byteLength(knowledgeText) < Buffer.byteLength(stateText), 'knowledge tab is smaller than fixture state');
+  assert.deepEqual(Object.keys(JSON.parse(knowledgeText)).sort(), ['knowledge/p/note-a.md', 'knowledge/p/note-list.md']);
+  assert.deepEqual(s.files.map(f => f.p).sort(), ['docs/q/z.json', 'knowledge/p/note-a.md', 'knowledge/p/note-list.md', 'rules/global/r.md', 'work/p/backlog/a-taken.md', 'work/p/backlog/b-blocked.md', 'work/p/backlog/c-plain.md', 'work/p/docs/x/2026-01-01-y-plan.md', 'work/p/docs/x/2026-01-01-y-report.html', 'work/p/docs/x/2026-01-02-z-report.html']); // symlink, dotfile, non-.md outside docs not listed
 
-    const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
-    const itOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`);
-    assert.equal(stOf('a-taken'), 'idle'); assert.equal(itOf('a-taken').drift, 'checkout missing'); // linked, checkout gone
-    assert.equal(stOf('b-blocked'), 'open'); assert.deepEqual(itOf('b-blocked').flags, []); assert.equal(stOf('c-plain'), 'open');
-    const meta = await (await call('/api/tab')).json();
-    assert.equal(meta['knowledge/p/note-a.md'][0], 'note A'); assert.equal(meta['knowledge/p/note-list.md'][0], 'x y');
-    const refs = await (await call('/api/refs')).json(); // refs are the slow O(n²) scan: separate endpoint, merged client-side
-    assert.deepEqual(refs.refs['knowledge/p/note-a.md'], ['rules/global/r.md']); assert.deepEqual(refs.refs['work/p/docs/x/2026-01-01-y-plan.md'], ['work/p/docs/x/2026-01-02-z-report.html']); assert.deepEqual(refs.refs['work/p/docs/x/2026-01-01-y-report.html'], []); // empty array: listed, unreferenced
-    assert.equal(meta['rules/global/r.md'][0], 'RULE ONE, see note-a');
+  const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
+  const itOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`);
+  assert.equal(stOf('a-taken'), 'idle'); assert.equal(itOf('a-taken').drift, 'checkout missing'); // linked, checkout gone
+  assert.equal(stOf('b-blocked'), 'open'); assert.deepEqual(itOf('b-blocked').flags, []); assert.equal(stOf('c-plain'), 'open');
+  const meta = await (await call('/api/tab')).json();
+  assert.equal(meta['knowledge/p/note-a.md'][0], 'note A'); assert.equal(meta['knowledge/p/note-list.md'][0], 'x y');
+  const refs = await (await call('/api/refs')).json(); // refs are the slow O(n²) scan: separate endpoint, merged client-side
+  assert.deepEqual(refs.refs['knowledge/p/note-a.md'], ['rules/global/r.md']); assert.deepEqual(refs.refs['work/p/docs/x/2026-01-01-y-plan.md'], ['work/p/docs/x/2026-01-02-z-report.html']); assert.deepEqual(refs.refs['work/p/docs/x/2026-01-01-y-report.html'], []); // empty array: listed, unreferenced
+  assert.equal(meta['rules/global/r.md'][0], 'RULE ONE, see note-a');
 
-    assert.equal(await (await call('/api/file?p=rules/global/r.md')).text(), 'RULE ONE, see note-a\n');
-    assert.equal((await call('/')).status, 200);
-    const html = await call('/api/file?p=work/p/docs/x/2026-01-01-y-report.html');
-    assert.equal(await html.text(), '<title>Hi &amp; page</title><p>hi</p>\n'); assert.equal(meta['work/p/docs/x/2026-01-01-y-report.html'][0], 'Hi & page'); assert.equal(meta['docs/q/z.json'][0], ''); assert.match(html.headers.get('content-type'), /^text\/plain/); // source view, never rendered in the app origin
-    const page = await call('/api/open?p=work/p/docs/x/2026-01-01-y-report.html');
-    assert.match(page.headers.get('content-type'), /^text\/html/); assert.equal(page.headers.get('content-security-policy'), 'sandbox allow-scripts'); assert.equal(page.headers.get('x-frame-options'), 'DENY');
-    assert.equal((await call('/api/open?p=work/p/docs/x/2026-01-01-y-plan.md')).status, 404); // only .html opens as a page
-    assert.equal((await call('/api/file?p=knowledge/p/stray.txt')).status, 404);
-    assert.equal((await call('/api/file?p=work/p/docs/x/.DS_Store')).status, 404);
-    assert.equal((await call('/api/file?p=work/p/docs/x/2026-01-01-y-report.html', 'DELETE')).status, 204);
-    const hid = (await st()).trash.find(x => x.p === 'work/p/docs/x/2026-01-01-y-report.html').id;
-    assert.equal((await call(`/api/restore?id=${hid}&p=work/p/docs/x/2026-01-01-y-report.html`, 'POST')).status, 204);
-    assert.ok(existsSync(join(bank, 'work/p/docs/x/2026-01-01-y-report.html')));
+  assert.equal(await (await call('/api/file?p=rules/global/r.md')).text(), 'RULE ONE, see note-a\n');
+  assert.equal((await call('/')).status, 200);
+  const html = await call('/api/file?p=work/p/docs/x/2026-01-01-y-report.html');
+  assert.equal(await html.text(), '<title>Hi &amp; page</title><p>hi</p>\n'); assert.equal(meta['work/p/docs/x/2026-01-01-y-report.html'][0], 'Hi & page'); assert.equal(meta['docs/q/z.json'][0], ''); assert.match(html.headers.get('content-type'), /^text\/plain/); // source view, never rendered in the app origin
+  const page = await call('/api/open?p=work/p/docs/x/2026-01-01-y-report.html');
+  assert.match(page.headers.get('content-type'), /^text\/html/); assert.equal(page.headers.get('content-security-policy'), 'sandbox allow-scripts'); assert.equal(page.headers.get('x-frame-options'), 'DENY');
+  assert.equal((await call('/api/open?p=work/p/docs/x/2026-01-01-y-plan.md')).status, 404); // only .html opens as a page
+  assert.equal((await call('/api/file?p=knowledge/p/stray.txt')).status, 404);
+  assert.equal((await call('/api/file?p=work/p/docs/x/.DS_Store')).status, 404);
+  assert.equal((await call('/api/file?p=work/p/docs/x/2026-01-01-y-report.html', 'DELETE')).status, 204);
+  const hid = (await st()).trash.find(x => x.p === 'work/p/docs/x/2026-01-01-y-report.html').id;
+  assert.equal((await call(`/api/restore?id=${hid}&p=work/p/docs/x/2026-01-01-y-report.html`, 'POST')).status, 204);
+  assert.ok(existsSync(join(bank, 'work/p/docs/x/2026-01-01-y-report.html')));
 
-    for (const p of ['../outside.md', 'rules/global/link.md', 'rules/global', 'x.md', '/etc/hosts'])
-      assert.equal((await call(`/api/file?p=${encodeURIComponent(p)}`, 'DELETE')).status, 404, p);
-    assert.ok(existsSync(out));
-    assert.equal(await raw(port, '/api/state', 'evil.com'), 403);
-    assert.equal((await call('/api/file?p=knowledge/p/note-a.md', 'DELETE', {})).status, 403); // no x-bank header
-    assert.ok(existsSync(join(bank, 'knowledge/p/note-a.md')));
+  for (const p of ['../outside.md', 'rules/global/link.md', 'rules/global', 'x.md', '/etc/hosts'])
+    assert.equal((await call(`/api/file?p=${encodeURIComponent(p)}`, 'DELETE')).status, 404, p);
+  assert.ok(existsSync(out));
+  assert.equal(await raw(port, '/api/state', 'evil.com'), 403);
+  assert.equal((await call('/api/file?p=knowledge/p/note-a.md', 'DELETE', {})).status, 403); // no x-bank header
+  assert.ok(existsSync(join(bank, 'knowledge/p/note-a.md')));
 
-    assert.equal((await call('/api/file?p=knowledge/p/note-a.md', 'DELETE')).status, 204);
-    assert.ok(!existsSync(join(bank, 'knowledge/p/note-a.md')));
-    s = await st();
-    assert.deepEqual(s.trash.map(x => x.p), ['knowledge/p/note-a.md']);
-    const { id } = s.trash[0];
+  assert.equal((await call('/api/file?p=knowledge/p/note-a.md', 'DELETE')).status, 204);
+  assert.ok(!existsSync(join(bank, 'knowledge/p/note-a.md')));
+  s = await st();
+  assert.deepEqual(s.trash.map(x => x.p), ['knowledge/p/note-a.md']);
+  const { id } = s.trash[0];
 
-    assert.equal((await call(`/api/restore?id=${id}&p=../outside.md`, 'POST')).status, 400);
-    put(bank, 'knowledge/p/note-a.md', 'new\n'); // late claimant: same path recreated after delete
-    assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 409);
-    put(bank, 'knowledge/p/note-a.md', ''); await call('/api/file?p=knowledge/p/note-a.md', 'DELETE');
-    assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 204);
-    assert.equal((await call('/api/file?p=knowledge/p/note-a.md')).status, 200);
-    assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 404);
-    assert.equal((await st()).trash.length, 1); // the empty file deleted above stays in trash
-    const id2 = (await st()).trash[0].id;
-    rmSync(join(bank, 'knowledge/p/note-a.md')); symlinkSync(join(tmp(), 'gone.md'), join(bank, 'knowledge/p/note-a.md')); // dangling symlink at the restore target
-    assert.equal((await call(`/api/restore?id=${id2}&p=knowledge/p/note-a.md`, 'POST')).status, 409);
-  } finally { srv.kill(); }
+  assert.equal((await call(`/api/restore?id=${id}&p=../outside.md`, 'POST')).status, 400);
+  put(bank, 'knowledge/p/note-a.md', 'new\n'); // late claimant: same path recreated after delete
+  assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 409);
+  put(bank, 'knowledge/p/note-a.md', ''); await call('/api/file?p=knowledge/p/note-a.md', 'DELETE');
+  assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 204);
+  assert.equal((await call('/api/file?p=knowledge/p/note-a.md')).status, 200);
+  assert.equal((await call(`/api/restore?id=${id}&p=knowledge/p/note-a.md`, 'POST')).status, 404);
+  assert.equal((await st()).trash.length, 1); // the empty file deleted above stays in trash
+  const id2 = (await st()).trash[0].id;
+  rmSync(join(bank, 'knowledge/p/note-a.md')); symlinkSync(join(tmp(), 'gone.md'), join(bank, 'knowledge/p/note-a.md')); // dangling symlink at the restore target
+  assert.equal((await call(`/api/restore?id=${id2}&p=knowledge/p/note-a.md`, 'POST')).status, 409);
 });
 
 test('serve: state flags curated/dead/done', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
+  const { bank, base } = useBank();
   put(bank, 'work/p/log/archive/a.md', 'log A content\n');
   put(bank, 'work/p/log/b.md', 'log B uncurated content\n');
   put(bank, 'work/p/log/archive/arch.md', 'archived log content without fm\n');
@@ -106,65 +158,55 @@ test('serve: state flags curated/dead/done', async () => {
   put(bank, 'work/p/backlog/done/z-2026-10-01.md', '# done item\n');
   put(bank, 'work/p/backlog/open.md', '# open item\n- [ ] do\n');
 
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1];
-    const s = unpackState(await (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { 'x-bank': '1' } })).json());
+  const s = unpackState(await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json());
 
-    const byP = Object.fromEntries(s.files.map(f => [f.p, f]));
-    assert.equal(byP['work/p/log/archive/a.md'].curated, true);
-    assert.equal(byP['work/p/log/b.md'].curated, false);
-    assert.equal(byP['work/p/log/archive/arch.md'].curated, true);
-    assert.equal(byP['work/p/log/x-stub-1.md'].curated, false);
-    assert.equal('curated' in byP['knowledge/p/old.md'], false);
-    assert.equal('curated' in byP['knowledge/p/active.md'], false);
+  const byP = Object.fromEntries(s.files.map(f => [f.p, f]));
+  assert.equal(byP['work/p/log/archive/a.md'].curated, true);
+  assert.equal(byP['work/p/log/b.md'].curated, false);
+  assert.equal(byP['work/p/log/archive/arch.md'].curated, true);
+  assert.equal(byP['work/p/log/x-stub-1.md'].curated, false);
+  assert.equal('curated' in byP['knowledge/p/old.md'], false);
+  assert.equal('curated' in byP['knowledge/p/active.md'], false);
 
-    assert.equal(byP['knowledge/p/old.md'].dead, true);
-    assert.equal('dead' in byP['knowledge/p/active.md'], false);
-    assert.equal('dead' in byP['work/p/log/archive/a.md'], false);
+  assert.equal(byP['knowledge/p/old.md'].dead, true);
+  assert.equal('dead' in byP['knowledge/p/active.md'], false);
+  assert.equal('dead' in byP['work/p/log/archive/a.md'], false);
 
-    assert.equal(byP['work/p/backlog/done/z-2026-10-01.md'].status, 'done');
-    assert.equal(byP['work/p/backlog/done/z-2026-10-01.md'].state, 'done');
-    assert.equal(byP['work/p/backlog/open.md'].state, 'open');
-  } finally { srv.kill(); }
+  assert.equal(byP['work/p/backlog/done/z-2026-10-01.md'].status, 'done');
+  assert.equal(byP['work/p/backlog/done/z-2026-10-01.md'].state, 'done');
+  assert.equal(byP['work/p/backlog/open.md'].state, 'open');
 });
 
 test('serve: skills layer is listed and deletable/restorable; backlog items carry explicit status, assignee, waitsOn, drift and no Todo-text flags', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash'), sk = 'skills/global/my-skill/SKILL.md';
+  const { bank, base } = useBank(), sk = 'skills/global/my-skill/SKILL.md';
   put(bank, sk, '---\nname: my-skill\ndescription: d\n---\nbody\n');
   put(bank, 'work/p/backlog/todo-item.md', '---\nkind: feat\nstatus: todo\nwaits-on: blocker\n---\n# todo\n- [ ] do when x happens\n');
   put(bank, 'work/p/backlog/run-drift.md', '---\nkind: feat\nstatus: running\nassignee: antigravity\n---\n# rd\n- [ ] do\n');
   put(bank, 'work/p/backlog/run-drift.claim', 'sess1\ncheckout: /nonexistent/bogus\nlinked: 2026-11-01T00:00:00.000Z\n');
   put(bank, 'work/p/backlog/blk-item.md', '---\nkind: fix\nstatus: blocked\nassignee: dispatcher\n---\n# pb\n- [ ] do\n');
   put(bank, 'work/p/backlog/plain.md', '---\nstatus: ready\nassignee: claude\n---\n# plain\n- [ ] do (blocked: y)\n- [ ] more when x\n');
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const base = `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}`;
-    const call = (path, method = 'GET') => fetch(base + path, { method, headers: { 'x-bank': '1' } });
-    const st = async () => unpackState(await (await call('/api/state')).json());
-    let s = await st();
-    assert.deepEqual(s.kinds, ['rules', 'knowledge', 'work', 'docs', 'skills']);
-    assert.ok(s.files.some(f => f.p === sk));
-    const skf = s.files.find(f => f.p === sk);
-    assert.equal(skf.dir, undefined);
-    assert.equal((await (await call('/api/tab?k=skills')).json())[sk][0], 'd');
-    const byId = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`);
-    assert.equal(byId('todo-item').status, 'todo'); assert.equal(byId('todo-item').waitsOn, 'blocker'); assert.equal(byId('todo-item').drift, ''); assert.deepEqual(byId('todo-item').flags, []);
-    assert.equal(byId('run-drift').status, 'running'); assert.equal(byId('run-drift').assignee, 'antigravity'); assert.equal(byId('run-drift').drift, 'checkout missing');
-    assert.equal(byId('blk-item').status, 'blocked'); assert.equal(byId('blk-item').assignee, 'dispatcher'); assert.equal(byId('blk-item').drift, '');
-    assert.equal(byId('plain').status, 'ready'); assert.equal(byId('plain').assignee, 'claude'); assert.deepEqual(byId('plain').flags, []); assert.equal(byId('plain').waitsOn, '');
+  const call = (path, method = 'GET') => fetch(base + path, { method, headers: { 'x-bank': '1' } });
+  const st = async () => unpackState(await (await call('/api/state')).json());
+  let s = await st();
+  assert.deepEqual(s.kinds, ['rules', 'knowledge', 'work', 'docs', 'skills']);
+  assert.ok(s.files.some(f => f.p === sk));
+  const skf = s.files.find(f => f.p === sk);
+  assert.equal(skf.dir, undefined);
+  assert.equal((await (await call('/api/tab?k=skills')).json())[sk][0], 'd');
+  const byId = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`);
+  assert.equal(byId('todo-item').status, 'todo'); assert.equal(byId('todo-item').waitsOn, 'blocker'); assert.equal(byId('todo-item').drift, ''); assert.deepEqual(byId('todo-item').flags, []);
+  assert.equal(byId('run-drift').status, 'running'); assert.equal(byId('run-drift').assignee, 'antigravity'); assert.equal(byId('run-drift').drift, 'checkout missing');
+  assert.equal(byId('blk-item').status, 'blocked'); assert.equal(byId('blk-item').assignee, 'dispatcher'); assert.equal(byId('blk-item').drift, '');
+  assert.equal(byId('plain').status, 'ready'); assert.equal(byId('plain').assignee, 'claude'); assert.deepEqual(byId('plain').flags, []); assert.equal(byId('plain').waitsOn, '');
 
-    assert.equal((await call(`/api/file?p=${sk}`)).status, 200);
-    assert.equal((await call(`/api/file?p=${sk}`, 'DELETE')).status, 204);
-    assert.ok(!existsSync(join(bank, sk)));
-    s = await st();
-    assert.deepEqual(s.trash.map(x => x.p), [sk]);
-    assert.equal((await call(`/api/restore?id=${s.trash[0].id}&p=${sk}`, 'POST')).status, 204);
-    assert.ok(existsSync(join(bank, sk)));
-    assert.ok((await st()).files.some(f => f.p === sk));
-  } finally { srv.kill(); }
+  assert.equal((await call(`/api/file?p=${sk}`)).status, 200);
+  assert.equal((await call(`/api/file?p=${sk}`, 'DELETE')).status, 204);
+  assert.ok(!existsSync(join(bank, sk)));
+  s = await st();
+  assert.deepEqual(s.trash.map(x => x.p), [sk]);
+  assert.equal((await call(`/api/restore?id=${s.trash[0].id}&p=${sk}`, 'POST')).status, 204);
+  assert.ok(existsSync(join(bank, sk)));
+  assert.ok((await st()).files.some(f => f.p === sk));
 });
 
 test('serve: /api/search returns hits and handles empty q', async () => {
@@ -197,19 +239,14 @@ test('serve: /api/search returns hits and handles empty q', async () => {
 });
 
 test('serve: walk never follows a symlinked dir, and a symlinked .md whose target is inside the bank is not listed either', async () => {
-  const bank = tmp();
+  const { bank, base } = useBank();
   put(bank, 'knowledge/p/real.md', 'real note\n');
   put(bank, 'knowledge/p/inner.md', 'inner note\n');
   symlinkSync(join(bank, 'knowledge/p/real.md'), join(bank, 'knowledge/p/alias.md')); // symlink target inside the same root
   symlinkSync(join(bank, 'knowledge/p'), join(bank, 'knowledge/loop'), 'dir'); // symlinked dir inside the root
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1];
-    const s = unpackState(await (await fetch(`http://127.0.0.1:${port}/api/state`)).json());
-    // neither the alias (walk includes it, the lstat isFile check skips it) nor anything under the symlinked dir is listed; no duplicate of the target
-    assert.deepEqual(s.files.map(f => f.p).sort(), ['knowledge/p/inner.md', 'knowledge/p/real.md']);
-  } finally { srv.kill(); }
+  const s = unpackState(await (await fetch(`${base}/api/state`)).json());
+  // neither the alias (walk includes it, the lstat isFile check skips it) nor anything under the symlinked dir is listed; no duplicate of the target
+  assert.deepEqual(s.files.map(f => f.p).sort(), ['knowledge/p/inner.md', 'knowledge/p/real.md']);
 });
 
 test('bank.mjs ui dispatch starts the server and serves /', async () => {
@@ -225,196 +262,160 @@ test('bank.mjs ui dispatch starts the server and serves /', async () => {
 });
 
 test('serve: POST /api/commit without x-bank header returns 403', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1];
-    const res = await fetch(`http://127.0.0.1:${port}/api/commit`, { method: 'POST' });
-    assert.equal(res.status, 403);
-  } finally { srv.kill(); }
+  const { base } = useBank();
+  const res = await fetch(`${base}/api/commit`, { method: 'POST' });
+  assert.equal(res.status, 403);
 });
 
 test('serve: POST /api/commit creates snapshot commit and clears dirty count', async () => {
-  const bank = mkbank(), trash = join(tmp(), 'trash');
+  const { bank, base } = useGitBank();
 
   put(bank, 'knowledge/x/note.md', '# Note\n');
 
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
-    const stBefore = unpackState(await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json());
-    assert.equal(stBefore.dirty, 1);
+  const stBefore = unpackState(await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json());
+  assert.equal(stBefore.dirty, 1);
 
-    const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
-    assert.equal(res.status, 200);
-    const body = await res.json();
-    assert.equal(body.committed, true);
-    assert.equal(body.stop, false);
-    assert.equal(body.code, 0);
-    assert.deepEqual(body.held, []);
+  const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.committed, true);
+  assert.equal(body.stop, false);
+  assert.equal(body.code, 0);
+  assert.deepEqual(body.held, []);
 
-    const log = g(bank, 'log', '-1', '--pretty=%s').trim();
-    assert.ok(log.startsWith('bank:'));
+  const log = g(bank, 'log', '-1', '--pretty=%s').trim();
+  assert.ok(log.startsWith('bank:'));
 
-    const stAfter = unpackState(await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json());
-    assert.equal(stAfter.dirty, 0);
-  } finally { srv.kill(); }
+  const stAfter = unpackState(await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json());
+  assert.equal(stAfter.dirty, 0);
 });
 
 test('serve: POST /api/commit on clean bank returns committed: false', async () => {
-  const bank = mkbank(), trash = join(tmp(), 'trash');
-
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
-    const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
-    assert.equal(res.status, 200);
-    const body = await res.json();
-    assert.equal(body.committed, false);
-    assert.equal(body.stop, false);
-    assert.equal(body.code, 0);
-  } finally { srv.kill(); }
+  const { base } = useGitBank();
+  const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.committed, false);
+  assert.equal(body.stop, false);
+  assert.equal(body.code, 0);
 });
 
 test('serve: POST /api/commit holds back file with secret', async () => {
-  const bank = mkbank(), trash = join(tmp(), 'trash');
+  const { bank, base } = useGitBank();
 
   put(bank, 'knowledge/x/safe.md', '# Safe note\n');
   put(bank, 'knowledge/x/leaky.md', '# Leaky\napi_key: sk-123456789012345678901234\n');
 
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
-    const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
-    assert.equal(res.status, 200);
-    const body = await res.json();
-    assert.equal(body.committed, true);
-    assert.ok(body.held.includes('knowledge/x/leaky.md'));
+  const res = await fetch(`${base}/api/commit`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.committed, true);
+  assert.ok(body.held.includes('knowledge/x/leaky.md'));
 
-    const stAfter = unpackState(await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json());
-    assert.equal(stAfter.dirty, 0); // held-back leaky.md is excluded from dirty
-    assert.deepEqual(stAfter.held, [{ p: 'knowledge/x/leaky.md', secret: 'api key sk-' }]);
+  const stAfter = unpackState(await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json());
+  assert.equal(stAfter.dirty, 0); // held-back leaky.md is excluded from dirty
+  assert.deepEqual(stAfter.held, [{ p: 'knowledge/x/leaky.md', secret: 'api key sk-' }]);
 
-    const ls = g(bank, 'ls-files').split('\n').filter(Boolean);
-    assert.ok(ls.includes('knowledge/x/safe.md'));
-    assert.ok(!ls.includes('knowledge/x/leaky.md'));
-  } finally { srv.kill(); }
+  const ls = g(bank, 'ls-files').split('\n').filter(Boolean);
+  assert.ok(ls.includes('knowledge/x/safe.md'));
+  assert.ok(!ls.includes('knowledge/x/leaky.md'));
 });
 
 test('serve: /api/check returns checkData and /api/context reads and writes the switch file', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
+  const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
   put(bank, 'rules/p/r.md', 'PROJECT RULE\n');
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
-    const post = (q, h = { 'x-bank': '1' }) => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: h });
+  const post = (q, h = { 'x-bank': '1' }) => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: h });
 
-    const c = await (await fetch(`${base}/api/check`)).json();
-    assert.ok(Array.isArray(c.bad) && Array.isArray(c.warn));
-    assert.ok(c.sizes.some(z => z.scope === 'global'));
-    assert.ok(c.shared.glossary > 0 && c.shared.protocol > 0 && c.shared.globalRules > 0 && c.shared.globalSkills >= 0); // global rules and skills: always loaded, no switch
-    assert.ok(c.sizes.some(z => z.scope === 'p')); // one row per project in the bank, not just the server cwd scope: the UI picks the scope
-    const t0 = c.sizes.find(z => z.scope === c.scope).session;
+  const c = await (await fetch(`${base}/api/check`)).json();
+  assert.ok(Array.isArray(c.bad) && Array.isArray(c.warn));
+  assert.ok(c.sizes.some(z => z.scope === 'global'));
+  assert.ok(c.shared.glossary > 0 && c.shared.protocol > 0 && c.shared.globalRules > 0 && c.shared.globalSkills >= 0); // global rules and skills: always loaded, no switch
+  assert.ok(c.sizes.some(z => z.scope === 'p')); // one row per project in the bank, not just the server cwd scope: the UI picks the scope
+  const t0 = c.sizes.find(z => z.scope === c.scope).session;
 
-    let x = await (await fetch(`${base}/api/context`)).json();
-    assert.deepEqual(x.switchable, ['rules', 'index', 'skills', 'works']);
-    assert.deepEqual(x.off, []);
-    assert.ok(!('chars' in x)); // per-scope char counts come from the /api/check rows, not the switch state
+  let x = await (await fetch(`${base}/api/context`)).json();
+  assert.deepEqual(x.switchable, ['rules', 'index', 'skills', 'works']);
+  assert.deepEqual(x.off, []);
+  assert.ok(!('chars' in x)); // per-scope char counts come from the /api/check rows, not the switch state
 
-    x = await (await post('name=works&set=off')).json();
-    assert.deepEqual(x.off, ['works']);
-    const s1 = (await (await fetch(`${base}/api/check`)).json()).sizes.find(z => z.scope === c.scope);
-    assert.equal(s1.session, t0 - s1.works); // works counts in the session-start load
-    assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), 'works\n'); // the file `bank context off` reads
-    const cli = spawnSync('node', [BANK_CLI, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
-    assert.equal(cli.stdout, ''); // the CLI honours what the UI wrote
+  x = await (await post('name=works&set=off')).json();
+  assert.deepEqual(x.off, ['works']);
+  const s1 = (await (await fetch(`${base}/api/check`)).json()).sizes.find(z => z.scope === c.scope);
+  assert.equal(s1.session, t0 - s1.works); // works counts in the session-start load
+  assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), 'works\n'); // the file `bank context off` reads
+  const cli = spawnBank(['context', 'works'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp() });
+  assert.equal(cli.stdout, ''); // the CLI honours what the UI wrote
 
-    x = await (await post('name=works&set=on')).json();
-    assert.deepEqual(x.off, []);
+  x = await (await post('name=works&set=on')).json();
+  assert.deepEqual(x.off, []);
 
-    assert.equal((await post('name=glossary&set=off')).status, 400);
-    assert.equal((await post('name=works&set=maybe')).status, 400);
-    assert.equal((await post('name=works&set=off', {})).status, 403);
-  } finally { srv.kill(); }
+  assert.equal((await post('name=glossary&set=off')).status, 400);
+  assert.equal((await post('name=works&set=maybe')).status, 400);
+  assert.equal((await post('name=works&set=off', {})).status, 403);
 });
 
 test('serve: /api/check row carries parts and session that move with the switches', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
+  const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
-    const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
-    const rowOf = async () => { const c = await (await fetch(`${base}/api/check`)).json(); return { c, row: c.sizes.find(z => z.scope === c.scope) }; };
+  const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
+  const rowOf = async () => { const c = await (await fetch(`${base}/api/check`)).json(); return { c, row: c.sizes.find(z => z.scope === c.scope) }; };
 
-    let { c, row } = await rowOf();
-    assert.ok(row.parts);
-    const sh = c.shared, sum = r => sh.glossary + sh.protocol + sh.globalRules + sh.globalSkills + r.parts.rules + r.parts.skills + r.parts.index + r.parts.works;
-    assert.equal(row.session, sum(row));
+  let { c, row } = await rowOf();
+  assert.ok(row.parts);
+  const sh = c.shared, sum = r => sh.glossary + sh.protocol + sh.globalRules + sh.globalSkills + r.parts.rules + r.parts.skills + r.parts.index + r.parts.works;
+  assert.equal(row.session, sum(row));
 
-    const before = row;
-    await post('name=works&set=off');
-    ({ row } = await rowOf());
-    assert.equal(row.parts.works, 0);
-    assert.equal(row.session, before.session - before.works);
+  const before = row;
+  await post('name=works&set=off');
+  ({ row } = await rowOf());
+  assert.equal(row.parts.works, 0);
+  assert.equal(row.session, before.session - before.works);
 
-    const mid = row;
-    await post('name=rules&set=off');
-    ({ row } = await rowOf());
-    assert.equal(row.parts.rules, 0);
-    assert.equal(row.session, mid.session - mid.parts.rules);
-  } finally { srv.kill(); }
+  const mid = row;
+  await post('name=rules&set=off');
+  ({ row } = await rowOf());
+  assert.equal(row.parts.rules, 0);
+  assert.equal(row.session, mid.session - mid.parts.rules);
 });
 
 test('serve: /api/context group=subagent reads and writes context-off-subagent, rejects works', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
+  const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
-    const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
-    const subFile = join(bank, '.cache/context-off-subagent');
+  const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
+  const subFile = join(bank, '.cache/context-off-subagent');
 
-    let x = await (await fetch(`${base}/api/context`)).json();
-    assert.ok(x.subagent);
-    assert.deepEqual(x.subagent.switchable, ['rules', 'skills']);
-    assert.deepEqual(x.subagent.off, []);
+  let x = await (await fetch(`${base}/api/context`)).json();
+  assert.ok(x.subagent);
+  assert.deepEqual(x.subagent.switchable, ['rules', 'skills']);
+  assert.deepEqual(x.subagent.off, []);
 
-    x = await (await post('name=skills&set=off&group=subagent')).json();
-    assert.deepEqual(x.subagent.off, ['skills']);
-    assert.deepEqual(x.off, []);
-    assert.equal(readFileSync(subFile, 'utf8'), 'skills\n');
-    assert.ok(!existsSync(join(bank, '.cache/context-off'))); // a subagent write leaves the main file alone
+  x = await (await post('name=skills&set=off&group=subagent')).json();
+  assert.deepEqual(x.subagent.off, ['skills']);
+  assert.deepEqual(x.off, []);
+  assert.equal(readFileSync(subFile, 'utf8'), 'skills\n');
+  assert.ok(!existsSync(join(bank, '.cache/context-off'))); // a subagent write leaves the main file alone
 
-    x = await (await post('name=rules&set=off')).json();
-    assert.deepEqual(x.off, ['rules']);
-    assert.deepEqual(x.subagent.off, ['skills']); // a main write leaves the subagent file alone
+  x = await (await post('name=rules&set=off')).json();
+  assert.deepEqual(x.off, ['rules']);
+  assert.deepEqual(x.subagent.off, ['skills']); // a main write leaves the subagent file alone
 
-    assert.equal((await post('name=works&set=off&group=subagent')).status, 400);
-    assert.equal(readFileSync(subFile, 'utf8'), 'skills\n');
-    assert.equal((await post('name=skills&set=on&group=nope')).status, 400);
+  assert.equal((await post('name=works&set=off&group=subagent')).status, 400);
+  assert.equal(readFileSync(subFile, 'utf8'), 'skills\n');
+  assert.equal((await post('name=skills&set=on&group=nope')).status, 400);
 
-    const cli = spawnSync('node', [BANK_CLI, 'context', 'status'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
-    assert.match(cli.stdout, /subagent off: skills; on: rules/); // the CLI reads what the UI wrote
-  } finally { srv.kill(); }
+  const cli = spawnBank(['context', 'status'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp() });
+  assert.match(cli.stdout, /subagent off: skills; on: rules/); // the CLI reads what the UI wrote
 });
 
 test('serve.html: subagent switch label is current', () => {
-  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  const html = SERVE_HTML;
   assert.doesNotMatch(html, /subagents: bank context --subagent/);
   assert.match(html, /group=subagent/);
 });
 
 test('serve.html: cards share one 8-part model', () => {
-  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  const html = SERVE_HTML;
   const labels = ['protocol', 'glossary', 'global rules', 'global skills', 'rules', 'index', 'skills', 'works'];
   const parts = (html.match(/const PARTS = \[([\s\S]*?)\n\];/) || [])[1];
   assert.ok(parts, 'PARTS const');
@@ -429,36 +430,31 @@ test('serve.html: cards share one 8-part model', () => {
 });
 
 test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id without kind, and non-backlog files have none', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
+  const { bank, base } = useBank();
   put(bank, 'work/p/backlog/zzz.md', '---\nkind: decision\n---\n# z\n- [ ] do\n');
   put(bank, 'work/p/backlog/crlf.md', '---\r\nkind: fix\r\n---\r\n# c\r\n- [ ] do\r\n');
   put(bank, 'work/p/backlog/bogus.md', '---\nkind: bogus\n---\n# b\n- [ ] do\n');
   put(bank, 'work/p/backlog/fix-old.md', '# o\n- [ ] do\n');
   put(bank, 'work/p/backlog/done/old-done-2026-10-01.md', '---\nkind: feat\n---\n# d\n');
   put(bank, 'work/p/docs/x/2026-01-01-y-plan.md', '---\nkind: feat\n---\nplan\n');
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1];
-    const s = unpackState(await (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { 'x-bank': '1' } })).json());
-    const byP = Object.fromEntries(s.files.map(f => [f.p, f]));
-    assert.equal(byP['work/p/backlog/zzz.md'].kind, 'decision');
-    assert.equal(byP['work/p/backlog/crlf.md'].kind, 'fix');
-    assert.equal(byP['work/p/backlog/bogus.md'].kind, undefined);
-    assert.equal(byP['work/p/backlog/fix-old.md'].kind, undefined); // the id prefix is not read
-    assert.equal(byP['work/p/backlog/done/old-done-2026-10-01.md'].kind, 'feat');
-    assert.equal(byP['work/p/docs/x/2026-01-01-y-plan.md'].kind, undefined); // only backlog files carry kind
-  } finally { srv.kill(); }
+  const s = unpackState(await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json());
+  const byP = Object.fromEntries(s.files.map(f => [f.p, f]));
+  assert.equal(byP['work/p/backlog/zzz.md'].kind, 'decision');
+  assert.equal(byP['work/p/backlog/crlf.md'].kind, 'fix');
+  assert.equal(byP['work/p/backlog/bogus.md'].kind, undefined);
+  assert.equal(byP['work/p/backlog/fix-old.md'].kind, undefined); // the id prefix is not read
+  assert.equal(byP['work/p/backlog/done/old-done-2026-10-01.md'].kind, 'feat');
+  assert.equal(byP['work/p/docs/x/2026-01-01-y-plan.md'].kind, undefined); // only backlog files carry kind
 });
 
 test('serve.html: no id-prefix regex for the backlog kind chip', () => {
-  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  const html = SERVE_HTML;
   assert.doesNotMatch(html, /\/\^\(fix\|feat\|discuss\|spec\|chore\)-\//);
   assert.doesNotMatch(html, /fix\|feat\|discuss\|spec\|chore\)-/);
 });
 
 test('serve.html: backlog row without kind falls back to the generic chip; kind chip stays', () => {
-  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  const html = SERVE_HTML;
   assert.match(html, /if \(wt === 'backlog' && f\.kind\) sub\.append\(chip\(f\.kind, 'chip-t chip-t-' \+ f\.kind\)\);[^\n]*\n\s*else sub\.append\(chip\(wt, 'chip-t chip-t-' \+ wt\)\);/);
   assert.match(html, /\.chip-t-backlog \{/);
 });
@@ -552,7 +548,7 @@ test('serve.html: stateChips, isOpenWork, blockedCount and CSS use explicit stat
 });
 
 test('serve: /api/state reports closed PR drift on review with worktree, no drift on running review-fix loop, and worktree missing drift', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash'), repo = mkrepo('srvd', 'main'), cd = realpathSync(join(repo, '.git'));
+  const { bank, base } = useBank(), repo = mkrepo('srvd', 'main'), cd = realpathSync(join(repo, '.git'));
   g(repo, 'worktree', 'add', '-q', join(tmp(), 'wt-rev'), '-b', 'feat-rev');
   g(repo, 'worktree', 'add', '-q', join(tmp(), 'wt-fix'), '-b', 'feat-fix');
   put(bank, 'work/srvd/backlog/rev-closed.md', '---\nkind: fix\nstatus: review\nassignee: claude\n---\n# Rev Closed\n');
@@ -566,19 +562,14 @@ test('serve: /api/state reports closed PR drift on review with worktree, no drif
     'srvd/run-fix': { pr: 15, prState: 'OPEN', base: 'main', at: '2026-11-21T00:00:00.000Z', ghOk: true },
     'srvd/run-nowt': { pr: 16, prState: 'OPEN', base: 'main', at: '2026-11-21T00:00:00.000Z', ghOk: true },
   }));
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1];
-    const s = unpackState(await (await fetch(`http://127.0.0.1:${port}/api/state`, { headers: { 'x-bank': '1' } })).json());
-    const byId = n => s.files.find(f => f.p === `work/srvd/backlog/${n}.md`);
-    assert.equal(byId('rev-closed').drift, 'closed PR');
-    assert.equal(byId('rev-closed').pr, 12);
-    assert.equal(byId('run-fix').drift, '');
-    assert.equal(byId('run-fix').pr, 15);
-    assert.equal(byId('run-nowt').drift, 'worktree missing');
-    assert.equal(byId('run-nowt').pr, 16);
-  } finally { srv.kill(); }
+  const s = unpackState(await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json());
+  const byId = n => s.files.find(f => f.p === `work/srvd/backlog/${n}.md`);
+  assert.equal(byId('rev-closed').drift, 'closed PR');
+  assert.equal(byId('rev-closed').pr, 12);
+  assert.equal(byId('run-fix').drift, '');
+  assert.equal(byId('run-fix').pr, 15);
+  assert.equal(byId('run-nowt').drift, 'worktree missing');
+  assert.equal(byId('run-nowt').pr, 16);
 });
 
 test('serve.html: dashboard Open work displays drift chips alongside status chips', () => {
@@ -667,40 +658,36 @@ test('serve.html: dashboard Open work displays drift chips alongside status chip
 });
 
 test('serve: GET /api/guards lists guards with counts, fm and body; read-only', async () => {
-  const bank = tmp();
+  const { bank, base } = useBank();
   putGuard(bank, 'global', 'g-one', { fm: { effect: 'block', behaviour: 'stop it' }, body: 'BODY ONE' });
   putGuard(bank, 'p', 'g-two');
   const dir = putGuard(bank, 'q', 'g-nofm');
   writeFileSync(join(dir, 'GUARD.md'), 'no frontmatter\n'); // readGuards gives fm: null
   await putSignals(bank, 'global', [{ guard: 'g-one', version: 'ffffffff', kind: 'run' }, { guard: 'g-one', version: 'ffffffff', kind: 'fire' }]);
-  const bare = tmp(), lone = tmp(); // no guards/ dir; a guard with no signal files
+  const get = async () => { const res = await fetch(base + '/api/guards'); assert.equal(res.status, 200); return res.json(); };
+
+  const rows = await get();
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map(r => `${r.scope}/${r.id}`), ['global/g-one', 'p/g-two', 'q/g-nofm']);
+  const [one, two, nofm] = rows;
+  assert.equal(one.effect, 'block'); assert.equal(one.runs, 1); assert.equal(one.fires, 1); assert.equal(one.errors, 0);
+  assert.notEqual(one.last, '-'); assert.equal(one.behaviour, 'stop it'); assert.equal(one.fm.event, 'before-tool'); assert.equal(one.body.trim(), 'BODY ONE');
+  assert.equal(two.runs, 0); assert.equal(two.last, '-');
+  assert.deepEqual(nofm.fm, {});
+  assert.deepEqual(one.event, ['before-tool']); assert.deepEqual(nofm.event, []);
+  assert.equal((await fetch(base + '/api/guards', { method: 'POST', headers: { 'x-bank': '1' } })).status, 404);
+  assert.equal((await fetch(base + '/api/guards', { method: 'DELETE', headers: { 'x-bank': '1' } })).status, 404);
+
+  useBank(); // no guards/ dir
+  assert.deepEqual(await get(), []);
+
+  const { bank: lone } = useBank(); // a guard with no signal files
   putGuard(lone, 'global', 'solo');
-  const open = async b => {
-    const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: b, BANK_TRASH: join(tmp(), 'trash') } });
-    const [line] = await once(srv.stdout, 'data');
-    return { srv, base: `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}` };
-  };
-  const get = async base => { const res = await fetch(base + '/api/guards'); assert.equal(res.status, 200); return res.json(); };
-  const a = await open(bank), b = await open(bare), c = await open(lone);
-  try {
-    const rows = await get(a.base);
-    assert.equal(rows.length, 3);
-    assert.deepEqual(rows.map(r => `${r.scope}/${r.id}`), ['global/g-one', 'p/g-two', 'q/g-nofm']);
-    const [one, two, nofm] = rows;
-    assert.equal(one.effect, 'block'); assert.equal(one.runs, 1); assert.equal(one.fires, 1); assert.equal(one.errors, 0);
-    assert.notEqual(one.last, '-'); assert.equal(one.behaviour, 'stop it'); assert.equal(one.fm.event, 'before-tool'); assert.equal(one.body.trim(), 'BODY ONE');
-    assert.equal(two.runs, 0); assert.equal(two.last, '-');
-    assert.deepEqual(nofm.fm, {});
-    assert.deepEqual(one.event, ['before-tool']); assert.deepEqual(nofm.event, []);
-    assert.equal((await fetch(a.base + '/api/guards', { method: 'POST', headers: { 'x-bank': '1' } })).status, 404);
-    assert.equal((await fetch(a.base + '/api/guards', { method: 'DELETE', headers: { 'x-bank': '1' } })).status, 404);
-    assert.deepEqual(await get(b.base), []);
-    const [solo] = await get(c.base);
-    assert.equal(solo.runs, 0); assert.equal(solo.fires, 0); assert.equal(solo.errors, 0); assert.equal(solo.last, '-');
-  } finally { a.srv.kill(); b.srv.kill(); c.srv.kill(); }
+  const [solo] = await get();
+  assert.equal(solo.runs, 0); assert.equal(solo.fires, 0); assert.equal(solo.errors, 0); assert.equal(solo.last, '-');
 });
 
-const serveHtml = () => readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+const serveHtml = () => SERVE_HTML;
 const fnSrc = (html, name) => { const at = html.indexOf(`function ${name}`); assert.ok(at > 0, `${name} exists`); return html.slice(at, html.indexOf('\n}\n', at)); };
 
 test('serve.html: Guards is a view-bar button routed by #guards, not a tab and not on the dashboard', () => {
@@ -743,56 +730,41 @@ test('serve.html: Subagents is one compact row, switches keep their aria-labels'
   assert.match(fn, /'Subagents'/);
 });
 
-const openSrv = async bank => {
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: join(tmp(), 'trash') } });
-  const [line] = await once(srv.stdout, 'data');
-  return { srv, base: `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}` };
-};
 const stateOf = async base => { const res = await fetch(base + '/api/state'); assert.equal(res.status, 200); return unpackState(await res.json()); };
 
 test('serve: /api/state carries curate notice line', async () => {
-  const bank = tmp(), bare = tmp();
+  const { bank, base } = useBank();
   put(bank, '.cache/curate/bg-skip.json', JSON.stringify({ project: 'zz', reason: 'no-key', at: Date.now() }));
-  const a = await openSrv(bank), b = await openSrv(bare);
-  try {
-    assert.match((await stateOf(a.base)).curate, /bg curate skipped: no-key/);
-    assert.equal((await stateOf(b.base)).curate, '');
-  } finally { a.srv.kill(); b.srv.kill(); }
+  assert.match((await stateOf(base)).curate, /bg curate skipped: no-key/);
+  useBank();
+  assert.equal((await stateOf(base)).curate, '');
 });
 
 test('serve: /api/state ahead counts unpushed commits, null without upstream', async () => {
-  const lone = mkbank(), bank = mkbank(), remote = tmp();
+  const { bank, base } = useGitBank(), remote = tmp();
+  assert.equal((await stateOf(base)).ahead, null);
   g(remote, 'init', '--bare', '-q');
   g(bank, 'remote', 'add', 'origin', remote);
   g(bank, 'push', '-q', '-u', 'origin', 'HEAD');
-  const a = await openSrv(lone), b = await openSrv(bank);
-  try {
-    assert.equal((await stateOf(a.base)).ahead, null);
-    assert.equal((await stateOf(b.base)).ahead, 0);
-    g(bank, 'commit', '-q', '--allow-empty', '-m', 'x');
-    assert.equal((await stateOf(b.base)).ahead, 1);
-  } finally { a.srv.kill(); b.srv.kill(); }
+  assert.equal((await stateOf(base)).ahead, 0);
+  g(bank, 'commit', '-q', '--allow-empty', '-m', 'x');
+  assert.equal((await stateOf(base)).ahead, 1);
 });
 
 test('serve.html: curate line and status chip unpushed count exist', () => {
-  const html = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
+  const html = SERVE_HTML;
   assert.match(html, /id="status-text"/);
   assert.match(html, /unpushed/);
   assert.match(html, /S\.curate/);
 });
 
 test('serve: delete refuses a log or stub in work/<p>/log/, allows other files and the archive', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
+  const { bank, base } = useBank();
   const lg = 'work/p/log/2026-11-14-1000-x.md', stub = 'work/p/log/2026-11-14-1000-stub-abcdefgh.md', old = 'work/p/log/archive/2026-11-01-0900-old.md';
   for (const p of [lg, stub, old, 'work/p/state.md']) put(bank, p, 'x\n');
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const base = `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}`;
-    const del = p => fetch(`${base}/api/file?p=${encodeURIComponent(p)}`, { method: 'DELETE', headers: { 'x-bank': '1' } });
-    for (const p of [lg, stub]) { assert.equal((await del(p)).status, 403, p); assert.ok(existsSync(join(bank, p)), p); }
-    for (const p of [old, 'work/p/state.md']) assert.equal((await del(p)).status, 204, p);
-  } finally { srv.kill(); }
+  const del = p => fetch(`${base}/api/file?p=${encodeURIComponent(p)}`, { method: 'DELETE', headers: { 'x-bank': '1' } });
+  for (const p of [lg, stub]) { assert.equal((await del(p)).status, 403, p); assert.ok(existsSync(join(bank, p)), p); }
+  for (const p of [old, 'work/p/state.md']) assert.equal((await del(p)).status, 204, p);
 });
 
 test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state state/flags model, and allows wrapped chips', () => {
@@ -983,7 +955,7 @@ function createDom(html, base) {
 }
 
 test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excludes non-items, and avoids dashboard fetch on search keystrokes', async () => {
-  const bank = tmp(), repo = mkrepo('repo', 'main'), wt = join(tmp(), 'wt-one');
+  const { bank, base } = useBank(), repo = mkrepo('repo', 'main'), wt = join(tmp(), 'wt-one');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat/wt-item');
   const common = g(repo, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim();
 
@@ -1008,13 +980,10 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     'p/idle-item': { pr: null, prState: null, ghOk: false, at: new Date(Date.now() - 3 * 3600 * 1000).toISOString() },
   }));
 
-  const { srv, base } = await openSrv(bank);
   let dom;
   try {
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
-    runInNewContext(script, dom.ctx);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
     const r = dom.byId.get('r'), t = dom.byId.get('t');
@@ -1109,7 +1078,6 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.equal(dom.byId.get('k').value, '');
   } finally {
     await dom?.settled().catch(() => {});
-    srv.kill();
   }
 });
 
@@ -1138,18 +1106,15 @@ test('serve.html: layout shell has 5 data-view buttons, status chip with doCommi
 });
 
 test('serve.html: restoreFilters resets stale kanban kind in localStorage to empty', async () => {
-  const bank = tmp();
+  const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');
   put(bank, 'work/p/backlog/item.md', '---\ncreated: 2026-11-20\nstatus: todo\n---\n# Item\n');
-  const { srv, base } = await openSrv(bank);
   let dom;
   try {
     const st = await stateOf(base);
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
+    dom = createDom(SERVE_HTML, base);
     dom.ctx.localStorage.setItem('bank-ui-filters:' + st.bank, JSON.stringify({ q: 'Note', k: 'kanban', pj: '', s: 'modified', hd: true, uc: false }));
-    runInNewContext(script, dom.ctx);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
     assert.equal(dom.byId.get('k').value, '');
@@ -1164,19 +1129,15 @@ test('serve.html: restoreFilters resets stale kanban kind in localStorage to emp
     assert.equal(JSON.parse(dom.ctx.localStorage.getItem('bank-ui-filters:' + st.bank)).k, '');
   } finally {
     await dom?.settled().catch(() => {});
-    srv.kill();
   }
 });
 
 test('serve.html: status-commit disables when clean or in-flight and status chip mirrors commitMsg', async () => {
-  const bank = mkbank();
-  const { srv, base } = await openSrv(bank);
+  const { bank, base } = useGitBank();
   let dom;
   try {
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
-    runInNewContext(script, dom.ctx);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
     const chip = dom.byId.get('status-chip'), txt = dom.byId.get('status-text'), btn = dom.byId.get('status-commit');
@@ -1214,21 +1175,17 @@ test('serve.html: status-commit disables when clean or in-flight and status chip
     assert.equal(chip.title, 'Committed.');
   } finally {
     await dom?.settled().catch(() => {});
-    srv.kill();
   }
 });
 
 test('serve.html: left panel auto-collapses on kanban/trash without persisting toggle and keeps state on same-view reload', async () => {
-  const bank = tmp();
+  const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');
-  const { srv, base } = await openSrv(bank);
   let dom;
   try {
     const st = await stateOf(base);
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
-    runInNewContext(script, dom.ctx);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
     const side = dom.byId.get('l'), tog = dom.byId.get('tog');
@@ -1268,20 +1225,16 @@ test('serve.html: left panel auto-collapses on kanban/trash without persisting t
     assert.equal(side.classList.contains('collapsed'), true, 'files keeps persisted collapsed state');
   } finally {
     await dom?.settled().catch(() => {});
-    srv.kill();
   }
 });
 
 test('serve.html: kanban delete redirects back to #kanban and focus reload is throttled', async () => {
-  const bank = tmp();
+  const { bank, base } = useBank();
   put(bank, 'work/p/backlog/del-item.md', '---\ncreated: 2026-11-20\nstatus: todo\n---\n# Del item\n');
-  const { srv, base } = await openSrv(bank);
   let dom;
   try {
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
-    runInNewContext(script, dom.ctx);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
     const r = dom.byId.get('r');
@@ -1315,17 +1268,10 @@ test('serve.html: kanban delete redirects back to #kanban and focus reload is th
     assert.equal(dom.requests.filter(p => p === '/api/state').length, 1, 'changed bank reloads on focus');
   } finally {
     await dom?.settled().catch(() => {});
-    srv.kill();
   }
 });
 
-const openSrvEnv = async (bank, extraEnv = {}) => {
-  const env = { ...process.env, MEMORY_BANK: bank, ...extraEnv };
-  if (!('BANK_TRASH' in extraEnv)) delete env.BANK_TRASH;
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env });
-  const [line] = await once(srv.stdout, 'data');
-  return { srv, base: `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}` };
-};
+const openSrvEnv = startSrv;
 
 test('serve: default per-bank trash dir under .cache/ui-trash and restore works', async () => {
   const bank = tmp(), home = tmp();
@@ -1372,21 +1318,18 @@ test('serve: migrates legacy shared ~/.cache/bank-ui-trash entries lazily withou
 });
 
 test('serve: auto-purges expired trash entries on /api/state and honours BANK_TRASH_MAX_AGE_DAYS', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
+  const { trash, base } = useBank();
   const day = 864e5;
   const oldId = String(Date.now() - 31 * day);
   const youngId = String(Date.now() - 2 * day);
   put(trash, `${oldId}/knowledge/p/old.md`, 'old\n');
   put(trash, `${youngId}/knowledge/p/young.md`, 'young\n');
 
-  const a = await openSrvEnv(bank, { BANK_TRASH: trash });
-  try {
-    const st = await stateOf(a.base);
-    assert.equal(st.trashMaxAgeDays, 30);
-    assert.deepEqual(st.trash.map(x => x.id), [youngId]);
-    assert.ok(!existsSync(join(trash, oldId)), 'expired entry removed from disk');
-    assert.ok(existsSync(join(trash, youngId)), 'young entry kept on disk');
-  } finally { a.srv.kill(); }
+  const st1 = await stateOf(base);
+  assert.equal(st1.trashMaxAgeDays, 30);
+  assert.deepEqual(st1.trash.map(x => x.id), [youngId]);
+  assert.ok(!existsSync(join(trash, oldId)), 'expired entry removed from disk');
+  assert.ok(existsSync(join(trash, youngId)), 'young entry kept on disk');
 
   const bank2 = tmp(), trash2 = join(tmp(), 'trash2');
   const sixDays = String(Date.now() - 6 * day);
@@ -1404,30 +1347,27 @@ test('serve: auto-purges expired trash entries on /api/state and honours BANK_TR
 });
 
 test('serve: POST /api/purge purges by kind, validates kind and x-bank header', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
+  const { trash, base } = useBank();
   const now = Date.now();
   const id1 = String(now - 1000), id2 = String(now - 2000), id3 = String(now - 3000);
   put(trash, `${id1}/knowledge/p/a.md`, 'a\n');
   put(trash, `${id2}/knowledge/p/b.md`, 'b\n');
   put(trash, `${id3}/rules/p/r.md`, 'r\n');
-  const { srv, base } = await openSrvEnv(bank, { BANK_TRASH: trash });
-  try {
-    assert.equal((await fetch(`${base}/api/purge?kind=knowledge`, { method: 'POST' })).status, 403);
-    assert.equal((await fetch(`${base}/api/purge?kind=bogus`, { method: 'POST', headers: { 'x-bank': '1' } })).status, 400);
-    assert.equal((await fetch(`${base}/api/purge`, { method: 'POST', headers: { 'x-bank': '1' } })).status, 400);
+  assert.equal((await fetch(`${base}/api/purge?kind=knowledge`, { method: 'POST' })).status, 403);
+  assert.equal((await fetch(`${base}/api/purge?kind=bogus`, { method: 'POST', headers: { 'x-bank': '1' } })).status, 400);
+  assert.equal((await fetch(`${base}/api/purge`, { method: 'POST', headers: { 'x-bank': '1' } })).status, 400);
 
-    const res = await fetch(`${base}/api/purge?kind=knowledge`, { method: 'POST', headers: { 'x-bank': '1' } });
-    assert.equal(res.status, 204);
+  const res = await fetch(`${base}/api/purge?kind=knowledge`, { method: 'POST', headers: { 'x-bank': '1' } });
+  assert.equal(res.status, 204);
 
-    const st = await stateOf(base);
-    assert.deepEqual(st.trash, [{ id: id3, p: 'rules/p/r.md' }]);
-    assert.ok(!existsSync(join(trash, id1)));
-    assert.ok(!existsSync(join(trash, id2)));
-    assert.ok(existsSync(join(trash, id3, 'rules/p/r.md')));
-  } finally { srv.kill(); }
+  const st = await stateOf(base);
+  assert.deepEqual(st.trash, [{ id: id3, p: 'rules/p/r.md' }]);
+  assert.ok(!existsSync(join(trash, id1)));
+  assert.ok(!existsSync(join(trash, id2)));
+  assert.ok(existsSync(join(trash, id3, 'rules/p/r.md')));
 });
 test('serve.html: doc view renders folded Referenced-by card below body with grouped limits, show-all, stub hiding, and empty fallback', async () => {
-  const bank = tmp();
+  const { bank, base } = useBank();
   put(bank, 'knowledge/p/target.md', '# Target\nBody paragraph\n');
   put(bank, 'knowledge/p/lonely.md', '# Lonely\nNo refs here\n');
   put(bank, 'rules/global/r1.md', 'refs p/target\n');
@@ -1439,13 +1379,10 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
   put(bank, 'work/p/log/archive/2026-11-02-0900-l2.md', 'refs p/target\n');
   put(bank, 'work/p/log/2026-11-03-0900-stub-aaaaaaaa.md', 'refs p/target\n');
   put(bank, 'work/p/log/archive/2026-11-04-0900-stub-bbbbbbbb.md', 'refs p/target\n');
-  const { srv, base } = await openSrv(bank);
   let dom;
   try {
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
-    runInNewContext(script, dom.ctx);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
     dom.location.hash = '#knowledge/p/target.md';
@@ -1498,11 +1435,10 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
     assert.match(lonelyDoc.children[lRefsIdx].textAll(), /Referenced by: none/);
   } finally {
     await dom?.settled().catch(() => {});
-    srv.kill();
   }
 });
 test('serve.html: kanban rails default, X collapses, rail click expands, choices persist per bank in localStorage, blocked reason, parent grouping/filter, done 14d window + showall, conditional chips', async () => {
-  const bank = tmp();
+  const { bank, base } = useBank();
   const fmtDate = ms => {
     const d = new Date(ms);
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -1519,7 +1455,6 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
   put(bank, 'work/p/backlog/ready-stale.md', '---\ncreated: 2026-11-18\nstatus: ready\n---\n# Ready Stale\nTodo:\n- [ ] old (blocked: should not show on non-blocked card)\n');
   put(bank, `work/p/backlog/done/recent-one-${recentDoneDate}.md`, '---\ncreated: 2026-11-01\n---\n# Recent One\nParent: alpha\n');
   put(bank, `work/p/backlog/done/old-one-${oldDoneDate}.md`, '---\ncreated: 2026-10-01\n---\n# Old One\n');
-  const { srv, base } = await openSrv(bank);
   let dom;
   try {
     const st = await stateOf(base);
@@ -1530,10 +1465,8 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(byP['work/p/backlog/done/recent-one-' + recentDoneDate + '.md'].doneDate, recentDoneDate);
     assert.equal(byP['work/p/backlog/done/old-one-' + oldDoneDate + '.md'].doneDate, oldDoneDate);
     
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
-    runInNewContext(script, dom.ctx);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
     dom.location.hash = '#kanban';
@@ -1560,9 +1493,9 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(saved.cols.triage, false);
 
     // Reload into a fresh DOM with the same localStorage
-    const dom2 = createDom(html, base);
+    const dom2 = createDom(SERVE_HTML, base);
     dom2.ctx.localStorage.setItem('bank-ui-kanban:' + st.bank, JSON.stringify(saved));
-    runInNewContext(script, dom2.ctx);
+    SERVE_SCRIPT.runInNewContext(dom2.ctx);
     await dom2.settled();
     dom2.location.hash = '#kanban';
     await dom2.settled();
@@ -1616,23 +1549,19 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.equal(visibleTitles.some(t => t.includes('run-b')), false);
   } finally {
     await dom?.settled().catch(() => {});
-    srv.kill();
   }
 });
 test('serve.html: trash view shows age/purge countdown, max age meta line, and Purge-now button per kind', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash');
+  const { bank, base } = useBank();
   put(bank, 'knowledge/p/k.md', 'k\n');
   put(bank, 'rules/p/r.md', 'r\n');
-  const { srv, base } = await openSrvEnv(bank, { BANK_TRASH: trash, BANK_TRASH_MAX_AGE_DAYS: '30' });
   let dom;
   try {
     await fetch(`${base}/api/file?p=knowledge/p/k.md`, { method: 'DELETE', headers: { 'x-bank': '1' } });
     await fetch(`${base}/api/file?p=rules/p/r.md`, { method: 'DELETE', headers: { 'x-bank': '1' } });
 
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
-    runInNewContext(script, dom.ctx);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
     dom.advanceMs(3 * 864e5);
@@ -1660,19 +1589,15 @@ test('serve.html: trash view shows age/purge countdown, max age meta line, and P
     assert.ok(r.querySelector('.trash-grp').textAll().includes('rules/p/r.md'), 'other kind intact');
   } finally {
     await dom?.settled().catch(() => {});
-    srv.kill();
   }
 });
 test('serve.html: theme picker defaults to indigo, switches and persists via localStorage, and toggles popover on button and outside click', async () => {
-  const bank = tmp();
+  const { bank, base } = useBank();
   put(bank, 'knowledge/p/note.md', '# Note\n');
-  const { srv, base } = await openSrv(bank);
   let dom, dom2;
   try {
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
-    runInNewContext(script, dom.ctx);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
     const docEl = dom.ctx.document.documentElement;
@@ -1705,21 +1630,20 @@ test('serve.html: theme picker defaults to indigo, switches and persists via loc
     assert.equal(entries.find(b => b.getAttribute('data-theme') === 'indigo').classList.contains('on'), false);
     assert.equal(pop.classList.contains('open'), false, 'clicking entry closes popover');
 
-    dom2 = createDom(html, base);
+    dom2 = createDom(SERVE_HTML, base);
     dom2.ctx.localStorage.setItem('bank-ui-theme', 'dark');
-    runInNewContext(script, dom2.ctx);
+    SERVE_SCRIPT.runInNewContext(dom2.ctx);
     await dom2.settled();
     assert.equal(dom2.ctx.document.documentElement.dataset.theme, 'dark', 'stored theme applied on load');
     assert.equal(dom2.byId.get('theme-pop').querySelectorAll('button').find(b => b.getAttribute('data-theme') === 'dark').classList.contains('on'), true);
   } finally {
     await dom?.settled().catch(() => {});
     await dom2?.settled().catch(() => {});
-    srv.kill();
   }
 });
 
 test('serve: /api/state excludes held secret files from dirty and clears dirty when only held files remain', async () => {
-  const bank = mkbank();
+  const { bank, base } = useGitBank();
   put(bank, 'knowledge/p/base.md', '# Base\n');
   g(bank, 'add', '-A');
   g(bank, 'commit', '-q', '-m', 'base');
@@ -1728,21 +1652,18 @@ test('serve: /api/state excludes held secret files from dirty and clears dirty w
   const secretPath = 'knowledge/p/secret.md';
   put(bank, secretPath, 'token ghp_' + 'a'.repeat(36) + '\n');
 
-  const { srv, base } = await openSrv(bank);
-  try {
-    let st = await stateOf(base);
-    assert.equal(st.dirty, 1);
-    assert.deepEqual(st.held, [{ p: secretPath, secret: 'github token' }]);
+  let st = await stateOf(base);
+  assert.equal(st.dirty, 1);
+  assert.deepEqual(st.held, [{ p: secretPath, secret: 'github token' }]);
 
-    g(bank, 'checkout', '--', 'knowledge/p/base.md');
-    st = await stateOf(base);
-    assert.equal(st.dirty, 0);
-    assert.deepEqual(st.held, [{ p: secretPath, secret: 'github token' }]);
-  } finally { srv.kill(); }
+  g(bank, 'checkout', '--', 'knowledge/p/base.md');
+  st = await stateOf(base);
+  assert.equal(st.dirty, 0);
+  assert.deepEqual(st.held, [{ p: secretPath, secret: 'github token' }]);
 });
 
 test('serve.html: held-back banner renders middle-ellipsis short name with full path in title and clears dirty banner when dirty is 0', async () => {
-  const bank = mkbank();
+  const { bank, base } = useGitBank();
   const longPath = 'knowledge/very-long-project-scope-name/nested-directory-segment/sub-segment/secret-token-notes.md';
   put(bank, 'knowledge/p/normal.md', '# Normal\n');
   g(bank, 'add', '-A');
@@ -1751,13 +1672,10 @@ test('serve.html: held-back banner renders middle-ellipsis short name with full 
   put(bank, 'knowledge/p/normal.md', '# Normal edited\n');
   put(bank, longPath, 'token ghp_' + 'a'.repeat(36) + '\n');
 
-  const { srv, base } = await openSrv(bank);
   let dom;
   try {
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
-    runInNewContext(script, dom.ctx);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
     const warn = dom.byId.get('warn');
@@ -1787,12 +1705,11 @@ test('serve.html: held-back banner renders middle-ellipsis short name with full 
     assert.equal(dom.byId.get('status-commit').disabled, true);
   } finally {
     await dom?.settled().catch(() => {});
-    srv.kill();
   }
 });
 
 test('serve.html: Files panel groups controls with segmented kind tabs in order, labelled Project/Sort dropdowns, and working switch toggles', async () => {
-  const bank = tmp();
+  const { bank, base } = useBank();
   put(bank, 'rules/global/r1.md', '# Rule 1\n');
   put(bank, 'skills/global/s1/SKILL.md', '---\nname: s1\ndescription: Skill one\n---\n');
   put(bank, 'knowledge/p/alive.md', '---\nsummary: alive\n---\n# Alive\n');
@@ -1800,13 +1717,10 @@ test('serve.html: Files panel groups controls with segmented kind tabs in order,
   put(bank, 'docs/p/d1.md', '# Doc 1\n');
   put(bank, 'work/p/log/archive/curated.md', 'Curated log\n');
   put(bank, 'work/p/log/uncurated.md', 'Uncurated log\n');
-  const { srv, base } = await openSrv(bank);
   let dom;
   try {
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
-    runInNewContext(script, dom.ctx);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
     const kinds = dom.byId.get('kinds');
@@ -1862,107 +1776,93 @@ test('serve.html: Files panel groups controls with segmented kind tabs in order,
     assert.ok(visiblePaths().includes('work/p/log/archive/curated.md'), 'curated files restored when #uc unchecked');
   } finally {
     await dom?.settled().catch(() => {});
-    srv.kill();
   }
 });
 
 test('serve: restore failure cases (400 bad id/path, 404 not in trash, 409 target exists, 400 symlinked dir) keep trash copy', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash'), symTarget = tmp();
+  const { bank, base } = useBank(), symTarget = tmp();
   put(bank, 'knowledge/p/a.md', 'note a\n');
   put(bank, 'knowledge/sym/b.md', 'note b\n');
-  const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv.stdout, 'data');
-    const base = `http://127.0.0.1:${+String(line).match(/:(\d+)/)[1]}`;
-    const call = (path, method = 'GET') => fetch(base + path, { method, headers: { 'x-bank': '1' } });
-    const st = async () => unpackState(await (await call('/api/state')).json());
+  const call = (path, method = 'GET') => fetch(base + path, { method, headers: { 'x-bank': '1' } });
+  const st = async () => unpackState(await (await call('/api/state')).json());
 
-    assert.equal((await call('/api/file?p=knowledge/p/a.md', 'DELETE')).status, 204);
-    assert.equal((await call('/api/file?p=knowledge/sym/b.md', 'DELETE')).status, 204);
-    const tr = (await st()).trash;
-    const idA = tr.find(x => x.p === 'knowledge/p/a.md').id;
-    const idB = tr.find(x => x.p === 'knowledge/sym/b.md').id;
+  assert.equal((await call('/api/file?p=knowledge/p/a.md', 'DELETE')).status, 204);
+  assert.equal((await call('/api/file?p=knowledge/sym/b.md', 'DELETE')).status, 204);
+  const tr = (await st()).trash;
+  const idA = tr.find(x => x.p === 'knowledge/p/a.md').id;
+  const idB = tr.find(x => x.p === 'knowledge/sym/b.md').id;
 
-    assert.equal((await call(`/api/restore?id=notnum&p=knowledge/p/a.md`, 'POST')).status, 400);
-    assert.equal((await call(`/api/restore?id=${idA}&p=../evil.md`, 'POST')).status, 400);
-    assert.equal((await call(`/api/restore?id=${idA}&p=knowledge/p/missing.md`, 'POST')).status, 404);
-    put(bank, 'knowledge/p/a.md', 'collision\n');
-    assert.equal((await call(`/api/restore?id=${idA}&p=knowledge/p/a.md`, 'POST')).status, 409);
+  assert.equal((await call(`/api/restore?id=notnum&p=knowledge/p/a.md`, 'POST')).status, 400);
+  assert.equal((await call(`/api/restore?id=${idA}&p=../evil.md`, 'POST')).status, 400);
+  assert.equal((await call(`/api/restore?id=${idA}&p=knowledge/p/missing.md`, 'POST')).status, 404);
+  put(bank, 'knowledge/p/a.md', 'collision\n');
+  assert.equal((await call(`/api/restore?id=${idA}&p=knowledge/p/a.md`, 'POST')).status, 409);
 
-    rmSync(join(bank, 'knowledge/sym'), { recursive: true, force: true });
-    symlinkSync(symTarget, join(bank, 'knowledge/sym'));
-    assert.equal((await call(`/api/restore?id=${idB}&p=knowledge/sym/b.md`, 'POST')).status, 400);
+  rmSync(join(bank, 'knowledge/sym'), { recursive: true, force: true });
+  symlinkSync(symTarget, join(bank, 'knowledge/sym'));
+  assert.equal((await call(`/api/restore?id=${idB}&p=knowledge/sym/b.md`, 'POST')).status, 400);
 
-    const after = (await st()).trash;
-    assert.ok(after.some(x => x.id === idA && x.p === 'knowledge/p/a.md'));
-    assert.ok(after.some(x => x.id === idB && x.p === 'knowledge/sym/b.md'));
-  } finally { srv.kill(); }
+  const after = (await st()).trash;
+  assert.ok(after.some(x => x.id === idA && x.p === 'knowledge/p/a.md'));
+  assert.ok(after.some(x => x.id === idB && x.p === 'knowledge/sym/b.md'));
 });
 
 test('serve: port in use prints busy, opens that URL, and old server keeps serving', async () => {
-  const bank = tmp(), trash = join(tmp(), 'trash'), bin = tmp(), opened = join(tmp(), 'opened.txt');
+  const { bank, trash, port } = useBank(), bin = tmp(), opened = join(tmp(), 'opened.txt');
   put(bank, 'knowledge/p/a.md', 'note a\n');
   const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
   writeFileSync(join(bin, opener), `#!/bin/sh\nprintf '%s\\n' "$1" > ${JSON.stringify(opened)}\n`);
   chmodSync(join(bin, opener), 0o755);
 
-  const srv1 = spawn('node', [SCRIPT, '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash } });
-  try {
-    const [line] = await once(srv1.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1];
-    const r2 = spawnSync('node', [SCRIPT, String(port)], {
-      env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash, PATH: `${bin}:${process.env.PATH}` },
-      encoding: 'utf8',
-    });
-    assert.equal(r2.status, 0, r2.stderr);
-    assert.match(r2.stdout, new RegExp(`bank ui: port ${port} busy, assuming it is already running: http://127\\.0\\.0\\.1:${port}`));
-    assert.equal(readFileSync(opened, 'utf8'), `http://127.0.0.1:${port}\n`);
-    const live = await fetch(`http://127.0.0.1:${port}/api/state`);
-    assert.equal(live.status, 200);
-  } finally { srv1.kill(); }
+  const r2 = spawnSync('node', [SCRIPT, String(port)], {
+    env: { ...process.env, MEMORY_BANK: bank, BANK_TRASH: trash, PATH: `${bin}:${process.env.PATH}` },
+    encoding: 'utf8',
+  });
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.match(r2.stdout, new RegExp(`bank ui: port ${port} busy, assuming it is already running: http://127\\.0\\.0\\.1:${port}`));
+  assert.equal(readFileSync(opened, 'utf8'), `http://127.0.0.1:${port}\n`);
+  const live = await fetch(`http://127.0.0.1:${port}/api/state`);
+  assert.equal(live.status, 200);
 });
 
 test('serve: missing bank exits non-zero without starting a server', () => {
   const missing = join(tmp(), 'no-such-bank');
-  const r = spawnSync('node', [BANK_CLI, 'ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: missing }, encoding: 'utf8' });
+  const r = spawnBank(['ui', '0', '--no-open'], { env: { ...process.env, MEMORY_BANK: missing } });
   assert.notEqual(r.status, 0);
   assert.equal(r.stdout, '');
   assert.match(r.stderr, /ENOENT/);
 });
 
 test('serve: POST /api/backlog-status moves a card through the backlog status code; done, unknown, foreign Host and headerless are refused', async () => {
-  const bank = tmp(), f = 'work/p/backlog/mv-item.md', file = join(bank, f);
+  const { bank, base } = useBank(), f = 'work/p/backlog/mv-item.md', file = join(bank, f);
   put(bank, f, '---\ncreated: 2026-11-20\nkind: feat\nstatus: ready\nassignee: a\n---\n# Mv item\nIntent: finish it\nTodo:\n');
-  const { srv, base } = await openSrv(bank);
   const post = (p, st, h = { 'x-bank': '1' }) => fetch(`${base}/api/backlog-status?p=${encodeURIComponent(p)}&status=${st}`, { method: 'POST', headers: h });
-  try {
-    const before = readFileSync(file, 'utf8');
-    assert.ok((await post(f, 'bogus')).status >= 400, 'bogus refused');
-    assert.equal(readFileSync(file, 'utf8'), before, 'refused move leaves the file unchanged');
-    const done = await post(f, 'done');
-    assert.equal(done.status, 400); assert.match(await done.text(), /backlog done/);
-    assert.equal(readFileSync(file, 'utf8'), before, 'done drop leaves the file unchanged');
-    assert.equal((await post('work/p/backlog/nope.md', 'ready')).status, 404);
-    assert.equal((await post('work/p/backlog/done/x-2026-01-01.md', 'ready')).status, 404);
-    assert.equal((await post('knowledge/p/x.md', 'ready')).status, 404);
-    assert.equal((await post('work/../backlog/evil.md', 'ready')).status, 404); // proj '..' escapes the project backlog
-    assert.equal((await post('work/./p/backlog/mv-item.md', 'ready')).status, 404);
-    assert.equal((await post(f, 'review', {})).status, 403); // no x-bank header
-    assert.equal(await raw(+base.split(':').pop(), `/api/backlog-status?p=${f}&status=review`, 'evil.test'), 403);
-    assert.equal(readFileSync(file, 'utf8'), before);
-    const ok = await post(f, 'review');
-    assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { id: 'mv-item', from: 'ready', status: 'review' });
-    assert.match(readFileSync(file, 'utf8'), /^status: review$/m);
-    assert.equal((await stateOf(base)).files.find(x => x.p === f).status, 'review'); // reload shows the new column
-    const bl = await post(f, 'blocked');
-    assert.equal(bl.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: blocked$/m);
-    const td = await post(f, 'todo'); // a todo drop without waits-on gets a default one
-    assert.equal(td.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: /m);
-  } finally { srv.kill(); }
+  const before = readFileSync(file, 'utf8');
+  assert.ok((await post(f, 'bogus')).status >= 400, 'bogus refused');
+  assert.equal(readFileSync(file, 'utf8'), before, 'refused move leaves the file unchanged');
+  const done = await post(f, 'done');
+  assert.equal(done.status, 400); assert.match(await done.text(), /backlog done/);
+  assert.equal(readFileSync(file, 'utf8'), before, 'done drop leaves the file unchanged');
+  assert.equal((await post('work/p/backlog/nope.md', 'ready')).status, 404);
+  assert.equal((await post('work/p/backlog/done/x-2026-01-01.md', 'ready')).status, 404);
+  assert.equal((await post('knowledge/p/x.md', 'ready')).status, 404);
+  assert.equal((await post('work/../backlog/evil.md', 'ready')).status, 404); // proj '..' escapes the project backlog
+  assert.equal((await post('work/./p/backlog/mv-item.md', 'ready')).status, 404);
+  assert.equal((await post(f, 'review', {})).status, 403); // no x-bank header
+  assert.equal(await raw(+base.split(':').pop(), `/api/backlog-status?p=${f}&status=review`, 'evil.test'), 403);
+  assert.equal(readFileSync(file, 'utf8'), before);
+  const ok = await post(f, 'review');
+  assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { id: 'mv-item', from: 'ready', status: 'review' });
+  assert.match(readFileSync(file, 'utf8'), /^status: review$/m);
+  assert.equal((await stateOf(base)).files.find(x => x.p === f).status, 'review'); // reload shows the new column
+  const bl = await post(f, 'blocked');
+  assert.equal(bl.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: blocked$/m);
+  const td = await post(f, 'todo'); // a todo drop without waits-on gets a default one
+  assert.equal(td.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: todo$/m); assert.match(readFileSync(file, 'utf8'), /^waits-on: /m);
 });
 
 test('serve: /api/state carries idle age and tier for open items only; Kanban idle chip beside the date with a stale only filter', async () => {
-  const bank = tmp(), repo = mkrepo('kbstale', 'main');
+  const { bank, base } = useBank();
   const pad = n => String(n).padStart(2, '0');
   const old = new Date(Date.now() - 40 * 864e5);
   const oldDate = `${old.getFullYear()}-${pad(old.getMonth() + 1)}-${pad(old.getDate())}`;
@@ -1971,7 +1871,6 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
   put(bank, 'work/p/backlog/stale-item.md', `---\ncreated: ${oldDate}\nkind: feat\nstatus: ready\n---\n# Stale\n- [ ] x\n`);
   put(bank, 'work/p/backlog/fresh-item.md', `---\ncreated: ${todayStr}\nkind: feat\nstatus: ready\n---\n# Fresh\n- [ ] x\n`);
   put(bank, `work/p/backlog/done/closed-${todayStr}.md`, `---\ncreated: ${oldDate}\nkind: feat\n---\n# Closed\n`);
-  const { srv, base } = await openSrv(bank);
   let dom;
   try {
     const s = await stateOf(base);
@@ -1984,10 +1883,8 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
     assert.equal('idle' in done, false, 'done item carries no idle');
     assert.equal('idleTier' in done, false, 'done item carries no idleTier');
 
-    const html = await (await fetch(base + '/')).text();
-    const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>'));
-    dom = createDom(html, base);
-    runInNewContext(script, dom.ctx);
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
     dom.location.hash = '#kanban';
     await dom.settled();
@@ -2012,6 +1909,5 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
     assert.equal(r.querySelectorAll('.kcard').length, 3, 'stale only off restores every card');
   } finally {
     await dom?.settled().catch(() => {});
-    srv.kill();
   }
 });
