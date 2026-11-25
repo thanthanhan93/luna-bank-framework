@@ -11,17 +11,17 @@ Roles:
 
 - **dispatcher**: a main session the user opens and runs `/dispatcher` in (`commands/dispatcher/SKILL.md`); takes tasks, dispatches leads, never works task code.
 - **brainstormer**: a main session the user opens and runs `/brainstormer` in (`commands/brainstormer/SKILL.md`).
-- **lead**: a session Orca dispatches to own one backlog item to a merge-ready PR (`pstack/orca.md`).
+- **lead**: a session Orca dispatches to own one backlog item to a merge-ready PR (`agents/lead.md`).
 - **worker roles**: reviewer, implementer, researcher, the `agents/*.md` subagent definitions.
   A worker role runs in one of two channels: an **in-session subagent** (Claude Code Task spawn, opencode subagent spawn) or an **Orca-dispatched top-level session** (`orca orchestration worker-start`, which passes no role flag; the role travels in the spec text, so the session is role-blind to the host).
 
 Channels and markers:
 
-- **Claude Code main session**: `SessionStart` hooks inject the main set; `hooks/hooks.json` has no worker marker, so a user session and an Orca-dispatched claude session are indistinguishable to the hooks (`docs/proposals/2026-11-11-multi-task-coordinator.md:197`).
+- **Claude Code main session**: `SessionStart` hooks inject the main set; when `ORCA_TERMINAL_HANDLE` is set, `SessionStart` checks `bank:.cache/role-map/<handle>.json` (`bank role-register`), polling up to `BANK_ROLE_MAP_WAIT_MS` (default 5 s) when `ORCA_AGENT_LAUNCH` is set and reading immediately without polling for interactive tabs: `lead` or unregistered handles keep the full main set, while worker roles (`reviewer`, `implementer`, `researcher`, `thinker`, `dumbee`) omit `glossary`, `protocol`, `index`, `works`, stubs, `curate-bg`, `audit snapshot`, and `context-check` nudges, inject `subagent-start` at `SessionStart`, mark `session_id` as a worker session for `log-sweep`, and carry `top_level_worker: true` in guard events.
 - **Claude Code subagent**: `SubagentStart` runs `context subagent --cli claude` and `guard run subagent-start`; the harness also loads `~/.claude/rules/bank` (symlink to `bank:rules/global/`) and the skills dir for subagents.
 - **opencode main session**: the plugin context hook joins glossary, protocol, rules `--global`, skills, INDEX, works (`adapters/opencode/bank.js:135-137`).
-- **opencode child session**: `parentID` set, or the process marked `BANK_DISPATCH=1` (`adapters/opencode/bank.js:25,72`); it gets `context subagent --cli opencode` only.
-  The marker reaches the plugin only when opencode runs the plugin in-process (`--standalone`); a plain `opencode run` attaches to the shared background service, whose process does not see the variable (probes P4, P5).
+- **opencode child session**: `parentID` set, `ORCA_TERMINAL_HANDLE` mapped to a worker role via `context role` (overrides `BANK_DISPATCH=1`; `lead` keeps main context), or the process marked `BANK_DISPATCH=1` without `ORCA_TERMINAL_HANDLE` (`adapters/opencode/bank.js`); it gets `context subagent --cli opencode` and `subagent-start` only.
+  The env markers reach the plugin only when opencode runs the plugin in-process (`--standalone`); a plain `opencode run` attaches to the shared background service, whose process does not see the variable (probes P4, P5).
 - **agy**: no bank adapter (`adapters/` holds only `opencode`); `bank setup` writes `~/.gemini/config/pstack-models.md` and links playbooks, but no hook loads them (`~/.gemini/config/hooks.json` has no `SessionStart` entry).
 
 Context parts: glossary, protocol, INDEX, works, rules project, rules global, skills project, skills global, guards; loaded by the commands owned by [adapters](adapters.md) steps 2 and 4.
@@ -161,12 +161,7 @@ The `cheap` preset (default) routes implementer, reviewer, thinker and researche
 
 ### Code versus intent
 
-- The subagent switch is off for `rules` and `skills` (`bank:.cache/context-off-subagent`, mtime 2026-11-13), so both CLIs' worker channels deliver no project rules or skills today, against the 2026-11-24 target.
-  No log records who turned it off; the 2026-11-14 system audit already flagged the state.
-  Turning it back on is part of `worker-sessions-get-subagent-context`.
-- `BANK_DISPATCH=1` on a plain `opencode run` does not reach the plugin: the shared background service runs the adapter, not the launched process (P4 vs P5).
-  Any dispatch flow that relies on the marker must launch with `--standalone`, or the marker must move to a channel the service sees.
-- No Claude Code hook or payload marks an Orca-dispatched claude session, so every claude worker of any role receives the owner parts and writes a stub (P6, P7; `docs/proposals/2026-11-11-multi-task-coordinator.md:197`).
+- `ORCA_TERMINAL_HANDLE` / `BANK_DISPATCH=1` on a plain non-standalone `opencode run` does not reach the plugin: the shared background service runs the adapter, not the launched process (P4 vs P5). Orca dispatches launch `opencode --standalone` which carries `ORCA_TERMINAL_HANDLE`.
 
 ### Undecided
 

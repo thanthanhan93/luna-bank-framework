@@ -6,7 +6,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpat
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
-import { skillsHome, isOurs } from '../entity/skill.mjs';
+import { skillsHome, isOurs, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../entity/skill.mjs';
 import { AGY_HOOK_KEY, agyHooksFile } from '../entity/agy-hooks.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
@@ -86,6 +86,15 @@ function removeAgyHooks() {
   }
 }
 
+function removeAgyLinks() {
+  const dir = join(HOME, '.gemini', 'config', 'skills');
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir)) {
+    const path = join(dir, name);
+    if (pointsTo(path, FRAMEWORK_SKILLS_DIR) || pointsTo(path, FRAMEWORK_COMMANDS_DIR)) removeLink(path, ROOT);
+  }
+}
+
 function removeEmptyConfigDir() {
   if (DRY || !existsSync(CFG)) return;
   try {
@@ -126,6 +135,7 @@ export function uninstall() {
   removeLink(join(HOME, '.agents', 'playbooks', 'orca.md'), ROOT);
   removeOpencodeLinks();
   removeAgyHooks();
+  removeAgyLinks();
   removeEmptyConfigDir();
   return removePlugin() ? 1 : 0;
 }

@@ -6,6 +6,7 @@ import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { say } from '../infra/hook.mjs';
 import { isStub } from '../entity/stub.mjs';
+import { orcaTerminalHandle, readRoleEntry } from '../entity/role-map.mjs';
 import { cfg } from '../infra/config.mjs';
 const CTX_TAIL = 1 << 20;
 const TURN_EVENTS = new Set(['UserPromptSubmit', 'opencode']); // one call per user turn on each CLI (Claude hook, opencode turn end)
@@ -40,6 +41,7 @@ function collect(h, out) {
   const stamp = join(tmpdir(), `bank-ctx-compact-${san}`);
   // PreCompact stdout (exit 0) is the summary instruction (Claude Code hooks doc, "PreCompact output"): the warning below sizes the pre-compact context, stale after it.
   if (h.hook_event_name === 'PreCompact') { if (h.session_id) { rmSync(mark, { force: true }); writeFileSync(stamp, String(Date.now())); } process.stdout.write(COMPACT_NOTE); return; }
+  if (readRoleEntry(orcaTerminalHandle(), BANK)?.mode === 'worker') return;
   if (TURN_EVENTS.has(h.hook_event_name) && san) turnNudge(h, san, out);
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.stop_hook_active || !h.session_id || existsSync(mark)))) return;

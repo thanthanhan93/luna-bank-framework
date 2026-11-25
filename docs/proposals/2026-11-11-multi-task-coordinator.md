@@ -15,8 +15,8 @@ Consistent with the decision record, this proposal specifies a coordinator bound
 It intentionally does not mandate fixed wave sizes, an unconditional merge train, a concrete ledger path or schema, a specific worker environment marker, or a fallback runtime lacking live ask/reply.
 Those mechanisms remain candidate options contingent on live validation.
 
-Later user decisions override this proposal where they differ; the specification owns them: [docs/spec/coordinator/README.md](../spec/coordinator/README.md).
-Examples: the backlog is the task store (ticket 05's "durable store" and "projectless state" are superseded by spec sections 1 and 7), and the coordinator is independent of `orchestrate`, `auto-mode` and `orca-dispatch` (spec section 1).
+The coordinator specification, which owned later user decisions that override this proposal, was removed by the owner on 2026-11-23; this proposal is now the only record, and the examples below are historical.
+Examples: the backlog is the task store (ticket 05's "durable store" and "projectless state" were superseded by the removed spec), and the coordinator is independent of `orchestrate`, `auto-mode` and `orca-dispatch`.
 
 ## Ticket resolutions (proposed)
 

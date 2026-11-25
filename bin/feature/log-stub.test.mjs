@@ -680,3 +680,27 @@ test('log-stub: stub is replaced atomically by temp file and rename (new inode, 
   assert.match(nextText, /turn two/);
   assert.deepEqual(readdirSync(dir).filter(f => f.startsWith('.')), []);
 });
+
+test('log-stub: worker role skips stub and marks session so later log-sweep skips too; lead still writes stub', () => {
+  const home = tmp(), bank = tmp(), repo = mkrepo('ws-stub'), tr = join(home, '.claude/projects/p', 'ws123456-aaaa.jsonl');
+  mkdirSync(join(home, '.claude/projects/p'), { recursive: true });
+  const old = (Date.now() - 3 * 3600e3) / 1000;
+  writeFileSync(tr, JSON.stringify({ type: 'user', sessionId: 'ws123456-aaaa', cwd: repo, timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n');
+  spawnSync('node', ['-e', `require('fs').utimesSync(${JSON.stringify(tr)}, ${old}, ${old})`]);
+
+  assert.equal(run(bank, repo, 'role-register', '--terminal', 'term_w', '--role', 'reviewer').status, 0);
+  const wRes = spawnBank(['log-stub'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: 'term_w' }, cwd: repo, input: JSON.stringify({ session_id: 'ws123456-aaaa', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }) });
+  assert.equal(wRes.status, 0);
+  assert.equal(existsSync(join(bank, 'work/ws-stub/log')), false);
+
+  // Later sweep without ORCA_TERMINAL_HANDLE skips the marked worker session.
+  const sw = spawnBank(['log-sweep'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: tmp() });
+  assert.equal(sw.status, 0);
+  assert.equal(existsSync(join(bank, 'work/ws-stub/log')), false);
+
+  // Lead writes its stub normally.
+  assert.equal(run(bank, repo, 'role-register', '--terminal', 'term_l', '--role', 'lead').status, 0);
+  const lRes = spawnBank(['log-stub'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: 'term_l' }, cwd: repo, input: JSON.stringify({ session_id: 'ld123456-bbbb', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }) });
+  assert.equal(lRes.status, 0);
+  assert.equal(readdirSync(join(bank, 'work/ws-stub/log')).filter(f => f.includes('-stub-ld123456')).length, 1);
+});

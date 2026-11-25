@@ -32,6 +32,7 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | setup | normal | creates bank and CLI links, installs plugins and skills, configures pstack, installs git hooks and runs `bank check` | - | test: bin/feature/setup.test.mjs "setup: normal run creates bank and CLI links, installs plugins and skills, configures pstack, installs git hooks and runs bank check" |
+| agy skills | `~/.gemini` exists | links framework skills and commands into `~/.gemini/config/skills`; uninstall removes framework skill links only | conflicts preserve existing entries | test: bin/feature/setup.test.mjs "agy links framework skills idempotently and uninstall preserves unrelated configuration" |
 | graphify | installed | runs `graphify install --platform` for Claude and opencode; dry run reports the commands instead | - | test: bin/feature/setup.test.mjs "graphify step: installed runs graphify install --platform for claude and opencode; --dry reports commands instead" |
 | graphify | absent | prints installation guidance; does not count a conflict | install graphify and rerun setup | test: bin/feature/setup.test.mjs "graphify step: installs per-CLI skills, fail-open without the CLI" |
 | graphify install | command fails | reports the failed platform and counts a conflict; setup exits 1 | other platforms still attempted; rerun after repair | test: bin/feature/setup.test.mjs "graphify install: failing platform reports error, counts conflict, exits 1, and still attempts other platforms" |
@@ -39,6 +40,9 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 | pstack source or proposed playbooks | preflight fails | reports failure and counts a conflict; pstack mutations and playbook links are skipped | fix source or playbooks and rerun | test: bin/feature/setup.test.mjs "setup: pstack source or proposed playbooks preflight failure skips pstack mutations and playbook links, exits 1" |
 | dependency fetch | fails with no valid existing copy | reports failure; setup exits 1 | rerun after restoring access | test: bin/feature/setup.test.mjs "bank setup missing dependency version on fetch error continues setup but exits 1" |
 | final check | fails | reports check findings; setup exits 1 | fix findings and rerun | test: bin/feature/setup.test.mjs "setup: failing final bank check reports findings and exits 1" |
+
+Agy project instructions load through the project's `AGENTS.md`.
+Setup adds no global instructions link: repo and role-specific bank context must not leak across projects or roles.
 
 ### 2. Session start: main inject
 
@@ -70,11 +74,13 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 
 ### 4. Subagent start
 
-**Trigger/Input**: Claude Code `SubagentStart`, or first opencode context call for a child session.
+**Trigger/Input**: Claude Code `SubagentStart` (or `SessionStart` for an Orca-dispatched worker role), or first opencode context call for a child or worker-role session.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | child | normal | injects subagent context and runs the subagent-start guard; opencode runs that guard once per child session | - | test: adapters/opencode/bank.test.mjs "subagent start: injects subagent context and runs subagent-start guard (once per child on opencode)" |
+| Orca-dispatched worker role | `ORCA_TERMINAL_HANDLE` maps to `reviewer`, `implementer`, `researcher`, `thinker` or `dumbee` | receives subagent rules and skills only (no glossary, protocol, index, works, stubs or bg curate), runs `subagent-start` guard, and carries `top_level_worker: true` in guard events | absent after `BANK_ROLE_MAP_WAIT_MS` poll logs miss and fails open to full main context | test: bin/feature/context.test.mjs "context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps lead full, and fails open on miss" |
+| Orca-dispatched lead | `ORCA_TERMINAL_HANDLE` maps to `lead` | receives full main context, writes stubs, and runs bg jobs (overrides legacy `BANK_DISPATCH=1`) | - | test: adapters/opencode/bank.test.mjs "role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open on miss" |
 | opencode marked worker | normal | uses child context; guard payload identifies the session as an agent, and a parentless marked worker carries `top_level_worker: true` | - | test: adapters/opencode/bank.test.mjs "opencode marked worker: uses child context and sends agent_id, with top_level_worker: true only when parentless" |
 | subagent context | bank missing | no subagent context | session continues | test: bin/feature/context.test.mjs "context subagent with missing bank: prints nothing for claude and opencode, exits 0" |
 | Claude Code subagent context | combined output exceeds `OUT_MAX` | skills are dropped and a warning goes to stderr | rules remain; omitted skills are not injected | test: bin/feature/context.test.mjs "context subagent --cli claude: over the cap drops skills first, one stderr warning; skills ride along when it fits" |
@@ -184,6 +190,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `context glossary` | done: SessionStart | done: context hook | done: SessionStart |
 | `context index` | done: SessionStart | done: context hook | done: SessionStart |
 | `context protocol` | done: SessionStart | done: context hook | done: SessionStart |
+| `context role` | n/a: hooks read role map directly | done: context hook | gap: no role marker (worker-sessions-get-subagent-context) |
 | `context rules` | done: SessionStart | done: context hook (--global) | done: SessionStart (--global) |
 | `context skills` | done: SessionStart | done: context hook | done: SessionStart |
 | `context subagent` | done: SubagentStart | done: context hook (child or dispatched) | gap: no SubagentStart event and no role marker (worker-sessions-get-subagent-context) |

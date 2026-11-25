@@ -23,6 +23,9 @@ export const GUARD_DEADLINE_MS = process.env.BANK_TEST_GUARD_DEADLINE_MS ?? '400
 process.env.BANK_OPENCODE_DB ??= '/nonexistent/bank-test-opencode.db';
 // Tests assert the default context warn threshold (185k); a user's shell may raise it to silence the hook.
 delete process.env.BANK_CTX_WARN_TOKENS;
+// Tests running inside an Orca worker terminal must not inherit the outer session's handle or launch marker unless a test sets them explicitly.
+delete process.env.ORCA_TERMINAL_HANDLE;
+delete process.env.ORCA_AGENT_LAUNCH;
 // Teardown: every tmp() dir is removed after the importing test file's run.
 const made = [];
 export const tmp = (prefix = 'bank-t-') => { const d = realpathSync(mkdtempSync(join(tmpdir(), prefix))); made.push(d); return d; };

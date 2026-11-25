@@ -25,7 +25,7 @@ test('parseModels parses real pstack/models.md roles, presets (stripping default
     { role: 'thinker', file: 'agents/thinker.md' },
     { role: 'researcher', file: 'agents/researcher.md' },
     { role: 'dumbee', file: 'agents/dumbee.md' },
-    { role: 'lead', file: 'pstack/orca.md' },
+    { role: 'lead', file: 'agents/lead.md' },
   ]);
   assert.deepEqual(presets, [
     { preset: 'cheap', cells: { lead: 'claude', implementer: 'agy', reviewer: 'agy', thinker: 'agy', researcher: 'agy' } },

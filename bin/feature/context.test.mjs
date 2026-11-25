@@ -4,7 +4,7 @@ import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, writeFileSync
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkput, g, run, mkrepo, note, SCRIPT, mkEnv, BASE } from '../testkit.mjs';
+import { tmp, mkput, g, run, mkrepo, note, SCRIPT, mkEnv, BASE, spawnBank } from '../testkit.mjs';
 import * as ctx from './context.mjs';
 import { today } from '../infra/time.mjs';
 const SKILLS_MAX = ctx.SKILLS_MAX;
@@ -1052,4 +1052,82 @@ test('context off/on: write failure prints failed line on stdout, exits 0, and k
     assert.match(r.stdout, /^bank: context off failed: /);
     assert.equal(readFileSync(offFile, 'utf8'), 'works\n');
   } finally { chmodSync(offFile, 0o644); }
+});
+
+test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps lead full, and fails open on miss', () => {
+  const bank = tmp(), repo = mkrepo('role-ctx'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  put(bank, 'rules/role-ctx/r.md', FM + 'PROJECT RULE\n');
+  put(bank, 'knowledge/role-ctx/n.md', note('NOTE SUMMARY'));
+  put(bank, 'work/role-ctx/backlog/item.md', '# BACKLOG ITEM\nIntent: ship\n');
+  put(bank, 'work/role-ctx/backlog/item.claim', `${br}\n`);
+  put(bank, 'skills/role-ctx/sk/SKILL.md', skill('sk', 'PROJECT SKILL'));
+
+  const runWith = (args, extraEnv = {}) => spawnBank(args, { env: { ...process.env, MEMORY_BANK: bank, ...extraEnv }, cwd: repo });
+
+  assert.equal(runWith(['role-register', '--terminal', 'term_lead', '--role', 'lead']).status, 0);
+  for (const [sub, re] of [['glossary', /# Bank glossary/], ['protocol', /# Memory bank protocol/], ['index', /NOTE SUMMARY/], ['rules', /PROJECT RULE/], ['works', /BACKLOG ITEM/], ['skills', /PROJECT SKILL/]]) {
+    const r = runWith(['context', sub], { ORCA_TERMINAL_HANDLE: 'term_lead' });
+    assert.equal(r.status, 0, sub);
+    assert.match(r.stdout, re, `lead ${sub}`);
+  }
+
+  for (const role of ['reviewer', 'implementer', 'researcher']) {
+    const handle = `term_${role}`;
+    assert.equal(runWith(['role-register', '--terminal', handle, '--role', role]).status, 0);
+    for (const sub of ['glossary', 'protocol', 'index', 'works']) {
+      const r = runWith(['context', sub], { ORCA_TERMINAL_HANDLE: handle });
+      assert.equal(r.status, 0, `${role} ${sub}`);
+      assert.equal(r.stdout, '', `${role} must omit ${sub}`);
+    }
+    assert.match(runWith(['context', 'rules'], { ORCA_TERMINAL_HANDLE: handle }).stdout, /PROJECT RULE/);
+    assert.match(runWith(['context', 'skills'], { ORCA_TERMINAL_HANDLE: handle }).stdout, /PROJECT SKILL/);
+  }
+
+  // Worker roles follow the subagent switch independently of the main switch.
+  assert.equal(runWith(['context', 'off', 'rules']).status, 0);
+  assert.match(runWith(['context', 'rules'], { ORCA_TERMINAL_HANDLE: 'term_reviewer' }).stdout, /PROJECT RULE/);
+  assert.equal(runWith(['context', 'on', 'rules']).status, 0);
+  assert.equal(runWith(['context', 'off', '--subagent', 'rules']).status, 0);
+  assert.equal(runWith(['context', 'rules'], { ORCA_TERMINAL_HANDLE: 'term_reviewer' }).stdout, '');
+  assert.match(runWith(['context', 'rules'], { ORCA_TERMINAL_HANDLE: 'term_lead' }).stdout, /PROJECT RULE/);
+  assert.equal(runWith(['context', 'on', '--subagent', 'rules']).status, 0);
+
+  // Interactive Orca terminal (no ORCA_AGENT_LAUNCH) skips polling and miss logging, returning full main context immediately.
+  const t0 = Date.now();
+  const interactive = runWith(['context', 'glossary'], { ORCA_TERMINAL_HANDLE: 'term_interactive', BANK_ROLE_MAP_WAIT_MS: '5000' });
+  assert.equal(interactive.status, 0);
+  assert.match(interactive.stdout, /# Bank glossary/);
+  assert.ok(Date.now() - t0 < 2000, 'interactive Orca session must not poll 5s');
+  assert.equal(existsSync(join(bank, '.cache/role-map-misses.jsonl')), false);
+
+  // Dispatched absent handle (ORCA_AGENT_LAUNCH set) polls BANK_ROLE_MAP_WAIT_MS, logs a miss, and fails open to full main context.
+  const miss = runWith(['context', 'glossary'], { ORCA_TERMINAL_HANDLE: 'term_unregistered', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '60', BANK_ROLE_MAP_POLL_MS: '15' });
+  assert.equal(miss.status, 0);
+  assert.match(miss.stdout, /# Bank glossary/);
+  assert.match(miss.stderr, /role-map: miss for term_unregistered/);
+  assert.match(readFileSync(join(bank, '.cache/role-map-misses.jsonl'), 'utf8'), /term_unregistered/);
+});
+
+test('context role: resolves handle with delayed registration and marks worker sessions', async () => {
+  const bank = tmp(), repo = mkrepo('role-cmd');
+  const { spawn } = await import('node:child_process');
+  const runAsync = (args, extraEnv = {}) => new Promise(resolve => {
+    const c = spawn(process.execPath, [SCRIPT, ...args], { env: { ...process.env, MEMORY_BANK: bank, ...extraEnv }, cwd: repo, encoding: 'utf8' });
+    let out = '', err = '';
+    c.stdout.on('data', d => (out += d));
+    c.stderr.on('data', d => (err += d));
+    c.on('close', status => resolve({ status, stdout: out, stderr: err }));
+  });
+
+  setTimeout(() => {
+    run(bank, repo, 'role-register', '--terminal', 'term_late', '--role', 'implementer');
+  }, 60);
+  const res = await runAsync(['context', 'role', '--session', 'ses_late1'], { ORCA_TERMINAL_HANDLE: 'term_late', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '3000', BANK_ROLE_MAP_POLL_MS: '15' });
+  assert.equal(res.status, 0, res.stderr);
+  assert.deepEqual(JSON.parse(res.stdout), { hit: true, role: 'implementer', mode: 'worker' });
+  assert.match(readFileSync(join(bank, '.cache/role-map-worker-sessions'), 'utf8'), /^ses_late1$/m);
+
+  const miss = await runAsync(['context', 'role'], { ORCA_TERMINAL_HANDLE: 'term_none', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '40', BANK_ROLE_MAP_POLL_MS: '10' });
+  assert.equal(miss.status, 0);
+  assert.deepEqual(JSON.parse(miss.stdout), { hit: false, role: null, mode: 'main' });
 });

@@ -13,6 +13,7 @@ import { claimedItem } from '../entity/backlog.mjs';
 import { ruleItems } from '../entity/rule.mjs';
 import { learnedSkillItem } from '../entity/skill.mjs';
 import { bankItemOf, itemOfRel } from '../entity/layers.mjs';
+import { orcaTerminalHandle, readRoleEntry, markWorkerSession, isWorkerSession } from '../entity/role-map.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
 
@@ -36,6 +37,12 @@ const ERROR_AT = 1; // tool errors that write `signals:` (outage, denial, interr
 export function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return false; }
   if (!isDir(BANK)) return false; // never create a bank at a mistyped path
+  const handle = orcaTerminalHandle();
+  if (handle && readRoleEntry(handle, BANK)?.mode === 'worker') {
+    markWorkerSession(h.session_id, BANK);
+    return false;
+  }
+  if (h.session_id && isWorkerSession(h.session_id, BANK)) return false;
   if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd); // only for the sources' relative tool paths (opencode adapter spawns without cwd); project/branch/stamp use `dir`
   const dir = resolveDir(h.cwd), proj = dir && project(dir);
   if (!proj) return false;

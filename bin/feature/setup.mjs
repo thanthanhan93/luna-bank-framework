@@ -184,6 +184,15 @@ function claudeLinks() {
 }
 
 // pstack bridge, every project: the bank and orca playbooks where poteto-mode reads home playbooks.
+function agySkillsStep(skills) {
+  const gemini = join(HOME, '.gemini');
+  if (!existsSync(gemini)) return;
+  section('Antigravity');
+  const dest = join(gemini, 'config', 'skills');
+  for (const [name, dir] of skills) link(join(dest, name), dir, true);
+  removeArchivedSkillLinks(dest, skills);
+}
+
 function pstackStep() {
   link(join(HOME, '.agents', 'playbooks', 'bank.md'), join(ROOT, 'pstack', 'bank.md'));
   link(join(HOME, '.agents', 'playbooks', 'orca.md'), join(ROOT, 'pstack', 'orca.md'));
@@ -673,6 +682,7 @@ export async function setup() {
   pstackSheetsStep(pinnedVer);
   opencodeStep(claude);
   agyHooksStep();
+  agySkillsStep(claude.skills);
   graphifyStep();
   gitHooksStep();
   const depFailed = await dependencyStep();

@@ -39,6 +39,24 @@ test('fresh run creates all, rerun all ok', () => {
   assert.doesNotMatch(r2.stdout, /^created /m); assert.match(r2.stdout, /^ok .*bin\/bank/m);
 });
 
+test('agy links framework skills idempotently and uninstall preserves unrelated configuration', () => {
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const skills = join(home, '.gemini/config/skills'); mkdirSync(join(skills, 'graphify'), { recursive: true });
+  const hooks = join(home, '.gemini/config/hooks.json'); writeFileSync(hooks, '{"hooks":"keep"}');
+  const foreign = join(tmp(), 'foreign'); mkdirSync(foreign); symlinkSync(foreign, join(skills, 'orchestration'));
+  const env = mk(home, {}, `${sd}:${BASE}`);
+  const first = run(env, 'setup'); assert.equal(first.status, 0, first.stdout + first.stderr);
+  for (const name of ['curate', 'audit-knowledge']) assert.ok(lstatSync(join(skills, name)).isSymbolicLink());
+  const second = run(env, 'setup'); assert.equal(second.status, 0, second.stdout + second.stderr);
+  assert.doesNotMatch(second.stdout, /^created .*\.gemini\/config\/skills/m);
+  const after = JSON.parse(readFileSync(hooks, 'utf8'));
+  assert.equal(after.hooks, 'keep'); assert.ok(after['luna-bank']);
+  const result = run(env, 'uninstall'); assert.equal(result.status, 0, result.stdout + result.stderr);
+  for (const name of ['curate', 'audit-knowledge']) assert.equal(existsSync(join(skills, name)), false);
+  assert.equal(realpathSync(join(skills, 'orchestration')), realpathSync(foreign));
+  assert.ok(existsSync(join(skills, 'graphify'))); assert.deepEqual(JSON.parse(readFileSync(hooks, 'utf8')), { hooks: 'keep' });
+});
+
 test('framework skills link into $CLAUDE_CONFIG_DIR/skills when set', () => {
   const home = tmp(), cfg = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
   const r = run(mk(home, { CLAUDE_CONFIG_DIR: cfg }, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -868,13 +886,13 @@ test('pstack pin: --dry prints would run/update without mutating claude, opencod
   assert.equal(existsSync(join(home, '.agents/playbooks')), false);
 });
 
-test('opencode setup cleans dangling framework agent symlinks (e.g. removed lead.md) while keeping foreign links', () => {
+test('opencode setup cleans dangling framework agent symlinks (e.g. removed critic.md) while keeping foreign links', () => {
   const home = tmp(), sd = join(tmp(), 's');
   stubClaude(sd, join(tmp(), 'l.txt'));
   const ocAgents = join(home, '.config/opencode/agents');
   mkdirSync(ocAgents, { recursive: true });
-  const danglingLead = join(ocAgents, 'lead.md');
-  symlinkSync(join(ROOT_DIR, 'agents/lead.md'), danglingLead);
+  const danglingCritic = join(ocAgents, 'critic.md');
+  symlinkSync(join(ROOT_DIR, 'agents/critic.md'), danglingCritic);
   const foreignTarget = join(tmp(), 'comment-sicko.md');
   writeFileSync(foreignTarget, 'foreign\n');
   const foreignLink = join(ocAgents, 'comment-sicko.md');
@@ -883,13 +901,13 @@ test('opencode setup cleans dangling framework agent symlinks (e.g. removed lead
   const env = mk(home, {}, `${sd}:${BASE}`);
   const dry = run(env, 'setup', '--dry');
   assert.equal(dry.status, 0, dry.stdout + dry.stderr);
-  assert.match(dry.stdout, /^would remove ~\/\.config\/opencode\/agents\/lead\.md$/m);
-  assert.ok(lstatSync(danglingLead).isSymbolicLink());
+  assert.match(dry.stdout, /^would remove ~\/\.config\/opencode\/agents\/critic\.md$/m);
+  assert.ok(lstatSync(danglingCritic).isSymbolicLink());
 
   const r = run(env, 'setup');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^removed ~\/\.config\/opencode\/agents\/lead\.md$/m);
-  assert.throws(() => lstatSync(danglingLead));
+  assert.match(r.stdout, /^removed ~\/\.config\/opencode\/agents\/critic\.md$/m);
+  assert.throws(() => lstatSync(danglingCritic));
   assert.equal(readlinkSync(foreignLink), foreignTarget);
 });
 

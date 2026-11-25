@@ -9,21 +9,29 @@ import { fileURLToPath } from 'node:url';
 // realpath: the plugin is symlinked into opencode's plugin dir; the script sits in the same bank checkout.
 const SCRIPT = fileURLToPath(new URL('../../bin/bank.mjs', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
 const CONFIG_PATH = fileURLToPath(new URL('../../config/defaults.json', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
-let cachedMs;
-const adapterMs = () => {
-  if (cachedMs !== undefined) return cachedMs;
+let cachedCfg;
+const adapterCfg = () => {
+  if (cachedCfg !== undefined) return cachedCfg;
   try {
-    const ms = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'))?.timeouts?.adapter_ms?.default;
-    if (typeof ms !== 'number') throw new Error('missing adapter_ms');
-    return (cachedMs = ms);
+    const t = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'))?.timeouts;
+    if (typeof t?.adapter_ms?.default !== 'number') throw new Error('missing adapter_ms');
+    const roleWaitMs = typeof t?.role_map_wait_ms?.default === 'number' ? t.role_map_wait_ms.default : 0;
+    return (cachedCfg = { adapterMs: t.adapter_ms.default, roleWaitMs });
   } catch (e) {
     console.error('bank: config:', e instanceof Error ? e.message : e);
-    return (cachedMs = null);
+    return (cachedCfg = null);
   }
 };
+const adapterMs = () => adapterCfg()?.adapterMs ?? null;
 // Async (never execFileSync: opencode awaits hooks, a sync call blocks every session). `input` (optional) goes to stdin as JSON. Errors: log, return ''.
 const dispatched = () => process.env.BANK_DISPATCH === '1'; // Orca-dispatched session marker, set with `opencode --standalone`; read per call so tests can set it
-const bank = (cwd, input, ...a) => { const ms = adapterMs(); if (ms === null) return Promise.resolve(''); return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout: Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || ms }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); }); };
+const bank = (cwd, input, ...a) => {
+  const c0 = adapterCfg();
+  if (c0 === null) return Promise.resolve('');
+  const extraWait = a[0] === 'context' && a[1] === 'role' && process.env.ORCA_AGENT_LAUNCH ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
+  const timeout = (Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || c0.adapterMs) + extraWait;
+  return new Promise(ok => { const c = execFile('node', [SCRIPT, ...a], { cwd, encoding: 'utf8', timeout }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); }); c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(input)); });
+};
 
 // BANK_DUMP_EVENTS=<dir>: write every hook input, stream event and session.get reply this adapter sees to <dir>/<n>-<kind>.json,
 // so adapters/opencode/bank.test.mjs can replay recorded events instead of hand-built payloads. Off when unset; a write error never reaches opencode.
@@ -59,19 +67,45 @@ const detach = (prefix, args, opts) => {
 // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
 // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
 function newWorld(ctx) {
-  const W = { ctx, sessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set() };
+  const W = { ctx, sessions: new Map(), pendingSessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set() };
   // A guard's failure notice goes to stderr only, never into the session: opencode has no user-only channel (no toast API; a synthetic message is read by the model, probed 2026-11-14 on 2.2.6), and the owner chose audit-only (signals) over a notice the model reads.
   W.tell = text => console.error('bank: guard:', text);
-  // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
-  W.session = async sid => {
-    let s = W.sessions.get(sid);
-    if (s) return s;
+  const resolveRole = async (cwd, sid) => {
+    if (!process.env.ORCA_TERMINAL_HANDLE) return null;
     try {
-      const res = await ctx.session.get({ sessionID: sid }), d = res?.location?.directory;
-      dump('session.get', res);
-      if (d) { s = { dir: d, child: !!res.parentID || dispatched(), topLevel: !res.parentID && dispatched(), agent: res.agent }; W.sessions.set(sid, s); return s; }
-    } catch (e) { console.error('bank: session dir:', e.message); }
-    return { dir: ctx.location?.directory || process.cwd(), child: false };
+      const out = await bank(cwd, undefined, 'context', 'role', '--session', sid);
+      return out ? JSON.parse(out) : null;
+    } catch { return null; }
+  };
+  // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
+  W.session = sid => {
+    const cached = W.sessions.get(sid);
+    if (cached) return Promise.resolve(cached);
+    const pending = W.pendingSessions.get(sid);
+    if (pending) return pending;
+    const p = (async () => {
+      try {
+        const res = await ctx.session.get({ sessionID: sid }), d = res?.location?.directory;
+        dump('session.get', res);
+        if (d) {
+          let s;
+          if (res.parentID) {
+            s = { dir: d, child: true, topLevel: false, agent: res.agent };
+          } else if (process.env.ORCA_TERMINAL_HANDLE) {
+            const r = await resolveRole(d, sid);
+            const worker = Boolean(r?.hit && r.mode === 'worker');
+            s = { dir: d, child: worker, topLevel: worker, agent: worker ? (r.role || res.agent) : res.agent };
+          } else {
+            s = { dir: d, child: dispatched(), topLevel: dispatched(), agent: res.agent };
+          }
+          W.sessions.set(sid, s);
+          return s;
+        }
+      } catch (e) { console.error('bank: session dir:', e.message); }
+      return { dir: ctx.location?.directory || process.cwd(), child: false };
+    })();
+    W.pendingSessions.set(sid, p);
+    return p.finally(() => W.pendingSessions.delete(sid));
   };
   // A child or marked session names itself to the guards: agent_id = its sessionID, agent_type = its agent; the main session sends neither. A marked session with no parentID is a dispatched top-level worker, not a subagent: it also sends top_level_worker so a guard on agent_id can tell it from a child.
   W.who = (sid, s) => s.child ? { agent_id: sid, ...(s.agent ? { agent_type: s.agent } : {}), ...(s.topLevel ? { top_level_worker: true } : {}) } : {};
