@@ -35,8 +35,8 @@ test('searchRunner: noEmbed resets per query; only "embeddings unavailable" mark
   const run = searchRunner(fake, '/b', 5, 'hybrid');
   assert.deepEqual(await run('ok1'), ['ok1.md']);
   assert.equal(await run('down'), null);
-  assert.deepEqual(await run('ok2'), ['ok2.md']); // flag reset
-  assert.deepEqual(await run('busy'), ['busy.md']); // other warnings keep results
+  assert.deepEqual(await run('ok2'), ['ok2.md']);
+  assert.deepEqual(await run('busy'), ['busy.md']);
   assert.deepEqual(await searchRunner(fake, '/b', 5, 'fts')('down'), ['down.md']);
 });
 

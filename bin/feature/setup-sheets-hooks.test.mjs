@@ -132,7 +132,6 @@ const hookEnv = (mode, extra = {}, pathTail = BASE) => ({
 
 test('post-checkout hook: extracts synchronously in a new worktree, fail-open without graphify', () => {
   const { root, main } = gitRepoWithHook('post-checkout'), wt = join(root, 'wt'), marker = join(root, 'extracted');
-  // slow stub: marker appears only after the extract finishes; `git worktree add` must wait for it
   const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'w'], {
     cwd: main,
     encoding: 'utf8',
@@ -141,7 +140,6 @@ test('post-checkout hook: extracts synchronously in a new worktree, fail-open wi
   assert.equal(r.status, 0, r.stderr);
   assert.ok(existsSync(marker), 'extract finished before worktree add returned');
   assert.match(readFileSync(marker, 'utf8'), /extract \. --code-only --no-viz/);
-  // fail-open: no graphify on PATH
   const wt2 = join(root, 'wt2'), p = spawnSync('git', ['worktree', 'add', '-q', wt2, '-b', 'w2'], {
     cwd: main,
     encoding: 'utf8',
@@ -244,7 +242,6 @@ test('post-merge hook: extracts graph, attempts clustering, and stamps extractio
 
 test('git graph hooks: copy, graphify, or hashing failure writes failed stamp when possible and does not block git', () => {
   const { root, main } = gitRepoWithHook('post-checkout');
-  // graphify fails -> exit 0, failed stamp
   const wt1 = join(root, 'wt1');
   const r1 = spawnSync('git', ['worktree', 'add', '-q', wt1, '-b', 'w-gfail'], {
     cwd: main,
@@ -256,7 +253,6 @@ test('git graph hooks: copy, graphify, or hashing failure writes failed stamp wh
   assert.equal(m1.ok, false);
   assert.match(m1.error, /extract failed \(exit 2\)/);
 
-  // copy fails (unreadable main graphify-out) -> exit 0, failed stamp
   if (process.getuid?.() !== 0) {
     mkdirSync(join(main, 'graphify-out'), { recursive: true });
     chmodSync(join(main, 'graphify-out'), 0o000);
@@ -274,7 +270,6 @@ test('git graph hooks: copy, graphify, or hashing failure writes failed stamp wh
     } finally { chmodSync(join(main, 'graphify-out'), 0o755); }
   }
 
-  // hashing fails (extract writes graph.json, no sha256sum/shasum/node on PATH) -> exit 0, failed stamp
   const wt3 = join(root, 'wt3'), minBin = tmp();
   for (const n of ['git', 'mkdir', 'rm', 'cp', 'date', 'cat', 'mv', 'tr']) {
     const d = bin(n);

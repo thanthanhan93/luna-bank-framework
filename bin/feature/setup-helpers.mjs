@@ -1,5 +1,4 @@
 // Shared helpers for bin/feature/setup*.test.mjs. Not a *.test.mjs file, so `node --test` does not run it directly.
-// Stub executables (claude, agy, graphify) are written once per process and driven via env vars to avoid repeated OS exec scans.
 import { mkdirSync, writeFileSync, chmodSync, symlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';

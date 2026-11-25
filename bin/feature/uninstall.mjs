@@ -1,7 +1,4 @@
 // `bank uninstall [--dry]`: reverse of `bank setup`. `uninstall()` returns the exit code.
-// Removes symlinks into the framework root, rules/bank, and config links.
-// Runs plugin uninstall and marketplace remove.
-// Never touches bank data, repo files, or foreign symlinks.
 import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, unlinkSync, rmdirSync, writeFileSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -13,7 +10,6 @@ const DRY = process.argv.slice(2).includes('--dry');
 
 const say = (st, p) => console.log(`${st} ${p}`);
 
-// Check if a path points into the expected target directory
 function pointsTo(path, expectedRoot) {
   try {
     const raw = readlinkSync(path);
@@ -30,7 +26,7 @@ function pointsTo(path, expectedRoot) {
 function removeLink(path, expectedRoot, owned = false) {
   let st = null;
   try { st = lstatSync(path); } catch {}
-  if (!st) return; // not found, nothing to do
+  if (!st) return;
   if (!st.isSymbolicLink()) return say('skip', path);
   if (!owned && !pointsTo(path, expectedRoot)) return say('skip', path);
 
@@ -44,7 +40,6 @@ function removeLink(path, expectedRoot, owned = false) {
 }
 
 function removeClaudeLinks(bankTarget) {
-  // Skills: scan ~/.claude/skills and skillsHome() (the same dir unless CLAUDE_CONFIG_DIR is set); remove links into ROOT and bank-owned skill links (isOurs, dangling included).
   for (const skillsDir of new Set([skillsHome({}, HOME), skillsHome()])) {
     if (!existsSync(skillsDir)) continue;
     for (const f of readdirSync(skillsDir)) { const p = join(skillsDir, f); removeLink(p, ROOT, isOurs(p)); }
@@ -70,7 +65,6 @@ function removeOpencodeLinks() {
   }
 }
 
-// agy: drop only the bank's named entry from ~/.gemini/config/hooks.json; other named hooks (orca-status) stay. An unreadable file is left untouched.
 function removeAgyHooks() {
   const file = agyHooksFile(HOME);
   let hooks;
@@ -102,7 +96,6 @@ function removeEmptyConfigDir() {
   } catch {}
 }
 
-// Claude plugin removal: only what is installed. Returns the number of failed commands.
 function removePlugin() {
   let pluginFail = 0;
   const claude = (...a) => spawnSync('claude', a, { encoding: 'utf8' });
@@ -128,7 +121,7 @@ function removePlugin() {
 export function uninstall() {
   removeLink(join(HOME, '.local', 'bin', 'bank'), ROOT);
   removeLink(join(CFG, 'framework'), ROOT);
-  const bankTarget = existsSync(BANK) ? realpathSync(BANK) : resolve(BANK); // the bank link can resolve to BANK
+  const bankTarget = existsSync(BANK) ? realpathSync(BANK) : resolve(BANK);
   removeLink(join(CFG, 'bank'), bankTarget);
   removeClaudeLinks(bankTarget);
   removeLink(join(HOME, '.agents', 'playbooks', 'bank.md'), ROOT);

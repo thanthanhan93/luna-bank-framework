@@ -39,7 +39,6 @@ test('setup then uninstall removes symlinks and runs plugin uninstall; bank data
   const rSetup = run(env, 'setup');
   assert.equal(rSetup.status, 0, rSetup.stdout + rSetup.stderr);
 
-  // Foreign file and foreign symlink
   const foreignReal = join(tmp(), 'foreign.txt');
   writeFileSync(foreignReal, 'stay');
   const foreignClaudeSkill = join(home, '.claude/skills/foreign');
@@ -51,7 +50,6 @@ test('setup then uninstall removes symlinks and runs plugin uninstall; bank data
   const rUn = run(env, 'uninstall');
   assert.equal(rUn.status, 0, rUn.stdout + rUn.stderr);
 
-  // Framework symlinks removed
   assert.equal(existsSync(join(home, '.local/bin/bank')), false);
   assert.equal(existsSync(join(home, '.config/luna-bank/framework')), false);
   assert.equal(existsSync(join(home, '.config/luna-bank/bank')), false);
@@ -66,20 +64,16 @@ test('setup then uninstall removes symlinks and runs plugin uninstall; bank data
     assert.equal(existsSync(join(home, '.config/opencode/commands', `${cmd}.md`)), false, `opencode ${cmd}`);
   }
 
-  // Foreign file and foreign symlink kept untouched
   assert.ok(existsSync(foreignClaudeSkill));
   assert.ok(existsSync(foreignCli));
   assert.match(rUn.stdout, /skip .*\.claude\/skills\/foreign/);
 
-  // Bank data kept
   assert.ok(existsSync(join(home, 'bank/rules/global')));
 
-  // Plugin uninstall calls
   const calls = readFileSync(log, 'utf8');
   assert.match(calls, /plugin uninstall luna-bank@luna-bank/);
   assert.match(calls, /plugin marketplace remove luna-bank/);
 
-  // Rerun is no-op
   const r2 = run(env, 'uninstall');
   assert.equal(r2.status, 0, r2.stdout);
   assert.doesNotMatch(r2.stdout, /^removed /m);
@@ -107,7 +101,6 @@ test('plugin not installed: uninstall skips claude plugin commands and exits 0',
   assert.doesNotMatch(readFileSync(log, 'utf8'), /uninstall|marketplace remove/);
 });
 
-// Bank skill links: bank with skills/global/<name>, linked by skills-sync, then uninstall.
 const skillEnv = (extra = {}) => {
   const home = tmp(), sd = join(tmp(), 's'), bank = tmp();
   stubClaude(sd, join(tmp(), 'l.txt'), 'other-plugin');
@@ -131,7 +124,7 @@ test('uninstall removes a dangling bank skill link', () => {
   const cfg = tmp(), { env, bank } = skillEnv({ CLAUDE_CONFIG_DIR: cfg });
   assert.equal(run(env, 'skills-sync').status, 0);
   rmSync(join(bank, 'skills/global/mine'), { recursive: true });
-  assert.equal(existsSync(join(cfg, 'skills/mine')), false); // dangling
+  assert.equal(existsSync(join(cfg, 'skills/mine')), false);
   const r = run(env, 'uninstall');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.throws(() => lstatSync(join(cfg, 'skills/mine')));
@@ -166,7 +159,7 @@ test('uninstall without CLAUDE_CONFIG_DIR cleans HOME/.claude/skills, one line p
 
 test('uninstall still removes framework skill links under HOME/.claude/skills', () => {
   const cfg = tmp(), { home, env: setupEnv } = skillEnv();
-  const s = run(setupEnv, 'setup'); // setup links into HOME/.claude/skills when CLAUDE_CONFIG_DIR is unset
+  const s = run(setupEnv, 'setup');
   assert.equal(s.status, 0, s.stdout + s.stderr);
   assert.ok(lstatSync(join(home, '.claude/skills/curate')).isSymbolicLink());
   const r = run({ ...setupEnv, CLAUDE_CONFIG_DIR: cfg }, 'uninstall');
@@ -174,7 +167,6 @@ test('uninstall still removes framework skill links under HOME/.claude/skills', 
   assert.equal(existsSync(join(home, '.claude/skills/curate')), false);
 });
 
-// pstack bank playbook link: setup links ~/.agents/playbooks/bank.md unconditionally.
 const playbookSetup = () => {
   const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt');
   stubClaude(sd, log, 'other-plugin');

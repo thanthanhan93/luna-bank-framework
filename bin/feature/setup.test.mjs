@@ -106,7 +106,7 @@ test('bank resolved via config link; MEMORY_BANK overrides', () => {
   mkdirSync(join(home, '.config/luna-bank'), { recursive: true });
   symlinkSync(real, join(home, '.config/luna-bank/bank'));
   const o = run(mk(home), 'context', 'rules', '--global').stdout;
-  assert.match(o, /VIA CFG/); assert.ok(run(mk(home), 'context', 'protocol').stdout.includes(real)); // bank path now comes from the protocol command
+  assert.match(o, /VIA CFG/); assert.ok(run(mk(home), 'context', 'protocol').stdout.includes(real));
   const other = join(tmp(), 'o'); mkdirSync(join(other, 'rules/global'), { recursive: true }); writeFileSync(join(other, 'rules/global/g.md'), 'VIA ENV\n');
   assert.match(run(mk(home, { MEMORY_BANK: other }), 'context', 'rules', '--global').stdout, /VIA ENV/);
 });
@@ -151,7 +151,7 @@ test('bank setup missing dependency version on fetch error continues setup but e
   const r = run(claudeEnv(home, { extra: { BANK_DEPENDENCY_FETCH: 'fail' } }), 'setup');
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /Failed to install dependency skill/i);
-  assert.ok(lstatSync(join(home, '.local/bin/bank')).isSymbolicLink()); // other setup steps continued
+  assert.ok(lstatSync(join(home, '.local/bin/bank')).isSymbolicLink());
 });
 
 test('setup output includes section groups and shorthand path tokens', () => {

@@ -8,12 +8,10 @@ import { tmp, mkput, g, run, mkrepo, SCRIPT, mkEnv } from '../testkit.mjs';
 import { MOMENT_OF } from '../entity/guard.mjs';
 
 
-const put = mkput(0); // put with no age: mtime = now
+const put = mkput(0);
 
 const bareSync = (name) => { const repo = mkrepo(name); g(repo, 'config', 'user.name', 't'); g(repo, 'config', 'user.email', 't@t'); return repo; };
 
-// A detached `sync --bg` child (node + its git children) has the repo as cwd. Wait until no process
-// holds anything under repo (lsof), bounded; false on timeout or when lsof is missing (rm retries cover that).
 const settle = (repo, ms = 10000) => {
   const end = Date.now() + ms;
   for (;;) {
@@ -191,7 +189,7 @@ test('bank sync --bg: returns fast, detached child commits', () => {
     put(repo, 'knowledge/k.md', '# K\n');
     const t0 = Date.now(), r = run(repo, repo, 'sync', '--bg');
     assert.equal(r.status, 0, r.stderr);
-    assert.ok(Date.now() - t0 < 10000, `took ${Date.now() - t0}ms`); // load-sensitive: node start + foreground git under CPU contention measured 1-1.5s; a foreground commit hang would hit the 60s git timeout, so 10s still separates --bg from blocking
+    assert.ok(Date.now() - t0 < 10000, `took ${Date.now() - t0}ms`);
     const end = Date.now() + 10000;
     let ok = false;
     while (Date.now() < end && !ok) { ok = spawnSync('git', ['-C', repo, 'rev-parse', '-q', '--verify', 'HEAD']).status === 0 && g(repo, 'ls-tree', '-r', '--name-only', 'HEAD').includes('knowledge/k.md'); if (!ok) spawnSync('sleep', ['0.1']); }
@@ -223,7 +221,7 @@ test('settle: true on idle repo and missing dir; false (bounded) while a process
       spawnSync('sleep', ['0.3']);
       const t0 = Date.now();
       assert.equal(settle(repo, 300), false);
-      assert.ok(Date.now() - t0 < 15000, `settle took ${Date.now() - t0}ms`); // bound only proves it gives up; one lsof can take seconds under load
+      assert.ok(Date.now() - t0 < 15000, `settle took ${Date.now() - t0}ms`);
     } finally { c.kill(); }
   } finally { rmBg(repo); }
 });
@@ -231,7 +229,7 @@ test('settle: true on idle repo and missing dir; false (bounded) while a process
 test('bank sync --bg: missing bank and --msg without path never fail the hook', () => {
   const r = run(join(tmp(), 'nope'), tmp(), 'sync', '--bg');
   assert.equal(r.status, 0);
-  assert.equal(run(join(tmp(), 'nope'), tmp(), 'sync', '--bg', '--msg').status, 1); // existing missing-path check
+  assert.equal(run(join(tmp(), 'nope'), tmp(), 'sync', '--bg', '--msg').status, 1);
 });
 
 test('hooks.json: SessionEnd is one command hook: log-stub then sync --bg, timeout 10', () => {
@@ -245,7 +243,7 @@ test('hooks.json: SessionEnd is one command hook: log-stub then sync --bg, timeo
   const sync = hook.command.indexOf('bank.mjs" sync --bg');
   assert.ok(stub >= 0, 'command runs log-stub');
   assert.ok(sync > stub, 'sync --bg after log-stub');
-  assert.match(hook.command.slice(stub, sync), /;\s*node "[^"]*$/); // sequential, sync runs even if log-stub fails
+  assert.match(hook.command.slice(stub, sync), /;\s*node "[^"]*$/);
 });
 
 test('hooks.json: SessionStart skips glossary, protocol and index on resume; rules, works and skills run on resume', () => {
@@ -262,7 +260,6 @@ test('hooks.json: SessionStart skips glossary, protocol and index on resume; rul
   assert.deepEqual(names(ss[2]), ['skills-sync --hook', 'log-sweep --bg', 'backlog sync --bg', 'audit snapshot --due --bg', 'curate-bg --quiet || true']);
 });
 
-// spec: docs/spec/memory/adapters.md "Parity" (Claude Code column): PreCompact, UserPromptSubmit, Stop, PreToolUse.
 const hookNames = g => g.hooks.map(x => { assert.equal(x.type, 'command'); return x.command.split('bank.mjs" ')[1]; });
 const hooksOf = ev => { const h = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks; assert.ok(ev in h, `hooks.json has event ${ev}`); return h[ev]; };
 const claudeRun = m => `guard run ${m} --cli claude`;

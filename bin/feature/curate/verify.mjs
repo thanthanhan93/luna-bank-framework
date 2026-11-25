@@ -25,9 +25,6 @@ import {
   summaryLines,
 } from './reports.mjs';
 
-// Problem text when a rule draft's `from` may not be deleted by apply, else null. The one check
-// shared by verify and apply: bank-relative path inside the bank, an existing file under rules/
-// or skills/, and not the draft's own target.
 export function fromProblem(bank, from, target) {
   if (typeof from !== 'string' || !from.trim()) return 'from must be a non-empty string';
   if (isAbsolute(from)) return `from ${from} is absolute, not bank-relative`;
@@ -38,18 +35,16 @@ export function fromProblem(bank, from, target) {
   let st;
   try { st = statSync(join(bank, rel)); } catch { return `from ${from} does not exist in the bank`; }
   if (!st.isFile()) return `from ${from} is not a file`;
-  // a case-only rename on a case-insensitive volume: from and target are one file
   try {
     const t = statSync(join(bank, target));
     if (t.dev === st.dev && t.ino === st.ino) return `from ${from} is the same file as the draft target`;
-  } catch { /* target absent: a plain move */ }
+  } catch {}
   return null;
 }
 
-const squash = t => t.replace(/\\"/g, '"').replace(/\s+/g, ' '); // a log line stores an inner quote as \" ; the drafter copies it as "
+const squash = t => t.replace(/\\"/g, '"').replace(/\s+/g, ' ');
 const readLog = (p, name) => [join('log', name), join('log', 'archive', name)].map(r => { try { return readFileSync(join(BANK, 'work', p, r), 'utf8'); } catch { return null; } }).find(t => t !== null) ?? null;
 
-// Problem text when a `user <date> "<text>"` quote is not in any claim's log, or a `commit <sha>` is not in the claims' repo (an unresolvable repo cannot be checked), else null.
 function witnessProblem(quote, claims, project) {
   const user = quote.match(/^user [0-9]{4}-[0-9]{2}-[0-9]{2} "(.+)"$/);
   if (user) {
@@ -62,7 +57,7 @@ function witnessProblem(quote, claims, project) {
   for (const scope of new Set(claims.map(c => c.scope))) {
     const repo = resolveRepoPath(scope);
     if (!repo) continue;
-    try { execFileSync('git', ['-C', repo, 'cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' }); return null; } catch { /* not in this repo */ }
+    try { execFileSync('git', ['-C', repo, 'cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' }); return null; } catch {}
     return `commit ${sha} not found in the cited repo ${repo}`;
   }
   return null;
@@ -70,13 +65,11 @@ function witnessProblem(quote, claims, project) {
 
 const nonEmptyLineCount = t => t.split('\n').filter(l => l.trim()).length;
 
-// Draft summary: a non-blank string is required; over 80 chars only warns (clean-rules shortens it later). Rule and skill drafts both use it.
 function summaryProblem(d, problem, warn) {
   if (typeof d.summary !== 'string' || !d.summary.trim()) problem('summary missing');
   else if (d.summary.length > 80) warn(`summary over 80 chars (${d.summary.length})`);
 }
 
-// Problems (blocking) and warnings for one non-skip skill draft: description, from, staged body.
 function skillDraftProblems(R, d) {
   const problems = [];
   const warnings = [];
@@ -100,7 +93,6 @@ function skillDraftProblems(R, d) {
 }
 
 
-// Collects the findings of one check pass: each error is {class, message, target?}; target is the item the checks are on when it was found (set by mark).
 function makeSink() {
   const errs = { writer: [], drafter: [] };
   const warns = [], warnTargets = [];
@@ -115,9 +107,7 @@ function makeSink() {
   };
 }
 
-// Fact claims of the run (grepped file, else the raw one): their ids and scopes, plus the drop and repo-path warnings.
 function checkInputClaims(R, { warn }) {
-  // Input fact claims source: claims-fact-grepped.json else claims-fact.json
   const greppedFile = runFiles(R.dir).claimsGrepped;
   const factFile = runFiles(R.dir).claimsFact;
   const inputClaimsFile = existsSync(greppedFile) ? greppedFile : factFile;
@@ -135,10 +125,8 @@ function checkInputClaims(R, { warn }) {
   return { expectedClaimIds, factScopes };
 }
 
-// Writer reports: schema, summary length, claim scope and the partition of claim ids. Returns the usable reports and the claim ids they cover.
 function checkWriterReports(R, { mark, warn, wItem, wFormat }, reports, { expectedClaimIds, factScopes }) {
   const p = R.project;
-  // Check writer reports schema and partition of claim ids
   const seenClaimIds = new Set();
   const okReports = [];
 
@@ -146,7 +134,6 @@ function checkWriterReports(R, { mark, warn, wItem, wFormat }, reports, { expect
     mark(typeof r?.target === 'string' ? r.target : undefined);
     const pr = validateReport(r);
     if (pr.length) {
-      // a report with a string target is one usable item: drop it; with none, nothing names what to drop
       (typeof r?.target === 'string' && r.target ? wItem : wFormat)(`bad writer report ${r?.target ?? '?'}: ${pr.join('; ')}`);
     } else {
       okReports.push(r);
@@ -169,7 +156,6 @@ function checkWriterReports(R, { mark, warn, wItem, wFormat }, reports, { expect
   return { okReports, seenClaimIds };
 }
 
-// The writer manifest parses, and every input claim id appears in a writer report.
 function checkManifest(R, { mark, wFormat, wOmit }, expectedClaimIds, seenClaimIds) {
   mark();
   const mp = manifestProblem(R);
@@ -181,9 +167,7 @@ function checkManifest(R, { mark, wFormat, wOmit }, expectedClaimIds, seenClaimI
   }
 }
 
-// Receipts against the notes: a written status needs a note touched during the run with valid frontmatter; any other status needs none changed.
 function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
-  // Staged run: writer notes live under <run>/stage/knowledge/<target>.md; else in the bank.
   const noteRoot = R.staged ? runFiles(R.dir).stage : BANK;
   const mt = rel => {
     try {
@@ -191,7 +175,7 @@ function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
     } catch {
       return null;
     }
-  }; // null: missing
+  };
   const written = new Set(okReports.filter(r => WRITES.includes(r.status)).map(reportPath));
   for (const r of okReports) {
     mark(r.target);
@@ -202,7 +186,6 @@ function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
       if (m === null || m < R.started) {
         warn(`warn: false receipt: ${r.status} ${slug} but ${path} not written during run`);
       } else {
-        // Validate note frontmatter
         try {
           const content = readFileSync(join(noteRoot, path), 'utf8');
           const { fm, body } = parse(content);
@@ -238,7 +221,6 @@ function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
 }
 
 
-// One draft entry: target, claims, decline_hint and claim scope, then a skip needs its reason, a real draft needs its file, quote, rule or skill problems and declined_before.
 function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, lessonClaims, lessonScopes }) {
   const p = R.project;
   const { mark, warn, dFormat, dItem, dOmit } = S;
@@ -322,7 +304,6 @@ function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, less
   }
 }
 
-// The quote of a draft is evidence: a user line, a commit, or a path:line that is in range and, for a log, carries a (source: ...) and is not the claim's own line.
 function checkQuote(R, S, d, lessonClaims) {
   const p = R.project;
   const { dItem } = S;
@@ -357,7 +338,6 @@ function checkQuote(R, S, d, lessonClaims) {
         }
       } else if (isLog) {
         let rel = inWork ? cited : join('work', p, 'log', pth);
-        // a cited log already archived by an earlier run resolves to log/archive/
         if (!existsSync(join(BANK, rel)) && existsSync(join(BANK, archivedLog(rel)))) rel = archivedLog(rel);
         try {
           const line = readFileSync(join(BANK, rel), 'utf8').split('\n')[logLine - 1] || '';
@@ -381,7 +361,6 @@ function checkQuote(R, S, d, lessonClaims) {
 }
 
 
-// drafts.json against claims-lesson.json: one checkDraft per entry, then every lesson claim must sit in a draft.
 function checkDrafts(R, S) {
   const { mark, dFormat, dOmit } = S;
   mark();
@@ -415,7 +394,6 @@ function checkDrafts(R, S) {
   }
 }
 
-// One verify pass over the run files: {errs: {writer, drafter}, warns, warnTargets, reports}.
 function check(R) {
   const reports = readReports(R);
   const S = makeSink();
@@ -427,14 +405,12 @@ function check(R) {
   return { errs: S.errs, warns: S.warns, warnTargets: S.warnTargets, reports };
 }
 
-// One `warn: dropped <target>: <error>` line per item verify --final dropped this run (apply/dropped.json `reason: verify: ...`), for the reviewer's report.
 const verifyDropLines = R => {
   const f = runFiles(R.dir).dropped;
   const list = existsSync(f) ? readJson(f) : [];
   return (Array.isArray(list) ? list : []).filter(x => typeof x?.reason === 'string' && x.reason.startsWith('verify: ')).map(x => `warn: dropped ${x.target}: ${x.reason.slice('verify: '.length)}`);
 };
 
-// Strict (default): any error exits 1 so the driver's retry sees it. --final (the driver's call after the retry): format errors exit 1; omission errors are accepted; each item error drops its item (dropItems) and the run is checked once more, where anything but an omission exits 1.
 export function verify(R, ctx) {
   if (!Number.isFinite(R.started)) {
     console.error('bank: curate verify: run predates verify; rerun curate prep');

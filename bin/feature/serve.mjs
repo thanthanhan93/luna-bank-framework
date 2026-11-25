@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 // Bank browser: `bank ui [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
-// Lists bank files under KINDS (.md, plus any kind under work/<p>/docs/ and docs/: bankFile); delete moves to a per-bank trash dir (.cache/ui-trash, legacy shared dir migrated), auto-purge after trash.max_age_days, purge endpoint. Commits only on explicit POST /api/commit (local snapshot via snapshotBank, never pushes). Localhost only. Page: bin/feature/serve.html (re-read per request).
 import { createServer } from 'node:http';
 import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync, readdirSync, cpSync } from 'node:fs';
 import { join, dirname, sep, basename, relative } from 'node:path';
@@ -26,8 +25,8 @@ const perBankTrash = () => join(cacheRoot(BANK), 'ui-trash');
 const trashDir = () => cfg('paths.trash_dir') || perBankTrash();
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
 
-const git = (...a) => { try { return gitBank(...a); } catch { return ''; } }; // errors -> ''
-const walk = (d, top = '') => filesDeep(d, { soft: true, keep: f => bankFile(top + f) }); // unreadable dir -> [] for that subtree
+const git = (...a) => { try { return gitBank(...a); } catch { return ''; } };
+const walk = (d, top = '') => filesDeep(d, { soft: true, keep: f => bankFile(top + f) });
 const move = (a, b) => {
   mkdirSync(dirname(b), { recursive: true });
   try {
@@ -59,7 +58,7 @@ function migrateTrash() {
     if (!ent.isDirectory() || !/^\d+$/.test(ent.name)) continue;
     const dst = join(dstRoot, ent.name);
     if (taken(dst)) continue;
-    try { move(join(legacy, ent.name), dst); } catch { /* skip unreadable/odd entry */ }
+    try { move(join(legacy, ent.name), dst); } catch { }
   }
 }
 
@@ -72,38 +71,33 @@ function purgeTrash() {
   for (const ent of entries) {
     if (!ent.isDirectory() || !/^\d+$/.test(ent.name)) continue;
     if (Number(ent.name) < cutoff) {
-      try { rmSync(join(dir, ent.name), { recursive: true, force: true }); } catch { /* skip unreadable/odd entry */ }
+      try { rmSync(join(dir, ent.name), { recursive: true, force: true }); } catch { }
     }
   }
 }
 
-// body cache keyed by mtimeMs+size: warm /api/state calls skip re-reading every file (1450+ files made each load take seconds).
-// refs depend on all bodies, so they recompute only when some body changed: any cache miss or pruned path bumps `version`.
-const bodyCache = new Map(); // path -> { k: '<mtimeMs>:<size>', t }
+const bodyCache = new Map();
 let version = 0;
-const refsCache = { v: -1, refs: new Map() }; // path -> refs array
+const refsCache = { v: -1, refs: new Map() };
 function bodyOf(p, st) {
   const k = `${st.mtimeMs}:${st.size}`, hit = bodyCache.get(p);
   if (hit && hit.k === k) return hit.t;
-  let t; try { t = readFileSync(join(BANK, p), 'utf8'); } catch { return null; } // file vanished between walk and read
-  version++; // any changed body: refs recompute
+  let t; try { t = readFileSync(join(BANK, p), 'utf8'); } catch { return null; }
+  version++;
   bodyCache.set(p, { k, t });
   return t;
 }
-// referenced-by per path, recomputed only when some body changed (refsCache.v tracks the last version seen)
 function computeRefs() {
   if (refsCache.v === version) return refsCache.refs;
-  const refs = new Map(), owners = new Map(); // owners: pattern -> paths it names (`<scope>/<slug>`, or a hyphenated `<slug>`)
+  const refs = new Map(), owners = new Map();
   for (const p of bodyCache.keys()) {
     const slug = basename(p, '.md'), pats = [`${p.split('/')[1]}/${slug}`, ...(slug.includes('-') ? [slug] : [])];
     refs.set(p, []);
     for (const x of pats) { if (!owners.has(x)) owners.set(x, []); owners.get(x).push(p); }
   }
-  // one pass per body: tokenise path-like words, look each part and adjacent part pair up in `owners` (was O(n^2) includes(): 12s+ blocking the server at 2.9k files)
   for (const [o, { t }] of bodyCache) {
     const hit = new Set();
     for (const tok of t.match(/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*/g) ?? []) {
-      // each part as written and without its extension: `x.html` also names `x.md` (a sibling doc), `x.md` names `x`
       const parts = tok.split('/').map(x => { x = x.replace(/\.+$/, ''); const bare = x.replace(/\.[A-Za-z0-9]+$/, ''); return bare && bare !== x ? [x, bare] : [x]; });
       for (let i = 0; i < parts.length; i++) {
         const cs = [...parts[i], ...(i + 1 < parts.length ? parts[i].flatMap(a => parts[i + 1].map(b => `${a}/${b}`)) : [])];
@@ -143,7 +137,6 @@ function statusCounts() {
   return { dirty, held };
 }
 
-// cheap freshness fingerprint over bank file paths + mtimes + sizes (no body reads): the page reloads on focus only when it changes
 function stampOf() {
   let h = 0x811c9dc5, n = 0;
   const mix = s => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } };
@@ -164,21 +157,19 @@ function indexFiles() {
     const t = bodyOf(p, st);
     if (t == null) continue;
     const { fm, body } = p.endsWith('.md') ? parse(t) : { fm: null, body: (/<title>([^<]*)/i.exec(t)?.[1] ?? '').replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]) }, str = v => [].concat(v ?? '').join(' '); // a non-.md doc: summary is its html <title>, else none
-    const skill = k === SKILLS_DIR; // skills/<scope>/<name>/SKILL.md: group by scope like rules and knowledge, summary is the description
-    /** @type {Record<string, any>} */
+    const skill = k === SKILLS_DIR;
     const entry = { p, summary: str(fm?.summary ?? (skill ? fm?.description : '')) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) }; // no dir: the client derives it from p (skills groups one level up)
     if (/^work\/[^/]+\/log\//.test(p)) entry.curated = /^work\/[^/]+\/log\/archive\//.test(p);
     if (fm && 'invalid_at' in fm) entry.dead = true;
     const bl = backlogItemOf(p);
-    if (bl && ITEM_KINDS.includes(fm?.kind)) entry.kind = fm.kind; // frontmatter only; the id prefix is not read
+    if (bl && ITEM_KINDS.includes(fm?.kind)) entry.kind = fm.kind;
     if (bl?.done) {
       entry.status = 'done'; entry.state = 'done'; entry.doneDate = entry.mtime;
       entry.parent = parentOf({ body }) || '';
     }
     files.push(entry);
   }
-  for (const p of bodyCache.keys()) if (!seen.has(p)) { bodyCache.delete(p); version++; } // a deleted file changes refs too
-  // /api/state stays a light index (tree, chips, kanban fields): summary/created/lines derive from the body and are served per tab by GET /api/tab
+  for (const p of bodyCache.keys()) if (!seen.has(p)) { bodyCache.delete(p); version++; }
   const meta = new Map(files.map(f => [f.p, [f.summary, f.created, f.lines, f.mtime]]));
   for (const f of files) { delete f.summary; delete f.created; delete f.lines; delete f.mtime; }
   return { files, meta };
@@ -186,9 +177,6 @@ function indexFiles() {
 
 function state() {
   const { files } = indexFiles();
-  // refs (referenced-by badges) are the one O(n²) scan (2.5s at 1.4k files): served separately by GET /api/refs so state stays fast. Upgrade: link index at ~1k notes.
-  // backlog state from backlog.mjs items() (same MEMORY_BANK; ponytail: its BANK is not realpath'd, so a symlinked MEMORY_BANK still resolves the same files)
-  // items(p) derives lifecycle drift/flags/pr per item (one `git worktree list` per distinct checkout)
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(Boolean))) {
     for (const x of items(p)) {
       const f = files.find(f => f.p === itemRel(p, x.id));
@@ -201,21 +189,18 @@ function state() {
   }
   purgeTrash();
   const trash = filesDeep(trashDir(), { soft: true }).map(f => { const [id, ...r] = f.split(sep); return { id, p: r.join('/') }; }).filter(x => /^\d+$/.test(x.id) && KINDS.includes(x.p.split('/')[0]) && bankFile(x.p));
-  const a = git('rev-list', '--count', '@{u}..HEAD').trim(); // '' = no upstream or git error
+  const a = git('rev-list', '--count', '@{u}..HEAD').trim();
   const { dirty, held } = statusCounts();
   return { bank: BANK, kinds: KINDS, files, trash, trashMaxAgeDays: cfg('trash.max_age_days'), dirty, held, ahead: a === '' ? null : +a, stamp: stampOf() };
 }
 
-// rel → real bank file at BANK/<kind>/… (bankFile); symlinks refused (realpath must equal the joined path).
 const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f); return r === f && bankFile(relative(BANK, r).split(sep).join('/')) && KINDS.some(k => r.startsWith(join(BANK, k) + sep)) && lstatSync(r).isFile() ? r : null; } catch { return null; } };
-const taken = f => { try { lstatSync(f); return true; } catch { return false; } }; // unlike existsSync, true for a dangling symlink
+const taken = f => { try { lstatSync(f); return true; } catch { return false; } };
 
-// Check card and context card data: sizes come from checkData, one row per project; the UI picks the scope (its project filter), defaulting to the server's cwd project, else global.
 async function checkState() {
   const { checkData } = await import('./check.mjs'), { bad, warn, sizes, shared } = checkData(true);
   return { bad, warn, sizes, shared, scope: sizes.find(z => z.scope === project(process.cwd()))?.scope ?? 'global' };
 }
-// Context switch state: bank-wide (one off file for the whole bank); per-scope char counts come from the check sizes rows the UI already has.
 async function contextState() {
   const { shared } = await checkState();
   return { switchable: SWITCHABLE, off: SWITCHABLE.filter(n => offSet(BANK).has(n)), subagent: { switchable: SUBAGENT_SWITCHABLE, off: SUBAGENT_SWITCHABLE.filter(n => offSet(BANK, 'subagent').has(n)) }, shared };
@@ -255,16 +240,15 @@ function purgeKind(kind) {
 
 const server = createServer(async (req, res) => {
   const u = new URL(req.url, 'http://x'), q = k => u.searchParams.get(k), { port } = server.address();
-  const send = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'x-frame-options': 'DENY' }); /* no clickjacked Delete */ res.end(body); };
-  if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'bad host'); // DNS rebinding
-  // Mutations need a custom header, so a cross-origin page must pass a CORS preflight we never grant.
+  const send = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'x-frame-options': 'DENY' }); res.end(body); };
+  if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'bad host');
   if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
   try {
     switch (`${req.method} ${u.pathname}`) {
       case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');
       case 'GET /api/state': {
-        let curate = ''; // notice failure must not break the state
-        try { curate = (await import('./context.mjs')).curateNoticeLine(project(process.cwd())); } catch { /* keep '' */ }
+        let curate = '';
+        try { curate = (await import('./context.mjs')).curateNoticeLine(project(process.cwd())); } catch { }
         const snapshot = state(), dirs = [], indexes = new Map();
         const files = snapshot.files.map(({ p, tracked, curated, ...rest }) => {
           const split = p.lastIndexOf('/'), dir = p.slice(0, split);
@@ -277,7 +261,6 @@ const server = createServer(async (req, res) => {
         return send(200, JSON.stringify({ ...snapshot, dirs, files, curate }), 'application/json');
       }
       case 'GET /api/refs': { const refs = computeRefs(); return send(200, JSON.stringify({ v: refsCache.v, refs: Object.fromEntries(refs) }), 'application/json'); }
-      // per-tab payload (summary, created, lines) for the light /api/state; k='' is all kinds, kanban is the backlog subset
       case 'GET /api/tab': {
         const k = q('k') ?? '';
         if (k && !KINDS.includes(k) && k !== 'kanban') return send(400, 'bad tab');
@@ -286,8 +269,7 @@ const server = createServer(async (req, res) => {
         return send(200, JSON.stringify(out), 'application/json');
       }
       case 'GET /api/stamp': return send(200, JSON.stringify({ stamp: stampOf() }), 'application/json');
-      case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); } // always text/plain: an .html doc shows as source here
-      // An .html doc opened as a page, in a new tab: CSP sandbox gives it a null origin, so its scripts cannot call this API.
+      case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); }
       case 'GET /api/open': { const f = safe(q('p')); return f && f.endsWith('.html') ? (res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': 'sandbox allow-scripts', 'x-frame-options': 'DENY' }), res.end(readFileSync(f))) : send(404, 'not found'); }
       case 'GET /api/search': {
         const query = q('q') ?? '', { hasTerms, searchFull } = await import('./search.mjs');
@@ -312,19 +294,19 @@ const server = createServer(async (req, res) => {
       }
       case 'GET /api/guards': {
         const { rowsOf } = await import('./guard-list.mjs'), guards = readGuards(BANK);
-        let recs = []; // unreadable signals leave zero counts, not a 500
+        let recs = [];
         try { recs = readSignals(BANK); } catch {}
         const by = new Map(guards.map(g => [`${g.scope}/${g.id}`, g]));
         return send(200, JSON.stringify(rowsOf(guards, recs).map(r => { const g = by.get(`${r.scope}/${r.id}`); return { ...r, fm: g.fm ?? {}, event: [g.fm?.event ?? []].flat().map(String), body: g.body }; })), 'application/json');
       }
-      case 'POST /api/backlog-status': { // Kanban drag: the same code path as `bank backlog status`; done stays with `backlog done`
+      case 'POST /api/backlog-status': {
         const it = backlogItemOf(q('p') ?? ''), to = q('status');
-        if (!it || it.done || !isProjectName(it.proj)) return send(404, 'unknown item'); // isProjectName: proj '.' or '..' would resolve outside the project backlog
+        if (!it || it.done || !isProjectName(it.proj)) return send(404, 'unknown item');
         if (!ITEM_STATUSES.includes(to) || to === 'done') return send(400, `status must be one of ${ITEM_STATUSES.filter(s => s !== 'done').join('|')} (done: use backlog done)`);
         const id = basename(q('p'), '.md'), flags = to === 'blocked' ? { '--comment': 'moved to blocked in bank ui', '--by': 'bank ui' } : { '--by': 'bank ui' };
         if (!okId(id) || !isOpen(it.proj, id)) return send(404, 'unknown item');
         const { applyStatus } = await import('./backlog.mjs');
-        if (to === 'todo' && !String(parse(readFileSync(join(BANK, q('p')), 'utf8'))?.fm?.['waits-on'] ?? '').trim()) flags['--waits-on'] = 'owner moved it to todo in bank ui'; // todo needs a waits-on
+        if (to === 'todo' && !String(parse(readFileSync(join(BANK, q('p')), 'utf8'))?.fm?.['waits-on'] ?? '').trim()) flags['--waits-on'] = 'owner moved it to todo in bank ui';
         const r = applyStatus({ proj: it.proj, hasFlag: k => k in flags, flag: k => flags[k] }, id, { isEditOnly: false, nextArg: to });
         return r.ok ? send(200, JSON.stringify({ id, from: r.cur, status: r.next }), 'application/json') : send(409, r.error);
       }

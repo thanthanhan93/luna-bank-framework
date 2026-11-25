@@ -2,17 +2,10 @@
 
 export const numbered = t => t.split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n');
 
-// ---- pure helpers (exported for tests) ----
-
-// Labels that end a section even with text after them (`Failures: none`, the stub's `Curator: ...` hint): the log
-// headings of protocol/log.md and the stub's `signals:` and closing hint. Any other `Word:` ends a section only when
-// it stands alone on its line, so an inline `Note: ...` bullet text stays in its section.
 const INLINE_LABELS = new Set(['Done', 'Failures', 'Lessons', 'Facts', 'Open', 'signals', 'Curator']);
-// A label starts with a letter and may hold digits, spaces, hyphens, slashes and parentheses (`Follow-ups`, `Open (2)`, `Phase 2`).
 const LABEL = '[A-Za-z][\\w ()/-]*?';
 const MD_HEADING = new RegExp(`^#{1,6}\\s+(${LABEL}):?\\s*$`);
 const PLAIN_HEADING = new RegExp(`^(${LABEL}):(\\s|$)`);
-// `Lessons:`, `Lessons: none`, `## Lessons` or `## Lessons:` -> {name: 'Lessons', rest}; rest is the text after the label; null for a non-heading line.
 function headingParts(line) {
   const md = line.match(MD_HEADING);
   if (md) return { name: md[1], rest: '' };
@@ -23,8 +16,6 @@ function headingParts(line) {
 }
 const headingOf = line => headingParts(line)?.name ?? null;
 
-// Slices text into lines belonging to allowed sections.
-// Returns [{ section, line, text }] where line is 1-based original line number.
 export function sliceSections(text, allowedSections) {
   const allowed = new Set(allowedSections);
   const lines = text.split('\n');
@@ -50,10 +41,7 @@ export function sliceSections(text, allowedSections) {
   return result;
 }
 
-// True when the allowed sections hold at least one real line: heading lines and `- none` placeholders
-// (case-insensitive, optional trailing period, optional leading `(self, <scope>)` or `(user <date> "<quote>", <scope>)` tag) do not count.
 const NONE_LINE = /^(?:-\s*)?(?:\((?:self|user)\b.*\)\s*)?none\.?$/i;
-// Line numbers (1-based) of those real lines: each one the extractor must turn into a candidate.
 export function curatableLines(text, allowedSections) {
   return sliceSections(text, allowedSections).filter(({ text: t }) => {
     const body = (headingParts(t)?.rest ?? t).trim();
@@ -62,7 +50,6 @@ export function curatableLines(text, allowedSections) {
 }
 export const hasCuratable = (text, allowedSections) => curatableLines(text, allowedSections).length > 0;
 
-// Slices markdown content under matching headings (levels 1-6) outside fenced blocks.
 export function sliceMarkdownSections(content, headings) {
   const lines = content.split('\n');
   const sections = new Map();
@@ -121,7 +108,6 @@ export function sliceMarkdownSections(content, headings) {
   return collected.join('\n\n');
 }
 
-// Pair each log with the stub of the same session; stubs left over are orphans. logs/stubs: [{f, session}].
 export function pairUnits(logs, stubs) {
   const used = new Set(), units = [];
   for (const l of logs) {
@@ -132,7 +118,6 @@ export function pairUnits(logs, stubs) {
   return { units, orphans: stubs.filter(s => !used.has(s.f)).map(s => s.f) };
 }
 
-// Default max characters of unit text per extractor batch (about 10k tokens); `curate prep --budget N` overrides.
 export const BATCH_BUDGET = 40000;
 export const EXTRACT_SECTIONS = ['Lessons', 'Failures', 'Facts'];
 
@@ -141,6 +126,5 @@ const renderSliced = (text, sections) => {
   return items.length ? items.map(it => `${it.line}: ${it.text}`).join('\n') + '\n' : '';
 };
 
-// Unit text as the extractor reads it: the unit log sliced to EXTRACT_SECTIONS. A paired stub adds nothing.
 export const unitText = (u, logText) =>
   `=== UNIT ${u.log} ===\n--- log ${u.log} (line-numbered) ---\n${renderSliced(logText, EXTRACT_SECTIONS)}`;

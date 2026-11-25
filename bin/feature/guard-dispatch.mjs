@@ -1,5 +1,4 @@
 // Guard dispatcher: runs the guards of one hook event, fails open, records every run and fire. Used by: bin/cmd/guard.mjs `run`.
-// Static imports are entity and infra only (`bank guard run` is a hot command); limits, check and reply load by dynamic import. The caller calls `sent()` once the reply is on stdout. No queue: an inject replies at its moment or not at all.
 import { BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { project } from '../infra/git.mjs';
@@ -17,11 +16,9 @@ const list = v => v == null ? [] : [].concat(v).map(String);
 const none = () => ({ reply: null, wrote: false, sent: () => {} });
 const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 
-// Stderr diagnostic for every fail-open path (proposal 4.2): one line, stdout and exit code unchanged.
 const oneLine = s => String(s ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
 const dlog = (where, detail) => { try { console.error(`bank guard: ${where}: ${oneLine(detail)}`); } catch {} };
 
-// Dispatch state: `dead` turns every later record into a no-op once the process has answered.
 const proj = x => (x.project ??= project(x.event.cwd || ''));
 function write(x, r) {
   const agent = x.event.agent_id ? { agent_id: String(x.event.agent_id) } : {};
@@ -31,7 +28,6 @@ function rec(x, r) {
   if (x.dead) return;
   if (!x.noProject) { x.noProject = true; if (proj(x) === '') write(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'no-project' }); }
   write(x, r);
-  // A quiet error (not-a-cell) is recorded but never told in the reply: its channel is the stderr diagnostic from `fail`.
   if (r.kind === 'error' && !r.quiet && r.guard !== '-' && !x.errs.has(r.guard)) x.errs.set(r.guard, r.detail);
 }
 const fail = (x, g, detail, quiet, err) => { rec(x, { guard: g.id, version: g.version, kind: 'error', detail, quiet }); dlog(g.id, err ? `${detail}: ${err?.message ?? err}` : detail); };
@@ -55,7 +51,6 @@ async function step(x, g, decide, timeoutMs) {
     const bad = matchError(g.fm);
     if (bad) return fail(x, g, bad);
     if (!matchGuard(g.fm, x.event)) return null;
-    // Best-effort state dir for the check (`ctx.state.dir`); on mkdir failure the check runs with no env and a stderr diagnostic is logged.
     let env = {};
     if (g.hasCheck) {
       try {
@@ -71,7 +66,6 @@ async function step(x, g, decide, timeoutMs) {
   } catch (e) { return fail(x, g, 'crash', false, e); }
 }
 
-// Builds the one reply from the fires decided so far; notices are offered, and claimed only by `sent()` once the reply is on stdout.
 function answer(x, compose, failure) {
   if (failure) rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: failure });
   const shown = [...x.fires];
@@ -108,9 +102,7 @@ async function run(x) {
   }
   if (!guards.length) return none();
   const lim = x.lim = await LIM();
-  // One heartbeat per session, written even when no guard targets the event: `bank check` reads it to tell a dispatcher that never ran.
   if (lim.unclaimed(x.sid, HEARTBEAT_KEY)) { rec(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'heartbeat' }); if (x.wrote) lim.claim(x.sid, HEARTBEAT_KEY); }
-  // A `<project>` guard runs only in that project. Targeted by moment only otherwise: an unknown effect or a pair outside CELLS is targeted so its error is recorded.
   const targeted = guards.filter(g => (g.scope === 'global' || g.scope === proj(x)) && (!g.fm || list(g.fm.event).includes(x.m)));
   if (!targeted.length) return { ...none(), wrote: x.wrote };
   const { composeReply } = await REPLY();

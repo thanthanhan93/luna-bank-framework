@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { SCRIPT, tmp, mkput, mkbank, g, run, mkrepo, stub, jl, uMsg, tUse, tRes, stubIn } from '../testkit.mjs';
 
 
-const put = mkput(0); // put with no age: mtime = now
+const put = mkput(0);
 
 test('log-stub: SessionEnd sets closed on session log, PreCompact does not', () => {
   const bank = tmp(), repo = mkrepo('p_end'), dir = join(bank, 'work/p_end/log'), elsewhere = tmp();
@@ -20,19 +20,16 @@ test('log-stub: SessionEnd sets closed on session log, PreCompact does not', () 
 
   const stub = h => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify(h), encoding: 'utf8' });
 
-  // PreCompact: does not set closed
   const hPre = { session_id: 'aaaa1111-2222', transcript_path: tr, cwd: repo, hook_event_name: 'PreCompact' };
   assert.equal(stub(hPre).status, 0);
   assert.doesNotMatch(readFileSync(logFile, 'utf8'), /^closed:/m);
 
-  // SessionEnd: sets closed on the log
   const hEnd = { session_id: 'aaaa1111-2222', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' };
   assert.equal(stub(hEnd).status, 0);
   const contentAfter = readFileSync(logFile, 'utf8');
-  assert.match(contentAfter, /^closed: \d{4}-\d\d-\d\dT/m); // PreCompact stamped session: first; key order is not read (parse())
+  assert.match(contentAfter, /^closed: \d{4}-\d\d-\d\dT/m);
   assert.match(contentAfter, /Done: work/);
 
-  // SessionEnd with no log: sets closed on the stub it writes
   const trNoLog = join(tmp(), 't_nolog.jsonl');
   writeFileSync(trNoLog, say);
   const hNoLog = { session_id: 'bbbb2222-3333', transcript_path: trNoLog, cwd: repo, hook_event_name: 'SessionEnd' };
@@ -52,13 +49,10 @@ test('log-stub SessionEnd closes only logs this session wrote via Write/Edit', (
   };
   const f = n => join(dir, n), closed = n => /^closed:/m.test(readFileSync(f(n), 'utf8'));
   for (const n of ['a.md', 'b.md', 'other.md', 'bash.md']) put(bank, `work/p_own/log/2026-01-01-0000-${n}`, '# heading of a log\nDone: x\n');
-  // two Write-logged logs both closed; a parallel session's log is untouched; a deleted path does not crash
   end('aaaa0001-1', [use('Write', { file_path: f('2026-01-01-0000-a.md') }, 'w1'), use('Edit', { file_path: f('2026-01-01-0000-b.md') }, 'w2'), use('Write', { file_path: f('2026-01-01-0000-gone.md') }, 'w3')]);
   assert.ok(closed('2026-01-01-0000-a.md')); assert.ok(closed('2026-01-01-0000-b.md')); assert.ok(!closed('2026-01-01-0000-other.md'));
-  // written only via Bash: not closed
   end('aaaa0002-2', [use('Bash', { command: `cat > ${f('2026-01-01-0000-bash.md')} <<'EOF'` })]);
   assert.ok(!closed('2026-01-01-0000-bash.md'));
-  // matched only by heading text in a Write content: log not closed
   end('aaaa0003-3', [use('Write', { file_path: '/tmp/elsewhere.md', content: '# heading of a log\nDone: x\n' })]);
   assert.ok(!closed('2026-01-01-0000-other.md'));
   assert.equal(readdirSync(dir).filter(n => /-stub-/.test(n)).length, 3, 'every session keeps its stub, log or not');
@@ -69,14 +63,12 @@ test('log-close: CLI sets marker idempotently without duplicate key', () => {
   const file = join(bank, 'log.md');
   put(bank, 'log.md', '# Head\nDone: test\n');
 
-  // First call adds closed
   const r1 = run(bank, bank, 'log-close', file);
   assert.equal(r1.status, 0);
   const c1 = readFileSync(file, 'utf8');
   assert.match(c1, /^---\nclosed: \d{4}-\d\d-\d\dT/);
   assert.match(c1, /# Head\nDone: test/);
 
-  // Second call updates closed, does not duplicate key or frontmatter
   const r2 = run(bank, bank, 'log-close', file);
   assert.equal(r2.status, 0);
   const c2 = readFileSync(file, 'utf8');
@@ -85,7 +77,6 @@ test('log-close: CLI sets marker idempotently without duplicate key', () => {
   const sepMatches = c2.match(/^---/gm);
   assert.equal(sepMatches.length, 2);
 
-  // Missing file prints stderr, exits 0
   const r3 = run(bank, bank, 'log-close', join(bank, 'nonexistent.md'));
   assert.equal(r3.status, 0);
   assert.match(r3.stderr, /bank: log-close: file not found/);
@@ -114,7 +105,6 @@ test('K1 stub: user turns, user text with L pointers, denied, bank writes, redac
   assert.doesNotMatch(t, /skip me|not-bank|abcdefghijklmnop1234/);
   assert.match(t, /Curator: triage from user\/denied\/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log\./);
   assert.ok(t.split('\n').find(l => l.startsWith('- L1:')).length <= 170);
-  // sections without content are omitted
   const tr2 = join(tmp(), 't2.jsonl'); writeFileSync(tr2, jl(uMsg('only prompt')));
   stubIn(bank, repo, { session_id: 'k1k1k1k2-2', transcript_path: tr2, hook_event_name: 'SessionEnd' });
   const t2 = readFileSync(join(dir, readdirSync(dir).find(n => /-stub-k1k1k1k2\.md$/.test(n))), 'utf8');
@@ -131,13 +121,12 @@ test('K2 stub: signals section is the tool error count plus error text, after th
 });
 
 test('K4 stub: none when cwd is under os.tmpdir() (symlink-resolved) and the bank is not temp', () => {
-  const root = realpathSync(mkdtempSync(join(homedir(), '.k4-root-'))), bank = mkdtempSync(join(root, 'bank-')); // never under tmpdir, wherever the checkout lives
+  const root = realpathSync(mkdtempSync(join(homedir(), '.k4-root-'))), bank = mkdtempSync(join(root, 'bank-'));
   try {
     g(root, 'init', '-q');
     const repo = mkrepo('k4'), tr = join(tmp(), 't.jsonl'); writeFileSync(tr, jl(uMsg('hi')));
     stubIn(bank, repo, { session_id: 'k4k4k4k4-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
     assert.equal(existsSync(join(bank, 'work')), false);
-    // same session from a non-temp cwd writes a stub
     spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: root, input: JSON.stringify({ session_id: 'k4k4k4k5-2', transcript_path: tr, cwd: root, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
     assert.equal(readdirSync(join(bank, 'work')).length, 1);
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -205,7 +194,6 @@ test('B7 stub: errLines redacted; tmp exclusion also covers /tmp', () => {
   stubIn(bank, repo, { session_id: 'b7b7b7b7-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
   const t = readFileSync(join(bank, 'work/b7/log', readdirSync(join(bank, 'work/b7/log'))[0]), 'utf8');
   assert.match(t, /Exit code 2 \| fail \[redacted\]/); assert.doesNotMatch(t, /abcdefghijklmnop/);
-  // cwd under /tmp (realpath /private/tmp), bank not under a temp dir: no stub
   const root = realpathSync(mkdtempSync(join(homedir(), '.b7-root-'))), bank2 = mkdtempSync(join(root, 'bank-')), cwd = mkdtempSync('/tmp/b7-cwd-');
   try {
     g(cwd, 'init', '-q');

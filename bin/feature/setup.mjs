@@ -1,5 +1,4 @@
 // `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, pstack pin & sheets, git hooks). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
-// Lazy-imported by bin/cmd/setup.mjs (hook startup cost). `setup()` returns the exit code.
 import { cpSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, dirname, resolve } from 'node:path';
@@ -97,7 +96,6 @@ const say = (st, p, t = '') => {
   console.log(`${badge} ${shortP}${shortTarget}`);
 };
 
-// Dangling symlink whose target lies under the framework skills or commands dir: a link of an older layout, safe to replace.
 function staleFrameworkLink(path, st) {
   if (!st.isSymbolicLink() || existsSync(path)) return false;
   try {
@@ -147,8 +145,6 @@ function configAndCliLinks() {
   if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').includes(lb)) console.log('add to your shell profile: export PATH="$HOME/.local/bin:$PATH"');
 }
 
-// Remove existing symlinks in skillsHome() pointing into the framework skills dir (now dangling) or the archive dir;
-// live framework skills and foreign links or real directories stay untouched.
 function removeArchivedSkillLinks(dest, liveSkills) {
   if (!existsSync(dest)) return;
   for (const name of readdirSync(dest)) {
@@ -165,7 +161,6 @@ function removeArchivedSkillLinks(dest, liveSkills) {
   }
 }
 
-// Claude Code links; null when two framework skills share a name (conflict, nothing linked).
 function claudeLinks() {
   section('Claude Code');
   const skills = new Map();
@@ -183,7 +178,6 @@ function claudeLinks() {
   return { skills, agents };
 }
 
-// pstack bridge, every project: the bank and orca playbooks where poteto-mode reads home playbooks.
 function agySkillsStep(skills) {
   const gemini = join(HOME, '.gemini');
   if (!existsSync(gemini)) return;
@@ -283,7 +277,6 @@ function preflightPstackSource(claudeDir, ver) {
   return { pluginDir, tmpClone, clean: true };
 }
 
-// Validate the repo's proposed playbooks in an isolated temp dir so fresh installs or existing conflicts never skew or bypass the check.
 function runCheckPlaybooks(scriptPath) {
   const pstackDir = join(ROOT, 'pstack');
   if (DRY) { say('would run', `node ${shortPath(scriptPath || 'check-playbooks.mjs')} ${shortPath(pstackDir)}`); return true; }
@@ -597,7 +590,6 @@ function opencodeStep({ agents }) {
   }
 }
 
-// graphify CLI dependency: refresh its per-CLI skill installs (fail-open when the CLI is absent, like the git hooks that call it)
 const GRAPHIFY_PLATFORMS = ['claude', 'opencode'];
 function graphifyStep() {
   section('graphify');
@@ -616,7 +608,6 @@ function graphifyStep() {
   }
 }
 
-// graphify extract on new worktree and after merge (shared hooks dir of the framework checkout)
 function gitHooksStep() {
   const gp = cfg('paths.git_hooks_dir') || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
   if (!gp) return;
@@ -624,7 +615,6 @@ function gitHooksStep() {
   for (const h of ['post-checkout', 'post-merge']) link(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
 }
 
-// True when a dependency skill failed to install.
 async function dependencyStep() {
   const depEnv = process.env.BANK_DEPENDENCY_FETCH;
   if (DRY || depEnv !== 'off') {
@@ -654,7 +644,6 @@ async function dependencyStep() {
   return !depRes.ok;
 }
 
-// agy hooks: one named entry in ~/.gemini/config/hooks.json beside other named hooks (orca-status), which stay byte-for-byte; skipped when agy is not installed.
 function agyHooksStep() {
   const file = agyHooksFile(HOME);
   if (!existsSync(dirname(file))) return;

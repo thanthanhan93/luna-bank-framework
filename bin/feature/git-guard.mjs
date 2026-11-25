@@ -5,7 +5,6 @@ import { project, gitMs } from '../infra/git.mjs';
 import { say } from '../infra/hook.mjs';
 import { claimedBy, KINDS } from '../entity/backlog.mjs';
 
-// `git` plus any global options before the verb (-C <path>, -c <k=v>, --git-dir=..., --no-pager, -p, ...), then the verb.
 const ARG = String.raw`(?:"[^"]*"|'[^']*'|\S+)`;
 const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+${ARG}|--(?:git-dir|work-tree|namespace|config-env)(?:=\S+|\s+${ARG})|--?[A-Za-z][\w-]*(?:=\S+)?))*\s+`;
 const verb = v => new RegExp(GIT + v);
@@ -25,7 +24,6 @@ function gitGuard(input) {
   }));
   const m = cmd.match(verb('(checkout|switch)\\b'));
   if (m) {
-    // ponytail: checks hook cwd, ignores preceding cd; upgrade if needed.
     const dirs = run('git', ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']);
     const ls = (dirs || '').split(/\r?\n/).filter(Boolean);
     if (ls.length === 2 && ls[0] === ls[1]) {
@@ -52,7 +50,6 @@ function gitGuard(input) {
       }
     }
   }
-  // Reminder (not a deny): worktree branch with no open backlog item claiming it (claim file owner = branch, item still open).
   const wm = cmd.match(verb('worktree\\s+add\\b'));
   if (wm) {
     const rest = cmd.slice(wm.index + wm[0].length);
