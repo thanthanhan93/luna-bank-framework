@@ -111,11 +111,11 @@ test('context-check: bank log nudge at turn 10/20 with no log, silent when a log
 test('context-check: turn counter only on UserPromptSubmit; token warn path unchanged alongside it', () => {
   const sid = `stopsid${process.pid}`, tf = join(tmpdir(), `bank-turns-${sid}`);
   rmSync(tf, { force: true });
-  const cg = payload => spawnBank(['context-check'], { input: JSON.stringify(payload) });
+  const cg = payload => spawnBank(['context-check'], { input: JSON.stringify(payload), env: { ...process.env, BANK_TURN_NUDGE_TURNS: '2' } });
   try {
-    for (let i = 0; i < 12; i++) cg({ hook_event_name: 'Stop', stop_hook_active: true, session_id: sid, tokens: 1000 });
-    cg({ hook_event_name: 'PreCompact', session_id: sid });
-    assert.equal(existsSync(tf), false, 'Stop/PreCompact never create the turn counter');
+    for (let i = 0; i < 4; i++) assert.equal(cg({ hook_event_name: 'Stop', stop_hook_active: true, session_id: sid, tokens: 1000 }).stdout, '');
+    assert.equal(cg({ hook_event_name: 'PreCompact', session_id: sid }).stdout.includes('user turns'), false);
+    assert.equal(cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, tokens: 1000 }).stdout, '', 'turn 1 silent: Stop/PreCompact did not advance turn count');
     assert.match(JSON.parse(cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, tokens: 190000 }).stdout).hookSpecificOutput.additionalContext, /Context 190k tokens/);
   } finally { rmSync(tf, { force: true }); }
 });
