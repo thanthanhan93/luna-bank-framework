@@ -5,7 +5,12 @@ import { randomUUID } from 'node:crypto';
 
 export const LOCK_STALE_MS = 3 * 36e5; // a live driver's lock is never reclaimed; entity/run-state.mjs derives RUN_STALE_MS from it
 
-// Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than `stale` (default LOCK_STALE_MS: crashed driver) is reclaimed by renaming it to a unique name (one rename wins, the loser gets ENOENT and returns false), removing it, then retaking once.
+// Atomic: non-recursive mkdir, the second taker gets EEXIST. A lock older than `stale` (default LOCK_STALE_MS: crashed driver) or whose recorded pid is dead (ESRCH) is reclaimed by renaming it to a unique name (one rename wins, the loser gets ENOENT and returns false), removing it, then retaking once.
+function isPidDead(pid) {
+  try { process.kill(pid, 0); return false; }
+  catch (e) { return e?.code === 'ESRCH'; }
+}
+
 export function takeLock(dir, now = Date.now(), pid = process.pid, stale = LOCK_STALE_MS) {
   const lock = join(dir, 'bg.lock');
   mkdirSync(dir, { recursive: true });
@@ -17,8 +22,10 @@ export function takeLock(dir, now = Date.now(), pid = process.pid, stale = LOCK_
       catch { rmSync(lock, { recursive: true, force: true }); return false; }
     }
     let age; try { age = now - statSync(lock).mtimeMs; } catch { continue; }
-    if (age <= stale) return false;
-    const moved = join(dir, `bg.lock.stale-${process.pid}-${Date.now()}`);
+    const holder = lockPid(dir);
+    const dead = holder !== null && isPidDead(holder);
+    if (age <= stale && !dead) return false;
+    const moved = join(dir, `bg.lock.stale-${process.pid}-${Date.now()}-${randomUUID()}`);
     try { renameSync(lock, moved); } catch { return false; }
     rmSync(moved, { recursive: true, force: true });
   }

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { utimesSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { takeLock, lockToken, lockPid, releaseLock, withLock, LOCK_STALE_MS } from './lock.mjs';
@@ -97,4 +98,24 @@ test('withLock: runs fn under lock, releases on throw, and rejects on timeout', 
   assert.equal(takeLock(c), true);
   assert.throws(() => withLock(c, () => 1, { waitMs: 30, staleMs: 60000, pollMs: 5, label: 'test-lock' }), /test-lock: lock held by another writer/);
   releaseLock(c, lockToken(c));
+});
+
+const deadPid = () => spawnSync('node', ['-e', ''], { stdio: 'ignore' }).pid;
+
+test('takeLock: crash-orphaned lock (dead pid, younger than LOCK_STALE_MS) is reclaimed', () => {
+  const c = tmp();
+  const dead = deadPid();
+  assert.equal(takeLock(c, Date.now(), dead), true);
+  assert.equal(lockPid(c), dead);
+  assert.equal(takeLock(c, Date.now(), process.pid), true);
+  assert.equal(lockPid(c), process.pid);
+  releaseLock(c, lockToken(c));
+});
+
+test('takeLock: two takers on one dead-pid lock, exactly one wins; no stale dir left behind', () => {
+  const c = tmp();
+  assert.equal(takeLock(c, Date.now(), deadPid()), true);
+  const wins = [takeLock(c, Date.now(), process.pid), takeLock(c, Date.now(), process.pid)].filter(Boolean).length;
+  assert.equal(wins, 1);
+  assert.deepEqual(readdirSync(c).filter(f => f.startsWith('bg.lock.stale-')), []);
 });

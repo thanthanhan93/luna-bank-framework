@@ -51,6 +51,8 @@ const KEYS = {
   'timeouts.curate_cli_ms': ['BANK_CURATE_CLI_TIMEOUT_MS', 300000],
   'timeouts.role_map_wait_ms': ['BANK_ROLE_MAP_WAIT_MS', 5000],
   'timeouts.role_map_poll_ms': ['BANK_ROLE_MAP_POLL_MS', 50],
+  'timeouts.test_lock_wait_ms': ['BANK_TEST_LOCK_WAIT_MS', 300000],
+  'timeouts.test_lock_poll_ms': ['BANK_TEST_LOCK_POLL_MS', 250],
   'context.curate_stuck_turns': ['BANK_CURATE_STUCK_TURNS', 5],
   'windows.slice_days': ['BANK_SLICE_DAYS', 90],
   'windows.log_fresh_ms': ['BANK_LOG_FRESH_MS', 3600000],
@@ -70,15 +72,18 @@ const KEYS = {
   'paths.claude_config_dir': ['CLAUDE_CONFIG_DIR', ''],
   'paths.opencode_db': ['BANK_OPENCODE_DB', ''],
   'paths.trash_dir': ['BANK_TRASH', ''],
+  'paths.test_lock_name': ['BANK_TEST_LOCK_NAME', 'luna-bank-test-lock'],
+  'paths.test_lock_dir': ['BANK_TEST_LOCK_DIR', ''],
   'paths.router_haiku_model': ['ANTHROPIC_DEFAULT_HAIKU_MODEL', 'role-fast'],
   'paths.router_sonnet_model': ['ANTHROPIC_DEFAULT_SONNET_MODEL', 'role-strong[1m]'],
   'paths.router_opus_model': ['ANTHROPIC_DEFAULT_OPUS_MODEL', 'role-specialist[1m]'],
   'trash.max_age_days': ['BANK_TRASH_MAX_AGE_DAYS', 30],
+  'test.reporter_top_files': ['BANK_TEST_REPORTER_TOP_FILES', 15],
 };
 const flat = () => Object.entries(read()).flatMap(([g, ks]) => Object.entries(ks).map(([k, v]) => [`${g}.${k}`, v]));
 
 test('defaults.json: groups in order, every key with its env name and unchanged default', () => {
-  assert.deepEqual(Object.keys(read()), ['audit', 'knowledge', 'context', 'timeouts', 'windows', 'idle', 'paths', 'trash']);
+  assert.deepEqual(Object.keys(read()), ['audit', 'knowledge', 'context', 'timeouts', 'windows', 'idle', 'paths', 'trash', 'test']);
   assert.deepEqual(Object.fromEntries(flat().map(([k, v]) => [k, [v.env, v.default]])), KEYS);
 });
 
@@ -86,7 +91,7 @@ test('defaults.json: numeric keys are positive integers with a unit suffix, stri
   for (const [key, v] of flat()) {
     if (typeof v.default === 'number') {
       assert.ok(Number.isInteger(v.default) && v.default > 0, `${key} default must be a positive integer`);
-      assert.ok(/_(ms|days|tokens|turns|sessions|cents|bytes|chars)$/.test(key), `${key} must end with a unit suffix`);
+      assert.ok(/_(ms|days|tokens|turns|sessions|cents|bytes|chars|files)$/.test(key), `${key} must end with a unit suffix`);
     } else {
       assert.equal(typeof v.default, 'string', `${key} default must be a number or string`);
     }
