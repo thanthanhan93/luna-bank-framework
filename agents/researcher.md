@@ -2,7 +2,6 @@
 name: researcher
 description: Read-only investigation of one question (research, audit, how or why): establishes facts or causal explanations with evidence; does not choose approaches or evaluate artifacts. The task prompt holds the question, the goal in the user's words and the sources to read.
 disallowedTools: Write, Edit, NotebookEdit, Agent
-mode: subagent
 permission:
   edit: deny
   task: deny

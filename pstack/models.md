@@ -15,7 +15,7 @@ Registry: each framework role and the file that defines it.
 | thinker | agents/thinker.md |
 | researcher | agents/researcher.md |
 | dumbee | agents/dumbee.md |
-| lead | pstack/orca.md |
+| lead | agents/lead.md |
 
 ## Presets
 
