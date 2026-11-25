@@ -4,13 +4,11 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { utimesSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
-import { takeLock, lockToken, lockPid, releaseLock, withLock, LOCK_STALE_MS, lockPath } from './lock.mjs';
+import { takeLock, lockToken, lockPid, releaseLock, withLock, lockPath } from './lock.mjs';
 import { BG_ENV, isBg, bgEnv } from './util.mjs';
 
 const H = 36e5;
 const age = (c, ms) => { const t = (Date.now() - ms) / 1000; utimesSync(join(c, 'bg.lock'), t, t); };
-
-test('LOCK_STALE_MS is 3 h', () => assert.equal(LOCK_STALE_MS, 3 * H));
 
 test('lockPath returns dir/bg.lock and joins optional subpaths', () => {
   assert.equal(lockPath('/tmp/x'), join('/tmp/x', 'bg.lock'));

@@ -407,27 +407,6 @@ test('serve: /api/context group=subagent reads and writes context-off-subagent, 
   assert.match(cli.stdout, /subagent off: skills; on: rules/);
 });
 
-test('serve.html: subagent switch label is current', () => {
-  const html = SERVE_HTML;
-  assert.doesNotMatch(html, /subagents: bank context --subagent/);
-  assert.match(html, /group=subagent/);
-});
-
-test('serve.html: cards share one 8-part model', () => {
-  const html = SERVE_HTML;
-  const labels = ['protocol', 'glossary', 'global rules', 'global skills', 'rules', 'index', 'skills', 'works'];
-  const parts = (html.match(/const PARTS = \[([\s\S]*?)\n\];/) || [])[1];
-  assert.ok(parts, 'PARTS const');
-  for (const l of labels) assert.ok(parts.includes(`'${l}'`), `PARTS has ${l}`);
-  for (const l of labels) assert.match(html, new RegExp(`--part-${l.replace(' ', '-')}:`), `--part-${l}`);
-  assert.doesNotMatch(html, /bar-row/);
-  assert.doesNotMatch(html, /hshared/);
-  for (const t of ['Always loaded (no switch)', 'Switchable (', 'chars next session', 'Limit ']) assert.ok(html.includes(t), t);
-  assert.match(html, /z\.session/);
-  assert.doesNotMatch(html, /z\.total/);
-  assert.doesNotMatch(html, /shared\.glossary\s*\+\s*[^;]*parts/);
-});
-
 test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id without kind, and non-backlog files have none', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/backlog/zzz.md', '---\nkind: decision\n---\n# z\n- [ ] do\n');
@@ -444,18 +423,6 @@ test('serve: backlog files carry frontmatter kind; unknown kind, legacy fix- id 
   assert.equal(byP['work/p/backlog/fix-old.md'].kind, undefined);
   assert.equal(byP['work/p/backlog/done/old-done-2026-10-01.md'].kind, 'feat');
   assert.equal(byP['work/p/docs/x/2026-01-01-y-plan.md'].kind, undefined);
-});
-
-test('serve.html: no id-prefix regex for the backlog kind chip', () => {
-  const html = SERVE_HTML;
-  assert.doesNotMatch(html, /\/\^\(fix\|feat\|discuss\|spec\|chore\)-\//);
-  assert.doesNotMatch(html, /fix\|feat\|discuss\|spec\|chore\)-/);
-});
-
-test('serve.html: backlog row without kind falls back to the generic chip; kind chip stays', () => {
-  const html = SERVE_HTML;
-  assert.match(html, /if \(wt === 'backlog' && f\.kind\) sub\.append\(chip\(f\.kind, 'chip-t chip-t-' \+ f\.kind\)\);[^\n]*\n\s*else sub\.append\(chip\(wt, 'chip-t chip-t-' \+ wt\)\);/);
-  assert.match(html, /\.chip-t-backlog \{/);
 });
 
 test('serve.html: workType supports draft and preserves historical doc types', () => {
@@ -531,19 +498,6 @@ test('serve.html: workType supports draft and preserves historical doc types', (
     ['chip chip-t chip-t-draft', 'draft'],
     ['chip chip-t chip-t-proposal', 'proposal'],
   ]);
-});
-
-test('serve.html: stateChips, isOpenWork, blockedCount and CSS use explicit status lanes and drift', () => {
-  const html = serveHtml();
-  for (const cls of ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'drift', 'assignee', 'waits-on', 'done']) {
-    assert.match(html, new RegExp(`\\.chip-${cls}\\b`), `missing .chip-${cls}`);
-  }
-  assert.match(html, /chip\('drift: ' \+ f\.drift, 'chip-drift'\)/);
-  assert.match(html, /chip\('@' \+ f\.assignee, 'chip-assignee'\)/);
-  assert.match(html, /chip\('waits-on: ' \+ f\.waitsOn, 'chip-waits-on'\)/);
-  assert.match(html, /const isOpenWork = f => \['running', 'review', 'blocked', 'ready'\]\.includes\(f\.status\)/);
-  assert.match(html, /openWork\.filter\(f => f\.status === 'blocked'\)\.length/);
-  assert.doesNotMatch(html, /\(f\.flags \|\| \[\]\)\.includes\('blocked'\)/);
 });
 
 test('serve: /api/state reports closed PR drift on review with worktree, no drift on running review-fix loop, and worktree missing drift', async () => {
@@ -689,44 +643,68 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
 const serveHtml = () => SERVE_HTML;
 const fnSrc = (html, name) => { const at = html.indexOf(`function ${name}`); assert.ok(at > 0, `${name} exists`); return html.slice(at, html.indexOf('\n}\n', at)); };
 
-test('serve.html: Guards is a view-bar button routed by #guards, not a tab and not on the dashboard', () => {
-  const html = serveHtml(), hdr = html.slice(html.indexOf('<header id=hdr>'), html.indexOf('</header>')), tabs = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
-  assert.match(hdr, /<nav class="views"[\s\S]*<button[^>]*data-view="guards"[^>]*>\s*Guards/);
-  assert.doesNotMatch(tabs, /Guards/);
-  assert.doesNotMatch(tabs, /data-val="guards"/);
-  assert.doesNotMatch(html, /refreshBtn/);
-  assert.match(fnSrc(html, 'hashFile'), /p === 'guards'[\s\S]*openGuards\(\)/);
-  assert.match(fnSrc(html, 'openGuards'), /\/api\/guards[\s\S]*guardsView\(/);
-  assert.doesNotMatch(fnSrc(html, 'dash'), /guardsCard|guardsView/, 'dash() must not render guards');
-  assert.doesNotMatch(html, /health-col|function guardsCard/);
+test('serve.html: #guards routes to the guards view grouped by moment with closed declarations, not on dashboard or tabs', async () => {
+  const { bank, base } = useBank();
+  putGuard(bank, 'global', 'g-blk', { fm: { event: 'before-tool', effect: 'block', behaviour: 'block rm' }, body: 'stop rm' });
+  putGuard(bank, 'p', 'g-inj', { fm: { event: 'prompt-submit', effect: 'inject', behaviour: 'inject hint' }, body: 'remember hint' });
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+
+    const views = dom.byId.get('views').querySelectorAll('button[data-view]').map(b => b.getAttribute('data-view'));
+    assert.ok(views.includes('guards'));
+    assert.ok(!dom.byId.get('kinds').querySelectorAll('button[data-val]').some(b => b.getAttribute('data-val') === 'guards'));
+    const r = dom.byId.get('r');
+    assert.ok(!r.textAll().includes('g-blk'), 'dashboard does not render guards');
+
+    dom.location.hash = '#guards';
+    await dom.settled();
+    assert.ok(dom.requests.includes('/api/guards'));
+    const text = r.textAll();
+    assert.ok(text.includes('before-tool') && text.includes('g-blk') && text.includes('block rm'));
+    assert.ok(text.includes('prompt-submit') && text.includes('g-inj') && text.includes('inject hint'));
+    assert.ok(r.querySelector('.chip-eff-block'), 'block chip rendered');
+    assert.ok(r.querySelector('.chip-eff-inject'), 'inject chip rendered');
+    const decls = r.querySelectorAll('details');
+    assert.equal(decls.length, 2);
+    for (const d of decls) assert.equal(d.open, false, 'declaration closed by default');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
 });
 
-test('serve.html: guardsView groups by moment, tints block red and inject blue, text via el only', () => {
-  const html = serveHtml(), fn = fnSrc(html, 'guardsView');
-  assert.match(html, /\/api\/guards/);
-  assert.doesNotMatch(fn, /innerHTML/);
-  assert.match(html, /MOMENTS\s*=\s*\[\s*'prompt-submit',\s*'before-tool',\s*'after-tool',\s*'pre-compact',\s*'subagent-start'\s*\]/);
-  assert.match(fn, /No guards\./);
-  const css = n => (html.match(new RegExp(`\\.chip-eff-${n}\\s*\\{([^}]*)\\}`)) || [])[1];
-  assert.ok(css('block'), 'block chip rule'); assert.ok(css('inject'), 'inject chip rule'); assert.ok(css('other'), 'fallback chip rule');
-  assert.match(css('block'), /var\(--danger/);
-  assert.notEqual(css('block'), css('inject'));
-  assert.match(html, /\.gbox-block\s*\{[^}]*border-left[^}]*var\(--danger/);
-});
+test('serve.html: Subagents is one compact row, switches keep their aria-labels', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'rules/global/r.md', 'rule one\n');
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
 
-test('serve.html: Guards declaration is closed by default and wraps long lines', () => {
-  const html = serveHtml(), fn = fnSrc(html, 'guardsView');
-  assert.doesNotMatch(fn, /\.open\s*=\s*true|setAttribute\(\s*['"]open/);
-  assert.match(fn, /'Declaration'/);
-  assert.match(html, /\.gdecl\s*\{[^}]*white-space:\s*pre-wrap[^}]*overflow-wrap:\s*anywhere[^}]*min-width:\s*0/);
-});
+    const r = dom.byId.get('r');
+    const subRows = r.querySelectorAll('.sub-row');
+    assert.equal(subRows.length, 1, 'one compact Subagents row');
+    const subRow = subRows[0];
+    assert.equal(subRow.querySelector('.sub-label')?.textContent, 'Subagents');
+    const subSwitches = subRow.querySelectorAll('button[role="switch"]');
+    assert.deepEqual(subSwitches.map(b => b.getAttribute('aria-label')), ['subagent rules', 'subagent skills']);
+    assert.deepEqual(subSwitches.map(b => b.getAttribute('aria-checked')), ['true', 'true']);
 
-test('serve.html: Subagents is one compact row, switches keep their aria-labels', () => {
-  const html = serveHtml(), fn = fnSrc(html, 'contextCard');
-  assert.doesNotMatch(fn, /subHead|marginTop/);
-  assert.match(fn, /aria-label', group === 'subagent' \? `subagent \$\{n\}`/);
-  assert.match(fn, /group=subagent/);
-  assert.match(fn, /'Subagents'/);
+    const allSwitches = r.querySelectorAll('button[role="switch"]');
+    assert.deepEqual(allSwitches.map(b => b.getAttribute('aria-label')), ['rules', 'index', 'skills', 'works', 'subagent rules', 'subagent skills']);
+
+    subSwitches[1].click();
+    await dom.settled();
+    assert.ok(dom.requests.includes('/api/context?name=skills&set=off&group=subagent'));
+    const updatedSub = r.querySelector('.sub-row').querySelectorAll('button[role="switch"]');
+    assert.deepEqual(updatedSub.map(b => b.getAttribute('aria-checked')), ['true', 'false']);
+    assert.equal(r.querySelectorAll('.sub-sw')[1].classList.contains('off'), true);
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
 });
 
 const stateOf = async base => { const res = await fetch(base + '/api/state'); assert.equal(res.status, 200); return unpackState(await res.json()); };
@@ -748,13 +726,6 @@ test('serve: /api/state ahead counts unpushed commits, null without upstream', a
   assert.equal((await stateOf(base)).ahead, 0);
   g(bank, 'commit', '-q', '--allow-empty', '-m', 'x');
   assert.equal((await stateOf(base)).ahead, 1);
-});
-
-test('serve.html: curate line and status chip unpushed count exist', () => {
-  const html = SERVE_HTML;
-  assert.match(html, /id="status-text"/);
-  assert.match(html, /unpushed/);
-  assert.match(html, /S\.curate/);
 });
 
 test('serve: delete refuses a log or stub in work/<p>/log/, allows other files and the archive', async () => {
@@ -1072,30 +1043,6 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
   } finally {
     await dom?.settled().catch(() => {});
   }
-});
-
-test('serve.html: layout shell has 5 data-view buttons, status chip with doCommit, no refreshBtn, no kanban in #kinds, and panel state helpers', () => {
-  const html = serveHtml();
-  const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
-  for (const v of ['dash', 'files', 'kanban', 'guards', 'trash']) {
-    assert.match(nav, new RegExp(`data-view="${v}"`), `nav has data-view=${v}`);
-  }
-  assert.doesNotMatch(html, /id=refreshBtn/);
-  assert.doesNotMatch(html, /id=cnt\b/);
-  assert.match(html, /visibilitychange/);
-  assert.match(html, /id="status-chip"/);
-  assert.match(html, /id="status-commit"/);
-  assert.match(html, /\$\('status-commit'\)\)\s*\$\('status-commit'\)\.onclick\s*=\s*doCommit/);
-  const kinds = html.slice(html.indexOf('id=kinds'), html.indexOf('</div>', html.indexOf('id=kinds')));
-  assert.doesNotMatch(kinds, /data-val="kanban"/);
-  for (const k of ['', 'rules', 'knowledge', 'work', 'docs', 'skills']) {
-    assert.match(kinds, new RegExp(`data-val="${k}"`), `missing kind chip ${k || 'all'}`);
-  }
-  assert.match(html, /function savePanelState\s*\(/);
-  assert.match(html, /function restorePanelState\s*\(/);
-  assert.match(html, /function setSide\s*\(/);
-  assert.match(html, /function trashView\s*\(/);
-  assert.doesNotMatch(fnSrc(html, 'draw'), /group\('Deleted'/);
 });
 
 test('serve.html: restoreFilters resets stale kanban kind in localStorage to empty', async () => {

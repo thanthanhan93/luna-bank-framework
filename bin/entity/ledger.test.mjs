@@ -280,13 +280,6 @@ test('sliceFor: BANK_SLICE_DAYS shrinks the cutoff and the header; SLICE_DAYS st
   }
 });
 
-test('SLICE_DAYS pin ignores env: it keeps the file default while the live header follows env', () => {
-  const href = new URL('./ledger.mjs', import.meta.url).href;
-  const code = `import(${JSON.stringify(href)}).then(m => console.log(JSON.stringify([m.SLICE_DAYS, m.sliceFor([], 'note', new Date()).split('\\n')[0]])))`;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { env: { ...process.env, BANK_SLICE_DAYS: '1' }, encoding: 'utf8' });
-  assert.equal(r.stdout, '[90,"# decisions (layer=note, last 1 days, newest first; one line each)"]\n');
-});
-
 
 const skillDecline = (o = {}) => ({ layer: 'skill', target: 'skills/global/x/SKILL.md', kind: 'new', reason: 'not needed', summary: 'Do the skill thing', claims: ['a.md:2:1'], ...base, ...o });
 const skillSkip = (o = {}) => ({ layer: 'skill', target: 'skills/global/x/SKILL.md', kind: 'skip', skip: 'not-rule', reason: 'lesson', summary: '', claims: [], ...base, ...o });

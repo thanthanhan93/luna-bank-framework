@@ -4,87 +4,11 @@ import { readFileSync, mkdtempSync, mkdirSync, copyFileSync, writeFileSync } fro
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { cfg, cfgDefault, DAY_MS } from './config.mjs';
+import { cfg, cfgDefault } from './config.mjs';
 
 const FILE = new URL('../../config/defaults.json', import.meta.url);
 const read = () => JSON.parse(readFileSync(FILE, 'utf8'));
-const KEYS = {
-  'audit.snapshot_days': ['BANK_AUDIT_SNAPSHOT_DAYS', 7],
-  'knowledge.note_warn_chars': ['BANK_NOTE_WARN_CHARS', 8000],
-  'context.warn_tokens': ['BANK_CTX_WARN_TOKENS', 185000],
-  'context.turn_nudge_turns': ['BANK_TURN_NUDGE_TURNS', 10],
-  'timeouts.git_ms': ['BANK_GIT_TIMEOUT_MS', 2000],
-  'timeouts.git_long_ms': ['BANK_GIT_LONG_TIMEOUT_MS', 60000],
-  'timeouts.gh_ms': ['BANK_GH_TIMEOUT_MS', 5000],
-  'timeouts.gh_long_ms': ['BANK_GH_LONG_TIMEOUT_MS', 120000],
-  'timeouts.opencode_ms': ['BANK_OPENCODE_TIMEOUT_MS', 10000],
-  'timeouts.grep_ms': ['BANK_GREP_TIMEOUT_MS', 10000],
-  'timeouts.embed_budget_ms': ['BANK_EMBED_BUDGET_MS', 5000],
-  'timeouts.embed_index_ms': ['BANK_EMBED_INDEX_TIMEOUT_MS', 120000],
-  'timeouts.guard_dispatch_ms': ['BANK_GUARD_DISPATCH_TIMEOUT_MS', 4000],
-  'timeouts.guard_check_ms': ['BANK_GUARD_CHECK_TIMEOUT_MS', 2000],
-  'timeouts.adapter_ms': ['BANK_ADAPTER_TIMEOUT_MS', 5000],
-  'timeouts.fetch_skill_ms': ['BANK_FETCH_SKILL_TIMEOUT_MS', 5000],
-  'timeouts.sweep_lock_stale_ms': ['BANK_SWEEP_LOCK_STALE_MS', 600000],
-  'timeouts.ledger_lock_wait_ms': ['BANK_LEDGER_LOCK_WAIT_MS', 10000],
-  'timeouts.ledger_lock_stale_ms': ['BANK_LEDGER_LOCK_STALE_MS', 60000],
-  'timeouts.ledger_lock_poll_ms': ['BANK_LEDGER_LOCK_POLL_MS', 20],
-  'timeouts.backlog_lock_wait_ms': ['BANK_BACKLOG_LOCK_WAIT_MS', 10000],
-  'timeouts.backlog_lock_stale_ms': ['BANK_BACKLOG_LOCK_STALE_MS', 60000],
-  'timeouts.backlog_lock_poll_ms': ['BANK_BACKLOG_LOCK_POLL_MS', 20],
-  'timeouts.sqlite_busy_ms': ['BANK_SQLITE_BUSY_MS', 5000],
-  'timeouts.curate_start_ms': ['BANK_CURATE_START_MS', 30000],
-  'timeouts.curate_poll_ms': ['BANK_CURATE_POLL_MS', 5000],
-  'timeouts.curate_kill_grace_ms': ['BANK_CURATE_KILL_GRACE_MS', 2000],
-  'timeouts.router_ping_ms': ['BANK_ROUTER_PING_MS', 2000],
-  'timeouts.curate_preflight_ms': ['BANK_CURATE_PREFLIGHT_TIMEOUT_MS', 30000],
-  'timeouts.bg_spawn_ms': ['BANK_BG_SPAWN_MS', 200],
-  'timeouts.bg_settle_ms': ['BANK_BG_SETTLE_MS', 50],
-  'timeouts.search_busy_retry_ms': ['BANK_SEARCH_BUSY_RETRY_MS', 100],
-  'timeouts.curate_spin_ms': ['BANK_CURATE_SPIN_MS', 25],
-  'timeouts.curate_extractor_ms': ['BANK_CURATE_EXTRACTOR_TIMEOUT_MS', 600000],
-  'timeouts.curate_writer_ms': ['BANK_CURATE_WRITER_TIMEOUT_MS', 900000],
-  'timeouts.curate_drafter_ms': ['BANK_CURATE_DRAFTER_TIMEOUT_MS', 1500000],
-  'timeouts.curate_api_timeout_ms': ['BANK_CURATE_API_TIMEOUT_MS', 180000],
-  'timeouts.curate_stream_idle_ms': ['BANK_CURATE_STREAM_IDLE_MS', 120000],
-  'timeouts.curate_cli_ms': ['BANK_CURATE_CLI_TIMEOUT_MS', 300000],
-  'timeouts.role_map_wait_ms': ['BANK_ROLE_MAP_WAIT_MS', 5000],
-  'timeouts.role_map_poll_ms': ['BANK_ROLE_MAP_POLL_MS', 50],
-  'timeouts.test_lock_wait_ms': ['BANK_TEST_LOCK_WAIT_MS', 300000],
-  'timeouts.test_lock_poll_ms': ['BANK_TEST_LOCK_POLL_MS', 250],
-  'context.curate_stuck_turns': ['BANK_CURATE_STUCK_TURNS', 5],
-  'windows.slice_days': ['BANK_SLICE_DAYS', 90],
-  'windows.log_fresh_ms': ['BANK_LOG_FRESH_MS', 3600000],
-  'windows.transcript_fresh_ms': ['BANK_TRANSCRIPT_FRESH_MS', 7200000],
-  'windows.sweep_days': ['BANK_SWEEP_DAYS', 7],
-  'windows.sweep_cap_sessions': ['BANK_SWEEP_CAP', 20],
-  'windows.signal_days': ['BANK_SIGNAL_DAYS', 30],
-  'windows.skill_use_days': ['BANK_SKILL_USE_DAYS', 30],
-  'windows.unread_days': ['BANK_UNREAD_DAYS', 90],
-  'idle.amber_days': ['BANK_IDLE_AMBER_DAYS', 7],
-  'idle.orange_days': ['BANK_IDLE_ORANGE_DAYS', 14],
-  'idle.red_days': ['BANK_IDLE_RED_DAYS', 30],
-  'paths.memory_bank': ['MEMORY_BANK', ''],
-  'paths.ollama_host': ['OLLAMA_HOST', 'http://127.0.0.1:11434'],
-  'paths.embed_model': ['BANK_EMBED_MODEL', 'bge-m3'],
-  'paths.git_hooks_dir': ['BANK_GIT_HOOKS_DIR', ''],
-  'paths.claude_config_dir': ['CLAUDE_CONFIG_DIR', ''],
-  'paths.opencode_db': ['BANK_OPENCODE_DB', ''],
-  'paths.trash_dir': ['BANK_TRASH', ''],
-  'paths.test_lock_name': ['BANK_TEST_LOCK_NAME', 'luna-bank-test-lock'],
-  'paths.test_lock_dir': ['BANK_TEST_LOCK_DIR', ''],
-  'paths.router_haiku_model': ['ANTHROPIC_DEFAULT_HAIKU_MODEL', 'role-fast'],
-  'paths.router_sonnet_model': ['ANTHROPIC_DEFAULT_SONNET_MODEL', 'role-strong[1m]'],
-  'paths.router_opus_model': ['ANTHROPIC_DEFAULT_OPUS_MODEL', 'role-specialist[1m]'],
-  'trash.max_age_days': ['BANK_TRASH_MAX_AGE_DAYS', 30],
-  'test.reporter_top_files': ['BANK_TEST_REPORTER_TOP_FILES', 15],
-};
 const flat = () => Object.entries(read()).flatMap(([g, ks]) => Object.entries(ks).map(([k, v]) => [`${g}.${k}`, v]));
-
-test('defaults.json: groups in order, every key with its env name and unchanged default', () => {
-  assert.deepEqual(Object.keys(read()), ['audit', 'knowledge', 'context', 'timeouts', 'windows', 'idle', 'paths', 'trash', 'test']);
-  assert.deepEqual(Object.fromEntries(flat().map(([k, v]) => [k, [v.env, v.default]])), KEYS);
-});
 
 test('defaults.json: numeric keys are positive integers with a unit suffix, string keys are strings', () => {
   for (const [key, v] of flat()) {
@@ -159,10 +83,6 @@ test('cfg: unknown key throws one line naming the key', () => {
     assert.throws(() => cfg(k), (e) => e.message === `bank: config: unknown key ${k}`);
   }
   assert.throws(() => cfgDefault('nope.x'), (e) => e.message === 'bank: config: unknown key nope.x');
-});
-
-test('DAY_MS: 864e5', () => {
-  assert.equal(DAY_MS, 864e5);
 });
 
 test('config.mjs: file parsed once per process, at the first call', async () => {

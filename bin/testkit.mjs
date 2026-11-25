@@ -9,6 +9,7 @@ import { today } from './infra/time.mjs';
 import { runFiles } from './entity/run.mjs';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
+export const PSTACK_PIN = readFileSync(new URL('../pstack/version', import.meta.url), 'utf8').trim();
 // Raise infra/git.mjs git() timeout (default 2000ms) so tests do not flake under load.
 process.env.BANK_GIT_TIMEOUT_MS ??= '60000';
 // Same for the opencode adapter's bank() spawn (default 5s): node startup under CPU load must not time out the system prompt tests.
@@ -83,7 +84,7 @@ export const bin = n => {
 };
 export const BASE = [...new Set([bin('node'), bin('git'), '/usr/bin', '/bin'].filter(Boolean))].join(':');
 let pstackGitDir = '';
-export function pstackGitFixture(ver = '0.9.146', scriptBody = [
+export function pstackGitFixture(ver = PSTACK_PIN, scriptBody = [
   'import { existsSync, readdirSync, readFileSync } from "node:fs";',
   'import { join } from "node:path";',
   'const dir = join(process.argv[2] || ".", ".agents/playbooks");',
@@ -97,7 +98,7 @@ export function pstackGitFixture(ver = '0.9.146', scriptBody = [
   '}',
   'console.log("ok");',
 ].join('\n')) {
-  if (pstackGitDir && ver === '0.9.146' && scriptBody.endsWith('console.log("ok");')) return pstackGitDir;
+  if (pstackGitDir && ver === PSTACK_PIN && scriptBody.endsWith('console.log("ok");')) return pstackGitDir;
   const repo = tmp('pstack-git-');
   const pdir = join(repo, 'plugins/pstack');
   mkdirSync(join(pdir, '.antigravity-plugin'), { recursive: true });
@@ -111,7 +112,7 @@ export function pstackGitFixture(ver = '0.9.146', scriptBody = [
   g(repo, 'add', '-A');
   g(repo, 'commit', '-q', '-m', `v${ver}`);
   g(repo, 'tag', `v${ver}`);
-  if (ver === '0.9.146' && scriptBody.endsWith('console.log("ok");')) pstackGitDir = repo;
+  if (ver === PSTACK_PIN && scriptBody.endsWith('console.log("ok");')) pstackGitDir = repo;
   return repo;
 }
 export const mkEnv = (home, extra = {}, path = BASE) => {

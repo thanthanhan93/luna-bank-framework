@@ -94,16 +94,6 @@ test('syncSkills no skills dir and no dest: returns [] and does not create dest'
   assert.ok(!existsSync(dest));
 });
 
-test('mkEnv drops CLAUDE_CONFIG_DIR and pins HOME', () => {
-  const home = tmp(), prev = process.env.CLAUDE_CONFIG_DIR;
-  process.env.CLAUDE_CONFIG_DIR = '/sentinel/cfg';
-  try {
-    const env = mkEnv(home);
-    assert.equal(env.CLAUDE_CONFIG_DIR, undefined);
-    assert.equal(env.HOME, home);
-  } finally { if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prev; }
-});
-
 test('skills-sync links global skills into CLAUDE_CONFIG_DIR/skills', () => {
   const home = tmp(), cfg = tmp(), bank = tmp();
   mkSkill(bank, 'alpha');

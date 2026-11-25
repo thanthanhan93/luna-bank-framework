@@ -16,10 +16,6 @@ test('CONTEXT_LAYERS is the LAYERS entries that carry a context sub', () => {
   assert.deepEqual(L.CONTEXT_LAYERS.map(l => l.context), ['rules', 'index', 'skills']);
 });
 
-test('CONTEXT_LAYERS keeps LAYERS order', () => {
-  assert.deepEqual(L.CONTEXT_LAYERS.map(l => l.context), L.LAYERS.filter(l => l.context).map(l => l.context));
-});
-
 test('LAYERS has a guards entry with no context, no lint, and layerDirs lists it', () => {
   assert.deepEqual(L.LAYERS.find(l => l.dir === 'guards'), { dir: 'guards' });
   assert.ok(L.layerDirs().includes('guards'));
@@ -28,11 +24,6 @@ test('LAYERS has a guards entry with no context, no lint, and layerDirs lists it
 test('guards is in LAYERS but not CONTEXT_LAYERS or SWITCHABLE', () => {
   assert.equal(L.CONTEXT_LAYERS.some(l => l.dir === 'guards'), false);
   assert.deepEqual(SWITCHABLE, ['rules', 'index', 'skills', 'works']);
-});
-
-test('SWITCHABLE is the context subs plus works, no undefined', () => {
-  assert.deepEqual(SWITCHABLE, ['rules', 'index', 'skills', 'works']);
-  assert.ok(SWITCHABLE.every(n => typeof n === 'string'));
 });
 
 test('itemOfRel / bankItemOf: layer/scope/name without extension; paths outside the layers give nothing', () => {

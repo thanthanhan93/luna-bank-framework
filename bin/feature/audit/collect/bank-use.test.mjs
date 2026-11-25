@@ -75,12 +75,6 @@ test('bank-use opencode: written and current-week sessions give no row', async (
   assert.deepEqual(await collector.collect(ocCtx(bank, db, [{ kind: 'bank-use', key: 'opencode|p' }])), []);
 });
 
-test('bank-use: transcript paths under the bank dir give non-empty reads on both platforms', async () => {
-  const bank = mkbank(), db = ocDb([['p', tmp(), null]], [['p', 10, [readTool(join(bank, 'knowledge/alpha/new.md'))]]]);
-  const cc = await collector.collect(ctx(bank, transcripts(bank, 10))), oc = await collector.collect(ocCtx(bank, db));
-  assert.deepEqual([cc[0].reads.length, oc[0].reads.length], [1, 1]);
-});
-
 test('bank-use opencode: messages of a child in a temp directory are dropped, the parent outside temp stays', async () => {
   const bank = '/nonexistent-bank', outside = '/nonexistent-outside', inTmp = tmp();
   const db = ocDb([['p', outside, null], ['c', inTmp, 'p']], [

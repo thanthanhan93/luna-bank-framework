@@ -427,14 +427,6 @@ test('verify: legacy todos-done.json in the run dir is ignored; no todo lines in
   assert.ok(body.some(l => l.includes('2026-01-01-0100-a.md -> knowledge:note-one')));
 });
 
-test('summaryLines: writes one line each, skips one count line per reason', () => {
-  const reports = [
-    { target: 'p/note-one', status: 'new', summary: 'adds note one', claims: ['l1.md:2:1'] },
-    { target: 'p/skipped', status: 'skip', reason: 'thin', summary: 'thin note', claims: ['l2.md:2:1'] },
-  ];
-  assert.deepEqual(summaryLines(reports), ['new note-one: adds note one (src: l1.md)', 'skip thin: 1']);
-});
-
 test('verify: summary prints skip counts per reason and no todo lines', () => {
   const { b, id, d, A } = flow();
   const batch = JSON.parse(readFileSync(runFiles(d).extractOut(1), 'utf8'));

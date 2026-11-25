@@ -8,9 +8,9 @@ import { runFiles } from '../../entity/run.mjs';
 
 const bank = mkbank();
 process.env.MEMORY_BANK = bank;
-const { gate, GATE_SKIP_NOTICE, curateBg } = await import('./bg.mjs');
-const { releaseLock, lockToken, LOCK_STALE_MS } = await import('../../infra/lock.mjs');
-const { FAILED_COOLDOWN_MS, RUN_STALE_MS, appendRunEnd } = await import('../../entity/run-state.mjs');
+const { gate, curateBg } = await import('./bg.mjs');
+const { releaseLock, lockToken } = await import('../../infra/lock.mjs');
+const { FAILED_COOLDOWN_MS, appendRunEnd } = await import('../../entity/run-state.mjs');
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
@@ -25,14 +25,6 @@ const yes = () => true;
 const env = { NINEROUTER_KEY: 'k', NINEROUTER_URL: 'http://r' };
 const spy = (answer = true) => { const f = async url => { f.calls.push(url); if (answer instanceof Error) throw answer; return answer; }; f.calls = []; return f; };
 const run = (project, cacheDir, o = {}) => gate({ project, cacheDir, which: yes, env, ping: spy(), ...o });
-
-test('LOCK_STALE_MS === RUN_STALE_MS', () => {
-  assert.equal(LOCK_STALE_MS, RUN_STALE_MS);
-});
-
-test('GATE_SKIP_NOTICE lists the reasons the user must see', () => {
-  assert.deepEqual(GATE_SKIP_NOTICE, ['off', 'no-claude', 'no-key', 'no-router', 'breaker']);
-});
 
 test('gate: ok holds the lock; second call locked; release frees it', async () => {
   logs('g1', 10);

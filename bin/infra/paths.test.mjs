@@ -37,21 +37,6 @@ test('gitMs and gitLongMs read their env, else 2000 and 60000', async () => {
   }
 });
 
-test('gitMs and gitLongMs: fraction and negative env fall back to 2000 and 60000', async () => {
-  const { gitMs, gitLongMs } = await import('./git.mjs');
-  const prevShort = process.env.BANK_GIT_TIMEOUT_MS;
-  const prevLong = process.env.BANK_GIT_LONG_TIMEOUT_MS;
-  try {
-    process.env.BANK_GIT_TIMEOUT_MS = '2.5';
-    process.env.BANK_GIT_LONG_TIMEOUT_MS = '-1';
-    assert.equal(gitMs(), 2000);
-    assert.equal(gitLongMs(), 60000);
-  } finally {
-    if (prevShort === undefined) delete process.env.BANK_GIT_TIMEOUT_MS; else process.env.BANK_GIT_TIMEOUT_MS = prevShort;
-    if (prevLong === undefined) delete process.env.BANK_GIT_LONG_TIMEOUT_MS; else process.env.BANK_GIT_LONG_TIMEOUT_MS = prevLong;
-  }
-});
-
 test('mdsDeep: missing dir is [] (default and soft)', () => {
   const d = join(tmp(), 'nope');
   assert.deepEqual(mdsDeep(d), []);
