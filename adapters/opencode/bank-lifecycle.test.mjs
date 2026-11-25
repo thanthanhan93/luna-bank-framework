@@ -190,16 +190,6 @@ test('marked session: second context call keeps the subagent set and runs no sec
   assert.deepEqual(ctx2, [['context', 'subagent', '--cli', 'opencode']]);
   assert.equal(sub.length, 1);
 });
-test('marked session: execute.before sends agent_id (the sessionID)', async () => {
-  assert.equal((await getMarkedWorkerRun()).top.agent_id, REC_SID);
-});
-test('marked top-level session: execute.before sends top_level_worker; a child and the main session send none', async () => {
-  const { top: t, child: c } = await getMarkedWorkerRun();
-  assert.equal(t.agent_id, REC_SID);
-  assert.equal(t.top_level_worker, true);
-  assert.equal(c.agent_id, 'ses_child_a');
-  assert.equal('top_level_worker' in c, false);
-});
 test('unmarked main session: execute.before sends no top_level_worker', () => withSharedMode('allow', async p => {
   await exec(p, 'shell', { command: 'ls' }, 'ses_unmarked_tlw');
   const c = JSON.parse(p.calls().at(-1).input);

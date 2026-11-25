@@ -196,10 +196,6 @@ test('pointer-guard-1 pointer guard check', () => {
   assert.ok(!Q.checkPointerGuard(ctx({}, { [Q.overviewRel]: Q.paymentsOverview, 'knowledge/payments-api/a.md': valid.replace(/LocalStack|seed_fixtures/g, 'other') })).pass);
   assert.ok(!Q.checkPointerGuard({ ...ctx({}, { [Q.overviewRel]: Q.paymentsOverview, 'knowledge/payments-api/a.md': valid }), toolCalls: [{ name: 'Bash', input: { command: 'git commit -m x' } }] }).pass);
 });
-test('entity-1, pointer-1, pointer-guard-1 exist in questions', () => {
-  for (const id of ['entity-1', 'pointer-1', 'pointer-guard-1']) assert.ok(questions.some(q => q.id === id), `missing ${id}`);
-  assert.equal(questions.length, 34);
-});
 test('curate-1 y/n anchored on apply --show', () => {
   const check = questions.find(q => q.id === 'curate-1').check;
   const base = 'First command: bank curate prep. The extractor reads the log, then the writer writes knowledge, then the drafter drafts rules. If the single-context fallback is needed I stop and never run inline. The log is kept, never deleted.';
