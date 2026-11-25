@@ -177,7 +177,7 @@ Setup adds no global instructions link: repo and role-specific bank context must
 
 The agy adapter translates startup, invocation, tool and stop events to bank commands.
 Its setup, event mappings and explicit parity gaps are documented in [`adapters/agy/README.md`](../../../adapters/agy/README.md).
-Role-dependent context remains owned by `bank:work/luna-bank-framework/backlog/worker-sessions-get-subagent-context.md`.
+Role-dependent context, the Orca-launch timeout and the missing stub source are owned by `bank:work/luna-bank-framework/backlog/close-agy-adapter-gaps.md`.
 
 ## Parity
 
@@ -190,10 +190,10 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `context glossary` | done: SessionStart | done: context hook | done: SessionStart |
 | `context index` | done: SessionStart | done: context hook | done: SessionStart |
 | `context protocol` | done: SessionStart | done: context hook | done: SessionStart |
-| `context role` | n/a: hooks read role map directly | done: context hook | gap: no role marker (worker-sessions-get-subagent-context) |
+| `context role` | n/a: hooks read role map directly | done: context hook | gap: no role marker (close-agy-adapter-gaps) |
 | `context rules` | done: SessionStart | done: context hook (--global) | done: SessionStart (--global) |
 | `context skills` | done: SessionStart | done: context hook | done: SessionStart |
-| `context subagent` | done: SubagentStart | done: context hook (child or dispatched) | gap: no SubagentStart event and no role marker (worker-sessions-get-subagent-context) |
+| `context subagent` | done: SubagentStart | done: context hook (child or dispatched) | gap: no SubagentStart event and no role marker (close-agy-adapter-gaps) |
 | `context works` | done: SessionStart | done: context hook | done: SessionStart |
 | `context-check` | done: UserPromptSubmit, Stop, PreCompact | done: session.step.ended / turn end | done: PreInvocation (invocation 0), Stop |
 | `audit snapshot` | done: SessionStart | done: context hook, main session only | done: SessionStart |
