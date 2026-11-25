@@ -75,7 +75,7 @@ Structure checks, HTML explainer diagrams (`docs/overview/`), and `bin/`/`eval/`
 
 - `docs/overview/specs/09-module-catalog.json`: the module inventory, agent-readable (the `docs/overview/09-module-catalog.html` page is the human view)
 - `node tools/module-catalog.mjs`: regenerates the spec from each module's first comment; `tools/module-catalog.test.mjs` fails on drift
-- `graphify explain <symbol>` / `graphify affected <symbol>`: per-symbol lookup and blast radius (fresh per worktree: `graphify extract . --code-only --no-viz`)
+- `graphify explain <name>` / `graphify affected <name>`: per-name lookup and blast radius; when to use them: `docs/policies/graphify.md` (fresh per worktree: `graphify extract . --code-only --no-viz`)
 
 ## Boundaries and conventions
 
