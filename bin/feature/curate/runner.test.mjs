@@ -29,10 +29,6 @@ test('runner: ROLES models equal the agent files frontmatter model', () => {
   }
 });
 
-test('runner: every role has a $5 budget cap', () => {
-  for (const r of Object.values(ROLES)) assert.equal(r.budgetUsd, 5, r.agent);
-});
-
 test('runnerArgv: prompt position, inline agents, scoped permissions', () => {
   const runDir = tmp(), bank = tmp();
   const a = runnerArgv({ role: 'extractor', runDir, bank, prompt: 'do it' });

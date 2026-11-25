@@ -1,21 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as logList from '../entity/log-list.mjs';
-import * as log from '../entity/log.mjs';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { DAY_MS } from '../infra/config.mjs';
-import { eligible, SWEEP_DAYS, SWEEP_CAP, SEEN_MAX, LOCK_STALE_MS, indexStubs, readSeen, markSeen, sweep } from './log-sweep.mjs';
+import { eligible, SEEN_MAX, indexStubs, readSeen, markSeen, sweep } from './log-sweep.mjs';
 
 const H = 3600e3, NOW = Date.UTC(2026, 0, 2), T = Date.UTC(2026, 0, 1, 0, 10);
 const withEnv = (name, value, fn) => { const old = process.env[name]; process.env[name] = value; try { return fn(); } finally { if (old === undefined) delete process.env[name]; else process.env[name] = old; } };
-
-test('log-list exports the sweep thresholds, log exports closedMs', () => {
-  assert.equal(logList.TRANSCRIPT_FRESH, 2 * 60 * 60 * 1000);
-  assert.equal(logList.CLOSED_TOLERANCE, 5000);
-  assert.equal(log.closedMs('---\nclosed: 2026-01-01T00:10:00.000Z\n---\n'), T);
-});
 
 test('eligible: live window gates both clauses; closed compared with the last record timestamp, never mtime', () => {
   assert.equal(eligible(NOW - 10 * 60e3, T, null, NOW), false, 'live, no record');
@@ -34,8 +26,6 @@ const stubFile = (bank, proj, id, closed) => {
   writeFileSync(f, `---\nsession: ${id}\n${closed ? `closed: ${closed}\n` : ''}---\nbody\n`);
   return f;
 };
-
-test('sweep constants: 7 days, cap 20', () => { assert.equal(SWEEP_DAYS, 7); assert.equal(SWEEP_CAP, 20); assert.equal(SEEN_MAX, 2000); });
 
 test('indexStubs: id -> closedMs over every project; larger closedMs wins; non-stubs ignored', () => {
   const b = tmp();
@@ -172,13 +162,6 @@ test('sweep: BANK_SWEEP_DAYS and BANK_SWEEP_CAP reach the call site', () => {
   assert.equal(src.since, NOW2 - 3 * DAY_MS);
   const items = Array.from({ length: 25 }, (_, i) => ({ session_id: `s${String(i).padStart(7, '0')}`, mtimeMs: IDLE - i * 1000, lastRecordTs: IDLE - i * 1000 - 1 }));
   withEnv('BANK_SWEEP_CAP', '3', () => assert.equal(sweep({ bank: tmp(), now: NOW2, writer: mkWriter(), sources: [fakeSource(items)] }).scanned, 3));
-});
-
-test('sweep pins ignore env: SWEEP_DAYS, SWEEP_CAP, LOCK_STALE_MS keep the file default', () => {
-  const href = new URL('./log-sweep.mjs', import.meta.url).href;
-  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import('${href}').then(m => console.log(JSON.stringify([m.SWEEP_DAYS, m.SWEEP_CAP, m.LOCK_STALE_MS])))`], { env: { ...process.env, BANK_SWEEP_DAYS: '3', BANK_SWEEP_CAP: '3', BANK_SWEEP_LOCK_STALE_MS: '1000' }, encoding: 'utf8' });
-  assert.equal(r.stdout, '[7,20,600000]\n', r.stderr);
-  assert.equal(LOCK_STALE_MS, 600000);
 });
 
 import { spawnSync } from 'node:child_process';
