@@ -3,16 +3,34 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync, symlinkSync, readlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT, pstackGitFixture } from '../testkit.mjs';
+import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT, pstackGitFixture, mkrepo } from '../testkit.mjs';
 
 const tmp = () => kitTmp('setup-t-');
 const mk = mkEnv, run = runEnv;
 const stubClaude = (dir, log, listOut = '', failOn = '') => { mkdirSync(dir, { recursive: true }); const f = join(dir, 'claude'); writeFileSync(f, `#!/bin/sh\necho "$@" >> ${log}\n[ "$1 $2" = "plugin list" ] && echo "${listOut}"\n[ "$1 $2" = "${failOn}" ] && exit 1\nexit 0\n`); chmodSync(f, 0o755); };
 // PATH without claude: BASE may hold a real one; filter by checking
-const cleanPath = () => { const d = tmp(); for (const n of ['node', 'git']) spawnSync('ln', ['-s', join(bin(n), n), join(d, n)]); return d; }; // only node+git: no claude
+let cleanPathDir = '';
+const cleanPath = () => {
+  if (cleanPathDir) return cleanPathDir;
+  const d = tmp();
+  for (const n of ['node', 'git']) symlinkSync(join(bin(n), n), join(d, n));
+  return (cleanPathDir = d);
+}; // only node+git: no claude
+const seedPinnedPstack = (home, ver = '0.9.146', scriptBody = 'console.log("ok");\n', claudeDir = join(home, '.claude')) => {
+  const cacheDir = join(claudeDir, 'plugins/cache/pstack-claude/pstack', ver);
+  const scriptDir = join(cacheDir, 'skills/poteto-mode/scripts');
+  mkdirSync(scriptDir, { recursive: true });
+  writeFileSync(join(scriptDir, 'check-playbooks.mjs'), scriptBody);
+  mkdirSync(join(claudeDir, 'plugins'), { recursive: true });
+  writeFileSync(join(claudeDir, 'plugins/installed_plugins.json'), JSON.stringify({
+    version: 2,
+    plugins: { 'pstack@pstack-claude': [{ scope: 'user', version: ver, installPath: cacheDir }] },
+  }));
+  return cacheDir;
+};
 
 test('agy setup preserves other hooks and is repeatable', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home);
   const file = join(home, '.gemini/config/hooks.json'); mkdirSync(dirname(file), { recursive: true });
   const other = { PreInvocation: [{ command: 'orca-status' }] };
   writeFileSync(file, JSON.stringify({ 'orca-status': other }));
@@ -27,7 +45,7 @@ test('agy setup preserves other hooks and is repeatable', () => {
 });
 
 test('fresh run creates all, rerun all ok', () => {
-  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log); seedPinnedPstack(home);
   const env = mk(home, {}, `${sd}:${BASE}`);
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /created .*\.config\/luna-bank\/framework/);
@@ -40,7 +58,7 @@ test('fresh run creates all, rerun all ok', () => {
 });
 
 test('agy links framework skills idempotently and uninstall preserves unrelated configuration', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home);
   const skills = join(home, '.gemini/config/skills'); mkdirSync(join(skills, 'graphify'), { recursive: true });
   const hooks = join(home, '.gemini/config/hooks.json'); writeFileSync(hooks, '{"hooks":"keep"}');
   const foreign = join(tmp(), 'foreign'); mkdirSync(foreign); symlinkSync(foreign, join(skills, 'orchestration'));
@@ -58,14 +76,14 @@ test('agy links framework skills idempotently and uninstall preserves unrelated 
 });
 
 test('framework skills link into $CLAUDE_CONFIG_DIR/skills when set', () => {
-  const home = tmp(), cfg = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const home = tmp(), cfg = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log); seedPinnedPstack(home, '0.9.146', undefined, cfg);
   const r = run(mk(home, { CLAUDE_CONFIG_DIR: cfg }, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.ok(lstatSync(join(cfg, 'skills/curate')).isSymbolicLink());
   assert.ok(!existsSync(join(home, '.claude/skills/curate')));
 });
 
 test('curate agents linked into claude and opencode, rerun ok', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home); mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'commands/curate/agents');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   for (const f of ['curate-extractor.md', 'curate-writer.md', 'curate-drafter.md']) for (const d of ['.claude/agents', '.config/opencode/agents']) {
@@ -75,7 +93,7 @@ test('curate agents linked into claude and opencode, rerun ok', () => {
 });
 
 test('shared agents linked into opencode only (claude gets them from the plugin), rerun ok', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home); mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'agents');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   for (const f of ['reviewer.md', 'thinker.md', 'implementer.md', 'researcher.md']) {
@@ -86,7 +104,7 @@ test('shared agents linked into opencode only (claude gets them from the plugin)
 });
 
 test('pstack bank and orca playbooks linked for every project, rerun ok', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home);
   const env = mk(home, {}, `${sd}:${BASE}`);
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   for (const name of ['bank.md', 'orca.md']) {
@@ -101,7 +119,7 @@ test('pstack bank and orca playbooks linked for every project, rerun ok', () => 
 });
 
 test('pstack playbook conflict leaves foreign file untouched and exits 1', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home);
   const dst = join(home, '.agents/playbooks/orca.md');
   mkdirSync(dirname(dst), { recursive: true });
   writeFileSync(dst, 'foreign playbook');
@@ -112,7 +130,7 @@ test('pstack playbook conflict leaves foreign file untouched and exits 1', () =>
 });
 
 test('overview skill linked into claude and opencode command, rerun ok', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true });
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home); mkdirSync(join(home, '.config/opencode'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'commands/overview');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   const cs = join(home, '.claude/skills/overview'), oc = join(home, '.config/opencode/commands/overview.md');
@@ -124,33 +142,21 @@ test('overview skill linked into claude and opencode command, rerun ok', () => {
 });
 
 test('conflict leaves foreign file, exit 1', () => {
-  const home = tmp(); mkdirSync(join(home, '.local/bin'), { recursive: true });
+  const home = tmp(); seedPinnedPstack(home); mkdirSync(join(home, '.local/bin'), { recursive: true });
   writeFileSync(join(home, '.local/bin/bank'), 'mine');
-  const r = run(mk(home), 'setup'); assert.equal(r.status, 1);
+  const r = run(mk(home, {}, cleanPath()), 'setup'); assert.equal(r.status, 1);
   assert.match(r.stdout, /conflict .*\.local\/bin\/bank/); assert.equal(readFileSync(join(home, '.local/bin/bank'), 'utf8'), 'mine');
 });
 
 test('--dry creates nothing', () => {
-  const home = tmp(), r = run(mk(home), 'setup', '--dry');
+  const home = tmp(), r = run(mk(home, {}, cleanPath()), 'setup', '--dry');
   assert.match(r.stdout, /would create/); assert.equal(existsSync(join(home, '.local')), false); assert.equal(existsSync(join(home, 'bank')), false); assert.equal(existsSync(join(home, '.agents')), false);
 });
 
 test('no claude: commands printed', () => {
-  const r = run(mk(tmp(), {}, cleanPath()), 'setup'); assert.match(r.stdout, /claude plugin marketplace add/); assert.match(r.stdout, /claude plugin install luna-bank@luna-bank/);
+  const home = tmp(); seedPinnedPstack(home);
+  const r = run(mk(home, {}, cleanPath()), 'setup'); assert.match(r.stdout, /claude plugin marketplace add/); assert.match(r.stdout, /claude plugin install luna-bank@luna-bank/);
 });
-
-const seedPinnedPstack = (home, ver = '0.9.146', scriptBody = 'console.log("ok");\n') => {
-  const cacheDir = join(home, '.claude/plugins/cache/pstack-claude/pstack', ver);
-  const scriptDir = join(cacheDir, 'skills/poteto-mode/scripts');
-  mkdirSync(scriptDir, { recursive: true });
-  writeFileSync(join(scriptDir, 'check-playbooks.mjs'), scriptBody);
-  mkdirSync(join(home, '.claude/plugins'), { recursive: true });
-  writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({
-    version: 2,
-    plugins: { 'pstack@pstack-claude': [{ scope: 'user', version: ver, installPath: cacheDir }] },
-  }));
-  return cacheDir;
-};
 
 test('installed plugin: marketplace update then plugin update, no add/install', () => {
   const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log, 'luna-bank');
@@ -163,7 +169,7 @@ test('installed plugin: marketplace update then plugin update, no add/install', 
 });
 
 test('installed plugin: failing plugin update -> failed, exit 1', () => {
-  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log, 'luna-bank', 'plugin update');
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log, 'luna-bank', 'plugin update'); seedPinnedPstack(home);
   const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /bank setup: claude plugin update luna-bank@luna-bank failed/);
 });
@@ -176,11 +182,12 @@ test('installed plugin: --dry prints would run, spawns no update', () => {
 });
 
 test('no claude: no update output', () => {
-  const r = run(mk(tmp(), {}, cleanPath()), 'setup'); assert.doesNotMatch(r.stdout, /plugin marketplace update|plugin update/);
+  const home = tmp(); seedPinnedPstack(home);
+  const r = run(mk(home, {}, cleanPath()), 'setup'); assert.doesNotMatch(r.stdout, /plugin marketplace update|plugin update/);
 });
 
 test('fresh plugin install: no update call', () => {
-  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log); seedPinnedPstack(home);
   const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(readFileSync(log, 'utf8'), /plugin (marketplace )?update/);
 });
@@ -188,7 +195,7 @@ test('fresh plugin install: no update call', () => {
 test('bank resolved via config link; MEMORY_BANK overrides', () => {
   const home = tmp(), real = join(tmp(), 'b'); mkdirSync(join(real, 'rules/global'), { recursive: true }); writeFileSync(join(real, 'rules/global/g.md'), 'VIA CFG\n');
   mkdirSync(join(home, '.config/luna-bank'), { recursive: true });
-  spawnSync('ln', ['-s', real, join(home, '.config/luna-bank/bank')]);
+  symlinkSync(real, join(home, '.config/luna-bank/bank'));
   const o = run(mk(home), 'context', 'rules', '--global').stdout;
   assert.match(o, /VIA CFG/); assert.ok(run(mk(home), 'context', 'protocol').stdout.includes(real)); // bank path now comes from the protocol command
   const other = join(tmp(), 'o'); mkdirSync(join(other, 'rules/global'), { recursive: true }); writeFileSync(join(other, 'rules/global/g.md'), 'VIA ENV\n');
@@ -196,7 +203,7 @@ test('bank resolved via config link; MEMORY_BANK overrides', () => {
 });
 
 test('git hooks: post-checkout and post-merge linked into the hooks dir, rerun ok', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home);
   const env = mk(home, {}, `${sd}:${BASE}`), src = join(dirname(SCRIPT), '..', 'hooks/git');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   for (const h of ['post-checkout', 'post-merge']) {
@@ -206,17 +213,11 @@ test('git hooks: post-checkout and post-merge linked into the hooks dir, rerun o
 });
 
 test('post-checkout hook: extracts synchronously in a new worktree, fail-open without graphify', () => {
-  const root = tmp(), main = join(root, 'main'), wt = join(root, 'wt'), stubs = join(root, 'stubs'), marker = join(root, 'extracted');
-  mkdirSync(stubs, { recursive: true });
+  const { root, main, stubs } = gitRepoWithHook('post-checkout'), wt = join(root, 'wt'), marker = join(root, 'extracted');
   // slow stub: marker appears only after the extract finishes; `git worktree add` must wait for it
-  writeFileSync(join(stubs, 'graphify'), `#!/bin/sh\nsleep 1\necho "$@" > ${marker}\n`); chmodSync(join(stubs, 'graphify'), 0o755);
-  const g = (cwd, ...a) => spawnSync('git', a, { cwd, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}` } });
-  g(root, 'init', '-q', '-b', 'main', main);
-  g(main, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'i');
-  mkdirSync(join(main, '.git/hooks'), { recursive: true });
-  const hook = join(dirname(SCRIPT), '..', 'hooks/git/post-checkout');
-  spawnSync('ln', ['-s', hook, join(main, '.git/hooks/post-checkout')]);
-  const r = g(main, 'worktree', 'add', '-q', wt, '-b', 'w'); assert.equal(r.status, 0, r.stderr);
+  writeFileSync(join(stubs, 'graphify'), `#!/bin/sh\nsleep 0.2\necho "$@" > ${marker}\n`); chmodSync(join(stubs, 'graphify'), 0o755);
+  const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'w'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}` } });
+  assert.equal(r.status, 0, r.stderr);
   assert.ok(existsSync(marker), 'extract finished before worktree add returned');
   assert.match(readFileSync(marker, 'utf8'), /extract \. --code-only --no-viz/);
   // fail-open: no graphify on PATH
@@ -228,13 +229,13 @@ test('graphify step: installs per-CLI skills, fail-open without the CLI', () => 
   const root = tmp(), stubs = join(root, 'stubs'), glog = join(root, 'g.log');
   mkdirSync(stubs, { recursive: true });
   writeFileSync(join(stubs, 'graphify'), `#!/bin/sh\necho "$@" >> ${glog}\n`); chmodSync(join(stubs, 'graphify'), 0o755);
-  const sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log); seedPinnedPstack(root);
   const r = run(mk(root, {}, `${stubs}:${sd}:${BASE}`), 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   const calls = readFileSync(glog, 'utf8').trim().split('\n');
   assert.deepEqual(calls, ['--version', 'install --platform claude', 'install --platform opencode']);
   assert.match(r.stdout, /^installed graphify install --platform claude/m);
   // fail-open: graphify absent from PATH, setup still exits 0 with the install hint
-  const noG = tmp(); for (const n of ['node', 'git']) spawnSync('ln', ['-s', join(bin(n), n), join(noG, n)]);
+  const noG = cleanPath();
   const r2 = run(mk(root, {}, `${noG}:${sd}`), 'setup'); assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   assert.match(r2.stdout, /uv tool install graphifyy/);
   // parity with pluginStep: a failing graphify install surfaces as a conflict, exit 1
@@ -245,7 +246,7 @@ test('graphify step: installs per-CLI skills, fail-open without the CLI', () => 
 });
 
 const ROOT_DIR = join(dirname(SCRIPT), '..');
-const setupEnv = () => { const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); mkdirSync(join(home, '.config/opencode'), { recursive: true }); return { home, env: mk(home, {}, `${sd}:${BASE}`) }; };
+const setupEnv = () => { const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home); mkdirSync(join(home, '.config/opencode'), { recursive: true }); return { home, env: mk(home, {}, `${sd}:${BASE}`) }; };
 const oldLinks = home => {
   const l = [
     [join(home, '.claude/skills/handoff'), join(ROOT_DIR, 'agent-skills/handoff')],
@@ -347,6 +348,7 @@ test('setup removes only existing framework links to archived skills, leaving fo
 
 test('setup removes dangling framework links routed via symlinked framework path and honors CLAUDE_CONFIG_DIR', () => {
   const { home, env } = setupEnv(), cfgDir = tmp();
+  seedPinnedPstack(home, '0.9.146', undefined, cfgDir);
   const fwLink = join(home, '.config/luna-bank/framework');
   mkdirSync(dirname(fwLink), { recursive: true });
   symlinkSync(ROOT_DIR, fwLink);
@@ -401,7 +403,7 @@ test('bank setup --dry prints would install dependency skill <name> without netw
 });
 
 test('bank setup preserves valid old dependency version on fetch error and exits 0 with warning', () => {
-  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log); seedPinnedPstack(home);
   const skillsDir = join(home, '.claude', 'skills');
   mkdirSync(join(skillsDir, '9router-web-search'), { recursive: true });
   mkdirSync(join(skillsDir, '9router-web-fetch'), { recursive: true });
@@ -415,7 +417,7 @@ test('bank setup preserves valid old dependency version on fetch error and exits
 });
 
 test('bank setup reports dependency file conflict and continues with other dependencies and check', () => {
-  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log); seedPinnedPstack(home);
   const skillPath = join(home, '.claude/skills/9router-web-search');
   mkdirSync(dirname(skillPath), { recursive: true });
   writeFileSync(skillPath, 'user file');
@@ -428,7 +430,7 @@ test('bank setup reports dependency file conflict and continues with other depen
 });
 
 test('bank setup missing dependency version on fetch error continues setup but exits 1', () => {
-  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log);
+  const home = tmp(), sd = join(tmp(), 's'), log = join(tmp(), 'l.txt'); stubClaude(sd, log); seedPinnedPstack(home);
   const r = run(mk(home, { BANK_DEPENDENCY_FETCH: 'fail' }, `${sd}:${BASE}`), 'setup');
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /Failed to install dependency skill/i);
@@ -457,7 +459,7 @@ test('setup output includes section groups and shorthand path tokens', () => {
 });
 
 test('pstack model sheets: created for claude, opencode, agy when present, rerun prints no created/updated', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home);
   mkdirSync(join(home, '.config/opencode'), { recursive: true });
   mkdirSync(join(home, '.gemini'), { recursive: true });
   const env = mk(home, {}, `${sd}:${BASE}`);
@@ -474,7 +476,7 @@ test('pstack model sheets: created for claude, opencode, agy when present, rerun
 });
 
 test('pstack model sheets: changed sheet rewritten as updated, symlink is conflict', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home);
   const env = mk(home, {}, `${sd}:${BASE}`);
   assert.equal(run(env, 'setup').status, 0);
   const claude = join(home, '.claude/pstack-models.md');
@@ -493,7 +495,7 @@ test('pstack model sheets: changed sheet rewritten as updated, symlink is confli
 });
 
 test('pstack model sheets: opencode.json preserves keys and adds instructions once; unparsable -> conflict; --dry writes nothing', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home);
   const ocDir = join(home, '.config/opencode'), ocJson = join(ocDir, 'opencode.json'), ocSheet = join(ocDir, 'pstack-models.md');
   mkdirSync(ocDir, { recursive: true });
   mkdirSync(join(home, '.gemini'), { recursive: true });
@@ -590,7 +592,7 @@ test('pstack pin: failed check-playbooks halts claude, opencode and agy pstack u
 });
 
 test('pstack model sheets: symlinked opencode.json is a conflict and its target stays unchanged', () => {
-  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt'));
+  const home = tmp(), sd = join(tmp(), 's'); stubClaude(sd, join(tmp(), 'l.txt')); seedPinnedPstack(home);
   const ocDir = join(home, '.config/opencode'), real = join(tmp(), 'real.json');
   mkdirSync(ocDir, { recursive: true });
   writeFileSync(real, '{"model":"x"}\n');
@@ -889,6 +891,7 @@ test('pstack pin: --dry prints would run/update without mutating claude, opencod
 test('opencode setup cleans dangling framework agent symlinks (e.g. removed critic.md) while keeping foreign links', () => {
   const home = tmp(), sd = join(tmp(), 's');
   stubClaude(sd, join(tmp(), 'l.txt'));
+  seedPinnedPstack(home);
   const ocAgents = join(home, '.config/opencode/agents');
   mkdirSync(ocAgents, { recursive: true });
   const danglingCritic = join(ocAgents, 'critic.md');
@@ -940,6 +943,7 @@ test('graphify step: installed runs graphify install --platform for claude and o
   const root = tmp(), stubs = join(root, 'stubs'), glog = join(root, 'g.log'), sd = join(tmp(), 's');
   mkdirSync(stubs, { recursive: true });
   stubClaude(sd, join(tmp(), 'c.log'));
+  seedPinnedPstack(root);
   writeFileSync(join(stubs, 'graphify'), `#!/bin/sh\necho "$@" >> ${glog}\n`);
   chmodSync(join(stubs, 'graphify'), 0o755);
   const env = mk(root, {}, `${stubs}:${sd}:${BASE}`);
@@ -958,10 +962,10 @@ test('graphify install: failing platform reports error, counts conflict, exits 1
   const root = tmp(), bad = join(root, 'bad'), glog = join(root, 'g.log'), sd = join(tmp(), 's');
   mkdirSync(bad, { recursive: true });
   stubClaude(sd, join(tmp(), 'c.log'));
+  seedPinnedPstack(root);
   writeFileSync(join(bad, 'graphify'), `#!/bin/sh\necho "$@" >> ${glog}\n[ "$1 $2 $3" = "install --platform claude" ] && exit 1\nexit 0\n`);
   chmodSync(join(bad, 'graphify'), 0o755);
-  const noG = tmp();
-  for (const n of ['node', 'git']) spawnSync('ln', ['-s', join(bin(n), n), join(noG, n)]);
+  const noG = cleanPath();
   const r = run(mk(root, {}, `${noG}:${bad}:${sd}`), 'setup');
   assert.equal(r.status, 1, r.stdout + r.stderr);
   assert.match(r.stdout, /bank setup: graphify install --platform claude failed/);
@@ -973,6 +977,7 @@ test('graphify install: failing platform reports error, counts conflict, exits 1
 test('setup: conflicting link or configuration entry reports conflict, leaves entry unchanged, and exits 1', () => {
   const home = tmp(), sd = join(tmp(), 's');
   stubClaude(sd, join(tmp(), 'c.log'));
+  seedPinnedPstack(home);
   mkdirSync(join(home, '.local/bin'), { recursive: true });
   writeFileSync(join(home, '.local/bin/bank'), 'custom-cli');
   const ocJson = join(home, '.config/opencode/opencode.json');
@@ -1009,6 +1014,7 @@ test('setup: pstack source or proposed playbooks preflight failure skips pstack 
 test('setup: failing final bank check reports findings and exits 1', () => {
   const home = tmp(), sd = join(tmp(), 's');
   stubClaude(sd, join(tmp(), 'c.log'));
+  seedPinnedPstack(home);
   mkdirSync(join(home, 'bank/knowledge/global'), { recursive: true });
   writeFileSync(join(home, 'bank/knowledge/global/broken.md'), 'no frontmatter\n');
   const r = run(mk(home, {}, `${sd}:${BASE}`), 'setup');
@@ -1017,11 +1023,9 @@ test('setup: failing final bank check reports findings and exits 1', () => {
 });
 
 const gitRepoWithHook = (hookName) => {
-  const root = tmp(), main = join(root, 'main'), stubs = join(root, 'stubs'), log = join(root, 'g.log');
+  const main = mkrepo('main', 'main'), root = dirname(main), stubs = join(root, 'stubs'), log = join(root, 'g.log');
   mkdirSync(stubs, { recursive: true });
   const g = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
-  g(root, 'init', '-q', '-b', 'main', main);
-  g(main, 'commit', '-q', '--allow-empty', '-m', 'init');
   mkdirSync(join(main, '.git/hooks'), { recursive: true });
   symlinkSync(join(dirname(SCRIPT), '..', 'hooks/git', hookName), join(main, '.git/hooks', hookName));
   return { root, main, stubs, log, g };
@@ -1158,7 +1162,7 @@ test('git graph hooks: copy, graphify, or hashing failure writes failed stamp wh
   const wt3 = join(root, 'wt3'), minBin = tmp();
   for (const n of ['git', 'mkdir', 'rm', 'cp', 'date', 'cat', 'mv', 'tr']) {
     const d = bin(n);
-    if (d) spawnSync('ln', ['-s', join(d, n), join(minBin, n)]);
+    if (d) symlinkSync(join(d, n), join(minBin, n));
   }
   const r3 = spawnSync('git', ['worktree', 'add', '-q', wt3, '-b', 'w-hfail'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${minBin}` } });
   assert.equal(r3.status, 0, r3.stderr);
@@ -1169,10 +1173,10 @@ test('git graph hooks: copy, graphify, or hashing failure writes failed stamp wh
 
 test('git graph hooks: graphify timeout writes failed timeout stamp and does not block git', () => {
   const { root, main, stubs } = gitRepoWithHook('post-checkout');
-  writeFileSync(join(stubs, 'graphify'), '#!/bin/sh\nsleep 5\n');
+  writeFileSync(join(stubs, 'graphify'), '#!/bin/sh\nexec sleep 5\n');
   chmodSync(join(stubs, 'graphify'), 0o755);
   const wt = join(root, 'wt-to');
-  const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'w-to'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}`, GRAPHIFY_HOOK_TIMEOUT: '1' } });
+  const r = spawnSync('git', ['worktree', 'add', '-q', wt, '-b', 'w-to'], { cwd: main, encoding: 'utf8', env: { ...process.env, PATH: `${stubs}:${BASE}`, GRAPHIFY_HOOK_TIMEOUT: '0.2' } });
   assert.equal(r.status, 0, r.stderr);
   const meta = JSON.parse(readFileSync(join(wt, 'graphify-out/meta.json'), 'utf8'));
   assert.equal(meta.ok, false);
