@@ -15,6 +15,7 @@ import { DEPENDENCY_SKILLS } from '../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../entity/layers.mjs';
 import { parseModels, renderSheet, readPstackVersion, versionProblems, PSTACK_MODELS_REL, PSTACK_VERSION_REL } from '../entity/pstack-models.mjs';
+import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../entity/agy-hooks.mjs';
 import { check } from './check.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
@@ -653,6 +654,23 @@ async function dependencyStep() {
   return !depRes.ok;
 }
 
+// agy hooks: one named entry in ~/.gemini/config/hooks.json beside other named hooks (orca-status), which stay byte-for-byte; skipped when agy is not installed.
+function agyHooksStep() {
+  const file = agyHooksFile(HOME);
+  if (!existsSync(dirname(file))) return;
+  section('agy');
+  let hooks = {};
+  try { if (existsSync(file)) hooks = JSON.parse(readFileSync(file, 'utf8')); }
+  catch (e) { say('conflict', file); console.error('bank: agy hooks:', e.message); conflicts++; return; }
+  if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks)) { say('conflict', file); console.error('bank: agy hooks: not a JSON object'); conflicts++; return; }
+  const spec = agyHookSpec();
+  if (JSON.stringify(hooks[AGY_HOOK_KEY]) === JSON.stringify(spec)) { say('ok', file); return; }
+  if (DRY) { say('would update', file); return; }
+  hooks[AGY_HOOK_KEY] = spec;
+  try { writeFileSync(file, JSON.stringify(hooks, null, 2) + '\n'); say('updated', file); }
+  catch (e) { say('failed', file); console.error('bank: agy hooks:', e.message); conflicts++; }
+}
+
 export async function setup() {
   bankSkeleton();
   configAndCliLinks();
@@ -663,6 +681,7 @@ export async function setup() {
   if (pinnedVer) pstackStep();
   pstackSheetsStep(pinnedVer);
   opencodeStep(claude);
+  agyHooksStep();
   agySkillsStep(claude.skills);
   graphifyStep();
   gitHooksStep();

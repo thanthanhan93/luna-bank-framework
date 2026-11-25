@@ -896,7 +896,7 @@ test('context subagent: all parts off prints nothing; missing --cli prints usage
   put(bank, 'rules/sub4/r.md', 'PROJECT RULE\n');
   run(bank, repo, 'context', 'off', '--subagent');
   for (const cli of ['claude', 'opencode']) assert.equal(run(bank, repo, 'context', 'subagent', '--cli', cli).stdout, '');
-  const m = run(bank, repo, 'context', 'subagent'); assert.equal(m.status, 0); assert.equal(m.stdout, ''); assert.match(m.stderr, /usage: bank context subagent --cli <claude\|opencode>/);
+  const m = run(bank, repo, 'context', 'subagent'); assert.equal(m.status, 0); assert.equal(m.stdout, ''); assert.match(m.stderr, /usage: bank context subagent --cli <claude\|opencode\|agy>/);
   const b = run(bank, repo, 'context', 'subagent', '--cli', 'vim'); assert.match(b.stderr, /usage: bank context subagent/);
 });
 

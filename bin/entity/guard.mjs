@@ -8,10 +8,11 @@ import { parse } from '../infra/frontmatter.mjs';
 
 export const GUARD_FILE = 'GUARD.md';
 export const CELLS = { 'prompt-submit': ['block', 'inject'], 'before-tool': ['block'], 'after-tool': ['inject'], 'pre-compact': ['block'], 'subagent-start': ['inject'] };
-export const UNROUTED = [{ cli: 'opencode', moment: 'pre-compact', effect: 'block' }];
+// Blocks a CLI cannot enforce; agy has no PreCompact event (adapters/agy/README.md Gaps, which also lists its unrouted inject moments).
+export const UNROUTED = [{ cli: 'opencode', moment: 'pre-compact', effect: 'block' }, { cli: 'agy', moment: 'pre-compact', effect: 'block' }];
 export const MOMENT_OF = { UserPromptSubmit: 'prompt-submit', PreToolUse: 'before-tool', PostToolUse: 'after-tool', PreCompact: 'pre-compact', SubagentStart: 'subagent-start' };
 export const EVENTS = Object.keys(CELLS);
-export const CLIS = ['claude', 'opencode'];
+export const CLIS = ['claude', 'opencode', 'agy'];
 export const CHECK_FILE = 'check.mjs';
 export const GUARD_ID_MAX = 60;
 export const GUARD_ID_RE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;

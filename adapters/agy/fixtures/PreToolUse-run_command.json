@@ -1,0 +1,17 @@
+{
+  "conversationId": "5f51220e-d47f-4d06-b74a-444a313411b9",
+  "cwd": "/tmp",
+  "hookEventName": "PreToolUse",
+  "lastUserInput": "Run the shell command printf adapter_probe, then reply with its output.",
+  "modelName": "gemini-3.8-flash-medium",
+  "stepIdx": 5,
+  "toolCall": {
+    "args": {
+      "CommandLine": "printf adapter_probe",
+      "WaitMsBeforeAsync": 5000,
+      "toolSummary": "Run printf probe"
+    },
+    "id": "call_17875950980425249690",
+    "name": "run_command"
+  }
+}
