@@ -55,11 +55,33 @@ async function claudeRows({ bank, current, root, routerDb }) {
   return out;
 }
 
+function rootOf(s, byId) {
+  const seen = new Set([s.session]);
+  let cur = s;
+  while (cur.parent) {
+    if (seen.has(cur.parent) || !byId.has(cur.parent)) return s;
+    seen.add(cur.parent);
+    cur = byId.get(cur.parent);
+  }
+  return cur;
+}
+
 async function opencodeRows({ bank, current, db }) {
   const all = await sessionUsage(db);
   if (!all) return null;
-  return all.filter(s => !skipTmp(s.directory, bank) && isoWeek(new Date(s.updatedMs)) < current).map(s => ({ kind: 'session-cost', week: isoWeek(new Date(s.updatedMs)), platform: 'opencode', session: s.session, parent: s.parent, agent: s.agent, model: s.model, project: s.directory ? projectOf(s.directory) : '', directory: s.directory || '', cost: s.cost, tokens: s.tokens, unmatched: 0 }))
-    .filter(r => r.week < current);
+  const byId = new Map(all.map(s => [s.session, s]));
+  const out = [];
+  for (const s of all) {
+    if (skipTmp(s.directory, bank)) continue;
+    const week = isoWeek(new Date(rootOf(s, byId).lastMessageMs));
+    if (week >= current) continue;
+    out.push({
+      kind: 'session-cost', week, platform: 'opencode', session: s.session, parent: s.parent,
+      agent: s.agent, model: s.model, project: s.directory ? projectOf(s.directory) : '',
+      directory: s.directory || '', cost: s.cost, tokens: s.tokens, unmatched: 0,
+    });
+  }
+  return out;
 }
 
 export async function sessionCostRows({ bank = BANK, now = Date.now(), root, routerDb, opencodeDb = opencodeDbPath() } = {}) {
