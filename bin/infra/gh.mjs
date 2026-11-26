@@ -1,4 +1,4 @@
-// Infra: the one owner of spawning `gh`: PR list by head branch and repo default branch. Imports only node builtins and infra.
+// Infra: the one owner of spawning `gh`: PR list, PR view and repo default branch. Imports only node builtins and infra.
 import { execFileSync } from 'node:child_process';
 import { cfg } from './config.mjs';
 
@@ -33,4 +33,11 @@ export const prCommitCount = (pr, cwd = process.cwd()) => {
   if (!Number.isInteger(pr) || pr <= 0) return null;
   const j = ghJson(cwd, ['pr', 'view', String(pr), '--json', 'commits']);
   return Array.isArray(j?.commits) ? j.commits.length : null;
+};
+
+export const prView = (cwd, number, fields = ['number', 'title', 'headRefName', 'mergedAt', 'state', 'files']) => {
+  const n = Number(number);
+  if (!Number.isInteger(n) || n < 1) return null;
+  const j = ghJson(cwd, ['pr', 'view', String(n), '--json', fields.join(',')]);
+  return j && typeof j === 'object' && !Array.isArray(j) ? j : null;
 };

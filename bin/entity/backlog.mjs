@@ -108,6 +108,27 @@ const fieldOf = (body, name) => {
 };
 export const intentOf = body => fieldOf(body, 'Intent');
 export const planOf = body => fieldOf(body, 'Plan');
+export function readProjectItems(proj, bank = BANK) {
+  const d = bdir(proj, bank);
+  if (!proj || !existsSync(d)) return [];
+  const byId = new Map();
+  const readMeta = (id, file, done) => {
+    const p = load(file);
+    const body = p?.body || '';
+    const kind = KINDS.includes(p?.fm?.kind) ? p.fm.kind : '';
+    const measure = fieldOf(body, 'Measure');
+    const cause = fieldOf(body, 'Cause') || body.match(/^Cause:[ \t]*(.*)$/m)?.[1]?.trim() || '';
+    return { id, done, kind, measure, cause };
+  };
+  const dd = join(d, 'done');
+  for (const m of doneNames(dd).sort((a, b) => a[0].localeCompare(b[0]))) byId.set(m[1], readMeta(m[1], join(dd, m[0]), true));
+  for (const f of readdirSync(d).sort()) {
+    if (!f.endsWith('.md') || f === 'README.md' || isDir(join(d, f))) continue;
+    const id = f.slice(0, -3);
+    byId.set(id, readMeta(id, join(d, f), false));
+  }
+  return [...byId.values()];
+}
 function sectionBounds(lines, name) {
   const re = new RegExp(`^##\\s+${name}\\s*$`, 'i');
   const start = lines.findIndex(l => re.test(l.trim()));
@@ -145,15 +166,25 @@ export function appendComment(content, line) {
   ls.splice(at, 0, line);
   return `${head}${ls.join('\n').replace(/\n*$/, '\n')}`;
 }
-export function setIntent(content, intent) {
+const HEADER_ORDER = ['Intent', 'Parent', 'Measure', 'Cause', 'catchable'];
+export function setHeaderField(content, name, value) {
   const m = content.match(FM_RE), head = m ? m[0] : '', body = m ? content.slice(head.length) : content;
-  const ls = body.split(/\r?\n/), end = headerEnd(ls);
-  const idx = ls.slice(0, end).findIndex(l => /^Intent:/i.test(l));
-  if (idx >= 0) { ls[idx] = `Intent: ${intent}`; return head + ls.join('\n'); }
-  const h1 = ls.slice(0, end).findIndex(l => /^#\s+/.test(l));
-  ls.splice(h1 >= 0 ? h1 + 1 : 0, 0, `Intent: ${intent}`);
+  const ls = body.split(/\r?\n/), end = headerEnd(ls), hdr = ls.slice(0, end);
+  const idx = hdr.findIndex(l => new RegExp(`^${name}:`, 'i').test(l));
+  if (idx >= 0) { ls[idx] = `${name}: ${value}`; return head + ls.join('\n'); }
+  const rank = HEADER_ORDER.indexOf(name);
+  let after = hdr.findIndex(l => /^#\s+/.test(l));
+  for (let i = 0; i < rank; i++) {
+    const k = hdr.findIndex(l => new RegExp(`^${HEADER_ORDER[i]}:`, 'i').test(l));
+    if (k > after) after = k;
+  }
+  ls.splice(after >= 0 ? after + 1 : 0, 0, `${name}: ${value}`);
   return head + ls.join('\n');
 }
+export const setIntent = (content, intent) => setHeaderField(content, 'Intent', intent);
+export const setMeasure = (content, measure) => setHeaderField(content, 'Measure', measure);
+export const setCause = (content, cause) => setHeaderField(content, 'Cause', cause);
+export const setCatchable = (content, catchable) => setHeaderField(content, 'catchable', catchable);
 function parseTodoBlock(ls) {
   const sec = headerEnd(ls);
   const ti = ls.slice(0, sec).findIndex(l => /^Todo:[ \t]*$/i.test(l.trim()));

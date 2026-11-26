@@ -494,6 +494,7 @@ Status: out of scope (owner 2026-11-26).
 | curate / Good drafts | script-only | yes (share) | R4 | recount A1, A2; `t3b_curate.py` |
 | bank-memory / Used | out of scope (owner 2026-11-26) | no | R3 | none |
 | bank-memory / Every platform | script-only | partial | none | recount A7 |
+| change impact | script-only (`bank audit report --pr <n>`) | yes | none | none (reads ledger, backlog, history, `gh`; `bin/feature/audit/pr-impact.test.mjs`) |
 
 "recount" is `D/2026-11-14-system-proposal-v3-recount.py` for sections A1 to A18 and `D/2026-11-15-audit-set-reuse-recount.py` for sections R1 to R4.
 

@@ -21,9 +21,21 @@ export async function report({ bank, now = Date.now(), id = null, all = false, o
   return { ...run, results: newest(tagged, all).map(({ base, ...r }) => ({ ...r, row: rows.get(base) ?? null })) };
 }
 
-export async function reportMain(args, bank = BANK) {
+const USAGE = 'usage: bank.mjs audit report [--id x] [--all] [--json] [--offline] | --pr <n> [--json]';
+
+export async function reportMain(args, bank = BANK, opts = {}) {
   const eq = args.find(a => a.startsWith('--id=')), at = args.indexOf('--id'), id = eq ? eq.slice(5) : at >= 0 ? args[at + 1] : null;
-  if ((eq || at >= 0) && !id) { console.error('usage: bank.mjs audit report [--id x] [--all] [--json] [--offline]'); return 2; }
+  if ((eq || at >= 0) && !id) { console.error(USAGE); return 2; }
+  const prEq = args.find(a => a.startsWith('--pr=')), prAt = args.indexOf('--pr'), hasPr = Boolean(prEq || prAt >= 0);
+  const rawPr = prEq ? prEq.slice(5) : prAt >= 0 ? args[prAt + 1] : null;
+  if (hasPr) {
+    if (eq || at >= 0 || args.includes('--all') || !rawPr || !/^[1-9]\d*$/.test(rawPr)) { console.error(USAGE); return 2; }
+    const { prImpact, formatPrImpact } = await import('./pr-impact.mjs');
+    const impact = await prImpact({ pr: Number(rawPr), bank, offline: args.includes('--offline'), runReport: report, ...opts });
+    if (args.includes('--json')) console.log(JSON.stringify(impact, null, 2));
+    else for (const l of formatPrImpact(impact)) console.log(l);
+    return 0;
+  }
   const r = await report({ bank, id, all: args.includes('--all'), offline: args.includes('--offline') });
   if (r.error) { console.error(`bank: audit report: ${r.error}`); return 2; }
   if (args.includes('--json')) { console.log(JSON.stringify({ results: r.results, skipped: r.skippedMeasures.sort() }, null, 2)); return 0; }
