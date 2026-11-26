@@ -1,11 +1,11 @@
-// bank audit judge: samples up to 20 items per judge id (J1-J12) for an ended ISO week and labels them via headless agy.
+// bank audit judge: samples up to 20 items per judge id (J2, J4-J6, J9-J10) for an ended ISO week and labels them via headless agy.
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
-import { judgeDir, lastEndedWeek, weekBounds } from '../../entity/audit-history.mjs';
+import { judgeDir, lastEndedWeek, shiftWeek, weekBounds } from '../../entity/audit-history.mjs';
 
 const CONCURRENCY = 4;
 const QUOTA_RE = /(?:429|quota|rate.?limit|usage limit)/i;
@@ -122,7 +122,8 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
       continue;
     }
     const spec = JUDGE_REGISTRY.find(j => j.id === jid);
-    const pop = spec.populate({ bank, week, repo, now });
+    const popWeek = spec.weekOffset ? shiftWeek(week, spec.weekOffset) : week;
+    const pop = spec.populate({ bank, week: popWeek, judgedWeek: week, repo, now });
     if (pop.status === 'no-population') {
       results.push({ id: jid, status: 'no-population', reason: pop.reason });
       continue;

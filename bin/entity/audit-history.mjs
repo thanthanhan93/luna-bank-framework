@@ -22,6 +22,12 @@ export function isoWeek(d = new Date()) {
 
 export const lastEndedWeek = (now = Date.now()) => isoWeek(new Date(now - 7 * 864e5));
 
+export function shiftWeek(week, n) {
+  const b = weekBounds(week);
+  if (!b || !Number.isInteger(n)) return null;
+  return isoWeek(new Date(b.startMs + n * 7 * 864e5));
+}
+
 export function weekBounds(week) {
   if (typeof week !== 'string' || !ISO_WEEK_RE.test(week)) return null;
   const [y, w] = week.split('-W').map(Number);

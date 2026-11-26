@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "f1ee9da8d46ee02c54207c408ff8ac1f306f722a"
+      "revision": "9a7e890d2f82652fa52cb588fbad4df9578c60b7"
     },
     "legend": {
       "entries": {
@@ -875,7 +875,7 @@
       "id": "bin_feature_audit_judge_prompts_mjs",
       "type": "backend",
       "label": "judge-prompts.mjs",
-      "sublabel": "Judge prompt loader: parses J1-J12…",
+      "sublabel": "Judge prompt loader: parses J1-J10…",
       "pos": [
         492,
         640

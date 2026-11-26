@@ -1,7 +1,6 @@
-// Judge populations: lists candidate items per judge id (J1-J12) from repo-readable sources or reports no-population.
+// Judge populations: lists candidate items per judge id (J2, J4-J6, J9-J10) from repo-readable sources or reports no-population.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { ROOT } from '../../infra/roots.mjs';
 import { DAY_MS } from '../../infra/config.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, mds, load2 } from '../../infra/fs.mjs';
@@ -58,31 +57,16 @@ function transcriptExcerpt(stubText, needle) {
 const okPop = (items, expectedSubIds) => ({ status: 'ok', items, expectedSubIds });
 const noPop = reason => ({ status: 'no-population', reason, items: [] });
 
-function popJ1({ week, repo }) {
+function popJ4({ bank, week, judgedWeek = week }) {
   const bounds = weekBounds(week);
-  const prs = mergedPrs(repo, PR_FIELDS);
-  if (!prs) return { status: 'error', error: 'merged PRs unavailable (gh failed)', items: [] };
-  const items = prs
-    .filter(pr => {
-      const t = Date.parse(pr.mergedAt);
-      return Number.isFinite(t) && t >= bounds.startMs && t < bounds.endMs && typeof pr.body === 'string' && pr.body.trim().length > 0;
-    })
-    .map(pr => ({
-      id: String(pr.number),
-      vars: { number: String(pr.number), body: clip(pr.body, 6000) },
-      sessionIds: [],
-    }));
-  return okPop(items, id => [`${id}:suite`, `${id}:head`, `${id}:untested`]);
-}
-
-function popJ4({ bank, week }) {
-  const bounds = weekBounds(week);
-  const cutoff = dayAt(bounds.endMs - 14 * DAY_MS);
-  const weekEnd = dayAt(bounds.endMs);
+  const judgedBounds = weekBounds(judgedWeek);
+  if (!bounds || !judgedBounds) return noPop(`invalid cohort week ${week}`);
+  const startDay = dayAt(bounds.startMs), endDay = dayAt(bounds.endMs);
+  const weekEnd = dayAt(judgedBounds.endMs);
   const { logs, stubs } = readBankLogs(bank);
   const items = [];
   for (const log of logs) {
-    if (log.date > cutoff) continue;
+    if (log.date < startDay || log.date >= endDay) continue;
     const laterStubs = stubs.filter(s => s.proj === log.proj && s.date > log.date && s.date < weekEnd);
     const laterLogs = logs.filter(l => l.proj === log.proj && l.date > log.date && l.date < weekEnd);
     const candParts = [
@@ -190,7 +174,7 @@ function popJ9({ bank, week, repo }) {
 
 function popJ10({ bank, week }) {
   const bounds = weekBounds(week);
-  const cutoffMs = bounds.endMs - 30 * DAY_MS;
+  if (!bounds) return noPop(`invalid cohort week ${week}`);
   const cdir = curateDir(bank);
   const { logs, stubs } = readBankLogs(bank);
   const items = [];
@@ -198,7 +182,7 @@ function popJ10({ bank, week }) {
     if (!RUN_RE.test(run)) continue;
     const runDate = `${run.slice(0, 4)}-${run.slice(4, 6)}-${run.slice(6, 8)}`;
     const runMs = Date.parse(`${runDate}T00:00:00Z`);
-    if (!Number.isFinite(runMs) || runMs > cutoffMs) continue;
+    if (!Number.isFinite(runMs) || runMs < bounds.startMs || runMs >= bounds.endMs) continue;
     const F = runFilesOrFlat(join(cdir, run));
     if (!existsSync(F.apply)) continue;
     let parsed;
@@ -226,18 +210,12 @@ function popJ10({ bank, week }) {
 }
 
 export const JUDGE_REGISTRY = [
-  { id: 'J1', labels: ['yes', 'no'], populate: popJ1 },
   { id: 'J2', labels: ['catchable', 'not-catchable', 'unknown'], populate: () => noPop('PR diff and introducing-PR blame lookup not implemented') },
-  { id: 'J3', labels: ['feat', 'fix', 'refactor', 'docs-spec', 'research', 'chore'], populate: () => noPop('orchestrate run finder not implemented') },
-  { id: 'J4', labels: ['recurred', 'not-recurred', 'no-opportunity'], populate: popJ4 },
+  { id: 'J4', weekOffset: -2, labels: ['recurred', 'not-recurred', 'no-opportunity'], populate: popJ4 },
   { id: 'J5', labels: ['used', 'not-used', 'accepted', 'rework', 'unknown'], populate: popJ5 },
   { id: 'J6', labels: ['wrong-result', 'caught-before-use', 'unknown'], populate: popJ6 },
-  { id: 'J7', labels: ['C', 'R', 'G', 'A', 'Q', 'F', 'N', 'S', 'X', 'H', 'Z'], populate: () => noPop('orchestrate run finder not implemented') },
-  { id: 'J8', labels: ['unwanted-stop', 'workaround', 'both', 'none'], populate: () => noPop('orchestrate run finder not implemented') },
   { id: 'J9', labels: ['cited', 'uncited'], populate: popJ9 },
-  { id: 'J10', labels: ['repeated', 'not-repeated'], populate: popJ10 },
-  { id: 'J11', labels: ['applies', 'does-not-apply'], populate: () => noPop('historical session-start INDEX and session human turns not stored') },
-  { id: 'J12', labels: ['meets', 'misses'], populate: () => noPop('no curated-item eval cases or eval results exist') },
+  { id: 'J10', weekOffset: -4, labels: ['repeated', 'not-repeated'], populate: popJ10 },
 ];
 
 export const JUDGE_IDS = JUDGE_REGISTRY.map(j => j.id);

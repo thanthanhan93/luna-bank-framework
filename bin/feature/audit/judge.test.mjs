@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, runT, mkbank } from '../../testkit.mjs';
+import { cfg } from '../../infra/config.mjs';
+import { selectSample } from './judge.mjs';
 
 const put = (b, rel, s) => {
   const f = join(b, rel);
@@ -38,29 +40,18 @@ const samplePrs = (count = 5) => Array.from({ length: count }, (_, i) => ({
   body: `## Verification\n- node --test passed on abc123${i}\n`,
 }));
 
-test('audit judge: sample stability across reruns and different order for different weeks', () => {
+test('audit judge: sample stability across reruns', () => {
   const gh = makeStubGh(samplePrs(6));
-  const callsLog1 = join(tmp('calls1-'), 'calls.txt');
-  const callsLog2 = join(tmp('calls2-'), 'calls.txt');
-  const agyScript = (logPath) => `
-    import { appendFileSync } from 'node:fs';
+  const agyScript = () => `
     const p = process.argv[process.argv.indexOf('-p') + 1] || '';
-    const m = p.match(/body of PR (\\d+)/);
-    const num = m ? m[1] : '0';
-    appendFileSync(${JSON.stringify(logPath)}, num + '\\n');
-    const lines = [
-      JSON.stringify({ id: num + ':suite', label: 'yes', evidence: 'node --test passed' }),
-      JSON.stringify({ id: num + ':head', label: 'yes', evidence: 'abc123' }),
-      JSON.stringify({ id: num + ':untested', label: 'no', evidence: 'none' }),
-    ].join('\\n');
-    console.log(JSON.stringify({ status: 'SUCCESS', response: lines, duration_seconds: 0.1 }));
+    const doc = p.match(/^Document id \\(doc\\):\\s*(.+)$/m)?.[1]?.trim() || 'pr/0';
+    console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id: doc + ':0', label: 'cited', evidence: 'node --test passed' }), duration_seconds: 0.1 }));
   `;
-  const agy1 = makeStubAgy(agyScript(callsLog1));
-  const agy2 = makeStubAgy(agyScript(callsLog2));
+  const agy1 = makeStubAgy(agyScript());
+  const agy2 = makeStubAgy(agyScript());
 
   const b1 = mkbank();
   const b2 = mkbank();
-  const b3 = mkbank();
   const prevPath = process.env.PATH;
   const prevBin = process.env.BANK_AGY_BIN;
   const prevCount = process.env.BANK_AUDIT_JUDGE_SAMPLE_COUNT;
@@ -69,21 +60,17 @@ test('audit judge: sample stability across reruns and different order for differ
     process.env.BANK_AUDIT_JUDGE_SAMPLE_COUNT = '4';
 
     process.env.BANK_AGY_BIN = agy1.bin;
-    const r1 = runT(b1, 'audit', 'judge', '--week', '2026-W47', '--id', 'J1');
+    const r1 = runT(b1, 'audit', 'judge', '--week', '2026-W47', '--id', 'J9');
     assert.equal(r1.status, 0, r1.stderr);
 
-    const r1b = runT(b2, 'audit', 'judge', '--week', '2026-W47', '--id', 'J1');
+    process.env.BANK_AGY_BIN = agy2.bin;
+    const r1b = runT(b2, 'audit', 'judge', '--week', '2026-W47', '--id', 'J9');
     assert.equal(r1b.status, 0, r1b.stderr);
 
-    const rows1 = readJsonl(join(b1, 'audit', 'judge', '2026-W47', 'J1.jsonl'));
-    const rows1b = readJsonl(join(b2, 'audit', 'judge', '2026-W47', 'J1.jsonl'));
-    assert.equal(rows1.length, 12);
+    const rows1 = readJsonl(join(b1, 'audit', 'judge', '2026-W47', 'J9.jsonl'));
+    const rows1b = readJsonl(join(b2, 'audit', 'judge', '2026-W47', 'J9.jsonl'));
+    assert.equal(rows1.length, 4);
     assert.deepEqual(rows1.map(r => r.id), rows1b.map(r => r.id), 'same seed produces identical ordered ids');
-
-    process.env.BANK_AGY_BIN = agy2.bin;
-    const r2 = runT(b3, 'audit', 'judge', '--week', '2026-W46', '--id', 'J1');
-    // 2026-W46 has no PRs from 2026-11-18, so test week-seed ordering with PRs in both weeks or J4 logs:
-    assert.equal(r2.status, 0, r2.stderr);
   } finally {
     process.env.PATH = prevPath;
     if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
@@ -92,130 +79,93 @@ test('audit judge: sample stability across reruns and different order for differ
 });
 
 test('audit judge: different week seed produces different sample order for the same population', () => {
-  const b1 = mkbank();
-  const b2 = mkbank();
-  for (const b of [b1, b2]) {
-    for (let i = 1; i <= 8; i++) {
-      put(b, `work/p/log/2026-10-0${i}-1000-s${i}.md`, `Failures:\n- mistake ${i}\nLessons:\n- none\n`);
-    }
-  }
-  const agy = makeStubAgy(`
-    const p = process.argv[process.argv.indexOf('-p') + 1] || '';
-    const id = p.match(/^Output id:\\s*(.+)$/m)?.[1]?.trim() || 'missing-id';
-    console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id, label: 'not-recurred', evidence: 'none' }) }));
-  `);
-  const prevBin = process.env.BANK_AGY_BIN;
-  const prevCount = process.env.BANK_AUDIT_JUDGE_SAMPLE_COUNT;
-  try {
-    process.env.BANK_AGY_BIN = agy.bin;
-    process.env.BANK_AUDIT_JUDGE_SAMPLE_COUNT = '4';
-    const r1 = runT(b1, 'audit', 'judge', '--week', '2026-W47', '--id', 'J4');
-    const r2 = runT(b2, 'audit', 'judge', '--week', '2026-W46', '--id', 'J4');
-    assert.equal(r1.status, 0, r1.stderr);
-    assert.equal(r2.status, 0, r2.stderr);
-    const rows1 = readJsonl(join(b1, 'audit', 'judge', '2026-W47', 'J4.jsonl'));
-    const rows2 = readJsonl(join(b2, 'audit', 'judge', '2026-W46', 'J4.jsonl'));
-    const ids1 = rows1.map(r => r.id);
-    const ids2 = rows2.map(r => r.id);
-    assert.equal(ids1.length, 4);
-    assert.equal(ids2.length, 4);
-    assert.ok(rows1.every(r => r.label === 'not-recurred'), 'J4 rows parsed with real label, not missing');
-    assert.notDeepEqual(ids1, ids2, 'different week seeds produce different sample order');
-  } finally {
-    if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
-    if (prevCount === undefined) delete process.env.BANK_AUDIT_JUDGE_SAMPLE_COUNT; else process.env.BANK_AUDIT_JUDGE_SAMPLE_COUNT = prevCount;
-  }
+  const items = Array.from({ length: 8 }, (_, i) => ({ id: `p/2026-11-0${i + 1}-1000-s${i + 1}.md:Failures:0`, sessionIds: [] }));
+  const s1 = selectSample(items, '2026-W47', 4).map(x => x.id);
+  const s2 = selectSample(items, '2026-W46', 4).map(x => x.id);
+  assert.equal(s1.length, 4);
+  assert.equal(s2.length, 4);
+  assert.notDeepEqual(s1, s2, 'different week seeds produce different sample order');
 });
 
 test('audit judge: parse failure writes missing label and rerun is a no-op', () => {
-  const gh = makeStubGh(samplePrs(2));
+  const b = mkbank();
+  put(b, 'work/p/backlog/done/feat-one-2026-11-18.md', '# Feat one\nIntent: add one\nDone: merged\n');
+  put(b, 'work/p/backlog/done/feat-two-2026-11-19.md', '# Feat two\nIntent: add two\nDone: merged\n');
   const callsFile = join(tmp('calls-'), 'count.txt');
   const agy = makeStubAgy(`
     import { appendFileSync } from 'node:fs';
     const p = process.argv[process.argv.indexOf('-p') + 1] || '';
-    const m = p.match(/body of PR (\\d+)/);
-    const num = m ? m[1] : '0';
-    appendFileSync(${JSON.stringify(callsFile)}, num + '\\n');
-    if (num === '100') {
+    const itemId = p.match(/Use item id "([^"]+)"/)?.[1] || 'x';
+    appendFileSync(${JSON.stringify(callsFile)}, itemId + '\\n');
+    if (itemId === 'p/feat-one') {
       console.log(JSON.stringify({ status: 'SUCCESS', response: 'not valid jsonl at all' }));
     } else {
       const lines = [
-        JSON.stringify({ id: num + ':suite', label: 'yes', evidence: 'ok' }),
-        JSON.stringify({ id: num + ':head', label: 'bad-label', evidence: 'oops' }),
-        JSON.stringify({ id: num + ':untested', label: 'no', evidence: 'none' }),
+        JSON.stringify({ id: itemId + ':context', label: 'used', evidence: 'knowledge/p' }),
+        JSON.stringify({ id: itemId + ':delivery', label: 'bad-label', evidence: 'oops' }),
       ].join('\\n');
       console.log(JSON.stringify({ status: 'SUCCESS', response: lines }));
     }
   `);
-  const b = mkbank();
-  const prevPath = process.env.PATH;
   const prevBin = process.env.BANK_AGY_BIN;
   try {
-    process.env.PATH = `${gh.dir}:${prevPath}`;
     process.env.BANK_AGY_BIN = agy.bin;
-    const r1 = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J1');
+    const r1 = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J5');
     assert.equal(r1.status, 0, r1.stderr);
-    const out = readJsonl(join(b, 'audit', 'judge', '2026-W47', 'J1.jsonl'));
-    assert.equal(out.length, 6);
+    const out = readJsonl(join(b, 'audit', 'judge', '2026-W47', 'J5.jsonl'));
+    assert.equal(out.length, 4);
     const byId = Object.fromEntries(out.map(r => [r.id, r]));
-    assert.equal(byId['100:suite'].label, 'missing');
-    assert.equal(byId['100:head'].label, 'missing');
-    assert.equal(byId['100:untested'].label, 'missing');
-    assert.equal(byId['101:suite'].label, 'yes');
-    assert.equal(byId['101:head'].label, 'missing');
-    assert.equal(byId['101:untested'].label, 'no');
+    assert.equal(byId['p/feat-one:context'].label, 'missing');
+    assert.equal(byId['p/feat-one:delivery'].label, 'missing');
+    assert.equal(byId['p/feat-two:context'].label, 'used');
+    assert.equal(byId['p/feat-two:delivery'].label, 'missing');
 
     const countBefore = readFileSync(callsFile, 'utf8').trim().split('\n').length;
     assert.equal(countBefore, 2);
 
-    const r2 = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J1');
+    const r2 = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J5');
     assert.equal(r2.status, 0, r2.stderr);
     const countAfter = readFileSync(callsFile, 'utf8').trim().split('\n').length;
     assert.equal(countAfter, 2, 'rerun skips already-written judge id without invoking agy');
   } finally {
-    process.env.PATH = prevPath;
     if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
   }
 });
 
 test('audit judge: failed run writes _missing.json and rerun retries and clears it', () => {
-  const gh = makeStubGh(samplePrs(1));
+  const b = mkbank();
+  put(b, 'work/p/backlog/done/feat-one-2026-11-18.md', '# Feat one\nIntent: add one\nDone: merged\n');
   const badAgy = makeStubAgy(`
     console.error('quota exceeded');
     process.exit(1);
   `);
   const goodAgy = makeStubAgy(`
     const p = process.argv[process.argv.indexOf('-p') + 1] || '';
-    const num = p.match(/body of PR (\\d+)/)?.[1] || '0';
+    const itemId = p.match(/Use item id "([^"]+)"/)?.[1] || 'x';
     const lines = [
-      JSON.stringify({ id: num + ':suite', label: 'yes', evidence: 'ok' }),
-      JSON.stringify({ id: num + ':head', label: 'yes', evidence: 'ok' }),
-      JSON.stringify({ id: num + ':untested', label: 'no', evidence: 'none' }),
+      JSON.stringify({ id: itemId + ':context', label: 'used', evidence: 'ok' }),
+      JSON.stringify({ id: itemId + ':delivery', label: 'accepted', evidence: 'ok' }),
     ].join('\\n');
     console.log(JSON.stringify({ status: 'SUCCESS', response: lines }));
   `);
-  const b = mkbank();
-  const prevPath = process.env.PATH;
   const prevBin = process.env.BANK_AGY_BIN;
   try {
-    process.env.PATH = `${gh.dir}:${prevPath}`;
     process.env.BANK_AGY_BIN = badAgy.bin;
-    const rFail = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J1');
+    const rFail = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J5');
     assert.notEqual(rFail.status, 0);
     const missingFile = join(b, 'audit', 'judge', '2026-W47', '_missing.json');
     assert.equal(existsSync(missingFile), true, '_missing.json written on failed run');
-    assert.equal(existsSync(join(b, 'audit', 'judge', '2026-W47', 'J1.jsonl')), false, 'failed judge id not written as complete');
+    assert.equal(existsSync(join(b, 'audit', 'judge', '2026-W47', 'J5.jsonl')), false, 'failed judge id not written as complete');
     const missingData = JSON.parse(readFileSync(missingFile, 'utf8'));
     assert.equal(missingData.week, '2026-W47');
     assert.ok(missingData.error, 'error recorded in _missing.json');
 
     process.env.BANK_AGY_BIN = goodAgy.bin;
-    const rRetry = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J1');
+    const rRetry = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J5');
     assert.equal(rRetry.status, 0, rRetry.stderr);
-    assert.equal(existsSync(join(b, 'audit', 'judge', '2026-W47', 'J1.jsonl')), true);
+    assert.equal(existsSync(join(b, 'audit', 'judge', '2026-W47', 'J5.jsonl')), true);
     assert.equal(existsSync(missingFile), false, '_missing.json cleared after successful retry');
   } finally {
-    process.env.PATH = prevPath;
     if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
   }
 });
@@ -225,7 +175,7 @@ test('audit judge: refuses any model starting with claude', () => {
   const prevModel = process.env.BANK_AUDIT_JUDGE_MODEL;
   try {
     process.env.BANK_AUDIT_JUDGE_MODEL = 'claude-sonnet-5-5';
-    const r = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J1');
+    const r = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J5');
     assert.notEqual(r.status, 0);
     assert.match(r.stderr, /claude/i);
   } finally {
@@ -233,7 +183,7 @@ test('audit judge: refuses any model starting with claude', () => {
   }
 });
 
-test('audit judge: all-ids run reports no-population honestly without faking', () => {
+test('audit judge: all-ids run reports no-population honestly and rejects dropped or moved ids', () => {
   const gh = makeStubGh([]);
   const b = mkbank();
   const agy = makeStubAgy(`console.log(JSON.stringify({ status: 'SUCCESS', response: '' }));`);
@@ -246,11 +196,17 @@ test('audit judge: all-ids run reports no-population honestly without faking', (
     assert.equal(r.status, 0, r.stderr);
     const parsed = JSON.parse(r.stdout);
     assert.equal(parsed.week, '2026-W47');
-    assert.equal(parsed.results.length, 12);
+    assert.deepEqual(parsed.results.map(x => x.id), ['J2', 'J4', 'J5', 'J6', 'J9', 'J10']);
     const byId = Object.fromEntries(parsed.results.map(x => [x.id, x]));
-    for (const id of ['J2', 'J3', 'J7', 'J8', 'J11', 'J12']) {
-      assert.equal(byId[id].status, 'no-population');
-      assert.ok(byId[id].reason, `${id} has a reason`);
+    assert.equal(byId.J2.status, 'no-population');
+    assert.ok(byId.J2.reason, 'J2 has a reason');
+    for (const id of ['J4', 'J5', 'J6', 'J9', 'J10']) {
+      assert.equal(byId[id].status, 'ok');
+    }
+    for (const removed of ['J1', 'J3', 'J7', 'J8', 'J11', 'J12']) {
+      const bad = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', removed);
+      assert.equal(bad.status, 2, `${removed} rejected as unknown judge id`);
+      assert.match(bad.stderr, /unknown judge id/);
     }
   } finally {
     process.env.PATH = prevPath;
@@ -258,18 +214,21 @@ test('audit judge: all-ids run reports no-population honestly without faking', (
   }
 });
 
-test('audit judge: excludes items whose session was served by the judge model and parses all J1-J12 spec prompts', async () => {
+test('audit judge: excludes items whose session was served by the judge model and parses J1-J10 spec prompts', async () => {
   const { loadJudgePrompts } = await import('./judge-prompts.mjs');
   const { outputRule, prompts } = loadJudgePrompts();
   assert.ok(outputRule.includes('{"id":'), 'shared output rule parsed');
-  for (let i = 1; i <= 12; i++) assert.ok(prompts.has(`J${i}`), `prompt J${i} parsed`);
+  for (let i = 1; i <= 10; i++) assert.ok(prompts.has(`J${i}`), `prompt J${i} parsed`);
+  assert.equal(prompts.has('J11'), false, 'J11 prompt dropped from spec');
+  assert.equal(prompts.has('J12'), false, 'J12 prompt dropped from spec');
 
   const b = mkbank();
+  const judgeModel = cfg('audit.judge_model');
   put(b, 'work/p/log/2026-11-18-1000-corr.md', 'session: sess-judge\nOpen:\n- CORRECTS knowledge/p/a.md: stale\n');
   put(b, 'work/p/log/2026-11-18-1100-corr2.md', 'session: sess-other\nOpen:\n- CORRECTS knowledge/p/b.md: stale\n');
   put(b, 'audit/history.jsonl', JSON.stringify({
     v: 1, kind: 'session-cost', key: 'claude-code|sess-judge|main', week: '2026-W47', at: '2026-11-18T12:00:00Z',
-    platform: 'claude-code', session: 'sess-judge', agent: 'main', model: 'gemini-4-neon-medium', project: 'p', directory: '/tmp',
+    platform: 'claude-code', session: 'sess-judge', agent: 'main', model: judgeModel, project: 'p', directory: '/tmp',
     cost: null, tokens: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 }, unmatched: 0,
   }) + '\n');
   const agy = makeStubAgy(`
@@ -293,9 +252,9 @@ test('audit judge: excludes items whose session was served by the judge model an
 
 test('audit judge: J4, J6, J10 pass Output id in prompt and preserve stub labels', () => {
   const b = mkbank();
-  put(b, 'work/p/log/2026-10-01-1000-old.md', 'Failures:\n- forgot flag\n');
+  put(b, 'work/p/log/2026-11-04-1000-old.md', 'Failures:\n- forgot flag\n');
   put(b, 'work/p/log/2026-11-18-1000-corr.md', 'Open:\n- CORRECTS knowledge/p/a.md: outdated\n');
-  put(b, '.cache/curate/20261001-100000-p/apply/apply.json', { applied: [{ target: 'rules/global/r.md', kind: 'rule', status: 'new' }], declined: [], vetoed: [] });
+  put(b, '.cache/curate/20261021-100000-p/apply/apply.json', { applied: [{ target: 'rules/global/r.md', kind: 'rule', status: 'new' }], declined: [], vetoed: [] });
   put(b, 'rules/global/r.md', 'always pass --flag\n');
 
   const agy = makeStubAgy(`
@@ -359,32 +318,29 @@ test('audit judge: J5 links done backlog item to stub via item line or bank writ
 });
 
 test('audit judge: single --id rerun keeps _missing.json until all failed ids succeed', () => {
-  const gh = makeStubGh(samplePrs(1));
   const b = mkbank();
-  put(b, 'work/p/log/2026-10-01-1000-old.md', 'Failures:\n- broke\n');
+  put(b, 'work/p/backlog/done/feat-one-2026-11-18.md', '# Feat one\nIntent: add one\nDone: merged\n');
+  put(b, 'work/p/log/2026-11-04-1000-old.md', 'Failures:\n- broke\n');
   const missingFile = join(b, 'audit', 'judge', '2026-W47', '_missing.json');
-  put(b, 'audit/judge/2026-W47/_missing.json', { week: '2026-W47', error: 'prior failure', failedIds: ['J1', 'J4'] });
+  put(b, 'audit/judge/2026-W47/_missing.json', { week: '2026-W47', error: 'prior failure', failedIds: ['J5', 'J4'] });
   const agy = makeStubAgy(`
     const p = process.argv[process.argv.indexOf('-p') + 1] || '';
     const outId = p.match(/^Output id:\\s*(.+)$/m)?.[1]?.trim();
     if (outId) {
       console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id: outId, label: 'not-recurred', evidence: 'none' }) }));
     } else {
-      const num = p.match(/body of PR (\\d+)/)?.[1] || '0';
+      const itemId = p.match(/Use item id "([^"]+)"/)?.[1] || 'x';
       const lines = [
-        JSON.stringify({ id: num + ':suite', label: 'yes', evidence: 'ok' }),
-        JSON.stringify({ id: num + ':head', label: 'yes', evidence: 'ok' }),
-        JSON.stringify({ id: num + ':untested', label: 'no', evidence: 'none' }),
+        JSON.stringify({ id: itemId + ':context', label: 'used', evidence: 'ok' }),
+        JSON.stringify({ id: itemId + ':delivery', label: 'accepted', evidence: 'ok' }),
       ].join('\\n');
       console.log(JSON.stringify({ status: 'SUCCESS', response: lines }));
     }
   `);
-  const prevPath = process.env.PATH;
   const prevBin = process.env.BANK_AGY_BIN;
   try {
-    process.env.PATH = `${gh.dir}:${prevPath}`;
     process.env.BANK_AGY_BIN = agy.bin;
-    const r1 = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J1');
+    const r1 = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J5');
     assert.equal(r1.status, 0, r1.stderr);
     assert.equal(existsSync(missingFile), true, '_missing.json kept when J4 has not succeeded yet');
 
@@ -392,7 +348,63 @@ test('audit judge: single --id rerun keeps _missing.json until all failed ids su
     assert.equal(r2.status, 0, r2.stderr);
     assert.equal(existsSync(missingFile), false, '_missing.json cleared once all failed ids have succeeded');
   } finally {
-    process.env.PATH = prevPath;
+    if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
+  }
+});
+
+test('audit judge: J4 samples cohort week W-2 (with follow-ups through judged week W) and writes to judged week dir', () => {
+  const b = mkbank();
+  put(b, 'work/p/log/2026-10-28-1000-w44.md', 'Failures:\n- mistake in W44\n');
+  put(b, 'work/p/log/2026-11-04-1000-w45.md', 'Failures:\n- mistake in W45\n');
+  put(b, 'work/p/log/2026-11-11-1000-w46.md', 'Failures:\n- mistake in W46\n');
+  put(b, 'work/p/log/2026-11-18-1000-w47.md', 'Failures:\n- mistake in W47\n');
+  put(b, 'work/p/log/2026-11-18-0900-stub-11111111.md', 'session: s1\nuser:\n- L1: followup in judged week\n');
+
+  const promptsFile = join(tmp('j4-prompts-'), 'prompts.txt');
+  const agy = makeStubAgy(`
+    import { appendFileSync } from 'node:fs';
+    const p = process.argv[process.argv.indexOf('-p') + 1] || '';
+    appendFileSync(${JSON.stringify(promptsFile)}, p + '\\n---\\n');
+    const id = p.match(/^Output id:\\s*(.+)$/m)?.[1]?.trim() || 'missing-id';
+    console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id, label: 'not-recurred', evidence: 'none' }) }));
+  `);
+  const prevBin = process.env.BANK_AGY_BIN;
+  try {
+    process.env.BANK_AGY_BIN = agy.bin;
+    const r = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J4');
+    assert.equal(r.status, 0, r.stderr);
+    const rows = readJsonl(join(b, 'audit', 'judge', '2026-W47', 'J4.jsonl'));
+    assert.deepEqual(rows.map(x => x.id), ['p/2026-11-04-1000-w45.md:Failures:0']);
+    assert.match(readFileSync(promptsFile, 'utf8'), /followup in judged week/);
+  } finally {
+    if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
+  }
+});
+
+test('audit judge: J10 samples cohort week W-4 and writes to judged week dir', () => {
+  const b = mkbank();
+  for (const [run, rule] of [
+    ['20261014-100000-p', 'rules/global/r42.md'],
+    ['20261021-100000-p', 'rules/global/r43.md'],
+    ['20261028-100000-p', 'rules/global/r44.md'],
+    ['20261118-100000-p', 'rules/global/r47.md'],
+  ]) {
+    put(b, `.cache/curate/${run}/apply/apply.json`, { applied: [{ target: rule, kind: 'rule', status: 'new' }], declined: [], vetoed: [] });
+    put(b, rule, `rule ${rule}\n`);
+  }
+  const agy = makeStubAgy(`
+    const p = process.argv[process.argv.indexOf('-p') + 1] || '';
+    const id = p.match(/^Output id:\\s*(.+)$/m)?.[1]?.trim() || 'missing-id';
+    console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id, label: 'not-repeated', evidence: 'none' }) }));
+  `);
+  const prevBin = process.env.BANK_AGY_BIN;
+  try {
+    process.env.BANK_AGY_BIN = agy.bin;
+    const r = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J10');
+    assert.equal(r.status, 0, r.stderr);
+    const rows = readJsonl(join(b, 'audit', 'judge', '2026-W47', 'J10.jsonl'));
+    assert.deepEqual(rows.map(x => x.id), ['20261021-100000-p:rules/global/r43.md']);
+  } finally {
     if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
   }
 });

@@ -1,4 +1,4 @@
-// Judge prompt loader: parses J1-J12 Appendix prompts and the shared output rule from docs/spec/audit/instruments.md.
+// Judge prompt loader: parses J1-J10 Appendix prompts and the shared output rule from docs/spec/audit/instruments.md.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
