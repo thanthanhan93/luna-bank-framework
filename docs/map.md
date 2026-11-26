@@ -48,6 +48,7 @@ Full per-layer layout (`knowledge/`, `work/`, `audit/`, `rules/`, `skills/`, `gu
 ## Annotated directory tree
 
 - `adapters/`: opencode port (`adapters/opencode/`) and agy hook script (`adapters/agy/`, installed into `~/.gemini/config/hooks.json` by `bank setup`, events and gaps in `adapters/agy/README.md`); touch when changing hook behavior, to keep parity. The 10th-turn log nudge (`turnNudge()`) runs on both CLIs (`TURN_EVENTS` in `bin/feature/context-check.mjs`).
+- `prompts/`: all prompt surfaces the plugin ships; edit a product prompt under `docs/policies/design-standards.md`.
 - `prompts/skills/`: live skills in group folders (`audit/`, `utility/`), one leaf skill dir each (list: `ls prompts/skills/*/`; `audit/audit-knowledge` holds the knowledge audit questions and its read-side eval scripts; `redesign`, `settle-decision` and `subagent-delegation` moved to the bank as global skills); touch to change an agent workflow.
 - `prompts/commands/`: user-invoked commands (`brainstormer`, `changelog`, `curate`, `define-concept`, `dispatcher`, `handoff`, `log`, `map`, `overview`, `shot`, `warm-up`), linked by `bank setup` into Claude skills and `~/.config/opencode/commands/<name>.md`; touch to change a user-invoked command.
 - `prompts/pstack/`: `prompts/pstack/bank.md` bridge playbook, `prompts/pstack/orca.md` Orca cross-CLI dispatch playbook (extends `feature`, `bug-fix`, `refactoring`, `perf-issue`; Option A keeps `pstack:poteto-agent` in-session), and `prompts/pstack/version` pinned version (`bank setup` links `~/.agents/playbooks/{bank,orca}.md`).

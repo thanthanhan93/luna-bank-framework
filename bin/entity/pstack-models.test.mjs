@@ -21,8 +21,8 @@ const FIXTURE_MD = [
   '## Roles',
   '| role | file |',
   '| --- | --- |',
-  '| implementer | agents/implementer.md |',
-  '| reviewer | agents/reviewer.md |',
+  '| implementer | prompts/agents/implementer.md |',
+  '| reviewer | prompts/agents/reviewer.md |',
   '## Presets',
   '| preset | implementer | reviewer |',
   '| --- | --- | --- |',
@@ -45,8 +45,8 @@ const FIXTURE_MD = [
 test('parseModels parses roles, presets (stripping default), models, and effort', () => {
   const { roles, presets, models, effort } = parseModels(FIXTURE_MD);
   assert.deepEqual(roles, [
-    { role: 'implementer', file: 'agents/implementer.md' },
-    { role: 'reviewer', file: 'agents/reviewer.md' },
+    { role: 'implementer', file: 'prompts/agents/implementer.md' },
+    { role: 'reviewer', file: 'prompts/agents/reviewer.md' },
   ]);
   assert.deepEqual(presets, [
     { preset: 'cheap', cells: { implementer: 'agy', reviewer: 'claude' } },
@@ -159,13 +159,13 @@ test('registryProblems: real repo is clean, accepts bare cells, and reports fixt
   assert.deepEqual(registryProblems(realText(), ROOT), []);
 
   const clean = tmp();
-  put(clean, 'agents/implementer.md', '# implementer\nno model names here\n');
-  put(clean, 'pstack/bank.md', '# bank\nSonnet capitalized does not trigger\n');
+  put(clean, 'prompts/agents/implementer.md', '# implementer\nno model names here\n');
+  put(clean, 'prompts/pstack/bank.md', '# bank\nSonnet capitalized does not trigger\n');
   const cleanText = [
     '## Roles',
     '| role | file |',
     '| --- | --- |',
-    '| implementer | agents/implementer.md |',
+    '| implementer | prompts/agents/implementer.md |',
     '## Presets',
     '| preset | implementer |',
     '| --- | --- |',
@@ -181,13 +181,13 @@ test('registryProblems: real repo is clean, accepts bare cells, and reports fixt
   assert.deepEqual(registryProblems(cleanText, clean), []);
 
   const badDir = tmp();
-  put(badDir, 'agents/x.md', 'line 1\nuse sonnet here\nand jet-executor/glm-5p3-flash#high here\n');
+  put(badDir, 'prompts/agents/x.md', 'line 1\nuse sonnet here\nand jet-executor/glm-5p3-flash#high here\n');
   const badText = [
     '## Roles',
     'mention sonnet in Roles prose',
     '| role | file |',
     '| --- | --- |',
-    '| implementer | agents/missing.md |',
+    '| implementer | prompts/agents/missing.md |',
     '## Presets',
     '| preset | implementer | ghost |',
     '| --- | --- | --- |',
@@ -203,16 +203,16 @@ test('registryProblems: real repo is clean, accepts bare cells, and reports fixt
   assert.ok(probs.some(p => p.includes('agents/missing.md')), probs.join('\n'));
   assert.ok(probs.some(p => p.includes('unknown role "ghost"')), probs.join('\n'));
   assert.ok(probs.some(p => p.includes('unknown CLI "unknowncli"')), probs.join('\n'));
-  assert.ok(probs.includes('agents/x.md:2 model name "sonnet" outside prompts/pstack/models.md'), probs.join('\n'));
-  assert.ok(probs.includes('agents/x.md:3 model name "jet-executor/glm-5p3-flash" outside prompts/pstack/models.md'), probs.join('\n'));
+  assert.ok(probs.includes('prompts/agents/x.md:2 model name "sonnet" outside prompts/pstack/models.md'), probs.join('\n'));
+  assert.ok(probs.includes('prompts/agents/x.md:3 model name "jet-executor/glm-5p3-flash" outside prompts/pstack/models.md'), probs.join('\n'));
   assert.ok(probs.includes('prompts/pstack/models.md:2 model name "sonnet" outside prompts/pstack/models.md'), probs.join('\n'));
 });
 
 test('registryProblems: prose and fences in the Models section are scanned, table rows are not', () => {
   const d = tmp();
-  put(d, 'agents/a.md', 'x\n');
+  put(d, 'prompts/agents/a.md', 'x\n');
   const text = [
-    '## Roles', '| role | file |', '| --- | --- |', '| implementer | agents/a.md |',
+    '## Roles', '| role | file |', '| --- | --- |', '| implementer | prompts/agents/a.md |',
     '## Models', 'cell holds `opus @xhigh` here', '```', '## Fake', 'opus in fence', '```',
     '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |', '| feature | opus | - | - |',
     EFFORT_SEC, '',
@@ -226,16 +226,16 @@ test('registryProblems: prose and fences in the Models section are scanned, tabl
 
 test('registryProblems: flags empty Models table, empty role, empty cells, and trailing comma entries', () => {
   const d = tmp();
-  put(d, 'agents/a.md', 'x\n');
+  put(d, 'prompts/agents/a.md', 'x\n');
   const noModels = [
-    '## Roles', '| role | file |', '| --- | --- |', '| implementer | agents/a.md |',
+    '## Roles', '| role | file |', '| --- | --- |', '| implementer | prompts/agents/a.md |',
     '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
     EFFORT_SEC, '',
   ].join('\n');
   assert.ok(registryProblems(noModels, d).some(p => /Models table missing or empty/.test(p)));
 
   const badCells = [
-    '## Roles', '| role | file |', '| --- | --- |', '| implementer | agents/a.md |',
+    '## Roles', '| role | file |', '| --- | --- |', '| implementer | prompts/agents/a.md |',
     '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
     '| | sonnet | - | - |',
     '| feature | sonnet @high |  | gemini-4-hydrogen-high |',
@@ -250,9 +250,9 @@ test('registryProblems: flags empty Models table, empty role, empty cells, and t
 
 test('registryProblems: flags effort suffixes in Models role cells', () => {
   const d = tmp();
-  put(d, 'agents/a.md', 'x\n');
+  put(d, 'prompts/agents/a.md', 'x\n');
   const text = [
-    '## Roles', '| role | file |', '| --- | --- |', '| implementer | agents/a.md |',
+    '## Roles', '| role | file |', '| --- | --- |', '| implementer | prompts/agents/a.md |',
     '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
     '| feature | sonnet @high | m#high | gemini-4-hydrogen-medium |',
     EFFORT_SEC, '',
@@ -266,16 +266,16 @@ test('registryProblems: flags effort suffixes in Models role cells', () => {
 
 test('registryProblems: flags missing/empty Effort levels, unknown CLI, and derives agy suffix check from parsed levels', () => {
   const d = tmp();
-  put(d, 'agents/a.md', 'x\n');
+  put(d, 'prompts/agents/a.md', 'x\n');
   const missing = [
-    '## Roles', '| role | file |', '| --- | --- |', '| implementer | agents/a.md |',
+    '## Roles', '| role | file |', '| --- | --- |', '| implementer | prompts/agents/a.md |',
     '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
     '| feature | sonnet | m-a | gemini-4-hydrogen-medium |', '',
   ].join('\n');
   assert.deepEqual(registryProblems(missing, d), ['prompts/pstack/models.md: Effort levels table missing or empty']);
 
   const custom = [
-    '## Roles', '| role | file |', '| --- | --- |', '| implementer | agents/a.md |',
+    '## Roles', '| role | file |', '| --- | --- |', '| implementer | prompts/agents/a.md |',
     '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
     '| feature | sonnet | m-a | g-turbo |',
     '## Effort levels', '| cli | carry | levels |', '| --- | --- | --- |',
