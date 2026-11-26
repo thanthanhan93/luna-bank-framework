@@ -8,4 +8,5 @@ export const COLLECTORS = [
   { name: 'session-cost', load: () => import('./collect/session-cost.mjs') },
   { name: 'skill-use', load: () => import('./collect/skill-use.mjs') },
   { name: 'bank-use', load: () => import('./collect/bank-use.mjs') },
+  { name: 'orca-run', load: () => import('./collect/orca-run.mjs') },
 ];

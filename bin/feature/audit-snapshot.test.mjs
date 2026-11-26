@@ -168,7 +168,7 @@ test('audit snapshot: writes one measure row per script measure from bank data a
     assert.equal(measure(b, 'curate-omissions-per-run'), undefined, 'computed on read');
     assert.equal(measure(b, 'curate-accept-share.rule'), undefined, 'computed on read');
     assert.equal(measure(b, 'hq-no-rework-share-proxy'), undefined, 'computed on read');
-    assert.equal(measure(b, 'orchestrate-skill-bytes'), undefined, 'computed on read, not stored in snapshot');
+    assert.equal(measure(b, 'orchestrate-prompt-bytes'), undefined, 'computed on read, not stored in snapshot');
     assert.ok(!rows(b, 'measure').some(r => r.id.startsWith('session-start-chars.')));
     const before = readFileSync(join(b, HISTORY_REL), 'utf8');
     assert.equal(snap(b).status, 0);

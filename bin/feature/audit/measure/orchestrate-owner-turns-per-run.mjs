@@ -1,0 +1,27 @@
+// Measure mean owner human turns per orchestrate run.
+const row = (week, ownerTurns) => ({
+  v: 1, kind: 'orca-run', week, at: '2026-11-10T00:00:00.000Z', project: 'p', item: 'i', lead: 't1', cli: 'claude',
+  handoffAt: '2026-11-10T00:00:00.000Z', endedAt: '2026-11-10T01:00:00.000Z', end: 'merge', sessions: [], ownerTurns,
+});
+
+export default {
+  id: 'orchestrate-owner-turns-per-run',
+  row: 'orchestrate / Autonomy',
+  inputs: { kinds: { 'orca-run': ['ownerTurns'] } },
+  window: 'week',
+  unit: 'turns',
+  compute: rows => {
+    const all = rows['orca-run'];
+    const have = all.map(r => r.ownerTurns).filter(v => typeof v === 'number');
+    const missing = ['judge', ...(have.length < all.length ? ['transcript'] : [])];
+    return [{ value: have.length ? have.reduce((a, b) => a + b, 0) / have.length : null, n: have.length, missing }];
+  },
+  cases: [{
+    now: 0,
+    rows: { 'orca-run': [row('2026-W45', 1), row('2026-W45', 3), row('2026-W46', 2), row('2026-W46', null)] },
+    expected: [
+      { id: 'orchestrate-owner-turns-per-run', period: '2026-W45', value: 2, n: 2, unit: 'turns', missing: ['judge'] },
+      { id: 'orchestrate-owner-turns-per-run', period: '2026-W46', value: 2, n: 1, unit: 'turns', missing: ['judge', 'transcript'] },
+    ],
+  }],
+};

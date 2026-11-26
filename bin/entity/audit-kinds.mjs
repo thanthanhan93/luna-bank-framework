@@ -57,6 +57,14 @@ export const KIND_TABLE = Object.freeze({
     name: 'snapshot', v: 1, key: r => (r.partial ? `${r.week}|partial` : r.week),
     fields: { 1: { '?partial': 'boolean' } },
   },
+  'orca-run': {
+    name: 'orca-run', v: 1, key: r => `${r.project}|${r.item}|${r.handoffAt}`,
+    fields: { 1: {
+      project: 'string', item: 'string', lead: 'string', cli: 'string',
+      handoffAt: 'string', endedAt: 'string', end: 'string',
+      '?pr': 'number|null', '?commits': 'number|null', sessions: 'array', '?dispatcherSession': 'string|null', '?ownerTurns': 'number|null',
+    } },
+  },
 });
 
 export function checkRow(kind, row, v, table = KIND_TABLE) {

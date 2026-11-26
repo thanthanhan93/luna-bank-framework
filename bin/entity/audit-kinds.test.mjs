@@ -47,3 +47,10 @@ test('missingPaths lists current-schema paths the row version lacks', () => {
   assert.deepEqual(checkRow('k', { a: 'x' }, 1, table), []);
   assert.match(checkRow('k', { a: 'x' }, 2, table).join(), /platform/);
 });
+
+test('orca-run v1 accepts optional dispatcherSession (string or null) and rejects non-string', () => {
+  const base = sampleRow('orca-run');
+  assert.deepEqual(checkRow('orca-run', { ...base, dispatcherSession: 'disp-1' }), []);
+  assert.deepEqual(checkRow('orca-run', { ...base, dispatcherSession: null }), []);
+  assert.match(checkRow('orca-run', { ...base, dispatcherSession: 123 }).join(), /dispatcherSession/);
+});

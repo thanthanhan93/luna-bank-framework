@@ -6,7 +6,7 @@ import { tmp, runT } from '../../testkit.mjs';
 import { HISTORY_REL } from '../../entity/audit-history.mjs';
 import { runMeasure } from './measure-run.mjs';
 import { line, reportMain } from './report.mjs';
-import measure from './measure/orchestrate-skill-bytes.mjs';
+import measure from './measure/orchestrate-prompt-bytes.mjs';
 
 const scRow = (week, session, cost, platform = 'claude-code') => JSON.stringify({
   v: 1, kind: 'session-cost', key: `${platform}|${session}|main`, week, at: '2026-11-10T00:00:00.000Z',
@@ -20,7 +20,7 @@ const writeHistory = (bank, lines) => {
 };
 
 test('current tree measure marks its result and report line', () => {
-  const [result] = runMeasure(measure, {}, { now: 0, forever: { repo: { orchestrateTree: '100644 blob abc 42\tprompts/archive/agent-skills/orchestration/orchestrate/SKILL.md' } } });
+  const [result] = runMeasure(measure, {}, { now: 0, forever: { repo: { promptTree: '100644 blob abc 42\tprompts/pstack/bank.md' } } });
   assert.equal(result.current, true);
   assert.match(line(result), /\(current\)$/);
 });
@@ -32,7 +32,7 @@ test('JSON report names offline skipped measures', async () => {
     assert.equal(await reportMain(['--json', '--all', '--offline'], '/nonexistent'), 0);
     const output = JSON.parse(lines.join(''));
     assert.ok(Array.isArray(output.results));
-    assert.deepEqual(output.skipped, ['hq-no-rework-share-proxy', 'pr-open-to-merge-hours-median-proxy', 'fix-prs-per-merged-pr', 'curate-fix-prs-per-month'].sort());
+    assert.deepEqual(output.skipped, ['hq-no-rework-share-proxy', 'fix-prs-per-merged-pr', 'curate-fix-prs-per-month'].sort());
   } finally { console.log = old; }
 });
 
