@@ -42,7 +42,7 @@ export const KIND_TABLE = Object.freeze({
     name: 'session-cost', v: 1, key: r => (r.platform === 'opencode' || r.platform === 'agy' ? `${r.platform}|${r.session}` : `${r.platform}|${r.session}|${r.agent}`),
     fields: { 1: {
       platform: 'string', session: 'string', '?parent': 'string|null', agent: 'string|null', model: 'string|null', project: 'string|null', directory: 'string',
-      cost: 'number|null', tokens: { in: 'number', out: 'number', cacheRead: 'number', cacheWrite: 'number' }, unmatched: 'number',
+      cost: 'number|null', '?costEstimated': 'boolean', tokens: { in: 'number', out: 'number', cacheRead: 'number', cacheWrite: 'number' }, unmatched: 'number',
     } },
   },
   'skill-use': {

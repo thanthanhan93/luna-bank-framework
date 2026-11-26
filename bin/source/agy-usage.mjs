@@ -2,7 +2,7 @@
 // Used by: bin/feature/audit-session-cost.mjs.
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, matchesGlob } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cfg } from '../infra/config.mjs';
 
@@ -21,12 +21,35 @@ function topModel(counts) {
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
 }
 
-function readTranscript(file) {
+function priceTable() {
+  try {
+    const parsed = JSON.parse(cfg('audit.agy_price_table'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+function priceFor(model, table) {
+  if (!model) return null;
+  return table.find(entry => typeof entry?.pattern === 'string' && matchesGlob(model, entry.pattern)) ?? null;
+}
+
+function estimateCost(steps, top, table) {
+  let total = 0;
+  for (const s of steps) {
+    const p = priceFor(s.model || top, table);
+    if (!p) return null;
+    total += (s.in * p.input + s.cacheRead * p.cached + s.out * p.output) / 1e6;
+  }
+  return total;
+}
+
+function readTranscript(file, table) {
   if (!existsSync(file)) return null;
   let raw;
   try { raw = readFileSync(file, 'utf8'); } catch { return null; }
   const tokens = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
   const models = new Map();
+  const steps = [];
   let lastMs = null;
   for (const line of raw.split('\n')) {
     if (!line) continue;
@@ -36,15 +59,19 @@ function readTranscript(file) {
       const ms = Date.parse(step.created_at);
       if (Number.isFinite(ms) && (lastMs === null || ms > lastMs)) lastMs = ms;
     }
-    if (typeof step.model === 'string' && step.model) {
-      models.set(step.model, (models.get(step.model) || 0) + 1);
-    }
-    tokens.in += Number(step.input_tokens || 0);
-    tokens.out += Number(step.output_tokens || 0);
-    tokens.cacheRead += Number(step.cache_read_tokens || 0);
+    const model = typeof step.model === 'string' && step.model ? step.model : '';
+    if (model) models.set(model, (models.get(model) || 0) + 1);
+    const input = Number(step.input_tokens || 0);
+    const output = Number(step.output_tokens || 0);
+    const cacheRead = Number(step.cache_read_tokens || 0);
+    tokens.in += input;
+    tokens.out += output;
+    tokens.cacheRead += cacheRead;
+    if (input > 0 || output > 0 || cacheRead > 0) steps.push({ model, in: input, out: output, cacheRead });
   }
   if (lastMs === null) return null;
-  return { model: topModel(models), tokens, lastMs };
+  const model = topModel(models);
+  return { model, cost: estimateCost(steps, model, table), costEstimated: true, tokens, lastMs };
 }
 
 async function readSummaries(dbPath) {
@@ -70,9 +97,10 @@ export async function sessionUsage(dir = agyDir()) {
   if (!existsSync(dir) || !existsSync(dbPath)) return null;
   const rows = await readSummaries(dbPath);
   if (!rows) return null;
+  const table = priceTable();
   const out = [];
   for (const r of rows) {
-    const t = readTranscript(join(dir, 'brain', r.conversation_id, '.system_generated', 'logs', 'transcript_full.jsonl'));
+    const t = readTranscript(join(dir, 'brain', r.conversation_id, '.system_generated', 'logs', 'transcript_full.jsonl'), table);
     if (!t) continue;
     out.push({
       session: r.conversation_id,
@@ -80,6 +108,8 @@ export async function sessionUsage(dir = agyDir()) {
       directory: parseDirectory(r.workspace_uris),
       agent: r.agent_name || null,
       model: t.model,
+      cost: t.cost,
+      costEstimated: t.costEstimated,
       tokens: t.tokens,
       lastMs: t.lastMs,
     });

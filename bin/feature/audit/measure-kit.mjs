@@ -32,7 +32,10 @@ export function latestPer(rows, field) {
 const SESSION_GAP = {
   'claude-code': mine => (mine.some(r => r.cost === null) ? ['router-db'] : []),
   opencode: mine => (mine.length ? [] : ['opencode-db']),
-  agy: mine => (!mine.length ? ['agy-data'] : mine.some(r => r.cost === null) ? ['cost'] : []),
+  agy: mine => (!mine.length ? ['agy-data'] : [
+    ...(mine.some(r => r.cost === null) ? ['cost'] : []),
+    ...(mine.some(r => r.costEstimated) ? ['cost-estimated'] : []),
+  ]),
 };
 
 export function perPlatformSessions(rows, pick, unit, period = rows[0]?.week) {

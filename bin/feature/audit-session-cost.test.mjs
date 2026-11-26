@@ -236,22 +236,27 @@ function agyStage(sessions) {
   return dir;
 }
 
-test('session-cost agy: ended weeks only, skipTmp, cost null, parent kept, key agy|<session>', async () => {
+test('session-cost agy: ended weeks only, skipTmp, estimated cost, parent-week rule, key agy|<session>', async () => {
   const dir = agyStage([
     { id: 'agy_p', ts: PAST, agent: 'planner' },
-    { id: 'agy_c', ts: PAST, parent: 'agy_p' },
+    { id: 'agy_c', ts: new Date(NOW).toISOString(), parent: 'agy_p' },
     { id: 'agy_cur', ts: new Date(NOW).toISOString() },
     { id: 'agy_tmp', ts: PAST, dir: tmp() },
+    { id: 'agy_unk', ts: PAST, model: 'unknown-model-x' },
   ]);
   const { rows, missing } = await sessionCostRows(args({ bank: '/Users/example/bank', root: join(tmp(), 'none'), agyDir: dir }));
   const agy = rows.filter(r => r.platform === 'agy').sort((a, b) => a.session.localeCompare(b.session));
-  assert.deepEqual(agy.map(r => [r.session, r.parent, r.agent, r.cost, r.unmatched, r.week]), [
-    ['agy_c', 'agy_p', null, null, 0, PAST_WEEK],
-    ['agy_p', null, 'planner', null, 0, PAST_WEEK],
+  // gemini-4-neon-high: (10*2 + 80*0.1 + 5*10)/1e6 = 78/1e6 = 0.000078
+  assert.deepEqual(agy.map(r => [r.session, r.parent, r.agent, r.costEstimated, r.unmatched, r.week]), [
+    ['agy_c', 'agy_p', null, true, 0, PAST_WEEK],
+    ['agy_p', null, 'planner', true, 0, PAST_WEEK],
+    ['agy_unk', null, null, true, 0, PAST_WEEK],
   ]);
+  assert.ok(Math.abs(agy.find(r => r.session === 'agy_p').cost - 0.000078) < 1e-12);
+  assert.equal(agy.find(r => r.session === 'agy_unk').cost, null);
   assert.ok(!missing.includes('agy-data'));
   const bank = tmp();
   appendRows(bank, agy, new Date(NOW));
-  assert.deepEqual(readHistory(bank).map(r => r.key).sort(), ['agy|agy_c', 'agy|agy_p']);
+  assert.deepEqual(readHistory(bank).map(r => r.key).sort(), ['agy|agy_c', 'agy|agy_p', 'agy|agy_unk']);
   assert.equal(freshRows(agy, readHistory(bank)).length, 0);
 });
