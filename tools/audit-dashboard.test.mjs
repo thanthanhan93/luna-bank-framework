@@ -1,0 +1,295 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { today } from '../bin/infra/time.mjs';
+import { generateDashboard, verifyHtml, defaultOutputPath } from './audit-dashboard.mjs';
+
+const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const CLI = join(REPO, 'tools', 'audit-dashboard.mjs');
+
+// Fixed local-noon timestamp on 2026-11-26 (ISO week 2026-W48, month 2026-11).
+const NOW_MS = new Date(2026, 10, 26, 14, 30, 0).getTime();
+
+function buildFixtureReport({ offline = false } = {}) {
+  const results = [
+    // curate (6)
+    { id: 'curate-written-invalidated-share.2026-10', period: 'days-0-0', value: 0.66, n: 200, unit: 'share', missing: [], current: true, row: 'curate / Survives' },
+    { id: 'curate-written-invalidated-share.2026-11', period: 'days-0-0', value: 0.28, n: 300, unit: 'share', missing: [], current: true, row: 'curate / Survives' },
+    { id: 'curate-failed-run-share', period: 'last-30', value: 0.25, n: 20, unit: 'share', missing: [], row: 'curate / Reliable' },
+    { id: 'curate-failed-run-share.class.timeout', period: 'last-30', value: 0.15, n: 20, unit: 'share', missing: [], row: 'curate / Reliable' },
+    { id: 'curate-failed-run-share.step.extract', period: 'last-30', value: 0.15, n: 20, unit: 'share', missing: [], row: 'curate / Reliable' },
+    { id: 'curate-dropped-items-per-run', period: 'last-30', value: 1.5, n: 10, unit: 'per run', missing: ['findings.jsonl'], row: 'curate / Reliable' },
+    { id: 'curate-omissions-per-run', period: 'last-30', value: 0.5, n: 10, unit: 'per run', missing: ['findings.jsonl'], row: 'curate / Reliable' },
+    { id: 'curate-accept-share.rule', period: 'all', value: 0.2, n: 25, unit: 'share', missing: ['curate-run.declinedByKind'], row: 'curate / Good drafts' },
+    { id: 'curate-accept-share.skill', period: 'all', value: 0.5, n: 50, unit: 'share', missing: ['curate-run.declinedByKind'], row: 'curate / Good drafts' },
+
+    // orchestrate (3 offline + 3 gh)
+    { id: 'orchestrate-skill-bytes', period: 'days-0-0', value: 27446, n: 4, unit: 'bytes', missing: [], current: true, row: 'orchestrate / Lean process' },
+    { id: 'session-cost-usd-per-week.claude-code', period: '2026-W46', value: 1200, n: 100, unit: 'usd', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'session-cost-usd-per-week.opencode', period: '2026-W46', value: 80, n: 20, unit: 'usd', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'session-cost-usd-per-week.claude-code', period: '2026-W47', value: 900, n: 90, unit: 'usd', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'session-cost-usd-per-week.opencode', period: '2026-W47', value: 60, n: 15, unit: 'usd', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'session-cache-hit-share.claude-code', period: '2026-W46', value: 0.91, n: 100, unit: 'share', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'session-cache-hit-share.opencode', period: '2026-W46', value: 0.85, n: 20, unit: 'share', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'session-cache-hit-share.claude-code', period: '2026-W47', value: 0.93, n: 90, unit: 'share', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'session-cache-hit-share.opencode', period: '2026-W47', value: 0.94, n: 15, unit: 'share', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
+
+    // bank-memory (13)
+    { id: 'guard-block-fires-per-session.pull-main.claude-code', period: '2026-W47', value: 0.1, n: 50, unit: 'fires/session', missing: ['eval-rule', 'pi-split'], row: 'bank-memory / Followed' },
+    { id: 'guard-block-fires-per-session.pull-main.opencode', period: '2026-W47', value: 0, n: 30, unit: 'fires/session', missing: ['eval-rule'], row: 'bank-memory / Followed' },
+    { id: 'guard-inject-fires-per-session.pull-main.claude-code', period: '2026-W47', value: 2.5, n: 50, unit: 'fires/session', missing: ['eval-rule', 'pi-split'], row: 'bank-memory / Followed' },
+    { id: 'guard-inject-fires-per-session.pull-main.opencode', period: '2026-W47', value: 1.5, n: 30, unit: 'fires/session', missing: ['eval-rule'], row: 'bank-memory / Followed' },
+    { id: 'recorded-mistakes.2026-10', period: 'days-0-0', value: 12, n: 80, unit: 'count', missing: ['recurrence', 'pi'], current: true, row: 'bank-memory / No repeated mistakes' },
+    { id: 'recorded-mistakes.2026-11', period: 'days-0-0', value: 18, n: 100, unit: 'count', missing: ['recurrence', 'pi'], current: true, row: 'bank-memory / No repeated mistakes' },
+    { id: 'recorded-mistakes.2026-11.claude-code', period: 'days-0-0', value: 14, n: 70, unit: 'count', missing: ['recurrence', 'pi'], current: true, row: 'bank-memory / No repeated mistakes' },
+    { id: 'corrects-lines-per-month.2026-10', period: 'days-0-0', value: 2, n: 80, unit: 'lines', missing: ['harm', 'pi'], current: true, row: 'bank-memory / Not misled' },
+    { id: 'corrects-lines-per-month.2026-11', period: 'days-0-0', value: 5, n: 100, unit: 'lines', missing: ['harm', 'pi'], current: true, row: 'bank-memory / Not misled' },
+    { id: 'corrects-lines-per-month.2026-11.claude-code', period: 'days-0-0', value: 4, n: 70, unit: 'lines', missing: ['harm', 'pi'], current: true, row: 'bank-memory / Not misled' },
+    { id: 'session-start-chars.global', period: '2026-W46', value: 12000, n: 1, unit: 'chars', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'session-start-chars.luna-bank-framework', period: '2026-W46', value: 41000, n: 1, unit: 'chars', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'session-start-chars.global', period: '2026-W47', value: 12500, n: 1, unit: 'chars', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'session-start-chars.luna-bank-framework', period: '2026-W47', value: 42500, n: 1, unit: 'chars', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'session-start-chars.global', period: '2026-W48', value: 13000, n: 1, unit: 'chars', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'session-start-chars.luna-bank-framework', period: '2026-W48', value: 43200, n: 1, unit: 'chars', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'sessions-per-week.claude-code', period: '2026-W46', value: 200, n: 200, unit: 'sessions', missing: ['pi'], row: 'bank-memory / Every platform' },
+    { id: 'sessions-per-week.opencode', period: '2026-W46', value: 80, n: 80, unit: 'sessions', missing: ['pi'], row: 'bank-memory / Every platform' },
+    { id: 'sessions-per-week.claude-code', period: '2026-W47', value: 150, n: 150, unit: 'sessions', missing: ['pi'], row: 'bank-memory / Every platform' },
+    { id: 'sessions-per-week.opencode', period: '2026-W47', value: 70, n: 70, unit: 'sessions', missing: ['pi'], row: 'bank-memory / Every platform' },
+    { id: 'bank-search-calls-per-session.claude-code', period: '2026-W47', value: 1.5, n: 50, unit: 'calls/session', missing: ['pi'], row: 'bank-memory / Read use' },
+    { id: 'bank-search-calls-per-session.opencode', period: '2026-W47', value: 0.5, n: 30, unit: 'calls/session', missing: ['pi'], row: 'bank-memory / Read use' },
+    { id: 'bank-search-zero-hit-share.claude-code', period: '2026-W47', value: 0.2, n: 75, unit: 'share', missing: ['pi'], row: 'bank-memory / Read use' },
+    { id: 'bank-search-zero-hit-share.opencode', period: '2026-W47', value: 0.1, n: 15, unit: 'share', missing: ['pi'], row: 'bank-memory / Read use' },
+    { id: 'knowledge-read-count.claude-code', period: '2026-W47', value: 120, n: 50, unit: 'reads', missing: ['pi'], row: 'bank-memory / Read use' },
+    { id: 'knowledge-read-count.opencode', period: '2026-W47', value: 40, n: 30, unit: 'reads', missing: ['pi'], row: 'bank-memory / Read use' },
+    { id: 'knowledge-notes-unread-90d.claude-code', period: 'all', value: 150, n: 250, unit: 'notes', missing: ['pi', 'history-90d'], current: true, row: 'bank-memory / Read use' },
+    { id: 'knowledge-notes-unread-90d.opencode', period: 'all', value: 170, n: 250, unit: 'notes', missing: ['pi', 'history-90d'], current: true, row: 'bank-memory / Read use' },
+    { id: 'knowledge-notes-created-per-week.global', period: 'days-0-0', value: 3, n: 100, unit: 'notes', missing: [], current: true, row: 'bank-memory / Knowledge growth' },
+    { id: 'knowledge-notes-created-per-week.luna-bank-framework', period: 'days-0-0', value: 2, n: 40, unit: 'notes', missing: [], current: true, row: 'bank-memory / Knowledge growth' },
+    { id: 'knowledge-notes-invalidated-per-week.global', period: 'days-0-0', value: 1, n: 100, unit: 'notes', missing: [], current: true, row: 'bank-memory / Knowledge growth' },
+    { id: 'knowledge-notes-invalidated-per-week.luna-bank-framework', period: 'days-0-0', value: 1, n: 40, unit: 'notes', missing: [], current: true, row: 'bank-memory / Knowledge growth' },
+    { id: 'knowledge-summary-defects-share.global', period: 'days-0-0', value: 0.05, n: 100, unit: 'share', missing: [], current: true, row: 'bank-memory / Knowledge quality' },
+    { id: 'knowledge-summary-defects-share.luna-bank-framework', period: 'days-0-0', value: 0.1, n: 40, unit: 'share', missing: [], current: true, row: 'bank-memory / Knowledge quality' },
+  ];
+
+  const ghMeasures = [
+    { id: 'curate-fix-prs-per-month.2026-10', period: 'days-0-0', value: 2, n: 10, unit: 'count', missing: [], row: 'curate / Reliable' },
+    { id: 'curate-fix-prs-per-month.2026-11', period: 'days-0-0', value: 1, n: 8, unit: 'count', missing: [], row: 'curate / Reliable' },
+    { id: 'hq-no-rework-share-proxy', period: 'days-14-44', value: 0.475, n: 242, unit: 'share', missing: ['acceptance'], row: 'orchestrate / High quality' },
+    { id: 'fix-prs-per-merged-pr.2026-10', period: 'days-0-0', value: 0.2, n: 100, unit: 'ratio', missing: [], row: 'orchestrate / No bugs from the process' },
+    { id: 'fix-prs-per-merged-pr.2026-11', period: 'days-0-0', value: 0.15, n: 80, unit: 'ratio', missing: [], row: 'orchestrate / No bugs from the process' },
+    { id: 'pr-open-to-merge-hours-median-proxy', period: 'days-0-7', value: 0.25, n: 60, unit: 'hours', missing: ['request-time'], row: 'orchestrate / Time' },
+  ];
+
+  if (offline) {
+    return { results, skipped: ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy', 'pr-open-to-merge-hours-median-proxy'] };
+  }
+  return { results: [...results, ...ghMeasures], skipped: [] };
+}
+
+function buildFixtureBank(root) {
+  const curate = join(root, '.cache', 'curate');
+  mkdirSync(curate, { recursive: true });
+
+  const day24 = new Date(2026, 10, 24, 10, 0, 0).getTime();
+  const day25 = new Date(2026, 10, 25, 11, 0, 0).getTime();
+  const day26 = new Date(2026, 10, 26, 9, 0, 0).getTime();
+
+  const runsJsonl = [
+    { run: '20261124-100000-proj', project: 'proj', state: 'failed', step: 'extract', class: 'timeout', costUsd: 1.5, durationMs: 30000, manual: true, at: day24 },
+    { run: '20261124-120000-proj', project: 'proj', state: 'ready', costUsd: 2.0, durationMs: 25000, at: day24 + 7200000 },
+    { run: '20261125-110000-proj', project: 'proj', state: 'failed', step: 'verify', class: 'content', costUsd: 0.5, durationMs: 20000, manual: true, at: day25 },
+    { run: '20261125-130000-proj', project: 'proj', state: 'ready', costUsd: 3.0, durationMs: 22000, at: day25 + 7200000 },
+    { run: '20261126-090000-proj', project: 'proj', state: 'ready', costUsd: 1.0, durationMs: 18000, at: day26 },
+  ];
+  writeFileSync(join(curate, 'runs.jsonl'), runsJsonl.map(r => JSON.stringify(r)).join('\n') + '\n');
+
+  // Run 1: step-folder layout with roles, claims, manifest, drafts, apply, findings
+  const r1 = join(curate, '20261124-120000-proj');
+  mkdirSync(join(r1, 'validate'), { recursive: true });
+  mkdirSync(join(r1, 'write'), { recursive: true });
+  mkdirSync(join(r1, 'draft'), { recursive: true });
+  mkdirSync(join(r1, 'apply'), { recursive: true });
+
+  writeFileSync(join(r1, 'roles.jsonl'), [
+    { role: 'extractor', attempt: 1, step: 'extract', model: 'haiku', ok: true, costUsd: 0.4, at: day24 },
+    { role: 'writer', attempt: 1, step: 'write', model: 'sonnet', ok: true, costUsd: 0.8, at: day24 },
+    { role: 'drafter', attempt: 1, step: 'draft', model: 'sonnet', ok: true, costUsd: 0.5, at: day24 },
+    { role: 'drafter', attempt: 2, step: 'verify', model: 'sonnet', ok: true, costUsd: 0.3, at: day24 },
+  ].map(r => JSON.stringify(r)).join('\n') + '\n');
+
+  writeFileSync(join(r1, 'validate', 'claims-fact.json'), JSON.stringify([
+    { id: 'c1', scope: 'proj' },
+    { id: 'c2', scope: 'global' },
+    { id: 'c3', scope: 'proj' },
+  ]));
+  writeFileSync(join(r1, 'validate', 'claims-lesson.json'), JSON.stringify([
+    { id: 'l1', scope: 'proj' },
+    { id: 'l2', scope: 'global' },
+  ]));
+  writeFileSync(join(r1, 'write', 'manifest.json'), JSON.stringify([
+    { target: 'proj/n1', status: 'new', claims: ['c1'] },
+    { target: 'global/n2', status: 'updated', claims: ['c2'] },
+    { target: 'proj/n3', status: 'skip', claims: ['c3'], reason: 'dup-note' },
+  ]));
+  writeFileSync(join(r1, 'draft', 'drafts.json'), JSON.stringify([
+    { target: 'skills/proj/s1/SKILL.md', claims: ['l1'] },
+    { target: 'rules/global/r1.md', claims: ['l2'] },
+    { target: 'skills/proj/s2/SKILL.md', claims: ['l2'], skip: 'covered' },
+  ]));
+  writeFileSync(join(r1, 'apply', 'apply.json'), JSON.stringify({
+    applied: [
+      { target: 'skills/proj/s1/SKILL.md', kind: 'skill', status: 'new', shownAt: 1000, appliedAt: 1000 + 2 * 60000 },
+    ],
+    declined: [
+      { target: 'rules/global/r1.md', kind: 'rule', reason: 'too narrow', shownAt: 1000, appliedAt: 1000 + 4 * 60000 },
+    ],
+    vetoed: [],
+  }));
+  writeFileSync(join(r1, 'findings.jsonl'), [
+    { at: day24, step: 'verify', severity: 'warn', message: 'warn: note frontmatter summary over 80 chars in knowledge/proj/n1.md' },
+    { at: day24, step: 'verify', role: 'drafter', severity: 'error', class: 'item', message: 'draft skills/proj/s1/SKILL.md: quote is a log line, not evidence' },
+    { at: day24, step: 'verify', role: 'drafter', severity: 'retry', message: 'retry verify' },
+  ].map(f => JSON.stringify(f)).join('\n') + '\n');
+
+  // Run 2: legacy flat layout
+  const r2 = join(curate, '20261125-130000-proj');
+  mkdirSync(join(r2, 'writer'), { recursive: true });
+  writeFileSync(join(r2, 'claims-fact.json'), JSON.stringify([{ id: 'c4', scope: 'proj' }]));
+  writeFileSync(join(r2, 'writer', 'manifest.json'), JSON.stringify([{ target: 'proj/n4', status: 'new', claims: ['c4'] }]));
+  writeFileSync(join(r2, 'drafts.json'), JSON.stringify([{ target: 'rules/proj/r2.md', claims: ['l3'] }]));
+  writeFileSync(join(r2, 'apply.json'), JSON.stringify([{ outcome: 'applied', target: 'rules/proj/r2.md' }]));
+}
+
+test('defaultOutputPath targets <bank>/work/luna-bank-framework/docs/audit-measures-dashboard/<date>-audit-measures-dashboard.html', () => {
+  const out = defaultOutputPath('/tmp/my-bank', NOW_MS);
+  const expectedDate = today(new Date(NOW_MS));
+  assert.equal(out, `/tmp/my-bank/work/luna-bank-framework/docs/audit-measures-dashboard/${expectedDate}-audit-measures-dashboard.html`);
+});
+
+test('generateDashboard renders all 25 measures, ended-only trends, partial marks, orchestrate waiting banner, and curate cache panels', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = buildFixtureReport({ offline: false });
+    const { html } = generateDashboard({ bank: root, reportData, now: NOW_MS });
+
+    // Plain '-' not em dash
+    assert.equal(html.includes('—'), false, 'HTML must not contain em dash');
+
+    // Theme tokens and dark mode via prefers-color-scheme
+    assert.match(html, /:root\s*\{/);
+    assert.match(html, /prefers-color-scheme:\s*dark/);
+
+    // Report run time shown
+    assert.match(html, /2026-11-26\s+14:30/);
+
+    // All 25 measures rendered as .m2 cells
+    const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
+    assert.equal(measureIds.length, 25, `expected 25 measures, got ${measureIds.length}`);
+
+    // Orchestrate tab shows waiting notice AND its 6 measures
+    const orchMatch = html.match(/<section[^>]+id="orchestrate"[\s\S]*?<\/section>/);
+    assert.ok(orchMatch, 'orchestrate tab section exists');
+    assert.ok(orchMatch[0].includes('waiting on orchestrate-runs-from-orca'), 'orchestrate tab shows waiting notice');
+    const orchMeasures = [...orchMatch[0].matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
+    assert.equal(orchMeasures.length, 6, 'orchestrate tab renders its 6 measures');
+
+    // Curate tab shows 4 KPIs, 4 groups, basis labels, dashed today bar, and report measures section
+    const curMatch = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/);
+    assert.ok(curMatch, 'curate tab section exists');
+    const curateHtml = curMatch[0];
+    assert.ok(curateHtml.includes('2/5'), 'KPI run fail shows 2/5');
+    assert.ok(curateHtml.includes('$2.00'), 'KPI burned on failed runs shows $2.00');
+    assert.ok(curateHtml.includes('3.0 phút'), 'KPI median review minutes shows 3.0 phút');
+    assert.ok(curateHtml.includes('2/5'), 'KPI manual starts shows 2/5');
+    assert.ok(curateHtml.includes('Đo từ bank audit report'), 'curate tab includes separate report measures section');
+    assert.match(curateHtml, /<rect[^>]*class="par"[^>]*>/, 'today bar uses dashed partial class="par"');
+    assert.match(curateHtml, /class="bs"/, 'curate panels print their basis');
+    // Ended days only in curate trend (24/11 = 50%, 25/11 = 50%; today 26/11 excluded from trend summary)
+    assert.ok(curateHtml.includes('50% -> 50%') || curateHtml.includes('50% → 50%'), 'ended-day trend includes only 24/11 and 25/11');
+
+    // Ended-only period trend on week measure with running week 2026-W48
+    const startCharsCell = html.match(/<div[^>]+data-measure-id="session-start-chars"[^>]*>/)?.[0] ?? '';
+    assert.ok(startCharsCell, 'session-start-chars cell exists');
+    assert.match(startCharsCell, /data-ended-periods="2026-W46,2026-W47"/, 'running week 2026-W48 excluded from ended periods');
+    assert.match(startCharsCell, /data-marks="[^"]*period not ended/, 'running week marked period not ended');
+    assert.match(startCharsCell, /data-partial="true"/, 'running week cell marked partial');
+
+    // current:true measure marked 'today'
+    const bytesCell = html.match(/<div[^>]+data-measure-id="orchestrate-skill-bytes"[^>]*>/)?.[0] ?? '';
+    assert.match(bytesCell, /data-marks="[^"]*today/, 'current:true cell marked today');
+    assert.match(bytesCell, /data-partial="true"/, 'current:true cell marked partial');
+
+    // Running month measure marked 'period not ended' AND 'today' when current:true
+    const invCell = html.match(/<div[^>]+data-measure-id="curate-written-invalidated-share"[^>]*>/)?.[0] ?? '';
+    assert.match(invCell, /data-marks="[^"]*period not ended/, 'running month 2026-11 marked period not ended');
+    assert.match(invCell, /data-marks="[^"]*today/, 'current:true marked today');
+    assert.match(invCell, /data-ended-periods="2026-10"/, 'ended periods include 2026-10 only');
+
+    // verifyHtml passes on valid generated HTML across week, month, days
+    const v = verifyHtml(html, reportData, { now: NOW_MS });
+    assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
+    assert.ok(v.windowsChecked.includes('week') && v.windowsChecked.includes('month') && v.windowsChecked.includes('days'), `checked windows: ${v.windowsChecked}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('generateDashboard keeps all 25 measures rendered when --offline skips 4 gh measures', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-off-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = buildFixtureReport({ offline: true });
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+    const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
+    assert.equal(measureIds.length, 25, `expected 25 measures even offline, got ${measureIds.length}`);
+    const skippedIds = [...html.matchAll(/data-measure-id="([^"]+)"[^>]*data-skipped="true"/g)].map(m => m[1]);
+    assert.equal(skippedIds.length, 4);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('CLI generates HTML and --verify passes on match and exits non-zero on cell mismatch', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-cli-'));
+  try {
+    buildFixtureBank(root);
+    const reportPath = join(root, 'report.json');
+    const outPath = join(root, 'out.html');
+    const reportData = buildFixtureReport({ offline: true });
+    writeFileSync(reportPath, JSON.stringify(reportData));
+
+    const gen = spawnSync(process.execPath, [
+      CLI, outPath, '--bank', root, '--report-json', reportPath, '--offline', '--now', String(NOW_MS),
+    ], { encoding: 'utf8' });
+    assert.equal(gen.status, 0, `generator CLI failed: ${gen.stderr}`);
+    assert.ok(existsSync(outPath), 'output HTML written');
+
+    const okRun = spawnSync(process.execPath, [
+      CLI, '--verify', outPath, '--bank', root, '--report-json', reportPath, '--offline', '--now', String(NOW_MS),
+    ], { encoding: 'utf8' });
+    assert.equal(okRun.status, 0, `verify CLI failed: ${okRun.stderr}`);
+
+    // Tamper with a cell value (week measure sessions-per-week)
+    const html = readFileSync(outPath, 'utf8');
+    const tampered = html.replace(
+      /(data-measure-id="sessions-per-week"[^>]*data-raw-value=")[^"]+(")/,
+      '$1999999$2',
+    );
+    assert.notEqual(tampered, html, 'tamper must change sessions-per-week data-raw-value');
+    const badPath = join(root, 'bad.html');
+    writeFileSync(badPath, tampered);
+
+    const badRun = spawnSync(process.execPath, [
+      CLI, '--verify', badPath, '--bank', root, '--report-json', reportPath, '--offline', '--now', String(NOW_MS),
+    ], { encoding: 'utf8' });
+    assert.notEqual(badRun.status, 0, '--verify must exit non-zero on value mismatch');
+    assert.match(badRun.stderr, /sessions-per-week/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
