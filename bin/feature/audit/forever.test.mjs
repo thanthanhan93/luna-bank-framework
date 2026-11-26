@@ -57,19 +57,19 @@ test('repo loader reads the committed orchestrate tree', () => {
   assert.match(FOREVER.repo({}).orchestrateTree, /orchestrate\//);
 });
 
-test('repo loader reads archive/agent-skills/orchestration/orchestrate/ when only archive exists', () => {
+test('repo loader reads prompts/archive/agent-skills/orchestration/orchestrate/ when only archive exists', () => {
   const repo = mkdtempSync(join(tmpdir(), 'audit-archive-only-'));
   const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
   try {
     git('init', '-q');
     git('config', 'user.name', 'Test');
     git('config', 'user.email', 'test@example.invalid');
-    const dir = join(repo, 'archive/agent-skills/orchestration/orchestrate');
+    const dir = join(repo, 'prompts/archive/agent-skills/orchestration/orchestrate');
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, 'SKILL.md'), '---\nname: orchestrate\n---\nbody\n');
     git('add', '.');
     git('commit', '-qm', 'archive only');
-    assert.match(FOREVER.repo({ repo }).orchestrateTree, /\tarchive\/agent-skills\/orchestration\/orchestrate\/SKILL\.md$/);
+    assert.match(FOREVER.repo({ repo }).orchestrateTree, /\tprompts\/archive\/agent-skills\/orchestration\/orchestrate\/SKILL\.md$/);
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 

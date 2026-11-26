@@ -5,17 +5,17 @@ import { sliceMarkdownSections } from './sections.mjs';
 
 export const ROLE_SECTIONS = {
   extractor: [
-    { file: 'protocol/log.md', headings: ['Failures', 'Lessons', 'Facts'] },
-    { file: 'protocol/glossary.md', headings: ['Scope', 'Lesson', 'Pointer', 'Fact'] }
+    { file: 'prompts/protocol/log.md', headings: ['Failures', 'Lessons', 'Facts'] },
+    { file: 'prompts/protocol/glossary.md', headings: ['Scope', 'Lesson', 'Pointer', 'Fact'] }
   ],
   writer: [
-    { file: 'protocol/knowledge.md', headings: ['Note format', 'The knowledge test', 'Where behaviour facts live'] },
-    { file: 'protocol/glossary.md', headings: ['Knowledge note', 'Explaining fact', 'Pointer', 'INDEX', 'Invalidate', 'Slug', '`summary:`', 'Scope'] }
+    { file: 'prompts/protocol/knowledge.md', headings: ['Note format', 'The knowledge test', 'Where behaviour facts live'] },
+    { file: 'prompts/protocol/glossary.md', headings: ['Knowledge note', 'Explaining fact', 'Pointer', 'INDEX', 'Invalidate', 'Slug', '`summary:`', 'Scope'] }
   ],
   drafter: [
-    { file: 'protocol/protocol.md', headings: ['Rules'] },
-    { file: 'protocol/rule-skill.md', headings: ['Name', 'Body', 'Description', 'File boundaries'] },
-    { file: 'protocol/glossary.md', headings: ['Lesson', 'Learned skill', 'Skill: outside the bank', '`source:` on a rule'] }
+    { file: 'prompts/protocol/protocol.md', headings: ['Rules'] },
+    { file: 'prompts/protocol/rule-skill.md', headings: ['Name', 'Body', 'Description', 'File boundaries'] },
+    { file: 'prompts/protocol/glossary.md', headings: ['Lesson', 'Learned skill', 'Skill: outside the bank', '`source:` on a rule'] }
   ]
 };
 

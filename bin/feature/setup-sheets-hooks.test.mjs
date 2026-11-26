@@ -10,7 +10,7 @@ test('pstack bank and orca playbooks linked for every project, rerun ok', () => 
   const env = claudeEnv(home);
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   for (const name of ['bank.md', 'orca.md']) {
-    const src = join(ROOT_DIR, 'pstack', name);
+    const src = join(ROOT_DIR, 'prompts', 'pstack', name);
     const dst = join(home, '.agents/playbooks', name);
     assert.ok(lstatSync(dst).isSymbolicLink());
     assert.equal(realpathSync(dst), realpathSync(src));
@@ -27,7 +27,7 @@ test('pstack playbook conflict leaves foreign file untouched and exits 1', () =>
   writeFileSync(dst, 'foreign playbook');
   const r = run(claudeEnv(home), 'setup');
   assert.equal(r.status, 1, r.stdout + r.stderr);
-  assert.match(r.stdout, /^conflict ~\/\.agents\/playbooks\/orca\.md -> <repo>\/pstack\/orca\.md/m);
+  assert.match(r.stdout, /^conflict ~\/\.agents\/playbooks\/orca\.md -> <repo>\/prompts\/pstack\/orca\.md/m);
   assert.equal(readFileSync(dst, 'utf8'), 'foreign playbook');
 });
 

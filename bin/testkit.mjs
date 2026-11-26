@@ -9,7 +9,7 @@ import { today } from './infra/time.mjs';
 import { runFiles } from './entity/run.mjs';
 
 export const SCRIPT = new URL('./bank.mjs', import.meta.url).pathname;
-export const PSTACK_PIN = readFileSync(new URL('../pstack/version', import.meta.url), 'utf8').trim();
+export const PSTACK_PIN = readFileSync(new URL('../prompts/pstack/version', import.meta.url), 'utf8').trim();
 // Raise infra/git.mjs git() timeout (default 2000ms) so tests do not flake under load.
 process.env.BANK_GIT_TIMEOUT_MS ??= '60000';
 // Same for the opencode adapter's bank() spawn (default 5s): node startup under CPU load must not time out the system prompt tests.

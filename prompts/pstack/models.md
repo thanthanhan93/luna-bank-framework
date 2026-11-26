@@ -10,22 +10,22 @@ Registry: each framework role and the file that defines it.
 
 | role | file |
 | --- | --- |
-| implementer | agents/implementer.md |
-| reviewer | agents/reviewer.md |
-| thinker | agents/thinker.md |
-| researcher | agents/researcher.md |
-| dumbee | agents/dumbee.md |
-| lead | agents/lead.md |
-| comment-sicko | agents/comment-sicko.md |
-| thermo-nuclear-reviewer | agents/thermo-nuclear-reviewer.md |
-| poteto-agent | agents/poteto-agent.md |
+| implementer | prompts/agents/implementer.md |
+| reviewer | prompts/agents/reviewer.md |
+| thinker | prompts/agents/thinker.md |
+| researcher | prompts/agents/researcher.md |
+| dumbee | prompts/agents/dumbee.md |
+| lead | prompts/agents/lead.md |
+| comment-sicko | prompts/agents/comment-sicko.md |
+| thermo-nuclear-reviewer | prompts/agents/thermo-nuclear-reviewer.md |
+| poteto-agent | prompts/agents/poteto-agent.md |
 
 ## Presets
 
 A session picks one preset; default `cheap`.
 Cells name the CLI that runs the role.
 The `lead` column names the CLI that runs each item lead; the `claude lead` row of Models holds its model.
-Soft guidance for `pstack/orca.md`, not enforced.
+Soft guidance for `prompts/pstack/orca.md`, not enforced.
 
 | preset | lead | implementer | reviewer | thinker | researcher |
 | --- | --- | --- | --- | --- | --- |

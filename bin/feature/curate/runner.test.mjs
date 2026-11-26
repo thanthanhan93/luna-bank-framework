@@ -12,7 +12,7 @@ import { realOrSelf } from '../../infra/fs.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { putIn } from '../../testkit.mjs';
 
-const agentFile = a => join(ROOT, 'commands', 'curate', 'agents', `${a}.md`);
+const agentFile = a => join(ROOT, 'prompts', 'commands', 'curate', 'agents', `${a}.md`);
 const tmp = () => mkdtempSync(join(tmpdir(), 'runner-'));
 
 const fakeSpawn = emit => () => {

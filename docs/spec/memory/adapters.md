@@ -6,14 +6,14 @@ The adapters serve `docs/goals.md` "bank-memory" by bringing bank context and ch
 
 ## Terms
 
-Shared terms are owned by `protocol/glossary.md`.
+Shared terms are owned by `prompts/protocol/glossary.md`.
 An **adapter** maps a host event to bank commands and maps their replies to the host.
 A **child session** is an opencode session with a parent or one marked `BANK_DISPATCH=1`; a marked session without a parent is a **top-level worker**.
 
 ## Owners
 
-- `pstack/orca.md` § Orca cross-CLI dispatch owns dispatch behaviour.
-- `protocol/protocol.md` § Bank and Guards owns agent use of the bank and guards.
+- `prompts/pstack/orca.md` § Orca cross-CLI dispatch owns dispatch behaviour.
+- `prompts/protocol/protocol.md` § Bank and Guards owns agent use of the bank and guards.
 - [README](README.md) owns context blocks, backlog sync and bank sync; [curator](curator.md) owns background curate; [guards](guards.md) owns guard decisions.
 
 ## Interfaces
@@ -21,7 +21,7 @@ A **child session** is an opencode session with a parent or one marked `BANK_DIS
 - **Hosts**: Claude Code hooks and the opencode plugin receive session, prompt, tool, compaction and shutdown events; replies supply context or deny decisions.
 - **Bank**: commands read context, guards, logs and configuration; write skill links, stubs, signals and background-job state.
 - **Git**: setup installs checkout and merge hooks; those maintain the local graph and its freshness stamp.
-- **Dispatch**: opencode reads `BANK_DISPATCH`; dispatch itself is owned by `pstack/orca.md`.
+- **Dispatch**: opencode reads `BANK_DISPATCH`; dispatch itself is owned by `prompts/pstack/orca.md`.
 
 ## Steps
 

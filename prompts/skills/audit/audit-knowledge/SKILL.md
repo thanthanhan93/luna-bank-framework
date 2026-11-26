@@ -13,7 +13,7 @@ Tell the owner whether knowledge notes are worth keeping (write side) and whethe
 
 ## Write questions
 
-1. **Knowledge test.** Does each live note pass the knowledge test in `protocol/knowledge.md`?
+1. **Knowledge test.** Does each live note pass the knowledge test in `prompts/protocol/knowledge.md`?
    Data: live notes are knowledge notes without `invalid_at:`; an LLM grader reads each note against the test text.
 2. **Still true.** Is each note's fact still true today?
    Data: re-check the note's `source:` (open the file at the cited path, rerun the command, open the URL); unverifiable is its own bucket, not true.
@@ -21,10 +21,10 @@ Tell the owner whether knowledge notes are worth keeping (write side) and whethe
    Data: `bank search` with the note's summary terms, plus `rg` over rules and learned skills.
 4. **Summary.** Does the `summary:` line let an agent pick the note from the INDEX or a search hit?
    Data: the INDEX the session shows (`bank context index` run from the project's checkout) and the summary line alone, judged against the note body.
-5. **Scope and home.** Is the note in the right scope, and is a note its right home per Where behaviour facts live in `protocol/knowledge.md`?
-   Data: `protocol/knowledge.md` Where behaviour facts live plus `bank search <p> docs` (owner decisions and any project overview `## Docs`) say whether the repo takes docs PRs; a repo that takes none keeps its facts as notes.
+5. **Scope and home.** Is the note in the right scope, and is a note its right home per Where behaviour facts live in `prompts/protocol/knowledge.md`?
+   Data: `prompts/protocol/knowledge.md` Where behaviour facts live plus `bank search <p> docs` (owner decisions and any project overview `## Docs`) say whether the repo takes docs PRs; a repo that takes none keeps its facts as notes.
 6. **Leak.** Why did failing notes get in, and does the write path still let them in?
-   Data: fail rate by `created:` date; `git log` of `protocol/knowledge.md` and the curate writer prompt for when a clause landed; curate-written notes cite a curate run in the bank's git log, the rest came from a session; curate skips and their reasons are in the curate decision ledger.
+   Data: fail rate by `created:` date; `git log` of `prompts/protocol/knowledge.md` and the curate writer prompt for when a clause landed; curate-written notes cite a curate run in the bank's git log, the rest came from a session; curate skips and their reasons are in the curate decision ledger.
 
 ## Read questions
 

@@ -6,14 +6,14 @@ These practices serve `docs/goals.md` § Framework by measuring behaviour, findi
 
 ## Terms
 
-Shared backlog terms are defined in `protocol/glossary.md`.
+Shared backlog terms are defined in `prompts/protocol/glossary.md`.
 A diagnosis identifies the first place a failure occurred; an eval measures behaviour; a design review settles how a change should work.
 
 ## Owners
 
-- `protocol/backlog.md` § Backlog item format: fix-item fields.
+- `prompts/protocol/backlog.md` § Backlog item format: fix-item fields.
 - `docs/policies/design-standards.md` § Testing prompt changes: eval rung and comparison.
-- `agent-skills/utility/project-standard/SKILL.md` § ADR: when an ADR is needed.
+- `prompts/skills/utility/project-standard/SKILL.md` § ADR: when an ADR is needed.
 - The `redesign` and `settle-decision` skills: design option and decision workflows.
 
 ## Interfaces
@@ -40,7 +40,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| fix item | normal | the item records `Cause: <path:line or PR n>` and `catchable: yes\|no` before closure, per `protocol/backlog.md` § Backlog item format | - | prompt: protocol/backlog.md § Backlog item format |
+| fix item | normal | the item records `Cause: <path:line or PR n>` and `catchable: yes\|no` before closure, per `prompts/protocol/backlog.md` § Backlog item format | - | prompt: prompts/protocol/backlog.md § Backlog item format |
 | fix item | either field missing at `backlog done` | stderr warns and the item still closes | missing evidence remains missing | test: bin/feature/backlog.test.mjs "backlog done: a kind fix item without Cause: or catchable: warns on stderr and still closes; with both it is silent" |
 | fix item | either field missing at backlog sync | warning; merged item still closes | missing evidence remains missing | test: bin/feature/backlog-sync.test.mjs "sync: a merged kind fix item without Cause: adds a warn line; a kind fix item with both stays quiet" |
 
@@ -58,7 +58,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 | Invariant | Proven by |
 |---|---|
-| A fix-item cause and catchability are retained in the item. | prompt: protocol/backlog.md § Backlog item format |
+| A fix-item cause and catchability are retained in the item. | prompt: prompts/protocol/backlog.md § Backlog item format |
 | The owner chooses the design. | none |
 
 ## Reference

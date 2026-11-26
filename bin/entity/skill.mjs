@@ -9,7 +9,7 @@ import { cfg } from '../infra/config.mjs';
 
 export const SKILLS_DIR = 'skills';
 export const SKILL_DESC_MAX = 250;
-export const SYSTEM_SKILLS_DIR = join(HOME, '.agents', 'skills'), FRAMEWORK_SKILLS_DIR = join(ROOT, 'agent-skills'), FRAMEWORK_COMMANDS_DIR = join(ROOT, 'commands'), ARCHIVE_SKILLS_DIR = join(ROOT, 'archive', 'agent-skills');
+export const SYSTEM_SKILLS_DIR = join(HOME, '.agents', 'skills'), FRAMEWORK_SKILLS_DIR = join(ROOT, 'prompts', 'skills'), FRAMEWORK_COMMANDS_DIR = join(ROOT, 'prompts', 'commands'), ARCHIVE_SKILLS_DIR = join(ROOT, 'prompts', 'archive', 'agent-skills');
 
 const CLAUDE_SKILLS_REL = ['.claude', 'skills'];
 

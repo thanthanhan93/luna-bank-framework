@@ -6,30 +6,30 @@ Orchestrate serves `docs/goals.md` "orchestrate": one process takes a request to
 
 ## Terms
 
-Shared terms (item, item link, item status, log) are owned by `protocol/glossary.md`.
+Shared terms (item, item link, item status, log) are owned by `prompts/protocol/glossary.md`.
 
 - **Lead**: the session that matched a playbook and owns the request to its deliverable; it briefs, verifies and talks to the owner.
 - **Dispatcher**: the lead of a multi-item run; the only writer of item status.
 - **Owner (of a unit)**: the in-session subagent or Orca worker that implements one unit; for a multi-item run, an Orca lead per item.
 - **Preset**: the session's choice of which CLI runs each role.
 - **Item worktree**: `.worktrees/<branch>` on its own branch from `origin/<default-branch>`; it is the PR branch.
-- **Pstack**: the external pstack plugin, pinned by `pstack/version`; `poteto-mode` is its lead skill.
+- **Pstack**: the external pstack plugin, pinned by `prompts/pstack/version`; `poteto-mode` is its lead skill.
 
 ## Owners
 
 - pstack `skills/poteto-mode/SKILL.md` (lead behaviour, playbook match, subagents, review gate, autonomy) and its `playbooks/*.md`.
-- `pstack/bank.md` "Bank bridge": worktrees, merge not rebase, Todo ticks, one PR per approval, session-log handoff, dispatcher-only status, `DEFAULT:` comments.
-- `pstack/orca.md` "Orca cross-CLI dispatch": presets, Orca workers and leads, review then escalation, backlog `review` gate.
-- `pstack/models.md`: roles, presets, model per role and CLI, `default effort`; `docs/adr/0045-orchestrator-picks-per-unit-effort.md` for the per-unit effort decision.
-- `protocol/protocol.md` "Backlog item" and "Log"; `protocol/backlog.md` (lanes, verbs, link); `protocol/log.md` "Handoff".
-- `agents/implementer.md`, `agents/reviewer.md`, `agents/thinker.md`, `agents/researcher.md`, `agents/dumbee.md`: role contracts.
+- `prompts/pstack/bank.md` "Bank bridge": worktrees, merge not rebase, Todo ticks, one PR per approval, session-log handoff, dispatcher-only status, `DEFAULT:` comments.
+- `prompts/pstack/orca.md` "Orca cross-CLI dispatch": presets, Orca workers and leads, review then escalation, backlog `review` gate.
+- `prompts/pstack/models.md`: roles, presets, model per role and CLI, `default effort`; `docs/adr/0045-orchestrator-picks-per-unit-effort.md` for the per-unit effort decision.
+- `prompts/protocol/protocol.md` "Backlog item" and "Log"; `prompts/protocol/backlog.md` (lanes, verbs, link); `prompts/protocol/log.md` "Handoff".
+- `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/thinker.md`, `prompts/agents/researcher.md`, `prompts/agents/dumbee.md`: role contracts.
 - Bank guards `tool-cap-block`, `no-nested-subagent`, `auto-mode-override` in `$MEMORY_BANK/guards/global/`: owned and run by the guard engine (`docs/spec/memory/guards.md`), not tested in this repo.
 
 ## Interfaces
 
-- Reads the request, `CLAUDE.md`, the owner's rules, and project playbooks under `~/.agents/playbooks/` (linked by `bank setup` from `pstack/`).
+- Reads the request, `CLAUDE.md`, the owner's rules, and project playbooks under `~/.agents/playbooks/` (linked by `bank setup` from `prompts/pstack/`).
 - Reads and writes backlog items, links, Todo lines and Comments through `bank backlog` verbs; their format and code belong to `docs/spec/memory/README.md`.
-- Writes the session log and its `Handoff:` section per `protocol/log.md`.
+- Writes the session log and its `Handoff:` section per `prompts/protocol/log.md`.
 - Creates branches and worktrees under `.worktrees/`, commits, pushes, opens PRs through `gh`.
 - Starts in-session subagents (Agent tool) and Orca workers (`orchestration` skill); reads their reports and `worker_done`.
 - Is constrained by the hooks `git-guard` (both CLIs) and `agent-isolation` (Claude Code only).
@@ -57,7 +57,7 @@ Trigger/Input: a goal that outlives the session, or a ready item named by the us
 | `bank backlog add` | no `--intent` | item created in lane `triage`, no `Intent:` line | item waits in triage | test: bin/feature/backlog.test.mjs "backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo" |
 | `bank backlog add` | `--waits-on` given | item created in lane `todo` | promoted to `ready` by `backlog sync` once its waits-on item is done | test: bin/feature/backlog.test.mjs "backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo" |
 | `bank backlog add` | `--kind` missing or not a kind | exit 2, usage on stderr | no item written | test: bin/feature/backlog.test.mjs "backlog add: --kind required, frontmatter kind, id is the plain slug, --parent writes Parent:" |
-| queue | multi-item run | work list built from `ready` items | none | prompt: `pstack/bank.md` § Bank bridge |
+| queue | multi-item run | work list built from `ready` items | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 
 ### 3. Worktree and claim
 
@@ -65,7 +65,7 @@ Trigger/Input: an item about to be worked.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| item | normal | `git fetch`, item worktree from `origin/<default-branch>`, `bank backlog claim <id>` from inside it writes the link | none | prompt: `pstack/bank.md` § Bank bridge; test: bin/feature/backlog.test.mjs "backlog claim: link file has branch, checkout and linked lines; a one-line legacy link is ignored by linkOf" |
+| item | normal | `git fetch`, item worktree from `origin/<default-branch>`, `bank backlog claim <id>` from inside it writes the link | none | prompt: `prompts/pstack/bank.md` § Bank bridge; test: bin/feature/backlog.test.mjs "backlog claim: link file has branch, checkout and linked lines; a one-line legacy link is ignored by linkOf" |
 | `backlog claim` | run from the main checkout without `--branch` | exit 1, message names the worktree step | no link written | test: bin/feature/backlog.test.mjs "backlog: add, duplicate exit 2, claim, release, drop, done, bad id" |
 | `backlog claim` | detached HEAD or non-git cwd | exit 1 | no link written | test: bin/feature/backlog.test.mjs "backlog claim: detached HEAD and non-git cwd are refused, no link written" |
 | `backlog claim` | item linked to another branch | stdout `<id> taken by <branch>`, exit 1 | link unchanged | test: bin/feature/backlog.test.mjs "backlog: concurrent claimants, context output, sort, tags, cap, unavailable" |
@@ -80,13 +80,13 @@ Trigger/Input: a unit of work ready to delegate.
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | unit | normal, preset keeps the role in-session | Agent call to `pstack:poteto-agent` with an explicit model from the role row and a kickoff starting `Read <path>/worker.md before anything else.` | none | prompt: pstack poteto-mode `SKILL.md` § Subagents, § Non-negotiables |
-| unit | preset routes the role to another CLI | Orca worker started with `--worktree path:<worktree>`, model from the `pstack/models.md` row, effort picked per unit; spec starts with the `worker.md` and role file reads | none | prompt: `pstack/orca.md` § Orca cross-CLI dispatch |
-| effort choice | any dispatch | one `DEFAULT: effort <level> for <unit> - <reason>` backlog comment | none | prompt: `pstack/bank.md` § Bank bridge, `pstack/orca.md` § Orca cross-CLI dispatch |
-| file-writing delegate | normal | exclusive `.worktrees/<branch>` named in the brief, spawned without `isolation` | none | prompt: `pstack/bank.md` § Bank bridge |
+| unit | preset routes the role to another CLI | Orca worker started with `--worktree path:<worktree>`, model from the `prompts/pstack/models.md` row, effort picked per unit; spec starts with the `worker.md` and role file reads | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
+| effort choice | any dispatch | one `DEFAULT: effort <level> for <unit> - <reason>` backlog comment | none | prompt: `prompts/pstack/bank.md` § Bank bridge, `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
+| file-writing delegate | normal | exclusive `.worktrees/<branch>` named in the brief, spawned without `isolation` | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | Agent call | `isolation` set and the type is a framework role or Explore, or the brief names `.worktrees/` (Claude Code) | `isolation` stripped, other fields kept | none | test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation for read-only and implementer tiers even without an item path"; test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation when the brief names an item worktree, keeps every other field" |
-| multi-item run | one owner per ready item | Orca Claude lead per item in `.worktrees/<id>`, claimed by the dispatcher with `--branch --checkout` | a stuck or failed owner is replaced by a fresh Orca worker on the same worktree | prompt: `pstack/orca.md` § Orca cross-CLI dispatch |
-| status write | dispatcher | `running` with `assignee:` and `--dispatch` when an owner starts | owners only comment, never run `backlog status` | prompt: `pstack/bank.md` § Bank bridge; test: bin/feature/backlog.test.mjs "backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items" |
-| `agy` worker | stops on quota | dispatcher switches account, restarts the unit, records a `DEFAULT:` comment | running workers keep the old account | prompt: `pstack/orca.md` § Orca cross-CLI dispatch |
+| multi-item run | one owner per ready item | Orca Claude lead per item in `.worktrees/<id>`, claimed by the dispatcher with `--branch --checkout` | a stuck or failed owner is replaced by a fresh Orca worker on the same worktree | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
+| status write | dispatcher | `running` with `assignee:` and `--dispatch` when an owner starts | owners only comment, never run `backlog status` | prompt: `prompts/pstack/bank.md` § Bank bridge; test: bin/feature/backlog.test.mjs "backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items" |
+| `agy` worker | stops on quota | dispatcher switches account, restarts the unit, records a `DEFAULT:` comment | running workers keep the old account | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | subagent | Agent call from a subagent | blocked | the subagent does the work or reports back | none (bank guard `no-nested-subagent`) |
 | subagent | tool-call budget spent | further calls blocked | report lists what is done and what remains; remainder goes to a fresh subagent | none (bank guard `tool-cap-block`) |
 
@@ -96,9 +96,9 @@ Trigger/Input: a brief naming the worktree and files.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| brief | normal | implementer edits listed files only, writes a failing test first, commits its own files, reports | none | prompt: `agents/implementer.md` § Scope, § Test, § Commit, § Report |
-| brief | needs a file outside the brief | blocker in the report | no edit outside the brief | prompt: `agents/implementer.md` § Scope |
-| change | runnable path exists | run once on real inputs before done | fixture-only pass reported as not done | prompt: `agents/implementer.md` § Test |
+| brief | normal | implementer edits listed files only, writes a failing test first, commits its own files, reports | none | prompt: `prompts/agents/implementer.md` § Scope, § Test, § Commit, § Report |
+| brief | needs a file outside the brief | blocker in the report | no edit outside the brief | prompt: `prompts/agents/implementer.md` § Scope |
+| change | runnable path exists | run once on real inputs before done | fixture-only pass reported as not done | prompt: `prompts/agents/implementer.md` § Test |
 | delegate report | lead receives it | lead reviews the diff and writes its own summary | none | prompt: pstack poteto-mode `SKILL.md` § Subagents |
 
 ### 6. Review and escalation
@@ -107,9 +107,9 @@ Trigger/Input: an implementer diff.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| diff | normal | an independent reviewer that did not write it returns a verdict before `worker_done` or PR | none | prompt: `pstack/orca.md` § Orca cross-CLI dispatch; `agents/reviewer.md` |
-| diff | preset routes `reviewer` to another CLI | Orca reviewer worker with `agents/reviewer.md` and the `reviewer` row | none | prompt: `pstack/orca.md` § Orca cross-CLI dispatch |
-| unit | fails review twice | implementer re-run via Orca on the `escalation` row | none | prompt: `pstack/orca.md` § Orca cross-CLI dispatch |
+| diff | normal | an independent reviewer that did not write it returns a verdict before `worker_done` or PR | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch; `prompts/agents/reviewer.md` |
+| diff | preset routes `reviewer` to another CLI | Orca reviewer worker with `prompts/agents/reviewer.md` and the `reviewer` row | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
+| unit | fails review twice | implementer re-run via Orca on the `escalation` row | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | review gate | no independent reviewer can run | `BLOCKED: independent review` in the todolist; merge-ready stays closed | report names which reviewers ran and which are missing | prompt: pstack poteto-mode `SKILL.md` § Subagents |
 
 ### 7. Pull request
@@ -118,12 +118,12 @@ Trigger/Input: a reviewed branch.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| branch | normal | finished Todo lines ticked, `git fetch` and merge of `origin/<default-branch>`, PR opened ready with an `## Asked vs delivered` section, Todo ticked again | none | prompt: `pstack/bank.md` § Bank bridge; pstack `playbooks/opening-a-pr.md` |
-| pushed branch | update needed | merge of the default branch, never rebase | none | prompt: `pstack/bank.md` § Bank bridge |
+| branch | normal | finished Todo lines ticked, `git fetch` and merge of `origin/<default-branch>`, PR opened ready with an `## Asked vs delivered` section, Todo ticked again | none | prompt: `prompts/pstack/bank.md` § Bank bridge; pstack `playbooks/opening-a-pr.md` |
+| pushed branch | update needed | merge of the default branch, never rebase | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | `git push` | the branch's PR is merged and none is open | denied | nothing pushed | test: bin/feature/git-guard.test.mjs "git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; gh failure allows" |
 | `git push` | `gh` fails | allowed | none | test: bin/feature/git-guard.test.mjs "git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; gh failure allows" |
-| item | PR exists | dispatcher sets `review` | never before the PR exists | prompt: `pstack/orca.md` § Orca cross-CLI dispatch |
-| Orca lead | reports done | `worker_done` carries PR URL, verdict, pinned head SHA, session log path | missing log path: dispatcher rejects and sends the lead back | prompt: `pstack/orca.md` § Orca cross-CLI dispatch |
+| item | PR exists | dispatcher sets `review` | never before the PR exists | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
+| Orca lead | reports done | `worker_done` carries PR URL, verdict, pinned head SHA, session log path | missing log path: dispatcher rejects and sends the lead back | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 
 ### 8. Merge approval
 
@@ -131,9 +131,9 @@ Trigger/Input: a merge-ready PR.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| PR | normal | owner asked before each merge; one approval covers one PR; worktree removed after merge | none | prompt: `pstack/bank.md` § Bank bridge; `CLAUDE.md` § Orchestration |
-| PR | no owner approval | not merged | PR stays open | prompt: `pstack/bank.md` § Bank bridge |
-| reversible choice | during the run | default picked, `DEFAULT: <choice> - owner to confirm` comment; all listed once in the final report | none | prompt: `pstack/bank.md` § Bank bridge |
+| PR | normal | owner asked before each merge; one approval covers one PR; worktree removed after merge | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `CLAUDE.md` § Orchestration |
+| PR | no owner approval | not merged | PR stays open | prompt: `prompts/pstack/bank.md` § Bank bridge |
+| reversible choice | during the run | default picked, `DEFAULT: <choice> - owner to confirm` comment; all listed once in the final report | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | merged PR | `backlog sync` runs | linked item moved to `done/` | an open PR keeps the item open | test: bin/feature/backlog-sync.test.mjs "sync: a landing PR merged after link time moves the item to done/ with the Done line and drops link and cache entry"; test: bin/feature/backlog-sync.test.mjs "sync: an open landing PR keeps the item and caches OPEN with the PR number, even beside an older merged one" |
 
 ### 9. Handoff
@@ -142,27 +142,27 @@ Trigger/Input: end of the run, a pause, or a pickup.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| run end | normal | session log written or updated before the final reply, PR or not | none | prompt: `pstack/bank.md` § Bank bridge |
-| pause | normal | `Handoff:` section written per `protocol/log.md`; backlog items not edited | none | prompt: `pstack/bank.md` § Bank bridge; `protocol/log.md` § Handoff |
-| pickup | normal | previous `Handoff:` (`bank recent`) and claimed item (`bank backlog show`) read first | the project checkpoint is read only when neither names the work | prompt: `pstack/bank.md` § Bank bridge |
-| dispatcher | all items settle | dispatcher writes its own session log and hands merge-ready PRs to the owner | none | prompt: `pstack/orca.md` § Orca cross-CLI dispatch |
+| run end | normal | session log written or updated before the final reply, PR or not | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
+| pause | normal | `Handoff:` section written per `prompts/protocol/log.md`; backlog items not edited | none | prompt: `prompts/pstack/bank.md` § Bank bridge; `prompts/protocol/log.md` § Handoff |
+| pickup | normal | previous `Handoff:` (`bank recent`) and claimed item (`bank backlog show`) read first | the project checkpoint is read only when neither names the work | prompt: `prompts/pstack/bank.md` § Bank bridge |
+| dispatcher | all items settle | dispatcher writes its own session log and hands merge-ready PRs to the owner | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 
 ## Invariants
 
 - No item is claimed and no branch is switched in the main checkout without an explicit dispatcher claim. Proven by: test: bin/feature/backlog.test.mjs "backlog: add, duplicate exit 2, claim, release, drop, done, bad id"; test: bin/feature/git-guard.test.mjs "git-guard: blocks checkout/switch away from main in main checkout, allows in worktrees, file restore, self-switch; allows push on main and in worktree without gh stub".
-- A PR merges only on the owner's approval for that PR. Proven by: prompt: `pstack/bank.md` § Bank bridge.
+- A PR merges only on the owner's approval for that PR. Proven by: prompt: `prompts/pstack/bank.md` § Bank bridge.
 - Every diff gets an independent review before PR; self-review, tests or CI never count as that verdict. Proven by: prompt: pstack poteto-mode `SKILL.md` § Subagents.
-- Only the dispatcher writes item status. Proven by: prompt: `pstack/bank.md` § Bank bridge.
-- A pushed branch is never rebased. Proven by: prompt: `pstack/bank.md` § Bank bridge.
-- Model names live only in `pstack/models.md` Models. Proven by: test: bin/entity/pstack-models.test.mjs "registryProblems: real repo is clean, accepts bare cells, and reports fixture errors".
-- Reviewer, thinker, researcher and dumbee change no file or git state. Proven by: prompt: `agents/reviewer.md`, `agents/thinker.md`, `agents/researcher.md`, `agents/dumbee.md`.
+- Only the dispatcher writes item status. Proven by: prompt: `prompts/pstack/bank.md` § Bank bridge.
+- A pushed branch is never rebased. Proven by: prompt: `prompts/pstack/bank.md` § Bank bridge.
+- Model names live only in `prompts/pstack/models.md` Models. Proven by: test: bin/entity/pstack-models.test.mjs "registryProblems: real repo is clean, accepts bare cells, and reports fixture errors".
+- Reviewer, thinker, researcher and dumbee change no file or git state. Proven by: prompt: `prompts/agents/reviewer.md`, `prompts/agents/thinker.md`, `prompts/agents/researcher.md`, `prompts/agents/dumbee.md`.
 
 ## Reference
 
 - Goal: `docs/goals.md` "orchestrate".
 - ADRs: `docs/adr/0042-orchestrate-one-item-loop.md` (superseded skill loop), `docs/adr/0045-orchestrator-picks-per-unit-effort.md`.
 - Proposals: `docs/proposals/2026-11-22-orca-dispatch-design-proposal.md`, `docs/proposals/2026-11-23-orchestrator-picks-model-tier.md`, `docs/proposals/2026-11-23-specs-as-behaviour-contracts.md`.
-- Map: `docs/map.md` "Annotated directory tree" (`pstack/`, `agents/`), `docs/overview/11-backlog-orchestrate.html`.
+- Map: `docs/map.md` "Annotated directory tree" (`prompts/pstack/`, `prompts/agents/`), `docs/overview/11-backlog-orchestrate.html`.
 
 ## Open
 
@@ -172,5 +172,5 @@ Trigger/Input: end of the run, a pause, or a pickup.
 
 ### Undecided
 
-- `docs/proposals/2026-11-22-orca-dispatch-design-proposal.md:34` names the agy reviewer `gemini-4-neon-high`; `pstack/models.md` `reviewer` row holds `gemini-4-neon` with effort picked per unit (ADR 0045).
+- `docs/proposals/2026-11-22-orca-dispatch-design-proposal.md:34` names the agy reviewer `gemini-4-neon-high`; `prompts/pstack/models.md` `reviewer` row holds `gemini-4-neon` with effort picked per unit (ADR 0045).
 - No owner states a progress-reply format or the auto-mode entry for pstack runs; the bank guard `auto-mode-override` still keys on `echo auto-mode-on`, which no live skill emits.

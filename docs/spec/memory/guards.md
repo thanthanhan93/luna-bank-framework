@@ -6,7 +6,7 @@ Guards serve `docs/goals.md` "bank-memory" by checking declared behaviour at age
 
 ## Terms
 
-Guard, witness, project and scope are owned by `protocol/glossary.md`.
+Guard, witness, project and scope are owned by `prompts/protocol/glossary.md`.
 A **bank guard** is a declaration under `guards/<scope>/<id>/`; framework checks are covered by [adapters](adapters.md).
 A **moment** is `prompt-submit`, `before-tool`, `after-tool`, `pre-compact` or `subagent-start`.
 A **cell** is a supported moment and effect pair: prompt-submit block or inject, before-tool block, after-tool inject, pre-compact block, or subagent-start inject.
@@ -15,9 +15,9 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 
 ## Owners
 
-- `protocol/glossary.md` § Guard owns the definition and witness.
-- `protocol/guard.md` owns declarations, checks, effects, fixtures, commands and CLI limits.
-- `protocol/protocol.md` § Guards owns agent use of guards.
+- `prompts/protocol/glossary.md` § Guard owns the definition and witness.
+- `prompts/protocol/guard.md` owns declarations, checks, effects, fixtures, commands and CLI limits.
+- `prompts/protocol/protocol.md` § Guards owns agent use of guards.
 - [adapters](adapters.md) owns event wiring and host reply translation.
 
 ## Interfaces
