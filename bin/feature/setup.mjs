@@ -1,5 +1,5 @@
-// `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, pstack pin & sheets, git hooks). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, readFileSync, writeFileSync } from 'node:fs';
+// `bank setup [--dry]`: idempotent new-machine setup (symlinks, bank skeleton, plugin, pstack pin & sheets, git hooks — a foreign real hook file gets a marked chain block, never a clobber). Never overwrites; prints `ok|created|conflict <path> -> <target>`.
+import { cpSync, existsSync, mkdirSync, mkdtempSync, lstatSync, readdirSync, readlinkSync, realpathSync, rmSync, symlinkSync, unlinkSync, appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -669,11 +669,32 @@ function graphifyStep() {
   }
 }
 
+const HOOK_CHAIN_START = '# bank-hook-chain-start (luna-bank: appended by `bank setup`, do not edit inside)';
+const HOOK_CHAIN_END = '# bank-hook-chain-end';
+
+const hookChainBlock = hookPath => [
+  HOOK_CHAIN_START,
+  `[ -f '${hookPath}' ] && '${hookPath}' "$@" >/dev/null 2>&1 || true`,
+  HOOK_CHAIN_END,
+].join('\n') + '\n';
+
+function installGitHook(dest, target) {
+  let st = null;
+  try { st = lstatSync(dest); } catch {}
+  if (!st || st.isSymbolicLink()) return link(dest, target);
+  let content;
+  try { content = readFileSync(dest, 'utf8'); } catch { conflicts++; return say('conflict', dest, target); }
+  if (content.includes(HOOK_CHAIN_START) && content.includes(HOOK_CHAIN_END)) return say('ok', dest, target);
+  if (DRY) return say('would update', dest, target);
+  try { appendFileSync(dest, `\n${hookChainBlock(target)}`); } catch (e) { conflicts++; return say('failed', dest, target); }
+  say('updated', dest, target);
+}
+
 function gitHooksStep() {
   const gp = cfg('paths.git_hooks_dir') || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
   if (!gp) return;
   section('Git Hooks');
-  for (const h of ['post-checkout', 'post-commit', 'post-merge']) link(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
+  for (const h of ['post-checkout', 'post-commit', 'post-merge']) installGitHook(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
 }
 
 async function dependencyStep() {

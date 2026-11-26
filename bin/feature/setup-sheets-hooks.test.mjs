@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync, symlinkSync, readlinkSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, realpathSync, lstatSync, chmodSync, symlinkSync, readlinkSync, unlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { readActions } from '../entity/action-ledger.mjs';
 import { tmp, bin, BASE, run, cleanPath, claudeEnv, graphifyBin, seedPinnedPstack, gitRepoWithHook, ROOT_DIR, PSTACK_PIN } from './setup-helpers.mjs';
 
 test('pstack bank and orca playbooks linked for every project, rerun ok', () => {
@@ -121,6 +122,62 @@ test('git hooks: post-checkout, post-commit and post-merge linked into the hooks
     const p = join(home, '.git-hooks', h); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, h)));
   }
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*\.git-hooks/m);
+});
+
+const FOREIGN_HOOK_BODY = foreignLog => `#!/bin/sh
+echo foreign >> ${foreignLog}
+`;
+
+const foreignHookFixture = () => {
+  const home = tmp();
+  seedPinnedPstack(home);
+  const { root, main } = gitRepoWithHook('post-commit');
+  const hooksDir = join(main, '.git/hooks'), hook = join(hooksDir, 'post-commit');
+  unlinkSync(hook);
+  writeFileSync(hook, FOREIGN_HOOK_BODY(join(root, 'foreign.log')), { mode: 0o755 });
+  return { home, root, main, hooksDir, hook, env: claudeEnv(home, { extra: { BANK_GIT_HOOKS_DIR: hooksDir } }) };
+};
+
+test('git hooks: foreign real post-commit is chained without conflict; one commit fires foreign then ledger; rerun does not duplicate', () => {
+  const { home, root, main, hooksDir, hook, env } = foreignHookFixture();
+  const r = run(env, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^updated .*post-commit$/m);
+  let body = readFileSync(hook, 'utf8');
+  assert.match(body, /echo foreign/);
+  assert.equal(body.match(/bank-hook-chain-start/g).length, 1);
+
+  const r2 = run(env, 'setup');
+  assert.equal(r2.status, 0, r2.stdout + r2.stderr);
+  assert.match(r2.stdout, /^ok .*post-commit$/m);
+  body = readFileSync(hook, 'utf8');
+  assert.equal(body.match(/bank-hook-chain-start/g).length, 1);
+
+  writeFileSync(join(main, 'f.txt'), 'x\n');
+  const gitWithEnv = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: main, env, encoding: 'utf8' });
+  assert.equal(gitWithEnv('add', '-A').status, 0);
+  const c = gitWithEnv('commit', '-q', '-m', 'chained commit');
+  assert.equal(c.status, 0, c.stderr);
+  assert.equal(readFileSync(join(root, 'foreign.log'), 'utf8').trim(), 'foreign');
+  const commits = readActions({ project: 'main', bank: join(home, 'bank') }).filter(a => a.action === 'commit');
+  assert.equal(commits.length, 1, JSON.stringify(commits));
+  assert.match(commits[0].detail, /chained commit/);
+});
+
+test('git hooks: setup re-appends a dropped chain block and leaves foreign content intact', () => {
+  const { hook, env } = foreignHookFixture();
+  assert.equal(run(env, 'setup').status, 0);
+  writeFileSync(hook, readFileSync(hook, 'utf8').split('# bank-hook-chain-start')[0]);
+  const stripped = readFileSync(hook, 'utf8');
+  assert.doesNotMatch(stripped, /bank-hook-chain/);
+
+  const r = run(env, 'setup');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.match(r.stdout, /^updated .*post-commit$/m);
+  const body = readFileSync(hook, 'utf8');
+  assert.match(body, /echo foreign/);
+  assert.equal(body.startsWith(stripped), true, 're-appended after the foreign content');
+  assert.equal(body.match(/bank-hook-chain-start/g).length, 1);
 });
 
 const hookEnv = (mode, extra = {}, pathTail = BASE) => ({
