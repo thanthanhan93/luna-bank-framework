@@ -9,6 +9,7 @@ import { today } from '../infra/time.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { isProjectName } from '../entity/project.mjs';
+import { appendAction } from '../entity/action-ledger.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
 import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, updateTodos, formatShow, withItemLock, mutateItem, closeItem } from '../entity/backlog.mjs';
 
@@ -135,6 +136,7 @@ function addVerb(X) {
     return 0;
   });
   if (rc !== 0) return rc;
+  appendAction({ project: proj, item: id, action: 'backlog:add', detail: `${kind}: ${title}` });
   console.log(id); return 0;
 }
 
@@ -156,6 +158,7 @@ function statusVerb(X, a) {
 
   const res = applyStatus(X, a, { isEditOnly, nextArg });
   if (!res.ok) { console.error(res.error); return res.code || 2; }
+  appendAction({ project: proj, item: a, action: 'backlog:status', detail: `${res.cur || 'unset'} -> ${res.next}` });
   console.log(`${a}: ${res.cur || 'unset'} -> ${res.next}`);
   return 0;
 }
@@ -232,6 +235,7 @@ function assignVerb(X, a) {
   });
   if (!res.ok) { console.error(res.error); return res.code || 2; }
   if (res.noop) { console.log(`${a}: already assigned to ${agent}`); return 0; }
+  appendAction({ project: proj, item: a, action: 'backlog:assign', detail: res.msg });
   console.log(`${a}: ${res.msg}`);
   return 0;
 }
@@ -339,6 +343,7 @@ function claimVerb(X, a) {
       try {
         linkSync(t, c(a));
         if (!existsSync(p(a))) { unlinkSync(c(a)); console.error(`bank: backlog: ${a} was just done`); return 2; }
+        appendAction({ project: proj, branch: me, item: a, action: 'backlog:claim', detail: me });
         console.log(`claimed ${a} by ${me}`);
         return 0;
       } catch (e) {
@@ -373,6 +378,7 @@ function dropVerb(X, a) {
     if (prev && prev !== claimKey() && !args.includes('--force')) { console.log(`${a} taken by ${prev}; --force only if that branch is gone`); return 1; }
     rmSync(p(a), { force: true });
     rmSync(c(a), { force: true });
+    appendAction({ project: proj, item: a, action: 'backlog:drop', detail: prev || '' });
     console.log(`dropped ${a}${prev ? ` (${prev})` : ''}`);
     return 0;
   });
@@ -393,6 +399,7 @@ function doneVerb(X, a) {
     console.error(`unknown item ${a}; run backlog list`);
     return 2;
   }
+  appendAction({ project: proj, item: a, action: 'backlog:done', detail: ev || 'closed by hand' });
   console.log(`done ${a} -> ${relative(d, res.dest)}`);
   if (res.warn) console.error(res.warn);
   console.log(DONE_REMINDER);

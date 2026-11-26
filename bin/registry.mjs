@@ -22,6 +22,14 @@ export const COMMANDS = [
   { name: 'handoff', help: ['handoff add <log-path> [focus]|remove <log-path>|list [--project p]'], load: () => import('./cmd/handoff.mjs') },
   { name: 'recent', help: ['recent [--days N | --file <path>]'], load: () => import('./cmd/recent.mjs') },
   {
+    name: 'ledger',
+    help: [
+      'ledger [--item <id>] [--since <date|Nd>] [--actor <handle>] [--project p]',
+      'ledger add --action <a> [--item <id>] [--detail <s>] [--branch <b>] [--cli <c>]',
+    ],
+    load: () => import('./cmd/ledger.mjs'),
+  },
+  {
     name: 'curate',
     help: [
       'curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>]',

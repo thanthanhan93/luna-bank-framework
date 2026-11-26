@@ -1,2 +1,17 @@
-// `log-close`: stamp a closed time on a log so the curator takes it at once (the write lives in entity/log.mjs `closeLogFile`). Used by: bin/bank.mjs `log-close`.
-export { closeLogFile } from '../entity/log.mjs';
+// `log-close`: stamp a closed time on a log so the curator takes it at once and record in the action ledger. Used by: bin/cmd/log-close.mjs.
+import { basename } from 'node:path';
+import { closeLogFile as closeLog, logBacklogId } from '../entity/log.mjs';
+import { appendAction } from '../entity/action-ledger.mjs';
+import { BANK } from '../infra/roots.mjs';
+import { load2 } from '../infra/fs.mjs';
+
+export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
+  closeLog(file, iso, extra);
+  const m = String(file).replace(/\\/g, '/').match(/(?:^|\/)work\/([^/]+)\/log\/([^/]+)$/);
+  const proj = m ? m[1] : undefined;
+  const item = logBacklogId(load2(file)) || undefined;
+  appendAction(
+    { ...(proj ? { project: proj } : {}), ...(item !== undefined ? { item } : {}), action: 'log:close', detail: basename(file) },
+    { bank: BANK },
+  );
+}

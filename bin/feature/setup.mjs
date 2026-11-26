@@ -673,7 +673,7 @@ function gitHooksStep() {
   const gp = cfg('paths.git_hooks_dir') || git('rev-parse', '--git-path', 'hooks', { cwd: ROOT });
   if (!gp) return;
   section('Git Hooks');
-  for (const h of ['post-checkout', 'post-merge']) link(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
+  for (const h of ['post-checkout', 'post-commit', 'post-merge']) link(join(resolve(ROOT, gp), h), join(ROOT, 'hooks', 'git', h));
 }
 
 async function dependencyStep() {

@@ -11,6 +11,7 @@ No DB of record. State is the bank git repo plus links under `~/.config/luna-ban
 - `bank:.cache/curate/<run>/`: curate run files (see [Curate](curate.md)).
 - `bank:work/<p>/backlog/`: open items `<id>.md` and claims `<id>.claim`; closed items in `backlog/done/`. Only `bin/entity/backlog.mjs` reads this layout; exceptions: `bin/feature/serve.html` open chip (browser code) and eval fixture banks (`eval/questions.mjs`, `eval/run.mjs`).
 - `bank:work/<p>/handoff/`: legacy dir read by no code; handoffs live in session logs (`Handoff:`).
+- `bank:work/<p>/ledger/<YYYY-MM>.jsonl`: per-project append-only action ledger (`t`, `cli`, `actor`, `role`, `branch`, `item`, `action`, `detail`); never read or archived by curate. Owner: `bin/entity/action-ledger.mjs`.
 - `bank:work/<p>/docs/<item-id or date-slug>/`: work docs of one item or session. `bank:docs/<p>/`: durable docs of a repo that takes no docs PRs (mirrors repo `docs/`).
 - `bank:audit/`: holds `history.jsonl` and the judge and backfill files, written by `audit snapshot`. Collectors in `bin/feature/audit/collect/` write versioned source rows; measures in `bin/feature/audit/measure/` compute on read from those rows and the forever loaders in `bin/feature/audit/forever.mjs`.
 - `bank:rules/`: `global/` and per-project rules loaded at session start.

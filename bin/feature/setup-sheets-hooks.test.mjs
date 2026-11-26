@@ -113,11 +113,11 @@ test('pstack model sheets: symlinked opencode.json is a conflict and its target 
   assert.equal(readFileSync(real, 'utf8'), '{"model":"x"}\n');
 });
 
-test('git hooks: post-checkout and post-merge linked into the hooks dir, rerun ok', () => {
+test('git hooks: post-checkout, post-commit and post-merge linked into the hooks dir, rerun ok', () => {
   const home = tmp(); seedPinnedPstack(home);
   const env = claudeEnv(home), src = join(ROOT_DIR, 'hooks/git');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
-  for (const h of ['post-checkout', 'post-merge']) {
+  for (const h of ['post-checkout', 'post-commit', 'post-merge']) {
     const p = join(home, '.git-hooks', h); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, h)));
   }
   const r2 = run(env, 'setup'); assert.equal(r2.status, 0, r2.stdout); assert.doesNotMatch(r2.stdout, /^created .*\.git-hooks/m);

@@ -8,6 +8,7 @@ import { cfg } from '../infra/config.mjs';
 import { withLock } from '../infra/lock.mjs';
 import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
 import { isProjectName } from '../entity/project.mjs';
+import { appendAction } from '../entity/action-ledger.mjs';
 
 const REGISTRY_FILE = 'CURRENT_HANDOFF.md';
 const VERBS = ['add', 'remove', 'list'];
@@ -75,6 +76,7 @@ function addVerb(file, proj, rest) {
       next = [...lines, entry];
     }
     writeAtomic(file, next);
+    appendAction({ project: proj, action: 'handoff:add', detail: entry.slice(2) });
     console.log(entry);
     return 0;
   });
@@ -94,7 +96,10 @@ function removeVerb(file, proj, rest) {
     const lines = readRegistryLines(file);
     if (!lines) return 0;
     const next = lines.filter(l => entryPath(l) !== logPath);
-    if (next.length !== lines.length) writeAtomic(file, next);
+    if (next.length !== lines.length) {
+      writeAtomic(file, next);
+      appendAction({ project: proj, action: 'handoff:remove', detail: logPath });
+    }
     return 0;
   });
 }

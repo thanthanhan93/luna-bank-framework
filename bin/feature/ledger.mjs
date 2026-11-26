@@ -1,0 +1,97 @@
+// Action ledger CLI (`bank ledger`): append and read per-project action history with optional PR join. Used by: bin/cmd/ledger.mjs.
+import { existsSync } from 'node:fs';
+import { BANK, NO_BANK } from '../infra/roots.mjs';
+import { project } from '../infra/git.mjs';
+import { prsByHead } from '../infra/gh.mjs';
+import { isProjectName } from '../entity/project.mjs';
+import { appendAction, parseSinceMs, readActions } from '../entity/action-ledger.mjs';
+
+const USAGE = 'usage: bank.mjs ledger [--item <id>] [--since <date|Nd>] [--actor <handle>] [--project p] | ledger add --action <a> [--item <id>] [--detail <s>] [--branch <b>] [--cli <c>]';
+const VALUE_FLAGS = new Set(['--action', '--item', '--detail', '--branch', '--cli', '--project', '--actor', '--role', '--since']);
+
+function parseFlags(args) {
+  const out = {};
+  for (let i = 0; i < args.length; i++) {
+    const k = args[i];
+    if (!VALUE_FLAGS.has(k)) return { ok: false, error: `unknown option ${k}` };
+    const v = args[i + 1];
+    if (v === undefined || v.startsWith('--')) return { ok: false, error: `${k} needs a value` };
+    out[k.slice(2)] = v;
+    i++;
+  }
+  return { ok: true, flags: out };
+}
+
+function addSubcommand(args, { bank = BANK, cwd = process.cwd(), env = process.env } = {}) {
+  try {
+    const parsed = parseFlags(args);
+    if (!parsed.ok) return 0;
+    const { action, item, detail, branch: br, cli, project: proj, actor, role } = parsed.flags;
+    if (!action) return 0;
+    appendAction(
+      { action, detail: detail || '', ...(item !== undefined ? { item } : {}), ...(br ? { branch: br } : {}), ...(cli ? { cli } : {}), ...(proj ? { project: proj } : {}), ...(actor ? { actor } : {}), ...(role ? { role } : {}) },
+      { bank, cwd, env },
+    );
+  } catch (e) {
+    console.error(`bank: ledger add: ${e.message}`);
+  }
+  return 0;
+}
+
+function joinPrLabel(row, cache, cwd, lookupPrs) {
+  if (row.action !== 'commit') return '';
+  const br = row.branch;
+  if (!br || br === '?' || br === 'HEAD' || !cwd) return '';
+  if (!cache.has(br)) {
+    let label = '';
+    try {
+      const res = lookupPrs(cwd, br);
+      if (res?.ok && Array.isArray(res.prs) && res.prs.length) {
+        const nums = [...new Set(res.prs.map(p => p?.number).filter(n => typeof n === 'number'))].sort((a, b) => a - b);
+        if (nums.length) label = `PR ${nums.map(n => `#${n}`).join(', ')}`;
+      }
+    } catch {}
+    cache.set(br, label);
+  }
+  return cache.get(br);
+}
+
+export function formatLedgerLines(rows, { cwd = process.cwd(), lookupPrs = prsByHead } = {}) {
+  if (!rows.length) return ['no ledger events'];
+  const prCache = new Map();
+  const cells = rows.map(r => {
+    const pr = joinPrLabel(r, prCache, cwd, lookupPrs);
+    const detail = [r.detail || '', pr ? `(${pr})` : ''].filter(Boolean).join(' ');
+    return [r.t || '?', r.cli || '?', r.actor || '?', r.role || '?', r.item || '-', r.action || '?', detail];
+  });
+  const widths = [0, 1, 2, 3, 4, 5].map(col => Math.max(...cells.map(row => row[col].length)));
+  return cells.map(row => {
+    const head = widths.map((w, col) => row[col].padEnd(w)).join('  ');
+    return row[6] ? `${head}  ${row[6]}` : head;
+  });
+}
+
+function readSubcommand(args, { bank = BANK, cwd = process.cwd(), lookupPrs = prsByHead } = {}) {
+  if (!existsSync(bank)) { console.error(NO_BANK); return 2; }
+  const parsed = parseFlags(args);
+  if (!parsed.ok) { console.error(`bank: ledger: ${parsed.error}\n${USAGE}`); return 2; }
+  const { item = '', since = '', actor = '', project: rawProj = '' } = parsed.flags;
+  const proj = rawProj || project(cwd);
+  if (!proj || !isProjectName(proj)) {
+    console.error('bank: ledger needs a project (git repo or --project <name>)');
+    return 2;
+  }
+  if (since && Number.isNaN(parseSinceMs(since))) {
+    console.error(`bank: ledger: invalid --since '${since}' (use YYYY-MM-DD, Nd, or ISO timestamp)`);
+    return 2;
+  }
+  const rows = readActions({ project: proj, item, since, actor, bank });
+  for (const line of formatLedgerLines(rows, { cwd, lookupPrs })) console.log(line);
+  return 0;
+}
+
+export async function ledgerMain(args = [], opts = {}) {
+  const clean = args.filter(x => x !== undefined && x !== null);
+  if (clean[0] === 'add') return addSubcommand(clean.slice(1), opts);
+  return readSubcommand(clean, opts);
+}
