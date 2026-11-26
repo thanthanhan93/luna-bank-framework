@@ -50,12 +50,11 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 - **Labels file:** the judge writes `audit/judge/<week>/<judge id>.jsonl`, one line `{id, label, evidence}` per item; the measure script reads it.
 - **Sample:** order the population by `sha256("<seed>|<item id>")` ascending and take the first n; the seed is the week key (`2026-W46`), recorded with the number.
 - **Owner check:** items 1 to 5 of each block of 20 in that order go to the owner, unseen labels, same label set; a script compares the two label sets.
-- **Model:** `cx/gpt-6.1-terra` through the 9router (`http://127.0.0.1:20128/v1/chat/completions`, the provider prefix named, never a `role-*` combo).
-  The combos in `~/.9router/db/data.sqlite` table `combos` list Claude models first (`role-standard` = `ag/gemini-4-argon-low`, `cx/gpt-6.1-terra`, `ag/gemini-3.8-flash-medium`; `role-lead` starts with `cc/claude-sonnet-5-5`), so a combo can fall back to Claude.
-  Most work is Claude: `usageHistory` `model` since 2026-11-08 is led by `claude-sonnet-5-5` (14015 rows) and `claude-opus-5-5` (10636).
-  Probe 2026-11-15: `cx/gpt-6.1-terra` answered `429 The usage limit has been reached`; `ag/gemini-4-argon-medium` and `ag/gemini-3.8-flash-high` answered `No active credentials for provider: antigravity`.
-  Constraint: one non-Claude judge is reachable today, and it is rate-limited; a judge run waits for it and never falls back to another model, since a model change starts a new baseline.
-  An item whose work the router served from `gpt-6.1-terra` (served model per call via `tools/session-analysis/router.mjs` `join9`) leaves the sample.
+- **Model:** `gemini-4-neon-medium` (`audit.judge_model` in `config/defaults.json`), invoked headless through `agy -p <prompt> --model <m> --output-format json --disable-slash-commands --print-timeout 120s`.
+  The judge model must be a single fixed non-Claude model (its name never starts with `claude`): a model change starts a new baseline, and a run fails the week rather than falling back to another model.
+  An item whose work was served by the judge model (checked via session/router model records for `gemini-4-neon-medium`, when recorded) leaves the sample.
+  Probe 2026-11-26 (`~/bank/work/luna-bank-framework/docs/weekly-agy-judge/summary.json`, J1 on 20 PRs x 2 runs): 59/60 facts agreed (60/60 parsed), 5.58 and 6.06 minutes total wall clock, 461,224 and 199,634 total tokens, no cost field reported in `agy` JSON (`cost_usd: null`).
+  Rejected: `cx/gpt-6.1-terra` via 9router (rate-limited with HTTP 429 on 2026-11-15), `role-*` combos (fall back to Claude models), and `ag/*` providers via 9router (missing credentials on 2026-11-15).
 - **Prompt:** the fixed text per judge id is in the Appendix; a changed prompt starts a new baseline.
 
 ### Prior audit
