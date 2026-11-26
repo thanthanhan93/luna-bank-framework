@@ -15,7 +15,6 @@ import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } fr
 import { spawnRole, ROLES } from './runner.mjs';
 import { preflight } from './preflight.mjs';
 
-export const BG_PARALLEL = 4;
 export const CLI_TIMEOUT_MS = cfg('timeouts.curate_cli_ms');
 
 const BANK_JS = join(ROOT, 'bin', 'bank.mjs');
@@ -97,7 +96,7 @@ async function extractStep(S) {
   const exPrompt = k => lines({ ...S.common, out: exOut(k), units: runFiles(S.runDir).prepPrompt(k), projects }) + '\n' + exCtx;
   const batches = Array.from({ length: S.nb }, (_, i) => i + 1);
   const have = k => S.resume && !!slurp(exOut(k), null);
-  const bad1 = firstBad(await pool(batches, BG_PARALLEL, async k => {
+  const bad1 = firstBad(await pool(batches, cfg('curate.bg_parallel_count'), async k => {
     if (have(k)) return { ok: true };
     let r = await S.ask('extractor', exPrompt(k), exOut(k));
     if (!r.ok && r.output) {
@@ -119,7 +118,7 @@ async function validateStep(S, exPrompt, exOut) {
   if (!bad) return S.fail('validate', why(v));
   const ks = bad.split(',').map(Number).filter(k => !S.retried.has(`extractor:${k}`));
   const errOf = k => v.stdout.split('\n').filter(l => l.startsWith(`batch-${k}:`)).join('\n');
-  const bad2 = firstBad(await pool(ks, BG_PARALLEL, k => {
+  const bad2 = firstBad(await pool(ks, cfg('curate.bg_parallel_count'), k => {
     S.retried.add(`extractor:${k}`);
     S.finding({ role: 'extractor', severity: 'retry', message: errOf(k) });
     return S.ask('extractor', exPrompt(k) + '\n' + errOf(k), exOut(k));

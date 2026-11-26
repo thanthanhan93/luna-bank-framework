@@ -16,7 +16,6 @@ import { takeReady } from './driver.mjs';
 import { skipSessionError } from './prep.mjs';
 import { preflightWorstMs } from './preflight.mjs';
 
-const STATUS_WAIT_MAX_MS = 540000; // below the Bash tool cap of 600000 ms
 const EXIT_UNKNOWN_RUN = 3;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const line = r => `run ${r.run} ${r.state} ${r.project}`;
@@ -184,7 +183,7 @@ function printWhy(dir) {
   for (const f of roleSaveFiles(dir)) console.log(`stdout ${f}`);
 }
 
-export async function status(run, wait, { why = false, cacheDir = curateDir(BANK), pollMs = cfg('timeouts.curate_poll_ms'), maxMs = STATUS_WAIT_MAX_MS } = {}) {
+export async function status(run, wait, { why = false, cacheDir = curateDir(BANK), pollMs = cfg('timeouts.curate_poll_ms'), maxMs = cfg('timeouts.curate_status_wait_ms') } = {}) {
   const dir = typeof run === 'string' && run ? join(cacheDir, run) : null;
   if (!dir || !/^[\w.-]+$/.test(run) || !readStatus(dir)) {
     console.error(`bank: curate status: unknown run ${run || '(none)'}; usage: bank curate status <run> [--wait] [--why]`);
@@ -211,7 +210,7 @@ export async function status(run, wait, { why = false, cacheDir = curateDir(BANK
   return state === STATES.running ? 2 : 0;
 }
 
-export function runs(n = 10, cacheDir = curateDir(BANK)) {
+export function runs(n = cfg('curate.runs_default_count'), cacheDir = curateDir(BANK)) {
   for (const e of readRunEnds(cacheDir).slice(-n)) {
     console.log([new Date(e.at).toISOString(), e.run, e.state, e.step ?? '-', e.class ?? '-', costText(e.costUsd, e.costUnknown), `${Math.round((e.durationMs ?? 0) / 1000)}s`].join(' '));
   }

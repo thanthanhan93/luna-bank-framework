@@ -2,12 +2,11 @@
 import { existsSync, readdirSync, rmSync, appendFileSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { readJson, writeJson } from '../infra/util.mjs';
-import { LOCK_STALE_MS } from '../infra/lock.mjs';
+import { cfg, DAY_MS } from '../infra/config.mjs';
 import { runFiles, sourceFiles, RUN_RE } from './run.mjs';
 import { RUNS_LOG_FILE } from './cache.mjs';
 
 export const STATES = Object.freeze({ running: 'running', ready: 'ready', failed: 'failed', reviewed: 'reviewed' });
-export const RUN_FAILED_AFTER_MS = LOCK_STALE_MS, FAILED_COOLDOWN_MS = 6 * 36e5, PRUNE_AFTER_MS = 30 * 864e5;
 export const ERROR_MAX = 300;
 const within = (at, windowMs, now) => now - at < windowMs;
 
@@ -41,7 +40,7 @@ export function runState(runDir, now = Date.now()) {
   const s = readStatus(runDir);
   if (!s) return null;
   if (existsSync(runFiles(runDir).committed)) return STATES.reviewed;
-  if (s.state === STATES.running) return now - s.at > RUN_FAILED_AFTER_MS ? STATES.failed : STATES.running;
+  if (s.state === STATES.running) return now - s.at > cfg('timeouts.lock_stale_ms') ? STATES.failed : STATES.running;
   if (s.state === STATES.ready) return STATES.ready;
   return s.state === STATES.failed ? STATES.failed : null;
 }
@@ -74,6 +73,7 @@ export const READY_NOTICE_TAIL = ' - run /curate review - background curate paus
 
 export function noticeRun(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
+  const cooldownMs = cfg('windows.curate_failed_cooldown_ms');
   let own = null, ready = null, failed = null;
   const seen = new Set();
   for (const run of readdirSync(cacheDir).sort().reverse()) {
@@ -83,7 +83,7 @@ export function noticeRun(cacheDir, project, now = Date.now()) {
     if (state === STATES.ready) ready ||= hit;
     if (s.manual || seen.has(s.project)) continue;
     seen.add(s.project);
-    const shows = state === STATES.ready || (state === STATES.failed && within(s.at, FAILED_COOLDOWN_MS, now));
+    const shows = state === STATES.ready || (state === STATES.failed && within(s.at, cooldownMs, now));
     if (!shows) continue;
     if (s.project === project) own = hit;
     else if (state === STATES.failed) failed ||= hit;
@@ -93,26 +93,28 @@ export function noticeRun(cacheDir, project, now = Date.now()) {
 
 export function recentFailure(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
+  const cooldownMs = cfg('windows.curate_failed_cooldown_ms');
   let best = null;
   for (const run of readdirSync(cacheDir)) {
     const dir = join(cacheDir, run), s = readStatus(dir);
-    if (!s || s.manual || s.project !== project || runState(dir, now) !== STATES.failed || !within(s.at, FAILED_COOLDOWN_MS, now)) continue;
+    if (!s || s.manual || s.project !== project || runState(dir, now) !== STATES.failed || !within(s.at, cooldownMs, now)) continue;
     if (!best || s.at > best.at) best = { at: s.at, step: s.step };
   }
-  return best && { step: best.step, until: best.at + FAILED_COOLDOWN_MS };
+  return best && { step: best.step, until: best.at + cooldownMs };
 }
 
 export function pruneRuns(cacheDir, now = Date.now()) {
   if (!existsSync(cacheDir)) return;
+  const pruneMs = cfg('windows.curate_prune_days') * DAY_MS;
   for (const run of readdirSync(cacheDir)) {
     const dir = join(cacheDir, run), s = readStatus(dir), state = s && runState(dir, now);
     if (!s && RUN_RE.test(run)) {
       let at = now;
       try { at = statSync(dir).mtimeMs; } catch { }
-      if (!within(at, PRUNE_AFTER_MS, now)) rmSync(dir, { recursive: true, force: true });
+      if (!within(at, pruneMs, now)) rmSync(dir, { recursive: true, force: true });
       continue;
     }
-    if ((state === STATES.failed || state === STATES.reviewed) && !within(s.at, PRUNE_AFTER_MS, now)) rmSync(dir, { recursive: true, force: true });
+    if ((state === STATES.failed || state === STATES.reviewed) && !within(s.at, pruneMs, now)) rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -130,8 +132,8 @@ export function readRunEnds(cacheDir) {
   return out;
 }
 
-const BREAKER_FAILS = 2;
 export function infraBreaker(cacheDir) {
-  const last = readRunEnds(cacheDir).slice(-BREAKER_FAILS);
-  return last.length === BREAKER_FAILS && last.every(e => e.state === STATES.failed && e.class === FAIL_CLASSES.infra);
+  const fails = cfg('curate.breaker_fails_count');
+  const last = readRunEnds(cacheDir).slice(-fails);
+  return last.length === fails && last.every(e => e.state === STATES.failed && e.class === FAIL_CLASSES.infra);
 }

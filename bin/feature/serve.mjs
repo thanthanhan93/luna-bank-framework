@@ -23,7 +23,7 @@ import { execFile } from 'node:child_process';
 const BANK = realpathSync(BANK0);
 const perBankTrash = () => join(cacheRoot(BANK), 'ui-trash');
 const trashDir = () => cfg('paths.trash_dir') || perBankTrash();
-const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? 4777);
+const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? cfg('serve.http_port'));
 
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } };
 const walk = (d, top = '') => filesDeep(d, { soft: true, keep: f => bankFile(top + f) });

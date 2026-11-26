@@ -3,7 +3,8 @@ import { readFileSync, readdirSync, existsSync, statSync, realpathSync } from 'n
 import { join, resolve, isAbsolute, sep, dirname, basename } from 'node:path';
 import { tmpdir } from 'node:os';
 import { parse } from './frontmatter.mjs';
-import { OUT_MAX, inRoot } from './roots.mjs';
+import { inRoot } from './roots.mjs';
+import { cfg } from './config.mjs';
 
 const INDEX_W = 80;
 export const realOrSelf = p => {
@@ -39,7 +40,7 @@ export const load2 = f => { try { return readFileSync(f, 'utf8'); } catch { retu
 export const load = file => { try { return parse(readFileSync(file, 'utf8')); } catch (e) { console.error(`bank: skipped ${file}: ${e.code || e.message}`); return null; } };
 export const lines = (t, skip) => t.replace(/\n$/, '').split('\n').filter(l => !skip?.test(l)).length;
 export const clip = (s, n = INDEX_W) => { s = s.replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
-export const cap = (s, max = OUT_MAX) => {
+export const cap = (s, max = cfg('context.out_max_chars')) => {
   if (s.length < max) return s;
   let n = max - 40;
   if (/[\ud800-\udbff]/.test(s[n - 1])) n--;

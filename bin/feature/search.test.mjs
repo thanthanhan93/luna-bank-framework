@@ -4,7 +4,9 @@ import { rmSync } from 'node:fs';
 import { tmp, mkput } from '../testkit.mjs';
 import { spawnSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
-import { search, searchFull, indexAll, formatPlain, ftsQuery, VI_ONLY, hasTerms, rrf, MIN_COS } from './search.mjs';
+import { search, searchFull, indexAll, formatPlain, ftsQuery, VI_ONLY, hasTerms, rrf } from './search.mjs';
+import { cfgDefault } from '../infra/config.mjs';
+const MIN_COS = cfgDefault('search.min_cosine_similarity');
 
 const put = mkput(0);
 const note = (summary, source = 'src/a.ts', body = 'body') => `---\nsource: ${source}\ncreated: 2026-01-01\nsummary: ${summary}\n---\n${body}\n`;

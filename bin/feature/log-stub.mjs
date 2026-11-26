@@ -3,12 +3,13 @@ import { readFileSync, existsSync, mkdirSync, writeFileSync, renameSync, statSyn
 import { join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK } from '../infra/roots.mjs';
+import { cfg } from '../infra/config.mjs';
 import { branch, project, resolveDir } from '../infra/git.mjs';
 import { mds, isDir, load2, clip, underTmp } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { redact } from '../infra/secrets.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
-import { isStub, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, USER_MAX, renderFiles, renderItems } from '../entity/stub.mjs';
+import { isStub, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, renderFiles, renderItems } from '../entity/stub.mjs';
 import { claimedItem } from '../entity/backlog.mjs';
 import { ruleItems } from '../entity/rule.mjs';
 import { learnedSkillItem } from '../entity/skill.mjs';
@@ -214,8 +215,8 @@ function scanSession(read, proj, dir) {
   }
   for (const r of ruleItems('global').concat(ruleItems(proj))) useItem(S, r, 'injected');
   const headLogs = matchHeadLogs(S, dir);
-  const userLines = S.userLines;
-  if (userLines.length > USER_MAX) { const k = userLines.length - USER_MAX; userLines.splice(1, k, `- (+${k} omitted)`); }
+  const userLines = S.userLines, userMax = cfg('stub.user_max_lines');
+  if (userLines.length > userMax) { const k = userLines.length - userMax; userLines.splice(1, k, `- (+${k} omitted)`); }
   return { wrote: S.wrote, user: S.user, errCount: S.errCount, errLines: S.errLines, writtenLogs: S.writtenLogs, stampLogs: S.bashLogs, headLogs, turns: S.turns, toolUses: S.toolUses, userLines, denied: S.denied, bankWrites: [...S.bankWrites], filesText: renderFiles(S.modified, [...S.readSet], snip), itemsText: renderItems(S.used), firstTs: S.firstT === null ? null : new Date(S.firstT).toISOString(), lastTs: S.lastT === null ? null : new Date(S.lastT).toISOString() };
 }
 

@@ -17,7 +17,7 @@ import { liveTranscripts } from './live.mjs';
 import { isStub, stubId, stubLoadedSkills } from '../../entity/stub.mjs';
 import { LAYER } from '../../entity/ledger.mjs';
 import { layerOf } from './target.mjs';
-import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS, BATCH_BUDGET } from './sections.mjs';
+import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS } from './sections.mjs';
 
 export const skipSessionError = v => v !== undefined && (typeof v !== 'string' || v.length < 8) ? '--skip-session needs a session id (full or a prefix of >= 8 chars)' : null;
 
@@ -26,7 +26,7 @@ const intFlag = (v, dflt) => v === undefined ? dflt : Number(v);
 function parseOptions(o) {
   const all = !!o.all, batch = intFlag(o.batch, null);
   if (batch !== null && (!Number.isInteger(batch) || batch < 1)) return { error: 'bank: curate prep: --batch needs an integer >= 1' };
-  const budget = intFlag(o.budget, BATCH_BUDGET);
+  const budget = intFlag(o.budget, cfg('curate.batch_budget_chars'));
   if (!Number.isInteger(budget) || budget < 1) return { error: 'bank: curate prep: --budget needs an integer >= 1' };
   const projs = all ? dirs(join(BANK, 'work')).sort() : [typeof o.project === 'string' ? o.project : project()];
   if (!all && !isProjectName(projs[0] || '')) return { error: 'bank: curate prep needs a project (git repo or --project <name>) or --all' };

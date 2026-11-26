@@ -4,7 +4,6 @@ import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
 import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 import { mds, load2, isDir } from '../infra/fs.mjs';
-import { CLOSED_TOLERANCE } from '../entity/log-list.mjs';
 import { closedMs, sessionOf } from '../entity/log.mjs';
 import { isStub, stubId } from '../entity/stub.mjs';
 import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
@@ -16,10 +15,10 @@ import * as opencodeSource from '../source/opencode.mjs';
 export function eligible(mtimeMs, lastRecordTs, rec, now) {
   if (now - mtimeMs < cfg('windows.transcript_fresh_ms')) return false;
   if (rec === null) return true;
-  return rec.closedMs + CLOSED_TOLERANCE < lastRecordTs;
+  return rec.closedMs + cfg('windows.log_closed_tolerance_ms') < lastRecordTs;
 }
 
-export const SWEEP_DAYS = cfgDefault('windows.sweep_days'), SWEEP_CAP = cfgDefault('windows.sweep_cap_sessions'), SEEN_MAX = 2000, LOCK_STALE_MS = cfgDefault('timeouts.sweep_lock_stale_ms');
+export const SWEEP_DAYS = cfgDefault('windows.sweep_days'), SWEEP_CAP = cfgDefault('windows.sweep_cap_sessions'), LOCK_STALE_MS = cfgDefault('timeouts.sweep_lock_stale_ms');
 
 export function indexStubs(bank = BANK) {
   const out = new Map(), work = join(bank, 'work');
@@ -61,7 +60,7 @@ export function markSeen(entries, bank = BANK) {
     initCacheDir(bank);
     const seen = readSeen(bank);
     for (const [id, ms] of entries) { seen.delete(id); seen.set(id, ms); }
-    writeFileSync(seenFile(bank), [...seen].slice(-SEEN_MAX).map(([id, ms]) => `${id} ${ms}`).join('\n') + '\n');
+    writeFileSync(seenFile(bank), [...seen].slice(-cfg('windows.sweep_seen_max_sessions')).map(([id, ms]) => `${id} ${ms}`).join('\n') + '\n');
   } catch (e) {
     console.error(`bank: sweep: ${e.message}`);
   }

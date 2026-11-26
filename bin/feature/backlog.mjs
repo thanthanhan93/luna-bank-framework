@@ -7,6 +7,7 @@ import { git, project } from '../infra/git.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { today } from '../infra/time.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
+import { cfg } from '../infra/config.mjs';
 import { isProjectName } from '../entity/project.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
 import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, updateTodos, formatShow, withItemLock, mutateItem, closeItem } from '../entity/backlog.mjs';
@@ -52,14 +53,13 @@ function parseVerbArgs(args) {
   return { hasFlag, flag, flags, pairFlags, seen, positional };
 }
 
-const DONE_DAYS = 2, TODO_MAX = 5;
-
 function listCleanupLines(proj, all) {
   const out = all.filter(x => x.state === 'idle').map(x => `idle link: ${x.id} [${x.reason}] ${x.owner} (backlog release ${x.id})`);
   for (const id of doneParents(proj)) out.push(`${id}: all children done`);
-  for (const d of doneItems(proj, DONE_DAYS)) {
-    for (const t of d.openTodos.slice(0, TODO_MAX)) out.push(`done ${d.id} (${d.date}) has open Todo: ${clip(t, 100)}`);
-    if (d.openTodos.length > TODO_MAX) out.push(`…${d.openTodos.length - TODO_MAX} more in done/${d.id}-${d.date}.md`);
+  const todoMax = cfg('backlog.done_todo_max_count');
+  for (const d of doneItems(proj, cfg('windows.backlog_done_days'))) {
+    for (const t of d.openTodos.slice(0, todoMax)) out.push(`done ${d.id} (${d.date}) has open Todo: ${clip(t, 100)}`);
+    if (d.openTodos.length > todoMax) out.push(`…${d.openTodos.length - todoMax} more in done/${d.id}-${d.date}.md`);
   }
   return out;
 }

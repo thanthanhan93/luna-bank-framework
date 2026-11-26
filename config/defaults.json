@@ -7,6 +7,16 @@
  },
  "context": {
   "warn_tokens": { "default": 185000, "env": "BANK_CTX_WARN_TOKENS" },
+  "warn_chars": { "default": 45000, "env": "BANK_CTX_WARN_CHARS" },
+  "warn_yellow_percent": { "default": 80, "env": "BANK_CTX_WARN_YELLOW_PERCENT" },
+  "out_max_chars": { "default": 10000, "env": "BANK_OUT_MAX_CHARS" },
+  "out_warn_chars": { "default": 9000, "env": "BANK_OUT_WARN_CHARS" },
+  "rules_warn_chars": { "default": 10000, "env": "BANK_RULES_WARN_CHARS" },
+  "skills_desc_warn_chars": { "default": 10000, "env": "BANK_SKILLS_DESC_WARN_CHARS" },
+  "skills_max_count": { "default": 40, "env": "BANK_SKILLS_MAX_COUNT" },
+  "index_max_lines": { "default": 120, "env": "BANK_INDEX_MAX_LINES" },
+  "cleanup_max_lines": { "default": 10, "env": "BANK_CLEANUP_MAX_LINES" },
+  "ledger_slice_bytes": { "default": 20000, "env": "BANK_LEDGER_SLICE_BYTES" },
   "turn_nudge_turns": { "default": 10, "env": "BANK_TURN_NUDGE_TURNS" },
   "curate_stuck_turns": { "default": 5, "env": "BANK_CURATE_STUCK_TURNS" }
  },
@@ -49,17 +59,27 @@
   "role_map_wait_ms": { "default": 5000, "env": "BANK_ROLE_MAP_WAIT_MS" },
   "role_map_poll_ms": { "default": 50, "env": "BANK_ROLE_MAP_POLL_MS" },
   "test_lock_wait_ms": { "default": 300000, "env": "BANK_TEST_LOCK_WAIT_MS" },
-  "test_lock_poll_ms": { "default": 250, "env": "BANK_TEST_LOCK_POLL_MS" }
+  "test_lock_poll_ms": { "default": 250, "env": "BANK_TEST_LOCK_POLL_MS" },
+  "lock_stale_ms": { "default": 10800000, "env": "BANK_LOCK_STALE_MS" },
+  "curate_status_wait_ms": { "default": 540000, "env": "BANK_CURATE_STATUS_WAIT_MS" },
+  "guard_check_budget_fraction": { "default": 0.75, "env": "BANK_GUARD_CHECK_BUDGET_FRACTION" }
  },
  "windows": {
   "slice_days": { "default": 90, "env": "BANK_SLICE_DAYS" },
   "log_fresh_ms": { "default": 3600000, "env": "BANK_LOG_FRESH_MS" },
+  "log_closed_tolerance_ms": { "default": 5000, "env": "BANK_LOG_CLOSED_TOLERANCE_MS" },
   "transcript_fresh_ms": { "default": 7200000, "env": "BANK_TRANSCRIPT_FRESH_MS" },
   "sweep_days": { "default": 7, "env": "BANK_SWEEP_DAYS" },
   "sweep_cap_sessions": { "default": 20, "env": "BANK_SWEEP_CAP" },
+  "sweep_seen_max_sessions": { "default": 2000, "env": "BANK_SWEEP_SEEN_MAX_SESSIONS" },
   "signal_days": { "default": 30, "env": "BANK_SIGNAL_DAYS" },
   "skill_use_days": { "default": 30, "env": "BANK_SKILL_USE_DAYS" },
-  "unread_days": { "default": 90, "env": "BANK_UNREAD_DAYS" }
+  "unread_days": { "default": 90, "env": "BANK_UNREAD_DAYS" },
+  "curate_failed_cooldown_ms": { "default": 21600000, "env": "BANK_CURATE_FAILED_COOLDOWN_MS" },
+  "curate_prune_days": { "default": 30, "env": "BANK_CURATE_PRUNE_DAYS" },
+  "curate_skip_notice_ms": { "default": 86400000, "env": "BANK_CURATE_SKIP_NOTICE_MS" },
+  "backlog_done_days": { "default": 2, "env": "BANK_BACKLOG_DONE_DAYS" },
+  "file_history_max_sessions": { "default": 8, "env": "BANK_FILE_HISTORY_MAX_SESSIONS" }
  },
  "idle": {
   "amber_days": { "default": 7, "env": "BANK_IDLE_AMBER_DAYS" },
@@ -85,5 +105,45 @@
  },
  "test": {
   "reporter_top_files": { "default": 15, "env": "BANK_TEST_REPORTER_TOP_FILES" }
+ },
+ "curate": {
+  "trigger_logs_count": { "default": 8, "env": "BANK_CURATE_TRIGGER_LOGS_COUNT" },
+  "breaker_fails_count": { "default": 2, "env": "BANK_CURATE_BREAKER_FAILS_COUNT" },
+  "runs_default_count": { "default": 10, "env": "BANK_CURATE_RUNS_DEFAULT_COUNT" },
+  "bg_parallel_count": { "default": 4, "env": "BANK_CURATE_BG_PARALLEL_COUNT" },
+  "extractor_budget_cents": { "default": 500, "env": "BANK_CURATE_EXTRACTOR_BUDGET_CENTS" },
+  "writer_budget_cents": { "default": 500, "env": "BANK_CURATE_WRITER_BUDGET_CENTS" },
+  "drafter_budget_cents": { "default": 500, "env": "BANK_CURATE_DRAFTER_BUDGET_CENTS" },
+  "batch_budget_chars": { "default": 40000, "env": "BANK_CURATE_BATCH_BUDGET_CHARS" },
+  "grep_generic_count": { "default": 50, "env": "BANK_CURATE_GREP_GENERIC_COUNT" },
+  "grep_hits_count": { "default": 5, "env": "BANK_CURATE_GREP_HITS_COUNT" }
+ },
+ "search": {
+  "candidate_pool_count": { "default": 20, "env": "BANK_SEARCH_CANDIDATE_POOL_COUNT" },
+  "rrf_k_count": { "default": 60, "env": "BANK_SEARCH_RRF_K_COUNT" },
+  "embed_batch_count": { "default": 32, "env": "BANK_SEARCH_EMBED_BATCH_COUNT" },
+  "chunk_window_chars": { "default": 2000, "env": "BANK_SEARCH_CHUNK_WINDOW_CHARS" },
+  "chunk_min_chars": { "default": 200, "env": "BANK_SEARCH_CHUNK_MIN_CHARS" },
+  "min_cosine_similarity": { "default": 0.43, "env": "BANK_SEARCH_MIN_COSINE_SIMILARITY" },
+  "busy_retry_count": { "default": 50, "env": "BANK_SEARCH_BUSY_RETRY_COUNT" },
+  "default_k_count": { "default": 5, "env": "BANK_SEARCH_DEFAULT_K_COUNT" }
+ },
+ "serve": {
+  "http_port": { "default": 4777, "env": "BANK_SERVE_HTTP_PORT" }
+ },
+ "backlog": {
+  "done_todo_max_count": { "default": 5, "env": "BANK_BACKLOG_DONE_TODO_MAX_COUNT" },
+  "show_comments_max_count": { "default": 30, "env": "BANK_BACKLOG_SHOW_COMMENTS_MAX_COUNT" },
+  "show_comment_max_bytes": { "default": 2048, "env": "BANK_BACKLOG_SHOW_COMMENT_MAX_BYTES" },
+  "show_notes_max_bytes": { "default": 8192, "env": "BANK_BACKLOG_SHOW_NOTES_MAX_BYTES" }
+ },
+ "stub": {
+  "user_max_lines": { "default": 8, "env": "BANK_STUB_USER_MAX_LINES" },
+  "files_max_bytes": { "default": 4096, "env": "BANK_STUB_FILES_MAX_BYTES" },
+  "read_max_files": { "default": 15, "env": "BANK_STUB_READ_MAX_FILES" },
+  "items_max_bytes": { "default": 4096, "env": "BANK_STUB_ITEMS_MAX_BYTES" }
+ },
+ "gh": {
+  "merged_prs_limit_count": { "default": 1000, "env": "BANK_GH_MERGED_PRS_LIMIT_COUNT" }
  }
 }

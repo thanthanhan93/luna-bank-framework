@@ -24,7 +24,7 @@ export const defaultBranch = (cwd) => {
   return typeof name === 'string' && name ? { ok: true, name } : { ok: false };
 };
 
-export const mergedPrs = (cwd, fields, limit = 1000) => {
+export const mergedPrs = (cwd, fields, limit = cfg('gh.merged_prs_limit_count')) => {
   const j = ghJson(cwd, ['pr', 'list', '--state', 'merged', '--limit', String(limit), '--json', fields.join(',')], ghLongMs());
   return Array.isArray(j) ? j : null;
 };

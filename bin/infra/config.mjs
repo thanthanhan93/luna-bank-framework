@@ -32,7 +32,8 @@ export function cfg(key, env = process.env) {
   const raw = env[name];
   if (typeof dflt === 'number') {
     const n = Number(raw);
-    return Number.isInteger(n) && n > 0 ? n : dflt;
+    const valid = Number.isInteger(dflt) ? Number.isInteger(n) : Number.isFinite(n);
+    return valid && n > 0 ? n : dflt;
   }
   return typeof raw === 'string' && raw !== '' ? raw : dflt;
 }

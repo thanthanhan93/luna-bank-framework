@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { lintLog, checkProtocolRefs, checkRoleSections, formatCheck } from './check.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
-import { OUT_MAX } from '../infra/roots.mjs';
+import { cfgDefault } from '../infra/config.mjs';
+const OUT_MAX = cfgDefault('context.out_max_chars');
 import { tmp, mkput, run, spawnBank, mkrepo, note, g, mkEnv, runEnv, SCRIPT, stub } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 

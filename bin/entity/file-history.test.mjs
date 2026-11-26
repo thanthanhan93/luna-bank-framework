@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { repoRel, fileScore, FILE_LINES_MAX } from './file-history.mjs';
+import { repoRel, fileScore } from './file-history.mjs';
+import { cfgDefault } from '../infra/config.mjs';
+const FILE_LINES_MAX = cfgDefault('windows.file_history_max_sessions');
 import { cap } from '../infra/fs.mjs';
 import { spawnSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';

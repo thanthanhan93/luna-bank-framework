@@ -128,7 +128,7 @@ function withLedgerLock(bank, fn) {
 }
 
 
-export const SLICE_DAYS = cfgDefault('windows.slice_days'), SLICE_MAX = 20000;
+export const SLICE_DAYS = cfgDefault('windows.slice_days');
 
 const clip80 = s => {
   s = one(s);
@@ -136,7 +136,7 @@ const clip80 = s => {
 };
 
 export function sliceFor(decisions, layer, now = new Date()) {
-  const days = cfg('windows.slice_days');
+  const days = cfg('windows.slice_days'), maxBytes = cfg('context.ledger_slice_bytes');
   const cutoff = today(new Date(now.getTime() - days * DAY_MS));
   const kept = decisions
     .map((d, i) => ({ d, i }))
@@ -151,7 +151,7 @@ export function sliceFor(decisions, layer, now = new Date()) {
         : `${d.date} skip:${d.skip} ${d.target} | ${clip80(d.summary)} | ${clip80(d.reason)}`)
       : `${d.date} declined-${d.kind} ${d.target} | ${clip80(d.summary)} | reason: ${clip80(d.reason)} | src: ${d.src} | run: ${d.run}`;
     const n = Buffer.byteLength(line + '\n');
-    if (size + n > SLICE_MAX) break;
+    if (size + n > maxBytes) break;
     lines.push(line);
     size += n;
   }

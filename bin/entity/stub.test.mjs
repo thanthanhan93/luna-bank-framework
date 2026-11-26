@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, USER_MAX, FILES_CAP, READ_MAX, renderFiles, stubFiles, stubBranch, stubFirstUser, stubSec, stubBody, stubText, renderItems, stubItems, stubLoadedSkills, ITEMS_CAP } from './stub.mjs';
+import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, renderFiles, stubFiles, stubBranch, stubFirstUser, stubSec, stubBody, stubText, renderItems, stubItems, stubLoadedSkills } from './stub.mjs';
+import { cfgDefault } from '../infra/config.mjs';
+const USER_MAX = cfgDefault('stub.user_max_lines'), FILES_CAP = cfgDefault('stub.files_max_bytes'), READ_MAX = cfgDefault('stub.read_max_files'), ITEMS_CAP = cfgDefault('stub.items_max_bytes');
 
 test('stub name: STUB_MARK / STUB_PREFIX / stubName / stubId / isStub round trip', () => {
   assert.equal(STUB_MARK, '-stub-');

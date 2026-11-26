@@ -4,7 +4,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { BANK, inRoot, OUT_MAX } from '../infra/roots.mjs';
+import { BANK, inRoot } from '../infra/roots.mjs';
 import { git, project } from '../infra/git.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
@@ -13,7 +13,7 @@ import { color } from '../infra/color.mjs';
 import { sessionOf, logDate, archivedLog } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
 import { DATE_RE, today, isSessionDir } from '../infra/time.mjs';
-import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver, INDEX_MAX, OUT_WARN, CONTEXT_WARN, RULES_WARN, SKILLS_DESC_WARN } from './context.mjs';
+import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { items, doneItems } from '../entity/backlog.mjs';
 import { rulesOf } from '../entity/rule.mjs';
@@ -221,32 +221,35 @@ export function checkData(allScopes = false) {
   }
   const pr = protocolOutput(), gl = glossaryOutput();
   shared.glossary = gl.length; shared.protocol = pr.length;
+  const outMax = cfg('context.out_max_chars'), outWarn = cfg('context.out_warn_chars');
+  const rulesWarn = cfg('context.rules_warn_chars'), skillsDescWarn = cfg('context.skills_desc_warn_chars');
+  const contextWarn = cfg('context.warn_chars'), indexMax = cfg('context.index_max_lines');
   const bound = (label, o) => {
-    if (o.length >= OUT_MAX) bad.push(`${label}: ${o.length} chars, limit ${OUT_MAX}`);
-    else if (o.length >= OUT_WARN) warn.push(`warn: ${label}: ${o.length} chars, warn at ${OUT_WARN}`);
+    if (o.length >= outMax) bad.push(`${label}: ${o.length} chars, limit ${outMax}`);
+    else if (o.length >= outWarn) warn.push(`warn: ${label}: ${o.length} chars, warn at ${outWarn}`);
   };
   bound('context glossary', gl);
   bound('context protocol', pr);
   const gn = ruleChars('global');
   shared.globalRules = gn;
-  if (gn > RULES_WARN) warn.push(`warn: rules/global: ${gn} chars, warn at ${RULES_WARN}`);
+  if (gn > rulesWarn) warn.push(`warn: rules/global: ${gn} chars, warn at ${rulesWarn}`);
   const gd = descChars('global');
   shared.globalSkills = gd;
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
     const sd = gd + (p ? descChars(p) : 0);
-    if (sd > SKILLS_DESC_WARN && (!p || gd <= SKILLS_DESC_WARN)) warn.push(`warn: skills (${tag}): learned descriptions total ${sd} chars, warn at ${SKILLS_DESC_WARN}`);
+    if (sd > skillsDescWarn && (!p || gd <= skillsDescWarn)) warn.push(`warn: skills (${tag}): learned descriptions total ${sd} chars, warn at ${skillsDescWarn}`);
     const pn = p ? ruleChars(p) : 0;
-    if (pn > RULES_WARN) warn.push(`warn: rules/${p}: ${pn} chars, warn at ${RULES_WARN}`);
+    if (pn > rulesWarn) warn.push(`warn: rules/${p}: ${pn} chars, warn at ${rulesWarn}`);
     const r = rulesOutput(p), w = worksOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k };
     for (const { context: name } of CONTEXT_LAYERS) bound(`context ${name} (${tag})`, out[name]);
     bound(`context works (${tag})`, w);
     const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: off.has('index') ? 0 : i.length, skills: off.has('skills') ? 0 : k.length, works: off.has('works') ? 0 : w.length };
     const session = shared.glossary + shared.protocol + gn + gd + parts.rules + parts.skills + parts.index + parts.works;
-    if (session > CONTEXT_WARN) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${CONTEXT_WARN}`);
+    if (session > contextWarn) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${contextWarn}`);
     sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, parts, session });
-    if (i && lines(i) > INDEX_MAX) bad.push(`context index (${tag}): over ${INDEX_MAX} lines`);
-    if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${INDEX_MAX}-line cap (head and scope headers count), collapsed to one line per scope`);
+    if (i && lines(i) > indexMax) bad.push(`context index (${tag}): over ${indexMax} lines`);
+    if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${indexMax}-line cap (head and scope headers count), collapsed to one line per scope`);
   }
   warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
@@ -285,11 +288,12 @@ export function formatCheck({ bad, warn, sizes, shared }) {
     for (const [name, ms] of groupWarns(warn)) out.push(color(['bold', 'cyan'], `[${name}] ${ms.length}`), ...ms.flatMap(issueLines));
   }
   const w = Math.max(5, ...sizes.map(s => s.scope.length));
-  const pct = s => Math.round(100 * s.session / CONTEXT_WARN);
-  const rowColor = s => (s.session > CONTEXT_WARN ? 'red' : pct(s) >= 80 ? 'yellow' : null);
+  const contextWarn = cfg('context.warn_chars'), indexMax = cfg('context.index_max_lines'), yellowPct = cfg('context.warn_yellow_percent');
+  const pct = s => Math.round(100 * s.session / contextWarn);
+  const rowColor = s => (s.session > contextWarn ? 'red' : pct(s) >= yellowPct ? 'yellow' : null);
   out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} session / limit`);
   for (const s of sizes) {
-    const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${INDEX_MAX}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.session} / ${CONTEXT_WARN}  (${pct(s)}%)${s.session > CONTEXT_WARN ? ' !' : ''}`;
+    const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${indexMax}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.session} / ${contextWarn}  (${pct(s)}%)${s.session > contextWarn ? ' !' : ''}`;
     out.push(rowColor(s) ? color(rowColor(s), row) : row);
   }
   out.push(`  works: ${sizes.map(s => `${s.scope} ${s.works}`).join(', ')}`, `  glossary ${shared.glossary}, protocol ${shared.protocol}`);

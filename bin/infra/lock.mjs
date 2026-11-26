@@ -1,10 +1,10 @@
-// Atomic mkdir lock: the global background-curate lock, the decision-ledger lock and the log-sweep lock. Leaf module (node: builtins only).
+// Atomic mkdir lock: the global background-curate lock, the decision-ledger lock and the log-sweep lock. Imports node builtins and infra/config.mjs.
 import { mkdirSync, writeFileSync, readFileSync, statSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
+import { cfg } from './config.mjs';
 
 export const LOCK_NAME = 'bg.lock';
-export const LOCK_STALE_MS = 3 * 36e5;
 export const lockPath = (dir, ...rest) => join(dir, LOCK_NAME, ...rest);
 
 function isPidDead(pid) {
@@ -12,7 +12,7 @@ function isPidDead(pid) {
   catch (e) { return e?.code === 'ESRCH'; }
 }
 
-export function takeLock(dir, now = Date.now(), pid = process.pid, stale = LOCK_STALE_MS) {
+export function takeLock(dir, now = Date.now(), pid = process.pid, stale = cfg('timeouts.lock_stale_ms')) {
   const lock = lockPath(dir);
   mkdirSync(dir, { recursive: true });
   for (let i = 0; i < 2; i++) {

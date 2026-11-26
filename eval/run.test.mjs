@@ -4,7 +4,8 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, wr
 import { join, dirname, basename } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { tmp } from '../bin/testkit.mjs';
-import { OUT_MAX } from '../bin/infra/roots.mjs';
+import { cfgDefault } from '../bin/infra/config.mjs';
+const OUT_MAX = cfgDefault('context.out_max_chars');
 import { questions } from './questions.mjs';
 import { build, dryRun, runQuestions } from './run.mjs';
 

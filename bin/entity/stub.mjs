@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { HOME } from '../infra/roots.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { LOG_NAME_HEAD } from './log.mjs';
+import { cfg } from '../infra/config.mjs';
 
 export const STUB_MARK = '-stub-';
 export const STUB_PREFIX = LOG_NAME_HEAD + 'stub-';
@@ -72,9 +73,6 @@ export function stubNoise(content) {
   return !!turns && !(+turns[1] > 1 || tools > 0 || stubSection(content, 'bank writes').length);
 }
 
-export const USER_MAX = 8;
-
-export const FILES_CAP = 4096, READ_MAX = 15;
 const lineBytes = l => Buffer.byteLength(l) + 1;
 function fitSection(name, lines, budget, maxKeep = Infinity) {
   const head = `${name}:\n`, room = budget - Buffer.byteLength(head), total = lines.reduce((n, l) => n + lineBytes(l), 0);
@@ -91,20 +89,20 @@ function fitSection(name, lines, budget, maxKeep = Infinity) {
   return head + [...lines.slice(0, h), ...(k ? [marker(k)] : []), ...lines.slice(lines.length - t)].map(l => l + '\n').join('');
 }
 export function renderFiles(modified, read, snip) {
+  const filesCap = cfg('stub.files_max_bytes'), readMax = cfg('stub.read_max_files');
   const byPath = new Map();
   for (const m of modified) { const k = snip(m.path, 200), cur = byPath.get(k); if (!cur || (cur.sub && !m.sub)) byPath.set(k, m); }
-  const mod = fitSection('files modified', [...byPath].map(([p, m]) => m.sub ? `- ${p} (sub)` : `- ${p} t${m.t} L${m.L}`), FILES_CAP);
-  const rd = fitSection('files read', [...new Set(read.map(p => snip(p, 200)))].map(p => `- ${p}`), FILES_CAP - Buffer.byteLength(mod), READ_MAX);
+  const mod = fitSection('files modified', [...byPath].map(([p, m]) => m.sub ? `- ${p} (sub)` : `- ${p} t${m.t} L${m.L}`), filesCap);
+  const rd = fitSection('files read', [...new Set(read.map(p => snip(p, 200)))].map(p => `- ${p}`), filesCap - Buffer.byteLength(mod), readMax);
   return (modified.length ? mod : '') + (read.length ? rd : '');
 }
 
-export const ITEMS_CAP = 4096;
 const ITEM_USES = ['injected', 'read', 'skill', 'search'];
 export function renderItems(items) {
   const line = ([i, u]) => `- ${i}: ${ITEM_USES.filter(x => u.has(x)).join(', ')}`;
   const reached = ([, u]) => [...u].some(x => x !== 'injected');
   const all = [...items], ordered = [...all.filter(reached), ...all.filter(e => !reached(e))];
-  return all.length ? fitSection('bank items used', ordered.map(line), ITEMS_CAP) : '';
+  return all.length ? fitSection('bank items used', ordered.map(line), cfg('stub.items_max_bytes')) : '';
 }
 export const stubItems = content => stubSection(content, 'bank items used').filter(l => !OMITTED_RE.test(l)).map(l => { const m = l.match(/^- (\S+): (.*)$/); return m && { item: m[1], uses: m[2].split(', ') }; }).filter(Boolean);
 export const stubLoadedSkills = content => [...new Set(

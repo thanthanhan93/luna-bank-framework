@@ -12,7 +12,6 @@ import { itemIntent } from './backlog.mjs';
 import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 
 export const TRANSCRIPT_FRESH = cfgDefault('windows.transcript_fresh_ms');
-export const CLOSED_TOLERANCE = 5000;
 
 export function logs(proj) {
   const dir = join(BANK, 'work', proj, 'log'), all = mds(dir);
@@ -22,7 +21,7 @@ export function logs(proj) {
 export function logState(fullPath, f, p, now = Date.now()) {
   let st; try { st = statSync(fullPath); } catch { return null; }
   const fileAgeMs = now - st.mtimeMs, closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
-  const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + CLOSED_TOLERANCE);
+  const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + cfg('windows.log_closed_tolerance_ms'));
   let liveTr = false;
   if (isStub(f) && !isClosed) {
     const { value: tr, path: x } = stubTranscript(p?.raw);
@@ -31,8 +30,6 @@ export function logState(fullPath, f, p, now = Date.now()) {
   }
   return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < cfg('windows.log_fresh_ms'), liveTr };
 }
-
-export const CURATE_AT = 8;
 
 export function liveHold(entries, proj, live) {
   const liveSessions = new Set(entries.filter(e => isStub(e.f) && e.session && e.S?.liveTr).map(e => e.session));

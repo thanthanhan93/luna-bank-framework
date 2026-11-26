@@ -10,19 +10,34 @@ const FILE = new URL('../../config/defaults.json', import.meta.url);
 const read = () => JSON.parse(readFileSync(FILE, 'utf8'));
 const flat = () => Object.entries(read()).flatMap(([g, ks]) => Object.entries(ks).map(([k, v]) => [`${g}.${k}`, v]));
 
-test('defaults.json: numeric keys are positive integers with a unit suffix, string keys are strings', () => {
+const FLOAT_SUFFIX = /_(fraction|similarity)$/;
+
+test('defaults.json: numeric keys are positive numbers with a unit suffix, string keys are strings', () => {
   for (const [key, v] of flat()) {
     if (typeof v.default === 'number') {
-      assert.ok(Number.isInteger(v.default) && v.default > 0, `${key} default must be a positive integer`);
-      assert.ok(/_(ms|days|tokens|turns|sessions|cents|bytes|chars|files)$/.test(key), `${key} must end with a unit suffix`);
+      assert.ok(/_(ms|days|tokens|turns|sessions|cents|bytes|chars|files|lines|count|percent|port|fraction|similarity)$/.test(key), `${key} must end with a unit suffix`);
+      if (FLOAT_SUFFIX.test(key)) {
+        assert.ok(Number.isFinite(v.default) && v.default > 0, `${key} default must be a positive finite number`);
+      } else {
+        assert.ok(Number.isInteger(v.default) && v.default > 0, `${key} default must be a positive integer`);
+      }
     } else {
       assert.equal(typeof v.default, 'string', `${key} default must be a number or string`);
     }
   }
 });
 
-test('defaults.json: no env name appears twice', () => {
-  assert.equal(new Set(flat().map(([, v]) => v.env)).size, flat().length);
+test('defaults.json: new env names are unique, BANK_ prefixed, and match BANK_<KEY> style', () => {
+  const entries = flat();
+  assert.equal(new Set(entries.map(([, v]) => v.env)).size, entries.length);
+  const LEGACY_ENVS = new Set([
+    'MEMORY_BANK', 'OLLAMA_HOST', 'CLAUDE_CONFIG_DIR',
+    'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL',
+  ]);
+  for (const [key, v] of entries) {
+    assert.equal(typeof v.env, 'string', `${key} env must be a string`);
+    if (!LEGACY_ENVS.has(v.env)) assert.match(v.env, /^BANK_[A-Z0-9_]+$/, `${key} env must match BANK_<KEY>`);
+  }
 });
 
 const MODULE = new URL('./config.mjs', import.meta.url);
@@ -43,6 +58,19 @@ test('cfg: numeric key, positive integer env wins, junk falls back to the file d
     assert.equal(cfg('timeouts.git_ms', { BANK_GIT_TIMEOUT_MS: v }), 2000, `env ${JSON.stringify(v)}`);
   }
   assert.equal(cfg('timeouts.git_ms', {}), 2000);
+});
+
+test('cfg: float key, positive finite env wins, junk/zero/negative falls back to default', async () => {
+  const { load } = copyTree(JSON.stringify({
+    timeouts: { guard_check_budget_fraction: { default: 0.75, env: 'BANK_GUARD_CHECK_BUDGET_FRACTION' } },
+  }));
+  const m = await load();
+  assert.equal(m.cfg('timeouts.guard_check_budget_fraction', { BANK_GUARD_CHECK_BUDGET_FRACTION: '0.5' }), 0.5);
+  assert.equal(m.cfg('timeouts.guard_check_budget_fraction', { BANK_GUARD_CHECK_BUDGET_FRACTION: '1' }), 1);
+  for (const v of ['', '   ', 'abc', '0', '-0.5', 'NaN', 'Infinity', '-Infinity']) {
+    assert.equal(m.cfg('timeouts.guard_check_budget_fraction', { BANK_GUARD_CHECK_BUDGET_FRACTION: v }), 0.75, `env ${JSON.stringify(v)}`);
+  }
+  assert.equal(m.cfg('timeouts.guard_check_budget_fraction', {}), 0.75);
 });
 
 test('cfg: string key, non-empty env wins, empty falls back', () => {

@@ -12,9 +12,9 @@ import { parse } from '../../infra/frontmatter.mjs';
 import { cleanJson } from './repair.mjs';
 
 export const ROLES = {
-  extractor: { agent: 'curate-extractor', model: 'haiku', effort: 'low', budgetUsd: 5, timeoutMs: cfg('timeouts.curate_extractor_ms') },
-  writer: { agent: 'curate-writer', model: 'sonnet', effort: 'low', budgetUsd: 5, timeoutMs: cfg('timeouts.curate_writer_ms') },
-  drafter: { agent: 'curate-drafter', model: 'sonnet', budgetUsd: 5, timeoutMs: cfg('timeouts.curate_drafter_ms') },
+  extractor: { agent: 'curate-extractor', model: 'haiku', effort: 'low', budgetUsd: cfg('curate.extractor_budget_cents') / 100, timeoutMs: cfg('timeouts.curate_extractor_ms') },
+  writer: { agent: 'curate-writer', model: 'sonnet', effort: 'low', budgetUsd: cfg('curate.writer_budget_cents') / 100, timeoutMs: cfg('timeouts.curate_writer_ms') },
+  drafter: { agent: 'curate-drafter', model: 'sonnet', budgetUsd: cfg('curate.drafter_budget_cents') / 100, timeoutMs: cfg('timeouts.curate_drafter_ms') },
 };
 
 const AGENT_DIR = join(ROOT, 'prompts', 'commands', 'curate', 'agents');
