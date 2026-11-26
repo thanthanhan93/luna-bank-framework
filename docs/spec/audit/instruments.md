@@ -251,7 +251,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Judge.** None.
 
-**Reuse.** `D/2026-11-15-audit-set-reuse-recount.py` section R2 computes it on the snapshot `prs.json` (line 15): reusable with a live `gh` input.
+**Reuse.** None: the measure reads `orca-run` rows.
 
 **Extractable now.** Yes.
 
@@ -480,7 +480,7 @@ Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, T
 | curate / Survives | script-only | yes | none | recount A6, A12, `t3_vanished.py` |
 | curate / Reliable | script-only | yes (findings from 2026-11-15) | R6 | recount A4 |
 | orchestrate / Lower cost at kept quality | script-only | yes | none | `router.mjs`; `t6.py` design |
-| orchestrate / Time | script-only | yes | none | recount R2, input swap |
+| orchestrate / Time | script-only | yes | none | none |
 | orchestrate / Lean process | script-only | yes (tree bytes) | none | recount R4 |
 | bank-memory / Faster | script-only | partial | R7 | none |
 | bank-memory / Worth its context | script-only | partial, proxy | R3 | none |
