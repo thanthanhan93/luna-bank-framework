@@ -6,8 +6,8 @@ import { prsByHead } from '../infra/gh.mjs';
 import { isProjectName } from '../entity/project.mjs';
 import { appendAction, parseSinceMs, readActions } from '../entity/action-ledger.mjs';
 
-const USAGE = 'usage: bank.mjs ledger [--item <id>] [--since <date|Nd>] [--actor <handle>] [--project p] | ledger add --action <a> [--item <id>] [--detail <s>] [--branch <b>] [--cli <c>]';
-const VALUE_FLAGS = new Set(['--action', '--item', '--detail', '--branch', '--cli', '--project', '--actor', '--role', '--since']);
+const USAGE = 'usage: bank.mjs ledger [--item <id>] [--since <date|Nd>] [--actor <handle>] [--session <id>] [--project p] | ledger add --action <a> [--item <id>] [--detail <s>] [--branch <b>] [--cli <c>] [--session <id>]';
+const VALUE_FLAGS = new Set(['--action', '--item', '--detail', '--branch', '--cli', '--session', '--project', '--actor', '--role', '--since']);
 
 function parseFlags(args) {
   const out = {};
@@ -26,10 +26,10 @@ function addSubcommand(args, { bank = BANK, cwd = process.cwd(), env = process.e
   try {
     const parsed = parseFlags(args);
     if (!parsed.ok) return 0;
-    const { action, item, detail, branch: br, cli, project: proj, actor, role } = parsed.flags;
+    const { action, item, detail, branch: br, cli, session, project: proj, actor, role } = parsed.flags;
     if (!action) return 0;
     appendAction(
-      { action, detail: detail || '', ...(item !== undefined ? { item } : {}), ...(br ? { branch: br } : {}), ...(cli ? { cli } : {}), ...(proj ? { project: proj } : {}), ...(actor ? { actor } : {}), ...(role ? { role } : {}) },
+      { action, detail: detail || '', ...(item !== undefined ? { item } : {}), ...(br ? { branch: br } : {}), ...(cli ? { cli } : {}), ...(session !== undefined ? { session } : {}), ...(proj ? { project: proj } : {}), ...(actor ? { actor } : {}), ...(role ? { role } : {}) },
       { bank, cwd, env },
     );
   } catch (e) {
@@ -62,12 +62,13 @@ export function formatLedgerLines(rows, { cwd = process.cwd(), lookupPrs = prsBy
   const cells = rows.map(r => {
     const pr = joinPrLabel(r, prCache, cwd, lookupPrs);
     const detail = [r.detail || '', pr ? `(${pr})` : ''].filter(Boolean).join(' ');
-    return [r.t || '?', r.cli || '?', r.actor || '?', r.role || '?', r.item || '-', r.action || '?', detail];
+    const sid = r.session ? String(r.session).slice(0, 8) : '-';
+    return [r.t || '?', r.cli || '?', sid, r.actor || '?', r.role || '?', r.item || '-', r.action || '?', detail];
   });
-  const widths = [0, 1, 2, 3, 4, 5].map(col => Math.max(...cells.map(row => row[col].length)));
+  const widths = [0, 1, 2, 3, 4, 5, 6].map(col => Math.max(...cells.map(row => row[col].length)));
   return cells.map(row => {
     const head = widths.map((w, col) => row[col].padEnd(w)).join('  ');
-    return row[6] ? `${head}  ${row[6]}` : head;
+    return row[7] ? `${head}  ${row[7]}` : head;
   });
 }
 
@@ -75,7 +76,7 @@ function readSubcommand(args, { bank = BANK, cwd = process.cwd(), lookupPrs = pr
   if (!existsSync(bank)) { console.error(NO_BANK); return 2; }
   const parsed = parseFlags(args);
   if (!parsed.ok) { console.error(`bank: ledger: ${parsed.error}\n${USAGE}`); return 2; }
-  const { item = '', since = '', actor = '', project: rawProj = '' } = parsed.flags;
+  const { item = '', since = '', actor = '', session = '', project: rawProj = '' } = parsed.flags;
   const proj = rawProj || project(cwd);
   if (!proj || !isProjectName(proj)) {
     console.error('bank: ledger needs a project (git repo or --project <name>)');
@@ -85,7 +86,7 @@ function readSubcommand(args, { bank = BANK, cwd = process.cwd(), lookupPrs = pr
     console.error(`bank: ledger: invalid --since '${since}' (use YYYY-MM-DD, Nd, or ISO timestamp)`);
     return 2;
   }
-  const rows = readActions({ project: proj, item, since, actor, bank });
+  const rows = readActions({ project: proj, item, since, actor, session, bank });
   for (const line of formatLedgerLines(rows, { cwd, lookupPrs })) console.log(line);
   return 0;
 }

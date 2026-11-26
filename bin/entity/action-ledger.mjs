@@ -22,10 +22,17 @@ function clipUtf8(s, maxBytes) {
 }
 
 export function detectCli(env = process.env) {
-  if (env?.CLAUDECODE) return 'claude';
-  if (env?.OPENCODE || env?.OPENCODE_CLIENT || env?.OPENCODE_PID) return 'opencode';
   if (env?.ANTIGRAVITY_AGENT || env?.ANTIGRAVITY_CONVERSATION_ID || env?.AGY) return 'agy';
+  if (env?.OPENCODE || env?.OPENCODE_CLIENT || env?.OPENCODE_PID) return 'opencode';
+  if (env?.CLAUDECODE) return 'claude';
   return '?';
+}
+
+export function detectSession(cli, env = process.env) {
+  if (cli === 'agy') return cleanToken(env?.ANTIGRAVITY_CONVERSATION_ID);
+  if (cli === 'opencode') return cleanToken(env?.OPENCODE_SESSION_ID);
+  if (cli === 'claude') return cleanToken(env?.CLAUDE_CODE_SESSION_ID);
+  return '';
 }
 
 export const actionLedgerDir = (proj, bank = BANK) => join(bank, 'work', proj, 'ledger');
@@ -49,10 +56,11 @@ export function appendAction(event = {}, { bank = BANK, cwd = process.cwd(), env
     const actor = handle || '?';
     const role = cleanToken(event.role) || (handle ? (readRoleEntry(handle, bank)?.role || '?') : '?');
     const cli = cleanToken(event.cli) || detectCli(env);
+    const session = event.session !== undefined ? cleanToken(event.session) : detectSession(cli, env);
     const item = event.item !== undefined ? cleanToken(event.item) : (br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '');
     const detail = clipUtf8(cleanLine(event.detail), cfg('ledger.detail_max_bytes', env));
 
-    const row = { t: when.toISOString(), cli, actor, role, branch: br, item, action, detail };
+    const row = { t: when.toISOString(), cli, session, actor, role, branch: br, item, action, detail };
     const file = actionLedgerFile(proj, when, bank);
     mkdirSync(dirname(file), { recursive: true });
     appendFileSync(file, JSON.stringify(row) + '\n', 'utf8');
@@ -77,7 +85,7 @@ export function parseSinceMs(since, now = new Date()) {
   return Number.isNaN(parsed) ? NaN : parsed;
 }
 
-export function readActions({ project: proj, item = '', since = '', actor = '', bank = BANK, now = new Date() } = {}) {
+export function readActions({ project: proj, item = '', since = '', actor = '', session = '', bank = BANK, now = new Date() } = {}) {
   if (!proj || !isProjectName(proj) || !bank) return [];
   const dir = actionLedgerDir(proj, bank);
   if (!existsSync(dir)) return [];
@@ -95,6 +103,7 @@ export function readActions({ project: proj, item = '', since = '', actor = '', 
       if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
       if (item && row.item !== item) continue;
       if (actor && row.actor !== actor) continue;
+      if (session && !(typeof row.session === 'string' && row.session.startsWith(session))) continue;
       if (sinceMs !== null) {
         const ms = Date.parse(row.t);
         if (Number.isNaN(ms) || ms < sinceMs) continue;

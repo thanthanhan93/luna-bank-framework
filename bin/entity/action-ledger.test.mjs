@@ -36,14 +36,15 @@ const cleanEnv = (extra = {}) => ({
   ...extra,
 });
 
-test('detectCli derives claude, opencode, agy, or ?', () => {
+test('detectCli derives agy, opencode, claude, or ? (agy wins over inherited CLAUDECODE)', () => {
   assert.equal(detectCli(cleanEnv({ CLAUDECODE: '1' })), 'claude');
   assert.equal(detectCli(cleanEnv({ OPENCODE: '1' })), 'opencode');
   assert.equal(detectCli(cleanEnv({ ANTIGRAVITY_AGENT: '1' })), 'agy');
+  assert.equal(detectCli(cleanEnv({ ANTIGRAVITY_AGENT: '1', ANTIGRAVITY_CONVERSATION_ID: 'conv-1', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'cl-1' })), 'agy');
   assert.equal(detectCli(cleanEnv()), '?');
 });
 
-test('appendAction resolves role from role-map, falls back to ? when handle unset, and resolves claimed item', (t) => {
+test('appendAction resolves role from role-map, falls back to ? when handle unset, and resolves claimed item and session', (t) => {
   const { bank, repo, proj } = makeSandbox(t);
   execFileSync('git', ['checkout', '-q', '-b', 'feat-one'], { cwd: repo });
   mkdirSync(join(bank, 'work', proj, 'backlog'), { recursive: true });
@@ -54,11 +55,12 @@ test('appendAction resolves role from role-map, falls back to ? when handle unse
   const now1 = new Date(2026, 10, 26, 9, 15, 0);
   const r1 = appendAction(
     { action: 'commit', detail: 'abc1234 add ledger' },
-    { bank, cwd: repo, env: cleanEnv({ ORCA_TERMINAL_HANDLE: 'term_impl1', CLAUDECODE: '1' }), now: now1 },
+    { bank, cwd: repo, env: cleanEnv({ ORCA_TERMINAL_HANDLE: 'term_impl1', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'sess-claude-1234' }), now: now1 },
   );
   assert.deepEqual(r1, {
     t: now1.toISOString(),
     cli: 'claude',
+    session: 'sess-claude-1234',
     actor: 'term_impl1',
     role: 'implementer',
     branch: 'feat-one',
@@ -73,14 +75,37 @@ test('appendAction resolves role from role-map, falls back to ? when handle unse
     { bank, cwd: repo, env: cleanEnv(), now: now2 },
   );
   assert.equal(r2.cli, '?');
+  assert.equal(r2.session, '');
   assert.equal(r2.actor, '?');
   assert.equal(r2.role, '?');
   assert.equal(r2.item, 'item-one');
 
+  // agy inheriting CLAUDECODE + CLAUDE_CODE_SESSION_ID uses agy's own session id, never claude's
+  const rAgy = appendAction(
+    { action: 'commit', detail: 'agy commit' },
+    { bank, cwd: repo, env: cleanEnv({ ANTIGRAVITY_AGENT: '1', ANTIGRAVITY_CONVERSATION_ID: 'agy-conv-9999', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'sess-claude-1234' }), now: new Date(2026, 10, 26, 9, 21, 0) },
+  );
+  assert.equal(rAgy.cli, 'agy');
+  assert.equal(rAgy.session, 'agy-conv-9999');
+
+  // opencode session id and explicit event.session override
+  const rOc = appendAction(
+    { action: 'commit', detail: 'oc commit' },
+    { bank, cwd: repo, env: cleanEnv({ OPENCODE: '1', OPENCODE_SESSION_ID: 'oc-sess-5678' }), now: new Date(2026, 10, 26, 9, 22, 0) },
+  );
+  assert.equal(rOc.cli, 'opencode');
+  assert.equal(rOc.session, 'oc-sess-5678');
+
+  const rOverride = appendAction(
+    { action: 'commit', detail: 'override', cli: 'claude', session: 'custom-sess' },
+    { bank, cwd: repo, env: cleanEnv({ CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'ignored' }), now: new Date(2026, 10, 26, 9, 23, 0) },
+  );
+  assert.equal(rOverride.session, 'custom-sess');
+
   const expectedFile = actionLedgerFile(proj, now1, bank);
   assert.equal(expectedFile, join(bank, 'work', proj, 'ledger', `${today(now1).slice(0, 7)}.jsonl`));
   const lines = readFileSync(expectedFile, 'utf8').trim().split('\n').map(l => JSON.parse(l));
-  assert.equal(lines.length, 2);
+  assert.equal(lines.length, 5);
   assert.equal(lines[0].actor, 'term_impl1');
   assert.equal(lines[1].actor, '?');
 });
@@ -93,13 +118,14 @@ test('actionLedgerFile uses local month and readActions rolls across month files
 
   const jan = new Date(2026, 0, 15, 12, 0, 0);
   const feb = new Date(2026, 1, 10, 12, 0, 0);
-  appendAction({ action: 'backlog:add', item: 'a-1', detail: 'first' }, { bank, cwd: repo, env: cleanEnv({ ORCA_TERMINAL_HANDLE: 'term_a', OPENCODE: '1' }), now: jan });
-  appendAction({ action: 'commit', item: 'b-2', detail: 'second' }, { bank, cwd: repo, env: cleanEnv({ ORCA_TERMINAL_HANDLE: 'term_b', ANTIGRAVITY_AGENT: '1' }), now: feb });
-  appendAction({ action: 'backlog:done', item: 'a-1', detail: 'third' }, { bank, cwd: repo, env: cleanEnv({ ORCA_TERMINAL_HANDLE: 'term_a', CLAUDECODE: '1' }), now: new Date(2026, 1, 12, 8, 0, 0) });
+  appendAction({ action: 'backlog:add', item: 'a-1', detail: 'first' }, { bank, cwd: repo, env: cleanEnv({ ORCA_TERMINAL_HANDLE: 'term_a', OPENCODE: '1', OPENCODE_SESSION_ID: 'oc-11112222' }), now: jan });
+  appendAction({ action: 'commit', item: 'b-2', detail: 'second' }, { bank, cwd: repo, env: cleanEnv({ ORCA_TERMINAL_HANDLE: 'term_b', ANTIGRAVITY_AGENT: '1', ANTIGRAVITY_CONVERSATION_ID: 'agy-33334444' }), now: feb });
+  appendAction({ action: 'backlog:done', item: 'a-1', detail: 'third' }, { bank, cwd: repo, env: cleanEnv({ ORCA_TERMINAL_HANDLE: 'term_a', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'cl-55556666' }), now: new Date(2026, 1, 12, 8, 0, 0) });
 
   assert.equal(readActions({ project: proj, bank }).length, 3);
   assert.deepEqual(readActions({ project: proj, item: 'a-1', bank }).map(r => r.detail), ['first', 'third']);
   assert.deepEqual(readActions({ project: proj, actor: 'term_b', bank }).map(r => r.detail), ['second']);
+  assert.deepEqual(readActions({ project: proj, session: 'agy-3333', bank }).map(r => r.detail), ['second']);
   assert.deepEqual(readActions({ project: proj, since: '2026-02-01', bank }).map(r => r.detail), ['second', 'third']);
   const febEvents = readActions({ project: proj, since: '20d', bank, now: new Date(2026, 1, 15, 12, 0, 0) });
   assert.deepEqual(febEvents.map(r => r.detail), ['second', 'third']);

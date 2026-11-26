@@ -30,7 +30,7 @@ function makeEnvSandbox(t, proj = 'demo-proj') {
 
 function cleanCliEnv(bank, extra = {}) {
   const env = { ...process.env, MEMORY_BANK: bank, BANK_FRAMEWORK: ROOT };
-  for (const k of ['ORCA_TERMINAL_HANDLE', 'ORCA_AGENT_LAUNCH', 'CLAUDECODE', 'OPENCODE', 'OPENCODE_CLIENT', 'OPENCODE_PID', 'ANTIGRAVITY_AGENT', 'ANTIGRAVITY_CONVERSATION_ID', 'AGY']) {
+  for (const k of ['ORCA_TERMINAL_HANDLE', 'ORCA_AGENT_LAUNCH', 'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'OPENCODE', 'OPENCODE_CLIENT', 'OPENCODE_PID', 'OPENCODE_SESSION_ID', 'ANTIGRAVITY_AGENT', 'ANTIGRAVITY_CONVERSATION_ID', 'AGY']) {
     delete env[k];
   }
   return { ...env, ...extra };
@@ -44,9 +44,15 @@ test('bank ledger add/read round-trips in time order, fails open on add, and joi
 
   const addOk = runBank(
     ['ledger', 'add', '--action', 'commit', '--item', 'item-1', '--detail', 'abc1234 first commit'],
-    { cwd: wt, env: cleanCliEnv(bank, { ORCA_TERMINAL_HANDLE: 'term_rev1', CLAUDECODE: '1' }) },
+    { cwd: wt, env: cleanCliEnv(bank, { ORCA_TERMINAL_HANDLE: 'term_rev1', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: '12345678-abcd-ef01' }) },
   );
   assert.equal(addOk.status, 0, addOk.stderr);
+
+  const addOther = runBank(
+    ['ledger', 'add', '--action', 'commit', '--item', 'item-2', '--detail', 'other session'],
+    { cwd: wt, env: cleanCliEnv(bank, { ORCA_TERMINAL_HANDLE: 'term_rev1', ANTIGRAVITY_AGENT: '1', ANTIGRAVITY_CONVERSATION_ID: 'aaaa1111-2222-3333', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: '12345678-abcd-ef01' }) },
+  );
+  assert.equal(addOther.status, 0, addOther.stderr);
 
   const addNoBank = runBank(
     ['ledger', 'add', '--action', 'commit', '--detail', 'missing'],
@@ -65,7 +71,15 @@ test('bank ledger add/read round-trips in time order, fails open on add, and joi
     { cwd: wt, env: cleanCliEnv(bank, { PATH: `${fakeBin}:${process.env.PATH}` }) },
   );
   assert.equal(readPr.status, 0, readPr.stderr);
-  assert.match(readPr.stdout, /claude\s+term_rev1\s+reviewer\s+item-1\s+commit\s+abc1234 first commit.*PR #642/);
+  assert.match(readPr.stdout, /claude\s+12345678\s+term_rev1\s+reviewer\s+item-1\s+commit\s+abc1234 first commit.*PR #642/);
+
+  const readSess = runBank(
+    ['ledger', '--session', 'aaaa1111'],
+    { cwd: wt, env: cleanCliEnv(bank, { PATH: `${fakeBin}:${process.env.PATH}` }) },
+  );
+  assert.equal(readSess.status, 0, readSess.stderr);
+  assert.match(readSess.stdout, /agy\s+aaaa1111\s+term_rev1\s+reviewer\s+item-2\s+commit\s+other session/);
+  assert.doesNotMatch(readSess.stdout, /item-1/);
 
   // Failing gh skips silently without failing bank ledger read
   writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\nexit 1\n');
@@ -79,7 +93,7 @@ test('bank ledger add/read round-trips in time order, fails open on add, and joi
 
   // Stored JSONL never contains PR numbers
   const stored = readActions({ project: proj, bank });
-  assert.equal(stored.length, 1);
+  assert.equal(stored.length, 2);
   assert.equal(stored[0].detail, 'abc1234 first commit');
 });
 

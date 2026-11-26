@@ -24,8 +24,8 @@ export const COMMANDS = [
   {
     name: 'ledger',
     help: [
-      'ledger [--item <id>] [--since <date|Nd>] [--actor <handle>] [--project p]',
-      'ledger add --action <a> [--item <id>] [--detail <s>] [--branch <b>] [--cli <c>]',
+      'ledger [--item <id>] [--since <date|Nd>] [--actor <handle>] [--session <id>] [--project p]',
+      'ledger add --action <a> [--item <id>] [--detail <s>] [--branch <b>] [--cli <c>] [--session <id>]',
     ],
     load: () => import('./cmd/ledger.mjs'),
   },
