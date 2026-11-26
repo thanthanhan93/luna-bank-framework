@@ -1,18 +1,22 @@
 // Register an Orca terminal handle's role in the bank's role map (`bank role-register`). Used by: bin/cmd/role-register.mjs.
 import { BANK } from '../infra/roots.mjs';
+import { okId } from '../entity/backlog.mjs';
 import { ROLES, isValidHandle, roleMode, writeRoleEntry } from '../entity/role-map.mjs';
+import { appendAction } from '../entity/action-ledger.mjs';
 
-export const ROLE_REGISTER_USAGE = `usage: bank.mjs role-register --terminal <handle> --role <${ROLES.join('|')}>`;
+export const ROLE_REGISTER_USAGE = `usage: bank.mjs role-register --terminal <handle> --role <${ROLES.join('|')}> [--item <id>]`;
 
 function parseArgs(args) {
-  let terminal = '', role = '';
+  let terminal = '', role = '', item = '', hasItem = false;
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a === '--terminal') terminal = args[++i] ?? '';
     else if (a === '--role') role = args[++i] ?? '';
+    else if (a === '--item') { hasItem = true; item = args[++i] ?? ''; }
     else return { ok: false };
   }
-  return { ok: isValidHandle(terminal) && Boolean(roleMode(role)), terminal, role };
+  const itemOk = !hasItem || okId(item);
+  return { ok: isValidHandle(terminal) && Boolean(roleMode(role)) && itemOk, terminal, role, item };
 }
 
 export function roleRegisterMain(args = [], { bank = BANK } = {}) {
@@ -23,6 +27,7 @@ export function roleRegisterMain(args = [], { bank = BANK } = {}) {
   }
   try {
     const entry = writeRoleEntry(parsed.terminal, parsed.role, { bank });
+    appendAction({ action: 'dispatch', actor: entry.handle, role: entry.role, ...(parsed.item ? { item: parsed.item } : {}), detail: entry.role }, { bank });
     console.log(`registered ${entry.handle} as ${entry.role} (${entry.mode})`);
     return 0;
   } catch (e) {

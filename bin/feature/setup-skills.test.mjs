@@ -233,6 +233,7 @@ test('setup: normal run creates bank and CLI links, installs plugins and skills,
   assert.ok(lstatSync(join(home, '.agents/playbooks/orca.md')).isSymbolicLink());
   assert.ok(existsSync(join(home, '.claude/pstack-models.md')));
   assert.ok(lstatSync(join(home, '.git-hooks/post-checkout')).isSymbolicLink());
+  assert.ok(lstatSync(join(home, '.git-hooks/post-commit')).isSymbolicLink());
   assert.ok(lstatSync(join(home, '.git-hooks/post-merge')).isSymbolicLink());
   const calls = readFileSync(clog, 'utf8');
   assert.match(calls, /plugin install luna-bank@luna-bank/);

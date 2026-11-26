@@ -145,5 +145,8 @@
  },
  "gh": {
   "merged_prs_limit_count": { "default": 1000, "env": "BANK_GH_MERGED_PRS_LIMIT_COUNT" }
+ },
+ "ledger": {
+  "detail_max_bytes": { "default": 200, "env": "BANK_LEDGER_DETAIL_MAX_BYTES" }
  }
 }
