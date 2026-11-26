@@ -4,7 +4,9 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, statSyn
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { DAY_MS } from '../infra/config.mjs';
-import { eligible, SEEN_MAX, indexStubs, readSeen, markSeen, sweep } from './log-sweep.mjs';
+import { eligible, indexStubs, readSeen, markSeen, sweep } from './log-sweep.mjs';
+import { cfgDefault } from '../infra/config.mjs';
+const SEEN_MAX = cfgDefault('windows.sweep_seen_max_sessions');
 
 const H = 3600e3, NOW = Date.UTC(2026, 0, 2), T = Date.UTC(2026, 0, 1, 0, 10);
 const withEnv = (name, value, fn) => { const old = process.env[name]; process.env[name] = value; try { return fn(); } finally { if (old === undefined) delete process.env[name]; else process.env[name] = old; } };

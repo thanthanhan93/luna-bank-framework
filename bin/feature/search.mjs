@@ -10,8 +10,6 @@ import { cacheRoot, dbPath, initCacheDir } from '../entity/cache.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 
-const TOP_N = 20, RRF_K = 60, BATCH = 32, WINDOW = 2000, MIN_CHUNK = 200;
-export const MIN_COS = 0.43;
 const embedModel = () => cfg('paths.embed_model');
 
 async function ollamaEmbed(texts, { timeoutMs, model = embedModel() } = {}) {
@@ -19,9 +17,10 @@ async function ollamaEmbed(texts, { timeoutMs, model = embedModel() } = {}) {
   const base = /^https?:\/\//.test(host) ? host : `http://${host}`;
   const h = (() => { try { return new URL(base).hostname; } catch { return ''; } })();
   if (!(h === 'localhost' || h === '[::1]' || /^127(\.\d{1,3}){3}$/.test(h))) throw Object.assign(new Error('OLLAMA_HOST not loopback'), { code: 'NOT_LOOPBACK' });
+  const batch = cfg('search.embed_batch_count');
   const end = Date.now() + timeoutMs, out = [];
-  for (let i = 0; i < texts.length; i += BATCH) {
-    const part = texts.slice(i, i + BATCH), left = end - Date.now();
+  for (let i = 0; i < texts.length; i += batch) {
+    const part = texts.slice(i, i + batch), left = end - Date.now();
     if (left <= 0) throw new Error('embed: timeout');
     const r = await fetch(`${base}/api/embed`, { method: 'POST', signal: AbortSignal.timeout(left), body: JSON.stringify({ model, input: part }) });
     if (!r.ok) throw new Error(`ollama ${r.status}`);
@@ -53,8 +52,8 @@ export const ftsQuery = q => {
 export const hasTerms = q => (String(q).match(/[\p{L}\p{N}]+/gu) || []).some(w => !/^(AND|OR|NOT|NEAR)$/.test(w));
 
 export function rrf(lists) {
-  const s = new Map();
-  for (const l of lists) l.forEach((p, i) => s.set(p, (s.get(p) || 0) + 1 / (RRF_K + i + 1)));
+  const s = new Map(), rrfK = cfg('search.rrf_k_count');
+  for (const l of lists) l.forEach((p, i) => s.set(p, (s.get(p) || 0) + 1 / (rrfK + i + 1)));
   return [...s].sort((a, b) => b[1] - a[1]).map(([path, score]) => ({ path, score }));
 }
 
@@ -71,14 +70,15 @@ const vecBlob = v => new Uint8Array(Float32Array.from(v).buffer);
 const blobVec = b => new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength));
 
 export function chunkNote(text) {
+  const minChunk = cfg('search.chunk_min_chars'), window = cfg('search.chunk_window_chars');
   const secs = [];
   for (const line of text.split('\n')) {
     if (/^#{1,6}\s/.test(line) && secs.length) secs.push(line); else if (secs.length) secs[secs.length - 1] += '\n' + line; else secs.push(line);
   }
   const merged = [];
-  for (const sec of secs) { if (merged.length && merged[merged.length - 1].length < MIN_CHUNK) merged[merged.length - 1] += '\n' + sec; else merged.push(sec); }
+  for (const sec of secs) { if (merged.length && merged[merged.length - 1].length < minChunk) merged[merged.length - 1] += '\n' + sec; else merged.push(sec); }
   const out = [];
-  for (const m of merged) { if (m.length <= WINDOW) out.push(m); else for (let i = 0; i < m.length; i += WINDOW) out.push(m.slice(i, i + WINDOW)); }
+  for (const m of merged) { if (m.length <= window) out.push(m); else for (let i = 0; i < m.length; i += window) out.push(m.slice(i, i + window)); }
   return out.filter(c => c.trim());
 }
 
@@ -92,9 +92,10 @@ const schema = db => db.exec(`CREATE TABLE IF NOT EXISTS notes(path TEXT PRIMARY
 
 // First-open races (WAL switch, schema create on a fresh file) can return "locked" without honouring busy_timeout, so busy errors are retried for up to ~5 s.
 function open(bank, warn) {
+  const maxRetries = cfg('search.busy_retry_count');
   for (let i = 0; ; i++) {
     try { return open1(bank, warn); }
-    catch (e) { if (!isBusy(e) || i >= 50) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, cfg('timeouts.search_busy_retry_ms')); }
+    catch (e) { if (!isBusy(e) || i >= maxRetries) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, cfg('timeouts.search_busy_retry_ms')); }
   }
 }
 function open1(bank, warn) {
@@ -156,10 +157,11 @@ async function syncVecs(db, bank, embed, model, empty = new Set()) {
     }
     group = []; size = 0;
   };
+  const batch = cfg('search.embed_batch_count');
   for (const p of todo) {
     let text; try { text = readFileSync(join(bank, p), 'utf8'); } catch { continue; }
     const chunks = chunkNote(stripInvalidFacts(text)); if (!chunks.length) { empty.add(p); continue; }
-    if (size && size + chunks.length > BATCH) await flush();
+    if (size && size + chunks.length > batch) await flush();
     group.push({ path: p, chunks }); size += chunks.length;
   }
   await flush();
@@ -211,8 +213,9 @@ async function runQuery(bank, query, { k, mode, embed, model, warn, budgetMs }) 
       }
     }
     const skipFts = fq === VI_ONLY && mode === 'hybrid' && sem;
-    const fmap = new Map(mode === 'sem' || skipFts ? [] : db.prepare("SELECT path, bm25(fts, 0, 5, 1) r, 0 s FROM fts WHERE fts MATCH ? ORDER BY r LIMIT ?").all(q, TOP_N).map(r => [r.path, { bm25: -r.r, snippet: '' }]));
-    const semList = sem ? [...sem].filter(([p, v]) => v.cos >= MIN_COS).sort((a, b) => b[1].cos - a[1].cos).slice(0, TOP_N).map(x => x[0]) : [];
+    const topN = cfg('search.candidate_pool_count'), minCos = cfg('search.min_cosine_similarity');
+    const fmap = new Map(mode === 'sem' || skipFts ? [] : db.prepare("SELECT path, bm25(fts, 0, 5, 1) r, 0 s FROM fts WHERE fts MATCH ? ORDER BY r LIMIT ?").all(q, topN).map(r => [r.path, { bm25: -r.r, snippet: '' }]));
+    const semList = sem ? [...sem].filter(([p, v]) => v.cos >= minCos).sort((a, b) => b[1].cos - a[1].cos).slice(0, topN).map(x => x[0]) : [];
     const inSem = new Set(semList);
     const ranked = mode === 'sem' ? semList.map(path => ({ path, score: sem.get(path).cos }))
       : mode === 'fts' ? [...fmap].map(([path, v]) => ({ path, score: v.bm25 }))
@@ -239,7 +242,7 @@ async function withRebuild(bank, warn, fn) {
   }
 }
 
-export async function searchFull(bank, query, { k = 5, mode = 'hybrid', embed = ollamaEmbed, model = embedModel(), warn = m => console.error(m), budgetMs = cfg('timeouts.embed_budget_ms') } = {}) {
+export async function searchFull(bank, query, { k = cfg('search.default_k_count'), mode = 'hybrid', embed = ollamaEmbed, model = embedModel(), warn = m => console.error(m), budgetMs = cfg('timeouts.embed_budget_ms') } = {}) {
   const o = { k, mode, embed, model, warn, budgetMs };
   return withRebuild(bank, warn, () => runQuery(bank, query, o));
 }
@@ -266,8 +269,9 @@ export const formatPlain = ({ status, hits }) => [
 
 export async function searchMain([sub, ...rest]) {
   const a = [sub, ...rest].filter(x => x !== undefined), ki = a.indexOf('--k');
-  let k = 5;
-  if (ki >= 0) { const v = a[ki + 1]; if (/^\d+$/.test(v ?? '') && +v >= 1) k = +v; else console.error(`bank: search: --k needs an integer >= 1 (got ${v ?? 'nothing'}); using 5`); }
+  const defaultK = cfg('search.default_k_count');
+  let k = defaultK;
+  if (ki >= 0) { const v = a[ki + 1]; if (/^\d+$/.test(v ?? '') && +v >= 1) k = +v; else console.error(`bank: search: --k needs an integer >= 1 (got ${v ?? 'nothing'}); using ${defaultK}`); }
   const q = a.filter((x, i) => !x.startsWith('--') && !(ki >= 0 && i === ki + 1)).join(' ');
   const mode = a.includes('--fts-only') ? 'fts' : a.includes('--sem-only') ? 'sem' : 'hybrid';
   if (!existsSync(BANK)) { console.error(NO_BANK); return 2; }

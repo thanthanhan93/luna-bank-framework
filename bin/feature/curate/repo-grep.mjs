@@ -11,8 +11,6 @@ import { overviewPath } from '../../entity/note.mjs';
 import { readJson, writeJson } from '../../infra/util.mjs';
 
 export const NO_REPO_PATH = 'no-repo-path';
-const GENERIC_COUNT = 50;
-const HITS = 5;
 const grepMs = () => cfg('timeouts.grep_ms');
 
 function expandHome(p) {
@@ -120,14 +118,15 @@ function streamLines(cmd, args, onLine) {
 const rgFailed = r => r.failed || r.status > 1;
 
 function makeTop(keywords) {
+  const hitsLimit = cfg('curate.grep_hits_count');
   const top = [];
   const add = (file, line, text) => {
     const key = `${file}:${line}`;
     if (top.some(c => c.key === key)) return;
     const score = keywords.filter(k => text.includes(k)).length;
-    if (top.length === HITS) {
+    if (top.length === hitsLimit) {
       let weakest = 0;
-      for (let i = 1; i < HITS; i++) if (top[i].score <= top[weakest].score) weakest = i;
+      for (let i = 1; i < hitsLimit; i++) if (top[i].score <= top[weakest].score) weakest = i;
       if (score <= top[weakest].score) return;
       top.splice(weakest, 1);
     }
@@ -194,7 +193,8 @@ async function runRipgrep(repoPath, keywords) {
   const { counts, minCount, failed: countFailed } = await countKeywords(repoPath, keywords);
   if (countFailed) failed = true;
 
-  if (minCount < GENERIC_COUNT) {
+  const genericCount = cfg('curate.grep_generic_count');
+  if (minCount < genericCount) {
     if (rgFailed(await rgSearch(repoPath, [], keywords.filter(k => counts.get(k) === minCount), top))) failed = true;
   }
 
@@ -248,7 +248,7 @@ export async function repoGrep(R) {
       continue;
     }
 
-    const generic = rgRes.count >= GENERIC_COUNT;
+    const generic = rgRes.count >= cfg('curate.grep_generic_count');
     out.push({
       ...claim,
       grep: {

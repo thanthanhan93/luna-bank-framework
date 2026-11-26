@@ -8,6 +8,7 @@ import { isStub, stubFiles, stubBranch, stubItem, stubFirstUser } from './stub.m
 import { startedMs, closedMs, logOpenMs, sessionOf, logBacklogId } from './log.mjs';
 import { itemIntent } from './backlog.mjs';
 import { day, clock } from '../infra/time.mjs';
+import { cfg } from '../infra/config.mjs';
 
 export function repoRel(p, root, home = homedir()) {
   if (!p) return p;
@@ -75,13 +76,11 @@ export function whyOf(proj, e) {
   return clip(w || stubFirstUser(e.text), 100);
 }
 
-export const FILE_LINES_MAX = 8;
-
 export const fileScore = e => (e.kind === 'modified' ? 2 : 0) + (e.nFiles <= 3 ? 2 : e.nFiles <= 8 ? 1 : 0);
 
 export function fileLines(proj, rel, root) {
   return fileSessions(proj, rel, root)
     .sort((a, b) => fileScore(b) - fileScore(a) || b.openMs - a.openMs)
-    .slice(0, FILE_LINES_MAX)
+    .slice(0, cfg('windows.file_history_max_sessions'))
     .map(e => { const w = whyOf(proj, e); return `  ${day(new Date(e.openMs))} ${clock(new Date(e.openMs))}  ${e.branch || '?'}  ${e.kind}${w ? '  ' + w : ''}`; });
 }

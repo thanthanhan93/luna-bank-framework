@@ -7,7 +7,8 @@ import { fileURLToPath } from 'node:url';
 import { tmp, mkput, g, run, mkrepo, note, SCRIPT, mkEnv, BASE, spawnBank } from '../testkit.mjs';
 import * as ctx from './context.mjs';
 import { today } from '../infra/time.mjs';
-const SKILLS_MAX = ctx.SKILLS_MAX;
+const { cfgDefault } = await import('../infra/config.mjs');
+const SKILLS_MAX = cfgDefault('context.skills_max_count'), OUT_WARN = cfgDefault('context.out_warn_chars');
 
 
 const put = mkput(0);
@@ -476,7 +477,7 @@ test('context skills with 250-char descriptions stays under OUT_WARN and ends wi
   const bank = tmp(), repo = mkrepo('sk5d');
   for (let i = 0; i < 40; i++) put(bank, `skills/sk5d/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`, 'd'.repeat(250)));
   const out = run(bank, repo, 'context', 'skills').stdout, o = out.trimEnd().split('\n');
-  assert.ok(out.length < ctx.OUT_WARN, `length ${out.length}`);
+  assert.ok(out.length < OUT_WARN, `length ${out.length}`);
   assert.match(o.at(-1), /^- \(\+\d+ more not listed\)$/);
   assert.ok(o.slice(1, -1).every(l => /^- s\d+: d{250} \(.*SKILL\.md\)$/.test(l)), 'a skill line was cut');
 });

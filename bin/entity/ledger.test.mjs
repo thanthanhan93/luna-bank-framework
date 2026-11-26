@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, parseLedgerLines, LEDGER_REL, sliceFor, SLICE_DAYS, SLICE_MAX } from './ledger.mjs';
+import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, parseLedgerLines, LEDGER_REL, sliceFor, SLICE_DAYS } from './ledger.mjs';
+import { cfgDefault } from '../infra/config.mjs';
+const SLICE_MAX = cfgDefault('context.ledger_slice_bytes');
 import { existsSync, readFileSync, writeFileSync, statSync, utimesSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';

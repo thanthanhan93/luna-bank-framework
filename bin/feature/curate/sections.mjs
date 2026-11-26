@@ -118,7 +118,6 @@ export function pairUnits(logs, stubs) {
   return { units, orphans: stubs.filter(s => !used.has(s.f)).map(s => s.f) };
 }
 
-export const BATCH_BUDGET = 40000;
 export const EXTRACT_SECTIONS = ['Lessons', 'Failures', 'Facts'];
 
 const renderSliced = (text, sections) => {

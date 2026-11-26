@@ -4,7 +4,9 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync, utimesSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { writeJson } from '../infra/util.mjs';
-import { writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, PRUNE_AFTER_MS, FAILED_COOLDOWN_MS, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, infraBreaker } from './run-state.mjs';
+import { writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, infraBreaker } from './run-state.mjs';
+import { cfgDefault, DAY_MS } from '../infra/config.mjs';
+const FAILED_COOLDOWN_MS = cfgDefault('windows.curate_failed_cooldown_ms'), PRUNE_AFTER_MS = cfgDefault('windows.curate_prune_days') * DAY_MS;
 import { runFiles } from './run.mjs';
 import { putIn } from '../testkit.mjs';
 

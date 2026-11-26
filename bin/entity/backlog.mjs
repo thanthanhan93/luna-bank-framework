@@ -26,9 +26,6 @@ const OPEN_TODO = /^\s*-\s*\[ \]\s*(.*)$/;
 const DONE_TODO = /^\s*-\s*\[[xX]\]\s*(.*)$/;
 export const STATUSES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done'];
 export const DISPATCHER_LANES = new Set(['running', 'review', 'blocked', 'done']);
-export const SHOW_COMMENTS_MAX = 30;
-export const SHOW_COMMENT_BYTES = 2048;
-export const SHOW_NOTES_BYTES = 8192;
 const FM_SHOW_ORDER = ['created', 'kind', 'status', 'assignee', 'waits-on', 'dispatch', 'source'];
 const doneNames = d => (existsSync(d) ? readdirSync(d) : []).map(n => n.match(DONE_NAME)).filter(Boolean);
 export const doneChecker = proj => {
@@ -36,7 +33,7 @@ export const doneChecker = proj => {
   const ids = new Set(doneNames(d).map(m => m[1]));
   return id => ids.has(id);
 };
-export const doneItems = (proj, days = 2, now = Date.now()) => {
+export const doneItems = (proj, days = cfg('windows.backlog_done_days'), now = Date.now()) => {
   const d = join(bdir(proj), 'done');
   if (!existsSync(d)) return [];
   const out = [];
@@ -213,7 +210,7 @@ function clipBytes(s, max) {
   while (Buffer.byteLength(out, 'utf8') > limit || out.endsWith('\uFFFD')) out = out.slice(0, -1);
   return out + suffix;
 }
-export function formatShow(content, id, { maxComments = SHOW_COMMENTS_MAX, maxCommentBytes = SHOW_COMMENT_BYTES, maxNotesBytes = SHOW_NOTES_BYTES } = {}) {
+export function formatShow(content, id, { maxComments = cfg('backlog.show_comments_max_count'), maxCommentBytes = cfg('backlog.show_comment_max_bytes'), maxNotesBytes = cfg('backlog.show_notes_max_bytes') } = {}) {
   const { fm, body } = parse(content), out = [];
   if (fm && Object.keys(fm).length) {
     const keys = [...FM_SHOW_ORDER.filter(k => k in fm), ...Object.keys(fm).filter(k => !FM_SHOW_ORDER.includes(k))];
@@ -227,7 +224,7 @@ export function formatShow(content, id, { maxComments = SHOW_COMMENTS_MAX, maxCo
   const plan = planOf(body); if (plan) out.push(`Plan: ${plan}`);
   const { open } = parseTodoBlock(body.split(/\r?\n/));
   if (open.length) out.push('Todo:', ...open.map((t, i) => `${i + 1}. [ ] ${t}`));
-  const header = clipBytes(out.join('\n'), SHOW_NOTES_BYTES);
+  const header = clipBytes(out.join('\n'), maxNotesBytes);
   out.length = 0;
   out.push(header);
   const notes = notesOf(body);
