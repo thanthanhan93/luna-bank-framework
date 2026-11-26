@@ -4,10 +4,10 @@ import { existsSync, mkdirSync, openSync, closeSync, readdirSync, readFileSync, 
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { pathToFileURL } from 'node:url';
 import { BANK, ROOT } from '../bin/infra/roots.mjs';
 import { DAY_MS } from '../bin/infra/config.mjs';
-import { today, day, clock } from '../bin/infra/time.mjs';
+import { today, clock } from '../bin/infra/time.mjs';
 import { tryJson } from '../bin/infra/util.mjs';
 
 const RUN_DIR_RE = /^\d{8}-\d{6}-/;
@@ -184,24 +184,23 @@ export function readCurateCache(bank, now = Date.now()) {
   for (const d of dirs) {
     const rd = join(cacheDir, d);
     for (const r of readJsonLines(join(rd, 'roles.jsonl'))) {
+      if (!r?.role || r.kind === 'verify') continue;
       roleCalls++;
       const c = Number(r.costUsd) || 0;
       roleCost += c;
-      if (r.role) {
-        const cur = roleAgg.get(r.role) ?? { role: r.role, calls: 0, cost: 0, models: new Map() };
-        cur.calls++;
-        cur.cost += c;
-        if (r.model) cur.models.set(r.model, (cur.models.get(r.model) ?? 0) + 1);
-        roleAgg.set(r.role, cur);
-      }
+      const cur = roleAgg.get(r.role) ?? { role: r.role, calls: 0, cost: 0, models: new Map() };
+      cur.calls++;
+      cur.cost += c;
+      if (r.model) cur.models.set(r.model, (cur.models.get(r.model) ?? 0) + 1);
+      roleAgg.set(r.role, cur);
       if ((r.attempt ?? 1) > 1) {
         retryCalls++;
         retryCost += c;
         const step = r.step || 'khác';
-        const cur = retryByStep.get(step) ?? { step, calls: 0, cost: 0 };
-        cur.calls++;
-        cur.cost += c;
-        retryByStep.set(step, cur);
+        const curRetry = retryByStep.get(step) ?? { step, calls: 0, cost: 0 };
+        curRetry.calls++;
+        curRetry.cost += c;
+        retryByStep.set(step, curRetry);
       }
     }
 
@@ -528,12 +527,13 @@ function buildMeasureViews(reportData, now) {
     const periods = [...periodMap.keys()].sort();
     const latestPeriod = periods[periods.length - 1];
     const latestRows = periodMap.get(latestPeriod);
-    const isRunning = latestPeriod === curWeek || latestPeriod === curMonth;
+    const isRolling = latestPeriod.startsWith('last-');
+    const isRunning = latestPeriod === curWeek || latestPeriod === curMonth || isRolling;
     const isCurrent = latestRows.some(r => r.current);
 
     const endedPeriods = periods.filter(p => {
       if (p === curWeek || p === curMonth) return false;
-      if (p === 'all' || p.startsWith('days-')) return false;
+      if (p === 'all' || p.startsWith('days-') || p.startsWith('last-')) return false;
       return true;
     });
     const endedSeries = endedPeriods.map(p => ({
@@ -597,7 +597,11 @@ function renderSparkSvg(series, meta) {
 function renderBadges(m) {
   const out = [];
   if (m.isRunning) {
-    const label = m.windowType === 'week' ? `tuần ${m.latestPeriod.split('-W')[1]} chưa hết` : `tháng ${m.latestPeriod.slice(5)} chưa hết`;
+    const label = m.windowType === 'week'
+      ? `tuần ${m.latestPeriod.split('-W')[1]} chưa hết`
+      : m.windowType === 'month'
+        ? `tháng ${m.latestPeriod.slice(5)} chưa hết`
+        : `${m.latestPeriod} · kỳ chưa hết`;
     out.push(`<span class="b b-run" title="period not ended - kỳ chưa kết thúc, số còn đổi">${esc(label)}</span>`);
   }
   if (m.isCurrent) {
@@ -664,10 +668,9 @@ function renderGoalCards(measures) {
 function renderDailyRateSvg(daily) {
   const W = 560, H = 156, BASE = 130, TOP = 12;
   if (!daily.length) return '<div class="note">Chưa có dữ liệu run trong runs.jsonl.</div>';
-  const show = daily.slice(-14);
-  const step = (W - 36) / show.length;
-  const bw = Math.min(44, Math.max(14, Math.floor(step * 0.56)));
-  const bars = show.map((d, i) => {
+  const step = (W - 36) / daily.length;
+  const bw = Math.min(44, Math.max(4, Math.floor(step * 0.56)));
+  const bars = daily.map((d, i) => {
     const x = 28 + i * step + (step - bw) / 2;
     const cx = x + bw / 2;
     const rate = d.total ? d.done / d.total : 0;
@@ -683,11 +686,10 @@ function renderDailyRateSvg(daily) {
 function renderDailyCostSvg(daily) {
   const W = 560, H = 156, BASE = 130, TOP = 14;
   if (!daily.length) return '<div class="note">Chưa có dữ liệu chi phí theo ngày.</div>';
-  const show = daily.slice(-14);
-  const maxCost = Math.max(0.01, ...show.map(d => d.doneCost + d.failCost));
-  const step = (W - 36) / show.length;
-  const bw = Math.min(44, Math.max(14, Math.floor(step * 0.56)));
-  const bars = show.map((d, i) => {
+  const maxCost = Math.max(0.01, ...daily.map(d => d.doneCost + d.failCost));
+  const step = (W - 36) / daily.length;
+  const bw = Math.min(44, Math.max(4, Math.floor(step * 0.56)));
+  const bars = daily.map((d, i) => {
     const x = 18 + i * step + (step - bw) / 2;
     const cx = x + bw / 2;
     const tot = d.doneCost + d.failCost;
@@ -724,10 +726,15 @@ function renderCurateTab(c, curateMeasures) {
   const reviewVal = c.reviewMedianMin === null ? '-' : `${c.reviewMedianMin.toFixed(1)} phút`;
   const reviewSub = c.reviewN > 0 ? `trung vị, n=${c.reviewN} nháp` : 'chưa có dữ liệu thời gian review';
 
-  const endedDaily = c.daily.filter(d => !d.isToday);
+  const chartDays = c.daily;
+  const chartRuns = chartDays.reduce((s, d) => s + d.total, 0);
+  const chartRange = chartDays.length
+    ? `${chartDays[0].label}${chartDays.length > 1 ? `-${chartDays[chartDays.length - 1].label}` : ''}`
+    : 'không có dữ liệu';
+  const endedDaily = chartDays.filter(d => !d.isToday);
   const endedRates = endedDaily.map(d => `${d.total ? Math.round((d.done / d.total) * 100) : 0}%`).join(' → ');
   const endedFailCosts = endedDaily.map(d => `$${d.failCost.toFixed(2)}`).join(' → ');
-  const todayDay = c.daily.find(d => d.isToday);
+  const todayDay = chartDays.find(d => d.isToday);
   const todayRateNote = todayDay ? ` Hôm nay mới ${todayDay.total} run nên chưa tính vào xu hướng.` : '';
 
   const classColors = { timeout: 'var(--c3)', content: 'var(--c2)', infra: 'var(--c1)', unknown: 'var(--mut2)' };
@@ -770,7 +777,7 @@ function renderCurateTab(c, curateMeasures) {
   const maxFinding = Math.max(1, ...c.findingsKinds.map(k => k.count));
   const findingBars = c.findingsKinds.length
     ? c.findingsKinds.slice(0, 8).map(k => {
-        const bg = k.sev === 'error' ? 'var(--c3)' : k.sev === 'retry' ? 'var(--c2)' : 'var(--c1)';
+        const bg = k.sev === 'error' || k.sev === 'fail' ? 'var(--c3)' : k.sev === 'retry' ? 'var(--c2)' : 'var(--c1)';
         return `<div class="hbrow"><span class="hl">${esc(k.key)}</span><span class="hb"><i style="width:${(k.count / maxFinding) * 100}%;background:${bg}"></i></span><b class="hv">${k.count}</b><em class="hn2">${esc(k.sev)}</em></div>`;
       }).join('')
     : '<div class="note">Chưa có dòng findings.</div>';
@@ -790,8 +797,8 @@ function renderCurateTab(c, curateMeasures) {
 
     <div class="grp"><span class="num">1</span><h3>Run và độ ổn định</h3><span class="gd">curate có chạy đều, tự chạy và ít lỗi không</span></div>
     <div class="two">
-      <div class="panel"><h3><span class="bs">tổng ${c.totalRuns} run · ${esc(c.dateRange)}</span>Tỉ lệ run xong theo ngày</h3>
-        ${renderDailyRateSvg(c.daily)}
+      <div class="panel"><h3><span class="bs">tổng ${chartRuns} run · ${esc(chartRange)}</span>Tỉ lệ run xong theo ngày</h3>
+        ${renderDailyRateSvg(chartDays)}
         <div class="legend"><span><i style="background:var(--c4)"></i> run xong / tổng run ngày đó</span><span><i class="parl"></i> hôm nay, kỳ chưa hết</span></div>
         <p class="pd">${endedDaily.length} ngày đã kết thúc: <b>${esc(endedRates || '-')}</b>.${todayRateNote}</p>
         <div class="note">Số dưới mỗi cột là n (số run ngày đó). ${c.noStarterRuns}/${c.totalRuns} run không ghi ai khởi động nên không tách được hook vs chạy tay.</div>
@@ -803,8 +810,8 @@ function renderCurateTab(c, curateMeasures) {
       </div>
     </div>
 
-    <div class="panel"><h3><span class="bs">tổng ${c.totalRuns} run · ${esc(c.dateRange)}</span>Tiền theo ngày: tiền đốt vào run fail có giảm không</h3>
-      ${renderDailyCostSvg(c.daily)}
+    <div class="panel"><h3><span class="bs">tổng ${chartRuns} run · ${esc(chartRange)}</span>Tiền theo ngày: tiền đốt vào run fail có giảm không</h3>
+      ${renderDailyCostSvg(chartDays)}
       <div class="legend"><span><i style="background:var(--c4)"></i> tiền vào run xong</span><span><i style="background:var(--c3)"></i> tiền đốt vào run fail</span><span><i class="parl"></i> hôm nay, kỳ chưa hết</span></div>
       <p class="pd">Tiền đốt vào run fail, ${endedDaily.length} ngày đã kết thúc: <b>${esc(endedFailCosts || '-')}</b>.</p>
       <div class="note">Số dưới mỗi cột là n (số run ngày đó). Cột viền đứt = hôm nay, kỳ chưa hết; chỉ đọc xu hướng từ các ngày đã kết thúc.</div>
@@ -862,7 +869,7 @@ function renderCurateTab(c, curateMeasures) {
 
     <div class="grp"><span class="num">4</span><h3>Chất lượng nháp</h3><span class="gd">curate tự soi nháp của chính nó được gì</span></div>
     <div class="panel"><h3><span class="bs">tổng ${c.findingsTotal} dòng findings · ${c.findingsRuns} run</span>Lỗi curate tự bắt được (findings)</h3>
-      <p class="pd">Bước validate và verify soát lại nháp vừa viết: <b>${c.findingsSev.warn ?? 0} warn · ${c.findingsSev.error ?? 0} error · ${c.findingsSev.retry ?? 0} retry</b>.</p>
+      <p class="pd">Bước validate và verify soát lại nháp vừa viết: <b>${c.findingsSev.warn ?? 0} warn · ${c.findingsSev.error ?? 0} error · ${c.findingsSev.retry ?? 0} retry · ${c.findingsSev.fail ?? 0} fail</b>.</p>
       <h4>Bắt được gì</h4>
       <div class="hbars">${findingBars}</div>
     </div>
@@ -1139,13 +1146,25 @@ window.addEventListener('scroll', () => bar.classList.toggle('scrolled', window.
 const decodeAttr = s => s.replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
 
 function parseMeasureCells(html) {
-  const cells = [];
-  for (const m of html.matchAll(/<div\s+([^>]*\bdata-measure-id="[^"]+"[^>]*)>/g)) {
+  const openRe = /<div\s+([^>]*\bdata-measure-id="[^"]+"[^>]*)>/g;
+  const matches = [...html.matchAll(openRe)];
+  return matches.map((m, idx) => {
+    const start = m.index + m[0].length;
+    const end = idx + 1 < matches.length ? matches[idx + 1].index : html.length;
+    const body = html.slice(start, end);
     const attrs = {};
     for (const a of m[1].matchAll(/\b(data-[a-z-]+)="([^"]*)"/g)) attrs[a[1]] = decodeAttr(a[2]);
-    cells.push(attrs);
-  }
-  return cells;
+    const m2v = body.match(/<div class="m2v">([\s\S]*?)<\/div>\s*<div class="m2b">/)?.[1] ?? '';
+    const shownValRaw = m2v.match(/<span class="v">([^<]*)<\/span>/)?.[1];
+    const shownVal = shownValRaw !== undefined ? decodeAttr(shownValRaw) : null;
+    const nMatch = m2v.match(/<div class="note">n=(\d+)(?:\s*·\s*kỳ\s+([^<]+))?<\/div>/);
+    const shownN = nMatch ? Number(nMatch[1]) : null;
+    const shownPeriod = nMatch?.[2] ? decodeAttr(nMatch[2].trim()) : null;
+    const trendRaw = body.match(/<div class="m2t">([\s\S]*?)<\/div>\s*<div class="m2v">/)?.[1] ?? '';
+    const trendTxtRaw = trendRaw.match(/<div class="trend-txt">([\s\S]*?)<\/div>/)?.[1];
+    const shownTrend = trendTxtRaw !== undefined ? decodeAttr(trendTxtRaw.replace(/<[^>]+>/g, '')) : null;
+    return { attrs, shownVal, shownN, shownPeriod, shownTrend };
+  });
 }
 
 export function verifyHtml(html, reportData, { now = Date.now() } = {}) {
@@ -1153,15 +1172,30 @@ export function verifyHtml(html, reportData, { now = Date.now() } = {}) {
   const errors = [];
   const results = reportData?.results ?? [];
   const byKey = new Map(results.map(r => [`${r.id}|${r.period}`, r]));
+  const expectedViews = new Map(buildMeasureViews(reportData ?? { results: [] }, now).map(v => [v.id, v]));
   const curDate = new Date(now);
   const curMonth = today(curDate).slice(0, 7);
   const curWeek = isoWeek(curDate);
   const windowsChecked = new Set();
   const checked = [];
 
-  for (const c of cells) {
-    if (c['data-skipped'] === 'true') continue;
+  for (const cell of cells) {
+    const c = cell.attrs;
     const id = c['data-measure-id'];
+    const expView = expectedViews.get(id);
+    if (!expView) {
+      errors.push(`${id}: missing from report views`);
+      continue;
+    }
+    if (c['data-skipped'] === 'true') {
+      if (!expView.skipped) errors.push(`${id}: marked skipped in HTML but present in report`);
+      continue;
+    }
+    if (expView.skipped) {
+      errors.push(`${id}: skipped in report but not marked skipped in HTML`);
+      continue;
+    }
+
     const rawId = c['data-raw-id'];
     const rawPeriod = c['data-raw-period'];
     const rawVal = c['data-raw-value'];
@@ -1174,6 +1208,25 @@ export function verifyHtml(html, reportData, { now = Date.now() } = {}) {
     const expVal = expected.value === null ? 'null' : String(expected.value);
     if (rawVal !== expVal) errors.push(`${id}: value mismatch (html=${rawVal}, report=${expVal})`);
     if (rawN !== expected.n) errors.push(`${id}: n mismatch (html=${rawN}, report=${expected.n})`);
+
+    const expShownVal = plain(formatVal(expView.display.value, expView.meta));
+    if (cell.shownVal !== expShownVal) {
+      errors.push(`${id}: displayed value mismatch (shown=${cell.shownVal}, expected=${expShownVal})`);
+    }
+    if (cell.shownN !== expView.display.n) {
+      errors.push(`${id}: displayed n mismatch (shown=${cell.shownN}, expected=${expView.display.n})`);
+    }
+    if (expView.latestPeriod && expView.latestPeriod !== 'all' && !expView.latestPeriod.startsWith('days-')) {
+      if (cell.shownPeriod !== expView.latestPeriod) {
+        errors.push(`${id}: displayed period mismatch (shown=${cell.shownPeriod}, expected=${expView.latestPeriod})`);
+      }
+    }
+    const expTrendHtml = renderSparkSvg(expView.endedSeries ?? [], expView.meta);
+    const expTrendRaw = expTrendHtml.match(/<div class="trend-txt">([\s\S]*?)<\/div>/)?.[1] ?? '';
+    const expTrend = decodeAttr(plain(expTrendRaw.replace(/<[^>]+>/g, '')));
+    if (cell.shownTrend !== expTrend) {
+      errors.push(`${id}: displayed trend mismatch (shown=${cell.shownTrend}, expected=${expTrend})`);
+    }
 
     try {
       const series = JSON.parse(c['data-latest-series'] || '[]');
@@ -1188,12 +1241,12 @@ export function verifyHtml(html, reportData, { now = Date.now() } = {}) {
     }
 
     const ended = (c['data-ended-periods'] || '').split(',').filter(Boolean);
-    if (ended.includes(curWeek) || ended.includes(curMonth)) {
-      errors.push(`${id}: ended periods include running period`);
+    if (ended.some(p => p === curWeek || p === curMonth || p === 'all' || p.startsWith('days-') || p.startsWith('last-'))) {
+      errors.push(`${id}: ended periods include non-ended period`);
     }
 
     windowsChecked.add(c['data-window-type']);
-    checked.push({ id, windowType: c['data-window-type'], rawId, rawPeriod, rawVal, rawN });
+    checked.push({ id, windowType: c['data-window-type'], rawId, rawPeriod, rawVal, rawN, shownVal: cell.shownVal, shownN: cell.shownN });
   }
 
   for (const reqWin of ['week', 'month', 'days']) {

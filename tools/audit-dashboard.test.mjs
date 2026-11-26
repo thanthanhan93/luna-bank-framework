@@ -274,21 +274,151 @@ test('CLI generates HTML and --verify passes on match and exits non-zero on cell
     ], { encoding: 'utf8' });
     assert.equal(okRun.status, 0, `verify CLI failed: ${okRun.stderr}`);
 
-    // Tamper with a cell value (week measure sessions-per-week)
+    // Tamper with a hidden echo (data-raw-value)
     const html = readFileSync(outPath, 'utf8');
-    const tampered = html.replace(
+    const tamperedRaw = html.replace(
       /(data-measure-id="sessions-per-week"[^>]*data-raw-value=")[^"]+(")/,
       '$1999999$2',
     );
-    assert.notEqual(tampered, html, 'tamper must change sessions-per-week data-raw-value');
+    assert.notEqual(tamperedRaw, html, 'tamper must change sessions-per-week data-raw-value');
     const badPath = join(root, 'bad.html');
-    writeFileSync(badPath, tampered);
+    writeFileSync(badPath, tamperedRaw);
 
     const badRun = spawnSync(process.execPath, [
       CLI, '--verify', badPath, '--bank', root, '--report-json', reportPath, '--offline', '--now', String(NOW_MS),
     ], { encoding: 'utf8' });
-    assert.notEqual(badRun.status, 0, '--verify must exit non-zero on value mismatch');
+    assert.notEqual(badRun.status, 0, '--verify must exit non-zero on raw echo mismatch');
     assert.match(badRun.stderr, /sessions-per-week/);
+
+    // Tamper ONLY the visible displayed value while leaving all data-* hidden echoes untouched
+    const tamperedVisible = html.replace(
+      /(data-measure-id="sessions-per-week"[\s\S]*?<div class="m2v"><span class="v">)220(<\/span>)/,
+      '$1999$2',
+    );
+    assert.notEqual(tamperedVisible, html, 'tamper must change visible sessions-per-week value');
+    const badVisiblePath = join(root, 'bad-visible.html');
+    writeFileSync(badVisiblePath, tamperedVisible);
+
+    const badVisibleRun = spawnSync(process.execPath, [
+      CLI, '--verify', badVisiblePath, '--bank', root, '--report-json', reportPath, '--offline', '--now', String(NOW_MS),
+    ], { encoding: 'utf8' });
+    assert.notEqual(badVisibleRun.status, 0, '--verify must exit non-zero when visible cell value is altered');
+    assert.match(badVisibleRun.stderr, /sessions-per-week/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('readCurateCache counts only real role rows (ignores verify rows) and includes findingsSev.fail in summary', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-roles-'));
+  try {
+    buildFixtureBank(root);
+    const r1 = join(root, '.cache', 'curate', '20261124-120000-proj');
+    const day24 = new Date(2026, 10, 24, 10, 0, 0).getTime();
+    writeFileSync(join(r1, 'roles.jsonl'), [
+      { role: 'extractor', attempt: 1, step: 'extract', model: 'haiku', ok: true, costUsd: 0.4, at: day24 },
+      { role: 'drafter', attempt: 2, step: 'verify', model: 'sonnet', ok: true, costUsd: 0.3, at: day24 },
+      { kind: 'verify', attempt: 1, ok: false, errors: ['bad'], at: day24 },
+      { kind: 'verify', attempt: 2, ok: false, errors: ['bad2'], at: day24 },
+    ].map(r => JSON.stringify(r)).join('\n') + '\n');
+    writeFileSync(join(r1, 'findings.jsonl'), [
+      { at: day24, step: 'verify', severity: 'warn', message: 'warn: summary over 80 chars' },
+      { at: day24, step: 'verify', severity: 'error', message: 'quote is a log line' },
+      { at: day24, step: 'verify', severity: 'retry', message: 'retry verify' },
+      { at: day24, step: 'verify', severity: 'fail', message: 'verify failed' },
+    ].map(f => JSON.stringify(f)).join('\n') + '\n');
+
+    const { html } = generateDashboard({ bank: root, reportData: buildFixtureReport({ offline: true }), offline: true, now: NOW_MS });
+    const curateHtml = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/)?.[0] ?? '';
+    assert.ok(curateHtml.includes('roles.jsonl · tổng 2 lần gọi'), 'roleCalls excludes verify rows (2, not 4)');
+    const retryPanel = curateHtml.match(/Retry: chạy lại tốn bao nhiêu[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? '';
+    assert.ok(retryPanel.includes('<b>1/2</b> lần gọi role là chạy lại'), 'retryCalls excludes verify attempt>1 rows (1/2)');
+    assert.equal(retryPanel.includes('<span class="hl">khác</span>'), false, 'no bogus khác retry bar from verify rows');
+    assert.ok(curateHtml.includes('1 warn · 1 error · 1 retry · 1 fail'), 'findings summary includes fail count');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('rolling last-30 windows are marked partial / period not ended and excluded from ended-period trends', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-last30-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = buildFixtureReport({ offline: true });
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+
+    const failShareBlock = html.match(/<div[^>]+data-measure-id="curate-failed-run-share"[\s\S]*?<div class="m2b">[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? '';
+    assert.ok(failShareBlock, 'curate-failed-run-share cell exists');
+    assert.match(failShareBlock, /data-ended-periods=""/, 'last-30 excluded from ended periods');
+    assert.match(failShareBlock, /data-partial="true"/, 'last-30 cell marked partial');
+    assert.match(failShareBlock, /data-marks="[^"]*period not ended/, 'last-30 cell marked period not ended');
+    assert.ok(failShareBlock.includes('Chưa có kỳ đã kết thúc'), 'last-30 trend shows no ended periods');
+    assert.equal(failShareBlock.includes('1 kỳ đã kết thúc'), false, 'last-30 must not render as 1 ended period');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('curate daily charts, panel basis, and ended-day trend use the same day set beyond 14 days', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-15days-'));
+  try {
+    const curate = join(root, '.cache', 'curate');
+    mkdirSync(curate, { recursive: true });
+    const rows = [];
+    for (let dayNum = 12; dayNum <= 26; dayNum++) {
+      const at = new Date(2026, 10, dayNum, 10, 0, 0).getTime();
+      rows.push({
+        run: `202611${String(dayNum).padStart(2, '0')}-100000-proj`,
+        project: 'proj',
+        state: dayNum === 12 ? 'failed' : 'ready',
+        step: dayNum === 12 ? 'extract' : undefined,
+        class: dayNum === 12 ? 'timeout' : undefined,
+        costUsd: 1.0,
+        at,
+      });
+    }
+    writeFileSync(join(curate, 'runs.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
+
+    const { html } = generateDashboard({ bank: root, reportData: buildFixtureReport({ offline: true }), offline: true, now: NOW_MS });
+    const curateHtml = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/)?.[0] ?? '';
+    const charts = [...curateHtml.matchAll(/<svg class="chart"[\s\S]*?<\/svg>/g)].map(m => m[0]);
+    assert.equal(charts.length, 2, 'two daily charts rendered');
+    for (const svg of charts) {
+      const dayLabels = [...svg.matchAll(/<text class="ax"[^>]*>(\d{2}\/\d{2})<\/text>/g)].map(m => m[1]);
+      assert.equal(dayLabels.length, 15, `SVG must render all 15 days, got ${dayLabels.length}: ${dayLabels.join(',')}`);
+      assert.equal(dayLabels[0], '12/11', 'oldest day 12/11 must not be dropped from SVG bars');
+    }
+    assert.ok(curateHtml.includes('tổng 15 run · 12/11-26/11'), 'panel basis matches all 15 days');
+    assert.ok(curateHtml.includes('14 ngày đã kết thúc'), 'trend covers all 14 ended days');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('verifyHtml fails when visible displayed value or n is altered while hidden echoes stay untouched', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-vis-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = buildFixtureReport({ offline: true });
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+
+    const alteredVal = html.replace(
+      /(data-measure-id="sessions-per-week"[\s\S]*?<div class="m2v"><span class="v">)220(<\/span>)/,
+      '$1999$2',
+    );
+    assert.notEqual(alteredVal, html);
+    const resVal = verifyHtml(alteredVal, reportData, { now: NOW_MS });
+    assert.equal(resVal.ok, false, 'verifyHtml must fail when visible <span class="v"> changes');
+    assert.ok(resVal.errors.some(e => e.includes('sessions-per-week')), `errors should name sessions-per-week: ${resVal.errors}`);
+
+    const alteredN = html.replace(
+      /(data-measure-id="sessions-per-week"[\s\S]*?<div class="m2v">[\s\S]*?<div class="note">n=)220(\s*·)/,
+      '$1999$2',
+    );
+    assert.notEqual(alteredN, html);
+    const resN = verifyHtml(alteredN, reportData, { now: NOW_MS });
+    assert.equal(resN.ok, false, 'verifyHtml must fail when visible n= changes');
+    assert.ok(resN.errors.some(e => e.includes('sessions-per-week')), `errors should name sessions-per-week: ${resN.errors}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
