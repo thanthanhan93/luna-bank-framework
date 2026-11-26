@@ -25,7 +25,7 @@ Registry: each framework role and the file that defines it.
 A session picks one preset; default `cheap`.
 Cells name the CLI that runs the role.
 The `lead` column names the CLI that runs each item lead; the `claude lead` row of Models holds its model.
-Soft guidance for `pstack/orca.md`, not enforced.
+Soft guidance for `prompts/pstack/orca.md`, not enforced.
 
 | preset | lead | implementer | reviewer | thinker | researcher |
 | --- | --- | --- | --- | --- | --- |

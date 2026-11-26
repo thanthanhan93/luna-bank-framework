@@ -1,6 +1,6 @@
 # Curate terms
 
-Terms of one /curate run. Bank terms (item link, pointer, explaining fact, knowledge test, scope, project) are in `protocol/glossary.md`.
+Terms of one /curate run. Bank terms (item link, pointer, explaining fact, knowledge test, scope, project) are in `prompts/protocol/glossary.md`.
 
 - **Run**: one curated project's pass. Id `<UTC stamp>-<project>`; files in `$MEMORY_BANK/.cache/curate/<run>/` (the run dir).
 - **Unit**: one session log, with its stub when the stub has the log's `session:`. A stub with no log is noise.

@@ -10,6 +10,9 @@ import { git } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
 import { rulesDir } from '../entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
+
+// Prompt-surface dirs of the pre-prompts/ layout: dangling links into these still count as ours so an upgrade relinks or sweeps them.
+const LEGACY_PROMPTS_DIRS = [join(ROOT, 'agent-skills'), join(ROOT, 'commands'), join(ROOT, 'agents'), join(ROOT, 'pstack'), join(ROOT, 'archive')];
 import { DEPENDENCY_SKILLS } from '../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../entity/layers.mjs';
@@ -100,8 +103,7 @@ function staleFrameworkLink(path, st) {
   if (!st.isSymbolicLink() || existsSync(path)) return false;
   try {
     const t = resolve(dirname(path), readlinkSync(path));
-    const legacy = [join(ROOT, 'agent-skills'), join(ROOT, 'commands'), join(ROOT, 'agents'), join(ROOT, 'pstack')];
-    return underDir(t, FRAMEWORK_SKILLS_DIR) || underDir(t, FRAMEWORK_COMMANDS_DIR) || legacy.some(d => underDir(t, d));
+    return underDir(t, FRAMEWORK_SKILLS_DIR) || underDir(t, FRAMEWORK_COMMANDS_DIR) || LEGACY_PROMPTS_DIRS.some(d => underDir(t, d));
   } catch { return false; }
 }
 
@@ -212,7 +214,7 @@ function removeArchivedSkillLinks(dest, liveSkills) {
     let st; try { st = lstatSync(p); } catch { continue; }
     if (!st.isSymbolicLink()) continue;
     let target; try { target = resolve(dirname(p), readlinkSync(p)); } catch { continue; }
-    const ours = ((underDir(target, FRAMEWORK_SKILLS_DIR) || underDir(target, FRAMEWORK_COMMANDS_DIR)) && !existsSync(p)) || underDir(target, ARCHIVE_SKILLS_DIR);
+    const ours = ((underDir(target, FRAMEWORK_SKILLS_DIR) || underDir(target, FRAMEWORK_COMMANDS_DIR) || LEGACY_PROMPTS_DIRS.some(d => underDir(target, d))) && !existsSync(p)) || underDir(target, ARCHIVE_SKILLS_DIR);
     if (!ours) continue;
     if (DRY) { say('would remove', p); continue; }
     unlinkSync(p);
@@ -628,7 +630,7 @@ function removeDanglingAgentLinks(dest, liveNames) {
     let st; try { st = lstatSync(p); } catch { continue; }
     if (!st.isSymbolicLink() || existsSync(p)) continue;
     let target; try { target = resolve(dirname(p), readlinkSync(p)); } catch { continue; }
-    if (!underDir(target, agentsDir) && !underDir(target, FRAMEWORK_SKILLS_DIR) && !underDir(target, FRAMEWORK_COMMANDS_DIR)) continue;
+    if (!LEGACY_PROMPTS_DIRS.some(d => underDir(target, d)) && !underDir(target, agentsDir) && !underDir(target, FRAMEWORK_SKILLS_DIR) && !underDir(target, FRAMEWORK_COMMANDS_DIR)) continue;
     if (DRY) { say('would remove', p); continue; }
     unlinkSync(p);
     say('removed', p);

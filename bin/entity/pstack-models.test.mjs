@@ -335,7 +335,7 @@ test('pstack/bank.md: Rebase Replace payloads are identical and the Open-PRs-rea
   const todoSites = [...bank.matchAll(/^- \*\*(?:Before|After)\*\* "Open PRs ready" add: (.+)$/gm)].map(m => m[1]);
   assert.equal(todoSites.length, 1, 'expected one After "Open PRs ready" bullet');
   for (const line of todoSites) {
-    assert.ok(line.includes('protocol/kanban.md'), `expected protocol/kanban.md pointer in: ${line}`);
+    assert.ok(line.includes('prompts/protocol/kanban.md'), `expected prompts/protocol/kanban.md pointer in: ${line}`);
     assert.ok(!line.includes('backlog todo'), `expected no restated backlog todo command in: ${line}`);
   }
 });
