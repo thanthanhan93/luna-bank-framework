@@ -93,6 +93,7 @@
   "git_hooks_dir": { "default": "", "env": "BANK_GIT_HOOKS_DIR" },
   "claude_config_dir": { "default": "", "env": "CLAUDE_CONFIG_DIR" },
   "opencode_db": { "default": "", "env": "BANK_OPENCODE_DB" },
+  "agy_dir": { "default": "", "env": "BANK_AGY_DIR" },
   "trash_dir": { "default": "", "env": "BANK_TRASH" },
   "test_lock_name": { "default": "luna-bank-test-lock", "env": "BANK_TEST_LOCK_NAME" },
   "test_lock_dir": { "default": "", "env": "BANK_TEST_LOCK_DIR" },

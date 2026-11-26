@@ -29,12 +29,17 @@ export function latestPer(rows, field) {
   return [...last.values()];
 }
 
+const SESSION_GAP = {
+  'claude-code': mine => (mine.some(r => r.cost === null) ? ['router-db'] : []),
+  opencode: mine => (mine.length ? [] : ['opencode-db']),
+  agy: mine => (!mine.length ? ['agy-data'] : mine.some(r => r.cost === null) ? ['cost'] : []),
+};
+
 export function perPlatformSessions(rows, pick, unit, period = rows[0]?.week) {
   const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
-  return ['claude-code', 'opencode'].map(pf => {
+  return Object.entries(SESSION_GAP).map(([pf, gapOf]) => {
     const mine = rows.filter(r => r.platform === pf), sessions = new Set(mine.map(r => r.parent ?? r.session));
-    const gap = pf === 'claude-code' ? (mine.some(r => r.cost === null) ? ['router-db'] : []) : (mine.length ? [] : ['opencode-db']);
-    return { suffix: pf, value: mine.length ? pick(mine, sessions) : null, n: sessions.size, unit, missing: [...pi, ...gap] };
+    return { suffix: pf, value: mine.length ? pick(mine, sessions) : null, n: sessions.size, unit, missing: [...pi, ...gapOf(mine)] };
   });
 }
 

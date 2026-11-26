@@ -14,6 +14,7 @@ process.env.PATH = `${fakeBin}:${process.env.PATH}`;
 process.env.CLAUDE_CONFIG_DIR = tmp();
 process.env.SA_ROUTER_DB = join(tmp(), 'absent.sqlite');
 process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
+process.env.BANK_AGY_DIR = join(tmp(), 'absent-agy');
 
 const GOLDEN = join(dirname(fileURLToPath(import.meta.url)), 'snapshot.golden.jsonl');
 const put = (b, rel, s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s)); };

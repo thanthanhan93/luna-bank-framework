@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { tmp, mkput } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
@@ -11,6 +12,7 @@ import { freshRows } from './audit/collect/session-cost.mjs';
 
 process.env.CLAUDE_CONFIG_DIR = tmp();
 process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
+process.env.BANK_AGY_DIR = join(tmp(), 'absent-agy');
 const put = mkput(0);
 const DAY = 864e5, NOW = new Date(today() + 'T12:00:00').getTime();
 const PAST = new Date(NOW - 10 * DAY).toISOString(), PAST_WEEK = isoWeek(new Date(PAST));
@@ -56,7 +58,7 @@ function claudeRoot() {
   return root;
 }
 
-const args = (o = {}) => ({ bank: tmp(), now: NOW, routerDb: none, opencodeDb: none, ...o });
+const args = (o = {}) => ({ bank: tmp(), now: NOW, routerDb: none, opencodeDb: none, agyDir: none, ...o });
 
 test('session-cost claude-code: one row per session and agent, router cost summed, unmatched counted', async () => {
   const router = routerDb([{ ts: PAST, out: 11, cost: 0.5 }, { ts: PAST, out: 33, cost: 0.25 }]);
@@ -93,10 +95,10 @@ test('session-cost opencode: one row per session from session_v2, ended weeks on
   assert.ok(!missing.includes('opencode-db'));
 });
 
-test('session-cost: both sources absent fail open with no rows', async () => {
+test('session-cost: all sources absent fail open with no rows', async () => {
   const r = await sessionCostRows(args({ root: join(tmp(), 'none') }));
   assert.deepEqual(r.rows, []);
-  assert.deepEqual(r.missing.sort(), ['opencode-db']);
+  assert.deepEqual(r.missing.sort(), ['agy-data', 'opencode-db']);
 });
 
 test('session-cost history: keys per platform, a rerun appends nothing', async () => {
@@ -212,4 +214,44 @@ test('session measures: a session resumed in a later ended week is counted once,
   assert.equal(freshRows(next.rows, readHistory(bank)).length, 0, 'the written row is not replaced');
   const out = await measured(readHistory(bank).filter(r => r.kind === 'session-cost'), 'session-cost-usd-per-week');
   assert.deepEqual([...out.values()].filter(r => r.id.endsWith('claude-code')).map(r => [r.period, r.value]), [[isoWeek(new Date(w44)), 1]], 'the later week does not count the session again');
+});
+
+function agyStage(sessions) {
+  const dir = tmp();
+  const brain = join(dir, 'brain');
+  mkdirSync(brain, { recursive: true });
+  const h = new DatabaseSync(join(dir, 'conversation_summaries.db'));
+  h.exec('create table conversation_summaries (conversation_id text primary key, workspace_uris text, parent_conversation_id text, agent_name text)');
+  const ins = h.prepare('insert into conversation_summaries values (?,?,?,?)');
+  for (const s of sessions) {
+    ins.run(s.id, JSON.stringify([pathToFileURL(s.dir ?? '/nowhere').href]), s.parent ?? null, s.agent ?? null);
+    const logDir = join(brain, s.id, '.system_generated', 'logs');
+    mkdirSync(logDir, { recursive: true });
+    writeFileSync(join(logDir, 'transcript_full.jsonl'), JSON.stringify({
+      type: 'PLANNER_RESPONSE', source: 'MODEL', created_at: s.ts, model: s.model ?? 'gemini-4-neon-high',
+      input_tokens: 10, cache_read_tokens: 80, output_tokens: 5,
+    }) + '\n');
+  }
+  h.close();
+  return dir;
+}
+
+test('session-cost agy: ended weeks only, skipTmp, cost null, parent kept, key agy|<session>', async () => {
+  const dir = agyStage([
+    { id: 'agy_p', ts: PAST, agent: 'planner' },
+    { id: 'agy_c', ts: PAST, parent: 'agy_p' },
+    { id: 'agy_cur', ts: new Date(NOW).toISOString() },
+    { id: 'agy_tmp', ts: PAST, dir: tmp() },
+  ]);
+  const { rows, missing } = await sessionCostRows(args({ bank: '/Users/example/bank', root: join(tmp(), 'none'), agyDir: dir }));
+  const agy = rows.filter(r => r.platform === 'agy').sort((a, b) => a.session.localeCompare(b.session));
+  assert.deepEqual(agy.map(r => [r.session, r.parent, r.agent, r.cost, r.unmatched, r.week]), [
+    ['agy_c', 'agy_p', null, null, 0, PAST_WEEK],
+    ['agy_p', null, 'planner', null, 0, PAST_WEEK],
+  ]);
+  assert.ok(!missing.includes('agy-data'));
+  const bank = tmp();
+  appendRows(bank, agy, new Date(NOW));
+  assert.deepEqual(readHistory(bank).map(r => r.key).sort(), ['agy|agy_c', 'agy|agy_p']);
+  assert.equal(freshRows(agy, readHistory(bank)).length, 0);
 });
