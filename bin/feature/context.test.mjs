@@ -604,8 +604,8 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   const wr = run(bank, repo, 'context', 'agent', 'writer');
   assert.equal(wr.status, 0);
   assert.equal(wr.stderr, '');
-  assert.match(wr.stdout, /<!-- protocol\/knowledge\.md -->/);
-  assert.match(wr.stdout, /<!-- protocol\/glossary\.md -->/);
+  assert.match(wr.stdout, /<!-- prompts\/protocol\/knowledge\.md -->/);
+  assert.match(wr.stdout, /<!-- prompts\/protocol\/glossary\.md -->/);
   assert.match(wr.stdout, /## Note format/);
   assert.match(wr.stdout, /## Where behaviour facts live/);
   assert.match(wr.stdout, /#### Knowledge note/);
@@ -616,8 +616,8 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   const ex = run(bank, repo, 'context', 'agent', 'extractor');
   assert.equal(ex.status, 0);
   assert.equal(ex.stderr, '');
-  assert.match(ex.stdout, /<!-- protocol\/log\.md -->/);
-  assert.match(ex.stdout, /<!-- protocol\/glossary\.md -->/);
+  assert.match(ex.stdout, /<!-- prompts\/protocol\/log\.md -->/);
+  assert.match(ex.stdout, /<!-- prompts\/protocol\/glossary\.md -->/);
   assert.match(ex.stdout, /### Scope/);
   assert.match(ex.stdout, /#### Fact/);
   assert.ok(ex.stdout.length < 10000);
@@ -627,11 +627,11 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   const dr = run(bank, repo, 'context', 'agent', 'drafter');
   assert.equal(dr.status, 0);
   assert.equal(dr.stderr, '');
-  assert.match(dr.stdout, /<!-- protocol\/protocol\.md -->/);
-  assert.match(dr.stdout, /<!-- protocol\/glossary\.md -->/);
+  assert.match(dr.stdout, /<!-- prompts\/protocol\/protocol\.md -->/);
+  assert.match(dr.stdout, /<!-- prompts\/protocol\/glossary\.md -->/);
   assert.match(dr.stdout, /## Rules/);
   assert.match(dr.stdout, /### `source:` on a rule/);
-  assert.match(dr.stdout, /<!-- protocol\/rule-skill\.md -->/);
+  assert.match(dr.stdout, /<!-- prompts\/protocol\/rule-skill\.md -->/);
   assert.match(dr.stdout, /## File boundaries/, 'drafter slice carries the rule-skill body section');
   assert.ok(dr.stdout.length < 10000);
   assert.doesNotMatch(dr.stdout, /rest in the file/);

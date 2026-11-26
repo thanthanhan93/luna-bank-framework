@@ -68,9 +68,9 @@ test('parseModels parses roles, presets (stripping default), models, and effort'
 });
 
 test('readPstackVersion reads pstack/version and returns empty when missing', () => {
-  assert.equal(PSTACK_VERSION_REL, join('pstack', 'version'));
+  assert.equal(PSTACK_VERSION_REL, join('prompts', 'pstack', 'version'));
   const d = tmp();
-  put(d, 'pstack/version', '1.2.3\n');
+  put(d, 'prompts/pstack/version', '1.2.3\n');
   assert.equal(readPstackVersion(d), '1.2.3');
   assert.equal(readPstackVersion(tmp()), '');
 });
@@ -272,7 +272,7 @@ test('registryProblems: flags missing/empty Effort levels, unknown CLI, and deri
     '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
     '| feature | sonnet | m-a | gemini-4-hydrogen-medium |', '',
   ].join('\n');
-  assert.deepEqual(registryProblems(missing, d), ['pstack/models.md: Effort levels table missing or empty']);
+  assert.deepEqual(registryProblems(missing, d), ['prompts/pstack/models.md: Effort levels table missing or empty']);
 
   const custom = [
     '## Roles', '| role | file |', '| --- | --- |', '| implementer | agents/a.md |',
@@ -289,15 +289,15 @@ test('registryProblems: flags missing/empty Effort levels, unknown CLI, and deri
 
 test('versionProblems: validates missing, empty, invalid, and valid pstack/version', () => {
   const missing = tmp();
-  assert.deepEqual(versionProblems(missing), ['pstack/version: missing']);
+  assert.deepEqual(versionProblems(missing), ['prompts/pstack/version: missing']);
 
   const empty = tmp();
-  put(empty, 'pstack/version', '   \n');
-  assert.deepEqual(versionProblems(empty), ['pstack/version: empty']);
+  put(empty, 'prompts/pstack/version', '   \n');
+  assert.deepEqual(versionProblems(empty), ['prompts/pstack/version: empty']);
 
   for (const bad of ['v0.9.146', '../0.9.146', '0.9.146/../../etc', '0.9.146/foo', '0.9', '1.2.3.4', 'main', '--upload-pack=x', '0.9.146#ref', '0.9.146+build', '0.9.146-..', '0.9.146-', '0.9.146 rc1']) {
     const d = tmp();
-    put(d, 'pstack/version', `${bad}\n`);
+    put(d, 'prompts/pstack/version', `${bad}\n`);
     const probs = versionProblems(d);
     assert.equal(probs.length, 1, `expected invalid for "${bad}"`);
     assert.ok(probs[0].includes(`invalid version "${bad}"`), probs[0]);
@@ -305,14 +305,14 @@ test('versionProblems: validates missing, empty, invalid, and valid pstack/versi
 
   for (const good of ['0.9.146', '1.0.0', '0.10.2-alpha.1', '1.2.3-rc-1']) {
     const d = tmp();
-    put(d, 'pstack/version', `${good}\n`);
+    put(d, 'prompts/pstack/version', `${good}\n`);
     assert.deepEqual(versionProblems(d), [], `expected valid for "${good}"`);
   }
   assert.deepEqual(versionProblems(ROOT), []);
 });
 
 test('pstack/orca.md: specifies agy quota recovery procedure without literal model names', () => {
-  const orca = readFileSync(join(ROOT, 'pstack', 'orca.md'), 'utf8');
+  const orca = readFileSync(join(ROOT, 'prompts', 'pstack', 'orca.md'), 'utf8');
   for (const needle of [
     'orca account list --json',
     'result.antigravity.accounts[].usage',
@@ -327,7 +327,7 @@ test('pstack/orca.md: specifies agy quota recovery procedure without literal mod
 });
 
 test('pstack/bank.md: Rebase Replace payloads are identical and the Open-PRs-ready site points to protocol/kanban.md', () => {
-  const bank = readFileSync(join(ROOT, 'pstack', 'bank.md'), 'utf8');
+  const bank = readFileSync(join(ROOT, 'prompts', 'pstack', 'bank.md'), 'utf8');
   const rebasePayloads = [...bank.matchAll(/^- \*\*Replace\*\* "Rebase into [^"]+" with: (.+)$/gm)].map(m => m[1]);
   assert.equal(rebasePayloads.length, 3, 'expected 3 Rebase Replace bullets');
   assert.equal(new Set(rebasePayloads).size, 1, `expected identical Rebase payloads, got: ${rebasePayloads.join(' | ')}`);

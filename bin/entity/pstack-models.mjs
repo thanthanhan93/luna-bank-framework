@@ -215,9 +215,9 @@ export function registryProblems(text, frameworkDir) {
   };
   const scanFile = (rel, content) => content.split('\n').forEach((l, i) => scanLine(rel, l, i + 1));
 
-  for (const f of mds(join(frameworkDir, 'agents'))) scanFile(`agents/${f}`, readFileSync(join(frameworkDir, 'agents', f), 'utf8'));
-  for (const f of mds(join(frameworkDir, 'pstack'))) {
-    if (f !== 'models.md') scanFile(`pstack/${f}`, readFileSync(join(frameworkDir, 'pstack', f), 'utf8'));
+  for (const f of mds(join(frameworkDir, 'prompts', 'agents'))) scanFile(`prompts/agents/${f}`, readFileSync(join(frameworkDir, 'prompts', 'agents', f), 'utf8'));
+  for (const f of mds(join(frameworkDir, 'prompts', 'pstack'))) {
+    if (f !== 'models.md') scanFile(`prompts/pstack/${f}`, readFileSync(join(frameworkDir, 'prompts', 'pstack', f), 'utf8'));
   }
 
   let inModels = false, fence = false;

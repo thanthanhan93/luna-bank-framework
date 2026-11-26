@@ -13,7 +13,7 @@ test('framework skills link into $CLAUDE_CONFIG_DIR/skills when set', () => {
 
 test('curate agents linked into claude and opencode, rerun ok', () => {
   const home = tmp(); seedPinnedPstack(home); mkdirSync(join(home, '.config/opencode'), { recursive: true });
-  const env = claudeEnv(home), src = join(ROOT_DIR, 'commands/curate/agents');
+  const env = claudeEnv(home), src = join(ROOT_DIR, 'prompts/commands/curate/agents');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   for (const f of ['curate-extractor.md', 'curate-writer.md', 'curate-drafter.md']) for (const d of ['.claude/agents', '.config/opencode/agents']) {
     const p = join(home, d, f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
@@ -23,7 +23,7 @@ test('curate agents linked into claude and opencode, rerun ok', () => {
 
 test('shared agents linked into opencode only (claude gets them from the plugin), rerun ok', () => {
   const home = tmp(); seedPinnedPstack(home); mkdirSync(join(home, '.config/opencode'), { recursive: true });
-  const env = claudeEnv(home), src = join(ROOT_DIR, 'agents');
+  const env = claudeEnv(home), src = join(ROOT_DIR, 'prompts/agents');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   for (const f of ['reviewer.md', 'thinker.md', 'implementer.md', 'researcher.md']) {
     const p = join(home, '.config/opencode/agents', f); assert.ok(lstatSync(p).isSymbolicLink(), p); assert.equal(realpathSync(p), realpathSync(join(src, f)));
@@ -34,7 +34,7 @@ test('shared agents linked into opencode only (claude gets them from the plugin)
 
 test('overview skill linked into claude and opencode command, rerun ok', () => {
   const home = tmp(); seedPinnedPstack(home); mkdirSync(join(home, '.config/opencode'), { recursive: true });
-  const env = claudeEnv(home), src = join(ROOT_DIR, 'commands/overview');
+  const env = claudeEnv(home), src = join(ROOT_DIR, 'prompts/commands/overview');
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   const cs = join(home, '.claude/skills/overview'), oc = join(home, '.config/opencode/commands/overview.md');
   assert.ok(existsSync(cs) && lstatSync(cs).isSymbolicLink(), cs); assert.equal(realpathSync(cs), realpathSync(src));
@@ -77,7 +77,7 @@ test('bank setup links dispatcher and brainstormer for both Claude Code and open
   const { home, env } = setupEnv();
   const r = run(env, 'setup'); assert.equal(r.status, 0, r.stdout + r.stderr);
   for (const n of ['dispatcher', 'brainstormer']) {
-    const src = join(ROOT_DIR, 'commands', n);
+    const src = join(ROOT_DIR, 'prompts', 'commands', n);
     const cs = join(home, '.claude/skills', n);
     const oc = join(home, '.config/opencode/commands', `${n}.md`);
     assert.ok(lstatSync(cs).isSymbolicLink(), cs);

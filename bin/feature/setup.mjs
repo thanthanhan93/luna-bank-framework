@@ -100,7 +100,8 @@ function staleFrameworkLink(path, st) {
   if (!st.isSymbolicLink() || existsSync(path)) return false;
   try {
     const t = resolve(dirname(path), readlinkSync(path));
-    return underDir(t, FRAMEWORK_SKILLS_DIR) || underDir(t, FRAMEWORK_COMMANDS_DIR);
+    const legacy = [join(ROOT, 'agent-skills'), join(ROOT, 'commands'), join(ROOT, 'agents'), join(ROOT, 'pstack')];
+    return underDir(t, FRAMEWORK_SKILLS_DIR) || underDir(t, FRAMEWORK_COMMANDS_DIR) || legacy.some(d => underDir(t, d));
   } catch { return false; }
 }
 
