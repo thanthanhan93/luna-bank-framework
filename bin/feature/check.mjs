@@ -25,7 +25,7 @@ import { eventsOf } from '../entity/guard-view.mjs';
 import { runFixtures } from './guard-check.mjs';
 import { LAYERS, CONTEXT_LAYERS, WORK_DIR, DOCS_DIR, layerDirs } from '../entity/layers.mjs';
 import { offSet } from '../entity/context-switch.mjs';
-import { SECRETS, scanExempt } from '../infra/secrets.mjs';
+import { SECRET_PATTERNS, scanExempt } from '../infra/secrets.mjs';
 import { sliceMarkdownSections } from './curate/sections.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { registryProblems, versionProblems, PSTACK_MODELS_REL } from '../entity/pstack-models.mjs';
@@ -206,7 +206,7 @@ export function checkData(allScopes = false) {
     }
     warn.push(...workDocsWarns(p));
   }
-  const scan = (rel, text) => scanExempt(rel) || text.split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
+  const scan = (rel, text) => scanExempt(rel) || text.split('\n').forEach((l, i) => { for (const [name, re] of SECRET_PATTERNS) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
   for (const k of [...layerDirs(), WORK_DIR, DOCS_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
   for (const g of guardsInScope()) {
     const rel = `guards/${g.scope}/${g.id}`, fx = join(g.dir, 'fixtures');
@@ -217,7 +217,7 @@ export function checkData(allScopes = false) {
   if (existsSync(ledF)) {
     const raw = readFileSync(ledF, 'utf8');
     for (const { line, problem } of parseLedgerLines(raw)) if (problem) bad.push(`${LEDGER_REL}:${line}: ${problem}`);
-    raw.split('\n').forEach((l, i) => { for (const [name, re] of SECRETS) if (re.test(l)) bad.push(`${LEDGER_REL}:${i + 1}: possible secret (${name}); remove or rotate`); });
+    raw.split('\n').forEach((l, i) => { for (const [name, re] of SECRET_PATTERNS) if (re.test(l)) bad.push(`${LEDGER_REL}:${i + 1}: possible secret (${name}); remove or rotate`); });
   }
   const pr = protocolOutput(), gl = glossaryOutput();
   shared.glossary = gl.length; shared.protocol = pr.length;

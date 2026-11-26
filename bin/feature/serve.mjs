@@ -16,7 +16,7 @@ import { isProjectName } from '../entity/project.mjs';
 import { readGuards } from '../entity/guard.mjs';
 import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
-import { cacheRoot, ensureCache } from '../entity/cache.mjs';
+import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
 import { snapshotBank, secretOf } from './sync.mjs';
 import { execFile } from 'node:child_process';
 
@@ -50,7 +50,7 @@ function migrateTrash() {
   const legacy = join(homedir(), '.cache', 'bank-ui-trash');
   if (!existsSync(legacy)) return;
   const dstRoot = perBankTrash();
-  if (trashDir() === perBankTrash()) ensureCache(BANK);
+  if (trashDir() === perBankTrash()) initCacheDir(BANK);
   mkdirSync(dstRoot, { recursive: true });
   let entries;
   try { entries = readdirSync(legacy, { withFileTypes: true }); } catch { return; }
@@ -175,7 +175,7 @@ function indexFiles() {
   return { files, meta };
 }
 
-function state() {
+function uiStateSnapshot() {
   const { files } = indexFiles();
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(Boolean))) {
     for (const x of items(p)) {
@@ -249,7 +249,7 @@ const server = createServer(async (req, res) => {
       case 'GET /api/state': {
         let curate = '';
         try { curate = (await import('./context.mjs')).curateNoticeLine(project(process.cwd())); } catch { }
-        const snapshot = state(), dirs = [], indexes = new Map();
+        const snapshot = uiStateSnapshot(), dirs = [], indexes = new Map();
         const files = snapshot.files.map(({ p, tracked, curated, ...rest }) => {
           const split = p.lastIndexOf('/'), dir = p.slice(0, split);
           if (!indexes.has(dir)) { indexes.set(dir, dirs.length); dirs.push(dir); }
@@ -281,7 +281,7 @@ const server = createServer(async (req, res) => {
         const f = safe(q('p')); if (!f) return send(404, 'not found');
         if (/^work\/[^/]+\/log\/[^/]+\.md$/.test(relative(BANK, f).split(sep).join('/'))) return send(403, 'a log or stub leaves log/ only through curate');
         migrateTrash();
-        if (trashDir() === perBankTrash()) ensureCache(BANK);
+        if (trashDir() === perBankTrash()) initCacheDir(BANK);
         move(f, join(trashDir(), String(Date.now()), relative(BANK, f))); console.log(`deleted ${relative(BANK, f)} → ${trashDir()}`); return send(204);
       }
       case 'GET /api/check': return send(200, JSON.stringify(await checkState()), 'application/json');

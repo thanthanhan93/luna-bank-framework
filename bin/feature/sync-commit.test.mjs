@@ -353,7 +353,7 @@ test('snapshotBank: commits one new file without pushing to origin', () => {
   }
 });
 
-test('snapshotBank: holds back file matching SECRETS pattern', () => {
+test('snapshotBank: holds back file matching SECRET_PATTERNS pattern', () => {
   const repo = bareSync('snapsecret');
   try {
     const token = 'ghp_' + 'a'.repeat(36);

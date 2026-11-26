@@ -1,5 +1,5 @@
 // secret-scan regexes. Used by: bin/feature/log-stub.mjs (redact), bin/feature/check.mjs (lint), bin/feature/sync.mjs
-export const SECRETS = [
+export const SECRET_PATTERNS = [
   ['aws key', /\bAKIA[0-9A-Z]{16}\b/], ['github token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{20,})/],
   ['api key sk-', /\bsk-[A-Za-z0-9_-]{20,}/], ['slack token', /\bxox[abprs]-[A-Za-z0-9-]{10,}/],
   ['private key', /-----BEGIN [A-Z ]*PRIVATE KEY-----/], ['jwt', /\beyJ[\w-]{10,}\.eyJ[\w-]{10,}\.[\w-]{10,}/],
@@ -11,4 +11,4 @@ export const SECRETS = [
 
 export const scanExempt = rel => /\.html$/i.test(rel) && /^(work\/[^/]+\/)?docs\//.test(rel);
 
-export const redact = t => SECRETS.reduce((x, [, re]) => x.replace(new RegExp(re.source, re.flags.replace('g', '') + 'g'), '[redacted]'), t);
+export const redact = t => SECRET_PATTERNS.reduce((x, [, re]) => x.replace(new RegExp(re.source, re.flags.replace('g', '') + 'g'), '[redacted]'), t);
