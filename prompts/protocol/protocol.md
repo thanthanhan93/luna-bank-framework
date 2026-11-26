@@ -59,6 +59,11 @@
 - Change: never delete or move a log or stub, even on user order; say log curation handles logs.
 - Curation: an agent starts log curation only on the user's request; never offer to run it.
 
+### Handoff registry
+`CURRENT_HANDOFF.md` (format: the registry header created by the command):
+- Read: when the user asks for pending handoffs, run `node "${BANK_BIN}" handoff list`, let the user choose, read that log's `Handoff:` section, then run `node "${BANK_BIN}" handoff remove <log path>`; never load the registry at session startup.
+- Write: at handoff, `/handoff` runs `node "${BANK_BIN}" handoff add`; nothing else writes it.
+
 ### Backlog item
 `backlog/`:
 - Write:
