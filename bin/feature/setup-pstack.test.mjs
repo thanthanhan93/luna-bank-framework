@@ -291,7 +291,7 @@ test('pstack pin: --dry prints would run/update without mutating claude, opencod
 
   const r = run(claudeEnv(home, { log: cLog, list: 'luna-bank', agy: { log: aLog, list: `[{"name":"pstack","version":"${OLD}"}]` } }), 'setup', '--dry');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /^would run node .*check-playbooks\.mjs <repo>\/pstack$/m);
+  assert.match(r.stdout, /^would run node .*check-playbooks\.mjs <repo>\/prompts\/pstack$/m);
   assert.match(r.stdout, /^would run claude plugin marketplace remove pstack-claude$/m);
   assert.match(r.stdout, new RegExp(`^would run claude plugin marketplace add https://github\\.com/michael-denyer/pstack-claude\\.git#v${PIN_RE}$`, 'm'));
   assert.match(r.stdout, /^would run claude plugin install pstack@pstack-claude -s user$/m);

@@ -3,7 +3,7 @@
 !adapters/
 !hooks/
 !tools/
-!protocol/
+!prompts/protocol/
 !rules/
 !docs/
 docs/proposals/

@@ -5,18 +5,18 @@ when: Any change to a project's files run through poteto-mode where the memory b
 ### Bank bridge
 
 Use the memory bank protocol for backlog items, session logs and handoffs.
-When the run works a backlog item, move it through its statuses per `protocol/kanban.md`, starting before the playbook's first step.
+When the run works a backlog item, move it through its statuses per `prompts/protocol/kanban.md`, starting before the playbook's first step.
 The owner's rules and the project's `CLAUDE.md` still take precedence over pstack text.
-Pick each unit's effort from the job, starting from the `default effort` row in `pstack/models.md`; keep the role's model from the sheet cell; record the choice with a `DEFAULT:` backlog comment (`bank.md` 'One waiting on you' bullet).
-Before the final reply of every run, write or update the session log per `protocol/log.md`, whether or not a PR opened; this needs no go-ahead.
+Pick each unit's effort from the job, starting from the `default effort` row in `prompts/pstack/models.md`; keep the role's model from the sheet cell; record the choice with a `DEFAULT:` backlog comment (`bank.md` 'One waiting on you' bullet).
+Before the final reply of every run, write or update the session log per `prompts/protocol/log.md`, whether or not a PR opened; this needs no go-ahead.
 
 - **Replace** "Give every file-writing delegate its own worktree** (spawn it with `isolation: "worktree"`, or hand it an exclusive branch)" with: Give every file-writing delegate an exclusive worktree at `.worktrees/<branch>` on its own branch, name that path in the brief, and spawn without `isolation`
-- **Replace** "Work from a git worktree off trunk" with: Work from the item worktree at `.worktrees/<branch>`, branched from the remote default branch (`origin/<default-branch>`, e.g. `origin/HEAD`) after `git fetch`; start the backlog item per `protocol/kanban.md` Steps
+- **Replace** "Work from a git worktree off trunk" with: Work from the item worktree at `.worktrees/<branch>`, branched from the remote default branch (`origin/<default-branch>`, e.g. `origin/HEAD`) after `git fetch`; start the backlog item per `prompts/protocol/kanban.md` Steps
 - **Replace** "Rebase into small, landable commits." with: Commit liberally. Before opening a PR, `git fetch` and merge the remote default branch (`origin/<default-branch>`) into the branch; never rebase a pushed branch.
 - **Replace** "Rebase into small, ordered commits." with: Commit liberally. Before opening a PR, `git fetch` and merge the remote default branch (`origin/<default-branch>`) into the branch; never rebase a pushed branch.
 - **Replace** "Rebase into small ordered commits." with: Commit liberally. Before opening a PR, `git fetch` and merge the remote default branch (`origin/<default-branch>`) into the branch; never rebase a pushed branch.
 - **After** "Body: a one-minute briefing under 40 lines" add: Add an `## Asked vs delivered` section at the end (`Request: <the request in plain words>`, then a `| Asked | Result |` table with one row per requested item: `done`, `already done`, or `not done`).
-- **After** "Open PRs ready" add: Move the item to `review` per `protocol/kanban.md` Review.
+- **After** "Open PRs ready" add: Move the item to `review` per `prompts/protocol/kanban.md` Review.
 - **Before** "Land bottom-up, one PR at a time." add: Ask the owner before each merge to trunk, one PR per approval; an approval covers that PR only.
 - **After** "Land bottom-up, one PR at a time." add: After each merge, remove the PR's worktree with `git worktree remove`.
 - **Replace** "Write the resume note off-context. Capture intent, what you were doing, progress and what's verified, current state, next steps, key files, and gotchas. Use the canonical checkpoint directory from [Resume storage](../references/resume-storage.md), which defines the shared writer/reader locator for every runtime." with: Write the handoff in the session log's `Handoff:` section per the bank protocol's Log section and `log.md`; never edit backlog items at handoff.
@@ -24,5 +24,5 @@ Before the final reply of every run, write or update the session log per `protoc
 - **Replace** "Publish the checkpoint through `resume.mjs`, which verifies links and files before atomically updating the project pointer. Then read it using only the project directory and check the requested contents before declaring the checkpoint ready." with: Read the session log back and check the requested contents are reachable before declaring the checkpoint ready.
 - **Replace** "Read the project checkpoint first" with: Read the previous session log's `Handoff:` section (`bank recent`) and any claimed item (`bank backlog show`) first; read the project checkpoint only when neither names the work
 - **In** "The grant covers only the queue's items": Build the queue's work list from `bank backlog list` `ready` items (`status: ready`).
-- **In** "Spawn one owner per PR, and keep its work where a replacement can find it.": Move each item through its statuses per `protocol/kanban.md`; the dispatcher is its status mover and owners only `bank backlog comment`. On each orchestration check, run `protocol/kanban.md` Reconcile.
+- **In** "Spawn one owner per PR, and keep its work where a replacement can find it.": Move each item through its statuses per `prompts/protocol/kanban.md`; the dispatcher is its status mover and owners only `bank backlog comment`. On each orchestration check, run `prompts/protocol/kanban.md` Reconcile.
 - **In** "One waiting on you or the operator is not stuck, so answer it.": Never pause the run to ask the owner on reversible choices; pick the default, record it via `bank backlog comment <id> "DEFAULT: <choice> - owner to confirm"`, and list every `DEFAULT` comment once in a single final report when all items settle.

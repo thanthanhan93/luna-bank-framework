@@ -9,10 +9,10 @@ The fix items `work/luna-bank-framework/backlog/done/worker-sessions-get-subagen
 
 Roles:
 
-- **dispatcher**: a main session the user opens and runs `/dispatcher` in (`commands/dispatcher/SKILL.md`); takes tasks, dispatches leads, never works task code.
-- **brainstormer**: a main session the user opens and runs `/brainstormer` in (`commands/brainstormer/SKILL.md`).
-- **lead**: a session Orca dispatches to own one backlog item to a merge-ready PR (`agents/lead.md`).
-- **worker roles**: reviewer, implementer, researcher, the `agents/*.md` subagent definitions.
+- **dispatcher**: a main session the user opens and runs `/dispatcher` in (`prompts/commands/dispatcher/SKILL.md`); takes tasks, dispatches leads, never works task code.
+- **brainstormer**: a main session the user opens and runs `/brainstormer` in (`prompts/commands/brainstormer/SKILL.md`).
+- **lead**: a session Orca dispatches to own one backlog item to a merge-ready PR (`prompts/agents/lead.md`).
+- **worker roles**: reviewer, implementer, researcher, the `prompts/agents/*.md` subagent definitions.
   A worker role runs in one of two channels: an **in-session subagent** (Claude Code Task spawn, opencode subagent spawn) or an **Orca-dispatched top-level session** (`orca orchestration worker-start`, which passes no role flag; the role travels in the spec text, so the session is role-blind to the host).
 
 Channels and markers:
@@ -157,7 +157,7 @@ Role-blind: no part differs by role, because agy hooks carry no role marker.
 | guards | before-tool, prompt-submit (invocation 0), after-tool run; no inject channel after tools | same hooks fire; the timeout also hits guard calls that wait on the role map (unprobed) |
 
 Target for worker roles (subagent group only) is not met on agy: every role gets the main set when injection works, and none under Orca.
-The `cheap` preset (default) routes implementer, reviewer, thinker and researcher to agy (`pstack/models.md` Presets), so in the default preset a dispatched worker gets either the full main set or nothing.
+The `cheap` preset (default) routes implementer, reviewer, thinker and researcher to agy (`prompts/pstack/models.md` Presets), so in the default preset a dispatched worker gets either the full main set or nothing.
 
 ## Open
 

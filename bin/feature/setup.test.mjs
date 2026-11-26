@@ -170,8 +170,8 @@ test('setup output includes section groups and shorthand path tokens', () => {
   assert.match(r.stdout, /~\/\.config\/luna-bank\/bank -> <bank>/);
   assert.match(r.stdout, /~\/\.local\/bin\/bank -> <repo>\/bin\/bank\.mjs/);
   assert.match(r.stdout, /~\/\.claude\/rules\/bank -> <bank>\/rules\/global/);
-  assert.match(r.stdout, /~\/\.agents\/playbooks\/bank\.md -> <repo>\/pstack\/bank\.md/);
-  assert.match(r.stdout, /~\/\.agents\/playbooks\/orca\.md -> <repo>\/pstack\/orca\.md/);
+  assert.match(r.stdout, /~\/\.agents\/playbooks\/bank\.md -> <repo>\/prompts\/pstack\/bank\.md/);
+  assert.match(r.stdout, /~\/\.agents\/playbooks\/orca\.md -> <repo>\/prompts\/pstack\/orca\.md/);
 });
 
 test('setup: conflicting link or configuration entry reports conflict, leaves entry unchanged, and exits 1', () => {

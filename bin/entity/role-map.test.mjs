@@ -13,7 +13,7 @@ import {
 } from './role-map.mjs';
 
 test('ROLES covers every role in pstack/models.md Roles table', () => {
-  const parsed = parseModels(readFileSync(join(ROOT, 'pstack/models.md'), 'utf8'));
+  const parsed = parseModels(readFileSync(join(ROOT, 'prompts/pstack/models.md'), 'utf8'));
   for (const r of parsed.roles.map(x => x.role)) {
     assert.ok(ROLES.includes(r), `ROLES missing ${r}`);
   }
