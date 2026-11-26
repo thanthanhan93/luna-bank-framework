@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { HISTORY_REL, appendRows, readHistory, migrateAudit } from './audit-history.mjs';
+import { HISTORY_REL, appendRows, readHistory, migrateAudit, shiftWeek } from './audit-history.mjs';
 import { KINDS, AUDIT_DIR, layerDirs } from './layers.mjs';
 
 const GUARD = { kind: 'guard', week: '2026-W40', platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
@@ -95,4 +95,17 @@ test('migrate: nothing to do, a name clash and an old-only bank', () => {
 test('audit/ is not a serve tab or a layer', () => {
   assert.equal(KINDS.includes(AUDIT_DIR), false);
   assert.equal(layerDirs().includes(AUDIT_DIR), false);
+});
+
+test('shiftWeek: shifts ISO weeks including year and 53-week boundaries and rejects invalid input', () => {
+  assert.equal(shiftWeek('2026-W47', 0), '2026-W47');
+  assert.equal(shiftWeek('2026-W47', -2), '2026-W45');
+  assert.equal(shiftWeek('2026-W47', -4), '2026-W43');
+  assert.equal(shiftWeek('2026-W47', 2), '2026-W49');
+  assert.equal(shiftWeek('2027-W01', -1), '2026-W53');
+  assert.equal(shiftWeek('2026-W53', 1), '2027-W01');
+  assert.equal(shiftWeek('2025-W01', -1), '2024-W52');
+  assert.equal(shiftWeek('2025-W53', -1), null);
+  assert.equal(shiftWeek('bad', -1), null);
+  assert.equal(shiftWeek('2026-W47', 1.5), null);
 });

@@ -107,9 +107,9 @@ test('pi removal cutoff: inclusive 2026-W47 / 2026-11 boundary and week/month sh
   }
 
   const sessRows = [{ platform: 'claude-code', session: 's1', cost: 1, week: '2026-W47' }];
-  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-W47').map(r => r.missing), [['pi'], ['pi', 'opencode-db']]);
-  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-W48').map(r => r.missing), [[], ['opencode-db']]);
-  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-11').map(r => r.missing), [[], ['opencode-db']], 'non-week period is never treated as pre-removal week');
+  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-W47').map(r => r.missing), [['pi'], ['pi', 'opencode-db'], ['pi', 'agy-data']]);
+  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-W48').map(r => r.missing), [[], ['opencode-db'], ['agy-data']]);
+  assert.deepEqual(perPlatformSessions(sessRows, rs => rs.length, 'n', '2026-11').map(r => r.missing), [[], ['opencode-db'], ['agy-data']], 'non-week period is never treated as pre-removal week');
 
   const platRows = [{ platform: 'claude-code', week: '2026-W47' }];
   assert.deepEqual(perPlatform(platRows, rs => rs.length, 'n', { period: '2026-W47' }).map(r => r.missing), [['pi'], ['pi', 'source']]);
@@ -126,4 +126,15 @@ test('pi removal cutoff: inclusive 2026-W47 / 2026-11 boundary and week/month sh
   assert.deepEqual(bySuffix['2026-11'], ['harm', 'pi']);
   assert.deepEqual(bySuffix['2026-12'], ['harm']);
   assert.deepEqual(bySuffix['bad-dat'], ['harm']);
+});
+
+test('perPlatformSessions agy missing flags: cost-estimated and cost', () => {
+  const est = [{ platform: 'agy', session: 'a1', cost: 2.5, costEstimated: true, week: '2026-W48' }];
+  assert.deepEqual(perPlatformSessions(est, rs => rs.reduce((a, r) => a + r.cost, 0), 'usd', '2026-W48')[2], {
+    suffix: 'agy', value: 2.5, n: 1, unit: 'usd', missing: ['cost-estimated'],
+  });
+  const unk = [{ platform: 'agy', session: 'a2', cost: null, costEstimated: true, week: '2026-W48' }];
+  assert.deepEqual(perPlatformSessions(unk, rs => (rs.some(r => r.cost === null) ? null : 0), 'usd', '2026-W48')[2], {
+    suffix: 'agy', value: null, n: 1, unit: 'usd', missing: ['cost', 'cost-estimated'],
+  });
 });
