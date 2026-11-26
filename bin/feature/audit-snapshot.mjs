@@ -5,11 +5,28 @@ import { join } from 'node:path';
 import { BANK, ROOT } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
-import { appendRows, readHistory, lastSnapshotAt, migrateAudit, HISTORY_REL } from '../entity/audit-history.mjs';
+import { appendRows, readHistory, lastSnapshotAt, lastEndedWeek, migrateAudit, HISTORY_REL } from '../entity/audit-history.mjs';
 import { auditDir, initCacheDir } from '../entity/cache.mjs';
 import { orcaTerminalHandle, resolveHandleRole } from '../entity/role-map.mjs';
 
 const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
+
+export function spawnJudgeBg({ week = lastEndedWeek(), spawnFn = spawn } = {}) {
+  const c = spawnFn(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'audit', 'judge', '--week', week], { detached: true, stdio: 'ignore', env: process.env });
+  c.on?.('error', () => {});
+  c.unref?.();
+}
+
+export async function maybeSpawnJudge({ bank = BANK, due = false, locked = false, week = lastEndedWeek(), resolveRoleFn = resolveHandleRole, spawnFn = spawn } = {}) {
+  if (!due || locked) return { spawned: false, reason: !due ? 'not-due' : 'locked' };
+  try {
+    if ((await resolveRoleFn(orcaTerminalHandle(), { bank, logMiss: false, source: 'audit' })).mode === 'worker') return { spawned: false, reason: 'worker' };
+    spawnJudgeBg({ week, spawnFn });
+    return { spawned: true, week };
+  } catch {
+    return { spawned: false, reason: 'error' };
+  }
+}
 
 export function removeMeasureRows(bank) {
   const file = join(bank, HISTORY_REL);
@@ -50,7 +67,7 @@ export async function snapshot(bank = BANK, now = Date.now()) {
 }
 
 export async function auditMain([sub, ...args]) {
-  if (sub !== 'snapshot') { console.error('usage: bank.mjs audit snapshot [--due] [--bg] | audit report [--id x] [--all] [--json] [--offline]'); return 2; }
+  if (sub !== 'snapshot') { console.error('usage: bank.mjs audit snapshot [--due] [--bg] | audit report [--id x] [--all] [--json] [--offline] | audit judge [--week YYYY-Www] [--id J<n>] [--json]'); return 2; }
   const due = args.includes('--due'), bg = args.includes('--bg');
   if (!existsSync(BANK)) { if (!bg) console.error(`bank: audit: no bank at ${BANK}`); return bg ? 0 : 1; }
   if (bg) {
@@ -71,6 +88,7 @@ export async function auditMain([sub, ...args]) {
     const total = readHistory(BANK).length;
     for (const f of r.failed) console.error(`bank: audit snapshot: measure skipped: ${f}`);
     console.log(`audit snapshot: ${Object.entries(r.counts).map(([k, n]) => `${k} ${n}`).join(', ') || 'no new rows'} -> ${HISTORY_REL} (${total} rows)`);
+    await maybeSpawnJudge({ bank: BANK, due, locked: false });
     return 0;
   } catch (e) { console.error(`bank: audit snapshot: ${e.message}`); return 1; }
 }

@@ -78,6 +78,11 @@ test('cfg: string key, non-empty env wins, empty falls back', () => {
   assert.equal(cfg('paths.ollama_host', { OLLAMA_HOST: '' }), 'http://127.0.0.1:11434');
   assert.equal(cfg('paths.ollama_host', {}), 'http://127.0.0.1:11434');
   assert.equal(cfg('paths.trash_dir', {}), '');
+  assert.equal(cfg('audit.judge_model', {}), 'gemini-4-neon-medium');
+  assert.equal(cfg('audit.judge_model', { BANK_AUDIT_JUDGE_MODEL: 'gemini-4-argon-low' }), 'gemini-4-argon-low');
+  assert.equal(cfg('audit.judge_sample_count', {}), 20);
+  assert.equal(cfg('paths.agy_bin', { BANK_AGY_BIN: '/tmp/agy' }), '/tmp/agy');
+  assert.equal(cfg('timeouts.agy_ms', { BANK_AGY_TIMEOUT_MS: '5000' }), 5000);
 });
 
 test('cfg: env defaults to process.env and is read on every call', () => {

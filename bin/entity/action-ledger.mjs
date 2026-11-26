@@ -1,0 +1,115 @@
+// Action ledger entity: the one owner of per-project work/<p>/ledger/<YYYY-MM>.jsonl format, append, read and filter. Used by: bin/feature/ledger.mjs, bin/feature/backlog.mjs, bin/feature/handoff.mjs, bin/feature/role-register.mjs, bin/feature/log-close.mjs.
+import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { BANK } from '../infra/roots.mjs';
+import { cfg, DAY_MS } from '../infra/config.mjs';
+import { branch, project } from '../infra/git.mjs';
+import { DATE_RE, today } from '../infra/time.mjs';
+import { claimedBy } from './backlog.mjs';
+import { isProjectName } from './project.mjs';
+import { orcaTerminalHandle, readRoleEntry } from './role-map.mjs';
+
+const cleanLine = s => String(s ?? '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
+const cleanToken = s => cleanLine(s);
+
+function clipUtf8(s, maxBytes) {
+  if (Buffer.byteLength(s, 'utf8') <= maxBytes) return s;
+  const suffix = '…';
+  const limit = Math.max(0, maxBytes - Buffer.byteLength(suffix, 'utf8'));
+  let out = Buffer.from(s, 'utf8').subarray(0, limit).toString('utf8');
+  while (Buffer.byteLength(out, 'utf8') > limit || out.endsWith('\uFFFD')) out = out.slice(0, -1);
+  return out + suffix;
+}
+
+export function detectCli(env = process.env) {
+  if (env?.ANTIGRAVITY_AGENT || env?.ANTIGRAVITY_CONVERSATION_ID || env?.AGY) return 'agy';
+  if (env?.OPENCODE || env?.OPENCODE_CLIENT || env?.OPENCODE_PID) return 'opencode';
+  if (env?.CLAUDECODE) return 'claude';
+  return '?';
+}
+
+export function detectSession(cli, env = process.env) {
+  if (cli === 'agy') return cleanToken(env?.ANTIGRAVITY_CONVERSATION_ID);
+  if (cli === 'opencode') return cleanToken(env?.OPENCODE_SESSION_ID);
+  if (cli === 'claude') return cleanToken(env?.CLAUDE_CODE_SESSION_ID);
+  return '';
+}
+
+export const actionLedgerDir = (proj, bank = BANK) => join(bank, 'work', proj, 'ledger');
+export const actionLedgerFile = (proj, now = new Date(), bank = BANK) => {
+  const when = now instanceof Date ? now : new Date(now);
+  return join(actionLedgerDir(proj, bank), `${today(when).slice(0, 7)}.jsonl`);
+};
+
+export function appendAction(event = {}, { bank = BANK, cwd = process.cwd(), env = process.env, now = new Date() } = {}) {
+  try {
+    if (!bank || !existsSync(bank)) return null;
+    const proj = cleanToken(event.project) || project(cwd);
+    if (!proj || !isProjectName(proj)) return null;
+    const when = now instanceof Date ? now : new Date(now);
+    if (Number.isNaN(when.getTime())) return null;
+    const action = cleanLine(event.action);
+    if (!action) return null;
+
+    const br = cleanToken(event.branch) || branch(cwd) || '?';
+    const handle = cleanToken(event.actor) || orcaTerminalHandle(env);
+    const actor = handle || '?';
+    const role = cleanToken(event.role) || (handle ? (readRoleEntry(handle, bank)?.role || '?') : '?');
+    const cli = cleanToken(event.cli) || detectCli(env);
+    const session = event.session !== undefined ? cleanToken(event.session) : detectSession(cli, env);
+    const item = event.item !== undefined ? cleanToken(event.item) : (br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '');
+    const detail = clipUtf8(cleanLine(event.detail), cfg('ledger.detail_max_bytes', env));
+
+    const row = { t: when.toISOString(), cli, session, actor, role, branch: br, item, action, detail };
+    const file = actionLedgerFile(proj, when, bank);
+    mkdirSync(dirname(file), { recursive: true });
+    appendFileSync(file, JSON.stringify(row) + '\n', 'utf8');
+    return row;
+  } catch (e) {
+    console.error(`bank: action-ledger: ${e.message}`);
+    return null;
+  }
+}
+
+export function parseSinceMs(since, now = new Date()) {
+  if (since === undefined || since === null || since === '') return null;
+  const raw = String(since).trim();
+  const rel = raw.match(/^(\d+)d$/i);
+  if (rel) {
+    const base = now instanceof Date ? now.getTime() : Number(now);
+    return base - Number(rel[1]) * DAY_MS;
+  }
+  const dayMatch = raw.match(DATE_RE);
+  if (dayMatch) return new Date(+dayMatch[1], +dayMatch[2] - 1, +dayMatch[3]).getTime();
+  const parsed = Date.parse(raw);
+  return Number.isNaN(parsed) ? NaN : parsed;
+}
+
+export function readActions({ project: proj, item = '', since = '', actor = '', session = '', bank = BANK, now = new Date() } = {}) {
+  if (!proj || !isProjectName(proj) || !bank) return [];
+  const dir = actionLedgerDir(proj, bank);
+  if (!existsSync(dir)) return [];
+  const sinceMs = parseSinceMs(since, now);
+  if (Number.isNaN(sinceMs)) return [];
+  const files = readdirSync(dir).filter(f => /^\d{4}-\d{2}\.jsonl$/.test(f)).sort();
+  const rows = [];
+  for (const f of files) {
+    let text;
+    try { text = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
+    for (const line of text.split('\n')) {
+      if (!line.trim()) continue;
+      let row;
+      try { row = JSON.parse(line); } catch { continue; }
+      if (!row || typeof row !== 'object' || Array.isArray(row)) continue;
+      if (item && row.item !== item) continue;
+      if (actor && row.actor !== actor) continue;
+      if (session && !(typeof row.session === 'string' && row.session.startsWith(session))) continue;
+      if (sinceMs !== null) {
+        const ms = Date.parse(row.t);
+        if (Number.isNaN(ms) || ms < sinceMs) continue;
+      }
+      rows.push(row);
+    }
+  }
+  return rows.sort((a, b) => Date.parse(a.t) - Date.parse(b.t));
+}

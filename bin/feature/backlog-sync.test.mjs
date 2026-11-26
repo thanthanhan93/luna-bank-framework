@@ -35,6 +35,7 @@ writeFileSync(RUNNER, `import { syncBacklog } from ${JSON.stringify(MOD)}; conso
 
 const mod = await import('./backlog-sync.mjs');
 const { syncBacklog } = mod;
+const { readActions } = await import('../entity/action-ledger.mjs');
 
 const setup = ({ link = true, item = '# a\n\n- [ ] merge step\n', cache, isolated = false } = {}) => {
   const bank = isolated ? tmp() : SHARED_BANK;
@@ -322,4 +323,19 @@ test('sync: cache write failure logs to stderr, exits 0, and preserves old cache
     assert.equal(r2.status, 0);
     assert.equal(cacheOf(s)['p/a'].pr, 7);
   } finally { chmodSync(cacheDir, 0o755); }
+});
+
+test('sync: writes one merge ledger line on merged PR and none when no merge', () => {
+  const s1 = setup();
+  sync(s1, { GH_PR: JSON.stringify([pr(9, 'OPEN')]) });
+  assert.deepEqual(readActions({ project: 'p', bank: s1.bank }), []);
+
+  const s2 = setup();
+  const r = sync(s2, { GH_PR: JSON.stringify([pr(7, 'MERGED', 'main', '2026-11-05T10:00:00Z')]) });
+  assert.equal(r.moved.length, 1);
+  const merges = readActions({ project: 'p', bank: s2.bank }).filter(e => e.action === 'merge');
+  assert.equal(merges.length, 1);
+  assert.equal(merges[0].item, 'a');
+  assert.equal(merges[0].branch, 'feat-s');
+  assert.equal(merges[0].detail, 'PR 7 merged 2026-11-05');
 });

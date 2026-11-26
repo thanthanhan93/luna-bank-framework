@@ -1,7 +1,7 @@
 // Command registry: one owner of command names, help lines and order (USAGE order). Each entry loads its descriptor `{needsBank, stdin, run}` from bin/cmd/ by dynamic import, so importing this file loads no command and a hot command never pulls a cold module.
 export const COMMANDS = [
   { name: 'context', help: ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context role [--session <id>]', 'context off|on [--subagent] [rules|works|index|skills ...]', 'context subagent --cli <claude|opencode>', 'context status'], load: () => import('./cmd/context.mjs') },
-  { name: 'role-register', help: ['role-register --terminal <handle> --role <lead|reviewer|implementer|researcher|thinker|dumbee|comment-sicko|thermo-nuclear-reviewer|poteto-agent>'], load: () => import('./cmd/role-register.mjs') },
+  { name: 'role-register', help: ['role-register --terminal <handle> --role <lead|reviewer|implementer|researcher|thinker|dumbee|comment-sicko|thermo-nuclear-reviewer|poteto-agent> [--item <id>]'], load: () => import('./cmd/role-register.mjs') },
   { name: 'log-stub', help: ['log-stub < hook.json'], load: () => import('./cmd/log-stub.mjs') },
   { name: 'log-sweep', help: ['log-sweep [--bg]'], load: () => import('./cmd/log-sweep.mjs') },
   { name: 'log-close', help: ['log-close <file>'], load: () => import('./cmd/log-close.mjs') },
@@ -22,6 +22,14 @@ export const COMMANDS = [
   { name: 'handoff', help: ['handoff add <log-path> [focus]|remove <log-path>|list [--project p]'], load: () => import('./cmd/handoff.mjs') },
   { name: 'recent', help: ['recent [--days N | --file <path>]'], load: () => import('./cmd/recent.mjs') },
   {
+    name: 'ledger',
+    help: [
+      'ledger [--item <id>] [--since <date|Nd>] [--actor <handle>] [--session <id>] [--project p]',
+      'ledger add --action <a> [--item <id>] [--detail <s>] [--branch <b>] [--cli <c>] [--session <id>]',
+    ],
+    load: () => import('./cmd/ledger.mjs'),
+  },
+  {
     name: 'curate',
     help: [
       'curate prep [--project p|--all] [--batch N] [--budget N] [--latest N] [--one-batch] [--skip-session <id>]',
@@ -32,7 +40,7 @@ export const COMMANDS = [
     load: () => import('./cmd/curate.mjs'),
   },
   { name: 'curate-bg', help: ['curate-bg [--quiet] [--project p] (background curate trigger; `curate --bg` is a manual alias) | curate-bg --off|--on (pause or resume background curate)'], load: () => import('./cmd/curate-bg.mjs') },
-  { name: 'audit', help: ['audit snapshot [--due] [--bg] (weekly rows into the audit history: curate runs, guard counts, context sizes)', 'audit report [--id x] [--all] [--json] [--offline] (audit measures computed from the history)'], load: () => import('./cmd/audit.mjs') },
+  { name: 'audit', help: ['audit snapshot [--due] [--bg] (weekly rows into the audit history: curate runs, guard counts, context sizes)', 'audit report [--id x] [--all] [--json] [--offline] (audit measures computed from the history)', 'audit judge [--week YYYY-Www] [--id J<n>] [--json] (sample and judge up to 20 items per judge id via agy)'], load: () => import('./cmd/audit.mjs') },
   {
     name: 'search',
     help: [

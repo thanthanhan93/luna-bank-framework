@@ -14,9 +14,9 @@ import { cfg, DAY_MS } from '../infra/config.mjs';
 
 export const claimKey = () => branch() || null;
 
-export const bdir = proj => join(BANK, 'work', proj, 'backlog');
-export const itemPath = (proj, id) => join(bdir(proj), id + '.md');
-export const claimPath = (proj, id) => join(bdir(proj), id + '.claim');
+export const bdir = (proj, bank = BANK) => (bank === BANK ? join(BANK, 'work', proj, 'backlog') : join(bank, 'work', proj, 'backlog'));
+export const itemPath = (proj, id, bank = BANK) => join(bdir(proj, bank), id + '.md');
+export const claimPath = (proj, id, bank = BANK) => join(bdir(proj, bank), id + '.claim');
 export const donePath = (proj, id, date) => join(bdir(proj), 'done', `${id}-${date}.md`);
 export const itemRel = (proj, id) => `work/${proj}/backlog/${id}.md`;
 export const bdirRel = proj => `work/${proj}/backlog/`;
@@ -33,6 +33,14 @@ export const doneChecker = proj => {
   const ids = new Set(doneNames(d).map(m => m[1]));
   return id => ids.has(id);
 };
+export function listDoneIn(bank, proj) {
+  const d = join(bank, 'work', proj, 'backlog', 'done');
+  if (!existsSync(d)) return [];
+  return doneNames(d).map(m => {
+    const file = join(d, m[0]);
+    return { id: m[1], date: `${m[2]}-${m[3]}-${m[4]}`, file, rel: `work/${proj}/backlog/done/${m[0]}`, text: load2(file) || '' };
+  });
+}
 export const doneItems = (proj, days = cfg('windows.backlog_done_days'), now = Date.now()) => {
   const d = join(bdir(proj), 'done');
   if (!existsSync(d)) return [];
@@ -74,18 +82,18 @@ export const closedTargets = (p, todos) => {
 };
 export const linkText = (branch, checkout, iso = new Date().toISOString()) => `${branch}\ncheckout: ${checkout}\nlinked: ${iso}\n`;
 export const doneLine = (evidence, branch = '') => `Done: ${evidence}${branch ? `, branch ${branch}` : ''}`;
-export const ownerOf = (proj, id) => load2(claimPath(proj, id)).split('\n')[0].trim();
+export const ownerOf = (proj, id, bank = BANK) => load2(claimPath(proj, id, bank)).split('\n')[0].trim();
 export const linkOf = (proj, id) => {
   if (!existsSync(claimPath(proj, id))) return null;
   const lines = load2(claimPath(proj, id)).split(/\r?\n/), val = k => lines.find(l => l.startsWith(k + ':'))?.slice(k.length + 1).trim() || '';
   const branch = ownerOf(proj, id), checkout = val('checkout'), linked = val('linked');
   return branch && checkout && linked ? { branch, checkout, linked } : null;
 };
-export const claimedBy = (proj, owner) => {
-  const d = bdir(proj);
+export const claimedBy = (proj, owner, bank = BANK) => {
+  const d = bdir(proj, bank);
   let ents; try { ents = readdirSync(d); } catch { ents = []; }
   const f = ents.find(f => f.endsWith('.claim') && ents.includes(`${f.slice(0, -6)}.md`)
-    && ownerOf(proj, f.slice(0, -6)) === owner);
+    && ownerOf(proj, f.slice(0, -6), bank) === owner);
   return f ? f.slice(0, -6) : '';
 };
 const headerEnd = ls => { const i = ls.findIndex(l => /^##\s+/.test(l)); return i < 0 ? ls.length : i; };

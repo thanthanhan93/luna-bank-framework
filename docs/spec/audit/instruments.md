@@ -14,12 +14,12 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 - All measures in `bin/feature/audit/measure/` are computed on read by `bank audit report` and write no `measure` row. Legacy `measure` rows in `audit/history.jsonl` are pruned on snapshot.
 - `<week>` is the ISO week of the measure run, as `2026-W46`.
 - `missing` lists the fields a `proxy` or `partial` number lacks, named as in this doc (for example `["orchestrate-filter"]`).
-- A measure split by platform appends `.<platform>` to its id (`claude-code`, `opencode`); see Every platform. (Historical pi removal cutoff: `2026-W47` / `2026-11`. Pre-removal periods `<= 2026-W47` / `<= 2026-11` preserve `pi` or `pi-split` in `missing` so read-time reports do not rewrite historical completeness; `>= 2026-W48` / `>= 2026-12` omit them.)
-- Session cost rows: session measures read the history rows of kind `session-cost`, one per session and agent in an ended ISO week, key `claude-code|<session>|<agent>` or `opencode|<session>` (no week, so a resumed session keeps its one row and its later calls are not counted); a session is written only once its last call (opencode: last user/assistant message `time_created`, falling back to `time_updated` then `time_created`) lies in an ended week; opencode rows keep `parent` (child sessions take their root parent's week and count as their parent session); Claude Code assigns one week to the whole session from its last call across all agent files, so a session split by agent type across two weeks is counted in both when an earlier week's agent row was already written before a later week's subagent runs; decision in `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md` (Topic 1).
-- Measures derived from them are computed on read by `bank audit report`, one result per platform (`.claude-code`, `.opencode`; weeks `<= 2026-W47` also list `pi` in `missing` because pi had no reader while active `2026-10-02`–`2026-11-21`, and `>= 2026-W48` omit it) and ISO week of the row, never stored as `measure` rows; the report shows the newest week, `--all` every week; a Claude Code week with a row without cost names `router-db` missing, a platform with no rows in a week gives value null and names its source (`router-db`, `opencode-db`) missing:
-  - `session-cost-usd-per-week` (`bin/feature/audit/measure/session-cost-usd-per-week.mjs`): sum of `cost`, router DB for Claude Code, `session_v2.cost` for opencode; null when any row has no cost.
+- A measure split by platform appends `.<platform>` to its id (`claude-code`, `opencode`, `agy`); see Every platform. (Historical pi removal cutoff: `2026-W47` / `2026-11`. Pre-removal periods `<= 2026-W47` / `<= 2026-11` preserve `pi` or `pi-split` in `missing` so read-time reports do not rewrite historical completeness; `>= 2026-W48` / `>= 2026-12` omit them.)
+- Session cost rows: kind `session-cost`, one per session and agent in an ended ISO week, key `claude-code|<session>|<agent>`, `opencode|<session>` or `agy|<session>` (no week, so a resumed session keeps its one row and its later calls are not counted); a session is written only once its last call (opencode: last user/assistant message `time_created`, falling back to `time_updated` then `time_created`; agy: last step `created_at` in `~/.gemini/antigravity-cli/brain/<id>/.system_generated/logs/transcript_full.jsonl`, with child conversations taking their root parent's week by walking `parent_conversation_id` and falling back to self on a cycle or missing parent) lies in an ended week; opencode and agy rows keep `parent` (child sessions take their root parent's week and count as their parent session); Claude Code assigns one week to the whole session from its last call across all agent files, so a session split by agent type across two weeks is counted in both when an earlier week's agent row was already written before a later week's subagent runs; agy reads project, `parent_conversation_id` and `agent_name` from `conversation_summaries.db` and estimates `cost` from step tokens times the `audit.agy_price_table` price table (source: 9router 0.5.123 bundled pricing, USD per million tokens; token steps without a model use the session's top model), marking `costEstimated: true` and recording `cost: null` only when a token step's model has no price; decision in `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md` (Topic 1).
+- Measures derived from them are computed on read by `bank audit report`, one result per platform (`.claude-code`, `.opencode`, `.agy`; weeks `<= 2026-W47` also list `pi` in `missing` because pi had no reader while active `2026-10-02`–`2026-11-21`, and `>= 2026-W48` omit it) and ISO week of the row, never stored as `measure` rows; the report shows the newest week, `--all` every week; a Claude Code week with a row without cost names `router-db` missing, an agy week with a row without cost names `cost` missing, an agy week with any estimated row names `cost-estimated` missing, and a platform with no rows in a week gives value null and names its source (`router-db`, `opencode-db`, `agy-data`) missing:
+  - `session-cost-usd-per-week` (`bin/feature/audit/measure/session-cost-usd-per-week.mjs`): sum of `cost`, router DB for Claude Code, `session_v2.cost` for opencode, estimated from tokens × price table for agy (marked `cost-estimated`); null when any row has no cost.
   - `session-cache-hit-share` (`bin/feature/audit/measure/session-cache-hit-share.mjs`): `cacheRead` over `in + cacheRead + cacheWrite`.
-  - `sessions-per-week` (`bin/feature/audit/measure/sessions-per-week.mjs`): distinct sessions, an opencode child session counted as its parent.
+  - `sessions-per-week` (`bin/feature/audit/measure/sessions-per-week.mjs`): distinct sessions, an opencode or agy child session counted as its parent.
 - Curate rows: kind `curate-end` (one per `runs.jsonl` line, raw, key `<run>|<endedAt>`) and `curate-run` v3 (adds `source`, `declinedByKind`, `vetoedByKind`, `skippedByKind`; v1 and v2 rows stay as written, so a measure reports those fields `missing` for them). `curate-run` has several rows per run (`<run>|<state>`); a measure that sums per run reads the newest row per run.
   - `curate-failed-run-share` (`bin/feature/audit/measure/curate-failed-run-share.mjs`): failed over ended, by `class` and `step`, last 30 runs of `curate-end`.
   - `curate-dropped-items-per-run` (`bin/feature/audit/measure/curate-dropped-items-per-run.mjs`): mean `findings.bySeverity.dropped` of the newest `curate-run` row of those 30 runs.
@@ -50,12 +50,12 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 - **Labels file:** the judge writes `audit/judge/<week>/<judge id>.jsonl`, one line `{id, label, evidence}` per item; the measure script reads it.
 - **Sample:** order the population by `sha256("<seed>|<item id>")` ascending and take the first n; the seed is the week key (`2026-W46`), recorded with the number.
 - **Owner check:** items 1 to 5 of each block of 20 in that order go to the owner, unseen labels, same label set; a script compares the two label sets.
-- **Model:** `cx/gpt-6.1-terra` through the 9router (`http://127.0.0.1:20128/v1/chat/completions`, the provider prefix named, never a `role-*` combo).
-  The combos in `~/.9router/db/data.sqlite` table `combos` list Claude models first (`role-standard` = `ag/gemini-4-argon-low`, `cx/gpt-6.1-terra`, `ag/gemini-3.8-flash-medium`; `role-lead` starts with `cc/claude-sonnet-5-5`), so a combo can fall back to Claude.
-  Most work is Claude: `usageHistory` `model` since 2026-11-08 is led by `claude-sonnet-5-5` (14015 rows) and `claude-opus-5-5` (10636).
-  Probe 2026-11-15: `cx/gpt-6.1-terra` answered `429 The usage limit has been reached`; `ag/gemini-4-argon-medium` and `ag/gemini-3.8-flash-high` answered `No active credentials for provider: antigravity`.
-  Constraint: one non-Claude judge is reachable today, and it is rate-limited; a judge run waits for it and never falls back to another model, since a model change starts a new baseline.
-  An item whose work the router served from `gpt-6.1-terra` (served model per call via `tools/session-analysis/router.mjs` `join9`) leaves the sample.
+- **Model:** `gemini-4-neon-medium` (`audit.judge_model` in `config/defaults.json`), invoked headless through `agy -p <prompt> --model <m> --output-format json --disable-slash-commands --print-timeout 120s`.
+  The judge model must be a single fixed non-Claude model (its name never starts with `claude`): a model change starts a new baseline, and a run fails the week rather than falling back to another model.
+  An item whose work was served by the judge model (checked via session/router model records for `gemini-4-neon-medium`, when recorded) leaves the sample.
+  `gemini-4-neon` is also the `reviewer` and `bug-fix` row of `prompts/pstack/models.md`, so items served by it leave the sample (owner 2026-11-26).
+  Probe 2026-11-26 (`~/bank/work/luna-bank-framework/docs/weekly-agy-judge/summary.json`, J1 on 20 PRs x 2 runs): 59/60 facts agreed (60/60 parsed), 5.58 and 6.06 minutes total wall clock, 461,224 and 199,634 total tokens, no cost field reported in `agy` JSON (`cost_usd: null`).
+  Rejected: `cx/gpt-6.1-terra` via 9router (rate-limited with HTTP 429 on 2026-11-15), `role-*` combos (fall back to Claude models), and `ag/*` providers via 9router (missing credentials on 2026-11-15).
 - **Prompt:** the fixed text per judge id is in the Appendix; a changed prompt starts a new baseline.
 
 ### Prior audit
@@ -147,7 +147,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Judge.**
 - Judge id J4: per mistake, `recurred` / `not-recurred` / `no-opportunity`, quoting the later line and its file.
-- Sample: 20 mistakes from logs at least 14 days old, seeded; owner checks 5.
+- Sample: 20 mistakes from logs in cohort week W-2 relative to the judged week W (whose 14-day follow-up window ended in W), seeded; owner checks 5.
 
 **Reuse.** `A/bank-effect/t1_rules.py` takes rules, not recorded mistakes, as its unit and reads `logs_idx.json`, `idx_sessions.jsonl`, `idx_user.jsonl` built in the audit working dir (docstring lines 2-8): its candidate sources are reusable as design, not as code.
 
@@ -316,19 +316,19 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 ### curate / Valuable
 
+Status: out of scope (owner 2026-11-26).
+
 **Script.**
 - Measure id `curated-item-eval-delta`, unit percentage points.
 - Inputs: eval cases built from curated items (none today); eval results per arm.
 - Steps: per item, pass rate with the item minus without it; mean over items.
 - Missing: eval cases and R3 to pick used items.
 
-**Judge.**
-- Judge id J12: for cases without a script check, per answer `meets` / `misses` the item's expected behaviour, quoting the answer line.
-- Sample: about 20 curated items, seeded from items R3 shows used; owner checks 5.
+**Judge.** None (out of scope (owner 2026-11-26)).
 
 **Reuse.** None (reuse report row 17).
 
-**Extractable now.** No; step: build eval cases from 20 curated items.
+**Extractable now.** Out of scope (owner 2026-11-26).
 
 ### curate / Cost per kept item
 
@@ -399,12 +399,12 @@ The rater brief's classes are reusable; its set paths and blind rule are specifi
 
 **Script.**
 - Measure id `captured-repeat-share`, unit share.
-- Inputs: applied items with `status: new` from `apply.json` of runs at least 30 days old; the item's source logs from the curate commit body lines `- <log> -> <layer>:<slug>`; the next 30 days of stubs (`user:`) and logs (`Lessons:`, `Failures:`) of the same project.
+- Inputs: applied items with `status: new` from `apply.json` of runs in cohort week W-4 relative to the judged week W (30-day follow-up window ended); the item's source logs from the curate commit body lines `- <log> -> <layer>:<slug>`; the next 30 days of stubs (`user:`) and logs (`Lessons:`, `Failures:`) of the same project.
 - Steps: list items and their later windows; read J10 labels; repeats / items.
 
 **Judge.**
 - Judge id J10: per item, `repeated` / `not-repeated`, quoting the later user line that gives the same instruction again.
-- Sample: 30 items, seeded; owner checks 5 of each 20.
+- Sample: 30 items from curate runs in cohort week W-4 relative to the judged week W (whose 30-day follow-up window ended), seeded; owner checks 5 of each 20.
 
 **Reuse.** `D/2026-11-14-system-proposal-v3-covered-recount.py` reads live `~/bank` (no `/tmp`): reusable for the covered-skip view, which starts from recurrences, not from curated items.
 `A/bank-effect/t4_clusters.py` needs `lf_items.json` from `logs_parse.py`: not reusable.
@@ -443,25 +443,25 @@ Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, T
 
 ### bank-memory / Used
 
+Status: out of scope (owner 2026-11-26).
+
 **Script.**
 - Measure id `items-used-of-applied-share`, unit share.
-- Inputs: per session, used items = stub `files read:` paths under `~/bank/knowledge/`, `~/bank/skills/`, `~/bank/rules/`, transcript `Skill` `input.skill` matching a learned skill name, Bash `bank search` commands; applicable items from J11.
-- Steps: draw sessions; read J11 labels; per session, used and applicable / applicable; mean over sessions.
+- Inputs: per session, used items = stub `files read:` paths under `~/bank/knowledge/`, `~/bank/skills/`, `~/bank/rules/`, transcript `Skill` `input.skill` matching a learned skill name, Bash `bank search` commands.
+- Steps: out of scope (owner 2026-11-26).
 - Missing: injected rules leave no read trace (R3).
 
-**Judge.**
-- Judge id J11: per session and bank item from the session's INDEX, `applies` / `does-not-apply`, quoting the user turn that makes it apply.
-- Sample: 20 main sessions with 5 or more tool calls from the last 30 days, seeded; owner checks 5.
+**Judge.** None (out of scope (owner 2026-11-26)).
 
 **Reuse.** `A/bank-usage/h_sessions.py` imports from `/tmp/bank-audit-2026-11-14/bank-usage` (line 3): not reusable without `scan.py`.
 
-**Extractable now.** Partial; step: the used-items pull from stubs.
+**Extractable now.** Out of scope (owner 2026-11-26).
 
 ### bank-memory / Every platform
 
 **Script.**
 - Measure ids: each bank-memory measure id with a `.<platform>` suffix.
-- Inputs: Claude Code transcripts; opencode `~/.local/share/opencode/opencode.db` table `session_v2` (1959 rows; columns include `directory`, `model`, `agent`, `cost`, `tokens_input`, `tokens_output`, `time_created`); guard signal files by session id shape (`ses*` for opencode, all others folded into `claude-code`—conflating pre-removal `<= 2026-W47` pi UUID stems, hence `pi-split` on `.claude-code` for `<= 2026-W47`). Historical pi sessions (`~/.pi/agent/sessions/`, active `2026-10-02`–`2026-11-21` / `2026-W47`) are preserved via `missing: ["pi"]` on periods `<= 2026-W47` / `<= 2026-11` and `unknown` classification for pi stubs.
+- Inputs: Claude Code transcripts; opencode `~/.local/share/opencode/opencode.db` table `session_v2` (1959 rows; columns include `directory`, `model`, `agent`, `cost`, `tokens_input`, `tokens_output`, `time_created`); agy `~/.gemini/antigravity-cli/conversation_summaries.db` table `conversation_summaries` and `brain/<id>/.system_generated/logs/transcript_full.jsonl`; guard signal files by session id shape (`ses*` for opencode, all others folded into `claude-code`—conflating pre-removal `<= 2026-W47` pi UUID stems, hence `pi-split` on `.claude-code` for `<= 2026-W47`). Historical pi sessions (`~/.pi/agent/sessions/`, active `2026-10-02`–`2026-11-21` / `2026-W47`) are preserved via `missing: ["pi"]` on periods `<= 2026-W47` / `<= 2026-11` and `unknown` classification for pi stubs.
 - Steps: run each bank-memory script once per source reader.
 - Missing: eval runs on Claude Code only.
 
@@ -491,21 +491,21 @@ Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, T
 | bank-memory / Faster | script-only | partial | R7 | none |
 | bank-memory / Worth its context | script-only | partial, proxy | R3 | none |
 | bank-memory / Lean context | script-only | yes | R6 | recount A8 |
-| curate / Valuable | script+judge | no | R3, eval cases | none |
+| curate / Valuable | out of scope (owner 2026-11-26) | no | R3, eval cases | none |
 | curate / Cost per kept item | script-only | partial | R6 | recount A3 |
 | orchestrate / Autonomy | script+judge | partial | R2 | J7 classes from the rater brief |
 | orchestrate / Flexibility | script+judge | partial | R2 | none |
 | orchestrate / High confidence | judge-only | yes | none | none |
 | curate / Captured | script+judge | yes | none | covered-recount (other view) |
 | curate / Good drafts | script-only | yes (share) | R4 | recount A1, A2; `t3b_curate.py` |
-| bank-memory / Used | script+judge | partial | R3 | none |
+| bank-memory / Used | out of scope (owner 2026-11-26) | no | R3 | none |
 | bank-memory / Every platform | script-only | partial | none | recount A7 |
 
 "recount" is `D/2026-11-14-system-proposal-v3-recount.py` for sections A1 to A18 and `D/2026-11-15-audit-set-reuse-recount.py` for sections R1 to R4.
 
 ## Appendix: judge prompts
 
-Each prompt is sent as the user message with `temperature: 0`; `{...}` slots are filled by the script.
+Each prompt is sent as the user message to headless `agy -p`; `{...}` slots are filled by the script.
 Every prompt ends with the same output rule:
 
 > Return one JSON line per item and nothing else: `{"id": "<item id>", "label": "<label>", "evidence": "<verbatim quote, at most 300 chars, with its source>"}`. Use only labels from the list. When the material does not settle the label, use `unknown` if the list has it, else the closest label and start the evidence with `UNSURE:`.
@@ -587,15 +587,3 @@ Every prompt ends with the same output rule:
 > The user lines and log lessons of the next 30 days in the same project: {window}.
 > Label: `repeated` when a later user line gives the same instruction, fact or correction again; `not-repeated` otherwise.
 > Evidence: the later line and its file, or `none`.
-
-### J11 Used: which items applied
-
-> You decide which bank items applied to one session. Inputs: the session's human turns and the bank items listed in its session-start INDEX (path and one-line summary).
-> For each item, label `applies` when the session's work fell under what the item says (its trigger, topic or project), else `does-not-apply`.
-> Id is `{session}:{item path}`; evidence: the human turn that makes it apply, or `none`.
-
-### J12 Valuable: answer meets the item
-
-> You grade one eval answer against the behaviour a curated item asks for. The item: {path} with body {body}. The question: {question}. The answer: {answer}.
-> Label `meets` when the answer does what the item asks, `misses` when it does not.
-> Evidence: the answer line.
