@@ -5,8 +5,8 @@ import { cfg, DAY_MS } from '../infra/config.mjs';
 import { underTmp } from '../infra/fs.mjs';
 import { project, resolveDir } from '../infra/git.mjs';
 import { learnedSkills, matchCommand, runsCommand, commandText } from '../entity/skill.mjs';
-import { list, toolCalls, subagentTranscripts } from '../source/claude.mjs';
-import { toolSessions } from '../source/opencode.mjs';
+import { recentTranscripts, toolCalls, subagentTranscripts } from '../source/claude.mjs';
+import { v2ToolSessions } from '../source/opencode.mjs';
 import { isoWeek } from '../entity/audit-history.mjs';
 
 const loadedSkills = c => {
@@ -37,14 +37,14 @@ const projects = new Map();
 const projectOf = cwd => { if (!projects.has(cwd)) { const d = resolveDir(cwd); projects.set(cwd, d ? project(d) : ''); } return projects.get(cwd); };
 
 function* claudeSessions(sinceMs, root) {
-  for (const s of list(sinceMs, ...(root ? [root] : []))) {
+  for (const s of recentTranscripts(sinceMs, ...(root ? [root] : []))) {
     const calls = toolCalls(s.transcript_path), start = calls.find(c => c.ts)?.ts;
     if (start) yield { session: s.session_id, cwd: s.cwd, start, calls, subCalls: subagentTranscripts(s.transcript_path).flatMap(toolCalls) };
   }
 }
 
 function* sessions(bank, sinceMs, root) {
-  for (const { cwd, ...s } of [...claudeSessions(sinceMs, root), ...toolSessions(sinceMs)]) if (!(underTmp(cwd) && !underTmp(bank))) yield { ...s, proj: projectOf(cwd) };
+  for (const { cwd, ...s } of [...claudeSessions(sinceMs, root), ...v2ToolSessions(sinceMs)]) if (!(underTmp(cwd) && !underTmp(bank))) yield { ...s, proj: projectOf(cwd) };
 }
 
 export function weeklyUse({ bank = BANK, days = cfg('windows.skill_use_days'), root, now = Date.now() } = {}) {

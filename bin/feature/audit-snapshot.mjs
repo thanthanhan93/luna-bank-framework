@@ -6,7 +6,7 @@ import { BANK, ROOT } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import { appendRows, readHistory, lastSnapshotAt, migrateAudit, HISTORY_REL } from '../entity/audit-history.mjs';
-import { auditDir, ensureCache } from '../entity/cache.mjs';
+import { auditDir, initCacheDir } from '../entity/cache.mjs';
 import { orcaTerminalHandle, resolveHandleRole } from '../entity/role-map.mjs';
 
 const isDue = (bank, now = Date.now()) => { const at = lastSnapshotAt(bank); return at === null || now - at >= cfg('audit.snapshot_days') * DAY_MS; };
@@ -31,7 +31,7 @@ export function removeMeasureRows(bank) {
 }
 
 export async function snapshot(bank = BANK, now = Date.now()) {
-  ensureCache(bank);
+  initCacheDir(bank);
   const dir = auditDir(bank);
   if (!takeLock(dir, now)) return { locked: true };
   const token = lockToken(dir);

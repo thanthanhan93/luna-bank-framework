@@ -5,7 +5,7 @@ import { BANK } from '../infra/roots.mjs';
 import { underTmp } from '../infra/fs.mjs';
 import { project, resolveDir } from '../infra/git.mjs';
 import { isoWeek } from '../entity/audit-history.mjs';
-import { list } from '../source/claude.mjs';
+import { recentTranscripts } from '../source/claude.mjs';
 import { sessionUsage } from '../source/opencode-usage.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 import { agentFiles, readJsonl } from '../../tools/session-analysis/session-analysis.mjs';
@@ -48,7 +48,7 @@ async function claudeSessionRows(main, cwd, routerDb, current) {
 
 async function claudeRows({ bank, current, root, routerDb }) {
   const out = [];
-  for (const s of list(0, ...(root ? [root] : []))) {
+  for (const s of recentTranscripts(0, ...(root ? [root] : []))) {
     if (skipTmp(s.cwd, bank)) continue;
     for (const r of await claudeSessionRows(s.transcript_path, s.cwd, routerDb, current)) if (r.week < current) out.push(r);
   }

@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { BANK } from '../infra/roots.mjs';
 import { branch, worktrees } from '../infra/git.mjs';
-import { cacheRoot, ensureCache, readSyncCache, syncKey } from './cache.mjs';
+import { cacheRoot, initCacheDir, readSyncCache, syncKey } from './cache.mjs';
 import { isDir, load2, load, clip } from '../infra/fs.mjs';
 import { FM_RE, parse, setFm } from '../infra/frontmatter.mjs';
 import { withLock } from '../infra/lock.mjs';
@@ -252,7 +252,7 @@ export function withItemLock(proj, id, fn, { failOpenSetup = false } = {}) {
   const dir = join(cacheRoot(BANK), 'backlog', proj, id);
   let setupOk = true;
   try {
-    ensureCache(BANK);
+    initCacheDir(BANK);
     mkdirSync(dir, { recursive: true });
   } catch (e) {
     if (!failOpenSetup) throw e;

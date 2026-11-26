@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { tryJson, writeJson } from '../infra/util.mjs';
-import { cacheRoot, ensureCache } from './cache.mjs';
+import { cacheRoot, initCacheDir } from './cache.mjs';
 
 export const ROLE_MODES = {
   lead: 'main',
@@ -35,7 +35,7 @@ export function writeRoleEntry(handle, role, { bank = BANK, now = Date.now() } =
   if (!isValidHandle(handle)) throw new Error(`invalid terminal handle: ${String(handle || '')}`);
   const mode = roleMode(role);
   if (!mode) throw new Error(`unknown role: ${String(role || '')}; use ${ROLES.join(' | ')}`);
-  ensureCache(bank);
+  initCacheDir(bank);
   const entry = { handle, role, mode, registeredAt: new Date(now).toISOString() };
   writeJson(roleEntryPath(handle, bank), entry);
   return entry;
@@ -55,7 +55,7 @@ export function recordRoleMiss({ handle, waitedMs = 0, source = '', bank = BANK,
   console.error(`bank: role-map: miss for ${handle || '(empty)'} after ${waitedMs}ms${source ? ` (${source})` : ''}; failing open to main`);
   if (!existsSync(bank)) return;
   try {
-    ensureCache(bank);
+    initCacheDir(bank);
     appendFileSync(roleMissLogPath(bank), JSON.stringify({ at: new Date(now).toISOString(), handle, waitedMs, ...(source ? { source } : {}) }) + '\n');
   } catch {}
 }
@@ -97,7 +97,7 @@ const SID_RE = /^[A-Za-z0-9_.:-]{4,128}$/;
 export function markWorkerSession(sid, bank = BANK) {
   if (typeof sid !== 'string' || !SID_RE.test(sid) || !existsSync(bank)) return;
   try {
-    ensureCache(bank);
+    initCacheDir(bank);
     if (isWorkerSession(sid, bank)) return;
     appendFileSync(workerSessionsPath(bank), `${sid}\n`);
   } catch {}

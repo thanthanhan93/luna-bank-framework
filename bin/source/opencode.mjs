@@ -48,7 +48,7 @@ export const idOf = sid => String(sid).slice(-8);
 
 const SESSION_TABLES = { session_v2: "(SELECT max(time_created) FROM session_message m WHERE m.session_id = s.id AND m.type IN ('user', 'assistant'))", session: 'NULL' };
 
-export function list(sinceMs, db = opencodeDbPath()) {
+export function recentSessions(sinceMs, db = opencodeDbPath()) {
   const byId = new Map();
   let h;
   try {
@@ -72,7 +72,7 @@ const V2_TOOLS = {
   skill: i => ['Skill', { skill: i.id ?? i.name }],
 };
 
-export function toolSessions(sinceMs, db = opencodeDbPath()) {
+export function v2ToolSessions(sinceMs, db = opencodeDbPath()) {
   const parent = new Map(), dir = new Map(), calls = new Map();
   if (!existsSync(db)) return [];
   const h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });

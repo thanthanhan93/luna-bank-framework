@@ -7,7 +7,7 @@ import { mds, load2, isDir } from '../infra/fs.mjs';
 import { CLOSED_TOLERANCE } from '../entity/log-list.mjs';
 import { closedMs, sessionOf } from '../entity/log.mjs';
 import { isStub, stubId } from '../entity/stub.mjs';
-import { cacheRoot, ensureCache } from '../entity/cache.mjs';
+import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import * as claudeSource from '../source/claude.mjs';
@@ -58,7 +58,7 @@ export function readSeen(bank = BANK) {
 
 export function markSeen(entries, bank = BANK) {
   try {
-    ensureCache(bank);
+    initCacheDir(bank);
     const seen = readSeen(bank);
     for (const [id, ms] of entries) { seen.delete(id); seen.set(id, ms); }
     writeFileSync(seenFile(bank), [...seen].slice(-SEEN_MAX).map(([id, ms]) => `${id} ${ms}`).join('\n') + '\n');
@@ -68,7 +68,7 @@ export function markSeen(entries, bank = BANK) {
 }
 
 function takeSweepLock(bank, now) {
-  try { ensureCache(bank); } catch { return ''; }
+  try { initCacheDir(bank); } catch { return ''; }
   return takeLock(lockDir(bank), now, process.pid, cfg('timeouts.sweep_lock_stale_ms')) ? lockToken(lockDir(bank)) || '' : '';
 }
 
@@ -81,7 +81,7 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
     if (!lock) return res;
     const since = now - cfg('windows.sweep_days') * DAY_MS, seen = readSeen(bank), index = indexStubs(bank);
     const todo = sources
-      .flatMap(src => src.list(since).map(c => ({ ...c, src })))
+      .flatMap(src => (src === claudeSource ? claudeSource.recentTranscripts(since) : src === opencodeSource ? opencodeSource.recentSessions(since) : src.list(since)).map(c => ({ ...c, src })))
       .filter(c => seen.get(c.session_id) !== c.mtimeMs && eligible(c.mtimeMs, c.lastRecordTs, index.get(c.session_id) ?? index.get(c.src.idOf(c.session_id)) ?? null, now))
       .sort((a, b) => a.mtimeMs - b.mtimeMs)
       .slice(0, cfg('windows.sweep_cap_sessions'));

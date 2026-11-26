@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { parse, FM_RE, bodyOf } from '../infra/frontmatter.mjs';
 import { knowledgeFiles, isInvalid, stripInvalidFacts } from '../entity/note.mjs';
 export { knowledgeFiles };
-import { cacheRoot, dbPath, ensureCache } from '../entity/cache.mjs';
+import { cacheRoot, dbPath, initCacheDir } from '../entity/cache.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 
@@ -100,7 +100,7 @@ function open(bank, warn) {
 function open1(bank, warn) {
   let db;
   try {
-    ensureCache(bank, { swallow: true });
+    initCacheDir(bank, { ignoreGitignoreError: true });
     db = new DatabaseSync(dbPath(bank));
     db.exec(`PRAGMA busy_timeout=${cfg('timeouts.sqlite_busy_ms')}`); db.exec('PRAGMA journal_mode=WAL'); schema(db);
     db.exec('BEGIN IMMEDIATE'); db.exec('COMMIT');
@@ -182,7 +182,7 @@ const budgeted = (embed, model, ms) => {
   };
 };
 
-async function run(bank, query, { k, mode, embed, model, warn, budgetMs }) {
+async function runQuery(bank, query, { k, mode, embed, model, warn, budgetMs }) {
   const db = open(bank, warn);
   try {
     try { syncNotes(db, bank); } catch (e) { if (!isBusy(e)) throw e; warn(`bank: search: index busy (${e.message}); using existing index`); }
@@ -241,7 +241,7 @@ async function withRebuild(bank, warn, fn) {
 
 export async function searchFull(bank, query, { k = 5, mode = 'hybrid', embed = ollamaEmbed, model = embedModel(), warn = m => console.error(m), budgetMs = cfg('timeouts.embed_budget_ms') } = {}) {
   const o = { k, mode, embed, model, warn, budgetMs };
-  return withRebuild(bank, warn, () => run(bank, query, o));
+  return withRebuild(bank, warn, () => runQuery(bank, query, o));
 }
 export const search = async (bank, query, opts) => (await searchFull(bank, query, opts)).hits;
 
