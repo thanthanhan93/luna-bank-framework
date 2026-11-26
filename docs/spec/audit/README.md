@@ -6,7 +6,7 @@ Audit serves `docs/goals.md` by measuring the framework's quality, cost, automat
 
 ## Terms
 
-Shared terms are in `protocol/glossary.md`.
+Shared terms are in `prompts/protocol/glossary.md`.
 - **Audit**: a check of a claim against a user-set bar using evidence.
 - **Snapshot**: collected source rows and a snapshot marker in the bank's audit history.
 - **Measure**: a computation over named fields and a stated population; its definition and limitations are in [instruments](instruments.md).
@@ -14,7 +14,7 @@ Shared terms are in `protocol/glossary.md`.
 
 ## Owners
 
-- `agent-skills/audit/audit-knowledge/SKILL.md`: knowledge audit questions and procedure.
+- `prompts/skills/audit/audit-knowledge/SKILL.md`: knowledge audit questions and procedure.
 - [Instruments](instruments.md): measures, sources, baseline methods, judge instruments and proposed audit set.
 - `docs/spec/practices/README.md`: eval, diagnosis and design review.
 

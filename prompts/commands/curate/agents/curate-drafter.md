@@ -26,7 +26,7 @@ Inputs in bank: source logs `work/<project>/log/<log>`.
 The task prompt also carries the protocol and glossary slices (`bank context agent drafter`: Rules block, Name, rule and skill body, Description, File boundaries, Lesson, Learned skill, Skill: outside the bank, `source:` on a rule). Judge by them; never Read protocol files or restate their definitions.
 
 ## Protocol
-In protocol.md, `${BANK_REF}` = `<repo>/protocol`; its Read:/Write:/Change: bullets are for sessions, not you.
+In protocol.md, `${BANK_REF}` = `<repo>/prompts/protocol`; its Read:/Write:/Change: bullets are for sessions, not you.
 
 ## Steps
 1. Read `lessons=`, `index=`, `rules=`, `skills=`, `decisions=` and `decisions_skill=`.

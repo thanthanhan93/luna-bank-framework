@@ -10,7 +10,7 @@ import { selectQuestions, refsRead } from './select.mjs';
 import { resultStats } from './stats.mjs';
 
 const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
-const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
+const PROTOCOL_DIR = new URL('../prompts/protocol', import.meta.url).pathname;
 const RESULTS = new URL('./results/', import.meta.url).pathname;
 const TOOLS = 'Read Grep Glob Bash(node:*) Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
 

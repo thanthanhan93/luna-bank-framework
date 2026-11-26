@@ -11,11 +11,11 @@ Bank location, first match wins: `cfg('paths.memory_bank')` (env `MEMORY_BANK`),
 | uninstall framework links | `README.md`, `bin/feature/uninstall.mjs` | `node bin/bank.mjs uninstall --dry` |
 | fix a CLI bug | `bin/bank.mjs`, `bin/registry.mjs` (dispatch), `bin/cmd/` (descriptors), then the module catalog (## Entry points) or `graphify explain` | `node --test bin/` |
 | add or change a hook | `hooks/hooks.json`, `docs/spec/memory/adapters.md` | `node --test bin/ adapters/` |
-| change protocol text | `protocol/protocol.md` | `node bin/bank.mjs check` |
+| change protocol text | `prompts/protocol/protocol.md` | `node bin/bank.mjs check` |
 | recall what was done recently | `bin/feature/recent.mjs` (`recent()`) | `node bin/bank.mjs recent` |
 | port a change to opencode | `adapters/opencode/bank.js`, `docs/spec/memory/adapters.md` | `node --test adapters/` |
 | port a change to agy | `adapters/agy/bank.mjs`, `adapters/agy/README.md` | `node --test adapters/` |
-| change a skill | `agent-skills/<skill>/SKILL.md` | no automated check; review diff |
+| change a skill | `prompts/skills/<skill>/SKILL.md` | no automated check; review diff |
 | change the learned-skills layer (sync, lint, budget warning, project index, weekly use) | `bin/feature/skills-sync.mjs` (sync: global and per-checkout project links, git excludes), `bin/feature/skill-use.mjs` (audit `skill-use` rows), `bin/entity/skill.mjs` (paths, lint, `match-command`, budget warning, index line), `bin/feature/context.mjs` (`context skills`), `bin/cmd/skills-sync.mjs` | `node --test bin/` |
 | run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/run.mjs --dry` |
 | add a doc | `docs/proposals/2026-10-19-docs-layout.md` | no automated check; review diff |
@@ -48,12 +48,12 @@ Full per-layer layout (`knowledge/`, `work/`, `audit/`, `rules/`, `skills/`, `gu
 ## Annotated directory tree
 
 - `adapters/`: opencode port (`adapters/opencode/`) and agy hook script (`adapters/agy/`, installed into `~/.gemini/config/hooks.json` by `bank setup`, events and gaps in `adapters/agy/README.md`); touch when changing hook behavior, to keep parity. The 10th-turn log nudge (`turnNudge()`) runs on both CLIs (`TURN_EVENTS` in `bin/feature/context-check.mjs`).
-- `agent-skills/`: live skills in group folders (`audit/`, `utility/`), one leaf skill dir each (list: `ls agent-skills/*/`; `audit/audit-knowledge` holds the knowledge audit questions and its read-side eval scripts; `redesign`, `settle-decision` and `subagent-delegation` moved to the bank as global skills); touch to change an agent workflow.
-- `commands/`: user-invoked commands (`brainstormer`, `changelog`, `curate`, `define-concept`, `dispatcher`, `handoff`, `log`, `map`, `overview`, `shot`, `warm-up`), linked by `bank setup` into Claude skills and `~/.config/opencode/commands/<name>.md`; touch to change a user-invoked command.
-- `pstack/`: `pstack/bank.md` bridge playbook, `pstack/orca.md` Orca cross-CLI dispatch playbook (extends `feature`, `bug-fix`, `refactoring`, `perf-issue`; Option A keeps `pstack:poteto-agent` in-session), and `pstack/version` pinned version (`bank setup` links `~/.agents/playbooks/{bank,orca}.md`).
-- `pstack/models.md`: the one table of roles, presets (`cheap` default, `cross-family`, `claude-only`), and models per CLI; generated sheets and lint details → [Backlog and Orchestration](map/backlog-and-orchestrate.md).
-- `archive/`: archived skills (`archive/agent-skills/orchestration/`) moved outside live discovery; not linked by `bank setup` or scanned by adapters.
-- `agents/`: shared role definitions `agents/lead.md`, `agents/reviewer.md`, `agents/thinker.md`, `agents/implementer.md`, `agents/researcher.md` and `agents/dumbee.md`. Curate agents live in `commands/curate/agents/*.md`. Claude Code gets them from the plugin as `luna-bank:<name>`; `bank setup` links the curate agents into `~/.claude/agents/` and the shared roles into opencode.
+- `prompts/skills/`: live skills in group folders (`audit/`, `utility/`), one leaf skill dir each (list: `ls prompts/skills/*/`; `audit/audit-knowledge` holds the knowledge audit questions and its read-side eval scripts; `redesign`, `settle-decision` and `subagent-delegation` moved to the bank as global skills); touch to change an agent workflow.
+- `prompts/commands/`: user-invoked commands (`brainstormer`, `changelog`, `curate`, `define-concept`, `dispatcher`, `handoff`, `log`, `map`, `overview`, `shot`, `warm-up`), linked by `bank setup` into Claude skills and `~/.config/opencode/commands/<name>.md`; touch to change a user-invoked command.
+- `prompts/pstack/`: `prompts/pstack/bank.md` bridge playbook, `prompts/pstack/orca.md` Orca cross-CLI dispatch playbook (extends `feature`, `bug-fix`, `refactoring`, `perf-issue`; Option A keeps `pstack:poteto-agent` in-session), and `prompts/pstack/version` pinned version (`bank setup` links `~/.agents/playbooks/{bank,orca}.md`).
+- `prompts/pstack/models.md`: the one table of roles, presets (`cheap` default, `cross-family`, `claude-only`), and models per CLI; generated sheets and lint details → [Backlog and Orchestration](map/backlog-and-orchestrate.md).
+- `prompts/archive/`: archived skills (`prompts/archive/agent-skills/orchestration/`) moved outside live discovery; not linked by `bank setup` or scanned by adapters.
+- `prompts/agents/`: shared role definitions `prompts/agents/lead.md`, `prompts/agents/reviewer.md`, `prompts/agents/thinker.md`, `prompts/agents/implementer.md`, `prompts/agents/researcher.md` and `prompts/agents/dumbee.md`. Curate agents live in `prompts/commands/curate/agents/*.md`. Claude Code gets them from the plugin as `luna-bank:<name>`; `bank setup` links the curate agents into `~/.claude/agents/` and the shared roles into opencode.
 - `.claude/`: repo-local Claude Code skills (`.claude/skills/playwright-cli/`); bank project skills are symlinked into `.claude/skills/` by `skills-sync`; touch when adding or updating a repo-local Claude skill.
 - `.claude-plugin/`: Claude Code plugin manifest and marketplace; touch when changing plugin metadata.
 - `tools/`: dev tools outside the bank loop (`tools/test-run.mjs`, `tools/test-select.mjs`, `tools/test-reporter.mjs`: serialized and change-scoped test runner with per-file timings; `tools/session-audit.mjs`: token-waste audit of Claude Code transcripts; `tools/capture-measure.mjs`: bytes and wall ms of one `log-stub` run on a transcript, spawned as a CLI); not loaded by hooks; `structure[tools]` restricts imports to `bin/infra/` only.
@@ -62,7 +62,7 @@ Full per-layer layout (`knowledge/`, `work/`, `audit/`, `rules/`, `skills/`, `gu
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
 - `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`, `eval/search.mjs`, `eval/curate-pilot/`, `eval/curate-roles/`); detail → [Code Architecture](map/code-architecture.md).
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
-- `protocol/`: `glossary.md` (term definitions) then `protocol.md` printed at SessionStart, each by its own command; the other files are refs read on demand via `${BANK_REF}`.
+- `prompts/protocol/`: `glossary.md` (term definitions) then `protocol.md` printed at SessionStart, each by its own command; the other files are refs read on demand via `${BANK_REF}`.
 
 ## Code architecture
 

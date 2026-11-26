@@ -6,26 +6,26 @@ The bank CLI serves `docs/goals.md` "bank-memory": it loads the right part of th
 
 ## Terms
 
-Shared terms (Bank, Project, Scope, the five layers, Log, Stub, Backlog item, Item link, Item status, drift, Work doc, Bank docs, INDEX, Invalidate) are owned by `protocol/glossary.md`.
+Shared terms (Bank, Project, Scope, the five layers, Log, Stub, Backlog item, Item link, Item status, drift, Work doc, Bank docs, INDEX, Invalidate) are owned by `prompts/protocol/glossary.md`.
 
 - **Context block**: the text one `bank context <sub>` call prints for the CLI to inject; subs `glossary`, `protocol`, `rules`, `index`, `skills`, `works`.
 - **Context switch**: the bank-wide list of context blocks turned off, one list for the main session and one for subagents; a missing list means all on.
 - **Sync cache**: the per-item record of the last `gh` read for an item link (PR number, state, base, time, whether `gh` answered); rebuildable.
 - **Sync-fail marker**: one line under `.cache/` naming why the last `bank sync` left changes local; present only while that holds.
-- **Landing PR**: per `protocol/glossary.md` "Item status" (drift paragraph).
+- **Landing PR**: per `prompts/protocol/glossary.md` "Item status" (drift paragraph).
 
 ## Owners
 
 | Behaviour | Owner |
 |---|---|
-| What each layer holds, scope choice, per-layer read and write | `protocol/protocol.md` § Bank, Rules, Knowledge, Skills, Guards, Work |
-| Note, overview and fact format, `invalid_at` | `protocol/knowledge.md` |
-| Log format and headings | `protocol/log.md` |
-| Backlog item format, link format, verbs and lanes the agent uses | `protocol/backlog.md`; lanes: `protocol/glossary.md` "Item status" |
-| Rule and learned skill format | `protocol/rule-skill.md`; skill frontmatter: `protocol/glossary.md` "Learned skill" |
-| Only the user starts /curate; the agent never offers it | `protocol/protocol.md` § Log |
-| A session never runs git in the bank | `protocol/protocol.md` § Bank |
-| Turning an over-budget rule into a mechanical check | `agent-skills/audit/clean-rules/SKILL.md` |
+| What each layer holds, scope choice, per-layer read and write | `prompts/protocol/protocol.md` § Bank, Rules, Knowledge, Skills, Guards, Work |
+| Note, overview and fact format, `invalid_at` | `prompts/protocol/knowledge.md` |
+| Log format and headings | `prompts/protocol/log.md` |
+| Backlog item format, link format, verbs and lanes the agent uses | `prompts/protocol/backlog.md`; lanes: `prompts/protocol/glossary.md` "Item status" |
+| Rule and learned skill format | `prompts/protocol/rule-skill.md`; skill frontmatter: `prompts/protocol/glossary.md` "Learned skill" |
+| Only the user starts /curate; the agent never offers it | `prompts/protocol/protocol.md` § Log |
+| A session never runs git in the bank | `prompts/protocol/protocol.md` § Bank |
+| Turning an over-budget rule into a mechanical check | `prompts/skills/audit/clean-rules/SKILL.md` |
 | Which CLI event runs which command; subagent inject | [adapters](adapters.md) |
 | Which role receives which context part per CLI (observed, target) | [role context](role-context.md) |
 | Guards, dispatcher, `git-guard` | [guards](guards.md) |
@@ -37,7 +37,7 @@ Shared terms (Bank, Project, Scope, the five layers, Log, Stub, Backlog item, It
 - **Guards** ([guards](guards.md)): `bank check` runs guard lint and fixtures (step 10 here); `git-guard` reads item links.
 - **Curator** ([curator](curator.md)): reads logs, stubs, `knowledge/`, `rules/`, `skills/`, the decision ledger; writes layers and `log/archive/`; commits through `bank sync --msg`; its notice line appears in the `works` block.
 - **Orchestrate**: reads and moves items through the backlog verbs (step 3) and their lanes.
-- **Protocol** (`protocol/`): `glossary.md` and `protocol.md` are printed at start; the other files are read on demand.
+- **Protocol** (`prompts/protocol/`): `glossary.md` and `protocol.md` are printed at start; the other files are read on demand.
 - **External**: `git` (bank commits, project and branch names, worktrees), `gh` (backlog sync, `git-guard`), ollama on loopback (search vectors), `node:sqlite` (search index).
 - **Writes**: only inside the bank, except the git-excluded project skill links of `skills-sync` ([adapters](adapters.md)).
 
@@ -59,7 +59,7 @@ Which event runs which step is owned by [adapters](adapters.md); this file owns 
 
 ### 1. Session-start inject
 
-**Trigger/Input**: `bank context <sub>`; cwd (project, branch); the bank; the context switch; `protocol/glossary.md`, `protocol/protocol.md`.
+**Trigger/Input**: `bank context <sub>`; cwd (project, branch); the bank; the context switch; `prompts/protocol/glossary.md`, `prompts/protocol/protocol.md`.
 Every sub exits 0. Every block except `rules` is cut under `OUT_MAX` with a truncation marker.
 
 | Input | Condition | Observable result | On failure | Proven by |
@@ -100,7 +100,7 @@ Global rules loaded by Claude Code from its own rules dir and skills in CLI skil
 
 ### 3. Backlog verbs
 
-**Trigger/Input**: `bank backlog <verb> [args] [--project p]`; the agent and dispatcher per `protocol/backlog.md`. Verbs, flags and lane derivation are owned there.
+**Trigger/Input**: `bank backlog <verb> [args] [--project p]`; the agent and dispatcher per `prompts/protocol/backlog.md`. Verbs, flags and lane derivation are owned there.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
@@ -111,7 +111,7 @@ Global rules loaded by Claude Code from its own rules dir and skills in CLI skil
 | `list` | normal | one line per open item with kind, status, waits-on, drift, flags, assignee, owner, PR; `[idle <n>d]` suffix when the idle age reaches `idle.amber_days` (7); `parent:` and `blocked:` sub-lines; uncapped `Cleanup` block (idle links, parents whose children are all done, open Todo lines of items done in the last `DONE_DAYS`) | - | test: bin/feature/backlog.test.mjs "backlog list: parent and blocked comment print under the item; Todo text never triggers blocked"; idle suffix: "backlog list: \[idle \<n\>d\] suffix from last status change, comment or Todo tick" |
 | `list` | done dir unreadable | cleanup block dropped | items still listed | test: bin/feature/backlog.test.mjs "backlog list: no cleanup header without cleanup lines; unreadable done dir drops cleanup block only" |
 | `show` | normal | bounded view: frontmatter, Intent, Parent, Plan, numbered open Todo, Notes, latest comments with an older-count line | - | test: bin/feature/backlog.test.mjs "backlog show: bounded output (open todos, notes, latest 30 comments, 2KB cap) from main checkout" |
-| `status` | normal | lane set per `protocol/backlog.md`; optional comment appended | - | test: bin/feature/backlog.test.mjs "backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items" |
+| `status` | normal | lane set per `prompts/protocol/backlog.md`; optional comment appended | - | test: bin/feature/backlog.test.mjs "backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items" |
 | `status` | `done`, invalid lane, missing Intent, assignee, waits-on or comment | stderr, exit 2 | item unchanged | test: bin/feature/backlog.test.mjs "backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items" |
 | `assign`, `comment` | normal / bad input | append-only comment, Notes kept / stderr, exit 2 | item unchanged | test: bin/feature/backlog.test.mjs "backlog assign & comment: append-only Comments history, preserves Notes, validates inputs" |
 | `todo` | normal | `--add`, `--done`, `--replace` on 1-based open lines; Notes and Comments kept | - | test: bin/feature/backlog.test.mjs "backlog todo: adds open lines and marks 1-based open todos done while preserving sections" |
@@ -153,7 +153,7 @@ Not checked: two sessions in one worktree claiming the same item.
 
 ### 5. Session log and close
 
-**Trigger/Input**: the agent writes one log per session per `protocol/log.md`; `/log final` runs `bank log-close <file>`; an end event runs `log-stub`.
+**Trigger/Input**: the agent writes one log per session per `prompts/protocol/log.md`; `/log final` runs `bank log-close <file>`; an end event runs `log-stub`.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
@@ -189,7 +189,7 @@ A stub holds, in order: header and pointers (`session:`, `transcript:`, `cwd:`, 
 
 ### 7. Recent
 
-**Trigger/Input**: `bank recent [--days N]` or `bank recent --file <path>`; the agent per `protocol/protocol.md` § Log.
+**Trigger/Input**: `bank recent [--days N]` or `bank recent --file <path>`; the agent per `prompts/protocol/protocol.md` § Log.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
@@ -203,7 +203,7 @@ A stub holds, in order: header and pointers (`session:`, `transcript:`, `cwd:`, 
 ### 8. Search
 
 **Trigger/Input**: `bank search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, `bank search --index`; notes under `knowledge/` only; ollama at `paths.ollama_host` with `paths.embed_model`.
-Other projects' rules are found with `rg` per `protocol/protocol.md` § Knowledge.
+Other projects' rules are found with `rg` per `prompts/protocol/protocol.md` § Knowledge.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
@@ -244,20 +244,20 @@ Other projects' rules are found with `rg` per `protocol/protocol.md` § Knowledg
 
 ### 10. Check
 
-**Trigger/Input**: `bank check`; `bank setup` end; `curate commit` (as warnings); `bank ui` check card. Scope: global plus the cwd project, or every project outside a git repo; `protocol/`; `pstack/`; Claude Code settings and plugin install.
+**Trigger/Input**: `bank check`; `bank setup` end; `curate commit` (as warnings); `bank ui` check card. Scope: global plus the cwd project, or every project outside a git repo; `prompts/protocol/`; `prompts/pstack/`; Claude Code settings and plugin install.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | bank | normal | `bank check: ok` or `<n> error, <m> warn`, findings grouped, a size table per scope; exit 1 on any error, else 0 | user fixes the file | test: bin/feature/check.test.mjs "check: clean bank passes, long backlog item is fine" |
 | bank | missing | `NO_BANK`, exit 1 | none | test: bin/feature/check.test.mjs "missing bank: check exits 1, backlog exits 2 and creates nothing" |
-| `protocol/` | file missing, a ref missing or not named in `protocol.md`, curate role heading missing | error | - | test: bin/feature/check.test.mjs "check: protocol refs named both ways" |
+| `prompts/protocol/` | file missing, a ref missing or not named in `protocol.md`, curate role heading missing | error | - | test: bin/feature/check.test.mjs "check: protocol refs named both ways" |
 | rule | no frontmatter, missing `source` or `created`, url source, `paths:` | error | - | test: bin/feature/check.test.mjs "check: budget, frontmatter, url source failures" |
 | note | missing `created` or `summary`, or `source` (frontmatter, or per fact) | error | - | test: bin/entity/note.test.mjs "noteProblems: subject note with per-fact (source: ...) needs no frontmatter source; overview still does" |
 | note | non-overview live note over `knowledge.note_warn_chars` | warn: split into sub-subjects | - | test: bin/feature/check.test.mjs "check: subject note with per-fact source passes, lints missing paths on live facts, skips invalid_at facts, and warns on oversized notes" |
 | learned skill | name not the folder, description over `SKILL_DESC_MAX`, url source, missing file | error | - | test: bin/entity/skill.test.mjs "lintSkills: description over SKILL_DESC_MAX is an error" |
 | guard | lint problem or failing fixtures | error | - | test: bin/feature/check.test.mjs "check: a failing fixture prints an ERROR line naming it and exits 1" |
 | any layer, `work/`, bank docs, guard code, ledger | possible secret | error with path:line and pattern name, never the match | - | test: bin/feature/check.test.mjs "check: flags secrets without echoing them" |
-| `pstack/models.md`, `pstack/version` | registry file missing, unknown role or CLI, empty table or cell, outside model name, effort suffix in a role cell, bad version | error | - | test: bin/entity/pstack-models.test.mjs "registryProblems: flags effort suffixes in Models role cells" |
+| `prompts/pstack/models.md`, `prompts/pstack/version` | registry file missing, unknown role or CLI, empty table or cell, outside model name, effort suffix in a role cell, bad version | error | - | test: bin/entity/pstack-models.test.mjs "registryProblems: flags effort suffixes in Models role cells" |
 | ledger | line does not parse | error with line number | - | test: bin/feature/check.test.mjs "check: bad ledger lines are reported with line numbers" |
 | context block | at `OUT_MAX` / at `OUT_WARN` | error / warn | - | test: bin/feature/context.test.mjs "check: works output over OUT_WARN warns" |
 | INDEX | collapsed over `INDEX_MAX` | warn | - | test: bin/feature/check.test.mjs "check: warns when the index collapses over the 120-line cap; 118 notes stay quiet" |
@@ -300,13 +300,13 @@ Not checked: other projects' files when run inside a repo.
 |---|---|
 | Bank code writes no file into a project repo except the git-excluded project skill links of `skills-sync` | test: bin/feature/skills-sync.test.mjs "git status --porcelain is empty after sync" |
 | `context`, `log-stub`, `log-close`, `log-sweep`, `skills-sync` and `backlog sync` exit 0 on every runtime failure; a hook never blocks a session on bank state | test: bin/feature/log-stub.test.mjs "log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stub kept when a log appears, signals, never fails" |
-| Only `bank sync` and the `bank ui` snapshot commit in the bank; a session never runs git there | prompt: protocol/protocol.md § Bank |
+| Only `bank sync` and the `bank ui` snapshot commit in the bank; a session never runs git there | prompt: prompts/protocol/protocol.md § Bank |
 | A file matching a `SECRETS` pattern is never committed by sync or the UI snapshot, except `.html` under `work/<p>/docs/` or `docs/` (`scanExempt`) | test: bin/feature/sync-commit.test.mjs "snapshotBank: holds back file matching SECRETS pattern" + "bank sync: Archify html under work/<p>/docs/ is committed, same text in a note is held" |
 | A note with `invalid_at` is in neither INDEX nor search | test: bin/feature/search-index.test.mjs "invalid_at notes are not searchable, also when invalidated after indexing" |
 | Two claims of one id never both succeed | test: bin/feature/backlog.test.mjs "backlog: concurrent claimants, context output, sort, tags, cap, unavailable" |
 | A stub is replaced only whole (temp file and rename) | test: bin/feature/log-stub.test.mjs "log-stub: stub is replaced atomically by temp file and rename (new inode, no leftover tmp)" |
 | No bank command deletes a log or stub; curate moves them to `log/archive/` | test: bin/feature/serve.test.mjs "serve: delete refuses a log or stub in work/<p>/log/, allows other files and the archive" |
-| Items and links change only through backlog verbs, except `## Notes` | prompt: protocol/backlog.md § Backlog item format |
+| Items and links change only through backlog verbs, except `## Notes` | prompt: prompts/protocol/backlog.md § Backlog item format |
 
 ## Reference
 

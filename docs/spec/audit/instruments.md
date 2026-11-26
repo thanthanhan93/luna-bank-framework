@@ -264,7 +264,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `orchestrate-skill-bytes` (`bin/feature/audit/measure/orchestrate-skill-bytes.mjs`) and `orchestrate-bytes-loaded-per-run`, unit bytes.
-- Inputs: repo git `git ls-tree -r -l <commit> agent-skills/orchestration/orchestrate/` (today `SKILL.md`, `references/auto.md`, `references/planning.md`); orchestrate runs' `Read` tool_use `input.file_path` on those files.
+- Inputs: repo git `git ls-tree -r -l <commit> prompts/skills/orchestration/orchestrate/` (today `SKILL.md`, `references/auto.md`, `references/planning.md`); orchestrate runs' `Read` tool_use `input.file_path` on those files.
 - Steps: (1) bytes of the tree at the last commit of the week; (2) per run, bytes of `SKILL.md` plus each reference file the run read, at the commit current at the run's start; median per week.
 
 **Judge.** None.
@@ -554,7 +554,7 @@ Every prompt ends with the same output rule:
 
 ### J7 Autonomy: turn class
 
-> You label each human turn of one orchestrate run. For each turn you get the previous assistant message and the turn text. The process text is `agent-skills/orchestration/orchestrate/SKILL.md` and `references/auto.md`, and the user rules loaded in the session.
+> You label each human turn of one orchestrate run. For each turn you get the previous assistant message and the turn text. The process text is `prompts/skills/orchestration/orchestrate/SKILL.md` and `references/auto.md`, and the user rules loaded in the session.
 > Apply classes in this priority: C and R, then G, A and Q, then F, then N, S, X.
 > `C` correction: the user says a step the agent took or skipped was wrong.
 > `R` redirect: the user adds, skips or removes a stage, or drops the flow, because the flow did not fit the work.

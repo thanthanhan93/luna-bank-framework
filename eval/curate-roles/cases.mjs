@@ -582,7 +582,7 @@ export function mkCaseBank(dir, c) {
     const xd = join(dir, '.cache/curate/eval/extractor'), repo = join(xd, 'repo'), log = c.fixture.log;
     mkdirSync(xd, { recursive: true });
     for (const [p, t] of Object.entries(c.fixture.repoFiles)) { mkdirSync(join(repo, p, '..'), { recursive: true }); writeFileSync(join(repo, p), t); }
-    symlinkSync(join(REPO, 'protocol'), join(repo, 'protocol')); // the extractor reads <repo>/protocol/protocol.md first
+    symlinkSync(join(REPO, 'prompts/protocol'), join(repo, 'prompts/protocol')); // the extractor reads <repo>/prompts/protocol/protocol.md first
     const units = join(xd, `${c.id}.prompt.md`), text = readFileSync(join(dir, `work/${PROJECT}/log/${log}`), 'utf8');
     writeFileSync(units, unitText({ log, stub: null }, text));
     return { bank: dir, repo, units, extractOut: join(xd, `${c.id}-out.json`), logs: [log] };

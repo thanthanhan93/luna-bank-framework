@@ -9,7 +9,7 @@ import { questions } from './questions.mjs';
 import { build, dryRun, runQuestions } from './run.mjs';
 
 const RUN_MJS = new URL('./run.mjs', import.meta.url).pathname;
-const PROTOCOL_DIR = new URL('../protocol', import.meta.url).pathname;
+const PROTOCOL_DIR = new URL('../prompts/protocol', import.meta.url).pathname;
 const RESULTS_DIR = new URL('./results', import.meta.url).pathname;
 
 function makeFakeClaude(dir) {
