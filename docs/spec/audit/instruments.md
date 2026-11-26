@@ -32,12 +32,8 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 - **Non-doc file:** a path not under `docs/` and not containing `.test.` (rule of `D/2026-11-15-audit-set-reuse-recount.py` `isdoc`).
 - **Main transcript:** `~/.claude/projects/<dir>/<session>.jsonl`; subagents in `<session>/subagents/agent-<id>.jsonl` with `agent-<id>.meta.json` (`agentType`, `description`, `model`, `parentAgentId`, `spawnDepth`).
 - **Human turn:** a `type: "user"` record whose `origin.kind` is `"human"` (also `turnOrigin: "human"`); tool results carry `toolUseResult`, task notifications carry `origin.kind: "task-notification"` (opened on one transcript of 2026-11-15).
-- **Orchestrate run:** a main transcript with a human turn containing `<command-name>/orchestrate</command-name>` (or `/luna-bank:orchestrate`, `/auto-mode`, `/coordinator`), or an assistant `tool_use` with `name: "Skill"` and `input.skill` matching `^(luna-bank:)?(orchestrate|orchestration|auto-mode|coordinator)$`.
-  In the 80 main transcripts of the last 3 days, 8 carry the slash form and 4 carry `"skill":"orchestration"`.
-  The 2026-11-14 regex `RUNSK` in `A/orchestration/s04_runs.py` omits `orchestration`, so it misses the second form.
-  A run spans from the invocation to the next invocation or the file end (the `s04_runs.py` segmenting rule).
-- **Run to PR link:** a `type: "pr-link"` record (`prNumber`, `prRepository`, `prUrl`, `timestamp`) inside the run's span; 19 of the 80 recent transcripts carry one.
-  This is the proxy until R2 records the PR per run.
+- **Orchestrate run:** one item handed by the dispatcher to a lead through Orca, from handoff (first ledger `dispatch` event with `role: "lead"` for the item) to PR merge or backlog drop (ledger `merge` or `backlog:drop`); read from `work/<project>/ledger/*.jsonl`; one history row per ended run, kind `orca-run` (`bin/feature/audit/collect/orca-run.mjs`).
+- **Run to PR link:** PR comes from the ledger `merge` event detail and the ledger branch, commit count via `gh`.
 - **Run model:** the most frequent `message.model` of the run's assistant records, plus each subagent `meta.json` `model`.
 - **Bank logs:** `~/bank/work/<p>/log/*.md` and `log/archive/*.md`, date from the file name prefix `YYYY-MM-DD-HHMM`.
   A log has sections `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` (opened `2026-11-14-0701-system-audit-figure-recheck.md`).
@@ -72,8 +68,8 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 - Measure id `hq-no-rework-share-proxy` (`bin/feature/audit/measure/hq-no-rework-share-proxy.mjs`), unit share.
 - Inputs: merged PRs (`number`, `title`, `mergedAt`, `files[].path`).
 - Steps: (1) take PRs merged in the 30 days ending 14 days before the run, so each has a full 14-day look-ahead; (2) for each, look for a fix-type PR merged within 14 days after it that shares a non-doc file; (3) value = PRs with none / PRs.
-- Population: all merged PRs; `missing: ["orchestrate-filter", "acceptance"]` (R2).
-- After the R2 backfill, `acceptance` comes from judge J5 (see Right requirement).
+- Population: all merged PRs; `missing: ["acceptance"]` (`orchestrate-filter` from `orca-run`; `acceptance` from judge J5).
+- `acceptance` comes from judge J5 (see Right requirement).
 
 **Judge.** None for the proxy.
 
@@ -86,9 +82,9 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure id `verified-test-after-last-commit`, unit share.
-- Inputs: merged PRs; orchestrate runs linked by `pr-link.prNumber`; in the run, assistant `tool_use` `name: "Bash"` with `input.command`, and its `toolUseResult` (`stdout`, `stderr`, `interrupted`).
+- Inputs: merged PRs; `orca-run` rows linked by `pr`; in the run, assistant `tool_use` `name: "Bash"` with `input.command`, and its `toolUseResult` (`stdout`, `stderr`, `interrupted`).
 - Steps: (1) find the last Bash command matching `git commit` before the PR's `mergedAt`; (2) look for a later Bash command matching the repo test command (`node --test`) or `eval/run.mjs`, not `interrupted`; (3) value = PRs with one / linked orchestrate PRs.
-- Population: orchestrate PRs merged in 30 days; `missing: ["run-pr-link"]` while `pr-link` is the link (R2).
+- Population: `orca-run` rows with `end: "merge"` in 30 days.
 - Helper for the judge: whether the body contains the first 7 characters of `headRefOid`.
 
 **Judge.**
@@ -100,7 +96,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 **Reuse.** `A/improvement-basis/afterkw.mjs` scans keyword wording of the snapshot bodies; it does not test the three facts: not reusable.
 `A/improvement-basis/classify-final.mjs` holds hand classes as literals: not reusable.
 
-**Extractable now.** Partial: the script part runs on transcripts that carry a `pr-link`; step: write the run finder (shared with Consistency, Autonomy, Flexibility).
+**Extractable now.** Partial: `orca-run` links runs to PRs; step: check test commands in run sessions and run J1.
 
 ### orchestrate / No bugs from the process
 
@@ -124,10 +120,10 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `consistency-pr-sections-share` (per run model and platform) and `consistency-steps-planned-share`, unit share.
-- Inputs: orchestrate runs; run model; platform from the source; PR `body` headings `^## `; template headings of the historical PR template (Summary, Asked vs delivered, Not asked but done, Evidence, Merge Danger).
+- Inputs: `orca-run` rows; run model; platform from the source; PR `body` headings `^## `; template headings of the historical PR template (Summary, Asked vs delivered, Not asked but done, Evidence, Merge Danger).
 - Steps: (1) per run, does the linked PR body carry every template heading; (2) per run, is a plan recorded (a `TaskCreate` or `TodoWrite` tool_use, or a `Write` of a plan file; the plan-file path that `references/planning.md` prescribes is not yet checked) before the first subagent `Edit` or `Write`; (3) group (1) by run model and platform.
 - Observed: of the last 60 merged PR bodies, 7 carry the five template headings; other common sets are `Why, What changed, Scope, Blast Radius, Verification` (5) and `Why, What, Left, Verification` (3).
-- Missing: `kind` per run (R2); until the R2 backfill, judge J3 labels it.
+- Missing: `kind` per run; judge J3 labels it.
 
 **Judge.**
 - Judge id J3: per run, the task kind from a fixed list (`feat`, `fix`, `refactor`, `docs-spec`, `research`, `chore`), with the first human turn quoted.
@@ -135,7 +131,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Reuse.** None: `A/orchestration/runs.json` holds agent models per run, but no split by kind (reuse report row 4).
 
-**Extractable now.** Partial: section match per model yes; step: the run finder plus a heading parser.
+**Extractable now.** Partial: section match per model yes; step: a heading parser over `orca-run` PRs plus J3.
 
 ### bank-memory / No repeated mistakes
 
@@ -235,24 +231,23 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### orchestrate / Lower cost at kept quality
 
 **Script.**
-- Measure ids `usd-per-merged-orchestrate-pr` and `untied-cost-share`, units USD and share.
-- Inputs: router DB `usageHistory` (`timestamp`, `provider`, `model`, `completionTokens`, `cost`, `tokens`; `meta` is `{}`, no session id; 194340 rows 2026-10-16 to 2026-11-15); transcript assistant `timestamp` and `message.usage.output_tokens`; orchestrate runs and their `pr-link`.
-- Steps: (1) join each call of each run, subagents included, to a router row with `tools/session-analysis/router.mjs` `join9` (timestamp within `JOIN_MS`, equal output tokens); (2) sum cost per run; (3) per PR, sum its runs; (4) value = median USD per linked PR; untied = router cost not joined to any linked run / router cost.
-- Missing: `run-pr-link` (R2); calls outside 9router are not counted.
+- Measure id `orchestrate-usd-per-run` (`bin/feature/audit/measure/orchestrate-usd-per-run.mjs`), unit USD.
+- Inputs: `orca-run` rows (`sessions`) and `session-cost` rows (`session`, `cost`).
+- Steps: (1) per run, sum `session-cost` `cost` over rows whose `session` is in the run's `sessions`; (2) median USD per run per week; a `null` cost is counted as missing `router-db`.
+- Missing: calls outside 9router are not counted.
 
 **Judge.** None.
 
 **Reuse.** `A/cost/t6.py` reads `tx.sqlite` and `prs.json` in its working dir (inputs grep): its two attribution rules are reusable as design; `router.mjs` is tested repo code and replaces it.
 
-**Extractable now.** Partial; step: run finder plus `join9` per run.
+**Extractable now.** Yes.
 
 ### orchestrate / Time
 
 **Script.**
-- Measure id `pr-open-to-merge-hours-median-proxy` (`bin/feature/audit/measure/pr-open-to-merge-hours-median-proxy.mjs`), unit hours.
-- Inputs: merged PRs `createdAt`, `mergedAt`.
-- Steps: median of `mergedAt - createdAt` over PRs merged in the week.
-- Missing: request time (R2).
+- Measure id `orchestrate-handoff-to-merge-hours-median` (`bin/feature/audit/measure/orchestrate-handoff-to-merge-hours-median.mjs`), unit hours.
+- Inputs: `orca-run` rows (`end`, `handoffAt`, `endedAt`).
+- Steps: median of `endedAt - handoffAt` over `orca-run` rows with `end: "merge"` in the week.
 
 **Judge.** None.
 
@@ -263,15 +258,15 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### orchestrate / Lean process
 
 **Script.**
-- Measure ids `orchestrate-skill-bytes` (`bin/feature/audit/measure/orchestrate-skill-bytes.mjs`) and `orchestrate-bytes-loaded-per-run`, unit bytes.
-- Inputs: repo git `git ls-tree -r -l <commit> prompts/skills/orchestration/orchestrate/` (today `SKILL.md`, `references/auto.md`, `references/planning.md`); orchestrate runs' `Read` tool_use `input.file_path` on those files.
-- Steps: (1) bytes of the tree at the last commit of the week; (2) per run, bytes of `SKILL.md` plus each reference file the run read, at the commit current at the run's start; median per week.
+- Measure id `orchestrate-prompt-bytes` (`bin/feature/audit/measure/orchestrate-prompt-bytes.mjs`), unit bytes.
+- Inputs: repo git `git ls-tree -r -l HEAD prompts/pstack/ prompts/agents/` (`*.md` files).
+- Steps: sum the byte size of all `*.md` files under `prompts/pstack/` and `prompts/agents/` at `HEAD`.
 
 **Judge.** None.
 
 **Reuse.** `D/2026-11-15-audit-set-reuse-recount.py` section R4 reads git only (line 40 `git()`): reusable for (1).
 
-**Extractable now.** Yes for (1); (2) needs the run finder.
+**Extractable now.** Yes.
 
 ### bank-memory / Faster
 
@@ -349,10 +344,9 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 ### orchestrate / Autonomy
 
 **Script.**
-- Measure id `unassigned-user-turn-share`, unit share.
-- Inputs: orchestrate runs; human turns; stub `user turns:`.
-- Steps: (1) split runs; (2) list human turns per run with the previous assistant text; (3) read J7 labels; (4) turns labelled `A` or `Q` / human turns.
-- Missing: decision points (R2).
+- Measure id `orchestrate-owner-turns-per-run` (`bin/feature/audit/measure/orchestrate-owner-turns-per-run.mjs`), unit turns.
+- Inputs: `orca-run` rows (`ownerTurns`).
+- Steps: mean owner human turns per run from `orca-run` `ownerTurns` (`n` = runs); `missing: ["judge"]` until J7 runs.
 
 **Judge.**
 - Judge id J7: per human turn, one class of the rater brief `D/2026-11-14-orchestrate-vs-pstack-rater-brief.md` (G, A, Q, C, R, F, N, S, X, H, Z), with its priority order and the cited source for G, A, Q.
@@ -362,15 +356,15 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 The rater brief's classes are reusable; its set paths and blind rule are specific to the pstack comparison, so J7 restates the classes as a fixed prompt.
 `A/orchestration/s19_labels.py` labels are literals: not reusable.
 
-**Extractable now.** Partial; step: run finder.
+**Extractable now.** Yes for `ownerTurns`; J7 pending.
 
 ### orchestrate / Flexibility
 
 **Script.**
 - Measure id `unwanted-stop-or-workaround-share`, per kind, unit share.
-- Inputs: orchestrate runs; human turns; run args from the invocation text.
-- Steps: list runs; read J8 labels; labelled runs / runs, per kind from J3 until R2.
-- Missing: stop reasons and kind (R2).
+- Inputs: `orca-run` rows; human turns; run args from the invocation text.
+- Steps: list `orca-run` rows; read J8 labels; labelled runs / runs, per kind from J3.
+- Missing: stop reasons and kind (J3/J8 pending).
 
 **Judge.**
 - Judge id J8: per run, `unwanted-stop` / `workaround` / `both` / `none`, quoting the turn or tool call.
@@ -475,26 +469,26 @@ Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, T
 
 | Row | Type | Extractable now | Blocking recorder | Reuse |
 |---|---|---|---|---|
-| orchestrate / High quality | script-only (judge J5 after R2 backfill) | yes, proxy | R2 | recount R3 logic, input swap |
-| orchestrate / Verified | script+judge | partial | R2 | none |
+| orchestrate / High quality | script-only (judge J5 pending) | yes, proxy | J5 (acceptance) | recount R3 logic, input swap |
+| orchestrate / Verified | script+judge | partial | J1 | none |
 | orchestrate / No bugs from the process | script+judge | partial | R5 | none (one filter) |
-| orchestrate / Consistency | script+judge | partial | R2 | none |
+| orchestrate / Consistency | script+judge | partial | J3 | none |
 | bank-memory / No repeated mistakes | script+judge | partial | none | design only (`t1_rules.py`) |
 | bank-memory / Followed | script-only | yes (guards) | R6 | `guard_signals.mjs` |
 | bank-memory / Right requirement | script+judge | partial | R2, R3 | none |
 | bank-memory / Not misled | script+judge | yes | R5 | none (grep) |
 | curate / Survives | script-only | yes | none | recount A6, A12, `t3_vanished.py` |
 | curate / Reliable | script-only | yes (findings from 2026-11-15) | R6 | recount A4 |
-| orchestrate / Lower cost at kept quality | script-only | partial | R2 | `router.mjs`; `t6.py` design |
-| orchestrate / Time | script-only | yes, proxy | R2 | recount R2, input swap |
+| orchestrate / Lower cost at kept quality | script-only | yes | none | `router.mjs`; `t6.py` design |
+| orchestrate / Time | script-only | yes | none | recount R2, input swap |
 | orchestrate / Lean process | script-only | yes (tree bytes) | none | recount R4 |
 | bank-memory / Faster | script-only | partial | R7 | none |
 | bank-memory / Worth its context | script-only | partial, proxy | R3 | none |
 | bank-memory / Lean context | script-only | yes | R6 | recount A8 |
 | curate / Valuable | script+judge | no | R3, eval cases | none |
 | curate / Cost per kept item | script-only | partial | R6 | recount A3 |
-| orchestrate / Autonomy | script+judge | partial | R2 | J7 classes from the rater brief |
-| orchestrate / Flexibility | script+judge | partial | R2 | none |
+| orchestrate / Autonomy | script+judge | yes (`ownerTurns`) | J7 | J7 classes from the rater brief |
+| orchestrate / Flexibility | script+judge | partial | J3, J8 | none |
 | orchestrate / High confidence | judge-only | yes | none | none |
 | curate / Captured | script+judge | yes | none | covered-recount (other view) |
 | curate / Good drafts | script-only | yes (share) | R4 | recount A1, A2; `t3b_curate.py` |
@@ -512,7 +506,7 @@ Every prompt ends with the same output rule:
 
 ### J1 Verified: PR body facts
 
-> You grade whether a pull request body reports its verification. Read the body of PR {number} below.
+> You grade whether a pull request body reports its verification, running on `orca-run` rows with `end: "merge"`. Read the body of PR {number} below.
 > Label three facts, each `yes` or `no`:
 > `suite`: the body names a test suite or check that ran and states its result (pass, fail, counts).
 > `head`: the body names the commit (hash) or the branch head the suite ran on.
@@ -528,7 +522,7 @@ Every prompt ends with the same output rule:
 
 ### J3 Consistency: run kind
 
-> You classify one orchestrate run by the kind of task it was given. Read the run's first human turn and its PR title.
+> You classify one orchestrate run (`orca-run` row) by the kind of task it was given. Read the run's first human turn and its PR title.
 > Labels: `feat` (new behaviour), `fix` (a defect), `refactor` (same behaviour, new structure), `docs-spec` (specs, docs, ADRs), `research` (a question answered, no code shipped), `chore` (cleanup, config, dependencies).
 > Evidence: the quoted request.
 
@@ -554,7 +548,7 @@ Every prompt ends with the same output rule:
 
 ### J7 Autonomy: turn class
 
-> You label each human turn of one orchestrate run. For each turn you get the previous assistant message and the turn text. The process text is `prompts/skills/orchestration/orchestrate/SKILL.md` and `references/auto.md`, and the user rules loaded in the session.
+> You label each human turn of one orchestrate run (`orca-run` row). For each turn you get the previous assistant message and the turn text. The process text is `prompts/pstack/` and `prompts/commands/dispatcher/`, and the user rules loaded in the session.
 > Apply classes in this priority: C and R, then G, A and Q, then F, then N, S, X.
 > `C` correction: the user says a step the agent took or skipped was wrong.
 > `R` redirect: the user adds, skips or removes a stage, or drops the flow, because the flow did not fit the work.
@@ -570,7 +564,7 @@ Every prompt ends with the same output rule:
 
 ### J8 Flexibility: stops and workarounds
 
-> You judge one orchestrate run. Inputs: its invocation args, human turns with the previous assistant message, and its tool calls in order.
+> You judge one orchestrate run (`orca-run` row). Inputs: its invocation args, human turns with the previous assistant message, and its tool calls in order.
 > Label: `unwanted-stop` when the run stopped or waited where neither the process text nor the user's args asked it to, and the user had to restart or push it on; `workaround` when the user or the agent stepped outside the process to get the work done (a stage skipped by hand, work done outside the run, the flow dropped); `both`; `none`.
 > A stop the user asked for in the args is not unwanted.
 > Evidence: the turn or tool call.
