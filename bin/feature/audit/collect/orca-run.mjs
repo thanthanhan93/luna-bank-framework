@@ -5,6 +5,7 @@ import { actionLedgerDir, readActions } from '../../../entity/action-ledger.mjs'
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { KIND_TABLE } from '../../../entity/audit-kinds.mjs';
 import { projectList } from '../../../entity/project.mjs';
+import { ROLES } from '../../../entity/role-map.mjs';
 import { prCommitCount } from '../../../infra/gh.mjs';
 import { project as repoProject } from '../../../infra/git.mjs';
 import { ROOT } from '../../../infra/roots.mjs';
@@ -35,7 +36,7 @@ function endedRunsForProject(project, bank) {
     const dispatcherSession = typeof handoff.session === 'string' && handoff.session ? handoff.session : null;
     const sessions = [...new Set(events.filter(e => {
       const ms = Date.parse(e.t);
-      return Number.isFinite(ms) && ms >= handoffMs && ms <= endedMs && typeof e.session === 'string' && e.session && e.session !== dispatcherSession;
+      return Number.isFinite(ms) && ms >= handoffMs && ms <= endedMs && typeof e.session === 'string' && e.session && e.session !== dispatcherSession && ROLES.includes(e.role);
     }).map(e => e.session))];
     const end = endEv.action === 'merge' ? 'merge' : 'drop';
     runs.push({

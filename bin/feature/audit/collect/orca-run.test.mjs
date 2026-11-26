@@ -197,3 +197,28 @@ test('skips runs whose handoff or end timestamp does not parse', async () => {
   assert.deepEqual(rows.map(r => r.item), ['good-run']);
   assert.equal(rows[0].week, '2026-W46');
 });
+
+test('excludes sessions from unregistered roles such as restarted dispatcher merge events with role ?', async () => {
+  const bank = tmp();
+  const transcriptRoot = tmp();
+
+  putLedger(bank, 'alpha', '2026-11', [
+    { t: '2026-11-10T09:00:00.000Z', cli: 'claude', session: 'disp-1', actor: 'term_lead', role: 'lead', branch: 'feat-r', item: 'item-restart', action: 'dispatch', detail: 'lead' },
+    { t: '2026-11-10T09:15:00.000Z', cli: 'claude', session: 'lead-1', actor: 'term_lead', role: 'lead', branch: 'feat-r', item: 'item-restart', action: 'commit', detail: 'wip' },
+    { t: '2026-11-10T09:30:00.000Z', cli: 'claude', session: 'worker-1', actor: 'term_worker', role: 'implementer', branch: 'feat-r', item: 'item-restart', action: 'commit', detail: 'impl' },
+    { t: '2026-11-10T09:45:00.000Z', cli: 'claude', session: 'unreg-empty', actor: '?', role: '', branch: 'main', item: 'item-restart', action: 'backlog:status', detail: 'check' },
+    { t: '2026-11-10T10:00:00.000Z', cli: 'claude', session: 'disp-restarted', actor: '?', role: '?', branch: 'main', item: 'item-restart', action: 'merge', detail: 'PR 50 merged 2026-11-10' },
+  ]);
+
+  const rows = await collector.collect({
+    bank,
+    history: [],
+    commitCount: () => null,
+    frameworkProject: 'alpha',
+    transcriptRoot,
+  });
+
+  assert.equal(rows.length, 1);
+  assert.deepEqual(rows[0].sessions, ['lead-1', 'worker-1']);
+  assert.equal(rows[0].dispatcherSession, 'disp-1');
+});
