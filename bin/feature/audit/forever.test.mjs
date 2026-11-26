@@ -53,23 +53,31 @@ test('loader failure is reported for its measure without stopping other measures
   assert.deepEqual(result.results.map(r => [r.id, r.error]), [['a', 'merged PRs unavailable'], ['b', 'merged PRs unavailable']]);
 });
 
-test('repo loader reads the committed orchestrate tree', () => {
-  assert.match(FOREVER.repo({}).orchestrateTree, /orchestrate\//);
+test('repo loader reads the committed prompt tree filtered to *.md', () => {
+  const tree = FOREVER.repo({}).promptTree;
+  assert.match(tree, /\tprompts\/pstack\/bank\.md$/m);
+  assert.match(tree, /\tprompts\/agents\/implementer\.md$/m);
+  assert.doesNotMatch(tree, /prompts\/pstack\/version/);
 });
 
-test('repo loader reads prompts/archive/agent-skills/orchestration/orchestrate/ when only archive exists', () => {
-  const repo = mkdtempSync(join(tmpdir(), 'audit-archive-only-'));
+test('repo loader reads prompts/pstack/ and prompts/agents/ *.md files and excludes non-md files', () => {
+  const repo = mkdtempSync(join(tmpdir(), 'audit-prompt-tree-'));
   const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
   try {
     git('init', '-q');
     git('config', 'user.name', 'Test');
     git('config', 'user.email', 'test@example.invalid');
-    const dir = join(repo, 'prompts/archive/agent-skills/orchestration/orchestrate');
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, 'SKILL.md'), '---\nname: orchestrate\n---\nbody\n');
+    mkdirSync(join(repo, 'prompts/pstack'), { recursive: true });
+    mkdirSync(join(repo, 'prompts/agents'), { recursive: true });
+    writeFileSync(join(repo, 'prompts/pstack/a.md'), '# a\n');
+    writeFileSync(join(repo, 'prompts/pstack/version'), '1.0.0\n');
+    writeFileSync(join(repo, 'prompts/agents/b.md'), '# b\n');
     git('add', '.');
-    git('commit', '-qm', 'archive only');
-    assert.match(FOREVER.repo({ repo }).orchestrateTree, /\tprompts\/archive\/agent-skills\/orchestration\/orchestrate\/SKILL\.md$/);
+    git('commit', '-qm', 'prompts');
+    const tree = FOREVER.repo({ repo }).promptTree;
+    assert.match(tree, /\tprompts\/pstack\/a\.md$/m);
+    assert.match(tree, /\tprompts\/agents\/b\.md$/m);
+    assert.doesNotMatch(tree, /prompts\/pstack\/version/);
   } finally { rmSync(repo, { recursive: true, force: true }); }
 });
 
