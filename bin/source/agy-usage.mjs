@@ -1,0 +1,118 @@
+// agy usage source: tokens, model and agent per session, read from antigravity-cli brain transcripts and conversation_summaries.db.
+// Used by: bin/feature/audit-session-cost.mjs.
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import { join, matchesGlob } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { cfg } from '../infra/config.mjs';
+
+export const agyDir = () => cfg('paths.agy_dir') || join(homedir(), '.gemini', 'antigravity-cli');
+
+function parseDirectory(urisJson) {
+  try {
+    const uris = JSON.parse(urisJson);
+    const first = Array.isArray(uris) ? uris[0] : null;
+    if (typeof first !== 'string' || !first) return '';
+    return first.startsWith('file://') ? fileURLToPath(first) : first;
+  } catch { return ''; }
+}
+
+function topModel(counts) {
+  return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0] ?? '';
+}
+
+function priceTable() {
+  try {
+    const parsed = JSON.parse(cfg('audit.agy_price_table'));
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+}
+
+function priceFor(model, table) {
+  if (!model) return null;
+  return table.find(entry => typeof entry?.pattern === 'string' && matchesGlob(model, entry.pattern)) ?? null;
+}
+
+function estimateCost(steps, top, table) {
+  let total = 0;
+  for (const s of steps) {
+    const p = priceFor(s.model || top, table);
+    if (!p) return null;
+    total += (s.in * p.input + s.cacheRead * p.cached + s.out * p.output) / 1e6;
+  }
+  return total;
+}
+
+function readTranscript(file, table) {
+  if (!existsSync(file)) return null;
+  let raw;
+  try { raw = readFileSync(file, 'utf8'); } catch { return null; }
+  const tokens = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
+  const models = new Map();
+  const steps = [];
+  let lastMs = null;
+  for (const line of raw.split('\n')) {
+    if (!line) continue;
+    let step;
+    try { step = JSON.parse(line); } catch { continue; }
+    if (step.created_at) {
+      const ms = Date.parse(step.created_at);
+      if (Number.isFinite(ms) && (lastMs === null || ms > lastMs)) lastMs = ms;
+    }
+    const model = typeof step.model === 'string' && step.model ? step.model : '';
+    if (model) models.set(model, (models.get(model) || 0) + 1);
+    const input = Number(step.input_tokens || 0);
+    const output = Number(step.output_tokens || 0);
+    const cacheRead = Number(step.cache_read_tokens || 0);
+    tokens.in += input;
+    tokens.out += output;
+    tokens.cacheRead += cacheRead;
+    if (input > 0 || output > 0 || cacheRead > 0) steps.push({ model, in: input, out: output, cacheRead });
+  }
+  if (lastMs === null) return null;
+  const model = topModel(models);
+  return { model, cost: estimateCost(steps, model, table), costEstimated: true, tokens, lastMs };
+}
+
+async function readSummaries(dbPath) {
+  const copyDir = mkdtempSync(join(tmpdir(), 'agy-usage-'));
+  const copyDb = join(copyDir, 'conversation_summaries.db');
+  let h;
+  try {
+    copyFileSync(dbPath, copyDb);
+    for (const suffix of ['-wal', '-shm']) {
+      if (existsSync(dbPath + suffix)) copyFileSync(dbPath + suffix, copyDb + suffix);
+    }
+    const { DatabaseSync } = await import('node:sqlite');
+    h = new DatabaseSync(copyDb, { readOnly: true });
+    return h.prepare('SELECT conversation_id, workspace_uris, parent_conversation_id, agent_name FROM conversation_summaries').all();
+  } catch { return null; } finally {
+    try { h?.close(); } catch {}
+    try { rmSync(copyDir, { recursive: true, force: true }); } catch {}
+  }
+}
+
+export async function sessionUsage(dir = agyDir()) {
+  const dbPath = join(dir, 'conversation_summaries.db');
+  if (!existsSync(dir) || !existsSync(dbPath)) return null;
+  const rows = await readSummaries(dbPath);
+  if (!rows) return null;
+  const table = priceTable();
+  const out = [];
+  for (const r of rows) {
+    const t = readTranscript(join(dir, 'brain', r.conversation_id, '.system_generated', 'logs', 'transcript_full.jsonl'), table);
+    if (!t) continue;
+    out.push({
+      session: r.conversation_id,
+      parent: r.parent_conversation_id || null,
+      directory: parseDirectory(r.workspace_uris),
+      agent: r.agent_name || null,
+      model: t.model,
+      cost: t.cost,
+      costEstimated: t.costEstimated,
+      tokens: t.tokens,
+      lastMs: t.lastMs,
+    });
+  }
+  return out;
+}

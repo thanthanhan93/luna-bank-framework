@@ -2715,13 +2715,32 @@
       ]
     },
     {
+      "id": "bin_source_agy_usage_mjs",
+      "type": "external",
+      "label": "agy-usage.mjs",
+      "sublabel": "agy usage source: tokens, model…",
+      "pos": [
+        968,
+        1590
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/source/agy-usage.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_source_claude_mjs",
       "type": "external",
       "label": "claude.mjs",
       "sublabel": "Claude Code session source for the…",
       "pos": [
         968,
-        1590
+        1640
       ],
       "size": [
         214,
@@ -2740,7 +2759,7 @@
       "sublabel": "opencode usage source: cost,…",
       "pos": [
         968,
-        1640
+        1690
       ],
       "size": [
         214,
@@ -2759,7 +2778,7 @@
       "sublabel": "opencode session source for the…",
       "pos": [
         968,
-        1690
+        1740
       ],
       "size": [
         214,
@@ -3017,6 +3036,7 @@
       "kind": "region",
       "label": "source/ - session readers",
       "wraps": [
+        "bin_source_agy_usage_mjs",
         "bin_source_claude_mjs",
         "bin_source_opencode_usage_mjs",
         "bin_source_opencode_mjs"
