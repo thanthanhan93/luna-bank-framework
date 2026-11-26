@@ -127,6 +127,6 @@ test('roleSlice: writer slice from the framework under test carries Where behavi
 });
 
 test('parseArgs: --framework sets the agents dir default; --agents-dir still overrides', () => {
-  assert.equal(runner.parseArgs(['--framework', '/old']).agentsDir, '/old/commands/curate/agents');
+  assert.equal(runner.parseArgs(['--framework', '/old']).agentsDir, '/old/prompts/commands/curate/agents');
   assert.equal(runner.parseArgs(['--framework', '/old', '--agents-dir', '/a']).agentsDir, '/a');
 });

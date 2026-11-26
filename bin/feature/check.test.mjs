@@ -96,8 +96,8 @@ test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real
   const fw = tmp(), bank = tmp(), binDir = new URL('..', import.meta.url).pathname;
   cpSync(binDir, join(fw, 'bin'), { recursive: true });
   cpSync(new URL('../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
-  mkdirSync(join(fw, 'protocol'), { recursive: true });
-  writeFileSync(join(fw, 'protocol/protocol.md'), 'p'.repeat(OUT_MAX + 10) + '\n');
+  mkdirSync(join(fw, 'prompts/protocol'), { recursive: true });
+  writeFileSync(join(fw, 'prompts/protocol/protocol.md'), 'p'.repeat(OUT_MAX + 10) + '\n');
   const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 1);
   assert.match(r.stdout, new RegExp(`^context protocol: ${OUT_MAX + 11} chars, limit ${OUT_MAX}$`, 'm'));
@@ -162,10 +162,10 @@ test('check: protocol refs named both ways', () => {
   const d = tmp();
   for (const f of ['protocol.md', 'glossary.md', 'log.md', 'orphan.md']) put(d, f, 'x\n');
   assert.deepEqual(checkProtocolRefs('Read ${BANK_REF}/missing-ref.md and ${BANK_REF}/log.md', d), [
-    'protocol/protocol.md: ref ${BANK_REF}/missing-ref.md missing',
-    'protocol/orphan.md: not named in protocol.md; add a "Read ${BANK_REF}/orphan.md" trigger',
+    'prompts/protocol/protocol.md: ref ${BANK_REF}/missing-ref.md missing',
+    'prompts/protocol/orphan.md: not named in protocol.md; add a "Read ${BANK_REF}/orphan.md" trigger',
   ]);
-  const real = fileURLToPath(new URL('../../protocol/', import.meta.url));
+  const real = fileURLToPath(new URL('../../prompts/protocol/', import.meta.url));
   assert.deepEqual(checkProtocolRefs(readFileSync(join(real, 'protocol.md'), 'utf8'), real), []);
 });
 
@@ -288,14 +288,14 @@ test('K7 check: log heading warnings, warn only (no length cap)', () => {
 });
 
 test('protocol: ## headings present and in order (Bank, Rules, Knowledge, Skills, Work > Log, Backlog item, Work doc)', () => {
-  const lines = readFileSync(fileURLToPath(new URL('../../protocol/protocol.md', import.meta.url)), 'utf8').split('\n');
+  const lines = readFileSync(fileURLToPath(new URL('../../prompts/protocol/protocol.md', import.meta.url)), 'utf8').split('\n');
   const want = ['## Bank', '## Rules', '## Knowledge', '## Skills', '## Work', '### Log', '### Backlog item', '### Work doc'];
   const pos = want.map(h => { const i = lines.indexOf(h); assert.ok(i >= 0, `missing heading line: ${h}`); return i; });
   assert.deepEqual(pos, [...pos].sort((a, b) => a - b), 'headings out of order');
 });
 
 test('protocol: knowledge.md has ## Note format before ## Overview note', () => {
-  const lines = readFileSync(fileURLToPath(new URL('../../protocol/knowledge.md', import.meta.url)), 'utf8').split('\n');
+  const lines = readFileSync(fileURLToPath(new URL('../../prompts/protocol/knowledge.md', import.meta.url)), 'utf8').split('\n');
   const note = lines.indexOf('## Note format');
   const overview = lines.indexOf('## Overview note');
   assert.ok(note >= 0, 'missing heading line: ## Note format');
@@ -304,7 +304,7 @@ test('protocol: knowledge.md has ## Note format before ## Overview note', () => 
 });
 
 test('protocol: glossary.md headings follow original layering without tables', () => {
-  const text = readFileSync(fileURLToPath(new URL('../../protocol/glossary.md', import.meta.url)), 'utf8');
+  const text = readFileSync(fileURLToPath(new URL('../../prompts/protocol/glossary.md', import.meta.url)), 'utf8');
   const lines = text.split('\n');
 
   assert.ok(!lines.some(l => l.startsWith('|')), 'tables must be gone: no line should start with |');
@@ -1054,25 +1054,25 @@ test('check: work docs layout warns on loose files and unknown folders', () => {
 
 test('check: validates pstack/models.md registry and flags external model names', () => {
   const fw = tmp(), bank = tmp(), repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-  for (const d of ['bin', 'config', 'protocol', 'agents', 'pstack']) cpSync(join(repoRoot, d), join(fw, d), { recursive: true });
+  for (const d of ['bin', 'config', 'prompts']) cpSync(join(repoRoot, d), join(fw, d), { recursive: true });
   const ok = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(ok.status, 0, ok.stdout + ok.stderr);
-  writeFileSync(join(fw, 'agents/implementer.md'), '# implementer\nuse sonnet here\n');
+  writeFileSync(join(fw, 'prompts/agents/implementer.md'), '# implementer\nuse sonnet here\n');
   const bad = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(bad.status, 1);
-  assert.match(bad.stdout, /^agents\/implementer\.md:2 model name "sonnet" outside pstack\/models\.md$/m);
+  assert.match(bad.stdout, /^prompts\/agents\/implementer\.md:2 model name "sonnet" outside prompts\/pstack\/models\.md$/m);
 });
 
 test('check: flags empty model cell in pstack/models.md and missing pstack/version', () => {
   const fw = tmp(), bank = tmp(), repoRoot = fileURLToPath(new URL('../..', import.meta.url));
-  for (const d of ['bin', 'config', 'protocol', 'agents', 'pstack']) cpSync(join(repoRoot, d), join(fw, d), { recursive: true });
-  writeFileSync(join(fw, 'pstack/version'), '');
-  const modelsPath = join(fw, 'pstack/models.md');
+  for (const d of ['bin', 'config', 'prompts']) cpSync(join(repoRoot, d), join(fw, d), { recursive: true });
+  writeFileSync(join(fw, 'prompts/pstack/version'), '');
+  const modelsPath = join(fw, 'prompts/pstack/models.md');
   writeFileSync(modelsPath, readFileSync(modelsPath, 'utf8').replace('| escalation | - | - | gemini-4-argon |', '| escalation | - |  | gemini-4-argon |'));
   const bad = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(bad.status, 1);
-  assert.match(bad.stdout, /^pstack\/models\.md: Models row "escalation" has empty opencode cell/m);
-  assert.match(bad.stdout, /^pstack\/version: empty$/m);
+  assert.match(bad.stdout, /^prompts\/pstack\/models\.md: Models row "escalation" has empty opencode cell/m);
+  assert.match(bad.stdout, /^prompts\/pstack\/version: empty$/m);
 });
 
 test('check: subject note with per-fact source passes, lints missing paths on live facts, skips invalid_at facts, and warns on oversized notes', () => {

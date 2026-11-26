@@ -35,4 +35,4 @@ Migration order and open questions: `docs/proposals/2026-10-31-code-architecture
 
 ## Tests
 - Assert behavior users or callers observe (see `principle-test-behavior-not-implementation`); never test constants or export lists.
-- No literal `pstack` or dependency versions (read `pstack/version`), no dates, no network, and no sleeps.
+- No literal `pstack` or dependency versions (read `prompts/pstack/version`), no dates, no network, and no sleeps.

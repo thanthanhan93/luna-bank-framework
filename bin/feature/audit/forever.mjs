@@ -46,8 +46,8 @@ function bankTree({ bank }) {
 }
 
 function repo({ repo = ROOT } = {}) {
-  const orchestrateTree = git('ls-tree', '-r', '-l', 'HEAD', 'archive/agent-skills/orchestration/orchestrate/', { cwd: repo })
-    || git('ls-tree', '-r', '-l', 'HEAD', 'agent-skills/orchestration/orchestrate/', { cwd: repo });
+  const orchestrateTree = git('ls-tree', '-r', '-l', 'HEAD', 'prompts/archive/agent-skills/orchestration/orchestrate/', { cwd: repo })
+    || git('ls-tree', '-r', '-l', 'HEAD', 'prompts/skills/orchestration/orchestrate/', { cwd: repo });
   return { root: repo, orchestrateTree, history: git('log', '--format=%cI%x09%s', { cwd: repo, long: true }) };
 }
 

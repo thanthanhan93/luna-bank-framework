@@ -10,6 +10,9 @@ import { git } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
 import { rulesDir } from '../entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
+
+// Prompt-surface dirs of the pre-prompts/ layout: dangling links into these still count as ours so an upgrade relinks or sweeps them.
+const LEGACY_PROMPTS_DIRS = [join(ROOT, 'agent-skills'), join(ROOT, 'commands'), join(ROOT, 'agents'), join(ROOT, 'pstack'), join(ROOT, 'archive')];
 import { DEPENDENCY_SKILLS } from '../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../entity/layers.mjs';
@@ -100,7 +103,7 @@ function staleFrameworkLink(path, st) {
   if (!st.isSymbolicLink() || existsSync(path)) return false;
   try {
     const t = resolve(dirname(path), readlinkSync(path));
-    return underDir(t, FRAMEWORK_SKILLS_DIR) || underDir(t, FRAMEWORK_COMMANDS_DIR);
+    return underDir(t, FRAMEWORK_SKILLS_DIR) || underDir(t, FRAMEWORK_COMMANDS_DIR) || LEGACY_PROMPTS_DIRS.some(d => underDir(t, d));
   } catch { return false; }
 }
 
@@ -211,7 +214,7 @@ function removeArchivedSkillLinks(dest, liveSkills) {
     let st; try { st = lstatSync(p); } catch { continue; }
     if (!st.isSymbolicLink()) continue;
     let target; try { target = resolve(dirname(p), readlinkSync(p)); } catch { continue; }
-    const ours = ((underDir(target, FRAMEWORK_SKILLS_DIR) || underDir(target, FRAMEWORK_COMMANDS_DIR)) && !existsSync(p)) || underDir(target, ARCHIVE_SKILLS_DIR);
+    const ours = ((underDir(target, FRAMEWORK_SKILLS_DIR) || underDir(target, FRAMEWORK_COMMANDS_DIR) || LEGACY_PROMPTS_DIRS.some(d => underDir(target, d))) && !existsSync(p)) || underDir(target, ARCHIVE_SKILLS_DIR);
     if (!ours) continue;
     if (DRY) { say('would remove', p); continue; }
     unlinkSync(p);
@@ -246,8 +249,8 @@ function agySkillsStep(skills) {
 }
 
 function pstackStep() {
-  link(join(HOME, '.agents', 'playbooks', 'bank.md'), join(ROOT, 'pstack', 'bank.md'));
-  link(join(HOME, '.agents', 'playbooks', 'orca.md'), join(ROOT, 'pstack', 'orca.md'));
+  link(join(HOME, '.agents', 'playbooks', 'bank.md'), join(ROOT, 'prompts', 'pstack', 'bank.md'));
+  link(join(HOME, '.agents', 'playbooks', 'orca.md'), join(ROOT, 'prompts', 'pstack', 'orca.md'));
 }
 
 const claudeConfigDir = () => cfg('paths.claude_config_dir') || join(HOME, '.claude');
@@ -336,7 +339,7 @@ function preflightPstackSource(claudeDir, ver) {
 }
 
 function runCheckPlaybooks(scriptPath) {
-  const pstackDir = join(ROOT, 'pstack');
+  const pstackDir = join(ROOT, 'prompts', 'pstack');
   if (DRY) { say('would run', `node ${shortPath(scriptPath || 'check-playbooks.mjs')} ${shortPath(pstackDir)}`); return true; }
   if (!scriptPath || !existsSync(scriptPath)) {
     say('failed', 'check-playbooks.mjs');
@@ -620,14 +623,14 @@ function pluginStep() {
 
 function removeDanglingAgentLinks(dest, liveNames) {
   if (!existsSync(dest)) return;
-  const agentsDir = join(ROOT, 'agents');
+  const agentsDir = join(ROOT, 'prompts', 'agents');
   for (const name of readdirSync(dest)) {
     if (liveNames.has(name)) continue;
     const p = join(dest, name);
     let st; try { st = lstatSync(p); } catch { continue; }
     if (!st.isSymbolicLink() || existsSync(p)) continue;
     let target; try { target = resolve(dirname(p), readlinkSync(p)); } catch { continue; }
-    if (!underDir(target, agentsDir) && !underDir(target, FRAMEWORK_SKILLS_DIR) && !underDir(target, FRAMEWORK_COMMANDS_DIR)) continue;
+    if (!LEGACY_PROMPTS_DIRS.some(d => underDir(target, d)) && !underDir(target, agentsDir) && !underDir(target, FRAMEWORK_SKILLS_DIR) && !underDir(target, FRAMEWORK_COMMANDS_DIR)) continue;
     if (DRY) { say('would remove', p); continue; }
     unlinkSync(p);
     say('removed', p);
@@ -639,8 +642,8 @@ function opencodeStep({ agents }) {
   if (!existsSync(oc)) return;
   section('OpenCode');
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
-  const repoAgents = readdirSync(join(ROOT, 'agents')).filter(f => f.endsWith('.md'));
-  for (const f of repoAgents) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
+  const repoAgents = readdirSync(join(ROOT, 'prompts', 'agents')).filter(f => f.endsWith('.md'));
+  for (const f of repoAgents) link(join(oc, 'agents', f), join(ROOT, 'prompts', 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
   removeDanglingAgentLinks(join(oc, 'agents'), new Set([...repoAgents, ...agents.map(([, f]) => f)]));
   for (const [name, dir] of frameworkSkills(FRAMEWORK_COMMANDS_DIR)) {

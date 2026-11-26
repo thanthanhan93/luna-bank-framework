@@ -17,7 +17,7 @@ export const ROLES = {
   drafter: { agent: 'curate-drafter', model: 'sonnet', budgetUsd: 5, timeoutMs: cfg('timeouts.curate_drafter_ms') },
 };
 
-const AGENT_DIR = join(ROOT, 'commands', 'curate', 'agents');
+const AGENT_DIR = join(ROOT, 'prompts', 'commands', 'curate', 'agents');
 const list = v => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(s => s.trim()).filter(Boolean);
 
 // `--bare` offers only Bash, Edit and Read, no Write tool (claude 2.1.318, live probe 2026-11-08). Edit with an empty old_string creates a file, so Edit stands in for Write; `--allowedTools` under dontAsk confines it to the run dir.

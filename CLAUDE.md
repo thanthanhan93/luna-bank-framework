@@ -1,7 +1,7 @@
 ## Orchestration
 
-- `pstack` (`poteto-mode`) runs the workflow; extension playbooks live in `pstack/` (`pstack/bank.md`, `pstack/orca.md`).
-- Presets (`cheap` default), cross-CLI routing through Orca (`orchestration` skill), models and effort: `pstack/models.md` and `pstack/orca.md`; roles: `agents/`.
+- `pstack` (`poteto-mode`) runs the workflow; extension playbooks live in `prompts/pstack/` (`prompts/pstack/bank.md`, `prompts/pstack/orca.md`).
+- Presets (`cheap` default), cross-CLI routing through Orca (`orchestration` skill), models and effort: `prompts/pstack/models.md` and `prompts/pstack/orca.md`; roles: `prompts/agents/`.
 - Never merge a PR without owner approval.
 
 ## Language
@@ -24,13 +24,13 @@ Data lives in luna-knowledge-bank at `$MEMORY_BANK` (default `~/bank`); this rep
 - Before reading code you cannot place, editing a function, class or constant, or reviewing a diff: Read `docs/policies/graphify.md`. Never guess relationships; never grep or Read files inside `graphify-out/`.
 - Never work on `main` (parallel sessions; git-guard blocks branch switches and file checkout there): one worktree per plan, merge via PR, then `git worktree remove`.
 - Before opening a PR: `git fetch` and merge `origin/main` into the worktree branch; resolve conflicts before the review stack grows (parallel sessions move `main` under long-running worktrees).
-- `agent-skills/` and `commands/` (skills/commands, and curate agents in `commands/curate/agents/`) are symlinked into `~/.claude/` from the main checkout by `bank setup`: merging to `main` makes them live.
-- After merging a change to `agents/*.md`, re-run `bank setup`: Claude Code reads them from the plugin cache (`luna-bank:<name>`), not live on merge.
+- `prompts/skills/` and `prompts/commands/` (skills/commands, and curate agents in `prompts/commands/curate/agents/`) are symlinked into `~/.claude/` from the main checkout by `bank setup`: merging to `main` makes them live.
+- After merging a change to `prompts/agents/*.md`, re-run `bank setup`: Claude Code reads them from the plugin cache (`luna-bank:<name>`), not live on merge.
 
 ## Standards
 
 - Before editing code (`bin/`, `adapters/`, `hooks/`, `tools/`): Read `docs/policies/coding-standards.md`.
-- Before editing a product prompt (`protocol/`, `agent-skills/`, `commands/`, `agents/`): Read `docs/policies/design-standards.md`.
+- Before editing a product prompt (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/`): Read `docs/policies/design-standards.md`.
 - Before editing `hooks/` or `adapters/`, or adding a hook event: Read `docs/policies/hook-standards.md`.
 
 ## Commands
