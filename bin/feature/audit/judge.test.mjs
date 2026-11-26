@@ -101,9 +101,8 @@ test('audit judge: different week seed produces different sample order for the s
   }
   const agy = makeStubAgy(`
     const p = process.argv[process.argv.indexOf('-p') + 1] || '';
-    const m = p.match(/in ([^:]+): ([^\\n]+)/);
-    const label = 'not-recurred';
-    console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id: m ? m[1] : 'x', label, evidence: 'none' }) }));
+    const id = p.match(/^Output id:\\s*(.+)$/m)?.[1]?.trim() || 'missing-id';
+    console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id, label: 'not-recurred', evidence: 'none' }) }));
   `);
   const prevBin = process.env.BANK_AGY_BIN;
   const prevCount = process.env.BANK_AUDIT_JUDGE_SAMPLE_COUNT;
@@ -114,10 +113,13 @@ test('audit judge: different week seed produces different sample order for the s
     const r2 = runT(b2, 'audit', 'judge', '--week', '2026-W46', '--id', 'J4');
     assert.equal(r1.status, 0, r1.stderr);
     assert.equal(r2.status, 0, r2.stderr);
-    const ids1 = readJsonl(join(b1, 'audit', 'judge', '2026-W47', 'J4.jsonl')).map(r => r.id);
-    const ids2 = readJsonl(join(b2, 'audit', 'judge', '2026-W46', 'J4.jsonl')).map(r => r.id);
+    const rows1 = readJsonl(join(b1, 'audit', 'judge', '2026-W47', 'J4.jsonl'));
+    const rows2 = readJsonl(join(b2, 'audit', 'judge', '2026-W46', 'J4.jsonl'));
+    const ids1 = rows1.map(r => r.id);
+    const ids2 = rows2.map(r => r.id);
     assert.equal(ids1.length, 4);
     assert.equal(ids2.length, 4);
+    assert.ok(rows1.every(r => r.label === 'not-recurred'), 'J4 rows parsed with real label, not missing');
     assert.notDeepEqual(ids1, ids2, 'different week seeds produce different sample order');
   } finally {
     if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
@@ -272,8 +274,8 @@ test('audit judge: excludes items whose session was served by the judge model an
   }) + '\n');
   const agy = makeStubAgy(`
     const p = process.argv[process.argv.indexOf('-p') + 1] || '';
-    const log = p.match(/from ([^.]+\\.md)/)?.[1] || 'x';
-    console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id: log + ':L3', label: 'caught-before-use', evidence: 'line' }) }));
+    const id = p.match(/^Output id:\\s*(.+)$/m)?.[1]?.trim() || 'missing-id';
+    console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id, label: 'caught-before-use', evidence: 'line' }) }));
   `);
   const prevBin = process.env.BANK_AGY_BIN;
   try {
@@ -283,7 +285,114 @@ test('audit judge: excludes items whose session was served by the judge model an
     const out = readJsonl(join(b, 'audit', 'judge', '2026-W47', 'J6.jsonl'));
     assert.equal(out.length, 1);
     assert.ok(out[0].id.includes('corr2.md'), 'excluded item served by judge model');
+    assert.equal(out[0].label, 'caught-before-use');
   } finally {
+    if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
+  }
+});
+
+test('audit judge: J4, J6, J10 pass Output id in prompt and preserve stub labels', () => {
+  const b = mkbank();
+  put(b, 'work/p/log/2026-10-01-1000-old.md', 'Failures:\n- forgot flag\n');
+  put(b, 'work/p/log/2026-11-18-1000-corr.md', 'Open:\n- CORRECTS knowledge/p/a.md: outdated\n');
+  put(b, '.cache/curate/20261001-100000-p/apply/apply.json', { applied: [{ target: 'rules/global/r.md', kind: 'rule', status: 'new' }], declined: [], vetoed: [] });
+  put(b, 'rules/global/r.md', 'always pass --flag\n');
+
+  const agy = makeStubAgy(`
+    const p = process.argv[process.argv.indexOf('-p') + 1] || '';
+    const id = p.match(/^Output id:\\s*(.+)$/m)?.[1]?.trim() || '';
+    const label = p.includes('recorded mistake') ? 'recurred'
+      : p.includes('wrong or stale bank item') ? 'wrong-result'
+      : 'not-repeated';
+    console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id, label, evidence: 'quoted' }) }));
+  `);
+  const prevBin = process.env.BANK_AGY_BIN;
+  try {
+    process.env.BANK_AGY_BIN = agy.bin;
+    for (const [jid, want] of [['J4', 'recurred'], ['J6', 'wrong-result'], ['J10', 'not-repeated']]) {
+      const r = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', jid);
+      assert.equal(r.status, 0, `${jid}: ${r.stderr}`);
+      const rows = readJsonl(join(b, 'audit', 'judge', '2026-W47', `${jid}.jsonl`));
+      assert.equal(rows.length, 1, `${jid} wrote 1 row`);
+      assert.equal(rows[0].label, want, `${jid} preserved stub label`);
+    }
+  } finally {
+    if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
+  }
+});
+
+test('audit judge: J5 links done backlog item to stub via item line or bank writes and includes stub text in prompt', () => {
+  const b = mkbank();
+  put(b, 'work/p/backlog/done/feat-one-2026-11-18.md', '# Feat one\nIntent: add feature\nDone: merged\n');
+  put(b, 'work/p/log/2026-11-18-0900-stub-aaa11111.md', '# Log stub (SessionEnd): session left no log\n\nsession: aaa11111\nitem: feat-one\nuser:\n- L1: build feat-one using spec\nfiles read:\n- knowledge/p/spec.md\n');
+  put(b, 'work/p/backlog/done/feat-two-2026-11-19.md', '# Feat two\nIntent: second feature\nDone: merged\n');
+  put(b, 'work/p/log/2026-11-19-0900-stub-bbb22222.md', '# Log stub (SessionEnd): session left no log\n\nsession: bbb22222\nuser:\n- L1: build feat-two cleanly\nbank writes:\n- work/p/backlog/feat-two.md\nfiles read:\n- knowledge/p/guide.md\n');
+
+  const promptsFile = join(tmp('j5-prompts-'), 'prompts.jsonl');
+  const agy = makeStubAgy(`
+    import { appendFileSync } from 'node:fs';
+    const p = process.argv[process.argv.indexOf('-p') + 1] || '';
+    const itemId = p.match(/Use item id "([^"]+)"/)?.[1] || 'x';
+    appendFileSync(${JSON.stringify(promptsFile)}, JSON.stringify({ itemId, prompt: p }) + '\\n');
+    const lines = [
+      JSON.stringify({ id: itemId + ':context', label: 'used', evidence: 'knowledge/p' }),
+      JSON.stringify({ id: itemId + ':delivery', label: 'accepted', evidence: 'ok' }),
+    ].join('\\n');
+    console.log(JSON.stringify({ status: 'SUCCESS', response: lines }));
+  `);
+  const prevBin = process.env.BANK_AGY_BIN;
+  try {
+    process.env.BANK_AGY_BIN = agy.bin;
+    const r = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J5');
+    assert.equal(r.status, 0, r.stderr);
+    const seen = Object.fromEntries(readJsonl(promptsFile).map(x => [x.itemId, x.prompt]));
+    assert.ok(seen['p/feat-one'].includes('build feat-one using spec'), 'item-linked stub user line reached prompt');
+    assert.ok(seen['p/feat-one'].includes('knowledge/p/spec.md'), 'item-linked stub files read reached prompt');
+    assert.ok(seen['p/feat-two'].includes('build feat-two cleanly'), 'bank-writes-linked stub user line reached prompt');
+    assert.ok(seen['p/feat-two'].includes('knowledge/p/guide.md'), 'bank-writes-linked stub files read reached prompt');
+    const out = readJsonl(join(b, 'audit', 'judge', '2026-W47', 'J5.jsonl'));
+    assert.equal(out.length, 4);
+    assert.ok(out.every(x => x.label === 'used' || x.label === 'accepted'));
+  } finally {
+    if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
+  }
+});
+
+test('audit judge: single --id rerun keeps _missing.json until all failed ids succeed', () => {
+  const gh = makeStubGh(samplePrs(1));
+  const b = mkbank();
+  put(b, 'work/p/log/2026-10-01-1000-old.md', 'Failures:\n- broke\n');
+  const missingFile = join(b, 'audit', 'judge', '2026-W47', '_missing.json');
+  put(b, 'audit/judge/2026-W47/_missing.json', { week: '2026-W47', error: 'prior failure', failedIds: ['J1', 'J4'] });
+  const agy = makeStubAgy(`
+    const p = process.argv[process.argv.indexOf('-p') + 1] || '';
+    const outId = p.match(/^Output id:\\s*(.+)$/m)?.[1]?.trim();
+    if (outId) {
+      console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id: outId, label: 'not-recurred', evidence: 'none' }) }));
+    } else {
+      const num = p.match(/body of PR (\\d+)/)?.[1] || '0';
+      const lines = [
+        JSON.stringify({ id: num + ':suite', label: 'yes', evidence: 'ok' }),
+        JSON.stringify({ id: num + ':head', label: 'yes', evidence: 'ok' }),
+        JSON.stringify({ id: num + ':untested', label: 'no', evidence: 'none' }),
+      ].join('\\n');
+      console.log(JSON.stringify({ status: 'SUCCESS', response: lines }));
+    }
+  `);
+  const prevPath = process.env.PATH;
+  const prevBin = process.env.BANK_AGY_BIN;
+  try {
+    process.env.PATH = `${gh.dir}:${prevPath}`;
+    process.env.BANK_AGY_BIN = agy.bin;
+    const r1 = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J1');
+    assert.equal(r1.status, 0, r1.stderr);
+    assert.equal(existsSync(missingFile), true, '_missing.json kept when J4 has not succeeded yet');
+
+    const r2 = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J4');
+    assert.equal(r2.status, 0, r2.stderr);
+    assert.equal(existsSync(missingFile), false, '_missing.json cleared once all failed ids have succeeded');
+  } finally {
+    process.env.PATH = prevPath;
     if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
   }
 });

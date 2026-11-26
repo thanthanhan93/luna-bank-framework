@@ -1,7 +1,7 @@
 // bank audit judge: samples up to 20 items per judge id (J1-J12) for an ended ISO week and labels them via headless agy.
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
@@ -147,7 +147,10 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
     let callOk = 0, callErrs = [];
     try {
       const itemRows = await mapPool(sample, async it => {
-        const prompt = renderJudgePrompt(promptMeta.template, outputRule, it.vars, it.extraContext || '');
+        const subIds = pop.expectedSubIds ? pop.expectedSubIds(it.id) : null;
+        const idHint = subIds && subIds.length === 1 && subIds[0] === it.id ? `Output id: ${it.id}` : '';
+        const extra = [it.extraContext || '', idHint].filter(Boolean).join('\n\n');
+        const prompt = renderJudgePrompt(promptMeta.template, outputRule, it.vars, extra);
         const res = await runAgy(prompt, { model, spawnFn });
         if (!res.ok) {
           if (res.fatal) return { fatalError: res.error };
@@ -177,7 +180,18 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
     writeAtomic(missingFile, JSON.stringify({ week, model, at: new Date(now).toISOString(), error, failedIds: failed.map(f => f.split(':')[0]) }, null, 2) + '\n');
     return { ok: false, code: 1, week, model, results, error, missingFile };
   }
-  if (existsSync(missingFile)) rmSync(missingFile, { force: true });
+  if (existsSync(missingFile)) {
+    let canClear = !ids?.length;
+    if (!canClear) {
+      try {
+        const prior = JSON.parse(readFileSync(missingFile, 'utf8'));
+        if (Array.isArray(prior?.failedIds) && prior.failedIds.length > 0) {
+          canClear = prior.failedIds.every(fid => targetIds.includes(fid) || existsSync(join(outDir, `${fid}.jsonl`)));
+        }
+      } catch {}
+    }
+    if (canClear) rmSync(missingFile, { force: true });
+  }
   return { ok: true, code: 0, week, model, results };
 }
 

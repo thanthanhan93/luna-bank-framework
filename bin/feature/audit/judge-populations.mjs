@@ -5,6 +5,7 @@ import { ROOT } from '../../infra/roots.mjs';
 import { DAY_MS } from '../../infra/config.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, mds, load2 } from '../../infra/fs.mjs';
+import { today } from '../../infra/time.mjs';
 import { readHistory, weekBounds } from '../../entity/audit-history.mjs';
 import { WORK_DIR, DOCS_DIR } from '../../entity/layers.mjs';
 import { logDate, section, sessionOf } from '../../entity/log.mjs';
@@ -15,7 +16,7 @@ import { RUN_RE, runFilesOrFlat, runProject } from '../../entity/run.mjs';
 import { applyLists } from '../../entity/curate-apply.mjs';
 
 const PR_FIELDS = ['number', 'title', 'mergedAt', 'body', 'headRefOid'];
-const isoDay = ms => new Date(ms).toISOString().slice(0, 10);
+const dayAt = ms => today(new Date(ms + 12 * 3600e3));
 const clip = (s, max = 4000) => (s.length > max ? `${s.slice(0, max)}\n…[truncated]` : s);
 
 function readBankLogs(bank) {
@@ -27,7 +28,13 @@ function readBankLogs(bank) {
         if (!text) continue;
         const date = logDate(f);
         if (isStub(f)) {
-          stubs.push({ proj, name: f, date, text, session: sessionOf(text), item: stubItem(text), writes: stubLogWrites(text) });
+          stubs.push({
+            proj, name: f, date, text,
+            session: sessionOf(text),
+            item: stubItem(text),
+            logWrites: stubLogWrites(text),
+            bankWrites: stubSection(text, 'bank writes').map(l => l.slice(2).trim()),
+          });
         } else if (date !== '?') {
           logs.push({ proj, name: f, date, text, session: sessionOf(text) });
         }
@@ -70,8 +77,8 @@ function popJ1({ week, repo }) {
 
 function popJ4({ bank, week }) {
   const bounds = weekBounds(week);
-  const cutoff = isoDay(bounds.endMs - 14 * DAY_MS);
-  const weekEnd = isoDay(bounds.endMs);
+  const cutoff = dayAt(bounds.endMs - 14 * DAY_MS);
+  const weekEnd = dayAt(bounds.endMs);
   const { logs, stubs } = readBankLogs(bank);
   const items = [];
   for (const log of logs) {
@@ -100,13 +107,14 @@ function popJ4({ bank, week }) {
 
 function popJ5({ bank, week }) {
   const bounds = weekBounds(week);
-  const startDay = isoDay(bounds.startMs), endDay = isoDay(bounds.endMs);
+  const startDay = dayAt(bounds.startMs), endDay = dayAt(bounds.endMs);
   const { stubs } = readBankLogs(bank);
   const items = [];
   for (const proj of dirs(join(bank, WORK_DIR))) {
     for (const d of listDoneIn(bank, proj)) {
       if (d.date < startDay || d.date >= endDay) continue;
-      const linked = stubs.filter(s => s.proj === proj && (s.item === d.id || s.writes.some(w => w.includes(d.id))));
+      const itemFileRel = `work/${proj}/backlog/${d.id}.md`;
+      const linked = stubs.filter(s => s.proj === proj && (s.item === d.id || s.bankWrites.some(w => w === itemFileRel || w === d.rel)));
       const stubInfo = linked.map(s => {
         const { read } = stubFiles(s.text);
         return `Stub ${s.name}:\nuser:\n${stubSection(s.text, 'user').join('\n')}\nfiles read:\n${read.map(r => `- ${r}`).join('\n')}`;
@@ -125,12 +133,12 @@ function popJ5({ bank, week }) {
 
 function popJ6({ bank, week }) {
   const bounds = weekBounds(week);
-  const startDay = isoDay(bounds.startMs), endDay = isoDay(bounds.endMs);
+  const startDay = dayAt(bounds.startMs), endDay = dayAt(bounds.endMs);
   const { logs, stubs } = readBankLogs(bank);
   const items = [];
   for (const log of logs) {
     if (log.date < startDay || log.date >= endDay) continue;
-    const matchStub = stubs.find(s => s.proj === log.proj && (s.writes.includes(log.name) || (log.session && s.session === log.session)));
+    const matchStub = stubs.find(s => s.proj === log.proj && (s.logWrites.includes(log.name) || (log.session && s.session === log.session)));
     const lines = log.text.split('\n');
     lines.forEach((line, idx) => {
       if (!line.startsWith('- CORRECTS ')) return;
@@ -197,7 +205,7 @@ function popJ10({ bank, week }) {
     try { parsed = JSON.parse(readFileSync(F.apply, 'utf8')); } catch { continue; }
     const { applied } = applyLists(parsed);
     const proj = runProject(run);
-    const winEnd = isoDay(runMs + 30 * DAY_MS);
+    const winEnd = dayAt(runMs + 30 * DAY_MS);
     const winStubs = stubs.filter(s => s.proj === proj && s.date >= runDate && s.date <= winEnd);
     const winLogs = logs.filter(l => l.proj === proj && l.date >= runDate && l.date <= winEnd);
     const winText = clip([

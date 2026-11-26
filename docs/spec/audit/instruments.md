@@ -504,7 +504,7 @@ Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, T
 
 ## Appendix: judge prompts
 
-Each prompt is sent as the user message with `temperature: 0`; `{...}` slots are filled by the script.
+Each prompt is sent as the user message to headless `agy -p`; `{...}` slots are filled by the script.
 Every prompt ends with the same output rule:
 
 > Return one JSON line per item and nothing else: `{"id": "<item id>", "label": "<label>", "evidence": "<verbatim quote, at most 300 chars, with its source>"}`. Use only labels from the list. When the material does not settle the label, use `unknown` if the list has it, else the closest label and start the evidence with `UNSURE:`.
