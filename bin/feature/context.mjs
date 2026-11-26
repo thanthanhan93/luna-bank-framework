@@ -21,10 +21,10 @@ import { readJson } from '../infra/util.mjs';
 export const INDEX_MAX = 120, SKILLS_MAX = 40, SKILLS_DESC_WARN = 10000, OUT_WARN = 9000, RULES_WARN = 10000, CONTEXT_WARN = 45000;
 const CLEANUP_MAX = 10;
 
-export const PROTOCOL = new URL('../../protocol/protocol.md', import.meta.url);
-const GLOSSARY = new URL('../../protocol/glossary.md', import.meta.url);
+export const PROTOCOL = new URL('../../prompts/protocol/protocol.md', import.meta.url);
+const GLOSSARY = new URL('../../prompts/protocol/glossary.md', import.meta.url);
 const BANK_BIN = fileURLToPath(new URL('../bank.mjs', import.meta.url));
-const BANK_REF = fileURLToPath(new URL('../../protocol/', import.meta.url)).replace(/\/$/, '');
+const BANK_REF = fileURLToPath(new URL('../../prompts/protocol/', import.meta.url)).replace(/\/$/, '');
 const resolve = t => t.trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF);
 export const protocol = () => resolve(load2(PROTOCOL));
 export const glossary = () => resolve(load2(GLOSSARY));

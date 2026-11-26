@@ -40,9 +40,9 @@ export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
   const bad = [], named = new Set();
   for (const [, ref] of rawProto.matchAll(/\$\{BANK_REF\}\/([a-zA-Z0-9._-]+\.md)/g)) {
     named.add(ref);
-    if (!existsSync(join(refDir, ref))) bad.push(`protocol/protocol.md: ref \${BANK_REF}/${ref} missing`);
+    if (!existsSync(join(refDir, ref))) bad.push(`prompts/protocol/protocol.md: ref \${BANK_REF}/${ref} missing`);
   }
-  for (const f of existsSync(refDir) ? readdirSync(refDir) : []) if (f.endsWith('.md') && f !== 'protocol.md' && f !== 'glossary.md' && !named.has(f)) bad.push(`protocol/${f}: not named in protocol.md; add a "Read \${BANK_REF}/${f}" trigger`);
+  for (const f of existsSync(refDir) ? readdirSync(refDir) : []) if (f.endsWith('.md') && f !== 'protocol.md' && f !== 'glossary.md' && !named.has(f)) bad.push(`prompts/protocol/${f}: not named in protocol.md; add a "Read \${BANK_REF}/${f}" trigger`);
   return bad;
 };
 
@@ -171,8 +171,8 @@ function scopes(allScopes = false) {
 const guardsInScope = () => { const { skillScopes } = scopes(); return readGuards(BANK).filter(g => skillScopes.includes(g.scope)); };
 export function checkData(allScopes = false) {
   const bad = [], warn = [], sizes = [], shared = {};
-  if (!protocol()) bad.push('protocol/protocol.md: missing or empty');
-  if (!glossary()) bad.push('protocol/glossary.md: missing or empty');
+  if (!protocol()) bad.push('prompts/protocol/protocol.md: missing or empty');
+  if (!glossary()) bad.push('prompts/protocol/glossary.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
   bad.push(...checkRoleSections(ROLE_SECTIONS, FRAMEWORK_DIR));
   bad.push(...registryProblems(load2(join(FRAMEWORK_DIR, PSTACK_MODELS_REL)), FRAMEWORK_DIR));

@@ -246,8 +246,8 @@ function agySkillsStep(skills) {
 }
 
 function pstackStep() {
-  link(join(HOME, '.agents', 'playbooks', 'bank.md'), join(ROOT, 'pstack', 'bank.md'));
-  link(join(HOME, '.agents', 'playbooks', 'orca.md'), join(ROOT, 'pstack', 'orca.md'));
+  link(join(HOME, '.agents', 'playbooks', 'bank.md'), join(ROOT, 'prompts', 'pstack', 'bank.md'));
+  link(join(HOME, '.agents', 'playbooks', 'orca.md'), join(ROOT, 'prompts', 'pstack', 'orca.md'));
 }
 
 const claudeConfigDir = () => cfg('paths.claude_config_dir') || join(HOME, '.claude');
@@ -336,7 +336,7 @@ function preflightPstackSource(claudeDir, ver) {
 }
 
 function runCheckPlaybooks(scriptPath) {
-  const pstackDir = join(ROOT, 'pstack');
+  const pstackDir = join(ROOT, 'prompts', 'pstack');
   if (DRY) { say('would run', `node ${shortPath(scriptPath || 'check-playbooks.mjs')} ${shortPath(pstackDir)}`); return true; }
   if (!scriptPath || !existsSync(scriptPath)) {
     say('failed', 'check-playbooks.mjs');
@@ -620,7 +620,7 @@ function pluginStep() {
 
 function removeDanglingAgentLinks(dest, liveNames) {
   if (!existsSync(dest)) return;
-  const agentsDir = join(ROOT, 'agents');
+  const agentsDir = join(ROOT, 'prompts', 'agents');
   for (const name of readdirSync(dest)) {
     if (liveNames.has(name)) continue;
     const p = join(dest, name);
@@ -639,8 +639,8 @@ function opencodeStep({ agents }) {
   if (!existsSync(oc)) return;
   section('OpenCode');
   link(join(oc, 'plugins', 'memory-bank.js'), join(ROOT, 'adapters', 'opencode', 'bank.js'));
-  const repoAgents = readdirSync(join(ROOT, 'agents')).filter(f => f.endsWith('.md'));
-  for (const f of repoAgents) link(join(oc, 'agents', f), join(ROOT, 'agents', f));
+  const repoAgents = readdirSync(join(ROOT, 'prompts', 'agents')).filter(f => f.endsWith('.md'));
+  for (const f of repoAgents) link(join(oc, 'agents', f), join(ROOT, 'prompts', 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
   removeDanglingAgentLinks(join(oc, 'agents'), new Set([...repoAgents, ...agents.map(([, f]) => f)]));
   for (const [name, dir] of frameworkSkills(FRAMEWORK_COMMANDS_DIR)) {
