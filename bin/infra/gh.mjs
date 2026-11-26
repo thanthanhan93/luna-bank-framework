@@ -28,3 +28,9 @@ export const mergedPrs = (cwd, fields, limit = cfg('gh.merged_prs_limit_count'))
   const j = ghJson(cwd, ['pr', 'list', '--state', 'merged', '--limit', String(limit), '--json', fields.join(',')], ghLongMs());
   return Array.isArray(j) ? j : null;
 };
+
+export const prCommitCount = (pr, cwd = process.cwd()) => {
+  if (!Number.isInteger(pr) || pr <= 0) return null;
+  const j = ghJson(cwd, ['pr', 'view', String(pr), '--json', 'commits']);
+  return Array.isArray(j?.commits) ? j.commits.length : null;
+};
