@@ -334,6 +334,7 @@ test('causeWarning: only kind fix, needs a Cause: line and catchable: yes|no', (
   const ok = '# t\nIntent: x\nCause: bin/a.mjs:12\ncatchable: no\nTodo:\n';
   assert.equal(causeWarning('a', 'fix', ok), '');
   assert.equal(causeWarning('a', 'fix', '# t\nCause: PR 7\ncatchable: yes\n'), '');
+  assert.equal(causeWarning('a', 'fix', '# t\nCause: PR 642\ncatchable: yes\n'), '');
   assert.equal(causeWarning('a', 'fix', '# t\nTodo:\n'), 'warn: a is kind fix and closes without Cause: and catchable: yes|no');
   assert.equal(causeWarning('a', 'fix', '# t\nCause: x:1\n'), 'warn: a is kind fix and closes without catchable: yes|no');
   assert.equal(causeWarning('a', 'fix', '# t\nCause:\ncatchable: maybe\n'), 'warn: a is kind fix and closes without Cause: and catchable: yes|no');

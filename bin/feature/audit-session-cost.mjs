@@ -7,6 +7,7 @@ import { project, resolveDir } from '../infra/git.mjs';
 import { isoWeek } from '../entity/audit-history.mjs';
 import { recentTranscripts } from '../source/claude.mjs';
 import { sessionUsage } from '../source/opencode-usage.mjs';
+import { sessionUsage as agySessionUsage, agyDir as defaultAgyDir } from '../source/agy-usage.mjs';
 import { opencodeDbPath } from '../infra/opencode-db.mjs';
 import { agentFiles, readJsonl } from '../../tools/session-analysis/session-analysis.mjs';
 import { calls } from '../../tools/session-analysis/signals.mjs';
@@ -55,18 +56,60 @@ async function claudeRows({ bank, current, root, routerDb }) {
   return out;
 }
 
+function rootOf(s, byId) {
+  const seen = new Set([s.session]);
+  let cur = s;
+  while (cur.parent) {
+    if (seen.has(cur.parent) || !byId.has(cur.parent)) return s;
+    seen.add(cur.parent);
+    cur = byId.get(cur.parent);
+  }
+  return cur;
+}
+
 async function opencodeRows({ bank, current, db }) {
   const all = await sessionUsage(db);
   if (!all) return null;
-  return all.filter(s => !skipTmp(s.directory, bank) && isoWeek(new Date(s.updatedMs)) < current).map(s => ({ kind: 'session-cost', week: isoWeek(new Date(s.updatedMs)), platform: 'opencode', session: s.session, parent: s.parent, agent: s.agent, model: s.model, project: s.directory ? projectOf(s.directory) : '', directory: s.directory || '', cost: s.cost, tokens: s.tokens, unmatched: 0 }))
-    .filter(r => r.week < current);
+  const byId = new Map(all.map(s => [s.session, s]));
+  const out = [];
+  for (const s of all) {
+    if (skipTmp(s.directory, bank)) continue;
+    const week = isoWeek(new Date(rootOf(s, byId).lastMessageMs));
+    if (week >= current) continue;
+    out.push({
+      kind: 'session-cost', week, platform: 'opencode', session: s.session, parent: s.parent,
+      agent: s.agent, model: s.model, project: s.directory ? projectOf(s.directory) : '',
+      directory: s.directory || '', cost: s.cost, tokens: s.tokens, unmatched: 0,
+    });
+  }
+  return out;
 }
 
-export async function sessionCostRows({ bank = BANK, now = Date.now(), root, routerDb, opencodeDb = opencodeDbPath() } = {}) {
+async function agyRows({ bank, current, dir }) {
+  const all = await agySessionUsage(dir);
+  if (!all) return null;
+  const byId = new Map(all.map(s => [s.session, s]));
+  const out = [];
+  for (const s of all) {
+    if (skipTmp(s.directory, bank)) continue;
+    const week = isoWeek(new Date(rootOf(s, byId).lastMs));
+    if (week >= current) continue;
+    out.push({
+      kind: 'session-cost', week, platform: 'agy', session: s.session, parent: s.parent,
+      agent: s.agent, model: s.model, project: s.directory ? projectOf(s.directory) : '', directory: s.directory || '',
+      cost: s.cost, costEstimated: s.costEstimated, tokens: s.tokens, unmatched: 0,
+    });
+  }
+  return out;
+}
+
+export async function sessionCostRows({ bank = BANK, now = Date.now(), root, routerDb, opencodeDb = opencodeDbPath(), agyDir = defaultAgyDir() } = {}) {
   const current = isoWeek(new Date(now)), missing = [];
   const claude = await claudeRows({ bank, current, root, routerDb });
   if (claude.some(r => r.cost === null)) missing.push('router-db');
   const oc = await opencodeRows({ bank, current, db: opencodeDb });
   if (oc === null) missing.push('opencode-db');
-  return { rows: [...claude, ...(oc ?? [])], missing };
+  const agy = await agyRows({ bank, current, dir: agyDir });
+  if (agy === null) missing.push('agy-data');
+  return { rows: [...claude, ...(oc ?? []), ...(agy ?? [])], missing };
 }
