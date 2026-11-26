@@ -5,6 +5,7 @@ import { today } from '../infra/time.mjs';
 import { prsByHead, defaultBranch } from '../infra/gh.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { items, linkOf, closeItem, okId, isOpen, doneChecker, mutateItem, deriveLane, intentOf } from '../entity/backlog.mjs';
+import { appendAction } from '../entity/action-ledger.mjs';
 import { readSyncCache, writeSyncCache, syncKey } from '../entity/cache.mjs';
 
 export function syncBacklog(proj) {
@@ -34,6 +35,7 @@ export function syncBacklog(proj) {
           failOpenLockSetup: true,
         });
         if (res.ok) {
+          appendAction({ project: proj, action: 'merge', item: id, branch: link.branch, detail: `PR ${merged.number} merged ${date}` });
           moved.push({ id, pr: merged.number, date, branch: link.branch, openTodos: res.openTodos });
           lines.push(`moved ${id}: PR ${merged.number} merged ${date}, ${res.openTodos} open Todo lines left`);
           if (res.warn) lines.push(res.warn);

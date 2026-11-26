@@ -7,6 +7,17 @@ _raw_top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 _top=$(CDPATH= cd "$_raw_top" 2>/dev/null && pwd -P) || exit 0
 [ -n "$_top" ] && cd "$_top" || exit 0
 
+_bank="${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs"
+if [ ! -f "$_bank" ] && command -v node >/dev/null 2>&1; then
+  _self=$(node -e 'const fs=require("node:fs"),p=require("node:path");try{process.stdout.write(p.resolve(p.dirname(fs.realpathSync(process.argv[1])),"../../bin/bank.mjs"))}catch{}' "$0" 2>/dev/null)
+  [ -n "$_self" ] && _bank="$_self"
+fi
+if [ -f "$_bank" ] && command -v node >/dev/null 2>&1; then
+  _br=$(git symbolic-ref --short -q HEAD 2>/dev/null || printf '')
+  _det=$(git log -1 --format='%h %s' 2>/dev/null || printf '')
+  node "$_bank" ledger add --action merge --branch "$_br" --detail "$_det" >/dev/null 2>&1 || true
+fi
+
 _head_sha=$(git rev-parse HEAD 2>/dev/null || printf '')
 _checked_at=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf '')
 

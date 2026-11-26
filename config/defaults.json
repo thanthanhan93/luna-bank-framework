@@ -1,6 +1,10 @@
 {
  "audit": {
   "snapshot_days": { "default": 7, "env": "BANK_AUDIT_SNAPSHOT_DAYS" },
+  "agy_price_table": {
+   "default": "[{\"pattern\":\"gemini-4-hydrogen*\",\"input\":1.5,\"output\":7.5,\"cached\":0.075},{\"pattern\":\"gemini-4-*\",\"input\":2,\"output\":10,\"cached\":0.1},{\"pattern\":\"gemini-3.8-flash*\",\"input\":1.5,\"output\":7.5,\"cached\":0.15}]",
+   "env": "BANK_AUDIT_AGY_PRICE_TABLE"
+  },
   "judge_model": { "default": "gemini-4-neon-medium", "env": "BANK_AUDIT_JUDGE_MODEL" },
   "judge_sample_count": { "default": 20, "env": "BANK_AUDIT_JUDGE_SAMPLE_COUNT" }
  },
@@ -96,6 +100,7 @@
   "git_hooks_dir": { "default": "", "env": "BANK_GIT_HOOKS_DIR" },
   "claude_config_dir": { "default": "", "env": "CLAUDE_CONFIG_DIR" },
   "opencode_db": { "default": "", "env": "BANK_OPENCODE_DB" },
+  "agy_dir": { "default": "", "env": "BANK_AGY_DIR" },
   "trash_dir": { "default": "", "env": "BANK_TRASH" },
   "test_lock_name": { "default": "luna-bank-test-lock", "env": "BANK_TEST_LOCK_NAME" },
   "test_lock_dir": { "default": "", "env": "BANK_TEST_LOCK_DIR" },
@@ -149,5 +154,8 @@
  },
  "gh": {
   "merged_prs_limit_count": { "default": 1000, "env": "BANK_GH_MERGED_PRS_LIMIT_COUNT" }
+ },
+ "ledger": {
+  "detail_max_bytes": { "default": 200, "env": "BANK_LEDGER_DETAIL_MAX_BYTES" }
  }
 }
