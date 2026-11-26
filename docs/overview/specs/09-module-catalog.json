@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "56bc0638b1b18333e4079abf331366467c845924"
+      "revision": "05d0bb82abb9aaa2d1b73d2e602a545a05ba7710"
     },
     "legend": {
       "entries": {
@@ -986,12 +986,31 @@
       ]
     },
     {
+      "id": "bin_feature_audit_measure_autonomy_turn_class_share_mjs",
+      "type": "backend",
+      "label": "autonomy-turn-class-share.mjs",
+      "sublabel": "Measure: share of judged…",
+      "pos": [
+        492,
+        690
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/audit/measure/autonomy-turn-class-share.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_audit_measure_bank_search_calls_per_session_mjs",
       "type": "backend",
       "label": "bank-search-calls-per-session.mjs",
       "sublabel": "Measure…",
       "pos": [
-        492,
+        718,
         690
       ],
       "size": [
@@ -1010,7 +1029,7 @@
       "label": "bank-search-zero-hit-share.mjs",
       "sublabel": "Measure bank-search-zero-hit-share",
       "pos": [
-        718,
+        944,
         690
       ],
       "size": [
@@ -1024,13 +1043,32 @@
       ]
     },
     {
+      "id": "bin_feature_audit_measure_consistency_run_kind_share_mjs",
+      "type": "backend",
+      "label": "consistency-run-kind-share.mjs",
+      "sublabel": "Measure: share of judged…",
+      "pos": [
+        40,
+        740
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/audit/measure/consistency-run-kind-share.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_audit_measure_corrects_lines_per_month_mjs",
       "type": "backend",
       "label": "corrects-lines-per-month.mjs",
       "sublabel": "Count correction lines per log month",
       "pos": [
-        944,
-        690
+        266,
+        740
       ],
       "size": [
         214,
@@ -1048,7 +1086,7 @@
       "label": "curate-accept-share.mjs",
       "sublabel": "Measure curate-accept-share",
       "pos": [
-        40,
+        492,
         740
       ],
       "size": [
@@ -1067,7 +1105,7 @@
       "label": "curate-dropped-items-per-run.mjs",
       "sublabel": "Measure curate-dropped-items-per-run",
       "pos": [
-        266,
+        718,
         740
       ],
       "size": [
@@ -1086,7 +1124,7 @@
       "label": "curate-failed-run-share.mjs",
       "sublabel": "Measure curate-failed-run-share",
       "pos": [
-        492,
+        944,
         740
       ],
       "size": [
@@ -1105,8 +1143,8 @@
       "label": "curate-fix-prs-per-month.mjs",
       "sublabel": "Count merged curate fix PRs per…",
       "pos": [
-        718,
-        740
+        40,
+        790
       ],
       "size": [
         214,
@@ -1124,8 +1162,8 @@
       "label": "curate-omissions-per-run.mjs",
       "sublabel": "Measure curate-omissions-per-run",
       "pos": [
-        944,
-        740
+        266,
+        790
       ],
       "size": [
         214,
@@ -1143,7 +1181,7 @@
       "label": "curate-written-invalidated-share.mjs",
       "sublabel": "Measure invalidated curate-written…",
       "pos": [
-        40,
+        492,
         790
       ],
       "size": [
@@ -1162,7 +1200,7 @@
       "label": "fix-prs-per-merged-pr.mjs",
       "sublabel": "Measure fix PRs as a share of…",
       "pos": [
-        266,
+        718,
         790
       ],
       "size": [
@@ -1181,7 +1219,7 @@
       "label": "guard-block-fires-per-session.mjs",
       "sublabel": "Measure…",
       "pos": [
-        492,
+        944,
         790
       ],
       "size": [
@@ -1200,8 +1238,8 @@
       "label": "guard-inject-fires-per-session.mjs",
       "sublabel": "Measure…",
       "pos": [
-        718,
-        790
+        40,
+        840
       ],
       "size": [
         214,
@@ -1219,8 +1257,8 @@
       "label": "hq-no-rework-share-proxy.mjs",
       "sublabel": "Estimate the share of PRs without…",
       "pos": [
-        944,
-        790
+        266,
+        840
       ],
       "size": [
         214,
@@ -1238,7 +1276,7 @@
       "label": "knowledge-notes-created-per-week.mjs",
       "sublabel": "Count recently created knowledge…",
       "pos": [
-        40,
+        492,
         840
       ],
       "size": [
@@ -1257,7 +1295,7 @@
       "label": "knowledge-notes-invalidated-per-week.mjs",
       "sublabel": "Count recently invalidated…",
       "pos": [
-        266,
+        718,
         840
       ],
       "size": [
@@ -1276,7 +1314,7 @@
       "label": "knowledge-notes-unread-90d.mjs",
       "sublabel": "Measure…",
       "pos": [
-        492,
+        944,
         840
       ],
       "size": [
@@ -1295,8 +1333,8 @@
       "label": "knowledge-read-count.mjs",
       "sublabel": "Measure knowledge-read-count",
       "pos": [
-        718,
-        840
+        40,
+        890
       ],
       "size": [
         214,
@@ -1314,8 +1352,8 @@
       "label": "knowledge-summary-defects-share.mjs",
       "sublabel": "Measure knowledge notes with…",
       "pos": [
-        944,
-        840
+        266,
+        890
       ],
       "size": [
         214,
@@ -1333,7 +1371,7 @@
       "label": "orchestrate-handoff-to-merge-hours-median.mjs",
       "sublabel": "Measure median handoff-to-merge…",
       "pos": [
-        40,
+        492,
         890
       ],
       "size": [
@@ -1352,7 +1390,7 @@
       "label": "orchestrate-owner-turns-per-run.mjs",
       "sublabel": "Measure mean owner human turns per…",
       "pos": [
-        266,
+        718,
         890
       ],
       "size": [
@@ -1371,7 +1409,7 @@
       "label": "orchestrate-prompt-bytes.mjs",
       "sublabel": "Measure the committed orchestrate…",
       "pos": [
-        492,
+        944,
         890
       ],
       "size": [
@@ -1390,8 +1428,8 @@
       "label": "orchestrate-usd-per-run.mjs",
       "sublabel": "Measure median USD cost per…",
       "pos": [
-        718,
-        890
+        40,
+        940
       ],
       "size": [
         214,
@@ -1409,8 +1447,8 @@
       "label": "recorded-mistakes.mjs",
       "sublabel": "Count recorded failures and…",
       "pos": [
-        944,
-        890
+        266,
+        940
       ],
       "size": [
         214,
@@ -1428,7 +1466,7 @@
       "label": "session-cache-hit-share.mjs",
       "sublabel": "Measure session-cache-hit-share",
       "pos": [
-        40,
+        492,
         940
       ],
       "size": [
@@ -1447,7 +1485,7 @@
       "label": "session-cost-usd-per-week.mjs",
       "sublabel": "Measure session-cost-usd-per-week",
       "pos": [
-        266,
+        718,
         940
       ],
       "size": [
@@ -1466,7 +1504,7 @@
       "label": "session-start-chars.mjs",
       "sublabel": "Measure session-start context…",
       "pos": [
-        492,
+        944,
         940
       ],
       "size": [
@@ -1485,8 +1523,8 @@
       "label": "sessions-per-week.mjs",
       "sublabel": "Measure sessions-per-week",
       "pos": [
-        718,
-        940
+        40,
+        990
       ],
       "size": [
         214,
@@ -1499,13 +1537,51 @@
       ]
     },
     {
+      "id": "bin_feature_audit_measure_unwanted_stop_or_workaround_share_mjs",
+      "type": "backend",
+      "label": "unwanted-stop-or-workaround-share.mjs",
+      "sublabel": "Measure: share of judged…",
+      "pos": [
+        266,
+        990
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/audit/measure/unwanted-stop-or-workaround-share.mjs"
+        }
+      ]
+    },
+    {
+      "id": "bin_feature_audit_measure_verified_body_complete_mjs",
+      "type": "backend",
+      "label": "verified-body-complete.mjs",
+      "sublabel": "Measure: share of judged…",
+      "pos": [
+        492,
+        990
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/audit/measure/verified-body-complete.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_audit_measures_mjs",
       "type": "backend",
       "label": "measures.mjs",
       "sublabel": "Measure list: one entry per file…",
       "pos": [
-        944,
-        940
+        718,
+        990
       ],
       "size": [
         214,
@@ -1523,7 +1599,7 @@
       "label": "pr-impact.mjs",
       "sublabel": "Change impact report for a PR (gh,…",
       "pos": [
-        40,
+        944,
         990
       ],
       "size": [
@@ -1542,8 +1618,8 @@
       "label": "report.mjs",
       "sublabel": "bank audit report: runs the…",
       "pos": [
-        266,
-        990
+        40,
+        1040
       ],
       "size": [
         214,
@@ -1561,8 +1637,8 @@
       "label": "windows.mjs",
       "sublabel": "Windows (proposal \"Windows\"): a…",
       "pos": [
-        492,
-        990
+        266,
+        1040
       ],
       "size": [
         214,
@@ -1580,8 +1656,8 @@
       "label": "apply.mjs",
       "sublabel": "curate apply: inspect and apply…",
       "pos": [
-        718,
-        990
+        492,
+        1040
       ],
       "size": [
         214,
@@ -1599,8 +1675,8 @@
       "label": "archive.mjs",
       "sublabel": "Curate archive move and archive…",
       "pos": [
-        944,
-        990
+        718,
+        1040
       ],
       "size": [
         214,
@@ -1618,7 +1694,7 @@
       "label": "bg.mjs",
       "sublabel": "bank curate-bg entry (hooks and…",
       "pos": [
-        40,
+        944,
         1040
       ],
       "size": [
@@ -1637,8 +1713,8 @@
       "label": "commit.mjs",
       "sublabel": "curate commit: moves resolved logs…",
       "pos": [
-        266,
-        1040
+        40,
+        1090
       ],
       "size": [
         214,
@@ -1656,8 +1732,8 @@
       "label": "drive.mjs",
       "sublabel": "bank curate…",
       "pos": [
-        492,
-        1040
+        266,
+        1090
       ],
       "size": [
         214,
@@ -1675,8 +1751,8 @@
       "label": "driver.mjs",
       "sublabel": "Curate run driver: prep --stage,…",
       "pos": [
-        718,
-        1040
+        492,
+        1090
       ],
       "size": [
         214,
@@ -1694,8 +1770,8 @@
       "label": "drop.mjs",
       "sublabel": "curate verify --final: drop the…",
       "pos": [
-        944,
-        1040
+        718,
+        1090
       ],
       "size": [
         214,
@@ -1713,7 +1789,7 @@
       "label": "index.mjs",
       "sublabel": "Curate dispatcher; commands live…",
       "pos": [
-        40,
+        944,
         1090
       ],
       "size": [
@@ -1732,8 +1808,8 @@
       "label": "inputs.mjs",
       "sublabel": "curate inputs: write the run-dir…",
       "pos": [
-        266,
-        1090
+        40,
+        1140
       ],
       "size": [
         214,
@@ -1751,8 +1827,8 @@
       "label": "live.mjs",
       "sublabel": "Live sessions across the CLI…",
       "pos": [
-        492,
-        1090
+        266,
+        1140
       ],
       "size": [
         214,
@@ -1770,8 +1846,8 @@
       "label": "preflight.mjs",
       "sublabel": "Curate preflight: one short…",
       "pos": [
-        718,
-        1090
+        492,
+        1140
       ],
       "size": [
         214,
@@ -1789,8 +1865,8 @@
       "label": "prep.mjs",
       "sublabel": "curate prep: group fresh session…",
       "pos": [
-        944,
-        1090
+        718,
+        1140
       ],
       "size": [
         214,
@@ -1808,7 +1884,7 @@
       "label": "publish.mjs",
       "sublabel": "Bank file writes for curate apply",
       "pos": [
-        40,
+        944,
         1140
       ],
       "size": [
@@ -1827,8 +1903,8 @@
       "label": "repair.mjs",
       "sublabel": "curate repair: fix pure mechanical…",
       "pos": [
-        266,
-        1140
+        40,
+        1190
       ],
       "size": [
         214,
@@ -1846,8 +1922,8 @@
       "label": "repo-grep.mjs",
       "sublabel": "Pre-step for curate funnel: grep…",
       "pos": [
-        492,
-        1140
+        266,
+        1190
       ],
       "size": [
         214,
@@ -1865,8 +1941,8 @@
       "label": "reports.mjs",
       "sublabel": "Curate run reports, group…",
       "pos": [
-        718,
-        1140
+        492,
+        1190
       ],
       "size": [
         214,
@@ -1884,8 +1960,8 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        944,
-        1140
+        718,
+        1190
       ],
       "size": [
         214,
@@ -1903,7 +1979,7 @@
       "label": "runner.mjs",
       "sublabel": "Curate role runner: spawns claude…",
       "pos": [
-        40,
+        944,
         1190
       ],
       "size": [
@@ -1922,8 +1998,8 @@
       "label": "schema.mjs",
       "sublabel": "Curate batch and report schemas…",
       "pos": [
-        266,
-        1190
+        40,
+        1240
       ],
       "size": [
         214,
@@ -1941,8 +2017,8 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        492,
-        1190
+        266,
+        1240
       ],
       "size": [
         214,
@@ -1960,8 +2036,8 @@
       "label": "target.mjs",
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
-        718,
-        1190
+        492,
+        1240
       ],
       "size": [
         214,
@@ -1979,8 +2055,8 @@
       "label": "validate.mjs",
       "sublabel": "curate validate: checks batch…",
       "pos": [
-        944,
-        1190
+        718,
+        1240
       ],
       "size": [
         214,
@@ -1998,7 +2074,7 @@
       "label": "verify.mjs",
       "sublabel": "curate verify: check writer…",
       "pos": [
-        40,
+        944,
         1240
       ],
       "size": [
@@ -2958,8 +3034,10 @@
         "bin_feature_audit_judge_mjs",
         "bin_feature_audit_measure_kit_mjs",
         "bin_feature_audit_measure_run_mjs",
+        "bin_feature_audit_measure_autonomy_turn_class_share_mjs",
         "bin_feature_audit_measure_bank_search_calls_per_session_mjs",
         "bin_feature_audit_measure_bank_search_zero_hit_share_mjs",
+        "bin_feature_audit_measure_consistency_run_kind_share_mjs",
         "bin_feature_audit_measure_corrects_lines_per_month_mjs",
         "bin_feature_audit_measure_curate_accept_share_mjs",
         "bin_feature_audit_measure_curate_dropped_items_per_run_mjs",
@@ -2985,6 +3063,8 @@
         "bin_feature_audit_measure_session_cost_usd_per_week_mjs",
         "bin_feature_audit_measure_session_start_chars_mjs",
         "bin_feature_audit_measure_sessions_per_week_mjs",
+        "bin_feature_audit_measure_unwanted_stop_or_workaround_share_mjs",
+        "bin_feature_audit_measure_verified_body_complete_mjs",
         "bin_feature_audit_measures_mjs",
         "bin_feature_audit_pr_impact_mjs",
         "bin_feature_audit_report_mjs",
@@ -3064,8 +3144,10 @@
         "bin_feature_audit_judge_mjs",
         "bin_feature_audit_measure_kit_mjs",
         "bin_feature_audit_measure_run_mjs",
+        "bin_feature_audit_measure_autonomy_turn_class_share_mjs",
         "bin_feature_audit_measure_bank_search_calls_per_session_mjs",
         "bin_feature_audit_measure_bank_search_zero_hit_share_mjs",
+        "bin_feature_audit_measure_consistency_run_kind_share_mjs",
         "bin_feature_audit_measure_corrects_lines_per_month_mjs",
         "bin_feature_audit_measure_curate_accept_share_mjs",
         "bin_feature_audit_measure_curate_dropped_items_per_run_mjs",
@@ -3091,6 +3173,8 @@
         "bin_feature_audit_measure_session_cost_usd_per_week_mjs",
         "bin_feature_audit_measure_session_start_chars_mjs",
         "bin_feature_audit_measure_sessions_per_week_mjs",
+        "bin_feature_audit_measure_unwanted_stop_or_workaround_share_mjs",
+        "bin_feature_audit_measure_verified_body_complete_mjs",
         "bin_feature_audit_measures_mjs",
         "bin_feature_audit_pr_impact_mjs",
         "bin_feature_audit_report_mjs",

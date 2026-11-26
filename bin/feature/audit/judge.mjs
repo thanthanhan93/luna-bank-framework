@@ -1,4 +1,4 @@
-// bank audit judge: samples up to 20 items per judge id (J2, J4-J6, J9-J10) for an ended ISO week and labels them via headless agy.
+// bank audit judge: samples up to 20 items per judge id (J1-J10) for an ended ISO week and labels them via headless agy.
 import { createHash, randomUUID } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -50,7 +50,7 @@ export function runAgy(prompt, { bin = cfg('paths.agy_bin'), model = cfg('audit.
         finish({ ok: false, fatal: QUOTA_RE.test(detail), error: detail });
         return;
       }
-      finish({ ok: true, response: typeof parsed.response === 'string' ? parsed.response : '' });
+      finish({ ok: true, response: typeof parsed.response === 'string' ? parsed.response : '', usage: parsed.usage && typeof parsed.usage === 'object' ? parsed.usage : null });
     });
   });
 }
@@ -145,7 +145,7 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
       results.push({ id: jid, status: 'ok', items: 0, lines: 0, file: outFile });
       continue;
     }
-    let callOk = 0, callErrs = [];
+    let callOk = 0, callErrs = [], usage = { calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, totalTokens: 0 };
     try {
       const itemRows = await mapPool(sample, async it => {
         const subIds = pop.expectedSubIds ? pop.expectedSubIds(it.id) : null;
@@ -159,6 +159,10 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
           return { ok: false, rows: parseJudgeOutput('', it.id, spec.labels, pop.expectedSubIds) };
         }
         callOk++;
+        usage.calls++;
+        for (const [key, field] of [['input_tokens', 'inputTokens'], ['output_tokens', 'outputTokens'], ['cache_read_tokens', 'cacheReadTokens'], ['total_tokens', 'totalTokens']]) {
+          if (Number.isFinite(res.usage?.[key])) usage[field] += res.usage[key];
+        }
         return { ok: true, rows: parseJudgeOutput(res.response, it.id, spec.labels, pop.expectedSubIds) };
       });
       if (callOk === 0) {
@@ -169,7 +173,7 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
       }
       const lines = itemRows.flatMap(r => r.rows);
       writeAtomic(outFile, lines.map(r => JSON.stringify(r)).join('\n') + '\n');
-      results.push({ id: jid, status: 'ok', items: sample.length, lines: lines.length, file: outFile });
+      results.push({ id: jid, status: 'ok', items: sample.length, lines: lines.length, file: outFile, usage });
     } catch (e) {
       failed.push(`${jid}: ${e.message}`);
       results.push({ id: jid, status: 'error', error: e.message });
@@ -218,7 +222,7 @@ export async function judgeMain(args, bank = BANK) {
   if (opts.json) console.log(JSON.stringify({ week: res.week, model: res.model, results: res.results ?? [], ...(res.error ? { error: res.error } : {}) }, null, 2));
   else if (res.ok) {
     for (const r of res.results) {
-      if (r.status === 'ok') console.log(`${r.id}: ${r.items} items -> ${r.lines} lines`);
+      if (r.status === 'ok') console.log(`${r.id}: ${r.items} items -> ${r.lines} lines${r.usage ? `, ${r.usage.calls} agy calls, ${r.usage.totalTokens} tokens` : ''}`);
       else if (r.status === 'skipped') console.log(`${r.id}: skipped (${r.reason})`);
       else console.log(`${r.id}: ${r.status} (${r.reason})`);
     }

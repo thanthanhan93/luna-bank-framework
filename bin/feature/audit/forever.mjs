@@ -1,12 +1,13 @@
 // Forever sources for measures that read durable trees and history.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { git } from '../../infra/git.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, load, mds } from '../../infra/fs.mjs';
 import { knowledgeFiles, notesRoot } from '../../entity/note.mjs';
-import { WORK_DIR } from '../../entity/layers.mjs';
+import { WORK_DIR, AUDIT_DIR } from '../../entity/layers.mjs';
+import { judgeDir, ISO_WEEK_RE } from '../../entity/audit-history.mjs';
 import { logDate, logPlatform } from '../../entity/log.mjs';
 import { isStub, stubLogWrites } from '../../entity/stub.mjs';
 import { GUARD_FILE, readGuards } from '../../entity/guard.mjs';
@@ -57,4 +58,23 @@ function prs({ repo = ROOT } = {}) {
   return rows;
 }
 
-export const FOREVER = { prs, 'bank-tree': bankTree, repo };
+function judges({ bank }) {
+  const weeks = {};
+  let weekDirs;
+  try { weekDirs = readdirSync(join(bank, AUDIT_DIR, 'judge'), { withFileTypes: true }); } catch { return { weeks: {} }; }
+  for (const e of weekDirs) {
+    if (!e.isDirectory() || !ISO_WEEK_RE.test(e.name)) continue;
+    const dir = judgeDir(bank, e.name), labels = {};
+    for (const f of readdirSync(dir).filter(f => f.endsWith('.jsonl'))) {
+      let raw = '';
+      try { raw = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
+      labels[f.slice(0, -6)] = raw.split('\n').filter(Boolean).flatMap(l => {
+        try { const o = JSON.parse(l); return o && typeof o.id === 'string' && typeof o.label === 'string' ? [{ id: o.id, label: o.label }] : []; } catch { return []; }
+      });
+    }
+    if (Object.keys(labels).length) weeks[e.name] = labels;
+  }
+  return { weeks };
+}
+
+export const FOREVER = { prs, 'bank-tree': bankTree, repo, judges };
