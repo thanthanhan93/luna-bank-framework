@@ -21,7 +21,9 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
   - `session-cache-hit-share` (`bin/feature/audit/measure/session-cache-hit-share.mjs`): `cacheRead` over `in + cacheRead + cacheWrite`.
   - `sessions-per-week` (`bin/feature/audit/measure/sessions-per-week.mjs`): distinct sessions, an opencode or agy child session counted as its parent.
 - Curate rows: kind `curate-end` (one per `runs.jsonl` line, raw, key `<run>|<endedAt>`) and `curate-run` v3 (adds `source`, `declinedByKind`, `vetoedByKind`, `skippedByKind`; v1 and v2 rows stay as written, so a measure reports those fields `missing` for them). `curate-run` has several rows per run (`<run>|<state>`); a measure that sums per run reads the newest row per run.
+- Curate run-dir rows (collectors `bin/feature/audit/collect/curate-role.mjs`, `curate-units.mjs`, `curate-finding.mjs`): kind `curate-role` (one per `roles.jsonl` call, key `<run>|<role>|<attempt>`, fields `role`, `attempt`, `step`, `model`, `effort`, `ok`, `costUsd`, `durationMs`), kind `curate-units` (one per run dir with `units.json`, key `<run>`, fields `project`, `budget`, `units`, `batches` as counts) and kind `curate-finding` (one per `findings.jsonl` line, key `<run>|<seq>` by raw line order, fields `severity`, `step`, `role`, `attempt`, `class`); all three take their week from the run id's start timestamp.
   - `curate-failed-run-share` (`bin/feature/audit/measure/curate-failed-run-share.mjs`): failed over ended, by `class` and `step`, last 30 runs of `curate-end`.
+  - `curate-success-share` (`bin/feature/audit/measure/curate-success-share.mjs`): per week, runs whose newest `curate-run` state is `ready`, `reviewed` or `committed` over all runs of the week; `running` counts as not yet successful.
   - `curate-dropped-items-per-run` (`bin/feature/audit/measure/curate-dropped-items-per-run.mjs`): mean `findings.bySeverity.dropped` of the newest `curate-run` row of those 30 runs.
   - `curate-omissions-per-run` (`bin/feature/audit/measure/curate-omissions-per-run.mjs`): mean `findings.byClass.omission`, same runs.
   - `curate-accept-share` (`bin/feature/audit/measure/curate-accept-share.mjs`): per layer, applied over applied + declined + vetoed + skipped, summed over the newest row per run. Reads `curate-run` v3 rows only: runs written as v1 or v2 are missing, so the number grows as v3 rows accumulate and is not comparable with `measure` rows written before this change (which scanned every run dir).
@@ -216,6 +218,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `curate-failed-run-share` (by `class` and `step`), `curate-dropped-items-per-run`, `curate-omissions-per-run` and `curate-fix-prs-per-month` (`bin/feature/audit/measure/curate-fix-prs-per-month.mjs`), units share, per run and count.
+- Measure id `curate-success-share` (`bin/feature/audit/measure/curate-success-share.mjs`): per week, the share of runs whose newest `curate-run` state is `ready`, `reviewed` or `committed`; `n` = runs of the week.
 - Inputs: `~/bank/.cache/curate/runs.jsonl` fields `run`, `state`, `step`, `class`, `at` (14 lines from 2026-11-12, 13 distinct runs); per run `findings.jsonl` (from 2026-11-15), lines by `severity` and `class`; merged fix-type PRs whose `files` touch curate code.
 - Steps: (1) the last line per `run`, last 30 runs by `at`; (2) failed / ended, split by `class` and `step`; (3) over the same runs in the step-folder layout (a run with step folders and no `findings.jsonl` had no bad event and counts as zero), mean lines with `severity: dropped` and mean lines with `class: omission` (a run that does not fail may still drop items); (4) fix PRs per month.
 - Missing: history off this machine (R6, the snapshot kind `curate-run`, which keeps per-run findings counts); flat-layout runs (before the step-folder layout) have no findings ledger and are left out of step (3), with `missing: ["findings.jsonl"]`.
@@ -328,16 +331,18 @@ Status: out of scope (owner 2026-11-26).
 ### curate / Cost per kept item
 
 **Script.**
-- Measure id `curate-usd-per-kept-item`, unit USD.
+- Measure id `curate-usd-per-kept-item` (`bin/feature/audit/measure/curate-usd-per-kept-item.mjs`), unit USD per item, window all.
+- Measure id `curate-usd-burned` (`bin/feature/audit/measure/curate-usd-burned.mjs`), per week, unit USD: `curate-run` cost summed over runs whose newest state is `failed`; runs without a known cost name `cost` missing, runs with unknown-cost calls name `cost-unknown` missing.
 - Inputs: `~/bank/.cache/curate/<run>/status.json` (`costUsd`, `roleCosts`, `counts`, `state`); `apply.json` `{applied[], declined[], vetoed[]}` with `applied[]` `{target, kind, status, sha256}`, `kind` in `rule`, `skill`, `note`; `runs.jsonl` `costUsd`, `costUnknown`; curate commit `run:` lines; surviving notes from Survives.
 - Steps: (1) per run, cost from `status.json`, else `runs.jsonl`; (2) kept = applied rules and skills plus applied notes not invalidated; (3) sum cost / sum kept over runs with both.
+- Implemented now (2026-11-26): steps 1 and 3 from `curate-run` history rows, kept = `appliedByKind` rules plus skills summed over the newest row per run; applied notes stay out and the result names `note-survivors` missing, because history rows carry counts, not per-note targets, so the survivor join cannot run from history alone.
 - Missing: cost before 2026-11-12 lives only in run dirs (39 `status.json`, 36 `apply.json` of 116 dirs); 36 of 99 curate commits carry no `run:` line.
 
 **Judge.** None.
 
 **Reuse.** `D/2026-11-14-system-proposal-v3-recount.py` section A3 reads live run dirs (line 117): reusable for steps 1 and 3.
 
-**Extractable now.** Partial; step: add the survivor join.
+**Extractable now.** Partial; rules and skills are registered; the note half waits on the survivor join (per-note apply targets in history or a run-dir reader).
 
 ## Automation
 
@@ -409,6 +414,7 @@ The rater brief's classes are reusable; its set paths and blind rule are specifi
 
 **Script.**
 - Measure ids `curate-accept-share` (per layer) and `curate-review-seconds-per-draft`, units share and seconds.
+- Measure id `curate-accepted-items-per-run` (`bin/feature/audit/measure/curate-accepted-items-per-run.mjs`): per kind (`rule`, `skill`, `note`), the median and p90 of accepted items per run from `appliedByKind` of the newest v3 `curate-run` row per run, over all runs; `n` = runs counted.
 - Inputs: per run dir, `apply/apply.json` `applied`, `declined`, `vetoed`; `draft/drafts.json` `[{target, claims, skip, reason, decline_hint}]`, `skip` in `covered`, `not-rule`, or absent; `apply/shown.json` `{targets, shownAt}`; `~/bank/curate/decisions.jsonl` (835 lines, `kind` `new`/`edit`/`skip`, `layer`, `run`, `date`).
 - Steps: (1) per layer, accepted = `applied` of rules and skills; declined = `declined` plus `vetoed`; skipped = drafts with `skip`; (2) share over accepted, declined and skipped drafts.
 - Missing: review seconds (R4): `applied[]` keys are `target`, `kind`, `status`, `sha256`, no `shownAt` or `appliedAt`.

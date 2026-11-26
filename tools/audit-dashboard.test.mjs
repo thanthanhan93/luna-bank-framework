@@ -435,7 +435,7 @@ test('tab badges equal registered measure counts per tab even when report has ex
     const tab = (mod.default?.row ?? '').split('/')[0].trim();
     if (tab) registeredCounts[tab] = (registeredCounts[tab] ?? 0) + 1;
   }
-  assert.deepEqual(registeredCounts, { curate: 6, orchestrate: 8, 'bank-memory': 13 });
+  assert.deepEqual(registeredCounts, { curate: 10, orchestrate: 8, 'bank-memory': 13 });
 
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-badges-'));
   try {
