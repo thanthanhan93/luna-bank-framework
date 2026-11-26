@@ -137,15 +137,25 @@ export function appendComment(content, line) {
   ls.splice(at, 0, line);
   return `${head}${ls.join('\n').replace(/\n*$/, '\n')}`;
 }
-export function setIntent(content, intent) {
+const HEADER_ORDER = ['Intent', 'Parent', 'Measure', 'Cause', 'catchable'];
+export function setHeaderField(content, name, value) {
   const m = content.match(FM_RE), head = m ? m[0] : '', body = m ? content.slice(head.length) : content;
-  const ls = body.split(/\r?\n/), end = headerEnd(ls);
-  const idx = ls.slice(0, end).findIndex(l => /^Intent:/i.test(l));
-  if (idx >= 0) { ls[idx] = `Intent: ${intent}`; return head + ls.join('\n'); }
-  const h1 = ls.slice(0, end).findIndex(l => /^#\s+/.test(l));
-  ls.splice(h1 >= 0 ? h1 + 1 : 0, 0, `Intent: ${intent}`);
+  const ls = body.split(/\r?\n/), end = headerEnd(ls), hdr = ls.slice(0, end);
+  const idx = hdr.findIndex(l => new RegExp(`^${name}:`, 'i').test(l));
+  if (idx >= 0) { ls[idx] = `${name}: ${value}`; return head + ls.join('\n'); }
+  const rank = HEADER_ORDER.indexOf(name);
+  let after = hdr.findIndex(l => /^#\s+/.test(l));
+  for (let i = 0; i < rank; i++) {
+    const k = hdr.findIndex(l => new RegExp(`^${HEADER_ORDER[i]}:`, 'i').test(l));
+    if (k > after) after = k;
+  }
+  ls.splice(after >= 0 ? after + 1 : 0, 0, `${name}: ${value}`);
   return head + ls.join('\n');
 }
+export const setIntent = (content, intent) => setHeaderField(content, 'Intent', intent);
+export const setMeasure = (content, measure) => setHeaderField(content, 'Measure', measure);
+export const setCause = (content, cause) => setHeaderField(content, 'Cause', cause);
+export const setCatchable = (content, catchable) => setHeaderField(content, 'catchable', catchable);
 function parseTodoBlock(ls) {
   const sec = headerEnd(ls);
   const ti = ls.slice(0, sec).findIndex(l => /^Todo:[ \t]*$/i.test(l.trim()));
