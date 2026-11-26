@@ -4,6 +4,14 @@ description: Write or refresh docs/map.md, the project map for agents. Run only 
 disable-model-invocation: true
 ---
 
+# Update graphify 
+
+graphify extract . \
+  --backend ollama \
+  --model qwen3.8:latest \
+  --max-concurrency 1 \
+  --allow-partial
+
 # Project map for agents
 
 `docs/map.md` tells an agent that has not read the code where to go for a task and what it must not break.
@@ -25,6 +33,7 @@ b = required in every repo; r = include when the condition holds.
 6. `## Boundaries and conventions` (b): which module may call which and through what; naming, error handling and exit codes, test locations.
 7. `## Invariants and gotchas` (b): what breaks silently and the code does not reveal. When nothing qualifies, the body is the single line "None beyond CLAUDE.md/AGENTS.md".
 8. `## Docs map` (r): table folder | holds | naming, when the repo has 3+ doc kinds.
+
 - `## Commands` (r): required only when the repo has neither `CLAUDE.md` nor `AGENTS.md`.
 
 Other `##` headings may sit between these; keep the listed ones in order.
@@ -38,6 +47,7 @@ When one area keeps growing inside a listed section, move the per-area detail to
 For every line, ask: would an agent without it have to search, read 3 or more files, or guess?
 If no, delete it.
 Leave out:
+
 - Leave to `ls`/`grep` anything one lookup shows (plain file listings, every helper).
 - Leave implementation detail in the code.
 - Link ADRs for rationale and history.
