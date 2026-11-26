@@ -19,6 +19,7 @@ export const COMMANDS = [
   },
   { name: 'check', help: ['check'], load: () => import('./cmd/check.mjs') },
   { name: 'backlog', help: ['backlog list|show <id>|add --kind <kind> [--parent <id>] [--intent <s>]|status <id> <status>|assign <id> <agent>|comment <id> "<text>"|todo <id> (--add "<text>" | --done <n> | --replace <n> "<text>")|claim [--branch <b> --checkout <dir>]|release|drop|done|sync [--bg] [--project p]'], load: () => import('./cmd/backlog.mjs') },
+  { name: 'handoff', help: ['handoff add <log-path> [focus]|remove <log-path>|list [--project p]'], load: () => import('./cmd/handoff.mjs') },
   { name: 'recent', help: ['recent [--days N | --file <path>]'], load: () => import('./cmd/recent.mjs') },
   {
     name: 'curate',

@@ -34,6 +34,7 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - `PostToolUse`: `guard run after-tool` (declared guards, e.g. `pull-main` nudge) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SessionEnd`: `log-stub` (writes `-stub-<sid8>.md` with signals, turns, files, bank items) then `sync --bg` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - /log, /handoff, /overview: agent writes to `bank:work/<p>/log/*.md` and `bank:knowledge/<p>/overview.md` → [Hooks and Sessions](map/hooks-and-sessions.md).
+- `bank handoff add|remove|list`: atomic `CURRENT_HANDOFF.md` pending-handoff registry edits.
 - /curate: `prep` → `curate-extractor` → `validate` → `grep`/`inputs` → `curate-writer` & `curate-drafter` → `verify` → `apply` → `commit` (run dir `bank:.cache/curate/<run>/`) → [Curate](map/curate.md).
 - Backlog: `add`, `status`, `assign`, `comment`, `todo`, `show`, `claim`, `done`, `sync [--bg]` → [Backlog and Orchestration](map/backlog-and-orchestrate.md).
 - `bank setup`: bank skeleton, symlinks, `pstack` pin/playbooks/sheets, `graphify`, git hooks → [Hooks and Sessions](map/hooks-and-sessions.md).
