@@ -32,8 +32,8 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
 - **Non-doc file:** a path not under `docs/` and not containing `.test.` (rule of `D/2026-11-15-audit-set-reuse-recount.py` `isdoc`).
 - **Main transcript:** `~/.claude/projects/<dir>/<session>.jsonl`; subagents in `<session>/subagents/agent-<id>.jsonl` with `agent-<id>.meta.json` (`agentType`, `description`, `model`, `parentAgentId`, `spawnDepth`).
 - **Human turn:** a `type: "user"` record whose `origin.kind` is `"human"` (also `turnOrigin: "human"`); tool results carry `toolUseResult`, task notifications carry `origin.kind: "task-notification"` (opened on one transcript of 2026-11-15).
-- **Orchestrate run:** one item handed by the dispatcher to a lead through Orca, from handoff (first ledger `dispatch` event with `role: "lead"` for the item) to PR merge or backlog drop (ledger `merge` or `backlog:drop`); read from `work/<project>/ledger/*.jsonl`; one history row per ended run, kind `orca-run` (`bin/feature/audit/collect/orca-run.mjs`).
-- **Run to PR link:** PR comes from the ledger `merge` event detail and the ledger branch, commit count via `gh`.
+- **Orchestrate run:** one item handed by the dispatcher to a lead through Orca, from handoff (first ledger `dispatch` event with `role: "lead"` for the item) to PR merge or backlog drop (ledger `merge` or `backlog:drop`); read from `work/<project>/ledger/*.jsonl`; runs whose handoff or end timestamp does not parse are skipped; one history row per ended run, kind `orca-run` (`bin/feature/audit/collect/orca-run.mjs`), holding lead/worker `sessions` (excluding the handoff's `dispatcherSession`) and `ownerTurns` counted across `sessions` plus `dispatcherSession`.
+- **Run to PR link:** PR comes from the ledger `merge` event detail and the ledger branch, commit count via `gh` in `ROOT` when the run's project matches the framework project (null otherwise).
 - **Run model:** the most frequent `message.model` of the run's assistant records, plus each subagent `meta.json` `model`.
 - **Bank logs:** `~/bank/work/<p>/log/*.md` and `log/archive/*.md`, date from the file name prefix `YYYY-MM-DD-HHMM`.
   A log has sections `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` (opened `2026-11-14-0701-system-audit-figure-recheck.md`).
@@ -232,8 +232,8 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure id `orchestrate-usd-per-run` (`bin/feature/audit/measure/orchestrate-usd-per-run.mjs`), unit USD.
-- Inputs: `orca-run` rows (`sessions`) and `session-cost` rows (`session`, `cost`).
-- Steps: (1) per run, sum `session-cost` `cost` over rows whose `session` is in the run's `sessions`; (2) median USD per run per week; a `null` cost is counted as missing `router-db`.
+- Inputs: `orca-run` rows (`sessions`, excluding `dispatcherSession`) and `session-cost` rows (`session`, `cost`).
+- Steps: (1) take the newest week with `orca-run` rows (suffix `.<week>`); (2) per run, sum `session-cost` `cost` over rows whose `session` is in `sessions`; when only a subset of a run's `sessions` has rows, still count the run (lower bound) and add `session-cost` to `missing`; exclude no-row runs with `missing` `session-cost`; a `null` cost excludes the run with `missing` `router-db`; (3) median USD per run.
 - Missing: calls outside 9router are not counted.
 
 **Judge.** None.

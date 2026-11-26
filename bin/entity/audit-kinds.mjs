@@ -62,7 +62,7 @@ export const KIND_TABLE = Object.freeze({
     fields: { 1: {
       project: 'string', item: 'string', lead: 'string', cli: 'string',
       handoffAt: 'string', endedAt: 'string', end: 'string',
-      '?pr': 'number|null', '?commits': 'number|null', sessions: 'array', '?ownerTurns': 'number|null',
+      '?pr': 'number|null', '?commits': 'number|null', sessions: 'array', '?dispatcherSession': 'string|null', '?ownerTurns': 'number|null',
     } },
   },
 });

@@ -6,6 +6,8 @@ import { isoWeek } from '../../../entity/audit-history.mjs';
 import { KIND_TABLE } from '../../../entity/audit-kinds.mjs';
 import { projectList } from '../../../entity/project.mjs';
 import { prCommitCount } from '../../../infra/gh.mjs';
+import { project as repoProject } from '../../../infra/git.mjs';
+import { ROOT } from '../../../infra/roots.mjs';
 import { recentTranscripts } from '../../../source/claude.mjs';
 
 const parsePr = detail => {
@@ -29,16 +31,18 @@ function endedRunsForProject(project, bank) {
     if (eIdx === -1) continue;
     const handoff = events[hIdx], endEv = events[eIdx];
     const handoffMs = Date.parse(handoff.t), endedMs = Date.parse(endEv.t);
+    if (!Number.isFinite(handoffMs) || !Number.isFinite(endedMs)) continue;
+    const dispatcherSession = typeof handoff.session === 'string' && handoff.session ? handoff.session : null;
     const sessions = [...new Set(events.filter(e => {
       const ms = Date.parse(e.t);
-      return Number.isFinite(ms) && ms >= handoffMs && ms <= endedMs && typeof e.session === 'string' && e.session;
+      return Number.isFinite(ms) && ms >= handoffMs && ms <= endedMs && typeof e.session === 'string' && e.session && e.session !== dispatcherSession;
     }).map(e => e.session))];
     const end = endEv.action === 'merge' ? 'merge' : 'drop';
     runs.push({
       project, item, lead: handoff.actor || '?', cli: handoff.cli || '?',
       handoffAt: handoff.t, endedAt: endEv.t, end,
       pr: end === 'merge' ? parsePr(endEv.detail) : null,
-      sessions, handoffMs, endedMs,
+      sessions, dispatcherSession, handoffMs, endedMs,
     });
   }
   return runs;
@@ -83,20 +87,20 @@ function buildTranscriptLookup(sinceMs, transcriptRoot) {
 
 export default {
   kind: 'orca-run',
-  collect({ bank, history = [], commitCount = prCommitCount, transcriptRoot } = {}) {
+  collect({ bank, history = [], commitCount = prCommitCount, repoRoot = ROOT, frameworkProject = repoProject(repoRoot), transcriptRoot } = {}) {
     const written = new Set(history.filter(r => r.kind === 'orca-run').map(r => r.key ?? KIND_TABLE['orca-run'].key(r)));
     const fresh = projectList(bank)
       .flatMap(p => endedRunsForProject(p, bank))
       .filter(r => !written.has(KIND_TABLE['orca-run'].key(r)));
     if (!fresh.length) return [];
     const minMs = transcriptRoot ? 0 : Math.min(...fresh.map(r => r.handoffMs).filter(Number.isFinite));
-    const countTurns = fresh.some(r => r.sessions.length > 0) ? buildTranscriptLookup(Number.isFinite(minMs) ? minMs : 0, transcriptRoot) : () => null;
+    const countTurns = fresh.some(r => r.sessions.length > 0 || r.dispatcherSession) ? buildTranscriptLookup(Number.isFinite(minMs) ? minMs : 0, transcriptRoot) : () => null;
     return fresh.map(({ handoffMs, endedMs, ...r }) => ({
       kind: 'orca-run',
       week: isoWeek(new Date(endedMs)),
       ...r,
-      commits: r.pr !== null ? commitCount(r.pr) : null,
-      ownerTurns: countTurns(r.sessions, handoffMs, endedMs),
+      commits: r.pr !== null && r.project === frameworkProject ? commitCount(r.pr, repoRoot) : null,
+      ownerTurns: countTurns(r.dispatcherSession ? [...r.sessions, r.dispatcherSession] : r.sessions, handoffMs, endedMs),
     }));
   },
 };
