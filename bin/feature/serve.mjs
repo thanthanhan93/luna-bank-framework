@@ -271,6 +271,13 @@ const server = createServer(async (req, res) => {
       case 'GET /api/stamp': return send(200, JSON.stringify({ stamp: stampOf() }), 'application/json');
       case 'GET /api/file': { const f = safe(q('p')); return f ? send(200, readFileSync(f, 'utf8')) : send(404, 'not found'); }
       case 'GET /api/open': { const f = safe(q('p')); return f && f.endsWith('.html') ? (res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': 'sandbox allow-scripts', 'x-frame-options': 'DENY' }), res.end(readFileSync(f))) : send(404, 'not found'); }
+      case 'GET /api/dashboard': {
+        const proj = q('project') ?? '';
+        if (!isProjectName(proj)) return send(400, 'bad project');
+        const dir = join(BANK, 'work', proj, 'docs', 'audit-measures-dashboard');
+        const htmls = filesDeep(dir, { soft: true, keep: f => f.endsWith('.html') }); // sorted: date-prefixed names, last is the newest
+        return htmls.length ? send(200, readFileSync(join(dir, htmls[htmls.length - 1])), 'text/html; charset=utf-8') : send(404, 'no dashboard');
+      }
       case 'GET /api/search': {
         const query = q('q') ?? '', { hasTerms, searchFull } = await import('./search.mjs');
         if (!hasTerms(query)) return send(200, JSON.stringify({ status: '', hits: [] }), 'application/json');
