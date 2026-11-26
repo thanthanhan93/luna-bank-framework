@@ -14,6 +14,7 @@ dispatch: <ctx_id>              # optional; Orca dispatch id when running
 # <title>
 Intent: <why + finish line, one line>
 Parent: <item id>               # optional
+Measure: <measure id>           # optional; the audit measure this item targets
 Cause: <path:line or PR n>      # kind fix: the first place the system went wrong
 catchable: yes|no               # kind fix: whether the process should have caught it
 Todo:
@@ -27,9 +28,10 @@ Plan: <path>                    # optional
 
 - Kind: `fix` restores intended behaviour; `feat` adds behaviour; `chore` changes no behaviour (docs, refactor, data); `decision` the finish line is a recorded decision. Every kind ends as in Done.
 - Id: title slug, no type prefix, length within `ID_MAX` 60 (`bin/entity/backlog.mjs`), title <= 5 words (the sentence goes to Intent); existing ids keep their prefix and it carries no meaning; `--id` remains the escape hatch. Kind is read from frontmatter only.
-- Add: `bank backlog add "<title>" --kind <kind> [--parent <id>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>]`; `--kind` is required, `--waits-on` requires `--intent` (and not self or a done item id); lane is derived automatically (no `Intent:` → `triage`; `waits-on:` open item or condition → `todo`; else `ready`, no `--assignee` required); `--parent` names an open or done item.
+- Add: `bank backlog add "<title>" --kind <kind> [--parent <id>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no]`; `--kind` is required, `--waits-on` requires `--intent` (and not self or a done item id); lane is derived automatically (no `Intent:` → `triage`; `waits-on:` open item or condition → `todo`; else `ready`, no `--assignee` required); `--parent` names an open or done item.
 - Link: `<id>.claim`; line 1 the branch, line 2 `checkout: <absolute git common dir>`, line 3 `linked: <ISO time>`. Meaning: glossary `Item link`. `claim` accepts `--branch <b> --checkout <dir>` for dispatcher claims; without flags it refuses the main checkout, a detached HEAD and `done/` items.
-- Cause: a `kind: fix` item carries `Cause:` and `catchable:` before it closes; `backlog done` and `backlog sync` warn when either is missing.
+- Measure: `backlog add --measure` / `status --measure` writes `Measure:` and refuses an id `bank audit report` does not know.
+- Cause: a `kind: fix` item carries `Cause:` and `catchable:` before it closes (written by `backlog add` / `status` with `--cause` and `--catchable`); `backlog done` and `backlog sync` warn when either is missing.
 - Done: `backlog sync` moves an item whose link has landed to `done/` and promotes `todo` items to `ready` once their `waits-on:` item is done; `backlog done <id> --evidence <path>` closes any kind by hand (decision without PR, merge outside GitHub, parent, stacked PR), sets `status: done` and writes `Done:`. Statuses: glossary `Item status`.
 - Todo: lines are steps done on the branch before merge; never write merge or `backlog done` steps (if an open line carries one after its branch step finishes, drop that tail with `--replace` before ticking); a step that must run after merge becomes its own item before the PR opens.
 - Parent: a child item carries `Parent: <item id>` and its own `Plan:`; the parent closes as in Done.
@@ -37,9 +39,9 @@ Plan: <path>                    # optional
 - Notes and Comments: `## Notes` holds item context (pointer to work doc, gotchas) updated during work; `## Comments` is append-only results and phase history.
 - Commands: create, edit, rename, and move links and item files only through `backlog` commands, except `## Notes` for item context.
   - `show <id>`: bounded read view.
-  - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: run by the status mover (`kanban.md` Mover); the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
+  - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: run by the status mover (`kanban.md` Mover); the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
     - `--by` defaults to `dispatcher`; a mover that is not the dispatcher passes `--by <agent>`.
-    - `<status>` is optional when editing `--intent` or `--waits-on`; pre-dispatch lane derives as in Add, while `running`/`review`/`blocked` are mover-set and `done` comes from Done.
+    - `<status>` is optional when editing `--intent`, `--waits-on`, `--measure`, `--cause`, or `--catchable`; pre-dispatch lane derives as in Add, while `running`/`review`/`blocked` are mover-set and `done` comes from Done.
     - `blocked` requires `--comment`; `running` requires `assignee:`.
     - `--waits-on` is valid only for `todo` or pre-dispatch edit; `--dispatch` only for `running`.
     - Refuses `done`, non-`triage` without `Intent:`, `todo` without `waits-on:` or naming self/done item, and `ready`/`running` while `waits-on:` names an open item.

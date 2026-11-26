@@ -11,15 +11,15 @@ import { cfg } from '../infra/config.mjs';
 import { isProjectName } from '../entity/project.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
-import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, updateTodos, formatShow, withItemLock, mutateItem, closeItem } from '../entity/backlog.mjs';
+import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, setMeasure, setCause, setCatchable, updateTodos, formatShow, withItemLock, mutateItem, closeItem } from '../entity/backlog.mjs';
 
-const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>]`;
+const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no]`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
 const VERBS = ['list', 'show', 'add', 'status', 'assign', 'comment', 'todo', 'claim', 'done', 'release', 'drop', 'sync'];
 
 const TODO_USAGE = 'usage: bank backlog todo <id> (--add "<text>" | --done <n> | --replace <n> "<text>")';
 const TODO_FLAGS = new Set(['--done', '--add', '--replace']);
-const VALUE_FLAGS = ['--id', '--source', '--intent', '--kind', '--parent', '--evidence', '--assignee', '--waits-on', '--dispatch', '--comment', '--reason', '--by', '--done', '--add', '--branch', '--checkout'];
+const VALUE_FLAGS = ['--id', '--source', '--intent', '--kind', '--parent', '--evidence', '--assignee', '--waits-on', '--dispatch', '--comment', '--reason', '--by', '--done', '--add', '--branch', '--checkout', '--measure', '--cause', '--catchable'];
 const TWO_VALUE_FLAGS = ['--replace'];
 const badFlagVal = v => v === undefined || v.startsWith('--') || !String(v).trim();
 const oneLine = s => String(s || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
@@ -92,7 +92,30 @@ function showVerb(X, a) {
   return 0;
 }
 
-function addVerb(X) {
+async function validateMetaFlags(verb, { hasFlag, flag }) {
+  let measure = '', cause = '', catchable = '';
+  if (hasFlag('--measure')) {
+    const raw = flag('--measure');
+    measure = oneLine(raw);
+    if (badFlagVal(raw) || !measure) return { ok: false, error: `bank: backlog ${verb}: --measure needs a non-empty measure id` };
+    const { MEASURES } = await import('./audit/measures.mjs');
+    const known = MEASURES.map(m => m.name);
+    if (!known.includes(measure)) return { ok: false, error: `bank: backlog ${verb}: unknown measure id ${measure} (known: ${known.join(', ')})` };
+  }
+  if (hasFlag('--cause')) {
+    const raw = flag('--cause');
+    cause = oneLine(raw);
+    if (badFlagVal(raw) || !cause) return { ok: false, error: `bank: backlog ${verb}: --cause needs a non-empty cause` };
+  }
+  if (hasFlag('--catchable')) {
+    const raw = flag('--catchable');
+    catchable = oneLine(raw);
+    if (badFlagVal(raw) || !['yes', 'no'].includes(catchable)) return { ok: false, error: `bank: backlog ${verb}: --catchable must be yes or no` };
+  }
+  return { ok: true, measure, cause, catchable };
+}
+
+async function addVerb(X) {
   const { proj, d, p, c, hasFlag, flag, positional } = X;
   const kind = flag('--kind');
   if (!KINDS.includes(kind)) { console.error(`${ADD_USAGE}`); return 2; }
@@ -106,6 +129,8 @@ function addVerb(X) {
   if (hasFlag('--intent') && badFlagVal(flag('--intent'))) { console.error('bank: backlog add: --intent needs a non-empty finish line'); return 2; }
   if (hasFlag('--assignee') && badToken(flag('--assignee'))) { console.error('bank: backlog add: --assignee needs a non-empty agent id'); return 2; }
   if (hasFlag('--waits-on') && (badFlagVal(flag('--waits-on')) || isListWaitsOn(flag('--waits-on')))) { console.error('bank: backlog add: --waits-on needs a single item id or condition'); return 2; }
+  const meta = await validateMetaFlags('add', X);
+  if (!meta.ok) { console.error(meta.error); return 2; }
   const source = oneLine(flag('--source'));
   const intent = oneLine(flag('--intent'));
   const assignee = hasFlag('--assignee') ? flag('--assignee').trim() : '';
@@ -123,7 +148,15 @@ function addVerb(X) {
     ...(waitsOn ? [`waits-on: ${waitsOn}`] : []),
     ...(source ? [`source: ${source}`] : []),
   ];
-  const body = `# ${title}\n${intent ? `Intent: ${intent}\n` : ''}${parent ? `Parent: ${parent}\n` : ''}Todo:\n`;
+  const body = [
+    `# ${title}`,
+    ...(intent ? [`Intent: ${intent}`] : []),
+    ...(parent ? [`Parent: ${parent}`] : []),
+    ...(meta.measure ? [`Measure: ${meta.measure}`] : []),
+    ...(meta.cause ? [`Cause: ${meta.cause}`] : []),
+    ...(meta.catchable ? [`catchable: ${meta.catchable}`] : []),
+    'Todo:\n',
+  ].join('\n');
   const rc = withItemLock(proj, id, () => {
     if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
     mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true });
@@ -140,10 +173,10 @@ function addVerb(X) {
   console.log(id); return 0;
 }
 
-function statusVerb(X, a) {
+async function statusVerb(X, a) {
   const { proj, hasFlag, flag, positional } = X;
   const nextArg = positional[1];
-  const isEditOnly = !nextArg && (hasFlag('--intent') || hasFlag('--waits-on'));
+  const isEditOnly = !nextArg && (hasFlag('--intent') || hasFlag('--waits-on') || hasFlag('--measure') || hasFlag('--cause') || hasFlag('--catchable'));
   if (!isEditOnly) {
     if (!nextArg || !STATUSES.includes(nextArg)) { console.error(`bank: backlog status: <status> must be one of ${STATUSES.join('|')}`); return 2; }
     if (nextArg === 'done') { console.error(`bank: backlog status: use backlog done ${a} to mark an item done`); return 2; }
@@ -155,6 +188,8 @@ function statusVerb(X, a) {
   if (hasFlag('--dispatch') && (isEditOnly || nextArg !== 'running')) { console.error('bank: backlog status: --dispatch is only valid for running'); return 2; }
   if (hasFlag('--comment') && badFlagVal(flag('--comment'))) { console.error('bank: backlog status: --comment needs non-empty text'); return 2; }
   if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog status: --by needs a non-empty author'); return 2; }
+  const meta = await validateMetaFlags('status', X);
+  if (!meta.ok) { console.error(meta.error); return 2; }
 
   const res = applyStatus(X, a, { isEditOnly, nextArg });
   if (!res.ok) { console.error(res.error); return res.code || 2; }
@@ -207,6 +242,9 @@ export function applyStatus(X, a, { isEditOnly, nextArg }) {
         : deriveLane(proj, { status: '', intent, waitsOn });
 
     let nextContent = newIntent ? setIntent(content, newIntent) : content;
+    if (hasFlag('--measure')) nextContent = setMeasure(nextContent, oneLine(flag('--measure')));
+    if (hasFlag('--cause')) nextContent = setCause(nextContent, oneLine(flag('--cause')));
+    if (hasFlag('--catchable')) nextContent = setCatchable(nextContent, oneLine(flag('--catchable')));
     const kv = { status: next, 'waits-on': next === 'todo' ? waitsOn : null };
     if (next === 'running' && dispatchId) kv.dispatch = dispatchId;
     nextContent = setFm(nextContent, kv);
@@ -408,16 +446,16 @@ function doneVerb(X, a) {
 
 const TAKEN_VERBS = { release: releaseVerb, drop: dropVerb, done: doneVerb };
 
-function backlogCmd(proj, [verb, ...args]) {
+async function backlogCmd(proj, [verb, ...args]) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); return 2; }
   const X = { proj, d: bdir(proj), p: id => itemPath(proj, id), c: id => claimPath(proj, id), args, ...parseVerbArgs(args) };
   const a = X.positional[0];
   if (verb === 'list') return listVerb(X);
   if (!a) { console.error(`bank: backlog ${verb}: missing <id|title> (an argument starting with -- is read as a flag)`); return 2; }
-  if (verb === 'add') return addVerb(X);
+  if (verb === 'add') return await addVerb(X);
   if (!okId(a) || !existsSync(X.p(a))) { console.error(`unknown item ${a}; run backlog list`); return 2; }
   if (verb === 'show') return showVerb(X, a);
-  if (verb === 'status') return statusVerb(X, a);
+  if (verb === 'status') return await statusVerb(X, a);
   if (verb === 'assign') return assignVerb(X, a);
   if (verb === 'comment') return commentVerb(X, a);
   if (verb === 'todo') return todoVerb(X, a);
@@ -439,7 +477,7 @@ export async function backlogMain(args = []) {
     return 2;
   }
   if (verb === 'sync') return await syncVerb(proj, allRest.includes('--bg'));
-  try { return backlogCmd(proj, allRest); } catch (e) { console.error(`bank: backlog: ${e.message}`); return 2; }
+  try { return await backlogCmd(proj, allRest); } catch (e) { console.error(`bank: backlog: ${e.message}`); return 2; }
 }
 
 async function syncVerb(proj, bg) {

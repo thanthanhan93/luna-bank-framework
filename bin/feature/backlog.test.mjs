@@ -627,12 +627,13 @@ test('backlog done: a kind fix item without Cause: or catchable: warns on stderr
   const bank = SHARED_BANK, repo = mkrepo('cw1');
   put(bank, 'work/cw1/backlog/bad.md', '---\nkind: fix\n---\n# B\nIntent: x done\nTodo:\n');
   put(bank, 'work/cw1/backlog/good.md', '---\nkind: fix\n---\n# G\nIntent: x done\nCause: bin/a.mjs:3\ncatchable: no\nTodo:\n');
+  put(bank, 'work/cw1/backlog/good-pr.md', '---\nkind: fix\n---\n# GP\nIntent: x done\nCause: PR 642\ncatchable: no\nTodo:\n');
   put(bank, 'work/cw1/backlog/feat-one.md', '---\nkind: feat\n---\n# F\nIntent: x done\nTodo:\n');
   const bad = await bl(repo, 'done', 'bad', '--project', 'cw1');
   assert.equal(bad.status, 0);
   assert.match(bad.stderr, /^warn: bad is kind fix and closes without Cause: and catchable: yes\|no$/m);
   assert.equal(existsSync(join(bank, 'work/cw1/backlog/bad.md')), false);
-  for (const id of ['good', 'feat-one']) {
+  for (const id of ['good', 'good-pr', 'feat-one']) {
     const r = await bl(repo, 'done', id, '--project', 'cw1');
     assert.equal(r.status, 0); assert.doesNotMatch(r.stderr, /warn:/, id);
   }
@@ -1379,4 +1380,64 @@ test('backlog list: [idle <n>d] suffix from last status change, comment or Todo 
   const doneList = await bl(repo, 'list');
   assert.doesNotMatch(doneList.stdout, /created-item.*\[idle /);
   assert.doesNotMatch(doneList.stdout, /\[idle 8d\]/);
+});
+
+test('backlog add and status: --measure, --cause and --catchable write header lines and validate values', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('mcf1');
+  const badMeasure = await bl(repo, 'add', '--kind', 'feat', 'Bad Measure', '--measure', 'no-such-measure', '--project', 'mcf1');
+  assert.equal(badMeasure.status, 2);
+  assert.match(badMeasure.stderr, /unknown measure id no-such-measure \(known: .*session-start-chars/);
+  assert.equal(existsSync(join(bank, 'work/mcf1/backlog/bad-measure.md')), false);
+
+  const badCatchable = await bl(repo, 'add', '--kind', 'fix', 'Bad Catchable', '--catchable', 'maybe', '--project', 'mcf1');
+  assert.equal(badCatchable.status, 2);
+  assert.match(badCatchable.stderr, /--catchable must be yes or no/);
+  assert.equal(existsSync(join(bank, 'work/mcf1/backlog/bad-catchable.md')), false);
+
+  const emptyCause = await bl(repo, 'add', '--kind', 'fix', 'Empty Cause', '--cause', '   ', '--project', 'mcf1');
+  assert.equal(emptyCause.status, 2);
+  assert.equal(existsSync(join(bank, 'work/mcf1/backlog/empty-cause.md')), false);
+
+  const parent = await bl(repo, 'add', '--kind', 'feat', 'Parent Item', '--intent', 'parent done', '--project', 'mcf1');
+  assert.equal(parent.status, 0, parent.stderr);
+
+  const ok = await bl(
+    repo, 'add', '--kind', 'fix', 'Good Item',
+    '--intent', 'fix it',
+    '--parent', 'parent-item',
+    '--measure', 'session-start-chars',
+    '--cause', 'bin/feature/context.mjs:10',
+    '--catchable', 'yes',
+    '--project', 'mcf1',
+  );
+  assert.equal(ok.status, 0, ok.stderr);
+  const f = join(bank, 'work/mcf1/backlog/good-item.md');
+  const txt = readFileSync(f, 'utf8');
+  assert.match(txt, /# Good Item\nIntent: fix it\nParent: parent-item\nMeasure: session-start-chars\nCause: bin\/feature\/context\.mjs:10\ncatchable: yes\nTodo:\n/);
+
+  const plain = await bl(repo, 'add', '--kind', 'fix', 'Plain Item', '--intent', 'fix plain', '--project', 'mcf1');
+  assert.equal(plain.status, 0, plain.stderr);
+  const pf = join(bank, 'work/mcf1/backlog/plain-item.md');
+
+  const badStatusMeasure = await bl(repo, 'status', 'plain-item', '--measure', 'unknown-id', '--project', 'mcf1');
+  assert.equal(badStatusMeasure.status, 2);
+  assert.match(badStatusMeasure.stderr, /unknown measure id unknown-id \(known: .*session-start-chars/);
+
+  const badStatusCatchable = await bl(repo, 'status', 'plain-item', '--catchable', 'nope', '--project', 'mcf1');
+  assert.equal(badStatusCatchable.status, 2);
+
+  const editMeasure = await bl(repo, 'status', 'plain-item', '--measure', 'session-start-chars', '--project', 'mcf1');
+  assert.equal(editMeasure.status, 0, editMeasure.stderr);
+  assert.match(editMeasure.stdout, /plain-item: ready -> ready/);
+
+  const editCause = await bl(repo, 'status', 'plain-item', '--cause', 'PR 642', '--catchable', 'no', '--project', 'mcf1');
+  assert.equal(editCause.status, 0, editCause.stderr);
+  assert.match(editCause.stdout, /plain-item: ready -> ready/);
+  const pTxt = readFileSync(pf, 'utf8');
+  assert.match(pTxt, /# Plain Item\nIntent: fix plain\nMeasure: session-start-chars\nCause: PR 642\ncatchable: no\nTodo:\n/);
+
+  const withStatus = await bl(repo, 'status', 'plain-item', 'review', '--measure', 'recorded-mistakes', '--project', 'mcf1');
+  assert.equal(withStatus.status, 0, withStatus.stderr);
+  assert.match(readFileSync(pf, 'utf8'), /^status: review$/m);
+  assert.match(readFileSync(pf, 'utf8'), /^Measure: recorded-mistakes$/m);
 });
