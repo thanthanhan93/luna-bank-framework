@@ -24,6 +24,7 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 - An agent file names the owner sections it receives, never restates them; adding a section updates that list in the same commit.
 - A product prompt never cites a bank skill (`$MEMORY_BANK/skills/`) by name or path: the bank changes per user and curate rewrites it; system and framework skills may be cited. A bank skill whose steps a prompt needs moves into that prompt.
 - Never state how or when a file is loaded, linked or built (session start, INDEX, symlinks); state only what the reader does or tells the user.
+- An instruction needed at one moment goes in the prompt the reader loads then (its skill or command), never in an always-loaded file.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
 - Add a sentence only if it changes what the reader does; rationale and history stay out (they go to the log or proposal).
 - Adding to `prompts/protocol/protocol.md` or `prompts/protocol/glossary.md`: run `node bin/bank.mjs check`; the `warn: context session` line stays absent (the whole session-start load under `CONTEXT_WARN` in `bin/feature/context.mjs`).

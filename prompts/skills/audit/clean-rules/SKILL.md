@@ -1,6 +1,6 @@
 ---
 name: clean-rules
-description: "The user asks to clean up, dedupe, compress or audit bank rules or learned skills (rules/<scope>/, skills/<scope>/). Use to run the sweep, the findings report and the batch application with user approval."
+description: "The user asks to clean up, dedupe, compress or audit bank rules or learned skills (rules/<scope>/, skills/<scope>/), or to compare global rules with framework prompts. Use to run the sweep, findings report and batch application with user approval."
 ---
 ## Sweep
 
@@ -13,9 +13,22 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 - When `bank check` warns that a rules scope is over its size warning, sweep that scope and order the findings by chars saved: turn into a check, duplicate, compress, demote, then fold.
 - Report a learned skill whose moment sits inside a framework skill's flow (e.g. a PR check inside /pr) as a fold candidate: fold it by a PR into that framework skill, then remove the bank copy.
 
+## Global against prompts
+
+- On the user's order, compare every rule in `rules/global/`, learned skill in `skills/global/`, the global `CLAUDE.md` (`config/CLAUDE.md` in the bank) and every file it references (`@` citations) with every prompt file under `prompts/` in this repo, except `prompts/archive/`. Do not compare external plugins or skills.
+- Inventory the global files before the sweep; reconcile the inventory against the files reviewed and report each file not read or not assessed.
+- First Read `docs/policies/design-standards.md`; open both sites in this run before tagging a finding.
+- Tag with `file:line` on both sides:
+  - duplicate: the same trigger and outcome already in a prompt surface; recommend deleting the bank copy.
+  - conflict: the global item and a prompt surface order opposite things; name the owner and fix the other side.
+  - promote: the item holds no project-specific data and every project using the framework needs it; recommend a PR that extends the prompt file owning that topic (File roles row), then removes the bank copy.
+  - keep-global: personal preference or machine-specific; no change.
+- Promote test: without this item, a project that only has the framework repeats the miss.
+- Edits to prompt files land in an item worktree through a PR; run the cheapest rung of design-standards "Testing prompt changes" that can catch the change.
+
 ## Report
 
-- Write the findings to `docs/proposals/<date>-<slug>.md` in the item worktree (or bank `docs/<project>/proposals/<date>-<slug>.md` when the repo takes no docs PRs, per protocol Work doc), one row per finding with its recommendation, and wait for user approval before editing any rule or skill.
+- Write the findings to `docs/proposals/<date>-<slug>.md` in the item worktree (or bank `docs/<project>/proposals/<date>-<slug>.md` when the repo takes no docs PRs, per protocol Work doc), one row per finding with its label and recommendation, and wait for user approval before editing any rule or skill.
 
 ## Apply
 
