@@ -123,8 +123,8 @@ test('setup removes only existing framework links to archived skills, leaving fo
   const foreignLink = join(skillsDir, 'pick-model');
   const foreignDir = join(skillsDir, 'implementer-brief');
   const foreignTarget = tmp();
-  symlinkSync(join(ROOT_DIR, 'agent-skills/orchestration/orchestrate'), dangling);
-  symlinkSync(join(ROOT_DIR, 'archive/agent-skills/orchestration/writing-plans'), archived);
+  symlinkSync(join(ROOT_DIR, 'prompts/skills/orchestration/orchestrate'), dangling);
+  symlinkSync(join(ROOT_DIR, 'prompts/archive/agent-skills/orchestration/writing-plans'), archived);
   symlinkSync(foreignTarget, foreignLink);
   mkdirSync(foreignDir, { recursive: true });
   writeFileSync(join(foreignDir, 'SKILL.md'), 'user skill\n');
@@ -157,8 +157,8 @@ test('setup removes dangling framework links routed via symlinked framework path
   mkdirSync(skillsDir, { recursive: true });
   const danglingViaCfg = join(skillsDir, 'orchestrate');
   const archivedViaCfg = join(skillsDir, 'writing-plans');
-  symlinkSync(join(fwLink, 'agent-skills/orchestration/orchestrate'), danglingViaCfg);
-  symlinkSync(join(fwLink, 'archive/agent-skills/orchestration/writing-plans'), archivedViaCfg);
+  symlinkSync(join(fwLink, 'prompts/skills/orchestration/orchestrate'), danglingViaCfg);
+  symlinkSync(join(fwLink, 'prompts/archive/agent-skills/orchestration/writing-plans'), archivedViaCfg);
 
   const r = run({ ...env, CLAUDE_CONFIG_DIR: cfgDir }, 'setup');
   assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -180,7 +180,7 @@ test('setup preserves regular files at archived and live skill names, and CLI co
   const dangling = join(skillsDir, 'pick-model');
   writeFileSync(archivedFile, 'regular file at archived name');
   writeFileSync(liveFile, 'regular file at live skill');
-  symlinkSync(join(ROOT_DIR, 'agent-skills/orchestration/pick-model'), dangling);
+  symlinkSync(join(ROOT_DIR, 'prompts/skills/orchestration/pick-model'), dangling);
 
   const r = run(env, 'setup');
   assert.equal(r.status, 1, r.stdout + r.stderr);
@@ -199,7 +199,7 @@ test('opencode setup cleans dangling framework agent symlinks (e.g. removed crit
   const ocAgents = join(home, '.config/opencode/agents');
   mkdirSync(ocAgents, { recursive: true });
   const danglingCritic = join(ocAgents, 'critic.md');
-  symlinkSync(join(ROOT_DIR, 'agents/critic.md'), danglingCritic);
+  symlinkSync(join(ROOT_DIR, 'prompts/agents/critic.md'), danglingCritic);
   const foreignTarget = join(tmp(), 'custom-foreign-agent.md');
   writeFileSync(foreignTarget, 'foreign\n');
   const foreignLink = join(ocAgents, 'custom-foreign-agent.md');

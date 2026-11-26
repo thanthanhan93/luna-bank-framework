@@ -20,7 +20,7 @@ const writeHistory = (bank, lines) => {
 };
 
 test('current tree measure marks its result and report line', () => {
-  const [result] = runMeasure(measure, {}, { now: 0, forever: { repo: { orchestrateTree: '100644 blob abc 42\tarchive/agent-skills/orchestration/orchestrate/SKILL.md' } } });
+  const [result] = runMeasure(measure, {}, { now: 0, forever: { repo: { orchestrateTree: '100644 blob abc 42\tprompts/archive/agent-skills/orchestration/orchestrate/SKILL.md' } } });
   assert.equal(result.current, true);
   assert.match(line(result), /\(current\)$/);
 });

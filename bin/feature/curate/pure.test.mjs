@@ -287,8 +287,8 @@ test('sliceMarkdownSections: missing heading returns empty string; missing + exi
 });
 
 test('sliceMarkdownSections: real-file smoke test on protocol.md and glossary.md', () => {
-  const protocolFile = join(import.meta.dirname, '..', '..', '..', 'protocol', 'protocol.md');
-  const glossaryFile = join(import.meta.dirname, '..', '..', '..', 'protocol', 'glossary.md');
+  const protocolFile = join(import.meta.dirname, '..', '..', '..', 'prompts', 'protocol', 'protocol.md');
+  const glossaryFile = join(import.meta.dirname, '..', '..', '..', 'prompts', 'protocol', 'glossary.md');
   const protocolText = readFileSync(protocolFile, 'utf8');
   const glossaryText = readFileSync(glossaryFile, 'utf8');
 

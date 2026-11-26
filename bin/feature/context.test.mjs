@@ -40,7 +40,7 @@ test('protocol: `context protocol` prints it once, alone; rules and rules --glob
 });
 
 test('glossary: `context glossary` prints protocol/glossary.md once, alone; no bank prints nothing, exit 0', () => {
-  const bank = tmp(), repo = mkrepo('pg'), src = readFileSync(fileURLToPath(new URL('../../protocol/glossary.md', import.meta.url)), 'utf8');
+  const bank = tmp(), repo = mkrepo('pg'), src = readFileSync(fileURLToPath(new URL('../../prompts/protocol/glossary.md', import.meta.url)), 'utf8');
   put(bank, 'rules/global/g.md', 'GLOBAL RULE\n');
   for (const cwd of [repo, tmp()]) {
     const r = run(bank, cwd, 'context', 'glossary'), o = r.stdout;
@@ -56,7 +56,7 @@ test('protocol: missing protocol.md prints the missing message, exit 0; no bank 
   const fw = tmp(), bank = tmp(); cpSync(new URL('..', import.meta.url).pathname, join(fw, 'bin'), { recursive: true });
   cpSync(new URL('../../config', import.meta.url).pathname, join(fw, 'config'), { recursive: true });
   const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'context', 'protocol'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
-  assert.equal(r.status, 0); assert.equal(r.stdout, `bank: protocol.md missing at ${join(fw, 'protocol/protocol.md')}\n`);
+  assert.equal(r.status, 0); assert.equal(r.stdout, `bank: protocol.md missing at ${join(fw, 'prompts/protocol/protocol.md')}\n`);
   const n = run(join(tmp(), 'nobank'), tmp(), 'context', 'protocol');
   assert.equal(n.status, 0); assert.equal(n.stdout, '');
 });
@@ -65,10 +65,7 @@ test('skills, agents, and protocol independent of repo docs and ADRs', () => {
   const root = new URL('../..', import.meta.url).pathname;
   const re = /\bADR \d|docs\/spec\/memory|README\.md#/;
   const files = [
-    ...readdirSync(join(root, 'agent-skills'), { recursive: true }).filter(f => f.endsWith('.md')).map(f => join('agent-skills', f)),
-    ...readdirSync(join(root, 'commands'), { recursive: true }).filter(f => f.endsWith('.md')).map(f => join('commands', f)),
-    ...readdirSync(join(root, 'agents')).filter(f => f.endsWith('.md')).map(f => join('agents', f)),
-    ...readdirSync(join(root, 'protocol')).filter(f => f.endsWith('.md')).map(f => join('protocol', f)),
+    ...readdirSync(join(root, 'prompts'), { recursive: true }).filter(f => f.endsWith('.md')).map(f => join('prompts', f)),
   ];
   const hits = [];
   for (const rel of files) {
@@ -176,7 +173,7 @@ test('context protocol: resolves BANK_REF and ref files exist on disk', () => {
   const bank = tmp(), repo = mkrepo('p-ref');
   const o = run(bank, repo, 'context', 'protocol').stdout;
   assert.doesNotMatch(o, /\$\{BANK_REF\}|\$\{BANK_BIN\}|\$\{MEMORY_BANK/);
-  const protoDir = fileURLToPath(new URL('../../protocol', import.meta.url));
+  const protoDir = fileURLToPath(new URL('../../prompts/protocol', import.meta.url));
   assert.match(o, new RegExp(join(protoDir, 'log\\.md')));
   const matches = [...o.matchAll(new RegExp(`${protoDir}/[a-zA-Z0-9._-]+\\.md`, 'g'))];
   assert.ok(matches.length >= 3);
@@ -197,7 +194,7 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(gl, /^#### Pointer\n\nOne line in an overview note: an alias, a repo path, a docs location, an entry point, or a cross-project Related\./m);
   assert.match(gl, /^#### Explaining fact\n\nA knowledge note about how or why, a number, undocumented behaviour, or history\./m);
   assert.doesNotMatch(o, /^\s*- (Pointer|Explaining fact) \(/m, 'definitions live in glossary.md only');
-  const km = readFileSync(fileURLToPath(new URL('../../protocol/knowledge.md', import.meta.url)), 'utf8');
+  const km = readFileSync(fileURLToPath(new URL('../../prompts/protocol/knowledge.md', import.meta.url)), 'utf8');
   for (const h of ['## Purpose', '## Aliases', '## Repo path', '## Docs', '## Entry points', '## Related']) {
     assert.ok(km.includes(h), `knowledge.md missing ${h}`);
   }
@@ -208,7 +205,7 @@ test('overview quality protocol and knowledge.md template', () => {
   assert.match(km, /pointer edit leaves `source` unchanged/);
   assert.match(km, /never add a duplicate heading/);
   assert.match(km, /every line.*old value/);
-  const lg = readFileSync(fileURLToPath(new URL('../../protocol/log.md', import.meta.url)), 'utf8');
+  const lg = readFileSync(fileURLToPath(new URL('../../prompts/protocol/log.md', import.meta.url)), 'utf8');
   assert.match(lg, /CORRECTS <path>: <wrong> -> <right> \(<source>\)/);
   assert.match(lg, /\(bank: <path>\)/);
 });
@@ -229,13 +226,13 @@ test('work doc write rule routes durable docs via knowledge search without requi
   assert.equal(sr.status, 0, sr.stderr);
   assert.match(sr.stdout, /knowledge\/global\/no-repo-docs-prs\.md/);
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const km = readFileSync(join(root, 'protocol/knowledge.md'), 'utf8');
+  const km = readFileSync(join(root, 'prompts/protocol/knowledge.md'), 'utf8');
   assert.match(km, /declared docless or taking no docs PRs \(in a knowledge note or overview\)/);
-  const wr = readFileSync(join(root, 'commands/curate/agents/curate-writer.md'), 'utf8');
+  const wr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-writer.md'), 'utf8');
   assert.match(wr, /neither the overview nor any knowledge note \(check `index=`\) says the repo takes no docs or no docs PRs/);
-  const ak = readFileSync(join(root, 'agent-skills/audit/audit-knowledge/SKILL.md'), 'utf8');
+  const ak = readFileSync(join(root, 'prompts/skills/audit/audit-knowledge/SKILL.md'), 'utf8');
   assert.match(ak, /`bank search <p> docs`.*owner decisions/);
-  const cr = readFileSync(join(root, 'agent-skills/audit/clean-rules/SKILL.md'), 'utf8');
+  const cr = readFileSync(join(root, 'prompts/skills/audit/clean-rules/SKILL.md'), 'utf8');
   assert.match(cr, /bank `docs\/<project>\/proposals\/<date>-<slug>\.md` when the repo takes no docs PRs/);
   const gl = run(bank, repo, 'context', 'glossary').stdout;
   const glWork = gl.slice(gl.indexOf('#### Work doc'), gl.indexOf('#### Bank docs'));
@@ -246,30 +243,30 @@ test('work doc write rule routes durable docs via knowledge search without requi
 
 test('curate agents: extractor has no in-repo reason; dedup agent is removed', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const ext = readFileSync(join(root, 'commands/curate/agents/curate-extractor.md'), 'utf8');
+  const ext = readFileSync(join(root, 'prompts/commands/curate/agents/curate-extractor.md'), 'utf8');
   assert.ok(!ext.includes('in-repo'), 'curate-extractor.md must not carry the `in-repo` drop reason (repo-grep pre-step owns in-repo evidence)');
   assert.ok(!ext.includes('protocol/knowledge.md'), 'extractor does not receive the knowledge slice: no clause pre-judging');
   assert.ok(!ext.includes("keep"), "extractor has no keep field: stub signals are not curated");
-  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
+  const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   assert.match(dr, /"skip": "not-rule"/, 'drafter membership fail skips with not-rule');
   assert.ok(!/Membership[^\n]*no-evidence/.test(dr), 'membership bullet no longer uses no-evidence');
-  assert.ok(!existsSync(join(root, 'commands/curate/agents/curate-dedup.md')), 'curate-dedup.md must be gone (dedup role removed from the funnel)');
+  assert.ok(!existsSync(join(root, 'prompts/commands/curate/agents/curate-dedup.md')), 'curate-dedup.md must be gone (dedup role removed from the funnel)');
 });
 
 test('curate agents: extractor emits an optional quote; drafter lessons= line documents it', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const ext = readFileSync(join(root, 'commands/curate/agents/curate-extractor.md'), 'utf8');
+  const ext = readFileSync(join(root, 'prompts/commands/curate/agents/curate-extractor.md'), 'utf8');
   assert.match(ext, /\{line, section, claim, label, scope, quote\?\}/, 'candidate schema lists quote?');
   assert.match(ext, /- `quote`[^\n]*user <YYYY-MM-DD> "<text>"/, 'a quote bullet names the shape');
   assert.match(ext, /"label": "lesson"[^\n]*"quote": "user /, 'the example carries one quote');
-  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
+  const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   const l = dr.split('\n').find(x => x.startsWith('- `lessons=`'));
   assert.match(l, /quote/, 'lessons= line documents quote');
 });
 
 test('curate-drafter: evidence takes a user quote from the claim and an untagged Failures line; curator.md matches', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
+  const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   const ev = dr.split('\n').find(l => l.startsWith('   - Evidence:'));
   assert.ok(ev, 'Evidence bullet exists');
   assert.match(ev, /claim's `quote`/);
@@ -282,7 +279,7 @@ test('curate-drafter: evidence takes a user quote from the claim and an untagged
 
 test('curate-drafter: an already-covered lesson skips as covered, never no-evidence', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
+  const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   const bullet = n => dr.split('\n').find(l => l.startsWith(`   - ${n}:`));
   assert.match(bullet('Worth'), /"skip": "covered"/);
   assert.match(bullet('Worth'), /a path you did not read is not a cover/, 'drafter reads the covering path before citing it');
@@ -294,7 +291,7 @@ test('curate-drafter: an already-covered lesson skips as covered, never no-evide
 
 test('curate-drafter: a situation that recurs by its nature meets rule condition 1 with one witness (Destination)', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
+  const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   const dest = dr.split('\n').find(l => l.startsWith('   - Destination:'));
   assert.match(dest, /recurs by (its|the) nature[^.]*one witness/, 'Destination bullet carries the recurrence reading');
   const mem = dr.split('\n').find(l => l.startsWith('   - Membership:'));
@@ -303,11 +300,11 @@ test('curate-drafter: a situation that recurs by its nature meets rule condition
 
 test('curate agents: do-not-capture exclusions in extractor and drafter', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const ext = readFileSync(join(root, 'commands/curate/agents/curate-extractor.md'), 'utf8');
+  const ext = readFileSync(join(root, 'prompts/commands/curate/agents/curate-extractor.md'), 'utf8');
   assert.match(ext, /unresolved failures.*fact/i);
   assert.match(ext, /negative claims about a tool/i);
   assert.ok(!ext.includes('keep'), 'extractor still has no keep field');
-  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
+  const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   assert.match(dr, /Do not capture:.*"skip": "not-rule"/);
   assert.match(dr, /unresolved failures/i);
   assert.match(dr, /negative claims about tools/i);
@@ -319,9 +316,9 @@ test('curate agents: do-not-capture exclusions in extractor and drafter', () => 
 
 test('curate-writer: single session, no overview writes, pointer skip, manifest output', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const wr = readFileSync(join(root, 'commands/curate/agents/curate-writer.md'), 'utf8');
-  const sk = readFileSync(join(root, 'commands/curate/SKILL.md'), 'utf8');
-  const rf = readFileSync(join(root, 'commands/curate/references/report-format.md'), 'utf8');
+  const wr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-writer.md'), 'utf8');
+  const sk = readFileSync(join(root, 'prompts/commands/curate/SKILL.md'), 'utf8');
+  const rf = readFileSync(join(root, 'prompts/commands/curate/references/report-format.md'), 'utf8');
   assert.match(wr, /^model: sonnet$/m, 'writer is one sonnet session (commit a3e8bce)');
   assert.ok(!wr.includes('curate-dedup'), 'writer must not reference the removed dedup role');
   assert.ok(!wr.includes('overview.md'), 'writer never creates knowledge/<p>/overview.md (pointer-routing cut)');
@@ -345,8 +342,8 @@ test('curate-writer: single session, no overview writes, pointer skip, manifest 
 
 test('curate-drafter: reads decisions= slice, not the ledger', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const dr = readFileSync(join(root, 'commands/curate/agents/curate-drafter.md'), 'utf8');
-  const sk = readFileSync(join(root, 'commands/curate/SKILL.md'), 'utf8');
+  const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
+  const sk = readFileSync(join(root, 'prompts/commands/curate/SKILL.md'), 'utf8');
   assert.match(dr, /decisions=.*decisions-rule\.txt/, 'decisions= input is decisions-rule.txt');
   assert.ok(!dr.includes('rules/declined.jsonl'), 'drafter never reads the ledger itself');
   assert.match(dr, /declined_before/, 'declined_before mechanism kept');
@@ -595,7 +592,7 @@ test('decision ledger: no stale rules/declined.jsonl references', () => {
   const pr = run(bank, repo, 'context', 'protocol').stdout;
   assert.doesNotMatch(pr, /rules\/declined\.jsonl/);
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const paths = ['protocol', 'agent-skills', 'commands', 'docs/spec', 'docs/map.md', 'bin/*.mjs', 'eval',
+  const paths = ['prompts', 'docs/spec', 'docs/map.md', 'bin/*.mjs', 'eval',
     ':(exclude)bin/entity/ledger.mjs', ':(exclude)**/*.test.mjs', ':(exclude)*.test.mjs'];
   const grep = spawnSync('git', ['grep', '-n', 'rules/declined.jsonl', '--', ...paths], { cwd: root, encoding: 'utf8' });
   assert.equal(grep.status, 1, `stale rules/declined.jsonl references:\n${grep.stdout}`);

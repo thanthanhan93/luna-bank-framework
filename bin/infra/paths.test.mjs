@@ -91,11 +91,11 @@ test('BANK: MEMORY_BANK wins, else the config link, else ~/bank', () => {
 
 test('realOrSelf and underDir resolve missing tails through symlinked ancestors', () => {
   const real = tmp(), linkWrap = tmp(), fwLink = join(linkWrap, 'framework');
-  mkdirSync(join(real, 'agent-skills/orchestration'), { recursive: true });
+  mkdirSync(join(real, 'prompts/skills/orchestration'), { recursive: true });
   symlinkSync(real, fwLink);
-  const missingThroughLink = join(fwLink, 'agent-skills/orchestration/orchestrate');
-  assert.equal(realOrSelf(missingThroughLink), join(realpathSync(real), 'agent-skills/orchestration/orchestrate'));
-  assert.equal(underDir(missingThroughLink, join(real, 'agent-skills')), true);
-  assert.equal(underDir(join(fwLink, 'other/orchestrate'), join(real, 'agent-skills')), false);
+  const missingThroughLink = join(fwLink, 'prompts/skills/orchestration/orchestrate');
+  assert.equal(realOrSelf(missingThroughLink), join(realpathSync(real), 'prompts/skills/orchestration/orchestrate'));
+  assert.equal(underDir(missingThroughLink, join(real, 'prompts/skills')), true);
+  assert.equal(underDir(join(fwLink, 'other/orchestrate'), join(real, 'prompts/skills')), false);
   assert.equal(realOrSelf('/nonexistent-root-zzz/x'), '/nonexistent-root-zzz/x');
 });
