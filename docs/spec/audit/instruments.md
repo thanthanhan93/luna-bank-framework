@@ -173,7 +173,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 - Measure id `right-requirement-first-pass-share`, unit share.
 - Inputs: done backlog items closed in the window; stubs whose `bank writes:` names the item path link item to session; the stub's `files read:` and `transcript:` give its bank reads.
 - Steps: (1) link items to sessions; (2) read J5 labels; (3) first-pass items / items that used bank context.
-- Missing: acceptance (R2) and items used (R3).
+- Missing: acceptance (judge J5) and items used (R3).
 
 **Judge.**
 - Judge id J5: per item, `bank_context` (`used` / `not-used`) and `first_delivery` (`accepted` / `rework` / `unknown`), quoting the bank read and the human turn that accepted or asked for rework.
@@ -475,7 +475,7 @@ Decision record: `docs/proposals/2026-11-16-audit-snapshot-topic-measures.md`, T
 | orchestrate / Consistency | script+judge | partial | J3 | none |
 | bank-memory / No repeated mistakes | script+judge | partial | none | design only (`t1_rules.py`) |
 | bank-memory / Followed | script-only | yes (guards) | R6 | `guard_signals.mjs` |
-| bank-memory / Right requirement | script+judge | partial | R2, R3 | none |
+| bank-memory / Right requirement | script+judge | partial | J5 (acceptance), R3 | none |
 | bank-memory / Not misled | script+judge | yes | R5 | none (grep) |
 | curate / Survives | script-only | yes | none | recount A6, A12, `t3_vanished.py` |
 | curate / Reliable | script-only | yes (findings from 2026-11-15) | R6 | recount A4 |
