@@ -100,6 +100,27 @@ const fieldOf = (body, name) => {
 };
 export const intentOf = body => fieldOf(body, 'Intent');
 export const planOf = body => fieldOf(body, 'Plan');
+export function readProjectItems(proj, bank = BANK) {
+  const d = bdir(proj, bank);
+  if (!proj || !existsSync(d)) return [];
+  const byId = new Map();
+  const readMeta = (id, file, done) => {
+    const p = load(file);
+    const body = p?.body || '';
+    const kind = KINDS.includes(p?.fm?.kind) ? p.fm.kind : '';
+    const measure = fieldOf(body, 'Measure');
+    const cause = fieldOf(body, 'Cause') || body.match(/^Cause:[ \t]*(.*)$/m)?.[1]?.trim() || '';
+    return { id, done, kind, measure, cause };
+  };
+  const dd = join(d, 'done');
+  for (const m of doneNames(dd).sort((a, b) => a[0].localeCompare(b[0]))) byId.set(m[1], readMeta(m[1], join(dd, m[0]), true));
+  for (const f of readdirSync(d).sort()) {
+    if (!f.endsWith('.md') || f === 'README.md' || isDir(join(d, f))) continue;
+    const id = f.slice(0, -3);
+    byId.set(id, readMeta(id, join(d, f), false));
+  }
+  return [...byId.values()];
+}
 function sectionBounds(lines, name) {
   const re = new RegExp(`^##\\s+${name}\\s*$`, 'i');
   const start = lines.findIndex(l => re.test(l.trim()));

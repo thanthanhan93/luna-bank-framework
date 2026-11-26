@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "f1ee9da8d46ee02c54207c408ff8ac1f306f722a"
+      "revision": "2bd2b4e9d8fed7a4483b7b13a7bf3a4e0ecca499"
     },
     "legend": {
       "entries": {
@@ -1404,13 +1404,32 @@
       ]
     },
     {
+      "id": "bin_feature_audit_pr_impact_mjs",
+      "type": "backend",
+      "label": "pr-impact.mjs",
+      "sublabel": "Change impact report for a PR (gh,…",
+      "pos": [
+        944,
+        890
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/feature/audit/pr-impact.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_feature_audit_report_mjs",
       "type": "backend",
       "label": "report.mjs",
       "sublabel": "bank audit report: runs the…",
       "pos": [
-        944,
-        890
+        40,
+        940
       ],
       "size": [
         214,
@@ -1428,7 +1447,7 @@
       "label": "windows.mjs",
       "sublabel": "Windows (proposal \"Windows\"): a…",
       "pos": [
-        40,
+        266,
         940
       ],
       "size": [
@@ -1447,7 +1466,7 @@
       "label": "apply.mjs",
       "sublabel": "curate apply: inspect and apply…",
       "pos": [
-        266,
+        492,
         940
       ],
       "size": [
@@ -1466,7 +1485,7 @@
       "label": "archive.mjs",
       "sublabel": "Curate archive move and archive…",
       "pos": [
-        492,
+        718,
         940
       ],
       "size": [
@@ -1485,7 +1504,7 @@
       "label": "bg.mjs",
       "sublabel": "bank curate-bg entry (hooks and…",
       "pos": [
-        718,
+        944,
         940
       ],
       "size": [
@@ -1504,8 +1523,8 @@
       "label": "commit.mjs",
       "sublabel": "curate commit: moves resolved logs…",
       "pos": [
-        944,
-        940
+        40,
+        990
       ],
       "size": [
         214,
@@ -1523,7 +1542,7 @@
       "label": "drive.mjs",
       "sublabel": "bank curate…",
       "pos": [
-        40,
+        266,
         990
       ],
       "size": [
@@ -1542,7 +1561,7 @@
       "label": "driver.mjs",
       "sublabel": "Curate run driver: prep --stage,…",
       "pos": [
-        266,
+        492,
         990
       ],
       "size": [
@@ -1561,7 +1580,7 @@
       "label": "drop.mjs",
       "sublabel": "curate verify --final: drop the…",
       "pos": [
-        492,
+        718,
         990
       ],
       "size": [
@@ -1580,7 +1599,7 @@
       "label": "index.mjs",
       "sublabel": "Curate dispatcher; commands live…",
       "pos": [
-        718,
+        944,
         990
       ],
       "size": [
@@ -1599,8 +1618,8 @@
       "label": "inputs.mjs",
       "sublabel": "curate inputs: write the run-dir…",
       "pos": [
-        944,
-        990
+        40,
+        1040
       ],
       "size": [
         214,
@@ -1618,7 +1637,7 @@
       "label": "live.mjs",
       "sublabel": "Live sessions across the CLI…",
       "pos": [
-        40,
+        266,
         1040
       ],
       "size": [
@@ -1637,7 +1656,7 @@
       "label": "preflight.mjs",
       "sublabel": "Curate preflight: one short…",
       "pos": [
-        266,
+        492,
         1040
       ],
       "size": [
@@ -1656,7 +1675,7 @@
       "label": "prep.mjs",
       "sublabel": "curate prep: group fresh session…",
       "pos": [
-        492,
+        718,
         1040
       ],
       "size": [
@@ -1675,7 +1694,7 @@
       "label": "publish.mjs",
       "sublabel": "Bank file writes for curate apply",
       "pos": [
-        718,
+        944,
         1040
       ],
       "size": [
@@ -1694,8 +1713,8 @@
       "label": "repair.mjs",
       "sublabel": "curate repair: fix pure mechanical…",
       "pos": [
-        944,
-        1040
+        40,
+        1090
       ],
       "size": [
         214,
@@ -1713,7 +1732,7 @@
       "label": "repo-grep.mjs",
       "sublabel": "Pre-step for curate funnel: grep…",
       "pos": [
-        40,
+        266,
         1090
       ],
       "size": [
@@ -1732,7 +1751,7 @@
       "label": "reports.mjs",
       "sublabel": "Curate run reports, group…",
       "pos": [
-        266,
+        492,
         1090
       ],
       "size": [
@@ -1751,7 +1770,7 @@
       "label": "role-prompt.mjs",
       "sublabel": "Role prompt slicing for curate…",
       "pos": [
-        492,
+        718,
         1090
       ],
       "size": [
@@ -1770,7 +1789,7 @@
       "label": "runner.mjs",
       "sublabel": "Curate role runner: spawns claude…",
       "pos": [
-        718,
+        944,
         1090
       ],
       "size": [
@@ -1789,8 +1808,8 @@
       "label": "schema.mjs",
       "sublabel": "Curate batch and report schemas…",
       "pos": [
-        944,
-        1090
+        40,
+        1140
       ],
       "size": [
         214,
@@ -1808,7 +1827,7 @@
       "label": "sections.mjs",
       "sublabel": "Log and markdown section slicing…",
       "pos": [
-        40,
+        266,
         1140
       ],
       "size": [
@@ -1827,7 +1846,7 @@
       "label": "target.mjs",
       "sublabel": "Skill and rule target parsing,…",
       "pos": [
-        266,
+        492,
         1140
       ],
       "size": [
@@ -1846,7 +1865,7 @@
       "label": "validate.mjs",
       "sublabel": "curate validate: checks batch…",
       "pos": [
-        492,
+        718,
         1140
       ],
       "size": [
@@ -1865,7 +1884,7 @@
       "label": "verify.mjs",
       "sublabel": "curate verify: check writer…",
       "pos": [
-        718,
+        944,
         1140
       ],
       "size": [
@@ -2828,6 +2847,7 @@
         "bin_feature_audit_measure_session_start_chars_mjs",
         "bin_feature_audit_measure_sessions_per_week_mjs",
         "bin_feature_audit_measures_mjs",
+        "bin_feature_audit_pr_impact_mjs",
         "bin_feature_audit_report_mjs",
         "bin_feature_audit_windows_mjs",
         "bin_feature_backlog_sync_mjs",
@@ -2927,6 +2947,7 @@
         "bin_feature_audit_measure_session_start_chars_mjs",
         "bin_feature_audit_measure_sessions_per_week_mjs",
         "bin_feature_audit_measures_mjs",
+        "bin_feature_audit_pr_impact_mjs",
         "bin_feature_audit_report_mjs",
         "bin_feature_audit_windows_mjs",
         "bin_feature_curate_apply_mjs",

@@ -42,7 +42,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 
 ### 2. Read a report
 
-**Trigger/Input**: `bank audit report [--id x] [--all] [--json] [--offline]`; snapshot history and available source data.
+**Trigger/Input**: `bank audit report [--id x] [--all] [--json] [--offline] | --pr <n> [--json]`; snapshot history and available source data.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
@@ -52,6 +52,7 @@ Shared terms are in `prompts/protocol/glossary.md`.
 | `--json --offline` | measures skipped | JSON includes results and skipped measure ids, exit 0 | skipped measures have no result | test: bin/feature/audit/report.test.mjs "JSON report names offline skipped measures" |
 | source loader | fails | report an error for its measure; continue other measures | repair the source and rerun | test: bin/feature/audit/forever.test.mjs "loader failure is reported for its measure without stopping other measures" |
 | history row | malformed or invalid | skip the bad row | valid rows remain available; repair the source and rerun | test: bin/feature/audit/report.test.mjs "audit report skips malformed and schema-invalid history rows while keeping valid rows" |
+| change impact (`--pr <n>`) | merged or unmerged PR | print PR metadata, change type, ledger item/CLI/sessions, item kind, target measure ended before/after periods (excluding merge period) with `n` (or `no dated series`), session cost per platform, same-period PRs, and fix items citing the PR; missing fields are named | invalid `--pr` or `--pr` with `--id`/`--all` prints usage on stderr and exits 2 | test: bin/feature/audit/pr-impact.test.mjs "full happy path: prints all fields, before/after series around merge, session costs, same-period PRs, and citing fix items" |
 
 ### 3. Judge and record an audit
 
