@@ -20,7 +20,7 @@ async function drive(roles = {}) {
     ? { status: 0, stdout: 'CTX\n', stderr: '' }
     : spawnBank(args.slice(1), { env: { ...opts.env, MEMORY_BANK: b }, cwd: opts.cwd });
   let dir;
-  const runRoleImpl = async ({ role, runDir, out }) => {
+  const spawnRoleImpl = async ({ role, runDir, out }) => {
     dir = runDir;
     const F = runFiles(runDir);
     let v;
@@ -31,7 +31,7 @@ async function drive(roles = {}) {
     putIn(out, JSON.stringify(v));
     return { ok: true, costUsd: 0 };
   };
-  const code = await runDriver({ project: 'p', mode: 'bg', cacheDir, bank: b, spawnImpl, runRoleImpl, preflightImpl: async () => null });
+  const code = await runDriver({ project: 'p', mode: 'bg', cacheDir, bank: b, spawnImpl, spawnRoleImpl, preflightImpl: async () => null });
   const status = readJ(runFiles(dir).status);
   return { b, id: basename(dir), code, status, F: runFiles(dir), findings: readFindings(dir) };
 }

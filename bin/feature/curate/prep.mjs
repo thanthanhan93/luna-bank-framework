@@ -6,7 +6,7 @@ import { sessionOf } from '../../entity/log.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { project } from '../../infra/git.mjs';
 import { isProjectName } from '../../entity/project.mjs';
-import { ensureCache, curateDir } from '../../entity/cache.mjs';
+import { initCacheDir, curateDir } from '../../entity/cache.mjs';
 import { runStamp, newRunId, runDir, runFiles, writeUnits } from '../../entity/run.mjs';
 import { dirs, mds, load2 } from '../../infra/fs.mjs';
 import { writeStatus, openRuns, STATES } from '../../entity/run-state.mjs';
@@ -139,7 +139,7 @@ export function prep(ctx) {
     console.error(opts.error);
     return 2;
   }
-  ensureCache(BANK);
+  initCacheDir(BANK);
   const run0 = { stamp: runStamp(), staged: !!o.stage, open: openRuns(curateDir(BANK)), live: liveTranscripts() };
   for (const p of opts.projs) prepProject(ctx, p, opts, run0);
   return 0;

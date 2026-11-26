@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SECRETS, redact, scanExempt } from './secrets.mjs';
+import { SECRET_PATTERNS, redact, scanExempt } from './secrets.mjs';
 
-const pat = label => SECRETS.find(([l]) => l === label)[1];
+const pat = label => SECRET_PATTERNS.find(([l]) => l === label)[1];
 
 const S = {
   'aws key': ['AK', 'IA', 'ABCD1234EFGH5678'].join(''),
@@ -57,7 +57,7 @@ test('secrets: assignment redacts the literal value, not a $VAR', () => {
   assert.equal(redact('password: $PASSWORD_VALUE_HERE'), 'password: $PASSWORD_VALUE_HERE');
 });
 
-const envRule = s => SECRETS.some(([l, re]) => l === 'env assignment' && re.test(s));
+const envRule = s => SECRET_PATTERNS.some(([l, re]) => l === 'env assignment' && re.test(s));
 
 test('secrets: env assignment flags env-style secret assignments', () => {
   const pw = 'fakepw1', tok = 'faketok1';
@@ -84,7 +84,7 @@ const CODE = [
 ];
 for (const line of CODE) {
   test(`secrets: code line is not a secret: ${line.slice(0, 40)}`, () => {
-    for (const [, re] of SECRETS) assert.doesNotMatch(line, re);
+    for (const [, re] of SECRET_PATTERNS) assert.doesNotMatch(line, re);
     assert.equal(redact(line), line);
   });
 }

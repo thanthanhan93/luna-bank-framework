@@ -299,22 +299,25 @@ function todoVerb(X, a) {
   return 0;
 }
 
-function resolveClaimTarget(X, a) {
+function explicitClaimTarget(X, a) {
   const { hasFlag, flag } = X;
-  const hasB = hasFlag('--branch'), hasC = hasFlag('--checkout');
-  if (hasB !== hasC) { console.error('bank: backlog claim: --branch and --checkout must be used together'); return { code: 2 }; }
-  if (hasB) {
-    const me = flag('--branch'), dir = flag('--checkout');
-    if (badToken(me) || me === '?' || me === 'HEAD' || me.split('/').includes('..')) {
-      console.error(`bank: backlog claim: ${a}: invalid --branch '${me || ''}'`); return { code: 2 };
-    }
-    if (badFlagVal(dir) || !existsSync(dir)) {
-      console.error(`bank: backlog claim: ${a}: --checkout directory does not exist`); return { code: 2 };
-    }
-    const cd = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd: dir });
-    if (!cd) { console.error(`bank: backlog claim: ${a}: --checkout '${dir}' is not a git checkout`); return { code: 2 }; }
-    return { me, cd };
+  if (!hasFlag('--branch') || !hasFlag('--checkout')) {
+    console.error('bank: backlog claim: --branch and --checkout must be used together');
+    return { code: 2 };
   }
+  const me = flag('--branch'), dir = flag('--checkout');
+  if (badToken(me) || me === '?' || me === 'HEAD' || me.split('/').includes('..')) {
+    console.error(`bank: backlog claim: ${a}: invalid --branch '${me || ''}'`); return { code: 2 };
+  }
+  if (badFlagVal(dir) || !existsSync(dir)) {
+    console.error(`bank: backlog claim: ${a}: --checkout directory does not exist`); return { code: 2 };
+  }
+  const cd = git('rev-parse', '--path-format=absolute', '--git-common-dir', { cwd: dir });
+  if (!cd) { console.error(`bank: backlog claim: ${a}: --checkout '${dir}' is not a git checkout`); return { code: 2 }; }
+  return { me, cd };
+}
+
+function currentClaimTarget(a) {
   const [gd, cd] = git('rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir').split('\n');
   if (gd && gd === cd) { console.error(`bank: backlog: ${a}: main checkout refused; git -C ${git('rev-parse', '--show-toplevel') || '.'} worktree add .worktrees/<branch> -b <branch>, then claim ${a} from there`); return { code: 1 }; }
   const me = claimKey();
@@ -324,7 +327,9 @@ function resolveClaimTarget(X, a) {
 
 function claimVerb(X, a) {
   const { proj, d, p, c } = X;
-  const target = resolveClaimTarget(X, a);
+  const target = X.hasFlag('--branch') || X.hasFlag('--checkout')
+    ? explicitClaimTarget(X, a)
+    : currentClaimTarget(a);
   if (target.code) return target.code;
   const { me, cd } = target;
   const t = join(d, `.tmp-${process.pid}-${randomUUID()}`);

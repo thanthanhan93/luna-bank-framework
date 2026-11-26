@@ -1,4 +1,4 @@
-// Curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, repair+verify with one retry per failing role; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via runRole.
+// Curate run driver: prep --stage, extract, validate, grep, inputs, write+draft, repair+verify with one retry per failing role; one step list for background and foreground runs. Calls the bank only as CLI (`bank curate <sub>`), roles only via spawnRole.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, existsSync, readdirSync, appendFileSync, readFileSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
@@ -12,7 +12,7 @@ import { projectList } from '../../entity/project.mjs';
 import { runStamp, runFiles } from '../../entity/run.mjs';
 import { appendFinding } from '../../entity/findings.mjs';
 import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
-import { runRole, ROLES } from './runner.mjs';
+import { spawnRole, ROLES } from './runner.mjs';
 import { preflight } from './preflight.mjs';
 
 export const BG_PARALLEL = 4;
@@ -200,7 +200,7 @@ function noiseOnlySteps(S) {
   return ver0.code === 0 ? null : S.fail('verify', why(ver0));
 }
 
-function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, runRoleImpl, resume }) {
+function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, spawnRoleImpl, resume }) {
   const cost = { extractor: 0, writer: 0, drafter: 0 };
   const unknown = { n: 0 };
   const attempts = {};
@@ -242,7 +242,7 @@ function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, sk
       const t0 = Date.now();
       mkdirSync(dirname(out), { recursive: true });
       mkdirSync(dirname(runFiles(S.runDir).roleSave(role, attempt)), { recursive: true });
-      const r = await runRoleImpl({ role, runDir: S.runDir, bank, prompt, out, fresh, saveTo: runFiles(S.runDir).roleSave(role, attempt) });
+      const r = await spawnRoleImpl({ role, runDir: S.runDir, bank, prompt, out, fresh, saveTo: runFiles(S.runDir).roleSave(role, attempt) });
       const at = Date.now();
       called = true;
       if (r.error === 'timeout') S.finding({ role, attempt, severity: 'timeout', message: `${role} attempt ${attempt} timed out after ${at - t0} ms` });
@@ -265,11 +265,11 @@ function markReady(S, { cost, unknown, total, round, mark }) {
   S.end(STATES.ready);
 }
 
-export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, runRoleImpl = runRole, preflightImpl = preflight, resume }) {
+export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, spawnRoleImpl = spawnRole, preflightImpl = preflight, resume }) {
   bank = realOrSelf(bank);
   if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
   const lock = lockToken(cacheDir);
-  const X = makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, runRoleImpl, resume });
+  const X = makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, spawnRoleImpl, resume });
   const { S, cost, attempts, unknown } = X;
   try {
     const bad = await preflightImpl();

@@ -36,7 +36,7 @@ export function agentsJson(role, file = join(AGENT_DIR, `${ROLES[role].agent}.md
 // `//abs` form from realpath: plain `$R/**` is denied when a parent is a symlink (macOS /var).
 const scope = (tool, p) => `${tool}(//${realOrSelf(p)}/**)`;
 
-export function runnerArgv({ role, runDir, bank, prompt }) {
+export function claudeArgv({ role, runDir, bank, prompt }) {
   const r = ROLES[role];
   return ['-p', prompt, '--bare', '--setting-sources', '', '--agents', agentsJson(role), '--agent', r.agent,
     '--model', r.model, '--output-format', 'stream-json', '--verbose', '--max-budget-usd', String(r.budgetUsd),
@@ -114,7 +114,7 @@ function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
   };
 }
 
-export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn }) {
+export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn }) {
   return new Promise(resolve => {
     let out = '', err = '', timedOut = false, stuck = null, done = false, timer;
     const watch = stuckWatch();
@@ -125,7 +125,7 @@ export function runRole({ role, runDir, bank = join(runDir, '..'), prompt, timeo
     let c;
     try {
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
-      c = spawnImpl('claude', runnerArgv({ role, runDir, bank, prompt }), { cwd: runDir, env: runnerEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      c = spawnImpl('claude', claudeArgv({ role, runDir, bank, prompt }), { cwd: runDir, env: runnerEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     } catch (e) { return fin({ ok: false, code: null, error: e.message }); }
     timer = setTimeout(() => {
       timedOut = true;

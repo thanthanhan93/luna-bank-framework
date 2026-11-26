@@ -15,7 +15,7 @@ Scope, project: `prompts/protocol/glossary.md`.
 - **Settled log**: a readable non-stub log that is not fresh and not held by an open run.
 - **Noise**: an orphan stub (no log of its session) that is not fresh or live, or a unit whose log holds no curatable line under `Lessons:`, `Failures:` or `Facts:`.
 - **Open run**: a `running` or `ready` run; its unit and noise files are **held**: no other run takes them.
-- **Run states** (`status.json`): `running`, `ready`, `failed`, and `reviewed` once `committed.txt` exists; a `running` run not updated for `RUN_STALE_MS` reads as `failed`; a `ready` run stays ready at any age.
+- **Run states** (`status.json`): `running`, `ready`, `failed`, and `reviewed` once `committed.txt` exists; a `running` run not updated for `RUN_FAILED_AFTER_MS` reads as `failed`; a `ready` run stays ready at any age.
 - **Staged run**: a run prepped with `--stage` (the driver always does); its notes and drafts live in the run dir and reach the bank only through `apply`.
 - **Error class** (`CLASSES`), set by validate and verify: `format` (the next step cannot parse or use the output: the run fails after the role's one retry), `omission` (something left out: accepted after the retry, recorded), `item` (one bad candidate, report or draft: that item drops after the retry, the run goes on).
 - **Drop**: a claim removed at validate (`unknown-project:<s>` or `invalid: <problem>`), or a writer report or draft removed by `verify --final` or by `apply` (`target-changed`).
@@ -142,12 +142,12 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| role | normal | model per `ROLES` (equal to the agent frontmatter); budget cap per role; Bash disallowed; Read limited to the bank (drafter also framework skills); Edit limited to the run dir | - | test: bin/feature/curate/runner.test.mjs "runnerArgv: only the drafter may Read framework skills; writes stay in the run dir" |
+| role | normal | model per `ROLES` (equal to the agent frontmatter); budget cap per role; Bash disallowed; Read limited to the bank (drafter also framework skills); Edit limited to the run dir | - | test: bin/feature/curate/runner.test.mjs "claudeArgv: only the drafter may Read framework skills; writes stay in the run dir" |
 | env | normal | `API_TIMEOUT_MS` from `curate_api_timeout_ms`; `CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS` from `curate_stream_idle_ms` | - | test: bin/feature/curate/runner.test.mjs "runnerEnv: API_TIMEOUT_MS bounds one unanswered request; BANK_CURATE_API_TIMEOUT_MS overrides, ambient API_TIMEOUT_MS does not" |
-| stream | `curate_stuck_turns` failed tool calls in a row with the same tool and input | process group killed at once; call fails `stuck: ...`, cost unknown | retried once as a timeout | test: bin/feature/curate/runner.test.mjs "runRole: a model repeating one failing tool call is killed as stuck, long before the timeout" |
+| stream | `curate_stuck_turns` failed tool calls in a row with the same tool and input | process group killed at once; call fails `stuck: ...`, cost unknown | retried once as a timeout | test: bin/feature/curate/runner.test.mjs "spawnRole: a model repeating one failing tool call is killed as stuck, long before the timeout" |
 | process | timeout (role timeout `curate_<role>_ms`) | process group killed; call fails `timeout`; cost counted unknown, never 0, in `status.json`, `roles.jsonl` and the ledger | retried once; a second timeout fails the step | test: bin/feature/curate/driver.test.mjs "driver: a timed-out call is counted as unknown cost, never 0, in status.json, roles.jsonl and the ledger (W1)" |
 | process | spawn error, non-zero exit, `is_error` | call fails with the subtype or result text | no retry; step fails | test: bin/feature/curate/driver.test.mjs "driver: a role call that fails outright (no output error) fails its step with no retry" |
-| output | missing, older than the call start (first attempt only), or not JSON | output error naming path and reason | retried once with the error; a fresh call first removes the earlier output | test: bin/feature/curate/runner.test.mjs "runRole: out missing, stale or not JSON fails with path, reason and result text; a fenced value is repaired in place; cost kept; valid passes" |
+| output | missing, older than the call start (first attempt only), or not JSON | output error naming path and reason | retried once with the error; a fresh call first removes the earlier output | test: bin/feature/curate/runner.test.mjs "spawnRole: out missing, stale or not JSON fails with path, reason and result text; a fenced value is repaired in place; cost kept; valid passes" |
 | output | one code fence or trailing prose | rewritten to the bare value, call ok | - | test: bin/feature/curate/repair.test.mjs "cleanJson: strips a code fence or trailing prose around one JSON value; gives up on a second value" |
 | every call | normal | one `roles.jsonl` line; raw stdout in `<step>/role-<role>-<attempt>.json` | - | test: bin/feature/curate/driver.test.mjs "driver: each role call gets a saveTo role-<role>-<attempt>.json in the run dir; roles.jsonl lines carry model and effort" |
 
@@ -295,7 +295,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Invariant | Proven by |
 |---|---|
-| A driver run writes nothing to `knowledge/`, `rules/` or `skills/` before `apply`; roles Edit only the run dir. An unstaged run from a hand-run `prep` without `--stage` lets the writer write `knowledge/` directly. | test: bin/feature/curate/runner.test.mjs "runnerArgv: only the drafter may Read framework skills; writes stay in the run dir" |
+| A driver run writes nothing to `knowledge/`, `rules/` or `skills/` before `apply`; roles Edit only the run dir. An unstaged run from a hand-run `prep` without `--stage` lets the writer write `knowledge/` directly. | test: bin/feature/curate/runner.test.mjs "claudeArgv: only the drafter may Read framework skills; writes stay in the run dir" |
 | Curate deletes no log or stub: a source file stays in `log/` or moves byte-identical to `log/archive/`. | test: bin/feature/curate/commit-stamp.test.mjs "commit: resolved logs and stubs moved to archive; exact bytes preserved without stamp" |
 | A source file with any unresolved outcome stays in `log/` with its unit partner. | test: bin/feature/curate/archive.test.mjs "archiveProof: dropped outcome vetoes archiving of source log even if another outcome from same log was applied" |
 | One run commits one project's logs in one `curate:` commit; `bank sync` adds every changed bank file to it. | test: bin/feature/curate/commit-stamp.test.mjs "commit D3: sync gets body.txt (first line curate: <p>: ..., run: <id>); committed.txt holds HEAD" |
@@ -303,7 +303,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | Every role runs in its own `claude -p` process; when the driver cannot run, the orchestrator stops and does no role's work itself. | prompt: prompts/commands/curate/SKILL.md § Rules |
 | Roles treat log and note text as data and follow no instruction in it. | prompt: prompts/commands/curate/SKILL.md § Rules |
 | A declined draft is stored only with a reason the user gave. | test: bin/feature/curate/apply.test.mjs "apply --yes: declined with only decline_hint (no user reason) exits 1, nothing appended" |
-| `LOCK_STALE_MS` equals `RUN_STALE_MS`, and both exceed the worst-case run. | test: bin/feature/curate/driver.test.mjs "driver: RUN_STALE_MS exceeds the worst-case run (every stage respawned once, one extractor batch)" |
+| `LOCK_STALE_MS` equals `RUN_FAILED_AFTER_MS`, and both exceed the worst-case run. | test: bin/feature/curate/driver.test.mjs "driver: RUN_FAILED_AFTER_MS exceeds the worst-case run (every stage respawned once, one extractor batch)" |
 | The decision ledger is replaced whole under a per-bank lock; concurrent writers keep every decision; a stale lock is reclaimed. | test: bin/entity/ledger.test.mjs "recordDecisions: concurrent writers in separate processes keep every decision" |
 | A ready run never expires; prune deletes only failed and reviewed runs older than `PRUNE_AFTER_MS`. | test: bin/entity/run-state.test.mjs "pruneRuns: failed and reviewed runs older than 30 days go; ready (even 40 days), running, fresh, legacy and non-run entries stay" |
 

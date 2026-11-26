@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, existsSync, realpathSync } from 'node:fs';
 import { join, resolve, relative, isAbsolute, basename } from 'node:path';
 import { underTmp } from '../infra/fs.mjs';
 import { commandText } from '../entity/skill.mjs';
-import { list } from '../source/claude.mjs';
+import { recentTranscripts } from '../source/claude.mjs';
 import { project, resolveDir } from '../infra/git.mjs';
 
 const SEARCH_RE = /(\bbank\.mjs|(?:^|[;&|(]\s*)bank)\s+search\b/;
@@ -38,7 +38,7 @@ function claudeSession(path) {
 }
 
 export function claudeScan({ bank, sinceMs, root, skip = () => false }) {
-  const files = list(0, ...(root ? [root] : []));
+  const files = recentTranscripts(0, ...(root ? [root] : []));
   const sessions = [];
   for (const f of files) {
     if (f.mtimeMs < sinceMs || skip(f)) continue;
