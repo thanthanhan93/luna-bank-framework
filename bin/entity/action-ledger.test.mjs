@@ -7,8 +7,8 @@ import { tmpdir } from 'node:os';
 import { writeRoleEntry } from './role-map.mjs';
 import { linkText } from './backlog.mjs';
 import { today } from '../infra/time.mjs';
+import { cfgDefault } from '../infra/config.mjs';
 import {
-  DETAIL_MAX_BYTES,
   actionLedgerDir,
   actionLedgerFile,
   appendAction,
@@ -105,18 +105,26 @@ test('actionLedgerFile uses local month and readActions rolls across month files
   assert.deepEqual(febEvents.map(r => r.detail), ['second', 'third']);
 });
 
-test('detail collapses whitespace and truncates cleanly within DETAIL_MAX_BYTES', (t) => {
+test('detail collapses whitespace and truncates cleanly within ledger.detail_max_bytes and env override', (t) => {
   const { bank, repo, proj } = makeSandbox(t);
   const longDetail = 'line1\nline2\t' + '😀'.repeat(80);
+  const maxBytes = cfgDefault('ledger.detail_max_bytes');
   const row = appendAction(
     { action: 'commit', detail: longDetail },
     { bank, cwd: repo, env: cleanEnv(), now: new Date(2026, 10, 26, 10, 0, 0) },
   );
   assert.ok(row);
   assert.ok(!/[\r\n]/.test(row.detail));
-  assert.ok(Buffer.byteLength(row.detail, 'utf8') <= DETAIL_MAX_BYTES);
+  assert.ok(Buffer.byteLength(row.detail, 'utf8') <= maxBytes);
   assert.ok(!row.detail.includes('\uFFFD'));
-  assert.equal(readActions({ project: proj, bank }).length, 1);
+
+  const shortRow = appendAction(
+    { action: 'commit', detail: 'abcdefghijklmnopqrstuvwxyz' },
+    { bank, cwd: repo, env: cleanEnv({ BANK_LEDGER_DETAIL_MAX_BYTES: '16' }), now: new Date(2026, 10, 26, 10, 1, 0) },
+  );
+  assert.ok(shortRow);
+  assert.ok(Buffer.byteLength(shortRow.detail, 'utf8') <= 16);
+  assert.equal(readActions({ project: proj, bank }).length, 2);
 });
 
 test('appendAction fails open when bank is missing or ledger dir is unwritable', (t) => {

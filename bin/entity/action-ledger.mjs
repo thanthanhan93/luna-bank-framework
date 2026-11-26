@@ -2,18 +2,17 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
-import { DAY_MS } from '../infra/config.mjs';
+import { cfg, DAY_MS } from '../infra/config.mjs';
 import { branch, project } from '../infra/git.mjs';
 import { DATE_RE, today } from '../infra/time.mjs';
 import { claimedBy } from './backlog.mjs';
 import { isProjectName } from './project.mjs';
 import { orcaTerminalHandle, readRoleEntry } from './role-map.mjs';
 
-export const DETAIL_MAX_BYTES = 200;
 const cleanLine = s => String(s ?? '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
 const cleanToken = s => cleanLine(s);
 
-function clipUtf8(s, maxBytes = DETAIL_MAX_BYTES) {
+function clipUtf8(s, maxBytes) {
   if (Buffer.byteLength(s, 'utf8') <= maxBytes) return s;
   const suffix = '…';
   const limit = Math.max(0, maxBytes - Buffer.byteLength(suffix, 'utf8'));
@@ -51,7 +50,7 @@ export function appendAction(event = {}, { bank = BANK, cwd = process.cwd(), env
     const role = cleanToken(event.role) || (handle ? (readRoleEntry(handle, bank)?.role || '?') : '?');
     const cli = cleanToken(event.cli) || detectCli(env);
     const item = event.item !== undefined ? cleanToken(event.item) : (br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '');
-    const detail = clipUtf8(cleanLine(event.detail), DETAIL_MAX_BYTES);
+    const detail = clipUtf8(cleanLine(event.detail), cfg('ledger.detail_max_bytes', env));
 
     const row = { t: when.toISOString(), cli, actor, role, branch: br, item, action, detail };
     const file = actionLedgerFile(proj, when, bank);
