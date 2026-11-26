@@ -5,10 +5,9 @@ import { prView, mergedPrs } from '../../infra/gh.mjs';
 import { readHistory, isoWeek } from '../../entity/audit-history.mjs';
 import { readActions } from '../../entity/action-ledger.mjs';
 import { readProjectItems } from '../../entity/backlog.mjs';
+import { ISO_WEEK_RE, MONTH_RE } from './measure-kit.mjs';
 
-const WEEK_RE = /^\d{4}-W\d{2}$/;
-const MONTH_RE = /^\d{4}-\d{2}$/;
-const CLI_TO_PLATFORM = { claude: 'claude-code', opencode: 'opencode', agy: 'agy' };
+const ID_MONTH_RE = /^(.+?)\.(\d{4}-(?:0[1-9]|1[0-2]))(?:\.(.+))?$/;
 const CODE_PREFIXES = ['bin/', 'adapters/', 'hooks/', 'tools/'];
 
 function classifyChangeType(files) {
@@ -29,17 +28,14 @@ function summarizeLedgerBranch(actions, branch) {
   const itemCounts = new Map();
   const latestItemAt = new Map();
   const clis = new Set();
-  const sessions = new Map();
+  const sessions = new Set();
   for (const r of rows) {
     if (r.item) {
       itemCounts.set(r.item, (itemCounts.get(r.item) ?? 0) + 1);
       if (!latestItemAt.has(r.item) || String(r.t ?? '') > latestItemAt.get(r.item)) latestItemAt.set(r.item, String(r.t ?? ''));
     }
     if (r.cli && r.cli !== '?') clis.add(r.cli);
-    if (r.session && r.session !== '?') {
-      const pf = r.cli && r.cli !== '?' ? (CLI_TO_PLATFORM[r.cli] ?? r.cli) : null;
-      if (!sessions.has(r.session)) sessions.set(r.session, pf);
-    }
+    if (r.session && r.session !== '?') sessions.add(r.session);
   }
   const ranked = [...itemCounts.entries()].sort((a, b) => b[1] - a[1] || latestItemAt.get(b[0]).localeCompare(latestItemAt.get(a[0])) || a[0].localeCompare(b[0]));
   const item = ranked[0]?.[0] ?? null;
@@ -49,22 +45,39 @@ function summarizeLedgerBranch(actions, branch) {
     itemReason: item ? null : 'no item in ledger rows',
     clis: cliList,
     cliReason: cliList.length ? null : 'no cli in ledger rows',
-    sessions: [...sessions.entries()].map(([id, platform]) => ({ id, platform })),
+    sessions: [...sessions].sort(),
     rowCount: rows.length,
   };
 }
 
 const mergePeriodFor = (period, mergedAt) => (MONTH_RE.test(period) ? mergedAt.slice(0, 7) : isoWeek(new Date(mergedAt)));
 
+function normalizeDatedRow(row) {
+  if (row.current || row.error) return null;
+  if (row.period !== null && (ISO_WEEK_RE.test(row.period) || MONTH_RE.test(row.period))) return row;
+  const m = String(row.id || '').match(ID_MONTH_RE);
+  if (!m) return null;
+  return { ...row, id: m[3] ? `${m[1]}.${m[3]}` : m[1], period: m[2] };
+}
+
+function isEndedPeriod(period, now) {
+  const d = new Date(now);
+  if (ISO_WEEK_RE.test(period)) return period < isoWeek(d);
+  if (MONTH_RE.test(period)) return period < d.toISOString().slice(0, 7);
+  return false;
+}
+
 async function buildMeasureComparison(measureId, mergedAt, { bank, now, offline, runReport }) {
   if (!measureId) return null;
+  if (!mergedAt) return { id: measureId, status: 'not merged', reason: 'not merged', series: [], isMonthly: false };
   const r = await runReport({ bank, now, id: measureId, all: true, offline });
   if (r.error) return { id: measureId, status: 'error', reason: r.error, series: [], isMonthly: false };
   if (r.skippedMeasures.includes(measureId)) return { id: measureId, status: 'skipped', reason: '--offline', series: [], isMonthly: false };
-  const ended = r.results.filter(row => row.period !== null && !row.current && !row.error && (WEEK_RE.test(row.period) || MONTH_RE.test(row.period)));
-  if (!ended.length) return { id: measureId, status: mergedAt ? 'no dated series' : 'not merged', reason: null, series: [], isMonthly: false };
+  const rowErr = r.results.find(row => row.error);
+  if (rowErr) return { id: measureId, status: 'error', reason: rowErr.error, series: [], isMonthly: false };
+  const ended = r.results.map(normalizeDatedRow).filter(row => row && isEndedPeriod(row.period, now));
+  if (!ended.length) return { id: measureId, status: 'no dated series', reason: null, series: [], isMonthly: false };
   const isMonthly = ended.some(row => MONTH_RE.test(row.period));
-  if (!mergedAt) return { id: measureId, status: 'not merged', reason: null, series: [], isMonthly };
 
   const byId = new Map();
   for (const row of ended) byId.set(row.id, [...(byId.get(row.id) ?? []), row]);
@@ -85,16 +98,22 @@ async function buildMeasureComparison(measureId, mergedAt, { bank, now, offline,
 function computeSessionCosts(sessions, historyRows) {
   if (!sessions.length) return { status: 'missing', reason: 'no session ids in ledger', platforms: {}, missing: [] };
   const bySession = new Map();
+  const addIdx = (k, row) => { if (k) bySession.set(k, [...(bySession.get(k) ?? []), row]); };
   for (const row of historyRows) {
     if (row.kind !== 'session-cost') continue;
-    bySession.set(row.session, [...(bySession.get(row.session) ?? []), row]);
+    addIdx(row.session, row);
+    if (row.parent) addIdx(row.parent, row);
   }
   const platforms = {};
   const missing = [];
-  for (const { id } of sessions) {
+  const seenKeys = new Set();
+  for (const id of sessions) {
     const rows = bySession.get(id) ?? [];
     if (!rows.length) { missing.push(id); continue; }
     for (const r of rows) {
+      const k = r.key ?? `${r.platform}|${r.session}|${r.agent ?? ''}`;
+      if (seenKeys.has(k)) continue;
+      seenKeys.add(k);
       const pf = r.platform;
       const cur = platforms[pf] ?? { cost: 0, unknown: false, estimated: pf === 'agy' };
       if (r.cost === null) cur.unknown = true;
@@ -217,6 +236,7 @@ export function formatPrImpact(d) {
   else {
     lines.push(`target measure: ${tm.id}`);
     if (tm.status === 'error') lines.push(`  error: ${tm.reason}`);
+    else if (tm.status === 'not merged') lines.push('  missing (not merged)');
     else if (tm.status === 'skipped') lines.push(`  skipped (${tm.reason})`);
     else if (tm.status === 'no dated series') lines.push('  no dated series');
     else if (tm.status === 'ok') {

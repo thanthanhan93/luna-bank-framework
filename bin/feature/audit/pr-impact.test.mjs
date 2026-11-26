@@ -4,6 +4,8 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkbank, put, runT } from '../../testkit.mjs';
 import { HISTORY_REL } from '../../entity/audit-history.mjs';
+import { runMeasure } from './measure-run.mjs';
+import fixPrsMeasure from './measure/fix-prs-per-merged-pr.mjs';
 import { reportMain } from './report.mjs';
 
 const scRow = (week, session, cost, platform = 'claude-code', extra = {}) => JSON.stringify({
@@ -44,7 +46,7 @@ test('full happy path: prints all fields, before/after series around merge, sess
     number: 100,
     title: 'feat(audit): wire impact command',
     headRefName: 'feat-impact',
-    mergedAt: '2026-11-12T10:00:00Z', // 2026-W46
+    mergedAt: '2026-11-12T10:00:00Z',
     state: 'MERGED',
     files: [{ path: 'prompts/protocol/backlog.md' }, { path: 'bin/feature/audit/report.mjs' }],
   };
@@ -165,7 +167,6 @@ test('measure with only current rows or non-dated periods prints no dated series
   assert.match(cur.stdout, /^target measure: knowledge-summary-defects-share$/m);
   assert.match(cur.stdout, /^\s*no dated series$/m);
 
-  // Non-dated period (window: 'all') also prints no dated series
   put(bank, 'work/proj/backlog/cur-item.md', '---\nkind: feat\n---\n# Cur\nMeasure: curate-accept-share\nTodo:\n');
   writeHistory(bank, [JSON.stringify({
     v: 3, kind: 'curate-run', key: 'r1|committed', week: '2026-W45', at: '2026-11-10T00:00:00.000Z',
@@ -204,6 +205,7 @@ test('two PRs merged in one week lists the other PR in same-period PRs and omits
   const unmerged = await runReport(['--pr', '403'], bank, { cwd: tmp(), project: 'proj', gh: { prView: () => openPr, mergedPrs: () => [] } });
   assert.equal(unmerged.status, 0, unmerged.stderr);
   assert.match(unmerged.stdout, /^merge date: missing \(not merged\)$/m);
+  assert.match(unmerged.stdout, /^target measure: session-cost-usd-per-week\n  missing \(not merged\)$/m);
   assert.doesNotMatch(unmerged.stdout, /before:|after:/);
 });
 
@@ -267,4 +269,125 @@ test('usage errors for --pr exit 2 with usage on stderr', async () => {
   const cli = runT(bank, 'audit', 'report', '--pr', 'abc');
   assert.equal(cli.status, 2);
   assert.match(cli.stderr, /^usage:/);
+});
+
+test('measure loader or compute error prints error under target measure instead of no dated series', async () => {
+  const bank = tmp();
+  writeLedger(bank, 'proj', '2026-11', [
+    { t: '2026-11-11T09:00:00Z', cli: 'claude', session: 's1', actor: 't1', role: 'lead', branch: 'err-br', item: 'err-item', action: 'commit', detail: '' },
+  ]);
+  put(bank, 'work/proj/backlog/err-item.md', '---\nkind: feat\n---\n# Err\nMeasure: fix-prs-per-merged-pr\nTodo:\n');
+  const pr = { number: 601, title: 'feat: err', headRefName: 'err-br', mergedAt: '2026-11-12T10:00:00Z', state: 'MERGED', files: [{ path: 'bin/a.mjs' }] };
+  const r = await runReport(['--pr', '601'], bank, {
+    cwd: tmp(),
+    project: 'proj',
+    gh: { prView: () => pr, mergedPrs: () => [] },
+    runReport: async () => ({
+      results: [{ id: 'fix-prs-per-merged-pr', period: null, value: null, n: 0, unit: 'ratio', missing: [], error: 'merged PRs unavailable' }],
+      skippedRows: [],
+      skippedMeasures: [],
+    }),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^target measure: fix-prs-per-merged-pr\n  error: merged PRs unavailable$/m);
+  assert.doesNotMatch(r.stdout, /no dated series|before:|after:/);
+});
+
+test('in-progress current week is excluded from ended periods', async () => {
+  const bank = tmp();
+  writeLedger(bank, 'proj', '2026-11', [
+    { t: '2026-11-05T09:00:00Z', cli: 'claude', session: 's1', actor: 't1', role: 'lead', branch: 'wk-br', item: 'wk-item', action: 'commit', detail: '' },
+  ]);
+  put(bank, 'work/proj/backlog/wk-item.md', '---\nkind: feat\n---\n# Wk\nMeasure: session-cost-usd-per-week\nTodo:\n');
+  writeHistory(bank, [
+    scRow('2026-W44', 's-before', 2, 'claude-code'),
+    scRow('2026-W45', 's-merge', 3, 'claude-code'),
+    scRow('2026-W46', 's-in-progress', 9, 'claude-code'),
+  ]);
+  const pr = { number: 602, title: 'feat: wk', headRefName: 'wk-br', mergedAt: '2026-11-05T10:00:00Z', state: 'MERGED', files: [{ path: 'bin/a.mjs' }] };
+  const nowInW46 = Date.parse('2026-11-12T10:00:00Z');
+  const r = await runReport(['--pr', '602'], bank, { cwd: tmp(), project: 'proj', now: nowInW46, gh: { prView: () => pr, mergedPrs: () => [] } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /before: \(1 ended\) 2026-W44 2 n=1 usd/);
+  assert.match(r.stdout, /after: \(0 ended\) none/);
+  assert.doesNotMatch(r.stdout, /2026-W46/);
+
+  const bankOnlyCur = tmp();
+  writeLedger(bankOnlyCur, 'proj', '2026-11', [
+    { t: '2026-11-11T09:00:00Z', cli: 'claude', session: 's1', actor: 't1', role: 'lead', branch: 'wk-br', item: 'wk-item', action: 'commit', detail: '' },
+  ]);
+  put(bankOnlyCur, 'work/proj/backlog/wk-item.md', '---\nkind: feat\n---\n# Wk\nMeasure: session-cost-usd-per-week\nTodo:\n');
+  writeHistory(bankOnlyCur, [scRow('2026-W46', 's-only', 9, 'claude-code')]);
+  const r2 = await runReport(['--pr', '602'], bankOnlyCur, { cwd: tmp(), project: 'proj', now: nowInW46, gh: { prView: () => pr, mergedPrs: () => [] } });
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.match(r2.stdout, /^\s*no dated series$/m);
+});
+
+test('opencode parent session pulls child session costs and dedupes by row key', async () => {
+  const bank = tmp();
+  writeLedger(bank, 'proj', '2026-11', [
+    { t: '2026-11-11T09:00:00Z', cli: 'opencode', session: 'ses_p', actor: 't1', role: 'lead', branch: 'oc-br', item: 'oc-item', action: 'commit', detail: '' },
+    { t: '2026-11-11T09:05:00Z', cli: 'opencode', session: 'ses_c', actor: 't2', role: 'implementer', branch: 'oc-br', item: 'oc-item', action: 'commit', detail: '' },
+  ]);
+  writeHistory(bank, [
+    scRow('2026-W45', 'ses_p', 0.5, 'opencode', { key: 'opencode|ses_p', parent: null }),
+    scRow('2026-W45', 'ses_c', 0.3, 'opencode', { key: 'opencode|ses_c', parent: 'ses_p' }),
+  ]);
+  const pr = { number: 603, title: 'feat: oc', headRefName: 'oc-br', mergedAt: '2026-11-12T10:00:00Z', state: 'MERGED', files: [{ path: 'bin/a.mjs' }] };
+  const r = await runReport(['--pr', '603'], bank, { cwd: tmp(), project: 'proj', gh: { prView: () => pr, mergedPrs: () => [] } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^session cost: opencode: 0\.8 usd$/m);
+
+  const bankParentOnly = tmp();
+  writeLedger(bankParentOnly, 'proj', '2026-11', [
+    { t: '2026-11-11T09:00:00Z', cli: 'opencode', session: 'ses_p', actor: 't1', role: 'lead', branch: 'oc-br', item: 'oc-item', action: 'commit', detail: '' },
+  ]);
+  writeHistory(bankParentOnly, [
+    scRow('2026-W45', 'ses_p', 0.5, 'opencode', { key: 'opencode|ses_p', parent: null }),
+    scRow('2026-W45', 'ses_c', 0.3, 'opencode', { key: 'opencode|ses_c', parent: 'ses_p' }),
+  ]);
+  const r2 = await runReport(['--pr', '603'], bankParentOnly, { cwd: tmp(), project: 'proj', gh: { prView: () => pr, mergedPrs: () => [] } });
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.match(r2.stdout, /^session cost: opencode: 0\.8 usd$/m);
+});
+
+test('perMonth measure rows with YYYY-MM in id suffix compare before/after by month and exclude current month', async () => {
+  const bank = tmp();
+  writeLedger(bank, 'proj', '2026-02', [
+    { t: '2026-02-10T09:00:00Z', cli: 'claude', session: 's1', actor: 't1', role: 'lead', branch: 'mo-br', item: 'mo-item', action: 'commit', detail: '' },
+  ]);
+  put(bank, 'work/proj/backlog/mo-item.md', '---\nkind: feat\n---\n# Mo\nMeasure: fix-prs-per-merged-pr\nTodo:\n');
+  const pr = { number: 604, title: 'feat: mo', headRefName: 'mo-br', mergedAt: '2026-02-15T10:00:00Z', state: 'MERGED', files: [{ path: 'bin/a.mjs' }] };
+  const syntheticPrs = [
+    { mergedAt: '2026-01-10T00:00:00Z', title: 'fix: jan bug' },
+    { mergedAt: '2026-01-20T00:00:00Z', title: 'feat: jan feat' },
+    { mergedAt: '2026-02-15T10:00:00Z', title: 'feat: mo' },
+    { mergedAt: '2026-03-05T00:00:00Z', title: 'fix: mar bug' },
+    { mergedAt: '2026-04-02T00:00:00Z', title: 'fix: apr current' },
+  ];
+  const nowInApril = Date.parse('2026-04-10T00:00:00Z');
+  const r = await runReport(['--pr', '604'], bank, {
+    cwd: tmp(),
+    project: 'proj',
+    now: nowInApril,
+    gh: {
+      prView: () => pr,
+      mergedPrs: () => [
+        { number: 604, title: pr.title, mergedAt: pr.mergedAt },
+        { number: 605, title: 'chore: same month', mergedAt: '2026-02-01T10:00:00Z' },
+      ],
+    },
+    runReport: async () => ({
+      results: runMeasure(fixPrsMeasure, {}, { now: nowInApril, forever: { prs: syntheticPrs } }),
+      skippedRows: [],
+      skippedMeasures: [],
+    }),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /series: fix-prs-per-merged-pr\n/);
+  assert.match(r.stdout, /before: \(1 ended\) 2026-01 0\.5 n=2 ratio/);
+  assert.match(r.stdout, /merge period \(excluded\): 2026-02/);
+  assert.match(r.stdout, /after: \(1 ended\) 2026-03 1 n=1 ratio/);
+  assert.doesNotMatch(r.stdout, /2026-04/);
+  assert.match(r.stdout, /^same-period PRs: #605 chore: same month \(2026-02-01\)$/m);
 });
