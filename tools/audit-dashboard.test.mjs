@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { today } from '../bin/infra/time.mjs';
+import { MEASURES } from '../bin/feature/audit/measures.mjs';
 import { generateDashboard, verifyHtml, defaultOutputPath } from './audit-dashboard.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -198,13 +199,16 @@ test('generateDashboard renders all 25 measures, ended-only trends, partial mark
     const orchMeasures = [...orchMatch[0].matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
     assert.equal(orchMeasures.length, 6, 'orchestrate tab renders its 6 measures');
 
-    // Curate tab shows 4 KPIs, 4 groups, basis labels, dashed today bar, and report measures section
+    // Curate tab shows 3 KPIs, 4 groups, basis labels, dashed today bar, and report measures section
     const curMatch = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/);
     assert.ok(curMatch, 'curate tab section exists');
     const curateHtml = curMatch[0];
+    const kpiCards = [...curateHtml.matchAll(/<div class="kpi(?:\s[^"]*)?">/g)];
+    assert.equal(kpiCards.length, 3, `expected 3 KPI cards on curate tab, got ${kpiCards.length}`);
     assert.ok(curateHtml.includes('2/5'), 'KPI run fail shows 2/5');
     assert.ok(curateHtml.includes('$2.00'), 'KPI burned on failed runs shows $2.00');
-    assert.ok(curateHtml.includes('3.0 phút'), 'KPI median review minutes shows 3.0 phút');
+    assert.equal(curateHtml.includes('Bạn review mỗi nháp'), false, 'review-minutes-per-draft KPI must be removed');
+    assert.equal(curateHtml.includes('3.0 phút'), false, '3.0 phút must not be rendered');
     assert.ok(curateHtml.includes('2/5'), 'KPI manual starts shows 2/5');
     assert.ok(curateHtml.includes('Đo từ bank audit report'), 'curate tab includes separate report measures section');
     assert.match(curateHtml, /<rect[^>]*class="par"[^>]*>/, 'today bar uses dashed partial class="par"');
@@ -419,6 +423,37 @@ test('verifyHtml fails when visible displayed value or n is altered while hidden
     const resN = verifyHtml(alteredN, reportData, { now: NOW_MS });
     assert.equal(resN.ok, false, 'verifyHtml must fail when visible n= changes');
     assert.ok(resN.errors.some(e => e.includes('sessions-per-week')), `errors should name sessions-per-week: ${resN.errors}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('tab badges equal registered measure counts per tab even when report has extra or missing rows', async () => {
+  const registeredCounts = {};
+  for (const m of MEASURES) {
+    const mod = await m.load();
+    const tab = (mod.default?.row ?? '').split('/')[0].trim();
+    if (tab) registeredCounts[tab] = (registeredCounts[tab] ?? 0) + 1;
+  }
+  assert.deepEqual(registeredCounts, { curate: 6, orchestrate: 6, 'bank-memory': 13 });
+
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-badges-'));
+  try {
+    buildFixtureBank(root);
+    const partialReport = {
+      results: [
+        { id: 'curate-written-invalidated-share.2026-10', period: 'days-0-0', value: 0.5, n: 10, unit: 'share', missing: [], row: 'curate / Survives' },
+        { id: 'extra-unregistered-measure', period: 'days-0-0', value: 1, n: 1, unit: 'count', missing: [], row: 'curate / Reliable' },
+      ],
+      skipped: [],
+    };
+    const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
+    for (const [tab, expected] of Object.entries(registeredCounts)) {
+      const m = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd" title="(\\d+) measure">(\\d+)</i></button>`));
+      assert.ok(m, `badge for tab ${tab} exists`);
+      assert.equal(Number(m[1]), expected, `title count for ${tab} matches registered measures`);
+      assert.equal(Number(m[2]), expected, `badge count for ${tab} matches registered measures`);
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

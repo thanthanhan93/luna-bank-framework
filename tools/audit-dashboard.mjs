@@ -10,6 +10,19 @@ import { DAY_MS } from '../bin/infra/config.mjs';
 import { today, clock } from '../bin/infra/time.mjs';
 import { tryJson } from '../bin/infra/util.mjs';
 
+const REGISTERED_TAB_COUNTS = (() => {
+  const dir = join(ROOT, 'bin', 'feature', 'audit', 'measure');
+  const counts = {};
+  for (const file of readdirSync(dir)) {
+    if (!file.endsWith('.mjs')) continue;
+    const src = readFileSync(join(dir, file), 'utf8');
+    const row = src.match(/\brow:\s*['"]([^'"]+)['"]/)?.[1] ?? '';
+    const tab = row.split('/')[0].trim();
+    if (tab) counts[tab] = (counts[tab] ?? 0) + 1;
+  }
+  return counts;
+})();
+
 const RUN_DIR_RE = /^\d{8}-\d{6}-/;
 const PIPELINE_STEPS = ['preflight', 'extract', 'draft', 'validate', 'verify', 'write'];
 
@@ -101,7 +114,6 @@ function readJsonLines(file) {
 }
 
 const pickFile = (dir, ...rels) => rels.map(r => join(dir, r)).find(p => existsSync(p)) ?? null;
-const median = xs => { if (!xs.length) return null; const s = [...xs].sort((a, b) => a - b); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
 function classifyFinding(f) {
   const msg = plain(f.message || '');
@@ -176,7 +188,6 @@ export function readCurateCache(bank, now = Date.now()) {
   let noteRuns = 0, noteNew = 0, noteUpdated = 0, noteSkip = 0;
   let draftRuns = 0, draftActive = 0, draftSkip = 0, draftSkill = 0, draftRule = 0;
   let applyRuns = 0, appliedSkill = 0, appliedRule = 0, appliedNote = 0, declinedCount = 0;
-  const reviewMins = [];
   let findingsRuns = 0, findingsTotal = 0;
   const findingsSev = { warn: 0, error: 0, retry: 0, fail: 0 };
   const findingsKinds = new Map();
@@ -267,11 +278,9 @@ export function readCurateCache(bank, now = Date.now()) {
           if (x?.kind === 'skill' || String(x?.target).startsWith('skills/')) appliedSkill++;
           else if (x?.kind === 'rule' || String(x?.target).startsWith('rules/')) appliedRule++;
           else appliedNote++;
-          if (x?.shownAt && x?.appliedAt && x.appliedAt >= x.shownAt) reviewMins.push((x.appliedAt - x.shownAt) / 60000);
         }
         for (const x of parsed.declined ?? []) {
           declinedCount++;
-          if (x?.shownAt && x?.appliedAt && x.appliedAt >= x.shownAt) reviewMins.push((x.appliedAt - x.shownAt) / 60000);
         }
       }
     }
@@ -311,8 +320,6 @@ export function readCurateCache(bank, now = Date.now()) {
     failCost,
     manualRuns,
     noStarterRuns: totalRuns - manualRuns,
-    reviewMedianMin: median(reviewMins),
-    reviewN: reviewMins.length,
     daily,
     dateRange,
     failByClass,
@@ -723,8 +730,6 @@ function renderRoleDonutSvg(roles, totalCost) {
 function renderCurateTab(c, curateMeasures) {
   const failPct = c.totalRuns ? Math.round((c.failedCount / c.totalRuns) * 100) : 0;
   const failCostPct = c.totalCost > 0 ? Math.round((c.failCost / c.totalCost) * 100) : 0;
-  const reviewVal = c.reviewMedianMin === null ? '-' : `${c.reviewMedianMin.toFixed(1)} phút`;
-  const reviewSub = c.reviewN > 0 ? `trung vị, n=${c.reviewN} nháp` : 'chưa có dữ liệu thời gian review';
 
   const chartDays = c.daily;
   const chartRuns = chartDays.reduce((s, d) => s + d.total, 0);
@@ -791,7 +796,6 @@ function renderCurateTab(c, curateMeasures) {
     <div class="kpis">
       <div class="kpi kw"><div class="kt">Run fail</div><div class="kv">${c.failedCount}/${c.totalRuns}</div><div class="ks">${failPct}% trong ${c.daily.length} ngày</div></div>
       <div class="kpi kw"><div class="kt">Tiền đốt vào run fail</div><div class="kv">$${c.failCost.toFixed(2)}</div><div class="ks">${failCostPct}% của $${c.totalCost.toFixed(2)} (${c.totalRuns} run)</div></div>
-      <div class="kpi"><div class="kt">Bạn review mỗi nháp</div><div class="kv">${esc(reviewVal)}</div><div class="ks">${esc(reviewSub)}</div></div>
       <div class="kpi"><div class="kt">Bạn khởi động tay</div><div class="kv">${c.manualRuns}/${c.totalRuns}</div><div class="ks">${c.noStarterRuns} run còn lại không ghi ai khởi động</div></div>
     </div>
 
@@ -964,7 +968,7 @@ section.tab{display:none;animation:fade .18s ease-out}section.tab.on{display:blo
 .b-today{background:#fef3c7;color:#92400e}.b-run{background:#ffedd5;color:#9a3412}.b-null{background:var(--line2);color:var(--mut)}
 .b-miss{background:#fee2e2;color:#991b1b}.b-gh{background:#ede9fe;color:#5b21b6}
 @media (prefers-color-scheme: dark){.b-today{background:#3a3416;color:#fcd34d}.b-run{background:#3b2a12;color:#fdba74}.b-null{background:#242832;color:#98a2b3}.b-miss{background:#3b1d1d;color:#fca5a5}.b-gh{background:#2a2340;color:#c4b5fd}}
-.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:8px}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:8px}
 .kpi{padding:14px 16px;position:relative;overflow:hidden;transition:transform .18s,box-shadow .18s}
 .kpi::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--c1);opacity:.85}
 .kpi.kw::before{background:var(--c3)}
@@ -1051,6 +1055,7 @@ export function generateDashboard({ bank = BANK, reportData = null, offline = fa
   const curate = readCurateCache(bank, now);
   const views = buildMeasureViews(report, now);
   const byTopic = Object.fromEntries(TOPICS.map(t => [t.id, views.filter(v => v.row.startsWith(`${t.id} /`))]));
+  const tabBadgeCount = id => REGISTERED_TAB_COUNTS[id] ?? byTopic[id].length;
   const nowDate = new Date(now);
   const runAt = `${today(nowDate)} ${clock(nowDate)}`;
   const weekNum = isoWeek(nowDate).split('-W')[1];
@@ -1072,9 +1077,9 @@ ${offlineBan}<header class="top"><div class="inner">
 <div class="tabs" id="tabs"><div class="inner">
   <div class="seg" id="seg"><span class="ind" id="ind"></span>
     <button data-t="intro">Giới thiệu</button>
-    <button data-t="curate">curate<i class="bd" title="${byTopic.curate.length} measure">${byTopic.curate.length}</i></button>
-    <button data-t="orchestrate">orchestrate<i class="bd" title="${byTopic.orchestrate.length} measure">${byTopic.orchestrate.length}</i></button>
-    <button data-t="bank-memory">bank-memory<i class="bd" title="${byTopic['bank-memory'].length} measure">${byTopic['bank-memory'].length}</i></button>
+    <button data-t="curate">curate<i class="bd" title="${tabBadgeCount('curate')} measure">${tabBadgeCount('curate')}</i></button>
+    <button data-t="orchestrate">orchestrate<i class="bd" title="${tabBadgeCount('orchestrate')} measure">${tabBadgeCount('orchestrate')}</i></button>
+    <button data-t="bank-memory">bank-memory<i class="bd" title="${tabBadgeCount('bank-memory')} measure">${tabBadgeCount('bank-memory')}</i></button>
   </div>
 </div></div>
 <main>
