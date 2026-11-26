@@ -7,11 +7,11 @@ import { BANK } from '../infra/roots.mjs';
 import { project, gitLongMs } from '../infra/git.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
 import { isDir } from '../infra/fs.mjs';
-import { SECRETS, scanExempt } from '../infra/secrets.mjs';
+import { SECRET_PATTERNS, scanExempt } from '../infra/secrets.mjs';
 import { today } from '../infra/time.mjs';
 import { writeSyncFail, clearSyncFail } from '../entity/cache.mjs';
 
-const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRETS) if (re.test(l)) return name; };
+const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRET_PATTERNS) if (re.test(l)) return name; };
 export const secretOf = rel => { if (scanExempt(rel)) return; try { return secretIn(readFileSync(join(BANK, rel), 'utf8')); } catch {} };
 const firstLine = r => (r.stderr || r.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'failed';
 
