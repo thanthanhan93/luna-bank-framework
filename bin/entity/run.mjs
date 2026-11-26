@@ -5,6 +5,7 @@ import { curateDir } from './cache.mjs';
 import { readJson, writeJson } from '../infra/util.mjs';
 
 export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
+export const runProject = run => (RUN_RE.test(run) ? run.slice(16).replace(/-\d+$/, '') : '');
 
 export const runDir = (bank, run) => join(curateDir(bank), run);
 

@@ -1,6 +1,8 @@
 {
  "audit": {
-  "snapshot_days": { "default": 7, "env": "BANK_AUDIT_SNAPSHOT_DAYS" }
+  "snapshot_days": { "default": 7, "env": "BANK_AUDIT_SNAPSHOT_DAYS" },
+  "judge_model": { "default": "gemini-4-neon-medium", "env": "BANK_AUDIT_JUDGE_MODEL" },
+  "judge_sample_count": { "default": 20, "env": "BANK_AUDIT_JUDGE_SAMPLE_COUNT" }
  },
  "knowledge": {
   "note_warn_chars": { "default": 8000, "env": "BANK_NOTE_WARN_CHARS" }
@@ -62,7 +64,8 @@
   "test_lock_poll_ms": { "default": 250, "env": "BANK_TEST_LOCK_POLL_MS" },
   "lock_stale_ms": { "default": 10800000, "env": "BANK_LOCK_STALE_MS" },
   "curate_status_wait_ms": { "default": 540000, "env": "BANK_CURATE_STATUS_WAIT_MS" },
-  "guard_check_budget_fraction": { "default": 0.75, "env": "BANK_GUARD_CHECK_BUDGET_FRACTION" }
+  "guard_check_budget_fraction": { "default": 0.75, "env": "BANK_GUARD_CHECK_BUDGET_FRACTION" },
+  "agy_ms": { "default": 130000, "env": "BANK_AGY_TIMEOUT_MS" }
  },
  "windows": {
   "slice_days": { "default": 90, "env": "BANK_SLICE_DAYS" },
@@ -98,7 +101,8 @@
   "test_lock_dir": { "default": "", "env": "BANK_TEST_LOCK_DIR" },
   "router_haiku_model": { "default": "role-fast", "env": "ANTHROPIC_DEFAULT_HAIKU_MODEL" },
   "router_sonnet_model": { "default": "role-strong[1m]", "env": "ANTHROPIC_DEFAULT_SONNET_MODEL" },
-  "router_opus_model": { "default": "role-specialist[1m]", "env": "ANTHROPIC_DEFAULT_OPUS_MODEL" }
+  "router_opus_model": { "default": "role-specialist[1m]", "env": "ANTHROPIC_DEFAULT_OPUS_MODEL" },
+  "agy_bin": { "default": "agy", "env": "BANK_AGY_BIN" }
  },
  "trash": {
   "max_age_days": { "default": 30, "env": "BANK_TRASH_MAX_AGE_DAYS" }

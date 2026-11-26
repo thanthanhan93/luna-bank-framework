@@ -5,6 +5,8 @@ import { WORK_DIR, AUDIT_DIR } from './layers.mjs';
 import { KIND_TABLE, checkRow } from './audit-kinds.mjs';
 
 export const HISTORY_REL = join(AUDIT_DIR, 'history.jsonl');
+export const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
+export const judgeDir = (bank, week) => join(bank, AUDIT_DIR, 'judge', week);
 const LEGACY_AUDIT_REL = join(WORK_DIR, 'global', 'audit');
 const historyPath = bank => join(bank, HISTORY_REL);
 
@@ -16,6 +18,17 @@ export function isoWeek(d = new Date()) {
   t.setUTCDate(t.getUTCDate() + 4 - wd);
   const y = t.getUTCFullYear(), w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7);
   return `${y}-W${String(w).padStart(2, '0')}`;
+}
+
+export const lastEndedWeek = (now = Date.now()) => isoWeek(new Date(now - 7 * 864e5));
+
+export function weekBounds(week) {
+  if (typeof week !== 'string' || !ISO_WEEK_RE.test(week)) return null;
+  const [y, w] = week.split('-W').map(Number);
+  const jan4 = Date.UTC(y, 0, 4), dow = new Date(jan4).getUTCDay() || 7;
+  const startMs = jan4 - (dow - 1) * 864e5 + (w - 1) * 7 * 864e5;
+  if (isoWeek(new Date(startMs)) !== week) return null;
+  return { startMs, endMs: startMs + 7 * 864e5 };
 }
 
 export function readHistory(bank, { check = false } = {}) {
