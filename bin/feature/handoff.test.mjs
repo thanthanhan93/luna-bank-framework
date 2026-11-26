@@ -121,4 +121,17 @@ test('handoff add concurrency: two parallel child processes preserve both lines 
   const content = readFileSync(regPath(bank, 'ho6'), 'utf8');
   assert.match(content, /^- work\/ho6\/log\/2026-11-26-0700-one\.md - focus one$/m);
   assert.match(content, /^- work\/ho6\/log\/2026-11-26-0701-two\.md - focus two$/m);
+  assert.equal(existsSync(join(bank, '.cache', 'handoff', 'ho6')), true);
+  assert.equal(existsSync(join(bank, 'work', 'ho6', 'bg.lock')), false);
+});
+
+test('handoff add: focus containing literal --project is preserved; only trailing --project <name> overrides project', () => {
+  const bank = mkbank(), repo = mkrepo('ho7'), cwd = tmp();
+  const r1 = run(bank, repo, 'handoff', 'add', 'work/ho7/log/a.md', 'fix', '--project', 'flag', 'handling');
+  assert.equal(r1.status, 0, r1.stderr);
+  assert.equal(readFileSync(regPath(bank, 'ho7'), 'utf8'), `${HEADER}\n- work/ho7/log/a.md - fix --project flag handling\n`);
+
+  const r2 = run(bank, cwd, 'handoff', 'add', 'work/ho8/log/b.md', 'fix', '--project', 'parsing', '--project', 'ho8');
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.equal(readFileSync(regPath(bank, 'ho8'), 'utf8'), `${HEADER}\n- work/ho8/log/b.md - fix --project parsing\n`);
 });

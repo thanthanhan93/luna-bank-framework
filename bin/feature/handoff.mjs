@@ -6,6 +6,7 @@ import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
 import { withLock } from '../infra/lock.mjs';
+import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
 import { isProjectName } from '../entity/project.mjs';
 
 const REGISTRY_FILE = 'CURRENT_HANDOFF.md';
@@ -25,6 +26,13 @@ const lockOpts = proj => ({
   pollMs: cfg('timeouts.backlog_lock_poll_ms'),
   label: `work/${proj}/${REGISTRY_FILE}`,
 });
+
+function withHandoffLock(proj, fn) {
+  const dir = join(cacheRoot(BANK), 'handoff', proj);
+  initCacheDir(BANK);
+  mkdirSync(dir, { recursive: true });
+  return withLock(dir, fn, lockOpts(proj));
+}
 
 function entryPath(line) {
   if (!line.startsWith('- ')) return null;
@@ -56,7 +64,7 @@ function addVerb(file, proj, rest) {
   }
   const focus = oneLine(focusParts.join(' '));
   const entry = focus ? `- ${logPath} - ${focus}` : `- ${logPath}`;
-  return withLock(dirname(file), () => {
+  return withHandoffLock(proj, () => {
     const lines = (existsSync(file) ? readRegistryLines(file) : null) ?? [...HEADER];
     const idx = lines.findIndex(l => entryPath(l) === logPath);
     let next;
@@ -69,7 +77,7 @@ function addVerb(file, proj, rest) {
     writeAtomic(file, next);
     console.log(entry);
     return 0;
-  }, lockOpts(proj));
+  });
 }
 
 function removeVerb(file, proj, rest) {
@@ -78,7 +86,7 @@ function removeVerb(file, proj, rest) {
     return 2;
   }
   const logPath = rest[0].trim();
-  return withLock(dirname(file), () => {
+  return withHandoffLock(proj, () => {
     if (!existsSync(file)) {
       console.error(`bank: handoff: missing work/${proj}/${REGISTRY_FILE}`);
       return 2;
@@ -88,7 +96,7 @@ function removeVerb(file, proj, rest) {
     const next = lines.filter(l => entryPath(l) !== logPath);
     if (next.length !== lines.length) writeAtomic(file, next);
     return 0;
-  }, lockOpts(proj));
+  });
 }
 
 function listVerb(file, rest) {
@@ -108,11 +116,15 @@ function listVerb(file, rest) {
 
 export async function handoffMain(args = []) {
   const allRest = args.filter(x => x !== undefined && x !== null);
-  const pi = allRest.indexOf('--project');
-  const proj = pi >= 0 ? allRest.splice(pi, 2)[1] : project();
-  if (pi >= 0 && (!proj || proj.startsWith('--') || !isProjectName(proj))) {
-    console.error('bank: handoff: --project needs a valid project name');
-    return 2;
+  let proj;
+  if (allRest.length >= 2 && allRest.at(-2) === '--project') {
+    proj = allRest.splice(-2, 2)[1];
+    if (!proj || proj.startsWith('--') || !isProjectName(proj)) {
+      console.error('bank: handoff: --project needs a valid project name');
+      return 2;
+    }
+  } else {
+    proj = project();
   }
   if (!existsSync(BANK)) {
     console.error(NO_BANK);
