@@ -33,6 +33,14 @@ export const doneChecker = proj => {
   const ids = new Set(doneNames(d).map(m => m[1]));
   return id => ids.has(id);
 };
+export function listDoneIn(bank, proj) {
+  const d = join(bank, 'work', proj, 'backlog', 'done');
+  if (!existsSync(d)) return [];
+  return doneNames(d).map(m => {
+    const file = join(d, m[0]);
+    return { id: m[1], date: `${m[2]}-${m[3]}-${m[4]}`, file, rel: `work/${proj}/backlog/done/${m[0]}`, text: load2(file) || '' };
+  });
+}
 export const doneItems = (proj, days = cfg('windows.backlog_done_days'), now = Date.now()) => {
   const d = join(bdir(proj), 'done');
   if (!existsSync(d)) return [];

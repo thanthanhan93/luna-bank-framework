@@ -16,6 +16,7 @@ delete process.env.FAKE_GH_OUT;
 process.env.CLAUDE_CONFIG_DIR = tmp();
 process.env.SA_ROUTER_DB = join(tmp(), 'absent.sqlite');
 process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
+process.env.BANK_AGY_BIN = join(tmp(), 'absent-agy');
 process.env.BANK_AGY_DIR = join(tmp(), 'absent-agy');
 const mkBank = () => { const b = tmp(); mkdirSync(join(b, 'work', 'p'), { recursive: true }); return b; };
 const put = (b, rel, s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s)); };
@@ -410,4 +411,36 @@ test('audit snapshot: unexpected snapshot failure reports error and exits 1 in f
   while (Date.now() < deadline && (!existsSync(join(b, '.cache', 'audit')) || existsSync(join(b, '.cache', 'audit', 'bg.lock')))) {
     await new Promise(res => setTimeout(res, 50));
   }
+});
+
+test('audit snapshot: maybeSpawnJudge spawns detached judge on due main run and skips worker, not-due, or locked', async () => {
+  const { maybeSpawnJudge } = await import('./audit-snapshot.mjs');
+  const calls = [];
+  let unrefCount = 0;
+  const stubSpawn = (cmd, args, opts) => {
+    calls.push({ cmd, args, opts });
+    return { on() {}, unref() { unrefCount++; } };
+  };
+  const b = mkBank();
+
+  const skippedNotDue = await maybeSpawnJudge({ bank: b, due: false, locked: false, week: '2026-W47', resolveRoleFn: async () => ({ mode: 'main' }), spawnFn: stubSpawn });
+  assert.deepEqual(skippedNotDue, { spawned: false, reason: 'not-due' });
+
+  const skippedLocked = await maybeSpawnJudge({ bank: b, due: true, locked: true, week: '2026-W47', resolveRoleFn: async () => ({ mode: 'main' }), spawnFn: stubSpawn });
+  assert.deepEqual(skippedLocked, { spawned: false, reason: 'locked' });
+
+  const skippedWorker = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: async () => ({ mode: 'worker' }), spawnFn: stubSpawn });
+  assert.deepEqual(skippedWorker, { spawned: false, reason: 'worker' });
+  assert.equal(calls.length, 0);
+
+  const spawned = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: async () => ({ mode: 'main' }), spawnFn: stubSpawn });
+  assert.deepEqual(spawned, { spawned: true, week: '2026-W47' });
+  assert.equal(calls.length, 1);
+  assert.equal(unrefCount, 1);
+  assert.deepEqual(calls[0].args.slice(1), ['audit', 'judge', '--week', '2026-W47']);
+  assert.equal(calls[0].opts.detached, true);
+  assert.equal(calls[0].opts.stdio, 'ignore');
+
+  const swallowed = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: async () => ({ mode: 'main' }), spawnFn: () => { throw new Error('spawn failed'); } });
+  assert.deepEqual(swallowed, { spawned: false, reason: 'error' });
 });
