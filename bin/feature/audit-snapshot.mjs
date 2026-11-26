@@ -50,7 +50,7 @@ export async function snapshot(bank = BANK, now = Date.now()) {
 }
 
 export async function auditMain([sub, ...args]) {
-  if (sub !== 'snapshot') { console.error('usage: bank.mjs audit snapshot [--due] [--bg] | audit report [--id x] [--all] [--json] [--offline]'); return 2; }
+  if (sub !== 'snapshot') { console.error('usage: bank.mjs audit snapshot [--due] [--bg] | audit report [--id x] [--all] [--json] [--offline] | audit report --pr <n> [--json]'); return 2; }
   const due = args.includes('--due'), bg = args.includes('--bg');
   if (!existsSync(BANK)) { if (!bg) console.error(`bank: audit: no bank at ${BANK}`); return bg ? 0 : 1; }
   if (bg) {

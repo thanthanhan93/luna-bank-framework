@@ -6,6 +6,7 @@ import { tmp, mkbank, put, runT } from '../../testkit.mjs';
 import { HISTORY_REL } from '../../entity/audit-history.mjs';
 import { runMeasure } from './measure-run.mjs';
 import fixPrsMeasure from './measure/fix-prs-per-merged-pr.mjs';
+import correctsMeasure from './measure/corrects-lines-per-month.mjs';
 import { reportMain } from './report.mjs';
 
 const scRow = (week, session, cost, platform = 'claude-code', extra = {}) => JSON.stringify({
@@ -390,4 +391,41 @@ test('perMonth measure rows with YYYY-MM in id suffix compare before/after by mo
   assert.match(r.stdout, /after: \(1 ended\) 2026-03 1 n=1 ratio/);
   assert.doesNotMatch(r.stdout, /2026-04/);
   assert.match(r.stdout, /^same-period PRs: #605 chore: same month \(2026-02-01\)$/m);
+});
+
+test('perLogMonth measure with current:true still yields ended monthly before/after series including platform splits', async () => {
+  const bank = tmp();
+  writeLedger(bank, 'proj', '2026-02', [
+    { t: '2026-02-10T09:00:00Z', cli: 'opencode', session: 'ses_1', actor: 't1', role: 'lead', branch: 'cl-br', item: 'cl-item', action: 'commit', detail: '' },
+  ]);
+  put(bank, 'work/proj/backlog/cl-item.md', '---\nkind: feat\n---\n# Cl\nMeasure: corrects-lines-per-month\nTodo:\n');
+  const pr = { number: 606, title: 'feat: cl', headRefName: 'cl-br', mergedAt: '2026-02-15T10:00:00Z', state: 'MERGED', files: [{ path: 'prompts/protocol/protocol.md' }] };
+  const nowInApril = Date.parse('2026-04-10T00:00:00Z');
+  const tree = {
+    logs: [
+      { name: 'a.md', date: '2026-01-10', platform: 'opencode', text: '- CORRECTS knowledge/p/a.md: x\n- CORRECTS knowledge/p/b.md: y\n' },
+      { name: 'b.md', date: '2026-02-12', platform: 'opencode', text: '- CORRECTS knowledge/p/c.md: z\n' },
+      { name: 'c.md', date: '2026-03-08', platform: 'opencode', text: '- CORRECTS knowledge/p/d.md: w\n' },
+      { name: 'd.md', date: '2026-04-02', platform: 'opencode', text: '- CORRECTS knowledge/p/e.md: cur\n' },
+    ],
+    stubs: [],
+  };
+  const r = await runReport(['--pr', '606'], bank, {
+    cwd: tmp(),
+    project: 'proj',
+    now: nowInApril,
+    gh: { prView: () => pr, mergedPrs: () => [] },
+    runReport: async () => ({
+      results: runMeasure(correctsMeasure, {}, { now: nowInApril, forever: { 'bank-tree': tree } }),
+      skippedRows: [],
+      skippedMeasures: [],
+    }),
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /series: corrects-lines-per-month\n/);
+  assert.match(r.stdout, /series: corrects-lines-per-month\.opencode\n/);
+  assert.match(r.stdout, /before: \(1 ended\) 2026-01 2 n=1 lines/);
+  assert.match(r.stdout, /merge period \(excluded\): 2026-02/);
+  assert.match(r.stdout, /after: \(1 ended\) 2026-03 1 n=1 lines/);
+  assert.doesNotMatch(r.stdout, /2026-04/);
 });

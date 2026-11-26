@@ -53,7 +53,7 @@ function summarizeLedgerBranch(actions, branch) {
 const mergePeriodFor = (period, mergedAt) => (MONTH_RE.test(period) ? mergedAt.slice(0, 7) : isoWeek(new Date(mergedAt)));
 
 function normalizeDatedRow(row) {
-  if (row.current || row.error) return null;
+  if (row.error) return null;
   if (row.period !== null && (ISO_WEEK_RE.test(row.period) || MONTH_RE.test(row.period))) return row;
   const m = String(row.id || '').match(ID_MONTH_RE);
   if (!m) return null;
