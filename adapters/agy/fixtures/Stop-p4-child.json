@@ -1,0 +1,17 @@
+{
+  "artifactDirectoryPath": "/Users/than.an/.gemini/antigravity-cli/brain/f11d454f-8d4f-4a4a-8d94-50685dfb5b6d",
+  "continuationActive": false,
+  "conversationId": "f11d454f-8d4f-4a4a-8d94-50685dfb5b6d",
+  "cwd": "/Users/than.an/workspace/luna-bank-framework/.worktrees/agy-adapter-parity",
+  "error": "",
+  "executionNum": 0,
+  "fullyIdle": true,
+  "hookEventName": "Stop",
+  "lastUserInput": "",
+  "modelName": "gemini-3.8-flash-low",
+  "terminationReason": "NO_TOOL_CALL",
+  "transcriptPath": "/Users/than.an/.gemini/antigravity-cli/brain/f11d454f-8d4f-4a4a-8d94-50685dfb5b6d/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/Users/than.an/workspace/luna-bank-framework/.worktrees/agy-adapter-parity"
+  ]
+}

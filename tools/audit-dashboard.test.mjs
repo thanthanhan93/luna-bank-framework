@@ -44,7 +44,22 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'session-cache-hit-share.claude-code', period: '2026-W47', value: 0.93, n: 90, unit: 'share', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
     { id: 'session-cache-hit-share.opencode', period: '2026-W47', value: 0.94, n: 15, unit: 'share', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
 
-    // bank-memory (13)
+    // bank-memory (15)
+    { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-11', value: 3, n: 3, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-merge-tokens', period: '2026-11', value: 1200, n: 3, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-compress-count', period: '2026-11', value: 2, n: 2, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-compress-tokens', period: '2026-11', value: 800, n: 2, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-demote-count', period: '2026-11', value: 0, n: 0, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-demote-tokens', period: '2026-11', value: 0, n: 0, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-promote-count', period: '2026-11', value: 1, n: 1, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-promote-tokens', period: '2026-11', value: 500, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-remove-count', period: '2026-11', value: 0, n: 0, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-remove-tokens', period: '2026-11', value: 0, n: 0, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-tokens-saved-per-batch.batches', period: '2026-11', value: 2, n: 2, unit: 'batches', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-tokens-saved-per-batch.tokens-saved', period: '2026-11', value: 2500, n: 2, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-tokens-saved-per-batch.tokens-per-batch', period: '2026-11', value: 1250, n: 2, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-tokens-saved-per-batch.batch-2026-11-24', period: '2026-11', value: 1500, n: 4, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-tokens-saved-per-batch.batch-2026-11-10', period: '2026-11', value: 1000, n: 2, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'guard-block-fires-per-session.pull-main.claude-code', period: '2026-W47', value: 0.1, n: 50, unit: 'fires/session', missing: ['eval-rule', 'pi-split'], row: 'bank-memory / Followed' },
     { id: 'guard-block-fires-per-session.pull-main.opencode', period: '2026-W47', value: 0, n: 30, unit: 'fires/session', missing: ['eval-rule'], row: 'bank-memory / Followed' },
     { id: 'guard-inject-fires-per-session.pull-main.claude-code', period: '2026-W47', value: 2.5, n: 50, unit: 'fires/session', missing: ['eval-rule', 'pi-split'], row: 'bank-memory / Followed' },
@@ -79,6 +94,49 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'knowledge-notes-invalidated-per-week.luna-bank-framework', period: 'days-0-0', value: 1, n: 40, unit: 'notes', missing: [], current: true, row: 'bank-memory / Knowledge growth' },
     { id: 'knowledge-summary-defects-share.global', period: 'days-0-0', value: 0.05, n: 100, unit: 'share', missing: [], current: true, row: 'bank-memory / Knowledge quality' },
     { id: 'knowledge-summary-defects-share.luna-bank-framework', period: 'days-0-0', value: 0.1, n: 40, unit: 'share', missing: [], current: true, row: 'bank-memory / Knowledge quality' },
+    // rule-skill-stock (3 weeks)
+    { id: 'rule-skill-stock.global.rule-tokens', period: '2026-W46', value: 1200, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.skill-desc-tokens', period: '2026-W46', value: 500, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.skill-body-tokens', period: '2026-W46', value: 2000, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.rule-count', period: '2026-W46', value: 10, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.skill-count', period: '2026-W46', value: 12, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.rule-tokens', period: '2026-W46', value: 2900, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-desc-tokens', period: '2026-W46', value: 1800, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-body-tokens', period: '2026-W46', value: 6200, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.rule-count', period: '2026-W46', value: 24, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-count', period: '2026-W46', value: 40, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.rule-tokens', period: '2026-W47', value: 3300, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-desc-tokens', period: '2026-W47', value: 2000, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-body-tokens', period: '2026-W47', value: 6800, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.rule-count', period: '2026-W47', value: 26, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-count', period: '2026-W47', value: 45, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.rule-tokens', period: '2026-W48', value: 1400, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.skill-desc-tokens', period: '2026-W48', value: 600, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.skill-body-tokens', period: '2026-W48', value: 2200, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.rule-count', period: '2026-W48', value: 12, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.skill-count', period: '2026-W48', value: 14, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.luna-bank-framework.rule-tokens', period: '2026-W48', value: 1600, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.luna-bank-framework.skill-desc-tokens', period: '2026-W48', value: 1250, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.luna-bank-framework.skill-body-tokens', period: '2026-W48', value: 4200, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.luna-bank-framework.rule-count', period: '2026-W48', value: 13, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.luna-bank-framework.skill-count', period: '2026-W48', value: 26, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.my.proj.rule-tokens', period: '2026-W48', value: 100, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.my.proj.skill-desc-tokens', period: '2026-W48', value: 50, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.my.proj.skill-body-tokens', period: '2026-W48', value: 200, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.my.proj.rule-count', period: '2026-W48', value: 1, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.my.proj.skill-count', period: '2026-W48', value: 2, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.rule-tokens', period: '2026-W48', value: 3100, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-desc-tokens', period: '2026-W48', value: 1900, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-body-tokens', period: '2026-W48', value: 6600, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.rule-count', period: '2026-W48', value: 26, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-count', period: '2026-W48', value: 42, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    // rule-skill-stock-flow (3 months)
+    { id: 'rule-skill-stock-flow.total.added', period: '2026-09', value: 5200, n: 4, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock-flow.total.removed', period: '2026-09', value: 1800, n: 4, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock-flow.total.added', period: '2026-10', value: 6800, n: 4, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock-flow.total.removed', period: '2026-10', value: 5900, n: 4, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock-flow.total.added', period: '2026-11', value: 5100, n: 3, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock-flow.total.removed', period: '2026-11', value: 6300, n: 3, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
   ];
 
   const ghMeasures = [
@@ -206,7 +264,7 @@ test('defaultOutputPath targets <bank>/work/luna-bank-framework/docs/audit-measu
   assert.equal(out, `/tmp/my-bank/work/luna-bank-framework/docs/audit-measures-dashboard/${expectedDate}-audit-measures-dashboard.html`);
 });
 
-test('generateDashboard renders 4 mock-matching tabs, all 49 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
+test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-v2-'));
   try {
     buildFixtureBank(root);
@@ -216,9 +274,11 @@ test('generateDashboard renders 4 mock-matching tabs, all 49 measures once, numb
     assert.equal(html.includes('—'), false, 'HTML must not contain em dash');
     assert.match(html, /:root\s*\{/);
     assert.match(html, /prefers-color-scheme:\s*dark/);
+    assert.match(html, /--inbar:/, 'chart contrast variable --inbar present');
+    assert.match(html, /svg text\{fill:var\(--ink\)\}/, 'global svg text fill prevents black-on-dark');
 
-    // 4 tabs matching mock: overview (9), curate (13), orchestrate (13), bank-memory (14)
-    const tabExpectations = { overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 14 };
+    // 5 tabs: overview (9), curate (13), orchestrate (13), bank-memory (18), guide (0)
+    const tabExpectations = { overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 18 };
     for (const [tab, expected] of Object.entries(tabExpectations)) {
       const btn = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd"[^>]*>(\\d+)</i></button>`));
       assert.ok(btn, `tab button ${tab} exists`);
@@ -228,29 +288,75 @@ test('generateDashboard renders 4 mock-matching tabs, all 49 measures once, numb
       const secIds = [...sec[0].matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
       assert.equal(secIds.length, expected, `section#${tab} renders ${expected} measures`);
     }
+    assert.match(html, /<button data-t="guide">Hướng dẫn &amp; Thuật ngữ<\/button>/);
+    const guideHtml = html.match(/<section[^>]+id="guide"[\s\S]*?<\/section>/)?.[0] ?? '';
+    for (const heading of ['Cách đọc nhanh', 'Thuật ngữ', 'Nguồn dữ liệu', 'Quy ước khung thời gian', 'Nhãn trạng thái']) {
+      assert.ok(new RegExp(`<h2[^>]*>${heading}</h2>`).test(guideHtml), `guide tab has ${heading}`);
+    }
+    assert.match(guideHtml, /<div class="term-row"><strong>Rule<\/strong>: [^\n<]+<\/div>/, 'guide term rows are single-line');
 
-    // All 49 measures from MEASURES rendered exactly once
+    // All 53 measures from MEASURES rendered exactly once
     const allIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(allIds.length, 49, `expected 49 measures total, got ${allIds.length}`);
-    assert.equal(new Set(allIds).size, 49, 'no duplicate data-measure-id');
+    assert.equal(allIds.length, 53, `expected 53 measures total, got ${allIds.length}`);
+    assert.equal(new Set(allIds).size, 53, 'no duplicate data-measure-id');
     for (const m of MEASURES) {
       assert.ok(allIds.includes(m.name), `missing measure ${m.name}`);
     }
 
-    // Numbered topic sections on curate (1..3), orchestrate (1..5), bank-memory (1..6)
+    // Numbered topic sections on curate (1..4), orchestrate (1..5), bank-memory (1..7)
     const curateHtml = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/)[0];
     const orchHtml = html.match(/<section[^>]+id="orchestrate"[\s\S]*?<\/section>/)[0];
     const bmHtml = html.match(/<section[^>]+id="bank-memory"[\s\S]*?<\/section>/)[0];
-    assert.equal([...curateHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 3);
+    assert.equal([...curateHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 4);
     assert.equal([...orchHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 5);
-    assert.equal([...bmHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 6);
+    assert.equal([...bmHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 7);
 
-    // Every measure panel/tile has question title, unit-pill, good-pill, and .mid
+    // Curate r5 regrouping: retry cost card, 2 funnels, scope card, and invalidated-share in section 4
+    assert.match(curateHtml, /Tiền lãng phí do retry \(chạy lại\) rơi vào role nào\?/);
+    assert.match(curateHtml, /\$0\.30/);
+    assert.match(curateHtml, /Luồng knowledge \(note\): rút ra -&gt; nháp -&gt; chấp nhận/);
+    assert.match(curateHtml, /Luồng skill &amp; rule: rút ra -&gt; nháp -&gt; chấp nhận/);
+    assert.match(curateHtml, /Các mục đã chấp nhận thuộc scope nào: project hay global\?/);
+    const sec4Idx = curateHtml.indexOf('Kết quả, độ bền (Survives) &amp; chất lượng nháp');
+    const invIdx = curateHtml.indexOf('data-measure-id="curate-written-invalidated-share"');
+    assert.ok(sec4Idx > 0 && invIdx > sec4Idx, 'curate-written-invalidated-share is under section 4');
+
+    // Maintenance panels relocated into bank-memory section 5 (Bảo trì rule & learned skill)
+    const sec5Html = bmHtml.slice(bmHtml.indexOf('Bảo trì rule &amp; learned skill'), bmHtml.indexOf('<h3>Guards</h3>'));
+    for (const id of ['rule-skill-stock', 'cleanup-actions-per-month', 'cleanup-tokens-saved-per-batch', 'rule-skill-stock-flow']) {
+      assert.ok(sec5Html.includes(`data-measure-id="${id}"`), `${id} is in bank-memory section 5`);
+    }
+    const actBlock = bmHtml.match(/<div[^>]+data-measure-id="cleanup-actions-per-month"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
+    assert.match(actBlock, /Gộp \/ khử trùng \(merge\)/);
+    assert.match(actBlock, /-1\.2k tok/);
+    const batchBlock = bmHtml.match(/<div[^>]+data-measure-id="cleanup-tokens-saved-per-batch"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
+    assert.match(batchBlock, /2026-11-24/);
+    assert.match(batchBlock, /4 mục/);
+
+    // Stock panels (section 5)
+    const stockBlock = bmHtml.match(/<div[^>]+data-measure-id="rule-skill-stock"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(stockBlock, /<svg class="chart"/, 'rule-skill-stock renders stacked bar SVG');
+    assert.match(stockBlock, /11\.6k \(68\)/, 'rule-skill-stock bar label includes count');
+    assert.match(stockBlock, /<text class="ax"[^>]*>1\.8k<\/text>/, 'short stacked-bar segment (<16px) renders label outside/beside bar');
+    assert.match(stockBlock, /<div class="tbl-wrap"/, 'rule-skill-stock table wrapped in .tbl-wrap');
+    assert.match(stockBlock, />project<\/td>/, 'rule-skill-stock table has project row');
+    assert.match(stockBlock, />project<\/td><td>14 · 1\.7k<\/td><td>28<\/td>/, 'rule-skill-stock table sums dotted project scopes');
+    assert.match(stockBlock, />global<\/td>/, 'rule-skill-stock table has global row');
+    assert.match(stockBlock, /class="tot-row"><td>Tổng<\/td>/, 'rule-skill-stock table has Tổng row');
+
+    const flowBlock = bmHtml.match(/<div[^>]+data-measure-id="rule-skill-stock-flow"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(flowBlock, /<svg class="chart"/, 'rule-skill-stock-flow renders paired bar SVG');
+    assert.match(flowBlock, /\+5\.2k/, 'rule-skill-stock-flow renders added label');
+    assert.match(flowBlock, /-1\.8k/, 'rule-skill-stock-flow renders removed label');
+    assert.match(flowBlock, /class="par"/, 'rule-skill-stock-flow highlights running month with .par');
+    assert.match(flowBlock, /Thg 11\* \(-1\.2k\)/, 'rule-skill-stock-flow marks running month with *');
+
+    // Every measure panel/tile has unit-pill and good-pill, and NO raw .mid id
+    assert.equal(html.includes('class="mid"'), false, 'raw measure ids (.mid) must not render on cards');
     for (const m of MEASURES) {
       const block = html.match(new RegExp(`<div[^>]+data-measure-id="${m.name}"[\\s\\S]*?(?=<div[^>]+data-measure-id="|<\\/section>)`))?.[0] ?? '';
       assert.ok(block.includes('unit-pill'), `${m.name} has unit-pill`);
       assert.ok(block.includes('good-pill'), `${m.name} has good-pill`);
-      assert.ok(block.includes(`class="mid">${m.name}<`), `${m.name} has .mid id`);
     }
 
     // Trend threshold 3+ periods: session-start-chars has 3 weeks (W46, W47, W48) -> renders SVG chart;
@@ -272,23 +378,23 @@ test('generateDashboard renders 4 mock-matching tabs, all 49 measures once, numb
   }
 });
 
-test('generateDashboard keeps all 49 measures rendered when --offline skips 3 gh measures', () => {
+test('generateDashboard keeps all 53 measures rendered when --offline skips 3 gh measures', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-off-'));
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: true });
     const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
     const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(measureIds.length, 49, `expected 49 measures even offline, got ${measureIds.length}`);
+    assert.equal(measureIds.length, 53, `expected 53 measures even offline, got ${measureIds.length}`);
     const skippedIds = [...html.matchAll(/data-measure-id="([^"]+)"[^>]*data-skipped="true"/g)].map(m => m[1]);
     assert.deepEqual(skippedIds.sort(), ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy']);
     // 0-row non-gh measure (role-map-misses-per-week) is marked empty, never skipped in --offline
     const roleMapBlock = html.match(/<div[^>]+data-measure-id="role-map-misses-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.match(roleMapBlock, /data-skipped="false"/);
     assert.match(roleMapBlock, /data-empty="true"/);
-    assert.equal(roleMapBlock.includes('skipped in --offline'), false, '0-row non-gh measure must not claim skipped in --offline');
-    assert.match(roleMapBlock, /no data yet/);
-    assert.match(html, /skipped 3 GitHub measures/);
+    assert.equal(roleMapBlock.includes('bỏ qua ở --offline'), false, '0-row non-gh measure must not claim skipped in --offline');
+    assert.match(roleMapBlock, /Chưa có dữ liệu/);
+    assert.match(html, /đã bỏ qua 3 chỉ số GitHub/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -457,8 +563,8 @@ test('full-width trend panels use wide 1080 viewBox or .two split, never oversiz
   }
 });
 
-test('tab badges equal 9, 13, 13, 14 across the 49 registered measures even when report has extra or missing rows', () => {
-  assert.equal(MEASURES.length, 49);
+test('tab badges equal 9, 13, 13, 18 across the 53 registered measures even when report has extra or missing rows', () => {
+  assert.equal(MEASURES.length, 53);
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-badges-'));
   try {
     buildFixtureBank(root);
@@ -470,12 +576,33 @@ test('tab badges equal 9, 13, 13, 14 across the 49 registered measures even when
       skipped: [],
     };
     const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
-    for (const [tab, expected] of Object.entries({ overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 14 })) {
-      const m = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd" title="(\\d+) measures">(\\d+)</i></button>`));
+    for (const [tab, expected] of Object.entries({ overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 18 })) {
+      const m = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd" title="(\\d+) chỉ số">(\\d+)</i></button>`));
       assert.ok(m, `badge for tab ${tab} exists`);
       assert.equal(Number(m[1]), expected, `title count for ${tab} matches ${expected}`);
       assert.equal(Number(m[2]), expected, `badge count for ${tab} matches ${expected}`);
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cleanup-actions-per-month renders honest empty state when n=0', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-clean0-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = {
+      results: [
+        { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-11', value: 0, n: 0, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+        { id: 'cleanup-actions-per-month.clean-merge-tokens', period: '2026-11', value: 0, n: 0, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+      ],
+      skipped: [],
+    };
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+    const actBlock = html.match(/<div[^>]+data-measure-id="cleanup-actions-per-month"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(actBlock, /Chưa có sự kiện dọn dẹp nào \(n=0\)/);
+    const v = verifyHtml(html, reportData, { now: NOW_MS });
+    assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

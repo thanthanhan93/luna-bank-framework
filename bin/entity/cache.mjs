@@ -7,6 +7,7 @@ export const dbPath = bank => join(cacheRoot(bank), 'bank.db');
 export const curateDir = bank => join(cacheRoot(bank), 'curate');
 export const auditDir = bank => join(cacheRoot(bank), 'audit');
 export const opencodeSessionsDir = bank => join(cacheRoot(bank), 'opencode-sessions');
+export const agySessionsDir = bank => join(cacheRoot(bank), 'agy-sessions');
 export const BG_LOG_FILE = 'bg.log';
 export const RUNS_LOG_FILE = 'runs.jsonl';
 export const BG_OFF_FILE = 'bg-off';

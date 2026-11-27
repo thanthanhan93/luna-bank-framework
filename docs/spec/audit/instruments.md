@@ -39,6 +39,8 @@ Data shapes below were opened on 2026-11-15; each names the file or field it was
   - `role-map-misses-per-week` (`bin/feature/audit/measure/role-map-misses-per-week.mjs`): per week from `role-map-misses` (`bin/feature/audit/collect/role-map-misses.mjs`, reading `.cache/role-map-misses.jsonl`), miss count, median `waitedMs`, and per-`source` counts.
   - `backlog-throughput-and-merge-time` (`bin/feature/audit/measure/backlog-throughput-and-merge-time.mjs`): per week from `work/*/ledger/*.jsonl` (`action-ledger` forever loader), counts of `backlog:done`, `dispatch`, `merge`, and median dispatch-to-merge hours.
   - `session-start-composition` (`bin/feature/audit/measure/session-start-composition.mjs`): per week and scope from `context-size`, chars for `rules`, `works`, `index`, and `skills`.
+  - `rule-skill-stock` (`bin/feature/audit/measure/rule-skill-stock.mjs`): per week and scope from `rule-skill-stock`, estimated tokens (`round(chars / 4)`) and counts for rules, skill descriptions, and `SKILL.md` bodies, plus `total`.
+  - `rule-skill-stock-flow` (`bin/feature/audit/measure/rule-skill-stock-flow.mjs`): per month and scope from `rule-skill-stock`, positive (`added`) and absolute negative (`removed`) week-over-week deltas of total tokens (`ruleTokens + skillDescTokens + skillBodyTokens`) inside the month, plus `total`.
   - `skill-miss-share` (`bin/feature/audit/measure/skill-miss-share.mjs`): per week from `skill-use`, miss share on watched skills (`misses`), never-loaded share/count and skill list (`loads + subLoads === 0`), and per-skill misses.
   - `guard-pass-fail-and-top-5` (`bin/feature/audit/measure/guard-pass-fail-and-top-5.mjs`): per week from `guard`, pass/fail shares over `results` (`changed + unchanged` vs `failed`) and top 5 firing guards by `kinds.fire`.
   - `tool-errors-per-session` (`bin/feature/audit/measure/tool-errors-per-session.mjs`): per week from log stubs (`bank-tree` forever loader, `signals:` section), mean tool errors per session, share of sessions with errors, and top 6 error categories.
@@ -325,6 +327,17 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 **Judge.** None.
 
 **Reuse.** `D/2026-11-14-system-proposal-v3-recount.py` section A8 calls `checkData()` (lines 226-244): reusable; the snapshot kind `context-size` overlaps and may own it.
+
+**Extractable now.** Yes.
+
+### bank-memory / Cleanup
+
+**Script.**
+- Measure id `cleanup-actions-per-month` (`bin/feature/audit/measure/cleanup-actions-per-month.mjs`): per calendar month from `action-ledger` `clean:<type>` rows (`merge`, `compress`, `demote`, `promote`, `remove`), event counts (`clean-<type>-count`, unit `events`) and summed `before - after` tokens (`clean-<type>-tokens`, unit `tokens`).
+- Measure id `cleanup-tokens-saved-per-batch` (`bin/feature/audit/measure/cleanup-tokens-saved-per-batch.mjs`): per calendar month from `action-ledger` `clean:<type>` rows grouped by session (or calendar day fallback) within each project, emitting `batches` (unit `batches`), `tokens-saved`, `tokens-per-batch`, and per-batch `batch-<YYYY-MM-DD>` rows (unit `tokens`).
+- Inputs: `forever['action-ledger']` (`work/<project>/ledger/<YYYY-MM>.jsonl`).
+
+**Judge.** None.
 
 **Extractable now.** Yes.
 

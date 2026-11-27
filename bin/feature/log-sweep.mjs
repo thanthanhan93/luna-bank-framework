@@ -12,6 +12,7 @@ import { spawnBankBg } from '../infra/bg.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
+import * as agySource from '../source/agy.mjs';
 
 export function eligible(mtimeMs, lastRecordTs, rec, now, { session = '', pids = null } = {}) {
   if (!sessionEnded({ session, isClosed: false, ageMs: now - mtimeMs, pids })) return false;
@@ -72,7 +73,7 @@ function takeSweepLock(bank, now) {
   return takeLock(lockDir(bank), now, process.pid, cfg('timeouts.sweep_lock_stale_ms')) ? lockToken(lockDir(bank)) || '' : '';
 }
 
-export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, opencodeSource] } = {}) {
+export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, opencodeSource, agySource] } = {}) {
   const res = { scanned: 0, wrote: 0, skipped: 0 };
   let lock = '';
   try {
@@ -81,7 +82,7 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
     if (!lock) return res;
     const since = now - cfg('windows.sweep_days') * DAY_MS, seen = readSeen(bank), index = indexStubs(bank), pids = readSessionPids({ bank });
     const todo = sources
-      .flatMap(src => (src === claudeSource ? claudeSource.recentTranscripts(since) : src === opencodeSource ? opencodeSource.recentSessions(since) : src.list(since)).map(c => ({ ...c, src })))
+      .flatMap(src => (src === claudeSource ? claudeSource.recentTranscripts(since) : (src === opencodeSource || src === agySource) ? src.recentSessions(since) : src.list(since)).map(c => ({ ...c, src })))
       .filter(c => seen.get(c.session_id) !== c.mtimeMs && eligible(c.mtimeMs, c.lastRecordTs, index.get(c.session_id) ?? index.get(c.src.idOf(c.session_id)) ?? null, now, { session: c.session_id, pids }))
       .sort((a, b) => a.mtimeMs - b.mtimeMs)
       .slice(0, cfg('windows.sweep_cap_sessions'));

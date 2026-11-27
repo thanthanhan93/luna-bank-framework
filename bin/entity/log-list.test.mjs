@@ -64,6 +64,23 @@ test('readSessionPids: prunes dead opencode pid files, keeps live opencode and d
   assert.equal(existsSync(claudeDead), true, 'dead Claude pid file untouched');
 });
 
+test('readSessionPids + sessionEnded: agy-sessions pid files gate agy sessions and prune dead pids', () => {
+  const claudeDir = tmp(), bank = tmp(), repo = mkrepo('agyproj');
+  const agyDir = join(bank, '.cache', 'agy-sessions');
+  mkdirSync(agyDir, { recursive: true });
+  const agyLive = join(agyDir, '301.json');
+  const agyDead = join(agyDir, '302.json');
+  writeFileSync(agyLive, JSON.stringify({ pid: 301, sessionId: '51fc8b84-live', cwd: repo }));
+  writeFileSync(agyDead, JSON.stringify({ pid: 302, sessionId: '51fc8b84-dead', cwd: repo }));
+  const pids = readSessionPids({ bank, claudeDir, alive: p => p === 301 });
+  assert.equal(pids.bySession.get('51fc8b84-live'), 'live');
+  assert.equal(pids.bySession.get('51fc8b84-dead'), 'dead');
+  assert.equal(existsSync(agyDead), false, 'dead agy pid file pruned');
+  assert.equal(existsSync(agyLive), true, 'live agy pid file kept');
+  assert.equal(sessionEnded({ session: '51fc8b84-live', isClosed: false, ageMs: 5 * H, pids }), false);
+  assert.equal(sessionEnded({ session: '51fc8b84-dead', isClosed: false, ageMs: 1000, pids }), true);
+});
+
 test('pidAlive: current process is alive, exited child process is dead (ESRCH)', () => {
   const dead = spawnSync(process.execPath, ['-e', '']).pid;
   assert.equal(pidAlive(process.pid), true);
