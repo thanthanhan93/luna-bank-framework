@@ -176,7 +176,7 @@ test('skillsWarnings warns when descriptions pass the budget', () => {
   const w = skillsWarnings({ bank: tmp(), dest: mkDest([4000, 4001]), system: tmp(), framework: tmp() });
   assert.equal(w.length, 1);
   assert.match(w[0], /descriptions total 8001 chars > budget 8000/);
-  for (const s of ['skillListingBudgetFraction', 'skillOverrides', '4 chars/token', 'descriptions only']) assert.ok(w[0].includes(s), s);
+  for (const s of ['context.skills_listing_budget_chars', 'BANK_SKILLS_LISTING_BUDGET_CHARS', 'skillOverrides', '4 chars/token', 'descriptions only']) assert.ok(w[0].includes(s), s);
 });
 
 test('skillsWarnings is silent at exactly the budget', () => {
