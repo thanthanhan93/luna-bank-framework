@@ -264,7 +264,7 @@ test('defaultOutputPath targets <bank>/work/luna-bank-framework/docs/audit-measu
   assert.equal(out, `/tmp/my-bank/work/luna-bank-framework/docs/audit-measures-dashboard/${expectedDate}-audit-measures-dashboard.html`);
 });
 
-test('generateDashboard renders 4 mock-matching tabs, all 53 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
+test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-v2-'));
   try {
     buildFixtureBank(root);
@@ -274,8 +274,10 @@ test('generateDashboard renders 4 mock-matching tabs, all 53 measures once, numb
     assert.equal(html.includes('—'), false, 'HTML must not contain em dash');
     assert.match(html, /:root\s*\{/);
     assert.match(html, /prefers-color-scheme:\s*dark/);
+    assert.match(html, /--inbar:/, 'chart contrast variable --inbar present');
+    assert.match(html, /svg text\{fill:var\(--ink\)\}/, 'global svg text fill prevents black-on-dark');
 
-    // 4 tabs matching mock: overview (9), curate (13), orchestrate (13), bank-memory (18)
+    // 5 tabs: overview (9), curate (13), orchestrate (13), bank-memory (18), guide (0)
     const tabExpectations = { overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 18 };
     for (const [tab, expected] of Object.entries(tabExpectations)) {
       const btn = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd"[^>]*>(\\d+)</i></button>`));
@@ -286,6 +288,12 @@ test('generateDashboard renders 4 mock-matching tabs, all 53 measures once, numb
       const secIds = [...sec[0].matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
       assert.equal(secIds.length, expected, `section#${tab} renders ${expected} measures`);
     }
+    assert.match(html, /<button data-t="guide">Hướng dẫn &amp; Thuật ngữ<\/button>/);
+    const guideHtml = html.match(/<section[^>]+id="guide"[\s\S]*?<\/section>/)?.[0] ?? '';
+    for (const heading of ['Cách đọc nhanh', 'Thuật ngữ', 'Nguồn dữ liệu', 'Quy ước khung thời gian', 'Nhãn trạng thái']) {
+      assert.ok(new RegExp(`<h2[^>]*>${heading}</h2>`).test(guideHtml), `guide tab has ${heading}`);
+    }
+    assert.match(guideHtml, /<div class="term-row"><strong>Rule<\/strong>: [^\n<]+<\/div>/, 'guide term rows are single-line');
 
     // All 53 measures from MEASURES rendered exactly once
     const allIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
@@ -295,45 +303,60 @@ test('generateDashboard renders 4 mock-matching tabs, all 53 measures once, numb
       assert.ok(allIds.includes(m.name), `missing measure ${m.name}`);
     }
 
-    // Numbered topic sections on curate (1..3), orchestrate (1..5), bank-memory (1..8)
+    // Numbered topic sections on curate (1..4), orchestrate (1..5), bank-memory (1..7)
     const curateHtml = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/)[0];
     const orchHtml = html.match(/<section[^>]+id="orchestrate"[\s\S]*?<\/section>/)[0];
     const bmHtml = html.match(/<section[^>]+id="bank-memory"[\s\S]*?<\/section>/)[0];
-    assert.equal([...curateHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 3);
+    assert.equal([...curateHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 4);
     assert.equal([...orchHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 5);
-    assert.equal([...bmHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 8);
+    assert.equal([...bmHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 7);
 
-    // Cleanup panels (section 5) render bars and batch rows from the two new measures
+    // Curate r5 regrouping: retry cost card, 2 funnels, scope card, and invalidated-share in section 4
+    assert.match(curateHtml, /Tiền lãng phí do retry \(chạy lại\) rơi vào role nào\?/);
+    assert.match(curateHtml, /\$0\.30/);
+    assert.match(curateHtml, /Luồng knowledge \(note\): rút ra -&gt; nháp -&gt; chấp nhận/);
+    assert.match(curateHtml, /Luồng skill &amp; rule: rút ra -&gt; nháp -&gt; chấp nhận/);
+    assert.match(curateHtml, /Các mục đã chấp nhận thuộc scope nào: project hay global\?/);
+    const sec4Idx = curateHtml.indexOf('Kết quả, độ bền (Survives) &amp; chất lượng nháp');
+    const invIdx = curateHtml.indexOf('data-measure-id="curate-written-invalidated-share"');
+    assert.ok(sec4Idx > 0 && invIdx > sec4Idx, 'curate-written-invalidated-share is under section 4');
+
+    // Maintenance panels relocated into bank-memory section 5 (Bảo trì rule & learned skill)
+    const sec5Html = bmHtml.slice(bmHtml.indexOf('Bảo trì rule &amp; learned skill'), bmHtml.indexOf('<h3>Guards</h3>'));
+    for (const id of ['rule-skill-stock', 'cleanup-actions-per-month', 'cleanup-tokens-saved-per-batch', 'rule-skill-stock-flow']) {
+      assert.ok(sec5Html.includes(`data-measure-id="${id}"`), `${id} is in bank-memory section 5`);
+    }
     const actBlock = bmHtml.match(/<div[^>]+data-measure-id="cleanup-actions-per-month"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
-    assert.match(actBlock, /Merge \/ dedupe/);
+    assert.match(actBlock, /Gộp \/ khử trùng \(merge\)/);
     assert.match(actBlock, /-1\.2k tok/);
     const batchBlock = bmHtml.match(/<div[^>]+data-measure-id="cleanup-tokens-saved-per-batch"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
     assert.match(batchBlock, /2026-11-24/);
-    assert.match(batchBlock, /4 items/);
+    assert.match(batchBlock, /4 mục/);
 
-    // Stock panels (section 8)
+    // Stock panels (section 5)
     const stockBlock = bmHtml.match(/<div[^>]+data-measure-id="rule-skill-stock"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.match(stockBlock, /<svg class="chart"/, 'rule-skill-stock renders stacked bar SVG');
     assert.match(stockBlock, /11\.6k \(68\)/, 'rule-skill-stock bar label includes count');
+    assert.match(stockBlock, /<text class="ax"[^>]*>1\.8k<\/text>/, 'short stacked-bar segment (<16px) renders label outside/beside bar');
     assert.match(stockBlock, /<div class="tbl-wrap"/, 'rule-skill-stock table wrapped in .tbl-wrap');
     assert.match(stockBlock, />project<\/td>/, 'rule-skill-stock table has project row');
     assert.match(stockBlock, />project<\/td><td>14 · 1\.7k<\/td><td>28<\/td>/, 'rule-skill-stock table sums dotted project scopes');
     assert.match(stockBlock, />global<\/td>/, 'rule-skill-stock table has global row');
-    assert.match(stockBlock, /class="tot-row"><td>Total<\/td>/, 'rule-skill-stock table has Total row');
+    assert.match(stockBlock, /class="tot-row"><td>Tổng<\/td>/, 'rule-skill-stock table has Tổng row');
 
     const flowBlock = bmHtml.match(/<div[^>]+data-measure-id="rule-skill-stock-flow"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.match(flowBlock, /<svg class="chart"/, 'rule-skill-stock-flow renders paired bar SVG');
     assert.match(flowBlock, /\+5\.2k/, 'rule-skill-stock-flow renders added label');
     assert.match(flowBlock, /-1\.8k/, 'rule-skill-stock-flow renders removed label');
     assert.match(flowBlock, /class="par"/, 'rule-skill-stock-flow highlights running month with .par');
-    assert.match(flowBlock, /Nov\* \(-1\.2k\)/, 'rule-skill-stock-flow marks running month with *');
+    assert.match(flowBlock, /Thg 11\* \(-1\.2k\)/, 'rule-skill-stock-flow marks running month with *');
 
-    // Every measure panel/tile has question title, unit-pill, good-pill, and .mid
+    // Every measure panel/tile has unit-pill and good-pill, and NO raw .mid id
+    assert.equal(html.includes('class="mid"'), false, 'raw measure ids (.mid) must not render on cards');
     for (const m of MEASURES) {
       const block = html.match(new RegExp(`<div[^>]+data-measure-id="${m.name}"[\\s\\S]*?(?=<div[^>]+data-measure-id="|<\\/section>)`))?.[0] ?? '';
       assert.ok(block.includes('unit-pill'), `${m.name} has unit-pill`);
       assert.ok(block.includes('good-pill'), `${m.name} has good-pill`);
-      assert.ok(block.includes(`class="mid">${m.name}<`), `${m.name} has .mid id`);
     }
 
     // Trend threshold 3+ periods: session-start-chars has 3 weeks (W46, W47, W48) -> renders SVG chart;
@@ -369,9 +392,9 @@ test('generateDashboard keeps all 53 measures rendered when --offline skips 3 gh
     const roleMapBlock = html.match(/<div[^>]+data-measure-id="role-map-misses-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.match(roleMapBlock, /data-skipped="false"/);
     assert.match(roleMapBlock, /data-empty="true"/);
-    assert.equal(roleMapBlock.includes('skipped in --offline'), false, '0-row non-gh measure must not claim skipped in --offline');
-    assert.match(roleMapBlock, /no data yet/);
-    assert.match(html, /skipped 3 GitHub measures/);
+    assert.equal(roleMapBlock.includes('bỏ qua ở --offline'), false, '0-row non-gh measure must not claim skipped in --offline');
+    assert.match(roleMapBlock, /Chưa có dữ liệu/);
+    assert.match(html, /đã bỏ qua 3 chỉ số GitHub/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -554,11 +577,32 @@ test('tab badges equal 9, 13, 13, 18 across the 53 registered measures even when
     };
     const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
     for (const [tab, expected] of Object.entries({ overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 18 })) {
-      const m = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd" title="(\\d+) measures">(\\d+)</i></button>`));
+      const m = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd" title="(\\d+) chỉ số">(\\d+)</i></button>`));
       assert.ok(m, `badge for tab ${tab} exists`);
       assert.equal(Number(m[1]), expected, `title count for ${tab} matches ${expected}`);
       assert.equal(Number(m[2]), expected, `badge count for ${tab} matches ${expected}`);
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('cleanup-actions-per-month renders honest empty state when n=0', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-clean0-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = {
+      results: [
+        { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-11', value: 0, n: 0, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+        { id: 'cleanup-actions-per-month.clean-merge-tokens', period: '2026-11', value: 0, n: 0, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+      ],
+      skipped: [],
+    };
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+    const actBlock = html.match(/<div[^>]+data-measure-id="cleanup-actions-per-month"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(actBlock, /Chưa có sự kiện dọn dẹp nào \(n=0\)/);
+    const v = verifyHtml(html, reportData, { now: NOW_MS });
+    assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
