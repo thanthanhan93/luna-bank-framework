@@ -33,6 +33,6 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 ## Apply
 
 - Apply approved findings in batches: uncontroversial ones first, owner choices after; never edit bank rules without an explicit go-ahead.
-- After applying each approved finding, run `bank ledger add --action clean:<type> --detail "before=<tok> after=<tok>"` where `<type>` is `merge`, `compress`, `demote`, `promote` (including folds), or `remove` and `<tok>` are the rule/skill token counts before and after the edit.
+- After applying each approved finding, run `bank ledger add --action clean:<type> --detail "before=<tok> after=<tok>"` where `<type>` is `merge`, `compress`, `demote`, `promote` (including folds), or `remove` and `<tok>` are the rule/skill token counts before and after the edit (for a merge, `before` is the sum of the merged copies and `after` is the surviving file; for a removal, `after` is `0`).
 - A rule or learned skill whose fold or edit the user drops on review: the user judged it unneeded, so delete the bank copy too.
 - After each batch, update the claimed backlog item's Todo through `backlog todo` per `prompts/protocol/backlog.md` and update the session log.

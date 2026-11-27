@@ -73,5 +73,26 @@ export default {
       { id: 'cleanup-tokens-saved-per-batch.batch-2026-11-11', period: '2026-11', value: 600, n: 2, unit: 'tokens', missing: [] },
       { id: 'cleanup-tokens-saved-per-batch.batch-2026-11-20', period: '2026-11', value: 300, n: 2, unit: 'tokens', missing: [] },
     ],
+  }, {
+    now: 0,
+    rows: {},
+    forever: {
+      'action-ledger': [
+        { project: 'p', session: 's1', t: '2026-11-24T09:00:00.000Z', action: 'clean:merge', detail: 'before=300 after=100' },
+        { project: 'p', session: 's2', t: '2026-11-24T15:00:00.000Z', action: 'clean:remove', detail: 'before=400 after=0' },
+      ],
+    },
+    expected: [
+      { id: 'cleanup-tokens-saved-per-batch.batches', period: '2026-11', value: 2, n: 2, unit: 'batches', missing: [] },
+      { id: 'cleanup-tokens-saved-per-batch.tokens-saved', period: '2026-11', value: 600, n: 2, unit: 'tokens', missing: [] },
+      { id: 'cleanup-tokens-saved-per-batch.tokens-per-batch', period: '2026-11', value: 300, n: 2, unit: 'tokens', missing: [] },
+      { id: 'cleanup-tokens-saved-per-batch.batch-2026-11-24', period: '2026-11', value: 200, n: 1, unit: 'tokens', missing: [] },
+      { id: 'cleanup-tokens-saved-per-batch.batch-2026-11-24-2', period: '2026-11', value: 400, n: 1, unit: 'tokens', missing: [] },
+    ],
+  }, {
+    now: 0,
+    rows: {},
+    forever: { 'action-ledger': [] },
+    expected: [],
   }],
 };
