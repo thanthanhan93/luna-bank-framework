@@ -7,7 +7,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { today } from '../bin/infra/time.mjs';
 import { MEASURES } from '../bin/feature/audit/measures.mjs';
-import { generateDashboard, verifyHtml, defaultOutputPath } from './audit-dashboard.mjs';
+import { generateDashboard, verifyHtml, defaultOutputPath, readCurateCache } from './audit-dashboard.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = join(REPO, 'tools', 'audit-dashboard.mjs');
@@ -206,97 +206,89 @@ test('defaultOutputPath targets <bank>/work/luna-bank-framework/docs/audit-measu
   assert.equal(out, `/tmp/my-bank/work/luna-bank-framework/docs/audit-measures-dashboard/${expectedDate}-audit-measures-dashboard.html`);
 });
 
-test('generateDashboard renders all 27 measures, ended-only trends, partial marks, change-impact panel, and curate cache panels', () => {
-  const root = mkdtempSync(join(tmpdir(), 'audit-dash-'));
+test('generateDashboard renders 4 mock-matching tabs, all 49 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-v2-'));
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: false });
     const { html } = generateDashboard({ bank: root, reportData, now: NOW_MS, prImpacts: buildFixturePrImpacts() });
 
-    // Plain '-' not em dash
     assert.equal(html.includes('—'), false, 'HTML must not contain em dash');
-
-    // Theme tokens and dark mode via prefers-color-scheme
     assert.match(html, /:root\s*\{/);
     assert.match(html, /prefers-color-scheme:\s*dark/);
 
-    // Report run time shown
-    assert.match(html, /2026-11-26\s+14:30/);
+    // 4 tabs matching mock: overview (9), curate (13), orchestrate (13), bank-memory (14)
+    const tabExpectations = { overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 14 };
+    for (const [tab, expected] of Object.entries(tabExpectations)) {
+      const btn = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd"[^>]*>(\\d+)</i></button>`));
+      assert.ok(btn, `tab button ${tab} exists`);
+      assert.equal(Number(btn[1]), expected, `tab badge for ${tab} is ${expected}`);
+      const sec = html.match(new RegExp(`<section[^>]+id="${tab}"[\\s\\S]*?<\\/section>`));
+      assert.ok(sec, `section#${tab} exists`);
+      const secIds = [...sec[0].matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
+      assert.equal(secIds.length, expected, `section#${tab} renders ${expected} measures`);
+    }
 
-    // All 27 measures rendered as .m2 cells
-    const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(measureIds.length, 27, `expected 27 measures, got ${measureIds.length}`);
+    // All 49 measures from MEASURES rendered exactly once
+    const allIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
+    assert.equal(allIds.length, 49, `expected 49 measures total, got ${allIds.length}`);
+    assert.equal(new Set(allIds).size, 49, 'no duplicate data-measure-id');
+    for (const m of MEASURES) {
+      assert.ok(allIds.includes(m.name), `missing measure ${m.name}`);
+    }
 
-    // Orchestrate tab shows change-impact panel, data notice, and its 8 measures
-    const orchMatch = html.match(/<section[^>]+id="orchestrate"[\s\S]*?<\/section>/);
-    assert.ok(orchMatch, 'orchestrate tab section exists');
-    const orchHtml = orchMatch[0];
-    assert.equal(orchHtml.includes('waiting on orchestrate-runs-from-orca'), false, 'stale waiting notice is gone');
-    assert.ok(orchHtml.includes('Change impact'), 'orchestrate tab renders the change-impact panel');
-    assert.ok(orchHtml.includes('PR #654'), 'change-impact panel renders the newest merged PR');
-    assert.ok(orchHtml.includes('hook-install-chain-not-clobber (fix)'), 'change-impact panel renders item and kind');
-    assert.ok(orchHtml.includes('<span class="cil">change type</span><span class="civ">code</span>'), 'change-impact panel renders change type');
-    assert.ok(orchHtml.includes('trước: 2026-W46 0.85 n=20 share'), 'target measure before-period series rendered');
-    assert.ok(orchHtml.includes('kỳ merge (loại): 2026-W48'), 'merge period excluded and named');
-    assert.ok(orchHtml.includes('missing (no ledger rows)'), 'pre-ledger PR fields are named as missing with reason');
-    assert.ok(orchHtml.includes('report --pr lỗi: bank audit report --pr 999 exited 2'), 'a failed report --pr run is shown as an error note, never blocks');
-    const orchMeasures = [...orchHtml.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(orchMeasures.length, 8, 'orchestrate tab renders its 8 measures');
+    // Numbered topic sections on curate (1..3), orchestrate (1..5), bank-memory (1..6)
+    const curateHtml = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/)[0];
+    const orchHtml = html.match(/<section[^>]+id="orchestrate"[\s\S]*?<\/section>/)[0];
+    const bmHtml = html.match(/<section[^>]+id="bank-memory"[\s\S]*?<\/section>/)[0];
+    assert.equal([...curateHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 3);
+    assert.equal([...orchHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 5);
+    assert.equal([...bmHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 6);
 
-    // Curate tab shows 3 KPIs, 4 groups, basis labels, dashed today bar, and report measures section
-    const curMatch = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/);
-    assert.ok(curMatch, 'curate tab section exists');
-    const curateHtml = curMatch[0];
-    const kpiCards = [...curateHtml.matchAll(/<div class="kpi(?:\s[^"]*)?">/g)];
-    assert.equal(kpiCards.length, 3, `expected 3 KPI cards on curate tab, got ${kpiCards.length}`);
-    assert.ok(curateHtml.includes('2/5'), 'KPI run fail shows 2/5');
-    assert.ok(curateHtml.includes('$2.00'), 'KPI burned on failed runs shows $2.00');
-    assert.equal(curateHtml.includes('Bạn review mỗi nháp'), false, 'review-minutes-per-draft KPI must be removed');
-    assert.equal(curateHtml.includes('3.0 phút'), false, '3.0 phút must not be rendered');
-    assert.ok(curateHtml.includes('2/5'), 'KPI manual starts shows 2/5');
-    assert.ok(curateHtml.includes('Đo từ bank audit report'), 'curate tab includes separate report measures section');
-    assert.match(curateHtml, /<rect[^>]*class="par"[^>]*>/, 'today bar uses dashed partial class="par"');
-    assert.match(curateHtml, /class="bs"/, 'curate panels print their basis');
-    // Ended days only in curate trend (24/11 = 50%, 25/11 = 50%; today 26/11 excluded from trend summary)
-    assert.ok(curateHtml.includes('50% -> 50%') || curateHtml.includes('50% → 50%'), 'ended-day trend includes only 24/11 and 25/11');
+    // Every measure panel/tile has question title, unit-pill, good-pill, and .mid
+    for (const m of MEASURES) {
+      const block = html.match(new RegExp(`<div[^>]+data-measure-id="${m.name}"[\\s\\S]*?(?=<div[^>]+data-measure-id="|<\\/section>)`))?.[0] ?? '';
+      assert.ok(block.includes('unit-pill'), `${m.name} has unit-pill`);
+      assert.ok(block.includes('good-pill'), `${m.name} has good-pill`);
+      assert.ok(block.includes(`class="mid">${m.name}<`), `${m.name} has .mid id`);
+    }
 
-    // Ended-only period trend on week measure with running week 2026-W48
-    const startCharsCell = html.match(/<div[^>]+data-measure-id="session-start-chars"[^>]*>/)?.[0] ?? '';
-    assert.ok(startCharsCell, 'session-start-chars cell exists');
-    assert.match(startCharsCell, /data-ended-periods="2026-W46,2026-W47"/, 'running week 2026-W48 excluded from ended periods');
-    assert.match(startCharsCell, /data-marks="[^"]*period not ended/, 'running week marked period not ended');
-    assert.match(startCharsCell, /data-partial="true"/, 'running week cell marked partial');
+    // Trend threshold 3+ periods: session-start-chars has 3 weeks (W46, W47, W48) -> renders SVG chart;
+    // orchestrate-handoff-to-merge-hours-median has only 2 weeks (W46, W47) -> renders early-tile (no SVG trend chart)
+    const startBlock = bmHtml.match(/<div[^>]+data-measure-id="session-start-chars"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
+    assert.match(startBlock, /<svg class="chart"/, '3+ periods renders SVG chart');
+    const handoffBlock = orchHtml.match(/<div[^>]+data-measure-id="orchestrate-handoff-to-merge-hours-median"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
+    assert.match(handoffBlock, /early-tile/, '<3 periods renders number tile');
+    assert.equal(/<svg class="chart"/.test(handoffBlock), false, '<3 periods must not render trend SVG');
 
-    // current:true measure marked 'today'
-    const bytesCell = html.match(/<div[^>]+data-measure-id="orchestrate-prompt-bytes"[^>]*>/)?.[0] ?? '';
-    assert.match(bytesCell, /data-marks="[^"]*today/, 'current:true cell marked today');
-    assert.match(bytesCell, /data-partial="true"/, 'current:true cell marked partial');
+    // Known mock bug fixed: fix-prs-per-merged-pr in full-width panel uses wide viewBox (1080), not 520
+    const fixPrsBlock = orchHtml.match(/<div[^>]+data-measure-id="fix-prs-per-merged-pr"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
+    assert.equal(/viewBox="0 0 520 /.test(fixPrsBlock), false, 'fix-prs-per-merged-pr must not use narrow 520 viewBox in full-width panel');
 
-    // Running month measure marked 'period not ended' AND 'today' when current:true
-    const invCell = html.match(/<div[^>]+data-measure-id="curate-written-invalidated-share"[^>]*>/)?.[0] ?? '';
-    assert.match(invCell, /data-marks="[^"]*period not ended/, 'running month 2026-11 marked period not ended');
-    assert.match(invCell, /data-marks="[^"]*today/, 'current:true marked today');
-    assert.match(invCell, /data-ended-periods="2026-10"/, 'ended periods include 2026-10 only');
-
-    // verifyHtml passes on valid generated HTML across week, month, days
     const v = verifyHtml(html, reportData, { now: NOW_MS });
     assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
-    assert.ok(v.windowsChecked.includes('week') && v.windowsChecked.includes('month') && v.windowsChecked.includes('days'), `checked windows: ${v.windowsChecked}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('generateDashboard keeps all 27 measures rendered when --offline skips 3 gh measures', () => {
+test('generateDashboard keeps all 49 measures rendered when --offline skips 3 gh measures', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-off-'));
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: true });
-    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS, prImpacts: buildFixturePrImpacts() });
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
     const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(measureIds.length, 27, `expected 27 measures even offline, got ${measureIds.length}`);
+    assert.equal(measureIds.length, 49, `expected 49 measures even offline, got ${measureIds.length}`);
     const skippedIds = [...html.matchAll(/data-measure-id="([^"]+)"[^>]*data-skipped="true"/g)].map(m => m[1]);
-    assert.equal(skippedIds.length, 3);
+    assert.deepEqual(skippedIds.sort(), ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy']);
+    // 0-row non-gh measure (role-map-misses-per-week) is marked empty, never skipped in --offline
+    const roleMapBlock = html.match(/<div[^>]+data-measure-id="role-map-misses-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(roleMapBlock, /data-skipped="false"/);
+    assert.match(roleMapBlock, /data-empty="true"/);
+    assert.equal(roleMapBlock.includes('skipped in --offline'), false, '0-row non-gh measure must not claim skipped in --offline');
+    assert.match(roleMapBlock, /no data yet/);
+    assert.match(html, /skipped 3 GitHub measures/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -310,11 +302,9 @@ test('CLI generates HTML and --verify passes on match and exits non-zero on cell
     const outPath = join(root, 'out.html');
     const reportData = buildFixtureReport({ offline: true });
     writeFileSync(reportPath, JSON.stringify(reportData));
-    const prImpactsPath = join(root, 'pr-impacts.json');
-    writeFileSync(prImpactsPath, JSON.stringify(buildFixturePrImpacts()));
 
     const gen = spawnSync(process.execPath, [
-      CLI, outPath, '--bank', root, '--report-json', reportPath, '--pr-impacts-json', prImpactsPath, '--offline', '--now', String(NOW_MS),
+      CLI, outPath, '--bank', root, '--report-json', reportPath, '--offline', '--now', String(NOW_MS),
     ], { encoding: 'utf8' });
     assert.equal(gen.status, 0, `generator CLI failed: ${gen.stderr}`);
     assert.ok(existsSync(outPath), 'output HTML written');
@@ -342,7 +332,7 @@ test('CLI generates HTML and --verify passes on match and exits non-zero on cell
 
     // Tamper ONLY the visible displayed value while leaving all data-* hidden echoes untouched
     const tamperedVisible = html.replace(
-      /(data-measure-id="sessions-per-week"[\s\S]*?<div class="m2v"><span class="v">)220(<\/span>)/,
+      /(data-measure-id="sessions-per-week"[\s\S]*?<span class="v" data-shown-val>)220(<\/span>)/,
       '$1999$2',
     );
     assert.notEqual(tamperedVisible, html, 'tamper must change visible sessions-per-week value');
@@ -378,68 +368,31 @@ test('readCurateCache counts only real role rows (ignores verify rows) and inclu
       { at: day24, step: 'verify', severity: 'fail', message: 'verify failed' },
     ].map(f => JSON.stringify(f)).join('\n') + '\n');
 
-    const { html } = generateDashboard({ bank: root, reportData: buildFixtureReport({ offline: true }), offline: true, now: NOW_MS, prImpacts: [] });
-    const curateHtml = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/)?.[0] ?? '';
-    assert.ok(curateHtml.includes('roles.jsonl · tổng 2 lần gọi'), 'roleCalls excludes verify rows (2, not 4)');
-    const retryPanel = curateHtml.match(/Retry: chạy lại tốn bao nhiêu[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? '';
-    assert.ok(retryPanel.includes('<b>1/2</b> lần gọi role là chạy lại'), 'retryCalls excludes verify attempt>1 rows (1/2)');
-    assert.equal(retryPanel.includes('<span class="hl">khác</span>'), false, 'no bogus khác retry bar from verify rows');
-    assert.ok(curateHtml.includes('1 warn · 1 error · 1 retry · 1 fail'), 'findings summary includes fail count');
+    const c = readCurateCache(root, NOW_MS);
+    assert.equal(c.roleCalls, 2);
+    assert.equal(c.retryCalls, 1);
+    assert.equal(c.findingsSev.get('fail'), 1);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('rolling last-30 windows are marked partial / period not ended and excluded from ended-period trends', () => {
+test('rolling last-30 windows and running weeks are marked partial / period not ended and excluded from ended-period trends', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-last30-'));
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: true });
-    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS, prImpacts: [] });
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
 
-    const failShareBlock = html.match(/<div[^>]+data-measure-id="curate-failed-run-share"[\s\S]*?<div class="m2b">[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? '';
-    assert.ok(failShareBlock, 'curate-failed-run-share cell exists');
-    assert.match(failShareBlock, /data-ended-periods=""/, 'last-30 excluded from ended periods');
-    assert.match(failShareBlock, /data-partial="true"/, 'last-30 cell marked partial');
-    assert.match(failShareBlock, /data-marks="[^"]*period not ended/, 'last-30 cell marked period not ended');
-    assert.ok(failShareBlock.includes('Chưa có kỳ đã kết thúc'), 'last-30 trend shows no ended periods');
-    assert.equal(failShareBlock.includes('1 kỳ đã kết thúc'), false, 'last-30 must not render as 1 ended period');
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
+    const failShareOpen = html.match(/<div[^>]+data-measure-id="curate-failed-run-share"[^>]*>/)?.[0] ?? '';
+    assert.ok(failShareOpen, 'curate-failed-run-share cell exists');
+    assert.match(failShareOpen, /data-ended-periods=""/, 'last-30 excluded from ended periods');
+    assert.match(failShareOpen, /data-partial="true"/, 'last-30 cell marked partial');
+    assert.match(failShareOpen, /data-marks="[^"]*period not ended/, 'last-30 cell marked period not ended');
 
-test('curate daily charts, panel basis, and ended-day trend use the same day set beyond 14 days', () => {
-  const root = mkdtempSync(join(tmpdir(), 'audit-dash-15days-'));
-  try {
-    const curate = join(root, '.cache', 'curate');
-    mkdirSync(curate, { recursive: true });
-    const rows = [];
-    for (let dayNum = 12; dayNum <= 26; dayNum++) {
-      const at = new Date(2026, 10, dayNum, 10, 0, 0).getTime();
-      rows.push({
-        run: `202611${String(dayNum).padStart(2, '0')}-100000-proj`,
-        project: 'proj',
-        state: dayNum === 12 ? 'failed' : 'ready',
-        step: dayNum === 12 ? 'extract' : undefined,
-        class: dayNum === 12 ? 'timeout' : undefined,
-        costUsd: 1.0,
-        at,
-      });
-    }
-    writeFileSync(join(curate, 'runs.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
-
-    const { html } = generateDashboard({ bank: root, reportData: buildFixtureReport({ offline: true }), offline: true, now: NOW_MS, prImpacts: [] });
-    const curateHtml = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/)?.[0] ?? '';
-    const charts = [...curateHtml.matchAll(/<svg class="chart"[\s\S]*?<\/svg>/g)].map(m => m[0]);
-    assert.equal(charts.length, 2, 'two daily charts rendered');
-    for (const svg of charts) {
-      const dayLabels = [...svg.matchAll(/<text class="ax"[^>]*>(\d{2}\/\d{2})<\/text>/g)].map(m => m[1]);
-      assert.equal(dayLabels.length, 15, `SVG must render all 15 days, got ${dayLabels.length}: ${dayLabels.join(',')}`);
-      assert.equal(dayLabels[0], '12/11', 'oldest day 12/11 must not be dropped from SVG bars');
-    }
-    assert.ok(curateHtml.includes('tổng 15 run · 12/11-26/11'), 'panel basis matches all 15 days');
-    assert.ok(curateHtml.includes('14 ngày đã kết thúc'), 'trend covers all 14 ended days');
+    const startCharsOpen = html.match(/<div[^>]+data-measure-id="session-start-chars"[^>]*>/)?.[0] ?? '';
+    assert.match(startCharsOpen, /data-ended-periods="2026-W46,2026-W47"/, 'running week 2026-W48 excluded from ended periods');
+    assert.match(startCharsOpen, /data-marks="[^"]*period not ended/, 'running week marked period not ended');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -450,39 +403,62 @@ test('verifyHtml fails when visible displayed value or n is altered while hidden
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: true });
-    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS, prImpacts: [] });
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
 
     const alteredVal = html.replace(
-      /(data-measure-id="sessions-per-week"[\s\S]*?<div class="m2v"><span class="v">)220(<\/span>)/,
+      /(data-measure-id="sessions-per-week"[\s\S]*?<span class="v" data-shown-val>)220(<\/span>)/,
       '$1999$2',
     );
     assert.notEqual(alteredVal, html);
     const resVal = verifyHtml(alteredVal, reportData, { now: NOW_MS });
-    assert.equal(resVal.ok, false, 'verifyHtml must fail when visible <span class="v"> changes');
+    assert.equal(resVal.ok, false, 'verifyHtml must fail when visible value changes');
     assert.ok(resVal.errors.some(e => e.includes('sessions-per-week')), `errors should name sessions-per-week: ${resVal.errors}`);
 
     const alteredN = html.replace(
-      /(data-measure-id="sessions-per-week"[\s\S]*?<div class="m2v">[\s\S]*?<div class="note">n=)220(\s*·)/,
+      /(data-measure-id="sessions-per-week"[\s\S]*?<span data-shown-n>)220(<\/span>)/,
       '$1999$2',
     );
     assert.notEqual(alteredN, html);
     const resN = verifyHtml(alteredN, reportData, { now: NOW_MS });
-    assert.equal(resN.ok, false, 'verifyHtml must fail when visible n= changes');
+    assert.equal(resN.ok, false, 'verifyHtml must fail when visible n changes');
     assert.ok(resN.errors.some(e => e.includes('sessions-per-week')), `errors should name sessions-per-week: ${resN.errors}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test('tab badges equal registered measure counts per tab even when report has extra or missing rows', async () => {
-  const registeredCounts = {};
-  for (const m of MEASURES) {
-    const mod = await m.load();
-    const tab = (mod.default?.row ?? '').split('/')[0].trim();
-    if (tab) registeredCounts[tab] = (registeredCounts[tab] ?? 0) + 1;
-  }
-  assert.deepEqual(registeredCounts, { curate: 14, orchestrate: 17, 'bank-memory': 18 });
+test('full-width trend panels use wide 1080 viewBox or .two split, never oversized 520 viewBox', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-wide-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = buildFixtureReport({ offline: true });
+    reportData.results.push(
+      { id: 'skill-miss-share.never-loaded-share', period: '2026-W45', value: 0.5, n: 20, unit: 'share', missing: [], row: 'bank-memory / Used' },
+      { id: 'skill-miss-share.never-loaded-share', period: '2026-W46', value: 0.4, n: 20, unit: 'share', missing: [], row: 'bank-memory / Used' },
+      { id: 'skill-miss-share.never-loaded-share', period: '2026-W47', value: 0.3, n: 20, unit: 'share', missing: [], row: 'bank-memory / Used' },
+      { id: 'tool-errors-per-session', period: '2026-W45', value: 2.0, n: 50, unit: 'errors/session', missing: [], row: 'bank-memory / No repeated mistakes' },
+      { id: 'tool-errors-per-session', period: '2026-W46', value: 1.5, n: 50, unit: 'errors/session', missing: [], row: 'bank-memory / No repeated mistakes' },
+      { id: 'tool-errors-per-session', period: '2026-W47', value: 1.0, n: 50, unit: 'errors/session', missing: [], row: 'bank-memory / No repeated mistakes' },
+      { id: 'tool-errors-per-session.top.other', period: '2026-W47', value: 10, n: 20, unit: 'errors', missing: [], row: 'bank-memory / No repeated mistakes' },
+    );
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
 
+    const skillBlock = html.match(/<div[^>]+data-measure-id="skill-miss-share"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(skillBlock, /viewBox="0 0 1080 168"/, 'full-width skill-miss-share must use wide 1080 viewBox');
+
+    const toolBlock = html.match(/<div[^>]+data-measure-id="tool-errors-per-session"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(toolBlock, /<div class="two"><svg class="chart" width="520"/, 'tool-errors-per-session with top errors uses .two split');
+
+    // No duplicate data-shown-val inside any snap panel
+    const failBlock = html.match(/<div[^>]+data-measure-id="curate-failed-run-share"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.equal([...failBlock.matchAll(/data-shown-val/g)].length, 1, 'renderSnapPanel emits data-shown-val once');
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('tab badges equal 9, 13, 13, 14 across the 49 registered measures even when report has extra or missing rows', () => {
+  assert.equal(MEASURES.length, 49);
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-badges-'));
   try {
     buildFixtureBank(root);
@@ -493,12 +469,12 @@ test('tab badges equal registered measure counts per tab even when report has ex
       ],
       skipped: [],
     };
-    const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS, prImpacts: [] });
-    for (const [tab, expected] of Object.entries(registeredCounts)) {
-      const m = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd" title="(\\d+) measure">(\\d+)</i></button>`));
+    const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
+    for (const [tab, expected] of Object.entries({ overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 14 })) {
+      const m = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd" title="(\\d+) measures">(\\d+)</i></button>`));
       assert.ok(m, `badge for tab ${tab} exists`);
-      assert.equal(Number(m[1]), expected, `title count for ${tab} matches registered measures`);
-      assert.equal(Number(m[2]), expected, `badge count for ${tab} matches registered measures`);
+      assert.equal(Number(m[1]), expected, `title count for ${tab} matches ${expected}`);
+      assert.equal(Number(m[2]), expected, `badge count for ${tab} matches ${expected}`);
     }
   } finally {
     rmSync(root, { recursive: true, force: true });
