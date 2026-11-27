@@ -1,4 +1,4 @@
-// opencode session source for the log stub and skill-use: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/feature/log-stub.mjs, bin/feature/log-sweep.mjs, bin/feature/skill-use.mjs
+// opencode session source for the log stub, skill-use and orca-run: ses_ ids, 'opencode session export', export -> normalized records. Used by: bin/feature/log-stub.mjs, bin/feature/log-sweep.mjs, bin/feature/skill-use.mjs, bin/feature/audit/collect/orca-run.mjs
 import { readFileSync, rmSync, openSync, closeSync, existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -100,4 +100,27 @@ export function v2ToolSessions(sinceMs, db = opencodeDbPath()) {
     out.get(top)[top === id ? 'calls' : 'subCalls'].push(...cs);
   }
   return [...out.values()].map(s => ({ ...s, start: [...s.calls, ...s.subCalls].map(c => c.ts).sort()[0] }));
+}
+
+export function userMessagesBySession(sessionIds, db = opencodeDbPath()) {
+  const out = new Map();
+  const ids = [...new Set(sessionIds)].filter(id => typeof id === 'string' && id.startsWith('ses_'));
+  if (!ids.length || !db || !existsSync(db)) return out;
+  let h;
+  try {
+    h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
+    const ph = ids.map(() => '?').join(', ');
+    try {
+      for (const r of h.prepare(`SELECT id FROM session_v2 WHERE id IN (${ph})`).all(...ids)) out.set(r.id, []);
+    } catch {}
+    for (const m of h.prepare(`SELECT session_id, time_created, data FROM session_message WHERE type = 'user' AND session_id IN (${ph}) ORDER BY session_id, seq`).all(...ids)) {
+      let d = null;
+      try { d = JSON.parse(m.data); } catch {}
+      const ms = Number.isFinite(m.time_created) ? m.time_created : Date.parse(d?.time?.created);
+      if (!Number.isFinite(ms)) continue;
+      if (!out.has(m.session_id)) out.set(m.session_id, []);
+      out.get(m.session_id).push({ ms, text: String(d?.text ?? '') });
+    }
+  } catch {} finally { try { h?.close(); } catch {} }
+  return out;
 }

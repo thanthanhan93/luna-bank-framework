@@ -1,4 +1,4 @@
-// Collector for kind `orca-run`: one row per ended Orca run from handoff to merge or drop. Used by: bin/feature/audit/collectors.mjs.
+// Collector for kind `orca-run`: one row per ended Orca run from first dispatch to PR merge, backlog drop or backlog done. Used by: bin/feature/audit/collectors.mjs.
 import { existsSync, readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { actionLedgerDir, readActions } from '../../../entity/action-ledger.mjs';
@@ -8,13 +8,26 @@ import { projectList } from '../../../entity/project.mjs';
 import { ROLES } from '../../../entity/role-map.mjs';
 import { prCommitCount } from '../../../infra/gh.mjs';
 import { project as repoProject } from '../../../infra/git.mjs';
+import { opencodeDbPath } from '../../../infra/opencode-db.mjs';
 import { ROOT } from '../../../infra/roots.mjs';
+import { agyDir, userMessagesBySession as agyUserMessages } from '../../../source/agy-usage.mjs';
 import { recentTranscripts } from '../../../source/claude.mjs';
+import { userMessagesBySession as opencodeUserMessages } from '../../../source/opencode.mjs';
+
+const PR_MERGE_RE = /^PR\s+(\d+)\b/i;
+const ORCA_AUTO_PROMPT_RE = /^\s*(?:<USER_REQUEST>\s*)?(?:You have \d+ orchestration messages?\b|You are working inside Orca, a multi-agent IDE\.\s+You are a dispatched worker\.)/i;
+
+const messageText = content => (typeof content === 'string'
+  ? content
+  : Array.isArray(content) ? content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n') : '');
 
 const parsePr = detail => {
-  const m = String(detail ?? '').match(/\bPR\s+(\d+)\b/i);
+  const m = String(detail ?? '').trim().match(PR_MERGE_RE);
   return m ? Number(m[1]) : null;
 };
+
+const isPrMerge = e => e.action === 'merge' && parsePr(e.detail) !== null;
+const isRunEnd = e => isPrMerge(e) || e.action === 'backlog:drop' || e.action === 'backlog:done';
 
 function endedRunsForProject(project, bank) {
   if (!existsSync(actionLedgerDir(project, bank))) return [];
@@ -26,9 +39,9 @@ function endedRunsForProject(project, bank) {
   }
   const runs = [];
   for (const [item, events] of byItem) {
-    const hIdx = events.findIndex(e => e.action === 'dispatch' && e.role === 'lead');
+    const hIdx = events.findIndex(e => e.action === 'dispatch' && ROLES.includes(e.role));
     if (hIdx === -1) continue;
-    const eIdx = events.findIndex((e, i) => i > hIdx && (e.action === 'merge' || e.action === 'backlog:drop'));
+    const eIdx = events.findIndex((e, i) => i > hIdx && isRunEnd(e));
     if (eIdx === -1) continue;
     const handoff = events[hIdx], endEv = events[eIdx];
     const handoffMs = Date.parse(handoff.t), endedMs = Date.parse(endEv.t);
@@ -38,7 +51,7 @@ function endedRunsForProject(project, bank) {
       const ms = Date.parse(e.t);
       return Number.isFinite(ms) && ms >= handoffMs && ms <= endedMs && typeof e.session === 'string' && e.session && e.session !== dispatcherSession && ROLES.includes(e.role);
     }).map(e => e.session))];
-    const end = endEv.action === 'merge' ? 'merge' : 'drop';
+    const end = isPrMerge(endEv) ? 'merge' : endEv.action === 'backlog:drop' ? 'drop' : 'done';
     runs.push({
       project, item, lead: handoff.actor || '?', cli: handoff.cli || '?',
       handoffAt: handoff.t, endedAt: endEv.t, end,
@@ -49,7 +62,7 @@ function endedRunsForProject(project, bank) {
   return runs;
 }
 
-function buildTranscriptLookup(sinceMs, transcriptRoot) {
+function buildTranscriptLookup(sinceMs, allSessions, { transcriptRoot, opencodeDb, agyRoot }) {
   const bySession = new Map();
   for (const t of recentTranscripts(sinceMs, transcriptRoot)) {
     for (const id of [t.session_id, basename(t.transcript_path, '.jsonl')]) {
@@ -59,7 +72,7 @@ function buildTranscriptLookup(sinceMs, transcriptRoot) {
     }
   }
   const cache = new Map();
-  const humanTurnTimes = path => {
+  const claudeHumanTurnTimes = path => {
     if (cache.has(path)) return cache.get(path);
     const times = [];
     let raw = '';
@@ -69,6 +82,7 @@ function buildTranscriptLookup(sinceMs, transcriptRoot) {
       let o;
       try { o = JSON.parse(line); } catch { continue; }
       if (o?.type === 'user' && o?.origin?.kind === 'human') {
+        if (ORCA_AUTO_PROMPT_RE.test(messageText(o.message?.content))) continue;
         const ms = Date.parse(o.timestamp);
         if (Number.isFinite(ms)) times.push(ms);
       }
@@ -76,26 +90,45 @@ function buildTranscriptLookup(sinceMs, transcriptRoot) {
     cache.set(path, times);
     return times;
   };
+  const nonClaudeTimes = new Map();
+  const addFiltered = msgMap => {
+    for (const [id, msgs] of msgMap) {
+      nonClaudeTimes.set(id, msgs.filter(m => !ORCA_AUTO_PROMPT_RE.test(m.text)).map(m => m.ms));
+    }
+  };
+  if (opencodeDb) addFiltered(opencodeUserMessages(allSessions, opencodeDb));
+  if (agyRoot) addFiltered(agyUserMessages(allSessions, agyRoot));
+
   return (sessions, handoffMs, endedMs) => {
-    const paths = new Set();
-    for (const s of sessions) for (const p of bySession.get(s) ?? []) paths.add(p);
-    if (!paths.size) return null;
+    const claudePaths = new Set();
+    const otherIds = new Set();
+    for (const s of sessions) {
+      for (const p of bySession.get(s) ?? []) claudePaths.add(p);
+      if (nonClaudeTimes.has(s)) otherIds.add(s);
+    }
+    if (!claudePaths.size && !otherIds.size) return null;
     let total = 0;
-    for (const p of paths) for (const ms of humanTurnTimes(p)) if (ms >= handoffMs && ms <= endedMs) total++;
+    for (const p of claudePaths) for (const ms of claudeHumanTurnTimes(p)) if (ms >= handoffMs && ms <= endedMs) total++;
+    for (const id of otherIds) for (const ms of nonClaudeTimes.get(id)) if (ms >= handoffMs && ms <= endedMs) total++;
     return total;
   };
 }
 
 export default {
   kind: 'orca-run',
-  collect({ bank, history = [], commitCount = prCommitCount, repoRoot = ROOT, frameworkProject = repoProject(repoRoot), transcriptRoot } = {}) {
+  collect({ bank, history = [], commitCount = prCommitCount, repoRoot = ROOT, frameworkProject = repoProject(repoRoot), transcriptRoot, opencodeDb, agyRoot } = {}) {
     const written = new Set(history.filter(r => r.kind === 'orca-run').map(r => r.key ?? KIND_TABLE['orca-run'].key(r)));
     const fresh = projectList(bank)
       .flatMap(p => endedRunsForProject(p, bank))
       .filter(r => !written.has(KIND_TABLE['orca-run'].key(r)));
     if (!fresh.length) return [];
     const minMs = transcriptRoot ? 0 : Math.min(...fresh.map(r => r.handoffMs).filter(Number.isFinite));
-    const countTurns = fresh.some(r => r.sessions.length > 0 || r.dispatcherSession) ? buildTranscriptLookup(Number.isFinite(minMs) ? minMs : 0, transcriptRoot) : () => null;
+    const allSessions = [...new Set(fresh.flatMap(r => (r.dispatcherSession ? [...r.sessions, r.dispatcherSession] : r.sessions)))];
+    const resolvedOcDb = opencodeDb !== undefined ? opencodeDb : (transcriptRoot ? null : opencodeDbPath());
+    const resolvedAgyRoot = agyRoot !== undefined ? agyRoot : (transcriptRoot ? null : agyDir());
+    const countTurns = allSessions.length
+      ? buildTranscriptLookup(Number.isFinite(minMs) ? minMs : 0, allSessions, { transcriptRoot, opencodeDb: resolvedOcDb, agyRoot: resolvedAgyRoot })
+      : () => null;
     return fresh.map(({ handoffMs, endedMs, ...r }) => ({
       kind: 'orca-run',
       week: isoWeek(new Date(endedMs)),

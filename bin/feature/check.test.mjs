@@ -776,23 +776,15 @@ test('check: a session older than the signal retention window is not reported', 
   assert.match(r.stdout, new RegExp(`no dispatcher record in 1 session\\(s\\) since ${daysAgo(60)} \\(latest ffff0000\\)`));
 });
 
-test('check: a session with a signal file is not reported', () => {
+test('check: legacy work/<p>/guards and work/global/guards are ignored', () => {
   const bank = tmp();
   guard(bank, 'global', 'g1', gtext());
   sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
   sig(bank, 'p', '2026-11-02', 'abcd1234');
-  const r = run(bank, tmp(), 'check');
-  assert.equal(r.status, 0);
-  assert.doesNotMatch(r.stdout, /no dispatcher record/);
-});
-
-test('check: a signal file under work/global counts for a session of a project', () => {
-  const bank = tmp();
-  guard(bank, 'global', 'g1', gtext());
-  sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-ffff');
   sig(bank, 'global', '2026-11-02', 'abcd1234');
   const r = run(bank, tmp(), 'check');
-  assert.doesNotMatch(r.stdout, /no dispatcher record/);
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, ABSENT);
 });
 
 test('check: a signal file under .cache/guards is recognized', () => {
@@ -820,7 +812,7 @@ test('check: two sessions, one with a record, count one missing', () => {
   guard(bank, 'global', 'g1', gtext());
   sess(bank, 'p', '2026-11-02-0900-a', 'abcd1234-1');
   sess(bank, 'p', '2026-11-02-1000-b', 'ffff0000-2');
-  sig(bank, 'p', '2026-11-02', 'abcd1234');
+  sigCache(bank, 'p', '2026-11-02', 'abcd1234');
   const r = run(bank, tmp(), 'check');
   assert.match(r.stdout, /no dispatcher record in 1 session\(s\) since 2026-11-01 \(latest ffff0000\)/);
 });

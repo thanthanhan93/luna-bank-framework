@@ -182,6 +182,7 @@ test('git hooks: setup re-appends a dropped chain block and leaves foreign conte
 
 const hookEnv = (mode, extra = {}, pathTail = BASE) => ({
   ...process.env,
+  MEMORY_BANK: '/nonexistent/bank-test-memory-bank',
   PATH: `${graphifyBin()}:${pathTail}`,
   STUB_GRAPHIFY_MODE: mode,
   ...extra,
