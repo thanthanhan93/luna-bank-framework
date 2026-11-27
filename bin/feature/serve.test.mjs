@@ -147,6 +147,78 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   assert.equal((await call(`/api/restore?id=${id2}&p=knowledge/p/note-a.md`, 'POST')).status, 409);
 });
 
+test('serve: /api/dashboard serves the newest generated dashboard html per project, 404 without one, 400 on a bad project', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/docs/audit-measures-dashboard/2026-11-20-audit-measures-dashboard.html', '<title>old</title>\n');
+  put(bank, 'work/p/docs/audit-measures-dashboard/2026-11-26-audit-measures-dashboard.html', '<title>new</title>\n');
+  put(bank, 'work/p/docs/other/2026-11-26-not-a-dashboard.html', '<title>other dir</title>\n');
+  const r = await fetch(base + '/api/dashboard?project=p');
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get('content-type'), /^text\/html/);
+  assert.equal(await r.text(), '<title>new</title>\n');
+  assert.equal((await fetch(base + '/api/dashboard?project=other')).status, 404); // valid name, no dashboard files
+  assert.equal((await fetch(base + '/api/dashboard?project=..')).status, 400);
+  assert.equal((await fetch(base + '/api/dashboard')).status, 400);
+});
+
+test('serve.html: Measures header button opens /api/dashboard for the newest dashboard project in a new tab and hides without one', () => {
+  const html = serveHtml();
+  const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
+  const makeNode = (tag, id = '') => {
+    const node = {
+      tagName: tag.toUpperCase(),
+      id,
+      className: '',
+      textContent: '',
+      value: '',
+      checked: false,
+      style: {},
+      children: [],
+      attrs: {},
+      onclick: null,
+      classList: { toggle() {}, add() {}, remove() {} },
+      setAttribute(k, v) { node.attrs[k] = String(v); },
+      getAttribute(k) { return node.attrs[k] ?? null; },
+      append() {},
+      replaceChildren() {},
+      querySelectorAll() { return []; },
+      querySelector() { return null; },
+      dispatchEvent() {},
+    };
+    return node;
+  };
+  const btn = makeNode('button', 'measures-btn');
+  const ids = new Map([['measures-btn', btn]]);
+  const ctx = vm.createContext({
+    document: { getElementById: id => ids.get(id) || makeNode('div', id), createElement: tag => makeNode(tag) },
+    window: {},
+    location: { hash: '' },
+    localStorage: { getItem: () => null, setItem() {} },
+    fetch: async () => ({ ok: false, json: async () => ({ files: [], trash: [], kinds: [] }) }),
+    Event: class Event { constructor(t) { this.type = t; } },
+    encodeURIComponent,
+    Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
+  });
+  vm.runInContext(script, ctx);
+
+  vm.runInContext(`S = { files: [{ p: 'knowledge/p/note.md' }] }; syncMeasures();`, ctx);
+  assert.equal(btn.style.display, 'none');
+  assert.equal(btn.onclick, null);
+
+  const opened = [];
+  ctx.window.open = (u, t, rel) => opened.push([u, t, rel]);
+  vm.runInContext(`S = { files: [
+    { p: 'knowledge/p/note.md' },
+    { p: 'work/a/docs/audit-measures-dashboard/2026-11-20-audit-measures-dashboard.html' },
+    { p: 'work/p/docs/audit-measures-dashboard/2026-11-26-audit-measures-dashboard.html' },
+    { p: 'work/p/docs/audit-measures-dashboard/2026-11-26-not-a-dashboard.html' },
+  ] }; syncMeasures();`, ctx);
+  assert.equal(btn.style.display, '');
+  assert.equal(typeof btn.onclick, 'function');
+  btn.onclick();
+  assert.deepEqual(opened, [['/api/dashboard?project=p', '_blank', 'noopener']]);
+});
+
 test('serve: state flags curated/dead/done', async () => {
   const { bank, base } = useBank();
   put(bank, 'work/p/log/archive/a.md', 'log A content\n');

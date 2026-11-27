@@ -2169,6 +2169,7 @@ table.fm td:first-child {
     <button type="button" data-view="kanban">Kanban</button>
     <button type="button" data-view="guards">Guards</button>
     <button type="button" data-view="trash">Trash<span id="trash-cnt" class="chip" style="display:none"></span></button>
+    <button type="button" id="measures-btn" style="display:none" title="Audit measures dashboard (opens in a new tab)">Measures</button>
   </nav>
   <div class="status" id="status-chip" title="Replaces Refresh, dirty and ahead badges. Auto-reloads on tab focus.">
     <span class="dot" id="status-dot"></span>
@@ -2468,6 +2469,16 @@ function renderWarn() {
   }
 }
 
+function syncMeasures() { // Measures button: hidden unless some project has a generated dashboard file
+  const b = $('measures-btn');
+  if (!b) return;
+  const dash = S.files.filter(f => /^work\/[^/]+\/docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f.p));
+  const last = dash.length ? dash.reduce((a, x) => x.p.split('/').pop() > a.p.split('/').pop() ? x : a) : null;
+  if (!last) { b.style.display = 'none'; b.onclick = null; return; }
+  b.style.display = '';
+  b.onclick = () => window.open('/api/dashboard?project=' + qp(last.p.split('/')[1]), '_blank', 'noopener');
+}
+
 async function load() {
   const p = (async () => {
     S = await (await api('/api/state')).json();
@@ -2478,6 +2489,7 @@ async function load() {
     lastLoadedAt = Date.now();
     $('bpath').textContent = S.bank;
     renderStatus();
+    syncMeasures();
     const tc = $('trash-cnt');
     if (tc) {
       if (S.trash && S.trash.length) { tc.textContent = String(S.trash.length); tc.style.display = 'inline-block'; }
