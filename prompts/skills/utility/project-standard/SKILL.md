@@ -15,6 +15,8 @@ Correctness ("is the code right?") is judged against the spec; effectiveness ("d
   - Each success line names something counted, compared or labelled, and its direction ("falls", "rises", "holds in every session").
   - No line holds a bar: "most", "low share" and the like are absent.
   - No two lines describe the same thing; each line sits in the part that can move it.
+- Each success line gets at least one measure; the goal may be settled before measures are chosen.
+- Before settling a goal, a reviewer briefed on the owner's intent, not the author's reasoning, checks it; the owner accepts findings individually.
 
 ## Spec
 
@@ -29,6 +31,8 @@ Correctness ("is the code right?") is judged against the spec; effectiveness ("d
   7. **Reference:** informative context only: ADRs, proposals, map.
   8. **Open:** "code versus intent" (`path:line` where code looks wrong against the goal) and "undecided".
 - **Proven by:** `test: <file> "<test name>"` (code enforces it), `prompt: <file> § <heading>` (an agent follows text; nothing enforces it), or `none`. Find unproven behaviour by searching the column for `none` or `prompt`.
+- Change the spec in the same PR as the behaviour it specifies.
+- To test a spec, give a fresh agent the spec without the code and ask it to predict cases from past bugs; compare its answers with the code.
 - **Good when:**
 
 | Criterion | Meaning |

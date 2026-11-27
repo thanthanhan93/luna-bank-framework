@@ -13,8 +13,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 - `prompts/protocol/backlog.md` § Backlog item format: fix-item fields.
 - `docs/policies/design-standards.md` § Testing prompt changes: eval rung and comparison.
-- `prompts/skills/utility/project-standard/SKILL.md` § ADR: when an ADR is needed.
-- The `redesign` and `settle-decision` skills: design option and decision workflows.
+- The `redesign` and `settle-decision` skills: design option, decision and ADR workflows.
 
 ## Interfaces
 
