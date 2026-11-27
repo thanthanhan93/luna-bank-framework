@@ -62,6 +62,33 @@ test('graphify-fresh: prints STALE and exits 1 when head_sha mismatches current 
   assert.equal(r.stdout, 'STALE\n');
 });
 
+test('graphify-fresh: prints OK and exits 0 when commits since head_sha only touch docs', () => {
+  const { dir, head } = initRepo();
+  writeMeta(dir, { ok: true, head_sha: head, graph_sha256: 'abc', checked_at: '2026-11-23T00:00:00Z' });
+  mkdirSync(join(dir, 'docs'), { recursive: true });
+  writeFileSync(join(dir, 'CLAUDE.md'), '# docs\n');
+  writeFileSync(join(dir, 'docs/note.md'), 'note\n');
+  g(dir, 'add', 'CLAUDE.md', 'docs/note.md');
+  g(dir, 'commit', '-q', '-m', 'docs only');
+  const r = runFresh(dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, 'OK\n');
+});
+
+test('graphify-fresh: prints STALE and exits 1 when commits since head_sha touch code dirs', () => {
+  for (const codeDir of ['bin', 'adapters', 'hooks', 'tools']) {
+    const { dir, head } = initRepo();
+    writeMeta(dir, { ok: true, head_sha: head, graph_sha256: 'abc', checked_at: '2026-11-23T00:00:00Z' });
+    mkdirSync(join(dir, codeDir), { recursive: true });
+    writeFileSync(join(dir, codeDir, 'sample.mjs'), 'export const x = 1;\n');
+    g(dir, 'add', `${codeDir}/sample.mjs`);
+    g(dir, 'commit', '-q', '-m', `touch ${codeDir}`);
+    const r = runFresh(dir);
+    assert.equal(r.status, 1, `expected STALE for ${codeDir}`);
+    assert.equal(r.stdout, 'STALE\n', `expected STALE stdout for ${codeDir}`);
+  }
+});
+
 test('graphify-fresh: resolves repo root when run from a subdirectory', () => {
   const { dir, head } = initRepo();
   const sub = join(dir, 'nested/dir');
