@@ -1,288 +1,277 @@
 # Curate hoạt động như thế nào
 
-Curate chuyển **log** (nhật ký ghi lại bài học, sự cố và dữ kiện sau mỗi phiên làm việc) thành ghi chú kiến thức (`knowledge/`), quy tắc (`rules/`) và kỹ năng (`skills/`) trong kho trí nhớ **bank**.
-Quy trình tự động chạy nền (`curate-bg`) khi một dự án gom đủ `8` log đã xong, hoặc chạy thủ công qua lệnh `/curate` (mỗi lượt xử lý gọi là một **run**).
-Mọi thay đổi chỉ nằm ở vùng nháp tạm cho đến khi bạn duyệt qua cổng **gate**, đồng ý/từ chối/phủ quyết từng mục và xác nhận lưu kho (**archive**).
+Curate chuyển log phiên làm việc thành ghi chú kiến thức (`knowledge/`), quy tắc (`rules/`) và kỹ năng (`skills/`) trong bank.
+`curate-bg` tự chạy khi một dự án có đủ `8` log đã kết thúc; `/curate` cho phép chạy thủ công.
+Bạn xem kết quả, quyết định từng bản nháp rule/skill và có thể phủ quyết ghi chú trước khi hệ thống lưu log vào `archive/`.
 
-## Vòng đời của một log
+## Nhìn một lượt
 
-```mermaid
-flowchart LR
-    open(["Đang mở"]) -->|"Đóng phiên"| settled(["Đã xong"])
-    settled -->|"Gom vào run"| held(["Đang giữ"])
-    held -->|"Xử lý xong"| ready(["Chờ duyệt"])
-    held -.->|"Run lỗi"| settled
-    ready -->|"Đã giải quyết hết"| archived(["Đã lưu kho"])
-    ready -.->|"Còn mục giữ lại"| settled
-```
-
-## Từng giai đoạn của log
-
-### 1. Log trở thành "đã xong" (settled)
-
-**Settled** (đã xong) là trạng thái cho thấy phiên làm việc gắn với log đó đã kết thúc và không còn nội dung mới ghi thêm vào.
-Hệ thống đánh giá theo **thứ tự ưu tiên 3 bước** (không phải 3 điều kiện ngang hàng):
-
-1. **Dấu đóng phiên (`closed:`):** Nếu frontmatter có `closed:` và thời gian sửa file (`mtime`) không vượt quá mốc `closed` cộng `windows.log_closed_tolerance_ms` (`5` giây), log tính là đã xong ngay (với **stub** — phiếu tóm tắt phiên do hook tạo kèm, chỉ cần có `closed:` là tính đã xong).
-2. **Trạng thái tiến trình (`PID`):** Nếu chưa đóng ở bước 1 nhưng log có `session:` trỏ tới file phiên của Claude (`~/.claude/sessions/<pid>.json`) hoặc OpenCode (`.cache/opencode-sessions/<pid>.json`), hệ thống kiểm tra tiến trình còn sống hay không. Tiến trình còn sống (`live`) giữ log ở trạng thái đang mở dù file im lặng quá `2` giờ; tiến trình đã tắt (`dead`) cho log xong ngay.
-3. **Ngưỡng im lặng `2` giờ:** Chỉ khi không truy được PID (hoặc thiếu `session:`), hệ thống mới dùng ngưỡng `windows.session_idle_ms` (`2` giờ) tính từ lần sửa cuối để coi là đã xong.
+Một **run** là một lượt xử lý log của một dự án.
+Log và **stub** (phiếu tóm tắt phiên do hook tạo) cùng phiên đi thành một **unit**.
+Chỉ đầu ra đã giải quyết hết mới cho phép lưu cả cặp.
 
 ```mermaid
 flowchart LR
-    S1["1. Dấu closed:<br/>Nếu hợp lệ → đã xong"] -->|"chưa đóng"| S2["2. Trạng thái PID<br/>PID tắt → đã xong<br/>PID sống → đang mở"]
-    S2 -->|"không có PID"| S3["3. Im lặng ≥ 2 giờ<br/>Nếu đúng → đã xong"]
-    S3 -->|"dưới 2 giờ"| S4(["Còn lại:<br/>Đang mở"])
+    A["Log đã kết thúc"] --> B["Chọn batch, tạo nháp"]
+    B --> C["Bạn duyệt"]
+    C -->|"Đã giải quyết"| D["Lưu log và đồng bộ bank"]
+    C -->|"Còn mục bị giữ"| E["Log ở lại cho lượt sau"]
+    B -.->|"Run lỗi"| E
 ```
 
-!!! warning "Tiến trình còn sống giữ log ở trạng thái đang mở"
-    Một phiên Claude hoặc OpenCode mở ngầm không hoạt động nhiều giờ vẫn giữ `PID` ở trạng thái `live`, nên log của phiên đó không bị gom vào curate cho tới khi phiên đóng hẳn.
-
-| Mục | Chi tiết |
+| Nếu bạn muốn | Đến phần |
 |---|---|
-| **Khi nào chạy** | Mỗi lần `curate-bg`, `curate prep`, `log-sweep` hoặc lệnh đếm log kiểm tra thư mục `work/<p>/log/` |
-| **Ai làm** | Hook ghi `closed:` khi phiên đóng; lệnh `bank` chạy `sessionEnded()`, `readSessionPids()` và `logState()` |
-| **Điều kiện chặn** | Thiếu `closed:` hợp lệ, hoặc PID vẫn còn sống (`live`), hoặc file mới sửa dưới `2` giờ khi không có PID |
-| **Để lại gì** | File log giữ nguyên trong `work/<p>/log/`, đủ điều kiện vào danh sách `settledLogDates()` |
-| **Measure phủ** | Chưa kiểm chứng (không có script `curate-*` riêng cho bước đánh dấu `settled`) |
-| **Cách kiểm** | Hiện **chưa có lệnh CLI chỉ-đọc** đếm số log đã `settled` so với ngưỡng `8`; lưu ý `node bin/bank.mjs curate-bg` **không phải chỉ đọc** (cả khi bị chặn vẫn có thể ghi hoặc xoá `bg-skip.json`, còn nếu qua cổng sẽ giữ `bg.lock`, xoá `bg-skip.json` và chạy nền thật) |
+| Hiểu log nào được chọn và run làm gì | [Các nhánh xử lý](#cac-nhanh-xu-ly) |
+| Biết một run bị chặn ở đâu | [Khi chạy nền không bắt đầu](#khi-chay-nen-khong-bat-au) |
+| Xem thứ gì chỉ là nháp, thứ gì được lưu | [Đầu ra và nơi lưu](#au-ra-va-noi-luu) |
+| Kiểm tra một run hoặc số đo audit | [Kiểm tra và đo](#kiem-tra-va-o) |
 
----
+## Các nhánh xử lý
 
-### 2. Chọn log cho một lượt chạy (batch và threshold)
+### 1. Log nào đã kết thúc?
 
-Ở bước chuẩn bị (`prep`), hệ thống ghép mỗi log với `stub` cùng `session:` thành một đơn vị (**unit**).
-Nếu một `stub` mồ côi đã kết thúc phiên mà không có log đi kèm, hoặc một log đã xong nhưng trống ở các mục cần trích xuất, chúng được phân loại là **noise** (nhiễu) để đi thẳng tới bước lưu kho khi commit mà không tốn chi phí gọi AI.
-
-- Khi chạy nền (`curate-bg`), cổng `gate()` chỉ kích hoạt khi có ít nhất một dự án đạt ngưỡng `curate.trigger_logs_count` (`8` log đã xong chưa bị giữ) và không đang nằm trong thời gian chờ lỗi (**cooldown** — `6` giờ sau một lượt chạy nền bị lỗi).
-- `pick()` chọn dự án có log đã xong cũ nhất, rồi `prep --one-batch` đóng gói **một gói (`batch`) cũ nhất** trong giới hạn `curate.batch_budget_chars` (`40.000` ký tự); các log mới hơn ở lại cho lượt chạy sau.
-- Các log đang nằm trong một run ở trạng thái `running` hoặc `ready` sẽ bị **giữ (`held`)** để lượt chạy khác không lấy trùng (nếu run chuyển sang `failed`, log được giải phóng).
+**Settled** nghĩa là phiên gắn với log đã kết thúc, không còn được ghi thêm.
+Hệ thống xét theo thứ tự; điều kiện trước đã quyết định thì không xét tiếp:
 
 ```mermaid
 flowchart LR
-    F1["Thư mục log/<br/>(bỏ stub & held)"] -->|"chỉ lấy settled"| F2["Kiểm ngưỡng 8 log<br/>& cooldown 6 giờ"]
-    F2 -->|"đủ điều kiện"| F3(["Chọn dự án cũ nhất<br/>đóng 1 batch ≤ 40.000 ký tự"])
-    F2 -->|"< 8 log"| F4(["Dừng:<br/>below-threshold"])
-    F2 -->|"đang cooldown"| F5(["Dừng:<br/>cooldown"])
+    A{"Có closed hợp lệ?"} -->|"Có"| Z["Đã kết thúc"]
+    A -->|"Không"| B{"Biết trạng thái PID?"}
+    B -->|"Đã tắt"| Z
+    B -->|"Còn sống"| O["Còn mở"]
+    B -->|"Không biết"| C{"Im lặng ít nhất 2 giờ?"}
+    C -->|"Có"| Z
+    C -->|"Không"| O
 ```
 
-| Mục | Chi tiết |
-|---|---|
-| **Khi nào chạy** | Đầu mỗi lượt chạy `curate-bg` hoặc khi gọi `node bin/bank.mjs curate prep` / `curate drive` |
-| **Ai làm** | `curate-bg` gọi `gate()` và `pick()`; `prep` chạy `collectEntries()`, `classifyUnits()`, `packBatches()` và `writeRun()` |
-| **Điều kiện chặn** | Dưới `8` log đã xong chưa bị giữ (`below-threshold`), đang trong `cooldown` `6` giờ, hoặc đã bị giữ bởi run `running`/`ready` |
-| **Để lại gì** | Thư mục `bank:.cache/curate/<run>/` với `units.json` (`startCommit`, `units`, `noise`), `status.json` (`running`), và `prep/batch-<k>.prompt.md` |
-| **Measure phủ** | `curate-duration-and-manual-share`, `curate-success-share` |
-| **Cách kiểm** | `node bin/bank.mjs curate prep --project <p>` (chạy thử) hoặc `node bin/bank.mjs curate runs` |
+1. **`closed:` hợp lệ.** Với log, thời gian sửa file (`mtime`) không được vượt mốc `closed` quá `windows.log_closed_tolerance_ms` (`5` giây). Với stub, chỉ cần có mốc `closed:` hợp lệ.
+2. **Trạng thái tiến trình.** Nếu `session:` có bản ghi PID, PID còn sống giữ log ở trạng thái mở dù đã im lặng quá `2` giờ; PID đã tắt cho phép chọn log ngay. Hệ thống đọc bản ghi phiên của Claude và OpenCode, cùng bản ghi agy nếu có.
+3. **Im lặng.** Chỉ khi không xác định được PID, `mtime` cách hiện tại ít nhất `windows.session_idle_ms` (`2` giờ) mới cho phép chọn log.
 
----
+Một phiên để mở ngầm có PID còn sống sẽ không được gom vào curate.
 
-### 3. Agent đọc log, tách thông tin và viết nháp
+| Khi nào, ai | Chặn hoặc rẽ nhánh | Để lại và kiểm tra |
+|---|---|---|
+| `curate-bg` hoặc `prep` đọc `work/<p>/log/`; hook ghi `closed:` | PID sống giữ log mở; không có PID thì cần đủ `2` giờ | Log vẫn ở `log/`; `settledLogDates()` loại stub và log bị giữ khỏi danh sách chọn. Chưa có lệnh chỉ đọc chuyên đếm log settled. |
 
-Quy trình xử lý chạy **theo thứ tự các bước, trong từng bước có phần chạy song song**, và toàn bộ đầu ra chỉ nằm trong vùng tạm (**staging** — thư mục cache của run, tách biệt hoàn toàn với dữ liệu chính thức của bank):
+### 2. Run lấy log nào?
 
-1. **Extract (song song nhóm 4):** `driver` gọi `curate-extractor` theo pool `curate.bg_parallel_count` (`4` batch cùng lúc) để tách từng dòng log thành các **claim** (mệnh đề đơn lẻ gắn nhãn `fact` hoặc `lesson`).
-2. **Validate, Grep & Inputs:** `validate` kiểm tra số dòng và nhãn hợp lệ (batch lỗi được thử lại một lần theo pool `4`); `grep` đối chiếu `fact` với mã nguồn repo của scope (bỏ qua `global`); `inputs` gom danh mục `index.txt`, `rules.json`, `skills.txt` và lát cắt `90` ngày gần nhất của `curate/decisions.jsonl`.
-3. **Write & Draft (chạy song song cùng lúc):** `curate-writer` và `curate-drafter` được gọi đồng thời qua `Promise.all`. `curate-writer` soạn ghi chú kiến thức vào vùng tạm `write/stage/` và khai báo `write/manifest.json`; `curate-drafter` soạn bản nháp cho `rules/` hoặc `skills/` vào `draft/` kèm `decline_hint` (gợi ý lý do từ chối chỉ để tham khảo).
-4. **Repair & Verify:** `repair` và `verify` kiểm tra chéo mã claim, phạm vi target, frontmatter và đối chiếu chữ ký nháp; nếu lỗi, role tương ứng được gọi lại một lần trước khi chuyển run sang trạng thái `ready`.
+`prep` ghép log với stub cùng `session:`; nội dung stub không gửi cho extractor.
+Stub mồ côi của phiên đã kết thúc hoặc log đã xong nhưng không có nội dung cần trích xuất được xếp **noise**: không gọi agent để xử lý phần đó, nhưng vẫn xét lưu kho ở cuối.
 
 ```mermaid
 flowchart TD
-    H["Hook (kích hoạt)"] --> D["Driver (prep, validate, verify)"]
-    D <-->|"gọi & kiểm tra"| A["3 Agent (extractor, writer, drafter)"]
-    A --> S["Vùng nháp (.cache/curate)"]
-    S --> G["Cổng duyệt (Owner gate)"]
-    G -->|"apply & commit"| B["Bank & archive"]
+    A{"Chạy theo cách nào?"} -->|"Chạy nền"| B["Kiểm tra ngưỡng và cooldown"]
+    A -->|"Thủ công"| C["Chọn log đủ điều kiện"]
+    B -->|"Đủ điều kiện"| C
+    B -->|"Chưa đủ hoặc đang chờ"| D["Chưa chạy"]
+    C --> E["Gom batch cũ nhất"]
+    E --> F["Log mới hơn chờ lượt sau"]
 ```
 
-| Mục | Chi tiết |
+Sơ đồ mô tả run do driver khởi tạo; `prep` gọi trực tiếp có thể tạo nhiều batch.
+
+- **Chạy nền.** `gate()` đòi một dự án có ít nhất `curate.trigger_logs_count` (`8`) log settled chưa bị giữ và đã hết `cooldown` (`6` giờ sau lỗi chạy nền). `pick()` chọn dự án có log settled cũ nhất.
+- **Chạy thủ công.** `/curate` gọi `drive`; nó không phụ thuộc ngưỡng `8` hay cooldown, và cũng bỏ qua breaker cùng kiểm tra run `ready` của dự án khác. `/curate review` chỉ lấy run đã `ready`, không khởi động pipeline mới.
+- **Đóng gói.** Driver dùng `prep --one-batch` để lấy batch cũ nhất trong `curate.batch_budget_chars` (`40.000` ký tự). Log mới hơn chờ run sau. `prep` gọi trực tiếp không có `--one-batch` có thể tạo nhiều batch.
+- **Chống lấy trùng.** Log trong run `running` hoặc `ready` được giữ (`held`). Run `failed` hoặc đã `reviewed` nhả log chưa lưu để xét ở lượt sau.
+
+| Khi nào, ai | Chặn hoặc rẽ nhánh | Để lại và kiểm tra |
+|---|---|---|
+| `curate-bg` chạy `gate()` và `pick()`; `prep` phân loại unit và đóng batch | `below-threshold`, `cooldown`, hoặc log bị run khác giữ; hai lý do đầu chỉ chặn chạy nền | `units.json` ghi `startCommit`, `units`, `noise`; `prep/batch-<k>.prompt.md` chứa log đánh số dòng; `status.json` là `running`. Xem `curate runs` hoặc `curate status <run-id>`. |
+
+### 3. Run tạo nháp thế nào?
+
+Một **claim** là một mệnh đề từ log, gắn nhãn `fact` (dữ kiện) hoặc `lesson` (bài học).
+Driver làm các bước theo thứ tự sau; chỉ những vai trò được nêu cùng bước mới chạy song song.
+
+```mermaid
+flowchart TD
+    A["Tách và kiểm claim"] --> B["Đối chiếu, lấy ngữ cảnh"]
+    B --> C["Writer: soạn ghi chú"]
+    B --> D["Drafter: soạn rule, skill"]
+    C --> E["Kiểm tra bản nháp"]
+    D --> E
+    E -->|"Đạt"| F["Chờ bạn duyệt"]
+    E -->|"Vẫn lỗi sau thử lại"| G["Run thất bại"]
+```
+
+1. **Extract và validate.** `curate-extractor` ghi claim theo từng batch; pool tối đa `curate.bg_parallel_count` (`4`) batch. Run do driver khởi tạo chỉ có một batch. `validate` kiểm tra dòng nguồn và nhãn; batch lỗi được thử lại một lần.
+2. **Grep và inputs.** `grep` đối chiếu fact với repo của scope dự án, không grep `global`. `inputs` lấy INDEX, danh sách rules/skills và các lát cắt quyết định gần nhất `90` ngày từ `curate/decisions.jsonl` cho từng lớp.
+3. **Write và draft.** `curate-writer` và `curate-drafter` chạy đồng thời. Writer tạo ghi chú trong `write/stage/` và `write/manifest.json`. Drafter nhóm lesson thành rule, skill hoặc skip, ghi vào `draft/` cùng `drafts.json` và `decline_hint` để tham khảo.
+4. **Repair và verify.** Driver đối chiếu claim ID, target scope, frontmatter và file nháp. Driver chỉ thử lại role một lần khi role quá hạn, bị dừng vì lặp một tool call lỗi (mặc định 5 lần lỗi liên tiếp cùng tool và input thì process group bị kill ngay, chi phí không rõ), hoặc ghi output thiếu hay sai định dạng; lỗi khởi động, thoát với mã khác 0 hoặc `is_error` làm bước thất bại ngay, không thử lại. Thành công đưa run sang `ready`; thất bại ghi `failed` và `findings.jsonl`.
+
+Run chỉ có noise không gọi ba agent; nó vẫn đi qua bước kiểm tra rồi thành `ready`.
+Nếu run `failed`, chỉ chạy `drive --resume <run-id>` theo yêu cầu của bạn; các bước và đầu ra đã xong được dùng lại, role lỗi mới chạy lại.
+Một lần resume không kiểm tra log đã sửa sau `prep`.
+
+| Khi nào, ai | Chặn hoặc rẽ nhánh | Để lại và kiểm tra |
+|---|---|---|
+| Driver chạy sau `prep`, gọi ba agent và các bước CLI | `preflight`, `context agent`, timeout, validate hoặc verify lỗi sau retry | `extract/`, `validate/`, `grep/`, `inputs/`, `write/`, `draft/`, `verify/summary.txt`, `roles.jsonl`, `findings.jsonl`; `curate status <run-id> --why` giải thích run lỗi. |
+
+### 4. Bạn duyệt gì?
+
+`ready` là điểm dừng chờ bạn; run không tự hết hạn.
+`/curate` trình bày Report block về ghi chú và các mục bị loại trước khi commit, kể cả khi không có bản nháp rule/skill.
+`curate apply --run <run-id> --show` in `DRAFTS <n>`, bản nháp được đánh số, diff, `quote:`, `src:`, `declined-before:` nếu từng từ chối và `decline-hint:`.
+Các bản nháp rule/skill được đưa theo nhóm tối đa `10` mục.
+
+| Quyết định | Điều xảy ra |
 |---|---|
-| **Khi nào chạy** | Ngay sau `prep` thành công (hoặc khi chạy `curate drive --resume <run>` với run đang `failed`) |
-| **Ai làm** | `driver.mjs` điều phối 3 agent (`curate-extractor`, `curate-writer`, `curate-drafter`) qua `claude -p` cùng các bước CLI `validate`, `grep`, `inputs`, `repair`, `verify` |
-| **Điều kiện chặn** | Lỗi hạ tầng `preflight` (thiếu `claude`, thiếu `9router`), `context agent` lỗi, timeout, hoặc `verify` thất bại sau khi thử lại |
-| **Để lại gì** | `extract/batch-<k>.json`, `validate/*`, `grep/*`, `inputs/*`, `write/manifest.json`, `write/stage/*`, `draft/*`, `verify/summary.txt`, `roles.jsonl`, `findings.jsonl`, `status.json` (`ready` hoặc `failed`) |
-| **Measure phủ** | `curate-failed-run-share`, `curate-role-cost-and-timeouts`, `curate-finding-share-by-kind`, `curate-omissions-per-run`, `curate-usd-burned` |
-| **Cách kiểm** | `node bin/bank.mjs curate status <run-id> --why` hoặc `node bin/bank.mjs curate ready` |
+| `y` hoặc `--yes` | Ghi bản nháp rule/skill đã chọn vào bank; ghi chú writer được duyệt chuyển từ vùng nháp vào `knowledge/`. |
+| `n` hoặc `--decline-reasons` | Không ghi bản nháp. Bạn phải đưa lý do của mình; `decline_hint` không thể dùng thay. Quyết định vào `curate/decisions.jsonl` để run sau tránh lặp. |
+| `e` | Bạn sửa file nháp trong run dir, xem lại `--show`, rồi chọn `y` hoặc `n`. |
+| Phủ quyết ghi chú (`--veto-notes`) | Không đưa ghi chú vào bank; log nguồn của ghi chú ở lại `log/` cho lần sau. |
+| File `from` của một move bị sửa sau khi run bắt đầu | `apply` giữ `from` và in `from-kept`. |
+| Ghi lỗi giữa chừng | Target đã ghi được tính là applied; chạy lại hội tụ về cùng kết quả. |
+| Target đổi sau `startCommit` | `apply` báo `dropped` hoặc `refused` với `target-changed`; nguồn ở lại `log/` để xử lý lại. |
 
----
+`--show` là bước xem trước; lựa chọn số cũ bị từ chối nếu danh sách nháp đổi sau lần xem.
+Không có bản nháp vẫn cần `apply --yes none` trước `commit`.
 
-### 4. Cổng duyệt của bạn (owner gate)
+| Khi nào, ai | Chặn hoặc rẽ nhánh | Để lại và kiểm tra |
+|---|---|---|
+| Bạn chọn qua `/curate`; `apply` thực hiện quyết định khi run `ready` | Thiếu lý do decline; nháp đổi sau `--show`; target đổi sau `startCommit` | Bank nhận mục được duyệt; `apply/shown.json`, `apply/apply.json`, `apply/dropped.json` hoặc `apply/refused.json` ghi kết quả. Xem trước bằng `curate apply --run <run-id> --show`. |
 
-**Gate** (cổng kiểm tra/duyệt) là điểm chặn bắt buộc trước khi bất kỳ thay đổi nào được ghi vào bank chính thức.
-Khi bạn mở `/curate` (hoặc `/curate review`), hệ thống hiển thị bảng tóm tắt các thay đổi (**Report block**) cho ghi chú kiến thức, rồi liệt kê từng bản nháp rule/skill theo nhóm tối đa `10` mục kèm diff, `quote:`, `src:`, `declined-before:` (nếu từng bị từ chối) và `decline-hint:`.
+### 5. Log nào được lưu kho?
 
-- **Approve (`y` / `--yes`):** Ghi rule/skill vào `rules/` hoặc `skills/` và đẩy ghi chú kiến thức từ vùng tạm `write/stage/` vào `knowledge/`.
-- **Decline (`n` / `--decline-reasons`):** Không ghi bản nháp; bạn phải nhập lý do của chính mình (hệ thống không cho dùng `decline_hint` có sẵn). Lý do được lưu vào `curate/decisions.jsonl` để lần sau `curate-drafter` tránh lặp lại.
-- **Edit (`e`):** Bạn đưa nội dung chỉnh sửa, trợ lý sửa file nháp trong run dir và hiển thị lại để bạn chọn `y`/`n`.
-- **Veto (`--veto-notes`):** Phủ quyết một ghi chú kiến thức; file nháp bị xoá khỏi vùng tạm (hoặc khôi phục về `startCommit` nếu run không staged) và **log nguồn của ghi chú đó sẽ bị giữ lại ở `log/`** khi commit.
+`commit` dùng **archive proof**: từng log hoặc stub chỉ vào `work/<p>/log/archive/` khi mọi đầu ra bắt nguồn từ nó đã được xử lý.
+Ghi chú phải được áp dụng hoặc skip; draft phải được duyệt, từ chối hoặc skip; noise không có claim cần giải quyết.
+Nếu một bên của cặp log/stub còn mục `dropped`, `refused`, `vetoed`, giữ vì secret hoặc chưa quyết định, cả cặp ở lại `log/`.
 
-| Mục | Chi tiết |
+```mermaid
+flowchart LR
+    A["Log và stub cùng phiên"] --> B{"Mọi đầu ra đã giải quyết?"}
+    B -->|"Có"| C["Cả cặp vào archive"]
+    B -->|"Không"| D["Cả cặp ở lại log"]
+```
+
+Hệ thống chuyển file nguyên byte, không ghi thêm frontmatter và không xóa log.
+
+`commit` ghi `commit/body.txt`, chạy `bank check` nhưng chỉ in lỗi dạng `warn:`, rồi gọi `bank sync` để tạo một commit có `run: <id>` và ghi `committed.txt`.
+Run chuyển sang `reviewed`; log chưa lưu thoát trạng thái `held`.
+Nếu sync lỗi, commit trả lỗi; nếu đã commit tại chỗ nhưng push lỗi, dòng `<sha> not pushed: ...` phải được báo lại.
+
+| Khi nào, ai | Chặn hoặc rẽ nhánh | Để lại và kiểm tra |
+|---|---|---|
+| Sau `apply`, `commit` kiểm từng nguồn và đồng bộ bank | Thiếu quyết định hoặc `apply/apply.json`, thiếu `verify/summary.txt`, run đã commit, hoặc sync lỗi | Log đã giải quyết vào `archive/`; log còn vấn đề ở `log/`; `commit/body.txt` và `committed.txt` ghi kết quả. Đọc dòng `committed <sha>` và mọi `warn:`. |
+
+## Khi chạy nền không bắt đầu
+
+`gate()` kiểm tra theo thứ tự `off`, `no-claude`, `no-key`, `running`, `breaker`, `unreviewed`, chọn dự án (`cooldown` hoặc `below-threshold`), `no-router`, rồi `locked`.
+Lý do đầu tiên khớp quyết định kết quả; các bảng dưới đây nhóm theo cách xử lý, không phải thứ tự kiểm tra.
+`curate-bg` có thể ghi hoặc xoá `bg-skip.json` dù bị chặn, nên không dùng lệnh này như phép kiểm chỉ đọc.
+
+### Sửa cấu hình hoặc dịch vụ
+
+| Lý do | Nghĩa là | Cách xử lý |
+|---|---|---|
+| `off` | Chạy ngầm bị tắt | Chạy `node bin/bank.mjs curate-bg --on`. |
+| `no-claude` | Không có `claude` trong `PATH` | Cài CLI hoặc sửa `PATH`. |
+| `no-key` | Thiếu `NINEROUTER_KEY` hoặc `NINEROUTER_URL` | Đặt đủ hai biến môi trường. |
+| `no-router` | Không liên lạc được với `NINEROUTER_URL` | Kiểm tra URL và dịch vụ 9router. |
+
+### Giải quyết run đang có
+
+| Lý do | Nghĩa là | Cách xử lý |
+|---|---|---|
+| `running` | Run khác đang chạy; run `running` không được cập nhật quá ngưỡng `RUN_FAILED_AFTER_MS` được đọc là `failed` | Xem `curate status <run-id>`; `curate runs` chỉ liệt kê run đã kết thúc. |
+| `locked` | Run nền khác giữ `bg.lock` | Chờ khóa được nhả; khóa quá `3` giờ có thể bị thu hồi. |
+| `breaker` | Hai run gần nhất liên tiếp lỗi hạ tầng (model, auth, budget hoặc router) | Sửa lỗi rồi chạy thủ công `curate drive` thành công một lần. |
+| `unreviewed` | Có run `ready` chưa duyệt, kể cả ở dự án khác | Dùng `/curate review` và hoàn tất commit. |
+
+### Chờ log hoặc chạy thủ công
+
+| Lý do | Nghĩa là | Cách xử lý |
+|---|---|---|
+| `below-threshold` | Chưa dự án nào có đủ `8` log settled chưa bị giữ | Chờ thêm log hoặc gọi `/curate` thủ công. |
+| `cooldown` | Dự án đủ log vừa lỗi chạy nền trong `6` giờ | Chờ hết cooldown hoặc dùng `curate drive --project <p>`. |
+
+Trước `gate()`, `curate-bg` thoát mã `0` mà không in gì nếu thiếu thư mục bank, đang ở tiến trình `BANK_BG`, hoặc đang chạy trong Orca worker.
+Trường hợp thiếu bank cần sửa `MEMORY_BANK`; hai trường hợp còn lại là tránh tự gọi chạy nền lặp lại.
+
+## Đầu ra và nơi lưu
+
+### Trong run dir tạm
+
+`bank:.cache/curate/<run>/` được bank bỏ qua khi commit.
+Các file này phục vụ việc theo dõi và tiếp tục run, không phải kết quả cuối trong bank.
+Run `failed` và `reviewed` quá `windows.curate_prune_days` (`30` ngày) được dọn khi cổng chạy nền mở; run `ready` không bị dọn theo tuổi.
+
+| Dữ liệu | Đường dẫn | Dùng để |
+|---|---|---|
+| Unit, noise và commit gốc | `units.json` | Giữ nguồn và kiểm target ở `apply`. |
+| Trạng thái `running`, `ready`, `failed`, `reviewed` | `status.json` | `gate()`, `curate status` và thông báo phiên. |
+| Batch log có đánh số dòng | `prep/batch-<k>.prompt.md` | Đầu vào extractor. |
+| Claim và lý do loại claim | `extract/`, `validate/` | Grep và các agent viết nháp. |
+| Kết quả đối chiếu và ngữ cảnh | `grep/`, `inputs/` | Writer và drafter. |
+| Ghi chú nháp và manifest | `write/stage/`, `write/manifest.json` | Verify và apply. |
+| Rule/skill nháp và chỉ mục | `draft/`, `draft/drafts.json` | Hiển thị, duyệt và apply. |
+| Kết quả duyệt và các target bị chặn | `apply/` | Archive proof và audit. |
+| Kết quả kiểm, nội dung commit, mã commit | `verify/summary.txt`, `commit/body.txt`, `committed.txt` | Commit và trạng thái reviewed. |
+| Lần gọi role và lỗi | `roles.jsonl`, `findings.jsonl` | `curate status --why` và audit. |
+
+`bg.lock`, `bg.log`, `bg-skip.json` và `runs.jsonl` nằm trực tiếp trong `bank:.cache/curate/`, dùng chung cho các run.
+
+### Trong bank sau khi duyệt
+
+| Dữ liệu | Đường dẫn | Ai dùng |
+|---|---|---|
+| Ghi chú mới hoặc cập nhật | `knowledge/<scope>/<slug>.md` | Tìm kiếm và ngữ cảnh phiên. |
+| Rule được duyệt | `rules/<scope>/<slug>.md` | Hook nạp rule và drafter. |
+| Skill được duyệt | `skills/<scope>/<name>/SKILL.md` | Agent nạp skill và drafter. |
+| Lý do decline và các mục skip | `curate/decisions.jsonl` | Run sau đọc lát cắt quyết định, audit. |
+| Log/stub đã giải quyết | `work/<p>/log/archive/` | Hoạt động gần đây; `prep` bỏ qua. |
+| Commit của run | Lịch sử git bank | Đồng bộ, kiểm tra và audit. |
+
+## Kiểm tra và đo
+
+Các lệnh sau chạy tại repo chứa `bin/bank.mjs`.
+`curate runs`, `curate ready`, `curate status` và `apply --show` dùng để xem; `curate prep`, `curate drive`, `curate-bg`, `apply --yes` và `commit` có thể thay đổi trạng thái.
+
+| Muốn biết | Lệnh | Đọc kết quả |
+|---|---|---|
+| Các run đã kết thúc | `node bin/bank.mjs curate runs` | Mỗi dòng có thời điểm, run ID, trạng thái, lỗi nếu có, chi phí và thời lượng; không dùng để tìm run đang chạy. |
+| Run chờ duyệt | `node bin/bank.mjs curate ready` | Run `ready` theo thứ tự cũ nhất; không có dòng nào nghĩa là không có run phù hợp. |
+| Run cụ thể hoặc lỗi | `node bin/bank.mjs curate status <run-id> --why` | Với run `failed`, in thêm bước lỗi, lần gọi role và đường dẫn log thô. |
+| Nháp và ghi chú trước quyết định | `node bin/bank.mjs curate apply --run <run-id> --show` | `DRAFTS <n>` là số nháp cần duyệt, theo sau là nội dung để xem. |
+| Kiểm tra sau commit | Dòng `committed <sha>`, `warn:` và `<sha> not pushed: ...` | Phân biệt commit thành công, cảnh báo bank check và push chưa xong. |
+
+### Khi chạy thủ công gặp nhánh khác
+
+`/curate` gọi `curate drive` và nhận `run <id> ready|running|started`; run `ready` đang có được dùng lại, run `running` không khởi động lần nữa.
+`/curate all` xử lý từng dự án, một run cho mỗi dự án; mỗi run `ready` vẫn phải được duyệt và commit riêng.
+Khi chờ, `curate status <run-id> --wait` trả mã `0` nếu đã `ready` hoặc `reviewed`, mã `2` nếu còn chạy, mã `1` nếu lỗi, và mã `3` nếu không đọc được run.
+Với mã `1`, xem `status <run-id> --why` rồi dừng; chỉ dùng `drive --resume <run-id>` khi bạn yêu cầu thử lại.
+Nếu `drive` báo `nothing to curate` hoặc `locked`, không có run mới để duyệt.
+
+### Các chỉ số audit
+
+| Mã `curate-*` | Câu hỏi được đo |
 |---|---|
-| **Khi nào chạy** | Khi bạn chạy `/curate`, `/curate review`, hoặc `bank curate apply --run <id>` trên một run đang `ready` |
-| **Ai làm** | Bạn ra quyết định `y`/`n`/`e`/`veto`; `/curate` gọi `bank curate apply` để ghi nhận và xuất bản |
-| **Điều kiện chặn** | Từ chối không kèm `--decline-reasons`, file đích đã bị sửa từ bên ngoài sau `startCommit` (`target-changed` -> `dropped`/`refused`), hoặc danh sách nháp thay đổi sau `--show` |
-| **Để lại gì** | Các file được duyệt trong `knowledge/`, `rules/`, `skills/`; nhật ký `apply/apply.json` (có `shownAt`, `appliedAt`), `apply/dropped.json`, `apply/refused.json`, và `curate/decisions.jsonl` |
-| **Measure phủ** | `curate-accept-share`, `curate-accepted-items-per-run`, `curate-decline-reasons-by-layer`, `curate-dropped-items-per-run` |
-| **Cách kiểm** | `node bin/bank.mjs curate apply --run <run-id> --show` |
+| `curate-failed-run-share` | Trong `30` run kết thúc gần nhất, tỷ lệ lỗi theo nguyên nhân và bước? |
+| `curate-success-share` | Mỗi tuần, tỷ lệ run có trạng thái mới nhất `ready`, `reviewed` hoặc `committed`? |
+| `curate-dropped-items-per-run` | Trung bình số mục `dropped` mỗi run trong tập `30` run đó? |
+| `curate-omissions-per-run` | Trung bình số finding `class: omission` của mỗi run trong tập đó? Tính các finding đã ghi, kể cả trước retry. |
+| `curate-fix-prs-per-month` | Mỗi tháng có bao nhiêu PR sửa mã curate? |
+| `curate-accept-share` | Theo lớp, phần được áp dụng trên tổng áp dụng, decline, veto và skip? Chỉ dùng `curate-run` v3, không so trực tiếp với chuỗi v1/v2. |
+| `curate-accepted-items-per-run` | Trung vị và p90 mục được nhận theo `rule`, `skill`, `note`? |
+| `curate-duration-and-manual-share` | Thời gian trung vị và tỷ lệ run thủ công theo tuần? |
+| `curate-decline-reasons-by-layer` | Tỷ lệ decline/skip và lý do theo lớp? |
+| `curate-role-cost-and-timeouts` | Chi phí trung bình, tỷ lệ gọi role lỗi và thời gian trung vị theo role? Tỷ lệ timeout riêng hiện thiếu phân lớp. |
+| `curate-finding-share-by-kind` | Tỷ lệ finding theo `class` hoặc `severity`? |
+| `curate-written-invalidated-share` | Bao nhiêu mục đã viết bị vô hiệu hóa hoặc xóa sau đó? |
+| `curate-usd-per-kept-item` | Chi phí USD cho một mục được giữ? |
+| `curate-usd-burned` | Chi phí của run lỗi theo tuần? |
 
----
-
-### 5. Lưu trữ log ở cuối quy trình (archive)
-
-**Archive** là bước chuyển các log và `stub` đã xử lý xong từ `work/<p>/log/` vào `work/<p>/log/archive/`.
-Lệnh `commit` gọi `archiveProof()` để kiểm tra từng file nguồn:
-
-- Một log hoặc `stub` chỉ được chuyển sang `archive/` khi **mọi đầu ra bắt nguồn từ nó đều đã giải quyết xong** (ghi chú đã được áp dụng hoặc `skip`; bản nháp đã được `approve`, `decline` hoặc `skip`; hoặc file là `noise`).
-- Cặp `log` và `stub` của cùng một phiên luôn đi cùng nhau (`holdUnitPairs`): nếu một bên còn đầu ra bị `dropped`, `refused`, `vetoed`, chứa secret bị giữ lại (`held`), hoặc chưa giải quyết, **cả hai đều ở lại `work/<p>/log/`**.
-- File được chuyển bằng `linkNew` + `unlinkSync` để giữ nguyên từng byte, không ghi thêm frontmatter và không bao giờ bị xoá.
-- Sau khi chuyển file, `commit` ghi `commit/body.txt`, chạy `bank sync` tạo một git commit duy nhất kèm `run: <id>`, và ghi `committed.txt` (chuyển trạng thái run sang `reviewed`, nên các file giữ lại ở `log/` thoát trạng thái `held` và quay về `Đã xong` cho lượt sau).
-
-| Mục | Chi tiết |
-|---|---|
-| **Khi nào chạy** | Ngay sau khi bước `apply` hoàn tất và gọi `bank curate commit --run <id>` |
-| **Ai làm** | `commit.mjs` gọi `archiveProof()`, `archiveSourceFiles()`, `checkData()`, và `syncBank()` |
-| **Điều kiện chặn** | Thiếu `apply/apply.json`, còn bản nháp chưa quyết định (`undecided draft`), thiếu `verify/summary.txt`, run đã có `committed.txt`, hoặc `bank sync` lỗi |
-| **Để lại gì** | Log đã giải quyết nằm trong `work/<p>/log/archive/`; log chưa giải quyết ở lại `work/<p>/log/`; `commit/body.txt`, `committed.txt` (run thành `reviewed`), và 1 git commit `curate: <project>: ...` |
-| **Measure phủ** | `curate-written-invalidated-share`, `curate-usd-per-kept-item` |
-| **Cách kiểm** | Kiểm tra dòng xác nhận `committed <sha>: curate: ...`, cảnh báo `warn:` từ `bank check`, và trạng thái thư mục `work/<p>/log/` |
-
-## Khi curate không chạy
-
-Trong `gate()`, hệ thống kiểm tra tuần tự theo thứ tự mã nguồn: `off` → `no-claude` → `no-key` → `running` → `breaker` → `unreviewed` → `pick` (`cooldown` / `below-threshold`) → `no-router` → `locked`. Dưới đây là các lý do được gom theo cách bạn xử lý để mở lại:
-
-### Cấu hình
-
-| Lý do | Ý nghĩa dễ hiểu | Cách mở lại |
-|---|---|---|
-| `off` | Chế độ chạy ngầm đang bị tắt chủ động (`bg-off`) | Chạy `node bin/bank.mjs curate-bg --on` |
-| `no-claude` | Không tìm thấy lệnh `claude` trong `PATH` | Cài đặt `claude` CLI hoặc thêm vào `PATH` |
-| `no-key` | Thiếu biến `NINEROUTER_KEY` hoặc `NINEROUTER_URL` | Cấu hình đủ cả hai biến môi trường |
-| `no-router` | Không kết nối được tới `NINEROUTER_URL` trong thời gian chờ | Khởi động lại dịch vụ 9router hoặc kiểm tra URL |
-
-### Trạng thái đang có
-
-| Lý do | Ý nghĩa dễ hiểu | Cách mở lại |
-|---|---|---|
-| `running` | Đang có một lượt chạy khác chưa xong | Chờ lượt chạy hiện tại hoàn tất hoặc kiểm tra `node bin/bank.mjs curate status <run-id>` (không dùng `curate runs` vì lệnh này chỉ liệt kê các lượt đã kết thúc) |
-| `locked` | Tiến trình chạy ngầm khác đang giữ khóa `bg.lock` | Chờ tiến trình kia nhả khóa (khóa quá `3` giờ tự bị thu hồi) |
-| `breaker` | Hai lượt chạy gần nhất liên tiếp lỗi hạ tầng (`infra`: model, auth, budget, router) | Sửa lỗi hạ tầng rồi chạy `node bin/bank.mjs curate drive` thành công một lần |
-| `unreviewed` | Đang có ít nhất một lượt chạy `ready` chờ bạn duyệt (ở bất kỳ dự án nào) | Chạy `/curate review` để duyệt và `commit` lượt chạy đang chờ |
-
-### Chưa đủ log
-
-| Lý do | Ý nghĩa dễ hiểu | Cách mở lại |
-|---|---|---|
-| `below-threshold` | Chưa có dự án nào đủ `8` log đã xong chưa bị giữ | Tiếp tục làm việc; khi đủ ngưỡng lượt chạy sẽ tự kích hoạt |
-| `cooldown` | Dự án đủ log vừa bị lỗi ở lượt chạy tự động trong vòng `6` giờ (`curate_failed_cooldown_ms`) | Chờ hết `6` giờ hoặc chạy thủ công `node bin/bank.mjs curate drive --project <p>` |
-
-### Thoát im lặng (trước cổng `gate()`)
-
-| Trường hợp | Ý nghĩa dễ hiểu | Cách xử lý |
-|---|---|---|
-| Không có thư mục bank | Thư mục `BANK` không tồn tại (thoát `0` im lặng) | Tạo hoặc khai báo đúng đường dẫn `MEMORY_BANK` |
-| `BANK_BG` đang bật | Tiến trình hiện tại chính là tiến trình nền do curate sinh ra (thoát `0` im lặng) | Tự động bỏ qua để tránh đẻ nhánh vô tận |
-| Đang là Orca worker | Phiên hiện tại là worker do Orca điều phối (thoát `0` im lặng) | Chỉ phiên chính mới gọi `curate-bg`, không cần làm gì |
-
-## Bank thay đổi gì
-
-### (a) Không gian làm việc tạm của một lượt chạy (dưới `bank:.cache/curate/`)
-
-Tất cả các file dưới đây đều nằm trong thư mục tự động `.gitignore` của cache, không đi vào lịch sử git của bank.
-
-| Nó là gì (dễ hiểu) | Nằm ở đâu | Ai đọc nó |
-|---|---|---|
-| Danh sách cặp log/stub, noise và `startCommit` | `bank:.cache/curate/<run>/units.json` | Các bước `prep`, `validate`, `verify`, `apply`, `commit` |
-| Trạng thái chạy hiện tại (`running`, `ready`, `failed`, `reviewed`) | `bank:.cache/curate/<run>/status.json` | Driver, `gate()`, `curate status`, thông báo đầu phiên |
-| Văn bản log đánh số dòng gửi cho extractor | `bank:.cache/curate/<run>/prep/batch-<k>.prompt.md` | Agent `curate-extractor` |
-| Kết quả trích xuất thô và danh sách claim hợp lệ / bị loại | `bank:.cache/curate/<run>/extract/`, `validate/` | `validate`, `grep`, `inputs`, `curate-writer`, `curate-drafter` |
-| Kết quả tìm kiếm đối chiếu mã nguồn và ngữ cảnh đầu vào | `bank:.cache/curate/<run>/grep/`, `inputs/` | `curate-writer`, `curate-drafter` |
-| Bản khai báo note và các file knowledge note tạm (`staging`) | `bank:.cache/curate/<run>/write/manifest.json`, `write/stage/` | `repair`, `verify`, `apply` |
-| Bản nháp rule, skill và danh sách `drafts.json` | `bank:.cache/curate/<run>/draft/` | `verify`, `apply` (hiển thị `--show` và ghi khi `--yes`) |
-| Nhật ký duyệt, từ chối, phủ quyết và các mục bị rơi/từ chối | `bank:.cache/curate/<run>/apply/` | `commit`, `archiveProof()`, audit measures |
-| Biên bản kiểm tra cuối, nội dung commit và mã commit đã lưu | `bank:.cache/curate/<run>/verify/summary.txt`, `commit/body.txt`, `committed.txt` | `commit`, `runState()` (`reviewed`) |
-| Nhật ký từng lần gọi agent và các sự kiện lỗi/cảnh báo | `bank:.cache/curate/<run>/roles.jsonl`, `findings.jsonl` | `curate status --why`, bộ thu thập audit |
-| Khóa chạy ngầm toàn cục, log nền, thông báo skip và sổ các lần kết thúc | `bank:.cache/curate/bg.lock`, `bg.log`, `bg-skip.json`, `runs.jsonl` | `curate-bg`, `gate()`, `context works`, audit measures |
-
-### (b) Những gì thực sự đi vào bank sau khi bạn duyệt
-
-| Nó là gì (dễ hiểu) | Nằm ở đâu | Ai đọc nó |
-|---|---|---|
-| Các ghi chú kiến thức mới hoặc được cập nhật | `knowledge/<scope>/<slug>.md` | Phiên làm việc (tìm kiếm/nạp ngữ cảnh), `curate-writer` |
-| Các quy tắc mới hoặc được cập nhật sau khi bạn chọn `y` | `rules/<scope>/<slug>.md` | Hook nạp rule đầu phiên, `curate-drafter` |
-| Các kỹ năng học được sau khi bạn chọn `y` | `skills/<scope>/<name>/SKILL.md` | Agent khi nạp skill, `curate-drafter`, `stub` |
-| Lý do bạn từ chối bản nháp và các mục bị agent `skip` | `curate/decisions.jsonl` | `inputs` (cắt lát `90` ngày gần nhất cho writer/drafter), audit |
-| Các file log và stub đã giải quyết xong toàn bộ đầu ra | `work/<p>/log/archive/` | `recentData()` (đánh dấu đã curate); `prep` và `check` bỏ qua |
-| Một git commit duy nhất (`curate: <project>: ...`) chứa toàn bộ thay đổi | Lịch sử git của bank (qua `bank sync`) | `commit` (ghi `committed.txt`), audit (`curate-written-invalidated-share`) |
-
-## Đo và kiểm
-
-### Các chỉ số đo lường (`curate-*`)
-
-| Mã chỉ số | Câu hỏi nó trả lời |
-|---|---|
-| `curate-failed-run-share` | Trong 30 lượt chạy gần nhất đã kết thúc, tỷ lệ lượt chạy thất bại là bao nhiêu (chia theo nguyên nhân và bước)? |
-| `curate-success-share` | Theo từng tuần, tỷ lệ lượt chạy đi tới trạng thái `ready`, `reviewed` hoặc `committed` là bao nhiêu? |
-| `curate-dropped-items-per-run` | Trung bình mỗi lượt chạy có bao nhiêu mục bị loại bỏ (`severity: dropped`)? |
-| `curate-omissions-per-run` | Trung bình mỗi lượt chạy có bao nhiêu lỗi bỏ sót (`class: omission`) còn lại sau khi thử lại? |
-| `curate-fix-prs-per-month` | Mỗi tháng phải mở bao nhiêu PR sửa lỗi cho chính mã nguồn curate? |
-| `curate-accept-share` | Tỷ lệ bản nháp được bạn đồng ý trên tổng số bản nháp (đồng ý + từ chối + phủ quyết + skip) theo từng lớp là bao nhiêu? |
-| `curate-accepted-items-per-run` | Trung vị và p90 số mục được chấp nhận mỗi lượt chạy là bao nhiêu (chia theo `rule`, `skill`, `note`)? |
-| `curate-duration-and-manual-share` | Theo từng tuần, thời gian chạy trung vị và tỷ lệ lượt chạy kích hoạt thủ công là bao nhiêu? |
-| `curate-decline-reasons-by-layer` | Tỷ lệ bản nháp bị từ chối/skip và phân bố lý do từ chối theo từng lớp (`rule`, `skill`, `note`) ra sao? |
-| `curate-role-cost-and-timeouts` | Chi phí USD trung bình, tỷ lệ lỗi/timeout và thời gian chạy trung vị của từng role (`extractor`, `writer`, `drafter`) là bao nhiêu? |
-| `curate-finding-share-by-kind` | Tỷ lệ các sự cố trong `findings.jsonl` phân theo loại lỗi hoặc mức độ nghiêm trọng là bao nhiêu? |
-| `curate-written-invalidated-share` | Trong các mục curate đã viết vào bank, tỷ lệ bị vô hiệu hóa hoặc xoá về sau theo từng tháng là bao nhiêu? |
-| `curate-usd-per-kept-item` | Trung bình tốn bao nhiêu USD cho mỗi mục thực sự được giữ lại trong bank? |
-| `curate-usd-burned` | Theo từng tuần, tổng chi phí USD bị đốt cho các lượt chạy thất bại là bao nhiêu? |
-
-!!! note "Ghi chú về chỉ số chưa triển khai"
-    `curate-review-seconds-per-draft` được nhắc trong đặc tả audit nhưng hiện chưa có script đo riêng dưới `bin/feature/audit/measure/`.
-
-### Cách kiểm tra hệ thống đang chạy đúng
-
-1. **Kiểm tra trạng thái cổng chạy ngầm** (chạy trong worktree hiện tại, thoát `0` im lặng vì tiến trình đang là Orca worker):
-   ```sh
-   node bin/bank.mjs curate-bg
-   ```
-   Kết quả quan sát thực tế: thoát với mã `0` và không in gì ra stdout. (Khi chạy ở phiên thường mà bị chặn, lệnh in `bank: curate-bg: <reason>: <giải thích>` với mã thoát `1`, và **vẫn ghi đĩa**: ghi `bg-skip.json` với các lý do `off`, `no-claude`, `no-key`, `no-router`, `breaker`, hoặc xoá `bg-skip.json` với các lý do còn lại).
-
-2. **Xem danh sách các lượt chạy gần đây**:
-   ```sh
-   node bin/bank.mjs curate runs
-   ```
-   Kết quả quan sát thực tế (trích 5 dòng cuối, mã thoát `0`):
-   ```text
-   2026-11-26T20:54:21.460Z 20261126-205420-morpheus-jobs ready - - $0.00 4s
-   2026-11-26T20:55:23.259Z 20261126-205424-semantic-ids-sequential ready - - $0.25 62s
-   2026-11-26T20:56:44.931Z 20261126-205525-text-search-categorisation ready - - $0.35 82s
-   2026-11-26T20:58:00.543Z 20261126-205647-vector-search ready - - $0.30 76s
-   2026-11-27T08:43:13.587Z 20261127-083551-luna-bank-framework ready - - $1.45 445s
-   ```
-   Đầu ra gồm: thời điểm cập nhật, `<run-id>`, trạng thái (`ready`/`running`/`failed`/`reviewed`), bước/lỗi (hoặc `- -`), chi phí và thời lượng.
-
-3. **Xem các lượt chạy đang chờ bạn duyệt**:
-   ```sh
-   node bin/bank.mjs curate ready
-   ```
-   Kết quả quan sát thực tế: thoát với mã `0`, không in dòng nào trong ngữ cảnh lệnh hiện tại (khi có run khớp ngữ cảnh, lệnh in danh sách run `ready` theo thứ tự cũ nhất trước — *chưa kiểm chứng định dạng dòng in khi có run*).
-
-4. **Các lệnh kiểm tra khác (chưa chạy trong phiên này — chưa kiểm chứng đầu ra thực tế)**:
-   - `node bin/bank.mjs curate status <run-id> --why`: in trạng thái run; riêng khi run đang ở trạng thái `failed` mới in thêm bước lỗi, chuỗi lỗi, chi tiết từng lần gọi role, lỗi verify trong `findings.jsonl` và đường dẫn log thô.
-   - `node bin/bank.mjs curate apply --run <run-id> --show`: xem trước `DRAFTS <n>`, bảng thay đổi và các bản nháp đánh số trước khi quyết định `y`/`n`/`e`.
+`curate-review-seconds-per-draft` có trong đặc tả audit nhưng chưa có script đo riêng trong `bin/feature/audit/measure/`.
 
 ## Nguồn
 
-- Bản đồ luồng và file cache: `docs/map/curate.md:1-26`
-- Tài liệu điều phối `/curate`: `prompts/commands/curate/SKILL.md:1-60`
-- Cấu hình mặc định (ngưỡng `8` log, `2` giờ im lặng, `5` giây closed tolerance, `6` giờ cooldown, `40.000` ký tự batch, `4` worker song song): `config/defaults.json:75-90`, `config/defaults.json:118-129`
-- Luật `settled` theo thứ tự ưu tiên (`sessionEnded()`, `readSessionPids()`, `logState()`, `settledLogDates()`): `bin/entity/log-list.mjs:21-83`
-- Định dạng `stub` và kiểm tra `noise`: `bin/entity/stub.mjs:1-138`
-- Cổng `gate()`, chọn dự án `pick()`, và các lối thoát im lặng trong `curateBg()`: `bin/feature/curate/bg.mjs:16-148`
-- Gom batch và giữ log (`prep()`, `classifyUnits()`, `packBatches()`, `--one-batch`): `bin/feature/curate/prep.mjs:40-144`
-- Điều phối song song (`pool()` 4 extractor, `Promise.all` cho writer và drafter, `runDriver()`): `bin/feature/curate/driver.mjs:37-44`, `bin/feature/curate/driver.mjs:90-151`, `bin/feature/curate/driver.mjs:267-289`
-- Trạng thái run, `infraBreaker()`, `recentFailure()`, `pruneRuns()`: `bin/entity/run-state.mjs:9-139`
-- Đường dẫn thư mục run và file tạm: `bin/entity/run.mjs:13-52`, `bin/entity/cache.mjs:5-14`
-- Cơ chế duyệt, từ chối, phủ quyết (`apply()`, `applyVetoes()`, `logApply()`): `bin/feature/curate/apply.mjs:57-150`, `bin/feature/curate/apply.mjs:282-448`
-- Chứng minh lưu trữ và di chuyển byte nguyên vẹn (`archiveProof()`, `archiveOne()`): `bin/feature/curate/archive.mjs:89-188`
-- Đóng gói commit và đồng bộ (`commit()`, `skipDecisions()`, `commitMessage()`, `syncAndStamp()`): `bin/feature/curate/commit.mjs:16-158`
-- Định nghĩa các chỉ số `curate-*`: `docs/spec/audit/instruments.md:27-37`, `docs/spec/audit/instruments.md:223`, `docs/spec/audit/instruments.md:236-240`, `docs/spec/audit/instruments.md:350-354`, `docs/spec/audit/instruments.md:433-434`
-- Danh sách script chỉ số `curate-*`: `bin/feature/audit/measure/curate-*.mjs`
+- Luồng và định dạng file: `docs/map/curate.md:4-25`.
+- Các bước duyệt và xử lý lỗi: `prompts/commands/curate/SKILL.md:20-60`.
+- Điều kiện settled: `bin/entity/log-list.mjs:48-84`; ngưỡng: `config/defaults.json:75-90`, `config/defaults.json:118-129`.
+- Cổng nền và lối thoát: `bin/feature/curate/bg.mjs:22-54`, `bin/feature/curate/bg.mjs:101-147`.
+- Batch, trạng thái run và driver: `bin/feature/curate/prep.mjs:40-144`, `bin/entity/run-state.mjs:38-68`, `bin/entity/run-state.mjs:93-118`, `bin/feature/curate/driver.mjs:90-168`, `bin/feature/curate/driver.mjs:267-289`.
+- Apply và archive: `bin/feature/curate/apply.mjs:57-150`, `bin/feature/curate/apply.mjs:282-448`, `bin/feature/curate/archive.mjs:89-188`, `bin/feature/curate/commit.mjs:16-158`.
+- Định nghĩa audit: `docs/spec/audit/instruments.md:27-37`, `docs/spec/audit/instruments.md:222-240`, `docs/spec/audit/instruments.md:344-447`.

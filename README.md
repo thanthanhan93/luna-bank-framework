@@ -132,7 +132,24 @@ Page: `bin/serve.html`, edit and reload.
 - Past 185k tokens of context the agent is told to write its log and hand off. Then `/clear`.
 - Every few days run `/curate`. It commits and pushes the bank.
 
-## 5. Notes
+## 5. Behavior guide
+
+A Vietnamese guide to how the system behaves (Memory Bank, hooks, Curate, backlog, orchestration, audit, guards, search) lives in `docs/guide/` and is built with MkDocs Material.
+Standard for editing it: `docs/policies/behavior-guide-standards.md`.
+
+```sh
+python3 -m venv ~/.venvs/mkdocs
+~/.venvs/mkdocs/bin/pip install mkdocs mkdocs-material
+
+~/.venvs/mkdocs/bin/mkdocs serve    # live preview at http://127.0.0.1:8000
+~/.venvs/mkdocs/bin/mkdocs build --strict    # check before a PR; writes to site_dir in mkdocs.yml
+```
+
+`serve` takes `--dev-addr 127.0.0.1:<port>` to change the port.
+`--strict` fails on broken links, so link only between guide pages and cite specs by path in code font.
+Diagrams use Mermaid and render in the browser; check each new one in the preview.
+
+## 6. Notes
 
 - Claude auto-memory is a second memory writer. Once the bank works, turn it off: `autoMemoryEnabled: false` in settings, or `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`.
 - Upgrading from the old manual install: delete all `bank.mjs` hooks from `~/.claude/settings.json` (else they run twice) and re-point `~/.claude/skills/curate` to `prompts/commands/curate`.

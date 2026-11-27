@@ -58,3 +58,7 @@ nav:
   - Hooks: hooks.md
   - Backlog: backlog.md
   - Curate: curate.md
+  - Orchestration: orchestration.md
+  - Audit: audit.md
+  - Guards: guards.md
+  - Search: search.md
