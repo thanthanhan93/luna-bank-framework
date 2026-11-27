@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Audit dashboard generator: builds static HTML from `bank audit report --all --json` and curate cache, and verifies cell data against report JSON.
 import { existsSync, mkdirSync, openSync, closeSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
@@ -17,7 +16,6 @@ const CONTEXT_WARN_CHARS = () => cfg('context.warn_chars');
 const PALETTE = ['var(--c1)', 'var(--c4)', 'var(--c2)', 'var(--c3)', 'var(--c1b)', 'var(--c1c)'];
 
 const MEASURES_META = [
-  // Overview (9)
   { id: 'session-cost-usd-per-week', tab: 'overview', section: 'kpi', q: 'Chi phí session mỗi tuần là bao nhiêu?', unitLabel: 'USD / tuần', good: 'down', goodLabel: 'tốt = giảm', unit: 'USD', mode: 'sum-platforms' },
   { id: 'sessions-per-week', tab: 'overview', section: 'kpi', q: 'Mỗi tuần chạy bao nhiêu session?', unitLabel: 'session / tuần', good: 'steady', goodLabel: 'tốt = ổn định', unit: 'session', mode: 'sum-platforms' },
   { id: 'session-cache-hit-share', tab: 'overview', section: 'kpi', q: 'Tỉ lệ prompt token hit cache?', unitLabel: '% cached', good: 'up', goodLabel: 'tốt = tăng', unit: '%', scale: 100, mode: 'weighted-platforms' },
@@ -28,7 +26,6 @@ const MEASURES_META = [
   { id: 'cost-by-model', tab: 'overview', section: 'breakdown', q: 'Chi phí session mỗi tuần chia theo model ra sao?', unitLabel: 'Trục X: tuần · Trục Y: USD ($)', good: 'down', goodLabel: 'tốt = giảm', unit: 'USD', mode: 'sum-all' },
   { id: 'cost-by-project', tab: 'overview', section: 'breakdown', q: 'Project nào tiêu tốn nhiều chi phí session nhất?', unitLabel: 'Tổng chi phí theo project (USD)', good: 'down', goodLabel: 'tốt = giảm', unit: 'USD', mode: 'sum-all' },
 
-  // Curate (13)
   { id: 'curate-failed-run-share', tab: 'curate', section: 1, q: 'Tỉ lệ run curate thất bại?', unitLabel: '% run fail', good: 'down', goodLabel: 'tốt = giảm', unit: '%', scale: 100, mode: 'main-breakdown' },
   { id: 'curate-dropped-items-per-run', tab: 'curate', section: 1, q: 'Số mục bị bỏ (dropped) mỗi run?', unitLabel: 'mục bị bỏ / run', good: 'down', goodLabel: 'tốt = giảm', unit: 'mục/run', mode: 'single' },
   { id: 'curate-omissions-per-run', tab: 'curate', section: 1, q: 'Số lỗi bỏ sót (omission) mỗi run?', unitLabel: 'omission / run', good: 'down', goodLabel: 'tốt = giảm', unit: 'lỗi/run', mode: 'single' },
@@ -43,7 +40,6 @@ const MEASURES_META = [
   { id: 'curate-finding-share-by-kind', tab: 'curate', section: 4, q: 'Phân loại lỗi curate tự bắt được (findings)?', unitLabel: '% findings theo loại', good: 'down', goodLabel: 'tốt = giảm', unit: '%', scale: 100, mode: 'max-row' },
   { id: 'curate-decline-reasons-by-layer', tab: 'curate', section: 4, q: 'Lý do rule, skill và note bị từ chối / bỏ qua?', unitLabel: '% bị từ chối theo layer', good: 'down', goodLabel: 'tốt = giảm', unit: '%', scale: 100, mode: 'decline-reasons' },
 
-  // Orchestrate (13)
   { id: 'orchestrate-handoff-to-merge-hours-median', tab: 'orchestrate', section: 1, q: 'Các task orchestrate có đang merge nhanh hơn không?', unitLabel: 'Trục X: tuần · Trục Y: trung vị giờ (handoff -> merge)', good: 'down', goodLabel: 'tốt = giảm', unit: 'giờ', orca: true, mode: 'single' },
   { id: 'backlog-throughput-and-merge-time', tab: 'orchestrate', section: 1, q: 'Mỗi tuần có bao nhiêu backlog item đi từ dispatch tới merge?', unitLabel: 'Trục X: tuần · Trục Y: số item (done, dispatch, merge) & thời gian trung vị', good: 'up', goodLabel: 'tốt = số lượng tăng, thời gian giảm', unit: 'item', mode: 'backlog-throughput' },
   { id: 'orchestrate-usd-per-run', tab: 'orchestrate', section: 2, q: 'Chi phí trung vị mỗi run orchestrate?', unitLabel: 'USD / run', good: 'down', goodLabel: 'tốt = giảm', unit: 'USD', orca: true, mode: 'latest-suffix' },
@@ -58,7 +54,6 @@ const MEASURES_META = [
   { id: 'fix-prs-per-merged-pr', tab: 'orchestrate', section: 4, q: 'Tỉ lệ fix PR trên mỗi PR đã merge?', unitLabel: 'tỉ lệ / tháng', good: 'down', goodLabel: 'tốt = giảm', unit: 'tỉ lệ', gh: true, mode: 'single' },
   { id: 'role-map-misses-per-week', tab: 'orchestrate', section: 5, q: 'Role-map bị miss bao nhiêu lần và worker chờ bao lâu?', unitLabel: 'Trục X: tuần · Trục Y: số lần miss & trung vị thời gian chờ (ms)', good: 'down', goodLabel: 'tốt = giảm', unit: 'lần', mode: 'single' },
 
-  // Bank memory (18)
   { id: 'knowledge-notes-invalidated-per-week', tab: 'bank-memory', section: 1, q: 'Knowledge có đang tăng nhanh hơn tốc độ cũ/hủy không?', unitLabel: 'Trục X: tuần · Trục Y: số note', good: 'down', goodLabel: 'tốt = tạo mới > hủy', unit: 'note', mode: 'sum-scopes' },
   { id: 'knowledge-notes-unread-90d', tab: 'bank-memory', section: 1, q: 'Bao nhiêu note đang hoạt động chưa từng được đọc trong 90 ngày?', unitLabel: 'Số note & % tổng note đang hoạt động', good: 'down', goodLabel: 'tốt = giảm', unit: 'note', mode: 'list-platforms' },
   { id: 'knowledge-read-count', tab: 'bank-memory', section: 1, q: 'Số lượt đọc knowledge note mỗi tuần?', unitLabel: 'Trục X: tuần · Trục Y: lượt đọc / tuần', good: 'up', goodLabel: 'tốt = tăng', unit: 'lượt', mode: 'sum-platforms' },
@@ -824,7 +819,6 @@ function renderStackedBarSvg(periods, keys, getVal, meta, curPeriod, { wide = fa
       const val = getVal(p, k) ?? 0;
       const h = (val / max) * (B - T);
       yCursor -= h;
-      // Place label inside tall segments, or beside short (<16px) non-zero segments so values never vanish.
       const label = h >= 16
         ? `<text class="inbar" x="${cx.toFixed(1)}" y="${(yCursor + h / 2 + 3).toFixed(1)}" text-anchor="middle">${esc(fmt(val))}</text>`
         : (val > 0 ? `<text class="ax" x="${(cx + bw / 2 + 4).toFixed(1)}" y="${(yCursor + h / 2 + 3).toFixed(1)}" text-anchor="start">${esc(fmt(val))}</text>` : '');
@@ -938,7 +932,6 @@ function renderOverviewTab(views, curWeek) {
     </div>`;
   }).join('');
 
-  // Breakdown 1: sessions-per-cli-role-week
   const cliRole = byId.get('sessions-per-cli-role-week');
   const cliSess = byId.get('sessions-per-week');
   const cliRolePeriods = cliSess.periods.filter(p => (cliSess.periodMap.get(p) ?? []).some(r => r.value !== null)).slice(-6);
@@ -962,7 +955,6 @@ function renderOverviewTab(views, curWeek) {
     : '<div class="note">Chưa có dữ liệu CLI x role.</div>';
   const cliRolePanel = `<div ${measureAttrs(cliRole, 'panel')}>${renderPanelHead(cliRole, '', { range: true })}<div class="two"><div>${leftChart}</div><div>${matrix}</div></div></div>`;
 
-  // Needs attention
   const attn = [];
   const unread = byId.get('knowledge-notes-unread-90d');
   if (unread.display.value && unread.display.n) {
@@ -980,7 +972,6 @@ function renderOverviewTab(views, curWeek) {
   }
   const attnBox = `<div class="box"><h2>Cần chú ý</h2><div class="attn">${attn.length ? attn.map(a => `<div class="attn-item"><span class="dot ${a.dot}"></span><div><b>${esc(a.title)}</b> ${a.text}</div><span class="meta-tag">${esc(a.tag)}</span></div>`).join('') : '<div class="note">Không có cảnh báo nào ở ảnh chụp hiện tại.</div>'}</div></div>`;
 
-  // Breakdown 2: cost-by-model
   const cbm = byId.get('cost-by-model');
   const cbmPeriods = cbm.periods.filter(p => (cbm.periodMap.get(p) ?? []).some(r => r.value > 0)).slice(-6);
   const topModels = [...cbm.latestRows].filter(r => r.value > 0).sort((a, b) => b.value - a.value).slice(0, 4).map(r => r.id.slice('cost-by-model.'.length));
@@ -994,7 +985,6 @@ function renderOverviewTab(views, curWeek) {
     : `<div class="note"><span class="early-badge">Cần ${TREND_MIN_PERIODS} tuần để vẽ xu hướng (mới có ${cbmPeriods.length} tuần)</span></div>`;
   const cbmPanel = `<div ${measureAttrs(cbm, 'panel')}>${renderPanelHead(cbm, '', { range: true })}${cbmBody}</div>`;
 
-  // Breakdown 3: cost-by-project
   const cbp = byId.get('cost-by-project');
   const projRows = [...cbp.latestRows].filter(r => r.value > 0).sort((a, b) => b.value - a.value).slice(0, 6);
   const projSum = projRows.reduce((s, r) => s + r.value, 0) || 1;
@@ -1055,7 +1045,6 @@ function renderCurateTab(views, curWeek, curate) {
   const durBody = manRow && manRow.value !== null ? renderSBar([{ pct: manPct, color: 'var(--c2)', label: `${manPct.toFixed(0)}% chạy tay` }, { pct: 100 - manPct, color: 'var(--c1)', label: `${(100 - manPct).toFixed(0)}% tự động` }], []) : '';
   const durPanel = renderTrendOrTile(dur, curWeek, { kind: 'line', extraBody: durBody });
 
-  // Section 2: Cost & role breakdown (includes retryCost + retryByRole)
   const usdBurnedPanel = renderTrendOrTile(byId.get('curate-usd-burned'), curWeek, { kind: 'bar' });
   const retryRoles = [...curate.retryByRole.entries()].map(([role, count]) => ({
     role,
@@ -1089,7 +1078,6 @@ function renderCurateTab(views, curWeek, curate) {
 
   const usdPerKeptPanel = renderSnapPanel(byId.get('curate-usd-per-kept-item'));
 
-  // Section 3: Content funnels (Knowledge vs Skill/Rule) & Scope (project vs global)
   const notesAccepted = curate.notesNew + curate.notesUpdated;
   const notesDrafted = notesAccepted + curate.notesSkip;
   const kBase = Math.max(curate.claimsFact, notesDrafted, 1);
@@ -1151,7 +1139,6 @@ function renderCurateTab(views, curWeek, curate) {
     ], [])}<div class="scope-grid">${scopeRows}</div>` : '<div class="empty-box">Chưa có mục nào được chấp nhận trong cache curate.</div>'}
   </div>`;
 
-  // Section 4: Outcome, Survival & Draft quality
   const inv = byId.get('curate-written-invalidated-share');
   const invPct = (inv.display.value ?? 0) * 100;
   const invPanel = renderSnapPanel(inv, inv.display.value !== null ? renderSBar([{ pct: invPct, color: 'var(--c3)', label: `${invPct.toFixed(1)}%` }, { pct: 100 - invPct, color: 'var(--c4)', label: `${(100 - invPct).toFixed(1)}% còn hiệu lực` }], []) : '');
@@ -1353,10 +1340,6 @@ function renderBankMemoryTab(views, curWeek, curMonth) {
       : `<div ${measureAttrs(toolErr, 'panel')}>${renderPanelHead(toolErr, '', { range: true })}${renderLineChartSvg(toolErrPts, toolErr.meta, curWeek, { wide: true })}</div>`)
     : renderEarlyTile(toolErr, curWeek, errBars);
 
-  // Note on rule-skill-stock collector (bin/feature/audit/collect/rule-skill-stock.mjs):
-  // Keeps its own file walk over rulesDir + skillsDir per scope instead of reusing context-size
-  // because context-size measures session-start injected bytes, whereas stock splits skill
-  // frontmatter description (always loaded) from SKILL.md body (loaded on trigger).
   const stock = byId.get('rule-skill-stock');
   const stockKeys = ['rule-tokens', 'skill-desc-tokens', 'skill-body-tokens'];
   const stockLabels = ['rule (luôn nạp)', 'skill description (luôn nạp)', 'SKILL.md body (khi trigger)'];

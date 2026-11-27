@@ -1,5 +1,4 @@
 // Measure curate-usd-per-kept-item: USD per accepted rule or skill, over runs with known cost and applied counts.
-// Notes stay out (missing `note-survivors`) until the per-note survivor join reads run-dir apply targets against the bank tree.
 import { latestPer } from '../measure-kit.mjs';
 
 function compute(rows) {

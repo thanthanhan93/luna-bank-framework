@@ -1,4 +1,3 @@
-// Serialized, change-scoped test runner: node tools/test-run.mjs [--changed [--base <ref>]] [--no-lock].
 import { readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';

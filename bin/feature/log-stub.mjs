@@ -85,7 +85,7 @@ function gitAddPaths(command, cwd) {
     if (t[i] !== 'add') continue;
     const paths = []; let bail = false, dd = false;
     for (const a of t.slice(i + 1)) {
-      if (/^\d*[<>]/.test(a)) break; // redirection: the rest is not an argument
+      if (/^\d*[<>]/.test(a)) break;
       if (!dd && a === '--') dd = true;
       else if (!dd && a.startsWith('--')) { if (/^--(all|update|patch|interactive|edit|dry-run)$/.test(a)) bail = true; }
       else if (!dd && /^-[a-zA-Z]+$/.test(a)) { if (/[Auipen]/.test(a)) bail = true; }

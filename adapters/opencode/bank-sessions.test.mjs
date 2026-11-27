@@ -9,7 +9,6 @@ import {
   createHarness,
 } from './harness.mjs';
 
-// Not recorded: session.deleted, hooks.compaction (the recorded `opencode run` emitted no session.deleted; compaction needs a long session).
 const { t, withStubEnv, withSharedStubEnv, withMode, withCustom } = createHarness({ tmp, mkrepo, mkput });
 
 test('stubs ignores in-flight dotfile temp entries', () => withSharedStubEnv('none', async p => {
@@ -31,7 +30,7 @@ test('compaction leaves one stub with session id and cwd; repeat does not duplic
 
 test('session.execution.succeeded leaves a stub; session.deleted is ignored', async () => {
   await withSharedStubEnv('log-stub', async p1 => {
-    p1.emit(ev('session.step.started', 'ses_other0001')); // ignored
+    p1.emit(ev('session.step.started', 'ses_other0001'));
     p1.emit(ev('session.execution.succeeded', 'ses_end123456'));
     const all = await p1.stubs();
     assert.equal(all.length, 1); assert.match(all[0], /session: ses_end123456/); assert.ok(all[0].includes('session.execution.succeeded'));
@@ -58,25 +57,20 @@ test('child session: end events and compaction leave no stub', () => withSharedS
 }));
 
 test('context-check: checked at turn end from the last step tokens; >= 185k warns in later context calls, cleared by compaction', () => withSharedStubEnv('log-stub,context-check', async p => {
-  // below threshold: nothing (stub runs after context-check completes in watchTurns)
   p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 40000, cache: { read: 10000 } } }));
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
   await p.stubs(1);
   assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/);
-  // at or above threshold: next context call contains context-check
   p.emit(ev('session.step.ended', 'ses_main1', { tokens: { input: 120000, cache: { read: 70000 } } }));
-  assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/); // not per step
+  assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/);
   p.emit(ev('session.execution.succeeded', 'ses_main1'));
-  // the guard runs a bank subprocess (node startup): deadline poll, not a fixed count, so CPU load cannot make it give up early
   await pollUntil(async () => (await p.system('ses_main1')).includes('context-check: Context'));
   assert.match(await p.system('ses_main1'), /context-check: Context/);
-  // after compaction: gone
   await p.hooks.compaction({ sessionID: 'ses_main1' });
   assert.doesNotMatch(await p.system('ses_main1'), /context-check: Context/);
 }));
 
 test('context-check: turn nudge fires at the turn end with no step tokens, then clears itself on the next turn', () => withEnv({ BANK_TURN_NUDGE_TURNS: '2' }, () => withSharedStubEnv('log-stub,context-check', async p => {
-  // Reuses ses_main1 (already cached in W.sys; TMPDIR is fresh per withSharedStubEnv so turn counter starts at 0).
   const sid = 'ses_main1';
   p.emit(ev('session.execution.succeeded', sid));
   await p.stubs(1);
@@ -93,7 +87,7 @@ test('context-check: turn nudge fires at the turn end with no step tokens, then 
 test('recorded events: the real stream and the recorded session.get reply run through the adapter', () => withSharedStubEnv('log-stub,context:protocol', async p => {
   assert.match(REC_SID, /^[\w-]{8,}$/);
   for (const k of ['event.session.created', 'event.session.inbox.enqueued', 'event.session.execution.started', 'event.session.instructions.updated', 'event.session.inbox.delivered']) p.emit(fx(k));
-  p.emit(fx('event.session.execution.failed')); // a failed turn is not a turn end: no stub
+  p.emit(fx('event.session.execution.failed'));
   assert.match(await p.system(REC_SID), /# Memory bank protocol/);
   p.emit(ev('session.execution.succeeded', 'ses_rec_sentinel'));
   const got = await p.stubs(1);
@@ -104,7 +98,7 @@ test('recorded events: the real stream and the recorded session.get reply run th
 
 test('recorded turn end: session.step.ended then session.execution.succeeded leave one stub for the recorded session and no guard warning below the threshold', () => withSharedStubEnv('log-stub,context-check', async p => {
   const end = fx('event.session.execution.succeeded'), step = fx('event.session.step.ended');
-  assert.ok(step.data.tokens.input < 185000); // the recorded step is a small turn
+  assert.ok(step.data.tokens.input < 185000);
   p.emit(step); p.emit(end);
   const [s] = await p.stubs();
   assert.match(s, new RegExp(`session: ${end.data.sessionID}`));
@@ -117,7 +111,7 @@ test('session end: location.shutdown sends opencode SessionEnd to log-stub for e
   p.emit(fx('event.location.shutdown'));
   await pollUntil(() => p.allCalls().some(c => c.a[0] === 'sync'));
   const ends = p.allCalls().filter(c => c.a[0] === 'sync' || (c.a[0] === 'log-stub' && JSON.parse(c.input).hook_event_name === 'opencode SessionEnd')).map(c => c.a[0] === 'sync' ? c.a.join(' ') : JSON.parse(c.input).session_id);
-  assert.deepEqual(ends.sort(), [REC_SID, 'sync --bg'].sort()); // the child gets no end stub; both children are detached, so their log order is not the spawn order
+  assert.deepEqual(ends.sort(), [REC_SID, 'sync --bg'].sort());
 }));
 
 test('session end: sync --bg starts only after the end log-stub exited, so the pushed stub carries closed:', () => withEnv({ STUB_LOG_STUB: 'slow' }, () => withMode('allow', async p => {
@@ -129,7 +123,6 @@ test('session end: a hung log-stub delays sync --bg by at most BANK_ADAPTER_TIME
   assert.ok((await shutdownCalls(p)).includes('sync'));
 })));
 
-// A stream event with no sessionID (location.shutdown shape) must not set tokens, run context-check or leave a stub. The sentinel turn after it is logged last, so a wrong spawn by the earlier events would be logged first.
 test('stream events without a sessionID: no context-check, no log-stub; a later event with one still runs', () => withMode('allow', async p => {
   const noSid = (type, data = {}) => ({ ...ev(type, undefined, data), properties: undefined });
   p.emit(noSid('session.step.ended', { tokens: { input: 999999 } }));
@@ -264,16 +257,13 @@ test('opencode pid file: writes {pid, sessionId, cwd} under .cache/opencode-sess
   assert.equal(readFileSync(join(bank, '.cache', '.gitignore'), 'utf8'), '*\n', '.cache is self-gitignored');
   assert.deepEqual(JSON.parse(readFileSync(pidFile, 'utf8')), { pid: process.pid, sessionId: 'ses_pid_first', cwd: p.r });
 
-  // Subagent child session in same process does not clobber parent session pid file
   p.children.add('ses_pid_sub');
   await p.system('ses_pid_sub');
   assert.deepEqual(JSON.parse(readFileSync(pidFile, 'utf8')), { pid: process.pid, sessionId: 'ses_pid_first', cwd: p.r });
 
-  // Switching to a new main session overwrites the same <pid>.json
   await p.system('ses_pid_second');
   assert.deepEqual(JSON.parse(readFileSync(pidFile, 'utf8')), { pid: process.pid, sessionId: 'ses_pid_second', cwd: p.r });
 
-  // Stream session event (session.created) also updates the pid file
   p.emit(ev('session.created', 'ses_pid_third'));
   await pollUntil(() => JSON.parse(readFileSync(pidFile, 'utf8')).sessionId === 'ses_pid_third');
   assert.deepEqual(JSON.parse(readFileSync(pidFile, 'utf8')), { pid: process.pid, sessionId: 'ses_pid_third', cwd: p.r });
@@ -285,12 +275,10 @@ test('opencode pid file: repeated cached session hits and shutdown do not rewrit
   await ctxOnce(p, 'ses_pid_once');
   const ino1 = statSync(pidFile).ino;
 
-  // Repeated session hit on cached session does not rewrite <pid>.json
   await p.hooks.compaction({ sessionID: 'ses_pid_once' });
   await ctxOnce(p, 'ses_pid_once');
   assert.equal(statSync(pidFile).ino, ino1, 'cached session hit must not rewrite pid file');
 
-  // Shutdown (W.end) does not rewrite <pid>.json
   p.emit(ev('session.execution.succeeded', 'ses_pid_once'));
   p.emit(fx('event.location.shutdown'));
   await pollUntil(() => p.allCalls().some(c => c.a[0] === 'sync'));

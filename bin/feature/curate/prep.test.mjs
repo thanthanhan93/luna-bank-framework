@@ -568,19 +568,14 @@ test('prep session-end gate: live pid idle >2h keeps log; dead pid curates at on
     delete env.CLAUDE_CONFIG_DIR;
     return spawnSync(process.execPath, [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
   };
-  // Live Claude pid (process.pid) with log idle 3h -> held
   put(home, `.claude/sessions/${process.pid}.json`, JSON.stringify({ pid: process.pid, sessionId: 'sess-live-claude', cwd: '/w' }), 0);
   put(b, L + '2026-01-01-0100-live-claude.md', LOG('sess-live-claude'), 3 * 3600);
-  // Live opencode pid (process.pid) with log idle 3h -> held
   put(b, `.cache/opencode-sessions/${process.pid}.json`, JSON.stringify({ pid: process.pid, sessionId: 'ses_live_oc', cwd: '/w' }), 0);
   put(b, L + '2026-01-01-0200-live-oc.md', LOG('ses_live_oc'), 3 * 3600);
-  // Dead Claude pid with brand-new log (10s old) -> curated at once
   put(home, `.claude/sessions/${dead}.json`, JSON.stringify({ pid: dead, sessionId: 'sess-dead-claude', cwd: '/w' }), 0);
   put(b, L + '2026-01-01-0300-dead-claude.md', LOG('sess-dead-claude'), 10);
-  // Dead opencode pid with brand-new log (10s old) -> curated at once
   put(b, `.cache/opencode-sessions/${dead}.json`, JSON.stringify({ pid: dead, sessionId: 'ses_dead_oc', cwd: '/w' }), 0);
   put(b, L + '2026-01-01-0400-dead-oc.md', LOG('ses_dead_oc'), 10);
-  // No pid file: 90m idle (<2h) -> held; 3h idle (>=2h) -> curated
   put(b, L + '2026-01-01-0500-nopid-90m.md', LOG('sess-nopid-90m'), 90 * 60);
   put(b, L + '2026-01-01-0600-nopid-3h.md', LOG('sess-nopid-3h'), 3 * 3600);
   const r = prepIn();

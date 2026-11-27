@@ -78,7 +78,7 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   put(bank, 'knowledge/p/note-list.md', '---\nsummary:\n  - x\n  - y\n---\nbody\n');
   put(bank, 'knowledge/p/note-a.md', '---\nsource: x\ncreated: 2026-01-01\nsummary: note A\n---\nbody\n');
   put(bank, 'rules/global/r.md', 'RULE ONE, see note-a\n');
-  put(bank, 'work/p/docs/x/2026-01-01-y-plan.md', 'plan\n'); put(bank, 'work/p/docs/x/2026-01-02-z-report.html', '<code>2026-01-01-y-plan.html</code>\n'); // an .html name cites its .md sibling
+  put(bank, 'work/p/docs/x/2026-01-01-y-plan.md', 'plan\n'); put(bank, 'work/p/docs/x/2026-01-02-z-report.html', '<code>2026-01-01-y-plan.html</code>\n');
   put(bank, 'work/p/docs/x/2026-01-01-y-report.html', '<title>Hi &amp; page</title><p>hi</p>\n'); put(bank, 'work/p/docs/x/.DS_Store', 'x');
   put(bank, 'docs/q/z.json', '{}\n'); put(bank, 'knowledge/p/stray.txt', 'not a bank file\n');
   put(bank, 'work/p/backlog/a-taken.md', '# a\n- [ ] do\n'); put(bank, 'work/p/backlog/a-taken.claim', 'sess1\ncheckout: /nonexistent/bogus\nlinked: 2026-11-01T00:00:00.000Z\n');
@@ -156,7 +156,7 @@ test('serve: /api/dashboard serves the newest generated dashboard html per proje
   assert.equal(r.status, 200);
   assert.match(r.headers.get('content-type'), /^text\/html/);
   assert.equal(await r.text(), '<title>new</title>\n');
-  assert.equal((await fetch(base + '/api/dashboard?project=other')).status, 404); // valid name, no dashboard files
+  assert.equal((await fetch(base + '/api/dashboard?project=other')).status, 404);
   assert.equal((await fetch(base + '/api/dashboard?project=..')).status, 400);
   assert.equal((await fetch(base + '/api/dashboard')).status, 400);
 });

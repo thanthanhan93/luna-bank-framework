@@ -47,7 +47,6 @@ export function claudeArgv({ role, runDir, bank, prompt }) {
     ...(r.effort ? ['--effort', r.effort] : [])];
 }
 
-// 9router vars map to the Anthropic ones; unset or empty source omits the key (spawn would stringify undefined), an inherited ANTHROPIC_API_KEY is dropped, and 9router maps role aliases to provider models via config defaults.
 export function runnerEnv(env = process.env) {
   const { ANTHROPIC_BASE_URL: _u, ANTHROPIC_API_KEY: _k, ...rest } = bgEnv(env);
   return {

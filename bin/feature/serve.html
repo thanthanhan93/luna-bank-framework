@@ -1,5 +1,4 @@
 <!doctype html><html lang=en data-theme=indigo><meta charset=utf-8><title>Memory bank</title>
-<!-- Bank browser page, served by bin/feature/serve.mjs (re-read per request: edit and reload). -->
 <style>
 *, *:before, *:after { box-sizing: border-box; }
 :root {
@@ -2266,7 +2265,6 @@ function applyTheme(t) {
 let S = { files: [], trash: [], kinds: [] }, cur = null, raw = false, semHits = null, fromTree = false, fromDash = false, fromKanban = false, commitMsg = null, committing = false, lastLoadedAt = 0, loadInFlight = null;
 const opened = new Set(['#open']);
 
-// filter bar and panel layout survive a reload: saved per bank in localStorage, restored by load()
 const FKEY = b => 'bank-ui-filters:' + b;
 const PKEY = b => 'bank-ui-panel:' + b;
 const KKEY = b => 'bank-ui-kanban:' + b;
@@ -2470,7 +2468,7 @@ function renderWarn() {
   }
 }
 
-function syncMeasures() { // Measures button: hidden unless some project has a generated dashboard file
+function syncMeasures() {
   const b = $('measures-btn');
   if (!b) return;
   const dash = S.files.filter(f => /^work\/[^/]+\/docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f.p));
@@ -2521,7 +2519,6 @@ async function load() {
   try { await p; } finally { if (loadInFlight === p) loadInFlight = null; }
 }
 
-// referenced-by badges load after the first render: /api/refs is the slow O(n²) scan, state renders without it
 async function fetchRefs() {
   try {
     const r = await (await api('/api/refs')).json(), byPath = new Map(S.files.map(f => [f.p, f]));
@@ -2544,7 +2541,6 @@ const KANBAN_STATES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked'
 const isBacklogItem = f => /^work\/[^/]+\/backlog\//.test(f.p) && f.state !== undefined;
 const itemStateOf = f => KANBAN_STATES.includes(f.status) ? f.status : 'triage';
 const flagChips = f => (f.flags || []).map(x => chip(x, x.startsWith('gh as of') ? 'chip-gh-stale' : 'chip-' + x.split(':')[0]));
-// backlog status chip (triage, todo, ready, running, review, blocked, done) with PR number, then assignee, waits-on, drift and probe flags
 const stateChips = f => {
   const st = f.status || (f.state === 'done' ? 'done' : 'open');
   const chips = [chip(st + (typeof f.pr === 'number' && st !== 'done' ? ' PR ' + f.pr : ''), 'chip-' + st)];
@@ -2571,14 +2567,12 @@ function group(title, rows, key, filtering, head) {
   return d;
 }
 
-// display name of a file row: skills show scope/name (or the full path when flat), the rest the file name (full path when flat)
 function rowName(f, flat) {
   return f.p.split('/')[0] === 'skills'
     ? f.p.split('/').slice(flat ? 0 : 2).join('/').replace(/\/SKILL\.md$|\.md$/, '')
     : flat ? f.p.replace(/\.md$/, '') : f.p.split('/').pop().replace(/\.md$/, '');
 }
 
-// work/<p>/<entity>/...: entity folder, docs split by the -<type> filename suffix
 function workType(p) {
   const m = /^work\/[^/]+\/(log|backlog|docs)\//.exec(p);
   if (!m) return '';
@@ -2587,10 +2581,8 @@ function workType(p) {
   return /-(plan|draft|proposal|spec|report|design|eval|audit)\.[^/]+$/.exec(p)?.[1] || 'doc';
 }
 
-// loose slug of a display string, for "does the summary just repeat the file name" checks
 const slugify = t => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
-// the file's summary, or '' when it only repeats the file name (slug of the file name)
 function sumOf(f) {
   if (!f.summary) return '';
   const base = f.p.split('/').pop().replace(/\.md$/, '');
@@ -2616,10 +2608,10 @@ function row(f, flat, pinned = false) {
   else if (pinned) sub.append(scopeChip(f));
   const wt = workType(f.p);
   if (wt && !pinned) {
-    if (wt === 'backlog' && f.kind) sub.append(chip(f.kind, 'chip-t chip-t-' + f.kind)); // backlog kind comes from frontmatter only
-    else sub.append(chip(wt, 'chip-t chip-t-' + wt)); // no kind: the generic type chip
+    if (wt === 'backlog' && f.kind) sub.append(chip(f.kind, 'chip-t chip-t-' + f.kind));
+    else sub.append(chip(wt, 'chip-t chip-t-' + wt));
   }
-  if (sumOf(f)) sub.append(el('span', f.summary, 'f-sum')); // hide a summary that only repeats the file name
+  if (sumOf(f)) sub.append(el('span', f.summary, 'f-sum'));
 
   if (isOv) sub.append(chip('overview', 'chip-overview'));
   if (f.curated === true) sub.append(chip('curated', 'chip-curated'));
@@ -2703,7 +2695,6 @@ function trashView() {
   $('r').replaceChildren(v);
 }
 
-// Tree level 1: work/<p>/<entity> (docs, log, backlog), docs/<p>, else the file's own folder; anything deeper is a level-2 subfolder group.
 const topDir = f => { const [kind] = f.p.split('/'), n = { work: 3, docs: 2 }[kind]; return n ? f.dir.split('/').slice(0, n).join('/') : f.dir; };
 
 const baseSort = list => {
@@ -2773,7 +2764,7 @@ function draw() {
     }
     const subs = {}, rows = [];
     for (const f of filesInDir) f.dir === dir ? rows.push(row(f, false)) : (subs[f.dir.slice(dir.length + 1)] ||= []).push(f);
-    const newest = k => subs[k].reduce((m, f) => f.mtime > m ? f.mtime : m, ''); // most recently touched subfolder first
+    const newest = k => subs[k].reduce((m, f) => f.mtime > m ? f.mtime : m, '');
     for (const sub of Object.keys(subs).sort((a, b) => newest(b).localeCompare(newest(a)) || a.localeCompare(b))) {
       const sg = group(sub, subs[sub].map(f => row(f, false)), dir + '/' + sub, filtering); sg.classList.add('g-sub'); rows.push(sg);
     }
@@ -2782,9 +2773,9 @@ function draw() {
     t.append(tg);
   }
   if (!fs.length) t.append(el('p', 'No matching files found.', 'm empty-msg'));
-  t.scrollTop = st0; // a rebuild must not yank the tree scroll
+  t.scrollTop = st0;
   if (cur) {
-    if (!fromTree && !fromDash) { // dashboard clicks open the doc without dragging the tree along; hash/ref navigation still reveals the row
+    if (!fromTree && !fromDash) {
       const on = t.querySelector('.pin .f.on') || t.querySelector('details:not(.pin) .f.on') || t.querySelector('.f.on');
       if (on) on.scrollIntoView({ block: 'nearest' });
     }
@@ -2859,7 +2850,7 @@ async function show(p) {
   cur = p; opened.add(topDir(f)); opened.add(f.dir);
   setActiveView('files');
   if (location.hash !== '#' + encodeURI(p)) location.hash = '#' + encodeURI(p);
-  const kb = document.activeElement?.classList.contains('f'); // draw() rebuilds rows: keep keyboard focus
+  const kb = document.activeElement?.classList.contains('f');
   draw(); if (kb) $('t').querySelector('.f.on')?.focus();
   const text = await (await api('/api/file?p=' + qp(p))).text();
   if (cur !== p) return;
@@ -2910,8 +2901,6 @@ const fmt = n => n.toLocaleString('en-US');
 const CTX_LIMIT = 45000, CTX_SUB = { rules: 'project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
 const hbadge = (txt, cls) => el('span', txt, 'hbadge' + (cls ? ' ' + cls : ''));
 
-// The 8 parts of what a session receives; both cards read this one list (colours: --part-* in :root).
-// `always` parts read shared[src]; `switch` parts read the row's parts[key].
 const PARTS = [
   { key: 'protocol', label: 'protocol', group: 'always', src: 'protocol', css: '--part-protocol' },
   { key: 'glossary', label: 'glossary', group: 'always', src: 'glossary', css: '--part-glossary' },
@@ -2966,7 +2955,7 @@ function contextCard(x, onChange, z, scope) {
   grp('Always loaded (no switch)', sumParts(al, x.shared, z));
   for (const p of al) { const kv = el('div', null, 'kv'); kv.append(partDot(p), el('span', p.label, 'kv-key'), el('span', fmt(x.shared[p.src]), 'kv-val')); card.append(kv); }
   grp(`Switchable (${scope})`, sumParts(sw, x.shared, z));
-  const toggle = (n, off, group) => { // group picks the file the click writes
+  const toggle = (n, off, group) => {
     const t = el('button', null, 'toggle');
     t.setAttribute('role', 'switch'); t.setAttribute('aria-checked', off ? 'false' : 'true'); t.setAttribute('aria-label', group === 'subagent' ? `subagent ${n}` : n);
     t.onclick = async () => { t.disabled = true; const r = await api(`/api/context?name=${n}&set=${off ? 'on' : 'off'}${group === 'subagent' ? '&group=subagent' : ''}`, 'POST'); t.disabled = false; if (r.ok) onChange(await r.json()); };
@@ -2992,17 +2981,14 @@ function contextCard(x, onChange, z, scope) {
   return card;
 }
 
-// Health row: Check and Context cards; failures to load leave the dashboard without them.
 function healthRow() {
   const row = el('div', null, 'health');
-  // the project filter (#pj) picks the scope both cards show; an empty filter = the server's cwd project, else global
   const selScope = c => { const pj = $('pj').value; return c.sizes.some(z => z.scope === pj) ? pj : c.scope; };
   const draw = (c, x) => { const sc = selScope(c), z = scopeRow(c, sc); row.replaceChildren(...(z ? [checkCard(c, x, z, sc), contextCard(x, async nx => draw(await (await api('/api/check')).json(), nx), z, sc)] : [])); };
   Promise.all([api('/api/check'), api('/api/context')]).then(async ([a, b]) => { if (a.ok && b.ok) draw(await a.json(), await b.json()); }).catch(() => {});
   return row;
 }
 
-// Guards view (#guards): read-only list of guards/, one section per moment (CELLS key order, bin/entity/guard.mjs), text via el only.
 const MOMENTS = ['prompt-submit', 'before-tool', 'after-tool', 'pre-compact', 'subagent-start'];
 const MOMENT_LABEL = { 'before-tool': 'before a tool call runs', 'after-tool': 'after a tool call finished', 'prompt-submit': 'when the user sends a prompt', 'pre-compact': 'before the context is compacted', 'subagent-start': 'when a subagent starts' };
 function guardsView(rows) {
@@ -3014,7 +3000,7 @@ function guardsView(rows) {
   if (rows.length) v.append(el('div', 'Read-only. Counts come from guard signals; edit guards under guards/ by hand.', 'hnote'));
   const known = r => (r.event ?? []).some(e => MOMENTS.includes(e));
   for (const m of [...MOMENTS, null]) {
-    const here = m ? rows.filter(r => (r.event ?? []).includes(m)) : rows.filter(r => !known(r)); // null: guards with no known moment
+    const here = m ? rows.filter(r => (r.event ?? []).includes(m)) : rows.filter(r => !known(r));
     if (!here.length) continue;
     const sec = el('div', m ?? 'other', 'gview-sec'); sec.append(el('span', `: ${m ? MOMENT_LABEL[m] : 'no known moment declared'}`));
     v.append(sec);
@@ -3038,7 +3024,6 @@ function guardsView(rows) {
 function dash() {
   const d = el('div', null, 'dash');
 
-  // Header
   const hdr = el('div', null, 'dash-header');
   const title = el('h2', 'Memory bank', 'dash-title');
   title.append(el('span', `${S.files.length} file${S.files.length === 1 ? '' : 's'}`, 'badge'));
@@ -3047,17 +3032,14 @@ function dash() {
   d.append(hdr);
   if (S.curate) d.append(el('div', S.curate, 'dash-notice'));
 
-  // Counts (the dashboard honours the project filter; stubs are not logs)
   const pjv = $('pj').value, pf = f => !pjv || sc(f) === pjv;
   const uncurated = S.files.filter(f => pf(f) && f.curated === false && workType(f.p) !== 'stub');
   const openWork = S.files.filter(pf).filter(isOpenWork);
   const blockedCount = openWork.filter(f => f.status === 'blocked').length;
   const deadKnowledge = S.files.filter(pf).filter(f => f.dead);
 
-  // Stat cards
   const stats = el('div', null, 'dash-stats');
 
-  // Card 1: Uncurated logs
   const c1 = el('div', null, 'dash-card');
   c1.tabIndex = 0; c1.setAttribute('role', 'button'); c1.setAttribute('aria-label', `Uncurated logs: ${uncurated.length}`);
   c1.append(el('div', 'Uncurated logs', 'dash-card-label'));
@@ -3070,7 +3052,6 @@ function dash() {
   };
   c1.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c1.click(); } };
 
-  // Card 2: Open work
   const c2 = el('div', null, 'dash-card');
   c2.tabIndex = 0; c2.setAttribute('role', 'button'); c2.setAttribute('aria-label', `Open work: ${openWork.length}${blockedCount ? `, ${blockedCount} blocked` : ''}`);
   c2.append(el('div', 'Open work', 'dash-card-label'));
@@ -3088,7 +3069,6 @@ function dash() {
   };
   c2.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); c2.click(); } };
 
-  // Card 3: Dead knowledge
   const c3 = el('div', null, 'dash-card');
   c3.tabIndex = 0; c3.setAttribute('role', 'button'); c3.setAttribute('aria-label', `Dead knowledge: ${deadKnowledge.length}`);
   c3.append(el('div', 'Dead knowledge', 'dash-card-label'));
@@ -3104,10 +3084,8 @@ function dash() {
   stats.append(c1, c2, c3);
   d.append(stats, healthRow());
 
-  // Lists section
   const secs = el('div', null, 'dash-sections');
 
-  // List 1: Open work (newest created first, max 6, scope chip + summary + status/drift chips)
   const s1 = el('div', null, 'dash-sec');
   const h1 = el('div', null, 'dash-sec-head');
   h1.append(el('h3', 'Open work', 'dash-sec-title'), el('span', String(openWork.length), 'badge'));
@@ -3122,7 +3100,6 @@ function dash() {
   }
   s1.append(h1, l1);
 
-  // List 2: Uncurated logs (oldest first, max 6, name + created date)
   const s2 = el('div', null, 'dash-sec');
   const h2 = el('div', null, 'dash-sec-head');
   h2.append(el('h3', 'Uncurated logs', 'dash-sec-title'), el('span', String(uncurated.length), 'badge'));
@@ -3137,7 +3114,6 @@ function dash() {
   }
   s2.append(h2, l2);
 
-  // List 3: Recently modified (all files by mtime desc, max 6, name + mtime + scope chip)
   const s3 = el('div', null, 'dash-sec');
   const h3 = el('div', null, 'dash-sec-head');
   h3.append(el('h3', 'Recently modified', 'dash-sec-title'), el('span', String(S.files.filter(pf).length), 'badge'));
@@ -3179,7 +3155,7 @@ function kanbanCard(f) {
   const card = el('div', null, cls);
   card.title = f.p; card.tabIndex = 0; card.setAttribute('role', 'button');
   card.onclick = () => { fromKanban = true; show(f.p); };
-  if (st !== 'done') { // drag to another column: POST /api/backlog-status; the card moves only after the server accepts
+  if (st !== 'done') {
     card.draggable = true;
     card.ondragstart = e => { e.dataTransfer.setData('text/plain', f.p); e.dataTransfer.effectAllowed = 'move'; card.classList.add('dragging'); };
     card.ondragend = () => card.classList.remove('dragging');
@@ -3203,7 +3179,7 @@ function kanbanCard(f) {
   if (st === 'blocked' && f.blockedReason) card.append(el('div', '\u26d4 ' + f.blockedReason, 'why'));
   const meta = el('div', null, 'kcard-meta');
   meta.append(el('span', ($('s').value === 'modified' ? f.mtime : f.created) || '', 'f-date'));
-  if (f.idleTier && st !== 'done') meta.append(chip(`idle ${f.idle}d`, 'chip-idle-' + f.idleTier)); // stale tier chip beside the date; done is never flagged
+  if (f.idleTier && st !== 'done') meta.append(chip(`idle ${f.idle}d`, 'chip-idle-' + f.idleTier));
   if (f.refs?.length) {
     const ref = el('span', '↩ ' + f.refs.length, 'badge ref-badge');
     ref.title = `referenced by ${f.refs.length} file${f.refs.length === 1 ? '' : 's'}`;
@@ -3217,8 +3193,8 @@ async function moveCard(p, st) {
   const f = S.files.find(x => x.p === p);
   if (!f || itemStateOf(f) === st) return;
   const res = await api('/api/backlog-status?p=' + encodeURIComponent(p) + '&status=' + st, 'POST');
-  if (!res.ok) { alert('move failed: ' + await res.text()); return; } // card stays in its column
-  f.status = st; // optimistic: the card lands now, the reload below corrects derived fields (state, drift, flags)
+  if (!res.ok) { alert('move failed: ' + await res.text()); return; }
+  f.status = st;
   if (location.hash === '#kanban') kanbanView();
   load().then(() => { if (location.hash === '#kanban') kanbanView(); });
 }
@@ -3229,7 +3205,7 @@ function kanbanView() {
   const parents = [...new Set(allItems.map(f => f.parent).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const activeParent = parents.includes(kanbanState.parent) ? kanbanState.parent : '';
   const scoped = activeParent ? allItems.filter(f => f.parent === activeParent) : allItems;
-  const list = kanbanState.stale ? scoped.filter(f => f.idleTier) : scoped; // stale only: cards carrying an idle tier chip
+  const list = kanbanState.stale ? scoped.filter(f => f.idleTier) : scoped;
   const openCount = list.filter(f => itemStateOf(f) !== 'done').length;
   const blocked = list.filter(f => f.status === 'blocked').length;
 
@@ -3332,7 +3308,7 @@ function kanbanView() {
 }
 
 function hashFile() {
-  let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {} // malformed %: ignore
+  let p = ''; try { p = decodeURIComponent(location.hash.slice(1)); } catch {}
   if (p === 'guards') { cur = null; setActiveView('guards'); draw(); openGuards(); }
   else if (p === 'kanban') { setActiveView('kanban'); cur = null; draw(); kanbanView(); loadTab('kanban').catch(console.error); $('r').scrollTop = 0; }
   else if (p === 'trash') { cur = null; setActiveView('trash'); draw(); trashView(); $('r').scrollTop = 0; }
@@ -3349,14 +3325,14 @@ function hashFile() {
     $('r').scrollTop = 0;
   }
 }
-async function openGuards() { // fetched once per open; a stale answer after leaving #guards is dropped
+async function openGuards() {
   $('r').replaceChildren(el('div', 'Loading guards...', 'm empty-msg')); $('r').scrollTop = 0;
   try {
     const res = await api('/api/guards'); if (location.hash !== '#guards') return;
     $('r').replaceChildren(res.ok ? guardsView(await res.json()) : el('div', 'Could not load guards.', 'm empty-msg'));
   } catch { if (location.hash === '#guards') $('r').replaceChildren(el('div', 'Could not load guards.', 'm empty-msg')); }
 }
-function home() { if ($('k').value === 'kanban') selectKindTab('', { nav: false }); if (location.hash) location.hash = ''; else hashFile(); } // logo / ✕: back to the dashboard
+function home() { if ($('k').value === 'kanban') selectKindTab('', { nav: false }); if (location.hash) location.hash = ''; else hashFile(); }
 window.onhashchange = hashFile;
 
 $('guide-btn').onclick = () => window.open('/guide/', '_blank', 'noopener');
@@ -3428,10 +3404,7 @@ if (window.addEventListener) {
 }
 if (typeof setInterval === 'function') setInterval(renderStatus, 10000);
 
-// Escape first, then a tiny markdown subset: frontmatter table, headings, lists, ``` fences, `code`, **bold**, http(s) links.
-// ponytail: no tables/nesting/emphasis; upgrade: a real renderer if notes need it.
 const esc = s => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-// bank-relative paths of files the bank lists (work/<p>/docs/..., rules/..., etc.) become links; hashchange opens them
 const PATH_RE = /\b(?:rules|knowledge|work|skills|guards)\/[\w.\/-]*[\w]/g;
 const linkPaths = s => { const known = new Set(S.files.map(f => f.p)); return s.replace(PATH_RE, m => known.has(m) ? `<a href="#${encodeURI(m)}">${m}</a>` : m); };
 const inline = s => linkPaths(esc(s)).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')

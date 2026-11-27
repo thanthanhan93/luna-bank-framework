@@ -21,7 +21,6 @@ export function replaceFile(dest, content, tmpDir) {
   fsyncDir(dirname(dest));
 }
 
-// A filesystem without hard links (exFAT, some SMB mounts) is refused, not worked around.
 const NO_LINK = ['EPERM', 'ENOTSUP', 'EXDEV', 'EMLINK'];
 export function linkNew(src, dest) {
   try { fs.linkSync(src, dest); }

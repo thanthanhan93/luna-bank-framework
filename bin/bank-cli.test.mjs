@@ -179,7 +179,7 @@ test('bank guard: no sub or an unknown sub prints router usage to stderr and exi
 });
 
 test('bank.mjs context-check runs the context hook; the alias context-guard runs the same descriptor, exits 0 and is not in USAGE', async () => {
-  const { ALIASES } = await import('./registry.mjs'); // dynamic: a static import of a missing export would fail the whole file, not this test
+  const { ALIASES } = await import('./registry.mjs');
   assert.equal(ALIASES?.['context-guard'], 'context-check');
   const b = mkbank();
   const ok = spawnSync('node', [SCRIPT, 'context-check'], { env: { ...process.env, MEMORY_BANK: b }, cwd: tmp(), input: '', encoding: 'utf8' });

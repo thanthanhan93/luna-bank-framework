@@ -37,7 +37,6 @@ test('skill-use collect(): aggregates loads, subLoads, sessions, and misses from
   put(bank, `skills/${projName}/proj-sk/SKILL.md`, skillDoc('proj-sk'));
   put(bank, 'skills/global/fresh-sk/SKILL.md', skillDoc('fresh-sk', '', today(new Date(NOW))));
 
-  // Claude Code sessions: 1 miss (command before Skill load), 1 hit (Skill load before command), 1 subagent-only Read load, 1 current-week ignored
   put(claudeDir, 'projects/-proj-alpha/cc-miss.jsonl', [
     ccUser('cc-miss', PAST, repo),
     ccTool('Bash', { command: 'cd /r && git worktree add .worktrees/a -b a' }, PAST),
@@ -59,7 +58,6 @@ test('skill-use collect(): aggregates loads, subLoads, sessions, and misses from
     ccTool('Bash', { command: 'git worktree add c' }, NOW_ISO),
   ].join('\n') + '\n');
 
-  // opencode DB: parent runs command (miss) while child loads wt (subLoad)
   const db = new DatabaseSync(opencodeDbPath);
   db.exec('CREATE TABLE session_v2 (id TEXT PRIMARY KEY, parent_id TEXT, directory TEXT, time_updated INTEGER)');
   db.exec('CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, data TEXT)');

@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Check graphify-out/meta.json freshness against current git HEAD, or write --stamp. Zero deps.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';

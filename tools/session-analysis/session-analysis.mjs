@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// CLI: the 9 cost and waste signals for one or more Claude Code sessions, per agent.
-// usage: node tools/session-analysis/session-analysis.mjs <session-id|transcript.jsonl>... [--json] [--projects <dir>]
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -13,12 +11,11 @@ export function readJsonl(file) {
   const out = [];
   for (const l of readFileSync(file, 'utf8').split('\n')) {
     if (!l) continue;
-    try { out.push(JSON.parse(l)); } catch { /* partial last line of a live session */ }
+    try { out.push(JSON.parse(l)); } catch {}
   }
   return out;
 }
 
-// Session id or path to its main transcript; searches every project dir under ~/.claude/projects.
 export function resolve(arg, projects) {
   if (arg.endsWith('.jsonl') && existsSync(arg)) return arg;
   for (const d of readdirSync(projects)) {
@@ -28,14 +25,12 @@ export function resolve(arg, projects) {
   return null;
 }
 
-// Main file plus subagents/agent-*.jsonl; agent id = file name without the agent- prefix.
 export function agentFiles(main) {
   const dir = join(dirname(main), basename(main, '.jsonl'), 'subagents');
   const subs = existsSync(dir) ? readdirSync(dir).filter(f => f.endsWith('.jsonl')).map(f => ({ id: f.replace(/^agent-|\.jsonl$/g, ''), file: join(dir, f) })) : [];
   return [{ id: 'MAIN', file: main }, ...subs];
 }
 
-// Subagent meta.json beside its transcript: agentType, description, model. Missing on older sessions.
 function readMeta(file) {
   const m = file.replace(/\.jsonl$/, '.meta.json');
   try { return JSON.parse(readFileSync(m, 'utf8')); } catch { return null; }

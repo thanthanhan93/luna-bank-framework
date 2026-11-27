@@ -1,5 +1,3 @@
-// agy adapter: replays payloads recorded from agy cli-1.5.16 (BANK_DUMP_EVENTS, adapters/agy/fixtures/) through the real script and bin/bank.mjs.
-// Every event the adapter routes has a recorded fixture; none is unrecorded.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
@@ -11,7 +9,6 @@ import { mkrepo, spawnBank, tmp } from '../../bin/testkit.mjs';
 const here = fileURLToPath(new URL('.', import.meta.url));
 const ms = Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || 30000;
 const fresh = () => tmp('agy-adapter-');
-// Isolate HOME, opencode DB, and fake opencode binary so SessionStart's log-sweep/skills-sync never scan the real machine.
 const home = tmp('agy-home-');
 const fakeBin = tmp('agy-bin-');
 writeFileSync(join(fakeBin, 'opencode'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
@@ -31,7 +28,6 @@ const fixture = (name, cwd) => {
   return { ...structuredClone(raw), cwd };
 };
 
-// -> raw stdout; agy reads an empty stdout as "no reply".
 function invoke(bank, event, extraEnv = {}) {
   return new Promise((ok, no) => {
     const env = { ...baseEnv, MEMORY_BANK: bank, ...extraEnv };
@@ -127,7 +123,6 @@ test('Stop (main): writes open log stub from transcript and records live agy pid
   assert.equal(pidRec.cwd, repo);
   assert.equal(Number.isInteger(pidRec.pid) && pidRec.pid > 0, true);
 
-  // Interactive turn Stop (P2) also updates the open stub without setting closed:.
   const turnEv = { ...fixture('Stop-p2-turn1', repo), transcriptPath: tr };
   assert.equal(await invoke(bank, turnEv), '');
   assert.equal(readdirSync(logDir).filter(f => f.includes(`-stub-${turnEv.conversationId.slice(0, 8)}`)).length, 1);
@@ -152,7 +147,6 @@ test('Orca launch timeout + worker detection: SessionStart context finishes unde
   mkdirSync(join(bank, 'skills/agy-orca/sk'), { recursive: true });
   writeFileSync(join(bank, 'skills/agy-orca/sk/SKILL.md'), '---\nname: sk\ndescription: agy skill\n---\nbody\n');
 
-  // Unregistered handle under ORCA_AGENT_LAUNCH with roleWait > adapterMs must finish instead of getting killed while polling.
   const missOut = JSON.parse(await invoke(bank, { ...fixture('SessionStart-p3-worker', repo), transcriptPath: tr }, {
     ORCA_TERMINAL_HANDLE: 'term_agy_miss',
     ORCA_AGENT_LAUNCH: 'launch-1',
@@ -163,7 +157,6 @@ test('Orca launch timeout + worker detection: SessionStart context finishes unde
   const missTexts = missOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
   assert.match(missTexts, /# Memory bank protocol/);
 
-  // Registered worker gets subagent group (rules + skills only), records pid, and Stop writes no stub.
   assert.equal(spawnBank(['role-register', '--terminal', 'term_agy_imp', '--role', 'implementer'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: repo }).status, 0);
   const startEv = { ...fixture('SessionStart-p3-worker', repo), transcriptPath: tr };
   const workerOut = JSON.parse(await invoke(bank, startEv, {
@@ -181,13 +174,11 @@ test('Orca launch timeout + worker detection: SessionStart context finishes unde
   assert.equal(existsSync(join(bank, '.cache', 'agy-sessions')), true);
   assert.match(readFileSync(join(bank, '.cache', 'role-map-worker-sessions'), 'utf8'), new RegExp(`^${startEv.conversationId}\\timplementer$`, 'm'));
 
-  // Stop writes no stub whether ORCA_TERMINAL_HANDLE is present or absent (via role-map-worker-sessions).
   const stopEv = { ...fixture('Stop-p3-worker', repo), transcriptPath: tr };
   assert.equal(await invoke(bank, stopEv, { ORCA_TERMINAL_HANDLE: 'term_agy_imp', ORCA_AGENT_LAUNCH: 'launch-2' }), '');
   assert.equal(await invoke(bank, stopEv), '');
   assert.equal(existsSync(join(bank, 'work', 'agy-orca', 'log')), false);
 
-  // Registered lead still gets full main context.
   assert.equal(spawnBank(['role-register', '--terminal', 'term_agy_lead', '--role', 'lead'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: repo }).status, 0);
   const leadOut = JSON.parse(await invoke(bank, { ...fixture('SessionStart-p3-worker', repo), transcriptPath: tr }, {
     ORCA_TERMINAL_HANDLE: 'term_agy_lead',

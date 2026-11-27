@@ -83,7 +83,6 @@ export const learnedSkills = (bank = BANK) => dirs(skillsRoot(bank)).flatMap(sco
   return p?.fm ? [{ scope, name, fm: p.fm }] : [];
 }));
 
-// Default 8000 = 1% of a 200k-token window at 4 chars/token.
 export const skillBudgetChars = () => cfg('context.skills_listing_budget_chars');
 
 // `skillOverrides` of Claude Code settings: user (<config dir>/settings.json), then project (<cwd>/.claude/settings.json, settings.local.json); a later file wins per skill.

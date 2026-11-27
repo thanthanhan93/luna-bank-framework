@@ -336,7 +336,7 @@ test('bank sync: unresolved conflict blocks snapshot', () => {
     g(env.bank, 'stash', 'push', '-q', '-m', 'conflict-repro');
     put(env.bank, 'work/myproj/n.md', 'committed\n');
     g(env.bank, 'commit', '-q', '-am', 'edit n');
-    assert.throws(() => g(env.bank, 'stash', 'apply', '-q'), /./); // autostash-style leftover: unmerged, no MERGE_HEAD
+    assert.throws(() => g(env.bank, 'stash', 'apply', '-q'), /./);
     assert.match(g(env.bank, 'status', '--porcelain'), /^UU work\/myproj\/n\.md/m);
     const head = g(env.bank, 'rev-parse', 'HEAD').trim();
 
