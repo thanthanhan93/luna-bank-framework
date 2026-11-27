@@ -1,0 +1,373 @@
+/* ==========================================================================
+   Luna Bank Framework — Behavior Guide Theme
+   Calm, high-clarity technical documentation palette & layout
+   ========================================================================== */
+
+:root,
+[data-md-color-scheme="default"] {
+  --md-primary-fg-color: #ffffff;
+  --md-primary-fg-color--light: #ffffff;
+  --md-primary-fg-color--dark: #f8fafc;
+  --md-primary-bg-color: #0f172a;
+  --md-primary-bg-color--light: #475569;
+  --md-accent-fg-color: #3b5bdb;
+  --md-accent-fg-color--transparent: rgba(59, 91, 219, 0.08);
+  --md-typeset-a-color: #3b5bdb;
+
+  --md-default-bg-color: #ffffff;
+  --md-default-fg-color: #1e293b;
+  --md-default-fg-color--light: #475569;
+  --md-default-fg-color--lighter: #64748b;
+  --md-default-fg-color--lightest: #e2e8f0;
+
+  --md-code-bg-color: #f1f5f9;
+  --md-code-fg-color: #0f172a;
+
+  --guide-border: #e2e8f0;
+  --guide-border-strong: #cbd5e1;
+  --guide-code-border: rgba(15, 23, 42, 0.08);
+  --guide-surface: #f8fafc;
+  --guide-surface-hover: #f1f5f9;
+  --guide-diagram-bg: #ffffff;
+  --guide-heading: #0f172a;
+  --guide-search-bg: #f1f5f9;
+  --guide-search-fg: #334155;
+  --guide-admon-warn-bg: #fffbeb;
+  --guide-admon-warn-border: #d97706;
+  --guide-admon-note-bg: #f0f4ff;
+  --guide-admon-note-border: #3b5bdb;
+}
+
+[data-md-color-scheme="slate"] {
+  --md-primary-fg-color: #131720;
+  --md-primary-fg-color--light: #1a202c;
+  --md-primary-fg-color--dark: #0f131a;
+  --md-primary-bg-color: #e2e8f0;
+  --md-primary-bg-color--light: #94a3b8;
+  --md-accent-fg-color: #818cf8;
+  --md-accent-fg-color--transparent: rgba(129, 140, 248, 0.12);
+  --md-typeset-a-color: #818cf8;
+
+  --md-default-bg-color: #0f131a;
+  --md-default-fg-color: #dce3ee;
+  --md-default-fg-color--light: #94a3b8;
+  --md-default-fg-color--lighter: #64748b;
+  --md-default-fg-color--lightest: #232a36;
+
+  --md-code-bg-color: #181e29;
+  --md-code-fg-color: #e2e8f0;
+
+  --guide-border: #232a36;
+  --guide-border-strong: #313b4c;
+  --guide-code-border: rgba(226, 232, 240, 0.09);
+  --guide-surface: #151a24;
+  --guide-surface-hover: #1b2230;
+  --guide-diagram-bg: #0f131a;
+  --guide-heading: #f1f5f9;
+  --guide-search-bg: #1a202c;
+  --guide-search-fg: #cbd5e1;
+  --guide-admon-warn-bg: rgba(217, 119, 6, 0.1);
+  --guide-admon-warn-border: #f59e0b;
+  --guide-admon-note-bg: rgba(129, 140, 248, 0.1);
+  --guide-admon-note-border: #818cf8;
+}
+
+/* ---------- Layout: unified wide reading column (~1040px) + right TOC ---------- */
+
+@media screen and (min-width: 76.25em) {
+  .md-sidebar--primary {
+    display: none;
+  }
+}
+
+.md-grid {
+  max-width: 1360px;
+}
+
+.md-main__inner {
+  margin-top: 1.5rem;
+}
+
+.md-content__inner {
+  margin: 0 1.2rem 2.5rem;
+  padding-top: 0.5rem;
+}
+
+/* ---------- Header & navigation tabs: calm, flat, clean borders ---------- */
+
+.md-header {
+  background-color: var(--md-primary-fg-color);
+  color: var(--md-primary-bg-color);
+  box-shadow: none;
+  border-bottom: 1px solid var(--guide-border);
+}
+
+.md-header--shadow {
+  box-shadow: 0 1px 6px rgba(15, 23, 42, 0.06);
+}
+
+.md-header__title {
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.md-tabs {
+  background-color: var(--md-primary-fg-color);
+  color: var(--md-default-fg-color--light);
+  border-bottom: 1px solid var(--guide-border);
+}
+
+.md-tabs__link {
+  font-weight: 500;
+  opacity: 0.78;
+  padding-bottom: 0.5rem;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s ease, opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.md-tabs__link--active {
+  color: var(--md-accent-fg-color);
+  opacity: 1;
+  border-bottom-color: var(--md-accent-fg-color);
+}
+
+.md-tabs__link:hover {
+  color: var(--md-accent-fg-color);
+  opacity: 1;
+}
+
+.md-search__form {
+  background-color: var(--guide-search-bg);
+  border: 1px solid var(--guide-border);
+  border-radius: 8px;
+}
+
+.md-search__form:hover {
+  background-color: var(--guide-surface-hover);
+}
+
+.md-search__input,
+.md-search__input::placeholder {
+  color: var(--guide-search-fg);
+}
+
+.md-search__icon {
+  color: var(--md-default-fg-color--lighter);
+}
+
+/* ---------- Typography & vertical rhythm ---------- */
+
+.md-typeset {
+  font-size: 0.82rem;
+  line-height: 1.7;
+  color: var(--md-default-fg-color);
+}
+
+.md-typeset h1 {
+  color: var(--guide-heading);
+  font-weight: 700;
+  font-size: 1.85rem;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
+  margin: 0 0 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid var(--guide-border);
+}
+
+.md-typeset h2 {
+  color: var(--guide-heading);
+  font-weight: 650;
+  font-size: 1.35rem;
+  letter-spacing: -0.02em;
+  line-height: 1.35;
+  margin: 2.4rem 0 0.85rem;
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--guide-border);
+}
+
+.md-typeset h3 {
+  color: var(--guide-heading);
+  font-weight: 600;
+  font-size: 1.08rem;
+  letter-spacing: -0.01em;
+  margin: 1.8rem 0 0.6rem;
+}
+
+.md-typeset hr {
+  border-bottom: 1px solid var(--guide-border);
+  margin: 2rem 0;
+}
+
+.md-typeset strong {
+  color: var(--guide-heading);
+  font-weight: 600;
+}
+
+.md-typeset code {
+  font-size: 0.84em;
+  padding: 0.08em 0.35em;
+  border-radius: 4px;
+  border: 1px solid var(--guide-code-border);
+  background-color: var(--md-code-bg-color);
+  color: var(--md-code-fg-color);
+}
+
+.md-typeset pre > code {
+  border: 1px solid var(--guide-border);
+  border-radius: 8px;
+  padding: 0.9rem 1.1rem;
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+/* ---------- Tables: full column width, calm chrome ---------- */
+
+.md-typeset__scrollwrap {
+  margin: 1.15rem 0 1.5rem;
+}
+
+.md-typeset__table {
+  display: block;
+  width: 100%;
+  padding: 0;
+}
+
+.md-typeset table:not([class]) {
+  display: table;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  border: 1px solid var(--guide-border);
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: none;
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+.md-typeset table:not([class]) thead {
+  background-color: var(--guide-surface);
+}
+
+.md-typeset table:not([class]) th {
+  color: var(--guide-heading);
+  font-weight: 600;
+  padding: 0.65rem 0.9rem;
+  border-bottom: 1px solid var(--guide-border-strong);
+  text-align: left;
+  min-width: 9.5rem;
+}
+
+.md-typeset table:not([class]) td {
+  padding: 0.65rem 0.9rem;
+  border-top: 1px solid var(--guide-border);
+  vertical-align: top;
+}
+
+.md-typeset table:not([class]) tbody tr:first-child td {
+  border-top: none;
+}
+
+.md-typeset table:not([class]) tbody tr:hover {
+  background-color: var(--guide-surface-hover);
+}
+
+/* ---------- Mermaid diagrams: natural size, centered, never upscaled ---------- */
+
+.md-typeset .mermaid {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  margin: 1.25rem 0 1.5rem;
+  padding: 1.25rem 1.5rem;
+  border: 1px solid var(--guide-border);
+  border-radius: 10px;
+  background-color: var(--guide-diagram-bg);
+  overflow-x: auto;
+}
+
+.md-typeset .mermaid svg {
+  max-width: 100%;
+  height: auto;
+}
+
+/* ---------- Admonitions: calm, flat, subtle left accent ---------- */
+
+.md-typeset .admonition,
+.md-typeset details {
+  border: 1px solid var(--guide-border);
+  border-left-width: 3px;
+  border-radius: 8px;
+  box-shadow: none;
+  padding: 0 1rem 0.75rem;
+  margin: 1.25rem 0;
+  font-size: 0.8rem;
+}
+
+.md-typeset .admonition.warning {
+  background-color: var(--guide-admon-warn-bg);
+  border-color: var(--guide-border);
+  border-left-color: var(--guide-admon-warn-border);
+}
+
+.md-typeset .admonition.warning > .admonition-title {
+  background-color: transparent;
+  color: var(--guide-heading);
+  font-weight: 600;
+  padding-top: 0.65rem;
+  padding-bottom: 0.25rem;
+}
+
+.md-typeset .admonition.note {
+  background-color: var(--guide-admon-note-bg);
+  border-color: var(--guide-border);
+  border-left-color: var(--guide-admon-note-border);
+}
+
+.md-typeset .admonition.note > .admonition-title {
+  background-color: transparent;
+  color: var(--guide-heading);
+  font-weight: 600;
+  padding-top: 0.65rem;
+  padding-bottom: 0.25rem;
+}
+
+/* ---------- Right TOC: clean, calm ---------- */
+
+.md-sidebar--secondary {
+  border-left: 1px solid var(--guide-border);
+}
+
+.md-nav--secondary .md-nav__title {
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--md-default-fg-color--lighter);
+}
+
+.md-nav--secondary .md-nav__link {
+  font-size: 0.72rem;
+  line-height: 1.45;
+  color: var(--md-default-fg-color--light);
+}
+
+.md-nav--secondary .md-nav__link--active {
+  color: var(--md-accent-fg-color);
+  font-weight: 600;
+}
+
+/* ---------- Footer: quiet ---------- */
+
+.md-footer {
+  background-color: var(--guide-surface);
+  color: var(--md-default-fg-color--light);
+  border-top: 1px solid var(--guide-border);
+}
+
+.md-footer-meta {
+  background-color: var(--guide-surface);
+}
