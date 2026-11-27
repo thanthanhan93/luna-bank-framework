@@ -83,9 +83,8 @@ export const learnedSkills = (bank = BANK) => dirs(skillsRoot(bank)).flatMap(sco
   return p?.fm ? [{ scope, name, fm: p.fm }] : [];
 }));
 
-// Chars the harness lists for skill descriptions: 1% of the context window; the docs give no chars-per-token ratio, so 4 is assumed.
-const WINDOW_TOKENS = 200000, CHARS_PER_TOKEN = 4, BUDGET_FRACTION = 0.01;
-export const skillBudgetChars = () => WINDOW_TOKENS * CHARS_PER_TOKEN * BUDGET_FRACTION;
+// Default 8000 = 1% of a 200k-token window at 4 chars/token.
+export const skillBudgetChars = () => cfg('context.skills_listing_budget_chars');
 
 // `skillOverrides` of Claude Code settings: user (<config dir>/settings.json), then project (<cwd>/.claude/settings.json, settings.local.json); a later file wins per skill.
 export const readSkillOverrides = (env = process.env, home = HOME, cwd = process.cwd()) => {
@@ -109,7 +108,7 @@ export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYST
     }
   } catch (e) { w.push(`skills: cannot read ${dest} (${e.code ?? e.message}); description budget not checked`); }
   const budget = skillBudgetChars();
-  if (total > budget) w.push(`skills: descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts descriptions only, not names or bodies)\nraise skillListingBudgetFraction or set skillOverrides (name-only / off) for rarely used skills`);
+  if (total > budget) w.push(`skills: descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts descriptions only, not names or bodies)\nraise config context.skills_listing_budget_chars (env BANK_SKILLS_LISTING_BUDGET_CHARS), or set skillOverrides (name-only / off; changes this check's accounting only, not what the harness lists)`);
   const taken = new Set([...dirs(system), ...frameworkSkills(framework).map(([n]) => n)]);
   for (const scope of scopes) for (const n of dirs(skillsDir(scope, bank))) if (taken.has(n)) w.push(`${SKILLS_DIR}/${scope}/${n}: same name as a system or framework skill`);
   return w;
