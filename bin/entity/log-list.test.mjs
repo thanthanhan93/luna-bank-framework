@@ -1,60 +1,94 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, utimesSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, utimesSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkput } from '../testkit.mjs';
-import { logState } from './log-list.mjs';
+import { tmp, mkput, mkrepo } from '../testkit.mjs';
+import { logState, sessionEnded, readSessionPids, pidAlive } from './log-list.mjs';
 import { stubName } from './stub.mjs';
 
-test('logState: a bare transcript: field does not read the next line as the path', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'logs-test-'));
-  const now = Date.now(), twoDaysMs = 2 * 24 * 60 * 60 * 1000;
-  const transcriptPath = join(dir, 'transcript.jsonl');
-  writeFileSync(transcriptPath, '{}\n');
-  const old = new Date(now - twoDaysMs);
-  utimesSync(transcriptPath, old, old);
-  const f = stubName(new Date(now), 'abcdef12');
-  const fullPath = join(dir, f);
-  writeFileSync(fullPath, '# Log stub\n');
-  const p = { raw: 'transcript:\n' + transcriptPath + '\n' };
-  assert.equal(logState(fullPath, f, p, now).liveTr, true);
-});
-
-const stubState = (transcript, stubAgeMs, trAgeMs) => {
-  const dir = mkdtempSync(join(tmpdir(), 'logs-test-')), now = Date.now();
-  const f = stubName(new Date(now), 'abcdef12'), fullPath = join(dir, f);
-  writeFileSync(fullPath, '# Log stub\n');
-  const at = new Date(now - stubAgeMs); utimesSync(fullPath, at, at);
-  const tr = transcript(dir, trAgeMs, now);
-  return logState(fullPath, f, { raw: `transcript: ${tr}\n` }, now);
+const MIN = 60 * 1000, H = 60 * MIN;
+const withEnv = (name, value, fn) => {
+  const prev = process.env[name];
+  process.env[name] = value;
+  try { return fn(); } finally { if (prev === undefined) delete process.env[name]; else process.env[name] = prev; }
 };
-const MIN = 60 * 1000, DAY2 = 2 * 24 * 60 * MIN;
 
-test('logState: open stub with a missing transcript file uses the stub mtime', () => {
-  const gone = dir => join(dir, 'gone.jsonl');
-  assert.equal(stubState(gone, 10 * MIN).liveTr, true);
-  assert.equal(stubState(gone, 2 * 60 * MIN).liveTr, false);
+test('sessionEnded: closed wins; live pid holds even idle >2h; dead pid ends at once; no-pid falls back to 2h', () => {
+  const pids = { bySession: new Map([['live-s', 'live'], ['dead-s', 'dead']]), hasLiveProject: p => p === 'busy' };
+  assert.equal(sessionEnded({ session: 'live-s', isClosed: true, ageMs: 0, pids }), true, 'closed marker wins');
+  assert.equal(sessionEnded({ session: 'live-s', isClosed: false, ageMs: 5 * H, pids }), false, 'live pid idle >2h stays open');
+  assert.equal(sessionEnded({ session: 'dead-s', isClosed: false, ageMs: 1000, pids }), true, 'dead pid ends at once');
+  assert.equal(sessionEnded({ session: 'nopid-s', isClosed: false, ageMs: 90 * MIN, pids }), false, 'no-pid <2h stays open');
+  assert.equal(sessionEnded({ session: 'nopid-s', isClosed: false, ageMs: 2 * H, pids }), true, 'no-pid >=2h ends');
+  assert.equal(sessionEnded({ session: '', isClosed: false, ageMs: 5 * H, pids, proj: 'busy' }), false, 'sessionless log held while project has live pid');
+  assert.equal(sessionEnded({ session: '', isClosed: false, ageMs: 2 * H, pids, proj: 'quiet' }), true, 'sessionless log ends at 2h when project has no live pid');
+  assert.equal(sessionEnded({ session: '', isClosed: false, ageMs: 30 * MIN, pids, proj: 'quiet' }), false, 'sessionless log <2h stays open');
 });
 
-test('logState: open stub with transcript `?` or `opencode ` prefix uses the stub mtime, even if such a path exists', () => {
-  const cwd = process.cwd(), dir = mkdtempSync(join(tmpdir(), 'logs-cwd-')), old = new Date(Date.now() - DAY2);
-  for (const n of ['?', 'opencode ses_1']) { writeFileSync(join(dir, n), '{}\n'); utimesSync(join(dir, n), old, old); }
-  process.chdir(dir);
-  try {
-    for (const tr of ['?', 'opencode ses_1']) {
-      assert.equal(stubState(() => tr, 10 * MIN).liveTr, true, `fresh stub, transcript ${tr}`);
-      assert.equal(stubState(() => tr, 2 * 60 * MIN).liveTr, false, `old stub, transcript ${tr}`);
-    }
-  } finally { process.chdir(cwd); }
+test('readSessionPids: combines Claude and opencode pid dirs, ignores non-json/corrupt, live beats dead for resumed session', () => {
+  const claudeDir = tmp(), bank = tmp(), repo = mkrepo('myproj');
+  const ocDir = join(bank, '.cache', 'opencode-sessions');
+  mkdirSync(ocDir, { recursive: true });
+  writeFileSync(join(claudeDir, '101.json'), JSON.stringify({ pid: 101, sessionId: 'c-resumed', cwd: repo }));
+  writeFileSync(join(claudeDir, '102.json'), JSON.stringify({ pid: 102, sessionId: 'c-resumed', cwd: repo }));
+  writeFileSync(join(claudeDir, '103.json'), JSON.stringify({ pid: 103, sessionId: 'c-dead', cwd: repo }));
+  writeFileSync(join(claudeDir, '101.key'), 'not json key file');
+  writeFileSync(join(claudeDir, 'bad.json'), '{broken');
+  writeFileSync(join(ocDir, '201.json'), JSON.stringify({ pid: 201, sessionId: 'ses_live', cwd: repo }));
+  writeFileSync(join(ocDir, '202.json'), JSON.stringify({ pid: 202, sessionId: 'ses_dead', cwd: repo }));
+  const aliveSet = new Set([102, 201]);
+  const pids = readSessionPids({ bank, claudeDir, alive: p => aliveSet.has(p) });
+  assert.equal(pids.bySession.get('c-resumed'), 'live', 'live pid wins over dead pid for same sessionId');
+  assert.equal(pids.bySession.get('c-dead'), 'dead');
+  assert.equal(pids.bySession.get('ses_live'), 'live');
+  assert.equal(pids.bySession.get('ses_dead'), 'dead');
+  assert.equal(pids.hasLiveProject('myproj'), true);
+  assert.equal(pids.hasLiveProject('other'), false);
 });
 
-test('logState: open stub with an existing transcript uses the transcript mtime, not the stub mtime', () => {
-  const real = (dir, trAgeMs, now) => { const p = join(dir, 't.jsonl'), at = new Date(now - trAgeMs); writeFileSync(p, '{}\n'); utimesSync(p, at, at); return p; };
-  assert.equal(stubState(real, 2 * 60 * MIN, 10 * MIN).liveTr, true);
-  assert.equal(stubState(real, 10 * MIN, 2 * 60 * MIN).liveTr, false);
+test('readSessionPids: prunes dead opencode pid files, keeps live opencode and dead Claude pid files', () => {
+  const claudeDir = tmp(), bank = tmp(), repo = mkrepo('myproj');
+  const ocDir = join(bank, '.cache', 'opencode-sessions');
+  mkdirSync(ocDir, { recursive: true });
+  const claudeDead = join(claudeDir, '103.json');
+  const ocLive = join(ocDir, '201.json');
+  const ocDead = join(ocDir, '202.json');
+  writeFileSync(claudeDead, JSON.stringify({ pid: 103, sessionId: 'c-dead', cwd: repo }));
+  writeFileSync(ocLive, JSON.stringify({ pid: 201, sessionId: 'ses_live', cwd: repo }));
+  writeFileSync(ocDead, JSON.stringify({ pid: 202, sessionId: 'ses_dead', cwd: repo }));
+  const aliveSet = new Set([201]);
+  const pids = readSessionPids({ bank, claudeDir, alive: p => aliveSet.has(p) });
+  assert.equal(pids.bySession.get('ses_dead'), 'dead');
+  assert.equal(existsSync(ocDead), false, 'dead opencode pid file pruned');
+  assert.equal(existsSync(ocLive), true, 'live opencode pid file kept');
+  assert.equal(existsSync(claudeDead), true, 'dead Claude pid file untouched');
+});
+
+test('pidAlive: current process is alive, exited child process is dead (ESRCH)', () => {
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  assert.equal(pidAlive(process.pid), true);
+  assert.equal(pidAlive(dead), false);
+  assert.equal(pidAlive(0), false);
+  assert.equal(pidAlive(-1), false);
+});
+
+test('logState: closed within tolerance ends at once; edited >5s after closed is not closed; BANK_SESSION_IDLE_MS sets no-pid idle fallback', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'logs-test-')), now = Date.now();
+  const f = '2026-01-01-1000-test.md', fullPath = join(dir, f);
+  writeFileSync(fullPath, '---\nsession: s1\n---\nFacts:\n- x\n');
+  const mtime = new Date(now - 10 * MIN);
+  utimesSync(fullPath, mtime, mtime);
+  const closedOk = { fm: { session: 's1', closed: new Date(now - 10 * MIN - 2000).toISOString() }, raw: 'session: s1\n' };
+  const closedLate = { fm: { session: 's1', closed: new Date(now - 10 * MIN - 10000).toISOString() }, raw: 'session: s1\n' };
+  const open = { fm: { session: 's1' }, raw: 'session: s1\n' };
+  assert.equal(logState(fullPath, f, closedOk, now).ended, true);
+  assert.equal(logState(fullPath, f, closedLate, now).isClosed, false);
+  assert.equal(logState(fullPath, f, closedLate, now).ended, false);
+  assert.equal(logState(fullPath, f, open, now).ended, false);
+  assert.equal(withEnv('BANK_SESSION_IDLE_MS', String(5 * MIN), () => logState(fullPath, f, open, now).ended), true);
 });
 
 test('logs(): stubs counts only non-noise uncurated stubs', () => {
@@ -66,24 +100,6 @@ test('logs(): stubs counts only non-noise uncurated stubs', () => {
   const mod = fileURLToPath(new URL('./log-list.mjs', import.meta.url));
   const r = spawnSync('node', ['--input-type=module', '-e', `import { logs } from ${JSON.stringify(mod)}; console.log(JSON.stringify(logs('p')))`], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   assert.equal(JSON.parse(r.stdout).stubs, 2);
-});
-
-const withEnv = (name, value, fn) => {
-  const prev = process.env[name];
-  process.env[name] = value;
-  try { return fn(); } finally { if (prev === undefined) delete process.env[name]; else process.env[name] = prev; }
-};
-
-test('logState: BANK_LOG_FRESH_MS sets fresh, BANK_TRANSCRIPT_FRESH_MS sets liveTr', () => {
-  const s = () => stubState(() => '?', 10 * MIN);
-  assert.equal(s().fresh, true);
-  assert.equal(s().liveTr, true);
-  const a = withEnv('BANK_LOG_FRESH_MS', String(5 * MIN), s);
-  assert.equal(a.fresh, false);
-  assert.equal(a.liveTr, true);
-  const b = withEnv('BANK_TRANSCRIPT_FRESH_MS', String(5 * MIN), s);
-  assert.equal(b.liveTr, false);
-  assert.equal(b.fresh, true);
 });
 
 const settledIn = (bank, proj) => Number(spawnSync(process.execPath, ['--input-type=module', '-e', `import { settledLogDates } from ${JSON.stringify(new URL('./log-list.mjs', import.meta.url).href)}; console.log(settledLogDates(${JSON.stringify(proj)}).length)`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);

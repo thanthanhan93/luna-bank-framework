@@ -6,14 +6,15 @@ import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
 import { mds, load2, isDir } from '../infra/fs.mjs';
 import { closedMs, sessionOf } from '../entity/log.mjs';
 import { isStub, stubId } from '../entity/stub.mjs';
+import { readSessionPids, sessionEnded } from '../entity/log-list.mjs';
 import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
 
-export function eligible(mtimeMs, lastRecordTs, rec, now) {
-  if (now - mtimeMs < cfg('windows.transcript_fresh_ms')) return false;
+export function eligible(mtimeMs, lastRecordTs, rec, now, { session = '', pids = null } = {}) {
+  if (!sessionEnded({ session, isClosed: false, ageMs: now - mtimeMs, pids })) return false;
   if (rec === null) return true;
   return rec.closedMs + cfg('windows.log_closed_tolerance_ms') < lastRecordTs;
 }
@@ -78,10 +79,10 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
     if (!isDir(bank)) return res;
     lock = takeSweepLock(bank, now);
     if (!lock) return res;
-    const since = now - cfg('windows.sweep_days') * DAY_MS, seen = readSeen(bank), index = indexStubs(bank);
+    const since = now - cfg('windows.sweep_days') * DAY_MS, seen = readSeen(bank), index = indexStubs(bank), pids = readSessionPids({ bank });
     const todo = sources
       .flatMap(src => (src === claudeSource ? claudeSource.recentTranscripts(since) : src === opencodeSource ? opencodeSource.recentSessions(since) : src.list(since)).map(c => ({ ...c, src })))
-      .filter(c => seen.get(c.session_id) !== c.mtimeMs && eligible(c.mtimeMs, c.lastRecordTs, index.get(c.session_id) ?? index.get(c.src.idOf(c.session_id)) ?? null, now))
+      .filter(c => seen.get(c.session_id) !== c.mtimeMs && eligible(c.mtimeMs, c.lastRecordTs, index.get(c.session_id) ?? index.get(c.src.idOf(c.session_id)) ?? null, now, { session: c.session_id, pids }))
       .sort((a, b) => a.mtimeMs - b.mtimeMs)
       .slice(0, cfg('windows.sweep_cap_sessions'));
     const noRecord = [];

@@ -142,10 +142,10 @@ test('sweep: lock - a fresh lock returns zeros without writing; a stale lock is 
   assert.deepEqual(sweep({ bank: join(b, 'nope'), now: NOW2, writer: w, sources: [src()] }), { scanned: 0, wrote: 0, skipped: 0 });
 });
 
-test('eligible: BANK_TRANSCRIPT_FRESH_MS sets the idle gate', () => {
+test('eligible: BANK_SESSION_IDLE_MS sets the idle gate', () => {
   assert.equal(eligible(NOW - 3 * H, T, null, NOW), true);
-  withEnv('BANK_TRANSCRIPT_FRESH_MS', String(4 * H), () => assert.equal(eligible(NOW - 3 * H, T, null, NOW), false));
-  withEnv('BANK_TRANSCRIPT_FRESH_MS', String(H / 2), () => assert.equal(eligible(NOW - 40 * 60e3, T, null, NOW), true));
+  withEnv('BANK_SESSION_IDLE_MS', String(4 * H), () => assert.equal(eligible(NOW - 3 * H, T, null, NOW), false));
+  withEnv('BANK_SESSION_IDLE_MS', String(H / 2), () => assert.equal(eligible(NOW - 40 * 60e3, T, null, NOW), true));
 });
 
 test('sweep: BANK_SWEEP_LOCK_STALE_MS sets the stale decision', () => {
@@ -217,4 +217,47 @@ test('log-sweep CLI: CLAUDE_CONFIG_DIR set -> reads <dir>/projects, never ~/.cla
   assert.equal(e.sweepEnv({ CLAUDE_CONFIG_DIR: cfgDir }).status, 0);
   assert.equal(e.stubs().length, 1, 'the transcript under CLAUDE_CONFIG_DIR is swept');
   assert.match(e.text(), new RegExp(cfgDir.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+});
+
+test('log-sweep CLI session-end gate: live pid idle >2h skipped; dead pid idle 10s swept at once; no-pid falls back to 2h', () => {
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  const home = tmp(), bank = tmp(), repo = mkrepo('psg'), pdir = join(home, '.claude', 'projects', 'p'), sdir = join(home, '.claude', 'sessions');
+  mkdirSync(pdir, { recursive: true });
+  mkdirSync(sdir, { recursive: true });
+  const rec = (sid, ts) => JSON.stringify({ type: 'user', sessionId: sid, cwd: repo, gitBranch: 'main', timestamp: ts, message: { content: 'hi' } }) + '\n';
+  const addTr = (sid, ageSec) => {
+    const f = join(pdir, `${sid}.jsonl`), t = (Date.now() / 1000) - ageSec;
+    writeFileSync(f, rec(sid, '2026-01-01T00:00:00Z') + rec(sid, '2026-01-01T00:10:00Z'));
+    utimes(f, t, t);
+  };
+  addTr('live1111-aaaa', 3 * 3600);
+  writeFileSync(join(sdir, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 'live1111-aaaa', cwd: repo }));
+  addTr('dead2222-bbbb', 10);
+  writeFileSync(join(sdir, `${dead}.json`), JSON.stringify({ pid: dead, sessionId: 'dead2222-bbbb', cwd: repo }));
+  addTr('nopd3333-cccc', 90 * 60);
+  addTr('nopd4444-dddd', 3 * 3600);
+  const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
+  delete env.CLAUDE_CONFIG_DIR;
+  const r = spawnSync(process.execPath, [SCRIPT, 'log-sweep'], { env, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const stubs = readdirSync(join(bank, 'work', 'psg', 'log')).filter(f => f.includes('-stub-')).sort();
+  assert.equal(stubs.some(f => f.includes('dead2222')), true, 'dead pid swept at once');
+  assert.equal(stubs.some(f => f.includes('nopd4444')), true, 'no-pid >=2h swept');
+  assert.equal(stubs.some(f => f.includes('live1111')), false, 'live pid idle >2h skipped');
+  assert.equal(stubs.some(f => f.includes('nopd3333')), false, 'no-pid <2h skipped');
+});
+
+test('sweep: opencode pid file gates opencode sessions (live idle >2h skipped; dead idle 10s swept at once)', () => {
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  const b = tmp(), ocDir = join(b, '.cache', 'opencode-sessions'), w = mkWriter();
+  mkdirSync(ocDir, { recursive: true });
+  writeFileSync(join(ocDir, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 'ses_live_idle', cwd: '/w' }));
+  writeFileSync(join(ocDir, `${dead}.json`), JSON.stringify({ pid: dead, sessionId: 'ses_dead_new', cwd: '/w' }));
+  const src = fakeSource([
+    { session_id: 'ses_live_idle', mtimeMs: NOW2 - 5 * H, lastRecordTs: NOW2 - 5 * H },
+    { session_id: 'ses_dead_new', mtimeMs: NOW2 - 10e3, lastRecordTs: NOW2 - 10e3 },
+  ]);
+  const r = sweep({ bank: b, now: NOW2, writer: w, sources: [src] });
+  assert.deepEqual(r, { scanned: 1, wrote: 1, skipped: 0 });
+  assert.deepEqual(w.calls.map(c => c.session_id), ['ses_dead_new']);
 });

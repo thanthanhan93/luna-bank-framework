@@ -2,7 +2,8 @@
 // Per session start the context hook also spawns a detached `backlog sync --bg` in the session dir.
 // Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + skills + INDEX + works go into the system prompt. A child (worker) session, or a session in a process marked by `dispatched()` (Orca dispatch), gets the subagent group: `context subagent`.
 import { spawn, execFile } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -41,6 +42,30 @@ const dump = (kind, data) => {
   try { mkdirSync(dumpTo, { recursive: true }); writeFileSync(join(dumpTo, `${String(readdirSync(dumpTo).length + 1).padStart(3, '0')}-${kind}.json`), JSON.stringify({ kind, data }, null, 2)); } catch (e) { console.error('bank: dump:', e.message); }
 };
 
+const bankRoot = () => {
+  if (process.env.MEMORY_BANK) return process.env.MEMORY_BANK;
+  try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch {}
+  return join(homedir(), 'bank');
+};
+
+// opencode exposes no session id on argv or open files; write one file per pid under <bank>/.cache/opencode-sessions/<pid>.json.
+let pidSeq = 0;
+const writeSessionPid = (sid, cwd, bankDir = bankRoot()) => {
+  if (!sid || !cwd || !bankDir || !existsSync(bankDir)) return false;
+  try {
+    const cache = join(bankDir, '.cache');
+    const ignore = join(cache, '.gitignore');
+    const dir = join(cache, 'opencode-sessions');
+    mkdirSync(dir, { recursive: true });
+    if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
+    const file = join(dir, `${process.pid}.json`);
+    const tmpFile = `${file}.tmp-${++pidSeq}`;
+    writeFileSync(tmpFile, JSON.stringify({ pid: process.pid, sessionId: sid, cwd }) + '\n');
+    renameSync(tmpFile, file);
+    return true;
+  } catch (e) { console.error('bank: session pid:', e.message); return false; }
+};
+
 // Guard engine helpers (before-tool and after-tool moments).
 const canonTool = name => /^(shell|bash)$/i.test(name) ? 'Bash' : String(name).replace(/^./, c => c.toUpperCase());
 const canonInput = input => Object.fromEntries(Object.entries(input ?? {}).map(([k, v]) => [k.replace(/[A-Z]/g, c => '_' + c.toLowerCase()), v]));
@@ -67,7 +92,13 @@ const detach = (prefix, args, opts) => {
 // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
 // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
 function newWorld(ctx) {
-  const W = { ctx, sessions: new Map(), pendingSessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set() };
+  const W = { ctx, sessions: new Map(), pendingSessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set(), lastPid: null };
+  const recordSessionPid = (sid, cwd) => {
+    const bankDir = bankRoot();
+    if (!sid || !cwd || !bankDir) return;
+    if (W.lastPid && W.lastPid.bankDir === bankDir && W.lastPid.sid === sid && W.lastPid.cwd === cwd) return;
+    if (writeSessionPid(sid, cwd, bankDir)) W.lastPid = { bankDir, sid, cwd };
+  };
   // A guard's failure notice goes to stderr only, never into the session: opencode has no user-only channel (no toast API; a synthetic message is read by the model, probed 2026-11-14 on 2.2.6), and the owner chose audit-only (signals) over a notice the model reads.
   W.tell = text => console.error('bank: guard:', text);
   const resolveRole = async (cwd, sid) => {
@@ -78,9 +109,12 @@ function newWorld(ctx) {
     } catch { return null; }
   };
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
-  W.session = sid => {
+  W.session = (sid, { writePid = true } = {}) => {
     const cached = W.sessions.get(sid);
-    if (cached) return Promise.resolve(cached);
+    if (cached) {
+      if (writePid && !cached.subagent) recordSessionPid(sid, cached.dir);
+      return Promise.resolve(cached);
+    }
     const pending = W.pendingSessions.get(sid);
     if (pending) return pending;
     const p = (async () => {
@@ -90,15 +124,16 @@ function newWorld(ctx) {
         if (d) {
           let s;
           if (res.parentID) {
-            s = { dir: d, child: true, topLevel: false, agent: res.agent };
+            s = { dir: d, child: true, topLevel: false, subagent: true, agent: res.agent };
           } else if (process.env.ORCA_TERMINAL_HANDLE) {
             const r = await resolveRole(d, sid);
             const worker = Boolean(r?.hit && r.mode === 'worker');
-            s = { dir: d, child: worker, topLevel: worker, agent: worker ? (r.role || res.agent) : res.agent };
+            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r.role || res.agent) : res.agent };
           } else {
-            s = { dir: d, child: dispatched(), topLevel: dispatched(), agent: res.agent };
+            s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent };
           }
           W.sessions.set(sid, s);
+          if (writePid && !s.subagent) recordSessionPid(sid, s.dir);
           return s;
         }
       } catch (e) { console.error('bank: session dir:', e.message); }
@@ -132,7 +167,7 @@ function newWorld(ctx) {
     const ids = [...W.stubbed]; W.stubbed.clear();
     if (adapterMs() === null) return;
     const inputs = [];
-    for (const sid of ids) try { const s = await W.session(sid); if (!s.child) inputs.push(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: 'opencode SessionEnd' })); } catch (e) { console.error('bank: log-stub:', e.message); }
+    for (const sid of ids) try { const s = await W.session(sid, { writePid: false }); if (!s.child) inputs.push(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: 'opencode SessionEnd' })); } catch (e) { console.error('bank: log-stub:', e.message); }
     try {
       const c = spawn('node', ['-e', END, SCRIPT, String(Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || adapterMs()), ...inputs], { detached: true, stdio: 'ignore' });
       c.on('error', err => console.error('bank: sync:', err.message));
@@ -302,6 +337,7 @@ function watchTurns(W) {
     // bin/feature/context-check.mjs owns the threshold and the turn nudge; each turn's reply replaces the system-prompt entry, so a nudge or warning lasts one turn.
     const tok = e.data?.tokens || e.properties?.tokens;
     if (e.type === 'session.step.ended' && tok) W.lastTokens.set(sid, (tok.input || 0) + (tok.cache?.read || 0) + (tok.cache?.write || 0));
+    if (e.type === 'session.created' || e.type === 'session.execution.started') { await W.session(sid); continue; }
     if (e.type !== 'session.execution.succeeded') continue;
     const s = await W.session(sid);
     if (!s.child) {

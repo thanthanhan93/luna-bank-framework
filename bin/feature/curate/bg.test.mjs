@@ -182,21 +182,32 @@ test('no --project with the real gate picks the project with the oldest settled 
   assert.equal(sp.calls[0].argv.at(-1), 'demo');
 });
 
-test('gate R1: an unclosed log whose session is live is not counted toward the threshold', async () => {
+test('gate R1: an unclosed log whose session pid is live (even idle >2h) is held; a dead pid counts at once', async () => {
   reset();
-  const home = tmp(), prevHome = process.env.HOME;
+  const home = tmp(), prevHome = process.env.HOME, prevClaudeDir = process.env.CLAUDE_CONFIG_DIR;
   const lockOf = o => gate({ ...o, which: () => true, env, ping: async () => true });
   try {
     process.env.HOME = home;
+    delete process.env.CLAUDE_CONFIG_DIR;
     const idle = await lockOf({ project: 'demo', cacheDir: cache });
     assert.equal(idle.ok, true, 'no live session: the eight settled logs qualify');
     releaseLock(cache, lockToken(cache));
     reset();
-    put(home, '.claude/projects/x/s0.jsonl', JSON.stringify({ type: 'user', sessionId: 's0', cwd: tmp(), timestamp: new Date().toISOString(), message: { content: 'hi' } }) + '\n', 60);
+    put(home, `.claude/sessions/${process.pid}.json`, JSON.stringify({ pid: process.pid, sessionId: 's0', cwd: tmp() }), 0);
     const live = await lockOf({ project: 'demo', cacheDir: cache });
-    assert.deepEqual([live.ok, live.reason], [false, 'below-threshold'], 'session s0 is live: only seven logs are curatable');
+    assert.deepEqual([live.ok, live.reason], [false, 'below-threshold'], 'session s0 pid is live: only seven logs are curatable');
+    // Dead pid for a brand-new 8th log (10s old) brings the count back to 8 at once
+    const dead = spawnSync(process.execPath, ['-e', '']).pid;
+    put(bank, 'work/demo/log/2026-01-09-1000-dead.md', '---\nsession: s-dead\n---\nDone:\nx\n', 10);
+    put(bank, `.cache/opencode-sessions/${dead}.json`, JSON.stringify({ pid: dead, sessionId: 's-dead', cwd: tmp() }), 0);
+    const withDead = await lockOf({ project: 'demo', cacheDir: cache });
+    assert.equal(withDead.ok, true, 'dead opencode pid counts at once despite 10s mtime');
+    releaseLock(cache, lockToken(cache));
   } finally {
+    rmSync(join(bank, 'work/demo/log/2026-01-09-1000-dead.md'), { force: true });
+    rmSync(join(bank, '.cache/opencode-sessions'), { recursive: true, force: true });
     process.env.HOME = prevHome;
+    if (prevClaudeDir !== undefined) process.env.CLAUDE_CONFIG_DIR = prevClaudeDir;
     reset();
   }
 });

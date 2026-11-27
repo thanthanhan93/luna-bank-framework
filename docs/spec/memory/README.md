@@ -157,12 +157,12 @@ Not checked: two sessions in one worktree claiming the same item.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| `log-close <file>` | normal | `closed: <now>` stamped once, so curate takes it without the fresh wait | - | test: bin/feature/log-stub-quality.test.mjs "log-close: CLI sets marker idempotently without duplicate key" |
-| `log-close` | no file arg, or file missing | stderr usage or `file not found`, exit 0 | not closed; curate waits for the fresh window | test: bin/bank-cli.test.mjs "bank.mjs usage errors and happy paths for context, log-close, recent, backlog, sync" |
+| `log-close <file>` | normal | `closed: <now>` stamped once, so curate takes it without waiting for session end | - | test: bin/feature/log-stub-quality.test.mjs "log-close: CLI sets marker idempotently without duplicate key" |
+| `log-close` | no file arg, or file missing | stderr usage or `file not found`, exit 0 | not closed; curate waits for session end (dead pid or 2h idle fallback) | test: bin/bank-cli.test.mjs "bank.mjs usage errors and happy paths for context, log-close, recent, backlog, sync" |
 | end event | a log the session wrote with Write or Edit | `closed:`, `session:`, `cwd:` stamped | - | test: bin/feature/log-stub-quality.test.mjs "log-stub SessionEnd closes only logs this session wrote via Write/Edit" |
 | end event | a log found by Bash redirect or heading match | `session:`, `cwd:` stamped, not `closed:` | - | test: bin/feature/log-stub-quality.test.mjs "K5 SessionEnd stamps session+cwd on Bash-written logs" |
 | compaction | any log | not closed | - | test: bin/feature/log-stub-quality.test.mjs "log-stub: SessionEnd sets closed on session log, PreCompact does not" |
-| stamp | throws | swallowed | log unstamped; curate waits for the fresh window | test: bin/feature/log-stub-quality.test.mjs "log-stub: stamp write error is swallowed, log stays unstamped and curate prep waits for fresh window" |
+| stamp | throws | swallowed | log unstamped; curate waits for session end (no live pid in project and 2h idle fallback) | test: bin/feature/log-stub-quality.test.mjs "log-stub: stamp write error is swallowed, log stays unstamped and curate prep waits for fresh window" |
 | log headings | missing or out of order | `check` warns (step 10) | log kept | test: bin/feature/check.test.mjs "lintLog: valid log clean; markdown heading, missing or out-of-order heading warn" |
 
 ### 6. Stub and sweep

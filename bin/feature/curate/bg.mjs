@@ -8,7 +8,7 @@ import { dirs } from '../../infra/fs.mjs';
 import { releaseLock, lockToken, takeLock } from '../../infra/lock.mjs';
 import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
 import { curateDir, BG_SKIP_FILE, BG_LOG_FILE, BG_OFF_FILE } from '../../entity/cache.mjs';
-import { settledLogDates } from '../../entity/log-list.mjs';
+import { settledLogDates, readSessionPids } from '../../entity/log-list.mjs';
 import { STATES, openRuns, readyRuns, recentFailure, pruneRuns, infraBreaker } from '../../entity/run-state.mjs';
 import { orcaTerminalHandle, resolveHandleRole } from '../../entity/role-map.mjs';
 
@@ -23,12 +23,10 @@ const httpPing = async url => {
 async function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   const names = project ? [project] : dirs(join(BANK, 'work')).sort();
   const curateAt = cfg('curate.trigger_logs_count');
-  let cooling = null, best = null;
-  let live = null;
+  let cooling = null, best = null, pids = null;
   for (const p of names) {
     const held = new Set(open.filter(r => r.project === p).flatMap(r => r.files));
-    if (settledLogDates(p, now, held).length < curateAt) continue;
-    const dates = settledLogDates(p, now, held, live ??= (await import('./live.mjs')).liveTranscripts(now));
+    const dates = settledLogDates(p, now, held, pids ??= readSessionPids());
     if (dates.length < curateAt) continue;
     const failed = recentFailure(cacheDir, p, now);
     if (failed) { cooling ||= failed; continue; }
