@@ -55,7 +55,7 @@ Khi một phiên Claude Code bắt đầu, hệ thống chạy 3 nhóm lệnh th
 
 Hai mốc này theo dõi nhịp độ hội thoại và kích thước ngữ cảnh trong suốt phiên:
 
-- **`UserPromptSubmit`:** Chạy bộ kiểm tra kích thước ngữ cảnh và các guard đăng ký mốc `prompt-submit` (trần thời gian của host là `5` giây). Bộ kiểm tra tăng số lượt người dùng trong thư mục tạm của hệ điều hành (`os.tmpdir()`); cứ mỗi `10` lượt, nếu chưa có log thực nào trong `work/<p>/log/` mới hơn thời điểm mở phiên, hook bơm một dòng nhắc viết log (dạng nhắc nhở nhẹ, không chặn lượt gửi). Đồng thời, hook đọc tối đa `1 MB` cuối của **transcript** (file ghi toàn bộ hội thoại) để tính tổng **token** (đơn vị đo dung lượng văn bản của mô hình) ở lần gọi gần nhất; nếu đạt từ `185.000` token trở lên, hook bơm cảnh báo yêu cầu viết log và đề nghị bạn chạy `/handoff` rồi `/clear`. Guard ở mốc này có thể **chặn lượt gửi** (`block`) kèm lý do hoặc **bơm hướng dẫn** (`inject`).
+- **`UserPromptSubmit`:** Chạy bộ kiểm tra kích thước ngữ cảnh và các guard đăng ký mốc `prompt-submit` (trần thời gian của host là `5` giây). Bộ kiểm tra tăng số lượt người dùng trong thư mục tạm của hệ điều hành; cứ mỗi `10` lượt, nếu chưa có log thực nào trong `work/<p>/log/` mới hơn thời điểm mở phiên, hook bơm một dòng nhắc viết log (dạng nhắc nhở nhẹ, không chặn lượt gửi). Đồng thời, hook đọc tối đa `1 MB` cuối của **transcript** (file ghi toàn bộ hội thoại) để tính tổng **token** (đơn vị đo dung lượng văn bản của mô hình) ở lần gọi gần nhất; nếu đạt từ `185.000` token trở lên, hook bơm cảnh báo yêu cầu viết log và đề nghị bạn chạy `/handoff` rồi `/clear`. Guard ở mốc này có thể **chặn lượt gửi** (`block`) kèm lý do hoặc **bơm hướng dẫn** (`inject`).
 - **`Stop`:** Chạy lại kiểm tra kích thước ngữ cảnh khi cờ dừng đang bật và chưa có file đánh dấu đã cảnh báo trong phiên, nhằm nhắc ngưỡng `185.000` token đúng một lần thay vì lặp lại ở các lượt dừng tiếp theo.
 
 !!! note "Khác biệt trên opencode và agy"
@@ -68,7 +68,7 @@ Hai mốc này theo dõi nhịp độ hội thoại và kích thước ngữ c�
 | **Ai làm** | Bộ kiểm tra kích thước ngữ cảnh (đếm lượt, đọc token transcript) và bộ điều phối guard cho mốc `prompt-submit` |
 | **Tác động lên agent** | Bơm dòng nhắc ghi log hoặc cảnh báo đầy ngữ cảnh (`nudge`), bơm ngữ cảnh bổ sung (`inject`), hoặc chặn lượt gửi (`block`) |
 | **Điều kiện chặn** | Phiên là worker trên Orca (bỏ qua kiểm tra kích thước và nhắc log); transcript chưa tạo xong ở lượt 1; hoặc file cờ cảnh báo đã tồn tại (với `Stop`) |
-| **Để lại gì** | File đếm lượt `bank-turns-<sid>` và file cờ cảnh báo `bank-ctx-guard-<sid>` trong `os.tmpdir()`; bản ghi tín hiệu guard dưới `bank:.cache/guards/` |
+| **Để lại gì** | File đếm lượt `bank-turns-<sid>` và file cờ cảnh báo `bank-ctx-guard-<sid>` trong thư mục tạm của hệ điều hành; bản ghi tín hiệu guard dưới `bank:.cache/guards/` |
 | **Measure phủ** | `guard-block-fires-per-session`, `guard-inject-fires-per-session`, `guard-pass-fail-and-top-5` |
 | **Cách kiểm** | `node bin/bank.mjs guard list` |
 
@@ -79,7 +79,7 @@ Hai mốc này theo dõi nhịp độ hội thoại và kích thước ngữ c�
 **Subagent** (agent con do phiên chính sinh ra để xử lý việc phụ) không nhận toàn bộ ngữ cảnh nặng của phiên chính.
 Khi Claude Code sinh một agent con, `SubagentStart` chạy hai bước:
 
-1. **Nạp ngữ cảnh rút gọn cho agent con (trần `10` giây):** gom quy tắc dự án và mục lục kỹ năng học được của dự án rồi bơm vào agent con qua `additionalContext` (quy tắc toàn cục đã tới agent con qua symlink `~/.claude/rules/bank`). Nếu tổng độ dài chạm ngưỡng `10.000` ký tự, lệnh bỏ phần kỹ năng, giữ lại quy tắc và ghi cảnh báo ra **stderr** (luồng báo lỗi không bơm vào mô hình).
+1. **Nạp ngữ cảnh rút gọn cho agent con (trần `10` giây):** gom quy tắc dự án và mục lục kỹ năng học được của dự án rồi bơm vào agent con qua **`additionalContext`** (trường JSON bơm thêm ngữ cảnh vào lời nhắc của mô hình; quy tắc toàn cục đã tới agent con qua symlink `~/.claude/rules/bank`). Nếu tổng độ dài chạm ngưỡng `10.000` ký tự, lệnh bỏ phần kỹ năng, giữ lại quy tắc và ghi cảnh báo ra **stderr** (luồng báo lỗi không bơm vào mô hình).
 2. **Chạy guard `subagent-start` (trần `5` giây):** bơm hướng dẫn đầu phiên con (ví dụ giới hạn số lần gọi công cụ). Đối với worker độc lập do Orca mở ở cấp trên (`ORCA_TERMINAL_HANDLE`), cùng guard này chạy ở `SessionStart` kèm cờ đánh dấu worker cấp trên.
 
 !!! note "Khác biệt trên opencode và agy"
@@ -117,7 +117,7 @@ Trước khi Claude Code nén, `PreCompact` chạy 3 bước:
 | **Ai làm** | Bộ ghi stub phiên, bộ kiểm tra kích thước ngữ cảnh và bộ điều phối guard cho mốc `pre-compact` |
 | **Tác động lên agent** | Đưa chỉ dẫn tóm tắt vào bộ nén qua `stdout`, hoặc chặn việc nén (`block`) nếu có guard kích hoạt |
 | **Điều kiện chặn** | Phiên là worker trên Orca (bỏ qua ghi stub); thiếu bank hoặc không thuộc dự án git; `opencode` không chạy guard `pre-compact`; `agy` không có sự kiện |
-| **Để lại gì** | File stub mới nhất trong `work/<p>/log/`; file mốc nén `bank-ctx-compact-<sid>` trong `os.tmpdir()`; xóa file cờ `bank-ctx-guard-<sid>` |
+| **Để lại gì** | File stub mới nhất trong `work/<p>/log/`; file mốc nén `bank-ctx-compact-<sid>` trong thư mục tạm của hệ điều hành; xóa file cờ `bank-ctx-guard-<sid>` |
 | **Measure phủ** | `guard-block-fires-per-session`, `guard-pass-fail-and-top-5` |
 | **Cách kiểm** | Kiểm tra sự xuất hiện của file `*-stub-*.md` trong `~/bank/work/<p>/log/` sau khi nén |
 
@@ -129,12 +129,12 @@ Mọi thao tác công cụ của agent đi qua hai cửa kiểm soát:
 
 - **`PreToolUse` (trước khi chạy công cụ):** gồm 3 cổng chạy độc lập để mỗi cổng chặn không phải chờ cổng khác:
   1. **Cổng bảo vệ git (`git-guard`, lọc lệnh `Bash`):** chặn lệnh `git checkout` / `git switch` đổi nhánh trực tiếp trên thư mục gốc (`main checkout`) vì nhiều phiên dùng chung; chặn `git push` lên nhánh có PR đã gộp (`MERGED`) mà không có PR đang mở (`OPEN`). Riêng với `git worktree add -b <nhánh>`, nếu nhánh chưa gắn với mục backlog nào, cổng này **không chặn** mà bơm một dòng nhắc tạo và nhận mục backlog.
-  2. **Cổng gỡ cô lập agent (`agent-isolation`, lọc lệnh `Agent`):** gỡ bỏ tham số `isolation` khỏi lệnh gọi agent con thuộc các vai trò framework (`explore`, `researcher`, `thinker`, `reviewer`, `dumbee`, `implementer`) hoặc khi yêu cầu đã trỏ vào `.worktrees/`, trả về bộ tham số đã chỉnh (`updatedInput`) để tránh tạo worktree lồng nhau.
+  2. **Cổng gỡ cô lập agent (`agent-isolation`, lọc lệnh `Agent`):** gỡ bỏ tham số `isolation` khỏi lệnh gọi agent con thuộc các vai trò framework (`explore`, `researcher`, `thinker`, `reviewer`, `dumbee`, `implementer`) hoặc khi yêu cầu đã trỏ vào `.worktrees/`, trả về **`updatedInput`** (trường JSON thay thế toàn bộ tham số đầu vào của lời gọi công cụ) để tránh tạo worktree lồng nhau.
   3. **Guard `before-tool` (mọi công cụ, trần host `5` giây):** chạy song song mọi guard đăng ký mốc này để chặn lệnh vi phạm (`deny`), chẳng hạn chặn agent con gọi lồng thêm agent con hoặc vượt hạn mức đọc.
 - **`PostToolUse` (sau khi công cụ chạy thành công):** chạy guard `after-tool` (trần host `5` giây) để bơm hướng dẫn nhẹ (`nudge`/`inject`) vào `additionalContext`, ví dụ nhắc kéo `main` sau khi gộp PR, báo đã dùng 80% hạn mức đọc, hoặc gợi ý kỹ năng và công cụ tìm kiếm phù hợp.
 
 !!! note "Khác biệt trên opencode và agy"
-    - **opencode:** Hook trước lệnh chuẩn hóa tên công cụ (`shell`/`bash` thành `Bash`) và khóa tham số sang `snake_case`, chạy song song cổng bảo vệ git và guard `before-tool`, ưu tiên ném lỗi chặn của cổng bảo vệ git trước và lưu đệm phán quyết cho hook đánh giá quyền phòng trường hợp lỗi bị nuốt. Hook sau lệnh bỏ qua lệnh lỗi (`exit != 0`) hoặc kết quả không phải mảng, rồi nối hướng dẫn bơm thêm vào kết quả công cụ. Không có cổng gỡ cô lập agent.
+    - **opencode:** Hook trước lệnh chuẩn hóa tên công cụ (`shell`/`bash` thành `Bash`) và khóa tham số sang **`snake_case`** (kiểu đặt tên viết thường ngăn cách bằng dấu gạch dưới), chạy song song cổng bảo vệ git và guard `before-tool`. Nếu cổng bảo vệ git từ chối thì ném lỗi chặn trực tiếp ngay lập tức (không lưu đệm); riêng phán quyết chặn từ guard `before-tool` được lưu đệm cho hook đánh giá quyền phòng trường hợp lỗi bị nuốt. Hook sau lệnh bỏ qua lệnh lỗi (`exit != 0`) hoặc kết quả không phải mảng, rồi nối hướng dẫn bơm thêm vào kết quả công cụ. Không có cổng gỡ cô lập agent.
     - **agy:** Chuẩn hóa tên công cụ (`run_command` → `Bash`, `read_file` → `Read`, `write_file` → `Write`, `edit_file` → `Edit`, `invoke_subagent` → `Agent`). `PreToolUse` chạy song song cổng bảo vệ git và guard `before-tool`, chỉ in quyết định từ chối (`deny`) khi chặn và **không in gì** khi cho qua (vì in JSON trống `{}` cũng làm `agy` chặn lệnh). Không có cổng gỡ cô lập agent, và không có kênh bơm `additionalContext` ở cả `PreToolUse` lẫn `PostToolUse` (guard vẫn chạy và ghi tín hiệu).
 
 | Mục | Chi tiết |
@@ -142,7 +142,7 @@ Mọi thao tác công cụ của agent đi qua hai cửa kiểm soát:
 | **Khi nào chạy** | Ngay trước (`PreToolUse`) và ngay sau khi một lời gọi công cụ thành công (`PostToolUse`) |
 | **Ai làm** | Cổng bảo vệ git, cổng gỡ cô lập agent và bộ điều phối guard (`before-tool`, `after-tool`) |
 | **Tác động lên agent** | Chặn lệnh (`deny`), chỉnh tham số lệnh (`updatedInput`), hoặc bơm nhắc nhở nhẹ sau lệnh (`inject`/`nudge`); không bao giờ trả `allow` |
-| **Điều kiện chặn** | Mọi lỗi hoặc quá hạn (bộ điều phối `4` giây, mỗi kiểm tra `2` giây, host `5` giây) đều **fail-open** cho lệnh đi qua |
+| **Điều kiện chặn** | Mọi lỗi hoặc quá hạn (tổng ngân sách bộ điều phối `4` giây, mỗi kiểm tra guard nhận tối đa `3` giây tức `75%` ngân sách điều phối, host `5` giây; mức `2` giây chỉ là mặc định khi chạy kiểm tra độc lập) đều **fail-open** cho lệnh đi qua |
 | **Để lại gì** | Phán quyết chặn, tham số chỉnh sửa hoặc dòng nhắc gửi tới mô hình; nhật ký tín hiệu `bank:.cache/guards/<p>/<date>-<sid8>.jsonl` và thư mục trạng thái riêng của từng guard dưới `bank:.cache/guard-state/` |
 | **Measure phủ** | `guard-block-fires-per-session`, `guard-inject-fires-per-session`, `guard-pass-fail-and-top-5`, `tool-errors-per-session` |
 | **Cách kiểm** | `node bin/bank.mjs guard list` hoặc `node bin/bank.mjs guard show <id>` |
@@ -196,20 +196,20 @@ Nếu có thêm biến `ORCA_AGENT_LAUNCH`, hook chờ và hỏi lại tối đa
 |---|---|---|
 | `BANK_BG=1` đang bật | `curate-bg` thoát `0` im lặng (dùng cho tiến trình con do curate sinh ra để tránh đẻ nhánh vô tận) | Tự động quản lý; chỉ kiểm tra lại nếu bạn vô tình đặt `BANK_BG=1` trong shell cá nhân |
 | Công tắc `bank context off` / `bank context off --subagent` | Bỏ qua từng phần bị tắt (`rules`, `works`, `index`, `skills` cho phiên chính; `rules`, `skills` cho agent con). `glossary` và `protocol` luôn bật | Chạy `node bin/bank.mjs context status` để xem mục đang tắt và `node bin/bank.mjs context on <tên>` để bật lại |
-| Thư mục làm việc nằm dưới `/tmp` (hoặc `os.tmpdir()`) | `log-stub` bỏ qua, không ghi stub vào bank (trừ khi chính bank cũng đặt dưới `/tmp` khi chạy kiểm thử) | Chủ đích để phiên nháp trong `/tmp` không làm rác nhật ký bank |
+| Thư mục làm việc nằm dưới `/tmp` hoặc thư mục tạm của hệ điều hành | `log-stub` bỏ qua, không ghi stub vào bank (trừ khi chính bank cũng đặt dưới thư mục tạm khi chạy kiểm thử) | Chủ đích để phiên nháp trong thư mục tạm không làm rác nhật ký bank |
 
 ## Bank và máy thay đổi gì
 
 ### (a) Không gian tạm trên máy và vùng cache (không đi vào lịch sử git của bank)
 
-Toàn bộ các file dưới `bank:.cache/` nằm trong `.gitignore` tự động; các file trong `os.tmpdir()` biến mất khi khởi động lại máy.
+Toàn bộ các file dưới `bank:.cache/` nằm trong `.gitignore` tự động; các file trong thư mục tạm của hệ điều hành biến mất khi khởi động lại máy.
 
 | Nó là gì (dễ hiểu) | Nằm ở đâu | Ai đọc nó |
 |---|---|---|
-| Bộ đếm lượt người dùng, cờ cảnh báo kích thước và mốc thời gian nén của phiên | `os.tmpdir()/bank-turns-<sid>`, `bank-ctx-guard-<sid>`, `bank-ctx-compact-<sid>` | Bộ kiểm tra kích thước ngữ cảnh ở `UserPromptSubmit`, `Stop`, `PreCompact` |
+| Bộ đếm lượt người dùng, cờ cảnh báo kích thước và mốc thời gian nén của phiên | Thư mục tạm của hệ điều hành (`bank-turns-<sid>`, `bank-ctx-guard-<sid>`, `bank-ctx-compact-<sid>`) | Bộ kiểm tra kích thước ngữ cảnh ở `UserPromptSubmit`, `Stop`, `PreCompact` |
 | Bản đồ vai trò theo tay cầm Orca, nhật ký tra cứu hụt và danh sách phiên worker | `bank:.cache/role-map/<handle>.json`, `role-map-misses.jsonl`, `role-map-worker-sessions` | Các lệnh ngữ cảnh, kiểm tra kích thước, ghi stub, điều phối guard, curate nền, audit |
 | Nhật ký chạy/bắn/lỗi của guard (giữ `30` ngày) và thư mục trạng thái riêng của từng guard | `bank:.cache/guards/<p>/<date>-<sid8>.jsonl`, `bank:.cache/guard-state/<scope>/<id>/` | `guard list`, `bank check`, các guard có script kiểm tra, audit |
-| Sổ phiên đã quét và khóa chạy nền của `log-sweep` | `bank:.cache/sweep-seen`, `bank:.cache/sweep/bg.lock` | Tiến trình quét bù `log-sweep` |
+| Sổ phiên đã quét và thư mục khóa chạy nền của `log-sweep` | `bank:.cache/sweep-seen`, `bank:.cache/sweep/bg.lock/` | Tiến trình quét bù `log-sweep` |
 | Danh sách mục ngữ cảnh đang tắt của phiên chính và agent con | `bank:.cache/context-off`, `bank:.cache/context-off-subagent` | Các lệnh nạp ngữ cảnh và `context status` |
 | Bộ đệm trạng thái PR của backlog, lỗi đồng bộ cuối cùng và bảng PID phiên `opencode` | `bank:.cache/backlog-sync.json`, `bank:.cache/sync-fail`, `bank:.cache/opencode-sessions/<pid>.json` | Đồng bộ backlog, `context works`, bộ kiểm tra phiên đã kết thúc |
 | Khóa chụp audit hằng tuần và trạng thái chạy curate nền | `bank:.cache/audit/`, `bank:.cache/curate/` | Chụp audit, `curate-bg`, `context works` |
@@ -243,7 +243,7 @@ Toàn bộ các file dưới `bank:.cache/` nằm trong `.gitignore` tự độn
 
 ### Cách kiểm tra hệ thống đang chạy đúng
 
-Các lệnh chỉ đọc dưới đây đều đã được chạy trực tiếp trong phiên kiểm tra này (đều thoát mã `0`); ví dụ bên dưới trình bày đúng khuôn dạng đầu ra mà không đóng cứng số đếm thay đổi theo ngày:
+Các lệnh chỉ đọc dưới đây đều thoát mã `0` khi chạy đúng; ví dụ bên dưới trình bày khuôn dạng đầu ra chuẩn:
 
 1. **Xem công tắc bật/tắt ngữ cảnh đầu phiên:**
    ```sh
@@ -260,7 +260,7 @@ Các lệnh chỉ đọc dưới đây đều đã được chạy trực tiếp
    ```sh
    node bin/bank.mjs context role
    ```
-   Đầu ra đúng ở terminal thường của bạn (mã thoát `0`, đã kiểm chứng khi không đặt `ORCA_TERMINAL_HANDLE`):
+   Đầu ra đúng ở terminal thường khi không đặt `ORCA_TERMINAL_HANDLE` (mã thoát `0`):
    ```json
    {"hit":false,"role":null,"mode":"main"}
    ```
@@ -275,7 +275,7 @@ Các lệnh chỉ đọc dưới đây đều đã được chạy trực tiếp
    id  scope  effect  runs  fires  errors  last  behaviour
    <guard-id>  <global|project>  <block|inject>  <số lần chạy>  <số lần bắn>  <số lỗi>  <YYYY-MM-DD|->  <mô tả ngắn>
    ```
-   (Lệnh `node bin/bank.mjs guard show <id>` xem chi tiết khai báo của một guard — chưa chạy thử đầu ra trực tiếp trong phiên này: chưa kiểm chứng.)
+   (Lệnh `node bin/bank.mjs guard show <id>` xem chi tiết khai báo của một guard — chưa kiểm chứng khuôn dạng đầu ra.)
 
 4. **Kiểm tra tổng thể kích thước ngữ cảnh, trạng thái guard và kỹ năng:**
    ```sh
@@ -301,11 +301,11 @@ Các lệnh chỉ đọc dưới đây đều đã được chạy trực tiếp
 - Nạp ngữ cảnh đầu phiên, trần ký tự `rules`, công tắc `off|on|status`, `context subagent` và `context role`: `bin/feature/context.mjs:1-239`, `bin/entity/context-switch.mjs:1-24`
 - Kiểm tra kích thước ngữ cảnh `185k`, nhắc log mỗi `10` lượt và chỉ dẫn trước khi nén: `bin/feature/context-check.mjs:1-67`, `bin/infra/hook.mjs:1-3`
 - Ghi phiếu `stub`, định dạng `tool uses: <N>` và các mục stub, quét tín hiệu lỗi và đóng dấu frontmatter log thực: `bin/feature/log-stub.mjs:1-261`, `bin/entity/stub.mjs:1-138`
-- Quét bù phiên chưa đóng (`log-sweep`, ngưỡng `7` ngày, tối đa `20` phiên, luật PID sống/chết và im lặng `2` giờ): `bin/feature/log-sweep.mjs:1-110`, `bin/cmd/log-sweep.mjs:1-14`, `bin/entity/log-list.mjs:21-80`
+- Quét bù phiên chưa đóng (`log-sweep`, ngưỡng `7` ngày, tối đa `20` phiên, thư mục khóa `bg.lock`, luật PID sống/chết và im lặng `2` giờ): `bin/feature/log-sweep.mjs:1-110`, `bin/cmd/log-sweep.mjs:1-14`, `bin/infra/lock.mjs:7-41`, `bin/entity/log-list.mjs:21-80`
 - Chặn lệnh git và nhắc tạo backlog khi thêm worktree: `bin/feature/git-guard.mjs:1-70`
 - Gỡ tham số `isolation` của công cụ `Agent`: `bin/feature/agent-isolation.mjs:1-17`
 - Đồng bộ symlink kỹ năng học được và phát tín hiệu `reloadSkills`: `bin/feature/skills-sync.mjs:1-73`, `bin/cmd/skills-sync.mjs:1-18`
-- Bộ điều phối guard, biên soạn phản hồi, bản ghi tín hiệu và vòng đời giữ `30` ngày: `bin/feature/guard-dispatch.mjs:1-147`, `bin/feature/guard-reply.mjs:1-36`, `bin/cmd/guard.mjs:1-50`, `bin/entity/guard.mjs:9-24`, `bin/entity/guard-signal.mjs:1-78`
+- Bộ điều phối guard, ngân sách thời gian (`floor(budget * 0.75)` và mặc định độc lập `2000 ms`), biên soạn phản hồi, bản ghi tín hiệu và vòng đời giữ `30` ngày: `bin/feature/guard-dispatch.mjs:1-147`, `bin/feature/guard-check.mjs:12,69,113`, `bin/feature/guard-reply.mjs:1-36`, `bin/cmd/guard.mjs:1-50`, `bin/entity/guard.mjs:9-24`, `bin/entity/guard-signal.mjs:1-78`
 - Bản đồ vai trò Orca (`ROLE_MODES`, tra cứu chờ, ghi nhận hụt, đánh dấu phiên worker): `bin/entity/role-map.mjs:9-125`
 - Cổng thoát `BANK_BG`, `NO_BANK`, chạy nền `curate-bg`, `backlog sync --bg`, `audit snapshot --due --bg`, `sync --bg`, `ledger` và đường dẫn `.cache`: `bin/infra/util.mjs:18-20`, `bin/infra/roots.mjs:8-13`, `bin/bank.mjs:28-32`, `bin/feature/curate/bg.mjs:102-148`, `bin/feature/backlog.mjs:466-492`, `bin/feature/backlog-sync.mjs:1-70`, `bin/feature/audit-snapshot.mjs:12-94`, `bin/feature/sync.mjs:26-96`, `bin/cmd/sync.mjs:1-14`, `bin/feature/ledger.mjs:25-98`, `bin/entity/cache.mjs:5-49`
 - Cấu hình mặc định (`warn_tokens`, `turn_nudge_turns`, `out_max_chars`, `guard_dispatch_ms`, `role_map_wait_ms`, `session_idle_ms`, `sweep_days`, `sweep_cap_sessions`, `snapshot_days`, `signal_days`): `config/defaults.json:2-90`

@@ -8,17 +8,18 @@ Bạn theo dõi tiến độ trên bảng Kanban hoặc `backlog list`, gỡ cá
 
 Mỗi mục đi qua 7 làn (**lane** — giá trị trường `status:` trong **frontmatter**, tức khối siêu dữ liệu kẹp giữa hai dòng `---` ở đầu file).
 Người duy nhất được phép chạy `backlog status` là **status mover** (dispatcher nếu đang điều phối mục đó, ngược lại là phiên đang giữ liên kết nhánh); mọi phiên khác chỉ ghi nhận tiến độ bằng `backlog comment`.
+Các số `1..5` trong sơ đồ tương ứng 5 giai đoạn vòng đời bên dưới; mục `6` mô tả cách theo dõi toàn bộ bảng qua Kanban, cờ `drift` và dọn dẹp.
 
 ```mermaid
 flowchart LR
-    triage["triage<br/>Ý tưởng"] -->|"Có Intent"| ready["ready<br/>Sẵn sàng"]
-    todo["todo<br/>Chờ điều kiện"] -->|"Xong chờ"| ready
-    ready -->|"Mover:<br/>claim + assign"| running["running<br/>Đang làm"]
-    running -->|"Mover:<br/>mở PR"| review["review<br/>Chờ review"]
-    running -.->|"Cần bạn<br/>duyệt"| blocked["blocked<br/>Chờ bạn"]
+    triage["1. triage<br/>Ý tưởng"] -->|"Có Intent"| ready["1. ready<br/>Sẵn sàng"]
+    todo["1. todo<br/>Chờ điều kiện"] -->|"Xong chờ"| ready
+    ready -->|"Mover:<br/>claim + assign"| running["2. running<br/>Đang làm"]
+    running -->|"Mover:<br/>mở PR"| review["3. review<br/>Chờ review"]
+    running -.->|"Cần bạn<br/>duyệt"| blocked["4. blocked<br/>Chờ bạn"]
     review -.->|"Chờ bạn"| blocked
     blocked -.->|"Gỡ chặn"| running
-    review -->|"PR merge /<br/>done"| done["done<br/>Hoàn thành"]
+    review -->|"PR merge /<br/>done"| done["5. done<br/>Hoàn thành"]
 ```
 
 ## Từng giai đoạn của một mục
@@ -33,7 +34,7 @@ Hệ thống tự xác định làn đầu vào theo 3 quy tắc:
 
 - Thiếu `Intent:` (một dòng nêu lý do và đích hoàn thành kiểm chứng được): vào `triage`.
 - Có `Intent:` và có `waits-on:` (trỏ tới một mã mục đang mở hoặc một điều kiện chờ dạng văn bản): vào `todo`.
-- Có `Intent:` và không có `waits-on:` (hoặc mã mục trong `waits-on:` đã nằm trong `done/`): vào `ready`, không cần có `assignee:` trước.
+- Có `Intent:` và không có `waits-on:`: vào `ready`, không cần có `assignee:` trước (nếu truyền `--waits-on` trỏ tới mục đã đóng, cả `backlog add` và `backlog status` đều từ chối với mã thoát `2`; việc tự đẩy sang `ready` khi mục chờ đã đóng chỉ xảy ra khi hệ thống tính lại làn của một mục `todo` đã tồn tại, chẳng hạn trong `backlog sync`).
 
 Mục có thể khai báo thêm `Parent:` (liên kết tới mục cha đang mở hoặc đã đóng), `Measure:` (mã chỉ số audit mục này nhắm tới), và với `kind: fix` cần có `Cause:` (vị trí đầu tiên hệ thống sai) cùng `catchable: yes|no` (quy trình có nên bắt được lỗi này không) trước khi đóng.
 
@@ -50,7 +51,7 @@ Mục có thể khai báo thêm `Parent:` (liên kết tới mục cha đang m�
 
 ### 2. Nhận việc và thực thi (`claim`, `assign`, `running`)
 
-Trước khi sửa mã hoặc khởi chạy worker, status mover gắn mục với một nhánh làm việc riêng bằng `backlog claim <id>`, ghi người phụ trách bằng `backlog assign <id> <agent>`, rồi chuyển làn sang `running` (kèm `--dispatch <ctx_id>` nếu một Orca worker nhận chạy).
+Trước khi sửa mã hoặc khởi chạy worker, status mover gắn mục với một nhánh làm việc riêng bằng `backlog claim <id>`, ghi người phụ trách bằng `backlog assign <id> <agent>`, rồi chuyển làn sang `running` (kèm `--dispatch <ctx_id>` nếu một **Orca worker** — phiên agent phụ do trình điều phối Orca khởi chạy — nhận thực hiện).
 
 - **Item link** (`work/<p>/backlog/<id>.claim`): file 3 dòng gồm tên nhánh (dòng 1), đường dẫn tuyệt đối tới **git common dir** (thư mục `.git` gốc dùng chung giữa kho chính và mọi worktree) ở trường `checkout:` (dòng 2), và mốc thời gian ISO `linked:` (dòng 3).
 - Chạy `backlog claim <id>` không kèm cờ chỉ được phép bên trong một **worktree** (thư mục làm việc git tách nhánh riêng dưới `.worktrees/<slug>-<MMDD>`); lệnh từ chối main checkout và trạng thái **detached HEAD** (trạng thái git trỏ thẳng vào một commit thay vì đứng trên tên nhánh cụ thể).
@@ -173,10 +174,19 @@ Nếu hai bên không khớp, mục được gắn nhãn `[drift: <lý do>]`.
 
 | Thao tác trên UI | Hệ thống làm gì | Lưu ý |
 |---|---|---|
-| **Kéo thả thẻ sang cột khác** | Gửi `POST /api/backlog-status?p=...&status=...`, chạy cùng quy tắc chuyển làn của CLI với `--by "bank ui"` | Không kéo được thẻ vào cột `done`, và **thẻ đã `done` không thể kéo thả** nên không mở lại được mục đã đóng từ bảng Kanban. Thả vào `todo` khi thiếu `waits-on` tự điền `owner moved it to todo in bank ui`; thả vào `blocked` tự ghi bình luận `moved to blocked in bank ui`. Nếu vi phạm luật chuyển làn (HTTP `409`), trình duyệt báo lỗi và giữ thẻ ở cột cũ. |
+| **Kéo thả thẻ sang cột khác** | Gọi máy chủ `bank ui` chạy cùng quy tắc chuyển làn của CLI với tác giả `"bank ui"` | Không kéo được thẻ vào cột `done`, và **thẻ đã `done` không thể kéo thả** nên không mở lại được mục đã đóng từ bảng Kanban. Kéo thả trên `bank ui` không ghi sự kiện vào sổ hành động (`work/<p>/ledger/<YYYY-MM>.jsonl`), khác với lệnh `backlog status` trên CLI. Thả vào `todo` khi thiếu `waits-on` tự điền `owner moved it to todo in bank ui`; thả vào `blocked` tự ghi bình luận `moved to blocked in bank ui`. Nếu vi phạm luật chuyển làn (HTTP `409`), trình duyệt báo lỗi và giữ thẻ ở cột cũ. |
 | **Bấm vào thẻ (hoặc `Enter`/`Space`)** | Mở đọc toàn bộ file mục; nút đóng `✕` đưa bạn quay lại `#kanban` | — |
 | **Bấm `✕` ở đầu cột hoặc bấm vào thanh dọc (`rail`)** | Thu gọn hoặc mở rộng cột đó | Trạng thái lưu trong **localStorage** (bộ nhớ cục bộ của trình duyệt) riêng theo từng bank |
 | **Đổi bộ lọc** | Chọn dự án ở ô `Project` trên **thanh bên trái** của giao diện (thanh tiêu đề Kanban chỉ hiện chip dự án tĩnh); ngay trên thanh tiêu đề Kanban có gom nhóm theo mục cha (`group by parent` / `no grouping`), lọc theo mục cha (`parent: all`) và công tắc `stale only` (chỉ hiện thẻ có chip `idle`) | Các tùy chọn `group`, `parent`, `stale` được lưu trong `localStorage` |
+
+| Mục | Chi tiết |
+|---|---|
+| **Khi nào chạy** | Mỗi lần chạy `backlog list`, tải tab Kanban trong `bank ui`, hoặc khi bạn kéo thả thẻ trên giao diện |
+| **Ai làm** | Hệ thống tự tính cờ `drift`, `idle` và khối `Cleanup` khi đọc danh sách; bạn duyệt và kéo thẻ trên `bank ui` |
+| **Điều kiện chặn** | Kéo thả bị từ chối (HTTP `409`) nếu vi phạm luật chuyển làn; thẻ `done` không kéo được; `gh` lỗi khiến cờ `gh as of <age>` giữ nguyên cho tới lần `backlog sync` thành công |
+| **Để lại gì** | Xem danh sách chỉ đọc; kéo thả thẻ cập nhật frontmatter (`status:`, `touched:`, `waits-on:` nếu vào `todo`), thêm bình luận (nếu vào `blocked`), không ghi sổ hành động |
+| **Measure phủ** | Chưa kiểm chứng (không có chỉ số đo riêng cho lượt xem hoặc kéo thả trên Kanban) |
+| **Cách kiểm** | `node bin/bank.mjs backlog list` hoặc mở `node bin/bank.mjs ui` tại tab `#kanban` |
 
 ## Khi lệnh backlog bị từ chối
 
@@ -210,7 +220,8 @@ Nếu hai bên không khớp, mục được gắn nhãn `[drift: <lý do>]`.
 |---|---|---|
 | `claim` ở main checkout hoặc detached HEAD | Không cho gắn link trực tiếp vào checkout chính hay HEAD rời (thoát `1`) | Tạo worktree bằng `git worktree add .worktrees/<branch> -b <branch>` rồi `claim` từ đó, hoặc truyền đủ `--branch` và `--checkout` |
 | Truyền lẻ `--branch` hoặc `--checkout` | Hai cờ này bắt buộc đi cùng nhau, và thư mục `--checkout` phải là git checkout tồn tại (thoát `2`) | Truyền đủ cả hai cờ với đường dẫn git hợp lệ |
-| Mục đang bị nhánh khác giữ (`taken by <owner>`) | `claim`, `release`, `drop`, `done` từ chối ghi đè link của nhánh khác (thoát `1`) | Chạy từ đúng nhánh giữ link, hoặc truyền `--force` (chỉ khi nhánh kia đã bị xóa) |
+| Mục đang bị nhánh khác giữ khi chạy `claim` (`taken by <owner>`) | `backlog claim` bỏ qua `--force` và thoát `1`, không ghi đè link của nhánh khác | Nếu nhánh cũ đã bị xóa, chạy `backlog release <id> --force` trước rồi mới chạy `backlog claim <id>` |
+| Mục đang bị nhánh khác giữ khi chạy `release`, `drop`, `done` | Từ chối thay đổi link của nhánh khác khi thiếu `--force` (thoát `1`) | Chạy từ đúng nhánh giữ link, hoặc truyền `--force` (chỉ khi nhánh kia đã bị xóa) |
 | File `done/<id>-<today>.md` đã tồn tại | `backlog done` từ chối ghi đè mục cùng tên đã đóng trong ngày (thoát `2`) | Kiểm tra file trong `backlog/done/` trước khi xử lý tiếp |
 | Lỗi cờ hoặc chỉ số ở `backlog todo` | Cờ lạ, không có dòng Todo mở, chỉ số ngoài `1..N`, hoặc vừa `--done` vừa `--replace` cùng chỉ số (thoát `2`) | Chạy `backlog show <id>` xem lại số thứ tự mới nhất rồi gọi lại |
 | Thiếu thư mục `BANK` hoặc ngữ cảnh dự án | Các lệnh đọc/ghi thoát `2` (riêng `backlog sync --bg` khi thiếu `BANK` và `backlog sync` khi thiếu dự án thoát `0`) | Đặt `MEMORY_BANK` hợp lệ hoặc chạy trong repo git / truyền `--project <tên>` |
@@ -241,7 +252,7 @@ Nếu hai bên không khớp, mục được gắn nhãn `[drift: <lý do>]`.
 | Mã chỉ số | Câu hỏi nó trả lời |
 |---|---|
 | `backlog-throughput-and-merge-time` | Theo từng tuần từ `work/*/ledger/*.jsonl`, có bao nhiêu lượt `backlog:done`, `dispatch`, `merge` và trung vị số giờ từ `dispatch` đến `merge` là bao nhiêu? |
-| `orchestrate-handoff-to-merge-hours-median` | Theo từng tuần, trung vị số giờ từ lúc giao việc (`handoffAt`) đến lúc merge (`endedAt`) cho các `orca-run` kết thúc bằng `merge` là bao nhiêu? |
+| `orchestrate-handoff-to-merge-hours-median` | Theo từng tuần, trung vị số giờ từ lúc giao việc (`handoffAt`) đến lúc merge (`endedAt`) cho các **orca-run** (một lượt chạy trọn vẹn của một mục backlog qua Orca, từ lần giao việc đầu tiên đến khi PR merge, đóng tay hoặc hủy) kết thúc bằng `merge` là bao nhiêu? |
 | `fix-prs-per-merged-pr` | Theo từng tháng, tỷ lệ PR kiểu `fix` trên tổng số PR đã merge là bao nhiêu? |
 
 !!! note "Ghi chú về chỉ số chưa triển khai"
@@ -310,7 +321,8 @@ orchestrate / Time
 - Thực thi các lệnh CLI (`list`, `show`, `add`, `status`, `applyStatus`, `assign`, `comment`, `todo`, `claim`, `release`, `drop`, `done`, `sync`): `bin/feature/backlog.mjs:16-494`
 - Đồng bộ GitHub PR và tự mở khóa `waits-on`: `bin/feature/backlog-sync.mjs:11-70`
 - Bộ nhớ đệm `backlog-sync.json` và thư mục `.cache`: `bin/entity/cache.mjs:5-49`
-- Sổ hành động `work/<p>/ledger/<YYYY-MM>.jsonl`: `bin/entity/action-ledger.mjs:38-72`
+- Sổ hành động `work/<p>/ledger/<YYYY-MM>.jsonl` và lệnh `bank ledger`: `bin/entity/action-ledger.mjs:38-72`, `bin/feature/ledger.mjs:25-39`, `bin/feature/ledger.mjs:75-90`
+- Nạp mục đang `claim` ở đầu phiên (`context works`) và cảnh báo worktree chưa gắn mục (`git-guard`): `bin/feature/context.mjs:58-93`, `bin/feature/git-guard.mjs:53-67`
 - Hook và adapter kích hoạt `backlog sync --bg` đầu phiên: `hooks/hooks.json:43-57`, `adapters/agy/bank.mjs:47`, `adapters/opencode/bank.js:188`
 - API máy chủ `bank ui` cho Kanban (`uiStateSnapshot`, `firstBlockedReason`, `POST /api/backlog-status`): `bin/feature/serve.mjs:113-119`, `bin/feature/serve.mjs:178-190`, `bin/feature/serve.mjs:309-319`
 - Giao diện, bộ lọc thanh bên trái (`#pj`) và tương tác kéo thả tab Kanban (`DONE_DAYS`, `kanbanCard`, `moveCard`, `kanbanView`): `bin/feature/serve.html:2211`, `bin/feature/serve.html:2272-2293`, `bin/feature/serve.html:2542-2556`, `bin/feature/serve.html:3160-3331`

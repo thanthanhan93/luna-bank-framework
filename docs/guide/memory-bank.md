@@ -46,7 +46,7 @@ Nội dung trong `knowledge/` luôn được coi là dữ liệu tham khảo, kh
 | **Ai ghi và khi nào** | Phiên làm việc ghi ngay khi xác minh xong một sự thật đạt chuẩn hoặc khi tạo/sửa pointer; bước viết của `curate` đề xuất từ log (bạn có quyền phủ quyết); `/overview` viết lại `overview.md` |
 | **Ai đọc và khi nào** | Đầu phiên nhận **INDEX** (`bank context index`, tối đa `120` dòng, gồm `global` + `<project>`, bỏ qua note có `invalid_at:`); trong phiên tra cứu qua `bank search` (kết hợp **FTS** — tìm kiếm toàn văn theo từ khóa — và **vector** — tìm kiếm theo ngữ nghĩa — tại `.cache/bank.db`) hoặc `rg` |
 | **Phép thử để được vào layer** | Đạt đủ **4 điều kiện của knowledge test**: (1) ngoài phạm vi tự thay đổi và ổn định (không phải ảnh chụp trạng thái tức thời); (2) kiểm chứng lại được qua `source:`; (3) mỗi note đúng một chủ thể với mệnh đề sự thật; (4) không dễ tìm lại ngay trong repo hiện tại (pointer được miễn điều kiện 4) |
-| **Cách kiểm (`bank check`)** | Báo lỗi nếu thiếu frontmatter bắt buộc hoặc dính secret; cảnh báo nếu note (không phải overview, chưa invalidate) vượt ngưỡng `8.000` ký tự, tham chiếu kèm số dòng, đường dẫn không tồn tại, commit lạ hoặc `INDEX` vượt `120` dòng |
+| **Cách kiểm (`bank check`)** | Báo lỗi (thoát mã `1`) nếu thiếu frontmatter bắt buộc, dính secret, hoặc `INDEX` vẫn vượt `120` dòng sau khi đã gộp gọn; cảnh báo nếu note (không phải overview, chưa invalidate) vượt ngưỡng `8.000` ký tự, tham chiếu kèm số dòng, đường dẫn không tồn tại, commit lạ hoặc `INDEX` vượt `120` dòng nên phải gộp xuống một dòng mỗi scope |
 
 !!! note "Vô hiệu hóa (invalidate) thay vì xóa file"
     Khi một sự thật hoặc ghi chú trở nên sai lệch, hệ thống gắn `invalid_at: YYYY-MM-DD` (ở dòng sự thật hoặc ở frontmatter) và giữ nguyên file để bảo toàn lịch sử; mục bị vô hiệu hóa tự động biến mất khỏi `INDEX` và `bank search`.
@@ -93,7 +93,7 @@ Mọi tệp trong `work/` đều mang tính tiêu hủy được sau khi xong vi
 | **Đường dẫn và tên file** | `skills/<scope>/<name>/SKILL.md` (`<name>` là cụm động từ mệnh lệnh, trùng với tên thư mục) |
 | **Frontmatter bắt buộc** | `name:` (trùng tên thư mục), `description:` (một dòng trong ngoặc kép `"<cues>. Use to <outcome>."`, tối đa `250` ký tự, không chứa `"` hoặc `\`), `source:` (nhân chứng, cấm URL), `created:`; tùy chọn `match-command:` (**regex** — biểu thức chính quy khớp lệnh shell để audit đo tỷ lệ bỏ sót) |
 | **Ai ghi và khi nào** | Chỉ ghi khi bạn duyệt qua `/curate` hoặc yêu cầu trực tiếp ("lần sau khi X thì làm Y") |
-| **Ai đọc và khi nào** | `skills-sync` tạo **symlink** (liên kết tượng trưng trỏ về thư mục gốc) cho `skills/global/*` vào `~/.claude/skills/` và `skills/<project>/*` vào `<checkout>/.claude/skills/` ở chế độ **git-excluded** (loại khỏi theo dõi git cục bộ để không làm bẩn repo); `bank context skills` liệt kê danh sách project skill đầu phiên; agent tự nạp khi gặp dấu hiệu khớp `description` |
+| **Ai đọc và khi nào** | Lệnh `bank skills-sync` (chạy tự động mỗi đầu phiên qua hook trên Claude Code và phiên chính trên OpenCode, cũng có thể chạy thủ công) tạo **symlink** (liên kết tượng trưng trỏ về thư mục gốc) cho `skills/global/*` vào `~/.claude/skills/` và `skills/<project>/*` vào `<checkout>/.claude/skills/` ở chế độ **git-excluded** (loại khỏi theo dõi git cục bộ để không làm bẩn repo); `bank context skills` liệt kê danh sách project skill đầu phiên; agent tự nạp khi gặp dấu hiệu khớp `description` |
 | **Phép thử để được vào layer** | Bài học gắn với một khoảnh khắc hoặc hành động cụ thể có thể nhận diện qua `description` (ngược với `rules/` là hành vi liên tục không có điểm dừng) |
 | **Cách kiểm (`bank check`)** | Báo lỗi nếu thiếu `SKILL.md`, thiếu trường bắt buộc, `name` khác thư mục, `description` sai định dạng hoặc vượt `250` ký tự, `source` là URL, `match-command` sai regex, hoặc dính secret; cảnh báo khi trùng tên system/framework skill hoặc tổng `description` vượt ngân sách (`10.000` ký tự cho learned skills hoặc `8.000` ký tự ngân sách danh sách CLI) |
 
@@ -107,11 +107,11 @@ Mọi tệp trong `work/` đều mang tính tiêu hủy được sau khi xong vi
 |---|---|
 | **Nó giữ gì** | Khai báo điều kiện kích hoạt (`GUARD.md`), thông điệp gửi tới agent khi kích hoạt, tệp mã kiểm tra tùy chọn và bộ **fixture** (dữ liệu kiểm thử mẫu định sẵn đầu vào và kết quả mong đợi) dưới `fixtures/` |
 | **Đường dẫn và tên file** | `guards/<scope>/<id>/GUARD.md`, tùy chọn tệp mã kiểm tra và `fixtures/<name>.json` (`<id>` tối đa `60` ký tự, duy nhất trên toàn mọi scope) |
-| **Frontmatter bắt buộc** | `id:`, `behaviour:`, `fact:`, `source:` (`user order` hoặc dòng `Lessons:`/`Failures:` kèm trích dẫn người dùng; cấm `CORRECTS`), `created:`, `event:` (`prompt-submit`, `before-tool`, `after-tool`, `pre-compact`, `subagent-start`), `effect:` (duy nhất một trong `block` hoặc `inject`), kèm ít nhất một khóa `match-*` hoặc tệp mã kiểm tra |
+| **Frontmatter bắt buộc** | `id:`, `behaviour:`, `fact:`, `source:` (`user order` hoặc dòng `Lessons:`/`Failures:` kèm trích dẫn người dùng; cấm dòng **CORRECTS** — dòng ghi trong `Facts:` của log khi phát hiện ghi chú hoặc quy tắc bị sai/lỗi thời), `created:`, `event:` (`prompt-submit`, `before-tool`, `after-tool`, `pre-compact`, `subagent-start`), `effect:` (duy nhất một trong `block` hoặc `inject`), kèm ít nhất một khóa `match-*` hoặc tệp mã kiểm tra |
 | **Ai ghi và khi nào** | Chỉ tạo/sửa theo lệnh trực tiếp của bạn (hoặc khi bạn duyệt đề xuất); tác giả sửa mã nguồn rồi kiểm tra bằng `bank check` |
 | **Ai đọc và khi nào** | **Dispatcher** (bộ điều phối `bank guard run` nhận sự kiện từ hook CLI và gọi các guard phù hợp); mọi lỗi khi kiểm tra đều chạy **fail-open** (cho thao tác đi tiếp thay vì chặn nhầm phiên làm việc) và ghi tín hiệu vào `.cache/guards/`; `bank guard list` và `bank guard show <id>` để tra cứu |
 | **Phép thử để được vào layer** | Đạt đủ **3 điều kiện**: (1) phục vụ đúng một hành vi; (2) đọc chính dữ kiện của sự kiện hoặc trạng thái liên quan đến hành vi đó; (3) tác động (`block` hoặc `inject`) trước bước kế tiếp của agent, thuộc đúng 6 cặp `(event, effect)` hợp lệ |
-| **Cách kiểm (`bank check`)** | Báo lỗi nếu thiếu trường bắt buộc, `source` không phải nhân chứng hợp lệ, cặp `(event, effect)` ngoài 6 ô hợp lệ, nội dung vượt `2.000` ký tự, trùng `id` giữa các scope, thiếu cả khóa `match-*` lẫn tệp mã kiểm tra, dính secret, hoặc `fixtures/` lỗi (bắt buộc có ít nhất 1 mẫu `fire` và 1 mẫu `pass`); cảnh báo nếu không thấy bản ghi dispatcher trong các phiên gần đây hoặc còn khóa `cli:` cũ |
+| **Cách kiểm (`bank check`)** | Báo lỗi nếu thiếu trường bắt buộc, `source` không phải nhân chứng hợp lệ, cặp `(event, effect)` ngoài 6 ô hợp lệ, nội dung vượt `2.000` ký tự, trùng `id` giữa các scope, thiếu cả khóa `match-*` lẫn tệp mã kiểm tra, dính secret, hoặc `fixtures/` lỗi (bắt buộc có ít nhất 1 mẫu `fire` và 1 mẫu `pass`); cảnh báo nếu khai báo guard chặn `pre-compact` (`effect: block`, chưa được định tuyến trên OpenCode và Antigravity), không thấy bản ghi dispatcher trong các phiên gần đây, hoặc còn khóa `cli:` cũ |
 
 ## Một bài học nên nằm ở layer nào
 
@@ -137,7 +137,7 @@ Nếu một hành vi đã biết cách kiểm tra tự động bằng điều ki
 | Tài liệu bền vững cho repo không nhận docs PR | `docs/<project>/` | Có (`bank sync`) |
 | Sổ quyết định từ chối/bỏ qua của curate | `curate/decisions.jsonl` | Có (`bank sync`) |
 | Lịch sử ảnh chụp và kết quả chấm điểm audit | `audit/history.jsonl`, `audit/judge/` | Có (`bank sync`) |
-| Bộ nhớ đệm cục bộ (chỉ mục SQLite `bank.db`, nháp curate, tín hiệu guard, trạng thái `role-map`) | `.cache/` | Không (tự `.gitignore`) |
+| Bộ nhớ đệm cục bộ (chỉ mục SQLite `bank.db`, nháp curate, tín hiệu guard, trạng thái **role-map** — bảng ánh xạ phiên làm việc với vai trò chính hoặc worker) | `.cache/` | Không (tự `.gitignore`) |
 
 ### (b) Nằm ngoài bank
 
@@ -147,7 +147,7 @@ Nếu một hành vi đã biết cách kiểm tra tự động bằng điều ki
 | **Transcript** | Bản ghi phiên gốc của Claude Code (JSONL), OpenCode (`opencode.db`), Antigravity (`transcript_full.jsonl`) | Không lưu trong bank; `stub` trong `work/<p>/log/` chỉ trỏ đường dẫn tới transcript |
 | **System skills** | `~/.agents/skills/` | Bank không bao giờ tự chỉnh sửa; `bank check` cảnh báo nếu learned skill trùng tên |
 | **Framework skills & commands** | `prompts/skills/` và `prompts/commands/` trong repo framework | Đi kèm mã nguồn framework, được `bank setup` tạo symlink vào `~/.claude/skills/` và `~/.gemini/config/skills/` |
-| **Symlink kỹ năng và rule cấp máy/repo** | `~/.claude/rules/bank`, `~/.claude/skills/`, `<checkout>/.claude/skills/` | Liên kết trỏ về `bank/rules/global` và `bank/skills/` do `bank setup` và `skills-sync` quản lý (`<checkout>/.claude/skills/` được git-excluded) |
+| **Symlink kỹ năng và rule cấp máy/repo** | `~/.claude/rules/bank`, `~/.claude/skills/`, `<checkout>/.claude/skills/` | Liên kết trỏ về `bank/rules/global` và `bank/skills/` do `bank setup` và `bank skills-sync` quản lý (`<checkout>/.claude/skills/` được git-excluded) |
 
 ## Đo và kiểm
 
@@ -192,7 +192,8 @@ Các lệnh dưới đây dùng lệnh `bank` đã được `bank setup` cài v�
    ```sh
    bank search "memory bank"
    ```
-   Dạng đầu ra chuẩn (mã thoát `0`): trả về danh sách các ghi chú khớp nhất (mặc định `5` kết quả), mỗi mục gồm đường dẫn `knowledge/<scope>/<slug>.md`, chế độ khớp (`fts+sem` hoặc `fts-only`), điểm **cosine** (độ tương đồng ngữ nghĩa từ `0` đến `1`), dòng `summary:` và đoạn trích nội dung bên dưới.
+   Dạng đầu ra chuẩn (mã thoát `0`): khi không gọi được mô hình nhúng (embedding), đầu ra có thêm một dòng trạng thái mở đầu `# mode: fts-only (...)`; bên dưới là danh sách ghi chú khớp nhất (mặc định `5` kết quả, hoặc `# no matches` nếu không có).
+   Mỗi kết quả gồm 2 dòng: dòng đầu có 4 cột phân tách bằng tab là đường dẫn `knowledge/<scope>/<slug>.md`, kênh khớp (`fts+sem`, `fts` hoặc `sem`), điểm khớp (`cos=...` cho kết quả có `sem`/`fts+sem` — độ tương đồng ngữ nghĩa **cosine** từ `0` đến `1`, hoặc `bm25=...` cho kết quả thuần `fts` — điểm xếp hạng từ khóa **BM25**), và câu tóm tắt ở cột thứ 4 (không có nhãn `summary:`); dòng thứ hai là đoạn trích bắt đầu bằng `> `.
 
 4. **Xem hoạt động và nhật ký phiên gần đây**:
    ```sh
@@ -203,8 +204,9 @@ Các lệnh dưới đây dùng lệnh `bank` đã được `bank setup` cài v�
 5. **Kiểm tra cấu trúc thư mục thực tế của bank (chỉ đọc)**:
    ```sh
    ls -1 ~/bank/rules ~/bank/knowledge ~/bank/work ~/bank/skills ~/bank/guards ~/bank/docs
+   ls -1 ~/bank/work/<project>
    ```
-   Dạng đầu ra chuẩn (mã thoát `0`): liệt kê 5 thư mục lớp cùng `docs/` ở gốc `~/bank/`, bên trong chia theo `global` và tên từng dự án; trong `work/<project>/` chứa các mục con như `backlog`, `CURRENT_HANDOFF.md`, `docs`, `ledger`, `log`, `RENAMES.md`.
+   Dạng đầu ra chuẩn (mã thoát `0`): lệnh đầu liệt kê 5 thư mục lớp cùng `docs/` ở gốc `~/bank/`, bên trong chia theo `global` và tên từng dự án; lệnh thứ hai liệt kê các mục bên trong một dự án cụ thể (ví dụ `backlog`, `CURRENT_HANDOFF.md`, `docs`, `ledger`, `log`, `RENAMES.md`).
 
 ## Nguồn
 
@@ -218,12 +220,14 @@ Các lệnh dưới đây dùng lệnh `bank` đã được `bank setup` cài v�
 - Bố cục lưu trữ bank và bảng tín hiệu bền vững / `.cache/`: `docs/map/data-layout.md:5-51`
 - Đặc tả hành vi `bank context`, `bank check`, `bank ui` và bất biến: `docs/spec/memory/README.md:7-100`, `docs/spec/memory/README.md:245-315`
 - Đặc tả kiểm định guard và dispatcher: `docs/spec/memory/guards.md:1-70`
-- Khai báo lớp và kiểm tra lint thực tế trong mã nguồn: `bin/entity/layers.mjs:9-23`, `bin/entity/rule.mjs:16-23`, `bin/entity/note.mjs:65-79`, `bin/entity/skill.mjs:10-28`, `bin/entity/skill.mjs:45-116`, `bin/entity/guard-lint.mjs:8-94`
+- Khai báo lớp, cặp guard chưa định tuyến (`UNROUTED`) và kiểm tra lint thực tế: `bin/entity/layers.mjs:9-23`, `bin/entity/rule.mjs:16-23`, `bin/entity/note.mjs:65-79`, `bin/entity/skill.mjs:10-28`, `bin/entity/skill.mjs:45-116`, `bin/entity/guard.mjs:9-23`, `bin/entity/guard-lint.mjs:8-94`
 - Nạp ngữ cảnh đầu phiên (`bank context`, `--global` không giới hạn `10.000` ký tự, ghi chú `~/.claude/rules/bank`): `bin/feature/context.mjs:120-239`
+- Tìm kiếm kết hợp (`bank search`: `fts+sem`/`fts`/`sem`, `# mode: fts-only`, `cos=`/`bm25=`, cột tóm tắt thứ 4): `bin/feature/search.mjs:200-275`
+- Đồng bộ symlink skill đầu phiên (`bank skills-sync`): `hooks/hooks.json:44-49`, `adapters/opencode/bank.js:203-205`
 - Đóng log (`bank log-close`) và gắn `closed:` khi `SessionEnd` (`bank log-stub`): `bin/feature/log-close.mjs:1-17`, `bin/feature/log-stub.mjs:22-261`
 - Chuẩn bị đầu vào cho curate (`rules`, `index`, `decisions`, `skills`): `bin/feature/curate/inputs.mjs:1-48`
 - Thiết lập symlink framework skills, `~/.claude/rules/bank` và `~/.local/bin/bank`: `bin/feature/setup.mjs:131-149`, `bin/feature/setup.mjs:225-249`
-- Triển khai `bank check` và chạy fixture guard: `bin/feature/check.mjs:71-348`, `bin/feature/guard-check.mjs:95-125`
+- Triển khai `bank check` (bao gồm lỗi `INDEX` vượt `120` dòng sau khi gộp) và chạy fixture guard: `bin/feature/check.mjs:71-348`, `bin/feature/guard-check.mjs:95-125`
 - Lệnh xem báo cáo chỉ số audit (`bank audit report`): `bin/cmd/audit.mjs:1-10`, `bin/feature/audit/report.mjs:1-48`
 - Các ngưỡng cấu hình mặc định (`note_warn_chars`, `rules_warn_chars`, `skills_desc_warn_chars`, `warn_chars`, `index_max_lines`, `default_k_count`): `config/defaults.json:12-28`, `config/defaults.json:130-139`
-- Định nghĩa và script các chỉ số đo lường audit về bank: `docs/spec/audit/instruments.md:154-220`, `docs/spec/audit/instruments.md:290-330`, `docs/spec/audit/instruments.md:447-490`, `bin/feature/audit/measure/skill-miss-share.mjs:1-54`, `bin/feature/audit/measure/guard-pass-fail-and-top-5.mjs:1-69`, `bin/feature/audit/measure/session-start-chars.mjs:1-8`, `bin/feature/audit/measure/session-start-composition.mjs:1-44`, `bin/feature/audit/measure/backlog-throughput-and-merge-time.mjs:1-71`
+- Định nghĩa, bộ thu thập và script các chỉ số đo lường audit về bank: `docs/spec/audit/instruments.md:154-220`, `docs/spec/audit/instruments.md:290-330`, `docs/spec/audit/instruments.md:447-490`, `bin/feature/audit-bank-scan.mjs:9-14`, `bin/feature/audit/collect/bank-use.mjs:6-24`, `bin/feature/audit/measure/bank-search-zero-hit-share.mjs:7-14`, `bin/feature/audit/measure/skill-miss-share.mjs:1-54`, `bin/feature/audit/measure/guard-pass-fail-and-top-5.mjs:1-69`, `bin/feature/audit/measure/session-start-chars.mjs:1-8`, `bin/feature/audit/measure/session-start-composition.mjs:1-44`, `bin/feature/audit/measure/backlog-throughput-and-merge-time.mjs:1-71`
