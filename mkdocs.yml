@@ -54,4 +54,7 @@ extra_css:
 
 nav:
   - Trang chủ: index.md
+  - Memory Bank: memory-bank.md
+  - Hooks: hooks.md
+  - Backlog: backlog.md
   - Curate: curate.md

@@ -13,7 +13,13 @@ Goal: understand fast, never add complexity. A page that needs explaining is a b
 - Build: `mkdocs build --strict`. Preview: `mkdocs serve`. Install `mkdocs-material` in any venv; the "no npm deps" rule covers the bank, not docs tooling.
 - Spec and map docs own definitions. A page points to them in Sources and never restates them.
 
-## Page shape, in order
+## Page types
+
+- **Process** (curate, hooks, backlog): the thread is an object that moves through stages. Use the shape below.
+- **Structure** (memory bank): the page is a rule book. Replace steps 2-4 with: a structure diagram, one table per part (what it holds, path and name, required fields, who writes, who reads, entry test, how to check), and a "which part does this belong to" decision. Keep summary, measures and sources.
+- **By role** (orchestration): a table of roles (who does what, what it reads, where it stops) instead of stages.
+
+## Page shape (process), in order
 
 1. Summary, 3 lines: what it does, when it runs, what the owner does.
 2. One diagram of the thread: the object that moves through the system (the log for curate; pick one thread per topic).
