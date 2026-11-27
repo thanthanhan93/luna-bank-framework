@@ -1,0 +1,11 @@
+{
+  "expect": "pass",
+  "env": { "MEMORY_BANK": "fixtures/sample-bank" },
+  "event": {
+    "hook_event_name": "PostToolUse",
+    "session_id": "fx-pass-2",
+    "cwd": "/tmp",
+    "tool_name": "Bash",
+    "tool_input": { "command": "echo \"backlog add demo\"" }
+  }
+}
