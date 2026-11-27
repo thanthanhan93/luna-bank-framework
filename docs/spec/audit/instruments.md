@@ -90,7 +90,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 - Helper for the judge: whether the body contains the first 7 characters of `headRefOid`.
 
 **Judge.**
-- Judge id J1, measure id `verified-body-complete`, unit share.
+- Judge id J1, measure id `verified-body-complete` (`bin/feature/audit/measure/verified-body-complete.mjs`), unit share.
 - Per PR it labels three facts, each `yes`/`no`: suite and result named, head named, untested parts listed; an item counts when all three are `yes`.
 - Evidence: the quoted body line per `yes`.
 - Sample: 20 orchestrate PRs, seeded; owner checks 5.
@@ -129,6 +129,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Judge.**
 - Judge id J3: per run, the task kind from a fixed list (`feat`, `fix`, `refactor`, `docs-spec`, `research`, `chore`), with the first human turn quoted.
+- Measure id `consistency-run-kind-share` (`bin/feature/audit/measure/consistency-run-kind-share.mjs`), unit share, per kind from J3 labels.
 - Sample: 20 runs, seeded; owner checks 5.
 
 **Reuse.** None: `A/orchestration/runs.json` holds agent models per run, but no split by kind (reuse report row 4).
@@ -355,6 +356,7 @@ Status: out of scope (owner 2026-11-26).
 
 **Judge.**
 - Judge id J7: per human turn, one class of the rater brief `D/2026-11-14-orchestrate-vs-pstack-rater-brief.md` (G, A, Q, C, R, F, N, S, X, H, Z), with its priority order and the cited source for G, A, Q.
+- Measure id `autonomy-turn-class-share` (`bin/feature/audit/measure/autonomy-turn-class-share.mjs`), unit share, per J7 class of the judged turns.
 - Sample: 20 runs, seeded, all turns of each; owner checks 5 runs.
 
 **Reuse.** `A/orchestration/s04_runs.py` splits runs but reads `/tmp/bank-audit-2026-11-14/orchestration/events.jsonl` (line 3-5) and misses the `orchestration` skill form; its segmenting rule is reusable as design.
@@ -366,7 +368,7 @@ The rater brief's classes are reusable; its set paths and blind rule are specifi
 ### orchestrate / Flexibility
 
 **Script.**
-- Measure id `unwanted-stop-or-workaround-share`, per kind, unit share.
+- Measure id `unwanted-stop-or-workaround-share` (`bin/feature/audit/measure/unwanted-stop-or-workaround-share.mjs`), per kind, unit share.
 - Inputs: `orca-run` rows; human turns; run args from the invocation text.
 - Steps: list `orca-run` rows; read J8 labels; labelled runs / runs, per kind from J3.
 - Missing: stop reasons and kind (J3/J8 pending).

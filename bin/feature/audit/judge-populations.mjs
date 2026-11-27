@@ -1,4 +1,4 @@
-// Judge populations: lists candidate items per judge id (J2, J4-J6, J9-J10) from repo-readable sources or reports no-population.
+// Judge populations: lists candidate items per judge id (J1-J10) from repo-readable sources or reports no-population.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { DAY_MS } from '../../infra/config.mjs';
@@ -13,6 +13,7 @@ import { listDoneIn } from '../../entity/backlog.mjs';
 import { curateDir } from '../../entity/cache.mjs';
 import { RUN_RE, runFilesOrFlat, runProject } from '../../entity/run.mjs';
 import { applyLists } from '../../entity/curate-apply.mjs';
+import { recentTranscripts } from '../../source/claude.mjs';
 
 const PR_FIELDS = ['number', 'title', 'mergedAt', 'body', 'headRefOid'];
 const dayAt = ms => today(new Date(ms + 12 * 3600e3));
@@ -56,6 +57,136 @@ function transcriptExcerpt(stubText, needle) {
 
 const okPop = (items, expectedSubIds) => ({ status: 'ok', items, expectedSubIds });
 const noPop = reason => ({ status: 'no-population', reason, items: [] });
+
+const orcaRuns = (bank, week) => readHistory(bank).filter(r => r.kind === 'orca-run' && r.week === week);
+const runIdOf = r => `${r.project}/${r.item}:${r.handoffAt}`;
+const runSessionIds = r => [...r.sessions, ...(r.dispatcherSession ? [r.dispatcherSession] : [])];
+
+const contentText = content => {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
+  return '';
+};
+
+function transcriptEvents(paths, handoffMs, endedMs) {
+  const events = [];
+  for (const path of paths) {
+    let raw = '';
+    try { raw = readFileSync(path, 'utf8'); } catch { continue; }
+    for (const line of raw.split('\n')) {
+      if (!line.trim()) continue;
+      let o;
+      try { o = JSON.parse(line); } catch { continue; }
+      const ms = Date.parse(o?.timestamp);
+      if (!Number.isFinite(ms) || ms < handoffMs || ms > endedMs) continue;
+      if (o.type === 'user' && o.origin?.kind === 'human') {
+        const text = contentText(o.message?.content).trim();
+        if (text) events.push({ ms, kind: 'human', text, tools: [] });
+      } else if (o.type === 'assistant') {
+        const text = contentText(o.message?.content).trim();
+        const tools = Array.isArray(o.message?.content)
+          ? o.message.content.filter(b => b?.type === 'tool_use' && typeof b.name === 'string').map(b => ({ name: b.name, command: typeof b.input?.command === 'string' ? b.input.command : '' }))
+          : [];
+        if (text || tools.length) events.push({ ms, kind: 'assistant', text, tools });
+      }
+    }
+  }
+  return events.sort((a, b) => a.ms - b.ms);
+}
+
+function runTurns(run) {
+  const handoffMs = Date.parse(run.handoffAt), endedMs = Date.parse(run.endedAt);
+  const sessions = runSessionIds(run);
+  if (!Number.isFinite(handoffMs) || !Number.isFinite(endedMs) || !sessions.length) return null;
+  const paths = new Set();
+  for (const t of recentTranscripts(handoffMs)) {
+    for (const id of [t.session_id, basename(t.transcript_path, '.jsonl')]) {
+      if (id && sessions.includes(id)) paths.add(t.transcript_path);
+    }
+  }
+  if (!paths.size) return null;
+  const events = transcriptEvents([...paths], handoffMs, endedMs);
+  const turns = [];
+  let prevAssistant = '';
+  for (const e of events) {
+    if (e.kind === 'assistant') { if (e.text) prevAssistant = e.text; continue; }
+    turns.push({ text: e.text, prev: prevAssistant });
+  }
+  return { turns, toolCalls: events.flatMap(e => e.kind === 'assistant' ? e.tools : []) };
+}
+
+function popJ1({ bank, week, repo }) {
+  const runs = orcaRuns(bank, week).filter(r => r.end === 'merge' && typeof r.pr === 'number' && r.pr !== null);
+  if (!runs.length) return okPop([], null);
+  const prs = mergedPrs(repo, PR_FIELDS);
+  if (!prs) return { status: 'error', error: 'merged PRs unavailable (gh failed)', items: [] };
+  const byNumber = new Map(prs.map(p => [p.number, p]));
+  const seen = new Set(), items = [];
+  for (const run of runs) {
+    if (seen.has(run.pr)) continue;
+    seen.add(run.pr);
+    const body = byNumber.get(run.pr)?.body;
+    if (typeof body !== 'string' || !body.trim()) continue;
+    items.push({
+      id: `pr/${run.pr}`,
+      vars: { number: String(run.pr), body: clip(body, 5000) },
+      sessionIds: runSessionIds(run),
+    });
+  }
+  return okPop(items, id => [`${id.slice(3)}:suite`, `${id.slice(3)}:head`, `${id.slice(3)}:untested`]);
+}
+
+function popJ3({ bank, week, repo }) {
+  const runs = orcaRuns(bank, week);
+  const withPr = runs.filter(r => typeof r.pr === 'number' && r.pr !== null);
+  const prs = withPr.length ? mergedPrs(repo, PR_FIELDS) : null;
+  if (withPr.length && !prs) return { status: 'error', error: 'merged PRs unavailable (gh failed)', items: [] };
+  const byNumber = new Map((prs ?? []).map(p => [p.number, p]));
+  const items = runs.map(run => {
+    const turns = runTurns(run);
+    return {
+      id: runIdOf(run),
+      vars: {},
+      extraContext: `Run id: ${runIdOf(run)}\nEnd: ${run.end}\n\nFirst human turn:\n${clip(turns?.turns[0]?.text || '(no human turn in transcripts)', 2000)}\n\nPR title: ${byNumber.get(run.pr)?.title ?? '(none)'}`,
+      sessionIds: runSessionIds(run),
+    };
+  });
+  return okPop(items, id => [id]);
+}
+
+function popJ7({ bank, week }) {
+  const items = [];
+  for (const run of orcaRuns(bank, week)) {
+    const t = runTurns(run);
+    if (!t) continue;
+    t.turns.forEach((turn, idx) => {
+      items.push({
+        id: `${runIdOf(run)}:${idx + 1}`,
+        vars: { run: runIdOf(run), turn: String(idx + 1) },
+        extraContext: `Previous assistant message:\n${clip(turn.prev || '(none)', 1500)}\n\nHuman turn:\n${clip(turn.text, 2500)}`,
+        sessionIds: runSessionIds(run),
+      });
+    });
+  }
+  return okPop(items, id => [id]);
+}
+
+function popJ8({ bank, week }) {
+  const items = [];
+  for (const run of orcaRuns(bank, week)) {
+    const t = runTurns(run);
+    if (!t) continue;
+    const turnsText = t.turns.map((turn, i) => `turn ${i + 1}:\n${clip(turn.text, 800)}`).join('\n\n') || '(none)';
+    const toolsText = t.toolCalls.slice(0, 80).map(c => `${c.name}${c.command ? `: ${clip(c.command, 120)}` : ''}`).join('\n') || '(none)';
+    items.push({
+      id: runIdOf(run),
+      vars: {},
+      extraContext: `Invocation args (first human turn):\n${clip(t.turns[0]?.text || '(no human turn in transcripts)', 2000)}\n\nHuman turns:\n${clip(turnsText, 4000)}\n\nTool calls in order:\n${clip(toolsText, 3000)}`,
+      sessionIds: runSessionIds(run),
+    });
+  }
+  return okPop(items, id => [id]);
+}
 
 function popJ4({ bank, week, judgedWeek = week }) {
   const bounds = weekBounds(week);
@@ -210,10 +341,14 @@ function popJ10({ bank, week }) {
 }
 
 export const JUDGE_REGISTRY = [
+  { id: 'J1', labels: ['yes', 'no'], populate: popJ1 },
   { id: 'J2', labels: ['catchable', 'not-catchable', 'unknown'], populate: () => noPop('PR diff and introducing-PR blame lookup not implemented') },
+  { id: 'J3', labels: ['feat', 'fix', 'refactor', 'docs-spec', 'research', 'chore'], populate: popJ3 },
   { id: 'J4', weekOffset: -2, labels: ['recurred', 'not-recurred', 'no-opportunity'], populate: popJ4 },
   { id: 'J5', labels: ['used', 'not-used', 'accepted', 'rework', 'unknown'], populate: popJ5 },
   { id: 'J6', labels: ['wrong-result', 'caught-before-use', 'unknown'], populate: popJ6 },
+  { id: 'J7', labels: ['C', 'R', 'G', 'A', 'Q', 'F', 'N', 'S', 'X', 'H', 'Z'], populate: popJ7 },
+  { id: 'J8', labels: ['unwanted-stop', 'workaround', 'both', 'none'], populate: popJ8 },
   { id: 'J9', labels: ['cited', 'uncited'], populate: popJ9 },
   { id: 'J10', weekOffset: -4, labels: ['repeated', 'not-repeated'], populate: popJ10 },
 ];

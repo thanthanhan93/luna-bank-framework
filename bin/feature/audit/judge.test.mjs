@@ -196,14 +196,14 @@ test('audit judge: all-ids run reports no-population honestly and rejects droppe
     assert.equal(r.status, 0, r.stderr);
     const parsed = JSON.parse(r.stdout);
     assert.equal(parsed.week, '2026-W47');
-    assert.deepEqual(parsed.results.map(x => x.id), ['J2', 'J4', 'J5', 'J6', 'J9', 'J10']);
+    assert.deepEqual(parsed.results.map(x => x.id), ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10']);
     const byId = Object.fromEntries(parsed.results.map(x => [x.id, x]));
     assert.equal(byId.J2.status, 'no-population');
     assert.ok(byId.J2.reason, 'J2 has a reason');
-    for (const id of ['J4', 'J5', 'J6', 'J9', 'J10']) {
+    for (const id of ['J1', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10']) {
       assert.equal(byId[id].status, 'ok');
     }
-    for (const removed of ['J1', 'J3', 'J7', 'J8', 'J11', 'J12']) {
+    for (const removed of ['J11', 'J12']) {
       const bad = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', removed);
       assert.equal(bad.status, 2, `${removed} rejected as unknown judge id`);
       assert.match(bad.stderr, /unknown judge id/);
@@ -406,5 +406,109 @@ test('audit judge: J10 samples cohort week W-4 and writes to judged week dir', (
     assert.deepEqual(rows.map(x => x.id), ['20261021-100000-p:rules/global/r43.md']);
   } finally {
     if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
+  }
+});
+
+const orcaRow = (week, fields) => ({
+  v: 1, kind: 'orca-run', key: `${fields.project}|${fields.item}|${fields.handoffAt}`, week, at: '2026-11-18T12:00:00Z',
+  project: 'p', item: 'i', lead: 't1', cli: 'claude',
+  handoffAt: '2026-11-18T09:00:00Z', endedAt: '2026-11-18T11:00:00Z', end: 'merge', sessions: ['lead-1'],
+  ...fields,
+});
+
+const putTranscript = (configDir, sid, lines) => {
+  const dir = join(configDir, 'projects', 'proj');
+  mkdirSync(dir, { recursive: true });
+  const f = join(dir, `${sid}.jsonl`);
+  writeFileSync(f, lines.map(l => JSON.stringify({ session_id: sid, ...l })).join('\n') + '\n');
+  return f;
+};
+
+test('audit judge: J1 judges PR bodies of merged orca-run rows and reports token usage', () => {
+  const b = mkbank();
+  put(b, 'audit/history.jsonl', JSON.stringify(orcaRow('2026-W47', { pr: 510 })) + '\n'
+    + JSON.stringify(orcaRow('2026-W47', { item: 'i2', handoffAt: '2026-11-18T10:00:00Z', end: 'drop', pr: null })) + '\n');
+  const gh = makeStubGh([{ number: 510, title: 'feat: x', mergedAt: '2026-11-18T12:00:00Z', headRefOid: 'abc', body: '## Verification\n- node --test passed on abc\n' }]);
+  const promptsFile = join(tmp('j1-prompts-'), 'prompts.txt');
+  const agy = makeStubAgy(`
+    import { appendFileSync } from 'node:fs';
+    const p = process.argv[process.argv.indexOf('-p') + 1] || '';
+    appendFileSync(${JSON.stringify(promptsFile)}, p + '\\n---\\n');
+    const n = p.match(/Read the body of PR (\\d+)/)?.[1] || '0';
+    console.log(JSON.stringify({ status: 'SUCCESS', usage: { input_tokens: 100, output_tokens: 10, cache_read_tokens: 5, total_tokens: 110 }, response: ['suite', 'head', 'untested'].map(f => JSON.stringify({ id: n + ':' + f, label: 'yes', evidence: '- node --test passed' })).join('\\n') }));
+  `);
+  const prevPath = process.env.PATH, prevBin = process.env.BANK_AGY_BIN;
+  try {
+    process.env.PATH = `${gh.dir}:${prevPath}`;
+    process.env.BANK_AGY_BIN = agy.bin;
+    const r = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J1', '--json');
+    assert.equal(r.status, 0, r.stderr);
+    const parsed = JSON.parse(r.stdout);
+    assert.equal(parsed.results[0].status, 'ok');
+    assert.deepEqual(parsed.results[0].usage, { calls: 1, inputTokens: 100, outputTokens: 10, cacheReadTokens: 5, totalTokens: 110 });
+    const rows = readJsonl(join(b, 'audit', 'judge', '2026-W47', 'J1.jsonl'));
+    assert.deepEqual(rows.map(x => x.id), ['510:suite', '510:head', '510:untested']);
+    const prompts = readFileSync(promptsFile, 'utf8');
+    assert.match(prompts, /node --test passed on abc/, 'PR body reached the prompt');
+    assert.ok(!prompts.includes('i2'), 'dropped run without PR excluded');
+  } finally {
+    process.env.PATH = prevPath;
+    if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
+  }
+});
+
+test('audit judge: J3, J7 and J8 read run turns from session transcripts', () => {
+  const b = mkbank();
+  const configDir = tmp('claude-cfg-');
+  putTranscript(configDir, 'lead-1', [
+    { type: 'assistant', timestamp: '2026-11-18T09:30:00Z', message: { content: [{ type: 'text', text: 'starting the run' }, { type: 'tool_use', name: 'Bash', input: { command: 'node --test' } }] } },
+    { type: 'user', origin: { kind: 'human' }, timestamp: '2026-11-18T09:40:00Z', message: { content: 'please run the suite first' } },
+    { type: 'assistant', timestamp: '2026-11-18T09:50:00Z', message: { content: [{ type: 'text', text: 'suite green' }] } },
+    { type: 'user', origin: { kind: 'human' }, timestamp: '2026-11-18T10:00:00Z', message: { content: 'now open the PR' } },
+  ]);
+  put(b, 'audit/history.jsonl', JSON.stringify(orcaRow('2026-W47', { pr: 510 })) + '\n');
+  const gh = makeStubGh([{ number: 510, title: 'feat: x', mergedAt: '2026-11-18T12:00:00Z', headRefOid: 'abc', body: 'body' }]);
+  const promptsFile = join(tmp('j378-prompts-'), 'prompts.jsonl');
+  const agy = makeStubAgy(`
+    import { appendFileSync } from 'node:fs';
+    const p = process.argv[process.argv.indexOf('-p') + 1] || '';
+    const id = p.match(/^Output id:\\s*(.+)$/m)?.[1]?.trim() || 'missing-id';
+    appendFileSync(${JSON.stringify(promptsFile)}, JSON.stringify({ id, prompt: p }) + '\\n');
+    const label = p.includes('Apply classes in this priority') ? 'G' : p.includes('kind of task') ? 'feat' : 'none';
+    console.log(JSON.stringify({ status: 'SUCCESS', response: JSON.stringify({ id, label, evidence: 'quoted' }) }));
+  `);
+  const prevPath = process.env.PATH, prevBin = process.env.BANK_AGY_BIN, prevCfg = process.env.CLAUDE_CONFIG_DIR;
+  try {
+    process.env.PATH = `${gh.dir}:${prevPath}`;
+    process.env.BANK_AGY_BIN = agy.bin;
+    process.env.CLAUDE_CONFIG_DIR = configDir;
+    const run3 = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J3');
+    assert.equal(run3.status, 0, run3.stderr);
+    const run7 = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J7');
+    assert.equal(run7.status, 0, run7.stderr);
+    const run8 = runT(b, 'audit', 'judge', '--week', '2026-W47', '--id', 'J8');
+    assert.equal(run8.status, 0, run8.stderr);
+
+    const j3 = readJsonl(join(b, 'audit', 'judge', '2026-W47', 'J3.jsonl'));
+    assert.equal(j3.length, 1);
+    assert.equal(j3[0].label, 'feat');
+    const j7 = readJsonl(join(b, 'audit', 'judge', '2026-W47', 'J7.jsonl'));
+    assert.deepEqual(j7.map(x => x.id).sort(), ['p/i:2026-11-18T09:00:00Z:1', 'p/i:2026-11-18T09:00:00Z:2']);
+    assert.ok(j7.every(x => x.label === 'G'));
+    const j8 = readJsonl(join(b, 'audit', 'judge', '2026-W47', 'J8.jsonl'));
+    assert.equal(j8.length, 1);
+    assert.equal(j8[0].label, 'none');
+
+    const prompts = readJsonl(promptsFile);
+    const allPromptText = prompts.map(x => x.prompt).join('\n');
+    assert.match(allPromptText, /please run the suite first/, 'first human turn reached the prompts');
+    assert.match(allPromptText, /feat: x/, 'PR title reached the J3 prompt');
+    assert.match(allPromptText, /starting the run/, 'previous assistant message reached the J7 prompt');
+    assert.match(allPromptText, /now open the PR/, 'second turn text reached the J7 prompt');
+    assert.match(allPromptText, /node --test/, 'tool calls reached the J8 prompt');
+  } finally {
+    process.env.PATH = prevPath;
+    if (prevBin === undefined) delete process.env.BANK_AGY_BIN; else process.env.BANK_AGY_BIN = prevBin;
+    if (prevCfg === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prevCfg;
   }
 });
