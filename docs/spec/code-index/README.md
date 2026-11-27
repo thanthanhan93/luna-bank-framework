@@ -6,7 +6,7 @@ The code index serves `docs/goals.md` § Framework by helping agents find the ri
 
 ## Terms
 
-- **Fresh graph**: a graph whose successful freshness stamp matches the current Git HEAD; this check does not detect uncommitted changes.
+- **Fresh graph**: a graph whose successful freshness stamp matches the current Git HEAD, or whose diff from the stamped commit to HEAD touches no file under `bin/`, `adapters/`, `hooks/`, or `tools/`; this check does not detect uncommitted changes.
 - **Semantic pass**: model-based extraction of the whitelisted documentation.
 
 ## Owners
@@ -38,8 +38,8 @@ The code index serves `docs/goals.md` § Framework by helping agents find the ri
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| freshness stamp | normal: successful stamp matches HEAD | `OK`, exit 0 | - | test: tools/graphify-fresh.test.mjs "graphify-fresh: prints OK and exits 0 when meta.json has ok:true and matching head_sha" |
-| freshness stamp | missing, invalid, unsuccessful or HEAD differs | `STALE`, exit 1 | rebuild before relying on the graph | test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when meta.json is missing"; test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when meta.json is unparseable JSON"; test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when ok is false"; test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when head_sha mismatches current git HEAD" |
+| freshness stamp | normal: successful stamp matches HEAD, or diff to HEAD touches no file under `bin/`, `adapters/`, `hooks/`, or `tools/` | `OK`, exit 0 | - | test: tools/graphify-fresh.test.mjs "graphify-fresh: prints OK and exits 0 when meta.json has ok:true and matching head_sha"; test: tools/graphify-fresh.test.mjs "graphify-fresh: prints OK and exits 0 when commits since head_sha only touch docs" |
+| freshness stamp | missing, invalid, unsuccessful, unknown/invalid SHA (fail closed), or diff to HEAD touches `bin/`, `adapters/`, `hooks/`, or `tools/` | `STALE`, exit 1 | rebuild before relying on the graph | test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when meta.json is missing"; test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when meta.json is unparseable JSON"; test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when ok is false"; test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when head_sha mismatches current git HEAD"; test: tools/graphify-fresh.test.mjs "graphify-fresh: prints STALE and exits 1 when commits since head_sha touch code dirs" |
 
 ### 3. Maintenance
 
