@@ -10,7 +10,7 @@ Run, unit, batch, curate claim, group, target, skip, decision slice and decision
 Scope, project: `prompts/protocol/glossary.md`.
 
 - **Closed**: frontmatter `closed: <timestamp>`; a stub with it is always closed; a log is closed while its mtime is at most `closed` plus `windows.log_closed_tolerance_ms`.
-- **Session ended**: closed, or its Claude (`~/.claude/sessions/<pid>.json`) or opencode (`.cache/opencode-sessions/<pid>.json`) pid is dead (`ESRCH`), or — for a session with no pid file — idle at least `windows.session_idle_ms` (2h). A live session idle over 2h keeps its log; an unclosed log without `session:` waits while any live pid runs in its project. Curate (`prep`, `curate-bg`) and `log-sweep` share this single gate (`bin/entity/log-list.mjs`).
+- **Session ended**: two-question gate shared by curate (`prep`, `curate-bg`) and `log-sweep` (`bin/entity/log-list.mjs`): (1) closed and unmodified within `windows.log_closed_tolerance_ms` settles at once; (2) otherwise, if `session:` traces to a Claude (`~/.claude/sessions/<pid>.json`) or opencode (`.cache/opencode-sessions/<pid>.json`) pid, live holds (even idle over 2h) and dead (`ESRCH`) settles at once; with no traceable pid, idle at least `windows.session_idle_ms` (2h) settles.
 - **Settled log**: a readable non-stub log whose session ended and that is not held by an open run.
 - **Noise**: an orphan stub (no log of its session) whose session ended, or a unit whose log holds no curatable line under `Lessons:`, `Failures:` or `Facts:`.
 - **Open run**: a `running` or `ready` run; its unit and noise files are **held**: no other run takes them.
