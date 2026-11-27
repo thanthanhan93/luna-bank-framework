@@ -2,6 +2,9 @@
 export const COLLECTORS = [
   { name: 'curate-run', load: () => import('./collect/curate-run.mjs') },
   { name: 'curate-end', load: () => import('./collect/curate-end.mjs') },
+  { name: 'curate-role', load: () => import('./collect/curate-role.mjs') },
+  { name: 'curate-units', load: () => import('./collect/curate-units.mjs') },
+  { name: 'curate-finding', load: () => import('./collect/curate-finding.mjs') },
   { name: 'guard', load: () => import('./collect/guard.mjs') },
   { name: 'guard-sessions', load: () => import('./collect/guard-sessions.mjs') },
   { name: 'context-size', load: () => import('./collect/context-size.mjs') },

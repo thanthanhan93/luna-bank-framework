@@ -30,8 +30,11 @@ Bank, guards, backlog (work layer) and adapters.
   - **Followed:** a behaviour the user requires every time holds in every session. (quality, automation)
   - **Right requirement:** a task that needs business context the bank holds meets the user's requirement on first delivery. (quality)
   - **Not misled:** no wrong result traces to a wrong or stale item in the bank. (quality)
+  - **Read use:** agents search and read the bank items that apply to the task, and the share of notes never read in 90 days falls. (precondition)
   - **Worth its context:** the share of bank items that help no task falls. (cost)
   - **Lean context:** the context loaded at session start stays within a ceiling. (cost)
+  - **Knowledge growth:** sessions turn what they learn into new bank notes each week, and the share of notes later invalidated falls. (automation)
+  - **Knowledge quality:** a note's summary states what the note holds, and the share of notes with a missing or unusable summary falls. (quality)
   - **Every platform:** the success lines above hold on each of Claude Code and opencode. (precondition)
 
 ## curate

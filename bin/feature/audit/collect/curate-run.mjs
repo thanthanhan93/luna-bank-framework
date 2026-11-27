@@ -4,14 +4,13 @@ import { join, basename } from 'node:path';
 import { tryJson } from '../../../infra/util.mjs';
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { curateDir } from '../../../entity/cache.mjs';
-import { RUN_RE, runFilesOrFlat } from '../../../entity/run.mjs';
+import { RUN_RE, runFilesOrFlat, runDate } from '../../../entity/run.mjs';
 import { countFindings } from '../../../entity/findings.mjs';
 import { readStatus, runState, readRunEnds } from '../../../entity/run-state.mjs';
 import { applyLists, entryKind } from '../../../entity/curate-apply.mjs';
 
 const RUN_FILES = ['status', 'units', 'drafts', 'apply', 'committed', 'roles', 'findings'];
 
-const runStart = run => { const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/.exec(run); return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null; };
 const sum = xs => xs.reduce((a, b) => a + b, 0);
 
 const layerCounts = entries => { const c = { rule: 0, skill: 0 }; for (const e of entries) { const k = entryKind(e); if (Object.hasOwn(c, k)) c[k]++; } return c; };
@@ -36,7 +35,7 @@ function runRow(run, dir, ends, now) {
   const units = dir ? tryJson(F.units) : null;
   return {
     kind: 'curate-run',
-    week: isoWeek(runStart(run) ?? new Date(now)),
+    week: isoWeek(runDate(run) ?? new Date(now)),
     run,
     project: s?.project ?? units?.project ?? last?.project ?? null,
     state,

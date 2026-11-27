@@ -1,0 +1,32 @@
+// Measure curate-success-share: per week, the share of runs whose newest state ends ready, reviewed or committed.
+import { latestPer, share } from '../measure-kit.mjs';
+
+const OK = new Set(['ready', 'reviewed', 'committed']);
+
+function compute(rows) {
+  const runs = latestPer(rows['curate-run'], 'run');
+  if (!runs.length) return [];
+  return [{ value: share(runs.filter(r => OK.has(r.state)).length, runs.length), n: runs.length }];
+}
+
+const run = (name, at, state, week = '2026-W45') => ({ v: 3, kind: 'curate-run', week, at, run: name, state, source: 'ledger' });
+const ROWS = { 'curate-run': [
+  run('r1', '2026-11-10T00:00:00.000Z', 'failed'),
+  run('r1', '2026-11-11T00:00:00.000Z', 'ready'),
+  run('r2', '2026-11-10T00:00:00.000Z', 'failed'),
+  run('r3', '2026-11-10T00:00:00.000Z', 'committed'),
+  run('r4', '2026-11-10T00:00:00.000Z', 'running'),
+] };
+const POST = { 'curate-run': [run('r5', '2026-11-16T00:00:00.000Z', 'reviewed', '2026-W46'), run('r5', '2026-11-17T00:00:00.000Z', 'running', '2026-W46')] };
+const U = 'share';
+
+export default {
+  id: 'curate-success-share',
+  row: 'curate / Reliable',
+  inputs: { kinds: { 'curate-run': ['run', 'state'] } },
+  window: 'week',
+  unit: U,
+  compute,
+  cases: [{ rows: ROWS, now: 0, expected: [{ id: 'curate-success-share', period: '2026-W45', value: 0.5, n: 4, unit: U, missing: [] }] },
+    { rows: POST, now: 0, expected: [{ id: 'curate-success-share', period: '2026-W46', value: 0, n: 1, unit: U, missing: [] }] }],
+};
