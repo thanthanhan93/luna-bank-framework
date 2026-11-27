@@ -330,6 +330,17 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Extractable now.** Yes.
 
+### bank-memory / Cleanup
+
+**Script.**
+- Measure id `cleanup-actions-per-month` (`bin/feature/audit/measure/cleanup-actions-per-month.mjs`): per calendar month from `action-ledger` `clean:<type>` rows (`merge`, `compress`, `demote`, `promote`, `remove`), event counts (`clean-<type>-count`, unit `events`) and summed `before - after` tokens (`clean-<type>-tokens`, unit `tokens`).
+- Measure id `cleanup-tokens-saved-per-batch` (`bin/feature/audit/measure/cleanup-tokens-saved-per-batch.mjs`): per calendar month from `action-ledger` `clean:<type>` rows grouped by session (or calendar day fallback) within each project, emitting `batches` (unit `batches`), `tokens-saved`, `tokens-per-batch`, and per-batch `batch-<YYYY-MM-DD>` rows (unit `tokens`).
+- Inputs: `forever['action-ledger']` (`work/<project>/ledger/<YYYY-MM>.jsonl`).
+
+**Judge.** None.
+
+**Extractable now.** Yes.
+
 ### curate / Valuable
 
 Status: out of scope (owner 2026-11-26).

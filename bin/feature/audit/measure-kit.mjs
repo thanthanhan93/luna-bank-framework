@@ -3,6 +3,15 @@ import { LOG_PLATFORMS } from '../../entity/log.mjs';
 
 export const PI_REMOVAL_WEEK = '2026-W47';
 export const PI_REMOVAL_MONTH = '2026-11';
+export const CLEAN_TYPES = ['merge', 'compress', 'demote', 'promote', 'remove'];
+
+export function parseCleanTokens(detail) {
+  if (typeof detail !== 'string') return null;
+  const before = detail.match(/\bbefore=(\d+)\b/);
+  const after = detail.match(/\bafter=(\d+)\b/);
+  if (!before || !after) return null;
+  return Number(before[1]) - Number(after[1]);
+}
 export const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
 export const MONTH_RE = /^\d{4}-(?:0[1-9]|1[0-2])$/;
 export const hasPreRemovalPiWeek = week => typeof week === 'string' && ISO_WEEK_RE.test(week) && week <= PI_REMOVAL_WEEK;

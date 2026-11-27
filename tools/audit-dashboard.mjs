@@ -58,7 +58,7 @@ const MEASURES_META = [
   { id: 'fix-prs-per-merged-pr', tab: 'orchestrate', section: 4, q: 'How many fix PRs are opened per merged PR?', unitLabel: 'X: month · Y: fix PRs / merged PR', good: 'down', goodLabel: 'good = down', unit: 'ratio', gh: true, mode: 'single' },
   { id: 'role-map-misses-per-week', tab: 'orchestrate', section: 5, q: 'How often does role-map miss and how long do workers wait?', unitLabel: 'X: week · Y: misses & median waitedMs', good: 'down', goodLabel: 'good = down', unit: 'misses', mode: 'single' },
 
-  // Bank memory (16)
+  // Bank memory (18)
   { id: 'knowledge-notes-invalidated-per-week', tab: 'bank-memory', section: 1, q: 'Is bank knowledge growing faster than it decays?', unitLabel: 'X: week · Y: notes count', good: 'down', goodLabel: 'good = created > invalidated', unit: 'notes', mode: 'sum-scopes' },
   { id: 'knowledge-notes-unread-90d', tab: 'bank-memory', section: 1, q: 'How many active notes went unread in 90 days?', unitLabel: 'Unit: notes & % of active notes', good: 'down', goodLabel: 'good = down', unit: 'notes', mode: 'list-platforms' },
   { id: 'knowledge-read-count', tab: 'bank-memory', section: 1, q: 'How many knowledge reads happen per week?', unitLabel: 'X: week · Y: reads / week', good: 'up', goodLabel: 'good = up', unit: 'reads', mode: 'sum-platforms' },
@@ -68,13 +68,15 @@ const MEASURES_META = [
   { id: 'session-start-chars', tab: 'bank-memory', section: 3, q: 'Is session-start context staying below the bloat threshold?', unitLabel: 'X: week · Y: chars at session start', good: 'down', goodLabel: 'good = down', unit: 'chars', mode: 'max-scope' },
   { id: 'session-start-composition', tab: 'bank-memory', section: 3, q: 'What makes up the session-start context each week?', unitLabel: 'X: week · Y: chars (rules, works, index, skills)', good: 'down', goodLabel: 'good = down', unit: 'chars', mode: 'start-composition' },
   { id: 'skill-miss-share', tab: 'bank-memory', section: 4, q: 'What share of skill triggers miss and which never loaded?', unitLabel: 'Unit: % missed', good: 'down', goodLabel: 'good = down', unit: '%', scale: 100, mode: 'skill-miss' },
-  { id: 'guard-inject-fires-per-session', tab: 'bank-memory', section: 5, q: 'How often do guard injections fire per session?', unitLabel: 'X: week · Y: fires / session', good: 'steady', goodLabel: 'good = steady', unit: 'fires/session', mode: 'sum-guard-platforms' },
-  { id: 'guard-pass-fail-and-top-5', tab: 'bank-memory', section: 5, q: 'Which guards fire most and how often do they pass or fail?', unitLabel: 'Unit: % pass/fail & top 5 firing guards', good: 'down', goodLabel: 'good = fail down', unit: '%', scale: 100, mode: 'guard-top5' },
-  { id: 'corrects-lines-per-month', tab: 'bank-memory', section: 6, q: 'How many correction lines are logged per month?', unitLabel: 'X: month · Y: lines', good: 'down', goodLabel: 'good = down', unit: 'lines', mode: 'month-total' },
-  { id: 'recorded-mistakes', tab: 'bank-memory', section: 6, q: 'How many mistakes are recorded per month?', unitLabel: 'X: month · Y: count', good: 'down', goodLabel: 'good = down', unit: 'count', mode: 'month-total' },
-  { id: 'tool-errors-per-session', tab: 'bank-memory', section: 6, q: 'How many tool errors occur per session and which ones dominate?', unitLabel: 'Left: errors/session per week · Right: top 6 tool error signatures', good: 'down', goodLabel: 'good = down', unit: 'errors/session', mode: 'single' },
-  { id: 'rule-skill-stock', tab: 'bank-memory', section: 7, q: 'How much rule and learned-skill stock is in the bank?', unitLabel: 'X: week · Y: total tokens (count)', good: 'down', goodLabel: 'good = lean, not bloated', unit: 'tokens', mode: 'rule-skill-stock' },
-  { id: 'rule-skill-stock-flow', tab: 'bank-memory', section: 7, q: 'How many stock tokens are added vs removed each month?', unitLabel: 'X: month · Y: tokens (k tok)', good: 'steady', goodLabel: 'good = cleanup keeps pace', unit: 'tokens', mode: 'stock-flow' },
+  { id: 'cleanup-actions-per-month', tab: 'bank-memory', section: 5, q: 'Which cleanup actions run each month and how many tokens do they save?', unitLabel: 'Actions & tokens saved by type', good: 'steady', goodLabel: 'good = regular cleanup', unit: 'events', mode: 'cleanup-actions' },
+  { id: 'cleanup-tokens-saved-per-batch', tab: 'bank-memory', section: 5, q: 'How many tokens does each cleanup batch save?', unitLabel: 'Tokens saved per cleanup batch', good: 'up', goodLabel: 'good = steady savings', unit: 'tokens', mode: 'cleanup-batches' },
+  { id: 'guard-inject-fires-per-session', tab: 'bank-memory', section: 6, q: 'How often do guard injections fire per session?', unitLabel: 'X: week · Y: fires / session', good: 'steady', goodLabel: 'good = steady', unit: 'fires/session', mode: 'sum-guard-platforms' },
+  { id: 'guard-pass-fail-and-top-5', tab: 'bank-memory', section: 6, q: 'Which guards fire most and how often do they pass or fail?', unitLabel: 'Unit: % pass/fail & top 5 firing guards', good: 'down', goodLabel: 'good = fail down', unit: '%', scale: 100, mode: 'guard-top5' },
+  { id: 'corrects-lines-per-month', tab: 'bank-memory', section: 7, q: 'How many correction lines are logged per month?', unitLabel: 'X: month · Y: lines', good: 'down', goodLabel: 'good = down', unit: 'lines', mode: 'month-total' },
+  { id: 'recorded-mistakes', tab: 'bank-memory', section: 7, q: 'How many mistakes are recorded per month?', unitLabel: 'X: month · Y: count', good: 'down', goodLabel: 'good = down', unit: 'count', mode: 'month-total' },
+  { id: 'tool-errors-per-session', tab: 'bank-memory', section: 7, q: 'How many tool errors occur per session and which ones dominate?', unitLabel: 'Left: errors/session per week · Right: top 6 tool error signatures', good: 'down', goodLabel: 'good = down', unit: 'errors/session', mode: 'single' },
+  { id: 'rule-skill-stock', tab: 'bank-memory', section: 8, q: 'How much rule and learned-skill stock is in the bank?', unitLabel: 'X: week · Y: total tokens (count)', good: 'down', goodLabel: 'good = lean, not bloated', unit: 'tokens', mode: 'rule-skill-stock' },
+  { id: 'rule-skill-stock-flow', tab: 'bank-memory', section: 8, q: 'How many stock tokens are added vs removed each month?', unitLabel: 'X: month · Y: tokens (k tok)', good: 'steady', goodLabel: 'good = cleanup keeps pace', unit: 'tokens', mode: 'stock-flow' },
 ];
 
 const META_BY_ID = new Map(MEASURES_META.map(m => [m.id, m]));
@@ -383,6 +385,17 @@ function summarizePeriodValue(meta, rows, period) {
   if (mode === 'month-total') {
     const main = rows.find(r => r.id === `${meta.id}.${period}`) ?? rows[0];
     return { value: main?.value ?? null, n: main?.n ?? 0 };
+  }
+  if (mode === 'cleanup-actions') {
+    const countRows = rows.filter(r => r.id.endsWith('-count') && Number.isFinite(r.value));
+    if (!countRows.length) return { value: null, n: 0 };
+    const total = countRows.reduce((s, r) => s + r.value, 0);
+    return { value: total, n: total };
+  }
+  if (mode === 'cleanup-batches') {
+    const saved = rows.find(r => r.id === `${meta.id}.tokens-saved`);
+    const batches = rows.find(r => r.id === `${meta.id}.batches`);
+    return { value: saved?.value ?? null, n: batches?.value ?? saved?.n ?? 0 };
   }
   if (mode === 'sum-platforms' || mode === 'sum-scopes' || mode === 'sum-all') {
     if (!valid.length) return { value: null, n: totalN };
@@ -1106,6 +1119,57 @@ function renderBankMemoryTab(views, curWeek, curMonth) {
   const skillBody = `${skill.display.value !== null ? renderSBar([{ pct: 100 - skPct, color: 'var(--c4)', label: '' }, { pct: skPct, color: 'var(--c3)', label: `${skPct.toFixed(1)}%` }], []) : ''}${neverLoaded.length ? `<div class="pill-list">${neverLoaded.slice(0, 8).map(s => `<span>${esc(s)}</span>`).join('')}${neverLoaded.length > 8 ? `<span>+${neverLoaded.length - 8} more</span>` : ''}</div>` : ''}`;
   const skillPanel = renderTrendOrTile(skill, curWeek, { kind: 'line', wide: true, extraBody: skillBody });
 
+  const fmtTok = v => (Math.abs(v) >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)));
+  const cleanupAct = byId.get('cleanup-actions-per-month');
+  const CLEAN_TYPE_META = [
+    { key: 'merge', label: 'Merge / dedupe', color: 'var(--c1)' },
+    { key: 'compress', label: 'Compress', color: 'var(--c1b)' },
+    { key: 'demote', label: 'Demote (rule -> skill)', color: 'var(--c2)' },
+    { key: 'promote', label: 'Promote to framework', color: 'var(--c4)' },
+    { key: 'remove', label: 'Remove', color: 'var(--c3)' },
+  ];
+  let cleanupActPanel;
+  if (cleanupAct.empty || cleanupAct.skipped) {
+    cleanupActPanel = renderEarlyTile(cleanupAct, curWeek);
+  } else {
+    const bySuffix = new Map(cleanupAct.latestRows.map(r => [r.id.slice(cleanupAct.id.length + 1), r]));
+    const rows = CLEAN_TYPE_META.map(t => ({
+      ...t,
+      count: bySuffix.get(`clean-${t.key}-count`)?.value ?? 0,
+      tokens: bySuffix.get(`clean-${t.key}-tokens`)?.value ?? 0,
+    }));
+    const maxCnt = Math.max(...rows.map(r => r.count), 1);
+    const bars = renderHBars(rows.map(r => ({
+      label: r.label,
+      pct: (r.count / maxCnt) * 100,
+      color: r.color,
+      val: String(r.count),
+      sub: r.tokens > 0 ? `-${fmtTok(r.tokens)} tok` : (r.tokens < 0 ? `+${fmtTok(Math.abs(r.tokens))} tok` : '0 tok'),
+    })));
+    const monthNote = cleanupAct.allSeries.length
+      ? `<div class="note">By month: ${cleanupAct.allSeries.slice(-6).map(s => `${esc(shortPeriod(s.period, s.period === cleanupAct.latestPeriod && cleanupAct.isRunning))}: <b>${s.value ?? 0}</b>`).join(' · ')}</div>`
+      : '';
+    cleanupActPanel = `<div ${measureAttrs(cleanupAct, 'panel')}>${renderPanelHead(cleanupAct)}${bars}${monthNote}</div>`;
+  }
+
+  const cleanupBatch = byId.get('cleanup-tokens-saved-per-batch');
+  const batchRows = cleanupBatch.latestRows.filter(r => r.id.includes('.batch-')).sort((a, b) => (a.id < b.id ? 1 : -1));
+  const maxBatchTok = Math.max(...batchRows.map(r => Math.abs(r.value ?? 0)), 1);
+  const batchBars = batchRows.length
+    ? renderHBars(batchRows.map(r => ({
+      label: r.id.split('.batch-')[1],
+      pct: (Math.abs(r.value ?? 0) / maxBatchTok) * 100,
+      color: 'var(--c4)',
+      val: `${(r.value ?? 0) >= 0 ? '-' : '+'}${fmtTok(Math.abs(r.value ?? 0))}`,
+      sub: `${r.n ?? 0} items`,
+    })))
+    : '';
+  const meanBatch = cleanupBatch.latestRows.find(r => r.id === `${cleanupBatch.id}.tokens-per-batch`);
+  const batchNote = meanBatch && Number.isFinite(meanBatch.value)
+    ? `<div class="note">Average <b>-${fmtTok(meanBatch.value)} tok</b> per batch</div>`
+    : '';
+  const cleanupBatchPanel = renderSnapPanel(cleanupBatch, `${batchBars}${batchNote}`);
+
   const guardInjPanel = renderTrendOrTile(byId.get('guard-inject-fires-per-session'), curWeek, { kind: 'line' });
   const guardTop = byId.get('guard-pass-fail-and-top-5');
   const top5Rows = guardTop.latestRows.filter(r => r.id.includes('.top.')).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 5);
@@ -1125,7 +1189,6 @@ function renderBankMemoryTab(views, curWeek, curMonth) {
       : `<div ${measureAttrs(toolErr, 'panel')}>${renderPanelHead(toolErr)}${renderLineChartSvg(toolErrPts, toolErr.meta, curWeek, { wide: true })}</div>`)
     : renderEarlyTile(toolErr, curWeek, errBars);
 
-  const fmtTok = v => (v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v)));
   const stock = byId.get('rule-skill-stock');
   const stockKeys = ['rule-tokens', 'skill-desc-tokens', 'skill-body-tokens'];
   const stockLabels = ['rule (always)', 'skill desc (always)', 'SKILL.md body (trigger)'];
@@ -1177,7 +1240,7 @@ function renderBankMemoryTab(views, curWeek, curMonth) {
     : renderEarlyTile(flow, curMonth);
 
   return `<section class="tab" id="bank-memory">
-    <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">Knowledge growth, unread backlog, retrieval, context bloat, skills, guards, tool errors, and stock.</p></div><div class="tm"><span class="chip">16 measures · 7 sections</span></div></div>
+    <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">Knowledge growth, unread backlog, retrieval, context bloat, skills, cleanup, guards, tool errors, and stock.</p></div><div class="tm"><span class="chip">18 measures · 8 sections</span></div></div>
     <div class="grp"><span class="num">1</span><h3>Knowledge stock &amp; quality</h3><span class="gd">Churn, 90-day unread backlog, read volume, and summary defects</span></div>
     <div class="two">${invPanel}${unreadPanel}</div>
     <div class="two">${readPanel}${defectsPanel}</div>
@@ -1187,12 +1250,14 @@ function renderBankMemoryTab(views, curWeek, curMonth) {
     <div class="two">${startCharsPanel}${compPanel}</div>
     <div class="grp"><span class="num">4</span><h3>Skills</h3><span class="gd">Skill trigger miss share and never-loaded skills</span></div>
     ${skillPanel}
-    <div class="grp"><span class="num">5</span><h3>Guards</h3><span class="gd">Guard injection frequency, pass/fail split, and top firing guards</span></div>
+    <div class="grp"><span class="num">5</span><h3>Cleanup</h3><span class="gd">Monthly cleanup actions by type and tokens saved per batch</span></div>
+    <div class="two">${cleanupActPanel}${cleanupBatchPanel}</div>
+    <div class="grp"><span class="num">6</span><h3>Guards</h3><span class="gd">Guard injection frequency, pass/fail split, and top firing guards</span></div>
     <div class="two">${guardInjPanel}${guardTopPanel}</div>
-    <div class="grp"><span class="num">6</span><h3>Mistakes &amp; corrections</h3><span class="gd">Monthly correction lines, recorded mistakes, and tool errors</span></div>
+    <div class="grp"><span class="num">7</span><h3>Mistakes &amp; corrections</h3><span class="gd">Monthly correction lines, recorded mistakes, and tool errors</span></div>
     <div class="two">${correctsPanel}${mistakesPanel}</div>
     ${toolErrPanel}
-    <div class="grp"><span class="num">7</span><h3>Rule &amp; skill stock</h3><span class="gd">Weekly rule and learned-skill stock by scope, and monthly tokens added vs removed</span></div>
+    <div class="grp"><span class="num">8</span><h3>Rule &amp; skill stock</h3><span class="gd">Weekly rule and learned-skill stock by scope, and monthly tokens added vs removed</span></div>
     <div class="two">${stockPanel}${flowPanel}</div>
   </section>`;
 }
@@ -1362,7 +1427,7 @@ ${offlineBan}<header class="top"><div class="inner">
     <button data-t="overview">Overview<i class="bd" title="9 measures">9</i></button>
     <button data-t="curate">Curate<i class="bd" title="13 measures">13</i></button>
     <button data-t="orchestrate">Orchestrate<i class="bd" title="13 measures">13</i></button>
-    <button data-t="bank-memory">Bank memory<i class="bd" title="16 measures">16</i></button>
+    <button data-t="bank-memory">Bank memory<i class="bd" title="18 measures">18</i></button>
   </div>
 </div></div>
 <main>
