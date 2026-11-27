@@ -1,6 +1,6 @@
 # Audit instruments
 
-Status: proposal (2026-11-15), pending the owner's review.
+Status: settled (2026-11-27).
 For each success line of `docs/goals.md`, this measures document names the script, judge labels and data.
 It includes proposed baseline methods and sets no bar.
 It sets no bar.

@@ -101,4 +101,4 @@ Shared terms are in `prompts/protocol/glossary.md`.
 
 ### Undecided
 
-- The user has not set bars; ground truth and exclusions in the proposed audit set await review.
+- Instruments spec settled 2026-11-27 (owner reviewed it). Bars remain unset: out of scope, owner decision.
