@@ -1,0 +1,11 @@
+{
+  "expect": "pass",
+  "event": {
+    "hook_event_name": "PostToolUse",
+    "session_id": "s-fx-pass",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "ls"
+    }
+  }
+}
