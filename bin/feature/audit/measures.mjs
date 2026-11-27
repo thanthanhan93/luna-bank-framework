@@ -51,4 +51,6 @@ export const MEASURES = [
   { name: 'sessions-per-cli-role-week', load: () => import('./measure/sessions-per-cli-role-week.mjs') },
   { name: 'cleanup-actions-per-month', load: () => import('./measure/cleanup-actions-per-month.mjs') },
   { name: 'cleanup-tokens-saved-per-batch', load: () => import('./measure/cleanup-tokens-saved-per-batch.mjs') },
+  { name: 'rule-skill-stock', load: () => import('./measure/rule-skill-stock.mjs') },
+  { name: 'rule-skill-stock-flow', load: () => import('./measure/rule-skill-stock-flow.mjs') },
 ];

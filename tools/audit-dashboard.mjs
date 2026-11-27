@@ -58,7 +58,7 @@ const MEASURES_META = [
   { id: 'fix-prs-per-merged-pr', tab: 'orchestrate', section: 4, q: 'How many fix PRs are opened per merged PR?', unitLabel: 'X: month · Y: fix PRs / merged PR', good: 'down', goodLabel: 'good = down', unit: 'ratio', gh: true, mode: 'single' },
   { id: 'role-map-misses-per-week', tab: 'orchestrate', section: 5, q: 'How often does role-map miss and how long do workers wait?', unitLabel: 'X: week · Y: misses & median waitedMs', good: 'down', goodLabel: 'good = down', unit: 'misses', mode: 'single' },
 
-  // Bank memory (16)
+  // Bank memory (18)
   { id: 'knowledge-notes-invalidated-per-week', tab: 'bank-memory', section: 1, q: 'Is bank knowledge growing faster than it decays?', unitLabel: 'X: week · Y: notes count', good: 'down', goodLabel: 'good = created > invalidated', unit: 'notes', mode: 'sum-scopes' },
   { id: 'knowledge-notes-unread-90d', tab: 'bank-memory', section: 1, q: 'How many active notes went unread in 90 days?', unitLabel: 'Unit: notes & % of active notes', good: 'down', goodLabel: 'good = down', unit: 'notes', mode: 'list-platforms' },
   { id: 'knowledge-read-count', tab: 'bank-memory', section: 1, q: 'How many knowledge reads happen per week?', unitLabel: 'X: week · Y: reads / week', good: 'up', goodLabel: 'good = up', unit: 'reads', mode: 'sum-platforms' },
@@ -75,6 +75,8 @@ const MEASURES_META = [
   { id: 'corrects-lines-per-month', tab: 'bank-memory', section: 7, q: 'How many correction lines are logged per month?', unitLabel: 'X: month · Y: lines', good: 'down', goodLabel: 'good = down', unit: 'lines', mode: 'month-total' },
   { id: 'recorded-mistakes', tab: 'bank-memory', section: 7, q: 'How many mistakes are recorded per month?', unitLabel: 'X: month · Y: count', good: 'down', goodLabel: 'good = down', unit: 'count', mode: 'month-total' },
   { id: 'tool-errors-per-session', tab: 'bank-memory', section: 7, q: 'How many tool errors occur per session and which ones dominate?', unitLabel: 'Left: errors/session per week · Right: top 6 tool error signatures', good: 'down', goodLabel: 'good = down', unit: 'errors/session', mode: 'single' },
+  { id: 'rule-skill-stock', tab: 'bank-memory', section: 8, q: 'How much rule and learned-skill stock is in the bank?', unitLabel: 'X: week · Y: total tokens (count)', good: 'down', goodLabel: 'good = lean, not bloated', unit: 'tokens', mode: 'rule-skill-stock' },
+  { id: 'rule-skill-stock-flow', tab: 'bank-memory', section: 8, q: 'How many stock tokens are added vs removed each month?', unitLabel: 'X: month · Y: tokens (k tok)', good: 'steady', goodLabel: 'good = cleanup keeps pace', unit: 'tokens', mode: 'stock-flow' },
 ];
 
 const META_BY_ID = new Map(MEASURES_META.map(m => [m.id, m]));
@@ -351,7 +353,7 @@ function formatVal(v, meta) {
   const scaled = meta?.scale ? v * meta.scale : v;
   if (meta?.unit === '%') return scaled.toFixed(1);
   if (meta?.unit === 'USD') return scaled >= 100 ? Math.round(scaled).toLocaleString('en-US') : scaled.toFixed(2);
-  if (meta?.unit === 'chars' || meta?.unit === 'bytes') {
+  if (meta?.unit === 'chars' || meta?.unit === 'bytes' || meta?.unit === 'tokens') {
     return scaled >= 10000 ? `${(scaled / 1000).toFixed(1)}k` : Math.round(scaled).toLocaleString('en-US');
   }
   if (meta?.unit === 'ms') {
@@ -489,6 +491,21 @@ function summarizePeriodValue(meta, rows, period) {
     const tops = rows.filter(x => x.id.includes('.top.'));
     const topN = tops.reduce((s, x) => s + (x.value ?? 0), 0);
     return { value: r?.value ?? null, n: r?.n || topN };
+  }
+  if (mode === 'rule-skill-stock') {
+    const tokKeys = ['rule-tokens', 'skill-desc-tokens', 'skill-body-tokens'];
+    const cntKeys = ['rule-count', 'skill-count'];
+    const get = sfx => rows.find(r => r.id === `${meta.id}.total.${sfx}`)?.value;
+    const hasTot = tokKeys.some(k => get(k) !== undefined);
+    const tokSum = tokKeys.reduce((s, k) => s + (get(k) ?? 0), 0);
+    const cntSum = cntKeys.reduce((s, k) => s + (get(k) ?? 0), 0);
+    return { value: hasTot ? tokSum : null, n: cntSum };
+  }
+  if (mode === 'stock-flow') {
+    const added = rows.find(r => r.id === `${meta.id}.total.added`);
+    const removed = rows.find(r => r.id === `${meta.id}.total.removed`);
+    const r = added?.value !== null && added?.value !== undefined ? added : removed;
+    return { value: r?.value ?? null, n: Math.max(added?.n ?? 0, removed?.n ?? 0) };
   }
   if (mode === 'max-row') {
     if (!valid.length) return { value: null, n: totalN };
@@ -738,13 +755,14 @@ function renderBarChartSvg(pts, meta, curPeriod, { wide = false } = {}) {
   </svg>`;
 }
 
-function renderStackedBarSvg(periods, keys, getVal, meta, curPeriod, { wide = false, unitFmt } = {}) {
+function renderStackedBarSvg(periods, keys, getVal, meta, curPeriod, { wide = false, unitFmt, totFmt } = {}) {
   const W = wide ? 1080 : 520, H = 178, L = 40, R = W - 16, B = 142, T = 26;
   const totals = periods.map(p => keys.reduce((s, k) => s + (getVal(p, k) ?? 0), 0));
   const max = Math.max(...totals, 1e-6) * 1.15;
   const slot = (R - L) / Math.max(periods.length, 1);
   const bw = Math.min(44, Math.max(18, slot * 0.54));
   const fmt = unitFmt ?? (v => fmtUnitVal(v, meta));
+  const fmtTot = totFmt ?? ((v) => fmt(v));
   const bars = periods.map((p, i) => {
     const cx = L + slot * (i + 0.5);
     const isPar = p === curPeriod;
@@ -756,7 +774,41 @@ function renderStackedBarSvg(periods, keys, getVal, meta, curPeriod, { wide = fa
       const label = h >= 16 ? `<text class="inbar" x="${cx.toFixed(1)}" y="${(yCursor + h / 2 + 3).toFixed(1)}" text-anchor="middle">${esc(fmt(val))}</text>` : '';
       return `<rect${isPar ? ' class="par"' : ''} x="${(cx - bw / 2).toFixed(1)}" y="${yCursor.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0, h).toFixed(1)}" fill="${PALETTE[ki % PALETTE.length]}"/>${label}`;
     }).join('');
-    return `${segs}<text class="tot" x="${cx.toFixed(1)}" y="${(yCursor - 6).toFixed(1)}" text-anchor="middle">${esc(fmt(totals[i]))}</text><text class="ax" x="${cx.toFixed(1)}" y="${B + 18}" text-anchor="middle">${esc(shortPeriod(p, isPar))}</text>`;
+    return `${segs}<text class="tot" x="${cx.toFixed(1)}" y="${(yCursor - 6).toFixed(1)}" text-anchor="middle">${esc(fmtTot(totals[i], p, i))}</text><text class="ax" x="${cx.toFixed(1)}" y="${B + 18}" text-anchor="middle">${esc(shortPeriod(p, isPar))}</text>`;
+  }).join('');
+  return `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-label="${esc(meta.id)}">
+    <line class="axis" x1="${L}" y1="${B}" x2="${R}" y2="${B}"/>
+    <line class="grid" x1="${L}" y1="${((T + B) / 2).toFixed(1)}" x2="${R}" y2="${((T + B) / 2).toFixed(1)}"/>
+    <line class="grid" x1="${L}" y1="${T}" x2="${R}" y2="${T}"/>
+    <text class="ax" x="${L - 6}" y="${T + 4}" text-anchor="end">${esc(fmt(max))}</text>
+    <text class="ax" x="${L - 6}" y="${((T + B) / 2 + 4).toFixed(1)}" text-anchor="end">${esc(fmt(max / 2))}</text>
+    <text class="ax" x="${L - 6}" y="${B + 4}" text-anchor="end">0</text>
+    ${bars}
+  </svg>`;
+}
+
+function renderPairedBarSvg(periods, getPair, meta, curPeriod, { unitFmt } = {}) {
+  const W = 520, H = 168, L = 40, R = W - 16, B = 132, T = 24;
+  const pairs = periods.map(p => getPair(p));
+  const max = Math.max(...pairs.flatMap(([a, r]) => [a, r]), 1e-6) * 1.18;
+  const slot = (R - L) / Math.max(periods.length, 1);
+  const bw = Math.min(28, Math.max(12, slot * 0.24));
+  const gap = 4;
+  const fmt = unitFmt ?? (v => fmtUnitVal(v, meta));
+  const bars = periods.map((p, i) => {
+    const cx = L + slot * (i + 0.5);
+    const isPar = p === curPeriod;
+    const [added, removed] = pairs[i];
+    const hA = Math.max(2, (added / max) * (B - T));
+    const hR = Math.max(2, (removed / max) * (B - T));
+    const yA = B - hA, yR = B - hR;
+    const net = added - removed;
+    const netLabel = `${net >= 0 ? '+' : '-'}${fmt(Math.abs(net))}`;
+    return `<rect${isPar ? ' class="par"' : ''} x="${(cx - bw - gap / 2).toFixed(1)}" y="${yA.toFixed(1)}" width="${bw.toFixed(1)}" height="${hA.toFixed(1)}" rx="4" fill="var(--c1)"/>`
+      + `<text class="tot" x="${(cx - bw / 2 - gap / 2).toFixed(1)}" y="${(yA - 6).toFixed(1)}" text-anchor="middle">+${esc(fmt(added))}</text>`
+      + `<rect${isPar ? ' class="par"' : ''} x="${(cx + gap / 2).toFixed(1)}" y="${yR.toFixed(1)}" width="${bw.toFixed(1)}" height="${hR.toFixed(1)}" rx="4" fill="var(--c4)"/>`
+      + `<text class="tot" x="${(cx + bw / 2 + gap / 2).toFixed(1)}" y="${(yR - 6).toFixed(1)}" text-anchor="middle">-${esc(fmt(removed))}</text>`
+      + `<text class="ax" x="${cx.toFixed(1)}" y="${B + 18}" text-anchor="middle">${esc(`${shortPeriod(p, isPar)} (${netLabel})`)}</text>`;
   }).join('');
   return `<svg class="chart" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-label="${esc(meta.id)}">
     <line class="axis" x1="${L}" y1="${B}" x2="${R}" y2="${B}"/>
@@ -1032,7 +1084,7 @@ function renderOrchestrateTab(views, curWeek) {
   </section>`;
 }
 
-function renderBankMemoryTab(views, curWeek) {
+function renderBankMemoryTab(views, curWeek, curMonth) {
   const byId = new Map(views.map(v => [v.id, v]));
   const invPanel = renderTrendOrTile(byId.get('knowledge-notes-invalidated-per-week'), curWeek, { kind: 'bar' });
   const unread = byId.get('knowledge-notes-unread-90d');
@@ -1137,8 +1189,58 @@ function renderBankMemoryTab(views, curWeek) {
       : `<div ${measureAttrs(toolErr, 'panel')}>${renderPanelHead(toolErr)}${renderLineChartSvg(toolErrPts, toolErr.meta, curWeek, { wide: true })}</div>`)
     : renderEarlyTile(toolErr, curWeek, errBars);
 
+  const stock = byId.get('rule-skill-stock');
+  const stockKeys = ['rule-tokens', 'skill-desc-tokens', 'skill-body-tokens'];
+  const stockLabels = ['rule (always)', 'skill desc (always)', 'SKILL.md body (trigger)'];
+  const stockPeriods = stock.periods.filter(p => (stock.periodMap.get(p) ?? []).some(r => r.value > 0)).slice(-6);
+  const stockRowVal = (rows, scope, sfx) => rows.find(r => r.id === `${stock.id}.${scope}.${sfx}`)?.value ?? 0;
+  const stockLatest = stock.latestRows ?? [];
+  const stockScopes = [...new Set(stockLatest.map(r => r.id.slice(stock.id.length + 1).split('.').slice(0, -1).join('.')).filter(s => s && s !== 'total'))];
+  const sumStock = (scopeList, sfx) => scopeList.reduce((s, sc) => s + stockRowVal(stockLatest, sc, sfx), 0);
+  const projScopes = stockScopes.filter(s => s !== 'global');
+  const stockTableRows = stockLatest.length
+    ? [
+      { label: 'project', rc: sumStock(projScopes, 'rule-count'), rt: sumStock(projScopes, 'rule-tokens'), sc: sumStock(projScopes, 'skill-count'), sd: sumStock(projScopes, 'skill-desc-tokens'), sb: sumStock(projScopes, 'skill-body-tokens') },
+      { label: 'global', rc: sumStock(['global'], 'rule-count'), rt: sumStock(['global'], 'rule-tokens'), sc: sumStock(['global'], 'skill-count'), sd: sumStock(['global'], 'skill-desc-tokens'), sb: sumStock(['global'], 'skill-body-tokens') },
+      { label: 'Total', cls: 'tot-row', rc: stockRowVal(stockLatest, 'total', 'rule-count'), rt: stockRowVal(stockLatest, 'total', 'rule-tokens'), sc: stockRowVal(stockLatest, 'total', 'skill-count'), sd: stockRowVal(stockLatest, 'total', 'skill-desc-tokens'), sb: stockRowVal(stockLatest, 'total', 'skill-body-tokens') },
+    ].map(r => `<tr${r.cls ? ` class="${r.cls}"` : ''}><td>${esc(r.label)}</td><td>${r.rc} · ${esc(fmtTok(r.rt))}</td><td>${r.sc}</td><td>${esc(fmtTok(r.sd))} tok</td><td>${esc(fmtTok(r.sb))} tok</td></tr>`).join('')
+    : '';
+  const stockTableHtml = stockTableRows
+    ? `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="Rule and skill stock by scope"><thead><tr><th>Scope (${esc(shortPeriod(stock.latestPeriod, stock.isRunning))})</th><th>Rule (cnt · tok)</th><th>Skill cnt</th><th>Skill desc</th><th>SKILL.md body</th></tr></thead><tbody>${stockTableRows}</tbody></table></div>`
+    : '';
+  const stockSvg = stockPeriods.length >= TREND_MIN_PERIODS
+    ? renderStackedBarSvg(stockPeriods, stockKeys, (p, k) => stockRowVal(stock.periodMap.get(p) ?? [], 'total', k), stock.meta, curWeek, {
+      unitFmt: fmtTok,
+      totFmt: (tot, p) => {
+        const rs = stock.periodMap.get(p) ?? [];
+        const cnt = stockRowVal(rs, 'total', 'rule-count') + stockRowVal(rs, 'total', 'skill-count');
+        return `${fmtTok(tot)} (${cnt})`;
+      },
+    }) + `<div class="legend">${stockLabels.map((l, i) => `<span><i style="background:${PALETTE[i % PALETTE.length]}"></i>${esc(l)}</span>`).join('')}</div>`
+    : null;
+  const stockPanel = stockSvg
+    ? `<div ${measureAttrs(stock, 'panel')}>${renderPanelHead(stock)}${stockSvg}${stockTableHtml}</div>`
+    : renderEarlyTile(stock, curWeek, stockTableHtml);
+
+  const flow = byId.get('rule-skill-stock-flow');
+  const flowPeriods = flow.periods.slice(-6);
+  const flowPair = p => {
+    const rs = flow.periodMap.get(p) ?? [];
+    return [
+      rs.find(r => r.id === `${flow.id}.total.added`)?.value ?? 0,
+      rs.find(r => r.id === `${flow.id}.total.removed`)?.value ?? 0,
+    ];
+  };
+  const flowSvg = flowPeriods.length >= TREND_MIN_PERIODS
+    ? renderPairedBarSvg(flowPeriods, flowPair, flow.meta, curMonth, { unitFmt: fmtTok })
+      + `<div class="legend"><span><i style="background:var(--c1)"></i>tokens added</span><span><i style="background:var(--c4)"></i>tokens removed</span></div>`
+    : null;
+  const flowPanel = flowSvg
+    ? `<div ${measureAttrs(flow, 'panel')}>${renderPanelHead(flow)}${flowSvg}</div>`
+    : renderEarlyTile(flow, curMonth);
+
   return `<section class="tab" id="bank-memory">
-    <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">Knowledge growth, unread backlog, retrieval, context bloat, skills, cleanup, guards, and tool errors.</p></div><div class="tm"><span class="chip">16 measures · 7 sections</span></div></div>
+    <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">Knowledge growth, unread backlog, retrieval, context bloat, skills, cleanup, guards, tool errors, and stock.</p></div><div class="tm"><span class="chip">18 measures · 8 sections</span></div></div>
     <div class="grp"><span class="num">1</span><h3>Knowledge stock &amp; quality</h3><span class="gd">Churn, 90-day unread backlog, read volume, and summary defects</span></div>
     <div class="two">${invPanel}${unreadPanel}</div>
     <div class="two">${readPanel}${defectsPanel}</div>
@@ -1155,6 +1257,8 @@ function renderBankMemoryTab(views, curWeek) {
     <div class="grp"><span class="num">7</span><h3>Mistakes &amp; corrections</h3><span class="gd">Monthly correction lines, recorded mistakes, and tool errors</span></div>
     <div class="two">${correctsPanel}${mistakesPanel}</div>
     ${toolErrPanel}
+    <div class="grp"><span class="num">8</span><h3>Rule &amp; skill stock</h3><span class="gd">Weekly rule and learned-skill stock by scope, and monthly tokens added vs removed</span></div>
+    <div class="two">${stockPanel}${flowPanel}</div>
   </section>`;
 }
 
@@ -1286,6 +1390,7 @@ table.crm th:first-child{text-align:left}
 table.crm td{padding:7px 6px;border-bottom:1px solid var(--line2);text-align:right;color:var(--ink)}
 table.crm td:first-child{text-align:left;font-weight:600;white-space:nowrap}
 table.crm td.z{color:var(--mut2)}
+table.crm tr.tot-row td{font-weight:700;border-top:1px solid var(--line);border-bottom:none}
 @media (max-width:960px){
   .two,.three,.kpis{grid-template-columns:1fr}
   header.top .inner{flex-direction:column;align-items:flex-start}
@@ -1301,6 +1406,7 @@ export function generateDashboard({ bank = BANK, reportData = null, offline = fa
   const nowDate = new Date(now);
   const runAt = `${today(nowDate)} ${clock(nowDate)}`;
   const curWeek = isoWeek(nowDate);
+  const curMonth = today(nowDate).slice(0, 7);
   const weekNum = curWeek.split('-W')[1];
   const monthLabel = `${today(nowDate).slice(5, 7)}/${nowDate.getFullYear()}`;
   const offlineBan = offline || (report.skipped ?? []).length > 0
@@ -1321,14 +1427,14 @@ ${offlineBan}<header class="top"><div class="inner">
     <button data-t="overview">Overview<i class="bd" title="9 measures">9</i></button>
     <button data-t="curate">Curate<i class="bd" title="13 measures">13</i></button>
     <button data-t="orchestrate">Orchestrate<i class="bd" title="13 measures">13</i></button>
-    <button data-t="bank-memory">Bank memory<i class="bd" title="16 measures">16</i></button>
+    <button data-t="bank-memory">Bank memory<i class="bd" title="18 measures">18</i></button>
   </div>
 </div></div>
 <main>
 ${renderOverviewTab(views, curWeek)}
 ${renderCurateTab(views, curWeek)}
 ${renderOrchestrateTab(views, curWeek)}
-${renderBankMemoryTab(views, curWeek)}
+${renderBankMemoryTab(views, curWeek, curMonth)}
 </main>
 <script>
 const tabs = [...document.querySelectorAll('.seg button[data-t]')];
