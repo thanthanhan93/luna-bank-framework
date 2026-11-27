@@ -22,8 +22,8 @@ const groupBy = (rowsByKind, keyOf) => {
 const stamp = (r, by) => (by === 'at' ? Date.parse(r.at) : typeof r[by] === 'number' ? r[by] : Date.parse(r[by]));
 
 export function cut(window, rowsByKind, now) {
-  if (window === 'week') return groupBy(rowsByKind, r => r.week ?? null);
-  if (window === 'month') return groupBy(rowsByKind, r => (r.week ? weekMonth(r.week) : null));
+  if (window === 'week') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => r.week ?? null) : [{ period: null, rowsByKind }];
+  if (window === 'month') return Object.keys(rowsByKind).length ? groupBy(rowsByKind, r => (r.week ? weekMonth(r.week) : null)) : [{ period: null, rowsByKind }];
   if (window === 'all') return [{ period: 'all', rowsByKind }];
   if (window.last) {
     const { last, group, by, of } = window;

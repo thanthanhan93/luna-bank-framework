@@ -132,11 +132,12 @@ export async function dispatch({ moment, cli, event, bank = BANK, now = new Date
       const roleInfo = await resolveHandleRole(handle, { bank, waitMs: Math.min(cfg('timeouts.role_map_wait_ms'), waitBudget), source: 'guard subagent-start' });
       waitedMs = roleInfo.waitedMs || 0;
       if (!roleInfo.hit || roleInfo.mode !== 'worker') return none();
-      markWorkerSession(ev.session_id, bank);
+      markWorkerSession(ev.session_id, bank, roleInfo.role);
       ev = { ...ev, agent_id: String(ev.session_id || handle), agent_type: roleInfo.role, top_level_worker: true };
     } else if (handle) {
       const entry = readRoleEntry(handle, bank);
       if (entry?.mode === 'worker') {
+        markWorkerSession(ev.session_id, bank, entry.role);
         ev = { ...ev, agent_id: String(ev.session_id || handle), agent_type: entry.role, top_level_worker: true };
       }
     }

@@ -7,9 +7,9 @@ import { parseModels } from './pstack-models.mjs';
 import { ROOT } from '../infra/roots.mjs';
 import {
   ROLES, roleMode, isWorkerRole, isValidHandle, isOrcaLaunch,
-  roleMapDir, roleEntryPath, roleMissLogPath,
+  roleMapDir, roleEntryPath, roleMissLogPath, workerSessionsPath,
   writeRoleEntry, readRoleEntry, resolveHandleRole,
-  markWorkerSession, isWorkerSession,
+  markWorkerSession, isWorkerSession, readSessionRoles,
 } from './role-map.mjs';
 
 test('ROLES covers every role in pstack/models.md Roles table', () => {
@@ -98,7 +98,7 @@ test('resolveHandleRole: immediate hit, no-handle fast path, interactive non-pol
   assert.equal(logged[0].source, 'test-hook');
 });
 
-test('markWorkerSession and isWorkerSession record unique valid session IDs', () => {
+test('markWorkerSession and isWorkerSession record unique valid session IDs and roles', () => {
   const bank = mkbank();
   assert.equal(isWorkerSession('sess-1234', bank), false);
   markWorkerSession('sess-1234', bank);
@@ -107,4 +107,14 @@ test('markWorkerSession and isWorkerSession record unique valid session IDs', ()
   assert.equal(isWorkerSession('sess-1234', bank), true);
   assert.equal(isWorkerSession('sess-other', bank), false);
   assert.equal(isWorkerSession('../bad', bank), false);
+  assert.equal(readSessionRoles(bank).get('sess-1234'), 'worker');
+
+  markWorkerSession('sess-1234', bank, 'reviewer');
+  markWorkerSession('sess-1234', bank, 'reviewer');
+  markWorkerSession('sess-impl', bank, 'implementer');
+  assert.equal(isWorkerSession('sess-impl', bank), true);
+  assert.equal(readSessionRoles(bank).get('sess-1234'), 'reviewer');
+  assert.equal(readSessionRoles(bank).get('sess-impl'), 'implementer');
+  const lines = readFileSync(workerSessionsPath(bank), 'utf8').trim().split('\n');
+  assert.deepEqual(lines, ['sess-1234', 'sess-1234\treviewer', 'sess-impl\timplementer']);
 });

@@ -1,0 +1,44 @@
+// Measure session-start-composition: weekly context chars by component.
+function compute(rows) {
+  return [...rows['context-size']]
+    .sort((a, b) => a.scope.localeCompare(b.scope))
+    .flatMap(r => [
+      { suffix: `${r.scope}.rules`, value: r.rules, n: 1 },
+      { suffix: `${r.scope}.works`, value: r.works, n: 1 },
+      { suffix: `${r.scope}.index`, value: r.index, n: 1 },
+      { suffix: `${r.scope}.skills`, value: r.skills, n: 1 },
+    ]);
+}
+
+export default {
+  id: 'session-start-composition',
+  row: 'bank-memory / Lean context',
+  inputs: {
+    kinds: {
+      'context-size': [
+        'scope',
+        'rules',
+        'works',
+        'index',
+        'skills',
+      ],
+    },
+  },
+  window: 'week',
+  unit: 'chars',
+  compute,
+  cases: [{
+    now: 0,
+    rows: {
+      'context-size': [
+        { week: '2026-W48', scope: 'global', rules: 100, works: 20, index: 50, skills: 30 },
+      ],
+    },
+    expected: [
+      { id: 'session-start-composition.global.rules', period: '2026-W48', value: 100, n: 1, unit: 'chars', missing: [] },
+      { id: 'session-start-composition.global.works', period: '2026-W48', value: 20, n: 1, unit: 'chars', missing: [] },
+      { id: 'session-start-composition.global.index', period: '2026-W48', value: 50, n: 1, unit: 'chars', missing: [] },
+      { id: 'session-start-composition.global.skills', period: '2026-W48', value: 30, n: 1, unit: 'chars', missing: [] },
+    ],
+  }],
+};

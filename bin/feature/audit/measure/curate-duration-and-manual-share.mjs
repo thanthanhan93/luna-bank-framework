@@ -1,0 +1,42 @@
+// Measure curate-duration-and-manual-share: weekly median duration and manual share.
+import { latestPer, median, share } from '../measure-kit.mjs';
+
+function compute(rows) {
+  const runs = latestPer(rows['curate-run'], 'run');
+  if (!runs.length) return [];
+  const durations = runs.map(r => r.durationMs).filter(Number.isFinite);
+  const manualCount = runs.filter(r => r.manual === true).length;
+  return [
+    { suffix: 'duration-median', value: median(durations), n: durations.length, unit: 'ms', missing: durations.length < runs.length ? ['durationMs'] : [] },
+    { suffix: 'manual-share', value: share(manualCount, runs.length), n: runs.length, unit: 'share' },
+  ];
+}
+
+const run = (name, at, durationMs, manual) => ({
+  v: 3, kind: 'curate-run', week: '2026-W47', at, run: name, state: 'ready',
+  source: 'dir', durationMs, manual,
+});
+
+export default {
+  id: 'curate-duration-and-manual-share',
+  row: 'curate / Reliable',
+  inputs: { kinds: { 'curate-run': ['run', 'durationMs', 'manual'] } },
+  window: 'week',
+  unit: 'ms',
+  compute,
+  cases: [{
+    now: 0,
+    rows: {
+      'curate-run': [
+        run('r1', '2026-11-17T00:00:00.000Z', 1000, true),
+        run('r1', '2026-11-17T01:00:00.000Z', 3000, true),
+        run('r2', '2026-11-18T00:00:00.000Z', 5000, false),
+        run('r3', '2026-11-19T00:00:00.000Z', null, null),
+      ],
+    },
+    expected: [
+      { id: 'curate-duration-and-manual-share.duration-median', period: '2026-W47', value: 4000, n: 2, unit: 'ms', missing: ['durationMs'] },
+      { id: 'curate-duration-and-manual-share.manual-share', period: '2026-W47', value: 1 / 3, n: 3, unit: 'share', missing: [] },
+    ],
+  }],
+};

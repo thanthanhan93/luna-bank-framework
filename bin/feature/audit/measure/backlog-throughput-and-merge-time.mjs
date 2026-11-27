@@ -1,0 +1,71 @@
+// Measure backlog-throughput-and-merge-time: weekly ledger flow and merge hours.
+import { isoWeek } from '../../../entity/audit-history.mjs';
+import { median } from '../measure-kit.mjs';
+
+function compute(_rows, { forever }) {
+  const events = forever?.['action-ledger'] ?? [];
+  if (!events.length) return [];
+  const byWeek = new Map();
+  const ensure = w => {
+    let g = byWeek.get(w);
+    if (!g) byWeek.set(w, g = { done: 0, dispatch: 0, merge: 0, hours: [] });
+    return g;
+  };
+  const byItem = new Map();
+  for (const e of events) {
+    const ms = Date.parse(e?.t);
+    if (!Number.isFinite(ms)) continue;
+    const w = isoWeek(new Date(ms));
+    if (e.action === 'backlog:done') ensure(w).done++;
+    else if (e.action === 'dispatch') ensure(w).dispatch++;
+    else if (e.action === 'merge') ensure(w).merge++;
+    if (e.item && e.item !== '?' && (e.action === 'dispatch' || e.action === 'merge')) {
+      const key = `${e.project ?? ''}\0${e.item}`;
+      const list = byItem.get(key);
+      if (list) list.push({ action: e.action, ms, w });
+      else byItem.set(key, [{ action: e.action, ms, w }]);
+    }
+  }
+  for (const list of byItem.values()) {
+    list.sort((a, b) => a.ms - b.ms);
+    const d = list.find(x => x.action === 'dispatch');
+    const m = d && list.find(x => x.action === 'merge' && x.ms >= d.ms);
+    if (d && m) ensure(m.w).hours.push((m.ms - d.ms) / 36e5);
+  }
+  const out = [];
+  for (const [week, g] of [...byWeek].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
+    out.push(
+      { period: week, suffix: 'backlog-done', value: g.done, n: g.done, unit: 'items' },
+      { period: week, suffix: 'dispatch', value: g.dispatch, n: g.dispatch, unit: 'items' },
+      { period: week, suffix: 'merge', value: g.merge, n: g.merge, unit: 'items' },
+      { period: week, suffix: 'dispatch-to-merge-hours-median', value: median(g.hours), n: g.hours.length, unit: 'hours' },
+    );
+  }
+  return out;
+}
+
+export default {
+  id: 'backlog-throughput-and-merge-time',
+  row: 'orchestrate / Time',
+  inputs: { kinds: {}, forever: ['action-ledger'] },
+  window: 'week',
+  unit: 'items',
+  compute,
+  cases: [{
+    now: 0,
+    rows: {},
+    forever: {
+      'action-ledger': [
+        { project: 'p', t: '2026-11-25T10:00:00.000Z', action: 'dispatch', item: 'item-1' },
+        { project: 'p', t: '2026-11-25T12:00:00.000Z', action: 'merge', item: 'item-1' },
+        { project: 'p', t: '2026-11-25T12:05:00.000Z', action: 'backlog:done', item: 'item-1' },
+      ],
+    },
+    expected: [
+      { id: 'backlog-throughput-and-merge-time.backlog-done', period: '2026-W48', value: 1, n: 1, unit: 'items', missing: [] },
+      { id: 'backlog-throughput-and-merge-time.dispatch', period: '2026-W48', value: 1, n: 1, unit: 'items', missing: [] },
+      { id: 'backlog-throughput-and-merge-time.merge', period: '2026-W48', value: 1, n: 1, unit: 'items', missing: [] },
+      { id: 'backlog-throughput-and-merge-time.dispatch-to-merge-hours-median', period: '2026-W48', value: 2, n: 1, unit: 'hours', missing: [] },
+    ],
+  }],
+};
