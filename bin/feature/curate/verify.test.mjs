@@ -985,6 +985,26 @@ test('verify: staged skill body with frontmatter fails', () => {
   assert.match(r.stdout, new RegExp(`skill draft ${t}: staged body has frontmatter`));
 });
 
+test('verify: skill draft rejects invalid match_command and accepts valid one', () => {
+  const { b, id, d, stage, draft } = skillSetup();
+  const t = 'skills/global/x/SKILL.md';
+  stage(t);
+  for (const [val, re] of [
+    ['([', new RegExp(`skill draft ${t}: match-command is not a valid regex`)],
+    ['', new RegExp(`skill draft ${t}: match-command must be one quoted regex`)],
+    [123, new RegExp(`skill draft ${t}: match-command must be one quoted regex`)],
+    ['a\nb', new RegExp(`skill draft ${t}: match-command must be one quoted regex`)],
+  ]) {
+    wDrafts(d, [draft(t, { match_command: val })]);
+    const r = verify(b, id);
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(r.stdout, re);
+  }
+  wDrafts(d, [draft(t, { match_command: '\\bbacklog add\\b' })]);
+  const r = verify(b, id);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
 test('verify: skill skips use DRAFT_SKIPS and need no staged file; null-layer target fails even for skip', () => {
   const { b, id, d, lid } = skillSetup();
   const skillSkipDraft = (target, skip, reason = 'r') => ({ target, skip, reason, decline_hint: 'h', claims: [lid] });
