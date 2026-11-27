@@ -44,7 +44,7 @@ flowchart LR
 | **Điều kiện chặn** | Thiếu `closed:` hợp lệ, hoặc PID vẫn còn sống (`live`), hoặc file mới sửa dưới `2` giờ khi không có PID |
 | **Để lại gì** | File log giữ nguyên trong `work/<p>/log/`, đủ điều kiện vào danh sách `settledLogDates()` |
 | **Measure phủ** | Chưa kiểm chứng (không có script `curate-*` riêng cho bước đánh dấu `settled`) |
-| **Cách kiểm** | `node bin/bank.mjs curate runs` hoặc `node bin/bank.mjs curate-bg` (nếu thiếu log đã xong sẽ báo `below-threshold`) |
+| **Cách kiểm** | Hiện **chưa có lệnh CLI chỉ-đọc** đếm số log đã `settled` so với ngưỡng `8`; lưu ý `node bin/bank.mjs curate-bg` **không phải chỉ đọc** (cả khi bị chặn vẫn có thể ghi hoặc xoá `bg-skip.json`, còn nếu qua cổng sẽ giữ `bg.lock`, xoá `bg-skip.json` và chạy nền thật) |
 
 ---
 
@@ -162,7 +162,7 @@ Trong `gate()`, hệ thống kiểm tra tuần tự theo thứ tự mã nguồn:
 
 | Lý do | Ý nghĩa dễ hiểu | Cách mở lại |
 |---|---|---|
-| `running` | Đang có một lượt chạy khác chưa xong | Chờ lượt chạy hiện tại hoàn tất hoặc kiểm tra `curate runs` |
+| `running` | Đang có một lượt chạy khác chưa xong | Chờ lượt chạy hiện tại hoàn tất hoặc kiểm tra `node bin/bank.mjs curate status <run-id>` (không dùng `curate runs` vì lệnh này chỉ liệt kê các lượt đã kết thúc) |
 | `locked` | Tiến trình chạy ngầm khác đang giữ khóa `bg.lock` | Chờ tiến trình kia nhả khóa (khóa quá `3` giờ tự bị thu hồi) |
 | `breaker` | Hai lượt chạy gần nhất liên tiếp lỗi hạ tầng (`infra`: model, auth, budget, router) | Sửa lỗi hạ tầng rồi chạy `node bin/bank.mjs curate drive` thành công một lần |
 | `unreviewed` | Đang có ít nhất một lượt chạy `ready` chờ bạn duyệt (ở bất kỳ dự án nào) | Chạy `/curate review` để duyệt và `commit` lượt chạy đang chờ |
@@ -243,7 +243,7 @@ Tất cả các file dưới đây đều nằm trong thư mục tự động `.
    ```sh
    node bin/bank.mjs curate-bg
    ```
-   Kết quả quan sát thực tế: thoát với mã `0` và không in gì ra stdout. (Khi chạy ở phiên thường mà bị chặn, lệnh in `bank: curate-bg: <reason>: <giải thích>` với mã thoát `1`).
+   Kết quả quan sát thực tế: thoát với mã `0` và không in gì ra stdout. (Khi chạy ở phiên thường mà bị chặn, lệnh in `bank: curate-bg: <reason>: <giải thích>` với mã thoát `1`, và **vẫn ghi đĩa**: ghi `bg-skip.json` với các lý do `off`, `no-claude`, `no-key`, `no-router`, `breaker`, hoặc xoá `bg-skip.json` với các lý do còn lại).
 
 2. **Xem danh sách các lượt chạy gần đây**:
    ```sh
@@ -266,7 +266,7 @@ Tất cả các file dưới đây đều nằm trong thư mục tự động `.
    Kết quả quan sát thực tế: thoát với mã `0`, không in dòng nào trong ngữ cảnh lệnh hiện tại (khi có run khớp ngữ cảnh, lệnh in danh sách run `ready` theo thứ tự cũ nhất trước — *chưa kiểm chứng định dạng dòng in khi có run*).
 
 4. **Các lệnh kiểm tra khác (chưa chạy trong phiên này — chưa kiểm chứng đầu ra thực tế)**:
-   - `node bin/bank.mjs curate status <run-id> --why`: xem chi tiết từng lần gọi role, lỗi verify trong `findings.jsonl` và đường dẫn log thô khi một run bị `failed`.
+   - `node bin/bank.mjs curate status <run-id> --why`: in trạng thái run; riêng khi run đang ở trạng thái `failed` mới in thêm bước lỗi, chuỗi lỗi, chi tiết từng lần gọi role, lỗi verify trong `findings.jsonl` và đường dẫn log thô.
    - `node bin/bank.mjs curate apply --run <run-id> --show`: xem trước `DRAFTS <n>`, bảng thay đổi và các bản nháp đánh số trước khi quyết định `y`/`n`/`e`.
 
 ## Nguồn
