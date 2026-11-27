@@ -8,7 +8,7 @@ import { tmp, mkput, g, run, mkrepo, note, SCRIPT, mkEnv, BASE, spawnBank } from
 import * as ctx from './context.mjs';
 import { today } from '../infra/time.mjs';
 const { cfgDefault } = await import('../infra/config.mjs');
-const SKILLS_MAX = cfgDefault('context.skills_max_count'), OUT_WARN = cfgDefault('context.out_warn_chars');
+const SKILLS_MAX = cfgDefault('context.skills_max_count'), OUT_WARN = cfgDefault('context.out_warn_chars'), OUT_MAX = cfgDefault('context.out_max_chars');
 
 
 const put = mkput(0);
@@ -31,7 +31,7 @@ test('protocol: `context protocol` prints it once, alone; rules and rules --glob
     const r = run(bank, cwd, 'context', 'protocol'), o = r.stdout;
     assert.equal(r.status, 0); assert.equal(r.stderr, '');
     assert.ok(o.startsWith('# Memory bank protocol'), o.slice(0, 80)); assert.equal(o.split('# Memory bank protocol').length, 2);
-    assert.ok(o.endsWith('\n') && o.length > 500 && o.length < 10000); assert.doesNotMatch(o, /GLOBAL RULE/);
+    assert.ok(o.endsWith('\n') && o.length > 500 && o.length < OUT_MAX); assert.doesNotMatch(o, /GLOBAL RULE/);
   }
   for (const [cwd, ...a] of [[repo], [repo, '--global'], [tmp()]]) {
     const o = run(bank, cwd, 'context', 'rules', ...a).stdout;
@@ -186,7 +186,7 @@ test('overview quality protocol and knowledge.md template', () => {
   const o = run(bank, repo, 'context', 'protocol').stdout;
   const root = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
   const norm = o.split(root).join('<framework>').split(bank).join('<bank>');
-  assert.ok(norm.length < 9000, `protocol normalised length ${norm.length} >= 9000 (raw ${o.length})`);
+  assert.ok(norm.length < OUT_WARN, `protocol normalised length ${norm.length} >= ${OUT_WARN} (raw ${o.length})`);
   assert.ok(o.includes(`${bank}/work/<project>/docs/`), 'protocol docs lookup must include bank work/<project>/docs/');
   assert.match(o, /rg -i <terms> docs\//);
   assert.match(o, /or replace one there verified wrong/);
@@ -359,17 +359,17 @@ test('output cap: context works truncated', () => {
   put(bank, 'work/p5/backlog/big.md', 'Intent: ' + 'x'.repeat(15000));
   put(bank, 'work/p5/backlog/big.claim', `${br}\n`);
   const r = run(bank, repo, 'context', 'works');
-  assert.equal(r.status, 0); assert.ok(r.stdout.length <= 10000);
-  assert.match(run(bank, repo, 'check').stdout, /context works \(p5\): \d+ chars, limit 10000/);
+  assert.equal(r.status, 0); assert.ok(r.stdout.length <= OUT_MAX);
+  assert.match(run(bank, repo, 'check').stdout, new RegExp(`context works \\(p5\\): \\d+ chars, limit ${OUT_MAX}`));
 });
 
 test('check: works output over OUT_WARN warns', () => {
   const bank = tmp(), repo = mkrepo('p6'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  put(bank, 'work/p6/backlog/big.md', 'Intent: ' + 'x'.repeat(9200));
+  put(bank, 'work/p6/backlog/big.md', 'Intent: ' + 'x'.repeat(OUT_WARN + 200));
   put(bank, 'work/p6/backlog/big.claim', `${br}\n`);
   const r = run(bank, repo, 'check');
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /warn: context works \(p6\): \d+ chars, warn at 9000/);
+  assert.match(r.stdout, new RegExp(`warn: context works \\(p6\\): \\d+ chars, warn at ${OUT_WARN}`));
 });
 
 test('project identity: bare repo and submodule', () => {
@@ -510,7 +510,7 @@ test('context rules loads all rules', () => {
   for (const m of ['RULE-A', 'RULE-B', 'RULE-C', 'RULE-D']) assert.ok(o.includes(m), `missing ${m}`);
   assert.doesNotMatch(o, /not loaded/);
   assert.doesNotMatch(o, /CLAIMED-BODY|Backlog \(|^Recent session logs \(|session logs not curated/m);
-  assert.ok(o.length > 9000 && o.length < 10000, `length ${o.length}`);
+  assert.ok(o.length > 9000 && o.length < OUT_MAX, `length ${o.length}`);
   const w = run(bank, repo, 'context', 'works');
   assert.equal(w.status, 0);
   assert.ok(w.stdout.includes('CLAIMED-BODY'), 'works missing CLAIMED-BODY');
@@ -526,7 +526,7 @@ test('context rules loads 340 one-line rules', () => {
   assert.equal(r.status, 0);
   for (let i = 0; i < 340; i++) assert.ok(o.includes(`Rule number ${i} one line.`), `missing rule ${i}`);
   assert.doesNotMatch(o, /not loaded/); assert.doesNotMatch(o, /CLAIMED-BODY|Run curate now/);
-  assert.ok(o.length > 8000 && o.length < 10000, `length ${o.length}`);
+  assert.ok(o.length > 8000 && o.length < OUT_MAX, `length ${o.length}`);
   const w = run(bank, repo, 'context', 'works').stdout;
   assert.match(w, /CLAIMED-BODY/); assert.doesNotMatch(w, /Run curate now/);
 });
@@ -536,15 +536,15 @@ test('context rules loads 125 plain rules', () => {
   for (let i = 0; i < 125; i++) put(bank, `rules/pd/r${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-01-11\n---\nLESSON-${i} run the formatter before pushing.\n(${i}) Context: seen in review.\n`);
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0);
-  assert.ok(o.length > 9000 && o.length < 10000, `length ${o.length}`);
+  assert.ok(o.length > 9000 && o.length < OUT_MAX, `length ${o.length}`);
   let at = -1;
   for (let i = 0; i < 125; i++) { const x = o.indexOf(`LESSON-${i} `); assert.ok(x > at, `LESSON-${i} missing or out of order`); at = x; }
   assert.doesNotMatch(o, /not loaded/);
 });
 
-test('cap: under 10000 chars, marker, no split surrogate', async () => {
+test('cap: under the cap, marker, no split surrogate', async () => {
   const { cap } = await import('../infra/fs.mjs');
-  const o = cap('x'.repeat(9912) + '😀'.repeat(50));
+  const o = cap('x'.repeat(9912) + '😀'.repeat(50), 10000);
   assert.ok(o.length < 10000); assert.match(o, /\[truncated to output cap\]/);
   assert.doesNotMatch(o, /[\ud800-\udbff](?![\udc00-\udfff])/);
 });
@@ -553,7 +553,7 @@ test('rules over the output cap: never cut mid-rule; each rule past the cap is n
   const bank = tmp(), repo = mkrepo('p9');
   for (let i = 0; i < 12; i++) put(bank, `rules/p9/r${String(i).padStart(2, '0')}.md`, FM + `RULE-${i}-START ${'x'.repeat(1000)} RULE-${i}-END\n`);
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
-  assert.equal(r.status, 0); assert.ok(o.length < 10000, `length ${o.length}`);
+  assert.equal(r.status, 0); assert.ok(o.length < OUT_MAX, `length ${o.length}`);
   assert.doesNotMatch(o, /\[truncated to output cap\]/);
   for (let i = 0; i < 12; i++) {
     const shown = o.includes(`RULE-${i}-START`), listed = o.includes(join(bank, 'rules', 'p9', `r${String(i).padStart(2, '0')}.md`));
@@ -610,7 +610,7 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.match(wr.stdout, /## Note format/);
   assert.match(wr.stdout, /## Where behaviour facts live/);
   assert.match(wr.stdout, /#### Knowledge note/);
-  assert.ok(wr.stdout.length < 10000);
+  assert.ok(wr.stdout.length < OUT_MAX);
   assert.doesNotMatch(wr.stdout, /rest in the file/);
   assert.doesNotMatch(wr.stdout, /\[truncated to output cap\]/);
 
@@ -621,7 +621,7 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.match(ex.stdout, /<!-- prompts\/protocol\/glossary\.md -->/);
   assert.match(ex.stdout, /### Scope/);
   assert.match(ex.stdout, /#### Fact/);
-  assert.ok(ex.stdout.length < 10000);
+  assert.ok(ex.stdout.length < OUT_MAX);
   assert.doesNotMatch(ex.stdout, /rest in the file/);
   assert.doesNotMatch(ex.stdout, /\[truncated to output cap\]/);
 
@@ -634,7 +634,7 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.match(dr.stdout, /### `source:` on a rule/);
   assert.match(dr.stdout, /<!-- prompts\/protocol\/rule-skill\.md -->/);
   assert.match(dr.stdout, /## File boundaries/, 'drafter slice carries the rule-skill body section');
-  assert.ok(dr.stdout.length < 10000);
+  assert.ok(dr.stdout.length < OUT_MAX);
   assert.doesNotMatch(dr.stdout, /rest in the file/);
   assert.doesNotMatch(dr.stdout, /\[truncated to output cap\]/);
 
@@ -876,7 +876,7 @@ test('context subagent --cli claude: over the cap drops skills first, one stderr
   const ok = run(bank, repo, 'context', 'subagent', '--cli', 'claude');
   assert.match(JSON.parse(ok.stdout).hookSpecificOutput.additionalContext, /SHORT RULE[\s\S]*# SKILLS:[\s\S]*a-skill/); assert.equal(ok.stderr, '');
   put(bank, 'rules/sub3/r.md', 'BIG RULE ' + 'x'.repeat(9800) + '\n');
-  const r = run(bank, repo, 'context', 'subagent', '--cli', 'claude'), t = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  const r = spawnBank(['context', 'subagent', '--cli', 'claude'], { env: { ...process.env, MEMORY_BANK: bank, BANK_OUT_MAX_CHARS: '10000' }, cwd: repo }), t = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
   assert.ok(t.length < 10000, String(t.length)); assert.match(t, /BIG RULE/); assert.doesNotMatch(t, /# SKILLS:/);
   assert.equal(r.stderr.trim().split('\n').length, 1); assert.match(r.stderr, /bank: /);
 });
