@@ -161,7 +161,7 @@ test('prep: no --project and cwd outside a git repo exits 2 with a message namin
   assert.equal(run(b, 'curate', 'prep', '--project', 'bad name').status, 2);
 });
 
-test('prep: closed log within tolerance skips the 45m wait, edited >5s after closed stays fresh', () => {
+test('prep: closed log within tolerance skips the 2h wait, edited >5s after closed stays open', () => {
   const b = mkbank(), L = 'work/p/log/', mt = Math.floor(Date.now() / 1000) - 60, iso = d => new Date((mt - d) * 1000).toISOString();
   const A = '2026-01-01-0001.md', B = '2026-01-01-0002.md';
   put(b, L + A, `---\nclosed: ${iso(2)}\n---\nDone:\nx\nFacts:\n- a\n`, 60);
@@ -175,23 +175,24 @@ test('prep: closed log within tolerance skips the 45m wait, edited >5s after clo
 });
 
 test('prep: all logs of a live session are held', () => {
-  const b = mkbank(), L = 'work/p/log/', tr = join(tmp(), 'live.jsonl'), sid = 'live1234-session';
-  writeFileSync(tr, '{"type":"user","message":{"content":"hi"}}\n');
-  put(b, L + '2026-01-01-0100-a.md', LOG(sid));
-  put(b, L + '2026-01-01-0200-b.md', LOG(sid));
-  put(b, L + '2026-01-01-0300-stub-live1234.md', `session: ${sid}\ntranscript: ${tr}\nsignals:\n- work\n`);
-  put(b, L + '2026-01-01-0400-other.md', LOG('other-session'));
-  const r = run(b, 'curate', 'prep', '--project', 'p');
+  const b = mkbank(), home = tmp(), L = 'work/p/log/', sid = 'live1234-session';
+  put(home, `.claude/sessions/${process.pid}.json`, JSON.stringify({ pid: process.pid, sessionId: sid, cwd: '/w' }), 0);
+  put(b, L + '2026-01-01-0100-a.md', LOG(sid), 3 * 3600);
+  put(b, L + '2026-01-01-0200-b.md', LOG(sid), 3 * 3600);
+  put(b, L + '2026-01-01-0300-stub-live1234.md', `session: ${sid}\ntranscript: /tmp/x.jsonl\nsignals:\n- work\n`, 3 * 3600);
+  put(b, L + '2026-01-01-0400-other.md', LOG('other-session'), 3 * 3600);
+  const env = { ...process.env, HOME: home, MEMORY_BANK: b };
+  delete env.CLAUDE_CONFIG_DIR;
+  const r = spawnSync('node', [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
   assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0400-other.md']);
   assert.deepEqual(u.noise, []);
 });
 
-test('prep: stub with closed skips the live-transcript wait', () => {
-  const b = mkbank(), L = 'work/p/log/', mt = Math.floor(Date.now() / 1000) - 10 * 60, tr = join(tmp(), 'live.jsonl');
-  writeFileSync(tr, '{"type":"user","message":{"content":"hi"}}\n'); utimesSync(tr, mt, mt);
-  const body = `# Log stub (SessionEnd): session left no log\n\nsession: cls1234\ntranscript: ${tr}\ncwd: /tmp\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hi\nCurator: triage\n`;
+test('prep: stub with closed skips the 2h wait', () => {
+  const b = mkbank(), L = 'work/p/log/', mt = Math.floor(Date.now() / 1000) - 10 * 60;
+  const body = `# Log stub (SessionEnd): session left no log\n\nsession: cls1234\ntranscript: /tmp/x.jsonl\ncwd: /tmp\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: hi\nCurator: triage\n`;
   const S = '2026-01-01-0100-stub-cls1234.md', O = '2026-01-01-0200-stub-opn5678.md';
   put(b, L + S, `---\nclosed: ${new Date(mt * 1000).toISOString()}\n---\n${body}`, 10 * 60);
   put(b, L + O, body.replace('cls1234', 'opn5678'), 10 * 60);
@@ -486,17 +487,22 @@ test('a repeated single-value option exits 2 and names it, for every curate comm
 test('prep: an unclosed log without session: is held while a session of its project is live (R1)', () => {
   const b = mkbank(), home = tmp(), repo = join(tmp(), 'p'), L = 'work/p/log/', A = '2026-01-01-0100-idle.md';
   g(join(repo, '..'), 'init', '-q', 'p');
-  const tdir = join(home, '.claude', 'projects', 'x');
-  put(home, '.claude/projects/x/live1234-aaaa.jsonl', JSON.stringify({ type: 'user', sessionId: 'live1234-aaaa', cwd: repo, timestamp: new Date().toISOString(), message: { content: 'hi' } }) + '\n', 60);
-  put(b, L + A, '# idle\n\nFacts:\n- a fact\n');
-  const prepIn = h => spawnSync('node', [SCRIPT, 'curate', 'prep', '--project', 'p'], { env: { ...process.env, HOME: h, MEMORY_BANK: b }, cwd: tmp(), encoding: 'utf8' });
+  const pidPath = `.claude/sessions/${process.pid}.json`;
+  put(home, pidPath, JSON.stringify({ pid: process.pid, sessionId: 'live1234-aaaa', cwd: repo }), 0);
+  put(b, L + A, '# idle\n\nFacts:\n- a fact\n', 3 * 3600);
+  const prepIn = h => {
+    const env = { ...process.env, HOME: h, MEMORY_BANK: b };
+    delete env.CLAUDE_CONFIG_DIR;
+    return spawnSync('node', [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
+  };
   const r = prepIn(home);
   assert.equal(r.status, 0, r.stderr);
   assert.ok(!existsSync(join(b, '.cache/curate')) || runsOf(b).length === 0, 'live session in project p: its unclosed log is not curated');
-  utimesSync(join(tdir, 'live1234-aaaa.jsonl'), Date.now() / 1000 - 2 * 3600, Date.now() / 1000 - 2 * 3600);
+  const dead = deadPid();
+  writeFileSync(join(home, pidPath), JSON.stringify({ pid: dead, sessionId: 'live1234-aaaa', cwd: repo }));
   assert.equal(prepIn(home).status, 0);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), [A], 'transcript idle: the log is settled');
+  assert.deepEqual(u.units.map(x => x.log), [A], 'project pid dead and log idle >=2h: the log is settled');
 });
 
 test('unitText: every numbered line the extractor sees is a line of the unit log, so a cited line is never out of range', async () => {
@@ -555,4 +561,50 @@ test('prep: paired stub loaded bank skills (existing global or project, skill/re
     { log: '2026-01-01-0100-a.md', stub: '2026-01-01-0101-stub-aaaa1111.md', loadedSkills: ['skills/global/g-sk/SKILL.md', 'skills/p/p-sk/SKILL.md'] },
     { log: '2026-01-01-0200-b.md', stub: null },
   ]);
+});
+
+const deadPid = () => spawnSync(process.execPath, ['-e', '']).pid;
+
+test('prep session-end gate: live pid idle >2h keeps log; dead pid curates at once; no-pid falls back to 2h', () => {
+  const b = mkbank(), home = tmp(), L = 'work/p/log/';
+  const dead = deadPid();
+  const prepIn = () => {
+    const env = { ...process.env, HOME: home, MEMORY_BANK: b };
+    delete env.CLAUDE_CONFIG_DIR;
+    return spawnSync(process.execPath, [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
+  };
+  // Live Claude pid (process.pid) with log idle 3h -> held
+  put(home, `.claude/sessions/${process.pid}.json`, JSON.stringify({ pid: process.pid, sessionId: 'sess-live-claude', cwd: '/w' }), 0);
+  put(b, L + '2026-01-01-0100-live-claude.md', LOG('sess-live-claude'), 3 * 3600);
+  // Live opencode pid (process.pid) with log idle 3h -> held
+  put(b, `.cache/opencode-sessions/${process.pid}.json`, JSON.stringify({ pid: process.pid, sessionId: 'ses_live_oc', cwd: '/w' }), 0);
+  put(b, L + '2026-01-01-0200-live-oc.md', LOG('ses_live_oc'), 3 * 3600);
+  // Dead Claude pid with brand-new log (10s old) -> curated at once
+  put(home, `.claude/sessions/${dead}.json`, JSON.stringify({ pid: dead, sessionId: 'sess-dead-claude', cwd: '/w' }), 0);
+  put(b, L + '2026-01-01-0300-dead-claude.md', LOG('sess-dead-claude'), 10);
+  // Dead opencode pid with brand-new log (10s old) -> curated at once
+  put(b, `.cache/opencode-sessions/${dead}.json`, JSON.stringify({ pid: dead, sessionId: 'ses_dead_oc', cwd: '/w' }), 0);
+  put(b, L + '2026-01-01-0400-dead-oc.md', LOG('ses_dead_oc'), 10);
+  // No pid file: 90m idle (<2h) -> held; 3h idle (>=2h) -> curated
+  put(b, L + '2026-01-01-0500-nopid-90m.md', LOG('sess-nopid-90m'), 90 * 60);
+  put(b, L + '2026-01-01-0600-nopid-3h.md', LOG('sess-nopid-3h'), 3 * 3600);
+  const r = prepIn();
+  assert.equal(r.status, 0, r.stderr);
+  const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
+  assert.deepEqual(u.units.map(x => x.log), [
+    '2026-01-01-0300-dead-claude.md',
+    '2026-01-01-0400-dead-oc.md',
+    '2026-01-01-0600-nopid-3h.md',
+  ]);
+});
+
+test('prep session-end gate: sessionless log under 2h old with no live project is not taken', () => {
+  const b = mkbank(), home = tmp(), L = 'work/p/log/';
+  put(b, L + '2026-01-01-0100-sessionless-30m.md', '# recent\n\nFacts:\n- a fact\n', 30 * 60);
+  const env = { ...process.env, HOME: home, MEMORY_BANK: b };
+  delete env.CLAUDE_CONFIG_DIR;
+  const r = spawnSync(process.execPath, [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /p: nothing to curate/);
+  assert.equal(runsOf(b).length, 0);
 });

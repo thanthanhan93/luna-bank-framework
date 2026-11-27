@@ -9,11 +9,10 @@ Curate serves `docs/goals.md` "curate": it turns settled session logs into knowl
 Run, unit, batch, curate claim, group, target, skip, decision slice and decision ledger: `prompts/commands/curate/references/terms.md`.
 Scope, project: `prompts/protocol/glossary.md`.
 
-- **Closed**: frontmatter `closed: <timestamp>`; a stub with it is always closed; a log is closed while its mtime is at most `closed` plus `CLOSED_TOLERANCE`.
-- **Fresh**: a log or stub not closed and modified within `windows.log_fresh_ms`.
-- **Live transcript**: a stub not closed whose transcript (or, without one, the stub itself) was modified within `windows.transcript_fresh_ms`.
-- **Settled log**: a readable non-stub log that is not fresh and not held by an open run.
-- **Noise**: an orphan stub (no log of its session) that is not fresh or live, or a unit whose log holds no curatable line under `Lessons:`, `Failures:` or `Facts:`.
+- **Closed**: frontmatter `closed: <timestamp>`; a stub with it is always closed; a log is closed while its mtime is at most `closed` plus `windows.log_closed_tolerance_ms`.
+- **Session ended**: closed, or its Claude (`~/.claude/sessions/<pid>.json`) or opencode (`.cache/opencode-sessions/<pid>.json`) pid is dead (`ESRCH`), or — for a session with no pid file — idle at least `windows.session_idle_ms` (2h). A live session idle over 2h keeps its log; an unclosed log without `session:` waits while any live pid runs in its project. Curate (`prep`, `curate-bg`) and `log-sweep` share this single gate (`bin/entity/log-list.mjs`).
+- **Settled log**: a readable non-stub log whose session ended and that is not held by an open run.
+- **Noise**: an orphan stub (no log of its session) whose session ended, or a unit whose log holds no curatable line under `Lessons:`, `Failures:` or `Facts:`.
 - **Open run**: a `running` or `ready` run; its unit and noise files are **held**: no other run takes them.
 - **Run states** (`status.json`): `running`, `ready`, `failed`, and `reviewed` once `committed.txt` exists; a `running` run not updated for `RUN_FAILED_AFTER_MS` reads as `failed`; a `ready` run stays ready at any age.
 - **Staged run**: a run prepped with `--stage` (the driver always does); its notes and drafts live in the run dir and reach the bank only through `apply`.
@@ -52,7 +51,7 @@ Writes to the bank:
 
 Per run: `roles.jsonl` (one line per role call) and `findings.jsonl` (one line per bad event, severities `retry`, `error`, `warn`, `repaired`, `dropped`, `timeout`, `fail`; format owner `bin/entity/findings.mjs`) are read by `bank curate status --why`.
 
-Needs from adapters ([adapters](adapters.md) steps 3 and 10): a session-start call of `bank curate-bg --quiet`; stubs and `session:`, `cwd:`, `closed:` stamps that freshness and pairing depend on.
+Needs from adapters ([adapters](adapters.md) steps 3 and 10): a session-start call of `bank curate-bg --quiet`; stubs and `session:`, `cwd:`, `closed:` stamps that session-end gating and pairing depend on.
 
 ## Steps
 
@@ -122,9 +121,9 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| logs | normal | units (log plus first unpaired stub of its `session:`, plus `loadedSkills` when the paired stub loaded existing `global`/`<project>` bank skills); orphan stubs and sectionless units to `noise`; fresh logs left out; `units.json` with `startCommit`; makes no commit | - | test: bin/feature/curate/prep.test.mjs "prep: pairing, orphan, noise, curated and fresh skip, no git change" |
+| logs | normal | units (log plus first unpaired stub of its `session:`, plus `loadedSkills` when the paired stub loaded existing `global`/`<project>` bank skills); orphan stubs and sectionless units to `noise`; active-session logs left out; `units.json` with `startCommit`; makes no commit | - | test: bin/feature/curate/prep.test.mjs "prep: pairing, orphan, noise, curated and fresh skip, no git change" |
 | unit text | normal | only `Lessons:`, `Failures:`, `Facts:` lines, each with its log line number; a paired stub adds no text | - | test: bin/feature/curate/prep.test.mjs "unitText: every numbered line the extractor sees is a line of the unit log, so a cited line is never out of range" |
-| logs | session with a live transcript | every log of that session held out; an unclosed log without `session:` held while any project session is live | stays for a later run | test: bin/feature/curate/prep.test.mjs "prep: all logs of a live session are held" |
+| logs | live session pid (even idle > 2h) | every unclosed log of that session held out; an unclosed log without `session:` held while any project pid is live; dead pid curates at once; no-pid falls back to 2h | stays for a later run | test: bin/feature/curate/prep.test.mjs "prep session-end gate: live pid idle >2h keeps log; dead pid curates at once; no-pid falls back to 2h" |
 | logs | held by a running or ready run | left out | - | test: bin/feature/curate/prep.test.mjs "prep: a ready run holds its logs too; a failed run frees them" |
 | batches | normal | packed in file-name order up to `--budget` (`BATCH_BUDGET`); a unit over the budget is a batch alone | - | test: bin/feature/curate/prep.test.mjs "prep --budget: a unit larger than the budget goes alone in its own batch" |
 | `--one-batch` | normal | keeps the oldest units that fit one batch; the rest stay uncurated | later run | test: bin/feature/curate/prep.test.mjs "prep --one-batch: keeps only the oldest units that fit one budget, later ones stay uncurated; without it the bank splits" |

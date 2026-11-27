@@ -1,5 +1,6 @@
-// Session log listing and state, one owner: uncurated log counts (`logs()`), freshness of a log or stub (`logState()`, used by `curate prep`) and the recent-activity read model (`recentData()`, `recentLines()`). Stub format: entity/stub.mjs; name head, closed and curated markers: entity/log.mjs.
-import { statSync, existsSync } from 'node:fs';
+// Session log listing and state, one owner: uncurated log counts (`logs()`), session-end gate (`sessionEnded()`, `readSessionPids()`, `logState()`, `settledLogDates()`, used by `curate prep`, `curate-bg` and `log-sweep`) and the recent-activity read model (`recentData()`, `recentLines()`). Stub format: entity/stub.mjs; name head, closed and curated markers: entity/log.mjs.
+import { statSync, existsSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
 import { project } from '../infra/git.mjs';
@@ -7,46 +8,94 @@ import { dirs, mds, load2, clip } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 import { ageText, day, clock } from '../infra/time.mjs';
 import { sessionOf, logDate, logSlug, logOpenMs, logBacklogId, closedMs, startedMs } from './log.mjs';
-import { isStub, stubNoise, stubTranscript } from './stub.mjs';
+import { isStub, stubNoise } from './stub.mjs';
 import { itemIntent } from './backlog.mjs';
-import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
-
-export const TRANSCRIPT_FRESH = cfgDefault('windows.transcript_fresh_ms');
+import { opencodeSessionsDir } from './cache.mjs';
+import { cfg, DAY_MS } from '../infra/config.mjs';
 
 export function logs(proj) {
   const dir = join(BANK, 'work', proj, 'log'), all = mds(dir);
   return { real: all.filter(f => !isStub(f)).map(logDate).sort(), stubs: all.filter(f => isStub(f) && !stubNoise(load2(join(dir, f)))).length };
 }
 
-export function logState(fullPath, f, p, now = Date.now()) {
-  let st; try { st = statSync(fullPath); } catch { return null; }
-  const fileAgeMs = now - st.mtimeMs, closedMs = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
-  const isClosed = Number.isFinite(closedMs) && (isStub(f) || st.mtimeMs <= closedMs + cfg('windows.log_closed_tolerance_ms'));
-  let liveTr = false;
-  if (isStub(f) && !isClosed) {
-    const { value: tr, path: x } = stubTranscript(p?.raw);
-    let ts = null; if (tr && tr !== '?' && !tr.startsWith('opencode ') && existsSync(x)) try { ts = statSync(x); } catch {}
-    liveTr = (ts ? now - ts.mtimeMs : fileAgeMs) < cfg('windows.transcript_fresh_ms');
+export function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (e) {
+    return e?.code !== 'ESRCH';
   }
-  return { st, fileAgeMs, closedMs, isClosed, fresh: !isClosed && fileAgeMs < cfg('windows.log_fresh_ms'), liveTr };
 }
 
-export function liveHold(entries, proj, live) {
-  const liveSessions = new Set(entries.filter(e => isStub(e.f) && e.session && e.S?.liveTr).map(e => e.session));
-  const liveProject = live.projects.has(proj) || liveSessions.size > 0;
-  return new Set(entries.filter(e => !isStub(e.f) && e.S && (
-    liveSessions.has(e.session) || (!e.S.isClosed && (e.session ? live.ids.has(e.session) : liveProject))
-  )).map(e => e.f));
+function readPidDir(dir, alive, bySession, liveCwds, prune = false) {
+  let files;
+  try { files = readdirSync(dir); } catch { return; }
+  for (const f of files) {
+    if (!f.endsWith('.json')) continue;
+    const p = join(dir, f);
+    let o;
+    try { o = JSON.parse(readFileSync(p, 'utf8')); } catch { continue; }
+    if (!Number.isInteger(o?.pid) || o.pid <= 0 || typeof o?.sessionId !== 'string' || !o.sessionId) continue;
+    if (alive(o.pid)) {
+      bySession.set(o.sessionId, 'live');
+      if (typeof o.cwd === 'string' && o.cwd) liveCwds.add(o.cwd);
+    } else {
+      if (bySession.get(o.sessionId) !== 'live') bySession.set(o.sessionId, 'dead');
+      if (prune) try { unlinkSync(p); } catch {}
+    }
+  }
 }
 
-export function settledLogDates(proj, now = Date.now(), held = new Set(), live = null) {
+export function readSessionPids({ bank = BANK, claudeDir, alive = pidAlive } = {}) {
+  const bySession = new Map(), liveCwds = new Set();
+  const cDir = claudeDir ?? join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'sessions');
+  readPidDir(cDir, alive, bySession, liveCwds, false);
+  if (bank) readPidDir(opencodeSessionsDir(bank), alive, bySession, liveCwds, true);
+  let liveProjects = null;
+  const hasLiveProject = proj => {
+    if (!proj || liveCwds.size === 0) return false;
+    if (liveProjects === null) {
+      liveProjects = new Set();
+      for (const cwd of liveCwds) {
+        if (!existsSync(cwd)) continue;
+        const p = project(cwd);
+        if (p) liveProjects.add(p);
+      }
+    }
+    return liveProjects.has(proj);
+  };
+  return { bySession, hasLiveProject };
+}
+
+export function sessionEnded({ session = '', isClosed = false, ageMs = 0, pids = null, proj = '' } = {}) {
+  if (isClosed) return true;
+  if (session) {
+    const state = pids?.bySession?.get(session);
+    if (state === 'live') return false;
+    if (state === 'dead') return true;
+  } else if (proj && pids?.hasLiveProject?.(proj)) {
+    return false;
+  }
+  return ageMs >= cfg('windows.session_idle_ms');
+}
+
+export function logState(fullPath, f, p, now = Date.now(), { pids = null, proj = '' } = {}) {
+  let st; try { st = statSync(fullPath); } catch { return null; }
+  const fileAgeMs = now - st.mtimeMs, closed = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
+  const isClosed = Number.isFinite(closed) && (isStub(f) || st.mtimeMs <= closed + cfg('windows.log_closed_tolerance_ms'));
+  const session = (typeof p?.fm?.session === 'string' && p.fm.session) || sessionOf(p?.raw || '');
+  const ended = sessionEnded({ session, isClosed, ageMs: fileAgeMs, pids, proj });
+  return { st, fileAgeMs, closedMs: closed, isClosed, ended };
+}
+
+export function settledLogDates(proj, now = Date.now(), held = new Set(), pids = readSessionPids()) {
   const dir = join(BANK, 'work', proj, 'log');
   const entries = mds(dir).map(f => {
     const t = load2(join(dir, f));
-    return { f, session: sessionOf(t), S: logState(join(dir, f), f, parse(t), now) };
+    return { f, S: logState(join(dir, f), f, parse(t), now, { pids, proj }) };
   });
-  const heldLive = live ? liveHold(entries, proj, live) : new Set();
-  return entries.filter(e => !isStub(e.f) && !held.has(e.f) && !heldLive.has(e.f) && e.S && !e.S.fresh).map(e => logDate(e.f)).sort();
+  return entries.filter(e => !isStub(e.f) && !held.has(e.f) && e.S?.ended).map(e => logDate(e.f)).sort();
 }
 
 const INTENT_CLIP = 100;
