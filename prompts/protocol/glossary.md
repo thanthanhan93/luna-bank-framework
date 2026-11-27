@@ -103,8 +103,6 @@ Explicit `status:` frontmatter lane (or `done` under `backlog/done/`):
 6. **blocked:** waits on the owner (plan approval, merge approval, or choice).
 7. **done:** finished; item file is in `backlog/done/`.
 
-Drift & flags: `[drift: ...]` flags disagreement between `status:` and the link, landing PR (head = linked branch, base = repo default branch; landed = merged after link time with no open landing PR) or worktree (`no worktree`, `worktree missing`, `checkout missing`, `closed PR`, `in worktree`, `open PR`, `not in done/`, `done`). Flag: `gh as of <age>` (last `gh` read failed).
-
 #### Work doc
 
 `work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>`. A disposable plan or temporary output in the bank for one project, in the folder of its backlog item or session. `<date>` is YYYY-MM-DD; `<type>` is `plan|draft|eval|audit` (never durable `proposal`, `report`, `spec`, `adr`); slug: ~5 words; `<ext>`: any kind (`.md`, `.html`, `.json`, `.mjs.txt`).
