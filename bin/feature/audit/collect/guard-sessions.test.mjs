@@ -38,6 +38,12 @@ test('guard-sessions collect(): counts distinct raw signal files per ended week 
   putSignalFile(bank, 'beta', `${pastDay}-99887766`, [
     { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'run', result: 'changed' },
   ]);
+  putSignalFile(bank, 'alpha', `${pastDay}-nosid`, [
+    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'run', result: 'unchanged' },
+  ]);
+  putSignalFile(bank, 'beta', `${pastDay}-nosid`, [
+    { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'run', result: 'unchanged' },
+  ]);
   putSignalFile(bank, 'alpha', `${pastDay}-ses_1234`, [
     { ts: PAST_ISO, guard: 'gd1', version: '1', kind: 'fire', effect: 'inject' },
   ]);
@@ -52,7 +58,7 @@ test('guard-sessions collect(): counts distinct raw signal files per ended week 
   const rows = collector.collect({ bank, now: NOW }).sort((a, b) => `${a.week}|${a.platform}`.localeCompare(`${b.week}|${b.platform}`));
   assert.deepEqual(rows, [
     { kind: 'guard-sessions', week: OLDER_WEEK, platform: 'claude-code', sessions: 1 },
-    { kind: 'guard-sessions', week: PAST_WEEK, platform: 'claude-code', sessions: 2 },
+    { kind: 'guard-sessions', week: PAST_WEEK, platform: 'claude-code', sessions: 4 },
     { kind: 'guard-sessions', week: PAST_WEEK, platform: 'opencode', sessions: 1 },
   ]);
 

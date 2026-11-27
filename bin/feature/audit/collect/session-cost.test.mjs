@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
-import { tmp, mkput } from '../../../testkit.mjs';
+import { tmp, mkput, mkrepo } from '../../../testkit.mjs';
 import { today } from '../../../infra/time.mjs';
 import { isoWeek, appendRows, readHistory } from '../../../entity/audit-history.mjs';
 import { checkRow } from '../../../entity/audit-kinds.mjs';
@@ -21,6 +21,7 @@ const claudeDir = tmp();
 const routerDbPath = join(tmp(), 'router.sqlite');
 const opencodeDbPath = join(tmp(), 'opencode.db');
 const agyDir = tmp();
+const tmpRepo = mkrepo('proj-tmp');
 
 process.env.CLAUDE_CONFIG_DIR = claudeDir;
 process.env.SA_ROUTER_DB = routerDbPath;
@@ -57,9 +58,9 @@ function stageClaudeTranscripts() {
   put(claudeDir, 'projects/-proj-alpha/cc-sess-1/subagents/agent-sub1.jsonl', assistant('s1', PAST, 'claude-haiku-4-5', 15, 20, 0, 0) + '\n');
   put(claudeDir, 'projects/-proj-alpha/cc-sess-1/subagents/agent-sub1.meta.json', JSON.stringify({ agentType: 'Explore', model: 'claude-haiku-4-5' }));
 
-  // Current-week session and tmp-dir session must both be excluded
+  // Current-week session and tmp-dir session (included when ctx.bank is under /tmp, skipped when ctx.bank is outside /tmp)
   put(claudeDir, 'projects/-proj-alpha/cc-cur.jsonl', [user('cc-cur', NOW_ISO), assistant('mc', NOW_ISO, 'claude-sonnet-4-5', 10)].join('\n') + '\n');
-  put(claudeDir, 'projects/-tmp/cc-tmp.jsonl', [user('cc-tmp', PAST, tmp()), assistant('mt', PAST, 'claude-sonnet-4-5', 10)].join('\n') + '\n');
+  put(claudeDir, 'projects/-tmp/cc-tmp.jsonl', [user('cc-tmp', PAST, tmpRepo), assistant('mt', PAST, 'claude-sonnet-4-5', 10)].join('\n') + '\n');
 }
 
 function stageOpencodeDb() {
@@ -74,7 +75,7 @@ function stageOpencodeDb() {
   insS.run('ses_oc_parent', null, proj, 'build', modelJson, 1.25, 100, 50, 200, 10, PAST_MS, NOW);
   insS.run('ses_oc_child', 'ses_oc_parent', proj, 'explore', modelJson, 0.25, 10, 5, 0, 0, NOW, NOW);
   insS.run('ses_oc_cur', null, proj, 'build', modelJson, 0.5, 10, 5, 0, 0, NOW, NOW);
-  insS.run('ses_oc_tmp', null, tmp(), 'build', modelJson, 0.5, 10, 5, 0, 0, PAST_MS, PAST_MS);
+  insS.run('ses_oc_tmp', null, tmpRepo, 'build', modelJson, 0.5, 10, 5, 0, 0, PAST_MS, PAST_MS);
 
   insM.run('ses_oc_parent', 1, 'user', PAST_MS - 1000, '{}');
   insM.run('ses_oc_parent', 2, 'assistant', PAST_MS, '{}');
@@ -97,7 +98,7 @@ function stageAgyStore() {
   ins.run('agy-child', JSON.stringify([projHref]), 'agy-parent', null);
   ins.run('agy-cur', JSON.stringify([projHref]), null, 'planner');
   ins.run('agy-unknown-model', JSON.stringify([projHref]), null, null);
-  ins.run('agy-tmp', JSON.stringify([pathToFileURL(tmp()).href]), null, 'planner');
+  ins.run('agy-tmp', JSON.stringify([pathToFileURL(tmpRepo).href]), null, 'planner');
   h.close();
 
   const writeTranscript = (id, steps) => {
@@ -133,9 +134,9 @@ stageClaudeTranscripts();
 stageOpencodeDb();
 stageAgyStore();
 
-test('session-cost collect(): reads raw claude-code, opencode, and agy stores into schema-valid rows and dedupes against history', async () => {
-  const bank = tmp();
-  const rows = await collector.collect({ bank, now: NOW, history: [] });
+test('session-cost collect(): reads raw claude-code, opencode, and agy stores, respects ctx.bank for skipTmp, and dedupes against history', async () => {
+  const nonTmpBank = '/nonexistent/real-bank';
+  const rows = await collector.collect({ bank: nonTmpBank, now: NOW, history: [] });
 
   assert.equal(rows.length, 7);
   for (const { kind, week, ...fields } of rows) {
@@ -188,7 +189,15 @@ test('session-cost collect(): reads raw claude-code, opencode, and agy stores in
   assert.equal(byKey.has('agy|agy-cur|planner'), false);
   assert.equal(byKey.has('agy|agy-tmp|planner'), false);
 
-  appendRows(bank, rows, new Date(NOW));
-  const history = readHistory(bank);
-  assert.deepEqual(await collector.collect({ bank, now: NOW, history }), []);
+  const tmpBank = tmp();
+  const tmpRows = await collector.collect({ bank: tmpBank, now: NOW, history: [] });
+  const tmpByKey = new Map(tmpRows.map(r => [`${r.platform}|${r.session}|${r.agent ?? ''}`, r]));
+  assert.equal(tmpRows.length, 10, 'ctx.bank under /tmp keeps tmp-dir sessions across all 3 platforms');
+  assert.equal(tmpByKey.get('claude-code|cc-tmp|main').project, 'proj-tmp');
+  assert.equal(tmpByKey.get('opencode|ses_oc_tmp|build').project, 'proj-tmp');
+  assert.equal(tmpByKey.get('agy|agy-tmp|planner').project, 'proj-tmp');
+
+  appendRows(tmpBank, tmpRows, new Date(NOW));
+  const history = readHistory(tmpBank);
+  assert.deepEqual(await collector.collect({ bank: tmpBank, now: NOW, history }), []);
 });
