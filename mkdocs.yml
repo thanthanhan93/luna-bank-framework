@@ -1,0 +1,64 @@
+site_name: Luna Bank Framework — Hướng dẫn
+docs_dir: docs/guide
+site_dir: /tmp/mkdocs-site
+
+theme:
+  name: material
+  language: vi
+  font:
+    text: Inter
+    code: JetBrains Mono
+  icon:
+    logo: material/book-open-page-variant-outline
+  features:
+    - navigation.tabs
+    - navigation.tabs.sticky
+    - navigation.sections
+    - navigation.top
+    - toc.follow
+    - search.suggest
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-night
+        name: Chuyển sang chế độ tối
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: custom
+      toggle:
+        icon: material/weather-sunny
+        name: Chuyển sang chế độ sáng
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - tables
+  - toc:
+      permalink: true
+
+extra_css:
+  - stylesheets/extra.css
+
+nav:
+  - Trang chủ: index.md
+  - Memory Bank: memory-bank.md
+  - Hooks: hooks.md
+  - Backlog: backlog.md
+  - Curate: curate.md
+  - Orchestration: orchestration.md
+  - Audit: audit.md
+  - Guards: guards.md
+  - Search: search.md

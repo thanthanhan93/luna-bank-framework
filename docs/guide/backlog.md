@@ -1,0 +1,205 @@
+# Backlog và Kanban hoạt động như thế nào
+
+**Backlog** là danh sách công việc của dự án cần theo dõi qua nhiều phiên, hoặc có PR không được merge ngay.
+Mỗi mục là một file trong bank, có làn công việc, người phụ trách, các bước còn mở và, khi đã nhận việc, một liên kết tới nhánh git.
+**Kanban** trong `bank ui` hiển thị các mục ấy thành thẻ theo làn.
+Bạn xem tiến độ, trả lời những mục chờ quyết định, xử lý cảnh báo lệch trạng thái và đóng các mục không qua PR.
+
+```mermaid
+flowchart TD
+    input["Tạo mục<br/>triage · todo · ready"] --> work["Nhận việc<br/>running"]
+    work --> review["Mở PR<br/>review"]
+    work -. "Chờ bạn" .-> blocked["Chờ quyết định<br/>blocked"]
+    review -. "Chờ bạn" .-> blocked
+    blocked -. "Tiếp tục" .-> work
+    review --> done["Hoàn tất<br/>done"]
+```
+
+Đây là luồng thường gặp, không phải giới hạn mọi lần đổi làn.
+Mục có thể đóng thủ công trước `review`; mục hết chờ có thể trở lại làn thích hợp, không nhất thiết là `running`.
+**Status mover** là phiên điều phối mục đó (dispatcher), hoặc, khi không có dispatcher, phiên đang giữ liên kết nhánh của mục.
+Chỉ mover đổi làn bằng `backlog status`; các phiên khác ghi tiến độ bằng `backlog comment`.
+
+## Một mục đi qua các làn thế nào?
+
+### Khi nào tạo mục, và mục vào làn nào?
+
+Tạo bằng `bank backlog add "<tiêu đề>" --kind <loại>` khi đích công việc vượt quá phiên hiện tại.
+Công việc hoàn thành trong phiên mà không để lại PR chờ merge không cần mục.
+`kind` là `fix` (sửa hành vi sai), `feat` (thêm hành vi), `chore` (không đổi hành vi, gồm tài liệu và tái cấu trúc), hoặc `decision` (kết thúc bằng một quyết định được ghi lại).
+
+```mermaid
+flowchart LR
+    intent{"Có Intent?"} -->|"Không"| triage["triage"]
+    intent -->|"Có"| wait{"Còn điều kiện chờ?"}
+    wait -->|"Có"| todo["todo"]
+    wait -->|"Không"| ready["ready"]
+```
+
+- **`triage`.** Chưa có `Intent:` nêu lý do và đích hoàn thành.
+- **`todo`.** Có `Intent:` nhưng `waits-on:` còn trỏ tới một mục chưa đóng hoặc một điều kiện chờ bằng chữ.
+- **`ready`.** Có `Intent:` và không chờ; nếu mục được trỏ tới trong `waits-on:` đã đóng thì cũng đủ điều kiện vào đây.
+
+`add` tự chọn làn này, không cần `assignee:` để vào `ready`.
+Trước khi giao việc, sửa `--intent` hoặc `--waits-on` bằng `backlog status <id>` không kèm làn cũng tính lại làn.
+`Parent:` gắn mục con với mục cha; `Measure:` chỉ mã chỉ số audit liên quan.
+Mục `fix` cần ghi `Cause:` (điểm đầu tiên hệ thống sai) và `catchable: yes|no` (quy trình có nên bắt được lỗi) trước khi đóng.
+
+### Ai nhận việc và ghi tiến độ?
+
+1. Status mover gắn mục với nhánh bằng `bank backlog claim <id>` từ worktree của nhánh đó.
+   Dispatcher ở ngoài worktree có thể truyền cả `--branch <b> --checkout <dir>`.
+2. Mover chạy `bank backlog assign <id> <agent>`, rồi `bank backlog status <id> running` trước khi worker bắt đầu.
+   Khi Orca worker sở hữu việc, thêm `--dispatch <ctx_id>` vào lệnh `status`.
+3. Trong lúc làm, cập nhật `bank backlog todo <id> --add "<bước>"`, `--replace <n> "<bước>"` hoặc `--done <n,...>`.
+   Trước mỗi `--done`, chạy `bank backlog show <id>` và đánh dấu các chỉ số đã xong trong một lệnh: các dòng Todo còn mở được đánh số lại sau mỗi lần cập nhật.
+   Dùng `bank backlog comment <id> "<tiến độ>"` để lưu kết quả và trao đổi giữa các phiên.
+
+`claim` không kèm cờ từ chối checkout chính và detached HEAD.
+Liên kết nhánh `<id>.claim` lưu tên nhánh, git common dir của checkout và thời điểm gắn link `linked:`.
+Link giữ chỗ cho nhánh; `assignee:` ghi agent làm việc, hai thông tin này không thay thế nhau.
+
+### PR mở, chờ bạn, và hoàn tất ra sao?
+
+Trước khi mở PR, đánh dấu xong những bước Todo đã hoàn thành trên nhánh.
+`Todo:` chỉ giữ bước làm trước merge; việc cần chạy sau merge là một mục riêng được tạo trước khi mở PR.
+Todo không chứa bước merge hoặc `backlog done`; nếu một dòng mở còn đuôi như vậy sau khi bước trên nhánh xong, bỏ đuôi bằng `--replace` trước khi đánh dấu xong.
+Sau khi PR mở hoặc được cập nhật, mover chuyển sang `review` bằng `bank backlog status <id> review`.
+Khi đối chiếu trạng thái, dispatcher cũng chuyển mục `running` có PR mở sang `review`, hoặc `ready` đã có link và người nhận sang `running`.
+
+Nếu cần bạn duyệt kế hoạch, duyệt merge, hoặc chọn phương án, mover chuyển mục sang `blocked` và nói rõ yêu cầu bằng `bank backlog status <id> blocked --comment "<việc cần bạn làm>"`.
+`blocked` chỉ là làn chờ quyết định của bạn; một mục chờ mục khác hoàn thành nằm ở `todo` với `waits-on:`.
+Khi bạn đã trả lời, mover cập nhật làn theo công việc còn lại.
+
+Có hai đường đóng mục:
+
+1. **PR merge.** `bank backlog sync` kiểm tra PR có nhánh nguồn là nhánh trong `.claim` và nhánh đích là nhánh mặc định của repo (landing PR).
+   Nếu không còn landing PR mở và có landing PR merge sau `linked:`, sync chuyển mục vào `done/`, xóa link và ghi bằng chứng merge.
+   Hook đầu phiên gọi `backlog sync --bg`; bạn cũng có thể gọi `bank backlog sync` trực tiếp.
+2. **Đóng tay.** Dùng `bank backlog done <id> [--evidence <path>]` cho quyết định không cần PR, mục cha hoàn tất, PR xếp chồng hoặc merge ngoài GitHub.
+   Trước khi đóng tay, `git fetch`, xác nhận commit nằm trên nhánh mặc định của `origin` và đối chiếu các file hoặc giá trị của mục với bản ở nhánh đó.
+   Nếu thay đổi mới nằm trên nhánh chưa merge, giữ mục mở.
+
+Cả hai đường đều chuyển file vào `backlog/done/<id>-<YYYY-MM-DD>.md`, đặt `status: done`, xóa `.claim` và để lại dòng `Done:`.
+Sync còn quét các mục `todo` chờ một mã mục đã đóng, xóa `waits-on:` và đưa chúng sang `ready`; điều kiện chờ bằng chữ không được tự mở khóa.
+Mục `kind: fix` thiếu `Cause:` hoặc `catchable: yes|no` khi đóng sẽ có cảnh báo `warn:`, nhưng vẫn được đóng.
+
+## Khi nào bạn cần can thiệp?
+
+- **Mục `blocked`.** Đọc yêu cầu trong bình luận cuối của `backlog list`, quyết định hoặc duyệt rồi để mover chuyển làn.
+  Kéo thẻ sang `blocked` trong UI tự ghi bình luận chung, không thay cho mô tả quyết định cụ thể trong mục.
+- **`waits-on:` là điều kiện bằng chữ.** Sau khi điều kiện được đáp ứng, mover sửa mục; sync chỉ tự mở khóa khi giá trị là mã mục đã đóng.
+- **`[drift: ...]`.** Trạng thái ghi trong mục không khớp với link, worktree hoặc kết quả PR đã lưu.
+  Tra các trường hợp dưới đây, đừng coi cờ là bằng chứng PR đã merge.
+- **`[idle <n>d]`.** Mục lâu không có thay đổi, không phải một làn mới.
+  Mốc tính từ lần mới nhất giữa `touched:`, bình luận và `created:`.
+  Ngưỡng mặc định là 7 ngày (amber), 14 ngày (orange), 30 ngày (red); mục `done` không có nhãn này.
+- **`Cleanup`.** Cuối `backlog list` nhắc link idle có thể cần `release`, mục cha đã có mọi mục con `done`, và Todo còn mở ở mục vừa đóng.
+  Xem nội dung trước khi dọn; mục cha không tự đóng chỉ vì các mục con đã xong.
+
+### Cờ drift nói gì?
+
+| Cờ | Điều kiện | Hướng xử lý |
+|---|---|---|
+| `no worktree` | `running` nhưng không có link | Gắn nhánh bằng `claim`, hoặc đổi làn |
+| `worktree missing` | Có link, checkout còn, không còn worktree hay PR tương ứng | Tạo lại worktree, `release` nếu bỏ nhánh, hoặc đóng nếu đã xong |
+| `checkout missing` | Git common dir trong link không còn | `release --force` khi nhánh giữ link đã mất; gắn lại từ checkout đúng |
+| `closed PR` | PR landing đã đóng mà chưa merge | Mở lại hoặc thay PR; nếu bỏ nhánh, `release` và đổi làn |
+| `PR into <base>, not default` | Worktree mất, PR chỉ nhắm nhánh không mặc định | Đưa PR vào nhánh mặc định hoặc đóng tay sau khi merge |
+| `landing PR merged before link time` | PR merge trước lúc link được tạo | Không coi PR cũ là bằng chứng; dùng nhánh mới hoặc xử lý link |
+| `in worktree` | Mục `triage`/`todo`/`ready` đã có worktree | Chuyển `running` nếu đang làm, hoặc `release` |
+| `open PR` | Mục đầu vào đã có landing PR mở | Chuyển `review` |
+| `not in done/` | File mục còn mở nhưng `status: done` | Dùng `backlog done` để chuyển file |
+| `done` | File đã trong `done/` nhưng status khác `done` | Sửa metadata của mục đã đóng |
+
+`gh as of <age>` không phải drift: lần sync gần nhất không đọc được GitHub, nên cache PR cũ vẫn được hiển thị và mục không tự đóng.
+Kiểm tra `gh auth status` hoặc mạng, rồi chạy `bank backlog sync`.
+Sync không dừng vì một mục lỗi: stderr nêu id mục đó, lệnh thoát `0` và các mục khác tiếp tục; nếu ghi cache lỗi thì cache cũ được giữ; link kiểu legacy hoặc checkout mất thì sync không gọi `gh`.
+Thiếu bank thì `backlog sync --bg` thoát `0` im lặng, còn các lệnh backlog khác thoát `2`.
+
+## Đọc và dùng bảng Kanban
+
+Mở `node bin/bank.mjs ui`, chọn tab **Kanban** (`#kanban`).
+Bảng có bảy cột `triage`, `todo`, `ready`, `running`, `review`, `blocked`, `done`.
+`triage`, `done` và cột trống ban đầu thu thành thanh dọc (rail); bấm rail để mở, bấm **✕** ở đầu cột để thu.
+Cột `done` chỉ hiện mục hoàn tất trong 14 ngày gần nhất cho tới khi bạn bấm **show all … done**.
+
+### Một thẻ cho biết gì?
+
+```text
+↳ <mục cha>                       chỉ có khi có Parent:
+<Tên mục>                         bấm để đọc toàn bộ mục
+<Tóm tắt>
+[dự án] [kind] [PR n] [@assignee] [waits-on: ...] [drift: ...]
+⛔ <lý do chặn>                   chỉ có khi blocked có Todo (blocked: ...)
+<ngày> [idle nd] [↩ n]           số file khác dẫn tới mục
+```
+
+Chip trạng thái có thể ghi thêm chi tiết PR hoặc tình trạng nhánh.
+`gh as of <age>` báo dữ liệu GitHub cũ; `idle` cho biết thời gian không cập nhật, không phải hạn chót.
+Ngày trên thẻ là ngày tạo hoặc ngày sửa, tùy lựa chọn sắp xếp.
+Thẻ `done` không kéo được.
+
+- **Bấm thẻ hoặc nhấn `Enter`/`Space`.** Mở nội dung mục; đóng trang chi tiết để trở lại Kanban.
+- **Kéo thẻ sang cột khác.** UI gọi cùng quy tắc `backlog status` của CLI; chỉ chuyển thẻ sau khi máy chủ chấp nhận.
+  Không kéo vào `done`; dùng `backlog done` hoặc chờ sync sau merge.
+  Nếu chuyển `todo` mà chưa có `waits-on:`, UI điền điều kiện chữ `owner moved it to todo in bank ui`.
+  Nếu chuyển `blocked`, UI ghi `moved to blocked in bank ui`; cần ghi rõ yêu cầu cho bạn trong mục.
+  Khi luật từ chối, UI báo lỗi và giữ thẻ ở cột cũ.
+- **Bộ lọc đầu bảng.** Chọn dự án, nhóm theo mục cha hoặc bỏ nhóm, lọc một mục cha, hay bật **stale only** để chỉ xem thẻ có nhãn `idle`.
+  UI lưu cách thu cột và các tùy chọn nhóm, mục cha, stale trong trình duyệt theo từng bank.
+
+## Tra cứu điều kiện và lệnh
+
+### Vì sao một lệnh bị từ chối?
+
+| Lệnh | Điều kiện cần sửa |
+|---|---|
+| `add` | Bắt buộc có `--kind`; tiêu đề không rỗng và tối đa 5 từ; id là slug dài tối đa 60 ký tự, không trùng mục mở. `--id` cho phép chọn mã khác. |
+| `add --parent` | Mục cha phải tồn tại trong mục mở hoặc `done/`. |
+| `add --waits-on` | Cần `--intent`; một mã mục chưa đóng hoặc một điều kiện chữ, không phải danh sách, chính mục đó hay mục đã đóng. |
+| `add/status --measure`, `--catchable` | Mã Measure phải được audit biết; `catchable` chỉ nhận `yes` hoặc `no`. |
+| `status` | Không chuyển trực tiếp sang `done`; ra khỏi `triage` cần `Intent:`; vào `running` cần `assignee:`; vào `blocked` cần `--comment`; vào `todo` cần `waits-on:` hợp lệ. |
+| `status ready/running` | Không chuyển khi `waits-on:` vẫn trỏ mục đang mở. `--dispatch` chỉ dùng cho `running`; `--waits-on` chỉ dùng cho `todo` hoặc sửa trước dispatch. |
+| `claim` | Không claim từ checkout chính hoặc detached HEAD; `--branch` và `--checkout` phải đi cùng và checkout phải là git checkout tồn tại. |
+| `claim/release/drop/done` | Nhánh khác giữ link thì lệnh không ghi đè; chỉ dùng `--force` khi nhánh giữ link đã mất. |
+| `done` | Không ghi đè file `done/<id>-<ngày>.md` đã tồn tại. |
+| `todo` | Chỉ số là số thứ tự Todo còn mở từ `show`; không dùng `--done` và `--replace` cho cùng một dòng. |
+
+Tạo, đổi tên, chuyển hoặc xóa file mục và link bằng các lệnh `backlog`, không sửa trực tiếp; `## Notes` là chỗ ghi ngữ cảnh của mục.
+`backlog release <id>` bỏ link nhánh; `backlog drop <id>` xóa mục.
+Nếu không có bank hoặc ngữ cảnh dự án hợp lệ, truyền `MEMORY_BANK` và chạy trong repo git, hoặc dùng `--project <tên>`.
+
+### Dữ liệu nằm ở đâu?
+
+| Phần | Vị trí | Ý nghĩa |
+|---|---|---|
+| Mục đang mở | `bank:work/<p>/backlog/<id>.md` | `kind`, `status`, `Intent:`, `Todo:`, ghi chú và bình luận |
+| Link nhánh | `bank:work/<p>/backlog/<id>.claim` | Nhánh, git common dir, thời điểm claim; xóa khi release, drop hoặc done |
+| Mục đã đóng | `bank:work/<p>/backlog/done/<id>-<YYYY-MM-DD>.md` | `status: done` và bằng chứng `Done:` |
+| Sổ hành động | `bank:work/<p>/ledger/<YYYY-MM>.jsonl` | Các sự kiện add, assign, status, claim, drop, done và merge |
+| Cache PR | `bank:.cache/backlog-sync.json` | PR, nhánh đích, thời điểm kiểm tra, trạng thái đọc GitHub; có thể dựng lại |
+| Khóa sửa mục | `bank:.cache/backlog/<p>/<id>/` | Tránh hai tiến trình sửa cùng mục; không phải dữ liệu git |
+| Worktree | `<repo>/.worktrees/<branch>` | Checkout riêng để làm việc; không nằm trong bank |
+
+### Xem và kiểm
+
+- `node bin/bank.mjs backlog list` liệt kê mục mở theo làn, gồm `blocked:`, drift, idle và `Cleanup` nếu có việc cần dọn.
+- `node bin/bank.mjs backlog show <id>` đọc frontmatter, Intent, các bước Todo còn mở đánh số, Notes và các bình luận gần nhất.
+  Ghi chú và bình luận dài được giới hạn trong kết quả `show`; file mục vẫn giữ nguyên nội dung.
+- `node bin/bank.mjs backlog sync` đối chiếu GitHub và mở khóa mục phụ thuộc đã hoàn thành.
+- `node bin/bank.mjs ui` mở giao diện Kanban cục bộ.
+
+Audit dùng `backlog-throughput-and-merge-time` để theo dõi việc đóng, giao và merge; `orchestrate-handoff-to-merge-hours-median` đo khoảng từ giao việc tới merge; `fix-prs-per-merged-pr` theo dõi tỷ lệ PR sửa lỗi.
+`catchable-fixes-per-merged-pr` được nêu trong đặc tả audit, nhưng chưa có script đo riêng trong `bin/feature/audit/measure/`.
+
+## Nguồn
+
+- Quy trình mover, PR, đóng tay và reconcile: `prompts/protocol/kanban.md:5-17`.
+- Cấu trúc mục, làn, link và lệnh: `prompts/protocol/backlog.md:3-60`.
+- Luật trạng thái, drift, idle, đóng mục: `bin/entity/backlog.mjs:316-349`, `bin/entity/backlog.mjs:392-520`.
+- Luật đổi làn, claim, release, drop, done, sync: `bin/feature/backlog.mjs:201-254`, `bin/feature/backlog.mjs:344-494`.
+- Kiểm tra PR và mở khóa mục phụ thuộc: `bin/feature/backlog-sync.mjs:11-69`.
+- Thẻ, cột và thao tác Kanban: `bin/feature/serve.html:3160-3331`.
+- API chuyển thẻ: `bin/feature/serve.mjs:309-319`.
+- Ngưỡng idle và các lệnh kiểm: `config/defaults.json`, `bin/feature/backlog.mjs`.
