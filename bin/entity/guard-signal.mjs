@@ -6,7 +6,6 @@ import { today, DATE_RE } from '../infra/time.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { dirs } from '../infra/fs.mjs';
 import { isProjectName } from './project.mjs';
-import { WORK_DIR } from './layers.mjs';
 import { cacheRoot, initCacheDir } from './cache.mjs';
 
 export const SIGNAL_KINDS = ['run', 'fire', 'error', 'dispatcher'];
@@ -75,6 +74,5 @@ export function readSignals(bank = BANK, { withProject = false, withFile = false
     }
   };
   for (const p of dirs(join(cacheRoot(bank), 'guards')).sort()) scan(join(cacheRoot(bank), 'guards', p), p);
-  for (const p of dirs(join(bank, WORK_DIR)).sort()) scan(join(bank, WORK_DIR, p, 'guards'), p);
   return out.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
 }

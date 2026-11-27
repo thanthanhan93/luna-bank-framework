@@ -231,7 +231,7 @@ printf '%s\n' '${graphBody.trim()}' > graphify-out/graph.json
   const rOk = spawnSync('sh', [POST_MERGE, '0'], {
     cwd: repoOk,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubOk}:${BASE}` },
+    env: { ...process.env, MEMORY_BANK: join(root, 'no-bank'), PATH: `${stubOk}:${BASE}` },
   });
   assert.equal(rOk.status, 0, rOk.stderr);
   const calls = readFileSync(log, 'utf8').trim().split('\n');
@@ -247,7 +247,7 @@ printf '%s\n' '${graphBody.trim()}' > graphify-out/graph.json
   const rFail = spawnSync('sh', [POST_MERGE, '0'], {
     cwd: repoFail,
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${stubFail}:${BASE}` },
+    env: { ...process.env, MEMORY_BANK: join(root, 'no-bank'), PATH: `${stubFail}:${BASE}` },
   });
   assert.equal(rFail.status, 0, rFail.stderr);
   const metaFail = JSON.parse(readFileSync(join(repoFail, 'graphify-out/meta.json'), 'utf8'));
