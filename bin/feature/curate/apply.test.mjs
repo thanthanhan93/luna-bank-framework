@@ -565,6 +565,43 @@ test('apply --yes: skill edit keeps created and appends source; apply.json kind 
   assert.deepEqual(apNoSha(d).applied, [{ target: SKILL_TARGET, kind: 'skill', status: 'updated' }]);
 });
 
+test('apply --yes: skill edit keeps existing match-command when draft omits it, replaces when draft sets one', () => {
+  const { b, id, d } = flow();
+  put(b, SKILL_TARGET, "---\nname: x\ndescription: \"old\"\nsource: user 2026-01-01 \"a\"\ncreated: 2026-01-01\nmatch-command: '\\bbacklog add\\b'\n---\nold body\n");
+  wDrafts(d, [skillDraft({ quote: 'user 2026-02-02 "b"' })]);
+  wStaged(d, SKILL_TARGET, 'new body\n');
+  let r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  let txt = readFileSync(join(b, SKILL_TARGET), 'utf8');
+  let { fm } = parse(txt);
+  assert.equal(fm['match-command'], '\\bbacklog add\\b');
+  assert.ok(new RegExp(fm['match-command'], 'm').test('node ".../bank.mjs" backlog add'));
+
+  const f2 = flow();
+  put(f2.b, SKILL_TARGET, "---\nname: x\ndescription: \"old\"\nsource: user 2026-01-01 \"a\"\ncreated: 2026-01-01\nmatch-command: '\\bold cmd\\b'\n---\nold body\n");
+  wDrafts(f2.d, [skillDraft({ quote: 'user 2026-02-02 "b"', match_command: '\\bnew cmd\\b' })]);
+  wStaged(f2.d, SKILL_TARGET, 'new body\n');
+  r = runT(f2.b, 'curate', 'apply', '--run', f2.id, '--yes', '1');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  txt = readFileSync(join(f2.b, SKILL_TARGET), 'utf8');
+  ({ fm } = parse(txt));
+  assert.equal(fm['match-command'], '\\bnew cmd\\b');
+  assert.ok(new RegExp(fm['match-command'], 'm').test('run new cmd now'));
+});
+
+test('apply --yes: new skill draft with match_command writes it into frontmatter', () => {
+  const { b, id, d } = flow();
+  wDrafts(d, [skillDraft({ match_command: '\\bbacklog add\\b' })]);
+  wStaged(d, SKILL_TARGET, 'body line\n');
+  const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const txt = readFileSync(join(b, SKILL_TARGET), 'utf8');
+  const { fm } = parse(txt);
+  assert.equal(fm['match-command'], '\\bbacklog add\\b');
+  assert.doesNotMatch(txt, /\\\\b/);
+  assert.ok(new RegExp(fm['match-command'], 'm').test('node ".../bank.mjs" backlog add'));
+});
+
 test('apply --yes: skill descriptions with ": ", leading quote chars read back equal', () => {
   for (const desc of ['Use when: parsing x files', '"Quoted" start, then more', "'single' lead", 'has \\ backslash: "q"']) {
     const { b, id, d } = flow();

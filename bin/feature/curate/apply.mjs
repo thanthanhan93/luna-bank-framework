@@ -447,6 +447,8 @@ function applyChosen(R, ctx) {
   return 0;
 }
 
+const quoteMatchCommand = v => (v.includes("'") ? `"${v}"` : `'${v}'`);
+
 function draftWrite(R, ctx, d, now) {
   const raw = readFileSync(F(R).draftFile(d.target), 'utf8');
   const dest = join(BANK, d.target);
@@ -454,7 +456,7 @@ function draftWrite(R, ctx, d, now) {
   const old = existed ? readFileSync(dest, 'utf8') : '';
   const kind = layerOf(d.target, R.project);
   const content = setDraftFm(raw, old, kind === LAYER.skill
-    ? { name: skillName(d.target), description: quoteDesc(d.description || ''), source: d.quote || '' }
+    ? { name: skillName(d.target), description: quoteDesc(d.description || ''), source: d.quote || '', ...(d.match_command ? { 'match-command': quoteMatchCommand(d.match_command) } : {}) }
     : { source: d.quote || '', summary: d.summary || '' }, now);
   const w = { target: d.target, kind, status: existed ? 'updated' : 'new', sha256: sha256(Buffer.from(content)), appliedAt: Date.now(), content };
   if (d.from) {

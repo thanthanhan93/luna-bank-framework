@@ -9,7 +9,7 @@ import { dirname, join, isAbsolute, normalize, relative, resolve } from 'node:pa
 import { parse, bodyOf, FM_RE, canQuoteDesc } from '../../infra/frontmatter.mjs';
 import { ruleProblems } from '../../entity/rule.mjs';
 import { archivedLog } from '../../entity/log.mjs';
-import { SKILL_DESC_MAX } from '../../entity/skill.mjs';
+import { SKILL_DESC_MAX, matchCommandProblem } from '../../entity/skill.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson } from '../../infra/util.mjs';
 import { DRAFT_SKIPS, LAYER } from '../../entity/ledger.mjs';
@@ -81,6 +81,8 @@ function skillDraftProblems(R, d) {
   else if (!canQuoteDesc(desc)) problem('description has a double quote or backslash');
   summaryProblem(d, problem, m => warnings.push(`warn: skill draft ${d.target}: ${m}`));
   if (d.from !== undefined) problem('from not allowed');
+  const mcp = matchCommandProblem({ 'match-command': d.match_command });
+  if (mcp) problem(mcp);
   const staged = runFiles(R.dir).draftFile(d.target);
   const existing = join(BANK, d.target);
   if (existsSync(staged) && FM_RE.test(readFileSync(staged, 'utf8'))) problem('staged body has frontmatter');

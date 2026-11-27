@@ -69,10 +69,10 @@ export const commandText = cmd => cmd
   .replace(/<<-?\s*(['"]?)(\w+)\1[^\n]*\n[\s\S]*?\n\s*\2(?=\s*$)/gm, '<<$2')
   .replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, '""');
 export const runsCommand = (re, cmd) => re.test(commandText(cmd));
-const matchCommandProblem = fm => {
+export const matchCommandProblem = fm => {
   const v = fm?.['match-command'];
   if (v === undefined) return '';
-  if (typeof v !== 'string' || !v) return `match-command must be one quoted regex`;
+  if (typeof v !== 'string' || !v || /[\r\n]/.test(v)) return `match-command must be one quoted regex`;
   try { matchCommand(fm); return ''; } catch (e) { return `match-command is not a valid regex: ${e.message}`; }
 };
 
