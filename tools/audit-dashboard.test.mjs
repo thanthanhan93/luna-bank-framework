@@ -44,7 +44,22 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'session-cache-hit-share.claude-code', period: '2026-W47', value: 0.93, n: 90, unit: 'share', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
     { id: 'session-cache-hit-share.opencode', period: '2026-W47', value: 0.94, n: 15, unit: 'share', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
 
-    // bank-memory (13)
+    // bank-memory (15)
+    { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-11', value: 3, n: 3, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-merge-tokens', period: '2026-11', value: 1200, n: 3, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-compress-count', period: '2026-11', value: 2, n: 2, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-compress-tokens', period: '2026-11', value: 800, n: 2, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-demote-count', period: '2026-11', value: 0, n: 0, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-demote-tokens', period: '2026-11', value: 0, n: 0, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-promote-count', period: '2026-11', value: 1, n: 1, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-promote-tokens', period: '2026-11', value: 500, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-remove-count', period: '2026-11', value: 0, n: 0, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-actions-per-month.clean-remove-tokens', period: '2026-11', value: 0, n: 0, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-tokens-saved-per-batch.batches', period: '2026-11', value: 2, n: 2, unit: 'batches', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-tokens-saved-per-batch.tokens-saved', period: '2026-11', value: 2500, n: 2, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-tokens-saved-per-batch.tokens-per-batch', period: '2026-11', value: 1250, n: 2, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-tokens-saved-per-batch.batch-2026-11-24', period: '2026-11', value: 1500, n: 4, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'cleanup-tokens-saved-per-batch.batch-2026-11-10', period: '2026-11', value: 1000, n: 2, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'guard-block-fires-per-session.pull-main.claude-code', period: '2026-W47', value: 0.1, n: 50, unit: 'fires/session', missing: ['eval-rule', 'pi-split'], row: 'bank-memory / Followed' },
     { id: 'guard-block-fires-per-session.pull-main.opencode', period: '2026-W47', value: 0, n: 30, unit: 'fires/session', missing: ['eval-rule'], row: 'bank-memory / Followed' },
     { id: 'guard-inject-fires-per-session.pull-main.claude-code', period: '2026-W47', value: 2.5, n: 50, unit: 'fires/session', missing: ['eval-rule', 'pi-split'], row: 'bank-memory / Followed' },
@@ -206,7 +221,7 @@ test('defaultOutputPath targets <bank>/work/luna-bank-framework/docs/audit-measu
   assert.equal(out, `/tmp/my-bank/work/luna-bank-framework/docs/audit-measures-dashboard/${expectedDate}-audit-measures-dashboard.html`);
 });
 
-test('generateDashboard renders 4 mock-matching tabs, all 49 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
+test('generateDashboard renders 4 mock-matching tabs, all 51 measures once, numbered sections, 3+ period trends vs number tiles, and passes verifyHtml', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-v2-'));
   try {
     buildFixtureBank(root);
@@ -217,8 +232,8 @@ test('generateDashboard renders 4 mock-matching tabs, all 49 measures once, numb
     assert.match(html, /:root\s*\{/);
     assert.match(html, /prefers-color-scheme:\s*dark/);
 
-    // 4 tabs matching mock: overview (9), curate (13), orchestrate (13), bank-memory (14)
-    const tabExpectations = { overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 14 };
+    // 4 tabs matching mock: overview (9), curate (13), orchestrate (13), bank-memory (16)
+    const tabExpectations = { overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 16 };
     for (const [tab, expected] of Object.entries(tabExpectations)) {
       const btn = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd"[^>]*>(\\d+)</i></button>`));
       assert.ok(btn, `tab button ${tab} exists`);
@@ -229,21 +244,29 @@ test('generateDashboard renders 4 mock-matching tabs, all 49 measures once, numb
       assert.equal(secIds.length, expected, `section#${tab} renders ${expected} measures`);
     }
 
-    // All 49 measures from MEASURES rendered exactly once
+    // All 51 measures from MEASURES rendered exactly once
     const allIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(allIds.length, 49, `expected 49 measures total, got ${allIds.length}`);
-    assert.equal(new Set(allIds).size, 49, 'no duplicate data-measure-id');
+    assert.equal(allIds.length, 51, `expected 51 measures total, got ${allIds.length}`);
+    assert.equal(new Set(allIds).size, 51, 'no duplicate data-measure-id');
     for (const m of MEASURES) {
       assert.ok(allIds.includes(m.name), `missing measure ${m.name}`);
     }
 
-    // Numbered topic sections on curate (1..3), orchestrate (1..5), bank-memory (1..6)
+    // Numbered topic sections on curate (1..3), orchestrate (1..5), bank-memory (1..7)
     const curateHtml = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/)[0];
     const orchHtml = html.match(/<section[^>]+id="orchestrate"[\s\S]*?<\/section>/)[0];
     const bmHtml = html.match(/<section[^>]+id="bank-memory"[\s\S]*?<\/section>/)[0];
     assert.equal([...curateHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 3);
     assert.equal([...orchHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 5);
-    assert.equal([...bmHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 6);
+    assert.equal([...bmHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 7);
+
+    // Cleanup panels (section 5) render bars and batch rows from the two new measures
+    const actBlock = bmHtml.match(/<div[^>]+data-measure-id="cleanup-actions-per-month"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
+    assert.match(actBlock, /Merge \/ dedupe/);
+    assert.match(actBlock, /-1\.2k tok/);
+    const batchBlock = bmHtml.match(/<div[^>]+data-measure-id="cleanup-tokens-saved-per-batch"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
+    assert.match(batchBlock, /2026-11-24/);
+    assert.match(batchBlock, /4 items/);
 
     // Every measure panel/tile has question title, unit-pill, good-pill, and .mid
     for (const m of MEASURES) {
@@ -272,14 +295,14 @@ test('generateDashboard renders 4 mock-matching tabs, all 49 measures once, numb
   }
 });
 
-test('generateDashboard keeps all 49 measures rendered when --offline skips 3 gh measures', () => {
+test('generateDashboard keeps all 51 measures rendered when --offline skips 3 gh measures', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-off-'));
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: true });
     const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
     const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(measureIds.length, 49, `expected 49 measures even offline, got ${measureIds.length}`);
+    assert.equal(measureIds.length, 51, `expected 51 measures even offline, got ${measureIds.length}`);
     const skippedIds = [...html.matchAll(/data-measure-id="([^"]+)"[^>]*data-skipped="true"/g)].map(m => m[1]);
     assert.deepEqual(skippedIds.sort(), ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy']);
     // 0-row non-gh measure (role-map-misses-per-week) is marked empty, never skipped in --offline
@@ -457,8 +480,8 @@ test('full-width trend panels use wide 1080 viewBox or .two split, never oversiz
   }
 });
 
-test('tab badges equal 9, 13, 13, 14 across the 49 registered measures even when report has extra or missing rows', () => {
-  assert.equal(MEASURES.length, 49);
+test('tab badges equal 9, 13, 13, 16 across the 51 registered measures even when report has extra or missing rows', () => {
+  assert.equal(MEASURES.length, 51);
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-badges-'));
   try {
     buildFixtureBank(root);
@@ -470,7 +493,7 @@ test('tab badges equal 9, 13, 13, 14 across the 49 registered measures even when
       skipped: [],
     };
     const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
-    for (const [tab, expected] of Object.entries({ overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 14 })) {
+    for (const [tab, expected] of Object.entries({ overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 16 })) {
       const m = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd" title="(\\d+) measures">(\\d+)</i></button>`));
       assert.ok(m, `badge for tab ${tab} exists`);
       assert.equal(Number(m[1]), expected, `title count for ${tab} matches ${expected}`);

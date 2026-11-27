@@ -49,4 +49,6 @@ export const MEASURES = [
   { name: 'curate-role-cost-and-timeouts', load: () => import('./measure/curate-role-cost-and-timeouts.mjs') },
   { name: 'curate-finding-share-by-kind', load: () => import('./measure/curate-finding-share-by-kind.mjs') },
   { name: 'sessions-per-cli-role-week', load: () => import('./measure/sessions-per-cli-role-week.mjs') },
+  { name: 'cleanup-actions-per-month', load: () => import('./measure/cleanup-actions-per-month.mjs') },
+  { name: 'cleanup-tokens-saved-per-batch', load: () => import('./measure/cleanup-tokens-saved-per-batch.mjs') },
 ];
