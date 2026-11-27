@@ -88,7 +88,7 @@ const DISPATCHER_KEY = '-dispatcher', HEARTBEAT_KEY = '-heartbeat';
 
 async function flow(x, targeted, budgetMs) {
   const decide = x.deps.decide ?? (await CHECK()).decide;
-  const timeoutMs = Math.max(1, Math.floor(budgetMs * cfg('timeouts.guard_check_budget_fraction')));
+  const timeoutMs = Math.max(1, Math.floor(budgetMs * cfg('budgets.guard_check_budget_fraction')));
   await Promise.all(targeted.map(async g => { const f = await step(x, g, decide, timeoutMs); if (f && !x.dead) x.fires.push(f); }));
 }
 

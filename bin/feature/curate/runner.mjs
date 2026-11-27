@@ -56,9 +56,9 @@ export function runnerEnv(env = process.env) {
     API_TIMEOUT_MS: String(cfg('timeouts.curate_api_timeout_ms', env)), // a request the router never answers is re-sent after this, not after the CLI's 10 min default
     ...(env.NINEROUTER_URL && {
       ANTHROPIC_BASE_URL: env.NINEROUTER_URL,
-      ANTHROPIC_DEFAULT_HAIKU_MODEL: cfg('paths.router_haiku_model', env),
-      ANTHROPIC_DEFAULT_SONNET_MODEL: cfg('paths.router_sonnet_model', env),
-      ANTHROPIC_DEFAULT_OPUS_MODEL: cfg('paths.router_opus_model', env),
+      ANTHROPIC_DEFAULT_HAIKU_MODEL: cfg('external.router_haiku_model', env),
+      ANTHROPIC_DEFAULT_SONNET_MODEL: cfg('external.router_sonnet_model', env),
+      ANTHROPIC_DEFAULT_OPUS_MODEL: cfg('external.router_opus_model', env),
     }),
     ...(env.NINEROUTER_KEY && { ANTHROPIC_API_KEY: env.NINEROUTER_KEY }),
   };

@@ -28,6 +28,9 @@
   "turn_nudge_turns": { "default": 10, "env": "BANK_TURN_NUDGE_TURNS" },
   "curate_stuck_turns": { "default": 5, "env": "BANK_CURATE_STUCK_TURNS" }
  },
+ "budgets": {
+  "guard_check_budget_fraction": { "default": 0.75, "env": "BANK_GUARD_CHECK_BUDGET_FRACTION" }
+ },
  "timeouts": {
   "git_ms": { "default": 2000, "env": "BANK_GIT_TIMEOUT_MS" },
   "git_long_ms": { "default": 60000, "env": "BANK_GIT_LONG_TIMEOUT_MS" },
@@ -42,12 +45,9 @@
   "adapter_ms": { "default": 5000, "env": "BANK_ADAPTER_TIMEOUT_MS" },
   "fetch_skill_ms": { "default": 5000, "env": "BANK_FETCH_SKILL_TIMEOUT_MS" },
   "sweep_lock_stale_ms": { "default": 600000, "env": "BANK_SWEEP_LOCK_STALE_MS" },
-  "ledger_lock_wait_ms": { "default": 10000, "env": "BANK_LEDGER_LOCK_WAIT_MS" },
-  "ledger_lock_stale_ms": { "default": 60000, "env": "BANK_LEDGER_LOCK_STALE_MS" },
-  "ledger_lock_poll_ms": { "default": 20, "env": "BANK_LEDGER_LOCK_POLL_MS" },
-  "backlog_lock_wait_ms": { "default": 10000, "env": "BANK_BACKLOG_LOCK_WAIT_MS" },
-  "backlog_lock_stale_ms": { "default": 60000, "env": "BANK_BACKLOG_LOCK_STALE_MS" },
-  "backlog_lock_poll_ms": { "default": 20, "env": "BANK_BACKLOG_LOCK_POLL_MS" },
+  "lock_wait_ms": { "default": 10000, "env": "BANK_LOCK_WAIT_MS" },
+  "lock_stale_ms": { "default": 60000, "env": "BANK_LOCK_STALE_MS" },
+  "lock_poll_ms": { "default": 20, "env": "BANK_LOCK_POLL_MS" },
   "sqlite_busy_ms": { "default": 5000, "env": "BANK_SQLITE_BUSY_MS" },
   "curate_start_ms": { "default": 30000, "env": "BANK_CURATE_START_MS" },
   "curate_poll_ms": { "default": 5000, "env": "BANK_CURATE_POLL_MS" },
@@ -68,9 +68,8 @@
   "role_map_poll_ms": { "default": 50, "env": "BANK_ROLE_MAP_POLL_MS" },
   "test_lock_wait_ms": { "default": 300000, "env": "BANK_TEST_LOCK_WAIT_MS" },
   "test_lock_poll_ms": { "default": 250, "env": "BANK_TEST_LOCK_POLL_MS" },
-  "lock_stale_ms": { "default": 10800000, "env": "BANK_LOCK_STALE_MS" },
+  "curate_lock_stale_ms": { "default": 10800000, "env": "BANK_CURATE_LOCK_STALE_MS" },
   "curate_status_wait_ms": { "default": 540000, "env": "BANK_CURATE_STATUS_WAIT_MS" },
-  "guard_check_budget_fraction": { "default": 0.75, "env": "BANK_GUARD_CHECK_BUDGET_FRACTION" },
   "agy_ms": { "default": 130000, "env": "BANK_AGY_TIMEOUT_MS" }
  },
  "windows": {
@@ -96,25 +95,27 @@
  },
  "paths": {
   "memory_bank": { "default": "", "env": "MEMORY_BANK" },
-  "ollama_host": { "default": "http://127.0.0.1:11434", "env": "OLLAMA_HOST" },
-  "embed_model": { "default": "bge-m3", "env": "BANK_EMBED_MODEL" },
   "git_hooks_dir": { "default": "", "env": "BANK_GIT_HOOKS_DIR" },
   "claude_config_dir": { "default": "", "env": "CLAUDE_CONFIG_DIR" },
   "opencode_db": { "default": "", "env": "BANK_OPENCODE_DB" },
   "agy_dir": { "default": "", "env": "BANK_AGY_DIR" },
   "trash_dir": { "default": "", "env": "BANK_TRASH" },
-  "test_lock_name": { "default": "luna-bank-test-lock", "env": "BANK_TEST_LOCK_NAME" },
   "test_lock_dir": { "default": "", "env": "BANK_TEST_LOCK_DIR" },
+  "agy_bin": { "default": "agy", "env": "BANK_AGY_BIN" }
+ },
+ "external": {
+  "ollama_host": { "default": "http://127.0.0.1:11434", "env": "OLLAMA_HOST" },
+  "embed_model": { "default": "bge-m3", "env": "BANK_EMBED_MODEL" },
   "router_haiku_model": { "default": "role-fast", "env": "ANTHROPIC_DEFAULT_HAIKU_MODEL" },
   "router_sonnet_model": { "default": "role-strong[1m]", "env": "ANTHROPIC_DEFAULT_SONNET_MODEL" },
-  "router_opus_model": { "default": "role-specialist[1m]", "env": "ANTHROPIC_DEFAULT_OPUS_MODEL" },
-  "agy_bin": { "default": "agy", "env": "BANK_AGY_BIN" }
+  "router_opus_model": { "default": "role-specialist[1m]", "env": "ANTHROPIC_DEFAULT_OPUS_MODEL" }
  },
  "trash": {
   "max_age_days": { "default": 30, "env": "BANK_TRASH_MAX_AGE_DAYS" }
  },
  "test": {
-  "reporter_top_files": { "default": 15, "env": "BANK_TEST_REPORTER_TOP_FILES" }
+  "reporter_top_files": { "default": 15, "env": "BANK_TEST_REPORTER_TOP_FILES" },
+  "lock_name": { "default": "luna-bank-test-lock", "env": "BANK_TEST_LOCK_NAME" }
  },
  "curate": {
   "trigger_logs_count": { "default": 8, "env": "BANK_CURATE_TRIGGER_LOGS_COUNT" },

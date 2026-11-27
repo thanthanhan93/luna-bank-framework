@@ -8,7 +8,7 @@ import { ROLES } from './runner.mjs';
 import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
 import { readRunEnds } from '../../entity/run-state.mjs';
 import { cfgDefault } from '../../infra/config.mjs';
-const RUN_FAILED_AFTER_MS = cfgDefault('timeouts.lock_stale_ms');
+const RUN_FAILED_AFTER_MS = cfgDefault('timeouts.curate_lock_stale_ms');
 import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
 import { putIn } from '../../testkit.mjs';
