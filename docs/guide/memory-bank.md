@@ -29,7 +29,7 @@ flowchart TD
 | **Ai ghi và khi nào** | Chỉ ghi khi bạn duyệt qua `/curate` hoặc đồng ý trực tiếp ("duyệt", "đồng ý", "vào rule") |
 | **Ai đọc và khi nào** | Trên Claude Code, `rules/global/` nạp thẳng qua `~/.claude/rules/bank` (do `bank setup` nối vào), còn `bank context rules` nạp rule của dự án (cắt nguyên file nếu vượt `10.000` ký tự và liệt kê đường dẫn phần còn lại để agent tự đọc); khi gọi kèm `--global` (như trên OpenCode), lệnh nạp cả rule toàn cục trước rule dự án và không áp giới hạn `10.000` ký tự; bước chuẩn bị của `curate` cũng đọc danh sách rule để tránh trùng |
 | **Phép thử để được vào layer** | Đạt đủ **4 điều kiện**: (1) **trigger** (tín hiệu kích hoạt) lặp lại nhưng tự ẩn khiến tra cứu skill không chạm tới được; (2) thay đổi hành động chứ không chỉ thay đổi niềm tin; (3) có kết quả kiểm chứng được kèm nhân chứng `source:`; (4) không thể hạ xuống thành skill |
-| **Cách kiểm (`bank check`)** | Báo lỗi nếu thiếu frontmatter/`source:`/`created:`, dùng URL làm `source:`, có `paths:`, hoặc dính **secret** (khóa API, mật khẩu, dữ liệu nhạy cảm); cảnh báo khi tổng nội dung một scope vượt ngưỡng `10.000` ký tự |
+| **Cách kiểm (`bank check`)** | Báo lỗi nếu thiếu frontmatter/`source:`/`created:`, dùng URL làm `source:`, có `paths:`, dính **secret** (khóa API, mật khẩu, dữ liệu nhạy cảm), hoặc khối đầu ra `context rules` của một dự án đạt từ `10.000` ký tự trở lên; cảnh báo khi tổng phần thân `rules/global/` hoặc `rules/<project>/` vượt `10.000` ký tự, hoặc khi khối đầu ra `context rules` của dự án đạt từ `9.000` ký tự trở lên (với `global`, `bank check` chỉ cảnh báo chứ không báo lỗi giới hạn đầu ra) |
 
 ---
 
@@ -170,9 +170,9 @@ Nếu một hành vi đã biết cách kiểm tra tự động bằng điều ki
 | `session-start-chars`, `session-start-composition` | Tổng số ký tự nạp đầu phiên theo scope và phân bổ theo từng khối (`rules`, `works`, `index`, `skills`)? |
 | `backlog-throughput-and-merge-time` | Số đầu việc `backlog:done`, `dispatch`, `merge` và trung vị thời gian từ dispatch tới merge mỗi tuần? |
 
-### Các lệnh kiểm tra chỉ đọc đã chạy thực tế
+### Các lệnh kiểm tra đã chạy thực tế
 
-Các lệnh dưới đây dùng lệnh `bank` đã được `bank setup` cài vào `~/.local/bin/bank`.
+Các lệnh dưới đây dùng lệnh `bank` đã được `bank setup` cài vào `~/.local/bin/bank`; mọi lệnh đều không sửa dữ liệu chính được theo dõi git của bank (riêng `bank search` có cập nhật hoặc dựng lại tệp bộ nhớ đệm cục bộ `.cache/bank.db` khi cần).
 
 1. **Xem giá trị các chỉ số audit của bank**:
    ```sh
@@ -188,7 +188,7 @@ Các lệnh dưới đây dùng lệnh `bank` đã được `bank setup` cài v�
    Dạng đầu ra chuẩn (mã thoát `0` khi không có lỗi): dòng đầu in `bank check: ok` hoặc `bank check: <n> error, <m> warn`, tiếp theo là các cảnh báo gom nhóm (`[Guards]`, `[Log format]`, `[Context size]`, `[Skills]`, `[Settings]`, `[Other]`), và cuối cùng là bảng `SIZE (chars)` liệt kê dung lượng từng khối (`rules`, `index`, `lines`, `skills`, `session / limit`) cho `global` và dự án hiện tại.
    Nếu có bất kỳ lỗi định dạng, fixture hỏng hoặc secret nào, lệnh in mục `ERROR` và thoát mã `1`.
 
-3. **Tra cứu ghi chú kiến thức**:
+3. **Tra cứu ghi chú kiến thức** (không sửa file chính trong bank, nhưng đồng bộ và ghi mới chỉ mục cục bộ `.cache/bank.db` khi có ghi chú hoặc vector chưa lập chỉ mục):
    ```sh
    bank search "memory bank"
    ```
@@ -199,7 +199,8 @@ Các lệnh dưới đây dùng lệnh `bank` đã được `bank setup` cài v�
    ```sh
    bank recent --days 3
    ```
-   Dạng đầu ra chuẩn (mã thoát `0`): nhóm theo từng dự án và sắp xếp phiên mới nhất trước, mỗi dòng hiển thị giờ mở → giờ đóng (hoặc `open <thời lượng>`), trạng thái `closed`/`open`, slug log và dòng `intent:` gắn mã backlog nếu có.
+   Dạng đầu ra chuẩn (mã thoát `0`): nhóm theo từng dự án (dự án hiện tại lên đầu) và sắp xếp phiên mới nhất trước, mỗi dòng hiển thị giờ mở → phần kết thúc cùng slug log và dòng `intent:` gắn mã backlog nếu có.
+   Phần kết thúc có **3 dạng**: `[<ngày đóng>] <giờ đóng> closed` (khi log có dấu `closed:`), `curated, no close time` (khi log đã chuyển vào `log/archive/` nhưng không có `closed:`), hoặc `open <thời lượng>` (khi log chưa đóng và chưa curate, tính từ lần sửa cuối).
 
 5. **Kiểm tra cấu trúc thư mục thực tế của bank (chỉ đọc)**:
    ```sh
@@ -207,27 +208,3 @@ Các lệnh dưới đây dùng lệnh `bank` đã được `bank setup` cài v�
    ls -1 ~/bank/work/<project>
    ```
    Dạng đầu ra chuẩn (mã thoát `0`): lệnh đầu liệt kê 5 thư mục lớp cùng `docs/` ở gốc `~/bank/`, bên trong chia theo `global` và tên từng dự án; lệnh thứ hai liệt kê các mục bên trong một dự án cụ thể (ví dụ `backlog`, `CURRENT_HANDOFF.md`, `docs`, `ledger`, `log`, `RENAMES.md`).
-
-## Nguồn
-
-- Thuật ngữ, 5 lớp, loại tệp con và ranh giới trong/ngoài bank: `prompts/protocol/glossary.md:5-157`
-- Giao thức đọc/ghi từng lớp, 4 điều kiện vào `rules/` và lệnh đóng log: `prompts/protocol/protocol.md:3-79`
-- Định dạng knowledge note, knowledge test, `overview.md` và `invalid_at:`: `prompts/protocol/knowledge.md:1-72`
-- Quy chuẩn nội dung rule và skill, định dạng `description` và `match-command`: `prompts/protocol/rule-skill.md:1-40`
-- Định dạng session log (5 mục chuẩn và `Handoff:`): `prompts/protocol/log.md:1-39`
-- Định dạng backlog item, `.claim` và các lệnh backlog: `prompts/protocol/backlog.md:1-60`
-- Khai báo `GUARD.md`, 6 ô `(event, effect)`, `check.mjs` và `fixtures/`: `prompts/protocol/guard.md:1-83`
-- Bố cục lưu trữ bank và bảng tín hiệu bền vững / `.cache/`: `docs/map/data-layout.md:5-51`
-- Đặc tả hành vi `bank context`, `bank check`, `bank ui` và bất biến: `docs/spec/memory/README.md:7-100`, `docs/spec/memory/README.md:245-315`
-- Đặc tả kiểm định guard và dispatcher: `docs/spec/memory/guards.md:1-70`
-- Khai báo lớp, cặp guard chưa định tuyến (`UNROUTED`) và kiểm tra lint thực tế: `bin/entity/layers.mjs:9-23`, `bin/entity/rule.mjs:16-23`, `bin/entity/note.mjs:65-79`, `bin/entity/skill.mjs:10-28`, `bin/entity/skill.mjs:45-116`, `bin/entity/guard.mjs:9-23`, `bin/entity/guard-lint.mjs:8-94`
-- Nạp ngữ cảnh đầu phiên (`bank context`, `--global` không giới hạn `10.000` ký tự, ghi chú `~/.claude/rules/bank`): `bin/feature/context.mjs:120-239`
-- Tìm kiếm kết hợp (`bank search`: `fts+sem`/`fts`/`sem`, `# mode: fts-only`, `cos=`/`bm25=`, cột tóm tắt thứ 4): `bin/feature/search.mjs:200-275`
-- Đồng bộ symlink skill đầu phiên (`bank skills-sync`): `hooks/hooks.json:44-49`, `adapters/opencode/bank.js:203-205`
-- Đóng log (`bank log-close`) và gắn `closed:` khi `SessionEnd` (`bank log-stub`): `bin/feature/log-close.mjs:1-17`, `bin/feature/log-stub.mjs:22-261`
-- Chuẩn bị đầu vào cho curate (`rules`, `index`, `decisions`, `skills`): `bin/feature/curate/inputs.mjs:1-48`
-- Thiết lập symlink framework skills, `~/.claude/rules/bank` và `~/.local/bin/bank`: `bin/feature/setup.mjs:131-149`, `bin/feature/setup.mjs:225-249`
-- Triển khai `bank check` (bao gồm lỗi `INDEX` vượt `120` dòng sau khi gộp) và chạy fixture guard: `bin/feature/check.mjs:71-348`, `bin/feature/guard-check.mjs:95-125`
-- Lệnh xem báo cáo chỉ số audit (`bank audit report`): `bin/cmd/audit.mjs:1-10`, `bin/feature/audit/report.mjs:1-48`
-- Các ngưỡng cấu hình mặc định (`note_warn_chars`, `rules_warn_chars`, `skills_desc_warn_chars`, `warn_chars`, `index_max_lines`, `default_k_count`): `config/defaults.json:12-28`, `config/defaults.json:130-139`
-- Định nghĩa, bộ thu thập và script các chỉ số đo lường audit về bank: `docs/spec/audit/instruments.md:154-220`, `docs/spec/audit/instruments.md:290-330`, `docs/spec/audit/instruments.md:447-490`, `bin/feature/audit-bank-scan.mjs:9-14`, `bin/feature/audit/collect/bank-use.mjs:6-24`, `bin/feature/audit/measure/bank-search-zero-hit-share.mjs:7-14`, `bin/feature/audit/measure/skill-miss-share.mjs:1-54`, `bin/feature/audit/measure/guard-pass-fail-and-top-5.mjs:1-69`, `bin/feature/audit/measure/session-start-chars.mjs:1-8`, `bin/feature/audit/measure/session-start-composition.mjs:1-44`, `bin/feature/audit/measure/backlog-throughput-and-merge-time.mjs:1-71`

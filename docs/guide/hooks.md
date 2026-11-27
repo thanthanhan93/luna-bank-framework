@@ -60,7 +60,7 @@ Hai mốc này theo dõi nhịp độ hội thoại và kích thước ngữ c�
 
 !!! note "Khác biệt trên opencode và agy"
     - **opencode:** Hook `prompt` chỉ chạy guard `prompt-submit` (chặn bằng cách ném lỗi, bơm bằng cách nối thêm vào văn bản prompt; bỏ qua nếu prompt rỗng). Bộ kiểm tra kích thước ngữ cảnh và đếm lượt không chạy ở `prompt` mà chạy khi một lượt hoàn tất, dùng số token gom từ sự kiện kết thúc bước và giữ lại cảnh báo cho lần gọi ngữ cảnh tiếp theo.
-    - **agy:** Không có `UserPromptSubmit`; sự kiện `PreInvocation` chạy trước mỗi lần gọi mô hình nên adapter chỉ chạy kiểm tra ngữ cảnh và guard `prompt-submit` ở lượt gọi đầu tiên (`invocation 0`, chỉ thấy lời nhắc đầu của một lượt chạy; khi guard chặn thì dừng lượt và hiện thông báo lỗi). Sự kiện `Stop` chạy kiểm tra ngữ cảnh và đồng bộ bank nền (nhưng có thể kích hoạt khi tạm dừng chờ agent con, và không chạy nếu phiên bị hủy do `denied_actions`).
+    - **agy:** Không có `UserPromptSubmit`; sự kiện `PreInvocation` chạy trước mỗi lần gọi mô hình nên adapter chỉ chạy kiểm tra ngữ cảnh và guard `prompt-submit` ở lượt gọi đầu tiên (`invocation 0`, chỉ thấy lời nhắc đầu của một lượt chạy; khi guard chặn thì dừng lượt và hiện thông báo lỗi). Tại `PreInvocation` lượt 0, phần đếm lượt nhắc ghi log vẫn chạy nhưng phần kiểm tra ngưỡng token thoát sớm do payload của `agy` không có `tokens` hay `transcript_path`. Sự kiện `Stop` gọi `context-check` và đồng bộ bank nền, nhưng vì payload của `agy` thiếu `tokens`, `transcript_path` và `stop_hook_active` nên `context-check` ở `Stop` luôn thoát sớm mà không cảnh báo kích thước ngữ cảnh (ngoài ra `Stop` có thể kích hoạt khi tạm dừng chờ agent con và không chạy nếu phiên bị hủy do `denied_actions`).
 
 | Mục | Chi tiết |
 |---|---|
@@ -84,7 +84,7 @@ Khi Claude Code sinh một agent con, `SubagentStart` chạy hai bước:
 
 !!! note "Khác biệt trên opencode và agy"
     - **opencode:** Không có sự kiện `SubagentStart` riêng. Adapter nhận diện phiên con qua mã phiên cha (`parentID`) hoặc phiên worker qua `ORCA_TERMINAL_HANDLE` / `BANK_DISPATCH=1`, chỉ nạp ngữ cảnh rút gọn cho agent con (gồm cả quy tắc toàn cục lẫn dự án và kỹ năng), và chạy guard `subagent-start` đúng một lần ở lần gọi ngữ cảnh đầu tiên.
-    - **agy:** Không có sự kiện `SubagentStart` và chưa có dấu hiệu phân biệt vai trò hay phiên cha, nên ngữ cảnh agent con và guard `subagent-start` không chạy; agent con tự kích hoạt `SessionStart` và nhận bộ ngữ cảnh chính.
+    - **agy:** Không có sự kiện `SubagentStart`, nên ngữ cảnh rút gọn của agent con và guard `subagent-start` không chạy. Hai khoảng trống tách biệt nhau: ở cấp phiên Orca, `agy` có `ORCA_TERMINAL_HANDLE` nhưng chưa có dấu đánh dấu vai trò (`role marker`), nên chưa tách được worker cấp trên khỏi phiên chính; còn với **subagent sinh trong phiên** (`in-session subagent`), phiên con tự kích hoạt `SessionStart` mà không mang dấu phiên cha (`parent marker`), nên cũng nhận đủ bộ ngữ cảnh chính.
 
 | Mục | Chi tiết |
 |---|---|
@@ -179,7 +179,7 @@ Nếu có thêm biến `ORCA_AGENT_LAUNCH`, hook chờ và hỏi lại tối đa
 
 | Trường hợp | Hook bị bỏ qua | Cách xử lý |
 |---|---|---|
-| Vai trò **worker** (`reviewer`, `implementer`, `researcher`, `thinker`, `dumbee`, `comment-sicko`, `thermo-nuclear-reviewer`, `poteto-agent`) | Bỏ `glossary`, `protocol`, `index`, `works`, kiểm tra kích thước ngữ cảnh, `log-stub`, `curate-bg`, `audit snapshot`; chỉ giữ quy tắc dự án, kỹ năng dự án và guard `subagent-start` | Chủ đích để tiết kiệm ngữ cảnh và không tạo stub/curate trùng từ phiên phụ; không cần làm gì |
+| Vai trò **worker** (`reviewer`, `implementer`, `researcher`, `thinker`, `dumbee`, `comment-sicko`, `thermo-nuclear-reviewer`, `poteto-agent`) | Chỉ bỏ `glossary`, `protocol`, `index`, `works`, kiểm tra kích thước ngữ cảnh và nhắc log ở `UserPromptSubmit`/`Stop`, `log-stub`, `curate-bg`, `audit snapshot`. Các hook khác **vẫn chạy bình thường** cho worker: `rules` và `skills` dự án, `skills-sync`, `log-sweep`, `backlog sync`, toàn bộ guard (`subagent-start`, `prompt-submit`, `before-tool`, `after-tool`, `pre-compact`), `git-guard`, `agent-isolation`, chỉ dẫn `PreCompact` và `sync --bg` khi đóng phiên | Chủ đích để tiết kiệm ngữ cảnh và không tạo stub/curate trùng từ phiên phụ, trong khi vẫn giữ đủ cổng bảo vệ và đồng bộ; không cần làm gì |
 | Vai trò **lead** (phiên điều phối chính, `mode: main`) | Không bị cắt: chạy đủ ngữ cảnh chính, `log-stub` và các việc nền (ghi đè cả cờ cũ `BANK_DISPATCH=1` trên `opencode`) | Không cần làm gì |
 | Phiên con (`parentID`) hoặc `BANK_DISPATCH=1` trên `opencode` | Chỉ nhận ngữ cảnh agent con và guard `subagent-start`; bỏ đồng bộ kỹ năng, `log-stub`, `curate-bg`, `audit snapshot` | Chủ đích cho phiên con; nếu cần ngữ cảnh chính hãy đăng ký vai trò `lead` |
 
@@ -289,24 +289,3 @@ Các lệnh chỉ đọc dưới đây đều thoát mã `0` khi chạy đúng; 
    [Skills] <N>
    ```
    Trạng thái khỏe cần đạt `0 error`; các dòng dưới `[Context size]` báo sớm khi tổng dung lượng đầu phiên chạm ngưỡng cảnh báo.
-
-## Nguồn
-
-- Khai báo toàn bộ hook Claude Code (matcher, thứ tự lệnh, timeout): `hooks/hooks.json:1-193`
-- Bản đồ luồng hook và phiên: `docs/map/hooks-and-sessions.md:1-27`
-- Đặc tả adapter và bảng parity giữa Claude Code, opencode, agy: `docs/spec/memory/adapters.md:1-230`
-- Tài liệu và mã nguồn adapter `agy` cùng danh sách khoảng trống parity: `adapters/agy/README.md:1-37`, `adapters/agy/bank.mjs:1-92`
-- Tiêu chuẩn thiết kế hook (boundary, guard-first, deadline, không trả `allow`, hot path): `docs/policies/hook-standards.md:1-21`
-- Adapter `opencode` (bộ đệm `sys`, `context`, `prompt`, `execute.before`, `permission.evaluate`, `execute.after`, `compaction`, `location.shutdown`, `watchTurns`): `adapters/opencode/bank.js:1-366`
-- Nạp ngữ cảnh đầu phiên, trần ký tự `rules`, công tắc `off|on|status`, `context subagent` và `context role`: `bin/feature/context.mjs:1-239`, `bin/entity/context-switch.mjs:1-24`
-- Kiểm tra kích thước ngữ cảnh `185k`, nhắc log mỗi `10` lượt và chỉ dẫn trước khi nén: `bin/feature/context-check.mjs:1-67`, `bin/infra/hook.mjs:1-3`
-- Ghi phiếu `stub`, định dạng `tool uses: <N>` và các mục stub, quét tín hiệu lỗi và đóng dấu frontmatter log thực: `bin/feature/log-stub.mjs:1-261`, `bin/entity/stub.mjs:1-138`
-- Quét bù phiên chưa đóng (`log-sweep`, ngưỡng `7` ngày, tối đa `20` phiên, thư mục khóa `bg.lock`, luật PID sống/chết và im lặng `2` giờ): `bin/feature/log-sweep.mjs:1-110`, `bin/cmd/log-sweep.mjs:1-14`, `bin/infra/lock.mjs:7-41`, `bin/entity/log-list.mjs:21-80`
-- Chặn lệnh git và nhắc tạo backlog khi thêm worktree: `bin/feature/git-guard.mjs:1-70`
-- Gỡ tham số `isolation` của công cụ `Agent`: `bin/feature/agent-isolation.mjs:1-17`
-- Đồng bộ symlink kỹ năng học được và phát tín hiệu `reloadSkills`: `bin/feature/skills-sync.mjs:1-73`, `bin/cmd/skills-sync.mjs:1-18`
-- Bộ điều phối guard, ngân sách thời gian (`floor(budget * 0.75)` và mặc định độc lập `2000 ms`), biên soạn phản hồi, bản ghi tín hiệu và vòng đời giữ `30` ngày: `bin/feature/guard-dispatch.mjs:1-147`, `bin/feature/guard-check.mjs:12,69,113`, `bin/feature/guard-reply.mjs:1-36`, `bin/cmd/guard.mjs:1-50`, `bin/entity/guard.mjs:9-24`, `bin/entity/guard-signal.mjs:1-78`
-- Bản đồ vai trò Orca (`ROLE_MODES`, tra cứu chờ, ghi nhận hụt, đánh dấu phiên worker): `bin/entity/role-map.mjs:9-125`
-- Cổng thoát `BANK_BG`, `NO_BANK`, chạy nền `curate-bg`, `backlog sync --bg`, `audit snapshot --due --bg`, `sync --bg`, `ledger` và đường dẫn `.cache`: `bin/infra/util.mjs:18-20`, `bin/infra/roots.mjs:8-13`, `bin/bank.mjs:28-32`, `bin/feature/curate/bg.mjs:102-148`, `bin/feature/backlog.mjs:466-492`, `bin/feature/backlog-sync.mjs:1-70`, `bin/feature/audit-snapshot.mjs:12-94`, `bin/feature/sync.mjs:26-96`, `bin/cmd/sync.mjs:1-14`, `bin/feature/ledger.mjs:25-98`, `bin/entity/cache.mjs:5-49`
-- Cấu hình mặc định (`warn_tokens`, `turn_nudge_turns`, `out_max_chars`, `guard_dispatch_ms`, `role_map_wait_ms`, `session_idle_ms`, `sweep_days`, `sweep_cap_sessions`, `snapshot_days`, `signal_days`): `config/defaults.json:2-90`
-- Đặc tả và mã nguồn các chỉ số đo lường audit: `docs/spec/audit/instruments.md:18-44`, `docs/spec/audit/instruments.md:170-186`, `docs/spec/audit/instruments.md:318-329`, `bin/feature/audit/measure/session-start-chars.mjs`, `bin/feature/audit/measure/session-start-composition.mjs`, `bin/feature/audit/measure/role-map-misses-per-week.mjs`, `bin/feature/audit/measure/sessions-per-week.mjs`, `bin/feature/audit/measure/sessions-per-cli-role-week.mjs`, `bin/feature/audit/measure/guard-block-fires-per-session.mjs`, `bin/feature/audit/measure/guard-inject-fires-per-session.mjs`, `bin/feature/audit/measure/guard-pass-fail-and-top-5.mjs`, `bin/feature/audit/measure/tool-errors-per-session.mjs`

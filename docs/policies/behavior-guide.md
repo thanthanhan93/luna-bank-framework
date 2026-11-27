@@ -11,12 +11,12 @@ Goal: understand fast, never add complexity. A page that needs explaining is a b
 
 - One page per topic: `docs/guide/<topic>.md`. One nav line per topic in `mkdocs.yml`; each topic is a tab in the header bar.
 - Build: `mkdocs build --strict`. Preview: `mkdocs serve`. Install `mkdocs-material` in any venv; the "no npm deps" rule covers the bank, not docs tooling.
-- Spec and map docs own definitions. A page points to them in Sources and never restates them.
+- Spec and map docs own definitions. A page never restates them.
 
 ## Page types
 
 - **Process** (curate, hooks, backlog): the thread is an object that moves through stages. Use the shape below.
-- **Structure** (memory bank): the page is a rule book. Replace steps 2-4 with: a structure diagram, one table per part (what it holds, path and name, required fields, who writes, who reads, entry test, how to check), and a "which part does this belong to" decision. Keep summary, measures and sources.
+- **Structure** (memory bank): the page is a rule book. Replace steps 2-4 with: a structure diagram, one table per part (what it holds, path and name, required fields, who writes, who reads, entry test, how to check), and a "which part does this belong to" decision. Keep summary and measures.
 - **By role** (orchestration): a table of roles (who does what, what it reads, where it stops) instead of stages.
 
 ## Page shape (process), in order
@@ -27,17 +27,15 @@ Goal: understand fast, never add complexity. A page that needs explaining is a b
 4. When it does not run: tables grouped by how the owner clears each reason.
 5. What changes: run workspace (temporary) and bank data (kept) in two separate tables, never mixed.
 6. Measures: audit ids with one plain line each, plus exact check commands and what correct output looks like.
-7. Sources: every file and `path:line` used, last.
 
 ## Rules
 
 - No story prose, no history: no commit or PR numbers.
-- Every claim comes from a file opened in that edit; otherwise write "chưa kiểm chứng". `path:line` appears only in Sources.
+- Every claim comes from a file opened in that edit; otherwise write "chưa kiểm chứng".
 - Body in Vietnamese; English technical terms, identifiers, paths and commands verbatim. Explain each term at first use.
-- Body prose and tables describe behavior in plain words: no function names, no `.mjs` file names. Paths and identifiers go in Sources, except commands the owner runs and config keys.
+- Body prose and tables describe behavior in plain words: no function names, no `.mjs` file names, no file paths. Commands the owner runs and config keys are the only identifiers the body keeps.
 - A diagram shows its own stage only and never repeats a list next to it. Keep stage numbers identical in diagram and headings.
 - Never hard-code live bank counts or scores: show the command and the shape of its output.
-- Sources lists every file a claim relied on.
 - A diagram has at most about 7 nodes and reads in one screen. Skip it when a table says the same.
 - Mermaid labels in Vietnamese with diacritics. Prefer `flowchart` over `stateDiagram` (state diagrams place labels badly).
 - Lay a diagram out top-down (`TD`) when more than 5 nodes would sit in a row: a wide diagram is scaled down until its text is unreadable. Use plain boxes, not diamonds, for non-decision nodes.

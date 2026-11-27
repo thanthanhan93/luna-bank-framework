@@ -40,7 +40,7 @@ flowchart LR
 | **Điều kiện chặn** | Thiếu `closed:` hợp lệ, hoặc PID vẫn còn sống (`live`), hoặc file mới sửa dưới `2` giờ khi không có PID |
 | **Để lại gì** | File log giữ nguyên trong `work/<p>/log/`, đủ điều kiện vào danh sách log đã xong của dự án |
 | **Measure phủ** | Chưa kiểm chứng (không có chỉ số **measure** — thước đo vận hành trong hệ thống audit — riêng cho bước đánh dấu `settled`) |
-| **Cách kiểm** | Hiện **chưa có lệnh CLI chỉ-đọc** đếm số log đã `settled` so với ngưỡng `8`; lưu ý `node bin/bank.mjs curate-bg` **không phải chỉ đọc** (nếu qua cổng sẽ giữ `bg.lock`, xoá `bg-skip.json` và chạy nền thật) |
+| **Cách kiểm** | Hiện **chưa có lệnh CLI chỉ-đọc** đếm số log đã `settled` so với ngưỡng `8`; lưu ý `node bin/bank.mjs curate-bg` **không phải chỉ đọc** (cả khi bị chặn vẫn có thể ghi hoặc xoá `bg-skip.json`, còn nếu qua cổng sẽ giữ `bg.lock`, xoá `bg-skip.json` và chạy nền thật) |
 
 ---
 
@@ -153,7 +153,7 @@ Dưới đây là các lý do được gom theo cách bạn xử lý để mở 
 
 | Lý do | Ý nghĩa dễ hiểu | Cách mở lại |
 |---|---|---|
-| `running` | Đang có một lượt chạy khác chưa xong | Chờ lượt chạy hiện tại hoàn tất hoặc kiểm tra `node bin/bank.mjs curate runs` |
+| `running` | Đang có một lượt chạy khác chưa xong | Chờ lượt chạy hiện tại hoàn tất hoặc kiểm tra `node bin/bank.mjs curate status <run-id>` (không dùng `curate runs` vì lệnh này chỉ liệt kê các lượt đã kết thúc) |
 | `locked` | Tiến trình chạy ngầm khác đang giữ khóa `bg.lock` | Chờ tiến trình kia nhả khóa (khóa quá `timeouts.lock_stale_ms`, mặc định `3` giờ, hoặc có PID đã tắt sẽ tự bị thu hồi) |
 | `breaker` | Hai lượt chạy gần nhất liên tiếp lỗi hạ tầng (`infra`: mô hình, xác thực, ngân sách, router) | Sửa lỗi hạ tầng rồi chạy `node bin/bank.mjs curate drive` thành công một lần |
 | `unreviewed` | Đang có ít nhất một lượt chạy `ready` chờ bạn duyệt (ở bất kỳ dự án nào) | Chạy `/curate review` để duyệt và `commit` lượt chạy đang chờ |
@@ -235,7 +235,7 @@ Các thư mục run ở trạng thái `failed`, `reviewed` (và thư mục run m
    ```sh
    node bin/bank.mjs curate-bg
    ```
-   Nếu chạy trong phiên thường và **bị chặn**, lệnh in `bank: curate-bg: <lý-do>: <giải-thích>` với mã thoát `1`.
+   Nếu chạy trong phiên thường và **bị chặn**, lệnh in `bank: curate-bg: <lý-do>: <giải-thích>` với mã thoát `1` và vẫn ghi vào đĩa: ghi `bg-skip.json` với các lý do `off`, `no-claude`, `no-key`, `no-router`, `breaker`, hoặc xoá `bg-skip.json` với các lý do còn lại.
    Nếu **qua cổng kiểm tra**, lệnh sẽ giữ khóa `bg.lock`, xoá `bg-skip.json` và khởi chạy thật một lượt curate nền; nếu đang trong Orca worker hoặc thiếu thư mục bank, lệnh thoát `0` im lặng.
    Hiện **chưa có lệnh CLI chỉ-đọc** nào in ra số log đã `settled` của dự án so với ngưỡng `8` (lệnh đếm log thông thường không kiểm tra `settled`).
 
@@ -256,27 +256,5 @@ Các thư mục run ở trạng thái `failed`, `reviewed` (và thư mục run m
    Liệt kê mọi lượt chạy `ready` của tất cả các dự án theo thứ tự cũ nhất trước, mỗi dòng có dạng `<run-id> <project>`. Đầu ra rỗng (mã thoát `0`) nghĩa là hiện có `0` lượt đang chờ duyệt.
 
 4. **Xem chi tiết một lượt chạy lỗi và xem trước bản nháp** *(chưa chạy trực tiếp trong phiên này — chưa kiểm chứng đầu ra thực tế)*:
-   - `node bin/bank.mjs curate status <run-id> --why`: in trạng thái run, bước lỗi, chuỗi lỗi, chi tiết từng lần gọi vai và lỗi kiểm tra cuối trong `findings.jsonl`.
+   - `node bin/bank.mjs curate status <run-id> --why`: in trạng thái run; riêng khi run đang ở trạng thái `failed` mới in thêm bước lỗi, chuỗi lỗi, chi tiết từng lần gọi vai và lỗi kiểm tra cuối trong `findings.jsonl`.
    - `node bin/bank.mjs curate apply --run <run-id> --show`: in `DRAFTS <n>`, bảng manifest và từng bản nháp kèm diff (lưu ý lệnh này ghi `apply/shown.json` và tự động loại các bản nháp có file đích đã bị sửa từ bên ngoài).
-
-## Nguồn
-
-- Kích hoạt `curate-bg` tự động qua hook đầu phiên và adapter (không dùng timer): `hooks/hooks.json:63-65`, `adapters/opencode/bank.js:186-191`, `adapters/agy/bank.mjs:47`
-- Bản đồ luồng và file cache: `docs/map/curate.md:1-26`
-- Tài liệu điều phối `/curate` (bao gồm quy tắc run `ready` không hết hạn): `prompts/commands/curate/SKILL.md:1-60`
-- Cấu hình mặc định (`lock_stale_ms`, ngưỡng `8` log, `2` giờ im lặng, `5` giây closed tolerance, `6` giờ cooldown, `30` ngày prune, `40.000` ký tự batch, `4` worker song song): `config/defaults.json:70`, `config/defaults.json:75-90`, `config/defaults.json:118-129`
-- Khóa chạy ngầm toàn cục (`takeLock()`, `lockToken()`, `releaseLock()`): `bin/infra/lock.mjs:1-51`
-- Đếm log không kiểm `settled` (`logs()`) và luật `settled` theo thứ tự ưu tiên (`sessionEnded()`, `readSessionPids()`, `logState()`, `settledLogDates()`): `bin/entity/log-list.mjs:16-83`
-- Định dạng `stub` và kiểm tra `noise`: `bin/entity/stub.mjs:1-138`
-- Cổng `gate()`, chọn dự án `pick()`, và hành vi ghi khóa/khởi chạy nền trong `curateBg()`: `bin/feature/curate/bg.mjs:16-148`
-- Gom batch và ghi thư mục run thật (`prep()`, `classifyUnits()`, `packBatches()`, `writeRun()`, `--one-batch`): `bin/feature/curate/prep.mjs:40-144`
-- Kiểm tra `preflight` qua `NINEROUTER_URL/v1/messages`: `bin/feature/curate/preflight.mjs:1-34`
-- Điều phối `--one-batch`, `pool()`, `Promise.all` cho writer/drafter, `check()`/`verifyStep()` thử lại, `noiseOnlySteps()`, và ghi trạng thái: `bin/feature/curate/driver.mjs:37-66`, `bin/feature/curate/driver.mjs:90-191`, `bin/feature/curate/driver.mjs:193-289`
-- Lệnh `curate drive`, `curate status`, `curate runs`, `curate ready`: `bin/feature/curate/drive.mjs:1-223`
-- Đối chiếu mã nguồn `grep`, gom đầu vào `inputs`, sửa lỗi `repair`, và kiểm tra cuối `verify` (frontmatter note và kiểm tra draft): `bin/feature/curate/repo-grep.mjs:1-264`, `bin/feature/curate/inputs.mjs:1-48`, `bin/feature/curate/repair.mjs:1-123`, `bin/feature/curate/verify.mjs:200-363`
-- Trạng thái run (`status.json` chỉ lưu `running`/`ready`/`failed`, `reviewed` suy từ `committed.txt`), `readyRuns()`, `infraBreaker()`, `recentFailure()`, `pruneRuns()` (dọn sau `30` ngày): `bin/entity/run-state.mjs:9-139`
-- Đường dẫn thư mục run và file tạm: `bin/entity/run.mjs:13-52`, `bin/entity/cache.mjs:5-14`
-- Cơ chế xem trước `--show` (`showDrafts()` ghi `shown.json`, gọi `reviewDrops()` và in diff), duyệt, từ chối, phủ quyết (`apply()`, `applyVetoes()`, `logApply()`): `bin/feature/curate/apply.mjs:57-238`, `bin/feature/curate/apply.mjs:282-448`
-- Chứng minh lưu trữ và di chuyển byte nguyên vẹn (`archiveProof()`, `archiveOne()`): `bin/feature/curate/archive.mjs:89-188`
-- Đóng gói commit và đồng bộ (`commit()`, `skipDecisions()`, `commitMessage()`, `syncAndStamp()`): `bin/feature/curate/commit.mjs:16-158`
-- Định nghĩa và script chỉ số `curate-*`: `docs/spec/audit/instruments.md:27-37`, `docs/spec/audit/instruments.md:223`, `docs/spec/audit/instruments.md:236-240`, `docs/spec/audit/instruments.md:350-354`, `docs/spec/audit/instruments.md:433-434`, `bin/feature/audit/measure/curate-omissions-per-run.mjs:1-24`, `bin/feature/audit/measure/curate-role-cost-and-timeouts.mjs:1-56`, `bin/feature/audit/measure/curate-usd-per-kept-item.mjs:1-32`, `bin/feature/audit/measure/curate-*.mjs`

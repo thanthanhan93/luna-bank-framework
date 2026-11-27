@@ -147,7 +147,7 @@ Nếu hai bên không khớp, mục được gắn nhãn `[drift: <lý do>]`.
 | Nhãn hiển thị | Ý nghĩa dễ hiểu | Cách bạn xử lý |
 |---|---|---|
 | `drift: no worktree` | Mục đang ở `running` nhưng chưa có file `.claim` (chưa gắn nhánh/worktree) | Tạo worktree và chạy `backlog claim <id>`, hoặc đổi làn về `ready` / `blocked` |
-| `drift: worktree missing` | Có `.claim` và repo gốc tồn tại, nhưng worktree của nhánh đó đã bị xóa và chưa có PR mở/đóng/merge tương ứng | Tạo lại worktree cho nhánh đó, chạy `backlog release <id>` nếu bỏ nhánh, hoặc đóng bằng `backlog done` nếu đã hoàn tất |
+| `drift: worktree missing` | Có `.claim` và repo gốc tồn tại nhưng worktree của nhánh đã bị xóa — xảy ra khi chưa có PR mở/đóng/merge tương ứng, **hoặc khi mục vẫn ở `running` dù đã có landing PR đang mở** | Tạo lại worktree cho nhánh đó, chuyển sang `review` nếu đã có PR mở, chạy `backlog release <id>` nếu bỏ nhánh, hoặc đóng bằng `backlog done` nếu đã hoàn tất |
 | `drift: checkout missing` | Đường dẫn `checkout:` trong `.claim` không còn tồn tại trên máy | Chạy `backlog release <id> --force` rồi `claim` lại từ checkout hợp lệ |
 | `drift: closed PR` | PR nhắm nhánh mặc định đã bị đóng mà chưa merge (với mục `review`/`blocked`, hoặc mục có link mất worktree) | Mở lại / tạo PR mới, hoặc chạy `backlog release <id>` và chuyển làn phù hợp |
 | `drift: PR into <base>, not default` | Có `.claim`, mất worktree, và PR chỉ nhắm vào nhánh `<base>` (nhánh xếp chồng) chứ không phải nhánh mặc định | Đổi nhánh đích của PR sang nhánh mặc định, hoặc đóng tay bằng `backlog done` sau khi đã gộp |
@@ -174,7 +174,7 @@ Nếu hai bên không khớp, mục được gắn nhãn `[drift: <lý do>]`.
 
 | Thao tác trên UI | Hệ thống làm gì | Lưu ý |
 |---|---|---|
-| **Kéo thả thẻ sang cột khác** | Gọi máy chủ `bank ui` chạy cùng quy tắc chuyển làn của CLI với tác giả `"bank ui"` | Không kéo được thẻ vào cột `done`, và **thẻ đã `done` không thể kéo thả** nên không mở lại được mục đã đóng từ bảng Kanban. Kéo thả trên `bank ui` không ghi sự kiện vào sổ hành động (`work/<p>/ledger/<YYYY-MM>.jsonl`), khác với lệnh `backlog status` trên CLI. Thả vào `todo` khi thiếu `waits-on` tự điền `owner moved it to todo in bank ui`; thả vào `blocked` tự ghi bình luận `moved to blocked in bank ui`. Nếu vi phạm luật chuyển làn (HTTP `409`), trình duyệt báo lỗi và giữ thẻ ở cột cũ. |
+| **Kéo thả thẻ sang cột khác** | Gọi máy chủ `bank ui` chạy cùng quy tắc chuyển làn của CLI với tác giả `"bank ui"` | Kéo thả thẻ vào cột `done` bị máy chủ từ chối với HTTP `400` (phải đóng bằng `backlog done` hoặc PR merge), và **thẻ đã `done` không thể kéo thả** nên không mở lại được mục đã đóng từ bảng Kanban. Kéo thả trên `bank ui` không ghi sự kiện vào sổ hành động (`work/<p>/ledger/<YYYY-MM>.jsonl`), khác với lệnh `backlog status` trên CLI. Thả vào `todo` khi thiếu `waits-on` tự điền `owner moved it to todo in bank ui`; thả vào `blocked` tự ghi bình luận `moved to blocked in bank ui`. Nếu vi phạm luật chuyển làn khác, máy chủ từ chối với HTTP `409`; ở cả hai trường hợp `400` và `409`, trình duyệt báo lỗi và giữ thẻ ở cột cũ. |
 | **Bấm vào thẻ (hoặc `Enter`/`Space`)** | Mở đọc toàn bộ file mục; nút đóng `✕` đưa bạn quay lại `#kanban` | — |
 | **Bấm `✕` ở đầu cột hoặc bấm vào thanh dọc (`rail`)** | Thu gọn hoặc mở rộng cột đó | Trạng thái lưu trong **localStorage** (bộ nhớ cục bộ của trình duyệt) riêng theo từng bank |
 | **Đổi bộ lọc** | Chọn dự án ở ô `Project` trên **thanh bên trái** của giao diện (thanh tiêu đề Kanban chỉ hiện chip dự án tĩnh); ngay trên thanh tiêu đề Kanban có gom nhóm theo mục cha (`group by parent` / `no grouping`), lọc theo mục cha (`parent: all`) và công tắc `stale only` (chỉ hiện thẻ có chip `idle`) | Các tùy chọn `group`, `parent`, `stale` được lưu trong `localStorage` |
@@ -183,7 +183,7 @@ Nếu hai bên không khớp, mục được gắn nhãn `[drift: <lý do>]`.
 |---|---|
 | **Khi nào chạy** | Mỗi lần chạy `backlog list`, tải tab Kanban trong `bank ui`, hoặc khi bạn kéo thả thẻ trên giao diện |
 | **Ai làm** | Hệ thống tự tính cờ `drift`, `idle` và khối `Cleanup` khi đọc danh sách; bạn duyệt và kéo thẻ trên `bank ui` |
-| **Điều kiện chặn** | Kéo thả bị từ chối (HTTP `409`) nếu vi phạm luật chuyển làn; thẻ `done` không kéo được; `gh` lỗi khiến cờ `gh as of <age>` giữ nguyên cho tới lần `backlog sync` thành công |
+| **Điều kiện chặn** | Kéo thả bị từ chối khi thả vào `done` (HTTP `400`) hoặc vi phạm luật chuyển làn khác (HTTP `409`); thẻ `done` không kéo được; `gh` lỗi khiến cờ `gh as of <age>` giữ nguyên cho tới lần `backlog sync` thành công |
 | **Để lại gì** | Xem danh sách chỉ đọc; kéo thả thẻ cập nhật frontmatter (`status:`, `touched:`, `waits-on:` nếu vào `todo`), thêm bình luận (nếu vào `blocked`), không ghi sổ hành động |
 | **Measure phủ** | Chưa kiểm chứng (không có chỉ số đo riêng cho lượt xem hoặc kéo thả trên Kanban) |
 | **Cách kiểm** | `node bin/bank.mjs backlog list` hoặc mở `node bin/bank.mjs ui` tại tab `#kanban` |
@@ -305,27 +305,6 @@ orchestrate / Time
    Intent: <finish line>
    ```
 
-3. **Các lệnh kiểm tra khác (chưa chạy trong phiên này — chưa kiểm chứng đầu ra thực tế):**
-   - `node bin/bank.mjs backlog sync`: đối chiếu PR trên GitHub ngay lập tức, đóng các mục đã merge và mở khóa mục `todo` phụ thuộc.
+3. **Các lệnh vận hành khác (chưa chạy trong phiên này — chưa kiểm chứng đầu ra thực tế):**
+   - `node bin/bank.mjs backlog sync`: **không phải lệnh chỉ đọc** — lệnh này ghi `bank:.cache/backlog-sync.json`, có thể chuyển các mục có PR đã merge vào `work/<p>/backlog/done/`, xóa `.claim`, ghi sự kiện `merge` vào sổ hành động (`work/<p>/ledger/<YYYY-MM>.jsonl`) và đẩy các mục `todo` phụ thuộc sang `ready`.
    - `node bin/bank.mjs ui`: mở giao diện web cục bộ tại `http://127.0.0.1:4777` để xem và kéo thả bảng Kanban.
-
-## Nguồn
-
-- Giao thức vòng đời và người chuyển làn (`Mover`, `Steps`, `Reconcile`): `prompts/protocol/kanban.md:1-17`
-- Định dạng mục, liên kết `.claim` và bảng lệnh `backlog`: `prompts/protocol/backlog.md:1-60`
-- Định nghĩa thuật ngữ `Backlog item`, `Item link`, `Item status`, `drift` và `gh as of`: `prompts/protocol/glossary.md:87-107`
-- Bản đồ luồng backlog và phân biệt hai loại worktree: `docs/map/backlog-and-orchestrate.md:5-11`
-- Bản đồ giao diện web và tab Kanban: `docs/map/bank-ui.md:7-11`
-- Đặc tả hành vi các lệnh `backlog` và `backlog sync`: `docs/spec/memory/README.md:101-153`
-- Cấu trúc dữ liệu, `deriveLane()`, `itemState()`, `driftReason()`, `idleDays()`, `closeItem()`, `withItemLock()`, `formatShow()`: `bin/entity/backlog.mjs:15-520`
-- Thực thi các lệnh CLI (`list`, `show`, `add`, `status`, `applyStatus`, `assign`, `comment`, `todo`, `claim`, `release`, `drop`, `done`, `sync`): `bin/feature/backlog.mjs:16-494`
-- Đồng bộ GitHub PR và tự mở khóa `waits-on`: `bin/feature/backlog-sync.mjs:11-70`
-- Bộ nhớ đệm `backlog-sync.json` và thư mục `.cache`: `bin/entity/cache.mjs:5-49`
-- Sổ hành động `work/<p>/ledger/<YYYY-MM>.jsonl` và lệnh `bank ledger`: `bin/entity/action-ledger.mjs:38-72`, `bin/feature/ledger.mjs:25-39`, `bin/feature/ledger.mjs:75-90`
-- Nạp mục đang `claim` ở đầu phiên (`context works`) và cảnh báo worktree chưa gắn mục (`git-guard`): `bin/feature/context.mjs:58-93`, `bin/feature/git-guard.mjs:53-67`
-- Hook và adapter kích hoạt `backlog sync --bg` đầu phiên: `hooks/hooks.json:43-57`, `adapters/agy/bank.mjs:47`, `adapters/opencode/bank.js:188`
-- API máy chủ `bank ui` cho Kanban (`uiStateSnapshot`, `firstBlockedReason`, `POST /api/backlog-status`): `bin/feature/serve.mjs:113-119`, `bin/feature/serve.mjs:178-190`, `bin/feature/serve.mjs:309-319`
-- Giao diện, bộ lọc thanh bên trái (`#pj`) và tương tác kéo thả tab Kanban (`DONE_DAYS`, `kanbanCard`, `moveCard`, `kanbanView`): `bin/feature/serve.html:2211`, `bin/feature/serve.html:2272-2293`, `bin/feature/serve.html:2542-2556`, `bin/feature/serve.html:3160-3331`
-- Tham số mặc định (`backlog_done_days`, `idle.*_days`, `backlog_lock_*`, `backlog.show_*`, `serve.http_port`): `config/defaults.json:47-49`, `config/defaults.json:88`, `config/defaults.json:91-95`, `config/defaults.json:140-148`
-- Lệnh báo cáo chỉ số audit (`audit report`): `bin/feature/audit/report.mjs:12-48`
-- Định nghĩa và script chỉ số audit: `docs/spec/audit/instruments.md:40`, `docs/spec/audit/instruments.md:121-122`, `docs/spec/audit/instruments.md:267`, `bin/feature/audit/measure/backlog-throughput-and-merge-time.mjs:5-71`, `bin/feature/audit/measure/orchestrate-handoff-to-merge-hours-median.mjs:9-21`, `bin/feature/audit/measure/fix-prs-per-merged-pr.mjs:4-9`
