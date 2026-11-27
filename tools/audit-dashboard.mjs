@@ -6,9 +6,10 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { BANK, ROOT } from '../bin/infra/roots.mjs';
-import { DAY_MS } from '../bin/infra/config.mjs';
+import { DAY_MS, cfg } from '../bin/infra/config.mjs';
 import { today, clock } from '../bin/infra/time.mjs';
 import { tryJson } from '../bin/infra/util.mjs';
+import { mergedPrs } from '../bin/infra/gh.mjs';
 
 const REGISTERED_TAB_COUNTS = (() => {
   const dir = join(ROOT, 'bin', 'feature', 'audit', 'measure');
@@ -40,6 +41,7 @@ const GOALS_META = {
   'orchestrate / No bugs from the process': { title: 'No bugs from the process', q: 'Lỗi sau merge mà quy trình lẽ ra bắt được có giảm không?' },
   'orchestrate / Time': { title: 'Time', q: 'Từ yêu cầu đến kết quả được chấp nhận mất bao lâu?' },
   'orchestrate / Lean process': { title: 'Lean process', q: 'Chỉ dẫn orchestrate nạp có nhỏ gọn không?' },
+  'orchestrate / Autonomy': { title: 'Autonomy', q: 'Một run orchestrate tự đi đến đích mà bạn phải can thiệp bao nhiêu lượt?' },
   'orchestrate / Lower cost at kept quality': { title: 'Lower cost at kept quality', q: 'Chi phí mỗi kết quả có giảm mà chất lượng giữ nguyên?' },
   'bank-memory / Followed': { title: 'Followed', q: 'Hành vi bạn yêu cầu có được giữ trong mọi session không?' },
   'bank-memory / No repeated mistakes': { title: 'No repeated mistakes', q: 'Lỗi đã ghi lại có lặp lại không?' },
@@ -60,11 +62,13 @@ const MEASURES_META = [
   { id: 'curate-fix-prs-per-month', row: 'curate / Reliable', name: 'PR sửa lỗi curate mỗi tháng', desc: 'Số PR fix chạm code curate merge trong tháng.', unit: 'PR', gh: true, mode: 'single' },
   { id: 'curate-accept-share', row: 'curate / Good drafts', name: 'Tỉ lệ chấp nhận nháp rule/skill', desc: 'Tỉ lệ bản nháp được bạn áp dụng trên tổng số nháp đã quyết định/bỏ qua.', unit: '%', scale: 100, mode: 'weighted-layers' },
 
-  // orchestrate (6)
+  // orchestrate (8)
   { id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality', name: 'PR không phải sửa lại', desc: 'PR merge 14-44 ngày trước không bị PR fix sửa cùng file trong 14 ngày.', unit: '%', scale: 100, gh: true, mode: 'single' },
   { id: 'fix-prs-per-merged-pr', row: 'orchestrate / No bugs from the process', name: 'PR sửa lỗi trên mỗi PR merge', desc: '% PR merge có tiêu đề "fix", theo tháng.', unit: '%', scale: 100, gh: true, mode: 'single' },
-  { id: 'pr-open-to-merge-hours-median-proxy', row: 'orchestrate / Time', name: 'Giờ từ mở PR đến merge', desc: 'Trung vị giờ mở PR -> merge, PR merge trong 7 ngày gần nhất.', unit: 'giờ', gh: true, mode: 'single' },
-  { id: 'orchestrate-skill-bytes', row: 'orchestrate / Lean process', name: 'Kích thước skill orchestrate', desc: 'Số byte skill orchestrate lúc chạy báo cáo.', unit: 'byte', mode: 'single' },
+  { id: 'orchestrate-handoff-to-merge-hours-median', row: 'orchestrate / Time', name: 'Giờ từ handoff đến merge', desc: 'Trung vị giờ từ handoff đến run orchestrate kết thúc bằng merge, theo tuần.', unit: 'giờ', mode: 'single' },
+  { id: 'orchestrate-prompt-bytes', row: 'orchestrate / Lean process', name: 'Kích thước prompt orchestrate', desc: 'Tổng byte các file prompt pstack và agents orchestrate nạp lúc chạy báo cáo.', unit: 'byte', mode: 'single' },
+  { id: 'orchestrate-owner-turns-per-run', row: 'orchestrate / Autonomy', name: 'Lượt bạn can thiệp mỗi run', desc: 'Trung bình lượt owner turn mỗi orchestrate run trong tuần.', unit: 'lượt/run', mode: 'single' },
+  { id: 'orchestrate-usd-per-run', row: 'orchestrate / Lower cost at kept quality', name: 'Tiền model mỗi run', desc: 'Trung vị USD session cost của mỗi orchestrate run, theo tuần mới nhất có run.', unit: 'USD', mode: 'latest-suffix' },
   { id: 'session-cost-usd-per-week', row: 'orchestrate / Lower cost at kept quality', name: 'Tiền model mỗi tuần', desc: 'Tổng USD mọi session trong tuần, theo platform.', unit: 'USD', mode: 'sum-platforms' },
   { id: 'session-cache-hit-share', row: 'orchestrate / Lower cost at kept quality', name: 'Token đọc từ cache', desc: '% token đầu vào lấy từ cache, theo platform.', unit: '%', scale: 100, mode: 'weighted-platforms' },
 
@@ -380,6 +384,31 @@ export function fetchAuditReport({ bank = BANK, offline = false } = {}) {
   return JSON.parse(raw);
 }
 
+export function pickImpactPrs(cwd = ROOT, count = cfg('audit.dashboard_pr_count')) {
+  const all = mergedPrs(cwd, ['number', 'state', 'mergedAt']);
+  if (!Array.isArray(all)) return [];
+  return all
+    .filter(p => p?.state === 'MERGED' && Number.isInteger(p.number))
+    .sort((a, b) => String(b.mergedAt ?? '').localeCompare(String(a.mergedAt ?? '')) || b.number - a.number)
+    .slice(0, count)
+    .map(p => p.number);
+}
+
+export function fetchPrImpacts({ bank = BANK, prs = pickImpactPrs() } = {}) {
+  const cli = join(ROOT, 'bin', 'bank.mjs');
+  return prs.map(n => {
+    const res = spawnSync(process.execPath, [cli, 'audit', 'report', '--pr', String(n), '--json'], {
+      cwd: ROOT,
+      env: { ...process.env, MEMORY_BANK: bank },
+      encoding: 'utf8',
+      maxBuffer: 32 * 1024 * 1024,
+    });
+    if (res.status !== 0) return { prNumber: n, error: `bank audit report --pr ${n} exited ${res.status}: ${(res.stderr || '').trim()}` };
+    try { return JSON.parse(res.stdout); }
+    catch (e) { return { prNumber: n, error: `unparsable report --pr ${n} output: ${e.message}` }; }
+  });
+}
+
 const baseIdOf = id => {
   for (const m of MEASURES_META) if (id === m.id || id.startsWith(`${m.id}.`)) return m.id;
   return id.split('.')[0];
@@ -415,6 +444,11 @@ function summarizePeriodValue(meta, rows, period) {
   const valid = rows.filter(r => r.value !== null && Number.isFinite(r.value));
   const totalN = rows.reduce((s, r) => s + (r.n ?? 0), 0);
 
+  if (mode === 'latest-suffix') {
+    const r = [...rows].sort((a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true })).at(-1);
+    const suffix = r ? r.id.slice(meta.id.length + 1) : '';
+    return { value: r?.value ?? null, n: r?.n ?? 0, note: suffix ? `Tuần ${suffix}` : '' };
+  }
   if (mode === 'single') {
     const r = rows[0];
     return { value: r?.value ?? null, n: r?.n ?? 0, note: '' };
@@ -883,13 +917,15 @@ function renderCurateTab(c, curateMeasures) {
   </section>`;
 }
 
-function renderOrchestrateTab(measures) {
+function renderOrchestrateTab(measures, prImpacts) {
   return `<section class="tab" id="orchestrate">
     <div class="thead">
       <div><h2 class="tt">orchestrate</h2><p class="tq">Quy trình chung làm mọi loại việc với coding agent tới khi ra PR.</p></div>
       <div class="tm"><span class="chip">${measures.length} measure</span><span class="chip">đọc từ bank audit report</span></div>
     </div>
-    <div class="box notice"><h2>Trạng thái dữ liệu orchestrate</h2><p><code>waiting on orchestrate-runs-from-orca</code> - Các measure chạy theo ledger mới đang chờ item <code>orchestrate-runs-from-orca</code>; bên dưới là ${measures.length} measure hiện có từ <code>bank audit report</code>.</p></div>
+    ${renderChangeImpactPanel(prImpacts)}
+    <div class="grp"><span class="num">2</span><h3>Measure</h3><span class="gd">${measures.length} measure đọc từ bank audit report --all --json</span></div>
+    <div class="box notice"><h2>Trạng thái dữ liệu orchestrate</h2><p>Các measure chạy theo orca-run row mới hoạt động từ #653 (<code>orchestrate-runs-from-orca</code>): rows còn thưa cho đến khi judges và Orca runs chạy đều; số chưa có hiển thị là missing (chưa có số / thiếu), không chặn trang.</p></div>
     ${renderGoalCards(measures)}
   </section>`;
 }
@@ -902,6 +938,63 @@ function renderBankMemoryTab(measures) {
     </div>
     ${renderGoalCards(measures)}
   </section>`;
+}
+
+const missTxt = reason => `missing (${esc(reason ?? 'không rõ')})`;
+
+function impactField(label, valueHtml) {
+  return `<div class="cirow"><span class="cil">${esc(label)}</span><span class="civ">${valueHtml}</span></div>`;
+}
+
+function renderMeasureImpact(tm) {
+  if (!tm?.id) return missTxt(tm?.reason);
+  const head = `<code>${esc(tm.id)}</code>`;
+  if (tm.status !== 'ok') {
+    const why = tm.status === 'no dated series' ? tm.reason || 'chưa có kỳ đã kết thúc' : tm.reason || tm.status;
+    return `${head} - ${esc(tm.status)}${why ? ` (${esc(why)})` : ''}`;
+  }
+  const fmt = rows => rows.length
+    ? rows.map(r => `${esc(r.period)} ${r.value === null ? 'null' : esc(String(r.value))} n=${r.n} ${esc(r.unit ?? '')}`).join(' · ')
+    : 'none';
+  const series = (tm.series ?? []).map(s =>
+    `<div class="ciser"><code>${esc(s.id)}</code> trước: ${fmt(s.before)} · kỳ merge (loại): ${esc(s.mergePeriod)} · sau: ${fmt(s.after)}</div>`
+  ).join('');
+  return `${head}${series ? `<div class="ciseries">${series}</div>` : ''}`;
+}
+
+function renderCostImpact(sc) {
+  const parts = Object.entries(sc?.platforms ?? {}).sort(([a], [b]) => a.localeCompare(b))
+    .map(([pf, v]) => `${esc(pf)}: ${v.unknown ? 'unknown' : `${v.cost} usd`}${v.estimated ? ' (estimated)' : ''}`);
+  if (!parts.length) return missTxt(sc?.missing?.length ? sc.missing.join(', ') : sc?.reason);
+  return parts.join(' · ') + (sc?.missing?.length ? ` · missing: ${esc(sc.missing.join(', '))}` : '');
+}
+
+function renderImpactCard(d) {
+  if (d?.error && !d?.pr) return `<div class="panel ci"><h3>PR #${esc(d.prNumber)}</h3><div class="note">report --pr lỗi: ${esc(d.error)}</div></div>`;
+  const prLine = d.pr ? `PR #${d.pr.number} ${esc(d.pr.title)}` : missTxt(d.prReason);
+  const head = `<div class="panel ci"><h3>${prLine}${d.pr ? ` <span class="bs">head: ${esc(d.pr.headRefName)}</span>` : ''}</h3>`;
+  if (!d.pr) return `${head}${impactField('PR', missTxt(d.prReason))}</div>`;
+  const rows = [
+    impactField('merge date', d.mergeDate ? esc(d.mergeDate) : missTxt(d.mergeDateReason)),
+    impactField('change type', d.changeType ? esc(d.changeType) : missTxt(d.changeTypeReason)),
+    impactField('item', d.item ? `${esc(d.item)}${d.itemKind ? ` (${esc(d.itemKind)})` : ''}` : missTxt(d.itemReason)),
+    impactField('cli', d.cli?.length ? esc(d.cli.join(', ')) : missTxt(d.cliReason)),
+    impactField('sessions', d.sessions !== null && d.sessions !== undefined ? String(d.sessions) : missTxt(d.sessionsReason)),
+    impactField('target measure', renderMeasureImpact(d.targetMeasure)),
+    impactField('session cost', renderCostImpact(d.sessionCost)),
+    impactField('same-period PRs', d.samePeriodPrs?.status === 'missing'
+      ? missTxt(d.samePeriodPrs.reason)
+      : (d.samePeriodPrs?.prs?.length ? d.samePeriodPrs.prs.map(p => `#${p.number}`).join(' ') : 'none')),
+    impactField('fix items citing', d.fixItemsCitingPr?.length ? esc(d.fixItemsCitingPr.join(', ')) : (d.fixItemsReason ? missTxt(d.fixItemsReason) : 'none')),
+  ];
+  return `${head}${rows.join('')}</div>`;
+}
+
+function renderChangeImpactPanel(prImpacts) {
+  const cards = prImpacts.map(renderImpactCard).join('');
+  return `<div class="grp"><span class="num">1</span><h3>Change impact</h3><span class="gd">${prImpacts.length} PR merge gần nhất - đọc từ bank audit report --pr lúc tạo trang</span></div>
+  <div class="box notice"><h2>Trạng thái dữ liệu change impact</h2><p>PR merge trước khi action ledger chạy (từ #645) hiện <code>missing (no ledger rows)</code> cho item, CLI và cost - trang hiển thị missing, không chặn.</p></div>
+  ${cards || '<div class="note">Không có PR merge nào để hiển thị.</div>'}`;
 }
 
 const CSS = `:root{
@@ -1033,6 +1126,10 @@ section.tab{display:none;animation:fade .18s ease-out}section.tab.on{display:blo
 .chart .par{stroke:var(--mut);stroke-width:1.2;stroke-dasharray:4 3;fill-opacity:.55}
 .legend i.parl{background:none;border:1px dashed var(--mut)}
 .goal{margin-bottom:14px;overflow:hidden}
+.cirow{display:grid;grid-template-columns:130px 1fr;gap:10px;padding:6px 0;border-top:1px solid var(--line2);font-size:12.5px}
+.cil{color:var(--mut)}
+.civ{overflow-wrap:anywhere}
+.ciser{display:block;margin-top:4px}
 .gh{padding:13px 18px;border-bottom:1px solid var(--line2);background:color-mix(in srgb,var(--bg) 60%,var(--card))}
 .gh h3{font-size:13.5px;margin:0;font-weight:650;letter-spacing:-.01em}
 .gh .q{font-size:13px;margin-top:3px;color:var(--mut)}
@@ -1050,10 +1147,11 @@ section.tab{display:none;animation:fade .18s ease-out}section.tab.on{display:blo
 code{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--line2);padding:1px 5px;border-radius:5px;color:var(--mut)}
 @media (max-width:900px){header.top .inner{flex-direction:column;align-items:flex-start;gap:8px}.meta{text-align:left}.thead{flex-direction:column;align-items:flex-start}h1{font-size:24px}.intro,.two,.steps,.terms,.m2{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}.hbrow{grid-template-columns:120px 1fr 44px 70px}}`;
 
-export function generateDashboard({ bank = BANK, reportData = null, offline = false, now = Date.now(), outputPath = null } = {}) {
+export function generateDashboard({ bank = BANK, reportData = null, offline = false, now = Date.now(), outputPath = null, prImpacts = null } = {}) {
   const report = reportData ?? fetchAuditReport({ bank, offline });
   const curate = readCurateCache(bank, now);
   const views = buildMeasureViews(report, now);
+  const impacts = prImpacts ?? fetchPrImpacts({ bank });
   const byTopic = Object.fromEntries(TOPICS.map(t => [t.id, views.filter(v => v.row.startsWith(`${t.id} /`))]));
   const tabBadgeCount = id => REGISTERED_TAB_COUNTS[id] ?? byTopic[id].length;
   const nowDate = new Date(now);
@@ -1088,7 +1186,7 @@ ${offlineBan}<header class="top"><div class="inner">
     <div class="box">
       <h2>Trang này là gì</h2>
       <p>Hệ thống có 3 phần (curate, orchestrate, bank-memory), mỗi phần có các <b>mục tiêu (goal)</b> và các <b>measure</b> đọc trực tiếp từ <code>bank audit report --all --json</code>.</p>
-      <p><b>Mỗi topic một tab.</b> Tab curate chia 4 nhóm từ cache curate plus phần measure chính thức. Tab orchestrate hiện trạng thái chờ <code>orchestrate-runs-from-orca</code> kèm 6 measure hiện có.</p>
+      <p><b>Mỗi topic một tab.</b> Tab curate chia 4 nhóm từ cache curate plus phần measure chính thức. Tab orchestrate có panel <b>change impact</b> (PR merge gần nhất: change type, item, CLI, measure trước/sau kỳ merge, cost - đọc từ <code>bank audit report --pr</code>) kèm 8 measure.</p>
       <p><b>Trang chỉ hiện số, không phán tốt xấu:</b> chưa đặt ngưỡng (bar) cho goal nào.</p>
       <h2 class="h2b">Cách đọc trang</h2>
       <div class="steps">
@@ -1123,7 +1221,7 @@ ${offlineBan}<header class="top"><div class="inner">
   </div>
 </section>
 ${renderCurateTab(curate, byTopic.curate)}
-${renderOrchestrateTab(byTopic.orchestrate)}
+${renderOrchestrateTab(byTopic.orchestrate, impacts)}
 ${renderBankMemoryTab(byTopic['bank-memory'])}
 </main>
 <script>
@@ -1145,7 +1243,7 @@ window.addEventListener('scroll', () => bar.classList.toggle('scrolled', window.
 </body></html>\n`;
 
   const resolvedOut = outputPath ? resolve(outputPath) : defaultOutputPath(bank, now);
-  return { html: plain(html), outputPath: resolvedOut, summary: { totalMeasures: views.length, curateRuns: curate.totalRuns, skipped: report.skipped ?? [] } };
+  return { html: plain(html), outputPath: resolvedOut, summary: { totalMeasures: views.length, curateRuns: curate.totalRuns, impactPrs: impacts.length, skipped: report.skipped ?? [] } };
 }
 
 const decodeAttr = s => s.replace(/&quot;/g, '"').replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
@@ -1262,7 +1360,7 @@ export function verifyHtml(html, reportData, { now = Date.now() } = {}) {
 }
 
 function parseCliArgs(argv) {
-  const opts = { offline: false, verify: false, bank: BANK, now: Date.now(), reportJson: null, outputPath: null };
+  const opts = { offline: false, verify: false, bank: BANK, now: Date.now(), reportJson: null, outputPath: null, prImpactsJson: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--offline') opts.offline = true;
@@ -1274,6 +1372,7 @@ function parseCliArgs(argv) {
       const raw = argv[++i];
       opts.now = /^\d+$/.test(raw) ? Number(raw) : Date.parse(raw);
     } else if (a === '--report-json') opts.reportJson = argv[++i];
+    else if (a === '--pr-impacts-json') opts.prImpactsJson = argv[++i];
     else if (!a.startsWith('--') && !opts.outputPath) opts.outputPath = a;
     else throw new Error(`unknown arg: ${a}`);
   }
@@ -1283,6 +1382,7 @@ function parseCliArgs(argv) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const opts = parseCliArgs(process.argv.slice(2));
   const reportData = opts.reportJson ? JSON.parse(readFileSync(resolve(opts.reportJson), 'utf8')) : fetchAuditReport({ bank: opts.bank, offline: opts.offline });
+  const prImpacts = opts.prImpactsJson ? JSON.parse(readFileSync(resolve(opts.prImpactsJson), 'utf8')) : null;
 
   if (opts.verify) {
     const target = opts.outputPath ? resolve(opts.outputPath) : defaultOutputPath(opts.bank, opts.now);
@@ -1296,7 +1396,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exit(0);
   }
 
-  const { html, outputPath, summary } = generateDashboard({ bank: opts.bank, reportData, offline: opts.offline, now: opts.now, outputPath: opts.outputPath });
+  const { html, outputPath, summary } = generateDashboard({ bank: opts.bank, reportData, offline: opts.offline, now: opts.now, outputPath: opts.outputPath, prImpacts });
   mkdirSync(dirname(outputPath), { recursive: true });
   writeFileSync(outputPath, html);
   process.stdout.write(`${outputPath}\n${JSON.stringify(summary)}\n`);
