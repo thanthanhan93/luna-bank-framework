@@ -3,10 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmp } from '../../bin/testkit.mjs';
+import { mkrepo, spawnBank, tmp } from '../../bin/testkit.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const ms = Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || 30000;
@@ -20,6 +20,7 @@ const baseEnv = {
   HOME: home,
   CLAUDE_CONFIG_DIR: join(home, '.claude'),
   BANK_OPENCODE_DB: join(home, 'none.db'),
+  BANK_AGY_DIR: join(home, 'none-agy'),
   PATH: `${fakeBin}:${process.env.PATH}`,
   BANK_ADAPTER_TIMEOUT_MS: String(ms),
 };
@@ -31,9 +32,11 @@ const fixture = (name, cwd) => {
 };
 
 // -> raw stdout; agy reads an empty stdout as "no reply".
-function invoke(bank, event) {
+function invoke(bank, event, extraEnv = {}) {
   return new Promise((ok, no) => {
-    const c = execFile(process.execPath, [join(here, 'bank.mjs')], { encoding: 'utf8', env: { ...baseEnv, MEMORY_BANK: bank }, timeout: ms * 3 }, (err, stdout, stderr) => {
+    const env = { ...baseEnv, MEMORY_BANK: bank, ...extraEnv };
+    for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k];
+    const c = execFile(process.execPath, [join(here, 'bank.mjs')], { encoding: 'utf8', env, timeout: ms * 3 }, (err, stdout, stderr) => {
       if (err) return no(new Error(`exit ${err.code}: ${stderr || err.message}`));
       ok(stdout);
     });
@@ -94,4 +97,103 @@ test('PostToolUse: runs the after-tool guard and replies {} (agy has no inject c
 
 test('Stop: no reply and exit 0', async () => {
   assert.equal(await invoke(fresh(), fixture('Stop', fresh())), '');
+});
+
+const p1Records = JSON.parse(readFileSync(join(here, 'fixtures', 'transcript-p1-records.json'), 'utf8'));
+const writeTranscript = rows => {
+  const dir = tmp('agy-tr-');
+  const p = join(dir, 'transcript_full.jsonl');
+  writeFileSync(p, rows.map(r => JSON.stringify(r)).join('\n') + '\n');
+  return p;
+};
+
+test('Stop (main): writes open log stub from transcript and records live agy pid', async () => {
+  const bank = fresh(), repo = mkrepo('agy-main-stop'), tr = writeTranscript(p1Records);
+  const ev = { ...fixture('Stop-p4-parent', repo), transcriptPath: tr };
+  assert.equal(await invoke(bank, ev), '');
+  const logDir = join(bank, 'work', 'agy-main-stop', 'log');
+  const stubs = readdirSync(logDir).filter(f => f.includes('-stub-'));
+  assert.equal(stubs.length, 1);
+  const body = readFileSync(join(logDir, stubs[0]), 'utf8');
+  assert.match(body, new RegExp(`session: ${ev.conversationId}`));
+  assert.match(body, /user turns: 1/);
+  assert.doesNotMatch(body, /^closed:/m);
+
+  const pidDir = join(bank, '.cache', 'agy-sessions');
+  const pidFiles = readdirSync(pidDir).filter(f => f.endsWith('.json'));
+  assert.equal(pidFiles.length, 1);
+  const pidRec = JSON.parse(readFileSync(join(pidDir, pidFiles[0]), 'utf8'));
+  assert.equal(pidRec.sessionId, ev.conversationId);
+  assert.equal(pidRec.cwd, repo);
+  assert.equal(Number.isInteger(pidRec.pid) && pidRec.pid > 0, true);
+
+  // Interactive turn Stop (P2) also updates the open stub without setting closed:.
+  const turnEv = { ...fixture('Stop-p2-turn1', repo), transcriptPath: tr };
+  assert.equal(await invoke(bank, turnEv), '');
+  assert.equal(readdirSync(logDir).filter(f => f.includes(`-stub-${turnEv.conversationId.slice(0, 8)}`)).length, 1);
+});
+
+test('invoke_subagent child (SessionStart-p4-child / Stop-p4-child): skipped (no context, no stub, no pid file)', async () => {
+  const bank = fresh(), repo = mkrepo('agy-child'), tr = writeTranscript(p1Records.slice(1));
+  const startOut = await invoke(bank, { ...fixture('SessionStart-p4-child', repo), transcriptPath: tr });
+  assert.equal(startOut, '');
+  const stopOut = await invoke(bank, { ...fixture('Stop-p4-child', repo), transcriptPath: tr });
+  assert.equal(stopOut, '');
+  assert.equal(existsSync(join(bank, 'work', 'agy-child', 'log')), false);
+  assert.equal(existsSync(join(bank, '.cache', 'agy-sessions')), false);
+});
+
+test('Orca launch timeout + worker detection: SessionStart context finishes under ORCA_AGENT_LAUNCH, registered worker gets subagent group and writes no stub', async () => {
+  const bank = fresh(), repo = mkrepo('agy-orca'), tr = writeTranscript(p1Records);
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
+  writeFileSync(join(bank, 'rules/global/g.md'), '---\nsource: x\ncreated: 2026-01-01\n---\nAGY GLOBAL RULE\n');
+  mkdirSync(join(bank, 'rules/agy-orca'), { recursive: true });
+  writeFileSync(join(bank, 'rules/agy-orca/p.md'), '---\nsource: x\ncreated: 2026-01-01\n---\nAGY PROJ RULE\n');
+  mkdirSync(join(bank, 'skills/agy-orca/sk'), { recursive: true });
+  writeFileSync(join(bank, 'skills/agy-orca/sk/SKILL.md'), '---\nname: sk\ndescription: agy skill\n---\nbody\n');
+
+  // Unregistered handle under ORCA_AGENT_LAUNCH with roleWait > adapterMs must finish instead of getting killed while polling.
+  const missOut = JSON.parse(await invoke(bank, { ...fixture('SessionStart-p3-worker', repo), transcriptPath: tr }, {
+    ORCA_TERMINAL_HANDLE: 'term_agy_miss',
+    ORCA_AGENT_LAUNCH: 'launch-1',
+    BANK_ADAPTER_TIMEOUT_MS: '600',
+    BANK_ROLE_MAP_WAIT_MS: '800',
+    BANK_ROLE_MAP_POLL_MS: '20',
+  }));
+  const missTexts = missOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+  assert.match(missTexts, /# Memory bank protocol/);
+
+  // Registered worker gets subagent group (rules + skills only), records pid, and Stop writes no stub.
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_agy_imp', '--role', 'implementer'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  const startEv = { ...fixture('SessionStart-p3-worker', repo), transcriptPath: tr };
+  const workerOut = JSON.parse(await invoke(bank, startEv, {
+    ORCA_TERMINAL_HANDLE: 'term_agy_imp',
+    ORCA_AGENT_LAUNCH: 'launch-2',
+    BANK_ADAPTER_TIMEOUT_MS: '600',
+    BANK_ROLE_MAP_WAIT_MS: '800',
+    BANK_ROLE_MAP_POLL_MS: '20',
+  }));
+  const workerTexts = workerOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+  assert.doesNotMatch(workerTexts, /# Bank glossary|# Memory bank protocol|# INDEX:|# Bank works/);
+  assert.match(workerTexts, /AGY GLOBAL RULE/);
+  assert.match(workerTexts, /AGY PROJ RULE/);
+  assert.match(workerTexts, /agy skill/);
+  assert.equal(existsSync(join(bank, '.cache', 'agy-sessions')), true);
+  assert.match(readFileSync(join(bank, '.cache', 'role-map-worker-sessions'), 'utf8'), new RegExp(`^${startEv.conversationId}\\timplementer$`, 'm'));
+
+  // Stop writes no stub whether ORCA_TERMINAL_HANDLE is present or absent (via role-map-worker-sessions).
+  const stopEv = { ...fixture('Stop-p3-worker', repo), transcriptPath: tr };
+  assert.equal(await invoke(bank, stopEv, { ORCA_TERMINAL_HANDLE: 'term_agy_imp', ORCA_AGENT_LAUNCH: 'launch-2' }), '');
+  assert.equal(await invoke(bank, stopEv), '');
+  assert.equal(existsSync(join(bank, 'work', 'agy-orca', 'log')), false);
+
+  // Registered lead still gets full main context.
+  assert.equal(spawnBank(['role-register', '--terminal', 'term_agy_lead', '--role', 'lead'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: repo }).status, 0);
+  const leadOut = JSON.parse(await invoke(bank, { ...fixture('SessionStart-p3-worker', repo), transcriptPath: tr }, {
+    ORCA_TERMINAL_HANDLE: 'term_agy_lead',
+    ORCA_AGENT_LAUNCH: 'launch-3',
+  }));
+  const leadTexts = leadOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+  assert.match(leadTexts, /# Bank glossary/);
+  assert.match(leadTexts, /# Memory bank protocol/);
 });

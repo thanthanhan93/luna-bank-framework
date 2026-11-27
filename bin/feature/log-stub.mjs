@@ -17,8 +17,9 @@ import { bankItemOf, itemOfRel } from '../entity/layers.mjs';
 import { orcaTerminalHandle, readRoleEntry, markWorkerSession, isWorkerSession } from '../entity/role-map.mjs';
 import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
+import * as agySource from '../source/agy.mjs';
 
-const SOURCES = [claudeSource, opencodeSource];
+const SOURCES = [agySource, claudeSource, opencodeSource];
 const END_EVENTS = new Set(['SessionEnd', 'opencode SessionEnd', ...SOURCES.map(s => s.SWEEP_EVENT).filter(Boolean)]);
 
 const ERROR_AT = 1;

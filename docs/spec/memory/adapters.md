@@ -190,7 +190,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `context glossary` | done: SessionStart | done: context hook | done: SessionStart |
 | `context index` | done: SessionStart | done: context hook | done: SessionStart |
 | `context protocol` | done: SessionStart | done: context hook | done: SessionStart |
-| `context role` | n/a: hooks read role map directly | done: context hook | gap: no role marker (close-agy-adapter-gaps) |
+| `context role` | n/a: hooks read role map directly | done: context hook | done: SessionStart |
 | `context rules` | done: SessionStart | done: context hook (--global) | done: SessionStart (--global) |
 | `context skills` | done: SessionStart | done: context hook | done: SessionStart |
 | `context subagent` | done: SubagentStart | done: context hook (child or dispatched) | gap: no SubagentStart event and no role marker (close-agy-adapter-gaps) |
@@ -200,7 +200,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `curate-bg` | done: SessionStart | done: context hook | done: SessionStart |
 | `git-guard` | done: PreToolUse (Bash) | done: execute.before | done: PreToolUse (run_command) |
 | `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) | done: PreInvocation (invocation 0), PreToolUse, PostToolUse (no inject channel); no PreCompact or SubagentStart |
-| `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction, location.shutdown | gap: no agy transcript source in bin/source/ |
+| `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction, location.shutdown | done: Stop |
 | `log-sweep` | done: SessionStart | done: setup | done: SessionStart |
 | `skills-sync` | done: SessionStart | done: context hook | done: SessionStart |
 | `sync` | done: SessionEnd | done: location.shutdown | done: Stop (approximates SessionEnd) |

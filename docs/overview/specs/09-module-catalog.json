@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "9f14bded8ee08c716fc387a72018bb4b5e426594"
+      "revision": "87d52ad4dd871788271971e0fcf2a8dfb20366ae"
     },
     "legend": {
       "entries": {
@@ -2281,7 +2281,7 @@
       "id": "bin_feature_curate_prep_mjs",
       "type": "backend",
       "label": "prep.mjs",
-      "sublabel": "curate prep: group fresh session…",
+      "sublabel": "curate prep: group settled session…",
       "pos": [
         40,
         1390
@@ -3361,13 +3361,32 @@
       ]
     },
     {
+      "id": "bin_source_agy_mjs",
+      "type": "external",
+      "label": "agy.mjs",
+      "sublabel": "agy session source for the log…",
+      "pos": [
+        968,
+        1990
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/source/agy.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_source_claude_mjs",
       "type": "external",
       "label": "claude.mjs",
       "sublabel": "Claude Code session source for the…",
       "pos": [
         968,
-        1990
+        2040
       ],
       "size": [
         214,
@@ -3386,7 +3405,7 @@
       "sublabel": "opencode usage source: cost,…",
       "pos": [
         968,
-        2040
+        2090
       ],
       "size": [
         214,
@@ -3405,7 +3424,7 @@
       "sublabel": "opencode session source for the…",
       "pos": [
         968,
-        2090
+        2140
       ],
       "size": [
         214,
@@ -3730,6 +3749,7 @@
       "label": "source/ - session readers",
       "wraps": [
         "bin_source_agy_usage_mjs",
+        "bin_source_agy_mjs",
         "bin_source_claude_mjs",
         "bin_source_opencode_usage_mjs",
         "bin_source_opencode_mjs"
