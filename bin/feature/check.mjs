@@ -90,8 +90,6 @@ function dispatcherAbsence(bank, guards, projects) {
       const have = [
         ...names(signalDir(bank, p)),
         ...names(signalDir(bank, 'global')),
-        ...names(join(bank, 'work', p, 'guards')),
-        ...names(join(bank, 'work', 'global', 'guards')),
       ];
       for (const f of mds(join(bank, 'work', p, 'log'))) {
         const text = load2(join(bank, 'work', p, 'log', f)), id = sessionOf(text);

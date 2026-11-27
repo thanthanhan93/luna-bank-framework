@@ -186,7 +186,7 @@ test('readSignals: ignores non-jsonl files and a directory named like a log', ()
   assert.deepEqual(readSignals(bank), [a]);
 });
 
-test('readSignals reads across both .cache/guards and legacy work/<p>/guards in ts order', () => {
+test('readSignals reads .cache/guards in ts order and ignores legacy work/<p>/guards', () => {
   const bank = tmp();
   const r = (ts, guard) => JSON.stringify({ ts, guard, version: 'v', kind: 'run' }) + '\n';
   mkdirSync(join(bank, '.cache', 'guards', 'p'), { recursive: true });
@@ -198,7 +198,7 @@ test('readSignals reads across both .cache/guards and legacy work/<p>/guards in 
   mkdirSync(join(bank, 'work', 'global', 'guards'), { recursive: true });
   writeFileSync(join(bank, 'work', 'global', 'guards', '2026-11-02-d.jsonl'), r('2026-11-02T09:00:00.000Z', 'legacy-global'));
 
-  assert.deepEqual(readSignals(bank).map(x => x.guard), ['legacy-old', 'cache-global', 'legacy-global', 'cache-p']);
+  assert.deepEqual(readSignals(bank).map(x => x.guard), ['cache-global', 'cache-p']);
 });
 
 test('appendSignal: a new session file prunes signal files older than 30 days, keeps newer ones and other files', () => {
