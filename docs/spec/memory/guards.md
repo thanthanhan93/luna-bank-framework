@@ -97,7 +97,7 @@ A **signal** is a local record of a dispatcher heartbeat, guard run, fire or err
 | fires | inject only | returns additional context for the moment | - | test: bin/feature/guard-dispatch.test.mjs "dispatch: several inject guards join into one reply with every id" |
 | non-quiet guard or dispatcher error | first in session | offers a user notice in the reply and claims its notice marker after stdout accepts it | host delivery depends on adapter | test: bin/bank-cli.test.mjs "bank guard run: first error in session prints user notice and claims marker after stdout accepts it" |
 | stdout | write fails | notice marker is not claimed | next event can offer that notice again | test: bin/feature/guard-dispatch.test.mjs "dispatch: a reply never sent does not consume the first-error notice" |
-| reply lost after stdout | adapter error | no effect delivered | action proceeds; claimed notice is not repeated | test: adapters/opencode/bank.test.mjs "bank guard run: reply lost after stdout on adapter error delivers no effect and does not repeat claimed notice" |
+| reply lost after stdout | adapter error | no effect delivered | action proceeds; claimed notice is not repeated | test: adapters/opencode/bank-guards.test.mjs "bank guard run: reply lost after stdout on adapter error delivers no effect and does not repeat claimed notice" |
 | reply lost after stdout | timeout | no effect delivered | action proceeds; claimed notice is not repeated | none |
 
 ### 5. Record signals
