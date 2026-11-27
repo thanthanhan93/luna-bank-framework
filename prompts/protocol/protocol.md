@@ -17,7 +17,7 @@
 - Belongs: all four hold: (1) a recurring, self-hidden trigger that skill retrieval cannot reach: the behaviour applies continuously with no action pause to fire on, or the trigger is a cue nothing else in the work attends to, or recognizing the moment takes this instruction's own content; (2) it changes what the agent does, not what it believes; (3) a verifiable outcome, with `source:` as a witness: a recorded miss (user correction, bug, waste), or a user order in its place; (4) not demotable: no skill description line fires at any of its trigger moments, per (1).
 - Else: a fact is Knowledge; a moment-of-use lesson edits or creates a skill; the rest stay in the log's `Lessons:`. Scope: the trigger's recurrence domain; unsure → project.
 - File: frontmatter `source:` (required; glossary `source:` on a rule), `created:`, optional `summary:`.
-- Write (first Read `${BANK_REF}/rule-skill.md`): only when the user names a rule as the place ("vào rule", "ghi rule", "add a rule"); any other order stays out of `rules/`; reply names the scope + "takes effect next session"; follow it yourself now.
+- Write (first Read `${BANK_REF}/rule-skill.md`): when the user approves the write or the proposal that puts it in `rules/` ("duyệt", "đồng ý", "vào rule"); any other order stays out of `rules/`; reply names the scope + "takes effect next session"; follow it yourself now.
 
 ## Knowledge
 `knowledge/<scope>/<slug>.md`:
