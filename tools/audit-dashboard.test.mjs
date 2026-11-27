@@ -83,33 +83,38 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'rule-skill-stock.global.rule-tokens', period: '2026-W46', value: 1200, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.global.skill-desc-tokens', period: '2026-W46', value: 500, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.global.skill-body-tokens', period: '2026-W46', value: 2000, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.global.rule-count', period: '2026-W46', value: 10, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.global.skill-count', period: '2026-W46', value: 12, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.rule-count', period: '2026-W46', value: 10, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.skill-count', period: '2026-W46', value: 12, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.total.rule-tokens', period: '2026-W46', value: 2900, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.total.skill-desc-tokens', period: '2026-W46', value: 1800, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.total.skill-body-tokens', period: '2026-W46', value: 6200, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.total.rule-count', period: '2026-W46', value: 24, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.total.skill-count', period: '2026-W46', value: 40, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.rule-count', period: '2026-W46', value: 24, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-count', period: '2026-W46', value: 40, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.total.rule-tokens', period: '2026-W47', value: 3300, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.total.skill-desc-tokens', period: '2026-W47', value: 2000, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.total.skill-body-tokens', period: '2026-W47', value: 6800, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.total.rule-count', period: '2026-W47', value: 26, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.total.skill-count', period: '2026-W47', value: 45, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.rule-count', period: '2026-W47', value: 26, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-count', period: '2026-W47', value: 45, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.global.rule-tokens', period: '2026-W48', value: 1400, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.global.skill-desc-tokens', period: '2026-W48', value: 600, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.global.skill-body-tokens', period: '2026-W48', value: 2200, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.global.rule-count', period: '2026-W48', value: 12, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.global.skill-count', period: '2026-W48', value: 14, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.luna-bank-framework.rule-tokens', period: '2026-W48', value: 1700, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.luna-bank-framework.skill-desc-tokens', period: '2026-W48', value: 1300, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.luna-bank-framework.skill-body-tokens', period: '2026-W48', value: 4400, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.luna-bank-framework.rule-count', period: '2026-W48', value: 14, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.luna-bank-framework.skill-count', period: '2026-W48', value: 28, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.rule-count', period: '2026-W48', value: 12, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.global.skill-count', period: '2026-W48', value: 14, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.luna-bank-framework.rule-tokens', period: '2026-W48', value: 1600, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.luna-bank-framework.skill-desc-tokens', period: '2026-W48', value: 1250, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.luna-bank-framework.skill-body-tokens', period: '2026-W48', value: 4200, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.luna-bank-framework.rule-count', period: '2026-W48', value: 13, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.luna-bank-framework.skill-count', period: '2026-W48', value: 26, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.my.proj.rule-tokens', period: '2026-W48', value: 100, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.my.proj.skill-desc-tokens', period: '2026-W48', value: 50, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.my.proj.skill-body-tokens', period: '2026-W48', value: 200, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.my.proj.rule-count', period: '2026-W48', value: 1, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.my.proj.skill-count', period: '2026-W48', value: 2, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.total.rule-tokens', period: '2026-W48', value: 3100, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.total.skill-desc-tokens', period: '2026-W48', value: 1900, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.total.skill-body-tokens', period: '2026-W48', value: 6600, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.total.rule-count', period: '2026-W48', value: 26, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
-    { id: 'rule-skill-stock.total.skill-count', period: '2026-W48', value: 42, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.rule-count', period: '2026-W48', value: 26, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
+    { id: 'rule-skill-stock.total.skill-count', period: '2026-W48', value: 42, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
     // rule-skill-stock-flow (3 months)
     { id: 'rule-skill-stock-flow.total.added', period: '2026-09', value: 5200, n: 4, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock-flow.total.removed', period: '2026-09', value: 1800, n: 4, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
@@ -288,6 +293,7 @@ test('generateDashboard renders 4 mock-matching tabs, all 51 measures once, numb
     assert.match(stockBlock, /11\.6k \(68\)/, 'rule-skill-stock bar label includes count');
     assert.match(stockBlock, /<div class="tbl-wrap"/, 'rule-skill-stock table wrapped in .tbl-wrap');
     assert.match(stockBlock, />project<\/td>/, 'rule-skill-stock table has project row');
+    assert.match(stockBlock, />project<\/td><td>14 · 1\.7k<\/td><td>28<\/td>/, 'rule-skill-stock table sums dotted project scopes');
     assert.match(stockBlock, />global<\/td>/, 'rule-skill-stock table has global row');
     assert.match(stockBlock, /class="tot-row"><td>Total<\/td>/, 'rule-skill-stock table has Total row');
 
@@ -295,6 +301,8 @@ test('generateDashboard renders 4 mock-matching tabs, all 51 measures once, numb
     assert.match(flowBlock, /<svg class="chart"/, 'rule-skill-stock-flow renders paired bar SVG');
     assert.match(flowBlock, /\+5\.2k/, 'rule-skill-stock-flow renders added label');
     assert.match(flowBlock, /-1\.8k/, 'rule-skill-stock-flow renders removed label');
+    assert.match(flowBlock, /class="par"/, 'rule-skill-stock-flow highlights running month with .par');
+    assert.match(flowBlock, /Nov\* \(-1\.2k\)/, 'rule-skill-stock-flow marks running month with *');
 
     // Every measure panel/tile has question title, unit-pill, good-pill, and .mid
     for (const m of MEASURES) {

@@ -1071,7 +1071,7 @@ function renderOrchestrateTab(views, curWeek) {
   </section>`;
 }
 
-function renderBankMemoryTab(views, curWeek) {
+function renderBankMemoryTab(views, curWeek, curMonth) {
   const byId = new Map(views.map(v => [v.id, v]));
   const invPanel = renderTrendOrTile(byId.get('knowledge-notes-invalidated-per-week'), curWeek, { kind: 'bar' });
   const unread = byId.get('knowledge-notes-unread-90d');
@@ -1132,7 +1132,7 @@ function renderBankMemoryTab(views, curWeek) {
   const stockPeriods = stock.periods.filter(p => (stock.periodMap.get(p) ?? []).some(r => r.value > 0)).slice(-6);
   const stockRowVal = (rows, scope, sfx) => rows.find(r => r.id === `${stock.id}.${scope}.${sfx}`)?.value ?? 0;
   const stockLatest = stock.latestRows ?? [];
-  const stockScopes = [...new Set(stockLatest.map(r => r.id.slice(stock.id.length + 1).split('.')[0]).filter(s => s && s !== 'total'))];
+  const stockScopes = [...new Set(stockLatest.map(r => r.id.slice(stock.id.length + 1).split('.').slice(0, -1).join('.')).filter(s => s && s !== 'total'))];
   const sumStock = (scopeList, sfx) => scopeList.reduce((s, sc) => s + stockRowVal(stockLatest, sc, sfx), 0);
   const projScopes = stockScopes.filter(s => s !== 'global');
   const stockTableRows = stockLatest.length
@@ -1169,12 +1169,12 @@ function renderBankMemoryTab(views, curWeek) {
     ];
   };
   const flowSvg = flowPeriods.length >= TREND_MIN_PERIODS
-    ? renderPairedBarSvg(flowPeriods, flowPair, flow.meta, curWeek, { unitFmt: fmtTok })
+    ? renderPairedBarSvg(flowPeriods, flowPair, flow.meta, curMonth, { unitFmt: fmtTok })
       + `<div class="legend"><span><i style="background:var(--c1)"></i>tokens added</span><span><i style="background:var(--c4)"></i>tokens removed</span></div>`
     : null;
   const flowPanel = flowSvg
     ? `<div ${measureAttrs(flow, 'panel')}>${renderPanelHead(flow)}${flowSvg}</div>`
-    : renderEarlyTile(flow, curWeek);
+    : renderEarlyTile(flow, curMonth);
 
   return `<section class="tab" id="bank-memory">
     <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">Knowledge growth, unread backlog, retrieval, context bloat, skills, guards, tool errors, and stock.</p></div><div class="tm"><span class="chip">16 measures · 7 sections</span></div></div>
@@ -1341,6 +1341,7 @@ export function generateDashboard({ bank = BANK, reportData = null, offline = fa
   const nowDate = new Date(now);
   const runAt = `${today(nowDate)} ${clock(nowDate)}`;
   const curWeek = isoWeek(nowDate);
+  const curMonth = today(nowDate).slice(0, 7);
   const weekNum = curWeek.split('-W')[1];
   const monthLabel = `${today(nowDate).slice(5, 7)}/${nowDate.getFullYear()}`;
   const offlineBan = offline || (report.skipped ?? []).length > 0
@@ -1368,7 +1369,7 @@ ${offlineBan}<header class="top"><div class="inner">
 ${renderOverviewTab(views, curWeek)}
 ${renderCurateTab(views, curWeek)}
 ${renderOrchestrateTab(views, curWeek)}
-${renderBankMemoryTab(views, curWeek)}
+${renderBankMemoryTab(views, curWeek, curMonth)}
 </main>
 <script>
 const tabs = [...document.querySelectorAll('.seg button[data-t]')];
