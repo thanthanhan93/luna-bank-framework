@@ -49,7 +49,7 @@ Membership rule: a value is in when an operator would tune it per machine or dep
 4. Exported names that tests import (`SWEEP_DAYS`, `SWEEP_CAP`, `SLICE_DAYS`) stay exported with `cfgDefault(key)` as value, so test pins hold; no reader uses them for the live value.
    Every reader of a moved key reads `cfg(key)` per call; these sites switch (each opened):
    - `windows.slice_days`: `bin/entity/ledger.mjs:137,142` (replace `SLICE_DAYS`; export at `:127` keeps the default).
-   - `windows.transcript_fresh_ms`: `bin/entity/log-list.mjs` (`sessionEnded()` 2h idle fallback for sessions with no pid file, shared by `curate prep`, `curate-bg` and `log-sweep`). (`windows.log_fresh_ms` was removed when session-end gating moved to pid liveness + 2h no-pid fallback.)
+   - `windows.transcript_fresh_ms` (superseded: renamed to `windows.session_idle_ms` / `BANK_SESSION_IDLE_MS`): `bin/entity/log-list.mjs` (`sessionEnded()` 2h idle fallback for sessions with no pid file, shared by `curate prep`, `curate-bg` and `log-sweep`). (`windows.log_fresh_ms` was removed when session-end gating moved to pid liveness + 2h no-pid fallback.)
    - `windows.sweep_days`, `windows.sweep_cap_sessions`: `bin/feature/log-sweep.mjs:90,95` (replace `envMs(..., SWEEP_DAYS)` and `envMs(..., SWEEP_CAP)`).
    - `timeouts.sweep_lock_stale_ms`: `bin/feature/log-sweep.mjs:69` (replace `envMs(..., LOCK_STALE_MS)`; export at `:22` keeps the default).
    - `context.warn_tokens`, `context.turn_nudge_turns`: item 7.
@@ -99,7 +99,7 @@ Defaults are unchanged. "new" marks an env name added by this change.
 | `timeouts.sweep_lock_stale_ms` | 600000 | `BANK_SWEEP_LOCK_STALE_MS` | `bin/feature/log-sweep.mjs:22,69` |
 | `timeouts.sqlite_busy_ms` | 5000 | `BANK_SQLITE_BUSY_MS` (new) | `bin/feature/search.mjs:115` (`PRAGMA busy_timeout`) |
 | `windows.slice_days` | 90 | `BANK_SLICE_DAYS` (new) | `bin/entity/ledger.mjs:127,137,142` |
-| `windows.transcript_fresh_ms` | 7200000 | `BANK_TRANSCRIPT_FRESH_MS` (new) | `bin/entity/log-list.mjs` (`sessionEnded()`, shared with `bin/feature/log-sweep.mjs`) |
+| `windows.transcript_fresh_ms` (superseded by `windows.session_idle_ms`) | 7200000 | `BANK_TRANSCRIPT_FRESH_MS` (superseded by `BANK_SESSION_IDLE_MS`) | `bin/entity/log-list.mjs` (`sessionEnded()`, shared with `bin/feature/log-sweep.mjs`) |
 | `windows.sweep_days` | 7 | `BANK_SWEEP_DAYS` | `bin/feature/log-sweep.mjs:22,90` |
 | `windows.sweep_cap_sessions` | 20 | `BANK_SWEEP_CAP` | `bin/feature/log-sweep.mjs:22,95` |
 | `paths.memory_bank` | "" | `MEMORY_BANK` | `bin/infra/roots.mjs:12`; `adapters/pi/bank.ts:23` |
@@ -149,7 +149,7 @@ Docs to update:
   - no env name appears twice.
   - hook timeouts: hooks without a `timeout` are skipped (only `hooks/hooks.json:62,85,96,115,136,156` carry one); every `guard run` hook with a `timeout` has `timeout * 1000 === timeouts.adapter_ms` default and `> timeouts.guard_dispatch_ms` default; every hook `timeout * 1000 >= timeouts.adapter_ms` default.
 - Env reaches the call site (spawn `node bin/bank.mjs` or call the reader with the env set; one test per kind, each fails if the site still reads a constant):
-  - windows: `BANK_SLICE_DAYS=1` shrinks the cutoff in `sliceFor` (`ledger.mjs:137`) and the header (`:142`) reads `last 1 days`; `BANK_TRANSCRIPT_FRESH_MS` flips `eligible` (`log-sweep.mjs:17`).
+  - windows: `BANK_SLICE_DAYS=1` shrinks the cutoff in `sliceFor` (`ledger.mjs:137`) and the header (`:142`) reads `last 1 days`; `BANK_TRANSCRIPT_FRESH_MS` (superseded by `BANK_SESSION_IDLE_MS`) flips `eligible` (`log-sweep.mjs:17`).
   - timeouts: `BANK_SWEEP_LOCK_STALE_MS` flips the stale decision at `log-sweep.mjs:69`; `BANK_GIT_TIMEOUT_MS` reaches `gitMs()` (`git.mjs:7`).
   - context: `BANK_CTX_WARN_TOKENS=1000` makes `context-check` warn on a 10k-token transcript (`context-check.mjs:44`); `BANK_TURN_NUDGE_TURNS=2` nudges on turn 2 and the message says "2 user turns" (`:19,25`).
 - New rules in `bin/map.test.mjs`, each with a synthetic-input test like `checkTimeoutLiterals` (`:601-615`):

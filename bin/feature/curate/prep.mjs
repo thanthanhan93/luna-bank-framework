@@ -1,4 +1,4 @@
-// curate prep: group fresh session logs and stubs into batches and write run manifests.
+// curate prep: group settled session logs and stubs into batches and write run manifests.
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { parse } from '../../infra/frontmatter.mjs';

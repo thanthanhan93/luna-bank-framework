@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo } from '../../bin/testkit.mjs';
 import {
@@ -277,4 +277,22 @@ test('opencode pid file: writes {pid, sessionId, cwd} under .cache/opencode-sess
   p.emit(ev('session.created', 'ses_pid_third'));
   await pollUntil(() => JSON.parse(readFileSync(pidFile, 'utf8')).sessionId === 'ses_pid_third');
   assert.deepEqual(JSON.parse(readFileSync(pidFile, 'utf8')), { pid: process.pid, sessionId: 'ses_pid_third', cwd: p.r });
+}));
+
+test('opencode pid file: repeated cached session hits and shutdown do not rewrite <pid>.json', () => withMode('allow', async p => {
+  const bank = process.env.MEMORY_BANK;
+  const pidFile = join(bank, '.cache', 'opencode-sessions', `${process.pid}.json`);
+  await ctxOnce(p, 'ses_pid_once');
+  const ino1 = statSync(pidFile).ino;
+
+  // Repeated session hit on cached session does not rewrite <pid>.json
+  await p.hooks.compaction({ sessionID: 'ses_pid_once' });
+  await ctxOnce(p, 'ses_pid_once');
+  assert.equal(statSync(pidFile).ino, ino1, 'cached session hit must not rewrite pid file');
+
+  // Shutdown (W.end) does not rewrite <pid>.json
+  p.emit(ev('session.execution.succeeded', 'ses_pid_once'));
+  p.emit(fx('event.location.shutdown'));
+  await pollUntil(() => p.allCalls().some(c => c.a[0] === 'sync'));
+  assert.equal(statSync(pidFile).ino, ino1, 'shutdown must not rewrite pid file');
 }));

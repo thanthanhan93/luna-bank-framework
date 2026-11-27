@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, utimesSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, utimesSync, mkdirSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -49,6 +49,24 @@ test('readSessionPids: combines Claude and opencode pid dirs, ignores non-json/c
   assert.equal(pids.hasLiveProject('other'), false);
 });
 
+test('readSessionPids: prunes dead opencode pid files, keeps live opencode and dead Claude pid files', () => {
+  const claudeDir = tmp(), bank = tmp(), repo = mkrepo('myproj');
+  const ocDir = join(bank, '.cache', 'opencode-sessions');
+  mkdirSync(ocDir, { recursive: true });
+  const claudeDead = join(claudeDir, '103.json');
+  const ocLive = join(ocDir, '201.json');
+  const ocDead = join(ocDir, '202.json');
+  writeFileSync(claudeDead, JSON.stringify({ pid: 103, sessionId: 'c-dead', cwd: repo }));
+  writeFileSync(ocLive, JSON.stringify({ pid: 201, sessionId: 'ses_live', cwd: repo }));
+  writeFileSync(ocDead, JSON.stringify({ pid: 202, sessionId: 'ses_dead', cwd: repo }));
+  const aliveSet = new Set([201]);
+  const pids = readSessionPids({ bank, claudeDir, alive: p => aliveSet.has(p) });
+  assert.equal(pids.bySession.get('ses_dead'), 'dead');
+  assert.equal(existsSync(ocDead), false, 'dead opencode pid file pruned');
+  assert.equal(existsSync(ocLive), true, 'live opencode pid file kept');
+  assert.equal(existsSync(claudeDead), true, 'dead Claude pid file untouched');
+});
+
 test('pidAlive: current process is alive, exited child process is dead (ESRCH)', () => {
   const dead = spawnSync(process.execPath, ['-e', '']).pid;
   assert.equal(pidAlive(process.pid), true);
@@ -57,7 +75,7 @@ test('pidAlive: current process is alive, exited child process is dead (ESRCH)',
   assert.equal(pidAlive(-1), false);
 });
 
-test('logState: closed within tolerance ends at once; edited >5s after closed is not closed; BANK_TRANSCRIPT_FRESH_MS sets no-pid idle fallback', () => {
+test('logState: closed within tolerance ends at once; edited >5s after closed is not closed; BANK_SESSION_IDLE_MS sets no-pid idle fallback', () => {
   const dir = mkdtempSync(join(tmpdir(), 'logs-test-')), now = Date.now();
   const f = '2026-01-01-1000-test.md', fullPath = join(dir, f);
   writeFileSync(fullPath, '---\nsession: s1\n---\nFacts:\n- x\n');
@@ -70,7 +88,7 @@ test('logState: closed within tolerance ends at once; edited >5s after closed is
   assert.equal(logState(fullPath, f, closedLate, now).isClosed, false);
   assert.equal(logState(fullPath, f, closedLate, now).ended, false);
   assert.equal(logState(fullPath, f, open, now).ended, false);
-  assert.equal(withEnv('BANK_TRANSCRIPT_FRESH_MS', String(5 * MIN), () => logState(fullPath, f, open, now).ended), true);
+  assert.equal(withEnv('BANK_SESSION_IDLE_MS', String(5 * MIN), () => logState(fullPath, f, open, now).ended), true);
 });
 
 test('logs(): stubs counts only non-noise uncurated stubs', () => {

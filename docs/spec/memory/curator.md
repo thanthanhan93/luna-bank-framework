@@ -10,7 +10,7 @@ Run, unit, batch, curate claim, group, target, skip, decision slice and decision
 Scope, project: `prompts/protocol/glossary.md`.
 
 - **Closed**: frontmatter `closed: <timestamp>`; a stub with it is always closed; a log is closed while its mtime is at most `closed` plus `windows.log_closed_tolerance_ms`.
-- **Session ended**: closed, or its Claude (`~/.claude/sessions/<pid>.json`) or opencode (`.cache/opencode-sessions/<pid>.json`) pid is dead (`ESRCH`), or — for a session with no pid file — idle at least `windows.transcript_fresh_ms` (2h). A live session idle over 2h keeps its log; an unclosed log without `session:` waits while any live pid runs in its project. Curate (`prep`, `curate-bg`) and `log-sweep` share this single gate (`bin/entity/log-list.mjs`).
+- **Session ended**: closed, or its Claude (`~/.claude/sessions/<pid>.json`) or opencode (`.cache/opencode-sessions/<pid>.json`) pid is dead (`ESRCH`), or — for a session with no pid file — idle at least `windows.session_idle_ms` (2h). A live session idle over 2h keeps its log; an unclosed log without `session:` waits while any live pid runs in its project. Curate (`prep`, `curate-bg`) and `log-sweep` share this single gate (`bin/entity/log-list.mjs`).
 - **Settled log**: a readable non-stub log whose session ended and that is not held by an open run.
 - **Noise**: an orphan stub (no log of its session) whose session ended, or a unit whose log holds no curatable line under `Lessons:`, `Failures:` or `Facts:`.
 - **Open run**: a `running` or `ready` run; its unit and noise files are **held**: no other run takes them.
@@ -51,7 +51,7 @@ Writes to the bank:
 
 Per run: `roles.jsonl` (one line per role call) and `findings.jsonl` (one line per bad event, severities `retry`, `error`, `warn`, `repaired`, `dropped`, `timeout`, `fail`; format owner `bin/entity/findings.mjs`) are read by `bank curate status --why`.
 
-Needs from adapters ([adapters](adapters.md) steps 3 and 10): a session-start call of `bank curate-bg --quiet`; stubs and `session:`, `cwd:`, `closed:` stamps that freshness and pairing depend on.
+Needs from adapters ([adapters](adapters.md) steps 3 and 10): a session-start call of `bank curate-bg --quiet`; stubs and `session:`, `cwd:`, `closed:` stamps that session-end gating and pairing depend on.
 
 ## Steps
 

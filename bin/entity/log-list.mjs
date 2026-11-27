@@ -1,5 +1,5 @@
 // Session log listing and state, one owner: uncurated log counts (`logs()`), session-end gate (`sessionEnded()`, `readSessionPids()`, `logState()`, `settledLogDates()`, used by `curate prep`, `curate-bg` and `log-sweep`) and the recent-activity read model (`recentData()`, `recentLines()`). Stub format: entity/stub.mjs; name head, closed and curated markers: entity/log.mjs.
-import { statSync, existsSync, readdirSync, readFileSync } from 'node:fs';
+import { statSync, existsSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
@@ -28,19 +28,21 @@ export function pidAlive(pid) {
   }
 }
 
-function readPidDir(dir, alive, bySession, liveCwds) {
+function readPidDir(dir, alive, bySession, liveCwds, prune = false) {
   let files;
   try { files = readdirSync(dir); } catch { return; }
   for (const f of files) {
     if (!f.endsWith('.json')) continue;
+    const p = join(dir, f);
     let o;
-    try { o = JSON.parse(readFileSync(join(dir, f), 'utf8')); } catch { continue; }
+    try { o = JSON.parse(readFileSync(p, 'utf8')); } catch { continue; }
     if (!Number.isInteger(o?.pid) || o.pid <= 0 || typeof o?.sessionId !== 'string' || !o.sessionId) continue;
     if (alive(o.pid)) {
       bySession.set(o.sessionId, 'live');
       if (typeof o.cwd === 'string' && o.cwd) liveCwds.add(o.cwd);
-    } else if (bySession.get(o.sessionId) !== 'live') {
-      bySession.set(o.sessionId, 'dead');
+    } else {
+      if (bySession.get(o.sessionId) !== 'live') bySession.set(o.sessionId, 'dead');
+      if (prune) try { unlinkSync(p); } catch {}
     }
   }
 }
@@ -48,8 +50,8 @@ function readPidDir(dir, alive, bySession, liveCwds) {
 export function readSessionPids({ bank = BANK, claudeDir, alive = pidAlive } = {}) {
   const bySession = new Map(), liveCwds = new Set();
   const cDir = claudeDir ?? join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'sessions');
-  readPidDir(cDir, alive, bySession, liveCwds);
-  if (bank) readPidDir(opencodeSessionsDir(bank), alive, bySession, liveCwds);
+  readPidDir(cDir, alive, bySession, liveCwds, false);
+  if (bank) readPidDir(opencodeSessionsDir(bank), alive, bySession, liveCwds, true);
   let liveProjects = null;
   const hasLiveProject = proj => {
     if (!proj || liveCwds.size === 0) return false;
@@ -75,7 +77,7 @@ export function sessionEnded({ session = '', isClosed = false, ageMs = 0, pids =
   } else if (proj && pids?.hasLiveProject?.(proj)) {
     return false;
   }
-  return ageMs >= cfg('windows.transcript_fresh_ms');
+  return ageMs >= cfg('windows.session_idle_ms');
 }
 
 export function logState(fullPath, f, p, now = Date.now(), { pids = null, proj = '' } = {}) {

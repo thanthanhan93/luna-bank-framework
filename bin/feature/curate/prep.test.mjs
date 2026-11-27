@@ -597,3 +597,14 @@ test('prep session-end gate: live pid idle >2h keeps log; dead pid curates at on
     '2026-01-01-0600-nopid-3h.md',
   ]);
 });
+
+test('prep session-end gate: sessionless log under 2h old with no live project is not taken', () => {
+  const b = mkbank(), home = tmp(), L = 'work/p/log/';
+  put(b, L + '2026-01-01-0100-sessionless-30m.md', '# recent\n\nFacts:\n- a fact\n', 30 * 60);
+  const env = { ...process.env, HOME: home, MEMORY_BANK: b };
+  delete env.CLAUDE_CONFIG_DIR;
+  const r = spawnSync(process.execPath, [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /p: nothing to curate/);
+  assert.equal(runsOf(b).length, 0);
+});

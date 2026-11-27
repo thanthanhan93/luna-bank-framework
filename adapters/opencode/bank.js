@@ -50,10 +50,8 @@ const bankRoot = () => {
 
 // opencode exposes no session id on argv or open files; write one file per pid under <bank>/.cache/opencode-sessions/<pid>.json.
 let pidSeq = 0;
-const writeSessionPid = (sid, cwd) => {
-  if (!sid || !cwd) return;
-  const bankDir = bankRoot();
-  if (!bankDir || !existsSync(bankDir)) return;
+const writeSessionPid = (sid, cwd, bankDir = bankRoot()) => {
+  if (!sid || !cwd || !bankDir || !existsSync(bankDir)) return false;
   try {
     const cache = join(bankDir, '.cache');
     const ignore = join(cache, '.gitignore');
@@ -64,7 +62,8 @@ const writeSessionPid = (sid, cwd) => {
     const tmpFile = `${file}.tmp-${++pidSeq}`;
     writeFileSync(tmpFile, JSON.stringify({ pid: process.pid, sessionId: sid, cwd }) + '\n');
     renameSync(tmpFile, file);
-  } catch (e) { console.error('bank: session pid:', e.message); }
+    return true;
+  } catch (e) { console.error('bank: session pid:', e.message); return false; }
 };
 
 // Guard engine helpers (before-tool and after-tool moments).
@@ -93,7 +92,13 @@ const detach = (prefix, args, opts) => {
 // ponytail: Maps live as long as the server (a few KB per session); upgrade: drop entries on session delete.
 // ponytail: a session that runs /curate sees the old backlog until a new session or compaction.
 function newWorld(ctx) {
-  const W = { ctx, sessions: new Map(), pendingSessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set() };
+  const W = { ctx, sessions: new Map(), pendingSessions: new Map(), sys: new Map(), guards: new Map(), lastTokens: new Map(), verdicts: new Map(), subStarted: new Set(), bgStarted: new Set(), stubbed: new Set(), lastPid: null };
+  const recordSessionPid = (sid, cwd) => {
+    const bankDir = bankRoot();
+    if (!sid || !cwd || !bankDir) return;
+    if (W.lastPid && W.lastPid.bankDir === bankDir && W.lastPid.sid === sid && W.lastPid.cwd === cwd) return;
+    if (writeSessionPid(sid, cwd, bankDir)) W.lastPid = { bankDir, sid, cwd };
+  };
   // A guard's failure notice goes to stderr only, never into the session: opencode has no user-only channel (no toast API; a synthetic message is read by the model, probed 2026-11-14 on 2.2.6), and the owner chose audit-only (signals) over a notice the model reads.
   W.tell = text => console.error('bank: guard:', text);
   const resolveRole = async (cwd, sid) => {
@@ -104,10 +109,10 @@ function newWorld(ctx) {
     } catch { return null; }
   };
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
-  W.session = sid => {
+  W.session = (sid, { writePid = true } = {}) => {
     const cached = W.sessions.get(sid);
     if (cached) {
-      if (!cached.subagent) writeSessionPid(sid, cached.dir);
+      if (writePid && !cached.subagent) recordSessionPid(sid, cached.dir);
       return Promise.resolve(cached);
     }
     const pending = W.pendingSessions.get(sid);
@@ -128,7 +133,7 @@ function newWorld(ctx) {
             s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent };
           }
           W.sessions.set(sid, s);
-          if (!s.subagent) writeSessionPid(sid, s.dir);
+          if (writePid && !s.subagent) recordSessionPid(sid, s.dir);
           return s;
         }
       } catch (e) { console.error('bank: session dir:', e.message); }
@@ -162,7 +167,7 @@ function newWorld(ctx) {
     const ids = [...W.stubbed]; W.stubbed.clear();
     if (adapterMs() === null) return;
     const inputs = [];
-    for (const sid of ids) try { const s = await W.session(sid); if (!s.child) inputs.push(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: 'opencode SessionEnd' })); } catch (e) { console.error('bank: log-stub:', e.message); }
+    for (const sid of ids) try { const s = await W.session(sid, { writePid: false }); if (!s.child) inputs.push(JSON.stringify({ session_id: sid, cwd: s.dir, hook_event_name: 'opencode SessionEnd' })); } catch (e) { console.error('bank: log-stub:', e.message); }
     try {
       const c = spawn('node', ['-e', END, SCRIPT, String(Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || adapterMs()), ...inputs], { detached: true, stdio: 'ignore' });
       c.on('error', err => console.error('bank: sync:', err.message));

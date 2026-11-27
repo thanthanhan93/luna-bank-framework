@@ -142,10 +142,10 @@ test('sweep: lock - a fresh lock returns zeros without writing; a stale lock is 
   assert.deepEqual(sweep({ bank: join(b, 'nope'), now: NOW2, writer: w, sources: [src()] }), { scanned: 0, wrote: 0, skipped: 0 });
 });
 
-test('eligible: BANK_TRANSCRIPT_FRESH_MS sets the idle gate', () => {
+test('eligible: BANK_SESSION_IDLE_MS sets the idle gate', () => {
   assert.equal(eligible(NOW - 3 * H, T, null, NOW), true);
-  withEnv('BANK_TRANSCRIPT_FRESH_MS', String(4 * H), () => assert.equal(eligible(NOW - 3 * H, T, null, NOW), false));
-  withEnv('BANK_TRANSCRIPT_FRESH_MS', String(H / 2), () => assert.equal(eligible(NOW - 40 * 60e3, T, null, NOW), true));
+  withEnv('BANK_SESSION_IDLE_MS', String(4 * H), () => assert.equal(eligible(NOW - 3 * H, T, null, NOW), false));
+  withEnv('BANK_SESSION_IDLE_MS', String(H / 2), () => assert.equal(eligible(NOW - 40 * 60e3, T, null, NOW), true));
 });
 
 test('sweep: BANK_SWEEP_LOCK_STALE_MS sets the stale decision', () => {
