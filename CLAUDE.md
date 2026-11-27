@@ -6,7 +6,6 @@ Read now, at session start:
 ## IMPORTANT Rules
 
 - Reader is an agent: short, dense, no filler.
-- Agreeing to a proposal or answering its questions is not a go for task work: start no file edit or agent launch for the task until the user orders it; after the answers, restate the settled plan and stop. Creating backlog items for the settled plan needs no further order.
 - Never work on `main` (parallel sessions; git-guard blocks branch switches and file checkout there): one worktree per plan, merge via PR, then `git worktree remove`.
 - Before opening a PR: `git fetch` and merge `origin/main` into the worktree branch; resolve conflicts before the review stack grows (parallel sessions move `main` under long-running worktrees).
 - Never merge a PR without owner approval.
