@@ -222,3 +222,88 @@ test('excludes sessions from unregistered roles such as restarted dispatcher mer
   assert.deepEqual(rows[0].sessions, ['lead-1', 'worker-1']);
   assert.equal(rows[0].dispatcherSession, 'disp-1');
 });
+
+test('collects direct-dispatched worker runs, ignores post-merge origin/main hooks, and ends runs on backlog:done', async () => {
+  const bank = tmp();
+  const transcriptRoot = tmp();
+
+  putLedger(bank, 'alpha', '2026-11', [
+    { t: '2026-11-27T04:39:05.000Z', cli: 'opencode', session: 'disp-1', actor: 'term_impl_1', role: 'implementer', branch: 'main', item: 'direct-pr', action: 'dispatch', detail: 'implementer' },
+    { t: '2026-11-27T04:42:55.000Z', cli: 'agy', session: 'agy-1', actor: 'term_impl_1', role: 'implementer', branch: 'direct-pr', item: 'direct-pr', action: 'commit', detail: '9021edde fix' },
+    { t: '2026-11-27T04:43:37.000Z', cli: 'opencode', session: 'disp-1', actor: 'term_rev_1', role: 'reviewer', branch: 'main', item: 'direct-pr', action: 'dispatch', detail: 'reviewer' },
+    { t: '2026-11-27T04:47:42.000Z', cli: 'opencode', session: 'disp-1', actor: 'term_disp', role: '?', branch: 'direct-pr', item: 'direct-pr', action: 'merge', detail: '5ab1c6b0 merge origin/main' },
+    { t: '2026-11-27T04:51:18.000Z', cli: 'opencode', session: 'disp-1', actor: 'term_disp', role: '?', branch: 'direct-pr', item: 'direct-pr', action: 'merge', detail: 'PR 661 merged 2026-11-27' },
+
+    { t: '2026-11-27T05:00:00.000Z', cli: 'opencode', session: 'disp-1', actor: 'term_impl_2', role: 'implementer', branch: 'main', item: 'still-open', action: 'dispatch', detail: 'implementer' },
+    { t: '2026-11-27T05:05:00.000Z', cli: 'opencode', session: 'disp-1', actor: 'term_disp', role: '?', branch: 'still-open', item: 'still-open', action: 'merge', detail: '7ed797e1 merge origin/main' },
+
+    { t: '2026-11-26T09:20:00.000Z', cli: 'claude', session: 'disp-2', actor: 'term_impl_3', role: 'implementer', branch: 'feat-d', item: 'closed-done', action: 'dispatch', detail: 'implementer' },
+    { t: '2026-11-26T10:00:00.000Z', cli: 'opencode', session: 'disp-3', actor: 'term_disp', role: '?', branch: 'main', item: 'closed-done', action: 'backlog:done', detail: 'closed by hand' },
+  ]);
+
+  const rows = await collector.collect({
+    bank,
+    history: [],
+    commitCount: pr => (pr === 661 ? 2 : null),
+    frameworkProject: 'alpha',
+    transcriptRoot,
+  });
+
+  const byItem = Object.fromEntries(rows.map(r => [r.item, r]));
+  assert.deepEqual(Object.keys(byItem).sort(), ['closed-done', 'direct-pr']);
+  assert.equal(byItem['direct-pr'].end, 'merge');
+  assert.equal(byItem['direct-pr'].pr, 661);
+  assert.equal(byItem['direct-pr'].commits, 2);
+  assert.equal(byItem['direct-pr'].endedAt, '2026-11-27T04:51:18.000Z');
+  assert.deepEqual(byItem['direct-pr'].sessions, ['agy-1']);
+  assert.equal(byItem['direct-pr'].dispatcherSession, 'disp-1');
+
+  assert.equal(byItem['closed-done'].end, 'done');
+  assert.equal(byItem['closed-done'].pr, null);
+  assert.equal(byItem['closed-done'].commits, null);
+});
+
+test('counts opencode and agy human ownerTurns while excluding Orca automated prompts', async () => {
+  const bank = tmp();
+  const transcriptRoot = tmp();
+  const agyRoot = tmp();
+  const { DatabaseSync } = await import('node:sqlite');
+  const opencodeDb = join(tmp(), 'opencode.db');
+
+  const db = new DatabaseSync(opencodeDb);
+  db.exec('CREATE TABLE session_v2 (id text PRIMARY KEY)');
+  db.exec('CREATE TABLE session_message (id text PRIMARY KEY, session_id text, type text, seq integer, time_created integer, data text)');
+  db.prepare('INSERT INTO session_v2 (id) VALUES (?)').run('ses_disp_1');
+  const ins = db.prepare('INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES (?, ?, ?, ?, ?, ?)');
+  ins.run('m1', 'ses_disp_1', 'user', 1, Date.parse('2026-11-27T04:30:00.000Z'), JSON.stringify({ text: 'before run' }));
+  ins.run('m2', 'ses_disp_1', 'user', 2, Date.parse('2026-11-27T04:43:00.000Z'), JSON.stringify({ text: '\nYou have 1 orchestration message. Run `orca orchestration check --terminal term_d`.\n' }));
+  ins.run('m3', 'ses_disp_1', 'user', 3, Date.parse('2026-11-27T04:51:00.000Z'), JSON.stringify({ text: 'merge' }));
+  db.close();
+
+  const agyLogDir = join(agyRoot, 'brain', 'agy-worker-1', '.system_generated', 'logs');
+  mkdirSync(agyLogDir, { recursive: true });
+  writeFileSync(join(agyLogDir, 'transcript.jsonl'), [
+    { type: 'USER_INPUT', created_at: '2026-11-27T04:39:10.000Z', content: '<USER_REQUEST>\nYou are working inside Orca, a multi-agent IDE. You are a dispatched worker.\nTask' },
+    { type: 'USER_INPUT', created_at: '2026-11-27T04:40:00.000Z', content: '<USER_REQUEST>\nYou have 1 orchestration message. Run `orca orchestration check --terminal term_w`.' },
+    { type: 'USER_INPUT', created_at: '2026-11-27T04:41:00.000Z', content: '<USER_REQUEST>\ncheck edge case please' },
+  ].map(r => JSON.stringify(r)).join('\n') + '\n');
+
+  putLedger(bank, 'alpha', '2026-11', [
+    { t: '2026-11-27T04:39:05.000Z', cli: 'opencode', session: 'ses_disp_1', actor: 'term_w', role: 'implementer', branch: 'main', item: 'oc-agy', action: 'dispatch', detail: 'implementer' },
+    { t: '2026-11-27T04:42:55.000Z', cli: 'agy', session: 'agy-worker-1', actor: 'term_w', role: 'implementer', branch: 'oc-agy', item: 'oc-agy', action: 'commit', detail: 'abc fix' },
+    { t: '2026-11-27T04:51:18.000Z', cli: 'opencode', session: 'ses_disp_1', actor: 'term_d', role: '?', branch: 'oc-agy', item: 'oc-agy', action: 'merge', detail: 'PR 661 merged 2026-11-27' },
+  ]);
+
+  const rows = await collector.collect({
+    bank,
+    history: [],
+    commitCount: () => 1,
+    frameworkProject: 'alpha',
+    transcriptRoot,
+    opencodeDb,
+    agyRoot,
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].ownerTurns, 2);
+});
