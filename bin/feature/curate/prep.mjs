@@ -11,9 +11,8 @@ import { runStamp, newRunId, runDir, runFiles, writeUnits } from '../../entity/r
 import { dirs, mds, load2 } from '../../infra/fs.mjs';
 import { writeStatus, openRuns, STATES } from '../../entity/run-state.mjs';
 import { existsSync } from 'node:fs';
-import { logState, liveHold } from '../../entity/log-list.mjs';
+import { logState, readSessionPids } from '../../entity/log-list.mjs';
 import { cfg } from '../../infra/config.mjs';
-import { liveTranscripts } from './live.mjs';
 import { isStub, stubId, stubLoadedSkills } from '../../entity/stub.mjs';
 import { LAYER } from '../../entity/ledger.mjs';
 import { layerOf } from './target.mjs';
@@ -38,13 +37,13 @@ function parseOptions(o) {
   return { batch, budget, projs, latest, skip };
 }
 
-function collectEntries(p, skip, open) {
+function collectEntries(p, skip, open, pids) {
   const dir = join(BANK, 'work', p, 'log'), now = Date.now();
   let skipped = 0;
   const held = new Set(open.filter(r => r.project === p).flatMap(r => r.files));
   const entries = mds(dir).map(f => {
     const t = load2(join(dir, f)), pp = parse(t);
-    return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now) };
+    return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now, { pids, proj: p }) };
   });
   const E = entries.filter(e => !held.has(e.f))
     .filter(e => !skip || !(
@@ -55,18 +54,17 @@ function collectEntries(p, skip, open) {
   return E;
 }
 
-function classifyUnits(E, p, live, latest) {
+function classifyUnits(E, p, latest) {
   const logs = E.filter(e => !isStub(e.f)), stubs = E.filter(e => isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
   const { units, orphans } = pairUnits(logs, stubs), noise = [];
   let keep = [];
-  const heldLive = liveHold(E, p, live);
   for (const u of units) {
     const l = byF[u.log];
-    if (l.S && !l.S.fresh && !heldLive.has(l.f)) keep.push(u);
+    if (l.S?.ended) keep.push(u);
   }
   for (const f of orphans) {
     const e = byF[f];
-    if (!e.S || e.S.fresh || e.S.liveTr) continue;
+    if (!e.S?.ended) continue;
     noise.push(f);
   }
   const curatable = [];
@@ -113,10 +111,10 @@ function writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budge
 
 function prepProject(ctx, p, opts, run0) {
   const { o } = ctx, { batch, budget, latest, skip } = opts;
-  const E = collectEntries(p, skip, run0.open);
+  const E = collectEntries(p, skip, run0.open, run0.pids);
   if (!E.length) { console.log(`${p}: nothing to curate`); return; }
-  const { keep, noise, byF } = classifyUnits(E, p, run0.live, latest);
-  if (!keep.length && !noise.length) { console.log(`${p}: nothing to curate (all fresh)`); return; }
+  const { keep, noise, byF } = classifyUnits(E, p, latest);
+  if (!keep.length && !noise.length) { console.log(`${p}: nothing to curate (all active)`); return; }
   const started = Date.now(), run = newRunId(BANK, run0.stamp, p);
   const rdir = runDir(BANK, run);
   let texts = keep.map(u => unitText(u, byF[u.log].text));
@@ -140,7 +138,7 @@ export function prep(ctx) {
     return 2;
   }
   initCacheDir(BANK);
-  const run0 = { stamp: runStamp(), staged: !!o.stage, open: openRuns(curateDir(BANK)), live: liveTranscripts() };
+  const run0 = { stamp: runStamp(), staged: !!o.stage, open: openRuns(curateDir(BANK)), pids: readSessionPids() };
   for (const p of opts.projs) prepProject(ctx, p, opts, run0);
   return 0;
 }

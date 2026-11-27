@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, rmSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { cacheRoot, dbPath, curateDir, initCacheDir } from './cache.mjs';
+import { cacheRoot, dbPath, curateDir, opencodeSessionsDir, initCacheDir } from './cache.mjs';
 
-test('paths: root, db and curate dir hang off <bank>/.cache', () => {
+test('paths: root, db, curate and opencode-sessions dirs hang off <bank>/.cache', () => {
   assert.equal(cacheRoot('/b'), '/b/.cache');
   assert.equal(dbPath('/b'), '/b/.cache/bank.db');
   assert.equal(curateDir('/b'), '/b/.cache/curate');
+  assert.equal(opencodeSessionsDir('/b'), '/b/.cache/opencode-sessions');
 });
 
 test('initCacheDir (default): creates .cache with "*\\n" gitignore, keeps an existing .gitignore, idempotent', () => {

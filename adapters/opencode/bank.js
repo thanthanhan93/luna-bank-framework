@@ -2,7 +2,8 @@
 // Per session start the context hook also spawns a detached `backlog sync --bg` in the session dir.
 // Same script as Claude Code: glossary + protocol (once, first) + rules (incl. global) + skills + INDEX + works go into the system prompt. A child (worker) session, or a session in a process marked by `dispatched()` (Orca dispatch), gets the subagent group: `context subagent`.
 import { spawn, execFile } from 'node:child_process';
-import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -39,6 +40,31 @@ const dumpTo = process.env.BANK_DUMP_EVENTS;
 const dump = (kind, data) => {
   if (!dumpTo) return;
   try { mkdirSync(dumpTo, { recursive: true }); writeFileSync(join(dumpTo, `${String(readdirSync(dumpTo).length + 1).padStart(3, '0')}-${kind}.json`), JSON.stringify({ kind, data }, null, 2)); } catch (e) { console.error('bank: dump:', e.message); }
+};
+
+const bankRoot = () => {
+  if (process.env.MEMORY_BANK) return process.env.MEMORY_BANK;
+  try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch {}
+  return join(homedir(), 'bank');
+};
+
+// opencode exposes no session id on argv or open files; write one file per pid under <bank>/.cache/opencode-sessions/<pid>.json.
+let pidSeq = 0;
+const writeSessionPid = (sid, cwd) => {
+  if (!sid || !cwd) return;
+  const bankDir = bankRoot();
+  if (!bankDir || !existsSync(bankDir)) return;
+  try {
+    const cache = join(bankDir, '.cache');
+    const ignore = join(cache, '.gitignore');
+    const dir = join(cache, 'opencode-sessions');
+    mkdirSync(dir, { recursive: true });
+    if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
+    const file = join(dir, `${process.pid}.json`);
+    const tmpFile = `${file}.tmp-${++pidSeq}`;
+    writeFileSync(tmpFile, JSON.stringify({ pid: process.pid, sessionId: sid, cwd }) + '\n');
+    renameSync(tmpFile, file);
+  } catch (e) { console.error('bank: session pid:', e.message); }
 };
 
 // Guard engine helpers (before-tool and after-tool moments).
@@ -80,7 +106,10 @@ function newWorld(ctx) {
   // One server can serve many dirs: use the session's own directory. Not cached on failure, so a lookup error retries.
   W.session = sid => {
     const cached = W.sessions.get(sid);
-    if (cached) return Promise.resolve(cached);
+    if (cached) {
+      if (!cached.subagent) writeSessionPid(sid, cached.dir);
+      return Promise.resolve(cached);
+    }
     const pending = W.pendingSessions.get(sid);
     if (pending) return pending;
     const p = (async () => {
@@ -90,15 +119,16 @@ function newWorld(ctx) {
         if (d) {
           let s;
           if (res.parentID) {
-            s = { dir: d, child: true, topLevel: false, agent: res.agent };
+            s = { dir: d, child: true, topLevel: false, subagent: true, agent: res.agent };
           } else if (process.env.ORCA_TERMINAL_HANDLE) {
             const r = await resolveRole(d, sid);
             const worker = Boolean(r?.hit && r.mode === 'worker');
-            s = { dir: d, child: worker, topLevel: worker, agent: worker ? (r.role || res.agent) : res.agent };
+            s = { dir: d, child: worker, topLevel: worker, subagent: false, agent: worker ? (r.role || res.agent) : res.agent };
           } else {
-            s = { dir: d, child: dispatched(), topLevel: dispatched(), agent: res.agent };
+            s = { dir: d, child: dispatched(), topLevel: dispatched(), subagent: false, agent: res.agent };
           }
           W.sessions.set(sid, s);
+          if (!s.subagent) writeSessionPid(sid, s.dir);
           return s;
         }
       } catch (e) { console.error('bank: session dir:', e.message); }
@@ -302,6 +332,7 @@ function watchTurns(W) {
     // bin/feature/context-check.mjs owns the threshold and the turn nudge; each turn's reply replaces the system-prompt entry, so a nudge or warning lasts one turn.
     const tok = e.data?.tokens || e.properties?.tokens;
     if (e.type === 'session.step.ended' && tok) W.lastTokens.set(sid, (tok.input || 0) + (tok.cache?.read || 0) + (tok.cache?.write || 0));
+    if (e.type === 'session.created' || e.type === 'session.execution.started') { await W.session(sid); continue; }
     if (e.type !== 'session.execution.succeeded') continue;
     const s = await W.session(sid);
     if (!s.child) {

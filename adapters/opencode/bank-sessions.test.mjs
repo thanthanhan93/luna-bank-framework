@@ -255,3 +255,26 @@ test('invariant: opencode child sessions write no session stubs and start no bac
     assert.equal(curates.length, 1);
   });
 });
+
+test('opencode pid file: writes {pid, sessionId, cwd} under .cache/opencode-sessions/<pid>.json, overwrites with latest session, ignores subagents', () => withStubEnv('none', async p => {
+  const bank = process.env.MEMORY_BANK;
+  const pidFile = join(bank, '.cache', 'opencode-sessions', `${process.pid}.json`);
+  await p.system('ses_pid_first');
+  assert.equal(existsSync(pidFile), true, 'pid file created on session event');
+  assert.equal(readFileSync(join(bank, '.cache', '.gitignore'), 'utf8'), '*\n', '.cache is self-gitignored');
+  assert.deepEqual(JSON.parse(readFileSync(pidFile, 'utf8')), { pid: process.pid, sessionId: 'ses_pid_first', cwd: p.r });
+
+  // Subagent child session in same process does not clobber parent session pid file
+  p.children.add('ses_pid_sub');
+  await p.system('ses_pid_sub');
+  assert.deepEqual(JSON.parse(readFileSync(pidFile, 'utf8')), { pid: process.pid, sessionId: 'ses_pid_first', cwd: p.r });
+
+  // Switching to a new main session overwrites the same <pid>.json
+  await p.system('ses_pid_second');
+  assert.deepEqual(JSON.parse(readFileSync(pidFile, 'utf8')), { pid: process.pid, sessionId: 'ses_pid_second', cwd: p.r });
+
+  // Stream session event (session.created) also updates the pid file
+  p.emit(ev('session.created', 'ses_pid_third'));
+  await pollUntil(() => JSON.parse(readFileSync(pidFile, 'utf8')).sessionId === 'ses_pid_third');
+  assert.deepEqual(JSON.parse(readFileSync(pidFile, 'utf8')), { pid: process.pid, sessionId: 'ses_pid_third', cwd: p.r });
+}));

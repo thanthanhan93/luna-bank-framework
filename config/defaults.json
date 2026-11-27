@@ -74,7 +74,6 @@
  },
  "windows": {
   "slice_days": { "default": 90, "env": "BANK_SLICE_DAYS" },
-  "log_fresh_ms": { "default": 3600000, "env": "BANK_LOG_FRESH_MS" },
   "log_closed_tolerance_ms": { "default": 5000, "env": "BANK_LOG_CLOSED_TOLERANCE_MS" },
   "transcript_fresh_ms": { "default": 7200000, "env": "BANK_TRANSCRIPT_FRESH_MS" },
   "sweep_days": { "default": 7, "env": "BANK_SWEEP_DAYS" },
