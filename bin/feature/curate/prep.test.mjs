@@ -593,7 +593,7 @@ test('prep session-end gate: live pid idle >2h keeps log; dead pid curates at on
   ]);
 });
 
-test('prep session-end gate: sessionless log under 2h old with no live project is not taken', () => {
+test('prep session-end gate: sessionless log under 2h old is not taken', () => {
   const b = mkbank(), home = tmp(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0100-sessionless-30m.md', '# recent\n\nFacts:\n- a fact\n', 30 * 60);
   const env = { ...process.env, HOME: home, MEMORY_BANK: b };
