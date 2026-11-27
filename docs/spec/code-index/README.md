@@ -29,8 +29,8 @@ The code index serves `docs/goals.md` § Framework by helping agents find the ri
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| graphify CLI | normal | setup installs its skills for supported CLIs | - | test: bin/feature/setup.test.mjs "graphify step: installs per-CLI skills, fail-open without the CLI" |
-| graphify CLI | absent | setup prints an installation hint and continues | graphify remains unavailable | test: bin/feature/setup.test.mjs "graphify step: installs per-CLI skills, fail-open without the CLI" |
+| graphify CLI | normal | setup installs its skills for supported CLIs | - | test: bin/feature/setup-skills.test.mjs "graphify step: installs per-CLI skills, fail-open without the CLI" |
+| graphify CLI | absent | setup prints an installation hint and continues | graphify remains unavailable | test: bin/feature/setup-skills.test.mjs "graphify step: installs per-CLI skills, fail-open without the CLI" |
 
 ### 2. Check freshness
 

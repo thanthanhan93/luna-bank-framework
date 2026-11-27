@@ -1916,3 +1916,21 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
     await dom?.settled().catch(() => {});
   }
 });
+
+test('serve: /guide/ serves the built mkdocs site, 404 when unbuilt and on traversal', async () => {
+  const siteDir = new URL('../../site/', import.meta.url).pathname;
+  const preExisting = existsSync(siteDir);
+  try {
+    if (!preExisting) {
+      assert.equal(await raw(sharedPort, '/guide/', `127.0.0.1:${sharedPort}`), 404, 'unbuilt site 404s');
+      mkdirSync(siteDir, { recursive: true });
+      writeFileSync(join(siteDir, 'index.html'), '<h1>guide</h1>');
+    }
+    const r = await fetch(sharedBase + '/guide/');
+    assert.equal(r.status, 200);
+    assert.match(r.headers.get('content-type'), /text\/html/);
+    assert.equal(await raw(sharedPort, '/guide/../../bin/feature/serve.mjs', `127.0.0.1:${sharedPort}`), 404, 'traversal outside the site root 404s');
+  } finally {
+    if (!preExisting) rmSync(siteDir, { recursive: true, force: true });
+  }
+});
