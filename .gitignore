@@ -7,3 +7,5 @@ graphify-out/
 syzon-system/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
+# mkdocs build output (rebuild: ~/.venvs/mkdocs/bin/mkdocs build)
+/site/

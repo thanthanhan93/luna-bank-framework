@@ -2,7 +2,7 @@
 // Bank browser: `bank ui [port] [--no-open]` → http://127.0.0.1:4777, opens the browser (already running: just opens it).
 import { createServer } from 'node:http';
 import { readFileSync, realpathSync, lstatSync, renameSync, mkdirSync, existsSync, rmSync, copyFileSync, readdirSync, cpSync } from 'node:fs';
-import { join, dirname, sep, basename, relative } from 'node:path';
+import { join, dirname, sep, basename, relative, extname } from 'node:path';
 import { homedir } from 'node:os';
 import { BANK as BANK0 } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
@@ -24,6 +24,18 @@ const BANK = realpathSync(BANK0);
 const perBankTrash = () => join(cacheRoot(BANK), 'ui-trash');
 const trashDir = () => cfg('paths.trash_dir') || perBankTrash();
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? cfg('serve.http_port'));
+
+// Behavior guide static site: mkdocs.yml site_dir (built by `mkdocs build`), served at /guide/
+const GUIDE_SITE = new URL('../../site/', import.meta.url);
+const GUIDE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.ico': 'image/x-icon' };
+const guide = (pathname, send) => {
+  try {
+    const root = realpathSync(GUIDE_SITE);
+    const f = realpathSync(join(root, decodeURIComponent(pathname.replace(/^\/guide\/?/, '')) || 'index.html'));
+    if ((f !== root && !f.startsWith(root + sep)) || !lstatSync(f).isFile()) return send(404, 'not found');
+    return send(200, readFileSync(f), GUIDE_TYPES[extname(f).toLowerCase()] ?? 'application/octet-stream');
+  } catch { return send(404, 'guide site not built (run mkdocs build)'); }
+};
 
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } };
 const walk = (d, top = '') => filesDeep(d, { soft: true, keep: f => bankFile(top + f) });
@@ -243,6 +255,7 @@ const server = createServer(async (req, res) => {
   const send = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'x-frame-options': 'DENY' }); res.end(body); };
   if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'bad host');
   if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
+  if (req.method === 'GET' && (u.pathname === '/guide' || u.pathname.startsWith('/guide/'))) return guide(u.pathname, send);
   try {
     switch (`${req.method} ${u.pathname}`) {
       case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');

@@ -2170,6 +2170,7 @@ table.fm td:first-child {
     <button type="button" data-view="guards">Guards</button>
     <button type="button" data-view="trash">Trash<span id="trash-cnt" class="chip" style="display:none"></span></button>
     <button type="button" id="measures-btn" style="display:none" title="Audit measures dashboard (opens in a new tab)">Measures</button>
+    <button type="button" id="guide-btn" title="Behavior guide (opens in a new tab)">Guide</button>
   </nav>
   <div class="status" id="status-chip" title="Replaces Refresh, dirty and ahead badges. Auto-reloads on tab focus.">
     <span class="dot" id="status-dot"></span>
@@ -3357,6 +3358,8 @@ async function openGuards() { // fetched once per open; a stale answer after lea
 }
 function home() { if ($('k').value === 'kanban') selectKindTab('', { nav: false }); if (location.hash) location.hash = ''; else hashFile(); } // logo / ✕: back to the dashboard
 window.onhashchange = hashFile;
+
+$('guide-btn').onclick = () => window.open('/guide/', '_blank', 'noopener');
 
 if ($('views')) {
   for (const b of $('views').querySelectorAll('button[data-view]')) {

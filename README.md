@@ -148,6 +148,7 @@ python3 -m venv ~/.venvs/mkdocs
 `serve` takes `--dev-addr 127.0.0.1:<port>` to change the port.
 `--strict` fails on broken links, so link only between guide pages and cite specs by path in code font.
 Diagrams use Mermaid and render in the browser; check each new one in the preview.
+`mkdocs build` writes `site/` (gitignored); `bank ui` serves it at `/guide/` (the Guide button in the header), so rebuild after editing guide pages.
 
 ## 6. Notes
 
