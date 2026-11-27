@@ -34,6 +34,10 @@ Goal: understand fast, never add complexity. A page that needs explaining is a b
 - No story prose, no history: no commit or PR numbers.
 - Every claim comes from a file opened in that edit; otherwise write "chưa kiểm chứng". `path:line` appears only in Sources.
 - Body in Vietnamese; English technical terms, identifiers, paths and commands verbatim. Explain each term at first use.
+- Body prose and tables describe behavior in plain words: no function names, no `.mjs` file names. Paths and identifiers go in Sources, except commands the owner runs and config keys.
+- A diagram shows its own stage only and never repeats a list next to it. Keep stage numbers identical in diagram and headings.
+- Never hard-code live bank counts or scores: show the command and the shape of its output.
+- Sources lists every file a claim relied on.
 - A diagram has at most about 7 nodes and reads in one screen. Skip it when a table says the same.
 - Mermaid labels in Vietnamese with diacritics. Prefer `flowchart` over `stateDiagram` (state diagrams place labels badly).
 - Lay a diagram out top-down (`TD`) when more than 5 nodes would sit in a row: a wide diagram is scaled down until its text is unreadable. Use plain boxes, not diamonds, for non-decision nodes.
