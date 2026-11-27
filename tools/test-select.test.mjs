@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseImports, buildImportGraph, selectTests } from './test-select.mjs';
+import { TEST_ROOTS, parseImports, buildImportGraph, selectTests } from './test-select.mjs';
 
 test('parseImports extracts relative static and dynamic ESM specifiers', () => {
   const src = [
@@ -69,4 +69,15 @@ test('selectTests: changed .md mentioned by a test selects that test; non-doc no
   assert.equal(jsonRes.full, true);
   assert.equal(jsonRes.docsOnly, false);
   assert.match(jsonRes.fullReason, /config\/defaults\.json/);
+});
+
+test('TEST_ROOTS includes guards and selectTests maps guard check changes to guard tests', () => {
+  assert.ok(TEST_ROOTS.includes('guards'));
+  const files = new Map([
+    ['guards/global/demo/demo.test.mjs', "import check from './check.mjs';\n"],
+    ['guards/global/demo/check.mjs', 'export default () => ({ fire: false });\n'],
+  ]);
+  const res = selectTests(['guards/global/demo/check.mjs'], buildImportGraph(files), ['guards/global/demo/demo.test.mjs'], files);
+  assert.equal(res.full, false);
+  assert.deepEqual(res.files, ['guards/global/demo/demo.test.mjs']);
 });
