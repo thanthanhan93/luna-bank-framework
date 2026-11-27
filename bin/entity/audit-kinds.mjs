@@ -77,6 +77,14 @@ export const KIND_TABLE = Object.freeze({
       '?pr': 'number|null', '?commits': 'number|null', sessions: 'array', '?dispatcherSession': 'string|null', '?ownerTurns': 'number|null',
     } },
   },
+  'role-map-misses': {
+    name: 'role-map-misses', v: 1, key: r => `${r.ts}|${r.handle}|${r.source ?? ''}`,
+    fields: { 1: { ts: 'string', handle: 'string', waitedMs: 'number', '?source': 'string|null' } },
+  },
+  'session-role': {
+    name: 'session-role', v: 1, key: r => `${r.session}|${r.role}`,
+    fields: { 1: { session: 'string', role: 'string' } },
+  },
 });
 
 export function checkRow(kind, row, v, table = KIND_TABLE) {

@@ -99,3 +99,28 @@ test('bank tree dates notes, logs and guards from their first and last commits',
     }
   } finally { rmSync(bank, { recursive: true, force: true }); }
 });
+
+test('forever loaders expose decisions, action-ledger, session-roles, and stub dates', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-forever-ext-'));
+  try {
+    mkdirSync(join(bank, 'curate'), { recursive: true });
+    writeFileSync(join(bank, 'curate', 'decisions.jsonl'), JSON.stringify({
+      layer: 'note', target: 'knowledge/p/a.md', kind: 'skip', skip: 'thin',
+      reason: 'thin', summary: 'x', claims: ['c1'], src: 'l.md', run: 'r1', date: '2026-11-10',
+    }) + '\n');
+    mkdirSync(join(bank, 'work', 'proj', 'ledger'), { recursive: true });
+    writeFileSync(join(bank, 'work', 'proj', 'ledger', '2026-11.jsonl'), JSON.stringify({
+      t: '2026-11-10T10:00:00.000Z', cli: 'claude', session: 's1', actor: 't1', role: 'lead', branch: 'b', item: 'i1', action: 'dispatch', detail: '',
+    }) + '\n');
+    mkdirSync(join(bank, 'work', 'proj', 'log'), { recursive: true });
+    writeFileSync(join(bank, 'work', 'proj', 'log', '2026-11-10-1200-stub-abcd1234.md'), '# Log stub (SessionEnd)\n\nsignals:\n- tool errors: 2\n  - EISDIR\n');
+    mkdirSync(join(bank, '.cache'), { recursive: true });
+    writeFileSync(join(bank, '.cache', 'role-map-worker-sessions'), 's-worker\timplementer\n');
+
+    assert.equal(FOREVER.decisions({ bank }).length, 1);
+    assert.equal(FOREVER['action-ledger']({ bank }).length, 1);
+    assert.equal(FOREVER['action-ledger']({ bank })[0].project, 'proj');
+    assert.equal(FOREVER['session-roles']({ bank })['s-worker'], 'implementer');
+    assert.equal(FOREVER['bank-tree']({ bank }).stubs[0].date, '2026-11-10');
+  } finally { rmSync(bank, { recursive: true, force: true }); }
+});

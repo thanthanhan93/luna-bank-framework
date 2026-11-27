@@ -27,8 +27,9 @@ export function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return false; }
   if (!isDir(BANK)) return false;
   const handle = orcaTerminalHandle();
-  if (handle && readRoleEntry(handle, BANK)?.mode === 'worker') {
-    markWorkerSession(h.session_id, BANK);
+  const roleEntry = handle ? readRoleEntry(handle, BANK) : null;
+  if (roleEntry?.mode === 'worker') {
+    markWorkerSession(h.session_id, BANK, roleEntry.role);
     return false;
   }
   if (h.session_id && isWorkerSession(h.session_id, BANK)) return false;

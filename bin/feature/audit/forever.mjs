@@ -7,10 +7,14 @@ import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, load, mds } from '../../infra/fs.mjs';
 import { knowledgeFiles, notesRoot } from '../../entity/note.mjs';
 import { WORK_DIR, AUDIT_DIR } from '../../entity/layers.mjs';
-import { judgeDir, ISO_WEEK_RE } from '../../entity/audit-history.mjs';
+import { judgeDir, ISO_WEEK_RE, readHistory } from '../../entity/audit-history.mjs';
 import { logDate, logPlatform } from '../../entity/log.mjs';
 import { isStub, stubLogWrites } from '../../entity/stub.mjs';
 import { GUARD_FILE, readGuards } from '../../entity/guard.mjs';
+import { readLedger } from '../../entity/ledger.mjs';
+import { readActions } from '../../entity/action-ledger.mjs';
+import { projectList } from '../../entity/project.mjs';
+import { readSessionRoles } from '../../entity/role-map.mjs';
 import { CURATE_COMMIT_PREFIX } from '../curate/commit.mjs';
 
 const PR_FIELDS = ['number', 'title', 'createdAt', 'mergedAt', 'files'];
@@ -21,7 +25,7 @@ function bankTree({ bank }) {
   for (const p of dirs(join(bank, WORK_DIR))) for (const d of [join(bank, WORK_DIR, p, 'log'), join(bank, WORK_DIR, p, 'log', 'archive')]) for (const f of mds(d)) {
     let text;
     try { text = readFileSync(join(d, f), 'utf8'); } catch { continue; }
-    if (isStub(f)) stubs.push({ text, platform: logPlatform(text), writes: stubLogWrites(text) });
+    if (isStub(f)) stubs.push({ date: logDate(f), text, platform: logPlatform(text), writes: stubLogWrites(text) });
     else if (logDate(f) !== '?') logs.push({ file: join(d, f), name: basename(f), date: logDate(f), text, platform: logPlatform(text) });
   }
   const dates = new Map();
@@ -77,4 +81,36 @@ function judges({ bank }) {
   return { weeks };
 }
 
-export const FOREVER = { prs, 'bank-tree': bankTree, repo, judges };
+function decisions({ bank }) {
+  try { return readLedger(bank); } catch { return []; }
+}
+
+function actionLedger({ bank }) {
+  const out = [];
+  for (const p of projectList(bank)) {
+    for (const r of readActions({ project: p, bank })) out.push({ project: p, ...r });
+  }
+  return out;
+}
+
+function sessionRoles({ bank }) {
+  const roles = new Map();
+  for (const r of readHistory(bank)) {
+    if (r.kind !== 'session-role' || typeof r.session !== 'string' || typeof r.role !== 'string') continue;
+    if (r.role !== 'worker' || !roles.has(r.session)) roles.set(r.session, r.role);
+  }
+  for (const [sid, role] of readSessionRoles(bank)) {
+    if (role !== 'worker' || !roles.has(sid)) roles.set(sid, role);
+  }
+  return Object.fromEntries(roles);
+}
+
+export const FOREVER = {
+  prs,
+  'bank-tree': bankTree,
+  repo,
+  judges,
+  decisions,
+  'action-ledger': actionLedger,
+  'session-roles': sessionRoles,
+};

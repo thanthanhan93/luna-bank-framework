@@ -1111,7 +1111,7 @@ test('context role: resolves handle with delayed registration and marks worker s
   const res = await runAsync(['context', 'role', '--session', 'ses_late1'], { ORCA_TERMINAL_HANDLE: 'term_late', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '3000', BANK_ROLE_MAP_POLL_MS: '15' });
   assert.equal(res.status, 0, res.stderr);
   assert.deepEqual(JSON.parse(res.stdout), { hit: true, role: 'implementer', mode: 'worker' });
-  assert.match(readFileSync(join(bank, '.cache/role-map-worker-sessions'), 'utf8'), /^ses_late1$/m);
+  assert.match(readFileSync(join(bank, '.cache/role-map-worker-sessions'), 'utf8'), /^ses_late1\timplementer$/m);
 
   const miss = await runAsync(['context', 'role'], { ORCA_TERMINAL_HANDLE: 'term_none', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '40', BANK_ROLE_MAP_POLL_MS: '10' });
   assert.equal(miss.status, 0);

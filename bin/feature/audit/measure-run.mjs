@@ -52,7 +52,7 @@ export function runMeasure(m, rowsByKind, { now, forever = {} } = {}) {
       const lacking = missingFields(m, cutRows);
       const rows = Object.fromEntries(Object.entries(m.inputs.kinds).map(([k, fields]) => [k, (cutRows[k] ?? []).map(r => project(r, fields))]));
       const ctx = { period, now, forever: Object.fromEntries((m.inputs.forever ?? []).map(n => [n, forever[n]])) };
-      for (const { suffix, value, n, missing = [], covers } of m.compute(rows, ctx)) out.push({ id: suffix ? `${m.id}.${suffix}` : m.id, period, value, n, unit: m.unit, missing: [...missing, ...lacking], ...(covers && { covers }), ...(m.current && { current: true }) });
+      for (const { suffix, period: p, value, n, unit, missing = [], covers } of m.compute(rows, ctx)) out.push({ id: suffix ? `${m.id}.${suffix}` : m.id, period: p ?? period, value, n, unit: unit ?? m.unit, missing: [...missing, ...lacking], ...(covers && { covers }), ...(m.current && { current: true }) });
     }
   } catch (e) { return [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: e.message }]; }
   return out;

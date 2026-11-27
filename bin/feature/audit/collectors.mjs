@@ -12,4 +12,6 @@ export const COLLECTORS = [
   { name: 'skill-use', load: () => import('./collect/skill-use.mjs') },
   { name: 'bank-use', load: () => import('./collect/bank-use.mjs') },
   { name: 'orca-run', load: () => import('./collect/orca-run.mjs') },
+  { name: 'role-map-misses', load: () => import('./collect/role-map-misses.mjs') },
+  { name: 'session-role', load: () => import('./collect/session-role.mjs') },
 ];

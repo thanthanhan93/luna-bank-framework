@@ -32,6 +32,24 @@ export function extractSignals(content) {
   return sigs.join('; ');
 }
 
+export function stubToolErrors(content) {
+  const m = content.match(/^\s*signals:\s*$/m);
+  if (!m) return { count: 0, lines: [] };
+  let count = 0, seen = false;
+  const lines = [];
+  for (const l of content.slice(m.index + m[0].length).split('\n')) {
+    const t = l.trim();
+    if (!t) { if (seen) break; continue; }
+    const cm = l.match(/^- tool errors:\s*(\d+)/);
+    if (cm) { count += Number(cm[1]); seen = true; continue; }
+    const sm = l.match(/^\s{2,}-\s+(.*)$/);
+    if (sm) { lines.push(sm[1]); seen = true; continue; }
+    if (!t.startsWith('-')) break;
+    seen = true;
+  }
+  return { count, lines };
+}
+
 export function stubSection(content, name) {
   const m = content.match(new RegExp(`^${name}:\\s*$`, 'm'));
   if (!m) return [];

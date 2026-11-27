@@ -94,18 +94,32 @@ export async function resolveHandleRole(handle, {
 
 const SID_RE = /^[A-Za-z0-9_.:-]{4,128}$/;
 
-export function markWorkerSession(sid, bank = BANK) {
+export function readSessionRoles(bank = BANK) {
+  const roles = new Map();
+  let raw = '';
+  try { raw = readFileSync(workerSessionsPath(bank), 'utf8'); } catch { return roles; }
+  for (const line of raw.split('\n')) {
+    if (!line) continue;
+    const [sid, role] = line.split('\t');
+    if (!SID_RE.test(sid)) continue;
+    if (role && roleMode(role)) roles.set(sid, role);
+    else if (!roles.has(sid)) roles.set(sid, 'worker');
+  }
+  return roles;
+}
+
+export function markWorkerSession(sid, bank = BANK, role = '') {
   if (typeof sid !== 'string' || !SID_RE.test(sid) || !existsSync(bank)) return;
   try {
     initCacheDir(bank);
-    if (isWorkerSession(sid, bank)) return;
-    appendFileSync(workerSessionsPath(bank), `${sid}\n`);
+    const validRole = role && roleMode(role) ? role : '';
+    const existing = readSessionRoles(bank);
+    if (existing.has(sid) && (!validRole || existing.get(sid) === validRole)) return;
+    appendFileSync(workerSessionsPath(bank), `${validRole ? `${sid}\t${validRole}` : sid}\n`);
   } catch {}
 }
 
 export function isWorkerSession(sid, bank = BANK) {
   if (typeof sid !== 'string' || !SID_RE.test(sid)) return false;
-  try {
-    return readFileSync(workerSessionsPath(bank), 'utf8').split('\n').includes(sid);
-  } catch { return false; }
+  return readSessionRoles(bank).has(sid);
 }
