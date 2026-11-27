@@ -281,9 +281,13 @@ test('generateDashboard keeps all 49 measures rendered when --offline skips 3 gh
     const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
     assert.equal(measureIds.length, 49, `expected 49 measures even offline, got ${measureIds.length}`);
     const skippedIds = [...html.matchAll(/data-measure-id="([^"]+)"[^>]*data-skipped="true"/g)].map(m => m[1]);
-    assert.ok(skippedIds.includes('curate-fix-prs-per-month'));
-    assert.ok(skippedIds.includes('fix-prs-per-merged-pr'));
-    assert.ok(skippedIds.includes('hq-no-rework-share-proxy'));
+    assert.deepEqual(skippedIds.sort(), ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy']);
+    // 0-row non-gh measure (role-map-misses-per-week) is marked empty, never skipped in --offline
+    const roleMapBlock = html.match(/<div[^>]+data-measure-id="role-map-misses-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(roleMapBlock, /data-skipped="false"/);
+    assert.match(roleMapBlock, /data-empty="true"/);
+    assert.equal(roleMapBlock.includes('skipped in --offline'), false, '0-row non-gh measure must not claim skipped in --offline');
+    assert.match(roleMapBlock, /no data yet/);
     assert.match(html, /skipped 3 GitHub measures/);
   } finally {
     rmSync(root, { recursive: true, force: true });
@@ -418,6 +422,36 @@ test('verifyHtml fails when visible displayed value or n is altered while hidden
     const resN = verifyHtml(alteredN, reportData, { now: NOW_MS });
     assert.equal(resN.ok, false, 'verifyHtml must fail when visible n changes');
     assert.ok(resN.errors.some(e => e.includes('sessions-per-week')), `errors should name sessions-per-week: ${resN.errors}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('full-width trend panels use wide 1080 viewBox or .two split, never oversized 520 viewBox', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-wide-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = buildFixtureReport({ offline: true });
+    reportData.results.push(
+      { id: 'skill-miss-share.never-loaded-share', period: '2026-W45', value: 0.5, n: 20, unit: 'share', missing: [], row: 'bank-memory / Used' },
+      { id: 'skill-miss-share.never-loaded-share', period: '2026-W46', value: 0.4, n: 20, unit: 'share', missing: [], row: 'bank-memory / Used' },
+      { id: 'skill-miss-share.never-loaded-share', period: '2026-W47', value: 0.3, n: 20, unit: 'share', missing: [], row: 'bank-memory / Used' },
+      { id: 'tool-errors-per-session', period: '2026-W45', value: 2.0, n: 50, unit: 'errors/session', missing: [], row: 'bank-memory / No repeated mistakes' },
+      { id: 'tool-errors-per-session', period: '2026-W46', value: 1.5, n: 50, unit: 'errors/session', missing: [], row: 'bank-memory / No repeated mistakes' },
+      { id: 'tool-errors-per-session', period: '2026-W47', value: 1.0, n: 50, unit: 'errors/session', missing: [], row: 'bank-memory / No repeated mistakes' },
+      { id: 'tool-errors-per-session.top.other', period: '2026-W47', value: 10, n: 20, unit: 'errors', missing: [], row: 'bank-memory / No repeated mistakes' },
+    );
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+
+    const skillBlock = html.match(/<div[^>]+data-measure-id="skill-miss-share"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(skillBlock, /viewBox="0 0 1080 168"/, 'full-width skill-miss-share must use wide 1080 viewBox');
+
+    const toolBlock = html.match(/<div[^>]+data-measure-id="tool-errors-per-session"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(toolBlock, /<div class="two"><svg class="chart" width="520"/, 'tool-errors-per-session with top errors uses .two split');
+
+    // No duplicate data-shown-val inside any snap panel
+    const failBlock = html.match(/<div[^>]+data-measure-id="curate-failed-run-share"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.equal([...failBlock.matchAll(/data-shown-val/g)].length, 1, 'renderSnapPanel emits data-shown-val once');
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

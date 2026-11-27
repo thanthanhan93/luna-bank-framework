@@ -13,7 +13,7 @@ import { mergedPrs } from '../bin/infra/gh.mjs';
 
 const RUN_DIR_RE = /^\d{8}-\d{6}-/;
 const TREND_MIN_PERIODS = 3;
-const CONTEXT_BLOAT_CHARS = 12000;
+const CONTEXT_WARN_CHARS = () => cfg('context.warn_chars');
 const PALETTE = ['var(--c1)', 'var(--c4)', 'var(--c2)', 'var(--c3)', 'var(--c1b)', 'var(--c1c)'];
 
 const MEASURES_META = [
@@ -65,7 +65,7 @@ const MEASURES_META = [
   { id: 'knowledge-summary-defects-share', tab: 'bank-memory', section: 1, q: 'What share of bank notes have summary defects?', unitLabel: 'Unit: % of active notes', good: 'down', goodLabel: 'good = down', unit: '%', scale: 100, mode: 'weighted-scopes' },
   { id: 'bank-search-calls-per-session', tab: 'bank-memory', section: 2, q: 'How often do agents search the bank per session?', unitLabel: 'X: week · Y: calls / session', good: 'up', goodLabel: 'good = up', unit: 'calls/session', mode: 'weighted-platforms' },
   { id: 'bank-search-zero-hit-share', tab: 'bank-memory', section: 2, q: 'What share of bank searches return zero hits?', unitLabel: 'X: week · Y: % zero-hit searches', good: 'down', goodLabel: 'good = down', unit: '%', scale: 100, mode: 'weighted-platforms' },
-  { id: 'session-start-chars', tab: 'bank-memory', section: 3, q: 'Is session-start context staying below the bloat threshold?', unitLabel: 'X: week · Y: chars at session start', good: 'down', goodLabel: 'good = down (< 12k)', unit: 'chars', mode: 'max-scope' },
+  { id: 'session-start-chars', tab: 'bank-memory', section: 3, q: 'Is session-start context staying below the bloat threshold?', unitLabel: 'X: week · Y: chars at session start', good: 'down', goodLabel: 'good = down', unit: 'chars', mode: 'max-scope' },
   { id: 'session-start-composition', tab: 'bank-memory', section: 3, q: 'What makes up the session-start context each week?', unitLabel: 'X: week · Y: chars (rules, works, index, skills)', good: 'down', goodLabel: 'good = down', unit: 'chars', mode: 'start-composition' },
   { id: 'skill-miss-share', tab: 'bank-memory', section: 4, q: 'What share of skill triggers miss and which never loaded?', unitLabel: 'Unit: % missed', good: 'down', goodLabel: 'good = down', unit: '%', scale: 100, mode: 'skill-miss' },
   { id: 'guard-inject-fires-per-session', tab: 'bank-memory', section: 5, q: 'How often do guard injections fire per session?', unitLabel: 'X: week · Y: fires / session', good: 'steady', goodLabel: 'good = steady', unit: 'fires/session', mode: 'sum-guard-platforms' },
@@ -259,10 +259,6 @@ export function readCurateCache(bank, now = Date.now()) {
     claimsFact, claimsLesson, notesNew, notesUpdated, notesSkip, draftsTotal, draftsSkipped,
     appliedCount, declinedCount, vetoedCount, declineReasons, reviewMinSamples, findingsCount, findingsSev, findingsByKind,
   };
-}
-
-function readFileSyncSafe(p) {
-  try { return readFileSync(p, 'utf8'); } catch { return null; }
 }
 
 const REPORT_TIMEOUT_MS = Number(process.env.BANK_AUDIT_TIMEOUT_MS) || 60000;
@@ -508,9 +504,10 @@ function buildMeasureViews(reportData, now) {
     const baseId = meta.id;
     const rawRows = byBase.get(baseId) ?? [];
     const isSkipped = skippedSet.has(baseId) && rawRows.length === 0;
-    if (isSkipped || rawRows.length === 0) {
+    const isEmpty = !isSkipped && rawRows.length === 0;
+    if (isSkipped || isEmpty) {
       return {
-        id: baseId, meta, skipped: true, windowType: 'none', latestPeriod: '-',
+        id: baseId, meta, skipped: isSkipped, empty: isEmpty, windowType: 'none', latestPeriod: '-',
         canonical: null, latestRows: [], periodMap: new Map(), periods: [], allSeries: [], endedPeriods: [], endedSeries: [],
         isRunning: false, isCurrent: false, isPartial: false, missing: [], marks: ['null', ...(meta.gh ? ['gh'] : [])],
         display: { value: null, n: 0 }, runAt, validPeriodCount: 0,
@@ -550,7 +547,7 @@ function buildMeasureViews(reportData, now) {
     if (meta.gh) marks.push('gh');
 
     return {
-      id: baseId, meta, skipped: false, windowType, latestPeriod, isRunning, isCurrent,
+      id: baseId, meta, skipped: false, empty: false, windowType, latestPeriod, isRunning, isCurrent,
       isPartial: isRunning || isCurrent, canonical, latestRows, periodMap, periods, allSeries,
       endedPeriods, endedSeries, missing, marks, display, runAt, validPeriodCount: validSeries.length,
     };
@@ -574,6 +571,7 @@ function measureAttrs(m, extraClass = '') {
     `data-marks="${esc(m.marks.join(','))}"`,
     `data-run-at="${esc(m.runAt)}"`,
     `data-skipped="${m.skipped ? 'true' : 'false'}"`,
+    `data-empty="${m.empty ? 'true' : 'false'}"`,
   ].join(' ');
 }
 
@@ -595,11 +593,15 @@ const fmtUnitVal = (v, meta) => {
   return s;
 };
 
-function statusBadge(m) {
+function statusBadge(m, { compact = false } = {}) {
   const parts = [];
   if (m.meta.orca && m.display.value === null) parts.push('<span class="orca-badge">real data: none yet (orca-run)</span>');
-  else if (m.meta.gh && m.skipped) parts.push('<span class="orca-badge">skipped in --offline</span>');
+  else if (m.skipped) parts.push('<span class="orca-badge">skipped in --offline</span>');
   const p = m.latestPeriod && m.latestPeriod !== '-' ? shortPeriod(m.latestPeriod, m.isRunning) : 'snapshot';
+  if (compact) {
+    parts.push(`<span class="bs">${esc(p)}</span>`);
+    return parts.join(' ');
+  }
   const val = formatVal(m.display.value, m.meta);
   const unit = m.display.value === null ? '' : ` ${esc(m.meta.unit)}`;
   parts.push(`<span class="bs">${esc(p)} · <span class="v" data-shown-val>${esc(val)}</span>${unit} · n=<span data-shown-n>${m.display.n}</span></span>`);
@@ -649,7 +651,9 @@ function renderEarlyTile(m, curPeriod, extraBody = '', extraClass = '') {
     ? '<span class="orca-badge">real data: none yet (orca-run)</span>'
     : m.skipped
       ? '<span class="orca-badge">skipped in --offline</span>'
-      : `<span class="early-badge">trend after ${TREND_MIN_PERIODS} ${m.windowType === 'month' ? 'months' : 'weeks'} (${pts.length} so far)</span>`;
+      : m.empty || pts.length === 0
+        ? '<span class="early-badge">no data yet</span>'
+        : `<span class="early-badge">trend after ${TREND_MIN_PERIODS} ${m.windowType === 'month' ? 'months' : 'weeks'} (${pts.length} so far)</span>`;
   return `<div ${measureAttrs(m, `kpi ka early-tile ${extraClass}`.trim())} style="margin-bottom:16px">
     <div>
       <div class="kt">${esc(m.meta.q)}</div>
@@ -760,7 +764,7 @@ function renderSnapPanel(m, extraHtml = '') {
   const val = m.skipped ? '-' : formatVal(m.display.value, m.meta);
   const unit = m.display.value === null || m.skipped ? '' : ` ${esc(m.meta.unit)}`;
   return `<div ${measureAttrs(m, 'panel')}>
-    ${renderPanelHead(m)}
+    ${renderPanelHead(m, statusBadge(m, { compact: true }))}
     <div class="snap-big"><span class="num"><span class="v" data-shown-val>${esc(val)}</span>${unit}</span><span class="den">n=<span data-shown-n>${m.display.n}</span> · ${esc(shortPeriod(m.latestPeriod, m.isRunning))}</span></div>
     ${extraHtml}
   </div>`;
@@ -850,8 +854,9 @@ function renderOverviewTab(views, curWeek) {
     attn.push({ dot: 'amber', title: 'Curate run failures:', text: `${(cfail.display.value * 100).toFixed(1)}% failed across ${cfail.display.n} runs (<code>curate-failed-run-share</code>).`, tag: 'Curate' });
   }
   const sc = byId.get('session-start-chars');
-  if (sc.display.value !== null && sc.display.value > CONTEXT_BLOAT_CHARS) {
-    attn.push({ dot: 'amber', title: 'Session-start context above 12k:', text: `Max scope at ${formatVal(sc.display.value, sc.meta)} chars (<code>session-start-chars</code>).`, tag: 'Bank memory' });
+  const warnChars = CONTEXT_WARN_CHARS();
+  if (sc.display.value !== null && sc.display.value > warnChars) {
+    attn.push({ dot: 'amber', title: `Session-start context above ${Math.round(warnChars / 1000)}k:`, text: `Max scope at ${formatVal(sc.display.value, sc.meta)} chars (<code>session-start-chars</code>).`, tag: 'Bank memory' });
   }
   const attnBox = `<div class="box"><h2>Needs attention</h2><div class="attn">${attn.length ? attn.map(a => `<div class="attn-item"><span class="dot ${a.dot}"></span><div><b>${esc(a.title)}</b> ${a.text}</div><span class="meta-tag">${esc(a.tag)}</span></div>`).join('') : '<div class="note">No active alerts in current snapshot.</div>'}</div></div>`;
 
@@ -1028,7 +1033,7 @@ function renderBankMemoryTab(views, curWeek) {
   const searchCallsPanel = renderTrendOrTile(byId.get('bank-search-calls-per-session'), curWeek, { kind: 'line' });
   const searchZeroPanel = renderTrendOrTile(byId.get('bank-search-zero-hit-share'), curWeek, { kind: 'line' });
 
-  const startCharsPanel = renderTrendOrTile(byId.get('session-start-chars'), curWeek, { kind: 'line', threshold: CONTEXT_BLOAT_CHARS });
+  const startCharsPanel = renderTrendOrTile(byId.get('session-start-chars'), curWeek, { kind: 'line', threshold: CONTEXT_WARN_CHARS() });
   const comp = byId.get('session-start-composition');
   const compLayers = ['rules', 'works', 'index', 'skills'];
   const compPeriods = comp.periods.filter(p => (comp.periodMap.get(p) ?? []).some(r => r.value > 0)).slice(-6);
@@ -1047,7 +1052,7 @@ function renderBankMemoryTab(views, curWeek) {
   const neverLoaded = skill.latestRows.filter(r => r.id.includes('.never-loaded.')).map(r => r.id.split('.never-loaded.')[1]);
   const skPct = (skill.display.value ?? 0) * 100;
   const skillBody = `${skill.display.value !== null ? renderSBar([{ pct: 100 - skPct, color: 'var(--c4)', label: '' }, { pct: skPct, color: 'var(--c3)', label: `${skPct.toFixed(1)}%` }], []) : ''}${neverLoaded.length ? `<div class="pill-list">${neverLoaded.slice(0, 8).map(s => `<span>${esc(s)}</span>`).join('')}${neverLoaded.length > 8 ? `<span>+${neverLoaded.length - 8} more</span>` : ''}</div>` : ''}`;
-  const skillPanel = renderTrendOrTile(skill, curWeek, { kind: 'line', extraBody: skillBody });
+  const skillPanel = renderTrendOrTile(skill, curWeek, { kind: 'line', wide: true, extraBody: skillBody });
 
   const guardInjPanel = renderTrendOrTile(byId.get('guard-inject-fires-per-session'), curWeek, { kind: 'line' });
   const guardTop = byId.get('guard-pass-fail-and-top-5');
@@ -1061,7 +1066,12 @@ function renderBankMemoryTab(views, curWeek) {
   const topErrs = toolErr.latestRows.filter(r => r.id.includes('.top.')).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 6);
   const topErrMax = Math.max(...topErrs.map(r => r.value ?? 0), 1);
   const errBars = topErrs.length ? renderHBars(topErrs.map((r, i) => ({ label: r.id.split('.top.')[1], pct: ((r.value ?? 0) / topErrMax) * 100, color: PALETTE[i % PALETTE.length], val: String(r.value ?? 0), sub: r.unit }))) : '';
-  const toolErrPanel = renderTrendOrTile(toolErr, curWeek, { kind: 'line', extraBody: errBars });
+  const toolErrPts = toolErr.allSeries.filter(s => s.value !== null && Number.isFinite(s.value)).slice(-8);
+  const toolErrPanel = toolErrPts.length >= TREND_MIN_PERIODS
+    ? (errBars
+      ? `<div ${measureAttrs(toolErr, 'panel')}>${renderPanelHead(toolErr)}<div class="two">${renderLineChartSvg(toolErrPts, toolErr.meta, curWeek)}${errBars}</div></div>`
+      : `<div ${measureAttrs(toolErr, 'panel')}>${renderPanelHead(toolErr)}${renderLineChartSvg(toolErrPts, toolErr.meta, curWeek, { wide: true })}</div>`)
+    : renderEarlyTile(toolErr, curWeek, errBars);
 
   return `<section class="tab" id="bank-memory">
     <div class="thead"><div><h2 class="tt">Bank memory</h2><p class="tq">Knowledge growth, unread backlog, retrieval, context bloat, skills, guards, and tool errors.</p></div><div class="tm"><span class="chip">14 measures · 6 sections</span></div></div>
@@ -1327,6 +1337,16 @@ export function verifyHtml(html, reportData, { now = Date.now() } = {}) {
       errors.push(`${id}: skipped in report but not marked skipped in HTML`);
       continue;
     }
+    if (c['data-empty'] === 'true') {
+      if (!expView.empty) errors.push(`${id}: marked empty in HTML but has rows in report`);
+      if (cell.shownVal !== '-') errors.push(`${id}: empty measure displayed value mismatch (shown=${cell.shownVal}, expected=-)`);
+      if (cell.shownN !== 0) errors.push(`${id}: empty measure displayed n mismatch (shown=${cell.shownN}, expected=0)`);
+      continue;
+    }
+    if (expView.empty) {
+      errors.push(`${id}: empty in report but not marked empty in HTML`);
+      continue;
+    }
 
     const rawId = c['data-raw-id'];
     const rawPeriod = c['data-raw-period'];
@@ -1380,7 +1400,7 @@ export function verifyHtml(html, reportData, { now = Date.now() } = {}) {
 }
 
 function parseCliArgs(argv) {
-  const opts = { offline: false, verify: false, bank: BANK, now: Date.now(), reportJson: null, outputPath: null, prImpactsJson: null };
+  const opts = { offline: false, verify: false, bank: BANK, now: Date.now(), reportJson: null, outputPath: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--offline') opts.offline = true;
@@ -1392,7 +1412,7 @@ function parseCliArgs(argv) {
       const raw = argv[++i];
       opts.now = /^\d+$/.test(raw) ? Number(raw) : Date.parse(raw);
     } else if (a === '--report-json') opts.reportJson = argv[++i];
-    else if (a === '--pr-impacts-json') opts.prImpactsJson = argv[++i];
+    else if (a === '--pr-impacts-json') i++;
     else if (!a.startsWith('--') && !opts.outputPath) opts.outputPath = a;
     else throw new Error(`unknown arg: ${a}`);
   }
@@ -1402,7 +1422,6 @@ function parseCliArgs(argv) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const opts = parseCliArgs(process.argv.slice(2));
   const reportData = opts.reportJson ? JSON.parse(readFileSync(resolve(opts.reportJson), 'utf8')) : fetchAuditReport({ bank: opts.bank, offline: opts.offline });
-  const prImpacts = opts.prImpactsJson ? JSON.parse(readFileSync(resolve(opts.prImpactsJson), 'utf8')) : null;
 
   if (opts.verify) {
     const target = opts.outputPath ? resolve(opts.outputPath) : defaultOutputPath(opts.bank, opts.now);
@@ -1416,7 +1435,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
     process.exit(0);
   }
 
-  const { html, outputPath, summary } = generateDashboard({ bank: opts.bank, reportData, offline: opts.offline, now: opts.now, outputPath: opts.outputPath, prImpacts });
+  const { html, outputPath, summary } = generateDashboard({ bank: opts.bank, reportData, offline: opts.offline, now: opts.now, outputPath: opts.outputPath });
   mkdirSync(dirname(outputPath), { recursive: true });
   writeFileSync(outputPath, html);
   process.stdout.write(`${outputPath}\n${JSON.stringify(summary)}\n`);
