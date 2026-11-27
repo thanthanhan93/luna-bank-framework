@@ -580,3 +580,22 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks worke
   );
   assert.equal(nestedAgent.reply.hookSpecificOutput.permissionDecision, 'deny');
 });
+
+T('role map: non-SessionStart worker dispatch marks worker session role without SessionStart', async () => {
+  const { writeRoleEntry, readSessionRoles } = await import('../entity/role-map.mjs');
+  const bank = mkbank();
+  addGuard(bank, 'no-rm', BLOCK);
+  writeRoleEntry('term_agy_imp', 'implementer', { bank });
+  writeRoleEntry('term_agy_lead', 'lead', { bank });
+
+  await withEnv({ ORCA_TERMINAL_HANDLE: 'term_agy_imp' }, () =>
+    dispatch({ moment: 'before-tool', cli: 'agy', event: ev({ session_id: 'ses-agy-imp' }), bank, now: NOW })
+  );
+  await withEnv({ ORCA_TERMINAL_HANDLE: 'term_agy_lead' }, () =>
+    dispatch({ moment: 'before-tool', cli: 'agy', event: ev({ session_id: 'ses-agy-lead' }), bank, now: NOW })
+  );
+
+  const roles = readSessionRoles(bank);
+  assert.equal(roles.get('ses-agy-imp'), 'implementer');
+  assert.equal(roles.has('ses-agy-lead'), false);
+});

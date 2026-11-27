@@ -137,6 +137,7 @@ export async function dispatch({ moment, cli, event, bank = BANK, now = new Date
     } else if (handle) {
       const entry = readRoleEntry(handle, bank);
       if (entry?.mode === 'worker') {
+        markWorkerSession(ev.session_id, bank, entry.role);
         ev = { ...ev, agent_id: String(ev.session_id || handle), agent_type: entry.role, top_level_worker: true };
       }
     }

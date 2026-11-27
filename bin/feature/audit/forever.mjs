@@ -82,7 +82,7 @@ function judges({ bank }) {
 }
 
 function decisions({ bank }) {
-  try { return readLedger(bank); } catch { return []; }
+  try { return readLedger(bank); } catch (e) { if (e?.code === 'ENOENT') return []; throw e; }
 }
 
 function actionLedger({ bank }) {
