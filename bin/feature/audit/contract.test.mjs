@@ -83,6 +83,32 @@ test('structure: every measure id has a line in docs/spec/audit/instruments.md c
   for (const m of MEASURES) assert.ok(doc.some(l => l.includes(`\`${m.name}\``) && l.includes(`bin/feature/audit/measure/${m.name}.mjs`)), `instruments.md line for ${m.name}`);
 });
 
+test('structure: every Proven-by test name in docs/spec/audit/README.md exists in its cited file', () => {
+  const readme = readFileSync(join(ROOT, 'docs', 'spec', 'audit', 'README.md'), 'utf8');
+  const citations = [...readme.matchAll(/test:\s+(\S+)\s+"([^"]+)"/g)];
+  assert.ok(citations.length > 0, 'expected Proven-by test citations in README.md');
+  const cache = new Map();
+  for (const [, relPath, name] of citations) {
+    if (!cache.has(relPath)) cache.set(relPath, readFileSync(join(ROOT, relPath), 'utf8'));
+    const src = cache.get(relPath);
+    const exists = [`test('${name}'`, `test("${name}"`, `test(\`${name}\``].some(pat => src.includes(pat));
+    assert.ok(exists, `README.md cites missing test "${name}" in ${relPath}`);
+  }
+});
+
+test('structure: every measure instruments.md block names every kind in unit.inputs.kinds', () => {
+  const doc = readFileSync(join(ROOT, 'docs', 'spec', 'audit', 'instruments.md'), 'utf8');
+  const blocks = doc.split(/\n(?=### )/).flatMap(sec => (sec.startsWith('### History rows\n') ? sec.split(/\n(?=- )/) : [sec]));
+  for (const { entry, unit, error } of measures) {
+    assert.ok(unit, `measure ${entry.name} has no loadable file: ${error}`);
+    const matching = blocks.filter(b => b.includes(`\`${entry.name}\``) && b.includes(`bin/feature/audit/measure/${entry.name}.mjs`));
+    assert.ok(matching.length > 0, `instruments.md block for ${entry.name}`);
+    for (const kind of Object.keys(unit.inputs.kinds)) {
+      assert.ok(matching.some(b => b.includes(`\`${kind}\``)), `instruments.md block for ${entry.name} omits kind \`${kind}\``);
+    }
+  }
+});
+
 test('structure: every measure row names a success line that exists in docs/goals.md', () => {
   const goals = readFileSync(join(ROOT, 'docs', 'goals.md'), 'utf8');
   for (const { entry, unit, error } of measures) {
