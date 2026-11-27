@@ -6,8 +6,7 @@
    "env": "BANK_AUDIT_AGY_PRICE_TABLE"
   },
   "judge_model": { "default": "gemini-4-neon-medium", "env": "BANK_AUDIT_JUDGE_MODEL" },
-  "judge_sample_count": { "default": 20, "env": "BANK_AUDIT_JUDGE_SAMPLE_COUNT" },
-  "dashboard_pr_count": { "default": 12, "env": "BANK_AUDIT_DASHBOARD_PR_COUNT" }
+  "judge_sample_count": { "default": 20, "env": "BANK_AUDIT_JUDGE_SAMPLE_COUNT" }
  },
  "knowledge": {
   "note_warn_chars": { "default": 8000, "env": "BANK_NOTE_WARN_CHARS" }
@@ -81,7 +80,6 @@
   "sweep_seen_max_sessions": { "default": 2000, "env": "BANK_SWEEP_SEEN_MAX_SESSIONS" },
   "signal_days": { "default": 30, "env": "BANK_SIGNAL_DAYS" },
   "skill_use_days": { "default": 30, "env": "BANK_SKILL_USE_DAYS" },
-  "unread_days": { "default": 90, "env": "BANK_UNREAD_DAYS" },
   "curate_failed_cooldown_ms": { "default": 21600000, "env": "BANK_CURATE_FAILED_COOLDOWN_MS" },
   "curate_prune_days": { "default": 30, "env": "BANK_CURATE_PRUNE_DAYS" },
   "curate_skip_notice_ms": { "default": 86400000, "env": "BANK_CURATE_SKIP_NOTICE_MS" },

@@ -9,7 +9,6 @@ import { BANK, ROOT } from '../bin/infra/roots.mjs';
 import { DAY_MS, cfg } from '../bin/infra/config.mjs';
 import { today, clock } from '../bin/infra/time.mjs';
 import { tryJson } from '../bin/infra/util.mjs';
-import { mergedPrs } from '../bin/infra/gh.mjs';
 
 const RUN_DIR_RE = /^\d{8}-\d{6}-/;
 const TREND_MIN_PERIODS = 3;
@@ -330,25 +329,6 @@ export function fetchAuditReport({ bank = BANK, offline = false } = {}) {
   const parsed = parseJson(res.stdout);
   if (!parsed) throw new Error(`bank audit report emitted invalid JSON: ${res.stdout.slice(0, 200)}`);
   return parsed;
-}
-
-export function pickImpactPrs(cwd = ROOT, count = cfg('audit.dashboard_pr_count')) {
-  const limit = Number.isFinite(Number(count)) && Number(count) > 0 ? Number(count) : 5;
-  let prs = [];
-  try { prs = mergedPrs(cwd, limit); } catch { return []; }
-  return prs.slice(0, limit).map(p => ({ number: p.number, title: p.title, mergedAt: p.mergedAt, headRefName: p.headRefName }));
-}
-
-export function fetchPrImpacts({ bank = BANK, prs = pickImpactPrs() } = {}) {
-  return prs.map(p => {
-    const prNumber = typeof p === 'number' ? p : p.number;
-    const res = spawnBank(['audit', 'report', '--pr', String(prNumber), '--json'], { bank });
-    const parsed = parseJson(res.stdout);
-    if (res.status !== 0 || !parsed) {
-      return { prNumber, pr: null, error: `bank audit report --pr ${prNumber} exited ${res.status}: ${(res.stderr || res.stdout || 'no output').trim().slice(0, 200)}` };
-    }
-    return parsed;
-  });
 }
 
 const baseIdOf = id => {
