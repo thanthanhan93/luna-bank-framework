@@ -17,6 +17,10 @@ import { userMessagesBySession as opencodeUserMessages } from '../../../source/o
 const PR_MERGE_RE = /^PR\s+(\d+)\b/i;
 const ORCA_AUTO_PROMPT_RE = /^\s*(?:<USER_REQUEST>\s*)?(?:You have \d+ orchestration messages?\b|You are working inside Orca, a multi-agent IDE\.\s+You are a dispatched worker\.)/i;
 
+const messageText = content => (typeof content === 'string'
+  ? content
+  : Array.isArray(content) ? content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n') : '');
+
 const parsePr = detail => {
   const m = String(detail ?? '').trim().match(PR_MERGE_RE);
   return m ? Number(m[1]) : null;
@@ -78,6 +82,7 @@ function buildTranscriptLookup(sinceMs, allSessions, { transcriptRoot, opencodeD
       let o;
       try { o = JSON.parse(line); } catch { continue; }
       if (o?.type === 'user' && o?.origin?.kind === 'human') {
+        if (ORCA_AUTO_PROMPT_RE.test(messageText(o.message?.content))) continue;
         const ms = Date.parse(o.timestamp);
         if (Number.isFinite(ms)) times.push(ms);
       }

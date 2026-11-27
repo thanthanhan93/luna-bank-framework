@@ -117,7 +117,7 @@ export async function sessionUsage(dir = agyDir()) {
   return out;
 }
 
-const AGY_SESSION_ID_RE = /^[A-Za-z0-9_.:-]+$/;
+const AGY_SESSION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/;
 
 export function userMessagesBySession(sessionIds, dir = agyDir()) {
   const out = new Map();

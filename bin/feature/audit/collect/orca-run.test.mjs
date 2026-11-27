@@ -307,3 +307,30 @@ test('counts opencode and agy human ownerTurns while excluding Orca automated pr
   assert.equal(rows.length, 1);
   assert.equal(rows[0].ownerTurns, 2);
 });
+
+test('excludes Orca automated prompts with origin.kind=human from Claude ownerTurns', async () => {
+  const bank = tmp();
+  const transcriptRoot = tmp();
+
+  putLedger(bank, 'alpha', '2026-11', [
+    { t: '2026-11-26T09:00:00.000Z', cli: 'claude', session: 'cl-disp', actor: 'term_w', role: 'implementer', branch: 'feat-cl', item: 'cl-auto', action: 'dispatch', detail: 'implementer' },
+    { t: '2026-11-26T10:00:00.000Z', cli: 'claude', session: 'cl-disp', actor: 'term_d', role: '?', branch: 'main', item: 'cl-auto', action: 'merge', detail: 'PR 700 merged 2026-11-26' },
+  ]);
+
+  putTranscript(transcriptRoot, 'proj', 'cl-disp', [
+    { type: 'user', origin: { kind: 'human' }, timestamp: '2026-11-26T09:10:00.000Z', sessionId: 'cl-disp', message: { content: '\nYou have 1 orchestration message. Run `orca orchestration check --terminal term_d`.\n' } },
+    { type: 'user', origin: { kind: 'human' }, timestamp: '2026-11-26T09:20:00.000Z', sessionId: 'cl-disp', message: { content: [{ type: 'text', text: 'You are working inside Orca, a multi-agent IDE. You are a dispatched worker.\nTask' }] } },
+    { type: 'user', origin: { kind: 'human' }, timestamp: '2026-11-26T09:30:00.000Z', sessionId: 'cl-disp', message: { content: 'ship it' } },
+  ]);
+
+  const rows = await collector.collect({
+    bank,
+    history: [],
+    commitCount: () => 1,
+    frameworkProject: 'alpha',
+    transcriptRoot,
+  });
+
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].ownerTurns, 1);
+});
