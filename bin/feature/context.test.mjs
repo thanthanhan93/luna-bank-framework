@@ -356,7 +356,7 @@ test('curate-drafter: reads decisions= slice, not the ledger', () => {
 
 test('output cap: context works truncated', () => {
   const bank = tmp(), repo = mkrepo('p5'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  put(bank, 'work/p5/backlog/big.md', 'Intent: ' + 'x'.repeat(15000));
+  put(bank, 'work/p5/backlog/big.md', 'Intent: ' + 'x'.repeat(OUT_MAX + 3000));
   put(bank, 'work/p5/backlog/big.claim', `${br}\n`);
   const r = run(bank, repo, 'context', 'works');
   assert.equal(r.status, 0); assert.ok(r.stdout.length <= OUT_MAX);

@@ -6,6 +6,8 @@ import { tmp, copyTree, put, g, runT as run, KN, rep, inHead, verify, commitC, f
 import { skipDecisions } from './commit.mjs';
 import { recordDecisions } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
+import { cfgDefault } from '../../infra/config.mjs';
+const RULES_WARN = cfgDefault('context.rules_warn_chars');
 import { runFiles } from '../../entity/run.mjs';
 
 const RULE = '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n';
@@ -492,10 +494,10 @@ test('skipDecisions: pure mapping', () => {
 test('commit: prints the check output: a rules size warn and a frontmatter error', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  put(b, 'rules/global/long.md', RULE + 'x'.repeat(10001), 0);
+  put(b, 'rules/global/long.md', RULE + 'x'.repeat(RULES_WARN + 1), 0);
   put(b, 'rules/global/plain.md', 'just text\n', 0);
   assert.equal(verify(b, id).status, 0);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /warn: rules\/global: \d+ chars, warn at 10000/);
+  assert.match(r.stdout, new RegExp(`warn: rules\\/global: \\d+ chars, warn at ${RULES_WARN}`));
   assert.match(r.stdout, /warn: rules\/global\/plain\.md: rule needs frontmatter/);
 });
