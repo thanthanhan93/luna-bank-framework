@@ -17,15 +17,14 @@ const withEnv = (name, value, fn) => {
 };
 
 test('sessionEnded: closed wins; live pid holds even idle >2h; dead pid ends at once; no-pid falls back to 2h', () => {
-  const pids = { bySession: new Map([['live-s', 'live'], ['dead-s', 'dead']]), hasLiveProject: p => p === 'busy' };
+  const pids = { bySession: new Map([['live-s', 'live'], ['dead-s', 'dead']]) };
   assert.equal(sessionEnded({ session: 'live-s', isClosed: true, ageMs: 0, pids }), true, 'closed marker wins');
   assert.equal(sessionEnded({ session: 'live-s', isClosed: false, ageMs: 5 * H, pids }), false, 'live pid idle >2h stays open');
   assert.equal(sessionEnded({ session: 'dead-s', isClosed: false, ageMs: 1000, pids }), true, 'dead pid ends at once');
   assert.equal(sessionEnded({ session: 'nopid-s', isClosed: false, ageMs: 90 * MIN, pids }), false, 'no-pid <2h stays open');
   assert.equal(sessionEnded({ session: 'nopid-s', isClosed: false, ageMs: 2 * H, pids }), true, 'no-pid >=2h ends');
-  assert.equal(sessionEnded({ session: '', isClosed: false, ageMs: 5 * H, pids, proj: 'busy' }), false, 'sessionless log held while project has live pid');
-  assert.equal(sessionEnded({ session: '', isClosed: false, ageMs: 2 * H, pids, proj: 'quiet' }), true, 'sessionless log ends at 2h when project has no live pid');
-  assert.equal(sessionEnded({ session: '', isClosed: false, ageMs: 30 * MIN, pids, proj: 'quiet' }), false, 'sessionless log <2h stays open');
+  assert.equal(sessionEnded({ session: '', isClosed: false, ageMs: 5 * H, pids }), true, 'sessionless log idle >=2h ends even with other live pids');
+  assert.equal(sessionEnded({ session: '', isClosed: false, ageMs: 30 * MIN, pids }), false, 'sessionless log <2h stays open');
 });
 
 test('readSessionPids: combines Claude and opencode pid dirs, ignores non-json/corrupt, live beats dead for resumed session', () => {
@@ -45,8 +44,6 @@ test('readSessionPids: combines Claude and opencode pid dirs, ignores non-json/c
   assert.equal(pids.bySession.get('c-dead'), 'dead');
   assert.equal(pids.bySession.get('ses_live'), 'live');
   assert.equal(pids.bySession.get('ses_dead'), 'dead');
-  assert.equal(pids.hasLiveProject('myproj'), true);
-  assert.equal(pids.hasLiveProject('other'), false);
 });
 
 test('readSessionPids: prunes dead opencode pid files, keeps live opencode and dead Claude pid files', () => {

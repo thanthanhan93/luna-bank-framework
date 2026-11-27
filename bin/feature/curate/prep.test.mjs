@@ -484,25 +484,20 @@ test('a repeated single-value option exits 2 and names it, for every curate comm
   assert.match(a.stderr, /--yes given more than once/);
 });
 
-test('prep: an unclosed log without session: is held while a session of its project is live (R1)', () => {
-  const b = mkbank(), home = tmp(), repo = join(tmp(), 'p'), L = 'work/p/log/', A = '2026-01-01-0100-idle.md';
+test('prep: an unclosed log without session: settles at 2h idle even while another session of its project is live (R1)', () => {
+  const b = mkbank(), home = tmp(), repo = join(tmp(), 'p'), L = 'work/p/log/';
+  const A = '2026-01-01-0100-idle.md', B = '2026-01-01-0200-fresh.md';
   g(join(repo, '..'), 'init', '-q', 'p');
   const pidPath = `.claude/sessions/${process.pid}.json`;
   put(home, pidPath, JSON.stringify({ pid: process.pid, sessionId: 'live1234-aaaa', cwd: repo }), 0);
   put(b, L + A, '# idle\n\nFacts:\n- a fact\n', 3 * 3600);
-  const prepIn = h => {
-    const env = { ...process.env, HOME: h, MEMORY_BANK: b };
-    delete env.CLAUDE_CONFIG_DIR;
-    return spawnSync('node', [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
-  };
-  const r = prepIn(home);
+  put(b, L + B, '# fresh\n\nFacts:\n- fresh fact\n', 30 * 60);
+  const env = { ...process.env, HOME: home, MEMORY_BANK: b };
+  delete env.CLAUDE_CONFIG_DIR;
+  const r = spawnSync('node', [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.ok(!existsSync(join(b, '.cache/curate')) || runsOf(b).length === 0, 'live session in project p: its unclosed log is not curated');
-  const dead = deadPid();
-  writeFileSync(join(home, pidPath), JSON.stringify({ pid: dead, sessionId: 'live1234-aaaa', cwd: repo }));
-  assert.equal(prepIn(home).status, 0);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), [A], 'project pid dead and log idle >=2h: the log is settled');
+  assert.deepEqual(u.units.map(x => x.log), [A], 'idle >=2h sessionless log settles despite live project session; <2h stays open');
 });
 
 test('unitText: every numbered line the extractor sees is a line of the unit log, so a cited line is never out of range', async () => {
@@ -598,7 +593,7 @@ test('prep session-end gate: live pid idle >2h keeps log; dead pid curates at on
   ]);
 });
 
-test('prep session-end gate: sessionless log under 2h old with no live project is not taken', () => {
+test('prep session-end gate: sessionless log under 2h old is not taken', () => {
   const b = mkbank(), home = tmp(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0100-sessionless-30m.md', '# recent\n\nFacts:\n- a fact\n', 30 * 60);
   const env = { ...process.env, HOME: home, MEMORY_BANK: b };
