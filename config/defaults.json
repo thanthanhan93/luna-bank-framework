@@ -14,10 +14,10 @@
  },
  "context": {
   "warn_tokens": { "default": 185000, "env": "BANK_CTX_WARN_TOKENS" },
-  "warn_chars": { "default": 45000, "env": "BANK_CTX_WARN_CHARS" },
+  "warn_chars": { "default": 50000, "env": "BANK_CTX_WARN_CHARS" },
   "warn_yellow_percent": { "default": 80, "env": "BANK_CTX_WARN_YELLOW_PERCENT" },
-  "out_max_chars": { "default": 10000, "env": "BANK_OUT_MAX_CHARS" },
-  "out_warn_chars": { "default": 9000, "env": "BANK_OUT_WARN_CHARS" },
+  "out_max_chars": { "default": 12000, "env": "BANK_OUT_MAX_CHARS" },
+  "out_warn_chars": { "default": 11000, "env": "BANK_OUT_WARN_CHARS" },
   "rules_warn_chars": { "default": 10000, "env": "BANK_RULES_WARN_CHARS" },
   "skills_desc_warn_chars": { "default": 10000, "env": "BANK_SKILLS_DESC_WARN_CHARS" },
   "skills_max_count": { "default": 40, "env": "BANK_SKILLS_MAX_COUNT" },
