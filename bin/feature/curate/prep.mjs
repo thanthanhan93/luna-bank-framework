@@ -43,7 +43,7 @@ function collectEntries(p, skip, open, pids) {
   const held = new Set(open.filter(r => r.project === p).flatMap(r => r.files));
   const entries = mds(dir).map(f => {
     const t = load2(join(dir, f)), pp = parse(t);
-    return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now, { pids, proj: p }) };
+    return { f, text: t, session: sessionOf(t), fm: pp.fm, S: logState(join(dir, f), f, pp, now, { pids }) };
   });
   const E = entries.filter(e => !held.has(e.f))
     .filter(e => !skip || !(

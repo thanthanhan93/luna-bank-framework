@@ -1,5 +1,5 @@
 // Session log listing and state, one owner: uncurated log counts (`logs()`), session-end gate (`sessionEnded()`, `readSessionPids()`, `logState()`, `settledLogDates()`, used by `curate prep`, `curate-bg` and `log-sweep`) and the recent-activity read model (`recentData()`, `recentLines()`). Stub format: entity/stub.mjs; name head, closed and curated markers: entity/log.mjs.
-import { statSync, existsSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
+import { statSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
@@ -28,7 +28,7 @@ export function pidAlive(pid) {
   }
 }
 
-function readPidDir(dir, alive, bySession, liveCwds, prune = false) {
+function readPidDir(dir, alive, bySession, prune = false) {
   let files;
   try { files = readdirSync(dir); } catch { return; }
   for (const f of files) {
@@ -39,7 +39,6 @@ function readPidDir(dir, alive, bySession, liveCwds, prune = false) {
     if (!Number.isInteger(o?.pid) || o.pid <= 0 || typeof o?.sessionId !== 'string' || !o.sessionId) continue;
     if (alive(o.pid)) {
       bySession.set(o.sessionId, 'live');
-      if (typeof o.cwd === 'string' && o.cwd) liveCwds.add(o.cwd);
     } else {
       if (bySession.get(o.sessionId) !== 'live') bySession.set(o.sessionId, 'dead');
       if (prune) try { unlinkSync(p); } catch {}
@@ -48,47 +47,32 @@ function readPidDir(dir, alive, bySession, liveCwds, prune = false) {
 }
 
 export function readSessionPids({ bank = BANK, claudeDir, alive = pidAlive } = {}) {
-  const bySession = new Map(), liveCwds = new Set();
+  const bySession = new Map();
   const cDir = claudeDir ?? join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'sessions');
-  readPidDir(cDir, alive, bySession, liveCwds, false);
+  readPidDir(cDir, alive, bySession, false);
   if (bank) {
-    readPidDir(opencodeSessionsDir(bank), alive, bySession, liveCwds, true);
-    readPidDir(agySessionsDir(bank), alive, bySession, liveCwds, true);
+    readPidDir(opencodeSessionsDir(bank), alive, bySession, true);
+    readPidDir(agySessionsDir(bank), alive, bySession, true);
   }
-  let liveProjects = null;
-  const hasLiveProject = proj => {
-    if (!proj || liveCwds.size === 0) return false;
-    if (liveProjects === null) {
-      liveProjects = new Set();
-      for (const cwd of liveCwds) {
-        if (!existsSync(cwd)) continue;
-        const p = project(cwd);
-        if (p) liveProjects.add(p);
-      }
-    }
-    return liveProjects.has(proj);
-  };
-  return { bySession, hasLiveProject };
+  return { bySession };
 }
 
-export function sessionEnded({ session = '', isClosed = false, ageMs = 0, pids = null, proj = '' } = {}) {
+export function sessionEnded({ session = '', isClosed = false, ageMs = 0, pids = null } = {}) {
   if (isClosed) return true;
   if (session) {
     const state = pids?.bySession?.get(session);
     if (state === 'live') return false;
     if (state === 'dead') return true;
-  } else if (proj && pids?.hasLiveProject?.(proj)) {
-    return false;
   }
   return ageMs >= cfg('windows.session_idle_ms');
 }
 
-export function logState(fullPath, f, p, now = Date.now(), { pids = null, proj = '' } = {}) {
+export function logState(fullPath, f, p, now = Date.now(), { pids = null } = {}) {
   let st; try { st = statSync(fullPath); } catch { return null; }
   const fileAgeMs = now - st.mtimeMs, closed = p?.fm?.closed ? Date.parse(p.fm.closed) : NaN;
   const isClosed = Number.isFinite(closed) && (isStub(f) || st.mtimeMs <= closed + cfg('windows.log_closed_tolerance_ms'));
   const session = (typeof p?.fm?.session === 'string' && p.fm.session) || sessionOf(p?.raw || '');
-  const ended = sessionEnded({ session, isClosed, ageMs: fileAgeMs, pids, proj });
+  const ended = sessionEnded({ session, isClosed, ageMs: fileAgeMs, pids });
   return { st, fileAgeMs, closedMs: closed, isClosed, ended };
 }
 
@@ -96,7 +80,7 @@ export function settledLogDates(proj, now = Date.now(), held = new Set(), pids =
   const dir = join(BANK, 'work', proj, 'log');
   const entries = mds(dir).map(f => {
     const t = load2(join(dir, f));
-    return { f, S: logState(join(dir, f), f, parse(t), now, { pids, proj }) };
+    return { f, S: logState(join(dir, f), f, parse(t), now, { pids }) };
   });
   return entries.filter(e => !isStub(e.f) && !held.has(e.f) && e.S?.ended).map(e => logDate(e.f)).sort();
 }
