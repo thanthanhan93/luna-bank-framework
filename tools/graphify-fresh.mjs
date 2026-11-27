@@ -6,6 +6,8 @@ import { existsSync, readFileSync, realpathSync, renameSync, writeFileSync } fro
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+const CODE_DIRS = ['bin/', 'adapters/', 'hooks/', 'tools/'];
+
 function git(cwd, args) {
   return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 }
@@ -20,6 +22,15 @@ function gitRepoState(cwd) {
   }
 }
 
+function codeChangedSince(top, fromSha, toSha) {
+  if (typeof fromSha !== 'string' || !/^[0-9a-f]{4,64}$/i.test(fromSha)) return true;
+  try {
+    return git(top, ['diff', '--name-only', `${fromSha}..${toSha}`, '--', ...CODE_DIRS]).length > 0;
+  } catch {
+    return true;
+  }
+}
+
 export function isGraphFresh(cwd = process.cwd()) {
   const repo = gitRepoState(cwd);
   if (!repo) return false;
@@ -29,7 +40,9 @@ export function isGraphFresh(cwd = process.cwd()) {
   } catch {
     return false;
   }
-  return Boolean(meta && meta.ok === true && meta.head_sha === repo.head);
+  if (!meta || meta.ok !== true) return false;
+  if (meta.head_sha === repo.head) return true;
+  return !codeChangedSince(repo.top, meta.head_sha, repo.head);
 }
 
 /** Recompute head_sha and graph.json sha256 and write graphify-out/meta.json. */
