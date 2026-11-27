@@ -1,6 +1,6 @@
 site_name: Luna Bank Framework — Hướng dẫn
 docs_dir: docs/guide
-site_dir: /tmp/mkdocs-site
+site_dir: site
 
 theme:
   name: material
