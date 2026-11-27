@@ -83,6 +83,16 @@ test('structure: every measure id has a line in docs/spec/audit/instruments.md c
   for (const m of MEASURES) assert.ok(doc.some(l => l.includes(`\`${m.name}\``) && l.includes(`bin/feature/audit/measure/${m.name}.mjs`)), `instruments.md line for ${m.name}`);
 });
 
+test('structure: every measure row names a success line that exists in docs/goals.md', () => {
+  const goals = readFileSync(join(ROOT, 'docs', 'goals.md'), 'utf8');
+  for (const { entry, unit, error } of measures) {
+    assert.ok(unit, `measure ${entry.name} has no loadable file: ${error}`);
+    const [part, name] = unit.row.split(' / ');
+    const section = goals.split(/\n## /).find(s => s.startsWith(`${part}\n`));
+    assert.ok(section?.includes(`**${name}:**`), `measure ${entry.name}: goals.md has no **${name}:** success line under ## ${part}`);
+  }
+});
+
 test('windows: month takes the Thursday of the ISO week; days and last cut as defined', () => {
   assert.equal(weekMonth('2026-W44'), '2026-10');
   assert.equal(weekMonth('2026-W45'), '2026-11');

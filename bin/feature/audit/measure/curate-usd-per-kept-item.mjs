@@ -1,0 +1,32 @@
+// Measure curate-usd-per-kept-item: USD per accepted rule or skill, over runs with known cost and applied counts.
+// Notes stay out (missing `note-survivors`) until the per-note survivor join reads run-dir apply targets against the bank tree.
+import { latestPer } from '../measure-kit.mjs';
+
+function compute(rows) {
+  const runs = latestPer(rows['curate-run'], 'run').filter(r => r.costUsd !== null && r.appliedByKind);
+  if (!runs.length) return [];
+  const cost = runs.reduce((a, r) => a + r.costUsd, 0);
+  const kept = runs.reduce((a, r) => a + r.appliedByKind.rule + r.appliedByKind.skill, 0);
+  return [{ value: kept ? cost / kept : null, n: runs.length, missing: ['note-survivors'] }];
+}
+
+const run = (name, at, costUsd, applied) => ({ v: 3, kind: 'curate-run', week: '2026-W45', at, run: name, state: 'ready', source: 'dir', costUsd,
+  appliedByKind: { rule: applied[0], skill: applied[1], note: applied[2] } });
+const ROWS = { 'curate-run': [
+  run('r1', '2026-11-10T00:00:00.000Z', 1.5, [1, 0, 4]),
+  run('r2', '2026-11-11T00:00:00.000Z', 1, [0, 1, 2]),
+  run('r3', '2026-11-12T00:00:00.000Z', null, [2, 0, 0]),
+] };
+const NOKEPT = { 'curate-run': [run('r4', '2026-11-10T00:00:00.000Z', 2, [0, 0, 3])] };
+const U = 'usd/item';
+
+export default {
+  id: 'curate-usd-per-kept-item',
+  row: 'curate / Cost per kept item',
+  inputs: { kinds: { 'curate-run': ['run', 'costUsd', 'appliedByKind'] } },
+  window: 'all',
+  unit: U,
+  compute,
+  cases: [{ rows: ROWS, now: 0, expected: [{ id: 'curate-usd-per-kept-item', period: 'all', value: 1.25, n: 2, unit: U, missing: ['note-survivors'] }] },
+    { rows: NOKEPT, now: 0, expected: [{ id: 'curate-usd-per-kept-item', period: 'all', value: null, n: 1, unit: U, missing: ['note-survivors'] }] }],
+};

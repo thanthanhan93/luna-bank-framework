@@ -26,6 +26,18 @@ export const KIND_TABLE = Object.freeze({
     name: 'curate-end', v: 1, key: r => `${r.run}|${r.endedAt}`,
     fields: { 1: { run: 'string', '?project': 'string|null', state: 'string', '?step': 'string|null', '?class': 'string|null', '?costUsd': 'number|null', '?costUnknown': 'number|null', '?durationMs': 'number|null', '?manual': 'boolean|null', endedAt: 'number' } },
   },
+  'curate-role': {
+    name: 'curate-role', v: 1, key: r => `${r.run}|${r.role}|${r.attempt}`,
+    fields: { 1: { run: 'string', role: 'string', attempt: 'number', '?step': 'string|null', '?model': 'string|null', '?effort': 'string|null', ok: 'boolean', '?costUsd': 'number|null', '?durationMs': 'number|null' } },
+  },
+  'curate-units': {
+    name: 'curate-units', v: 1, key: r => r.run,
+    fields: { 1: { run: 'string', '?project': 'string|null', '?budget': 'number|null', '?units': 'number|null', '?batches': 'number|null' } },
+  },
+  'curate-finding': {
+    name: 'curate-finding', v: 1, key: r => `${r.run}|${r.seq}`,
+    fields: { 1: { run: 'string', seq: 'number', severity: 'string', '?step': 'string|null', '?role': 'string|null', '?attempt': 'number|null', '?class': 'string|null' } },
+  },
   guard: {
     name: 'guard', v: 2, key: r => (r.platform === undefined ? `${r.week}|${r.project}|${r.guard}` : `${r.week}|${r.platform}|${r.project}|${r.guard}`),
     fields: { 1: GUARD_V1, 2: { ...GUARD_V1, platform: 'string', effects: counts(SIGNAL_EFFECTS) } },

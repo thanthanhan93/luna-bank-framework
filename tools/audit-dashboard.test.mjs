@@ -28,8 +28,13 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'curate-accept-share.rule', period: 'all', value: 0.2, n: 25, unit: 'share', missing: ['curate-run.declinedByKind'], row: 'curate / Good drafts' },
     { id: 'curate-accept-share.skill', period: 'all', value: 0.5, n: 50, unit: 'share', missing: ['curate-run.declinedByKind'], row: 'curate / Good drafts' },
 
-    // orchestrate (3 offline + 3 gh)
-    { id: 'orchestrate-skill-bytes', period: 'days-0-0', value: 27446, n: 4, unit: 'bytes', missing: [], current: true, row: 'orchestrate / Lean process' },
+    // orchestrate (5 non-gh + 3 gh)
+    { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W46', value: 6, n: 3, unit: 'hours', missing: [], row: 'orchestrate / Time' },
+    { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W47', value: 4.5, n: 2, unit: 'hours', missing: [], row: 'orchestrate / Time' },
+    { id: 'orchestrate-prompt-bytes', period: 'days-0-0', value: 31274, n: 12, unit: 'bytes', missing: [], current: true, row: 'orchestrate / Lean process' },
+    { id: 'orchestrate-owner-turns-per-run', period: '2026-W47', value: 2, n: 4, unit: 'turns', missing: ['judge'], row: 'orchestrate / Autonomy' },
+    { id: 'orchestrate-usd-per-run.2026-W46', period: 'all', value: 5, n: 2, unit: 'usd', missing: ['session-cost'], row: 'orchestrate / Lower cost at kept quality' },
+    { id: 'orchestrate-usd-per-run.2026-W47', period: 'all', value: null, n: 0, unit: 'usd', missing: ['router-db'], row: 'orchestrate / Lower cost at kept quality' },
     { id: 'session-cost-usd-per-week.claude-code', period: '2026-W46', value: 1200, n: 100, unit: 'usd', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
     { id: 'session-cost-usd-per-week.opencode', period: '2026-W46', value: 80, n: 20, unit: 'usd', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
     { id: 'session-cost-usd-per-week.claude-code', period: '2026-W47', value: 900, n: 90, unit: 'usd', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
@@ -82,13 +87,43 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'hq-no-rework-share-proxy', period: 'days-14-44', value: 0.475, n: 242, unit: 'share', missing: ['acceptance'], row: 'orchestrate / High quality' },
     { id: 'fix-prs-per-merged-pr.2026-10', period: 'days-0-0', value: 0.2, n: 100, unit: 'ratio', missing: [], row: 'orchestrate / No bugs from the process' },
     { id: 'fix-prs-per-merged-pr.2026-11', period: 'days-0-0', value: 0.15, n: 80, unit: 'ratio', missing: [], row: 'orchestrate / No bugs from the process' },
-    { id: 'pr-open-to-merge-hours-median-proxy', period: 'days-0-7', value: 0.25, n: 60, unit: 'hours', missing: ['request-time'], row: 'orchestrate / Time' },
   ];
 
   if (offline) {
-    return { results, skipped: ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy', 'pr-open-to-merge-hours-median-proxy'] };
+    return { results, skipped: ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy'] };
   }
   return { results: [...results, ...ghMeasures], skipped: [] };
+}
+
+function buildFixturePrImpacts() {
+  return [
+    {
+      pr: { number: 654, title: 'fix(setup): chain bank git hooks into a foreign real hook file', headRefName: 'hook-chain-install', mergedAt: '2026-11-26T21:30:00Z', mergeDate: '2026-11-26', state: 'MERGED' },
+      prReason: null, mergeDate: '2026-11-26', mergeDateReason: null,
+      item: 'hook-install-chain-not-clobber', itemReason: null, cli: ['opencode'], cliReason: null,
+      sessions: 3, sessionsReason: null, itemKind: 'fix', itemKindReason: null,
+      changeType: 'code', changeTypeReason: null,
+      targetMeasure: {
+        id: 'session-cache-hit-share.opencode', status: 'ok', reason: null, isMonthly: false,
+        series: [{ id: 'session-cache-hit-share.opencode', mergePeriod: '2026-W48', before: [{ period: '2026-W46', value: 0.85, n: 20, unit: 'share' }], during: [], after: [] }],
+      },
+      sessionCost: { status: 'ok', reason: null, platforms: { opencode: { cost: 1.25, unknown: false, estimated: false } }, missing: [] },
+      samePeriodPrs: { status: 'ok', reason: null, prs: [{ number: 653, title: 'feat(audit): orchestrate measures from orca-run rows', mergedDate: '2026-11-26' }] },
+      fixItemsCitingPr: [], fixItemsReason: null,
+    },
+    {
+      pr: { number: 578, title: 'docs: report of the Autopilot-full live run', headRefName: 'docs-autopilot', mergedAt: '2026-11-23T10:00:00Z', mergeDate: '2026-11-23', state: 'MERGED' },
+      prReason: null, mergeDate: '2026-11-23', mergeDateReason: null,
+      item: null, itemReason: 'no ledger rows', cli: [], cliReason: 'no ledger rows',
+      sessions: 0, sessionsReason: null, itemKind: null, itemKindReason: 'no ledger rows',
+      changeType: 'other', changeTypeReason: null,
+      targetMeasure: { id: null, status: 'missing', reason: 'no ledger rows', series: [], isMonthly: false },
+      sessionCost: { status: 'missing', reason: 'no session ids in ledger', platforms: {}, missing: [] },
+      samePeriodPrs: { status: 'missing', reason: 'merged PRs unavailable', prs: [] },
+      fixItemsCitingPr: [], fixItemsReason: 'no project',
+    },
+    { prNumber: 999, error: 'bank audit report --pr 999 exited 2: PR #999 not found' },
+  ];
 }
 
 function buildFixtureBank(root) {
@@ -171,12 +206,12 @@ test('defaultOutputPath targets <bank>/work/luna-bank-framework/docs/audit-measu
   assert.equal(out, `/tmp/my-bank/work/luna-bank-framework/docs/audit-measures-dashboard/${expectedDate}-audit-measures-dashboard.html`);
 });
 
-test('generateDashboard renders all 25 measures, ended-only trends, partial marks, orchestrate waiting banner, and curate cache panels', () => {
+test('generateDashboard renders all 27 measures, ended-only trends, partial marks, change-impact panel, and curate cache panels', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-'));
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: false });
-    const { html } = generateDashboard({ bank: root, reportData, now: NOW_MS });
+    const { html } = generateDashboard({ bank: root, reportData, now: NOW_MS, prImpacts: buildFixturePrImpacts() });
 
     // Plain '-' not em dash
     assert.equal(html.includes('—'), false, 'HTML must not contain em dash');
@@ -188,16 +223,25 @@ test('generateDashboard renders all 25 measures, ended-only trends, partial mark
     // Report run time shown
     assert.match(html, /2026-11-26\s+14:30/);
 
-    // All 25 measures rendered as .m2 cells
+    // All 27 measures rendered as .m2 cells
     const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(measureIds.length, 25, `expected 25 measures, got ${measureIds.length}`);
+    assert.equal(measureIds.length, 27, `expected 27 measures, got ${measureIds.length}`);
 
-    // Orchestrate tab shows waiting notice AND its 6 measures
+    // Orchestrate tab shows change-impact panel, data notice, and its 8 measures
     const orchMatch = html.match(/<section[^>]+id="orchestrate"[\s\S]*?<\/section>/);
     assert.ok(orchMatch, 'orchestrate tab section exists');
-    assert.ok(orchMatch[0].includes('waiting on orchestrate-runs-from-orca'), 'orchestrate tab shows waiting notice');
-    const orchMeasures = [...orchMatch[0].matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(orchMeasures.length, 6, 'orchestrate tab renders its 6 measures');
+    const orchHtml = orchMatch[0];
+    assert.equal(orchHtml.includes('waiting on orchestrate-runs-from-orca'), false, 'stale waiting notice is gone');
+    assert.ok(orchHtml.includes('Change impact'), 'orchestrate tab renders the change-impact panel');
+    assert.ok(orchHtml.includes('PR #654'), 'change-impact panel renders the newest merged PR');
+    assert.ok(orchHtml.includes('hook-install-chain-not-clobber (fix)'), 'change-impact panel renders item and kind');
+    assert.ok(orchHtml.includes('<span class="cil">change type</span><span class="civ">code</span>'), 'change-impact panel renders change type');
+    assert.ok(orchHtml.includes('trước: 2026-W46 0.85 n=20 share'), 'target measure before-period series rendered');
+    assert.ok(orchHtml.includes('kỳ merge (loại): 2026-W48'), 'merge period excluded and named');
+    assert.ok(orchHtml.includes('missing (no ledger rows)'), 'pre-ledger PR fields are named as missing with reason');
+    assert.ok(orchHtml.includes('report --pr lỗi: bank audit report --pr 999 exited 2'), 'a failed report --pr run is shown as an error note, never blocks');
+    const orchMeasures = [...orchHtml.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
+    assert.equal(orchMeasures.length, 8, 'orchestrate tab renders its 8 measures');
 
     // Curate tab shows 3 KPIs, 4 groups, basis labels, dashed today bar, and report measures section
     const curMatch = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/);
@@ -224,7 +268,7 @@ test('generateDashboard renders all 25 measures, ended-only trends, partial mark
     assert.match(startCharsCell, /data-partial="true"/, 'running week cell marked partial');
 
     // current:true measure marked 'today'
-    const bytesCell = html.match(/<div[^>]+data-measure-id="orchestrate-skill-bytes"[^>]*>/)?.[0] ?? '';
+    const bytesCell = html.match(/<div[^>]+data-measure-id="orchestrate-prompt-bytes"[^>]*>/)?.[0] ?? '';
     assert.match(bytesCell, /data-marks="[^"]*today/, 'current:true cell marked today');
     assert.match(bytesCell, /data-partial="true"/, 'current:true cell marked partial');
 
@@ -243,16 +287,16 @@ test('generateDashboard renders all 25 measures, ended-only trends, partial mark
   }
 });
 
-test('generateDashboard keeps all 25 measures rendered when --offline skips 4 gh measures', () => {
+test('generateDashboard keeps all 27 measures rendered when --offline skips 3 gh measures', () => {
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-off-'));
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: true });
-    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS, prImpacts: buildFixturePrImpacts() });
     const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(measureIds.length, 25, `expected 25 measures even offline, got ${measureIds.length}`);
+    assert.equal(measureIds.length, 27, `expected 27 measures even offline, got ${measureIds.length}`);
     const skippedIds = [...html.matchAll(/data-measure-id="([^"]+)"[^>]*data-skipped="true"/g)].map(m => m[1]);
-    assert.equal(skippedIds.length, 4);
+    assert.equal(skippedIds.length, 3);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -266,9 +310,11 @@ test('CLI generates HTML and --verify passes on match and exits non-zero on cell
     const outPath = join(root, 'out.html');
     const reportData = buildFixtureReport({ offline: true });
     writeFileSync(reportPath, JSON.stringify(reportData));
+    const prImpactsPath = join(root, 'pr-impacts.json');
+    writeFileSync(prImpactsPath, JSON.stringify(buildFixturePrImpacts()));
 
     const gen = spawnSync(process.execPath, [
-      CLI, outPath, '--bank', root, '--report-json', reportPath, '--offline', '--now', String(NOW_MS),
+      CLI, outPath, '--bank', root, '--report-json', reportPath, '--pr-impacts-json', prImpactsPath, '--offline', '--now', String(NOW_MS),
     ], { encoding: 'utf8' });
     assert.equal(gen.status, 0, `generator CLI failed: ${gen.stderr}`);
     assert.ok(existsSync(outPath), 'output HTML written');
@@ -332,7 +378,7 @@ test('readCurateCache counts only real role rows (ignores verify rows) and inclu
       { at: day24, step: 'verify', severity: 'fail', message: 'verify failed' },
     ].map(f => JSON.stringify(f)).join('\n') + '\n');
 
-    const { html } = generateDashboard({ bank: root, reportData: buildFixtureReport({ offline: true }), offline: true, now: NOW_MS });
+    const { html } = generateDashboard({ bank: root, reportData: buildFixtureReport({ offline: true }), offline: true, now: NOW_MS, prImpacts: [] });
     const curateHtml = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/)?.[0] ?? '';
     assert.ok(curateHtml.includes('roles.jsonl · tổng 2 lần gọi'), 'roleCalls excludes verify rows (2, not 4)');
     const retryPanel = curateHtml.match(/Retry: chạy lại tốn bao nhiêu[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? '';
@@ -349,7 +395,7 @@ test('rolling last-30 windows are marked partial / period not ended and excluded
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: true });
-    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS, prImpacts: [] });
 
     const failShareBlock = html.match(/<div[^>]+data-measure-id="curate-failed-run-share"[\s\S]*?<div class="m2b">[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? '';
     assert.ok(failShareBlock, 'curate-failed-run-share cell exists');
@@ -383,7 +429,7 @@ test('curate daily charts, panel basis, and ended-day trend use the same day set
     }
     writeFileSync(join(curate, 'runs.jsonl'), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
 
-    const { html } = generateDashboard({ bank: root, reportData: buildFixtureReport({ offline: true }), offline: true, now: NOW_MS });
+    const { html } = generateDashboard({ bank: root, reportData: buildFixtureReport({ offline: true }), offline: true, now: NOW_MS, prImpacts: [] });
     const curateHtml = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/)?.[0] ?? '';
     const charts = [...curateHtml.matchAll(/<svg class="chart"[\s\S]*?<\/svg>/g)].map(m => m[0]);
     assert.equal(charts.length, 2, 'two daily charts rendered');
@@ -404,7 +450,7 @@ test('verifyHtml fails when visible displayed value or n is altered while hidden
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: true });
-    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS, prImpacts: [] });
 
     const alteredVal = html.replace(
       /(data-measure-id="sessions-per-week"[\s\S]*?<div class="m2v"><span class="v">)220(<\/span>)/,
@@ -435,7 +481,7 @@ test('tab badges equal registered measure counts per tab even when report has ex
     const tab = (mod.default?.row ?? '').split('/')[0].trim();
     if (tab) registeredCounts[tab] = (registeredCounts[tab] ?? 0) + 1;
   }
-  assert.deepEqual(registeredCounts, { curate: 6, orchestrate: 12, 'bank-memory': 13 });
+  assert.deepEqual(registeredCounts, { curate: 10, orchestrate: 12, 'bank-memory': 13 });
 
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-badges-'));
   try {
@@ -447,7 +493,7 @@ test('tab badges equal registered measure counts per tab even when report has ex
       ],
       skipped: [],
     };
-    const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
+    const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS, prImpacts: [] });
     for (const [tab, expected] of Object.entries(registeredCounts)) {
       const m = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd" title="(\\d+) measure">(\\d+)</i></button>`));
       assert.ok(m, `badge for tab ${tab} exists`);

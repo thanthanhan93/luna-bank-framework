@@ -30,5 +30,9 @@ export const MEASURES = [
   { name: 'curate-dropped-items-per-run', load: () => import('./measure/curate-dropped-items-per-run.mjs') },
   { name: 'curate-omissions-per-run', load: () => import('./measure/curate-omissions-per-run.mjs') },
   { name: 'curate-accept-share', load: () => import('./measure/curate-accept-share.mjs') },
+  { name: 'curate-accepted-items-per-run', load: () => import('./measure/curate-accepted-items-per-run.mjs') },
+  { name: 'curate-success-share', load: () => import('./measure/curate-success-share.mjs') },
+  { name: 'curate-usd-burned', load: () => import('./measure/curate-usd-burned.mjs') },
+  { name: 'curate-usd-per-kept-item', load: () => import('./measure/curate-usd-per-kept-item.mjs') },
   { name: 'knowledge-notes-unread-90d', load: () => import('./measure/knowledge-notes-unread-90d.mjs') },
 ];
