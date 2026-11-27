@@ -31,7 +31,7 @@ The choice matches the recommendation; no dissent to record.
 - **Moves to the practice item:** which parts are audited and how often, what starts an audit or a weekly measurement, dated follow-ups, the register from finding to decision. These are C1, C3, C4 and C5.
 - **Stays in the proposal, as instruments:** C2 (effect check per behaviour PR), C6 (guard outcome), C7 (eval history), O2 (run record), K6 (curate history). Each names the audit input it feeds.
 - **The proposal's version three has three parts,** as `docs/goals.md` in the repo: bank-memory, curate, orchestrate. Control is not a part.
-- **Where baselines live:** the Measure, Baseline and Bar cells of `docs/project-index.md` in the repo, as the project standard says (`personal_policies/project-standard.md` section 5 in the bank). The scorecard, if kept, fills those cells.
+- **Where baselines live:** the Measure, Baseline and Bar cells of `docs/project-index.md` in the repo, as the project standard says (`prompts/skills/utility/project-standard/SKILL.md` § Measure, baseline, bar). The scorecard, if kept, fills those cells.
 
 ## Not decided here
 
