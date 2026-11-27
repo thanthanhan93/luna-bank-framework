@@ -5,7 +5,8 @@ import { mds, load } from '../infra/fs.mjs';
 import { isUrlSource } from '../infra/util.mjs';
 import { fieldProblems } from './note.mjs';
 
-export const rulesDir = scope => join(BANK, 'rules', scope);
+export const rulesRoot = (bank = BANK) => join(bank, 'rules');
+export const rulesDir = (scope, bank = BANK) => join(rulesRoot(bank), scope);
 
 export const ruleItems = scope => mds(rulesDir(scope)).map(f => `rules/${scope}/${f.replace(/\.md$/, '')}`);
 

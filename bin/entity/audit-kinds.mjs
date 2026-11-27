@@ -85,6 +85,17 @@ export const KIND_TABLE = Object.freeze({
     name: 'session-role', v: 1, key: r => `${r.session}|${r.role}`,
     fields: { 1: { session: 'string', role: 'string' } },
   },
+  'rule-skill-stock': {
+    name: 'rule-skill-stock', v: 1, key: r => `${r.week}|${r.scope}`,
+    fields: { 1: {
+      scope: 'string',
+      ruleCount: 'number',
+      ruleTokens: 'number',
+      skillCount: 'number',
+      skillDescTokens: 'number',
+      skillBodyTokens: 'number',
+    } },
+  },
 });
 
 export function checkRow(kind, row, v, table = KIND_TABLE) {
