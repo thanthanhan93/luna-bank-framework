@@ -2,20 +2,82 @@
 // Reads agy's camelCase payload on stdin, calls bin/bank.mjs with the canonical Claude hook JSON, and translates the reply to agy's output.
 // Never imports bin/ (hook-standards rule 1). A failed bank call yields no reply: the host action proceeds.
 import { execFile } from 'node:child_process';
-import { readFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const script = join(root, 'bin/bank.mjs');
-// Broken checkout (no config): fail open with no bank calls, like the opencode adapter's adapterMs().
-const adapterMs = () => {
+const configPath = join(root, 'config/defaults.json');
+let cachedCfg;
+// Broken checkout (no config): fail open with no bank calls, like the opencode adapter's adapterCfg().
+const adapterCfg = () => {
+  if (cachedCfg !== undefined) return cachedCfg;
   try {
-    const ms = JSON.parse(readFileSync(join(root, 'config/defaults.json'), 'utf8'))?.timeouts?.adapter_ms?.default;
-    if (typeof ms === 'number') return ms;
-    throw new Error('missing adapter_ms');
-  } catch (e) { console.error('bank: config:', e.message); return null; }
+    const t = JSON.parse(readFileSync(configPath, 'utf8'))?.timeouts;
+    if (typeof t?.adapter_ms?.default !== 'number') throw new Error('missing adapter_ms');
+    const roleWaitMs = typeof t?.role_map_wait_ms?.default === 'number' ? t.role_map_wait_ms.default : 0;
+    return (cachedCfg = { adapterMs: t.adapter_ms.default, roleWaitMs });
+  } catch (e) { console.error('bank: config:', e.message); return (cachedCfg = null); }
 };
+
+const bankRoot = () => {
+  if (process.env.MEMORY_BANK) return process.env.MEMORY_BANK;
+  try { return realpathSync(join(homedir(), '.config', 'luna-bank', 'bank')); } catch {}
+  return join(homedir(), 'bank');
+};
+const agyDir = () => process.env.BANK_AGY_DIR || join(homedir(), '.gemini', 'antigravity-cli');
+
+let pidSeq = 0;
+const writeSessionPid = (sid, cwd, bankDir = bankRoot()) => {
+  const pid = process.ppid;
+  if (!sid || !cwd || !bankDir || !existsSync(bankDir) || !Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    const cache = join(bankDir, '.cache');
+    const ignore = join(cache, '.gitignore');
+    const dir = join(cache, 'agy-sessions');
+    mkdirSync(dir, { recursive: true });
+    if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
+    const file = join(dir, `${pid}.json`);
+    const tmpFile = `${file}.tmp-${process.pid}-${++pidSeq}`;
+    writeFileSync(tmpFile, JSON.stringify({ pid, sessionId: sid, cwd }) + '\n');
+    renameSync(tmpFile, file);
+    return true;
+  } catch (e) { console.error('bank: session pid:', e.message); return false; }
+};
+
+function findTranscript(input) {
+  if (typeof input.transcriptPath === 'string' && input.transcriptPath && existsSync(input.transcriptPath)) return input.transcriptPath;
+  const dirs = [];
+  if (typeof input.artifactDirectoryPath === 'string' && input.artifactDirectoryPath) dirs.push(input.artifactDirectoryPath);
+  if (typeof input.conversationId === 'string' && /^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(input.conversationId)) {
+    dirs.push(join(agyDir(), 'brain', input.conversationId));
+  }
+  for (const d of dirs) {
+    for (const name of ['transcript.jsonl', 'transcript_full.jsonl']) {
+      const p = join(d, '.system_generated', 'logs', name);
+      if (existsSync(p)) return p;
+    }
+  }
+  return '';
+}
+
+function hasUserInput(input) {
+  const file = findTranscript(input);
+  if (!file) return false;
+  try {
+    const raw = readFileSync(file, 'utf8');
+    if (!raw.includes('"USER_INPUT"')) return false;
+    for (const line of raw.split('\n')) {
+      if (!line.includes('USER_INPUT')) continue;
+      try { if (JSON.parse(line)?.type === 'USER_INPUT') return true; } catch {}
+    }
+  } catch {}
+  return false;
+}
+
+const isChild = input => input.lastUserInput === '' && !hasUserInput(input);
 
 // agy tool names, recorded from real runs (adapters/agy/fixtures/), to the canonical names guards match on.
 const TOOLS = { run_command: 'Bash', read_file: 'Read', write_file: 'Write', edit_file: 'Edit', invoke_subagent: 'Agent' };
@@ -27,9 +89,12 @@ function canonicalEvent(input) {
   const call = input.toolCall || {};
   const args = Object.fromEntries(Object.entries(call.args || {}).map(([k, v]) => [RENAME[snake(k)] ?? snake(k), v]));
   return {
+    cli: 'agy',
     hook_event_name: input.hookEventName === 'PreInvocation' ? 'UserPromptSubmit' : input.hookEventName,
     session_id: input.conversationId,
     cwd: input.cwd,
+    ...(input.transcriptPath ? { transcript_path: input.transcriptPath } : {}),
+    ...(input.artifactDirectoryPath ? { artifact_dir: input.artifactDirectoryPath } : {}),
     ...(input.hookEventName === 'PreInvocation' ? { prompt: input.lastUserInput } : {}),
     ...(call.name ? { tool_name: TOOLS[call.name] ?? call.name, tool_input: args } : {}),
   };
@@ -39,12 +104,22 @@ const parse = s => { try { return JSON.parse(s); } catch { return {}; } };
 const denyOf = out => { const r = parse(out), h = r.hookSpecificOutput || {}; return h.permissionDecision === 'deny' || r.decision === 'block' ? (h.permissionDecisionReason || r.reason || 'bank guard denied') : null; };
 const inject = texts => texts.length ? { injectSteps: texts.map(text => ({ systemMessage: { systemMessage: text } })) } : null;
 
+const ROLE_POLL_CMDS = new Set(['context', 'curate-bg', 'audit']);
+
 // One handler per agy event; each returns the agy reply object, or null for no reply.
 // PreToolUse must print nothing to proceed: probed 2026-11-25 on agy cli-1.5.16, `{}` and `{"decision":""}` both deny the call.
 const HANDLERS = {
-  async SessionStart({ run }) {
-    const parts = await Promise.all(['glossary', 'protocol', 'index', 'rules', 'works', 'skills'].map(name => run('context', name, ...(name === 'rules' ? ['--global'] : []))));
-    await Promise.all([run('skills-sync', '--hook'), run('log-sweep', '--bg'), run('backlog', 'sync', '--bg'), run('audit', 'snapshot', '--due', '--bg'), run('curate-bg', '--quiet')]);
+  async SessionStart({ run, input }) {
+    if (isChild(input)) return null;
+    writeSessionPid(input.conversationId, input.cwd);
+    const role = process.env.ORCA_TERMINAL_HANDLE ? parse(await run('context', 'role', '--session', input.conversationId)) : null;
+    const worker = role?.mode === 'worker';
+    const ctxNames = worker ? ['rules', 'skills'] : ['glossary', 'protocol', 'index', 'rules', 'works', 'skills'];
+    const parts = await Promise.all(ctxNames.map(name => run('context', name, ...(name === 'rules' ? ['--global'] : []))));
+    const bg = worker
+      ? [run('log-sweep', '--bg'), run('backlog', 'sync', '--bg')]
+      : [run('skills-sync', '--hook'), run('log-sweep', '--bg'), run('backlog', 'sync', '--bg'), run('audit', 'snapshot', '--due', '--bg'), run('curate-bg', '--quiet')];
+    await Promise.all(bg);
     return inject(parts.filter(Boolean));
   },
   async PreToolUse({ run, ev }) {
@@ -65,8 +140,11 @@ const HANDLERS = {
     if (!input.error) await run('guard', 'run', 'after-tool', '--cli', 'agy');
     return {};
   },
-  async Stop({ run }) {
-    await Promise.all([run('context-check'), run('sync', '--bg')]);
+  async Stop({ run, input }) {
+    if (isChild(input)) return null;
+    writeSessionPid(input.conversationId, input.cwd);
+    await Promise.all([run('context-check'), run('log-stub')]);
+    await run('sync', '--bg');
     return null;
   },
 };
@@ -78,13 +156,17 @@ async function main() {
   if (process.env.BANK_DUMP_EVENTS) {
     try { mkdirSync(process.env.BANK_DUMP_EVENTS, { recursive: true }); writeFileSync(join(process.env.BANK_DUMP_EVENTS, `${Date.now()}-${process.pid}.json`), JSON.stringify(input, null, 2)); } catch (e) { console.error('bank: event dump:', e.message); }
   }
-  const handler = HANDLERS[input.hookEventName], ms = adapterMs();
-  if (!handler || ms === null) return;
+  const handler = HANDLERS[input.hookEventName], c0 = adapterCfg();
+  if (!handler || c0 === null) return;
   const ev = canonicalEvent(input);
-  const run = (...argv) => new Promise(ok => {
-    const c = execFile(process.execPath, [script, ...argv], { cwd: input.cwd || process.cwd(), timeout: Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || ms }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); });
-    c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(ev));
-  });
+  const run = (...argv) => {
+    const extraWait = process.env.ORCA_AGENT_LAUNCH && ROLE_POLL_CMDS.has(argv[0]) ? (Number(process.env.BANK_ROLE_MAP_WAIT_MS) || c0.roleWaitMs) : 0;
+    const timeout = (Number(process.env.BANK_ADAPTER_TIMEOUT_MS) || c0.adapterMs) + extraWait;
+    return new Promise(ok => {
+      const c = execFile(process.execPath, [script, ...argv], { cwd: input.cwd || process.cwd(), timeout }, (e, out) => { if (e) console.error('bank:', e.message); ok(e ? '' : out.trim()); });
+      c.stdin.on('error', () => {}); c.stdin.end(JSON.stringify(ev));
+    });
+  };
   const reply = await handler({ run, ev, input });
   if (reply) process.stdout.write(JSON.stringify(reply));
 }

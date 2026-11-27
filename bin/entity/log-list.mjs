@@ -10,7 +10,7 @@ import { ageText, day, clock } from '../infra/time.mjs';
 import { sessionOf, logDate, logSlug, logOpenMs, logBacklogId, closedMs, startedMs } from './log.mjs';
 import { isStub, stubNoise } from './stub.mjs';
 import { itemIntent } from './backlog.mjs';
-import { opencodeSessionsDir } from './cache.mjs';
+import { opencodeSessionsDir, agySessionsDir } from './cache.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 
 export function logs(proj) {
@@ -50,7 +50,10 @@ export function readSessionPids({ bank = BANK, claudeDir, alive = pidAlive } = {
   const bySession = new Map();
   const cDir = claudeDir ?? join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'sessions');
   readPidDir(cDir, alive, bySession, false);
-  if (bank) readPidDir(opencodeSessionsDir(bank), alive, bySession, true);
+  if (bank) {
+    readPidDir(opencodeSessionsDir(bank), alive, bySession, true);
+    readPidDir(agySessionsDir(bank), alive, bySession, true);
+  }
   return { bySession };
 }
 

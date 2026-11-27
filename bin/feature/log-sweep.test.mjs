@@ -261,3 +261,46 @@ test('sweep: opencode pid file gates opencode sessions (live idle >2h skipped; d
   assert.deepEqual(r, { scanned: 1, wrote: 1, skipped: 0 });
   assert.deepEqual(w.calls.map(c => c.session_id), ['ses_dead_new']);
 });
+
+test('log-sweep CLI: sweeps idle/dead agy sessions from BANK_AGY_DIR and skips live agy pids and child conversations', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { pathToFileURL } = await import('node:url');
+  const dead = spawnSync(process.execPath, ['-e', '']).pid;
+  const home = tmp(), bank = tmp(), repo = mkrepo('agy-swp'), agyDir = tmp('agy-dir-'), agyPidDir = join(bank, '.cache', 'agy-sessions');
+  mkdirSync(join(agyDir, 'brain'), { recursive: true });
+  mkdirSync(agyPidDir, { recursive: true });
+  const db = new DatabaseSync(join(agyDir, 'conversation_summaries.db'));
+  db.exec('create table conversation_summaries (conversation_id text primary key, workspace_uris text, parent_conversation_id text)');
+  const ins = db.prepare('insert into conversation_summaries values (?,?,?)');
+  ins.run('agylive1-0000', JSON.stringify([pathToFileURL(repo).href]), '');
+  ins.run('agydead2-0000', JSON.stringify([pathToFileURL(repo).href]), '');
+  ins.run('agychld3-0000', JSON.stringify([pathToFileURL(repo).href]), 'agylive1-0000');
+  db.close();
+  const p1 = JSON.parse(readFileSync(new URL('../../adapters/agy/fixtures/transcript-p1-records.json', import.meta.url), 'utf8'));
+  const putTr = (id, rows, ageSec) => {
+    const d = join(agyDir, 'brain', id, '.system_generated', 'logs');
+    mkdirSync(d, { recursive: true });
+    const f = join(d, 'transcript.jsonl');
+    writeFileSync(f, rows.map(x => JSON.stringify(x)).join('\n') + '\n');
+    const t = Date.now() / 1000 - ageSec;
+    utimes(f, t, t);
+  };
+  putTr('agylive1-0000', p1, 3 * 3600);
+  putTr('agydead2-0000', p1, 10);
+  putTr('agychld3-0000', p1.slice(1), 3 * 3600);
+  writeFileSync(join(agyPidDir, `${process.pid}.json`), JSON.stringify({ pid: process.pid, sessionId: 'agylive1-0000', cwd: repo }));
+  writeFileSync(join(agyPidDir, `${dead}.json`), JSON.stringify({ pid: dead, sessionId: 'agydead2-0000', cwd: repo }));
+  const r = spawnSync(process.execPath, [SCRIPT, 'log-sweep'], {
+    env: { ...process.env, HOME: home, CLAUDE_CONFIG_DIR: join(home, '.claude'), BANK_OPENCODE_DB: join(home, 'none.db'), MEMORY_BANK: bank, BANK_AGY_DIR: agyDir },
+    cwd: tmp(),
+    encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const logDir = join(bank, 'work', 'agy-swp', 'log');
+  const stubs = readdirSync(logDir).filter(f => f.includes('-stub-'));
+  assert.equal(stubs.some(f => f.includes('agydead2')), true, 'dead agy pid swept at once');
+  assert.equal(stubs.some(f => f.includes('agylive1')), false, 'live agy pid idle >2h skipped');
+  assert.equal(stubs.some(f => f.includes('agychld3')), false, 'child conversation skipped');
+  const stubBody = readFileSync(join(logDir, stubs.find(f => f.includes('agydead2'))), 'utf8');
+  assert.match(stubBody, /^closed: 2026-11-27T08:03:33\.000Z$/m);
+});
