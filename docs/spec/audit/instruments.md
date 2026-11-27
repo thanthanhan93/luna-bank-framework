@@ -319,6 +319,8 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure id `session-start-chars` (`bin/feature/audit/measure/session-start-chars.mjs`), per project, unit chars.
+- Measure id `cleanup-actions-per-month` (`bin/feature/audit/measure/cleanup-actions-per-month.mjs`): per calendar month from `action-ledger` `clean:<type>` rows (`merge`, `compress`, `demote`, `promote`, `remove`), event counts (`clean-<type>-count`, unit `events`) and summed `before - after` tokens (`clean-<type>-tokens`, unit `tokens`).
+- Measure id `cleanup-tokens-saved-per-batch` (`bin/feature/audit/measure/cleanup-tokens-saved-per-batch.mjs`): per calendar month from `action-ledger` `clean:<type>` rows grouped by session (or calendar day fallback) within each project, emitting `batches` (unit `batches`), `tokens-saved`, `tokens-per-batch`, and per-batch `batch-<YYYY-MM-DD>` rows (unit `tokens`).
 - Inputs: bank check output fields `sizes[].scope` and `sizes[].session`; `CONTEXT_WARN`.
 - Steps: read the session size per scope.
 
