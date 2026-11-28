@@ -40,7 +40,7 @@ Soft guidance for `prompts/pstack/orca.md`, not enforced.
 
 ## Route
 - Target is this session's CLI: in-session subagent.
-- Target is another CLI: Orca worker via the `orchestration` skill, even where a playbook says subagent.
+- Target is another CLI: Orca worker via the `orchestration` skill, even where a playbook says subagent; never a bare CLI run from a shell (`opencode run`, `agy`).
 - Item lead: its own Orca session in the item worktree, one per item, CLI from the `lead` column.
 
 ## Model
