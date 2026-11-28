@@ -71,10 +71,10 @@ The before-and-after numbers help investigate a change, but on their own they do
 
 ## What do the measures tell you?
 
-The report and dashboard have 53 measures, split across the dashboard's 4 tabs.
+The report and dashboard have 54 measures, split across the dashboard's 4 tabs.
 Each measure answers one question, listed below by tab.
 
-### Tab Overview (9)
+### Tab Overview (10)
 
 | Measure | Answers the question |
 |---|---|
@@ -86,6 +86,7 @@ Each measure answers one question, listed below by tab.
 | `knowledge-notes-created-per-week` | New knowledge notes created per week? |
 | `sessions-per-cli-role-week` | Which CLIs and roles run the most sessions per week? |
 | `cost-by-model` | How does weekly session cost split by model? |
+| `role-model-cost-week` | How does weekly cost split by role group and model? |
 | `cost-by-project` | Which projects burn the most session cost? |
 
 ### Tab Curate (13)

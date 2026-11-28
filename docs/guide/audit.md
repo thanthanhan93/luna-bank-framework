@@ -71,10 +71,10 @@ Các số trước và sau giúp điều tra thay đổi, nhưng tự chúng kh�
 
 ## Các measure cho biết điều gì?
 
-Report và dashboard có 53 measure, chia vào 4 tab của dashboard.
+Report và dashboard có 54 measure, chia vào 4 tab của dashboard.
 Mỗi measure trả lời một câu hỏi, liệt kê dưới đây theo tab.
 
-### Tab Tổng quan (9)
+### Tab Tổng quan (10)
 
 | Measure | Trả lời câu hỏi |
 |---|---|
@@ -86,6 +86,7 @@ Mỗi measure trả lời một câu hỏi, liệt kê dưới đây theo tab.
 | `knowledge-notes-created-per-week` | Số knowledge note tạo mới mỗi tuần? |
 | `sessions-per-cli-role-week` | CLI và role nào chạy nhiều session nhất trong tuần? |
 | `cost-by-model` | Chi phí session mỗi tuần chia theo model ra sao? |
+| `role-model-cost-week` | Chi phí tuần theo nhóm role và model ra sao? |
 | `cost-by-project` | Project nào tiêu tốn nhiều chi phí session nhất? |
 
 ### Tab Curate (13)
