@@ -7,6 +7,8 @@ const AGENT_ROLE_GROUP = {
   explore: 'generic',
   Explore: 'generic',
   Plan: 'generic',
+  research: 'researcher',
+  worker: 'generic',
 };
 
 function mapAgentToGroup(agent) {
@@ -17,16 +19,20 @@ function mapAgentToGroup(agent) {
   return agent;
 }
 
+const normalizeRole = role => (role && Object.hasOwn(AGENT_ROLE_GROUP, role) ? AGENT_ROLE_GROUP[role] : role);
+const hasNamedRole = (roleMap, sid) => Boolean(roleMap[sid] && roleMap[sid] !== 'worker');
+
 const isRootRow = r => (r.platform === 'claude-code' ? !r.agent || r.agent === 'main' : !r.parent);
 
+// Claude role coverage is 0% in <=2026-W47 because role-map-worker-sessions started recording Claude UUIDs in 2026-W48; basename/sessionId join matches.
 function roleGroupOf(r, roleMap) {
   if (isRootRow(r)) {
-    const reg = roleMap[r.session];
+    const reg = normalizeRole(roleMap[r.session]);
     if (reg) return reg;
     if (r.platform === 'opencode' && r.agent && r.agent !== 'build' && r.agent !== 'plan') return mapAgentToGroup(r.agent);
     return 'user';
   }
-  if (r.platform !== 'claude-code' && roleMap[r.session]) return roleMap[r.session];
+  if (r.platform !== 'claude-code' && roleMap[r.session]) return normalizeRole(roleMap[r.session]);
   return mapAgentToGroup(r.agent);
 }
 
@@ -35,7 +41,7 @@ function resolveItem(r, backlogClaims) {
   if (!dir) return '';
   let branch = backlogClaims?.branches?.[dir] || '';
   if (!branch) {
-    const m = /\/\.worktrees\/([^/]+)$/.exec(dir);
+    const m = /\/\.worktrees\/([^/]+)/.exec(dir);
     if (m) branch = m[1];
   }
   if (!branch) return '';
@@ -71,6 +77,7 @@ function compute(rows, { period, forever }) {
   const itemBuckets = new Map();
   const rootsByPf = new Map();
 
+  const childItems = [];
   for (const r of all) {
     const pf = r.platform;
     const group = roleGroupOf(r, roleMap);
@@ -90,12 +97,19 @@ function compute(rows, { period, forever }) {
       ib.sessions.add(r.session);
     }
 
-    const rootId = r.parent ?? r.session;
-    let pfRoots = rootsByPf.get(pf);
-    if (!pfRoots) rootsByPf.set(pf, pfRoots = new Map());
-    const prev = pfRoots.get(rootId) ?? { hasRole: Boolean(roleMap[rootId]), hasItem: false };
-    if (item) prev.hasItem = true;
-    pfRoots.set(rootId, prev);
+    if (isRootRow(r)) {
+      let pfRoots = rootsByPf.get(pf);
+      if (!pfRoots) rootsByPf.set(pf, pfRoots = new Map());
+      const prev = pfRoots.get(r.session) ?? { hasRole: hasNamedRole(roleMap, r.session), hasItem: false };
+      if (item) prev.hasItem = true;
+      pfRoots.set(r.session, prev);
+    } else if (item) {
+      childItems.push({ pf, rootId: r.parent ?? r.session });
+    }
+  }
+  for (const { pf, rootId } of childItems) {
+    const root = rootsByPf.get(pf)?.get(rootId);
+    if (root) root.hasItem = true;
   }
 
   const out = [];
