@@ -13,7 +13,7 @@ Who moves a backlog item through its statuses, and when. Item format and command
   - When work finishes in-session without meeting those conditions, no item is needed.
   - Once in the item worktree, run `backlog claim <id>` and name the id and Intent in that turn's reply.
   - At handoff, never create, claim or edit items.
-- Running: right after the claim, before any worker starts, the mover runs `backlog assign <id> <agent>`, then `backlog status <id> running` (add `--dispatch <id>` when an Orca worker owns it).
+- Running: right after the claim, the mover runs `backlog assign <id> <agent>`, then `backlog status <id> running`; when an Orca worker owns the item, add `--dispatch <id>` after `worker-start` returns the dispatch id.
 - Todo:
   - After each log write, before opening the item's PR, before reporting a unit done, and before turning away from an unfinished item, update the linked item's Todo through `backlog todo`.
   - Before each `backlog todo --done` call, run `backlog show <id>`; indices renumber after every call.
