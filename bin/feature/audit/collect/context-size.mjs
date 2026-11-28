@@ -18,7 +18,7 @@ function readSizes(bank) {
 export default {
   kind: 'context-size',
   async collect({ bank } = {}) {
-    const warn = cfg('context.warn_chars');
+    const warn = cfg('context.total_warn_chars');
     let sizes;
     if (bank && realOrSelf(bank) !== realOrSelf(BANK)) {
       sizes = readSizes(bank);

@@ -12,7 +12,7 @@ const { gate, curateBg } = await import('./bg.mjs');
 const { releaseLock, lockToken } = await import('../../infra/lock.mjs');
 const { appendRunEnd } = await import('../../entity/run-state.mjs');
 const { cfgDefault } = await import('../../infra/config.mjs');
-const FAILED_COOLDOWN_MS = cfgDefault('windows.curate_failed_cooldown_ms');
+const FAILED_COOLDOWN_MS = cfgDefault('curate.failed_cooldown_ms');
 
 const H = 36e5, D = 864e5;
 const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {

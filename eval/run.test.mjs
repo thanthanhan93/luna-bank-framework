@@ -5,7 +5,7 @@ import { join, dirname, basename } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { tmp } from '../bin/testkit.mjs';
 import { cfgDefault } from '../bin/infra/config.mjs';
-const OUT_MAX = cfgDefault('context.out_max_chars');
+const OUT_MAX = cfgDefault('context.slice_max_chars');
 import { questions } from './questions.mjs';
 import { build, dryRun, runQuestions } from './run.mjs';
 

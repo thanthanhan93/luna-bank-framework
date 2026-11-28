@@ -17,6 +17,9 @@ import { skipSessionError } from './prep.mjs';
 import { preflightWorstMs } from './preflight.mjs';
 
 const EXIT_UNKNOWN_RUN = 3;
+const POLL_MS = 5000;
+const SPIN_MS = 25;
+const KILL_GRACE_MS = 2000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const line = r => `run ${r.run} ${r.state} ${r.project}`;
 
@@ -46,11 +49,11 @@ async function waitFor(found, st, capMs, pollMs) {
     if (f) return f;
     if (st.exit !== null) return found();
     if (Date.now() >= end) return null;
-    await sleep(Math.min(pollMs, cfg('timeouts.curate_spin_ms')));
+    await sleep(Math.min(pollMs, SPIN_MS));
   }
 }
 
-export const startWindowMs = (env = process.env) => preflightWorstMs(env) + cfg('timeouts.curate_start_ms', env);
+export const startWindowMs = (env = process.env) => preflightWorstMs(env) + cfg('curate.start_wait_ms', env);
 
 // True once the child's process group is gone (signal 0 probes without signalling), polled up to graceMs. The group, not the child: role CLIs it spawned share it.
 async function goneWithin(st, killImpl, graceMs) {
@@ -58,7 +61,7 @@ async function goneWithin(st, killImpl, graceMs) {
   for (;;) {
     try { killImpl(-st.pid, 0); } catch (e) { if (e?.code === 'ESRCH') return true; }
     if (Date.now() >= end) return false;
-    await sleep(Math.min(cfg('timeouts.curate_spin_ms'), graceMs));
+    await sleep(Math.min(SPIN_MS, graceMs));
   }
 }
 
@@ -70,7 +73,7 @@ async function stopChild(st, killImpl, graceMs) {
   return false;
 }
 
-export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cacheDir = curateDir(BANK), startMs = startWindowMs(), pollMs = cfg('timeouts.curate_poll_ms'), killGraceMs = cfg('timeouts.curate_kill_grace_ms') } = {}) {
+export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cacheDir = curateDir(BANK), startMs = startWindowMs(), pollMs = POLL_MS, killGraceMs = KILL_GRACE_MS } = {}) {
   const all = o.all === true;
   const explicit = typeof o.project === 'string';
   const resumeId = typeof o.resume === 'string' && /^[\w.-]+$/.test(o.resume) ? o.resume : null;
@@ -183,7 +186,7 @@ function printWhy(dir) {
   for (const f of roleSaveFiles(dir)) console.log(`stdout ${f}`);
 }
 
-export async function status(run, wait, { why = false, cacheDir = curateDir(BANK), pollMs = cfg('timeouts.curate_poll_ms'), maxMs = cfg('timeouts.curate_status_wait_ms') } = {}) {
+export async function status(run, wait, { why = false, cacheDir = curateDir(BANK), pollMs = POLL_MS, maxMs = cfg('curate.status_wait_ms') } = {}) {
   const dir = typeof run === 'string' && run ? join(cacheDir, run) : null;
   if (!dir || !/^[\w.-]+$/.test(run) || !readStatus(dir)) {
     console.error(`bank: curate status: unknown run ${run || '(none)'}; usage: bank curate status <run> [--wait] [--why]`);

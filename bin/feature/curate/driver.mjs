@@ -15,7 +15,7 @@ import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } fr
 import { spawnRole, ROLES } from './runner.mjs';
 import { preflight } from './preflight.mjs';
 
-export const CLI_TIMEOUT_MS = cfg('timeouts.curate_cli_ms');
+export const CLI_TIMEOUT_MS = cfg('curate.agent_timeout_ms') / 4;
 
 const BANK_JS = join(ROOT, 'bin', 'bank.mjs');
 const lines = o => Object.entries(o).map(([k, v]) => `${k}=${v}`).join('\n');
