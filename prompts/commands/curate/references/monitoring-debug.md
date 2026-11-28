@@ -44,7 +44,7 @@ The shared directory is `<bank>/.cache/curate/`.
 - `bg.log` holds stderr from the detached background child. It is shared across runs, so correlate its messages with a run ID and time; it is not a per-run trace.
 - `runs.jsonl` is the append-only ledger behind `bank curate runs`. It records completed attempts, not every state transition or a process that died without appending an end record.
 - `bg.lock` is the global background-run lock, not a diagnosis by itself. Check running state before interpreting it.
-- The SessionStart `context works` notice and `bank ui` show a brief ready, failed, or skipped notice. They do not replace `status --why`.
+- `bank ui` shows a brief ready, failed, or skipped notice. It does not replace `status --why`.
 
 A failed status records `infra`, `timeout`, or `content` in `class`.
 The class describes the recorded error, not a proven root cause.

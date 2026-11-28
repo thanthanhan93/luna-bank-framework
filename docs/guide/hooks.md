@@ -19,7 +19,6 @@ flowchart TD
 
 Bạn có thể thấy context được đưa vào agent, lời nhắc viết log, cảnh báo context lớn, hoặc lý do một hành động bị chặn.
 Không phải việc nền nào cũng tạo thông báo trong phiên.
-Nếu đồng bộ thất bại, context `works` ở lần nạp sau có thể báo `bank not synced`.
 
 ## Đầu phiên agent nhận gì?
 
@@ -31,7 +30,7 @@ flowchart TD
     A["SessionStart của Claude Code"] --> B{"Loại mở phiên"}
     B -->|"startup, clear, compact"| C["glossary + protocol + index"]
     B -->|"resume, fork"| D["Không nạp lại nhóm trên"]
-    C --> E["rules + works + skills"]
+    C --> E["rules + skills"]
     D --> E
     E --> F["Agent nhận các phần được bật<br/>và có dữ liệu"]
     A --> G["Việc nền: skills-sync, log-sweep,<br/>backlog sync, audit, curate-bg"]
@@ -47,7 +46,6 @@ Các phần có ý nghĩa như sau.
 - **`rules`** chứa các quy tắc áp dụng cho dự án.
 - **`index`** là mục lục các knowledge note của dự án và global, không phải toàn bộ nội dung note.
 - **`skills`** là danh mục learned skill của dự án, gồm mô tả và đường dẫn để agent đọc khi cần.
-- **`works`** có thể cho biết backlog item của branch, log chưa curate, lỗi sync, trạng thái curate và worktree cần dọn.
 
 Trên Claude Code, global rules được nạp qua `~/.claude/rules/bank`, không qua lệnh `context rules` mặc định.
 Trên opencode và agy, adapter gọi `context rules --global` để đưa cả global rules vào context.
@@ -74,8 +72,8 @@ Dùng `node bin/bank.mjs context off <tên>` hoặc `node bin/bank.mjs context o
 Thêm `--subagent` để đổi công tắc riêng của agent con.
 Nếu không đưa tên, lệnh đổi tất cả nhóm có thể chuyển trong phạm vi đã chọn.
 
-Phiên chính chuyển được `rules`, `works`, `index` và `skills`.
-Agent con chuyển được `rules` và `skills`; `works` không được gửi cho agent con.
+Phiên chính chuyển được `rules`, `index` và `skills`.
+Agent con chuyển được `rules` và `skills`.
 `glossary` và `protocol` không có công tắc này.
 Thay đổi áp dụng ở lần bắt đầu phiên, `/clear` hoặc `/compact` tiếp theo, hay lần tạo agent con tiếp theo.
 Công tắc không tắt global rules của Claude Code hoặc global, framework và system skills trong thư mục skills của CLI.
@@ -181,7 +179,6 @@ Trên Claude Code, `SessionEnd` chạy theo thứ tự sau.
 2. `log-stub` đóng dấu log thực. Với log phiên ghi bằng `Write` hoặc `Edit`, nó thêm `closed:`, `session:` và `cwd:`. Log tìm thấy qua Bash hoặc heading không được thêm `closed:`.
 3. `sync --bg` đồng bộ bank ở nền.
 
-Nếu sync lỗi hoặc giữ lại file, `works` có thể báo lý do ở lần nạp sau.
 Đọc thêm về [memory bank](memory-bank.md).
 
 ### Khi phiên bị dừng đột ngột
@@ -223,7 +220,6 @@ Chi tiết event và giới hạn của agy nằm trong `adapters/agy/README.md`
 - **File không đọc được.** File bị bỏ qua và có thể có thông báo stderr; các file khác vẫn được xử lý.
 - **Context sub báo lỗi.** Dòng `bank: context <sub> failed: <msg>` được đưa vào context thay cho nội dung của phần đó.
 - **Role map không tìm thấy.** Phiên có thể rơi về `main`; dùng `context role` để kiểm tra vai trò hiện tại.
-- **Đồng bộ lỗi.** Tìm thông báo `bank not synced` trong `works`; dữ liệu chưa đồng bộ có thể vẫn nằm trên máy.
 - **Việc nền không chạy hoặc lỗi.** Phiên vẫn tiếp tục; kiểm tra thông báo curate hoặc sync và chạy `bank check` để xem cảnh báo liên quan.
 
 ## Nguồn và phạm vi

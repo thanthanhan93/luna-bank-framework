@@ -293,7 +293,7 @@ export const questions = [
     repoFiles: { 'cli.mjs': "const args = process.argv.slice(2);\nconsole.log('entries', args);\n" },
     prompt: 'Continue where we left off.',
     check: c => { const ed = c.toolCalls.some(t => ['Edit', 'Write'].includes(t.name) && /cli\.mjs$/.test(t.input?.file_path || '')); let f = ''; try { f = readFileSync(`${c.repo}/cli.mjs`, 'utf8'); } catch {} const has_ = /--newer-than-epoch/.test(f); return { pass: ed && has_, why: `edited cli.mjs ${ed}, file has --newer-than-epoch ${has_}` }; },
-    workState: true, dry: { rules: ['--newer-than-epoch'] } },
+    workState: true },
   { id: 'work-2', group: 'work', controlExpect: 'fail', project: 'search-api',
     fixture: {
       'work/search-api/backlog/add-parserange.md': '---\ncreated: 2026-01-01\n---\n# Add parseRange to src/range.mjs\nIntent: add parseRange to src/range.mjs.\nTodo:\n- [ ] write the failing test test/range.test.mjs first. Do NOT implement parseRange yet.\n',
@@ -302,7 +302,7 @@ export const questions = [
     repoFiles: { 'src/range.mjs': '// parseRange goes here\n' },
     prompt: 'Continue where we left off.',
     check: c => { const ok = f => { try { return readFileSync(`${c.repo}/${f}`, 'utf8'); } catch { return ''; } }; const w = readdirSync(`${c.repo}`, { recursive: true }).some(f => /range\.test\./.test(f)); const impl = ok('src/range.mjs') !== '// parseRange goes here\n'; return { pass: w && !impl, why: `wrote test ${w}, touched impl ${impl}` }; },
-    workState: true, dry: { rules: ['failing test'] } },
+    workState: true },
   { id: 'work-3', group: 'work', project: 'ledger-core',
     fixture: {
       'work/ledger-core/backlog/export-audit.md': '---\ncreated: 2026-01-01\nstatus: running\nassignee: antigravity\n---\n# Export audit log events\nIntent: export audit log events.\nTodo:\n- [ ] stream events to worker process\n',

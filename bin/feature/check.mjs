@@ -13,7 +13,7 @@ import { color } from '../infra/color.mjs';
 import { sessionOf, logDate, archivedLog } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
 import { DATE_RE, today, isSessionDir } from '../infra/time.mjs';
-import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, worksOutput, indexOutput, skillsOutput, indexOver } from './context.mjs';
+import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, indexOutput, skillsOutput, indexOver } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { items, doneItems } from '../entity/backlog.mjs';
 import { rulesOf } from '../entity/rule.mjs';
@@ -239,13 +239,12 @@ export function checkData(allScopes = false) {
     if (sd > skillsDescWarn && (!p || gd <= skillsDescWarn)) warn.push(`warn: skills (${tag}): learned descriptions total ${sd} chars, warn at ${skillsDescWarn}`);
     const pn = p ? ruleChars(p) : 0;
     if (pn > rulesWarn) warn.push(`warn: rules/${p}: ${pn} chars, warn at ${rulesWarn}`);
-    const r = rulesOutput(p), w = worksOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k };
+    const r = rulesOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k };
     for (const { context: name } of CONTEXT_LAYERS) bound(`context ${name} (${tag})`, out[name]);
-    bound(`context works (${tag})`, w);
-    const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: off.has('index') ? 0 : i.length, skills: off.has('skills') ? 0 : k.length, works: off.has('works') ? 0 : w.length };
-    const session = shared.glossary + shared.protocol + gn + gd + parts.rules + parts.skills + parts.index + parts.works;
+    const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: off.has('index') ? 0 : i.length, skills: off.has('skills') ? 0 : k.length };
+    const session = shared.glossary + shared.protocol + gn + gd + parts.rules + parts.skills + parts.index;
     if (session > contextWarn) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${contextWarn}`);
-    sizes.push({ scope: tag, rules: r.length, works: w.length, index: i.length, lines: lines(i), skills: k.length, parts, session });
+    sizes.push({ scope: tag, rules: r.length, index: i.length, lines: lines(i), skills: k.length, parts, session });
     if (i && lines(i) > indexMax) bad.push(`context index (${tag}): over ${indexMax} lines`);
     if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${indexMax}-line cap (head and scope headers count), collapsed to one line per scope`);
   }
@@ -294,7 +293,7 @@ export function formatCheck({ bad, warn, sizes, shared }) {
     const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${indexMax}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.session} / ${contextWarn}  (${pct(s)}%)${s.session > contextWarn ? ' !' : ''}`;
     out.push(rowColor(s) ? color(rowColor(s), row) : row);
   }
-  out.push(`  works: ${sizes.map(s => `${s.scope} ${s.works}`).join(', ')}`, `  glossary ${shared.glossary}, protocol ${shared.protocol}`);
+  out.push(`  glossary ${shared.glossary}, protocol ${shared.protocol}`);
   return out.join('\n');
 }
 const printCheck = d => { console.log(formatCheck(d)); return d.bad.length ? 1 : 0; };

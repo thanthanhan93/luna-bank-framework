@@ -42,7 +42,6 @@ Git-tracked (`bank:`) vs machine-local (`bank:.cache/`, self-gitignored) split s
 | `bank:.cache/curate/<run>/status.json`, `units.json` | `writeStatus()` (`bin/entity/run-state.mjs`), `bin/feature/curate/prep.mjs` | `readStatus()` / `runState()` (`drive.mjs`, `bg.mjs`, `context.mjs`, `collect/curate-run.mjs`, `collect/curate-units.mjs`) | `curate-*` (via `curate-run`) |
 | `bank:.cache/curate/bg.log`, `bg-skip.json`, `bg-off` | `bin/feature/curate/bg.mjs`, `bin/feature/curate/drive.mjs` | `bg.mjs`, `context.mjs` (`bg-skip.json` notice) | none (background curate control & log) |
 | `bank:.cache/sweep-seen` | `bin/feature/log-sweep.mjs` | `bin/feature/log-sweep.mjs` | none (dedup marker for swept transcripts) |
-| `bank:.cache/sync-fail` | `writeSyncFail()` (`bin/entity/cache.mjs`) from `bin/feature/sync.mjs` | `readSyncFail()` (`bin/feature/context.mjs`) | none (session-start warning) |
 | `bank:.cache/backlog-sync.json` | `writeSyncCache()` (`bin/entity/cache.mjs`) from `bin/feature/backlog-sync.mjs` | `readSyncCache()` (`bin/feature/backlog-sync.mjs`) | none (GitHub PR/branch sync cache) |
 | `bank:.cache/context-off`, `.cache/context-off-subagent` | `bin/entity/context-switch.mjs` (`bank context off\|on`) | `bin/entity/context-switch.mjs` | none (context injection toggle flags) |
 

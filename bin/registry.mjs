@@ -1,6 +1,6 @@
 // Command registry: one owner of command names, help lines and order (USAGE order). Each entry loads its descriptor `{needsBank, stdin, run}` from bin/cmd/ by dynamic import, so importing this file loads no command and a hot command never pulls a cold module.
 export const COMMANDS = [
-  { name: 'context', help: ['context rules [--global]', 'context works', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context role [--session <id>]', 'context off|on [--subagent] [rules|works|index|skills ...]', 'context subagent --cli <claude|opencode>', 'context status'], load: () => import('./cmd/context.mjs') },
+  { name: 'context', help: ['context rules [--global]', 'context index', 'context skills', 'context glossary', 'context protocol', 'context agent <role>', 'context role [--session <id>]', 'context off|on [--subagent] [rules|index|skills ...]', 'context subagent --cli <claude|opencode>', 'context status'], load: () => import('./cmd/context.mjs') },
   { name: 'role-register', help: ['role-register --terminal <handle> --role <lead|reviewer|implementer|researcher|thinker|dumbee|comment-sicko|thermo-nuclear-reviewer|poteto-agent> [--item <id>]'], load: () => import('./cmd/role-register.mjs') },
   { name: 'log-stub', help: ['log-stub < hook.json'], load: () => import('./cmd/log-stub.mjs') },
   { name: 'log-sweep', help: ['log-sweep [--bg]'], load: () => import('./cmd/log-sweep.mjs') },

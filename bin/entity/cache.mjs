@@ -1,5 +1,5 @@
 // Cache entity: the one owner of the bank's `.cache` root (rebuildable, self-gitignored) and what lives directly under it.
-import { mkdirSync, writeFileSync, existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, existsSync, readFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 
 export const cacheRoot = bank => join(bank, '.cache');
@@ -19,16 +19,6 @@ export function initCacheDir(bank, { ignoreGitignoreError = false } = {}) {
   if (ignoreGitignoreError) { try { writeFileSync(ignore, '*\n'); } catch { } }
   else if (!existsSync(ignore)) writeFileSync(ignore, '*\n');
 }
-
-const syncFailPath = bank => join(cacheRoot(bank), 'sync-fail');
-export const readSyncFail = bank => { try { return readFileSync(syncFailPath(bank), 'utf8').split('\n')[0].trim(); } catch { return ''; } };
-export function writeSyncFail(bank, reason) {
-  initCacheDir(bank);
-  const path = syncFailPath(bank), tmpPath = `${path}.tmp-${process.pid}`;
-  writeFileSync(tmpPath, `${reason.replace(/\s+/g, ' ').trim()}\n`);
-  renameSync(tmpPath, path);
-}
-export const clearSyncFail = bank => rmSync(syncFailPath(bank), { force: true });
 
 export const syncKey = (proj, id) => `${proj}/${id}`;
 export const syncCachePath = bank => join(cacheRoot(bank), 'backlog-sync.json');

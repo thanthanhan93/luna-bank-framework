@@ -406,42 +406,43 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
   const t0 = c.sizes.find(z => z.scope === c.scope).session;
 
   let x = await (await fetch(`${base}/api/context`)).json();
-  assert.deepEqual(x.switchable, ['rules', 'index', 'skills', 'works']);
+  assert.deepEqual(x.switchable, ['rules', 'index', 'skills']);
   assert.deepEqual(x.off, []);
   assert.ok(!('chars' in x));
 
-  x = await (await post('name=works&set=off')).json();
-  assert.deepEqual(x.off, ['works']);
+  x = await (await post('name=index&set=off')).json();
+  assert.deepEqual(x.off, ['index']);
   const s1 = (await (await fetch(`${base}/api/check`)).json()).sizes.find(z => z.scope === c.scope);
-  assert.equal(s1.session, t0 - s1.works);
-  assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), 'works\n');
-  const cli = spawnBank(['context', 'works'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp() });
+  assert.equal(s1.session, t0 - s1.index);
+  assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), 'index\n');
+  const cli = spawnBank(['context', 'index'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp() });
   assert.equal(cli.stdout, '');
 
-  x = await (await post('name=works&set=on')).json();
+  x = await (await post('name=index&set=on')).json();
   assert.deepEqual(x.off, []);
 
   assert.equal((await post('name=glossary&set=off')).status, 400);
-  assert.equal((await post('name=works&set=maybe')).status, 400);
-  assert.equal((await post('name=works&set=off', {})).status, 403);
+  assert.equal((await post('name=index&set=maybe')).status, 400);
+  assert.equal((await post('name=index&set=off', {})).status, 403);
 });
 
 test('serve: /api/check row carries parts and session that move with the switches', async () => {
   const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
+  put(bank, 'knowledge/p/n.md', '---\nsource: x\ncreated: 2026-01-01\nsummary: NOTE\n---\nbody\n');
   const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
   const rowOf = async () => { const c = await (await fetch(`${base}/api/check`)).json(); return { c, row: c.sizes.find(z => z.scope === c.scope) }; };
 
   let { c, row } = await rowOf();
   assert.ok(row.parts);
-  const sh = c.shared, sum = r => sh.glossary + sh.protocol + sh.globalRules + sh.globalSkills + r.parts.rules + r.parts.skills + r.parts.index + r.parts.works;
+  const sh = c.shared, sum = r => sh.glossary + sh.protocol + sh.globalRules + sh.globalSkills + r.parts.rules + r.parts.skills + r.parts.index;
   assert.equal(row.session, sum(row));
 
   const before = row;
-  await post('name=works&set=off');
+  await post('name=index&set=off');
   ({ row } = await rowOf());
-  assert.equal(row.parts.works, 0);
-  assert.equal(row.session, before.session - before.works);
+  assert.equal(row.parts.index, 0);
+  assert.equal(row.session, before.session - before.index);
 
   const mid = row;
   await post('name=rules&set=off');
@@ -766,7 +767,7 @@ test('serve.html: Subagents is one compact row, switches keep their aria-labels'
     assert.deepEqual(subSwitches.map(b => b.getAttribute('aria-checked')), ['true', 'true']);
 
     const allSwitches = r.querySelectorAll('button[role="switch"]');
-    assert.deepEqual(allSwitches.map(b => b.getAttribute('aria-label')), ['rules', 'index', 'skills', 'works', 'subagent rules', 'subagent skills']);
+    assert.deepEqual(allSwitches.map(b => b.getAttribute('aria-label')), ['rules', 'index', 'skills', 'subagent rules', 'subagent skills']);
 
     subSwitches[1].click();
     await dom.settled();

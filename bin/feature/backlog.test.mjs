@@ -244,14 +244,6 @@ test('backlog claim: detached HEAD and non-git cwd are refused, no link written'
   assert.equal((await bl(tmp(), 'claim', 'the-item', '--project', 'lk2')).status, 1);
 });
 
-test('context works: a detached-HEAD worktree does not mark an unclaimed item as claimed by this branch', async () => {
-  const bank = SHARED_BANK, repo = mkrepo('lk3'), dwt = join(tmp(), 'dwt');
-  g(repo, 'worktree', 'add', '-q', '--detach', dwt);
-  put(bank, 'work/lk3/backlog/free-item.md', '# F\nIntent: x done\nTodo:\n');
-  const r = run(bank, dwt, 'context', 'works', '--project', 'lk3');
-  assert.doesNotMatch(r.stdout, /Claimed by this branch/);
-});
-
 test('backlog: concurrent claimants, context output, sort, tags, cap, unavailable', async () => {
   const bank = SHARED_BANK, repo = mkrepo('bl2');
 
@@ -270,13 +262,6 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, unavailabl
   assert.equal(late.status, 1);
   assert.match(late.stdout, /race-item taken by feat-r/);
 
-  const unbank = tmp(), unrepo = mkrepo('unreadable');
-  put(unbank, 'work/unreadable/backlog/item.md', '# Item\n');
-  chmodSync(join(unbank, 'work/unreadable/backlog'), 0o000);
-  const rUn = run(unbank, unrepo, 'context', 'works');
-  chmodSync(join(unbank, 'work/unreadable/backlog'), 0o755);
-  assert.equal(rUn.status, 0); assert.match(rUn.stdout, /backlog: unavailable/);
-
   const br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'work/bl2/backlog/own-task.md', '# Own Task\nIntent: finish it\nTodo:\n- [ ] do step 1\n');
   put(bank, 'work/bl2/backlog/own-task.claim', `${br}\n`);
@@ -285,10 +270,6 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, unavailabl
   put(bank, 'work/bl2/backlog/blocked-item.md', '---\nstatus: blocked\nassignee: dispatcher\n---\n# Blocked Item\nIntent: pick\n## Comments\n- 2026-11-21 10:00 dispatcher: user picks\n');
   put(bank, 'work/bl2/backlog/parked-item.md', '---\nstatus: todo\nwaits-on: CI is green\n---\n# Parked Item\nIntent: deploy\n');
   put(bank, 'work/bl2/backlog/open-item.md', '---\nstatus: ready\nassignee: claude\n---\n# Open Item\nIntent: go\nTodo:\n- [ ] wait (blocked: false positive)\n- [ ] run when ready\n');
-
-  const ctx = run(bank, repo, 'context', 'works').stdout;
-  assert.match(ctx, /Claimed by this branch: work\/bl2\/backlog\/own-task\.md\n# Own Task\nIntent: finish it\n- \[ \] do step 1\nNotes: read ## Notes in work\/bl2\/backlog\/own-task\.md for item context; read Handoff: in the previous session log \(bank recent\) when you need the last handoff\./);
-  assert.doesNotMatch(ctx, /taken-item|blocked-item|parked-item|open-item|Backlog \(/);
 
   const listOut = (await bl(repo, 'list')).stdout;
   assert.match(listOut, /- taken-item \[running\] \[drift: checkout missing\] @antigravity feat\/other/);
@@ -308,17 +289,6 @@ test('backlog: concurrent claimants, context output, sort, tags, cap, unavailabl
   for (let i = 0; i < 35; i++) put(capBank, `work/blcap/backlog/item-${String(i).padStart(2, '0')}.md`, `# Item ${i}\n`);
   const capList = (await bl(capRepo, 'list')).stdout;
   assert.equal(capList.split('\n').filter(l => l.startsWith('- item-')).length, 35);
-  assert.equal(run(capBank, capRepo, 'context', 'works').stdout, '');
-});
-
-test('context: claimed item filters out [x] lines', async () => {
-  const bank = SHARED_BANK, repo = mkrepo('blfilter');
-  const br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  put(bank, 'work/blfilter/backlog/task.md', '# Task\nTodo:\n- [x] done thing\n- [ ] next\n');
-  put(bank, 'work/blfilter/backlog/task.claim', `${br}\n`);
-  const ctx = run(bank, repo, 'context', 'works').stdout;
-  assert.match(ctx, /next/);
-  assert.doesNotMatch(ctx, /done thing/);
 });
 
 test('backlog list: long title clipped, explicit status/drift tags whole; missing title says why', async () => {

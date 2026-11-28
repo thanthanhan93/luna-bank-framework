@@ -65,17 +65,6 @@ export const doneParents = proj => {
   }
   return [...listed].filter(id => !blocked.has(id) && openIds.has(id)).sort();
 };
-export function worktreeLines(proj, all, wts, me) {
-  const out = [];
-  const linked = new Set(all.map(x => x.owner).filter(Boolean)), doneBy = new Map();
-  for (const d of doneItems(proj, Infinity)) if (d.branch && !linked.has(d.branch) && !doneBy.has(d.branch)) doneBy.set(d.branch, d.id);
-  for (const w of wts) {
-    if (w.main || (me && w.branch === me)) continue;
-    if (doneBy.has(w.branch)) out.push(`worktree of done item: ${w.path} (${doneBy.get(w.branch)})`);
-    else if (!linked.has(w.branch)) out.push(`worktree without item: ${w.path} (${w.branch || 'detached'})`);
-  }
-  return out;
-}
 export const closedTargets = (p, todos) => {
   const isDone = doneChecker(p);
   return new Set(todos.map(t => t.target).filter(id => !isOpen(p, id) && isDone(id)));

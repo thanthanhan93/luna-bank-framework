@@ -2898,7 +2898,7 @@ function dashItem(f, extra) {
 }
 
 const fmt = n => n.toLocaleString('en-US');
-const CTX_LIMIT = 45000, CTX_SUB = { rules: 'project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
+const CTX_LIMIT = 45000, CTX_SUB = { rules: 'project rules', index: 'knowledge note summaries', skills: 'project skill index' };
 const hbadge = (txt, cls) => el('span', txt, 'hbadge' + (cls ? ' ' + cls : ''));
 
 const PARTS = [
@@ -2909,7 +2909,6 @@ const PARTS = [
   { key: 'rules', label: 'rules', group: 'switch', css: '--part-rules' },
   { key: 'index', label: 'index', group: 'switch', css: '--part-index' },
   { key: 'skills', label: 'skills', group: 'switch', css: '--part-skills' },
-  { key: 'works', label: 'works', group: 'switch', css: '--part-works' },
 ];
 const partChars = (p, sh, z) => p.group === 'always' ? sh[p.src] : z.parts[p.key];
 const partDot = p => { const d = el('span', null, 'dot'); d.style.background = `var(${p.css})`; return d; };

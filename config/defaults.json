@@ -23,7 +23,6 @@
   "skills_listing_budget_chars": { "default": 20000, "env": "BANK_SKILLS_LISTING_BUDGET_CHARS" },
   "skills_max_count": { "default": 40, "env": "BANK_SKILLS_MAX_COUNT" },
   "index_max_lines": { "default": 120, "env": "BANK_INDEX_MAX_LINES" },
-  "cleanup_max_lines": { "default": 10, "env": "BANK_CLEANUP_MAX_LINES" },
   "ledger_slice_bytes": { "default": 20000, "env": "BANK_LEDGER_SLICE_BYTES" },
   "turn_nudge_turns": { "default": 10, "env": "BANK_TURN_NUDGE_TURNS" },
   "curate_stuck_turns": { "default": 5, "env": "BANK_CURATE_STUCK_TURNS" }

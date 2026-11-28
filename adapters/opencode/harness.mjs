@@ -21,7 +21,7 @@ export const ev = (type, sessionID, data = {}) => {
   return { ...rec, type, data: { ...rec.data, sessionID, ...data } };
 };
 
-export const MAIN_SET = ['context glossary', 'context index', 'context protocol', 'context rules --global', 'context skills', 'context works', 'skills-sync'];
+export const MAIN_SET = ['context glossary', 'context index', 'context protocol', 'context rules --global', 'context skills', 'skills-sync'];
 export const ERR = { result: { content: [{ type: 'text', text: 'out' }], metadata: { exit: 1 } } };
 
 export async function withEnv(patch, fn) {

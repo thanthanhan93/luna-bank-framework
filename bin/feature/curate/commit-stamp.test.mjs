@@ -46,11 +46,12 @@ test('new log created after commit is curated in next run; archived logs stay ar
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
   const f = join(b, 'work/p/log/2026-01-01-0200-b.md'), L = 'work/p/log/';
   put(b, L + 'archive/2026-01-01-0700-legacy.md', `Done:\nx\n`);
-  const nudge = () => { const repo = mkrepo('p'); return spawnSync('node', [SCRIPT, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout; };
-  assert.match(nudge(), /^1 session logs not curated/m);
+  const logListUrl = new URL('../../entity/log-list.mjs', import.meta.url).href;
+  const uncurated = () => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { logs } from ${JSON.stringify(logListUrl)}; process.stdout.write(JSON.stringify(logs('p')));`], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' }).stdout).real.length;
+  assert.equal(uncurated(), 1);
   assert.match(run(b, 'curate', 'prep', '--project', 'p').stdout, /nothing to curate/);
   writeFileSync(f, '---\nsession: sess-b2\n---\nDone:\nx\nFacts:\n- a fact\nLater:\n- more\n'); const old = Date.now() / 1000 - 2 * 3600; utimesSync(f, old, old);
-  assert.match(nudge(), /^2 session logs not curated/m);
+  assert.equal(uncurated(), 2);
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(b, '.cache/curate', runId(r.stdout), 'units.json'), 'utf8'));
   assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md']); assert.doesNotMatch(JSON.stringify(u), /legacy|0100-a/);

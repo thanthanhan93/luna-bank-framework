@@ -19,7 +19,6 @@ flowchart TD
 
 You may see context injected into the agent, prompts to write the log, warnings about large context, or the reason an action was blocked.
 Not every background job produces a notification in the session.
-If a sync fails, the `works` context on the next load may report `bank not synced`.
 
 ## What does the agent receive at session start?
 
@@ -31,7 +30,7 @@ flowchart TD
     A["Claude Code SessionStart"] --> B{"Session open kind"}
     B -->|"startup, clear, compact"| C["glossary + protocol + index"]
     B -->|"resume, fork"| D["Do not reload the group above"]
-    C --> E["rules + works + skills"]
+    C --> E["rules + skills"]
     D --> E
     E --> F["Agent receives the enabled parts<br/>that have data"]
     A --> G["Background: skills-sync, log-sweep,<br/>backlog sync, audit, curate-bg"]
@@ -47,7 +46,6 @@ The parts have the following meaning.
 - **`rules`** holds the rules that apply to the project.
 - **`index`** is the table of contents of the project's and global knowledge notes, not the full note content.
 - **`skills`** is the project's learned skill catalog, with descriptions and paths for the agent to read when needed.
-- **`works`** can indicate the branch's backlog item, uncurated logs, sync errors, curate status and worktrees to clean up.
 
 On Claude Code, global rules are loaded through `~/.claude/rules/bank`, not through the default `context rules` command.
 On opencode and agy, the adapter calls `context rules --global` to bring global rules into context.
@@ -74,8 +72,8 @@ Use `node bin/bank.mjs context off <name>` or `node bin/bank.mjs context on <nam
 Add `--subagent` to change a subagent's own switches.
 Without a name, the command flips every switchable group in the selected scope.
 
-The main session can toggle `rules`, `works`, `index` and `skills`.
-Subagents can toggle `rules` and `skills`; `works` is not sent to subagents.
+The main session can toggle `rules`, `index` and `skills`.
+Subagents can toggle `rules` and `skills`.
 `glossary` and `protocol` have no switches here.
 Changes take effect at the next session start, `/clear` or `/compact`, or the next subagent creation.
 The switches do not turn off Claude Code global rules, or global, framework and system skills in the CLI's skills directory.
@@ -181,7 +179,6 @@ On Claude Code, `SessionEnd` runs in the following order.
 2. `log-stub` stamps the real log. For session logs written via `Write` or `Edit`, it adds `closed:`, `session:` and `cwd:`. Logs found through Bash or by heading do not get `closed:`.
 3. `sync --bg` syncs the bank in the background.
 
-If sync fails or leaves files behind, `works` may report the reason on the next load.
 Read more about the [memory bank](memory-bank.md).
 
 ### When the session stops abruptly
@@ -223,7 +220,6 @@ Details of agy's events and limits are in `adapters/agy/README.md`.
 - **A file is unreadable.** The file is skipped, possibly with a stderr message; other files are still processed.
 - **A context sub command errors.** The line `bank: context <sub> failed: <msg>` is injected into context in place of that part's content.
 - **No role map found.** The session may fall back to `main`; use `context role` to check the current role.
-- **Sync fails.** Look for the `bank not synced` message in `works`; unsynced data may still be on the machine.
 - **Background jobs fail or do not run.** The session continues; check curate or sync messages and run `bank check` for related warnings.
 
 ## Sources and scope

@@ -157,7 +157,7 @@ test('context policy: a child session first context call runs one `context subag
 });
 test('context policy: the main session runs the six context commands plus skills-sync', async () => {
   const got = (await getMainCtxRun()).ctxAfterMain.map(a => a.join(' ')).sort();
-  assert.deepEqual(got, ['context glossary', 'context index', 'context protocol', 'context rules --global', 'context skills', 'context works', 'skills-sync']);
+  assert.deepEqual(got, ['context glossary', 'context index', 'context protocol', 'context rules --global', 'context skills', 'skills-sync']);
 });
 
 test('context hook spawns curate-bg --quiet once per session: two calls spawn once, a second session spawns again, a child session spawns none', async () => {
