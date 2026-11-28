@@ -75,7 +75,7 @@ A **note** is a Markdown file; a **pointer** is a line that references another n
 | Content | Each note usually describes one subject. The overview carries `Purpose` and pointers such as `Aliases`, `Docs`, `Entry points`, `Related`. |
 | Metadata | Frontmatter has `created:` and a `summary:` of at most 80 characters. A fact usually carries `(source: ...)` per line; the overview and older notes may use `source:` in frontmatter. |
 | Who writes | A session writes facts it has verified and tested, or updates pointers. Curate proposes notes from logs; `/overview` rewrites the overview on request. |
-| Who reads | `bank context index` puts summary lists of `global` and project notes into context. In a session, `bank search` finds notes; if search fails, the protocol falls back to `rg` over `knowledge/`. When more results need reading than `search` or `rg` return by default, the protocol hands the job to a subagent with sources. |
+| Who reads | `bank context index` remains available as an on-demand command to print summary lists of `global` and project notes, but is no longer invoked automatically at `SessionStart` for Claude Code or opencode (only the agy adapter still lists `index` at `SessionStart`). In a session, `bank search` finds notes; if search fails, the protocol falls back to `rg` over `knowledge/`. When more results need reading than `search` or `rg` return by default, the protocol hands the job to a subagent with sources. |
 | Checks | `bank check` validates format and secrets, and warns about long notes or line references. The default length threshold is 8,000 characters. |
 
 ### When is a fact kept long term?

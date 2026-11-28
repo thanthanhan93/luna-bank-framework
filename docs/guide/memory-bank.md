@@ -75,7 +75,7 @@ Một **note** là file Markdown; một **pointer** là dòng chỉ tên khác, 
 | Nội dung | Mỗi note thường mô tả một chủ thể. Overview chứa `Purpose` và các pointer như `Aliases`, `Docs`, `Entry points`, `Related`. |
 | Metadata | Frontmatter có `created:` và `summary:` tối đa 80 ký tự. Fact thường có `(source: ...)` trên từng dòng; overview và note cũ có thể dùng `source:` trong frontmatter. |
 | Ai ghi | Phiên ghi fact đã xác minh và đạt test, hoặc cập nhật pointer. Curate đề xuất note từ log; `/overview` viết lại overview theo yêu cầu. |
-| Ai đọc | `bank context index` đưa danh sách tóm tắt của `global` và dự án vào context. Trong phiên, `bank search` tìm note; nếu tìm kiếm lỗi, protocol dùng `rg` trên `knowledge/`. Khi cần đọc quá số kết quả mặc định của `search` hoặc `rg`, protocol giao cho subagent tổng hợp kèm nguồn. |
+| Ai đọc | Lệnh `bank context index` vẫn dùng được theo yêu cầu để in danh sách tóm tắt của `global` và dự án, nhưng không còn tự động nạp ở `SessionStart` trên Claude Code và opencode (chỉ adapter agy còn liệt kê `index` ở `SessionStart`). Trong phiên, `bank search` tìm note; nếu tìm kiếm lỗi, protocol dùng `rg` trên `knowledge/`. Khi cần đọc quá số kết quả mặc định của `search` hoặc `rg`, protocol giao cho subagent tổng hợp kèm nguồn. |
 | Kiểm tra | `bank check` kiểm tra định dạng, secret và cảnh báo note dài hoặc tham chiếu dòng. Ngưỡng dài mặc định là 8.000 ký tự. |
 
 ### Khi nào một fact được giữ lâu dài?

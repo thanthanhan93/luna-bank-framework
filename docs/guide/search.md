@@ -111,6 +111,6 @@ Search bình thường cập nhật index cho các note thay đổi trước khi
 Index là cache có thể tạo lại trong `.cache/bank.db`; file Markdown trong bank vẫn là nguồn dữ liệu.
 
 Protocol mô tả `bank search --index` là cách duyệt note của `global` và dự án hiện tại, nhưng implementation hiện chạy cập nhật index và in số note cùng số chunk đã embed.
-Danh sách INDEX được đưa vào context có thể rút gọn khi dài; xem [Memory Bank](memory-bank.md) để hiểu các scope.
+Danh sách INDEX không còn được nạp tự động vào context ở `SessionStart` (chỉ adapter agy còn giữ) và `bank context index` cũng không rút gọn danh sách khi dài; xem [Memory Bank](memory-bank.md) để hiểu các scope.
 
 Chi tiết có thẩm quyền nằm ở `docs/spec/memory/README.md` mục Search, `prompts/protocol/protocol.md` mục Knowledge và `prompts/protocol/knowledge.md`.
