@@ -181,7 +181,7 @@ function popJ8({ bank, week }) {
     items.push({
       id: runIdOf(run),
       vars: {},
-      extraContext: `Invocation args (first human turn):\n${clip(t.turns[0]?.text || '(no human turn in transcripts)', cfg('audit.clip_turn_chars'))}\n\nHuman turns:\n${clip(turnsText)}\n\nTool calls in order:\n${clip(toolsText, 3000)}`,
+      extraContext: `Invocation args (first human turn):\n${clip(t.turns[0]?.text || '(no human turn in transcripts)', cfg('audit.clip_turn_chars'))}\n\nHuman turns:\n${clip(turnsText)}\n\nTool calls in order:\n${clip(toolsText, cfg('audit.clip_tools_chars'))}`,
       sessionIds: runSessionIds(run),
     });
   }

@@ -19,7 +19,8 @@
   "pop_candidates_count": { "default": 20, "env": "BANK_AUDIT_POP_CANDIDATES_COUNT" },
   "pop_tool_calls_count": { "default": 80, "env": "BANK_AUDIT_POP_TOOL_CALLS_COUNT" },
   "apply_window_days": { "default": 30, "env": "BANK_AUDIT_APPLY_WINDOW_DAYS" },
-  "judge_detail_chars": { "default": 400, "env": "BANK_AUDIT_JUDGE_DETAIL_CHARS" }
+  "judge_detail_chars": { "default": 400, "env": "BANK_AUDIT_JUDGE_DETAIL_CHARS" },
+  "clip_tools_chars": { "default": 3000, "env": "BANK_AUDIT_CLIP_TOOLS_CHARS" }
  },
  "knowledge": {
   "note_warn_chars": { "default": 8000, "env": "BANK_NOTE_WARN_CHARS" }
