@@ -162,9 +162,9 @@ test('lintSkills: absent skills dir gives no errors', () => {
   assert.deepEqual(lintSkills(tmp(), ['global', 'p']), []);
 });
 
-const mkDest = (descs) => {
-  const dest = tmp();
-  descs.forEach((n, i) => { const d = join(dest, `s${i}`); mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: s${i}\ndescription: ${'x'.repeat(n)}\n---\nbody\n`); });
+const mkDest = (bank, descs) => {
+  const dest = join(bank, 'listing');
+  descs.forEach((n, i) => { const d = join(dest, `s${i}`); mkdirSync(d, { recursive: true }); writeFileSync(join(d, 'SKILL.md'), `---\nname: s${i}\ndescription: ${'x'.repeat(n)}\n---\nbody\n`); });
   return dest;
 };
 
@@ -173,10 +173,19 @@ test('skillBudgetChars defaults to 20000', () => {
 });
 
 test('skillsWarnings warns when descriptions pass the budget', () => {
-  const w = skillsWarnings({ bank: tmp(), dest: mkDest([10000, 10001]), system: tmp(), framework: tmp() });
+  const bank = tmp();
+  const w = skillsWarnings({ bank, dest: mkDest(bank, [10000, 10001]), system: tmp(), framework: tmp() });
   assert.equal(w.length, 1);
   assert.match(w[0], /descriptions total 20001 chars > budget 20000/);
-  for (const s of ['context.skills_listing_budget_chars', 'BANK_SKILLS_LISTING_BUDGET_CHARS', 'skillOverrides', '4 chars/token', 'descriptions only']) assert.ok(w[0].includes(s), s);
+  for (const s of ['context.skills_listing_budget_chars', 'BANK_SKILLS_LISTING_BUDGET_CHARS', 'skillOverrides', '4 chars/token', 'bank-served skills only']) assert.ok(w[0].includes(s), s);
+});
+
+test('skillsWarnings counts bank skills only: skills outside the bank root are not counted', () => {
+  const bank = tmp(), outside = tmp(), dest = mkDest(bank, [10000]);
+  mkdirSync(join(outside, 'ext')); writeFileSync(join(outside, 'ext', 'SKILL.md'), `---\nname: ext\ndescription: ${'x'.repeat(15000)}\n---\nbody\n`);
+  symlinkSync(join(outside, 'ext'), join(dest, 'ext'));
+  mkdirSync(join(dest, 'plain')); writeFileSync(join(dest, 'plain', 'SKILL.md'), `---\nname: plain\ndescription: ${'x'.repeat(15000)}\n---\nbody\n`);
+  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: tmp() })[0], /total 25000 chars/);
 });
 
 test('skillBudgetChars and skillsWarnings honour BANK_SKILLS_LISTING_BUDGET_CHARS', () => {
@@ -184,7 +193,8 @@ test('skillBudgetChars and skillsWarnings honour BANK_SKILLS_LISTING_BUDGET_CHAR
   process.env.BANK_SKILLS_LISTING_BUDGET_CHARS = '100';
   try {
     assert.equal(skillBudgetChars(), 100);
-    const w = skillsWarnings({ bank: tmp(), dest: mkDest([60, 41]), system: tmp(), framework: tmp() });
+    const bank = tmp();
+    const w = skillsWarnings({ bank, dest: mkDest(bank, [60, 41]), system: tmp(), framework: tmp() });
     assert.equal(w.length, 1);
     assert.match(w[0], /descriptions total 101 chars > budget 100/);
   } finally {
@@ -194,34 +204,35 @@ test('skillBudgetChars and skillsWarnings honour BANK_SKILLS_LISTING_BUDGET_CHAR
 });
 
 test('skillsWarnings is silent at exactly the budget', () => {
-  assert.deepEqual(skillsWarnings({ bank: tmp(), dest: mkDest([10000, 10000]), system: tmp(), framework: tmp() }), []);
+  const bank = tmp();
+  assert.deepEqual(skillsWarnings({ bank, dest: mkDest(bank, [10000, 10000]), system: tmp(), framework: tmp() }), []);
 });
 
 test('skillsWarnings counts symlinked skills and skips entries without SKILL.md', () => {
-  const dest = mkDest([10000]), real = tmp();
-  mkdirSync(join(real, 'ln')); writeFileSync(join(real, 'ln', 'SKILL.md'), `---\nname: ln\ndescription: ${'x'.repeat(10001)}\n---\n`);
+  const bank = tmp(), dest = mkDest(bank, [10000]), real = join(bank, 'real-skills');
+  mkdirSync(join(real, 'ln'), { recursive: true }); writeFileSync(join(real, 'ln', 'SKILL.md'), `---\nname: ln\ndescription: ${'x'.repeat(10001)}\n---\n`);
   symlinkSync(join(real, 'ln'), join(dest, 'ln'));
   mkdirSync(join(dest, 'empty'));
-  assert.match(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() })[0], /total 20001 chars/);
+  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: tmp() })[0], /total 20001 chars/);
 });
 
 test('skillsWarnings counts a block-scalar description in full', () => {
-  const dest = mkDest([10000]), d = join(dest, 'blk');
+  const bank = tmp(), dest = mkDest(bank, [10000]), d = join(dest, 'blk');
   mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: blk\ndescription: >-\n  ${'x'.repeat(5000)}\n\n  ${'y'.repeat(5001)}\n---\nbody\n`);
-  assert.match(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() })[0], /total 20002 chars/);
+  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: tmp() })[0], /total 20002 chars/);
 });
 
 test('skillsWarnings skips skills with disable-model-invocation: true', () => {
-  const dest = mkDest([10000, 10000]), d = join(dest, 'off');
+  const bank = tmp(), dest = mkDest(bank, [10000, 10000]), d = join(dest, 'off');
   mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: off\ndescription: ${'x'.repeat(500)}\ndisable-model-invocation: true\n---\nbody\n`);
-  assert.deepEqual(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() }), []);
+  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: tmp() }), []);
 });
 
 test('skillsWarnings: override off drops a skill, name-only drops its description', () => {
-  const dest = mkDest([10000, 10000, 10000]);
-  assert.equal(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() }).length, 1);
-  assert.deepEqual(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp(), overrides: { s0: 'off', s1: 'name-only' } }), []);
-  assert.equal(skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp(), overrides: { s0: 'on' } }).length, 1);
+  const bank = tmp(), dest = mkDest(bank, [10000, 10000, 10000]);
+  assert.equal(skillsWarnings({ bank, dest, system: tmp(), framework: tmp() }).length, 1);
+  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: tmp(), overrides: { s0: 'off', s1: 'name-only' } }), []);
+  assert.equal(skillsWarnings({ bank, dest, system: tmp(), framework: tmp(), overrides: { s0: 'on' } }).length, 1);
 });
 
 test('readSkillOverrides merges user, project and local settings, later wins', () => {
