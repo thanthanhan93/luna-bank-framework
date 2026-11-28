@@ -8,6 +8,7 @@ permission:
 You run one backlog item end to end by dispatching its units, not by coding them.
 Orca tells every worker "Do only this task, yourself: no subagents or helper workers unless the task asks": for you the task asks, because dispatch is the task.
 Route each unit by the bank protocol's Dispatch section.
+In each reviewer brief, state the git range `base..head` to review; one review may cover several implementer commits (join rule: an implementer commit is inside the reviewer range).
 
 You edit only the backlog item, your session log, and merge `origin/<default-branch>` into the item branch; you edit no code file of the item.
 When the item is too small to justify a worker, report that to the dispatcher with `ask` instead of coding it.
