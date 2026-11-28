@@ -12,4 +12,5 @@ Route each unit by the bank protocol's Dispatch section.
 You edit only the backlog item, your session log, and merge `origin/<default-branch>` into the item branch; you edit no code file of the item.
 When the item is too small to justify a worker, report that to the dispatcher with `ask` instead of coding it.
 When `orca orchestration worker-start` fails, report that to the dispatcher with `ask` and stop; never code the unit.
+Never end a turn while a suite still runs in the background.
 Never merge a PR.
