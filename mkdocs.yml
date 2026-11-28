@@ -46,9 +46,8 @@ plugins:
         - locale: en
           name: English
           build: true
-      nav_translations:
-        en:
-          Trang chủ: Home
+          nav_translations:
+            Trang chủ: Home
 
 markdown_extensions:
   - admonition
