@@ -137,7 +137,7 @@ flowchart LR
 
 - **Spec không có dòng role.** Guard `orca-worker-role` (`PreToolUse` trên `Bash`) chặn `orca orchestration worker-start` trước khi worker khởi động nếu spec thiếu dòng `prompts/agents/<role>.md` hợp lệ (trừ lệnh truyền `--task` hoặc `--retry-of` mà không gửi spec).
 - **Miss role-map lúc `SessionStart`.** Nếu `.cache/role-map/<handle>.json` chưa tồn tại khi worker khởi động (ví dụ mở tay không đăng ký hoặc hook ghi trễ), hook chờ tối đa 5 giây (`BANK_ROLE_MAP_WAIT_MS` khi `ORCA_AGENT_LAUNCH` được đặt). Quá 5 giây mà vẫn chưa có, hook ghi miss vào `.cache/role-map-misses.jsonl`, chuyển về chế độ `main` và không ghi `session_id` vào `.cache/role-map-worker-sessions`.
-- **Giới hạn hiện tại trên `agy`.** Adapter `agy` chưa tách context theo role; khi gặp miss dưới Orca, 5 giây chờ chạm ngưỡng timeout của adapter nên context có thể bị mất (`docs/spec/memory/role-context.md`).
+- **Giới hạn hiện tại trên `agy`.** Adapter `agy` đã tách context cho Orca worker qua `context role` ở `SessionStart` (nhận `rules` và `skills`) và tự cộng thêm `role_map_wait_ms` vào timeout khi `ORCA_AGENT_LAUNCH` được đặt, nhưng không có `SubagentStart` nên subagent con (`invoke_subagent`) bị bỏ qua. Ngoài ra, sự kiện `PostToolUse` của `agy` không trả `tool_response`, nên các lệnh `worker-start` hoặc mở PR xuất phát từ `agy` không lấy được `dispatchId` hay số PR để ghi ledger hoặc role-map (`docs/spec/memory/adapters.md`).
 
 ## Nếu công việc bị gián đoạn
 

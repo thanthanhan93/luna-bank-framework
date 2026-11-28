@@ -460,3 +460,45 @@ exit 1
     ['ctx_reg4', 'not-a-role', 'term_reg_unknown'],
   ]);
 });
+
+test('orca worker-start with --spec-file - heredoc and piped heredoc resolves role and registers role-map', (t) => {
+  const { bank, repo, wt, proj, env } = makeSandbox(t);
+
+  // 1. Direct heredoc redirected into --spec-file -
+  const r1 = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-hd-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: {
+      command: `orca orchestration worker-start --agent antigravity --worktree path:${wt} --spec-file - --json <<'EOF'\nRead worker.md before anything else.\nRead prompts/agents/reviewer.md and act as that role.\nEOF`,
+    },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_hd1', terminal: 'term_hd_rev' } }),
+  }, { cwd: repo, env });
+  assert.equal(r1.status, 0);
+  const revEntry = readRoleEntry('term_hd_rev', bank);
+  assert.equal(revEntry?.role, 'reviewer');
+  assert.equal(revEntry?.mode, 'worker');
+
+  // 2. Piped cat heredoc into --spec-file -
+  const r2 = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-hd-2',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: {
+      command: `cat <<'EOF' | orca orchestration worker-start --agent claude --worktree path:${wt} --spec-file - --json\nRead prompts/agents/implementer.md and act as that role.\nEOF`,
+    },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_hd2', terminal: 'term_hd_impl' } }),
+  }, { cwd: repo, env });
+  assert.equal(r2.status, 0);
+  const implEntry = readRoleEntry('term_hd_impl', bank);
+  assert.equal(implEntry?.role, 'implementer');
+  assert.equal(implEntry?.mode, 'worker');
+
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.meta?.dispatch_id, r.role, r.actor ?? null]), [
+    ['ctx_hd1', 'reviewer', 'term_hd_rev'],
+    ['ctx_hd2', 'implementer', 'term_hd_impl'],
+  ]);
+});

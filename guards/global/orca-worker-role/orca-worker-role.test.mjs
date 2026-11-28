@@ -86,7 +86,7 @@ test('blocks worker-start with missing or unlisted role across --spec, --spec-fi
   }
 });
 
-test('resolves prompts/agents from nested cwd and cd prefix; fails open outside repos without prompts/agents', () => {
+test('resolves prompts/agents from nested cwd, cd prefix, and BANK_FRAMEWORK fallback; fails open when none exist', () => {
   const repo = mkAgentsRepo(['implementer']);
   const sub = join(repo, 'nested', 'dir');
   mkdirSync(sub, { recursive: true });
@@ -94,8 +94,21 @@ test('resolves prompts/agents from nested cwd and cd prefix; fails open outside 
   assert.equal(check(bashEv('orca orchestration worker-start --spec "Read prompts/agents/implementer.md"', sub)).fire, false);
 
   const other = tmp();
-  assert.equal(check(bashEv(`cd ${repo} && orca orchestration worker-start --spec "no role"`, other)).fire, true);
-  assert.equal(check(bashEv('orca orchestration worker-start --spec "no role"', other)).fire, false);
+  const emptyFw = tmp();
+  const prevFw = process.env.BANK_FRAMEWORK;
+  try {
+    process.env.BANK_FRAMEWORK = repo;
+    assert.equal(check(bashEv(`cd ${repo} && orca orchestration worker-start --spec "no role"`, other)).fire, true);
+    assert.equal(check(bashEv('orca orchestration worker-start --spec "no role"', other)).fire, true);
+    assert.equal(check(bashEv('orca orchestration worker-start --spec "Read ~/.config/luna-bank/framework/prompts/agents/implementer.md"', other)).fire, false);
+    assert.equal(check(bashEv('orca orchestration worker-start --spec "Read ~/.config/luna-bank/framework/prompts/agents/phantom.md"', other)).fire, true);
+
+    process.env.BANK_FRAMEWORK = emptyFw;
+    assert.equal(check(bashEv('orca orchestration worker-start --spec "no role"', other)).fire, false);
+  } finally {
+    if (prevFw === undefined) delete process.env.BANK_FRAMEWORK;
+    else process.env.BANK_FRAMEWORK = prevFw;
+  }
 });
 
 test('fails open on malformed events', () => {

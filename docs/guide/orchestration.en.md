@@ -137,7 +137,7 @@ flowchart LR
 
 - **Role-less spec.** The `orca-worker-role` guard (`PreToolUse` on `Bash`) blocks `orca orchestration worker-start` before launch if the spec lacks a valid `prompts/agents/<role>.md` line (unless the command passes `--task` or `--retry-of` with no spec).
 - **Role-map miss at `SessionStart`.** If `.cache/role-map/<handle>.json` does not exist when the worker starts (such as a manual launch or a delayed hook write), `SessionStart` polls for up to 5 s (`BANK_ROLE_MAP_WAIT_MS` when `ORCA_AGENT_LAUNCH` is set). After 5 s with no entry, it logs the miss to `.cache/role-map-misses.jsonl`, fails open to `main` context, and writes no `session_id` entry to `.cache/role-map-worker-sessions`.
-- **Current limit on `agy`.** The `agy` adapter does not split context by role yet; on a miss under Orca, the 5 s wait hits the adapter timeout and context injection can be dropped (`docs/spec/memory/role-context.md`).
+- **Current limit on `agy`.** The `agy` adapter already splits Orca worker context via `context role` at `SessionStart` (delivering `rules` and `skills`) and extends the adapter timeout by `role_map_wait_ms` when `ORCA_AGENT_LAUNCH` is set, but lacks a `SubagentStart` event so `invoke_subagent` children are skipped. Its `PostToolUse` payload also omits `tool_response`, so `worker-start` and `pr:open` calls originated from `agy` cannot parse `dispatchId` or PR numbers for the ledger or role-map (`docs/spec/memory/adapters.md`).
 
 ## If work is interrupted
 

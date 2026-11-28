@@ -1,5 +1,6 @@
 // PreToolUse Bash guard: blocks `orca orchestration worker-start` when its resolved spec carries no `prompts/agents/<role>.md` line whose role exists in `prompts/agents/*.md`. Used by: guard dispatcher.
 import { readdirSync, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
 const DOUBLE_QUOTE_ESCAPES = new Set(['"', '\\', '$', '`', '\n', '\r']);
@@ -212,7 +213,8 @@ export default function check(event) {
 
     const rawWt = readFlag(tokens, '--worktree');
     const wtDir = rawWt && rawWt.startsWith('path:') ? resolve(cwd || '.', rawWt.slice(5)) : '';
-    const roles = readRolesAt(cwd) || readRolesAt(wtDir);
+    const frameworkDir = process.env.BANK_FRAMEWORK || join(homedir(), '.config', 'luna-bank', 'framework');
+    const roles = readRolesAt(cwd) || readRolesAt(wtDir) || readRolesAt(frameworkDir);
     if (!roles) continue;
 
     const spec = resolveSpec(seg, i > 0 ? segments[i - 1] : null, heredocs, cwd);
