@@ -295,9 +295,9 @@ export function readCurateCache(bank, now = Date.now()) {
   };
 }
 
-const REPORT_TIMEOUT_MS = Number(process.env.BANK_AUDIT_TIMEOUT_MS) || 60000;
+const REPORT_TIMEOUT_MS = () => cfg('audit.report_timeout_ms');
 
-function spawnBank(args, { bank = BANK, timeoutMs = REPORT_TIMEOUT_MS } = {}) {
+function spawnBank(args, { bank = BANK, timeoutMs = REPORT_TIMEOUT_MS() } = {}) {
   const outFile = join(tmpdir(), `bank-audit-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2)}.json`);
   const fd = openSync(outFile, 'w');
   let res;

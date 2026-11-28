@@ -6,7 +6,8 @@
    "env": "BANK_AUDIT_AGY_PRICE_TABLE"
   },
   "judge_model": { "default": "gemini-4-neon-medium", "env": "BANK_AUDIT_JUDGE_MODEL" },
-  "judge_sample_count": { "default": 20, "env": "BANK_AUDIT_JUDGE_SAMPLE_COUNT" }
+  "judge_sample_count": { "default": 20, "env": "BANK_AUDIT_JUDGE_SAMPLE_COUNT" },
+  "report_timeout_ms": { "default": 300000, "env": "BANK_AUDIT_TIMEOUT_MS" }
  },
  "knowledge": {
   "note_warn_chars": { "default": 8000, "env": "BANK_NOTE_WARN_CHARS" }
