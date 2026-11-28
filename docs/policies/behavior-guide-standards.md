@@ -42,7 +42,7 @@ The guide is for reference, not a procedure the owner must follow completely.
 ## Placement and verification
 
 - Publish topic pages under `docs/guide/<topic>.md`, add their navigation to `mkdocs.yml`, and add a row for them to the table in `docs/guide/index.md`.
-- Build with `mkdocs build --strict`.
+- Build with `uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build --strict` (the `i18n` plugin is not part of mkdocs; plain `mkdocs build --strict` fails on the plugin config).
 - Inspect the rendered page and each new or changed diagram in a browser for legibility and layout.
 - Have someone other than the writer spot-check behavior against its sources before merge.
 - Ask the owner to read the page before treating its presentation as accepted.
