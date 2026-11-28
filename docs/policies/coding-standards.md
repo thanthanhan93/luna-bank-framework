@@ -11,10 +11,16 @@ Reviewers and implementers check code against this file.
 - A function does one step of its flow: a body made of several independent steps (a list of checks, several phases) splits into named functions, one per step, so a change to one step cannot touch another. Review item: a machine cannot judge a step.
 - Enforcement: a rule a machine can check gets a structure test in `bin/map.test.mjs`; a rule it cannot check is named as a review item.
 - Imports go one way, no cycles, never upward: `bin/bank.mjs`/`bin/cmd/` (entry) → `feature/` → `entity/` → `infra/`; `source/` (CLI transcript readers) sits at the edge, below `feature/` and above `infra/` only.
-- `bin/cmd/` files are thin descriptors `{needsBank, stdin, run}` (names and help lines live in `bin/registry.mjs`); a new command is one descriptor + one domain module.
+- `bin/cmd/` files are thin descriptors descriptors whose shape and names `bin/registry.mjs` owns; a new command is one descriptor + one domain module.
 - Cold commands are lazy-loaded at the registry level (`bin/registry.mjs` `load`); top-level `../feature/` imports in cold command descriptors are acceptable.
 - A behaviour change updates its spec in `docs/spec/` in the same PR; a fixed "Code versus intent" item leaves Open.
 - Hook and adapter standards (hot path, process boundary, recorded payloads): see `docs/policies/hook-standards.md`.
+
+## Invariants (the test that holds each)
+- Import direction and thin `cmd/`: `structure[imports]`, `structure[cmd-thin]`.
+- One owner per file format, path or regex: `structure[owners]`; layer-name arrays: `structure[layers]`.
+- No timeout literals, no env reads outside `bin/infra/config.mjs`: `structure[timeouts]`, `structure[envnames]`.
+- Review items (no machine check): single reason to change, one step per function, comments, spec updated in the same PR.
 
 ## Architecture (as built)
 Layers, imports point down only: `cmd` → `feature` → `entity` → `infra`, with `source/` (CLI transcript readers) at the edge.
