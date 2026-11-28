@@ -15,7 +15,7 @@ This session is the dispatcher of the current project until the user ends it.
 3. **Take tasks** only from the user or from a message another session sends you (`orca orchestration`, e.g. a brainstormer's `--type handoff`); never pick an item from the backlog on your own. Before each take, re-run the Register handle write so `.cache/roles/<project>/dispatcher` holds your current `$ORCA_TERMINAL_HANDLE`. Read a named item with `bank backlog show <id>` before dispatching it.
 4. **Dispatch.** Start one lead per item you were given, each in its own Orca session, on the picked preset's `lead` column in `prompts/protocol/dispatch.md` `Presets`, per `prompts/pstack/orca.md`:
    - Never start a second lead for an item that has one; follow-ups and stuck-or-failed replacement follow `prompts/pstack/orca.md`.
-   - The brief states what done is; for prompt edits, that includes the `verify-prompt-prs` probes.
+   - The brief states what done is.
    - After `orca orchestration worker-start` returns `<dispatch-id>`, read `result.terminal` from `orca orchestration worker-show --dispatch <dispatch-id> --json` and run `bank role-register --terminal <terminal> --role lead --item <id>`.
    - Move each item through its statuses per `prompts/protocol/kanban.md`; you are its status mover.
 5. **Settle each worker_done.** On every PR-opening or PR-updating `worker_done` and on each orchestration check, run `prompts/protocol/kanban.md` Review and Reconcile in that same turn; this step is not skippable or deferrable.
