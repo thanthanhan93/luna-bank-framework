@@ -18,22 +18,42 @@ import { readSignals } from '../entity/guard-signal.mjs';
 import { SKILLS_DIR } from '../entity/skill.mjs';
 import { cacheRoot, initCacheDir } from '../entity/cache.mjs';
 import { snapshotBank, secretOf } from './sync.mjs';
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 
 const BANK = realpathSync(BANK0);
 const perBankTrash = () => join(cacheRoot(BANK), 'ui-trash');
 const trashDir = () => cfg('paths.trash_dir') || perBankTrash();
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? cfg('serve.http_port'));
 
-const GUIDE_SITE = new URL('../../site/', import.meta.url);
+const repoRoot = () => cfg('paths.repo_root') || new URL('../../', import.meta.url).pathname;
 const GUIDE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.ico': 'image/x-icon' };
+const GUIDE_BUILD_CMD = 'uvx';
+const GUIDE_BUILD_ARGS = ['--with', 'mkdocs-material', '--with', 'mkdocs-static-i18n', 'mkdocs', 'build'];
+const GUIDE_BUILD_HINT = 'uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build';
+let guideBuilding = false;
+const guideStale = () => {
+  const site = join(repoRoot(), 'site', 'index.html');
+  if (!existsSync(site)) return true;
+  const built = lstatSync(site).mtimeMs;
+  const docsDir = join(repoRoot(), 'docs', 'guide');
+  const srcs = [join(repoRoot(), 'mkdocs.yml'), ...filesDeep(docsDir, { soft: true }).map(f => join(docsDir, f))];
+  return srcs.some(f => { try { return lstatSync(f).mtimeMs > built; } catch { return false; } });
+};
 const guide = (pathname, send) => {
+  const root = join(repoRoot(), 'site');
+  if (!existsSync(join(root, 'index.html'))) {
+    try { execFileSync(GUIDE_BUILD_CMD, GUIDE_BUILD_ARGS, { cwd: repoRoot(), stdio: 'pipe', timeout: cfg('serve.guide_build_timeout_ms') }); }
+    catch { return send(404, `guide site not built (auto-build failed; run: ${GUIDE_BUILD_HINT})`); }
+  } else if (!guideBuilding && guideStale()) {
+    guideBuilding = true;
+    const p = spawn(GUIDE_BUILD_CMD, GUIDE_BUILD_ARGS, { cwd: repoRoot(), stdio: 'ignore' });
+    p.on('error', () => {}); p.on('close', () => { guideBuilding = false; }); p.unref();
+  }
   try {
-    const root = realpathSync(GUIDE_SITE);
     const f = realpathSync(join(root, decodeURIComponent(pathname.replace(/^\/guide\/?/, '')) || 'index.html'));
     if ((f !== root && !f.startsWith(root + sep)) || !lstatSync(f).isFile()) return send(404, 'not found');
     return send(200, readFileSync(f), GUIDE_TYPES[extname(f).toLowerCase()] ?? 'application/octet-stream');
-  } catch { return send(404, 'guide site not built (run mkdocs build)'); }
+  } catch { return send(404, 'not found'); }
 };
 
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } };
@@ -331,6 +351,13 @@ const server = createServer(async (req, res) => {
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
       case 'POST /api/purge': return send(...purgeKind(q('kind')));
+      case 'POST /api/dashboard/regenerate': {
+        try {
+          execFileSync(process.execPath, [join(repoRoot(), 'tools', 'audit-dashboard.mjs'), ...(q('offline') ? ['--offline'] : [])], { cwd: repoRoot(), env: { ...process.env, MEMORY_BANK: BANK }, timeout: cfg('audit.report_timeout_ms') + 60_000 });
+        } catch (e) { return send(500, String(e.stderr || e.message).slice(0, 500)); }
+        const htmls = filesDeep(join(BANK, 'work'), { soft: true, keep: f => /docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f) });
+        return htmls.length ? send(200, JSON.stringify({ file: htmls[htmls.length - 1] }), 'application/json') : send(500, 'generated but no dashboard file found');
+      }
       case 'POST /api/commit': {
         const r = await snapshotBank();
         if (r.committed) console.log('committed bank snapshot');

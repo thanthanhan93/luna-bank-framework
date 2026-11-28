@@ -99,6 +99,7 @@
   "opencode_db": { "default": "", "env": "BANK_OPENCODE_DB" },
   "agy_dir": { "default": "", "env": "BANK_AGY_DIR" },
   "trash_dir": { "default": "", "env": "BANK_TRASH" },
+  "repo_root": { "default": "", "env": "BANK_REPO_ROOT" },
   "test_lock_dir": { "default": "", "env": "BANK_TEST_LOCK_DIR" },
   "agy_bin": { "default": "agy", "env": "BANK_AGY_BIN" }
  },
@@ -139,7 +140,8 @@
   "default_k_count": { "default": 5, "env": "BANK_SEARCH_DEFAULT_K_COUNT" }
  },
  "serve": {
-  "http_port": { "default": 4777, "env": "BANK_SERVE_HTTP_PORT" }
+  "http_port": { "default": 4777, "env": "BANK_SERVE_HTTP_PORT" },
+  "guide_build_timeout_ms": { "default": 120000, "env": "BANK_UI_GUIDE_BUILD_TIMEOUT_MS" }
  },
  "backlog": {
   "done_todo_max_count": { "default": 5, "env": "BANK_BACKLOG_DONE_TODO_MAX_COUNT" },

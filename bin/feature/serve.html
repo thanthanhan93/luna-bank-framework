@@ -2169,6 +2169,7 @@ table.fm td:first-child {
     <button type="button" data-view="guards">Guards</button>
     <button type="button" data-view="trash">Trash<span id="trash-cnt" class="chip" style="display:none"></span></button>
     <button type="button" id="measures-btn" style="display:none" title="Audit measures dashboard (opens in a new tab)">Measures</button>
+    <button type="button" id="measures-refresh-btn" style="display:none" title="Regenerate audit dashboard (runs live, takes about a minute)">⟳</button>
     <button type="button" id="guide-btn" title="Behavior guide (opens in a new tab)">Guide</button>
   </nav>
   <div class="status" id="status-chip" title="Replaces Refresh, dirty and ahead badges. Auto-reloads on tab focus.">
@@ -2469,13 +2470,28 @@ function renderWarn() {
 }
 
 function syncMeasures() {
-  const b = $('measures-btn');
+  const b = $('measures-btn'), r = $('measures-refresh-btn');
   if (!b) return;
   const dash = S.files.filter(f => /^work\/[^/]+\/docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f.p));
   const last = dash.length ? dash.reduce((a, x) => x.p.split('/').pop() > a.p.split('/').pop() ? x : a) : null;
-  if (!last) { b.style.display = 'none'; b.onclick = null; return; }
+  if (!last) { b.style.display = 'none'; b.onclick = null; if (r) { r.style.display = 'none'; r.onclick = null; } return; }
+  const proj = last.p.split('/')[1];
   b.style.display = '';
-  b.onclick = () => window.open('/api/dashboard?project=' + qp(last.p.split('/')[1]), '_blank', 'noopener');
+  b.onclick = () => window.open('/api/dashboard?project=' + qp(proj), '_blank', 'noopener');
+  if (r) {
+    r.style.display = '';
+    r.onclick = async () => {
+      r.disabled = true; r.textContent = '…';
+      try {
+        const res = await api('/api/dashboard/regenerate', 'POST');
+        if (!res.ok) alert('regenerate failed: ' + (await res.text()));
+        else {
+          const { file } = await res.json();
+          window.open('/api/dashboard?project=' + qp(file.split('/')[0]), '_blank', 'noopener');
+        }
+      } finally { r.disabled = false; r.textContent = '⟳'; }
+    };
+  }
 }
 
 async function load() {
