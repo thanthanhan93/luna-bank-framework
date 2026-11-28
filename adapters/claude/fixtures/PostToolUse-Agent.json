@@ -1,0 +1,32 @@
+{
+  "session_id": "c0aeb4e8-e74b-4581-95d9-e48b25ca2d6e",
+  "transcript_path": "/Users/than.an/.claude/projects/-private-tmp-probe-dispatch/c0aeb4e8-e74b-4581-95d9-e48b25ca2d6e.jsonl",
+  "cwd": "/private/tmp/probe-dispatch",
+  "prompt_id": "e84d5e07-4459-49ce-8da3-9d9dd6c4e5da",
+  "permission_mode": "bypassPermissions",
+  "effort": {
+    "level": "medium"
+  },
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Agent",
+  "tool_input": {
+    "description": "probe count",
+    "prompt": "Reply with the word OK only.",
+    "subagent_type": "general-purpose",
+    "model": "haiku",
+    "effort": "low"
+  },
+  "tool_response": {
+    "isAsync": true,
+    "status": "async_launched",
+    "agentId": "afdfceaf67920e601",
+    "description": "probe count",
+    "resolvedModel": "role-fast",
+    "prompt": "Reply with the word OK only.",
+    "outputFile": "/private/tmp/claude-502/-private-tmp-probe-dispatch/c0aeb4e8-e74b-4581-95d9-e48b25ca2d6e/tasks/afdfceaf67920e601.output",
+    "canReadOutputFile": true,
+    "canContinueAgent": true
+  },
+  "tool_use_id": "toolu_014zYcmV8Y9cDy2R642ZtDgM",
+  "duration_ms": 11
+}

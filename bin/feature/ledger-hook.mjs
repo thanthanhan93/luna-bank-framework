@@ -15,10 +15,12 @@ const readStdin = () => {
   try { return process.stdin.isTTY ? '' : readFileSync(0, 'utf8'); } catch { return ''; }
 };
 
-function parseShellTokens(cmd) {
-  const tokens = [];
+function splitCommandSegments(cmd) {
+  const segments = [[]];
   let cur = '', quote = '', esc = false;
-  for (const ch of String(cmd ?? '')) {
+  const s = String(cmd ?? '');
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
     if (esc) { cur += ch; esc = false; continue; }
     if (ch === '\\' && quote !== "'") { esc = true; continue; }
     if (quote) {
@@ -27,14 +29,30 @@ function parseShellTokens(cmd) {
       continue;
     }
     if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === ';' || ch === '|') {
+      if (cur) { segments[segments.length - 1].push(cur); cur = ''; }
+      if (ch === '|' && s[i + 1] === '|') i++;
+      if (segments[segments.length - 1].length) segments.push([]);
+      continue;
+    }
+    if (ch === '&' && s[i + 1] === '&') {
+      if (cur) { segments[segments.length - 1].push(cur); cur = ''; }
+      i++;
+      if (segments[segments.length - 1].length) segments.push([]);
+      continue;
+    }
     if (/\s/.test(ch)) {
-      if (cur) { tokens.push(cur); cur = ''; }
+      if (cur) { segments[segments.length - 1].push(cur); cur = ''; }
       continue;
     }
     cur += ch;
   }
-  if (cur) tokens.push(cur);
-  return tokens;
+  if (cur) segments[segments.length - 1].push(cur);
+  return segments.filter(seg => seg.length > 0).map(seg => {
+    let k = 0;
+    while (k < seg.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(seg[k])) k++;
+    return seg.slice(k);
+  }).filter(seg => seg.length > 0);
 }
 
 function readFlag(tokens, name) {
@@ -53,7 +71,7 @@ function normalizeRole(raw) {
   const clean = String(raw ?? '').replace(/^(?:luna-bank|pstack):/, '').trim().toLowerCase();
   if (!clean) return '?';
   if (ROLES.includes(clean)) return clean;
-  if (clean === 'general' || clean === 'general-purpose') return 'subagent';
+  if (clean === 'general' || clean === 'general-purpose' || clean === 'self') return 'subagent';
   return clean;
 }
 
@@ -133,8 +151,7 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   );
 }
 
-function handleOrcaWorkerStart(cmd, event, { bank, cwd, env, cli }) {
-  const tokens = parseShellTokens(cmd);
+function handleOrcaWorkerStart(tokens, event, { bank, cwd, env, cli }) {
   const rawAgent = readFlag(tokens, '--agent');
   const targetCli = CLI_MAP[rawAgent.toLowerCase()] || rawAgent || cli;
   const model = readFlag(tokens, '--model') || null;
@@ -157,6 +174,7 @@ function handleOrcaWorkerStart(cmd, event, { bank, cwd, env, cli }) {
   appendAction(
     {
       action: 'dispatch',
+      ...(proj ? { project: proj } : {}),
       cli: targetCli,
       session: event.session_id || '',
       ...(terminal ? { actor: terminal } : {}),
@@ -166,12 +184,11 @@ function handleOrcaWorkerStart(cmd, event, { bank, cwd, env, cli }) {
       detail,
       meta: { via: 'orca', target_cli: targetCli, model, effort, child_session: null, dispatch_id: dispatchId, terminal },
     },
-    { bank, cwd, env },
+    { bank, cwd: targetDir, env },
   );
 }
 
-function handleOrcaWorkerDone(cmd, event, { bank, cwd, env, cli }) {
-  const tokens = parseShellTokens(cmd);
+function handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli }) {
   if (readFlag(tokens, '--type') !== 'worker_done') return;
   const outcome = readFlag(tokens, '--outcome') || 'succeeded';
   const body = readFlag(tokens, '--body');
@@ -210,8 +227,7 @@ function handleOrcaWorkerDone(cmd, event, { bank, cwd, env, cli }) {
   }
 }
 
-function handlePrOpen(cmd, event, { bank, cwd, env, cli }) {
-  const tokens = parseShellTokens(cmd);
+function handlePrOpen(tokens, event, { bank, cwd, env, cli }) {
   const head = readFlag(tokens, '--head');
   const text = responseText(event.tool_response);
   const urlMatch = text.match(/https:\/\/[^\s]+\/pull\/(\d+)/);
@@ -233,6 +249,7 @@ function handlePrOpen(cmd, event, { bank, cwd, env, cli }) {
 function handleSubagentStop(event, { bank, cwd, env, cli }) {
   const childSession = event.agent_id || event.session_id || null;
   const role = normalizeRole(event.agent_type);
+  const status = event.status ? String(event.status) : 'stopped';
   const report = parseReportFields(event.last_assistant_message);
   appendAction(
     {
@@ -240,8 +257,8 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
       cli,
       session: event.session_id || '',
       role,
-      detail: `child=${childSession || '-'} role=${role} status=stopped${report.commit ? ` commit=${report.commit}` : ''}`,
-      meta: { via: 'subagent', child_session: childSession, dispatch_id: null, status: 'stopped', commit: report.commit, tests: report.tests },
+      detail: `child=${childSession || '-'} role=${role} status=${status}${report.commit ? ` commit=${report.commit}` : ''}`,
+      meta: { via: 'subagent', child_session: childSession, dispatch_id: null, status, commit: report.commit, tests: report.tests },
     },
     { bank, cwd, env },
   );
@@ -270,9 +287,16 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
     if (AGENT_TOOLS.has(tool)) return handleSubagentDispatch(event, { bank, cwd, env, cli });
     if (tool === 'Bash') {
       const cmd = String(event.tool_input?.command ?? '');
-      if (/\borca\s+orchestration\s+worker-start\b/.test(cmd)) return handleOrcaWorkerStart(cmd, event, { bank, cwd, env, cli });
-      if (/\borca\s+orchestration\s+send\b/.test(cmd) && hasFlag(parseShellTokens(cmd), '--type')) return handleOrcaWorkerDone(cmd, event, { bank, cwd, env, cli });
-      if (/\bgh(?:-axi)?\s+pr\s+create\b/.test(cmd)) return handlePrOpen(cmd, event, { bank, cwd, env, cli });
+      for (const tokens of splitCommandSegments(cmd)) {
+        if (tokens[0] === 'orca' && tokens[1] === 'orchestration' && tokens[2] === 'worker-start') {
+          handleOrcaWorkerStart(tokens, event, { bank, cwd, env, cli });
+        } else if (tokens[0] === 'orca' && tokens[1] === 'orchestration' && tokens[2] === 'send' && hasFlag(tokens, '--type')) {
+          handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli });
+        } else if ((tokens[0] === 'gh' || tokens[0] === 'gh-axi') && tokens[1] === 'pr' && tokens[2] === 'create') {
+          handlePrOpen(tokens, event, { bank, cwd, env, cli });
+        }
+      }
+      return;
     }
     return;
   }

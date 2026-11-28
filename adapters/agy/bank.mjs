@@ -91,7 +91,6 @@ function canonicalEvent(input) {
     ...(input.artifactDirectoryPath ? { artifact_dir: input.artifactDirectoryPath } : {}),
     ...(input.hookEventName === 'PreInvocation' ? { prompt: input.lastUserInput } : {}),
     ...(call.name ? { tool_name: TOOLS[call.name] ?? call.name, tool_input: args } : {}),
-    ...(input.toolResponse !== undefined ? { tool_response: input.toolResponse } : {}),
   };
 }
 

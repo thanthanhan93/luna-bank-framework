@@ -317,7 +317,7 @@ function watchTurns(W) {
       const p = e.data?.item?.payload, m = p?.metadata;
       if (m?.source === 'subagent' && (m.state === 'completed' || m.state === 'failed')) {
         const s = await W.session(sid);
-        await bank(s.dir, { hook_event_name: 'SubagentStop', session_id: sid, cwd: s.dir, agent_id: m.childID, agent_type: m.agent, last_assistant_message: p?.text ?? '' }, 'ledger-hook', '--cli', 'opencode');
+        await bank(s.dir, { hook_event_name: 'SubagentStop', session_id: sid, cwd: s.dir, agent_id: m.childID, agent_type: m.agent, status: m.state, last_assistant_message: p?.text ?? '' }, 'ledger-hook', '--cli', 'opencode');
       }
       continue;
     }

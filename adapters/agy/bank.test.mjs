@@ -188,3 +188,15 @@ test('Orca launch timeout + worker detection: SessionStart context finishes unde
   assert.match(leadTexts, /# Bank glossary/);
   assert.match(leadTexts, /# Memory bank protocol/);
 });
+
+test('PostToolUse invoke_subagent and child Stop record dispatch and unit:done ledger rows from recorded fixtures', async () => {
+  const bank = fresh(), repo = mkrepo('agy-ledger'), tr = writeTranscript(p1Records.slice(1));
+  const afterOut = await invoke(bank, { ...fixture('PostToolUse-invoke_subagent', repo) });
+  assert.equal(afterOut, '{}');
+  const stopOut = await invoke(bank, { ...fixture('Stop-p4-child', repo), transcriptPath: tr });
+  assert.equal(stopOut, '');
+  const led = spawnBank(['ledger', '--project', 'agy-ledger'], { env: { ...baseEnv, MEMORY_BANK: bank }, cwd: repo });
+  assert.equal(led.status, 0, led.stderr);
+  assert.match(led.stdout, /agy\s+d603e46f\s+\?\s+research\s+-\s+dispatch\s+via=subagent role=research model=flash_lite/);
+  assert.match(led.stdout, /agy\s+f11d454f\s+\?\s+\?\s+-\s+unit:done\s+child=f11d454f/);
+});

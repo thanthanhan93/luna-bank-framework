@@ -284,3 +284,15 @@ test('opencode pid file: repeated cached session hits and shutdown do not rewrit
   await pollUntil(() => p.allCalls().some(c => c.a[0] === 'sync'));
   assert.equal(statSync(pidFile).ino, ino1, 'shutdown must not rewrite pid file');
 }));
+
+test('opencode subagent session.inbox.enqueued (completed and failed) calls ledger-hook from recorded fixture', () => withMode('allow', async p => {
+  const enq = fx('event.session.inbox.enqueued-subagent');
+  p.emit({ ...enq, data: { ...enq.data, sessionID: 'ses_parent_fx' } });
+  await pollUntil(() => p.allCalls().some(c => c.a[0] === 'ledger-hook' && c.stdin?.hook_event_name === 'SubagentStop' && c.stdin?.status === 'completed'));
+
+  const failedEnq = structuredClone(enq);
+  failedEnq.data.sessionID = 'ses_parent_fx';
+  failedEnq.data.item.payload.metadata.state = 'failed';
+  p.emit(failedEnq);
+  await pollUntil(() => p.allCalls().some(c => c.a[0] === 'ledger-hook' && c.stdin?.hook_event_name === 'SubagentStop' && c.stdin?.status === 'failed'));
+}));

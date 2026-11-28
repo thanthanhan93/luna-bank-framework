@@ -13,8 +13,8 @@ The entry owner is `bin/entity/agy-hooks.mjs`.
 | `SessionStart` | `context` glossary, protocol, index, rules `--global`, skills (`rules --global` and `skills` only for Orca workers via `context role`); `skills-sync`, `log-sweep`, `backlog sync`, `audit snapshot`, `curate-bg` (`log-sweep`, `backlog sync` only for workers; `invoke_subagent` children skipped) | `injectSteps` system messages |
 | `PreToolUse` | `git-guard` (on `run_command`) and `guard run before-tool`, in parallel | `{"decision":"deny"}` on a block, else no output |
 | `PreInvocation` (invocation 0) | `context-check`, `guard run prompt-submit` | `terminate` with an `errorMessage` on a block, else injected context |
-| `PostToolUse` (no `error`) | `guard run after-tool` | `{}` |
-| `Stop` | `context-check`, `log-stub`, `sync --bg` (`invoke_subagent` children skipped) | none |
+| `PostToolUse` (no `error`) | `guard run after-tool`; `ledger-hook` (on `invoke_subagent` and `run_command`), in parallel | `{}` |
+| `Stop` | `context-check`, `log-stub`, `sync --bg` (`invoke_subagent` children run `ledger-hook` only) | none |
 
 Tool names map to canonical names: `run_command` to Bash, `read_file` to Read, `write_file` to Write, `edit_file` to Edit, `invoke_subagent` to Agent.
 Argument keys map to snake case, with `CommandLine` to `command`, `Path` to `file_path`, `Replacement` to `new_string` and `Target` to `old_string`.

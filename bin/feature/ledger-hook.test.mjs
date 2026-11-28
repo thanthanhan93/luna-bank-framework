@@ -1,13 +1,18 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT } from '../infra/roots.mjs';
 import { readActions } from '../entity/action-ledger.mjs';
 import { writeRoleEntry } from '../entity/role-map.mjs';
 import { linkText } from '../entity/backlog.mjs';
+
+// Unrecorded events (tested via canonical payloads below):
+// - claude PostToolUse Bash (orca orchestration worker-start, orca orchestration send --type worker_done, gh pr create)
+// - agy PostToolUse run_command
+// - opencode tool.execute.after shell
 
 const BANK_BIN = join(ROOT, 'bin', 'bank.mjs');
 
@@ -199,5 +204,69 @@ test('opencode subagent and agy child Stop work and invalid input fails open wit
   assert.deepEqual(rows.map(r => [r.cli, r.action, r.role]), [
     ['opencode', 'dispatch', 'implementer'],
     ['agy', 'unit:done', '?'],
+  ]);
+});
+
+test('recorded claude fixtures, command-position anchoring, target-project routing, agy self TypeName and opencode failed status', (t) => {
+  const { root, bank, repo, wt, proj, env } = makeSandbox(t);
+  const parentRepo = join(root, 'parent-proj');
+  mkdirSync(parentRepo, { recursive: true });
+  execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: parentRepo });
+
+  const postAgent = JSON.parse(readFileSync(join(ROOT, 'adapters/claude/fixtures/PostToolUse-Agent.json'), 'utf8'));
+  const subStop = JSON.parse(readFileSync(join(ROOT, 'adapters/claude/fixtures/SubagentStop.json'), 'utf8'));
+  assert.equal(runHook('claude', { ...postAgent, cwd: wt }, { cwd: wt, env }).status, 0);
+  assert.equal(runHook('claude', { ...subStop, cwd: wt }, { cwd: wt, env }).status, 0);
+
+  // Substring in echo must not fire worker-start, worker_done, or gh pr create.
+  assert.equal(runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 's1',
+    cwd: wt,
+    tool_name: 'Bash',
+    tool_input: { command: "echo 'orca orchestration worker-start --agent claude' && printf 'gh pr create'" },
+    tool_response: 'https://github.com/org/repo/pull/999',
+  }, { cwd: wt, env }).status, 0);
+
+  // worker-start from parentRepo writes into target worktree's project, not parentRepo.
+  const specFile = join(root, 'impl-spec.md');
+  writeFileSync(specFile, 'Read prompts/agents/implementer.md\n');
+  assert.equal(runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 's-parent',
+    cwd: parentRepo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent claude --model sonnet --effort high --worktree path:${wt} --spec-file ${specFile} --json` },
+    tool_response: '{"result":{"dispatchId":"ctx_target1","terminal":"term_t1"}}',
+  }, { cwd: parentRepo, env }).status, 0);
+  assert.equal(readActions({ project: 'parent-proj', bank }).length, 0);
+
+  // agy self TypeName resolves role from prompt.
+  assert.equal(runHook('agy', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'agy-p1',
+    cwd: wt,
+    tool_name: 'Agent',
+    tool_input: { type_name: 'self', model: 'flash', prompt: 'Read prompts/agents/reviewer.md' },
+  }, { cwd: wt, env }).status, 0);
+
+  // opencode failed subagent preserves status: failed.
+  assert.equal(runHook('opencode', {
+    hook_event_name: 'SubagentStop',
+    session_id: 'oc-p1',
+    cwd: wt,
+    agent_id: 'oc-child-fail',
+    agent_type: 'General',
+    status: 'failed',
+    last_assistant_message: 'error',
+  }, { cwd: wt, env }).status, 0);
+
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.action, r.role, r.meta?.status ?? r.meta?.dispatch_id ?? r.meta?.child_session]), [
+    ['dispatch', 'subagent', 'afdfceaf67920e601'],
+    ['unit:done', 'subagent', 'stopped'],
+    ['dispatch', 'implementer', 'ctx_target1'],
+    ['dispatch', 'reviewer', null],
+    ['unit:done', 'subagent', 'failed'],
   ]);
 });
