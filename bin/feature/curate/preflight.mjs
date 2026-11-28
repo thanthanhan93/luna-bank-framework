@@ -7,7 +7,7 @@ const ALIAS = { haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL', sonnet: 'ANTHROPIC_DEFAU
 const ALIASES = [...new Set(Object.values(ROLES).map(r => r.model))];
 const routed = env => Boolean(env.NINEROUTER_URL && env.NINEROUTER_KEY);
 
-export const preflightWorstMs = (env = process.env) => routed(env) ? ALIASES.length * cfg('timeouts.curate_preflight_ms', env) : 0;
+export const preflightWorstMs = (env = process.env) => routed(env) ? ALIASES.length * (cfg('curate.agent_timeout_ms', env) / 40) : 0;
 
 export async function preflight({ env = process.env, fetchImpl = fetch } = {}) {
   if (!routed(env)) return null;
@@ -19,7 +19,7 @@ export async function preflight({ env = process.env, fetchImpl = fetch } = {}) {
         method: 'POST',
         headers: { 'x-api-key': env.NINEROUTER_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body: JSON.stringify({ model, max_tokens: 16, stream: true, messages: [{ role: 'user', content: 'say ok' }] }),
-        signal: AbortSignal.timeout(cfg('timeouts.curate_preflight_ms', env)),
+        signal: AbortSignal.timeout(cfg('curate.agent_timeout_ms', env) / 40),
       });
       if (!res.ok) {
         const text = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 120);

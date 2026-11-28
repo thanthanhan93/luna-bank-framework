@@ -11,6 +11,7 @@ import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, skills
 import { realOrSelf } from '../../infra/fs.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { putIn } from '../../testkit.mjs';
+import { cfg } from '../../infra/config.mjs';
 
 const agentFile = a => join(ROOT, 'prompts', 'commands', 'curate', 'agents', `${a}.md`);
 const tmp = () => mkdtempSync(join(tmpdir(), 'runner-'));
@@ -92,16 +93,18 @@ test('runnerEnv: 9router vars and BANK_BG', () => {
   assert.equal(e.BANK_BG, '1'); assert.equal(e.PATH, 'p');
 });
 
-test('runnerEnv: API_TIMEOUT_MS bounds one unanswered request; BANK_CURATE_API_TIMEOUT_MS overrides, ambient API_TIMEOUT_MS does not', () => {
-  assert.equal(runnerEnv({ PATH: 'p' }).API_TIMEOUT_MS, '180000');
-  assert.equal(runnerEnv({ PATH: 'p', API_TIMEOUT_MS: '999' }).API_TIMEOUT_MS, '180000');
-  assert.equal(runnerEnv({ PATH: 'p', BANK_CURATE_API_TIMEOUT_MS: '60000' }).API_TIMEOUT_MS, '60000');
+test('runnerEnv: API_TIMEOUT_MS derives from agent_timeout_ms / 6; BANK_CURATE_AGENT_TIMEOUT_MS scales it, ambient API_TIMEOUT_MS does not leak', () => {
+  const def = cfg('curate.agent_timeout_ms', {});
+  assert.equal(runnerEnv({ PATH: 'p' }).API_TIMEOUT_MS, String(def / 6));
+  assert.equal(runnerEnv({ PATH: 'p', API_TIMEOUT_MS: '999' }).API_TIMEOUT_MS, String(def / 6));
+  assert.equal(runnerEnv({ PATH: 'p', BANK_CURATE_AGENT_TIMEOUT_MS: '600000' }).API_TIMEOUT_MS, String(600000 / 6));
 });
 
-test('runnerEnv: CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS bounds a silent stream; BANK_CURATE_STREAM_IDLE_MS overrides', () => {
-  assert.equal(runnerEnv({ PATH: 'p' }).CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS, '120000');
-  assert.equal(runnerEnv({ PATH: 'p', CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS: '5' }).CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS, '120000');
-  assert.equal(runnerEnv({ PATH: 'p', BANK_CURATE_STREAM_IDLE_MS: '30000' }).CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS, '30000');
+test('runnerEnv: CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS derives from agent_timeout_ms / 10; BANK_CURATE_AGENT_TIMEOUT_MS scales it, ambient var does not leak', () => {
+  const def = cfg('curate.agent_timeout_ms', {});
+  assert.equal(runnerEnv({ PATH: 'p' }).CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS, String(def / 10));
+  assert.equal(runnerEnv({ PATH: 'p', CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS: '5' }).CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS, String(def / 10));
+  assert.equal(runnerEnv({ PATH: 'p', BANK_CURATE_AGENT_TIMEOUT_MS: '600000' }).CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS, String(600000 / 10));
 });
 
 test('runnerEnv: 9router sets the claude-9r model mapping, inherited values win, empty falls back', () => {

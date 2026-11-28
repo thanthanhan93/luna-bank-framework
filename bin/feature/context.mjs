@@ -51,7 +51,7 @@ export function curateNoticeLine(proj, now = Date.now()) {
     if (n?.status.state === STATES.ready) return `curate run ${n.run} ready (${age(now - n.status.at)})${READY_NOTICE_TAIL}${of(n.status.project)}`;
     if (n) return `bg curate failed: ${n.status.step} (${age(now - n.status.at)} ago)${of(n.status.project)}`;
     const s = readJson(join(dir, BG_SKIP_FILE));
-    return now - s.at < cfg('windows.curate_skip_notice_ms') ? `bg curate skipped: ${s.reason} (${age(now - s.at)} ago)${s.project ? of(s.project) : ''}` : '';
+    return now - s.at < cfg('curate.skip_notice_ms') ? `bg curate skipped: ${s.reason} (${age(now - s.at)} ago)${s.project ? of(s.project) : ''}` : '';
   } catch { return ''; }
 }
 

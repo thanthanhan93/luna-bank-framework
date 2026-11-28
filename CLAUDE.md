@@ -39,4 +39,4 @@ Read now, at session start:
 ## Orchestration
 
 - `pstack` (`poteto-mode`) runs the workflow; extension playbooks live in `prompts/pstack/` (`prompts/pstack/bank.md`, `prompts/pstack/orca.md`).
-- Presets (`cheap` default), cross-CLI routing through Orca (`orchestration` skill), models and effort: `prompts/pstack/models.md` and `prompts/pstack/orca.md`; roles: `prompts/agents/`.
+- Presets (`cheap` default) and CLI routing: `prompts/protocol/dispatch.md`; Orca mechanics: `prompts/pstack/orca.md`; models and effort: `prompts/pstack/models.md`; roles: `prompts/agents/`.

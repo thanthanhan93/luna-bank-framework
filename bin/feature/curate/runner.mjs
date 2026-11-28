@@ -12,9 +12,9 @@ import { parse } from '../../infra/frontmatter.mjs';
 import { cleanJson } from './repair.mjs';
 
 export const ROLES = {
-  extractor: { agent: 'curate-extractor', model: 'haiku', effort: 'low', budgetUsd: cfg('curate.extractor_budget_cents') / 100, timeoutMs: cfg('timeouts.curate_extractor_ms') },
-  writer: { agent: 'curate-writer', model: 'sonnet', effort: 'low', budgetUsd: cfg('curate.writer_budget_cents') / 100, timeoutMs: cfg('timeouts.curate_writer_ms') },
-  drafter: { agent: 'curate-drafter', model: 'sonnet', budgetUsd: cfg('curate.drafter_budget_cents') / 100, timeoutMs: cfg('timeouts.curate_drafter_ms') },
+  extractor: { agent: 'curate-extractor', model: 'haiku', effort: 'low', budgetUsd: cfg('curate.extractor_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
+  writer: { agent: 'curate-writer', model: 'sonnet', effort: 'low', budgetUsd: cfg('curate.writer_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
+  drafter: { agent: 'curate-drafter', model: 'sonnet', budgetUsd: cfg('curate.drafter_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
 };
 
 const AGENT_DIR = join(ROOT, 'prompts', 'commands', 'curate', 'agents');
@@ -49,10 +49,11 @@ export function claudeArgv({ role, runDir, bank, prompt }) {
 
 export function runnerEnv(env = process.env) {
   const { ANTHROPIC_BASE_URL: _u, ANTHROPIC_API_KEY: _k, ...rest } = bgEnv(env);
+  const agentTimeoutMs = cfg('curate.agent_timeout_ms', env);
   return {
     ...rest,
-    CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS: String(cfg('timeouts.curate_stream_idle_ms', env)), // a stream that goes silent after the headers is aborted and re-sent after this
-    API_TIMEOUT_MS: String(cfg('timeouts.curate_api_timeout_ms', env)), // a request the router never answers is re-sent after this, not after the CLI's 10 min default
+    CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS: String(agentTimeoutMs / 10), // derived from agent_timeout_ms (1/10): a stream that goes silent after the headers is aborted and re-sent after this
+    API_TIMEOUT_MS: String(agentTimeoutMs / 6), // derived from agent_timeout_ms (1/6): a request the router never answers is re-sent after this, not after the CLI's 10 min default
     ...(env.NINEROUTER_URL && {
       ANTHROPIC_BASE_URL: env.NINEROUTER_URL,
       ANTHROPIC_DEFAULT_HAIKU_MODEL: cfg('external.router_haiku_model', env),
