@@ -10,10 +10,10 @@ import { cacheRoot, dbPath, initCacheDir } from '../entity/cache.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 
-const embedModel = () => cfg('paths.embed_model');
+const embedModel = () => cfg('external.embed_model');
 
 async function ollamaEmbed(texts, { timeoutMs, model = embedModel() } = {}) {
-  const host = cfg('paths.ollama_host').replace(/\/$/, '');
+  const host = cfg('external.ollama_host').replace(/\/$/, '');
   const base = /^https?:\/\//.test(host) ? host : `http://${host}`;
   const h = (() => { try { return new URL(base).hostname; } catch { return ''; } })();
   if (!(h === 'localhost' || h === '[::1]' || /^127(\.\d{1,3}){3}$/.test(h))) throw Object.assign(new Error('OLLAMA_HOST not loopback'), { code: 'NOT_LOOPBACK' });

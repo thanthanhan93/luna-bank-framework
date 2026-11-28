@@ -2,7 +2,7 @@
 import { join } from 'node:path';
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
-import { cfg, cfgDefault, DAY_MS } from '../infra/config.mjs';
+import { cfg, DAY_MS } from '../infra/config.mjs';
 import { mds, load2, isDir } from '../infra/fs.mjs';
 import { closedMs, sessionOf } from '../entity/log.mjs';
 import { isStub, stubId } from '../entity/stub.mjs';
@@ -19,8 +19,6 @@ export function eligible(mtimeMs, lastRecordTs, rec, now, { session = '', pids =
   if (rec === null) return true;
   return rec.closedMs + cfg('windows.log_closed_tolerance_ms') < lastRecordTs;
 }
-
-export const SWEEP_DAYS = cfgDefault('windows.sweep_days'), SWEEP_CAP = cfgDefault('windows.sweep_cap_sessions'), LOCK_STALE_MS = cfgDefault('timeouts.sweep_lock_stale_ms');
 
 export function indexStubs(bank = BANK) {
   const out = new Map(), work = join(bank, 'work');

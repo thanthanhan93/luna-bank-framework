@@ -381,9 +381,9 @@ test('recordDecisions: concurrent writers in separate processes keep every decis
 test('recordDecisions: a live ledger lock makes the writer throw after the wait; a stale one (crashed writer) is reclaimed', () => {
   const b = mkbank(), lock = join(b, '.cache/ledger/bg.lock');
   mkdirSync(lock, { recursive: true });
-  const env = { BANK_LEDGER_LOCK_WAIT_MS: process.env.BANK_LEDGER_LOCK_WAIT_MS, BANK_LEDGER_LOCK_STALE_MS: process.env.BANK_LEDGER_LOCK_STALE_MS };
-  process.env.BANK_LEDGER_LOCK_WAIT_MS = '50';
-  process.env.BANK_LEDGER_LOCK_STALE_MS = '60000';
+  const env = { BANK_LOCK_WAIT_MS: process.env.BANK_LOCK_WAIT_MS, BANK_LOCK_STALE_MS: process.env.BANK_LOCK_STALE_MS };
+  process.env.BANK_LOCK_WAIT_MS = '50';
+  process.env.BANK_LOCK_STALE_MS = '60000';
   try {
     assert.throws(() => recordDecisions([ruleDecline()], b), /lock held by another writer/);
     assert.deepEqual(readLedger(b), []);

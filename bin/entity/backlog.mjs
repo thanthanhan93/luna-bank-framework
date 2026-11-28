@@ -296,9 +296,9 @@ export function withItemLock(proj, id, fn, { failOpenSetup = false } = {}) {
   }
   if (!setupOk) return fn();
   return withLock(dir, fn, {
-    waitMs: cfg('timeouts.backlog_lock_wait_ms'),
-    staleMs: cfg('timeouts.backlog_lock_stale_ms'),
-    pollMs: cfg('timeouts.backlog_lock_poll_ms'),
+    waitMs: cfg('timeouts.lock_wait_ms'),
+    staleMs: cfg('timeouts.lock_stale_ms'),
+    pollMs: cfg('timeouts.lock_poll_ms'),
     label: itemRel(proj, id),
   });
 }

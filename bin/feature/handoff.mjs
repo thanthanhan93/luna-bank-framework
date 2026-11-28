@@ -22,9 +22,9 @@ const HEADER = [
 const oneLine = s => String(s || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
 const registryPath = proj => join(BANK, 'work', proj, REGISTRY_FILE);
 const lockOpts = proj => ({
-  waitMs: cfg('timeouts.backlog_lock_wait_ms'),
-  staleMs: cfg('timeouts.backlog_lock_stale_ms'),
-  pollMs: cfg('timeouts.backlog_lock_poll_ms'),
+  waitMs: cfg('timeouts.lock_wait_ms'),
+  staleMs: cfg('timeouts.lock_stale_ms'),
+  pollMs: cfg('timeouts.lock_poll_ms'),
   label: `work/${proj}/${REGISTRY_FILE}`,
 });
 

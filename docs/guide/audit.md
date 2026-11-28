@@ -95,7 +95,7 @@ Chạy `node tools/audit-dashboard.mjs` để tạo dashboard trong `work/<proje
 | Tab | Tổng quan, Curate, Orchestrate, Bank memory, và một tab hướng dẫn thuật ngữ. |
 | Ô measure | Lấy từ `bank audit report --all --json`. Mỗi ô có measure, kỳ, giá trị, cỡ mẫu và dấu hiệu dữ liệu thiếu khi có. |
 | Chi tiết Curate | Đọc thêm cache Curate. |
-| Panel tác động thay đổi | Cho các PR đã merge gần nhất. Mặc định `12` PR (`audit.dashboard_pr_count`). |
+| Panel tác động thay đổi | Hiển thị khi truyền `prImpacts` vào dashboard. |
 
 ### Cách đọc dashboard
 

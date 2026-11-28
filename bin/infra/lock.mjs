@@ -12,7 +12,7 @@ function isPidDead(pid) {
   catch (e) { return e?.code === 'ESRCH'; }
 }
 
-export function takeLock(dir, now = Date.now(), pid = process.pid, stale = cfg('timeouts.lock_stale_ms')) {
+export function takeLock(dir, now = Date.now(), pid = process.pid, stale = cfg('timeouts.curate_lock_stale_ms')) {
   const lock = lockPath(dir);
   mkdirSync(dir, { recursive: true });
   for (let i = 0; i < 2; i++) {

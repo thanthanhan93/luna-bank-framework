@@ -202,7 +202,7 @@ A stub holds, in order: header and pointers (`session:`, `transcript:`, `cwd:`, 
 
 ### 8. Search
 
-**Trigger/Input**: `bank search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, `bank search --index`; notes under `knowledge/` only; ollama at `paths.ollama_host` with `paths.embed_model`.
+**Trigger/Input**: `bank search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, `bank search --index`; notes under `knowledge/` only; ollama at `external.ollama_host` with `external.embed_model`.
 Other projects' rules are found with `rg` per `prompts/protocol/protocol.md` § Knowledge.
 
 | Input | Condition | Observable result | On failure | Proven by |
