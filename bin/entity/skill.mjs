@@ -83,7 +83,7 @@ export const learnedSkills = (bank = BANK) => dirs(skillsRoot(bank)).flatMap(sco
   return p?.fm ? [{ scope, name, fm: p.fm }] : [];
 }));
 
-export const skillBudgetChars = () => cfg('context.skills_listing_budget_chars');
+export const skillBudgetChars = () => cfg('context.skills_warn_chars');
 
 // `skillOverrides` of Claude Code settings: user (<config dir>/settings.json), then project (<cwd>/.claude/settings.json, settings.local.json); a later file wins per skill.
 export const readSkillOverrides = (env = process.env, home = HOME, cwd = process.cwd()) => {
@@ -110,7 +110,7 @@ export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYST
     }
   } catch (e) { w.push(`skills: cannot read ${dest} (${e.code ?? e.message}); description budget not checked`); }
   const budget = skillBudgetChars();
-  if (total > budget) w.push(`skills: bank skill descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts bank-served skills only, descriptions not names or bodies)\nraise config context.skills_listing_budget_chars (env BANK_SKILLS_LISTING_BUDGET_CHARS), or set skillOverrides (name-only / off; changes this check's accounting only, not what the harness lists)`);
+  if (total > budget) w.push(`skills: bank skill descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts bank-served skills only, descriptions not names or bodies)\nraise config context.skills_warn_chars (env BANK_CTX_SKILLS_WARN_CHARS), or set skillOverrides (name-only / off; changes this check's accounting only, not what the harness lists)`);
   const taken = new Set([...dirs(system), ...frameworkSkills(framework).map(([n]) => n)]);
   for (const scope of scopes) for (const n of dirs(skillsDir(scope, bank))) if (taken.has(n)) w.push(`${SKILLS_DIR}/${scope}/${n}: same name as a system or framework skill`);
   return w;

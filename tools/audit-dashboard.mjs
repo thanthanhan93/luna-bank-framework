@@ -11,7 +11,7 @@ import { tryJson } from '../bin/infra/util.mjs';
 
 const RUN_DIR_RE = /^\d{8}-\d{6}-/;
 const TREND_MIN_PERIODS = 3;
-const CONTEXT_WARN_CHARS = () => cfg('context.warn_chars');
+const CONTEXT_WARN_CHARS = () => cfg('context.total_warn_chars');
 const PALETTE = ['var(--c1)', 'var(--c4)', 'var(--c2)', 'var(--c3)', 'var(--c1b)', 'var(--c1c)'];
 
 const MEASURES_META = [

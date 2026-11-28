@@ -5,7 +5,7 @@ A shared memory for coding agents. Claude Code and opencode read and write the s
 - **Bank** (data): a git repo of markdown files, default `~/bank`. Owner's copy: [luna-knowledge-bank](https://github.com/thanthanhan93/luna-knowledge-bank) (private).
 - **Framework** (code, this repo): `bin/bank.mjs` plus a small adapter per CLI.
 
-How it works: at session start the agent gets the bank's rules, the works (claimed backlog item, uncurated count, notices, worktree cleanup), and an index of knowledge notes. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
+How it works: at session start the agent gets the bank's rules, the works (claimed backlog item, uncurated count, notices, worktree cleanup), and project skills. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
 
 ## Features
 
@@ -14,11 +14,11 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | Feature | Does | Claude Code | opencode |
 |---|---|---|---|
 | **Session start: load memory** | | | |
-| `context protocol` | the protocol (`prompts/protocol/protocol.md`); second of six SessionStart `context` commands (glossary, protocol, rules, works, index, skills) | SessionStart hook | `context` hook |
+| `context protocol` | the protocol (`prompts/protocol/protocol.md`); second of five SessionStart `context` commands (glossary, protocol, rules, works, skills) | SessionStart hook | `context` hook |
 | `context rules` | global + project rules only, every rule in full (nothing is shed) | SessionStart hook | `context` hook |
 | `context works` | claimed item, uncurated count, sync/curate notices, worktree cleanup; no shed | SessionStart hook | `context` hook |
-| `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
-| `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path; ≤40 lines) | SessionStart hook | `context` hook |
+| `context index` | INDEX of knowledge notes from `summary:` | CLI | CLI |
+| `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path) | SessionStart hook | `context` hook |
 | `skills-sync` | links global bank skills into the harness skills dir and project skills into each checkout; heals moved links | SessionStart hook; reloads project skills | `context` hook (output discarded) |
 | backlog & claims | `work/<project>/backlog/<id>.md`, explicit status lanes, atomic link (`.claim`) per branch; `backlog list\|show\|add\|status\|assign\|comment\|todo\|claim\|release\|drop\|done\|sync` | yes | yes |
 | `context off\|on\|status` | switch SessionStart output blocks on or off (`--subagent`: the rules and skills a subagent gets); `bank ui` shows live switches | CLI | CLI |
@@ -128,7 +128,7 @@ Page: `bin/serve.html`, edit and reload.
 
 ## 4. Daily use
 
-- Work as usual. Rules, claimed backlog item and the knowledge index load by themselves.
+- Work as usual. Rules, claimed backlog item and project skills load by themselves.
 - Past 185k tokens of context the agent is told to write its log and hand off. Then `/clear`.
 - Every few days run `/curate`. It commits and pushes the bank.
 
