@@ -196,7 +196,7 @@ Trường hợp thiếu bank cần sửa `MEMORY_BANK`; hai trường hợp còn
 
 `bank:.cache/curate/<run>/` được bank bỏ qua khi commit.
 Các file này phục vụ việc theo dõi và tiếp tục run, không phải kết quả cuối trong bank.
-Run `failed` và `reviewed` quá `windows.curate_prune_days` (`30` ngày) được dọn khi cổng chạy nền mở; run `ready` không bị dọn theo tuổi.
+Run `failed` và `reviewed` quá `curate.prune_days` (`30` ngày) được dọn khi cổng chạy nền mở; run `ready` không bị dọn theo tuổi.
 
 | Dữ liệu | Đường dẫn | Dùng để |
 |---|---|---|
