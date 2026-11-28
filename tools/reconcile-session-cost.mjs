@@ -1,5 +1,3 @@
-// Independent reconciliation of session-cost-fed audit measures against raw sources.
-// Usage: node tools/reconcile-session-cost.mjs [--week 2026-W47] [--bank <dir>] [--json]
 import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';

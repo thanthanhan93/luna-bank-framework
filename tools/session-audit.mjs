@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Token-waste audit of Claude Code sessions. Usage: see USAGE below. Zero deps.
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
@@ -35,7 +34,6 @@ const lines = f => { if (!lineCache.has(f)) { let n = 0; try { n = fs.readFileSy
 
 const newSeen = () => ({ seenBash: new Set(), seenRead: new Set(), seenRes: new Set(), resultBytes: 0 });
 
-// Transcript files modified since `lo`: main sessions and subagent runs, narrowed by --project and --session.
 function listTranscripts(o, lo) {
   const mainFiles = [], subFiles = [];
   for (const d of fs.readdirSync(o.root)) {
@@ -52,7 +50,6 @@ function listTranscripts(o, lo) {
   return { mainFiles, subFiles };
 }
 
-// fork guard: a dead fork copy's records are a prefix of the live copy's; audit the live one only. Removes the dead copies from mainFiles.
 function dropDeadForks(mainFiles) {
   const forks = forkGuard(mainFiles);
   if (forks.families.length) {
@@ -62,7 +59,6 @@ function dropDeadForks(mainFiles) {
   return forks;
 }
 
-// The audit context: the report being filled plus what every step reads (window test, waste counters, per-model totals).
 function newContext(o, lo, hi, mainFiles, subFiles, forks) {
   const R = {
     window: { since: o.since, until: o.until || null }, mainSessions: mainFiles.length, subRuns: subFiles.length,
@@ -77,7 +73,6 @@ function newContext(o, lo, hi, mainFiles, subFiles, forks) {
   };
 }
 
-// usage per unique message id: max of every counter (streamed records grow)
 function usageByFile(recs, inWin) {
   const by = new Map();
   for (const r of recs) {
@@ -91,12 +86,10 @@ function usageByFile(recs, inWin) {
   return by;
 }
 
-// Adds each message's usage to the totals of its model.
 function countTurns(C, kind, by) {
   for (const e of by.values()) { const t = C.tot(kind, e.model); t.turns++; t.input += e.input; t.cacheWrite += e.cw; t.cacheRead += e.cr; t.output += e.out; }
 }
 
-// Waste counters of one transcript: spawns, rtk bypass, big Reads, big Bash output, repeated Reads; st collects the result bytes.
 function toolSignals(recs, st, C) {
   const { inWin, waste, spawnIds } = C;
   const pend = {}, readCount = {};
@@ -123,7 +116,6 @@ function toolSignals(recs, st, C) {
   for (const [k, n] of Object.entries(readCount)) if (n > 1) { waste.dupReads += n - 1; add(waste.dupFiles, k.replace(/@0$/, ''), n - 1); }
 }
 
-// Compactions (manual or auto, with their pre-compaction tokens) and the gap before each large cache rebuild.
 function scanCompactionsAndRebuilds(recs, by, C, gaps) {
   const { R, inWin } = C;
   const seen = new Set(); let lastT = 0;
@@ -136,7 +128,6 @@ function scanCompactionsAndRebuilds(recs, by, C, gaps) {
   }
 }
 
-// base: attachments before the first assistant call
 function scanBase(recs, G, inWin) {
   let done = false; const local = {};
   for (const r of recs) {
@@ -148,14 +139,12 @@ function scanBase(recs, G, inWin) {
   if (done) { G.baseN++; for (const [k, v] of Object.entries(local)) add(G.attach, k, v); }
 }
 
-// One entry per assistant call (first record of each message id): its context size and output tokens.
 function growthCalls(recs, inWin) {
   const calls = [], byId = {};
   recs.forEach((r, i) => { const m = r.message; if (m?.role === 'assistant' && m.usage && inWin(r)) { if (!byId[m.id]) { byId[m.id] = { i, ctx: ctxOf(m.usage), out: 0 }; calls.push(byId[m.id]); } byId[m.id].out = Math.max(byId[m.id].out, m.usage.output_tokens || 0); byId[m.id].last = i; } });
   return calls;
 }
 
-// What entered the context, as {i, key, bytes, label?}: compactions, attachments, user text and tool results.
 function growthItems(recs, inWin) {
   const pend = {}, items = [];
   recs.forEach((r, i) => {
@@ -177,7 +166,6 @@ function growthItems(recs, inWin) {
   return items;
 }
 
-// Splits each context growth between two calls over the items that arrived in between, weighted by bytes and by the turns the growth stays in context.
 function attributeGrowth(calls, items, f, G) {
   const compIdx = items.filter(x => x.key === 'COMPACT').map(x => x.i);
   const segEnd = ci => { const nc = compIdx.find(x => x > calls[ci].i) ?? Infinity; let j = ci; while (j + 1 < calls.length && calls[j + 1].i < nc) j++; return j; };
@@ -194,7 +182,6 @@ function attributeGrowth(calls, items, f, G) {
   }
 }
 
-// All signals of one main session: turns, waste, compactions, base attachments and context growth.
 function scanMainSession(f, C, G) {
   const recs = readJsonl(f); const by = usageByFile(recs, C.inWin);
   countTurns(C, 'main', by);
@@ -206,7 +193,6 @@ function scanMainSession(f, C, G) {
   attributeGrowth(calls, growthItems(recs, C.inWin), f, G);
 }
 
-// Turns the growth accumulators into R.growth, R.base, R.rebuilds and the top waste files.
 function finishGrowth(R, G) {
   const { agg } = G;
   const ttTotal = Object.values(agg).reduce((s, v) => s + v.tt, 0) + G.baseTT;
@@ -220,7 +206,6 @@ function finishGrowth(R, G) {
   R.waste.readBigFiles = top(R.waste.readBigFiles, TOP_FILES); R.waste.dupFiles = top(R.waste.dupFiles, TOP_FILES);
 }
 
-// Subagent runs: totals per model, waste, groups by type and model, and the biggest runs.
 function auditSubagents(subFiles, C) {
   const { R } = C;
   const groups = {}, runs = [];
@@ -279,7 +264,7 @@ export function forkGuard(files) {
   const fams = new Map();
   for (const i of infos) {
     const k = i.firstUuid || (i.forkedFrom && byId.get(i.forkedFrom)?.firstUuid) || null;
-    if (!k) continue; // no anchor shared with another copy: stand-alone transcript
+    if (!k) continue;
     if (!fams.has(k)) fams.set(k, []);
     fams.get(k).push(i);
   }
@@ -293,9 +278,6 @@ export function forkGuard(files) {
   return { families };
 }
 
-// --forks mode: resolve a transcript for a handoff/curator. No mtime window (a dead copy is
-// often older than --since) and no --session prefilter (pairing needs the siblings); --session
-// then only narrows the report to the families the asked id belongs to.
 export function collectForks(o) {
   const files = [];
   for (const d of fs.readdirSync(o.root)) {

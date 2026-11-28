@@ -1,6 +1,3 @@
-// Module catalog: bin/ layer modules with a role line, and the archify architecture spec built from them
-// (docs/overview/09-module-catalog.html). Roles come from each file's first comment; none are hand-edited.
-// Run `node tools/module-catalog.mjs` to rewrite docs/overview/specs/09-module-catalog.json.
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname, basename } from 'node:path';
@@ -39,7 +36,6 @@ export function catalog(root = REPO) {
 
 const id = (p) => p.replace(/[^a-zA-Z0-9]+/g, '_').replace(/^_|_$/g, '');
 
-// Short role shown under a node: entity owner prefix and backticks dropped, cut at a word boundary.
 const SHOW_MAX = 36;
 const short = (r) => {
   const t = r.replace(/^[\w-]+ entity: the one owner of (the )?/, 'owns ').replace(/`/g, '');
@@ -48,7 +44,6 @@ const short = (r) => {
   return `${head.slice(0, head.lastIndexOf(' '))}…`;
 };
 
-// Grid: 5 columns, node 214x40, one band (region) per layer; cmd collapses to one node.
 const W = 214;
 const H = 40;
 const PITCH = 226;
@@ -129,7 +124,6 @@ function buildSpec(modules, revision) {
   };
 }
 
-// Paths in a spec that point at modules (components with a bin/ source), against paths on disk; cmd/ is one counted node.
 export function drift(spec, modules) {
   const inSpec = new Set(spec.components.flatMap((n) => (n.sources ?? []).map((s) => s.path)).filter((p) => p.startsWith('bin/') && !p.startsWith('bin/cmd/')));
   const onDisk = new Set(modules.filter((m) => m.layer !== 'cmd').map((m) => m.path));

@@ -1,4 +1,3 @@
-// 9router join: real cost and served model per transcript call.
 // Key: timestamp within JOIN_MS and equal output tokens. Prompt tokens are not a key:
 // non-Claude providers report about 2k more prompt tokens than the transcript usage.
 import { existsSync } from 'node:fs';
@@ -8,7 +7,6 @@ import { join } from 'node:path';
 const ROUTER_DB = process.env.SA_ROUTER_DB || join(homedir(), '.9router/db/data.sqlite');
 const JOIN_MS = Number(process.env.SA_JOIN_MS || 3000);
 
-// Rows in [from-JOIN_MS, to+JOIN_MS]; null when the DB is absent or unreadable (fail-open: cost columns stay empty).
 export async function loadRows(fromIso, toIso, db = ROUTER_DB) {
   if (!existsSync(db)) return null;
   try {
@@ -24,13 +22,10 @@ export async function loadRows(fromIso, toIso, db = ROUTER_DB) {
   }
 }
 
-// cached_tokens from the row's tokens JSON; 0 when absent or unparsable.
 export function cachedOf(tokens) {
   try { return Number(JSON.parse(tokens || '{}').cached_tokens) || 0; } catch { return 0; }
 }
 
-// Match each call to the nearest unused row with equal output tokens inside JOIN_MS.
-// Returns { cost, served: {name: n}, matched, unmatched, prompt, cached, cacheHit }; cacheHit = cached / prompt over matched rows, null when none matched.
 export function join9(calls, rows) {
   const res = { cost: 0, served: {}, matched: 0, unmatched: 0, prompt: 0, cached: 0, cacheHit: null };
   if (!rows) { res.unmatched = calls.length; return res; }

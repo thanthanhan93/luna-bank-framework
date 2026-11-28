@@ -28,7 +28,6 @@ test('rule-skill-stock collect(): counts rules and skills per scope, splits skil
   const pSkill = `---\nname: p-skill\ndescription: "${pDesc}"\nsource: user 2026-01-01 "s2"\ncreated: 2026-01-01\n---\nStep 1: verify.\nStep 2: report.\n`;
   put(bank, 'skills/global/g-skill/SKILL.md', gSkill);
   put(bank, 'skills/proj-alpha/p-skill/SKILL.md', pSkill);
-  // Skill dir without SKILL.md must not be counted; rules-only or skills-only scopes must still appear.
   mkdirSync(join(bank, 'skills/global/empty-skill'), { recursive: true });
   put(bank, 'skills/proj-beta/b-skill/SKILL.md', `---\nname: b-skill\ndescription: "Beta."\nsource: user 2026-01-01 "s3"\ncreated: 2026-01-01\n---\nBeta body.\n`);
 

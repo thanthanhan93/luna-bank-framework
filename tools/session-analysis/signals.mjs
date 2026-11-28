@@ -1,15 +1,10 @@
-// Session signals: pure functions over Claude Code transcript records (one parsed JSONL file per agent).
-// Owner of the 9 signal definitions; the CLI (session-analysis.mjs) only reads files and prints.
 
-// Thresholds are machine-independent but tunable: one owner here, env override per coding standards.
-const REWRITE_MIN = Number(process.env.SA_REWRITE_MIN || 40000); // cache write above this = a cache rewrite
-const RERUN_WINDOW = Number(process.env.SA_RERUN_WINDOW || 5); // a Bash command repeated within this many Bash calls
-export const HIGH_CTX = Number(process.env.SA_HIGH_CTX || 150000); // a call above this context is a high-context call
-const CHARS_PER_TOKEN = 4; // estimate for tool_result text, which carries no usage
-// Commands that poll or inspect state: repeating them without an edit is waiting, not waste.
+const REWRITE_MIN = Number(process.env.SA_REWRITE_MIN || 40000);
+const RERUN_WINDOW = Number(process.env.SA_RERUN_WINDOW || 5);
+export const HIGH_CTX = Number(process.env.SA_HIGH_CTX || 150000);
+const CHARS_PER_TOKEN = 4;
 const WAIT_CMD = /^\s*(?:sleep\b|ls\b|\/bin\/ls\b|git (?:status|log|fetch)\b|gh(?:-axi)? (?:pr|run) (?:view|checks|list)\b|wc\b|cat\b|tail\b|head\b)/;
 
-// Context sent in one model call: uncached input + cache read + cache write.
 const ctxOf = u => (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0);
 
 // One model call per message id. A message is written as several chunks; only the last
@@ -29,7 +24,6 @@ function toolUses(records) {
   return out;
 }
 
-// Rerun: same Bash command seen in the last RERUN_WINDOW Bash calls, no Edit/Write since, not a wait command.
 export function reruns(uses) {
   let recent = [], edited = false, n = 0;
   for (const c of uses) {
@@ -44,7 +38,6 @@ export function reruns(uses) {
   return n;
 }
 
-// Re-reads: Read calls vs distinct files; top = the most re-read file.
 export function rereads(uses) {
   const per = {};
   for (const c of uses) if (c.name === 'Read' && c.input?.file_path) per[c.input.file_path] = (per[c.input.file_path] || 0) + 1;
@@ -60,17 +53,14 @@ export function toolErrors(records) {
   return n;
 }
 
-// Task ids the agent stopped with TaskStop (abandoned agents are counted on the parent).
 export function stoppedIds(records) {
   return toolUses(records).filter(c => c.name === 'TaskStop' && c.input?.task_id).map(c => String(c.input.task_id));
 }
 
-// Auto or manual compactions: records carrying compactMetadata (one per compact boundary).
 export function compacts(records) {
   return records.filter(e => e.compactMetadata).length;
 }
 
-// Subagent reports this agent received: count and estimated tokens of Agent/Task tool results.
 export function agentOutput(records) {
   const ids = new Set(toolUses(records).filter(c => c.name === 'Agent' || c.name === 'Task').map(c => c.id));
   let n = 0, chars = 0;
@@ -83,7 +73,6 @@ export function agentOutput(records) {
   return { reports: n, tokens: Math.round(chars / CHARS_PER_TOKEN) };
 }
 
-// All transcript-only signals for one agent file. cost/served are filled by the router join.
 export function analyse(records) {
   const cs = calls(records);
   const uses = toolUses(records);
@@ -121,7 +110,6 @@ export function analyse(records) {
   };
 }
 
-// Phase of a subagent from its meta.json (agentType + description); keyword match, unknown -> other.
 export function phaseOf(meta) {
   if (!meta) return 'main';
   const t = String(meta.agentType || ''), d = String(meta.description || '');
@@ -132,7 +120,6 @@ export function phaseOf(meta) {
   return 'other';
 }
 
-// Per-phase rollup of analysed agents (each carries phase, router.cost and the signals above).
 export function byPhase(agents) {
   const g = {};
   for (const a of agents) {

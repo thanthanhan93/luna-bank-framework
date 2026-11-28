@@ -1,7 +1,4 @@
 #!/bin/sh
-# Installed by `bank setup` as a symlink in the shared git hooks dir.
-# After a merge (a `git pull` that merged): rebuild the graphify code graph, its report, and stamp meta.json.
-# Fail-open: any missing tool, failed extract, or failed stamp write never fails the merge.
 _raw_top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 [ -n "$_raw_top" ] || exit 0
 _top=$(CDPATH= cd "$_raw_top" 2>/dev/null && pwd -P) || exit 0

@@ -58,8 +58,8 @@ function collect(h, out) {
     if (o?.subtype === 'compact_boundary') return warn(o.compactMetadata?.postTokens || 0);
     const u = o.type === 'assistant' && !o.isSidechain && o.message?.usage;
     const t = u ? (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) : 0;
-    if (!t) continue; // zero usage: synthetic message (interrupt, error), not a real request
-    if (Date.parse(o.timestamp) < cutoff) return; // sent before the last compact began: its count is gone after compaction
+    if (!t) continue;
+    if (Date.parse(o.timestamp) < cutoff) return;
     return warn(t);
   }
 }

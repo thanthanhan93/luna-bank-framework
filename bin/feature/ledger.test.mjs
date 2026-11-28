@@ -60,7 +60,6 @@ test('bank ledger add/read round-trips in time order, fails open on add, and joi
   );
   assert.equal(addNoBank.status, 0, addNoBank.stderr);
 
-  // Stub gh on PATH to return PR #642 for feat-ledger
   const fakeBin = join(root, 'fake-bin');
   mkdirSync(fakeBin, { recursive: true });
   writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\necho \'[{"number":642,"state":"OPEN","baseRefName":"main","mergedAt":null}]\'\n');
@@ -81,7 +80,6 @@ test('bank ledger add/read round-trips in time order, fails open on add, and joi
   assert.match(readSess.stdout, /agy\s+aaaa1111\s+term_rev1\s+reviewer\s+item-2\s+commit\s+other session/);
   assert.doesNotMatch(readSess.stdout, /item-1/);
 
-  // Failing gh skips silently without failing bank ledger read
   writeFileSync(join(fakeBin, 'gh'), '#!/bin/sh\nexit 1\n');
   const readNoPr = runBank(
     ['ledger', '--item', 'item-1'],
@@ -91,7 +89,6 @@ test('bank ledger add/read round-trips in time order, fails open on add, and joi
   assert.match(readNoPr.stdout, /abc1234 first commit/);
   assert.doesNotMatch(readNoPr.stdout, /PR #642/);
 
-  // Stored JSONL never contains PR numbers
   const stored = readActions({ project: proj, bank });
   assert.equal(stored.length, 2);
   assert.equal(stored[0].detail, 'abc1234 first commit');
@@ -102,7 +99,6 @@ test('capture points: backlog mutating verbs, handoff add/remove, role-register,
   writeRoleEntry('term_lead1', 'lead', { bank });
   const env = cleanCliEnv(bank, { ORCA_TERMINAL_HANDLE: 'term_lead1', CLAUDECODE: '1' });
 
-  // backlog: add, status, assign, claim, done, drop (and non-mutating/comment/todo/release skipped)
   assert.equal(runBank(['backlog', 'add', 'Demo item', '--kind', 'feat', '--id', 'demo-item', '--intent', 'works'], { cwd: wt, env }).status, 0);
   assert.equal(runBank(['backlog', 'assign', 'demo-item', 'agent-1'], { cwd: wt, env }).status, 0);
   assert.equal(runBank(['backlog', 'status', 'demo-item', 'running'], { cwd: wt, env }).status, 0);
@@ -114,7 +110,6 @@ test('capture points: backlog mutating verbs, handoff add/remove, role-register,
   assert.equal(runBank(['backlog', 'add', 'Drop me', '--kind', 'chore', '--id', 'drop-me', '--intent', 'drop'], { cwd: wt, env }).status, 0);
   assert.equal(runBank(['backlog', 'drop', 'drop-me'], { cwd: wt, env }).status, 0);
 
-  // handoff: add, remove
   const logRel = `work/${proj}/log/2026-11-26-0800-test.md`;
   const logAbs = join(bank, logRel);
   mkdirSync(dirname(logAbs), { recursive: true });
@@ -122,13 +117,10 @@ test('capture points: backlog mutating verbs, handoff add/remove, role-register,
   assert.equal(runBank(['handoff', 'add', logRel, 'continue'], { cwd: wt, env }).status, 0);
   assert.equal(runBank(['handoff', 'remove', logRel], { cwd: wt, env }).status, 0);
 
-  // role-register -> action dispatch
   assert.equal(runBank(['role-register', '--terminal', 'term_worker1', '--role', 'implementer'], { cwd: wt, env }).status, 0);
 
-  // log-close -> closeLogFile
   assert.equal(runBank(['log-close', logAbs], { cwd: wt, env }).status, 0);
 
-  // Delete logs and confirm ledger survives
   rmSync(join(bank, 'work', proj, 'log'), { recursive: true, force: true });
 
   const all = readActions({ project: proj, bank });
@@ -169,12 +161,10 @@ test('git hooks post-commit and post-merge record commit and merge in action led
   writeRoleEntry('term_oc', 'reviewer', { bank });
   writeRoleEntry('term_ag', 'researcher', { bank });
 
-  // Claim feat-ledger to an item
   const envCl = cleanCliEnv(bank, { ORCA_TERMINAL_HANDLE: 'term_cl', CLAUDECODE: '1' });
   assert.equal(runBank(['backlog', 'add', 'Hook item', '--kind', 'feat', '--id', 'hook-item', '--intent', 'hooks'], { cwd: wt, env: envCl }).status, 0);
   assert.equal(runBank(['backlog', 'claim', 'hook-item'], { cwd: wt, env: envCl }).status, 0);
 
-  // Commits from claude, opencode, agy, and non-Orca terminal
   writeFileSync(join(wt, 'a.txt'), '1\n');
   execFileSync('git', ['add', 'a.txt'], { cwd: wt });
   execFileSync('git', ['commit', '-q', '-m', 'claude commit'], { cwd: wt, env: envCl });
@@ -191,7 +181,6 @@ test('git hooks post-commit and post-merge record commit and merge in action led
   execFileSync('git', ['add', 'a.txt'], { cwd: wt });
   execFileSync('git', ['commit', '-q', '-m', 'bare commit'], { cwd: wt, env: cleanCliEnv(bank) });
 
-  // Merge into main -> post-merge records merge and never fails without graphify
   execFileSync('git', ['merge', '--no-ff', '-q', 'feat-ledger', '-m', 'merge feat-ledger'], { cwd: repo, env: envCl });
 
   const events = readActions({ project: proj, bank });

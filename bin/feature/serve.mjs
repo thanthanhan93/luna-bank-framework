@@ -25,7 +25,6 @@ const perBankTrash = () => join(cacheRoot(BANK), 'ui-trash');
 const trashDir = () => cfg('paths.trash_dir') || perBankTrash();
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? cfg('serve.http_port'));
 
-// Behavior guide static site: mkdocs.yml site_dir (built by `mkdocs build`), served at /guide/
 const GUIDE_SITE = new URL('../../site/', import.meta.url);
 const GUIDE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.ico': 'image/x-icon' };
 const guide = (pathname, send) => {
@@ -168,9 +167,9 @@ function indexFiles() {
     seen.add(p);
     const t = bodyOf(p, st);
     if (t == null) continue;
-    const { fm, body } = p.endsWith('.md') ? parse(t) : { fm: null, body: (/<title>([^<]*)/i.exec(t)?.[1] ?? '').replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]) }, str = v => [].concat(v ?? '').join(' '); // a non-.md doc: summary is its html <title>, else none
+    const { fm, body } = p.endsWith('.md') ? parse(t) : { fm: null, body: (/<title>([^<]*)/i.exec(t)?.[1] ?? '').replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]) }, str = v => [].concat(v ?? '').join(' ');
     const skill = k === SKILLS_DIR;
-    const entry = { p, summary: str(fm?.summary ?? (skill ? fm?.description : '')) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) }; // no dir: the client derives it from p (skills groups one level up)
+    const entry = { p, summary: str(fm?.summary ?? (skill ? fm?.description : '')) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) };
     if (/^work\/[^/]+\/log\//.test(p)) entry.curated = /^work\/[^/]+\/log\/archive\//.test(p);
     if (fm && 'invalid_at' in fm) entry.dead = true;
     const bl = backlogItemOf(p);
@@ -288,7 +287,7 @@ const server = createServer(async (req, res) => {
         const proj = q('project') ?? '';
         if (!isProjectName(proj)) return send(400, 'bad project');
         const dir = join(BANK, 'work', proj, 'docs', 'audit-measures-dashboard');
-        const htmls = filesDeep(dir, { soft: true, keep: f => f.endsWith('.html') }); // sorted: date-prefixed names, last is the newest
+        const htmls = filesDeep(dir, { soft: true, keep: f => f.endsWith('.html') });
         return htmls.length ? send(200, readFileSync(join(dir, htmls[htmls.length - 1])), 'text/html; charset=utf-8') : send(404, 'no dashboard');
       }
       case 'GET /api/search': {

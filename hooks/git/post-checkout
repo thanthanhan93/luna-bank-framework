@@ -1,7 +1,4 @@
 #!/bin/sh
-# Installed by `bank setup` as a symlink in the shared git hooks dir.
-# New worktree (old ref = all zeros): copy main checkout's graphify-out when present, update if stale, and stamp meta.json.
-# Fail-open: any missing tool, failed copy/extract, or failed stamp write never blocks the checkout.
 [ "$1" = "0000000000000000000000000000000000000000" ] || exit 0
 _raw_top=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 [ -n "$_raw_top" ] || exit 0

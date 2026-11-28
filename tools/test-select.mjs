@@ -1,4 +1,3 @@
-// Pure test-file selection from changed files and static-import graph.
 import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
