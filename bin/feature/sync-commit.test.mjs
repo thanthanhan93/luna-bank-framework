@@ -246,7 +246,7 @@ test('hooks.json: SessionEnd is one command hook: log-stub then sync --bg, timeo
   assert.match(hook.command.slice(stub, sync), /;\s*node "[^"]*$/);
 });
 
-test('hooks.json: SessionStart skips glossary, protocol and index on resume; rules, works and skills run on resume', () => {
+test('hooks.json: SessionStart skips glossary, protocol and index on resume; rules and skills run on resume', () => {
   const ss = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
   const names = g => g.hooks.map(x => x.command.split('bank.mjs" ')[1]);
   assert.equal(ss.length, 3);

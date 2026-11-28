@@ -71,7 +71,7 @@ test('check: SIZE table has a row per scope and shared sizes once, exit 0', () =
 });
 
 test('formatCheck: ok line, ERROR/WARN sections flush left with indented hint, over-limit row marked', () => {
-  const sizes = [{ scope: 'p', rules: 1, works: 2, index: 3, lines: 4, skills: 5, session: WARN_CHARS + 1 }], shared = { glossary: 6, protocol: 7 };
+  const sizes = [{ scope: 'p', rules: 1, index: 3, lines: 4, skills: 5, session: WARN_CHARS + 1 }], shared = { glossary: 6, protocol: 7 };
   assert.match(formatCheck({ bad: [], warn: [], sizes, shared }), /^bank check: ok$/m);
   const out = formatCheck({ bad: ['k/a.md: unreadable'], warn: ['warn: skills: too big\nraise the budget'], sizes, shared });
   assert.match(out, /^bank check: 1 error, 1 warn$/m);
@@ -1011,7 +1011,7 @@ test('check: fixtures of a guard in another project scope are not rerun', () => 
 });
 
 test('formatCheck: WARN lines group by message prefix, each keeps its flush-left warn: line', () => {
-  const sizes = [{ scope: 'p', rules: 1, works: 2, index: 3, lines: 4, skills: 5, total: 100 }], shared = { glossary: 6, protocol: 7 };
+  const sizes = [{ scope: 'p', rules: 1, index: 3, lines: 4, skills: 5, total: 100 }], shared = { glossary: 6, protocol: 7 };
   const warn = ['warn: guards/global/x: no record', 'warn: skills: too big\nraise the budget', 'warn: context index (p): over cap', 'warn: odd thing', 'warn: guards/global/y: no record'];
   const out = formatCheck({ bad: [], warn, sizes, shared });
   assert.match(out, /^\[Guards\] 2\nwarn: guards\/global\/x: no record\nwarn: guards\/global\/y: no record$/m);

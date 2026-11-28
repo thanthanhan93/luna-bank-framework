@@ -8,7 +8,7 @@ The bank CLI serves `docs/goals.md` "bank-memory": it loads the right part of th
 
 Shared terms (Bank, Project, Scope, the five layers, Log, Stub, Backlog item, Item link, Item status, drift, Work doc, Bank docs, INDEX, Invalidate) are owned by `prompts/protocol/glossary.md`.
 
-- **Context block**: the text one `bank context <sub>` call prints for the CLI to inject; subs `glossary`, `protocol`, `rules`, `index`, `skills`, `works`.
+- **Context block**: the text one `bank context <sub>` call prints for the CLI to inject; subs `glossary`, `protocol`, `rules`, `index`, `skills`.
 - **Context switch**: the bank-wide list of context blocks turned off, one list for the main session and one for subagents; a missing list means all on.
 - **Sync cache**: the per-item record of the last `gh` read for an item link (PR number, state, base, time, whether `gh` answered); rebuildable.
 - **Sync-fail marker**: one line under `.cache/` naming why the last `bank sync` left changes local; present only while that holds.
@@ -35,7 +35,7 @@ Shared terms (Bank, Project, Scope, the five layers, Log, Stub, Backlog item, It
 
 - **Adapters** ([adapters](adapters.md)): call the commands below on CLI events; inject the stdout of step 1 and step 4 Subagent start of that file.
 - **Guards** ([guards](guards.md)): `bank check` runs guard lint and fixtures (step 10 here); `git-guard` reads item links.
-- **Curator** ([curator](curator.md)): reads logs, stubs, `knowledge/`, `rules/`, `skills/`, the decision ledger; writes layers and `log/archive/`; commits through `bank sync --msg`; its notice line appears in the `works` block.
+- **Curator** ([curator](curator.md)): reads logs, stubs, `knowledge/`, `rules/`, `skills/`, the decision ledger; writes layers and `log/archive/`; commits through `bank sync --msg`; `bank ui` (`curateNoticeLine`) shows its notice line.
 - **Orchestrate**: reads and moves items through the backlog verbs (step 3) and their lanes.
 - **Protocol** (`prompts/protocol/`): `glossary.md` and `protocol.md` are printed at start; the other files are read on demand.
 - **External**: `git` (bank commits, project and branch names, worktrees), `gh` (backlog sync, `git-guard`), ollama on loopback (search vectors), `node:sqlite` (search index).
@@ -85,8 +85,7 @@ Every sub exits 0. Every block except `rules` is cut under `OUT_MAX` with a trun
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| names | normal | no name means all of the group; prints the new lists and when they apply (next start, `/clear`, `/compact`; next subagent start) | - | test: bin/feature/context.test.mjs "context off/on/status: switch gates rules, works, index, skills; glossary and protocol stay on" |
-| `works` with `--subagent` | not switchable for subagents | stderr `bank: works never goes to subagents`, exit 0 | list unchanged | test: bin/feature/context.test.mjs "context subagent: own switch, independent of the main switch; works is rejected; status shows both lines" |
+| names | normal | no name means all of the group; prints the new lists and when they apply (next start, `/clear`, `/compact`; next subagent start) | - | test: bin/feature/context.test.mjs "context off/on/status: switch gates rules, index, skills; glossary and protocol stay on" |
 | name | unknown | stderr names the valid ones, exit 0 | list unchanged | test: bin/feature/context.test.mjs "context off/on: unknown name prints valid names on stderr, exits 0, and leaves list unchanged" |
 | bank | missing | stdout `NO_BANK`, exit 0 | none | test: bin/feature/context.test.mjs "context off/on/status: missing bank prints NO_BANK on stdout and exits 0" |
 | list | write fails | stdout `bank: context <sub> failed: <msg>`, exit 0 | previous list kept | test: bin/feature/context.test.mjs "context off/on: write failure prints failed line on stdout, exits 0, and keeps previous list" |
@@ -139,12 +138,12 @@ Not checked: two sessions in one worktree claiming the same item.
 | merged `kind: fix` | no `Cause:` or `catchable:` | warning line | still closes | test: bin/feature/backlog-sync.test.mjs "sync: a merged kind fix item without Cause: adds a warn line; a kind fix item with both stays quiet" |
 | item | no link | cache entry removed | lists open | test: bin/feature/backlog-sync.test.mjs "sync: released item (no link) loses its stale OPEN cache entry and lists open" |
 | link | checkout missing or legacy link | no `gh` call | drift shown | test: bin/feature/backlog-sync.test.mjs "sync: legacy one-line link and missing checkout dir make no gh call" |
-| `gh` | missing, error, timeout, bad JSON | nothing moved; entry kept with `gh` failed | flag `gh as of <age>` in `list` and `works` | test: bin/feature/backlog-sync.test.mjs "sync: gh failure moves nothing, keeps the old entry and sets ghOk false" |
+| `gh` | missing, error, timeout, bad JSON | nothing moved; entry kept with `gh` failed | flag `gh as of <age>` in `list` | test: bin/feature/backlog-sync.test.mjs "sync: gh failure moves nothing, keeps the old entry and sets ghOk false" |
 | done file | already exists | no second move | item stays open | test: bin/feature/backlog-sync.test.mjs "sync: existing done/<id>-<today>.md survives; no second Done line" |
 | one item | throws | stderr names the id; exit 0 | other items go on | test: bin/feature/backlog-sync.test.mjs "sync: a failing item is reported on stderr with its id; exit stays 0" |
 | cache | write fails | stderr line, exit 0 | old cache read next time | test: bin/feature/backlog-sync.test.mjs "sync: cache write failure logs to stderr, exits 0, and preserves old cache for next read" |
 | project | none | one stderr line, exit 0 | none | test: bin/feature/backlog.test.mjs "backlog sync: no resolvable project exits 0 with one stderr line" |
-| `--bg` | normal | returns before `gh` finishes; child output discarded | user sees moves in the next `works` and `list` | test: bin/feature/backlog.test.mjs "backlog sync --bg returns before a slow gh finishes" |
+| `--bg` | normal | returns before `gh` finishes; child output discarded | user sees moves in the next `list` | test: bin/feature/backlog.test.mjs "backlog sync --bg returns before a slow gh finishes" |
 
 ### 5. Session log and close
 
@@ -254,10 +253,10 @@ Other projects' rules are found with `rg` per `prompts/protocol/protocol.md` § 
 | any layer, `work/`, bank docs, guard code, ledger | possible secret | error with path:line and pattern name, never the match | - | test: bin/feature/check.test.mjs "check: flags secrets without echoing them" |
 | `prompts/protocol/dispatch.md`, `prompts/pstack/models.md`, `prompts/pstack/version` | registry file missing, unknown role or CLI, empty table or cell, outside model name, effort suffix in a role cell, bad version | error | - | test: bin/entity/pstack-models.test.mjs "registryProblems: flags effort suffixes in Models role cells" |
 | ledger | line does not parse | error with line number | - | test: bin/feature/check.test.mjs "check: bad ledger lines are reported with line numbers" |
-| context block | at `OUT_MAX` / at `OUT_WARN` | error / warn | - | test: bin/feature/context.test.mjs "check: works output over OUT_WARN warns" |
+| context block | at `OUT_MAX` / at `OUT_WARN` | error / warn | - | test: bin/feature/context.test.mjs "output cap: context index truncated" |
 | INDEX | collapsed over `INDEX_MAX` | warn | - | test: bin/feature/check.test.mjs "check: warns when the index collapses over the 120-line cap; 118 notes stay quiet" |
 | rules, learned skill descriptions | bodies over `RULES_WARN` / descriptions over `SKILLS_DESC_WARN` | warn | - | test: bin/feature/check.test.mjs "check: rules warn counts body chars after frontmatter, global and project separately" |
-| session-start load | whole load (glossary, protocol, rules, index, skills, works) over `CONTEXT_WARN` | warn only | - | test: bin/feature/check.test.mjs "check: CONTEXT_WARN counts glossary, protocol, global rules and skills, plus enabled project parts, warning only" |
+| session-start load | whole load (glossary, protocol, rules, index, skills) over `CONTEXT_WARN` | warn only | - | test: bin/feature/check.test.mjs "check: CONTEXT_WARN counts glossary, protocol, global rules and skills, plus enabled project parts, warning only" |
 | knowledge refs | line numbers, missing paths, unknown commits | warn; an archived log source resolves | - | test: bin/feature/check.test.mjs "check: a source log that curate moved to log/archive/ resolves, a truly missing log still warns" |
 | `work/<p>/docs/` | loose file or folder naming no item or session | warn | - | test: bin/feature/check.test.mjs "check: work docs layout warns on loose files and unknown folders" |
 | logs, guards, settings, plugin, skills | bad headings, no dispatcher record, permission counts, plugin missing, name clash, description budget, unreadable skills dir | warn | - | test: bin/feature/check.test.mjs "check: a missing luna-bank plugin install warns" |
