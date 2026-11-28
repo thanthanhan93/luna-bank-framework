@@ -1,13 +1,42 @@
 # Dispatch
 
 Which CLI runs a delegate and which model it gets, when work crosses CLIs.
-Tables live in `${BANK_REF}/../pstack/models.md`: `Presets` (CLI per role), `Models` (model per pstack role and CLI), `Effort levels`.
+`Roles` and `Presets` below; `Models` and `Effort levels` in `prompts/pstack/models.md`.
 Orca mechanics (flags, worktree, monitor): `prompts/pstack/orca.md`.
+
+## Roles
+
+Registry: each framework role and the file that defines it.
+
+| role | file |
+| --- | --- |
+| implementer | prompts/agents/implementer.md |
+| reviewer | prompts/agents/reviewer.md |
+| thinker | prompts/agents/thinker.md |
+| researcher | prompts/agents/researcher.md |
+| dumbee | prompts/agents/dumbee.md |
+| lead | prompts/agents/lead.md |
+| comment-sicko | prompts/agents/comment-sicko.md |
+| thermo-nuclear-reviewer | prompts/agents/thermo-nuclear-reviewer.md |
+| poteto-agent | prompts/agents/poteto-agent.md |
+
+## Presets
+
+A session picks one preset; default `cheap`.
+Cells name the CLI that runs the role.
+The `lead` column names the CLI that runs each item lead; the `claude lead` row of `prompts/pstack/models.md` `Models` holds its model.
+Soft guidance for `prompts/pstack/orca.md`, not enforced.
+
+| preset | lead | implementer | reviewer | thinker | researcher |
+| --- | --- | --- | --- | --- | --- |
+| cheap (default) | claude | agy | agy | agy | agy |
+| cross-family | claude | opencode | agy | claude | agy |
+| claude-only | claude | claude | claude | claude | claude |
 
 ## Target CLI
 - User-named: the CLI the user names (`claude`; `opencode`; `agy` or antigravity), or the CLI whose `Models` column or model family holds a model the user names; a `provider/model` id runs on `opencode`.
-- Else, in a multi-CLI run (`/dispatcher`, an item lead, or the user asks for several CLIs): the role's column in the session's preset (default `cheap`); for an `agy` cell, a task that writes the bank goes to `opencode`.
-- Else, or a role with no `Presets` column: this session's CLI.
+- Else, in a multi-CLI run (`/dispatcher`, an item lead, or the user asks for several CLIs): the role's column in the session's preset in `Presets` below (default `cheap`); for an `agy` cell, a task that writes the bank goes to `opencode`.
+- Else, or a role with no `Presets` column below: this session's CLI.
 
 ## Route
 - Target is this session's CLI: in-session subagent.

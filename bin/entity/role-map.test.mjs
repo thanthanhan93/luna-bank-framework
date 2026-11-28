@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkbank } from '../testkit.mjs';
-import { parseModels } from './pstack-models.mjs';
+import { DISPATCH_REL, PSTACK_MODELS_REL, parseModels } from './pstack-models.mjs';
 import { ROOT } from '../infra/roots.mjs';
 import {
   ROLES, roleMode, isWorkerRole, isValidHandle, isOrcaLaunch,
@@ -12,8 +12,8 @@ import {
   markWorkerSession, isWorkerSession, readSessionRoles,
 } from './role-map.mjs';
 
-test('ROLES covers every role in pstack/models.md Roles table', () => {
-  const parsed = parseModels(readFileSync(join(ROOT, 'prompts/pstack/models.md'), 'utf8'));
+test('ROLES covers every role in protocol/dispatch.md Roles table', () => {
+  const parsed = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'), readFileSync(join(ROOT, DISPATCH_REL), 'utf8'));
   for (const r of parsed.roles.map(x => x.role)) {
     assert.ok(ROLES.includes(r), `ROLES missing ${r}`);
   }

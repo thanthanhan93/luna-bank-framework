@@ -149,6 +149,6 @@ Các lệnh Orca ở đây dùng executable `orca`; skill orchestration quy đ�
 - Điều kiện dùng Orca, giao tiếp, worker và an toàn: hướng dẫn của binary qua `orca skills get orchestration`.
 - Task phụ thuộc: `orca skills get orchestration --reference references/coordinator-loop.md`.
 - Routing, worktree, review, quota và báo cáo: `prompts/pstack/orca.md:5-34`.
-- Preset và model: `prompts/pstack/models.md`.
+- Preset và điều phối CLI: `prompts/protocol/dispatch.md`; model: `prompts/pstack/models.md`.
 - Trạng thái backlog và quyền merge: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`.
 - Vai trò: `prompts/agents/lead.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
