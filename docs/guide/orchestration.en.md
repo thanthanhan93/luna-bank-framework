@@ -148,7 +148,7 @@ The Orca commands here use the `orca` executable; the orchestration skill specif
 
 - Conditions for using Orca, communication, workers and safety: the binary's guide via `orca skills get orchestration`.
 - Dependent tasks: `orca skills get orchestration --reference references/coordinator-loop.md`.
-- Worktrees, review, quota and reporting: `prompts/pstack/orca.md`.
-- Presets and CLI routing: `prompts/protocol/dispatch.md`; models: `prompts/pstack/models.md`.
+- Routing, worktrees, review, quota and reporting: `prompts/pstack/orca.md:5-34`.
+- Presets and models: `prompts/pstack/models.md`.
 - Backlog status and merge authority: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`.
 - Roles: `prompts/agents/lead.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
