@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// Per-model token burn of Antigravity (agy) workers, read from the agy conversation DBs.
-// usage: node tools/session-analysis/agy-token-burn.mjs [--since YYYY-MM-DD] [--dir <conversations>]
-//
 // Each conversation DB (`~/.gemini/antigravity-cli/conversations/<cascade-id>.db`) holds one
 // worker session: `gen_metadata` carries one protobuf blob per model generation, and the
 // `trajectory_metadata_blob` names the worktree. The token fields are protobuf varints, so
@@ -14,7 +11,6 @@ import { homedir } from 'node:os';
 
 const USAGE = 'usage: node tools/session-analysis/agy-token-burn.mjs [--since YYYY-MM-DD] [--dir <conversations>]';
 
-// Default store of the agy CLI; env override follows the session-analysis SA_* convention.
 const DEFAULT_DIR = join(homedir(), '.gemini/antigravity-cli/conversations');
 
 // A protobuf field of wire type 0 (varint) or 2 (length-delimited) is visited in field order;
@@ -99,14 +95,12 @@ export function worktreeOf(blob) {
   return m ? m[1] : '';
 }
 
-// Aggregate one conversation DB: per model, generations, prompt and output token sums.
 export function dbBurn(file) {
   const db = new DatabaseSync(file, { readOnly: true });
   try {
     const per = new Map();
     for (const r of db.prepare('select data from gen_metadata order by idx').all()) {
       const g = decodeGeneration(Buffer.from(r.data));
-      // config-only rows (limit values, no usage group) decode with output 0: not a generation
       if (!g.model || !g.output) continue;
       const a = per.get(g.model) || { gens: 0, prompt: 0, output: 0 };
       a.gens++; a.prompt += g.context; a.output += g.output;
@@ -122,7 +116,7 @@ export function burn(dir, since) {
   for (const f of readdirSync(dir).filter(f => f.endsWith('.db'))) {
     const p = join(dir, f);
     if (since && statSync(p).mtime < since) continue;
-    let per; try { per = dbBurn(p); } catch { continue; } // fail-open: unreadable DB counts as zero
+    let per; try { per = dbBurn(p); } catch { continue; }
     dbs++;
     for (const [model, a] of per) {
       const t = out.get(model) || { gens: 0, prompt: 0, output: 0, dbs: new Set() };

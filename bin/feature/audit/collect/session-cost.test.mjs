@@ -48,7 +48,6 @@ function stageClaudeTranscripts() {
     message: { id, model, usage: { input_tokens: inp, output_tokens: out, cache_read_input_tokens: cr, cache_creation_input_tokens: cw }, content: [] },
   });
 
-  // Main session with a streamed message (same message.id, last chunk wins) + one unmatched call + one subagent
   put(claudeDir, 'projects/-proj-alpha/cc-sess-1.jsonl', [
     user('cc-sess-1', PAST),
     assistant('m1', PAST, 'claude-sonnet-4-5', 5, 100, 800, 50),
@@ -58,7 +57,6 @@ function stageClaudeTranscripts() {
   put(claudeDir, 'projects/-proj-alpha/cc-sess-1/subagents/agent-sub1.jsonl', assistant('s1', PAST, 'claude-haiku-4-5', 15, 20, 0, 0) + '\n');
   put(claudeDir, 'projects/-proj-alpha/cc-sess-1/subagents/agent-sub1.meta.json', JSON.stringify({ agentType: 'Explore', model: 'claude-haiku-4-5' }));
 
-  // Current-week session and tmp-dir session (included when ctx.bank is under /tmp, skipped when ctx.bank is outside /tmp)
   put(claudeDir, 'projects/-proj-alpha/cc-cur.jsonl', [user('cc-cur', NOW_ISO), assistant('mc', NOW_ISO, 'claude-sonnet-4-5', 10)].join('\n') + '\n');
   put(claudeDir, 'projects/-tmp/cc-tmp.jsonl', [user('cc-tmp', PAST, tmpRepo), assistant('mt', PAST, 'claude-sonnet-4-5', 10)].join('\n') + '\n');
 }
@@ -107,10 +105,6 @@ function stageAgyStore() {
     writeFileSync(join(dir, 'transcript_full.jsonl'), steps.map(s => JSON.stringify(s)).join('\n') + '\n');
   };
 
-  // gemini-4-neon-high prices: input 2, output 10, cached 0.1 per 1M
-  // step1: (100*2 + 800*0.1 + 20*10)/1e6 = 480/1e6
-  // step2 (no model -> top model gemini-4-neon-high): (10*2 + 0 + 5*10)/1e6 = 70/1e6
-  // total = 550/1e6 = 0.00055
   writeTranscript('agy-parent', [
     { type: 'PLANNER_RESPONSE', source: 'MODEL', created_at: PAST, model: 'gemini-4-neon-high', input_tokens: 100, cache_read_tokens: 800, output_tokens: 20 },
     { type: 'CHECKPOINT', source: 'SYSTEM', created_at: PAST, input_tokens: 10, cache_read_tokens: 0, output_tokens: 5 },

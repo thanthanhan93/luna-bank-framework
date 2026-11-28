@@ -9,3 +9,6 @@ syzon-system/
 .playwright-cli/
 # mkdocs build output (rebuild: ~/.venvs/mkdocs/bin/mkdocs build)
 /site/
+
+# session todo/decision-trail files (kept uncommitted)
+.audit/

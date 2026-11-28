@@ -55,5 +55,4 @@ export const COMMANDS = [
   { name: 'setup', help: ['setup [--dry]'], load: () => import('./cmd/setup.mjs') },
   { name: 'uninstall', help: ['uninstall [--dry]'], load: () => import('./cmd/uninstall.mjs') },
 ];
-// Old command names still accepted until the plugin cache hooks.json runs the new name; resolved in bin/bank.mjs, left out of USAGE.
 export const ALIASES = { 'context-guard': 'context-check' };

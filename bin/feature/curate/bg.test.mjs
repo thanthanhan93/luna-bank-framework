@@ -196,7 +196,6 @@ test('gate R1: an unclosed log whose session pid is live (even idle >2h) is held
     put(home, `.claude/sessions/${process.pid}.json`, JSON.stringify({ pid: process.pid, sessionId: 's0', cwd: tmp() }), 0);
     const live = await lockOf({ project: 'demo', cacheDir: cache });
     assert.deepEqual([live.ok, live.reason], [false, 'below-threshold'], 'session s0 pid is live: only seven logs are curatable');
-    // Dead pid for a brand-new 8th log (10s old) brings the count back to 8 at once
     const dead = spawnSync(process.execPath, ['-e', '']).pid;
     put(bank, 'work/demo/log/2026-01-09-1000-dead.md', '---\nsession: s-dead\n---\nDone:\nx\n', 10);
     put(bank, `.cache/opencode-sessions/${dead}.json`, JSON.stringify({ pid: dead, sessionId: 's-dead', cwd: tmp() }), 0);

@@ -62,17 +62,13 @@ export default {
     now: 0,
     rows: {
       'rule-skill-stock': [
-        // 2026-W44 (2026-10): global=200, proj-a=100
         { week: '2026-W44', scope: 'global', ruleTokens: 100, skillDescTokens: 20, skillBodyTokens: 80 },
         { week: '2026-W44', scope: 'proj-a', ruleTokens: 50, skillDescTokens: 10, skillBodyTokens: 40 },
-        // 2026-W45 (2026-11, cross-month from W44): global=250 (+50), proj-a=80 (-20)
         { week: '2026-W45', scope: 'global', ruleTokens: 130, skillDescTokens: 20, skillBodyTokens: 100 },
         { week: '2026-W45', scope: 'proj-a', ruleTokens: 40, skillDescTokens: 10, skillBodyTokens: 30 },
-        // 2026-W48 (2026-11): global=220 (-30), proj-a=120 (+40), proj-b=60 (appears mid-history)
         { week: '2026-W48', scope: 'global', ruleTokens: 110, skillDescTokens: 20, skillBodyTokens: 90 },
         { week: '2026-W48', scope: 'proj-a', ruleTokens: 60, skillDescTokens: 10, skillBodyTokens: 50 },
         { week: '2026-W48', scope: 'proj-b', ruleTokens: 30, skillDescTokens: 10, skillBodyTokens: 20 },
-        // 2026-W49 (2026-12, single-week month): global=230 (+10), proj-a=100 (-20), proj-b=90 (+30)
         { week: '2026-W49', scope: 'global', ruleTokens: 110, skillDescTokens: 20, skillBodyTokens: 100 },
         { week: '2026-W49', scope: 'proj-a', ruleTokens: 50, skillDescTokens: 10, skillBodyTokens: 40 },
         { week: '2026-W49', scope: 'proj-b', ruleTokens: 50, skillDescTokens: 10, skillBodyTokens: 30 },

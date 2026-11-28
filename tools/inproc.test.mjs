@@ -7,7 +7,6 @@ import { tmpdir } from 'node:os';
 import { tmp, put, mkrepo, g, SCRIPT } from '../bin/testkit.mjs';
 import { runInProc } from './inproc.mjs';
 
-// testkit run() executes bank.mjs in a worker (tools/inproc.mjs). A worker must give the same status, stdout and stderr as a node spawn, in a main checkout and in a linked worktree.
 test('in-process run matches a node spawn: main checkout, linked worktree, trailing slash', () => {
   const bank = tmp(), repo = mkrepo('dpx', 'main');
   put(bank, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nGLOBAL RULE\n');
@@ -24,12 +23,10 @@ test('in-process run matches a node spawn: main checkout, linked worktree, trail
   }
 });
 
-// Hook commands read a JSON payload from stdin and log-stub changes directory and reads HOME: the worker patches fs.readFileSync(0), os.homedir and process.chdir for them.
 test('in-process run matches a node spawn: stdin payloads, HOME, chdir', () => {
   const bank = tmp(), repo = mkrepo('sdx', 'main'), home = tmp();
   const env = { ...process.env, MEMORY_BANK: bank, HOME: home };
   const ev = o => JSON.stringify({ cwd: repo, ...o });
-  // context-check counts turns per session in a tmpdir file and nudges every 10th turn: a fresh session id per run keeps spawn and worker on the same count.
   const sid = `sd${process.pid}`, turns = join(tmpdir(), `bank-turns-${sid}`);
   rmSync(turns, { force: true });
   const cases = [

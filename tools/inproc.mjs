@@ -1,4 +1,3 @@
-// Test helper: run `bank.mjs <args>` in a worker thread and block until it ends (about 20 ms against about 100 ms for a node spawn).
 // A worker has its own module cache and env, so every call sees a fresh process. process.chdir is unsupported in a worker: process.cwd() is overridden.
 // `input` is what the command reads from stdin (fs.readFileSync(0) is patched); os.homedir() follows env.HOME like a spawned node does.
 import { Worker, MessageChannel, receiveMessageOnPort } from 'node:worker_threads';

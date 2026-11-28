@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// Measure one transcript's stub: bytes written, section bytes, hook wall ms (median of N runs). Zero deps.
-// Spawns `node bin/bank.mjs log-stub` as a CLI against a temp bank and temp git repo (process boundary).
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';

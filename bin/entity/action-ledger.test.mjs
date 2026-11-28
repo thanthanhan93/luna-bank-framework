@@ -80,7 +80,6 @@ test('appendAction resolves role from role-map, falls back to ? when handle unse
   assert.equal(r2.role, '?');
   assert.equal(r2.item, 'item-one');
 
-  // agy inheriting CLAUDECODE + CLAUDE_CODE_SESSION_ID uses agy's own session id, never claude's
   const rAgy = appendAction(
     { action: 'commit', detail: 'agy commit' },
     { bank, cwd: repo, env: cleanEnv({ ANTIGRAVITY_AGENT: '1', ANTIGRAVITY_CONVERSATION_ID: 'agy-conv-9999', CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'sess-claude-1234' }), now: new Date(2026, 10, 26, 9, 21, 0) },
@@ -88,7 +87,6 @@ test('appendAction resolves role from role-map, falls back to ? when handle unse
   assert.equal(rAgy.cli, 'agy');
   assert.equal(rAgy.session, 'agy-conv-9999');
 
-  // opencode session id and explicit event.session override
   const rOc = appendAction(
     { action: 'commit', detail: 'oc commit' },
     { bank, cwd: repo, env: cleanEnv({ OPENCODE: '1', OPENCODE_SESSION_ID: 'oc-sess-5678' }), now: new Date(2026, 10, 26, 9, 22, 0) },
@@ -112,7 +110,6 @@ test('appendAction resolves role from role-map, falls back to ? when handle unse
 
 test('actionLedgerFile uses local month and readActions rolls across month files with filters', (t) => {
   const { bank, repo, proj } = makeSandbox(t);
-  // 2026-02-01 00:05 local time (in UTC+1 this is 2026-01-31T23:05Z; local month must be 2026-02)
   const localFeb = new Date(2026, 1, 1, 0, 5, 0);
   assert.equal(actionLedgerFile(proj, localFeb, bank), join(actionLedgerDir(proj, bank), `${today(localFeb).slice(0, 7)}.jsonl`));
 

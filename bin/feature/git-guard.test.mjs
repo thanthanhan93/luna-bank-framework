@@ -42,7 +42,7 @@ test('git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; 
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
   const dash = join(tmp(), 'wt-dash');
   g(repo, 'worktree', 'add', '-q', dash, '-b', 'tmpd');
-  g(repo, 'update-ref', 'refs/heads/-dash', 'tmpd'); // git refuses to create a dash branch by name; point HEAD at it
+  g(repo, 'update-ref', 'refs/heads/-dash', 'tmpd');
   g(dash, 'symbolic-ref', 'HEAD', 'refs/heads/-dash');
   const shim = tmp('ghshim-'), argsLog = join(shim, 'args.log');
   writeFileSync(join(shim, 'gh'), `#!/bin/sh\necho "$@" >> "${argsLog}"\nprintf '%s' "$GH_JSON"\n`, { mode: 0o755 });

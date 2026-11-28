@@ -27,8 +27,6 @@ test('every module has a role', () => {
   assert.deepEqual(bare, []);
 });
 
-// Coverage moved from bin/map.test.mjs (trim-map-md-to-core): the module catalog, not docs/map.md,
-// owns per-module detail; these two tests hold the committed spec against the code it describes.
 test('every spec component source path exists on disk', () => {
   const paths = spec().components.flatMap((c) => (c.sources ?? []).map((s) => s.path));
   assert.ok(paths.length > 10, 'expected source paths in the spec');

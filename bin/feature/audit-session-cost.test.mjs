@@ -332,7 +332,6 @@ test('session-cost agy: ended weeks only, skipTmp, estimated cost, parent-week r
   ]);
   const { rows, missing } = await sessionCostRows(args({ bank: '/Users/example/bank', root: join(tmp(), 'none'), agyDir: dir }));
   const agy = rows.filter(r => r.platform === 'agy').sort((a, b) => a.session.localeCompare(b.session));
-  // gemini-4-neon-high: (10*2 + 80*0.1 + 5*10)/1e6 = 78/1e6 = 0.000078
   assert.deepEqual(agy.map(r => [r.session, r.parent, r.agent, r.costEstimated, r.unmatched, r.week]), [
     ['agy_c', 'agy_p', null, true, 0, PAST_WEEK],
     ['agy_p', null, 'planner', true, 0, PAST_WEEK],

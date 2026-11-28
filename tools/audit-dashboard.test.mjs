@@ -12,12 +12,10 @@ import { generateDashboard, verifyHtml, defaultOutputPath, readCurateCache } fro
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = join(REPO, 'tools', 'audit-dashboard.mjs');
 
-// Fixed local-noon timestamp on 2026-11-26 (ISO week 2026-W48, month 2026-11).
 const NOW_MS = new Date(2026, 10, 26, 14, 30, 0).getTime();
 
 function buildFixtureReport({ offline = false } = {}) {
   const results = [
-    // curate (6)
     { id: 'curate-written-invalidated-share.2026-10', period: 'days-0-0', value: 0.66, n: 200, unit: 'share', missing: [], current: true, row: 'curate / Survives' },
     { id: 'curate-written-invalidated-share.2026-11', period: 'days-0-0', value: 0.28, n: 300, unit: 'share', missing: [], current: true, row: 'curate / Survives' },
     { id: 'curate-failed-run-share', period: 'last-30', value: 0.25, n: 20, unit: 'share', missing: [], row: 'curate / Reliable' },
@@ -28,7 +26,6 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'curate-accept-share.rule', period: 'all', value: 0.2, n: 25, unit: 'share', missing: ['curate-run.declinedByKind'], row: 'curate / Good drafts' },
     { id: 'curate-accept-share.skill', period: 'all', value: 0.5, n: 50, unit: 'share', missing: ['curate-run.declinedByKind'], row: 'curate / Good drafts' },
 
-    // orchestrate (5 non-gh + 3 gh)
     { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W46', value: 6, n: 3, unit: 'hours', missing: [], row: 'orchestrate / Time' },
     { id: 'orchestrate-handoff-to-merge-hours-median', period: '2026-W47', value: 4.5, n: 2, unit: 'hours', missing: [], row: 'orchestrate / Time' },
     { id: 'orchestrate-prompt-bytes', period: 'days-0-0', value: 31274, n: 12, unit: 'bytes', missing: [], current: true, row: 'orchestrate / Lean process' },
@@ -44,7 +41,6 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'session-cache-hit-share.claude-code', period: '2026-W47', value: 0.93, n: 90, unit: 'share', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
     { id: 'session-cache-hit-share.opencode', period: '2026-W47', value: 0.94, n: 15, unit: 'share', missing: ['pi'], row: 'orchestrate / Lower cost at kept quality' },
 
-    // bank-memory (15)
     { id: 'cleanup-actions-per-month.clean-merge-count', period: '2026-11', value: 3, n: 3, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
     { id: 'cleanup-actions-per-month.clean-merge-tokens', period: '2026-11', value: 1200, n: 3, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'cleanup-actions-per-month.clean-compress-count', period: '2026-11', value: 2, n: 2, unit: 'events', missing: [], row: 'bank-memory / Lean context' },
@@ -94,7 +90,6 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'knowledge-notes-invalidated-per-week.luna-bank-framework', period: 'days-0-0', value: 1, n: 40, unit: 'notes', missing: [], current: true, row: 'bank-memory / Knowledge growth' },
     { id: 'knowledge-summary-defects-share.global', period: 'days-0-0', value: 0.05, n: 100, unit: 'share', missing: [], current: true, row: 'bank-memory / Knowledge quality' },
     { id: 'knowledge-summary-defects-share.luna-bank-framework', period: 'days-0-0', value: 0.1, n: 40, unit: 'share', missing: [], current: true, row: 'bank-memory / Knowledge quality' },
-    // rule-skill-stock (3 weeks)
     { id: 'rule-skill-stock.global.rule-tokens', period: '2026-W46', value: 1200, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.global.skill-desc-tokens', period: '2026-W46', value: 500, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.global.skill-body-tokens', period: '2026-W46', value: 2000, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
@@ -130,7 +125,6 @@ function buildFixtureReport({ offline = false } = {}) {
     { id: 'rule-skill-stock.total.skill-body-tokens', period: '2026-W48', value: 6600, n: 1, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.total.rule-count', period: '2026-W48', value: 26, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock.total.skill-count', period: '2026-W48', value: 42, n: 1, unit: 'count', missing: [], row: 'bank-memory / Lean context' },
-    // rule-skill-stock-flow (3 months)
     { id: 'rule-skill-stock-flow.total.added', period: '2026-09', value: 5200, n: 4, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock-flow.total.removed', period: '2026-09', value: 1800, n: 4, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
     { id: 'rule-skill-stock-flow.total.added', period: '2026-10', value: 6800, n: 4, unit: 'tokens', missing: [], row: 'bank-memory / Lean context' },
@@ -201,7 +195,6 @@ function buildFixtureBank(root) {
   ];
   writeFileSync(join(curate, 'runs.jsonl'), runsJsonl.map(r => JSON.stringify(r)).join('\n') + '\n');
 
-  // Run 1: step-folder layout with roles, claims, manifest, drafts, apply, findings
   const r1 = join(curate, '20261124-120000-proj');
   mkdirSync(join(r1, 'validate'), { recursive: true });
   mkdirSync(join(r1, 'write'), { recursive: true });
@@ -249,7 +242,6 @@ function buildFixtureBank(root) {
     { at: day24, step: 'verify', role: 'drafter', severity: 'retry', message: 'retry verify' },
   ].map(f => JSON.stringify(f)).join('\n') + '\n');
 
-  // Run 2: legacy flat layout
   const r2 = join(curate, '20261125-130000-proj');
   mkdirSync(join(r2, 'writer'), { recursive: true });
   writeFileSync(join(r2, 'claims-fact.json'), JSON.stringify([{ id: 'c4', scope: 'proj' }]));
@@ -277,7 +269,6 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     assert.match(html, /--inbar:/, 'chart contrast variable --inbar present');
     assert.match(html, /svg text\{fill:var\(--ink\)\}/, 'global svg text fill prevents black-on-dark');
 
-    // 5 tabs: overview (9), curate (13), orchestrate (13), bank-memory (18), guide (0)
     const tabExpectations = { overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 18 };
     for (const [tab, expected] of Object.entries(tabExpectations)) {
       const btn = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd"[^>]*>(\\d+)</i></button>`));
@@ -295,7 +286,6 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     }
     assert.match(guideHtml, /<div class="term-row"><strong>Rule<\/strong>: <span class="i18n-vi">[^\n]+<\/div>/, 'guide term rows are single-line');
 
-    // All 53 measures from MEASURES rendered exactly once
     const allIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
     assert.equal(allIds.length, 53, `expected 53 measures total, got ${allIds.length}`);
     assert.equal(new Set(allIds).size, 53, 'no duplicate data-measure-id');
@@ -303,7 +293,6 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
       assert.ok(allIds.includes(m.name), `missing measure ${m.name}`);
     }
 
-    // Numbered topic sections on curate (1..4), orchestrate (1..5), bank-memory (1..7)
     const curateHtml = html.match(/<section[^>]+id="curate"[\s\S]*?<\/section>/)[0];
     const orchHtml = html.match(/<section[^>]+id="orchestrate"[\s\S]*?<\/section>/)[0];
     const bmHtml = html.match(/<section[^>]+id="bank-memory"[\s\S]*?<\/section>/)[0];
@@ -311,7 +300,6 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     assert.equal([...orchHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 5);
     assert.equal([...bmHtml.matchAll(/<div class="grp"><span class="num">/g)].length, 7);
 
-    // Curate r5 regrouping: retry cost card, 2 funnels, scope card, and invalidated-share in section 4
     assert.match(curateHtml, /Tiền lãng phí do retry \(chạy lại\) rơi vào role nào\?/);
     assert.match(curateHtml, /\$0\.30/);
     assert.match(curateHtml, /Luồng knowledge \(note\): rút ra -&gt; nháp -&gt; chấp nhận/);
@@ -321,7 +309,6 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     const invIdx = curateHtml.indexOf('data-measure-id="curate-written-invalidated-share"');
     assert.ok(sec4Idx > 0 && invIdx > sec4Idx, 'curate-written-invalidated-share is under section 4');
 
-    // Maintenance panels relocated into bank-memory section 5 (Bảo trì rule & learned skill)
     const sec5Html = bmHtml.slice(bmHtml.indexOf('Bảo trì rule &amp; learned skill'), bmHtml.indexOf('<h3><span class="i18n-vi">Guards</span>'));
     for (const id of ['rule-skill-stock', 'cleanup-actions-per-month', 'cleanup-tokens-saved-per-batch', 'rule-skill-stock-flow']) {
       assert.ok(sec5Html.includes(`data-measure-id="${id}"`), `${id} is in bank-memory section 5`);
@@ -333,7 +320,6 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     assert.match(batchBlock, /2026-11-24/);
     assert.match(batchBlock, /4 mục/);
 
-    // Stock panels (section 5)
     const stockBlock = bmHtml.match(/<div[^>]+data-measure-id="rule-skill-stock"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.match(stockBlock, /<svg class="chart"/, 'rule-skill-stock renders stacked bar SVG');
     assert.match(stockBlock, /11\.6k \(68\)/, 'rule-skill-stock bar label includes count');
@@ -351,7 +337,6 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     assert.match(flowBlock, /class="par"/, 'rule-skill-stock-flow highlights running month with .par');
     assert.match(flowBlock, /Thg 11\* \(-1\.2k\)/, 'rule-skill-stock-flow marks running month with *');
 
-    // Every measure panel/tile has unit-pill and good-pill, and NO raw .mid id
     assert.equal(html.includes('class="mid"'), false, 'raw measure ids (.mid) must not render on cards');
     for (const m of MEASURES) {
       const block = html.match(new RegExp(`<div[^>]+data-measure-id="${m.name}"[\\s\\S]*?(?=<div[^>]+data-measure-id="|<\\/section>)`))?.[0] ?? '';
@@ -359,15 +344,12 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
       assert.ok(block.includes('good-pill'), `${m.name} has good-pill`);
     }
 
-    // Trend threshold 3+ periods: session-start-chars has 3 weeks (W46, W47, W48) -> renders SVG chart;
-    // orchestrate-handoff-to-merge-hours-median has only 2 weeks (W46, W47) -> renders early-tile (no SVG trend chart)
     const startBlock = bmHtml.match(/<div[^>]+data-measure-id="session-start-chars"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
     assert.match(startBlock, /<svg class="chart"/, '3+ periods renders SVG chart');
     const handoffBlock = orchHtml.match(/<div[^>]+data-measure-id="orchestrate-handoff-to-merge-hours-median"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
     assert.match(handoffBlock, /early-tile/, '<3 periods renders number tile');
     assert.equal(/<svg class="chart"/.test(handoffBlock), false, '<3 periods must not render trend SVG');
 
-    // Known mock bug fixed: fix-prs-per-merged-pr in full-width panel uses wide viewBox (1080), not 520
     const fixPrsBlock = orchHtml.match(/<div[^>]+data-measure-id="fix-prs-per-merged-pr"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)[0];
     assert.equal(/viewBox="0 0 520 /.test(fixPrsBlock), false, 'fix-prs-per-merged-pr must not use narrow 520 viewBox in full-width panel');
 
@@ -388,7 +370,6 @@ test('generateDashboard keeps all 53 measures rendered when --offline skips 3 gh
     assert.equal(measureIds.length, 53, `expected 53 measures even offline, got ${measureIds.length}`);
     const skippedIds = [...html.matchAll(/data-measure-id="([^"]+)"[^>]*data-skipped="true"/g)].map(m => m[1]);
     assert.deepEqual(skippedIds.sort(), ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy']);
-    // 0-row non-gh measure (role-map-misses-per-week) is marked empty, never skipped in --offline
     const roleMapBlock = html.match(/<div[^>]+data-measure-id="role-map-misses-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.match(roleMapBlock, /data-skipped="false"/);
     assert.match(roleMapBlock, /data-empty="true"/);
@@ -420,7 +401,6 @@ test('CLI generates HTML and --verify passes on match and exits non-zero on cell
     ], { encoding: 'utf8' });
     assert.equal(okRun.status, 0, `verify CLI failed: ${okRun.stderr}`);
 
-    // Tamper with a hidden echo (data-raw-value)
     const html = readFileSync(outPath, 'utf8');
     const tamperedRaw = html.replace(
       /(data-measure-id="sessions-per-week"[^>]*data-raw-value=")[^"]+(")/,
@@ -436,7 +416,6 @@ test('CLI generates HTML and --verify passes on match and exits non-zero on cell
     assert.notEqual(badRun.status, 0, '--verify must exit non-zero on raw echo mismatch');
     assert.match(badRun.stderr, /sessions-per-week/);
 
-    // Tamper ONLY the visible displayed value while leaving all data-* hidden echoes untouched
     const tamperedVisible = html.replace(
       /(data-measure-id="sessions-per-week"[\s\S]*?<span class="v" data-shown-val>)220(<\/span>)/,
       '$1999$2',
@@ -555,7 +534,6 @@ test('full-width trend panels use wide 1080 viewBox or .two split, never oversiz
     const toolBlock = html.match(/<div[^>]+data-measure-id="tool-errors-per-session"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.match(toolBlock, /<div class="two"><svg class="chart" width="520"/, 'tool-errors-per-session with top errors uses .two split');
 
-    // No duplicate data-shown-val inside any snap panel
     const failBlock = html.match(/<div[^>]+data-measure-id="curate-failed-run-share"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.equal([...failBlock.matchAll(/data-shown-val/g)].length, 1, 'renderSnapPanel emits data-shown-val once');
   } finally {

@@ -1,6 +1,3 @@
-// agy adapter for the memory bank (adapters/agy/README.md; docs/spec/memory/adapters.md "agy"): one script for every agy hook event.
-// Reads agy's camelCase payload on stdin, calls bin/bank.mjs with the canonical Claude hook JSON, and translates the reply to agy's output.
-// Never imports bin/ (hook-standards rule 1). A failed bank call yields no reply: the host action proceeds.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -11,7 +8,6 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const script = join(root, 'bin/bank.mjs');
 const configPath = join(root, 'config/defaults.json');
 let cachedCfg;
-// Broken checkout (no config): fail open with no bank calls, like the opencode adapter's adapterCfg().
 const adapterCfg = () => {
   if (cachedCfg !== undefined) return cachedCfg;
   try {
@@ -79,10 +75,8 @@ function hasUserInput(input) {
 
 const isChild = input => input.lastUserInput === '' && !hasUserInput(input);
 
-// agy tool names, recorded from real runs (adapters/agy/fixtures/), to the canonical names guards match on.
 const TOOLS = { run_command: 'Bash', read_file: 'Read', write_file: 'Write', edit_file: 'Edit', invoke_subagent: 'Agent' };
 const snake = k => k.replace(/[A-Z]/g, (c, i) => (i ? '_' : '') + c.toLowerCase());
-// agy arg keys to the canonical tool_input keys guards read (bin/entity/guard-match.mjs): command, file_path, content, new_string.
 const RENAME = { command_line: 'command', path: 'file_path', replacement: 'new_string', target: 'old_string' };
 
 function canonicalEvent(input) {
@@ -106,7 +100,6 @@ const inject = texts => texts.length ? { injectSteps: texts.map(text => ({ syste
 
 const ROLE_POLL_CMDS = new Set(['context', 'curate-bg', 'audit']);
 
-// One handler per agy event; each returns the agy reply object, or null for no reply.
 // PreToolUse must print nothing to proceed: probed 2026-11-25 on agy cli-1.5.16, `{}` and `{"decision":""}` both deny the call.
 const HANDLERS = {
   async SessionStart({ run, input }) {
@@ -152,7 +145,6 @@ const HANDLERS = {
 async function main() {
   const raw = await new Promise(ok => { let s = ''; process.stdin.setEncoding('utf8'); process.stdin.on('data', x => s += x); process.stdin.on('end', () => ok(s)); });
   const input = parse(raw);
-  // BANK_DUMP_EVENTS=<dir>: record each raw payload for adapters/agy/fixtures/; a write error never reaches agy.
   if (process.env.BANK_DUMP_EVENTS) {
     try { mkdirSync(process.env.BANK_DUMP_EVENTS, { recursive: true }); writeFileSync(join(process.env.BANK_DUMP_EVENTS, `${Date.now()}-${process.pid}.json`), JSON.stringify(input, null, 2)); } catch (e) { console.error('bank: event dump:', e.message); }
   }

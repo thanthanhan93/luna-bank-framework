@@ -70,21 +70,19 @@ test('growth: base share and sources attributed, no negative', () => {
   assert.match(render(R), /raw tokens only/);
 });
 
-// fork guard: a dead fork copy shares the first conversation record but stops earlier
-// (the 40c6bbdd / c861dd71 trap, audit 2026-10-22 item 4). Fixtures only; never real transcripts.
 const froot = tmp('saf-');
 const fp = path.join(froot, '-x-fproj'); fs.mkdirSync(fp, { recursive: true });
-const TF = m => new Date(2026, 9, 21, 12, m).toISOString(); // minute 113 rolls over to 13:53 local
+const TF = m => new Date(2026, 9, 21, 12, m).toISOString();
 const fmsg = (uuid, m, extra = {}) => ({ timestamp: TF(m), uuid, type: 'user', message: { role: 'user', content: 'hi' }, ...extra });
 const fam = (id, m) => ({ timestamp: TF(m), uuid: id + '-u', type: 'assistant', message: { id, role: 'assistant', model: 'claude-opus-5-5', usage: U(10, 0, 0, 5), content: [] } });
-w(path.join(fp, 'dead1111.jsonl'), [fmsg('u1', 0), fam('m1', 30)]); // stops at 12:30 local
-w(path.join(fp, 'live2222.jsonl'), [ // same first record, forkedFrom the dead copy, continues to 13:53 local
+w(path.join(fp, 'dead1111.jsonl'), [fmsg('u1', 0), fam('m1', 30)]);
+w(path.join(fp, 'live2222.jsonl'), [
   fmsg('u1', 0, { forkedFrom: { sessionId: 'dead1111', messageUuid: 'u1' } }), fam('m1', 30), fam('m2', 113)]);
-w(path.join(fp, 'solo3333.jsonl'), [fmsg('u9', 0), fam('m3', 30)]); // unrelated session: never paired
+w(path.join(fp, 'solo3333.jsonl'), [fmsg('u9', 0), fam('m3', 30)]);
 
 test('forkGuard: detects the dead fork copy, picks the transcript that continues later', () => {
   const g = forkGuard([path.join(fp, 'dead1111.jsonl'), path.join(fp, 'live2222.jsonl'), path.join(fp, 'solo3333.jsonl')]);
-  assert.equal(g.families.length, 1); // solo3333 has a different first record: no pair
+  assert.equal(g.families.length, 1);
   const f = g.families[0];
   assert.equal(f.key, 'u1');
   assert.equal(path.basename(f.pick.file), 'live2222.jsonl');
@@ -94,22 +92,21 @@ test('forkGuard: detects the dead fork copy, picks the transcript that continues
 
 test('collect: dead fork copy skipped (shared prefix not counted twice), rendered as fork section', () => {
   const R2 = collect({ root: froot, since: '2026-10-21', until: '2026-10-21', routerDb: '/nonexistent' });
-  assert.equal(R2.mainSessions, 2); // live2222 + solo3333; dead1111 dropped
-  assert.equal(R2.totals.main['claude-opus-5-5'].turns, 3); // m1 once (live copy only) + m2 + m3
+  assert.equal(R2.mainSessions, 2);
+  assert.equal(R2.totals.main['claude-opus-5-5'].turns, 3);
   assert.match(render(R2), /dead copies skipped: 1/);
   assert.match(render(R2), /skipped dead1111\.jsonl/);
 });
 
-// ambiguity: both copies continue to the same moment
 const froot2 = tmp('saf-');
 const fp2 = path.join(froot2, '-x-fp2'); fs.mkdirSync(fp2, { recursive: true });
 const TG = m => new Date(2026, 9, 21, 12, m).toISOString();
 const gmsg = (uuid, m) => ({ timestamp: TG(m), uuid, type: 'user', message: { role: 'user', content: 'x' } });
 w(path.join(fp2, 'ambA.jsonl'), [gmsg('v1', 0), gmsg('v2', 30)]);
-w(path.join(fp2, 'ambB.jsonl'), [gmsg('v1', 0), gmsg('v2', 30)]); // same last ts, same length
+w(path.join(fp2, 'ambB.jsonl'), [gmsg('v1', 0), gmsg('v2', 30)]);
 w(path.join(fp2, 'tieA.jsonl'), [gmsg('w1', 0), gmsg('w2', 30)]);
-w(path.join(fp2, 'tieB.jsonl'), [gmsg('w1', 0), gmsg('w2', 30), gmsg('w2b', 30)]); // same last ts, longer
-w(path.join(fp2, 'noid.jsonl'), [ // no uuid anywhere: adopted via forkedFrom into the parent family
+w(path.join(fp2, 'tieB.jsonl'), [gmsg('w1', 0), gmsg('w2', 30), gmsg('w2b', 30)]);
+w(path.join(fp2, 'noid.jsonl'), [
   { timestamp: TG(50), type: 'user', message: { role: 'user', content: 'x' }, forkedFrom: { sessionId: 'tieA', messageUuid: 'w1' } }]);
 
 test('forkGuard: ambiguity warns - same last timestamp and length means the pick is arbitrary', () => {
@@ -140,7 +137,7 @@ test('CLI --forks: dead id resolves to the live copy, live id confirmed, stand-a
   assert.match(dead.stdout, /pick live2222\.jsonl/);
   const live = run(['--session', 'live2222']);
   assert.match(live.stdout, /live2222: live copy of family u1/);
-  assert.doesNotMatch(live.stdout, /dead1111: dead/); // --session narrows the report, not the pairing
+  assert.doesNotMatch(live.stdout, /dead1111: dead/);
   const solo = run(['--session', 'solo3333']);
   assert.match(solo.stdout, /no fork pair involves solo3333/);
   const all = run([]);

@@ -8,10 +8,8 @@ import { tmp, mkbank, mkput, mkrepo, put as putBank, spawnBank } from '../../bin
 import { today } from '../../bin/infra/time.mjs';
 import { REC_SID, ev, withEnv, pollUntil, createHarness } from './harness.mjs';
 
-// Core opencode adapter tests: system prompt, context injection, session lookup, git-guard, skills-sync, config, role map.
 const { t, repo, bank, put, withReal, withCustom, spawnReal } = createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank: true });
 
-// Cached real default-bank runs: read-only tests share one real context + compaction cycle instead of repeating ~110 bank.mjs spawns.
 let defaultSysPromise = null;
 const getDefaultSys = () => (defaultSysPromise ??= withReal('context', async p => {
   const first = await p.system('s-default');
@@ -71,7 +69,7 @@ const count = (s, sub) => s.split(sub).length - 1;
 test('system prompt: protocol heading once, before the rules part; again once after compaction; cached between', async () => {
   const { first: out, cached, afterCompact: again } = await getDefaultSys(), H = '# Memory bank protocol';
   assert.equal(count(out, H), 1); assert.ok(out.indexOf(H) < out.indexOf('GLOBAL RULE')); assert.ok(out.indexOf(H) < out.indexOf('# Bank rules'));
-  assert.equal(count(cached, H), 1); // cached text pushed once per call, not accumulated
+  assert.equal(count(cached, H), 1);
   assert.equal(count(again, H), 1); assert.ok(again.indexOf(H) < again.indexOf('GLOBAL RULE'));
 });
 
@@ -79,7 +77,7 @@ test('system prompt: works heading once, after the rules part, after INDEX; cach
   const { first: out, cached } = await getDefaultSys(), W = '# Bank works';
   assert.equal(count(out, W), 1); assert.match(out, /STATE P4/);
   assert.ok(out.indexOf('# Bank rules') < out.indexOf(W)); assert.ok(out.indexOf('# INDEX:') < out.indexOf(W));
-  assert.equal(count(cached, W), 1); // cached text pushed once per call, not accumulated
+  assert.equal(count(cached, W), 1);
 });
 
 test('system prompt: context sections inject in exact order glossary, protocol, rules, skills, index, works', async () => {
@@ -122,9 +120,6 @@ test('no read hook: the only tool hooks are execute.before and execute.after, so
   assert.deepEqual(Object.keys(p.perms), ['evaluate']);
 });
 
-// git-guard (PAR-01): tool.hook('execute.before', e) with e = { tool, sessionID, input }; throwing blocks the call.
-// opencode 2.1.0 names the bash tool `shell` (bank knowledge harness-hook-events); a recorded payload of this hook is not in fixtures/ yet.
-// `repo` is a main checkout, so a branch switch there is denied.
 const guardRun = async (p, tool, command, sessionID = 'ses_guard1') => {
   const f = p.tools['execute.before'];
   assert.ok(f, 'execute.before hook registered');
@@ -148,7 +143,7 @@ test('git-guard: a non-bash tool skips the guard', () => withGitGuard(p => Promi
 ])));
 
 test('git-guard: a guard failure (timeout) does not block', () => withGitGuard(async p => {
-  await assert.rejects(guardRun(p, 'shell', SWITCH, 'ses_gg7')); // blocks at the default budget
+  await assert.rejects(guardRun(p, 'shell', SWITCH, 'ses_gg7'));
   await withEnv({ BANK_ADAPTER_TIMEOUT_MS: '1' }, () => guardRun(p, 'shell', SWITCH, 'ses_gg8'));
 }));
 
@@ -160,12 +155,12 @@ test('system prompt: rule with legacy paths: frontmatter loads as a plain rule',
 test('session lookup failure: falls back to ctx.location, does not cache', () => withReal('context:works', async p => {
   assert.match(await p.system('s4'), /STATE P4/);
   put('work/p4/backlog/p4-item.md', '# STATE P4 NEW\n'); p.opt.getFails = false;
-  assert.match(await p.system('s4'), /STATE P4 NEW/); // failed lookup was not cached
+  assert.match(await p.system('s4'), /STATE P4 NEW/);
   assert.match(await p.system('s4'), /STATE P4 NEW/);
   put('work/p4/backlog/p4-item.md', '# STATE P4\n');
-  assert.match(await p.system('s4'), /STATE P4 NEW/); // cached
+  assert.match(await p.system('s4'), /STATE P4 NEW/);
   await p.hooks.compaction({ sessionID: 's4' });
-  assert.match(await p.system('s4'), /STATE P4(?! NEW)/); // compaction re-reads the backlog
+  assert.match(await p.system('s4'), /STATE P4(?! NEW)/);
 }, { getFails: true }));
 
 const skillMd = d => `---\nname: x\ndescription: ${d}\nsource: user 2026-10-31 "q"\ncreated: 2026-10-31\n---\nbody\n`;
@@ -179,10 +174,10 @@ test('context hook links global skills once and injects the project index', asyn
     const out = await p.system('sk1');
     assert.ok(lstatSync(link).isSymbolicLink()); assert.equal(realpathSync(link), join(realpathSync(b), 'skills/global/gsk'));
     assert.match(out, /# SKILLS:/); assert.match(out, /psk: PROJECT SKILL DESC/);
-    assert.doesNotMatch(out, /created gsk|created:? .*gsk/); // skills-sync output is not injected
+    assert.doesNotMatch(out, /created gsk|created:? .*gsk/);
     rmSync(link);
     await p.system('sk1');
-    assert.equal(existsSync(link), false); // sync ran once per session
+    assert.equal(existsSync(link), false);
   }, { env: { HOME: home, CLAUDE_CONFIG_DIR: cfg, MEMORY_BANK: b } });
 });
 
@@ -316,12 +311,12 @@ test('opencode main session: joins glossary, protocol, global and project rules,
 });
 
 test('opencode session lookup: empty directory falls back to ctx.location and main-session treatment, uncached, retries next call', async () => {
-  let reply = { parentID: 'ses_parent' }; // no location.directory -> falls back to ctx.location and main treatment
+  let reply = { parentID: 'ses_parent' };
   await withReal('context:protocol,context:works,context:subagent', async p => {
     const first = await p.system('ses_nodir1');
     assert.match(first, /# Memory bank protocol/);
     assert.match(first, /STATE P4/);
-    reply = { location: { directory: repo }, parentID: 'ses_parent' }; // now has directory + parentID -> retried as child
+    reply = { location: { directory: repo }, parentID: 'ses_parent' };
     const second = await p.system('ses_nodir1');
     assert.doesNotMatch(second, /# Memory bank protocol/);
     assert.match(second, /GLOBAL RULE/);
@@ -377,21 +372,18 @@ test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open
       return { system: e.system.map(x => x.text).join('\n') };
     });
 
-    // Lead gets full main context even when BANK_DISPATCH=1 is set.
     const lead = await runCase('term_oc_lead', 'ses_oc_lead1', { BANK_DISPATCH: '1' });
     assert.match(lead.system, /# Bank glossary/);
     assert.match(lead.system, /# Memory bank protocol/);
     assert.match(lead.system, /OC ITEM/);
     assert.doesNotMatch(lead.system, /role guard/);
 
-    // Worker role gets subagent rules + subagent-start guard (with role & top_level_worker) and no main parts.
     const worker = await runCase('term_oc_rev', 'ses_oc_rev1');
     assert.doesNotMatch(worker.system, /# Bank glossary|# Memory bank protocol|OC ITEM/);
     assert.match(worker.system, /OC GLOBAL RULE/);
     assert.match(worker.system, /OC PROJ RULE/);
     assert.match(worker.system, /inj: role guard\nreviewer:true/);
 
-    // Missing handle on a dispatched launch (ORCA_AGENT_LAUNCH set) polls BANK_ROLE_MAP_WAIT_MS, logs miss, and fails open to full main context.
     const miss = await runCase('term_oc_miss', 'ses_oc_miss1', { ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '60', BANK_ROLE_MAP_POLL_MS: '15' });
     assert.match(miss.system, /# Bank glossary/);
     assert.match(miss.system, /OC ITEM/);

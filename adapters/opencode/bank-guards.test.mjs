@@ -13,12 +13,6 @@ import {
 
 const { t, repo, withMode, withSharedMode, withReal, withCustom, spawnReal } = createHarness({ tmp, mkrepo, mkput, spawnBank });
 
-// Guard engine, before-tool moment. Routed here: tool.hook('execute.before') -> `bank guard run before-tool --cli opencode`, plus permission.hook('evaluate').
-// NOT RECORDED: fixtures for hook.tool.execute.before and hook.permission.evaluate do not exist yet, so these payloads are hand-built from the opencode 2.1.0 binary shape { tool, sessionID, input }.
-// Routed: prompt-submit (block, inject), before-tool (block), after-tool (inject).
-// NOT ROUTED on opencode: session.hook('compaction') (recorded payload is only {sessionID}; spec cell is "rewrite request"), turn end (observe only, no continue).
-// A guard on those events does not run on opencode; `bank check` warns. Non-shell resource keys (filePath, path, file_path) are UNVERIFIED: only `shell` was probed.
-// The adapter emits only deny (no ask kind): a stale ask reply degrades to no verdict.
 
 test('guard run before-tool: shell call sends the canonical payload with tool_name Bash', () => withSharedMode('allow', async p => {
   await exec(p, 'shell', { command: 'ls' });
@@ -82,7 +76,7 @@ test('guard deny path: permission.evaluate sets deny for the matching call when 
 
 test('permission.evaluate leaves an unmatched call alone', () => withSharedMode('deny', async p => {
   const before = await evalPerm(p, 'shell', 'rm x', 'ses_deny_unmatch');
-  assert.equal(before.effect, 'allow'); assert.equal(p.calls().length, 0); // no cached verdict, no spawn
+  assert.equal(before.effect, 'allow'); assert.equal(p.calls().length, 0);
   await exec(p, 'shell', { command: 'rm x' }, 'ses_deny_unmatch').catch(() => {});
   const e = await evalPerm(p, 'shell', 'ls', 'ses_deny_unmatch');
   assert.equal(e.effect, 'allow'); assert.equal(e.message, undefined);
@@ -96,7 +90,6 @@ test('permission.evaluate consumes the verdict: a second evaluate for the same c
 
 test('a later execute.before replaces the stale verdict', () => withSharedMode('deny', async p => {
   await exec(p, 'shell', { command: 'rm x' }, 'ses_deny_replace').catch(() => {});
-  // same plugin instance, next call answered by the stub in allow mode (the stub reads STUB_MODE per spawn)
   await withEnv({ STUB_MODE: 'allow', STUB_LOG: join(t(), 'log2') }, () => exec(p, 'shell', { command: 'ls' }, 'ses_deny_replace'));
   assert.equal((await evalPerm(p, 'shell', 'rm x', 'ses_deny_replace')).effect, 'allow');
 }));
@@ -110,7 +103,6 @@ test('guard failure modes all let the call through', () => withSharedMode('by-si
 }));
 
 test('guard dispatcher timeout: a hanging bank lets the call through', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_HANG_MS ?? '1500' }, () => withSharedMode('hang', async p => {
-  // Not p.calls(): the hanging stub logs only once node has started, and under a loaded suite the budget kills it first (flaky in full runs).
   const t0 = Date.now();
   await exec(p, 'shell', { command: 'rm x' }, 'ses_hang_before');
   assert.ok(Date.now() - t0 >= 1200, 'the adapter waited for the guard until its budget');
@@ -123,7 +115,6 @@ test('tool input with quotes, newlines and unicode reaches the guard intact', ()
   assert.equal(JSON.parse(p.calls()[0].input).tool_input.command, command);
 }));
 
-// Owner decision 2026-11-15 (PR #460): opencode has no user-only channel (no toast; a synthetic message is read by the model, probed 2026-11-14 on 2.2.6), so a failing guard is recorded for audit only and nothing reaches the session.
 const MSG = 'guard g-broken: error occurred';
 test('guard systemMessage on every routed moment puts nothing in the session, still runs the guard (which records the signal), and fails open', async () => {
   const errs = [], prev = console.error;
@@ -153,7 +144,6 @@ test('shell call with a missing or empty command spawns no guard; a non-shell to
   assert.equal(p.calls().length, 1);
 }));
 
-// prompt-submit moment: session.hook('prompt') payload { sessionID, messageID, prompt: { text }, metadata, delivery } (docs/research/cli-effect-parity/opencode.md:42; NOT RECORDED, hand-built).
 test('prompt-submit block: the prompt hook throws the reply reason; the dispatcher gets the canonical payload', () => withSharedMode('pblock', async p => {
   await assert.rejects(prompt(p, 'hello SMOKE'), /g-pb: no prompt/);
   const c = p.calls().find(x => x.a[2] === 'prompt-submit');
@@ -184,7 +174,6 @@ test('prompt-submit: empty or missing prompt text spawns no guard', () => withSh
   assert.equal(p.calls().length, 0);
 }));
 
-// after-tool moment: tool.hook('execute.after') payload { tool, sessionID, input, status, result: { content } } (NOT RECORDED, hand-built; bank knowledge/global/opencode-v2.md:9).
 test('child session: execute.after sends agent_id and agent_type, main session sends neither', () => withSharedMode('allow', async p => {
   await Promise.all([
     after(p, 'shell', { command: 'ls' }, {}, 'ses_child_a'),
@@ -318,7 +307,6 @@ test('before tool: git-guard or guard error produces no denial and allows other 
 });
 
 test('before tool: git-guard or guard timeout produces no denial and allows other checks to decide', () => withEnv({ BANK_ADAPTER_TIMEOUT_MS: process.env.BANK_TEST_HANG_PAIR_MS ?? '2000' }, async () => {
-  // Each case hangs one child and expects the fast sibling to finish within the budget; run all 3 in parallel (keyed by command/session) so wall time is one budget, not three.
   const script = `
     import { readFileSync } from 'node:fs';
     const mode = JSON.parse(readFileSync(0, 'utf8')).tool_input.command.split(' ').at(-1), a = process.argv.slice(2);

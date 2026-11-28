@@ -1,5 +1,4 @@
 #!/usr/bin/env node
-// Measure live knowledge note sizes (chars, lines, >note_warn_chars) against a bank directory. Read-only, zero deps.
 import { basename, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { mdsDeep, load, lines } from '../bin/infra/fs.mjs';

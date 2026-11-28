@@ -11,7 +11,6 @@ import { cfg } from '../infra/config.mjs';
 import { rulesDir } from '../entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
 
-// Prompt-surface dirs of the pre-prompts/ layout: dangling links into these still count as ours so an upgrade relinks or sweeps them.
 const LEGACY_PROMPTS_DIRS = [join(ROOT, 'agent-skills'), join(ROOT, 'commands'), join(ROOT, 'agents'), join(ROOT, 'pstack'), join(ROOT, 'archive')];
 import { DEPENDENCY_SKILLS } from '../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';

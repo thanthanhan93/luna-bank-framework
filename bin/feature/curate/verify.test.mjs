@@ -357,7 +357,7 @@ test('verify: slug/path/src derived from target', () => {
   putIn(runFiles(d).claimsFact, JSON.stringify(claims.map(id => ({ id }))));
   touch(b, 'knowledge/p/note-one.md', started(d) + 5000); rep(d, 'w1', { claims });
   let r = verify(b, id); assert.equal(r.status, 0, r.stdout);
-  assert.match(r.stdout, new RegExp(`^new note-one: adds note one \\(src: ${A.replace(/\./g, '\\.')}, ${B.replace(/\./g, '\\.')}\\)$`, 'm')); // slug = last segment, src = distinct logs of the claim ids
+  assert.match(r.stdout, new RegExp(`^new note-one: adds note one \\(src: ${A.replace(/\./g, '\\.')}, ${B.replace(/\./g, '\\.')}\\)$`, 'm'));
   rmSync(join(b, 'knowledge/p/note-one.md')); r = verify(b, id); assert.equal(r.status, 0); assert.match(r.stdout, /warn: false receipt: new note-one but knowledge\/p\/note-one\.md not written during run/);
   assert.deepEqual(validateReport({ target: 'p/note-one', status: 'new', summary: 's', claims: ['c1'] }), []);
   assert.deepEqual(validateReport({ target: 'note-one', status: 'new', summary: 's', claims: ['c1'] }), ["target 'note-one' must be <scope>/<slug>"]);

@@ -65,12 +65,6 @@ test('agy-usage: reads parent+child, skips unmapped brain dir, keeps tmp dir for
   assert.deepEqual(got.map(r => r.session), ['c1', 'p1', 't1']);
 
   const p1 = got.find(r => r.session === 'p1');
-  // p1 steps:
-  // 1) gemini-4-neon-high (2, 10, 0.1): (100*2 + 80*0.1 + 20*10)/1e6 = 408/1e6
-  // 2) gemini-4-hydrogen-high (1.5, 7.5, 0.075): (50*1.5 + 40*0.075 + 10*7.5)/1e6 = 153/1e6
-  // 3) gemini-4-neon-high: (25*2 + 0 + 5*10)/1e6 = 100/1e6
-  // 4) CHECKPOINT without model -> top model gemini-4-neon-high: (5*2 + 0 + 2*10)/1e6 = 30/1e6
-  // total = 691 / 1e6 = 0.000691
   assert.equal(p1.session, 'p1');
   assert.equal(p1.parent, null);
   assert.equal(p1.directory, projDir);
@@ -82,7 +76,6 @@ test('agy-usage: reads parent+child, skips unmapped brain dir, keeps tmp dir for
   assert.equal(p1.lastMs, Date.parse('2026-11-10T10:03:00Z'));
 
   const c1 = got.find(r => r.session === 'c1');
-  // c1: gemini-3.8-flash-medium (1.5, 7.5, 0.15): (10*1.5 + 5*0.15 + 3*7.5)/1e6 = 38.25/1e6
   assert.equal(c1.session, 'c1');
   assert.equal(c1.parent, 'p1');
   assert.equal(c1.directory, projDir);

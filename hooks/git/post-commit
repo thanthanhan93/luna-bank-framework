@@ -1,6 +1,4 @@
 #!/bin/sh
-# Installed by `bank setup` as a symlink in the shared git hooks dir.
-# Records each commit into the project's action ledger. Fail-open: never blocks git commit.
 _bank="${BANK_FRAMEWORK:-$HOME/.config/luna-bank/framework}/bin/bank.mjs"
 if [ ! -f "$_bank" ] && command -v node >/dev/null 2>&1; then
   _self=$(node -e 'const fs=require("node:fs"),p=require("node:path");try{process.stdout.write(p.resolve(p.dirname(fs.realpathSync(process.argv[1])),"../../bin/bank.mjs"))}catch{}' "$0" 2>/dev/null)

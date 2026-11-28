@@ -1,4 +1,3 @@
-// Custom node:test reporter: dot output, Failed tests summary, and slowest-N per-file timing table.
 import { relative } from 'node:path';
 import { cfg } from '../bin/infra/config.mjs';
 

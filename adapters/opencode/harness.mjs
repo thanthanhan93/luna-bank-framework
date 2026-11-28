@@ -1,12 +1,9 @@
-// Shared test harness for adapters/opencode/*.test.mjs.
-// Imports no bin/ modules (structure[boundary]) and embeds no config default literals (structure[adapter-defaults]).
 import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
-// Events recorded from a real opencode run with BANK_DUMP_EVENTS (adapters/opencode/fixtures/<kind>.json: { kind, data }).
 const fxCache = new Map();
 export const fx = kind => {
   let v = fxCache.get(kind);
@@ -19,7 +16,6 @@ export const fx = kind => {
 
 export const REC_SID = fx('hook.context').sessionID;
 
-// ev() builds one event from the recorded envelope of its type with a swapped session and data; an unrecorded type reuses the execution.started envelope.
 export const ev = (type, sessionID, data = {}) => {
   const rec = existsSync(new URL(`./fixtures/event.${type}.json`, import.meta.url)) ? fx(`event.${type}`) : fx('event.session.execution.started');
   return { ...rec, type, data: { ...rec.data, sessionID, ...data } };
@@ -76,7 +72,6 @@ export const shutdownCalls = async p => {
   return p.allCalls().map(c => c.a[0]);
 };
 
-// The stub replies are the canonical Claude Code hook JSON that bin/feature/guard-reply.test.mjs pins.
 const REAL_BANK_URL = new URL('../../bin/bank.mjs', import.meta.url).href;
 const STUB = `import { appendFileSync, readFileSync } from 'node:fs';
 if (process.env.STUB_REAL) {
@@ -116,10 +111,8 @@ if (process.env.STUB_REAL) {
 
 export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank = false }) {
   const t = () => tmp('bank-oc-');
-  // setup() spawns `log-sweep --bg`, which reads ~/.claude/projects: point HOME at an empty dir so no test sweeps the real machine's sessions.
   process.env.HOME = t();
-  process.env.BANK_OPENCODE_DB = join(t(), 'none.db'); // the sweep's opencode source: never the machine's own store
-  // log-stub runs `opencode session export <sid>` for the made-up session ids below; the real binary waits out the 10 s export timeout. A fake that fails at once gives the same null records (export format: bin/source/opencode.test.mjs).
+  process.env.BANK_OPENCODE_DB = join(t(), 'none.db');
   const fakeBin = t();
   writeFileSync(join(fakeBin, 'opencode'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
   process.env.PATH = `${fakeBin}:${process.env.PATH}`;
@@ -140,7 +133,6 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
   }
   process.env.MEMORY_BANK = bank;
 
-  // Fake opencode v2 ctx: records hooks; `get` returns the session dir unless told to fail.
   async function load(opt = { getFails: false }) {
     const { default: plugin } = await import('./bank.js');
     const hooks = {};
@@ -150,7 +142,6 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     return { hooks, toolHooks, tools, perms, system, opt };
   }
 
-  // Cached read-only repo for stubEnv() callers that never mutate git state.
   let pxRepo = null;
   const getPxRepo = () => (pxRepo ??= mkrepo('px'));
 
@@ -171,7 +162,6 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     return { hooks, emit, stubs, stubStat, r, children, system };
   };
 
-  // Stub tests: own bank + cached repo copy per test; fake ctx with a pushable event stream.
   async function stubEnv() {
     const b = t(), r = getPxRepo();
     process.env.MEMORY_BANK = b;
@@ -182,7 +172,6 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     return makeStubEnvHelpers(b, r, hooks, children, subs);
   }
 
-  // Scoped stubEnv backed by the stub bank.mjs with STUB_REAL delegating only the named commands to real bin/bank.mjs.
   async function withStubEnv(real, fn) {
     const b = t(), r = getPxRepo();
     return withEnv({ MEMORY_BANK: b, TMPDIR: t(), STUB_REAL: real, STUB_CUSTOM: undefined, STUB_LOG: undefined }, async () => {
@@ -194,7 +183,6 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     });
   }
 
-  // Shared stubEnv: reuses one stubPlugin setup() across tests with a fresh bank + TMPDIR per call.
   let sharedStubEnvInst = null;
   async function withSharedStubEnv(real, fn) {
     const b = t(), r = getPxRepo();
@@ -211,7 +199,6 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     });
   }
 
-  // Real adapter backed by stub bin/bank.mjs that delegates only `real` commands (comma list of `cmd` or `cmd:sub`) to real bin/bank.mjs.
   async function withReal(real, fn, opt = {}) {
     const dir = opt.dir ?? repo;
     return withEnv({ STUB_REAL: real, STUB_CUSTOM: undefined, STUB_LOG: undefined, ...opt.env }, async () => {
@@ -224,7 +211,6 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     });
   }
 
-  // Copy of the adapter next to a stub bin/bank.mjs, cached once per test process (each setup() creates fresh per-world state).
   let cachedStubPromise = null;
   const getStubPlugin = () => {
     if (!cachedStubPromise) {
@@ -247,7 +233,6 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     const { plugin } = await getStubPlugin();
     const fixedLog = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, told = [], subs = [];
     const logPath = () => (dynamicLog ? process.env.STUB_LOG : fixedLog);
-    // One queue per subscribe() call, like the real bus: every subscriber sees every event.
     const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
     await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, synthetic: async m => { told.push(m); return {}; }, get: get ?? (async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
     const emit = e => { for (const sub of subs) { sub.q.push(e); sub.wake?.(); } };
@@ -262,8 +247,6 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     return withEnv({ STUB_MODE: mode, STUB_LOG: join(t(), 'log'), STUB_CUSTOM: undefined, STUB_REAL: undefined }, async () => fn(await stubPlugin(get)));
   }
 
-  // Reuses one stubPlugin() per file (one setup() / log-sweep spawn) with a fresh STUB_LOG per call.
-  // Callers must not emit stream events and must use distinct session IDs when leaving verdicts or subagent state.
   let sharedPluginPromise = null;
   async function withSharedMode(mode, fn) {
     return withEnv({ STUB_MODE: mode, STUB_LOG: join(t(), 'log'), STUB_CUSTOM: undefined, STUB_REAL: undefined }, async () => {
