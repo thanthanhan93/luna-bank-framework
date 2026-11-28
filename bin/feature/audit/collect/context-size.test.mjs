@@ -8,7 +8,7 @@ import { checkRow } from '../../../entity/audit-kinds.mjs';
 import collector from './context-size.mjs';
 
 process.env.CLAUDE_CONFIG_DIR = tmp();
-process.env.BANK_CTX_WARN_CHARS = '45000';
+process.env.BANK_CTX_TOTAL_WARN_CHARS = '45000';
 
 function put(bank, rel, content) {
   const f = join(bank, rel);
