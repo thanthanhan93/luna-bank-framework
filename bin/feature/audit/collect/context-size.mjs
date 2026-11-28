@@ -26,15 +26,15 @@ export default {
       const { checkData } = await import('../../check.mjs');
       sizes = checkData(true).sizes;
     }
-    return sizes.map(({ scope, rules, works, index, lines, skills, session }) => ({
+    return sizes.map(({ scope, rules, index, lines, skills, session }) => ({
       kind: 'context-size',
       scope,
       rules,
-      works,
+      works: 0,
       index,
       lines,
       skills,
-      total: rules + works + index + skills,
+      total: rules + index + skills,
       session,
       warn,
     }));

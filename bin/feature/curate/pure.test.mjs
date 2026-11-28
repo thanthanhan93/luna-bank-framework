@@ -89,8 +89,10 @@ test('logs() counts only log/ files; archive/ is curated: recent lists both (arc
   const b = mkbank(), repo = mkrepo('cur');
   put(b, 'work/cur/log/2026-10-20-0900-new.md', 'x\n', 60); put(b, 'work/cur/log/archive/2026-10-20-0901-old.md', 'x\n', 60);
   put(b, 'work/cur/log/archive/2026-10-20-0902-stub-abcd1234.md', '# stub\n', 60);
-  const o = spawnSync('node', [SCRIPT, 'context', 'works'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout;
-  assert.match(o, /1 session logs not curated \(oldest 2026-10-20\)(?!, \d+ stubs)/);
+  const logListUrl = new URL('../../entity/log-list.mjs', import.meta.url).href;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { logs } from ${JSON.stringify(logListUrl)}; process.stdout.write(JSON.stringify(logs('cur')));`], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { real: ['2026-10-20'], stubs: 0 });
   const ck = spawnSync('node', [SCRIPT, 'check'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout;
   assert.match(ck, /warn: work\/cur\/log\/2026-10-20-0900-new\.md headings/); assert.doesNotMatch(ck, /0901-old/);
   const rc = spawnSync('node', [SCRIPT, 'recent', '--days', '30'], { env: { ...process.env, MEMORY_BANK: b }, cwd: repo, encoding: 'utf8' }).stdout;

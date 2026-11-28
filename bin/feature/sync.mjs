@@ -9,7 +9,6 @@ import { spawnBankBg } from '../infra/bg.mjs';
 import { isDir } from '../infra/fs.mjs';
 import { SECRET_PATTERNS, scanExempt } from '../infra/secrets.mjs';
 import { today } from '../infra/time.mjs';
-import { writeSyncFail, clearSyncFail } from '../entity/cache.mjs';
 
 const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of SECRET_PATTERNS) if (re.test(l)) return name; };
 export const secretOf = rel => { if (scanExempt(rel)) return; try { return secretIn(readFileSync(join(BANK, rel), 'utf8')); } catch {} };
@@ -90,8 +89,6 @@ export async function syncBank(msgFile = '') {
   for (const m of snapRes.messages) console[m.level](m.text);
   const stopErr = snapRes.stop ? snapRes.messages.find(m => m.level === 'error')?.text.replace(/^bank sync: /, '') : '';
   const res = snapRes.stop ? { code: snapRes.code, unpushed: '' } : await pushBank();
-  const problem = stopErr || res.unpushed || (snapRes.held.length ? `held back ${snapRes.held.join(', ')} (possible secret)` : '');
-  if (existsSync(BANK)) { try { problem ? writeSyncFail(BANK, problem) : clearSyncFail(BANK); } catch { } }
   return res;
 }
 

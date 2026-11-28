@@ -23,7 +23,7 @@ test('LAYERS has a guards entry with no context, no lint, and layerDirs lists it
 
 test('guards is in LAYERS but not CONTEXT_LAYERS or SWITCHABLE', () => {
   assert.equal(L.CONTEXT_LAYERS.some(l => l.dir === 'guards'), false);
-  assert.deepEqual(SWITCHABLE, ['rules', 'index', 'skills', 'works']);
+  assert.deepEqual(SWITCHABLE, ['rules', 'index', 'skills']);
 });
 
 test('itemOfRel / bankItemOf: layer/scope/name without extension; paths outside the layers give nothing', () => {

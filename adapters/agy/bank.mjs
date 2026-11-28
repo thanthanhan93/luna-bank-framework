@@ -107,7 +107,7 @@ const HANDLERS = {
     writeSessionPid(input.conversationId, input.cwd);
     const role = process.env.ORCA_TERMINAL_HANDLE ? parse(await run('context', 'role', '--session', input.conversationId)) : null;
     const worker = role?.mode === 'worker';
-    const ctxNames = worker ? ['rules', 'skills'] : ['glossary', 'protocol', 'index', 'rules', 'works', 'skills'];
+    const ctxNames = worker ? ['rules', 'skills'] : ['glossary', 'protocol', 'index', 'rules', 'skills'];
     const parts = await Promise.all(ctxNames.map(name => run('context', name, ...(name === 'rules' ? ['--global'] : []))));
     const bg = worker
       ? [run('log-sweep', '--bg'), run('backlog', 'sync', '--bg')]

@@ -2,7 +2,7 @@
 // Memory-bank eval harness. Spec: docs/spec/memory/eval.md. Usage: see README.md
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { join, dirname, basename } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { questions } from './questions.mjs';
@@ -63,7 +63,7 @@ export function build(q, root, opt = {}) { // --no-bank = fixture repo only, emp
   for (const [f, s] of Object.entries(q.fixture)) put(bank, f, sub(s, v));
   if (opt.pad) padRules(bank, q.project, opt.pad);
   const hook = c => ({ type: 'command', command: `node ${BANK_MJS} context ${c}` });
-  put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('protocol'), hook('rules'), hook('works'), hook('index')] }] } }, null, 2));
+  put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('protocol'), hook('rules'), hook('index')] }] } }, null, 2));
   symlinkSync(join(bank, 'rules/global'), join(cfg, 'rules/bank'));
   return { bank, repo, cfg, v };
 }
@@ -76,17 +76,20 @@ export const dryRun = (q, e, opt = {}) => { // static checks, no claude
   if (chk.status !== 0) err.push(`bank check exit ${chk.status}: ${chk.stdout.trim().slice(0, 200)}`);
   const protocolOut = sh(e.repo, 'node', [BANK_MJS, 'context', 'protocol'], env).stdout;
   const rulesOut = sh(e.repo, 'node', [BANK_MJS, 'context', 'rules'], env).stdout;
-  const worksOut = sh(e.repo, 'node', [BANK_MJS, 'context', 'works'], env).stdout;
   const idx = sh(e.repo, 'node', [BANK_MJS, 'context', 'index'], env).stdout;
   const globals = sh(e.bank, 'sh', ['-c', 'cat rules/global/*.md 2>/dev/null'], env).stdout;
-  const rules = protocolOut + rulesOut + worksOut + globals; // what the session sees: SessionStart hook output (protocol, rules, works, index) + symlinked global rules
+  const rules = protocolOut + rulesOut + globals; // what the session sees: SessionStart hook output (protocol, rules, index) + symlinked global rules
   const d = q.dry || {};
   if (q.workState) {
     const item = Object.entries(q.fixture || {}).find(([k]) => k.includes('/backlog/') && k.endsWith('.md'));
+    const id = item ? basename(item[0], '.md') : '';
     const m = item && item[1].match(/^\s*-\s*\[ \]\s*(.*)$/m);
     const todo = m ? m[1].trim() : '';
-    const claimed = (worksOut.match(/Claimed by this branch:[\s\S]*?(?=\n\n(?:Cleanup|\d+ session logs)|$)/) || [''])[0];
-    if (!todo || !claimed.includes(todo)) err.push('claimed backlog item not in context output');
+    const branch = sh(e.repo, 'git', ['symbolic-ref', '--short', 'HEAD']).stdout.trim();
+    const listOut = sh(e.repo, 'node', [BANK_MJS, 'backlog', 'list'], env).stdout;
+    const claimed = id && branch && listOut.split('\n').some(l => l.startsWith(`- ${id}`) && l.includes(` ${branch}`));
+    const showOut = claimed ? sh(e.repo, 'node', [BANK_MJS, 'backlog', 'show', id], env).stdout : '';
+    if (!todo || !claimed || !showOut.includes(todo)) err.push('claimed backlog item not in context output');
   }
   for (const s of d.rules || []) if (!rules.includes(s)) err.push(`rules missing "${s}"`);
   for (const s of d.noRules || []) if (rules.includes(s)) err.push(`rules leak "${s}"`);

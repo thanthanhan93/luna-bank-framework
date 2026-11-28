@@ -46,7 +46,7 @@ test('context-size collect(): respects ctx.bank, computes numeric total, and emi
   assert.equal(p.kind, 'context-size');
   assert.equal(p.warn, 45000);
   assert.ok(p.rules > g.rules);
-  assert.ok(p.works > 0);
+  assert.equal(p.works, 0);
   assert.ok(p.index > g.index);
   assert.equal(p.lines, 5);
   assert.ok(p.skills > 0);

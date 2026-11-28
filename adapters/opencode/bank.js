@@ -181,7 +181,7 @@ async function systemText(W, sid) {
   if (t !== undefined) return t;
   const { dir: cwd, child } = await W.session(sid), worker = child;
   startBackground(W, sid, cwd);
-  const names = ['glossary', 'protocol', 'rules', 'skills', 'works'];
+  const names = ['glossary', 'protocol', 'rules', 'skills'];
   const sync = worker ? undefined : bank(cwd, undefined, 'skills-sync');
   const parts = await Promise.all(worker ? [bank(cwd, undefined, 'context', 'subagent', '--cli', 'opencode')] : names.map(c => bank(cwd, undefined, 'context', c, ...(c === 'rules' ? ['--global'] : []))));
   await sync;

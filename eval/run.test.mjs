@@ -162,8 +162,8 @@ test('build: creates temp fixture bank, git repo with committed repoFiles and un
 
     for (const c of r.calls) {
       const cmds = c.cfgSettings?.hooks?.SessionStart?.[0]?.hooks?.map(h => h.command) || [];
-      assert.equal(cmds.length, 4);
-      for (const sub of ['protocol', 'rules', 'works', 'index']) {
+      assert.equal(cmds.length, 3);
+      for (const sub of ['protocol', 'rules', 'index']) {
         assert.ok(cmds.some(cmd => cmd.includes(`bin/bank.mjs context ${sub}`)), `missing ${sub} hook`);
       }
       assert.equal(c.cfgRulesLink, join(c.bank, 'rules/global'));
@@ -212,7 +212,7 @@ test('one: build error yields FAIL with harness error message while other questi
   assert.equal(results[1].pass, true);
 });
 
-test('dryRun: passes when bank check exits 0, rule and index expectations hold, and work question first open Todo appears in works', () => {
+test('dryRun: passes when bank check exits 0, rule and index expectations hold, and work question first open Todo appears in backlog show', () => {
   const root = tmp('eval-dry-ok-');
   const q = {
     id: 'w-custom',

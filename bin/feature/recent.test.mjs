@@ -66,13 +66,11 @@ test('recent: deleted log in a logs: snapshot commit is not listed (no branch sc
   assert.equal(r.status, 0);
   assert.doesNotMatch(r.stdout, /snap-gone/); assert.doesNotMatch(r.stdout, /\[snapshot /);
   assert.equal(g(bank, 'log', '--oneline'), log0); assert.equal(g(bank, 'status', '--porcelain'), '');
-  const c = run(bank, repo, 'context', 'works').stdout;
-  assert.doesNotMatch(c, /snap-gone/); assert.doesNotMatch(c, /Recent session logs/);
 });
 
 const stubText = '# Log stub (SessionEnd): session wrote a log; transcript for signals only\n\nsession: aaaa1111\n';
 
-test('recent: per-project per-log lines, no stub count; bad --days; works prints no recent logs', () => {
+test('recent: per-project per-log lines, no stub count; bad --days', () => {
   const bank = mkbank(), repo = mkrepo('cur');
   put(bank, 'work/cur/backlog/item-open.md', '# t\nIntent: finish the thing\nTodo:\n');
   put(bank, 'work/cur/log/2026-10-21-0900-alpha.md', 'Done:\n- x (backlog item-open)\n');
@@ -90,7 +88,6 @@ test('recent: per-project per-log lines, no stub count; bad --days; works prints
     '  10-21 10:00 -> open AGE  gamma',
   ]);
   assert.doesNotMatch(r.join('\n'), /stub/);
-  assert.doesNotMatch(run(bank, repo, 'context', 'works').stdout, /Recent session logs/);
   for (const bad of ['0', '-1', 'x', '1.5']) assert.equal(run(bank, repo, 'recent', '--days', bad).status, 2, bad);
   assert.equal(run(bank, repo, 'recent', '--days').status, 2);
 });

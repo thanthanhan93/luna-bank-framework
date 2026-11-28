@@ -188,7 +188,7 @@ test('compaction: Claude Code runs stub, context-check and pre-compact guard; op
     import { appendFileSync, readFileSync } from 'node:fs';
     const a = process.argv.slice(2), input = readFileSync(0, 'utf8');
     appendFileSync(${JSON.stringify(log)}, JSON.stringify(a) + '\\n');
-    if (a[0] === 'context' && a[1] === 'works') process.stdout.write(readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter(Boolean).length < 10 ? 'WORKS-1' : 'WORKS-2');
+    if (a[0] === 'context' && a[1] === 'skills') process.stdout.write(readFileSync(${JSON.stringify(log)}, 'utf8').split('\\n').filter(Boolean).length < 10 ? 'SKILLS-1' : 'SKILLS-2');
     if (a[0] === 'context-check') process.stdout.write(JSON.stringify({ hookSpecificOutput: { additionalContext: 'CTX-WARN' } }));
   `;
   await withCustom(script, async p => {
@@ -200,7 +200,7 @@ test('compaction: Claude Code runs stub, context-check and pre-compact guard; op
     await pollUntil(() => existsSync(log) && readFileSync(log, 'utf8').includes('log-stub'));
     const afterText = await sys();
     assert.doesNotMatch(afterText, /CTX-WARN/);
-    assert.match(afterText, /WORKS-2/, 'cached context was cleared and re-fetched');
+    assert.match(afterText, /SKILLS-2/, 'cached context was cleared and re-fetched');
     assert.match(readFileSync(log, 'utf8'), /\["log-stub"\]/);
   });
 });

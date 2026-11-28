@@ -1,10 +1,10 @@
-// Session-start context output (rules, works, index, skills, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/check.mjs, bin/feature/curate/inputs.mjs.
+// Session-start context output (rules, index, skills, glossary, protocol) and its budgets. Used by: bin/cmd/context.mjs, bin/feature/check.mjs, bin/feature/curate/inputs.mjs.
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BANK, NO_BANK, ROOT } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
-import { project, git, worktrees } from '../infra/git.mjs';
+import { project } from '../infra/git.mjs';
 import { dirs, load, load2, clip, cap } from '../infra/fs.mjs';
 import { SKILLS_DIR, skillsDir, skillFile, skillIndexLine, fullDesc } from '../entity/skill.mjs';
 import { rulesOf } from '../entity/rule.mjs';
@@ -12,9 +12,7 @@ import { CONTEXT_LAYERS } from '../entity/layers.mjs';
 import { SWITCHABLE, SUBAGENT_SWITCHABLE, offSet, isOff, setOff } from '../entity/context-switch.mjs';
 import { indexItems } from '../entity/note.mjs';
 import { CLIS } from '../entity/guard.mjs';
-import { claimKey, bdir, items, itemRel, worktreeLines } from '../entity/backlog.mjs';
-import { logs } from '../entity/log-list.mjs';
-import { curateDir, BG_SKIP_FILE, readSyncFail } from '../entity/cache.mjs';
+import { curateDir, BG_SKIP_FILE } from '../entity/cache.mjs';
 import { noticeRun, readyRuns, READY_NOTICE_TAIL, STATES } from '../entity/run-state.mjs';
 import { orcaTerminalHandle, resolveHandleRole, markWorkerSession } from '../entity/role-map.mjs';
 import { readJson } from '../infra/util.mjs';
@@ -53,54 +51,6 @@ export function curateNoticeLine(proj, now = Date.now()) {
     const s = readJson(join(dir, BG_SKIP_FILE));
     return now - s.at < cfg('curate.skip_notice_ms') ? `bg curate skipped: ${s.reason} (${age(now - s.at)} ago)${s.project ? of(s.project) : ''}` : '';
   } catch { return ''; }
-}
-
-function claimedItemLines(proj, x) {
-  const p = itemRel(proj, x.id), out = [`Claimed by this branch: ${p}`];
-  const bl = (x.body || '').split(/\r?\n/), t = bl.find(l => /^#\s+/.test(l));
-  if (t) out.push(t.trim());
-  if (x.status) {
-    const meta = [x.status, x.assignee ? `@${x.assignee}` : '', x.drift ? `[drift: ${x.drift}]` : ''].filter(Boolean).join(' ');
-    out.push(`Status: ${meta}`);
-  }
-  if (x.intent) out.push(`Intent: ${x.intent}`);
-  const ti = bl.findIndex(l => /^Todo:\s*$/i.test(l.trim()));
-  if (ti >= 0) {
-    for (let i = ti + 1; i < bl.length; i++) {
-      if (/^#+\s+/.test(bl[i])) break;
-      if (/^\s*-\s*\[ \]\s*/.test(bl[i])) out.push(bl[i].trim());
-    }
-  }
-  out.push(`Notes: read ## Notes in ${p} for item context; read Handoff: in the previous session log (bank recent) when you need the last handoff.`);
-  return out.join('\n');
-}
-
-export function worksOutput(proj) {
-  const parts = []; let cleanup = '';
-  if (proj) {
-    if (existsSync(bdir(proj))) {
-      try {
-        const me = claimKey();
-        const all = items(proj);
-        for (const x of all.filter(x => x.owner === me)) parts.push(claimedItemLines(proj, x));
-        let cl = [];
-        try {
-          const wts = worktrees(git('rev-parse', '--path-format=absolute', '--git-common-dir'));
-          if (wts) cl = worktreeLines(proj, all, wts, me);
-        } catch {}
-        const cleanupMax = cfg('context.cleanup_max_lines');
-        if (cl.length) cleanup = 'Cleanup (commands in the protocol):\n' + (cl.length > cleanupMax ? [...cl.slice(0, cleanupMax), `…${cl.length - cleanupMax} more cleanup lines`] : cl).join('\n');
-      } catch { parts.push('backlog: unavailable'); }
-    }
-    const { real, stubs } = logs(proj);
-    if (real.length || stubs) parts.push(`${real.length} session logs not curated${real.length ? ` (oldest ${real[0]})` : ''}${stubs ? `, ${stubs} stubs` : ''} → user can run /curate.`);
-  }
-  const unsynced = readSyncFail(BANK);
-  if (unsynced) parts.push(`bank not synced: ${unsynced}`);
-  parts.push(curateNoticeLine(proj));
-  if (cleanup) parts.push(cleanup);
-  const b = parts.filter(Boolean).join('\n\n');
-  return b ? `# Bank works: claimed item, notices and worktree cleanup of this project\n\n${b}\n` : '';
 }
 
 export function indexRows(proj) {
@@ -143,7 +93,6 @@ function switchMain(sub, args) {
   if (!existsSync(BANK)) { console.log(NO_BANK); return 0; }
   const subagent = args.includes('--subagent'), names = args.filter(n => n !== '--subagent');
   const all = subagent ? SUBAGENT_SWITCHABLE : SWITCHABLE, group = subagent ? 'subagent' : 'main';
-  if (subagent && names.includes('works')) { console.error('bank: works never goes to subagents'); return 0; }
   const bad = names.filter(n => !all.includes(n));
   if (bad.length) { console.error(`bank: unknown context name ${bad.join(', ')}; use ${all.join(' | ')}`); return 0; }
   const line = (label, list, group) => `${label} off: ${list.join(', ') || 'none'}; on: ${group.filter(n => !list.includes(n)).join(', ') || 'none'}`;
@@ -205,8 +154,8 @@ export async function contextMain([sub, ...rest]) {
   if (sub === 'role') return roleMain(rest);
   if (sub === 'off' || sub === 'on' || sub === 'status') return switchMain(sub, rest);
   if (sub === 'subagent') return subagentMain(rest);
-  if (![...CONTEXT_LAYERS.map(l => l.context), 'works', 'glossary', 'protocol'].includes(sub)) {
-    console.error('usage: bank context <rules [--global] | works | index | skills | glossary | protocol | agent <role> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
+  if (![...CONTEXT_LAYERS.map(l => l.context), 'glossary', 'protocol'].includes(sub)) {
+    console.error('usage: bank context <rules [--global] | index | skills | glossary | protocol | agent <role> | role [--session <id>] | subagent --cli <claude|opencode> | off|on [--subagent] [name...] | status>');
     return 0;
   }
   if (sub === 'rules' && !existsSync(BANK)) { console.error(NO_BANK); return 0; } // stderr: Claude Code adds hook stdout to the model context, and with no bank nothing should reach the model
@@ -221,8 +170,7 @@ export async function contextMain([sub, ...rest]) {
     const p = project();
     if (sub === 'rules') {
       process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : rulesOutput(p, false, cfg('context.slice_max_chars')));
-    } else if (sub === 'works') process.stdout.write(cap(worksOutput(p)));
-    else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
+    } else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
     else if (sub === 'protocol') process.stdout.write(cap(protocolOutput()));
     else if (sub === 'skills') process.stdout.write(cap(skillsOutput(p)));
     else process.stdout.write(cap(indexOutput(p)));

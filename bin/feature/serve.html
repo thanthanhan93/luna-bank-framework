@@ -87,7 +87,6 @@
   --part-rules: #fda4af;
   --part-index: #34d399;
   --part-skills: #fcd34d;
-  --part-works: #a78bfa;
 }
 
 [data-theme=light] {
@@ -158,7 +157,6 @@
   --part-rules: #fb7185;
   --part-index: #059669;
   --part-skills: #f59e0b;
-  --part-works: #7c3aed;
 }
 
 [data-theme=dark] {
@@ -233,7 +231,6 @@
   --part-rules: #fda4af;
   --part-index: #34d399;
   --part-skills: #fcd34d;
-  --part-works: #a78bfa;
 }
 
 [data-theme=terminal] {
@@ -312,7 +309,6 @@
   --part-rules: #ff8a80;
   --part-index: #a6e3a1;
   --part-skills: #ffd166;
-  --part-works: #8be9fd;
 }
 
 html, body {
@@ -2898,7 +2894,7 @@ function dashItem(f, extra) {
 }
 
 const fmt = n => n.toLocaleString('en-US');
-const CTX_LIMIT = 45000, CTX_SUB = { rules: 'project rules', works: 'claimed item, backlog, recent', index: 'knowledge note summaries', skills: 'project skill index' };
+const CTX_LIMIT = 45000, CTX_SUB = { rules: 'project rules', index: 'knowledge note summaries', skills: 'project skill index' };
 const hbadge = (txt, cls) => el('span', txt, 'hbadge' + (cls ? ' ' + cls : ''));
 
 const PARTS = [
@@ -2909,7 +2905,6 @@ const PARTS = [
   { key: 'rules', label: 'rules', group: 'switch', css: '--part-rules' },
   { key: 'index', label: 'index', group: 'switch', css: '--part-index' },
   { key: 'skills', label: 'skills', group: 'switch', css: '--part-skills' },
-  { key: 'works', label: 'works', group: 'switch', css: '--part-works' },
 ];
 const partChars = (p, sh, z) => (p.group === 'always' ? sh[p.src] : z.parts[p.key]) ?? 0;
 const partDot = p => { const d = el('span', null, 'dot'); d.style.background = `var(${p.css})`; return d; };

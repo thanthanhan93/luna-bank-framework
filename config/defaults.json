@@ -19,7 +19,6 @@
   "total_warn_chars": { "default": 60000, "env": "BANK_CTX_TOTAL_WARN_CHARS" },
   "rules_warn_chars": { "default": 20000, "env": "BANK_RULES_WARN_CHARS" },
   "skills_warn_chars": { "default": 20000, "env": "BANK_CTX_SKILLS_WARN_CHARS" },
-  "cleanup_max_lines": { "default": 10, "env": "BANK_CLEANUP_MAX_LINES" },
   "ledger_slice_bytes": { "default": 20000, "env": "BANK_LEDGER_SLICE_BYTES" },
   "turn_nudge_turns": { "default": 10, "env": "BANK_TURN_NUDGE_TURNS" },
   "curate_stuck_turns": { "default": 5, "env": "BANK_CURATE_STUCK_TURNS" }

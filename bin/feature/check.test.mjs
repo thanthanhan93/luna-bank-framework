@@ -66,13 +66,12 @@ test('check: SIZE table has a row per scope and shared sizes once, exit 0', () =
   assert.match(r.stdout, /^SIZE \(chars\)$/m);
   assert.match(r.stdout, /^  scope +rules +index +lines +skills +session \/ limit$/m);
   assert.match(r.stdout, new RegExp(`^  global +\\d+ +\\d+ +\\d+ +\\d+ +\\d+ \\/ ${TOTAL_WARN} +\\(\\d+%\\)$`, 'm'));
-  assert.match(r.stdout, /^  works: global \d+/m);
   assert.equal(r.stdout.match(/^  glossary \d+, protocol \d+$/gm)?.length, 1, 'shared sizes printed exactly once');
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
 });
 
 test('formatCheck: ok line, ERROR/WARN sections flush left with indented hint, over-limit row marked', () => {
-  const sizes = [{ scope: 'p', rules: 1, works: 2, index: 3, lines: 4, skills: 5, session: TOTAL_WARN + 1 }], shared = { glossary: 6, protocol: 7 };
+  const sizes = [{ scope: 'p', rules: 1, index: 3, lines: 4, skills: 5, session: TOTAL_WARN + 1 }], shared = { glossary: 6, protocol: 7 };
   assert.match(formatCheck({ bad: [], warn: [], sizes, shared }), /^bank check: ok$/m);
   const out = formatCheck({ bad: ['k/a.md: unreadable'], warn: ['warn: skills: too big\nraise the budget'], sizes, shared });
   assert.match(out, /^bank check: 1 error, 1 warn$/m);
@@ -477,15 +476,14 @@ test(`check warns, never fails, when the whole session-start load passes ${TOTAL
   assert.doesNotMatch(u.stdout, /context session/);
 });
 
-test('check: the ceiling counts glossary, protocol and works, not only rules and skills', () => {
-  const bank = tmp(), repo = mkrepo('p'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+test('check: the ceiling counts glossary and protocol, not only rules and skills', () => {
+  const bank = tmp(), repo = mkrepo('p');
   put(bank, 'rules/global/g.md', FM + 'x'.repeat(TOTAL_WARN - 20000));
-  put(bank, 'work/p/backlog/i0.md', `# item 0\nIntent: ${'w'.repeat(7000)}\n`);
-  put(bank, 'work/p/backlog/i0.claim', `${br}\n`);
+  put(bank, 'rules/p/r.md', FM + 'r'.repeat(7000));
   const r = checkIn(bank, repo), p = +r.stdout.match(new RegExp(`^  p +\\d+ +\\d+ +\\d+ +\\d+ +(\\d+) \\/ ${TOTAL_WARN} `, 'm'))[1];
   assert.ok(p > TOTAL_WARN, `session ${p}`);
   assert.match(r.stdout, new RegExp(`^warn: context session \\(p\\): session-start load \\d+ chars, warn at ${TOTAL_WARN}$`, 'm'));
-  assert.doesNotMatch(r.stdout, /^warn: context session \(global\)/m, 'global scope has no works: stays under');
+  assert.doesNotMatch(r.stdout, /^warn: context session \(global\)/m, 'global scope stays under');
 });
 
 test('check session skips the project rules switched off, keeps global rules', () => {
@@ -501,16 +499,14 @@ test('check session skips the project rules switched off, keeps global rules', (
   assert.ok(on - off > 500);
 });
 
-test('check session is glossary + protocol + global rule bodies + printed project rules, skills, works', () => {
+test('check session is glossary + protocol + global rule bodies + printed project rules and skills', () => {
   const bank = tmp();
   put(bank, 'rules/global/g.md', FM + 'x'.repeat(1000));
   put(bank, 'rules/p/r.md', FM + 'x'.repeat(500));
-  put(bank, 'work/p/backlog/item.md', 'b'.repeat(3000));
-  put(bank, 'work/p/log/2026-01-01-0100-x.md', 'l'.repeat(3000));
-  const r = checkIn(bank, mkrepo('p'));
-  const m = r.stdout.match(new RegExp(`^  p +(\\d+) +\\d+ +\\d+ +(\\d+) +(\\d+) \\/ ${TOTAL_WARN} `, 'm')), sh = r.stdout.match(/glossary (\d+), protocol (\d+)/), works = +r.stdout.match(/works: .*\bp (\d+)/)[1];
+    const r = checkIn(bank, mkrepo('p'));
+  const m = r.stdout.match(new RegExp(`^  p +(\\d+) +\\d+ +\\d+ +(\\d+) +(\\d+) \\/ ${TOTAL_WARN} `, 'm')), sh = r.stdout.match(/glossary (\d+), protocol (\d+)/);
   assert.ok(m && sh);
-  assert.equal(+m[3], +sh[1] + +sh[2] + 1000 + +m[1] + +m[2] + works);
+  assert.equal(+m[3], +sh[1] + +sh[2] + 1000 + +m[1] + +m[2]);
 });
 
 const checkDataIn = (bank, repo) => {
@@ -527,22 +523,19 @@ test('checkData: sizes carry parts and session that agree with total, switches z
   put(bank, 'work/p/backlog/item.claim', `${br}\n`);
   for (let i = 0; i < 5; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
   for (let i = 0; i < 3; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
-  const sum = (d, s) => d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + s.parts.rules + s.parts.skills + s.parts.works;
+  const sum = (d, s) => d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + s.parts.rules + s.parts.skills;
   const on = checkDataIn(bank, repo), p = on.sizes.find(s => s.scope === 'p'), gl = on.sizes.find(s => s.scope === 'global');
   assert.ok(p.parts && gl.parts, 'sizes rows carry parts');
   assert.equal(p.session, sum(on, p));
   assert.equal(p.parts.rules, p.rules);
-  assert.equal(p.parts.works, p.works);
-  assert.ok(p.parts.rules > 500 && p.parts.works > 0 && p.parts.skills > 0);
+  assert.ok(p.parts.rules > 500 && p.parts.skills > 0);
   assert.equal(gl.parts.rules, 0);
-  put(bank, '.cache/context-off', 'rules\nworks\n');
+  put(bank, '.cache/context-off', 'rules\n');
   const off = checkDataIn(bank, repo), q = off.sizes.find(s => s.scope === 'p');
   assert.equal(q.parts.rules, 0);
-  assert.equal(q.parts.works, 0);
-  assert.equal(p.session - q.session, p.rules + p.works);
+  assert.equal(p.session - q.session, p.rules);
   assert.equal(q.session, sum(off, q));
   assert.equal(q.rules, p.rules);
-  assert.equal(q.works, p.works);
 });
 
 test('check session grows by exactly the skills chars when skills exist', () => {
@@ -1008,7 +1001,7 @@ test('check: fixtures of a guard in another project scope are not rerun', () => 
 });
 
 test('formatCheck: WARN lines group by message prefix, each keeps its flush-left warn: line', () => {
-  const sizes = [{ scope: 'p', rules: 1, works: 2, index: 3, lines: 4, skills: 5, total: 100 }], shared = { glossary: 6, protocol: 7 };
+  const sizes = [{ scope: 'p', rules: 1, index: 3, lines: 4, skills: 5, total: 100 }], shared = { glossary: 6, protocol: 7 };
   const warn = ['warn: guards/global/x: no record', 'warn: skills: too big\nraise the budget', 'warn: context index (p): over cap', 'warn: odd thing', 'warn: guards/global/y: no record'];
   const out = formatCheck({ bad: [], warn, sizes, shared });
   assert.match(out, /^\[Guards\] 2\nwarn: guards\/global\/x: no record\nwarn: guards\/global\/y: no record$/m);
@@ -1076,15 +1069,13 @@ test('check: CONTEXT_WARN counts glossary, protocol, global rules and skills, pl
   const bank = tmp(), repo = mkrepo('cw'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'rules/global/g.md', FM + 'g'.repeat(19000) + '\n');
   for (let i = 0; i < 20; i++) put(bank, `skills/global/gs${i}/SKILL.md`, `---\nname: gs${i}\ndescription: "${'d'.repeat(240)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
-  put(bank, 'rules/cw/p.md', FM + 'p'.repeat(4000) + '\n');
+  put(bank, 'rules/cw/p.md', FM + 'p'.repeat(19000) + '\n');
   for (let i = 0; i < 10; i++) put(bank, `skills/cw/ps${i}/SKILL.md`, `---\nname: ps${i}\ndescription: "${'s'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
   for (let i = 0; i < 10; i++) put(bank, `knowledge/cw/n${i}.md`, note('k'.repeat(70) + i));
-  put(bank, 'work/cw/backlog/item.md', `# item\nIntent: ${'w'.repeat(15000)}\n`);
-  put(bank, 'work/cw/backlog/item.claim', `${br}\n`);
   const d = checkDataIn(bank, repo), p = d.sizes.find(s => s.scope === 'cw');
   assert.ok(d.shared.glossary > 0 && d.shared.protocol > 0 && d.shared.globalRules >= 16000 && d.shared.globalSkills >= 4800);
-  assert.ok(p.parts.rules > 4000 && p.parts.skills > 2000 && p.parts.works > 4000);
-  assert.equal(p.session, d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + p.parts.rules + p.parts.skills + p.parts.works);
+  assert.ok(p.parts.rules > 4000 && p.parts.skills > 2000);
+  assert.equal(p.session, d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + p.parts.rules + p.parts.skills);
   assert.ok(p.session > TOTAL_WARN);
   const r = checkIn(bank, repo);
   assert.equal(r.status, 0);

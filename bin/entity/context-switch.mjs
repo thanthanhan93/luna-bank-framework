@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { cacheRoot, initCacheDir } from './cache.mjs';
 import { CONTEXT_LAYERS } from './layers.mjs';
 
-export const SWITCHABLE = [...CONTEXT_LAYERS.map(l => l.context), 'works'];
+export const SWITCHABLE = [...CONTEXT_LAYERS.map(l => l.context)];
 export const SUBAGENT_SWITCHABLE = SWITCHABLE.filter(n => n === 'rules' || n === 'skills');
 const groupNames = group => group === 'subagent' ? SUBAGENT_SWITCHABLE : SWITCHABLE;
 const file = (bank, group) => join(cacheRoot(bank), group === 'subagent' ? 'context-off-subagent' : 'context-off');

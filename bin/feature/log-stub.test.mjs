@@ -265,22 +265,14 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
   assert.equal(s5.split('\n').filter(l => l.startsWith('  - ')).length, 2, 'empty error text counts but has no line');
 });
 
-test('works never asks to run curate now', () => {
-  const bank = tmp(), repo = mkrepo('p2');
-  for (let i = 1; i <= 4; i++) put(bank, `work/p2/log/2026-01-0${i}-a.md`, 'x');
-  for (let i = 1; i <= 3; i++) put(bank, `work/p2/log/2026-01-0${i}-0000-stub-abcdef1${i}.md`, 'x');
-  const o = run(bank, repo, 'context', 'works').stdout;
-  assert.match(run(bank, repo, 'context', 'protocol').stdout, /node "\/[^"]+" search <terms>/);
-  assert.doesNotMatch(o, /Run curate now/); assert.match(o, /4 session logs not curated \(oldest 2026-01-01\), 3 stubs →/);
-  put(bank, 'work/p2/log/2026-01-05-a.md', 'x');
-  assert.doesNotMatch(run(bank, repo, 'context', 'works').stdout, /Run curate now/);
-});
-
 test('stub name is anchored: a real log with "-stub-" in its slug is a log, not a stub', () => {
-  const bank = tmp(), repo = mkrepo('p3');
+  const bank = tmp();
   put(bank, 'work/p3/log/2026-10-18-0615-opencode-log-stub-export.md', 'x');
   put(bank, 'work/p3/log/2026-10-18-0616-stub-abcdef12.md', 'x');
-  assert.match(run(bank, repo, 'context', 'works').stdout, /1 session logs not curated \(oldest 2026-10-18\), 1 stubs →/);
+  const logListUrl = new URL('../entity/log-list.mjs', import.meta.url).href;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { logs } from ${JSON.stringify(logListUrl)}; process.stdout.write(JSON.stringify(logs('p3')));`], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { real: ['2026-10-18'], stubs: 1 });
 });
 
 test('log-stub: started: and filename come from the first record timestamp', () => {
