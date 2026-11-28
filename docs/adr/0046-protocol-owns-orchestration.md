@@ -36,7 +36,7 @@ Overriding one file of pstack (poteto-mode `SKILL.md` only, rest of the plugin u
 ## Consequences
 
 - The decision reaches every session that loads the protocol, including turns no extension playbook matches; worker roles do not load it and do not dispatch (guard `no-nested-subagent`).
-- Presets and the role registry move out of `prompts/pstack/models.md` into a protocol reference loaded at dispatch time (`docs/policies/design-standards.md`: a one-moment instruction lives in the prompt loaded then); `bin/entity/pstack-models.mjs` and `bank check` read them from there.
+- Presets and the role registry move out of `prompts/pstack/models.md` into a protocol reference loaded at dispatch time (`docs/policies/prompt-standards.md`: a one-moment instruction lives in the prompt loaded then); `bin/entity/pstack-models.mjs` and `bank check` read them from there.
 - `orca.md` shrinks toward mechanics plus step anchors; a later split of the mechanics into a skill stays open once skill loading is measured.
 - No check sees the model a session passes at dispatch; the `DEFAULT:` reason is the only audit trail.
 - First smoke (2026-11-28, haiku tier, sandbox without the `orchestration` skill or pstack) did not change routing: the model read "opencode planner 5p3-flash" as a missing agent name, not a CLI. The reference must name the CLIs and how a model or provider name maps to one.

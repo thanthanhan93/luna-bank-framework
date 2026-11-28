@@ -17,14 +17,14 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
 
 - On the user's order, compare every rule in `rules/global/`, learned skill in `skills/global/`, the global `CLAUDE.md` (`config/CLAUDE.md` in the bank) and every file it references (`@` citations) with every prompt file under `prompts/` in this repo, except `prompts/archive/`. Do not compare external plugins or skills.
 - Inventory the global files before the sweep; reconcile the inventory against the files reviewed and report each file not read or not assessed.
-- First Read `docs/policies/design-standards.md`; open both sites in this run before tagging a finding.
+- First Read `docs/policies/prompt-standards.md`; open both sites in this run before tagging a finding.
 - Tag with `file:line` on both sides:
   - duplicate: the same trigger and outcome already in a prompt surface; recommend deleting the bank copy.
   - conflict: the global item and a prompt surface order opposite things; name the owner and fix the other side.
   - promote: the item holds no project-specific data and every project using the framework needs it; recommend a PR that extends the prompt file owning that topic (File roles row), then removes the bank copy.
   - keep-global: personal preference or machine-specific; no change.
 - Promote test: without this item, a project that only has the framework repeats the miss.
-- Edits to prompt files land in an item worktree through a PR; run the cheapest rung of design-standards "Testing prompt changes" that can catch the change.
+- Edits to prompt files land in an item worktree through a PR; run the cheapest rung of prompt-standards "Testing prompt changes" that can catch the change.
 
 ## Report
 

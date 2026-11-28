@@ -17,7 +17,7 @@ Router: [docs/map.md](../map.md)
   - `log-close`: always 0.
   - `log-sweep`: always 0, no stdout.
 - Tests: `*.test.mjs` next to the code, `node:test`; `node tools/test-run.mjs` (serialized across worktrees via lock, custom reporter with per-file timings), `node tools/test-run.mjs --changed` (import-graph scoped, unserialized unless full fallback), raw `node --test --test-reporter=dot bin/ adapters/ tools/` (valid, unserialized); `bin/map.test.mjs` guards this map.
-- Workflow rules (worktrees, PRs) are in `CLAUDE.md`; code rules (Node version, no npm deps, imports, owners) are in `docs/policies/coding-standards.md`.
+- Workflow rules (worktrees, PRs) are in `CLAUDE.md`; code rules (Node version, imports, owners) are in `docs/policies/coding-standards.md`.
 
 ## Invariants and gotchas
 

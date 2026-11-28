@@ -1,4 +1,4 @@
-# Design standards
+# Prompt standards
 Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/`.
 
 ## File roles

@@ -12,7 +12,7 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 ## Owners
 
 - `prompts/protocol/backlog.md` § Backlog item format: fix-item fields.
-- `docs/policies/design-standards.md` § Testing prompt changes: eval rung and comparison.
+- `docs/policies/prompt-standards.md` § Testing prompt changes: eval rung and comparison.
 - The `redesign` and `settle-decision` skills: design option, decision and ADR workflows.
 
 ## Interfaces
@@ -30,8 +30,8 @@ A diagnosis identifies the first place a failure occurred; an eval measures beha
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| affected cases | normal | compare old and new under the same run conditions and classify failures | - | prompt: docs/policies/design-standards.md § Testing prompt changes |
-| failed case | a failure occurs | classify it as definition, check, infrastructure or flaky | infrastructure failures are rerun | prompt: docs/policies/design-standards.md § Testing prompt changes |
+| affected cases | normal | compare old and new under the same run conditions and classify failures | - | prompt: docs/policies/prompt-standards.md § Testing prompt changes |
+| failed case | a failure occurs | classify it as definition, check, infrastructure or flaky | infrastructure failures are rerun | prompt: docs/policies/prompt-standards.md § Testing prompt changes |
 
 ### Diagnosis
 

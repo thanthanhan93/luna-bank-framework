@@ -1,4 +1,4 @@
-# Behavior guide standards
+# Human docs standards
 
 Read this standard before adding or editing a page under `docs/guide/` or changing its navigation in `mkdocs.yml`.
 

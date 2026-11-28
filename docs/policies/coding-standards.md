@@ -2,7 +2,7 @@
 Reviewers and implementers check code against this file.
 
 ## Rules for new code (apply now)
-- Stack: Node.js ≥22.5 (`node:path` `matchesGlob`), ESM `.mjs`, no npm deps in this repo's code; external tools the bank uses are an ADR decision.
+- Stack: Node.js ≥22.5 (`node:path` `matchesGlob`), ESM `.mjs`; external tools the bank uses are an ADR decision.
 - One owner per invariant: a bank file format, path or regex (run id, project name, `.cache` root, stub marker, layer list) lives in exactly one module; everyone else imports it. No private copies (copies cause drift and shotgun surgery) (`structure[owners]`, `structure[layers]`).
 - An environment assumption is an invariant: a tunable threshold, timeout, time window or default path/host/model is a key in `config/defaults.json`, overridable by env and read through `cfg()` (`bin/infra/config.mjs`). A literal scattered in code is a private copy (`structure[timeouts]`, `structure[envnames]`).
 - A shared mechanism has one owner too: reading, writing, parsing or spawning for a stored format goes through that format's owner. A swallowed error is a decision: the fallback is set before the `try` (fail-open for probes, cleanup and hook paths); an error that silently changes a stored-data result (a failed parse or write) is reported.
