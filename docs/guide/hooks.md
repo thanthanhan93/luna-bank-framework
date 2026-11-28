@@ -28,7 +28,7 @@ Nội dung đầu phiên phụ thuộc CLI, loại phiên, công tắc context v
 ```mermaid
 flowchart TD
     A["SessionStart của Claude Code"] --> B{"Loại mở phiên"}
-    B -->|"startup, clear, compact"| C["glossary + protocol + index"]
+    B -->|"startup, clear, compact"| C["glossary + protocol"]
     B -->|"resume, fork"| D["Không nạp lại nhóm trên"]
     C --> E["rules + skills"]
     D --> E
@@ -37,7 +37,7 @@ flowchart TD
 ```
 
 Sơ đồ mô tả nhóm lệnh được đăng ký, không khẳng định thứ tự hoàn thành giữa các hook.
-Với `resume` hoặc `fork`, các lệnh `glossary`, `protocol` và `index` không được gọi lại.
+Với `resume` hoặc `fork`, các lệnh `glossary` và `protocol` không được gọi lại; trên opencode, adapter nạp `glossary`, `protocol`, `rules` và `skills` (chỉ adapter agy còn gọi thêm `index` ở `SessionStart`).
 
 Các phần có ý nghĩa như sau.
 
@@ -89,7 +89,6 @@ Các con số sau là mặc định trong `config/defaults.json` và có thể t
 flowchart TD
     A["Tạo context đầu phiên"] --> B{"Phần nào quá lớn?"}
     B -->|"rules"| C["Giữ rule nguyên vẹn<br/>liệt kê đường dẫn rule còn lại"]
-    B -->|"index"| D["Thu gọn theo scope<br/>thành số lượng và tên note"]
     B -->|"skills"| E["Bỏ bớt mục cuối<br/>ghi số mục chưa liệt kê"]
     B -->|"subagent Claude Code"| F["Nếu tổng chạm ngưỡng<br/>bỏ skills, giữ rules"]
 ```
@@ -98,8 +97,8 @@ flowchart TD
 Các rule không nằm vừa được liệt kê bằng đường dẫn để agent đọc tiếp.
 Danh sách đường dẫn vẫn cần chỗ, nên không nên hiểu ngưỡng này là bảo đảm tuyệt đối cho mọi đầu ra.
 `rules --global` không dùng cùng giới hạn đó.
-`index` mặc định thu gọn khi vượt `120` dòng, trước hết thu gọn global, sau đó cả project nếu vẫn quá dài.
-`skills` mặc định giới hạn theo số mục và mức `18.000` ký tự, với dòng báo số mục bị bỏ.
+`index` không còn được nạp tự động ở đầu phiên (trừ adapter agy) và không có logic thu gọn hay giới hạn dòng: `bank context index` trả về toàn bộ các mục và `bank check` bỏ qua kiểm tra ngưỡng cho `index`; khi cần duyệt mục lục note, agent dùng theo yêu cầu qua `bank search --index` (xem `prompts/protocol/protocol.md`).
+`skills` không giới hạn theo số mục; mặc định nó cắt bớt các mục cuối khi chạm ngưỡng cảnh báo `16.000` ký tự (`80%` của `20.000` ký tự trong `context.slice_max_chars`), kèm dòng báo số mục bị bỏ.
 Với subagent Claude Code, nếu rules và skills cộng lại đạt ngưỡng `20.000` ký tự của bank, bank bỏ skills, chỉ gửi rules và báo qua stderr.
 
 `bank check` cảnh báo khi tổng context đầu phiên lớn, nhưng cảnh báo này không tự ngăn nạp context.

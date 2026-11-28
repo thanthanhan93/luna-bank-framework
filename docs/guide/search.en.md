@@ -111,6 +111,6 @@ A normal search updates the index for changed notes before searching.
 The index is a rebuildable cache in `.cache/bank.db`; the Markdown files in the bank remain the source of data.
 
 The protocol describes `bank search --index` as a way to browse notes of `global` and the current project, but the implementation currently runs an index update and prints the note and embedded chunk counts.
-The INDEX list brought into context may be truncated when long; see [Memory Bank](memory-bank.md) for the scopes.
+The INDEX list is no longer injected into context at `SessionStart` (only the agy adapter still includes it) and `bank context index` does not truncate the list when long; see [Memory Bank](memory-bank.md) for the scopes.
 
 Authoritative detail lives in `docs/spec/memory/README.md` under Search, `prompts/protocol/protocol.md` under Knowledge and `prompts/protocol/knowledge.md`.

@@ -28,7 +28,7 @@ Session-start content depends on the CLI, the session kind, the context switches
 ```mermaid
 flowchart TD
     A["Claude Code SessionStart"] --> B{"Session open kind"}
-    B -->|"startup, clear, compact"| C["glossary + protocol + index"]
+    B -->|"startup, clear, compact"| C["glossary + protocol"]
     B -->|"resume, fork"| D["Do not reload the group above"]
     C --> E["rules + skills"]
     D --> E
@@ -37,7 +37,7 @@ flowchart TD
 ```
 
 The diagram shows the registered command groups; it does not claim an ordering of completion between hooks.
-With `resume` or `fork`, the `glossary`, `protocol` and `index` commands are not called again.
+With `resume` or `fork`, the `glossary` and `protocol` commands are not called again; on opencode, the adapter loads `glossary`, `protocol`, `rules` and `skills` (only the agy adapter still includes `index` at `SessionStart`).
 
 The parts have the following meaning.
 
@@ -89,7 +89,6 @@ The following numbers are defaults in `config/defaults.json` and can be changed 
 flowchart TD
     A["Build session-start context"] --> B{"Which part is too large?"}
     B -->|"rules"| C["Keep rules whole<br/>list the paths of the remaining rules"]
-    B -->|"index"| D["Collapse by scope<br/>into counts and note names"]
     B -->|"skills"| E["Drop the last entries<br/>note the number of unlisted entries"]
     B -->|"Claude Code subagent"| F["If the total hits the threshold<br/>drop skills, keep rules"]
 ```
@@ -98,8 +97,8 @@ The `rules` output defaults to a threshold of `20,000` characters and never cuts
 Rules that do not fit are listed by path so the agent can read on.
 The path list still needs room, so this threshold should not be read as an absolute guarantee for every output.
 `rules --global` does not use that same limit.
-`index` collapses by default beyond `120` lines, first collapsing global, then the project as well if it is still too long.
-`skills` defaults to a cap on entry count and `18,000` characters, with a line reporting how many entries were dropped.
+`index` is no longer injected automatically at session start (except in the agy adapter) and has no collapse logic or line cap: `bank context index` returns all rows and `bank check` excludes `index` from bounds checks; when browsing the note index is needed, it is computed on demand via `bank search --index` (see `prompts/protocol/protocol.md`).
+`skills` has no entry-count cap; by default it drops trailing entries once output reaches the `16,000`-character warning threshold (`80%` of `20,000` characters in `context.slice_max_chars`), with a line reporting how many entries were dropped.
 For Claude Code subagents, if rules and skills together reach the bank's `20,000`-character threshold, the bank drops skills, sends rules only, and reports it on stderr.
 
 `bank check` warns when the total session-start context is large, but this warning does not itself stop the context from being loaded.

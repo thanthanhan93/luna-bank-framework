@@ -5,7 +5,7 @@ A shared memory for coding agents. Claude Code and opencode read and write the s
 - **Bank** (data): a git repo of markdown files, default `~/bank`. Owner's copy: [luna-knowledge-bank](https://github.com/thanthanhan93/luna-knowledge-bank) (private).
 - **Framework** (code, this repo): `bin/bank.mjs` plus a small adapter per CLI.
 
-How it works: at session start the agent gets the bank's rules, the works (claimed backlog item, uncurated count, notices, worktree cleanup), and project skills. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
+How it works: at session start the agent gets the bank's glossary, protocol, project rules, and project skills. At session end it writes a short log. `/curate` turns logs into rules and knowledge, asking you before each rule change. Spec: [docs/spec/memory/README.md](docs/spec/memory/README.md).
 
 ## Features
 
@@ -14,9 +14,8 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | Feature | Does | Claude Code | opencode |
 |---|---|---|---|
 | **Session start: load memory** | | | |
-| `context protocol` | the protocol (`prompts/protocol/protocol.md`); second of five SessionStart `context` commands (glossary, protocol, rules, works, skills) | SessionStart hook | `context` hook |
-| `context rules` | global + project rules only, every rule in full (nothing is shed) | SessionStart hook | `context` hook |
-| `context works` | claimed item, uncurated count, sync/curate notices, worktree cleanup; no shed | SessionStart hook | `context` hook |
+| `context protocol` | the protocol (`prompts/protocol/protocol.md`); second of four SessionStart `context` commands (glossary, protocol, rules, skills) | SessionStart hook | `context` hook |
+| `context rules` | project rules only (global rules come via `~/.claude/rules/bank`), capped at `context.slice_max_chars` (20,000 chars, paths-only past the cap) | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes from `summary:` | CLI | CLI |
 | `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path) | SessionStart hook | `context` hook |
 | `skills-sync` | links global bank skills into the harness skills dir and project skills into each checkout; heals moved links | SessionStart hook; reloads project skills | `context` hook (output discarded) |
@@ -25,7 +24,7 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `recent` | read-only session timeline across projects; `--days N` defaults to 2, `--file` finds sessions associated with a file | CLI | CLI |
 | **During session** | | | |
 | `context-check` | warns at 185k tokens: write log, hand off | UserPromptSubmit + Stop | turn-end tokens |
-| `guard` | declared guards (`guards/<scope>/<id>/GUARD.md`) run by one dispatcher per hook event in Claude Code and opencode; `guard list\|show` manage them; `guard run <moment> --cli <cli>` is the hook entry | PreToolUse, PostToolUse, UserPromptSubmit, PreCompact, SubagentStart | each CLI adapter |
+| `guard` | declared guards (`guards/<scope>/<id>/GUARD.md`) run by one dispatcher per hook event in Claude Code and opencode; `guard list\|show` manage them; `guard run <moment> --cli <cli>` is the hook entry | SessionStart, PreToolUse, PostToolUse, UserPromptSubmit, PreCompact, SubagentStart | each CLI adapter |
 | **Session end: capture** | | | |
 | `log-sweep` | stubs sessions that never ended; `--bg` at session start | SessionStart hook | spawned at setup |
 | `log-stub` | session ended without a log → pointer stub with last assistant text and user turns | SessionEnd, PreCompact | turn end, compaction |
@@ -45,12 +44,12 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | `ui` | localhost web page: dashboard, search, bank files, Guards view, context switches and curate notices; commit snapshots locally without pushing | CLI | CLI |
 | **Install and tooling** | | | |
 | plugin | one install for hooks (they run `bank.mjs` from `$BANK_FRAMEWORK`, default `~/.config/luna-bank/framework`, so a `git pull` takes effect without plugin update); warns when bank missing | marketplace `luna-bank` | symlinked `bank.js` |
-| `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook | - |
+| `git-guard` | denies `git push` on a branch whose PR is merged and branch switches in the main checkout | PreToolUse hook (also `agy` PreToolUse) | - |
 | `/define-concept`, `/changelog` | concept definition and taxonomy, changelog update | skill | command symlink to SKILL.md |
 | `/overview` | keeps project pointer overviews current | skill | command symlink to SKILL.md |
 | `/audit-knowledge` | audits knowledge notes (write side) and their retrieval (read side) over two adjacent windows; scripts in `scripts/` | skill | same skill dir |
-| Shared agents | `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, `implementer` makes changes, `dumbee` answers trivial lookups | plugin `luna-bank:<name>` | symlinks in `prompts/agents/` |
-| eval | 33 questions, bank vs `--no-bank`, `--repeat N` | - | - |
+| Shared agents | 9 roles: `lead` runs backlog items, `researcher` finds facts, `thinker` selects approaches, `reviewer` assesses artifacts, `implementer` makes changes, `dumbee` answers trivial lookups, plus pstack roles (`comment-sicko`, `poteto-agent`, `thermo-nuclear-reviewer`) | plugin `luna-bank:<name>` | symlinks in `prompts/agents/` |
+| eval | 34 questions, bank vs `--no-bank`, `--repeat N` | - | - |
 
 ## 1. Setup
 
@@ -78,7 +77,7 @@ It does these steps:
 6. Runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (prints them when `claude` is missing); when the plugin is already installed it runs `claude plugin marketplace update luna-bank` and `claude plugin update luna-bank@luna-bank` instead. The plugin ships the shared agents as `luna-bank:<name>`; the curate agents come from step 4.
 7. Validates `prompts/pstack/*.md` playbooks against `check-playbooks.mjs` (staged before linking), pins `pstack` from `prompts/pstack/version` across Claude (`pstack-claude` marketplace git ref `#v<version>` at `user` scope), OpenCode (`opencode.json` `plugins`), and Antigravity (`agy plugin install` when `~/.gemini` exists), links `~/.agents/playbooks/{bank,orca}.md` to `prompts/pstack/{bank,orca}.md`, and writes `pstack-models.md` from `prompts/pstack/models.md` for each present CLI (adding it to OpenCode's `opencode.json` `instructions`).
 8. Only when `~/.config/opencode` exists: links the plugin, shared agents (`prompts/agents/*.md`), curate agents (`~/.config/opencode/agents/`, cleaning dangling old framework agent links), and each `prompts/commands/<name>/SKILL.md` into `~/.config/opencode/commands/<name>.md`.
-9. Links `hooks/git/{post-checkout,post-merge}` into the checkout's shared git hooks dir, installs dependency skills, and runs `bank check`.
+9. Links `hooks/git/{post-checkout,post-commit,post-merge}` into the checkout's shared git hooks dir, installs dependency skills, and runs `bank check`.
 
 An empty bank works; the protocol ([prompts/protocol/protocol.md](prompts/protocol/protocol.md)) is printed by `context protocol`, so the agent is told to write logs.
 
@@ -124,7 +123,7 @@ In a git repo, start a session in either CLI and ask "what memory bank rules do 
 Browse/delete bank files: `bank ui` opens http://127.0.0.1:4777 (localhost only).
 Delete moves files to `~/.cache/bank-ui-trash` (Restore in the page).
 The UI never commits: commit in `~/bank` yourself, then run `bank check`.
-Page: `bin/serve.html`, edit and reload.
+Page: `bin/feature/serve.html`, edit and reload.
 
 ## 4. Daily use
 
@@ -134,12 +133,12 @@ Page: `bin/serve.html`, edit and reload.
 
 ## 5. Behavior guide
 
-A Vietnamese guide to how the system behaves (Memory Bank, hooks, Curate, backlog, orchestration, audit, guards, search) lives in `docs/guide/` and is built with MkDocs Material.
+A bilingual (Vietnamese and English: `docs/guide/*.md` and `docs/guide/*.en.md`) guide to how the system behaves (Memory Bank, hooks, Curate, backlog, orchestration, audit, guards, search) lives in `docs/guide/` and is built with MkDocs Material.
 Standard for editing it: `docs/policies/behavior-guide-standards.md`.
 
 ```sh
 python3 -m venv ~/.venvs/mkdocs
-~/.venvs/mkdocs/bin/pip install mkdocs mkdocs-material
+~/.venvs/mkdocs/bin/pip install mkdocs mkdocs-material mkdocs-static-i18n
 
 ~/.venvs/mkdocs/bin/mkdocs serve    # live preview at http://127.0.0.1:8000
 ~/.venvs/mkdocs/bin/mkdocs build --strict    # check before a PR; writes to site_dir in mkdocs.yml
