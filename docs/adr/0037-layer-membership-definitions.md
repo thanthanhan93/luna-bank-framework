@@ -8,6 +8,8 @@
 
 The bank's three layers have three load mechanisms and therefore three costs. Rules load at every session start: every rule taxes every session (`check` warns above 10000 body chars per scope). Skills cost a description line at every session start; the body loads only at match. Knowledge notes never load into context: at rest each costs one line of a finite INDEX budget, found later by search.
 
+> Update (2026-11-28): `bank check` now warns above `context.rules_warn_chars` (default 20,000 chars, `config/defaults.json:20`).
+
 Membership must be priced against that cost, and stated as an intrinsic, checkable property of the candidate — not as its origin story, not as a prediction of its usefulness, and never as the negation of a rejected idea: each of those imports a judgement the layer cannot afford.
 
 The definitions this replaces priced wrongly. "An evidence-backed lesson" checked where a lesson came from, never whether it belonged in always-loaded context; the old knowledge test already had "still true next month" and "not found with one search" but lacked state-independence, so snapshots and counts ("As of 2026-10-18, 176 atomic notes") passed as knowledge. A 2026-10-29 audit of all 36 rules against the Hoare triple {P} C {Q} — P = when it applies, C = what to do, Q = how you know it worked — found every failure on the trigger side and none on evidence: the blind spot is applicability, not provenance.
@@ -40,7 +42,7 @@ Scope is part of the cost, decided after the four conditions: route by the trigg
 
 ## Consequences
 
-- `protocol/protocol.md` (Bank section: Rules and Knowledge bullets), `protocol/knowledge.md` and the glossary entries (Rule, Lesson, Knowledge note) are rewritten to these definitions; drift occasions become trigger+action lines in the protocol's Read/Change sections — each a clause on a line the protocol already carries, not a new resident trigger; re-evaluate if they grow. Downstream carriers of the old bar: `docs/spec/memory/README.md`, `curator.md`, the curate agent prompts (`agent-skills/curate/agents/curate-{extractor,drafter,writer}.md`), `agent-skills/curate/references/terms.md`, `bin/context.test.mjs`; `rules/declined.jsonl` entries stay as history (declined under the old bar, re-proposable).
+- `prompts/protocol/protocol.md` (Bank section: Rules and Knowledge bullets), `prompts/protocol/knowledge.md` and the glossary entries (Rule, Lesson, Knowledge note) are rewritten to these definitions; drift occasions become trigger+action lines in the protocol's Read/Change sections — each a clause on a line the protocol already carries, not a new resident trigger; re-evaluate if they grow. Downstream carriers of the old bar: `docs/spec/memory/README.md`, `curator.md`, the curate agent prompts (`prompts/commands/curate/agents/curate-{extractor,drafter,writer}.md`), `prompts/commands/curate/references/terms.md`, `bin/feature/context.test.mjs`; `rules/declined.jsonl` entries stay as history (declined under the old bar, re-proposable).
 - Log sections are unchanged (capture stays dumb); routing is /curate's job at read time.
 - Provenance stays in the rule bar (a rule costs every session, so real harm or a user order is required) and is dropped from knowledge (a note costs one INDEX line): four cheap checks on the note itself, no usefulness or origin gate.
 - Higher rule bar → fewer rules; more lessons stay in logs or land in skills.

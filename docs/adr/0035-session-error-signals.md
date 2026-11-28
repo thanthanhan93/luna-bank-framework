@@ -37,7 +37,7 @@ Error classes in an agent session (used below):
    Free headings (e.g. `Findings:` for a research session, `Rejected fixes:`, `Migration log:`) may follow the five; the template sets a floor, not a ceiling.
    ≤30 lines stays.
    No `bank check` lint for now.
-   This ADR is the source of the template: `agent-skills/log/SKILL.md` holds the full block with placeholders; `docs/spec/memory/protocol.md` (loaded every session) only names the headings in its `Content:` sentence, the evidence/source rule and "free headings may follow".
+   This ADR is the source of the template: `prompts/commands/log/SKILL.md` holds the full block with placeholders; `prompts/protocol/protocol.md` (loaded every session) only names the headings in its `Content:` sentence, the evidence/source rule and "free headings may follow".
 
 ## Consequences
 - A small session spends up to 5 lines on headings, most `none`; accepted for the "no failure" vs "not written" signal.
@@ -46,7 +46,7 @@ Error classes in an agent session (used below):
 - Error lines come from tool output: they may hold paths or branch names; secrets are not expected (commands already are recorded).
 - Dropping Bash exit 1 loses some real failures (`gh pr view` fail, `cd` into a missing worktree); accepted, those sessions usually also show exit 128 or repeats.
 - Review after 3 curate runs: if every `tool errors` line is `dropped:`, remove it.
-- Spec changes: `docs/spec/memory/adapters.md`, `curator.md`, `README.md`, `protocol.md`; skills `agent-skills/log/SKILL.md`, `agent-skills/curate/SKILL.md`; `bin/bank.mjs` (`logStub`, constants at the top); tests in `bin/bank.test.mjs` (`denials: 3` assertions at :528, :586 change); opencode export mapping (`bin/bank.mjs:532`) already sets `is_error`.
+- Spec changes: `docs/spec/memory/adapters.md`, `curator.md`, `README.md`, `protocol.md`; skills `prompts/commands/log/SKILL.md`, `prompts/commands/curate/SKILL.md`; `bin/bank.mjs` (`logStub`, constants at the top); tests in `bin/bank-cli.test.mjs` (`denials: 3` assertions at :528, :586 change); opencode export mapping (`bin/feature/log-stub.mjs`) already sets `is_error`.
 
 ## Rejected options
 - **Do nothing (both critics' verdict):** counts are dropped today, but error text gives curate a cause to judge; the review step above tests that.

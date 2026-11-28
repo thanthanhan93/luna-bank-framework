@@ -34,6 +34,8 @@ Spike F measured: one file per item, `linkSync` claim, 0 double claims in 10 rac
 - **Done** = `backlog done <id>`: moves the item to `done/<id>-<YYYY-MM-DD>.md` (date suffix: a reused id never overwrites) and drops its claim. `context` lists only top-level files, so `done/` costs nothing at start; `rg work/<p>/backlog/done/` answers "was X done, how". Exception to the spec's "Done = delete", like `overview.md` is to invalidate-never-delete.
 - **`state.md` and `state/` are removed.** `HEAD:` dropped (git knows). Project-level `Intent:` dropped: the `prio: 1` items are the direction.
 - **Session start** (`bank.mjs context`): the item claimed by the current branch printed in full; then other items one line each, sorted by (taken first, `prio`, id), with `[taken: <branch>]`, `[blocked]`, parked items with their trigger; capped at a constant 30 lines + "…N more". Taken first keeps "what other agents are on" visible under the cap (spike F printed only counts); one sort key, not a second section with its own cap (critics sonnet + opus 2026-10-18, user chose this). Own claims match the claim key, `dir:<repo top>` when detached. Replaces "state Todo" and "Other branch states".
+
+  > Update (2026-11-28): `bank context` no longer accepts or outputs backlog state (`bin/feature/context.mjs:158`, `hooks/hooks.json`).
 - **Who writes:** the agent `add`s a topic outside the current scope when it appears, or when the user asks; edits the Todo of the item it claimed; `/handoff` rewrites the claimed item's Todo and `Handoff:` (creates + claims an item only if there is a Todo to carry and none is claimed). `/curate` step 3 becomes "prune backlog": state candidates → new item or Todo line; each item ≤~20 lines; a claim is released only when its branch is gone **and** cwd is that project's repo; ledger outcome `backlog:<id>`.
 - **Work without an item** (quick fix) is allowed; claims only guard items.
 - **Upgrade later, not now:** board view in `bank.mjs ui`; stale-claim expiry; move to A1 GitHub if mobile/remote add is missed.
@@ -41,7 +43,7 @@ Spike F measured: one file per item, `linkSync` claim, 0 double claims in 10 rac
 ## Consequences
 - One source for open work: F1/F2 duplicates and G1 stale spike states go away; G3 (`/handoff` writes Todo) maps to the claimed item.
 - Parallel sessions never take the same item (OS-atomic link), single machine only (hard links, one filesystem).
-- Breaks today: `bank.mjs` context/statePath/check (:22-24, :78-83, :289), `bank.test.mjs` (18 state refs), `serve.test.mjs`, opencode adapter test, eval `run.mjs:76` + questions `work-1/2`, spec README/glossary/adapters/curator/eval, `/curate` step 3, `/handoff`, rule `bank-protocol.md:14` (user-approved edit). Migration: `state.md` Todo, 6 branch states, 7 spike items → items.
+- Breaks today: `bank.mjs` context/statePath/check (:22-24, :78-83, :289), `bin/bank-cli.test.mjs` (18 state refs), `bin/feature/serve.test.mjs`, opencode adapter test, eval `run.mjs:76` + questions `work-1/2`, spec README/glossary/adapters/curator/eval, `/curate` step 3, `/handoff`, rule `bank-protocol.md:14` (user-approved edit). Migration: `state.md` Todo, 6 branch states, 7 spike items → items.
 - No board, no mobile, no comments thread: the user reads items in `bank.mjs ui` file view.
 - opencode adapter unchanged (same script); its per-session cache is already stale after a claim.
 

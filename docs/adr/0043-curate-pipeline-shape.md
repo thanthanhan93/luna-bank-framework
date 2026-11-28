@@ -4,6 +4,8 @@
 - **Date:** 2026-11-14
 - **Source:** `docs/proposals/2026-*-<stem>.md`, cited as `<stem>:<line>`: `curate-reread`, `curate-prep-all`, `curate-rule-prompt`, `session-close-curate`, `curate-protocol-review`, `curate-role-split`, `curate-agents-dedup`, `curate-simplify`, `curate-declined-ledger`, `curate-funnel`, `curate-skill-route`, `curate-writer-writes-once`, `curate-runner-patch`, `curate-prep-stub-drop`, `curate-backlog-split`.
   `wf/0N` = `docs/wayfinder/curate-simplify/0N-*.md`.
+
+  > Update (2026-11-28): `docs/wayfinder/curate-simplify/` was removed in commit `e4608bcb` (also cited in lines 3 and 64-74 via `wf/0N`).
   Bank docs under `~/bank/work/luna-bank-framework/docs/`: `bg-proposal` = `docs/proposals/2026-11-08-background-curate-cli-neutral-proposal.md`, `bg-report` = `docs/reports/2026-11-08-background-curate-cli-neutral-report.md`, `headless-report` = `docs/reports/2026-11-09-curate-headless-alternatives-report.md`, `ledger-plan` = `docs/reports/2026-10-30-curate-decision-ledger-plan.md`.
 - **Builds on:** [0032](0032-memory-bank.md) (one bank, RULES change only with user approval, amendment "background curate"), [0033](0033-curate-trace-and-signals.md) (trace and stub signals), [0035](0035-session-error-signals.md) (error text in signals), [0040](0040-rule-skill-boundary-retrieval-reachability.md) (rule/skill boundary the drafter applies).
 - **Spec:** [curator](../spec/memory/curator.md) owns steps, files, timeouts and failure paths; this ADR says why.
@@ -74,6 +76,8 @@
     - Rejected log-change checks at three stages or at commit: the user accepts missed mid-run updates (`wf/04:64`).
     - Removing the daily spend cap: rationale not recorded beyond the user's order (`wf/04:56,59`).
 13. **Input eligibility by file age: a log or stub becomes eligible 4 hours after its own last update, item status plays no part, and logs and stubs are selected independently with no log-stub pairing** (owner, 2026-11-13, `wf/01:14-23` and `wf/02:18-26`; code pending: today's code still pairs logs with stubs and uses the 45 min and 1 h windows, `curator.md:14-16`).
+
+    > Update (2026-11-28): `bin/feature/curate/prep.mjs:59` still pairs logs and stubs via `pairUnits()`, and `bin/entity/log-list.mjs:60-68` uses `windows.session_idle_ms` (default 7200000 ms / 2 hours, `config/defaults.json:60`) alongside PID and `closed:` checks.
     - Rejected: keep pairing - the unit waits on the younger file (`wf/02:30`).
     - Rejected: pair only when both are eligible - two paths, keeps `pairUnits()` (`wf/02:30`).
     - Rejected: reading the stub's `item:` - present on 74 of 827 stubs (`wf/01:25`).

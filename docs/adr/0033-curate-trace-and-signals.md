@@ -27,7 +27,7 @@ Curate copies what a log already names; it finds no pattern on its own. Evidence
 - A session with a log and signals counts twice towards the `CURATE_AT` nudge; accepted (earlier nudge, no extra code).
 - "Stub" now means a pointer to the transcript, with or without a log next to it; the curator does not re-curate a session whose log it read, it reads only the signals.
 - Bank history grows by the raw logs; that is the point (patterns need them).
-- Spec changes: `docs/spec/memory/curator.md`, `README.md`, `adapters.md`; skill `skills/curate/SKILL.md`; test in `bin/bank.test.mjs` (stub kept when log and signals).
+- Spec changes: `docs/spec/memory/curator.md`, `README.md`, `adapters.md`; skill `prompts/commands/curate/SKILL.md`; test in `bin/bank-cli.test.mjs` (stub kept when log and signals).
 
 ## Rejected options
 - **Separate `*-signals-<id>.md` file:** needs its own transcript path, count filter, curator join by id and cleanup; it is a stub under another name.
