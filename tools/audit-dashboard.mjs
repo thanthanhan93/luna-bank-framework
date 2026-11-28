@@ -646,7 +646,7 @@ function windowText(m, { range = false } = {}) {
     return t(`${d1}-${d2} ngày trước`, `${d1}-${d2} days ago`);
   }
   if (p === 'all') return t('Toàn bộ', 'All time');
-  return p && p !== '-' ? p : t('Hiện tại', 'Current');
+  return p && p !== '-' ? esc(p) : t('Hiện tại', 'Current');
 }
 
 const windowPill = (m, { range = false } = {}) =>
@@ -1188,7 +1188,7 @@ function renderOrchestrateTab(views, curWeek) {
   const bkl = byId.get('backlog-throughput-and-merge-time');
   const bklBody = bkl.latestRows.length ? renderHBars(bkl.latestRows.filter(r => r.value !== null).map((r, i) => ({
     label: esc(r.id.slice(`${bkl.id}.`.length)), pct: r.unit === 'hours' ? 30 : Math.min(100, (r.value / Math.max(...bkl.latestRows.map(x => x.value ?? 0), 1)) * 100),
-    color: PALETTE[i % PALETTE.length], val: r.unit === 'hours' ? `${r.value.toFixed(1)}h` : String(r.value), sub: r.unit,
+    color: PALETTE[i % PALETTE.length], val: r.unit === 'hours' ? `${r.value.toFixed(1)}h` : String(r.value), sub: esc(r.unit),
   }))) : '';
   const bklPanel = renderTrendOrTile(bkl, curWeek, { kind: 'bar', wide: true, extraBody: bklBody });
 
@@ -1324,14 +1324,14 @@ function renderBankMemoryTab(views, curWeek, curMonth) {
   const guardTop = byId.get('guard-pass-fail-and-top-5');
   const top5Rows = guardTop.latestRows.filter(r => r.id.includes('.top.')).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 5);
   const top5Max = Math.max(...top5Rows.map(r => r.value ?? 0), 1);
-  const guardTopPanel = renderSnapPanel(guardTop, top5Rows.length ? renderHBars(top5Rows.map((r, i) => ({ label: esc(r.id.split('.top.')[1]), pct: ((r.value ?? 0) / top5Max) * 100, color: PALETTE[i % PALETTE.length], val: String(r.value ?? 0), sub: r.unit }))) : '');
+  const guardTopPanel = renderSnapPanel(guardTop, top5Rows.length ? renderHBars(top5Rows.map((r, i) => ({ label: esc(r.id.split('.top.')[1]), pct: ((r.value ?? 0) / top5Max) * 100, color: PALETTE[i % PALETTE.length], val: String(r.value ?? 0), sub: esc(r.unit) }))) : '');
 
   const correctsPanel = renderTrendOrTile(byId.get('corrects-lines-per-month'), curWeek, { kind: 'bar' });
   const mistakesPanel = renderTrendOrTile(byId.get('recorded-mistakes'), curWeek, { kind: 'bar' });
   const toolErr = byId.get('tool-errors-per-session');
   const topErrs = toolErr.latestRows.filter(r => r.id.includes('.top.')).sort((a, b) => (b.value ?? 0) - (a.value ?? 0)).slice(0, 6);
   const topErrMax = Math.max(...topErrs.map(r => r.value ?? 0), 1);
-  const errBars = topErrs.length ? renderHBars(topErrs.map((r, i) => ({ label: esc(r.id.split('.top.')[1]), pct: ((r.value ?? 0) / topErrMax) * 100, color: PALETTE[i % PALETTE.length], val: String(r.value ?? 0), sub: r.unit }))) : '';
+  const errBars = topErrs.length ? renderHBars(topErrs.map((r, i) => ({ label: esc(r.id.split('.top.')[1]), pct: ((r.value ?? 0) / topErrMax) * 100, color: PALETTE[i % PALETTE.length], val: String(r.value ?? 0), sub: esc(r.unit) }))) : '';
   const toolErrPts = toolErr.allSeries.filter(s => s.value !== null && Number.isFinite(s.value)).slice(-8);
   const toolErrPanel = toolErrPts.length >= TREND_MIN_PERIODS
     ? (errBars

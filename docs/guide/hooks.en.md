@@ -152,7 +152,7 @@ Commands to inspect guards:
 
 When a guard or the adapter fails or times out, that check usually does not block the action.
 Another guard can still block.
-This does not guarantee every system error lets the action through: a missing or broken `config/defaults.json` makes the CLI exit differently, even with hooks (`docs/spec/memory/README.md`, section `Code versus intent`).
+This does not guarantee every system error lets the action through: a missing or broken `config/defaults.json` makes the CLI exit 1, even with hooks (`docs/spec/memory/README.md`, section `Code versus intent`).
 Hooks do not replace the user's authority with an `allow` decision.
 
 ## What does the bank store when the session closes?

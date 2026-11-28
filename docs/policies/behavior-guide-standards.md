@@ -26,7 +26,7 @@ The guide is for reference, not a procedure the owner must follow completely.
 - Use a decision tree for a branching choice when its branches are clearer in a picture.
 - Split large diagrams into smaller ones and place each beside the explanation it supports.
 - Prefer a table or text when a diagram adds no clarity.
-- Use Vietnamese labels with diacritics and preserve technical identifiers.
+- Use Vietnamese labels with diacritics in default pages, and translate the labels in `<topic>.en.md` siblings; preserve technical identifiers.
 - Make diagrams legible at normal size, without overlapping labels or requiring horizontal scrolling at the intended desktop width.
 
 ## Sources and boundaries

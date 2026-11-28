@@ -73,7 +73,7 @@ The diagram describes runs started by the driver; a direct `prep` call can creat
 
 - **Background run.** `gate()` requires a project with at least `curate.trigger_logs_count` (`8`) settled logs that are not held, and a `cooldown` that has passed (`6` hours after a background failure). `pick()` chooses the project with the oldest settled logs.
 - **Manual run.** `/curate` calls `drive`; it does not depend on the `8` threshold or the cooldown, and it also skips the breaker and the `ready`-run checks of other projects. `/curate review` only takes runs already `ready`, and starts no new pipeline.
-- **Packaging.** The driver uses `prep --one-batch` to fetch the oldest batch within `curate.batch_budget_chars` (`40.000` characters). Newer logs wait for the next run. A direct `prep` call without `--one-batch` can create several batches.
+- **Packaging.** The driver uses `prep --one-batch` to fetch the oldest batch within `curate.batch_budget_chars` (`40,000` characters). Newer logs wait for the next run. A direct `prep` call without `--one-batch` can create several batches.
 - **No double-picking.** Logs in a `running` or `ready` run are held. A `failed` or already `reviewed` run releases unpersisted logs for the next pass.
 
 | When, who | Block or branch | What is left behind and checked |
