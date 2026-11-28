@@ -29,6 +29,7 @@ export const COMMANDS = [
     ],
     load: () => import('./cmd/ledger.mjs'),
   },
+  { name: 'ledger-hook', help: ['ledger-hook --cli <claude|opencode|agy> < hook.json'], load: () => import('./cmd/ledger-hook.mjs') },
   {
     name: 'curate',
     help: [

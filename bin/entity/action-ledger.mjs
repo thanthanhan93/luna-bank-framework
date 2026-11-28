@@ -59,8 +59,9 @@ export function appendAction(event = {}, { bank = BANK, cwd = process.cwd(), env
     const session = event.session !== undefined ? cleanToken(event.session) : detectSession(cli, env);
     const item = event.item !== undefined ? cleanToken(event.item) : (br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : '');
     const detail = clipUtf8(cleanLine(event.detail), cfg('ledger.detail_max_bytes', env));
+    const meta = event.meta && typeof event.meta === 'object' && !Array.isArray(event.meta) && Object.keys(event.meta).length > 0 ? event.meta : null;
 
-    const row = { t: when.toISOString(), cli, session, actor, role, branch: br, item, action, detail };
+    const row = { t: when.toISOString(), cli, session, actor, role, branch: br, item, action, detail, ...(meta ? { meta } : {}) };
     const file = actionLedgerFile(proj, when, bank);
     mkdirSync(dirname(file), { recursive: true });
     appendFileSync(file, JSON.stringify(row) + '\n', 'utf8');
