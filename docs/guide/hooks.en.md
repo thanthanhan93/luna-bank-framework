@@ -80,10 +80,14 @@ The switches do not turn off Claude Code global rules, or global, framework and 
 
 ## How are context limits handled?
 
-Two kinds of limits differ.
-The **context output** limit is counted in characters or lines when the bank builds each part.
-The **session size** warning is counted in tokens in the running conversation, not the total characters of the session-start parts.
-The following numbers are defaults in `config/defaults.json` and can be changed via environment variables documented there.
+Two kinds of limits, measured in different units:
+
+- **Context output limit:** counted in characters or lines, applied when the bank builds each part of the session-start context.
+- **Session size warning:** counted in tokens of the running conversation, unrelated to the total characters of the session-start parts.
+
+The numbers below are defaults in `config/defaults.json`; change them via the environment variables documented there.
+
+### When building session-start context
 
 ```mermaid
 flowchart TD
@@ -93,16 +97,23 @@ flowchart TD
     B -->|"Claude Code subagent"| F["If the total hits the threshold<br/>drop skills, keep rules"]
 ```
 
-The `rules` output defaults to a threshold of `20,000` characters and never cuts in the middle of a rule.
-Rules that do not fit are listed by path so the agent can read on.
-The path list still needs room, so this threshold should not be read as an absolute guarantee for every output.
-`rules --global` does not use that same limit.
-`index` is no longer injected automatically at session start (except in the agy adapter) and has no collapse logic or line cap: `bank context index` returns all rows and `bank check` excludes `index` from bounds checks; when browsing the note index is needed, it is computed on demand via `bank search --index` (see `prompts/protocol/protocol.md`).
-`skills` has no entry-count cap; by default it drops trailing entries once output reaches the `16,000`-character warning threshold (`80%` of `20,000` characters in `context.slice_max_chars`), with a line reporting how many entries were dropped.
-For Claude Code subagents, if rules and skills together reach the bank's `20,000`-character threshold, the bank drops skills, sends rules only, and reports it on stderr.
+| Part | Default threshold | At the threshold |
+|---|---|---|
+| `rules` | `20,000` characters | Never cuts in the middle of a rule; rules that do not fit are listed by path so the agent can read on. |
+| `rules --global` | Does not use the `rules` threshold | Not applicable. |
+| `skills` | Warning at `16,000` characters (`80%` of `20,000` in `context.slice_max_chars`); no entry-count cap | Drops the last entries, with a line reporting how many were dropped. |
+| `index` | None | Not applicable; see the note below the table. |
+| Claude Code subagent | `20,000` characters for project rules and project learned skills together | Drops skills, sends rules only, reports on stderr. |
 
-`bank check` warns when the total session-start context is large, but this warning does not itself stop the context from being loaded.
-It also checks the size of individual parts.
+The `rules` threshold is not an absolute guarantee: the path list of remaining rules still takes room.
+The subagent threshold counts only what the bank injects: project rules and project learned skills.
+Claude Code global rules and skills in the CLI's skills directory are loaded by Claude Code itself and do not pass through this threshold.
+
+`index` is no longer injected automatically at session start (except in the agy adapter) and has no collapse logic or line cap.
+`bank context index` returns all rows, and `bank check` excludes `index` from bounds checks.
+When the agent needs to browse the note index, it uses `bank search --index` (see `prompts/protocol/protocol.md`).
+
+`bank check` warns when the total session-start context is large and checks the size of individual parts, but this warning does not itself stop the context from being loaded.
 See results with `node bin/bank.mjs check`.
 
 ### When the session runs long
