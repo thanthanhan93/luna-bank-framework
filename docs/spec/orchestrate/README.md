@@ -21,7 +21,7 @@ Shared terms (item, item link, item status, log) are owned by `prompts/protocol/
 - `prompts/pstack/bank.md` "Bank bridge": worktrees, merge not rebase, Todo ticks, one PR per approval, session-log handoff, dispatcher-only status, `DEFAULT:` comments.
 - `prompts/pstack/orca.md` "Orca cross-CLI dispatch": presets, Orca workers and leads, review then escalation, backlog `review` gate.
 - `prompts/pstack/models.md`: roles, presets, model per role and CLI, `default effort`; `docs/adr/0045-orchestrator-picks-per-unit-effort.md` for the per-unit effort decision.
-- `prompts/protocol/protocol.md` "Dispatch" (subagent vs Orca worker, model start point; `docs/adr/0046-protocol-owns-dispatch-routing.md`), "Backlog item" and "Log"; `prompts/protocol/backlog.md` (lanes, verbs, link); `prompts/protocol/log.md` "Handoff".
+- `prompts/protocol/protocol.md` "Dispatch" (subagent vs Orca worker, model start point; `docs/adr/0046-protocol-owns-orchestration.md`), "Backlog item" and "Log"; `prompts/protocol/backlog.md` (lanes, verbs, link); `prompts/protocol/log.md` "Handoff".
 - `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/thinker.md`, `prompts/agents/researcher.md`, `prompts/agents/dumbee.md`: role contracts.
 - Bank guards `tool-cap-block`, `no-nested-subagent`, `auto-mode-override` in `$MEMORY_BANK/guards/global/`: owned and run by the guard engine (`docs/spec/memory/guards.md`), not tested in this repo.
 
