@@ -134,7 +134,7 @@ Page: `bin/feature/serve.html`, edit and reload.
 ## 5. Behavior guide
 
 A bilingual (Vietnamese and English: `docs/guide/*.md` and `docs/guide/*.en.md`) guide to how the system behaves (Memory Bank, hooks, Curate, backlog, orchestration, audit, guards, search) lives in `docs/guide/` and is built with MkDocs Material.
-Standard for editing it: `docs/policies/behavior-guide-standards.md`.
+Standard for editing it: `docs/policies/human-docs-standards.md`.
 
 ```sh
 python3 -m venv ~/.venvs/mkdocs

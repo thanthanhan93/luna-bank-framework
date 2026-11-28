@@ -18,7 +18,7 @@ Question counts per group, live and dry run counts: `eval/README.md` and `eval/q
 
 | Behaviour | Owner |
 |---|---|
-| Which prompt change needs which eval rung | `docs/policies/design-standards.md` § Testing prompt changes |
+| Which prompt change needs which eval rung | `docs/policies/prompt-standards.md` § Testing prompt changes |
 
 ## Interfaces
 

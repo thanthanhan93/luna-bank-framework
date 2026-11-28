@@ -1,4 +1,4 @@
-# Design standards
+# Prompt standards
 Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/`.
 
 ## File roles
@@ -8,9 +8,11 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 | `prompts/protocol/glossary.md` | what a term is and where it lives: one definition per term | procedure (who does what, when), load mechanics, another file's conditions or format |
 | `prompts/protocol/protocol.md` | what a session does with each bank entity; the Rules block (membership conditions) | term definitions, file formats, curate internals |
 | `prompts/protocol/{knowledge,log,backlog,guard}.md` | the format of one bank file type; for guard.md also the guard effect rules and CLI usage | when to write that file (`protocol.md` owns it) |
+| `prompts/protocol/kanban.md` | who moves a backlog item through its statuses and when (start to done) | item format and command flags (`backlog.md`); status definitions (glossary `Item status`) |
+| `prompts/protocol/rule-skill.md` | how to name, write, and format a rule or skill body (and skill `description`) | when to write rules or skills, or rule membership conditions (`protocol.md` owns them) |
 | `prompts/protocol/dispatch.md` | target CLI per delegate, subagent vs Orca worker, framework role → `Models` row | when to read it (`protocol.md` owns it); model names (`prompts/pstack/models.md`); Orca flags (`prompts/pstack/orca.md`) |
-| `prompts/skills/<skill>/SKILL.md`, `prompts/commands/<cmd>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
-| `prompts/skills/<skill>/references/`, `prompts/commands/<cmd>/references/` | terms and formats only that skill or command uses; the procedure of one conditional path | bank terms (the glossary owns them) |
+| `prompts/skills/<category>/<skill>/SKILL.md`, `prompts/commands/<cmd>/SKILL.md` | steps the invoking agent runs: commands, what to show, what to ask, when to halt | how a spawned agent judges; script internals |
+| `prompts/skills/<category>/<skill>/references/`, `prompts/commands/<cmd>/references/` | terms and formats only that skill or command uses; the procedure of one conditional path | bank terms (the glossary owns them) |
 | `prompts/commands/curate/agents/*.md`, `prompts/agents/*.md` | how one role judges, and its output schema | definitions owned elsewhere; orchestrator steps |
 
 ## Layout
@@ -28,7 +30,7 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 - An instruction needed at one moment goes in the prompt the reader loads then (its skill or command), never in an always-loaded file.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
 - Add a sentence only if it changes what the reader does; rationale and history stay out (they go to the log or proposal).
-- Adding to `prompts/protocol/protocol.md` or `prompts/protocol/glossary.md`: run `node bin/bank.mjs check`; the `warn: context session` line stays absent (the whole session-start load under `CONTEXT_WARN` in `bin/feature/context.mjs`).
+- Adding to `prompts/protocol/protocol.md` or `prompts/protocol/glossary.md`: run `node bin/bank.mjs check`: the session-start load stays under the context limit (no `warn: context session` line).
 
 ## Testing prompt changes
 Applies to any edit of text an agent reads (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/`, `rules/`, hook output in `bin/feature/context.mjs`). Question answered: is the new text better, or at least not worse, than the old.
