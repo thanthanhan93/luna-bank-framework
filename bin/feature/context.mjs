@@ -61,18 +61,10 @@ export function indexRows(proj) {
   }
   return { groups, all: groups.flatMap(([s, i]) => [`## ${s}`, ...i]) };
 }
-export const indexOver = proj => indexRows(proj).all.length > cfg('context.index_max_lines') - 1;
-
 export const INDEX_HEADER = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
 
 export function indexOutput(proj) {
-  const { groups, all: rows } = indexRows(proj);
-  const fold = ([s, i]) => clip(`- knowledge/${s}: ${i.length} notes (${i.map(x => x.slice(2).split(':')[0]).join(', ')})`);
-  let all = rows;
-  if (indexOver(proj)) {
-    all = groups.flatMap(g => g[0] === 'global' ? [fold(g)] : [`## ${g[0]}`, ...g[1]]);
-    if (all.length > cfg('context.index_max_lines') - 1) all = groups.map(fold);
-  }
+  const { all } = indexRows(proj);
   if (!all.length) return '';
   return [INDEX_HEADER, ...all].join('\n') + '\n';
 }
@@ -89,9 +81,9 @@ export function skillsOutput(proj) {
   if (!items.length) return '';
   const head = `# SKILLS: project skills under ${BANK}/${SKILLS_DIR}/${proj} (read the SKILL.md when a trigger matches)`;
   const more = n => `- (+${n} more not listed)`, size = ls => ls.join('\n').length + 1;
-  const skillsMax = cfg('context.skills_max_count'), outWarn = cfg('context.out_warn_chars');
-  let shown = items.length > skillsMax - 1 ? items.slice(0, skillsMax - 2) : items;
-  while (shown.length && size([head, ...shown, ...(shown.length < items.length ? [more(items.length - shown.length)] : [])]) >= outWarn) shown = shown.slice(0, -1);
+  const sliceWarn = Math.floor(cfg('context.slice_max_chars') * cfg('context.warn_percent') / 100);
+  let shown = items;
+  while (shown.length && size([head, ...shown, ...(shown.length < items.length ? [more(items.length - shown.length)] : [])]) >= sliceWarn) shown = shown.slice(0, -1);
   return [head, ...shown, ...(shown.length < items.length ? [more(items.length - shown.length)] : [])].join('\n') + '\n';
 }
 
@@ -120,13 +112,13 @@ function subagentMain(args) {
   if (!args.includes('--cli') || !CLIS.includes(cli)) { console.error(`usage: bank context subagent --cli <${CLIS.join('|')}>`); return 0; }
   if (!existsSync(BANK)) return 0;
   try {
-    const p = project(), claude = cli === 'claude', off = offSet(BANK, 'subagent'), outMax = cfg('context.out_max_chars');
-    const rules = off.has('rules') ? '' : (claude ? rulesOutput(p, false, outMax) : rulesOutput(p, true)).trim(), skills = off.has('skills') ? '' : skillsOutput(p).trim();
+    const p = project(), claude = cli === 'claude', off = offSet(BANK, 'subagent'), sliceMax = cfg('context.slice_max_chars');
+    const rules = off.has('rules') ? '' : (claude ? rulesOutput(p, false, sliceMax) : rulesOutput(p, true)).trim(), skills = off.has('skills') ? '' : skillsOutput(p).trim();
     let text = [rules, skills].filter(Boolean).join('\n\n');
     if (!text) return 0;
-    if (claude && text.length >= outMax) {
+    if (claude && text.length >= sliceMax) {
       text = rules;
-      console.error(`bank: subagent context over ${outMax} chars; dropped skills`);
+      console.error(`bank: subagent context over ${sliceMax} chars; dropped skills`);
     }
     process.stdout.write(claude ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } }) : text + '\n');
   } catch (e) { (cli === 'claude' ? console.error : console.log)(`bank: context subagent failed: ${clip(e.message)}`); }
@@ -177,7 +169,7 @@ export async function contextMain([sub, ...rest]) {
   try {
     const p = project();
     if (sub === 'rules') {
-      process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : rulesOutput(p, false, cfg('context.out_max_chars')));
+      process.stdout.write(rest.includes('--global') ? rulesOutput(p, true) : rulesOutput(p, false, cfg('context.slice_max_chars')));
     } else if (sub === 'glossary') process.stdout.write(cap(glossaryOutput()));
     else if (sub === 'protocol') process.stdout.write(cap(protocolOutput()));
     else if (sub === 'skills') process.stdout.write(cap(skillsOutput(p)));

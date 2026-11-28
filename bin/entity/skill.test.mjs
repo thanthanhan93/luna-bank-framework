@@ -177,7 +177,7 @@ test('skillsWarnings warns when descriptions pass the budget', () => {
   const w = skillsWarnings({ bank, dest: mkDest(bank, [10000, 10001]), system: tmp(), framework: tmp() });
   assert.equal(w.length, 1);
   assert.match(w[0], /descriptions total 20001 chars > budget 20000/);
-  for (const s of ['context.skills_listing_budget_chars', 'BANK_SKILLS_LISTING_BUDGET_CHARS', 'skillOverrides', '4 chars/token', 'bank-served skills only']) assert.ok(w[0].includes(s), s);
+  for (const s of ['context.skills_warn_chars', 'BANK_CTX_SKILLS_WARN_CHARS', 'skillOverrides', '4 chars/token', 'bank-served skills only']) assert.ok(w[0].includes(s), s);
 });
 
 test('skillsWarnings counts bank skills only: skills outside the bank root are not counted', () => {
@@ -188,9 +188,9 @@ test('skillsWarnings counts bank skills only: skills outside the bank root are n
   assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: tmp() })[0], /total 25000 chars/);
 });
 
-test('skillBudgetChars and skillsWarnings honour BANK_SKILLS_LISTING_BUDGET_CHARS', () => {
-  const prev = process.env.BANK_SKILLS_LISTING_BUDGET_CHARS;
-  process.env.BANK_SKILLS_LISTING_BUDGET_CHARS = '100';
+test('skillBudgetChars and skillsWarnings honour BANK_CTX_SKILLS_WARN_CHARS', () => {
+  const prev = process.env.BANK_CTX_SKILLS_WARN_CHARS;
+  process.env.BANK_CTX_SKILLS_WARN_CHARS = '100';
   try {
     assert.equal(skillBudgetChars(), 100);
     const bank = tmp();
@@ -198,8 +198,8 @@ test('skillBudgetChars and skillsWarnings honour BANK_SKILLS_LISTING_BUDGET_CHAR
     assert.equal(w.length, 1);
     assert.match(w[0], /descriptions total 101 chars > budget 100/);
   } finally {
-    if (prev === undefined) delete process.env.BANK_SKILLS_LISTING_BUDGET_CHARS;
-    else process.env.BANK_SKILLS_LISTING_BUDGET_CHARS = prev;
+    if (prev === undefined) delete process.env.BANK_CTX_SKILLS_WARN_CHARS;
+    else process.env.BANK_CTX_SKILLS_WARN_CHARS = prev;
   }
 });
 

@@ -13,7 +13,7 @@ import { color } from '../infra/color.mjs';
 import { sessionOf, logDate, archivedLog } from '../entity/log.mjs';
 import { signalDir, sidSafe } from '../entity/guard-signal.mjs';
 import { DATE_RE, today, isSessionDir } from '../infra/time.mjs';
-import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, indexOutput, skillsOutput, indexOver } from './context.mjs';
+import { protocol, protocolOutput, glossary, glossaryOutput, PROTOCOL, rulesOutput, indexOutput, skillsOutput } from './context.mjs';
 import { isStub } from '../entity/stub.mjs';
 import { items, doneItems } from '../entity/backlog.mjs';
 import { rulesOf } from '../entity/rule.mjs';
@@ -219,12 +219,13 @@ export function checkData(allScopes = false) {
   }
   const pr = protocolOutput(), gl = glossaryOutput();
   shared.glossary = gl.length; shared.protocol = pr.length;
-  const outMax = cfg('context.out_max_chars'), outWarn = cfg('context.out_warn_chars');
-  const rulesWarn = cfg('context.rules_warn_chars'), skillsDescWarn = cfg('context.skills_desc_warn_chars');
-  const contextWarn = cfg('context.warn_chars'), indexMax = cfg('context.index_max_lines');
+  const sliceMax = cfg('context.slice_max_chars'), warnPct = cfg('context.warn_percent');
+  const sliceWarn = Math.floor(sliceMax * warnPct / 100);
+  const rulesWarn = cfg('context.rules_warn_chars');
+  const contextWarn = cfg('context.total_warn_chars');
   const bound = (label, o) => {
-    if (o.length >= outMax) bad.push(`${label}: ${o.length} chars, limit ${outMax}`);
-    else if (o.length >= outWarn) warn.push(`warn: ${label}: ${o.length} chars, warn at ${outWarn}`);
+    if (o.length >= sliceMax) bad.push(`${label}: ${o.length} chars, limit ${sliceMax}`);
+    else if (o.length >= sliceWarn) warn.push(`warn: ${label}: ${o.length} chars, warn at ${sliceWarn}`);
   };
   bound('context glossary', gl);
   bound('context protocol', pr);
@@ -235,18 +236,14 @@ export function checkData(allScopes = false) {
   shared.globalSkills = gd;
   for (const p of ['', ...projects]) {
     const tag = p || 'global';
-    const sd = gd + (p ? descChars(p) : 0);
-    if (sd > skillsDescWarn && (!p || gd <= skillsDescWarn)) warn.push(`warn: skills (${tag}): learned descriptions total ${sd} chars, warn at ${skillsDescWarn}`);
     const pn = p ? ruleChars(p) : 0;
     if (pn > rulesWarn) warn.push(`warn: rules/${p}: ${pn} chars, warn at ${rulesWarn}`);
-    const r = rulesOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, index: i, skills: k };
-    for (const { context: name } of CONTEXT_LAYERS) bound(`context ${name} (${tag})`, out[name]);
-    const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: off.has('index') ? 0 : i.length, skills: off.has('skills') ? 0 : k.length };
-    const session = shared.glossary + shared.protocol + gn + gd + parts.rules + parts.skills + parts.index;
+    const r = rulesOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, skills: k };
+    for (const { context: name } of CONTEXT_LAYERS.filter(l => l.context !== 'index')) bound(`context ${name} (${tag})`, out[name]);
+    const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: 0, skills: off.has('skills') ? 0 : k.length };
+    const session = shared.glossary + shared.protocol + gn + gd + parts.rules + parts.skills;
     if (session > contextWarn) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${contextWarn}`);
     sizes.push({ scope: tag, rules: r.length, index: i.length, lines: lines(i), skills: k.length, parts, session });
-    if (i && lines(i) > indexMax) bad.push(`context index (${tag}): over ${indexMax} lines`);
-    if (indexOver(p)) warn.push(`warn: context index (${tag}): over the ${indexMax}-line cap (head and scope headers count), collapsed to one line per scope`);
   }
   warn.push(...skillsWarnings({ bank: BANK, scopes: skillScopes, overrides: readSkillOverrides() }).map(m => `warn: ${m}`));
   warn.push(...staleRefs([...projects]));
@@ -285,12 +282,12 @@ export function formatCheck({ bad, warn, sizes, shared }) {
     for (const [name, ms] of groupWarns(warn)) out.push(color(['bold', 'cyan'], `[${name}] ${ms.length}`), ...ms.flatMap(issueLines));
   }
   const w = Math.max(5, ...sizes.map(s => s.scope.length));
-  const contextWarn = cfg('context.warn_chars'), indexMax = cfg('context.index_max_lines'), yellowPct = cfg('context.warn_yellow_percent');
+  const contextWarn = cfg('context.total_warn_chars'), warnPct = cfg('context.warn_percent');
   const pct = s => Math.round(100 * s.session / contextWarn);
-  const rowColor = s => (s.session > contextWarn ? 'red' : pct(s) >= yellowPct ? 'yellow' : null);
-  out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(8)} ${'skills'.padEnd(7)} session / limit`);
+  const rowColor = s => (s.session > contextWarn ? 'red' : pct(s) >= warnPct ? 'yellow' : null);
+  out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(6)} ${'skills'.padEnd(7)} session / limit`);
   for (const s of sizes) {
-    const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${`${s.lines}/${indexMax}`.padEnd(8)} ${String(s.skills).padEnd(7)} ${s.session} / ${contextWarn}  (${pct(s)}%)${s.session > contextWarn ? ' !' : ''}`;
+    const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${String(s.lines).padEnd(6)} ${String(s.skills).padEnd(7)} ${s.session} / ${contextWarn}  (${pct(s)}%)${s.session > contextWarn ? ' !' : ''}`;
     out.push(rowColor(s) ? color(rowColor(s), row) : row);
   }
   out.push(`  glossary ${shared.glossary}, protocol ${shared.protocol}`);

@@ -155,9 +155,9 @@ test('context hook spawns no backlog sync while the session lookup fails (nothin
 test('context policy: a child session first context call runs one `context subagent --cli opencode`, no skills-sync', async () => {
   assert.deepEqual((await getChildCtxRun()).ctx, [['context', 'subagent', '--cli', 'opencode']]);
 });
-test('context policy: the main session runs the six context commands plus skills-sync', async () => {
+test('context policy: the main session runs the four context commands plus skills-sync', async () => {
   const got = (await getMainCtxRun()).ctxAfterMain.map(a => a.join(' ')).sort();
-  assert.deepEqual(got, ['context glossary', 'context index', 'context protocol', 'context rules --global', 'context skills', 'skills-sync']);
+  assert.deepEqual(got, ['context glossary', 'context protocol', 'context rules --global', 'context skills', 'skills-sync']);
 });
 
 test('context hook spawns curate-bg --quiet once per session: two calls spawn once, a second session spawns again, a child session spawns none', async () => {

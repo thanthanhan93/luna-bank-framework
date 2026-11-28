@@ -71,7 +71,7 @@ How parts are checked is not a part: audits in `docs/spec/audit/README.md`; eval
 ## orchestrate
 
 - **Goal:** `docs/goals.md` "orchestrate".
-- **Spec:** `docs/spec/orchestrate/README.md`; behaviour owners are pstack `poteto-mode`, `prompts/pstack/bank.md`, `prompts/pstack/orca.md`, `prompts/pstack/models.md`, `prompts/protocol/dispatch.md`, `prompts/protocol/backlog.md` and `prompts/agents/`.
+- **Spec:** `docs/spec/orchestrate/README.md`; behaviour owners are pstack `poteto-mode`, `prompts/pstack/bank.md`, `prompts/pstack/orca.md`, `prompts/pstack/models.md`, `prompts/protocol/backlog.md` and `prompts/agents/`.
 - **ADRs:** `docs/adr/0045-orchestrator-picks-per-unit-effort.md`; `docs/adr/0042-orchestrate-one-item-loop.md` is superseded (the orchestrate skill family is archived).
 - **Map:** `docs/map.md` "Annotated directory tree" (`prompts/pstack/`, `prompts/agents/`), `docs/overview/11-backlog-orchestrate.html`.
 - **Measure:** defined per success line in `docs/spec/audit/README.md` "Piece 2"; not yet computed.

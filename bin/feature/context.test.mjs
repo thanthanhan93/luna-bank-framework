@@ -8,7 +8,7 @@ import { tmp, mkput, g, run, mkrepo, note, SCRIPT, mkEnv, BASE, spawnBank } from
 import * as ctx from './context.mjs';
 import { today } from '../infra/time.mjs';
 const { cfgDefault } = await import('../infra/config.mjs');
-const SKILLS_MAX = cfgDefault('context.skills_max_count'), OUT_WARN = cfgDefault('context.out_warn_chars'), OUT_MAX = cfgDefault('context.out_max_chars');
+const SLICE_MAX = cfgDefault('context.slice_max_chars'), SLICE_WARN = Math.floor(SLICE_MAX * cfgDefault('context.warn_percent') / 100);
 
 
 const put = mkput(0);
@@ -31,7 +31,7 @@ test('protocol: `context protocol` prints it once, alone; rules and rules --glob
     const r = run(bank, cwd, 'context', 'protocol'), o = r.stdout;
     assert.equal(r.status, 0); assert.equal(r.stderr, '');
     assert.ok(o.startsWith('# Memory bank protocol'), o.slice(0, 80)); assert.equal(o.split('# Memory bank protocol').length, 2);
-    assert.ok(o.endsWith('\n') && o.length > 500 && o.length < OUT_MAX); assert.doesNotMatch(o, /GLOBAL RULE/);
+    assert.ok(o.endsWith('\n') && o.length > 500 && o.length < SLICE_MAX); assert.doesNotMatch(o, /GLOBAL RULE/);
   }
   for (const [cwd, ...a] of [[repo], [repo, '--global'], [tmp()]]) {
     const o = run(bank, cwd, 'context', 'rules', ...a).stdout;
@@ -83,19 +83,6 @@ test('missing bank: rules warns once, index silent, exit 0', () => {
   assert.equal(i.status, 0); assert.equal(i.stdout, '');
 });
 
-test('rules carry rules only; no backlog list or recent logs', () => {
-  const bank = tmp(), repo = mkrepo('p1'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  put(bank, 'rules/p1/a.md', 'PLAIN\n');
-  put(bank, 'rules/p1/b.md', '---\npaths: [src/**]\nsource: x\n---\nCONDITIONAL\n');
-  put(bank, 'work/p1/backlog/item.md', '# BACKLOG_ITEM\n');
-  put(bank, 'work/p1/backlog/mine.md', '---\ntitle: item mine\n---\nCLAIMED-BODY\n'); put(bank, 'work/p1/backlog/mine.claim', `${br}\n`);
-  const day = today();
-  put(bank, 'work/p1/log/2026-03-02-a.md', 'x'); put(bank, 'work/p1/log/2026-02-01-b.md', 'x'); put(bank, `work/p1/log/${day}-0900-recent.md`, 'x');
-  const o = run(bank, repo, 'context', 'rules').stdout;
-  assert.match(o, /PLAIN/); assert.match(o, /CONDITIONAL/); assert.match(o, /# Bank rules/);
-  assert.doesNotMatch(o, /BACKLOG_ITEM/); assert.doesNotMatch(o, /session logs not curated/); assert.doesNotMatch(o, /Claimed by this branch/); assert.doesNotMatch(o, /^Recent session logs \(/m);
-});
-
 test('index: skips invalid_at, includes global + project only', () => {
   const bank = tmp(), repo = mkrepo('p3');
   put(bank, 'knowledge/global/g.md', note('global fact'));
@@ -109,27 +96,15 @@ test('index: skips invalid_at, includes global + project only', () => {
   assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.slice(1).join().includes('stale'), 'invalid_at note has no row');
 });
 
-test('index: collapses over 120 lines', () => {
+test('index: lists all rows without collapsing by line count', () => {
   const bank = tmp(), repo = mkrepo('p4');
-  for (let i = 0; i < 70; i++) { put(bank, `knowledge/global/n${i}.md`, note('s')); put(bank, `knowledge/p4/m${i}.md`, note('s')); }
+  for (let i = 0; i < 65; i++) { put(bank, `knowledge/global/n${i}.md`, note('s')); put(bank, `knowledge/p4/m${i}.md`, note('s')); }
   const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
-  assert.equal(o.length, 73); assert.equal(o[1], '## p4'); assert.equal(o.filter(l => /^- m\d+:/.test(l)).length, 70, 'project rows in full');
-  assert.match(o[72], /^- knowledge\/global: 70 notes/); assert.ok(o.slice(1).every(l => l.length <= 80)); assert.ok(!o.includes('## global'), 'global collapsed to one line');
+  assert.equal(o.length, 133);
+  assert.equal(o[1], '## p4');
+  assert.equal(o.filter(l => /^- m\d+:/.test(l)).length, 65);
+  assert.equal(o.filter(l => /^- n\d+:/.test(l)).length, 65);
   assert.equal(run(tmp(), repo, 'context', 'index').stdout, '');
-});
-
-test('index: boundary at 119/120/121 total lines (header + rows): 119 and 120 list every row, 121 collapses', () => {
-  const at = (total) => {
-    const bank = tmp(), repo = mkrepo('p7'), n = total - 2;
-    for (let i = 0; i < n; i++) put(bank, `knowledge/p7/n${String(i).padStart(3, '0')}.md`, note('s'));
-    return run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
-  };
-  let o = at(119);
-  assert.equal(o.length, 119); assert.equal(o.filter(l => l.startsWith('- n')).length, 117); assert.match(o[o.length - 1], /n116:/);
-  o = at(120);
-  assert.equal(o.length, 120); assert.equal(o.filter(l => l.startsWith('- n')).length, 118); assert.match(o[o.length - 1], /n117:/);
-  o = at(121);
-  assert.equal(o.length, 2); assert.match(o[1], /^- knowledge\/p7: 119 notes \(n000, n001, /);
 });
 
 test('context protocol: resolves BANK_REF and ref files exist on disk', () => {
@@ -148,7 +123,7 @@ test('overview quality protocol and knowledge.md template', () => {
   const o = run(bank, repo, 'context', 'protocol').stdout;
   const root = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
   const norm = o.split(root).join('<framework>').split(bank).join('<bank>');
-  assert.ok(norm.length < OUT_WARN, `protocol normalised length ${norm.length} >= ${OUT_WARN} (raw ${o.length})`);
+  assert.ok(norm.length < SLICE_WARN, `protocol normalised length ${norm.length} >= ${SLICE_WARN} (raw ${o.length})`);
   assert.ok(o.includes(`${bank}/work/<project>/docs/`), 'protocol docs lookup must include bank work/<project>/docs/');
   assert.match(o, /rg -i <terms> docs\//);
   assert.match(o, /or replace one there verified wrong/);
@@ -410,18 +385,19 @@ test('context skills exits 0 on an unreadable skill file', () => {
   assert.equal(r.status, 0); assert.match(r.stdout, /^- good: fine \(/m); assert.doesNotMatch(r.stdout, /- bad:/);
 });
 
-test('context skills over the cap ends with a not-listed count line', () => {
+test('context skills over the chars budget ends with a not-listed count line', () => {
   const bank = tmp(), repo = mkrepo('sk5b');
-  for (let i = 0; i < 60; i++) put(bank, `skills/sk5b/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`));
-  const o = run(bank, repo, 'context', 'skills').stdout.trimEnd().split('\n');
-  assert.equal(o.length, SKILLS_MAX); assert.match(o.at(-2), /^- s37:/); assert.equal(o.at(-1), '- (+22 more not listed)');
+  for (let i = 0; i < 60; i++) put(bank, `skills/sk5b/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`, 'd'.repeat(250)));
+  const out = run(bank, repo, 'context', 'skills').stdout, o = out.trimEnd().split('\n');
+  assert.ok(out.length < SLICE_WARN, `length ${out.length}`);
+  assert.match(o.at(-1), /^- \(\+\d+ more not listed\)$/);
 });
 
-test('context skills with 250-char descriptions stays under OUT_WARN and ends with a not-listed line', () => {
+test('context skills with 250-char descriptions stays under SLICE_WARN and ends with a not-listed line', () => {
   const bank = tmp(), repo = mkrepo('sk5d');
-  for (let i = 0; i < 40; i++) put(bank, `skills/sk5d/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`, 'd'.repeat(250)));
+  for (let i = 0; i < 60; i++) put(bank, `skills/sk5d/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`, 'd'.repeat(250)));
   const out = run(bank, repo, 'context', 'skills').stdout, o = out.trimEnd().split('\n');
-  assert.ok(out.length < OUT_WARN, `length ${out.length}`);
+  assert.ok(out.length < SLICE_WARN, `length ${out.length}`);
   assert.match(o.at(-1), /^- \(\+\d+ more not listed\)$/);
   assert.ok(o.slice(1, -1).every(l => /^- s\d+: d{250} \(.*SKILL\.md\)$/.test(l)), 'a skill line was cut');
 });
@@ -454,7 +430,7 @@ test('context rules loads all rules', () => {
   for (const m of ['RULE-A', 'RULE-B', 'RULE-C', 'RULE-D']) assert.ok(o.includes(m), `missing ${m}`);
   assert.doesNotMatch(o, /not loaded/);
   assert.doesNotMatch(o, /CLAIMED-BODY|Backlog \(|^Recent session logs \(|session logs not curated/m);
-  assert.ok(o.length > 9000 && o.length < OUT_MAX, `length ${o.length}`);
+  assert.ok(o.length > 9000 && o.length < SLICE_MAX, `length ${o.length}`);
 });
 
 test('context rules loads 340 one-line rules', () => {
@@ -466,7 +442,7 @@ test('context rules loads 340 one-line rules', () => {
   assert.equal(r.status, 0);
   for (let i = 0; i < 340; i++) assert.ok(o.includes(`Rule number ${i} one line.`), `missing rule ${i}`);
   assert.doesNotMatch(o, /not loaded/); assert.doesNotMatch(o, /CLAIMED-BODY|Run curate now/);
-  assert.ok(o.length > 8000 && o.length < OUT_MAX, `length ${o.length}`);
+  assert.ok(o.length > 8000 && o.length < SLICE_MAX, `length ${o.length}`);
 });
 
 test('context rules loads 125 plain rules', () => {
@@ -474,7 +450,7 @@ test('context rules loads 125 plain rules', () => {
   for (let i = 0; i < 125; i++) put(bank, `rules/pd/r${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-01-11\n---\nLESSON-${i} run the formatter before pushing.\n(${i}) Context: seen in review.\n`);
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
   assert.equal(r.status, 0);
-  assert.ok(o.length > 9000 && o.length < OUT_MAX, `length ${o.length}`);
+  assert.ok(o.length > 9000 && o.length < SLICE_MAX, `length ${o.length}`);
   let at = -1;
   for (let i = 0; i < 125; i++) { const x = o.indexOf(`LESSON-${i} `); assert.ok(x > at, `LESSON-${i} missing or out of order`); at = x; }
   assert.doesNotMatch(o, /not loaded/);
@@ -491,7 +467,7 @@ test('rules over the output cap: never cut mid-rule; each rule past the cap is n
   const bank = tmp(), repo = mkrepo('p9');
   for (let i = 0; i < 12; i++) put(bank, `rules/p9/r${String(i).padStart(2, '0')}.md`, FM + `RULE-${i}-START ${'x'.repeat(1000)} RULE-${i}-END\n`);
   const r = run(bank, repo, 'context', 'rules'), o = r.stdout;
-  assert.equal(r.status, 0); assert.ok(o.length < OUT_MAX, `length ${o.length}`);
+  assert.equal(r.status, 0); assert.ok(o.length < SLICE_MAX, `length ${o.length}`);
   assert.doesNotMatch(o, /\[truncated to output cap\]/);
   for (let i = 0; i < 12; i++) {
     const shown = o.includes(`RULE-${i}-START`), listed = o.includes(join(bank, 'rules', 'p9', `r${String(i).padStart(2, '0')}.md`));
@@ -537,7 +513,7 @@ test('decision ledger: no stale rules/declined.jsonl references', () => {
   assert.equal(grep.status, 1, `stale rules/declined.jsonl references:\n${grep.stdout}`);
 });
 
-test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles and bank', () => {
+test('context agent: prints role prompt, exits 0, under SLICE_MAX, validates roles and bank', () => {
   const bank = tmp(), repo = mkrepo('pa');
 
   const wr = run(bank, repo, 'context', 'agent', 'writer');
@@ -548,7 +524,7 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.match(wr.stdout, /## Note format/);
   assert.match(wr.stdout, /## Where behaviour facts live/);
   assert.match(wr.stdout, /#### Knowledge note/);
-  assert.ok(wr.stdout.length < OUT_MAX);
+  assert.ok(wr.stdout.length < SLICE_MAX);
   assert.doesNotMatch(wr.stdout, /rest in the file/);
   assert.doesNotMatch(wr.stdout, /\[truncated to output cap\]/);
 
@@ -559,7 +535,7 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.match(ex.stdout, /<!-- prompts\/protocol\/glossary\.md -->/);
   assert.match(ex.stdout, /### Scope/);
   assert.match(ex.stdout, /#### Fact/);
-  assert.ok(ex.stdout.length < OUT_MAX);
+  assert.ok(ex.stdout.length < SLICE_MAX);
   assert.doesNotMatch(ex.stdout, /rest in the file/);
   assert.doesNotMatch(ex.stdout, /\[truncated to output cap\]/);
 
@@ -572,7 +548,7 @@ test('context agent: prints role prompt, exits 0, under OUT_MAX, validates roles
   assert.match(dr.stdout, /### `source:` on a rule/);
   assert.match(dr.stdout, /<!-- prompts\/protocol\/rule-skill\.md -->/);
   assert.match(dr.stdout, /## File boundaries/, 'drafter slice carries the rule-skill body section');
-  assert.ok(dr.stdout.length < OUT_MAX);
+  assert.ok(dr.stdout.length < SLICE_MAX);
   assert.doesNotMatch(dr.stdout, /rest in the file/);
   assert.doesNotMatch(dr.stdout, /\[truncated to output cap\]/);
 
@@ -613,7 +589,6 @@ test('context off/on/status: switch gates rules, index, skills; glossary and pro
   const bad = ctl('off', 'protocol'); assert.equal(bad.status, 0); assert.match(bad.stderr, /unknown context name protocol/);
   assert.match(out('protocol'), /# Memory bank protocol/);
 });
-
 
 test('context subagent: own switch, independent of the main switch; status shows both lines', () => {
   const bank = tmp(), repo = mkrepo('sub1');
@@ -660,7 +635,7 @@ test('context subagent --cli claude: over the cap drops skills first, one stderr
   const ok = run(bank, repo, 'context', 'subagent', '--cli', 'claude');
   assert.match(JSON.parse(ok.stdout).hookSpecificOutput.additionalContext, /SHORT RULE[\s\S]*# SKILLS:[\s\S]*a-skill/); assert.equal(ok.stderr, '');
   put(bank, 'rules/sub3/r.md', 'BIG RULE ' + 'x'.repeat(9800) + '\n');
-  const r = spawnBank(['context', 'subagent', '--cli', 'claude'], { env: { ...process.env, MEMORY_BANK: bank, BANK_OUT_MAX_CHARS: '10000' }, cwd: repo }), t = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
+  const r = spawnBank(['context', 'subagent', '--cli', 'claude'], { env: { ...process.env, MEMORY_BANK: bank, BANK_CTX_SLICE_MAX_CHARS: '10000' }, cwd: repo }), t = JSON.parse(r.stdout).hookSpecificOutput.additionalContext;
   assert.ok(t.length < 10000, String(t.length)); assert.match(t, /BIG RULE/); assert.doesNotMatch(t, /# SKILLS:/);
   assert.equal(r.stderr.trim().split('\n').length, 1); assert.match(r.stderr, /bank: /);
 });
@@ -689,45 +664,7 @@ const curateFx = (proj = 'cn') => {
 };
 const AGO3D = () => Date.now() - 3 * DAY - 36e5;
 
-test('curateNoticeLine: ready run shows id and age in days and paused clause', () => {
-  const f = curateFx(); f.status('20261105-100000-cn', { state: 'ready', at: AGO3D() });
-  assert.match(f.notice(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review - background curate paused/);
-});
-test('curateNoticeLine: failed run shows step and age', () => {
-  const f = curateFx(); f.status('20261108-100000-cn', { state: 'failed', step: 'extract', at: Date.now() - 2 * 36e5 - 6e4 });
-  assert.match(f.notice(), /bg curate failed: extract \(2h ago\)/);
-});
-test('curateNoticeLine: skip record shows reason and age', () => {
-  const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - 40 * 6e4 - 6e3);
-  assert.match(f.notice(), /bg curate skipped: no-key \(40m ago\)/);
-});
-test('curateNoticeLine: ready plus skip shows only ready', () => {
-  const f = curateFx(); f.status('20261105-100000-cn', { state: 'ready', at: AGO3D() }); f.skip({ reason: 'no-key' });
-  const o = f.notice(); assert.match(o, /ready \(3d\)/); assert.doesNotMatch(o, /skipped/);
-});
-test('curateNoticeLine: corrupt status.json shows nothing', () => {
-  const f = curateFx(); put(f.bank, '.cache/curate/20261105-100000-cn/status.json', '{nope');
-  assert.doesNotMatch(f.notice(), /curate run|bg curate/);
-});
-test('curateNoticeLine: another project\'s failed run or skip shows with its project', () => {
-  const f = curateFx(); f.status('20261105-100000-zz', { state: 'failed', step: 'x', at: Date.now() - 6e4, project: 'zz' });
-  assert.match(f.notice(), /bg curate failed: x \(1m ago\) \(project zz\)/);
-  const g = curateFx(); g.skip({ reason: 'no-key', project: 'zz' }, Date.now() - 40 * 6e4 - 6e3);
-  assert.match(g.notice(), /bg curate skipped: no-key \(40m ago\) \(project zz\)/);
-  const h = curateFx(); h.skip({ reason: 'no-key', project: null }, Date.now() - 40 * 6e4 - 6e3);
-  assert.match(h.notice(), /bg curate skipped: no-key \(40m ago\)$/m);
-});
-test('curateNoticeLine: a ready run of another project or a manual run shows with its project', () => {
-  const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });
-  assert.match(f.notice(), /curate run 20261105-100000-zz ready \(3d\) - run \/curate review - background curate paused \(project zz\)/);
-  const g = curateFx(); g.status('20261105-100000-cn', { state: 'ready', at: AGO3D(), manual: true });
-  assert.match(g.notice(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review - background curate paused$/m);
-});
-test('curateNoticeLine: empty proj shows the global ready notice with its project; no run shows nothing', () => {
-  const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });
-  assert.match(f.notice(''), /curate run 20261105-100000-zz ready \(3d\) - run \/curate review - background curate paused \(project zz\)/);
-  assert.equal(curateFx().notice(''), '');
-});
+
 test('curateNoticeLine: 2+ ready runs show one count line with the projects and paused clause; 1 has single line', () => {
   const f = curateFx('cn'); f.status('20261105-100000-aa', { state: 'ready', at: AGO3D(), project: 'my-a' });
   assert.match(f.notice(), /curate run 20261105-100000-aa ready \(3d\) - run \/curate review - background curate paused \(project my-a\)/);
@@ -740,9 +677,48 @@ test('curateNoticeLine: 2+ ready runs show one count line with the projects and 
   assert.match(f.notice(), /^5 curate runs ready \(projects my-a, b, cn, dn, en\) - run \/curate review - background curate paused$/m);
   assert.match(f.notice(''), /^5 curate runs ready \(projects my-a, b, cn, dn, en\) - run \/curate review - background curate paused$/m);
 });
+test('curateNoticeLine: a ready run of another project or a manual run shows with its project', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });
+  assert.match(f.notice(), /curate run 20261105-100000-zz ready \(3d\) - run \/curate review - background curate paused \(project zz\)/);
+  const g = curateFx(); g.status('20261105-100000-cn', { state: 'ready', at: AGO3D(), manual: true });
+  assert.match(g.notice(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review - background curate paused$/m);
+});
+test('curateNoticeLine: another project\'s failed run or skip shows with its project', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'failed', step: 'x', at: Date.now() - 6e4, project: 'zz' });
+  assert.match(f.notice(), /bg curate failed: x \(1m ago\) \(project zz\)/);
+  const g = curateFx(); g.skip({ reason: 'no-key', project: 'zz' }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(g.notice(), /bg curate skipped: no-key \(40m ago\) \(project zz\)/);
+  const h = curateFx(); h.skip({ reason: 'no-key', project: null }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(h.notice(), /bg curate skipped: no-key \(40m ago\)$/m);
+});
+test('curateNoticeLine: corrupt status.json shows nothing', () => {
+  const f = curateFx(); put(f.bank, '.cache/curate/20261105-100000-cn/status.json', '{nope');
+  assert.doesNotMatch(f.notice(), /curate run|bg curate/);
+});
+test('curateNoticeLine: empty proj shows the global ready notice with its project; no run shows nothing', () => {
+  const f = curateFx(); f.status('20261105-100000-zz', { state: 'ready', at: AGO3D(), project: 'zz' });
+  assert.match(f.notice(''), /curate run 20261105-100000-zz ready \(3d\) - run \/curate review - background curate paused \(project zz\)/);
+  assert.equal(curateFx().notice(''), '');
+});
+test('curateNoticeLine: failed run shows step and age', () => {
+  const f = curateFx(); f.status('20261108-100000-cn', { state: 'failed', step: 'extract', at: Date.now() - 2 * 36e5 - 6e4 });
+  assert.match(f.notice(), /bg curate failed: extract \(2h ago\)/);
+});
+test('curateNoticeLine: ready plus skip shows only ready', () => {
+  const f = curateFx(); f.status('20261105-100000-cn', { state: 'ready', at: AGO3D() }); f.skip({ reason: 'no-key' });
+  const o = f.notice(); assert.match(o, /ready \(3d\)/); assert.doesNotMatch(o, /skipped/);
+});
+test('curateNoticeLine: ready run shows id and age in days and paused clause', () => {
+  const f = curateFx(); f.status('20261105-100000-cn', { state: 'ready', at: AGO3D() });
+  assert.match(f.notice(), /curate run 20261105-100000-cn ready \(3d\) - run \/curate review - background curate paused/);
+});
 test('curateNoticeLine: skip older than 24 h shows nothing', () => {
   const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - DAY - 6e4);
   assert.doesNotMatch(f.notice(), /bg curate/);
+});
+test('curateNoticeLine: skip record shows reason and age', () => {
+  const f = curateFx(); f.skip({ reason: 'no-key' }, Date.now() - 40 * 6e4 - 6e3);
+  assert.match(f.notice(), /bg curate skipped: no-key \(40m ago\)/);
 });
 
 test('context commands with missing bank: every block is absent and exits 0', () => {

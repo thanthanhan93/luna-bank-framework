@@ -246,13 +246,13 @@ test('hooks.json: SessionEnd is one command hook: log-stub then sync --bg, timeo
   assert.match(hook.command.slice(stub, sync), /;\s*node "[^"]*$/);
 });
 
-test('hooks.json: SessionStart skips glossary, protocol and index on resume; rules and skills run on resume', () => {
+test('hooks.json: SessionStart skips glossary and protocol on resume; rules and skills run on resume', () => {
   const ss = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
   const names = g => g.hooks.map(x => x.command.split('bank.mjs" ')[1]);
   assert.equal(ss.length, 3);
   assert.equal(ss[0].matcher, 'startup|clear|compact');
   assert.ok(!ss[0].matcher.includes('resume'));
-  assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol', 'context index', 'guard run subagent-start --cli claude']);
+  assert.deepEqual(names(ss[0]), ['context glossary', 'context protocol', 'guard run subagent-start --cli claude']);
   assert.ok(ss[1].matcher.includes('resume'));
   assert.ok(!ss[0].matcher.includes('fork'));
   assert.ok(ss[1].matcher.includes('fork') && ss[2].matcher.includes('fork'));
@@ -407,14 +407,14 @@ const sessionStartCmds = (source) => {
   return ss.filter(g => claudeMatches(g, source)).flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1]));
 };
 
-test('Claude Code SessionStart startup/clear/compact: runs glossary, protocol, index, rules and skills commands', () => {
+test('Claude Code SessionStart startup/clear/compact: runs glossary, protocol, rules and skills commands', () => {
   const bank = tmp(), repo = mkrepo('cc-ss'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
   put(bank, 'rules/cc-ss/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nCC RULE\n');
   put(bank, 'knowledge/cc-ss/n.md', '---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: CC NOTE\n---\nbody\n');
   put(bank, 'skills/cc-ss/sk/SKILL.md', '---\nname: sk\ndescription: CC SKILL\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
   for (const ev of ['startup', 'clear', 'compact']) {
     const cmds = sessionStartCmds(ev).filter(c => c.startsWith('context '));
-    assert.deepEqual(cmds, ['context glossary', 'context protocol', 'context index', 'context rules', 'context skills'], ev);
+    assert.deepEqual(cmds, ['context glossary', 'context protocol', 'context rules', 'context skills'], ev);
   }
   const outs = Object.fromEntries(sessionStartCmds('startup').filter(c => c.startsWith('context ')).map(c => {
     const r = run(bank, repo, ...c.split(' '));
@@ -423,7 +423,6 @@ test('Claude Code SessionStart startup/clear/compact: runs glossary, protocol, i
   }));
   assert.match(outs['context glossary'], /# Bank glossary/);
   assert.match(outs['context protocol'], /# Memory bank protocol/);
-  assert.match(outs['context index'], /CC NOTE/);
   assert.match(outs['context rules'], /CC RULE/);
   assert.match(outs['context skills'], /CC SKILL/);
 });

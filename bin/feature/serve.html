@@ -2906,7 +2906,7 @@ const PARTS = [
   { key: 'index', label: 'index', group: 'switch', css: '--part-index' },
   { key: 'skills', label: 'skills', group: 'switch', css: '--part-skills' },
 ];
-const partChars = (p, sh, z) => p.group === 'always' ? sh[p.src] : z.parts[p.key];
+const partChars = (p, sh, z) => (p.group === 'always' ? sh[p.src] : z.parts[p.key]) ?? 0;
 const partDot = p => { const d = el('span', null, 'dot'); d.style.background = `var(${p.css})`; return d; };
 const scopeRow = (c, scope) => c.sizes.find(r => r.scope === scope);
 const sumParts = (list, sh, z) => list.reduce((n, p) => n + partChars(p, sh, z), 0);

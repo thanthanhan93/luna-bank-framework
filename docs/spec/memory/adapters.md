@@ -187,7 +187,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `agent-isolation` | done: PreToolUse (Agent) | n/a: Claude Agent tool isolation field has no counterpart | n/a: Claude Agent tool isolation field has no counterpart in agy invoke_subagent |
 | `backlog sync` | done: SessionStart | done: context hook | done: SessionStart |
 | `context glossary` | done: SessionStart | done: context hook | done: SessionStart |
-| `context index` | done: SessionStart | done: context hook | done: SessionStart |
+| `context index` | n/a: manual CLI command only (removed from SessionStart) | n/a: manual CLI command only (removed from context hook) | done: SessionStart |
 | `context protocol` | done: SessionStart | done: context hook | done: SessionStart |
 | `context role` | n/a: hooks read role map directly | done: context hook | done: SessionStart |
 | `context rules` | done: SessionStart | done: context hook (--global) | done: SessionStart (--global) |

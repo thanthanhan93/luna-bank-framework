@@ -44,8 +44,8 @@ test('v2 default export: id + setup only', async () => {
   assert.deepEqual(Object.keys(plugin).sort(), ['id', 'setup']);
 });
 
-test('system prompt: global rules, INDEX from the session dir', async () => {
-  assert.match((await getDefaultSys()).first, /GLOBAL RULE[\s\S]*NOTE SUMMARY/);
+test('system prompt: global rules before the skills part', async () => {
+  assert.match((await getDefaultSys()).first, /GLOBAL RULE[\s\S]*# SKILLS:/);
 });
 
 test('system prompt: global rules over 10k are not truncated', async () => {
@@ -73,9 +73,9 @@ test('system prompt: protocol heading once, before the rules part; again once af
   assert.equal(count(again, H), 1); assert.ok(again.indexOf(H) < again.indexOf('GLOBAL RULE'));
 });
 
-test('system prompt: context sections inject in exact order glossary, protocol, rules, skills, index', async () => {
+test('system prompt: context sections inject in exact order glossary, protocol, rules, skills', async () => {
   const { first: out } = await getDefaultSys();
-  const pos = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', '# SKILLS:', '# INDEX:'].map(x => out.indexOf(x));
+  const pos = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', '# SKILLS:'].map(x => out.indexOf(x));
   assert.ok(pos[0] >= 0, 'glossary present');
   for (let i = 1; i < pos.length; i++) assert.ok(pos[i] > pos[i - 1], `section ${i} after section ${i - 1}`);
 });
@@ -88,10 +88,10 @@ test('system prompt: glossary once, right before the protocol; cached between; a
 });
 
 test('BANK_ADAPTER_TIMEOUT_MS is honoured: a 1 ms budget yields an empty system prompt, the default budget works', async () => {
-  await withReal('context:index', async p => {
+  await withReal('context:skills', async p => {
     assert.equal(await p.system('to1'), '');
   }, { env: { BANK_ADAPTER_TIMEOUT_MS: '1' } });
-  assert.match((await getDefaultSys()).first, /NOTE SUMMARY/);
+  assert.match((await getDefaultSys()).first, /P4 test skill/);
 });
 
 test('system prompt: no bank leaves no protocol block (no empty header)', async () => {
@@ -145,15 +145,15 @@ test('system prompt: rule with legacy paths: frontmatter loads as a plain rule',
   assert.match(out, /SRC LESSON/); assert.match(out, /GO LESSON/);
 });
 
-test('session lookup failure: falls back to ctx.location, does not cache', () => withReal('context:index', async p => {
-  assert.match(await p.system('s4'), /NOTE SUMMARY/);
-  put('knowledge/p4/n.md', '---\nsource: a:1\ncreated: 2026-01-01\nsummary: NOTE SUMMARY NEW\n---\nx\n'); p.opt.getFails = false;
-  assert.match(await p.system('s4'), /NOTE SUMMARY NEW/);
-  assert.match(await p.system('s4'), /NOTE SUMMARY NEW/);
-  put('knowledge/p4/n.md', '---\nsource: a:1\ncreated: 2026-01-01\nsummary: NOTE SUMMARY\n---\nx\n');
-  assert.match(await p.system('s4'), /NOTE SUMMARY NEW/);
+test('session lookup failure: falls back to ctx.location, does not cache', () => withReal('context:skills', async p => {
+  assert.match(await p.system('s4'), /P4 test skill/);
+  put('skills/p4/sk1/SKILL.md', '---\nname: sk1\ndescription: P4 test skill NEW\nsource: test:1\ncreated: 2026-01-01\n---\nbody\n'); p.opt.getFails = false;
+  assert.match(await p.system('s4'), /P4 test skill NEW/);
+  assert.match(await p.system('s4'), /P4 test skill NEW/);
+  put('skills/p4/sk1/SKILL.md', '---\nname: sk1\ndescription: P4 test skill description\nsource: test:1\ncreated: 2026-01-01\n---\nbody\n');
+  assert.match(await p.system('s4'), /P4 test skill NEW/);
   await p.hooks.compaction({ sessionID: 's4' });
-  assert.match(await p.system('s4'), /NOTE SUMMARY(?! NEW)/);
+  assert.match(await p.system('s4'), /P4 test skill(?! NEW)/);
 }, { getFails: true }));
 
 const skillMd = d => `---\nname: x\ndescription: ${d}\nsource: user 2026-10-31 "q"\ncreated: 2026-10-31\n---\nbody\n`;
@@ -286,12 +286,12 @@ test('config: adapter timeout comes from config/defaults.json', async () => {
   }
 });
 
-test('opencode main session: joins glossary, protocol, global and project rules, skills, index in order and caches per session', async () => {
+test('opencode main session: joins glossary, protocol, global and project rules and skills in order and caches per session', async () => {
   put('rules/p4/proj-order.md', '---\nsource: x\ncreated: 2026-01-01\n---\nPROJECT ORDER RULE\n');
   try {
     await withReal('context', async p => {
       const out1 = await p.system('ses_order_cache');
-      const markers = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', 'PROJECT ORDER RULE', '# SKILLS:', '# INDEX:'];
+      const markers = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', 'PROJECT ORDER RULE', '# SKILLS:'];
       const pos = markers.map(m => out1.indexOf(m));
       assert.ok(pos[0] >= 0, 'glossary present');
       for (let i = 1; i < pos.length; i++) assert.ok(pos[i] > pos[i - 1], `${markers[i]} after ${markers[i - 1]}`);
@@ -305,10 +305,10 @@ test('opencode main session: joins glossary, protocol, global and project rules,
 
 test('opencode session lookup: empty directory falls back to ctx.location and main-session treatment, uncached, retries next call', async () => {
   let reply = { parentID: 'ses_parent' };
-  await withReal('context:protocol,context:index,context:subagent', async p => {
+  await withReal('context:protocol,context:skills,context:subagent', async p => {
     const first = await p.system('ses_nodir1');
     assert.match(first, /# Memory bank protocol/);
-    assert.match(first, /NOTE SUMMARY/);
+    assert.match(first, /P4 test skill/);
     reply = { location: { directory: repo }, parentID: 'ses_parent' };
     const second = await p.system('ses_nodir1');
     assert.doesNotMatch(second, /# Memory bank protocol/);
@@ -326,7 +326,7 @@ test('context command failure: failed context command omits only that block in o
     const e = { sessionID: 'ses_failblk', system: [] };
     await p.hooks.context(e);
     const joined = e.system.map(x => x.text).join('\n');
-    for (const b of ['glossary', 'protocol', 'rules', 'index']) assert.match(joined, new RegExp(`BLOCK:${b}`));
+    for (const b of ['glossary', 'protocol', 'rules']) assert.match(joined, new RegExp(`BLOCK:${b}`));
     assert.doesNotMatch(joined, /BLOCK:skills/);
   });
 
@@ -342,13 +342,12 @@ test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open
   const b = mkbank(), rDir = mkrepo('oc-role'), br = execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: rDir, encoding: 'utf8' }).trim();
   putBank(b, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC GLOBAL RULE\n');
   putBank(b, 'rules/oc-role/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC PROJ RULE\n');
-  putBank(b, 'knowledge/oc-role/n.md', '---\nsource: x\ncreated: 2026-01-01\nsummary: OC NOTE\n---\nbody\n');
   putBank(b, 'guards/global/inj/GUARD.md', `---\nid: inj\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: subagent-start\neffect: inject\n---\nrole guard\n`);
   putBank(b, 'guards/global/inj/check.mjs', 'export default e => ({ fire: !!e.agent_id, detail: String(e.agent_type || "") + ":" + String(!!e.top_level_worker) });\n');
   assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_lead', '--role', 'lead']).status, 0);
   assert.equal(spawnReal(b, rDir, ['role-register', '--terminal', 'term_oc_rev', '--role', 'reviewer']).status, 0);
 
-  await withReal('context:role,context:glossary,context:protocol,context:index,context:subagent,guard:run:subagent-start', async p => {
+  await withReal('context:role,context:glossary,context:protocol,context:subagent,guard:run:subagent-start', async p => {
     const runCase = (handle, sid, extraEnv = {}) => withEnv({
       MEMORY_BANK: b,
       ORCA_TERMINAL_HANDLE: handle,
@@ -367,18 +366,16 @@ test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open
     const lead = await runCase('term_oc_lead', 'ses_oc_lead1', { BANK_DISPATCH: '1' });
     assert.match(lead.system, /# Bank glossary/);
     assert.match(lead.system, /# Memory bank protocol/);
-    assert.match(lead.system, /OC NOTE/);
     assert.doesNotMatch(lead.system, /role guard/);
 
     const worker = await runCase('term_oc_rev', 'ses_oc_rev1');
-    assert.doesNotMatch(worker.system, /# Bank glossary|# Memory bank protocol|OC NOTE/);
+    assert.doesNotMatch(worker.system, /# Bank glossary|# Memory bank protocol/);
     assert.match(worker.system, /OC GLOBAL RULE/);
     assert.match(worker.system, /OC PROJ RULE/);
     assert.match(worker.system, /inj: role guard\nreviewer:true/);
 
     const miss = await runCase('term_oc_miss', 'ses_oc_miss1', { ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '60', BANK_ROLE_MAP_POLL_MS: '15' });
     assert.match(miss.system, /# Bank glossary/);
-    assert.match(miss.system, /OC NOTE/);
     assert.doesNotMatch(miss.system, /role guard/);
     assert.match(readFileSync(join(b, '.cache/role-map-misses.jsonl'), 'utf8'), /term_oc_miss/);
   }, { dir: rDir });
