@@ -6,13 +6,13 @@
 - **Extends:** ADR 0037 (layer membership definitions).
 
 ## Context
-- `protocol/rule-skill.md:11` requires a rule body's top line phrased "when X, do Y", yet Rules condition (4) demoted any trigger a skill description line could name: read together, no rule could exist.
+- `prompts/protocol/rule-skill.md:11` requires a rule body's top line phrased "when X, do Y", yet Rules condition (4) demoted any trigger a skill description line could name: read together, no rule could exist.
 - Conditions (1) "self-hidden: nothing in the situation prompts a lookup" and (4) "not demotable" stated one test twice without naming it; ADR 0037 defined the four conditions but left the boundary inside them implicit.
 
 ## Decision
 - The rule/skill boundary is reachability of the trigger moment by skill retrieval.
 - Three unreachable shapes: (A) the behaviour applies continuously during generation, with no action pause to fire on; (B) the trigger is a cue nothing else in the work attends to; (C) recognizing the moment takes this instruction's own content. A trigger naming an attended action at a pause is reachable: that lesson is a skill.
-- Conditions (1) and (4) in `protocol/protocol.md` state this in place; four slots kept. Condition (2) stays the rule/knowledge boundary (does vs believes); condition (3) stays witness admission.
+- Conditions (1) and (4) in `prompts/protocol/protocol.md` state this in place; four slots kept. Condition (2) stays the rule/knowledge boundary (does vs believes); condition (3) stays witness admission.
 - A rule with several trigger moments stays a rule when any one moment is unreachable: a skill cannot inject for one moment only.
 - Composition is generation: choices made while writing a command or a document (a pipe suffix, a `=word`, a date-slice expression, a restated sentence) have no action pause to fire on, and at any pause nothing distinguishes the hazardous instance.
 - A skill description counts as firing at the right moment only when its own semantics pick the trigger moments out of what the situation visibly presents at a pause: a broad superset (every command, every doc, every mention) does not count, and naming an unmarked property (stale, differs, restated) makes the description the instruction.

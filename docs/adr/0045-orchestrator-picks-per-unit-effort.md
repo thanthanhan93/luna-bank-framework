@@ -6,11 +6,11 @@
 
 ## Context
 
-`pstack/models.md` fixed the reasoning effort in each role's cell (claude `@level`, opencode `#variant`, agy name suffix), and `pstack/bank.md:9` plus `pstack/orca.md:11` forbade the agent from changing it. The owner found this too rigid: the orchestrator dispatched every unit at the cell's fixed variant without judging the unit, so routine work overpaid and hard work underpaid.
+`prompts/pstack/models.md` fixed the reasoning effort in each role's cell (claude `@level`, opencode `#variant`, agy name suffix), and `prompts/pstack/bank.md:9` plus `prompts/pstack/orca.md:11` forbade the agent from changing it. The owner found this too rigid: the orchestrator dispatched every unit at the cell's fixed variant without judging the unit, so routine work overpaid and hard work underpaid.
 
 ## Decision
 
-- The orchestrator picks the effort per unit of work, starting from the `default effort` row in `pstack/models.md` (`medium`).
+- The orchestrator picks the effort per unit of work, starting from the `default effort` row in `prompts/pstack/models.md` (`medium`).
 - Opencode is the exception: its default is the model's default variant, expressed by passing the bare `provider/model` with no `#variant` (glm variants are `low|high|max` only).
 - The model stays the cell's fixed model per role. Per-unit model choice is out of scope for now.
 - Every effort choice is recorded with its reason as one `DEFAULT:` bank backlog comment.
@@ -19,7 +19,7 @@
 ## Consequences
 
 - Dispatch effort is agent-judged: an agent can spend more than the owner would on one unit. The default `medium`, the preset `cheap`, and the recorded reason bound this.
-- `pstack/bank.md:9` and `pstack/orca.md:11` no longer forbid effort changes; poteto-mode's own "Match the model to the job" rule (SKILL.md:99) sets the adjustment scale.
+- `prompts/pstack/bank.md:9` and `prompts/pstack/orca.md:11` no longer forbid effort changes; poteto-mode's own "Match the model to the job" rule (SKILL.md:99) sets the adjustment scale.
 - `bank setup` regenerates the three sheets with bare models and the `default effort: medium` line; a `bank setup` re-run after merge makes them live.
 - Reversing back is a table edit plus a lint revert; no data migration.
 
