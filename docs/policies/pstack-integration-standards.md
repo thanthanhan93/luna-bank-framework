@@ -1,0 +1,30 @@
+# Pstack extension standards
+
+Read this standard before changing a pstack extension, its installation, or an orchestration prompt that invokes pstack.
+
+## Find the extension point
+
+1. Read `prompts/pstack/version` and locate that version's installed `poteto-mode/SKILL.md` and relevant bundled playbook.
+2. Trace when pstack loads the extension, which playbook it applies to, and which instruction owns the behavior you want to change.
+3. State the outcome and the point in the run when the change must act.
+4. Classify that point as a bundled playbook step, a rule in `poteto-mode/SKILL.md`, a routed skill, model configuration, or behavior outside pstack.
+5. For a playbook step, use the extension contract in the installed `poteto-mode/SKILL.md` and anchor the change to the relevant bundled step.
+6. If the change targets a rule outside playbook steps, verify that an extension can reach it before writing a prompt override.
+7. If no supported extension point reaches the behavior, propose a pstack change or a tested adapter and state its maintenance cost.
+
+## Keep extensions reviewable
+
+- Explain why the chosen extension point is reached in the target run; a valid anchor alone does not prove the extension loads.
+- Put one change at the point where it acts, and cite the existing owner for definitions and lifecycle rules instead of copying them.
+- When a new instruction replaces old behavior, remove or replace the competing instruction.
+- When two systems track the same work, name the authoritative state and the rule for resolving differences.
+- Keep the reason for a structural choice in an ADR, not in the extension prompt.
+
+## Verify behavior
+
+1. Run the installed pstack `check-playbooks.mjs` for changed playbooks; it checks anchors, not behavior.
+2. Exercise the target run with the pinned pstack version and inspect the extension loaded, tool calls, and resulting state.
+3. For a claimed behavior fix, compare the same case before and after the change.
+4. Test each CLI on which the behavior must hold and report any CLI not tested.
+
+The orchestration goal is in `docs/goals.md` under "orchestrate"; the behavior contract is in `docs/spec/orchestrate/README.md`.
