@@ -1,10 +1,12 @@
 // Forever sources for measures that read durable trees and history.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
-import { ROOT } from '../../infra/roots.mjs';
+import { ROOT, BANK } from '../../infra/roots.mjs';
+import { cfg } from '../../infra/config.mjs';
 import { git } from '../../infra/git.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, load, mds } from '../../infra/fs.mjs';
+import { auditDir, initCacheDir } from '../../entity/cache.mjs';
 import { knowledgeFiles, notesRoot } from '../../entity/note.mjs';
 import { WORK_DIR, AUDIT_DIR } from '../../entity/layers.mjs';
 import { judgeDir, ISO_WEEK_RE, readHistory } from '../../entity/audit-history.mjs';
@@ -56,8 +58,27 @@ function repo({ repo = ROOT } = {}) {
   return { root: repo, promptTree, history: git('log', '--format=%cI%x09%s', { cwd: repo, long: true }) };
 }
 
-function prs({ repo = ROOT } = {}) {
-  const rows = mergedPrs(repo, PR_FIELDS);
+const prsCachePath = bank => join(auditDir(bank), 'gh-merged-prs.json');
+
+export function cachedPrs({ bank, now = Date.now(), ttl = cfg('gh.merged_prs_cache_ttl_ms'), fetch } = {}) {
+  const path = prsCachePath(bank), tmpPath = `${path}.tmp-${process.pid}`;
+  const read = () => { try { const c = JSON.parse(readFileSync(path, 'utf8')); return Array.isArray(c.prs) ? c : null; } catch { return null; } };
+  const cached = read();
+  if (cached && now - cached.at < ttl) return cached.prs;
+  const rows = fetch ? fetch() : mergedPrs(ROOT, PR_FIELDS);
+  if (Array.isArray(rows)) {
+    try {
+      initCacheDir(bank);
+      mkdirSync(auditDir(bank), { recursive: true });
+      writeFileSync(tmpPath, JSON.stringify({ at: now, prs: rows }));
+      renameSync(tmpPath, path);
+    } catch { }
+  }
+  return (Array.isArray(rows) || !cached) ? rows : cached.prs;
+}
+
+function prs({ repo = ROOT, bank = BANK, now = Date.now() } = {}) {
+  const rows = cachedPrs({ bank, now, fetch: () => mergedPrs(repo, PR_FIELDS) });
   if (!rows) throw new Error('merged PRs unavailable');
   return rows;
 }

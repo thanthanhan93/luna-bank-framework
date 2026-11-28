@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { FOREVER } from './forever.mjs';
+import { FOREVER, cachedPrs } from './forever.mjs';
 import { runMeasures } from './measure-run.mjs';
 
 test('bank tree exposes current notes and logs', () => {
@@ -51,6 +51,28 @@ test('loader failure is reported for its measure without stopping other measures
   const unit = id => ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: () => [] } }) });
   const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders: { prs: () => { throw new Error('merged PRs unavailable'); } } });
   assert.deepEqual(result.results.map(r => [r.id, r.error]), [['a', 'merged PRs unavailable'], ['b', 'merged PRs unavailable']]);
+});
+
+test('a forever loader runs once per report run and every measure reads the same value', async () => {
+  const unit = id => ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: (_rows, { period, forever }) => [{ period, value: forever.prs.v, n: 1 }] } }) });
+  let calls = 0;
+  const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders: { prs: () => { calls++; return { v: calls }; } } });
+  assert.equal(calls, 1);
+  assert.deepEqual(result.results.map(r => [r.id, r.value]), [['a', 1], ['b', 1]]);
+});
+
+test('cachedPrs: fresh cache skips the fetch, stale refetches, failed fetch falls back to the stale cache, corrupt cache refetches', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-prs-cache-'));
+  const ttl = 1000;
+  let fetched = 0;
+  const ok = () => ({ rows: [{ number: ++fetched }], fetch: () => [{ number: fetched }] });
+  const { rows: r1 } = ok();
+  assert.deepEqual(cachedPrs({ bank, now: 5000, ttl, fetch: () => r1 }), [{ number: 1 }]);
+  assert.deepEqual(cachedPrs({ bank, now: 5500, ttl, fetch: () => { throw new Error('must not fetch'); } }), [{ number: 1 }], 'fresh cache skips the fetch');
+  assert.deepEqual(cachedPrs({ bank, now: 7000, ttl, fetch: () => null }), [{ number: 1 }], 'failed fetch falls back to the stale cache');
+  assert.deepEqual(cachedPrs({ bank, now: 8000, ttl, fetch: () => [{ number: 2 }] }), [{ number: 2 }], 'stale cache refetches');
+  writeFileSync(join(bank, '.cache/audit/gh-merged-prs.json'), '{nope');
+  assert.deepEqual(cachedPrs({ bank, now: 9000, ttl, fetch: () => [{ number: 3 }] }), [{ number: 3 }], 'corrupt cache refetches');
 });
 
 test('repo loader reads the committed prompt tree filtered to *.md', () => {

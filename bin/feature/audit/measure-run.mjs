@@ -59,7 +59,7 @@ export function runMeasure(m, rowsByKind, { now, forever = {} } = {}) {
 }
 
 export async function runMeasures({ bank, now = Date.now(), ids = null, offline = false, list = MEASURES, loaders = FOREVER } = {}) {
-  const results = [], skippedRows = [], skippedMeasures = [];
+  const results = [], skippedRows = [], skippedMeasures = [], foreverCache = new Map();
   for (const { name, load } of list) {
     if (ids && !ids.includes(name)) continue;
     const m = (await load()).default;
@@ -71,7 +71,8 @@ export async function runMeasures({ bank, now = Date.now(), ids = null, offline 
     let failure = null;
     for (const n of need) {
       if (!loaders[n]) { failure = `no forever loader ${n}`; break; }
-      try { forever[n] = loaders[n]({ bank, now }); } catch (e) { failure = e.message; break; }
+      if (foreverCache.has(n)) { forever[n] = foreverCache.get(n); continue; }
+      try { const v = loaders[n]({ bank, now }); forever[n] = v; foreverCache.set(n, v); } catch (e) { failure = e.message; break; }
     }
     results.push(...(failure ? [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: failure }] : runMeasure(m, byKind, { now, forever })));
   }
