@@ -15,9 +15,9 @@ Read now, at session start:
 ## Standards
 
 - Before editing code (`bin/`, `adapters/`, `hooks/`, `tools/`): Read `docs/policies/coding-standards.md`.
-- Before editing a product prompt (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/`): Read `docs/policies/design-standards.md`.
+- Before editing a product prompt (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/`): Read `docs/policies/prompt-standards.md`.
 - Before editing `hooks/` or `adapters/`, or adding a hook event: Read `docs/policies/hook-standards.md`.
-- Before adding or editing a page under `docs/guide/` or `mkdocs.yml`: Read `docs/policies/behavior-guide-standards.md`.
+- Before adding or editing `README.md`, a page under `docs/guide/`, or `mkdocs.yml`: Read `docs/policies/human-docs-standards.md`.
 - Before changing `prompts/pstack/`, its setup code, or orchestration prompts that delegate to pstack: Read `docs/policies/pstack-integration-standards.md`.
 
 ## Commands
