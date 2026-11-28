@@ -537,8 +537,8 @@ T('invariant: engine reads declarations on each dispatch and never writes guard 
   assert.deepEqual(snap(), edited);
 });
 
-T('role map: SessionStart runs subagent-start only for worker roles, marks worker session, bounds wait+dispatch, and sets top_level_worker on top-level calls only', async () => {
-  const { writeRoleEntry, isWorkerSession } = await import('../entity/role-map.mjs');
+T('role map: SessionStart runs subagent-start only for worker roles, marks registered sessions, bounds wait+dispatch, and sets top_level_worker on top-level calls only', async () => {
+  const { writeRoleEntry, isWorkerSession, readSessionRoles } = await import('../entity/role-map.mjs');
   const bank = mkbank();
   addGuard(bank, 'sub-inj', { event: 'subagent-start', effect: 'inject' }, 'budget', 'export default e => ({ fire: !!e.agent_id, detail: String(e.agent_type || "") });');
   addGuard(bank, 'no-nest', { event: 'before-tool', effect: 'block', 'match-tool': 'Agent' }, 'blocked', 'export default e => ({ fire: !!e.agent_id && e.top_level_worker !== true });');
@@ -551,6 +551,7 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks worke
   );
   assert.equal(leadStart.reply, null);
   assert.equal(leadStart.wrote, false);
+  assert.equal(readSessionRoles(bank).get('ses-lead'), 'lead');
   assert.equal(isWorkerSession('ses-lead', bank), false);
 
   const workerStart = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_rev', BANK_ROLE_MAP_WAIT_MS: '50' }, () =>
@@ -581,8 +582,8 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks worke
   assert.equal(nestedAgent.reply.hookSpecificOutput.permissionDecision, 'deny');
 });
 
-T('role map: non-SessionStart worker dispatch marks worker session role without SessionStart', async () => {
-  const { writeRoleEntry, readSessionRoles } = await import('../entity/role-map.mjs');
+T('role map: non-SessionStart dispatch marks registered session roles including lead without SessionStart', async () => {
+  const { writeRoleEntry, readSessionRoles, isWorkerSession } = await import('../entity/role-map.mjs');
   const bank = mkbank();
   addGuard(bank, 'no-rm', BLOCK);
   writeRoleEntry('term_agy_imp', 'implementer', { bank });
@@ -597,5 +598,6 @@ T('role map: non-SessionStart worker dispatch marks worker session role without 
 
   const roles = readSessionRoles(bank);
   assert.equal(roles.get('ses-agy-imp'), 'implementer');
-  assert.equal(roles.has('ses-agy-lead'), false);
+  assert.equal(roles.get('ses-agy-lead'), 'lead');
+  assert.equal(isWorkerSession('ses-agy-lead', bank), false);
 });

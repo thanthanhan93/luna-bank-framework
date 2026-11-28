@@ -29,10 +29,8 @@ export function logStub(input) {
   if (!isDir(BANK)) return false;
   const handle = orcaTerminalHandle();
   const roleEntry = handle ? readRoleEntry(handle, BANK) : null;
-  if (roleEntry?.mode === 'worker') {
-    markWorkerSession(h.session_id, BANK, roleEntry.role);
-    return false;
-  }
+  if (roleEntry?.role) markWorkerSession(h.session_id, BANK, roleEntry.role);
+  if (roleEntry?.mode === 'worker') return false;
   if (h.session_id && isWorkerSession(h.session_id, BANK)) return false;
   if (h.cwd && isDir(h.cwd)) process.chdir(h.cwd);
   const dir = resolveDir(h.cwd), proj = dir && project(dir);

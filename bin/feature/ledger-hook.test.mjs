@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT } from '../infra/roots.mjs';
 import { readActions } from '../entity/action-ledger.mjs';
-import { writeRoleEntry } from '../entity/role-map.mjs';
+import { readRoleEntry, writeRoleEntry } from '../entity/role-map.mjs';
 import { linkText } from '../entity/backlog.mjs';
 import throughputMeasure from './audit/measure/backlog-throughput-and-merge-time.mjs';
 
@@ -384,4 +384,79 @@ test('verdict normalization maps aliases, handles bold **VERDICT:**, and stores 
     assert.equal(reviews[i].meta.verdict, cases[i].verdict);
     assert.equal(reviews[i].meta.verdict_raw, cases[i].raw);
   }
+});
+
+test('orca worker-start registers role-map from spec, falls back to worker-show when terminal omitted, and skips unknown or --task/--retry-of', (t) => {
+  const { root, bank, repo, wt, proj, env } = makeSandbox(t);
+  const specLead = join(root, 'lead-spec.md');
+  writeFileSync(specLead, 'Read prompts/agents/lead.md and act as that role.\n');
+
+  // 1. Inline --spec with worker role and terminal in output registers role-map immediately.
+  const r1 = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-reg-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent antigravity --worktree path:${wt} --spec "Read prompts/agents/implementer.md" --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_reg1', terminal: 'term_reg_impl' } }),
+  }, { cwd: repo, env });
+  assert.equal(r1.status, 0);
+  const implEntry = readRoleEntry('term_reg_impl', bank);
+  assert.equal(implEntry?.role, 'implementer');
+  assert.equal(implEntry?.mode, 'worker');
+
+  // 2. --spec-file with lead role and no terminal in output falls back to `orca orchestration worker-show --dispatch <id> --json`.
+  const binDir = join(root, 'fake-bin');
+  mkdirSync(binDir, { recursive: true });
+  const fakeOrca = join(binDir, 'orca');
+  writeFileSync(fakeOrca, `#!/bin/sh
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-show" ] && [ "$3" = "--dispatch" ] && [ "$4" = "ctx_reg2" ]; then
+  printf '{"ok":true,"result":{"dispatchId":"ctx_reg2","terminal":"term_reg_lead"}}\\n'
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+  const r2 = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-reg-2',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent claude --worktree path:${wt} --spec-file ${specLead} --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_reg2' } }),
+  }, { cwd: repo, env: { ...env, PATH: `${binDir}:${env.PATH || ''}` } });
+  assert.equal(r2.status, 0);
+  const leadEntry = readRoleEntry('term_reg_lead', bank);
+  assert.equal(leadEntry?.role, 'lead');
+  assert.equal(leadEntry?.mode, 'main');
+
+  // 3. --task / --retry-of (no spec -> role=?) and unknown role write dispatch row but no role-map entry.
+  const r3 = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-reg-3',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --task task_123 --retry-of ctx_old --worktree path:${wt} --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_reg3', terminal: 'term_reg_task' } }),
+  }, { cwd: repo, env });
+  assert.equal(r3.status, 0);
+  assert.equal(readRoleEntry('term_reg_task', bank), null);
+
+  const r4 = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-reg-4',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --worktree path:${wt} --spec "Read prompts/agents/not-a-role.md" --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_reg4', terminal: 'term_reg_unknown' } }),
+  }, { cwd: repo, env });
+  assert.equal(r4.status, 0);
+  assert.equal(readRoleEntry('term_reg_unknown', bank), null);
+
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.meta?.dispatch_id, r.role, r.actor ?? null]), [
+    ['ctx_reg1', 'implementer', 'term_reg_impl'],
+    ['ctx_reg2', 'lead', 'term_reg_lead'],
+    ['ctx_reg3', '?', 'term_reg_task'],
+    ['ctx_reg4', 'not-a-role', 'term_reg_unknown'],
+  ]);
 });

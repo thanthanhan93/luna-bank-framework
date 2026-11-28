@@ -46,14 +46,16 @@ export default {
       'session-cost': [
         row('claude-code', 's1'),
         row('claude-code', 's2'),
+        row('claude-code', 's3'),
         row('opencode', 'ses_p'),
         row('opencode', 'ses_c', 'ses_p'),
         row('agy', 'agy_w'),
       ],
     },
-    forever: { 'session-roles': { s2: 'reviewer', agy_w: 'implementer' } },
+    forever: { 'session-roles': { s2: 'reviewer', s3: 'lead', agy_w: 'implementer' } },
     expected: [
       { id: 'sessions-per-cli-role-week.agy.implementer', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: [] },
+      { id: 'sessions-per-cli-role-week.claude-code.lead', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: [] },
       { id: 'sessions-per-cli-role-week.claude-code.main', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: [] },
       { id: 'sessions-per-cli-role-week.claude-code.reviewer', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: [] },
       { id: 'sessions-per-cli-role-week.opencode.main', period: '2026-W48', value: 1, n: 1, unit: 'sessions', missing: [] },

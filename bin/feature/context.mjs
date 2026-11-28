@@ -132,7 +132,7 @@ async function roleMain(args) {
     return 0;
   }
   const r = await resolveHandleRole(orcaTerminalHandle(), { bank: BANK, source: 'opencode' });
-  if (r.mode === 'worker' && sid) markWorkerSession(sid, BANK, r.role);
+  if (r.hit && r.role && sid) markWorkerSession(sid, BANK, r.role);
   process.stdout.write(JSON.stringify({ hit: r.hit, role: r.role, mode: r.mode }) + '\n');
   return 0;
 }

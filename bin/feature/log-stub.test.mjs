@@ -666,4 +666,13 @@ test('log-stub: worker role skips stub and marks session so later log-sweep skip
   const lRes = spawnBank(['log-stub'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: 'term_l' }, cwd: repo, input: JSON.stringify({ session_id: 'ld123456-bbbb', transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }) });
   assert.equal(lRes.status, 0);
   assert.equal(readdirSync(join(bank, 'work/ws-stub/log')).filter(f => f.includes('-stub-ld123456')).length, 1);
+
+  const trLeadSweep = join(home, '.claude/projects/p', 'ls123456-cccc.jsonl');
+  writeFileSync(trLeadSweep, JSON.stringify({ type: 'user', sessionId: 'ls123456-cccc', cwd: repo, timestamp: '2026-01-01T00:00:00Z', message: { content: 'lead sweep' } }) + '\n');
+  spawnSync('node', ['-e', `require('fs').utimesSync(${JSON.stringify(trLeadSweep)}, ${old}, ${old})`]);
+  const cRes = spawnBank(['context', 'role', '--session', 'ls123456-cccc'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: 'term_l' }, cwd: repo });
+  assert.equal(cRes.status, 0);
+  const swLead = spawnBank(['log-sweep'], { env: { ...process.env, HOME: home, MEMORY_BANK: bank }, cwd: tmp() });
+  assert.equal(swLead.status, 0);
+  assert.equal(readdirSync(join(bank, 'work/ws-stub/log')).filter(f => f.includes('-stub-ls123456')).length, 1);
 });

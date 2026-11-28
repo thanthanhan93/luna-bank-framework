@@ -1,11 +1,13 @@
 // Dispatch and outcome ledger hook (`bank ledger-hook`): records dispatch, unit:done, review and pr:open rows from canonical hook JSON. Used by: bin/cmd/ledger-hook.mjs.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
+import { cfg } from '../infra/config.mjs';
 import { branch, project } from '../infra/git.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
 import { claimedBy } from '../entity/backlog.mjs';
-import { ROLES, orcaTerminalHandle, readRoleEntry } from '../entity/role-map.mjs';
+import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry } from '../entity/role-map.mjs';
 
 const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer', 'thermo-nuclear-code-quality-review-subagent', 'thermo-nuclear-review-subagent']);
 const AGENT_TOOLS = new Set(['Agent', 'Subagent', 'invoke_subagent']);
@@ -214,8 +216,30 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   );
 }
 
+function lookupOrcaTerminal(dispatchId, env) {
+  if (!dispatchId) return null;
+  let raw = '';
+  try {
+    raw = execFileSync('orca', ['orchestration', 'worker-show', '--dispatch', dispatchId, '--json'], {
+      env,
+      encoding: 'utf8',
+      timeout: cfg('timeouts.orca_ms'),
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
+  try {
+    const t = JSON.parse(raw)?.result?.terminal;
+    return typeof t === 'string' && isValidHandle(t) ? t : null;
+  } catch {
+    return null;
+  }
+}
+
 function handleOrcaWorkerStart(tokens, event, { bank, cwd, env, cli }) {
-  const { dispatchId, terminal } = parseOrcaWorkerStartOutput(event.tool_response);
+  const parsed = parseOrcaWorkerStartOutput(event.tool_response);
+  const { dispatchId } = parsed;
   if (!dispatchId) return;
   const rawAgent = readFlag(tokens, '--agent');
   const targetCli = CLI_MAP[rawAgent.toLowerCase()] || rawAgent || cli;
@@ -230,6 +254,11 @@ function handleOrcaWorkerStart(tokens, event, { bank, cwd, env, cli }) {
     if (existsSync(absSpec)) try { specText = readFileSync(absSpec, 'utf8'); } catch {}
   }
   const role = roleFromSpec(specText);
+  const knownRole = Boolean(roleMode(role));
+  const terminal = parsed.terminal || (knownRole ? lookupOrcaTerminal(dispatchId, env) : null);
+  if (knownRole && terminal && isValidHandle(terminal)) {
+    try { writeRoleEntry(terminal, role, { bank }); } catch {}
+  }
   const targetDir = wtPath && existsSync(wtPath) ? wtPath : cwd;
   const br = branch(targetDir) || undefined;
   const proj = project(targetDir);
