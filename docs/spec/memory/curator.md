@@ -83,7 +83,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| `drive` | normal: no open run | one detached `--drive-run` child (foreground driver, `manual`), prints `run <id> started` once a run appears within the start window (preflight worst case plus `curate_start_ms`) | - | test: bin/feature/curate/drive.test.mjs "drive: none -> one detached spawn with --skip-session, prints started" |
+| `drive` | normal: no open run | one detached `--drive-run` child (foreground driver, `manual`), prints `run <id> started` once a run appears within the start window (preflight worst case plus `curate.start_wait_ms`) | - | test: bin/feature/curate/drive.test.mjs "drive: none -> one detached spawn with --skip-session, prints started" |
 | `drive` | a ready run exists (the project's, else any project's when no `--project`) | `run <id> ready`, exit 0, no spawn | - | test: bin/feature/curate/drive.test.mjs "drive: ready run exists -> line, exit 0, no spawn" |
 | `drive` | the project has a running run | `run <id> running`, exit 0, no spawn | - | test: bin/feature/curate/drive.test.mjs "drive: running run -> line, exit 0, no spawn" |
 | `drive --all` | normal | runs every project with uncurated logs and no open run, one after another; lists runs | - | test: bin/feature/curate/drive.test.mjs "drive --all: lists runs of two projects, child argv has --all" |
@@ -106,11 +106,11 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 |---|---|---|---|---|
 | project | normal | preflight, prep (or resume), steps 5-10; `status.json` `ready` with `counts`, `costUsd`, `costUnknown`, `roleCosts`; one run-ledger line; lock released | - | test: bin/feature/curate/driver.test.mjs "driver: full pipeline reaches ready with counts and roleCosts, lock released" |
 | each step | normal | `status.json` `running` with `step` (plus `role`, `attempt` during a role call) | - | test: bin/feature/curate/driver.test.mjs "driver: status names the role and attempt while a call runs" |
-| preflight | normal | one streamed call per distinct role model alias within `curate_preflight_ms`; skipped when URL or key is unset | - | test: bin/feature/curate/preflight.test.mjs "preflight: every role model answers 2xx -> null, one call per distinct model alias" |
+| preflight | normal | one streamed call per distinct role model alias within `curate.agent_timeout_ms / 40`; skipped when URL or key is unset | - | test: bin/feature/curate/preflight.test.mjs "preflight: every role model answers 2xx -> null, one call per distinct model alias" |
 | preflight | non-2xx, error or timeout | run fails at `preflight`, class `infra`, error names alias, model and status; no prep, no role | `-prepfail` dir; counts toward cooldown and breaker; cannot resume | test: bin/feature/curate/driver.test.mjs "driver: preflight failure ends failed at preflight with class infra, no prep, no role, lock released" |
 | foreground | lock held | exit 1 `curate: locked`, lock kept | none | test: bin/feature/curate/driver.test.mjs "driver: fg mode with a held lock returns 1 and keeps the lock" |
 | a step CLI | non-zero exit | run fails at that step with the stderr tail | resume | test: bin/feature/curate/driver.test.mjs "driver: a step CLI exiting non-zero fails with the step and the stderr tail" |
-| a step CLI | over `curate_cli_ms` | run fails at that step, `timeout` | resume | test: bin/feature/curate/driver.test.mjs "driver: a step CLI exceeding cliTimeoutMs fails at that step with class timeout and can resume" |
+| a step CLI | over `curate.agent_timeout_ms / 4` | run fails at that step, `timeout` | resume | test: bin/feature/curate/driver.test.mjs "driver: a step CLI exceeding cliTimeoutMs fails at that step with class timeout and can resume" |
 | any failure | - | one ledger line with step and class | - | test: bin/feature/curate/driver.test.mjs "driver: a failed run appends one ledger line with step and class" |
 | findings path | unwritable | run result unchanged | - | test: bin/feature/curate/driver.test.mjs "findings: an unwritable findings path leaves the run result unchanged" |
 | run with only noise | normal | validate and verify only, then `ready` | - | test: bin/feature/curate/apply.test.mjs "apply --yes: staged noise-only run (no drafts.json) promotes and writes apply.json, commit succeeds" |
@@ -142,9 +142,9 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | role | normal | model per `ROLES` (equal to the agent frontmatter); budget cap per role; Bash disallowed; Read limited to the bank (drafter also framework skills); Edit limited to the run dir | - | test: bin/feature/curate/runner.test.mjs "claudeArgv: only the drafter may Read framework skills; writes stay in the run dir" |
-| env | normal | `API_TIMEOUT_MS` from `curate_api_timeout_ms`; `CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS` from `curate_stream_idle_ms` | - | test: bin/feature/curate/runner.test.mjs "runnerEnv: API_TIMEOUT_MS bounds one unanswered request; BANK_CURATE_API_TIMEOUT_MS overrides, ambient API_TIMEOUT_MS does not" |
+| env | normal | `API_TIMEOUT_MS` from `curate.agent_timeout_ms / 6`; `CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS` from `curate.agent_timeout_ms / 10` | - | test: bin/feature/curate/runner.test.mjs "runnerEnv: API_TIMEOUT_MS derives from agent_timeout_ms / 6; BANK_CURATE_AGENT_TIMEOUT_MS scales it, ambient API_TIMEOUT_MS does not leak" |
 | stream | `curate_stuck_turns` failed tool calls in a row with the same tool and input | process group killed at once; call fails `stuck: ...`, cost unknown | retried once as a timeout | test: bin/feature/curate/runner.test.mjs "spawnRole: a model repeating one failing tool call is killed as stuck, long before the timeout" |
-| process | timeout (role timeout `curate_<role>_ms`) | process group killed; call fails `timeout`; cost counted unknown, never 0, in `status.json`, `roles.jsonl` and the ledger | retried once; a second timeout fails the step | test: bin/feature/curate/driver.test.mjs "driver: a timed-out call is counted as unknown cost, never 0, in status.json, roles.jsonl and the ledger (W1)" |
+| process | timeout (role timeout `curate.agent_timeout_ms`, uniform) | process group killed; call fails `timeout`; cost counted unknown, never 0, in `status.json`, `roles.jsonl` and the ledger | retried once; a second timeout fails the step | test: bin/feature/curate/driver.test.mjs "driver: a timed-out call is counted as unknown cost, never 0, in status.json, roles.jsonl and the ledger (W1)" |
 | process | spawn error, non-zero exit, `is_error` | call fails with the subtype or result text | no retry; step fails | test: bin/feature/curate/driver.test.mjs "driver: a role call that fails outright (no output error) fails its step with no retry" |
 | output | missing, older than the call start (first attempt only), or not JSON | output error naming path and reason | retried once with the error; a fresh call first removes the earlier output | test: bin/feature/curate/runner.test.mjs "spawnRole: out missing, stale or not JSON fails with path, reason and result text; a fenced value is repaired in place; cost kept; valid passes" |
 | output | one code fence or trailing prose | rewritten to the bare value, call ok | - | test: bin/feature/curate/repair.test.mjs "cleanJson: strips a code fence or trailing prose around one JSON value; gives up on a second value" |
@@ -312,7 +312,7 @@ A driver step failure writes `status.json` `failed` with `step`, `error`, `class
 - ADR: `docs/adr/0043-curate-pipeline-shape.md`, `docs/adr/0033-curate-trace-and-signals.md`.
 - Proposals: `docs/proposals/2026-10-24-curate-role-split.md`, `docs/proposals/2026-10-28-curate-funnel.md`.
 - Map: `docs/map.md` /curate (commands, run dir files).
-- Timeouts and windows: `config/defaults.json` (`timeouts.curate_*`, `grep_ms`, `router_ping_ms`, `windows.*`).
+- Timeouts and windows: `config/defaults.json` (`curate.*`, `timeouts.grep_ms`, `timeouts.router_ping_ms`, `windows.*`).
 - Failure audit: bank `docs/reports/2026-11-14-curate-failure-modes-audit.md` (row ids below).
 
 ## Open

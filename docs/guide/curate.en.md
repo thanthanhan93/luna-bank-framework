@@ -196,7 +196,7 @@ The missing-bank case means fixing `MEMORY_BANK`; the other two cases avoid a ba
 
 `bank:.cache/curate/<run>/` is ignored by the bank at commit time.
 These files serve tracking and resuming the run; they are not final results in the bank.
-`failed` and `reviewed` runs older than `windows.curate_prune_days` (`30` days) are pruned when the background gate opens; `ready` runs are not pruned by age.
+`failed` and `reviewed` runs older than `curate.prune_days` (`30` days) are pruned when the background gate opens; `ready` runs are not pruned by age.
 
 | Data | Path | Used for |
 |---|---|---|
