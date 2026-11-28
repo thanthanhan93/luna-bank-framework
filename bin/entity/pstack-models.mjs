@@ -1,10 +1,9 @@
-// pstack-models entity: the one owner of prompts/pstack/models.md and the Roles/Presets in prompts/protocol/dispatch.md (parse, render sheets, registry lint), plus prompts/pstack/version.
+// pstack-models entity: the one owner of prompts/pstack/models.md (parse, render sheets, registry lint) and prompts/pstack/version.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { mds, safePath } from '../infra/fs.mjs';
 
 export const PSTACK_MODELS_REL = join('prompts', 'pstack', 'models.md');
-export const DISPATCH_REL = join('prompts', 'protocol', 'dispatch.md');
 export const PSTACK_VERSION_REL = join('prompts', 'pstack', 'version');
 
 const CLIS = ['claude', 'opencode', 'agy'];
@@ -73,16 +72,15 @@ function splitSections(text) {
   return sections;
 }
 
-export function parseModels(modelsText, dispatchText = '') {
-  const mSecs = splitSections(modelsText);
-  const dSecs = splitSections(dispatchText);
+export function parseModels(text) {
+  const secs = splitSections(text);
 
-  const rTab = parseTable(dSecs.get('Roles') ?? []);
+  const rTab = parseTable(secs.get('Roles') ?? []);
   const rIdx = Math.max(0, rTab.header.indexOf('role'));
   const fIdx = rTab.header.includes('file') ? rTab.header.indexOf('file') : 1;
   const roles = rTab.rows.map(c => ({ role: c[rIdx] ?? '', file: c[fIdx] ?? '' }));
 
-  const pTab = parseTable(dSecs.get('Presets') ?? []);
+  const pTab = parseTable(secs.get('Presets') ?? []);
   const pIdx = Math.max(0, pTab.header.indexOf('preset'));
   const roleCols = pTab.header.map((h, i) => [h, i]).filter(([, i]) => i !== pIdx);
   const presets = pTab.rows.map(c => {
@@ -92,7 +90,7 @@ export function parseModels(modelsText, dispatchText = '') {
     return { preset, cells };
   });
 
-  const mTab = parseTable(mSecs.get('Models') ?? []);
+  const mTab = parseTable(secs.get('Models') ?? []);
   const mIdx = Math.max(0, mTab.header.indexOf('pstack role'));
   const cIdx = mTab.header.includes('claude') ? mTab.header.indexOf('claude') : 1;
   const oIdx = mTab.header.includes('opencode') ? mTab.header.indexOf('opencode') : 2;
@@ -104,7 +102,7 @@ export function parseModels(modelsText, dispatchText = '') {
     agy: c[aIdx] ?? '',
   }));
 
-  const eTab = parseTable(mSecs.get('Effort levels') ?? []);
+  const eTab = parseTable(secs.get('Effort levels') ?? []);
   const eCliIdx = Math.max(0, eTab.header.indexOf('cli'));
   const eCarryIdx = eTab.header.includes('carry') ? eTab.header.indexOf('carry') : 1;
   const eLevelsIdx = eTab.header.includes('levels') ? eTab.header.indexOf('levels') : 2;
@@ -166,22 +164,19 @@ export function modelNames(models) {
 export function registryProblems(text, frameworkDir) {
   if (typeof text !== 'string' || !text.trim()) return ['prompts/pstack/models.md: missing or empty'];
   const bad = [];
-  const dispatchPath = join(frameworkDir, DISPATCH_REL);
-  const dispatchText = existsSync(dispatchPath) ? readFileSync(dispatchPath, 'utf8') : '';
-  if (!dispatchText.trim()) bad.push('prompts/protocol/dispatch.md: missing or empty');
-  const { roles, presets, models, effort } = parseModels(text, dispatchText);
+  const { roles, presets, models, effort } = parseModels(text);
 
   const roleSet = new Set();
   for (const { role, file } of roles) {
     roleSet.add(role);
     const full = safePath(frameworkDir, file);
-    if (!full || !existsSync(full)) bad.push(`prompts/protocol/dispatch.md: role "${role}" file "${file}" missing`);
+    if (!full || !existsSync(full)) bad.push(`prompts/pstack/models.md: role "${role}" file "${file}" missing`);
   }
 
   for (const { preset, cells } of presets) {
     for (const [role, cli] of Object.entries(cells)) {
-      if (!roleSet.has(role)) bad.push(`prompts/protocol/dispatch.md: preset "${preset}" names unknown role "${role}"`);
-      if (!CLI_SET.has(cli)) bad.push(`prompts/protocol/dispatch.md: preset "${preset}" role "${role}" names unknown CLI "${cli}"`);
+      if (!roleSet.has(role)) bad.push(`prompts/pstack/models.md: preset "${preset}" names unknown role "${role}"`);
+      if (!CLI_SET.has(cli)) bad.push(`prompts/pstack/models.md: preset "${preset}" role "${role}" names unknown CLI "${cli}"`);
     }
   }
 
@@ -224,7 +219,6 @@ export function registryProblems(text, frameworkDir) {
   for (const f of mds(join(frameworkDir, 'prompts', 'pstack'))) {
     if (f !== 'models.md') scanFile(`prompts/pstack/${f}`, readFileSync(join(frameworkDir, 'prompts', 'pstack', f), 'utf8'));
   }
-  if (dispatchText) scanFile('prompts/protocol/dispatch.md', dispatchText);
 
   let inModels = false, fence = false;
   text.split('\n').forEach((line, i) => {

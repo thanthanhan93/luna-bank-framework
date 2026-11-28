@@ -15,7 +15,7 @@ const LEGACY_PROMPTS_DIRS = [join(ROOT, 'agent-skills'), join(ROOT, 'commands'),
 import { DEPENDENCY_SKILLS } from '../entity/dependency-skill.mjs';
 import { installDependencySkills } from './dependency-install.mjs';
 import { LAYERS, WORK_DIR, DOCS_DIR } from '../entity/layers.mjs';
-import { parseModels, renderSheet, readPstackVersion, versionProblems, DISPATCH_REL, PSTACK_MODELS_REL, PSTACK_VERSION_REL } from '../entity/pstack-models.mjs';
+import { parseModels, renderSheet, readPstackVersion, versionProblems, PSTACK_MODELS_REL, PSTACK_VERSION_REL } from '../entity/pstack-models.mjs';
 import { AGY_HOOK_KEY, agyHooksFile, agyHookSpec } from '../entity/agy-hooks.mjs';
 import { check } from './check.mjs';
 
@@ -586,7 +586,7 @@ function syncOpencodeJson(ocJson, sheetPath, pstackRef) {
 }
 
 function pstackSheetsStep(pinnedVer) {
-  const parsed = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'), readFileSync(join(ROOT, DISPATCH_REL), 'utf8'));
+  const parsed = parseModels(readFileSync(join(ROOT, PSTACK_MODELS_REL), 'utf8'));
   syncSheet(join(claudeConfigDir(), 'pstack-models.md'), renderSheet(parsed, 'claude'));
   const ocDir = join(HOME, '.config', 'opencode');
   if (existsSync(ocDir)) {
