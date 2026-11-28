@@ -19,7 +19,7 @@ Decisions, target tree, migration order and open questions: `docs/proposals/2026
 - Retrieval (context pushed at SessionStart, `bank search` pulled on demand): `docs/overview/12-retrieval.html`.
 - Guard engine (layer, `CELLS`, dispatcher, per-CLI routing): `docs/overview/10-guard-engine.html`.
 - Context load per harness (which bank parts reach the main session and a subagent, by which channel, when): opencode `docs/overview/13-opencode-context-load.html`, Claude Code `docs/overview/14-claude-context-load.html`.
-- Backlog item to merged PR (backlog verbs, item worktree, git-guard; legacy orchestrate diagram): `docs/overview/11-backlog-orchestrate.html`.
+- Dispatch flow (subagent and Orca worker paths, ledger hooks, role-map registration, implementer-review join): `docs/overview/11-backlog-orchestrate.html`.
 
 ## Directory detail (`bin/` and `eval/`)
 
