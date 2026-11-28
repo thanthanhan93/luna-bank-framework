@@ -53,6 +53,14 @@ test('loader failure is reported for its measure without stopping other measures
   assert.deepEqual(result.results.map(r => [r.id, r.error]), [['a', 'merged PRs unavailable'], ['b', 'merged PRs unavailable']]);
 });
 
+test('a forever loader runs once per report run and every measure reads the same value', async () => {
+  const unit = id => ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: (_rows, { period, forever }) => [{ period, value: forever.prs.v, n: 1 }] } }) });
+  let calls = 0;
+  const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders: { prs: () => { calls++; return { v: calls }; } } });
+  assert.equal(calls, 1);
+  assert.deepEqual(result.results.map(r => [r.id, r.value]), [['a', 1], ['b', 1]]);
+});
+
 test('repo loader reads the committed prompt tree filtered to *.md', () => {
   const tree = FOREVER.repo({}).promptTree;
   assert.match(tree, /\tprompts\/pstack\/bank\.md$/m);
