@@ -1624,6 +1624,10 @@ table.crm tr.tot-row td{font-weight:700;border-top:1px solid var(--line);border-
 .b{display:inline-block;font-size:10.5px;font-weight:600;padding:2px 8px;border-radius:999px;margin:2px 4px 2px 0;white-space:nowrap}
 html[lang="en"] .i18n-vi{display:none}
 html[lang="vi"] .i18n-en{display:none}
+.hdr-actions{display:flex;gap:10px;align-items:center;flex:none;align-self:center}
+#regen-btn{font:inherit;font-size:12px;font-weight:600;padding:6px 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--mut);cursor:pointer;white-space:nowrap;transition:color .18s,border-color .18s}
+#regen-btn:hover:not(:disabled){color:var(--ink);border-color:var(--mut)}
+#regen-btn:disabled{opacity:.55;cursor:progress}
 .lang-sw{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--line2);border:1px solid var(--line);flex:none;align-self:center}
 .lang-sw button{font:inherit;font-size:11px;font-weight:600;padding:3px 11px;border:none;background:transparent;color:var(--mut);border-radius:999px;cursor:pointer;transition:color .18s;white-space:nowrap}
 .lang-sw button:hover{color:var(--ink)}
@@ -1670,7 +1674,7 @@ ${offlineBan}<header class="top"><div class="inner">
   <div><h1>${t('Audit: bank và các agent', 'Audit: the bank and its agents')} <span class="grad">${t('đang hoạt động ra sao', 'in actual operation')}</span></h1>
   <div class="chips"><span class="chip">luna-bank-framework</span><span class="chip">${t('5 tab (4 dữ liệu + 1 hướng dẫn)', '5 tabs (4 data + 1 guide)')}</span><span class="chip">${t(`Xu hướng khi đủ ${TREND_MIN_PERIODS} kỳ`, `Trends from ${TREND_MIN_PERIODS} periods`)}</span></div></div>
   <div class="meta">${t('Chụp lúc', 'Captured at')} <b>${esc(runAt)}</b><br>${t('Tuần hiện tại', 'Current week')} <b>W${esc(weekNum)}*</b> · ${t('Tháng', 'Month')} <b>${esc(monthLabel)}*</b></div>
-  <div class="lang-sw" role="group" aria-label="Ngôn ngữ / Language"><button type="button" data-lang="vi" class="on">VI</button><button type="button" data-lang="en">EN</button></div>
+  <div class="hdr-actions"><button type="button" id="regen-btn" title="Tạo lại dashboard từ dữ liệu mới (khoảng 1 phút, chỉ mở qua bank ui)">⟳ ${t('Tạo lại', 'Regenerate')}</button><div class="lang-sw" role="group" aria-label="Ngôn ngữ / Language"><button type="button" data-lang="vi" class="on">VI</button><button type="button" data-lang="en">EN</button></div></div>
 </div></header>
 <div class="tabs" id="tabs"><div class="inner">
   <div class="seg" id="seg"><span class="ind" id="ind"></span>
@@ -1700,6 +1704,18 @@ let savedLang = 'vi';
 try { savedLang = localStorage.getItem(LANG_KEY) || 'vi'; } catch {}
 setLang(savedLang === 'en' ? 'en' : 'vi');
 langBtns.forEach(b => b.onclick = () => setLang(b.dataset.lang));
+const regen = document.getElementById('regen-btn');
+regen.onclick = async () => {
+  regen.disabled = true;
+  const old = regen.textContent;
+  regen.textContent = '…';
+  try {
+    const res = await fetch('/api/dashboard/regenerate', { method: 'POST', headers: { 'x-bank': '1' } });
+    if (res.ok) { location.reload(); return; }
+    alert((await res.text()) || ('HTTP ' + res.status));
+  } catch { alert(t('Chỉ dùng được qua bank ui (bank ui).', 'Only available through bank ui.')); }
+  regen.disabled = false; regen.textContent = old;
+};
 const tabs = [...document.querySelectorAll('.seg button[data-t]')];
 const ind = document.getElementById('ind');
 function moveInd(b) { if (!b) return; ind.style.width = b.offsetWidth + 'px'; ind.style.transform = 'translateX(' + b.offsetLeft + 'px)'; }

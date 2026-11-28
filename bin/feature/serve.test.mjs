@@ -1921,7 +1921,7 @@ test('serve: /guide/ auto-builds a missing site, 404s with the build hint when t
   const repo = tmp('srv-repo-'), bank = tmp('srv-gbank-');
   mkdirSync(join(repo, 'docs', 'guide'), { recursive: true });
   writeFileSync(join(repo, 'docs', 'guide', 'index.md'), '# guide\n');
-  const { srv, port, base } = await startSrv(bank, { BANK_REPO_ROOT: repo, BANK_TRASH: join(tmp(), 'trash') });
+  const { srv, port, base } = await startSrv(bank, { BANK_REPO_ROOT: repo, BANK_TRASH: join(tmp(), 'trash'), BANK_UI_GUIDE_BUILD_TIMEOUT_MS: '1' });
   try {
     const r0 = await fetch(base + '/guide/');
     assert.equal(r0.status, 404, 'repo without mkdocs.yml cannot auto-build');
@@ -1949,6 +1949,8 @@ test('serve: POST /api/dashboard/regenerate generates a dashboard file and /api/
     assert.ok(existsSync(join(bank, 'work', file)), 'dashboard file exists in the bank');
     const dash = await fetch(`${base}/api/dashboard?project=luna-bank-framework`);
     assert.equal(dash.status, 200);
-    assert.match(await dash.text(), /lang-sw/, 'generated dashboard carries the language toggle');
+    const html = await dash.text();
+    assert.match(html, /lang-sw/, 'generated dashboard carries the language toggle');
+    assert.match(html, /regen-btn/, 'generated dashboard carries the regenerate button');
   } finally { srv.kill(); }
 });
