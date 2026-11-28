@@ -271,7 +271,7 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
 
     const tabExpectations = { overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 18 };
     for (const [tab, expected] of Object.entries(tabExpectations)) {
-      const btn = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd"[^>]*>(\\d+)</i></button>`));
+      const btn = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd"[^>]*>(\\d+)</i></button>`));
       assert.ok(btn, `tab button ${tab} exists`);
       assert.equal(Number(btn[1]), expected, `tab badge for ${tab} is ${expected}`);
       const sec = html.match(new RegExp(`<section[^>]+id="${tab}"[\\s\\S]*?<\\/section>`));
@@ -279,12 +279,12 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
       const secIds = [...sec[0].matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
       assert.equal(secIds.length, expected, `section#${tab} renders ${expected} measures`);
     }
-    assert.match(html, /<button data-t="guide">Hướng dẫn &amp; Thuật ngữ<\/button>/);
+    assert.match(html, /<button data-t="guide"><span class="i18n-vi">Hướng dẫn &amp; Thuật ngữ<\/span><span class="i18n-en">Guide &amp; Glossary<\/span><\/button>/);
     const guideHtml = html.match(/<section[^>]+id="guide"[\s\S]*?<\/section>/)?.[0] ?? '';
     for (const heading of ['Cách đọc nhanh', 'Thuật ngữ', 'Nguồn dữ liệu', 'Quy ước khung thời gian', 'Nhãn trạng thái']) {
-      assert.ok(new RegExp(`<h2[^>]*>${heading}</h2>`).test(guideHtml), `guide tab has ${heading}`);
+      assert.ok(new RegExp(`<h2[^>]*>(?:<span class="i18n-vi">)?${heading}`).test(guideHtml), `guide tab has ${heading}`);
     }
-    assert.match(guideHtml, /<div class="term-row"><strong>Rule<\/strong>: [^\n<]+<\/div>/, 'guide term rows are single-line');
+    assert.match(guideHtml, /<div class="term-row"><strong>Rule<\/strong>: <span class="i18n-vi">[^\n]+<\/div>/, 'guide term rows are single-line');
 
     const allIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
     assert.equal(allIds.length, 53, `expected 53 measures total, got ${allIds.length}`);
@@ -309,7 +309,7 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     const invIdx = curateHtml.indexOf('data-measure-id="curate-written-invalidated-share"');
     assert.ok(sec4Idx > 0 && invIdx > sec4Idx, 'curate-written-invalidated-share is under section 4');
 
-    const sec5Html = bmHtml.slice(bmHtml.indexOf('Bảo trì rule &amp; learned skill'), bmHtml.indexOf('<h3>Guards</h3>'));
+    const sec5Html = bmHtml.slice(bmHtml.indexOf('Bảo trì rule &amp; learned skill'), bmHtml.indexOf('<h3><span class="i18n-vi">Guards</span>'));
     for (const id of ['rule-skill-stock', 'cleanup-actions-per-month', 'cleanup-tokens-saved-per-batch', 'rule-skill-stock-flow']) {
       assert.ok(sec5Html.includes(`data-measure-id="${id}"`), `${id} is in bank-memory section 5`);
     }
@@ -328,7 +328,7 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     assert.match(stockBlock, />project<\/td>/, 'rule-skill-stock table has project row');
     assert.match(stockBlock, />project<\/td><td>14 · 1\.7k<\/td><td>28<\/td>/, 'rule-skill-stock table sums dotted project scopes');
     assert.match(stockBlock, />global<\/td>/, 'rule-skill-stock table has global row');
-    assert.match(stockBlock, /class="tot-row"><td>Tổng<\/td>/, 'rule-skill-stock table has Tổng row');
+    assert.match(stockBlock, /class="tot-row"><td><span class="i18n-vi">Tổng<\/span>/, 'rule-skill-stock table has Tổng row');
 
     const flowBlock = bmHtml.match(/<div[^>]+data-measure-id="rule-skill-stock-flow"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
     assert.match(flowBlock, /<svg class="chart"/, 'rule-skill-stock-flow renders paired bar SVG');
@@ -555,7 +555,7 @@ test('tab badges equal 9, 13, 13, 18 across the 53 registered measures even when
     };
     const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
     for (const [tab, expected] of Object.entries({ overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 18 })) {
-      const m = html.match(new RegExp(`<button data-t="${tab}">[^<]*<i class="bd" title="(\\d+) chỉ số">(\\d+)</i></button>`));
+      const m = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd" title="(\\d+) chỉ số">(\\d+)</i></button>`));
       assert.ok(m, `badge for tab ${tab} exists`);
       assert.equal(Number(m[1]), expected, `title count for ${tab} matches ${expected}`);
       assert.equal(Number(m[2]), expected, `badge count for ${tab} matches ${expected}`);
@@ -581,6 +581,44 @@ test('cleanup-actions-per-month renders honest empty state when n=0', () => {
     assert.match(actBlock, /Chưa có sự kiện dọn dẹp nào \(n=0\)/);
     const v = verifyHtml(html, reportData, { now: NOW_MS });
     assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('dashboard is bilingual: vi default lang, VI|EN toggle, dual i18n spans with distinct texts, and lang CSS', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-i18n-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = buildFixtureReport({ offline: true });
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+
+    // Initial state: static <html lang="vi"> stays the default.
+    assert.match(html, /<html lang="vi">/);
+
+    // Fixed VI | EN toggle in the header area.
+    assert.match(html, /<div class="lang-sw"[^>]*><button type="button" data-lang="vi" class="on">VI<\/button><button type="button" data-lang="en">EN<\/button><\/div>/);
+
+    // CSS picks the language off html[lang].
+    assert.match(html, /html\[lang="en"\] \.i18n-vi\{display:none\}/);
+    assert.match(html, /html\[lang="vi"\] \.i18n-en\{display:none\}/);
+
+    // Client JS: localStorage key, default vi, sets documentElement.lang on load and on click.
+    assert.match(html, /audit-dashboard-lang/);
+    assert.match(html, /document\.documentElement\.lang = l/);
+
+    // A known string renders both spans with distinct texts (tab label + KPI question + guide term row).
+    assert.match(html, /<span class="i18n-vi">Tổng quan<\/span><span class="i18n-en">Overview<\/span>/);
+    assert.match(html, /<span class="i18n-vi">Chi phí session mỗi tuần là bao nhiêu\?<\/span><span class="i18n-en">How much do sessions cost per week\?<\/span>/);
+    const viHit = html.match(/<span class="i18n-vi">Chi phí session mỗi tuần là bao nhiêu\?<\/span>/);
+    const enHit = html.match(/<span class="i18n-en">How much do sessions cost per week\?<\/span>/);
+    assert.ok(viHit && enHit, 'known string has both .i18n-vi and .i18n-en spans');
+    assert.notEqual(viHit[0], enHit[0], 'dual spans carry distinct texts');
+
+    // Measure echo values stay single-language (data, not prose): no i18n spans inside the echoed cells.
+    for (const m of html.matchAll(/<span class="v" data-shown-val>([^<]*)<\/span>/g)) {
+      assert.ok(!m[1].includes('i18n'), 'data-shown-val must stay unwrapped');
+    }
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

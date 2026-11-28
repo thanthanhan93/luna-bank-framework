@@ -152,7 +152,7 @@ Lệnh xem guard:
 
 Khi một guard hoặc adapter lỗi hay quá hạn, lần kiểm tra đó thường không chặn hành động.
 Một guard khác vẫn có thể chặn.
-Điều này không bảo đảm mọi lỗi hệ thống đều cho hành động đi tiếp: cấu hình `config/defaults.json` thiếu hoặc lỗi làm CLI thoát khác không, kể cả với hook (`docs/spec/memory/README.md`, mục `Code versus intent`).
+Điều này không bảo đảm mọi lỗi hệ thống đều cho hành động đi tiếp: cấu hình `config/defaults.json` thiếu hoặc lỗi làm CLI exit 1, kể cả với hook (`docs/spec/memory/README.md`, mục `Code versus intent`).
 Hook không thay quyền của người dùng bằng quyết định `allow`.
 
 ## Khi đóng phiên, bank lưu gì?

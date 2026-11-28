@@ -77,7 +77,7 @@ Những measure dưới đây là ví dụ để đọc report, không phải to
 | Câu hỏi | Measure và cách đọc | Giới hạn cần xem |
 |---|---|---|
 | Session tốn bao nhiêu? | `session-cost-usd-per-week` cộng chi phí session theo tuần và platform. | Chi phí `agy` là ước tính; nguồn thiếu hoặc không có giá có thể làm giá trị thiếu. |
-| Curate chạy có hoàn tất? | `curate-success-share` chia số run có trạng thái `ready`, `reviewed` hoặc `committed` cho tất cả run trong tuần. | Run còn `running` chưa được tính là thành công; thành công không đồng nghĩa mọi nháp đã được duyệt. |
+| Curate chạy có hoàn tất? | `curate-success-share` chia số run có trạng thái mới nhất là `ready`, `reviewed` hoặc `committed` cho tất cả run trong tuần. | Run còn `running` chưa được tính là thành công; thành công không đồng nghĩa mọi nháp đã được duyệt. |
 | Nháp Curate được chấp nhận bao nhiêu? | `curate-accept-share` tính tỷ lệ mục được áp dụng trên các quyết định áp dụng, từ chối, veto và bỏ qua, theo layer. | Measure chỉ đọc các dòng Curate phiên bản v3; các run v1 và v2 thiếu dữ liệu cần thiết. |
 | Knowledge có được tìm và đọc? | `bank-search-zero-hit-share` là tỷ lệ lượt tìm không có kết quả; `knowledge-read-count` đếm lượt đọc note. | Lượt tìm không có output không được tính vào tỷ lệ; note được inject không để lại dấu Read. |
 | Guard hoạt động ra sao? | `guard-pass-fail-and-top-5` cho tỷ lệ pass, fail và các guard chạy nhiều nhất theo tuần. | Đây là kết quả guard ghi nhận, không tự chứng minh mọi rule đều được tuân thủ. |
