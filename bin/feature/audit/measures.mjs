@@ -53,4 +53,5 @@ export const MEASURES = [
   { name: 'cleanup-tokens-saved-per-batch', load: () => import('./measure/cleanup-tokens-saved-per-batch.mjs') },
   { name: 'rule-skill-stock', load: () => import('./measure/rule-skill-stock.mjs') },
   { name: 'rule-skill-stock-flow', load: () => import('./measure/rule-skill-stock-flow.mjs') },
+  { name: 'role-model-cost-week', load: () => import('./measure/role-model-cost-week.mjs') },
 ];
