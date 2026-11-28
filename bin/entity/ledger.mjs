@@ -118,7 +118,7 @@ export function recordDecisions(incoming, bank = BANK) {
 
 function withLedgerLock(bank, fn) {
   initCacheDir(bank);
-  const dir = join(cacheRoot(bank), 'ledger'), stale = cfg('timeouts.ledger_lock_stale_ms'), poll = cfg('timeouts.ledger_lock_poll_ms'), until = Date.now() + cfg('timeouts.ledger_lock_wait_ms');
+  const dir = join(cacheRoot(bank), 'ledger'), stale = cfg('timeouts.lock_stale_ms'), poll = cfg('timeouts.lock_poll_ms'), until = Date.now() + cfg('timeouts.lock_wait_ms');
   while (!takeLock(dir, Date.now(), process.pid, stale)) {
     if (Date.now() > until) throw new Error(`${LEDGER_REL}: lock held by another writer (${join(dir, 'bg.lock')})`);
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, poll);

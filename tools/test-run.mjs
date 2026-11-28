@@ -96,7 +96,7 @@ async function main() {
     }
   }
 
-  const lockDir = cfg('paths.test_lock_dir') || join(tmpdir(), cfg('paths.test_lock_name'));
+  const lockDir = cfg('paths.test_lock_dir') || join(tmpdir(), cfg('test.lock_name'));
   const token = useLock ? await acquireLock(lockDir) : null;
   let child = null;
   let termCode = null;

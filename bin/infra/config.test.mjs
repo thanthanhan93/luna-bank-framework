@@ -30,13 +30,14 @@ test('defaults.json: numeric keys are positive numbers with a unit suffix, strin
 test('defaults.json: new env names are unique, BANK_ prefixed, and match BANK_<KEY> style', () => {
   const entries = flat();
   assert.equal(new Set(entries.map(([, v]) => v.env)).size, entries.length);
-  const LEGACY_ENVS = new Set([
+  // Foreign-tool / pre-existing env names (Ollama reads OLLAMA_HOST; Claude Code / 9router reads ANTHROPIC_DEFAULT_* and CLAUDE_CONFIG_DIR; MEMORY_BANK is the bank root env) keep their external names instead of BANK_*.
+  const FOREIGN_OR_LEGACY_ENVS = new Set([
     'MEMORY_BANK', 'OLLAMA_HOST', 'CLAUDE_CONFIG_DIR',
     'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL',
   ]);
   for (const [key, v] of entries) {
     assert.equal(typeof v.env, 'string', `${key} env must be a string`);
-    if (!LEGACY_ENVS.has(v.env)) assert.match(v.env, /^BANK_[A-Z0-9_]+$/, `${key} env must match BANK_<KEY>`);
+    if (!FOREIGN_OR_LEGACY_ENVS.has(v.env)) assert.match(v.env, /^BANK_[A-Z0-9_]+$/, `${key} env must match BANK_<KEY>`);
   }
 });
 
@@ -62,21 +63,25 @@ test('cfg: numeric key, positive integer env wins, junk falls back to the file d
 
 test('cfg: float key, positive finite env wins, junk/zero/negative falls back to default', async () => {
   const { load } = copyTree(JSON.stringify({
-    timeouts: { guard_check_budget_fraction: { default: 0.75, env: 'BANK_GUARD_CHECK_BUDGET_FRACTION' } },
+    budgets: { guard_check_budget_fraction: { default: 0.75, env: 'BANK_GUARD_CHECK_BUDGET_FRACTION' } },
   }));
   const m = await load();
-  assert.equal(m.cfg('timeouts.guard_check_budget_fraction', { BANK_GUARD_CHECK_BUDGET_FRACTION: '0.5' }), 0.5);
-  assert.equal(m.cfg('timeouts.guard_check_budget_fraction', { BANK_GUARD_CHECK_BUDGET_FRACTION: '1' }), 1);
+  assert.equal(m.cfg('budgets.guard_check_budget_fraction', { BANK_GUARD_CHECK_BUDGET_FRACTION: '0.5' }), 0.5);
+  assert.equal(m.cfg('budgets.guard_check_budget_fraction', { BANK_GUARD_CHECK_BUDGET_FRACTION: '1' }), 1);
   for (const v of ['', '   ', 'abc', '0', '-0.5', 'NaN', 'Infinity', '-Infinity']) {
-    assert.equal(m.cfg('timeouts.guard_check_budget_fraction', { BANK_GUARD_CHECK_BUDGET_FRACTION: v }), 0.75, `env ${JSON.stringify(v)}`);
+    assert.equal(m.cfg('budgets.guard_check_budget_fraction', { BANK_GUARD_CHECK_BUDGET_FRACTION: v }), 0.75, `env ${JSON.stringify(v)}`);
   }
-  assert.equal(m.cfg('timeouts.guard_check_budget_fraction', {}), 0.75);
+  assert.equal(m.cfg('budgets.guard_check_budget_fraction', {}), 0.75);
 });
 
 test('cfg: string key, non-empty env wins, empty falls back', () => {
-  assert.equal(cfg('paths.ollama_host', { OLLAMA_HOST: 'http://h:1' }), 'http://h:1');
-  assert.equal(cfg('paths.ollama_host', { OLLAMA_HOST: '' }), 'http://127.0.0.1:11434');
-  assert.equal(cfg('paths.ollama_host', {}), 'http://127.0.0.1:11434');
+  assert.equal(cfg('external.ollama_host', { OLLAMA_HOST: 'http://h:1' }), 'http://h:1');
+  assert.equal(cfg('external.ollama_host', { OLLAMA_HOST: '' }), 'http://127.0.0.1:11434');
+  assert.equal(cfg('external.ollama_host', {}), 'http://127.0.0.1:11434');
+  assert.equal(cfg('external.embed_model', {}), 'bge-m3');
+  assert.equal(cfg('external.router_haiku_model', {}), 'role-fast');
+  assert.equal(cfg('test.lock_name', {}), 'luna-bank-test-lock');
+  assert.equal(cfg('budgets.guard_check_budget_fraction', {}), 0.75);
   assert.equal(cfg('paths.trash_dir', {}), '');
   assert.equal(cfg('audit.judge_model', {}), 'gemini-4-neon-medium');
   assert.equal(cfg('audit.judge_model', { BANK_AUDIT_JUDGE_MODEL: 'gemini-4-argon-low' }), 'gemini-4-argon-low');

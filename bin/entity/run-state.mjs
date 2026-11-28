@@ -40,7 +40,7 @@ export function runState(runDir, now = Date.now()) {
   const s = readStatus(runDir);
   if (!s) return null;
   if (existsSync(runFiles(runDir).committed)) return STATES.reviewed;
-  if (s.state === STATES.running) return now - s.at > cfg('timeouts.lock_stale_ms') ? STATES.failed : STATES.running;
+  if (s.state === STATES.running) return now - s.at > cfg('timeouts.curate_lock_stale_ms') ? STATES.failed : STATES.running;
   if (s.state === STATES.ready) return STATES.ready;
   return s.state === STATES.failed ? STATES.failed : null;
 }
