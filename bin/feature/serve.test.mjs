@@ -1917,20 +1917,40 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
   }
 });
 
-test('serve: /guide/ serves the built mkdocs site, 404 when unbuilt and on traversal', async () => {
-  const siteDir = new URL('../../site/', import.meta.url).pathname;
-  const preExisting = existsSync(siteDir);
+test('serve: /guide/ auto-builds a missing site, 404s with the build hint when the build fails, and on traversal', async () => {
+  const repo = tmp('srv-repo-'), bank = tmp('srv-gbank-');
+  mkdirSync(join(repo, 'docs', 'guide'), { recursive: true });
+  writeFileSync(join(repo, 'docs', 'guide', 'index.md'), '# guide\n');
+  const { srv, port, base } = await startSrv(bank, { BANK_REPO_ROOT: repo, BANK_TRASH: join(tmp(), 'trash'), BANK_UI_GUIDE_BUILD_TIMEOUT_MS: '1' });
   try {
-    if (!preExisting) {
-      assert.equal(await raw(sharedPort, '/guide/', `127.0.0.1:${sharedPort}`), 404, 'unbuilt site 404s');
-      mkdirSync(siteDir, { recursive: true });
-      writeFileSync(join(siteDir, 'index.html'), '<h1>guide</h1>');
-    }
-    const r = await fetch(sharedBase + '/guide/');
+    const r0 = await fetch(base + '/guide/');
+    assert.equal(r0.status, 404, 'repo without mkdocs.yml cannot auto-build');
+    assert.match(await r0.text(), /auto-build failed; run: uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build/);
+    mkdirSync(join(repo, 'site'), { recursive: true });
+    writeFileSync(join(repo, 'site', 'index.html'), '<h1>guide</h1>');
+    const r = await fetch(base + '/guide/');
     assert.equal(r.status, 200);
     assert.match(r.headers.get('content-type'), /text\/html/);
-    assert.equal(await raw(sharedPort, '/guide/../../bin/feature/serve.mjs', `127.0.0.1:${sharedPort}`), 404, 'traversal outside the site root 404s');
-  } finally {
-    if (!preExisting) rmSync(siteDir, { recursive: true, force: true });
-  }
+    assert.equal(await raw(port, '/guide/../../bin/feature/serve.mjs', `127.0.0.1:${port}`), 404, 'traversal outside the site root 404s');
+  } finally { srv.kill(); }
+});
+
+test('serve: POST /api/dashboard/regenerate generates a dashboard file and /api/dashboard serves it', async () => {
+  const bank = tmp('srv-rbank-');
+  const { srv, base } = await startSrv(bank, { BANK_TRASH: join(tmp(), 'trash') });
+  try {
+    const bad = await fetch(`${base}/api/dashboard/regenerate`, { method: 'POST' });
+    assert.equal(bad.status, 403, 'missing x-bank header');
+    const res = await fetch(`${base}/api/dashboard/regenerate?offline=1`, { method: 'POST', headers: { 'x-bank': '1' } });
+    const body = await res.text();
+    assert.equal(res.status, 200, body);
+    const { file } = JSON.parse(body);
+    assert.match(file, /^luna-bank-framework\/docs\/audit-measures-dashboard\/.+-audit-measures-dashboard\.html$/);
+    assert.ok(existsSync(join(bank, 'work', file)), 'dashboard file exists in the bank');
+    const dash = await fetch(`${base}/api/dashboard?project=luna-bank-framework`);
+    assert.equal(dash.status, 200);
+    const html = await dash.text();
+    assert.match(html, /lang-sw/, 'generated dashboard carries the language toggle');
+    assert.match(html, /regen-btn/, 'generated dashboard carries the regenerate button');
+  } finally { srv.kill(); }
 });
