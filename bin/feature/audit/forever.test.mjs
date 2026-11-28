@@ -146,3 +146,30 @@ test('forever loaders expose decisions, action-ledger, session-roles, and stub d
     assert.equal(FOREVER['bank-tree']({ bank }).stubs[0].date, '2026-11-10');
   } finally { rmSync(bank, { recursive: true, force: true }); }
 });
+
+test('backlog-claims maps worktree directories and claimed branches to item ids', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-claims-bank-'));
+  const repo = mkdtempSync(join(tmpdir(), 'audit-claims-repo-'));
+  const wt = join(repo, '.worktrees', 'feat-alpha');
+  const git = (cwd, ...args) => execFileSync('git', args, { cwd, stdio: 'ignore' });
+  try {
+    git(repo, 'init', '-q', '-b', 'main');
+    git(repo, 'config', 'user.name', 'Test');
+    git(repo, 'config', 'user.email', 'test@example.invalid');
+    writeFileSync(join(repo, 'README.md'), 'hi\n');
+    git(repo, 'add', '.');
+    git(repo, 'commit', '-qm', 'init');
+    git(repo, 'worktree', 'add', '-q', '-b', 'feat-alpha', wt);
+
+    mkdirSync(join(bank, 'work', 'demo', 'backlog'), { recursive: true });
+    writeFileSync(join(bank, 'work', 'demo', 'backlog', 'alpha-item.md'), '# Alpha\n');
+    writeFileSync(join(bank, 'work', 'demo', 'backlog', 'alpha-item.claim'), `feat-alpha\ncheckout: ${join(repo, '.git')}\nlinked: 2026-11-28T00:00:00.000Z\n`);
+
+    const res = FOREVER['backlog-claims']({ bank });
+    assert.equal(res.claims.demo['feat-alpha'], 'alpha-item');
+    assert.equal(res.branches[wt] ?? res.branches[wt.replace(/^\/var/, '/private/var')], 'feat-alpha');
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+  }
+});

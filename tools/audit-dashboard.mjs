@@ -23,6 +23,7 @@ const MEASURES_META = [
   { id: 'knowledge-notes-created-per-week', tab: 'overview', section: 'kpi', q: 'Số knowledge note tạo mới mỗi tuần?', qEn: 'New knowledge notes created per week?', unitLabel: 'note / tuần', unitLabelEn: 'notes / week', good: 'up', goodLabel: 'tốt = tăng', goodLabelEn: 'good = up', unit: 'note', mode: 'sum-scopes' },
   { id: 'sessions-per-cli-role-week', tab: 'overview', section: 'breakdown', q: 'CLI và role nào chạy nhiều session nhất trong tuần?', qEn: 'Which CLIs and roles run the most sessions per week?', unitLabel: 'Trái: session / tuần theo CLI · Phải: tuần hiện tại theo CLI x role', unitLabelEn: 'Left: sessions / week by CLI · Right: current week by CLI x role', good: 'steady', goodLabel: 'tốt = tỉ lệ ổn định', goodLabelEn: 'good = steady share', unit: 'session', mode: 'sum-all' },
   { id: 'cost-by-model', tab: 'overview', section: 'breakdown', q: 'Chi phí session mỗi tuần chia theo model ra sao?', qEn: 'How does weekly session cost split by model?', unitLabel: 'Trục X: tuần · Trục Y: USD ($)', unitLabelEn: 'X-axis: weeks · Y-axis: USD ($)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'sum-all' },
+  { id: 'role-model-cost-week', tab: 'overview', section: 'breakdown', q: 'Chi phí tuần theo nhóm role và model ra sao?', qEn: 'How does weekly cost split by role group and model?', unitLabel: 'Bảng theo CLI (role x model, $/session, item, độ phủ) & xu hướng theo role', unitLabelEn: 'Per-CLI tables (role x model, $/session, item, coverage) & trend by role', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'role-model-cost' },
   { id: 'cost-by-project', tab: 'overview', section: 'breakdown', q: 'Project nào tiêu tốn nhiều chi phí session nhất?', qEn: 'Which projects burn the most session cost?', unitLabel: 'Tổng chi phí theo project (USD)', unitLabelEn: 'Total cost by project (USD)', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: 'USD', mode: 'sum-all' },
 
   { id: 'curate-failed-run-share', tab: 'curate', section: 1, q: 'Tỉ lệ run curate thất bại?', qEn: 'Share of curate runs failing?', unitLabel: '% run fail', unitLabelEn: '% failed runs', good: 'down', goodLabel: 'tốt = giảm', goodLabelEn: 'good = down', unit: '%', scale: 100, mode: 'main-breakdown' },
@@ -477,6 +478,11 @@ function summarizePeriodValue(meta, rows, period) {
   if (mode === 'subagent-share') {
     const r = rows.find(x => x.id === meta.id) ?? rows[0];
     return { value: r?.value ?? null, n: r?.n ?? 0 };
+  }
+  if (mode === 'role-model-cost') {
+    const costRows = valid.filter(r => !r.id.startsWith(`${meta.id}.coverage.`) && !r.id.startsWith(`${meta.id}.item.`));
+    if (!costRows.length) return { value: null, n: 0 };
+    return { value: costRows.reduce((s, r) => s + r.value, 0), n: costRows.reduce((s, r) => s + (r.n ?? 0), 0) };
   }
   if (mode === 'start-composition') {
     const totals = new Map();
@@ -971,6 +977,81 @@ function renderOverviewTab(views, curWeek) {
     : `<div class="note"><span class="early-badge">${t(`Cần ${TREND_MIN_PERIODS} tuần để vẽ xu hướng (mới có ${cbmPeriods.length} tuần)`, `Needs ${TREND_MIN_PERIODS} weeks to draw a trend (only ${cbmPeriods.length} so far)`)}</span></div>`;
   const cbmPanel = `<div ${measureAttrs(cbm, 'panel')}>${renderPanelHead(cbm, '', { range: true })}${cbmBody}</div>`;
 
+  const rmc = byId.get('role-model-cost-week');
+  const rmcPrefix = 'role-model-cost-week.';
+  const parseRmcCost = r => {
+    if (!r.id.startsWith(rmcPrefix)) return null;
+    const rest = r.id.slice(rmcPrefix.length);
+    if (rest.startsWith('coverage.') || rest.startsWith('item.')) return null;
+    const i1 = rest.indexOf('.');
+    const i2 = i1 > 0 ? rest.indexOf('.', i1 + 1) : -1;
+    if (i1 < 0 || i2 < 0) return null;
+    return { cli: rest.slice(0, i1), group: rest.slice(i1 + 1, i2), model: rest.slice(i2 + 1), value: r.value, n: r.n ?? 0 };
+  };
+  const parseRmcItem = r => {
+    if (!r.id.startsWith(`${rmcPrefix}item.`)) return null;
+    const rest = r.id.slice(`${rmcPrefix}item.`.length);
+    const i1 = rest.indexOf('.');
+    const i2 = i1 > 0 ? rest.indexOf('.', i1 + 1) : -1;
+    if (i1 < 0 || i2 < 0) return null;
+    return { cli: rest.slice(0, i1), group: rest.slice(i1 + 1, i2), item: rest.slice(i2 + 1), value: r.value ?? 0, n: r.n ?? 0 };
+  };
+  const fmtUsdCell = v => (v === null || v === undefined || !Number.isFinite(v) ? '-' : `$${v >= 100 ? Math.round(v).toLocaleString('en-US') : v.toFixed(2)}`);
+  const rmcCostRows = rmc.latestRows.map(parseRmcCost).filter(Boolean);
+  const rmcItemRows = rmc.latestRows.map(parseRmcItem).filter(Boolean);
+  const rmcPeriods = rmc.periods.filter(p => (rmc.periodMap.get(p) ?? []).some(r => parseRmcCost(r)?.value > 0)).slice(-6);
+  const groupTotals = new Map();
+  for (const c of rmcCostRows) if (c.value > 0) groupTotals.set(c.group, (groupTotals.get(c.group) ?? 0) + c.value);
+  const topGroups = [...groupTotals].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([g]) => g);
+  const trendGroups = groupTotals.size > 5 ? [...topGroups, 'other'] : topGroups;
+  const rmcTrend = rmcPeriods.length >= TREND_MIN_PERIODS && topGroups.length
+    ? renderStackedBarSvg(rmcPeriods, trendGroups, (p, gKey) => {
+      const rs = (rmc.periodMap.get(p) ?? []).map(parseRmcCost).filter(Boolean);
+      if (gKey === 'other') return rs.filter(r => !topGroups.includes(r.group)).reduce((s, r) => s + (r.value ?? 0), 0);
+      return rs.filter(r => r.group === gKey).reduce((s, r) => s + (r.value ?? 0), 0);
+    }, rmc.meta, curWeek, { unitFmt: v => `$${v >= 10 ? Math.round(v) : v.toFixed(1)}` })
+      + `<div class="legend" style="margin-top:6px;padding-top:8px">${trendGroups.map((g, i) => `<span><i style="background:${PALETTE[i % PALETTE.length]}"></i>${g === 'other' ? t('khác', 'other') : esc(g)}</span>`).join('')}</div>`
+    : `<div class="note"><span class="early-badge">${t(`Cần ${TREND_MIN_PERIODS} tuần để vẽ xu hướng (mới có ${rmcPeriods.length} tuần)`, `Needs ${TREND_MIN_PERIODS} weeks to draw a trend (only ${rmcPeriods.length} so far)`)}</span></div>`;
+
+  const rmcTables = ['claude-code', 'opencode', 'agy'].map(cli => {
+    const mine = rmcCostRows.filter(c => c.cli === cli);
+    if (!mine.length) return '';
+    const modelTotals = new Map();
+    const rowGroupTotals = new Map();
+    for (const c of mine) {
+      modelTotals.set(c.model, (modelTotals.get(c.model) ?? 0) + (c.value ?? 0));
+      rowGroupTotals.set(c.group, (rowGroupTotals.get(c.group) ?? 0) + (c.value ?? 0));
+    }
+    const models = [...modelTotals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([m]) => m);
+    const groups = [...rowGroupTotals].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([g]) => g);
+    const bodyRows = groups.map(g => {
+      const gRows = mine.filter(c => c.group === g);
+      const cells = models.map(mod => {
+        const hit = gRows.find(c => c.model === mod);
+        if (!hit) return '<td class="z">-</td>';
+        const per = hit.n > 0 && hit.value !== null ? fmtUsdCell(hit.value / hit.n) : '-';
+        return `<td>${hit.n} · ${fmtUsdCell(hit.value)} <span class="wn">(${per})</span></td>`;
+      }).join('');
+      const totN = gRows.reduce((s, c) => s + c.n, 0);
+      const knownCost = gRows.filter(c => c.value !== null);
+      const totCost = knownCost.length ? knownCost.reduce((s, c) => s + c.value, 0) : null;
+      const avgCost = totN > 0 && totCost !== null ? fmtUsdCell(totCost / totN) : '-';
+      const items = rmcItemRows.filter(it => it.cli === cli && it.group === g).sort((a, b) => b.value - a.value).map(it => it.item);
+      const itemTxt = items.length ? (g === 'user' ? items.map(x => `user acting as lead on ${x}`).join(', ') : items.join(', ')) : '-';
+      const groupLabel = g === 'user' ? `${cli} (user)` : g;
+      return `<tr><td>${esc(groupLabel)}</td>${cells}<td><b>${totN} · ${fmtUsdCell(totCost)}</b></td><td><b>${avgCost}</b></td><td style="text-align:left">${esc(itemTxt)}</td></tr>`;
+    }).join('');
+    const roleCov = rmc.latestRows.find(r => r.id === `${rmcPrefix}coverage.role.${cli}`);
+    const itemCov = rmc.latestRows.find(r => r.id === `${rmcPrefix}coverage.item.${cli}`);
+    const fmtCov = r => (r && r.value !== null ? `${(r.value * 100).toFixed(1)}% (${Math.round(r.value * r.n)}/${r.n})` : '-');
+    const covRow = `<tr class="tot-row"><td>${t('Độ phủ (root)', 'Coverage (root)')}</td><td colspan="${models.length + 3}" style="text-align:left">${t('Role đã đăng ký', 'Registered role')}: <b>${fmtCov(roleCov)}</b> · ${t('Có item', 'With item')}: <b>${fmtCov(itemCov)}</b></td></tr>`;
+    return `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="${esc(cli)} role x model"><thead><tr><th>${esc(cli)} (${esc(shortPeriod(rmc.latestPeriod, rmc.isRunning))})</th>${models.map(m => `<th title="${esc(m)}">${esc(m.split('/').pop())}</th>`).join('')}<th>${t('Tổng', 'Total')}</th><th>$/session</th><th style="text-align:left">${t('Item', 'Item')}</th></tr></thead><tbody>${bodyRows}${covRow}</tbody></table></div>`;
+  }).filter(Boolean).join('');
+  const rmcBody = rmcTables
+    ? `${rmcTrend}${rmcTables}`
+    : `<div class="note">${t('Chưa có dữ liệu role x model.', 'No role x model data yet.')}</div>`;
+  const rmcPanel = `<div ${measureAttrs(rmc, 'panel')}>${renderPanelHead(rmc, '', { range: true })}${rmcBody}</div>`;
+
   const cbp = byId.get('cost-by-project');
   const projRows = [...cbp.latestRows].filter(r => r.value > 0).sort((a, b) => b.value - a.value).slice(0, 6);
   const projSum = projRows.reduce((s, r) => s + r.value, 0) || 1;
@@ -987,11 +1068,12 @@ function renderOverviewTab(views, curWeek) {
   </div>`;
 
   return `<section class="tab" id="overview">
-    <div class="thead"><div><h2 class="tt">${t('Tổng quan', 'Overview')}</h2><p class="tq">${t('Nhịp tuần của chi phí, số session, tỉ lệ hit cache, curate, guard và tốc độ tích lũy knowledge trong bank.', 'Weekly pulse of cost, session counts, cache hit share, curate, guards and knowledge accumulation in the bank.')}</p></div><div class="tm"><span class="chip">${t('6 KPI · 3 phân rã', '6 KPIs · 3 breakdowns')}</span></div></div>
+    <div class="thead"><div><h2 class="tt">${t('Tổng quan', 'Overview')}</h2><p class="tq">${t('Nhịp tuần của chi phí, số session, tỉ lệ hit cache, curate, guard và tốc độ tích lũy knowledge trong bank.', 'Weekly pulse of cost, session counts, cache hit share, curate, guards and knowledge accumulation in the bank.')}</p></div><div class="tm"><span class="chip">${t('6 KPI · 4 phân rã', '6 KPIs · 4 breakdowns')}</span></div></div>
     <div class="kpis">${kpis}</div>
     ${cliRolePanel}
     ${attnBox}
     <div class="two">${cbmPanel}${cbpPanel}</div>
+    ${rmcPanel}
   </section>`;
 }
 
@@ -1678,7 +1760,7 @@ ${offlineBan}<header class="top"><div class="inner">
 </div></header>
 <div class="tabs" id="tabs"><div class="inner">
   <div class="seg" id="seg"><span class="ind" id="ind"></span>
-    <button data-t="overview">${t('Tổng quan', 'Overview')}<i class="bd" title="9 chỉ số">9</i></button>
+    <button data-t="overview">${t('Tổng quan', 'Overview')}<i class="bd" title="10 chỉ số">10</i></button>
     <button data-t="curate">Curate<i class="bd" title="13 chỉ số">13</i></button>
     <button data-t="orchestrate">Orchestrate<i class="bd" title="13 chỉ số">13</i></button>
     <button data-t="bank-memory">Bank memory<i class="bd" title="18 chỉ số">18</i></button>

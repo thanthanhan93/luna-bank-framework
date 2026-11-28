@@ -269,7 +269,7 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     assert.match(html, /--inbar:/, 'chart contrast variable --inbar present');
     assert.match(html, /svg text\{fill:var\(--ink\)\}/, 'global svg text fill prevents black-on-dark');
 
-    const tabExpectations = { overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 18 };
+    const tabExpectations = { overview: 10, curate: 13, orchestrate: 13, 'bank-memory': 18 };
     for (const [tab, expected] of Object.entries(tabExpectations)) {
       const btn = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd"[^>]*>(\\d+)</i></button>`));
       assert.ok(btn, `tab button ${tab} exists`);
@@ -287,8 +287,8 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
     assert.match(guideHtml, /<div class="term-row"><strong>Rule<\/strong>: <span class="i18n-vi">[^\n]+<\/div>/, 'guide term rows are single-line');
 
     const allIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(allIds.length, 53, `expected 53 measures total, got ${allIds.length}`);
-    assert.equal(new Set(allIds).size, 53, 'no duplicate data-measure-id');
+    assert.equal(allIds.length, 54, `expected 54 measures total, got ${allIds.length}`);
+    assert.equal(new Set(allIds).size, 54, 'no duplicate data-measure-id');
     for (const m of MEASURES) {
       assert.ok(allIds.includes(m.name), `missing measure ${m.name}`);
     }
@@ -367,7 +367,7 @@ test('generateDashboard keeps all 53 measures rendered when --offline skips 3 gh
     const reportData = buildFixtureReport({ offline: true });
     const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
     const measureIds = [...html.matchAll(/data-measure-id="([^"]+)"/g)].map(m => m[1]);
-    assert.equal(measureIds.length, 53, `expected 53 measures even offline, got ${measureIds.length}`);
+    assert.equal(measureIds.length, 54, `expected 54 measures even offline, got ${measureIds.length}`);
     const skippedIds = [...html.matchAll(/data-measure-id="([^"]+)"[^>]*data-skipped="true"/g)].map(m => m[1]);
     assert.deepEqual(skippedIds.sort(), ['curate-fix-prs-per-month', 'fix-prs-per-merged-pr', 'hq-no-rework-share-proxy']);
     const roleMapBlock = html.match(/<div[^>]+data-measure-id="role-map-misses-per-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
@@ -541,8 +541,8 @@ test('full-width trend panels use wide 1080 viewBox or .two split, never oversiz
   }
 });
 
-test('tab badges equal 9, 13, 13, 18 across the 53 registered measures even when report has extra or missing rows', () => {
-  assert.equal(MEASURES.length, 53);
+test('tab badges equal 10, 13, 13, 18 across the 54 registered measures even when report has extra or missing rows', () => {
+  assert.equal(MEASURES.length, 54);
   const root = mkdtempSync(join(tmpdir(), 'audit-dash-badges-'));
   try {
     buildFixtureBank(root);
@@ -554,7 +554,7 @@ test('tab badges equal 9, 13, 13, 18 across the 53 registered measures even when
       skipped: [],
     };
     const { html } = generateDashboard({ bank: root, reportData: partialReport, offline: true, now: NOW_MS });
-    for (const [tab, expected] of Object.entries({ overview: 9, curate: 13, orchestrate: 13, 'bank-memory': 18 })) {
+    for (const [tab, expected] of Object.entries({ overview: 10, curate: 13, orchestrate: 13, 'bank-memory': 18 })) {
       const m = html.match(new RegExp(`<button data-t="${tab}">[\\s\\S]*?<i class="bd" title="(\\d+) chỉ số">(\\d+)</i></button>`));
       assert.ok(m, `badge for tab ${tab} exists`);
       assert.equal(Number(m[1]), expected, `title count for ${tab} matches ${expected}`);
@@ -619,6 +619,38 @@ test('dashboard is bilingual: vi default lang, VI|EN toggle, dual i18n spans wit
     for (const m of html.matchAll(/<span class="v" data-shown-val>([^<]*)<\/span>/g)) {
       assert.ok(!m[1].includes('i18n'), 'data-shown-val must stay unwrapped');
     }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('overview renders role-model-cost-week per-CLI tables, coverage row, user lead item label, and passes verifyHtml', () => {
+  const root = mkdtempSync(join(tmpdir(), 'audit-dash-rmc-'));
+  try {
+    buildFixtureBank(root);
+    const reportData = {
+      results: [
+        { id: 'role-model-cost-week.claude-code.user.sonnet', period: '2026-W45', value: 2, n: 1, unit: 'usd', missing: [] },
+        { id: 'role-model-cost-week.claude-code.user.sonnet', period: '2026-W46', value: 3, n: 1, unit: 'usd', missing: [] },
+        { id: 'role-model-cost-week.claude-code.user.sonnet', period: '2026-W47', value: 4, n: 2, unit: 'usd', missing: [] },
+        { id: 'role-model-cost-week.claude-code.reviewer.haiku', period: '2026-W47', value: 1, n: 2, unit: 'usd', missing: [] },
+        { id: 'role-model-cost-week.opencode.user.gpt-5', period: '2026-W47', value: 3, n: 1, unit: 'usd', missing: [] },
+        { id: 'role-model-cost-week.agy.implementer.gemini-pro', period: '2026-W47', value: 2, n: 1, unit: 'usd', missing: ['cost-estimated'] },
+        { id: 'role-model-cost-week.item.claude-code.user.item-a', period: '2026-W47', value: 4, n: 2, unit: 'usd', missing: [] },
+        { id: 'role-model-cost-week.coverage.role.claude-code', period: '2026-W47', value: 0.5, n: 2, unit: 'share', missing: [] },
+        { id: 'role-model-cost-week.coverage.item.claude-code', period: '2026-W47', value: 0.5, n: 2, unit: 'share', missing: [] },
+      ],
+      skipped: [],
+    };
+    const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
+    const panel = html.match(/<div[^>]+data-measure-id="role-model-cost-week"[\s\S]*?(?=<div[^>]+data-measure-id="|<\/section>)/)?.[0] ?? '';
+    assert.match(panel, /claude-code \(W47\)/);
+    assert.match(panel, /opencode \(W47\)/);
+    assert.match(panel, /agy \(W47\)/);
+    assert.match(panel, /user acting as lead on item-a/);
+    assert.match(panel, /50\.0%/);
+    const v = verifyHtml(html, reportData, { now: NOW_MS });
+    assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -3,10 +3,11 @@ import { existsSync, readdirSync, readFileSync, writeFileSync, renameSync, mkdir
 import { basename, join, relative } from 'node:path';
 import { ROOT, BANK } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
-import { git } from '../../infra/git.mjs';
+import { git, worktrees } from '../../infra/git.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, load, mds } from '../../infra/fs.mjs';
 import { auditDir, initCacheDir } from '../../entity/cache.mjs';
+import { bdir } from '../../entity/backlog.mjs';
 import { knowledgeFiles, notesRoot } from '../../entity/note.mjs';
 import { WORK_DIR, AUDIT_DIR } from '../../entity/layers.mjs';
 import { judgeDir, ISO_WEEK_RE, readHistory } from '../../entity/audit-history.mjs';
@@ -126,6 +127,37 @@ function sessionRoles({ bank }) {
   return Object.fromEntries(roles);
 }
 
+function backlogClaims({ bank }) {
+  const claims = {};
+  const checkouts = new Set();
+  for (const proj of projectList(bank)) {
+    const dir = bdir(proj, bank);
+    let ents;
+    try { ents = readdirSync(dir); } catch { continue; }
+    const mdSet = new Set(ents.filter(f => f.endsWith('.md')).map(f => f.slice(0, -3)));
+    const projClaims = {};
+    for (const f of ents) {
+      if (!f.endsWith('.claim')) continue;
+      const id = f.slice(0, -6);
+      let raw;
+      try { raw = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
+      const lines = raw.split(/\r?\n/);
+      const branch = lines[0]?.trim() || '';
+      const checkout = lines.find(l => l.startsWith('checkout:'))?.slice('checkout:'.length).trim() || '';
+      if (checkout) checkouts.add(checkout);
+      if (branch && mdSet.has(id)) projClaims[branch] = id;
+    }
+    if (Object.keys(projClaims).length) claims[proj] = projClaims;
+  }
+  const branches = {};
+  for (const gitDir of checkouts) {
+    for (const wt of worktrees(gitDir) ?? []) {
+      if (wt.path && wt.branch) branches[wt.path] = wt.branch;
+    }
+  }
+  return { claims, branches };
+}
+
 export const FOREVER = {
   prs,
   'bank-tree': bankTree,
@@ -134,4 +166,5 @@ export const FOREVER = {
   decisions,
   'action-ledger': actionLedger,
   'session-roles': sessionRoles,
+  'backlog-claims': backlogClaims,
 };
