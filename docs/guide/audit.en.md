@@ -71,7 +71,85 @@ The before-and-after numbers help investigate a change, but on their own they do
 
 ## What do the measures tell you?
 
-The measures below are examples for reading a report, not the full list.
+The report and dashboard have 53 measures, split across the dashboard's 4 tabs.
+Each measure answers one question, listed below by tab.
+
+### Tab Overview (9)
+
+| Measure | Answers the question |
+|---|---|
+| `session-cost-usd-per-week` | How much do sessions cost per week? |
+| `sessions-per-week` | How many sessions run per week? |
+| `session-cache-hit-share` | Share of prompt tokens hitting cache? |
+| `curate-success-share` | Share of curate runs succeeding? |
+| `guard-block-fires-per-session` | How many guard blocks fire per session? |
+| `knowledge-notes-created-per-week` | New knowledge notes created per week? |
+| `sessions-per-cli-role-week` | Which CLIs and roles run the most sessions per week? |
+| `cost-by-model` | How does weekly session cost split by model? |
+| `cost-by-project` | Which projects burn the most session cost? |
+
+### Tab Curate (13)
+
+| Measure | Answers the question |
+|---|---|
+| `curate-failed-run-share` | Share of curate runs failing? |
+| `curate-dropped-items-per-run` | Items dropped per run? |
+| `curate-omissions-per-run` | Omissions per run? |
+| `curate-fix-prs-per-month` | How many fix PRs does curate need per month? |
+| `curate-duration-and-manual-share` | How long does a curate run take and what share runs manually? |
+| `curate-usd-burned` | How much USD does curate burn per week? |
+| `curate-role-cost-and-timeouts` | Which role costs the most per call and times out most often? |
+| `curate-usd-per-kept-item` | Curate cost per kept item? |
+| `curate-written-invalidated-share` | Share of curate-written notes later invalidated? |
+| `curate-accept-share` | Share of drafts accepted? |
+| `curate-accepted-items-per-run` | Items accepted per run? |
+| `curate-finding-share-by-kind` | Breakdown of findings curate catches itself? |
+| `curate-decline-reasons-by-layer` | Why are rules, skills and notes declined / skipped? |
+
+### Tab Orchestrate (13)
+
+| Measure | Answers the question |
+|---|---|
+| `orchestrate-handoff-to-merge-hours-median` | Are orchestrate tasks merging faster? |
+| `backlog-throughput-and-merge-time` | How many backlog items go from dispatch to merge each week? |
+| `orchestrate-usd-per-run` | Median cost per orchestrate run? |
+| `subagent-cost-share` | Cost share going to subagents? |
+| `orchestrate-prompt-bytes` | How many bytes do orchestrate prompt files weigh now? |
+| `orchestrate-owner-turns-per-run` | How many owner turns to steer one run? |
+| `autonomy-turn-class-share` | Are agents handling more turns autonomously? |
+| `unwanted-stop-or-workaround-share` | Share of runs hitting unwanted stops or workarounds? |
+| `consistency-run-kind-share` | Is the run-kind mix stable across weeks? |
+| `verified-body-complete` | Share of PRs with a complete verified body? |
+| `hq-no-rework-share-proxy` | Share of merged PRs needing no rework PR? |
+| `fix-prs-per-merged-pr` | Fix PRs per merged PR? |
+| `role-map-misses-per-week` | How often do role-map misses happen and how long do workers wait? |
+
+### Tab Bank memory (18)
+
+| Measure | Answers the question |
+|---|---|
+| `knowledge-notes-invalidated-per-week` | Is knowledge growing faster than invalidation? |
+| `knowledge-notes-unread-90d` | How many active notes were never read in 90 days? |
+| `knowledge-read-count` | Knowledge note reads per week? |
+| `knowledge-summary-defects-share` | Share of notes with summary defects (missing or >80 chars)? |
+| `bank-search-calls-per-session` | How often do agents call bank search per session? |
+| `bank-search-zero-hit-share` | Share of bank searches returning zero hits? |
+| `session-start-chars` | Is session-start context below the bloat threshold (12k)? |
+| `session-start-composition` | What makes up session-start context each week? |
+| `skill-miss-share` | Share of missed skill triggers and which skills never loaded? |
+| `rule-skill-stock` | Weekly rule & learned-skill stock by scope (count & tokens)? |
+| `cleanup-actions-per-month` | Which cleanup actions run each month? |
+| `cleanup-tokens-saved-per-batch` | How many tokens does each cleanup batch save? |
+| `rule-skill-stock-flow` | Growth vs cleanup: tokens added and removed per month? |
+| `guard-inject-fires-per-session` | How many guard injects fire per session? |
+| `guard-pass-fail-and-top-5` | Which guards run most and what are the pass / fail shares? |
+| `corrects-lines-per-month` | How many CORRECTS lines are recorded per month? |
+| `recorded-mistakes` | How many mistakes are recorded per month? |
+| `tool-errors-per-session` | How many tool errors per session and which are most common? |
+
+### Examples of reading and limits
+
+The five measures below are examples of reading a measure together with its limits; they are not the full list.
 Each measure's definition, input data and limits are in `docs/spec/audit/instruments.md`.
 
 | Question | Measure and how to read it | Limits to keep in view |

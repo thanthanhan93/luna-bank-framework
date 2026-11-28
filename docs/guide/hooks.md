@@ -80,10 +80,14 @@ Công tắc không tắt global rules của Claude Code hoặc global, framework
 
 ## Giới hạn context được xử lý thế nào?
 
-Có hai loại giới hạn khác nhau.
-Giới hạn **đầu ra context** tính theo ký tự hoặc dòng khi bank tạo từng phần.
-Cảnh báo **kích thước phiên** tính theo token trong hội thoại đang chạy, không phải tổng ký tự của các phần đầu phiên.
-Các con số sau là mặc định trong `config/defaults.json` và có thể thay bằng biến môi trường ghi tại đó.
+Có hai loại giới hạn, đo bằng đơn vị khác nhau:
+
+- **Giới hạn đầu ra context:** tính theo ký tự hoặc dòng, áp dụng khi bank tạo từng phần của context đầu phiên.
+- **Cảnh báo kích thước phiên:** tính theo token của hội thoại đang chạy, không liên quan đến tổng ký tự của các phần đầu phiên.
+
+Các con số dưới đây là mặc định trong `config/defaults.json`; đổi bằng biến môi trường ghi tại đó.
+
+### Khi tạo context đầu phiên
 
 ```mermaid
 flowchart TD
@@ -93,16 +97,23 @@ flowchart TD
     B -->|"subagent Claude Code"| F["Nếu tổng chạm ngưỡng<br/>bỏ skills, giữ rules"]
 ```
 
-Đầu ra `rules` mặc định dùng ngưỡng `20.000` ký tự và không cắt giữa một rule.
-Các rule không nằm vừa được liệt kê bằng đường dẫn để agent đọc tiếp.
-Danh sách đường dẫn vẫn cần chỗ, nên không nên hiểu ngưỡng này là bảo đảm tuyệt đối cho mọi đầu ra.
-`rules --global` không dùng cùng giới hạn đó.
-`index` không còn được nạp tự động ở đầu phiên (trừ adapter agy) và không có logic thu gọn hay giới hạn dòng: `bank context index` trả về toàn bộ các mục và `bank check` bỏ qua kiểm tra ngưỡng cho `index`; khi cần duyệt mục lục note, agent dùng theo yêu cầu qua `bank search --index` (xem `prompts/protocol/protocol.md`).
-`skills` không giới hạn theo số mục; mặc định nó cắt bớt các mục cuối khi chạm ngưỡng cảnh báo `16.000` ký tự (`80%` của `20.000` ký tự trong `context.slice_max_chars`), kèm dòng báo số mục bị bỏ.
-Với subagent Claude Code, nếu rules và skills cộng lại đạt ngưỡng `20.000` ký tự của bank, bank bỏ skills, chỉ gửi rules và báo qua stderr.
+| Phần | Ngưỡng mặc định | Khi chạm ngưỡng |
+|---|---|---|
+| `rules` | `20.000` ký tự | Không cắt giữa một rule; các rule không vừa được liệt kê bằng đường dẫn để agent đọc tiếp. |
+| `rules --global` | Không dùng ngưỡng của `rules` | Không áp dụng. |
+| `skills` | Cảnh báo ở `16.000` ký tự (`80%` của `20.000` trong `context.slice_max_chars`); không giới hạn số mục | Bỏ các mục cuối, kèm dòng báo số mục bị bỏ. |
+| `index` | Không có | Không áp dụng; xem ghi chú dưới bảng. |
+| Subagent Claude Code | `20.000` ký tự cho rules project và learned skills project cộng lại | Bỏ skills, chỉ gửi rules, báo qua stderr. |
 
-`bank check` cảnh báo khi tổng context đầu phiên lớn, nhưng cảnh báo này không tự ngăn nạp context.
-Nó cũng kiểm tra kích thước các phần riêng.
+Ngưỡng của `rules` không phải bảo đảm tuyệt đối: danh sách đường dẫn các rule còn lại vẫn chiếm chỗ.
+Ngưỡng của subagent chỉ tính phần bank nạp: rules project và learned skills project.
+Global rules của Claude Code và skills trong thư mục skills của CLI do Claude Code tự nạp, không qua ngưỡng này.
+
+`index` không còn được nạp tự động ở đầu phiên (trừ adapter agy) và không có logic thu gọn hay giới hạn dòng.
+`bank context index` trả về toàn bộ các mục, và `bank check` bỏ qua kiểm tra ngưỡng cho `index`.
+Khi cần duyệt mục lục note, agent dùng `bank search --index` (xem `prompts/protocol/protocol.md`).
+
+`bank check` cảnh báo khi tổng context đầu phiên lớn và kiểm tra kích thước các phần riêng, nhưng cảnh báo này không tự ngăn nạp context.
 Xem kết quả bằng `node bin/bank.mjs check`.
 
 ### Khi phiên đang dài
