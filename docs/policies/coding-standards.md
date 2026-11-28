@@ -3,16 +3,16 @@ Reviewers and implementers check code against this file.
 
 ## Rules for new code (apply now)
 - Stack: Node.js ≥22.5 (`node:path` `matchesGlob`), ESM `.mjs`, no npm deps in this repo's code; external tools the bank uses are an ADR decision.
-- One owner per invariant: a bank file format, path or regex (run id, project name, `.cache` root, stub marker, layer list) lives in exactly one module; everyone else imports it. No private copies (copies cause drift and shotgun surgery).
-- An environment assumption is an invariant: a tunable threshold, timeout, time window or default path/host/model is a key in `config/defaults.json`, overridable by env and read through `cfg()` (`bin/infra/config.mjs`). A literal scattered in code is a private copy.
+- One owner per invariant: a bank file format, path or regex (run id, project name, `.cache` root, stub marker, layer list) lives in exactly one module; everyone else imports it. No private copies (copies cause drift and shotgun surgery) (`structure[owners]`, `structure[layers]`).
+- An environment assumption is an invariant: a tunable threshold, timeout, time window or default path/host/model is a key in `config/defaults.json`, overridable by env and read through `cfg()` (`bin/infra/config.mjs`). A literal scattered in code is a private copy (`structure[timeouts]`, `structure[envnames]`).
 - A shared mechanism has one owner too: reading, writing, parsing or spawning for a stored format goes through that format's owner. A swallowed error is a decision: the fallback is set before the `try` (fail-open for probes, cleanup and hook paths); an error that silently changes a stored-data result (a failed parse or write) is reported.
 - Placement test: an answer that changes when a file format changes belongs in an entity module; one that changes when a flow changes belongs in a feature module.
 - A module has one reason to change: a new function joins a module only if it shares the flow or format of its exports (placement test). Size is a signal to re-run the test, not a rule.
 - A function does one step of its flow: a body made of several independent steps (a list of checks, several phases) splits into named functions, one per step, so a change to one step cannot touch another. Review item: a machine cannot judge a step.
-- Enforcement: a rule a machine can check gets a structure test in `bin/map.test.mjs`; a rule it cannot check is named as a review item.
-- Imports go one way, no cycles, never upward: `bin/bank.mjs`/`bin/cmd/` (entry) → `feature/` → `entity/` → `infra/`; `source/` (CLI transcript readers) sits at the edge, below `feature/` and above `infra/` only.
-- `bin/cmd/` files are thin descriptors `{needsBank, stdin, run}` (names and help lines live in `bin/registry.mjs`); a new command is one descriptor + one domain module.
-- Cold commands are lazy-loaded at the registry level (`bin/registry.mjs` `load`); top-level `../feature/` imports in cold command descriptors are acceptable.
+- Enforcement: a rule a machine can check gets a structure test in `bin/map.test.mjs`, named in parentheses at the end of the rule; a rule with no named test is a review item. When code breaks a rule, fix the code or change the rule by decision; never rewrite a rule to describe the code.
+- Imports go one way, no cycles, never upward: `bin/bank.mjs`/`bin/cmd/` (entry) → `feature/` → `entity/` → `infra/`; `source/` (CLI transcript readers) sits at the edge, below `feature/` and above `infra/` only (`structure[imports]`).
+- A `bin/cmd/` file is a thin descriptor that imports only `feature/`; `bin/registry.mjs` owns command names, help lines and the descriptor shape; a new command is one descriptor + one domain module (`structure[cmd-thin]`).
+- Loading the command registry loads no command, and a hot command's import closure reaches no cold module (`structure[hotpath]`, `structure[hotpath-registry]`).
 - A behaviour change updates its spec in `docs/spec/` in the same PR; a fixed "Code versus intent" item leaves Open.
 - Hook and adapter standards (hot path, process boundary, recorded payloads): see `docs/policies/hook-standards.md`.
 

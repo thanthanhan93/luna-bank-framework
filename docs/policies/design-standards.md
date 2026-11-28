@@ -30,7 +30,7 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 - An instruction needed at one moment goes in the prompt the reader loads then (its skill or command), never in an always-loaded file.
 - A reader misread a line: rewrite that line in its owner file; never add a sentence in another file.
 - Add a sentence only if it changes what the reader does; rationale and history stay out (they go to the log or proposal).
-- Adding to `prompts/protocol/protocol.md` or `prompts/protocol/glossary.md`: run `node bin/bank.mjs check`; the `warn: context session` line stays absent (the whole session-start load under `cfg('context.total_warn_chars')` checked in `bin/feature/check.mjs`).
+- Adding to `prompts/protocol/protocol.md` or `prompts/protocol/glossary.md`: run `node bin/bank.mjs check`: the session-start load stays under the context limit (no `warn: context session` line).
 
 ## Testing prompt changes
 Applies to any edit of text an agent reads (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/`, `rules/`, hook output in `bin/feature/context.mjs`). Question answered: is the new text better, or at least not worse, than the old.
