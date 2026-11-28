@@ -22,6 +22,7 @@ export const itemRel = (proj, id) => `work/${proj}/backlog/${id}.md`;
 export const bdirRel = proj => `work/${proj}/backlog/`;
 export const isOpen = (proj, id) => existsSync(itemPath(proj, id));
 const DONE_NAME = /^(.+)-(\d{4})-(\d{2})-(\d{2})\.md$/;
+const DONE_BRANCH = /, branch (\S+)\s*$/;
 const OPEN_TODO = /^\s*-\s*\[ \]\s*(.*)$/;
 const DONE_TODO = /^\s*-\s*\[[xX]\]\s*(.*)$/;
 export const STATUSES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done'];
@@ -50,7 +51,7 @@ export const doneItems = (proj, days = cfg('windows.backlog_done_days'), now = D
     if (!m || new Date(+m[2], +m[3] - 1, +m[4]).getTime() < now - days * DAY_MS) continue;
     const lines = (load2(join(d, f)) || '').split(/\r?\n/);
     const done = lines.filter(l => l.startsWith('Done:')).at(-1) || '';
-    out.push({ id: m[1], date: `${m[2]}-${m[3]}-${m[4]}`, branch: done.match(/, branch (\S+)\s*$/)?.[1] || '', openTodos: lines.map(l => l.match(OPEN_TODO)).filter(Boolean).map(x => x[1]) });
+    out.push({ id: m[1], date: `${m[2]}-${m[3]}-${m[4]}`, branch: done.match(DONE_BRANCH)?.[1] || '', openTodos: lines.map(l => l.match(OPEN_TODO)).filter(Boolean).map(x => x[1]) });
   }
   return out;
 };
@@ -71,6 +72,10 @@ export const closedTargets = (p, todos) => {
 };
 export const linkText = (branch, checkout, iso = new Date().toISOString()) => `${branch}\ncheckout: ${checkout}\nlinked: ${iso}\n`;
 export const doneLine = (evidence, branch = '') => `Done: ${evidence}${branch ? `, branch ${branch}` : ''}`;
+export const doneBranch = text => {
+  const done = String(text || '').split(/\r?\n/).filter(l => l.startsWith('Done:')).at(-1) || '';
+  return done.match(DONE_BRANCH)?.[1] || '';
+};
 export const ownerOf = (proj, id, bank = BANK) => load2(claimPath(proj, id, bank)).split('\n')[0].trim();
 export const linkOf = (proj, id) => {
   if (!existsSync(claimPath(proj, id))) return null;

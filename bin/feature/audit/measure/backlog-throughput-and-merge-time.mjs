@@ -16,10 +16,11 @@ function compute(_rows, { forever }) {
     const ms = Date.parse(e?.t);
     if (!Number.isFinite(ms)) continue;
     const w = isoWeek(new Date(ms));
+    const isItemDispatch = e.action === 'dispatch' && e.meta?.via !== 'subagent';
     if (e.action === 'backlog:done') ensure(w).done++;
-    else if (e.action === 'dispatch') ensure(w).dispatch++;
+    else if (isItemDispatch) ensure(w).dispatch++;
     else if (e.action === 'merge') ensure(w).merge++;
-    if (e.item && e.item !== '?' && (e.action === 'dispatch' || e.action === 'merge')) {
+    if (e.item && e.item !== '?' && (isItemDispatch || e.action === 'merge')) {
       const key = `${e.project ?? ''}\0${e.item}`;
       const list = byItem.get(key);
       if (list) list.push({ action: e.action, ms, w });
@@ -56,7 +57,8 @@ export default {
     rows: {},
     forever: {
       'action-ledger': [
-        { project: 'p', t: '2026-11-25T10:00:00.000Z', action: 'dispatch', item: 'item-1' },
+        { project: 'p', t: '2026-11-25T10:00:00.000Z', action: 'dispatch', item: 'item-1', meta: { via: 'orca' } },
+        { project: 'p', t: '2026-11-25T10:30:00.000Z', action: 'dispatch', item: 'item-1', meta: { via: 'subagent' } },
         { project: 'p', t: '2026-11-25T12:00:00.000Z', action: 'merge', item: 'item-1' },
         { project: 'p', t: '2026-11-25T12:05:00.000Z', action: 'backlog:done', item: 'item-1' },
       ],

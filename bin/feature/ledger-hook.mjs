@@ -5,33 +5,87 @@ import { BANK } from '../infra/roots.mjs';
 import { branch, project } from '../infra/git.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
 import { claimedBy } from '../entity/backlog.mjs';
-import { ROLES, readRoleEntry } from '../entity/role-map.mjs';
+import { ROLES, orcaTerminalHandle, readRoleEntry } from '../entity/role-map.mjs';
 
 const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer', 'thermo-nuclear-code-quality-review-subagent', 'thermo-nuclear-review-subagent']);
 const AGENT_TOOLS = new Set(['Agent', 'Subagent', 'invoke_subagent']);
 const CLI_MAP = { antigravity: 'agy', claude: 'claude', opencode: 'opencode', agy: 'agy' };
+const VERDICT_MAP = {
+  APPROVE: 'APPROVE',
+  CHANGES: 'CHANGES',
+  REJECT: 'REJECT',
+  REQUEST_CHANGES: 'CHANGES',
+  CHANGES_REQUESTED: 'CHANGES',
+  PASS: 'APPROVE',
+  ISSUES: 'CHANGES',
+};
+const SEVERITY_TAG_RE = /(?:^|[\s*])\[(critical|high|medium|low|nit)\](?=[\s*:]|$)/gi;
+const DOUBLE_QUOTE_ESCAPES = new Set(['"', '\\', '$', '`', '\n', '\r']);
 
 const readStdin = () => {
   try { return process.stdin.isTTY ? '' : readFileSync(0, 'utf8'); } catch { return ''; }
 };
 
+function stripHeredocs(s) {
+  const lines = s.split(/\r?\n/);
+  const out = [];
+  const pending = [];
+  let quote = '', esc = false;
+  for (const line of lines) {
+    if (pending.length > 0) {
+      const target = pending[0];
+      const check = target.stripTabs ? line.replace(/^\t+/, '') : line;
+      if (check === target.delim) pending.shift();
+      continue;
+    }
+    out.push(line);
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (esc) { esc = false; continue; }
+      if (ch === '\\' && quote !== "'") { esc = true; continue; }
+      if (quote) { if (ch === quote) quote = ''; continue; }
+      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (ch === '<' && line[i + 1] === '<' && line[i + 2] !== '<') {
+        const rest = line.slice(i + 2);
+        const m = rest.match(/^(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\([^\s;&|<>]+)|([A-Za-z_][A-Za-z0-9_-]*))/);
+        if (m) {
+          pending.push({ delim: m[2] ?? m[3] ?? m[4] ?? m[5], stripTabs: m[1] === '-' });
+          i += 1 + m[0].length;
+        }
+      }
+    }
+    esc = false;
+  }
+  return out.join('\n');
+}
+
 function splitCommandSegments(cmd) {
   const segments = [[]];
   let cur = '', quote = '', esc = false;
-  const s = String(cmd ?? '');
+  const s = stripHeredocs(String(cmd ?? ''));
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (esc) {
-      if (ch !== '\n' && ch !== '\r') cur += ch;
+      if (quote === "$'") {
+        if (ch === 'n') cur += '\n';
+        else if (ch === 'r') cur += '\r';
+        else if (ch === 't') cur += '\t';
+        else cur += ch;
+      } else if (quote === '"') {
+        if (ch !== '\n' && ch !== '\r') cur += DOUBLE_QUOTE_ESCAPES.has(ch) ? ch : `\\${ch}`;
+      } else if (ch !== '\n' && ch !== '\r') {
+        cur += ch;
+      }
       esc = false;
       continue;
     }
     if (ch === '\\' && quote !== "'") { esc = true; continue; }
     if (quote) {
-      if (ch === quote) quote = '';
+      if (ch === (quote === "$'" ? "'" : quote)) quote = '';
       else cur += ch;
       continue;
     }
+    if (ch === '$' && s[i + 1] === "'") { quote = "$'"; i++; continue; }
     if (ch === '"' || ch === "'") { quote = ch; continue; }
     if (ch === ';' || ch === '|' || ch === '\n' || ch === '\r') {
       if (cur) { segments[segments.length - 1].push(cur); cur = ''; }
@@ -85,20 +139,25 @@ function roleFromSpec(specText) {
 }
 
 export function parseReportFields(text) {
-  const s = String(text ?? '');
-  const commitMatch = s.match(/^COMMIT:\s*([0-9a-f]{7,40})\b/mi);
-  const testsMatch = s.match(/^TESTS:\s*(.+)$/mi);
-  const verdictMatch = s.match(/^VERDICT:\s*([A-Z_]+)/mi);
-  const reviewedMatch = s.match(/^REVIEWED:\s*(\S+)/mi);
+  const s = String(text ?? '').replace(/\\r\\n|\\n/g, '\n');
+  const stripBold = v => v.trim().replace(/^\*{1,2}|\*{1,2}$/g, '').trim();
+  const commitMatch = s.match(/^\*{0,2}COMMIT\*{0,2}:\*{0,2}\s*\*{0,2}([0-9a-f]{7,40})\b/mi);
+  const testsMatch = s.match(/^\*{0,2}TESTS\*{0,2}:\*{0,2}\s*(.+)$/mi);
+  const verdictMatch = s.match(/^\*{0,2}VERDICT\*{0,2}:\*{0,2}\s*(.+)$/mi);
+  const reviewedMatch = s.match(/^\*{0,2}REVIEWED\*{0,2}:\*{0,2}\s*\*{0,2}([^\s*]+)/mi);
+  const verdictRaw = verdictMatch ? stripBold(verdictMatch[1]) : null;
+  const verdictToken = verdictRaw?.match(/^([A-Za-z_]+)\b/)?.[1]?.toUpperCase() || '';
+  const verdict = Object.hasOwn(VERDICT_MAP, verdictToken) ? VERDICT_MAP[verdictToken] : null;
   const findings = {};
-  for (const sev of ['critical', 'major', 'minor', 'nit']) {
-    const m = s.match(new RegExp(`\\b${sev}\\s*[:=]\\s*(\\d+)`, 'i')) || s.match(new RegExp(`(\\d+)\\s+${sev}\\b`, 'i'));
-    if (m) findings[sev] = Number(m[1]);
+  for (const m of s.matchAll(SEVERITY_TAG_RE)) {
+    const sev = m[1].toLowerCase();
+    findings[sev] = (findings[sev] || 0) + 1;
   }
   return {
     commit: commitMatch ? commitMatch[1] : null,
-    tests: testsMatch ? testsMatch[1].trim() : null,
-    verdict: verdictMatch ? verdictMatch[1].toUpperCase() : null,
+    tests: testsMatch ? stripBold(testsMatch[1]) : null,
+    verdict,
+    verdict_raw: verdict === null ? verdictRaw : null,
     range: reviewedMatch ? reviewedMatch[1] : null,
     findings: Object.keys(findings).length ? findings : null,
   };
@@ -156,6 +215,8 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
 }
 
 function handleOrcaWorkerStart(tokens, event, { bank, cwd, env, cli }) {
+  const { dispatchId, terminal } = parseOrcaWorkerStartOutput(event.tool_response);
+  if (!dispatchId) return;
   const rawAgent = readFlag(tokens, '--agent');
   const targetCli = CLI_MAP[rawAgent.toLowerCase()] || rawAgent || cli;
   const model = readFlag(tokens, '--model') || null;
@@ -169,12 +230,11 @@ function handleOrcaWorkerStart(tokens, event, { bank, cwd, env, cli }) {
     if (existsSync(absSpec)) try { specText = readFileSync(absSpec, 'utf8'); } catch {}
   }
   const role = roleFromSpec(specText);
-  const { dispatchId, terminal } = parseOrcaWorkerStartOutput(event.tool_response);
   const targetDir = wtPath && existsSync(wtPath) ? wtPath : cwd;
   const br = branch(targetDir) || undefined;
   const proj = project(targetDir);
   const item = proj && br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : undefined;
-  const detail = `via=orca role=${role} cli=${targetCli} model=${model || '-'} effort=${effort || '-'} dispatch=${dispatchId || '-'}`;
+  const detail = `via=orca role=${role} cli=${targetCli} model=${model || '-'} effort=${effort || '-'} dispatch=${dispatchId}`;
   appendAction(
     {
       action: 'dispatch',
@@ -195,27 +255,33 @@ function handleOrcaWorkerStart(tokens, event, { bank, cwd, env, cli }) {
 function handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli }) {
   if (readFlag(tokens, '--type') !== 'worker_done') return;
   const outcome = readFlag(tokens, '--outcome') || 'succeeded';
-  const body = readFlag(tokens, '--body');
+  let body = readFlag(tokens, '--body');
+  const bodyFile = readFlag(tokens, '--body-file');
+  if (!body && bodyFile) {
+    const absBody = resolve(cwd, bodyFile);
+    if (existsSync(absBody)) try { body = readFileSync(absBody, 'utf8'); } catch {}
+  }
   const subject = readFlag(tokens, '--subject');
   const from = readFlag(tokens, '--from');
   const dispatchId = readFlag(tokens, '--dispatch-id') || null;
   const taskId = readFlag(tokens, '--task-id') || null;
-  const role = (from && readRoleEntry(from, bank)?.role) || '?';
+  const handle = from || orcaTerminalHandle(env);
+  const role = (handle && readRoleEntry(handle, bank)?.role) || undefined;
   const report = parseReportFields(`${subject}\n${body}`);
-  const detail = `dispatch=${dispatchId || '-'} role=${role} status=${outcome}${report.commit ? ` commit=${report.commit}` : ''}`;
+  const detail = `dispatch=${dispatchId || '-'} role=${role || '?'} status=${outcome}${report.commit ? ` commit=${report.commit}` : ''}`;
   appendAction(
     {
       action: 'unit:done',
       cli,
       session: event.session_id || '',
       ...(from ? { actor: from } : {}),
-      role,
+      ...(role ? { role } : {}),
       detail,
       meta: { via: 'orca', child_session: event.session_id || null, dispatch_id: dispatchId, task_id: taskId, status: outcome, commit: report.commit, tests: report.tests },
     },
     { bank, cwd, env },
   );
-  if (REVIEWER_ROLES.has(role) || report.verdict || report.range) {
+  if (REVIEWER_ROLES.has(role)) {
     appendAction(
       {
         action: 'review',
@@ -224,7 +290,15 @@ function handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli }) {
         ...(from ? { actor: from } : {}),
         role,
         detail: `dispatch=${dispatchId || '-'} verdict=${report.verdict || '-'} range=${report.range || '-'}`,
-        meta: { via: 'orca', child_session: event.session_id || null, dispatch_id: dispatchId, verdict: report.verdict, range: report.range, findings: report.findings },
+        meta: {
+          via: 'orca',
+          child_session: event.session_id || null,
+          dispatch_id: dispatchId,
+          verdict: report.verdict,
+          ...(report.verdict === null && report.verdict_raw ? { verdict_raw: report.verdict_raw } : {}),
+          range: report.range,
+          findings: report.findings,
+        },
       },
       { bank, cwd, env },
     );
@@ -232,10 +306,12 @@ function handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli }) {
 }
 
 function handlePrOpen(tokens, event, { bank, cwd, env, cli }) {
+  if (hasFlag(tokens, '--dry-run') || hasFlag(tokens, '--help') || hasFlag(tokens, '-h')) return;
   const head = readFlag(tokens, '--head');
   const text = responseText(event.tool_response);
   const urlMatch = text.match(/https:\/\/[^\s]+\/pull\/(\d+)/);
   const pr = urlMatch ? Number(urlMatch[1]) : (text.match(/\bPR\s*#?(\d+)\b/i)?.[1] ? Number(text.match(/\bPR\s*#?(\d+)\b/i)[1]) : null);
+  if (pr === null) return;
   const url = urlMatch ? urlMatch[0] : null;
   appendAction(
     {
@@ -243,7 +319,7 @@ function handlePrOpen(tokens, event, { bank, cwd, env, cli }) {
       cli,
       session: event.session_id || '',
       ...(head ? { branch: head } : {}),
-      detail: `PR #${pr ?? '?'}${url ? ` ${url}` : ''}`,
+      detail: `PR #${pr}${url ? ` ${url}` : ''}`,
       meta: { pr, url },
     },
     { bank, cwd, env },
@@ -266,7 +342,7 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
     },
     { bank, cwd, env },
   );
-  if (REVIEWER_ROLES.has(role) || report.verdict || report.range) {
+  if (REVIEWER_ROLES.has(role)) {
     appendAction(
       {
         action: 'review',
@@ -274,7 +350,15 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
         session: event.session_id || '',
         role,
         detail: `child=${childSession || '-'} verdict=${report.verdict || '-'} range=${report.range || '-'}`,
-        meta: { via: 'subagent', child_session: childSession, dispatch_id: null, verdict: report.verdict, range: report.range, findings: report.findings },
+        meta: {
+          via: 'subagent',
+          child_session: childSession,
+          dispatch_id: null,
+          verdict: report.verdict,
+          ...(report.verdict === null && report.verdict_raw ? { verdict_raw: report.verdict_raw } : {}),
+          range: report.range,
+          findings: report.findings,
+        },
       },
       { bank, cwd, env },
     );

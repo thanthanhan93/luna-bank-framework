@@ -30,7 +30,7 @@ Call `Skill tdd` first, then write brief's test applying it.
 `git add <your files>` (never `-A` or `.`). Fix call commits on top, never amends. Never `git stash`.
 
 ## Report
-<=15 lines total, as your final message (no report file, no code dumps — use file:line, no account of the journey; empty section = "none"):
-COMMIT: <sha>
+<=15 lines total, as your final message (no report file, no code dumps — use file:line, no account of the journey; empty section = "none"). When sent as an Orca `worker_done --body`, put `COMMIT:` and `TESTS:` first, one per real newline (`--body-file` satisfies this):
+COMMIT: <sha> | none (still emit `COMMIT: none` when no commit was made)
 TESTS: pass | fail
 followed by `git diff --stat`, tests added (`file: test name -> seam`), failing output before fix, deviations from brief, assumptions, blockers.

@@ -637,6 +637,7 @@ test('overview renders role-model-cost-week per-CLI tables, coverage row, user l
         { id: 'role-model-cost-week.opencode.user.gpt-5', period: '2026-W47', value: 3, n: 1, unit: 'usd', missing: [] },
         { id: 'role-model-cost-week.agy.implementer.gemini-pro', period: '2026-W47', value: 2, n: 1, unit: 'usd', missing: ['cost-estimated'] },
         { id: 'role-model-cost-week.item.claude-code.user.item-a', period: '2026-W47', value: 4, n: 2, unit: 'usd', missing: [] },
+        { id: 'role-model-cost-week.coverage.role', period: '2026-W47', value: 0.5, n: 4, unit: 'share', missing: [] },
         { id: 'role-model-cost-week.coverage.role.claude-code', period: '2026-W47', value: 0.5, n: 2, unit: 'share', missing: [] },
         { id: 'role-model-cost-week.coverage.item.claude-code', period: '2026-W47', value: 0.5, n: 2, unit: 'share', missing: [] },
       ],
@@ -649,6 +650,8 @@ test('overview renders role-model-cost-week per-CLI tables, coverage row, user l
     assert.match(panel, /agy \(W47\)/);
     assert.match(panel, /user acting as lead on item-a/);
     assert.match(panel, /50\.0%/);
+    assert.match(panel, /<span data-shown-n>4<\/span>/);
+    assert.match(panel, /per parent session/);
     const v = verifyHtml(html, reportData, { now: NOW_MS });
     assert.equal(v.ok, true, `verifyHtml failed: ${v.errors.join('; ')}`);
   } finally {

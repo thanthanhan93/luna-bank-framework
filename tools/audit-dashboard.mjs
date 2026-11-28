@@ -482,7 +482,10 @@ function summarizePeriodValue(meta, rows, period) {
   if (mode === 'role-model-cost') {
     const costRows = valid.filter(r => !r.id.startsWith(`${meta.id}.coverage.`) && !r.id.startsWith(`${meta.id}.item.`));
     if (!costRows.length) return { value: null, n: 0 };
-    return { value: costRows.reduce((s, r) => s + r.value, 0), n: costRows.reduce((s, r) => s + (r.n ?? 0), 0) };
+    const cov = rows.find(r => r.id === `${meta.id}.coverage.role`);
+    const covPerCli = rows.filter(r => r.id.startsWith(`${meta.id}.coverage.role.`));
+    const rootN = cov?.n ?? (covPerCli.length ? covPerCli.reduce((s, r) => s + (r.n ?? 0), 0) : costRows.reduce((s, r) => s + (r.n ?? 0), 0));
+    return { value: costRows.reduce((s, r) => s + r.value, 0), n: rootN };
   }
   if (mode === 'start-composition') {
     const totals = new Map();
@@ -1045,10 +1048,11 @@ function renderOverviewTab(views, curWeek) {
     const itemCov = rmc.latestRows.find(r => r.id === `${rmcPrefix}coverage.item.${cli}`);
     const fmtCov = r => (r && r.value !== null ? `${(r.value * 100).toFixed(1)}% (${Math.round(r.value * r.n)}/${r.n})` : '-');
     const covRow = `<tr class="tot-row"><td>${t('Độ phủ (root)', 'Coverage (root)')}</td><td colspan="${models.length + 3}" style="text-align:left">${t('Role đã đăng ký', 'Registered role')}: <b>${fmtCov(roleCov)}</b> · ${t('Có item', 'With item')}: <b>${fmtCov(itemCov)}</b></td></tr>`;
-    return `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="${esc(cli)} role x model"><thead><tr><th>${esc(cli)} (${esc(shortPeriod(rmc.latestPeriod, rmc.isRunning))})</th>${models.map(m => `<th title="${esc(m)}">${esc(m.split('/').pop())}</th>`).join('')}<th>${t('Tổng', 'Total')}</th><th>$/session</th><th style="text-align:left">${t('Item', 'Item')}</th></tr></thead><tbody>${bodyRows}${covRow}</tbody></table></div>`;
+    return `<div class="tbl-wrap" style="margin-top:10px"><table class="crm" aria-label="${esc(cli)} role x model"><thead><tr><th>${esc(cli)} (${esc(shortPeriod(rmc.latestPeriod, rmc.isRunning))})</th>${models.map(m => `<th title="${esc(m)}">${esc(m.split('/').pop())}</th>`).join('')}<th>${t('Tổng', 'Total')}</th><th title="${t('Với dòng subagent, tính theo mỗi parent session', 'For subagent rows, cost per parent session')}">$/session</th><th style="text-align:left">${t('Item', 'Item')}</th></tr></thead><tbody>${bodyRows}${covRow}</tbody></table></div>`;
   }).filter(Boolean).join('');
+  const rmcNote = `<div class="note">${t('Với dòng subagent, $/session tính theo mỗi parent session.', 'For subagent rows, $/session is per parent session.')}</div>`;
   const rmcBody = rmcTables
-    ? `${rmcTrend}${rmcTables}`
+    ? `${rmcTrend}${rmcTables}${rmcNote}`
     : `<div class="note">${t('Chưa có dữ liệu role x model.', 'No role x model data yet.')}</div>`;
   const rmcPanel = `<div ${measureAttrs(rmc, 'panel')}>${renderPanelHead(rmc, '', { range: true })}${rmcBody}</div>`;
 

@@ -173,3 +173,26 @@ test('backlog-claims maps worktree directories and claimed branches to item ids'
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test('backlog-claims maps closed backlog items from Done branch lines while letting open claims win', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'audit-done-claims-'));
+  try {
+    mkdirSync(join(bank, 'work', 'demo', 'backlog', 'done'), { recursive: true });
+    writeFileSync(
+      join(bank, 'work', 'demo', 'backlog', 'done', 'closed-item-2026-11-20.md'),
+      '# Closed\n\nDone: PR #700, branch feat-closed\n',
+    );
+    writeFileSync(
+      join(bank, 'work', 'demo', 'backlog', 'done', 'older-reused-2026-11-10.md'),
+      '# Old\n\nDone: PR #600, branch feat-reused\n',
+    );
+    writeFileSync(join(bank, 'work', 'demo', 'backlog', 'open-reused.md'), '# Open\n');
+    writeFileSync(join(bank, 'work', 'demo', 'backlog', 'open-reused.claim'), 'feat-reused\n');
+
+    const res = FOREVER['backlog-claims']({ bank });
+    assert.equal(res.claims.demo['feat-closed'], 'closed-item');
+    assert.equal(res.claims.demo['feat-reused'], 'open-reused');
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
