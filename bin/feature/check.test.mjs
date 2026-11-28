@@ -460,10 +460,10 @@ test('check lints project skills of the current project only', () => {
 
 test('check prints the skills budget warning and still exits 0', () => {
   const home = tmp(), cfg = tmp(), bank = tmp();
-  for (const n of ['a', 'b']) put(cfg, `skills/${n}/SKILL.md`, `---\nname: ${n}\ndescription: ${'x'.repeat(4001)}\n---\nbody\n`);
+  for (const n of ['a', 'b']) put(cfg, `skills/${n}/SKILL.md`, `---\nname: ${n}\ndescription: ${'x'.repeat(10001)}\n---\nbody\n`);
   const r = runEnv(mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: cfg }), 'check');
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /skills: descriptions total 8002 chars > budget 8000/);
+  assert.match(r.stdout, /skills: descriptions total 20002 chars > budget 20000/);
 });
 
 const skillsBank = (withSkills) => {
