@@ -489,8 +489,8 @@ test(`check warns, never fails, when the whole session-start load passes ${WARN_
 
 test('check: the ceiling counts glossary, protocol and works, not only rules, index and skills', () => {
   const bank = tmp(), repo = mkrepo('p'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
-  put(bank, 'rules/global/g.md', FM + 'x'.repeat(WARN_CHARS - 20000));
-  put(bank, 'work/p/backlog/i0.md', `# item 0\nIntent: ${'w'.repeat(7000)}\n`);
+  put(bank, 'rules/global/g.md', FM + 'x'.repeat(WARN_CHARS - 17000));
+  put(bank, 'work/p/backlog/i0.md', `# item 0\nIntent: ${'w'.repeat(3500)}\n`);
   put(bank, 'work/p/backlog/i0.claim', `${br}\n`);
   const r = checkIn(bank, repo), p = +r.stdout.match(new RegExp(`^  p +\\d+ +\\d+ +\\d+\\/120 +\\d+ +(\\d+) \\/ ${WARN_CHARS} `, 'm'))[1];
   assert.ok(p > WARN_CHARS, `session ${p}`);

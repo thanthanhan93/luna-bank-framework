@@ -19,10 +19,9 @@ Shared terms (item, item link, item status, log) are owned by `prompts/protocol/
 
 - pstack `skills/poteto-mode/SKILL.md` (lead behaviour, playbook match, subagents, review gate, autonomy) and its `playbooks/*.md`.
 - `prompts/pstack/bank.md` "Bank bridge": worktrees, merge not rebase, Todo ticks, one PR per approval, session-log handoff, dispatcher-only status, `DEFAULT:` comments.
-- `prompts/pstack/orca.md` "Orca cross-CLI dispatch": Orca workers and leads, review then escalation, backlog `review` gate.
-- `prompts/protocol/dispatch.md`: roles, presets, target CLI, route, and model start point.
-- `prompts/pstack/models.md`: model per role and CLI, `default effort`, `Effort levels`; `docs/adr/0045-orchestrator-picks-per-unit-effort.md` for the per-unit effort decision.
-- `prompts/protocol/protocol.md` "Dispatch" (subagent vs Orca worker, model start point; `docs/adr/0046-protocol-owns-orchestration.md`), "Backlog item" and "Log"; `prompts/protocol/backlog.md` (lanes, verbs, link); `prompts/protocol/log.md` "Handoff".
+- `prompts/pstack/orca.md` "Orca cross-CLI dispatch": presets, Orca workers and leads, review then escalation, backlog `review` gate.
+- `prompts/pstack/models.md`: roles, presets, model per role and CLI, `default effort`; `docs/adr/0045-orchestrator-picks-per-unit-effort.md` for the per-unit effort decision.
+- `prompts/protocol/protocol.md` "Backlog item" and "Log"; `prompts/protocol/backlog.md` (lanes, verbs, link); `prompts/protocol/log.md` "Handoff".
 - `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/thinker.md`, `prompts/agents/researcher.md`, `prompts/agents/dumbee.md`: role contracts.
 - Bank guards `tool-cap-block`, `no-nested-subagent`, `auto-mode-override` in `$MEMORY_BANK/guards/global/`: owned and run by the guard engine (`docs/spec/memory/guards.md`), not tested in this repo.
 
@@ -80,8 +79,8 @@ Trigger/Input: a unit of work ready to delegate.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| unit | normal, `prompts/protocol/dispatch.md` keeps the role in-session | Agent call to `pstack:poteto-agent` with an explicit model from the role row and a kickoff starting `Read <path>/worker.md before anything else.` | none | prompt: pstack poteto-mode `SKILL.md` § Subagents, § Non-negotiables; `prompts/protocol/dispatch.md` |
-| unit | `prompts/protocol/dispatch.md` routes the role to another CLI | Orca worker started with `--worktree path:<worktree>`, model from the `prompts/pstack/models.md` row, effort picked per unit; spec starts with the `worker.md` and role file reads | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch; `prompts/protocol/dispatch.md` |
+| unit | normal, preset keeps the role in-session | Agent call to `pstack:poteto-agent` with an explicit model from the role row and a kickoff starting `Read <path>/worker.md before anything else.` | none | prompt: pstack poteto-mode `SKILL.md` § Subagents, § Non-negotiables |
+| unit | preset routes the role to another CLI | Orca worker started with `--worktree path:<worktree>`, model from the `prompts/pstack/models.md` row, effort picked per unit; spec starts with the `worker.md` and role file reads | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | effort choice | any dispatch | one `DEFAULT: effort <level> for <unit> - <reason>` backlog comment | none | prompt: `prompts/pstack/bank.md` § Bank bridge, `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | file-writing delegate | normal | exclusive `.worktrees/<branch>` named in the brief, spawned without `isolation` | none | prompt: `prompts/pstack/bank.md` § Bank bridge |
 | Agent call | `isolation` set and the type is a framework role or Explore, or the brief names `.worktrees/` (Claude Code) | `isolation` stripped, other fields kept | none | test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation for read-only and implementer tiers even without an item path"; test: bin/feature/agent-isolation.test.mjs "agent-isolation: strips isolation when the brief names an item worktree, keeps every other field" |
@@ -109,7 +108,7 @@ Trigger/Input: an implementer diff.
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | diff | normal | an independent reviewer that did not write it returns a verdict before `worker_done` or PR | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch; `prompts/agents/reviewer.md` |
-| diff | `prompts/protocol/dispatch.md` routes `reviewer` to another CLI | Orca reviewer worker with `prompts/agents/reviewer.md` and the `reviewer` row | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch; `prompts/protocol/dispatch.md` |
+| diff | preset routes `reviewer` to another CLI | Orca reviewer worker with `prompts/agents/reviewer.md` and the `reviewer` row | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | unit | fails review twice | implementer re-run via Orca on the `escalation` row | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | review gate | no independent reviewer can run | `BLOCKED: independent review` in the todolist; merge-ready stays closed | report names which reviewers ran and which are missing | prompt: pstack poteto-mode `SKILL.md` § Subagents |
 
