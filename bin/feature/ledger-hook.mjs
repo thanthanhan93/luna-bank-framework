@@ -1,11 +1,13 @@
 // Dispatch and outcome ledger hook (`bank ledger-hook`): records dispatch, unit:done, review and pr:open rows from canonical hook JSON. Used by: bin/cmd/ledger-hook.mjs.
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { BANK } from '../infra/roots.mjs';
+import { cfg } from '../infra/config.mjs';
 import { branch, project } from '../infra/git.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
 import { claimedBy } from '../entity/backlog.mjs';
-import { ROLES, orcaTerminalHandle, readRoleEntry } from '../entity/role-map.mjs';
+import { ROLES, isValidHandle, orcaTerminalHandle, readRoleEntry, roleMode, writeRoleEntry } from '../entity/role-map.mjs';
 
 const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer', 'thermo-nuclear-code-quality-review-subagent', 'thermo-nuclear-review-subagent']);
 const AGENT_TOOLS = new Set(['Agent', 'Subagent', 'invoke_subagent']);
@@ -21,48 +23,74 @@ const VERDICT_MAP = {
 };
 const SEVERITY_TAG_RE = /(?:^|[\s*])\[(critical|high|medium|low|nit)\](?=[\s*:]|$)/gi;
 const DOUBLE_QUOTE_ESCAPES = new Set(['"', '\\', '$', '`', '\n', '\r']);
+const HEREDOC_RE = /^(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\([^\s;&|<>]+)|([A-Za-z_][A-Za-z0-9_-]*))/;
+const HEREDOC_TOKEN_RE = /^__HEREDOC_(\d+)__$/;
 
 const readStdin = () => {
   try { return process.stdin.isTTY ? '' : readFileSync(0, 'utf8'); } catch { return ''; }
 };
 
-function stripHeredocs(s) {
-  const lines = s.split(/\r?\n/);
+function extractHeredocs(s) {
+  const lines = String(s ?? '').split(/\r?\n/);
   const out = [];
+  const heredocs = [];
   const pending = [];
   let quote = '', esc = false;
   for (const line of lines) {
     if (pending.length > 0) {
       const target = pending[0];
       const check = target.stripTabs ? line.replace(/^\t+/, '') : line;
-      if (check === target.delim) pending.shift();
+      if (check === target.delim) {
+        heredocs[target.idx] = target.lines.join('\n');
+        pending.shift();
+      } else {
+        target.lines.push(check);
+      }
       continue;
     }
-    out.push(line);
+    let cleaned = '';
     for (let i = 0; i < line.length; i++) {
       const ch = line[i];
-      if (esc) { esc = false; continue; }
-      if (ch === '\\' && quote !== "'") { esc = true; continue; }
-      if (quote) { if (ch === quote) quote = ''; continue; }
-      if (ch === '"' || ch === "'") { quote = ch; continue; }
+      if (esc) { cleaned += ch; esc = false; continue; }
+      if (ch === '\\' && quote !== "'") { cleaned += ch; esc = true; continue; }
+      if (quote) {
+        cleaned += ch;
+        if (ch === quote) quote = '';
+        continue;
+      }
+      if (ch === '"' || ch === "'") { cleaned += ch; quote = ch; continue; }
       if (ch === '<' && line[i + 1] === '<' && line[i + 2] !== '<') {
-        const rest = line.slice(i + 2);
-        const m = rest.match(/^(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\([^\s;&|<>]+)|([A-Za-z_][A-Za-z0-9_-]*))/);
+        const m = line.slice(i + 2).match(HEREDOC_RE);
         if (m) {
-          pending.push({ delim: m[2] ?? m[3] ?? m[4] ?? m[5], stripTabs: m[1] === '-' });
+          const idx = heredocs.length;
+          heredocs.push('');
+          pending.push({ idx, delim: m[2] ?? m[3] ?? m[4] ?? m[5], stripTabs: m[1] === '-', lines: [] });
+          cleaned += ` __HEREDOC_${idx}__ `;
           i += 1 + m[0].length;
+          continue;
         }
       }
+      cleaned += ch;
     }
     esc = false;
+    out.push(cleaned);
   }
-  return out.join('\n');
+  for (const target of pending) heredocs[target.idx] = target.lines.join('\n');
+  return { text: out.join('\n'), heredocs };
 }
 
 function splitCommandSegments(cmd) {
-  const segments = [[]];
+  const { text: s, heredocs } = extractHeredocs(cmd);
+  const segments = [{ tokens: [], op: '' }];
   let cur = '', quote = '', esc = false;
-  const s = stripHeredocs(String(cmd ?? ''));
+  const pushToken = () => {
+    if (cur) { segments[segments.length - 1].tokens.push(cur); cur = ''; }
+  };
+  const startNext = op => {
+    pushToken();
+    if (segments[segments.length - 1].tokens.length) segments.push({ tokens: [], op });
+    else segments[segments.length - 1].op = op;
+  };
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
     if (esc) {
@@ -87,30 +115,32 @@ function splitCommandSegments(cmd) {
     }
     if (ch === '$' && s[i + 1] === "'") { quote = "$'"; i++; continue; }
     if (ch === '"' || ch === "'") { quote = ch; continue; }
-    if (ch === ';' || ch === '|' || ch === '\n' || ch === '\r') {
-      if (cur) { segments[segments.length - 1].push(cur); cur = ''; }
-      if (ch === '|' && s[i + 1] === '|') i++;
-      if (segments[segments.length - 1].length) segments.push([]);
+    if (ch === ';' || ch === '\n' || ch === '\r') { startNext(ch); continue; }
+    if (ch === '|') {
+      if (s[i + 1] === '|') { i++; startNext('||'); } else startNext('|');
       continue;
     }
-    if (ch === '&' && s[i + 1] === '&') {
-      if (cur) { segments[segments.length - 1].push(cur); cur = ''; }
-      i++;
-      if (segments[segments.length - 1].length) segments.push([]);
-      continue;
-    }
-    if (/\s/.test(ch)) {
-      if (cur) { segments[segments.length - 1].push(cur); cur = ''; }
-      continue;
-    }
+    if (ch === '&' && s[i + 1] === '&') { i++; startNext('&&'); continue; }
+    if (/\s/.test(ch)) { pushToken(); continue; }
     cur += ch;
   }
-  if (cur) segments[segments.length - 1].push(cur);
-  return segments.filter(seg => seg.length > 0).map(seg => {
-    let k = 0;
-    while (k < seg.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(seg[k])) k++;
-    return seg.slice(k);
-  }).filter(seg => seg.length > 0);
+  pushToken();
+  const parsed = segments
+    .filter(seg => seg.tokens.length > 0)
+    .map(seg => {
+      let heredocIdx = -1;
+      const filtered = [];
+      for (const t of seg.tokens) {
+        const m = t.match(HEREDOC_TOKEN_RE);
+        if (m) heredocIdx = Number(m[1]);
+        else filtered.push(t);
+      }
+      let k = 0;
+      while (k < filtered.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(filtered[k])) k++;
+      return { tokens: filtered.slice(k), op: seg.op, heredocIdx };
+    })
+    .filter(seg => seg.tokens.length > 0);
+  return { segments: parsed, heredocs };
 }
 
 function readFlag(tokens, name) {
@@ -214,8 +244,31 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   );
 }
 
-function handleOrcaWorkerStart(tokens, event, { bank, cwd, env, cli }) {
-  const { dispatchId, terminal } = parseOrcaWorkerStartOutput(event.tool_response);
+function lookupOrcaTerminal(dispatchId, env) {
+  if (!dispatchId) return null;
+  let raw = '';
+  try {
+    raw = execFileSync('orca', ['orchestration', 'worker-show', '--dispatch', dispatchId, '--json'], {
+      env,
+      encoding: 'utf8',
+      timeout: cfg('timeouts.orca_ms'),
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
+  try {
+    const t = JSON.parse(raw)?.result?.terminal;
+    return typeof t === 'string' && isValidHandle(t) ? t : null;
+  } catch {
+    return null;
+  }
+}
+
+function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, cli }) {
+  const { tokens } = seg;
+  const parsed = parseOrcaWorkerStartOutput(event.tool_response);
+  const { dispatchId } = parsed;
   if (!dispatchId) return;
   const rawAgent = readFlag(tokens, '--agent');
   const targetCli = CLI_MAP[rawAgent.toLowerCase()] || rawAgent || cli;
@@ -226,10 +279,20 @@ function handleOrcaWorkerStart(tokens, event, { bank, cwd, env, cli }) {
   const specFile = readFlag(tokens, '--spec-file');
   let specText = readFlag(tokens, '--spec');
   if (!specText && specFile) {
-    const absSpec = resolve(cwd, specFile);
-    if (existsSync(absSpec)) try { specText = readFileSync(absSpec, 'utf8'); } catch {}
+    if (specFile === '-') {
+      const idx = seg.heredocIdx >= 0 ? seg.heredocIdx : (seg.op === '|' && prevSeg && prevSeg.heredocIdx >= 0 ? prevSeg.heredocIdx : -1);
+      if (idx >= 0) specText = heredocs[idx];
+    } else {
+      const absSpec = resolve(cwd, specFile);
+      if (existsSync(absSpec)) try { specText = readFileSync(absSpec, 'utf8'); } catch {}
+    }
   }
   const role = roleFromSpec(specText);
+  const knownRole = Boolean(roleMode(role));
+  const terminal = parsed.terminal || (knownRole ? lookupOrcaTerminal(dispatchId, env) : null);
+  if (knownRole && terminal && isValidHandle(terminal)) {
+    try { writeRoleEntry(terminal, role, { bank }); } catch {}
+  }
   const targetDir = wtPath && existsSync(wtPath) ? wtPath : cwd;
   const br = branch(targetDir) || undefined;
   const proj = project(targetDir);
@@ -375,9 +438,12 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
     if (AGENT_TOOLS.has(tool)) return handleSubagentDispatch(event, { bank, cwd, env, cli });
     if (tool === 'Bash') {
       const cmd = String(event.tool_input?.command ?? '');
-      for (const tokens of splitCommandSegments(cmd)) {
+      const { segments, heredocs } = splitCommandSegments(cmd);
+      for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        const { tokens } = seg;
         if (tokens[0] === 'orca' && tokens[1] === 'orchestration' && tokens[2] === 'worker-start') {
-          handleOrcaWorkerStart(tokens, event, { bank, cwd, env, cli });
+          handleOrcaWorkerStart(seg, i > 0 ? segments[i - 1] : null, heredocs, event, { bank, cwd, env, cli });
         } else if (tokens[0] === 'orca' && tokens[1] === 'orchestration' && tokens[2] === 'send' && hasFlag(tokens, '--type')) {
           handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli });
         } else if ((tokens[0] === 'gh' || tokens[0] === 'gh-axi') && tokens[1] === 'pr' && tokens[2] === 'create') {

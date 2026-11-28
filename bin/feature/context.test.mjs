@@ -871,6 +871,12 @@ test('context role: resolves handle with delayed registration and marks worker s
   assert.deepEqual(JSON.parse(res.stdout), { hit: true, role: 'implementer', mode: 'worker' });
   assert.match(readFileSync(join(bank, '.cache/role-map-worker-sessions'), 'utf8'), /^ses_late1\timplementer$/m);
 
+  run(bank, repo, 'role-register', '--terminal', 'term_lead_ctx', '--role', 'lead');
+  const leadRes = await runAsync(['context', 'role', '--session', 'ses_lead1'], { ORCA_TERMINAL_HANDLE: 'term_lead_ctx', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '500', BANK_ROLE_MAP_POLL_MS: '15' });
+  assert.equal(leadRes.status, 0, leadRes.stderr);
+  assert.deepEqual(JSON.parse(leadRes.stdout), { hit: true, role: 'lead', mode: 'main' });
+  assert.match(readFileSync(join(bank, '.cache/role-map-worker-sessions'), 'utf8'), /^ses_lead1\tlead$/m);
+
   const miss = await runAsync(['context', 'role'], { ORCA_TERMINAL_HANDLE: 'term_none', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '40', BANK_ROLE_MAP_POLL_MS: '10' });
   assert.equal(miss.status, 0);
   assert.deepEqual(JSON.parse(miss.stdout), { hit: false, role: null, mode: 'main' });

@@ -121,5 +121,6 @@ export function markWorkerSession(sid, bank = BANK, role = '') {
 
 export function isWorkerSession(sid, bank = BANK) {
   if (typeof sid !== 'string' || !SID_RE.test(sid)) return false;
-  return readSessionRoles(bank).has(sid);
+  const role = readSessionRoles(bank).get(sid);
+  return role === 'worker' || isWorkerRole(role);
 }

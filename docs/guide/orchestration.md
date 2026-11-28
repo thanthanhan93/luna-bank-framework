@@ -107,10 +107,38 @@ Bạn không cần thao tác gì ở đây.
 - **Worktree riêng.** Khi nhiều worker cùng sửa file, mỗi worker có worktree riêng để tránh ghi đè nhau.
 - **Tạo run trước.** `run-create` phải thành công trước `worker-start` đầu tiên, vì run tạo lỗi mà vẫn start worker sẽ sinh worker trùng.
 - **Chọn effort.** Session điều phối chọn effort cho từng đơn vị, ghi một comment `DEFAULT:` vào backlog item và tổng hợp các comment đó một lần ở báo cáo cuối.
-- **Đăng ký role.** Sau mỗi lần khởi động worker, session điều phối đăng ký role của terminal. Role này quyết định worker nhận context nào.
+- **Đăng ký role tự động.** `bank ledger-hook` tự ghi role của terminal từ dòng `Read .../prompts/agents/<role>.md` trong spec ngay sau `worker-start`. Role này quyết định worker nhận context nào và cách audit quy kết session.
 - **Cảnh báo với `agy`.** Preset mặc định giao nhiều vai trò cho `agy`, nên worker dưới Orca có thể nhận bộ context đầy đủ hoặc không nhận gì.
 - **Biết ai chạy gì.** Muốn nói agent hay model nào chạy một đơn vị, session điều phối đọc `worker.startOptions.launch.effective`, không nói theo trí nhớ.
 - **Việc theo sau trên dispatch Claude.** Session điều phối không dùng `orca orchestration send`, vì lệnh này mở lại session Claude và không nhận cờ model.
+
+## Hệ thống nối dispatch với session thế nào?
+
+Mỗi lần giao worker qua Orca đi qua một chuỗi nối bốn bước để session mới nhận đúng role, đúng context và được tính đúng trong audit.
+
+```mermaid
+flowchart LR
+    spec["Spec worker-start<br/>có dòng prompts/agents/&lt;role&gt;.md"] --> guard{"Guard orca-worker-role"}
+    guard -->|"Thiếu role"| block["Chặn trước khi chạy"]
+    guard -->|"Hợp lệ"| ledger["Action ledger<br/>dòng dispatch"]
+    ledger --> handle["Terminal handle<br/>ORCA_TERMINAL_HANDLE"]
+    handle --> rolemap["Role-map<br/>.cache/role-map/&lt;handle&gt;.json"]
+    rolemap --> start{"SessionStart tra role-map"}
+    start -->|"Tìm thấy"| mark["Ghi session_id và role<br/>.cache/role-map-worker-sessions"]
+    start -->|"Miss sau 5 giây"| failopen["Ghi miss, chạy chế độ main"]
+```
+
+### Ai ghi từng mắt xích?
+
+- **Dòng `dispatch` trong action ledger và terminal handle.** Ngay sau `PostToolUse` của `orca orchestration worker-start`, `bank ledger-hook` đọc dòng `Read .../prompts/agents/<role>.md` trong spec, lấy `ORCA_TERMINAL_HANDLE` từ output của lệnh (hoặc gọi `orca orchestration worker-show` nếu output thiếu), rồi ghi dòng `dispatch` vào `work/<project>/ledger/<YYYY-MM>.jsonl`.
+- **Mục role-map (`.cache/role-map/<handle>.json`).** Cùng lúc đó, `bank ledger-hook` ghi file `.cache/role-map/<handle>.json` cho handle vừa tạo. Agent không còn chạy `bank role-register` theo prompt; lệnh đó chỉ giữ lại để dùng tay khi cần.
+- **Đánh dấu `session_id` (`.cache/role-map-worker-sessions`).** Khi worker mở session, hook `SessionStart` đọc `ORCA_TERMINAL_HANDLE`, tra `.cache/role-map/<handle>.json` và ghi cặp `<session_id>` cùng `<role>` vào `.cache/role-map-worker-sessions` cho mọi role đã đăng ký (kể cả `lead`). Từ đó `lead` giữ bộ context chính và vẫn ghi log, còn các worker role (`implementer`, `reviewer`, `researcher`, `thinker`, `dumbee`) dùng bộ context subagent và bỏ qua stub hoặc log.
+
+### Chuỗi nối có thể đứt ở đâu?
+
+- **Spec không có dòng role.** Guard `orca-worker-role` (`PreToolUse` trên `Bash`) chặn `orca orchestration worker-start` trước khi worker khởi động nếu spec thiếu dòng `prompts/agents/<role>.md` hợp lệ (trừ lệnh truyền `--task` hoặc `--retry-of` mà không gửi spec).
+- **Miss role-map lúc `SessionStart`.** Nếu `.cache/role-map/<handle>.json` chưa tồn tại khi worker khởi động (ví dụ mở tay không đăng ký hoặc hook ghi trễ), hook chờ tối đa 5 giây (`BANK_ROLE_MAP_WAIT_MS` khi `ORCA_AGENT_LAUNCH` được đặt). Quá 5 giây mà vẫn chưa có, hook ghi miss vào `.cache/role-map-misses.jsonl`, chuyển về chế độ `main` và không ghi `session_id` vào `.cache/role-map-worker-sessions`.
+- **Giới hạn hiện tại trên `agy`.** Adapter `agy` đã tách context cho Orca worker qua `context role` ở `SessionStart` (nhận `rules` và `skills`) và tự cộng thêm `role_map_wait_ms` vào timeout khi `ORCA_AGENT_LAUNCH` được đặt, nhưng không có `SubagentStart` nên subagent con (`invoke_subagent`) bị bỏ qua. Ngoài ra, sự kiện `PostToolUse` của `agy` không trả `tool_response`, nên các lệnh `worker-start` hoặc mở PR xuất phát từ `agy` không lấy được `dispatchId` hay số PR để ghi ledger hoặc role-map (`docs/spec/memory/adapters.md`).
 
 ## Một backlog item đi hết vòng đời
 
@@ -159,7 +187,7 @@ Ba điều cần nhớ khi đọc bảng:
 ??? note "Bước 4: khởi động lead"
     `orca orchestration run-create` phải thành công trước `worker-start` đầu tiên.
     Spec của lead mở đầu bằng `Read <worker-md> before anything else.`, rồi `Read <role-md> and act as that role.`, rồi gọi `poteto-mode`; `<worker-md>` phải là đường dẫn tuyệt đối tồn tại thật.
-    Sau `worker-start`, session điều phối đọc `result.terminal` từ `worker-show --dispatch <id> --json` và chạy `bank role-register --role lead --item <id>`.
+    Sau `worker-start`, `bank ledger-hook` tự đăng ký role của terminal từ dòng `Read .../prompts/agents/<role>.md` trong spec; `bank role-register --role lead --item <id>` chỉ là lệnh dùng tay khi hook không chạy.
     Lead chạy model `role-lead` của claude, không truyền `--effort`. Mỗi item chỉ có một lead.
 
 ??? note "Bước 6: vòng review và escalation"
@@ -299,6 +327,7 @@ Các lệnh Orca ở đây dùng executable `orca`; skill orchestration quy đ�
 - Task phụ thuộc: `orca skills get orchestration --reference references/coordinator-loop.md`.
 - Worktree, review, quota và báo cáo: `prompts/pstack/orca.md`.
 - Preset và điều phối CLI: `prompts/protocol/dispatch.md`; model: `prompts/pstack/models.md`.
+- Chuỗi nối role-map, context theo role và guard chặn spec thiếu role: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`.
 - Trạng thái backlog và quyền merge: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`.
 - Vai trò: `prompts/agents/lead.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
 - Brainstormer và dispatcher: `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`.

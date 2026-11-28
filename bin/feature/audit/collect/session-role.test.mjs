@@ -11,12 +11,14 @@ test('session-role collector snapshots worker session roles from .cache/role-map
   writeFileSync(join(bank, '.cache', 'role-map-worker-sessions'), [
     'sess-legacy',
     'sess-impl\timplementer',
+    'sess-lead\tlead',
     'sess-legacy\treviewer',
   ].join('\n') + '\n');
   const now = Date.parse('2026-11-26T12:00:00Z');
   const rows = collector.collect({ bank, now });
   assert.deepEqual(rows, [
     { kind: 'session-role', week: '2026-W48', session: 'sess-impl', role: 'implementer' },
+    { kind: 'session-role', week: '2026-W48', session: 'sess-lead', role: 'lead' },
     { kind: 'session-role', week: '2026-W48', session: 'sess-legacy', role: 'reviewer' },
   ]);
   assert.deepEqual(collector.collect({ bank: tmp(), now }), []);

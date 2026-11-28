@@ -115,6 +115,9 @@ test('markWorkerSession and isWorkerSession record unique valid session IDs and 
   assert.equal(isWorkerSession('sess-impl', bank), true);
   assert.equal(readSessionRoles(bank).get('sess-1234'), 'reviewer');
   assert.equal(readSessionRoles(bank).get('sess-impl'), 'implementer');
+  markWorkerSession('sess-lead', bank, 'lead');
+  assert.equal(readSessionRoles(bank).get('sess-lead'), 'lead');
+  assert.equal(isWorkerSession('sess-lead', bank), false);
   const lines = readFileSync(workerSessionsPath(bank), 'utf8').trim().split('\n');
-  assert.deepEqual(lines, ['sess-1234', 'sess-1234\treviewer', 'sess-impl\timplementer']);
+  assert.deepEqual(lines, ['sess-1234', 'sess-1234\treviewer', 'sess-impl\timplementer', 'sess-lead\tlead']);
 });
