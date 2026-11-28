@@ -106,10 +106,38 @@ You do not need to do anything here.
 - **Separate worktrees.** When several workers edit the same files, each worker gets its own worktree to avoid overwriting each other.
 - **Create the run first.** `run-create` must succeed before the first `worker-start`, because a run that failed to create but still started workers produces duplicate workers.
 - **Choosing effort.** The dispatcher session picks effort per unit, records a `DEFAULT:` comment on the backlog item, and summarizes those comments once in the final report.
-- **Registering roles.** After each worker start, the dispatcher session registers the terminal's role. That role decides which context the worker receives.
+- **Automatic role registration.** `bank ledger-hook` writes the terminal role from the `Read .../prompts/agents/<role>.md` line in the spec right after `worker-start`. That role decides which context the worker receives and how audits attribute the session.
 - **Warnings with `agy`.** The default preset assigns many roles to `agy`, so a worker under Orca may receive either the full context set or nothing.
 - **Knowing who runs what.** To say which agent or model runs a unit, the dispatcher session reads `worker.startOptions.launch.effective`, not memory.
 - **Follow-up work on a Claude dispatch.** The dispatcher session does not use `orca orchestration send`, because that command reopens the Claude session and does not accept model flags.
+
+## How a dispatch joins to a session
+
+Each Orca worker launch follows a four-link join chain so the new session gets the right role, the right context, and accurate audit attribution.
+
+```mermaid
+flowchart LR
+    spec["worker-start spec<br/>with prompts/agents/&lt;role&gt;.md"] --> guard{"Guard orca-worker-role"}
+    guard -->|"Missing role"| block["Blocked before launch"]
+    guard -->|"Valid"| ledger["Action ledger<br/>dispatch row"]
+    ledger --> handle["Terminal handle<br/>ORCA_TERMINAL_HANDLE"]
+    handle --> rolemap["Role-map<br/>.cache/role-map/&lt;handle&gt;.json"]
+    rolemap --> start{"SessionStart lookup"}
+    start -->|"Hit"| mark["Mark session_id and role<br/>.cache/role-map-worker-sessions"]
+    start -->|"Miss after 5 s"| failopen["Log miss, fail open to main"]
+```
+
+### Who writes each link?
+
+- **Dispatch row in the action ledger and terminal handle.** On `PostToolUse` of `orca orchestration worker-start`, `bank ledger-hook` reads the `Read .../prompts/agents/<role>.md` line from the spec, resolves `ORCA_TERMINAL_HANDLE` from the command output (or calls `orca orchestration worker-show` if the output omits it), and appends a `dispatch` row to `work/<project>/ledger/<YYYY-MM>.jsonl`.
+- **Role-map entry (`.cache/role-map/<handle>.json`).** In the same hook call, `bank ledger-hook` writes `.cache/role-map/<handle>.json` for that terminal handle. Agents no longer run `bank role-register` from a prompt; that command stays only for manual use.
+- **`session_id` marking (`.cache/role-map-worker-sessions`).** When the worker session starts, `SessionStart` reads `ORCA_TERMINAL_HANDLE`, looks up `.cache/role-map/<handle>.json`, and records `<session_id>` with `<role>` in `.cache/role-map-worker-sessions` for every registered role including `lead`. From there, `lead` keeps the full main context and still writes logs, while worker roles (`implementer`, `reviewer`, `researcher`, `thinker`, `dumbee`) switch to subagent context and skip stubs and logs.
+
+### Where can the chain break?
+
+- **Role-less spec.** The `orca-worker-role` guard (`PreToolUse` on `Bash`) blocks `orca orchestration worker-start` before launch if the spec lacks a valid `prompts/agents/<role>.md` line (unless the command passes `--task` or `--retry-of` with no spec).
+- **Role-map miss at `SessionStart`.** If `.cache/role-map/<handle>.json` does not exist when the worker starts (such as a manual launch or a delayed hook write), `SessionStart` polls for up to 5 s (`BANK_ROLE_MAP_WAIT_MS` when `ORCA_AGENT_LAUNCH` is set). After 5 s with no entry, it logs the miss to `.cache/role-map-misses.jsonl`, fails open to `main` context, and writes no `session_id` entry to `.cache/role-map-worker-sessions`.
+- **Current limit on `agy`.** The `agy` adapter does not split context by role yet; on a miss under Orca, the 5 s wait hits the adapter timeout and context injection can be dropped (`docs/spec/memory/role-context.md`).
 
 ## If work is interrupted
 
@@ -150,5 +178,6 @@ The Orca commands here use the `orca` executable; the orchestration skill specif
 - Dependent tasks: `orca skills get orchestration --reference references/coordinator-loop.md`.
 - Worktrees, review, quota and reporting: `prompts/pstack/orca.md`.
 - Presets and CLI routing: `prompts/protocol/dispatch.md`; models: `prompts/pstack/models.md`.
+- Role-map join chain, per-role context and role-less spec guard: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`.
 - Backlog status and merge authority: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`.
 - Roles: `prompts/agents/lead.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
