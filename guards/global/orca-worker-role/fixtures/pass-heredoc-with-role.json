@@ -1,0 +1,12 @@
+{
+  "expect": "pass",
+  "event": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "fx-wr-5",
+    "cwd": "fixtures/sample-repo",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "orca orchestration worker-start --agent claude --worktree current --spec-file - <<'EOF'\nRead /repo/prompts/agents/reviewer.md and act as that role.\nReview the diff.\nEOF"
+    }
+  }
+}

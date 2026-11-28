@@ -1,0 +1,226 @@
+// PreToolUse Bash guard: blocks `orca orchestration worker-start` when its resolved spec carries no `prompts/agents/<role>.md` line whose role exists in `prompts/agents/*.md`. Used by: guard dispatcher.
+import { readdirSync, readFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+
+const DOUBLE_QUOTE_ESCAPES = new Set(['"', '\\', '$', '`', '\n', '\r']);
+const HEREDOC_RE = /^(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\([^\s;&|<>]+)|([A-Za-z_][A-Za-z0-9_-]*))/;
+const HEREDOC_TOKEN_RE = /^__HEREDOC_(\d+)__$/;
+const ROLE_LINE_RE = /prompts\/agents\/([a-z0-9-]+)\.md/gi;
+const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
+
+function extractHeredocs(cmd) {
+  const lines = String(cmd ?? '').split(/\r?\n/);
+  const out = [];
+  const heredocs = [];
+  const pending = [];
+  let quote = '';
+  let esc = false;
+
+  for (const line of lines) {
+    if (pending.length > 0) {
+      const target = pending[0];
+      const normalized = target.stripTabs ? line.replace(/^\t+/, '') : line;
+      if (normalized === target.delim) {
+        heredocs[target.idx] = target.lines.join('\n');
+        pending.shift();
+      } else {
+        target.lines.push(normalized);
+      }
+      continue;
+    }
+
+    let cleaned = '';
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (esc) { cleaned += ch; esc = false; continue; }
+      if (ch === '\\' && quote !== "'") { cleaned += ch; esc = true; continue; }
+      if (quote) {
+        cleaned += ch;
+        if (ch === quote) quote = '';
+        continue;
+      }
+      if (ch === '"' || ch === "'") { cleaned += ch; quote = ch; continue; }
+      if (ch === '<' && line[i + 1] === '<' && line[i + 2] !== '<') {
+        const m = line.slice(i + 2).match(HEREDOC_RE);
+        if (m) {
+          const idx = heredocs.length;
+          heredocs.push('');
+          pending.push({
+            idx,
+            delim: m[2] ?? m[3] ?? m[4] ?? m[5],
+            stripTabs: m[1] === '-',
+            lines: [],
+          });
+          cleaned += ` __HEREDOC_${idx}__ `;
+          i += 1 + m[0].length;
+          continue;
+        }
+      }
+      cleaned += ch;
+    }
+    esc = false;
+    out.push(cleaned);
+  }
+  for (const target of pending) heredocs[target.idx] = target.lines.join('\n');
+  return { text: out.join('\n'), heredocs };
+}
+
+function tokenizeSegments(text) {
+  const segments = [{ tokens: [], op: '' }];
+  let cur = '';
+  let quote = '';
+  let esc = false;
+
+  const pushToken = () => {
+    if (cur) { segments[segments.length - 1].tokens.push(cur); cur = ''; }
+  };
+  const startNext = op => {
+    pushToken();
+    if (segments[segments.length - 1].tokens.length) segments.push({ tokens: [], op });
+    else segments[segments.length - 1].op = op;
+  };
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (esc) {
+      if (quote === "$'") {
+        if (ch === 'n') cur += '\n';
+        else if (ch === 'r') cur += '\r';
+        else if (ch === 't') cur += '\t';
+        else cur += ch;
+      } else if (quote === '"') {
+        if (ch !== '\n' && ch !== '\r') cur += DOUBLE_QUOTE_ESCAPES.has(ch) ? ch : `\\${ch}`;
+      } else if (ch !== '\n' && ch !== '\r') {
+        cur += ch;
+      }
+      esc = false;
+      continue;
+    }
+    if (ch === '\\' && quote !== "'") { esc = true; continue; }
+    if (quote) {
+      if (ch === (quote === "$'" ? "'" : quote)) quote = '';
+      else cur += ch;
+      continue;
+    }
+    if (ch === '$' && text[i + 1] === "'") { quote = "$'"; i++; continue; }
+    if (ch === '"' || ch === "'") { quote = ch; continue; }
+    if (ch === ';' || ch === '\n' || ch === '\r') { startNext(ch); continue; }
+    if (ch === '|') {
+      if (text[i + 1] === '|') { i++; startNext('||'); } else startNext('|');
+      continue;
+    }
+    if (ch === '&' && text[i + 1] === '&') { i++; startNext('&&'); continue; }
+    if (/\s/.test(ch)) { pushToken(); continue; }
+    cur += ch;
+  }
+  pushToken();
+
+  return segments
+    .filter(s => s.tokens.length > 0)
+    .map(s => {
+      let heredocIdx = -1;
+      const filtered = [];
+      for (const t of s.tokens) {
+        const m = t.match(HEREDOC_TOKEN_RE);
+        if (m) heredocIdx = Number(m[1]);
+        else filtered.push(t);
+      }
+      let k = 0;
+      while (k < filtered.length && ENV_ASSIGN_RE.test(filtered[k])) k++;
+      return { tokens: filtered.slice(k), op: s.op, heredocIdx };
+    })
+    .filter(s => s.tokens.length > 0);
+}
+
+function readFlag(tokens, name) {
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] === name && i + 1 < tokens.length) return tokens[i + 1];
+    if (tokens[i].startsWith(`${name}=`)) return tokens[i].slice(name.length + 1);
+  }
+  return '';
+}
+
+function hasFlag(tokens, name) {
+  return tokens.some(t => t === name || t.startsWith(`${name}=`));
+}
+
+function readRolesAt(startDir) {
+  if (!startDir) return null;
+  let dir = resolve(startDir);
+  while (true) {
+    try {
+      const entries = readdirSync(join(dir, 'prompts', 'agents'));
+      const roles = new Set();
+      for (const name of entries) {
+        if (name.endsWith('.md')) roles.add(name.slice(0, -3).toLowerCase());
+      }
+      if (roles.size > 0) return roles;
+    } catch {}
+    const parent = dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+function resolveSpec(seg, prevSeg, heredocs, cwd) {
+  const inline = readFlag(seg.tokens, '--spec');
+  if (inline || hasFlag(seg.tokens, '--spec')) return { readable: true, text: inline };
+
+  const specFile = readFlag(seg.tokens, '--spec-file');
+  if (!specFile) return { readable: true, text: '' };
+  if (specFile === '-') {
+    const idx = seg.heredocIdx >= 0 ? seg.heredocIdx : (seg.op === '|' && prevSeg && prevSeg.heredocIdx >= 0 ? prevSeg.heredocIdx : -1);
+    return { readable: true, text: idx >= 0 ? heredocs[idx] : '' };
+  }
+  try {
+    return { readable: true, text: readFileSync(resolve(cwd || '.', specFile), 'utf8') };
+  } catch {
+    return { readable: false, text: '' };
+  }
+}
+
+function evaluateSpec(specText, roles) {
+  const matches = [...String(specText ?? '').matchAll(ROLE_LINE_RE)];
+  if (matches.length === 0) {
+    return { fire: true, detail: 'missing prompts/agents/<role>.md reference in worker-start spec' };
+  }
+  for (const m of matches) {
+    if (roles.has(m[1].toLowerCase())) return { fire: false };
+  }
+  return { fire: true, detail: 'unlisted role in worker-start spec (not in prompts/agents/*.md)' };
+}
+
+export default function check(event) {
+  const e = event && typeof event === 'object' ? event : null;
+  if (!e || e.tool_name !== 'Bash') return { fire: false };
+  const cmd = typeof e.tool_input?.command === 'string' ? e.tool_input.command : '';
+  if (!cmd) return { fire: false };
+
+  const { text, heredocs } = extractHeredocs(cmd);
+  const segments = tokenizeSegments(text);
+  let cwd = typeof e.cwd === 'string' && e.cwd ? e.cwd : '';
+
+  for (let i = 0; i < segments.length; i++) {
+    const seg = segments[i];
+    const { tokens } = seg;
+    if (tokens[0] === 'cd' && tokens[1] && !tokens[1].startsWith('-')) {
+      cwd = cwd ? resolve(cwd, tokens[1]) : tokens[1];
+      continue;
+    }
+    if (tokens[0] !== 'orca' || tokens[1] !== 'orchestration' || tokens[2] !== 'worker-start') continue;
+    if (hasFlag(tokens, '--task') || hasFlag(tokens, '--retry-of') || hasFlag(tokens, '--help') || hasFlag(tokens, '-h')) continue;
+
+    const rawWt = readFlag(tokens, '--worktree');
+    const wtDir = rawWt && rawWt.startsWith('path:') ? resolve(cwd || '.', rawWt.slice(5)) : '';
+    const roles = readRolesAt(cwd) || readRolesAt(wtDir);
+    if (!roles) continue;
+
+    const spec = resolveSpec(seg, i > 0 ? segments[i - 1] : null, heredocs, cwd);
+    if (!spec.readable) continue;
+
+    const verdict = evaluateSpec(spec.text, roles);
+    if (verdict.fire) return verdict;
+  }
+
+  return { fire: false };
+}

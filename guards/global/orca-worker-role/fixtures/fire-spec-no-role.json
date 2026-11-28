@@ -1,0 +1,12 @@
+{
+  "expect": "fire",
+  "event": {
+    "hook_event_name": "PreToolUse",
+    "session_id": "fx-wr-2",
+    "cwd": "fixtures/sample-repo",
+    "tool_name": "Bash",
+    "tool_input": {
+      "command": "orca orchestration worker-start --agent claude --worktree current --spec \"Build unit 2 without a role line.\""
+    }
+  }
+}
