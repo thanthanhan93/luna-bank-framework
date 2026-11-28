@@ -129,12 +129,20 @@ const HANDLERS = {
     return inject(replies.map(r => r.hookSpecificOutput?.additionalContext).filter(Boolean));
   },
   // after-tool guards still run (signals); agy has no channel to inject their context.
-  async PostToolUse({ run, input }) {
-    if (!input.error) await run('guard', 'run', 'after-tool', '--cli', 'agy');
+  async PostToolUse({ run, ev, input }) {
+    if (!input.error) {
+      await Promise.all([
+        run('guard', 'run', 'after-tool', '--cli', 'agy'),
+        ev.tool_name === 'Agent' || ev.tool_name === 'Bash' ? run('ledger-hook', '--cli', 'agy') : '',
+      ]);
+    }
     return {};
   },
   async Stop({ run, input }) {
-    if (isChild(input)) return null;
+    if (isChild(input)) {
+      await run('ledger-hook', '--cli', 'agy');
+      return null;
+    }
     writeSessionPid(input.conversationId, input.cwd);
     await Promise.all([run('context-check'), run('log-stub')]);
     await run('sync', '--bg');

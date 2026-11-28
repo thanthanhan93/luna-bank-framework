@@ -284,3 +284,30 @@ test('opencode pid file: repeated cached session hits and shutdown do not rewrit
   await pollUntil(() => p.allCalls().some(c => c.a[0] === 'sync'));
   assert.equal(statSync(pidFile).ino, ino1, 'shutdown must not rewrite pid file');
 }));
+
+test('opencode subagent session.inbox.enqueued (completed and failed) calls ledger-hook from recorded fixture', () => withMode('allow', async p => {
+  const enq = fx('event.session.inbox.enqueued-subagent');
+  const findStop = status => p.allCalls().find(c => {
+    if (c.a[0] !== 'ledger-hook') return false;
+    try { const j = JSON.parse(c.input); return j.hook_event_name === 'SubagentStop' && j.status === status; } catch { return false; }
+  });
+
+  p.emit({ ...enq, data: { ...enq.data, sessionID: 'ses_parent_fx' } });
+  const doneCall = await pollUntil(() => findStop('completed'));
+  assert.ok(doneCall, 'completed subagent inbox event must invoke ledger-hook');
+  const donePayload = JSON.parse(doneCall.input);
+  assert.equal(donePayload.agent_id, 'ses_ddd750006ffeOPbQnoBMBJAnDD');
+  assert.equal(donePayload.session_id, 'ses_parent_fx');
+  assert.equal(donePayload.status, 'completed');
+
+  const failedEnq = structuredClone(enq);
+  failedEnq.data.sessionID = 'ses_parent_fx';
+  failedEnq.data.item.payload.metadata.state = 'failed';
+  p.emit(failedEnq);
+  const failCall = await pollUntil(() => findStop('failed'));
+  assert.ok(failCall, 'failed subagent inbox event must invoke ledger-hook');
+  const failPayload = JSON.parse(failCall.input);
+  assert.equal(failPayload.agent_id, 'ses_ddd750006ffeOPbQnoBMBJAnDD');
+  assert.equal(failPayload.session_id, 'ses_parent_fx');
+  assert.equal(failPayload.status, 'failed');
+}));

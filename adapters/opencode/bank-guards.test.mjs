@@ -6,7 +6,7 @@ import { tmp, mkbank, mkput, mkrepo, put as putBank, spawnBank } from '../../bin
 import { UNROUTED } from '../../bin/entity/guard.mjs';
 import { today } from '../../bin/infra/time.mjs';
 import {
-  REC_SID, ev, ERR, withEnv, pollUntil,
+  REC_SID, ev, fx, ERR, withEnv, pollUntil,
   exec, evalPerm, prompt, after, ctxCall,
   createHarness,
 } from './harness.mjs';
@@ -388,3 +388,14 @@ test('bank guard run: reply lost after stdout on adapter error delivers no effec
   const notices = errs.filter(l => l.startsWith('bank: guard: guard '));
   assert.equal(notices.length, 1, errs.join('\n'));
 });
+
+test('opencode subagent execute.after calls ledger-hook from recorded fixture', () => withMode('allow', async p => {
+  const evAfter = fx('hook.tool.execute.after-subagent');
+  await p.tools['execute.after']({ ...evAfter, sessionID: 'ses_parent_fx' });
+  const disp = p.allCalls().find(c => c.a[0] === 'ledger-hook');
+  assert.ok(disp, 'execute.after subagent calls ledger-hook');
+  const payload = JSON.parse(disp.input);
+  assert.equal(payload.hook_event_name, 'PostToolUse');
+  assert.equal(payload.tool_name, 'Subagent');
+  assert.equal(payload.tool_response.sessionID, 'ses_ddd750006ffeOPbQnoBMBJAnDD');
+}));

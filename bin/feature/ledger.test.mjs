@@ -94,7 +94,7 @@ test('bank ledger add/read round-trips in time order, fails open on add, and joi
   assert.equal(stored[0].detail, 'abc1234 first commit');
 });
 
-test('capture points: backlog mutating verbs, handoff add/remove, role-register, log-close; ledger survives log deletion', (t) => {
+test('capture points: backlog mutating verbs, handoff add/remove, log-close; role-register writes no duplicate dispatch; ledger survives log deletion', (t) => {
   const { bank, wt, proj } = makeEnvSandbox(t);
   writeRoleEntry('term_lead1', 'lead', { bank });
   const env = cleanCliEnv(bank, { ORCA_TERMINAL_HANDLE: 'term_lead1', CLAUDECODE: '1' });
@@ -136,14 +136,9 @@ test('capture points: backlog mutating verbs, handoff add/remove, role-register,
       ['backlog:drop', 'drop-me'],
       ['handoff:add', ''],
       ['handoff:remove', ''],
-      ['dispatch', ''],
       ['log:close', 'demo-item'],
     ],
   );
-  const dispatch = all.find(e => e.action === 'dispatch');
-  assert.equal(dispatch.actor, 'term_worker1');
-  assert.equal(dispatch.role, 'implementer');
-  assert.equal(dispatch.detail, 'implementer');
 
   const itemRead = runBank(['ledger', '--item', 'demo-item'], { cwd: wt, env });
   assert.equal(itemRead.status, 0, itemRead.stderr);

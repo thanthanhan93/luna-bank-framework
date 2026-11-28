@@ -32,7 +32,8 @@ Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 - `SubagentStart`: `guard run subagent-start` and `context subagent` (project rules + skills) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PreCompact`: `log-stub`, `context-check` (clears marker, prints `COMPACT_NOTE`), and `guard run pre-compact` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `PreToolUse`: `git-guard` (JSON `permissionDecision: deny` or worktree claim reminder) and `guard run before-tool` → [Hooks and Sessions](map/hooks-and-sessions.md).
-- `PostToolUse`: `guard run after-tool` (declared guards, e.g. `pull-main` nudge) → [Hooks and Sessions](map/hooks-and-sessions.md).
+- `PostToolUse`: `ledger-hook` (`dispatch`/`unit:done`/`review`/`pr:open` on `Agent|Bash`) and `guard run after-tool` (declared guards, e.g. `pull-main` nudge) → [Hooks and Sessions](map/hooks-and-sessions.md).
+- `SubagentStop`: `ledger-hook` (`unit:done`/`review` ledger rows) → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `SessionEnd`: `log-stub` (writes `-stub-<sid8>.md` with signals, turns, files, bank items) then `sync --bg` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - /log, /handoff, /overview: agent writes to `bank:work/<p>/log/*.md` and `bank:knowledge/<p>/overview.md` → [Hooks and Sessions](map/hooks-and-sessions.md).
 - `bank handoff add|remove|list`: atomic `CURRENT_HANDOFF.md` pending-handoff registry edits.

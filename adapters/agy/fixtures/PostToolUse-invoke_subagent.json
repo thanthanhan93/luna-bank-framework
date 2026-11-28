@@ -1,0 +1,24 @@
+{
+  "artifactDirectoryPath": "/Users/than.an/.gemini/antigravity-cli/brain/d603e46f-6907-4515-8114-09732b5a9394",
+  "conversationId": "d603e46f-6907-4515-8114-09732b5a9394",
+  "cwd": "/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/smoke-agy2-Pd9gHI/luna-bank-framework",
+  "error": "",
+  "hookEventName": "PostToolUse",
+  "lastUserInput": "Call invoke_subagent once with TypeName: research, Model: flash_lite, Role: Probe, Prompt: Reply OK only. Then reply DONE.",
+  "modelName": "gemini-3.8-flash-low",
+  "stepIdx": 5,
+  "toolCall": {
+    "args": {
+      "Model": "flash_lite",
+      "Prompt": "Reply OK only.",
+      "Role": "Probe",
+      "TypeName": "research"
+    },
+    "id": "call_12265782275298896041",
+    "name": "invoke_subagent"
+  },
+  "transcriptPath": "/Users/than.an/.gemini/antigravity-cli/brain/d603e46f-6907-4515-8114-09732b5a9394/.system_generated/logs/transcript_full.jsonl",
+  "workspacePaths": [
+    "/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/smoke-agy2-Pd9gHI/luna-bank-framework"
+  ]
+}

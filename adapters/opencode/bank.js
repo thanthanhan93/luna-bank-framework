@@ -265,7 +265,13 @@ async function hookAfterTool(W) {
       dump('hook.tool.execute.after', { tool: e.tool, sessionID: e.sessionID, input: e.input, status: e.status, result: e.result });
       const s = await W.session(e.sessionID), cwd = s.dir;
       const tool_response = e.result.content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
-      const v = verdictOf(await bank(cwd, { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), tool_response, ...W.who(e.sessionID, s) }, 'guard', 'run', 'after-tool', '--cli', 'opencode'));
+      const payload = { hook_event_name: 'PostToolUse', session_id: e.sessionID, cwd, tool_name: tool, tool_input: canonInput(input), tool_response, ...W.who(e.sessionID, s) };
+      const ledgerResp = e.tool === 'subagent' ? { ...(e.result?.output && typeof e.result.output === 'object' ? e.result.output : {}), ...(e.result?.metadata && typeof e.result.metadata === 'object' ? e.result.metadata : {}) } : tool_response;
+      const [guardOut] = await Promise.all([
+        bank(cwd, payload, 'guard', 'run', 'after-tool', '--cli', 'opencode'),
+        tool === 'Bash' || e.tool === 'subagent' ? bank(cwd, { ...payload, tool_response: ledgerResp }, 'ledger-hook', '--cli', 'opencode') : '',
+      ]);
+      const v = verdictOf(guardOut);
       if (v.systemMessage) W.tell(v.systemMessage);
       if (v.context) e.result.content.push({ type: 'text', text: v.context });
     } catch (err) { console.error('bank: guard:', err.message); }
@@ -307,6 +313,14 @@ function watchTurns(W) {
     dump('event.' + e.type, e);
     const tok = e.data?.tokens || e.properties?.tokens;
     if (e.type === 'session.step.ended' && tok) W.lastTokens.set(sid, (tok.input || 0) + (tok.cache?.read || 0) + (tok.cache?.write || 0));
+    if (e.type === 'session.inbox.enqueued') {
+      const p = e.data?.item?.payload, m = p?.metadata;
+      if (m?.source === 'subagent' && (m.state === 'completed' || m.state === 'failed')) {
+        const s = await W.session(sid);
+        await bank(s.dir, { hook_event_name: 'SubagentStop', session_id: sid, cwd: s.dir, agent_id: m.childID, agent_type: m.agent, status: m.state, last_assistant_message: p?.text ?? '' }, 'ledger-hook', '--cli', 'opencode');
+      }
+      continue;
+    }
     if (e.type === 'session.created' || e.type === 'session.execution.started') { await W.session(sid); continue; }
     if (e.type !== 'session.execution.succeeded') continue;
     const s = await W.session(sid);

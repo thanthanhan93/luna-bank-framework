@@ -1,0 +1,26 @@
+{
+  "session_id": "c0aeb4e8-e74b-4581-95d9-e48b25ca2d6e",
+  "transcript_path": "/Users/than.an/.claude/projects/-private-tmp-probe-dispatch/c0aeb4e8-e74b-4581-95d9-e48b25ca2d6e.jsonl",
+  "cwd": "/private/tmp/probe-dispatch",
+  "prompt_id": "e84d5e07-4459-49ce-8da3-9d9dd6c4e5da",
+  "permission_mode": "bypassPermissions",
+  "agent_id": "afdfceaf67920e601",
+  "agent_type": "general-purpose",
+  "effort": {
+    "level": "low"
+  },
+  "hook_event_name": "SubagentStop",
+  "stop_hook_active": false,
+  "agent_transcript_path": "/Users/than.an/.claude/projects/-private-tmp-probe-dispatch/c0aeb4e8-e74b-4581-95d9-e48b25ca2d6e/subagents/agent-afdfceaf67920e601.jsonl",
+  "last_assistant_message": "OK",
+  "background_tasks": [
+    {
+      "id": "afdfceaf67920e601",
+      "type": "subagent",
+      "status": "running",
+      "description": "probe count",
+      "agent_type": "general-purpose"
+    }
+  ],
+  "session_crons": []
+}

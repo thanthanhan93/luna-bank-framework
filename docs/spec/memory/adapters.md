@@ -198,6 +198,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `curate-bg` | done: SessionStart | done: context hook | done: SessionStart |
 | `git-guard` | done: PreToolUse (Bash) | done: execute.before | done: PreToolUse (run_command) |
 | `guard run` | done: UserPromptSubmit, PreToolUse, PostToolUse, PreCompact, SubagentStart | done: prompt, execute.before, execute.after, context (pre-compact unrouted) | done: PreInvocation (invocation 0), PreToolUse, PostToolUse (no inject channel); no PreCompact or SubagentStart |
+| `ledger-hook` | done: PostToolUse (Agent, Bash), SubagentStop | done: execute.after (subagent, shell), session.inbox.enqueued (subagent) | done: PostToolUse (invoke_subagent, run_command), Stop (child) |
 | `log-stub` | done: SessionEnd, PreCompact | done: turn end, compaction, location.shutdown | done: Stop |
 | `log-sweep` | done: SessionStart | done: setup | done: SessionStart |
 | `skills-sync` | done: SessionStart | done: context hook | done: SessionStart |

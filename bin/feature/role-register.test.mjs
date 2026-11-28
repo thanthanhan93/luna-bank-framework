@@ -20,13 +20,14 @@ test('role-register: registers every valid role and overwrites existing handle',
   assert.equal(readRoleEntry('term_reviewer_1', bank).role, 'lead');
 });
 
-test('role-register: records --item on the dispatch ledger entry so ledger --item lists it', () => {
+test('role-register: accepts --item without writing a duplicate dispatch ledger entry', () => {
   const bank = mkbank(), repo = mkrepo('rr-item');
   const r = run(bank, repo, 'role-register', '--terminal', 'term_impl_2', '--role', 'implementer', '--item', 'my-item');
   assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^registered term_impl_2 as implementer \(worker\)\n$/);
   const led = run(bank, repo, 'ledger', '--item', 'my-item');
   assert.equal(led.status, 0, led.stderr);
-  assert.match(led.stdout, /term_impl_2\s+implementer\s+my-item\s+dispatch\s+implementer/);
+  assert.equal(led.stdout.trim(), 'no ledger events');
 });
 
 test('role-register: rejects bad arguments and missing bank with exit 2', () => {
