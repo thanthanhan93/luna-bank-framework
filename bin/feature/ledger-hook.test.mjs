@@ -8,6 +8,7 @@ import { ROOT } from '../infra/roots.mjs';
 import { readActions } from '../entity/action-ledger.mjs';
 import { writeRoleEntry } from '../entity/role-map.mjs';
 import { linkText } from '../entity/backlog.mjs';
+import throughputMeasure from './audit/measure/backlog-throughput-and-merge-time.mjs';
 
 // Unrecorded events (tested via canonical payloads below):
 // - claude PostToolUse Bash (orca orchestration worker-start, orca orchestration send --type worker_done, gh pr create)
@@ -75,7 +76,7 @@ test('claude PostToolUse Agent and SubagentStop record dispatch, unit:done and r
     cwd: wt,
     agent_id: 'child-cl-1',
     agent_type: 'implementer',
-    last_assistant_message: 'Done.\nCOMMIT: abc1234\nTESTS: 5/5 pass',
+    last_assistant_message: 'Done.\nCOMMIT: abc1234\nTESTS: pass',
   }, { cwd: wt, env });
   assert.equal(r2.status, 0);
 
@@ -85,7 +86,7 @@ test('claude PostToolUse Agent and SubagentStop record dispatch, unit:done and r
     cwd: wt,
     agent_id: 'child-rev-1',
     agent_type: 'reviewer',
-    last_assistant_message: 'VERDICT: APPROVE\nREVIEWED: main..HEAD\n0 critical, 1 minor',
+    last_assistant_message: 'VERDICT: APPROVE\nREVIEWED: 1234567..abcdef0\n- [high] missing guard - a.mjs:1 - add check\n- [low] bold label - a.mjs:2 - strip stars',
   }, { cwd: wt, env });
   assert.equal(r3.status, 0);
 
@@ -116,13 +117,13 @@ test('claude PostToolUse Agent and SubagentStop record dispatch, unit:done and r
 
   assert.equal(rows[1].action, 'unit:done');
   assert.equal(rows[1].meta.commit, 'abc1234');
-  assert.equal(rows[1].meta.tests, '5/5 pass');
+  assert.equal(rows[1].meta.tests, 'pass');
 
   assert.equal(rows[2].action, 'unit:done');
   assert.equal(rows[3].action, 'review');
   assert.equal(rows[3].meta.verdict, 'APPROVE');
-  assert.equal(rows[3].meta.range, 'main..HEAD');
-  assert.deepEqual(rows[3].meta.findings, { critical: 0, minor: 1 });
+  assert.equal(rows[3].meta.range, '1234567..abcdef0');
+  assert.deepEqual(rows[3].meta.findings, { high: 1, low: 1 });
 
   assert.equal(rows[4].action, 'unit:done');
   assert.equal(rows[4].meta.commit, null);
@@ -150,7 +151,7 @@ test('orca worker-start, worker_done and gh pr create record dispatch, unit:done
     session_id: 'worker-agy-1',
     cwd: wt,
     tool_name: 'Bash',
-    tool_input: { command: 'orca orchestration send --from term_rev_99 --type worker_done --subject "Approve" --body "VERDICT: APPROVE\nREVIEWED: main..HEAD" --task-id task_1 --dispatch-id ctx_abc123 --outcome succeeded' },
+    tool_input: { command: 'orca orchestration send --from term_rev_99 --type worker_done --subject "Approve" --body "VERDICT: APPROVE\nREVIEWED: 1234567..abcdef0" --task-id task_1 --dispatch-id ctx_abc123 --outcome succeeded' },
     tool_response: '{"ok":true}',
   }, { cwd: wt, env });
   assert.equal(done.status, 0);
@@ -282,4 +283,104 @@ test('recorded claude fixtures, command-position anchoring, target-project routi
     ['dispatch', 'reviewer', null],
     ['unit:done', 'subagent', 'failed'],
   ]);
+  const metrics = throughputMeasure.compute({}, { forever: { 'action-ledger': rows } });
+  const dispatchMetric = metrics.find(m => m.suffix === 'dispatch');
+  assert.equal(dispatchMetric.value, 2);
+});
+
+test('ignores worker-start --help, heredoc bodies, and failed or --dry-run gh pr create', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  const cmds = [
+    { command: 'orca orchestration worker-start --help', response: 'Usage: orca orchestration worker-start [options]' },
+    { command: "cat <<'EOF' > /tmp/spec.md\norca orchestration worker-start --agent claude\norca orchestration send --type worker_done --from term_1 --body 'COMMIT: abc1234'\ngh pr create --title x\nEOF", response: '' },
+    { command: 'gh pr create --title "feat: x" --body "y"', response: 'GraphQL: pull request already exists' },
+    { command: 'gh pr create --dry-run --title "feat: x" --body "PR #123"', response: 'Would create PR #123' },
+  ];
+  for (const c of cmds) {
+    const r = runHook('claude', {
+      hook_event_name: 'PostToolUse',
+      session_id: 's-ignore',
+      cwd: wt,
+      tool_name: 'Bash',
+      tool_input: { command: c.command },
+      tool_response: c.response,
+    }, { cwd: wt, env });
+    assert.equal(r.status, 0);
+  }
+  assert.equal(readActions({ project: proj, bank }).length, 0);
+});
+
+test('worker_done reads --body-file, handles literal \\n, falls back to ORCA_TERMINAL_HANDLE role-map, and skips review for non-reviewers', (t) => {
+  const { root, bank, wt, proj, env } = makeSandbox(t);
+  writeRoleEntry('term_rev_env', 'reviewer', { bank });
+  writeRoleEntry('term_lead_1', 'lead', { bank });
+  const bodyFile = join(root, 'done-body.txt');
+  writeFileSync(bodyFile, 'COMMIT: deadbeef\nTESTS: pass\n');
+
+  // 1. Literal \n in --body + role fallback via ORCA_TERMINAL_HANDLE (no --from)
+  const r1 = runHook('agy', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'w-rev-1',
+    cwd: wt,
+    tool_name: 'Bash',
+    tool_input: {
+      command: 'orca orchestration send --type worker_done --subject "Done" --body "VERDICT: APPROVE\\nREVIEWED: 1234567..abcdef0\\n- [high] bug 1\\n- [medium] bug 2\\n- [high] bug 3" --task-id t1 --dispatch-id ctx_1 --outcome succeeded',
+    },
+    tool_response: '{"ok":true}',
+  }, { cwd: wt, env: { ...env, ORCA_TERMINAL_HANDLE: 'term_rev_env' } });
+  assert.equal(r1.status, 0);
+
+  // 2. --body-file read + lead relaying VERDICT: must NOT emit duplicate review row
+  const r2 = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'w-lead-1',
+    cwd: wt,
+    tool_name: 'Bash',
+    tool_input: {
+      command: `orca orchestration send --from term_lead_1 --type worker_done --subject "VERDICT: APPROVE" --body-file ${bodyFile} --task-id t2 --dispatch-id ctx_2 --outcome succeeded`,
+    },
+    tool_response: '{"ok":true}',
+  }, { cwd: wt, env });
+  assert.equal(r2.status, 0);
+
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(r => [r.action, r.role]), [
+    ['unit:done', 'reviewer'],
+    ['review', 'reviewer'],
+    ['unit:done', 'lead'],
+  ]);
+  assert.equal(rows[1].meta.verdict, 'APPROVE');
+  assert.equal(rows[1].meta.range, '1234567..abcdef0');
+  assert.deepEqual(rows[1].meta.findings, { high: 2, medium: 1 });
+  assert.equal(rows[2].meta.commit, 'deadbeef');
+  assert.equal(rows[2].meta.tests, 'pass');
+});
+
+test('verdict normalization maps aliases, handles bold **VERDICT:**, and stores null + verdict_raw for unknown values', (t) => {
+  const { bank, wt, proj, env } = makeSandbox(t);
+  const cases = [
+    { msg: '**VERDICT:** APPROVE\nREVIEWED: 1111111..2222222', verdict: 'APPROVE', raw: undefined },
+    { msg: 'VERDICT: REQUEST_CHANGES\nREVIEWED: 1111111..2222222', verdict: 'CHANGES', raw: undefined },
+    { msg: 'VERDICT: PASS\nREVIEWED: 1111111..2222222', verdict: 'APPROVE', raw: undefined },
+    { msg: 'VERDICT: ISSUES\nREVIEWED: 1111111..2222222', verdict: 'CHANGES', raw: undefined },
+    { msg: 'VERDICT: BLOCKED\nREVIEWED: 1111111..2222222', verdict: null, raw: 'BLOCKED' },
+    { msg: 'VERDICT: LGTM\nREVIEWED: 1111111..2222222', verdict: null, raw: 'LGTM' },
+  ];
+  for (const c of cases) {
+    const r = runHook('claude', {
+      hook_event_name: 'SubagentStop',
+      session_id: 'parent-v',
+      cwd: wt,
+      agent_id: 'rev-v',
+      agent_type: 'reviewer',
+      last_assistant_message: c.msg,
+    }, { cwd: wt, env });
+    assert.equal(r.status, 0);
+  }
+  const reviews = readActions({ project: proj, bank }).filter(r => r.action === 'review');
+  assert.equal(reviews.length, cases.length);
+  for (let i = 0; i < cases.length; i++) {
+    assert.equal(reviews[i].meta.verdict, cases[i].verdict);
+    assert.equal(reviews[i].meta.verdict_raw, cases[i].raw);
+  }
 });
