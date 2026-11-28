@@ -55,7 +55,8 @@ const guide = async (pathname, send) => {
     p.unref();
   }
   try {
-    const f = realpathSync(join(root, decodeURIComponent(pathname.replace(/^\/guide\/?/, '')) || 'index.html'));
+    let f = realpathSync(join(root, decodeURIComponent(pathname.replace(/^\/guide\/?/, '')) || 'index.html'));
+    if (lstatSync(f).isDirectory()) f = realpathSync(join(f, 'index.html'));
     if (!inRoot(root, f) || !lstatSync(f).isFile()) return send(404, 'not found');
     return send(200, readFileSync(f), GUIDE_TYPES[extname(f).toLowerCase()] ?? 'application/octet-stream');
   } catch { return send(404, 'not found'); }
