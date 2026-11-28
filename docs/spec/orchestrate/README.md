@@ -108,10 +108,11 @@ Trigger/Input: an implementer diff.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
-| diff | normal | an independent reviewer that did not write it returns a verdict before `worker_done` or PR | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch; `prompts/agents/reviewer.md` |
+| diff | normal | an independent reviewer that did not write it returns `VERDICT: APPROVE \| CHANGES \| REJECT` and `REVIEWED: <base-sha>..<head-sha>` (`prompts/agents/reviewer.md:28-29`) after implementer `COMMIT: <sha>` / `TESTS: pass \| fail` (`prompts/agents/implementer.md:34-35`), before `worker_done` or PR | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch; `prompts/agents/reviewer.md:28-29`; `prompts/agents/implementer.md:34-35` |
 | diff | `prompts/protocol/dispatch.md` routes `reviewer` to another CLI | Orca reviewer worker with `prompts/agents/reviewer.md` and the `reviewer` row | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch; `prompts/protocol/dispatch.md` |
 | unit | fails review twice | implementer re-run via Orca on the `escalation` row | none | prompt: `prompts/pstack/orca.md` § Orca cross-CLI dispatch |
 | review gate | no independent reviewer can run | `BLOCKED: independent review` in the todolist; merge-ready stays closed | report names which reviewers ran and which are missing | prompt: pstack poteto-mode `SKILL.md` § Subagents |
+| ledger hook | `dispatch`, `unit:done`, `review`, or `pr:open` event | `appendAction()` records the row with parsed report fields in `meta` to the monthly action ledger | none | code: `bin/feature/ledger-hook.mjs:145-281` |
 
 ### 7. Pull request
 
