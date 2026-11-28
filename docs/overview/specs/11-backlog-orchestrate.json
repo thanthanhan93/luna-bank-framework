@@ -608,7 +608,7 @@
       "items": [
         "PR 711: chuẩn hoá output COMMIT:/TESTS: (prompts/agents/implementer.md:33-36) và VERDICT:/REVIEWED: base..head (prompts/agents/reviewer.md:27-29)",
         "PR 715: gate worker-start theo dispatchId, pr:open theo PR# (bỏ dry-run/help), đọc --body-file ở worker_done, map verdict alias + đếm [critical|high|medium|low|nit], chỉ reviewer mới ghi review, sửa coverage & backlogClaims",
-        "PR 716: guard orca-worker-role chặn spec thiếu role (PreToolUse Bash), ledger-hook tự ghi role-map và lấy actor=terminal worker, đánh dấu lead trong role-map-worker-sessions",
+        "PR 716: guard orca-worker-role chặn spec thiếu role (PreToolUse Bash), ledger-hook tự ghi role-map với lookupOrcaTerminal (worker-show fallback; actor=terminal từ PR 713), đánh dấu lead trong role-map-worker-sessions",
         "Còn mở: handleSubagentDispatch (bin/feature/ledger-hook.mjs:219-245) vẫn ghi dispatch cho mọi lần gọi subagent kể cả explore vặt"
       ]
     }
