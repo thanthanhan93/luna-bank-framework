@@ -1936,6 +1936,35 @@ test('serve: /guide/ auto-builds a missing site, 404s with the build hint when t
   } finally { srv.kill(); }
 });
 
+test('serve: /guide/<subpage>/ serves <subpage>/index.html while asset dirs without index.html 404', async () => {
+  const repo = tmp('srv-gsub-'), bank = tmp('srv-gsbank-');
+  mkdirSync(join(repo, 'site', 'backlog'), { recursive: true });
+  mkdirSync(join(repo, 'site', 'en', 'backlog'), { recursive: true });
+  mkdirSync(join(repo, 'site', 'assets'), { recursive: true });
+  writeFileSync(join(repo, 'site', 'index.html'), '<h1>guide</h1>');
+  writeFileSync(join(repo, 'site', 'backlog', 'index.html'), '<h1>backlog</h1>');
+  writeFileSync(join(repo, 'site', 'en', 'backlog', 'index.html'), '<h1>en backlog</h1>');
+  writeFileSync(join(repo, 'site', 'assets', 'app.css'), 'body{}');
+  const { srv, base } = await startSrv(bank, { BANK_REPO_ROOT: repo, BANK_TRASH: join(tmp(), 'trash') });
+  try {
+    const sub = await fetch(base + '/guide/backlog/');
+    assert.equal(sub.status, 200);
+    assert.match(sub.headers.get('content-type'), /text\/html/);
+    assert.equal(await sub.text(), '<h1>backlog</h1>');
+
+    const en = await fetch(base + '/guide/en/backlog/');
+    assert.equal(en.status, 200);
+    assert.equal(await en.text(), '<h1>en backlog</h1>');
+
+    const assetDir = await fetch(base + '/guide/assets/');
+    assert.equal(assetDir.status, 404, 'asset directory without index.html 404s');
+
+    const assetFile = await fetch(base + '/guide/assets/app.css');
+    assert.equal(assetFile.status, 200);
+    assert.match(assetFile.headers.get('content-type'), /text\/css/);
+  } finally { srv.kill(); }
+});
+
 test('serve: POST /api/dashboard/regenerate generates a dashboard file and /api/dashboard serves it', async () => {
   const bank = tmp('srv-rbank-');
   const { srv, base } = await startSrv(bank, { BANK_TRASH: join(tmp(), 'trash') });
