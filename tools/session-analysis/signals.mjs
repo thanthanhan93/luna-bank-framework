@@ -1,7 +1,9 @@
 
+import { cfg } from '../../bin/infra/config.mjs';
+
 const REWRITE_MIN = Number(process.env.SA_REWRITE_MIN || 40000);
 const RERUN_WINDOW = Number(process.env.SA_RERUN_WINDOW || 5);
-export const HIGH_CTX = Number(process.env.SA_HIGH_CTX || 150000);
+export const HIGH_CTX = cfg('context.high_ctx_tokens');
 const CHARS_PER_TOKEN = 4;
 const WAIT_CMD = /^\s*(?:sleep\b|ls\b|\/bin\/ls\b|git (?:status|log|fetch)\b|gh(?:-axi)? (?:pr|run) (?:view|checks|list)\b|wc\b|cat\b|tail\b|head\b)/;
 
