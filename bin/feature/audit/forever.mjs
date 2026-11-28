@@ -7,7 +7,7 @@ import { git, worktrees } from '../../infra/git.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, load, mds } from '../../infra/fs.mjs';
 import { auditDir, initCacheDir } from '../../entity/cache.mjs';
-import { bdir, listDoneIn } from '../../entity/backlog.mjs';
+import { bdir, doneBranch, listDoneIn } from '../../entity/backlog.mjs';
 import { knowledgeFiles, notesRoot } from '../../entity/note.mjs';
 import { WORK_DIR, AUDIT_DIR } from '../../entity/layers.mjs';
 import { judgeDir, ISO_WEEK_RE, readHistory } from '../../entity/audit-history.mjs';
@@ -134,8 +134,7 @@ function backlogClaims({ bank }) {
     const projClaims = {};
     const done = listDoneIn(bank, proj).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id));
     for (const d of done) {
-      const doneLine = d.text.split(/\r?\n/).filter(l => l.startsWith('Done:')).at(-1) || '';
-      const branch = doneLine.match(/, branch (\S+)\s*$/)?.[1] || '';
+      const branch = doneBranch(d.text);
       if (branch) projClaims[branch] = d.id;
     }
     const dir = bdir(proj, bank);

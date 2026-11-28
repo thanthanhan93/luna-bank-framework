@@ -146,7 +146,7 @@ export function parseReportFields(text) {
   const verdictMatch = s.match(/^\*{0,2}VERDICT\*{0,2}:\*{0,2}\s*(.+)$/mi);
   const reviewedMatch = s.match(/^\*{0,2}REVIEWED\*{0,2}:\*{0,2}\s*\*{0,2}([^\s*]+)/mi);
   const verdictRaw = verdictMatch ? stripBold(verdictMatch[1]) : null;
-  const verdictToken = verdictRaw?.match(/^([A-Za-z_]+)(?:\s|$)/)?.[1]?.toUpperCase() || '';
+  const verdictToken = verdictRaw?.match(/^([A-Za-z_]+)\b/)?.[1]?.toUpperCase() || '';
   const verdict = Object.hasOwn(VERDICT_MAP, verdictToken) ? VERDICT_MAP[verdictToken] : null;
   const findings = {};
   for (const m of s.matchAll(SEVERITY_TAG_RE)) {

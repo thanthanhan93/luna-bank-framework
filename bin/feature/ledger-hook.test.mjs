@@ -363,6 +363,7 @@ test('verdict normalization maps aliases, handles bold **VERDICT:**, and stores 
     { msg: 'VERDICT: REQUEST_CHANGES\nREVIEWED: 1111111..2222222', verdict: 'CHANGES', raw: undefined },
     { msg: 'VERDICT: PASS\nREVIEWED: 1111111..2222222', verdict: 'APPROVE', raw: undefined },
     { msg: 'VERDICT: ISSUES\nREVIEWED: 1111111..2222222', verdict: 'CHANGES', raw: undefined },
+    { msg: 'VERDICT: APPROVE.\nREVIEWED: 1111111..2222222', verdict: 'APPROVE', raw: undefined },
     { msg: 'VERDICT: BLOCKED\nREVIEWED: 1111111..2222222', verdict: null, raw: 'BLOCKED' },
     { msg: 'VERDICT: LGTM\nREVIEWED: 1111111..2222222', verdict: null, raw: 'LGTM' },
   ];

@@ -177,6 +177,7 @@ Setup adds no global instructions link: repo and role-specific bank context must
 
 The agy adapter translates startup, invocation, tool and stop events to bank commands.
 Its setup, event mappings and agy-only event gaps are documented in [`adapters/agy/README.md`](../../../adapters/agy/README.md).
+Its `PostToolUse` payload and `canonicalEvent` omit `tool_response`, so AGY-originated `worker-start` and `pr:open` calls cannot satisfy the parsed `dispatchId` or `pr` gates in `ledger-hook`.
 
 ## Parity
 
