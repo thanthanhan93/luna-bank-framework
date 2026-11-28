@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { execFile as execFileCb } from 'node:child_process';
 import { promisify } from 'node:util';
 import { BANK } from '../infra/roots.mjs';
+import { cfg } from '../infra/config.mjs';
 import { project, gitLongMs } from '../infra/git.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
 import { isDir } from '../infra/fs.mjs';
@@ -17,7 +18,7 @@ const firstLine = r => (r.stderr || r.stdout || '').split(/\r?\n/).map(s => s.tr
 const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
 const runGit = async (args, timeout = gitLongMs()) => {
   try {
-    const { stdout, stderr } = await promisify(execFileCb)('git', args, { cwd: BANK, env: GIT_ENV, encoding: 'utf8', timeout, maxBuffer: 1024 * 1024 * 64 });
+    const { stdout, stderr } = await promisify(execFileCb)('git', args, { cwd: BANK, env: GIT_ENV, encoding: 'utf8', timeout, maxBuffer: cfg('sync.git_max_buffer_bytes') });
     return { status: 0, stdout, stderr };
   } catch (e) { return { status: typeof e.code === 'number' ? e.code : 1, stdout: e.stdout || '', stderr: e.stderr || e.message }; }
 };

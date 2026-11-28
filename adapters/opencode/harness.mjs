@@ -42,7 +42,19 @@ export async function withEnv(patch, fn) {
 
 export const withMarker = (value, fn) => withEnv({ BANK_DISPATCH: value }, fn);
 
-export async function pollUntil(pred, { timeoutMs = Math.max(Number(process.env.BANK_ADAPTER_TIMEOUT_MS || 60000), 15000), intervalMs = 15 } = {}) {
+const configPath = new URL('../../config/defaults.json', import.meta.url);
+let cachedPollCfg;
+const pollCfg = () => {
+  if (cachedPollCfg !== undefined) return cachedPollCfg;
+  const t = JSON.parse(readFileSync(configPath, 'utf8')).timeouts;
+  return (cachedPollCfg = { pollMs: t.harness_poll_ms.default, floorMs: t.harness_poll_floor_ms.default });
+};
+const defaultPollTimeoutMs = () => {
+  const { pollMs, floorMs } = pollCfg();
+  return Math.max(Number(process.env.BANK_ADAPTER_TIMEOUT_MS || pollMs), floorMs);
+};
+
+export async function pollUntil(pred, { timeoutMs = defaultPollTimeoutMs(), intervalMs = 15 } = {}) {
   for (const end = Date.now() + timeoutMs; Date.now() < end;) {
     const v = await pred();
     if (v) return v;

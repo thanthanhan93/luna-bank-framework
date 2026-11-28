@@ -71,7 +71,85 @@ Các số trước và sau giúp điều tra thay đổi, nhưng tự chúng kh�
 
 ## Các measure cho biết điều gì?
 
-Những measure dưới đây là ví dụ để đọc report, không phải toàn bộ danh sách.
+Report và dashboard có 53 measure, chia vào 4 tab của dashboard.
+Mỗi measure trả lời một câu hỏi, liệt kê dưới đây theo tab.
+
+### Tab Tổng quan (9)
+
+| Measure | Trả lời câu hỏi |
+|---|---|
+| `session-cost-usd-per-week` | Chi phí session mỗi tuần là bao nhiêu? |
+| `sessions-per-week` | Mỗi tuần chạy bao nhiêu session? |
+| `session-cache-hit-share` | Tỉ lệ prompt token hit cache? |
+| `curate-success-share` | Tỉ lệ run curate thành công? |
+| `guard-block-fires-per-session` | Guard block kích hoạt bao nhiêu lần / session? |
+| `knowledge-notes-created-per-week` | Số knowledge note tạo mới mỗi tuần? |
+| `sessions-per-cli-role-week` | CLI và role nào chạy nhiều session nhất trong tuần? |
+| `cost-by-model` | Chi phí session mỗi tuần chia theo model ra sao? |
+| `cost-by-project` | Project nào tiêu tốn nhiều chi phí session nhất? |
+
+### Tab Curate (13)
+
+| Measure | Trả lời câu hỏi |
+|---|---|
+| `curate-failed-run-share` | Tỉ lệ run curate thất bại? |
+| `curate-dropped-items-per-run` | Số mục bị bỏ (dropped) mỗi run? |
+| `curate-omissions-per-run` | Số lỗi bỏ sót (omission) mỗi run? |
+| `curate-fix-prs-per-month` | Mỗi tháng cần bao nhiêu fix PR cho curate? |
+| `curate-duration-and-manual-share` | Mỗi run curate mất bao lâu và bao nhiêu % chạy tay? |
+| `curate-usd-burned` | Mỗi tuần đốt bao nhiêu USD cho curate? |
+| `curate-role-cost-and-timeouts` | Role nào tốn tiền nhất mỗi lần gọi và hay bị timeout? |
+| `curate-usd-per-kept-item` | Chi phí curate cho mỗi mục được giữ lại? |
+| `curate-written-invalidated-share` | Tỉ lệ note do curate viết bị hủy (invalidated)? |
+| `curate-accept-share` | Tỉ lệ bản nháp được chấp nhận? |
+| `curate-accepted-items-per-run` | Số mục được chấp nhận mỗi run? |
+| `curate-finding-share-by-kind` | Phân loại lỗi curate tự bắt được (findings)? |
+| `curate-decline-reasons-by-layer` | Lý do rule, skill và note bị từ chối / bỏ qua? |
+
+### Tab Orchestrate (13)
+
+| Measure | Trả lời câu hỏi |
+|---|---|
+| `orchestrate-handoff-to-merge-hours-median` | Các task orchestrate có đang merge nhanh hơn không? |
+| `backlog-throughput-and-merge-time` | Mỗi tuần có bao nhiêu backlog item đi từ dispatch tới merge? |
+| `orchestrate-usd-per-run` | Chi phí trung vị mỗi run orchestrate? |
+| `subagent-cost-share` | Tỉ trọng chi phí dành cho subagent? |
+| `orchestrate-prompt-bytes` | Bộ file prompt orchestrate nặng bao nhiêu bytes hiện tại? |
+| `orchestrate-owner-turns-per-run` | Owner cần bao nhiêu lượt để điều hướng một run? |
+| `autonomy-turn-class-share` | Agent có đang tự xử lý nhiều lượt hơn không? |
+| `unwanted-stop-or-workaround-share` | Tỉ lệ run gặp dừng ngoài ý muốn hoặc workaround? |
+| `consistency-run-kind-share` | Cơ cấu loại công việc (run kind) có ổn định qua các tuần? |
+| `verified-body-complete` | Tỉ lệ PR có phần mô tả xác minh (verified body) đầy đủ? |
+| `hq-no-rework-share-proxy` | Tỉ lệ PR merge xong không phải mở PR sửa lại (rework)? |
+| `fix-prs-per-merged-pr` | Tỉ lệ fix PR trên mỗi PR đã merge? |
+| `role-map-misses-per-week` | Role-map bị miss bao nhiêu lần và worker chờ bao lâu? |
+
+### Tab Bank memory (18)
+
+| Measure | Trả lời câu hỏi |
+|---|---|
+| `knowledge-notes-invalidated-per-week` | Knowledge có đang tăng nhanh hơn tốc độ cũ/hủy không? |
+| `knowledge-notes-unread-90d` | Bao nhiêu note đang hoạt động chưa từng được đọc trong 90 ngày? |
+| `knowledge-read-count` | Số lượt đọc knowledge note mỗi tuần? |
+| `knowledge-summary-defects-share` | Tỉ lệ note có lỗi summary (thiếu hoặc >80 ký tự)? |
+| `bank-search-calls-per-session` | Agent gọi bank search bao nhiêu lần mỗi session? |
+| `bank-search-zero-hit-share` | Tỉ lệ lệnh bank search trả về 0 kết quả (zero-hit)? |
+| `session-start-chars` | Context đầu session có đang nằm dưới ngưỡng phình (12k)? |
+| `session-start-composition` | Thành phần context đầu session gồm những gì mỗi tuần? |
+| `skill-miss-share` | Tỉ lệ skill bị bỏ lỡ trigger và những skill nào chưa từng nạp? |
+| `rule-skill-stock` | Tồn kho rule & learned skill theo scope mỗi tuần (số lượng & token)? |
+| `cleanup-actions-per-month` | Mỗi tháng thực hiện những thao tác dọn dẹp nào? |
+| `cleanup-tokens-saved-per-batch` | Mỗi đợt dọn dẹp tiết kiệm được bao nhiêu token? |
+| `rule-skill-stock-flow` | Tăng trưởng vs dọn dẹp: token thêm mới và cắt giảm mỗi tháng? |
+| `guard-inject-fires-per-session` | Guard inject kích hoạt bao nhiêu lần mỗi session? |
+| `guard-pass-fail-and-top-5` | Guard nào chạy nhiều nhất và tỉ lệ pass / fail ra sao? |
+| `corrects-lines-per-month` | Mỗi tháng ghi nhận bao nhiêu dòng sửa sai (CORRECTS)? |
+| `recorded-mistakes` | Mỗi tháng ghi nhận bao nhiêu lỗi (recorded mistakes)? |
+| `tool-errors-per-session` | Mỗi session phát sinh bao nhiêu lỗi tool và lỗi nào nhiều nhất? |
+
+### Ví dụ cách đọc và giới hạn
+
+Năm measure dưới đây là ví dụ cho cách đọc kèm giới hạn; không phải toàn bộ danh sách.
 Định nghĩa, dữ liệu đầu vào và giới hạn của từng measure nằm trong `docs/spec/audit/instruments.md`.
 
 | Câu hỏi | Measure và cách đọc | Giới hạn cần xem |
