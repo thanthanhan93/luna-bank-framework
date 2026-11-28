@@ -257,7 +257,7 @@ Other projects' rules are found with `rg` per `prompts/protocol/protocol.md` § 
 | learned skill | name not the folder, description over `SKILL_DESC_MAX`, url source, missing file | error | - | test: bin/entity/skill.test.mjs "lintSkills: description over SKILL_DESC_MAX is an error" |
 | guard | lint problem or failing fixtures | error | - | test: bin/feature/check.test.mjs "check: a failing fixture prints an ERROR line naming it and exits 1" |
 | any layer, `work/`, bank docs, guard code, ledger | possible secret | error with path:line and pattern name, never the match | - | test: bin/feature/check.test.mjs "check: flags secrets without echoing them" |
-| `prompts/pstack/models.md`, `prompts/pstack/version` | registry file missing, unknown role or CLI, empty table or cell, outside model name, effort suffix in a role cell, bad version | error | - | test: bin/entity/pstack-models.test.mjs "registryProblems: flags effort suffixes in Models role cells" |
+| `prompts/protocol/dispatch.md`, `prompts/pstack/models.md`, `prompts/pstack/version` | registry file missing, unknown role or CLI, empty table or cell, outside model name, effort suffix in a role cell, bad version | error | - | test: bin/entity/pstack-models.test.mjs "registryProblems: flags effort suffixes in Models role cells" |
 | ledger | line does not parse | error with line number | - | test: bin/feature/check.test.mjs "check: bad ledger lines are reported with line numbers" |
 | context block | at `OUT_MAX` / at `OUT_WARN` | error / warn | - | test: bin/feature/context.test.mjs "check: works output over OUT_WARN warns" |
 | INDEX | collapsed over `INDEX_MAX` | warn | - | test: bin/feature/check.test.mjs "check: warns when the index collapses over the 120-line cap; 118 notes stay quiet" |
