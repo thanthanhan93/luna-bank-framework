@@ -7,7 +7,7 @@ when: Any change to a project's files run through poteto-mode where the memory b
 Use the memory bank protocol for backlog items, session logs and handoffs.
 When the run works a backlog item, move it through its statuses per `prompts/protocol/kanban.md`, starting before the playbook's first step.
 The owner's rules and the project's `CLAUDE.md` still take precedence over pstack text.
-Pick each unit's effort from the job, starting from the `default effort` row in `prompts/pstack/models.md`; keep the role's model from the sheet cell; record the choice with a `DEFAULT:` backlog comment (`bank.md` 'One waiting on you' bullet).
+Route each delegate and pick its model per the bank protocol's Dispatch section.
 Before the final reply of every run, write or update the session log per `prompts/protocol/log.md`, whether or not a PR opened; this needs no go-ahead.
 
 - **Replace** "Give every file-writing delegate its own worktree** (spawn it with `isolation: "worktree"`, or hand it an exclusive branch)" with: Give every file-writing delegate an exclusive worktree at `.worktrees/<branch>` on its own branch, name that path in the brief, and spawn without `isolation`

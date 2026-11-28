@@ -1,0 +1,49 @@
+# Dispatch
+
+Which CLI runs a delegate and which model it gets, when work crosses CLIs.
+`Roles` and `Presets` below; `Models` and `Effort levels` in `prompts/pstack/models.md`.
+Orca mechanics (flags, worktree, monitor): `prompts/pstack/orca.md`.
+
+## Roles
+
+Registry: each framework role and the file that defines it.
+
+| role | file |
+| --- | --- |
+| implementer | prompts/agents/implementer.md |
+| reviewer | prompts/agents/reviewer.md |
+| thinker | prompts/agents/thinker.md |
+| researcher | prompts/agents/researcher.md |
+| dumbee | prompts/agents/dumbee.md |
+| lead | prompts/agents/lead.md |
+| comment-sicko | prompts/agents/comment-sicko.md |
+| thermo-nuclear-reviewer | prompts/agents/thermo-nuclear-reviewer.md |
+| poteto-agent | prompts/agents/poteto-agent.md |
+
+## Presets
+
+A session picks one preset; default `cheap`.
+Cells name the CLI that runs the role.
+The `lead` column names the CLI that runs each item lead; the `claude lead` row of `prompts/pstack/models.md` `Models` holds its model.
+Soft guidance for `prompts/pstack/orca.md`, not enforced.
+
+| preset | lead | implementer | reviewer | thinker | researcher |
+| --- | --- | --- | --- | --- | --- |
+| cheap (default) | claude | agy | agy | agy | agy |
+| cross-family | claude | opencode | agy | claude | agy |
+| claude-only | claude | claude | claude | claude | claude |
+
+## Target CLI
+- User-named: the CLI the user names (`claude`; `opencode`; `agy` or antigravity), or the CLI whose `Models` column or model family holds a model the user names; a `provider/model` id runs on `opencode`.
+- Else, in a multi-CLI run (`/dispatcher`, an item lead, or the user asks for several CLIs): the role's column in the session's preset in `Presets` above (default `cheap`); for an `agy` cell, a task that writes the bank goes to `opencode`.
+- Else, or a role with no `Presets` column above: this session's CLI.
+
+## Route
+- Target is this session's CLI: in-session subagent.
+- Target is another CLI: Orca worker via the `orchestration` skill, even where a playbook says subagent.
+- Item lead: its own Orca session in the item worktree, one per item, CLI from the `lead` column.
+
+## Model
+- Start from the `Models` cell for the target CLI and pstack role: `implementer` → `feature, refactoring`, `bug-fix` or `perf-issue` by task; `reviewer` → `reviewer`; two failed reviews → `escalation`; item lead → `claude lead`.
+- A model the user names wins; any other deviation follows the protocol's Dispatch section.
+- Never go past the top of the target CLI's `Effort levels` ladder (the top level itself is allowed).
