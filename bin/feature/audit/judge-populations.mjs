@@ -1,7 +1,7 @@
 // Judge populations: lists candidate items per judge id (J1-J10) from repo-readable sources or reports no-population.
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { DAY_MS } from '../../infra/config.mjs';
+import { cfg, DAY_MS } from '../../infra/config.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, mds, load2 } from '../../infra/fs.mjs';
 import { today } from '../../infra/time.mjs';
@@ -17,7 +17,7 @@ import { recentTranscripts } from '../../source/claude.mjs';
 
 const PR_FIELDS = ['number', 'title', 'mergedAt', 'body', 'headRefOid'];
 const dayAt = ms => today(new Date(ms + 12 * 3600e3));
-const clip = (s, max = 4000) => (s.length > max ? `${s.slice(0, max)}\n…[truncated]` : s);
+const clip = (s, max = cfg('audit.clip_default_chars')) => (s.length > max ? `${s.slice(0, max)}\n…[truncated]` : s);
 
 function readBankLogs(bank) {
   const logs = [], stubs = [];
@@ -52,7 +52,7 @@ function transcriptExcerpt(stubText, needle) {
   const lines = raw.split('\n').filter(Boolean);
   const idx = needle ? lines.findIndex(l => l.includes(needle)) : -1;
   const slice = idx >= 0 ? lines.slice(Math.max(0, idx - 3), idx + 4) : lines.slice(-6);
-  return clip(slice.join('\n'), 2500);
+  return clip(slice.join('\n'), cfg('audit.clip_excerpt_chars'));
 }
 
 const okPop = (items, expectedSubIds) => ({ status: 'ok', items, expectedSubIds });
@@ -129,7 +129,7 @@ function popJ1({ bank, week, repo }) {
     if (typeof body !== 'string' || !body.trim()) continue;
     items.push({
       id: `pr/${run.pr}`,
-      vars: { number: String(run.pr), body: clip(body, 5000) },
+      vars: { number: String(run.pr), body: clip(body, cfg('audit.clip_body_chars')) },
       sessionIds: runSessionIds(run),
     });
   }
@@ -147,7 +147,7 @@ function popJ3({ bank, week, repo }) {
     return {
       id: runIdOf(run),
       vars: {},
-      extraContext: `Run id: ${runIdOf(run)}\nEnd: ${run.end}\n\nFirst human turn:\n${clip(turns?.turns[0]?.text || '(no human turn in transcripts)', 2000)}\n\nPR title: ${byNumber.get(run.pr)?.title ?? '(none)'}`,
+      extraContext: `Run id: ${runIdOf(run)}\nEnd: ${run.end}\n\nFirst human turn:\n${clip(turns?.turns[0]?.text || '(no human turn in transcripts)', cfg('audit.clip_turn_chars'))}\n\nPR title: ${byNumber.get(run.pr)?.title ?? '(none)'}`,
       sessionIds: runSessionIds(run),
     };
   });
@@ -163,7 +163,7 @@ function popJ7({ bank, week }) {
       items.push({
         id: `${runIdOf(run)}:${idx + 1}`,
         vars: { run: runIdOf(run), turn: String(idx + 1) },
-        extraContext: `Previous assistant message:\n${clip(turn.prev || '(none)', 1500)}\n\nHuman turn:\n${clip(turn.text, 2500)}`,
+        extraContext: `Previous assistant message:\n${clip(turn.prev || '(none)', cfg('audit.clip_prev_chars'))}\n\nHuman turn:\n${clip(turn.text, cfg('audit.clip_excerpt_chars'))}`,
         sessionIds: runSessionIds(run),
       });
     });
@@ -176,12 +176,12 @@ function popJ8({ bank, week }) {
   for (const run of orcaRuns(bank, week)) {
     const t = runTurns(run);
     if (!t) continue;
-    const turnsText = t.turns.map((turn, i) => `turn ${i + 1}:\n${clip(turn.text, 800)}`).join('\n\n') || '(none)';
-    const toolsText = t.toolCalls.slice(0, 80).map(c => `${c.name}${c.command ? `: ${clip(c.command, 120)}` : ''}`).join('\n') || '(none)';
+    const turnsText = t.turns.map((turn, i) => `turn ${i + 1}:\n${clip(turn.text, cfg('audit.clip_turns_chars'))}`).join('\n\n') || '(none)';
+    const toolsText = t.toolCalls.slice(0, cfg('audit.pop_tool_calls_count')).map(c => `${c.name}${c.command ? `: ${clip(c.command, cfg('audit.clip_cmd_chars'))}` : ''}`).join('\n') || '(none)';
     items.push({
       id: runIdOf(run),
       vars: {},
-      extraContext: `Invocation args (first human turn):\n${clip(t.turns[0]?.text || '(no human turn in transcripts)', 2000)}\n\nHuman turns:\n${clip(turnsText, 4000)}\n\nTool calls in order:\n${clip(toolsText, 3000)}`,
+      extraContext: `Invocation args (first human turn):\n${clip(t.turns[0]?.text || '(no human turn in transcripts)', cfg('audit.clip_turn_chars'))}\n\nHuman turns:\n${clip(turnsText)}\n\nTool calls in order:\n${clip(toolsText, cfg('audit.clip_tools_chars'))}`,
       sessionIds: runSessionIds(run),
     });
   }
@@ -204,7 +204,7 @@ function popJ4({ bank, week, judgedWeek = week }) {
       ...laterStubs.map(s => `${s.name} user:\n${stubSection(s.text, 'user').join('\n')}`),
       ...laterLogs.map(l => `${l.name}:\n${['Failures', 'Lessons'].map(h => `${h}:\n${section(l.text, h)}`).join('\n')}`),
     ].filter(Boolean);
-    const candidates = clip(candParts.slice(0, 20).join('\n\n'), 4000) || '(none)';
+    const candidates = clip(candParts.slice(0, cfg('audit.pop_candidates_count')).join('\n\n')) || '(none)';
     for (const head of ['Failures', 'Lessons']) {
       const bullets = section(log.text, head).split('\n').filter(l => /^- /.test(l) && !/^- none\b/i.test(l.trim()));
       bullets.forEach((line, idx) => {
@@ -238,7 +238,7 @@ function popJ5({ bank, week }) {
       items.push({
         id: itemId,
         vars: { item: itemId },
-        extraContext: `Use item id "${itemId}".\n\nItem (${d.rel}):\n${clip(d.text, 3000)}\n\n${clip(stubInfo || '(no linked stub)', 3000)}`,
+        extraContext: `Use item id "${itemId}".\n\nItem (${d.rel}):\n${clip(d.text, cfg('audit.clip_item_chars'))}\n\n${clip(stubInfo || '(no linked stub)', cfg('audit.clip_item_chars'))}`,
         sessionIds: linked.map(s => s.session).filter(Boolean),
       });
     }
@@ -282,7 +282,7 @@ function popJ9({ bank, week, repo }) {
     .map(pr => ({
       id: `pr/${pr.number}`,
       vars: { doc: `pr/${pr.number}` },
-      extraContext: `Document id (doc): pr/${pr.number}\n\n${clip(pr.body, 5000)}`,
+      extraContext: `Document id (doc): pr/${pr.number}\n\n${clip(pr.body, cfg('audit.clip_body_chars'))}`,
       sessionIds: [],
     }));
   for (const proj of dirs(join(bank, WORK_DIR))) {
@@ -296,7 +296,7 @@ function popJ9({ bank, week, repo }) {
       const t = date !== '?' ? Date.parse(`${date}T12:00:00Z`) : mtimeMs;
       if (t >= bounds.startMs && t < bounds.endMs) {
         const docId = `doc/${proj}/${basename(f)}`;
-        items.push({ id: docId, vars: { doc: docId }, extraContext: `Document id (doc): ${docId}\n\n${clip(load2(full), 5000)}`, sessionIds: [] });
+        items.push({ id: docId, vars: { doc: docId }, extraContext: `Document id (doc): ${docId}\n\n${clip(load2(full), cfg('audit.clip_body_chars'))}`, sessionIds: [] });
       }
     }
   }
@@ -320,16 +320,16 @@ function popJ10({ bank, week }) {
     try { parsed = JSON.parse(readFileSync(F.apply, 'utf8')); } catch { continue; }
     const { applied } = applyLists(parsed);
     const proj = runProject(run);
-    const winEnd = dayAt(runMs + 30 * DAY_MS);
+    const winEnd = dayAt(runMs + cfg('audit.apply_window_days') * DAY_MS);
     const winStubs = stubs.filter(s => s.proj === proj && s.date >= runDate && s.date <= winEnd);
     const winLogs = logs.filter(l => l.proj === proj && l.date >= runDate && l.date <= winEnd);
     const winText = clip([
       ...winStubs.map(s => `${s.name}:\n${stubSection(s.text, 'user').join('\n')}`),
       ...winLogs.map(l => `${l.name}:\n${['Failures', 'Lessons'].map(h => `${h}:\n${section(l.text, h)}`).join('\n')}`),
-    ].filter(Boolean).slice(0, 20).join('\n\n'), 4000) || '(none)';
+    ].filter(Boolean).slice(0, cfg('audit.pop_candidates_count')).join('\n\n')) || '(none)';
     for (const entry of applied) {
       if (entry?.status !== 'new' || !entry?.target) continue;
-      const itemBody = clip(load2(join(bank, entry.target)) || '(deleted or missing)', 2500);
+      const itemBody = clip(load2(join(bank, entry.target)) || '(deleted or missing)', cfg('audit.clip_excerpt_chars'));
       items.push({
         id: `${run}:${entry.target}`,
         vars: { date: runDate, path: entry.target, body: itemBody, window: winText },

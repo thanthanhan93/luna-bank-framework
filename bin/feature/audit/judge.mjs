@@ -46,7 +46,7 @@ export function runAgy(prompt, { bin = cfg('paths.agy_bin'), model = cfg('audit.
       let parsed = null;
       try { parsed = JSON.parse(stdout.trim()); } catch {}
       if (code !== 0 || !parsed || parsed.status !== 'SUCCESS') {
-        const detail = (stderr || stdout || `exit ${code}`).trim().slice(0, 400);
+        const detail = (stderr || stdout || `exit ${code}`).trim().slice(0, cfg('audit.judge_detail_chars'));
         finish({ ok: false, fatal: QUOTA_RE.test(detail), error: detail });
         return;
       }

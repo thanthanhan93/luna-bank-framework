@@ -89,7 +89,7 @@ export function resultText(stdout) {
   return typeof e?.result === 'string' ? e.result : '';
 }
 
-const tail = (s, n = 500) => s.length > n ? s.slice(-n) : s;
+const tail = (s, n = cfg('curate.tail_chars')) => s.length > n ? s.slice(-n) : s;
 
 function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
   const uses = new Map();
