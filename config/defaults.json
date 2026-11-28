@@ -156,7 +156,8 @@
   "items_max_bytes": { "default": 4096, "env": "BANK_STUB_ITEMS_MAX_BYTES" }
  },
  "gh": {
-  "merged_prs_limit_count": { "default": 1000, "env": "BANK_GH_MERGED_PRS_LIMIT_COUNT" }
+  "merged_prs_limit_count": { "default": 1000, "env": "BANK_GH_MERGED_PRS_LIMIT_COUNT" },
+  "merged_prs_cache_ttl_ms": { "default": 21600000, "env": "BANK_GH_MERGED_PRS_CACHE_TTL_MS" }
  },
  "ledger": {
   "detail_max_bytes": { "default": 200, "env": "BANK_LEDGER_DETAIL_MAX_BYTES" }
