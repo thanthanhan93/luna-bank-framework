@@ -44,8 +44,8 @@ test('v2 default export: id + setup only', async () => {
   assert.deepEqual(Object.keys(plugin).sort(), ['id', 'setup']);
 });
 
-test('system prompt: global rules, state, INDEX from the session dir', async () => {
-  assert.match((await getDefaultSys()).first, /GLOBAL RULE[\s\S]*NOTE SUMMARY[\s\S]*STATE P4/);
+test('system prompt: global rules, state from the session dir', async () => {
+  assert.match((await getDefaultSys()).first, /GLOBAL RULE[\s\S]*STATE P4/);
 });
 
 test('system prompt: global rules over 10k are not truncated', async () => {
@@ -73,16 +73,16 @@ test('system prompt: protocol heading once, before the rules part; again once af
   assert.equal(count(again, H), 1); assert.ok(again.indexOf(H) < again.indexOf('GLOBAL RULE'));
 });
 
-test('system prompt: works heading once, after the rules part, after INDEX; cached between', async () => {
+test('system prompt: works heading once, after the rules part; cached between', async () => {
   const { first: out, cached } = await getDefaultSys(), W = '# Bank works';
   assert.equal(count(out, W), 1); assert.match(out, /STATE P4/);
-  assert.ok(out.indexOf('# Bank rules') < out.indexOf(W)); assert.ok(out.indexOf('# INDEX:') < out.indexOf(W));
+  assert.ok(out.indexOf('# Bank rules') < out.indexOf(W));
   assert.equal(count(cached, W), 1);
 });
 
-test('system prompt: context sections inject in exact order glossary, protocol, rules, skills, index, works', async () => {
+test('system prompt: context sections inject in exact order glossary, protocol, rules, skills, works', async () => {
   const { first: out } = await getDefaultSys();
-  const pos = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', '# SKILLS:', '# INDEX:', '# Bank works'].map(x => out.indexOf(x));
+  const pos = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', '# SKILLS:', '# Bank works'].map(x => out.indexOf(x));
   assert.ok(pos[0] >= 0, 'glossary present');
   for (let i = 1; i < pos.length; i++) assert.ok(pos[i] > pos[i - 1], `section ${i} after section ${i - 1}`);
 });
@@ -293,12 +293,12 @@ test('config: adapter timeout comes from config/defaults.json', async () => {
   }
 });
 
-test('opencode main session: joins glossary, protocol, global and project rules, skills, index and works in order and caches per session', async () => {
+test('opencode main session: joins glossary, protocol, global and project rules, skills and works in order and caches per session', async () => {
   put('rules/p4/proj-order.md', '---\nsource: x\ncreated: 2026-01-01\n---\nPROJECT ORDER RULE\n');
   try {
     await withReal('context', async p => {
       const out1 = await p.system('ses_order_cache');
-      const markers = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', 'PROJECT ORDER RULE', '# SKILLS:', '# INDEX:', '# Bank works'];
+      const markers = ['# Bank glossary', '# Memory bank protocol', 'GLOBAL RULE', 'PROJECT ORDER RULE', '# SKILLS:', '# Bank works'];
       const pos = markers.map(m => out1.indexOf(m));
       assert.ok(pos[0] >= 0, 'glossary present');
       for (let i = 1; i < pos.length; i++) assert.ok(pos[i] > pos[i - 1], `${markers[i]} after ${markers[i - 1]}`);
@@ -333,7 +333,7 @@ test('context command failure: failed context command omits only that block in o
     const e = { sessionID: 'ses_failblk', system: [] };
     await p.hooks.context(e);
     const joined = e.system.map(x => x.text).join('\n');
-    for (const b of ['glossary', 'protocol', 'rules', 'skills', 'index']) assert.match(joined, new RegExp(`BLOCK:${b}`));
+    for (const b of ['glossary', 'protocol', 'rules', 'skills']) assert.match(joined, new RegExp(`BLOCK:${b}`));
     assert.doesNotMatch(joined, /BLOCK:works/);
   });
 
