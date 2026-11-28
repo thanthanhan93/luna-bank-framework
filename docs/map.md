@@ -19,11 +19,11 @@ Bank location, first match wins: `cfg('paths.memory_bank')` (env `MEMORY_BANK`),
 | change the learned-skills layer (sync, lint, budget warning, project index, weekly use) | `bin/feature/skills-sync.mjs` (sync: global and per-checkout project links, git excludes), `bin/feature/skill-use.mjs` (audit `skill-use` rows), `bin/entity/skill.mjs` (paths, lint, `match-command`, budget warning, index line), `bin/feature/context.mjs` (`context skills`), `bin/cmd/skills-sync.mjs` | `node --test bin/` |
 | run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/run.mjs --dry` |
 | add a doc | `docs/proposals/2026-10-19-docs-layout.md` | no automated check; review diff |
-| add or update a behavior guide page | `docs/policies/human-docs-standards.md` | `uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build --strict` |
+| add or update a human doc (README, guide page) | `docs/policies/human-docs-standards.md` | `uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build --strict` |
 
 ## Mental model and main flows
 
-Node CLI (`bin/bank.mjs` dispatch via `bin/registry.mjs` and `bin/cmd/`, plus layer folders `bin/feature/`, `bin/entity/`, `bin/infra/`, `bin/source/`, no npm deps) driven by Claude Code hook events and an opencode plugin.
+Node CLI (`bin/bank.mjs` dispatch via `bin/registry.mjs` and `bin/cmd/`, plus layer folders `bin/feature/`, `bin/entity/`, `bin/infra/`, `bin/source/`) driven by Claude Code hook events and an opencode plugin.
 Data is Markdown files in a separate git repo, the bank; this repo holds code, adapters, skills and eval only.
 Spec: `docs/spec/memory/README.md`; decision: `docs/adr/0032-memory-bank.md`.
 
