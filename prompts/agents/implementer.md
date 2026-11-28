@@ -30,4 +30,7 @@ Call `Skill tdd` first, then write brief's test applying it.
 `git add <your files>` (never `-A` or `.`). Fix call commits on top, never amends. Never `git stash`.
 
 ## Report
-<=15 lines: commit sha, `git diff --stat`, tests added (`file: test name -> seam`), pass/fail, failing output before fix, deviations from brief, assumptions, blockers; empty section = "none"; no code dumps (use file:line), no account of the journey; no report file: the report is your final message.
+<=15 lines total, as your final message (no report file, no code dumps — use file:line, no account of the journey; empty section = "none"):
+COMMIT: <sha>
+TESTS: pass | fail
+followed by `git diff --stat`, tests added (`file: test name -> seam`), failing output before fix, deviations from brief, assumptions, blockers.

@@ -26,6 +26,7 @@ Read-only: inspect, never modify files or git state (Bash included).
 
 Output ≤15 lines, as your final message (no code dumps, no account of the journey):
 VERDICT: APPROVE | CHANGES | REJECT
+REVIEWED: <base-sha>..<head-sha> (resolved commit SHAs, never ref names; omit when the reviewed artifact has no git range)
 - APPROVE: artifact meets its goal with available evidence.
 - CHANGES: fails, but an artifact edit within the settled approach can meet the goal.
 - REJECT: evidence shows the settled approach cannot meet the goal; name the broken condition and why artifact edits within that approach cannot resolve it.
