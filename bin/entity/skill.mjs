@@ -99,15 +99,18 @@ export const readSkillOverrides = (env = process.env, home = HOME, cwd = process
 export const skillsWarnings = ({ bank = BANK, dest = skillsHome(), system = SYSTEM_SKILLS_DIR, framework = [FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR], scopes = dirs(skillsRoot(bank)), overrides = {} } = {}) => {
   const w = [];
   let total = 0;
+  const bankRoot = realOrSelf(bank);
   try {
     if (existsSync(dest)) for (const n of readdirSync(dest)) {
-      const text = load2(skillFile(dest, n));
+      const f = skillFile(dest, n);
+      if (!underDir(realOrSelf(f), bankRoot)) continue;
+      const text = load2(f);
       if (hiddenFromModel(text) || overrides[n] === 'off') continue;
       total += overrides[n] === 'name-only' ? 0 : fullDesc(text).length;
     }
   } catch (e) { w.push(`skills: cannot read ${dest} (${e.code ?? e.message}); description budget not checked`); }
   const budget = skillBudgetChars();
-  if (total > budget) w.push(`skills: descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts descriptions only, not names or bodies)\nraise config context.skills_listing_budget_chars (env BANK_SKILLS_LISTING_BUDGET_CHARS), or set skillOverrides (name-only / off; changes this check's accounting only, not what the harness lists)`);
+  if (total > budget) w.push(`skills: bank skill descriptions total ${total} chars > budget ${budget} (1% of a 200k-token window, assuming 4 chars/token; counts bank-served skills only, descriptions not names or bodies)\nraise config context.skills_listing_budget_chars (env BANK_SKILLS_LISTING_BUDGET_CHARS), or set skillOverrides (name-only / off; changes this check's accounting only, not what the harness lists)`);
   const taken = new Set([...dirs(system), ...frameworkSkills(framework).map(([n]) => n)]);
   for (const scope of scopes) for (const n of dirs(skillsDir(scope, bank))) if (taken.has(n)) w.push(`${SKILLS_DIR}/${scope}/${n}: same name as a system or framework skill`);
   return w;

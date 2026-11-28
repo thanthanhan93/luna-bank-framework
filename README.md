@@ -14,9 +14,9 @@ History: [CHANGELOG.md](CHANGELOG.md). CLI detail: [adapters.md](docs/spec/memor
 | Feature | Does | Claude Code | opencode |
 |---|---|---|---|
 | **Session start: load memory** | | | |
-| `context protocol` | the protocol (`prompts/protocol/protocol.md`); second of six SessionStart `context` commands (glossary, protocol, rules, works, index, skills), own 10k cap | SessionStart hook | `context` hook |
-| `context rules` | global + project rules only, every rule in full (nothing is shed; `check` warns when bodies pass 10000 chars) | SessionStart hook | `context` hook |
-| `context works` | claimed item, uncurated count, sync/curate notices, worktree cleanup; own 10k cap, no shed | SessionStart hook | `context` hook |
+| `context protocol` | the protocol (`prompts/protocol/protocol.md`); second of six SessionStart `context` commands (glossary, protocol, rules, works, index, skills) | SessionStart hook | `context` hook |
+| `context rules` | global + project rules only, every rule in full (nothing is shed) | SessionStart hook | `context` hook |
+| `context works` | claimed item, uncurated count, sync/curate notices, worktree cleanup; no shed | SessionStart hook | `context` hook |
 | `context index` | INDEX of knowledge notes (≤120 lines) from `summary:` | SessionStart hook | `context` hook |
 | `context skills` | project skills index (`skills/<project>/<name>/SKILL.md`: name, description, path; ≤40 lines) | SessionStart hook | `context` hook |
 | `skills-sync` | links global bank skills into the harness skills dir and project skills into each checkout; heals moved links | SessionStart hook; reloads project skills | `context` hook (output discarded) |
