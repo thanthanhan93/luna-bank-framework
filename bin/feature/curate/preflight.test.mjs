@@ -37,7 +37,7 @@ test('preflight: network error and timeout -> reason', async () => {
 test('preflightWorstMs: one timeout per distinct role model with a router; 0 without one', async () => {
   const calls = [];
   await preflight({ env, fetchImpl: async (_, o) => { calls.push(o); return res(200); } });
-  assert.equal(preflightWorstMs(env), calls.length * cfg('timeouts.curate_preflight_ms', env));
+  assert.equal(preflightWorstMs(env), calls.length * (cfg('curate.agent_timeout_ms', env) / 40));
   assert.equal(preflightWorstMs({}), 0);
 });
 

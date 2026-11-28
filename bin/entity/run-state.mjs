@@ -40,7 +40,7 @@ export function runState(runDir, now = Date.now()) {
   const s = readStatus(runDir);
   if (!s) return null;
   if (existsSync(runFiles(runDir).committed)) return STATES.reviewed;
-  if (s.state === STATES.running) return now - s.at > cfg('timeouts.curate_lock_stale_ms') ? STATES.failed : STATES.running;
+  if (s.state === STATES.running) return now - s.at > cfg('curate.lock_stale_ms') ? STATES.failed : STATES.running;
   if (s.state === STATES.ready) return STATES.ready;
   return s.state === STATES.failed ? STATES.failed : null;
 }
@@ -73,7 +73,7 @@ export const READY_NOTICE_TAIL = ' - run /curate review - background curate paus
 
 export function noticeRun(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
-  const cooldownMs = cfg('windows.curate_failed_cooldown_ms');
+  const cooldownMs = cfg('curate.failed_cooldown_ms');
   let own = null, ready = null, failed = null;
   const seen = new Set();
   for (const run of readdirSync(cacheDir).sort().reverse()) {
@@ -93,7 +93,7 @@ export function noticeRun(cacheDir, project, now = Date.now()) {
 
 export function recentFailure(cacheDir, project, now = Date.now()) {
   if (!existsSync(cacheDir)) return null;
-  const cooldownMs = cfg('windows.curate_failed_cooldown_ms');
+  const cooldownMs = cfg('curate.failed_cooldown_ms');
   let best = null;
   for (const run of readdirSync(cacheDir)) {
     const dir = join(cacheDir, run), s = readStatus(dir);
@@ -105,7 +105,7 @@ export function recentFailure(cacheDir, project, now = Date.now()) {
 
 export function pruneRuns(cacheDir, now = Date.now()) {
   if (!existsSync(cacheDir)) return;
-  const pruneMs = cfg('windows.curate_prune_days') * DAY_MS;
+  const pruneMs = cfg('curate.prune_days') * DAY_MS;
   for (const run of readdirSync(cacheDir)) {
     const dir = join(cacheDir, run), s = readStatus(dir), state = s && runState(dir, now);
     if (!s && RUN_RE.test(run)) {

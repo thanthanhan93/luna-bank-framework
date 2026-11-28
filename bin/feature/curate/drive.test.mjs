@@ -188,7 +188,7 @@ test('drive: start timeout, child survives SIGKILL -> reports it still runs and 
 
 test('drive: default start window covers preflight worst case plus the start margin', () => {
   const env = { NINEROUTER_URL: 'http://r', NINEROUTER_KEY: 'k' };
-  assert.equal(startWindowMs(env), preflightWorstMs(env) + cfg('timeouts.curate_start_ms', env));
+  assert.equal(startWindowMs(env), preflightWorstMs(env) + cfg('curate.start_wait_ms', env));
   assert.ok(startWindowMs(env) > preflightWorstMs(env));
 });
 
