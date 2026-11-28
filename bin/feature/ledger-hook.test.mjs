@@ -228,6 +228,18 @@ test('recorded claude fixtures, command-position anchoring, target-project routi
     tool_response: 'https://github.com/org/repo/pull/999',
   }, { cwd: wt, env }).status, 0);
 
+  // Multiline Bash command splits on newline and matches worker-start on line 2.
+  const mlSpec = join(root, 'ml-spec.md');
+  writeFileSync(mlSpec, 'Read prompts/agents/researcher.md\n');
+  assert.equal(runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 's-ml',
+    cwd: wt,
+    tool_name: 'Bash',
+    tool_input: { command: `cd ${wt}\norca orchestration worker-start --agent claude --model haiku --worktree path:${wt} --spec-file ${mlSpec} --json` },
+    tool_response: '{"result":{"dispatchId":"ctx_ml1","terminal":"term_ml1"}}',
+  }, { cwd: wt, env }).status, 0);
+
   // worker-start from parentRepo writes into target worktree's project, not parentRepo.
   const specFile = join(root, 'impl-spec.md');
   writeFileSync(specFile, 'Read prompts/agents/implementer.md\n');
@@ -265,6 +277,7 @@ test('recorded claude fixtures, command-position anchoring, target-project routi
   assert.deepEqual(rows.map(r => [r.action, r.role, r.meta?.status ?? r.meta?.dispatch_id ?? r.meta?.child_session]), [
     ['dispatch', 'subagent', 'afdfceaf67920e601'],
     ['unit:done', 'subagent', 'stopped'],
+    ['dispatch', 'researcher', 'ctx_ml1'],
     ['dispatch', 'implementer', 'ctx_target1'],
     ['dispatch', 'reviewer', null],
     ['unit:done', 'subagent', 'failed'],

@@ -21,7 +21,11 @@ function splitCommandSegments(cmd) {
   const s = String(cmd ?? '');
   for (let i = 0; i < s.length; i++) {
     const ch = s[i];
-    if (esc) { cur += ch; esc = false; continue; }
+    if (esc) {
+      if (ch !== '\n' && ch !== '\r') cur += ch;
+      esc = false;
+      continue;
+    }
     if (ch === '\\' && quote !== "'") { esc = true; continue; }
     if (quote) {
       if (ch === quote) quote = '';
@@ -29,7 +33,7 @@ function splitCommandSegments(cmd) {
       continue;
     }
     if (ch === '"' || ch === "'") { quote = ch; continue; }
-    if (ch === ';' || ch === '|') {
+    if (ch === ';' || ch === '|' || ch === '\n' || ch === '\r') {
       if (cur) { segments[segments.length - 1].push(cur); cur = ''; }
       if (ch === '|' && s[i + 1] === '|') i++;
       if (segments[segments.length - 1].length) segments.push([]);
