@@ -36,7 +36,7 @@ The guide is for reference, not a procedure the owner must follow completely.
 - Spec and protocol own normative definitions; the guide explains their meaning for a human and links to the owner for authoritative detail.
 - Distinguish intended behavior from observed implementation when they disagree; do not silently choose one.
 - Do not add history, commit numbers, implementation symbols, or file lists unless they help the reader understand or check behavior.
-- Write body text in Vietnamese; keep paths, commands, identifiers, and English technical terms verbatim.
+- Write body text in Vietnamese in the default `<topic>.md` page; provide an English sibling `<topic>.en.md` with the same structure and headings, and keep the two in sync when behavior changes. Keep paths, commands, identifiers, and English technical terms verbatim in both.
 - Link only between guide pages; cite specs, protocols, and code by path in code font, because MkDocs publishes only `docs/guide/` and a link outside it fails `mkdocs build --strict`.
 
 ## Placement and verification

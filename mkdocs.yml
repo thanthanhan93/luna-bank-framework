@@ -36,6 +36,20 @@ theme:
 
 plugins:
   - search
+  - i18n:
+      docs_structure: suffix
+      default_language: vi
+      languages:
+        - locale: vi
+          name: Tiếng Việt
+          default: true
+          build: true
+        - locale: en
+          name: English
+          build: true
+      nav_translations:
+        en:
+          Trang chủ: Home
 
 markdown_extensions:
   - admonition
