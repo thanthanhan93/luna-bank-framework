@@ -70,6 +70,35 @@ test('envAllowlist maps NINEROUTER_* and preserves FAKE_CLAUDE_* and extra overr
   assert.equal('FAKE_CLAUDE_SPEC' in env, false);
 });
 
+test('envAllowlist: explicit baseEnv ANTHROPIC_* and FAKE_CLAUDE_* override settings.json', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'eval-env-override-'));
+  try {
+    const settingsPath = join(dir, 'settings.json');
+    writeFileSync(settingsPath, JSON.stringify({
+      env: {
+        ANTHROPIC_BASE_URL: 'http://settings:1',
+        ANTHROPIC_API_KEY: 'settings-key',
+      },
+    }));
+
+    const env = envAllowlist({
+      baseEnv: {
+        PATH: '/usr/bin',
+        HOME: '/tmp/home',
+        ANTHROPIC_BASE_URL: 'http://explicit:2',
+        FAKE_CLAUDE_SPEC: '/tmp/spec.json',
+      },
+      settingsPath,
+    });
+
+    assert.equal(env.ANTHROPIC_BASE_URL, 'http://explicit:2');
+    assert.equal(env.ANTHROPIC_API_KEY, 'settings-key');
+    assert.equal(env.FAKE_CLAUDE_SPEC, '/tmp/spec.json');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('createSandbox builds git bank with bare origin remote and isolated configDir', () => {
   const srcSkills = mkdtempSync(join(tmpdir(), 'eval-skills-src-'));
   const targetSkill = join(srcSkills, 'my-skill');

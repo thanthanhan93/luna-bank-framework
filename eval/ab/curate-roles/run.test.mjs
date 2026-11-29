@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import * as runner from './run.mjs';
@@ -107,6 +107,27 @@ test('callEnv: NINEROUTER vars unset leave no ANTHROPIC_* keys, never the string
   assert.ok(!('ANTHROPIC_BASE_URL' in e));
   assert.ok(!('ANTHROPIC_API_KEY' in e));
   assert.ok(!Object.values(e).includes('undefined'));
+});
+
+test('callEnv: NINEROUTER vars unset do not leak ANTHROPIC_* from host ~/.claude/settings.json', () => {
+  const fakeHome = tmp('roles-home-');
+  mkdirSync(join(fakeHome, '.claude'), { recursive: true });
+  writeFileSync(join(fakeHome, '.claude', 'settings.json'), JSON.stringify({
+    env: {
+      ANTHROPIC_BASE_URL: 'http://host-leak:1234',
+      ANTHROPIC_AUTH_TOKEN: 'sk-host-leak',
+      ANTHROPIC_API_KEY: 'sk-api-leak',
+    },
+  }));
+  const prevHome = process.env.HOME;
+  process.env.HOME = fakeHome;
+  try {
+    const e = runner.callEnv({ PATH: '/bin', HOME: fakeHome }, '/cfg', '/bank');
+    const anthropicKeys = Object.keys(e).filter(k => k.startsWith('ANTHROPIC_'));
+    assert.deepEqual(anthropicKeys, []);
+  } finally {
+    process.env.HOME = prevHome;
+  }
 });
 
 test('AGENTS.writer: prompt carries stage= only for cases that set ctx.stage', () => {

@@ -294,7 +294,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `faster-research-calls-ratio` and `faster-research-seconds-ratio`, unit ratio.
-- Inputs: `eval/results/*.json`, `results[]` fields `group`, `id`, `pass`, `toolCalls` (a count of every tool call); the `claude -p` stream `result` event is not kept.
+- Inputs: `eval/ab/session/results/*.json`, `results[]` fields `group`, `id`, `pass`, `toolCalls` (a count of every tool call); the `claude -p` stream `result` event is not kept.
 - Steps: run both arms with `--repeat 3` on questions of `group` `recall`, `temporal`, `stale`; per question, median `toolCalls` with bank / without; median over questions.
 - Missing: seconds (R7); `toolCalls` counts all calls, not those before the first answer.
 

@@ -43,12 +43,12 @@ export function envAllowlist({
   for (const key of ALLOWED_ENV_KEYS) {
     if (baseEnv[key] !== undefined) out[key] = String(baseEnv[key]);
   }
-  for (const [k, v] of Object.entries(baseEnv)) {
-    if ((k.startsWith('ANTHROPIC_') || k.startsWith('FAKE_CLAUDE_')) && v !== undefined) out[k] = String(v);
-  }
-  const anthropic = readSettingsEnv(settingsPath);
+  const anthropic = settingsPath ? readSettingsEnv(settingsPath) : {};
   for (const [k, v] of Object.entries(anthropic)) {
     out[k] = v;
+  }
+  for (const [k, v] of Object.entries(baseEnv)) {
+    if ((k.startsWith('ANTHROPIC_') || k.startsWith('FAKE_CLAUDE_')) && v !== undefined) out[k] = String(v);
   }
   const agentTimeoutMs = cfg('curate.agent_timeout_ms', baseEnv);
   out.CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS = String(agentTimeoutMs / 10);

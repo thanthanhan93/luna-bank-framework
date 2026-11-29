@@ -152,7 +152,9 @@ export async function one(q, opt = {}) {
 
 export async function runQuestions(qs, opt = {}) {
   const { results } = await pool(qs, opt.dry ? 8 : (opt.jobs || 4), (q) => one(q, opt), { cap: opt.cap ?? null });
-  return results;
+  return results.map((r, i) => (r.skipped
+    ? { ...r, id: qs[i].id, group: qs[i].group, pass: false, why: r.reason || 'cost cap reached' }
+    : r));
 }
 
 function printSummary(results, qs1, opt, label = null) {
@@ -188,8 +190,8 @@ async function main(argv = process.argv.slice(2)) {
   let allResults = [];
   try {
     if (runBoth) {
-      const oldRes = await runQuestions(qs, { ...opt, bankMjs: join(oldCo.path, 'bin/bank.mjs'), protocolDir: join(oldCo.path, 'prompts/protocol') });
-      const newRes = await runQuestions(qs, opt);
+      const oldRes = (await runQuestions(qs, { ...opt, bankMjs: join(oldCo.path, 'bin/bank.mjs'), protocolDir: join(oldCo.path, 'prompts/protocol') })).map(r => ({ ...r, variant: 'old' }));
+      const newRes = (await runQuestions(qs, opt)).map(r => ({ ...r, variant: 'new' }));
       printSummary(oldRes, qs1, opt, 'old (origin/main)');
       printSummary(newRes, qs1, opt, 'new (HEAD)');
       const samples = [

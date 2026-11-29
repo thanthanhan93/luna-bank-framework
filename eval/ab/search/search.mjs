@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Bank search eval: rg baseline vs fts / sem / hybrid on eval/ab/search/search-queries.jsonl. Usage: see eval/README.md
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, extname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { BANK } from '../../../bin/infra/roots.mjs';
@@ -96,7 +96,16 @@ export const searchRunner = (search, bank, k, mode) => async q => {
   return noEmbed && mode !== 'fts' ? null : r.map(x => x.path);
 };
 
-async function runCheckout({ repoRoot, queries, bank, k, argv, label = null }) {
+function jsonOutPath(jf, suffix) {
+  const tag = suffix ? `-${suffix}` : '';
+  if (jf && !jf.startsWith('--')) {
+    const ext = extname(jf);
+    return ext ? `${jf.slice(0, -ext.length)}${tag}${ext}` : `${jf}${tag}`;
+  }
+  return join(fileURLToPath(new URL('./results/', import.meta.url)), `search-${Date.now()}${tag}.json`);
+}
+
+async function runCheckout({ repoRoot, queries, bank, k, argv, label = null, jsonSuffix = null }) {
   const { search } = await import(join(repoRoot, 'bin/feature/search.mjs'));
   const mk = mode => searchRunner(search, bank, k, mode);
   const runners = { fts: mk('fts'), sem: mk('sem'), hybrid: mk('hybrid') };
@@ -111,7 +120,7 @@ async function runCheckout({ repoRoot, queries, bank, k, argv, label = null }) {
   const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
   const jf = flag('json', null);
   if (argv.includes('--json')) {
-    const out = jf && !jf.startsWith('--') ? jf : join(fileURLToPath(new URL('./results/', import.meta.url)), `search-${Date.now()}.json`);
+    const out = jsonOutPath(jf, jsonSuffix);
     mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, JSON.stringify({ k, bank, summary, perQuery }, null, 1)); console.log(`wrote ${out}`);
   }
@@ -139,8 +148,8 @@ async function main() {
   const oldCo = opt.old ? createOldCheckout(REPO) : null;
   try {
     if (runBoth) {
-      await runCheckout({ repoRoot: oldCo.path, queries, bank, k, argv, label: 'old (origin/main)' });
-      await runCheckout({ repoRoot: REPO, queries, bank, k, argv, label: 'new (HEAD)' });
+      await runCheckout({ repoRoot: oldCo.path, queries, bank, k, argv, label: 'old (origin/main)', jsonSuffix: 'old' });
+      await runCheckout({ repoRoot: REPO, queries, bank, k, argv, label: 'new (HEAD)', jsonSuffix: 'new' });
     } else {
       await runCheckout({ repoRoot: oldCo ? oldCo.path : REPO, queries, bank, k, argv });
     }

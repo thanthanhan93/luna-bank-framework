@@ -90,9 +90,14 @@ export function parseArgs(argv) {
 
 // Child env of one call: allowlisted 9router/timeout env (BANK_BG=1) plus the eval's isolation. Unset 9router vars leave no ANTHROPIC_* key.
 export function callEnv(env, cfg, bank) {
-  const out = envAllowlist({ baseEnv: env, configDir: cfg, bankDir: bank, extra: { BANK_BG: '1' } });
+  const out = envAllowlist({ baseEnv: env, settingsPath: null, configDir: cfg, bankDir: bank, extra: { BANK_BG: '1' } });
   if (!env.NINEROUTER_URL) delete out.ANTHROPIC_BASE_URL;
   if (!env.NINEROUTER_KEY) delete out.ANTHROPIC_API_KEY;
+  if (!env.NINEROUTER_URL && !env.NINEROUTER_KEY) {
+    for (const k of Object.keys(out)) {
+      if (k.startsWith('ANTHROPIC_')) delete out[k];
+    }
+  }
   return out;
 }
 
