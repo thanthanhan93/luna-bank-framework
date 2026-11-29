@@ -49,8 +49,8 @@ If you forget a command or need setup guidance, use `/poteto-help` (`skills/pote
 
 ## 3. Relationship map: playbooks, skills, principles, and agents
 
-The relations below are read directly from the 22 files in `skills/poteto-mode/playbooks/` and the `Non-negotiables` section of `skills/poteto-mode/SKILL.md` (grep was used only to find candidates).
-Every code-editing or doc-writing playbook also inherits `poteto-mode` baseline rules (`/deslop` before commit, `no-comments` before review, `unslop` + `technical-writing` for prose, `poteto-agent` for subagents).
+The relations below are read directly from the 22 files in `skills/poteto-mode/playbooks/` and `skills/poteto-mode/SKILL.md` (grep was used only to find candidates).
+Every code-editing or doc-writing playbook also inherits `poteto-mode` **Non-negotiables** (`/deslop` before commit, `no-comments` before review, `unslop` + `technical-writing` for prose) and **Subagents** defaults (`pstack:poteto-agent` for direct playbook subagents).
 
 ### Code & Design
 
@@ -59,13 +59,23 @@ flowchart LR
     Feature["feature"] --> Architect["architect"]
     Feature --> Arena["arena"]
     Feature --> Interrogate["interrogate"]
-    Feature --> PModel["principle-model-the-domain"]
-    BugFix["bug-fix"] --> TDD["tdd"]
-    BugFix --> Why["why"]
-    Refactor["refactoring"] --> PMin["principle-minimize-reader-load"]
-    Refactor --> OpenPR["opening-a-pr"]
+    Feature --> OpenPR["opening-a-pr"]
+    Proto["prototype"] --> Architect
+    Proto --> PExhaust["principle-exhaust-the-design-space"]
+    Proto -.-> Feature
     Visual["visual-parity"] --> OpenPR
-    Proto["prototype"] --> PExhaust["principle-exhaust-the-design-space"]
+```
+
+```mermaid
+flowchart LR
+    BugFix["bug-fix"] --> HowWhy["how / why"]
+    BugFix --> TDD["tdd"]
+    BugFix --> Architect2["architect"]
+    BugFix --> Interrogate2["interrogate"]
+    BugFix --> OpenPR2["opening-a-pr"]
+    Refactor["refactoring"] --> Architect2
+    Refactor --> FigureOut["figure-it-out"]
+    Refactor --> OpenPR2
 ```
 
 - **`feature`**: calls `architect`, `arena` (when multiple valid shapes exist), `interrogate` (when design is contested), principles `principle-model-the-domain`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`, and runs `opening-a-pr` at the final step.
@@ -81,13 +91,18 @@ flowchart LR
     Inv["investigation"] --> Why2["why (for rationale)"]
     Inv --> Unslop["unslop"]
     Inv -.->|"If code change needed"| BugFeat["bug-fix / feature"]
+    Foren["runtime/trace-forensics"] --> GuardCtx["principle-guard-the-context-window"]
+    Foren -.->|"Once cause is known"| PerfBug["bug-fix / perf-issue"]
+```
+
+```mermaid
+flowchart LR
     Perf["perf-issue"] --> Bench["benchmark-checklist"]
     Perf --> Hill["hillclimb"]
     Perf --> OpenPR3["opening-a-pr"]
+    Hill --> AutoRun["autonomous-run"]
     Hill --> Lever["principle-build-the-lever"]
     Hill --> OpenPR3
-    Foren["runtime/trace-forensics"] --> GuardCtx["principle-guard-the-context-window"]
-    Foren -.->|"Once cause is known"| PerfBug["bug-fix / perf-issue"]
 ```
 
 - **`investigation`**: applies `unslop` to the reply and `why` for rationale questions; if a code change follows, hands back to `bug-fix` or `feature` (does not invoke `how`, `architect`, or `babysit`).
@@ -116,10 +131,19 @@ flowchart LR
 flowchart LR
     AutoStack["autopilot-stack"] --> AutoFull["autopilot-full"]
     AutoStack --> OpenPR2["opening-a-pr"]
-    AutoFull --> ShowWork["show-me-your-work"]
-    AutoFull --> NoComm["no-comments"]
+    AutoFull --> OpenPR2
+    AutoFull --> Babysit["babysit"]
+    AutoFull --> Shipping["shipping"]
+    AutoFull --> Deslop2["deslop"]
+    AutoFull --> Ketchup["ketchup"]
+```
+
+```mermaid
+flowchart LR
+    AutoFull2["autopilot-full"] --> ShowWork["show-me-your-work"]
+    AutoFull2 --> Swarm["swarm"]
+    AutoFull2 --> NoComm["no-comments"]
     NoComm --> Sicko["comment-sicko agent"]
-    AutoFull --> Swarm["swarm"]
     Pickup["session-pickup"] --> GuardCtx3["principle-guard-the-context-window"]
 ```
 
@@ -127,7 +151,7 @@ flowchart LR
 - **`autopilot-full`**: combines `opening-a-pr`, `babysit`, `shipping`, `deslop`, `no-comments` (spawning `comment-sicko`), `ketchup`, `show-me-your-work`, and `swarm`.
 - **`autopilot-stack`**: drives stacked PR queues via `autopilot-full` and `opening-a-pr`.
 - **`multi-phase-plan`**: structures verifiable phases using `principle-sequence-verifiable-units` and `prototype`.
-- **`pause-safely`**: writes a handoff checkpoint via `resume-storage.md` / `resume.mjs` (does not invoke `show-me-your-work`).
+- **`pause-safely`**: writes a handoff checkpoint via `resume-storage.md` / `resume.mjs` (does not invoke `show-me-your-work`); in this repo, `prompts/pstack/bank.md` replaces `resume.mjs` with the session log's `Handoff:` section.
 - **`session-pickup`**: restores context with `principle-guard-the-context-window` and `principle-prove-it-works`.
 
 ### Meta, Eval & Standalone Agents
@@ -147,22 +171,39 @@ flowchart LR
 
 ## 4. What to use by situation
 
-| Situation | What to type or ask | Playbook / Skill that runs |
+Playbooks have no slash command; inside `/poteto-mode`, describing the task or using a direct trigger phrase picks one of the 22 playbooks below.
+
+| Playbook | When to use | What to type or ask |
 |---|---|---|
-| Understand code or rationale | `"how does X work"`, `"why is X shaped this way"`, or `/teach` | `how`, `why`, `teach`; deeper dives run `investigation` |
-| Fix a bug | Describe error + repro (or `/tdd` for test-first) | `poteto-mode` -> `bug-fix` (`tdd`, `why`, `architect`, `opening-a-pr`) |
-| Optimize performance | Describe bottleneck + current baseline | `poteto-mode` -> `perf-issue` -> `hillclimb` + `benchmark-checklist` |
-| Build a feature | Goal + checkable done criteria, or `/architect` first | `poteto-mode` -> `feature` (`architect`, `arena`, `interrogate`) |
-| Compare approaches | `/arena <problem>` or `/interrogate <design>` | `arena` (cross-judged variants), `interrogate` (multi-model challenge) |
-| Overnight / autopilot run | `"full autopilot on this queue"` or `"run until done"` | `autopilot-full`, `autopilot-stack`, `autonomous-run` + `show-me-your-work` |
-| Review PR / prep for merge | `/thermos`, `/no-comments`, `"babysit this pr"`, `"land the stack"` | `thermos`, `no-comments`, `babysit`, `shipping`, `make-pr-easy-to-review` |
-| Write docs, RFC, PR body | `/technical-writing` or `/unslop` | `technical-writing` + `unslop` |
-| End or resume a session | `/reflect`, `/recall`, `"pause safely"`, `"take over this branch"` | `reflect`, `recall`, `pause-safely`, `session-pickup` |
+| `investigation` | Read-only cited explanation or recommendation | `"how does X work"`, `"why is X shaped this way"`, or ask to investigate |
+| `bug-fix` | Fix a bug with an unknown cause or regression | Describe the error and repro (`"fix this bug: ..."` / `"repro: ..."`) |
+| `perf-issue` | One-off performance bottleneck fix | Describe the bottleneck and current baseline |
+| `hillclimb` | Sustained iterative improvement of one metric | `"hillclimb <metric> toward <target>"` (one change, one measurement) |
+| `runtime-forensics` | Diagnose a live process (CPU, heap, CDP trace) | `"profile this live process"` or `"capture a heap/CPU trace"` |
+| `trace-forensics` | Diagnose an existing trace or capture file | `"analyze this cpuprofile / trace / spindump"` |
+| `feature` | Build new behavior across files or boundaries | State the goal and checkable done criteria |
+| `refactoring` | Restructure code without changing behavior | `"refactor <module> keeping behavior unchanged"` |
+| `prototype` | Settle a design fork with throwaway code first | `"prototype 2-3 approaches for <problem>"` |
+| `visual-parity` | Achieve pixel-exact UI equivalence via image diff | `"match <target UI> with visual parity"` |
+| `authoring-a-skill` | Create or modify a `SKILL.md` workflow | `"/poteto-mode write a skill for <workflow>"` |
+| `eval` | Run a blind multi-model experiment on a skill | `"run the eval playbook"` |
+| `babysit` | Drive an open PR to merge-ready (without merging) | `"babysit this pr"` or `"check on pr 123"` |
+| `shipping` | Verify and land a green PR stack | `"land the stack"` |
+| `autonomous-run` | Drive one task to a checkable exit predicate | `"run until <predicate> is true"` / `"don't stop"` |
+| `autopilot-full` | Drain a queue of ready items via per-PR owners | `"full autopilot on this queue"` |
+| `autopilot-stack` | Drive a stacked PR queue without merging | `"stack them, don't ship"` |
+| `session-pickup` | Resume work from a prior handoff or branch | `"take over this branch"` |
+| `pause-safely` | Stop cleanly at a boundary and write a handoff | `"pause safely"` |
+| `multi-phase-plan` | Produce an auditable multi-PR plan without coding | `"write a multi-phase plan for <goal>"` |
+| `worktree-cleanup` | Audit and prune unused worktrees and simulators | `"clean up old worktrees"` |
+| `opening-a-pr` | Finalize, deslop, and open a PR (end of playbooks) | Runs automatically at the end of code/skill playbooks |
+
+For targeted standalone tasks outside a full playbook, invoke skills directly: `/architect` (sketch types/boundaries), `/tdd` (test-first), `/arena` (parallel bakeoff), `/interrogate` (adversarial review), `/thermos` or `/no-comments` (pre-merge audits), `/technical-writing` + `/unslop` (docs/PR prose), and `/reflect` or `/recall` (session lessons and context).
 
 ## 5. pstack in this repo (Bank + Orca + Lead)
 
 This repository overrides default pstack steps with two extension playbooks in `prompts/pstack/` to integrate with the memory bank and Orca dispatch.
-See [Orchestration](orchestration.md) for Orca mechanics, queues, and worker lifecycle.
+See [Orchestration](orchestration.md) for Orca mechanics, presets, CLI flags, account switching, and worker lifecycle.
 
 ### Two extension layers: `bank.md` and `orca.md`
 
@@ -171,39 +212,60 @@ See [Orchestration](orchestration.md) for Orca mechanics, queues, and worker lif
   - Replaces rebasing pushed branches with liberal commits and merging `origin/<default-branch>` before opening a PR.
   - Enforces backlog status updates (`prompts/protocol/kanban.md`), session logs (`prompts/protocol/log.md`), an `## Asked vs delivered` table in PR bodies, and one-PR-per-approval merges (removing the worktree after merge).
   - Stores handoffs in the session log's `Handoff:` section instead of pstack's resume checkpoint directory; in autopilot queues, reversible choices are self-resolved with a `DEFAULT:` backlog comment.
-- **`prompts/pstack/orca.md`** extends 5 playbooks (`feature`, `bug-fix`, `refactoring`, `perf-issue`, `autopilot-full`):
-  - Replaces bundled coding subagent steps with `orca orchestration worker-start` when `prompts/protocol/dispatch.md` routes a role to another CLI.
-  - Applies per-CLI model and effort flags from `prompts/pstack/models.md` (`claude` uses `--model ... --effort`, `opencode` uses `provider/model` with no `--effort`, `agy` composes `<base-name>-<level>`), handles `agy` quota switching, and verifies attribution via `worker.startOptions.launch.effective`.
+- **`prompts/pstack/orca.md`** extends 6 playbooks (`feature`, `bug-fix`, `refactoring`, `perf-issue`, `investigation`, `autopilot-full`):
+  - Keeps bundled in-session subagent steps when the target CLI matches the session CLI, and swaps them for `orca orchestration worker-start` when `prompts/protocol/dispatch.md` (`Target CLI` and `Route`) routes a role to another CLI.
+  - Routes `investigation` code tracing as `researcher` (`prompts/agents/researcher.md`, model `judgment and prose`).
+  - Applies per-CLI model and effort flags, `agy` quota switching, and `worker.startOptions.launch.effective` attribution per `prompts/pstack/orca.md` and `prompts/pstack/models.md` (detailed in [Orchestration](orchestration.md)).
   - In `autopilot-full`, dispatches one Orca `/lead` per ready item in `.worktrees/<id>` instead of background subagents (due to `no-nested-subagent`).
 
-### Preset → CLI per role (`prompts/protocol/dispatch.md`)
+### Conditional routing and presets (`prompts/protocol/dispatch.md`)
 
-| Preset | `lead` | `implementer` | `reviewer` | `thinker` | `researcher` |
-|---|---|---|---|---|---|
-| `cheap` (default) | `claude` | `agy` | `agy` | `agy` | `agy` |
-| `cross-family` | `claude` | `opencode` | `agy` | `claude` | `agy` |
-| `claude-only` | `claude` | `claude` | `claude` | `claude` | `claude` |
-
-An `agy` task that writes directly to the bank is routed to `opencode`.
-Concrete model names per role (`feature, refactoring`, `bug-fix`, `perf-issue`, `reviewer`, `escalation`, `claude lead`) live in `prompts/pstack/models.md`.
+`Target CLI` in `prompts/protocol/dispatch.md` picks the preset column only in a multi-CLI run (`/dispatcher`, an item lead, or when you ask for several CLIs); otherwise it uses the current session's CLI (or the CLI/model you named).
+Under `Route`, target CLI equal to the session CLI runs as an in-session subagent (keeping the bundled step), while another CLI runs as an Orca worker.
+See [Orchestration](orchestration.md) for the preset table (`cheap` default, `cross-family`, `claude-only`) and `prompts/pstack/models.md` for concrete model names.
 
 ### `poteto-mode` vs `/lead`: who runs what
 
-| Work / Playbook | Where it runs | CLI & Notes |
+| Playbook step | `poteto-mode` alone | Under `/lead` (`cheap` preset) |
 |---|---|---|
-| `implementer` (in `feature`, `bug-fix`, `refactoring`, `perf-issue`) | Orca worker (dispatched by `/lead` or coordinator) | Preset `implementer` CLI; 2 failed reviews escalate to the `escalation` row of `prompts/pstack/models.md` |
-| `reviewer` (independent of diff author) | Orca worker | Preset `reviewer` CLI, reading `prompts/agents/reviewer.md` |
-| `no-comments`, `/thermos` | In-session Claude | Per `prompts/pstack/orca.md`: "`no-comments` and `/thermos` stay in-session" |
-| `arena` | In-session Claude | Uses `arena` skill subagents (unverified for dedicated Orca routing in `orca.md`) |
-| `investigation` | In-session Claude | Stays in-session until `investigation-cross-cli` lands |
+| Code-writing (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | In-session subagent on current CLI's task row | Orca `implementer` worker on `agy` (`gemini-4-hydrogen` vs `gemini-4-neon`); same CLI stays in-session |
+| Review | In-session independent subagent | Orca `reviewer` worker on `agy` (`gemini-4-neon`) with `prompts/agents/reviewer.md` and SHA range |
+| 2 failed reviews → escalation | In-session escalation to `strongest judgment` model | Re-runs Orca `implementer` worker on `escalation` row (`agy`, `gemini-4-argon`) |
+| `no-comments`, `/thermos` | In-session subagents | Always stays in-session Claude (`prompts/pstack/orca.md`) |
+| `investigation` (code trace) | In-session subagent on current CLI | `researcher` (`prompts/agents/researcher.md`, `judgment and prose` → `agy` Orca worker under `cheap`) |
+| `arena` | In-session `arena` subagents | Runs on session's CLI (`claude`) via `arena` subagents (no `Presets` column in `dispatch.md`) |
+| Mechanical follow-ups (merge default branch, rerun checks) | Handled in-session or via subagent | Fresh `agy` Orca worker (`feature, refactoring` row); never `orca orchestration send` on Claude dispatches |
+| `autopilot-full` owner | Background subagent per item in its worktree | `/dispatcher` spawns one Orca `/lead` per ready item (`claude` `role-lead`, no `--effort`) in `.worktrees/<id>` |
+| `opening-a-pr` / `shipping` | Commit, rebase (or merge under `bank.md`), open PR, land when approved | Lead merges `origin/<default-branch>` (no rebase), opens PR, logs session, sends `worker_done`; never merges |
 
-### Dispatcher vs Lead vs Brainstormer
+Per `prompts/commands/lead/SKILL.md`, `/lead` keeps for itself: planning and splitting the item into units, writing briefs and reviewing diffs, git worktree/merge operations (`origin/<default-branch>` and child worktree merges plus `git worktree remove`), editing only the backlog item and session log (never task code), and reporting the merge-ready PR.
 
-- **`/brainstormer`** (`prompts/commands/brainstormer/SKILL.md`): runs in the main checkout to clarify goals into checkable finish lines, creates backlog items, and sends `--type handoff` to the dispatcher on your confirmation. Creates no worktree, edits no repo file, starts no worker.
-- **`/dispatcher`** (`prompts/commands/dispatcher/SKILL.md`): receives items from you or a brainstormer, picks the preset (`cheap` default), spawns one Orca `/lead` per item, owns kanban lane transitions (`--by dispatcher`), and collects merge-ready PRs for your per-PR merge approval.
-- **`/lead`** (`prompts/commands/lead/SKILL.md`): runs one backlog item end to end up to a merge-ready PR (never merges). Invokes `poteto-mode` with `bank.md` and `orca.md`, dispatches `implementer`/`reviewer` via Orca, and edits only the backlog item, session log, and child/default-branch merges.
+### Repo roles vs pstack agents (`prompts/agents/`)
 
-To pass autopilot behavior to `/lead`, include the override phrase directly in the dispatch prompt or `/lead` invocation (for example, `"/lead <item-id> — run until done, be fully autonomous"`), because `lead` invokes `poteto-mode` and honors `skills/poteto-mode/SKILL.md` session overrides.
+| Repo role (`prompts/agents/`) | Type | pstack agent / step it serves |
+|---|---|---|
+| `implementer` | Core role | Coding delegate steps in `feature`, `bug-fix`, `refactoring`, `perf-issue`, and `escalation` retries |
+| `reviewer` | Core role | Independent diff/artifact review before `worker_done` or PR (`APPROVE` / `CHANGES` / `REJECT`) |
+| `researcher` | Core role | `investigation` ("Trace the code the question is about") and cited `how`/`why` deep lookups |
+| `thinker` | Core role | Read-only approach selection and competing-design comparison (`architect` / `interrogate`-style calls) |
+| `dumbee` | Core role | Trivial file/grep/listing lookups for `/dispatcher` and bulk log reads (`principle-guard-the-context-window`) |
+| `poteto-agent` | Thin spec | Points to `pstack:poteto-agent` (`agents/poteto-agent.md`) for `/poteto-mode` coding/helper delegates |
+| `comment-sicko` | Thin spec | Points to `pstack:comment-sicko` (`agents/comment-sicko.md`) for `no-comments` |
+| `thermo-nuclear-reviewer` | Thin spec | Points to `pstack:thermo-nuclear-review-subagent` and `pstack:thermo-nuclear-code-quality-review-subagent` for `/thermos` |
+
+### When to use `/dispatcher` vs `autopilot-full` vs `/lead`
+
+See [Orchestration](orchestration.md) for full definitions of Brainstormer (`prompts/commands/brainstormer/SKILL.md`), Dispatcher (`prompts/commands/dispatcher/SKILL.md`), and Lead (`prompts/commands/lead/SKILL.md`).
+
+- **`/dispatcher`**: long-lived project coordinator that receives items from you or `/brainstormer`, spawns one Orca `/lead` per item, updates kanban lanes (`--by dispatcher`), and batches merge-ready PRs for your approval; use when managing a project queue or handing off from `/brainstormer`.
+- **`"full autopilot on this queue"` (`autopilot-full`)**: `/poteto-mode` playbook that reads `ready` items from `bank backlog list`, spawns one Orca `/lead` per item in `.worktrees/<id>`, and self-resolves reversible choices with `DEFAULT:` comments; use for unattended batch drainage without a separate `/dispatcher` session.
+- **`/lead <id>` directly**: runs one backlog item end to end in `.worktrees/<id>` and reports directly to you with no dispatcher; use for a single hard item you want to monitor yourself.
+
+Autopilot overrides on `/lead` work through `poteto-mode`, because `/lead` (`prompts/commands/lead/SKILL.md`) invokes `poteto-mode` and honors `skills/poteto-mode/SKILL.md` session overrides:
+
+```text
+/lead <item-id> — run until done, be fully autonomous
+```
 
 ## 6. Full catalog of 68 skills
 
