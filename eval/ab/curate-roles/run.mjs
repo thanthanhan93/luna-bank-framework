@@ -42,7 +42,6 @@ const stamp = () => new Date().toISOString().replace(/\.\d+Z$/, '').replace(/[-:
 const mean = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
 const reader = (key, fileKey, name) => ctx => { try { return { [key]: JSON.parse(readFileSync(ctx[fileKey], 'utf8')), [`${key}Error`]: null }; } catch (e) { return { [key]: null, [`${key}Error`]: e.code === 'ENOENT' ? `${name} file missing` : `invalid JSON: ${e.message}` }; } };
 
-// One config per case agent kind: system-prompt file, task prompt lines, output reader (-> keys of the run object that check() reads).
 export const AGENTS = {
   writer: { file: 'curate-writer.md', read: reader('report', 'report', 'report'),
     prompt: ctx => `bank=${ctx.bank}\nrepo=${REPO}\nproject=${PROJECT}\ntarget=${ctx.slug}\nfacts=${ctx.facts}\nout=${ctx.report}\n${ctx.stage ? `stage=${ctx.stage}\n` : ''}` },

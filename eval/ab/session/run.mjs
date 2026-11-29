@@ -66,7 +66,7 @@ export function build(q, root, opt = {}) { // --no-bank = fixture repo only, emp
   for (const [f, s] of Object.entries(q.repoFiles || {})) put(repo, f, s);
   sh(repo, 'git', ['add', '-A']);
   sh(repo, 'git', ['-c', 'user.name=e', '-c', 'user.email=e@e', 'commit', '-q', '--allow-empty', '-m', 'init']);
-  for (const [f, s] of Object.entries(q.dirtyFiles || {})) put(repo, f, s); // left uncommitted
+  for (const [f, s] of Object.entries(q.dirtyFiles || {})) put(repo, f, s);
   const v = { BANK: bank, REPO: repo, HEAD: head(), BRANCH: branch(), PROJECT: q.project };
   if (opt.noBank) return { bank, repo, cfg, v };
   for (const [f, s] of Object.entries(q.fixture)) put(bank, f, sub(s, v));

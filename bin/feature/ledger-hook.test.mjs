@@ -10,11 +10,6 @@ import { readRoleEntry, writeRoleEntry } from '../entity/role-map.mjs';
 import { linkText } from '../entity/backlog.mjs';
 import throughputMeasure from './audit/measure/backlog-throughput-and-merge-time.mjs';
 
-// Unrecorded events (tested via canonical payloads below):
-// - claude PostToolUse Bash (orca orchestration worker-start, orca orchestration send --type worker_done, gh pr create)
-// - agy PostToolUse run_command
-// - opencode tool.execute.after shell
-
 const BANK_BIN = join(ROOT, 'bin', 'bank.mjs');
 
 function makeSandbox(t) {
@@ -219,7 +214,6 @@ test('recorded claude fixtures, command-position anchoring, target-project routi
   assert.equal(runHook('claude', { ...postAgent, cwd: wt }, { cwd: wt, env }).status, 0);
   assert.equal(runHook('claude', { ...subStop, cwd: wt }, { cwd: wt, env }).status, 0);
 
-  // Substring in echo must not fire worker-start, worker_done, or gh pr create.
   assert.equal(runHook('claude', {
     hook_event_name: 'PostToolUse',
     session_id: 's1',
@@ -229,7 +223,6 @@ test('recorded claude fixtures, command-position anchoring, target-project routi
     tool_response: 'https://github.com/org/repo/pull/999',
   }, { cwd: wt, env }).status, 0);
 
-  // Multiline Bash command splits on newline and matches worker-start on line 2.
   const mlSpec = join(root, 'ml-spec.md');
   writeFileSync(mlSpec, 'Read prompts/agents/researcher.md\n');
   assert.equal(runHook('claude', {
@@ -241,7 +234,6 @@ test('recorded claude fixtures, command-position anchoring, target-project routi
     tool_response: '{"result":{"dispatchId":"ctx_ml1","terminal":"term_ml1"}}',
   }, { cwd: wt, env }).status, 0);
 
-  // worker-start from parentRepo writes into target worktree's project, not parentRepo.
   const specFile = join(root, 'impl-spec.md');
   writeFileSync(specFile, 'Read prompts/agents/implementer.md\n');
   assert.equal(runHook('claude', {
@@ -254,7 +246,6 @@ test('recorded claude fixtures, command-position anchoring, target-project routi
   }, { cwd: parentRepo, env }).status, 0);
   assert.equal(readActions({ project: 'parent-proj', bank }).length, 0);
 
-  // agy self TypeName resolves role from prompt.
   assert.equal(runHook('agy', {
     hook_event_name: 'PostToolUse',
     session_id: 'agy-p1',
@@ -263,7 +254,6 @@ test('recorded claude fixtures, command-position anchoring, target-project routi
     tool_input: { type_name: 'self', model: 'flash', prompt: 'Read prompts/agents/reviewer.md' },
   }, { cwd: wt, env }).status, 0);
 
-  // opencode failed subagent preserves status: failed.
   assert.equal(runHook('opencode', {
     hook_event_name: 'SubagentStop',
     session_id: 'oc-p1',
@@ -317,7 +307,6 @@ test('worker_done reads --body-file, handles literal \\n, falls back to ORCA_TER
   const bodyFile = join(root, 'done-body.txt');
   writeFileSync(bodyFile, 'COMMIT: deadbeef\nTESTS: pass\n');
 
-  // 1. Literal \n in --body + role fallback via ORCA_TERMINAL_HANDLE (no --from)
   const r1 = runHook('agy', {
     hook_event_name: 'PostToolUse',
     session_id: 'w-rev-1',
@@ -330,7 +319,6 @@ test('worker_done reads --body-file, handles literal \\n, falls back to ORCA_TER
   }, { cwd: wt, env: { ...env, ORCA_TERMINAL_HANDLE: 'term_rev_env' } });
   assert.equal(r1.status, 0);
 
-  // 2. --body-file read + lead relaying VERDICT: must NOT emit duplicate review row
   const r2 = runHook('claude', {
     hook_event_name: 'PostToolUse',
     session_id: 'w-lead-1',
@@ -391,7 +379,6 @@ test('orca worker-start registers role-map from spec, falls back to worker-show 
   const specLead = join(root, 'lead-spec.md');
   writeFileSync(specLead, 'Read prompts/commands/lead/SKILL.md and act as that role.\n');
 
-  // 1. Inline --spec with worker role and terminal in output registers role-map immediately.
   const r1 = runHook('claude', {
     hook_event_name: 'PostToolUse',
     session_id: 'disp-reg-1',
@@ -405,7 +392,6 @@ test('orca worker-start registers role-map from spec, falls back to worker-show 
   assert.equal(implEntry?.role, 'implementer');
   assert.equal(implEntry?.mode, 'worker');
 
-  // 2. --spec-file with lead role and no terminal in output falls back to `orca orchestration worker-show --dispatch <id> --json`.
   const binDir = join(root, 'fake-bin');
   mkdirSync(binDir, { recursive: true });
   const fakeOrca = join(binDir, 'orca');
@@ -429,7 +415,6 @@ exit 1
   assert.equal(leadEntry?.role, 'lead');
   assert.equal(leadEntry?.mode, 'main');
 
-  // 3. --task / --retry-of (no spec -> role=?) and unknown role write dispatch row but no role-map entry.
   const r3 = runHook('claude', {
     hook_event_name: 'PostToolUse',
     session_id: 'disp-reg-3',
@@ -452,7 +437,6 @@ exit 1
   assert.equal(r4.status, 0);
   assert.equal(readRoleEntry('term_reg_unknown', bank), null);
 
-  // 5. /lead <item-id> spec registers role 'lead' (mode 'main') and attributes dispatch row.
   const r5 = runHook('claude', {
     hook_event_name: 'PostToolUse',
     session_id: 'disp-reg-5',
@@ -479,7 +463,6 @@ exit 1
 test('orca worker-start with --spec-file - heredoc and piped heredoc resolves role and registers role-map', (t) => {
   const { bank, repo, wt, proj, env } = makeSandbox(t);
 
-  // 1. Direct heredoc redirected into --spec-file -
   const r1 = runHook('claude', {
     hook_event_name: 'PostToolUse',
     session_id: 'disp-hd-1',
@@ -495,7 +478,6 @@ test('orca worker-start with --spec-file - heredoc and piped heredoc resolves ro
   assert.equal(revEntry?.role, 'reviewer');
   assert.equal(revEntry?.mode, 'worker');
 
-  // 2. Piped cat heredoc into --spec-file -
   const r2 = runHook('claude', {
     hook_event_name: 'PostToolUse',
     session_id: 'disp-hd-2',

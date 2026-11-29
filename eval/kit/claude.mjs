@@ -17,7 +17,6 @@ export function parseStream(raw) {
     try {
       events.push(JSON.parse(trimmed));
     } catch {
-      // Ignore non-JSON lines emitted by CLI wrappers.
     }
   }
 

@@ -78,7 +78,6 @@ const META_BY_ID = new Map(MEASURES_META.map(m => [m.id, m]));
 
 const plain = s => String(s ?? '').replace(/[\u2013\u2014]/g, '-');
 const esc = s => plain(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-// Dual-language fragment: both spans are rendered server-side; CSS keyed on html[lang] shows one client-side.
 const t = (vi, en) => `<span class="i18n-vi">${esc(vi)}</span><span class="i18n-en">${esc(en)}</span>`;
 
 export function isoWeek(d = new Date()) {
