@@ -34,6 +34,7 @@ Migration order and open questions: `docs/proposals/2026-10-31-code-architecture
 ## Comments
 - Keep only: external dependency, platform or protocol rules with their source; the module's first-line role comment with its `Used by:` text (`tools/module-catalog.mjs` reads it); public API doc comments; legal headers, `prettier-ignore`, and issue/RFC links.
 - Fix everything else by rename, extract or type, never by a comment; review rejects trailing comments, narration and commented-out code.
+- Enforcement: CI step `Check added comments` in `.github/workflows/ci.yml` runs `node tools/check-added-comments.mjs` on PR diffs and fails on added comment lines outside this allowlist.
 
 ## Tests
 - Assert behavior users or callers observe (see `principle-test-behavior-not-implementation`); never test constants or export lists.
