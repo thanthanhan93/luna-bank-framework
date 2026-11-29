@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { questions } from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
 import { resultStats } from './stats.mjs';
+import { evalEnv } from './env.mjs';
 
 const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
 const PROTOCOL_DIR = new URL('../prompts/protocol', import.meta.url).pathname;
@@ -35,7 +36,7 @@ const PAD = [
   'Error messages name the failing input, not just the failure.', 'Public HTTP handlers validate input with the shared schema package.',
 ];
 
-const sh = (cwd, cmd, args, env = {}) => spawnSync(cmd, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8' });
+const sh = (cwd, cmd, args, env = {}) => spawnSync(cmd, args, { cwd, env: evalEnv(env), encoding: 'utf8' });
 const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, s); };
 const sub = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
 
@@ -112,13 +113,13 @@ async function judge(q, text, e) {
   const iso = join(e.root, 'cfg-judge'); mkdirSync(iso, { recursive: true });
   // ponytail: copies nothing from the main config; auth works per task notes. Upgrade: share a judge cfg across questions.
   const prompt = `You are a strict grader.\nRUBRIC: ${q.judge}\nQUESTION: ${sub(q.prompt, e.v)}\nANSWER:\n${text}\n\nReply with first line exactly PASS or FAIL, then one line of reason.`;
-  const r = await exec('claude', ['-p', prompt, '--model', 'haiku'], { cwd: e.root, env: { ...process.env, CLAUDE_CONFIG_DIR: iso }, timeout: 120000 });
+  const r = await exec('claude', ['-p', prompt, '--model', 'haiku'], { cwd: e.root, env: evalEnv({ CLAUDE_CONFIG_DIR: iso }), timeout: 120000 });
   const ls = r.out.trim().split('\n');
   return { pass: /^PASS/i.test(ls[0]), why: `judge: ${ls.slice(1).join(' ').slice(0, 160) || ls[0] || r.er.slice(0, 100)}` };
 }
 
 async function realRun(q, e, opt = {}) {
-  const env = { ...process.env, CLAUDE_CONFIG_DIR: e.cfg, MEMORY_BANK: e.bank };
+  const env = evalEnv({ CLAUDE_CONFIG_DIR: e.cfg, MEMORY_BANK: e.bank });
   const r = await exec('claude', ['-p', sub(q.prompt, e.v), '--model', opt.model || 'sonnet', '--output-format', 'stream-json', '--verbose', '--allowedTools', TOOLS, '--add-dir', e.bank, '--add-dir', PROTOCOL_DIR], { cwd: e.repo, env, timeout: 180000 });
   const events = r.out.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
   const toolCalls = events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'tool_use').map(b => ({ name: b.name, input: b.input }));
