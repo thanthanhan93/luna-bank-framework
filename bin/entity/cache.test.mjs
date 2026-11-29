@@ -74,3 +74,18 @@ test('syncKey: "<proj>/<id>"', async () => {
   const { syncKey } = await import('./cache.mjs');
   assert.equal(syncKey('p', 'a'), 'p/a');
 });
+
+test('readSyncCache: missing file is silent {}; corrupt file reports to stderr', async t => {
+  const { syncCachePath, readSyncCache } = await import('./cache.mjs');
+  const bank = tmp();
+  const errs = [];
+  t.mock.method(console, 'error', m => errs.push(m));
+  assert.deepEqual(readSyncCache(bank), {});
+  assert.equal(errs.length, 0);
+  mkdirSync(join(bank, '.cache'), { recursive: true });
+  writeFileSync(syncCachePath(bank), '{corrupt');
+  assert.deepEqual(readSyncCache(bank), {});
+  assert.equal(errs.length, 1);
+  assert.match(errs[0], /^bank: .*backlog-sync\.json:/);
+  rmSync(bank, { recursive: true });
+});

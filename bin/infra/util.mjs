@@ -5,7 +5,24 @@ import { join } from 'node:path';
 export const one = s => String(s).replace(/\s+/g, ' ').trim();
 export const isUrlSource = s => /^(\w+:\/\/|www\.)/i.test(String(s).trim());
 export const readJson = f => JSON.parse(readFileSync(f, 'utf8'));
-export const tryJson = f => { try { return readJson(f); } catch { return null; } };
+export const tryJson = f => {
+  try { return readJson(f); }
+  catch (e) {
+    if (e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') console.error(`bank: ${f}: ${e.message}`);
+    return null;
+  }
+};
+export function parseJsonLines(text, label, warn = m => console.error(`bank: ${m}`)) {
+  const out = [];
+  let bad = 0;
+  for (const l of text.split('\n')) {
+    const s = l.trim();
+    if (!s) continue;
+    try { out.push(JSON.parse(s)); } catch { bad++; }
+  }
+  if (bad) warn(`${label}: ${bad} malformed line(s) skipped`);
+  return out;
+}
 export const writeJson = (f, o) => {
   mkdirSync(join(f, '..'), { recursive: true });
   const tmp = `${f}.${process.pid}.tmp`;

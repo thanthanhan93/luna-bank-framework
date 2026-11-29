@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, openSync, readSync, closeSync, s
 import { join, dirname } from 'node:path';
 import { WORK_DIR, AUDIT_DIR } from './layers.mjs';
 import { KIND_TABLE, checkRow } from './audit-kinds.mjs';
+import { parseJsonLines } from '../infra/util.mjs';
 
 export const HISTORY_REL = join(AUDIT_DIR, 'history.jsonl');
 export const ISO_WEEK_RE = /^\d{4}-W(?:0[1-9]|[1-4]\d|5[0-3])$/;
@@ -38,29 +39,28 @@ export function weekBounds(week) {
 }
 
 export function readHistory(bank, { check = false } = {}) {
+  const f = historyPath(bank);
   let raw = '';
-  try { raw = readFileSync(historyPath(bank), 'utf8'); } catch { return []; }
-  const out = [];
-  for (const l of raw.split('\n')) {
-    if (!l.trim()) continue;
-    try { const o = JSON.parse(l); if (o && typeof o === 'object' && !Array.isArray(o) && typeof o.kind === 'string' && Object.hasOwn(KIND_TABLE, o.kind)) out.push(o); } catch {}
-  }
+  try { raw = readFileSync(f, 'utf8'); } catch (e) { if (e?.code !== 'ENOENT') console.error(`bank: ${f}: ${e.message}`); return []; }
+  const out = parseJsonLines(raw, f).filter(o => o && typeof o === 'object' && !Array.isArray(o) && typeof o.kind === 'string' && Object.hasOwn(KIND_TABLE, o.kind));
   if (check) for (const r of out) { const p = checkRow(r.kind, stripCommon(r), r.v); if (p.length) throw new Error(`audit history: ${r.kind} ${r.key}: ${p[0]}`); }
   return out;
 }
 
 const SNAPSHOT_LINE = /"kind"\s*:\s*"snapshot"/;
 export function lastSnapshotAt(bank) {
+  const f = historyPath(bank);
   let raw = '';
-  try { raw = readFileSync(historyPath(bank), 'utf8'); } catch { return null; }
-  let best = null;
+  try { raw = readFileSync(f, 'utf8'); } catch (e) { if (e?.code !== 'ENOENT') console.error(`bank: ${f}: ${e.message}`); return null; }
+  let best = null, bad = 0;
   for (const l of raw.split('\n')) {
     if (!SNAPSHOT_LINE.test(l)) continue;
     try {
       const r = JSON.parse(l);
       if (r && r.kind === 'snapshot' && !r.partial) { const t = Date.parse(r.at); if (Number.isFinite(t) && (best === null || t > best)) best = t; }
-    } catch {}
+    } catch { bad++; }
   }
+  if (bad) console.error(`bank: ${f}: ${bad} malformed snapshot line(s) skipped`);
   return best;
 }
 
@@ -125,6 +125,6 @@ export function migrateAudit(bank) {
     }
     writeFileSync(old, '');
     res.merged = keep.length;
-  } catch {}
+  } catch (e) { console.error(`bank: migrateAudit: ${e.message}`); }
   return res;
 }

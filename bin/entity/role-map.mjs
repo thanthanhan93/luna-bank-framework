@@ -116,7 +116,7 @@ export function markWorkerSession(sid, bank = BANK, role = '') {
     const existing = readSessionRoles(bank);
     if (existing.has(sid) && (!validRole || existing.get(sid) === validRole)) return;
     appendFileSync(workerSessionsPath(bank), `${validRole ? `${sid}\t${validRole}` : sid}\n`);
-  } catch {}
+  } catch (e) { console.error(`bank: role-map: markWorkerSession: ${e.message}`); }
 }
 
 export function isWorkerSession(sid, bank = BANK) {

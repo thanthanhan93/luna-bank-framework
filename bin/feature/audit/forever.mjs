@@ -1,11 +1,12 @@
 // Forever sources for measures that read durable trees and history.
-import { existsSync, readdirSync, readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync, renameSync, mkdirSync, rmSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { ROOT, BANK } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { git, worktrees } from '../../infra/git.mjs';
 import { mergedPrs } from '../../infra/gh.mjs';
 import { dirs, load, mds } from '../../infra/fs.mjs';
+import { parseJsonLines } from '../../infra/util.mjs';
 import { auditDir, initCacheDir } from '../../entity/cache.mjs';
 import { bdir, doneBranch, listDoneIn } from '../../entity/backlog.mjs';
 import { knowledgeFiles, notesRoot } from '../../entity/note.mjs';
@@ -73,7 +74,10 @@ export function cachedPrs({ bank, now = Date.now(), ttl = cfg('gh.merged_prs_cac
       mkdirSync(auditDir(bank), { recursive: true });
       writeFileSync(tmpPath, JSON.stringify({ at: now, prs: rows }));
       renameSync(tmpPath, path);
-    } catch { }
+    } catch (e) {
+      rmSync(tmpPath, { force: true });
+      console.error(`bank: cachedPrs: ${e.message}`);
+    }
   }
   return (Array.isArray(rows) || !cached) ? rows : cached.prs;
 }
@@ -92,11 +96,12 @@ function judges({ bank }) {
     if (!e.isDirectory() || !ISO_WEEK_RE.test(e.name)) continue;
     const dir = judgeDir(bank, e.name), labels = {};
     for (const f of readdirSync(dir).filter(f => f.endsWith('.jsonl'))) {
+      const jf = join(dir, f);
       let raw = '';
-      try { raw = readFileSync(join(dir, f), 'utf8'); } catch { continue; }
-      labels[f.slice(0, -6)] = raw.split('\n').filter(Boolean).flatMap(l => {
-        try { const o = JSON.parse(l); return o && typeof o.id === 'string' && typeof o.label === 'string' ? [{ id: o.id, label: o.label }] : []; } catch { return []; }
-      });
+      try { raw = readFileSync(jf, 'utf8'); } catch (e) { console.error(`bank: ${jf}: ${e.message}`); continue; }
+      labels[f.slice(0, -6)] = parseJsonLines(raw, jf)
+        .filter(o => o && typeof o.id === 'string' && typeof o.label === 'string')
+        .map(o => ({ id: o.id, label: o.label }));
     }
     if (Object.keys(labels).length) weeks[e.name] = labels;
   }

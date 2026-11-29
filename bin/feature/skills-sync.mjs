@@ -30,9 +30,9 @@ const linkScope = (bank, scope, dest) => {
         mkdirSync(dest, { recursive: true });
         try { symlinkSync(target, l); out.push(`created ${l}`); }
         catch (e) { if (!(e.code === 'EEXIST' && lst(l)?.isSymbolicLink() && readlinkSync(l) === target)) out.push(`conflict ${l}`); }
-      } catch {}
+      } catch (e) { console.error(`bank: skills-sync: ${l}: ${e.message}`); }
     }
-  } catch {}
+  } catch (e) { console.error(`bank: skills-sync: ${dest}: ${e.message}`); }
   return out;
 };
 
@@ -47,7 +47,7 @@ const excludeLinks = (checkout, names) => {
     if (!add.length) return;
     mkdirSync(dirname(ex), { recursive: true });
     appendFileSync(ex, (text && !text.endsWith('\n') ? '\n' : '') + add.join('\n') + '\n');
-  } catch {}
+  } catch (e) { console.error(`bank: skills-sync: exclude: ${e.message}`); }
 };
 
 const syncProjectPass = (bank, cwd) => {
@@ -66,7 +66,7 @@ const syncProjectPass = (bank, cwd) => {
 export const syncSkillsReport = (bank = BANK, dest = skillsHome(), cwd = process.cwd()) => {
   const global = linkScope(bank, 'global', dest);
   let proj = { lines: [], linked: false };
-  try { proj = syncProjectPass(bank, cwd); } catch {}
+  try { proj = syncProjectPass(bank, cwd); } catch (e) { console.error(`bank: skills-sync: project: ${e.message}`); }
   return { lines: [...global, ...proj.lines], linked: proj.linked };
 };
 

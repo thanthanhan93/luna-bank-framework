@@ -5,8 +5,6 @@ import { curateDir } from '../../../entity/cache.mjs';
 import { RUN_RE, runDate, runFiles } from '../../../entity/run.mjs';
 import { isoWeek } from '../../../entity/audit-history.mjs';
 
-const line = l => { try { return JSON.parse(l); } catch { return null; } };
-
 function curateFindingRows(bank, now) {
   const out = [];
   let names = [];
@@ -16,10 +14,13 @@ function curateFindingRows(bank, now) {
     if (!existsSync(f)) continue;
     const w = isoWeek(runDate(run) ?? new Date(now));
     const lines = readFileSync(f, 'utf8').split('\n').filter(Boolean);
+    let bad = 0;
     lines.forEach((l, seq) => {
-      const r = line(l);
+      let r;
+      try { r = JSON.parse(l); } catch { bad++; return; }
       if (r && typeof r === 'object' && typeof r.severity === 'string') out.push({ kind: 'curate-finding', week: w, run, seq, severity: r.severity, step: r.step ?? null, role: r.role ?? null, attempt: Number.isFinite(r.attempt) ? r.attempt : null, class: r.class ?? null });
     });
+    if (bad) console.error(`bank: ${f}: ${bad} malformed line(s) skipped`);
   }
   return out;
 }

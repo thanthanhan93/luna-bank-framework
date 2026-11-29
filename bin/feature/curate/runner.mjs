@@ -119,7 +119,7 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
     let out = '', err = '', timedOut = false, stuck = null, done = false, timer;
     const watch = stuckWatch();
     const t0 = Date.now();
-    const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch {} };
+    const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch (e) { console.error(`bank: ${saveTo}: ${e.message}`); } };
     const fin = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
     if (fresh && expectedOut) try { rmSync(expectedOut, { force: true }); } catch {}
     let c;

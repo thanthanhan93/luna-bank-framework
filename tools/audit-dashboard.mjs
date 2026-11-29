@@ -7,7 +7,7 @@ import { pathToFileURL } from 'node:url';
 import { BANK, ROOT } from '../bin/infra/roots.mjs';
 import { DAY_MS, cfg } from '../bin/infra/config.mjs';
 import { today, clock } from '../bin/infra/time.mjs';
-import { tryJson } from '../bin/infra/util.mjs';
+import { tryJson, parseJsonLines } from '../bin/infra/util.mjs';
 
 const RUN_DIR_RE = /^\d{8}-\d{6}-/;
 const TREND_MIN_PERIODS = 3;
@@ -100,15 +100,9 @@ function parseJson(s) {
 
 function readJsonLines(file) {
   let raw = '';
-  try { raw = readFileSync(file, 'utf8'); } catch { return []; }
-  const out = [];
-  for (const line of raw.split('\n')) {
-    const s = line.trim();
-    if (!s) continue;
-    const obj = parseJson(s);
-    if (obj && typeof obj === 'object') out.push(obj);
-  }
-  return out;
+  try { raw = readFileSync(file, 'utf8'); }
+  catch (e) { if (e?.code !== 'ENOENT') console.error(`bank: ${file}: ${e.message}`); return []; }
+  return parseJsonLines(raw, file).filter(obj => obj && typeof obj === 'object');
 }
 
 function classifyFinding(f) {
