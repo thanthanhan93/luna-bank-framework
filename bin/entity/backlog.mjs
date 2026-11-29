@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { BANK } from '../infra/roots.mjs';
 import { branch, worktrees } from '../infra/git.mjs';
 import { cacheRoot, initCacheDir, readSyncCache, syncKey } from './cache.mjs';
+import { overviewPath } from './note.mjs';
 import { isDir, load2, load, clip } from '../infra/fs.mjs';
 import { FM_RE, parse, setFm } from '../infra/frontmatter.mjs';
 import { withLock } from '../infra/lock.mjs';
@@ -27,7 +28,7 @@ const OPEN_TODO = /^\s*-\s*\[ \]\s*(.*)$/;
 const DONE_TODO = /^\s*-\s*\[[xX]\]\s*(.*)$/;
 export const STATUSES = ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done'];
 export const DISPATCHER_LANES = new Set(['running', 'review', 'blocked', 'done']);
-const FM_SHOW_ORDER = ['created', 'kind', 'status', 'assignee', 'waits-on', 'dispatch', 'source'];
+const FM_SHOW_ORDER = ['key', 'created', 'kind', 'status', 'assignee', 'waits-on', 'dispatch', 'source'];
 const doneNames = d => (existsSync(d) ? readdirSync(d) : []).map(n => n.match(DONE_NAME)).filter(Boolean);
 export const doneChecker = proj => {
   const d = join(bdir(proj), 'done');
@@ -250,8 +251,9 @@ export function formatShow(content, id, { maxComments = cfg('backlog.show_commen
     out.push('---', ...keys.map(k => `${k}: ${Array.isArray(fm[k]) ? `[${fm[k].join(', ')}]` : fm[k]}`), '---');
   }
   const hdr = headerLines(body);
+  const key = typeof fm?.key === 'string' ? fm.key.trim() : '';
   const title = hdr.find(l => /^#\s+/.test(l))?.replace(/^#\s+/, '').trim() || id;
-  out.push(`# ${title}`);
+  out.push(key ? `# ${key} ${title}` : `# ${title}`);
   const intent = intentOf(body); if (intent) out.push(`Intent: ${intent}`);
   const parent = parentOf({ body }); if (parent) out.push(`Parent: ${parent}`);
   const plan = planOf(body); if (plan) out.push(`Plan: ${plan}`);
@@ -278,8 +280,7 @@ export function writeAtomic(file, content) {
   try { renameSync(tmp, file); }
   catch (e) { try { unlinkSync(tmp); } catch {} throw e; }
 }
-export function withItemLock(proj, id, fn, { failOpenSetup = false } = {}) {
-  const dir = join(cacheRoot(BANK), 'backlog', proj, id);
+function withBacklogLock(dir, label, fn, { failOpenSetup = false } = {}) {
   let setupOk = true;
   try {
     initCacheDir(BANK);
@@ -293,8 +294,14 @@ export function withItemLock(proj, id, fn, { failOpenSetup = false } = {}) {
     waitMs: cfg('timeouts.lock_wait_ms'),
     staleMs: cfg('timeouts.lock_stale_ms'),
     pollMs: cfg('timeouts.lock_poll_ms'),
-    label: itemRel(proj, id),
+    label,
   });
+}
+export function withItemLock(proj, id, fn, opts) {
+  return withBacklogLock(join(cacheRoot(BANK), 'backlog', proj, id), itemRel(proj, id), fn, opts);
+}
+export function withKeyLock(proj, fn, opts) {
+  return withBacklogLock(join(cacheRoot(BANK), 'backlog', proj, '_key'), bdirRel(proj), fn, opts);
 }
 export function mutateItem(proj, id, fn, { failOpenSetup = false } = {}) {
   const path = itemPath(proj, id);
@@ -383,6 +390,82 @@ export const KINDS = ['fix', 'feat', 'chore', 'decision'];
 export const ITEM_ID = '[a-z0-9][a-z0-9-]*';
 export const okId = id => new RegExp(`^${ITEM_ID}$`).test(id);
 export const okNewId = id => id.length <= ID_MAX && okId(id);
+export const KEY_PREFIX_RE = /^[A-Z]{2,6}$/;
+export const ITEM_KEY_RE = /^([A-Za-z]{2,6})-(\d+)$/;
+function overviewKeyPrefix(proj) {
+  const text = load2(overviewPath(proj));
+  if (!text) return null;
+  const ls = text.split(/\r?\n/), b = sectionBounds(ls, 'Aliases');
+  if (!b) return null;
+  for (const l of ls.slice(b.start + 1, b.end)) {
+    const m = l.trim().match(/^(?:-\s+)?Key prefix:\s*(\S+)/i);
+    if (m) return m[1].trim();
+  }
+  return null;
+}
+export function projectKeyPrefix(proj) {
+  const ov = overviewKeyPrefix(proj);
+  if (ov !== null) {
+    if (!KEY_PREFIX_RE.test(ov)) return { ok: false, error: `bank: backlog: invalid Key prefix '${ov}' in ${overviewPath(proj)}; must be 2-6 uppercase letters` };
+    return { ok: true, prefix: ov };
+  }
+  const derived = proj.split('-').filter(Boolean).map(w => w[0]).join('').toUpperCase();
+  if (!KEY_PREFIX_RE.test(derived)) {
+    return { ok: false, error: `bank: backlog: cannot derive 2-6 letter key prefix from '${proj}'; set 'Key prefix: <PREFIX>' under ## Aliases in ${overviewPath(proj)}` };
+  }
+  return { ok: true, prefix: derived };
+}
+export function nextKeyNum(proj) {
+  const d = bdir(proj);
+  let max = 0;
+  const scanKey = file => {
+    const m = typeof load(file)?.fm?.key === 'string' ? load(file).fm.key.trim().match(ITEM_KEY_RE) : null;
+    if (m) max = Math.max(max, Number(m[2]));
+  };
+  if (existsSync(d)) {
+    for (const f of readdirSync(d)) {
+      if (f.endsWith('.md') && f !== 'README.md' && !isDir(join(d, f))) scanKey(join(d, f));
+    }
+    const dd = join(d, 'done');
+    for (const m of doneNames(dd)) scanKey(join(dd, m[0]));
+  }
+  return max + 1;
+}
+export function resolveItemId(proj, ref) {
+  if (okId(ref) && existsSync(itemPath(proj, ref))) return ref;
+  const raw = String(ref || '').trim();
+  if (!ITEM_KEY_RE.test(raw)) return null;
+  const want = raw.toUpperCase(), d = bdir(proj);
+  if (!existsSync(d)) return null;
+  for (const f of readdirSync(d).sort()) {
+    if (!f.endsWith('.md') || f === 'README.md' || isDir(join(d, f))) continue;
+    const k = load(join(d, f))?.fm?.key;
+    if (typeof k === 'string' && k.trim().toUpperCase() === want) return f.slice(0, -3);
+  }
+  return null;
+}
+export function backfillKeys(proj, prefix) {
+  return withKeyLock(proj, () => {
+    const d = bdir(proj);
+    if (!existsSync(d)) return [];
+    let next = nextKeyNum(proj);
+    const missing = [];
+    for (const f of readdirSync(d).sort()) {
+      if (!f.endsWith('.md') || f === 'README.md' || isDir(join(d, f))) continue;
+      const id = f.slice(0, -3), file = join(d, f), raw = readFileSync(file, 'utf8'), parsed = parse(raw);
+      if (typeof parsed?.fm?.key === 'string' && parsed.fm.key.trim()) continue;
+      missing.push({ id, file, raw, created: String(parsed?.fm?.created || '') });
+    }
+    missing.sort((a, b) => a.created.localeCompare(b.created) || a.id.localeCompare(b.id));
+    const assigned = [];
+    for (const item of missing) {
+      const key = `${prefix}-${next++}`;
+      writeAtomic(item.file, setFm(item.raw, { key }));
+      assigned.push({ id: item.id, key });
+    }
+    return assigned;
+  });
+}
 export function deriveLane(proj, { status = '', intent = '', waitsOn = '' } = {}, isDone = null) {
   if (DISPATCHER_LANES.has(status)) return status;
   if (!String(intent || '').trim()) return 'triage';
@@ -428,13 +511,14 @@ export function items(proj, { states = true } = {}) {
     const owner = fs.includes(`${id}.claim`) ? (ownerOf(proj, id) || '?') : '';
     const body = p?.body || '';
     const link = fs.includes(`${id}.claim`) ? linkOf(proj, id) : null;
+    const key = typeof p?.fm?.key === 'string' ? p.fm.key.trim() : '';
     const kind = KINDS.includes(p?.fm?.kind) ? p.fm.kind : '';
     const status = STATUSES.includes(p?.fm?.status) ? p.fm.status : '';
     const assignee = typeof p?.fm?.assignee === 'string' ? p.fm.assignee.trim() : '';
     const waitsOn = typeof p?.fm?.['waits-on'] === 'string' ? p.fm['waits-on'].trim() : '';
     const dispatch = typeof p?.fm?.dispatch === 'string' ? p.fm.dispatch.trim() : '';
     const idle = idleDays(p?.fm, body);
-    const item = { id, title, todos, owner, intent: intentOf(body), parent: parentOf({ body }), body, kind, status, assignee, waitsOn, dispatch, idle, idleTier: idleTier(idle), checkout: link?.checkout || '', linked: link?.linked || '' };
+    const item = { id, ...(key ? { key } : {}), title, todos, owner, intent: intentOf(body), parent: parentOf({ body }), body, kind, status, assignee, waitsOn, dispatch, idle, idleTier: idleTier(idle), checkout: link?.checkout || '', linked: link?.linked || '' };
     if (!states) return item;
     const ce = link ? cache[syncKey(proj, id)] : undefined;
     if (link?.checkout && !wts.has(link.checkout)) wts.set(link.checkout, worktrees(link.checkout));
@@ -452,7 +536,7 @@ const statusRank = x => {
 };
 export const byTaken = (x, y) => statusRank(x) - statusRank(y) || x.id.localeCompare(y.id);
 export const itemLine = x => {
-  const showTitle = slug(x.title) !== x.id;
+  const showTitle = !x.key && slug(x.title) !== x.id;
   const tokens = [
     x.kind ? `[${x.kind}]` : '',
     x.status ? `[${x.status}]` : '',
@@ -465,6 +549,10 @@ export const itemLine = x => {
     x.idleTier ? `[idle ${x.idle}d]` : '',
   ].filter(Boolean);
   const tags = tokens.map(t => ` ${t}`).join('');
+  if (x.key) {
+    const head = `- ${x.key}`;
+    return `${head} ${clip(x.title || x.id, Math.max(10, 110 - head.length - 1 - tags.length))}${tags}`;
+  }
   const head = `- ${x.id}`;
   return head + (showTitle ? `: ${clip(x.title, Math.max(10, 110 - head.length - 2 - tags.length))}` : '') + tags;
 };

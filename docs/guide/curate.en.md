@@ -230,10 +230,10 @@ A `ready` run waits indefinitely and does not expire on its own.
 
 | Decision / Case | What happens |
 |---|---|
-| `y` or `--yes` | Writes selected draft rules/skills to the bank; approved writer notes move from `write/stage/` into `knowledge/`. |
-| `n` or `--decline-reasons` | Draft is not written; you must give your own reason (`decline_hint` cannot substitute). Saved to `curate/decisions.jsonl`. |
-| `e` | You edit the draft file in the run dir, re-run `--show`, then choose `y` or `n`. |
-| Veto notes (`--veto-notes`) | Notes are not promoted into the bank; their source logs stay in `log/` for next time. |
+| `y` or `--yes` | Writes the selected draft rules/skills to the bank; writer notes you approved move from the staging area into `knowledge/`. |
+| `n` or `--decline-reasons` | The draft is not written. You may give a reason; otherwise the agent writes one prefixed `agent:`. When using the CLI directly, you must supply a reason. `decline_hint` cannot substitute. The decision goes into `curate/decisions.jsonl` so later runs avoid repeating it. |
+| `e` | The agent proposes an edit; your confirmation also approves writing it. The agent updates the staged file and displays it again before writing. If you reject the edit, the staged file stays unchanged and you choose again. |
+| Veto notes (`--veto-notes`) | Notes are not brought into the bank; the notes' source logs stay in `log/` for next time. |
 | The `from` file of a move was edited after the run started | `apply` keeps `from` and prints `from-kept`. |
 | Write fails mid-run | Targets already written count as applied; rerunning `apply` converges to the same result. |
 | Target changed after `startCommit` | `apply` reports `dropped` or `refused` with `target-changed`; the source stays in `log/` for reprocessing. |

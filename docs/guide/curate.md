@@ -230,9 +230,9 @@ Run `ready` chờ vô thời hạn, không tự hết hạn.
 
 | Quyết định / Tình huống | Điều xảy ra |
 |---|---|
-| `y` hoặc `--yes` | Ghi rule/skill đã chọn vào bank; ghi chú được duyệt chuyển từ `write/stage/` vào `knowledge/`. |
-| `n` hoặc `--decline-reasons` | Không ghi bản nháp; bạn phải nhập lý do riêng (`decline_hint` không thay thế được). Lý do được lưu vào `curate/decisions.jsonl`. |
-| `e` | Bạn sửa file nháp trong run dir, chạy lại `--show` rồi chọn `y` hoặc `n`. |
+| `y` hoặc `--yes` | Ghi bản nháp rule/skill đã chọn vào bank; ghi chú writer được duyệt chuyển từ vùng nháp vào `knowledge/`. |
+| `n` hoặc `--decline-reasons` | Không ghi bản nháp. Bạn có thể nêu lý do; nếu không, agent viết lý do có tiền tố `agent:`. Khi dùng CLI trực tiếp, bạn phải cung cấp lý do. `decline_hint` không thay thế lý do. Quyết định vào `curate/decisions.jsonl` để run sau tránh lặp. |
+| `e` | Agent đề xuất bản sửa; xác nhận của bạn cũng là đồng ý ghi bản đó. Agent cập nhật file nháp và hiển thị lại trước khi ghi. Nếu từ chối bản sửa, file nháp không đổi và bạn chọn lại. |
 | Phủ quyết ghi chú (`--veto-notes`) | Không đưa ghi chú vào bank; log nguồn của ghi chú ở lại `log/` cho lần sau. |
 | File `from` của move bị sửa sau khi run bắt đầu | `apply` giữ `from` và in `from-kept`. |
 | Ghi lỗi giữa chừng | Target đã ghi tính là applied; chạy lại `apply` hội tụ về cùng kết quả. |

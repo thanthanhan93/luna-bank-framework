@@ -200,6 +200,7 @@ function indexFiles() {
     if (fm && 'invalid_at' in fm) entry.dead = true;
     const bl = backlogItemOf(p);
     if (bl && ITEM_KINDS.includes(fm?.kind)) entry.kind = fm.kind;
+    if (bl && typeof fm?.key === 'string' && fm.key.trim()) entry.key = fm.key.trim();
     if (bl?.done) {
       entry.status = 'done'; entry.state = 'done'; entry.doneDate = entry.mtime;
       entry.parent = parentOf({ body }) || '';
@@ -217,7 +218,7 @@ function uiStateSnapshot() {
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(Boolean))) {
     for (const x of items(p)) {
       const f = files.find(f => f.p === itemRel(p, x.id));
-      if (f && f.state !== 'done') Object.assign(f, { status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
+      if (f && f.state !== 'done') Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
     }
     for (const d of doneItems(p, Infinity)) {
       const f = files.find(f => f.p === `work/${p}/backlog/done/${d.id}-${d.date}.md`);
