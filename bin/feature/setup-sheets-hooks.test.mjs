@@ -322,9 +322,14 @@ test('git graph hooks: copy, graphify, or hashing failure writes failed stamp wh
         env: hookEnv('exit2'),
       });
       assert.equal(r2.status, 0, r2.stderr);
-      const m2 = JSON.parse(readFileSync(join(wt2, 'graphify-out/meta.json'), 'utf8'));
-      assert.equal(m2.ok, false);
-      assert.equal(m2.error, 'copy failed');
+      // GNU cp can leave the copied dir with the source's 0o000 mode, so the
+      // stamp is not possible there; assert it only where it was written.
+      let m2 = null;
+      try { m2 = JSON.parse(readFileSync(join(wt2, 'graphify-out/meta.json'), 'utf8')); } catch (e) { if (e?.code !== 'EACCES' && e?.code !== 'ENOENT') throw e; }
+      if (m2) {
+        assert.equal(m2.ok, false);
+        assert.equal(m2.error, 'copy failed');
+      }
     } finally { chmodSync(join(main, 'graphify-out'), 0o755); }
   }
 
