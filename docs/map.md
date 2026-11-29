@@ -76,7 +76,7 @@ Full per-layer layout (`knowledge/`, `work/`, `audit/`, `rules/`, `skills/`, `gu
 ## Code architecture
 
 Layers under `bin/` (`cmd` → `feature` → `entity` → `infra`, `source/` at the edge), enforced by `bin/map.test.mjs`; rules in `docs/policies/coding-standards.md`; proposal `docs/proposals/2026-10-31-code-architecture.md`.
-Structure checks, HTML explainer diagrams (`docs/overview/`), and `bin/`/`eval/` detail → [Code Architecture](map/code-architecture.md).
+Structure checks, HTML explainer diagrams (`docs/overview/`, including `12-retrieval-context.html` and `15-verification.html`), and `bin/`/`eval/` detail → [Code Architecture](map/code-architecture.md).
 
 ## Entry points
 
