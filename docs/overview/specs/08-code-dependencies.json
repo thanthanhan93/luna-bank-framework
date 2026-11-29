@@ -8,7 +8,7 @@
     "locale": "en",
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework.git",
-      "revision": "bc0f7dc439fe3af600d4526e228a84c96b2d3849"
+      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
     },
     "legend": {
       "entries": {
@@ -78,6 +78,27 @@
       ]
     },
     {
+      "id": "agy",
+      "type": "frontend",
+      "label": "agy adapter",
+      "sublabel": "bank.mjs",
+      "pos": [
+        40,
+        260
+      ],
+      "size": [
+        120,
+        60
+      ],
+      "sources": [
+        {
+          "path": "adapters/agy/bank.mjs",
+          "line": 169,
+          "label": "execFile node bank.mjs"
+        }
+      ]
+    },
+    {
       "id": "entry",
       "type": "backend",
       "label": "bank.mjs",
@@ -129,7 +150,7 @@
       "id": "cmd",
       "type": "backend",
       "label": "cmd/",
-      "sublabel": "19 thin descriptors",
+      "sublabel": "24 thin descriptors",
       "pos": [
         640,
         155
@@ -179,8 +200,8 @@
         },
         {
           "path": "bin/map.test.mjs",
-          "line": 268,
-          "end_line": 268,
+          "line": 234,
+          "end_line": 234,
           "label": "ALLOWED table"
         }
       ]
@@ -223,7 +244,7 @@
         {
           "path": "bin/infra/roots.mjs",
           "line": 7,
-          "end_line": 16
+          "end_line": 13
         },
         {
           "path": "bin/infra/git.mjs",
@@ -236,7 +257,7 @@
       "id": "source",
       "type": "cloud",
       "label": "source/",
-      "sublabel": "claude, opencode",
+      "sublabel": "claude, opencode, agy",
       "pos": [
         410,
         320
@@ -258,7 +279,7 @@
       "id": "transcripts",
       "type": "external",
       "label": "Transcripts",
-      "sublabel": "JSONL / opencode export",
+      "sublabel": "JSONL / opencode / agy DB",
       "pos": [
         410,
         640
@@ -304,7 +325,8 @@
       "label": "adapters/ + hooks/: no import of bin/",
       "wraps": [
         "hooks",
-        "opencode"
+        "opencode",
+        "agy"
       ]
     },
     {
@@ -337,6 +359,13 @@
       "variant": "emphasis"
     },
     {
+      "id": "agy-spawn",
+      "from": "agy",
+      "to": "entry",
+      "label": "spawn",
+      "variant": "emphasis"
+    },
+    {
       "id": "entry-registry",
       "from": "entry",
       "to": "registry",
@@ -353,31 +382,31 @@
       "id": "cmd-feature",
       "from": "cmd",
       "to": "feature",
-      "label": "22 imports (10 lazy)"
+      "label": "29 imports (13 lazy)"
     },
     {
       "id": "feature-entity",
       "from": "feature",
       "to": "entity",
-      "label": "125 imports"
+      "label": "232 imports"
     },
     {
       "id": "feature-source",
       "from": "feature",
       "to": "source",
-      "label": "8 imports"
+      "label": "16 imports"
     },
     {
       "id": "entity-infra",
       "from": "entity",
       "to": "infra",
-      "label": "45 imports"
+      "label": "61 imports"
     },
     {
       "id": "feature-infra",
       "from": "feature",
       "to": "infra",
-      "label": "134 imports",
+      "label": "210 imports",
       "fromSide": "right",
       "toSide": "top"
     },
@@ -401,7 +430,7 @@
       "items": [
         "cmd -> feature -> entity -> infra; feature -> source",
         "Counts are import statements per layer pair (static `from` + dynamic `import()`), non-test bin/**/*.mjs, counted by a script that reads the files",
-        "No upward or skipping edge found; ALLOWED in bin/map.test.mjs:268 (source -> infra allowed, 2 imports)",
+        "No upward or skipping edge found; ALLOWED in bin/map.test.mjs:234 (source -> infra allowed, 6 imports)",
         "feature -> infra skips entity: allowed, shown as a bypass"
       ]
     },
@@ -409,17 +438,17 @@
       "dot": "cyan",
       "title": "Notable modules",
       "items": [
-        "feature (47 files incl. curate/): check, context, context-check, guard-dispatch, git-guard, agent-isolation, log-stub, log-sweep, search, serve, setup, sync",
-        "entity (22): layers, log, stub, backlog, ledger, skill, rule, note, guard, guard-lint, guard-match, run, run-state",
-        "infra (12): roots, config, fs, git, gh, lock, frontmatter, secrets, time, util, hook, color",
-        "source (2): claude, opencode (import only infra/config)"
+        "feature (136 files incl. curate/, audit/): check, context, context-check, guard-dispatch, git-guard, agent-isolation, log-stub, log-sweep, search, serve, setup, sync",
+        "entity (30): layers, log, stub, backlog, ledger, skill, rule, note, guard, guard-lint, guard-match, run, run-state",
+        "infra (14): roots, config, fs, git, gh, lock, frontmatter, secrets, time, util, hook, color",
+        "source (5): claude, opencode, opencode-usage, agy, agy-usage (import only infra)"
       ]
     },
     {
       "dot": "violet",
       "title": "Process boundary",
       "items": [
-        "Adapters (adapters/opencode) and hooks/hooks.json run node bin/bank.mjs <sub>; none imports bin/",
+        "Adapters (adapters/opencode, adapters/agy) and hooks/hooks.json run node bin/bank.mjs <sub>; none imports bin/",
         "Adapter tests replay fixtures dumped via BANK_DUMP_EVENTS",
         "registry.mjs imports no cmd statically: one cmd loads per run"
       ]
@@ -428,9 +457,9 @@
       "dot": "slate",
       "title": "Not drawn",
       "items": [
-        "Same-layer imports: feature 73 (18 lazy), entity 30, infra 6",
-        "bank.mjs, registry.mjs (entry): 19 lazy cmd imports, 1 entry, 1 lazy infra (roots)",
-        "Tests import bin/testkit.mjs; shelled CLIs: git, gh, claude, opencode"
+        "Same-layer imports: feature 201 (98 lazy), entity 38, infra 11",
+        "bank.mjs, registry.mjs (entry): 24 lazy cmd imports, 2 entry, 2 lazy infra",
+        "Tests import bin/testkit.mjs; shelled CLIs: git, gh, claude, opencode, agy"
       ]
     }
   ]

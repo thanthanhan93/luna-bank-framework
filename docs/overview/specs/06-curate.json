@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "bc0f7dc439fe3af600d4526e228a84c96b2d3849"
+      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
     },
     "legend": {
       "mode": "hidden"
@@ -46,13 +46,13 @@
       "sources": [
         {
           "path": "bin/feature/curate/bg.mjs",
-          "line": 42,
-          "label": "gate order: off, breaker, unreviewed, pick, lock"
+          "line": 25,
+          "label": "trigger_logs_count = 8 settled logs"
         },
         {
           "path": "bin/entity/log-list.mjs",
-          "line": 36,
-          "label": "CURATE_AT = 5 settled logs"
+          "line": 49,
+          "label": "readSessionPids: claude, opencode, agy"
         },
         {
           "path": "bin/feature/curate/prep.mjs",
@@ -61,7 +61,7 @@
         }
       ],
       "label": "Chọn log (prep)",
-      "sublabel": "logs + stubs, >= 5 log, 1 batch",
+      "sublabel": "logs + stubs, >= 8 log, 1 batch",
       "tag": "curate-bg | /curate"
     },
     {
@@ -82,7 +82,7 @@
           "label": "ROLES: models"
         },
         {
-          "path": "commands/curate/agents/curate-extractor.md",
+          "path": "prompts/commands/curate/agents/curate-extractor.md",
           "line": 28,
           "end_line": 30,
           "label": "fact vs lesson"
@@ -125,7 +125,7 @@
       "type": "backend",
       "sources": [
         {
-          "path": "commands/curate/agents/curate-drafter.md",
+          "path": "prompts/commands/curate/agents/curate-drafter.md",
           "line": 35,
           "end_line": 40,
           "label": "destination, evidence, skips"
@@ -152,7 +152,7 @@
       "type": "backend",
       "sources": [
         {
-          "path": "commands/curate/agents/curate-writer.md",
+          "path": "prompts/commands/curate/agents/curate-writer.md",
           "line": 47,
           "label": "manifest entry and skip reasons"
         },

@@ -1,0 +1,235 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "LAY (retrieve): đường đẩy context theo CLI và đường kéo bank search",
+    "output": "docs/overview/12-retrieval-context.html",
+    "quality_profile": "showcase",
+    "locale": "en",
+    "repository": {
+      "url": "https://github.com/thanthanhan93/luna-bank-framework",
+      "provider": "github",
+      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
+    }
+  },
+  "stages": [
+    { "label": "Nguồn trong bank" },
+    { "label": "Producer" },
+    { "label": "Kênh theo CLI" },
+    { "label": "Session / Subagent" }
+  ],
+  "nodes": [
+    {
+      "id": "protocol",
+      "type": "database",
+      "label": "protocol/",
+      "sublabel": "glossary.md, protocol.md",
+      "stage": 0,
+      "row": 0,
+      "tag": "framework",
+      "sources": [
+        { "path": "bin/feature/context.mjs", "line": 25, "end_line": 28 }
+      ]
+    },
+    {
+      "id": "rules",
+      "type": "database",
+      "label": "rules/",
+      "sublabel": "project + global",
+      "stage": 0,
+      "row": 1,
+      "tag": "nguyên rule, không cắt",
+      "sources": [
+        { "path": "bin/feature/context.mjs", "line": 31, "end_line": 42 }
+      ]
+    },
+    {
+      "id": "skills",
+      "type": "database",
+      "label": "skills/",
+      "sublabel": "project index + symlinks",
+      "stage": 0,
+      "row": 2,
+      "tag": "skills-sync",
+      "sources": [
+        { "path": "bin/feature/context.mjs", "line": 72 },
+        { "path": "bin/feature/skills-sync.mjs", "line": 57, "end_line": 73 }
+      ]
+    },
+    {
+      "id": "knowledge",
+      "type": "database",
+      "label": "knowledge/",
+      "sublabel": "notes .md",
+      "stage": 0,
+      "row": 3,
+      "tag": "invalid_at",
+      "sources": [
+        { "path": "bin/entity/note.mjs", "line": 7 }
+      ]
+    },
+    {
+      "id": "switch",
+      "type": "security",
+      "label": "context off|on",
+      "sublabel": "main vs subagent",
+      "stage": 1,
+      "row": 0,
+      "tag": "context-switch.mjs",
+      "sources": [
+        { "path": "bin/entity/context-switch.mjs", "line": 7, "end_line": 8 }
+      ]
+    },
+    {
+      "id": "ctx",
+      "type": "backend",
+      "label": "bank context",
+      "sublabel": "main | subagent --cli",
+      "stage": 1,
+      "row": 1,
+      "tag": "context.mjs",
+      "sources": [
+        { "path": "bin/feature/context.mjs", "line": 140, "end_line": 179 }
+      ]
+    },
+    {
+      "id": "valid",
+      "type": "security",
+      "label": "isInvalid",
+      "sublabel": "loại note invalid_at",
+      "stage": 1,
+      "row": 2,
+      "tag": "note.mjs",
+      "sources": [
+        { "path": "bin/entity/note.mjs", "line": 13 },
+        { "path": "bin/feature/search.mjs", "line": 134 }
+      ]
+    },
+    {
+      "id": "search",
+      "type": "backend",
+      "label": "bank search",
+      "sublabel": "BM25 + bge-m3, rrf()",
+      "stage": 1,
+      "row": 3,
+      "tag": "search.mjs",
+      "sources": [
+        { "path": "bin/feature/search.mjs", "line": 60 },
+        { "path": "bin/feature/search.mjs", "line": 259 }
+      ]
+    },
+    {
+      "id": "cc_hook",
+      "type": "cloud",
+      "label": "Claude Code",
+      "sublabel": "hooks.json + ~/.claude",
+      "stage": 2,
+      "row": 0,
+      "tag": "OUT_MAX 10k",
+      "sources": [
+        { "path": "hooks/hooks.json", "line": 3, "end_line": 59 }
+      ]
+    },
+    {
+      "id": "oc_hook",
+      "type": "cloud",
+      "label": "opencode",
+      "sublabel": "bank.js: cache sys",
+      "stage": 2,
+      "row": 1,
+      "tag": "e.system",
+      "sources": [
+        { "path": "adapters/opencode/bank.js", "line": 179, "end_line": 214 }
+      ]
+    },
+    {
+      "id": "agy_hook",
+      "type": "cloud",
+      "label": "agy",
+      "sublabel": "bank.mjs: injectSteps",
+      "stage": 2,
+      "row": 2,
+      "tag": ".agents/skills",
+      "sources": [
+        { "path": "adapters/agy/bank.mjs", "line": 105, "end_line": 120 }
+      ]
+    },
+    {
+      "id": "db",
+      "type": "database",
+      "label": "bank:.cache/bank.db",
+      "sublabel": "FTS5 + vectors",
+      "stage": 2,
+      "row": 3,
+      "tag": "sync khi stale",
+      "sources": [
+        { "path": "bin/feature/search.mjs", "line": 128, "end_line": 146 }
+      ]
+    },
+    {
+      "id": "main",
+      "type": "frontend",
+      "label": "Main session",
+      "sublabel": "glossary, protocol, rules, skills",
+      "stage": 3,
+      "row": 1,
+      "tag": "SessionStart"
+    },
+    {
+      "id": "child",
+      "type": "frontend",
+      "label": "Subagent / Worker",
+      "sublabel": "rules + skills project",
+      "stage": 3,
+      "row": 2,
+      "tag": "SUBAGENT_SWITCHABLE"
+    }
+  ],
+  "flows": [
+    { "id": "f1", "from": "protocol", "to": "ctx", "label": "glossary, protocol", "variant": "emphasis" },
+    { "id": "f2", "from": "rules", "to": "ctx", "label": "rules nguyên văn", "variant": "emphasis" },
+    { "id": "f3", "from": "skills", "to": "ctx", "label": "skills ≤40 dòng", "variant": "emphasis" },
+    { "id": "f4", "from": "knowledge", "to": "valid", "label": "notes", "variant": "default" },
+    { "id": "f5", "from": "valid", "to": "ctx", "label": "INDEX (agy)", "variant": "default" },
+    { "id": "f6", "from": "valid", "to": "search", "label": "note hợp lệ", "variant": "default" },
+    { "id": "f7", "from": "switch", "to": "ctx", "label": "off: im lặng", "variant": "security" },
+    { "id": "f8", "from": "ctx", "to": "cc_hook", "label": "stdout", "variant": "emphasis" },
+    { "id": "f9", "from": "ctx", "to": "oc_hook", "label": "execFile", "variant": "emphasis" },
+    { "id": "f10", "from": "ctx", "to": "agy_hook", "label": "execFile", "variant": "emphasis" },
+    { "id": "f11", "from": "cc_hook", "to": "main", "label": "SessionStart", "variant": "emphasis" },
+    { "id": "f12", "from": "oc_hook", "to": "main", "label": "e.system", "variant": "emphasis" },
+    { "id": "f13", "from": "agy_hook", "to": "main", "label": "injectSteps", "variant": "emphasis" },
+    { "id": "f14", "from": "cc_hook", "to": "child", "label": "SubagentStart", "variant": "dashed" },
+    { "id": "f15", "from": "oc_hook", "to": "child", "label": "parentID/worker", "variant": "dashed" },
+    { "id": "f16", "from": "agy_hook", "to": "child", "label": "isChild/worker", "variant": "dashed" },
+    { "id": "f17", "from": "search", "to": "db", "label": "sync", "variant": "dashed" },
+    { "id": "f18", "from": "search", "to": "main", "label": "KÉO: hits", "variant": "default" }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "Đẩy lúc SessionStart (Main vs Subagent)",
+      "items": [
+        "Main: Claude Code nạp glossary, protocol, rules, skills (global qua ~/.claude symlink); opencode nạp 4 phần + rules --global (cache sys); agy nạp glossary, protocol, index, rules --global, skills (injectSteps).",
+        "Subagent / Orca worker: chỉ nhận rules + skills project qua context subagent --cli <cli> (SUBAGENT_SWITCHABLE loại glossary, protocol, index).",
+        "OUT_MAX 10000 ký tự/lệnh; rule không cắt giữa chừng (quá cap chỉ in path); context off|on tách riêng main và subagent."
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "Kéo theo yêu cầu (bank search)",
+      "items": [
+        "bank search: FTS5 BM25 + Ollama bge-m3, hợp nhất rrf() (mặc định 5 hit); bank:.cache/bank.db tự sync khi hash đổi.",
+        "Ollama lỗi hoặc host không loopback: # mode: fts-only (ADR 0036)."
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Lọc & chi tiết",
+      "items": [
+        "isInvalid loại note có invalid_at khỏi INDEX và bank search.",
+        "Chi tiết per-CLI (resume, skills-sync, gaps) xem docs/guide/ và trang 04-adapter-parity."
+      ]
+    }
+  ]
+}
