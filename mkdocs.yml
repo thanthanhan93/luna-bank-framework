@@ -73,6 +73,7 @@ nav:
   - Backlog: backlog.md
   - Curate: curate.md
   - Orchestration: orchestration.md
+  - pstack: pstack.md
   - Audit: audit.md
   - Guards: guards.md
   - Search: search.md

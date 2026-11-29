@@ -13,6 +13,7 @@ Spec và protocol vẫn là nguồn định nghĩa chính thức; mỗi trang n�
 | Việc nào đang chờ, và Kanban hoạt động ra sao? | [Backlog](backlog.md) |
 | Log được xử lý thành tri thức thế nào? | [Curate](curate.md) |
 | Việc được chia cho agent khác ra sao, và tôi chờ gì? | [Orchestration](orchestration.md) |
+| pstack có những playbook, skill, principle nào và chạy qua lead/dispatcher ra sao? | [pstack](pstack.md) |
 | Hệ thống đo chính nó thế nào? | [Audit](audit.md) |
 | Hành vi nào được kiểm tra tự động? | [Guards](guards.md) |
 | Tìm thông tin trong bank thế nào, và khi tìm lỗi thì sao? | [Search](search.md) |
