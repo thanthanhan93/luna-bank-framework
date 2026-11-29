@@ -41,7 +41,7 @@ Vì vậy, trong một công việc bạn có thể thấy cả subagent trong s
 |---|---|
 | Bạn | Giao mục tiêu, trả lời quyết định cần thiết và duyệt từng PR trước khi merge. |
 | Session điều phối | Chia việc, giao task, theo dõi kết quả và hỏi bạn khi không thể tự quyết theo yêu cầu đã giao. |
-| Lead | Khi một backlog item có lead, lead điều phối phần việc của item, xem kết quả và mở PR; lead không tự merge. Lead chỉ sửa backlog item, session log và merge nhánh mặc định vào nhánh item; item quá nhỏ hoặc `worker-start` lỗi thì lead hỏi session điều phối thay vì tự code. |
+| Lead | Khi một backlog item có lead, lead điều phối phần việc của item, xem kết quả và mở PR; lead không tự merge. Lead chỉ sửa backlog item, session log, merge từng nhánh worktree con vào nhánh item rồi xóa worktree con đó, và merge nhánh mặc định vào nhánh item; item quá nhỏ hoặc `worker-start` lỗi thì lead hỏi session điều phối thay vì tự code. |
 | Brainstormer | Hỏi bạn tới khi mục tiêu có đích kiểm tra được đúng/sai, viết backlog item và chuyển cho session điều phối khi bạn bảo. Không tạo worktree, không sửa file repo, không chạy worker. |
 | Worker | Thực hiện task được giao và báo kết quả hoặc lỗi. Worker có thể là implementer, reviewer, researcher hoặc vai trò khác. |
 | Reviewer | Đối chiếu thay đổi với mục tiêu và báo những điểm cần sửa. Reviewer của thay đổi implementer phải độc lập với người viết. |
@@ -186,8 +186,8 @@ Ba điều cần nhớ khi đọc bảng:
 
 ??? note "Bước 4: khởi động lead"
     `orca orchestration run-create` phải thành công trước `worker-start` đầu tiên.
-    Spec của lead mở đầu bằng `Read <worker-md> before anything else.`, rồi `Read <role-md> and act as that role.`, rồi gọi `poteto-mode`; `<worker-md>` phải là đường dẫn tuyệt đối tồn tại thật.
-    Sau `worker-start`, `bank ledger-hook` tự đăng ký role của terminal từ dòng `Read .../prompts/agents/<role>.md` trong spec; `bank role-register --role lead --item <id>` chỉ là lệnh dùng tay khi hook không chạy.
+    Spec của lead mở đầu bằng `Read <worker-md> before anything else.`, rồi `/lead <id>`; `<worker-md>` phải là đường dẫn tuyệt đối tồn tại thật, và `prompts/commands/lead/SKILL.md` giữ quy trình của lead.
+    Sau `worker-start`, `bank ledger-hook` tự đăng ký role của terminal là `lead` từ dòng `/lead <id>` hoặc tham chiếu `prompts/commands/lead/SKILL.md` trong spec (khi không có dòng `prompts/agents/<role>.md`); `bank role-register --role lead --item <id>` chỉ là lệnh dùng tay khi hook không chạy.
     Lead chạy model `role-lead` của claude, không truyền `--effort`. Mỗi item chỉ có một lead.
 
 ??? note "Bước 6: vòng review và escalation"
@@ -329,7 +329,7 @@ Các lệnh Orca ở đây dùng executable `orca`; skill orchestration quy đ�
 - Preset và điều phối CLI: `prompts/protocol/dispatch.md`; model: `prompts/pstack/models.md`.
 - Chuỗi nối role-map, context theo role và guard chặn spec thiếu role: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`.
 - Trạng thái backlog và quyền merge: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`.
-- Vai trò: `prompts/agents/lead.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
+- Vai trò: `prompts/commands/lead/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
 - Brainstormer và dispatcher: `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`.
 - Chọn CLI, preset và model: `prompts/protocol/dispatch.md`, `prompts/pstack/models.md`.
 - Liên kết item: `prompts/protocol/backlog.md`; hành vi đã kiểm: `docs/spec/orchestrate/README.md`.

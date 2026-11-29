@@ -6,7 +6,7 @@ import { ROOT } from '../infra/roots.mjs';
 import { parse } from '../infra/frontmatter.mjs';
 
 const AGENTS_DIR = join(ROOT, 'prompts', 'agents');
-const EXPECTED = ['comment-sicko', 'dumbee', 'implementer', 'lead', 'poteto-agent', 'researcher', 'reviewer', 'thermo-nuclear-reviewer', 'thinker'];
+const EXPECTED = ['comment-sicko', 'dumbee', 'implementer', 'poteto-agent', 'researcher', 'reviewer', 'thermo-nuclear-reviewer', 'thinker'];
 
 test('agents/*.md define the exact role set without pinned models', () => {
   const files = readdirSync(AGENTS_DIR).filter(f => f.endsWith('.md')).sort();

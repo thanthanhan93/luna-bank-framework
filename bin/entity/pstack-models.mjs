@@ -171,7 +171,7 @@ export function registryProblems(text, frameworkDir) {
   if (!dispatchText.trim()) bad.push('prompts/protocol/dispatch.md: missing or empty');
   const { roles, presets, models, effort } = parseModels(text, dispatchText);
 
-  const roleSet = new Set();
+  const roleSet = new Set(['lead']);
   for (const { role, file } of roles) {
     roleSet.add(role);
     const full = safePath(frameworkDir, file);

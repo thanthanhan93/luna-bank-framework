@@ -172,9 +172,9 @@ test('registryProblems: real repo is clean, accepts bare cells, and reports fixt
     '| --- | --- |',
     '| implementer | prompts/agents/implementer.md |',
     '## Presets',
-    '| preset | implementer |',
-    '| --- | --- |',
-    '| cheap (default) | claude |',
+    '| preset | implementer | lead |',
+    '| --- | --- | --- |',
+    '| cheap (default) | claude | claude |',
     '',
   ].join('\n'));
   const cleanText = [

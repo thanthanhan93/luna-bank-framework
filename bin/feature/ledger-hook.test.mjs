@@ -389,7 +389,7 @@ test('verdict normalization maps aliases, handles bold **VERDICT:**, and stores 
 test('orca worker-start registers role-map from spec, falls back to worker-show when terminal omitted, and skips unknown or --task/--retry-of', (t) => {
   const { root, bank, repo, wt, proj, env } = makeSandbox(t);
   const specLead = join(root, 'lead-spec.md');
-  writeFileSync(specLead, 'Read prompts/agents/lead.md and act as that role.\n');
+  writeFileSync(specLead, 'Read prompts/commands/lead/SKILL.md and act as that role.\n');
 
   // 1. Inline --spec with worker role and terminal in output registers role-map immediately.
   const r1 = runHook('claude', {
@@ -452,12 +452,27 @@ exit 1
   assert.equal(r4.status, 0);
   assert.equal(readRoleEntry('term_reg_unknown', bank), null);
 
+  // 5. /lead <item-id> spec registers role 'lead' (mode 'main') and attributes dispatch row.
+  const r5 = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-reg-5',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: { command: `orca orchestration worker-start --agent claude --worktree path:${wt} --spec "Read /abs/worker.md before anything else.\n/lead feat-ledger" --json` },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_reg5', terminal: 'term_reg_lead_slash' } }),
+  }, { cwd: repo, env });
+  assert.equal(r5.status, 0);
+  const leadSlashEntry = readRoleEntry('term_reg_lead_slash', bank);
+  assert.equal(leadSlashEntry?.role, 'lead');
+  assert.equal(leadSlashEntry?.mode, 'main');
+
   const rows = readActions({ project: proj, bank });
   assert.deepEqual(rows.map(r => [r.meta?.dispatch_id, r.role, r.actor ?? null]), [
     ['ctx_reg1', 'implementer', 'term_reg_impl'],
     ['ctx_reg2', 'lead', 'term_reg_lead'],
     ['ctx_reg3', '?', 'term_reg_task'],
     ['ctx_reg4', 'not-a-role', 'term_reg_unknown'],
+    ['ctx_reg5', 'lead', 'term_reg_lead_slash'],
   ]);
 });
 
@@ -501,4 +516,24 @@ test('orca worker-start with --spec-file - heredoc and piped heredoc resolves ro
     ['ctx_hd1', 'reviewer', 'term_hd_rev'],
     ['ctx_hd2', 'implementer', 'term_hd_impl'],
   ]);
+});
+
+test('orca worker-start registers reviewer when spec has both prompts/agents/reviewer.md and prompts/commands/lead/SKILL.md', (t) => {
+  const { bank, repo, wt, proj, env } = makeSandbox(t);
+  const r = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-rev-lead-mention',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: {
+      command: `orca orchestration worker-start --agent claude --worktree path:${wt} --spec "Read prompts/agents/reviewer.md and act as that role.\nDo not touch prompts/commands/lead/SKILL.md." --json`,
+    },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_rev_mention', terminal: 'term_rev_mention' } }),
+  }, { cwd: repo, env });
+  assert.equal(r.status, 0);
+  const entry = readRoleEntry('term_rev_mention', bank);
+  assert.equal(entry?.role, 'reviewer');
+  assert.equal(entry?.mode, 'worker');
+  const rows = readActions({ project: proj, bank });
+  assert.equal(rows.at(-1)?.role, 'reviewer');
 });
