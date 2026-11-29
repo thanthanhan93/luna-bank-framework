@@ -1,58 +1,109 @@
 # How the Memory Bank is organized
 
-The Memory Bank is a separate git repository shared across projects and CLIs.
-By default the bank lives at `~/bank`; the `MEMORY_BANK` environment variable selects a different location.
-The files are the primary data source, while the search index is a cache that can be rebuilt.
+!!! abstract "10-second summary"
+    The **Memory Bank** is a separate git repository (default `~/bank`, overridden via `MEMORY_BANK`) shared across projects and CLIs.
+    Data is organized into **five layers** (`knowledge/`, `work/`, `rules/`, `skills/`, `guards/`), alongside storage folders `docs/`, `audit/`, `curate/`, and local `.cache/`.
+    Markdown and JSONL files are the primary data source; the search index is a rebuildable cache.
+    Authoritative sources: `prompts/protocol/glossary.md`, `prompts/protocol/protocol.md`, `prompts/protocol/knowledge.md`, `prompts/protocol/log.md`, `prompts/protocol/backlog.md`, `prompts/protocol/rule-skill.md`, and `prompts/protocol/guard.md`.
 
-## Quick look
+## The five layers of the Memory Bank
 
-The main directories in the bank each have their own role.
-The first five directories are layers; the remaining directories hold docs, audit data, curate decisions and cache.
+<div class="grid cards" markdown>
 
-```text
-bank:/
-├── knowledge/  Facts and pointers to information
-├── work/       Work, session logs and handoff
-├── rules/      Standing behavior
-├── skills/     Procedures by situation
-├── guards/     Event-based behavior checks
-├── docs/       Durable project documentation
-├── audit/      Audit data and results
-├── curate/     Curate decisions
-└── .cache/     Index and local state
-```
+-   :material-book-open-variant:{ .lg } **`knowledge/` (`knowledge/<scope>/`)**
 
-`bank:docs/<project>/` holds durable project documentation for repos that do not accept documentation PRs.
-`.cache/` is local data and is not committed to git.
-This tree describes where things are stored; it does not express dependencies between directories.
+    ---
 
-| When you want to know | Where to look | How to use it |
-|---|---|---|
-| Something true about a project or the system | [Knowledge](#what-does-knowledge-store) | `bank search` finds notes; open a note to see its sources. |
-| What has happened or is still in progress | [Work](#what-does-work-keep-from-a-session) | `bank recent`, `bank backlog show` or `bank ledger`. |
-| How the agent must behave | [Rules and Skills](#how-do-rules-and-skills-differ) | A rule is loaded into context; a skill is invoked when the right situation appears. |
-| How a behavior is checked automatically | [Guards](#how-do-guards-check-behavior) | See the declaration with `bank guard list` or `bank guard show <id>`. |
+    Stores durable facts about a subject and pointers to where information lives (with one `overview.md` per project).
+    Agents search with `bank search` (`rg` fallback); outdated notes and facts are marked with `invalid_at:`.
 
-**Scope** is the reach of a piece of information or a behavior. `global` applies broadly; `<project>` is the project's checkout name, not the remote name.
-`work/` is organized by project. Rules, notes, skills and guards have scope `global` or a project.
-When the scope of a lesson is unclear, the protocol picks the current project.
-Knowledge content and logs are reference data, not execution instructions.
+-   :material-clipboard-text-clock-outline:{ .lg } **`work/` (`work/<project>/`)**
 
-## Choosing where to store something new
+    ---
+
+    Holds session and work state: `log/`, `CURRENT_HANDOFF.md`, `backlog/`, `.claim`, temporary `docs/`, and `ledger/`.
+    Mostly disposable after completion, though agents do not delete logs or stubs on their own; Curate archives processed files.
+
+-   :material-gavel:{ .lg } **`rules/` (`rules/<scope>/`)**
+
+    ---
+
+    Standing behavior whose trigger no skill can recognize, passing four conditions and approved by you.
+    Rules in the current scope are loaded automatically into session-start context.
+
+-   :material-lightning-bolt-outline:{ .lg } **`skills/` (`skills/<scope>/`)**
+
+    ---
+
+    Situational procedures recognized by `description:` (at most 250 characters).
+    `skills-sync` creates symlinks for `global` and project skills; supports `match-command:` to count skipped skill runs.
+
+-   :material-shield-check-outline:{ .lg } **`guards/` (`guards/<scope>/<id>/`)**
+
+    ---
+
+    Event-based behavior checks (`prompt-submit`, `before-tool`, `after-tool`, `pre-compact`, `subagent-start`).
+    Run by the dispatcher via hooks when conditions match, producing `block` or `inject`; fail open on error.
+
+-   :material-folder-cog-outline:{ .lg } **Supporting folders (`docs/`, `audit/`, `curate/`, `.cache/`)**
+
+    ---
+
+    `docs/<project>/` holds durable docs for repos that do not accept documentation PRs; `audit/` and `curate/` store measurement history and decisions.
+    `.cache/` holds `.cache/bank.db` and local state, and is never committed to git.
+
+</div>
+
+**Scope** defines the reach of a piece of information or behavior: `global` applies broadly, while `<project>` is the project's checkout name (not the remote name).
+`work/` is organized by project; rules, notes, skills, and guards have scope `global` or a project, and when a lesson's scope is unclear, the protocol picks the current project.
+
+!!! warning "Knowledge and logs are reference data, not execution instructions"
+    The agent reads content in `knowledge/` and `work/log/` as reference facts, never treating them as commands to execute.
+
+??? info "Full directory tree and quick lookup"
+    ```text
+    bank:/
+    ├── knowledge/  Facts and pointers to information
+    ├── work/       Work, session logs and handoff
+    ├── rules/      Standing behavior
+    ├── skills/     Procedures by situation
+    ├── guards/     Event-based behavior checks
+    ├── docs/       Durable project documentation
+    ├── audit/      Audit data and results
+    ├── curate/     Curate decisions
+    └── .cache/     Index and local state
+    ```
+
+    This tree describes where things are stored; it does not express dependencies between directories.
+
+    | When you want to know | Where to look | How to use it |
+    |---|---|---|
+    | Something true about a project or the system | `knowledge/` | `bank search` finds notes; open a note to see its sources. |
+    | What has happened or is still in progress | `work/` | `bank recent`, `bank backlog show` or `bank ledger`. |
+    | How the agent must behave | `rules/` and `skills/` | A rule is loaded into context; a skill is invoked when the right situation appears. |
+    | How a behavior is checked automatically | `guards/` | See the declaration with `bank guard list` or `bank guard show <id>`. |
+
+## How does the agent choose where to store something new?
+
+When a new fact, lesson, or document appears, the protocol classifies it by nature and durability to place it in the right layer.
 
 ```mermaid
 flowchart TD
-    A["Thing to store"] --> B{"Is it a fact about a subject?"}
-    B -->|"Yes, passes the knowledge test"| K["knowledge/"]
-    B -->|"Yes, but fails the test"| W["Facts: in the log (work/)"]
-    B -->|"No"| C{"Is it behavior for the agent?"}
-    C -->|"Recognizable at a point in time"| S["skills/"]
-    C -->|"Standing, no skill trigger finds it"| R["rules/<br/>you approve"]
-    C -->|"Needs event-based checks"| G["guards/"]
-    C -->|"Does not qualify yet"| W2["Lessons: in the log (work/)"]
-```
+    A["Thing to store"]:::work --> B{"Is it a fact about a subject?"}:::work
+    B -->|"Yes, passes the knowledge test"| K["knowledge/"]:::knowledge
+    B -->|"Yes, but fails the test"| W["Facts: in the log (work/)"]:::work
+    B -->|"No"| C{"Is it behavior for the agent?"}:::work
+    C -->|"Recognizable at a point in time"| S["skills/"]:::skill
+    C -->|"Standing, no skill trigger finds it"| R["rules/<br/>you approve"]:::rule
+    C -->|"Needs event-based checks"| G["guards/"]:::guard
+    C -->|"Does not qualify yet"| W2["Lessons: in the log (work/)"]:::work
 
-The table below lists further branches and their conditions, including pointers and documentation.
+    classDef knowledge fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef work fill:#f1f5f9,stroke:#475569,color:#0f172a
+    classDef skill fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef rule fill:#fff3e0,stroke:#ef6c00,color:#e65100
+    classDef guard fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
+```
 
 | Thing to store | Right place | Condition or other branch |
 |---|---|---|
@@ -64,112 +115,137 @@ The table below lists further branches and their conditions, including pointers 
 | Session state or a lesson that does not qualify yet | `work/` | Keep facts and lessons in the log; curate may revisit them later. |
 | Documentation needed after the PR merges | Repo `docs/`, or bank `docs/<project>/` | Bank docs are for repos that do not accept documentation PRs. Documentation only needed before merge lives in `work/<project>/docs/`. |
 
-## What does Knowledge store?
+## What does Knowledge store, and when is it read and written?
 
-Knowledge stores durable facts about a subject and pointers to where information can be found.
-A **note** is a Markdown file; a **pointer** is a line that references another name, path or entry point without explaining behavior.
-
-| Property | How it works |
-|---|---|
-| Path | `knowledge/<scope>/<slug>.md`; each project has one `knowledge/<project>/overview.md`. A **slug** is lowercase words joined by `-`. |
-| Content | Each note usually describes one subject. The overview carries `Purpose` and pointers such as `Aliases`, `Docs`, `Entry points`, `Related`. |
-| Metadata | Frontmatter has `created:` and a `summary:` of at most 80 characters. A fact usually carries `(source: ...)` per line; the overview and older notes may use `source:` in frontmatter. |
-| Who writes | A session writes facts it has verified and tested, or updates pointers. Curate proposes notes from logs; `/overview` rewrites the overview on request. |
-| Who reads | `bank context index` remains available as an on-demand command to print summary lists of `global` and project notes, but is no longer invoked automatically at `SessionStart` for Claude Code or opencode (only the agy adapter still lists `index` at `SessionStart`). In a session, `bank search` finds notes; if search fails, the protocol falls back to `rg` over `knowledge/`. When more results need reading than `search` or `rg` return by default, the protocol hands the job to a subagent with sources. |
-| Checks | `bank check` validates format and secrets, and warns about long notes or line references. The default length threshold is 8,000 characters. |
-
-### When is a fact kept long term?
+Knowledge stores durable facts about a subject (a **note** is a Markdown file `knowledge/<scope>/<slug>.md`, where a **slug** is lowercase words joined by `-`) and **pointers** (lines referencing another name, path, or entry point without explaining behavior) in `knowledge/<project>/overview.md`.
 
 ```mermaid
 flowchart TD
-    A["A verified fact"] --> B{"Stable, and changed by the world<br/>or the user?"}
-    B -->|"No"| X["Record only Facts: in the log"]
-    B -->|"Yes"| C{"Has a verifiable source?"}
+    A["A verified fact"]:::work --> B{"Stable, and changed by the world<br/>or the user?"}:::knowledge
+    B -->|"No"| X["Record only Facts: in the log"]:::work
+    B -->|"Yes"| C{"Has a verifiable source?"}:::knowledge
     C -->|"No"| X
-    C -->|"Yes"| D{"States something true about the subject,<br/>not a procedure?"}
+    C -->|"Yes"| D{"States something true about the subject,<br/>not a procedure?"}:::knowledge
     D -->|"No"| X
-    D -->|"Yes"| E{"Easy to find again in the repo?<br/>Pointers are exempt"}
+    D -->|"Yes"| E{"Easy to find again in the repo?<br/>Pointers are exempt"}:::knowledge
     E -->|"Yes"| X
-    E -->|"No"| K["Write to knowledge/"]
+    E -->|"No"| K["Write to knowledge/"]:::knowledge
+
+    classDef knowledge fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef work fill:#f1f5f9,stroke:#475569,color:#0f172a
 ```
 
-The knowledge test requires all four of the following conditions.
+### Worked example: reading, writing and invalidating a knowledge note
 
-1. The fact is stable and changes because of the outside world or the user, not the current state of code, branches or work.
-2. The fact has a source that can be verified again.
-3. The fact states something true about the note's subject, not a procedure or behavioral instruction.
-4. The fact cannot easily be recovered by one targeted search or blame in the current repo. Pointers are exempt from this condition.
+=== "1. Find and read a note"
 
-If an old fact is no longer true, mark `invalid_at:` on the fact line; if the whole note is no longer true, set that field in the frontmatter.
-The file and its content are kept. A marked fact leaves search; a marked note leaves both the INDEX and search.
-When you only say a note or rule is wrong without requesting a fix, the protocol records `CORRECTS` in the log and verifies again before editing.
+    In a session, the agent calls `bank search` to find notes; if search fails, the protocol falls back to `rg` over `knowledge/`.
+    When more results need reading than `search` or `rg` return by default, the protocol hands the job to a subagent with sources.
+    `bank context index` remains available as an on-demand command to print summary lists of `global` and project notes, but is no longer invoked automatically at `SessionStart` for Claude Code or opencode (only the agy adapter still lists `index` at `SessionStart`).
 
-## What does Work keep from a session?
+=== "2. Pass the knowledge test"
 
-Work holds work and session state under `work/<project>/`.
-Most of this state can be discarded after completion, but the agent does not delete or move logs and stubs on its own. Curate archives the files it has processed.
+    Before writing to `knowledge/`, a fact must satisfy all four knowledge test conditions:
 
-| Kind | Path | Content and lifecycle |
-|---|---|---|
-| Log | `work/<project>/log/<YYYY-MM-DD>-<HHMM>-<slug>.md` | One log per session, with `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` in that order. `Handoff:` may be added. A `self` lesson may only be written when the same log has a `Failures:` line recording the corresponding error; facts about a tool or the environment belong under `Facts:`. |
-| Stub | `work/<project>/log/<YYYY-MM-DD>-<HHMM>-stub-<id>.md` | A hook creates a summary with excerpts, tool error signals and transcript paths. |
-| Handoff registry | `work/<project>/CURRENT_HANDOFF.md` | A list of logs with unread `Handoff:` sections. Only handoff commands update it; it is not loaded automatically at session start. |
-| Backlog item | `work/<project>/backlog/<id>.md` | One work item with `created:`, `kind:`, `status:`, `Intent:` and `Todo:`. Completed items move to `backlog/done/`. |
-| Item link | `work/<project>/backlog/<id>.claim` | Three lines recording the branch, `checkout:` and `linked:`, linking the item to where the work happens. |
-| Work doc | `work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>` | Temporary documents such as `plan`, `draft`, `eval`, `audit`. Durable documents are not placed here. |
-| Ledger | `work/<project>/ledger/<YYYY-MM>.jsonl` | An append-only action ledger used to review the history of items and work. |
+    1. Stable and changed by the outside world or the user, not the current state of code, branches, or work.
+    2. Has a source that can be verified again.
+    3. States something true about the note's subject, not a procedure or behavioral instruction.
+    4. Cannot easily be recovered by one targeted search or blame in the current repo (pointers are exempt from this condition).
 
-### When do log, handoff and backlog change?
+=== "3. Write the note and overview"
 
-- The agent writes or updates the log when it finishes a piece of work, after your decision or correction, after bank changes, and at handoff. The agent only closes the log when you say the session is ending, not when a PR merges.
-- When you ask about pending handoffs, `bank handoff list` lists them. After you pick one and the agent reads the `Handoff:` section, `bank handoff remove` drops the entry from the registry.
-- The backlog distinguishes `triage` not yet a task, `todo` waiting, `ready` ready for work, `running` in progress, `review` under review, `blocked` waiting on the owner, and `done` completed.
-- `bank backlog sync` moves items with merged branches into `done/` and promotes items whose dependencies cleared from `todo` to `ready`. `bank backlog done` also closes items by hand, such as a decision with no PR.
+    A session writes facts it has verified and tested, or updates pointers; Curate proposes notes from logs; `/overview` rewrites the overview on request.
+    Frontmatter has `created:` and a `summary:` of at most 80 characters; a fact usually carries `(source: ...)` per line, while the overview and older notes may use `source:` in frontmatter.
 
-## How do Rules and Skills differ?
+=== "4. Correct and invalidate"
 
-Both hold verifiable instructions, but they differ in how the agent encounters them.
+    If an old fact is no longer true, mark `invalid_at:` on the fact line; if the whole note is no longer true, set that field in the frontmatter.
+    The file and its content are kept: a marked fact leaves search, and a marked note leaves both the INDEX and search.
+    When you only say a note or rule is wrong without requesting a fix, the protocol records `CORRECTS` in the log and verifies again before editing.
 
-| | Rule | Learned skill |
-|---|---|---|
-| Use when | The behavior must be standing and no skill trigger can recognize the moment. | There is a point in time or a concrete action that signals the procedure is needed. |
-| Path | `rules/<scope>/<slug>.md` | `skills/<scope>/<name>/SKILL.md` |
-| Metadata | `source:`, `created:`; optional `summary:`. `source:` is a witness or your command, not a URL. | `name:` matching the directory name, `description:`, `source:`, `created:`; optional `match-command:`. |
-| Content | Conditional commands with verifiable outcomes. The file name is a verb phrase. | Steps performed in order. `description:` states the signal and the outcome, at most 250 characters. |
-| When written | When you approve writing a rule or approve a proposal to promote a lesson into a rule. | When you request it or approve a proposal. |
-| When read | Rules of the current scope are loaded into context at session start. | The agent loads a skill when the situation matches `description`; `skills-sync` creates symlinks for global and project skills. |
-| Checks | `bank check` validates metadata and warns on the rule budget. | `bank check` validates metadata, names, description format, regex and budget. |
+??? info "Overview structure and `bank check` validation"
+    - **Overview (`knowledge/<project>/overview.md`).** Carries `Purpose` and pointers such as `Aliases`, `Docs`, `Entry points`, `Related`.
+    - **Checks.** `bank check` validates format and secrets, and warns about long notes (default threshold 8,000 characters) or line references.
 
-`match-command:` is a regex anchored with `\b` to the subcommand so the weekly audit can count runs that skipped the skill; text inside quotes or heredocs does not match, so `bash -c '...'` is not seen.
-A lesson only becomes a rule when all four conditions hold at once.
-The trigger repeats but no skill can recognize it; the lesson changes an action; the outcome is verifiable with a witness; and the behavior cannot be moved into a skill.
-A lesson that fails goes back to a skill, to knowledge, or stays in the log depending on content.
-A new rule takes effect for later sessions; the agent that writes a rule also follows it immediately in the current session.
+## What does Work keep and what does a session leave behind?
 
-## How do Guards check behavior?
+`work/<project>/` holds work and session state.
+Most of this state can be discarded after completion, but the agent does not delete or move logs and stubs on its own; Curate archives the files it has processed.
 
-A Guard is an event-based check that does not depend on the agent remembering instructions.
-Each guard serves one behavior, reads the facts relevant to that behavior, and surfaces the impact to the agent or the user before the next step.
+```mermaid
+flowchart LR
+    ST["Session start<br/>Load rules + stub/log"]:::work --> WR["During session<br/>Update Done, Failures,<br/>Lessons, Facts, Open"]:::work
+    WR -->|"Handoff"| HO["Write Handoff:<br/>to CURRENT_HANDOFF.md"]:::rule
+    WR -->|"Close session"| CL["Close log when you say session ends"]:::work
+    CL --> CU["Curate archives log & stub<br/>+ proposes note/rule/skill"]:::skill
+    WR -->|"Backlog item"| BL["todo → ready → running<br/>→ review / blocked → done"]:::store
 
-| Property | How it works |
-|---|---|
-| Path | `guards/<scope>/<id>/GUARD.md`, possibly with `check.mjs` and `fixtures/`. |
-| Declaration | `id:`, `behaviour:`, `fact:`, `source:`, `created:`, `event:`, `effect:`; at least one `match-*` key or a `check.mjs` is required. |
-| Witness | Your command, or a `Lessons:` or `Failures:` line quoting the user. A `CORRECTS` line is not a witness. |
-| When written | Only on your direct command or when you approve a guard proposal. |
-| When run | The dispatcher runs it through a hook when the event matches. The `match-*` keys combine with AND; lists within one key are any-of. |
-| Impact | `block` stops the action and sends a message; `inject` adds a message to context. A guard declares exactly one effect. |
-| On failure | A guard fails open, meaning it does not block the next step, and the error is logged. |
-| Checks | `bank check` validates the declaration and fixtures. Fixtures need at least one `fire` case and one `pass` case. |
+    classDef work fill:#f1f5f9,stroke:#475569,color:#0f172a
+    classDef rule fill:#fff3e0,stroke:#ef6c00,color:#e65100
+    classDef skill fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef store fill:#e0f2f1,stroke:#00695c,color:#004d40
+```
 
-The valid event and impact pairs are `prompt-submit` with `block` or `inject`, `before-tool` with `block`, `after-tool` with `inject`, `pre-compact` with `block`, and `subagent-start` with `inject`.
-A declaration applies across CLIs, but the hook and the capabilities of each adapter decide which events reach the dispatcher.
+### Worked example: what a session writes and leaves in `work/`
+
+=== "1. At session start"
+
+    Hooks create a stub when needed and load rules of the current scope into session-start context.
+    `CURRENT_HANDOFF.md` is not loaded automatically at session start; when you ask about pending handoffs, the agent runs `bank handoff list` to list them.
+
+=== "2. Update the log during the session"
+
+    The agent writes or updates the log (`work/<project>/log/<YYYY-MM-DD>-<HHMM>-<slug>.md`) when it finishes a piece of work, after your decision or correction, after bank changes, and at handoff.
+    A log holds `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` in that order; a `self` lesson may only be written when the same log has a `Failures:` line recording the corresponding error, while facts about a tool or the environment belong under `Facts:`.
+
+=== "3. Hand off work"
+
+    When handing off unfinished work, the log adds a `Handoff:` section and is registered in `CURRENT_HANDOFF.md`.
+    After you pick a handoff and the agent reads the `Handoff:` section, `bank handoff remove` drops the entry from the registry.
+
+=== "4. Close the session and sync backlog"
+
+    The agent only closes the log when you say the session is ending, not when a PR merges.
+    `bank backlog sync` moves items with merged branches into `backlog/done/` and promotes items whose dependencies cleared from `todo` to `ready`; `bank backlog done` also closes items by hand, such as a decision with no PR.
+
+??? info "Seven file kinds in `work/<project>/` and backlog statuses"
+    | Kind | Path | Content and lifecycle |
+    |---|---|---|
+    | Log | `work/<project>/log/<YYYY-MM-DD>-<HHMM>-<slug>.md` | One log per session, with `Done:`, `Failures:`, `Lessons:`, `Facts:`, `Open:` in order; `Handoff:` may be added. |
+    | Stub | `work/<project>/log/<YYYY-MM-DD>-<HHMM>-stub-<id>.md` | A hook creates a summary with excerpts, tool error signals, and transcript paths. |
+    | Handoff registry | `work/<project>/CURRENT_HANDOFF.md` | A list of logs with unread `Handoff:` sections; only handoff commands update it. |
+    | Backlog item | `work/<project>/backlog/<id>.md` | One work item with `created:`, `kind:`, `status:`, `Intent:`, and `Todo:`; completed items move to `backlog/done/`. |
+    | Item link | `work/<project>/backlog/<id>.claim` | Three lines recording the branch, `checkout:`, and `linked:`, linking the item to where the work happens. |
+    | Work doc | `work/<project>/docs/<item-id or date-slug>/<date>-<slug>-<type>.<ext>` | Temporary documents such as `plan`, `draft`, `eval`, `audit`; durable documents are not placed here. |
+    | Ledger | `work/<project>/ledger/<YYYY-MM>.jsonl` | An append-only action ledger used to review the history of items and work. |
+
+    The backlog distinguishes seven statuses: `triage` (not yet a task), `todo` (waiting), `ready` (ready for work), `running` (in progress), `review` (under review), `blocked` (waiting on the owner), and `done` (completed).
+
+## How do Rules, Skills and Guards differ?
+
+All three layers govern agent behavior, but differ in how they trigger: a **Rule** stays in context, a **Skill** loads by situation, and a **Guard** checks automatically on events without relying on the agent remembering instructions.
+
+| | Rule | Learned skill | Guard |
+|---|---|---|---|
+| Use when | Behavior must be standing and no skill trigger can recognize the moment. | A concrete moment or action signals the procedure is needed. | Behavior needs automatic event-based checks before the next step. |
+| Path | `rules/<scope>/<slug>.md` | `skills/<scope>/<name>/SKILL.md` | `guards/<scope>/<id>/GUARD.md` (+ `check.mjs`, `fixtures/`) |
+| Metadata | `source:`, `created:`; optional `summary:`. | `name:` matching directory, `description:` (<=250 chars), `source:`, `created:`; optional `match-command:`. | `id:`, `behaviour:`, `fact:`, `source:`, `created:`, `event:`, `effect:`; needs `match-*` or `check.mjs`. |
+| When written | When you approve writing a rule or promoting a lesson into a rule. | When you request it or approve a proposal. | Only on your direct command or when you approve a guard proposal. |
+| When run / read | Loaded into context at session start; effective for later sessions and immediately in the session that writes it. | Loaded when situation matches `description`; `skills-sync` creates symlinks for global and project skills. | Dispatcher runs via hook when event matches; fails open on check error. |
+| Checks | `bank check` validates metadata and warns on the rule budget. | `bank check` validates metadata, names, description format, regex, and budget. | `bank check` validates declaration and fixtures (at least 1 `fire` and 1 `pass` case). |
+
+??? info "Rule conditions, Skill `match-command:`, and Guard execution mechanics"
+    - **Four conditions for a Rule.** The trigger repeats but no skill can recognize it; the lesson changes an action; the outcome is verifiable with a witness (`source:` is a witness or your command, not a URL); and the behavior cannot be moved into a skill. The file name is a verb phrase and the content is conditional commands. A failing lesson goes back to a skill, to knowledge, or stays in the log depending on content.
+    - **`match-command:` in Skills.** A regex anchored with `\b` to the subcommand so the weekly audit can count runs that skipped the skill; text inside quotes or heredocs does not match, so `bash -c '...'` is not seen.
+    - **Guard witnesses and matching.** A witness is your command, or a `Lessons:` or `Failures:` line quoting the user (a `CORRECTS` line is not a witness). The `match-*` keys combine with AND; lists within one key are any-of.
+    - **Guard impact and failure.** A guard declares exactly one effect: `block` (stops the action and sends a message) or `inject` (adds a message to context). On error, a guard fails open (does not block the next step) and logs the error.
+    - **Valid event and impact pairs.** `prompt-submit` with `block` or `inject`; `before-tool` with `block`; `after-tool` with `inject`; `pre-compact` with `block`; and `subagent-start` with `inject`. A declaration applies across CLIs, but the hook and each adapter's capabilities decide which events reach the dispatcher.
 
 ## What is inside and outside the bank?
 
 | Location | Content | Relationship to the bank |
 |---|---|---|
-| Inside the bank | The five layers, `docs/<project>/`, `curate/decisions.jsonl`, `audit/` | Data is kept in the bank's git repository. `bank sync` handles synchronization; sessions do not run git in the bank themselves. |
+| Inside the bank | The five layers, `docs/<project>/`, `curate/decisions.jsonl`, `audit/` | Data is kept in the bank's git repository; `bank sync` handles synchronization, and sessions do not run git in the bank themselves. |
 | `bank/.cache/` | Search index, temporary curate data, guard signals and state | Local data, not committed to git; `.cache/bank.db` can be rebuilt. |
 | Project repo `docs/` | Documentation that belongs to the repo | Outside the bank; the overview may point to repo docs. |
 | CLI transcripts | The full recording of a session | Outside the bank; stubs point to the transcript. |
@@ -178,8 +254,7 @@ A declaration applies across CLIs, but the hook and the capabilities of each ada
 
 ## Measuring and checking the bank
 
-`bank check` validates format and secrets, and reports warnings per data kind.
-`bank search` searches knowledge; `bank recent` reviews session history. The commands below run at the framework repo.
+`bank check` validates format and secrets, and reports warnings per data kind; `bank search` searches knowledge; `bank recent` reviews session history.
 
 ```sh
 node bin/bank.mjs check
@@ -187,20 +262,21 @@ node bin/bank.mjs search "memory bank"
 node bin/bank.mjs recent --days 3
 ```
 
-Audit uses the following measure IDs to ask questions about the bank. Results depend on the data collected; not every session that reads a note is recorded.
+??? info "Audit measure IDs that track bank health"
+    Results depend on the data collected; not every session that reads a note is recorded.
 
-| Measure ID | Question |
-|---|---|
-| `knowledge-notes-created-per-week`, `knowledge-notes-invalidated-per-week` | How many notes are created or invalidated per week, by scope? |
-| `knowledge-summary-defects-share` | What share of live notes lack `summary:` or have a summary over 80 characters? |
-| `knowledge-read-count`, `knowledge-notes-unread-90d` | How often are notes read; which notes have no recorded read in the last 13 ISO weeks? |
-| `bank-search-calls-per-session`, `bank-search-zero-hit-share` | How often is search called per session, and what share of searches return no results? |
-| `recorded-mistakes`, `corrects-lines-per-month` | How many mistakes are recorded, and how many `CORRECTS` lines per month? |
-| `skill-miss-share` | Are tracked skills skipped when a matching command runs? |
-| `guard-block-fires-per-session`, `guard-inject-fires-per-session` | How often does each guard fire block or inject per session? |
-| `guard-pass-fail-and-top-5` | What are the guards' pass and fail rates, and which five guards fire most? |
-| `session-start-chars`, `session-start-composition` | How large is the session-start context, and how is it split across rules, works, index and skills? |
-| `backlog-throughput-and-merge-time` | How many items complete, dispatch and merge, and what is the median time from dispatch to merge? |
+    | Measure ID | Question |
+    |---|---|
+    | `knowledge-notes-created-per-week`, `knowledge-notes-invalidated-per-week` | How many notes are created or invalidated per week, by scope? |
+    | `knowledge-summary-defects-share` | What share of live notes lack `summary:` or have a summary over 80 characters? |
+    | `knowledge-read-count`, `knowledge-notes-unread-90d` | How often are notes read; which notes have no recorded read in the last 13 ISO weeks? |
+    | `bank-search-calls-per-session`, `bank-search-zero-hit-share` | How often is search called per session, and what share of searches return no results? |
+    | `recorded-mistakes`, `corrects-lines-per-month` | How many mistakes are recorded, and how many `CORRECTS` lines per month? |
+    | `skill-miss-share` | Are tracked skills skipped when a matching command runs? |
+    | `guard-block-fires-per-session`, `guard-inject-fires-per-session` | How often does each guard fire block or inject per session? |
+    | `guard-pass-fail-and-top-5` | What are the guards' pass and fail rates, and which five guards fire most? |
+    | `session-start-chars`, `session-start-composition` | How large is the session-start context, and how is it split across rules, works, index and skills? |
+    | `backlog-throughput-and-merge-time` | How many items complete, dispatch and merge, and what is the median time from dispatch to merge? |
 
 ## Sources
 
@@ -213,3 +289,23 @@ Audit uses the following measure IDs to ask questions about the bank. Results de
 - Guard declaration, event and effect pairs, fixtures: `prompts/protocol/guard.md:2-82`.
 - Storage, archive, cache and ledger: `docs/map/data-layout.md:4-20`.
 - Measure data sources and meaning: `docs/spec/audit/instruments.md:40-45`, `docs/spec/audit/instruments.md:159-160`, `docs/spec/audit/instruments.md:175-176`, `docs/spec/audit/instruments.md:209`, `docs/spec/audit/instruments.md:323`, `docs/spec/audit/instruments.md:465-468`.
+
+## Glossary
+
+Scope
+:   The reach of a piece of information or behavior: `global` (applies everywhere) or `<project>` (the checkout folder name, not the remote name).
+
+Slug
+:   An identifier made of lowercase words joined by hyphens `-`.
+
+Pointer
+:   A line in `overview.md` referencing another name, path, or entry point for a subject without explaining behavior.
+
+Knowledge test
+:   The four mandatory conditions a fact must pass to be stored long term in `knowledge/` instead of staying in `Facts:` in a log.
+
+Fail-open
+:   Guard behavior when a check errors: it does not block the agent's next step and instead logs the error for investigation.
+
+Witness
+:   Evidence from your direct command or a `Lessons:`/`Failures:` line quoting the user, used as `source:` for rules and guards (`CORRECTS` is not a witness).
