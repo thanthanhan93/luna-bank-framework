@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Run tests
+        run: node tools/test-run.mjs --no-lock
+
+      - name: Bank check
+        run: |
+          bank=$(mktemp -d)
+          trap 'rm -rf "$bank"' EXIT
+          MEMORY_BANK="$bank" node bin/bank.mjs check
+
+      - name: Build docs
+        run: uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build --strict
+
+      - name: Check pstack playbooks
+        run: |
+          ver=$(tr -d '[:space:]' < prompts/pstack/version)
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          git -c advice.detachedHead=false clone --quiet --depth 1 --branch "v${ver}" https://github.com/michael-denyer/pstack-claude.git "$tmp/pstack"
+          mkdir -p "$tmp/stage/.agents/playbooks"
+          for f in prompts/pstack/*.md; do
+            [ "$(basename "$f")" = "models.md" ] && continue
+            cp "$f" "$tmp/stage/.agents/playbooks/"
+          done
+          HOME="$tmp/stage" node "$tmp/pstack/plugins/pstack/skills/poteto-mode/scripts/check-playbooks.mjs" "$tmp/stage"
