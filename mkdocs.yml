@@ -48,6 +48,7 @@ plugins:
           build: true
           nav_translations:
             Trang chủ: Home
+            Kiến trúc code: Code Architecture
 
 markdown_extensions:
   - admonition
@@ -75,6 +76,7 @@ extra_css:
 nav:
   - Trang chủ: index.md
   - Memory Bank: memory-bank.md
+  - Kiến trúc code: architecture.md
   - Hooks: hooks.md
   - Backlog: backlog.md
   - Curate: curate.md
