@@ -6,7 +6,7 @@ import { mkbank } from '../testkit.mjs';
 import { DISPATCH_REL, PSTACK_MODELS_REL, parseModels } from './pstack-models.mjs';
 import { ROOT } from '../infra/roots.mjs';
 import {
-  ROLES, roleMode, isWorkerRole, isValidHandle, isOrcaLaunch,
+  ROLES, roleMode, isWorkerRole, isValidHandle, isOrcaLaunch, orcaTerminalHandle,
   roleMapDir, roleEntryPath, roleMissLogPath, workerSessionsPath,
   writeRoleEntry, readRoleEntry, recordRoleMiss, resolveHandleRole,
   markWorkerSession, isWorkerSession, readSessionRoles,
@@ -49,9 +49,22 @@ test('writeRoleEntry and readRoleEntry: atomic write, cache gitignore, validatio
   assert.equal(readRoleEntry('term_corrupt', bank), null);
   writeFileSync(roleEntryPath('term_badrole', bank), JSON.stringify({ role: 'nope' }));
   assert.equal(readRoleEntry('term_badrole', bank), null);
+  writeFileSync(roleEntryPath('term_null', bank), 'null');
+  assert.equal(readRoleEntry('term_null', bank), null);
+  writeFileSync(roleEntryPath('term_arr', bank), '[]');
+  assert.equal(readRoleEntry('term_arr', bank), null);
 
-  assert.throws(() => writeRoleEntry('../bad', 'lead', { bank }), /invalid terminal handle/);
-  assert.throws(() => writeRoleEntry('term_ok', 'bogus', { bank }), /unknown role/);
+  assert.throws(() => writeRoleEntry('', 'lead', { bank }), /invalid terminal handle: $/);
+  assert.throws(() => writeRoleEntry(null, 'lead', { bank }), /invalid terminal handle: $/);
+  assert.throws(() => writeRoleEntry('term_ok', '', { bank }), e => e.message === `unknown role: ; use ${ROLES.join(' | ')}`);
+  assert.throws(() => writeRoleEntry('term_ok', null, { bank }), /unknown role: ; use /);
+
+  assert.equal(orcaTerminalHandle({ ORCA_TERMINAL_HANDLE: ' term_1 ' }), 'term_1');
+  assert.equal(orcaTerminalHandle({}), '');
+  assert.equal(roleMapDir('/b').endsWith('/.cache/role-map'), true);
+  assert.equal(roleEntryPath('../bad', '/b'), '');
+  assert.equal(roleMissLogPath('/b').endsWith('/.cache/role-map-misses.jsonl'), true);
+  assert.equal(workerSessionsPath('/b').endsWith('/.cache/role-map-worker-sessions'), true);
 });
 
 test('resolveHandleRole: immediate hit, no-handle fast path, interactive non-poll fast path, delayed poll hit, and miss fail-open', async () => {
@@ -129,6 +142,10 @@ test('readRoleEntry, recordRoleMiss, resolveHandleRole, readSessionRoles edge ca
   assert.deepEqual(readRoleEntry('h-min', bank), { handle: 'h-min', role: 'implementer', mode: 'worker', registeredAt: '' });
   writeFileSync(roleEntryPath('h-empty-h', bank), JSON.stringify({ handle: '', role: 'implementer', registeredAt: 123 }));
   assert.deepEqual(readRoleEntry('h-empty-h', bank), { handle: 'h-empty-h', role: 'implementer', mode: 'worker', registeredAt: '' });
+  writeFileSync(roleEntryPath('h-num-h', bank), JSON.stringify({ handle: 123, role: 'implementer' }));
+  assert.deepEqual(readRoleEntry('h-num-h', bank), { handle: 'h-num-h', role: 'implementer', mode: 'worker', registeredAt: '' });
+  writeFileSync(roleEntryPath('h-diff', bank), JSON.stringify({ handle: 'other-h', role: 'implementer' }));
+  assert.equal(readRoleEntry('h-diff', bank).handle, 'other-h');
 
   const errs = [];
   t.mock.method(console, 'error', m => errs.push(m));
@@ -137,13 +154,19 @@ test('readRoleEntry, recordRoleMiss, resolveHandleRole, readSessionRoles edge ca
   recordRoleMiss({ handle: 'h1', waitedMs: 5, source: 'hook', bank });
   assert.match(errs[1], /miss for h1 after 5ms \(hook\);/);
 
+  const bank2 = mkbank();
+  const invSilent = await resolveHandleRole('bad handle', { bank: bank2, poll: true, logMiss: false });
+  assert.deepEqual(invSilent, { hit: false, role: null, mode: 'main', waitedMs: 0 });
+  assert.equal(existsSync(roleMissLogPath(bank2)), false);
   const invNoSrc = await resolveHandleRole('bad handle', { bank, poll: true, logMiss: true });
-  assert.equal(invNoSrc.hit, false);
+  assert.deepEqual(invNoSrc, { hit: false, role: null, mode: 'main', waitedMs: 0 });
   const invSrc = await resolveHandleRole('bad handle', { bank, poll: true, logMiss: true, source: 'hook' });
-  assert.equal(invSrc.hit, false);
+  assert.deepEqual(invSrc, { hit: false, role: null, mode: 'main', waitedMs: 0 });
   const misses = readFileSync(roleMissLogPath(bank), 'utf8').trim().split('\n').map(l => JSON.parse(l));
   assert.equal(misses.at(-2).source, 'invalid');
+  assert.equal(misses.at(-2).waitedMs, 0);
   assert.equal(misses.at(-1).source, 'hook:invalid');
+  assert.equal(misses.at(-1).waitedMs, 0);
 
   // resolveHandleRole polling hit mid-wait and timeout with zero waitMs
   setTimeout(() => writeRoleEntry('h-late', 'reviewer', { bank }), 15);
@@ -153,5 +176,15 @@ test('readRoleEntry, recordRoleMiss, resolveHandleRole, readSessionRoles edge ca
   const zero = await resolveHandleRole('h-zero', { bank, poll: true, waitMs: 0, pollMs: 0, logMiss: false });
   assert.equal(zero.hit, false);
 
-  assert.equal(isWorkerSession(123, bank), false);
+  setTimeout(() => writeRoleEntry('h-coarse', 'reviewer', { bank }), 10);
+  const coarse = await resolveHandleRole('h-coarse', { bank, poll: true, waitMs: 120, pollMs: 100, logMiss: false });
+  assert.equal(coarse.hit, true);
+  assert.ok(coarse.waitedMs >= 80, `expected >= 80ms for pollMs=100, got ${coarse.waitedMs}`);
+
+  assert.equal(isWorkerSession(12345, bank), false);
+  markWorkerSession('sess-bogus-arg', bank, 'bogus');
+  assert.equal(readSessionRoles(bank).get('sess-bogus-arg'), 'worker');
+  assert.equal(readFileSync(workerSessionsPath(bank), 'utf8').includes('sess-bogus-arg\tbogus'), false);
+  writeFileSync(workerSessionsPath(bank), 'sess-bogus-file\tbogus\n');
+  assert.equal(readSessionRoles(bank).get('sess-bogus-file'), 'worker');
 });
