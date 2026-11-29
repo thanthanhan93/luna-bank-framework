@@ -2,14 +2,15 @@
 // Curate writer pilot runner (haiku vs sonnet on the cases in cases.mjs). Usage: README.md
 // Isolation: every call gets MEMORY_BANK=<fresh case bank under /tmp/curate-roles>, an empty CLAUDE_CONFIG_DIR (no hooks, skills, settings),
 // cwd = that bank; Write/Edit are scoped to /tmp/curate-roles (covers the case's stage dir). The real bank is never passed to a call.
-// Env goes through runnerEnv (9router, BANK_BG=1) like the driver; models default to the distinct ROLES models.
+// Env goes through evalEnv (eval/env.mjs: 9router, BANK_BG=1) like the driver; models default to the distinct ROLES models.
 import { mkdirSync, writeFileSync, readFileSync, existsSync, appendFileSync, realpathSync, mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawn, spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
-import { ROLES, runnerEnv } from '../../bin/feature/curate/runner.mjs';
+import { ROLES } from '../../bin/feature/curate/runner.mjs';
 import { PROJECT, CASES, mkCaseBank, snapshot, check } from './cases.mjs';
+import { evalEnv } from '../env.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const REPO = join(HERE, '../..').replace(/\/$/, '');
@@ -89,14 +90,17 @@ export function parseArgs(argv) {
     only: flag('only', '') ? flag('only').split(',') : null, framework, agentsDir: flag('agents-dir', join(framework, 'prompts/commands/curate/agents')) };
 }
 
-// Child env of one call: the driver's 9router env (runnerEnv) plus the eval's isolation. Unset 9router vars leave no ANTHROPIC_* key.
+// Child env of one call: allowlisted 9router/timeout env (BANK_BG=1) plus the eval's isolation. Unset 9router vars leave no ANTHROPIC_* key.
 export function callEnv(env, cfg, bank) {
-  return Object.fromEntries(Object.entries({ ...runnerEnv(env), CLAUDE_CONFIG_DIR: cfg, MEMORY_BANK: bank }).filter(([, v]) => v !== undefined));
+  const out = evalEnv({ BANK_BG: '1', CLAUDE_CONFIG_DIR: cfg, MEMORY_BANK: bank }, env);
+  if (!env.NINEROUTER_URL) delete out.ANTHROPIC_BASE_URL;
+  if (!env.NINEROUTER_KEY) delete out.ANTHROPIC_API_KEY;
+  return out;
 }
 
 // The role's protocol and glossary slices, built by the framework under test the way the driver does (driver.mjs ctxOf): `--framework` picks old or new text.
 export function roleSlice(framework, role, bank) {
-  const r = spawnSync('node', [join(framework, 'bin/bank.mjs'), 'context', 'agent', role], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  const r = spawnSync('node', [join(framework, 'bin/bank.mjs'), 'context', 'agent', role], { env: evalEnv({ MEMORY_BANK: bank }), encoding: 'utf8' });
   if (r.status !== 0 || !r.stdout.trim()) throw new Error(`context agent ${role} failed in ${framework}: ${r.stderr.trim()}`);
   return r.stdout.trim();
 }
@@ -139,7 +143,7 @@ async function main() {
   await pool(calls, jobs, async ({ model, c, rep }) => {
     if (spent >= cap) { if (!capped) { capped = true; console.log(`cap reached ($${spent.toFixed(3)} >= $${cap}): no new calls`); } return; }
     const tag = `${model}-${c.id}-${rep}`, ctx = mkCaseBank(join(dir, 'banks', tag), c);
-    spawnSync('node', [join(REPO, 'bin/bank.mjs'), 'search', '--index'], { env: { ...process.env, MEMORY_BANK: ctx.bank }, stdio: 'ignore' });
+    spawnSync('node', [join(REPO, 'bin/bank.mjs'), 'search', '--index'], { env: evalEnv({ MEMORY_BANK: ctx.bank }), stdio: 'ignore' });
     const before = snapshot(ctx.bank);
     const ag = AGENTS[c.agent], prompt = ag.prompt(ctx) + '\n' + roleSlice(framework, c.agent, ctx.bank);
     const args = ['-p', '--model', model, '--system-prompt-file', sysFile[c.agent], '--output-format', 'stream-json', '--verbose', '--allowedTools', ...TOOLS, '--disable-slash-commands', '--no-session-persistence', '--add-dir', ctx.bank, '--add-dir', REPO];
