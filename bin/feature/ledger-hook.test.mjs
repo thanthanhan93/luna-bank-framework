@@ -389,7 +389,7 @@ test('verdict normalization maps aliases, handles bold **VERDICT:**, and stores 
 test('orca worker-start registers role-map from spec, falls back to worker-show when terminal omitted, and skips unknown or --task/--retry-of', (t) => {
   const { root, bank, repo, wt, proj, env } = makeSandbox(t);
   const specLead = join(root, 'lead-spec.md');
-  writeFileSync(specLead, 'Read prompts/agents/lead.md and act as that role.\n');
+  writeFileSync(specLead, 'Read prompts/commands/lead/SKILL.md and act as that role.\n');
 
   // 1. Inline --spec with worker role and terminal in output registers role-map immediately.
   const r1 = runHook('claude', {

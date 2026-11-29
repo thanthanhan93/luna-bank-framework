@@ -164,7 +164,9 @@ function normalizeRole(raw) {
 }
 
 function roleFromSpec(specText) {
-  const m = String(specText ?? '').match(/prompts\/agents\/([a-z0-9-]+)\.md/i);
+  const s = String(specText ?? '');
+  if (/prompts\/commands\/lead\/SKILL\.md/i.test(s)) return 'lead';
+  const m = s.match(/prompts\/agents\/([a-z0-9-]+)\.md/i);
   return m ? normalizeRole(m[1]) : '?';
 }
 

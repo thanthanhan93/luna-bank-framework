@@ -16,7 +16,7 @@ const { parse } = await load('bin/infra/frontmatter.mjs');
 const { guardProblems } = await load('bin/entity/guard-lint.mjs');
 const { runFixtures } = await load('bin/feature/guard-check.mjs');
 
-const mkAgentsRepo = (roles = ['implementer', 'reviewer', 'researcher', 'lead']) => {
+const mkAgentsRepo = (roles = ['implementer', 'reviewer', 'researcher']) => {
   const dir = tmp();
   mkdirSync(join(dir, 'prompts', 'agents'), { recursive: true });
   for (const r of roles) writeFileSync(join(dir, 'prompts', 'agents', `${r}.md`), `# ${r}\n`);
@@ -62,8 +62,11 @@ test('blocks worker-start with missing or unlisted role across --spec, --spec-fi
     ['orca orchestration worker-start --spec-file=good.md', false],
     ['orca orchestration worker-start --spec-file bad.md', true],
     ['orca orchestration worker-start --spec-file ghost.md', true],
+    ['orca orchestration worker-start --spec "Read prompts/commands/lead/SKILL.md and act as item lead."', false],
+    ['orca orchestration worker-start --spec "Read prompts/commands/other/SKILL.md"', true],
     ["orca orchestration worker-start --agent claude --spec-file - <<'EOF'\nRead prompts/agents/researcher.md\nEOF", false],
-    ["orca orchestration worker-start --agent claude --spec-file - <<-EOF\n\tRead prompts/agents/lead.md\nEOF", false],
+    ["orca orchestration worker-start --agent claude --spec-file - <<-EOF\n\tRead prompts/commands/lead/SKILL.md\nEOF", false],
+    ["orca orchestration worker-start --agent claude --spec-file - <<-EOF\n\tRead prompts/agents/lead.md\nEOF", true],
     ["orca orchestration worker-start \\\n  --agent claude \\\n  --spec-file - <<'EOF'\nNo role here\nEOF", true],
     ["cat <<'EOF' | orca orchestration worker-start --agent claude --spec-file -\nRead prompts/agents/implementer.md\nEOF", false],
     ["cat <<'EOF' | orca orchestration worker-start --agent claude --spec-file -\nNo role in piped heredoc\nEOF", true],
