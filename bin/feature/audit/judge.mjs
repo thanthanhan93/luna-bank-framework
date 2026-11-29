@@ -193,7 +193,7 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
         if (Array.isArray(prior?.failedIds) && prior.failedIds.length > 0) {
           canClear = prior.failedIds.every(fid => targetIds.includes(fid) || existsSync(join(outDir, `${fid}.jsonl`)));
         }
-      } catch {}
+      } catch (e) { console.error(`bank: ${missingFile}: ${e.message}`); }
     }
     if (canClear) rmSync(missingFile, { force: true });
   }

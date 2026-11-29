@@ -25,10 +25,13 @@ export const syncCachePath = bank => join(cacheRoot(bank), 'backlog-sync.json');
 
 export function readSyncCache(bank) {
   let out = {};
+  const f = syncCachePath(bank);
   try {
-    const v = JSON.parse(readFileSync(syncCachePath(bank), 'utf8'));
+    const v = JSON.parse(readFileSync(f, 'utf8'));
     if (v && typeof v === 'object' && !Array.isArray(v)) out = v;
-  } catch { }
+  } catch (e) {
+    if (e?.code !== 'ENOENT') console.error(`bank: ${f}: ${e.message}`);
+  }
   return out;
 }
 

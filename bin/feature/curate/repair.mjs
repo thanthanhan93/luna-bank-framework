@@ -80,7 +80,7 @@ function dedupeManifestClaims(R) {
   const mf = F(R).manifest;
   if (!existsSync(mf) || manifestProblem(R)) return [];
   let entries;
-  try { entries = readJson(mf); } catch { return []; }
+  try { entries = readJson(mf); } catch (e) { console.error(`bank: ${mf}: ${e.message}`); return []; }
   const fixed = [];
   for (const e of entries) {
     if (!e || typeof e !== 'object' || !Array.isArray(e.claims)) continue;
@@ -110,7 +110,7 @@ export function repair(R) {
   const df = F(R).drafts;
   if (existsSync(df)) {
     let drafts;
-    try { drafts = readJson(df); } catch { return 0; }
+    try { drafts = readJson(df); } catch (e) { console.error(`bank: ${df}: ${e.message}`); return 0; }
     if (Array.isArray(drafts)) {
       const { drafts: next, merged } = mergeDraftTargets(drafts);
       if (merged.length) {

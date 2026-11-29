@@ -1,7 +1,7 @@
 // Run-state entity: the one owner of a curate run's status.json, the state names and the windows (stale, cooldown, prune). Run id and run dir stay in run.mjs.
 import { existsSync, readdirSync, rmSync, appendFileSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { readJson, writeJson } from '../infra/util.mjs';
+import { readJson, tryJson, writeJson, parseJsonLines } from '../infra/util.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { runFiles, sourceFiles, RUN_RE } from './run.mjs';
 import { RUNS_LOG_FILE } from './cache.mjs';
@@ -27,7 +27,7 @@ export function writeStatus(runDir, s) {
 }
 
 export function readStatus(runDir) {
-  try { return readJson(runFiles(runDir).status); } catch { return null; }
+  return tryJson(runFiles(runDir).status);
 }
 
 export function statusUnreadable(runDir) {
@@ -125,11 +125,10 @@ export function appendRunEnd(cacheDir, entry) {
 }
 
 export function readRunEnds(cacheDir) {
+  const f = join(cacheDir, RUNS_LOG_FILE);
   let raw = '';
-  try { raw = readFileSync(join(cacheDir, RUNS_LOG_FILE), 'utf8'); } catch { return []; }
-  const out = [];
-  for (const l of raw.split('\n')) { try { if (l.trim()) out.push(JSON.parse(l)); } catch { } }
-  return out;
+  try { raw = readFileSync(f, 'utf8'); } catch (e) { if (e?.code !== 'ENOENT') console.error(`bank: ${f}: ${e.message}`); return []; }
+  return parseJsonLines(raw, f);
 }
 
 export function infraBreaker(cacheDir) {

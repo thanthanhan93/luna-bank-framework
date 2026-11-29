@@ -174,7 +174,7 @@ const layerOf = path => {
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers', 'timeouts', 'envnames', 'adapter-defaults']);
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow']);
 const NON_STRICT = {};
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
@@ -815,4 +815,91 @@ test('curate modules take run-dir file names from runFiles, never join(<run dir>
   assert.ok(files.length > 5);
   const bad = files.flatMap(f => readFileSync(resolve(root, f), 'utf8').split('\n').map((l, i) => RUN_DIR_JOIN.test(l) ? `${f}:${i + 1}: ${l.trim()}` : null).filter(Boolean));
   assert.deepEqual(bad, []);
+});
+
+const SWALLOW_EMPTY_RE = /\bcatch\s*(?:\([a-zA-Z_]*\))?\s*\{\s*\}/;
+const SWALLOW_RET_DEF_RE = /\bcatch\s*(?:\([a-zA-Z_]*\))?\s*\{\s*return(?:\s+(?:null|undefined|false|true|0|-1|''|""|\[\]|\{\}))?\s*;?\s*\}/;
+const SWALLOW_PARSE_WRITE_RE = /\b(?:JSON\.parse|readJson|writeFileSync|appendFileSync|writeJson|renameSync|appendRunEnd|writeRoleEntry)\b/;
+const SWALLOW_CLEANUP_RE = /\b(?:unlinkSync|rmSync|closeSync|kill)\b/;
+const SWALLOW_SKIP_FILE = f => f.startsWith('bin/source/') || f === 'bin/cmd/guard.mjs' || /^bin\/feature\/(?:agent-isolation|git-guard|context-check|ledger-hook|log-stub|guard-[^/]+)\.mjs$/.test(f);
+
+const SWALLOW_ALLOWLIST = new Map([
+  ['bin/entity/cache.mjs', [{ pattern: /ignoreGitignoreError/, why: 'opt-in fail-open for hook/read-only cache probe' }]],
+  ['bin/entity/guard-signal.mjs', [{ pattern: /appendFileSync\(file/, why: 'hook fail-open signal append' }]],
+  ['bin/entity/role-map.mjs', [{ pattern: /appendFileSync\(roleMissLogPath/, why: 'hook fail-open miss log append (already logged to stderr)' }]],
+  ['bin/entity/run-state.mjs', [{ pattern: /readJson\(f\); return !v/, why: 'statusUnreadable predicate probe returning true on corrupt status.json' }]],
+  ['bin/feature/audit-session-cost.mjs', [{ pattern: /\.meta\.json/, why: 'optional .meta.json sidecar probe for session cost' }]],
+  ['bin/feature/audit-snapshot.mjs', [{ pattern: /removeMeasureRows|JSON\.parse\(l\)/, why: 'falls through to keep.push(l), preserving unparsed lines' }]],
+  ['bin/feature/audit/forever.mjs', [{ pattern: /Array\.isArray\(c\.prs\)/, why: 'corrupt/missing PR cache falls back to live gh fetch' }]],
+  ['bin/feature/audit/judge.mjs', [{ pattern: /stdout\.trim\(\)/, why: 'ephemeral CLI stdout JSON parse' }]],
+  ['bin/feature/check.mjs', [{ pattern: /installed_plugins\.json/, why: 'optional Claude plugin registry probe' }]],
+  ['bin/feature/context.mjs', [{ pattern: /BG_SKIP_FILE/, why: 'hook fail-open (context always exits 0)' }]],
+  ['bin/feature/curate/driver.mjs', [
+    { pattern: /parsePrep/, why: 'ephemeral child CLI stdout JSON parse' },
+    { pattern: /verifyResult/, why: 'ephemeral child CLI stdout JSON parse' },
+  ]],
+  ['bin/feature/curate/repair.mjs', [{ pattern: /JSON\.parse\(t\)/, why: 'manifestProblem predicate probe returning null on corrupt manifest' }]],
+  ['bin/feature/curate/runner.mjs', [
+    { pattern: /Array\.isArray\(j\)/, why: 'ephemeral Claude CLI stdout JSON parse; falls through to NDJSON line scan' },
+    { pattern: /e\?\.type === 'result'/, why: 'ephemeral Claude CLI stdout NDJSON line parse' },
+  ]],
+  ['bin/feature/setup.mjs', [
+    { pattern: /readFileSync\(p, 'utf8'\)/, why: 'optional settings/plugin JSON probe during setup' },
+    { pattern: /list\.stdout/, why: 'ephemeral agy plugin list CLI stdout JSON parse (error printed on null)' },
+  ]],
+  ['bin/infra/gh.mjs', [{ pattern: /execFileSync\('gh'/, why: 'ephemeral gh CLI stdout probe' }]],
+  ['bin/infra/lock.mjs', [{ pattern: /renameSync\(lock, moved\)/, why: 'stale-lock steal race where another process won the rename' }]],
+]);
+
+const swallowWindows = text => {
+  const lines = text.split('\n'), hits = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (/^\s*\/\//.test(line)) continue;
+    if (!SWALLOW_EMPTY_RE.test(line) && !SWALLOW_RET_DEF_RE.test(line)) continue;
+    if (SWALLOW_CLEANUP_RE.test(line)) continue;
+    const win = lines.slice(Math.max(0, i - 4), i + 1).filter(l => !/^\s*\/\//.test(l)).join('\n');
+    if (SWALLOW_PARSE_WRITE_RE.test(win)) hits.push({ lineIndex: i, win });
+  }
+  return hits;
+};
+
+const checkSwallow = (files, allowlist = SWALLOW_ALLOWLIST) => {
+  const bad = [];
+  for (const [f, text] of files) {
+    if (SWALLOW_SKIP_FILE(f)) continue;
+    const allowed = allowlist.get(f) || [];
+    for (const { lineIndex, win } of swallowWindows(text)) {
+      if (allowed.some(a => a.pattern.test(win))) continue;
+      bad.push(`${f}:${lineIndex + 1}: swallowed parse/write without reporting`);
+    }
+  }
+  return bad;
+};
+
+test('structure[swallow]: stored-data parse/write errors in bin/ are reported or allowlisted', t => {
+  const files = new Map(designFiles().map(f => [f, src(f)]));
+  for (const [f, entries] of SWALLOW_ALLOWLIST) {
+    const wins = files.has(f) ? swallowWindows(files.get(f)) : [];
+    for (const { pattern, why } of entries) {
+      if (!wins.some(w => pattern.test(w.win)))
+        assert.fail(`stale swallow allowlist: ${f} (${pattern} - ${why}) matches no real swallow; drop it`);
+    }
+  }
+  report(t, 'swallow', checkSwallow(files));
+});
+
+test('structure[swallow]: the rule fails by default (FAIL_MODE)', () => {
+  assert.ok(FAIL_MODE.has('swallow'), 'swallow must be in FAIL_MODE');
+});
+
+test('checkSwallow: positives and false-positive exclusions on synthetic input', () => {
+  const run = (text, path = 'bin/entity/x.mjs', allow = new Map()) => checkSwallow(new Map([[path, text]]), allow);
+  assert.deepEqual(run('try { JSON.parse(raw); } catch {}\n'), ['bin/entity/x.mjs:1: swallowed parse/write without reporting']);
+  assert.deepEqual(run('try {\n  writeFileSync(f, s);\n} catch { return false; }\n'), ['bin/entity/x.mjs:3: swallowed parse/write without reporting']);
+  assert.deepEqual(run('try { JSON.parse(raw); } catch {}\n', 'bin/source/claude.mjs'), []);
+  assert.deepEqual(run('try { JSON.parse(raw); } catch {}\n', 'bin/feature/git-guard.mjs'), []);
+  assert.deepEqual(run('try { writeFileSync(f, s); } catch { unlinkSync(f); }\n'), []);
+  assert.deepEqual(run('try { JSON.parse(raw); } catch (e) { console.error(e.message); }\n'), []);
+  assert.deepEqual(run('try { JSON.parse(probe); } catch {}\n', 'bin/entity/x.mjs', new Map([['bin/entity/x.mjs', [{ pattern: /probe/, why: 'ok' }]]])), []);
 });

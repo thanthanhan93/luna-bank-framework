@@ -252,3 +252,21 @@ test('pruneRuns: an old run dir without status.json goes by age; a fresh one and
   assert.ok(!existsSync(oldDir), 'old statusless run dir pruned');
   assert.ok(existsSync(freshDir) && existsSync(join(c, 'bg.lock')));
 });
+
+test('readStatus and readRunEnds: missing is silent; corrupt status and malformed runs.jsonl lines report to stderr', t => {
+  const c = tmp(), runDir = join(c, '20260102-000000-p');
+  mkdirSync(runDir, { recursive: true });
+  const errs = [];
+  t.mock.method(console, 'error', m => errs.push(m));
+  assert.equal(readStatus(runDir), null);
+  assert.deepEqual(readRunEnds(c), []);
+  assert.equal(errs.length, 0);
+  writeFileSync(join(runDir, 'status.json'), '{bad');
+  assert.equal(readStatus(runDir), null);
+  assert.equal(errs.length, 1);
+  assert.match(errs[0], /^bank: .*status\.json:/);
+  writeFileSync(join(c, 'runs.jsonl'), '{"run":"a"}\nbad-line\n');
+  assert.deepEqual(readRunEnds(c), [{ run: 'a' }]);
+  assert.equal(errs.length, 2);
+  assert.match(errs[1], /^bank: .*runs\.jsonl: 1 malformed line\(s\) skipped$/);
+});

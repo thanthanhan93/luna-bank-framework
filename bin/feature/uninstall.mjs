@@ -3,6 +3,7 @@ import { existsSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpat
 import { join, dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
+import { tryJson } from '../infra/util.mjs';
 import { skillsHome, isOurs, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../entity/skill.mjs';
 import { AGY_HOOK_KEY, agyHooksFile } from '../entity/agy-hooks.mjs';
 
@@ -67,8 +68,7 @@ function removeOpencodeLinks() {
 
 function removeAgyHooks() {
   const file = agyHooksFile(HOME);
-  let hooks;
-  try { hooks = JSON.parse(readFileSync(file, 'utf8')); } catch { return; }
+  const hooks = tryJson(file);
   if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks) || !Object.hasOwn(hooks, AGY_HOOK_KEY)) return;
   if (DRY) return say('would remove', `${file} ${AGY_HOOK_KEY}`);
   delete hooks[AGY_HOOK_KEY];

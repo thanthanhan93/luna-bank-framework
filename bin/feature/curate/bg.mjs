@@ -60,7 +60,10 @@ function noteSkip(cacheDir, project, reason) {
   try {
     if (GATE_SKIP_NOTICE.includes(reason)) writeJson(file, { project: project ?? null, reason, at: Date.now() });
     else rmSync(file, { force: true });
-  } catch { try { rmSync(file, { force: true }); } catch {} }
+  } catch (e) {
+    console.error(`bank: noteSkip: ${e.message}`);
+    try { rmSync(file, { force: true }); } catch {}
+  }
 }
 
 export async function runChain({ project, cacheDir, run, gateImpl = gate, once = false }) {

@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, existsSync, readdirSync, appendFileSync, readFileSync } from 'node:fs';
 import { dirname, join, basename } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
-import { bgEnv, readJson } from '../../infra/util.mjs';
+import { bgEnv, readJson, tryJson, parseJsonLines } from '../../infra/util.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
 import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
@@ -19,7 +19,7 @@ export const CLI_TIMEOUT_MS = cfg('curate.agent_timeout_ms') / 4;
 
 const BANK_JS = join(ROOT, 'bin', 'bank.mjs');
 const lines = o => Object.entries(o).map(([k, v]) => `${k}=${v}`).join('\n');
-const slurp = (f, d) => { try { return readJson(f); } catch { return d; } };
+const slurp = (f, d) => tryJson(f) ?? d;
 const why = r => r.timedOut ? 'timeout' : (r.error || r.stderr?.trim() || r.stdout?.trim() || `exit ${r.code}`).split('\n').filter(l => l.trim()).slice(0, 3).join(' | ');
 
 const readdirSafe = d => { try { return readdirSync(d); } catch { return []; } };
@@ -85,7 +85,12 @@ function resumeStep(S, cost, attempts, unknown) {
   return null;
 }
 
-const slurpLines = f => { try { return readFileSync(f, 'utf8').split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return {}; } }); } catch { return []; } };
+const slurpLines = f => {
+  let raw = '';
+  try { raw = readFileSync(f, 'utf8'); }
+  catch (e) { if (e?.code !== 'ENOENT') console.error(`bank: ${f}: ${e.message}`); return []; }
+  return parseJsonLines(raw, f);
+};
 
 async function extractStep(S) {
   S.step('extract');
@@ -215,14 +220,14 @@ function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, sk
     return { code: timedOut ? 1 : (r.status ?? 1), stdout: r.stdout || '', stderr: r.stderr || '', timedOut };
   };
   const logLine = obj => {
-    try { appendFileSync(runFiles(S.runDir).roles, JSON.stringify(obj) + '\n'); } catch {}
+    try { appendFileSync(runFiles(S.runDir).roles, JSON.stringify(obj) + '\n'); } catch (e) { console.error(`bank: logLine: ${e.message}`); }
   };
   const S = {
     project, cacheDir, bank, manual, skipSession, runDir: null,
     retried: new Set(), done: new Set(), outErr: {}, resume,
     end: (state, extra = {}) => {
       if (!S.runDir) return;
-      try { appendRunEnd(cacheDir, { run: S.id || basename(S.runDir), project, state, ...extra, costUsd: round(callCost), costUnknown: callUnknown, durationMs: Date.now() - t0Run, ...mark }); } catch { }
+      try { appendRunEnd(cacheDir, { run: S.id || basename(S.runDir), project, state, ...extra, costUsd: round(callCost), costUnknown: callUnknown, durationMs: Date.now() - t0Run, ...mark }); } catch (e) { console.error(`bank: appendRunEnd: ${e.message}`); }
     },
     finding: f => { if (S.runDir) appendFinding(S.runDir, { step: currentStep, ...f }); },
     fail: (at, error) => { if (S.runDir) { appendFinding(S.runDir, { step: at, severity: 'fail', message: error }); writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); S.end(STATES.failed, { step: at, class: failClass(error) }); } return 1; },
