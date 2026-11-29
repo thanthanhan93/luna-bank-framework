@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { utimesSync, readdirSync, writeFileSync } from 'node:fs';
+import { utimesSync, readdirSync, writeFileSync, rmSync, statSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
-import { takeLock, lockToken, lockPid, releaseLock, withLock, lockPath } from './lock.mjs';
+import { takeLock, lockToken, lockPid, releaseLock, refreshLock, withLock, lockPath } from './lock.mjs';
 import { BG_ENV, isBg, bgEnv } from './util.mjs';
 
 const H = 36e5;
@@ -23,16 +23,18 @@ test('takeLock: second taker loses while held; release then retake works', () =>
   assert.equal(takeLock(c), true);
 });
 
-test('takeLock: stale lock (4 h) is reclaimed', () => {
+test('takeLock: stale pid-less lock (4 h) is reclaimed', () => {
   const c = tmp();
   assert.equal(takeLock(c), true);
+  rmSync(lockPath(c, 'pid'));
   age(c, 4 * H);
   assert.equal(takeLock(c), true);
 });
 
-test('takeLock: two takers on one stale lock, exactly one wins; no stale dir is left behind', () => {
+test('takeLock: two takers on one stale pid-less lock, exactly one wins; no stale dir is left behind', () => {
   const c = tmp();
   assert.equal(takeLock(c), true);
+  rmSync(lockPath(c, 'pid'));
   age(c, 4 * H);
   const wins = [takeLock(c), takeLock(c)].filter(Boolean).length;
   assert.equal(wins, 1);
@@ -120,4 +122,41 @@ test('takeLock: two takers on one dead-pid lock, exactly one wins; no stale dir 
   const wins = [takeLock(c, Date.now(), process.pid), takeLock(c, Date.now(), process.pid)].filter(Boolean).length;
   assert.equal(wins, 1);
   assert.deepEqual(readdirSync(c).filter(f => f.startsWith('bg.lock.stale-')), []);
+});
+
+test('takeLock: stale lock (4 h) with a live holder pid is not stolen', () => {
+  const c = tmp();
+  assert.equal(takeLock(c, Date.now(), process.pid), true);
+  const tok = lockToken(c);
+  age(c, 4 * H);
+  assert.equal(takeLock(c), false);
+  assert.equal(lockToken(c), tok);
+  releaseLock(c, tok);
+});
+
+test('takeLock: stale lock (4 h) with a dead holder pid is reclaimed', () => {
+  const c = tmp();
+  const dead = deadPid();
+  assert.equal(takeLock(c, Date.now(), dead), true);
+  age(c, 4 * H);
+  assert.equal(takeLock(c, Date.now(), process.pid), true);
+  assert.equal(lockPid(c), process.pid);
+  releaseLock(c, lockToken(c));
+});
+
+test('refreshLock: updates mtime and pid only for matching token', () => {
+  const c = tmp();
+  const dead = deadPid();
+  assert.equal(takeLock(c, Date.now(), dead), true);
+  const tok = lockToken(c);
+  age(c, 4 * H);
+  const before = statSync(lockPath(c)).mtimeMs;
+  assert.equal(refreshLock(c, 'wrong-token'), false);
+  assert.equal(statSync(lockPath(c)).mtimeMs, before);
+  assert.equal(lockPid(c), dead);
+  assert.equal(refreshLock(c, tok), true);
+  assert.ok(statSync(lockPath(c)).mtimeMs > before);
+  assert.equal(lockPid(c), process.pid);
+  assert.equal(takeLock(c), false);
+  releaseLock(c, tok);
 });

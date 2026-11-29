@@ -6,12 +6,12 @@ import { BANK, ROOT } from '../../infra/roots.mjs';
 import { bgEnv, readJson, tryJson, parseJsonLines } from '../../infra/util.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
-import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
+import { takeLock, releaseLock, lockToken, refreshLock } from '../../infra/lock.mjs';
 import { curateDir } from '../../entity/cache.mjs';
 import { projectList } from '../../entity/project.mjs';
 import { runStamp, runFiles } from '../../entity/run.mjs';
 import { appendFinding } from '../../entity/findings.mjs';
-import { writeStatus, readStatus, runState, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
+import { writeStatus, readStatus, runState, openRuns, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
 import { spawnRole, ROLES } from './runner.mjs';
 import { preflight } from './preflight.mjs';
 
@@ -204,7 +204,7 @@ function noiseOnlySteps(S) {
   return ver0.code === 0 ? null : S.fail('verify', why(ver0));
 }
 
-function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, spawnRoleImpl, resume }) {
+function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, spawnRoleImpl, resume, lock }) {
   const cost = { extractor: 0, writer: 0, drafter: 0 };
   const unknown = { n: 0 };
   const attempts = {};
@@ -214,6 +214,10 @@ function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, sk
   const round = n => Math.round(n * 1e4) / 1e4;
   const costFields = () => called ? { costUsd: round(total()), costUnknown: unknown.n } : {};
   const mark = manual ? { manual: true } : {};
+  const heartbeat = fields => {
+    writeStatus(S.runDir, { state: STATES.running, project, ...fields, ...mark });
+    refreshLock(cacheDir, lock);
+  };
   const cli = (args, timeout = cliTimeoutMs) => {
     const r = spawnImpl(process.execPath, [bankJs, ...args], { env: bgEnv(), encoding: 'utf8', maxBuffer: 1 << 26, timeout });
     const timedOut = r.error?.code === 'ETIMEDOUT';
@@ -231,7 +235,7 @@ function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, sk
     },
     finding: f => { if (S.runDir) appendFinding(S.runDir, { step: currentStep, ...f }); },
     fail: (at, error) => { if (S.runDir) { appendFinding(S.runDir, { step: at, severity: 'fail', message: error }); writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); S.end(STATES.failed, { step: at, class: failClass(error) }); } return 1; },
-    step: s => { currentStep = s; writeStatus(S.runDir, { state: STATES.running, project, step: s, ...mark }); },
+    step: s => { currentStep = s; heartbeat({ step: s }); },
     curate: (sub, ...a) => cli(['curate', sub, ...a]),
     ctxOf: role => { const r = cli(['context', 'agent', role]); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; },
     ask: async (role, prompt, out, fresh) => {
@@ -242,7 +246,7 @@ function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, sk
     },
     call: async (role, prompt, out, fresh) => {
       const attempt = (attempts[role] = (attempts[role] || 0) + 1);
-      writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, role, attempt, ...mark });
+      heartbeat({ step: currentStep, role, attempt });
       const t0 = Date.now();
       mkdirSync(dirname(out), { recursive: true });
       mkdirSync(dirname(runFiles(S.runDir).roleSave(role, attempt)), { recursive: true });
@@ -254,7 +258,7 @@ function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, sk
       const c = typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : 0;
       cost[role] += c; callCost += c;
       if (r.costUnknown) { unknown.n++; callUnknown++; }
-      writeStatus(S.runDir, { state: STATES.running, project, step: currentStep, ...mark });
+      heartbeat({ step: currentStep });
       return r;
     },
   };
@@ -271,9 +275,11 @@ function markReady(S, { cost, unknown, total, round, mark }) {
 
 export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BANK), bank = BANK, cliTimeoutMs = CLI_TIMEOUT_MS, bankJs = BANK_JS, manual = mode === 'fg', skipSession, spawnImpl = spawnSync, spawnRoleImpl = spawnRole, preflightImpl = preflight, resume }) {
   bank = realOrSelf(bank);
-  if (mode === 'fg' && !takeLock(cacheDir)) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
+  const hasRunning = openRuns(cacheDir).some(r => r.project === project && r.state === STATES.running);
+  if (mode === 'fg' && (hasRunning || !takeLock(cacheDir))) { console.error('bank: curate: locked (another run holds the lock)'); return 1; }
   const lock = lockToken(cacheDir);
-  const X = makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, spawnRoleImpl, resume });
+  if (mode !== 'fg') refreshLock(cacheDir, lock);
+  const X = makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, spawnRoleImpl, resume, lock });
   const { S, cost, attempts, unknown } = X;
   try {
     const bad = await preflightImpl();

@@ -15,7 +15,7 @@ for (let i = 0; i < 8; i++) put(bank, `work/demo/log/2026-01-${String(i + 1).pad
 const { curateBg } = await import('./bg.mjs');
 const { gate } = await import('./bg.mjs');
 const { curateDir } = await import('../../entity/cache.mjs');
-const { lockToken, takeLock } = await import('../../infra/lock.mjs');
+const { lockToken, lockPid, takeLock } = await import('../../infra/lock.mjs');
 
 const cache = curateDir(bank), skipFile = join(cache, 'bg-skip.json'), lockDir = join(cache, 'bg.lock');
 const reset = () => { rmSync(cache, { recursive: true, force: true }); delete process.env.BANK_BG; };
@@ -312,6 +312,17 @@ test('curateBg --bg-run --once: only the explicit project runs although others q
   const driver = async ({ project }) => { releaseLock(cache, lockToken(cache)); ran.push(project); mkready(`r${ran.length}`, project); return 0; };
   try { assert.equal(await curateBg(['--bg-run', '--project', 'aa', '--once'], { driver, gateImpl: f.gateImpl }), 0); } finally { delete process.env.BANK_BG_LOCK; delete process.env.BANK_BG; }
   assert.deepEqual(ran, ['aa']);
+});
+
+test('curateBg --bg-run: refreshes lock pid from exited parent to live child pid', async () => {
+  reset();
+  const dead = spawnSync('node', ['-e', ''], { stdio: 'ignore' }).pid;
+  assert.ok(takeLock(cache, Date.now(), dead));
+  process.env.BANK_BG_LOCK = lockToken(cache);
+  let seenPid = null;
+  const driver = async () => { seenPid = lockPid(cache); releaseLock(cache, lockToken(cache)); return 0; };
+  try { assert.equal(await curateBg(['--bg-run', '--project', 'demo', '--once'], { driver }), 0); } finally { delete process.env.BANK_BG_LOCK; delete process.env.BANK_BG; }
+  assert.equal(seenPid, process.pid);
 });
 
 test('skip record: a later refusal that needs no notice removes an earlier notice (N1)', async () => {
