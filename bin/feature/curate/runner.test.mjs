@@ -250,7 +250,13 @@ test('spawnRole: out missing, stale or not JSON fails with path, reason and resu
   const miss = await go(f);
   assert.equal(miss.ok, false); assert.equal(miss.output, true); assert.equal(miss.costUsd, 0.02);
   assert.match(miss.error, new RegExp(`output ${f}: missing; result: wrote it`));
-  const bad = await go(f, () => writeFileSync(f, '[] [{"a":1}]'));
+  const bad = await go(f, () => {
+    writeFileSync(f, '[] [{"a":1}]');
+    // A write inside the spawn can read as stale on Linux (coarse inode clock
+    // lags Date.now()), which would report the wrong reason; pin it fresh.
+    const soon = new Date(Date.now() + 50);
+    utimesSync(f, soon, soon);
+  });
   assert.equal(bad.ok, false); assert.match(bad.error, /output .*manifest\.json: .*JSON/);
   const fenced = await go(f, () => writeFileSync(f, 'Here it is:\n```json\n[{"a":"]"}]\n```\nDone.'));
   assert.equal(fenced.ok, true, fenced.error); assert.equal(readFileSync(f, 'utf8'), '[{"a":"]"}]\n');
