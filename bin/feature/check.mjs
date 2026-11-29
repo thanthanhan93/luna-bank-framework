@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { BANK, inRoot } from '../infra/roots.mjs';
-import { git, project } from '../infra/git.mjs';
+import { git, gitMs, project } from '../infra/git.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
 import { mds, mdsDeep, dirs, load2, load, lines } from '../infra/fs.mjs';
 import { parse } from '../infra/frontmatter.mjs';
@@ -310,7 +310,7 @@ function staleRefs(projects) {
   const out = [], cur = project(), root = git('rev-parse', '--show-toplevel');
   const seen = new Map(), ok = new Map();
   const exists = f => { if (!seen.has(f)) seen.set(f, existsSync(f)); return seen.get(f); };
-  const has = (cwd, h) => !!cwd && spawnSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd, stdio: 'ignore' }).status === 0;
+  const has = (cwd, h) => !!cwd && spawnSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd, stdio: 'ignore', timeout: gitMs() }).status === 0;
   const commit = h => { if (!ok.has(h)) ok.set(h, has(root, h) || has(BANK, h)); return ok.get(h); };
   const LINE = /(?<![\w/.:@<>*$~-])(~?\/?(?:[\w.@-]+\/)*[\w@-][\w.@-]*\.[A-Za-z]\w*):(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)/g;
   const PATH = /(?<![\w/.:@<>*$~})-])(~\/|\/|(?:[\w.@-]+\/)+)[\w.@/-]*/g;

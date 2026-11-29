@@ -141,7 +141,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     put('work/p4/backlog/p4-item.md', '# STATE P4\n');
     put('knowledge/p4/n.md', '---\nsource: a:1\ncreated: 2026-01-01\nsummary: NOTE SUMMARY\n---\nx\n');
     put('skills/p4/sk1/SKILL.md', '---\nname: sk1\ndescription: P4 test skill description\nsource: test:1\ncreated: 2026-01-01\n---\nbody\n');
-    put('work/p4/backlog/p4-item.claim', `${execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim()}\n`);
+    put('work/p4/backlog/p4-item.claim', `${execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: repo, encoding: 'utf8', timeout: Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000 }).trim()}\n`);
   }
   process.env.MEMORY_BANK = bank;
 

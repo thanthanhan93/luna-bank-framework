@@ -16,6 +16,7 @@ import { DRAFT_SKIPS, LAYER } from '../../entity/ledger.mjs';
 import { WRITES, validateReport } from './schema.mjs';
 import { NO_REPO_PATH, resolveRepoPath } from './repo-grep.mjs';
 import { execFileSync } from 'node:child_process';
+import { gitMs } from '../../infra/git.mjs';
 import { layerOf, setDraftFm } from './target.mjs';
 import {
   manifestProblem,
@@ -57,7 +58,7 @@ function witnessProblem(quote, claims, project) {
   for (const scope of new Set(claims.map(c => c.scope))) {
     const repo = resolveRepoPath(scope);
     if (!repo) continue;
-    try { execFileSync('git', ['-C', repo, 'cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore' }); return null; } catch {}
+    try { execFileSync('git', ['-C', repo, 'cat-file', '-e', `${sha}^{commit}`], { stdio: 'ignore', timeout: gitMs() }); return null; } catch {}
     return `commit ${sha} not found in the cited repo ${repo}`;
   }
   return null;

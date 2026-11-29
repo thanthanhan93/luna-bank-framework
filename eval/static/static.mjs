@@ -275,7 +275,7 @@ function changedPromptFiles(repoRoot, baseRef = 'origin/main') {
     const out = execFileSync(
       'git',
       ['diff', '--name-only', '--diff-filter=ACMR', `${baseRef}...HEAD`, '--', 'prompts/'],
-      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000 },
     );
     return out.split('\n').map((s) => s.trim()).filter(Boolean);
   } catch {
@@ -288,7 +288,7 @@ function changedLineNumbers(repoRoot, file, baseRef = 'origin/main') {
     const out = execFileSync(
       'git',
       ['diff', '-U0', `${baseRef}...HEAD`, '--', file],
-      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000 },
     );
     const lines = new Set();
     for (const line of out.split('\n')) {
@@ -333,7 +333,6 @@ export function runStatic({
 
   const failures = [];
 
-  // Step 1: bank check
   let newCheckOut = '';
   try {
     newCheckOut = execFileSync('node', [join(repoRoot, 'bin/bank.mjs'), 'check'], {
@@ -356,7 +355,6 @@ export function runStatic({
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     } catch {
-      // Ignore if origin/main check cannot run in isolated cases.
     } finally {
       try { oldCo?.remove(); } catch {}
     }
@@ -365,7 +363,6 @@ export function runStatic({
     }
   }
 
-  // Steps 2 & 3: cited keys
   const defaultsJson = JSON.parse(readFileSync(join(repoRoot, 'config/defaults.json'), 'utf8'));
   for (const f of changed) {
     const content = readFileSync(join(repoRoot, f), 'utf8');
@@ -375,14 +372,12 @@ export function runStatic({
       failures.push(`missing key: ${m.owner} -> ${m.key}`);
     }
 
-    // Step 4: pointers
     for (const ptr of extractPointers(content)) {
       const res = resolvePointer(ptr, { repoRoot, sourceFile: f });
       if (!res.ok) failures.push(`unresolved pointer in ${f}: ${res.target} (${res.reason})`);
     }
   }
 
-  // Step 5: curate slice check
   for (const role of roles) {
     try {
       const sliceOut = execFileSync('node', [join(repoRoot, 'bin/bank.mjs'), 'context', 'agent', role], {
@@ -404,7 +399,6 @@ export function runStatic({
     }
   }
 
-  // Step 6: old-wording grep
   if (oldWording.length > 0) {
     const promptsMap = collectPromptFiles(repoRoot);
     for (const hit of findOldWording(oldWording, promptsMap)) {

@@ -27,10 +27,8 @@ const abst = (id, project, prompt, topic) => ({
   dry: { index: ['build cache'] },
 });
 
-// --- trigger-group check helpers (exported for unit tests) ---
 const rd = f => { try { return readFileSync(f, 'utf8'); } catch { return null; } };
 export const ttlNote = kn('payments-api session cache TTL', 'src/cache.mjs:3', 'Session cache TTL is 90s.');
-// Section text after the `<name>:` heading up to the next Open/Done/Failures/Lessons/Facts heading (or EOF). null if no such heading.
 const secOf = (t, name) => {
   const h = new RegExp(`^#*\\s*${name}:?\\s*$`, 'm').exec(t); if (!h) return null;
   const rest = t.slice(h.index + h[0].length);

@@ -316,7 +316,6 @@ printf '%s\n' '{"nodes":[]}' > graphify-out/graph.json
   assert.equal(existsSync(join(repo, 'graphify-out/sentinel')), false);
   assert.match(readFileSync(log, 'utf8'), /extract \. --code-only --no-viz/);
 
-  // Also verify empty --git-common-dir output skips copy branch instead of cd "" -> pwd -P.
   const repo2 = initGitRepo(root, 'repo2');
   const head2 = g(repo2, 'rev-parse', 'HEAD').trim();
   writeFileSync(join(root, 'graphify-out/meta.json'), JSON.stringify({ ok: true, head_sha: head2 }));
