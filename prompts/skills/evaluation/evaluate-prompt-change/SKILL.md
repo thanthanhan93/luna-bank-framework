@@ -20,7 +20,7 @@ Run the minimum methods that `docs/policies/prompt-standards.md` "Testing prompt
 | Trigger | the `description` loads the skill when it should and not otherwise | yes | `references/trigger.md` |
 | Live smoke | the real flow runs end to end on new code | yes | `references/live-smoke.md` |
 
-Running `claude -p`, `opencode run` or `pi -p` for any method: `references/headless-cli.md`.
+Running `agy -p`, `claude -p`, `opencode run` or `pi -p` for any model method (Probe, A/B, Trigger, Live smoke): `references/headless-cli.md` (`agy -p` default by budget; `claude -p` when the prompt's real reader is Claude and budget allows).
 
 ## After
 1. Classify each fail per the policy before editing the text again.
