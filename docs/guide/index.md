@@ -17,6 +17,7 @@ Spec và protocol vẫn là nguồn định nghĩa chính thức; mỗi trang n�
 | Hệ thống đo chính nó thế nào? | [Audit](audit.md) |
 | Hành vi nào được kiểm tra tự động? | [Guards](guards.md) |
 | Tìm thông tin trong bank thế nào, và khi tìm lỗi thì sao? | [Search](search.md) |
+| Hệ thống kiểm chứng code, hành vi và prompt thế nào? | [Verification](verification.md) |
 
 Mỗi topic có một tab trên thanh header.
 Khi thêm trang, thêm một dòng trong bảng này và một dòng trong `mkdocs.yml`.

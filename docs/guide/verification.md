@@ -1,0 +1,76 @@
+# Verification hoạt động ra sao?
+
+**Verification** (kiểm chứng) trong Luna kết hợp ba tầng kiểm tra — **tĩnh** (static), **động** (dynamic), và **hình thức** (formal) — để phát hiện lỗi từ cấu trúc file đến hành vi khi chạy và thay đổi prompt.
+
+```mermaid
+flowchart LR
+    S["1. Static\nĐọc code và text\nKhông chạy hành vi"] --> D["2. Dynamic\nChạy code, hook, UI\nChạy prompt eval"]
+    D --> F["3. Formal (đang lên kế hoạch)\nKiểm tra mọi trạng thái\nBằng mô hình TLA+"]
+```
+
+Tầng tĩnh chạy nhanh trên máy và trong CI; tầng động kiểm tra hành vi thật của CLI, hook, web UI và prompt; tầng hình thức đang lên kế hoạch cho các vòng đời có trạng thái phức tạp.
+
+## Kiểm tra tĩnh (Static)
+
+**Static verification** đọc code, cấu hình, Markdown và metadata mà không thực thi hành vi chạy thật.
+Bạn dùng tầng này ngay khi sửa code, thêm rule hoặc chỉnh tài liệu để bắt lỗi cấu trúc, link gãy hay định dạng bank sai trước khi chạy test nặng.
+
+Những gì Luna chạy hôm nay:
+
+- **Structure tests** trong `bin/map.test.mjs`: các bài test do máy tự kiểm tra gắn với quy tắc trong `docs/policies/coding-standards.md`, ví dụ `structure[owners]` (một nguồn duy nhất cho mỗi invariant), `structure[imports]` (hướng import một chiều), `structure[timeouts]`, `structure[git-timeout]`, `structure[swallow]` và `structure[guard-parity]`.
+- **`node bin/bank.mjs check`**: kiểm tra định dạng note, phát hiện secret, ngân sách rule, khai báo và fixture của guard, cũng như tham chiếu dòng.
+- **`uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build --strict`**: dựng bộ trang hướng dẫn trong `docs/guide/` theo `mkdocs.yml` và báo lỗi ngay nếu có link trỏ ra ngoài `docs/guide/` hoặc lỗi cấu trúc.
+- **Kiểm tra playbook pstack**: script `check-playbooks.mjs` từ `pstack-claude` kiểm tra các file trong `prompts/pstack/` đúng schema của pstack.
+- **CI (`.github/workflows/ci.yml`)**: chạy tự động trên mọi `pull_request` và `push` vào `main`, gồm `node tools/test-run.mjs --no-lock`, `node bin/bank.mjs check` trên một bank tạm, `mkdocs build --strict` và bước check playbook.
+
+Đang lên kế hoạch (planned): `eslint-in-ci`, `tsc-checkjs-in-ci`, `comment-check-in-ci`.
+
+Đã bác bỏ: **Prettier** không được dùng làm gate vì nó định dạng lại hầu hết file trong repo.
+
+## Kiểm tra động (Dynamic)
+
+**Dynamic verification** thực thi code, hook, server hoặc prompt trong môi trường chạy thật để chứng minh hành vi đúng như thiết kế.
+Bạn dùng tầng này khi cần xác nhận logic nghiệp vụ, luồng tương tác CLI/hook/UI hoặc tác động của một thay đổi prompt.
+
+Những gì Luna chạy hôm nay:
+
+- **Unit và integration tests**: chạy `node tools/test-run.mjs` cho toàn bộ suite (dùng khóa toàn máy để tránh xung đột giữa các worktree) hoặc `node tools/test-run.mjs --changed` để chỉ chạy các test phủ những file vừa sửa.
+- **Skill `verify` (`.claude/skills/verify/`, đồng thời symlink vào `.agents/skills/verify` cho `agy`)**: kiểm thử end-to-end ba bề mặt người dùng của Luna — lệnh `bank` CLI, payload stdin/stdout của hook Claude, và web/HTTP server `bank ui` — trong một bank và repo tạm cô lập thông qua `.claude/skills/verify/scripts/verify.mjs` (`launch`, `doctor`, `cleanup`).
+- **Prompt eval**: đánh giá thay đổi đối với prompt, skill, command, agent hoặc output của hook (xem mục [Đánh giá prompt](#anh-gia-prompt-prompt-eval) ngay dưới đây).
+- **Kiểm tra khi chạy thật**: các thước đo tự kiểm trong [Audit](audit.md), cơ chế chặn/bổ sung ngữ cảnh trong [Guards](guards.md), và ledger.
+
+Đang lên kế hoạch (planned): `mutation-test-bin-entity` (mutation testing, dời đến khi có CI; quy trình nằm trong skill `run-long-mutation-tests`) và `property-tests-for-parsers`.
+
+Đã bác bỏ: **Coverage không dùng làm gate** vì `node --test --experimental-test-coverage` bỏ sót các tiến trình con được spawn, khiến số liệu coverage theo từng module bị thấp hơn thực tế.
+
+### Đánh giá prompt (Prompt eval)
+
+**Prompt eval** thuộc tầng kiểm tra động vì test code thông thường không đo được liệu một câu chữ mới trong `prompts/` hay `rules/` có làm agent hành xử tốt hơn hoặc ít nhất không tệ đi hay không.
+
+Quy trình chọn phương pháp nằm trong `prompts/skills/evaluation/evaluate-prompt-change/SKILL.md` và bảng tối thiểu trong `docs/policies/prompt-standards.md`: chạy phương pháp rẻ nhất trước, đủ các hàng khớp với loại thay đổi.
+
+| Phương pháp | Câu hỏi trả lời | Dùng model? | Harness / lệnh |
+|---|---|---|---|
+| **Static** | Mọi key, đường dẫn và giá trị được trích có tồn tại và khớp không | Không | `node eval/static/static.mjs` |
+| **Probe** | Agent chỉ đọc đoạn text vừa sửa có làm đúng không | Có (ít lượt) | `eval/probe/probe.mjs` |
+| **A/B** | So sánh bản cũ (`origin/main`) và bản mới trên cùng tập ca thử | Có | `eval/ab/session/run.mjs`, `eval/ab/curate-roles/` |
+| **Trigger** | `description` của skill có kích hoạt đúng lúc và không kích hoạt nhầm không | Có | `eval/trigger/trigger.mjs` |
+| **Live smoke** | Luồng thật có chạy thông từ đầu đến cuối trên code mới trong sandbox không | Có | Sandbox riêng (ví dụ `eval/smoke/curate/setup.sh`) |
+
+Khi chạy headless cho các phương pháp dùng model, runner mặc định là `agy -p` vì có ngân sách lớn hơn; chỉ dùng `claude -p` khi ngân sách cho phép và đối tượng đọc thực tế của prompt là Claude (`prompts/skills/evaluation/evaluate-prompt-change/references/headless-cli.md`).
+Khi chạy smoke bằng `agy`, giữ nguyên `HOME` thật (nơi lưu phiên đăng nhập `agy`) và chỉ đổi `MEMORY_BANK` sang bank sandbox để cô lập dữ liệu.
+
+Hai bộ eval có sẵn trong `eval/`:
+
+- **Session A/B eval**: chạy kiểm tra không tốn model bằng `node eval/ab/session/run.mjs --dry`, sau đó chạy thật với `--model sonnet --jobs 4` (nhánh đối chứng dùng `--no-bank`).
+- **Search eval**: chạy `node eval/ab/search/search.mjs` để chấm các chế độ tìm kiếm của `bin/search.mjs` (thêm `--queries eval/ab/search/search-queries-entity.jsonl` để kiểm tra khả năng gọi tên entity).
+
+Chi tiết tham số và cách đọc kết quả nằm trong `eval/README.md`.
+
+## Kiểm chứng hình thức (Formal)
+
+**TLA+ model checking** (kiểm tra mô hình TLA+) là kỹ thuật mô tả hệ thống dưới dạng các trạng thái và bước chuyển, rồi cho máy duyệt vét cạn mọi đường đi có thể để tìm trường hợp phá vỡ bất biến (invariant).
+Khác với test thông thường chỉ lấy mẫu một số kịch bản cụ thể, model checking tìm ra cả những race condition hoặc lỗi thứ tự hiếm gặp.
+
+Tầng này hiện **chỉ mới lên kế hoạch** (planned) qua mục backlog `formal-verify-curate-run-lifecycle` (PR #742 đang mở, chưa merge).
+Mô hình của `formal-verify-curate-run-lifecycle` nhằm kiểm tra các bất biến về trạng thái và tính đồng thời trong vòng đời một lượt chạy curate (xem [Curate](curate.md)).
