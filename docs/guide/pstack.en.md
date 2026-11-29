@@ -66,9 +66,9 @@ flowchart LR
     Proto["prototype"] --> PExhaust["principle-exhaust-the-design-space"]
 ```
 
-- **`feature`**: calls `architect`, `arena` (when multiple valid shapes exist), `interrogate` (when design is contested), `why`, principles `principle-model-the-domain`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`, and hands off to `shipping`.
-- **`bug-fix`**: routes to `investigation` when cause is unknown, uses `why` for regression history, `tdd` when a cheap local test exists, `architect` or `interrogate` after runtime evidence confirms the mechanism, and `principle-sequence-verifiable-units`.
-- **`refactoring`**: uses `architect`, `figure-it-out`, builds on `feature`, and applies cleanup principles (`principle-foundational-thinking`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-migrate-callers-then-delete-legacy-apis`, `principle-subtract-before-you-add`, `principle-redesign-from-first-principles`, `principle-model-the-domain`, `principle-prove-it-works`, `principle-sequence-verifiable-units`).
+- **`feature`**: calls `architect`, `arena` (when multiple valid shapes exist), `interrogate` (when design is contested), principles `principle-model-the-domain`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`, and runs `opening-a-pr` at the final step.
+- **`bug-fix`**: uses `how`/`why` for tracing and regression history, `tdd` when a cheap local test exists, `architect` or `interrogate` after runtime evidence confirms the mechanism, `principle-sequence-verifiable-units`, and ends with `opening-a-pr`.
+- **`refactoring`**: uses `architect`, `figure-it-out`, and applies cleanup principles (`principle-foundational-thinking`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-migrate-callers-then-delete-legacy-apis`, `principle-subtract-before-you-add`, `principle-redesign-from-first-principles`, `principle-model-the-domain`, `principle-prove-it-works`, `principle-sequence-verifiable-units`).
 - **`prototype`**: uses `architect` and `principle-exhaust-the-design-space`, then continues into `feature` if kept.
 - **`visual-parity`**: applies `principle-separate-before-serializing-shared-state` across concurrent UI work.
 
@@ -76,38 +76,35 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Inv["investigation"] --> How["how"]
-    Inv --> Why2["why"]
+    Inv["investigation"] --> Why2["why (for rationale)"]
     Inv --> Unslop["unslop"]
+    Inv -.->|"If code change needed"| BugFeat["bug-fix / feature"]
     Perf["perf-issue"] --> Bench["benchmark-checklist"]
     Perf --> Hill["hillclimb"]
     Hill --> Lever["principle-build-the-lever"]
-    Hill --> AutoRun["autonomous-run"]
     Foren["runtime/trace-forensics"] --> GuardCtx["principle-guard-the-context-window"]
+    Foren -.->|"Once cause is known"| PerfBug["bug-fix / perf-issue"]
 ```
 
-- **`investigation`**: combines `how`, `why`, `architect`, `unslop`, and routes to `babysit` or `feature` depending on findings.
+- **`investigation`**: applies `unslop` to the reply and `why` for rationale questions; if a code change follows, hands back to `bug-fix` or `feature` (does not invoke `how`, `architect`, or `babysit`).
 - **`perf-issue`**: uses `architect`, `benchmark-checklist`, `principle-sequence-verifiable-units`, and escalates to `hillclimb` for iterative optimization.
 - **`hillclimb`**: combines `autonomous-run`, `perf-issue`, `benchmark-checklist`, `show-me-your-work`, and principles (`principle-build-the-lever`, `principle-guard-the-context-window`, `principle-laziness-protocol`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`).
-- **`runtime-forensics`** and **`trace-forensics`**: both apply `principle-guard-the-context-window` (offloading bulk logs to subagents); `runtime-forensics` also calls `how` and `eval`.
+- **`runtime-forensics`** and **`trace-forensics`**: both apply `principle-guard-the-context-window` (offloading bulk logs to subagents); `runtime-forensics` hands back to `bug-fix` or `perf-issue` once the cause is known.
 
 ### PR & Branch Delivery
 
 ```mermaid
 flowchart LR
     OpenPR["opening-a-pr"] --> Deslop["deslop"]
-    OpenPR --> Why3["why"]
-    OpenPR --> BabysitPB["babysit playbook"]
-    Ship["shipping"] --> How3["how"]
-    Ship --> BabysitPB
-    Clean["worktree-cleanup"] --> Recall["recall"]
+    Ship["shipping"] --> BabysitPB["babysit playbook"]
+    Clean["worktree-cleanup"] --> Lever2["principle-build-the-lever"]
     Clean --> GuardCtx2["principle-guard-the-context-window"]
 ```
 
-- **`opening-a-pr`**: runs `deslop` before commit, checks `why`, and hands off to `babysit`.
-- **`babysit` (playbook)**: invokes the `babysit` skill to monitor CI, handle review comments, and reach merge-ready state.
-- **`shipping`**: uses `babysit`, `how`, and `why` to land a PR stack in order.
-- **`worktree-cleanup`**: uses `recall`, `arena`, `principle-build-the-lever`, `principle-encode-lessons-in-structure`, `principle-guard-the-context-window`, and `principle-prove-it-works` to verify active chats before deleting worktrees.
+- **`opening-a-pr`**: runs `deslop` before commit; does not start `why` or `babysit`.
+- **`babysit` (playbook)**: supersedes the bundled `babysit` skill (`babysit.md:3`, `poteto-mode/SKILL.md:30`), so requests do not route to that skill.
+- **`shipping`**: invokes the `babysit` playbook to drive each PR in the stack to merge-ready before landing.
+- **`worktree-cleanup`**: uses `principle-build-the-lever`, `principle-encode-lessons-in-structure`, `principle-guard-the-context-window`, and `principle-prove-it-works` to verify active chats before deleting worktrees.
 
 ### Long-running & Multi-phase
 
@@ -119,31 +116,28 @@ flowchart LR
     AutoFull --> NoComm["no-comments"]
     NoComm --> Sicko["comment-sicko agent"]
     AutoFull --> Swarm["swarm"]
-    Pickup["session-pickup"] --> Reflect["reflect"]
-    Pause["pause-safely"] --> ShowWork
+    Pickup["session-pickup"] --> GuardCtx3["principle-guard-the-context-window"]
 ```
 
 - **`autonomous-run`**: pairs `show-me-your-work` with `principle-sequence-verifiable-units`.
-- **`autopilot-full`**: combines `opening-a-pr`, `babysit`, `shipping`, `deslop`, `no-comments` (spawning `comment-sicko`), `ketchup`, `show-me-your-work`, `swarm`, and `why`.
+- **`autopilot-full`**: combines `opening-a-pr`, `babysit`, `shipping`, `deslop`, `no-comments` (spawning `comment-sicko`), `ketchup`, `show-me-your-work`, and `swarm`.
 - **`autopilot-stack`**: drives stacked PR queues via `autopilot-full` and `opening-a-pr`.
 - **`multi-phase-plan`**: structures verifiable phases using `principle-sequence-verifiable-units` and `prototype`.
-- **`pause-safely`**: records handoff state via `show-me-your-work`.
-- **`session-pickup`**: restores context with `principle-guard-the-context-window`, `principle-prove-it-works`, and captures lessons via `reflect`.
+- **`pause-safely`**: writes a handoff checkpoint via `resume-storage.md` / `resume.mjs` (does not invoke `show-me-your-work`).
+- **`session-pickup`**: restores context with `principle-guard-the-context-window` and `principle-prove-it-works`.
 
 ### Meta, Eval & Standalone Agents
 
 ```mermaid
 flowchart LR
     Eval["eval"] --> Arena2["arena"]
-    Eval --> Swarm2["swarm"]
-    Eval --> Reflect2["reflect"]
     Auth["authoring-a-skill"] --> Encode["principle-encode-lessons-in-structure"]
     Thermos["thermos"] --> TNR["thermo-nuclear-review-subagent"]
     Thermos --> TNCQ["thermo-nuclear-code-quality-review-subagent"]
 ```
 
 - **`authoring-a-skill`**: applies `principle-encode-lessons-in-structure`.
-- **`eval`**: runs blind multi-model evaluations via `arena`, `swarm`, and feeds findings into `reflect`.
+- **`eval`**: runs blind multi-model evaluations via `arena`.
 - **`thermos`**: standalone review skill that runs `thermo-nuclear-review-subagent` and `thermo-nuclear-code-quality-review-subagent` in parallel.
 
 ## 4. What to use by situation
@@ -151,7 +145,7 @@ flowchart LR
 | Situation | What to type or ask | Playbook / Skill that runs |
 |---|---|---|
 | Understand code or rationale | `"how does X work"`, `"why is X shaped this way"`, or `/teach` | `how`, `why`, `teach`; deeper dives run `investigation` |
-| Fix a bug | Describe error + repro (or `/tdd` for test-first) | `poteto-mode` -> `bug-fix` (`investigation`, `tdd`, `why`) |
+| Fix a bug | Describe error + repro (or `/tdd` for test-first) | `poteto-mode` -> `bug-fix` (`tdd`, `why`, `architect`, `opening-a-pr`) |
 | Optimize performance | Describe bottleneck + current baseline | `poteto-mode` -> `perf-issue` -> `hillclimb` + `benchmark-checklist` |
 | Build a feature | Goal + checkable done criteria, or `/architect` first | `poteto-mode` -> `feature` (`architect`, `arena`, `interrogate`) |
 | Compare approaches | `/arena <problem>` or `/interrogate <design>` | `arena` (cross-judged variants), `interrogate` (multi-model challenge) |
@@ -192,7 +186,7 @@ Concrete model names per role (`feature, refactoring`, `bug-fix`, `perf-issue`, 
 
 | Work / Playbook | Where it runs | CLI & Notes |
 |---|---|---|
-| `implementer` (in `feature`, `bug-fix`, `refactoring`, `perf-issue`) | Orca worker (dispatched by `/lead` or coordinator) | Preset `implementer` CLI; 2 failed reviews escalate to `escalation` (`agy` `gemini-4-argon`) |
+| `implementer` (in `feature`, `bug-fix`, `refactoring`, `perf-issue`) | Orca worker (dispatched by `/lead` or coordinator) | Preset `implementer` CLI; 2 failed reviews escalate to the `escalation` row of `prompts/pstack/models.md` |
 | `reviewer` (independent of diff author) | Orca worker | Preset `reviewer` CLI, reading `prompts/agents/reviewer.md` |
 | `no-comments`, `/thermos` | In-session Claude | Per `prompts/pstack/orca.md`: "`no-comments` and `/thermos` stay in-session" |
 | `arena` | In-session Claude | Uses `arena` skill subagents (unverified for dedicated Orca routing in `orca.md`) |

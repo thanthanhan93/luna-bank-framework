@@ -66,9 +66,9 @@ flowchart LR
     Proto["prototype"] --> PExhaust["principle-exhaust-the-design-space"]
 ```
 
-- **`feature`**: gọi `architect`, `arena` (khi có nhiều hướng hợp lệ), `interrogate` (khi thiết kế gây tranh cãi), `why`, các principle `principle-model-the-domain`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`, rồi chuyển sang playbook `shipping`.
-- **`bug-fix`**: kéo `investigation` nếu chưa rõ nguyên nhân, dùng `why` xem lịch sử hồi quy, chạy `tdd` khi có test cục bộ rẻ, dùng `architect` hoặc `interrogate` sau khi có bằng chứng cơ chế lỗi, và giữ `principle-sequence-verifiable-units`.
-- **`refactoring`**: dùng `architect`, `figure-it-out`, bám theo `feature`, và kích hoạt nhóm principle tinh gọn (`principle-foundational-thinking`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-migrate-callers-then-delete-legacy-apis`, `principle-subtract-before-you-add`, `principle-redesign-from-first-principles`, `principle-model-the-domain`, `principle-prove-it-works`, `principle-sequence-verifiable-units`).
+- **`feature`**: gọi `architect`, `arena` (khi có nhiều hướng hợp lệ), `interrogate` (khi thiết kế gây tranh cãi), các principle `principle-model-the-domain`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`, rồi chạy `opening-a-pr` ở bước cuối.
+- **`bug-fix`**: dùng `how`/`why` truy vết và xem lịch sử hồi quy, chạy `tdd` khi có test cục bộ rẻ, dùng `architect` hoặc `interrogate` sau khi có bằng chứng cơ chế lỗi, giữ `principle-sequence-verifiable-units`, rồi chạy `opening-a-pr`.
+- **`refactoring`**: dùng `architect`, `figure-it-out`, và kích hoạt nhóm principle tinh gọn (`principle-foundational-thinking`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-migrate-callers-then-delete-legacy-apis`, `principle-subtract-before-you-add`, `principle-redesign-from-first-principles`, `principle-model-the-domain`, `principle-prove-it-works`, `principle-sequence-verifiable-units`).
 - **`prototype`**: dùng `architect`, `principle-exhaust-the-design-space`, sau đó nối tiếp sang `feature` nếu giữ hướng đã chọn.
 - **`visual-parity`**: áp dụng `principle-separate-before-serializing-shared-state` khi nhiều nhánh hoặc tác vụ chạm UI cùng lúc.
 
@@ -76,38 +76,35 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    Inv["investigation"] --> How["how"]
-    Inv --> Why2["why"]
+    Inv["investigation"] --> Why2["why (khi hỏi lý do)"]
     Inv --> Unslop["unslop"]
+    Inv -.->|"Nếu cần sửa code"| BugFeat["bug-fix / feature"]
     Perf["perf-issue"] --> Bench["benchmark-checklist"]
     Perf --> Hill["hillclimb"]
     Hill --> Lever["principle-build-the-lever"]
-    Hill --> AutoRun["autonomous-run"]
     Foren["runtime/trace-forensics"] --> GuardCtx["principle-guard-the-context-window"]
+    Foren -.->|"Sau khi rõ nguyên nhân"| PerfBug["bug-fix / perf-issue"]
 ```
 
-- **`investigation`**: kết hợp `how`, `why`, `architect`, `unslop`, hoặc gọi `babysit` / `feature` tùy phát hiện.
+- **`investigation`**: dùng `unslop` cho câu trả lời và `why` khi câu hỏi là về lý do thiết kế; nếu phát hiện cần sửa code thì bàn giao sang `bug-fix` hoặc `feature` (không gọi `how`, `architect` hay `babysit`).
 - **`perf-issue`**: dựa vào `architect`, `benchmark-checklist`, `principle-sequence-verifiable-units`, và chuyển sang `hillclimb` khi cần tối ưu lặp nhiều vòng.
 - **`hillclimb`**: phối hợp `autonomous-run`, `perf-issue`, `benchmark-checklist`, `show-me-your-work` và các principle (`principle-build-the-lever`, `principle-guard-the-context-window`, `principle-laziness-protocol`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`).
-- **`runtime-forensics`** và **`trace-forensics`**: đều áp dụng `principle-guard-the-context-window` (đẩy log lớn cho subagent đọc); `runtime-forensics` còn gọi `how` và playbook `eval`.
+- **`runtime-forensics`** và **`trace-forensics`**: đều áp dụng `principle-guard-the-context-window` (đẩy log lớn cho subagent đọc); `runtime-forensics` bàn giao sang `bug-fix` hoặc `perf-issue` khi đã rõ nguyên nhân.
 
 ### Nhóm PR & Bàn giao nhánh
 
 ```mermaid
 flowchart LR
     OpenPR["opening-a-pr"] --> Deslop["deslop"]
-    OpenPR --> Why3["why"]
-    OpenPR --> BabysitPB["babysit playbook"]
-    Ship["shipping"] --> How3["how"]
-    Ship --> BabysitPB
-    Clean["worktree-cleanup"] --> Recall["recall"]
+    Ship["shipping"] --> BabysitPB["babysit playbook"]
+    Clean["worktree-cleanup"] --> Lever2["principle-build-the-lever"]
     Clean --> GuardCtx2["principle-guard-the-context-window"]
 ```
 
-- **`opening-a-pr`**: chạy `deslop` trước khi commit, tra `why`, rồi bàn giao cho `babysit`.
-- **`babysit` (playbook)**: gọi skill `babysit` để theo dõi CI, xử lý comment và đưa PR về trạng thái sẵn sàng merge.
-- **`shipping`**: gọi `babysit`, `how`, `why` để hạ cánh stack PR đúng thứ tự.
-- **`worktree-cleanup`**: dùng `recall`, `arena`, `principle-build-the-lever`, `principle-encode-lessons-in-structure`, `principle-guard-the-context-window`, `principle-prove-it-works` để kiểm tra transcript trước khi xóa worktree.
+- **`opening-a-pr`**: chạy `deslop` trước khi commit; không tự gọi `why` hay `babysit`.
+- **`babysit` (playbook)**: thay thế trực tiếp skill `babysit` đi kèm plugin (`babysit.md:3`, `poteto-mode/SKILL.md:30`), không định tuyến sang skill đó.
+- **`shipping`**: gọi playbook `babysit` để đưa từng PR trong stack về trạng thái sẵn sàng merge trước khi hạ cánh.
+- **`worktree-cleanup`**: dùng `principle-build-the-lever`, `principle-encode-lessons-in-structure`, `principle-guard-the-context-window`, `principle-prove-it-works` để kiểm tra transcript trước khi xóa worktree.
 
 ### Nhóm Chạy dài & Đa pha
 
@@ -119,31 +116,28 @@ flowchart LR
     AutoFull --> NoComm["no-comments"]
     NoComm --> Sicko["comment-sicko agent"]
     AutoFull --> Swarm["swarm"]
-    Pickup["session-pickup"] --> Reflect["reflect"]
-    Pause["pause-safely"] --> ShowWork
+    Pickup["session-pickup"] --> GuardCtx3["principle-guard-the-context-window"]
 ```
 
 - **`autonomous-run`**: dùng `show-me-your-work` và `principle-sequence-verifiable-units`.
-- **`autopilot-full`**: kết hợp `opening-a-pr`, `babysit`, `shipping`, `deslop`, `no-comments` (kéo `comment-sicko`), `ketchup`, `show-me-your-work`, `swarm`, `why`.
+- **`autopilot-full`**: kết hợp `opening-a-pr`, `babysit`, `shipping`, `deslop`, `no-comments` (kéo `comment-sicko`), `ketchup`, `show-me-your-work`, `swarm`.
 - **`autopilot-stack`**: điều phối hàng đợi PR xếp chồng qua `autopilot-full` và `opening-a-pr`.
 - **`multi-phase-plan`**: chia pha kiểm chứng được qua `principle-sequence-verifiable-units` và `prototype`.
-- **`pause-safely`**: ghi vết bàn giao qua `show-me-your-work`.
-- **`session-pickup`**: đọc lại bối cảnh với `principle-guard-the-context-window`, `principle-prove-it-works`, và đúc kết qua `reflect`.
+- **`pause-safely`**: ghi checkpoint bàn giao qua `resume-storage.md` / `resume.mjs` (không gọi `show-me-your-work`).
+- **`session-pickup`**: đọc lại bối cảnh với `principle-guard-the-context-window` và `principle-prove-it-works`.
 
 ### Nhóm Meta, Đánh giá & Agent ngoài playbook
 
 ```mermaid
 flowchart LR
     Eval["eval"] --> Arena2["arena"]
-    Eval --> Swarm2["swarm"]
-    Eval --> Reflect2["reflect"]
     Auth["authoring-a-skill"] --> Encode["principle-encode-lessons-in-structure"]
     Thermos["thermos"] --> TNR["thermo-nuclear-review-subagent"]
     Thermos --> TNCQ["thermo-nuclear-code-quality-review-subagent"]
 ```
 
 - **`authoring-a-skill`**: bám `principle-encode-lessons-in-structure`.
-- **`eval`**: chạy thử nghiệm mù qua `arena`, `swarm`, và rút kinh nghiệm bằng `reflect`.
+- **`eval`**: chạy thử nghiệm mù qua `arena` (chấm chéo đa model với nhãn ẩn danh).
 - **`thermos`**: skill review độc lập gọi song song hai agent `thermo-nuclear-review-subagent` và `thermo-nuclear-code-quality-review-subagent`.
 
 ## 4. Dùng gì theo tình huống
@@ -151,7 +145,7 @@ flowchart LR
 | Tình huống | Bạn gõ hoặc yêu cầu | Playbook / Skill chạy |
 |---|---|---|
 | Hiểu code hoặc lý do thiết kế | `"how does X work"`, `"why is X shaped this way"`, hoặc `/teach` | `how`, `why`, `teach`; điều tra sâu chạy `investigation` |
-| Sửa bug | Mô tả lỗi + cách tái hiện (hoặc `/tdd` nếu muốn test-first) | `poteto-mode` -> `bug-fix` (kéo `investigation`, `tdd`, `why`) |
+| Sửa bug | Mô tả lỗi + cách tái hiện (hoặc `/tdd` nếu muốn test-first) | `poteto-mode` -> `bug-fix` (`tdd`, `why`, `architect`, `opening-a-pr`) |
 | Tối ưu hiệu năng | Mô tả điểm nghẽn + thước đo hiện tại | `poteto-mode` -> `perf-issue` -> `hillclimb` + `benchmark-checklist` |
 | Xây feature mới | Mục tiêu + tiêu chí xong, hoặc `/architect` trước khi code | `poteto-mode` -> `feature` (kéo `architect`, `arena`, `interrogate`) |
 | So sánh nhiều phương án | `/arena <bài toán>` hoặc `/interrogate <thiết kế>` | `arena` (chấm chéo nhiều mẫu), `interrogate` (phản biện đa model) |
@@ -192,7 +186,7 @@ Model cụ thể cho từng hàng (như `feature, refactoring`, `bug-fix`, `perf
 
 | Nhóm việc / Playbook | Chạy ở đâu | CLI & Ghi chú |
 |---|---|---|
-| `implementer` (trong `feature`, `bug-fix`, `refactoring`, `perf-issue`) | Worker Orca (do `/lead` hoặc phiên điều phối gọi) | Theo cột `implementer` của preset; fail review 2 lần chuyển sang `escalation` (`agy` `gemini-4-argon`) |
+| `implementer` (trong `feature`, `bug-fix`, `refactoring`, `perf-issue`) | Worker Orca (do `/lead` hoặc phiên điều phối gọi) | Theo cột `implementer` của preset; fail review 2 lần chuyển sang hàng `escalation` trong `prompts/pstack/models.md` |
 | `reviewer` (độc lập với người viết diff) | Worker Orca | Theo cột `reviewer` của preset, đọc `prompts/agents/reviewer.md` |
 | `no-comments`, `/thermos` | Chạy tại chỗ trong phiên Claude | Theo `prompts/pstack/orca.md`: "`no-comments` and `/thermos` stay in-session" |
 | `arena` | Chạy tại chỗ trong phiên Claude | Bám subagent/cơ chế của skill `arena` (chưa kiểm chứng route riêng qua Orca trong `orca.md`) |
