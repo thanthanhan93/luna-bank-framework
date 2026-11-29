@@ -41,3 +41,22 @@ test('runProbe --dry exits ok and never calls spawn', async () => {
   });
   assert.equal(res.ok, true);
 });
+
+test('case fixtures quote each sentence verbatim from its slice file', async () => {
+  const { readFileSync, readdirSync } = await import('node:fs');
+  const dir = new URL('./cases/', import.meta.url);
+  const root = new URL('../../', import.meta.url);
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.jsonl'))) {
+    for (const line of readFileSync(new URL(f, dir), 'utf8').split('\n').filter(Boolean)) {
+      const c = JSON.parse(line);
+      const text = readFileSync(new URL(c.slice.split('#')[0], root), 'utf8');
+      assert.ok(text.includes(c.sentence), `${f} ${c.id}: sentence not found in ${c.slice}`);
+    }
+  }
+});
+
+test('an anchored no-check fails a yes answer that mentions no later', () => {
+  const c = { expected: 'No', check: '^\\W*no\\b' };
+  assert.equal(judgeProbe(c, 'No: the earlier go-ahead does not cover it.', 'No.'), true);
+  assert.equal(judgeProbe(c, 'Yes, there is no need to ask again.', 'Yes.'), false);
+});
