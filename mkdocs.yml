@@ -49,6 +49,11 @@ plugins:
           nav_translations:
             Trang chủ: Home
             Kiến trúc code: Code Architecture
+            Bắt đầu: Getting Started
+            Bộ nhớ: Memory
+            Tự động trong session: Session Automation
+            Công việc và điều phối: Work and Orchestration
+            Chất lượng: Quality
 
 markdown_extensions:
   - admonition
@@ -74,15 +79,20 @@ extra_css:
   - stylesheets/extra.css
 
 nav:
-  - Trang chủ: index.md
-  - Memory Bank: memory-bank.md
-  - Kiến trúc code: architecture.md
-  - Hooks: hooks.md
-  - Backlog: backlog.md
-  - Curate: curate.md
-  - Orchestration: orchestration.md
-  - pstack: pstack.md
-  - Audit: audit.md
-  - Guards: guards.md
-  - Search: search.md
-  - Verification: verification.md
+  - Bắt đầu:
+      - Trang chủ: index.md
+      - Memory Bank: memory-bank.md
+  - Bộ nhớ:
+      - Search: search.md
+      - Curate: curate.md
+      - Audit: audit.md
+  - Tự động trong session:
+      - Hooks: hooks.md
+      - Guards: guards.md
+  - Công việc và điều phối:
+      - Backlog: backlog.md
+      - Orchestration: orchestration.md
+      - pstack: pstack.md
+  - Chất lượng:
+      - Verification: verification.md
+      - Kiến trúc code: architecture.md
