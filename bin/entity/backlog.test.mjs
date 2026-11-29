@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
 import { today as localToday } from '../infra/time.mjs';
-import { okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier, listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, formatComment } from './backlog.mjs';
+import { okId, slug, byTaken, itemLine, itemRel, bdirRel, itemPath, donePath, claimKey, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, setMeasure, setCause, setCatchable, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier, listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, formatComment, writeAtomic } from './backlog.mjs';
 
 test('okId: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -215,7 +215,8 @@ test('linkOf: null without link or on legacy/incomplete links; resolves 3-line l
   put(bank, 'work/p/backlog/sp.claim', '  br  \ncheckout: /x/.git   \nlinked: t  \n');
   put(bank, 'work/p/backlog/empty.claim', '\ncheckout: /y\nlinked: t\n');
   put(bank, 'work/p/backlog/only.claim', 'br\ncheckout: /x/.git\n');
-  const r = evalIn(bank, "['none','legacy','crlf','sp','empty','only'].map(i => linkOf('p', i))");
+  put(bank, 'work/p/backlog/nospace.claim', 'br\ncheckout:/x/.git\nlinked:t\n');
+  const r = evalIn(bank, "['none','legacy','crlf','sp','empty','only','nospace'].map(i => linkOf('p', i))");
   assert.deepEqual(r, [
     null,
     null,
@@ -223,6 +224,7 @@ test('linkOf: null without link or on legacy/incomplete links; resolves 3-line l
     { branch: 'br', checkout: '/x/.git', linked: 't' },
     null,
     null,
+    { branch: 'br', checkout: '/x/.git', linked: 't' },
   ]);
 });
 
@@ -594,12 +596,15 @@ test('listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, 
   assert.deepEqual(readProjectItems('p', b), []);
 
   put(b, 'work/p/backlog/done/a-2026-11-01.md', '---\nkind: fix\n---\n# A\nMeasure: m1\n\n## Notes\nn1\n\n## Comments\n- 2026-11-01 10:00 u: hi\n  cont\n');
+  put(b, 'work/p/backlog/done/empty-2026-11-02.md', '');
   put(b, 'work/p/backlog/done/readme.md', 'ignore');
-  const doneList = listDoneIn(b, 'p');
-  assert.equal(doneList.length, 1);
+  const doneList = listDoneIn(b, 'p').sort((x, y) => x.id.localeCompare(y.id));
+  assert.equal(doneList.length, 2);
   assert.equal(doneList[0].id, 'a');
   assert.equal(doneList[0].date, '2026-11-01');
   assert.equal(doneList[0].rel, 'work/p/backlog/done/a-2026-11-01.md');
+  assert.match(doneList[0].text, /^---\nkind: fix\n---/);
+  assert.equal(doneList[1].text, '');
 
   put(b, 'work/p/backlog/orphan.claim', 'br1\n');
   put(b, 'work/p/backlog/other.md', '# O\n');
@@ -651,4 +656,152 @@ test('doneItems, doneParents, closedTargets in isolated bank', () => {
   ]);
   assert.deepEqual(res.parents, ['p1']);
   assert.deepEqual(res.closed, ['c1']);
+});
+
+test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents open self, formatShow order, appendComment, setHeaderField', () => {
+  assert.equal(itemPath('p', 'a', '/b'), '/b/work/p/backlog/a.md');
+  assert.equal(donePath('p', 'a', '2026-10-01').endsWith('/work/p/backlog/done/a-2026-10-01.md'), true);
+
+  const repo = mkrepo('ck1'), nonRepo = tmp();
+  const ckScript = `import { claimKey } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)}; console.log(JSON.stringify(claimKey()));`;
+  const rRepo = spawnSync(process.execPath, ['--input-type=module', '-e', ckScript], { cwd: repo, encoding: 'utf8' });
+  assert.equal(JSON.parse(rRepo.stdout.trim()), 'master');
+  const rNon = spawnSync(process.execPath, ['--input-type=module', '-e', ckScript], { cwd: nonRepo, encoding: 'utf8' });
+  assert.equal(JSON.parse(rNon.stdout.trim()), null);
+
+  // doneItems default window & exact boundary, doneParents open self-named done file
+  const b = tmp();
+  const d0 = localToday();
+  const d20 = localToday(new Date(Date.now() - 20 * 864e5));
+  put(b, `work/p/backlog/done/recent-${d0}.md`, '# R\nDone: ok\n');
+  put(b, `work/p/backlog/done/stale-${d20}.md`, '# S\nDone: ok\n');
+  put(b, 'work/p/backlog/done/edge-2026-11-15.md', '# E\nDone: ok\n');
+  put(b, 'work/p/backlog/p1.md', '# P1\n');
+  put(b, 'work/p/backlog/done/p1-2026-11-18.md', '# P1 done\nParent: p1\n');
+  const edgeNow = new Date(2026, 10, 20, 0, 0).getTime();
+  const sc = `import { doneItems, doneParents } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)}; console.log(JSON.stringify({ def: doneItems('p').map(x => x.id), exact: doneItems('p', 5, ${edgeNow}).map(x => x.id), parents: doneParents('p') }));`;
+  const rDone = spawnSync(process.execPath, ['--input-type=module', '-e', sc], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  assert.equal(rDone.status, 0, rDone.stderr);
+  const parsedDone = JSON.parse(rDone.stdout.trim());
+  assert.equal(parsedDone.def.includes('recent'), true);
+  assert.equal(parsedDone.def.includes('stale'), false);
+  assert.equal(parsedDone.exact.includes('edge'), true);
+  assert.deepEqual(parsedDone.parents, []);
+
+  // formatShow FM_SHOW_ORDER
+  const fmDoc = '---\nsource: src\ndispatch: d1\nwaits-on: w1\nassignee: a1\nstatus: ready\nkind: feat\ncreated: 2026-11-01\nextra: e1\n---\n# T\n';
+  const shownFm = formatShow(fmDoc, 'id1').split('---')[1].trim().split('\n').map(l => l.split(':')[0]);
+  assert.deepEqual(shownFm, ['created', 'kind', 'status', 'assignee', 'waits-on', 'dispatch', 'source', 'extra']);
+
+  // appendComment without frontmatter, empty body, empty ## Comments before ## Notes
+  assert.equal(appendComment('', '- c1'), '## Comments\n- c1\n');
+  assert.equal(appendComment('# T\n', '- c1'), '# T\n## Comments\n- c1\n');
+  assert.equal(appendComment('# T\n## Comments\n\n## Notes\nn\n', '- c1'), '# T\n## Comments\n- c1\n\n## Notes\nn\n');
+
+  // setHeaderField ordering and overwrite
+  let h = '# T\n';
+  h = setCatchable(h, 'no');
+  h = setCause(h, 'c1');
+  h = setMeasure(h, 'm1');
+  h = setIntent(h, 'i1');
+  h = setIntent(h, 'i2');
+  assert.equal(h, '# T\nIntent: i2\nMeasure: m1\nCause: c1\ncatchable: no\n');
+  assert.equal(setIntent('plain\n', 'i1'), 'Intent: i1\nplain\n');
+
+  // headerEnd at line 0, Intent at line 0, readProjectItems extras, notesOf/commentsOf edge cases
+  assert.equal(intentOf('## Notes\nIntent: x\n'), '');
+  assert.equal(intentOf('Intent: x\n'), 'x');
+  const b2 = tmp();
+  put(b2, 'work/p/backlog/README.md', '# readme\n');
+  put(b2, 'work/p/backlog/sub.md/x.md', '# dir\n');
+  put(b2, 'work/p/backlog/done/a-2026-11-01.md', '---\nkind: fix\n---\n# A\nMeasure: old\n');
+  put(b2, 'work/p/backlog/done/a-2026-11-02.md', '---\nkind: fix\n---\n# A\nMeasure: new\n');
+  assert.deepEqual(readProjectItems('missing-proj', b2), []);
+  assert.deepEqual(readProjectItems('p', b2), [{ id: 'a', done: true, kind: 'fix', measure: 'new', cause: '' }]);
+  assert.equal(notesOf('## Notes\n## Other\nx'), '');
+  assert.equal(notesOf('## Notes\nl1\nl2\n'), 'l1\nl2');
+  assert.deepEqual(commentsOf('## Comments\norphan\n- c1\n'), ['- c1']);
+
+  // updateTodos blank lines, line-0 Todo, empty replacement error, no-open error
+  assert.deepEqual(updateTodos('Todo:\n- [ ] a\n\n- [x] b\n', { done: ['1'] }), {
+    ok: true,
+    content: 'Todo:\n- [x] b\n- [x] a\n',
+  });
+  assert.deepEqual(updateTodos('Todo:\n- [ ] a\n\n- [ ] b\n', { done: [1] }), {
+    ok: true,
+    content: 'Todo:\n- [ ] b\n- [x] a\n',
+  });
+  assert.deepEqual(updateTodos('# T\n', { done: [1] }), { ok: false, error: 'no open todo lines' });
+  assert.deepEqual(updateTodos('Todo:\n- [ ] a\n', { replace: [{ index: 1, text: '   ' }] }), {
+    ok: false,
+    error: 'replacement todo text must be non-empty',
+  });
+
+  // formatShow: exact boundary, UTF-8 truncation, array fm, empty heading fallback, exact maxComments
+  const utf8Doc = `---\ntags: [a, b]\n---\n#   \n## Notes\n${'é'.repeat(20)}\n`;
+  const shownUtf8 = formatShow(utf8Doc, 'fb-id', { maxNotesBytes: 30, maxComments: 2, maxCommentBytes: 100 });
+  assert.match(shownUtf8, /^tags: \[a, b\]$/m);
+  assert.match(shownUtf8, /^# fb-id$/m);
+  assert.ok(shownUtf8.includes('… [truncated]'));
+  const exact30 = formatShow('# T\n## Notes\n' + 'a'.repeat(30) + '\n', 'id', { maxNotesBytes: 30 });
+  assert.equal(exact30.includes('… [truncated]'), false);
+  const exactComments = formatShow('# T\n## Comments\n- c1\n- c2\n', 'id', { maxComments: 2 });
+  assert.equal(exactComments.includes('older comments'), false);
+
+  // writeAtomic
+  const waDir = tmp();
+  writeAtomic(join(waDir, 'nested', 'f.txt'), 'hello');
+  assert.equal(spawnSync('cat', [join(waDir, 'nested', 'f.txt')], { encoding: 'utf8' }).stdout, 'hello');
+
+  // mutateItem, closeItem, claimedItem, itemIntent in isolated bank
+  const b3 = tmp();
+  put(b3, 'work/p/backlog/a.md', '---\nkind: fix\nstatus: running\n---\n# Item A\nIntent: ship it\nTodo:\n- [ ] t1\n');
+  put(b3, 'work/p/backlog/a.claim', 'br-a\n');
+  put(b3, 'work/p/backlog/taken.md', '---\nstatus: running\n---\n# Taken\n');
+  put(b3, 'work/p/backlog/taken.claim', 'br-taken\n');
+  put(b3, 'work/p/backlog/already.md', '# Already\n');
+  put(b3, 'work/p/backlog/done/already-2026-11-20.md', '# Already done\n');
+  put(b3, 'work/p/backlog/nohead.md', 'Intent: no heading\n');
+  put(b3, 'work/p/backlog/nohead.claim', 'br-nh\n');
+  put(b3, 'work/p/backlog/done/d1-2026-11-01.md', '# D1\nIntent: old-int\n');
+  put(b3, 'work/p/backlog/done/d1-2026-11-02.md', '# D1\nIntent: new-int\n');
+  const mScript = `
+    import { mutateItem, closeItem, claimedItem, itemIntent } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)};
+    const mMissing = mutateItem('p', 'missing', c => ({ ok: true, content: c }));
+    const mSame = mutateItem('p', 'a', c => ({ ok: true, content: c }));
+    const mEdit = mutateItem('p', 'a', c => ({ ok: true, content: c + 'edited\\n' }));
+    const cMissing = closeItem('p', 'missing', { date: '2026-11-20', evidence: 'ev' });
+    const cTaken = closeItem('p', 'taken', { date: '2026-11-20', evidence: 'ev', checkOwner: o => o ? 'held by ' + o : '' });
+    const cExists = closeItem('p', 'already', { date: '2026-11-20', evidence: 'ev' });
+    const cOk = closeItem('p', 'a', { date: '2026-11-20', evidence: 'PR 1' });
+    console.log(JSON.stringify({
+      mMissing, mSame, mEdit, cMissing, cTaken, cExists, cOk,
+      ciEmpty: claimedItem('p', ''), ciQ: claimedItem('p', '?'), ciHead: claimedItem('p', 'HEAD'),
+      ciNone: claimedItem('p', 'nope'), ciNh: claimedItem('p', 'br-nh'),
+      iiOpen: itemIntent('p', 'nohead'), iiDone: itemIntent('p', 'd1'), iiMiss: itemIntent('p', 'none'),
+    }));
+  `;
+  const rM = spawnSync(process.execPath, ['--input-type=module', '-e', mScript], {
+    cwd: tmp(), env: { ...process.env, MEMORY_BANK: b3 }, encoding: 'utf8',
+  });
+  assert.equal(rM.status, 0, rM.stderr);
+  const resM = JSON.parse(rM.stdout.trim());
+  assert.deepEqual(resM.mMissing, { ok: false, code: 2, error: 'unknown item missing; run backlog list' });
+  assert.equal(resM.mSame.ok, true);
+  assert.equal(resM.mEdit.ok, true);
+  assert.deepEqual(resM.cMissing, { ok: false, reason: 'missing' });
+  assert.deepEqual(resM.cTaken, { ok: false, reason: 'taken', message: 'held by br-taken' });
+  assert.deepEqual(resM.cExists, { ok: false, reason: 'exists' });
+  assert.equal(resM.cOk.ok, true);
+  assert.equal(resM.cOk.branch, 'br-a');
+  assert.equal(resM.cOk.openTodos, 1);
+  assert.match(resM.cOk.warn, /^warn: a is kind fix/);
+  assert.equal(resM.ciEmpty, null);
+  assert.equal(resM.ciQ, null);
+  assert.equal(resM.ciHead, null);
+  assert.equal(resM.ciNone, null);
+  assert.deepEqual(resM.ciNh, { id: 'nohead', title: 'nohead', intent: 'no heading' });
+  assert.equal(resM.iiOpen, 'no heading');
+  assert.equal(resM.iiDone, 'new-int');
+  assert.equal(resM.iiMiss, '');
 });
