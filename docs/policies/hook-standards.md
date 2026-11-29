@@ -16,6 +16,6 @@ Reviewers and implementers check hook and adapter changes against this file.
    - adapter tests use fixtures recorded from the real CLI (`BANK_DUMP_EVENTS=<dir>`, fixtures in `adapters/*/fixtures/`), never hand-built ones; an event not yet recorded is named in the test file;
    - a Live smoke (`prompts/skills/evaluation/evaluate-prompt-change/`, `references/live-smoke.md`) on each changed CLI before merge.
 
-7. Git hook chaining: `bank setup` installs git hooks as a symlink only when the destination is absent or already our symlink; when the destination is a real foreign hook file it appends a marked chain block (`bank-hook-chain-start`/`bank-hook-chain-end`) that invokes the repo hook fail-open (`... "$@" >/dev/null 2>&1 || true`), never replacing or deleting foreign content; a re-run re-appends when the marker is missing (another tool's reinstall can rewrite its file and drop the block) and is a no-op when the marker is present; a foreign symlink stays a conflict. The block is the single ownership marker: an owner of this format is the install in `bin/feature/setup.mjs` (`gitHooksStep`).
+7. Git hook chaining: setup never replaces or deletes a foreign git hook; it chains fail-open; owner = `gitHooksStep` in `bin/feature/setup.mjs`.
 
 A rule with no named test (`bin/map.test.mjs`) is a review item.
