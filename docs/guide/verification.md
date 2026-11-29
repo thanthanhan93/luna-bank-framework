@@ -5,10 +5,10 @@
 ```mermaid
 flowchart LR
     S["1. Static\nĐọc code và text\nKhông chạy hành vi"] --> D["2. Dynamic\nChạy code, hook, UI\nChạy prompt eval"]
-    D --> F["3. Formal (đang lên kế hoạch)\nKiểm tra mọi trạng thái\nBằng mô hình TLA+"]
+    D --> F["3. Formal\nKiểm tra mọi trạng thái\nBằng mô hình TLA+"]
 ```
 
-Tầng tĩnh chạy nhanh trên máy và trong CI; tầng động kiểm tra hành vi thật của CLI, hook, web UI và prompt; tầng hình thức đang lên kế hoạch cho các vòng đời có trạng thái phức tạp.
+Tầng tĩnh chạy nhanh trên máy và trong CI; tầng động kiểm tra hành vi thật của CLI, hook, web UI và prompt; tầng hình thức kiểm chứng các bất biến đồng thời của vòng đời curate bằng TLA+.
 
 ## Kiểm tra tĩnh (Static)
 
@@ -21,9 +21,10 @@ Những gì Luna chạy hôm nay:
 - **`node bin/bank.mjs check`**: kiểm tra định dạng note, phát hiện secret, ngân sách rule, khai báo và fixture của guard, cũng như tham chiếu dòng.
 - **`uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build --strict`**: dựng bộ trang hướng dẫn trong `docs/guide/` theo `mkdocs.yml` và báo lỗi ngay nếu có link trỏ ra ngoài `docs/guide/` hoặc lỗi cấu trúc.
 - **Kiểm tra playbook pstack**: script `check-playbooks.mjs` từ `pstack-claude` kiểm tra các file trong `prompts/pstack/` đúng schema của pstack.
-- **CI (`.github/workflows/ci.yml`)**: chạy tự động trên mọi `pull_request` và `push` vào `main`, gồm `node tools/test-run.mjs --no-lock`, `node bin/bank.mjs check` trên một bank tạm, `mkdocs build --strict` và bước check playbook.
+- **Lint (`eslint.config.mjs`)**: bước `Lint` trong `.github/workflows/ci.yml` chạy `npx --yes eslint@9.39.5 bin adapters tools eval guards` (ESLint 9).
+- **CI (`.github/workflows/ci.yml`)**: chạy tự động trên mọi `pull_request` và `push` vào `main`, gồm bước `Lint`, `node tools/test-run.mjs --no-lock`, `node bin/bank.mjs check` trên một bank tạm, `mkdocs build --strict` và bước check playbook.
 
-Đang lên kế hoạch (planned): `eslint-in-ci`, `tsc-checkjs-in-ci`, `comment-check-in-ci`.
+Đang lên kế hoạch (planned): `tsc-checkjs-in-ci`, `comment-check-in-ci`.
 
 Đã bác bỏ: **Prettier** không được dùng làm gate vì nó định dạng lại hầu hết file trong repo.
 
@@ -119,15 +120,17 @@ flowchart LR
 **TLA+ model checking** (kiểm tra mô hình TLA+) là kỹ thuật mô tả hệ thống dưới dạng các trạng thái và bước chuyển, rồi cho máy duyệt vét cạn mọi đường đi có thể để tìm trường hợp phá vỡ bất biến (invariant).
 Khác với test thông thường chỉ lấy mẫu một số kịch bản cụ thể, model checking tìm ra cả những race condition hoặc lỗi thứ tự hiếm gặp.
 
-Tầng này hiện **chỉ mới lên kế hoạch** (planned) qua mục backlog `formal-verify-curate-run-lifecycle` (PR #742 đang mở, chưa merge).
-Mô hình của `formal-verify-curate-run-lifecycle` nhằm kiểm tra các bất biến về trạng thái và tính đồng thời trong vòng đời một lượt chạy curate (xem [Curate](curate.md)).
+Những gì Luna chạy hôm nay qua skill `.claude/skills/curate-run-model/` (`.claude/skills/curate-run-model/SKILL.md`):
 
-!!! example "Ví dụ minh họa (planned): phản ví dụ TLA+ cho vòng đời curate"
-    Khi mô hình `formal-verify-curate-run-lifecycle` kiểm tra bất biến không cho hai lượt chạy cùng ghi đồng thời (ví dụ `SingleActiveWriter`), một phản ví dụ (counterexample) sẽ in ra chuỗi trạng thái dẫn tới vi phạm:
+- **Phạm vi kiểm tra**: mô hình kiểm chứng các tính chất đồng thời (concurrency) và quá hạn (staleness) cho vòng đời lượt chạy curate (xem [Curate](curate.md)) qua các nhánh background gating, foreground runs, thu hồi lock (lock reclamation), crash, hoàn tất, thất bại, resume và apply (`OneOpenRunPerProject`, `LockReclaimOnlyStale`, `StaleRunNeverPublished`).
+- **Lệnh chạy**: `node .claude/skills/curate-run-model/run.mjs` (thêm `--traces` để in toàn bộ output của TLC và vết phản ví dụ). Ở lần chạy đầu, script tải JRE và `tla2tools.jar` đã ghim phiên bản vào thư mục cache của người dùng, kiểm tra SHA-256 rồi dùng lại cho các lần sau.
+
+!!! example "Ví dụ: phản ví dụ TLA+ từ `curate-run-model`"
+    Khi chạy `node .claude/skills/curate-run-model/run.mjs --traces`, check `good:OneOpenRunPerProject` in ra phản ví dụ cho race condition khi lock quá hạn mặc định 3 giờ:
 
     ```text
-    Invariant SingleActiveWriter is violated.
-    State 1: runA = "apply", lockOwner = "runA"
-    State 2: lock hết hạn (stale) -> runB = "prep", lockOwner = "runB"
-    State 3: runA tiếp tục ghi decisions.jsonl cùng lúc với runB -> vi phạm SingleActiveWriter
+    Invariant OneOpenRunPerProject is violated.
+    State 1: bg.mjs gate() lấy bg.lock (t = 0) và chạy run 1 trên p1 (status = running, alive = true)
+    State 2: t vượt quá STALE_MS (bg.lock mtimeMs không được làm mới)
+    State 3: driver.mjs foreground takeLock() thu hồi lock đang sống và chạy run 2 trên p1 -> hai run cùng alive và running
     ```

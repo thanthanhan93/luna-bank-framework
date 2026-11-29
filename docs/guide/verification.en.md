@@ -5,10 +5,10 @@
 ```mermaid
 flowchart LR
     S["1. Static\nReads code and text\nRuns no behavior"] --> D["2. Dynamic\nRuns code, hooks, UI\nRuns prompt eval"]
-    D --> F["3. Formal (planned)\nChecks all reachable states\nVia TLA+ model"]
+    D --> F["3. Formal\nChecks all reachable states\nVia TLA+ model"]
 ```
 
-The static layer runs fast locally and in CI; the dynamic layer tests real CLI, hook, web UI, and prompt behavior; the formal layer is planned for complex stateful lifecycles.
+The static layer runs fast locally and in CI; the dynamic layer tests real CLI, hook, web UI, and prompt behavior; the formal layer model-checks concurrency invariants of the curate lifecycle with TLA+.
 
 ## Static verification
 
@@ -21,9 +21,10 @@ What Luna runs today:
 - **`node bin/bank.mjs check`**: validates note format, secrets, rule budgets, guard declarations and fixtures, and line references.
 - **`uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build --strict`**: builds the guide pages under `docs/guide/` per `mkdocs.yml` and fails on links outside `docs/guide/` or structural errors.
 - **pstack playbook check**: `check-playbooks.mjs` from `pstack-claude` validates `prompts/pstack/` files against the pstack playbook schema.
-- **CI (`.github/workflows/ci.yml`)**: runs automatically on every `pull_request` and `push` to `main`, executing `node tools/test-run.mjs --no-lock`, `node bin/bank.mjs check` against a temporary bank, `mkdocs build --strict`, and the playbook check.
+- **Lint (`eslint.config.mjs`)**: the `Lint` step in `.github/workflows/ci.yml` runs `npx --yes eslint@9.39.5 bin adapters tools eval guards` (ESLint 9).
+- **CI (`.github/workflows/ci.yml`)**: runs automatically on every `pull_request` and `push` to `main`, executing the `Lint` step, `node tools/test-run.mjs --no-lock`, `node bin/bank.mjs check` against a temporary bank, `mkdocs build --strict`, and the playbook check.
 
-Planned: `eslint-in-ci`, `tsc-checkjs-in-ci`, `comment-check-in-ci`.
+Planned: `tsc-checkjs-in-ci`, `comment-check-in-ci`.
 
 Rejected: **Prettier** is not used as a gate because it reformats most files in the repository.
 
@@ -119,15 +120,17 @@ flowchart LR
 **TLA+ model checking** describes a system as states and transitions and exhaustively checks every reachable path for invariant violations.
 Unlike tests, which sample specific scenarios, model checking uncovers rare race conditions and ordering bugs.
 
-This layer is **planned only** via backlog item `formal-verify-curate-run-lifecycle` (PR #742 is open, not merged).
-The `formal-verify-curate-run-lifecycle` model is intended to check state-machine and concurrency invariants across the curate run lifecycle (see [Curate](curate.md)).
+What Luna runs today via `.claude/skills/curate-run-model/` (`.claude/skills/curate-run-model/SKILL.md`):
 
-!!! example "Illustrative example (planned): TLA+ counterexample for the curate lifecycle"
-    When the `formal-verify-curate-run-lifecycle` model checks an invariant preventing two runs from writing concurrently (for example, `SingleActiveWriter`), a counterexample prints the state trace leading to the violation:
+- **What it checks**: verifies concurrency and staleness properties across background gating, foreground runs, lock reclamation, crashes, completion, failure, resume, and apply (`OneOpenRunPerProject`, `LockReclaimOnlyStale`, `StaleRunNeverPublished`) for the curate run lifecycle (see [Curate](curate.md)).
+- **Command**: `node .claude/skills/curate-run-model/run.mjs` (pass `--traces` for full TLC output and counterexample traces). On the first run, the script downloads a pinned JRE and `tla2tools.jar` into the OS user cache, verifies SHA-256 checksums, and reuses the cache on later runs.
+
+!!! example "Example: TLA+ counterexample from `curate-run-model`"
+    Running `node .claude/skills/curate-run-model/run.mjs --traces` prints a counterexample for `good:OneOpenRunPerProject` showing the 3h lock-staleness race:
 
     ```text
-    Invariant SingleActiveWriter is violated.
-    State 1: runA = "apply", lockOwner = "runA"
-    State 2: lock expires (stale) -> runB = "prep", lockOwner = "runB"
-    State 3: runA keeps writing decisions.jsonl concurrently with runB -> SingleActiveWriter violated
+    Invariant OneOpenRunPerProject is violated.
+    State 1: bg.mjs gate() takes bg.lock (t = 0) and starts run 1 on p1 (status = running, alive = true)
+    State 2: t advances past STALE_MS (bg.lock mtimeMs is never refreshed)
+    State 3: driver.mjs foreground takeLock() reclaims the live lock and starts run 2 on p1 -> both runs alive and running
     ```
