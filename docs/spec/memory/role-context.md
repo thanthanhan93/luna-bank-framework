@@ -11,7 +11,7 @@ Roles:
 
 - **dispatcher**: a main session the user opens and runs `/dispatcher` in (`prompts/commands/dispatcher/SKILL.md`); takes tasks, dispatches leads, never works task code.
 - **brainstormer**: a main session the user opens and runs `/brainstormer` in (`prompts/commands/brainstormer/SKILL.md`).
-- **lead**: a session Orca dispatches to own one backlog item to a merge-ready PR (`prompts/agents/lead.md`).
+- **lead**: a session Orca dispatches to own one backlog item to a merge-ready PR (`prompts/commands/lead/SKILL.md`).
 - **worker roles**: reviewer, implementer, researcher, the `prompts/agents/*.md` subagent definitions.
   A worker role runs in one of two channels: an **in-session subagent** (Claude Code Task spawn, opencode subagent spawn) or an **Orca-dispatched top-level session** (`orca orchestration worker-start`, which passes no role flag; the role travels in the spec text, so the session is role-blind to the host).
 

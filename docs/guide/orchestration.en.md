@@ -329,7 +329,7 @@ The Orca commands here use the `orca` executable; the orchestration skill specif
 - Presets and CLI routing: `prompts/protocol/dispatch.md`; models: `prompts/pstack/models.md`.
 - Role-map join chain, per-role context and role-less spec guard: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`.
 - Backlog status and merge authority: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`.
-- Roles: `prompts/agents/lead.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
+- Roles: `prompts/commands/lead/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
 - Brainstormer and dispatcher: `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`.
 - CLI choice, presets and models: `prompts/protocol/dispatch.md`, `prompts/pstack/models.md`.
 - Item link: `prompts/protocol/backlog.md`; verified behavior: `docs/spec/orchestrate/README.md`.
