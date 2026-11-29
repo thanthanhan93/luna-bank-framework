@@ -9,7 +9,7 @@ const SHARED_BANK = tmp('bl-bank-');
 process.env.MEMORY_BANK = SHARED_BANK;
 const { backlogMain } = await import('./backlog.mjs');
 const backlogEntity = await import('../entity/backlog.mjs');
-const { writeRoleEntry } = await import('../entity/role-map.mjs');
+const { writeRoleEntry, roleMissLogPath } = await import('../entity/role-map.mjs');
 const { itemRel, bdirRel, backlogOf } = backlogEntity;
 
 async function bl(cwd, ...args) {
@@ -1450,4 +1450,31 @@ test('backlog author identity: --by wins over role-map, role-map over user, no h
   assert.match(comments[6], /dispatcher: explicit comment$/);
   assert.match(comments[7], /brainstormer: explicit blocked$/);
   assert.match(comments[8], /dispatcher: assignee claude -> opencode$/);
+});
+
+test('backlog comment: ORCA_AGENT_LAUNCH with unregistered handle does not poll or write role-map miss log', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('auth2');
+  put(bank, 'work/auth2/backlog/it.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: ready\n---\n# It\nIntent: x\nTodo:\n');
+  const f = join(bank, 'work/auth2/backlog/it.md');
+  const missLog = roleMissLogPath(bank);
+  rmSync(missLog, { force: true });
+
+  const prevHandle = process.env.ORCA_TERMINAL_HANDLE;
+  const prevLaunch = process.env.ORCA_AGENT_LAUNCH;
+  let res;
+  try {
+    process.env.ORCA_AGENT_LAUNCH = '1';
+    process.env.ORCA_TERMINAL_HANDLE = 'term_unregistered';
+    res = await bl(repo, 'comment', 'it', 'orca unregistered', '--project', 'auth2');
+  } finally {
+    if (prevHandle === undefined) delete process.env.ORCA_TERMINAL_HANDLE;
+    else process.env.ORCA_TERMINAL_HANDLE = prevHandle;
+    if (prevLaunch === undefined) delete process.env.ORCA_AGENT_LAUNCH;
+    else process.env.ORCA_AGENT_LAUNCH = prevLaunch;
+  }
+
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stderr, '');
+  assert.equal(existsSync(missLog), false);
+  assert.match(readFileSync(f, 'utf8'), /user: orca unregistered$/m);
 });
