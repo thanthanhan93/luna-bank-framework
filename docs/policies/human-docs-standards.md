@@ -27,6 +27,30 @@ A human doc is for reference, not a procedure the owner must follow completely.
 - Split large diagrams into smaller ones and place each beside the explanation it supports.
 - Prefer a table or text when a diagram adds no clarity.
 - Make diagrams legible at normal size, without overlapping labels or requiring horizontal scrolling at the intended desktop width.
+- In a mermaid diagram with several roles or kinds of step, colour nodes by role with `classDef`, and keep one role's colour the same across a page.
+
+## Presentation blocks (guide pages)
+
+Guide pages are Markdown; use these Material blocks so a reader scans before reading:
+
+| Content | Block |
+|---|---|
+| What the page is about, read in 10 seconds | `!!! abstract` at the top |
+| Roles, components or parts side by side | grid cards (`<div class="grid cards" markdown>`), 1-2 lines each, with a `:material-…:` icon |
+| A worked example in steps | content tabs (`=== "1. …"`), one step per tab |
+| Detail the overview does not need | collapsible `??? info "…"` under the item it details |
+| Background the reader need not act on | `!!! tip` |
+| A risk or a known gap | `!!! warning` |
+| Something that must never happen | `!!! danger` |
+| Terms of the page | definition list (`Term` then `:   meaning`) at the end |
+
+- Keep a table for content compared on the same attributes; move a cell longer than about two lines into a card, a collapsible block or prose.
+- Keep each block short: a block that needs a scroll is a section.
+
+## Changing presentation
+
+- Before restyling guide pages or changing this standard's presentation rules, prototype the change on a copy of `docs/guide/` (outside the repo), build it, and show the owner a rendered screenshot of the prototype next to the current page.
+- Settle the presentation rule here in its own small PR before rewriting pages, so every rewritten page follows one style.
 
 ## Sources and boundaries
 
