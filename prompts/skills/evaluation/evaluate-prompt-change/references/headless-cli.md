@@ -6,6 +6,7 @@ To start a worker, use `orca orchestration worker-start`; these commands are for
 ## Claude
 - Pass a 9router tier alias: `--model role-fast`, never a bare model name (`haiku`) or a vendor id.
 - Pass an explicit env allowlist: `PATH`, `HOME`, `TMPDIR`, `CLAUDE_CONFIG_DIR`, `MEMORY_BANK`, plus the `env` block of `~/.claude/settings.json`; never spread `process.env`: it leaks the terminal's `ORCA_*` run binding into the sample.
+- For a run that calls tools, add `--dangerously-skip-permissions`, in a sandbox only: an empty `CLAUDE_CONFIG_DIR` has no allow list, so every tool call is denied.
 - Bound cost with `--max-budget-usd <cap>`; for a transcript, add `--output-format stream-json --verbose`.
 - When the run must see `orca` fail, run it under `sandbox-exec` with the profile `(version 1) (allow default) (deny process-exec (subpath "/Applications/Orca.app"))`: a PATH shim loses to claude's shell snapshot.
 - After the run, `orca orchestration worker-list` shows no stray worker.
@@ -27,8 +28,10 @@ To start a worker, use `orca orchestration worker-start`; these commands are for
 
 ## Batches
 - Run each sample as its own background shell task; never start a second copy of a batch still running.
+- When an agent drives the runs, brief it with a cost cap it enforces and tell it not to return before the runs end.
 
 ## Settling what a CLI does
 - Open the doc page or source file and cite its URL or `path:line`; an adapter comment or an earlier answer is not evidence.
 - When no doc or source states it, mark it undocumented and run the CLI to capture the event or output.
 - To claim a CLI lacks an option, run it with that option: a config file listing none is not evidence.
+- When briefing a researcher or probe agent on a CLI, put these steps in the brief.

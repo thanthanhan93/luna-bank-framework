@@ -1,6 +1,5 @@
 # A/B old and new
 
-Same cases, harness and model on both checkouts; only the text differs.
 Pick the case source by the change; run only the cases the change touches.
 
 ## Fixture suites
