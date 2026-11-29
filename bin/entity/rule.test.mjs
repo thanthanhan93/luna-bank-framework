@@ -56,3 +56,10 @@ test('rulesOf: [rel, parsed] per rule in name order, bank-relative rel, other sc
     JSON.stringify([['rules/p/a.md', 'A plain', null], ['rules/p/b.md', 'B body', 's']]));
   assert.equal(inBank(bank, "console.log(m.rulesOf('none').length)"), '0');
 });
+
+test('ruleItems: lists rules/<scope>/<slug> without .md extension', () => {
+  const bank = tmp();
+  put(bank, 'rules/p/a.md', 'A\n');
+  put(bank, 'rules/p/b.md', 'B\n');
+  assert.equal(inBank(bank, "console.log(JSON.stringify(m.ruleItems('p')))"), JSON.stringify(['rules/p/a', 'rules/p/b']));
+});

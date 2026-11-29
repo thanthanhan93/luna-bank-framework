@@ -10,11 +10,12 @@ test('validateSkillContent accepts valid frontmatter and non-empty markdown body
 });
 
 test('validateSkillContent rejects missing frontmatter, wrong name, empty description, or empty body', () => {
-  assert.equal(validateSkillContent('test', 'no frontmatter').valid, false);
+  assert.deepEqual(validateSkillContent('test', 'no frontmatter'), { valid: false, error: 'Missing markdown frontmatter' });
   assert.equal(validateSkillContent('test', '---\nname: other\ndescription: d\n---\nBody').valid, false);
-  assert.equal(validateSkillContent('test', '---\nname: test\ndescription:\n---\nBody').valid, false);
-  assert.equal(validateSkillContent('test', '---\nname: test\ndescription: d\n---\n   ').valid, false);
-  assert.equal(validateSkillContent('test', '').valid, false);
+  assert.deepEqual(validateSkillContent('test', '---\nname: test\ndescription:\n---\nBody'), { valid: false, error: 'Missing or empty skill description' });
+  assert.deepEqual(validateSkillContent('test', '---\nname: test\ndescription: "   "\n---\nBody'), { valid: false, error: 'Missing or empty skill description' });
+  assert.deepEqual(validateSkillContent('test', '---\nname: test\ndescription: d\n---\n   '), { valid: false, error: 'Empty markdown body' });
+  assert.deepEqual(validateSkillContent('test', ''), { valid: false, error: 'Empty or non-string skill content' });
   assert.equal(validateSkillContent('test', null).valid, false);
   assert.equal(validateSkillContent('test', undefined).valid, false);
   assert.equal(validateSkillContent('test', '---\nmalformed yaml\n---\nBody').valid, false);
@@ -50,6 +51,11 @@ test('fetchSkill returns ok: false on HTTP error status', async () => {
   const res = await fetchSkill('http://not-found', { fetchFn: notFoundFetch });
   assert.equal(res.ok, false);
   assert.match(res.error, /404/);
+
+  const noStatusText = await fetchSkill('http://err', {
+    fetchFn: async () => ({ ok: false, status: 500 }),
+  });
+  assert.equal(noStatusText.error, 'HTTP 500');
 });
 
 test('fetchSkill returns text on success', async () => {

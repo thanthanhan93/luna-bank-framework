@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { RUN_RE, runDir, unitsPath, runStamp, newRunId, runExists, readUnits, writeUnits } from './run.mjs';
+import { RUN_RE, runProject, runDate, runDir, runFiles, roleSaveFiles, runFilesOrFlat, unitsPath, runStamp, newRunId, runExists, readUnits, sourceFiles, writeUnits } from './run.mjs';
 
 test('RUN_RE: accepts <yyyymmdd>-<hhmmss>-<project>[-n], rejects anything else', () => {
   for (const ok of ['20261031-120000-p', '20261031-120000-my.proj-2', '20261031-120000-a_b-c.d', '20261031-120000-p-12'])
@@ -61,4 +61,62 @@ test('writeUnits: staged appended last only when given', () => {
   writeUnits(b, run, { ...base, staged: true });
   assert.equal(Object.keys(readUnits(b, run)).at(-1), 'staged');
   assert.equal(readUnits(b, run).staged, true);
+});
+
+test('runProject, runDate, runFiles, roleSaveFiles, runFilesOrFlat, sourceFiles', () => {
+  assert.equal(runProject('20261031-120000-my-proj-2'), 'my-proj');
+  assert.equal(runProject('bad'), '');
+  assert.equal(runDate('20261031-120509-p').toISOString(), '2026-10-31T12:05:09.000Z');
+  assert.equal(runDate('bad'), null);
+
+  const d = '/r';
+  const f = runFiles(d);
+  assert.equal(f.dir, d);
+  assert.equal(f.status, join(d, 'status.json'));
+  assert.equal(f.roles, join(d, 'roles.jsonl'));
+  assert.equal(f.findings, join(d, 'findings.jsonl'));
+  assert.equal(f.committed, join(d, 'committed.txt'));
+  assert.equal(f.prepPrompt(1), join(d, 'prep', 'batch-1.prompt.md'));
+  assert.equal(f.extractOut(2), join(d, 'extract', 'batch-2.json'));
+  assert.equal(f.claimsFact, join(d, 'validate', 'claims-fact.json'));
+  assert.equal(f.claimsLesson, join(d, 'validate', 'claims-lesson.json'));
+  assert.equal(f.drops, join(d, 'validate', 'drops.json'));
+  assert.equal(f.claimsGrepped, join(d, 'grep', 'claims-fact-grepped.json'));
+  assert.equal(f.index, join(d, 'inputs', 'index.txt'));
+  assert.equal(f.rules, join(d, 'inputs', 'rules.json'));
+  assert.equal(f.skills, join(d, 'inputs', 'skills.txt'));
+  assert.equal(f.decisions(0), join(d, 'inputs', 'decisions-0.txt'));
+  assert.equal(f.manifest, join(d, 'write', 'manifest.json'));
+  assert.equal(f.stage, join(d, 'write', 'stage'));
+  assert.equal(f.drafts, join(d, 'draft', 'drafts.json'));
+  assert.equal(f.draftDir, join(d, 'draft'));
+  assert.equal(f.draftFile('a.md'), join(d, 'draft', 'a.md'));
+  assert.equal(f.summary, join(d, 'verify', 'summary.txt'));
+  assert.equal(f.apply, join(d, 'apply', 'apply.json'));
+  assert.equal(f.shown, join(d, 'apply', 'shown.json'));
+  assert.equal(f.applyPending, join(d, 'apply', 'apply-pending.json'));
+  assert.equal(f.dropped, join(d, 'apply', 'dropped.json'));
+  assert.equal(f.refused, join(d, 'apply', 'refused.json'));
+  assert.equal(f.tmp, join(d, 'apply', 'tmp'));
+  assert.equal(f.moving, join(d, 'apply', 'moving'));
+  assert.equal(f.body, join(d, 'commit', 'body.txt'));
+  assert.equal(f.roleSave('writer', 1), join(d, 'write', 'role-writer-1.json'));
+
+  const dir = tmp();
+  mkdirSync(join(dir, 'extract'), { recursive: true });
+  writeFileSync(join(dir, 'extract', 'role-extractor-1.json'), '{}');
+  writeFileSync(join(dir, 'extract', 'other.json'), '{}');
+  assert.deepEqual(roleSaveFiles(dir), [join(dir, 'extract', 'role-extractor-1.json')]);
+
+  writeFileSync(join(dir, 'drafts.json'), '[]');
+  writeFileSync(join(dir, 'apply.json'), '{}');
+  const flat = runFilesOrFlat(dir);
+  assert.equal(flat.drafts, join(dir, 'drafts.json'));
+  assert.equal(flat.apply, join(dir, 'apply.json'));
+  mkdirSync(join(dir, 'draft'), { recursive: true });
+  writeFileSync(join(dir, 'draft', 'drafts.json'), '[]');
+  assert.equal(runFilesOrFlat(dir).drafts, join(dir, 'draft', 'drafts.json'));
+
+  assert.deepEqual(sourceFiles({ units: [{ log: 'a.md', stub: 's.md' }, { log: 'a.md', stub: null }], noise: ['n.md'] }), ['a.md', 's.md', 'n.md']);
+  assert.deepEqual(sourceFiles(null), []);
 });

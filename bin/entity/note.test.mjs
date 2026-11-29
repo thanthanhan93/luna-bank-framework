@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { symlinkSync } from 'node:fs';
 import { tmp, put, note } from '../testkit.mjs';
-import { noteProblems, isInvalid, fieldProblems, notesRoot, knowledgeFiles, noteRel, extractFactSource, factSources, isInvalidFactLine, stripInvalidFacts } from './note.mjs';
+import { noteProblems, isInvalid, isOverview, fieldProblems, notesRoot, knowledgeFiles, noteRel, extractFactSource, factSources, isInvalidFactLine, stripInvalidFacts } from './note.mjs';
 
 const N = 'knowledge/p/x.md';
 const inBank = (bank, code) => {
@@ -100,4 +100,25 @@ test('extractFactSource / factSources / isInvalidFactLine / stripInvalidFacts', 
   assert.equal(isInvalidFactLine('- A (source: a.md)'), false);
   const raw = '---\ncreated: 2026-11-22\nsummary: s\n---\n- Keep (source: a.md)\n- Drop (source: b.md; invalid_at: 2026-11-22)\n';
   assert.equal(stripInvalidFacts(raw), '---\ncreated: 2026-11-22\nsummary: s\n---\n- Keep (source: a.md)\n');
+});
+
+test('isOverview, extractFactSource, stripInvalidFacts, noteProblems edge cases', () => {
+  assert.equal(isOverview('overview.md'), true);
+  assert.equal(isOverview('other.md'), false);
+
+  assert.equal(extractFactSource('(source: foo)'), 'foo');
+  assert.equal(extractFactSource('a (source:foo)'), 'foo');
+  assert.equal(extractFactSource('a (source: a) (extra)'), 'a');
+  assert.equal(extractFactSource("a (source: 'a)b')"), "'a)b'");
+  assert.equal(extractFactSource("a (source:'a)b')"), "'a)b'");
+  assert.equal(extractFactSource("a (source: user's (a))"), "user's (a)");
+  assert.equal(extractFactSource('a (source: unclosed'), '');
+
+  assert.equal(stripInvalidFacts(null), '');
+  assert.equal(
+    stripInvalidFacts('---\ninvalid_at: 2026-01-01\n---\n- Keep\n- Drop (invalid_at: 2026-01-01)\n'),
+    '---\ninvalid_at: 2026-01-01\n---\n- Keep\n'
+  );
+
+  assert.deepEqual(noteProblems(N, { created: '2026-01-01', summary: 's' }, undefined), [`${N}: missing frontmatter field 'source'`]);
 });

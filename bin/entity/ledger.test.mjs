@@ -393,3 +393,31 @@ test('recordDecisions: a live ledger lock makes the writer throw after the wait;
     for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
   }
 });
+
+test('norm, decisionKey, validateDecision exact messages, and recordDecisions multi-error', () => {
+  assert.deepEqual(validateDecision(null), ['not an object']);
+  assert.deepEqual(validateDecision([]), ['not an object']);
+  assert.deepEqual(validateDecision({}), [
+    "layer 'undefined' must be rule|note|skill",
+    'target must be a non-empty string',
+    "kind 'undefined' must be new|edit|skip",
+    'reason must be a non-empty string',
+    'summary must be a string',
+    'claims must be an array of non-empty strings',
+    'src must be a non-empty string',
+    'run must be a non-empty string',
+    'date must match YYYY-MM-DD',
+  ]);
+  assert.deepEqual(validateDecision(ruleSkip({ skip: '' })), ['kind skip requires skip']);
+  assert.deepEqual(validateDecision(ruleDecline({ kind: 'edit', skip: 'no-evidence' })), ['skip set but kind is not skip']);
+  assert.deepEqual(validateDecision(ruleDecline({ claims: [''] })), ['claims must be an array of non-empty strings']);
+  assert.deepEqual(validateDecision(ruleSkip({ skip: 'bad' })), [`skip 'bad' not in ${DRAFT_SKIPS.join('|')}`]);
+
+  const d1 = ruleDecline({ summary: '  Hello   World  ' });
+  const d2 = ruleDecline({ summary: 'hello world' });
+  assert.equal(decisionKey(d1), decisionKey(d2));
+  assert.notEqual(decisionKey({ ...d1, target: undefined }), decisionKey({ ...d1, target: 'x' }));
+
+  const bank = mkbank();
+  assert.throws(() => recordDecisions([{}], bank), /; /);
+});

@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmp } from '../testkit.mjs';
 import { parse } from '../infra/frontmatter.mjs';
-import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, logSlug, logDate, sessionOf, logPlatform, cwdOf, setClosedFrontmatter, closedMs, startedMs } from './log.mjs';
+import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, logSlug, logDate, archivedLog, logOf, logOpenMs, section, logBacklogId, sessionOf, logPlatform, cwdOf, setClosedFrontmatter, closeLogFile, closedMs, startedMs } from './log.mjs';
 
 test('LOG_NAME_HEAD / logSlug / logDate: <yyyy-mm-dd>-<hhmm>-<slug>.md', () => {
   assert.equal(LOG_NAME_HEAD, String.raw`\d{4}-\d\d-\d\d-\d{4}-`);
@@ -65,4 +68,30 @@ test('logPlatform: quoted pi stub or transcript lines in body never misclassify 
   assert.equal(logPlatform(`session: 0a1b2c3d-1111-2222-3333-444455556666\nDone:\n${quoted}`), 'claude-code');
   assert.equal(logPlatform(`session: 0a1b2c3d-1111-2222-3333-444455556666\n\n${quoted}`), 'claude-code');
   assert.equal(logPlatform(`# Log stub (SessionEnd): session left no log\n\nsession: 0a1b2c3d-1111-2222-3333-444455556666\ntranscript: /tmp/claude.jsonl\ncwd: /repo\nbranch: main\nuser turns: 1\ntool uses: 0\nuser:\n- L1: ${quoted}`), 'claude-code');
+});
+
+test('archivedLog, logOf, logOpenMs, section, logBacklogId, isPiStub blank lines, and closeLogFile', () => {
+  assert.equal(archivedLog('work/p/log/a.md'), 'work/p/log/archive/a.md');
+  assert.equal(logOf('id:1:2'), 'id');
+  assert.equal(logOpenMs('2026-11-02-0930-a.md'), new Date(2026, 10, 2, 9, 30).getTime());
+  assert.equal(logOpenMs('bad.md'), 0);
+
+  const body = 'Done:\n- fixed (backlog my-item)\nOpen:\n- todo (backlog other-item)\n';
+  assert.equal(section(body, 'Done'), '- fixed (backlog my-item)');
+  assert.equal(logBacklogId(body), 'my-item');
+  assert.equal(logBacklogId('Open:\n- x (backlog open-id)\n'), 'open-id');
+  assert.equal(logBacklogId('no id'), '');
+
+  assert.equal(logPlatform('\n\n# Log stub (claude)\n\nsession: 12345678\ntranscript: /a/.claude/b\n'), 'claude-code');
+  assert.equal(logPlatform('session: 12345678\n'), 'claude-code');
+  assert.equal(logPlatform('session: 12345678\ntranscript: /x/.pi/agent/sessions/s.jsonl\n'), 'unknown');
+
+  assert.throws(() => closeLogFile(null), /file not found: null/);
+  assert.throws(() => closeLogFile('/nonexistent/file.md'), /file not found/);
+  const d = tmp();
+  const f = join(d, 'l.md');
+  writeFileSync(f, '---\nsession: s1\n---\nbody\n');
+  closeLogFile(f, '2026-11-02T10:00:00Z');
+  assert.match(readFileSync(f, 'utf8'), /closed: 2026-11-02T10:00:00Z/);
+  rmSync(d, { recursive: true });
 });

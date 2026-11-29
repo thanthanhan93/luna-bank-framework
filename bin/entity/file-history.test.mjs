@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { repoRel, fileScore } from './file-history.mjs';
+import { repoRel, repoRelAny, fileScore } from './file-history.mjs';
 import { cfgDefault } from '../infra/config.mjs';
 const FILE_LINES_MAX = cfgDefault('windows.file_history_max_sessions');
 import { cap } from '../infra/fs.mjs';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput } from '../testkit.mjs';
@@ -162,4 +162,31 @@ test('fileLines: at most FILE_LINES_MAX lines, whole text under cap', () => {
   assert.equal(lines.length, FILE_LINES_MAX);
   assert.ok(lines.every(l => lineRe.test(l)));
   assert.equal(cap(lines.join('\n')), lines.join('\n'));
+});
+
+test('repoRel, repoRelAny, fileSessions, whyOf, fileScore edge cases', () => {
+  assert.equal(repoRel('~/a.js', '/home/u', '/home/u/'), 'a.js');
+  assert.equal(repoRel('/other/a.js', '/repo'), '/other/a.js');
+
+  const d = tmp();
+  const realRoot = join(d, 'real');
+  const linkRoot = join(d, 'link');
+  const homeLink = join(d, 'homelink');
+  mkdirSync(realRoot, { recursive: true });
+  symlinkSync(realRoot, linkRoot);
+  symlinkSync(realRoot, homeLink);
+  assert.equal(repoRelAny(join(linkRoot, 'missing/sub/file.js'), realRoot), 'missing/sub/file.js');
+  assert.equal(repoRelAny('/second/a.js', ['/first', '/second']), 'a.js');
+  assert.equal(repoRelAny('~/a.js', [realRoot], homeLink), 'a.js');
+
+  assert.equal(fileScore({ kind: 'read', nFiles: 3 }), 2);
+  assert.equal(fileScore({ kind: 'read', nFiles: 4 }), 1);
+
+  const bank = tmp(), put = mkput(0), dayStr = today();
+  put(bank, `work/p/log/archive/${dayStr}-0900-stub-aaaa0001.md`, stubAt(1, `${dayStr}T09:00:00Z`, `session: s1\nfiles read:\n- /r/bin/x.mjs\nuser:\n- L1: first msg\n`));
+  put(bank, `work/p/log/archive/${dayStr}-0900-log-aaaa0001.md`, `---\nsession: s1\nstarted: ${dayStr}T09:00:00Z\n---\n`);
+  const sessions = child(bank, 'fileSessions', `fileSessions('p', 'bin/x.mjs', '/r')`);
+  assert.equal(sessions.length, 1);
+  const why = child(bank, 'whyOf', `whyOf('p', ${JSON.stringify(sessions[0])})`);
+  assert.equal(why, 'first msg');
 });

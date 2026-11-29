@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, chmodSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { tmp } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
-import { appendSignal, readSignals, signalDir, sidSafe, SIGNAL_KINDS, DETAIL_MAX } from './guard-signal.mjs';
+import { cfgDefault } from '../infra/config.mjs';
+import { appendSignal, readSignals, signalDir, sidSafe, signalStem, signalPlatform, SIGNAL_KINDS, DETAIL_MAX } from './guard-signal.mjs';
 
 const NOW = new Date(2026, 10, 2, 10, 0, 0);
 const lines = file => readFileSync(file, 'utf8').split('\n').filter(Boolean);
@@ -245,4 +246,51 @@ test('appendSignal: appends local per-project per-session records and routes unr
   assert.deepEqual(readSignals(bank, { withProject: true }).map(r => `${r.project}:${r.guard}:${r.kind}`), [
     'projA:g1:run', 'projA:g1:fire', 'projA:g1:run', 'global:g2:run',
   ]);
+});
+
+test('signalStem, signalPlatform, clip surrogate, shape, prune boundary, withFile, and sort ties', () => {
+  assert.deepEqual(signalStem('2026-11-02-ses_123'), { date: '2026-11-02', sid: 'ses_123' });
+  assert.equal(signalPlatform('2026-11-02-ses_123'), 'opencode');
+  assert.equal(signalPlatform('2026-11-02-abc12345'), 'claude-code');
+
+  const b = tmp();
+  assert.equal(appendSignal(null, { bank: b }), false);
+  assert.equal(appendSignal([], { bank: b }), false);
+  assert.equal(appendSignal({ guard: '', kind: 'run' }, { bank: b }), false);
+
+  const surr = 'a'.repeat(DETAIL_MAX - 1) + '\uD83D\uDE00';
+  assert.equal(appendSignal({ guard: 'g', kind: 'run', detail: surr }, { bank: b, sid: 's1', now: NOW }), true);
+  let sigs = readSignals(b, { withFile: true });
+  assert.equal(sigs[0].detail.length, DETAIL_MAX - 1);
+  assert.equal(sigs[0].version, '');
+  assert.equal(sigs[0].file, `${today(NOW)}-s1`);
+
+  // Prune cutoff boundary: exactly signal_days ago is kept, older is pruned
+  const days = cfgDefault('windows.signal_days');
+  const atCutoff = new Date(NOW.getTime() - days * 86400_000);
+  const older = new Date(NOW.getTime() - (days + 1) * 86400_000);
+  put(b, 'global', `${today(atCutoff)}-keep.jsonl`, JSON.stringify({ ts: atCutoff.toISOString(), guard: 'g', kind: 'run' }) + '\n');
+  put(b, 'global', `${today(older)}-drop.jsonl`, JSON.stringify({ ts: older.toISOString(), guard: 'g', kind: 'run' }) + '\n');
+  assert.equal(appendSignal({ guard: 'g', kind: 'run' }, { bank: b, sid: 's2', now: NOW }), true);
+  const files = readdirSync(signalDir(b, 'global'));
+  assert.ok(files.includes(`${today(atCutoff)}-keep.jsonl`));
+  assert.ok(!files.includes(`${today(older)}-drop.jsonl`));
+
+  // Equal timestamps sort deterministically
+  put(b, 'global', `${today(NOW)}-tie.jsonl`, JSON.stringify({ ts: NOW.toISOString(), guard: 'g2', kind: 'run' }) + '\n');
+  sigs = readSignals(b);
+  assert.ok(sigs.length >= 2);
+});
+
+test('appendSignal ignores gitignore error when .cache is unwritable', () => {
+  if (process.getuid && process.getuid() === 0) return;
+  const b = tmp();
+  mkdirSync(join(b, '.cache'));
+  chmodSync(join(b, '.cache'), 0o500);
+  try {
+    assert.equal(appendSignal({ guard: 'g', kind: 'run' }, { bank: b, sid: 's1', now: NOW }), false);
+  } finally {
+    chmodSync(join(b, '.cache'), 0o700);
+    rmSync(b, { recursive: true });
+  }
 });

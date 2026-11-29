@@ -30,9 +30,10 @@ test('itemOfRel / bankItemOf: layer/scope/name without extension; paths outside 
   assert.equal(L.itemOfRel('rules/global/a.md'), 'rules/global/a');
   assert.equal(L.itemOfRel('skills/global/s/SKILL.md'), 'skills/global/s');
   assert.equal(L.itemOfRel('knowledge/bank/overview.md'), 'knowledge/bank/overview');
-  for (const r of ['work/p/log/x.md', 'rules/global', 'rules/../x/y', '', 'README.md']) assert.equal(L.itemOfRel(r), '', r);
+  for (const r of ['work/p/log/x.md', 'rules/global', 'rules/../x/y', 'rules/g/..', '', 'README.md']) assert.equal(L.itemOfRel(r), '', r);
   assert.equal(L.bankItemOf('/b/rules/g/a.md', '/b'), 'rules/g/a');
   assert.equal(L.bankItemOf('/elsewhere/rules/g/a.md', '/b'), '');
+  assert.equal(L.bankItemOf('/elsewhere/skills/g/s/SKILL.md', '/b'), '');
   const bank = tmp(), repo = tmp();
   mkdirSync(join(bank, 'skills/p/proj-sk'), { recursive: true });
   writeFileSync(join(bank, 'skills/p/proj-sk/SKILL.md'), 'body\n');

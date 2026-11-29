@@ -157,3 +157,18 @@ test('guardFoldersWithoutDecl: lists a folder with no GUARD.md, in scope order, 
   put(bank, 'guards/global/.removed/x/GUARD.md', decl());
   assert.deepEqual(g.guardFoldersWithoutDecl(bank).map(f => `${f.scope}/${f.id}`), ['global/misnamed', 'p/empty']);
 });
+
+test('readGuards: unreadable GUARD.md returns error unreadable with empty fields', () => {
+  const b = tmp();
+  mkdirSync(join(b, 'guards/global/g-bad/GUARD.md'), { recursive: true });
+  assert.deepEqual(readGuards(b), [{
+    id: 'g-bad',
+    scope: 'global',
+    dir: join(b, 'guards/global/g-bad'),
+    fm: null,
+    body: '',
+    version: '',
+    hasCheck: false,
+    error: 'unreadable',
+  }]);
+});

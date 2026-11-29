@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync, utimesSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { writeJson } from '../infra/util.mjs';
-import { writeStatus, readStatus, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, infraBreaker } from './run-state.mjs';
+import { writeStatus, readStatus, statusUnreadable, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, infraBreaker } from './run-state.mjs';
 import { cfgDefault, DAY_MS } from '../infra/config.mjs';
 const FAILED_COOLDOWN_MS = cfgDefault('curate.failed_cooldown_ms'), PRUNE_AFTER_MS = cfgDefault('curate.prune_days') * DAY_MS;
 import { runFiles } from './run.mjs';
@@ -49,6 +49,25 @@ test('writeStatus / readStatus: round trip adds at; invalid or missing reads nul
   assert.equal(readStatus(d).error.length, ERROR_MAX);
   putIn(runFiles(d).status, '{bad');
   assert.equal(readStatus(d), null);
+});
+
+test('statusUnreadable: false when missing or valid object, true when corrupt, primitive, null, or array', () => {
+  const d = mkrun(tmp(), 'r1');
+  assert.equal(statusUnreadable(d), false);
+  writeStatus(d, { state: 'running' });
+  assert.equal(statusUnreadable(d), false);
+  for (const bad of ['{bad', 'null', '"str"', '[]', '123']) {
+    putIn(runFiles(d).status, bad);
+    assert.equal(statusUnreadable(d), true, bad);
+  }
+});
+
+test('runState: exact lock_stale_ms boundary stays running; writeStatus without error omits class', () => {
+  const c = tmp(), now = Date.now(), staleMs = cfgDefault('curate.lock_stale_ms');
+  assert.equal(runState(mkrun(c, 'r1', { status: { state: 'running', at: now - staleMs } }), now), 'running');
+  const d = mkrun(c, 'r2');
+  writeStatus(d, { state: 'failed' });
+  assert.equal('class' in readStatus(d), false);
 });
 
 test('openRuns: only running/ready runs with units.json; a 40-day-old ready run is listed', () => {

@@ -13,6 +13,7 @@ import {
   actionLedgerFile,
   appendAction,
   detectCli,
+  parseSinceMs,
   readActions,
 } from './action-ledger.mjs';
 
@@ -160,5 +161,64 @@ test('appendAction fails open when bank is missing or ledger dir is unwritable',
     chmodSync(workProj, 0o555);
     t.after(() => { try { chmodSync(workProj, 0o755); } catch {} });
     assert.equal(appendAction({ action: 'commit', detail: 'x' }, { bank, cwd: repo, env: cleanEnv() }), null);
+  }
+});
+
+test('clipUtf8, detectCli, appendAction, parseSinceMs, readActions edge cases', () => {
+  const maxBytes = cfgDefault('ledger.detail_max_bytes');
+  const bank = mkdtempSync(join(tmpdir(), 'al-edge-'));
+  try {
+    // detectCli individual env vars
+    assert.equal(detectCli({ ANTIGRAVITY_CONVERSATION_ID: 'c1' }), 'agy');
+    assert.equal(detectCli({ AGY: '1' }), 'agy');
+    assert.equal(detectCli({ OPENCODE_CLIENT: '1' }), 'opencode');
+    assert.equal(detectCli({ OPENCODE_PID: '1' }), 'opencode');
+
+    // numeric now, HEAD branch, empty/array meta, exact maxBytes detail, multi-byte UTF-8 boundary
+    const ts = Date.parse('2026-11-02T12:00:00.000Z');
+    const exact = 'a'.repeat(maxBytes);
+    const r1 = appendAction(
+      { project: 'p', action: 'act', branch: 'HEAD', detail: exact, meta: {} },
+      { bank, cwd: bank, env: {}, now: ts }
+    );
+    assert.equal(r1.detail, exact);
+    assert.equal(r1.item, '');
+    assert.equal('meta' in r1, false);
+
+    const overAscii = 'a'.repeat(maxBytes + 1);
+    const r2 = appendAction(
+      { project: 'p', action: 'act', detail: overAscii, meta: ['x'] },
+      { bank, cwd: bank, env: {}, now: ts + 1000 }
+    );
+    assert.ok(Buffer.byteLength(r2.detail, 'utf8') <= maxBytes);
+    assert.ok(r2.detail.endsWith('…'));
+    assert.equal('meta' in r2, false);
+
+    const utf8Straddle = 'a'.repeat(maxBytes - 4) + 'ééé';
+    const r3 = appendAction(
+      { project: 'p', action: 'act', detail: utf8Straddle, meta: { ok: 1 } },
+      { bank, cwd: bank, env: {}, now: ts + 2000 }
+    );
+    assert.ok(Buffer.byteLength(r3.detail, 'utf8') <= maxBytes);
+    assert.equal(r3.detail.includes('\uFFFD'), false);
+    assert.deepEqual(r3.meta, { ok: 1 });
+
+    // non-git cwd falls back to '?'
+    const r4 = appendAction({ project: 'p', action: 'act' }, { bank, cwd: bank, env: {}, now: ts + 3000 });
+    assert.equal(r4.branch, '?');
+
+    assert.equal(actionLedgerFile('p', ts, bank).endsWith('2026-11.jsonl'), true);
+    assert.equal(parseSinceMs(null), null);
+    assert.equal(parseSinceMs('1d', ts), ts - 86400_000);
+    assert.equal(parseSinceMs('2026-11-02T12:00:00.000Z', ts), ts);
+
+    // bad JSONL rows and exact sinceMs boundary
+    writeFileSync(actionLedgerFile('p', ts, bank), 'null\n[1]\n', { flag: 'a' });
+    assert.deepEqual(readActions({ project: '.bad', bank }), []);
+    assert.deepEqual(readActions({ project: 'p', bank: '' }), []);
+    const atTs = readActions({ project: 'p', bank, since: '2026-11-02T12:00:00.000Z' });
+    assert.equal(atTs.length, 4);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
   }
 });

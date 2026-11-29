@@ -99,3 +99,15 @@ test('putGuard defaults use today() for created', () => {
   putGuard(b, 'global', 'd');
   assert.equal(readGuards(b)[0].fm.created, today());
 });
+
+test('eventsOf, tally, byVersion edge cases: empty event, non-string ts, and out-of-order/tie-break sorting', () => {
+  assert.deepEqual(eventsOf({ event: '' }), []);
+  assert.equal(tally([{ guard: 'g', version: 'v1', kind: 'fire', ts: 123 }], 'g').last, '');
+  const recs = [
+    { guard: 'g', version: 'v2', kind: 'run', ts: '2026-11-02T10:05:00Z' },
+    { guard: 'g', version: 'v3', kind: 'run', ts: '2026-11-02T10:00:00Z' },
+    { guard: 'g', version: 'v1', kind: 'run', ts: '2026-11-02T10:00:00Z' },
+    { guard: 'g', version: 'v0', kind: 'run', ts: 999 },
+  ];
+  assert.deepEqual(byVersion(recs, 'g').map(x => x.version), ['v0', 'v1', 'v3', 'v2']);
+});
