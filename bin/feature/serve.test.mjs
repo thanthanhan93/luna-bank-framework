@@ -1977,3 +1977,23 @@ test('serve: POST /api/dashboard/regenerate generates a dashboard file and /api/
     assert.match(html, /regen-btn/, 'generated dashboard carries the regenerate button');
   } finally { srv.kill(); }
 });
+
+test('serve.html: kanban card displays <key> <title> when key is present and title/slug alone without key', async () => {
+  const { bank, base } = useBank();
+  put(bank, 'work/p/backlog/keyed-item.md', '---\nkey: PK-42\nkind: feat\nstatus: ready\n---\n# Keyed Item\nIntent: ship\n');
+  put(bank, 'work/p/backlog/plain-item.md', '---\nkind: fix\nstatus: ready\n---\n# Plain Item\nIntent: fix\n');
+  let dom;
+  try {
+    dom = createDom(SERVE_HTML, base);
+    SERVE_SCRIPT.runInNewContext(dom.ctx);
+    await dom.settled();
+    dom.location.hash = '#kanban';
+    await dom.settled();
+    const r = dom.byId.get('r');
+    const cardOf = name => r.querySelectorAll('.kcard').find(c => c.title === `work/p/backlog/${name}`);
+    assert.equal(cardOf('keyed-item.md').querySelector('.kcard-title').textAll(), 'PK-42 Keyed Item');
+    assert.equal(cardOf('plain-item.md').querySelector('.kcard-title').textAll(), 'plain-item');
+  } finally {
+    await dom?.settled().catch(() => {});
+  }
+});

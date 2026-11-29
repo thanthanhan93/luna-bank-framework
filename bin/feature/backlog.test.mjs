@@ -37,10 +37,12 @@ async function bl(cwd, ...args) {
 
 
 const put = mkput(0);
+const setPrefix = (bank, proj, prefix = 'TT') => put(bank, `knowledge/${proj}/overview.md`, `---\nsource: test\ncreated: 2026-11-01\nsummary: x\n---\n## Aliases\nKey prefix: ${prefix}\n`);
 const stripTouched = s => s.replace(/^touched: .*\r?\n/m, '');
 
 test('backlog add: without --intent creates triage; with --intent creates ready (no assignee required); --waits-on creates todo', async () => {
   const bank = SHARED_BANK, repo = mkrepo('blint'), f = join(bank, 'work/blint/backlog/gate.md');
+  setPrefix(bank, 'blint', 'BI');
   for (const extra of [['--intent', ''], ['--intent', '  '], ['--intent']]) {
     const r = await bl(repo, 'add', '--kind', 'fix', 'Gate', ...extra, '--project', 'blint');
     assert.equal(r.status, 2); assert.match(r.stderr, /^bank: backlog add: --intent needs/); assert.equal(r.stderr.trim().split('\n').length, 1);
@@ -81,6 +83,7 @@ test('backlog add: without --intent creates triage; with --intent creates ready 
 
 test('backlog done: prints one log reminder after the done line', async () => {
   const bank = SHARED_BANK, repo = mkrepo('blrem');
+  setPrefix(bank, 'blrem', 'BR');
   assert.equal((await bl(repo, 'add', '--kind', 'fix', 'Rem', '--intent', 'x done')).stdout.trim(), 'rem');
   const today = localToday();
   const dn = await bl(repo, 'done', 'rem');
@@ -104,7 +107,7 @@ test('backlog rename: removed verb exits 2 with usage; item, claim and logs unto
   put(bank, 'work/blren/log/2026-11-14-1000-s.md', '# L\nOpen:\n- thing (backlog old-topic)\n');
   const r = await bl(repo, 'rename', 'old-topic', 'new-topic');
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|sync>/);
+  assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync>/);
   assert.equal(r.stdout, '');
   assert.equal(existsSync(join(bd, 'old-topic.md')), true);
   assert.equal(existsSync(join(bd, 'new-topic.md')), false);
@@ -113,6 +116,7 @@ test('backlog rename: removed verb exits 2 with usage; item, claim and logs unto
 
 test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', async () => {
   const bank = SHARED_BANK, repo = mkrepo('bl1');
+  setPrefix(bank, 'bl1', 'BL');
   assert.equal((await bl(repo, 'claim', '../x')).status, 2);
   assert.equal((await bl(repo, 'add', '--kind', 'fix', 'Title', '--id', '../x', '--intent', 'x done')).status, 2);
   assert.equal((await bl(repo, 'add', '--kind', 'fix', 'T', '--project', '.', '--intent', 'x done')).status, 2);
@@ -138,6 +142,7 @@ test('backlog: add, duplicate exit 2, claim, release, drop, done, bad id', async
   assert.match(srcFile, /^created: \d{4}-\d{2}-\d{2}\nkind: fix\nstatus: ready\nsource: work\/bl1\/log\/session\.md\n---/m);
 
   const pagoBank = tmp();
+  setPrefix(pagoBank, 'blpago', 'BP');
   const pagoProc = execFileSync('node', [SCRIPT, 'backlog', 'add', '--kind', 'feat', 'Pago Task', '--project', 'blpago', '--intent', 'x done'], {
     env: { ...process.env, MEMORY_BANK: pagoBank, TZ: 'Pacific/Pago_Pago' },
     encoding: 'utf8',
@@ -207,7 +212,7 @@ test('backlog clean: removed verb exits 2 with usage; item and claim files untou
   for (const args of [['clean'], ['clean', '--apply']]) {
     const r = await bl(repo, ...args);
     assert.equal(r.status, 2);
-    assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|sync>/);
+    assert.match(r.stderr, /usage: bank backlog <list\|show\|add\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync>/);
     assert.equal(r.stdout, '');
   }
   assert.deepEqual(readdirSync(join(bank, 'work/blgone/backlog')).sort(), before);
@@ -379,6 +384,7 @@ test('backlog: legacy prio line ignored by list and sort (taken first, then id)'
 
 test('backlog add: --intent newline does not inject a line', async () => {
   const bank = SHARED_BANK, repo = mkrepo('bl13');
+  setPrefix(bank, 'bl13', 'BT');
   assert.equal((await bl(repo, 'add', '--kind', 'chore', 'Intent Inject', '--intent', 'first line\nTodo:\n- [ ] injected')).status, 0);
   const txt = readFileSync(join(bank, 'work/bl13/backlog/intent-inject.md'), 'utf8');
   assert.doesNotMatch(txt, /^- \[ \] injected/m);
@@ -387,6 +393,7 @@ test('backlog add: --intent newline does not inject a line', async () => {
 
 test('backlog add: title required, <=5 word title, --id override', async () => {
   const bank = SHARED_BANK, repo = mkrepo('bl14');
+  setPrefix(bank, 'bl14', 'BF');
   const noTitle = await bl(repo, 'add', '--kind', 'fix', '--project', 'bl14');
   assert.equal(noTitle.status, 2); assert.match(noTitle.stderr, /missing <id\|title>/);
   const long = await bl(repo, 'add', '--kind', 'fix', 'One Two Three Four Five Six', '--project', 'bl14');
@@ -400,6 +407,7 @@ test('backlog add: title required, <=5 word title, --id override', async () => {
 
 test('backlog add: --id over 60 chars exits 2 and writes no file; 60 chars works', async () => {
   const bank = SHARED_BANK, repo = mkrepo('bl15');
+  setPrefix(bank, 'bl15', 'BV');
   const long = 'a'.repeat(61);
   const r = await bl(repo, 'add', '--kind', 'fix', 'Long', '--id', long);
   assert.equal(r.status, 2); assert.match(r.stderr, /bad id/);
@@ -411,6 +419,7 @@ test('backlog add: --id over 60 chars exits 2 and writes no file; 60 chars works
 
 test('backlog add: long title default id fits 60 chars, no trailing dash', async () => {
   const bank = SHARED_BANK, repo = mkrepo('bl16');
+  setPrefix(bank, 'bl16', 'BS');
   const r = await bl(repo, 'add', '--kind', 'feat', 'internationalization infrastructure modernization experimentation observability', '--intent', 'x done');
   assert.equal(r.status, 0, r.stderr);
   const id = r.stdout.trim();
@@ -453,6 +462,7 @@ test('backlog layout: paths, open, done, claimedBy, backlogOf', async () => {
 
 test('backlog add: --kind required, frontmatter kind, id is the plain slug, --parent writes Parent:', async () => {
   const bank = SHARED_BANK, repo = mkrepo('ak1');
+  setPrefix(bank, 'ak1', 'AK');
   const noKind = await bl(repo, 'add', 'Do X', '--intent', 'x done', '--project', 'ak1');
   assert.equal(noKind.status, 2);
   assert.match(noKind.stderr, /--kind <fix\|feat\|chore\|decision>/);
@@ -463,7 +473,7 @@ test('backlog add: --kind required, frontmatter kind, id is the plain slug, --pa
   const ok = await bl(repo, 'add', 'Do X', '--kind', 'decision', '--intent', 'x done', '--project', 'ak1');
   assert.equal(ok.status, 0); assert.equal(ok.stdout.trim(), 'do-x');
   const t = readFileSync(join(bank, 'work/ak1/backlog/do-x.md'), 'utf8');
-  assert.match(t, /^---\ncreated: \d{4}-\d\d-\d\d\nkind: decision\nstatus: ready\n---\n# Do X\nIntent: x done\nTodo:\n$/);
+  assert.match(t, /^---\nkey: AK-1\ncreated: \d{4}-\d\d-\d\d\nkind: decision\nstatus: ready\n---\n# Do X\nIntent: x done\nTodo:\n$/);
   const child = await bl(repo, 'add', 'Child Y', '--kind', 'feat', '--parent', 'do-x', '--intent', 'y done', '--project', 'ak1');
   assert.equal(child.status, 0, child.stderr);
   assert.match(readFileSync(join(bank, 'work/ak1/backlog/child-y.md'), 'utf8'), /^# Child Y\nIntent: y done\nParent: do-x\nTodo:\n/m);
@@ -474,6 +484,7 @@ test('backlog add: --kind required, frontmatter kind, id is the plain slug, --pa
 });
 test('backlog add: a title starting with a kind word keeps it in the slug', async () => {
   const repo = mkrepo('ak2');
+  setPrefix(SHARED_BANK, 'ak2', 'AK');
   assert.equal((await bl(repo, 'add', 'fix the thing', '--kind', 'fix', '--intent', 'x done')).stdout.trim(), 'fix-the-thing');
 });
 
@@ -591,7 +602,7 @@ test('backlog sync: no resolvable project exits 0 with one stderr line', async (
 test('backlog: usage line names sync', async () => {
   const r = await bl(tmp());
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /list\|show\|add\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|sync/);
+  assert.match(r.stderr, /list\|show\|add\|status\|assign\|comment\|todo\|claim\|done\|release\|drop\|backfill-keys\|sync/);
 });
 
 test('backlog done: a kind fix item without Cause: or catchable: warns on stderr and still closes; with both it is silent', async () => {
@@ -612,6 +623,7 @@ test('backlog done: a kind fix item without Cause: or catchable: warns on stderr
 
 test('backlog status: validates transitions, assignee, waits-on, intent, blocked comment, dispatch; works on claimed items', async () => {
   const bank = SHARED_BANK, repo = mkrepo('st1'), wt = join(tmp(), 'wt');
+  setPrefix(bank, 'st1', 'ST');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat-st');
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Blocker', '--project', 'st1')).status, 0);
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Main Task', '--project', 'st1')).status, 0);
@@ -1136,6 +1148,7 @@ test('backlog todo: rejects unknown or foreign flags without mutating item', asy
 
 test('backlog status --intent and --waits-on: derives lane automatically and preserves dispatcher-set lanes', async () => {
   const bank = SHARED_BANK, repo = mkrepo('drv1');
+  setPrefix(bank, 'drv1', 'DR');
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Blocker', '--intent', 'b done', '--project', 'drv1')).status, 0);
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Idea', '--project', 'drv1')).status, 0);
   const f = join(bank, 'work/drv1/backlog/idea.md');
@@ -1270,6 +1283,7 @@ test('backlog list: no cleanup header without cleanup lines; unreadable done dir
 
 test('backlog release, drop, done: link held by another branch without --force prints taken by owner, exits 1, leaves item and claim unchanged', async () => {
   const bank = SHARED_BANK, repo = mkrepo('blhold');
+  setPrefix(bank, 'blhold', 'BH');
   const wt1 = join(tmp(), 'wt1'), wt2 = join(tmp(), 'wt2');
   g(repo, 'worktree', 'add', '-q', wt1, '-b', 'feat-holder');
   g(repo, 'worktree', 'add', '-q', wt2, '-b', 'feat-other');
@@ -1289,6 +1303,7 @@ test('backlog release, drop, done: link held by another branch without --force p
 
 test('backlog done: today\'s done file exists exits 2 with already marked done and leaves item open', async () => {
   const bank = SHARED_BANK, repo = mkrepo('bldup');
+  setPrefix(bank, 'bldup', 'BD');
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Dup Done', '--intent', 'done')).status, 0);
   const itemFile = join(bank, 'work/bldup/backlog/dup-done.md');
   const origItem = readFileSync(itemFile, 'utf8');
@@ -1352,6 +1367,7 @@ test('backlog list: [idle <n>d] suffix from last status change, comment or Todo 
 
 test('backlog add and status: --measure, --cause and --catchable write header lines and validate values', async () => {
   const bank = SHARED_BANK, repo = mkrepo('mcf1');
+  setPrefix(bank, 'mcf1', 'MC');
   const badMeasure = await bl(repo, 'add', '--kind', 'feat', 'Bad Measure', '--measure', 'no-such-measure', '--project', 'mcf1');
   assert.equal(badMeasure.status, 2);
   assert.match(badMeasure.stderr, /unknown measure id no-such-measure \(known: .*session-start-chars/);
@@ -1474,4 +1490,132 @@ test('backlog comment: ORCA_AGENT_LAUNCH with unregistered handle does not poll 
   assert.equal(res.stderr, '');
   assert.equal(existsSync(missLog), false);
   assert.match(readFileSync(f, 'utf8'), /user: orca unregistered$/m);
+});
+
+test('backlog key: assignment, prefix collision, overview override, invalid prefix, done/ scan', async () => {
+  const bank = SHARED_BANK;
+  const lbf = mkrepo('luna-bank-framework');
+  const a1 = await bl(lbf, 'add', '--kind', 'feat', 'First Item', '--intent', 'done');
+  assert.equal(a1.status, 0, a1.stderr);
+  assert.equal(a1.stdout.trim(), 'first-item');
+  assert.match(readFileSync(join(bank, 'work/luna-bank-framework/backlog/first-item.md'), 'utf8'), /^key: LBF-1$/m);
+
+  const a2 = await bl(lbf, 'add', '--kind', 'fix', 'Second Item', '--intent', 'done');
+  assert.equal(a2.status, 0, a2.stderr);
+  assert.match(readFileSync(join(bank, 'work/luna-bank-framework/backlog/second-item.md'), 'utf8'), /^key: LBF-2$/m);
+
+  // Closing LBF-2 moves it to done/; next add must get LBF-3 (never repeats)
+  assert.equal((await bl(lbf, 'done', 'LBF-2', '--evidence', 'ok')).status, 0);
+  const a3 = await bl(lbf, 'add', '--kind', 'chore', 'Third Item', '--intent', 'done');
+  assert.equal(a3.status, 0, a3.stderr);
+  assert.match(readFileSync(join(bank, 'work/luna-bank-framework/backlog/third-item.md'), 'utf8'), /^key: LBF-3$/m);
+
+  // Prefix collision across projects: independent counters
+  const ab1 = mkrepo('alpha-beta'), ab2 = mkrepo('apple-banana');
+  assert.equal((await bl(ab1, 'add', '--kind', 'feat', 'Alpha One', '--intent', 'done')).status, 0);
+  assert.equal((await bl(ab2, 'add', '--kind', 'feat', 'Apple One', '--intent', 'done')).status, 0);
+  assert.match(readFileSync(join(bank, 'work/alpha-beta/backlog/alpha-one.md'), 'utf8'), /^key: AB-1$/m);
+  assert.match(readFileSync(join(bank, 'work/apple-banana/backlog/apple-one.md'), 'utf8'), /^key: AB-1$/m);
+
+  // Invalid derived prefix (1 letter, 7 letters) fails exit 2 with Key prefix: guidance
+  const single = mkrepo('soloproj');
+  const bad1 = await bl(single, 'add', '--kind', 'feat', 'Solo Item', '--intent', 'done');
+  assert.equal(bad1.status, 2);
+  assert.match(bad1.stderr, /Key prefix:/);
+  assert.equal(existsSync(join(bank, 'work/soloproj/backlog/solo-item.md')), false);
+
+  const tooLong = mkrepo('a-b-c-d-e-f-g');
+  const bad7 = await bl(tooLong, 'add', '--kind', 'feat', 'Long Prefix', '--intent', 'done');
+  assert.equal(bad7.status, 2);
+  assert.match(bad7.stderr, /Key prefix:/);
+
+  // Overview Key prefix: override beats derived initials
+  put(bank, 'knowledge/soloproj/overview.md', '---\nsource: test\ncreated: 2026-11-01\nsummary: x\n---\n## Purpose\nx\n## Aliases\nKey prefix: SOLO\n');
+  const ov = await bl(single, 'add', '--kind', 'feat', 'Solo Item', '--intent', 'done');
+  assert.equal(ov.status, 0, ov.stderr);
+  assert.match(readFileSync(join(bank, 'work/soloproj/backlog/solo-item.md'), 'utf8'), /^key: SOLO-1$/m);
+
+  put(bank, 'knowledge/alpha-beta/overview.md', '---\nsource: test\ncreated: 2026-11-01\nsummary: x\n---\n## Aliases\nKey prefix: ALPH\n');
+  const ov2 = await bl(ab1, 'add', '--kind', 'feat', 'Alpha Two', '--intent', 'done');
+  assert.equal(ov2.status, 0, ov2.stderr);
+  assert.match(readFileSync(join(bank, 'work/alpha-beta/backlog/alpha-two.md'), 'utf8'), /^key: ALPH-2$/m);
+});
+
+test('backlog key: concurrent adds never get the same key number', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('conc-key');
+  const outs = tmp();
+  const cmds = [1, 2, 3, 4].map(i => `node '${SCRIPT}' backlog add --kind feat "Conc Key ${i}" --intent "done ${i}" --project conc-key >'${outs}/o${i}' 2>&1; echo $? >'${outs}/r${i}'`);
+  execFileSync('sh', ['-c', cmds.map(c => `(${c}) &`).join(' ') + ' wait'], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank } });
+  const keys = [];
+  for (let i = 1; i <= 4; i++) {
+    assert.equal(Number(readFileSync(join(outs, `r${i}`), 'utf8')), 0, readFileSync(join(outs, `o${i}`), 'utf8'));
+    const txt = readFileSync(join(bank, `work/conc-key/backlog/conc-key-${i}.md`), 'utf8');
+    const m = txt.match(/^key: (CK-\d+)$/m);
+    assert.ok(m, `missing key in conc-key-${i}.md:\n${txt}`);
+    keys.push(m[1]);
+  }
+  assert.deepEqual([...new Set(keys)].sort(), ['CK-1', 'CK-2', 'CK-3', 'CK-4']);
+});
+
+test('backlog key: case-insensitive lookup across all id verbs, unknown key fails, refs stay slug, display in list/show', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('key-verbs'), wt = join(tmp(), 'wt-kv');
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Key Target', '--intent', 'ship', '--project', 'key-verbs')).status, 0);
+  g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat-kv');
+
+  // Unknown key fails like unknown item
+  const unk = await bl(repo, 'show', 'kv-999', '--project', 'key-verbs');
+  assert.equal(unk.status, 2);
+  assert.match(unk.stderr, /^unknown item kv-999; run backlog list$/m);
+
+  // list and show display <key> <title>
+  const ls = await bl(repo, 'list', '--project', 'key-verbs');
+  assert.equal(ls.status, 0);
+  assert.match(ls.stdout, /^- KV-1 Key Target \[feat\] \[ready\]$/m);
+
+  const sh = await bl(repo, 'show', 'kv-1', '--project', 'key-verbs');
+  assert.equal(sh.status, 0, sh.stderr);
+  assert.match(sh.stdout, /^# KV-1 Key Target$/m);
+
+  // assign, status, comment, todo, claim, release, done, drop via case-insensitive key
+  assert.equal((await bl(repo, 'assign', 'Kv-1', 'claude', '--project', 'key-verbs')).status, 0);
+  assert.equal((await bl(repo, 'status', 'kv-1', 'running', '--project', 'key-verbs')).status, 0);
+  assert.equal((await bl(repo, 'comment', 'KV-1', 'via key', '--project', 'key-verbs')).status, 0);
+  assert.equal((await bl(repo, 'todo', 'kv-1', '--add', 'step one', '--project', 'key-verbs')).status, 0);
+  assert.equal((await bl(wt, 'claim', 'kv-1', '--project', 'key-verbs')).status, 0);
+  assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/key-target.claim')), true);
+  assert.equal((await bl(wt, 'release', 'KV-1', '--project', 'key-verbs')).status, 0);
+  assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/key-target.claim')), false);
+
+  // --parent and --waits-on stay slug-only (key is not accepted)
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Child Bad Parent', '--parent', 'KV-1', '--project', 'key-verbs')).status, 2);
+  assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Child Slug Parent', '--parent', 'key-target', '--intent', 'done', '--project', 'key-verbs')).status, 0);
+  assert.equal((await bl(repo, 'done', 'kv-1', '--evidence', 'ok', '--project', 'key-verbs')).status, 0);
+  assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/key-target.md')), false);
+
+  // drop via key
+  assert.equal((await bl(repo, 'drop', 'kv-2', '--project', 'key-verbs')).status, 0);
+  assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/child-slug-parent.md')), false);
+});
+
+test('backlog backfill-keys: assigns in created order, skips done items, rerun is a no-op', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('backfill-proj');
+  put(bank, 'work/backfill-proj/backlog/done/old-done-2026-10-01.md', '---\ncreated: 2026-10-01\nkind: fix\nstatus: done\n---\n# Old Done\n');
+  put(bank, 'work/backfill-proj/backlog/done/keyed-done-2026-10-02.md', '---\nkey: BP-5\ncreated: 2026-10-02\nkind: fix\nstatus: done\n---\n# Keyed Done\n');
+  put(bank, 'work/backfill-proj/backlog/item-b.md', '---\ncreated: 2026-11-10\nkind: feat\nstatus: ready\n---\n# Item B\nIntent: b\n');
+  put(bank, 'work/backfill-proj/backlog/item-a.md', '---\ncreated: 2026-11-05\nkind: feat\nstatus: ready\n---\n# Item A\nIntent: a\n');
+  put(bank, 'work/backfill-proj/backlog/already.md', '---\nkey: BP-2\ncreated: 2026-11-01\nkind: feat\nstatus: ready\n---\n# Already\nIntent: c\n');
+
+  const r1 = await bl(repo, 'backfill-keys', '--project', 'backfill-proj');
+  assert.equal(r1.status, 0, r1.stderr);
+  assert.match(readFileSync(join(bank, 'work/backfill-proj/backlog/item-a.md'), 'utf8'), /^key: BP-6$/m);
+  assert.match(readFileSync(join(bank, 'work/backfill-proj/backlog/item-b.md'), 'utf8'), /^key: BP-7$/m);
+  assert.match(readFileSync(join(bank, 'work/backfill-proj/backlog/already.md'), 'utf8'), /^key: BP-2$/m);
+  assert.doesNotMatch(readFileSync(join(bank, 'work/backfill-proj/backlog/done/old-done-2026-10-01.md'), 'utf8'), /^key:/m);
+
+  const snapA = readFileSync(join(bank, 'work/backfill-proj/backlog/item-a.md'), 'utf8');
+  const snapB = readFileSync(join(bank, 'work/backfill-proj/backlog/item-b.md'), 'utf8');
+  const r2 = await bl(repo, 'backfill-keys', '--project', 'backfill-proj');
+  assert.equal(r2.status, 0, r2.stderr);
+  assert.equal(readFileSync(join(bank, 'work/backfill-proj/backlog/item-a.md'), 'utf8'), snapA);
+  assert.equal(readFileSync(join(bank, 'work/backfill-proj/backlog/item-b.md'), 'utf8'), snapB);
 });
