@@ -42,21 +42,23 @@ test('bank tree dates curate writes from git history', () => {
 });
 
 test('offline skips measures requiring merged PRs', async () => {
-  const list = [{ name: 'example', load: async () => ({ default: { id: 'example', inputs: { kinds: {}, forever: ['prs'] } } }) }];
+  const list = /** @type {Parameters<typeof runMeasures>[0]['list']} */ (/** @type {unknown} */ ([{ name: 'example', load: async () => ({ default: { id: 'example', inputs: { kinds: {}, forever: ['prs'] } } }) }]));
   const result = await runMeasures({ bank: tmpdir(), offline: true, list });
   assert.deepEqual(result.skippedMeasures, ['example']);
 });
 
 test('loader failure is reported for its measure without stopping other measures', async () => {
-  const unit = id => ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: () => [] } }) });
-  const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders: { prs: () => { throw new Error('merged PRs unavailable'); } } });
+  const unit = id => /** @type {Parameters<typeof runMeasures>[0]['list'][number]} */ (/** @type {unknown} */ ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: () => [] } }) }));
+  const loaders = /** @type {Parameters<typeof runMeasures>[0]['loaders']} */ (/** @type {unknown} */ ({ prs: () => { throw new Error('merged PRs unavailable'); } }));
+  const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders });
   assert.deepEqual(result.results.map(r => [r.id, r.error]), [['a', 'merged PRs unavailable'], ['b', 'merged PRs unavailable']]);
 });
 
 test('a forever loader runs once per report run and every measure reads the same value', async () => {
-  const unit = id => ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: (_rows, { period, forever }) => [{ period, value: forever.prs.v, n: 1 }] } }) });
+  const unit = id => /** @type {Parameters<typeof runMeasures>[0]['list'][number]} */ (/** @type {unknown} */ ({ name: id, load: async () => ({ default: { id, unit: 'count', inputs: { kinds: {}, forever: ['prs'] }, window: { days: [0, 7] }, compute: (_rows, { period, forever }) => [{ period, value: forever.prs.v, n: 1 }] } }) }));
   let calls = 0;
-  const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders: { prs: () => { calls++; return { v: calls }; } } });
+  const loaders = /** @type {Parameters<typeof runMeasures>[0]['loaders']} */ (/** @type {unknown} */ ({ prs: () => { calls++; return { v: calls }; } }));
+  const result = await runMeasures({ bank: tmpdir(), list: [unit('a'), unit('b')], loaders });
   assert.equal(calls, 1);
   assert.deepEqual(result.results.map(r => [r.id, r.value]), [['a', 1], ['b', 1]]);
 });

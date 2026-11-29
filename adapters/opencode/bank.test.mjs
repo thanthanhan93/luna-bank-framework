@@ -196,7 +196,7 @@ test('plugin setup spawns log-sweep --bg: an idle transcript under HOME gets a s
   writeFileSync(tr, rec('user', '2026-01-01T00:00:00Z', 'hello') + rec('user', '2026-01-01T00:10:00Z', 'again'));
   const old = (Date.now() - 3 * 3600e3) / 1000; utimesSync(tr, old, old);
   await withEnv({ MEMORY_BANK: b, HOME: home }, async () => {
-    const { default: plugin } = await import('./bank.js');
+    const { default: plugin } = /** @type {{ default: { setup: (ctx: Record<string, unknown>) => Promise<void> } }} */ (/** @type {unknown} */ (await import('./bank.js')));
     await plugin.setup({ location: { directory: r }, session: { hook() {}, get: async () => ({ location: { directory: r } }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe: async function* () {} } });
   });
   const d = join(b, 'work/px/log');

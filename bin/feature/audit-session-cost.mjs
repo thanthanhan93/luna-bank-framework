@@ -103,6 +103,7 @@ async function agyRows({ bank, current, dir }) {
   return out;
 }
 
+/** @param {{ bank?: string, now?: number, root?: string, routerDb?: string, opencodeDb?: string, agyDir?: string }} [opts] */
 export async function sessionCostRows({ bank = BANK, now = Date.now(), root, routerDb, opencodeDb = opencodeDbPath(), agyDir = defaultAgyDir() } = {}) {
   const current = isoWeek(new Date(now)), missing = [];
   const claude = await claudeRows({ bank, current, root, routerDb });

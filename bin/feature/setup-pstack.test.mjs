@@ -7,6 +7,7 @@ import { tmp, run, claudeEnv, seedPinnedPstack, seedMarketplace, pstackGitFixtur
 const PIN = PSTACK_PIN;
 const PIN_RE = PIN.replaceAll('.', '\\.');
 const OLD = '0.0.1';
+const ghMarketplace = /** @type {any} */ ({ source: 'github', repo: 'michael-denyer/pstack-claude' });
 
 test(`pstack pin: runs check-playbooks first, pins opencode #main -> #v${PIN}, installs agy plugin without copying Claude runtime state`, () => {
   const home = tmp(), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt'), stateLog = join(tmp(), 'state.txt');
@@ -169,7 +170,7 @@ test(`pstack pin: upgrades claude (${OLD} -> ${PIN}), opencode, and agy after pr
   const home = tmp(), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt');
   const oldCache = join(home, `.claude/plugins/cache/pstack-claude/pstack/${OLD}`);
   mkdirSync(oldCache, { recursive: true });
-  seedMarketplace(home, { source: 'github', repo: 'michael-denyer/pstack-claude' });
+  seedMarketplace(home, ghMarketplace);
   writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({
     version: 2,
     plugins: { 'pstack@pstack-claude': [{ scope: 'user', version: OLD, installPath: oldCache }] },
@@ -218,7 +219,7 @@ test('pstack pin: preflight clone failure (unverified tag) fails closed without 
   const home = tmp(), cLog = join(tmp(), 'c.txt'), aLog = join(tmp(), 'a.txt');
   const oldCache = join(home, `.claude/plugins/cache/pstack-claude/pstack/${OLD}`);
   mkdirSync(oldCache, { recursive: true });
-  seedMarketplace(home, { source: 'github', repo: 'michael-denyer/pstack-claude' });
+  seedMarketplace(home, ghMarketplace);
   writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({
     version: 2,
     plugins: { 'pstack@pstack-claude': [{ scope: 'user', version: OLD, installPath: oldCache }] },
@@ -279,7 +280,7 @@ test('pstack pin: --dry prints would run/update without mutating claude, opencod
   const oldCache = join(home, `.claude/plugins/cache/pstack-claude/pstack/${OLD}`);
   mkdirSync(oldCache, { recursive: true });
   seedPinnedPstack(home, PIN);
-  seedMarketplace(home, { source: 'github', repo: 'michael-denyer/pstack-claude' });
+  seedMarketplace(home, ghMarketplace);
   writeFileSync(join(home, '.claude/plugins/installed_plugins.json'), JSON.stringify({
     version: 2,
     plugins: { 'pstack@pstack-claude': [{ scope: 'user', version: OLD, installPath: oldCache }] },

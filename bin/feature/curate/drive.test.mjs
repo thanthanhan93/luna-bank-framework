@@ -26,16 +26,20 @@ const mkRun = (id, project, state, extra = {}) => {
   writeFileSync(join(d, 'units.json'), JSON.stringify({ project, units: [], noise: [] }));
   putIn(runFiles(d).status, JSON.stringify({ state, project, at: Date.now(), ...extra }));
 };
+/** @param {{ onSpawn?: (n: number) => void, exit?: number }} [opts] @returns {typeof import('node:child_process').spawn & { calls: { cmd: string, argv: string[], opts: { detached?: boolean } }[] }} */
 const fakeSpawn = ({ onSpawn, exit } = {}) => {
-  const f = (cmd, argv, opts) => {
-    f.calls.push({ cmd, argv, opts });
-    const c = new EventEmitter();
-    c.unref = () => {};
-    c.pid = 4242;
-    setImmediate(() => { onSpawn?.(f.calls.length); if (exit !== undefined) c.emit('exit', exit); });
-    return c;
-  };
-  f.calls = [];
+  /** @type {{ cmd: string, argv: string[], opts: { detached?: boolean } }[]} */
+  const calls = [];
+  const f = /** @type {typeof import('node:child_process').spawn & { calls: typeof calls }} */ (/** @type {unknown} */ (Object.assign(
+    /** @param {string} cmd @param {string[]} argv @param {{ detached?: boolean }} opts */
+    (cmd, argv, opts) => {
+      calls.push({ cmd, argv, opts });
+      const c = /** @type {import('node:child_process').ChildProcess} */ (/** @type {unknown} */ (Object.assign(new EventEmitter(), { unref: () => {}, pid: 4242 })));
+      setImmediate(() => { onSpawn?.(calls.length); if (exit !== undefined) c.emit('exit', exit); });
+      return c;
+    },
+    { calls },
+  )));
   return f;
 };
 const capture = async fn => {
@@ -43,7 +47,8 @@ const capture = async fn => {
   console.error = (...a) => out.push(a.join(' ')); console.log = (...a) => out.push(a.join(' '));
   try { return { code: await fn(), out }; } finally { console.error = e; console.log = l; }
 };
-const opts = spawnImpl => ({ spawnImpl, cacheDir: cache, startMs: 300, pollMs: 10, killImpl: () => {}, killGraceMs: 20 });
+/** @param {typeof import('node:child_process').spawn} spawnImpl */
+const opts = spawnImpl => ({ spawnImpl, cacheDir: cache, startMs: 300, pollMs: 10, killImpl: /** @type {typeof process.kill} */ (/** @type {unknown} */ (() => {})), killGraceMs: 20 });
 const fakeGroup = (diesOn = ['SIGTERM']) => {
   const g = { sent: [], dead: false };
   g.kill = (pid, sig) => {
@@ -281,8 +286,8 @@ test('status --why: failed run prints one line per role call, verify errors from
     { role: 'writer', attempt: 1, step: 'write', model: 'opus', effort: 'low', ok: false, code: 1, error: 'error_max_budget_usd', durationMs: 5000, at: 3 },
   ].map(x => JSON.stringify(x)).join('\n') + '\nnot json\n');
   putIn(runFiles(d).roleSave('writer', 1), '{}');
-  appendFinding(d, { step: 'verify', role: 'writer', severity: 'error', message: 'note a: summary too long' });
-  appendFinding(d, { step: 'verify', severity: 'warn', message: 'warn: not an error' });
+  appendFinding(d, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'verify', role: 'writer', severity: 'error', message: 'note a: summary too long' })));
+  appendFinding(d, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'verify', severity: 'warn', message: 'warn: not an error' })));
   const o = { cacheDir: cache, pollMs: 10 };
   let r = await capture(() => status('r-fail', false, { ...o, why: true }));
   assert.equal(r.code, 1);

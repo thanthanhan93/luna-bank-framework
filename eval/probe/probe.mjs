@@ -107,6 +107,12 @@ export function buildProbePrompts(input, question) {
   return { turn1, turn2 };
 }
 
+/**
+ * @param {object} [opts]
+ * @param {string[]} [opts.argv]
+ * @param {string} [opts.repoRoot]
+ * @param {typeof import('node:child_process').spawn} [opts.spawn]
+ */
 export async function runProbe({
   argv = [],
   repoRoot = process.cwd(),

@@ -46,7 +46,7 @@ function finishMoves(R, entries) {
   for (const k of kept) {
     const msg = `from-kept ${k.from}: ${k.reason}${k.copy ? `; copy at ${k.copy}` : ''}`;
     console.log(msg);
-    appendFinding(R.dir, { step: 'apply', severity: 'warn', message: msg, target: k.target });
+    appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'apply', severity: 'warn', message: msg, target: k.target })));
   }
   return kept;
 }
@@ -114,7 +114,7 @@ function reviewDrops(R, ctx) {
     const f = safePath(F(R).draftDir, d.target);
     if (f) rmSync(f, { force: true });
     console.log(`dropped ${d.target}: target-changed`);
-    appendFinding(R.dir, { step: 'apply', severity: 'dropped', message: `dropped ${d.target}: target-changed`, target: d.target });
+    appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'apply', severity: 'dropped', message: `dropped ${d.target}: target-changed`, target: d.target })));
   }
 }
 
@@ -161,7 +161,7 @@ function promoteNotes(R, ctx, manifest, vetoTargets) {
       if (src) rmSync(src, { force: true });
       writeReceipt(mf, readJson(mf).filter(x => x?.target !== e.target));
       console.log(`refused ${e.target}: ${reason}; units re-staged by a later run`);
-      appendFinding(R.dir, { step: 'apply', severity: 'dropped', message: `refused ${e.target}: ${reason}`, target: e.target });
+      appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'apply', severity: 'dropped', message: `refused ${e.target}: ${reason}`, target: e.target })));
       refused.push({ target: e.target, reason });
       continue;
     }

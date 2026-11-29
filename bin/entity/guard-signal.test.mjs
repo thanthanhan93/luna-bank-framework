@@ -130,7 +130,7 @@ test('appendSignal: concurrent appends from separate processes lose and tear not
   const bank = tmp();
   const mod = new URL('./guard-signal.mjs', import.meta.url).href;
   const N = 25, P = 8;
-  await Promise.all(Array.from({ length: P }, (_, k) => new Promise((resolve, reject) => {
+  await Promise.all(Array.from({ length: P }, (_, k) => new Promise(/** @param {(value?: void) => void} resolve */ (resolve, reject) => {
     execFile(process.execPath, ['--input-type=module', '-e', CODE], { env: { ...process.env, GS_MOD: mod, GS_BANK: bank, GS_TAG: `t${k}`, GS_N: String(N) } }, err => err ? reject(err) : resolve());
   })));
   const files = readdirSync(signalDir(bank, 'p'));

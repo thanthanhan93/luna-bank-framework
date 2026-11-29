@@ -260,7 +260,7 @@ function pluginStep() {
   const cmds = [['plugin', 'marketplace', 'add', ROOT], ['plugin', 'install', 'luna-bank@luna-bank']];
   const updates = [['plugin', 'marketplace', 'update', 'luna-bank'], ['plugin', 'update', 'luna-bank@luna-bank']];
   const list = spawnSync('claude', ['plugin', 'list'], { encoding: 'utf8' });
-  if (list.error?.code === 'ENOENT') { console.log('claude not found; run:'); for (const c of cmds) console.log(`  claude ${c.join(' ')}`); }
+  if (/** @type {NodeJS.ErrnoException | undefined} */ (list.error)?.code === 'ENOENT') { console.log('claude not found; run:'); for (const c of cmds) console.log(`  claude ${c.join(' ')}`); }
   else if (list.error || list.status !== 0) { console.log('bank setup: claude plugin list failed'); conflicts++; }
   else if (/luna-bank/.test(list.stdout || '')) { say('ok', 'plugin luna-bank'); runClaude(updates, 'updated'); }
   else runClaude(cmds);
@@ -291,7 +291,7 @@ function opencodeStep({ agents }) {
   for (const f of repoAgents) link(join(oc, 'agents', f), join(ROOT, 'prompts', 'agents', f));
   for (const [d, f] of agents) link(join(oc, 'agents', f), join(d, f));
   removeDanglingAgentLinks(join(oc, 'agents'), new Set([...repoAgents, ...agents.map(([, f]) => f)]));
-  for (const [name, dir] of frameworkSkills(FRAMEWORK_COMMANDS_DIR)) {
+  for (const [name, dir] of /** @type {(dirs?: string | string[]) => Array<[string, string]>} */ (frameworkSkills)(FRAMEWORK_COMMANDS_DIR)) {
     link(join(oc, 'commands', `${name}.md`), join(dir, 'SKILL.md'));
   }
 }
@@ -300,7 +300,7 @@ const GRAPHIFY_PLATFORMS = ['claude', 'opencode'];
 function graphifyStep() {
   section('graphify');
   const probe = spawnSync('graphify', ['--version'], { encoding: 'utf8' });
-  if (probe.error?.code === 'ENOENT' || probe.status !== 0) {
+  if (/** @type {NodeJS.ErrnoException | undefined} */ (probe.error)?.code === 'ENOENT' || probe.status !== 0) {
     console.log('graphify not found; run:');
     console.log('  uv tool install graphifyy');
     for (const p of GRAPHIFY_PLATFORMS) console.log(`  graphify install --platform ${p}`);

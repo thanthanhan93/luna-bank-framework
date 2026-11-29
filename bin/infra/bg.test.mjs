@@ -7,7 +7,12 @@ import { spawnBankBg } from './bg.mjs';
 const BANK_MJS = fileURLToPath(new URL('../bank.mjs', import.meta.url));
 const fake = () => {
   const calls = [];
-  const spawnFn = (cmd, args, opts) => { const c = new EventEmitter(); c.unref = () => { c.unrefd = true; }; calls.push({ cmd, args, opts, c }); return c; };
+  const spawnFn = /** @type {typeof import('node:child_process').spawn} */ (/** @type {unknown} */ ((cmd, args, opts) => {
+    const c = /** @type {EventEmitter & { unref?: () => void, unrefd?: boolean }} */ (new EventEmitter());
+    c.unref = () => { c.unrefd = true; };
+    calls.push({ cmd, args, opts, c });
+    return c;
+  }));
   return { calls, spawnFn };
 };
 

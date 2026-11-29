@@ -17,6 +17,7 @@ function readSizes(bank) {
 
 export default {
   kind: 'context-size',
+  /** @param {{ bank?: string }} [opts] */
   async collect({ bank } = {}) {
     const warn = cfg('context.total_warn_chars');
     let sizes;

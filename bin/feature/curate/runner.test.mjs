@@ -16,12 +16,19 @@ import { cfg } from '../../infra/config.mjs';
 const agentFile = a => join(ROOT, 'prompts', 'commands', 'curate', 'agents', `${a}.md`);
 const tmp = () => mkdtempSync(join(tmpdir(), 'runner-'));
 
-const fakeSpawn = emit => () => {
-  const c = new EventEmitter();
-  c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.kill = () => c.emit("close", null);
+/** @param {(c: import('node:child_process').ChildProcessWithoutNullStreams) => void} [emit] @returns {typeof import('node:child_process').spawn} */
+const fakeSpawn = emit => /** @type {typeof import('node:child_process').spawn} */ (/** @type {unknown} */ (() => {
+  const base = new EventEmitter();
+  const c = /** @type {import('node:child_process').ChildProcessWithoutNullStreams} */ (/** @type {unknown} */ (Object.assign(base, {
+    stdout: new EventEmitter(),
+    stderr: new EventEmitter(),
+    kill: () => base.emit('close', null),
+  })));
   setImmediate(() => emit?.(c));
   return c;
-};
+}));
+/** @param {Partial<Parameters<typeof spawnRole>[0]> & { role: string, runDir: string, prompt: string }} o */
+const callSpawnRole = o => spawnRole(/** @type {Parameters<typeof spawnRole>[0]} */ (/** @type {unknown} */ (o)));
 const RESULT = [{ type: 'assistant' }, { type: 'result', is_error: false, subtype: 'success', total_cost_usd: 0.02 }];
 
 test('runner: ROLES models equal the agent files frontmatter model', () => {
@@ -88,7 +95,7 @@ test('agentsJson: body with quotes, backticks, newlines, unicode round-trips', (
 });
 
 test('runnerEnv: 9router vars and BANK_BG', () => {
-  const e = runnerEnv({ NINEROUTER_URL: 'http://r', NINEROUTER_KEY: 'k', PATH: 'p' });
+  const e = /** @type {NodeJS.ProcessEnv} */ (runnerEnv({ NINEROUTER_URL: 'http://r', NINEROUTER_KEY: 'k', PATH: 'p' }));
   assert.equal(e.ANTHROPIC_BASE_URL, 'http://r'); assert.equal(e.ANTHROPIC_API_KEY, 'k');
   assert.equal(e.BANK_BG, '1'); assert.equal(e.PATH, 'p');
 });
@@ -125,7 +132,7 @@ test('runnerEnv: without 9router the model vars are inherited untouched, never a
 
 test('runnerEnv: unset or empty 9router vars omit the Anthropic keys, drop an inherited key, never yield "undefined"', () => {
   for (const nine of [{}, { NINEROUTER_URL: '', NINEROUTER_KEY: '' }]) {
-    const e = runnerEnv({ ...nine, ANTHROPIC_API_KEY: 'other', PATH: 'p' });
+    const e = /** @type {NodeJS.ProcessEnv} */ (runnerEnv({ ...nine, ANTHROPIC_API_KEY: 'other', PATH: 'p' }));
     assert.ok(!('ANTHROPIC_BASE_URL' in e)); assert.ok(!('ANTHROPIC_API_KEY' in e));
     assert.ok(!Object.values(e).includes('undefined')); assert.equal(e.PATH, 'p');
   }
@@ -152,17 +159,17 @@ test('parseResult: is_error with a non-error subtype reports the result text, no
 
 test('spawnRole: is_error stdout with subtype success reports the result text over the stderr warning', async () => {
   const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: true, result: 'API Error 404 model not found' }]);
-  const r = await spawnRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {}'); c.emit('close', 1); }) });
+  const r = await callSpawnRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {}'); c.emit('close', 1); }) });
   assert.equal(r.ok, false); assert.match(r.error, /API Error 404/);
 });
 
 test('spawnRole: success, nonzero exit, timeout', async () => {
   const base = { role: 'extractor', runDir: tmp(), bank: tmp(), prompt: 'p' };
-  const ok = await spawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); }) });
+  const ok = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); }) });
   assert.deepEqual(ok, { ok: true, code: 0, costUsd: 0.02 });
-  const bad = await spawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
+  const bad = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
   assert.equal(bad.ok, false); assert.equal(bad.error, 'boom');
-  const to = await spawnRole({ ...base, timeoutMs: 20, spawnImpl: fakeSpawn() });
+  const to = await callSpawnRole({ ...base, timeoutMs: 20, spawnImpl: fakeSpawn() });
   assert.equal(to.ok, false); assert.equal(to.error, 'timeout'); assert.equal(to.costUnknown, true); assert.equal(to.costUsd, undefined);
 });
 
@@ -170,19 +177,19 @@ test('spawnRole: saveTo receives the raw stdout, result shape unchanged; an unwr
   const stdout = '{"type":"result","total_cost_usd":0.02}';
   const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.emit('close', 0); }) };
   const saveTo = join(tmp(), 'role-writer-1.json');
-  assert.deepEqual(await spawnRole({ ...base, saveTo }), { ok: true, code: 0, costUsd: 0.02 });
+  assert.deepEqual(await callSpawnRole({ ...base, saveTo }), { ok: true, code: 0, costUsd: 0.02 });
   assert.equal(readFileSync(saveTo, 'utf8'), stdout);
-  assert.deepEqual(await spawnRole({ ...base, saveTo: join(tmp(), 'missing-dir', 'x.json') }), { ok: true, code: 0, costUsd: 0.02 });
+  assert.deepEqual(await callSpawnRole({ ...base, saveTo: join(tmp(), 'missing-dir', 'x.json') }), { ok: true, code: 0, costUsd: 0.02 });
 });
 
 test('spawnRole: saveTo holds the stdout collected so far on timeout, and is not written on spawn error', async () => {
   const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p' };
   const to = join(tmp(), 'to.json');
-  const r = await spawnRole({ ...base, saveTo: to, timeoutMs: 20, spawnImpl: fakeSpawn(c => c.stdout.emit('data', 'partial')) });
+  const r = await callSpawnRole({ ...base, saveTo: to, timeoutMs: 20, spawnImpl: fakeSpawn(c => c.stdout.emit('data', 'partial')) });
   assert.equal(r.error, 'timeout');
   assert.equal(readFileSync(to, 'utf8'), 'partial');
   const se = join(tmp(), 'se.json');
-  const e = await spawnRole({ ...base, saveTo: se, spawnImpl: () => { throw new Error('ENOENT'); } });
+  const e = await callSpawnRole({ ...base, saveTo: se, spawnImpl: () => { throw new Error('ENOENT'); } });
   assert.equal(e.ok, false);
   assert.ok(!existsSync(se));
 });
@@ -190,11 +197,11 @@ test('spawnRole: saveTo holds the stdout collected so far on timeout, and is not
 test('spawnRole: non-zero exit reports the stdout result subtype, not the stderr warning; cost kept', async () => {
   const base = { role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p' };
   const stdout = JSON.stringify([{ type: 'result', subtype: 'error_max_budget_usd', total_cost_usd: 0.4 }]);
-  const r = await spawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {"model":"role-strong[1m]"}'); c.emit('close', 1); }) });
+  const r = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {"model":"role-strong[1m]"}'); c.emit('close', 1); }) });
   assert.equal(r.ok, false); assert.match(r.error, /error_max_budget_usd/); assert.equal(r.costUsd, 0.4); assert.equal(r.code, 1);
-  const e = await spawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
+  const e = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stderr.emit('data', 'boom'); c.emit('close', 1); }) });
   assert.equal(e.error, 'boom');
-  const n = await spawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.emit('close', 3); }) });
+  const n = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.emit('close', 3); }) });
   assert.equal(n.error, 'exit 3');
 });
 
@@ -206,16 +213,19 @@ const failingRead = (i, path) => [
 test('spawnRole: a model repeating one failing tool call is killed as stuck, long before the timeout', async () => {
   const garbled = '/bank/.cache/curate/r/claims-lesson.json  garbled  -  nope';
   let killed = false;
-  const spawnImpl = () => {
-    const c = new EventEmitter();
-    c.stdout = new EventEmitter(); c.stderr = new EventEmitter();
-    c.kill = () => { killed = true; setImmediate(() => c.emit('close', null)); };
+  const spawnImpl = /** @type {typeof import('node:child_process').spawn} */ (/** @type {unknown} */ (() => {
+    const base = new EventEmitter();
+    const c = /** @type {import('node:child_process').ChildProcessWithoutNullStreams} */ (/** @type {unknown} */ (Object.assign(base, {
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      kill: () => { killed = true; setImmediate(() => base.emit('close', null)); },
+    })));
     let i = 0;
     const tick = setInterval(() => { if (killed) return clearInterval(tick); c.stdout.emit('data', failingRead(i++, garbled)); }, 1);
     return c;
-  };
+  }));
   const t0 = Date.now();
-  const r = await spawnRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', timeoutMs: 5000, spawnImpl });
+  const r = await callSpawnRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', timeoutMs: 5000, spawnImpl });
   assert.ok(killed, 'child killed');
   assert.ok(Date.now() - t0 < 2000, 'stopped before the timeout');
   assert.equal(r.ok, false); assert.equal(r.stuck, true); assert.equal(r.costUnknown, true);
@@ -228,7 +238,7 @@ test('spawnRole: failing calls with different inputs, or a success between repea
     + JSON.stringify({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 't9', is_error: false }] } }) + '\n'
     + [10, 11, 12].map(i => failingRead(i, '/b/same.json')).join('')
     + JSON.stringify(RESULT[1]) + '\n';
-  const r = await spawnRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', lines); c.emit('close', 0); }) });
+  const r = await callSpawnRole({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', lines); c.emit('close', 0); }) });
   assert.deepEqual(r, { ok: true, code: 0, costUsd: 0.02 });
 });
 
@@ -245,7 +255,7 @@ test('resultText: extracts result text from stdout; garbage gives empty string',
 
 test('spawnRole: out missing, stale or not JSON fails with path, reason and result text; a fenced value is repaired in place; cost kept; valid passes', async () => {
   const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: false, result: 'wrote it', total_cost_usd: 0.02 }]);
-  const go = (out, write, extra = {}) => spawnRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', out, ...extra, spawnImpl: fakeSpawn(c => { write?.(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
+  const go = (out, write, extra = {}) => callSpawnRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', out, ...extra, spawnImpl: fakeSpawn(c => { write?.(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
   const d = tmp(), f = join(d, 'manifest.json');
   const miss = await go(f);
   assert.equal(miss.ok, false); assert.equal(miss.output, true); assert.equal(miss.costUsd, 0.02);
@@ -268,7 +278,7 @@ test('spawnRole: a fresh call over an earlier output can create the file again (
   const d = tmp(), f = runFiles(d).extractOut(1);
   putIn(f, '{"old":1}'); utimesSync(f, new Date(0), new Date(0));
   const editCreate = () => { try { writeFileSync(f, '{"new":1}', { flag: 'wx' }); } catch {} };
-  const r = await spawnRole({ role: 'extractor', runDir: d, bank: tmp(), prompt: 'p', out: f, spawnImpl: fakeSpawn(c => { editCreate(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
+  const r = await callSpawnRole({ role: 'extractor', runDir: d, bank: tmp(), prompt: 'p', out: f, spawnImpl: fakeSpawn(c => { editCreate(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
   assert.deepEqual(r, { ok: true, code: 0, costUsd: 0.02 });
   assert.equal(readFileSync(f, 'utf8'), '{"new":1}');
 });

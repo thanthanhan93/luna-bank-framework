@@ -40,7 +40,7 @@ const guideStale = () => {
   const srcs = [join(repoRoot(), 'mkdocs.yml'), ...filesDeep(docsDir, { soft: true }).map(f => join(docsDir, f))];
   return srcs.some(f => { try { return lstatSync(f).mtimeMs > built; } catch { return false; } });
 };
-const guideBuild = () => new Promise((ok, no) => execFile(GUIDE_BUILD_CMD, GUIDE_BUILD_ARGS, { cwd: repoRoot(), timeout: cfg('serve.guide_build_timeout_ms') }, (e, stdout, stderr) => e ? no(Object.assign(e, { stderr })) : ok()));
+const guideBuild = () => /** @type {Promise<void>} */ (new Promise((ok, no) => execFile(GUIDE_BUILD_CMD, GUIDE_BUILD_ARGS, { cwd: repoRoot(), timeout: cfg('serve.guide_build_timeout_ms') }, (e, stdout, stderr) => e ? no(Object.assign(e, { stderr })) : ok())));
 const guide = async (pathname, send) => {
   const root = join(repoRoot(), 'site');
   if (guideBuilding) { /* a rebuild is already writing site/; serve what is there */ }
@@ -63,7 +63,7 @@ const guide = async (pathname, send) => {
 };
 
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } };
-const walk = (d, top = '') => filesDeep(d, { soft: true, keep: f => bankFile(top + f) });
+const walk = (d, top = '') => filesDeep(d, /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: f => bankFile(top + f) })));
 const move = (a, b) => {
   mkdirSync(dirname(b), { recursive: true });
   try {
@@ -216,7 +216,7 @@ function indexFiles() {
 function uiStateSnapshot() {
   const { files } = indexFiles();
   for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(Boolean))) {
-    for (const x of items(p)) {
+    for (const x of /** @type {Array<{ id: string, todos?: string[], [k: string]: unknown }>} */ (items(p))) {
       const f = files.find(f => f.p === itemRel(p, x.id));
       if (f && f.state !== 'done') Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
     }
@@ -244,6 +244,7 @@ async function contextState() {
   return { switchable: SWITCHABLE, off: SWITCHABLE.filter(n => offSet(BANK).has(n)), subagent: { switchable: SUBAGENT_SWITCHABLE, off: SUBAGENT_SWITCHABLE.filter(n => offSet(BANK, 'subagent').has(n)) }, shared };
 }
 
+/** @returns {[number, string]} */
 function restore(id, p) {
   migrateTrash();
   if (!/^\d+$/.test(id || '') || !new RegExp(`^(${KINDS.join('|')})/.+`).test(p || '') || !bankFile(p) || p.split('/').includes('..')) return [400, 'bad id or path'];
@@ -256,6 +257,7 @@ function restore(id, p) {
   return [204, ''];
 }
 
+/** @returns {[number, string]} */
 function purgeKind(kind) {
   if (!KINDS.includes(kind)) return [400, 'bad kind'];
   migrateTrash();
@@ -277,7 +279,8 @@ function purgeKind(kind) {
 }
 
 const server = createServer(async (req, res) => {
-  const u = new URL(req.url, 'http://x'), q = k => u.searchParams.get(k), { port } = server.address();
+  const u = new URL(req.url, 'http://x'), q = k => u.searchParams.get(k), { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  /** @param {number} code @param {string | Buffer} [body] @param {string} [type] */
   const send = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'x-frame-options': 'DENY' }); res.end(body); };
   if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'bad host');
   if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
@@ -314,7 +317,7 @@ const server = createServer(async (req, res) => {
         const proj = q('project') ?? '';
         if (!isProjectName(proj)) return send(400, 'bad project');
         const dir = join(BANK, 'work', proj, 'docs', 'audit-measures-dashboard');
-        const htmls = filesDeep(dir, { soft: true, keep: f => f.endsWith('.html') });
+        const htmls = filesDeep(dir, /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: f => f.endsWith('.html') })));
         return htmls.length ? send(200, readFileSync(join(dir, htmls[htmls.length - 1])), 'text/html; charset=utf-8') : send(404, 'no dashboard');
       }
       case 'GET /api/search': {
@@ -362,10 +365,10 @@ const server = createServer(async (req, res) => {
         if (dashRegenRunning) return send(409, 'regenerate already running');
         dashRegenRunning = true;
         try {
-          await new Promise((ok, no) => execFile(process.execPath, [join(repoRoot(), 'tools', 'audit-dashboard.mjs'), ...(q('offline') ? ['--offline'] : [])], { cwd: repoRoot(), env: { ...process.env, MEMORY_BANK: BANK }, timeout: cfg('audit.report_timeout_ms') + 60_000 }, (e, stdout, stderr) => e ? no(Object.assign(e, { stderr })) : ok()));
+          await /** @type {Promise<void>} */ (new Promise((ok, no) => execFile(process.execPath, [join(repoRoot(), 'tools', 'audit-dashboard.mjs'), ...(q('offline') ? ['--offline'] : [])], { cwd: repoRoot(), env: { ...process.env, MEMORY_BANK: BANK }, timeout: cfg('audit.report_timeout_ms') + 60_000 }, (e, stdout, stderr) => e ? no(Object.assign(e, { stderr })) : ok())));
         } catch (e) { dashRegenRunning = false; return send(500, String(e.stderr || e.message).slice(0, 500)); }
         dashRegenRunning = false;
-        const htmls = filesDeep(join(BANK, 'work'), { soft: true, keep: f => /docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f) });
+        const htmls = filesDeep(join(BANK, 'work'), /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: f => /docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f) })));
         return htmls.length ? send(200, JSON.stringify({ file: htmls[htmls.length - 1] }), 'application/json') : send(500, 'generated but no dashboard file found');
       }
       case 'POST /api/commit': {
@@ -379,7 +382,7 @@ const server = createServer(async (req, res) => {
   } catch (e) { send(500, e.message); }
 });
 
-const url = () => `http://127.0.0.1:${server.address()?.port ?? PORT}`;
+const url = () => `http://127.0.0.1:${/** @type {import('node:net').AddressInfo | null} */ (server.address())?.port ?? PORT}`;
 const open = u => args.includes('--no-open') || execFile({ darwin: 'open', win32: 'explorer' }[process.platform] || 'xdg-open', [u], () => {});
-server.on('error', e => { if (e.code !== 'EADDRINUSE') throw e; console.log(`bank ui: port ${PORT} busy, assuming it is already running: ${url()}`); open(url()); });
+server.on('error', e => { if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EADDRINUSE') throw e; console.log(`bank ui: port ${PORT} busy, assuming it is already running: ${url()}`); open(url()); });
 server.listen(PORT, '127.0.0.1', () => { console.log(`bank ui: ${url()} (bank ${BANK})`); open(url()); });

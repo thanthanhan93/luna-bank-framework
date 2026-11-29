@@ -41,23 +41,23 @@ test('fetchSkill handles network failure cleanly', async () => {
 });
 
 test('fetchSkill returns ok: false on HTTP error status', async () => {
-  const notFoundFetch = async () => ({
+  const notFoundFetch = /** @type {typeof fetch} */ (/** @type {unknown} */ (async () => ({
     ok: false,
     status: 404,
     statusText: 'Not Found',
     text: async () => '404 page',
-  });
+  })));
   const res = await fetchSkill('http://not-found', { fetchFn: notFoundFetch });
   assert.equal(res.ok, false);
   assert.match(res.error, /404/);
 });
 
 test('fetchSkill returns text on success', async () => {
-  const goodFetch = async () => ({
+  const goodFetch = /** @type {typeof fetch} */ (/** @type {unknown} */ (async () => ({
     ok: true,
     status: 200,
     text: async () => '---\nname: test\n---\n# Test',
-  });
+  })));
   const res = await fetchSkill('http://good', { fetchFn: goodFetch });
   assert.equal(res.ok, true);
   assert.equal(res.text, '---\nname: test\n---\n# Test');

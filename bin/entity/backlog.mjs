@@ -314,6 +314,7 @@ export function mutateItem(proj, id, fn, { failOpenSetup = false } = {}) {
     return res;
   }, { failOpenSetup });
 }
+/** @param {string} proj @param {string} id @param {{ date?: string | Date, evidence?: string, branch?: string, checkOwner?: ((owner: string) => string | null | undefined) | null, failOpenLockSetup?: boolean }} [opts] */
 export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = null, failOpenLockSetup = false } = {}) {
   const src = itemPath(proj, id), dest = donePath(proj, id, date);
   return withItemLock(proj, id, () => {

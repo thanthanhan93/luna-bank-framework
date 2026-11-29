@@ -32,7 +32,7 @@ const isRunEnd = e => isPrMerge(e) || e.action === 'backlog:drop' || e.action ==
 function endedRunsForProject(project, bank) {
   if (!existsSync(actionLedgerDir(project, bank))) return [];
   const byItem = new Map();
-  for (const row of readActions({ project, bank })) {
+  for (const row of readActions(/** @type {Parameters<typeof readActions>[0]} */ (/** @type {unknown} */ ({ project, bank })))) {
     if (typeof row.item !== 'string' || !row.item || row.item === '?') continue;
     if (!byItem.has(row.item)) byItem.set(row.item, []);
     byItem.get(row.item).push(row);
@@ -116,6 +116,7 @@ function buildTranscriptLookup(sinceMs, allSessions, { transcriptRoot, opencodeD
 
 export default {
   kind: 'orca-run',
+  /** @param {{ bank?: string, history?: Array<Record<string, unknown>>, commitCount?: typeof prCommitCount, repoRoot?: string, frameworkProject?: string, transcriptRoot?: string, opencodeDb?: string | null, agyRoot?: string | null }} [opts] */
   collect({ bank, history = [], commitCount = prCommitCount, repoRoot = ROOT, frameworkProject = repoProject(repoRoot), transcriptRoot, opencodeDb, agyRoot } = {}) {
     const written = new Set(history.filter(r => r.kind === 'orca-run').map(r => r.key ?? KIND_TABLE['orca-run'].key(r)));
     const fresh = projectList(bank)

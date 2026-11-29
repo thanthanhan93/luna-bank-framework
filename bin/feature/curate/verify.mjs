@@ -192,7 +192,7 @@ function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
       } else {
         try {
           const content = readFileSync(join(noteRoot, path), 'utf8');
-          const { fm, body } = parse(content);
+          const { fm, body } = /** @type {{ fm?: Record<string, unknown>, body: string }} */ (parse(content));
           if (!fm || typeof fm !== 'object') {
             wItem(`note frontmatter missing in ${path}`);
           } else {
@@ -427,8 +427,8 @@ export function verify(R, ctx) {
   }
   let c = check(R);
   const record = c2 => {
-    for (const role of ['writer', 'drafter']) for (const e of c2.errs[role]) appendFinding(R.dir, { step: 'verify', role, severity: 'error', class: e.class, message: e.message, target: e.target });
-    c2.warns.forEach((message, i) => appendFinding(R.dir, { step: 'verify', severity: 'warn', message, target: c2.warnTargets[i] }));
+    for (const role of ['writer', 'drafter']) for (const e of c2.errs[role]) appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'verify', role, severity: 'error', class: e.class, message: e.message, target: e.target })));
+    c2.warns.forEach((message, i) => appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'verify', severity: 'warn', message, target: c2.warnTargets[i] }))));
   };
   record(c);
   const all = c2 => [...c2.errs.writer, ...c2.errs.drafter];

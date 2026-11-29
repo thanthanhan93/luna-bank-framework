@@ -87,6 +87,7 @@ export function parseSinceMs(since, now = new Date()) {
   return Number.isNaN(parsed) ? NaN : parsed;
 }
 
+/** @param {{ project?: string, item?: string, since?: string | number | Date, actor?: string, session?: string, bank?: string, now?: Date }} [opts] */
 export function readActions({ project: proj, item = '', since = '', actor = '', session = '', bank = BANK, now = new Date() } = {}) {
   if (!proj || !isProjectName(proj) || !bank) return [];
   const dir = actionLedgerDir(proj, bank);

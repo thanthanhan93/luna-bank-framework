@@ -22,7 +22,7 @@ const dlog = (where, detail) => { try { console.error(`bank guard: ${where}: ${o
 const proj = x => (x.project ??= project(x.event.cwd || ''));
 function write(x, r) {
   const agent = x.event.agent_id ? { agent_id: String(x.event.agent_id) } : {};
-  if (appendSignal({ ...r, ...agent }, { bank: x.bank, project: proj(x), sid: x.sid, now: x.now })) x.wrote = true;
+  if (appendSignal({ ...r, ...agent }, /** @type {Parameters<typeof appendSignal>[1]} */ (/** @type {unknown} */ ({ bank: x.bank, project: proj(x), sid: x.sid, now: x.now })))) x.wrote = true;
 }
 function rec(x, r) {
   if (x.dead) return;
@@ -120,6 +120,10 @@ async function run(x) {
   }
 }
 
+/**
+ * @param {{ moment?: string, cli?: string, event?: Record<string, unknown>, bank?: string, now?: Date }} [opts]
+ * @param {Record<string, unknown>} [deps]
+ */
 export async function dispatch({ moment, cli, event, bank = BANK, now = new Date() } = {}, deps = {}) {
   const m = moment ?? MOMENT_OF[event?.hook_event_name];
   if (!Object.hasOwn(CELLS, m) || !CLIS.includes(cli) || !isObj(event)) return none();

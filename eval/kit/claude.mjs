@@ -44,6 +44,21 @@ export function parseStream(raw) {
   return { cost, toolUses, text, isError, events, resultEvent: resEv };
 }
 
+/**
+ * @param {object} [opts]
+ * @param {string | null} [opts.prompt]
+ * @param {string} [opts.model]
+ * @param {number | null} [opts.maxBudgetUsd]
+ * @param {boolean} [opts.sandboxed]
+ * @param {string | null} [opts.tools]
+ * @param {number | null} [opts.maxTurns]
+ * @param {string | null} [opts.outputFormat]
+ * @param {string | null} [opts.systemPromptFile]
+ * @param {string | string[] | null} [opts.allowedTools]
+ * @param {boolean} [opts.disableSlashCommands]
+ * @param {boolean} [opts.noSessionPersistence]
+ * @param {string[]} [opts.addDirs]
+ */
 export function buildClaudeArgs({
   prompt,
   model = 'role-fast',
@@ -94,6 +109,29 @@ export function buildClaudeArgs({
   return args;
 }
 
+/**
+ * @param {object} [opts]
+ * @param {string | null} [opts.prompt]
+ * @param {string} [opts.stdin]
+ * @param {string} [opts.cwd]
+ * @param {string} [opts.model]
+ * @param {number | null} [opts.maxBudgetUsd]
+ * @param {boolean} [opts.sandboxed]
+ * @param {string | null} [opts.tools]
+ * @param {number | null} [opts.maxTurns]
+ * @param {string | null} [opts.outputFormat]
+ * @param {string | null} [opts.systemPromptFile]
+ * @param {string | string[] | null} [opts.allowedTools]
+ * @param {boolean} [opts.disableSlashCommands]
+ * @param {boolean} [opts.noSessionPersistence]
+ * @param {string[]} [opts.addDirs]
+ * @param {string} [opts.configDir]
+ * @param {string} [opts.bankDir]
+ * @param {string} [opts.settingsPath]
+ * @param {Record<string, string | undefined>} [opts.env]
+ * @param {number} [opts.timeoutMs]
+ * @param {typeof nodeSpawn} [opts.spawn]
+ */
 export async function runClaude({
   prompt,
   stdin = undefined,
@@ -131,6 +169,7 @@ export async function runClaude({
     addDirs,
   });
   const env = customEnv ?? envAllowlist({ settingsPath, configDir, bankDir });
+  /** @type {import('node:child_process').StdioOptions} */
   const stdio = stdin !== undefined ? ['pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'];
   const t0 = Date.now();
 

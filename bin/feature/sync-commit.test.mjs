@@ -213,7 +213,8 @@ test('bank sync --bg --msg: path with space and non-ASCII reaches child', () => 
 });
 
 test('settle: true on idle repo and missing dir; false (bounded) while a process holds the repo', t => {
-  if (spawnSync('lsof', ['-v'], { env: LSOF_ENV, stdio: 'ignore' }).error?.code === 'ENOENT') {
+  const lsofProbe = spawnSync('lsof', ['-v'], { env: LSOF_ENV, stdio: 'ignore' });
+  if (/** @type {NodeJS.ErrnoException | undefined} */ (lsofProbe.error)?.code === 'ENOENT') {
     t.skip('lsof not installed');
     return;
   }

@@ -417,23 +417,26 @@ test('audit snapshot: maybeSpawnJudge spawns detached judge on due main run and 
   const { maybeSpawnJudge } = await import('./audit-snapshot.mjs');
   const calls = [];
   let unrefCount = 0;
-  const stubSpawn = (cmd, args, opts) => {
+  /** @type {NonNullable<Parameters<typeof maybeSpawnJudge>[0]['spawnFn']>} */
+  const stubSpawn = /** @type {NonNullable<Parameters<typeof maybeSpawnJudge>[0]['spawnFn']>} */ (/** @type {unknown} */ ((cmd, args, opts) => {
     calls.push({ cmd, args, opts });
     return { on() {}, unref() { unrefCount++; } };
-  };
+  }));
+  /** @type {(mode: string) => NonNullable<Parameters<typeof maybeSpawnJudge>[0]['resolveRoleFn']>} */
+  const resolveAs = mode => async () => /** @type {Awaited<ReturnType<NonNullable<Parameters<typeof maybeSpawnJudge>[0]['resolveRoleFn']>>>} */ (/** @type {unknown} */ ({ mode }));
   const b = mkBank();
 
-  const skippedNotDue = await maybeSpawnJudge({ bank: b, due: false, locked: false, week: '2026-W47', resolveRoleFn: async () => ({ mode: 'main' }), spawnFn: stubSpawn });
+  const skippedNotDue = await maybeSpawnJudge({ bank: b, due: false, locked: false, week: '2026-W47', resolveRoleFn: resolveAs('main'), spawnFn: stubSpawn });
   assert.deepEqual(skippedNotDue, { spawned: false, reason: 'not-due' });
 
-  const skippedLocked = await maybeSpawnJudge({ bank: b, due: true, locked: true, week: '2026-W47', resolveRoleFn: async () => ({ mode: 'main' }), spawnFn: stubSpawn });
+  const skippedLocked = await maybeSpawnJudge({ bank: b, due: true, locked: true, week: '2026-W47', resolveRoleFn: resolveAs('main'), spawnFn: stubSpawn });
   assert.deepEqual(skippedLocked, { spawned: false, reason: 'locked' });
 
-  const skippedWorker = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: async () => ({ mode: 'worker' }), spawnFn: stubSpawn });
+  const skippedWorker = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: resolveAs('worker'), spawnFn: stubSpawn });
   assert.deepEqual(skippedWorker, { spawned: false, reason: 'worker' });
   assert.equal(calls.length, 0);
 
-  const spawned = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: async () => ({ mode: 'main' }), spawnFn: stubSpawn });
+  const spawned = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: resolveAs('main'), spawnFn: stubSpawn });
   assert.deepEqual(spawned, { spawned: true, week: '2026-W47' });
   assert.equal(calls.length, 1);
   assert.equal(unrefCount, 1);
@@ -441,6 +444,6 @@ test('audit snapshot: maybeSpawnJudge spawns detached judge on due main run and 
   assert.equal(calls[0].opts.detached, true);
   assert.equal(calls[0].opts.stdio, 'ignore');
 
-  const swallowed = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: async () => ({ mode: 'main' }), spawnFn: () => { throw new Error('spawn failed'); } });
+  const swallowed = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: resolveAs('main'), spawnFn: () => { throw new Error('spawn failed'); } });
   assert.deepEqual(swallowed, { spawned: false, reason: 'error' });
 });

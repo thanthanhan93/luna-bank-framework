@@ -28,6 +28,7 @@ let sharedSrv, sharedBase, sharedPort, sharedBank, sharedTrash;
 let sharedGitSrv, sharedGitBase, sharedGitBank, sharedGitTrash, sharedGitHead;
 
 const startSrv = async (bank, extraEnv = {}) => {
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, MEMORY_BANK: bank, ...extraEnv };
   if (!('BANK_TRASH' in extraEnv)) delete env.BANK_TRASH;
   const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env });
@@ -85,7 +86,7 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   put(bank, 'work/p/backlog/a-taken.md', '# a\n- [ ] do\n'); put(bank, 'work/p/backlog/a-taken.claim', 'sess1\ncheckout: /nonexistent/bogus\nlinked: 2026-11-01T00:00:00.000Z\n');
   put(bank, 'work/p/backlog/b-blocked.md', '# b\n- [ ] do (blocked: x)\n'); put(bank, 'work/p/backlog/c-plain.md', '# c\n- [ ] do\n');
   symlinkSync(out, join(bank, 'rules/global/link.md'));
-  const call = (path, method = 'GET', h = { 'x-bank': '1' }) => fetch(base + path, { method, headers: h });
+  const call = (path, method = 'GET', h = /** @type {Record<string, string>} */ ({ 'x-bank': '1' })) => fetch(base + path, { method, headers: h });
   const st = async () => unpackState(await (await call('/api/state')).json());
 
   const stateResponse = await call('/api/state');
@@ -397,7 +398,7 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
   const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
   put(bank, 'rules/p/r.md', 'PROJECT RULE\n');
-  const post = (q, h = { 'x-bank': '1' }) => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: h });
+  const post = (q, h = /** @type {Record<string, string>} */ ({ 'x-bank': '1' })) => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: h });
 
   const c = await (await fetch(`${base}/api/check`)).json();
   assert.ok(Array.isArray(c.bad) && Array.isArray(c.warn));
@@ -1838,7 +1839,7 @@ test('serve: missing bank exits non-zero without starting a server', () => {
 test('serve: POST /api/backlog-status moves a card through the backlog status code; done, unknown, foreign Host and headerless are refused', async () => {
   const { bank, base } = useBank(), f = 'work/p/backlog/mv-item.md', file = join(bank, f);
   put(bank, f, '---\ncreated: 2026-11-20\nkind: feat\nstatus: ready\nassignee: a\n---\n# Mv item\nIntent: finish it\nTodo:\n');
-  const post = (p, st, h = { 'x-bank': '1' }) => fetch(`${base}/api/backlog-status?p=${encodeURIComponent(p)}&status=${st}`, { method: 'POST', headers: h });
+  const post = (p, st, h = /** @type {Record<string, string>} */ ({ 'x-bank': '1' })) => fetch(`${base}/api/backlog-status?p=${encodeURIComponent(p)}&status=${st}`, { method: 'POST', headers: h });
   const before = readFileSync(file, 'utf8');
   assert.ok((await post(f, 'bogus')).status >= 400, 'bogus refused');
   assert.equal(readFileSync(file, 'utf8'), before, 'refused move leaves the file unchanged');

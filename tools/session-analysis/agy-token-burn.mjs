@@ -94,7 +94,7 @@ export function dbBurn(file) {
   try {
     const per = new Map();
     for (const r of db.prepare('select data from gen_metadata order by idx').all()) {
-      const g = decodeGeneration(Buffer.from(r.data));
+      const g = decodeGeneration(Buffer.from(/** @type {Uint8Array | string} */ (r.data)));
       if (!g.model || !g.output) continue;
       const a = per.get(g.model) || { gens: 0, prompt: 0, output: 0 };
       a.gens++; a.prompt += g.context; a.output += g.output;

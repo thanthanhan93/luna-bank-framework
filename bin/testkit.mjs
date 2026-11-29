@@ -110,6 +110,7 @@ export function pstackGitFixture(ver = PSTACK_PIN, scriptBody = [
 }
 export const mkEnv = (home, extra = {}, path = BASE) => {
   const fixture = pstackGitFixture();
+  /** @type {NodeJS.ProcessEnv} */
   const env = {
     ...process.env,
     HOME: home,
@@ -139,6 +140,7 @@ export const mkbank = () => {
 };
 export const note = (s, extra = '') => `---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: ${s}\n${extra}---\nbody\n`;
 const guardMd = (fm = {}, body = 'msg') => '---\n' + Object.entries(fm).map(([k, v]) => `${k}: ${Array.isArray(v) ? `[${v.join(', ')}]` : v}\n`).join('') + '---\n' + body + '\n';
+/** @param {string} bank @param {string} scope @param {string} id @param {{ fm?: Record<string, unknown>, body?: string, check?: string, fixtures?: Record<string, unknown> }} [opts] */
 export const putGuard = (bank, scope, id, { fm = {}, body = 'msg', check, fixtures = {} } = {}) => {
   const dir = join(bank, 'guards', scope, id);
   mkdirSync(dir, { recursive: true });

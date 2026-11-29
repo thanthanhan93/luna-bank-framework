@@ -79,7 +79,7 @@ export function isoWeek(d = new Date()) {
   const dow = dt.getUTCDay() || 7;
   dt.setUTCDate(dt.getUTCDate() + 4 - dow);
   const y = dt.getUTCFullYear();
-  const w = Math.ceil(((dt - Date.UTC(y, 0, 1)) / DAY_MS + 1) / 7);
+  const w = Math.ceil(((/** @type {number} */ (/** @type {unknown} */ (dt)) - Date.UTC(y, 0, 1)) / DAY_MS + 1) / 7);
   return `${y}-W${String(w).padStart(2, '0')}`;
 }
 

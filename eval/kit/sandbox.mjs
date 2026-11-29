@@ -32,6 +32,14 @@ export function readSettingsEnv(settingsPath = join(homedir(), '.claude', 'setti
   }
 }
 
+/**
+ * @param {object} [opts]
+ * @param {NodeJS.ProcessEnv} [opts.baseEnv]
+ * @param {string} [opts.settingsPath]
+ * @param {string} [opts.configDir]
+ * @param {string} [opts.bankDir]
+ * @param {Record<string, string | undefined>} [opts.extra]
+ */
 export function envAllowlist({
   baseEnv = process.env,
   settingsPath = join(homedir(), '.claude', 'settings.json'),

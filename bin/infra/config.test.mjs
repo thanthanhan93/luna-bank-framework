@@ -117,9 +117,9 @@ test('cfgDefault: file value, env ignored', () => {
 
 test('cfg: unknown key throws one line naming the key', () => {
   for (const k of ['nope.x', 'timeouts', 'timeouts.constructor', '__proto__.x']) {
-    assert.throws(() => cfg(k), (e) => e.message === `bank: config: unknown key ${k}`);
+    assert.throws(() => cfg(k), (/** @type {Error} */ e) => e.message === `bank: config: unknown key ${k}`);
   }
-  assert.throws(() => cfgDefault('nope.x'), (e) => e.message === 'bank: config: unknown key nope.x');
+  assert.throws(() => cfgDefault('nope.x'), (/** @type {Error} */ e) => e.message === 'bank: config: unknown key nope.x');
 });
 
 test('config.mjs: file parsed once per process, at the first call', async () => {
@@ -137,7 +137,7 @@ test('config.mjs: missing or unparsable file throws one line naming the file, on
     const m = await copyTree(text).load();
     assert.throws(
       () => m.cfg('timeouts.git_ms'),
-      (e) => /^bank: config\/defaults\.json missing or unparsable: [^\n]+$/.test(e.message),
+      (/** @type {Error} */ e) => /^bank: config\/defaults\.json missing or unparsable: [^\n]+$/.test(e.message),
     );
   }
 });

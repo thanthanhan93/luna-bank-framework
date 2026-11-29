@@ -64,7 +64,7 @@ const getMarkedWorkerRun = () => (markedWorkerPromise ??= withMarker('1', () => 
   ]);
   const bySid = new Map(p.calls().filter(c => c.a[2] === 'before-tool').map(x => { const j = JSON.parse(x.input); return [j.session_id, j]; }));
   return { ctx1, ctx2: ctxCalls(p), sub: subCalls(p), top: bySid.get(REC_SID), child: bySid.get('ses_child_a') };
-}, async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: repo }, ...(sessionID === 'ses_child_a' ? { parentID: REC_SID, agent: 'probe-cap' } : {}) }))));
+}, /** @param {{ sessionID?: string }} [arg] */ async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: repo }, ...(sessionID === 'ses_child_a' ? { parentID: REC_SID, agent: 'probe-cap' } : {}) }))));
 
 test('subagent-start: a child session first context call pushes the guard message and sends the canonical payload', async () => {
   const { sys1, sub } = await getChildCtxRun();

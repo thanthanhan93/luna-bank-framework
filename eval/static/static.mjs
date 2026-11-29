@@ -62,6 +62,13 @@ function walkMjsFiles(dir, out = []) {
   return out;
 }
 
+/**
+ * @param {string[]} keys
+ * @param {object} [opts]
+ * @param {string} [opts.repoRoot]
+ * @param {object} [opts.defaultsJson]
+ * @param {string[]} [opts.ownerFiles]
+ */
 export function checkKeysInOwners(keys, { repoRoot, defaultsJson, ownerFiles } = {}) {
   const envAndDotKeys = collectDefaultsEnvKeys(defaultsJson);
   const files = ownerFiles ?? ['bin', 'adapters', 'hooks'].flatMap((d) => walkMjsFiles(join(repoRoot, d)));
@@ -97,6 +104,12 @@ export function checkKeysInOwners(keys, { repoRoot, defaultsJson, ownerFiles } =
   return missing;
 }
 
+/**
+ * @param {string} pointer
+ * @param {object} [opts]
+ * @param {string} [opts.repoRoot]
+ * @param {string} [opts.sourceFile]
+ */
 export function resolvePointer(pointer, { repoRoot, sourceFile = '' } = {}) {
   const [rawPath, heading] = String(pointer).split('#');
   const cleanPath = rawPath.replace(/\/+$/, '');

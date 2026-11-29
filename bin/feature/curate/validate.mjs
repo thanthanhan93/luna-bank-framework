@@ -27,7 +27,7 @@ export function validate(R, ctx) {
     let obj, readErr = null;
     try { obj = readJson(f); } catch (x) { readErr = existsSync(f) ? `invalid JSON: ${x.message}` : `missing batch-${k}.json`; }
     const v = readErr ? { errors: [{ class: CLASSES.format, message: readErr }], cands: [] } : validateBatch(obj, info, R.project, has);
-    v.errors.forEach(x => appendFinding(R.dir, { step: 'validate', severity: 'error', class: x.class, message: `batch-${k}: ${x.message}`, src: x.src }));
+    v.errors.forEach(x => appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'validate', severity: 'error', class: x.class, message: `batch-${k}: ${x.message}`, src: x.src }))));
     if (final ? v.errors.some(x => x.class === CLASSES.format) : v.errors.length) {
       failed.push(k);
       errs.push(...v.errors.map(x => `batch-${k}: ${x.message}`));
@@ -58,7 +58,7 @@ export function validate(R, ctx) {
     return { ...claimObj(x), ...(x.quote ? { quote: x.quote } : {}), ...(loaded ? { loaded_skills: loaded } : {}) };
   }));
   writeJson(runFiles(R.dir).drops, c.drop);
-  for (const x of c.drop) appendFinding(R.dir, { step: 'validate', severity: 'dropped', message: `dropped ${x.reason} ${x.id ?? x.src ?? x.log}: ${x.claim}`, src: x.src ?? `${x.log}:${x.line}` });
+  for (const x of c.drop) appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'validate', severity: 'dropped', message: `dropped ${x.reason} ${x.id ?? x.src ?? x.log}: ${x.claim}`, src: x.src ?? `${x.log}:${x.line}` })));
 
   const factCount = facts.length;
   console.log(

@@ -146,6 +146,7 @@ function findCitingFixItems(items, prNumber, proj) {
   return { status: 'ok', reason: null, items: ids };
 }
 
+/** @param {{ pr?: number | string, bank?: string, cwd?: string, project?: string, now?: number, offline?: boolean, gh?: { prView: typeof prView, mergedPrs: typeof mergedPrs }, runReport?: (opts: { bank?: string, now?: number, id?: string | null, all?: boolean, offline?: boolean }) => Promise<Record<string, unknown>> }} [opts] */
 export async function prImpact({ pr: prNumber, bank = BANK, cwd = process.cwd(), project: projOpt = '', now = Date.now(), offline = false, gh = { prView, mergedPrs }, runReport } = {}) {
   const n = Number(prNumber);
   const pr = gh.prView(cwd, n, ['number', 'title', 'headRefName', 'mergedAt', 'state', 'files']);
@@ -180,7 +181,7 @@ export async function prImpact({ pr: prNumber, bank = BANK, cwd = process.cwd(),
   const merged = pr.state === 'MERGED' && Boolean(pr.mergedAt);
   const mergeDate = merged ? String(pr.mergedAt).slice(0, 10) : null;
   const mergeDateReason = merged ? null : 'not merged';
-  const actions = proj ? readActions({ project: proj, bank }) : [];
+  const actions = proj ? readActions(/** @type {Parameters<typeof readActions>[0]} */ (/** @type {unknown} */ ({ project: proj, bank }))) : [];
   const ledger = proj ? summarizeLedgerBranch(actions, pr.headRefName) : { item: null, itemReason: 'no project', clis: [], cliReason: 'no project', sessions: [], rowCount: 0 };
   const itemRecord = ledger.item ? items.find(x => x.id === ledger.item) ?? null : null;
 

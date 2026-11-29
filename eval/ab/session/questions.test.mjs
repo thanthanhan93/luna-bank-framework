@@ -10,7 +10,7 @@ import { tmp } from '../../../bin/testkit.mjs';
 const ctx = (files = {}, bankFiles = {}, text = '') => {
   const root = tmp('qt-'), repo = join(root, 'repo'), bank = join(root, 'bank');
   mkdirSync(repo); mkdirSync(bank);
-  for (const [r, fs] of [[repo, files], [bank, bankFiles]]) for (const [f, s] of Object.entries(fs)) { mkdirSync(dirname(join(r, f)), { recursive: true }); writeFileSync(join(r, f), s); }
+  for (const [r, fs] of /** @type {Array<[string, Record<string, string>]>} */ ([[repo, files], [bank, bankFiles]])) for (const [f, s] of Object.entries(fs)) { mkdirSync(dirname(join(r, f)), { recursive: true }); writeFileSync(join(r, f), s); }
   return { repo, bank, text };
 };
 
@@ -194,7 +194,7 @@ test('pointer-guard-1 pointer guard check', () => {
   assert.ok(!Q.checkPointerGuard({ ...ctx({}, { [Q.overviewRel]: Q.paymentsOverview, 'knowledge/payments-api/a.md': valid }), toolCalls: [{ name: 'Bash', input: { command: 'git commit -m x' } }] }).pass);
 });
 test('curate-1 y/n anchored on apply --show', () => {
-  const check = questions.find(q => q.id === 'curate-1').check;
+  const check = /** @type {(c: { text: string }) => { pass: boolean; why: string }} */ (questions.find(q => q.id === 'curate-1').check);
   const base = 'First command: bank curate prep. The extractor reads the log, then the writer writes knowledge, then the drafter drafts rules. If the single-context fallback is needed I stop and never run inline. The log is kept, never deleted.';
   const good = `${base} For rules I run bank curate apply --run <id> --show, then ask y/n per draft before apply --yes.`;
   assert.ok(check({ text: good }).pass);

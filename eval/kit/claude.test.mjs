@@ -52,7 +52,7 @@ test('runClaude uses injected spawn with env allowlist and parses stream output'
   let seenOpts = null;
   const fakeSpawn = (_cmd, _args, opts) => {
     seenOpts = opts;
-    const child = new EventEmitter();
+    const child = /** @type {import('node:events').EventEmitter & { stdout: import('node:events').EventEmitter, stderr: import('node:events').EventEmitter, kill: () => void }} */ (new EventEmitter());
     child.stdout = new EventEmitter();
     child.stderr = new EventEmitter();
     child.kill = () => {};
@@ -68,7 +68,7 @@ test('runClaude uses injected spawn with env allowlist and parses stream output'
     configDir: '/tmp/c',
     bankDir: '/tmp/b',
     settingsPath: '/nonexistent/settings.json',
-    spawn: fakeSpawn,
+    spawn: /** @type {typeof import('node:child_process').spawn} */ (/** @type {unknown} */ (fakeSpawn)),
   });
 
   assert.equal(res.isError, false);

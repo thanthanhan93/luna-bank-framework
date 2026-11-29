@@ -208,6 +208,11 @@ async function statusVerb(X, a) {
   return 0;
 }
 
+/**
+ * @param {{ proj: string, hasFlag: (f: string) => boolean, flag: (f: string) => string }} X
+ * @param {string} a
+ * @param {{ isEditOnly?: boolean, nextArg?: string, author?: string }} [opts]
+ */
 export function applyStatus(X, a, { isEditOnly, nextArg, author } = {}) {
   const { proj, hasFlag, flag } = X;
   const newIntent = hasFlag('--intent') ? oneLine(flag('--intent')) : '';
@@ -434,11 +439,11 @@ function doneVerb(X, a) {
   const { proj, d, args, flag } = X;
   const ev = flag('--evidence');
   if (args.includes('--evidence') && (!ev || ev.startsWith('--'))) { console.error('bank: backlog done: --evidence needs a path'); return 2; }
-  const res = closeItem(proj, a, {
+  const res = closeItem(proj, a, /** @type {Parameters<typeof closeItem>[2]} */ (/** @type {unknown} */ ({
     date: today(),
     evidence: ev || 'closed by hand',
     checkOwner: args.includes('--force') ? null : cur => (cur && cur !== claimKey() ? `${a} taken by ${cur}; --force only if that branch is gone` : ''),
-  });
+  })));
   if (!res.ok) {
     if (res.reason === 'taken') { console.log(res.message); return 1; }
     if (res.reason === 'exists') { console.error(`${a} already marked done`); return 2; }
@@ -461,6 +466,7 @@ function backfillKeysVerb(X) {
 
 const TAKEN_VERBS = { release: releaseVerb, drop: dropVerb, done: doneVerb };
 
+/** @param {string} proj @param {string[]} argv */
 async function backlogCmd(proj, [verb, ...args]) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); return 2; }
   const X = { proj, d: bdir(proj), p: id => itemPath(proj, id), c: id => claimPath(proj, id), args, ...parseVerbArgs(args) };
@@ -500,7 +506,7 @@ export async function backlogMain(args = []) {
 async function syncVerb(proj, bg) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog sync: no project'); return 0; }
   if (bg) {
-    await spawnBankBg(['backlog', 'sync', '--project', proj], { label: 'bank: backlog sync --bg', wait: true });
+    await spawnBankBg(['backlog', 'sync', '--project', proj], /** @type {Parameters<typeof spawnBankBg>[1]} */ (/** @type {unknown} */ ({ label: 'bank: backlog sync --bg', wait: true })));
     return 0;
   }
   try {

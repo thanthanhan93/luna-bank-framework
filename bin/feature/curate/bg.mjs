@@ -36,6 +36,7 @@ async function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
   return cooling ? { reason: 'cooldown', ...cooling } : { reason: 'below-threshold' };
 }
 
+/** @param {{ project?: string, cacheDir?: string, now?: number, which?: typeof onPath, env?: NodeJS.ProcessEnv, ping?: typeof httpPing }} opts */
 export async function gate({ project, cacheDir, now = Date.now(), which = onPath, env = process.env, ping = httpPing }) {
   if (existsSync(join(cacheDir, BG_OFF_FILE))) return { ok: false, reason: 'off' };
   if (!which('claude')) return { ok: false, reason: 'no-claude' };
@@ -102,6 +103,7 @@ const spawned = (c, capMs = cfg('timeouts.bg_spawn_ms')) => new Promise(resolve 
   c.once('error', e => { clearTimeout(t); resolve(e); });
 });
 
+/** @param {string[]} args @param {{ driver?: (opts: Record<string, unknown>) => Promise<number>, spawnImpl?: typeof spawn, gateImpl?: typeof gate }} [opts] */
 export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {}) {
   const o = args2(args), quiet = o.quiet === true;
   if (!existsSync(BANK)) return 0;

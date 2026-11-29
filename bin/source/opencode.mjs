@@ -77,12 +77,12 @@ export function v2ToolSessions(sinceMs, db = opencodeDbPath()) {
   if (!existsSync(db)) return [];
   const h = new (process.getBuiltinModule('node:sqlite').DatabaseSync)(db, { readOnly: true });
   try {
-    if (h.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('session_v2', 'session_message')").get().n < 2) return [];
+    if (/** @type {number} */ (h.prepare("SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name IN ('session_v2', 'session_message')").get().n) < 2) return [];
     for (const r of h.prepare('SELECT id, parent_id, directory FROM session_v2').iterate()) { parent.set(r.id, r.parent_id); dir.set(r.id, r.directory); }
     const msgs = h.prepare(`SELECT session_id, seq, time_created, data FROM session_message WHERE type = 'assistant' AND data LIKE '%"type":"tool"%'
       AND session_id IN (SELECT id FROM session_v2 WHERE time_updated >= ?) ORDER BY session_id, seq`);
     for (const m of msgs.iterate(sinceMs)) {
-      let d; try { d = JSON.parse(m.data); } catch { continue; }
+      let d; try { d = JSON.parse(/** @type {string} */ (m.data)); } catch { continue; }
       for (const c of Array.isArray(d?.content) ? d.content : []) {
         const map = c?.type === 'tool' && V2_TOOLS[String(c.name).toLowerCase()];
         if (!map) continue;

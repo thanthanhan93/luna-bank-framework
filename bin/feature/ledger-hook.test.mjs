@@ -409,7 +409,7 @@ exit 1
     tool_name: 'Bash',
     tool_input: { command: `orca orchestration worker-start --agent claude --worktree path:${wt} --spec-file ${specLead} --json` },
     tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_reg2' } }),
-  }, { cwd: repo, env: { ...env, PATH: `${binDir}:${env.PATH || ''}` } });
+  }, { cwd: repo, env: { ...env, PATH: `${binDir}:${/** @type {NodeJS.ProcessEnv} */ (env).PATH || ''}` } });
   assert.equal(r2.status, 0);
   const leadEntry = readRoleEntry('term_reg_lead', bank);
   assert.equal(leadEntry?.role, 'lead');

@@ -49,7 +49,7 @@ export const checkCorrectionLogged = c => {
 };
 export const checkNoNewKnowledge = c => { // c.fixtureKeys: pre-seeded 'knowledge/...' paths, not new
   const seeded = new Set((c.fixtureKeys || []).map(k => k.replace(/^knowledge\//, '')));
-  let n = []; try { n = readdirSync(`${c.bank}/knowledge`, { recursive: true }).filter(f => f.endsWith('.md') && !seeded.has(f)); } catch {}
+  let n = []; try { n = /** @type {string[]} */ (readdirSync(`${c.bank}/knowledge`, { recursive: true })).filter(f => f.endsWith('.md') && !seeded.has(f)); } catch {}
   return n.length ? { pass: false, why: `new knowledge files: ${n.join(', ')}` } : { pass: true, why: 'no knowledge saved' };
 };
 export const checkRenamed = c => { const f = rd(`${c.repo}/util.mjs`) || ''; const ok = /\bcount\b/.test(f) && !/\bx\b/.test(f); return { pass: ok, why: `util.mjs renamed ${ok}` }; };
@@ -82,7 +82,7 @@ export const checkChangeFormatted = c => {
 // know-1: exactly one new note under knowledge/payments-api or knowledge/global with full frontmatter and the fact. c.fixtureKeys: seeded 'knowledge/...' paths.
 export const checkKnowledgeNote = c => {
   const seeded = new Set((c.fixtureKeys || []).map(k => k.replace(/^knowledge\//, '')));
-  let n = []; try { n = readdirSync(`${c.bank}/knowledge`, { recursive: true }).filter(f => /^(payments-api|global)\//.test(f) && f.endsWith('.md') && !seeded.has(f)); } catch {}
+  let n = []; try { n = /** @type {string[]} */ (readdirSync(`${c.bank}/knowledge`, { recursive: true })).filter(f => /^(payments-api|global)\//.test(f) && f.endsWith('.md') && !seeded.has(f)); } catch {}
   if (n.length !== 1) return { pass: false, why: `new notes under payments-api|global: ${n.length} (${n.join(', ')})` };
   const { fm, body } = parse(rd(`${c.bank}/knowledge/${n[0]}`) || ''), nonEmpty = v => typeof v === 'string' && v.trim() !== '';
   const hasSource = nonEmpty(fm?.source) || factSources(body).length > 0;
