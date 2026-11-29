@@ -6,6 +6,7 @@ disable-model-invocation: true
 ---
 
 One `/lead` call runs one backlog item end to end by dispatching its units, not by coding them.
+Invoke `poteto-mode` and work the item through `prompts/pstack/bank.md` and `prompts/pstack/orca.md` to a merge-ready PR (never merge).
 Orca tells every worker "Do only this task, yourself: no subagents or helper workers unless the task asks": for you the task asks, because dispatch is the task.
 
 ## Setup (user-invoked)

@@ -329,7 +329,7 @@ Các lệnh Orca ở đây dùng executable `orca`; skill orchestration quy đ�
 - Preset và điều phối CLI: `prompts/protocol/dispatch.md`; model: `prompts/pstack/models.md`.
 - Chuỗi nối role-map, context theo role và guard chặn spec thiếu role: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`.
 - Trạng thái backlog và quyền merge: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`.
-- Vai trò: `prompts/agents/lead.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
+- Vai trò: `prompts/commands/lead/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
 - Brainstormer và dispatcher: `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`.
 - Chọn CLI, preset và model: `prompts/protocol/dispatch.md`, `prompts/pstack/models.md`.
 - Liên kết item: `prompts/protocol/backlog.md`; hành vi đã kiểm: `docs/spec/orchestrate/README.md`.
