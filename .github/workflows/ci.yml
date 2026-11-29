@@ -30,6 +30,16 @@ jobs:
       - name: Lint
         run: npx --yes eslint@9.39.5 bin adapters tools eval guards
 
+      - name: Type check (report only)
+        run: |
+          out=$(mktemp)
+          trap 'rm -f "$out"' EXIT
+          npx --yes -p typescript@7.0.2 -p @types/node@26.6.11 sh -c 'tsc -p jsconfig.json --typeRoots "$(dirname "$(command -v tsc)")/../@types" --types node' >"$out" 2>&1 || true
+          cat "$out"
+          count=$(grep -c 'error TS' "$out" || true)
+          echo "tsc non-strict error count: $count"
+          exit 0
+
       - name: Check added comments
         run: node tools/check-added-comments.mjs origin/${{ github.base_ref }}
 
