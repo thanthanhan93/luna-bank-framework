@@ -128,14 +128,31 @@ test('Stop (main): writes open log stub from transcript and records live agy pid
   assert.equal(readdirSync(logDir).filter(f => f.includes(`-stub-${turnEv.conversationId.slice(0, 8)}`)).length, 1);
 });
 
-test('invoke_subagent child (SessionStart-p4-child / Stop-p4-child): skipped (no context, no stub, no pid file)', async () => {
+test('invoke_subagent child (SessionStart-p4-child / Stop-p4-child): gets subagent context (global rules, project rules, project skills) with no stub, no pid file, and no bg side effects', async () => {
   const bank = fresh(), repo = mkrepo('agy-child'), tr = writeTranscript(p1Records.slice(1));
-  const startOut = await invoke(bank, { ...fixture('SessionStart-p4-child', repo), transcriptPath: tr });
-  assert.equal(startOut, '');
+  mkdirSync(join(bank, 'rules/global'), { recursive: true });
+  writeFileSync(join(bank, 'rules/global/g.md'), '---\nsource: x\ncreated: 2026-01-01\n---\nCHILD GLOBAL RULE\n');
+  mkdirSync(join(bank, 'rules/agy-child'), { recursive: true });
+  writeFileSync(join(bank, 'rules/agy-child/p.md'), '---\nsource: x\ncreated: 2026-01-01\n---\nCHILD PROJ RULE\n');
+  mkdirSync(join(bank, 'skills/agy-child/sk'), { recursive: true });
+  writeFileSync(join(bank, 'skills/agy-child/sk/SKILL.md'), '---\nname: sk\ndescription: child skill\n---\nbody\n');
+
+  const startRaw = await invoke(bank, { ...fixture('SessionStart-p4-child', repo), transcriptPath: tr });
+  assert.notEqual(startRaw, '', 'child SessionStart should inject subagent context');
+  const texts = JSON.parse(startRaw).injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
+  assert.doesNotMatch(texts, /# Bank glossary|# Memory bank protocol|# INDEX:|# Bank works/);
+  assert.match(texts, /CHILD GLOBAL RULE/);
+  assert.match(texts, /CHILD PROJ RULE/);
+  assert.match(texts, /child skill/);
+
+  const emptyOut = await invoke(fresh(), { ...fixture('SessionStart-p4-child', repo), transcriptPath: tr });
+  assert.equal(emptyOut, '');
+
   const stopOut = await invoke(bank, { ...fixture('Stop-p4-child', repo), transcriptPath: tr });
   assert.equal(stopOut, '');
   assert.equal(existsSync(join(bank, 'work', 'agy-child', 'log')), false);
   assert.equal(existsSync(join(bank, '.cache', 'agy-sessions')), false);
+  assert.equal(existsSync(join(bank, '.cache', 'curate')), false);
 });
 
 test('Orca launch timeout + worker detection: SessionStart context finishes under ORCA_AGENT_LAUNCH, registered worker gets subagent group and writes no stub', async () => {

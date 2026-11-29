@@ -58,6 +58,7 @@ Các lệnh được gọi không có nghĩa là mỗi việc nền đều thự
 Trên Claude Code, `SubagentStart` gửi project rules và danh mục project skills theo công tắc riêng của subagent, rồi chạy guard `subagent-start`.
 Global rules của Claude Code đến qua liên kết rules của CLI.
 Trên opencode, child session nhận nhóm subagent gồm cả global rules, project rules và project skills, cùng guard `subagent-start` một lần.
+Trên agy, agent con `invoke_subagent` được nhận diện tại `SessionStart` và nhận nhóm subagent (global rules, project rules và project skills), không chạy việc nền hay guard `subagent-start`.
 
 Orca có thể mở một **worker** ở phiên riêng để thực thi công việc.
 Khi role map nhận diện worker, worker nhận nhóm rules và skills thay vì bộ context phiên chính, đồng thời bỏ các công việc như ghi stub và curate nền.
@@ -209,7 +210,7 @@ Phiên còn sống hoặc đã đóng không được xử lý lại.
 | Chủ đề | Claude Code | opencode | agy |
 |---|---|---|---|
 | Đầu phiên | `SessionStart`; `resume` và `fork` chỉ gọi nhóm động | Context được gom và cache theo session; lỗi tra session dùng thư mục dự phòng và thử lại; lần gọi đó bỏ qua backlog sync, curate và audit | `SessionStart` nạp context; không chạy khi `--resume` |
-| Agent con | `SubagentStart` nạp context và guard | Child nhận context rút gọn và guard ở lần context đầu | Không có `SubagentStart`; child được nhận diện bằng transcript và `lastUserInput` bị bỏ qua tại `SessionStart` và `Stop` |
+| Agent con | `SubagentStart` nạp context và guard | Child nhận context rút gọn và guard ở lần context đầu | Không có `SubagentStart`; child được nhận diện tại `SessionStart` qua `lastUserInput` rỗng và transcript, nhận nhóm subagent (global rules, project rules, project skills), không chạy guard `subagent-start` hay việc nền, và chỉ chạy `ledger-hook` tại `Stop` |
 | Prompt và tool | Guard ở prompt, trước và sau tool | Guard ở prompt, trước và sau tool; lỗi prompt block có thể không hiện lý do rõ ràng; prompt rỗng hoặc thiếu thì không chạy guard; verdict block của before-tool được cache và deny đặt qua `permission.evaluate` | Guard prompt chỉ ở `PreInvocation` số 0; không có kênh inject trước hoặc sau tool |
 | Nén | Ghi stub, dọn cảnh báo, chạy guard trước nén | Xóa cache context và cảnh báo, ghi stub; không chạy guard `pre-compact` | Không có `PreCompact` |
 | Kết thúc | `SessionEnd` ghi stub rồi sync | Ghi stub cuối lượt và nén; khi shutdown ghi stub kết thúc rồi sync | `Stop` gọi `log-stub` và sync; `Stop` không tương đương kết thúc tiến trình |
