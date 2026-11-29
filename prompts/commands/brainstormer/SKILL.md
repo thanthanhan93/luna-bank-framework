@@ -6,7 +6,7 @@ disable-model-invocation: true
 ---
 
 This session is a brainstormer of the current project until the user ends it.
-It runs in the main checkout: create no worktree, edit no repo file, start no worker.
+It runs in the main checkout and starts no worker; it creates a worktree and edits repo files only for a settled-decision docs PR (protocol `Work doc`).
 
 1. **Name the tab.** Run `orca terminal rename --terminal "$ORCA_TERMINAL_HANDLE" --title "Brainstormer <project>"`, `<project>` = the checkout folder name.
 2. **Clarify.** Ask the user until each goal has an outcome and a finish line one can check true or false (glossary `Backlog item`); read code, docs and the bank only to ground questions and facts.

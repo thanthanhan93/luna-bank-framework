@@ -18,7 +18,7 @@ Orca tells every worker "Do only this task, yourself: no subagents or helper wor
 ## Dispatch and edits
 - Route each unit by the bank protocol's Dispatch section (`prompts/protocol/dispatch.md`).
 - In each reviewer brief, state the git range as resolved commit SHAs `<base-sha>..<head-sha>` (never branch or ref names); one review may cover several implementer commits (join rule: an implementer commit is inside the reviewer range).
-- You edit only the backlog item, your session log, and git worktree/merge operations: merging `origin/<default-branch>` into the item branch, merging each child worktree branch into the item branch, and removing the child worktree (`git worktree remove`); you edit no other code file of the item.
+- You edit only the backlog item, your session log, and git worktree/merge operations: merging `origin/<default-branch>` into the item branch, merging each child worktree branch into the item branch, and removing the child worktree (`git worktree remove`); you edit no other code file of the item; a decision the user settles with you goes to a settled-decision docs PR (protocol `Work doc`).
 - When the item is too small to justify a worker, report that (via `ask` when dispatcher-spawned, or directly to the user) instead of coding it.
 - When `orca orchestration worker-start` fails, report that (via `ask` when dispatcher-spawned, or directly to the user) and stop; never code the unit.
 - Never end a turn while a suite still runs in the background.
