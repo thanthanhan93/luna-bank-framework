@@ -882,3 +882,18 @@ test('context role: resolves handle with delayed registration and marks worker s
   assert.equal(miss.status, 0);
   assert.deepEqual(JSON.parse(miss.stdout), { hit: false, role: null, mode: 'main' });
 });
+
+test('resolveHandleRole: deterministic in-process poll hits after delayed entry write', async (t) => {
+  const { resolveHandleRole } = await import('../entity/role-map.mjs');
+  const bank = tmp();
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+  const pending = resolveHandleRole('term_poll_test', { bank, waitMs: 3000, pollMs: 15, poll: true });
+  mkdirSync(join(bank, '.cache/role-map'), { recursive: true });
+  writeFileSync(join(bank, '.cache/role-map/term_poll_test.json'), JSON.stringify({ role: 'implementer', mode: 'worker' }));
+  t.mock.timers.tick(15);
+  const res = await pending;
+  assert.equal(res.hit, true);
+  assert.equal(res.role, 'implementer');
+  assert.equal(res.mode, 'worker');
+  assert.ok(res.waitedMs > 0);
+});

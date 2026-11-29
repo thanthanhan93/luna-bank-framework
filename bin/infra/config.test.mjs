@@ -75,15 +75,16 @@ test('cfg: float key, positive finite env wins, junk/zero/negative falls back to
 });
 
 test('cfg: string key, non-empty env wins, empty falls back', () => {
+  const defaults = JSON.parse(readFileSync(new URL('../../config/defaults.json', import.meta.url), 'utf8'));
   assert.equal(cfg('external.ollama_host', { OLLAMA_HOST: 'http://h:1' }), 'http://h:1');
-  assert.equal(cfg('external.ollama_host', { OLLAMA_HOST: '' }), cfgDefault('external.ollama_host'));
-  assert.equal(cfg('external.ollama_host', {}), cfgDefault('external.ollama_host'));
+  assert.equal(cfg('external.ollama_host', { OLLAMA_HOST: '' }), defaults.external.ollama_host.default);
+  assert.equal(cfg('external.ollama_host', {}), defaults.external.ollama_host.default);
   assert.equal(cfg('external.embed_model', { BANK_EMBED_MODEL: 'custom-embed' }), 'custom-embed');
-  assert.equal(cfg('external.embed_model', { BANK_EMBED_MODEL: '' }), cfgDefault('external.embed_model'));
+  assert.equal(cfg('external.embed_model', { BANK_EMBED_MODEL: '' }), defaults.external.embed_model.default);
   assert.equal(cfg('paths.trash_dir', {}), '');
   assert.equal(cfg('paths.trash_dir', { BANK_TRASH: '/tmp/trash' }), '/tmp/trash');
   assert.equal(cfg('audit.judge_model', { BANK_AUDIT_JUDGE_MODEL: 'gemini-4-argon-low' }), 'gemini-4-argon-low');
-  assert.equal(cfg('audit.judge_model', { BANK_AUDIT_JUDGE_MODEL: '' }), cfgDefault('audit.judge_model'));
+  assert.equal(cfg('audit.judge_model', { BANK_AUDIT_JUDGE_MODEL: '' }), defaults.audit.judge_model.default);
   assert.equal(cfg('paths.agy_bin', { BANK_AGY_BIN: '/tmp/agy' }), '/tmp/agy');
   assert.equal(cfg('timeouts.agy_ms', { BANK_AGY_TIMEOUT_MS: '5000' }), 5000);
 });
