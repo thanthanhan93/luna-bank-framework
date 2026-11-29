@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "bc0f7dc439fe3af600d4526e228a84c96b2d3849"
+      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
     }
   },
   "components": [
@@ -17,7 +17,7 @@
       "id": "session",
       "type": "frontend",
       "label": "Session agent",
-      "sublabel": "Claude Code hooks | opencode",
+      "sublabel": "Claude Code | opencode | agy",
       "pos": [
         760,
         40
@@ -26,7 +26,7 @@
         140,
         780
       ],
-      "tag": "hooks/hooks.json; adapters/",
+      "tag": "hooks.json; adapters/",
       "sources": [
         {
           "path": "hooks/hooks.json",
@@ -35,6 +35,10 @@
         {
           "path": "adapters/opencode/bank.js",
           "line": 243
+        },
+        {
+          "path": "adapters/agy/bank.mjs",
+          "line": 104
         }
       ]
     },
@@ -59,7 +63,7 @@
         },
         {
           "path": "bin/feature/log-sweep.mjs",
-          "line": 117
+          "line": 104
         }
       ]
     },
@@ -67,7 +71,7 @@
       "id": "work",
       "type": "database",
       "label": "WORK",
-      "sublabel": "log/ + stub, backlog",
+      "sublabel": "log/ + stub, backlog, ledger",
       "pos": [
         40,
         520
@@ -159,7 +163,7 @@
         },
         {
           "path": "bin/feature/context.mjs",
-          "line": 163
+          "line": 72
         }
       ]
     },
@@ -213,7 +217,7 @@
       "id": "context",
       "type": "backend",
       "label": "Context Provider",
-      "sublabel": "rules full | INDEX | skills | works",
+      "sublabel": "rules | glossary | protocol | skills",
       "pos": [
         540,
         249
@@ -226,7 +230,7 @@
       "sources": [
         {
           "path": "bin/feature/context.mjs",
-          "line": 224
+          "line": 140
         }
       ]
     },
@@ -491,9 +495,9 @@
       "dot": "cyan",
       "title": "Vòng lặp: session → NHO → bank → LAY → session",
       "items": [
-        "bin/feature/log-stub.mjs:34 viết stub cuối phiên (SessionEnd, PreCompact); bin/feature/log-sweep.mjs:117 viết bù stub cho phiên không chạy SessionEnd",
+        "bin/feature/log-stub.mjs:34 viết stub cuối phiên (SessionEnd, PreCompact); bin/feature/log-sweep.mjs:104 viết bù stub cho phiên không chạy SessionEnd",
         "curate-bg (bin/feature/curate/bg.mjs:109) tự chạy ở SessionStart khi đủ log; writer ghi notes, drafter soạn rules/skills, user duyệt qua apply",
-        "bin/feature/context.mjs:224 nạp rules đủ, index skills, INDEX, works khi SessionStart; bin/feature/search.mjs:259 tra cứu khi cần",
+        "bin/feature/context.mjs:140 nạp glossary, protocol, rules, skills khi SessionStart; bin/feature/search.mjs:259 tra cứu khi cần",
         "bin/entity/note.mjs:13 note có invalid_at bị loại khỏi INDEX và search"
       ]
     },

@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "9c6f547db1f4cd4c345a6dd42dafa9ffe2dffa41"
+      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
     }
   },
   "lanes": [
@@ -152,7 +152,7 @@
       "col": 1,
       "type": "backend",
       "label": "orca worker-start",
-      "sublabel": "term_... + agents/<role>.md",
+      "sublabel": "term_... + agents/<role>.md | /lead",
       "width": 170,
       "sources": [
         {
@@ -251,7 +251,7 @@
       "col": 3,
       "type": "backend",
       "label": "Worker làm & commit",
-      "sublabel": "lead dispatch; skip worker stub",
+      "sublabel": "/lead dispatch; skip worker stub",
       "width": 170,
       "sources": [
         {
@@ -608,7 +608,7 @@
       "items": [
         "PR 711: chuẩn hoá output COMMIT:/TESTS: (prompts/agents/implementer.md:33-36) và VERDICT:/REVIEWED: base..head (prompts/agents/reviewer.md:27-29)",
         "PR 715: gate worker-start theo dispatchId, pr:open theo PR# (bỏ dry-run/help), đọc --body-file ở worker_done, map verdict alias + đếm [critical|high|medium|low|nit], chỉ reviewer mới ghi review, sửa coverage & backlogClaims",
-        "PR 716: guard orca-worker-role chặn spec thiếu role (PreToolUse Bash), ledger-hook tự ghi role-map với lookupOrcaTerminal (worker-show fallback; actor=terminal từ PR 713), đánh dấu lead trong role-map-worker-sessions",
+        "PR 716 + /lead: guard orca-worker-role chặn spec thiếu role (hỗ trợ /lead <item-id>, prompts/commands/lead/SKILL.md), ledger-hook tự ghi role-map với lookupOrcaTerminal, đánh dấu lead trong role-map-worker-sessions",
         "Còn mở: handleSubagentDispatch (bin/feature/ledger-hook.mjs:219-245) vẫn ghi dispatch cho mọi lần gọi subagent kể cả explore vặt"
       ]
     }

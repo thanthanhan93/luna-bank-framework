@@ -36,13 +36,13 @@ How parts are checked is not a part: audits in `docs/spec/audit/README.md`; eval
 
 - **Spec:** `docs/spec/memory/README.md` (inject, context switch, backlog, log and stub, recent, search, sync, check, UI).
 - **ADRs:** `docs/adr/0032-memory-bank.md`, `0034-backlog-replaces-state.md`, `0036-ollama-embeddings.md`, `0037-layer-membership-definitions.md`, `0039-work-layer-derived-states.md`, `0040-rule-skill-boundary-retrieval-reachability.md`.
-- **Map:** `docs/map.md`, `docs/overview/01-component-map.html`, `docs/overview/12-retrieval.html`, `docs/overview/06-curate.html`.
+- **Map:** `docs/map.md`, `docs/overview/01-component-map.html`, `docs/overview/12-retrieval-context.html`, `docs/overview/06-curate.html`, `docs/overview/15-verification.html`.
 
 ### Component: adapters
 
 - **Spec:** `docs/spec/memory/adapters.md` (one step per lifecycle event, failure rows per CLI); role x CLI x context-part matrix: `docs/spec/memory/role-context.md`.
 - **ADRs:** `docs/adr/0038-pi-coding-agent-adapter.md` (historical; pi adapter removed); none for Claude Code or opencode.
-- **Map:** `docs/map.md`, `docs/overview/04-adapter-parity.html`, `13-opencode-context-load.html`, `14-claude-context-load.html`.
+- **Map:** `docs/map.md`, `docs/overview/04-adapter-parity.html`, `docs/overview/12-retrieval-context.html`.
 
 ### Component: guards
 

@@ -9,7 +9,7 @@
   "repository": {
    "url": "https://github.com/thanthanhan93/luna-bank-framework",
    "provider": "github",
-   "revision": "bc0f7dc439fe3af600d4526e228a84c96b2d3849"
+   "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
   }
  },
  "components": [
@@ -54,6 +54,28 @@
      "path": "adapters/opencode/bank.js",
      "line": 107,
      "end_line": 172
+    }
+   ]
+  },
+  {
+   "id": "agy",
+   "type": "frontend",
+   "label": "agy",
+   "sublabel": "adapters/agy/bank.mjs",
+   "pos": [
+    40,
+    300
+   ],
+   "size": [
+    150,
+    68
+   ],
+   "tag": "3 moment",
+   "sources": [
+    {
+     "path": "adapters/agy/bank.mjs",
+     "line": 121,
+     "end_line": 143
     }
    ]
   },
@@ -220,7 +242,7 @@
     {
      "path": "bin/feature/guard-limits.mjs",
      "line": 7,
-     "end_line": 19
+     "end_line": 18
     }
    ]
   },
@@ -265,11 +287,11 @@
    "tag": "source: witness",
    "sources": [
     {
-     "path": "protocol/guard.md",
+     "path": "prompts/protocol/guard.md",
      "line": 14
     },
     {
-     "path": "protocol/glossary.md",
+     "path": "prompts/protocol/glossary.md",
      "line": 122
     }
    ]
@@ -315,6 +337,13 @@
    "from": "opencode",
    "to": "cmd",
    "label": "plugin",
+   "variant": "security"
+  },
+  {
+   "id": "c3",
+   "from": "agy",
+   "to": "cmd",
+   "label": "adapter",
    "variant": "security"
   },
   {
@@ -410,7 +439,7 @@
    "dot": "violet",
    "title": "Định tuyến theo CLI",
    "items": [
-    "Chưa route: opencode pre-compact (UNROUTED, guard.mjs:11)",
+    "Chưa route: opencode pre-compact; agy pre-compact, subagent-start và after-tool inject (UNROUTED, guard.mjs:12)",
     "Bảng định tuyến moment theo từng CLI: xem trang 04 (Adapter Parity)"
    ]
   },
