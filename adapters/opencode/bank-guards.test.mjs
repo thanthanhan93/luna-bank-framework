@@ -38,15 +38,15 @@ test('child session: execute.before sends agent_id and agent_type, main session 
 }));
 
 test('guard block: execute.before throws the reply reason verbatim', () => withSharedMode('deny', async p => {
-  await assert.rejects(exec(p, 'shell', { command: 'rm x' }, 'ses_deny_block'), e => e.message === 'g-one: no rm here');
+  await assert.rejects(exec(p, 'shell', { command: 'rm x' }, 'ses_deny_block'), /** @param {Error} e */ e => e.message === 'g-one: no rm here');
 }));
 
 test('guard block without a reason: throws the fixed fallback', () => withSharedMode('noreason', async p => {
-  await assert.rejects(exec(p, 'shell', { command: 'rm x' }, 'ses_deny_noreason'), e => e.message === 'guard: blocked (no reason given)');
+  await assert.rejects(exec(p, 'shell', { command: 'rm x' }, 'ses_deny_noreason'), /** @param {Error} e */ e => e.message === 'guard: blocked (no reason given)');
 }));
 
 test('guard block covers every tool, not only shell', () => withSharedMode('deny', async p => {
-  await assert.rejects(exec(p, 'edit', { filePath: '/x/a.txt' }, 'ses_deny_edit'), e => e.message === 'g-one: no rm here');
+  await assert.rejects(exec(p, 'edit', { filePath: '/x/a.txt' }, 'ses_deny_edit'), /** @param {Error} e */ e => e.message === 'g-one: no rm here');
   const [c] = p.calls(), i = JSON.parse(c.input);
   assert.equal(i.tool_name, 'Edit'); assert.deepEqual(i.tool_input, { file_path: '/x/a.txt' });
 }));
@@ -275,7 +275,7 @@ test('opencode git guard: deny throws git-guard reason before applying before-to
       if (a[0] === 'git-guard') process.stdout.write(JSON.stringify({ hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'git-guard: main stays on main' } }));
       if (a[0] === 'guard') process.stdout.write(JSON.stringify({ systemMessage: 'guard g-other: err', hookSpecificOutput: { permissionDecision: 'deny', permissionDecisionReason: 'g-other: blocked' } }));
     `, async p => {
-      await assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } }), e => e.message === 'git-guard: main stays on main');
+      await assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: REC_SID, input: { command: 'git checkout x' } }), /** @param {Error} e */ e => e.message === 'git-guard: main stays on main');
       assert.equal(errs.filter(e => e.includes('g-other')).length, 0);
       const perm = { sessionID: REC_SID, action: 'shell', resources: ['git checkout x'], effect: 'allow' };
       await p.perms.evaluate(perm);
@@ -300,8 +300,8 @@ test('before tool: git-guard or guard error produces no denial and allows other 
   await withCustom(script, async p => {
     await Promise.all([
       p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-e1`, input: { command: 'git checkout gg-err-allow' } }),
-      assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-e2`, input: { command: 'git checkout gg-err-gblock' } }), e => e.message === 'guard-denied'),
-      assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-e3`, input: { command: 'git checkout g-err-ggdeny' } }), e => e.message === 'gg-denied'),
+      assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-e2`, input: { command: 'git checkout gg-err-gblock' } }), /** @param {Error} e */ e => e.message === 'guard-denied'),
+      assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-e3`, input: { command: 'git checkout g-err-ggdeny' } }), /** @param {Error} e */ e => e.message === 'gg-denied'),
     ]);
   });
 });
@@ -322,8 +322,8 @@ test('before tool: git-guard or guard timeout produces no denial and allows othe
   await withCustom(script, async p => {
     await Promise.all([
       p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-1`, input: { command: 'git checkout gg-hang-allow' } }),
-      assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-2`, input: { command: 'git checkout gg-hang-gblock' } }), e => e.message === 'guard-denied'),
-      assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-3`, input: { command: 'git checkout g-hang-ggdeny' } }), e => e.message === 'gg-denied'),
+      assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-2`, input: { command: 'git checkout gg-hang-gblock' } }), /** @param {Error} e */ e => e.message === 'guard-denied'),
+      assert.rejects(p.tools['execute.before']({ tool: 'shell', sessionID: `${REC_SID}-3`, input: { command: 'git checkout g-hang-ggdeny' } }), /** @param {Error} e */ e => e.message === 'gg-denied'),
     ]);
   });
 }));
@@ -362,7 +362,7 @@ test('invariant: failed opencode awaited calls return no reply and never deny th
     const ctxAfter = { sessionID: REC_SID, system: [] };
     await p.hooks.context(ctxAfter);
     assert.deepEqual(ctxAfter.system, []);
-  }, async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(sessionID === 'ses_child_a' ? { parentID: 'ses_parent' } : {}) }));
+  }, /** @param {{ sessionID?: string }} [arg] */ async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(sessionID === 'ses_child_a' ? { parentID: 'ses_parent' } : {}) }));
 });
 
 test('bank guard run: reply lost after stdout on adapter error delivers no effect and does not repeat claimed notice', async () => {

@@ -9,7 +9,7 @@ import {
   createHarness,
 } from './harness.mjs';
 
-const { t, withStubEnv, withSharedStubEnv, withMode, withCustom } = createHarness({ tmp, mkrepo, mkput });
+const { t, withStubEnv, withSharedStubEnv, withMode, withCustom } = createHarness({ tmp, mkrepo, mkput, spawnBank: undefined });
 
 test('stubs ignores in-flight dotfile temp entries', () => withSharedStubEnv('none', async p => {
   const d = join(process.env.MEMORY_BANK, 'work/px/log');

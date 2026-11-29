@@ -84,7 +84,7 @@ test('blocks worker-start with missing or unlisted role across --spec, --spec-fi
     ["cat <<'EOF'\norca orchestration worker-start --spec foo\nEOF", false],
   ];
 
-  for (const [cmd, expectFire] of cases) {
+  for (const [cmd, expectFire] of /** @type {Array<[string, boolean]>} */ (cases)) {
     const r = check(bashEv(cmd, repo));
     assert.equal(r.fire, expectFire, cmd);
     if (expectFire && r.detail) {

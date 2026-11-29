@@ -8,6 +8,7 @@ import { tmp } from '../bin/testkit.mjs';
 const REPORTER = new URL('./test-reporter.mjs', import.meta.url).pathname;
 
 function cleanEnv(extra = {}) {
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, ...extra };
   delete env.NODE_TEST_CONTEXT;
   return env;
