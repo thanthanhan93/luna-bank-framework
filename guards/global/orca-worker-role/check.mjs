@@ -1,4 +1,4 @@
-// PreToolUse Bash guard: blocks `orca orchestration worker-start` when its resolved spec carries no `prompts/agents/<role>.md` line whose role exists in `prompts/agents/*.md`. Used by: guard dispatcher.
+// PreToolUse Bash guard: blocks `orca orchestration worker-start` when its resolved spec carries no `prompts/agents/<role>.md` line whose role exists in `prompts/agents/*.md` (or `prompts/commands/lead/SKILL.md`). Used by: guard dispatcher.
 import { readdirSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -7,6 +7,7 @@ const DOUBLE_QUOTE_ESCAPES = new Set(['"', '\\', '$', '`', '\n', '\r']);
 const HEREDOC_RE = /^(-?)[ \t]*(?:'([^']+)'|"([^"]+)"|\\([^\s;&|<>]+)|([A-Za-z_][A-Za-z0-9_-]*))/;
 const HEREDOC_TOKEN_RE = /^__HEREDOC_(\d+)__$/;
 const ROLE_LINE_RE = /prompts\/agents\/([a-z0-9-]+)\.md/gi;
+const LEAD_CMD_RE = /prompts\/commands\/lead\/SKILL\.md/i;
 const ENV_ASSIGN_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 function extractHeredocs(cmd) {
@@ -181,7 +182,9 @@ function resolveSpec(seg, prevSeg, heredocs, cwd) {
 }
 
 function evaluateSpec(specText, roles) {
-  const matches = [...String(specText ?? '').matchAll(ROLE_LINE_RE)];
+  const text = String(specText ?? '');
+  if (LEAD_CMD_RE.test(text)) return { fire: false };
+  const matches = [...text.matchAll(ROLE_LINE_RE)];
   if (matches.length === 0) {
     return { fire: true, detail: 'missing prompts/agents/<role>.md reference in worker-start spec' };
   }
