@@ -51,6 +51,7 @@ Full per-layer layout (`knowledge/`, `work/`, `audit/`, `rules/`, `skills/`, `gu
 
 ## Annotated directory tree
 
+- `.agents/`: agy mirror of the repo-local skills (`.agents/skills/verify -> ../../.claude/skills/verify`, `.agents/skills/playwright-cli -> ../../.claude/skills/playwright-cli`, relative symlinks, no copies) because agy loads repo-local skills only from `.agents/skills/`/`.agent/skills/`; add a link here when adding a repo-local skill agy must see.
 - `adapters/`: opencode port (`adapters/opencode/`) and agy hook script (`adapters/agy/`, installed into `~/.gemini/config/hooks.json` by `bank setup`, events and gaps in `adapters/agy/README.md`); touch when changing hook behavior, to keep parity. The 10th-turn log nudge (`turnNudge()`) runs on both CLIs (`TURN_EVENTS` in `bin/feature/context-check.mjs`).
 - `prompts/`: all prompt surfaces the plugin ships; edit a product prompt under `docs/policies/prompt-standards.md`.
 - `prompts/skills/`: live skills in group folders (`audit/`, `utility/`), one leaf skill dir each (list: `ls prompts/skills/*/`; `audit/audit-knowledge` holds the knowledge audit questions and its read-side eval scripts; `redesign`, `settle-decision` and `subagent-delegation` moved to the bank as global skills); touch to change an agent workflow.
