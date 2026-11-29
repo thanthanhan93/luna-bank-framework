@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, utimesSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { applies, read, recentTranscripts, idOf, SWEEP_EVENT } from './claude.mjs';
+import { applies, read, recentTranscripts, idOf } from './claude.mjs';
 
 const jl = (...o) => o.map(x => JSON.stringify(x)).join('\n') + '\n';
 const uRec = (text, extra = {}) => ({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: text }, ...extra });
@@ -104,5 +104,4 @@ test('claude source: recentTranscripts() returns recent top-level transcripts ne
   ]);
   assert.deepEqual(recentTranscripts(0, '/nonexistent'), []);
   assert.equal(idOf('aaaabbbb-1111'), 'aaaabbbb');
-  assert.equal(SWEEP_EVENT, 'sweep');
 });

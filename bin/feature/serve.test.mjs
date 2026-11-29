@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import vm from 'node:vm';
 import { runInNewContext } from 'node:vm';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank, SCRIPT as BANK_CLI } from '../testkit.mjs';
+import { today } from '../infra/time.mjs';
 
 let putAge = 0;
 const put = (root, rel, s, age = putAge) => mkput(age)(root, rel, s);
@@ -1013,8 +1014,7 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
   put(bank, 'work/p/backlog/rev-item.claim', `feat/rev-item\ncheckout: ${common}\nlinked: 2026-11-19T00:00:00.000Z\n`);
   put(bank, 'work/p/backlog/idle-item.md', '---\ncreated: 2026-11-18\nstatus: ready\n---\n# Idle item\n- [ ] step\n');
   put(bank, 'work/p/backlog/idle-item.claim', `feat/idle-item\ncheckout: ${common}\nlinked: 2026-11-18T00:00:00.000Z\n`);
-  const nowD = new Date();
-  const recentDone = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+  const recentDone = today();
   put(bank, `work/p/backlog/done/finished-${recentDone}.md`, '---\ncreated: 2026-10-01\nkind: feat\n---\n# Finished item\n');
   put(bank, 'work/q/backlog/other-proj.md', '---\ncreated: 2026-11-21\nstatus: todo\n---\n# Other proj\n- [ ] do\n');
   put(bank, 'work/q/backlog/legacy.md', '---\ncreated: 2026-11-21\nkind: chore\n---\n# Legacy\n');
@@ -1452,12 +1452,8 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
 });
 test('serve.html: kanban rails default, X collapses, rail click expands, choices persist per bank in localStorage, blocked reason, parent grouping/filter, done 14d window + showall, conditional chips', async () => {
   const { bank, base } = useBank();
-  const fmtDate = ms => {
-    const d = new Date(ms);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
-  const recentDoneDate = fmtDate(Date.now() - 3 * 86400000);
-  const oldDoneDate = fmtDate(Date.now() - 30 * 86400000);
+  const recentDoneDate = today(new Date(Date.now() - 3 * 86400000));
+  const oldDoneDate = today(new Date(Date.now() - 30 * 86400000));
 
   put(bank, 'work/p/backlog/triage-a.md', '---\ncreated: 2026-11-20\nstatus: triage\n---\n# Triage A\n');
   put(bank, 'work/p/backlog/todo-p1.md', '---\ncreated: 2026-11-20\nstatus: todo\nassignee: claude\n---\n# Todo P1\nParent: alpha\n');
@@ -1869,11 +1865,8 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
 
 test('serve: /api/state carries idle age and tier for open items only; Kanban idle chip beside the date with a stale only filter', async () => {
   const { bank, base } = useBank();
-  const pad = n => String(n).padStart(2, '0');
-  const old = new Date(Date.now() - 40 * 864e5);
-  const oldDate = `${old.getFullYear()}-${pad(old.getMonth() + 1)}-${pad(old.getDate())}`;
-  const t = new Date();
-  const todayStr = `${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())}`;
+  const oldDate = today(new Date(Date.now() - 40 * 864e5));
+  const todayStr = today();
   put(bank, 'work/p/backlog/stale-item.md', `---\ncreated: ${oldDate}\nkind: feat\nstatus: ready\n---\n# Stale\n- [ ] x\n`);
   put(bank, 'work/p/backlog/fresh-item.md', `---\ncreated: ${todayStr}\nkind: feat\nstatus: ready\n---\n# Fresh\n- [ ] x\n`);
   put(bank, `work/p/backlog/done/closed-${todayStr}.md`, `---\ncreated: ${oldDate}\nkind: feat\n---\n# Closed\n`);

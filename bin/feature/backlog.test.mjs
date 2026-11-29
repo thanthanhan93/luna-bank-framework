@@ -1214,10 +1214,8 @@ test('backlog status --intent and --waits-on: derives lane automatically and pre
   }
 });
 
-const dayName = n => { const d = new Date(Date.now() - n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-
 test('backlog list: cleanup block shows idle links, all-children-done parents, and done open Todos (max 5/item, clipped 100, uncapped total); no worktree lines', async () => {
-  const bank = SHARED_BANK, repo = mkrepo('blcl', 'main'), today = dayName(0), old = dayName(5);
+  const bank = SHARED_BANK, repo = mkrepo('blcl', 'main'), today = localToday(), old = localToday(new Date(Date.now() - 5 * 864e5));
   const wtOrphan = join(tmp(), 'wt-orphan');
   g(repo, 'worktree', 'add', '-q', wtOrphan, '-b', 'feat-orphan');
   put(bank, 'work/blcl/backlog/par.md', '# P\n');
@@ -1309,13 +1307,12 @@ test('backlog done: today\'s done file exists exits 2 with already marked done a
 test('backlog list: [idle <n>d] suffix from last status change, comment or Todo tick; thresholds from config env; done items never flagged', async () => {
   const bank = SHARED_BANK, repo = mkrepo('idle1');
   const daysAgo = d => new Date(Date.now() - d * 864e5);
-  const dateStr = d => { const t = daysAgo(d), z = n => String(n).padStart(2, '0'); return `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}`; };
   const clockStr = d => { const z = n => String(n).padStart(2, '0'); return `${z(d.getHours())}:${z(d.getMinutes())}`; };
   put(bank, 'work/idle1/backlog/touched-item.md', `---\ncreated: 2026-01-01\nkind: feat\nstatus: ready\ntouched: ${daysAgo(31).toISOString()}\n---\nIntent: finish touched\n# Touched\n- [ ] x\n`);
   const c = daysAgo(15.5);
-  put(bank, 'work/idle1/backlog/comment-item.md', `---\ncreated: 2026-01-01\nkind: fix\nstatus: ready\n---\nIntent: finish comment\n# Comment\n## Comments\n- ${dateStr(15.5)} ${clockStr(c)} dispatcher: note\n`);
-  put(bank, 'work/idle1/backlog/created-item.md', `---\ncreated: ${dateStr(8)}\nkind: chore\nstatus: ready\n---\nIntent: finish created\n# Created\n- [ ] x\n`);
-  put(bank, 'work/idle1/backlog/fresh-item.md', `---\ncreated: ${dateStr(0)}\nkind: chore\nstatus: ready\n---\nIntent: finish fresh\n# Fresh\nTodo:\n- [ ] x\n`);
+  put(bank, 'work/idle1/backlog/comment-item.md', `---\ncreated: 2026-01-01\nkind: fix\nstatus: ready\n---\nIntent: finish comment\n# Comment\n## Comments\n- ${localToday(c)} ${clockStr(c)} dispatcher: note\n`);
+  put(bank, 'work/idle1/backlog/created-item.md', `---\ncreated: ${localToday(daysAgo(8))}\nkind: chore\nstatus: ready\n---\nIntent: finish created\n# Created\n- [ ] x\n`);
+  put(bank, 'work/idle1/backlog/fresh-item.md', `---\ncreated: ${localToday(daysAgo(0))}\nkind: chore\nstatus: ready\n---\nIntent: finish fresh\n# Fresh\nTodo:\n- [ ] x\n`);
 
   const r = await bl(repo, 'list');
   assert.equal(r.status, 0, r.stderr);

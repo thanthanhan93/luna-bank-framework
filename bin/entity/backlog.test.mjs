@@ -4,12 +4,12 @@ import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
-import { ITEM_ID, okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow, mutateItem, lastChangeMs, idleDays, idleTier } from './backlog.mjs';
+import { today as localToday } from '../infra/time.mjs';
+import { okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, DISPATCHER_LANES, deriveLane, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow, mutateItem, lastChangeMs, idleDays, idleTier } from './backlog.mjs';
 
-test('okId / ITEM_ID: lowercase alnum start, then alnum or dash', () => {
+test('okId: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
   for (const id of ['', '-a', 'A', 'a_b', 'a b', 'a.md', 'a/b', 'a\n']) assert.equal(okId(id), false, JSON.stringify(id));
-  assert.equal(ITEM_ID, '[a-z0-9][a-z0-9-]*');
 });
 
 test('slug: ascii fold, đ, dashes, 60-char cut, trimmed dashes', () => {
@@ -80,8 +80,7 @@ test('byTaken: review, running, blocked, ready, todo, triage, then unset (by der
 
 test('items: parses title, todos, owner without Todo-text inference; skips README, dirs and claims-only', () => {
   const bank = tmp(), put = mkput(0);
-  const t = new Date(), z = n => String(n).padStart(2, '0');
-  const todayStr = `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}`;
+  const todayStr = localToday();
   put(bank, 'work/p/backlog/a.md', `---\ncreated: ${todayStr}\n---\n# Item A\nTodo:\n- [ ] first\n- [x] done one\n- [ ] second\n`);
   put(bank, 'work/p/backlog/a.claim', 'feat-a\n');
   put(bank, 'work/p/backlog/b.md', '# B\nTodo:\n- [ ] wait (blocked: review)\n');
@@ -252,11 +251,10 @@ test('items: a released item (no link) shows no PR, drift or gh flag from a stal
   ]);
 });
 
-const localDate = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const doneIn = (bank, args) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { doneItems } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)}; console.log(JSON.stringify(doneItems(...${JSON.stringify(args)})))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
 test('doneItems: date from name, branch from the last Done line, open Todos, days window', () => {
-  const bank = tmp(), put = mkput(0), today = localDate(new Date()), old = localDate(new Date(Date.now() - 5 * 864e5));
+  const bank = tmp(), put = mkput(0), today = localToday(), old = localToday(new Date(Date.now() - 5 * 864e5));
   put(bank, `work/p/backlog/done/a-${today}.md`, '# A\nDone: first\nTodo:\n- [ ] one\n- [x] two\n- [ ] three\nDone: PR 3 merged 2026-11-05, branch feat-a\n');
   put(bank, `work/p/backlog/done/b-${old}.md`, '# B\nDone: PR 4 merged 2026-11-01, branch feat-b\n');
   assert.deepEqual(doneIn(bank, ['p', 2]), [{ id: 'a', date: today, branch: 'feat-a', openTodos: ['one', 'three'] }]);
@@ -346,11 +344,15 @@ test('items: parses explicit status, assignee, waits-on, dispatch; unknown statu
   put(bank, 'work/p/backlog/a.md', '---\nkind: feat\nstatus: running\nassignee: antigravity\ndispatch: ctx_123\n---\n# A\n');
   put(bank, 'work/p/backlog/b.md', '---\nstatus: todo\nwaits-on: a\n---\n# B\n');
   put(bank, 'work/p/backlog/c.md', '---\nstatus: bogus\n---\n# C\n');
+  for (const s of ['triage', 'ready', 'review', 'blocked', 'done']) {
+    put(bank, `work/p/backlog/s-${s}.md`, `---\nstatus: ${s}\n---\n# ${s}\n`);
+  }
   const out = evalIn(bank, "items('p', { states: false })").sort((x, y) => x.id.localeCompare(y.id));
-  assert.equal(out[0].status, 'running'); assert.equal(out[0].assignee, 'antigravity'); assert.equal(out[0].dispatch, 'ctx_123'); assert.equal(out[0].waitsOn, '');
-  assert.equal(out[1].status, 'todo'); assert.equal(out[1].waitsOn, 'a'); assert.equal(out[1].assignee, '');
-  assert.equal(out[2].status, '');
-  assert.deepEqual(STATUSES, ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done']);
+  const byId = Object.fromEntries(out.map(x => [x.id, x]));
+  assert.equal(byId.a.status, 'running'); assert.equal(byId.a.assignee, 'antigravity'); assert.equal(byId.a.dispatch, 'ctx_123'); assert.equal(byId.a.waitsOn, '');
+  assert.equal(byId.b.status, 'todo'); assert.equal(byId.b.waitsOn, 'a'); assert.equal(byId.b.assignee, '');
+  assert.equal(byId.c.status, '');
+  for (const s of ['triage', 'ready', 'review', 'blocked', 'done']) assert.equal(byId[`s-${s}`].status, s);
 });
 
 test('appendComment: creates or appends under ## Comments while preserving ## Notes', () => {
