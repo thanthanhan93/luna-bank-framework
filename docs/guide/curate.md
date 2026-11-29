@@ -119,8 +119,8 @@ Các bản nháp rule/skill được đưa theo nhóm tối đa `10` mục.
 | Quyết định | Điều xảy ra |
 |---|---|
 | `y` hoặc `--yes` | Ghi bản nháp rule/skill đã chọn vào bank; ghi chú writer được duyệt chuyển từ vùng nháp vào `knowledge/`. |
-| `n` hoặc `--decline-reasons` | Không ghi bản nháp. Bạn phải đưa lý do của mình; `decline_hint` không thể dùng thay. Quyết định vào `curate/decisions.jsonl` để run sau tránh lặp. |
-| `e` | Bạn sửa file nháp trong run dir, xem lại `--show`, rồi chọn `y` hoặc `n`. |
+| `n` hoặc `--decline-reasons` | Không ghi bản nháp. Bạn có thể nêu lý do; nếu không, agent viết lý do có tiền tố `agent:`. Khi dùng CLI trực tiếp, bạn phải cung cấp lý do. `decline_hint` không thay thế lý do. Quyết định vào `curate/decisions.jsonl` để run sau tránh lặp. |
+| `e` | Agent đề xuất bản sửa để bạn xác nhận trước khi cập nhật file nháp và hiển thị lại. Nếu từ chối bản sửa, file nháp không đổi và bạn chọn lại. |
 | Phủ quyết ghi chú (`--veto-notes`) | Không đưa ghi chú vào bank; log nguồn của ghi chú ở lại `log/` cho lần sau. |
 | File `from` của một move bị sửa sau khi run bắt đầu | `apply` giữ `from` và in `from-kept`. |
 | Ghi lỗi giữa chừng | Target đã ghi được tính là applied; chạy lại hội tụ về cùng kết quả. |

@@ -119,8 +119,8 @@ Draft rules/skills are presented in groups of at most `10` items.
 | Decision | What happens |
 |---|---|
 | `y` or `--yes` | Writes the selected draft rules/skills to the bank; writer notes you approved move from the staging area into `knowledge/`. |
-| `n` or `--decline-reasons` | The draft is not written. You must give your reasons; `decline_hint` cannot substitute. The decision goes into `curate/decisions.jsonl` so later runs avoid repeating it. |
-| `e` | You edit the draft files in the run dir, review `--show` again, then choose `y` or `n`. |
+| `n` or `--decline-reasons` | The draft is not written. You may give a reason; otherwise the agent writes one prefixed `agent:`. When using the CLI directly, you must supply a reason. `decline_hint` cannot substitute. The decision goes into `curate/decisions.jsonl` so later runs avoid repeating it. |
+| `e` | The agent proposes an edit for your confirmation before updating the staged file and displaying it again. If you reject the edit, the staged file stays unchanged and you choose again. |
 | Veto notes (`--veto-notes`) | Notes are not brought into the bank; the notes' source logs stay in `log/` for next time. |
 | The `from` file of a move was edited after the run started | `apply` keeps `from` and prints `from-kept`. |
 | Write fails mid-run | Targets already written count as applied; rerunning converges to the same result. |
