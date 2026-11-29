@@ -627,6 +627,25 @@ test('listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, 
   assert.match(formatComment('bot', 'line1\nline2', new Date(2026, 10, 1, 9, 5)), /^- 2026-11-01 09:05 bot: line1 line2$/);
 });
 
+test('readProjectItems: kind/measure/cause paths, done order and flags, README and stray files skipped', () => {
+  const b = tmp();
+  put(b, 'work/p/backlog/done/b-2026-11-02.md', '---\nkind: feat\n---\n# B\nMeasure: mb\n');
+  put(b, 'work/p/backlog/done/a-2026-11-01.md', '---\nkind: fix\n---\n# A\n');
+  put(b, 'work/p/backlog/done/junk.md', 'x');
+  put(b, 'work/p/backlog/README.md', '# index\n');
+  put(b, 'work/p/backlog/stray.claim', 'none\n');
+  put(b, 'work/p/backlog/z-live.md', '---\nkind: decision\n---\n# Z\nMeasure: mz\nCause: header-cause\n');
+  put(b, 'work/p/backlog/y-body-cause.md', '# Y\n\n## Body\nCause: body-cause\n');
+  put(b, 'work/p/backlog/w-empty.md', '');
+  assert.deepEqual(readProjectItems('p', b), [
+    { id: 'a', done: true, kind: 'fix', measure: '', cause: '' },
+    { id: 'b', done: true, kind: 'feat', measure: 'mb', cause: '' },
+    { id: 'w-empty', done: false, kind: '', measure: '', cause: '' },
+    { id: 'y-body-cause', done: false, kind: '', measure: '', cause: 'body-cause' },
+    { id: 'z-live', done: false, kind: 'decision', measure: 'mz', cause: 'header-cause' },
+  ]);
+});
+
 test('doneItems, doneParents, closedTargets in isolated bank', () => {
   const b = tmp();
   const now = new Date(2026, 10, 20, 12, 0).getTime();
