@@ -748,10 +748,15 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   const exactComments = formatShow('# T\n## Comments\n- c1\n- c2\n', 'id', { maxComments: 2 });
   assert.equal(exactComments.includes('older comments'), false);
 
-  // writeAtomic
+  // writeAtomic (including cleanup on rename failure onto a directory)
   const waDir = tmp();
   writeAtomic(join(waDir, 'nested', 'f.txt'), 'hello');
   assert.equal(spawnSync('cat', [join(waDir, 'nested', 'f.txt')], { encoding: 'utf8' }).stdout, 'hello');
+  const dirTarget = join(waDir, 'nested', 'dir');
+  put(waDir, 'nested/dir/keep.txt', '1');
+  assert.throws(() => writeAtomic(dirTarget, 'fail'));
+  assert.equal(spawnSync('ls', ['-A', join(waDir, 'nested')], { encoding: 'utf8' }).stdout.includes('.tmp-'), false);
+  assert.equal(markDoneContent('# T\n', 'ev'), '---\nstatus: done\n---\n# T\n\nDone: ev\n');
 
   // mutateItem, closeItem, claimedItem, itemIntent in isolated bank
   const b3 = tmp();
@@ -828,7 +833,7 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   const lnk = { branch: 'feat-a', checkout: '/r/.git', linked: '2026-11-01T00:00:00.000Z' };
   const wt = [{ path: '/r/w', branch: 'feat-a', main: false, commitMs: Date.now() }];
   assert.equal(itemState({ status: 'done', done: true }, null, undefined, null).drift, '');
-  assert.equal(itemState({ status: 'triage' }, null, undefined, null).drift, '');
+  assert.equal(itemState({ status: 'triage' }, lnk, { pr: 7, prState: 'OPEN', base: 'main', at: new Date().toISOString(), ghOk: true }, wt).drift, 'open PR');
   assert.equal(itemState({ status: 'ready' }, lnk, { pr: 7, prState: 'OPEN', base: 'main', at: new Date().toISOString(), ghOk: true }, wt).drift, 'open PR');
   assert.equal(itemState({ status: 'review' }, lnk, undefined, []).drift, 'worktree missing');
   assert.equal(itemState({ status: '' }, lnk, undefined, []).drift, 'worktree missing');
@@ -848,6 +853,7 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
     console.log(JSON.stringify({
       items: items('p').sort((x, y) => x.id.localeCompare(y.id)),
       laneDef: deriveLane('p'),
+      laneReady: deriveLane('p', { intent: 'x' }),
       laneBoth: deriveLane('p', { intent: 'x', waitsOn: 'both' }),
     }));
   `;
@@ -862,9 +868,14 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(by4.ch.reason, '');
   assert.equal(by4.ch.drift, '');
   assert.equal(by4.ch.cachedAt, '');
+  assert.equal(by4.ch.checkout, '');
+  assert.equal(by4.ch.linked, '');
   assert.equal(by4.dc.kind, 'decision');
   assert.equal(by4.ln.pr, 42);
   assert.equal(by4.ln.state, 'in review');
+  assert.equal(by4.ln.checkout, '/no/such');
+  assert.equal(by4.ln.linked, '2026-11-01T00:00:00.000Z');
   assert.equal(res4.laneDef, 'triage');
+  assert.equal(res4.laneReady, 'ready');
   assert.equal(res4.laneBoth, 'todo');
 });
