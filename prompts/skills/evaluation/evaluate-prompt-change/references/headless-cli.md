@@ -26,6 +26,15 @@ To start a worker, use `orca orchestration worker-start`; these commands are for
 - Pass `-ne` so only the extension under test loads: `pi -ne -p --mode json`; without it a main-checkout extension also loads and every block injects twice.
 - To check injected block order per turn, log `event.systemPrompt` from an extension on `before_agent_start`.
 
+## agy
+- `agy -p` and `claude -p` are peer runners chosen by budget: `agy -p` is the default (larger budget); use `claude -p` when the prompt's real reader is Claude and budget allows.
+- Run with `agy -p '<prompt>' --dangerously-skip-permissions --output-format stream-json < /dev/null`, bounded with `perl -e 'alarm N; exec @ARGV'`.
+- Keep the real `HOME` (`agy` login lives there; setting `HOME` to a sandbox fails with `"Please sign in"`), and isolate the bank with `MEMORY_BANK=<sandbox bank>` only.
+- Unset `ORCA_TERMINAL_HANDLE` and `ORCA_AGENT_LAUNCH` unless the run must start workers.
+- Parse `stream-json` by script: per-step lines carry `step_type`, and the final line is `{"event":"result","result":{"response":...,"status":"SUCCESS","usage":{...}}}`.
+- Set `BANK_DUMP_EVENTS=<dir>` to record each raw hook payload (`adapters/agy/README.md`).
+- Known gaps: `invoke_subagent` children receive no bank context until `agy-subagent-bank-context` lands; `agy` has no `PreCompact`, so `pre-compact` guards do not run.
+
 ## Batches
 - Run each sample as its own background shell task; never start a second copy of a batch still running.
 - When an agent drives the runs, brief it with a cost cap it enforces and tell it not to return before the runs end.
