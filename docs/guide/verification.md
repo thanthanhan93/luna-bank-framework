@@ -27,6 +27,15 @@ Những gì Luna chạy hôm nay:
 
 Đã bác bỏ: **Prettier** không được dùng làm gate vì nó định dạng lại hầu hết file trong repo.
 
+!!! example "Ví dụ: bắt lỗi import ngược tầng bằng `structure[imports]`"
+    Khi một file trong `bin/entity/` import `bin/feature/`, lệnh `node tools/test-run.mjs --changed` chạy `bin/map.test.mjs` và báo lỗi:
+
+    ```text
+    bin/entity/a.mjs:1: entity imports feature (bin/feature/b.mjs) - ...
+    ```
+
+    Cách sửa: đẩy phần dùng chung xuống `bin/entity/` hoặc `bin/infra/`, hoặc đảo chiều để `feature/` gọi `entity/`.
+
 ## Kiểm tra động (Dynamic)
 
 **Dynamic verification** thực thi code, hook, server hoặc prompt trong môi trường chạy thật để chứng minh hành vi đúng như thiết kế.
@@ -42,6 +51,28 @@ Những gì Luna chạy hôm nay:
 Đang lên kế hoạch (planned): `mutation-test-bin-entity` (mutation testing, dời đến khi có CI; quy trình nằm trong skill `run-long-mutation-tests`) và `property-tests-for-parsers`.
 
 Đã bác bỏ: **Coverage không dùng làm gate** vì `node --test --experimental-test-coverage` bỏ sót các tiến trình con được spawn, khiến số liệu coverage theo từng module bị thấp hơn thực tế.
+
+```mermaid
+flowchart LR
+    L["launch\nTạo bank & repo tạm"] --> K["doctor\nKiểm tra ok: true"]
+    K --> D["Drive\nChạy CLI / hook / UI"]
+    D --> E["Evidence\nLưu log & state đọc lại"]
+    E --> C["cleanup\nXóa /tmp/bank-verify-*, giữ evidence"]
+```
+
+!!! example "Ví dụ: một phiên chạy `verify` trên `bank` CLI"
+    Khởi tạo môi trường cô lập, kiểm tra điều kiện tiên quyết, chạy lệnh tìm kiếm trên dữ liệu mẫu `QuokkaVerifyTerm` rồi dọn dẹp:
+
+    ```sh
+    RUN_ID="run-1"
+    .claude/skills/verify/scripts/verify.mjs launch --run-id "$RUN_ID"
+    .claude/skills/verify/scripts/verify.mjs doctor --run-id "$RUN_ID"
+    # Sau khi export MEMORY_BANK, HOME, BANK_TRASH và cd vào /tmp/bank-verify-$RUN_ID/repo:
+    node "$BANK_BIN" search QuokkaVerifyTerm
+    .claude/skills/verify/scripts/verify.mjs cleanup --run-id "$RUN_ID"
+    ```
+
+    `doctor` trả về `ok: true`; lệnh `search` trả về `knowledge/repo/sample-note.md`; `cleanup` xóa `/tmp/bank-verify-run-1/` nhưng giữ lại bằng chứng trong `/tmp/bank-verify-evidence-run-1/`.
 
 ### Đánh giá prompt (Prompt eval)
 
@@ -63,9 +94,25 @@ Khi chạy smoke bằng `agy`, giữ nguyên `HOME` thật (nơi lưu phiên đ�
 Hai bộ eval có sẵn trong `eval/`:
 
 - **Session A/B eval**: chạy kiểm tra không tốn model bằng `node eval/ab/session/run.mjs --dry`, sau đó chạy thật với `--model sonnet --jobs 4` (nhánh đối chứng dùng `--no-bank`).
-- **Search eval**: chạy `node eval/ab/search/search.mjs` để chấm các chế độ tìm kiếm của `bin/search.mjs` (thêm `--queries eval/ab/search/search-queries-entity.jsonl` để kiểm tra khả năng gọi tên entity).
+- **Search eval**: chạy `node eval/ab/search/search.mjs` để chấm các chế độ tìm kiếm của `bin/feature/search.mjs` (thêm `--queries eval/ab/search/search-queries-entity.jsonl` để kiểm tra khả năng gọi tên entity).
 
 Chi tiết tham số và cách đọc kết quả nằm trong `eval/README.md`.
+
+```mermaid
+flowchart LR
+    S["1. Static (không model)\nnode eval/static/static.mjs"] --> P["2. Probe / Trigger (ít lượt)\nprobe.mjs hoặc trigger.mjs"]
+    P --> A["3. A/B hoặc Live smoke\nSo với origin/main hoặc chạy sandbox"]
+```
+
+!!! example "Ví dụ: kiểm tra một câu chữ mới trong prompt"
+    Khi sửa một dòng hướng dẫn hoặc giá trị ngưỡng trong `prompts/protocol/`, bạn chạy phương pháp rẻ nhất trước:
+
+    ```sh
+    node eval/static/static.mjs
+    node eval/probe/probe.mjs --cases <file> --repeat 3
+    ```
+
+    `static.mjs` kiểm tra ngay không tốn model xem mọi key/path được trích có tồn tại không; sau đó `probe.mjs` (mặc định dùng `agy -p`) chạy 3 lượt trên agent chỉ đọc đoạn text vừa sửa và kiểm tra tool call cùng trạng thái cuối.
 
 ## Kiểm chứng hình thức (Formal)
 
@@ -74,3 +121,13 @@ Khác với test thông thường chỉ lấy mẫu một số kịch bản cụ
 
 Tầng này hiện **chỉ mới lên kế hoạch** (planned) qua mục backlog `formal-verify-curate-run-lifecycle` (PR #742 đang mở, chưa merge).
 Mô hình của `formal-verify-curate-run-lifecycle` nhằm kiểm tra các bất biến về trạng thái và tính đồng thời trong vòng đời một lượt chạy curate (xem [Curate](curate.md)).
+
+!!! example "Ví dụ minh họa (planned): phản ví dụ TLA+ cho vòng đời curate"
+    Khi mô hình `formal-verify-curate-run-lifecycle` kiểm tra bất biến không cho hai lượt chạy cùng ghi đồng thời (ví dụ `SingleActiveWriter`), một phản ví dụ (counterexample) sẽ in ra chuỗi trạng thái dẫn tới vi phạm:
+
+    ```text
+    Invariant SingleActiveWriter is violated.
+    State 1: runA = "apply", lockOwner = "runA"
+    State 2: lock hết hạn (stale) -> runB = "prep", lockOwner = "runB"
+    State 3: runA tiếp tục ghi decisions.jsonl cùng lúc với runB -> vi phạm SingleActiveWriter
+    ```
