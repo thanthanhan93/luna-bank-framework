@@ -505,7 +505,6 @@ test('prep: an unclosed log without session: settles at 2h idle even while anoth
 test('unitText: every numbered line the extractor sees is a line of the unit log, so a cited line is never out of range', async () => {
   const { unitText } = await import('./sections.mjs');
   const log = ['---', 'session: s1', '---', 'Done:', '- x', 'Lessons:', '- a', 'Facts:', '- b'].join('\n');
-  const stub = Array.from({ length: 40 }, (_, i) => i === 30 ? 'signals:' : `line ${i}`).join('\n');
   const text = unitText({ log: '2026-01-01-0100-log.md', stub: '2026-01-01-0101-stub-abcd1234.md' }, log);
   const nums = [...text.matchAll(/^(\d+): /gm)].map(m => Number(m[1]));
   const logLines = log.split('\n').length;

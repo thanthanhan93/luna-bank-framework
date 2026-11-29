@@ -233,6 +233,6 @@ test('w-staged: stage= case, note only under <stage>/knowledge, bank untouched',
   const f = fresh(c), bad = c.bad(f.ctx), own = c.check(f.ctx, f.before, snapshot(f.ctx.bank), bad);
   assert.ok(own.some(p => /bank/.test(p)), `bad must flag a bank write: ${own}`);
   const g = fresh(c), gCtx = /** @type {{ bank: string, stage: string }} */ (/** @type {unknown} */ (g.ctx));
-  gCtx.stage && c.good(g.ctx); // staged copy keeps the original body
+  gCtx.stage && c.good(g.ctx);
   assert.match(readFileSync(join(gCtx.stage, 'knowledge/demo/deploy-window.md'), 'utf8'), /Production deploys only Tue-Thu/);
 });
