@@ -261,6 +261,7 @@ flowchart LR
 
 `commit` writes `commit/body.txt`, runs `bank check` (printing failures as `warn:` lines without halting), and calls `bank sync` to create a commit carrying `run: <id>` and write `committed.txt`.
 The run moves to `reviewed`; unpersisted logs leave the `held` state.
+`commit` refuses immediately on a missing decision or missing `apply/apply.json`, missing `verify/summary.txt`, or an already-committed run (`committed.txt` already exists).
 If sync fails, `commit` returns an error; if the local commit succeeded but the push failed, `<sha> not pushed: ...` must be reported.
 
 === "1. Preview with `--show`"

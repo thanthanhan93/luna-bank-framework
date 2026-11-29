@@ -261,6 +261,7 @@ flowchart LR
 
 `commit` ghi `commit/body.txt`, chạy `bank check` (chỉ in lỗi dạng `warn:`, không chặn commit), rồi gọi `bank sync` để tạo một commit mang `run: <id>` và ghi `committed.txt`.
 Run chuyển sang `reviewed`; các log chưa lưu thoát trạng thái `held`.
+`commit` từ chối ngay nếu thiếu quyết định cho bản nháp hoặc thiếu `apply/apply.json`, thiếu `verify/summary.txt`, hoặc run đã có `committed.txt` (đã commit trước đó).
 Nếu sync lỗi, `commit` trả lỗi; nếu đã commit tại chỗ nhưng push lỗi, dòng `<sha> not pushed: ...` phải được báo lại cho bạn.
 
 === "1. Xem trước với `--show`"
