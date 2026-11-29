@@ -13,6 +13,7 @@ Spec and protocol remain the source of official definitions; each page names its
 | What is waiting on work, and how does the Kanban work? | [Backlog](backlog.md) |
 | How is the log turned into knowledge? | [Curate](curate.md) |
 | How is work handed to other agents, and what do I wait for? | [Orchestration](orchestration.md) |
+| What playbooks, skills, and principles does pstack have, and how does it run with lead/dispatcher? | [pstack](pstack.md) |
 | How does the system measure itself? | [Audit](audit.md) |
 | Which behaviors are checked automatically? | [Guards](guards.md) |
 | How do I find information in the bank, and what if the search fails? | [Search](search.md) |
