@@ -1,18 +1,60 @@
 # How the Backlog and Kanban work
 
-The **Backlog** is the project's list of work that must be tracked across multiple sessions, or that has a PR not merged right away.
-Each item is a file in the bank, with a work lane, an owner, open steps and, once claimed, a link to a git branch.
-The **Kanban** in `bank ui` renders those items as cards by lane.
-You watch progress, answer items waiting on a decision, handle status-mismatch warnings and close items that do not go through a PR.
+!!! abstract "10-second summary"
+    The **Backlog** tracks work that spans multiple sessions or leaves a PR unmerged; each item is a Markdown file in the bank moving through lanes from creation to close.
+    The **status mover** (the dispatcher, or the session holding the branch link) is the only actor that changes lanes via `backlog status`; the **Kanban** board in `bank ui` renders those items as cards by column.
+    Authoritative sources: `prompts/protocol/backlog.md`, `prompts/protocol/kanban.md`, `bin/entity/backlog.mjs`, `bin/feature/backlog.mjs`, `bin/feature/backlog-sync.mjs`.
+
+## Main parts
+
+<div class="grid cards" markdown>
+
+-   :material-file-document-edit-outline:{ .lg } **Item anatomy (`<id>.md`)**
+
+    ---
+
+    Each item lives at `bank:work/<p>/backlog/<id>.md` with frontmatter (`kind`, `status`, `assignee`, `waits-on`, `dispatch`), `Intent:`, `Todo:` steps, `## Notes`, and `## Comments`.
+    `Parent:`, `Measure:`, `Cause:`, and `catchable:` add context or close requirements depending on kind.
+
+-   :material-view-column-outline:{ .lg } **Seven work lanes**
+
+    ---
+
+    Input lanes are `triage`, `todo`, `ready`; active and waiting lanes are `running`, `review`, `blocked`; the terminal lane is `done`.
+    The first three lanes are derived automatically from `Intent:` and `waits-on:`, while later lanes are set by the mover or close flow.
+
+-   :material-source-branch:{ .lg } **Claim, PR, and close**
+
+    ---
+
+    An `<id>.claim` file links the item to a git branch and checkout so sync can track worktrees and landing PRs.
+    Once a landing PR merges, `bank backlog sync` moves the item to `done/`; other cases use `bank backlog done` to close manually.
+
+-   :material-account-switch-outline:{ .lg } **Status mover & Kanban**
+
+    ---
+
+    Only the **status mover** (the dispatcher or the session holding `.claim`) changes lanes via `backlog status`; other sessions record progress with `backlog comment`.
+    The **Kanban** tab (`#kanban`) in `bank ui` renders cards across 7 columns and enforces the same CLI status rules.
+
+</div>
+
+## How does an item move through the lanes?
 
 ```mermaid
 flowchart TD
-    input["Create item<br/>triage · todo · ready"] --> work["Take the work<br/>running"]
-    work --> review["Open PR<br/>review"]
-    work -. "Waiting on you" .-> blocked["Waiting on a decision<br/>blocked"]
+    input["Create item<br/>triage · todo · ready"]:::input --> work["Take the work<br/>running"]:::work
+    work --> review["Open PR<br/>review"]:::review
+    work -. "Waiting on you" .-> blocked["Waiting on a decision<br/>blocked"]:::blocked
     review -. "Waiting on you" .-> blocked
     blocked -. "Resume" .-> work
-    review --> done["Complete<br/>done"]
+    review --> done["Complete<br/>done"]:::done
+
+    classDef input fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef work fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef review fill:#fff3e0,stroke:#ef6c00,color:#e65100
+    classDef blocked fill:#fce4ec,stroke:#c62828,color:#b71c1c
+    classDef done fill:#f1f5f9,stroke:#475569,color:#0f172a
 ```
 
 This is the common flow, not a limit on every lane change.
@@ -20,20 +62,21 @@ An item can be closed manually before `review`; an item whose wait cleared can r
 The **status mover** is the session coordinating that item (the dispatcher), or, when there is no dispatcher, the session currently holding the item's branch link.
 Only the mover changes lanes with `backlog status`; other sessions record progress with `backlog comment`.
 
-## How does an item move through the lanes?
-
 ### When is an item created, and which lane does it enter?
 
-Create with `bank backlog add "<title>" --kind <kind>` when the work's goal exceeds the current session.
+Create with `bank backlog add "<title>" --kind <kind>` when the work's goal exceeds the current session or leaves a PR waiting to merge.
 Work completed within the session that leaves no PR waiting to merge does not need an item.
-`kind` is `fix` (wrong behavior repaired), `feat` (behavior added), `chore` (no behavior change, including docs and refactoring), or `decision` (ends in a recorded decision).
+`kind` is one of four values: `fix` (wrong behavior repaired), `feat` (behavior added), `chore` (no behavior change, including docs and refactoring), or `decision` (ends in a recorded decision).
 
 ```mermaid
 flowchart LR
-    intent{"Has Intent?"} -->|"No"| triage["triage"]
-    intent -->|"Yes"| wait{"Still a wait condition?"}
-    wait -->|"Yes"| todo["todo"]
-    wait -->|"No"| ready["ready"]
+    intent{"Has Intent?"}:::decision -->|"No"| triage["triage"]:::input
+    intent -->|"Yes"| wait{"Still a wait condition?"}:::decision
+    wait -->|"Yes"| todo["todo"]:::input
+    wait -->|"No"| ready["ready"]:::input
+
+    classDef decision fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
+    classDef input fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
 ```
 
 - **`triage`.** No `Intent:` yet stating the reason and the completion goal.
@@ -52,18 +95,18 @@ An item with kind `fix` needs `Cause:` recorded (the first point where the syste
 2. The mover runs `bank backlog assign <id> <agent>`, then `bank backlog status <id> running` before the worker starts.
    When an Orca worker owns the work, add `--dispatch <ctx_id>` to the `status` command.
 3. While working, update with `bank backlog todo <id> --add "<step>"`, `--replace <n> "<step>"` or `--done <n,...>`.
-   Before each `--done`, run `bank backlog show <id>` and mark the finished indices in one command: open Todo lines are renumbered after each update.
+   Before each `--done`, run `bank backlog show <id>` and mark the finished indices in one command because open Todo lines are renumbered after each update.
    Use `bank backlog comment <id> "<progress>"` to store results and exchange between sessions.
 
-`claim` without flags refuses the main checkout and detached HEAD.
-The `<id>.claim` branch link stores the branch name, the checkout's git common dir and the link time under `linked:`.
-The link stands in for the branch; `assignee:` records the working agent, and the two do not substitute for each other.
+??? info "Details of `.claim` file and claim boundaries"
+    `claim` without flags refuses the main checkout and detached HEAD.
+    The `<id>.claim` branch link stores the branch name on line 1, `checkout: <git common dir>` on line 2, and the link time under `linked:` on line 3.
+    The link stands in for the branch while `assignee:` records the working agent; the two do not substitute for each other.
 
 ### What happens with an open PR, waiting on you, and completion?
 
 Before opening a PR, mark the finished Todo steps done on the branch.
 `Todo:` only holds steps to do before merge; work that must run after merge is a separate item created before the PR opens.
-A Todo never contains a merge step or `backlog done`; if an open line still has such a tail after the branch step is done, remove the tail with `--replace` before marking done.
 After the PR opens or is updated, the mover moves to `review` with `bank backlog status <id> review`.
 When reconciling status, the dispatcher also moves `running` items with an open PR to `review`, or `ready` items that have a link and an assignee to `running`.
 
@@ -82,7 +125,63 @@ There are two paths to close an item:
 
 Both paths move the file into `backlog/done/<id>-<YYYY-MM-DD>.md`, set `status: done`, delete `.claim` and leave a `Done:` line.
 Sync also sweeps `todo` items waiting on a closed item id, removes `waits-on:` and promotes them to `ready`; textual wait conditions are not auto-unlocked.
-A kind `fix` item missing `Cause:` or `catchable: yes|no` at close gets a `warn:` warning, but is still closed.
+
+!!! warning "Warning when closing `kind: fix` items"
+    A kind `fix` item missing `Cause:` or `catchable: yes|no` at close gets a `warn:` warning, but is still closed.
+
+!!! danger "Never edit item files directly or put merge steps in Todo"
+    A Todo never contains a merge step or `backlog done`; if an open line still has such a tail after the branch step is done, remove the tail with `--replace` before marking done.
+    Create, rename, move, or delete item files and `.claim` links only through `backlog` commands instead of editing by hand; `## Notes` is the only place to record item context directly.
+
+## Worked example: an item from creation to PR merge
+
+=== "1. Create item (`add`)"
+
+    Create a new item with `Intent:` and no wait condition so the system automatically places it in `ready`:
+
+    ```sh
+    node bin/bank.mjs backlog add "Fix search timeout" \
+      --kind fix \
+      --intent "Prevent search hang when ollama is slow"
+    ```
+
+=== "2. Claim & run (`running`)"
+
+    From the working branch's worktree, the mover attaches `.claim`, assigns an agent, and moves the item to `running`:
+
+    ```sh
+    node bin/bank.mjs backlog claim fix-search-timeout
+    node bin/bank.mjs backlog assign fix-search-timeout codex
+    node bin/bank.mjs backlog status fix-search-timeout running --dispatch ctx_123
+    ```
+
+=== "3. Update Todo"
+
+    Add a checkable step, then inspect current ordinals before marking it done:
+
+    ```sh
+    node bin/bank.mjs backlog todo fix-search-timeout --add "Tests: timeout fallback passes"
+    node bin/bank.mjs backlog show fix-search-timeout
+    node bin/bank.mjs backlog todo fix-search-timeout --done 1
+    ```
+
+=== "4. Open PR (`review`)"
+
+    After opening the PR targeting the default branch and recording `Cause:` / `catchable:`, the mover moves the item to `review`:
+
+    ```sh
+    node bin/bank.mjs backlog status fix-search-timeout review \
+      --cause "bin/feature/search.mjs:180" \
+      --catchable yes
+    ```
+
+=== "5. Merge & close (`sync`)"
+
+    Once the landing PR merges, run `sync` (or wait for the session-start hook) to move the file to `done/`, delete `.claim`, and unlock `todo` items waiting on this one:
+
+    ```sh
+    node bin/bank.mjs backlog sync
+    ```
 
 ## When do you need to step in?
 
@@ -92,8 +191,7 @@ A kind `fix` item missing `Cause:` or `catchable: yes|no` at close gets a `warn:
 - **`[drift: ...]`.** The status recorded in the item does not match the stored link, worktree or PR result.
   Investigate the cases below; do not treat the flag as proof a PR has merged.
 - **`[idle <n>d]`.** The item has not changed in a while; this is not a new lane.
-  The marker is measured from the latest of `touched:`, comments and `created:`.
-  Default thresholds are 7 days (amber), 14 days (orange), 30 days (red); `done` items carry no such label.
+  The marker is measured from the latest of `touched:`, comments and `created:`; default thresholds are 7 days (amber), 14 days (orange), 30 days (red), and `done` items carry no such label.
 - **`Cleanup`.** The end of `backlog list` reminds about idle links that may need `release`, parents whose children are all `done`, and open Todos on recently closed items.
   Read the content before cleaning; a parent does not close just because its children finished.
 
@@ -112,10 +210,10 @@ A kind `fix` item missing `Cause:` or `catchable: yes|no` at close gets a `warn:
 | `not in done/` | Item file still open but `status: done` | Use `backlog done` to move the file |
 | `done` | File already in `done/` but status is not `done` | Fix the closed item's metadata |
 
-`gh as of <age>` is not drift: the latest sync could not read GitHub, so the stale PR cache is still displayed and the item does not auto-close.
-Check `gh auth status` or the network, then run `bank backlog sync`.
-Sync does not stop because one item failed: stderr names that item's id, the command exits `0`, and other items continue; if the cache write fails, the old cache is kept; for legacy-format links or a lost checkout, sync does not call `gh`.
-With the bank missing, `backlog sync --bg` exits `0` silently, while other backlog commands exit `2`.
+??? info "`gh as of <age>`, sync failures, and exit codes when the bank is missing"
+    `gh as of <age>` is not drift: the latest sync could not read GitHub, so the stale PR cache is still displayed and the item does not auto-close; check `gh auth status` or the network, then run `bank backlog sync`.
+    Sync does not stop because one item failed: stderr names that item's id, the command exits `0`, and other items continue; if the cache write fails, the old cache is kept; for legacy-format links or a lost checkout, sync does not call `gh`.
+    With the bank missing, `backlog sync --bg` exits `0` silently, while other backlog commands exit `2`.
 
 ## Reading and using the Kanban board
 
@@ -143,7 +241,7 @@ Cards in `done` cannot be dragged.
 - **Click a card or press `Enter`/`Space`.** Opens the item content; close the detail page to return to the Kanban.
 - **Drag a card to another column.** The UI calls the same `backlog status` rules as the CLI; the card only moves after the server accepts.
   Do not drag into `done`; use `backlog done` or wait for the post-merge sync.
-   If moved to `todo` without `waits-on:`, the UI fills the textual condition `owner moved it to todo in bank ui`.
+  If moved to `todo` without `waits-on:`, the UI fills the textual condition `owner moved it to todo in bank ui`.
   If moved to `blocked`, the UI records `moved to blocked in bank ui`; state the request to you explicitly in the item.
   When a rule rejects the move, the UI shows the error and keeps the card in the old column.
 - **Filters at the top of the board.** Pick a project, group by parent or ungroup, filter one parent, or turn on **stale only** to see only cards with the `idle` label.
@@ -166,7 +264,6 @@ Cards in `done` cannot be dragged.
 | `done` | Does not overwrite an existing `done/<id>-<date>.md` file. |
 | `todo` | Indices are the ordinals of open Todo lines from `show`; do not use `--done` and `--replace` on the same line. |
 
-Create, rename, move or delete item files and links with the `backlog` commands, not by editing directly; `## Notes` is the place to record the item's context.
 `backlog release <id>` removes the branch link; `backlog drop <id>` deletes the item.
 Without a bank or a valid project context, pass `MEMORY_BANK` and run inside a git repo, or use `--project <name>`.
 
@@ -185,17 +282,37 @@ Without a bank or a valid project context, pass `MEMORY_BANK` and run inside a g
 ### View and check
 
 - `node bin/bank.mjs backlog list` lists open items by lane, including `blocked:`, drift, idle and `Cleanup` when there is cleaning to do.
-- `node bin/bank.mjs backlog show <id>` reads frontmatter, Intent, the numbered open Todo steps, Notes and the latest comments.
-  Long notes and comments are truncated in `show` output; the item file keeps the full content.
+- `node bin/bank.mjs backlog show <id>` reads frontmatter, Intent, the numbered open Todo steps, Notes and the latest comments (long notes and comments are truncated in `show` output while the item file keeps the full content).
 - `node bin/bank.mjs backlog sync` reconciles GitHub and unlocks completed dependencies.
 - `node bin/bank.mjs ui` opens the local Kanban interface.
 
-Audit uses `backlog-throughput-and-merge-time` to track closing, dispatching and merging; `orchestrate-handoff-to-merge-hours-median` measures the span from dispatch to merge; `fix-prs-per-merged-pr` tracks the share of fix PRs.
-`catchable-fixes-per-merged-pr` is named in the audit spec but has no dedicated measuring script in `bin/feature/audit/measure/` yet.
+!!! tip "Audit measures tracking the backlog"
+    Audit uses `backlog-throughput-and-merge-time` to track closing, dispatching and merging; `orchestrate-handoff-to-merge-hours-median` measures the span from dispatch to merge; `fix-prs-per-merged-pr` tracks the share of fix PRs.
+    `catchable-fixes-per-merged-pr` is named in the audit spec but has no dedicated measuring script in `bin/feature/audit/measure/` yet.
+
+## Glossary
+
+Backlog
+:   The project's list of work stored as individual Markdown files under `bank:work/<p>/backlog/` to track across sessions.
+
+Status mover
+:   The session coordinating that item (the dispatcher), or the session holding the item's `.claim` file when there is no dispatcher; only the mover calls `backlog status`.
+
+Branch link (`.claim`)
+:   The `<id>.claim` file attaching an item to a git branch, the checkout's git common dir, and the `linked:` timestamp so sync can track landing PRs.
+
+Landing PR
+:   A pull request whose head branch matches the branch in `.claim` and whose base branch is the repository's default branch.
+
+Drift
+:   A mismatch between the `status:` recorded in an item and its `.claim` file, actual worktree, or cached PR state.
+
+Idle
+:   An inactivity label measured from the latest of `touched:`, comments, and `created:`; it is not a work lane.
 
 ## Sources
 
-- Mover procedure, PRs, manual close and reconcile: `prompts/protocol/kanban.md:5-17`.
+- Mover procedure, PRs, manual close and reconcile: `prompts/protocol/kanban.md:5-32`.
 - Item structure, lanes, links and commands: `prompts/protocol/backlog.md:3-60`.
 - Status rules, drift, idle, closing items: `bin/entity/backlog.mjs:316-349`, `bin/entity/backlog.mjs:392-520`.
 - Lane change, claim, release, drop, done, sync rules: `bin/feature/backlog.mjs:201-254`, `bin/feature/backlog.mjs:344-494`.
