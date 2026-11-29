@@ -61,11 +61,11 @@ Recollecting over the same source data does not add duplicates of the same sourc
 flowchart TD
     T{"Trigger snapshot"}:::source -->|"Session start (--due --bg)"| D{"Past 7-day<br/>cycle?"}:::collect
     D -->|"Not yet due"| SKIP["Skip, leave history unchanged"]:::source
-    D -->|"Due"| BG["Run silently in background"]:::collect
+    D -->|"Due"| BG["Run in background (--bg)"]:::collect
     T -->|"Manual (foreground)"| LK{"Check bank &<br/>snapshot lock"}:::collect
-    LK -->|"Missing bank or held lock"| ERR["Report error, no snapshot"]:::warn
+    BG --> LK
+    LK -->|"Missing bank or held lock"| ERR["Foreground errors;<br/>--bg exits 0 silently"]:::warn
     LK -->|"Ready"| RUN["Run collectors"]:::collect
-    BG --> RUN
     RUN -->|"One source fails"| PART["Write completed parts,<br/>mark snapshot partial"]:::warn
     RUN -->|"All sources succeed"| OK["Write snapshot marker<br/>to audit/history.jsonl"]:::compute
 

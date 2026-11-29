@@ -174,7 +174,7 @@ Most of this state can be discarded after completion, but the agent does not del
 
 ```mermaid
 flowchart LR
-    ST["Session start<br/>Load rules + stub/log"]:::work --> WR["During session<br/>Update Done, Failures,<br/>Lessons, Facts, Open"]:::work
+    ST["Session start<br/>Load glossary, protocol,<br/>rules, skills + log-sweep"]:::work --> WR["During session<br/>Update Done, Failures,<br/>Lessons, Facts, Open"]:::work
     WR -->|"Handoff"| HO["Write Handoff:<br/>to CURRENT_HANDOFF.md"]:::rule
     WR -->|"Close session"| CL["Close log when you say session ends"]:::work
     CL --> CU["Curate archives log & stub<br/>+ proposes note/rule/skill"]:::skill
@@ -190,8 +190,8 @@ flowchart LR
 
 === "1. At session start"
 
-    Hooks create a stub when needed and load rules of the current scope into session-start context.
-    `CURRENT_HANDOFF.md` is not loaded automatically at session start; when you ask about pending handoffs, the agent runs `bank handoff list` to list them.
+    At `SessionStart`, hooks load glossary, protocol, rules, and skills for the current scope into context, and run `log-sweep --bg` to create stubs for prior idle sessions (`log-stub` runs at `PreCompact`/`SessionEnd`).
+    Past logs are read on demand via `bank recent`; `CURRENT_HANDOFF.md` is not loaded automatically at session start, and when you ask about pending handoffs, the agent runs `bank handoff list` to list them.
 
 === "2. Update the log during the session"
 

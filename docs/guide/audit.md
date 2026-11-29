@@ -61,11 +61,11 @@ Thu thập lại trên cùng dữ liệu không tạo thêm bản sao của cùn
 flowchart TD
     T{"Kích hoạt snapshot"}:::source -->|"Đầu phiên (--due --bg)"| D{"Quá chu kỳ<br/>7 ngày?"}:::collect
     D -->|"Chưa đến hạn"| SKIP["Bỏ qua, giữ nguyên lịch sử"]:::source
-    D -->|"Đã đến hạn"| BG["Chạy nền im lặng"]:::collect
+    D -->|"Đã đến hạn"| BG["Chạy nền (--bg)"]:::collect
     T -->|"Thủ công (foreground)"| LK{"Kiểm tra bank &<br/>snapshot lock"}:::collect
-    LK -->|"Thiếu bank hoặc kẹt lock"| ERR["Báo lỗi, không tạo snapshot"]:::warn
+    BG --> LK
+    LK -->|"Thiếu bank hoặc kẹt lock"| ERR["Foreground báo lỗi;<br/>--bg thoát 0 im lặng"]:::warn
     LK -->|"Sẵn sàng"| RUN["Chạy các collector"]:::collect
-    BG --> RUN
     RUN -->|"Một nguồn lỗi"| PART["Ghi phần thành công,<br/>đánh dấu thiếu một phần"]:::warn
     RUN -->|"Mọi nguồn xong"| OK["Ghi snapshot marker<br/>vào audit/history.jsonl"]:::compute
 

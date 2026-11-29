@@ -174,7 +174,7 @@ Phần lớn trạng thái này có thể bỏ sau khi hoàn tất, nhưng agent
 
 ```mermaid
 flowchart LR
-    ST["Mở phiên<br/>Đọc rules + stub/log"]:::work --> WR["Trong phiên<br/>Cập nhật Done, Failures,<br/>Lessons, Facts, Open"]:::work
+    ST["Mở phiên<br/>Nạp glossary, protocol,<br/>rules, skills + log-sweep"]:::work --> WR["Trong phiên<br/>Cập nhật Done, Failures,<br/>Lessons, Facts, Open"]:::work
     WR -->|"Chuyển giao"| HO["Ghi Handoff:<br/>vào CURRENT_HANDOFF.md"]:::rule
     WR -->|"Đóng phiên"| CL["Đóng log khi bạn báo kết thúc"]:::work
     CL --> CU["Curate archive log & stub<br/>+ đề xuất note/rule/skill"]:::skill
@@ -190,8 +190,8 @@ flowchart LR
 
 === "1. Khi mở phiên"
 
-    Hook tạo stub khi cần và nạp các rule của scope vào context đầu phiên.
-    `CURRENT_HANDOFF.md` không tự nạp đầu phiên; khi bạn hỏi các handoff đang chờ, agent chạy `bank handoff list` để liệt kê.
+    Hook ở `SessionStart` nạp glossary, protocol, rules và skills theo scope vào context, đồng thời chạy `log-sweep --bg` để gom stub cho các phiên trước đã idle (`log-stub` chạy ở `PreCompact`/`SessionEnd`).
+    Log cũ được đọc theo yêu cầu qua `bank recent`; `CURRENT_HANDOFF.md` không tự nạp đầu phiên, và khi bạn hỏi các handoff đang chờ, agent chạy `bank handoff list` để liệt kê.
 
 === "2. Cập nhật log trong phiên"
 
