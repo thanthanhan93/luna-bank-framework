@@ -4,7 +4,7 @@ import { mkdirSync, writeFileSync, symlinkSync, realpathSync, readdirSync, exist
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import {
-  SKILL_DESC_MAX, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR,
+  SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR,
   skillsHome, projectSkillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
   skillIndexLine, firstDescLine, fullDesc, readSkillOverrides, frameworkSkills, skillLines,
   learnedSkillItem, learnedSkills, matchCommand, commandText, runsCommand, matchCommandProblem,
@@ -288,6 +288,8 @@ test('skillLines lists a nested framework skill with owner framework', () => {
 });
 
 test('skillLines excludes skillsHome and systemDir symlinks pointing into ARCHIVE_SKILLS_DIR', () => {
+  assert.ok(SYSTEM_SKILLS_DIR.endsWith(join('/', '.agents', 'skills')));
+  assert.ok(ARCHIVE_SKILLS_DIR.endsWith(join('/', 'prompts', 'archive', 'agent-skills')));
   const fw = tmp(), home = tmp(), sys = tmp();
   const archived = join(ARCHIVE_SKILLS_DIR, 'orchestration', 'orchestrate');
   symlinkSync(archived, join(home, 'orchestrate'));
@@ -402,7 +404,12 @@ test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filte
   mkSkill(bank, 'same');
   mkdirSync(join(bank, 'skills', 'proj', 'same'), { recursive: true });
   writeFileSync(join(bank, 'skills', 'proj', 'same', 'SKILL.md'), '---\nname: same\ndescription: sp\n---\n');
+  mkSkill(bank, 'z-global');
+  mkdirSync(join(bank, 'skills', 'proj', 'a-proj-only'), { recursive: true });
+  writeFileSync(join(bank, 'skills', 'proj', 'a-proj-only', 'SKILL.md'), '---\nname: a-proj-only\ndescription: ap\n---\n');
   mkFw(fw, 'same');
+  mkFw(fw, 'a-fw');
+  mkFw(fw, 'zzz-fw');
   mkdirSync(join(sys, 'same'), { recursive: true });
   writeFileSync(join(sys, 'same', 'SKILL.md'), '---\nname: same\ndescription: ss\n---\n');
   // skillsHome has: symlink to bank other-scope (filtered by isOurs), symlink to fw (framework), real sys dir (system)
@@ -422,7 +429,15 @@ test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filte
   const sameOwners = lines.filter(l => l.startsWith('same |')).map(l => l.split(' | ')[1]);
   assert.deepEqual(sameOwners, ['bank:global', 'bank:proj', 'framework', 'system']);
   const bankNames = lines.filter(l => l.includes(' | bank:')).map(l => l.split(' | ')[0]);
-  assert.deepEqual(bankNames, ['b-skill', 'p-skill', 'same', 'same']);
+  assert.deepEqual(bankNames, ['a-proj-only', 'b-skill', 'p-skill', 'same', 'same', 'z-global']);
+  const fwNames = lines.filter(l => l.includes(' | framework |')).map(l => l.split(' | ')[0]);
+  assert.deepEqual(fwNames, ['a-fw', 'my-cmd', 'ok5', 'same', 'zzz-fw']);
   const sysNames = lines.filter(l => l.includes(' | system |')).map(l => l.split(' | ')[0]);
   assert.deepEqual(sysNames, ['aaa-sys', 'home-sys', 'same']);
+  // full owner rank order: all bank before all framework before all system
+  const allOwners = lines.map(l => l.split(' | ')[1].split(':')[0]);
+  assert.deepEqual(allOwners, ['bank', 'bank', 'bank', 'bank', 'bank', 'bank', 'framework', 'framework', 'framework', 'framework', 'framework', 'system', 'system', 'system']);
+  // skillsHome inside skillsRoot(bank) (not a symlink) is still skipped by underDir(d, skillsRoot(bank))
+  const inBankLines = skillLines({ frameworkDir: tmp(), skillsHome: join(bank, 'skills', 'other'), systemDir: tmp() }, bank, 'proj');
+  assert.equal(inBankLines.some(l => l.startsWith('o-skill |')), false);
 });
