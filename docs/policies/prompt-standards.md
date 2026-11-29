@@ -56,3 +56,4 @@ Minimum per change; when several rows apply, run each:
 - A green suite and a reviewer APPROVE do not test a prompt change; the minimum above does.
 - Report each method run with its command, head SHA and result, and each minimum method not run; a head that only got a merge or rebase was not re-run.
 - A method that cannot run is reported as not run, never replaced by reasoning.
+- Static runs without asking; a model method runs only after the user approves the plan; a minimum method the user declines is reported as not run.

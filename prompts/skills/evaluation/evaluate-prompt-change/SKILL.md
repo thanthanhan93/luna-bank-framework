@@ -1,6 +1,6 @@
 ---
 name: evaluate-prompt-change
-description: "Editing a prompt, skill, command, agent or hook output in luna-bank-framework, opening or approving its PR, running a smoke or probe, or the user asks to check it works. Use to pick and run the eval methods it needs."
+description: "Editing a prompt, skill, command, agent or hook output in luna-bank-framework, opening or approving its PR, running a smoke or probe, or the user asks to check it works. Use to pick the eval methods, run Static, and propose the model methods."
 ---
 
 Run the minimum methods that `docs/policies/prompt-standards.md` "Testing prompt changes" sets for the change, cheapest first.
@@ -8,7 +8,7 @@ Run the minimum methods that `docs/policies/prompt-standards.md` "Testing prompt
 ## Before
 1. List the changed text files: `git diff --name-only origin/main...HEAD`.
 2. Map each change to its rows in the policy table; the union of their methods is the plan.
-3. Before a model method, tell the user the plan (methods, cases, runs, model, cost cap) and wait for the go-ahead: an earlier go-ahead does not cover a changed setup.
+3. Run Static, then show the user the model-method plan (methods, cases, runs, model, cost cap) and wait for the go-ahead: an earlier go-ahead does not cover a changed setup.
 4. For a method that compares old and new text, build the old checkout: `git worktree add .worktrees/fw-old-<MMDD> origin/main`.
 
 ## Methods
