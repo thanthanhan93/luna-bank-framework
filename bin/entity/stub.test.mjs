@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubSection, stubNoise, renderFiles, stubFiles, stubBranch, stubFirstUser, stubSec, stubBody, stubText, renderItems, stubItems, stubLoadedSkills } from './stub.mjs';
+import { STUB_MARK, STUB_PREFIX, STUB_PREFIX_RE, stubName, stubId, isStub, extractSignals, stubToolErrors, stubSection, stubLogWrites, stubNoise, renderFiles, stubFiles, stubBranch, stubTranscript, stubItem, stubFirstUser, stubSec, stubBody, backlogLine, stubText, renderItems, stubItems, stubLoadedSkills } from './stub.mjs';
 import { cfgDefault } from '../infra/config.mjs';
 const USER_MAX = cfgDefault('stub.user_max_lines'), FILES_CAP = cfgDefault('stub.files_max_bytes'), READ_MAX = cfgDefault('stub.read_max_files'), ITEMS_CAP = cfgDefault('stub.items_max_bytes');
 
@@ -165,4 +165,35 @@ test('stubLoadedSkills: returns sorted bank skill paths for skill/read uses only
   ].join('\n') + '\n';
   assert.deepEqual(stubLoadedSkills(txt), ['skills/global/alpha/SKILL.md', 'skills/p/proj-b/SKILL.md']);
   assert.deepEqual(stubLoadedSkills('user turns: 1\n'), []);
+});
+
+test('extractSignals, stubToolErrors, stubLogWrites, stubTranscript, stubItem, stubNoise, backlogLine, renderFiles edge cases', () => {
+  assert.equal(extractSignals('signals:\n\n- sig1\n\n- ignored\n'), 'sig1');
+  assert.deepEqual(stubToolErrors('no signals'), { count: 0, lines: [] });
+  assert.deepEqual(
+    stubToolErrors('signals:\n\n- tool errors: 2\n  - err one\n- other\n\n  - ignored\n'),
+    { count: 2, lines: ['err one'] }
+  );
+  assert.deepEqual(
+    stubToolErrors('signals:\n- tool errors: 1\nnot-a-dash\n- tool errors: 3\n'),
+    { count: 1, lines: [] }
+  );
+
+  assert.deepEqual(stubLogWrites('bank writes:\n- work/p/log/archive/a.md\n- other/x.md\n'), ['a.md']);
+  assert.deepEqual(stubTranscript(null), { value: '', path: '' });
+  assert.equal(stubTranscript('transcript: ~/foo.jsonl\n').path.endsWith('/foo.jsonl'), true);
+  assert.equal(stubTranscript('transcript: ~/foo.jsonl\n').path.startsWith('~'), false);
+  assert.equal(stubItem('item: my-id\n'), 'my-id');
+  assert.equal(stubItem('no item'), '');
+  assert.equal(backlogLine(null), '');
+  assert.equal(backlogLine({ id: 'x' }), 'item: x\n');
+
+  assert.equal(stubNoise('\n# Log stub (stop): session wrote a log\nuser turns: 1\n'), true);
+  assert.equal(stubNoise('user turns: 1\n'), false);
+  assert.equal(stubNoise('user turns: 2\ntool uses: 0\n'), false);
+  assert.equal(stubNoise('user turns: 1\ntool uses: 0\n'), true);
+
+  // fitSection tiny budget returns '' when even marker overflows (on files read after files modified fills budget)
+  const nearCap = [{ path: `p/${'x'.repeat(FILES_CAP - 30)}.js`, t: 1, L: 1, sub: false }];
+  assert.equal(renderFiles(nearCap, ['a.js', 'b.js'], s => s), `files modified:\n- ${nearCap[0].path} t1 L1\n`);
 });

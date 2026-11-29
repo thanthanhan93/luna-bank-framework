@@ -8,7 +8,7 @@ import { ROOT } from '../infra/roots.mjs';
 import {
   ROLES, roleMode, isWorkerRole, isValidHandle, isOrcaLaunch,
   roleMapDir, roleEntryPath, roleMissLogPath, workerSessionsPath,
-  writeRoleEntry, readRoleEntry, resolveHandleRole,
+  writeRoleEntry, readRoleEntry, recordRoleMiss, resolveHandleRole,
   markWorkerSession, isWorkerSession, readSessionRoles,
 } from './role-map.mjs';
 
@@ -120,4 +120,38 @@ test('markWorkerSession and isWorkerSession record unique valid session IDs and 
   assert.equal(isWorkerSession('sess-lead', bank), false);
   const lines = readFileSync(workerSessionsPath(bank), 'utf8').trim().split('\n');
   assert.deepEqual(lines, ['sess-1234', 'sess-1234\treviewer', 'sess-impl\timplementer', 'sess-lead\tlead']);
+});
+
+test('readRoleEntry, recordRoleMiss, resolveHandleRole, readSessionRoles edge cases', async t => {
+  const bank = mkbank();
+  mkdirSync(roleMapDir(bank), { recursive: true });
+  writeFileSync(roleEntryPath('h-min', bank), JSON.stringify({ role: 'implementer' }));
+  assert.deepEqual(readRoleEntry('h-min', bank), { handle: 'h-min', role: 'implementer', mode: 'worker', registeredAt: '' });
+  writeFileSync(roleEntryPath('h-empty-h', bank), JSON.stringify({ handle: '', role: 'implementer', registeredAt: 123 }));
+  assert.deepEqual(readRoleEntry('h-empty-h', bank), { handle: 'h-empty-h', role: 'implementer', mode: 'worker', registeredAt: '' });
+
+  const errs = [];
+  t.mock.method(console, 'error', m => errs.push(m));
+  recordRoleMiss({ bank });
+  assert.match(errs[0], /miss for \(empty\) after 0ms; failing open/);
+  recordRoleMiss({ handle: 'h1', waitedMs: 5, source: 'hook', bank });
+  assert.match(errs[1], /miss for h1 after 5ms \(hook\);/);
+
+  const invNoSrc = await resolveHandleRole('bad handle', { bank, poll: true, logMiss: true });
+  assert.equal(invNoSrc.hit, false);
+  const invSrc = await resolveHandleRole('bad handle', { bank, poll: true, logMiss: true, source: 'hook' });
+  assert.equal(invSrc.hit, false);
+  const misses = readFileSync(roleMissLogPath(bank), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+  assert.equal(misses.at(-2).source, 'invalid');
+  assert.equal(misses.at(-1).source, 'hook:invalid');
+
+  // resolveHandleRole polling hit mid-wait and timeout with zero waitMs
+  setTimeout(() => writeRoleEntry('h-late', 'reviewer', { bank }), 15);
+  const late = await resolveHandleRole('h-late', { bank, poll: true, waitMs: 200, pollMs: 5, logMiss: false });
+  assert.equal(late.hit, true);
+  assert.equal(late.role, 'reviewer');
+  const zero = await resolveHandleRole('h-zero', { bank, poll: true, waitMs: 0, pollMs: 0, logMiss: false });
+  assert.equal(zero.hit, false);
+
+  assert.equal(isWorkerSession(123, bank), false);
 });
