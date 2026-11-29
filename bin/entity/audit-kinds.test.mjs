@@ -24,6 +24,7 @@ test('unknown kind', () => assert.deepEqual(checkRow('nope', {}), ['unknown kind
 
 test('every kind accepts its sample row', () => {
   for (const k of Object.keys(KIND_TABLE)) {
+    assert.equal(KIND_TABLE[k].name, k);
     assert.deepEqual(checkRow(k, sampleRow(k)), [], k);
   }
 });
@@ -56,4 +57,35 @@ test('orca-run v1 accepts optional dispatcherSession (string or null) and reject
   assert.deepEqual(checkRow('orca-run', { ...base, dispatcherSession: 'disp-1' }), []);
   assert.deepEqual(checkRow('orca-run', { ...base, dispatcherSession: null }), []);
   assert.match(checkRow('orca-run', { ...base, dispatcherSession: 123 }).join(), /dispatcherSession/);
+});
+
+test('key functions handle platform/source variants', () => {
+  assert.equal(KIND_TABLE.guard.key({ week: '2026-W40', project: 'p', guard: 'g' }), '2026-W40|p|g');
+  assert.equal(KIND_TABLE.guard.key({ week: '2026-W40', platform: 'claude-code', project: 'p', guard: 'g' }), '2026-W40|claude-code|p|g');
+  assert.equal(KIND_TABLE['session-cost'].key({ platform: 'opencode', session: 's1', agent: 'a1' }), 'opencode|s1');
+  assert.equal(KIND_TABLE['session-cost'].key({ platform: 'agy', session: 's1', agent: 'a1' }), 'agy|s1');
+  assert.equal(KIND_TABLE['session-cost'].key({ platform: 'claude-code', session: 's1', agent: 'a1' }), 'claude-code|s1|a1');
+  assert.equal(KIND_TABLE['role-map-misses'].key({ ts: 't1', handle: 'h1' }), 't1|h1|');
+  assert.equal(KIND_TABLE['role-map-misses'].key({ ts: 't1', handle: 'h1', source: 'hook' }), 't1|h1|hook');
+});
+
+test('optional fields accept valid types and reject wrong types across kinds', () => {
+  const cases = {
+    'curate-end': { project: ['p', 1], step: ['s', 1], class: ['c', 1], costUsd: [1, 'x'], costUnknown: [1, 'x'], durationMs: [1, 'x'], manual: [true, 'x'] },
+    'curate-role': { step: ['s', 1], model: ['m', 1], effort: ['e', 1], costUsd: [1, 'x'], durationMs: [1, 'x'] },
+    'curate-units': { project: ['p', 1], budget: [1, 'x'], units: [1, 'x'], batches: [1, 'x'] },
+    'curate-finding': { step: ['s', 1], role: ['r', 1], attempt: [1, 'x'], class: ['c', 1] },
+    'context-size': { total: [1, 'x'] },
+    'session-cost': { parent: ['p', 1], costEstimated: [true, 'x'] },
+    snapshot: { partial: [true, 'x'] },
+    'orca-run': { pr: [1, 'x'], commits: [1, 'x'], ownerTurns: [1, 'x'] },
+    'role-map-misses': { source: ['hook', 1] },
+  };
+  for (const [kind, fields] of Object.entries(cases)) {
+    const base = sampleRow(kind);
+    for (const [f, [good, bad]] of Object.entries(fields)) {
+      assert.deepEqual(checkRow(kind, { ...base, [f]: good }), [], `${kind}.${f} good`);
+      assert.match(checkRow(kind, { ...base, [f]: bad }).join(), new RegExp(f), `${kind}.${f} bad`);
+    }
+  }
 });
