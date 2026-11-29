@@ -222,3 +222,75 @@ test('clipUtf8, detectCli, appendAction, parseSinceMs, readActions edge cases', 
     rmSync(bank, { recursive: true, force: true });
   }
 });
+
+test('clipUtf8: exact clipped output at byte boundaries (ascii and split multibyte)', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'al-clip-'));
+  try {
+    const append = (detail, max) => appendAction(
+      { project: 'p', action: 'act', detail },
+      { bank, cwd: bank, env: { BANK_LEDGER_DETAIL_MAX_BYTES: String(max) }, now: Date.parse('2026-11-02T12:00:00.000Z') },
+    );
+
+    // maxBytes below the suffix cost clips to the suffix alone
+    const tiny = append('abcdef', 2);
+    assert.equal(tiny.detail, '…');
+
+    // ascii clip where the kept prefix is exactly limit bytes
+    const ascii = append('abcdefghijklmnopqrstuvwxyz', 16);
+    assert.equal(ascii.detail, 'abcdefghijklm…');
+
+    // multibyte char split by the byte limit is trimmed away, not emitted as U+FFFD
+    const split = append('a'.repeat(12) + 'é'.repeat(5), 16);
+    assert.equal(split.detail, 'a'.repeat(12) + '…');
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('appendAction rejects a project name that is not a project name', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'al-badproj-'));
+  try {
+    assert.equal(appendAction({ project: '../bad', action: 'act' }, { bank, cwd: bank, env: {}, now: 0 }), null);
+    assert.deepEqual(readActions({ project: '../bad', bank }), []);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
+
+test('appendAction: role falls back to ?, branch HEAD/? never claims, bad JSONL rows skipped', () => {
+  const bank = mkdtempSync(join(tmpdir(), 'al-claim-'));
+  try {
+    // claims owned by HEAD and ? would be picked up if the branch guards broke
+    const back = join(bank, 'work', 'p', 'backlog');
+    mkdirSync(back, { recursive: true });
+    writeFileSync(join(back, 'a.md'), 'x\n');
+    writeFileSync(join(back, 'a.claim'), 'HEAD\n');
+    writeFileSync(join(back, 'b.md'), 'x\n');
+    writeFileSync(join(back, 'b.claim'), '?\n');
+    const ts = Date.parse('2026-11-02T12:00:00.000Z');
+    const append = branch => appendAction(
+      { project: 'p', action: 'act', branch },
+      { bank, cwd: bank, env: {}, now: ts },
+    );
+    const r = append('main');
+    assert.equal(r.role, '?');
+    assert.equal(r.item, '');
+    assert.equal(append('HEAD').item, '');
+    assert.equal(append('?').item, '');
+    // a handle with no registered role entry also falls back to ?
+    assert.equal(appendAction({ project: 'p', action: 'act', branch: 'main', actor: 'solo' }, { bank, cwd: bank, env: {}, now: ts }).role, '?');
+
+    // bad JSONL rows (scalar, string, null) are skipped, good rows kept
+    writeFileSync(actionLedgerFile('p', ts, bank), '"str"\n5\nnull\n', { flag: 'a' });
+    const rows = readActions({ project: 'p', bank });
+    assert.equal(rows.length, 4);
+    assert.ok(rows.every(x => x && typeof x === 'object' && !Array.isArray(x)));
+
+    // an invalid project name never reads past the name check, even with rows present
+    mkdirSync(join(bank, 'bad', 'ledger'), { recursive: true });
+    writeFileSync(join(bank, 'bad', 'ledger', '2026-11.jsonl'), JSON.stringify({ t: new Date(ts).toISOString(), action: 'act' }) + '\n');
+    assert.deepEqual(readActions({ project: '../bad', bank }), []);
+  } finally {
+    rmSync(bank, { recursive: true, force: true });
+  }
+});
