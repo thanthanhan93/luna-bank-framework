@@ -35,6 +35,9 @@ jobs:
           npx --yes -p typescript@7.0.2 -p @types/node@26.6.11 sh -c 'tsc -p jsconfig.json --typeRoots "$(dirname "$(command -v tsc)")/../@types" --types node'
           echo "tsc non-strict check passed: 0 errors"
 
+      - name: "Type check strict (ratchet)"
+        run: node tools/strict-ratchet.mjs
+
       - name: Check added comments
         run: node tools/check-added-comments.mjs origin/${{ github.base_ref }}
 
