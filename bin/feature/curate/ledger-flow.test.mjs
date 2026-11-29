@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { runT, flow, rep, verify, commitC, inHead, g, put, LOG, runDir, putIn } from '../../testkit.mjs';
+import { runT, flow, rep, verify, commitC, inHead, put, LOG, runDir, putIn } from '../../testkit.mjs';
 import { validateDecision } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
@@ -64,7 +64,6 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
     '2026-01-02-0100-e.md': [c2('2026-01-02-0100-e.md'), c2('2026-01-02-0100-e.md', { line: 5, label: 'lesson', scope: 'p' }), c2('2026-01-02-0100-e.md', { line: 8, label: 'lesson', scope: 'global' }), c2('2026-01-02-0100-e.md', { line: 9, scope: 'ghost' })],
   }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id2).status, 0);
-  const facts = JSON.parse(readFileSync(runFiles(d2).claimsFact, 'utf8'));
   rep(d2, 'skip-note', { target: NOTE_TARGET, status: 'skip', reason: 'dup-note', summary: 'covered by x' });
   const lessons2 = Object.fromEntries(JSON.parse(readFileSync(runFiles(d2).claimsLesson, 'utf8')).map(x => [x.line, x.id]));
   wDrafts(d2, [

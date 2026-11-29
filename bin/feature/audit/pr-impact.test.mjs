@@ -206,7 +206,7 @@ test('two PRs merged in one week lists the other PR in same-period PRs and omits
   const unmerged = await runReport(['--pr', '403'], bank, { cwd: tmp(), project: 'proj', gh: { prView: () => openPr, mergedPrs: () => [] } });
   assert.equal(unmerged.status, 0, unmerged.stderr);
   assert.match(unmerged.stdout, /^merge date: missing \(not merged\)$/m);
-  assert.match(unmerged.stdout, /^target measure: session-cost-usd-per-week\n  missing \(not merged\)$/m);
+  assert.match(unmerged.stdout, /^target measure: session-cost-usd-per-week\n {2}missing \(not merged\)$/m);
   assert.doesNotMatch(unmerged.stdout, /before:|after:/);
 });
 
@@ -290,7 +290,7 @@ test('measure loader or compute error prints error under target measure instead 
     }),
   });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /^target measure: fix-prs-per-merged-pr\n  error: merged PRs unavailable$/m);
+  assert.match(r.stdout, /^target measure: fix-prs-per-merged-pr\n {2}error: merged PRs unavailable$/m);
   assert.doesNotMatch(r.stdout, /no dated series|before:|after:/);
 });
 

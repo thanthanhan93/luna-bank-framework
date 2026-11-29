@@ -1,6 +1,6 @@
 // curate commit: moves resolved logs to archive, runs checkData, writes commit body, syncs bank.
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { BANK } from '../../infra/roots.mjs';
 import { checkData } from '../check.mjs';
 import { syncBank, secretOf } from '../sync.mjs';

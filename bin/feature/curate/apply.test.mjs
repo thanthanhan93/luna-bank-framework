@@ -13,8 +13,8 @@ const apNoSha = d => {
   const aj = readJson(runFiles(d).apply);
   return {
     ...aj,
-    applied: aj.applied.map(({ sha256, shownAt, appliedAt, ...x }) => x),
-    declined: aj.declined.map(({ shownAt, appliedAt, ...x }) => x),
+    applied: aj.applied.map(e => { const x = { ...e }; delete x.sha256; delete x.shownAt; delete x.appliedAt; return x; }),
+    declined: aj.declined.map(e => { const x = { ...e }; delete x.shownAt; delete x.appliedAt; return x; }),
   };
 };
 const wDrafts = (d, arr) => putIn(runFiles(d).drafts, JSON.stringify(arr));
@@ -133,7 +133,7 @@ test('apply --show: MANIFEST line carries skipped-before', () => {
 
   const r = runT(b, 'curate', 'apply', '--run', id, '--show');
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.match(r.stdout, /p\/note-one  updated  claims=.*  adds note one  skipped-before=2026-10-01 thin: one-off/);
+  assert.match(r.stdout, /p\/note-one {2}updated {2}claims=.* {2}adds note one {2}skipped-before=2026-10-01 thin: one-off/);
 });
 
 test('apply --show: no manifest block when write/manifest.json absent', () => {
@@ -1011,7 +1011,7 @@ test('apply --yes: a ready run 40 days old still applies (no expiry)', () => {
 });
 
 test('findings: apply records a refused note and a dropped draft as dropped lines with their targets', () => {
-  const { b, id, d, A, B } = stagedNotes();
+  const { b, id, d, A } = stagedNotes();
   put(b, 'knowledge/demo/fresh.md', 'bank text\n');
   const t1 = 'rules/p/changed.md';
   wDrafts(d, [{ target: t1, summary: 's1', quote: 'q1', claims: [`${A}:4:1`] }]);

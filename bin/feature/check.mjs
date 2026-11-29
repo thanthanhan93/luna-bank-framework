@@ -312,8 +312,8 @@ function staleRefs(projects) {
   const exists = f => { if (!seen.has(f)) seen.set(f, existsSync(f)); return seen.get(f); };
   const has = (cwd, h) => !!cwd && spawnSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd, stdio: 'ignore' }).status === 0;
   const commit = h => { if (!ok.has(h)) ok.set(h, has(root, h) || has(BANK, h)); return ok.get(h); };
-  const LINE = /(?<![\w\/.:@<>*$~-])(~?\/?(?:[\w.@-]+\/)*[\w@-][\w.@-]*\.[A-Za-z]\w*):(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)/g;
-  const PATH = /(?<![\w\/.:@<>*$~})-])(~\/|\/|(?:[\w.@-]+\/)+)[\w.@\/-]*/g;
+  const LINE = /(?<![\w/.:@<>*$~-])(~?\/?(?:[\w.@-]+\/)*[\w@-][\w.@-]*\.[A-Za-z]\w*):(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)/g;
+  const PATH = /(?<![\w/.:@<>*$~})-])(~\/|\/|(?:[\w.@-]+\/)+)[\w.@/-]*/g;
   const COMMIT = /\bcommits?\s+`?([0-9a-f]{7,40})\b/gi;
   for (const p of ['global', ...projects]) for (const f of mds(noteDir(p))) {
     const rel = noteRel(p, f), mine = p === cur;

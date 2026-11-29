@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, mkbank } from '../testkit.mjs';
+import { mkbank } from '../testkit.mjs';
 import { DISPATCH_REL, PSTACK_MODELS_REL, parseModels } from './pstack-models.mjs';
 import { ROOT } from '../infra/roots.mjs';
 import {

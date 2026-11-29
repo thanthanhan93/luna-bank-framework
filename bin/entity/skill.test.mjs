@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, symlinkSync, realpathSync, readdirSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { ROOT } from '../infra/roots.mjs';
 import {
   SKILL_DESC_MAX, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR,
   skillsHome, projectSkillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
@@ -249,7 +248,7 @@ test('readSkillOverrides reports a malformed settings file on stderr and skips i
   writeFileSync(file, '{not json');
   const orig = process.stderr.write;
   let captured = '';
-  process.stderr.write = (s, ..._r) => { captured += String(s); return true; };
+  process.stderr.write = s => { captured += String(s); return true; };
   let out;
   try { out = readSkillOverrides({}, home, cwd); } finally { process.stderr.write = orig; }
   assert.deepEqual(out, {});

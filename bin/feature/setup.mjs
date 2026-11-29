@@ -685,7 +685,7 @@ function installGitHook(dest, target) {
   try { content = readFileSync(dest, 'utf8'); } catch { conflicts++; return say('conflict', dest, target); }
   if (content.includes(HOOK_CHAIN_START) && content.includes(HOOK_CHAIN_END)) return say('ok', dest, target);
   if (DRY) return say('would update', dest, target);
-  try { appendFileSync(dest, `\n${hookChainBlock(target)}`); } catch (e) { conflicts++; return say('failed', dest, target); }
+  try { appendFileSync(dest, `\n${hookChainBlock(target)}`); } catch { conflicts++; return say('failed', dest, target); }
   say('updated', dest, target);
 }
 

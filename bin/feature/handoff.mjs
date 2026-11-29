@@ -19,6 +19,7 @@ const HEADER = [
   'Read a listed log and remove its line right after; keep the log file.',
 ];
 
+// eslint-disable-next-line no-control-regex -- strips ASCII control chars from handoff entries
 const oneLine = s => String(s || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
 const registryPath = proj => join(BANK, 'work', proj, REGISTRY_FILE);
 const lockOpts = proj => ({

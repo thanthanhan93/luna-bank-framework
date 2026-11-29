@@ -76,6 +76,7 @@ function skillDraftProblems(R, d) {
   const problem = m => problems.push(`skill draft ${d.target}: ${m}`);
   const desc = d.description;
   if (typeof desc !== 'string' || !desc.trim()) problem('description missing');
+  // eslint-disable-next-line no-control-regex -- rejects ASCII control chars in skill descriptions
   else if (/[\x00-\x1f\u2028\u2029]/.test(desc)) problem('description must be one line, no control characters or line separators');
   else if (desc.length > SKILL_DESC_MAX) problem(`description over ${SKILL_DESC_MAX} chars`);
   else if (!canQuoteDesc(desc)) problem('description has a double quote or backslash');

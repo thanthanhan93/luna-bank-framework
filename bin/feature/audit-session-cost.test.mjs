@@ -22,7 +22,7 @@ const none = join(tmp(), 'absent.db');
 const full = (r, week) => ({ kind: 'session-cost', week, agent: 'main', model: '', project: '', directory: '', unmatched: 0, ...r });
 async function measured(rows, id, now = NOW) {
   const { runMeasures } = await import('./audit/measure-run.mjs'), bank = tmp();
-  appendRows(bank, rows.map(({ v, key, at, ...r }) => full(r, r.week)), new Date(now));
+  appendRows(bank, rows.map(row => { const r = { ...row }; delete r.v; delete r.key; delete r.at; return full(r, r.week); }), new Date(now));
   return new Map((await runMeasures({ bank, now, ids: [id] })).results.map(r => [`${r.id}|${r.period}`, r]));
 }
 

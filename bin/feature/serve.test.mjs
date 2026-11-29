@@ -7,7 +7,7 @@ import { request } from 'node:http';
 import { once } from 'node:events';
 import vm from 'node:vm';
 import { runInNewContext } from 'node:vm';
-import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank, SCRIPT as BANK_CLI } from '../testkit.mjs';
+import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 
 let putAge = 0;

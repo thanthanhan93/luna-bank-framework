@@ -54,13 +54,15 @@ test('context-size collect(): respects ctx.bank, computes numeric total, and emi
   assert.equal(p.total, p.rules + p.works + p.index + p.skills);
   assert.ok(p.session > g.session);
 
-  for (const { kind, ...fields } of rowsA) {
+  for (const row of rowsA) {
+    const fields = { ...row }; delete fields.kind;
     assert.deepEqual(checkRow('context-size', fields), []);
   }
 
   const rowsB = await collector.collect({ bank: bankB });
   assert.deepEqual(rowsB.map(r => r.scope).sort(), ['global', 'proj-beta']);
-  for (const { kind, ...fields } of rowsB) {
+  for (const row of rowsB) {
+    const fields = { ...row }; delete fields.kind;
     assert.equal(typeof fields.total, 'number');
     assert.deepEqual(checkRow('context-size', fields), []);
   }

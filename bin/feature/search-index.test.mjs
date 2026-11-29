@@ -17,7 +17,6 @@ const mk = () => {
   return b;
 };
 const stub = () => { const f = async ts => { f.n += ts.length; return ts.map(t => [/pool/i.test(t) ? 1 : 0, /backoff/i.test(t) ? 1 : 0, 0.1]); }; f.n = 0; return f; };
-const quiet = { warn: () => {} };
 
 test('incremental: unchanged not re-embedded, changed re-indexed, deleted removed', async () => {
   const b = mk(), e = stub();

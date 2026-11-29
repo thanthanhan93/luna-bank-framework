@@ -209,7 +209,7 @@ test('opencode subagent and agy child Stop work and invalid input fails open wit
 });
 
 test('recorded claude fixtures, command-position anchoring, target-project routing, agy self TypeName and opencode failed status', (t) => {
-  const { root, bank, repo, wt, proj, env } = makeSandbox(t);
+  const { root, bank, wt, proj, env } = makeSandbox(t);
   const parentRepo = join(root, 'parent-proj');
   mkdirSync(parentRepo, { recursive: true });
   execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: parentRepo });

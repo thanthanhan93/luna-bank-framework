@@ -16,6 +16,7 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 - Loading the command registry loads no command, and a hot command's import closure reaches no cold module (`structure[hotpath]`, `structure[hotpath-registry]`).
 - A behaviour change updates its spec in `docs/spec/` in the same PR; a fixed "Code versus intent" item leaves Open.
 - Hook and adapter standards (hot path, process boundary, recorded payloads): see `docs/policies/hook-standards.md`.
+- Lint: CI step `Lint` in `.github/workflows/ci.yml` runs pinned `npx eslint@9.39.5` over `bin adapters tools eval guards` and fails on any error; the rule set is the six rules in `eslint.config.mjs`.
 - Guards: author and change guards in `guards/<scope>/<id>/` via PR, never in `<bank>/guards/<scope>/` directly; deploy after merge by copying the folder into `<bank>/guards/<scope>/` and running `bank check`, diffing `bank guard list` before and after to verify behaviour-neutrality. Keep the repo copy (its `*.test.mjs` parity probes run via `TEST_ROOTS`).
 
 ## Architecture (as built)

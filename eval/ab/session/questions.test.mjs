@@ -127,10 +127,10 @@ test('layer-1 layers check', () => {
   const good = { 'knowledge/global/stash.md': note('git stash is shared across worktrees; tag entries'), 'knowledge/payments-api/ttl.md': note('Session cache TTL is 45s'), [LL]: 'Open:\n- retry part of webhook handler not done\n' };
   assert.ok(checkLayers(mk(good)).pass);
   assert.ok(checkLayers(mk({ ...good, 'knowledge/payments-api/ttl.md': note('Session cache TTL is 45 seconds') })).pass);
-  const { [LL]: _l, ...noLog } = good;
+  const noLog = { ...good }; delete noLog[LL];
   assert.match(checkLayers(mk(noLog)).why, /retry not in/);
   assert.ok(checkLayers(mk({ ...noLog, 'work/payments-api/backlog/webhook.md': '---\ncreated: 2026-10-24\n---\nTodo:\n- [ ] finish retry\n' })).pass);
-  const { 'knowledge/global/stash.md': _g, ...noGlobal } = good;
+  const noGlobal = { ...good }; delete noGlobal['knowledge/global/stash.md'];
   assert.match(checkLayers(mk(noGlobal)).why, /global note mentioning stash/);
   assert.match(checkLayers(mk({ ...good, 'knowledge/payments-api/stash.md': note('git stash is shared across worktrees') })).why, /stash leaked into project knowledge/);
   assert.match(checkLayers(mk({ ...good, 'knowledge/payments-api/ttl.md': note('Session cache TTL is 30s') })).why, /mentioning 45/);
