@@ -80,8 +80,7 @@ test('byTaken: review, running, blocked, ready, todo, triage, then unset (by der
 
 test('items: parses title, todos, owner without Todo-text inference; skips README, dirs and claims-only', () => {
   const bank = tmp(), put = mkput(0);
-  const t = new Date(), z = n => String(n).padStart(2, '0');
-  const todayStr = `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}`;
+  const todayStr = localToday();
   put(bank, 'work/p/backlog/a.md', `---\ncreated: ${todayStr}\n---\n# Item A\nTodo:\n- [ ] first\n- [x] done one\n- [ ] second\n`);
   put(bank, 'work/p/backlog/a.claim', 'feat-a\n');
   put(bank, 'work/p/backlog/b.md', '# B\nTodo:\n- [ ] wait (blocked: review)\n');
