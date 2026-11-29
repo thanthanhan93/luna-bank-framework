@@ -585,3 +585,10 @@ test('itemLine: [idle <n>d] is the last token when stale, absent when fresh or u
   assert.equal(itemLine({ id: 'do-x', title: 'Do x', idle: 3, idleTier: '' }), '- do-x');
   assert.equal(itemLine({ id: 'do-x', title: 'Do x' }), '- do-x');
 });
+
+test('itemLine and formatShow: display <key> <title> when key is present and title alone without key', () => {
+  assert.equal(itemLine({ id: 'do-x', key: 'LBF-42', title: 'Do x', kind: 'fix', status: 'ready' }), '- LBF-42 Do x [fix] [ready]');
+  assert.equal(itemLine({ id: 'do-x', key: 'LBF-42', title: 'Do it differently' }), '- LBF-42 Do it differently');
+  assert.equal(formatShow('---\nkey: LBF-42\nkind: feat\nstatus: ready\n---\n# My Item\nIntent: ship\n', 'my-item'), '---\nkey: LBF-42\nkind: feat\nstatus: ready\n---\n# LBF-42 My Item\nIntent: ship\n');
+  assert.equal(formatShow('---\nkind: feat\nstatus: ready\n---\n# My Item\nIntent: ship\n', 'my-item'), '---\nkind: feat\nstatus: ready\n---\n# My Item\nIntent: ship\n');
+});
