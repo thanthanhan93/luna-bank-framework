@@ -34,7 +34,7 @@ match-content: <regex>             # optional
 - `event` is the canonical Claude Code hook JSON; adapters normalise tool names (opencode `shell` arrives as `Bash`).
 - `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`) or `''` when unavailable; the check keeps its own files there (counters, markers).
 - The check decides only; the engine performs the effect. `detail` is the guard's own words, appended to the message; it must not carry the fact's value, and `detail` itself is clipped to 200 chars.
-- It runs in an isolated child process whose stdout and stderr are discarded. The runtime check is bounded at the `budgets.guard_check_budget_fraction` share of `timeouts.guard_dispatch_ms` (env `BANK_GUARD_CHECK_BUDGET_FRACTION`, `BANK_GUARD_DISPATCH_TIMEOUT_MS`); `timeouts.guard_check_ms` (env `BANK_GUARD_CHECK_TIMEOUT_MS`) bounds fixture runs only. Any failure fails open and is recorded.
+- Keep the check fast: it runs in a child process with a time limit, its stdout and stderr are discarded, and any failure or timeout fails open.
 - A guard folder is copied by hand into `guards/<scope>/`: keep `check.mjs` free of imports outside `node:` builtins; a test file beside it may load the framework through `BANK_FRAMEWORK`.
 
 ## Stateful guard
@@ -45,7 +45,7 @@ Per-type caps of that example live in a table inside each `check.mjs`; `BANK_TOO
 
 ## CLI limits
 
-One declaration runs on every CLI; `CELLS` and `UNROUTED` in `bin/entity/guard.mjs` own the supported and unrouted `(event, effect)` cells, and the CLI adapters (`hooks/hooks.json`, `adapters/opencode/bank.js`) own per-CLI event wiring, host reply limits, and child/dispatched fields.
+One declaration runs on every CLI.
 On opencode, a guard that must spare a dispatched top-level worker passes an event whose `top_level_worker` is `true`.
 
 ## Effects
