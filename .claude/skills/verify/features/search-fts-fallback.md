@@ -5,7 +5,7 @@ Search FTS fallback verifies `bank search --index`, keyword (`bm25`) search when
 ## Sub-features
 
 - `search-index` builds `$MEMORY_BANK/.cache/bank.db` without hanging when Ollama is unreachable.
-- `search-fts-cli` returns matching note paths with `bm25=` via `bank search <term> --fts-only --json`.
+- `search-fts-cli` returns matching note paths with a `bm25` field via `bank search <term> --fts-only --json`.
 - `search-http` returns matching `hits` for `GET /api/search?q=<term>` and `{ status: "", hits: [] }` for empty `q`.
 
 ## How to get to it (user POV)
