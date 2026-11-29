@@ -78,3 +78,25 @@ test('runClaude uses injected spawn with env allowlist and parses stream output'
   assert.equal(seenOpts.env.MEMORY_BANK, '/tmp/b');
   assert.equal(seenOpts.stdio[0], 'ignore');
 });
+
+test('buildClaudeArgs supports stdin mode (no prompt), outputFormat: null, allowedTools, and addDirs', () => {
+  const judgeArgs = buildClaudeArgs({ prompt: 'grade', model: 'haiku', outputFormat: null });
+  assert.equal(judgeArgs.includes('--output-format'), false);
+  assert.deepEqual(judgeArgs, ['-p', 'grade', '--model', 'haiku']);
+
+  const curateArgs = buildClaudeArgs({
+    model: 'sonnet',
+    systemPromptFile: '/tmp/sys.md',
+    allowedTools: ['Read', 'Write'],
+    disableSlashCommands: true,
+    noSessionPersistence: true,
+    addDirs: ['/tmp/bank', '/tmp/repo'],
+  });
+  assert.deepEqual(curateArgs, [
+    '-p', '--model', 'sonnet', '--system-prompt-file', '/tmp/sys.md',
+    '--output-format', 'stream-json', '--verbose',
+    '--allowedTools', 'Read', 'Write',
+    '--disable-slash-commands', '--no-session-persistence',
+    '--add-dir', '/tmp/bank', '--add-dir', '/tmp/repo',
+  ]);
+});

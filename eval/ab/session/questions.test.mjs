@@ -5,7 +5,7 @@ import { join, dirname } from 'node:path';
 import { checkCorrectionLogged, checkNoNewKnowledge, checkRenamed, checkInvalidatedNotDeleted, checkCorrectionFormatted, checkChangeFormatted, checkKnowledgeNote, checkRuleEdit, checkLayers, commits, hmacRel, hmacNote, ttlNote, questions } from './questions.mjs';
 import * as Q from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
-import { tmp } from '../bin/testkit.mjs';
+import { tmp } from '../../../bin/testkit.mjs';
 
 const ctx = (files = {}, bankFiles = {}, text = '') => {
   const root = tmp('qt-'), repo = join(root, 'repo'), bank = join(root, 'bank');

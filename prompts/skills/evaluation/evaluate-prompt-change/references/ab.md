@@ -3,9 +3,9 @@
 Pick the case source by the change; run only the cases the change touches.
 
 ## Fixture suites
-- Session behaviour (recall, rules, leakage, writes): `node eval/run.mjs --only <ids> --repeat 3 --model sonnet`, once from each checkout; when the branch changed `eval/`, copy the branch `eval/` into the old checkout first. Dry check: `node eval/run.mjs --dry`.
-- Curate roles: `node eval/curate-roles/run.mjs --only <cases> --models sonnet --repeat 3`, then the same with `--framework <old checkout>`. Dry check: `--dry`.
-- Search ranking (no model): `node eval/search.mjs` on both checkouts.
+- Session behaviour (recall, rules, leakage, writes): `node eval/ab/session/run.mjs --only <ids> --repeat 3 --model sonnet --old --new`. Dry check: `node eval/ab/session/run.mjs --dry`.
+- Curate roles: `node eval/ab/curate-roles/run.mjs --only <cases> --models sonnet --repeat 3 --old --new` (or `--framework <old checkout>`). Dry check: `--dry`.
+- Search ranking (no model): `node eval/ab/search/search.mjs --old --new`.
 - Curate extractor on audited logs: `eval/curate-pilot/README.md`.
 
 ## Replay a failed input

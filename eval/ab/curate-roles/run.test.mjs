@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import * as runner from './run.mjs';
-import { tmp } from '../../bin/testkit.mjs';
+import { tmp } from '../../../bin/testkit.mjs';
 import { CASES } from './cases.mjs';
-import { ROLES } from '../../bin/feature/curate/runner.mjs';
+import { ROLES } from '../../../bin/feature/curate/runner.mjs';
 
 const { parseStream, plan } = runner;
 
@@ -109,6 +109,27 @@ test('callEnv: NINEROUTER vars unset leave no ANTHROPIC_* keys, never the string
   assert.ok(!Object.values(e).includes('undefined'));
 });
 
+test('callEnv: NINEROUTER vars unset do not leak ANTHROPIC_* from host ~/.claude/settings.json', () => {
+  const fakeHome = tmp('roles-home-');
+  mkdirSync(join(fakeHome, '.claude'), { recursive: true });
+  writeFileSync(join(fakeHome, '.claude', 'settings.json'), JSON.stringify({
+    env: {
+      ANTHROPIC_BASE_URL: 'http://host-leak:1234',
+      ANTHROPIC_AUTH_TOKEN: 'sk-host-leak',
+      ANTHROPIC_API_KEY: 'sk-api-leak',
+    },
+  }));
+  const prevHome = process.env.HOME;
+  process.env.HOME = fakeHome;
+  try {
+    const e = runner.callEnv({ PATH: '/bin', HOME: fakeHome }, '/cfg', '/bank');
+    const anthropicKeys = Object.keys(e).filter(k => k.startsWith('ANTHROPIC_'));
+    assert.deepEqual(anthropicKeys, []);
+  } finally {
+    process.env.HOME = prevHome;
+  }
+});
+
 test('AGENTS.writer: prompt carries stage= only for cases that set ctx.stage', () => {
   const A = runner.AGENTS, base = { bank: '/b', slug: 'demo/x', facts: '/f', report: '/r' };
   assert.match(A.writer.prompt({ ...base, stage: '/b/.cache/curate/eval/stage' }), /\nout=\/r\nstage=\/b\/\.cache\/curate\/eval\/stage\n$/);
@@ -121,7 +142,7 @@ test('toolScope: Write and Edit cover the root, which holds the stage dir', () =
 });
 
 test('roleSlice: writer slice from the framework under test carries Where behaviour facts live', () => {
-  const s = runner.roleSlice(join(import.meta.dirname, '../..'), 'writer', tmp('roles-slice-'));
+  const s = runner.roleSlice(join(import.meta.dirname, '../../..'), 'writer', tmp('roles-slice-'));
   assert.match(s, /## Where behaviour facts live/);
   assert.match(s, /## The knowledge test/);
 });

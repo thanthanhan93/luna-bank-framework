@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { tmp } from '../bin/testkit.mjs';
-import { cfgDefault } from '../bin/infra/config.mjs';
+import { tmp } from '../../../bin/testkit.mjs';
+import { cfgDefault } from '../../../bin/infra/config.mjs';
 const OUT_MAX = cfgDefault('context.slice_max_chars');
 import { questions } from './questions.mjs';
 import { build, dryRun, runQuestions } from './run.mjs';
 
 const RUN_MJS = new URL('./run.mjs', import.meta.url).pathname;
-const PROTOCOL_DIR = new URL('../prompts/protocol', import.meta.url).pathname;
+const PROTOCOL_DIR = new URL('../../../prompts/protocol', import.meta.url).pathname;
 const RESULTS_DIR = new URL('./results', import.meta.url).pathname;
 
 function makeFakeClaude(dir) {
@@ -540,7 +540,7 @@ test('invariant: a padded run does not change the rules output budget', () => {
   const rulesHook = cfg.hooks.SessionStart[0].hooks.map(h => h.command).find(c => c.includes('context rules'));
   assert.ok(rulesHook && !/budget|OUT_MAX|max/i.test(rulesHook), `unexpected budget override in hook: ${rulesHook}`);
 
-  const bankMjs = new URL('../bin/bank.mjs', import.meta.url).pathname;
+  const bankMjs = new URL('../../../bin/bank.mjs', import.meta.url).pathname;
   const chk = spawnSync('node', [bankMjs, 'check'], { cwd: e.bank, env: { ...process.env, MEMORY_BANK: e.bank }, encoding: 'utf8' });
   assert.equal(chk.status, 1);
   assert.match(chk.stdout, new RegExp(`context rules \\(${q.project}\\): \\d+ chars, limit ${OUT_MAX}`));
@@ -550,4 +550,29 @@ test('invariant: a padded run does not change the rules output budget', () => {
   assert.match(out, /# Bank rules past the output cap:/);
   assert.match(out, /zz-pad-/);
   assert.match(out, /esm\.md|ADR-14/);
+});
+
+test('runQuestions: --cap backfills id, group, pass=false, why on skipped items', async () => {
+  const qs = questions.slice(0, 2);
+  const res = await runQuestions(qs, { dry: true, cap: 0 });
+  assert.equal(res.length, 2);
+  for (let i = 0; i < qs.length; i++) {
+    assert.equal(res[i].skipped, true);
+    assert.equal(res[i].id, qs[i].id);
+    assert.equal(res[i].group, qs[i].group);
+    assert.equal(res[i].pass, false);
+    assert.equal(res[i].why, 'cost cap reached');
+  }
+});
+
+test('--old --new: saved JSON results carry variant old/new', () => {
+  const r = runEvalCli(['--old', '--new', '--only', 'recall-1', '--model', 't-ab'], {
+    spec: { default: { stdout: JSON.stringify({ type: 'result', result: '340ms docs/slo.md:12' }) + '\n' } },
+  });
+  try {
+    assert.equal(r.status, 0, r.stderr);
+    const data = JSON.parse(readFileSync(r.resultFile, 'utf8'));
+    assert.equal(data.results.length, 2);
+    assert.deepEqual(data.results.map(x => x.variant), ['old', 'new']);
+  } finally { r.cleanup(); }
 });
