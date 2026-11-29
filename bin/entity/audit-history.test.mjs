@@ -73,11 +73,14 @@ test('migrate: a line whose kind is an array is not merged', () => {
   assert.equal(readHistory(b).length, 0);
 });
 
-test('migrate: only rows the new file lacks are appended; a reappearing old file merges again without duplicates', () => {
+test('migrate: only rows the new file lacks are appended; a reappearing old file merges again without duplicates', t => {
+  const errs = [];
+  t.mock.method(console, 'error', m => errs.push(m));
   const b = tmp(), shared = row('snapshot', '2026-W40');
   put(b, `audit/history.jsonl`, `${shared}\n`);
-  put(b, `${OLD}/history.jsonl`, `${shared}\n${row('snapshot', '2026-W41')}\n{torn\n${row('nope', 'k')}\n`);
+  put(b, `${OLD}/history.jsonl`, `${shared}\nnull\n123\n${row('snapshot', '2026-W41')}\n{torn\n${row('nope', 'k')}\n`);
   assert.equal(migrateAudit(b).merged, 1);
+  assert.equal(errs.length, 0);
   assert.deepEqual(readHistory(b).map(r => r.key), ['2026-W40', '2026-W41']);
   put(b, `${OLD}/history.jsonl`, `${row('snapshot', '2026-W41')}\n${row('snapshot', '2026-W42')}\n`);
   assert.equal(migrateAudit(b).merged, 1);
@@ -137,6 +140,7 @@ test('lastSnapshotAt: returns latest non-partial finite snapshot timestamp, skip
     JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W40', week: '2026-W40', at: '2026-10-01T00:00:00Z' }),
     JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W41|partial', week: '2026-W41', partial: true, at: '2026-10-10T00:00:00Z' }),
     JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W42', week: '2026-W42', at: '2026-10-03T00:00:00Z' }),
+    JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W44', week: '2026-W44', at: '2026-10-02T00:00:00Z' }),
     JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W43', week: '2026-W43', at: 'not-a-date' }),
     '{"kind":"snapshot",torn',
   ].join('\n') + '\n');
