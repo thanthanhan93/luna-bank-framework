@@ -1,4 +1,4 @@
-// Collects audit report data, curate cache metrics, and period-summarized measure views. Used by: tools/audit-dashboard.mjs, tools/audit-dashboard/render.mjs, tools/audit-dashboard/render-charts.mjs, tools/audit-dashboard/render-tabs.mjs, tools/audit-dashboard/verify.mjs.
+// Collects audit report data, curate cache metrics, and period-summarized measure views. Used by: tools/audit-dashboard.mjs, tools/audit-dashboard/render.mjs, tools/audit-dashboard/render-charts.mjs, tools/audit-dashboard/render-tabs.mjs, tools/audit-dashboard/verify.mjs, tools/audit-dashboard.test.mjs.
 import { existsSync, openSync, closeSync, readdirSync, readFileSync, unlinkSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
