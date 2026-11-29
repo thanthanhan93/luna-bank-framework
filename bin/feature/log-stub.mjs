@@ -39,6 +39,7 @@ export function logStub(input) {
   return stubRun(h, proj, dir);
 }
 
+// eslint-disable-next-line no-control-regex -- replaces ASCII control chars with spaces
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
 const snip = (t, n) => clip(redact(one(t)), n);
 

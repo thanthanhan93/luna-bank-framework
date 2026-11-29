@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { put, g, runT as run, runId, SCRIPT, KN, rep, inHead, verify, commitC, flow, mkrepo, putIn } from '../../testkit.mjs';
+import { put, g, runT as run, runId, KN, rep, inHead, verify, commitC, flow, putIn } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
 test('commit: resolved logs and stubs moved to archive; exact bytes preserved without stamp', () => {

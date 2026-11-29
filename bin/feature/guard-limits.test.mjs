@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tmp } from '../testkit.mjs';
 import { readdirSync } from 'node:fs';
-import { join } from 'node:path';
 import { DISPATCH_TIMEOUT_MS, unclaimed, claim, withDeadline } from './guard-limits.mjs';
 
 const withEnv = (vars, fn) => {

@@ -38,12 +38,6 @@ export function walkFields(buf, cb, path = '', depth = 0) {
   }
 }
 
-const varint = (buf, i) => {
-  let v = 0, shift = 0, b;
-  do { if (i >= buf.length) return null; b = buf[i++]; v += (b & 0x7f) * Math.pow(2, shift); shift += 7; } while (b & 0x80);
-  return v;
-};
-
 // Wire bytes for a length-delimited field: key (a full varint; fields above 15 need two
 // bytes), length, payload.
 function tagged(field, payload) {

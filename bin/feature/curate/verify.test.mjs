@@ -3,7 +3,7 @@ import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, utimesSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { summaryLines, validateReport, appendTodo, outcomeLines } from './index.mjs';
+import { validateReport, appendTodo, outcomeLines } from './index.mjs';
 import { lessonGroups, readReports } from './reports.mjs';
 import { repair } from './repair.mjs';
 import { tmp, put, g, runT, runT as run, runId, runDir, prepBank, KN, rep, verify, flow, commitC, putIn } from '../../testkit.mjs';

@@ -9,6 +9,7 @@ import { claimedBy } from './backlog.mjs';
 import { isProjectName } from './project.mjs';
 import { orcaTerminalHandle, readRoleEntry } from './role-map.mjs';
 
+// eslint-disable-next-line no-control-regex -- strips ASCII control chars from ledger lines
 const cleanLine = s => String(s ?? '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
 const cleanToken = s => cleanLine(s);
 

@@ -40,6 +40,7 @@ function cosine(a, b) {
 export const VI_ONLY = 'vi-only';
 const SYLLABLE = /^(ngh|ng|nh|ch|gh|gi|kh|ph|qu|th|tr|[bcdghklmnprstvx])?(uye|uya|ieu|uoi|uou|oai|oay|oeo|uay|ia|ie|ua|uo|ai|ao|au|ay|eo|eu|iu|oa|oe|oi|ui|uy|ue|[aeiouy])(ch|ng|nh|c|m|n|p|t)?$/;
 const TECH = new Set('git ui map api tag log app bot cli bin top pin hit chat sem'.split(' '));
+// eslint-disable-next-line no-control-regex -- detects non-ASCII characters for language classification
 const wordsOf = q => String(q).match(/[\p{L}\p{N}]+/gu) || [], nonAscii = w => /[^\x00-\x7f]/.test(w);
 const orAll = ws => ws.map(w => `"${w}"`).join(' OR ');
 export const ftsQuery = q => {
@@ -215,7 +216,7 @@ async function runQuery(bank, query, { k, mode, embed, model, warn, budgetMs }) 
     const skipFts = fq === VI_ONLY && mode === 'hybrid' && sem;
     const topN = cfg('search.candidate_pool_count'), minCos = cfg('search.min_cosine_similarity');
     const fmap = new Map(mode === 'sem' || skipFts ? [] : db.prepare("SELECT path, bm25(fts, 0, 5, 1) r, 0 s FROM fts WHERE fts MATCH ? ORDER BY r LIMIT ?").all(q, topN).map(r => [r.path, { bm25: -r.r, snippet: '' }]));
-    const semList = sem ? [...sem].filter(([p, v]) => v.cos >= minCos).sort((a, b) => b[1].cos - a[1].cos).slice(0, topN).map(x => x[0]) : [];
+    const semList = sem ? [...sem].filter(([, v]) => v.cos >= minCos).sort((a, b) => b[1].cos - a[1].cos).slice(0, topN).map(x => x[0]) : [];
     const inSem = new Set(semList);
     const ranked = mode === 'sem' ? semList.map(path => ({ path, score: sem.get(path).cos }))
       : mode === 'fts' ? [...fmap].map(([path, v]) => ({ path, score: v.bm25 }))

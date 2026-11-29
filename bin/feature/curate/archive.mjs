@@ -33,7 +33,6 @@ function runSourceFiles(R) {
   ];
 }
 
-function outcomeSrcFiles(entry) { return srcFilesOf(entry); }
 function srcFilesOf(entry) {
   if (Array.isArray(entry?.claims) && entry.claims.length) {
     return [...new Set(entry.claims.filter(c => typeof c === 'string').map(logOf).filter(Boolean))];

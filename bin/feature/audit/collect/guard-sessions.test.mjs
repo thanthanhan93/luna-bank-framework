@@ -62,7 +62,8 @@ test('guard-sessions collect(): counts distinct raw signal files per ended week 
     { kind: 'guard-sessions', week: PAST_WEEK, platform: 'opencode', sessions: 1 },
   ]);
 
-  for (const { kind, week, ...fields } of rows) {
+  for (const row of rows) {
+    const fields = { ...row }; delete fields.kind; delete fields.week;
     assert.deepEqual(checkRow('guard-sessions', fields), []);
   }
 

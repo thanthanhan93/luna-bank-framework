@@ -1,5 +1,5 @@
 // Collector for kind `curate-units`: one row per run dir with units.json (units and budget per run).
-import { existsSync, readdirSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tryJson } from '../../../infra/util.mjs';
 import { curateDir } from '../../../entity/cache.mjs';

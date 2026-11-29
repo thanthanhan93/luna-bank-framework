@@ -56,7 +56,7 @@ function claudeRecords(h) {
   return jsonl(h.transcript_path).flatMap(recordToUserTurns).concat(subRecords(h));
 }
 
-export function applies(h, sid) { return !!h.transcript_path; }
+export function applies(h) { return !!h.transcript_path; }
 
 export function read(h, sid) {
   const records = claudeRecords(h), main = records.filter(o => !o._sub);

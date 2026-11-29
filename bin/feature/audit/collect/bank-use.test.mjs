@@ -31,7 +31,8 @@ const ctx = (bank, root, history = []) => ({ bank, now: NOW, history, root, open
 test('bank-use: one row per session of an ended week with search counts and bank-relative reads', async () => {
   const bank = mkbank(), rows = await collector.collect(ctx(bank, transcripts(bank, 10)));
   assert.equal(rows.length, 1);
-  const { kind, week, ...f } = rows[0];
+  const { week, ...f } = rows[0];
+  delete f.kind;
   assert.equal(week, isoWeek(new Date(iso(10))));
   assert.deepEqual([f.platform, f.session, f.searches, f.reads], ['claude-code', 's1', { calls: 3, known: 2, zero: 1 }, ['knowledge/alpha/new.md']]);
   assert.deepEqual(checkRow('bank-use', f), []);

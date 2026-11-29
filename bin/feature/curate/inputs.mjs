@@ -1,6 +1,6 @@
 // curate inputs: write the run-dir input files the drafter prompts read.
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { dirname } from 'node:path';
 import { indexItems } from '../../entity/note.mjs';
 import { rulesOf } from '../../entity/rule.mjs';
 import { BANK } from '../../infra/roots.mjs';

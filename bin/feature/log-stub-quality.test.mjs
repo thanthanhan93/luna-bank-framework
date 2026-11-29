@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { rmSync, mkdtempSync, writeFileSync, readFileSync, existsSync, realpathSync, readdirSync, chmodSync, utimesSync } from 'node:fs';
-import { tmpdir, homedir } from 'node:os';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, mkput, mkbank, g, run, mkrepo, stub, jl, uMsg, tUse, tRes, stubIn } from '../testkit.mjs';
+import { SCRIPT, tmp, mkput, mkbank, g, run, mkrepo, jl, uMsg, tUse, tRes, stubIn } from '../testkit.mjs';
 
 
 const put = mkput(0);
@@ -114,10 +114,10 @@ test('K1 stub: user turns, user text with L pointers, denied, bank writes, redac
 test('K2 stub: signals section is the tool error count plus error text, after the other sections', () => {
   const bank = tmp(), repo = mkrepo('k2'), dir = join(bank, 'work/k2/log'), tr = join(tmp(), 't.jsonl');
   const errRes = JSON.stringify({ timestamp: '2026-01-01T00:00:01Z', message: { content: [{ type: 'tool_result', tool_use_id: 'x1', is_error: true, content: 'ExitPlanMode disabled' }] } });
-  writeFileSync(tr, jl(uMsg('go'), ...[1, 2, 3].map(i => uMsg('[Request interrupted by user]'))) + errRes + '\n');
+  writeFileSync(tr, jl(uMsg('go'), ...[1, 2, 3].map(() => uMsg('[Request interrupted by user]'))) + errRes + '\n');
   stubIn(bank, repo, { session_id: 'k2k2k2k2-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
   const t = readFileSync(join(dir, readdirSync(dir)[0]), 'utf8');
-  assert.match(t, /\n\nsignals:\n- tool errors: 1\n  - ExitPlanMode disabled\n\nCurator:/); assert.doesNotMatch(t, /interrupts:|classifier outage|denials:|longest tool wait/);
+  assert.match(t, /\n\nsignals:\n- tool errors: 1\n {2}- ExitPlanMode disabled\n\nCurator:/); assert.doesNotMatch(t, /interrupts:|classifier outage|denials:|longest tool wait/);
 });
 
 test('K4 stub: none when cwd is under os.tmpdir() (symlink-resolved) and the bank is not temp', () => {

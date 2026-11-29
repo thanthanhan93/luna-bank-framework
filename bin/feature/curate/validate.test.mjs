@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
-import { writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { validateBatch, validateReport } from './schema.mjs';
 import { runT as run, runDir, runId, prepBank } from '../../testkit.mjs';
@@ -257,7 +257,7 @@ test('validateBatch: a curatable log line with no candidate is an error (E2)', (
 });
 
 test('findings: validate records every batch error line on each call, with src for an out-of-range line', () => {
-  const { b, id, d, A, B, C, c } = validateSetup();
+  const { b, id, d, A, B, c } = validateSetup();
   putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A, { line: 999 })], [B]: [c(B)] }));
   let r = run(b, 'curate', 'validate', '--run', id);
   assert.equal(r.status, 1);

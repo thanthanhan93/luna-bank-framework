@@ -88,7 +88,6 @@ export async function snapshotBank(msgFile = '') {
 export async function syncBank(msgFile = '') {
   const snapRes = await snapshotBank(msgFile);
   for (const m of snapRes.messages) console[m.level](m.text);
-  const stopErr = snapRes.stop ? snapRes.messages.find(m => m.level === 'error')?.text.replace(/^bank sync: /, '') : '';
   const res = snapRes.stop ? { code: snapRes.code, unpushed: '' } : await pushBank();
   return res;
 }
