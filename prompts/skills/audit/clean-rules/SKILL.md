@@ -24,7 +24,7 @@ description: "The user asks to clean up, dedupe, compress or audit bank rules or
   - promote: the item holds no project-specific data and every project using the framework needs it; recommend a PR that extends the prompt file owning that topic (File roles row), then removes the bank copy.
   - keep-global: personal preference or machine-specific; no change.
 - Promote test: without this item, a project that only has the framework repeats the miss.
-- Edits to prompt files land in an item worktree through a PR; run the cheapest rung of prompt-standards "Testing prompt changes" that can catch the change.
+- Edits to prompt files land in an item worktree through a PR; run the minimum methods prompt-standards "Testing prompt changes" sets for the change.
 
 ## Report
 

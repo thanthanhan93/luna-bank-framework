@@ -35,20 +35,25 @@ Product prompt files: `prompts/protocol/`, `prompts/skills/`, `prompts/commands/
 ## Testing prompt changes
 Applies to any edit of text an agent reads (`prompts/protocol/`, `prompts/skills/`, `prompts/commands/`, `prompts/agents/`, `rules/`, hook output in `bin/feature/context.mjs`). Question answered: is the new text better, or at least not worse, than the old.
 
-Pick the cheapest rung that can catch the change; climb only when it cannot.
+Methods, their steps and commands: `prompts/skills/evaluation/evaluate-prompt-change/`.
 
-| Rung | Checks | Model | Run |
-|-|-|-|-|
-| Dry self-check | fixtures and harness load, batch plan | no | `node eval/run.mjs --dry` |
-| Unit tests, bank check | code logic, bank format, context budget | no | `node --test --test-reporter=dot bin/ adapters/ tools/`; `node bin/bank.mjs check` |
-| Search eval | ranking of fts, sem, hybrid vs rg | no | `node eval/search.mjs` |
-| Session eval | bank changes agent behaviour (recall, rules, leakage, writes) | yes | `node eval/run.mjs --only <ids> --repeat 3` |
-| Curate roles | extractor, writer, drafter on fixture cases | yes | `eval/curate-roles/README.md` |
-| Pilot | a pipeline step finds the audited points | yes | `eval/curate-pilot/README.md` |
-| Smoke | a real flow runs end to end in a sandbox bank | yes | `eval/curate-pilot/setup.sh`, then `/curate` |
+Minimum per change; when several rows apply, run each:
 
-- Write the question first and see it fail on the old text: a test that never failed proves nothing.
+| Change | Minimum |
+|-|-|
+| Wording, a pointer, a cited key or number | Static, then Probe on each changed sentence |
+| How a role judges (`prompts/agents/`, curate agents) | A/B on the role's fixture cases |
+| Steps of a skill or command | A/B replaying an input that failed or reaches the changed step |
+| A skill `description` | Trigger |
+| Hook output, an adapter, a pipeline step | Live smoke |
+| A change claimed behaviour-neutral (move, refactor, port) | A/B on corner inputs |
+
+- Write the check before running it: for a fix, see it fail on the old text; for a behaviour-neutral change, old and new give the same result. A check that never failed proves nothing.
 - Check final state and tool calls, never the agent's words. Script before judge.
-- Compare old against new: same questions, harness, model; only the text differs; old = `origin/main`; `--repeat 3`.
+- Compare old against new: same cases, harness and model; only the text differs; old = `origin/main`; at least 3 runs per text for a model method.
 - Classify every fail before editing again: definition (text wrong), check (question wrong), infra (timeout, model error: rerun), flaky.
-- Isolation: the harness sets `MEMORY_BANK` and `CLAUDE_CONFIG_DIR`; run smoke only on a sandbox bank, never on the real one.
+- Isolation: run every model method on a sandbox bank and an empty `CLAUDE_CONFIG_DIR`, never on the real bank or the user's CLI config.
+- A green suite and a reviewer APPROVE do not test a prompt change; the minimum above does.
+- Report each method run with its command, head SHA and result, and each minimum method not run; a head that only got a merge or rebase was not re-run.
+- A method that cannot run is reported as not run, never replaced by reasoning.
+- Static runs without asking; a method that calls a model runs only after the user approves the plan; a minimum method the user declines is reported as not run.
