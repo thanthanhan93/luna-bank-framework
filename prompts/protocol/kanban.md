@@ -13,7 +13,7 @@ Who moves a backlog item through its statuses, and when. Item format and command
   - When work finishes in-session without meeting those conditions, no item is needed.
   - Once in the item worktree, run `backlog claim <id>` and name the id and Intent in that turn's reply.
   - At handoff, never create, claim or edit items.
-- Running: right after the claim, the mover runs `backlog assign <id> <agent>`, then `backlog status <id> running`; when an Orca worker owns the item, add `--dispatch <id>` after `worker-start` returns the dispatch id.
+- Running: right after the claim, the mover runs `backlog assign <id> <agent>`, then `backlog status <id> running`; when an Orca worker owns the item, record its dispatch id on the item (`backlog.md` `status`) once `worker-start` returns it.
 - Todo:
   - After each log write, before opening the item's PR, before reporting a unit done, and before turning away from an unfinished item, update the linked item's Todo through `backlog todo`.
   - Before each `backlog todo --done` call, run `backlog show <id>`; indices renumber after every call.
@@ -21,7 +21,7 @@ Who moves a backlog item through its statuses, and when. Item format and command
   - Before opening the PR, tick finished Todo lines; after it opens, tick any line the opening finished.
   - After the PR opens, the mover runs `backlog status <id> review`.
   - When a dispatcher reads a PR-opening or PR-updating `worker_done`, the dispatcher sets `review` in that turn before any other reply or dispatch.
-- Blocked: on a wait for the owner (plan approval, merge approval, a choice), the mover runs `backlog status <id> blocked --comment "<what is needed>"`.
+- Blocked: on a wait for the owner (plan approval, merge approval, a choice), the mover sets `blocked` with a comment naming what is needed (`backlog.md` `status`).
 - Done:
   - When the PR merges, `backlog sync` closes the item.
   - Before closing by hand with `backlog done`, run `git fetch` and confirm `git branch -r --contains <sha>` lists `origin/<default-branch>`.

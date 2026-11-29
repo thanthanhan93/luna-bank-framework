@@ -32,9 +32,9 @@ match-content: <regex>             # optional
 
 - `export default (event, ctx) => boolean | { fire: boolean, detail?: string }`, sync or async.
 - `event` is the canonical Claude Code hook JSON; adapters normalise tool names (opencode `shell` arrives as `Bash`).
-- `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`, created by the dispatcher) or `''` when unavailable; the check keeps its own files there (counters, markers).
+- `ctx.state.dir` is the guard's state dir (`<bank>/.cache/guard-state/<scope>/<id>`) or `''` when unavailable; the check keeps its own files there (counters, markers).
 - The check decides only; the engine performs the effect. `detail` is the guard's own words, appended to the message; it must not carry the fact's value, and `detail` itself is clipped to 200 chars.
-- It runs in an isolated child process whose stdout and stderr are discarded. The runtime check is bounded at 75% of `timeouts.guard_dispatch_ms` (`config/defaults.json`, env `BANK_GUARD_DISPATCH_TIMEOUT_MS`, per `bin/feature/guard-dispatch.mjs`); `timeouts.guard_check_ms` (`config/defaults.json`, env `BANK_GUARD_CHECK_TIMEOUT_MS`) bounds fixture runs only. Any failure fails open and is recorded.
+- It runs in an isolated child process whose stdout and stderr are discarded. The runtime check is bounded at the `budgets.guard_check_budget_fraction` share of `timeouts.guard_dispatch_ms` (env `BANK_GUARD_CHECK_BUDGET_FRACTION`, `BANK_GUARD_DISPATCH_TIMEOUT_MS`); `timeouts.guard_check_ms` (env `BANK_GUARD_CHECK_TIMEOUT_MS`) bounds fixture runs only. Any failure fails open and is recorded.
 - A guard folder is copied by hand into `guards/<scope>/`: keep `check.mjs` free of imports outside `node:` builtins; a test file beside it may load the framework through `BANK_FRAMEWORK`.
 
 ## Stateful guard
