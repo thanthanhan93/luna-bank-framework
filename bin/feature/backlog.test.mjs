@@ -9,6 +9,7 @@ const SHARED_BANK = tmp('bl-bank-');
 process.env.MEMORY_BANK = SHARED_BANK;
 const { backlogMain } = await import('./backlog.mjs');
 const backlogEntity = await import('../entity/backlog.mjs');
+const { writeRoleEntry, roleMissLogPath } = await import('../entity/role-map.mjs');
 const { itemRel, bdirRel, backlogOf } = backlogEntity;
 
 async function bl(cwd, ...args) {
@@ -649,7 +650,7 @@ test('backlog status: validates transitions, assignee, waits-on, intent, blocked
   assert.equal((await bl(repo, 'status', 'main-task', 'blocked', '--comment', 'owner approves merge', '--project', 'st1')).status, 0);
   const blkTxt = readFileSync(f, 'utf8');
   assert.match(blkTxt, /^status: blocked$/m);
-  assert.match(blkTxt, /^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} dispatcher: owner approves merge$/m);
+  assert.match(blkTxt, /^- \d{4}-\d{2}-\d{2} \d{2}:\d{2} user: owner approves merge$/m);
 
   assert.equal((await bl(repo, 'status', 'main-task', 'ready', '--waits-on', 'x', '--project', 'st1')).status, 2);
   assert.equal((await bl(repo, 'status', 'main-task', 'review', '--dispatch', 'ctx_2', '--project', 'st1')).status, 2);
@@ -674,9 +675,9 @@ test('backlog assign & comment: append-only Comments history, preserves Notes, v
   assert.match(txt, /## Notes\nimportant handoff\n## Comments\n/);
   const comments = txt.split('## Comments\n')[1].trim().split('\n');
   assert.equal(comments.length, 4);
-  assert.match(comments[0], /dispatcher: assignee antigravity$/);
-  assert.match(comments[1], /dispatcher: assignee antigravity -> opencode: out of quota$/);
-  assert.match(comments[2], /opencode: plan written ready$/);
+  assert.match(comments[0], /user: assignee antigravity$/);
+  assert.match(comments[1], /user: assignee antigravity -> opencode: out of quota$/);
+  assert.match(comments[2], /user: plan written ready$/);
   assert.match(comments[3], /dispatcher: worker exited$/);
 });
 
@@ -1410,4 +1411,70 @@ test('backlog add and status: --measure, --cause and --catchable write header li
   assert.equal(withStatus.status, 0, withStatus.stderr);
   assert.match(readFileSync(pf, 'utf8'), /^status: review$/m);
   assert.match(readFileSync(pf, 'utf8'), /^Measure: recorded-mistakes$/m);
+});
+
+test('backlog author identity: --by wins over role-map, role-map over user, no handle gives user, comment ignores assignee', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('auth1');
+  put(bank, 'work/auth1/backlog/it.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: ready\nassignee: opencode\n---\n# It\nIntent: x\nTodo:\n');
+  const f = join(bank, 'work/auth1/backlog/it.md');
+  writeRoleEntry('term_auth1', 'reviewer', { bank });
+
+  const prevHandle = process.env.ORCA_TERMINAL_HANDLE;
+  try {
+    delete process.env.ORCA_TERMINAL_HANDLE;
+    assert.equal((await bl(repo, 'comment', 'it', 'no-handle comment', '--project', 'auth1')).status, 0);
+    assert.equal((await bl(repo, 'status', 'it', 'blocked', '--comment', 'no-handle blocked', '--project', 'auth1')).status, 0);
+    assert.equal((await bl(repo, 'assign', 'it', 'antigravity', '--project', 'auth1')).status, 0);
+
+    process.env.ORCA_TERMINAL_HANDLE = 'term_auth1';
+    assert.equal((await bl(repo, 'comment', 'it', 'role comment', '--project', 'auth1')).status, 0);
+    assert.equal((await bl(repo, 'status', 'it', 'blocked', '--comment', 'role blocked', '--project', 'auth1')).status, 0);
+    assert.equal((await bl(repo, 'assign', 'it', 'claude', '--project', 'auth1')).status, 0);
+
+    assert.equal((await bl(repo, 'comment', 'it', 'explicit comment', '--by', 'dispatcher', '--project', 'auth1')).status, 0);
+    assert.equal((await bl(repo, 'status', 'it', 'blocked', '--comment', 'explicit blocked', '--by', 'brainstormer', '--project', 'auth1')).status, 0);
+    assert.equal((await bl(repo, 'assign', 'it', 'opencode', '--by', 'dispatcher', '--project', 'auth1')).status, 0);
+  } finally {
+    if (prevHandle === undefined) delete process.env.ORCA_TERMINAL_HANDLE;
+    else process.env.ORCA_TERMINAL_HANDLE = prevHandle;
+  }
+
+  const comments = readFileSync(f, 'utf8').split('## Comments\n')[1].trim().split('\n');
+  assert.equal(comments.length, 9);
+  assert.match(comments[0], /user: no-handle comment$/);
+  assert.match(comments[1], /user: no-handle blocked$/);
+  assert.match(comments[2], /user: assignee opencode -> antigravity$/);
+  assert.match(comments[3], /reviewer: role comment$/);
+  assert.match(comments[4], /reviewer: role blocked$/);
+  assert.match(comments[5], /reviewer: assignee antigravity -> claude$/);
+  assert.match(comments[6], /dispatcher: explicit comment$/);
+  assert.match(comments[7], /brainstormer: explicit blocked$/);
+  assert.match(comments[8], /dispatcher: assignee claude -> opencode$/);
+});
+
+test('backlog comment: ORCA_AGENT_LAUNCH with unregistered handle does not poll or write role-map miss log', async () => {
+  const bank = SHARED_BANK, repo = mkrepo('auth2');
+  put(bank, 'work/auth2/backlog/it.md', '---\ncreated: 2026-11-21\nkind: feat\nstatus: ready\n---\n# It\nIntent: x\nTodo:\n');
+  const f = join(bank, 'work/auth2/backlog/it.md');
+  const missLog = roleMissLogPath(bank);
+  rmSync(missLog, { force: true });
+
+  const prevHandle = process.env.ORCA_TERMINAL_HANDLE;
+  const prevLaunch = process.env.ORCA_AGENT_LAUNCH;
+  let res;
+  try {
+    process.env.ORCA_AGENT_LAUNCH = '1';
+    process.env.ORCA_TERMINAL_HANDLE = 'term_unregistered';
+    res = await bl(repo, 'comment', 'it', 'orca unregistered', '--project', 'auth2');
+  } finally {
+    if (prevHandle === undefined) delete process.env.ORCA_TERMINAL_HANDLE;
+    else process.env.ORCA_TERMINAL_HANDLE = prevHandle;
+    if (prevLaunch === undefined) delete process.env.ORCA_AGENT_LAUNCH;
+    else process.env.ORCA_AGENT_LAUNCH = prevLaunch;
+  }
+
+  assert.equal(res.status, 0, res.stderr);
+  assert.equal(res.stderr, '');
+  assert.equal(existsSync(missLog), false);
+  assert.match(readFileSync(f, 'utf8'), /user: orca unregistered$/m);
 });

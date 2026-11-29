@@ -277,7 +277,7 @@ test('sync: concurrent comment while gh runs is preserved in done/ and never lea
   assert.match(doneTxt, /^Done: PR 7 merged 2026-11-05, branch feat-s$/m);
   assert.equal(existsSync(join(bdir(s), 'a.md')), false);
   if (Number(readFileSync(join(outs, 'c.rc'), 'utf8')) === 0) {
-    assert.match(doneTxt, /antigravity: late review note/);
+    assert.match(doneTxt, /user: late review note/);
   }
 });
 

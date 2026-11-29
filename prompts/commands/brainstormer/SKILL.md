@@ -15,6 +15,7 @@ It runs in the main checkout: create no worktree, edit no repo file, start no wo
    Put the context a lead needs in `## Notes`.
    Never run `bank backlog status` to move a lane: the dispatcher moves items (`prompts/protocol/kanban.md`).
    `bank backlog status <id> --intent "<s>"` to edit Intent without a lane is allowed.
+   Pass `--by brainstormer` on any `bank backlog comment` call.
 4. **Hand off only after the user confirms.**
    Before sending, tell the user which items you will send and to which dispatcher, and wait for the user to confirm the send; never send on your own initiative.
    A user message that itself orders the send (gửi cho dispatcher) counts as confirmation.
