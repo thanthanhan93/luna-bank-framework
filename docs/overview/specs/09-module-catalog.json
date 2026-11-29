@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "af37f4f870d8d48b980906a9e91797bf67c9a9ef"
+      "revision": "516b6612789f6e2b25d49d0b606e3e0fa8b7fce0"
     },
     "legend": {
       "entries": {
@@ -3437,12 +3437,31 @@
       ]
     },
     {
+      "id": "bin_infra_shell_parse_mjs",
+      "type": "security",
+      "label": "shell-parse.mjs",
+      "sublabel": "Shell command, heredoc, and flag…",
+      "pos": [
+        40,
+        2140
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/shell-parse.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_time_mjs",
       "type": "security",
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        40,
+        266,
         2140
       ],
       "size": [
@@ -3461,7 +3480,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        266,
+        492,
         2140
       ],
       "size": [
@@ -3885,6 +3904,7 @@
         "bin_infra_opencode_db_mjs",
         "bin_infra_roots_mjs",
         "bin_infra_secrets_mjs",
+        "bin_infra_shell_parse_mjs",
         "bin_infra_time_mjs",
         "bin_infra_util_mjs"
       ],
