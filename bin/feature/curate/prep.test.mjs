@@ -181,6 +181,7 @@ test('prep: all logs of a live session are held', () => {
   put(b, L + '2026-01-01-0200-b.md', LOG(sid), 3 * 3600);
   put(b, L + '2026-01-01-0300-stub-live1234.md', `session: ${sid}\ntranscript: /tmp/x.jsonl\nsignals:\n- work\n`, 3 * 3600);
   put(b, L + '2026-01-01-0400-other.md', LOG('other-session'), 3 * 3600);
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, HOME: home, MEMORY_BANK: b };
   delete env.CLAUDE_CONFIG_DIR;
   const r = spawnSync('node', [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
@@ -492,6 +493,7 @@ test('prep: an unclosed log without session: settles at 2h idle even while anoth
   put(home, pidPath, JSON.stringify({ pid: process.pid, sessionId: 'live1234-aaaa', cwd: repo }), 0);
   put(b, L + A, '# idle\n\nFacts:\n- a fact\n', 3 * 3600);
   put(b, L + B, '# fresh\n\nFacts:\n- fresh fact\n', 30 * 60);
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, HOME: home, MEMORY_BANK: b };
   delete env.CLAUDE_CONFIG_DIR;
   const r = spawnSync('node', [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
@@ -504,7 +506,7 @@ test('unitText: every numbered line the extractor sees is a line of the unit log
   const { unitText } = await import('./sections.mjs');
   const log = ['---', 'session: s1', '---', 'Done:', '- x', 'Lessons:', '- a', 'Facts:', '- b'].join('\n');
   const stub = Array.from({ length: 40 }, (_, i) => i === 30 ? 'signals:' : `line ${i}`).join('\n');
-  const text = unitText({ log: '2026-01-01-0100-log.md', stub: '2026-01-01-0101-stub-abcd1234.md' }, log, stub);
+  const text = unitText({ log: '2026-01-01-0100-log.md', stub: '2026-01-01-0101-stub-abcd1234.md' }, log);
   const nums = [...text.matchAll(/^(\d+): /gm)].map(m => Number(m[1]));
   const logLines = log.split('\n').length;
   assert.ok(nums.length > 0, 'unit text carries numbered lines');
@@ -564,6 +566,7 @@ test('prep session-end gate: live pid idle >2h keeps log; dead pid curates at on
   const b = mkbank(), home = tmp(), L = 'work/p/log/';
   const dead = deadPid();
   const prepIn = () => {
+    /** @type {NodeJS.ProcessEnv} */
     const env = { ...process.env, HOME: home, MEMORY_BANK: b };
     delete env.CLAUDE_CONFIG_DIR;
     return spawnSync(process.execPath, [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
@@ -591,6 +594,7 @@ test('prep session-end gate: live pid idle >2h keeps log; dead pid curates at on
 test('prep session-end gate: sessionless log under 2h old is not taken', () => {
   const b = mkbank(), home = tmp(), L = 'work/p/log/';
   put(b, L + '2026-01-01-0100-sessionless-30m.md', '# recent\n\nFacts:\n- a fact\n', 30 * 60);
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, HOME: home, MEMORY_BANK: b };
   delete env.CLAUDE_CONFIG_DIR;
   const r = spawnSync(process.execPath, [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });

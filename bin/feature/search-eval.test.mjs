@@ -54,6 +54,7 @@ test('eval/ab/search default bank resolves via ~/.config/luna-bank/bank symlink 
   mkdirSync(target);
   mkdirSync(join(home, '.config', 'luna-bank'), { recursive: true });
   symlinkSync(target, join(home, '.config', 'luna-bank', 'bank'));
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, HOME: home };
   delete env.MEMORY_BANK;
   const r = spawnSync('node', ['-e', "import('../../eval/ab/search/search.mjs').then(m => console.log(m.defaultBank ? m.defaultBank() : 'no defaultBank'))"], { env, cwd: new URL('.', import.meta.url).pathname, encoding: 'utf8' });

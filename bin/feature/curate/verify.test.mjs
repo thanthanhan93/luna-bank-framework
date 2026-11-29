@@ -944,6 +944,7 @@ test('verify: bad skill drafts fail with skill draft / target message', () => {
   const { b, id, d, stage, draft } = skillSetup();
   const t = 'skills/global/x/SKILL.md';
   const nodesc = draft(t); delete nodesc.description;
+  /** @type {Array<[ReturnType<typeof draft>, RegExp]>} */
   const cases = [
     [nodesc, new RegExp(`skill draft ${t}: description`)],
     [draft(t, { description: 'a'.repeat(251) }), new RegExp(`skill draft ${t}: description .*250`)],
@@ -989,12 +990,14 @@ test('verify: skill draft rejects invalid match_command and accepts valid one', 
   const { b, id, d, stage, draft } = skillSetup();
   const t = 'skills/global/x/SKILL.md';
   stage(t);
-  for (const [val, re] of [
+  /** @type {Array<[string | number, RegExp]>} */
+  const matchCases = [
     ['([', new RegExp(`skill draft ${t}: match-command is not a valid regex`)],
     ['', new RegExp(`skill draft ${t}: match-command must be one quoted regex`)],
     [123, new RegExp(`skill draft ${t}: match-command must be one quoted regex`)],
     ['a\nb', new RegExp(`skill draft ${t}: match-command must be one quoted regex`)],
-  ]) {
+  ];
+  for (const [val, re] of matchCases) {
     wDrafts(d, [draft(t, { match_command: val })]);
     const r = verify(b, id);
     assert.equal(r.status, 1, r.stdout);

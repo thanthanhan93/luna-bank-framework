@@ -18,11 +18,11 @@ async function bl(cwd, ...args) {
   let stdout = '', stderr = '';
   console.log = (...a) => { stdout += a.map(String).join(' ') + '\n'; };
   console.error = (...a) => { stderr += a.map(String).join(' ') + '\n'; };
-  process.stdout.write = (chunk, enc, cb) => {
+  process.stdout.write = /** @type {typeof process.stdout.write} */ ((chunk, enc, cb) => {
     stdout += typeof chunk === 'string' ? chunk : Buffer.from(chunk).toString();
-    if (typeof enc === 'function') enc(); else cb?.();
+    if (typeof enc === 'function') /** @type {(err?: Error) => void} */ (enc)(); else cb?.();
     return true;
-  };
+  });
   process.chdir(cwd);
   try {
     const status = await backlogMain(args);

@@ -5,12 +5,15 @@ import { existsSync, readFileSync, symlinkSync, lstatSync, writeFileSync } from 
 import { join } from 'node:path';
 import { installDependencySkills } from './dependency-install.mjs';
 
+/** @param {(url?: string) => Promise<{ ok: boolean, status: number, text: () => Promise<string> } | void>} fn @returns {typeof fetch} */
+const asFetch = fn => /** @type {typeof fetch} */ (/** @type {unknown} */ (fn));
+
 test('installs skills into destDir on fresh directory and reports source and status', async () => {
   const destDir = tmp();
-  const mockFetch = async (url) => {
+  const mockFetch = asFetch(async (url) => {
     const name = url.includes('search') ? '9router-web-search' : '9router-web-fetch';
     return { ok: true, status: 200, text: async () => `---\nname: ${name}\ndescription: ${name}\n---\n# Valid body` };
-  };
+  });
   const res = await installDependencySkills({ destDir, dryRun: false, fetchFn: mockFetch });
   assert.equal(res.ok, true);
   assert.ok(existsSync(join(destDir, '9router-web-search', 'SKILL.md')));
@@ -24,10 +27,10 @@ test('installs skills into destDir on fresh directory and reports source and sta
 test('overwrites existing valid skill without backup and reports overwritten: true', async () => {
   const destDir = tmp();
   put(destDir, '9router-web-search/SKILL.md', '---\nname: 9router-web-search\ndescription: old\n---\n# Old body');
-  const mockFetch = async () => ({
+  const mockFetch = asFetch(async () => ({
     ok: true, status: 200,
     text: async () => '---\nname: 9router-web-search\ndescription: new\n---\n# New body'
-  });
+  }));
   const res = await installDependencySkills({ destDir, dryRun: false, fetchFn: mockFetch, dependencies: [{ name: '9router-web-search', url: 'http://test' }] });
   assert.equal(res.ok, true);
   assert.equal(readFileSync(join(destDir, '9router-web-search', 'SKILL.md'), 'utf8').includes('New body'), true);
@@ -42,10 +45,10 @@ test('safely replaces destination symlink itself without touching symlink target
   const skillDir = join(destDir, '9router-web-search');
   symlinkSync(foreignDir, skillDir);
 
-  const mockFetch = async () => ({
+  const mockFetch = asFetch(async () => ({
     ok: true, status: 200,
     text: async () => '---\nname: 9router-web-search\ndescription: fresh\n---\n# Body'
-  });
+  }));
   const res = await installDependencySkills({ destDir, dryRun: false, fetchFn: mockFetch, dependencies: [{ name: '9router-web-search', url: 'http://test' }] });
   assert.equal(res.ok, true);
   assert.equal(lstatSync(skillDir).isSymbolicLink(), false, 'symlink replaced with real directory');
@@ -55,7 +58,7 @@ test('safely replaces destination symlink itself without touching symlink target
 test('preserves valid old version with warning when download fails', async () => {
   const destDir = tmp();
   put(destDir, '9router-web-search/SKILL.md', '---\nname: 9router-web-search\ndescription: old\n---\n# Old valid body');
-  const mockFetch = async () => ({ ok: false, status: 500, text: async () => 'err' });
+  const mockFetch = asFetch(async () => ({ ok: false, status: 500, text: async () => 'err' }));
   const res = await installDependencySkills({ destDir, dryRun: false, fetchFn: mockFetch, dependencies: [{ name: '9router-web-search', url: 'http://test' }] });
   assert.equal(res.ok, true);
   assert.ok(res.warnings.length > 0);
@@ -66,7 +69,7 @@ test('preserves valid old version with warning when download fails', async () =>
 test('fails when download fails and existing old version is invalid', async () => {
   const destDir = tmp();
   put(destDir, '9router-web-search/SKILL.md', 'invalid corrupted file');
-  const mockFetch = async () => ({ ok: false, status: 500, text: async () => 'err' });
+  const mockFetch = asFetch(async () => ({ ok: false, status: 500, text: async () => 'err' }));
   const res = await installDependencySkills({ destDir, dryRun: false, fetchFn: mockFetch, dependencies: [{ name: '9router-web-search', url: 'http://test' }] });
   assert.equal(res.ok, false);
   assert.ok(res.errors.length > 0);
@@ -85,7 +88,7 @@ test('returns error when download fails and no old version exists', async () => 
 test('regular file at skill path reports conflict and remains untouched', async () => {
   const destDir = tmp(), skillPath = join(destDir, '9router-web-search');
   writeFileSync(skillPath, 'user file');
-  const mockFetch = async () => ({ ok: true, status: 200, text: async () => '---\nname: 9router-web-search\ndescription: Search\n---\n# Body' });
+  const mockFetch = asFetch(async () => ({ ok: true, status: 200, text: async () => '---\nname: 9router-web-search\ndescription: Search\n---\n# Body' }));
   let res;
   await assert.doesNotReject(async () => { res = await installDependencySkills({ destDir, fetchFn: mockFetch, dependencies: [{ name: '9router-web-search', url: 'http://test' }] }); });
   assert.equal(res.ok, false);
@@ -96,7 +99,7 @@ test('regular file at skill path reports conflict and remains untouched', async 
 test('dry run does not fetch or write to filesystem', async () => {
   const destDir = tmp();
   let called = false;
-  const mockFetch = async () => { called = true; };
+  const mockFetch = asFetch(async () => { called = true; });
   const res = await installDependencySkills({ destDir, dryRun: true, fetchFn: mockFetch });
   assert.equal(called, false);
   assert.equal(existsSync(join(destDir, '9router-web-search')), false);

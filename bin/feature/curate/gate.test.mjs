@@ -15,6 +15,7 @@ const { cfgDefault } = await import('../../infra/config.mjs');
 const FAILED_COOLDOWN_MS = cfgDefault('curate.failed_cooldown_ms');
 
 const H = 36e5, D = 864e5;
+/** @param {string} cache @param {string} id @param {{ project?: string, status?: Record<string, unknown>, files?: string[] }} [opts] */
 const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
   const d = join(cache, id);
   mkdirSync(d, { recursive: true });
@@ -25,7 +26,17 @@ const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
 const logs = (proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-01-${String(i + 1).padStart(2, '0')}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`); };
 const yes = () => true;
 const env = { NINEROUTER_KEY: 'k', NINEROUTER_URL: 'http://r' };
-const spy = (answer = true) => { const f = async url => { f.calls.push(url); if (answer instanceof Error) throw answer; return answer; }; f.calls = []; return f; };
+/** @param {boolean | Error} [answer] @returns {((url: string) => Promise<boolean>) & { calls: string[] }} */
+const spy = (answer = true) => {
+  /** @type {string[]} */
+  const calls = [];
+  const f = Object.assign(
+    /** @param {string} url */
+    async url => { calls.push(url); if (answer instanceof Error) throw answer; return answer; },
+    { calls },
+  );
+  return f;
+};
 const run = (project, cacheDir, o = {}) => gate({ project, cacheDir, which: yes, env, ping: spy(), ...o });
 
 test('gate: ok holds the lock; second call locked; release frees it', async () => {
@@ -133,9 +144,10 @@ test('gate: default ping treats any HTTP response as answering and a dead port a
   const { createServer } = await import('node:http');
   logs('g9', 10);
   const srv = createServer((_, res) => { res.statusCode = 404; res.end(); });
-  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  await new Promise(r => srv.listen(0, '127.0.0.1', /** @type {() => void} */ (r)));
   try {
-    const url = `http://127.0.0.1:${srv.address().port}`;
+    const addr = /** @type {import('node:net').AddressInfo} */ (srv.address());
+    const url = `http://127.0.0.1:${addr.port}`;
     assert.deepEqual(await gate({ project: 'g9', cacheDir: tmp(), which: yes, env: { ...env, NINEROUTER_URL: url } }), { ok: true, project: 'g9' });
   } finally { srv.close(); }
   assert.deepEqual(await gate({ project: 'g9', cacheDir: tmp(), which: yes, env: { ...env, NINEROUTER_URL: 'http://127.0.0.1:1' } }), { ok: false, reason: 'no-router' });

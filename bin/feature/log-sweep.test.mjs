@@ -85,6 +85,7 @@ test('ledger: markSeen/readSeen roundtrip, last write wins, self-ignored cache, 
 });
 
 const fakeSource = items => ({ SWEEP_EVENT: 'fake sweep', idOf: s => s.slice(0, 8), since: null, list(since) { this.since = since; return items.map(i => ({ transcript_path: `/t/${i.session_id}.jsonl`, cwd: '/w', ...i })); } });
+/** @param {boolean | Error} [result] */
 const mkWriter = (result = true) => { const calls = []; const w = input => { calls.push(JSON.parse(input)); if (result instanceof Error) throw result; return result; }; w.calls = calls; return w; };
 const NOW2 = Date.UTC(2026, 0, 10), IDLE = NOW2 - 3 * H;
 
@@ -236,6 +237,7 @@ test('log-sweep CLI session-end gate: live pid idle >2h skipped; dead pid idle 1
   writeFileSync(join(sdir, `${dead}.json`), JSON.stringify({ pid: dead, sessionId: 'dead2222-bbbb', cwd: repo }));
   addTr('nopd3333-cccc', 90 * 60);
   addTr('nopd4444-dddd', 3 * 3600);
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, HOME: home, MEMORY_BANK: bank };
   delete env.CLAUDE_CONFIG_DIR;
   const r = spawnSync(process.execPath, [SCRIPT, 'log-sweep'], { env, cwd: tmp(), encoding: 'utf8' });

@@ -37,6 +37,7 @@ const mod = await import('./backlog-sync.mjs');
 const { syncBacklog } = mod;
 const { readActions } = await import('../entity/action-ledger.mjs');
 
+/** @param {{ link?: boolean, item?: string, cache?: Record<string, unknown>, isolated?: boolean }} [opts] */
 const setup = ({ link = true, item = '# a\n\n- [ ] merge step\n', cache, isolated = false } = {}) => {
   const bank = isolated ? tmp() : SHARED_BANK;
   if (!isolated) {

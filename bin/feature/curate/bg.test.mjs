@@ -22,7 +22,22 @@ const reset = () => { rmSync(cache, { recursive: true, force: true }); delete pr
 const env = { NINEROUTER_KEY: 'k', NINEROUTER_URL: 'http://r' };
 const okGate = (ping = async () => true) => o => gate({ ...o, which: () => true, env, ping });
 const refuse = reason => async () => ({ ok: false, reason });
-const fakeSpawn = () => { const f = (cmd, argv, opts) => { f.calls.push({ cmd, argv, opts }); const c = new EventEmitter(); c.unref = () => {}; setImmediate(() => c.emit('spawn')); return c; }; f.calls = []; return f; };
+/** @returns {typeof import('node:child_process').spawn & { calls: { cmd: string, argv: string[], opts: { detached?: boolean, env: Record<string, string | undefined> } }[] }} */
+const fakeSpawn = () => {
+  /** @type {{ cmd: string, argv: string[], opts: { detached?: boolean, env: Record<string, string | undefined> } }[]} */
+  const calls = [];
+  const f = /** @type {typeof import('node:child_process').spawn & { calls: typeof calls }} */ (/** @type {unknown} */ (Object.assign(
+    /** @param {string} cmd @param {string[]} argv @param {{ detached?: boolean, env: Record<string, string | undefined> }} opts */
+    (cmd, argv, opts) => {
+      calls.push({ cmd, argv, opts });
+      const c = /** @type {import('node:child_process').ChildProcess} */ (/** @type {unknown} */ (Object.assign(new EventEmitter(), { unref: () => {} })));
+      setImmediate(() => c.emit('spawn'));
+      return c;
+    },
+    { calls },
+  )));
+  return f;
+};
 const capture = async fn => {
   const out = [], e = console.error, l = console.log;
   console.error = (...a) => out.push(a.join(' ')); console.log = (...a) => out.push(a.join(' '));
@@ -90,7 +105,11 @@ test('--bg-run with the right token runs the driver; wrong or missing token exit
 
 test('spawn error releases the lock; quiet exit 0, otherwise exit 1', async () => {
   reset();
-  const bad = () => { const c = new EventEmitter(); c.unref = () => {}; setImmediate(() => c.emit('error', new Error('ENOENT boom'))); return c; };
+  const bad = /** @type {typeof import('node:child_process').spawn} */ (/** @type {unknown} */ (() => {
+    const c = /** @type {import('node:child_process').ChildProcess} */ (/** @type {unknown} */ (Object.assign(new EventEmitter(), { unref: () => {} })));
+    setImmediate(() => c.emit('error', new Error('ENOENT boom')));
+    return c;
+  }));
   const q = await capture(() => curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: okGate(), spawnImpl: bad }));
   assert.equal(q.code, 0);
   assert.deepEqual(q.out, []);
@@ -308,8 +327,10 @@ test('curateBg: --once is added to the child argv only for an explicit --project
 test('curateBg --bg-run --once: only the explicit project runs although others qualify', async () => {
   const f = chainFx([], ['bb', 'cc']);
   assert.ok(takeLock(cache)); process.env.BANK_BG_LOCK = lockToken(cache);
+  /** @type {string[]} */
   const ran = [];
-  const driver = async ({ project }) => { releaseLock(cache, lockToken(cache)); ran.push(project); mkready(`r${ran.length}`, project); return 0; };
+  /** @type {(opts: Record<string, unknown>) => Promise<number>} */
+  const driver = async ({ project }) => { const p = /** @type {string} */ (project); releaseLock(cache, lockToken(cache)); ran.push(p); mkready(`r${ran.length}`, p); return 0; };
   try { assert.equal(await curateBg(['--bg-run', '--project', 'aa', '--once'], { driver, gateImpl: f.gateImpl }), 0); } finally { delete process.env.BANK_BG_LOCK; delete process.env.BANK_BG; }
   assert.deepEqual(ran, ['aa']);
 });

@@ -49,7 +49,7 @@ const world = (cfg = {}) => {
     if (role === 'drafter') putIn(runFiles(rd).drafts, JSON.stringify(cfg.drafts ?? []));
     return { ok: true, costUsd: cfg.noCost ? undefined : 0.01 };
   };
-  const run = (extra = {}) => runDriver({ project: 'demo', mode: 'bg', cacheDir, bank: join(cacheDir, '..'), bankJs: '/stub/bank.mjs', spawnImpl, spawnRoleImpl, preflightImpl: async () => cfg.preflight ?? null, ...extra });
+  const run = (extra = {}) => runDriver(/** @type {Parameters<typeof runDriver>[0]} */ (/** @type {unknown} */ ({ project: 'demo', mode: 'bg', cacheDir, bank: join(cacheDir, '..'), bankJs: '/stub/bank.mjs', spawnImpl, spawnRoleImpl, preflightImpl: async () => cfg.preflight ?? null, ...extra })));
   const status = () => existsSync(runFiles(runDir).status) ? JSON.parse(readFileSync(runFiles(runDir).status, 'utf8')) : null;
   return { cacheDir, cli, roles, run, status, runDir, lockGone: () => !existsSync(join(cacheDir, 'bg.lock')) };
 };
@@ -510,10 +510,12 @@ test('driver resume: a missing batch output re-asks the extractor only', async (
 });
 
 test('driver resume: refuses a run that is not failed or belongs to another project', async () => {
-  for (const [mut, msg] of [
+  /** @type {Array<[(d: string) => void, RegExp]>} */
+  const cases = [
     [(d) => putIn(runFiles(d).status, JSON.stringify({ state: 'ready', project: 'demo', at: Date.now() })), /only a failed run resumes/],
     [(d) => putIn(runFiles(d).status, JSON.stringify({ state: 'failed', project: 'other', at: Date.now() })), /belongs to other/],
-  ]) {
+  ];
+  for (const [mut, msg] of cases) {
     const w = world();
     failedRun(w);
     mut(w.runDir);
@@ -675,7 +677,7 @@ test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class ti
     return { ok: true, costUsd: 0.01 };
   };
   const timeoutMs = cliTestTimeoutMs();
-  const rc1 = await runDriver({ project: 'demo', mode: 'bg', cacheDir, bank, bankJs: fakeBankJs, cliTimeoutMs: timeoutMs, spawnRoleImpl, preflightImpl: async () => null });
+  const rc1 = await runDriver(/** @type {Parameters<typeof runDriver>[0]} */ (/** @type {unknown} */ ({ project: 'demo', mode: 'bg', cacheDir, bank, bankJs: fakeBankJs, cliTimeoutMs: timeoutMs, spawnRoleImpl, preflightImpl: async () => null })));
   assert.equal(rc1, 1);
   const st1 = JSON.parse(readFileSync(runFiles(runDir).status, 'utf8'));
   assert.deepEqual([st1.state, st1.step, st1.error, st1.class], ['failed', 'grep', 'timeout', 'timeout']);
@@ -683,7 +685,7 @@ test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class ti
 
   rmSync(slowFlag);
   takeLock(cacheDir);
-  const rc2 = await runDriver({ project: 'demo', mode: 'bg', cacheDir, bank, bankJs: fakeBankJs, cliTimeoutMs: Math.max(timeoutMs, 5000), spawnRoleImpl, preflightImpl: async () => null, resume: '20260101-000000-demo' });
+  const rc2 = await runDriver(/** @type {Parameters<typeof runDriver>[0]} */ (/** @type {unknown} */ ({ project: 'demo', mode: 'bg', cacheDir, bank, bankJs: fakeBankJs, cliTimeoutMs: Math.max(timeoutMs, 5000), spawnRoleImpl, preflightImpl: async () => null, resume: '20260101-000000-demo' })));
   assert.equal(rc2, 0);
   assert.equal(JSON.parse(readFileSync(runFiles(runDir).status, 'utf8')).state, 'ready');
 });

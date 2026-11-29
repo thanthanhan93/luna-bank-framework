@@ -66,6 +66,7 @@ test('decide: bad regex in match -> error bad-regex:match-command, fire false', 
 });
 
 test('decide: check.mjs returning true, false, and {fire, detail}', async () => {
+  /** @type {Array<[string, { fire: boolean, detail?: string }]>} */
   const cases = [
     ['true', { fire: true }],
     ['false', { fire: false }],

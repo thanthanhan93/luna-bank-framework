@@ -31,7 +31,7 @@ async function drive(roles = {}) {
     putIn(out, JSON.stringify(v));
     return { ok: true, costUsd: 0 };
   };
-  const code = await runDriver({ project: 'p', mode: 'bg', cacheDir, bank: b, spawnImpl, spawnRoleImpl, preflightImpl: async () => null });
+  const code = await runDriver(/** @type {Parameters<typeof runDriver>[0]} */ (/** @type {unknown} */ ({ project: 'p', mode: 'bg', cacheDir, bank: b, spawnImpl, spawnRoleImpl, preflightImpl: async () => null })));
   const status = readJ(runFiles(dir).status);
   return { b, id: basename(dir), code, status, F: runFiles(dir), findings: readFindings(dir) };
 }
