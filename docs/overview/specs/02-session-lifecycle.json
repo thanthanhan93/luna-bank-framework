@@ -11,7 +11,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "bc0f7dc439fe3af600d4526e228a84c96b2d3849"
+      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
     }
   },
   "participants": [
@@ -19,7 +19,7 @@
       "id": "harness",
       "type": "backend",
       "label": "CLI Harness",
-      "sublabel": "Claude Code CLI (hooks.json)",
+      "sublabel": "Claude Code | opencode | agy",
       "sources": [
         {
           "path": "hooks/hooks.json",
@@ -37,8 +37,8 @@
       "sources": [
         {
           "path": "bin/feature/context.mjs",
-          "line": 104,
-          "end_line": 221,
+          "line": 140,
+          "end_line": 179,
           "label": "context outputs"
         },
         {
@@ -62,7 +62,7 @@
       "sublabel": "Trợ lý LLM",
       "sources": [
         {
-          "path": "commands/log/SKILL.md",
+          "path": "prompts/commands/log/SKILL.md",
           "line": 1,
           "end_line": 18,
           "label": "/log skill"
@@ -82,7 +82,7 @@
       "sublabel": "$MEMORY_BANK (~/bank)",
       "sources": [
         {
-          "path": "protocol/protocol.md",
+          "path": "prompts/protocol/protocol.md",
           "line": 1,
           "end_line": 73,
           "label": "protocol"
@@ -113,7 +113,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 170,
-      "label": "SessionStart: nạp context - chi tiết: trang 14, 13",
+      "label": "SessionStart: nạp context (role-gated) - chi tiết: trang 12",
       "variant": "emphasis"
     },
     {
@@ -129,7 +129,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 340,
-      "label": "SessionStart bg: skills-sync --hook, log-sweep, backlog, curate",
+      "label": "SessionStart bg: skills-sync, log-sweep, backlog, audit, curate",
       "variant": "default"
     },
     {
@@ -185,7 +185,7 @@
       "from": "harness",
       "to": "bank_cli",
       "y": 670,
-      "label": "PostToolUse: guard after-tool (vd pull-main)",
+      "label": "PostToolUse: ledger-hook + guard after-tool (vd pull-main)",
       "variant": "security"
     },
     {
@@ -377,7 +377,7 @@
       "dot": "amber",
       "title": "Điểm căng thẳng: Hai lớp Guard và Khác biệt giữa các Adapter",
       "items": [
-        "Hai lớp guard (git-guard + guard engine) và khác biệt route giữa Claude Code và opencode - chi tiết: trang 04 (adapter parity); worktree claim và PR state trong git-guard: trang 11"
+        "Hai lớp guard (git-guard + guard engine) và khác biệt route giữa Claude Code, opencode và agy - chi tiết: trang 04 (adapter parity); worktree claim và PR state trong git-guard: trang 11"
       ]
     },
     {
