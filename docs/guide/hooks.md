@@ -1,242 +1,258 @@
 # Hooks và vòng đời phiên
 
-**Hook** là lệnh tự chạy khi CLI phát ra một sự kiện, chẳng hạn mở phiên hoặc gọi công cụ.
-Hook đưa ngữ cảnh từ **bank**, kho lưu kiến thức và công việc, vào phiên AI.
-Hook cũng chạy **guard**, tức bộ kiểm tra có thể nhắc hoặc chặn một hành động, và ghi dấu vết để [curate](curate.md) xử lý sau.
+!!! abstract "Tóm tắt trong 10 giây"
+    **Hook** là lệnh tự chạy khi CLI phát ra sự kiện (`SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PreCompact`, `SessionEnd`).
+    Hook nạp **context** từ bank vào phiên, chạy **guard** để nhắc hoặc chặn hành động, và ghi **stub** cùng dấu vết để [curate](curate.md) xử lý sau.
+    Cấu hình event Claude Code nằm tại `hooks/hooks.json`, còn đặc tả parity giữa Claude Code, opencode và agy nằm ở `docs/spec/memory/adapters.md`.
 
-Sơ đồ dưới đây lấy Claude Code làm ví dụ.
-Các nhánh khác của opencode và agy nằm ở [phần so sánh CLI](#khac-nhau-gi-giua-cac-cli).
+## Các thành phần chính
+
+Trong một phiên làm việc, các hook và adapter phối hợp qua năm nhóm nhiệm vụ:
+
+<div class="grid cards" markdown>
+
+-   :material-login:{ .lg } **Context đầu phiên (`SessionStart`, `SubagentStart`)**
+
+    ---
+
+    Nạp `glossary`, `protocol`, `rules`, `skills` và `index` (agy gọi `index` ở `SessionStart`).
+    Nội dung thực tế phụ thuộc loại mở phiên, công tắc context và vai trò (`main`, `subagent`, `worker`).
+
+-   :material-cog-sync-outline:{ .lg } **Việc nền (`SessionStart`)**
+
+    ---
+
+    Chạy `skills-sync --hook`, `log-sweep --bg`, `backlog sync --bg`, `audit snapshot --due --bg` và `curate-bg --quiet`.
+    Việc được gọi không đồng nghĩa mọi tác vụ đều chạy hoặc hoàn tất.
+
+-   :material-shield-check-outline:{ .lg } **Chuỗi Guard (`prompt-submit`, `before-tool`, `after-tool`, `subagent-start`, `pre-compact`)**
+
+    ---
+
+    Kiểm tra theo thời điểm: `git-guard` trước `Bash`, `agent-isolation` trước `Agent` và `guard run <moment>` cho các guard cấu hình.
+
+-   :material-gauge:{ .lg } **Kiểm tra kích thước phiên (`context-check`)**
+
+    ---
+
+    Cảnh báo ở `185.000` token (đề nghị viết log, `/handoff`, `/clear`) và nhắc ghi log sau mỗi `10` lượt người dùng nếu chưa có log thực.
+
+-   :material-content-save-outline:{ .lg } **Ghi dấu vết & Đồng bộ (`PreCompact`, `SessionEnd`, `PostToolUse`)**
+
+    ---
+
+    `log-stub` dựng phiếu phiên và đóng dấu `closed:` lên log thực; `ledger-hook` ghi nhận sau `Agent`/`Bash`; `sync --bg` đồng bộ bank ở nền.
+
+</div>
 
 ```mermaid
-flowchart TD
-    A["Mở phiên<br/>Nạp context và khởi chạy việc nền"] --> B["Làm việc<br/>Gửi yêu cầu, gọi tool, tạo agent con"]
-    B --> C{"Nén hội thoại?"}
-    C -->|"Có"| D["Ghi stub và chuẩn bị context sau nén"]
+flowchart LR
+    A["Mở phiên<br/>Nạp context + việc nền"]:::event --> B["Làm việc<br/>Prompt, tool, subagent + guard"]:::guard
+    B --> C{"Nén hội thoại?"}:::event
+    C -->|"Có"| D["log-stub + context-check<br/>+ nạp lại sau nén"]:::bg
     D --> B
     C -->|"Chưa"| B
-    B --> E["Đóng phiên<br/>Ghi stub, đồng bộ bank"]
-```
+    B --> E["Đóng phiên<br/>log-stub + sync --bg"]:::bg
 
-Bạn có thể thấy context được đưa vào agent, lời nhắc viết log, cảnh báo context lớn, hoặc lý do một hành động bị chặn.
-Không phải việc nền nào cũng tạo thông báo trong phiên.
+    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
+    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
+```
 
 ## Đầu phiên agent nhận gì?
 
-**Context** là thông tin được đưa vào phiên để agent dùng khi làm việc.
-Nội dung đầu phiên phụ thuộc CLI, loại phiên, công tắc context và dữ liệu bank hiện có.
+**Context** là thông tin từ bank được đưa vào phiên để agent dùng khi làm việc.
+Nội dung đầu phiên phụ thuộc CLI, loại mở phiên, công tắc context và dữ liệu bank hiện có.
 
 ```mermaid
 flowchart TD
-    A["SessionStart của Claude Code"] --> B{"Loại mở phiên"}
-    B -->|"startup, clear, compact"| C["glossary + protocol"]
-    B -->|"resume, fork"| D["Không nạp lại nhóm trên"]
-    C --> E["rules + skills"]
+    A["SessionStart (Claude Code)"]:::event --> B{"Loại mở phiên?"}:::event
+    B -->|"startup, clear, compact"| C["glossary + protocol<br/>+ guard subagent-start"]:::context
+    B -->|"resume, fork"| D["Không gọi lại nhóm trên"]:::block
+    C --> E["rules + skills"]:::context
     D --> E
-    E --> F["Agent nhận các phần được bật<br/>và có dữ liệu"]
-    A --> G["Việc nền: skills-sync, log-sweep,<br/>backlog sync, audit, curate-bg"]
+    E --> F["Agent nhận phần được bật<br/>và có dữ liệu"]:::context
+    A --> G["Việc nền: skills-sync, log-sweep,<br/>backlog sync, audit, curate-bg"]:::bg
+
+    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
+    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
-Sơ đồ mô tả nhóm lệnh được đăng ký, không khẳng định thứ tự hoàn thành giữa các hook.
-Với `resume` hoặc `fork`, các lệnh `glossary` và `protocol` không được gọi lại; trên opencode, adapter nạp `glossary`, `protocol`, `rules` và `skills` (chỉ adapter agy còn gọi thêm `index` ở `SessionStart`).
+Sơ đồ mô tả các nhóm lệnh được đăng ký, không khẳng định thứ tự hoàn thành giữa các hook.
+Với `resume` hoặc `fork`, `glossary` và `protocol` không được gọi lại; trên opencode, adapter nạp `glossary`, `protocol`, `rules` và `skills` (chỉ adapter agy còn gọi thêm `index` ở `SessionStart`).
 
-Các phần có ý nghĩa như sau.
+- **`glossary`**: giải thích thuật ngữ dùng trong bank.
+- **`protocol`**: hướng dẫn agent dùng bank và ghi lại công việc.
+- **`rules`**: quy tắc áp dụng cho dự án; trên Claude Code, global rules nạp qua `~/.claude/rules/bank` (không qua `context rules`), còn opencode và agy gọi `context rules --global`.
+- **`index`**: mục lục knowledge note của dự án và global (không phải toàn bộ nội dung note).
+- **`skills`**: danh mục learned skill của dự án gồm mô tả và đường dẫn để agent đọc khi cần.
 
-- **`glossary`** giải thích thuật ngữ dùng trong bank.
-- **`protocol`** hướng dẫn agent dùng bank và ghi lại công việc.
-- **`rules`** chứa các quy tắc áp dụng cho dự án.
-- **`index`** là mục lục các knowledge note của dự án và global, không phải toàn bộ nội dung note.
-- **`skills`** là danh mục learned skill của dự án, gồm mô tả và đường dẫn để agent đọc khi cần.
+### Agent con, worker và công tắc context
 
-Trên Claude Code, global rules được nạp qua `~/.claude/rules/bank`, không qua lệnh `context rules` mặc định.
-Trên opencode và agy, adapter gọi `context rules --global` để đưa cả global rules vào context.
-Ngoài nhóm context, `skills-sync` cập nhật liên kết skill, `log-sweep` tìm phiên cũ cần ghi bù, `backlog sync` đối chiếu backlog, còn `audit snapshot` và `curate-bg` kiểm tra điều kiện chạy nền.
-Các lệnh được gọi không có nghĩa là mỗi việc nền đều thực sự chạy hoặc hoàn tất.
+**Subagent** là agent con do phiên hiện tại tạo; Orca cũng có thể mở **worker** ở phiên riêng.
 
-### Agent con và worker nhận gì?
+- **Claude Code `SubagentStart`:** gửi project rules và danh mục project skills theo công tắc riêng của subagent, rồi chạy guard `subagent-start` (global rules đến qua liên kết rules của CLI).
+- **opencode child:** nhận nhóm subagent gồm global rules, project rules và project skills, cùng guard `subagent-start` một lần.
+- **agy child:** nhận diện `invoke_subagent` tại `SessionStart` và nhận nhóm subagent (global rules, project rules, project skills), không chạy việc nền hay guard `subagent-start`.
+- **Orca worker và `lead`:** khi role map nhận diện worker, worker chỉ nhận rules và skills (bỏ `log-stub` và `curate-bg`), còn `lead` nhận context và việc nền của phiên chính. Nếu thiếu role map, hệ thống có thể rơi về chế độ `main` và nạp nhiều context hơn dự kiến; kiểm tra bằng `node bin/bank.mjs context role`.
 
-**Subagent** là agent con do phiên hiện tại tạo.
-Trên Claude Code, `SubagentStart` gửi project rules và danh mục project skills theo công tắc riêng của subagent, rồi chạy guard `subagent-start`.
-Global rules của Claude Code đến qua liên kết rules của CLI.
-Trên opencode, child session nhận nhóm subagent gồm cả global rules, project rules và project skills, cùng guard `subagent-start` một lần.
-Trên agy, agent con `invoke_subagent` được nhận diện tại `SessionStart` và nhận nhóm subagent (global rules, project rules và project skills), không chạy việc nền hay guard `subagent-start`.
+=== "1. Kiểm tra trạng thái (`context status`)"
+    Chạy `node bin/bank.mjs context status` để xem nhóm nào đang bật hoặc tắt ở phiên chính và subagent.
 
-Orca có thể mở một **worker** ở phiên riêng để thực thi công việc.
-Khi role map nhận diện worker, worker nhận nhóm rules và skills thay vì bộ context phiên chính, đồng thời bỏ các công việc như ghi stub và curate nền.
-Role `lead` nhận context và các việc nền của phiên chính.
-Nếu không tìm được role map, hệ thống có thể dùng chế độ `main`, nên phiên có thể nhận context đầy đủ hơn dự kiến.
-Kiểm tra vai trò đang nhận diện bằng `node bin/bank.mjs context role`.
+=== "2. Bật hoặc tắt (`context off / on`)"
+    Chạy `node bin/bank.mjs context off <tên>` hoặc `context on <tên>` (thêm `--subagent` cho agent con; bỏ `<tên>` sẽ đảo toàn bộ nhóm chuyển được trong phạm vi chọn).
+    Phiên chính chuyển được `rules`, `index`, `skills`; agent con chuyển được `rules`, `skills`; `glossary` và `protocol` không có công tắc này.
 
-### Bật, tắt và kiểm tra context
+=== "3. Thời điểm có hiệu lực"
+    Thay đổi áp dụng ở lần mở phiên, `/clear`, `/compact` hoặc lần tạo agent con tiếp theo.
+    Công tắc không tắt global rules của Claude Code hoặc global/framework/system skills trong thư mục skills của CLI.
 
-`node bin/bank.mjs context status` cho biết nhóm nào đang bật hoặc tắt.
-Dùng `node bin/bank.mjs context off <tên>` hoặc `node bin/bank.mjs context on <tên>` để đổi nhóm phiên chính.
-Thêm `--subagent` để đổi công tắc riêng của agent con.
-Nếu không đưa tên, lệnh đổi tất cả nhóm có thể chuyển trong phạm vi đã chọn.
+## Giới hạn context và nén hội thoại hoạt động thế nào?
 
-Phiên chính chuyển được `rules`, `index` và `skills`.
-Agent con chuyển được `rules` và `skills`.
-`glossary` và `protocol` không có công tắc này.
-Thay đổi áp dụng ở lần bắt đầu phiên, `/clear` hoặc `/compact` tiếp theo, hay lần tạo agent con tiếp theo.
-Công tắc không tắt global rules của Claude Code hoặc global, framework và system skills trong thư mục skills của CLI.
-
-## Giới hạn context được xử lý thế nào?
-
-Có hai loại giới hạn, đo bằng đơn vị khác nhau:
-
-- **Giới hạn đầu ra context:** tính theo ký tự hoặc dòng, áp dụng khi bank tạo từng phần của context đầu phiên.
-- **Cảnh báo kích thước phiên:** tính theo token của hội thoại đang chạy, không liên quan đến tổng ký tự của các phần đầu phiên.
-
-Các con số dưới đây là mặc định trong `config/defaults.json`; đổi bằng biến môi trường ghi tại đó.
-
-### Khi tạo context đầu phiên
+Có hai loại giới hạn khác nhau, dùng giá trị mặc định trong `config/defaults.json`: **giới hạn đầu ra context** (tính theo ký tự khi dựng context đầu phiên) và **cảnh báo kích thước phiên** (tính theo token hội thoại đang chạy).
 
 ```mermaid
 flowchart TD
-    A["Tạo context đầu phiên"] --> B{"Phần nào quá lớn?"}
-    B -->|"rules"| C["Giữ rule nguyên vẹn<br/>liệt kê đường dẫn rule còn lại"]
-    B -->|"skills"| E["Bỏ bớt mục cuối<br/>ghi số mục chưa liệt kê"]
-    B -->|"subagent Claude Code"| F["Nếu tổng chạm ngưỡng<br/>bỏ skills, giữ rules"]
+    A["Dựng context đầu phiên"]:::event --> B{"Phần nào chạm ngưỡng?"}:::event
+    B -->|"rules (20.000 ký tự)"| C["Giữ rule nguyên vẹn<br/>liệt kê đường dẫn rule còn lại"]:::context
+    B -->|"skills (cảnh báo 16.000 ký tự)"| D["Bỏ bớt mục cuối<br/>ghi số mục chưa liệt kê"]:::context
+    B -->|"Subagent Claude Code (20.000 ký tự)"| E["Bỏ skills, giữ rules<br/>báo qua stderr"]:::guard
+
+    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
 | Phần | Ngưỡng mặc định | Khi chạm ngưỡng |
 |---|---|---|
-| `rules` | `20.000` ký tự | Không cắt giữa một rule; các rule không vừa được liệt kê bằng đường dẫn để agent đọc tiếp. |
-| `rules --global` | Không dùng ngưỡng của `rules` | Không áp dụng. |
-| `skills` | Cảnh báo ở `16.000` ký tự (`80%` của `20.000` trong `context.slice_max_chars`); không giới hạn số mục | Bỏ các mục cuối, kèm dòng báo số mục bị bỏ. |
-| `index` | Không có | Không áp dụng; xem ghi chú dưới bảng. |
-| Subagent Claude Code | `20.000` ký tự cho rules project và learned skills project cộng lại | Bỏ skills, chỉ gửi rules, báo qua stderr. |
+| `rules` | `20.000` ký tự | Không cắt giữa rule; rule còn lại liệt kê bằng đường dẫn (danh sách đường dẫn vẫn chiếm chỗ). |
+| `rules --global` | Không dùng ngưỡng `rules` | Không áp dụng. |
+| `skills` | Cảnh báo `16.000` ký tự (`80%` của `20.000` trong `context.slice_max_chars`); không giới hạn số mục | Bỏ các mục cuối và ghi dòng báo số mục bị bỏ. |
+| `index` | Không có | Không nạp tự động ở đầu phiên (trừ agy), không thu gọn; agent dùng `bank search --index` (`prompts/protocol/protocol.md`). |
+| Subagent Claude Code | `20.000` ký tự cho project rules + project learned skills | Bỏ skills, chỉ gửi rules, báo qua stderr (global rules và CLI skills do Claude Code tự nạp). |
 
-Ngưỡng của `rules` không phải bảo đảm tuyệt đối: danh sách đường dẫn các rule còn lại vẫn chiếm chỗ.
-Ngưỡng của subagent chỉ tính phần bank nạp: rules project và learned skills project.
-Global rules của Claude Code và skills trong thư mục skills của CLI do Claude Code tự nạp, không qua ngưỡng này.
+`bank check` (`node bin/bank.mjs check`) cảnh báo khi tổng context đầu phiên lớn và kiểm tra từng phần (bỏ qua `index`), nhưng cảnh báo này không tự ngăn nạp context.
 
-`index` không còn được nạp tự động ở đầu phiên (trừ adapter agy) và không có logic thu gọn hay giới hạn dòng.
-`bank context index` trả về toàn bộ các mục, và `bank check` bỏ qua kiểm tra ngưỡng cho `index`.
-Khi cần duyệt mục lục note, agent dùng `bank search --index` (xem `prompts/protocol/protocol.md`).
+### Khi phiên dài và khi nén hội thoại
 
-`bank check` cảnh báo khi tổng context đầu phiên lớn và kiểm tra kích thước các phần riêng, nhưng cảnh báo này không tự ngăn nạp context.
-Xem kết quả bằng `node bin/bank.mjs check`.
+- **`context-check` theo token:** mặc định cảnh báo ở `185.000` token (ngưỡng của bank, không phải giới hạn model), yêu cầu agent viết log và đề nghị `/handoff`, `/clear`. Claude Code đọc input + cache input của lần gọi model gần nhất trong transcript (bỏ qua nếu thiếu/không đọc được) tại `UserPromptSubmit`, `PreCompact` và có điều kiện tại `Stop` (dùng cờ tránh lặp); opencode kiểm tra cuối lượt và giữ lời nhắc cho lần gọi sau.
+- **Nhắc log theo lượt:** sau mỗi `10` lượt người dùng được đếm mà dự án chưa có log thực sửa từ đầu kỳ đếm, agent nhận lời nhắc ghi log khi chốt quyết định hoặc xong việc (stub không thay cho log thực). Worker Orca được nhận diện bỏ qua `context-check`.
+- **Nén hội thoại (`PreCompact`):** trên Claude Code, hook gọi `log-stub`, `context-check`, xóa cờ cảnh báo cũ, ghi mốc nén, yêu cầu bản tóm tắt bỏ cảnh báo token trước nén và chạy guard `pre-compact` (có thể chặn). Sau nén, matcher `compact` nạp lại context đầu phiên; đặc tả adapter lưu ý hành vi host khi Claude Code tự nén vẫn cần live probe hiện tại trước khi dựa vào nó.
 
-### Khi phiên đang dài
+## Guard kiểm tra gì và agent thấy gì khi bị chặn?
 
-Mặc định `context-check` cảnh báo ở `185.000` token và yêu cầu agent viết log, rồi đề nghị người dùng chạy `/handoff` và `/clear`.
-Đây là ngưỡng cảnh báo cấu hình của bank, không phải giới hạn context của model.
-Claude Code đọc lượng input và cache input của lần gọi model gần nhất trong transcript; nếu transcript chưa có hoặc không đọc được thì lượt kiểm tra đó không cảnh báo.
-Trên Claude Code, `UserPromptSubmit` kiểm tra khi gửi yêu cầu, `PreCompact` cũng chạy `context-check`, còn `Stop` có điều kiện và dùng cờ để tránh cảnh báo lặp tại `Stop`.
-Trên opencode, adapter lấy token từ bước gần nhất, kiểm tra khi lượt hoàn tất và giữ lời nhắc cho lần gọi context tiếp theo.
+**Guard** là bộ kiểm tra chạy tại một thời điểm trong phiên (`prompt-submit`, `before-tool`, `after-tool`, `subagent-start`, `pre-compact`, tùy CLI hỗ trợ).
+Guard có thể đưa hướng dẫn vào context hoặc chặn hành động kèm lý do; một lời nhắc không có nghĩa là hành động bị chặn.
+Chi tiết cách guard quyết định và các nhánh lỗi nằm ở trang [Guards](guards.md).
 
-Mặc định sau mỗi `10` lượt người dùng được đếm, nếu dự án chưa có log thực được sửa từ khi bắt đầu đếm, agent nhận lời nhắc ghi log khi đã chốt quyết định hoặc hoàn thành việc.
-Stub không thay cho log thực trong kiểm tra này.
-Worker Orca được nhận diện bỏ qua `context-check`.
+```mermaid
+flowchart LR
+    M["Thời điểm phiên<br/>Prompt, PreToolUse, PostToolUse,<br/>SubagentStart, PreCompact"]:::event --> G["Chuỗi Guard<br/>git-guard, agent-isolation,<br/>guard run, ledger-hook"]:::guard
+    G -->|"Nhắc / hướng dẫn"| I["Đưa thêm vào context"]:::context
+    G -->|"Vi phạm quy tắc"| B["Chặn kèm lý do"]:::block
+    G -.->|"Guard lỗi / quá hạn"| F["Thường không chặn<br/>(guard khác vẫn có thể chặn)"]:::bg
 
-### Khi nén hội thoại
-
-**Compaction** là việc CLI tóm tắt lịch sử hội thoại để giải phóng context.
-Trước khi nén trên Claude Code, hook gọi `log-stub`, xóa cờ cảnh báo context cũ, ghi mốc nén và yêu cầu bản tóm tắt bỏ cảnh báo token trước nén.
-Guard `pre-compact` cũng được gọi và có thể chặn theo cấu hình guard.
-Sau nén, matcher `compact` đăng ký nạp lại các nhóm context đầu phiên.
-Đặc tả adapter lưu ý hành vi host khi Claude Code tự nén vẫn cần live probe hiện tại trước khi dựa vào nó.
-
-## Guard có thể làm gì?
-
-**Guard** là bộ kiểm tra chạy tại một thời điểm trong phiên.
-Guard có thể đưa hướng dẫn vào context hoặc chặn hành động kèm lý do.
-Một lời nhắc không có nghĩa là hành động bị chặn.
-Thời điểm gồm gửi prompt, trước tool, sau tool, tạo agent con và trước compaction, tùy CLI hỗ trợ.
-Cách guard quyết định và các nhánh lỗi nằm ở trang [Guards](guards.md).
-
-Các guard có sẵn trong framework gồm:
+    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
+    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
+    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
+```
 
 | Thời điểm | Guard | Điều bạn thấy |
 |---|---|---|
-| Trước tool `Bash` | `git-guard` | Chặn đổi branch tại main checkout. Chặn push branch có PR đã merge mà không có PR mở. |
-| Trước tool `Bash` | `git-guard` khi tạo worktree | Nếu branch chưa gắn backlog item, chỉ nhắc, không chặn. |
-| Trước tool `Agent` (Claude Code) | `agent-isolation` | Bỏ trường `isolation` trong các trường hợp đã nhận diện, để tránh worktree lồng nhau. |
-| Sau tool thành công | các guard `after-tool` | Có thể đưa hướng dẫn tiếp theo vào context. |
+| Trước tool `Bash` | `git-guard` | Chặn đổi branch tại main checkout; chặn push branch có PR đã merge mà không có PR mở. |
+| Trước tool `Bash` (tạo worktree) | `git-guard` | Nếu branch chưa gắn backlog item, chỉ nhắc, không chặn. |
+| Trước tool `Agent` (Claude Code) | `agent-isolation` | Bỏ trường `isolation` trong các trường hợp đã nhận diện để tránh worktree lồng nhau. |
+| Sau tool thành công | các guard `after-tool` | Có thể đưa hướng dẫn tiếp theo vào context (`ledger-hook` chạy sau `Agent|Bash` và ở `SubagentStop`). |
 
-Lệnh xem guard:
+Kiểm tra cấu hình guard bằng `node bin/bank.mjs guard list` (liệt kê guard và tín hiệu hoạt động) và `node bin/bank.mjs guard show <id>`.
 
-- `node bin/bank.mjs guard list` liệt kê guard và tín hiệu hoạt động.
-- `node bin/bank.mjs guard show <id>` xem một guard.
+!!! danger "Ranh giới lỗi và quyền người dùng"
+    Khi một guard hoặc adapter lỗi hay quá hạn, lần kiểm tra đó thường không chặn hành động (dù guard khác vẫn có thể chặn).
+    Tuy nhiên cấu hình `config/defaults.json` thiếu hoặc lỗi làm CLI exit `1`, kể cả với hook (`docs/spec/memory/README.md`, mục `Code versus intent`).
+    Hook không bao giờ thay quyền của người dùng bằng quyết định `allow`.
 
-Khi một guard hoặc adapter lỗi hay quá hạn, lần kiểm tra đó thường không chặn hành động.
-Một guard khác vẫn có thể chặn.
-Điều này không bảo đảm mọi lỗi hệ thống đều cho hành động đi tiếp: cấu hình `config/defaults.json` thiếu hoặc lỗi làm CLI exit 1, kể cả với hook (`docs/spec/memory/README.md`, mục `Code versus intent`).
-Hook không thay quyền của người dùng bằng quyết định `allow`.
+=== "1. Gửi prompt (`UserPromptSubmit`)"
+    Chạy `context-check` và `guard run prompt-submit --cli claude`.
+    Nếu vượt `185.000` token hoặc chạm `10` lượt chưa có log, lời nhắc được đưa vào ngữ cảnh; guard có thể chặn prompt hoặc chỉ thêm hướng dẫn.
 
-## Khi đóng phiên, bank lưu gì?
+=== "2. Trước khi chạy tool (`PreToolUse`)"
+    Với `Bash`, `git-guard` kiểm tra thao tác branch/push/worktree; với `Agent`, `agent-isolation` gỡ `isolation` nếu dễ tạo worktree lồng nhau; sau đó `guard run before-tool` chạy tiếp.
+    Nếu bị chặn, agent nhận lý do từ chối và lệnh không thực thi.
 
-**Stub** là bản ghi có cấu trúc dựng từ transcript.
-Stub giúp tìm lại phiên và cung cấp tín hiệu cho [curate](curate.md).
-Stub không phải log do agent viết.
+=== "3. Sau khi chạy tool (`PostToolUse`)"
+    Với `Agent|Bash`, `ledger-hook` cập nhật sổ theo dõi; `guard run after-tool` có thể chèn hướng dẫn bước tiếp theo vào context của agent.
 
-| Stub có | Stub không có |
-|---|---|
-| Lời người dùng đã lọc bí mật. | Câu trả lời của assistant. |
-| Đường dẫn file, tool và lệnh bị từ chối. | |
-| Tín hiệu lỗi. | |
+## Khi đóng phiên bank lưu gì và các CLI khác nhau ra sao?
+
+**Stub** là bản ghi có cấu trúc dựng từ transcript để tìm lại phiên và cung cấp tín hiệu cho [curate](curate.md), không phải log do agent viết.
+Stub lưu lời người dùng đã lọc bí mật, đường dẫn file, tool, lệnh bị từ chối và tín hiệu lỗi; stub không lưu câu trả lời của assistant.
 
 ```mermaid
 flowchart TD
-    A["Phiên kết thúc"] --> B["log-stub ghi stub"]
-    B --> C["log-stub đóng dấu log thực<br/>closed, session, cwd"]
-    C --> D["sync --bg đồng bộ bank ở nền"]
-    X["Phiên bị dừng đột ngột"] -.-> S["Lần mở sau: log-sweep<br/>ghi bù phiên đủ điều kiện"]
+    A["Phiên kết thúc (SessionEnd)"]:::event --> B["1. log-stub ghi stub"]:::bg
+    B --> C["2. log-stub đóng dấu log thực<br/>closed, session, cwd"]:::bg
+    C --> D["3. sync --bg đồng bộ bank"]:::bg
+    X["Phiên dừng đột ngột"]:::block -.-> S["Lần mở sau: log-sweep<br/>7 ngày gần nhất, tối đa 20 phiên"]:::bg
+
+    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
+    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
-Trên Claude Code, `SessionEnd` chạy theo thứ tự sau.
+Trên Claude Code, `SessionEnd` chạy lần lượt: `log-stub` ghi stub (có thể đã cập nhật trước đó khi nén) -> đóng dấu `closed:`, `session:`, `cwd:` lên log ghi bằng `Write`/`Edit` (log tìm qua Bash hoặc heading không được thêm `closed:`) -> `sync --bg` đồng bộ bank ở nền.
+Đọc thêm về cấu trúc lưu trữ tại [memory bank](memory-bank.md).
 
-1. `log-stub` ghi stub. Stub có thể đã được cập nhật trước đó khi nén hội thoại.
-2. `log-stub` đóng dấu log thực. Với log phiên ghi bằng `Write` hoặc `Edit`, nó thêm `closed:`, `session:` và `cwd:`. Log tìm thấy qua Bash hoặc heading không được thêm `closed:`.
-3. `sync --bg` đồng bộ bank ở nền.
+- **Khi phiên dừng đột ngột:** `log-sweep` ở lần mở sau ghi bù các phiên đủ điều kiện trong `7` ngày gần đây, tối đa `20` phiên mỗi lần (bỏ qua phiên còn sống hoặc đã đóng).
+- **Khi nào không có stub:** thiếu bank hoặc không xác định được project; phiên không có user text hợp lệ; `cwd` nằm trong thư mục tạm trong khi bank không nằm ở đó; hoặc phiên là worker được nhận diện.
 
-Đọc thêm về [memory bank](memory-bank.md).
-
-### Khi phiên bị dừng đột ngột
-
-Nếu tiến trình dừng trước sự kiện kết thúc, `log-sweep` ở lần mở sau có thể ghi bù phiên đủ điều kiện.
-Mặc định sweep xét phiên trong `7` ngày gần đây, tối đa `20` phiên mỗi lần.
-Phiên còn sống hoặc đã đóng không được xử lý lại.
-
-### Khi nào không có stub?
-
-- Thiếu bank hoặc không xác định được project.
-- Phiên không có user text hợp lệ.
-- Cwd nằm trong thư mục tạm trong khi bank không nằm ở đó.
-- Phiên là worker được nhận diện.
-
-## Khác nhau gì giữa các CLI?
+### Khác nhau gì giữa các CLI?
 
 | Chủ đề | Claude Code | opencode | agy |
 |---|---|---|---|
-| Đầu phiên | `SessionStart`; `resume` và `fork` chỉ gọi nhóm động | Context được gom và cache theo session; lỗi tra session dùng thư mục dự phòng và thử lại; lần gọi đó bỏ qua backlog sync, curate và audit | `SessionStart` nạp context; không chạy khi `--resume` |
-| Agent con | `SubagentStart` nạp context và guard | Child nhận context rút gọn và guard ở lần context đầu | Không có `SubagentStart`; child được nhận diện tại `SessionStart` qua `lastUserInput` rỗng và transcript, nhận nhóm subagent (global rules, project rules, project skills), không chạy guard `subagent-start` hay việc nền, và chỉ chạy `ledger-hook` tại `Stop` |
-| Prompt và tool | Guard ở prompt, trước và sau tool | Guard ở prompt, trước và sau tool; lỗi prompt block có thể không hiện lý do rõ ràng; prompt rỗng hoặc thiếu thì không chạy guard; verdict block của before-tool được cache và deny đặt qua `permission.evaluate` | Guard prompt chỉ ở `PreInvocation` số 0; không có kênh inject trước hoặc sau tool |
-| Nén | Ghi stub, dọn cảnh báo, chạy guard trước nén | Xóa cache context và cảnh báo, ghi stub; không chạy guard `pre-compact` | Không có `PreCompact` |
-| Kết thúc | `SessionEnd` ghi stub rồi sync | Ghi stub cuối lượt và nén; khi shutdown ghi stub kết thúc rồi sync | `Stop` gọi `log-stub` và sync; `Stop` không tương đương kết thúc tiến trình |
+| Đầu phiên | `SessionStart`; `resume` và `fork` chỉ gọi nhóm động (`rules`, `skills`) | Gom và cache context theo session; lỗi tra session dùng thư mục dự phòng và thử lại (bỏ qua backlog sync, curate, audit) | `SessionStart` nạp context (có gọi `index`); không chạy khi `--resume` |
+| Agent con | `SubagentStart` nạp context và chạy guard | Child nhận context rút gọn và guard ở lần context đầu | Không có `SubagentStart`; nhận diện child tại `SessionStart` qua `lastUserInput` rỗng và transcript, nhận nhóm subagent, không chạy guard `subagent-start` hay việc nền, chỉ chạy `ledger-hook` tại `Stop` |
+| Prompt và tool | Guard ở prompt, trước và sau tool | Guard ở prompt, trước và sau tool; lỗi prompt block có thể không rõ lý do; prompt rỗng không chạy guard; verdict block của before-tool được cache và deny đặt qua `permission.evaluate` | Guard prompt chỉ ở `PreInvocation` số `0`; không có kênh inject trước hoặc sau tool |
+| Nén | Ghi stub, dọn cảnh báo, chạy guard `pre-compact` | Xóa cache context và cảnh báo, ghi stub; không chạy guard `pre-compact` | Không có `PreCompact` |
+| Kết thúc | `SessionEnd` ghi stub rồi sync | Ghi stub cuối lượt và khi nén; khi shutdown ghi stub kết thúc rồi sync | `Stop` gọi `log-stub` và sync; `Stop` không tương đương kết thúc tiến trình |
 
-Dưới lệnh mở của Orca, agy có thể không nhận được context bank vì chờ role map quá thời gian của adapter.
-Preset `cheap` mặc định giao implementer, reviewer, thinker và researcher cho agy, nên worker được giao có thể nhận bộ context đầy đủ của phiên chính hoặc không nhận gì (`docs/spec/memory/role-context.md`, mục Code versus intent).
+!!! warning "Lưu ý riêng cho Orca và agy"
+    Dưới lệnh mở của Orca, agy có thể không nhận được context bank vì chờ role map quá thời gian của adapter.
+    Preset `cheap` mặc định giao implementer, reviewer, thinker và researcher cho agy, nên worker được giao có thể nhận bộ context đầy đủ của phiên chính hoặc không nhận gì (`docs/spec/memory/role-context.md`, mục `Code versus intent`).
+    Với agy, `Stop` có thể xảy ra cuối mỗi lượt tương tác khi tiến trình vẫn sống và không xảy ra ở nhánh headless `denied_actions`; adapter dùng trạng thái sống của tiến trình để xác định kết thúc phiên (chi tiết ở `adapters/agy/README.md`).
 
-Với agy, `Stop` có thể xảy ra cuối mỗi lượt tương tác khi tiến trình vẫn sống, và không xảy ra ở nhánh headless `denied_actions`.
-Adapter dùng trạng thái sống của tiến trình để hỗ trợ xác định phiên đã kết thúc, thay vì coi mọi `Stop` là kết thúc phiên.
-Adapter hiện có nhánh đọc transcript agy và gọi `log-stub` tại `Stop`; kết quả cụ thể vẫn phụ thuộc transcript và điều kiện ghi stub.
-Chi tiết event và giới hạn của agy nằm trong `adapters/agy/README.md`.
+### Khi thiếu context hoặc không thấy kết quả
 
-## Khi thiếu context hoặc không thấy kết quả
+??? info "Xử lý các tình huống thiếu context, lỗi hook và nguồn đặc tả"
+    - **Thiếu bank:** hook thường không đưa nội dung bank vào phiên và phiên tiếp tục; `context rules` báo `NO_BANK` qua stderr.
+    - **Công tắc tắt:** chạy `context status` xem phần nào bị tắt, bật lại và đợi lần nạp tiếp theo.
+    - **Ngoài Git project:** project rules và skills không có project để nạp; `index` vẫn có thể đưa phần global.
+    - **File không đọc được:** file bị bỏ qua (có thể có thông báo stderr); các file khác vẫn xử lý bình thường.
+    - **Context sub báo lỗi:** dòng `bank: context <sub> failed: <msg>` được đưa vào context thay cho nội dung phần đó.
+    - **Role map không tìm thấy:** phiên có thể rơi về `main`; dùng `context role` để kiểm tra.
+    - **Việc nền không chạy hoặc lỗi:** phiên vẫn tiếp tục; kiểm tra thông báo curate/sync và chạy `bank check`.
 
-- **Thiếu bank.** Các lệnh context hook thường không đưa nội dung bank vào phiên và phiên tiếp tục; `context rules` báo `NO_BANK` qua stderr.
-- **Công tắc tắt.** `context status` cho biết phần nào bị tắt; bật lại và đợi lần nạp tương ứng.
-- **Ngoài Git project.** Project rules và skills không có project để nạp; `index` vẫn có thể đưa phần global.
-- **File không đọc được.** File bị bỏ qua và có thể có thông báo stderr; các file khác vẫn được xử lý.
-- **Context sub báo lỗi.** Dòng `bank: context <sub> failed: <msg>` được đưa vào context thay cho nội dung của phần đó.
-- **Role map không tìm thấy.** Phiên có thể rơi về `main`; dùng `context role` để kiểm tra vai trò hiện tại.
-- **Việc nền không chạy hoặc lỗi.** Phiên vẫn tiếp tục; kiểm tra thông báo curate hoặc sync và chạy `bank check` để xem cảnh báo liên quan.
+    **Nguồn và phạm vi:** `docs/spec/memory/README.md` (định nghĩa context, log, stub, sync), `docs/spec/memory/adapters.md` (event, nhánh lỗi, parity), `docs/spec/memory/role-context.md` (context theo vai trò), `hooks/hooks.json`, `config/defaults.json`. Hành vi thực tế phụ thuộc phiên bản CLI, cấu hình và dữ liệu bank; trang này không khẳng định mọi nhánh đã được live probe.
 
-## Nguồn và phạm vi
+## Thuật ngữ
 
-`docs/spec/memory/README.md` sở hữu định nghĩa các phần context, log, stub và sync.
-`docs/spec/memory/adapters.md` mô tả các event, nhánh lỗi và parity giữa CLI.
-`docs/spec/memory/role-context.md` mô tả context theo vai trò.
-Cấu hình event Claude Code nằm tại `hooks/hooks.json`, còn giá trị mặc định nằm tại `config/defaults.json`.
-Hành vi thực tế phụ thuộc phiên bản CLI, cấu hình và dữ liệu bank; trang này không khẳng định mọi nhánh đã được live probe.
+Hook
+:   Lệnh tự động chạy khi CLI phát ra một sự kiện vòng đời phiên (như `SessionStart`, `PreToolUse`, `SessionEnd`).
+
+Context
+:   Thông tin trích từ bank (`glossary`, `protocol`, `rules`, `skills`, `index`) được tiêm vào phiên để agent làm việc.
+
+Guard
+:   Bộ kiểm tra chạy tại các thời điểm trong phiên để chèn hướng dẫn vào context hoặc chặn hành động kèm lý do.
+
+Stub
+:   Phiếu tóm tắt có cấu trúc dựng từ transcript khi nén hội thoại hoặc đóng phiên, dùng để tìm phiên và làm tín hiệu cho curate.
+
+Compaction
+:   Quá trình CLI tóm tắt lịch sử hội thoại để giải phóng context (`PreCompact` chạy trước đó và matcher `compact` nạp lại context sau đó).
+
+Role map
+:   Ánh xạ vai trò (như `lead` hay `worker`) giúp hook/adapter chọn đúng bộ context và bật/tắt việc nền phù hợp.
