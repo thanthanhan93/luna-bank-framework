@@ -7,7 +7,7 @@
 - Each question gets a temp fixture bank, a git repo named after the project, and an isolated `CLAUDE_CONFIG_DIR` with a SessionStart hook (`bank.mjs context protocol|rules|index`) and `rules/bank` symlinked to the fixture's `rules/global`.
 - Output: table, per-group totals, JSON in `eval/ab/session/results/` (gitignored). Each live result record also carries the `claude -p` result fields `duration_ms`, `duration_api_ms`, `num_turns`, `total_cost_usd` and `usage` (`input_tokens`, `output_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens`), from `resultStats()` in `eval/ab/session/stats.mjs`; a run with no result event carries none, and the judge call is not counted.
 - `check` is a script, or `'judge'` (haiku grades with the question's `judge` rubric).
-- Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (worked example `eval/curate-pilot/`).
+- Designing a pilot for a model, batch-size, context-split or prompt-change choice: `docs/reference/eval-pilot-design.md` (curate smoke sandbox: `eval/smoke/curate/setup.sh`).
 - Curate extractor, writer and drafter roles on fixture cases (16 cases): `eval/ab/curate-roles/` (README there).
 
 Budget tuning: run the rule + leakage questions at each budget and compare pass rates:

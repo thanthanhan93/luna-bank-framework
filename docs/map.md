@@ -66,7 +66,7 @@ Full per-layer layout (`knowledge/`, `work/`, `audit/`, `rules/`, `skills/`, `gu
 - `bin/`: CLI dispatch `bin/bank.mjs`, registry `bin/registry.mjs`, `bin/cmd/`, layer folders (`bin/feature/`, `bin/entity/`, `bin/infra/`, `bin/source/`), tests, `bin/testkit.mjs`; per-module detail → [Code Architecture](map/code-architecture.md).
 - `config/`: `defaults.json`, the tunable defaults (audit, knowledge, context thresholds, budgets, timeouts, time windows, paths, external services/models, and per-command sections) with one env name each (`BANK_*`, except foreign-tool envs `OLLAMA_HOST`, `ANTHROPIC_DEFAULT_*`, `CLAUDE_CONFIG_DIR`, and `MEMORY_BANK`); `bin/` reads it only through `cfg` (leaf `config.mjs` in `bin/infra/`); touch to change a default or add a key.
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
-- `eval/`: bank benchmark (`eval/ab/session/`, `eval/ab/search/`, `eval/ab/curate-roles/`, `eval/curate-pilot/`, `eval/kit/`); detail → [Code Architecture](map/code-architecture.md).
+- `eval/`: bank benchmark (`eval/ab/session/`, `eval/ab/search/`, `eval/ab/curate-roles/`, `eval/smoke/curate/`, `eval/kit/`); detail → [Code Architecture](map/code-architecture.md).
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
 - `guards/`: repo-owned global guards (`guards/global/<id>/`, each with `GUARD.md`, optional `check.mjs` and tests); copied into `<bank>/guards/global/` on deploy.
 - `prompts/protocol/`: `glossary.md` (term definitions) then `protocol.md` printed at SessionStart, each by its own command; the other files are refs read on demand via `${BANK_REF}`.
