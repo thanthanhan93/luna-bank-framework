@@ -19,6 +19,6 @@ const readFileSync = fs.readFileSync;
 fs.readFileSync = (p, ...r) => p === 0 ? input : readFileSync(p, ...r);
 os.homedir = () => process.env.HOME;
 syncBuiltinESMExports();
-process.exit = code => { finish(code ?? 0); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); };
+process.exit = /** @type {typeof process.exit} */ (code => { finish(code ?? 0); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0); });
 process.argv = [process.argv[0], script, ...args];
 try { await import(script); finish(0); } catch (e) { err += (e?.stack || String(e)) + '\n'; finish(1); }

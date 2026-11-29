@@ -146,7 +146,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
   process.env.MEMORY_BANK = bank;
 
   async function load(opt = { getFails: false }) {
-    const { default: plugin } = await import('./bank.js');
+    const { default: plugin } = /** @type {{ default: { id: string, setup: (ctx: unknown) => Promise<void> } }} */ (/** @type {unknown} */ (await import('./bank.js')));
     const hooks = {};
     const hook = (n, f) => { hooks[n] = f; }, toolHooks = [], tools = {}, perms = {};
     await plugin.setup({ location: { directory: repo }, session: { hook, get: async () => { if (opt.getFails) throw new Error('down'); return { location: { directory: repo } }; } }, tool: { hook: (n, f) => { toolHooks.push(n); tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe: async function* () {} } });
@@ -177,10 +177,10 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
   async function stubEnv() {
     const b = t(), r = getPxRepo();
     process.env.MEMORY_BANK = b;
-    const { default: plugin } = await import('./bank.js');
+    const { default: plugin } = /** @type {{ default: { id: string, setup: (ctx: unknown) => Promise<void> } }} */ (/** @type {unknown} */ (await import('./bank.js')));
     const hooks = {}, children = new Set(), subs = [];
     const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
-    await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
+    await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
     return makeStubEnvHelpers(b, r, hooks, children, subs);
   }
 
@@ -190,7 +190,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
       const { plugin } = await getStubPlugin();
       const hooks = {}, children = new Set(), subs = [];
       const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
-      await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
+      await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
       return fn(makeStubEnvHelpers(b, r, hooks, children, subs));
     });
   }
@@ -203,7 +203,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
         const { plugin } = await getStubPlugin();
         const hooks = {}, children = new Set(), subs = [];
         const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
-        await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async ({ sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
+        await plugin.setup({ location: { directory: r }, session: { hook: (n, f) => { hooks[n] = f; }, get: async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ ...fx('session.get'), location: { directory: r }, ...(children.has(sessionID) ? { parentID: 'ses_parent' } : {}) }) }, tool: { hook() {} }, permission: { hook() {} }, event: { subscribe } });
         sharedStubEnvInst = { hooks, children, subs };
       }
       sharedStubEnvInst.children.clear();
@@ -246,7 +246,7 @@ export function createHarness({ tmp, mkrepo, mkput, spawnBank, withDefaultBank =
     const fixedLog = process.env.STUB_LOG, tools = {}, perms = {}, hooks = {}, told = [], subs = [];
     const logPath = () => (dynamicLog ? process.env.STUB_LOG : fixedLog);
     const subscribe = () => { const sub = { q: [], wake: null }; subs.push(sub); return { async *[Symbol.asyncIterator]() { for (;;) { while (sub.q.length) yield sub.q.shift(); await new Promise(f => (sub.wake = f)); } } }; };
-    await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, synthetic: async m => { told.push(m); return {}; }, get: get ?? (async ({ sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
+    await plugin.setup({ location: { directory: repo }, session: { hook: (n, f) => { hooks[n] = f; }, synthetic: async m => { told.push(m); return {}; }, get: get ?? (async (/** @type {{ sessionID?: string }} */ { sessionID } = {}) => ({ location: { directory: repo }, ...(String(sessionID).startsWith('ses_child') ? { parentID: 'ses_parent', ...(sessionID === 'ses_child_noagent' ? {} : { agent: 'probe-cap' }) } : {}) })) }, tool: { hook: (n, f) => { tools[n] = f; } }, permission: { hook: (n, f) => { perms[n] = f; } }, event: { subscribe } });
     const emit = e => { for (const sub of subs) { sub.q.push(e); sub.wake?.(); } };
     const allCalls = () => { const l = logPath(); return l && existsSync(l) ? readFileSync(l, 'utf8').split('\n').filter(Boolean).map(x => JSON.parse(x)) : []; };
     const calls = () => allCalls().filter(c => c.a[0] === 'guard');

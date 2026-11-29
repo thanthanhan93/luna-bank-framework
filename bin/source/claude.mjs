@@ -107,7 +107,7 @@ export function recentTranscripts(sinceMs, root = join(cfg('paths.claude_config_
           const head = chunkLines(p, 0, st.size);
           const sid = head.find(o => typeof o.sessionId === 'string')?.sessionId;
           const cwd = head.find(o => typeof o.cwd === 'string')?.cwd;
-          const last = chunkLines(p, st.size - CHUNK, st.size).findLast(o => typeof o.timestamp === 'string');
+          const last = (/** @type {Array<{ timestamp?: string, [k: string]: unknown }> & { findLast(pred: (o: { timestamp?: string, [k: string]: unknown }) => boolean): { timestamp?: string, [k: string]: unknown } | undefined }} */ (chunkLines(p, st.size - CHUNK, st.size))).findLast(o => typeof o.timestamp === 'string');
           out.push({ session_id: sid ?? f.replace(/\.jsonl$/, ''), transcript_path: p, cwd: cwd ?? '', mtimeMs: st.mtimeMs, lastRecordTs: last ? (Date.parse(last.timestamp) || 0) : 0 });
         } catch {}
       }

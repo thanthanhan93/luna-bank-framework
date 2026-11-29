@@ -3,9 +3,15 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
+import { pathToFileURL } from 'node:url';
+import { tmp, mkput, mkrepo, g, put, PROP_SEED, PROP_ITERS, makeRng, propMsg, genSlugInput } from '../testkit.mjs';
 import { today as localToday } from '../infra/time.mjs';
-import { okId, okNewId, slug, byTaken, itemLine, itemRel, bdirRel, itemPath, donePath, claimKey, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, setHeaderField, setMeasure, setCause, setCatchable, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier, listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, formatComment, writeAtomic } from './backlog.mjs';
+import { okId, okNewId, byTaken, itemLine, itemRel, bdirRel, listDoneIn, claimedBy, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, setHeaderField, setMeasure, setCause, setCatchable, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier, itemPath, donePath, claimKey, readProjectItems, doneBranch, notesOf, commentsOf, formatComment, writeAtomic } from './backlog.mjs';
+
+const backlogPropMod = process.env.BANK_PROP_OVERRIDE
+  ? await import(pathToFileURL(process.env.BANK_PROP_OVERRIDE).href)
+  : await import('./backlog.mjs');
+const { slug, ID_MAX, ITEM_ID } = backlogPropMod;
 
 test('okId: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -967,4 +973,40 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(res4.laneDef, 'triage');
   assert.equal(res4.laneReady, 'ready');
   assert.equal(res4.laneBoth, 'todo');
+});
+
+test('itemLine and formatShow: display <key> <title> when key is present and title alone without key', () => {
+  assert.equal(itemLine({ id: 'do-x', key: 'LBF-42', title: 'Do x', kind: 'fix', status: 'ready' }), '- LBF-42 Do x [fix] [ready]');
+  assert.equal(itemLine({ id: 'do-x', key: 'LBF-42', title: 'Do it differently' }), '- LBF-42 Do it differently');
+  assert.equal(formatShow('---\nkey: LBF-42\nkind: feat\nstatus: ready\n---\n# My Item\nIntent: ship\n', 'my-item'), '---\nkey: LBF-42\nkind: feat\nstatus: ready\n---\n# LBF-42 My Item\nIntent: ship\n');
+  assert.equal(formatShow('---\nkind: feat\nstatus: ready\n---\n# My Item\nIntent: ship\n', 'my-item'), '---\nkind: feat\nstatus: ready\n---\n# My Item\nIntent: ship\n');
+});
+
+test('property: slug is idempotent', () => {
+  const rng = makeRng(PROP_SEED);
+  for (let i = 0; i < PROP_ITERS; i++) {
+    const x = genSlugInput(rng);
+    const once = slug(x);
+    const twice = slug(once);
+    assert.equal(twice, once, propMsg(PROP_SEED, i, x, 'slug not idempotent'));
+  }
+});
+
+test('property: slug output matches ^ITEM_ID$ or is empty string', () => {
+  const rng = makeRng(PROP_SEED);
+  const re = new RegExp(`^${ITEM_ID}$`);
+  for (let i = 0; i < PROP_ITERS; i++) {
+    const x = genSlugInput(rng);
+    const out = slug(x);
+    assert.ok(out === '' || re.test(out), propMsg(PROP_SEED, i, { x, out }, 'slug output invalid'));
+  }
+});
+
+test('property: slug length <= ID_MAX', () => {
+  const rng = makeRng(PROP_SEED);
+  for (let i = 0; i < PROP_ITERS; i++) {
+    const x = genSlugInput(rng);
+    const out = slug(x);
+    assert.ok(out.length <= ID_MAX, propMsg(PROP_SEED, i, { x, len: out.length }, `slug length > ${ID_MAX}`));
+  }
 });

@@ -5,7 +5,9 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+/** @ts-expect-error ESM .js file loaded by opencode */
 const SCRIPT = fileURLToPath(new URL('../../bin/bank.mjs', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
+/** @ts-expect-error ESM .js file loaded by opencode */
 const CONFIG_PATH = fileURLToPath(new URL('../../config/defaults.json', 'file://' + realpathSync(fileURLToPath(import.meta.url))));
 let cachedCfg;
 const adapterCfg = () => {
@@ -64,6 +66,7 @@ const writeSessionPid = (sid, cwd, bankDir = bankRoot()) => {
 const canonTool = name => /^(shell|bash)$/i.test(name) ? 'Bash' : String(name).replace(/^./, c => c.toUpperCase());
 const canonInput = input => Object.fromEntries(Object.entries(input ?? {}).map(([k, v]) => [k.replace(/[A-Z]/g, c => '_' + c.toLowerCase()), v]));
 const resourceOf = (tool, input) => tool === 'Bash' ? input?.command : (input?.filePath ?? input?.path ?? input?.file_path);
+/** @returns {{ kind: 'none' | 'block', text?: string, context?: string, systemMessage?: string }} */
 const verdictOf = out => { let r; try { r = JSON.parse(out); } catch { return { kind: 'none' }; } const h = r?.hookSpecificOutput;
   const sys = typeof r?.systemMessage === 'string' && r.systemMessage ? r.systemMessage : undefined;
   const d = h?.permissionDecision ?? (r?.decision === 'block' ? 'deny' : undefined), text = h?.permissionDecisionReason ?? r?.reason ?? 'guard: blocked (no reason given)';

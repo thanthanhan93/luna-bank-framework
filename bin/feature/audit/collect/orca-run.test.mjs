@@ -44,7 +44,6 @@ test('collects ended runs (merge and backlog:drop), skips un-ended runs, and ded
 
   const rows = await collector.collect({
     bank,
-    now: Date.parse('2026-11-13T00:00:00.000Z'),
     history: [],
     commitCount: pr => (pr === 42 ? 3 : null),
     frameworkProject: 'alpha',
@@ -91,7 +90,6 @@ test('collects ended runs (merge and backlog:drop), skips un-ended runs, and ded
   const history = rows.map(r => ({ ...r, key: `${r.project}|${r.item}|${r.handoffAt}` }));
   const rerun = await collector.collect({
     bank,
-    now: Date.parse('2026-11-13T00:00:00.000Z'),
     history,
     commitCount: () => 99,
     frameworkProject: 'alpha',

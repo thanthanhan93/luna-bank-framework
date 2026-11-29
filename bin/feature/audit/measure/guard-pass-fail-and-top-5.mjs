@@ -19,6 +19,7 @@ function compute(rows) {
   }
   const totalResults = pass + fail;
   const missing = totalResults ? [] : ['guard-results'];
+  /** @type {Array<{ suffix: string, value: number, n: number, unit: string, missing?: string[] }>} */
   const out = [
     { suffix: 'pass-share', value: share(pass, totalResults), n: totalResults, unit: 'share', missing },
     { suffix: 'fail-share', value: share(fail, totalResults), n: totalResults, unit: 'share', missing },

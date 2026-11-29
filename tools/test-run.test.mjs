@@ -9,6 +9,7 @@ import { takeLock, lockToken, releaseLock } from '../bin/infra/lock.mjs';
 const RUNNER = new URL('./test-run.mjs', import.meta.url).pathname;
 
 function cleanEnv(extra = {}) {
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, ...extra };
   delete env.NODE_TEST_CONTEXT;
   return env;

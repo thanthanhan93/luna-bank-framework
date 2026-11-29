@@ -48,7 +48,7 @@ const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(dirname(f),
 const sub = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
 
 function padRules(bank, proj, n) { // project plain rules total n lines (frontmatter lessons, ~7 lines each); project, not global: CC loads global via symlink, only project rules go through the capped hook; zz- sorts pads after fixture rules (rules load in filename order), so positive controls test that the first rules survive the cap
-  const count = () => sh(bank, 'sh', ['-c', `cat rules/${proj}/*.md 2>/dev/null | wc -l`]).stdout.trim() * 1;
+  const count = () => /** @type {number} */ (/** @type {unknown} */ (sh(bank, 'sh', ['-c', `cat rules/${proj}/*.md 2>/dev/null | wc -l`]).stdout.trim())) * 1;
   for (let i = 0; count() < n; i++) {
     const t = PAD[i % PAD.length];
     put(bank, `rules/${proj}/zz-pad-${String(i).padStart(3, '0')}.md`, `---\nsource: ci run ${1000 + i}\ncreated: 2026-0${1 + (i % 9)}-1${i % 9}\n---\n${t}\n(${i}) Context: seen in review.\n`);

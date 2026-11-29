@@ -11,6 +11,11 @@ import { runFiles } from './run.mjs';
 import { putIn } from '../testkit.mjs';
 
 const H = 36e5, D = 864e5;
+/**
+ * @param {string} cache
+ * @param {string} id
+ * @param {{ project?: string, status?: Record<string, unknown>, committed?: boolean, units?: boolean }} [opts]
+ */
 const mkrun = (cache, id, { project = 'p', status, committed, units = true } = {}) => {
   const d = join(cache, id);
   mkdirSync(d, { recursive: true });

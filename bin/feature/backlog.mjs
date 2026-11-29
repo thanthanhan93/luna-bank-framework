@@ -12,11 +12,11 @@ import { isProjectName } from '../entity/project.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
 import { orcaTerminalHandle, readRoleEntry } from '../entity/role-map.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
-import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, setMeasure, setCause, setCatchable, updateTodos, formatShow, withItemLock, mutateItem, closeItem } from '../entity/backlog.mjs';
+import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, setMeasure, setCause, setCatchable, updateTodos, formatShow, withItemLock, withKeyLock, projectKeyPrefix, nextKeyNum, resolveItemId, backfillKeys, mutateItem, closeItem } from '../entity/backlog.mjs';
 
 const ADD_USAGE = `usage: bank backlog add "<title> (<=5 words)" --kind <${KINDS.join('|')}> [--parent <id>] [--id <id>] [--source <s>] [--intent "<finish line>"] [--assignee <agent>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no]`;
 const DONE_REMINDER = 'reminder: update the session log in place; run log-close <logfile> if the user says the session is finished';
-const VERBS = ['list', 'show', 'add', 'status', 'assign', 'comment', 'todo', 'claim', 'done', 'release', 'drop', 'sync'];
+const VERBS = ['list', 'show', 'add', 'status', 'assign', 'comment', 'todo', 'claim', 'done', 'release', 'drop', 'backfill-keys', 'sync'];
 
 const TODO_USAGE = 'usage: bank backlog todo <id> (--add "<text>" | --done <n> | --replace <n> "<text>")';
 const TODO_FLAGS = new Set(['--done', '--add', '--replace']);
@@ -144,15 +144,9 @@ async function addVerb(X) {
   if (waitsOn && okId(waitsOn) && (waitsOn === id || (!isOpen(proj, waitsOn) && doneChecker(proj)(waitsOn)))) {
     console.error(`bank: backlog add: waits-on '${waitsOn}' is invalid or already done`); return 2;
   }
+  const kp = projectKeyPrefix(proj);
+  if (!kp.ok) { console.error(kp.error); return 2; }
   const status = deriveLane(proj, { intent, waitsOn });
-  const fmLines = [
-    `created: ${today()}`,
-    `kind: ${kind}`,
-    `status: ${status}`,
-    ...(assignee ? [`assignee: ${assignee}`] : []),
-    ...(waitsOn ? [`waits-on: ${waitsOn}`] : []),
-    ...(source ? [`source: ${source}`] : []),
-  ];
   const body = [
     `# ${title}`,
     ...(intent ? [`Intent: ${intent}`] : []),
@@ -162,8 +156,18 @@ async function addVerb(X) {
     ...(meta.catchable ? [`catchable: ${meta.catchable}`] : []),
     'Todo:\n',
   ].join('\n');
-  const rc = withItemLock(proj, id, () => {
+  const rc = withKeyLock(proj, () => {
     if (existsSync(p(id))) { console.error(`${id} exists; pick another --id`); return 2; }
+    const key = `${kp.prefix}-${nextKeyNum(proj)}`;
+    const fmLines = [
+      `key: ${key}`,
+      `created: ${today()}`,
+      `kind: ${kind}`,
+      `status: ${status}`,
+      ...(assignee ? [`assignee: ${assignee}`] : []),
+      ...(waitsOn ? [`waits-on: ${waitsOn}`] : []),
+      ...(source ? [`source: ${source}`] : []),
+    ];
     mkdirSync(d, { recursive: true }); rmSync(c(id), { force: true });
     try {
       writeFileSync(p(id), `---\n${fmLines.join('\n')}\n---\n${body}`, { flag: 'wx' });
@@ -204,6 +208,11 @@ async function statusVerb(X, a) {
   return 0;
 }
 
+/**
+ * @param {{ proj: string, hasFlag: (f: string) => boolean, flag: (f: string) => string }} X
+ * @param {string} a
+ * @param {{ isEditOnly?: boolean, nextArg?: string, author?: string }} [opts]
+ */
 export function applyStatus(X, a, { isEditOnly, nextArg, author } = {}) {
   const { proj, hasFlag, flag } = X;
   const newIntent = hasFlag('--intent') ? oneLine(flag('--intent')) : '';
@@ -430,11 +439,11 @@ function doneVerb(X, a) {
   const { proj, d, args, flag } = X;
   const ev = flag('--evidence');
   if (args.includes('--evidence') && (!ev || ev.startsWith('--'))) { console.error('bank: backlog done: --evidence needs a path'); return 2; }
-  const res = closeItem(proj, a, {
+  const res = closeItem(proj, a, /** @type {Parameters<typeof closeItem>[2]} */ (/** @type {unknown} */ ({
     date: today(),
     evidence: ev || 'closed by hand',
     checkOwner: args.includes('--force') ? null : cur => (cur && cur !== claimKey() ? `${a} taken by ${cur}; --force only if that branch is gone` : ''),
-  });
+  })));
   if (!res.ok) {
     if (res.reason === 'taken') { console.log(res.message); return 1; }
     if (res.reason === 'exists') { console.error(`${a} already marked done`); return 2; }
@@ -448,23 +457,33 @@ function doneVerb(X, a) {
   return 0;
 }
 
+function backfillKeysVerb(X) {
+  const kp = projectKeyPrefix(X.proj);
+  if (!kp.ok) { console.error(kp.error); return 2; }
+  for (const { id, key } of backfillKeys(X.proj, kp.prefix)) console.log(`${id}: ${key}`);
+  return 0;
+}
+
 const TAKEN_VERBS = { release: releaseVerb, drop: dropVerb, done: doneVerb };
 
+/** @param {string} proj @param {string[]} argv */
 async function backlogCmd(proj, [verb, ...args]) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog needs a project (git repo or --project <name>)'); return 2; }
   const X = { proj, d: bdir(proj), p: id => itemPath(proj, id), c: id => claimPath(proj, id), args, ...parseVerbArgs(args) };
   const a = X.positional[0];
   if (verb === 'list') return listVerb(X);
+  if (verb === 'backfill-keys') return backfillKeysVerb(X);
   if (!a) { console.error(`bank: backlog ${verb}: missing <id|title> (an argument starting with -- is read as a flag)`); return 2; }
   if (verb === 'add') return await addVerb(X);
-  if (!okId(a) || !existsSync(X.p(a))) { console.error(`unknown item ${a}; run backlog list`); return 2; }
-  if (verb === 'show') return showVerb(X, a);
-  if (verb === 'status') return await statusVerb(X, a);
-  if (verb === 'assign') return assignVerb(X, a);
-  if (verb === 'comment') return commentVerb(X, a);
-  if (verb === 'todo') return todoVerb(X, a);
-  if (verb === 'claim') return claimVerb(X, a);
-  return Object.hasOwn(TAKEN_VERBS, verb) ? TAKEN_VERBS[verb](X, a) : 2;
+  const id = resolveItemId(proj, a);
+  if (!id) { console.error(`unknown item ${a}; run backlog list`); return 2; }
+  if (verb === 'show') return showVerb(X, id);
+  if (verb === 'status') return await statusVerb(X, id);
+  if (verb === 'assign') return assignVerb(X, id);
+  if (verb === 'comment') return commentVerb(X, id);
+  if (verb === 'todo') return todoVerb(X, id);
+  if (verb === 'claim') return claimVerb(X, id);
+  return Object.hasOwn(TAKEN_VERBS, verb) ? TAKEN_VERBS[verb](X, id) : 2;
 }
 
 export async function backlogMain(args = []) {
@@ -487,7 +506,7 @@ export async function backlogMain(args = []) {
 async function syncVerb(proj, bg) {
   if (!proj || !isProjectName(proj)) { console.error('bank: backlog sync: no project'); return 0; }
   if (bg) {
-    await spawnBankBg(['backlog', 'sync', '--project', proj], { label: 'bank: backlog sync --bg', wait: true });
+    await spawnBankBg(['backlog', 'sync', '--project', proj], /** @type {Parameters<typeof spawnBankBg>[1]} */ (/** @type {unknown} */ ({ label: 'bank: backlog sync --bg', wait: true })));
     return 0;
   }
   try {

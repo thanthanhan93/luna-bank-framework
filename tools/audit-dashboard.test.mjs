@@ -264,7 +264,7 @@ test('generateDashboard renders 5 r5 tabs, all 53 measures once, numbered sectio
   try {
     buildFixtureBank(root);
     const reportData = buildFixtureReport({ offline: false });
-    const { html } = generateDashboard({ bank: root, reportData, now: NOW_MS, prImpacts: buildFixturePrImpacts() });
+    const { html } = generateDashboard(/** @type {Parameters<typeof generateDashboard>[0]} */ ({ bank: root, reportData, now: NOW_MS, prImpacts: buildFixturePrImpacts() }));
 
     assert.equal(html.includes('—'), false, 'HTML must not contain em dash');
     assert.match(html, /:root\s*\{/);

@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import check from './check.mjs';
+import rawCheck from './check.mjs';
+const check = /** @type {(ev: unknown, ctx?: { state: { dir: string } }) => { fire: boolean, detail?: string }} */ (rawCheck);
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));
 const repoFW = resolve(HERE, '../../..');
@@ -89,7 +90,7 @@ test('probe table: identifier heuristic and command parsing across rg, grep and 
     [bashEv('git status', repo), false, ''],
   ];
 
-  for (const [ev, expectFire, expectName] of cases) {
+  for (const [ev, expectFire, expectName] of /** @type {Array<[{ tool_input: Record<string, unknown> }, boolean, string]>} */ (cases)) {
     const r = check(ev, { state: { dir: state } });
     assert.equal(r.fire, expectFire, JSON.stringify(ev.tool_input));
     if (expectFire) assert.match(r.detail, new RegExp(`graphify affected "${expectName}"`));

@@ -51,6 +51,7 @@ export function readRoleEntry(handle, bank = BANK) {
   return { handle: typeof v.handle === 'string' && v.handle ? v.handle : handle, role: v.role, mode, registeredAt: typeof v.registeredAt === 'string' ? v.registeredAt : '' };
 }
 
+/** @param {{ handle?: string, waitedMs?: number, source?: string, bank?: string, now?: number }} [opts] */
 export function recordRoleMiss({ handle, waitedMs = 0, source = '', bank = BANK, now = Date.now() } = {}) {
   console.error(`bank: role-map: miss for ${handle || '(empty)'} after ${waitedMs}ms${source ? ` (${source})` : ''}; failing open to main`);
   if (!existsSync(bank)) return;

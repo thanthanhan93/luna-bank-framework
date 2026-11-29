@@ -3,6 +3,7 @@ import { isoWeek } from '../../../entity/audit-history.mjs';
 import { stubToolErrors } from '../../../entity/stub.mjs';
 import { share } from '../measure-kit.mjs';
 
+/** @type {Array<[string, RegExp]>} */
 const CATEGORIES = [
   ['permission-denied', /permission.*denied|don't ask mode|user doesn't want|rejected/i],
   ['eisdir', /eisdir|illegal operation on a directory/i],

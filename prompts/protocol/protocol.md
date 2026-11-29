@@ -87,5 +87,6 @@
 - Read: with repo docs: `rg -i <terms> docs/ "${MEMORY_BANK:-$HOME/bank}/docs/<project>/" "${MEMORY_BANK:-$HOME/bank}/work/<project>/docs/"`.
 - Write: ask "needed after the PR merges?" first:
   - Yes (proposal, report, spec, ADR): `bank search <p> docs` for owner decisions (no overview needed); repo `docs/` when it accepts docs PRs, else bank `docs/<p>/` (types and layout: glossary `Bank docs`).
+  - The user settles, in your session, a decision whose wording later work must keep (a standard rule, a definition, a design choice): write it to its repo `docs/` owner yourself, one decision per PR in a new worktree off `origin/<default-branch>`, before handing off items that build on it; those items cite the PR, never restate it.
   - No (glossary `Work doc`): `work/<p>/docs/<item-id>/`; no item: `<date>-<log-slug>/` (multi-item: `Parent:`, else `Plan:` owner; others cite).
 - Change: record a rename in `work/<project>/RENAMES.md`.

@@ -19,7 +19,7 @@ export function curateInputs(R, _ctx, opts = {}) {
   const led = readLedger();
   const rules = [];
   for (const scope of [...new Set(['global', R.project].filter(Boolean))])
-    for (const [path, p] of rulesOf(scope)) rules.push({ path, summary: p.fm?.summary || '' });
+    for (const [path, p] of /** @type {Array<[string, { fm?: { summary?: string } }]>} */ (rulesOf(scope))) rules.push({ path, summary: p.fm?.summary || '' });
   rules.sort(byPath);
   writeJson(F.rules, rules);
   const factsPath = F.claimsFact;

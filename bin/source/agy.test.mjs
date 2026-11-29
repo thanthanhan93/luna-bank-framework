@@ -35,15 +35,16 @@ function stageAgy({ rows = [], transcripts = {}, ageSec = 0 }) {
 }
 
 test('agy source: applies truth table and idOf/SWEEP_EVENT', () => {
+  const checkApplies = /** @type {(h: Record<string, unknown>, sid?: string) => boolean} */ (applies);
   assert.equal(SWEEP_EVENT, 'agy sweep');
   assert.equal(idOf('51fc8b84-f9a9-40d7-8398-6552296f4cd1'), '51fc8b84');
-  assert.equal(applies({ cli: 'agy' }, '51fc8b84-1111'), true);
-  assert.equal(applies({ hook_event_name: 'agy sweep' }, '51fc8b84-1111'), true);
-  assert.equal(applies({ transcriptPath: '/tmp/x/transcript_full.jsonl' }, '51fc8b84-1111'), true);
-  assert.equal(applies({ artifactDirectoryPath: '/tmp/brain/id' }, '51fc8b84-1111'), true);
-  assert.equal(applies({ transcript_path: '/tmp/brain/id/.system_generated/logs/transcript.jsonl' }, '51fc8b84-1111'), true);
-  assert.equal(applies({ transcript_path: '/tmp/claude/proj/x.jsonl' }, 'uuid'), false);
-  assert.equal(applies({}, 'ses_abc'), false);
+  assert.equal(checkApplies({ cli: 'agy' }, '51fc8b84-1111'), true);
+  assert.equal(checkApplies({ hook_event_name: 'agy sweep' }, '51fc8b84-1111'), true);
+  assert.equal(checkApplies({ transcriptPath: '/tmp/x/transcript_full.jsonl' }, '51fc8b84-1111'), true);
+  assert.equal(checkApplies({ artifactDirectoryPath: '/tmp/brain/id' }, '51fc8b84-1111'), true);
+  assert.equal(checkApplies({ transcript_path: '/tmp/brain/id/.system_generated/logs/transcript.jsonl' }, '51fc8b84-1111'), true);
+  assert.equal(checkApplies({ transcript_path: '/tmp/claude/proj/x.jsonl' }, 'uuid'), false);
+  assert.equal(checkApplies({}, 'ses_abc'), false);
 });
 
 test('agy source: read() normalizes recorded P1 transcript (USER_INPUT, JSON-encoded tool_calls, GENERIC error)', () => {

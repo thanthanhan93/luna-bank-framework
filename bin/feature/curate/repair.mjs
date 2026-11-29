@@ -96,7 +96,7 @@ function dedupeManifestClaims(R) {
 }
 
 export function repair(R) {
-  const said = (message, target) => { console.log(message); appendFinding(R.dir, { step: 'verify', severity: 'repaired', message, target }); };
+  const said = (message, target) => { console.log(message); appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'verify', severity: 'repaired', message, target }))); };
   for (const { path, why } of staleStagedNotes(R)) {
     rmSync(join(F(R).stage, path), { force: true });
     said(`repaired: removed ${why} staged note ${path}`);

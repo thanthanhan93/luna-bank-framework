@@ -45,7 +45,7 @@ test('snapshot key', () => {
 });
 
 test('missingPaths lists current-schema paths the row version lacks', () => {
-  const table = { k: { name: 'k', v: 2, key: () => 'k', fields: { 1: { a: 'string' }, 2: { a: 'string', platform: 'string' } } } };
+  const table = /** @type {typeof KIND_TABLE} */ (/** @type {unknown} */ ({ k: { name: 'k', v: 2, key: () => 'k', fields: { 1: { a: 'string' }, 2: { a: 'string', platform: 'string' } } } }));
   assert.deepEqual(missingPaths('k', { v: 1 }, table), ['platform']);
   assert.deepEqual(missingPaths('k', { v: 2 }, table), []);
   assert.deepEqual(checkRow('k', { a: 'x' }, 1, table), []);

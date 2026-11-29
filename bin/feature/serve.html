@@ -3157,8 +3157,9 @@ function kanbanCard(f) {
   }
   card.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fromKanban = true; show(f.p); } };
   if (f.parent) card.append(el('div', '\u21b3 ' + f.parent, 'par'));
-  card.append(el('div', rowName(f, false), 'kcard-title'));
-  if (sumOf(f)) card.append(el('div', f.summary, 'kcard-sum'));
+  const cardTitle = f.key ? `${f.key} ${f.title || f.summary || rowName(f, false)}` : rowName(f, false);
+  card.append(el('div', cardTitle, 'kcard-title'));
+  if (!f.key && sumOf(f)) card.append(el('div', f.summary, 'kcard-sum'));
   const chips = el('div', null, 'kcard-chips');
   chips.append(scopeChip(f));
   if (f.kind) chips.append(chip(f.kind, 'chip-t chip-t-' + f.kind));

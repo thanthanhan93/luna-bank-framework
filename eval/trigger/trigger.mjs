@@ -93,6 +93,13 @@ export function loadTriggerCases(casesPath, only = null) {
   return cases.filter((c) => set.has(c.id));
 }
 
+/**
+ * @param {object} [opts]
+ * @param {string[]} [opts.argv]
+ * @param {string} [opts.repoRoot]
+ * @param {string} [opts.userSkillsDir]
+ * @param {typeof import('node:child_process').spawn} [opts.spawn]
+ */
 export async function runTrigger({
   argv = [],
   repoRoot = process.cwd(),

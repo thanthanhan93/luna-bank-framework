@@ -46,6 +46,7 @@ function readPidDir(dir, alive, bySession, prune = false) {
   }
 }
 
+/** @param {{ bank?: string, claudeDir?: string, alive?: (pid: number) => boolean }} [opts] */
 export function readSessionPids({ bank = BANK, claudeDir, alive = pidAlive } = {}) {
   const bySession = new Map();
   const cDir = claudeDir ?? join(cfg('paths.claude_config_dir') || join(homedir(), '.claude'), 'sessions');
@@ -102,7 +103,7 @@ export function recentData(days) {
       if (t >= since) add(p, { t, f, stub, noise: stub && stubNoise(ft), run: archived ? 'archived' : '', openMs: logOpenMs(f) || t, closedMs: closed, mtimeMs, item: stub ? '' : logBacklogId(ft) });
     }
   }
-  const me = project(), names = Object.keys(byProj).sort((a, b) => (b === me) - (a === me) || a.localeCompare(b));
+  const me = project(), names = Object.keys(byProj).sort((a, b) => (/** @type {number} */ (/** @type {unknown} */ (b === me)) - /** @type {number} */ (/** @type {unknown} */ (a === me))) || a.localeCompare(b));
   return names.map(p => ({ proj: p, entries: byProj[p].sort((a, b) => b.openMs - a.openMs || b.f.localeCompare(a.f)) }));
 }
 function logLines(proj, e, now) {

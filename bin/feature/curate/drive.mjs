@@ -153,8 +153,9 @@ function prepFailure(cacheDir, project, t0) {
   return best;
 }
 
+/** @param {Record<string, unknown>} o @param {{ driver?: (opts: Record<string, unknown>) => Promise<number>, cacheDir?: string }} [opts] */
 export async function driveRun(o, { driver, cacheDir = curateDir(BANK) } = {}) {
-  const run = driver || (await import('./driver.mjs')).runDriver;
+  const run = driver || /** @type {(opts: Record<string, unknown>) => Promise<number>} */ (/** @type {unknown} */ ((await import('./driver.mjs')).runDriver));
   const skipSession = typeof o['skip-session'] === 'string' ? o['skip-session'] : undefined;
   if (o.all !== true) {
     const resume = typeof o.resume === 'string' ? o.resume : undefined;

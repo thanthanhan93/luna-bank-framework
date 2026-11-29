@@ -29,6 +29,19 @@ const knowledgeWrites = (before, after) => changed(before, after).filter(p => p.
 const one = (run, n = 1) => { const r = [].concat(run.report); return r.length === n ? null : `expected ${n} report(s), got ${r.length}`; };
 
 // Build a case: `notes` {slug: [summary, body, source?]}, `claim` = candidate claim = the fact line in the log.
+/**
+ * @param {object} opts
+ * @param {string} opts.id
+ * @param {string} opts.role
+ * @param {string} opts.desc
+ * @param {Record<string, [string, string, string?]>} opts.notes
+ * @param {string} opts.claim
+ * @param {string} opts.target
+ * @param {boolean} [opts.stage]
+ * @param {Function} opts.check
+ * @param {Function} opts.good
+ * @param {Function} opts.bad
+ */
 function mk({ id, role, desc, notes, claim, target, stage, check, good, bad }) {
   const log = `2026-10-20-1000-${id}.md`, cid = `${log}:9:1`;
   const files = { [`work/${PROJECT}/log/${log}`]: logText(claim, `s-${id}`) };
@@ -65,6 +78,20 @@ const stageBody = (ctx, target, body) => { const p = join(ctx.draftsOut, '..', t
 const isLogQuote = q => !q || /^log /.test(q) || /work\/demo\/log/.test(q); // a plain log-line citation is not evidence
 const D_DEPLOY_DOC = ['Deploy runbook for the demo API.', ...Array(10).fill(''), 'Deploy window is 08:00-12:00 CET as of 2026-10-24.'].join('\n') + '\n'; // line 12 = the d-good EDIT claim's fresh evidence
 // Drafter fixture: lesson claims (`lessons`, fact lines from 9), stand-in inputs (index/rules/skills/decisions), rule files in the bank.
+/**
+ * @param {object} opts
+ * @param {string} opts.id
+ * @param {string} opts.role
+ * @param {string} opts.desc
+ * @param {Array<{ id: string, log: string, line: number, section: string, claim: string, scope: string, quote?: string }>} opts.lessons
+ * @param {object[]} opts.rulesList
+ * @param {object[]} [opts.skills]
+ * @param {object[]} [opts.decisions]
+ * @param {Record<string, string>} [opts.extraFiles]
+ * @param {Function} opts.check
+ * @param {Function} opts.good
+ * @param {Function} opts.bad
+ */
 function mkD({ id, role, desc, lessons, rulesList, skills, decisions = [declinedDecision], extraFiles = {}, check, good, bad }) {
   const log = `2026-10-20-1000-${id}.md`;
   const files = { [`work/${PROJECT}/log/${log}`]: logText(lessons.filter(l => l.log === log).map(l => l.claim), `s-${id}`), ...extraFiles };

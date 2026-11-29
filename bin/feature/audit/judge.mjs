@@ -123,7 +123,7 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
     }
     const spec = JUDGE_REGISTRY.find(j => j.id === jid);
     const popWeek = spec.weekOffset ? shiftWeek(week, spec.weekOffset) : week;
-    const pop = spec.populate({ bank, week: popWeek, judgedWeek: week, repo, now });
+    const pop = /** @type {{ status: string, items?: Array<Record<string, unknown>>, reason?: string, error?: string, expectedSubIds?: (id: string) => string[] }} */ (spec.populate({ bank, week: popWeek, judgedWeek: week, repo, now }));
     if (pop.status === 'no-population') {
       results.push({ id: jid, status: 'no-population', reason: pop.reason });
       continue;

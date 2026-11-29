@@ -12,6 +12,7 @@ import { cfg } from '../infra/config.mjs';
 
 const embedModel = () => cfg('external.embed_model');
 
+/** @param {string[]} texts @param {{ timeoutMs?: number, model?: string }} [opts] */
 async function ollamaEmbed(texts, { timeoutMs, model = embedModel() } = {}) {
   const host = cfg('external.ollama_host').replace(/\/$/, '');
   const base = /^https?:\/\//.test(host) ? host : `http://${host}`;
@@ -170,7 +171,7 @@ async function syncVecs(db, bank, embed, model, empty = new Set()) {
 
 const checked = embed => async (texts, o) => {
   const vs = await embed(texts, o);
-  if (!Array.isArray(vs) || vs.length !== texts.length || vs.some(v => !(Array.isArray(v) || ArrayBuffer.isView(v)) || !v.length || Array.prototype.some.call(v, x => typeof x !== 'number' || !Number.isFinite(x)))) throw new Error('embed: invalid vectors');
+  if (!Array.isArray(vs) || vs.length !== texts.length || vs.some(v => !(Array.isArray(v) || ArrayBuffer.isView(v)) || !/** @type {{ length: number }} */ (v).length || Array.prototype.some.call(v, x => typeof x !== 'number' || !Number.isFinite(x)))) throw new Error('embed: invalid vectors');
   if (vs.length && vs.some(v => v.length !== vs[0].length)) throw new Error('embed: dimension mismatch');
   return vs;
 };

@@ -64,10 +64,15 @@ process.exit(hit.exit ?? 0);
   return binDir;
 }
 
+/**
+ * @param {string[]} args
+ * @param {{ spec?: { runs?: Array<Record<string, unknown>>, judges?: Array<Record<string, unknown>>, default?: Record<string, unknown> }, env?: Record<string, string | undefined> }} [opts]
+ */
 function runEvalCli(args, { spec, env: extraEnv = {} } = {}) {
   const work = tmp('eval-cli-');
   const tmpRoot = join(work, 'tmp');
   mkdirSync(tmpRoot, { recursive: true });
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, TMPDIR: tmpRoot, ...extraEnv };
   let logFile = null;
   if (spec) {

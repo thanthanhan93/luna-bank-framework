@@ -5,6 +5,7 @@ import { cfg } from './config.mjs';
 
 const BANK_MJS = fileURLToPath(new URL('../bank.mjs', import.meta.url));
 
+/** @param {string[]} args @param {{ label?: string, wait?: boolean, spawnFn?: typeof spawn }} [opts] */
 export async function spawnBankBg(args, { label, wait = false, spawnFn = spawn } = {}) {
   try {
     const c = spawnFn(process.execPath, [BANK_MJS, ...args], { detached: true, stdio: 'ignore', env: process.env });

@@ -46,7 +46,7 @@ async function analyseSession(main) {
   const rows = all.length ? await loadRows(all[0], all[all.length - 1]) : null;
   for (const a of agents) Object.assign(a, { router: join9(a.list, rows) });
   const stopped = new Set(agents.flatMap(a => stoppedIds(a.recs)));
-  for (const a of agents) { a.abandoned = stopped.has(a.id); delete a.recs; delete a.list; }
+  for (const a of /** @type {Array<typeof agents[number] & { abandoned?: boolean }>} */ (agents)) { a.abandoned = stopped.has(a.id); delete a.recs; delete a.list; }
   return { session: basename(main, '.jsonl'), routerDb: rows !== null, phases: byPhase(agents), agents };
 }
 

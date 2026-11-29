@@ -25,10 +25,10 @@ if (!listed) {
   console.error(USAGE);
   process.exit(2);
 }
-const entry = { name: listed.name, ...(await listed.load()).default };
+const entry = /** @type {{ name: string, needsBank?: boolean | number, stdin?: boolean, run: (args: string[], ctx: { rawStdin?: string }) => Promise<number | void> }} */ (/** @type {unknown} */ ({ name: listed.name, ...(await listed.load()).default }));
 if (entry.needsBank && !existsSync(BANK)) {
   console.error(NO_BANK);
-  process.exit(entry.needsBank);
+  process.exit(/** @type {number} */ (entry.needsBank));
 }
 let rawStdin;
 if (entry.stdin) {
@@ -39,4 +39,4 @@ if (entry.stdin) {
   rawStdin = readFileSync(0, 'utf8');
 }
 const code = await entry.run(args, { rawStdin });
-if (code !== undefined) process.exit(code);
+if (code !== undefined) process.exit(/** @type {number} */ (code));

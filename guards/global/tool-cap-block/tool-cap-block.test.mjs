@@ -60,7 +60,7 @@ test('cap table by type, no env', async () => {
   const types = [['critic', 50], ['luna-bank:critic', 50], ['researcher', 50], ['Explore', 50], ['implementer', 60],
     ['general-purpose', 80], ['curate-drafter', 60], ['curate-writer', 100], ['pstack:poteto-agent', 80],
     ['reviewer', 50], ['luna-bank:reviewer', 50], ['thinker', 50], ['luna-bank:thinker', 50], ['zzz-unknown', 60], [undefined, 60]];
-  for (const [type, cap] of types) {
+  for (const [type, cap] of /** @type {Array<[string | undefined, number]>} */ (types)) {
     const dir = tmp(), id = 'cap-' + String(type).replace(/\W/g, '');
     for (let i = 1; i < cap; i++) assert.equal((await run(ev(id, type), dir)).fire, false, `${type} attempt ${i}`);
     assert.equal((await run(ev(id, type), dir)).fire, true, `${type} attempt ${cap}`);

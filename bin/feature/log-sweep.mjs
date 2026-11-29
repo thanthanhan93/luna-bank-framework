@@ -71,6 +71,7 @@ function takeSweepLock(bank, now) {
   return takeLock(lockDir(bank), now, process.pid, cfg('timeouts.sweep_lock_stale_ms')) ? lockToken(lockDir(bank)) || '' : '';
 }
 
+/** @param {{ writer?: (line: string) => boolean, bank?: string, now?: number, sources?: Array<typeof claudeSource | typeof opencodeSource | typeof agySource | { SWEEP_EVENT: string, idOf: (id: string) => string, list: (since: number) => Array<Record<string, unknown>> }> }} [opts] */
 export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, opencodeSource, agySource] } = {}) {
   const res = { scanned: 0, wrote: 0, skipped: 0 };
   let lock = '';
@@ -80,7 +81,7 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
     if (!lock) return res;
     const since = now - cfg('windows.sweep_days') * DAY_MS, seen = readSeen(bank), index = indexStubs(bank), pids = readSessionPids({ bank });
     const todo = sources
-      .flatMap(src => (src === claudeSource ? claudeSource.recentTranscripts(since) : (src === opencodeSource || src === agySource) ? src.recentSessions(since) : src.list(since)).map(c => ({ ...c, src })))
+      .flatMap(src => (src === claudeSource ? claudeSource.recentTranscripts(since) : (src === opencodeSource || src === agySource) ? src.recentSessions(since) : /** @type {{ list: (since: number) => Array<Record<string, unknown>> }} */ (src).list(since)).map(c => ({ ...c, src })))
       .filter(c => seen.get(c.session_id) !== c.mtimeMs && eligible(c.mtimeMs, c.lastRecordTs, index.get(c.session_id) ?? index.get(c.src.idOf(c.session_id)) ?? null, now, { session: c.session_id, pids }))
       .sort((a, b) => a.mtimeMs - b.mtimeMs)
       .slice(0, cfg('windows.sweep_cap_sessions'));
@@ -106,4 +107,4 @@ export async function runSweep(opts = {}) {
   return sweep({ writer: logStub, ...opts });
 }
 
-export const sweepInBackground = () => spawnBankBg(['log-sweep'], { label: 'bank: log-sweep' });
+export const sweepInBackground = () => spawnBankBg(['log-sweep'], /** @type {Parameters<typeof spawnBankBg>[1]} */ (/** @type {unknown} */ ({ label: 'bank: log-sweep' })));

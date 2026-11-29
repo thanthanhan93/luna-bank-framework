@@ -72,7 +72,7 @@ Declined before <date> (run <run>): <summary>. Earlier source: <src>  <!-- optio
 <diff from --show; NEW: whole file, every line prefixed `+` so the diff block colours it>
 ```
 
-> **y** write · **n** skip (give your reason) · **e** edit text
+> **y** write · **n** skip · **e** propose an edit
 ````
 - `+<added> -<removed>` are the counts of `+` and `-` lines in the diff body, excluding the `+++` and `---` file header lines.
 - The quote already starts with its origin (`user <date> "..."`): do not prefix `user` again.

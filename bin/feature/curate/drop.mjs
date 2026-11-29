@@ -28,7 +28,7 @@ export function dropItems(R, errs) {
       if (f) rmSync(f, { force: true });
       const reason = `verify: ${bad.get(x.target)}`;
       dropped.push({ target: toTarget(x), reason, src: reportSrc(x) });
-      appendFinding(R.dir, { step: 'verify', role, severity: 'dropped', message: `dropped ${toTarget(x)}: ${reason}`, target: x.target });
+      appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'verify', role, severity: 'dropped', message: `dropped ${toTarget(x)}: ${reason}`, target: x.target })));
       console.log(`dropped ${toTarget(x)}: ${reason}`);
     }
   };

@@ -64,7 +64,7 @@ test('skills, agents, and protocol independent of repo docs and ADRs', () => {
   const root = new URL('../..', import.meta.url).pathname;
   const re = /\bADR \d|docs\/spec\/memory|README\.md#/;
   const files = [
-    ...readdirSync(join(root, 'prompts'), { recursive: true }).filter(f => f.endsWith('.md')).map(f => join('prompts', f)),
+    .../** @type {string[]} */ (readdirSync(join(root, 'prompts'), { recursive: true })).filter(f => f.endsWith('.md')).map(f => join('prompts', f)),
   ];
   const hits = [];
   for (const rel of files) {
@@ -811,7 +811,9 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
   const runWith = (args, extraEnv = {}) => spawnBank(args, { env: { ...process.env, MEMORY_BANK: bank, ...extraEnv }, cwd: repo });
 
   assert.equal(runWith(['role-register', '--terminal', 'term_lead', '--role', 'lead']).status, 0);
-  for (const [sub, re] of [['glossary', /# Bank glossary/], ['protocol', /# Memory bank protocol/], ['index', /NOTE SUMMARY/], ['rules', /PROJECT RULE/], ['skills', /PROJECT SKILL/]]) {
+  /** @type {Array<[string, RegExp]>} */
+  const checks = [['glossary', /# Bank glossary/], ['protocol', /# Memory bank protocol/], ['index', /NOTE SUMMARY/], ['rules', /PROJECT RULE/], ['skills', /PROJECT SKILL/]];
+  for (const [sub, re] of checks) {
     const r = runWith(['context', sub], { ORCA_TERMINAL_HANDLE: 'term_lead' });
     assert.equal(r.status, 0, sub);
     assert.match(r.stdout, re, `lead ${sub}`);
@@ -854,7 +856,7 @@ test('context role: resolves handle with delayed registration and marks worker s
   const bank = tmp(), repo = mkrepo('role-cmd');
   const { spawn } = await import('node:child_process');
   const runAsync = (args, extraEnv = {}, onSpawn) => new Promise(resolve => {
-    const c = spawn(process.execPath, [SCRIPT, ...args], { env: { ...process.env, MEMORY_BANK: bank, ...extraEnv }, cwd: repo, encoding: 'utf8' });
+    const c = spawn(process.execPath, [SCRIPT, ...args], { env: { ...process.env, MEMORY_BANK: bank, ...extraEnv }, cwd: repo });
     if (onSpawn) c.once('spawn', onSpawn);
     let out = '', err = '';
     c.stdout.on('data', d => (out += d));

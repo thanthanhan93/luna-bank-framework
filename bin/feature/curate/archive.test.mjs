@@ -374,7 +374,7 @@ for (const code of ['EPERM', 'EXDEV', 'ENOTSUP', 'EMLINK']) {
     mock.method(fs, 'linkSync', () => { throw Object.assign(new Error(code), { code }); });
     try {
       assert.throws(() => archiveOne({ ...c, file: 'a.md' }), /cannot move a\.md: .*no hard links/);
-      assert.throws(() => publishNew(dest, 'ours\n', tmpDir), e => e.code === code && /no hard links/.test(e.message));
+      assert.throws(() => publishNew(dest, 'ours\n', tmpDir), e => e instanceof Error && /** @type {NodeJS.ErrnoException} */ (e).code === code && /no hard links/.test(e.message));
     } finally { mock.restoreAll(); }
     assert.deepEqual(contents(join(c.logDir, 'archive')), [], 'nothing archived');
     assert.deepEqual(contents(c.logDir), ['a.md=ORIG'], 'source left in place');

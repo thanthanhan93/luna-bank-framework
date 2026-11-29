@@ -5,6 +5,7 @@ File `work/<project>/backlog/<id>.md`; a plan with design detail beyond `Todo:` 
 ```
 ---
 created: YYYY-MM-DD
+key: <PREFIX>-<n>               # assigned on add; unique per project
 kind: fix|feat|chore|decision
 status: triage|todo|ready|running|review|blocked|done
 assignee: <agent>               # optional; Orca agent id holding the item
@@ -33,12 +34,12 @@ Plan: <path>                    # optional
 - Measure: `backlog add --measure` / `status --measure` writes `Measure:` and refuses an id `bank audit report` does not know.
 - Cause: a `kind: fix` item carries `Cause:` and `catchable:` before it closes (written by `backlog add` / `status` with `--cause` and `--catchable`); `backlog done` and `backlog sync` warn when either is missing.
 - Done: `backlog sync` moves an item whose link has landed to `done/` and promotes `todo` items to `ready` once their `waits-on:` item is done; `backlog done <id> --evidence <path>` closes any kind by hand (decision without PR, merge outside GitHub, parent, stacked PR), sets `status: done` and writes `Done:`. Statuses: glossary `Item status`.
-- Todo: lines are steps done on the branch before merge; never write merge or `backlog done` steps (if an open line carries one after its branch step finishes, drop that tail with `--replace` before ticking); a step that must run after merge becomes its own item before the PR opens.
+- Todo: lines are steps done on the branch before merge, each naming its checkable result (`Tests: allowlist forms pass, narration fails`); never write merge or `backlog done` steps (if an open line carries one after its branch step finishes, drop that tail with `--replace` before ticking); a step that must run after merge becomes its own item before the PR opens.
 - Parent: a child item carries `Parent: <item id>` and its own `Plan:`; the parent closes as in Done.
 - Plan: names the plan's bank path, relative to `$MEMORY_BANK`; written after saving a plan and read when running the item.
 - Notes and Comments: `## Notes` holds item context (pointer to work doc, gotchas) updated during work; `## Comments` is append-only results and phase history.
 - Commands: create, edit, rename, and move links and item files only through `backlog` commands, except `## Notes` for item context.
-  - `show <id>`: bounded read view.
+  - `show <id>`: bounded read view; displays `<key> <title>` (title alone when unkeyed).
   - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: run by the status mover (`kanban.md` Mover); the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
     - `--by` defaults to the session role from the role-map, else `user`; any mover without a role-map entry (including the dispatcher) passes `--by <agent>`.
     - `<status>` is optional when editing `--intent`, `--waits-on`, `--measure`, `--cause`, or `--catchable`; pre-dispatch lane derives as in Add, while `running`/`review`/`blocked` are mover-set and `done` comes from Done.
@@ -56,5 +57,5 @@ Plan: <path>                    # optional
   - `release <id> [--force]`: frees the link; used for idle links (`--force` only if the owning branch is gone).
   - `done <id> [--evidence <path>] [--force]`: closes the item (see Done).
   - `drop <id> [--force]`: deletes the item.
-  - `list`: open items by status lane with `parent:` and `blocked:` sub-lines, a `[idle <n>d]` suffix on rows idle `idle.amber_days` or more, and a `[drift: ...]` flag where `status:` disagrees with the link, the landing PR (head = linked branch, base = repo default branch; landed = merged after link time with no open landing PR) or the worktree (`no worktree`, `worktree missing`, `checkout missing`, `closed PR`, `in worktree`, `open PR`, `not in done/`, `done`), plus `gh as of <age>` when the last `gh` read failed; plus `Cleanup`: idle links, parents with all children done, and open Todo lines of items done within `windows.backlog_done_days`.
+  - `list`: open items by status lane, displaying `<key> <title>` (title alone when unkeyed), with `parent:` and `blocked:` sub-lines, a `[idle <n>d]` suffix on rows idle `idle.amber_days` or more, and a `[drift: ...]` flag where `status:` disagrees with the link, the landing PR (head = linked branch, base = repo default branch; landed = merged after link time with no open landing PR) or the worktree (`no worktree`, `worktree missing`, `checkout missing`, `closed PR`, `in worktree`, `open PR`, `not in done/`, `done`), plus `gh as of <age>` when the last `gh` read failed; plus `Cleanup`: idle links, parents with all children done, and open Todo lines of items done within `windows.backlog_done_days`.
   - `sync`: closes items with merged landing PRs and promotes unblocked `todo` items (see Done).

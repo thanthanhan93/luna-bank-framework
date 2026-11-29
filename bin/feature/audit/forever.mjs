@@ -62,6 +62,7 @@ function repo({ repo = ROOT } = {}) {
 
 const prsCachePath = bank => join(auditDir(bank), 'gh-merged-prs.json');
 
+/** @param {{ bank?: string, now?: number, ttl?: number, fetch?: () => unknown[] | null }} [opts] */
 export function cachedPrs({ bank, now = Date.now(), ttl = cfg('gh.merged_prs_cache_ttl_ms'), fetch } = {}) {
   const path = prsCachePath(bank), tmpPath = `${path}.tmp-${process.pid}`;
   const read = () => { try { const c = JSON.parse(readFileSync(path, 'utf8')); return Array.isArray(c.prs) ? c : null; } catch { return null; } };
@@ -115,7 +116,7 @@ function decisions({ bank }) {
 function actionLedger({ bank }) {
   const out = [];
   for (const p of projectList(bank)) {
-    for (const r of readActions({ project: p, bank })) out.push({ project: p, ...r });
+    for (const r of readActions(/** @type {Parameters<typeof readActions>[0]} */ (/** @type {unknown} */ ({ project: p, bank })))) out.push({ project: p, ...r });
   }
   return out;
 }

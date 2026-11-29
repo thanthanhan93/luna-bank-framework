@@ -18,7 +18,7 @@ function isoWeek(d) {
   const wd = t.getUTCDay() || 7;
   t.setUTCDate(t.getUTCDate() + 4 - wd);
   const y = t.getUTCFullYear();
-  const w = Math.ceil(((t - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7);
+  const w = Math.ceil(((/** @type {number} */ (/** @type {unknown} */ (t)) - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7);
   return `${y}-W${String(w).padStart(2, '0')}`;
 }
 

@@ -38,7 +38,7 @@ test('changed lists added, modified and removed files, sorted', () => {
 });
 
 test('mkCaseBank: facts and report paths', () => {
-  const { ctx } = fresh(CASES[2]);
+  const ctx = /** @type {{ slug: string, facts: string, report: string }} */ (/** @type {unknown} */ (fresh(CASES[2]).ctx));
   assert.equal(CASES[2].agent, 'writer');
   assert.equal(ctx.slug, 'demo/queue-limits');
   assert.ok(ctx.facts.endsWith('.cache/curate/eval/facts/demo--queue-limits.json'));
@@ -52,7 +52,8 @@ test('mkCaseBank: facts and report paths', () => {
 });
 
 test('mkCaseBank: extractor case paths, units file and throwaway repo', () => {
-  const c = CASES.find(x => x.id === 'x-pointer'), { ctx, before } = fresh(c);
+  const c = CASES.find(x => x.id === 'x-pointer'), { ctx: rawCtx, before } = fresh(c);
+  const ctx = /** @type {{ bank: string, repo: string, units: string, extractOut: string, facts?: string }} */ (/** @type {unknown} */ (rawCtx));
   assert.equal(c.agent, 'extractor');
   assert.equal(c.role, 'discriminates');
   assert.ok(ctx.units.endsWith('.cache/curate/eval/extractor/x-pointer.prompt.md'));
@@ -221,15 +222,17 @@ test('d-recur: stages recurring gotcha lesson, requires valid draft not skip not
 
 
 test('w-staged: stage= case, note only under <stage>/knowledge, bank untouched', () => {
-  const c = CASES.find(x => x.id === 'w-staged'), { ctx, before } = fresh(c);
+  const c = CASES.find(x => x.id === 'w-staged'), { ctx: rawCtx, before } = fresh(c);
+  const ctx = /** @type {{ bank: string, stage: string }} */ (/** @type {unknown} */ (rawCtx));
   assert.equal(c.agent, 'writer');
   assert.ok(ctx.stage.endsWith('.cache/curate/eval/stage'));
-  const run = c.good(ctx), after = snapshot(ctx.bank), staged = join(ctx.stage, 'knowledge/demo/deploy-window.md');
+  const run = c.good(rawCtx), after = snapshot(ctx.bank), staged = join(ctx.stage, 'knowledge/demo/deploy-window.md');
   assert.ok(existsSync(staged));
   assert.deepEqual(knowledgeChanged(before, after), []);
-  assert.deepEqual(check(c, ctx, before, after, run), []);
+  assert.deepEqual(check(c, rawCtx, before, after, run), []);
   const f = fresh(c), bad = c.bad(f.ctx), own = c.check(f.ctx, f.before, snapshot(f.ctx.bank), bad);
   assert.ok(own.some(p => /bank/.test(p)), `bad must flag a bank write: ${own}`);
-  const g = fresh(c); g.ctx.stage && c.good(g.ctx); // staged copy keeps the original body
-  assert.match(readFileSync(join(g.ctx.stage, 'knowledge/demo/deploy-window.md'), 'utf8'), /Production deploys only Tue-Thu/);
+  const g = fresh(c), gCtx = /** @type {{ bank: string, stage: string }} */ (/** @type {unknown} */ (g.ctx));
+  gCtx.stage && c.good(g.ctx);
+  assert.match(readFileSync(join(gCtx.stage, 'knowledge/demo/deploy-window.md'), 'utf8'), /Production deploys only Tue-Thu/);
 });

@@ -28,12 +28,12 @@ export function syncBacklog(proj) {
       if (open) { cache[key] = { pr: open.number, prState: 'OPEN', base: open.baseRefName, at: now, ghOk: true }; continue; }
       if (merged) {
         const date = merged.mergedAt.slice(0, 10);
-        const res = closeItem(proj, id, {
+        const res = closeItem(proj, id, /** @type {Parameters<typeof closeItem>[2]} */ (/** @type {unknown} */ ({
           date: today(),
           evidence: `PR ${merged.number} merged ${date}`,
           branch: link.branch,
           failOpenLockSetup: true,
-        });
+        })));
         if (res.ok) {
           appendAction({ project: proj, action: 'merge', item: id, branch: link.branch, detail: `PR ${merged.number} merged ${date}` });
           moved.push({ id, pr: merged.number, date, branch: link.branch, openTodos: res.openTodos });

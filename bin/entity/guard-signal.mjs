@@ -41,6 +41,7 @@ function pruneSignals(bank, now) {
   }
 }
 
+/** @param {Record<string, unknown>} rec @param {{ bank?: string, project?: string, sid?: string, now?: Date }} [opts] */
 export function appendSignal(rec, { bank = BANK, project, sid, now = new Date() } = {}) {
   const r = shape(rec);
   if (!r || !existsSync(bank)) return false;

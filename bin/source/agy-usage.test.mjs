@@ -93,10 +93,10 @@ test('agy-usage: reads parent+child, skips unmapped brain dir, keeps tmp dir for
 });
 
 test('agy-usage: BANK_AGY_DIR overrides default dir', async () => {
-  const dir = stageAgy({
+  const dir = /** @type {string} */ (stageAgy({
     rows: [{ id: 'env1', uris: [pathToFileURL('/Users/example/envproj').href], parent: null, agent: null }],
     transcripts: { env1: [step('2026-11-10T10:00:00Z', { model: 'gemini-4-neon-high', input_tokens: 1, cache_read_tokens: 0, output_tokens: 2 })] },
-  });
+  }));
   const prev = process.env.BANK_AGY_DIR;
   process.env.BANK_AGY_DIR = dir;
   try {
@@ -130,13 +130,13 @@ test('agy-usage: unknown model on token step gives cost null, bare gemini-3.8-fl
 });
 
 test('agy-usage: reads uncheckpointed WAL rows while writer db stays open', async () => {
-  const { dir, db } = stageAgy({
+  const { dir, db } = /** @type {{ dir: string, db: DatabaseSync }} */ (stageAgy({
     rows: [{ id: 'wal1', uris: [pathToFileURL('/Users/example/wal').href], agent: 'planner' }],
     transcripts: {
       wal1: [step('2026-11-10T10:00:00Z', { model: 'gemini-4-hydrogen-high', input_tokens: 1000, cache_read_tokens: 0, output_tokens: 0 })],
     },
     keepOpen: true,
-  });
+  }));
   try {
     const got = await sessionUsage(dir);
     assert.equal(got.length, 1);

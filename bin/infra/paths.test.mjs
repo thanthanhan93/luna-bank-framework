@@ -75,7 +75,7 @@ test('BANK: MEMORY_BANK wins, else the config link, else ~/bank', () => {
   const src = new URL('./roots.mjs', import.meta.url).pathname;
   const code = `import(${JSON.stringify(src)}).then(m => process.stdout.write(m.BANK))`;
   const bankOf = (home, mb) => {
-    const env = { ...process.env, HOME: home };
+    const env = /** @type {NodeJS.ProcessEnv} */ ({ ...process.env, HOME: home });
     delete env.MEMORY_BANK;
     if (mb) env.MEMORY_BANK = mb;
     return spawnSync('node', ['-e', code], { env, encoding: 'utf8' }).stdout;

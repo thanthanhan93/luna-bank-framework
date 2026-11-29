@@ -9,7 +9,7 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const repoFW = resolve(HERE, '../../..');
 const FW = process.env.BANK_FRAMEWORK || (existsSync(join(repoFW, 'bin/bank.mjs')) ? repoFW : join(homedir(), '.config/luna-bank/framework'));
 const { runFixtures } = await import(pathToFileURL(join(FW, 'bin/feature/guard-check.mjs')).href);
-const check = async e => (await import('./check.mjs')).default(e, { state: { dir: '' } });
+const check = async e => (/** @type {(ev: unknown, ctx?: { state: { dir: string } }) => { fire: boolean }} */ ((await import('./check.mjs')).default))(e, { state: { dir: '' } });
 
 test('fixtures pass', async () => {
   const r = await runFixtures({ id: 'no-nested-subagent', scope: 'global', dir: HERE, fm: { event: 'before-tool', effect: 'block' } });

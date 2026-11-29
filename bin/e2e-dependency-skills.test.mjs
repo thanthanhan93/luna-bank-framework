@@ -25,10 +25,10 @@ function setup(env) {
 test('offline installation and setup preserve dependencies through reruns', async () => {
   const { home, env } = environment();
   const destDir = join(home, '.claude/skills');
-  const installed = await installDependencySkills({ destDir, fetchFn: async url => {
+  const installed = await installDependencySkills({ destDir, fetchFn: /** @type {typeof fetch} */ (/** @type {unknown} */ (async (/** @type {string} */ url) => {
     const name = names.find(n => url.includes(`/${n}/SKILL.md`));
     return { ok: true, status: 200, text: async () => content(name) };
-  } });
+  })) });
   assert.equal(installed.ok, true, installed.errors.join('\n'));
   const first = setup(env);
   assert.equal(first.status, 0, first.stdout + first.stderr);

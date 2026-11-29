@@ -165,13 +165,15 @@ const mkDest = (bank, descs) => {
   return dest;
 };
 
+const fwDirs = (/** @type {string} */ d) => /** @type {string[]} */ (/** @type {unknown} */ (d));
+
 test('skillBudgetChars defaults to 20000', () => {
   assert.equal(skillBudgetChars(), 20000);
 });
 
 test('skillsWarnings warns when descriptions pass the budget', () => {
   const bank = tmp();
-  const w = skillsWarnings({ bank, dest: mkDest(bank, [10000, 10001]), system: tmp(), framework: tmp() });
+  const w = skillsWarnings({ bank, dest: mkDest(bank, [10000, 10001]), system: tmp(), framework: fwDirs(tmp()) });
   assert.equal(w.length, 1);
   assert.match(w[0], /descriptions total 20001 chars > budget 20000/);
   for (const s of ['context.skills_warn_chars', 'BANK_CTX_SKILLS_WARN_CHARS', 'skillOverrides', '4 chars/token', 'bank-served skills only']) assert.ok(w[0].includes(s), s);
@@ -182,7 +184,7 @@ test('skillsWarnings counts bank skills only: skills outside the bank root are n
   mkdirSync(join(outside, 'ext')); writeFileSync(join(outside, 'ext', 'SKILL.md'), `---\nname: ext\ndescription: ${'x'.repeat(15000)}\n---\nbody\n`);
   symlinkSync(join(outside, 'ext'), join(dest, 'ext'));
   mkdirSync(join(dest, 'plain')); writeFileSync(join(dest, 'plain', 'SKILL.md'), `---\nname: plain\ndescription: ${'x'.repeat(15000)}\n---\nbody\n`);
-  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: tmp() })[0], /total 25000 chars/);
+  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()) })[0], /total 25000 chars/);
 });
 
 test('skillBudgetChars and skillsWarnings honour BANK_CTX_SKILLS_WARN_CHARS', () => {
@@ -191,7 +193,7 @@ test('skillBudgetChars and skillsWarnings honour BANK_CTX_SKILLS_WARN_CHARS', ()
   try {
     assert.equal(skillBudgetChars(), 100);
     const bank = tmp();
-    const w = skillsWarnings({ bank, dest: mkDest(bank, [60, 41]), system: tmp(), framework: tmp() });
+    const w = skillsWarnings({ bank, dest: mkDest(bank, [60, 41]), system: tmp(), framework: fwDirs(tmp()) });
     assert.equal(w.length, 1);
     assert.match(w[0], /descriptions total 101 chars > budget 100/);
   } finally {
@@ -202,7 +204,7 @@ test('skillBudgetChars and skillsWarnings honour BANK_CTX_SKILLS_WARN_CHARS', ()
 
 test('skillsWarnings is silent at exactly the budget', () => {
   const bank = tmp();
-  assert.deepEqual(skillsWarnings({ bank, dest: mkDest(bank, [10000, 10000]), system: tmp(), framework: tmp() }), []);
+  assert.deepEqual(skillsWarnings({ bank, dest: mkDest(bank, [10000, 10000]), system: tmp(), framework: fwDirs(tmp()) }), []);
 });
 
 test('skillsWarnings counts symlinked skills and skips entries without SKILL.md', () => {
@@ -210,27 +212,26 @@ test('skillsWarnings counts symlinked skills and skips entries without SKILL.md'
   mkdirSync(join(real, 'ln'), { recursive: true }); writeFileSync(join(real, 'ln', 'SKILL.md'), `---\nname: ln\ndescription: ${'x'.repeat(10001)}\n---\n`);
   symlinkSync(join(real, 'ln'), join(dest, 'ln'));
   mkdirSync(join(dest, 'empty'));
-  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: tmp() })[0], /total 20001 chars/);
+  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()) })[0], /total 20001 chars/);
 });
 
 test('skillsWarnings counts a block-scalar description in full', () => {
   const bank = tmp(), dest = mkDest(bank, [10000]), d = join(dest, 'blk');
   mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: blk\ndescription: >-\n  ${'x'.repeat(5000)}\n\n  ${'y'.repeat(5001)}\n---\nbody\n`);
-  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: tmp() })[0], /total 20002 chars/);
+  assert.match(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()) })[0], /total 20002 chars/);
 });
 
 test('skillsWarnings skips skills with disable-model-invocation: true', () => {
   const bank = tmp(), dest = mkDest(bank, [10000, 10000]), d = join(dest, 'off');
   mkdirSync(d); writeFileSync(join(d, 'SKILL.md'), `---\nname: off\ndescription: ${'x'.repeat(500)}\ndisable-model-invocation: true\n---\nbody\n`);
-  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: tmp() }), []);
+  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()) }), []);
 });
 
 test('skillsWarnings: override off drops a skill, name-only drops its description', () => {
-  const bank = tmp(), dest = mkDest(bank, [20000, 1]);
-  assert.equal(skillsWarnings({ bank, dest, system: tmp(), framework: tmp() }).length, 1);
-  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: tmp(), overrides: { s0: 'off' } }), []);
-  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: tmp(), overrides: { s1: 'name-only' } }), []);
-  assert.equal(skillsWarnings({ bank, dest, system: tmp(), framework: tmp(), overrides: { s0: 'on' } }).length, 1);
+  const bank = tmp(), dest = mkDest(bank, [10000, 10000, 10000]);
+  assert.equal(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()) }).length, 1);
+  assert.deepEqual(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), overrides: { s0: 'off', s1: 'name-only' } }), []);
+  assert.equal(skillsWarnings({ bank, dest, system: tmp(), framework: fwDirs(tmp()), overrides: { s0: 'on' } }).length, 1);
 });
 
 test('readSkillOverrides merges user, project and local settings, later wins', () => {
@@ -257,20 +258,20 @@ test('readSkillOverrides reports a malformed settings file on stderr and skips i
 test('skillsWarnings flags a learned skill named like a system skill', () => {
   const bank = tmp(), system = tmp(); mkSkill(bank, 'dup');
   mkdirSync(join(system, 'dup'));
-  assert.deepEqual(skillsWarnings({ bank, dest: tmp(), system, framework: tmp() }), ['skills/global/dup: same name as a system or framework skill']);
+  assert.deepEqual(skillsWarnings({ bank, dest: tmp(), system, framework: fwDirs(tmp()) }), ['skills/global/dup: same name as a system or framework skill']);
 });
 
 test('skillsWarnings collision check covers only the scopes passed', () => {
   const bank = tmp(), system = tmp(); mkSkill(bank, 'dup');
   mkdirSync(join(bank, 'skills', 'other', 'dup'), { recursive: true });
   mkdirSync(join(system, 'dup'));
-  assert.deepEqual(skillsWarnings({ bank, dest: tmp(), system, framework: tmp(), scopes: ['global'] }), ['skills/global/dup: same name as a system or framework skill']);
+  assert.deepEqual(skillsWarnings({ bank, dest: tmp(), system, framework: fwDirs(tmp()), scopes: ['global'] }), ['skills/global/dup: same name as a system or framework skill']);
 });
 
 test('skillsWarnings flags a learned skill named like a framework skill', () => {
   const bank = tmp(), framework = tmp(); mkSkill(bank, 'dup');
   mkFw(framework, 'grp/dup');
-  assert.deepEqual(skillsWarnings({ bank, dest: tmp(), system: tmp(), framework }), ['skills/global/dup: same name as a system or framework skill']);
+  assert.deepEqual(skillsWarnings({ bank, dest: tmp(), system: tmp(), framework: fwDirs(framework) }), ['skills/global/dup: same name as a system or framework skill']);
 });
 
 test('frameworkSkills lists leaf skills only: no group folders, no walk into a skill root', () => {
@@ -278,7 +279,7 @@ test('frameworkSkills lists leaf skills only: no group folders, no walk into a s
   for (const r of ['g1/a', 'g2/b', 'c']) mkFw(fw, r);
   mkdirSync(join(fw, 'g1/a/agents'), { recursive: true }); writeFileSync(join(fw, 'g1/a/agents/x.md'), 'x');
   mkFw(fw, 'g1/a/agents/inner');
-  assert.deepEqual(frameworkSkills(fw).map(([n, d]) => [n, d]).sort(), [['a', join(fw, 'g1/a')], ['b', join(fw, 'g2/b')], ['c', join(fw, 'c')]]);
+  assert.deepEqual(frameworkSkills(fwDirs(fw)).map(([n, d]) => [n, d]).sort(), [['a', join(fw, 'g1/a')], ['b', join(fw, 'g2/b')], ['c', join(fw, 'c')]]);
 });
 
 test('skillLines lists a nested framework skill with owner framework', () => {
@@ -317,7 +318,7 @@ test('real agent-skills and commands: top level holds only group/command folders
 });
 
 test('skillsWarnings silent with no skills dir', () => {
-  assert.deepEqual(skillsWarnings({ bank: tmp(), dest: join(tmp(), 'missing'), system: join(tmp(), 'm1'), framework: join(tmp(), 'm2') }), []);
+  assert.deepEqual(skillsWarnings({ bank: tmp(), dest: join(tmp(), 'missing'), system: join(tmp(), 'm1'), framework: fwDirs(join(tmp(), 'm2')) }), []);
 });
 
 test('framework skill 9router-web-tool exists and defines web search/fetch dispatch', () => {
@@ -335,7 +336,7 @@ test('framework skill 9router-web-tool exists and defines web search/fetch dispa
 test('skillsWarnings: an unreadable skills dir is a warning, not a silent skip of the budget check', () => {
   const dest = join(tmp(), 'not-a-dir');
   writeFileSync(dest, 'x');
-  const w = skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: tmp() });
+  const w = skillsWarnings({ bank: tmp(), dest, system: tmp(), framework: fwDirs(tmp()) });
   assert.equal(w.length, 1);
   assert.match(w[0], /cannot read/);
   assert.ok(w[0].includes(dest));

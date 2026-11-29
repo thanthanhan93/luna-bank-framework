@@ -137,7 +137,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
   const sh = (id, error, time) => ({ type: 'tool', id, name: 'shell', time, state: { status: 'error', input: { command: 'make x' }, error: { type: error } } });
   setFix({ messages: [
     { type: 'user', time: { created: 1000 }, text: 'try commands' },
-    { type: 'assistant', time: { created: 1100 }, content: [1, 2, 3].map(i => sh(`t${i}`, 'permission.rejected')).concat([4, 5, 6].map(i => sh(`t${i}`, 'aborted')),
+    { type: 'assistant', time: { created: 1100 }, content: /** @type {Record<string, unknown>[]} */ ([1, 2, 3].map(i => sh(`t${i}`, 'permission.rejected'))).concat([4, 5, 6].map(i => sh(`t${i}`, 'aborted')),
       { type: 'tool', id: 'w', name: 'shell', time: { created: 2000, ran: 199000, completed: 202000 }, state: { status: 'completed', input: { command: 'sleep' } } }) }
   ] });
   stub({ session_id: sidC, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });

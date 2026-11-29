@@ -13,6 +13,7 @@ export default {
     if (!labels) return [{ value: null, n: 0, missing: ['judge'] }];
     const kinds = new Map((judges.J3 ?? []).map(r => [r.id, r.label]));
     const share = rs => rs.filter(r => UNWANTED.has(r.label)).length / rs.length;
+    /** @type {Array<{ suffix?: string, value: number | null, n: number, unit?: string, missing?: string[] }>} */
     const out = [{ value: share(labels), n: labels.length, missing: kinds.size ? [] : ['kind'] }];
     const byKind = new Map();
     for (const r of labels) {

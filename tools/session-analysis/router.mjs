@@ -16,7 +16,7 @@ export async function loadRows(fromIso, toIso, db = ROUTER_DB) {
     const hi = new Date(Date.parse(toIso) + JOIN_MS).toISOString();
     const rows = h.prepare('select timestamp, provider, model, promptTokens, completionTokens, cost, tokens from usageHistory where timestamp between ? and ? order by timestamp').all(lo, hi);
     h.close();
-    return rows.map(r => ({ t: Date.parse(r.timestamp), served: `${r.provider}/${r.model}`, out: r.completionTokens, cost: r.cost, prompt: r.promptTokens || 0, cached: cachedOf(r.tokens), used: false }));
+    return rows.map(r => ({ t: Date.parse(/** @type {string} */ (r.timestamp)), served: `${r.provider}/${r.model}`, out: r.completionTokens, cost: r.cost, prompt: r.promptTokens || 0, cached: cachedOf(r.tokens), used: false }));
   } catch {
     return null;
   }

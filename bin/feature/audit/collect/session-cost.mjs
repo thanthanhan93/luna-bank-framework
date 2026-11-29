@@ -8,6 +8,7 @@ export const freshRows = (scanned, history) => {
 
 export default {
   kind: 'session-cost',
+  /** @param {{ bank?: string, now?: number, history?: Array<{ kind?: string, platform?: string, session?: string, agent?: string }> }} [opts] */
   async collect({ bank, now, history = [] } = {}) {
     const { sessionCostRows } = await import('../../audit-session-cost.mjs');
     return freshRows((await sessionCostRows({ bank, now })).rows, history);
