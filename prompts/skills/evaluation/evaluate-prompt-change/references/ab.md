@@ -6,7 +6,6 @@ Pick the case source by the change; run only the cases the change touches.
 - Session behaviour (recall, rules, leakage, writes): `node eval/ab/session/run.mjs --only <ids> --repeat 3 --model sonnet --old --new`. Dry check: `node eval/ab/session/run.mjs --dry`.
 - Curate roles: `node eval/ab/curate-roles/run.mjs --only <cases> --models sonnet --repeat 3 --old --new` (or `--framework <old checkout>`). Dry check: `--dry`.
 - Search ranking (no model): `node eval/ab/search/search.mjs --old --new`.
-- Curate extractor on audited logs: `eval/curate-pilot/README.md`.
 
 ## Replay a failed input
 For a skill or command whose steps changed:

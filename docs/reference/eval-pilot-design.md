@@ -3,7 +3,7 @@
 Reusable design for a pilot that picks model, batch size, context split or a prompt change for an LLM pipeline step.
 Worked example: the curate role-split pilot.
 - Proposal and decision rules: `docs/proposals/2026-10-24-curate-role-split.md` (decisions 12-13).
-- Harness: `eval/curate-pilot/` (`README.md`, `run.mjs`, `report.mjs`, `setup.sh`, `judge.md`; the extractor runs from `prompts/commands/curate/agents/curate-extractor.md` via `--system-prompt-file`; P0 is retired, `SKILL.md` now spawns agents by name). Ground truth is bank data: it lives in the bank at `work/<project>/docs/` (this repo holds no bank data) and is passed via `--gt <path>` (default under `$MEMORY_BANK`).
+- Harness: `run.mjs`, `report.mjs`, `judge.md`, and `README.md` were removed (history in git); only `eval/smoke/curate/setup.sh` remains. Ground truth is bank data: it lives in the bank at `work/<project>/docs/` (this repo holds no bank data).
 
 ## 1. When to pilot
 - Pilot when the answer depends on model behaviour and cost: model choice, batch size N, split vs single context, or a prompt change (pilot a rewritten prompt against the previous version; check the transcript for the tool call the prompt asks for, not only the report; a change that looks wrong gets a careful re-review before adopting).
