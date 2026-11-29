@@ -17,6 +17,7 @@ Spec and protocol remain the source of official definitions; each page names its
 | How does the system measure itself? | [Audit](audit.md) |
 | Which behaviors are checked automatically? | [Guards](guards.md) |
 | How do I find information in the bank, and what if the search fails? | [Search](search.md) |
+| How does the system verify code, behavior, and prompts? | [Verification](verification.md) |
 
 Each topic has a tab in the header bar.
 When adding a page, add a row to this table and a line in `mkdocs.yml`.
