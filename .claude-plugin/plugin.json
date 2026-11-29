@@ -4,7 +4,6 @@
   "author": { "name": "Than An" },
   "commands": "./prompts/commands/",
   "agents": [
-    "./prompts/agents/lead.md",
     "./prompts/agents/reviewer.md",
     "./prompts/agents/thinker.md",
     "./prompts/agents/implementer.md",
