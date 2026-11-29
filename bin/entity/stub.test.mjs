@@ -51,9 +51,9 @@ test('stubSec / stubBody / stubText: golden stub text, no assistant final', () =
   assert.equal(USER_MAX, 8);
   assert.equal(stubSec('user', []), '');
   assert.equal(stubSec('user', ['- L1: hi', '- L2 mid: x']), 'user:\n- L1: hi\n- L2 mid: x\n');
-  const S = { turns: 2, toolUses: 1, userLines: ['- L1: hi'], denied: [], bankWrites: ['knowledge/p/x.md'], asstLines: ['- L9: done'] };
+  const S = { turns: 2, toolUses: 1, userLines: ['- L1: hi'], denied: ['- Bash: rm'], bankWrites: ['knowledge/p/x.md'], asstLines: ['- L9: done'] };
   const body = stubBody(S);
-  assert.equal(body, 'user turns: 2\ntool uses: 1\nuser:\n- L1: hi\nbank writes:\n- knowledge/p/x.md\n');
+  assert.equal(body, 'user turns: 2\ntool uses: 1\nuser:\n- L1: hi\ndenied:\n- Bash: rm\nbank writes:\n- knowledge/p/x.md\n');
   const sig = '\nsignals:\n- tool errors: 1\n  - boom\n';
   assert.equal(stubText({ event: 'SessionEnd', wrote: false, sid: 'sess-1', transcript: '/t.jsonl', cwd: '/w', branch: 'main', body, sig }),
     '# Log stub (SessionEnd): session left no log\n\nsession: sess-1\ntranscript: /t.jsonl\ncwd: /w\nbranch: main\n' + body + sig + '\nCurator: triage from user/denied/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log.\n');
@@ -68,6 +68,7 @@ test('renderFiles: modified entries with t<k> L<n>, sub tagged without t<k>, rea
   assert.equal(renderFiles([], ['/b.ts'], snip), 'files read:\n- /b.ts\n');
   assert.equal(renderFiles([{ path: '/a.ts', t: 1, L: 3, sub: false }], [], snip), 'files modified:\n- /a.ts t1 L3\n');
   assert.match(renderFiles([{ path: '/' + 'p'.repeat(300), t: 1, L: 3, sub: false }], [], snip), /^files modified:\n- \/p{199} t1 L3\n$/, 'path goes through snip(path, 200)');
+  assert.match(renderFiles([], ['/' + 'q'.repeat(300)], snip), /^files read:\n- \/q{199}\n$/, 'read path goes through snip(path, 200)');
 });
 
 test('renderFiles: reads deduped, at most READ_MAX shown as first 8 + omitted marker + last 7', () => {
@@ -143,10 +144,10 @@ test('stub readers: edge cases of the written format', () => {
 });
 
 test('renderItems: used items first, uses in fixed order, reader round-trips, capped with an omitted line', () => {
-  const items = new Map([['rules/global/a', new Set(['injected'])], ['knowledge/p/n', new Set(['search', 'read'])]]);
+  const items = new Map([['rules/global/a', new Set(['injected'])], ['knowledge/p/n', new Set(['search', 'skill', 'read'])]]);
   const out = renderItems(items);
-  assert.equal(out, 'bank items used:\n- knowledge/p/n: read, search\n- rules/global/a: injected\n');
-  assert.deepEqual(stubItems(out), [{ item: 'knowledge/p/n', uses: ['read', 'search'] }, { item: 'rules/global/a', uses: ['injected'] }]);
+  assert.equal(out, 'bank items used:\n- knowledge/p/n: read, skill, search\n- rules/global/a: injected\n');
+  assert.deepEqual(stubItems(out), [{ item: 'knowledge/p/n', uses: ['read', 'skill', 'search'] }, { item: 'rules/global/a', uses: ['injected'] }]);
   assert.equal(renderItems(new Map()), '');
   const many = new Map(Array.from({ length: 400 }, (_, i) => [`knowledge/p/note-${i}`, new Set(['read'])]));
   const big = renderItems(many);
@@ -158,12 +159,13 @@ test('stubLoadedSkills: returns sorted bank skill paths for skill/read uses only
     'bank items used:',
     '- skills/p/proj-b: read',
     '- skills/global/alpha: skill, read',
+    '- skills/global/skill-only: skill',
     '- skills/global/found-only: search',
     '- knowledge/p/n: read',
     '- rules/global/r: injected',
     '- (+2 omitted)',
   ].join('\n') + '\n';
-  assert.deepEqual(stubLoadedSkills(txt), ['skills/global/alpha/SKILL.md', 'skills/p/proj-b/SKILL.md']);
+  assert.deepEqual(stubLoadedSkills(txt), ['skills/global/alpha/SKILL.md', 'skills/global/skill-only/SKILL.md', 'skills/p/proj-b/SKILL.md']);
   assert.deepEqual(stubLoadedSkills('user turns: 1\n'), []);
 });
 
@@ -178,17 +180,23 @@ test('extractSignals, stubToolErrors, stubLogWrites, stubTranscript, stubItem, s
     stubToolErrors('signals:\n- tool errors: 1\nnot-a-dash\n- tool errors: 3\n'),
     { count: 1, lines: [] }
   );
+  assert.deepEqual(stubToolErrors('signals:\n- tool errors: 2\n\n- tool errors: 5\n'), { count: 2, lines: [] });
+  assert.deepEqual(stubToolErrors('signals:\n  - err one\n\n  - err two\n'), { count: 0, lines: ['err one'] });
+  assert.deepEqual(stubToolErrors('signals:\n- other signal\n- tool errors: 3\n'), { count: 3, lines: [] });
 
   assert.deepEqual(stubLogWrites('bank writes:\n- work/p/log/archive/a.md\n- other/x.md\n'), ['a.md']);
   assert.deepEqual(stubTranscript(null), { value: '', path: '' });
   assert.equal(stubTranscript('transcript: ~/foo.jsonl\n').path.endsWith('/foo.jsonl'), true);
   assert.equal(stubTranscript('transcript: ~/foo.jsonl\n').path.startsWith('~'), false);
+  assert.equal(stubTranscript('transcript: ~foo\n').path.endsWith('/foo'), true);
   assert.equal(stubItem('item: my-id\n'), 'my-id');
   assert.equal(stubItem('no item'), '');
   assert.equal(backlogLine(null), '');
   assert.equal(backlogLine({ id: 'x' }), 'item: x\n');
 
   assert.equal(stubNoise('\n# Log stub (stop): session wrote a log\nuser turns: 1\n'), true);
+  assert.equal(stubNoise('# Log stub (stop): transcript for signals only\nuser turns: 5\n'), true);
+  assert.equal(stubNoise('first line\nsession wrote a log\nuser turns: 2\ntool uses: 0\n'), false);
   assert.equal(stubNoise('user turns: 1\n'), false);
   assert.equal(stubNoise('user turns: 2\ntool uses: 0\n'), false);
   assert.equal(stubNoise('user turns: 1\ntool uses: 0\n'), true);
@@ -196,4 +204,32 @@ test('extractSignals, stubToolErrors, stubLogWrites, stubTranscript, stubItem, s
   // fitSection tiny budget returns '' when even marker overflows (on files read after files modified fills budget)
   const nearCap = [{ path: `p/${'x'.repeat(FILES_CAP - 30)}.js`, t: 1, L: 1, sub: false }];
   assert.equal(renderFiles(nearCap, ['a.js', 'b.js'], s => s), `files modified:\n- ${nearCap[0].path} t1 L1\n`);
+
+  // fitSection exact boundaries & asymmetric line lengths
+  const asym = renderFiles([
+    { path: '/a', t: 1, L: 1, sub: false },
+    { path: '/b', t: 1, L: 1, sub: false },
+    { path: '/' + 'z'.repeat(4060), t: 1, L: 1, sub: false },
+  ], [], s => s);
+  assert.equal(asym, 'files modified:\n- /a t1 L1\n- (+2 omitted)\n');
+
+  const exactFit = renderFiles([
+    { path: '/' + 'a'.repeat(4055), t: 1, L: 1, sub: false },
+    { path: '/' + 'b'.repeat(100), t: 1, L: 1, sub: false },
+  ], [], s => s);
+  assert.equal(exactFit, `files modified:\n- /${'a'.repeat(4055)} t1 L1\n- (+1 omitted)\n`);
+
+  const exactMarker = renderFiles(
+    [{ path: '/' + 'm'.repeat(4043), t: 1, L: 1, sub: false }],
+    ['/' + 'r'.repeat(20), '/' + 's'.repeat(20)],
+    s => s
+  );
+  assert.equal(exactMarker, `files modified:\n- /${'m'.repeat(4043)} t1 L1\nfiles read:\n- (+2 omitted)\n`);
+
+  const exactReadMax = renderFiles(
+    [{ path: '/' + 'm'.repeat(3769), t: 1, L: 1, sub: false }],
+    Array.from({ length: 15 }, (_, i) => `/r${String(i).padStart(2, '0')}${'x'.repeat(12)}`),
+    s => s
+  );
+  assert.equal(exactReadMax.includes('omitted'), false);
 });
