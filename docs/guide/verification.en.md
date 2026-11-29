@@ -113,7 +113,7 @@ flowchart LR
     node eval/probe/probe.mjs --cases <file> --repeat 3
     ```
 
-    `static.mjs` checks without a model that every cited key and path resolves; `probe.mjs` (defaulting to `agy -p`) then runs 3 trials on an agent reading only the changed text and checks its tool calls and final state.
+    `static.mjs` checks without a model that every cited key and path resolves; `probe.mjs` (running `claude -p`) then runs 3 trials on an agent reading only the changed text and checks its tool calls and final state.
 
 ## Formal verification
 

@@ -173,7 +173,7 @@ Một khai báo áp dụng cho các CLI, nhưng hook và khả năng của từn
 | `bank/.cache/` | Chỉ mục tìm kiếm, dữ liệu curate tạm, tín hiệu và trạng thái guard | Dữ liệu cục bộ, không đưa vào git; `.cache/bank.db` có thể tạo lại. |
 | Repo dự án `docs/` | Tài liệu thuộc repo | Ngoài bank; overview có thể trỏ tới repo docs. |
 | Transcript của CLI | Bản ghi đầy đủ của phiên | Ngoài bank; stub trỏ tới transcript. |
-| System và framework skills | `~/.agents/skills/` (system skills trong `HOME`), `.claude/skills/` của repo (`verify/`, `playwright-cli/`) và bản mirror `.agents/skills/` cho agy (symlink tương đối) | Không phải learned skill trong bank. |
+| System và framework skills | `~/.agents/skills/` (system skills trong `HOME`), `.claude/skills/` của repo (`verify/`, `playwright-cli/`, `curate-run-model/`) và bản mirror `.agents/skills/` cho agy (symlink tương đối) | Không phải learned skill trong bank. |
 | Symlink skill | Thư mục skills của CLI và checkout | `skills-sync` tạo liên kết tới learned skills; project links được loại khỏi git của checkout. |
 
 ## Đo và kiểm tra bank

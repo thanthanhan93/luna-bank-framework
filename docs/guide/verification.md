@@ -113,7 +113,7 @@ flowchart LR
     node eval/probe/probe.mjs --cases <file> --repeat 3
     ```
 
-    `static.mjs` kiểm tra ngay không tốn model xem mọi key/path được trích có tồn tại không; sau đó `probe.mjs` (mặc định dùng `agy -p`) chạy 3 lượt trên agent chỉ đọc đoạn text vừa sửa và kiểm tra tool call cùng trạng thái cuối.
+    `static.mjs` kiểm tra ngay không tốn model xem mọi key/path được trích có tồn tại không; sau đó `probe.mjs` (chạy `claude -p`) chạy 3 lượt trên agent chỉ đọc đoạn text vừa sửa và kiểm tra tool call cùng trạng thái cuối.
 
 ## Kiểm chứng hình thức (Formal)
 
