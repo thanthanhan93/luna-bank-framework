@@ -239,12 +239,6 @@ export function collect(o) {
   return C.R;
 }
 
-// Fork guard (audit 2026-10-22 item 4): forking a session in Claude Code leaves a dead copy of
-// the transcript behind - same first conversation record, shorter history (40c6bbdd is a dead
-// copy of c861dd71; a handoff picked the wrong one). Copies are grouped by that record's uuid
-// (forkedFrom.sessionId adopts uuid-less copies into the parent's family); the pick is the copy
-// that continues later (later last-record timestamp, then more records), the rest are dead.
-// Unreadable or anchor-less files are never paired, so they are never dropped by the caller.
 export function forkGuard(files) {
   const read = f => {
     let firstUuid = null, lastTs = 0, n = 0, forkedFrom = '';

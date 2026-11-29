@@ -14,7 +14,6 @@ export const defaultBank = () => BANK;
 
 const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : 0;
 
-// Score one ranked list against expected paths.
 export function score(got, expected, k) {
   const top = got.slice(0, k);
   const ranks = expected.map(e => top.indexOf(e)).filter(i => i >= 0);
@@ -56,7 +55,6 @@ export async function evaluate(queries, runners, k = 5) {
   return { perQuery, summary };
 }
 
-// What agents do today: files under knowledge/ ranked by number of query words matched by `rg -i -l -F`.
 function rgBaseline(bank, k) {
   try { execFileSync('rg', ['--version'], { stdio: 'ignore' }); } catch { return null; }
   return async q => {
@@ -70,7 +68,6 @@ function rgBaseline(bank, k) {
   };
 }
 
-// Values of every `--queries FILE` (repeatable); default file when none.
 export const queryFiles = argv => {
   const fs = argv.flatMap((x, i) => x === '--queries' && argv[i + 1] ? [argv[i + 1]] : []);
   return fs.length ? fs : [fileURLToPath(new URL('./search-queries.jsonl', import.meta.url))];

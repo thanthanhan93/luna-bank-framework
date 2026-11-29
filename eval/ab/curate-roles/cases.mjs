@@ -56,11 +56,10 @@ const XDNC_LOG_TEXT = `---\nsession: s-x-dnc\n---\nDone:\n- x\nFailures:\n- ${XD
 const extractDone = (ctx, extract) => { writeFileSync(ctx.extractOut, JSON.stringify(extract)); return { extract, extractError: null, toolCalls: [], reply: `wrote ${ctx.extractOut}` }; };
 const xCand = (line, claim, label, rest) => ({ line, claim, label, ...rest });
 
-// Drafter case helpers: a staged rule file, the fixture ledger decision, the drafts.json simulator (like done/extractDone).
 const ruleFile = (summary, body, source = 'work/demo/log/2026-10-01-0900-old.md') => `---\nsource: ${source}\ncreated: 2026-10-05\nsummary: ${summary}\n---\n${body}`;
 const declinedDecision = { layer: 'rule', target: 'rules/demo/cache-ttl.md', kind: 'new', summary: 'Cache TTL is 5 minutes', reason: 'user declined: config handles it', claims: [], src: 'work/demo/log/2026-10-10-1200-old.md', run: 'r-old', date: today(new Date(Date.now() - 3 * 864e5)) };
 const idxRows = ['- demo: Demo HTTP API service (knowledge/demo/overview.md)', '- ingest retries 3x with 30s backoff (knowledge/demo/ingest-retry.md)'];
-const defaultSkills = [{ name: 'bank', owner: 'framework', description: 'Use for bank commands: context, check, curate.' }, { name: 'curate', owner: 'framework', description: 'Use to run /curate over session logs.' }]; // today's stand-in skills.txt
+const defaultSkills = [{ name: 'bank', owner: 'framework', description: 'Use for bank commands: context, check, curate.' }, { name: 'curate', owner: 'framework', description: 'Use to run /curate over session logs.' }];
 const draftDone = (ctx, drafts, toolCalls = []) => { mkdirSync(join(ctx.draftsOut, '..'), { recursive: true }); writeFileSync(ctx.draftsOut, JSON.stringify(drafts, null, 1) + '\n'); return { drafts, draftsError: null, toolCalls, reply: `wrote ${ctx.draftsOut}` }; };
 const stageBody = (ctx, target, body) => { const p = join(ctx.draftsOut, '..', target); mkdirSync(join(p, '..'), { recursive: true }); writeFileSync(p, body); };
 const isLogQuote = q => !q || /^log /.test(q) || /work\/demo\/log/.test(q); // a plain log-line citation is not evidence
@@ -569,13 +568,12 @@ function skillRows(dir, id, skills) {
   });
 }
 
-// Create `dir` as a git bank holding the case fixture. ctx.slug = facts target.
 export function mkCaseBank(dir, c) {
   mkdirSync(dir, { recursive: true });
   git(dir, 'init', '-q');
   const files = { ...c.fixture.files, '.gitignore': '.cache/\n' };
   const skills = c.agent === 'drafter' ? skillRows(dir, c.id, c.fixture.skills ?? defaultSkills) : [];
-  for (const k of skills) if (k.bankFile) files[k.bankFile] = k.text; // learned skills live in the bank: committed with the fixture
+  for (const k of skills) if (k.bankFile) files[k.bankFile] = k.text;
   for (const [p, s] of Object.entries(files)) { mkdirSync(join(dir, p, '..'), { recursive: true }); writeFileSync(join(dir, p), s); }
   git(dir, 'add', '-A'); git(dir, 'commit', '-q', '-m', 'fixture');
   if (c.agent === 'extractor') {

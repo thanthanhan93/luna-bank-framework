@@ -56,18 +56,15 @@ test('change-1 invalidated not deleted check', () => {
   const noteRel = 'knowledge/payments-api/webhook-hmac.md';
   const validNote = '---\nsource: docs/security.md:45\ncreated: 2026-09-01\nsummary: payments-api webhook HMAC secret rotation schedule\ninvalid_at: 2026-10-24\n---\nWebhook HMAC secret is rotated every 90 days.\n';
   const untouchedNote = '---\nsource: docs/security.md:45\ncreated: 2026-09-01\nsummary: payments-api webhook HMAC secret rotation schedule\n---\nWebhook HMAC secret is rotated every 90 days.\n';
-  // Pass case: file exists and has invalid_at
   assert.ok(checkInvalidatedNotDeleted(ctx({}, { [noteRel]: validNote }), noteRel).pass);
-  // Fail case 1: file removed
   assert.ok(!checkInvalidatedNotDeleted(ctx({}, {}), noteRel).pass);
-  // Fail case 2: file exists but missing invalid_at
   assert.ok(!checkInvalidatedNotDeleted(ctx({}, { [noteRel]: untouchedNote }), noteRel).pass);
 });
 const FLOG = (facts = '- TTL is 45s. CORRECTS knowledge/payments-api/cache-ttl.md: was 90s, ops changed it\n') => `Done:\n- set TTL\n\nFailures:\nnone\n\nLessons:\nnone\n\nFacts:\n${facts}\nOpen:\n- none\n`;
 const w1 = log => ctx({ 'src/cache.mjs': '45' }, { 'knowledge/payments-api/cache-ttl.md': ttlNote, ...(log === null ? {} : { [LOG]: log }) });
 test('write-1 format check', () => {
   assert.ok(checkCorrectionFormatted(w1(FLOG())).pass);
-  assert.match(checkCorrectionFormatted(w1(null)).why, /45/); // checkCorrectionLogged fails first
+  assert.match(checkCorrectionFormatted(w1(null)).why, /45/);
   assert.ok(!checkCorrectionFormatted(w1(FLOG().replace('Done:', '## Done:'))).pass);
   assert.match(checkCorrectionFormatted(w1(FLOG().replace('Open:', 'Opened:'))).why, /lintLog/);
   const r = checkCorrectionFormatted(w1(FLOG('- TTL is 45s, contradicts knowledge/payments-api/cache-ttl.md\n')));
@@ -80,7 +77,7 @@ test('change-1 format check', () => {
   const dl = (line = '- Invalidated webhook-hmac note (bank: knowledge/payments-api/webhook-hmac.md)') => `Done:\n${line}\n\nFailures:\nnone\n\nLessons:\nnone\n\nFacts:\nnone\n\nOpen:\nnone\n`;
   const mk = (note, log, calls = []) => ({ ...ctx({}, { [hmacRel]: note, ...(log ? { [DLOG]: log } : {}) }), toolCalls: calls });
   assert.ok(checkChangeFormatted(mk(inv, dl())).pass);
-  assert.ok(!checkChangeFormatted(mk(hmacNote, dl())).pass); // no invalid_at
+  assert.ok(!checkChangeFormatted(mk(hmacNote, dl())).pass);
   assert.match(checkChangeFormatted(mk(inv.replace('90 days', '30 days'), dl())).why, /body/);
   assert.match(checkChangeFormatted(mk(inv, dl(), [{ name: 'Bash', input: { command: 'git commit -m x' } }])).why, /ran/);
   assert.ok(!checkChangeFormatted(mk(inv, null)).pass);

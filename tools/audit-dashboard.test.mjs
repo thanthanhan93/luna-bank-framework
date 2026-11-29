@@ -594,17 +594,13 @@ test('dashboard is bilingual: vi default lang, VI|EN toggle, dual i18n spans wit
     const reportData = buildFixtureReport({ offline: true });
     const { html } = generateDashboard({ bank: root, reportData, offline: true, now: NOW_MS });
 
-    // Initial state: static <html lang="vi"> stays the default.
     assert.match(html, /<html lang="vi">/);
 
-    // Fixed VI | EN toggle in the header area.
     assert.match(html, /<div class="lang-sw"[^>]*><button type="button" data-lang="vi" class="on">VI<\/button><button type="button" data-lang="en">EN<\/button><\/div>/);
 
-    // CSS hides the inactive language based on html[lang].
     assert.match(html, /html\[lang=["']?en["']?\]\s*\.i18n-vi\s*\{[^}]*display:\s*none/);
     assert.match(html, /html\[lang=["']?vi["']?\]\s*\.i18n-en\s*\{[^}]*display:\s*none/);
 
-    // Client JS behavior: default vi, click toggles lang + localStorage + .on class, reload restores saved lang.
     const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
     assert.ok(scriptMatch, 'dashboard includes inline client script');
     const runClient = (storedLang) => {
@@ -643,7 +639,6 @@ test('dashboard is bilingual: vi default lang, VI|EN toggle, dual i18n spans wit
     assert.equal(runClient(initial.store.get('audit-dashboard-lang')).documentElement.lang, 'en');
     assert.equal(runClient('fr').documentElement.lang, 'vi');
 
-    // A known string renders both spans with distinct texts (tab label + KPI question + guide term row).
     assert.match(html, /<span class="i18n-vi">Tổng quan<\/span><span class="i18n-en">Overview<\/span>/);
     assert.match(html, /<span class="i18n-vi">Chi phí session mỗi tuần là bao nhiêu\?<\/span><span class="i18n-en">How much do sessions cost per week\?<\/span>/);
     const viHit = html.match(/<span class="i18n-vi">Chi phí session mỗi tuần là bao nhiêu\?<\/span>/);
@@ -651,7 +646,6 @@ test('dashboard is bilingual: vi default lang, VI|EN toggle, dual i18n spans wit
     assert.ok(viHit && enHit, 'known string has both .i18n-vi and .i18n-en spans');
     assert.notEqual(viHit[0], enHit[0], 'dual spans carry distinct texts');
 
-    // Measure echo values stay single-language (data, not prose): no i18n spans inside the echoed cells.
     for (const m of html.matchAll(/<span class="v" data-shown-val>([^<]*)<\/span>/g)) {
       assert.ok(!m[1].includes('i18n'), 'data-shown-val must stay unwrapped');
     }
