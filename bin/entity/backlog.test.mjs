@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
 import { today as localToday } from '../infra/time.mjs';
-import { okId, slug, byTaken, itemLine, itemRel, bdirRel, itemPath, donePath, claimKey, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, setMeasure, setCause, setCatchable, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier, listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, formatComment, writeAtomic } from './backlog.mjs';
+import { okId, okNewId, slug, byTaken, itemLine, itemRel, bdirRel, itemPath, donePath, claimKey, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, setMeasure, setCause, setCatchable, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier, listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, formatComment, writeAtomic } from './backlog.mjs';
 
 test('okId: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -689,7 +689,7 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.deepEqual(parsedDone.parents, []);
 
   // formatShow FM_SHOW_ORDER
-  const fmDoc = '---\nsource: src\ndispatch: d1\nwaits-on: w1\nassignee: a1\nstatus: ready\nkind: feat\ncreated: 2026-11-01\nextra: e1\n---\n# T\n';
+  const fmDoc = '---\nextra: e1\nsource: src\ndispatch: d1\nwaits-on: w1\nassignee: a1\nstatus: ready\nkind: feat\ncreated: 2026-11-01\n---\n# T\n';
   const shownFm = formatShow(fmDoc, 'id1').split('---')[1].trim().split('\n').map(l => l.split(':')[0]);
   assert.deepEqual(shownFm, ['created', 'kind', 'status', 'assignee', 'waits-on', 'dispatch', 'source', 'extra']);
 
@@ -804,4 +804,67 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(resM.iiOpen, 'no heading');
   assert.equal(resM.iiDone, 'new-int');
   assert.equal(resM.iiMiss, '');
+
+  // okNewId, KINDS, lastChangeMs comment time, byTaken in worktree, itemLine clips, itemState drift, items cache
+  assert.equal(okNewId('a'.repeat(60)), true);
+  assert.equal(okNewId('a'.repeat(61)), false);
+  assert.equal(okNewId('Bad'), false);
+  assert.equal(lastChangeMs({}, '## Comments\n- 2026-11-23 08:15 a: hi\n'), new Date(2026, 10, 23, 8, 15).getTime());
+  assert.deepEqual(
+    [{ id: 'u2', status: '', state: 'idle' }, { id: 'u15', status: '', state: 'in worktree' }, { id: 'u1', status: '', state: 'in review' }].sort(byTaken).map(x => x.id),
+    ['u1', 'u15', 'u2']
+  );
+
+  // itemLine clip boundaries: drift(40), assignee(24), owner(40), title(110 - head - 2 - tags, min 10)
+  const clipped = itemLine({ id: 'x', title: 'T'.repeat(80), drift: 'd'.repeat(45), assignee: 'a'.repeat(30), owner: 'o'.repeat(45) });
+  assert.ok(clipped.includes(`[drift: ${'d'.repeat(39)}…]`), clipped);
+  assert.ok(clipped.includes(`@${'a'.repeat(23)}…`), clipped);
+  assert.ok(clipped.includes(` ${'o'.repeat(39)}…`), clipped);
+  assert.ok(clipped.startsWith(`- x: ${'T'.repeat(9)}… `), clipped);
+  const exact110 = itemLine({ id: 'x', title: 'T'.repeat(120), status: 'ready' });
+  assert.equal(exact110.length, 110);
+
+  // itemState drift branches
+  const lnk = { branch: 'feat-a', checkout: '/r/.git', linked: '2026-11-01T00:00:00.000Z' };
+  const wt = [{ path: '/r/w', branch: 'feat-a', main: false, commitMs: Date.now() }];
+  assert.equal(itemState({ status: 'done', done: true }, null, undefined, null).drift, '');
+  assert.equal(itemState({ status: 'triage' }, null, undefined, null).drift, '');
+  assert.equal(itemState({ status: 'ready' }, lnk, { pr: 7, prState: 'OPEN', base: 'main', at: new Date().toISOString(), ghOk: true }, wt).drift, 'open PR');
+  assert.equal(itemState({ status: 'review' }, lnk, undefined, []).drift, 'worktree missing');
+  assert.equal(itemState({ status: '' }, lnk, undefined, []).drift, 'worktree missing');
+  assert.equal(itemState({ status: '' }, null, undefined, null).drift, '');
+
+  // items with cache + chore/decision kinds + deriveLane open+done
+  const b4 = tmp();
+  put(b4, 'work/p/backlog/ch.md', '---\nkind: chore\n---\n# Chore\n');
+  put(b4, 'work/p/backlog/dc.md', '---\nkind: decision\n---\n# Decision\n');
+  put(b4, 'work/p/backlog/ln.md', '---\nstatus: review\n---\n# Linked\n');
+  put(b4, 'work/p/backlog/ln.claim', 'feat-ln\ncheckout: /no/such\nlinked: 2026-11-01T00:00:00.000Z\n');
+  put(b4, 'work/p/backlog/both.md', '# Both\n');
+  put(b4, 'work/p/backlog/done/both-2026-11-20.md', '# Both done\n');
+  put(b4, '.cache/backlog-sync.json', JSON.stringify({ 'p/ln': { pr: 42, prState: 'OPEN', base: 'main', at: '2026-11-20T00:00:00.000Z', ghOk: true } }));
+  const b4Script = `
+    import { items, deriveLane } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)};
+    console.log(JSON.stringify({
+      items: items('p').sort((x, y) => x.id.localeCompare(y.id)),
+      laneDef: deriveLane('p'),
+      laneBoth: deriveLane('p', { intent: 'x', waitsOn: 'both' }),
+    }));
+  `;
+  const r4 = spawnSync(process.execPath, ['--input-type=module', '-e', b4Script], {
+    cwd: tmp(), env: { ...process.env, MEMORY_BANK: b4 }, encoding: 'utf8',
+  });
+  assert.equal(r4.status, 0, r4.stderr);
+  const res4 = JSON.parse(r4.stdout.trim());
+  const by4 = Object.fromEntries(res4.items.map(x => [x.id, x]));
+  assert.equal(by4.ch.kind, 'chore');
+  assert.equal(by4.ch.dispatch, '');
+  assert.equal(by4.ch.reason, '');
+  assert.equal(by4.ch.drift, '');
+  assert.equal(by4.ch.cachedAt, '');
+  assert.equal(by4.dc.kind, 'decision');
+  assert.equal(by4.ln.pr, 42);
+  assert.equal(by4.ln.state, 'in review');
+  assert.equal(res4.laneDef, 'triage');
+  assert.equal(res4.laneBoth, 'todo');
 });
