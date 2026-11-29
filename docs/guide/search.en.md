@@ -97,7 +97,7 @@ An empty result does not prove the information does not exist, because the searc
 flowchart TD
     A["bank search"]:::index --> B{"Embedding usable?"}:::decision
     B -->|"Yes"| C["Hybrid: FTS + semantic"]:::fts
-    B -->|"Failed, stale,<br/>or host not loopback"| D["fts-only<br/>still returns results"]:::warn
+    B -->|"Failed, timed out,<br/>or host not loopback"| D["fts-only<br/>still returns results"]:::warn
     D --> E["Translate search terms to English"]:::user
     A --> F{"Search errors or exits nonzero?"}:::decision
     F -->|"Yes"| G["Fallback: rg -i in knowledge/"]:::fallback

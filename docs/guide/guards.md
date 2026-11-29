@@ -136,7 +136,12 @@ Witness giải thích vì sao guard tồn tại và không ảnh hưởng đến
 
 === "5. Kích hoạt khi sự kiện đến"
 
-    Khi agent gọi `Bash` với lệnh khớp, hook gửi sự kiện tới `bank guard run`; dispatcher chạy guard, nhận kết quả `block` và trả lý do `[no-force-push] Blocked: force push is not allowed.` để chặn tool call.
+    Khi agent gọi `Bash` với lệnh khớp, hook gửi sự kiện tới `bank guard run`; dispatcher chạy guard, nhận kết quả `block` và trả lý do kèm `detail` từ `check.mjs` để chặn tool call:
+
+    ```text
+    no-force-push: Blocked: force push is not allowed.
+    targets main branch
+    ```
 
 ## Khi nào guard chạy và bạn thấy gì?
 

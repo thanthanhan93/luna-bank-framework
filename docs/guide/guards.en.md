@@ -136,7 +136,12 @@ The witness explains why the guard exists and does not affect when the guard act
 
 === "5. Fire on a live event"
 
-    When the agent invokes `Bash` with a matching command, the hook sends the event to `bank guard run`; the dispatcher runs the guard, receives `block`, and returns `[no-force-push] Blocked: force push is not allowed.` to deny the tool call.
+    When the agent invokes `Bash` with a matching command, the hook sends the event to `bank guard run`; the dispatcher runs the guard, receives `block`, and returns the reason with `detail` from `check.mjs` to deny the tool call:
+
+    ```text
+    no-force-push: Blocked: force push is not allowed.
+    targets main branch
+    ```
 
 ## When does a guard run and what do you see?
 
