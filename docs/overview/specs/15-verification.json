@@ -9,7 +9,7 @@
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "82cb864ba494a0269dea3ef310e7cf479a19736e"
+      "revision": "70ae1ac891f1d10470b22dad69d60331c4054a6e"
     }
   },
   "components": [
@@ -28,29 +28,32 @@
     {
       "id": "bank_check",
       "type": "security",
-      "label": "bank check & docs",
-      "sublabel": "bank check, check-playbooks, mkdocs --strict",
+      "label": "ESLint 9, bank check & docs",
+      "sublabel": "eslint.config.mjs, bank check, mkdocs, playbooks",
       "pos": [40, 160],
       "size": [220, 68],
-      "tag": "CLI + lint"
+      "tag": "CLI + lint",
+      "sources": [
+        { "path": "eslint.config.mjs", "line": 1, "end_line": 39 }
+      ]
     },
     {
       "id": "ci",
       "type": "backend",
       "label": "GitHub CI",
-      "sublabel": "suite + bank check + mkdocs + playbooks",
+      "sublabel": "ESLint 9 + suite + bank check + mkdocs + playbooks",
       "pos": [40, 260],
       "size": [220, 68],
       "tag": "PR + push main",
       "sources": [
-        { "path": ".github/workflows/ci.yml", "line": 1, "end_line": 55 }
+        { "path": ".github/workflows/ci.yml", "line": 1, "end_line": 58 }
       ]
     },
     {
       "id": "static_planned",
       "type": "cloud",
       "label": "Planned static",
-      "sublabel": "ESLint, tsc --checkJs, comment-check",
+      "sublabel": "tsc --checkJs, comment-check-in-ci",
       "pos": [40, 360],
       "size": [220, 68],
       "tag": "Prettier rejected"
@@ -120,12 +123,15 @@
     },
     {
       "id": "tla",
-      "type": "cloud",
-      "label": "TLA+ (planned)",
-      "sublabel": "curate run lifecycle",
+      "type": "security",
+      "label": "TLA+ curate lifecycle",
+      "sublabel": "curate-run-model (TLC model checker)",
       "pos": [700, 60],
       "size": [220, 68],
-      "tag": "formal-verify-curate-run-lifecycle"
+      "tag": ".claude/skills/curate-run-model",
+      "sources": [
+        { "path": ".claude/skills/curate-run-model/SKILL.md", "line": 1, "end_line": 35 }
+      ]
     }
   ],
   "boundaries": [
@@ -141,7 +147,7 @@
     },
     {
       "kind": "region",
-      "label": "Formal layer (planned)",
+      "label": "Formal layer",
       "wraps": ["tla"]
     }
   ],
@@ -156,8 +162,8 @@
       "dot": "emerald",
       "title": "Static layer (chặn trước khi chạy)",
       "items": [
-        "Hiện có: structure tests (bin/map.test.mjs), bank check, mkdocs --strict, check-playbooks, CI trên mọi PR và push main.",
-        "Planned: ESLint (eslint-in-ci), tsc --checkJs (tsc-checkjs-in-ci), comment-check-in-ci. Prettier rejected vì reformat phần lớn file."
+        "Hiện có: structure tests (bin/map.test.mjs), ESLint 9 (eslint.config.mjs), bank check, mkdocs --strict, check-playbooks, CI trên mọi PR và push main.",
+        "Planned: tsc --checkJs (tsc-checkjs-in-ci), comment-check-in-ci. Prettier rejected vì reformat phần lớn file."
       ]
     },
     {
@@ -171,9 +177,9 @@
     },
     {
       "dot": "violet",
-      "title": "Formal layer (planned) & chi tiết",
+      "title": "Formal layer & chi tiết",
       "items": [
-        "Planned: TLA+ kiểm chứng vòng đời run của curate (formal-verify-curate-run-lifecycle).",
+        "Hiện có: TLA+ kiểm chứng vòng đời run của curate qua skill .claude/skills/curate-run-model/ (node .claude/skills/curate-run-model/run.mjs).",
         "Chi tiết từng lớp và ví dụ: docs/guide/verification.md."
       ]
     }
