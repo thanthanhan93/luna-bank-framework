@@ -332,7 +332,12 @@ export function genPlainBody(rng) {
 const SHELL_WORD_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:-';
 const SHELL_ARG_CHARS = SHELL_WORD_CHARS + " '\"\\$&|;<>?*\t";
 
-// quoteShellArg avoids $'...' ANSI-C quoting on purpose: extractHeredocs' quote scan does not understand $'...' while splitCommandSegments does (bin/infra/shell-parse.mjs:25-47), a known pre-existing parser bug the generator must not trip while it stays unfixed.
+/**
+ * Quotes one argv element as a shell word. Avoids `$'...'` ANSI-C quoting on purpose: the
+ * generator must not trip the known pre-existing parser bug where `extractHeredocs`' quote
+ * scan (bin/infra/shell-parse.mjs:25-47) does not understand `$'...'` while
+ * `splitCommandSegments` does. Source: implementer report, backlog property-tests-for-parsers.
+ */
 export function quoteShellArg(rng, arg) {
   if (/^[A-Za-z0-9_./:-]+$/.test(arg) && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(arg) && !/^__HEREDOC_\d+__$/.test(arg)) {
     const mode = rng.int(0, 2);
