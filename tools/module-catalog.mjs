@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gitMs } from '../bin/infra/git.mjs';
 
 export const LAYERS = ['cmd', 'feature', 'entity', 'infra', 'source'];
 const ROLE_MAX = 70;
@@ -131,6 +132,6 @@ export function drift(spec, modules) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const rev = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8' }).trim();
+  const rev = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: REPO, encoding: 'utf8', timeout: gitMs() }).trim();
   writeFileSync(join(REPO, SPEC_PATH), `${JSON.stringify(buildSpec(catalog(), rev), null, 2)}\n`);
 }

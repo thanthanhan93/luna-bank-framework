@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { color } from '../infra/color.mjs';
 import { BANK, HOME, CFG, ROOT } from '../infra/roots.mjs';
 import { underDir } from '../infra/fs.mjs';
-import { git } from '../infra/git.mjs';
+import { git, gitMs, gitLongMs } from '../infra/git.mjs';
 import { cfg } from '../infra/config.mjs';
 import { rulesDir } from '../entity/rule.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR, frameworkSkills, skillsHome } from '../entity/skill.mjs';
@@ -133,7 +133,7 @@ function bankSkeleton() {
   else if (DRY) say('would create', BANK);
   else {
     for (const d of [...LAYERS.map(l => join(l.dir, 'global')), WORK_DIR, DOCS_DIR]) mkdirSync(join(BANK, d), { recursive: true });
-    spawnSync('git', ['init', '-q', BANK], { stdio: 'ignore' });
+    spawnSync('git', ['init', '-q', BANK], { stdio: 'ignore', timeout: gitMs() });
     say('created', BANK);
   }
 }
@@ -325,7 +325,7 @@ function preflightPstackSource(claudeDir, ver) {
   const local = localPinnedPstackDir(claudeDir, ver);
   if (local) return { pluginDir: local, tmpClone: '', clean: false };
   const tmpClone = mkdtempSync(join(tmpdir(), 'pstack-'));
-  const cl = spawnSync('git', ['clone', '--quiet', '--depth', '1', '--branch', `v${ver}`, PSTACK_CLAUDE_URL, tmpClone], { encoding: 'utf8' });
+  const cl = spawnSync('git', ['clone', '--quiet', '--depth', '1', '--branch', `v${ver}`, PSTACK_CLAUDE_URL, tmpClone], { encoding: 'utf8', timeout: gitLongMs() });
   const pluginDir = join(tmpClone, 'plugins', 'pstack');
   if (cl.error || cl.status !== 0 || !hasCheckPlaybooks(pluginDir)) {
     try { rmSync(tmpClone, { recursive: true, force: true }); } catch {}
@@ -465,7 +465,7 @@ function pstackAgyStep(claudeDir, geminiDir, ver, srcDir = '', isCleanClone = fa
   try {
     if (!installSrc || !existsSync(installSrc)) {
       tmpClone = mkdtempSync(join(tmpdir(), 'pstack-'));
-      const cl = spawnSync('git', ['clone', '--quiet', '--depth', '1', '--branch', `v${ver}`, PSTACK_CLAUDE_URL, tmpClone], { encoding: 'utf8' });
+      const cl = spawnSync('git', ['clone', '--quiet', '--depth', '1', '--branch', `v${ver}`, PSTACK_CLAUDE_URL, tmpClone], { encoding: 'utf8', timeout: gitLongMs() });
       if (cl.error || cl.status !== 0 || !existsSync(join(tmpClone, 'plugins', 'pstack'))) {
         console.log(`bank setup: pstack v${ver} clone failed for agy`);
         conflicts++;

@@ -408,7 +408,7 @@ export const lastChangeMs = (fm, body) => {
   return stamps.length ? Math.max(...stamps) : NaN;
 };
 export const idleDays = (fm, body, now = Date.now()) => {
-  const ms = lastChangeMs(fm, body, now);
+  const ms = lastChangeMs(fm, body);
   return Number.isNaN(ms) ? null : Math.max(0, Math.floor((now - ms) / DAY_MS));
 };
 export const idleTier = (days, tiers = [cfg('idle.amber_days'), cfg('idle.orange_days'), cfg('idle.red_days')]) => {

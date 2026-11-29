@@ -87,6 +87,8 @@ const walkFiles = (dir, accept) => {
 };
 const isDesignSource = path => path.endsWith('.mjs') && !path.endsWith('.test.mjs') && path.split('/').pop() !== 'testkit.mjs';
 const designFiles = () => walkFiles('bin', isDesignSource);
+const isScopeSource = (_rel, name) => /\.(js|mjs|ts)$/.test(name) && !/\.test\.(js|mjs|ts)$/.test(name) && name !== 'testkit.mjs';
+const scopeFiles = dirs => dirs.filter(d => existsSync(resolve(root, d))).flatMap(d => walkFiles(d, isScopeSource));
 const src = f => readFileSync(resolve(root, f), 'utf8');
 const resolveSpec = (from, spec) => {
   const parts = from.split('/').slice(0, -1);
@@ -174,7 +176,7 @@ const layerOf = path => {
   return isDesignSource(path) ? 'unplaced' : null;
 };
 const STRICT = new Set((process.env.BANK_STRUCTURE_STRICT || '').split(',').filter(Boolean));
-const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow']);
+const FAIL_MODE = new Set(['owners', 'imports', 'hotpath', 'hotpath-registry', 'cmd-thin', 'boundary', 'root', 'tools', 'layers', 'timeouts', 'envnames', 'adapter-defaults', 'swallow', 'git-timeout', 'guard-parity']);
 const NON_STRICT = {};
 const isStrict = rule => STRICT.has('1') || STRICT.has(rule) || FAIL_MODE.has(rule);
 const report = (t, rule, violations, strict = isStrict(rule)) => {
@@ -316,15 +318,19 @@ const checkOwners = (table, files) => {
   const bad = [];
   for (const { invariant, re, target } of table) {
     const rx = new RegExp(re);
-    for (const [f, text] of files) if (f !== target)
+    for (const [f, text] of files) {
+      if (f === target) continue;
+      if (f.startsWith('guards/')) continue; // standalone guard subprocess; imports node: builtins only
+      if (f.startsWith('tools/') && target.startsWith('bin/entity/')) continue; // structure[tools] forbids tools/ importing bin/entity/
       for (const [i, line] of text.split('\n').entries())
         if (rx.test(line)) bad.push(`${f}:${i + 1}: ${invariant} outside ${target}`);
+    }
   }
   return bad;
 };
 
 test('structure[owners]: invariants live in their target owner', t => {
-  const files = new Map(designFiles().map(f => [f, src(f)]));
+  const files = new Map([...designFiles(), ...scopeFiles(['tools', 'guards'])].map(f => [f, src(f)]));
   for (const { invariant, re } of INVARIANTS)
     if (![...files.values()].some(text => text.split('\n').some(line => new RegExp(re).test(line))))
       assert.fail(`stale pattern: '${invariant}' (${re}) matches no real line; the checklist would silently shrink`);
@@ -349,6 +355,7 @@ test('checkOwners: copies outside the target file on synthetic input', () => {
   assert.match(a[0], /^bin\/x\.mjs:2: /);
   assert.deepEqual(checkOwners(table, new Map([['bin/entity/run.mjs', 'export const RUN_RE = /^\\d{8}-/;\n'], ['bin/y.mjs', 'nothing\n']])), []);
   assert.deepEqual(checkOwners(table, new Map([['bin/z.mjs', 'a\nb\n/^\\d{8}-/\n']])), ['bin/z.mjs:3: run id outside bin/entity/run.mjs']);
+  assert.deepEqual(checkOwners(table, new Map([['guards/global/x/check.mjs', '/^\\d{8}-/\n'], ['tools/x.mjs', '/^\\d{8}-/\n']])), []);
 });
 
 const hookTokens = hooksJson => {
@@ -616,7 +623,7 @@ test('checkHot: registry static imports and hot closure on synthetic graphs', ()
 const checkLayerArrays = (files, exempt = 'bin/entity/layers.mjs') => {
   const bad = [];
   for (const [f, text] of files) {
-    if (f === exempt) continue;
+    if (f === exempt || f.startsWith('guards/') || f.startsWith('tools/')) continue; // bin/entity/layers.mjs cannot be imported by guards/ or tools/
     for (const [i, line] of text.split('\n').entries())
       for (const [arr] of line.matchAll(/\[[^\[\]]*\]/g)) {
         const names = new Set([...arr.matchAll(/(['"])(rules|knowledge|skills)(?:\/[^'"]*)?\1|`\$\{SKILLS_DIR\}[^`]*`|\bSKILLS_DIR\b/g)].map(m => m[2] ?? 'skills'));
@@ -627,7 +634,7 @@ const checkLayerArrays = (files, exempt = 'bin/entity/layers.mjs') => {
 };
 
 test('structure[layers]: no hand-written layer-name array outside LAYERS', t => {
-  report(t, 'layers', checkLayerArrays(new Map(designFiles().map(f => [f, src(f)]))));
+  report(t, 'layers', checkLayerArrays(new Map([...designFiles(), ...scopeFiles(['tools', 'guards'])].map(f => [f, src(f)]))));
 });
 
 test('checkLayerArrays: layer-name arrays on synthetic input', () => {
@@ -641,6 +648,7 @@ test('checkLayerArrays: layer-name arrays on synthetic input', () => {
   assert.deepEqual(run("for (const d of ['rules/global', 'knowledge/global', `${SKILLS_DIR}/global`, 'work']) mkdir(d);\n"),
     ['bin/x.mjs:1: layer-name array (rules, knowledge, skills) - review: use LAYERS from entity/layers.mjs']);
   assert.deepEqual(run("const L = ['rules/global'];\n"), []);
+  assert.deepEqual(run("const L = ['rules', 'knowledge'];\n", 'tools/x.mjs'), []);
 });
 
 const checkTimeoutLiterals = files => {
@@ -648,15 +656,14 @@ const checkTimeoutLiterals = files => {
   for (const [f, text] of files)
     for (const [i, line] of text.split('\n').entries()) {
       if (/^\s*\/\//.test(line)) continue;
-      const literal = /\btimeout\w*\s*[:=]\s*[0-9_]+/i.test(line) || /setTimeout\(\w+,\s*[0-9_]+\)|Atomics\.wait\(.*,\s*[0-9_]+\)|sleep\(Math\.min\((?:\w+,\s*[0-9_]+|[0-9_]+,\s*\w+)\)/.test(line);
+      const literal = /\btimeout\w*\s*[:=]\s*[0-9_]+/i.test(line) || /setTimeout\(\w+,\s*[0-9_]+\)|Atomics\.wait\([^,]+,[^,]+,[^,]+,\s*[0-9_]+\)|sleep\(Math\.min\((?:\w+,\s*[0-9_]+|[0-9_]+,\s*\w+)\)/.test(line);
       if (literal && !/cfg\(|process\.env/.test(line)) bad.push(`${f}:${i + 1}: timeout literal - use cfg (bin/infra/config.mjs)`);
     }
   return bad;
 };
 
-test('structure[timeouts]: no numeric timeout literal in bin/ and adapters/ sources', t => {
-  const adapterFiles = walkFiles('adapters', (_rel, name) => /\.(js|mjs|ts)$/.test(name) && !/\.test\.(js|mjs|ts)$/.test(name));
-  report(t, 'timeouts', checkTimeoutLiterals(new Map([...designFiles(), ...adapterFiles].map(f => [f, src(f)]))));
+test('structure[timeouts]: no numeric timeout literal in bin/, adapters/, tools/ and guards/ sources', t => {
+  report(t, 'timeouts', checkTimeoutLiterals(new Map([...designFiles(), ...scopeFiles(['adapters', 'tools', 'guards'])].map(f => [f, src(f)]))));
 });
 
 test('structure[timeouts]: the rule fails by default (FAIL_MODE)', () => {
@@ -668,6 +675,7 @@ test('checkTimeoutLiterals: timeout literals on synthetic input', () => {
   assert.deepEqual(run('const a = 1;\nconst o = { timeout: 5000 };\n'), ['bin/x.mjs:2: timeout literal - use cfg (bin/infra/config.mjs)']);
   assert.deepEqual(run("const o = { timeout: cfg('timeouts.git_ms') };\nconst p = { timeout: Number(process.env.X) || 5000 };\n"), []);
   assert.deepEqual(run("db.exec('PRAGMA busy_timeout=5000');\nawait new Promise(r => setTimeout(r, ms));\n// timeout: 5000\n"), []);
+  assert.deepEqual(run('Atomics.wait(flag, 0, 0);\n'), []);
   const lit = 'bin/x.mjs:1: timeout literal - use cfg (bin/infra/config.mjs)';
   assert.deepEqual(run('await new Promise(r => setTimeout(r, 50));\n'), [lit]);
   assert.deepEqual(run('await sleep(Math.min(pollMs, 25));\n'), [lit]);
@@ -740,6 +748,7 @@ const checkEnvReaders = (files, names) => {
   const res = names.map(name => [name, new RegExp(String.raw`\b(?:process\.)?env(?:\.${name}\b|\[\s*['"]${name}['"]\s*\])`)]);
   for (const [f, text] of files) {
     if (f === 'bin/infra/config.mjs' || f === 'bin/testkit.mjs') continue;
+    if (/^guards\/[^/]+\/[^/]+\/check\.mjs$/.test(f)) continue; // standalone guard subprocess; cannot import bin/infra/config.mjs
     for (const [i, line] of text.split('\n').entries()) {
       if (/^\s*\/\//.test(line)) continue;
       for (const [name, re] of res)
@@ -761,10 +770,10 @@ const checkAdapterDefaults = (files, values) => {
   return bad;
 };
 
-test('structure[envnames]: no config env name is read outside bin/infra/config.mjs in bin/', t => {
+test('structure[envnames]: no config env name is read outside bin/infra/config.mjs in bin/, tools/ and guards/', t => {
   const cfg = readJson(resolve(root, 'config/defaults.json'));
   const names = Object.values(cfg).flatMap(g => Object.values(g).map(v => v.env)).filter(Boolean);
-  report(t, 'envnames', checkEnvReaders(new Map(designFiles().map(f => [f, src(f)])), names));
+  report(t, 'envnames', checkEnvReaders(new Map([...designFiles(), ...scopeFiles(['tools', 'guards'])].map(f => [f, src(f)])), names));
 });
 
 test('structure[envnames]: the rule fails by default (FAIL_MODE)', () => {
@@ -784,6 +793,7 @@ test('checkEnvReaders: env reads on synthetic input', () => {
   ]);
   assert.deepEqual(run('const x = process.env.BANK_GIT_TIMEOUT_MS;\n', 'bin/infra/config.mjs'), []);
   assert.deepEqual(run('const x = process.env.BANK_GIT_TIMEOUT_MS;\n', 'bin/testkit.mjs'), []);
+  assert.deepEqual(run('const x = process.env.MEMORY_BANK;\n', 'guards/global/skill-nudge/check.mjs'), []);
   assert.deepEqual(run('const a = process.env.BANK_GUARD_STATE_DIR;\nconst b = process.env.PATH;\nconst c = process.env.HOME;\n// process.env.MEMORY_BANK\n'), []);
   assert.deepEqual(run('const x = process.env.BANK_GIT_TIMEOUT_MS_EXTRA;\n'), []);
 });
@@ -821,7 +831,7 @@ const SWALLOW_EMPTY_RE = /\bcatch\s*(?:\([a-zA-Z_]*\))?\s*\{\s*\}/;
 const SWALLOW_RET_DEF_RE = /\bcatch\s*(?:\([a-zA-Z_]*\))?\s*\{\s*return(?:\s+(?:null|undefined|false|true|0|-1|''|""|\[\]|\{\}))?\s*;?\s*\}/;
 const SWALLOW_PARSE_WRITE_RE = /\b(?:JSON\.parse|readJson|writeFileSync|appendFileSync|writeJson|renameSync|appendRunEnd|writeRoleEntry)\b/;
 const SWALLOW_CLEANUP_RE = /\b(?:unlinkSync|rmSync|closeSync|kill)\b/;
-const SWALLOW_SKIP_FILE = f => f.startsWith('bin/source/') || f === 'bin/cmd/guard.mjs' || /^bin\/feature\/(?:agent-isolation|git-guard|context-check|ledger-hook|log-stub|guard-[^/]+)\.mjs$/.test(f);
+const SWALLOW_SKIP_FILE = f => f.startsWith('bin/source/') || f.startsWith('guards/') || f === 'bin/cmd/guard.mjs' || /^bin\/feature\/(?:agent-isolation|git-guard|context-check|ledger-hook|log-stub|guard-[^/]+)\.mjs$/.test(f);
 
 const SWALLOW_ALLOWLIST = new Map([
   ['bin/entity/cache.mjs', [{ pattern: /ignoreGitignoreError/, why: 'opt-in fail-open for hook/read-only cache probe' }]],
@@ -849,6 +859,32 @@ const SWALLOW_ALLOWLIST = new Map([
   ]],
   ['bin/infra/gh.mjs', [{ pattern: /execFileSync\('gh'/, why: 'ephemeral gh CLI stdout probe' }]],
   ['bin/infra/lock.mjs', [{ pattern: /renameSync\(lock, moved\)/, why: 'stale-lock steal race where another process won the rename' }]],
+  ['tools/audit-dashboard.mjs', [{ pattern: /function parseJson\(s\)/, why: 'helper returning null on invalid JSON' }]],
+  ['tools/reconcile-session-cost.mjs', [
+    { pattern: /readFileSync\(file, 'utf8'\)/, why: 'missing/unreadable transcript file or partial JSONL line skip' },
+    { pattern: /urisJson/, why: 'SQLite workspace URI JSON parse with empty fallback' },
+    { pattern: /agy_price_table/, why: 'config JSON parse falling back to empty table' },
+  ]],
+  ['tools/session-analysis/router.mjs', [{ pattern: /cached_tokens/, why: 'SQLite tokens JSON parse with 0 fallback' }]],
+  ['tools/session-analysis/session-analysis.mjs', [
+    { pattern: /out\.push\(JSON\.parse\(l\)\)/, why: 'partial/corrupt JSONL line skip' },
+    { pattern: /readFileSync\(m, 'utf8'\)/, why: 'optional .meta.json sidecar probe' },
+  ]],
+  ['tools/session-audit.mjs', [
+    { pattern: /out\.push\(JSON\.parse\(l\)\)/, why: 'partial/corrupt JSONL line skip' },
+    { pattern: /\.meta\.json/, why: 'optional .meta.json sidecar probe' },
+  ]],
+  ['tools/test-run.mjs', [{ pattern: /lockPath\(lockDir, 'cwd'\)/, why: 'best-effort diagnostic cwd breadcrumb in test lock dir' }]],
+  ['adapters/agy/bank.mjs', [
+    { pattern: /USER_INPUT/, why: 'hook fail-open transcript line JSON parse' },
+    { pattern: /const parse = s =>/, why: 'hook fail-open CLI stdout JSON parse' },
+  ]],
+  ['adapters/opencode/bank.js', [
+    { pattern: /'context', 'role'/, why: 'hook fail-open CLI stdout JSON parse' },
+    { pattern: /JSON\.parse\(gitOut\)/, why: 'hook fail-open git-guard stdout JSON parse' },
+    { pattern: /'context-check'/, why: 'hook fail-open context-check stdout JSON parse' },
+  ]],
+  ['adapters/opencode/harness.mjs', [{ pattern: /session_id\.split/, why: 'test harness stub mode input parse' }]],
 ]);
 
 const swallowWindows = text => {
@@ -877,8 +913,8 @@ const checkSwallow = (files, allowlist = SWALLOW_ALLOWLIST) => {
   return bad;
 };
 
-test('structure[swallow]: stored-data parse/write errors in bin/ are reported or allowlisted', t => {
-  const files = new Map(designFiles().map(f => [f, src(f)]));
+test('structure[swallow]: stored-data parse/write errors in bin/, tools/, adapters/, eval/, guards/ are reported or allowlisted', t => {
+  const files = new Map([...designFiles(), ...scopeFiles(['tools', 'adapters', 'eval', 'guards'])].map(f => [f, src(f)]));
   for (const [f, entries] of SWALLOW_ALLOWLIST) {
     const wins = files.has(f) ? swallowWindows(files.get(f)) : [];
     for (const { pattern, why } of entries) {
@@ -899,7 +935,83 @@ test('checkSwallow: positives and false-positive exclusions on synthetic input',
   assert.deepEqual(run('try {\n  writeFileSync(f, s);\n} catch { return false; }\n'), ['bin/entity/x.mjs:3: swallowed parse/write without reporting']);
   assert.deepEqual(run('try { JSON.parse(raw); } catch {}\n', 'bin/source/claude.mjs'), []);
   assert.deepEqual(run('try { JSON.parse(raw); } catch {}\n', 'bin/feature/git-guard.mjs'), []);
+  assert.deepEqual(run('try { JSON.parse(raw); } catch {}\n', 'guards/global/x/check.mjs'), []);
   assert.deepEqual(run('try { writeFileSync(f, s); } catch { unlinkSync(f); }\n'), []);
   assert.deepEqual(run('try { JSON.parse(raw); } catch (e) { console.error(e.message); }\n'), []);
   assert.deepEqual(run('try { JSON.parse(probe); } catch {}\n', 'bin/entity/x.mjs', new Map([['bin/entity/x.mjs', [{ pattern: /probe/, why: 'ok' }]]])), []);
+});
+
+const GIT_CALL_START_RE = /\b(?:execFileSync|spawnSync|execFile(?:Cb)?)\s*(?:\)\s*)?\(/;
+const GIT_CALL_HEAD_RE = /\b(?:execFileSync|spawnSync|execFile(?:Cb)?)\s*(?:\)\s*)?\(\s*['"]git['"]/;
+const GIT_TIMEOUT_OPT_RE = /\btimeout\b\s*(?::|[,}])/;
+
+const checkGitTimeout = files => {
+  const bad = [];
+  for (const [f, text] of files) {
+    if (f === 'bin/infra/git.mjs') continue;
+    const lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (/^\s*\/\//.test(line) || !GIT_CALL_START_RE.test(line)) continue;
+      const head = lines.slice(i, i + 2).filter(l => !/^\s*\/\//.test(l)).join('\n');
+      if (!GIT_CALL_HEAD_RE.test(head)) continue;
+      const winLines = lines.slice(i, Math.min(lines.length, i + 7)).filter(l => !/^\s*\/\//.test(l));
+      const end = winLines.findIndex((l, idx) => idx > 0 && /^\s*\);/.test(l));
+      const win = (end >= 0 ? winLines.slice(0, end + 1) : winLines).join('\n');
+      if (!GIT_TIMEOUT_OPT_RE.test(win)) bad.push(`${f}:${i + 1}: raw git probe without timeout - use gitMs()/gitLongMs() in bin/ or explicit timeout elsewhere`);
+    }
+  }
+  return bad;
+};
+
+test('structure[git-timeout]: raw git probes have a timeout option', t => {
+  const files = new Map([...designFiles(), ...scopeFiles(['tools', 'adapters', 'eval', 'guards'])].map(f => [f, src(f)]));
+  report(t, 'git-timeout', checkGitTimeout(files));
+});
+
+test('structure[git-timeout]: the rule fails by default (FAIL_MODE) and checkGitTimeout flags missing timeout', () => {
+  assert.ok(FAIL_MODE.has('git-timeout'), 'git-timeout must be in FAIL_MODE');
+  const run = (text, path = 'bin/feature/x.mjs') => checkGitTimeout(new Map([[path, text]]));
+  assert.deepEqual(run("execFileSync('git', ['status'], { cwd });\n"), ['bin/feature/x.mjs:1: raw git probe without timeout - use gitMs()/gitLongMs() in bin/ or explicit timeout elsewhere']);
+  assert.deepEqual(run("const out = execFileSync(\n  'git',\n  ['diff'],\n  { cwd },\n);\n"), ['bin/feature/x.mjs:1: raw git probe without timeout - use gitMs()/gitLongMs() in bin/ or explicit timeout elsewhere']);
+  assert.deepEqual(run("execFileSync('git', ['status'], { cwd, timeout: gitMs() });\n"), []);
+  assert.deepEqual(run("promisify(execFileCb)('git', args, { cwd, timeout });\n"), []);
+  assert.deepEqual(run("execFileSync('git', ['status'], { cwd });\n", 'bin/infra/git.mjs'), []);
+  assert.throws(() => report({ diagnostic() {} }, 'git-timeout', run("spawnSync('git', ['init']);\n")), /structure\[git-timeout\]: 1 violation\(s\)/);
+});
+
+const guardDirs = () => {
+  const out = [];
+  const gRoot = resolve(root, 'guards');
+  if (!existsSync(gRoot)) return out;
+  for (const scope of readdirSync(gRoot, { withFileTypes: true })) {
+    if (!scope.isDirectory()) continue;
+    for (const id of readdirSync(resolve(gRoot, scope.name), { withFileTypes: true })) {
+      if (!id.isDirectory()) continue;
+      const dir = `guards/${scope.name}/${id.name}`;
+      out.push({ dir, files: readdirSync(resolve(root, dir)) });
+    }
+  }
+  return out;
+};
+
+const checkGuardParity = entries => {
+  const bad = [];
+  for (const { dir, files } of entries) {
+    if (!files.includes('GUARD.md')) bad.push(`${dir}: missing GUARD.md`);
+    if (!files.some(f => f.endsWith('.test.mjs'))) bad.push(`${dir}: missing *.test.mjs`);
+  }
+  return bad;
+};
+
+test('structure[guard-parity]: every guards/<scope>/<id>/ has GUARD.md and *.test.mjs', t => {
+  report(t, 'guard-parity', checkGuardParity(guardDirs()));
+});
+
+test('structure[guard-parity]: the rule fails by default (FAIL_MODE) and checkGuardParity flags missing files', () => {
+  assert.ok(FAIL_MODE.has('guard-parity'), 'guard-parity must be in FAIL_MODE');
+  assert.deepEqual(checkGuardParity([{ dir: 'guards/global/x', files: ['GUARD.md', 'x.test.mjs'] }]), []);
+  assert.deepEqual(checkGuardParity([{ dir: 'guards/global/x', files: ['GUARD.md'] }]), ['guards/global/x: missing *.test.mjs']);
+  assert.deepEqual(checkGuardParity([{ dir: 'guards/global/x', files: ['x.test.mjs'] }]), ['guards/global/x: missing GUARD.md']);
+  assert.throws(() => report({ diagnostic() {} }, 'guard-parity', ['guards/global/x: missing *.test.mjs']), /structure\[guard-parity\]: 1 violation\(s\)/);
 });

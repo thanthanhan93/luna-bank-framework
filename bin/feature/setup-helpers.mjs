@@ -2,6 +2,7 @@
 import { mkdirSync, writeFileSync, chmodSync, symlinkSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { gitMs } from '../infra/git.mjs';
 import { tmp as kitTmp, bin, BASE, mkEnv, runEnv, SCRIPT, PSTACK_PIN, pstackGitFixture, mkrepo } from '../testkit.mjs';
 
 export { bin, BASE, SCRIPT, PSTACK_PIN, pstackGitFixture };
@@ -188,7 +189,7 @@ export const oldLinks = home => {
 
 export const gitRepoWithHook = (hookName) => {
   const main = mkrepo('main', 'main'), root = dirname(main), log = join(root, 'g.log');
-  const g = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
+  const g = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8', timeout: gitMs() });
   mkdirSync(join(main, '.git/hooks'), { recursive: true });
   symlinkSync(join(ROOT_DIR, 'hooks/git', hookName), join(main, '.git/hooks', hookName));
   return { root, main, log, g };
