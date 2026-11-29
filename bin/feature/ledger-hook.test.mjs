@@ -517,3 +517,23 @@ test('orca worker-start with --spec-file - heredoc and piped heredoc resolves ro
     ['ctx_hd2', 'implementer', 'term_hd_impl'],
   ]);
 });
+
+test('orca worker-start registers reviewer when spec has both prompts/agents/reviewer.md and prompts/commands/lead/SKILL.md', (t) => {
+  const { bank, repo, wt, proj, env } = makeSandbox(t);
+  const r = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-rev-lead-mention',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: {
+      command: `orca orchestration worker-start --agent claude --worktree path:${wt} --spec "Read prompts/agents/reviewer.md and act as that role.\nDo not touch prompts/commands/lead/SKILL.md." --json`,
+    },
+    tool_response: JSON.stringify({ ok: true, result: { dispatchId: 'ctx_rev_mention', terminal: 'term_rev_mention' } }),
+  }, { cwd: repo, env });
+  assert.equal(r.status, 0);
+  const entry = readRoleEntry('term_rev_mention', bank);
+  assert.equal(entry?.role, 'reviewer');
+  assert.equal(entry?.mode, 'worker');
+  const rows = readActions({ project: proj, bank });
+  assert.equal(rows.at(-1)?.role, 'reviewer');
+});
