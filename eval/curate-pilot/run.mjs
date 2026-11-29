@@ -89,7 +89,7 @@ const READ_TOOLS = ['Read', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(rg:*)', 'Bash(
 const EXTRACT_TOOLS = [...READ_TOOLS, 'Write(//tmp/curate-pilot/**)']; // extractor writes its batch JSON to OUT only
 
 function setup(arm) {
-  const sb = sandbox(arm), r = sh('/bin/zsh', [join(HERE, 'setup.sh'), sb]);
+  const sb = sandbox(arm), r = sh('/bin/zsh', [join(HERE, 'setup.sh'), sb], { env: evalEnv(process.env.REAL_BANK ? { REAL_BANK: process.env.REAL_BANK } : {}) });
   if (r.status !== 0) throw new Error(`setup.sh failed: ${r.stderr.slice(-300)}`);
   sh('node', [join(REPO, 'bin/bank.mjs'), 'search', '--index'], { env: evalEnv({ MEMORY_BANK: sb }) }); // pre-build the cache so parallel extractors do not race
   return { sb, base: r.stdout.match(/BASE_SHA=(\w+)/)?.[1] };

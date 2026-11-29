@@ -51,3 +51,21 @@ test('callEnv: strips ORCA_* and unknown parent vars while keeping BANK_BG=1 and
   assert.equal(e.ANTHROPIC_BASE_URL, 'http://router:4000');
   assert.equal(e.ANTHROPIC_API_KEY, 'nr-key');
 });
+
+test('evalEnv: REAL_BANK passed via extra survives while ORCA_* is stripped', () => {
+  const src = {
+    PATH: '/usr/bin',
+    HOME: '/home/u',
+    REAL_BANK: '/x/bank',
+    ORCA_TEST_LEAK: '1',
+    ORCA_TERMINAL_HANDLE: 'fake',
+  };
+  const e = evalEnv(src.REAL_BANK ? { REAL_BANK: src.REAL_BANK } : {}, src);
+  assert.equal(e.REAL_BANK, '/x/bank');
+  assert.ok(!('ORCA_TEST_LEAK' in e));
+  assert.ok(!('ORCA_TERMINAL_HANDLE' in e));
+
+  const unset = evalEnv({}, { PATH: '/usr/bin', HOME: '/home/u', ORCA_TEST_LEAK: '1' });
+  assert.ok(!('REAL_BANK' in unset));
+  assert.ok(!('ORCA_TEST_LEAK' in unset));
+});

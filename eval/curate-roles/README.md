@@ -14,7 +14,7 @@ Runner config: `AGENTS` in `run.mjs` maps each agent kind to its system file, ta
 
 ## Isolation
 - Root `/tmp/curate-roles`; empty `CLAUDE_CONFIG_DIR` at `cfg/` (no hooks, skills, settings).
-- Child env goes through `runnerEnv` (`ANTHROPIC_BASE_URL=$NINEROUTER_URL`, `ANTHROPIC_API_KEY=$NINEROUTER_KEY`, `BANK_BG=1`): same 9router path as the curate driver; unset 9router vars leave the keys absent. Needs `NINEROUTER_URL`/`NINEROUTER_KEY` for live runs.
+- Child env goes through `evalEnv` (`eval/env.mjs`) (`ANTHROPIC_BASE_URL=$NINEROUTER_URL`, `ANTHROPIC_API_KEY=$NINEROUTER_KEY`, `BANK_BG=1`): same 9router path as the curate driver; unset 9router vars leave the keys absent. Needs `NINEROUTER_URL`/`NINEROUTER_KEY` for live runs.
 - Each call gets a fresh git bank (`MEMORY_BANK`, cwd) with a pre-built search index; the real bank is never passed.
 - `Write`/`Edit` scoped to the root (covers the `w-staged` stage dir; the writer prompt carries `stage=<dir>` for cases that set one); Bash limited to `node`, `MEMORY_BANK=*`, `jq`, `grep`, `rg`, `ls`, `cat`, `sed`.
 
