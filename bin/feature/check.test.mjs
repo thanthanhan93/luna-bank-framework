@@ -37,7 +37,7 @@ test('check: invalid_at knowledge notes are not path-linted, live notes are', ()
 });
 
 test('check: a source log that curate moved to log/archive/ resolves, a truly missing log still warns', () => {
-  const bank = tmp(), repo = mkrepo('p'), log = n => join(bank, 'work/p/log', n);
+  const bank = join(process.env.HOME, 'bank-archive-check'), repo = mkrepo('p'), log = n => `~/bank-archive-check/work/p/log/${n}`;
   put(bank, 'work/p/log/archive/2026-10-28-2131-moved.md', 'x\n');
   put(bank, 'knowledge/global/moved.md', `---\nsource: ${log('2026-10-28-2131-moved.md')}\ncreated: 2026-01-01\nsummary: x\n---\nbody\n`);
   put(bank, 'knowledge/global/gone.md', `---\nsource: ${log('2026-10-28-2132-gone.md')}\ncreated: 2026-01-01\nsummary: x\n---\nbody\n`);
@@ -244,7 +244,7 @@ test('check: stale refs in knowledge warn, exit stays 0', () => {
   assert.notEqual(spawnSync('git', ['cat-file', '-e', `${bankHash}^{commit}`], { cwd: repo }).status, 0, 'hash absent from code repo');
   put(repo, 'src/real.ts', 'x\n');
   const body = (s, extra) => `---\nsource: ${s}\ncreated: 2026-01-01\nsummary: x\n---\n${extra}\n`;
-  put(bank, 'knowledge/proj/a.md', body('src/real.ts src/src-missing.ts /Users/nonexistent-src/s.md 0bdfebc:docs/pinned-missing.md', [
+  put(bank, 'knowledge/proj/a.md', body('src/real.ts src/src-missing.ts /etc/nonexistent-src/s.md 0bdfebc:docs/pinned-missing.md', [
     'line ref src/real.ts:7,30 and bin/x.mjs:76-86,517-518',
     'gone /Users/nonexistent-zz/file.txt and ~/nonexistent-zz/f.md.',
     `ok ${repo}/src/real.ts and src/real.ts and src/missing.ts`,
@@ -256,7 +256,7 @@ test('check: stale refs in knowledge warn, exit stays 0', () => {
   put(bank, 'knowledge/third/b.md', body('src/a.ts', 'src/missing.ts commit deadbee0000'));
   const r = run(bank, repo, 'check');
   assert.equal(r.status, 0);
-  for (const re of [/a\.md:6: src\/real\.ts:7,30 \(line ref/, /a\.md:6: bin\/x\.mjs:76-86,517-518 \(line ref/, /\/Users\/nonexistent-src\/s\.md \(missing path/, /deadbee0000 \(unknown commit/, /a\.md:2: src\/src-missing\.ts \(missing path/]) assert.match(r.stdout, re);
+  for (const re of [/a\.md:6: src\/real\.ts:7,30 \(line ref/, /a\.md:6: bin\/x\.mjs:76-86,517-518 \(line ref/, /\/etc\/nonexistent-src\/s\.md \(missing path/, /deadbee0000 \(unknown commit/, /a\.md:2: src\/src-missing\.ts \(missing path/]) assert.match(r.stdout, re);
   for (const re of [/nonexistent-zz/, /pinned-missing/, /example\.com/, /20128/, /12:30/, /<file>/, /q\.ts/, /\/bin\/bank\.mjs \(missing/, /api\/health/, /tmp\/zz/, /serve\.mjs/, /body-missing/, /real\.ts \(missing/, /b\.md.*(missing path|unknown commit)/]) assert.doesNotMatch(r.stdout, re);
   assert.doesNotMatch(r.stdout, new RegExp(`${bankHash.slice(0, 7)}\\w* \\(unknown commit`));
   assert.equal(run(bank, other, 'check').stdout.includes('src/missing.ts (missing'), false);

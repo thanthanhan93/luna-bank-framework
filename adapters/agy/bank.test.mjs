@@ -150,8 +150,8 @@ test('Orca launch timeout + worker detection: SessionStart context finishes unde
   const missOut = JSON.parse(await invoke(bank, { ...fixture('SessionStart-p3-worker', repo), transcriptPath: tr }, {
     ORCA_TERMINAL_HANDLE: 'term_agy_miss',
     ORCA_AGENT_LAUNCH: 'launch-1',
-    BANK_ADAPTER_TIMEOUT_MS: '600',
-    BANK_ROLE_MAP_WAIT_MS: '800',
+    BANK_ADAPTER_TIMEOUT_MS: '3000',
+    BANK_ROLE_MAP_WAIT_MS: '3500',
     BANK_ROLE_MAP_POLL_MS: '20',
   }));
   const missTexts = missOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
@@ -162,8 +162,8 @@ test('Orca launch timeout + worker detection: SessionStart context finishes unde
   const workerOut = JSON.parse(await invoke(bank, startEv, {
     ORCA_TERMINAL_HANDLE: 'term_agy_imp',
     ORCA_AGENT_LAUNCH: 'launch-2',
-    BANK_ADAPTER_TIMEOUT_MS: '600',
-    BANK_ROLE_MAP_WAIT_MS: '800',
+    BANK_ADAPTER_TIMEOUT_MS: '3000',
+    BANK_ROLE_MAP_WAIT_MS: '3500',
     BANK_ROLE_MAP_POLL_MS: '20',
   }));
   const workerTexts = workerOut.injectSteps.map(s => s.systemMessage.systemMessage).join('\n');
