@@ -4,7 +4,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { runFiles } from './run.mjs';
-import { appendFinding, readFindings, countFindings } from './findings.mjs';
+import { appendFinding, readFindings, countFindings, CLASSES } from './findings.mjs';
 
 test('readFindings and countFindings handle missing run dir and missing findings file', () => {
   const dir = tmp();
@@ -68,4 +68,8 @@ test('readFindings is silent on ENOENT and logs non-ENOENT read errors', t => {
   } finally {
     rmSync(dir, { recursive: true });
   }
+});
+
+test('CLASSES: format, omission, item', () => {
+  assert.deepEqual(CLASSES, { format: 'format', omission: 'omission', item: 'item' });
 });

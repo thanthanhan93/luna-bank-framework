@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, chmodSync, rmSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { cacheRoot, dbPath, curateDir, auditDir, opencodeSessionsDir, agySessionsDir, initCacheDir } from './cache.mjs';
+import { cacheRoot, dbPath, curateDir, auditDir, opencodeSessionsDir, agySessionsDir, initCacheDir, BG_LOG_FILE, RUNS_LOG_FILE, BG_OFF_FILE, BG_SKIP_FILE } from './cache.mjs';
 
 test('paths: root, db, curate, audit and sessions dirs hang off <bank>/.cache', () => {
   assert.equal(cacheRoot('/b'), '/b/.cache');
@@ -89,4 +89,8 @@ test('readSyncCache: missing file is silent {}; corrupt file reports to stderr',
   assert.equal(errs.length, 1);
   assert.match(errs[0], /^bank: .*backlog-sync\.json:/);
   rmSync(bank, { recursive: true });
+});
+
+test('cache file names: bg.log, runs.jsonl, bg-off, bg-skip.json', () => {
+  assert.deepEqual([BG_LOG_FILE, RUNS_LOG_FILE, BG_OFF_FILE, BG_SKIP_FILE], ['bg.log', 'runs.jsonl', 'bg-off', 'bg-skip.json']);
 });

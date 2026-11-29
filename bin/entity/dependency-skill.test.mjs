@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateSkillContent, fetchSkill } from './dependency-skill.mjs';
+import { validateSkillContent, fetchSkill, DEPENDENCY_SKILLS } from './dependency-skill.mjs';
 
 test('validateSkillContent accepts valid frontmatter and non-empty markdown body', () => {
   const content = '---\nname: 9router-web-search\ndescription: Web search via 9router\n---\n# Docs body';
@@ -67,4 +67,11 @@ test('fetchSkill returns text on success', async () => {
   const res = await fetchSkill('http://good', { fetchFn: goodFetch });
   assert.equal(res.ok, true);
   assert.equal(res.text, '---\nname: test\n---\n# Test');
+});
+
+test('DEPENDENCY_SKILLS: pinned names and urls', () => {
+  assert.deepEqual(DEPENDENCY_SKILLS, [
+    { name: '9router-web-search', url: 'https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router-web-search/SKILL.md' },
+    { name: '9router-web-fetch', url: 'https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router-web-fetch/SKILL.md' },
+  ]);
 });

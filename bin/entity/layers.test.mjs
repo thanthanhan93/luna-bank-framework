@@ -48,3 +48,20 @@ test('bankFile: .md anywhere; any kind under work/<p>/docs/ and docs/; never a d
   for (const p of ['rules/global/r.md', 'work/p/docs/x/a-report.html', 'docs/p/a.json', 'work/p/docs/x/s.mjs.txt']) assert.ok(L.bankFile(p), p);
   for (const p of ['knowledge/p/a.txt', 'work/p/log/x.json', 'work/p/docs/x/.DS_Store', 'docs/.git/x.md', 'work/p/runs/r.json']) assert.ok(!L.bankFile(p), p);
 });
+
+test('KINDS and AUDIT_DIR pinned; bankItemOf resolves a symlinked skills path via the skills-home fallback', () => {
+  assert.deepEqual(L.KINDS, ['rules', 'knowledge', 'work', 'docs', 'skills']);
+  assert.equal(L.AUDIT_DIR, 'audit');
+  const bank = tmp(), home = tmp();
+  mkdirSync(join(bank, 'skills/p/proj-sk'), { recursive: true });
+  mkdirSync(join(home, '.claude'), { recursive: true });
+  symlinkSync(join(bank, 'skills'), join(home, '.claude', 'skills-link'));
+  const prev = process.env.CLAUDE_CONFIG_DIR;
+  process.env.CLAUDE_CONFIG_DIR = home;
+  try {
+    const p = join(home, '.claude', 'skills-link', 'p', 'proj-sk', 'SKILL.md');
+    assert.equal(L.bankItemOf(p, bank), 'skills/p/proj-sk');
+  } finally {
+    if (prev === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prev;
+  }
+});

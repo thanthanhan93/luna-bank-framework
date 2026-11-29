@@ -4,7 +4,7 @@ import { writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import { parse } from '../infra/frontmatter.mjs';
-import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, logSlug, logDate, archivedLog, logOf, logOpenMs, section, logBacklogId, sessionOf, logPlatform, cwdOf, setClosedFrontmatter, closeLogFile, closedMs, startedMs } from './log.mjs';
+import { LOG_NAME_HEAD, LOG_NAME_HEAD_RE, LOG_PLATFORMS, logSlug, logDate, archivedLog, logOf, logOpenMs, section, logBacklogId, sessionOf, logPlatform, cwdOf, setClosedFrontmatter, closeLogFile, closedMs, startedMs } from './log.mjs';
 
 test('LOG_NAME_HEAD / logSlug / logDate: <yyyy-mm-dd>-<hhmm>-<slug>.md', () => {
   assert.equal(LOG_NAME_HEAD, String.raw`\d{4}-\d\d-\d\d-\d{4}-`);
@@ -94,4 +94,14 @@ test('archivedLog, logOf, logOpenMs, section, logBacklogId, isPiStub blank lines
   closeLogFile(f, '2026-11-02T10:00:00Z');
   assert.match(readFileSync(f, 'utf8'), /closed: 2026-11-02T10:00:00Z/);
   rmSync(d, { recursive: true });
+});
+
+test('section: only lines after the exact head line; LOG_PLATFORMS pinned', () => {
+  assert.equal(section('intro\nDone:\nline1\nline2\n', 'Done'), 'line1\nline2\n');
+  assert.deepEqual(LOG_PLATFORMS, ['claude-code', 'opencode', 'unknown']);
+  assert.equal(logPlatform('---\nsession: abcdefab-cdef-abcd-efab-cdefabcdefab\n---\n\n\n'), 'claude-code');
+});
+
+test('logPlatform: blank tail after a non-pi stub head reads as claude-code, not a pi stub', () => {
+  assert.equal(logPlatform('---\nsession: abcdefab-cdef-abcd-efab-cdefabcdefab\n---\n\n# Log stub (claude-code)\n\n\n'), 'claude-code');
 });
