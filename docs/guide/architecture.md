@@ -48,7 +48,7 @@
 
     ---
 
-    Bộ đọc transcript của từng CLI (`claude.mjs`, `opencode.mjs`, `pi.mjs`) nằm ở mép hệ thống.
+    Bộ đọc transcript của từng CLI (`claude.mjs`, `opencode.mjs`, `agy.mjs`) nằm ở mép hệ thống.
     `source` chỉ nằm dưới `feature/` và chỉ được phép import `infra/`.
 
 </div>
@@ -56,7 +56,8 @@
 ## Chiều import cho phép
 
 Import chỉ đi một chiều từ trên xuống dưới và không bao giờ tạo vòng lặp (`structure[imports]`).
-Riêng `cmd` bị khóa chặt hơn: descriptor trong `bin/cmd/` không được import trực tiếp `entity` hay `infra` (`structure[cmd-thin]`).
+Import cùng tầng được phép bên trong `entry`, `entity`, `infra` và `feature` lạnh.
+Riêng `cmd` bị khóa chặt hơn: descriptor trong `bin/cmd/` không được import `infra` (`structure[cmd-thin]`) hay `entity` (`structure[imports]`).
 
 ```mermaid
 flowchart TD
@@ -181,7 +182,8 @@ Các bước dưới đây đối chiếu trực tiếp với lệnh thật `rec
 | Lỗi đặt sai chỗ | Structure test trong `bin/map.test.mjs` |
 |---|---|
 | Tạo file mới ở thư mục gốc `bin/` (ngoài `bank.mjs`, `registry.mjs`, `testkit.mjs`, `*.test.mjs`) | `structure[root]` |
-| Descriptor trong `bin/cmd/` import `bin/infra/` hoặc `bin/entity/` | `structure[cmd-thin]` |
+| Descriptor trong `bin/cmd/` import `bin/infra/` | `structure[cmd-thin]` |
+| Descriptor trong `bin/cmd/` import `bin/entity/` | `structure[imports]` |
 | `entity` import `feature`, import ngược lên trên, hoặc tạo vòng lặp import | `structure[imports]` |
 | `bin/registry.mjs` import tĩnh một file trong `bin/cmd/` | `structure[hotpath-registry]` |
 | Một hot command kéo theo module lạnh (`feature/` khác) trong import closure | `structure[hotpath]` |

@@ -9,6 +9,7 @@ Spec and protocol remain the source of official definitions; each page names its
 | You want to know | Page |
 |---|---|
 | What does the bank store, and where? | [Memory Bank](memory-bank.md) |
+| How is code under `bin/` organized into layers, and where do new commands go? | [Code Architecture](architecture.md) |
 | What does the agent receive at session start, and what do hooks do? | [Hooks](hooks.md) |
 | What is waiting on work, and how does the Kanban work? | [Backlog](backlog.md) |
 | How is the log turned into knowledge? | [Curate](curate.md) |

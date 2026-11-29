@@ -48,7 +48,7 @@
 
     ---
 
-    CLI transcript readers (`claude.mjs`, `opencode.mjs`, `pi.mjs`) sitting at the edge of the system.
+    CLI transcript readers (`claude.mjs`, `opencode.mjs`, `agy.mjs`) sitting at the edge of the system.
     `source` sits below `feature/` and may import `infra/` only.
 
 </div>
@@ -56,7 +56,8 @@
 ## Allowed import direction
 
 Imports flow strictly downward in one direction and must never form a cycle (`structure[imports]`).
-`cmd` is further restricted: a descriptor in `bin/cmd/` may not import `entity` or `infra` directly (`structure[cmd-thin]`).
+Same-layer imports are allowed within `entry`, `entity`, `infra`, and cold `feature`.
+`cmd` is further restricted: a descriptor in `bin/cmd/` may not import `infra` (`structure[cmd-thin]`) or `entity` (`structure[imports]`).
 
 ```mermaid
 flowchart TD
@@ -181,7 +182,8 @@ The steps below mirror the real `recent` command (`bin/cmd/recent.mjs`, `bin/fea
 | Misplacement | Structure test in `bin/map.test.mjs` |
 |---|---|
 | New file placed in `bin/` root (other than `bank.mjs`, `registry.mjs`, `testkit.mjs`, `*.test.mjs`) | `structure[root]` |
-| Descriptor in `bin/cmd/` imports `bin/infra/` or `bin/entity/` | `structure[cmd-thin]` |
+| Descriptor in `bin/cmd/` imports `bin/infra/` | `structure[cmd-thin]` |
+| Descriptor in `bin/cmd/` imports `bin/entity/` | `structure[imports]` |
 | `entity` imports `feature`, imports upward, or introduces a cycle | `structure[imports]` |
 | `bin/registry.mjs` statically imports a `bin/cmd/` file | `structure[hotpath-registry]` |
 | A hot command pulls a cold module (another `feature/`) into its import closure | `structure[hotpath]` |

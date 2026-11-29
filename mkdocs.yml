@@ -48,6 +48,7 @@ plugins:
           build: true
           nav_translations:
             Trang chủ: Home
+            Kiến trúc code: Code Architecture
 
 markdown_extensions:
   - admonition
