@@ -28,6 +28,7 @@ export function safePath(root, rel) {
   return full.startsWith(base + sep) ? full : null;
 }
 export const mds = d => existsSync(d) ? readdirSync(d).filter(f => f.endsWith('.md')).sort() : [];
+/** @param {string} d @param {{ soft?: boolean, keep?: (rel: string) => boolean, rel?: string, root?: string }} [opts] */
 export const filesDeep = (d, { soft = false, keep = () => true, rel = '', root = d } = {}) => {
   if (!existsSync(d)) return [];
   let ents; try { ents = readdirSync(d, { withFileTypes: true }); } catch (e) { if (soft) return []; throw e; }

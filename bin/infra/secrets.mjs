@@ -1,4 +1,5 @@
 // secret-scan regexes. Used by: bin/feature/log-stub.mjs (redact), bin/feature/check.mjs (lint), bin/feature/sync.mjs
+/** @type {[string, RegExp][]} */
 export const SECRET_PATTERNS = [
   ['aws key', /\bAKIA[0-9A-Z]{16}\b/], ['github token', /\b(gh[pousr]_[A-Za-z0-9]{36,}|github_pat_\w{20,})/],
   ['api key sk-', /\bsk-[A-Za-z0-9_-]{20,}/], ['slack token', /\bxox[abprs]-[A-Za-z0-9-]{10,}/],

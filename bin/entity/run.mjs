@@ -8,7 +8,7 @@ export const RUN_RE = /^\d{8}-\d{6}-\w[\w.-]*$/;
 export const runProject = run => (RUN_RE.test(run) ? run.slice(16).replace(/-\d+$/, '') : '');
 
 const RUN_START_RE = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/;
-export const runDate = run => { const m = RUN_START_RE.exec(run); return m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6])) : null; };
+export const runDate = run => { const m = RUN_START_RE.exec(run); return m ? new Date(Date.UTC(+m[1], /** @type {number} */ (/** @type {unknown} */ (m[2])) - 1, +m[3], +m[4], +m[5], +m[6])) : null; };
 
 export const runDir = (bank, run) => join(curateDir(bank), run);
 
