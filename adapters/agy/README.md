@@ -10,7 +10,7 @@ The entry owner is `bin/entity/agy-hooks.mjs`.
 
 | agy event | Bank commands | Reply |
 |---|---|---|
-| `SessionStart` | `context` glossary, protocol, index, rules `--global`, skills (`rules --global` and `skills` only for Orca workers via `context role`); `skills-sync`, `log-sweep`, `backlog sync`, `audit snapshot`, `curate-bg` (`log-sweep`, `backlog sync` only for workers; `invoke_subagent` children skipped) | `injectSteps` system messages |
+| `SessionStart` | `context` glossary, protocol, index, rules `--global`, skills (`rules --global` and `skills` only for Orca workers via `context role`; `context subagent --cli agy` only for `invoke_subagent` children); `skills-sync`, `log-sweep`, `backlog sync`, `audit snapshot`, `curate-bg` (`log-sweep`, `backlog sync` only for workers; skipped for `invoke_subagent` children) | `injectSteps` system messages |
 | `PreToolUse` | `git-guard` (on `run_command`) and `guard run before-tool`, in parallel | `{"decision":"deny"}` on a block, else no output |
 | `PreInvocation` (invocation 0) | `context-check`, `guard run prompt-submit` | `terminate` with an `errorMessage` on a block, else injected context |
 | `PostToolUse` (no `error`) | `guard run after-tool`; `ledger-hook` (on `invoke_subagent` and `run_command`), in parallel | `{}` |
@@ -24,10 +24,10 @@ The adapter therefore prints nothing when no guard denies.
 
 ## Gaps
 
-- **In-session subagents:** `invoke_subagent` children fire their own `SessionStart` and `Stop` with no parent marker; the adapter skips them when `lastUserInput` is empty and the transcript has no `USER_INPUT` record.
+- **In-session subagents:** `invoke_subagent` children fire their own `SessionStart` and `Stop` with no parent marker; the adapter detects them when `lastUserInput` is empty and the transcript has no `USER_INPUT` record, injects `context subagent --cli agy` at `SessionStart` (skipping pid recording and background side effects), and runs `ledger-hook` only at `Stop`.
 - **Resume:** `SessionStart` does not fire on `--resume`.
 - **PreInvocation:** it fires before every model call; only invocation 0 runs prompt guards, so a guard sees the first prompt of a run only.
 - **SessionEnd:** `Stop` (`fullyIdle: true`) fires at the end of every interactive turn while `agy` is still alive and does not fire on a headless `denied_actions` abort; curate and `log-sweep` gate agy session end on `agy-sessions/<pid>.json` liveness (`process.ppid`), not `Stop`.
-- **No event:** agy has no `PreCompact` and no `SubagentStart`, so `pre-compact` and `subagent-start` guards and `context subagent` do not run.
+- **No event:** agy has no `PreCompact` and no `SubagentStart`, so `pre-compact` and `subagent-start` guards do not run.
 - **No inject channel:** after-tool guard context and `PreToolUse` additional context are dropped; the guards still run and record signals.
 - **Agent isolation:** `agent-isolation` reads the Claude Agent tool's isolation field, which `invoke_subagent` lacks.

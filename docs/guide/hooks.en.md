@@ -58,6 +58,7 @@ A **subagent** is a child agent created by the current session.
 On Claude Code, `SubagentStart` sends project rules and the project skill catalog according to the subagent's own switches, then runs the `subagent-start` guard.
 Claude Code global rules arrive through the CLI's rules link.
 On opencode, the child session receives the subagent group including global rules, project rules and project skills, plus the `subagent-start` guard once.
+On agy, an `invoke_subagent` child is detected at `SessionStart` and receives the subagent group (global rules, project rules and project skills) without background jobs or the `subagent-start` guard.
 
 Orca can open a **worker** in a separate session to execute work.
 When the role map identifies a worker, the worker receives the rules and skills groups instead of the main session's context set, and skips jobs such as stub writing and background curate.
@@ -209,7 +210,7 @@ Sessions still alive or already closed are not processed again.
 | Topic | Claude Code | opencode | agy |
 |---|---|---|---|
 | Session start | `SessionStart`; `resume` and `fork` only call the dynamic group | Context is gathered and cached per session; session lookup errors fall back to a fallback directory and retry; that call skips backlog sync, curate and audit | `SessionStart` loads context; does not run with `--resume` |
-| Subagents | `SubagentStart` loads context and guard | Child receives reduced context and guard at first context | No `SubagentStart`; child is identified by transcript and `lastUserInput` is ignored at `SessionStart` and `Stop` |
+| Subagents | `SubagentStart` loads context and guard | Child receives reduced context and guard at first context | No `SubagentStart`; child is detected at `SessionStart` by empty `lastUserInput` and transcript, receives the subagent group (global rules, project rules, project skills) with no `subagent-start` guard or background jobs, and runs `ledger-hook` only at `Stop` |
 | Prompt and tools | Guards at prompt, before and after tool | Guards at prompt, before and after tool; a prompt block error may not show a clear reason; empty or missing prompts run no guard; the before-tool block verdict is cached and deny is set via `permission.evaluate` | Prompt guard only at `PreInvocation` number 0; no inject channel before or after tool |
 | Compaction | Writes stub, clears warnings, runs guard before compaction | Clears context cache and warnings, writes stub; does not run the `pre-compact` guard | No `PreCompact` |
 | Session end | `SessionEnd` writes the stub then syncs | Writes the stub at turn end and compacts; at shutdown writes the ending stub then syncs | `Stop` calls `log-stub` and sync; `Stop` is not equivalent to process exit |

@@ -193,7 +193,7 @@ One row per bank command a hook or adapter calls; cells are machine-parsed.
 | `context role` | n/a: hooks read role map directly | done: context hook | done: SessionStart |
 | `context rules` | done: SessionStart | done: context hook (--global) | done: SessionStart (--global) |
 | `context skills` | done: SessionStart | done: context hook | done: SessionStart |
-| `context subagent` | done: SubagentStart | done: context hook (child or dispatched) | gap: no SubagentStart event; Orca worker gets rules + skills via SessionStart, invoke_subagent child skipped |
+| `context subagent` | done: SubagentStart | done: context hook (child or dispatched) | done: SessionStart (invoke_subagent child); Orca worker gets rules + skills via SessionStart |
 | `context-check` | done: UserPromptSubmit, Stop, PreCompact | done: session.step.ended / turn end | done: PreInvocation (invocation 0), Stop |
 | `audit snapshot` | done: SessionStart | done: context hook, main session only | done: SessionStart |
 | `curate-bg` | done: SessionStart | done: context hook | done: SessionStart |

@@ -103,7 +103,10 @@ const ROLE_POLL_CMDS = new Set(['context', 'curate-bg', 'audit']);
 // PreToolUse must print nothing to proceed: probed 2026-11-25 on agy cli-1.5.16, `{}` and `{"decision":""}` both deny the call.
 const HANDLERS = {
   async SessionStart({ run, input }) {
-    if (isChild(input)) return null;
+    if (isChild(input)) {
+      const ctx = await run('context', 'subagent', '--cli', 'agy');
+      return inject(ctx ? [ctx] : []);
+    }
     writeSessionPid(input.conversationId, input.cwd);
     const role = process.env.ORCA_TERMINAL_HANDLE ? parse(await run('context', 'role', '--session', input.conversationId)) : null;
     const worker = role?.mode === 'worker';
