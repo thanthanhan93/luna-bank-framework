@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
 import { today as localToday } from '../infra/time.mjs';
-import { okId, okNewId, slug, byTaken, itemLine, itemRel, bdirRel, itemPath, donePath, claimKey, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, setMeasure, setCause, setCatchable, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier, listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, formatComment, writeAtomic } from './backlog.mjs';
+import { okId, okNewId, slug, byTaken, itemLine, itemRel, bdirRel, itemPath, donePath, claimKey, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, setHeaderField, setMeasure, setCause, setCatchable, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier, listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, formatComment, writeAtomic } from './backlog.mjs';
 
 test('okId: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -689,8 +689,11 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.deepEqual(parsedDone.parents, []);
 
   // formatShow FM_SHOW_ORDER
-  const fmDoc = '---\nextra: e1\nsource: src\ndispatch: d1\nwaits-on: w1\nassignee: a1\nstatus: ready\nkind: feat\ncreated: 2026-11-01\n---\n# T\n';
-  const shownFm = formatShow(fmDoc, 'id1').split('---')[1].trim().split('\n').map(l => l.split(':')[0]);
+  const fmDoc = '---\nextra: e1\nsource: src\ndispatch: d1\nwaits-on: w1\nassignee: a1\nstatus: ready\nkind: feat\ncreated: 2026-11-01\n---\n# T\nTodo:\n- [ ] open1\n';
+  const shownFull = formatShow(fmDoc, 'id1');
+  assert.equal(shownFull.startsWith('---\n'), true);
+  assert.match(shownFull, /^Todo:\n1\. \[ \] open1$/m);
+  const shownFm = shownFull.split('---')[1].trim().split('\n').map(l => l.split(':')[0]);
   assert.deepEqual(shownFm, ['created', 'kind', 'status', 'assignee', 'waits-on', 'dispatch', 'source', 'extra']);
 
   // appendComment without frontmatter, empty body, empty ## Comments before ## Notes
@@ -698,14 +701,16 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(appendComment('# T\n', '- c1'), '# T\n## Comments\n- c1\n');
   assert.equal(appendComment('# T\n## Comments\n\n## Notes\nn\n', '- c1'), '# T\n## Comments\n- c1\n\n## Notes\nn\n');
 
-  // setHeaderField ordering and overwrite
+  // setHeaderField ordering (forward & reverse), frontmatter, and line-0 overwrite
   let h = '# T\n';
-  h = setCatchable(h, 'no');
-  h = setCause(h, 'c1');
-  h = setMeasure(h, 'm1');
   h = setIntent(h, 'i1');
-  h = setIntent(h, 'i2');
-  assert.equal(h, '# T\nIntent: i2\nMeasure: m1\nCause: c1\ncatchable: no\n');
+  h = setHeaderField(h, 'Parent', 'p1');
+  h = setMeasure(h, 'm1');
+  h = setCause(h, 'c1');
+  h = setCatchable(h, 'no');
+  assert.equal(h, '# T\nIntent: i1\nParent: p1\nMeasure: m1\nCause: c1\ncatchable: no\n');
+  assert.equal(setMeasure('# T\nIntent: i1\n', 'm1'), '# T\nIntent: i1\nMeasure: m1\n');
+  assert.equal(setIntent('---\nkind: feat\n---\nIntent: old\n# T\n', 'new'), '---\nkind: feat\n---\nIntent: new\n# T\n');
   assert.equal(setIntent('plain\n', 'i1'), 'Intent: i1\nplain\n');
 
   // headerEnd at line 0, Intent at line 0, readProjectItems extras, notesOf/commentsOf edge cases
@@ -722,7 +727,7 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(notesOf('## Notes\nl1\nl2\n'), 'l1\nl2');
   assert.deepEqual(commentsOf('## Comments\norphan\n- c1\n'), ['- c1']);
 
-  // updateTodos blank lines, line-0 Todo, empty replacement error, no-open error
+  // updateTodos blank lines, line-0 Todo, empty replacement error, missing text, no-open error
   assert.deepEqual(updateTodos('Todo:\n- [ ] a\n\n- [x] b\n', { done: ['1'] }), {
     ok: true,
     content: 'Todo:\n- [x] b\n- [x] a\n',
@@ -731,8 +736,20 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
     ok: true,
     content: 'Todo:\n- [ ] b\n- [x] a\n',
   });
+  assert.deepEqual(updateTodos('Todo:\n- [ ] a\nPlan: p\n- [ ] b\n', { done: [1] }), {
+    ok: true,
+    content: 'Todo:\n- [x] a\nPlan: p\n- [ ] b\n',
+  });
+  assert.deepEqual(updateTodos('Todo:\n- [ ] a\n\nPlan: p\n', { done: [1] }), {
+    ok: true,
+    content: 'Todo:\n- [x] a\n\nPlan: p\n',
+  });
   assert.deepEqual(updateTodos('# T\n', { done: [1] }), { ok: false, error: 'no open todo lines' });
   assert.deepEqual(updateTodos('Todo:\n- [ ] a\n', { replace: [{ index: 1, text: '   ' }] }), {
+    ok: false,
+    error: 'replacement todo text must be non-empty',
+  });
+  assert.deepEqual(updateTodos('Todo:\n- [ ] a\n', { replace: [{ index: 1 }] }), {
     ok: false,
     error: 'replacement todo text must be non-empty',
   });
@@ -742,7 +759,14 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   const shownUtf8 = formatShow(utf8Doc, 'fb-id', { maxNotesBytes: 30, maxComments: 2, maxCommentBytes: 100 });
   assert.match(shownUtf8, /^tags: \[a, b\]$/m);
   assert.match(shownUtf8, /^# fb-id$/m);
-  assert.ok(shownUtf8.includes('… [truncated]'));
+  assert.equal(shownUtf8.includes('\uFFFD'), false);
+  assert.equal(shownUtf8.includes('x… [truncated]'), false);
+  const notesLine = shownUtf8.split('## Notes\n')[1].trim();
+  assert.equal(notesLine, 'é'.repeat(7) + '… [truncated]');
+  const exactLimit = formatShow('# T\n## Notes\n' + 'é'.repeat(7) + 'a' + 'b'.repeat(20) + '\n', 'id', { maxNotesBytes: 30 });
+  assert.equal(exactLimit.split('## Notes\n')[1].trim(), 'é'.repeat(7) + 'a… [truncated]');
+  const tinyLimit = formatShow('# T\n## Notes\n' + 'a'.repeat(16) + '\n', 'id', { maxNotesBytes: 15 });
+  assert.equal(tinyLimit.split('## Notes\n')[1].trim(), '… [truncated]');
   const exact30 = formatShow('# T\n## Notes\n' + 'a'.repeat(30) + '\n', 'id', { maxNotesBytes: 30 });
   assert.equal(exact30.includes('… [truncated]'), false);
   const exactComments = formatShow('# T\n## Comments\n- c1\n- c2\n', 'id', { maxComments: 2 });
@@ -768,21 +792,37 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   put(b3, 'work/p/backlog/done/already-2026-11-20.md', '# Already done\n');
   put(b3, 'work/p/backlog/nohead.md', 'Intent: no heading\n');
   put(b3, 'work/p/backlog/nohead.claim', 'br-nh\n');
+  put(b3, 'work/p/backlog/titled.md', '---\n---\n# Real Title\nIntent: ti\n');
+  put(b3, 'work/p/backlog/titled.claim', 'br-titled\n');
+  put(b3, 'work/p/backlog/emptyhead.md', '#   \n');
+  put(b3, 'work/p/backlog/emptyhead.claim', 'br-eh\n');
+  put(b3, 'work/p/backlog/q.md', '# Q\n');
+  put(b3, 'work/p/backlog/q.claim', '?\n');
+  put(b3, 'work/p/backlog/h.md', '# H\n');
+  put(b3, 'work/p/backlog/h.claim', 'HEAD\n');
+  put(b3, 'work/p/backlog/unclaimed.md', '# Unclaimed\n');
   put(b3, 'work/p/backlog/done/d1-2026-11-01.md', '# D1\nIntent: old-int\n');
   put(b3, 'work/p/backlog/done/d1-2026-11-02.md', '# D1\nIntent: new-int\n');
   const mScript = `
-    import { mutateItem, closeItem, claimedItem, itemIntent } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)};
+    import { existsSync, readFileSync } from 'node:fs';
+    import { join } from 'node:path';
+    import { mutateItem, closeItem, claimedItem, itemIntent, withItemLock } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)};
     const mMissing = mutateItem('p', 'missing', c => ({ ok: true, content: c }));
     const mSame = mutateItem('p', 'a', c => ({ ok: true, content: c }));
+    const sameRaw = readFileSync(join(${JSON.stringify(b3)}, 'work/p/backlog/a.md'), 'utf8');
+    const mNoContent = mutateItem('p', 'a', () => ({ ok: true }));
     const mEdit = mutateItem('p', 'a', c => ({ ok: true, content: c + 'edited\\n' }));
+    const lockDirExists = existsSync(join(${JSON.stringify(b3)}, '.cache/backlog/p/a'));
     const cMissing = closeItem('p', 'missing', { date: '2026-11-20', evidence: 'ev' });
     const cTaken = closeItem('p', 'taken', { date: '2026-11-20', evidence: 'ev', checkOwner: o => o ? 'held by ' + o : '' });
     const cExists = closeItem('p', 'already', { date: '2026-11-20', evidence: 'ev' });
     const cOk = closeItem('p', 'a', { date: '2026-11-20', evidence: 'PR 1' });
+    const cUnclaimed = closeItem('p', 'unclaimed', { date: '2026-11-20', evidence: 'PR 2' });
     console.log(JSON.stringify({
-      mMissing, mSame, mEdit, cMissing, cTaken, cExists, cOk,
+      mMissing, mSame, sameRaw, mNoContent, mEdit, lockDirExists, cMissing, cTaken, cExists, cOk, cUnclaimed,
       ciEmpty: claimedItem('p', ''), ciQ: claimedItem('p', '?'), ciHead: claimedItem('p', 'HEAD'),
       ciNone: claimedItem('p', 'nope'), ciNh: claimedItem('p', 'br-nh'),
+      ciTitled: claimedItem('p', 'br-titled'), ciEh: claimedItem('p', 'br-eh'),
       iiOpen: itemIntent('p', 'nohead'), iiDone: itemIntent('p', 'd1'), iiMiss: itemIntent('p', 'none'),
     }));
   `;
@@ -793,7 +833,10 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   const resM = JSON.parse(rM.stdout.trim());
   assert.deepEqual(resM.mMissing, { ok: false, code: 2, error: 'unknown item missing; run backlog list' });
   assert.equal(resM.mSame.ok, true);
+  assert.equal(resM.sameRaw.includes('touched:'), false);
+  assert.equal(resM.mNoContent.ok, true);
   assert.equal(resM.mEdit.ok, true);
+  assert.equal(resM.lockDirExists, true);
   assert.deepEqual(resM.cMissing, { ok: false, reason: 'missing' });
   assert.deepEqual(resM.cTaken, { ok: false, reason: 'taken', message: 'held by br-taken' });
   assert.deepEqual(resM.cExists, { ok: false, reason: 'exists' });
@@ -801,11 +844,31 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(resM.cOk.branch, 'br-a');
   assert.equal(resM.cOk.openTodos, 1);
   assert.match(resM.cOk.warn, /^warn: a is kind fix/);
+  assert.equal(resM.cUnclaimed.ok, true);
   assert.equal(resM.ciEmpty, null);
   assert.equal(resM.ciQ, null);
   assert.equal(resM.ciHead, null);
   assert.equal(resM.ciNone, null);
   assert.deepEqual(resM.ciNh, { id: 'nohead', title: 'nohead', intent: 'no heading' });
+  assert.deepEqual(resM.ciTitled, { id: 'titled', title: 'Real Title', intent: 'ti' });
+  assert.deepEqual(resM.ciEh, { id: 'emptyhead', title: 'emptyhead', intent: '' });
+
+  // withItemLock failOpenSetup: false throws when bank is a file; true runs fn
+  const badBank = join(tmp(), 'file-bank');
+  put(tmp(), 'unused', 'x');
+  spawnSync('touch', [badBank]);
+  const lockFailScript = `
+    import { withItemLock } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)};
+    let threw = false;
+    try { withItemLock('p', 'a', () => 'ok'); } catch { threw = true; }
+    const open = withItemLock('p', 'a', () => 'ok', { failOpenSetup: true });
+    console.log(JSON.stringify({ threw, open }));
+  `;
+  const rLock = spawnSync(process.execPath, ['--input-type=module', '-e', lockFailScript], {
+    cwd: tmp(), env: { ...process.env, MEMORY_BANK: badBank }, encoding: 'utf8',
+  });
+  assert.equal(rLock.status, 0, rLock.stderr);
+  assert.deepEqual(JSON.parse(rLock.stdout.trim()), { threw: true, open: 'ok' });
   assert.equal(resM.iiOpen, 'no heading');
   assert.equal(resM.iiDone, 'new-int');
   assert.equal(resM.iiMiss, '');
