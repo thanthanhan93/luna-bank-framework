@@ -4,17 +4,17 @@ import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, symlin
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
-import { writeJson } from '../../bin/infra/util.mjs';
-import { unitText } from '../../bin/feature/curate/sections.mjs';
-import { validateBatch, validateReport } from '../../bin/feature/curate/schema.mjs';
-import { layerOf } from '../../bin/feature/curate/target.mjs';
-import { SKILL_DESC_MAX } from '../../bin/entity/skill.mjs';
-import { sliceFor, DRAFT_SKIPS } from '../../bin/entity/ledger.mjs';
-import { factSources } from '../../bin/entity/note.mjs';
-import { today } from '../../bin/infra/time.mjs';
+import { writeJson } from '../../../bin/infra/util.mjs';
+import { unitText } from '../../../bin/feature/curate/sections.mjs';
+import { validateBatch, validateReport } from '../../../bin/feature/curate/schema.mjs';
+import { layerOf } from '../../../bin/feature/curate/target.mjs';
+import { SKILL_DESC_MAX } from '../../../bin/entity/skill.mjs';
+import { sliceFor, DRAFT_SKIPS } from '../../../bin/entity/ledger.mjs';
+import { factSources } from '../../../bin/entity/note.mjs';
+import { today } from '../../../bin/infra/time.mjs';
 
 export const PROJECT = 'demo';
-const REPO = fileURLToPath(new URL('../..', import.meta.url)).replace(/\/$/, '');
+const REPO = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
 const TODAY = '2026-10-25';
 const git = (cwd, ...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' }).trim();
 const note = (summary, body, source = 'src/a.ts', extra = '') => `---\nsource: ${source}\ncreated: 2026-10-01\nsummary: ${summary}\n${extra}---\n${body}\n`;

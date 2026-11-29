@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { writeFileSync, readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { CASES, mkCaseBank, snapshot, changed, check } from './cases.mjs';
-import { tmp } from '../../bin/testkit.mjs';
+import { tmp } from '../../../bin/testkit.mjs';
 
 const knowledgeChanged = (b, a) => changed(b, a).filter(p => p.startsWith('knowledge/'));
 const fresh = c => { const dir = join(tmp('roles-t-'), 'bank'), ctx = mkCaseBank(dir, c); return { ctx, before: snapshot(dir) }; };

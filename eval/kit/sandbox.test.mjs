@@ -42,9 +42,32 @@ test('envAllowlist strips ORCA_* and keeps allowlisted keys plus ANTHROPIC_* fro
     assert.equal(env.ORCA_DISPATCH_ID, undefined);
     assert.equal(env.UNRELATED_SECRET, undefined);
     assert.equal(env.OTHER_KEY, undefined);
+    assert.ok(env.CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS);
+    assert.ok(env.API_TIMEOUT_MS);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('envAllowlist maps NINEROUTER_* and preserves FAKE_CLAUDE_* and extra overrides', () => {
+  const env = envAllowlist({
+    baseEnv: {
+      PATH: '/usr/bin',
+      HOME: '/tmp/home',
+      NINEROUTER_URL: 'http://router:4000',
+      NINEROUTER_KEY: 'nr-key',
+      FAKE_CLAUDE_SPEC: '/tmp/spec.json',
+      ANTHROPIC_CUSTOM_HEADERS: 'x-test: 1',
+    },
+    settingsPath: '/nonexistent/settings.json',
+    extra: { BANK_BG: '1', FAKE_CLAUDE_SPEC: undefined },
+  });
+  assert.equal(env.ANTHROPIC_BASE_URL, 'http://router:4000');
+  assert.equal(env.ANTHROPIC_API_KEY, 'nr-key');
+  assert.equal(env.ANTHROPIC_CUSTOM_HEADERS, 'x-test: 1');
+  assert.ok(env.ANTHROPIC_DEFAULT_HAIKU_MODEL);
+  assert.equal(env.BANK_BG, '1');
+  assert.equal('FAKE_CLAUDE_SPEC' in env, false);
 });
 
 test('createSandbox builds git bank with bare origin remote and isolated configDir', () => {

@@ -5,9 +5,9 @@ import { mkdtempSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import * as runner from './run.mjs';
-import { tmp } from '../../bin/testkit.mjs';
+import { tmp } from '../../../bin/testkit.mjs';
 import { CASES } from './cases.mjs';
-import { ROLES } from '../../bin/feature/curate/runner.mjs';
+import { ROLES } from '../../../bin/feature/curate/runner.mjs';
 
 const { parseStream, plan } = runner;
 
@@ -121,7 +121,7 @@ test('toolScope: Write and Edit cover the root, which holds the stage dir', () =
 });
 
 test('roleSlice: writer slice from the framework under test carries Where behaviour facts live', () => {
-  const s = runner.roleSlice(join(import.meta.dirname, '../..'), 'writer', tmp('roles-slice-'));
+  const s = runner.roleSlice(join(import.meta.dirname, '../../..'), 'writer', tmp('roles-slice-'));
   assert.match(s, /## Where behaviour facts live/);
   assert.match(s, /## The knowledge test/);
 });

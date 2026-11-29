@@ -1,4 +1,4 @@
-// Neutral helpers: JSON file IO and text normalisation. Leaf module (node: builtins only). Used by: bin/entity/{ledger,rule,run,skill}.mjs, bin/feature/curate/ (all but prep.mjs), bin/map.test.mjs, eval/curate-pilot/{run,report}.mjs, eval/curate-roles/cases.mjs.
+// Neutral helpers: JSON file IO and text normalisation. Leaf module (node: builtins only). Used by: bin/entity/{ledger,rule,run,skill}.mjs, bin/feature/curate/ (all but prep.mjs), bin/map.test.mjs, eval/curate-pilot/{run,report}.mjs, eval/ab/curate-roles/cases.mjs.
 import { readFileSync, writeFileSync, mkdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 

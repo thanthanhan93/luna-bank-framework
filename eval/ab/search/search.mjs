@@ -1,10 +1,14 @@
 #!/usr/bin/env node
-// Bank search eval: rg baseline vs fts / sem / hybrid on eval/search-queries.jsonl. Usage: see README.md
-import { readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+// Bank search eval: rg baseline vs fts / sem / hybrid on eval/ab/search/search-queries.jsonl. Usage: see eval/README.md
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { BANK } from '../bin/infra/roots.mjs';
+import { BANK } from '../../../bin/infra/roots.mjs';
+import { parseArgs as kitParseArgs } from '../../kit/pool.mjs';
+import { createOldCheckout } from '../../kit/checkout.mjs';
+
+const REPO = fileURLToPath(new URL('../../..', import.meta.url)).replace(/\/$/, '');
 
 export const defaultBank = () => BANK;
 
@@ -92,26 +96,23 @@ export const searchRunner = (search, bank, k, mode) => async q => {
   return noEmbed && mode !== 'fts' ? null : r.map(x => x.path);
 };
 
-async function main() {
-  const argv = process.argv.slice(2);
-  const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
-  const k = +flag('k', 5);
-  const bank = flag('bank', BANK);
-  const qfiles = queryFiles(argv);
-  const queries = qfiles.flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l)));
-  const { search } = await import('../bin/feature/search.mjs');
+async function runCheckout({ repoRoot, queries, bank, k, argv, label = null }) {
+  const { search } = await import(join(repoRoot, 'bin/feature/search.mjs'));
   const mk = mode => searchRunner(search, bank, k, mode);
   const runners = { fts: mk('fts'), sem: mk('sem'), hybrid: mk('hybrid') };
   const rg = rgBaseline(bank, k);
-  if (rg) runners.rg = rg; else console.error('eval/search: rg not found; baseline skipped');
+  if (rg) runners.rg = rg; else console.error('eval/ab/search: rg not found; baseline skipped');
   const order = Object.keys(runners).sort((a, b) => ['rg', 'fts', 'sem', 'hybrid'].indexOf(a) - ['rg', 'fts', 'sem', 'hybrid'].indexOf(b));
   const { perQuery, summary } = await evaluate(queries, Object.fromEntries(order.map(n => [n, runners[n]])), k);
   const groups = Object.keys(summary[order[0]]);
+  if (label) console.log(`\n=== ${label} ===`);
   console.log(`bank ${bank}  queries ${queries.length}  k ${k}`);
   console.log(table(summary, groups));
+  const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
   const jf = flag('json', null);
   if (argv.includes('--json')) {
     const out = jf && !jf.startsWith('--') ? jf : join(fileURLToPath(new URL('./results/', import.meta.url)), `search-${Date.now()}.json`);
+    mkdirSync(dirname(out), { recursive: true });
     writeFileSync(out, JSON.stringify({ k, bank, summary, perQuery }, null, 1)); console.log(`wrote ${out}`);
   }
   if (argv.includes('--fails')) {
@@ -122,6 +123,29 @@ async function main() {
         console.log(`- ${r.q}\n    expected: ${r.expected.join(', ')}\n    got top3: ${m.got.slice(0, 3).join(', ')}`);
       }
     }
+  }
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const opt = kitParseArgs(argv);
+  const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+  const k = +flag('k', 5);
+  const bank = flag('bank', BANK);
+  const qfiles = queryFiles(argv);
+  const queries = qfiles.flatMap(f => readFileSync(f, 'utf8').split('\n').filter(l => l.trim()).map(l => JSON.parse(l)));
+
+  const runBoth = opt.old && opt.new;
+  const oldCo = opt.old ? createOldCheckout(REPO) : null;
+  try {
+    if (runBoth) {
+      await runCheckout({ repoRoot: oldCo.path, queries, bank, k, argv, label: 'old (origin/main)' });
+      await runCheckout({ repoRoot: REPO, queries, bank, k, argv, label: 'new (HEAD)' });
+    } else {
+      await runCheckout({ repoRoot: oldCo ? oldCo.path : REPO, queries, bank, k, argv });
+    }
+  } finally {
+    oldCo?.remove();
   }
 }
 

@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname, basename } from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { tmp } from '../bin/testkit.mjs';
-import { cfgDefault } from '../bin/infra/config.mjs';
+import { tmp } from '../../../bin/testkit.mjs';
+import { cfgDefault } from '../../../bin/infra/config.mjs';
 const OUT_MAX = cfgDefault('context.slice_max_chars');
 import { questions } from './questions.mjs';
 import { build, dryRun, runQuestions } from './run.mjs';
 
 const RUN_MJS = new URL('./run.mjs', import.meta.url).pathname;
-const PROTOCOL_DIR = new URL('../prompts/protocol', import.meta.url).pathname;
+const PROTOCOL_DIR = new URL('../../../prompts/protocol', import.meta.url).pathname;
 const RESULTS_DIR = new URL('./results', import.meta.url).pathname;
 
 function makeFakeClaude(dir) {
@@ -540,7 +540,7 @@ test('invariant: a padded run does not change the rules output budget', () => {
   const rulesHook = cfg.hooks.SessionStart[0].hooks.map(h => h.command).find(c => c.includes('context rules'));
   assert.ok(rulesHook && !/budget|OUT_MAX|max/i.test(rulesHook), `unexpected budget override in hook: ${rulesHook}`);
 
-  const bankMjs = new URL('../bin/bank.mjs', import.meta.url).pathname;
+  const bankMjs = new URL('../../../bin/bank.mjs', import.meta.url).pathname;
   const chk = spawnSync('node', [bankMjs, 'check'], { cwd: e.bank, env: { ...process.env, MEMORY_BANK: e.bank }, encoding: 'utf8' });
   assert.equal(chk.status, 1);
   assert.match(chk.stdout, new RegExp(`context rules \\(${q.project}\\): \\d+ chars, limit ${OUT_MAX}`));

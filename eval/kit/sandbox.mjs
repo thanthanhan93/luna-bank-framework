@@ -1,4 +1,4 @@
-// Per-sample isolated bank, git remote, CLAUDE_CONFIG_DIR, and env allowlist. Used by: eval/probe/probe.mjs, eval/trigger/trigger.mjs.
+// Per-sample isolated bank, git remote, CLAUDE_CONFIG_DIR, and env allowlist. Used by: eval/probe/probe.mjs, eval/trigger/trigger.mjs, eval/env.mjs, eval/ab/.
 import {
   cpSync,
   existsSync,
@@ -13,6 +13,7 @@ import {
 import { execFileSync } from 'node:child_process';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { cfg } from '../../bin/infra/config.mjs';
 
 const ALLOWED_ENV_KEYS = ['PATH', 'HOME', 'TMPDIR', 'CLAUDE_CONFIG_DIR', 'MEMORY_BANK'];
 
@@ -36,17 +37,35 @@ export function envAllowlist({
   settingsPath = join(homedir(), '.claude', 'settings.json'),
   configDir,
   bankDir,
+  extra = {},
 } = {}) {
   const out = {};
   for (const key of ALLOWED_ENV_KEYS) {
     if (baseEnv[key] !== undefined) out[key] = String(baseEnv[key]);
   }
+  for (const [k, v] of Object.entries(baseEnv)) {
+    if ((k.startsWith('ANTHROPIC_') || k.startsWith('FAKE_CLAUDE_')) && v !== undefined) out[k] = String(v);
+  }
   const anthropic = readSettingsEnv(settingsPath);
   for (const [k, v] of Object.entries(anthropic)) {
     out[k] = v;
   }
+  const agentTimeoutMs = cfg('curate.agent_timeout_ms', baseEnv);
+  out.CLAUDE_BYTE_STREAM_IDLE_TIMEOUT_MS = String(agentTimeoutMs / 10);
+  out.API_TIMEOUT_MS = String(agentTimeoutMs / 6);
+  if (baseEnv.NINEROUTER_URL) {
+    out.ANTHROPIC_BASE_URL = baseEnv.NINEROUTER_URL;
+    out.ANTHROPIC_DEFAULT_HAIKU_MODEL = cfg('external.router_haiku_model', baseEnv);
+    out.ANTHROPIC_DEFAULT_SONNET_MODEL = cfg('external.router_sonnet_model', baseEnv);
+    out.ANTHROPIC_DEFAULT_OPUS_MODEL = cfg('external.router_opus_model', baseEnv);
+  }
+  if (baseEnv.NINEROUTER_KEY) out.ANTHROPIC_API_KEY = baseEnv.NINEROUTER_KEY;
   if (configDir !== undefined) out.CLAUDE_CONFIG_DIR = configDir;
   if (bankDir !== undefined) out.MEMORY_BANK = bankDir;
+  for (const [k, v] of Object.entries(extra)) {
+    if (v !== undefined) out[k] = v;
+    else delete out[k];
+  }
   return out;
 }
 

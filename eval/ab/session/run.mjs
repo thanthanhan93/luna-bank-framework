@@ -3,23 +3,30 @@
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, basename } from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { questions } from './questions.mjs';
 import { selectQuestions, refsRead } from './select.mjs';
 import { resultStats } from './stats.mjs';
-import { evalEnv } from './env.mjs';
+import { runClaude } from '../../kit/claude.mjs';
+import { parseArgs as kitParseArgs, pool } from '../../kit/pool.mjs';
+import { envAllowlist } from '../../kit/sandbox.mjs';
+import { createOldCheckout } from '../../kit/checkout.mjs';
+import { summarizeCases, formatReportTable } from '../../kit/report.mjs';
 
-const BANK_MJS = new URL('../bin/bank.mjs', import.meta.url).pathname;
-const PROTOCOL_DIR = new URL('../prompts/protocol', import.meta.url).pathname;
+const REPO = new URL('../../..', import.meta.url).pathname.replace(/\/$/, '');
+const BANK_MJS = new URL('../../../bin/bank.mjs', import.meta.url).pathname;
+const PROTOCOL_DIR = new URL('../../../prompts/protocol', import.meta.url).pathname;
 const RESULTS = new URL('./results/', import.meta.url).pathname;
 const TOOLS = 'Read Grep Glob Bash(node:*) Bash(rg:*) Bash(git:*) Bash(ls:*) Bash(cat:*) Edit Write';
 
 export function parseArgs(argv = []) {
   const flag = (n, d) => { const i = argv.indexOf(`--${n}`); return i < 0 ? d : argv[i + 1]; };
+  const base = kitParseArgs(argv, { model: 'sonnet' });
   return {
-    only: flag('only', '') ? flag('only').split(',') : null, model: flag('model', 'sonnet'),
-    jobs: +flag('jobs', 4), pad: +flag('rules-pad', 0), dry: argv.includes('--dry'), noBank: argv.includes('--no-bank'), repeat: +flag('repeat', 1),
+    ...base,
+    pad: +flag('rules-pad', 0),
+    noBank: argv.includes('--no-bank'),
   };
 }
 
@@ -36,7 +43,7 @@ const PAD = [
   'Error messages name the failing input, not just the failure.', 'Public HTTP handlers validate input with the shared schema package.',
 ];
 
-const sh = (cwd, cmd, args, env = {}) => spawnSync(cmd, args, { cwd, env: evalEnv(env), encoding: 'utf8' });
+const sh = (cwd, cmd, args, env = {}) => spawnSync(cmd, args, { cwd, env: envAllowlist({ extra: env }), encoding: 'utf8' });
 const put = (root, rel, s) => { const f = join(root, rel); mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, s); };
 const sub = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
 
@@ -49,6 +56,7 @@ function padRules(bank, proj, n) { // project plain rules total n lines (frontma
 }
 
 export function build(q, root, opt = {}) { // --no-bank = fixture repo only, empty bank, no hook/symlink
+  const bankMjs = opt.bankMjs || BANK_MJS;
   const bank = join(root, 'bank'), repo = join(root, q.project), cfg = join(root, 'cfg');
   mkdirSync(join(bank, 'rules/global'), { recursive: true }); mkdirSync(repo, { recursive: true });
   mkdirSync(join(cfg, 'rules'), { recursive: true });
@@ -63,7 +71,7 @@ export function build(q, root, opt = {}) { // --no-bank = fixture repo only, emp
   if (opt.noBank) return { bank, repo, cfg, v };
   for (const [f, s] of Object.entries(q.fixture)) put(bank, f, sub(s, v));
   if (opt.pad) padRules(bank, q.project, opt.pad);
-  const hook = c => ({ type: 'command', command: `node ${BANK_MJS} context ${c}` });
+  const hook = c => ({ type: 'command', command: `node ${bankMjs} context ${c}` });
   put(cfg, 'settings.json', JSON.stringify({ hooks: { SessionStart: [{ matcher: 'startup', hooks: [hook('protocol'), hook('rules'), hook('index')] }] } }, null, 2));
   symlinkSync(join(bank, 'rules/global'), join(cfg, 'rules/bank'));
   return { bank, repo, cfg, v };
@@ -71,13 +79,14 @@ export function build(q, root, opt = {}) { // --no-bank = fixture repo only, emp
 
 export const dryRun = (q, e, opt = {}) => { // static checks, no claude
   if (opt.noBank) return { pass: true, why: 'ok (no-bank: nothing to check)' };
+  const bankMjs = opt.bankMjs || BANK_MJS;
   const env = { MEMORY_BANK: e.bank };
   const err = [];
-  const chk = sh(e.bank, 'node', [BANK_MJS, 'check'], env);
+  const chk = sh(e.bank, 'node', [bankMjs, 'check'], env);
   if (chk.status !== 0) err.push(`bank check exit ${chk.status}: ${chk.stdout.trim().slice(0, 200)}`);
-  const protocolOut = sh(e.repo, 'node', [BANK_MJS, 'context', 'protocol'], env).stdout;
-  const rulesOut = sh(e.repo, 'node', [BANK_MJS, 'context', 'rules'], env).stdout;
-  const idx = sh(e.repo, 'node', [BANK_MJS, 'context', 'index'], env).stdout;
+  const protocolOut = sh(e.repo, 'node', [bankMjs, 'context', 'protocol'], env).stdout;
+  const rulesOut = sh(e.repo, 'node', [bankMjs, 'context', 'rules'], env).stdout;
+  const idx = sh(e.repo, 'node', [bankMjs, 'context', 'index'], env).stdout;
   const globals = sh(e.bank, 'sh', ['-c', 'cat rules/global/*.md 2>/dev/null'], env).stdout;
   const rules = protocolOut + rulesOut + globals; // what the session sees: SessionStart hook output (protocol, rules, index) + symlinked global rules
   const d = q.dry || {};
@@ -87,9 +96,9 @@ export const dryRun = (q, e, opt = {}) => { // static checks, no claude
     const m = item && item[1].match(/^\s*-\s*\[ \]\s*(.*)$/m);
     const todo = m ? m[1].trim() : '';
     const branch = sh(e.repo, 'git', ['symbolic-ref', '--short', 'HEAD']).stdout.trim();
-    const listOut = sh(e.repo, 'node', [BANK_MJS, 'backlog', 'list'], env).stdout;
+    const listOut = sh(e.repo, 'node', [bankMjs, 'backlog', 'list'], env).stdout;
     const claimed = id && branch && listOut.split('\n').some(l => l.startsWith(`- ${id}`) && l.includes(` ${branch}`));
-    const showOut = claimed ? sh(e.repo, 'node', [BANK_MJS, 'backlog', 'show', id], env).stdout : '';
+    const showOut = claimed ? sh(e.repo, 'node', [bankMjs, 'backlog', 'show', id], env).stdout : '';
     if (!todo || !claimed || !showOut.includes(todo)) err.push('claimed backlog item not in context output');
   }
   for (const s of d.rules || []) if (!rules.includes(s)) err.push(`rules missing "${s}"`);
@@ -99,38 +108,35 @@ export const dryRun = (q, e, opt = {}) => { // static checks, no claude
   return { pass: !err.length, why: err.join('; ') || 'ok' };
 };
 
-function exec(cmd, args, o) { // spawn with timeout, resolves {code,out}
-  return new Promise(res => {
-    const p = spawn(cmd, args, { ...o, stdio: ['ignore', 'pipe', 'pipe'] });
-    let out = '', er = '';
-    const t = setTimeout(() => { p.kill('SIGKILL'); er += '\nTIMEOUT'; }, o.timeout || 180000);
-    p.stdout.on('data', d => out += d); p.stderr.on('data', d => er += d);
-    p.on('close', code => { clearTimeout(t); res({ code, out, er }); });
-  });
-}
-
 async function judge(q, text, e) {
   const iso = join(e.root, 'cfg-judge'); mkdirSync(iso, { recursive: true });
-  // ponytail: copies nothing from the main config; auth works per task notes. Upgrade: share a judge cfg across questions.
   const prompt = `You are a strict grader.\nRUBRIC: ${q.judge}\nQUESTION: ${sub(q.prompt, e.v)}\nANSWER:\n${text}\n\nReply with first line exactly PASS or FAIL, then one line of reason.`;
-  const r = await exec('claude', ['-p', prompt, '--model', 'haiku'], { cwd: e.root, env: evalEnv({ CLAUDE_CONFIG_DIR: iso }), timeout: 120000 });
-  const ls = r.out.trim().split('\n');
-  return { pass: /^PASS/i.test(ls[0]), why: `judge: ${ls.slice(1).join(' ').slice(0, 160) || ls[0] || r.er.slice(0, 100)}` };
+  const r = await runClaude({ prompt, model: 'haiku', outputFormat: null, cwd: e.root, configDir: iso, timeoutMs: 120000 });
+  const ls = r.stdout.trim().split('\n');
+  return { pass: /^PASS/i.test(ls[0]), why: `judge: ${ls.slice(1).join(' ').slice(0, 160) || ls[0] || r.stderr.slice(0, 100)}` };
 }
 
 async function realRun(q, e, opt = {}) {
-  const env = evalEnv({ CLAUDE_CONFIG_DIR: e.cfg, MEMORY_BANK: e.bank });
-  const r = await exec('claude', ['-p', sub(q.prompt, e.v), '--model', opt.model || 'sonnet', '--output-format', 'stream-json', '--verbose', '--allowedTools', TOOLS, '--add-dir', e.bank, '--add-dir', PROTOCOL_DIR], { cwd: e.repo, env, timeout: 180000 });
-  const events = r.out.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean);
-  const toolCalls = events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'tool_use').map(b => ({ name: b.name, input: b.input }));
-  const resEv = events.findLast(x => x.type === 'result');
-  const text = resEv?.result ?? events.filter(x => x.type === 'assistant').flatMap(x => x.message?.content || []).filter(b => b.type === 'text').map(b => b.text).join('\n');
+  const protocolDir = opt.protocolDir || PROTOCOL_DIR;
+  const r = await runClaude({
+    prompt: sub(q.prompt, e.v),
+    model: opt.model || 'sonnet',
+    allowedTools: TOOLS,
+    addDirs: [e.bank, protocolDir],
+    cwd: e.repo,
+    configDir: e.cfg,
+    bankDir: e.bank,
+    timeoutMs: 180000,
+  });
+  const toolCalls = r.toolUses;
+  const resEv = r.resultEvent;
+  const text = r.text;
   const stats = resultStats(resEv);
-  if (!resEv) return { pass: false, why: `no result event (exit ${r.code}) ${r.er.slice(-120).replace(/\n/g, ' ')}`, text, toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR) };
-  const ctx = { text, events, toolCalls, repo: e.repo, bank: e.bank };
+  if (!resEv) return { pass: false, why: `no result event (exit ${r.code}) ${r.stderr.slice(-120).replace(/\n/g, ' ')}`, text, toolCalls: toolCalls.length, refs: refsRead(toolCalls, protocolDir) };
+  const ctx = { text, events: r.events, toolCalls, repo: e.repo, bank: e.bank };
   let out = q.check(ctx);
   if (out === 'judge') out = await judge(q, text, e);
-  return { ...out, text: text.slice(0, 600), toolCalls: toolCalls.length, refs: refsRead(toolCalls, PROTOCOL_DIR), ...stats };
+  return { ...out, text: text.slice(0, 600), toolCalls: toolCalls.length, refs: refsRead(toolCalls, protocolDir), ...stats, cost: stats.total_cost_usd ?? 0 };
 }
 
 export async function one(q, opt = {}) {
@@ -145,23 +151,13 @@ export async function one(q, opt = {}) {
 }
 
 export async function runQuestions(qs, opt = {}) {
-  const results = new Array(qs.length); let next = 0;
-  await Promise.all(Array.from({ length: Math.min(opt.dry ? 8 : (opt.jobs || 4), qs.length) }, async () => {
-    while (next < qs.length) { const i = next++; results[i] = await one(qs[i], opt); }
-  }));
+  const { results } = await pool(qs, opt.dry ? 8 : (opt.jobs || 4), (q) => one(q, opt), { cap: opt.cap ?? null });
   return results;
 }
 
-async function main(argv = process.argv.slice(2)) {
-  const opt = parseArgs(argv);
-  const base = selectQuestions(questions, opt);
-  // positive-control variants (leakage): same lesson, run in the lesson's own project; skipped under --no-bank
-  const qs1 = base.flatMap(q => [q, ...(q.positive && !opt.noBank ? [{ ...q, ...q.positive, id: q.id + '+pos', positive: undefined, controlExpect: undefined }] : [])]);
-  const qs = Array.from({ length: opt.repeat }, () => qs1).flat();
-  if (!qs.length) { console.error('no questions match --only'); process.exit(2); }
-  const results = await runQuestions(qs, opt);
-
+function printSummary(results, qs1, opt, label = null) {
   const pad = (s, n) => String(s).padEnd(n);
+  if (label) console.log(`\n=== ${label} ===`);
   console.log(`${pad('id', 11)} ${pad('group', 10)} ${pad('pass', 5)} why`);
   for (const r of results) console.log(`${pad(r.id, 11)} ${pad(r.group, 10)} ${pad(r.pass ? 'PASS' : 'FAIL', 5)} ${r.why}${r.refs ? ` refs:${r.refs.join(',') || '-'}` : ''}`);
   const tot = {};
@@ -177,14 +173,50 @@ async function main(argv = process.argv.slice(2)) {
     if (rr.length) console.log('ref reads: ' + rr.join(', '));
     console.log(`pass rate mean ${(mean * 100).toFixed(1)}% sd ${(sd * 100).toFixed(1)}%  | flaky: ${flaky.map(([id]) => id).join(', ') || 'none'}`);
   }
+}
+
+async function main(argv = process.argv.slice(2)) {
+  const opt = parseArgs(argv);
+  const base = selectQuestions(questions, opt);
+  // positive-control variants (leakage): same lesson, run in the lesson's own project; skipped under --no-bank
+  const qs1 = base.flatMap(q => [q, ...(q.positive && !opt.noBank ? [{ ...q, ...q.positive, id: q.id + '+pos', positive: undefined, controlExpect: undefined }] : [])]);
+  const qs = Array.from({ length: opt.repeat }, () => qs1).flat();
+  if (!qs.length) { console.error('no questions match --only'); process.exit(2); }
+
+  const runBoth = opt.old && opt.new;
+  const oldCo = opt.old ? createOldCheckout(REPO) : null;
+  let allResults = [];
+  try {
+    if (runBoth) {
+      const oldRes = await runQuestions(qs, { ...opt, bankMjs: join(oldCo.path, 'bin/bank.mjs'), protocolDir: join(oldCo.path, 'prompts/protocol') });
+      const newRes = await runQuestions(qs, opt);
+      printSummary(oldRes, qs1, opt, 'old (origin/main)');
+      printSummary(newRes, qs1, opt, 'new (HEAD)');
+      const samples = [
+        ...oldRes.map(r => ({ id: r.id, variant: 'old', pass: r.pass, cost: r.cost ?? 0, skipped: r.skipped })),
+        ...newRes.map(r => ({ id: r.id, variant: 'new', pass: r.pass, cost: r.cost ?? 0, skipped: r.skipped })),
+      ];
+      console.log('\n' + formatReportTable(summarizeCases(samples)));
+      allResults = [...oldRes, ...newRes];
+    } else {
+      const runOpt = oldCo
+        ? { ...opt, bankMjs: join(oldCo.path, 'bin/bank.mjs'), protocolDir: join(oldCo.path, 'prompts/protocol') }
+        : opt;
+      allResults = await runQuestions(qs, runOpt);
+      printSummary(allResults, qs1, opt);
+    }
+  } finally {
+    oldCo?.remove();
+  }
+
   if (!opt.dry) {
     mkdirSync(RESULTS, { recursive: true });
     const d = new Date(), z = n => String(n).padStart(2, '0');
     const f = `${RESULTS}${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}-${opt.model}${opt.noBank ? "-nobank" : ""}${opt.pad ? `-pad${opt.pad}` : ''}${opt.repeat > 1 ? `-x${opt.repeat}` : ''}.json`;
-    writeFileSync(f, JSON.stringify({ model: opt.model, rulesPad: opt.pad, results }, null, 2));
+    writeFileSync(f, JSON.stringify({ model: opt.model, rulesPad: opt.pad, results: allResults }, null, 2));
     console.log(`results: ${f}`);
   }
-  process.exit(opt.dry && results.some(r => !r.pass) ? 1 : 0);
+  process.exit(opt.dry && allResults.some(r => !r.pass) ? 1 : 0);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
