@@ -33,7 +33,7 @@ Plan: <path>                    # optional
 - Measure: `backlog add --measure` / `status --measure` writes `Measure:` and refuses an id `bank audit report` does not know.
 - Cause: a `kind: fix` item carries `Cause:` and `catchable:` before it closes (written by `backlog add` / `status` with `--cause` and `--catchable`); `backlog done` and `backlog sync` warn when either is missing.
 - Done: `backlog sync` moves an item whose link has landed to `done/` and promotes `todo` items to `ready` once their `waits-on:` item is done; `backlog done <id> --evidence <path>` closes any kind by hand (decision without PR, merge outside GitHub, parent, stacked PR), sets `status: done` and writes `Done:`. Statuses: glossary `Item status`.
-- Todo: lines are steps done on the branch before merge; never write merge or `backlog done` steps (if an open line carries one after its branch step finishes, drop that tail with `--replace` before ticking); a step that must run after merge becomes its own item before the PR opens.
+- Todo: lines are steps done on the branch before merge, each naming its checkable result (`Tests: allowlist forms pass, narration fails`); never write merge or `backlog done` steps (if an open line carries one after its branch step finishes, drop that tail with `--replace` before ticking); a step that must run after merge becomes its own item before the PR opens.
 - Parent: a child item carries `Parent: <item id>` and its own `Plan:`; the parent closes as in Done.
 - Plan: names the plan's bank path, relative to `$MEMORY_BANK`; written after saving a plan and read when running the item.
 - Notes and Comments: `## Notes` holds item context (pointer to work doc, gotchas) updated during work; `## Comments` is append-only results and phase history.

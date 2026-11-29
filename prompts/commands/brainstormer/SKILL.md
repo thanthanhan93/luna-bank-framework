@@ -12,7 +12,7 @@ It runs in the main checkout and starts no worker; it creates a worktree and edi
 2. **Clarify.** Ask the user until each goal has an outcome and a finish line one can check true or false (glossary `Backlog item`); read code, docs and the bank only to ground questions and facts.
 3. **Write items only when the user asks.**
    Run `bank backlog add` per `prompts/protocol/backlog.md`, with `--intent` only when the finish line is checkable.
-   Put the context a lead needs in `## Notes`.
+   Put the finish line in `Intent:`, the steps in `Todo:` and the context a lead needs in `## Notes`, each as `prompts/protocol/backlog.md` defines it.
    Never run `bank backlog status` to move a lane: the dispatcher moves items (`prompts/protocol/kanban.md`).
    `bank backlog status <id> --intent "<s>"` to edit Intent without a lane is allowed.
    Pass `--by brainstormer` on any `bank backlog comment` call.
