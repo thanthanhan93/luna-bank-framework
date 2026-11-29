@@ -33,7 +33,10 @@ function fixtureBank() {
 
 const normalized = b => readHistory(b)
   .filter(r => r.kind !== 'measure')
-  .map(({ at, ...r }) => (r.kind === 'context-size' ? { kind: r.kind, key: r.key } : r))
+  .map(row => {
+    if (row.kind === 'context-size') return { kind: row.kind, key: row.key };
+    const r = { ...row }; delete r.at; return r;
+  })
   .map(r => JSON.stringify(r).replaceAll(isoWeek(new Date(today() + 'T12:00:00')), '<current>')).sort().join('\n') + '\n';
 
 test('audit snapshot on a fixture bank writes the golden rows, and a rerun appends nothing', () => {

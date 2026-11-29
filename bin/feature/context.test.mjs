@@ -1,12 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, writeFileSync, chmodSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, existsSync, readdirSync, cpSync, writeFileSync, chmodSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmp, mkput, g, run, mkrepo, note, SCRIPT, mkEnv, BASE, spawnBank } from '../testkit.mjs';
-import * as ctx from './context.mjs';
-import { today } from '../infra/time.mjs';
+import { tmp, mkput, g, run, mkrepo, note, SCRIPT, spawnBank } from '../testkit.mjs';
 const { cfgDefault } = await import('../infra/config.mjs');
 const SLICE_MAX = cfgDefault('context.slice_max_chars'), SLICE_WARN = Math.floor(SLICE_MAX * cfgDefault('context.warn_percent') / 100);
 
@@ -804,7 +802,8 @@ test('context off/on: write failure prints failed line on stdout, exits 0, and k
 });
 
 test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps lead full, and fails open on miss', () => {
-  const bank = tmp(), repo = mkrepo('role-ctx'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  const bank = tmp(), repo = mkrepo('role-ctx');
+  g(repo, 'symbolic-ref', '--short', 'HEAD');
   put(bank, 'rules/role-ctx/r.md', FM + 'PROJECT RULE\n');
   put(bank, 'knowledge/role-ctx/n.md', note('NOTE SUMMARY'));
   put(bank, 'skills/role-ctx/sk/SKILL.md', skill('sk', 'PROJECT SKILL'));

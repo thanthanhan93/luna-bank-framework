@@ -3,9 +3,8 @@ import assert from 'node:assert/strict';
 import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, parseLedgerLines, LEDGER_REL, sliceFor, SLICE_DAYS } from './ledger.mjs';
 import { cfgDefault } from '../infra/config.mjs';
 const SLICE_MAX = cfgDefault('context.ledger_slice_bytes');
-import { existsSync, readFileSync, writeFileSync, statSync, utimesSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, utimesSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
 import { mkbank, put } from '../testkit.mjs';
 
 const base = { src: 'work/p/log/a.md', run: '20261030-120000-p', date: '2026-10-30' };

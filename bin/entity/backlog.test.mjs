@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
 import { today as localToday } from '../infra/time.mjs';
-import { okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, DISPATCHER_LANES, deriveLane, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow, mutateItem, lastChangeMs, idleDays, idleTier } from './backlog.mjs';
+import { okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier } from './backlog.mjs';
 
 test('okId: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -403,7 +403,7 @@ test('formatShow: bounded view with open todos, notes, latest 30 comments, N old
 test('formatShow keeps open todos after continuations and bounds oversized fields', () => {
   const doc = `---\nstatus: triage\nsource: ${'s'.repeat(12000)}\n---\n# Title\nIntent: ${'i'.repeat(12000)}\nTodo:\n- [ ] first\n  continuation\n- [ ] second\n`;
   const normal = formatShow('# Title\nTodo:\n- [ ] first\n  continuation\n- [ ] second\n', 'x');
-  assert.match(normal, /1\. \[ \] first\n  continuation\n2\. \[ \] second/);
+  assert.match(normal, /1\. \[ \] first\n {2}continuation\n2\. \[ \] second/);
   const shown = formatShow(doc, 'x');
   assert.ok(Buffer.byteLength(shown) <= 8193);
   assert.match(shown, /… \[truncated\]/);

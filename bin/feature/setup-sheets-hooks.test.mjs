@@ -139,7 +139,7 @@ const foreignHookFixture = () => {
 };
 
 test('git hooks: foreign real post-commit is chained without conflict; one commit fires foreign then ledger; rerun does not duplicate', () => {
-  const { home, root, main, hooksDir, hook, env } = foreignHookFixture();
+  const { home, root, main, hook, env } = foreignHookFixture();
   const r = run(env, 'setup');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.match(r.stdout, /^updated .*post-commit$/m);

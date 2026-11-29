@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { rmSync, mkdirSync, writeFileSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { SCRIPT, tmp, mkrepo, spawnBank } from '../testkit.mjs';
+import { tmp, mkrepo, spawnBank } from '../testkit.mjs';
 const markerOf = sid => join(tmpdir(), `bank-ctx-guard-${sid.replace(/\W/g, '')}`);
 
 test('context-check: warns at 185k on main thread only, Stop only in a hook loop once, never fails', () => {

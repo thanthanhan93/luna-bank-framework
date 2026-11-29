@@ -63,7 +63,7 @@ test('log-stub: once per session, uses hook cwd, Write/Edit/Bash log, stub kept 
   assert.doesNotMatch(stubOf('abcdef12'), /signals:/);
   stub({ ...h, hook_event_name: 'SessionEnd' }); assert.equal(ls().length, 2);
   const sigs = stubOf('abcdef12');
-  assert.match(sigs, /transcript for signals only/); assert.match(sigs, /signals:\n- tool errors: 1\n  - File does not exist\.\n/);
+  assert.match(sigs, /transcript for signals only/); assert.match(sigs, /signals:\n- tool errors: 1\n {2}- File does not exist\.\n/);
   assert.equal(stub(h, 'not json').status, 0);
   assert.equal(stub({ ...h, session_id: '../../x' }).status, 0); assert.equal(ls().length, 2);
   assert.equal(stub({ ...h, session_id: '88888888-cccc' }, undefined, { MEMORY_BANK: join(bank, 'missing') }).status, 0);
@@ -191,7 +191,7 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
   assert.equal(ls().length, 1);
   const s1 = read();
   assert.match(s1, /transcript for signals only/);
-  assert.match(s1, /signals:\n- tool errors: 1\n  - Exit code 128 \| fatal: Needed a single revision\n/);
+  assert.match(s1, /signals:\n- tool errors: 1\n {2}- Exit code 128 \| fatal: Needed a single revision\n/);
   rmSync(join(dir, ls()[0]));
   stub({ ...H('11111111-3333'), hook_event_name: 'PreCompact' }); assert.equal(ls().length, 1);
   assert.doesNotMatch(read(), /signals:/); rmSync(join(dir, ls()[0]));
@@ -223,7 +223,7 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
   writeFileSync(tr, say + [wlog, ...noisy, use('Read', { file_path: '/x' }, 'r1'), res('r1', 9, 'ExitPlanMode disabled')].join('\n') + '\n');
   stub(H('33333333-4444'));
   const s3 = read();
-  assert.match(s3, /signals:\n- tool errors: 1\n  - ExitPlanMode disabled\n/);
+  assert.match(s3, /signals:\n- tool errors: 1\n {2}- ExitPlanMode disabled\n/);
   for (const re of [/repeated/, /classifier outage/, /denials:/, /interrupts:/, /longest tool wait/]) assert.doesNotMatch(s3, re);
   rmSync(join(dir, ls()[0]));
 
@@ -240,9 +240,9 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
   stub(H('44444444-5555'));
   const s4 = read();
   assert.match(s4, /- tool errors: 5\n/);
-  assert.match(s4, /\n  - Exit code 128 \| fatal: Needed a single revision\n/);
-  assert.match(s4, /\n  - File does not exist\. Note: your current directory is \/path\/to\/repo\n/);
-  assert.match(s4, new RegExp('\n  - a{160}\n'));
+  assert.match(s4, /\n {2}- Exit code 128 \| fatal: Needed a single revision\n/);
+  assert.match(s4, /\n {2}- File does not exist\. Note: your current directory is \/path\/to\/repo\n/);
+  assert.match(s4, /\n {2}- a{160}\n/);
   assert.doesNotMatch(s4, /a{161}|second line|Exit code 2/);
   assert.equal((s4.match(/Needed a single revision/g) || []).length, 1, 'deduped');
   assert.equal(s4.split('\n').filter(l => l.startsWith('  - ')).length, 3, 'capped at 3 lines');
@@ -260,7 +260,7 @@ test('log-stub signals: tool errors only (ERROR_AT 1), 160-char cut, dedupe, cap
     use('Read', { file_path: '/c' }, 'e3'), res('e3', 3, 'token=ghp_' + 'a'.repeat(36))].join('\n') + '\n');
   stub({ ...H(sidE), transcript_path: trE });
   const s5 = read();
-  assert.match(s5, /- tool errors: 3\n/); assert.match(s5, /\n  - không tìm thấy tệp\n/);
+  assert.match(s5, /- tool errors: 3\n/); assert.match(s5, /\n {2}- không tìm thấy tệp\n/);
   assert.doesNotMatch(s5, /ghp_a/);
   assert.equal(s5.split('\n').filter(l => l.startsWith('  - ')).length, 2, 'empty error text counts but has no line');
 });

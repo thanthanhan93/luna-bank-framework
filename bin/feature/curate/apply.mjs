@@ -374,7 +374,7 @@ function applyVetoes(R, ctx, found) {
 
 function writeDrafts(R, writes) {
   if (!writes.length) return;
-  writeReceipt(pendingFile(R), { entries: writes.map(({ content, ...e }) => e) });
+  writeReceipt(pendingFile(R), { entries: writes.map(w => { const e = { ...w }; delete e.content; return e; }) });
   try {
     for (const w of writes) {
       try { (w.status === 'new' ? publishNew : replaceFile)(join(BANK, w.target), w.content, tmpDir(R)); }

@@ -23,7 +23,9 @@ const TODO_FLAGS = new Set(['--done', '--add', '--replace']);
 const VALUE_FLAGS = ['--id', '--source', '--intent', '--kind', '--parent', '--evidence', '--assignee', '--waits-on', '--dispatch', '--comment', '--reason', '--by', '--done', '--add', '--branch', '--checkout', '--measure', '--cause', '--catchable'];
 const TWO_VALUE_FLAGS = ['--replace'];
 const badFlagVal = v => v === undefined || v.startsWith('--') || !String(v).trim();
+// eslint-disable-next-line no-control-regex -- strips ASCII control chars from single-line fields
 const oneLine = s => String(s || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
+// eslint-disable-next-line no-control-regex -- rejects ASCII control chars in tokens
 const badToken = s => badFlagVal(s) || /[\x00-\x20\x7f]/.test(s);
 const isListWaitsOn = v => /^\[.*\]$/.test(String(v || '').trim());
 

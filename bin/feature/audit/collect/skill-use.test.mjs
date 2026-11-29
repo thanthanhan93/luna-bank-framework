@@ -73,7 +73,8 @@ test('skill-use collect(): aggregates loads, subLoads, sessions, and misses from
   assert.ok(!rows.some(r => r.week >= isoWeek(new Date(NOW))), 'current week excluded');
   assert.ok(!rows.some(r => r.skill === 'fresh-sk'), 'skill created today has no ended-week rows');
 
-  for (const { kind, week, ...fields } of rows) {
+  for (const { kind, ...fields } of rows) {
+    delete fields.week;
     assert.equal(kind, 'skill-use');
     assert.deepEqual(checkRow('skill-use', fields), []);
   }
