@@ -853,7 +853,7 @@ const SWALLOW_ALLOWLIST = new Map([
     { pattern: /Array\.isArray\(j\)/, why: 'ephemeral Claude CLI stdout JSON parse; falls through to NDJSON line scan' },
     { pattern: /e\?\.type === 'result'/, why: 'ephemeral Claude CLI stdout NDJSON line parse' },
   ]],
-  ['bin/feature/setup.mjs', [
+  ['bin/feature/setup-pstack.mjs', [
     { pattern: /readFileSync\(p, 'utf8'\)/, why: 'optional settings/plugin JSON probe during setup' },
     { pattern: /list\.stdout/, why: 'ephemeral agy plugin list CLI stdout JSON parse (error printed on null)' },
   ]],
