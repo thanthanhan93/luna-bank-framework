@@ -143,7 +143,7 @@ function scanHashComment(line) {
   return null;
 }
 
-// Allowlist owner: docs/policies/coding-standards.md "## Comments".
+/** Allowlist owner: docs/policies/coding-standards.md "## Comments". */
 function isAllowedComment(entry, comment, shebangRoleLine) {
   if (entry.isNewFile && entry.line === (shebangRoleLine ? 2 : 1) && comment.fullLine) return true;
   const t = comment.commentText;
