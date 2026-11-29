@@ -5,7 +5,8 @@ import { cfgDefault } from '../infra/config.mjs';
 const FILE_LINES_MAX = cfgDefault('windows.file_history_max_sessions');
 import { cap } from '../infra/fs.mjs';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, readFileSync, readdirSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmp, mkput } from '../testkit.mjs';
@@ -189,4 +190,31 @@ test('repoRel, repoRelAny, fileSessions, whyOf, fileScore edge cases', () => {
   assert.equal(sessions.length, 1);
   const why = child(bank, 'whyOf', `whyOf('p', ${JSON.stringify(sessions[0])})`);
   assert.equal(why, 'first msg');
+});
+
+test('repoRelAny: a ~/ path through a symlink resolves into the root', () => {
+  const base = mkdtempSync(join(tmpdir(), 'fh-any-'));
+  const repo = join(base, 'repo'), link = join(base, 'link');
+  mkdirSync(repo, { recursive: true });
+  symlinkSync(repo, link);
+  assert.equal(repoRelAny('~/link/foo.md', repo, base + '/'), 'foo.md');
+});
+
+test('fileSessions: openMs prefers started fm, then closed fm, then the filename clock', () => {
+  const bank = tmp(), put = mkput(0), root = '/r', d = today();
+  put(bank, `work/p/log/${d}-0800-stub-aaaa1111.md`, `---\nstarted: 2026-11-29T08:00:00.000Z\nclosed: 2026-11-29T09:30:00.000Z\n---\nfiles read:\n- ${root}/bin/x.mjs\n`);
+  put(bank, `work/p/log/${d}-0805-stub-bbbb2222.md`, `files read:\n- ${root}/bin/x.mjs\n`);
+  const r = child(bank, 'fileSessions', `fileSessions('p', 'bin/x.mjs', ${JSON.stringify(root)})`).sort((a, b) => a.f.localeCompare(b.f));
+  assert.equal(r[0].openMs, Date.parse('2026-11-29T08:00:00.000Z'));
+  assert.equal(r[1].openMs, new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10), 8, 5).getTime());
+});
+
+test('whyOf: a paired log in archive/ carries the intent too', () => {
+  const bank = whyBank();
+  mkdirSync(join(bank, 'work/p/log/archive'), { recursive: true });
+  writeFileSync(join(bank, 'work/p/log/archive/0915-w.md'), 'session: s9\nDone:\n- z (backlog item-a)\n');
+  writeFileSync(join(bank, 'work/p/log', `${today()}-0916-stub-aaaa0009.md`), 'session: s9\nuser:\n- L1: archive fallback\n');
+  const name = readdirSync(join(bank, 'work/p/log')).find(f => f.includes('aaaa0009'));
+  const text = readFileSync(join(bank, 'work/p/log', name), 'utf8');
+  assert.equal(why(bank, 's9', 'aaaa0009'), 'from the item');
 });

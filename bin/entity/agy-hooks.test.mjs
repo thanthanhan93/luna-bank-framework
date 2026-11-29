@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { agyHooksFile, agyHookSpec } from './agy-hooks.mjs';
+import { agyHooksFile, agyHookSpec, AGY_HOOK_KEY } from './agy-hooks.mjs';
 
 test('agyHooksFile resolves <home>/.gemini/config/hooks.json', () => {
   assert.equal(agyHooksFile('/home/u'), join('/home/u', '.gemini', 'config', 'hooks.json'));
@@ -18,4 +18,8 @@ test('agyHookSpec returns flat lists for untargeted events and wildcard matcher 
     PreToolUse: [{ matcher: '*', hooks: [expectedHandler] }],
     PostToolUse: [{ matcher: '*', hooks: [expectedHandler] }],
   });
+});
+
+test('AGY_HOOK_KEY is pinned to luna-bank', () => {
+  assert.equal(AGY_HOOK_KEY, 'luna-bank');
 });

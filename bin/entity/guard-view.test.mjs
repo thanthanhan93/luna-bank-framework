@@ -111,3 +111,11 @@ test('eventsOf, tally, byVersion edge cases: empty event, non-string ts, and out
   ];
   assert.deepEqual(byVersion(recs, 'g').map(x => x.version), ['v0', 'v1', 'v3', 'v2']);
 });
+
+test('byVersion: equal ts tie-breaks by version, not by insertion order', () => {
+  const recs = [
+    { guard: 'g', version: 'a0000000', kind: 'run', ts: '2026-11-02T10:00:00Z' },
+    { guard: 'g', version: 'b0000000', kind: 'run', ts: '2026-11-02T10:00:00Z' },
+  ];
+  assert.deepEqual(byVersion(recs, 'g').map(x => x.version), ['a0000000', 'b0000000']);
+});

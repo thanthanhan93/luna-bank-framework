@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { writeFileSync, mkdirSync, existsSync, utimesSync } from 'node:fs';
 import { tmp } from '../testkit.mjs';
 import { writeJson } from '../infra/util.mjs';
-import { writeStatus, readStatus, statusUnreadable, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, infraBreaker } from './run-state.mjs';
+import { writeStatus, readStatus, statusUnreadable, runState, openRuns, recentFailure, pruneRuns, noticeRun, readyRuns, ERROR_MAX, failClass, appendRunEnd, costText, readRunEnds, infraBreaker, READY_NOTICE_TAIL } from './run-state.mjs';
 import { cfgDefault, DAY_MS } from '../infra/config.mjs';
 const FAILED_COOLDOWN_MS = cfgDefault('curate.failed_cooldown_ms'), PRUNE_AFTER_MS = cfgDefault('curate.prune_days') * DAY_MS;
 import { runFiles } from './run.mjs';
@@ -288,4 +288,8 @@ test('readStatus and readRunEnds: missing is silent; corrupt status and malforme
   assert.deepEqual(readRunEnds(c), [{ run: 'a' }]);
   assert.equal(errs.length, 2);
   assert.match(errs[1], /^bank: .*runs\.jsonl: 1 malformed line\(s\) skipped$/);
+});
+
+test('READY_NOTICE_TAIL is pinned', () => {
+  assert.equal(READY_NOTICE_TAIL, ' - run /curate review - background curate paused');
 });

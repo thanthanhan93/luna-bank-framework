@@ -120,3 +120,10 @@ test('runProject, runDate, runFiles, roleSaveFiles, runFilesOrFlat, sourceFiles'
   assert.deepEqual(sourceFiles({ units: [{ log: 'a.md', stub: 's.md' }, { log: 'a.md', stub: null }], noise: ['n.md'] }), ['a.md', 's.md', 'n.md']);
   assert.deepEqual(sourceFiles(null), []);
 });
+
+test('roleSaveFiles: collects role saves from the drafter step too', () => {
+  const dir = tmp();
+  mkdirSync(join(dir, 'draft'), { recursive: true });
+  writeFileSync(join(dir, 'draft', 'role-drafter-1.json'), '{}');
+  assert.deepEqual(roleSaveFiles(dir), [join(dir, 'draft', 'role-drafter-1.json')]);
+});

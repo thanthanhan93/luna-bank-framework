@@ -186,3 +186,7 @@ test('guardProblems: list/witness edge cases, 60-char id boundary, missing body,
   assert.equal(lint.witnessProblem(['foo', 'Lessons: "q"']), '');
   assert.notEqual(lint.witnessProblem(['foo', 'Lessons: no quote']), '');
 });
+
+test('guardProblems: an empty event value is a missing field, not an unknown event', () => {
+  assert.deepEqual(P(ok({ event: '' })).bad, [`${R}: missing frontmatter field 'event'`]);
+});
