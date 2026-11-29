@@ -17,7 +17,7 @@ Bank location, first match wins: `cfg('paths.memory_bank')` (env `MEMORY_BANK`),
 | port a change to agy | `adapters/agy/bank.mjs`, `adapters/agy/README.md` | `node --test adapters/` |
 | change a skill | `prompts/skills/<skill>/SKILL.md` | no automated check; review diff |
 | change the learned-skills layer (sync, lint, budget warning, project index, weekly use) | `bin/feature/skills-sync.mjs` (sync: global and per-checkout project links, git excludes), `bin/feature/skill-use.mjs` (audit `skill-use` rows), `bin/entity/skill.mjs` (paths, lint, `match-command`, budget warning, index line), `bin/feature/context.mjs` (`context skills`), `bin/cmd/skills-sync.mjs` | `node --test bin/` |
-| run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/run.mjs --dry` |
+| run the eval | `eval/README.md`, `docs/spec/memory/eval.md`, `docs/reference/eval-pilot-design.md` | `node eval/ab/session/run.mjs --dry` |
 | add a doc | `docs/proposals/2026-10-19-docs-layout.md` | no automated check; review diff |
 | add or update a human doc (README, guide page) | `docs/policies/human-docs-standards.md` | `uvx --with mkdocs-material --with mkdocs-static-i18n mkdocs build --strict` |
 
@@ -66,7 +66,7 @@ Full per-layer layout (`knowledge/`, `work/`, `audit/`, `rules/`, `skills/`, `gu
 - `bin/`: CLI dispatch `bin/bank.mjs`, registry `bin/registry.mjs`, `bin/cmd/`, layer folders (`bin/feature/`, `bin/entity/`, `bin/infra/`, `bin/source/`), tests, `bin/testkit.mjs`; per-module detail → [Code Architecture](map/code-architecture.md).
 - `config/`: `defaults.json`, the tunable defaults (audit, knowledge, context thresholds, budgets, timeouts, time windows, paths, external services/models, and per-command sections) with one env name each (`BANK_*`, except foreign-tool envs `OLLAMA_HOST`, `ANTHROPIC_DEFAULT_*`, `CLAUDE_CONFIG_DIR`, and `MEMORY_BANK`); `bin/` reads it only through `cfg` (leaf `config.mjs` in `bin/infra/`); touch to change a default or add a key.
 - `docs/`: spec, ADRs, proposals, reports, overview; touch with every design change.
-- `eval/`: bank benchmark (`eval/run.mjs`, `eval/questions.mjs`, `eval/search.mjs`, `eval/curate-pilot/`, `eval/curate-roles/`); detail → [Code Architecture](map/code-architecture.md).
+- `eval/`: bank benchmark (`eval/ab/session/`, `eval/ab/search/`, `eval/ab/curate-roles/`, `eval/curate-pilot/`, `eval/kit/`); detail → [Code Architecture](map/code-architecture.md).
 - `hooks/`: `hooks/hooks.json`; touch to add or change a hook event.
 - `guards/`: repo-owned global guards (`guards/global/<id>/`, each with `GUARD.md`, optional `check.mjs` and tests); copied into `<bank>/guards/global/` on deploy.
 - `prompts/protocol/`: `glossary.md` (term definitions) then `protocol.md` printed at SessionStart, each by its own command; the other files are refs read on demand via `${BANK_REF}`.
