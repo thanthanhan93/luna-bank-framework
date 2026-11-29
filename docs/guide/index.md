@@ -9,6 +9,7 @@ Spec và protocol vẫn là nguồn định nghĩa chính thức; mỗi trang n�
 | Bạn muốn biết | Trang |
 |---|---|
 | Bank lưu gì và lưu ở đâu? | [Memory Bank](memory-bank.md) |
+| Code trong `bin/` được tổ chức theo các layer nào, và thêm lệnh mới ở đâu? | [Kiến trúc code](architecture.md) |
 | Agent nhận gì khi mở phiên, và hook làm gì? | [Hooks](hooks.md) |
 | Việc nào đang chờ, và Kanban hoạt động ra sao? | [Backlog](backlog.md) |
 | Log được xử lý thành tri thức thế nào? | [Curate](curate.md) |
