@@ -2,8 +2,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmp } from '../testkit.mjs';
-import { RUN_RE, runDir, unitsPath, runStamp, newRunId, runExists, readUnits, writeUnits } from './run.mjs';
+import { pathToFileURL } from 'node:url';
+import { tmp, PROP_SEED, PROP_ITERS, makeRng, propMsg, genProjectName, genTimestampDate } from '../testkit.mjs';
+
+const runMod = process.env.BANK_PROP_OVERRIDE
+  ? await import(pathToFileURL(process.env.BANK_PROP_OVERRIDE).href)
+  : await import('./run.mjs');
+const { RUN_RE, runProject, runDate, runDir, unitsPath, runStamp, newRunId, runExists, readUnits, writeUnits } = runMod;
 
 test('RUN_RE: accepts <yyyymmdd>-<hhmmss>-<project>[-n], rejects anything else', () => {
   for (const ok of ['20261031-120000-p', '20261031-120000-my.proj-2', '20261031-120000-a_b-c.d', '20261031-120000-p-12'])
@@ -61,4 +66,38 @@ test('writeUnits: staged appended last only when given', () => {
   writeUnits(b, run, { ...base, staged: true });
   assert.equal(Object.keys(readUnits(b, run)).at(-1), 'staged');
   assert.equal(readUnits(b, run).staged, true);
+});
+
+test('property: runProject recovers valid project name from stamp-project', () => {
+  const rng = makeRng(PROP_SEED);
+  for (let i = 0; i < PROP_ITERS; i++) {
+    const d = genTimestampDate(rng);
+    const stamp = runStamp(d);
+    const project = genProjectName(rng, { noTrailingDashNum: true });
+    const runId = `${stamp}-${project}`;
+    assert.equal(runProject(runId), project, propMsg(PROP_SEED, i, { runId, project }, 'runProject mismatch'));
+  }
+});
+
+test('property: RUN_RE accepts newRunId-shaped ids', () => {
+  const rng = makeRng(PROP_SEED);
+  const b = tmp();
+  for (let i = 0; i < PROP_ITERS; i++) {
+    const stamp = runStamp(genTimestampDate(rng));
+    const project = genProjectName(rng, { noTrailingDashNum: false });
+    const id = newRunId(b, stamp, project);
+    assert.equal(RUN_RE.test(id), true, propMsg(PROP_SEED, i, id, 'RUN_RE rejected newRunId'));
+  }
+});
+
+test('property: runDate(runStamp(d)) recovers d within 1s', () => {
+  const rng = makeRng(PROP_SEED);
+  for (let i = 0; i < PROP_ITERS; i++) {
+    const d = genTimestampDate(rng);
+    const stamp = runStamp(d);
+    const recovered = runDate(stamp);
+    assert.ok(recovered instanceof Date, propMsg(PROP_SEED, i, { d: d.toISOString(), stamp }, 'runDate returned null'));
+    const diff = Math.abs(recovered.getTime() - d.getTime());
+    assert.ok(diff < 1000, propMsg(PROP_SEED, i, { d: d.toISOString(), stamp, diff }, 'delta >= 1000ms'));
+  }
 });
