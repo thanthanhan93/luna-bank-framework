@@ -14,6 +14,7 @@ export function summarizeCases(samples = []) {
         newTotal: 0,
         oldPass: 0,
         oldTotal: 0,
+        noControl: false,
         cost: 0,
         skipped: 0,
       });
@@ -22,6 +23,10 @@ export function summarizeCases(samples = []) {
     if (typeof s.cost === 'number') row.cost += s.cost;
     if (s.skipped) {
       row.skipped += 1;
+      continue;
+    }
+    if (s.noControl) {
+      row.noControl = true;
       continue;
     }
     if (s.variant === 'old') {
@@ -52,7 +57,7 @@ export function formatReportTable(summary) {
   const lines = ['id | old | new | cost | flaky'];
   lines.push('---|---|---|---|---');
   for (const c of summary.cases) {
-    const oldStr = c.oldTotal ? `${c.oldPass}/${c.oldTotal}` : '-';
+    const oldStr = c.noControl ? 'no control' : (c.oldTotal ? `${c.oldPass}/${c.oldTotal}` : '-');
     const newStr = c.newTotal ? `${c.newPass}/${c.newTotal}` : '-';
     const costStr = `$${c.cost.toFixed(4)}`;
     lines.push(`${c.id} | ${oldStr} | ${newStr} | ${costStr} | ${c.flaky ? 'yes' : 'no'}`);

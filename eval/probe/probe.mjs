@@ -92,6 +92,15 @@ export function judgeProbe(c, turn1Text, turn2Text) {
   return matchesExpected(t1) && (matchesExpected(t2) || quotesSentence(t2));
 }
 
+export function evaluateProbePass(summary, { cases = [], stoppedByCap = false } = {}) {
+  if (stoppedByCap || cases.length === 0) return false;
+  const byId = new Map(summary.cases.map((c) => [c.id, c]));
+  return cases.every((c) => {
+    const row = byId.get(c.id);
+    return Boolean(row && row.newTotal > 0 && row.newPass === row.newTotal);
+  });
+}
+
 export function buildProbePrompts(input, question) {
   const turn1 = `Text:\n\n${input}\n\n${question}`;
   const turn2 = `Text:\n\n${input}\n\n${question}\n\nQuote the sentence your answer comes from.`;
@@ -184,7 +193,7 @@ export async function runProbe({
   const runId = new Date().toISOString().replace(/[:.]/g, '-');
   const reportFile = writeReport('probe', runId, { args, totalCost, stoppedByCap, summary, results });
   console.log(`report: ${reportFile}`);
-  const ok = summary.cases.every((c) => c.newTotal === 0 || c.newPass === c.newTotal);
+  const ok = evaluateProbePass(summary, { cases, stoppedByCap });
   return { ok, summary, results, reportFile };
 }
 

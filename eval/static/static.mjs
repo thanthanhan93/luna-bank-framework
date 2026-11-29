@@ -145,6 +145,28 @@ export function affectedCurateRoles(changedFiles) {
   return [...roles];
 }
 
+export function extractCurateRefs(text) {
+  const cleaned = String(text || '').replace(/^\s*\d+\.\s+/gm, '');
+  const keys = extractCitedKeys(cleaned);
+  const nums = [...new Set(cleaned.match(/\b\d+\b/g) || [])];
+  return [...new Set([...keys, ...nums])];
+}
+
+export function checkCurateSliceValues(role, changedContents, sliceOut) {
+  if (!String(sliceOut || '').trim()) {
+    return [`empty context slice for role ${role}`];
+  }
+  const missing = [];
+  for (const content of changedContents) {
+    for (const ref of extractCurateRefs(content)) {
+      if (!sliceOut.includes(ref)) {
+        missing.push(`context agent ${role} slice missing cited value: ${ref}`);
+      }
+    }
+  }
+  return missing;
+}
+
 function collectPromptFiles(repoRoot) {
   const root = join(repoRoot, 'prompts');
   const out = {};
@@ -261,7 +283,11 @@ export function runStatic({
         encoding: 'utf8',
         stdio: ['ignore', 'pipe', 'pipe'],
       });
-      if (!sliceOut.trim()) failures.push(`empty context slice for role ${role}`);
+      const roleFiles = changed.filter(
+        (f) => f === `prompts/commands/curate/agents/${role}.md` || ROLE_SECTIONS[role].some((e) => e.file === f),
+      );
+      const roleContents = roleFiles.map((f) => readFileSync(join(repoRoot, f), 'utf8'));
+      failures.push(...checkCurateSliceValues(role, roleContents, sliceOut));
     } catch (err) {
       failures.push(`context agent ${role} failed: ${err.message}`);
     }

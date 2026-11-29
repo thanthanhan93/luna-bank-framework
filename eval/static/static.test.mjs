@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   affectedCurateRoles,
+  checkCurateSliceValues,
   checkKeysInOwners,
   compareBankCheckWarns,
   extractCitedKeys,
@@ -58,6 +59,19 @@ test('findOldWording finds remaining occurrences by file without line numbers', 
 
 test('affectedCurateRoles maps changed curate files to roles', () => {
   assert.deepEqual(affectedCurateRoles(['prompts/protocol/log.md']), ['extractor']);
+});
+
+test('checkCurateSliceValues fails when cited number or key is absent from sliceOut', () => {
+  const changed = ['1. Keep at most 42 items and check BANK_CTX_WARN_TOKENS.'];
+  assert.deepEqual(checkCurateSliceValues('extractor', changed, 'Keep at most 42 items and check BANK_CTX_WARN_TOKENS.'), []);
+  assert.deepEqual(
+    checkCurateSliceValues('extractor', changed, 'Keep at most 42 items.'),
+    ['context agent extractor slice missing cited value: BANK_CTX_WARN_TOKENS'],
+  );
+  assert.deepEqual(
+    checkCurateSliceValues('extractor', changed, 'check BANK_CTX_WARN_TOKENS'),
+    ['context agent extractor slice missing cited value: 42'],
+  );
 });
 
 test('runStatic --dry succeeds without running checks or claude', () => {

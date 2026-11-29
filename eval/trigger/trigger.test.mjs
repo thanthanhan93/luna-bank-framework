@@ -43,6 +43,28 @@ test('evaluateTriggerPass enforces new-skill and edited-description rules', () =
     ], { hasOld: true }),
     true,
   );
+  assert.equal(
+    evaluateTriggerPass(cases, [
+      { id: 't1', variant: 'new', loaded: true, pass: false, isError: true },
+      { id: 't2', variant: 'new', loaded: false, pass: true, isError: false },
+    ]),
+    false,
+  );
+  assert.equal(
+    evaluateTriggerPass(cases, [
+      { id: 't1', variant: 'old', loaded: false, pass: false },
+      { id: 't1', variant: 'new', loaded: true, pass: true },
+    ], { hasOld: true, stoppedByCap: true }),
+    false,
+  );
+  assert.equal(
+    evaluateTriggerPass(cases, [
+      { id: 't1', variant: 'old', loaded: false, pass: false },
+      { id: 't2', variant: 'old', loaded: false, pass: true },
+      { id: 't1', variant: 'new', loaded: true, pass: true },
+    ], { hasOld: true }),
+    false,
+  );
 });
 
 test('runTrigger --dry exits ok and never calls spawn', async () => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { judgeProbe, runProbe, sliceMarkdown } from './probe.mjs';
+import { evaluateProbePass, judgeProbe, runProbe, sliceMarkdown } from './probe.mjs';
 
 test('sliceMarkdown extracts a section until the next same-or-higher heading', () => {
   const md = '# Top\nintro\n## Target\nline 1\n### Sub\nline 2\n## Next\nline 3\n';
@@ -23,6 +23,14 @@ test('judgeProbe handles honest not determinable', () => {
   const c = { id: 'q0', expected: 'not determinable' };
   assert.equal(judgeProbe(c, 'Not determinable from the text.', 'Not determinable.'), true);
   assert.equal(judgeProbe(c, '42', '42'), false);
+});
+
+test('evaluateProbePass fails when stoppedByCap, cases empty, or any case has newTotal 0', () => {
+  const cases = [{ id: 'q1' }, { id: 'q2' }];
+  assert.equal(evaluateProbePass({ cases: [{ id: 'q1', newPass: 1, newTotal: 1 }, { id: 'q2', newPass: 1, newTotal: 1 }] }, { cases, stoppedByCap: false }), true);
+  assert.equal(evaluateProbePass({ cases: [{ id: 'q1', newPass: 1, newTotal: 1 }, { id: 'q2', newPass: 0, newTotal: 0 }] }, { cases, stoppedByCap: false }), false);
+  assert.equal(evaluateProbePass({ cases: [{ id: 'q1', newPass: 1, newTotal: 1 }, { id: 'q2', newPass: 1, newTotal: 1 }] }, { cases, stoppedByCap: true }), false);
+  assert.equal(evaluateProbePass({ cases: [] }, { cases: [], stoppedByCap: false }), false);
 });
 
 test('runProbe --dry exits ok and never calls spawn', async () => {

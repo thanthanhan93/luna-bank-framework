@@ -32,26 +32,35 @@ export function didLoadSkill(toolUses, skillName) {
   return (toolUses || []).some((t) => t?.name === 'Skill' && t?.input?.skill === skillName);
 }
 
-export function evaluateTriggerPass(cases, results, { hasOld = false } = {}) {
+export function evaluateTriggerPass(cases, results, { hasOld = false, stoppedByCap = false } = {}) {
+  if (stoppedByCap) return false;
   const byId = new Map(cases.map((c, idx) => [c.id ?? `t${idx + 1}`, c]));
   const active = results.filter((r) => !r.skipped);
   if (active.length === 0) return false;
+  if (active.some((r) => r.isError)) return false;
 
   if (hasOld) {
     let newTrue = 0;
     let oldTrue = 0;
     let newFalse = 0;
     let oldFalse = 0;
+    const counts = new Map([...byId.keys()].map((id) => [id, { old: 0, new: 0 }]));
     for (const r of active) {
       const c = byId.get(r.id);
       const should = Boolean(c?.should_load);
+      const pair = counts.get(r.id);
       if (r.variant === 'old') {
+        if (pair) pair.old += 1;
         if (should && r.loaded) oldTrue += 1;
         if (!should && r.loaded) oldFalse += 1;
       } else {
+        if (pair) pair.new += 1;
         if (should && r.loaded) newTrue += 1;
         if (!should && r.loaded) newFalse += 1;
       }
+    }
+    for (const pair of counts.values()) {
+      if (pair.old === 0 || pair.old !== pair.new) return false;
     }
     return newTrue >= oldTrue && newFalse <= oldFalse;
   }
@@ -163,7 +172,15 @@ export async function runTrigger({
         });
         const loaded = didLoadSkill(res.toolUses, skillName);
         const pass = !res.isError && loaded === t.c.should_load;
-        return { id: t.c.id, variant: t.variant, loaded, should_load: t.c.should_load, pass, cost: res.cost || 0 };
+        return {
+          id: t.c.id,
+          variant: t.variant,
+          loaded,
+          should_load: t.c.should_load,
+          pass,
+          isError: Boolean(res.isError),
+          cost: res.cost || 0,
+        };
       } finally {
         sb.cleanup();
         if (tempSkillDir) rmSync(tempSkillDir, { recursive: true, force: true });
@@ -178,7 +195,7 @@ export async function runTrigger({
   const runId = new Date().toISOString().replace(/[:.]/g, '-');
   const reportFile = writeReport('trigger', runId, { skillName, args, totalCost, stoppedByCap, summary, results });
   console.log(`report: ${reportFile}`);
-  const ok = evaluateTriggerPass(cases, results, { hasOld });
+  const ok = evaluateTriggerPass(cases, results, { hasOld, stoppedByCap });
   return { ok, summary, results, reportFile };
 }
 
