@@ -49,7 +49,7 @@
     ---
 
     Worker (`implementer`, `researcher`, `thinker`, `dumbee`) thực thi task và báo kết quả hoặc lỗi.
-    Reviewer luôn độc lập với người viết; Brainstormer làm rõ `Intent` kiểm tra được đúng/sai rồi mới chuyển cho dispatcher.
+    Reviewer luôn độc lập với người viết; Brainstormer làm rõ `Intent` kiểm tra được đúng/sai rồi mới chuyển cho dispatcher — không tạo worktree, không sửa file repo, không chạy worker.
 
 </div>
 
@@ -140,6 +140,8 @@ Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việ
     | Implementer: bug-fix, perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
     | Reviewer | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
     | Escalation (fail review 2 lần) | - | - | `gemini-4-argon` |
+
+    Model bạn nêu thắng bảng mặc định; effort không bao giờ vượt đỉnh thang effort của CLI đích.
 
     - `claude`: `--agent claude --model <model> --effort <level>` (thang: `low`, `medium`, `high`, `xhigh`, `max`).
     - `opencode`: `--agent opencode --model <provider/model>` (không `--effort`, không `#variant` mặc định; thang qua `#variant`: `low`, `high`, `max`).
@@ -278,7 +280,7 @@ Nếu item quá nhỏ hoặc `orca orchestration worker-start` thất bại, lea
     | 5 | Lead | Chia item thành unit, viết brief và giao từng unit cho implementer. | `running` |
     | 6 | Implementer rồi reviewer | Implementer viết test và code; reviewer độc lập kiểm tra SHA range. | `running` |
     | 7 | Lead | Merge `origin/main` vào branch, mở PR, ghi session log, gửi `worker_done`. | `running` rồi `review` |
-    | 8 | Session điều phối | Đọc `worker_done`, đặt `review`, đối chiếu `bank backlog list` với `gh-axi pr list`. | `review` |
+    | 8 | Session điều phối | Đọc `worker_done`, đặt `review` ngay trong turn đó và chỉ sau khi PR tồn tại, đối chiếu `bank backlog list` với `gh-axi pr list`. | `review` |
     | 9 | Session điều phối | Báo PR sẵn sàng merge; mục chờ bạn chọn hoặc duyệt thì đặt `blocked` kèm lý do. | `blocked` |
     | 10 | Bạn | Duyệt và merge từng PR; `backlog sync` đóng item. | `done` |
 

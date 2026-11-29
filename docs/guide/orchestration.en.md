@@ -49,7 +49,7 @@
     ---
 
     Workers (`implementer`, `researcher`, `thinker`, `dumbee`) execute assigned tasks and report results or errors.
-    The reviewer is always independent of the writer; the Brainstormer clarifies a testable `Intent` before handing off to the dispatcher.
+    The reviewer is always independent of the writer; the Brainstormer clarifies a testable `Intent` before handing off to the dispatcher — creates no worktree, edits no repo file, starts no worker.
 
 </div>
 
@@ -140,6 +140,8 @@ While running, you only receive updates at 5 milestones: **Handoff** (task split
     | Implementer: bug-fix, perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
     | Reviewer | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
     | Escalation (two failed reviews) | - | - | `gemini-4-argon` |
+
+    A model you name overrides the default table; effort never exceeds the top of the target CLI's effort ladder.
 
     - `claude`: `--agent claude --model <model> --effort <level>` (ladder: `low`, `medium`, `high`, `xhigh`, `max`).
     - `opencode`: `--agent opencode --model <provider/model>` (no `--effort`, no default `#variant`; ladder via `#variant`: `low`, `high`, `max`).
@@ -278,7 +280,7 @@ If an item is too small or `orca orchestration worker-start` fails, the lead ask
     | 5 | Lead | Splits item into units, writes briefs, dispatches implementers. | `running` |
     | 6 | Implementer, then reviewer | Implementer writes test and code; independent reviewer checks SHA range. | `running` |
     | 7 | Lead | Merges `origin/main` into branch, opens PR, writes session log, sends `worker_done`. | `running`, then `review` |
-    | 8 | Dispatcher session | Reads `worker_done`, sets `review`, reconciles `bank backlog list` with `gh-axi pr list`. | `review` |
+    | 8 | Dispatcher session | Reads `worker_done`, sets `review` in that same turn and only after the PR exists, reconciles `bank backlog list` with `gh-axi pr list`. | `review` |
     | 9 | Dispatcher session | Reports merge-ready PRs; items waiting on your choice or approval are set to `blocked` with a reason. | `blocked` |
     | 10 | You | Approve and merge each PR; `backlog sync` closes the item. | `done` |
 
