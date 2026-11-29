@@ -1214,10 +1214,8 @@ test('backlog status --intent and --waits-on: derives lane automatically and pre
   }
 });
 
-const dayName = n => { const d = new Date(Date.now() - n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-
 test('backlog list: cleanup block shows idle links, all-children-done parents, and done open Todos (max 5/item, clipped 100, uncapped total); no worktree lines', async () => {
-  const bank = SHARED_BANK, repo = mkrepo('blcl', 'main'), today = dayName(0), old = dayName(5);
+  const bank = SHARED_BANK, repo = mkrepo('blcl', 'main'), today = localToday(), old = localToday(new Date(Date.now() - 5 * 864e5));
   const wtOrphan = join(tmp(), 'wt-orphan');
   g(repo, 'worktree', 'add', '-q', wtOrphan, '-b', 'feat-orphan');
   put(bank, 'work/blcl/backlog/par.md', '# P\n');

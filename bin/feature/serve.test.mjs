@@ -8,6 +8,7 @@ import { once } from 'node:events';
 import vm from 'node:vm';
 import { runInNewContext } from 'node:vm';
 import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank, SCRIPT as BANK_CLI } from '../testkit.mjs';
+import { today } from '../infra/time.mjs';
 
 let putAge = 0;
 const put = (root, rel, s, age = putAge) => mkput(age)(root, rel, s);
@@ -1452,12 +1453,8 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
 });
 test('serve.html: kanban rails default, X collapses, rail click expands, choices persist per bank in localStorage, blocked reason, parent grouping/filter, done 14d window + showall, conditional chips', async () => {
   const { bank, base } = useBank();
-  const fmtDate = ms => {
-    const d = new Date(ms);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  };
-  const recentDoneDate = fmtDate(Date.now() - 3 * 86400000);
-  const oldDoneDate = fmtDate(Date.now() - 30 * 86400000);
+  const recentDoneDate = today(new Date(Date.now() - 3 * 86400000));
+  const oldDoneDate = today(new Date(Date.now() - 30 * 86400000));
 
   put(bank, 'work/p/backlog/triage-a.md', '---\ncreated: 2026-11-20\nstatus: triage\n---\n# Triage A\n');
   put(bank, 'work/p/backlog/todo-p1.md', '---\ncreated: 2026-11-20\nstatus: todo\nassignee: claude\n---\n# Todo P1\nParent: alpha\n');

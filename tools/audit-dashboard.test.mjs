@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import vm from 'node:vm';
 import { today } from '../bin/infra/time.mjs';
 import { MEASURES } from '../bin/feature/audit/measures.mjs';
 import { generateDashboard, verifyHtml, defaultOutputPath, readCurateCache } from './audit-dashboard.mjs';
@@ -599,13 +600,48 @@ test('dashboard is bilingual: vi default lang, VI|EN toggle, dual i18n spans wit
     // Fixed VI | EN toggle in the header area.
     assert.match(html, /<div class="lang-sw"[^>]*><button type="button" data-lang="vi" class="on">VI<\/button><button type="button" data-lang="en">EN<\/button><\/div>/);
 
-    // CSS picks the language off html[lang].
-    assert.match(html, /html\[lang="en"\] \.i18n-vi\{display:none\}/);
-    assert.match(html, /html\[lang="vi"\] \.i18n-en\{display:none\}/);
+    // CSS hides the inactive language based on html[lang].
+    assert.match(html, /html\[lang=["']?en["']?\]\s*\.i18n-vi\s*\{[^}]*display:\s*none/);
+    assert.match(html, /html\[lang=["']?vi["']?\]\s*\.i18n-en\s*\{[^}]*display:\s*none/);
 
-    // Client JS: localStorage key, default vi, sets documentElement.lang on load and on click.
-    assert.match(html, /audit-dashboard-lang/);
-    assert.match(html, /document\.documentElement\.lang = l/);
+    // Client JS behavior: default vi, click toggles lang + localStorage + .on class, reload restores saved lang.
+    const scriptMatch = html.match(/<script>([\s\S]*?)<\/script>/);
+    assert.ok(scriptMatch, 'dashboard includes inline client script');
+    const runClient = (storedLang) => {
+      const store = new Map(storedLang !== undefined ? [['audit-dashboard-lang', storedLang]] : []);
+      const mkBtn = (lang) => {
+        const classes = new Set(lang === 'vi' ? ['on'] : []);
+        return { dataset: { lang }, classList: { toggle: (c, f) => (f ? classes.add(c) : classes.delete(c)), has: c => classes.has(c) }, onclick: null };
+      };
+      const btns = [mkBtn('vi'), mkBtn('en')];
+      const stubEl = () => ({ classList: { toggle() {} }, style: {}, disabled: false, textContent: '', onclick: null });
+      const documentElement = { lang: 'vi' };
+      vm.runInNewContext(scriptMatch[1], {
+        document: {
+          documentElement,
+          querySelectorAll: (sel) => (sel === '.lang-sw button' ? btns : []),
+          querySelector: () => null,
+          getElementById: () => stubEl(),
+        },
+        localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
+        window: { addEventListener() {}, scrollTo() {}, scrollY: 0 },
+        location: { hash: '', reload() {} },
+        history: { replaceState() {} },
+        alert() {},
+        fetch: async () => ({ ok: true }),
+      });
+      return { documentElement, btns, store };
+    };
+    const initial = runClient(undefined);
+    assert.equal(initial.documentElement.lang, 'vi');
+    assert.equal(initial.btns[0].classList.has('on'), true);
+    assert.equal(initial.btns[1].classList.has('on'), false);
+    initial.btns[1].onclick();
+    assert.equal(initial.documentElement.lang, 'en');
+    assert.equal(initial.btns[0].classList.has('on'), false);
+    assert.equal(initial.btns[1].classList.has('on'), true);
+    assert.equal(runClient(initial.store.get('audit-dashboard-lang')).documentElement.lang, 'en');
+    assert.equal(runClient('fr').documentElement.lang, 'vi');
 
     // A known string renders both spans with distinct texts (tab label + KPI question + guide term row).
     assert.match(html, /<span class="i18n-vi">Tổng quan<\/span><span class="i18n-en">Overview<\/span>/);

@@ -838,11 +838,10 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
   assert.match(runWith(['context', 'rules'], { ORCA_TERMINAL_HANDLE: 'term_lead' }).stdout, /PROJECT RULE/);
   assert.equal(runWith(['context', 'on', '--subagent', 'rules']).status, 0);
 
-  const t0 = Date.now();
   const interactive = runWith(['context', 'glossary'], { ORCA_TERMINAL_HANDLE: 'term_interactive', BANK_ROLE_MAP_WAIT_MS: '5000' });
   assert.equal(interactive.status, 0);
   assert.match(interactive.stdout, /# Bank glossary/);
-  assert.ok(Date.now() - t0 < 2000, 'interactive Orca session must not poll 5s');
+  assert.equal(interactive.stderr, '', 'interactive Orca session must not log a role-map miss');
   assert.equal(existsSync(join(bank, '.cache/role-map-misses.jsonl')), false);
 
   const miss = runWith(['context', 'glossary'], { ORCA_TERMINAL_HANDLE: 'term_unregistered', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '60', BANK_ROLE_MAP_POLL_MS: '15' });
@@ -855,18 +854,20 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
 test('context role: resolves handle with delayed registration and marks worker sessions', async () => {
   const bank = tmp(), repo = mkrepo('role-cmd');
   const { spawn } = await import('node:child_process');
-  const runAsync = (args, extraEnv = {}) => new Promise(resolve => {
+  const runAsync = (args, extraEnv = {}, onSpawn) => new Promise(resolve => {
     const c = spawn(process.execPath, [SCRIPT, ...args], { env: { ...process.env, MEMORY_BANK: bank, ...extraEnv }, cwd: repo, encoding: 'utf8' });
+    if (onSpawn) c.once('spawn', onSpawn);
     let out = '', err = '';
     c.stdout.on('data', d => (out += d));
     c.stderr.on('data', d => (err += d));
     c.on('close', status => resolve({ status, stdout: out, stderr: err }));
   });
 
-  setTimeout(() => {
-    run(bank, repo, 'role-register', '--terminal', 'term_late', '--role', 'implementer');
-  }, 60);
-  const res = await runAsync(['context', 'role', '--session', 'ses_late1'], { ORCA_TERMINAL_HANDLE: 'term_late', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '3000', BANK_ROLE_MAP_POLL_MS: '15' });
+  const res = await runAsync(
+    ['context', 'role', '--session', 'ses_late1'],
+    { ORCA_TERMINAL_HANDLE: 'term_late', ORCA_AGENT_LAUNCH: 'launch-1', BANK_ROLE_MAP_WAIT_MS: '3000', BANK_ROLE_MAP_POLL_MS: '15' },
+    () => run(bank, repo, 'role-register', '--terminal', 'term_late', '--role', 'implementer'),
+  );
   assert.equal(res.status, 0, res.stderr);
   assert.deepEqual(JSON.parse(res.stdout), { hit: true, role: 'implementer', mode: 'worker' });
   assert.match(readFileSync(join(bank, '.cache/role-map-worker-sessions'), 'utf8'), /^ses_late1\timplementer$/m);

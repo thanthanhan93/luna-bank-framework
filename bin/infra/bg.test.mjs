@@ -21,18 +21,27 @@ test('spawnBankBg: detached bank.mjs child, ignored stdio, inherited env, unref'
   assert.equal(calls[0].c.unrefd, true);
 });
 
-test('spawnBankBg: waits bg_settle_ms only when wait is set', async () => {
+test('spawnBankBg: waits bg_settle_ms only when wait is set', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
   const { spawnFn } = fake();
   const prev = process.env.BANK_BG_SETTLE_MS;
   process.env.BANK_BG_SETTLE_MS = '120';
   try {
-    let t = Date.now();
     await spawnBankBg(['x'], { label: 'l', spawnFn });
-    assert.ok(Date.now() - t < 100, 'no wait by default');
-    t = Date.now();
-    await spawnBankBg(['x'], { label: 'l', wait: true, spawnFn });
-    assert.ok(Date.now() - t >= 110, 'waits when asked');
-  } finally { if (prev === undefined) delete process.env.BANK_BG_SETTLE_MS; else process.env.BANK_BG_SETTLE_MS = prev; }
+    let settled = false;
+    const p = spawnBankBg(['x'], { label: 'l', wait: true, spawnFn }).then(() => { settled = true; });
+    await Promise.resolve();
+    assert.equal(settled, false, 'waits when asked');
+    t.mock.timers.tick(119);
+    await Promise.resolve();
+    assert.equal(settled, false, 'does not settle before bg_settle_ms');
+    t.mock.timers.tick(1);
+    await p;
+    assert.equal(settled, true, 'settles at bg_settle_ms');
+  } finally {
+    t.mock.timers.reset();
+    if (prev === undefined) delete process.env.BANK_BG_SETTLE_MS; else process.env.BANK_BG_SETTLE_MS = prev;
+  }
 });
 
 test('spawnBankBg: spawn error event and sync throw print "<label>: <message>"', async () => {
