@@ -48,8 +48,9 @@ test('claude source: missing transcript file -> records [] no throw; command mar
   r = read({ transcript_path: tr }, 'abcdef12-3456');
   assert.equal(r.records.length, 1);
   assert.equal(r.records[0].message.content[0].text, '<command-name>/clear</command-name>');
-  assert.equal(applies({ transcript_path: '/x' }, 'uuid'), true);
-  assert.equal(applies({}, 'ses_x'), false);
+  const checkApplies = /** @type {(h: Record<string, unknown>, sid?: string) => boolean} */ (applies);
+  assert.equal(checkApplies({ transcript_path: '/x' }, 'uuid'), true);
+  assert.equal(checkApplies({}, 'ses_x'), false);
   writeFileSync(tr, jl(uRec('hi')));
   r = read({ transcript_path: tr }, 'abcdef12-3456');
   assert.deepEqual(r, { records: r.records, id8: 'abcdef12', pointer: tr, signalEveryRun: false, gitBranch: '' });

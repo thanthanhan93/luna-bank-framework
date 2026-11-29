@@ -37,7 +37,7 @@ test('units.json: write then read round trip; exact field order and 1-space JSON
   const b = tmp(), run = '20261031-120000-p';
   const u = { project: 'p', run, batch: 3, budget: 40000, batches: [[0]], units: [{ log: 'a.md', stub: null }], noise: ['n.md'], started: 1700000000000, startCommit: 'abc' };
   assert.ok(!runExists(b, run));
-  writeUnits(b, run, { startCommit: 'abc', started: 1700000000000, noise: ['n.md'], units: [{ log: 'a.md', stub: null }], batch: 3, budget: 40000, batches: [[0]], project: 'p' });
+  writeUnits(b, run, /** @type {Parameters<typeof writeUnits>[2]} */ ({ startCommit: 'abc', started: 1700000000000, noise: ['n.md'], units: [{ log: 'a.md', stub: null }], batch: 3, budget: 40000, batches: [[0]], project: 'p' }));
   assert.ok(runExists(b, run));
   assert.deepEqual(readUnits(b, run), u);
   assert.equal(readFileSync(unitsPath(b, run), 'utf8'), JSON.stringify(u, null, 1) + '\n');
@@ -49,14 +49,14 @@ test('runExists: needs a well-formed id and a units.json', () => {
   mkdirSync(runDir(b, '20261031-120000-p'), { recursive: true });
   assert.ok(!runExists(b, '20261031-120000-p'));
   mkdirSync(join(b, '.cache/curate/bad'), { recursive: true });
-  writeUnits(b, 'bad', { project: 'p', run: 'bad' });
+  writeUnits(b, 'bad', /** @type {Parameters<typeof writeUnits>[2]} */ (/** @type {unknown} */ ({ project: 'p', run: 'bad' })));
   assert.ok(!runExists(b, 'bad'));
   assert.ok(!runExists(b, ''));
 });
 
 test('writeUnits: staged appended last only when given', () => {
   const b = tmp(), run = '20261031-120000-p', base = { project: 'p', batch: null, budget: 1, batches: [], units: [], noise: [], started: 1, startCommit: 'a' };
-  writeUnits(b, run, base);
+  writeUnits(b, run, /** @type {Parameters<typeof writeUnits>[2]} */ (base));
   assert.ok(!('staged' in readUnits(b, run)));
   writeUnits(b, run, { ...base, staged: true });
   assert.equal(Object.keys(readUnits(b, run)).at(-1), 'staged');
