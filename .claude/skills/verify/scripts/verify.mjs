@@ -20,6 +20,8 @@ const BANK_BIN = join(REPO_ROOT, 'bin/bank.mjs');
 const UI_TIMEOUT_MS = Number(process.env.BANK_VERIFY_UI_TIMEOUT_MS || 5000);
 const POLL_MS = Number(process.env.BANK_VERIFY_POLL_MS || 50);
 
+const RUN_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
+
 const runDirOf = (runId) => `/tmp/bank-verify-${runId}`;
 const evidenceDirOf = (runId) => `/tmp/bank-verify-evidence-${runId}`;
 
@@ -30,6 +32,10 @@ function parseArgs(argv) {
   for (let i = 0; i < rest.length; i++) {
     if (rest[i] === '--run-id' && rest[i + 1]) runId = rest[++i];
     else if (rest[i] === '--ui') ui = true;
+  }
+  if (runId && !RUN_ID_RE.test(runId)) {
+    console.error(`verify: invalid run-id: ${runId}`);
+    process.exit(2);
   }
   return { sub, runId, ui };
 }
