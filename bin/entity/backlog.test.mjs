@@ -732,7 +732,7 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
     ok: true,
     content: 'Todo:\n- [x] b\n- [x] a\n',
   });
-  assert.deepEqual(updateTodos('Todo:\n- [ ] a\n\n- [ ] b\n', { done: [1] }), {
+  assert.deepEqual(updateTodos('Todo:\n- [ ] a\n\n- [ ] b', { done: [1] }), {
     ok: true,
     content: 'Todo:\n- [ ] b\n- [x] a\n',
   });
@@ -767,6 +767,9 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(exactLimit.split('## Notes\n')[1].trim(), 'é'.repeat(7) + 'a… [truncated]');
   const tinyLimit = formatShow('# T\n## Notes\n' + 'a'.repeat(16) + '\n', 'id', { maxNotesBytes: 15 });
   assert.equal(tinyLimit.split('## Notes\n')[1].trim(), '… [truncated]');
+  const emoji3of4 = formatShow('# T\n## Notes\n' + 'a'.repeat(12) + '😀' + 'b'.repeat(20) + '\n', 'id', { maxNotesBytes: 30 });
+  assert.equal(emoji3of4.includes('\uFFFD'), false);
+  assert.equal(emoji3of4.split('## Notes\n')[1].trim(), 'a'.repeat(12) + '… [truncated]');
   const exact30 = formatShow('# T\n## Notes\n' + 'a'.repeat(30) + '\n', 'id', { maxNotesBytes: 30 });
   assert.equal(exact30.includes('… [truncated]'), false);
   const exactComments = formatShow('# T\n## Comments\n- c1\n- c2\n', 'id', { maxComments: 2 });
@@ -804,13 +807,14 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   put(b3, 'work/p/backlog/done/d1-2026-11-01.md', '# D1\nIntent: old-int\n');
   put(b3, 'work/p/backlog/done/d1-2026-11-02.md', '# D1\nIntent: new-int\n');
   const mScript = `
-    import { existsSync, readFileSync } from 'node:fs';
+    import { existsSync, readdirSync, readFileSync } from 'node:fs';
     import { join } from 'node:path';
     import { mutateItem, closeItem, claimedItem, itemIntent, withItemLock } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)};
     const mMissing = mutateItem('p', 'missing', c => ({ ok: true, content: c }));
     const mSame = mutateItem('p', 'a', c => ({ ok: true, content: c }));
     const sameRaw = readFileSync(join(${JSON.stringify(b3)}, 'work/p/backlog/a.md'), 'utf8');
-    const mNoContent = mutateItem('p', 'a', () => ({ ok: true }));
+    let lockHeld = false;
+    const mNoContent = mutateItem('p', 'a', () => { lockHeld = readdirSync(join(${JSON.stringify(b3)}, '.cache/backlog/p/a')).length > 0; return { ok: true }; });
     const mEdit = mutateItem('p', 'a', c => ({ ok: true, content: c + 'edited\\n' }));
     const lockDirExists = existsSync(join(${JSON.stringify(b3)}, '.cache/backlog/p/a'));
     const cMissing = closeItem('p', 'missing', { date: '2026-11-20', evidence: 'ev' });
@@ -819,7 +823,7 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
     const cOk = closeItem('p', 'a', { date: '2026-11-20', evidence: 'PR 1' });
     const cUnclaimed = closeItem('p', 'unclaimed', { date: '2026-11-20', evidence: 'PR 2' });
     console.log(JSON.stringify({
-      mMissing, mSame, sameRaw, mNoContent, mEdit, lockDirExists, cMissing, cTaken, cExists, cOk, cUnclaimed,
+      mMissing, mSame, sameRaw, mNoContent, lockHeld, mEdit, lockDirExists, cMissing, cTaken, cExists, cOk, cUnclaimed,
       ciEmpty: claimedItem('p', ''), ciQ: claimedItem('p', '?'), ciHead: claimedItem('p', 'HEAD'),
       ciNone: claimedItem('p', 'nope'), ciNh: claimedItem('p', 'br-nh'),
       ciTitled: claimedItem('p', 'br-titled'), ciEh: claimedItem('p', 'br-eh'),
@@ -835,6 +839,7 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(resM.mSame.ok, true);
   assert.equal(resM.sameRaw.includes('touched:'), false);
   assert.equal(resM.mNoContent.ok, true);
+  assert.equal(resM.lockHeld, true);
   assert.equal(resM.mEdit.ok, true);
   assert.equal(resM.lockDirExists, true);
   assert.deepEqual(resM.cMissing, { ok: false, reason: 'missing' });
@@ -858,17 +863,19 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   put(tmp(), 'unused', 'x');
   spawnSync('touch', [badBank]);
   const lockFailScript = `
-    import { withItemLock } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)};
-    let threw = false;
+    import { withItemLock, mutateItem, closeItem } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)};
+    let threw = false, mutThrew = false, closeThrew = false;
     try { withItemLock('p', 'a', () => 'ok'); } catch { threw = true; }
+    try { mutateItem('p', 'a', () => ({ ok: true })); } catch { mutThrew = true; }
+    try { closeItem('p', 'a', { date: '2026-11-20', evidence: 'ev' }); } catch { closeThrew = true; }
     const open = withItemLock('p', 'a', () => 'ok', { failOpenSetup: true });
-    console.log(JSON.stringify({ threw, open }));
+    console.log(JSON.stringify({ threw, mutThrew, closeThrew, open }));
   `;
   const rLock = spawnSync(process.execPath, ['--input-type=module', '-e', lockFailScript], {
     cwd: tmp(), env: { ...process.env, MEMORY_BANK: badBank }, encoding: 'utf8',
   });
   assert.equal(rLock.status, 0, rLock.stderr);
-  assert.deepEqual(JSON.parse(rLock.stdout.trim()), { threw: true, open: 'ok' });
+  assert.deepEqual(JSON.parse(rLock.stdout.trim()), { threw: true, mutThrew: true, closeThrew: true, open: 'ok' });
   assert.equal(resM.iiOpen, 'no heading');
   assert.equal(resM.iiDone, 'new-int');
   assert.equal(resM.iiMiss, '');
