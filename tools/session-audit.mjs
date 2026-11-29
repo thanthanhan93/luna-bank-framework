@@ -305,7 +305,7 @@ function routerCost(o, lo, hi) {
     return import('node:sqlite').then(({ DatabaseSync }) => {
       const db = new DatabaseSync(o.routerDb, { readOnly: true });
       const rows = db.prepare('SELECT model, COUNT(*) n, SUM(promptTokens) p, SUM(completionTokens) c, SUM(cost) usd FROM usageHistory WHERE timestamp >= ? AND timestamp <= ? GROUP BY model ORDER BY usd DESC').all(new Date(lo).toISOString(), new Date(hi === Infinity ? Date.now() : hi).toISOString());
-      db.close(); return rows.map(r => ({ model: r.model, requests: r.n, promptTokens: r.p, completionTokens: r.c, usd: +(r.usd || 0).toFixed(2) }));
+      db.close(); return rows.map(r => ({ model: r.model, requests: r.n, promptTokens: r.p, completionTokens: r.c, usd: +(/** @type {number} */ (r.usd) || 0).toFixed(2) }));
     }).catch(() => null);
   } catch { return null; }
 }

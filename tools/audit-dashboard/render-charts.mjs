@@ -189,6 +189,17 @@ export function renderBarChartSvg(pts, meta, curPeriod, { wide = false } = {}) {
   </svg>`;
 }
 
+/**
+ * @param {string[]} periods
+ * @param {string[]} keys
+ * @param {(p: string, k: string) => number | undefined} getVal
+ * @param {{ q?: string, unit?: string, scale?: number }} meta
+ * @param {string} curPeriod
+ * @param {object} [opts]
+ * @param {boolean} [opts.wide]
+ * @param {(v: number) => string} [opts.unitFmt]
+ * @param {(v: number, p: string, i: number) => string} [opts.totFmt]
+ */
 export function renderStackedBarSvg(periods, keys, getVal, meta, curPeriod, { wide = false, unitFmt, totFmt } = {}) {
   const W = wide ? 1080 : 520, H = 178, L = 40, R = W - 28, B = 142, T = 26;
   const totals = periods.map(p => keys.reduce((s, k) => s + (getVal(p, k) ?? 0), 0));
@@ -223,6 +234,14 @@ export function renderStackedBarSvg(periods, keys, getVal, meta, curPeriod, { wi
   </svg>`;
 }
 
+/**
+ * @param {string[]} periods
+ * @param {(p: string) => number[]} getPair
+ * @param {{ q?: string, unit?: string, scale?: number }} meta
+ * @param {string} curPeriod
+ * @param {object} [opts]
+ * @param {(v: number) => string} [opts.unitFmt]
+ */
 export function renderPairedBarSvg(periods, getPair, meta, curPeriod, { unitFmt } = {}) {
   const W = 520, H = 168, L = 40, R = W - 16, B = 132, T = 24;
   const pairs = periods.map(p => getPair(p));
