@@ -23,8 +23,6 @@ Read this standard before changing a pstack extension, its installation, or an o
 ## Verify behavior
 
 1. Run the installed pstack `check-playbooks.mjs` for changed playbooks; it checks anchors, not behavior.
-2. Exercise the target run with the pinned pstack version and inspect the extension loaded, tool calls, and resulting state.
-3. For a claimed behavior fix, compare the same case before and after the change.
-4. Test each CLI on which the behavior must hold and report any CLI not tested.
+2. Run Live smoke (`prompts/skills/evaluation/evaluate-prompt-change/`, `references/live-smoke.md`) with the pinned pstack version on each CLI where the behavior must hold, and report any CLI not tested.
 
 The orchestration goal is in `docs/goals.md` under "orchestrate"; the behavior contract is in `docs/spec/orchestrate/README.md`.

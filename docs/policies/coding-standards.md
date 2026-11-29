@@ -1,10 +1,11 @@
 # Coding standards
-Reviewers and implementers check code against this file.
+Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers and implementers check code against this file.
 
 ## Rules for new code (apply now)
 - Stack: Node.js ≥22.5 (`node:path` `matchesGlob`), ESM `.mjs`; external tools the bank uses are an ADR decision.
 - One owner per invariant: a bank file format, path or regex (run id, project name, `.cache` root, stub marker, layer list) lives in exactly one module; everyone else imports it. No private copies (copies cause drift and shotgun surgery) (`structure[owners]`, `structure[layers]`).
 - An environment assumption is an invariant: a tunable threshold, timeout, time window or default path/host/model is a key in `config/defaults.json`, overridable by env and read through `cfg()` (`bin/infra/config.mjs`). A literal scattered in code is a private copy (`structure[timeouts]`, `structure[envnames]`).
+- Timeouts and git probes: give any timeout, sleep or poll an env override from the start (fixed short values flake under CPU load); code that probes git takes a generous timeout from `gitMs()` in `bin/infra/git.mjs` (a fail-open timeout under load silently drops project rules).
 - A shared mechanism has one owner too: reading, writing, parsing or spawning for a stored format goes through that format's owner. A swallowed error is a decision: the fallback is set before the `try` (fail-open for probes, cleanup and hook paths); an error that silently changes a stored-data result (a failed parse or write) is reported.
 - Placement test: an answer that changes when a file format changes belongs in an entity module; one that changes when a flow changes belongs in a feature module.
 - A module has one reason to change: a new function joins a module only if it shares the flow or format of its exports (placement test). Size is a signal to re-run the test, not a rule.
@@ -15,11 +16,11 @@ Reviewers and implementers check code against this file.
 - Loading the command registry loads no command, and a hot command's import closure reaches no cold module (`structure[hotpath]`, `structure[hotpath-registry]`).
 - A behaviour change updates its spec in `docs/spec/` in the same PR; a fixed "Code versus intent" item leaves Open.
 - Hook and adapter standards (hot path, process boundary, recorded payloads): see `docs/policies/hook-standards.md`.
+- Guards: author and change guards in `guards/<scope>/<id>/` via PR, never in `<bank>/guards/<scope>/` directly; deploy after merge by copying the folder into `<bank>/guards/<scope>/` and running `bank check`, diffing `bank guard list` before and after to verify behaviour-neutrality. Keep the repo copy (its `*.test.mjs` parity probes run via `TEST_ROOTS`).
 
 ## Architecture (as built)
-Layers, imports point down only: `cmd` → `feature` → `entity` → `infra`, with `source/` (CLI transcript readers) at the edge.
 Layers are folders under `bin/` (`cmd/`, `feature/`, `entity/`, `infra/`, `source/`); the import test reads folder names.
-One `LAYERS` table (`entity/layers.mjs`) replaces hand-copied `rules`/`knowledge`/`skills` arrays; `curate-inputs` is the one exception (see the proposal, 4B).
+One `LAYERS` table (`entity/layers.mjs`) replaces hand-copied `rules`/`knowledge`/`skills` arrays; `curate-inputs` is the one exception.
 Structure tests in `bin/map.test.mjs` plus contract tests on recorded adapter fixtures enforce it.
 Migration order and open questions: `docs/proposals/2026-10-31-code-architecture.md`.
 
@@ -35,4 +36,7 @@ Migration order and open questions: `docs/proposals/2026-10-31-code-architecture
 
 ## Tests
 - Assert behavior users or callers observe (see `principle-test-behavior-not-implementation`); never test constants or export lists.
-- No literal `pstack` or dependency versions (read `prompts/pstack/version`), no dates, no network, and no sleeps.
+- No literal `pstack` or dependency versions (read `prompts/pstack/version`), no literal dates, and no network.
+- Dynamic dates: compare dates using `today()` from `bin/infra/time.mjs`, never a UTC `toISOString()` slice (production writes local dates, so UTC-sliced expectations fail between UTC and local midnight).
+- Timeouts: no bare sleeps or wall-clock asserts; use `BANK_GIT_TIMEOUT_MS` or `BANK_ADAPTER_TIMEOUT_MS` from `bin/testkit.mjs`.
+- Fixtures: when a fixture cites evidence, stage the evidence in the fixture (unstaged citations select for parroting).
