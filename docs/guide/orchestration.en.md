@@ -41,7 +41,7 @@ So within one piece of work you can see both subagents in the session and Orca w
 |---|---|
 | You | Hand over goals, answer decisions as needed, and approve each PR before merge. |
 | Dispatcher session | Splits work, hands out tasks, tracks results, and asks you when it cannot decide within the granted authority. |
-| Lead | When a backlog item has a lead, the lead coordinates the item's work, reviews results and opens the PR; the lead does not merge. The lead only edits the backlog item, the session log and merges the default branch into the item branch; for an item too small, or when `worker-start` fails, the lead asks the dispatcher session instead of coding itself. |
+| Lead | When a backlog item has a lead, the lead coordinates the item's work, reviews results and opens the PR; the lead does not merge. The lead only edits the backlog item, the session log, merges each child worktree branch into the item branch and removes the child worktree, and merges the default branch into the item branch; for an item too small, or when `worker-start` fails, the lead asks the dispatcher session instead of coding itself. |
 | Brainstormer | Asks you until the goal has a finish line that can be checked true or false, writes the backlog item and hands it to the dispatcher session when you ask. Creates no worktree, edits no repo file, starts no worker. |
 | Worker | Performs the assigned task and reports results or errors. A worker can be an implementer, reviewer, researcher or another role. |
 | Reviewer | Compares the change against the goal and reports what needs fixing. The reviewer of an implementer's change must be independent of the writer. |
@@ -186,8 +186,8 @@ Three things to keep in mind when reading the table:
 
 ??? note "Step 4: starting the lead"
     `orca orchestration run-create` must succeed before the first `worker-start`.
-    The lead's spec starts with `Read <worker-md> before anything else.`, then `Read <role-md> and act as that role.`, then invokes `poteto-mode`; `<worker-md>` must be an absolute path that exists.
-    After `worker-start`, `bank ledger-hook` registers the terminal's role from the `Read .../prompts/agents/<role>.md` line in the spec; `bank role-register --role lead --item <id>` stays as the manual command for when the hook did not run.
+    The lead's spec starts with `Read <worker-md> before anything else.`, then `/lead <id>`; `<worker-md>` must be an absolute path that exists, and `prompts/commands/lead/SKILL.md` owns the lead workflow.
+    After `worker-start`, `bank ledger-hook` registers the terminal's role as `lead` from the `/lead <id>` line or a `prompts/commands/lead/SKILL.md` reference in the spec (when no `prompts/agents/<role>.md` line is present); `bank role-register --role lead --item <id>` stays as the manual command for when the hook did not run.
     The lead runs claude's `role-lead` model with no `--effort`. Each item has exactly one lead.
 
 ??? note "Step 6: the review loop and escalation"
