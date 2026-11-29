@@ -6,7 +6,7 @@ import { execFile } from 'node:child_process';
 import { tmp } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 import { cfgDefault } from '../infra/config.mjs';
-import { appendSignal, readSignals, signalDir, sidSafe, signalStem, signalPlatform, SIGNAL_KINDS, DETAIL_MAX } from './guard-signal.mjs';
+import { appendSignal, readSignals, signalDir, sidSafe, signalStem, signalPlatform, SIGNAL_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS, DETAIL_MAX } from './guard-signal.mjs';
 
 const NOW = new Date(2026, 10, 2, 10, 0, 0);
 const lines = file => readFileSync(file, 'utf8').split('\n').filter(Boolean);
@@ -293,4 +293,26 @@ test('appendSignal ignores gitignore error when .cache is unwritable', () => {
     chmodSync(join(b, '.cache'), 0o700);
     rmSync(b, { recursive: true });
   }
+});
+
+test('signal tables: SIGNAL_EFFECTS and SIGNAL_RESULTS pinned; shape rejects bad results, accepts result-less records', () => {
+  const b = tmp();
+  assert.deepEqual(SIGNAL_EFFECTS, ['block', 'inject']);
+  assert.deepEqual(SIGNAL_RESULTS, ['changed', 'unchanged', 'failed']);
+  assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'unchanged' }, { bank: b, sid: 's1', now: NOW }), true);
+  assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'failed' }, { bank: b, sid: 's1', now: NOW }), true);
+  assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'bogus' }, { bank: b, sid: 's1', now: NOW }), false);
+  // a record without result is valid and keeps no result key
+  assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run' }, { bank: b, sid: 's1', now: NOW }), true);
+  const recs = readSignals(b);
+  assert.equal(recs.length, 3);
+  assert.ok(recs.every(r => r.result === undefined || SIGNAL_RESULTS.includes(r.result)));
+});
+
+test('appendSignal: detail clips at exactly 200 bytes; an empty guard name is refused', () => {
+  const bank = tmp();
+  appendSignal({ ...REC, detail: 'y'.repeat(250) }, { bank, project: 'p', sid: 's', now: NOW });
+  const got = JSON.parse(lines(join(signalDir(bank, 'p'), today(NOW) + '-s.jsonl'))[0]).detail;
+  assert.equal(got.length, 200);
+  assert.equal(appendSignal({ ...REC, guard: '', kind: 'run' }, { bank, project: 'p', sid: 's', now: NOW }), false);
 });
