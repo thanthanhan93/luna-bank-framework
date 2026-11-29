@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, existsSync, statSync, utimesSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
+import { readFileSync, existsSync, readdirSync, unlinkSync, realpathSync, mkdirSync, writeFileSync, chmodSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { SCRIPT, tmp, mkput, g, run, mkrepo, BASE, runEnv, spawnBank } from '../testkit.mjs';
+import { SCRIPT, tmp, mkput, g, mkrepo, BASE, runEnv, spawnBank } from '../testkit.mjs';
 import { today as localToday } from '../infra/time.mjs';
 const SHARED_BANK = tmp('bl-bank-');
 process.env.MEMORY_BANK = SHARED_BANK;
@@ -473,7 +473,7 @@ test('backlog add: --kind required, frontmatter kind, id is the plain slug, --pa
   assert.equal((await bl(repo, 'add', 'Kid', '--kind', 'chore', '--parent', 'old-parent', '--intent', 'k done', '--project', 'ak1')).status, 0);
 });
 test('backlog add: a title starting with a kind word keeps it in the slug', async () => {
-  const bank = SHARED_BANK, repo = mkrepo('ak2');
+  const repo = mkrepo('ak2');
   assert.equal((await bl(repo, 'add', 'fix the thing', '--kind', 'fix', '--intent', 'x done')).stdout.trim(), 'fix-the-thing');
 });
 

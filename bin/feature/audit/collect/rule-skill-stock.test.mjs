@@ -55,7 +55,8 @@ test('rule-skill-stock collect(): counts rules and skills per scope, splits skil
   assert.equal(pb.ruleTokens, 0);
   assert.equal(pb.skillCount, 1);
 
-  for (const { kind, ...fields } of rows) {
+  for (const row of rows) {
+    const fields = { ...row }; delete fields.kind;
     assert.deepEqual(checkRow('rule-skill-stock', fields), []);
   }
 

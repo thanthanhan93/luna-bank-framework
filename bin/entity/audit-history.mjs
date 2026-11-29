@@ -11,7 +11,7 @@ export const judgeDir = (bank, week) => join(bank, AUDIT_DIR, 'judge', week);
 const LEGACY_AUDIT_REL = join(WORK_DIR, 'global', 'audit');
 const historyPath = bank => join(bank, HISTORY_REL);
 
-const stripCommon = ({ v, kind, key, week, at, ...f }) => f;
+const stripCommon = r => { const f = { ...r }; delete f.v; delete f.kind; delete f.key; delete f.week; delete f.at; return f; };
 
 export function isoWeek(d = new Date()) {
   const t = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));

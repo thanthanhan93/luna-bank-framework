@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROLES, BARE_NOTE, agentsJson, claudeArgv, runnerEnv, parseResult, resultText, spawnRole } from './runner.mjs';

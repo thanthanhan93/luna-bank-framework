@@ -11,7 +11,7 @@ const SLICE_MAX = cfgDefault('context.slice_max_chars');
 const RULES_WARN = cfgDefault('context.rules_warn_chars'), SKILLS_WARN = cfgDefault('context.skills_warn_chars');
 const DESC_N = Math.floor(SKILLS_WARN / 250) + 1;
 const TOTAL_WARN = cfgDefault('context.total_warn_chars');
-import { tmp, mkput, run, spawnBank, mkrepo, note, g, mkEnv, runEnv, SCRIPT, stub } from '../testkit.mjs';
+import { tmp, mkput, run, spawnBank, mkrepo, note, g, mkEnv, runEnv, stub } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
 
 process.env.HOME = tmp(); delete process.env.CLAUDE_CONFIG_DIR;
@@ -53,8 +53,8 @@ test('check: scopes to the cwd repo project, global still checked', () => {
   const r = run(bank, repo, 'check');
   assert.equal(r.status, 0);
   assert.doesNotMatch(r.stdout, /q\/broken\.md/);
-  assert.doesNotMatch(r.stdout, /^  q /m);
-  assert.match(r.stdout, /^  global /m); assert.match(r.stdout, /^  p /m);
+  assert.doesNotMatch(r.stdout, /^ {2}q /m);
+  assert.match(r.stdout, /^ {2}global /m); assert.match(r.stdout, /^ {2}p /m);
 });
 
 test('check: SIZE table has a row per scope and shared sizes once, exit 0', () => {
@@ -64,9 +64,9 @@ test('check: SIZE table has a row per scope and shared sizes once, exit 0', () =
   assert.equal(r.status, 0);
   assert.match(r.stdout, /^bank check: /m);
   assert.match(r.stdout, /^SIZE \(chars\)$/m);
-  assert.match(r.stdout, /^  scope +rules +index +lines +skills +session \/ limit$/m);
+  assert.match(r.stdout, /^ {2}scope +rules +index +lines +skills +session \/ limit$/m);
   assert.match(r.stdout, new RegExp(`^  global +\\d+ +\\d+ +\\d+ +\\d+ +\\d+ \\/ ${TOTAL_WARN} +\\(\\d+%\\)$`, 'm'));
-  assert.equal(r.stdout.match(/^  glossary \d+, protocol \d+$/gm)?.length, 1, 'shared sizes printed exactly once');
+  assert.equal(r.stdout.match(/^ {2}glossary \d+, protocol \d+$/gm)?.length, 1, 'shared sizes printed exactly once');
   assert.doesNotMatch(r.stdout, /warn: opencode context/);
 });
 
@@ -76,13 +76,13 @@ test('formatCheck: ok line, ERROR/WARN sections flush left with indented hint, o
   const out = formatCheck({ bad: ['k/a.md: unreadable'], warn: ['warn: skills: too big\nraise the budget'], sizes, shared });
   assert.match(out, /^bank check: 1 error, 1 warn$/m);
   assert.match(out, /^ERROR\nk\/a\.md: unreadable$/m);
-  assert.match(out, /^WARN\n\[Skills\] 1\nwarn: skills: too big\n  raise the budget$/m);
+  assert.match(out, /^WARN\n\[Skills\] 1\nwarn: skills: too big\n {2}raise the budget$/m);
   assert.match(out, new RegExp(`^  p +1 +3 +4 +5 +${TOTAL_WARN + 1} \\/ ${TOTAL_WARN} +\\(100%\\) !$`, 'm'));
 });
 
 test('check: `protocol` size equals the chars `context protocol` prints for the same bank', () => {
   const bank = tmp(), c = run(bank, tmp(), 'check'), p = run(bank, tmp(), 'context', 'protocol');
-  assert.equal(+c.stdout.match(/^  glossary \d+, protocol (\d+)$/m)[1], [...p.stdout].length);
+  assert.equal(+c.stdout.match(/^ {2}glossary \d+, protocol (\d+)$/m)[1], [...p.stdout].length);
 });
 
 test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real protocol untouched)', () => {
@@ -94,7 +94,7 @@ test('check: oversized protocol is a bad line, exit 1 (temp framework copy, real
   const r = spawnSync('node', [join(fw, 'bin/bank.mjs'), 'check'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 1);
   assert.match(r.stdout, new RegExp(`^context protocol: ${SLICE_MAX + 11} chars, limit ${SLICE_MAX}$`, 'm'));
-  assert.equal(r.stdout.match(/^  glossary \d+, protocol \d+$/gm)?.length, 1);
+  assert.equal(r.stdout.match(/^ {2}glossary \d+, protocol \d+$/gm)?.length, 1);
 });
 
 test('lintLog: valid log clean; markdown heading, missing or out-of-order heading warn', () => {
@@ -492,7 +492,7 @@ test('check session skips the project rules switched off, keeps global rules', (
   put(bank, 'rules/p/mine.md', FM + 'y'.repeat(500));
   const total = out => +out.match(/context session \(p\): session-start load (\d+) chars/)[1];
   const on = total(checkIn(bank, repo).stdout);
-  const rulesCol = +checkIn(bank, repo).stdout.match(/^  p +(\d+) /m)[1];
+  const rulesCol = +checkIn(bank, repo).stdout.match(/^ {2}p +(\d+) /m)[1];
   put(bank, '.cache/context-off', 'rules\n');
   const off = total(checkIn(bank, repo).stdout);
   assert.equal(on - off, rulesCol);
@@ -1006,7 +1006,7 @@ test('formatCheck: WARN lines group by message prefix, each keeps its flush-left
   const out = formatCheck({ bad: [], warn, sizes, shared });
   assert.match(out, /^\[Guards\] 2\nwarn: guards\/global\/x: no record\nwarn: guards\/global\/y: no record$/m);
   assert.match(out, /^\[Context size\] 1\nwarn: context index \(p\): over cap$/m);
-  assert.match(out, /^\[Skills\] 1\nwarn: skills: too big\n  raise the budget$/m);
+  assert.match(out, /^\[Skills\] 1\nwarn: skills: too big\n {2}raise the budget$/m);
   assert.match(out, /^\[Other\] 1\nwarn: odd thing$/m);
   assert.doesNotMatch(out, /\[Settings\]/);
   assert.equal(out.match(/^warn: /gm).length, 5, 'every warn stays a flush-left line');
@@ -1066,7 +1066,8 @@ test('check: subject note with per-fact source passes, lints missing paths on li
 });
 
 test('check: CONTEXT_WARN counts glossary, protocol, global rules and skills, plus enabled project parts, warning only', () => {
-  const bank = tmp(), repo = mkrepo('cw'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  const bank = tmp(), repo = mkrepo('cw');
+  g(repo, 'symbolic-ref', '--short', 'HEAD');
   put(bank, 'rules/global/g.md', FM + 'g'.repeat(19000) + '\n');
   for (let i = 0; i < 20; i++) put(bank, `skills/global/gs${i}/SKILL.md`, `---\nname: gs${i}\ndescription: "${'d'.repeat(240)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
   put(bank, 'rules/cw/p.md', FM + 'p'.repeat(19000) + '\n');

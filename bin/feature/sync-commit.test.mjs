@@ -415,7 +415,8 @@ const sessionStartCmds = (source) => {
 };
 
 test('Claude Code SessionStart startup/clear/compact: runs glossary, protocol, rules and skills commands', () => {
-  const bank = tmp(), repo = mkrepo('cc-ss'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  const bank = tmp(), repo = mkrepo('cc-ss');
+  g(repo, 'symbolic-ref', '--short', 'HEAD');
   put(bank, 'rules/cc-ss/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nCC RULE\n');
   put(bank, 'knowledge/cc-ss/n.md', '---\nsource: src/a.ts\ncreated: 2026-01-01\nsummary: CC NOTE\n---\nbody\n');
   put(bank, 'skills/cc-ss/sk/SKILL.md', '---\nname: sk\ndescription: CC SKILL\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
@@ -435,7 +436,8 @@ test('Claude Code SessionStart startup/clear/compact: runs glossary, protocol, r
 });
 
 test('Claude Code SessionStart resume/fork: runs rules and skills commands only', () => {
-  const bank = tmp(), repo = mkrepo('cc-rf'), br = g(repo, 'symbolic-ref', '--short', 'HEAD').trim();
+  const bank = tmp(), repo = mkrepo('cc-rf');
+  g(repo, 'symbolic-ref', '--short', 'HEAD');
   put(bank, 'rules/cc-rf/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nRF RULE\n');
   put(bank, 'skills/cc-rf/sk/SKILL.md', '---\nname: sk\ndescription: RF SKILL\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
   for (const ev of ['resume', 'fork']) {

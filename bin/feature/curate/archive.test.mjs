@@ -20,12 +20,6 @@ const setup = () => {
   return { d, logDir };
 };
 
-const put = (p, s) => {
-  const t = `${p}.t${Math.random()}`;
-  fs.writeFileSync(t, s);
-  fs.renameSync(t, p);
-};
-
 const contents = dir =>
   fs.readdirSync(dir)
     .filter(f => fs.statSync(join(dir, f)).isFile())

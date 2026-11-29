@@ -23,7 +23,7 @@ const pick = (row, paths) => {
 const GROUPING = ['week', 'at'];
 export const project = (row, fields) => ({ ...pick(row, GROUPING), ...pick(row, fields) });
 
-const stripCommon = ({ v, kind, key, week, at, ...f }) => f;
+const stripCommon = r => { const f = { ...r }; delete f.v; delete f.kind; delete f.key; delete f.week; delete f.at; return f; };
 
 export function loadKinds(bank, names) {
   const byKind = Object.fromEntries(names.map(k => [k, []])), skipped = [];

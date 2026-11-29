@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { runT, flow, verify, put, KN, rep, putIn } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';

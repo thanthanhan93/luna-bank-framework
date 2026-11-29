@@ -625,7 +625,7 @@ const checkLayerArrays = (files, exempt = 'bin/entity/layers.mjs') => {
   for (const [f, text] of files) {
     if (f === exempt || f.startsWith('guards/') || f.startsWith('tools/')) continue; // bin/entity/layers.mjs cannot be imported by guards/ or tools/
     for (const [i, line] of text.split('\n').entries())
-      for (const [arr] of line.matchAll(/\[[^\[\]]*\]/g)) {
+      for (const [arr] of line.matchAll(/\[[^[\]]*\]/g)) {
         const names = new Set([...arr.matchAll(/(['"])(rules|knowledge|skills)(?:\/[^'"]*)?\1|`\$\{SKILLS_DIR\}[^`]*`|\bSKILLS_DIR\b/g)].map(m => m[2] ?? 'skills'));
         if (names.size >= 2) bad.push(`${f}:${i + 1}: layer-name array (${[...names].join(', ')}) - review: use LAYERS from entity/layers.mjs`);
       }

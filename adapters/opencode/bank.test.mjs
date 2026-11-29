@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { tmp, mkbank, mkput, mkrepo, put as putBank, spawnBank } from '../../bin/testkit.mjs';
 import { today } from '../../bin/infra/time.mjs';
 import { REC_SID, ev, withEnv, pollUntil, createHarness } from './harness.mjs';
@@ -339,7 +339,7 @@ test('context command failure: failed context command omits only that block in o
 });
 
 test('role map: ORCA_TERMINAL_HANDLE splits lead from worker role and fails open on miss', async () => {
-  const b = mkbank(), rDir = mkrepo('oc-role'), br = execFileSync('git', ['symbolic-ref', '--short', 'HEAD'], { cwd: rDir, encoding: 'utf8' }).trim();
+  const b = mkbank(), rDir = mkrepo('oc-role');
   putBank(b, 'rules/global/g.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC GLOBAL RULE\n');
   putBank(b, 'rules/oc-role/r.md', '---\nsource: x\ncreated: 2026-01-01\n---\nOC PROJ RULE\n');
   putBank(b, 'guards/global/inj/GUARD.md', `---\nid: inj\nbehaviour: b\nfact: f\nsource: user order\ncreated: ${today()}\nevent: subagent-start\neffect: inject\n---\nrole guard\n`);

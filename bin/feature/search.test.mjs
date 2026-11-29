@@ -229,7 +229,7 @@ test('plain columns: fts, sem, fts+sem strength shape; cos for fts hits when vec
   assert.equal(row('fts')[1], 'fts'); assert.match(row('fts')[2], /^bm25=\d+\.\d{2}$/);
   assert.equal(row('sem')[1], 'sem'); assert.match(row('sem')[2], /^cos=0\.\d{3}$/);
   assert.equal(row('both')[3], 'Both');
-  assert.ok(lines.every((l, i) => !l.startsWith('knowledge/') || /^  > /.test(lines[i + 1])));
+  assert.ok(lines.every((l, i) => !l.startsWith('knowledge/') || /^ {2}> /.test(lines[i + 1])));
   const f = formatPlain(await searchFull(b, 'common', { mode: 'fts' })).split('\n');
   assert.match(f[0].split('\t')[2], /^bm25=\d+\.\d{2}$/);
   assert.equal(formatPlain({ status: '', hits: [] }), '# no matches');

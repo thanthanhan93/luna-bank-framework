@@ -151,7 +151,7 @@ test('log-stub opencode export: no truncation, write/patch detection, signals, f
     { type: 'assistant', time: { created: 1100 }, content: [{ type: 'tool', id: 'e1', name: 'shell', time: { created: 2000, completed: 2100 }, state: { status: 'error', input: { command: 'make y' }, error: 'ExitPlanMode disabled' } }] }
   ] });
   stub({ session_id: sidC, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' });
-  assert.match(readFileSync(join(dir, ls().find(f => f.includes('33333333'))), 'utf8'), /signals:\n- tool errors: 1\n  - ExitPlanMode disabled\n/);
+  assert.match(readFileSync(join(dir, ls().find(f => f.includes('33333333'))), 'utf8'), /signals:\n- tool errors: 1\n {2}- ExitPlanMode disabled\n/);
 
   const sidD = 'ses_aaaaaaaa44444444';
   stub({ session_id: sidD, cwd: repo, hook_event_name: 'opencode session.execution.succeeded' }, { PATH: '/usr/bin:/bin' });

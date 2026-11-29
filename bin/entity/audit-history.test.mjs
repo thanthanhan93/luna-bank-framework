@@ -10,7 +10,8 @@ const GUARD = { kind: 'guard', week: '2026-W40', platform: 'claude-code', effect
 const NOW = new Date('2026-11-16T10:00:00Z');
 
 test('a bad row throws and nothing is written, even beside a good row', () => {
-  const b = tmp(), { guard, ...bad } = GUARD;
+  const b = tmp(), bad = { ...GUARD };
+  delete bad.guard;
   assert.throws(() => appendRows(b, [bad], NOW), /audit history: guard: .*guard/);
   assert.equal(existsSync(join(b, HISTORY_REL)), false);
   assert.throws(() => appendRows(b, [GUARD, { ...bad, week: '2026-W41' }], NOW), /audit history: guard: /);

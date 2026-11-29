@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, readFileSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
@@ -148,7 +148,7 @@ test('log-stub CLI: agy Stop payload writes stub with user turn, tool use, and e
   assert.match(body, /session: 51fc8b84-f9a9-40d7-8398-6552296f4cd1/);
   assert.match(body, /user turns: 1/);
   assert.match(body, /Use read_file to read package\.json lines 1 to 5, then reply DONE\./);
-  assert.match(body, /signals:\n- tool errors: 1\n  - file does not exist/);
+  assert.match(body, /signals:\n- tool errors: 1\n {2}- file does not exist/);
   assert.doesNotMatch(body, /^closed:/m, 'agy Stop leaves stub open while session lives');
 
   const trChild = join(tmp('agy-tr-child-'), 'transcript_full.jsonl');

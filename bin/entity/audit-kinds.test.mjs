@@ -5,9 +5,11 @@ import { KIND_TABLE, checkRow, sampleRow, missingPaths } from './audit-kinds.mjs
 test('guard row without common fields passes; missing guard is named', () => {
   const row = { platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
   assert.deepEqual(checkRow('guard', row), []);
-  const { platform, effects, ...v1 } = row;
+  const v1 = { ...row };
+  delete v1.platform; delete v1.effects;
   assert.deepEqual(checkRow('guard', v1, 1), [], 'a v1 row passes its own version');
-  const { guard, ...rest } = row;
+  const rest = { ...row };
+  delete rest.guard;
   const p = checkRow('guard', rest);
   assert.equal(p.length, 1);
   assert.match(p[0], /guard/);
@@ -27,7 +29,8 @@ test('every kind accepts its sample row', () => {
 });
 
 test('curate-run v1 rows (no findings) pass at v 1 and report findings missing', () => {
-  const { findings, source, declinedByKind, vetoedByKind, skippedByKind, ...old } = sampleRow('curate-run');
+  const old = { ...sampleRow('curate-run') };
+  for (const k of ['findings', 'source', 'declinedByKind', 'vetoedByKind', 'skippedByKind']) delete old[k];
   assert.deepEqual(checkRow('curate-run', old, 1), []);
   assert.match(checkRow('curate-run', old).join(), /findings/);
   assert.ok(missingPaths('curate-run', { v: 1 }).includes('findings'));

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { tmp, mkbank, mkrepo, g, runT, putIn } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
