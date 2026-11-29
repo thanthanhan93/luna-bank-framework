@@ -47,6 +47,7 @@ function* sessions(bank, sinceMs, root) {
   for (const { cwd, ...s } of [...claudeSessions(sinceMs, root), ...v2ToolSessions(sinceMs)]) if (!(underTmp(cwd) && !underTmp(bank))) yield { ...s, proj: projectOf(cwd) };
 }
 
+/** @param {{ bank?: string, days?: number, root?: string, now?: number }} [opts] */
 export function weeklyUse({ bank = BANK, days = cfg('windows.skill_use_days'), root, now = Date.now() } = {}) {
   const skills = learnedSkills(bank), watched = watchedSkills(bank), hasTrigger = new Set(watched.map(w => w.key));
   if (!skills.length) return [];

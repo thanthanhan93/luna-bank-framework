@@ -37,6 +37,7 @@ function claudeSession(path) {
   return s;
 }
 
+/** @param {{ bank?: string, sinceMs?: number, root?: string, skip?: (entry: { transcript_path: string, mtimeMs: number, lastRecordTs?: number }) => boolean }} opts */
 export function claudeScan({ bank, sinceMs, root, skip = () => false }) {
   const files = recentTranscripts(0, ...(root ? [root] : []));
   const sessions = [];
@@ -50,6 +51,7 @@ export function claudeScan({ bank, sinceMs, root, skip = () => false }) {
 }
 
 // opencode DB: assistant messages of `session_message` hold `content[]` tool items ({ name: 'shell'|'read', state: { input, content: [{ text }] } }); schema read with `sqlite3 -readonly` on opencode.db 2026-11-16.
+/** @param {{ bank?: string, sinceMs?: number, db?: string, skip?: (entry: { sid: unknown, last: number }) => boolean }} opts */
 export function opencodeScan({ bank, sinceMs, db, skip = () => false }) {
   let h;
   try {

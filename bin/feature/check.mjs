@@ -30,7 +30,7 @@ import { sliceMarkdownSections } from './curate/sections.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { registryProblems, versionProblems, PSTACK_MODELS_REL } from '../entity/pstack-models.mjs';
 import { parseLedgerLines, LEDGER_REL } from '../entity/ledger.mjs';
-const ruleChars = scope => rulesOf(scope).reduce((a, [, x]) => a + x.body.trim().length, 0);
+const ruleChars = scope => /** @type {Array<[string, { body: string }]>} */ (rulesOf(scope)).reduce((a, [, x]) => a + x.body.trim().length, 0);
 const descChars = scope => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0);
 
 const FRAMEWORK_DIR = fileURLToPath(new URL('../..', import.meta.url));
@@ -204,7 +204,7 @@ export function checkData(allScopes = false) {
     }
     warn.push(...workDocsWarns(p));
   }
-  const scan = (rel, text) => scanExempt(rel) || text.split('\n').forEach((l, i) => { for (const [name, re] of SECRET_PATTERNS) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
+  const scan = (rel, text) => scanExempt(rel) || text.split('\n').forEach((l, i) => { for (const [name, re] of /** @type {Array<[string, RegExp]>} */ (SECRET_PATTERNS)) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
   for (const k of [...layerDirs(), WORK_DIR, DOCS_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
   for (const g of guardsInScope()) {
     const rel = `guards/${g.scope}/${g.id}`, fx = join(g.dir, 'fixtures');
@@ -215,7 +215,7 @@ export function checkData(allScopes = false) {
   if (existsSync(ledF)) {
     const raw = readFileSync(ledF, 'utf8');
     for (const { line, problem } of parseLedgerLines(raw)) if (problem) bad.push(`${LEDGER_REL}:${line}: ${problem}`);
-    raw.split('\n').forEach((l, i) => { for (const [name, re] of SECRET_PATTERNS) if (re.test(l)) bad.push(`${LEDGER_REL}:${i + 1}: possible secret (${name}); remove or rotate`); });
+    raw.split('\n').forEach((l, i) => { for (const [name, re] of /** @type {Array<[string, RegExp]>} */ (SECRET_PATTERNS)) if (re.test(l)) bad.push(`${LEDGER_REL}:${i + 1}: possible secret (${name}); remove or rotate`); });
   }
   const pr = protocolOutput(), gl = glossaryOutput();
   shared.glossary = gl.length; shared.protocol = pr.length;
@@ -260,6 +260,7 @@ function workDocsWarns(p) {
   ];
 }
 const issueLines = l => { const [head, ...rest] = l.split('\n'); return [head, ...rest.map(h => `  ${h}`)]; };
+/** @type {Array<[string, RegExp]>} */
 const WARN_GROUPS = [
   ['Guards', /^warn: guards\//],
   ['Log format', /^warn: work\/.*\/log\//],
@@ -268,7 +269,8 @@ const WARN_GROUPS = [
   ['Settings', /^warn: ~\//],
 ];
 function groupWarns(warn) {
-  const by = new Map([...WARN_GROUPS.map(([n]) => [n, []]), ['Other', []]]);
+  /** @type {Map<string, string[]>} */
+  const by = new Map([...WARN_GROUPS.map(([n]) => /** @type {[string, string[]]} */ ([n, []])), ['Other', []]]);
   for (const m of warn) by.get(WARN_GROUPS.find(([, re]) => re.test(m))?.[0] ?? 'Other').push(m);
   return [...by].filter(([, ms]) => ms.length);
 }

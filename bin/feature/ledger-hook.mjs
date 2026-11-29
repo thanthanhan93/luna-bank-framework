@@ -304,16 +304,20 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
   }
 }
 
+/**
+ * @param {Record<string, unknown>} event
+ * @param {{ cli?: string, bank?: string, env?: NodeJS.ProcessEnv }} [opts]
+ */
 export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = process.env } = {}) {
   if (!event || typeof event !== 'object' || Array.isArray(event)) return;
   const cli = cliArg || event.cli || '?';
   const cwd = event.cwd || process.cwd();
   const hook = event.hook_event_name;
   if (hook === 'PostToolUse') {
-    const tool = event.tool_name;
+    const tool = /** @type {string} */ (event.tool_name);
     if (AGENT_TOOLS.has(tool)) return handleSubagentDispatch(event, { bank, cwd, env, cli });
     if (tool === 'Bash') {
-      const cmd = String(event.tool_input?.command ?? '');
+      const cmd = String(/** @type {{ command?: unknown } | undefined} */ (event.tool_input)?.command ?? '');
       const { segments, heredocs } = splitCommandSegments(cmd);
       for (let i = 0; i < segments.length; i++) {
         const seg = segments[i];

@@ -147,7 +147,7 @@ function pstackClaudeStep(claudeDir, ver, ctx) {
   }
   const pinnedSource = `${PSTACK_CLAUDE_URL}#v${ver}`;
   const mktList = spawnSync('claude', ['plugin', 'marketplace', 'list'], { encoding: 'utf8' });
-  if (mktList.error?.code === 'ENOENT') {
+  if (/** @type {NodeJS.ErrnoException | undefined} */ (mktList.error)?.code === 'ENOENT') {
     console.log('claude not found; run:');
     if (mkt && !isPinnedMarketplace(mkt, ver)) console.log(`  claude plugin marketplace remove ${PSTACK_MKT}`);
     console.log(`  claude plugin marketplace add ${pinnedSource}`);
@@ -194,7 +194,7 @@ function pstackAgyStep(claudeDir, geminiDir, ver, srcDir = '', isCleanClone = fa
   if (!existsSync(geminiDir)) return true;
   if (agyPstackVersion(geminiDir) === ver) { ctx.say('ok', `agy plugin pstack@${ver}`); return true; }
   const list = spawnSync('agy', ['plugin', 'list', '--json'], { encoding: 'utf8' });
-  if (list.error?.code === 'ENOENT') { console.log('agy not found; run: agy plugin install <pstack-dir>'); return true; }
+  if (/** @type {NodeJS.ErrnoException | undefined} */ (list.error)?.code === 'ENOENT') { console.log('agy not found; run: agy plugin install <pstack-dir>'); return true; }
   if (list.error || list.status !== 0) {
     console.log('bank setup: agy plugin list failed');
     ctx.addConflict();

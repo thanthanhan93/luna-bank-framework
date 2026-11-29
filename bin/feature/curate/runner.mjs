@@ -48,7 +48,7 @@ export function claudeArgv({ role, runDir, bank, prompt }) {
 }
 
 export function runnerEnv(env = process.env) {
-  const rest = { ...bgEnv(env) };
+  const rest = /** @type {Record<string, string | undefined>} */ ({ ...bgEnv(env) });
   delete rest.ANTHROPIC_BASE_URL;
   delete rest.ANTHROPIC_API_KEY;
   const agentTimeoutMs = cfg('curate.agent_timeout_ms', env);

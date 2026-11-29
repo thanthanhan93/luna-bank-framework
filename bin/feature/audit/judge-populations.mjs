@@ -340,6 +340,7 @@ function popJ10({ bank, week }) {
   return okPop(items, id => [id]);
 }
 
+/** @type {Array<{ id: string, weekOffset?: number, labels: string[], populate: (opts: { bank?: string, week?: string, judgedWeek?: string, repo?: string, now?: number }) => { status: string, items?: Array<Record<string, unknown>>, reason?: string, error?: string } }>} */
 export const JUDGE_REGISTRY = [
   { id: 'J1', labels: ['yes', 'no'], populate: popJ1 },
   { id: 'J2', labels: ['catchable', 'not-catchable', 'unknown'], populate: () => noPop('PR diff and introducing-PR blame lookup not implemented') },

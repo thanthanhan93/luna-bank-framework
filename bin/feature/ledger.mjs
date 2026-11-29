@@ -86,7 +86,7 @@ function readSubcommand(args, { bank = BANK, cwd = process.cwd(), lookupPrs = pr
     console.error(`bank: ledger: invalid --since '${since}' (use YYYY-MM-DD, Nd, or ISO timestamp)`);
     return 2;
   }
-  const rows = readActions({ project: proj, item, since, actor, session, bank });
+  const rows = readActions(/** @type {Parameters<typeof readActions>[0]} */ (/** @type {unknown} */ ({ project: proj, item, since, actor, session, bank })));
   for (const line of formatLedgerLines(rows, { cwd, lookupPrs })) console.log(line);
   return 0;
 }

@@ -234,7 +234,7 @@ function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, sk
       try { appendRunEnd(cacheDir, { run: S.id || basename(S.runDir), project, state, ...extra, costUsd: round(callCost), costUnknown: callUnknown, durationMs: Date.now() - t0Run, ...mark }); } catch (e) { console.error(`bank: appendRunEnd: ${e.message}`); }
     },
     finding: f => { if (S.runDir) appendFinding(S.runDir, { step: currentStep, ...f }); },
-    fail: (at, error) => { if (S.runDir) { appendFinding(S.runDir, { step: at, severity: 'fail', message: error }); writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); S.end(STATES.failed, { step: at, class: failClass(error) }); } return 1; },
+    fail: (at, error) => { if (S.runDir) { appendFinding(S.runDir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: at, severity: 'fail', message: error }))); writeStatus(S.runDir, { state: STATES.failed, project, step: at, error, ...costFields(), ...mark }); S.end(STATES.failed, { step: at, class: failClass(error) }); } return 1; },
     step: s => { currentStep = s; heartbeat({ step: s }); },
     curate: (sub, ...a) => cli(['curate', sub, ...a]),
     ctxOf: role => { const r = cli(['context', 'agent', role]); return r.code === 0 && r.stdout.trim() ? r.stdout.trim() : null; },

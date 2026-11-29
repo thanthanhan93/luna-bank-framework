@@ -29,7 +29,7 @@ export const protocolOutput = () => (protocol() || `bank: protocol.md missing at
 const RULES_HEAD = '# Bank rules: lessons that apply to this work; follow them\n\n';
 const RULES_PAST_CAP = '\n\n# Bank rules past the output cap: Read each file now and follow it\n';
 export function rulesOutput(proj, global = false, max = Infinity) {
-  const rs = [...(global ? rulesOf('global') : []), ...(proj ? rulesOf(proj) : [])].map(([rel, p]) => [join(BANK, rel), p.body.trim()]).filter(([, b]) => b);
+  const rs = /** @type {Array<[string, { body: string }]>} */ ([...(global ? rulesOf('global') : []), ...(proj ? rulesOf(proj) : [])]).map(([rel, p]) => [join(BANK, rel), p.body.trim()]).filter(([, b]) => b);
   if (!rs.length) return '\n';
   const out = k => RULES_HEAD + rs.slice(0, k).map(r => r[1]).join('\n\n') + (k < rs.length ? RULES_PAST_CAP + rs.slice(k).map(([f]) => `- ${f}`).join('\n') : '') + '\n';
   let k = rs.length;

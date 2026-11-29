@@ -45,6 +45,7 @@ function writeSkill(st, skillDir, skillFile, text) {
   renameSync(tmpFile, skillFile);
 }
 
+/** @param {{ destDir?: string, dryRun?: boolean, fetchFn?: typeof fetch, dependencies?: typeof DEPENDENCY_SKILLS, timeoutMs?: number }} [opts] */
 export async function installDependencySkills({
   destDir = skillsHome(),
   dryRun = false,

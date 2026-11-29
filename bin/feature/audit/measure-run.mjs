@@ -45,6 +45,11 @@ const missingFields = (m, rowsByKind) => {
   return [...out].sort();
 };
 
+/**
+ * @param {{ id: string, unit: string, current?: boolean, window: unknown, inputs: { kinds: Record<string, string[]>, forever?: string[] }, compute: (rows: Record<string, unknown[]>, ctx: { period: string, now: number, forever: Record<string, unknown> }) => Array<{ suffix?: string, period?: string, value: number | null, n: number, unit?: string, missing?: string[], covers?: unknown }> }} m
+ * @param {Record<string, Array<Record<string, unknown>>>} rowsByKind
+ * @param {{ now?: number, forever?: Record<string, unknown> }} [opts]
+ */
 export function runMeasure(m, rowsByKind, { now, forever = {} } = {}) {
   const out = [];
   try {
@@ -58,6 +63,7 @@ export function runMeasure(m, rowsByKind, { now, forever = {} } = {}) {
   return out;
 }
 
+/** @param {{ bank?: string, now?: number, ids?: string[] | null, offline?: boolean, list?: typeof MEASURES, loaders?: typeof FOREVER }} [opts] */
 export async function runMeasures({ bank, now = Date.now(), ids = null, offline = false, list = MEASURES, loaders = FOREVER } = {}) {
   const results = [], skippedRows = [], skippedMeasures = [], foreverCache = new Map();
   for (const { name, load } of list) {
