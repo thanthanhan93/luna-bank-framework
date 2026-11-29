@@ -49,7 +49,7 @@ Nếu quên lệnh hoặc muốn hỏi cách cấu hình, dùng `/poteto-help` (
 
 ## 3. Bản đồ quan hệ playbook — skill — principle — agent
 
-Các quan hệ dưới đây được rút trực tiếp bằng grep từ 22 file trong `skills/poteto-mode/playbooks/` và mục `Non-negotiables` của `skills/poteto-mode/SKILL.md`.
+Các quan hệ dưới đây được đọc trực tiếp từ 22 file trong `skills/poteto-mode/playbooks/` và mục `Non-negotiables` của `skills/poteto-mode/SKILL.md` (grep chỉ dùng để tìm ứng viên).
 Mọi playbook sửa code hoặc tạo tài liệu đều chịu thêm ràng buộc nền của `poteto-mode` (`/deslop` trước commit, `no-comments` trước review, `unslop` + `technical-writing` cho văn bản, `poteto-agent` cho subagent).
 
 ### Nhóm Code & Thiết kế
@@ -63,14 +63,16 @@ flowchart LR
     BugFix["bug-fix"] --> TDD["tdd"]
     BugFix --> Why["why"]
     Refactor["refactoring"] --> PMin["principle-minimize-reader-load"]
+    Refactor --> OpenPR["opening-a-pr"]
+    Visual["visual-parity"] --> OpenPR
     Proto["prototype"] --> PExhaust["principle-exhaust-the-design-space"]
 ```
 
 - **`feature`**: gọi `architect`, `arena` (khi có nhiều hướng hợp lệ), `interrogate` (khi thiết kế gây tranh cãi), các principle `principle-model-the-domain`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`, rồi chạy `opening-a-pr` ở bước cuối.
 - **`bug-fix`**: dùng `how`/`why` truy vết và xem lịch sử hồi quy, chạy `tdd` khi có test cục bộ rẻ, dùng `architect` hoặc `interrogate` sau khi có bằng chứng cơ chế lỗi, giữ `principle-sequence-verifiable-units`, rồi chạy `opening-a-pr`.
-- **`refactoring`**: dùng `architect`, `figure-it-out`, và kích hoạt nhóm principle tinh gọn (`principle-foundational-thinking`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-migrate-callers-then-delete-legacy-apis`, `principle-subtract-before-you-add`, `principle-redesign-from-first-principles`, `principle-model-the-domain`, `principle-prove-it-works`, `principle-sequence-verifiable-units`).
+- **`refactoring`**: dùng `architect`, `figure-it-out`, kích hoạt nhóm principle tinh gọn (`principle-foundational-thinking`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-migrate-callers-then-delete-legacy-apis`, `principle-subtract-before-you-add`, `principle-redesign-from-first-principles`, `principle-model-the-domain`, `principle-prove-it-works`, `principle-sequence-verifiable-units`), rồi chạy `opening-a-pr`.
 - **`prototype`**: dùng `architect`, `principle-exhaust-the-design-space`, sau đó nối tiếp sang `feature` nếu giữ hướng đã chọn.
-- **`visual-parity`**: áp dụng `principle-separate-before-serializing-shared-state` khi nhiều nhánh hoặc tác vụ chạm UI cùng lúc.
+- **`visual-parity`**: áp dụng `principle-separate-before-serializing-shared-state` khi nhiều nhánh hoặc tác vụ chạm UI cùng lúc, rồi chạy `opening-a-pr`.
 
 ### Nhóm Điều tra & Hiệu năng
 
@@ -81,29 +83,31 @@ flowchart LR
     Inv -.->|"Nếu cần sửa code"| BugFeat["bug-fix / feature"]
     Perf["perf-issue"] --> Bench["benchmark-checklist"]
     Perf --> Hill["hillclimb"]
+    Perf --> OpenPR3["opening-a-pr"]
     Hill --> Lever["principle-build-the-lever"]
+    Hill --> OpenPR3
     Foren["runtime/trace-forensics"] --> GuardCtx["principle-guard-the-context-window"]
     Foren -.->|"Sau khi rõ nguyên nhân"| PerfBug["bug-fix / perf-issue"]
 ```
 
 - **`investigation`**: dùng `unslop` cho câu trả lời và `why` khi câu hỏi là về lý do thiết kế; nếu phát hiện cần sửa code thì bàn giao sang `bug-fix` hoặc `feature` (không gọi `how`, `architect` hay `babysit`).
-- **`perf-issue`**: dựa vào `architect`, `benchmark-checklist`, `principle-sequence-verifiable-units`, và chuyển sang `hillclimb` khi cần tối ưu lặp nhiều vòng.
-- **`hillclimb`**: phối hợp `autonomous-run`, `perf-issue`, `benchmark-checklist`, `show-me-your-work` và các principle (`principle-build-the-lever`, `principle-guard-the-context-window`, `principle-laziness-protocol`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`).
-- **`runtime-forensics`** và **`trace-forensics`**: đều áp dụng `principle-guard-the-context-window` (đẩy log lớn cho subagent đọc); `runtime-forensics` bàn giao sang `bug-fix` hoặc `perf-issue` khi đã rõ nguyên nhân.
+- **`perf-issue`**: dựa vào `architect`, `benchmark-checklist`, `principle-sequence-verifiable-units`, chuyển sang `hillclimb` khi cần tối ưu lặp nhiều vòng, rồi chạy `opening-a-pr`.
+- **`hillclimb`**: phối hợp `autonomous-run`, `perf-issue`, `benchmark-checklist`, `show-me-your-work`, các principle (`principle-build-the-lever`, `principle-guard-the-context-window`, `principle-laziness-protocol`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`), rồi chạy `opening-a-pr`.
+- **`runtime-forensics`** và **`trace-forensics`**: đều áp dụng `principle-guard-the-context-window` (đẩy log lớn cho subagent đọc) và đều bàn giao sang `bug-fix` hoặc `perf-issue` khi đã rõ nguyên nhân.
 
 ### Nhóm PR & Bàn giao nhánh
 
 ```mermaid
 flowchart LR
     OpenPR["opening-a-pr"] --> Deslop["deslop"]
-    Ship["shipping"] --> BabysitPB["babysit playbook"]
+    Ship["shipping"] -->|"Xử lý BLOCKER từ watcher"| BabysitPB["babysit playbook"]
     Clean["worktree-cleanup"] --> Lever2["principle-build-the-lever"]
     Clean --> GuardCtx2["principle-guard-the-context-window"]
 ```
 
 - **`opening-a-pr`**: chạy `deslop` trước khi commit; không tự gọi `why` hay `babysit`.
 - **`babysit` (playbook)**: thay thế trực tiếp skill `babysit` đi kèm plugin (`babysit.md:3`, `poteto-mode/SKILL.md:30`), không định tuyến sang skill đó.
-- **`shipping`**: gọi playbook `babysit` để đưa từng PR trong stack về trạng thái sẵn sàng merge trước khi hạ cánh.
+- **`shipping`**: ở bước 5 (`shipping.md:15`), chuyển các lý do `BLOCKER` từ watcher sang `playbooks/babysit.md` để xử lý.
 - **`worktree-cleanup`**: dùng `principle-build-the-lever`, `principle-encode-lessons-in-structure`, `principle-guard-the-context-window`, `principle-prove-it-works` để kiểm tra transcript trước khi xóa worktree.
 
 ### Nhóm Chạy dài & Đa pha
@@ -132,11 +136,12 @@ flowchart LR
 flowchart LR
     Eval["eval"] --> Arena2["arena"]
     Auth["authoring-a-skill"] --> Encode["principle-encode-lessons-in-structure"]
+    Auth --> OpenPR4["opening-a-pr"]
     Thermos["thermos"] --> TNR["thermo-nuclear-review-subagent"]
     Thermos --> TNCQ["thermo-nuclear-code-quality-review-subagent"]
 ```
 
-- **`authoring-a-skill`**: bám `principle-encode-lessons-in-structure`.
+- **`authoring-a-skill`**: bám `principle-encode-lessons-in-structure` và kết thúc bằng `opening-a-pr`.
 - **`eval`**: chạy thử nghiệm mù qua `arena` (chấm chéo đa model với nhãn ẩn danh).
 - **`thermos`**: skill review độc lập gọi song song hai agent `thermo-nuclear-review-subagent` và `thermo-nuclear-code-quality-review-subagent`.
 

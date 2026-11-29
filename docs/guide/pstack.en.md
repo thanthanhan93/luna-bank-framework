@@ -49,7 +49,7 @@ If you forget a command or need setup guidance, use `/poteto-help` (`skills/pote
 
 ## 3. Relationship map: playbooks, skills, principles, and agents
 
-The relations below are derived by grepping the 22 files in `skills/poteto-mode/playbooks/` and the `Non-negotiables` section of `skills/poteto-mode/SKILL.md`.
+The relations below are read directly from the 22 files in `skills/poteto-mode/playbooks/` and the `Non-negotiables` section of `skills/poteto-mode/SKILL.md` (grep was used only to find candidates).
 Every code-editing or doc-writing playbook also inherits `poteto-mode` baseline rules (`/deslop` before commit, `no-comments` before review, `unslop` + `technical-writing` for prose, `poteto-agent` for subagents).
 
 ### Code & Design
@@ -63,14 +63,16 @@ flowchart LR
     BugFix["bug-fix"] --> TDD["tdd"]
     BugFix --> Why["why"]
     Refactor["refactoring"] --> PMin["principle-minimize-reader-load"]
+    Refactor --> OpenPR["opening-a-pr"]
+    Visual["visual-parity"] --> OpenPR
     Proto["prototype"] --> PExhaust["principle-exhaust-the-design-space"]
 ```
 
 - **`feature`**: calls `architect`, `arena` (when multiple valid shapes exist), `interrogate` (when design is contested), principles `principle-model-the-domain`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`, and runs `opening-a-pr` at the final step.
 - **`bug-fix`**: uses `how`/`why` for tracing and regression history, `tdd` when a cheap local test exists, `architect` or `interrogate` after runtime evidence confirms the mechanism, `principle-sequence-verifiable-units`, and ends with `opening-a-pr`.
-- **`refactoring`**: uses `architect`, `figure-it-out`, and applies cleanup principles (`principle-foundational-thinking`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-migrate-callers-then-delete-legacy-apis`, `principle-subtract-before-you-add`, `principle-redesign-from-first-principles`, `principle-model-the-domain`, `principle-prove-it-works`, `principle-sequence-verifiable-units`).
+- **`refactoring`**: uses `architect`, `figure-it-out`, applies cleanup principles (`principle-foundational-thinking`, `principle-laziness-protocol`, `principle-minimize-reader-load`, `principle-migrate-callers-then-delete-legacy-apis`, `principle-subtract-before-you-add`, `principle-redesign-from-first-principles`, `principle-model-the-domain`, `principle-prove-it-works`, `principle-sequence-verifiable-units`), and ends with `opening-a-pr`.
 - **`prototype`**: uses `architect` and `principle-exhaust-the-design-space`, then continues into `feature` if kept.
-- **`visual-parity`**: applies `principle-separate-before-serializing-shared-state` across concurrent UI work.
+- **`visual-parity`**: applies `principle-separate-before-serializing-shared-state` across concurrent UI work, and ends with `opening-a-pr`.
 
 ### Investigation & Performance
 
@@ -81,29 +83,31 @@ flowchart LR
     Inv -.->|"If code change needed"| BugFeat["bug-fix / feature"]
     Perf["perf-issue"] --> Bench["benchmark-checklist"]
     Perf --> Hill["hillclimb"]
+    Perf --> OpenPR3["opening-a-pr"]
     Hill --> Lever["principle-build-the-lever"]
+    Hill --> OpenPR3
     Foren["runtime/trace-forensics"] --> GuardCtx["principle-guard-the-context-window"]
     Foren -.->|"Once cause is known"| PerfBug["bug-fix / perf-issue"]
 ```
 
 - **`investigation`**: applies `unslop` to the reply and `why` for rationale questions; if a code change follows, hands back to `bug-fix` or `feature` (does not invoke `how`, `architect`, or `babysit`).
-- **`perf-issue`**: uses `architect`, `benchmark-checklist`, `principle-sequence-verifiable-units`, and escalates to `hillclimb` for iterative optimization.
-- **`hillclimb`**: combines `autonomous-run`, `perf-issue`, `benchmark-checklist`, `show-me-your-work`, and principles (`principle-build-the-lever`, `principle-guard-the-context-window`, `principle-laziness-protocol`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`).
-- **`runtime-forensics`** and **`trace-forensics`**: both apply `principle-guard-the-context-window` (offloading bulk logs to subagents); `runtime-forensics` hands back to `bug-fix` or `perf-issue` once the cause is known.
+- **`perf-issue`**: uses `architect`, `benchmark-checklist`, `principle-sequence-verifiable-units`, escalates to `hillclimb` for iterative optimization, and ends with `opening-a-pr`.
+- **`hillclimb`**: combines `autonomous-run`, `perf-issue`, `benchmark-checklist`, `show-me-your-work`, principles (`principle-build-the-lever`, `principle-guard-the-context-window`, `principle-laziness-protocol`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`), and ends with `opening-a-pr`.
+- **`runtime-forensics`** and **`trace-forensics`**: both apply `principle-guard-the-context-window` (offloading bulk logs to subagents), and both hand back to `bug-fix` or `perf-issue` once the cause is known.
 
 ### PR & Branch Delivery
 
 ```mermaid
 flowchart LR
     OpenPR["opening-a-pr"] --> Deslop["deslop"]
-    Ship["shipping"] --> BabysitPB["babysit playbook"]
+    Ship["shipping"] -->|"Route watcher BLOCKERs"| BabysitPB["babysit playbook"]
     Clean["worktree-cleanup"] --> Lever2["principle-build-the-lever"]
     Clean --> GuardCtx2["principle-guard-the-context-window"]
 ```
 
 - **`opening-a-pr`**: runs `deslop` before commit; does not start `why` or `babysit`.
 - **`babysit` (playbook)**: supersedes the bundled `babysit` skill (`babysit.md:3`, `poteto-mode/SKILL.md:30`), so requests do not route to that skill.
-- **`shipping`**: invokes the `babysit` playbook to drive each PR in the stack to merge-ready before landing.
+- **`shipping`**: in step 5 (`shipping.md:15`), routes watcher `BLOCKER` reasons through `playbooks/babysit.md`.
 - **`worktree-cleanup`**: uses `principle-build-the-lever`, `principle-encode-lessons-in-structure`, `principle-guard-the-context-window`, and `principle-prove-it-works` to verify active chats before deleting worktrees.
 
 ### Long-running & Multi-phase
@@ -132,11 +136,12 @@ flowchart LR
 flowchart LR
     Eval["eval"] --> Arena2["arena"]
     Auth["authoring-a-skill"] --> Encode["principle-encode-lessons-in-structure"]
+    Auth --> OpenPR4["opening-a-pr"]
     Thermos["thermos"] --> TNR["thermo-nuclear-review-subagent"]
     Thermos --> TNCQ["thermo-nuclear-code-quality-review-subagent"]
 ```
 
-- **`authoring-a-skill`**: applies `principle-encode-lessons-in-structure`.
+- **`authoring-a-skill`**: applies `principle-encode-lessons-in-structure` and ends with `opening-a-pr`.
 - **`eval`**: runs blind multi-model evaluations via `arena`.
 - **`thermos`**: standalone review skill that runs `thermo-nuclear-review-subagent` and `thermo-nuclear-code-quality-review-subagent` in parallel.
 
