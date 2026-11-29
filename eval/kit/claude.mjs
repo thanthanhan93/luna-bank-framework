@@ -1,4 +1,4 @@
-// Headless claude -p runner and stream-json parser. Used by: eval/probe/probe.mjs, eval/trigger/trigger.mjs.
+// Headless claude -p runner and stream-json parser. Used by: eval/probe/probe.mjs, eval/trigger/trigger.mjs, eval/ab/.
 import { spawn as nodeSpawn } from 'node:child_process';
 import { envAllowlist } from './sandbox.mjs';
 
@@ -42,7 +42,7 @@ export function parseStream(raw) {
   const cost = typeof resEv?.total_cost_usd === 'number' ? resEv.total_cost_usd : 0;
   const isError = Boolean(resEv?.is_error) || (!resEv && sawError) || (!resEv && events.length === 0);
 
-  return { cost, toolUses, text, isError };
+  return { cost, toolUses, text, isError, events, resultEvent: resEv };
 }
 
 export function buildClaudeArgs({
@@ -52,8 +52,21 @@ export function buildClaudeArgs({
   sandboxed = false,
   tools = undefined,
   maxTurns = null,
+  outputFormat = 'stream-json',
+  systemPromptFile = null,
+  allowedTools = null,
+  disableSlashCommands = false,
+  noSessionPersistence = false,
+  addDirs = [],
 } = {}) {
-  const args = ['-p', prompt, '--model', model, '--output-format', 'stream-json', '--verbose'];
+  const args = prompt !== undefined && prompt !== null ? ['-p', prompt] : ['-p'];
+  args.push('--model', model);
+  if (systemPromptFile) {
+    args.push('--system-prompt-file', systemPromptFile);
+  }
+  if (outputFormat !== null && outputFormat !== undefined) {
+    args.push('--output-format', outputFormat, '--verbose');
+  }
   if (maxBudgetUsd !== null && maxBudgetUsd !== undefined) {
     args.push('--max-budget-usd', String(maxBudgetUsd));
   }
@@ -63,31 +76,67 @@ export function buildClaudeArgs({
   if (tools !== undefined && tools !== null) {
     args.push('--tools', String(tools));
   }
+  if (allowedTools) {
+    const list = Array.isArray(allowedTools) ? allowedTools : [String(allowedTools)];
+    args.push('--allowedTools', ...list);
+  }
+  if (disableSlashCommands) {
+    args.push('--disable-slash-commands');
+  }
+  if (noSessionPersistence) {
+    args.push('--no-session-persistence');
+  }
   if (maxTurns !== null && maxTurns !== undefined) {
     args.push('--max-turns', String(maxTurns));
+  }
+  for (const dir of addDirs) {
+    args.push('--add-dir', dir);
   }
   return args;
 }
 
 export async function runClaude({
   prompt,
+  stdin = undefined,
   cwd = process.cwd(),
   model = 'role-fast',
   maxBudgetUsd = null,
   sandboxed = false,
   tools = undefined,
   maxTurns = null,
+  outputFormat = 'stream-json',
+  systemPromptFile = null,
+  allowedTools = null,
+  disableSlashCommands = false,
+  noSessionPersistence = false,
+  addDirs = [],
   configDir,
   bankDir,
   settingsPath,
+  env: customEnv = undefined,
   timeoutMs = claudeTimeoutMs(),
   spawn = nodeSpawn,
 } = {}) {
-  const args = buildClaudeArgs({ prompt, model, maxBudgetUsd, sandboxed, tools, maxTurns });
-  const env = envAllowlist({ settingsPath, configDir, bankDir });
+  const args = buildClaudeArgs({
+    prompt,
+    model,
+    maxBudgetUsd,
+    sandboxed,
+    tools,
+    maxTurns,
+    outputFormat,
+    systemPromptFile,
+    allowedTools,
+    disableSlashCommands,
+    noSessionPersistence,
+    addDirs,
+  });
+  const env = customEnv ?? envAllowlist({ settingsPath, configDir, bankDir });
+  const stdio = stdin !== undefined ? ['pipe', 'pipe', 'pipe'] : ['ignore', 'pipe', 'pipe'];
+  const t0 = Date.now();
 
   return new Promise((resolve) => {
-    const child = spawn('claude', args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('claude', args, { cwd, env, stdio });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -101,13 +150,14 @@ export async function runClaude({
     child.stderr?.on('data', (chunk) => { stderr += chunk; });
     child.on('error', (err) => {
       clearTimeout(timer);
-      resolve({ code: 1, stdout, stderr: `${stderr}\n${err.message}`, timedOut, cost: 0, toolUses: [], text: '', isError: true });
+      resolve({ code: 1, stdout, stderr: `${stderr}\n${err.message}`, timedOut, durationMs: Date.now() - t0, cost: 0, toolUses: [], text: '', isError: true, events: [], resultEvent: null });
     });
     child.on('close', (code) => {
       clearTimeout(timer);
       const parsed = parseStream(stdout);
       const isError = timedOut || code !== 0 || parsed.isError;
-      resolve({ code: code ?? 1, stdout, stderr, timedOut, ...parsed, isError });
+      resolve({ code: code ?? 1, stdout, stderr, timedOut, durationMs: Date.now() - t0, ...parsed, isError });
     });
+    if (stdin !== undefined) child.stdin?.end(stdin);
   });
 }

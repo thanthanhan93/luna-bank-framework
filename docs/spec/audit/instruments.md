@@ -103,7 +103,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 **Script.**
 - Measure id `verified-test-after-last-commit`, unit share.
 - Inputs: merged PRs; `orca-run` rows linked by `pr`; in the run, assistant `tool_use` `name: "Bash"` with `input.command`, and its `toolUseResult` (`stdout`, `stderr`, `interrupted`).
-- Steps: (1) find the last Bash command matching `git commit` before the PR's `mergedAt`; (2) look for a later Bash command matching the repo test command (`node --test`) or `eval/run.mjs`, not `interrupted`; (3) value = PRs with one / linked orchestrate PRs.
+- Steps: (1) find the last Bash command matching `git commit` before the PR's `mergedAt`; (2) look for a later Bash command matching the repo test command (`node --test`) or `eval/ab/session/run.mjs`, not `interrupted`; (3) value = PRs with one / linked orchestrate PRs.
 - Population: `orca-run` rows with `end: "merge"` in 30 days.
 - Helper for the judge: whether the body contains the first 7 characters of `headRefOid`.
 
@@ -177,7 +177,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 - `guard-block-fires-per-session` (`bin/feature/audit/measure/guard-block-fires-per-session.mjs`): `block` fires per session, per guard and platform, from `guard` v2 rows over the `guard-sessions` count (sessions over all guards). v1 guard rows are not read: a week with v1 rows only is reported missing; signal files are pruned at 30 days, so v2 starts with the last 30 days. Because platform classification folds every non-`ses*` signal file stem into `claude-code`, pre-removal weeks `<= 2026-W47` (e.g. `2026-W46` in `audit/history.jsonl`) include `pi-split` in `missing` on `.claude-code` (alongside `eval-rule`); weeks `>= 2026-W48` omit `pi-split`.
 - `guard-inject-fires-per-session` (`bin/feature/audit/measure/guard-inject-fires-per-session.mjs`): the same for `inject` fires.
 - Inputs: `~/bank/.cache/guards/<p>/<date>-<sid8>.jsonl`, records `{ts, guard, version, kind, effect?, result?, agent_id?, detail?}` (`docs/spec/memory/guards.md` § Signal file); on 2026-11-15, 71 files, kinds `run` 89614, `fire` 615, `dispatcher` 164, effects `inject` 566 and `block` 49, `result` on 0 records.
-  Eval results `eval/results/*.json`, `results[]` with `group`, `id`, `pass`; questions with `group: 'rule'` are 4 of 26 in `eval/questions.mjs`.
+  Eval results `eval/ab/session/results/*.json`, `results[]` with `group`, `id`, `pass`; questions with `group: 'rule'` are 4 of 26 in `eval/ab/session/questions.mjs`.
 - Steps: (1) sessions = signal files; (2) per guard, `block` fires / sessions and `inject` fires / sessions; (3) eval: `rule` questions with `pass: false` / `rule` questions in the latest result file.
 - A `block` fire is a stopped attempt, not a held violation; violations that no guard covers stay invisible to this script.
 - Missing: history across machines and the 30-day deletion (R6, the snapshot kind `guard`); eval results are not current (newest file 2026-10-17).
@@ -294,7 +294,7 @@ The audit scripts read data files in a working directory built by `extract.py`, 
 
 **Script.**
 - Measure ids `faster-research-calls-ratio` and `faster-research-seconds-ratio`, unit ratio.
-- Inputs: `eval/results/*.json`, `results[]` fields `group`, `id`, `pass`, `toolCalls` (a count of every tool call); the `claude -p` stream `result` event is not kept.
+- Inputs: `eval/ab/session/results/*.json`, `results[]` fields `group`, `id`, `pass`, `toolCalls` (a count of every tool call); the `claude -p` stream `result` event is not kept.
 - Steps: run both arms with `--repeat 3` on questions of `group` `recall`, `temporal`, `stale`; per question, median `toolCalls` with bank / without; median over questions.
 - Missing: seconds (R7); `toolCalls` counts all calls, not those before the first answer.
 

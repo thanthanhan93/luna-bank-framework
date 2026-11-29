@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { evalEnv } from './env.mjs';
-import { callEnv } from './curate-roles/run.mjs';
+import { callEnv } from './ab/curate-roles/run.mjs';
 
 test('evalEnv: strips ORCA_* and unknown parent vars while keeping PATH, HOME, and 9router mapping', () => {
   const src = {
