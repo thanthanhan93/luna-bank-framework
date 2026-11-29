@@ -57,11 +57,15 @@ test('findOldWording finds remaining occurrences by file without line numbers', 
   assert.deepEqual(hits, [{ file: 'prompts/a.md', term: 'old phrase' }]);
 });
 
-test('affectedCurateRoles maps changed curate files to roles', () => {
+test('affectedCurateRoles maps changed curate files and curate-<role>.md agent files to roles', () => {
   assert.deepEqual(affectedCurateRoles(['prompts/protocol/log.md']), ['extractor']);
+  assert.deepEqual(
+    affectedCurateRoles(['prompts/commands/curate/agents/curate-writer.md']),
+    ['writer'],
+  );
 });
 
-test('checkCurateSliceValues fails when cited number or key is absent from sliceOut', () => {
+test('checkCurateSliceValues fails when cited number or key in changed sliced lines is absent from sliceOut', () => {
   const changed = ['1. Keep at most 42 items and check BANK_CTX_WARN_TOKENS.'];
   assert.deepEqual(checkCurateSliceValues('extractor', changed, 'Keep at most 42 items and check BANK_CTX_WARN_TOKENS.'), []);
   assert.deepEqual(
@@ -71,6 +75,49 @@ test('checkCurateSliceValues fails when cited number or key is absent from slice
   assert.deepEqual(
     checkCurateSliceValues('extractor', changed, 'check BANK_CTX_WARN_TOKENS'),
     ['context agent extractor slice missing cited value: 42'],
+  );
+});
+
+test('step 5 scopes protocol checks to changed lines inside sliced headings only', () => {
+  const protocolDoc = [
+    '# Sample protocol',
+    '## Unsliced heading',
+    'Limit unsliced section to 999 items.',
+    '## Failures',
+    'Existing sliced line with 12 items.',
+    'Added sliced line with 77 items.',
+  ].join('\n');
+  const sliceOut = '## Failures\nExisting sliced line with 12 items.';
+
+  assert.deepEqual(
+    checkCurateSliceValues(
+      'extractor',
+      [{ file: 'prompts/protocol/log.md', content: protocolDoc, changedLines: new Set() }],
+      sliceOut,
+    ),
+    [],
+  );
+
+  assert.deepEqual(
+    checkCurateSliceValues(
+      'extractor',
+      [{ file: 'prompts/protocol/log.md', content: protocolDoc, changedLines: new Set([3, 6]) }],
+      sliceOut,
+    ),
+    ['context agent extractor slice missing cited value: 77'],
+  );
+
+  assert.deepEqual(
+    checkCurateSliceValues(
+      'drafter',
+      [{
+        file: 'prompts/commands/curate/agents/curate-drafter.md',
+        content: 'Last 90 days of decisions.\nCap summary at 80 chars.',
+        changedLines: new Set([1]),
+      }],
+      sliceOut,
+    ),
+    [],
   );
 });
 

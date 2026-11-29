@@ -138,7 +138,7 @@ export function affectedCurateRoles(changedFiles) {
   const roles = new Set();
   for (const f of changedFiles) {
     for (const role of Object.keys(ROLE_SECTIONS)) {
-      if (f === `prompts/commands/curate/agents/${role}.md`) roles.add(role);
+      if (f === `prompts/commands/curate/agents/curate-${role}.md`) roles.add(role);
       if (ROLE_SECTIONS[role].some((e) => e.file === f)) roles.add(role);
     }
   }
@@ -152,13 +152,99 @@ export function extractCurateRefs(text) {
   return [...new Set([...keys, ...nums])];
 }
 
-export function checkCurateSliceValues(role, changedContents, sliceOut) {
+function slicedLineNumbers(content, headings) {
+  const lines = String(content || '').split('\n');
+  const sections = new Map();
+  let inFence = false;
+  const stack = [];
+
+  const flushToLevel = (level) => {
+    while (stack.length > 0 && stack[stack.length - 1].level >= level) {
+      const top = stack.pop();
+      while (top.entries.length > 0 && top.entries[top.entries.length - 1].text.trim() === '') {
+        top.entries.pop();
+      }
+      if (!sections.has(top.name)) {
+        sections.set(
+          top.name,
+          new Set(top.entries.map((e) => e.lineNo)),
+        );
+      }
+    }
+  };
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const lineNo = i + 1;
+    if (line.startsWith('```')) {
+      inFence = !inFence;
+      for (const item of stack) item.entries.push({ lineNo, text: line });
+      continue;
+    }
+    if (!inFence) {
+      const headingMatch = line.match(/^(#{1,6}) (.+)$/);
+      if (headingMatch) {
+        const level = headingMatch[1].length;
+        const name = headingMatch[2].trim();
+        flushToLevel(level);
+        for (const item of stack) item.entries.push({ lineNo, text: line });
+        stack.push({ level, name, entries: [{ lineNo, text: line }] });
+        continue;
+      }
+    }
+    for (const item of stack) item.entries.push({ lineNo, text: line });
+  }
+  flushToLevel(1);
+
+  const allowed = new Set();
+  for (const h of headings || []) {
+    for (const n of sections.get(h) || []) allowed.add(n);
+  }
+  return allowed;
+}
+
+export function checkCurateSliceValues(role, changedItems, sliceOut) {
   if (!String(sliceOut || '').trim()) {
     return [`empty context slice for role ${role}`];
   }
   const missing = [];
-  for (const content of changedContents) {
-    for (const ref of extractCurateRefs(content)) {
+  const roleEntries = ROLE_SECTIONS[role] || [];
+  const agentFile = `prompts/commands/curate/agents/curate-${role}.md`;
+
+  for (const item of changedItems) {
+    if (typeof item === 'string') {
+      for (const ref of extractCurateRefs(item)) {
+        if (!sliceOut.includes(ref)) {
+          missing.push(`context agent ${role} slice missing cited value: ${ref}`);
+        }
+      }
+      continue;
+    }
+    const { file, content = '', changedLines } = item || {};
+    const lines = String(content).split('\n');
+    const changedSet = changedLines instanceof Set ? changedLines : new Set(changedLines || []);
+    if (changedSet.size === 0) continue;
+
+    if (file === agentFile) {
+      const changedText = [...changedSet]
+        .filter((n) => n >= 1 && n <= lines.length)
+        .map((n) => lines[n - 1])
+        .join('\n');
+      for (const ref of extractCurateRefs(changedText)) {
+        if (!sliceOut.includes(ref) && !content.includes(ref)) {
+          missing.push(`context agent ${role} slice missing cited value: ${ref}`);
+        }
+      }
+      continue;
+    }
+
+    const secEntry = roleEntries.find((e) => e.file === file);
+    if (!secEntry) continue;
+    const inSliceLines = slicedLineNumbers(content, secEntry.headings);
+    const activeLines = [...changedSet]
+      .filter((n) => inSliceLines.has(n) && n >= 1 && n <= lines.length)
+      .map((n) => lines[n - 1]);
+    for (const ref of extractCurateRefs(activeLines.join('\n'))) {
       if (!sliceOut.includes(ref)) {
         missing.push(`context agent ${role} slice missing cited value: ${ref}`);
       }
@@ -194,6 +280,27 @@ function changedPromptFiles(repoRoot, baseRef = 'origin/main') {
     return out.split('\n').map((s) => s.trim()).filter(Boolean);
   } catch {
     return [];
+  }
+}
+
+function changedLineNumbers(repoRoot, file, baseRef = 'origin/main') {
+  try {
+    const out = execFileSync(
+      'git',
+      ['diff', '-U0', `${baseRef}...HEAD`, '--', file],
+      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    );
+    const lines = new Set();
+    for (const line of out.split('\n')) {
+      const m = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/);
+      if (!m) continue;
+      const start = Number(m[1]);
+      const count = m[2] === undefined ? 1 : Number(m[2]);
+      for (let i = 0; i < count; i++) lines.add(start + i);
+    }
+    return lines;
+  } catch {
+    return new Set();
   }
 }
 
@@ -284,10 +391,14 @@ export function runStatic({
         stdio: ['ignore', 'pipe', 'pipe'],
       });
       const roleFiles = changed.filter(
-        (f) => f === `prompts/commands/curate/agents/${role}.md` || ROLE_SECTIONS[role].some((e) => e.file === f),
+        (f) => f === `prompts/commands/curate/agents/curate-${role}.md` || ROLE_SECTIONS[role].some((e) => e.file === f),
       );
-      const roleContents = roleFiles.map((f) => readFileSync(join(repoRoot, f), 'utf8'));
-      failures.push(...checkCurateSliceValues(role, roleContents, sliceOut));
+      const roleItems = roleFiles.map((f) => ({
+        file: f,
+        content: readFileSync(join(repoRoot, f), 'utf8'),
+        changedLines: changedLineNumbers(repoRoot, f, baseRef),
+      }));
+      failures.push(...checkCurateSliceValues(role, roleItems, sliceOut));
     } catch (err) {
       failures.push(`context agent ${role} failed: ${err.message}`);
     }
