@@ -859,7 +859,7 @@ const SWALLOW_ALLOWLIST = new Map([
   ]],
   ['bin/infra/gh.mjs', [{ pattern: /execFileSync\('gh'/, why: 'ephemeral gh CLI stdout probe' }]],
   ['bin/infra/lock.mjs', [{ pattern: /renameSync\(lock, moved\)/, why: 'stale-lock steal race where another process won the rename' }]],
-  ['tools/audit-dashboard.mjs', [{ pattern: /function parseJson\(s\)/, why: 'helper returning null on invalid JSON' }]],
+  ['tools/audit-dashboard/collect.mjs', [{ pattern: /function parseJson\(s\)/, why: 'helper returning null on invalid JSON' }]],
   ['tools/reconcile-session-cost.mjs', [
     { pattern: /readFileSync\(file, 'utf8'\)/, why: 'missing/unreadable transcript file or partial JSONL line skip' },
     { pattern: /urisJson/, why: 'SQLite workspace URI JSON parse with empty fallback' },

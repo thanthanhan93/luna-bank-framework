@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { today } from '../bin/infra/time.mjs';
 import { MEASURES } from '../bin/feature/audit/measures.mjs';
-import { generateDashboard, verifyHtml, defaultOutputPath, readCurateCache } from './audit-dashboard.mjs';
+import { defaultOutputPath, readCurateCache } from './audit-dashboard/collect.mjs';
+import { generateDashboard } from './audit-dashboard/render.mjs';
+import { verifyHtml } from './audit-dashboard/verify.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const CLI = join(REPO, 'tools', 'audit-dashboard.mjs');
