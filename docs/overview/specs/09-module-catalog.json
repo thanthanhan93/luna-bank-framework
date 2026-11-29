@@ -3456,12 +3456,31 @@
       ]
     },
     {
+      "id": "bin_infra_shell_parse_mjs",
+      "type": "security",
+      "label": "shell-parse.mjs",
+      "sublabel": "Shell command, heredoc, and flag…",
+      "pos": [
+        40,
+        2140
+      ],
+      "size": [
+        214,
+        40
+      ],
+      "sources": [
+        {
+          "path": "bin/infra/shell-parse.mjs"
+        }
+      ]
+    },
+    {
       "id": "bin_infra_time_mjs",
       "type": "security",
       "label": "time.mjs",
       "sublabel": "Local date formatting helpers",
       "pos": [
-        40,
+        266,
         2140
       ],
       "size": [
@@ -3480,7 +3499,7 @@
       "label": "util.mjs",
       "sublabel": "Neutral helpers: JSON file IO and…",
       "pos": [
-        266,
+        492,
         2140
       ],
       "size": [
@@ -3905,6 +3924,7 @@
         "bin_infra_opencode_db_mjs",
         "bin_infra_roots_mjs",
         "bin_infra_secrets_mjs",
+        "bin_infra_shell_parse_mjs",
         "bin_infra_time_mjs",
         "bin_infra_util_mjs"
       ],
