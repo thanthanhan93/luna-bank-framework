@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -167,7 +167,7 @@ test('backlog-claims maps worktree directories and claimed branches to item ids'
 
     const res = FOREVER['backlog-claims']({ bank });
     assert.equal(res.claims.demo['feat-alpha'], 'alpha-item');
-    assert.equal(res.branches[wt] ?? res.branches[wt.replace(/^\/var/, '/private/var')], 'feat-alpha');
+    assert.equal(res.branches[realpathSync(wt)] ?? res.branches[wt], 'feat-alpha');
   } finally {
     rmSync(bank, { recursive: true, force: true });
     rmSync(repo, { recursive: true, force: true });

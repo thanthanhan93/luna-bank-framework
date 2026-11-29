@@ -12,10 +12,11 @@ const put = mkput(0);
 
 const bareSync = (name) => { const repo = mkrepo(name); g(repo, 'config', 'user.name', 't'); g(repo, 'config', 'user.email', 't@t'); return repo; };
 
+const LSOF_ENV = { ...process.env, PATH: `${process.env.PATH || ''}:/usr/sbin:/sbin` };
 const settle = (repo, ms = 10000) => {
   const end = Date.now() + ms;
   for (;;) {
-    const r = spawnSync('lsof', ['-t', '+D', repo], { encoding: 'utf8' });
+    const r = spawnSync('lsof', ['-t', '+D', repo], { encoding: 'utf8', env: LSOF_ENV });
     if (r.error) return false;
     if (!r.stdout.trim()) return true;
     if (Date.now() >= end) return false;
@@ -211,7 +212,11 @@ test('bank sync --bg --msg: path with space and non-ASCII reaches child', () => 
   } finally { rmBg(repo); }
 });
 
-test('settle: true on idle repo and missing dir; false (bounded) while a process holds the repo', () => {
+test('settle: true on idle repo and missing dir; false (bounded) while a process holds the repo', t => {
+  if (spawnSync('lsof', ['-v'], { env: LSOF_ENV, stdio: 'ignore' }).error?.code === 'ENOENT') {
+    t.skip('lsof not installed');
+    return;
+  }
   const repo = bareSync('settle');
   try {
     assert.equal(settle(repo), true);

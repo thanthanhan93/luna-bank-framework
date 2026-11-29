@@ -17,6 +17,10 @@ export const GUARD_DEADLINE_MS = process.env.BANK_TEST_GUARD_DEADLINE_MS ?? '400
 process.env.MEMORY_BANK = '/nonexistent/bank-test-memory-bank';
 process.env.BANK_OPENCODE_DB ??= '/nonexistent/bank-test-opencode.db';
 process.env.BANK_AGY_DIR ??= '/nonexistent/bank-test-agy';
+process.env.GIT_AUTHOR_NAME ??= 't';
+process.env.GIT_AUTHOR_EMAIL ??= 't@t';
+process.env.GIT_COMMITTER_NAME ??= 't';
+process.env.GIT_COMMITTER_EMAIL ??= 't@t';
 delete process.env.BANK_CTX_WARN_TOKENS;
 delete process.env.ORCA_TERMINAL_HANDLE;
 delete process.env.ORCA_AGENT_LAUNCH;

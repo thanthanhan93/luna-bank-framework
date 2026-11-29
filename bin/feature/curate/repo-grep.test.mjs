@@ -206,11 +206,17 @@ test('curate-repo-grep: git log --grep commits become hits with shape {file: sha
   );
 });
 
-test('curate-repo-grep: resolves the real overview pointer line with parenthesised default path', () => {
+test('curate-repo-grep: resolves the real overview pointer line with parenthesised default path', async () => {
+  const h = tmp('rg-home-');
+  const expected = join(h, 'workspace/luna-bank-framework');
+  mkdirSync(expected, { recursive: true });
+  g(expected, 'init', '-q');
   setOverview('luna-bank-framework',
     '---\nsummary: test\n---\nRepo: `$BANK_FRAMEWORK` (default ~/workspace/luna-bank-framework). Docs in repo: `docs/adr/0032-memory-bank.md`, `docs/spec/memory/`.\n');
 
-  assert.equal(resolveRepoPath('luna-bank-framework'), join(homedir(), 'workspace/luna-bank-framework'));
+  await withEnv({ HOME: h }, () => {
+    assert.equal(resolveRepoPath('luna-bank-framework'), expected);
+  });
 });
 
 test('curate-repo-grep: each claim uses its scope repo, unknown scope has no evidence', async () => {
