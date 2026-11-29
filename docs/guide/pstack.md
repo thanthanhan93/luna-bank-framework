@@ -175,7 +175,7 @@ Playbook không có lệnh slash; bên trong `/poteto-mode`, mô tả công vi�
 
 | Playbook | Khi nào dùng | Bạn gõ hoặc yêu cầu |
 |---|---|---|
-| `investigation` | Giải thích có trích dẫn hoặc khuyến nghị (chỉ đọc) | `"how does X work"`, `"why is X shaped this way"`, hoặc yêu cầu điều tra |
+| `investigation` | Giải thích có trích dẫn hoặc khuyến nghị (chỉ đọc) | Ví dụ yêu cầu dẫn vào `investigation` (như `"why is X shaped this way"` hoặc nhờ điều tra — câu hỏi `"how does X work"` thường gọi thẳng `/how`) |
 | `bug-fix` | Sửa bug chưa rõ nguyên nhân hoặc hồi quy | Mô tả lỗi và cách tái hiện (`"fix this bug: ..."` / `"repro: ..."`) |
 | `perf-issue` | Xử lý một điểm nghẽn hiệu năng đơn lẻ | Mô tả điểm nghẽn và thước đo hiện tại |
 | `hillclimb` | Tối ưu lặp nhiều vòng một chỉ số đo được | `"hillclimb <metric> toward <target>"` (mỗi lần một thay đổi, một phép đo) |
@@ -189,7 +189,7 @@ Playbook không có lệnh slash; bên trong `/poteto-mode`, mô tả công vi�
 | `eval` | Chạy thử nghiệm mù đa model cho một skill | `"run the eval playbook"` |
 | `babysit` | Đưa PR đang mở tới mức sẵn sàng merge (không tự merge) | `"babysit this pr"` hoặc `"check on pr 123"` |
 | `shipping` | Kiểm chứng và land một stack PR đã xanh | `"land the stack"` |
-| `autonomous-run` | Chạy một task tới khi đạt điều kiện dừng kiểm tra được | `"run until <predicate> is true"` / `"don't stop"` |
+| `autonomous-run` | Chạy một task tới khi đạt điều kiện dừng kiểm tra được | `"run until <predicate> is true"` (các cụm override tự hành chung như `"don't stop"` cũng áp dụng xuyên suốt các playbook) |
 | `autopilot-full` | Xử lý hết hàng đợi các item sẵn sàng qua từng owner | `"full autopilot on this queue"` |
 | `autopilot-stack` | Chạy hàng đợi PR xếp chồng nhưng dừng trước khi merge | `"stack them, don't ship"` |
 | `session-pickup` | Nối lại công việc từ handoff hoặc nhánh trước đó | `"take over this branch"` |
@@ -228,14 +228,14 @@ Xem [Orchestration](orchestration.md) cho bảng preset (`cheap` mặc định, 
 
 | Bước playbook | `poteto-mode` chạy một mình | Dưới `/lead` (preset `cheap`) |
 |---|---|---|
-| Viết code (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | Subagent trong phiên theo dòng tương ứng của CLI hiện tại | Worker Orca `implementer` trên `agy` (`gemini-4-hydrogen` vs `gemini-4-neon`); trùng CLI giữ trong phiên |
-| Review | Subagent độc lập trong phiên | Worker Orca `reviewer` trên `agy` (`gemini-4-neon`) đọc `prompts/agents/reviewer.md` và khoảng SHA |
-| Fail review 2 lần → escalation | Escalate trong phiên lên model `strongest judgment` | Chạy lại worker Orca `implementer` theo hàng `escalation` (`agy`, `gemini-4-argon`) |
+| Viết code (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | Subagent trong phiên theo dòng tương ứng của CLI hiện tại | Worker Orca `implementer` trên `agy` (model theo hàng `feature, refactoring`, `bug-fix`, hoặc `perf-issue` của `prompts/pstack/models.md`); trùng CLI giữ trong phiên |
+| Review | Subagent độc lập trong phiên | Worker Orca `reviewer` trên `agy` (model theo hàng `reviewer` của `prompts/pstack/models.md`) đọc `prompts/agents/reviewer.md` và khoảng SHA |
+| Fail review 2 lần → escalation | Quy tắc riêng của repo; `poteto-mode` độc lập chỉ dùng `strongest judgment` khi bạn chỉ định cho task hoặc 2 lượt `xhigh` cùng brief trên model gốc đã trượt kiểm tra | Chạy lại worker Orca `implementer` trên `agy` theo hàng `escalation` của `prompts/pstack/models.md` |
 | `no-comments`, `/thermos` | Subagent trong phiên | Luôn chạy tại chỗ trong phiên Claude (`prompts/pstack/orca.md`) |
 | `investigation` (truy vết code) | Subagent trong phiên trên CLI hiện tại | `researcher` (`prompts/agents/researcher.md`, `judgment and prose` → worker Orca `agy` ở preset `cheap`) |
 | `arena` | Subagent của skill `arena` trong phiên | Chạy trên CLI của phiên (`claude`) qua subagent `arena` (không có cột trong `Presets` của `dispatch.md`) |
 | Follow-up cơ học (merge nhánh mặc định, chạy lại check) | Xử lý trong phiên hoặc qua subagent | Worker Orca `agy` mới (hàng `feature, refactoring`); không dùng `orca orchestration send` trên dispatch Claude |
-| Owner của `autopilot-full` | Subagent nền cho mỗi item trong worktree riêng | `/dispatcher` mở một Orca `/lead` cho mỗi item ready (`claude` `role-lead`, không `--effort`) tại `.worktrees/<id>` |
+| Owner của `autopilot-full` | Subagent nền cho mỗi item trong worktree riêng | `autopilot-full` đọc các item `ready` và mở một Orca `/lead` cho mỗi item (`claude`, model theo hàng `claude lead` của `prompts/pstack/models.md`, không `--effort`) tại `.worktrees/<id>` |
 | `opening-a-pr` / `shipping` | Commit, rebase (hoặc merge theo `bank.md`), mở PR, land khi được duyệt | Lead merge `origin/<default-branch>` (không rebase), mở PR, ghi log, gửi `worker_done`; không tự merge |
 
 Theo `prompts/commands/lead/SKILL.md`, `/lead` tự giữ: lập kế hoạch và chia unit cho item, viết brief và đọc diff/báo cáo, thao tác git worktree/merge (merge `origin/<default-branch>`, merge worktree con và `git worktree remove`), chỉ sửa backlog item và session log (không sửa code của task), và báo cáo PR sẵn sàng merge.

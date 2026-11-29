@@ -175,7 +175,7 @@ Playbooks have no slash command; inside `/poteto-mode`, describing the task or u
 
 | Playbook | When to use | What to type or ask |
 |---|---|---|
-| `investigation` | Read-only cited explanation or recommendation | `"how does X work"`, `"why is X shaped this way"`, or ask to investigate |
+| `investigation` | Read-only cited explanation or recommendation | Example request leading into investigation (e.g. `"why is X shaped this way"` or `"investigate ..."` — plain `"how does X work"` usually runs `/how` directly) |
 | `bug-fix` | Fix a bug with an unknown cause or regression | Describe the error and repro (`"fix this bug: ..."` / `"repro: ..."`) |
 | `perf-issue` | One-off performance bottleneck fix | Describe the bottleneck and current baseline |
 | `hillclimb` | Sustained iterative improvement of one metric | `"hillclimb <metric> toward <target>"` (one change, one measurement) |
@@ -189,7 +189,7 @@ Playbooks have no slash command; inside `/poteto-mode`, describing the task or u
 | `eval` | Run a blind multi-model experiment on a skill | `"run the eval playbook"` |
 | `babysit` | Drive an open PR to merge-ready (without merging) | `"babysit this pr"` or `"check on pr 123"` |
 | `shipping` | Verify and land a green PR stack | `"land the stack"` |
-| `autonomous-run` | Drive one task to a checkable exit predicate | `"run until <predicate> is true"` / `"don't stop"` |
+| `autonomous-run` | Drive one task to a checkable exit predicate | `"run until <predicate> is true"` (general Autonomy overrides like `"don't stop"` also apply across playbooks) |
 | `autopilot-full` | Drain a queue of ready items via per-PR owners | `"full autopilot on this queue"` |
 | `autopilot-stack` | Drive a stacked PR queue without merging | `"stack them, don't ship"` |
 | `session-pickup` | Resume work from a prior handoff or branch | `"take over this branch"` |
@@ -228,14 +228,14 @@ See [Orchestration](orchestration.md) for the preset table (`cheap` default, `cr
 
 | Playbook step | `poteto-mode` alone | Under `/lead` (`cheap` preset) |
 |---|---|---|
-| Code-writing (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | In-session subagent on current CLI's task row | Orca `implementer` worker on `agy` (`gemini-4-hydrogen` vs `gemini-4-neon`); same CLI stays in-session |
-| Review | In-session independent subagent | Orca `reviewer` worker on `agy` (`gemini-4-neon`) with `prompts/agents/reviewer.md` and SHA range |
-| 2 failed reviews → escalation | In-session escalation to `strongest judgment` model | Re-runs Orca `implementer` worker on `escalation` row (`agy`, `gemini-4-argon`) |
+| Code-writing (`feature`, `refactoring` vs `bug-fix`, `perf-issue`) | In-session subagent on current CLI's task row | Orca `implementer` worker on `agy` (model from the `feature, refactoring`, `bug-fix`, or `perf-issue` row of `prompts/pstack/models.md`); same CLI stays in-session |
+| Review | In-session independent subagent | Orca `reviewer` worker on `agy` (model from the `reviewer` row of `prompts/pstack/models.md`) with `prompts/agents/reviewer.md` and SHA range |
+| 2 failed reviews → escalation | Repo-only rule; standalone `poteto-mode` uses `strongest judgment` only if user-named for the task or two `xhigh` runs of the same brief on the role model failed their check | Re-runs Orca `implementer` worker on `agy` using the `escalation` row of `prompts/pstack/models.md` |
 | `no-comments`, `/thermos` | In-session subagents | Always stays in-session Claude (`prompts/pstack/orca.md`) |
 | `investigation` (code trace) | In-session subagent on current CLI | `researcher` (`prompts/agents/researcher.md`, `judgment and prose` → `agy` Orca worker under `cheap`) |
 | `arena` | In-session `arena` subagents | Runs on session's CLI (`claude`) via `arena` subagents (no `Presets` column in `dispatch.md`) |
 | Mechanical follow-ups (merge default branch, rerun checks) | Handled in-session or via subagent | Fresh `agy` Orca worker (`feature, refactoring` row); never `orca orchestration send` on Claude dispatches |
-| `autopilot-full` owner | Background subagent per item in its worktree | `/dispatcher` spawns one Orca `/lead` per ready item (`claude` `role-lead`, no `--effort`) in `.worktrees/<id>` |
+| `autopilot-full` owner | Background subagent per item in its worktree | `autopilot-full` reads `ready` items and spawns one Orca `/lead` per item (`claude`, model from the `claude lead` row of `prompts/pstack/models.md`, no `--effort`) in `.worktrees/<id>` |
 | `opening-a-pr` / `shipping` | Commit, rebase (or merge under `bank.md`), open PR, land when approved | Lead merges `origin/<default-branch>` (no rebase), opens PR, logs session, sends `worker_done`; never merges |
 
 Per `prompts/commands/lead/SKILL.md`, `/lead` keeps for itself: planning and splitting the item into units, writing briefs and reviewing diffs, git worktree/merge operations (`origin/<default-branch>` and child worktree merges plus `git worktree remove`), editing only the backlog item and session log (never task code), and reporting the merge-ready PR.
