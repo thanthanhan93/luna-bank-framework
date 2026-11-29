@@ -41,7 +41,7 @@ const CHECKS = [
     name: 'good:OneOpenRunPerProject',
     tla: 'CurateRunLifecycle.tla',
     cfg: 'CurateRunLifecycle_OpenRun.cfg',
-    expected: 'VIOLATED:OneOpenRunPerProject',
+    expected: 'HOLD',
   },
   {
     name: 'good:LockReclaimOnlyStale+StaleRunNeverPublished',
@@ -77,13 +77,20 @@ const ANCHORS = [
   },
   {
     file: 'bin/feature/curate/driver.mjs',
-    label: 'driver.mjs fg takeLock',
-    patterns: ["mode === 'fg' && !takeLock(cacheDir)"],
+    label: 'driver.mjs fg openRuns + takeLock + heartbeat refresh',
+    patterns: [
+      'openRuns(cacheDir).some(r => r.project === project && r.state === STATES.running)',
+      "mode === 'fg' && (hasRunning || !takeLock(cacheDir))",
+      'refreshLock(cacheDir, lock)',
+    ],
   },
   {
     file: 'bin/infra/lock.mjs',
-    label: 'lock.mjs stale/dead guard',
-    patterns: ['if (age <= stale && !dead) return false;'],
+    label: 'lock.mjs live-holder/dead/stale guard + refreshLock',
+    patterns: [
+      'if (!dead && (holder !== null || age <= stale)) return false;',
+      'export function refreshLock(',
+    ],
   },
   {
     file: 'bin/entity/run-state.mjs',

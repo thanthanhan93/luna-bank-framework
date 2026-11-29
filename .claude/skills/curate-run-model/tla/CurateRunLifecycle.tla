@@ -26,9 +26,9 @@ RunState(r) ==
   ELSE IF runs[r].status = "ready" THEN "ready"
   ELSE "failed"
 
-\* Mirrors bin/infra/lock.mjs:25-28 (takeLock stale/dead guard)
+\* Mirrors bin/infra/lock.mjs:25-28 (takeLock: never steal from live holder pid; reclaim dead pid)
 LockReclaimable ==
-  lock.held /\ (now - lock.takenAt > STALE_MS \/ ~lock.holderAlive)
+  lock.held /\ ~lock.holderAlive
 
 CanTakeLock == ~lock.held \/ LockReclaimable
 
@@ -49,13 +49,23 @@ BgGateStart(p) ==
      /\ lock' = HoldLock(newId, now)
   /\ UNCHANGED now
 
-\* Mirrors bin/feature/curate/driver.mjs:274 (foreground takeLock, no open-run check)
+\* Mirrors bin/feature/curate/driver.mjs:278-279 (foreground openRuns check + takeLock)
 FgRunStart(p) ==
   /\ Len(runs) < MAX_RUNS
+  /\ ~\E r \in 1..Len(runs) : runs[r].project = p /\ RunState(r) = "running"
   /\ CanTakeLock
   /\ LET newId == Len(runs) + 1 IN
      /\ runs' = Append(runs, NewRun(p))
      /\ lock' = HoldLock(newId, now)
+  /\ UNCHANGED now
+
+\* Mirrors bin/feature/curate/driver.mjs:217-220,238,249,261 (running writeStatus + refreshLock)
+Heartbeat(r) ==
+  /\ runs[r].status = "running"
+  /\ runs[r].alive
+  /\ lock.held /\ lock.run = r
+  /\ runs' = [runs EXCEPT ![r].at = now]
+  /\ lock' = [lock EXCEPT !.takenAt = now]
   /\ UNCHANGED now
 
 \* Mirrors bin/infra/lock.mjs:28-31 (reclaim stale or dead lock)
@@ -78,7 +88,7 @@ Crash(r) ==
              ELSE lock
   /\ UNCHANGED now
 
-\* Mirrors bin/feature/curate/driver.mjs:264-270,292 (markReady + releaseLock)
+\* Mirrors bin/feature/curate/driver.mjs:268-274,298 (markReady + releaseLock)
 Complete(r) ==
   /\ runs[r].status = "running"
   /\ runs[r].alive
@@ -86,7 +96,7 @@ Complete(r) ==
   /\ lock' = IF lock.held /\ lock.run = r THEN FreeLock ELSE lock
   /\ UNCHANGED now
 
-\* Mirrors bin/feature/curate/driver.mjs:233,292 (S.fail + releaseLock)
+\* Mirrors bin/feature/curate/driver.mjs:237,298 (S.fail + releaseLock)
 FailRun(r) ==
   /\ runs[r].status = "running"
   /\ runs[r].alive
@@ -101,7 +111,7 @@ Apply(r) ==
   /\ runs' = [runs EXCEPT ![r].published = TRUE, ![r].publishedWhen = RunState(r)]
   /\ UNCHANGED <<now, lock>>
 
-\* Mirrors bin/feature/curate/driver.mjs:68-73,274 (resumeStep)
+\* Mirrors bin/feature/curate/driver.mjs:68-73,278-279 (resumeStep)
 Resume(r) ==
   /\ RunState(r) = "failed"
   /\ CanTakeLock
@@ -113,7 +123,7 @@ Next ==
   \/ \E p \in PROJECTS : BgGateStart(p) \/ FgRunStart(p)
   \/ LockReclaim
   \/ Tick
-  \/ \E r \in 1..Len(runs) : Crash(r) \/ Complete(r) \/ FailRun(r) \/ Apply(r) \/ Resume(r)
+  \/ \E r \in 1..Len(runs) : Crash(r) \/ Heartbeat(r) \/ Complete(r) \/ FailRun(r) \/ Apply(r) \/ Resume(r)
 
 Spec == Init /\ [][Next]_vars
 
