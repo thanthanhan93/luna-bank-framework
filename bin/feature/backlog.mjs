@@ -10,6 +10,7 @@ import { BANK, NO_BANK } from '../infra/roots.mjs';
 import { cfg } from '../infra/config.mjs';
 import { isProjectName } from '../entity/project.mjs';
 import { appendAction } from '../entity/action-ledger.mjs';
+import { orcaTerminalHandle, readRoleEntry, resolveHandleRole } from '../entity/role-map.mjs';
 import { spawnBankBg } from '../infra/bg.mjs';
 import { claimKey, linkText, ownerOf, bdir, itemPath, claimPath, items, doneItems, doneParents, byTaken, itemLine, isOpen, doneChecker, slug, okId, okNewId, ID_MAX, KINDS, STATUSES, DISPATCHER_LANES, deriveLane, intentOf, commentsOf, formatComment, appendComment, setIntent, setMeasure, setCause, setCatchable, updateTodos, formatShow, withItemLock, mutateItem, closeItem } from '../entity/backlog.mjs';
 
@@ -25,6 +26,12 @@ const badFlagVal = v => v === undefined || v.startsWith('--') || !String(v).trim
 const oneLine = s => String(s || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
 const badToken = s => badFlagVal(s) || /[\x00-\x20\x7f]/.test(s);
 const isListWaitsOn = v => /^\[.*\]$/.test(String(v || '').trim());
+
+async function resolveAuthor({ hasFlag, flag }) {
+  if (hasFlag('--by')) return flag('--by').trim();
+  const { role } = await resolveHandleRole(orcaTerminalHandle(), { source: 'backlog' });
+  return role || 'user';
+}
 
 function parseVerbArgs(args) {
   const positional = [], seen = new Set(), single = new Map(), pairs = new Map();
@@ -191,19 +198,20 @@ async function statusVerb(X, a) {
   const meta = await validateMetaFlags('status', X);
   if (!meta.ok) { console.error(meta.error); return 2; }
 
-  const res = applyStatus(X, a, { isEditOnly, nextArg });
+  const author = await resolveAuthor(X);
+  const res = applyStatus(X, a, { isEditOnly, nextArg, author });
   if (!res.ok) { console.error(res.error); return res.code || 2; }
   appendAction({ project: proj, item: a, action: 'backlog:status', detail: `${res.cur || 'unset'} -> ${res.next}` });
   console.log(`${a}: ${res.cur || 'unset'} -> ${res.next}`);
   return 0;
 }
 
-export function applyStatus(X, a, { isEditOnly, nextArg }) {
+export function applyStatus(X, a, { isEditOnly, nextArg, author } = {}) {
   const { proj, hasFlag, flag } = X;
   const newIntent = hasFlag('--intent') ? oneLine(flag('--intent')) : '';
   const commentText = hasFlag('--comment') ? flag('--comment').trim() : '';
   if (!isEditOnly && nextArg === 'blocked' && !commentText) return { ok: false, code: 2, error: `bank: backlog status: ${a}: blocked requires --comment "<what owner must do>"` };
-  const author = hasFlag('--by') ? flag('--by').trim() : 'dispatcher';
+  const resolvedAuthor = author || (hasFlag('--by') ? flag('--by').trim() : (readRoleEntry(orcaTerminalHandle())?.role || 'user'));
   const dispatchId = hasFlag('--dispatch') ? flag('--dispatch').trim() : '';
 
   return mutateItem(proj, a, content => {
@@ -248,12 +256,12 @@ export function applyStatus(X, a, { isEditOnly, nextArg }) {
     const kv = { status: next, 'waits-on': next === 'todo' ? waitsOn : null };
     if (next === 'running' && dispatchId) kv.dispatch = dispatchId;
     nextContent = setFm(nextContent, kv);
-    if (commentText) nextContent = appendComment(nextContent, formatComment(author, commentText));
+    if (commentText) nextContent = appendComment(nextContent, formatComment(resolvedAuthor, commentText));
     return { ok: true, content: nextContent, cur, next };
   });
 }
 
-function assignVerb(X, a) {
+async function assignVerb(X, a) {
   const { proj, hasFlag, flag, positional } = X;
   const agent = positional[1];
   if (badToken(agent)) { console.error('bank: backlog assign: missing or invalid <agent>'); return 2; }
@@ -261,7 +269,7 @@ function assignVerb(X, a) {
   if (hasFlag('--comment') && badFlagVal(flag('--comment'))) { console.error('bank: backlog assign: --comment needs non-empty text'); return 2; }
   if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog assign: --by needs a non-empty author'); return 2; }
   const reason = (hasFlag('--reason') ? flag('--reason') : hasFlag('--comment') ? flag('--comment') : '').replace(/[\r\n]+/g, ' ').trim();
-  const author = hasFlag('--by') ? flag('--by').trim() : 'dispatcher';
+  const author = await resolveAuthor(X);
   const res = mutateItem(proj, a, content => {
     const { fm } = parse(content);
     const prev = typeof fm?.assignee === 'string' ? fm.assignee.trim() : '';
@@ -278,15 +286,13 @@ function assignVerb(X, a) {
   return 0;
 }
 
-function commentVerb(X, a) {
+async function commentVerb(X, a) {
   const { proj, hasFlag, flag, positional } = X;
   const text = positional.slice(1).join(' ').replace(/[\r\n]+/g, ' ').trim();
   if (!text) { console.error('bank: backlog comment: missing "<text>"'); return 2; }
   if (hasFlag('--by') && badToken(flag('--by'))) { console.error('bank: backlog comment: --by needs a non-empty author'); return 2; }
-  const explicitBy = hasFlag('--by') ? flag('--by').trim() : '';
+  const author = await resolveAuthor(X);
   const res = mutateItem(proj, a, content => {
-    const { fm } = parse(content);
-    const author = explicitBy || (typeof fm?.assignee === 'string' && fm.assignee.trim()) || 'dispatcher';
     const entry = formatComment(author, text);
     return { ok: true, content: appendComment(content, entry), entry };
   });
@@ -456,8 +462,8 @@ async function backlogCmd(proj, [verb, ...args]) {
   if (!okId(a) || !existsSync(X.p(a))) { console.error(`unknown item ${a}; run backlog list`); return 2; }
   if (verb === 'show') return showVerb(X, a);
   if (verb === 'status') return await statusVerb(X, a);
-  if (verb === 'assign') return assignVerb(X, a);
-  if (verb === 'comment') return commentVerb(X, a);
+  if (verb === 'assign') return await assignVerb(X, a);
+  if (verb === 'comment') return await commentVerb(X, a);
   if (verb === 'todo') return todoVerb(X, a);
   if (verb === 'claim') return claimVerb(X, a);
   return Object.hasOwn(TAKEN_VERBS, verb) ? TAKEN_VERBS[verb](X, a) : 2;

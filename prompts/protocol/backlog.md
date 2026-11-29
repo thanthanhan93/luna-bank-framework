@@ -40,15 +40,15 @@ Plan: <path>                    # optional
 - Commands: create, edit, rename, and move links and item files only through `backlog` commands, except `## Notes` for item context.
   - `show <id>`: bounded read view.
   - `status <id> [<status>] [--intent <s>] [--waits-on <item|condition>] [--measure <id>] [--cause <path:line|PR n>] [--catchable yes|no] [--dispatch <id>] [--comment "<text>"] [--by <author>]`: run by the status mover (`kanban.md` Mover); the owner dragging a Kanban card in `bank ui` (`POST /api/backlog-status`) runs the same code to any status except `done`.
-    - `--by` defaults to `dispatcher`; a mover that is not the dispatcher passes `--by <agent>`.
+    - `--by` defaults to the session role from the role-map, else `user`; a mover that is not the dispatcher passes `--by <agent>`.
     - `<status>` is optional when editing `--intent`, `--waits-on`, `--measure`, `--cause`, or `--catchable`; pre-dispatch lane derives as in Add, while `running`/`review`/`blocked` are mover-set and `done` comes from Done.
     - `blocked` requires `--comment`; `running` requires `assignee:`.
     - `--waits-on` is valid only for `todo` or pre-dispatch edit; `--dispatch` only for `running`.
     - Refuses `done`, non-`triage` without `Intent:`, `todo` without `waits-on:` or naming self/done item, and `ready`/`running` while `waits-on:` names an open item.
   - `assign <id> <agent> [--reason "<text>" | --comment "<text>"] [--by <author>]`
-    - `--by` defaults to `dispatcher`.
+    - `--by` defaults to the session role from the role-map, else `user`.
   - `comment <id> "<text>" [--by <author>]`
-    - `--by` defaults to `assignee:`, else `dispatcher`.
+    - `--by` defaults to the session role from the role-map, else `user`; existing comments stay unchanged (no migration).
   - `todo <id> (--add "<text>" | --done <n,...> | --replace <n> "<text>")`
     - Run `show <id>` first for current 1-based open-line numbers; they renumber after each call, so pass all finished indices in one `--done <n,...>` call.
     - `--replace` updates open line `<n>` in place without changing checkbox state.
