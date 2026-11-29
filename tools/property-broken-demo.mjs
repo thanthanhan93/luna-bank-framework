@@ -72,5 +72,7 @@ const missed = EXPECTED_PROPS.filter(p => !caught.has(p));
 console.log(`\nCaught ${caught.size}/${EXPECTED_PROPS.length} properties.`);
 if (missed.length) {
   console.error('Missed properties:', missed);
+  process.exitCode = 2; // 2 = demo itself failed (a property survived its broken copy); 1 = every property caught, as expected.
+} else {
+  process.exitCode = 1;
 }
-process.exitCode = 1;

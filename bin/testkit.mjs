@@ -332,6 +332,7 @@ export function genPlainBody(rng) {
 const SHELL_WORD_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:-';
 const SHELL_ARG_CHARS = SHELL_WORD_CHARS + " '\"\\$&|;<>?*\t";
 
+// quoteShellArg avoids $'...' ANSI-C quoting on purpose: extractHeredocs' quote scan does not understand $'...' while splitCommandSegments does (bin/infra/shell-parse.mjs:25-47), a known pre-existing parser bug the generator must not trip while it stays unfixed.
 export function quoteShellArg(rng, arg) {
   if (/^[A-Za-z0-9_./:-]+$/.test(arg) && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(arg) && !/^__HEREDOC_\d+__$/.test(arg)) {
     const mode = rng.int(0, 2);
