@@ -1,11 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRAFT_SKIPS, decisionKey, validateDecision, mergeDecisions, readLedger, recordDecisions, parseLedgerLines, LEDGER_REL, sliceFor, SLICE_DAYS } from './ledger.mjs';
+import { DRAFT_SKIPS, SKIP_REASONS, decisionKey, norm, validateDecision, mergeDecisions, readLedger, recordDecisions, parseLedgerLines, LEDGER_REL, sliceFor, SLICE_DAYS } from './ledger.mjs';
 import { cfgDefault } from '../infra/config.mjs';
 const SLICE_MAX = cfgDefault('context.ledger_slice_bytes');
 import { existsSync, readFileSync, statSync, utimesSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { mkbank, put } from '../testkit.mjs';
+import { cacheRoot, initCacheDir } from './cache.mjs';
+import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 
 const base = { src: 'work/p/log/a.md', run: '20261030-120000-p', date: '2026-10-30' };
 const ruleDecline = (o = {}) => ({ layer: 'rule', target: 'rules/p/rule-x.md', kind: 'new', reason: 'backed by log', summary: 'Do the thing', claims: ['a.md:2:1'], ...base, ...o });
@@ -420,4 +422,64 @@ test('norm, decisionKey, validateDecision exact messages, and recordDecisions mu
 
   const bank = mkbank();
   assert.throws(() => recordDecisions([{}], bank), /; /);
+});
+
+test('ledger enums: SKIP_REASONS and DRAFT_SKIPS are exactly the documented lists', () => {
+  assert.deepEqual(SKIP_REASONS, ['in-repo', 'dup-note', 'thin', 'pointer', 'unstable', 'procedure', 'user-ordered']);
+  assert.deepEqual(DRAFT_SKIPS, ['no-evidence', 'not-rule', 'user-ordered', 'covered']);
+});
+
+test('norm strips a (backlog item) tag, decisionKey joins on NUL, note edit rejected', () => {
+  assert.equal(norm('Do The Thing! (backlog item-1)'), 'do the thing');
+  assert.equal(decisionKey({ layer: 'note', kind: 'skip', skip: 'thin', summary: 'A note!' }), 'note\0\0thin\0a note');
+  assert.ok(problem(noteSkip({ kind: 'edit', skip: undefined }), /only allowed on the rule and skill layers/));
+});
+
+test('recordDecisions: two problems join with "; " in the thrown message (exact)', () => {
+  const bank = mkbank();
+  const bad = { ...noteSkip(), kind: 'bogus', reason: '' };
+  assert.throws(
+    () => recordDecisions([bad], bank),
+    e => e.message === `decision p/note-one: kind 'bogus' must be new|edit|skip; skip set but kind is not skip; reason must be a non-empty string`,
+  );
+});
+
+test('sliceFor: clip80 boundaries — 80 chars kept whole, 81 clipped to 79 + ellipsis', () => {
+  const s80 = 'x'.repeat(80);
+  const out80 = sliceFor([noteSkip({ summary: s80 })], 'note', NOW);
+  assert.equal(dataLines(out80)[0].split(' | ')[1], s80);
+  const s81 = 'y'.repeat(81);
+  const out81 = sliceFor([noteSkip({ summary: s81 })], 'note', NOW);
+  assert.equal(dataLines(out81)[0].split(' | ')[1], 'y'.repeat(79) + '…');
+});
+
+test('sliceFor: byte budget counts the header and line newlines exactly', () => {
+  const ds = [noteSkip({ target: 'p/note-a', date: '2026-10-29' }), noteSkip({ target: 'p/note-b', date: '2026-10-28' })];
+  const h = header('note');
+  const [lineA, lineB] = dataLines(sliceFor(ds, 'note', NOW));
+  const budget = Buffer.byteLength(h + '\n' + lineA + '\n' + lineB + '\n');
+  const prev = process.env.BANK_LEDGER_SLICE_BYTES;
+  process.env.BANK_LEDGER_SLICE_BYTES = String(budget);
+  try {
+    const out = sliceFor(ds, 'note', NOW);
+    assert.deepEqual(dataLines(out), [lineA, lineB]);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_LEDGER_SLICE_BYTES; else process.env.BANK_LEDGER_SLICE_BYTES = prev;
+  }
+});
+
+test('recordDecisions: a held lock throws naming bg.lock after the wait budget', () => {
+  const bank = mkbank();
+  initCacheDir(bank);
+  const dir = join(cacheRoot(bank), 'ledger');
+  assert.equal(takeLock(dir, Date.now(), process.pid, 60000), true);
+  const prev = process.env.BANK_LOCK_WAIT_MS;
+  process.env.BANK_LOCK_WAIT_MS = '10';
+  try {
+    assert.throws(() => recordDecisions([noteSkip()], bank), /lock held by another writer .*\/bg\.lock\)/);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_LOCK_WAIT_MS; else process.env.BANK_LOCK_WAIT_MS = prev;
+    const token = lockToken(dir);
+    if (token) releaseLock(dir, token);
+  }
 });
