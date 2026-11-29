@@ -152,7 +152,10 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
         let reason = 'missing';
         try {
           const st = statSync(expectedOut);
-          if (fresh && st.mtimeMs < t0) {
+          // Linux records inode times on a coarse clock that can lag Date.now()
+          // by up to a jiffy, so a file written during this run reads as fresh;
+          // only an output from an earlier attempt is stale.
+          if (fresh && st.mtimeMs < t0 - cfg('curate.out_stale_slack_ms')) {
             reason = 'stale';
             throw new Error();
           }

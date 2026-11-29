@@ -131,7 +131,8 @@
   "failed_cooldown_ms": { "default": 21600000, "env": "BANK_CURATE_FAILED_COOLDOWN_MS" },
   "prune_days": { "default": 30, "env": "BANK_CURATE_PRUNE_DAYS" },
   "skip_notice_ms": { "default": 86400000, "env": "BANK_CURATE_SKIP_NOTICE_MS" },
-  "tail_chars": { "default": 500, "env": "BANK_CURATE_TAIL_CHARS" }
+  "tail_chars": { "default": 500, "env": "BANK_CURATE_TAIL_CHARS" },
+  "out_stale_slack_ms": { "default": 2000, "env": "BANK_CURATE_OUT_STALE_SLACK_MS" }
  },
  "search": {
   "candidate_pool_count": { "default": 20, "env": "BANK_SEARCH_CANDIDATE_POOL_COUNT" },
