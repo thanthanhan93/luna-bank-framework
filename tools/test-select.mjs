@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
 const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.[^'"]*)['"]/g;
-export const TEST_ROOTS = ['bin', 'adapters', 'tools', 'guards'];
+export const TEST_ROOTS = ['bin', 'adapters', 'tools', 'guards', 'eval'];
 const isTestFile = (f) => TEST_ROOTS.some((r) => f.startsWith(`${r}/`)) && f.endsWith('.test.mjs');
 const isCodeFile = (f) => /\.(mjs|js|ts)$/.test(f);
 const isDocsFile = (f) => /\.(md|txt)$/i.test(f);

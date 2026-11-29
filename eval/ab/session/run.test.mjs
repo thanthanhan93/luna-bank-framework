@@ -531,7 +531,7 @@ test('invariant: each question runs in its own temporary bank, repo and CLI conf
 test('invariant: a padded run does not change the rules output budget', () => {
   const root = tmp('eval-pad-budget-');
   const q = questions.find(x => x.id === 'rule-3');
-  const e = build(q, root, { pad: 750 });
+  const e = build(q, root, { pad: Math.ceil((OUT_MAX * 7) / 100) });
   const ruleDir = join(e.bank, 'rules', q.project);
   const totalRuleChars = readdirSync(ruleDir).reduce((s, f) => s + readFileSync(join(ruleDir, f), 'utf8').length, 0);
   assert.ok(totalRuleChars > OUT_MAX, `expected padded rules > ${OUT_MAX} chars, got ${totalRuleChars}`);
