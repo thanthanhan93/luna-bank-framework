@@ -1504,20 +1504,17 @@ test('backlog key: assignment, prefix collision, overview override, invalid pref
   assert.equal(a2.status, 0, a2.stderr);
   assert.match(readFileSync(join(bank, 'work/luna-bank-framework/backlog/second-item.md'), 'utf8'), /^key: LBF-2$/m);
 
-  // Closing LBF-2 moves it to done/; next add must get LBF-3 (never repeats)
   assert.equal((await bl(lbf, 'done', 'LBF-2', '--evidence', 'ok')).status, 0);
   const a3 = await bl(lbf, 'add', '--kind', 'chore', 'Third Item', '--intent', 'done');
   assert.equal(a3.status, 0, a3.stderr);
   assert.match(readFileSync(join(bank, 'work/luna-bank-framework/backlog/third-item.md'), 'utf8'), /^key: LBF-3$/m);
 
-  // Prefix collision across projects: independent counters
   const ab1 = mkrepo('alpha-beta'), ab2 = mkrepo('apple-banana');
   assert.equal((await bl(ab1, 'add', '--kind', 'feat', 'Alpha One', '--intent', 'done')).status, 0);
   assert.equal((await bl(ab2, 'add', '--kind', 'feat', 'Apple One', '--intent', 'done')).status, 0);
   assert.match(readFileSync(join(bank, 'work/alpha-beta/backlog/alpha-one.md'), 'utf8'), /^key: AB-1$/m);
   assert.match(readFileSync(join(bank, 'work/apple-banana/backlog/apple-one.md'), 'utf8'), /^key: AB-1$/m);
 
-  // Invalid derived prefix (1 letter, 7 letters) fails exit 2 with Key prefix: guidance
   const single = mkrepo('soloproj');
   const bad1 = await bl(single, 'add', '--kind', 'feat', 'Solo Item', '--intent', 'done');
   assert.equal(bad1.status, 2);
@@ -1529,7 +1526,6 @@ test('backlog key: assignment, prefix collision, overview override, invalid pref
   assert.equal(bad7.status, 2);
   assert.match(bad7.stderr, /Key prefix:/);
 
-  // Overview Key prefix: override beats derived initials
   put(bank, 'knowledge/soloproj/overview.md', '---\nsource: test\ncreated: 2026-11-01\nsummary: x\n---\n## Purpose\nx\n## Aliases\nKey prefix: SOLO\n');
   const ov = await bl(single, 'add', '--kind', 'feat', 'Solo Item', '--intent', 'done');
   assert.equal(ov.status, 0, ov.stderr);
@@ -1562,12 +1558,10 @@ test('backlog key: case-insensitive lookup across all id verbs, unknown key fail
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Key Target', '--intent', 'ship', '--project', 'key-verbs')).status, 0);
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat-kv');
 
-  // Unknown key fails like unknown item
   const unk = await bl(repo, 'show', 'kv-999', '--project', 'key-verbs');
   assert.equal(unk.status, 2);
   assert.match(unk.stderr, /^unknown item kv-999; run backlog list$/m);
 
-  // list and show display <key> <title>
   const ls = await bl(repo, 'list', '--project', 'key-verbs');
   assert.equal(ls.status, 0);
   assert.match(ls.stdout, /^- KV-1 Key Target \[feat\] \[ready\]$/m);
@@ -1576,7 +1570,6 @@ test('backlog key: case-insensitive lookup across all id verbs, unknown key fail
   assert.equal(sh.status, 0, sh.stderr);
   assert.match(sh.stdout, /^# KV-1 Key Target$/m);
 
-  // assign, status, comment, todo, claim, release, done, drop via case-insensitive key
   assert.equal((await bl(repo, 'assign', 'Kv-1', 'claude', '--project', 'key-verbs')).status, 0);
   assert.equal((await bl(repo, 'status', 'kv-1', 'running', '--project', 'key-verbs')).status, 0);
   assert.equal((await bl(repo, 'comment', 'KV-1', 'via key', '--project', 'key-verbs')).status, 0);
@@ -1586,13 +1579,11 @@ test('backlog key: case-insensitive lookup across all id verbs, unknown key fail
   assert.equal((await bl(wt, 'release', 'KV-1', '--project', 'key-verbs')).status, 0);
   assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/key-target.claim')), false);
 
-  // --parent and --waits-on stay slug-only (key is not accepted)
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Child Bad Parent', '--parent', 'KV-1', '--project', 'key-verbs')).status, 2);
   assert.equal((await bl(repo, 'add', '--kind', 'feat', 'Child Slug Parent', '--parent', 'key-target', '--intent', 'done', '--project', 'key-verbs')).status, 0);
   assert.equal((await bl(repo, 'done', 'kv-1', '--evidence', 'ok', '--project', 'key-verbs')).status, 0);
   assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/key-target.md')), false);
 
-  // drop via key
   assert.equal((await bl(repo, 'drop', 'kv-2', '--project', 'key-verbs')).status, 0);
   assert.equal(existsSync(join(bank, 'work/key-verbs/backlog/child-slug-parent.md')), false);
 });
