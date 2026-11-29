@@ -35,3 +35,11 @@ Variance: `--repeat N` prints per-question k/N, mean ± sample sd of per-run pas
 `node eval/search.mjs [--k 5] [--bank DIR] [--queries FILE]... (repeatable: runs all files together) [--json [FILE]] [--fails]` scores `bin/search.mjs` modes (fts, sem, hybrid) against an rg baseline (query words >=3 chars, files ranked by words matched) on `eval/search-queries.jsonl` (`q`, `expected` paths, `lang`, `kind`).
 Metrics: recall@k, hit@1, MRR over queries with expected notes; queries with `expected: []` only count results returned. Broken down by kind and lang. sem/hybrid show `n/a (no embeddings)` for queries where ollama was unreachable (per query; only the "embeddings unavailable" warning counts). `--fails` lists hybrid misses. Test: `bin/search-eval.test.mjs`.
 `eval/search-queries-entity.jsonl` (`kind: entity`, `origin: overview`): entity-recall queries (alias, remote repo, dataset or DAG name) that must rank the project `knowledge/<p>/overview.md` in the top k; run with `--queries eval/search-queries-entity.jsonl`.
+
+## Prompt eval harnesses
+
+| Method | Harness | Command |
+|-|-|-|
+| Static | `eval/static/static.mjs` | `node eval/static/static.mjs [--dry] [--old-wording term,...]` |
+| Probe | `eval/probe/probe.mjs` | `node eval/probe/probe.mjs [--cases file] [--old] [--repeat N] [--model role-fast] [--cap usd] [--jobs N] [--dry]` |
+| Trigger | `eval/trigger/trigger.mjs` | `node eval/trigger/trigger.mjs --skill <dir> [--cases file] [--old] [--repeat N] [--model role-fast] [--cap usd] [--jobs N] [--dry]` |

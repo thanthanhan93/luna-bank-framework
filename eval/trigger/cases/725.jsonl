@@ -1,0 +1,6 @@
+{"id":"t1","should_load":true,"prompt":"I just reworded a sentence in prompts/skills/audit/clean-rules/SKILL.md in luna-bank-framework. Which eval methods should I run to check it before opening the PR?"}
+{"id":"t2","should_load":true,"prompt":"I edited prompts/agents/reviewer.md in luna-bank-framework and want to open the PR. What testing does it need first?"}
+{"id":"t3","should_load":true,"prompt":"Run a probe on my change to the hook output in bin/feature/context.mjs to check that it works, in luna-bank-framework."}
+{"id":"t4","should_load":false,"prompt":"In luna-bank-framework, what does bin/feature/context.mjs export? Just list the function names."}
+{"id":"t5","should_load":false,"prompt":"In luna-bank-framework, summarize what prompts/skills/audit/clean-rules/SKILL.md tells an agent to do."}
+{"id":"t6","should_load":false,"prompt":"In luna-bank-framework, write a unit test plan for a new helper in bin/infra/time.mjs that formats local dates."}

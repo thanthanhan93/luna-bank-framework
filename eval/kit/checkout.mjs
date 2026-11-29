@@ -1,0 +1,42 @@
+// Old-ref worktree checkout and git show helper. Used by: eval/probe/probe.mjs, eval/trigger/trigger.mjs.
+import { existsSync, mkdirSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+
+function localMmdd(date = new Date()) {
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${m}${d}`;
+}
+
+export function createOldCheckout(repoRoot = process.cwd(), ref = 'origin/main', { mmdd = localMmdd() } = {}) {
+  const worktreesDir = join(repoRoot, '.worktrees');
+  mkdirSync(worktreesDir, { recursive: true });
+  const relPath = `.worktrees/fw-old-${mmdd}`;
+  const absPath = join(repoRoot, relPath);
+
+  if (existsSync(absPath)) {
+    execFileSync('git', ['worktree', 'remove', '--force', relPath], { cwd: repoRoot, stdio: 'ignore' });
+  }
+  execFileSync('git', ['worktree', 'add', '--detach', relPath, ref], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] });
+
+  return {
+    path: absPath,
+    relPath,
+    remove() {
+      execFileSync('git', ['worktree', 'remove', '--force', relPath], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] });
+    },
+  };
+}
+
+export function readOldFile(repoRoot = process.cwd(), filePath, ref = 'origin/main') {
+  try {
+    return execFileSync('git', ['show', `${ref}:${filePath}`], {
+      cwd: repoRoot,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch {
+    return null;
+  }
+}
