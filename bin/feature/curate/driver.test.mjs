@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
 import { runDriver, takeReady, CLI_TIMEOUT_MS } from './driver.mjs';
@@ -321,6 +321,38 @@ test('driver: fg mode with a held lock returns 1 and keeps the lock', async () =
   assert.equal(await w.run({ mode: 'fg' }), 1);
   assert.deepEqual(w.cli, []);
   assert.ok(!w.lockGone());
+});
+
+test('driver: fg mode refuses with locked message when a running open run exists for the project', async () => {
+  const w = world();
+  rmLock(w);
+  const openDir = join(w.cacheDir, '20260101-000000-demo');
+  mkdirSync(openDir, { recursive: true });
+  writeFileSync(join(openDir, 'units.json'), JSON.stringify({ project: 'demo', batch: 1, units: [] }));
+  putIn(runFiles(openDir).status, JSON.stringify({ state: 'running', project: 'demo', at: Date.now() }));
+  const errs = [];
+  const origErr = console.error;
+  console.error = (...a) => errs.push(a.join(' '));
+  let code;
+  try { code = await w.run({ mode: 'fg' }); } finally { console.error = origErr; }
+  assert.equal(code, 1);
+  assert.ok(errs.some(e => e.includes('bank: curate: locked (another run holds the lock)')), `expected locked message, got: ${errs.join('; ')}`);
+  assert.deepEqual(w.cli, []);
+});
+
+test('driver: live run refreshes bg.lock mtime on running status updates', async () => {
+  let seenMtime = 0;
+  const oldMs = Date.now() - 2 * 36e5;
+  const w = world({
+    role: () => {
+      seenMtime = statSync(join(w.cacheDir, 'bg.lock')).mtimeMs;
+      return null;
+    },
+  });
+  utimesSync(join(w.cacheDir, 'bg.lock'), oldMs / 1000, oldMs / 1000);
+  const before = statSync(join(w.cacheDir, 'bg.lock')).mtimeMs;
+  assert.equal(await w.run(), 0);
+  assert.ok(seenMtime > before, `expected bg.lock mtime (${seenMtime}) to advance past ${before}`);
 });
 
 test('driver: RUN_FAILED_AFTER_MS exceeds the worst-case run (every stage respawned once, one extractor batch)', () => {

@@ -26,7 +26,7 @@ RunState(r) ==
   ELSE "failed"
 
 LockReclaimable ==
-  lock.held /\ (now - lock.takenAt > STALE_MS \/ ~lock.holderAlive)
+  lock.held /\ ~lock.holderAlive
 
 CanTakeLock == ~lock.held \/ LockReclaimable
 
@@ -34,13 +34,12 @@ NewRun(p) ==
   [project |-> p, status |-> "running", at |-> now, alive |-> TRUE,
    published |-> FALSE, publishedWhen |-> "none"]
 
-\* MUTATION: dropped the no-running-run check (~\E r \in 1..Len(runs) : RunState(r) = "running")
+\* MUTATION: dropped the gate concurrency guards (running-run check and CanTakeLock)
 BgGateStart(p) ==
   /\ Len(runs) < MAX_RUNS
   /\ ~\E r \in 1..Len(runs) : RunState(r) = "ready"
   /\ ~\E r \in 1..Len(runs) :
        runs[r].project = p /\ RunState(r) = "failed" /\ now - runs[r].at < COOLDOWN_MS
-  /\ CanTakeLock
   /\ LET newId == Len(runs) + 1 IN
      /\ runs' = Append(runs, NewRun(p))
      /\ lock' = HoldLock(newId, now)
@@ -48,10 +47,19 @@ BgGateStart(p) ==
 
 FgRunStart(p) ==
   /\ Len(runs) < MAX_RUNS
+  /\ ~\E r \in 1..Len(runs) : runs[r].project = p /\ RunState(r) = "running"
   /\ CanTakeLock
   /\ LET newId == Len(runs) + 1 IN
      /\ runs' = Append(runs, NewRun(p))
      /\ lock' = HoldLock(newId, now)
+  /\ UNCHANGED now
+
+Heartbeat(r) ==
+  /\ runs[r].status = "running"
+  /\ runs[r].alive
+  /\ lock.held /\ lock.run = r
+  /\ runs' = [runs EXCEPT ![r].at = now]
+  /\ lock' = [lock EXCEPT !.takenAt = now]
   /\ UNCHANGED now
 
 LockReclaim ==
@@ -104,7 +112,7 @@ Next ==
   \/ \E p \in PROJECTS : BgGateStart(p) \/ FgRunStart(p)
   \/ LockReclaim
   \/ Tick
-  \/ \E r \in 1..Len(runs) : Crash(r) \/ Complete(r) \/ FailRun(r) \/ Apply(r) \/ Resume(r)
+  \/ \E r \in 1..Len(runs) : Crash(r) \/ Heartbeat(r) \/ Complete(r) \/ FailRun(r) \/ Apply(r) \/ Resume(r)
 
 Spec == Init /\ [][Next]_vars
 

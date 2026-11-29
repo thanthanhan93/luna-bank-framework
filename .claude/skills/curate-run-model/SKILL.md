@@ -35,10 +35,10 @@ Every TLC check compares its actual outcome against the expectation table:
 
 | Check | Module / Config | Expected | Meaning |
 |-|-|-|-|
-| `good:OneOpenRunPerProject` | `CurateRunLifecycle.tla` / `CurateRunLifecycle_OpenRun.cfg` | `VIOLATED:OneOpenRunPerProject` | Known finding (3h lock-staleness race) |
+| `good:OneOpenRunPerProject` | `CurateRunLifecycle.tla` / `CurateRunLifecycle_OpenRun.cfg` | `HOLD` | At most one live running run per project across all reachable states |
 | `good:LockReclaimOnlyStale+StaleRunNeverPublished` | `CurateRunLifecycle.tla` / `CurateRunLifecycle.cfg` | `HOLD` | Both invariants hold across all reachable states |
-| `variant:NoGateCheck` | `CurateRunLifecycle_NoGateCheck.tla` / `_NoGateCheck.cfg` | `VIOLATED:OneOpenRunPerProject` | Confirms dropping gate running check breaks `OneOpenRunPerProject` |
-| `variant:ReclaimFresh` | `CurateRunLifecycle_ReclaimFresh.tla` / `_ReclaimFresh.cfg` | `VIOLATED:LockReclaimOnlyStale` | Confirms dropping lock stale/dead guard breaks `LockReclaimOnlyStale` |
+| `variant:NoGateCheck` | `CurateRunLifecycle_NoGateCheck.tla` / `_NoGateCheck.cfg` | `VIOLATED:OneOpenRunPerProject` | Confirms dropping gate concurrency guards breaks `OneOpenRunPerProject` |
+| `variant:ReclaimFresh` | `CurateRunLifecycle_ReclaimFresh.tla` / `_ReclaimFresh.cfg` | `VIOLATED:LockReclaimOnlyStale` | Confirms dropping lock live-holder/stale guard breaks `LockReclaimOnlyStale` |
 | `variant:ApplyWithoutReady` | `CurateRunLifecycle_ApplyWithoutReady.tla` / `_ApplyWithoutReady.cfg` | `VIOLATED:StaleRunNeverPublished` | Confirms dropping `apply` ready check breaks `StaleRunNeverPublished` |
 
 Read every TLC violation trace with the pstack `/statechart` skill; it turns the raw trace into the shortest path in plain words, or draws a statechart when a check passes.
@@ -49,32 +49,30 @@ Read every TLC violation trace with the pstack `/statechart` skill; it turns the
 2. **Unexpected violation on the good model**: Translate the trace step by step against the code in the Model-to-Code Map below. If each step corresponds to a reachable JS call, you found a real concurrency or state bug; if a step is impossible in JS, the model omitted a real guard (modeling error).
 3. **Variant passes unexpectedly**: A broken variant that passes means the property no longer catches the removed guard; tighten the invariant or fix the variant.
 
-## Findings policy and known finding
+## Findings policy and resolved finding
 
 Report any new invariant violation with its counterexample translated into numbered code steps.
 Never change product code just to make the model pass, and never weaken a property or model to silence a finding.
 
-**Known finding (current code violates `OneOpenRunPerProject`)**:
-`takeLock` (`bin/infra/lock.mjs:25-28`) measures lock age from the `bg.lock` directory `mtimeMs` set at creation, and `driver.mjs` never refreshes that `mtimeMs` while the run executes.
-When a live run takes longer than `curate.lock_stale_ms` (default 3h), a foreground start reclaims the lock and starts a second live run on the same project:
-
-1. Background `gate()` (`bin/feature/curate/bg.mjs:39-56`) sees no open runs, calls `takeLock` (`bin/infra/lock.mjs:15-24`), creates `bg.lock` at `t = 0`, and starts run 1 on project `p1` (`status = running`, `alive = true`).
-2. Time advances past `curate.lock_stale_ms` (`t = 4 > STALE_MS = 3`) while run 1 is still alive; `bg.lock` `mtimeMs` remains `0`.
-3. A foreground `runDriver({ project: 'p1', mode: 'fg' })` (`bin/feature/curate/driver.mjs:274`) calls `takeLock(cacheDir)` without checking `openRuns()`.
-4. `takeLock` (`bin/infra/lock.mjs:25-31`) sees `age > stale` (`4 > 3`), renames away and deletes run 1's lock even though run 1's PID is still alive, and acquires the lock for run 2 on `p1`.
-5. Run 1 and run 2 are now both `alive` and `running` on `p1`, violating `OneOpenRunPerProject`.
+**Resolved finding (all three properties now hold)**:
+Previously, `takeLock` (`bin/infra/lock.mjs:25-28`) stole any `bg.lock` older than `curate.lock_stale_ms` (default 3h) even when the holder PID was still alive, `driver.mjs` never refreshed the lock while running, and foreground `runDriver` did not check `openRuns()`, violating `OneOpenRunPerProject`.
+Commit `8a3a21f4` fixed the race:
+- `takeLock` (`bin/infra/lock.mjs:25-28`) refuses to steal a lock whose recorded holder PID is still alive while continuing to reclaim locks with a dead holder PID (or stale PID-less locks).
+- `refreshLock` (`bin/infra/lock.mjs:42-53`) refreshes the lock mtime and holder PID on `--bg-run` handoff (`bin/feature/curate/bg.mjs:120`) and on each running `writeStatus` heartbeat (`bin/feature/curate/driver.mjs:217-220,238,249,261,281`).
+- Foreground `runDriver` (`bin/feature/curate/driver.mjs:278-279`) checks `openRuns(cacheDir)` for a running run on the target project before acquiring the lock.
 
 ## Model-to-code map
 
 | Model construct | Code location |
 |-|-|
 | `RunState(r)` | `bin/entity/run-state.mjs:39-46` (`runState`) |
-| `LockReclaimable`, `CanTakeLock`, `LockReclaim` | `bin/infra/lock.mjs:15-34` (`takeLock` stale/dead guard) |
+| `LockReclaimable`, `CanTakeLock`, `LockReclaim` | `bin/infra/lock.mjs:15-34` (`takeLock` live-holder/dead/stale guard) |
 | `BgGateStart(p)` | `bin/feature/curate/bg.mjs:39-56` (`gate`) |
-| `FgRunStart(p)` | `bin/feature/curate/driver.mjs:272-275` (`runDriver` fg `takeLock`) |
-| `Complete(r)` | `bin/feature/curate/driver.mjs:264-270,292` (`markReady`, `releaseLock`) |
-| `FailRun(r)` | `bin/feature/curate/driver.mjs:233,292` (`S.fail`, `releaseLock`) |
-| `Resume(r)` | `bin/feature/curate/driver.mjs:68-73,274` (`resumeStep`, `takeLock`) |
+| `FgRunStart(p)` | `bin/feature/curate/driver.mjs:276-281` (`runDriver` fg `openRuns` + `takeLock`) |
+| `Heartbeat(r)` | `bin/feature/curate/driver.mjs:217-220,238,249,261` (`writeStatus` + `refreshLock`) |
+| `Complete(r)` | `bin/feature/curate/driver.mjs:268-274,298` (`markReady`, `releaseLock`) |
+| `FailRun(r)` | `bin/feature/curate/driver.mjs:237,298` (`S.fail`, `releaseLock`) |
+| `Resume(r)` | `bin/feature/curate/driver.mjs:68-73,278-279` (`resumeStep`, `takeLock`) |
 | `Apply(r)` | `bin/feature/curate/index.mjs:62-73` (`curateCmd` `apply`/`commit` ready check) |
 
 ## Scope and exclusions
@@ -85,8 +83,8 @@ When a live run takes longer than `curate.lock_stale_ms` (default 3h), a foregro
 
 ## Coverage record and maintenance
 
-- **Covered files**: `bin/infra/lock.mjs` (`takeLock`, `releaseLock`), `bin/entity/run-state.mjs` (`runState`, `openRuns`, `readyRuns`, `recentFailure`), `bin/feature/curate/bg.mjs` (`gate`), `bin/feature/curate/driver.mjs` (`runDriver`, `resumeStep`, `markReady`, `S.fail`), `bin/feature/curate/index.mjs` (`curateCmd` apply/commit guard).
-- **Sync commit**: `82cb864ba494a0269dea3ef310e7cf479a19736e`
+- **Covered files**: `bin/infra/lock.mjs` (`takeLock`, `releaseLock`, `refreshLock`), `bin/entity/run-state.mjs` (`runState`, `openRuns`, `readyRuns`, `recentFailure`), `bin/feature/curate/bg.mjs` (`gate`, `--bg-run` lock refresh), `bin/feature/curate/driver.mjs` (`runDriver`, `resumeStep`, `heartbeat`, `markReady`, `S.fail`), `bin/feature/curate/index.mjs` (`curateCmd` apply/commit guard).
+- **Sync commit**: `8a3a21f4ebadaad1882ac76b4265aa8831f22530`
 - Move the sync commit forward only after confirming that the TLA+ model and `ANCHORS` in `run.mjs` still describe the covered code at the new commit. Use `/maintain-formal-verification-skill` to bring the model back in line after changes that did not recheck it.
 
 ## Pinned toolchain

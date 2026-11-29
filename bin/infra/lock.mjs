@@ -1,5 +1,5 @@
 // Atomic mkdir lock: the global background-curate lock, the decision-ledger lock and the log-sweep lock. Imports node builtins and infra/config.mjs.
-import { mkdirSync, writeFileSync, readFileSync, statSync, renameSync, rmSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, statSync, renameSync, rmSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { cfg } from './config.mjs';
@@ -25,7 +25,7 @@ export function takeLock(dir, now = Date.now(), pid = process.pid, stale = cfg('
     let age; try { age = now - statSync(lock).mtimeMs; } catch { continue; }
     const holder = lockPid(dir);
     const dead = holder !== null && isPidDead(holder);
-    if (age <= stale && !dead) return false;
+    if (!dead && (holder !== null || age <= stale)) return false;
     const moved = join(dir, `${LOCK_NAME}.stale-${process.pid}-${Date.now()}-${randomUUID()}`);
     try { renameSync(lock, moved); } catch { return false; }
     rmSync(moved, { recursive: true, force: true });
@@ -39,6 +39,18 @@ export function lockPid(dir) {
   try { const n = Number(readFileSync(lockPath(dir, 'pid'), 'utf8')); return Number.isInteger(n) && n > 0 ? n : null; } catch { return null; }
 }
 export function releaseLock(dir, token) { if (token && lockToken(dir) === token) rmSync(lockPath(dir), { recursive: true, force: true }); }
+export function refreshLock(dir, token, now = Date.now(), pid = process.pid) {
+  if (!token || lockToken(dir) !== token) return false;
+  const t = now / 1000;
+  try {
+    if (pid !== null && lockPid(dir) !== pid) writeFileSync(lockPath(dir, 'pid'), String(pid));
+    utimesSync(lockPath(dir), t, t);
+    return true;
+  } catch (e) {
+    if (e?.code !== 'ENOENT') console.error(`bank: refreshLock: ${e.message}`);
+    return false;
+  }
+}
 
 export function withLock(dir, fn, { waitMs, staleMs, pollMs, label = dir }) {
   const until = Date.now() + waitMs;

@@ -5,7 +5,7 @@ import { join, delimiter } from 'node:path';
 import { BANK, ROOT } from '../../infra/roots.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { dirs } from '../../infra/fs.mjs';
-import { releaseLock, lockToken, takeLock } from '../../infra/lock.mjs';
+import { releaseLock, lockToken, takeLock, refreshLock } from '../../infra/lock.mjs';
 import { isBg, bgEnv, writeJson } from '../../infra/util.mjs';
 import { curateDir, BG_SKIP_FILE, BG_LOG_FILE, BG_OFF_FILE } from '../../entity/cache.mjs';
 import { settledLogDates, readSessionPids } from '../../entity/log-list.mjs';
@@ -117,6 +117,7 @@ export async function curateBg(args, { driver, spawnImpl = spawn, gateImpl } = {
     const project = o.project;
     if (!project) { console.error('bg-run: no --project'); return 1; }
     if (!process.env[LOCK_ENV] || process.env[LOCK_ENV] !== lockToken(cacheDir)) return 0;
+    refreshLock(cacheDir, process.env[LOCK_ENV]);
     const run = driver || (await import('./driver.mjs')).runDriver;
     return await runChain({ project, cacheDir, run, once: o.once === true });
   }
