@@ -1,7 +1,7 @@
 // Tool: diff-only check for added comments outside coding-standards allowlist. Used by: CI (.github/workflows/ci.yml).
 import { execFileSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
-import { extname, resolve } from 'node:path';
+import { readFileSync, realpathSync } from 'node:fs';
+import { extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { gitMs } from '../bin/infra/git.mjs';
 
@@ -18,20 +18,15 @@ function parseDiff(diffText) {
   const added = [];
   const deletedCounts = new Map();
   let currentFile = null;
-  let isNewFile = false;
   let newLine = 0;
 
   for (const line of diffText.split('\n')) {
     if (line.startsWith('diff --git ')) {
       currentFile = null;
-      isNewFile = false;
       newLine = 0;
       continue;
     }
-    if (line === '--- /dev/null') {
-      isNewFile = true;
-      continue;
-    }
+    if (line === '--- /dev/null') continue;
     if (line.startsWith('+++ b/')) {
       currentFile = line.slice(6);
       continue;
@@ -47,7 +42,7 @@ function parseDiff(diffText) {
     }
     if (!currentFile) continue;
     if (line.startsWith('+') && !line.startsWith('+++')) {
-      added.push({ path: currentFile, line: newLine, text: line.slice(1), isNewFile });
+      added.push({ path: currentFile, line: newLine, text: line.slice(1) });
       newLine += 1;
     } else if (line.startsWith('-') && !line.startsWith('---')) {
       const trimmed = line.slice(1).trim();
@@ -143,9 +138,17 @@ function scanHashComment(line) {
   return null;
 }
 
+function hasShebang(cwd, relPath) {
+  try {
+    return readFileSync(join(cwd, relPath), 'utf8').startsWith('#!');
+  } catch {
+    return false;
+  }
+}
+
 /** Allowlist owner: docs/policies/coding-standards.md "## Comments". */
-function isAllowedComment(entry, comment, shebangRoleLine) {
-  if (entry.isNewFile && entry.line === (shebangRoleLine ? 2 : 1) && comment.fullLine) return true;
+function isAllowedComment(entry, comment, isJs, cwd) {
+  if (isJs && comment.fullLine && (entry.line === 1 || (entry.line === 2 && hasShebang(cwd, entry.path)))) return true;
   const t = comment.commentText;
   if (/\bprettier-ignore\b/.test(t)) return true;
   if (/\beslint-disable(?:-next-line|-line)?\b/.test(t)) return true;
@@ -167,7 +170,6 @@ export function checkAddedComments(baseRef, cwd = process.cwd()) {
   let jsDocFile = null;
   let inJSDoc = false;
   let lastLine = 0;
-  let shebangFile = null;
 
   for (const entry of added) {
     if (entry.path !== jsDocFile || entry.line !== lastLine + 1) {
@@ -182,22 +184,19 @@ export function checkAddedComments(baseRef, cwd = process.cwd()) {
         if (entry.text.includes('*/')) inJSDoc = false;
         continue;
       }
-      if (entry.line === 1 && entry.text.startsWith('#!')) {
-        if (entry.isNewFile) shebangFile = entry.path;
-        continue;
-      }
+      if (entry.line === 1 && entry.text.startsWith('#!')) continue;
       const comment = scanJsComment(entry.text);
       if (!comment) continue;
       if (comment.kind === '/*' && comment.commentText.startsWith('/**')) {
-        if (!comment.commentText.slice(3).includes('*/')) inJSDoc = true;
+        if (!comment.commentText.slice(2).includes('*/')) inJSDoc = true;
         continue;
       }
-      if (isAllowedComment(entry, comment, shebangFile === entry.path)) continue;
+      if (isAllowedComment(entry, comment, true, cwd)) continue;
     } else if (HASH_EXTS.has(ext)) {
       if (entry.line === 1 && entry.text.startsWith('#!')) continue;
       const comment = scanHashComment(entry.text);
       if (!comment) continue;
-      if (isAllowedComment(entry, comment, false)) continue;
+      if (isAllowedComment(entry, comment, false, cwd)) continue;
     } else {
       continue;
     }

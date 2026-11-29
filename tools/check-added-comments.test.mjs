@@ -157,3 +157,28 @@ test('check-added-comments: ignores files outside scoped directories', () => {
   const r = runCheck(dir, 'main');
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
 });
+
+test('check-added-comments: edited line-1 and shebang line-2 role comments on existing files pass', () => {
+  const dir = initRepo({
+    'bin/mod.mjs': '// Role: old. Used by: tests.\nexport const a = 1;\n',
+    'tools/bin.mjs': '#!/usr/bin/env node\n// Tool: old. Used by: tests.\nexport const b = 1;\n',
+  });
+  commitFiles(dir, {
+    'bin/mod.mjs': '// Role: updated. Used by: tests.\nexport const a = 1;\n',
+    'tools/bin.mjs': '#!/usr/bin/env node\n// Tool: updated. Used by: tests.\nexport const b = 1;\n',
+  });
+  const r = runCheck(dir, 'main');
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+});
+
+test('check-added-comments: empty /**/ does not suppress the next added line', () => {
+  const dir = initRepo({
+    'bin/a.mjs': 'export const a = 1;\n',
+  });
+  commitFiles(dir, {
+    'bin/a.mjs': '/**/\n// narration after empty doc\nexport const a = 1;\n',
+  });
+  const r = runCheck(dir, 'main');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^bin\/a\.mjs:2: \/\/ narration after empty doc$/m);
+});
