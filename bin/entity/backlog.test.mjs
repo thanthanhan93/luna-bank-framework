@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp, mkput, mkrepo, g, put } from '../testkit.mjs';
 import { today as localToday } from '../infra/time.mjs';
-import { okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier } from './backlog.mjs';
+import { okId, slug, byTaken, itemLine, itemRel, bdirRel, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier, listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, formatComment } from './backlog.mjs';
 
 test('okId: lowercase alnum start, then alnum or dash', () => {
   for (const id of ['a', 'do-x', '0-1', 'a--b', 'x9']) assert.equal(okId(id), true, id);
@@ -584,4 +584,71 @@ test('itemLine: [idle <n>d] is the last token when stale, absent when fresh or u
   assert.equal(itemLine({ id: 'do-x', title: 'Do x', status: 'review', owner: 'feat-a', pr: 7, idle: 31, idleTier: 'red' }), '- do-x [review] feat-a PR 7 [idle 31d]');
   assert.equal(itemLine({ id: 'do-x', title: 'Do x', idle: 3, idleTier: '' }), '- do-x');
   assert.equal(itemLine({ id: 'do-x', title: 'Do x' }), '- do-x');
+});
+
+test('listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, formatComment', () => {
+  const b = tmp();
+  assert.deepEqual(listDoneIn(b, 'p'), []);
+  assert.equal(claimedBy('p', 'br', b), '');
+  assert.deepEqual(readProjectItems('', b), []);
+  assert.deepEqual(readProjectItems('p', b), []);
+
+  put(b, 'work/p/backlog/done/a-2026-11-01.md', '---\nkind: fix\n---\n# A\nMeasure: m1\n\n## Notes\nn1\n\n## Comments\n- 2026-11-01 10:00 u: hi\n  cont\n');
+  put(b, 'work/p/backlog/done/readme.md', 'ignore');
+  const doneList = listDoneIn(b, 'p');
+  assert.equal(doneList.length, 1);
+  assert.equal(doneList[0].id, 'a');
+  assert.equal(doneList[0].date, '2026-11-01');
+  assert.equal(doneList[0].rel, 'work/p/backlog/done/a-2026-11-01.md');
+
+  put(b, 'work/p/backlog/orphan.claim', 'br1\n');
+  put(b, 'work/p/backlog/other.md', '# O\n');
+  put(b, 'work/p/backlog/other.claim', 'br2\n');
+  put(b, 'work/p/backlog/mine.md', '---\nkind: bogus\n---\n# Mine\n\n## Body\nCause: c1\n');
+  put(b, 'work/p/backlog/mine.claim', 'br1\n');
+  assert.equal(claimedBy('p', 'br1', b), 'mine');
+  assert.equal(claimedBy('p', 'none', b), '');
+
+  const projItems = readProjectItems('p', b);
+  assert.deepEqual(projItems.find(x => x.id === 'a'), { id: 'a', done: true, kind: 'fix', measure: 'm1', cause: '' });
+  assert.deepEqual(projItems.find(x => x.id === 'mine'), { id: 'mine', done: false, kind: '', measure: '', cause: 'c1' });
+
+  assert.equal(doneBranch(null), '');
+  assert.equal(doneBranch('Done: first\nDone: second, branch feat-x\n'), 'feat-x');
+  assert.equal(notesOf('## Notes\nhello\n## Other\nx'), 'hello');
+  assert.equal(notesOf('no notes'), '');
+  assert.deepEqual(commentsOf('## Comments\n- c1\n  line2\n\n- c2\n'), ['- c1\n  line2', '- c2']);
+  assert.deepEqual(commentsOf('none'), []);
+  assert.match(formatComment('bot', 'line1\nline2', new Date(2026, 10, 1, 9, 5)), /^- 2026-11-01 09:05 bot: line1 line2$/);
+});
+
+test('doneItems, doneParents, closedTargets in isolated bank', () => {
+  const b = tmp();
+  const now = new Date(2026, 10, 20, 12, 0).getTime();
+  put(b, 'work/p/backlog/p1.md', '# P1\n');
+  put(b, 'work/p/backlog/p2.md', '# P2\n');
+  put(b, 'work/p/backlog/p2-child.md', '# C2\nParent: p2\n');
+  put(b, 'work/p/backlog/done/c1-2026-11-18.md', '# C1\nParent: p1\nDone: ok, branch br1\n- [ ] todo1\n');
+  put(b, 'work/p/backlog/done/c3-2026-11-18.md', '# C3\nParent: p3\n');
+  put(b, 'work/p/backlog/done/old-2026-10-01.md', '# Old\nDone: ok\n');
+
+  const script = `
+    import { doneItems, doneParents, closedTargets } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)};
+    console.log(JSON.stringify({
+      items: doneItems('p', 5, ${now}),
+      parents: doneParents('p'),
+      closed: [...closedTargets('p', [{ target: 'c1' }, { target: 'p1' }, { target: 'missing' }])],
+    }));
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: tmp(), env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const res = JSON.parse(r.stdout.trim());
+  assert.deepEqual(res.items, [
+    { id: 'c1', date: '2026-11-18', branch: 'br1', openTodos: ['todo1'] },
+    { id: 'c3', date: '2026-11-18', branch: '', openTodos: [] },
+  ]);
+  assert.deepEqual(res.parents, ['p1']);
+  assert.deepEqual(res.closed, ['c1']);
 });
