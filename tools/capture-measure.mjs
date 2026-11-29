@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { gitMs } from '../bin/infra/git.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BANK_CLI = path.join(ROOT, 'bin/bank.mjs');
@@ -46,7 +47,7 @@ function once(transcript, event) {
   try {
     const bank = path.join(base, 'bank'), repo = path.join(base, 'repo');
     fs.mkdirSync(bank); fs.mkdirSync(repo);
-    const git = (...a) => execFileSync('git', ['-c', 'user.name=m', '-c', 'user.email=m@m', ...a], { cwd: repo, stdio: 'ignore' });
+    const git = (...a) => execFileSync('git', ['-c', 'user.name=m', '-c', 'user.email=m@m', ...a], { cwd: repo, stdio: 'ignore', timeout: gitMs() });
     git('init', '-q'); git('commit', '-q', '--allow-empty', '-m', 'i');
     const input = JSON.stringify({ session_id: 'cafef00d-0000', transcript_path: transcript, cwd: repo, hook_event_name: event });
     const t0 = performance.now();

@@ -275,7 +275,7 @@ function changedPromptFiles(repoRoot, baseRef = 'origin/main') {
     const out = execFileSync(
       'git',
       ['diff', '--name-only', '--diff-filter=ACMR', `${baseRef}...HEAD`, '--', 'prompts/'],
-      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000 },
     );
     return out.split('\n').map((s) => s.trim()).filter(Boolean);
   } catch {
@@ -288,7 +288,7 @@ function changedLineNumbers(repoRoot, file, baseRef = 'origin/main') {
     const out = execFileSync(
       'git',
       ['diff', '-U0', `${baseRef}...HEAD`, '--', file],
-      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000 },
     );
     const lines = new Set();
     for (const line of out.split('\n')) {

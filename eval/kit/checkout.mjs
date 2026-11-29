@@ -15,16 +15,17 @@ export function createOldCheckout(repoRoot = process.cwd(), ref = 'origin/main',
   const relPath = `.worktrees/fw-old-${mmdd}`;
   const absPath = join(repoRoot, relPath);
 
+  const timeout = Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000;
   if (existsSync(absPath)) {
-    execFileSync('git', ['worktree', 'remove', '--force', relPath], { cwd: repoRoot, stdio: 'ignore' });
+    execFileSync('git', ['worktree', 'remove', '--force', relPath], { cwd: repoRoot, stdio: 'ignore', timeout });
   }
-  execFileSync('git', ['worktree', 'add', '--detach', relPath, ref], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] });
+  execFileSync('git', ['worktree', 'add', '--detach', relPath, ref], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'], timeout });
 
   return {
     path: absPath,
     relPath,
     remove() {
-      execFileSync('git', ['worktree', 'remove', '--force', relPath], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'] });
+      execFileSync('git', ['worktree', 'remove', '--force', relPath], { cwd: repoRoot, stdio: ['ignore', 'pipe', 'pipe'], timeout });
     },
   };
 }
@@ -35,6 +36,7 @@ export function readOldFile(repoRoot = process.cwd(), filePath, ref = 'origin/ma
       cwd: repoRoot,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
+      timeout: Number(process.env.BANK_GIT_TIMEOUT_MS) || 15000,
     });
   } catch {
     return null;

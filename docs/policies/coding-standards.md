@@ -5,7 +5,7 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 - Stack: Node.js ≥22.5 (`node:path` `matchesGlob`), ESM `.mjs`; external tools the bank uses are an ADR decision.
 - One owner per invariant: a bank file format, path or regex (run id, project name, `.cache` root, stub marker, layer list) lives in exactly one module; everyone else imports it. No private copies (copies cause drift and shotgun surgery) (`structure[owners]`, `structure[layers]`).
 - An environment assumption is an invariant: a tunable threshold, timeout, time window or default path/host/model is a key in `config/defaults.json`, overridable by env and read through `cfg()` (`bin/infra/config.mjs`). A literal scattered in code is a private copy (`structure[timeouts]`, `structure[envnames]`).
-- Timeouts and git probes: give any timeout, sleep or poll an env override from the start (fixed short values flake under CPU load); code that probes git takes a generous timeout from `gitMs()` in `bin/infra/git.mjs` (a fail-open timeout under load silently drops project rules).
+- Timeouts and git probes: give any timeout, sleep or poll an env override from the start (fixed short values flake under CPU load); code that probes git takes a generous timeout from `gitMs()` in `bin/infra/git.mjs` (a fail-open timeout under load silently drops project rules) (`structure[git-timeout]`).
 - A shared mechanism has one owner too: reading, writing, parsing or spawning for a stored format goes through that format's owner. A swallowed error is a decision: the fallback is set before the `try` (fail-open for probes, cleanup and hook paths); an error that silently changes a stored-data result (a failed parse or write) is reported (`structure[swallow]`).
 - Placement test: an answer that changes when a file format changes belongs in an entity module; one that changes when a flow changes belongs in a feature module.
 - A module has one reason to change: a new function joins a module only if it shares the flow or format of its exports (placement test). Size is a signal to re-run the test, not a rule.
@@ -16,7 +16,7 @@ Scope: `bin/`, `adapters/`, `hooks/`, `tools/`, `eval/`, `guards/`. Reviewers an
 - Loading the command registry loads no command, and a hot command's import closure reaches no cold module (`structure[hotpath]`, `structure[hotpath-registry]`).
 - A behaviour change updates its spec in `docs/spec/` in the same PR; a fixed "Code versus intent" item leaves Open.
 - Hook and adapter standards (hot path, process boundary, recorded payloads): see `docs/policies/hook-standards.md`.
-- Guards: author and change guards in `guards/<scope>/<id>/` via PR, never in `<bank>/guards/<scope>/` directly; deploy after merge by copying the folder into `<bank>/guards/<scope>/` and running `bank check`, diffing `bank guard list` before and after to verify behaviour-neutrality. Keep the repo copy (its `*.test.mjs` parity probes run via `TEST_ROOTS`).
+- Guards: author and change guards in `guards/<scope>/<id>/` via PR, never in `<bank>/guards/<scope>/` directly; deploy after merge by copying the folder into `<bank>/guards/<scope>/` and running `bank check`, diffing `bank guard list` before and after to verify behaviour-neutrality. Keep the repo copy (its `*.test.mjs` parity probes run via `TEST_ROOTS`) (`structure[guard-parity]`).
 
 ## Architecture (as built)
 Layers are folders under `bin/` (`cmd/`, `feature/`, `entity/`, `infra/`, `source/`); the import test reads folder names.

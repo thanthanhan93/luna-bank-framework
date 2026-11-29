@@ -6,6 +6,7 @@ import { quoteDesc } from '../../infra/frontmatter.mjs';
 import { BANK } from '../../infra/roots.mjs';
 import { readJson, one } from '../../infra/util.mjs';
 import { safePath } from '../../infra/fs.mjs';
+import { gitMs } from '../../infra/git.mjs';
 import { fromProblem } from './verify.mjs';
 import { lessonGroups, groupSrc, reportPath, reportSrc } from './reports.mjs';
 import { writeReceipt } from './archive.mjs';
@@ -224,7 +225,7 @@ function showDrafts(R, ctx) {
       diffOut = execFileSync(
         'git',
         ['diff', '--no-index', oldPath, stagedFile],
-        { encoding: 'utf8' },
+        { encoding: 'utf8', timeout: gitMs() },
       );
     } catch (e) {
       diffOut = e.stdout || '';

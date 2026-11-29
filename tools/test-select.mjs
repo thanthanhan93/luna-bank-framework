@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { gitMs } from '../bin/infra/git.mjs';
 
 const IMPORT_RE = /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)['"](\.[^'"]*)['"]/g;
 export const TEST_ROOTS = ['bin', 'adapters', 'tools', 'guards', 'eval'];
@@ -113,11 +114,11 @@ export function collectRepoFiles(root) {
 
 export function changedFilesFromGit(root, base = 'origin/main') {
   const set = new Set();
-  const diff = execFileSync('git', ['diff', '--name-only', `${base}...HEAD`], { cwd: root, encoding: 'utf8' });
+  const diff = execFileSync('git', ['diff', '--name-only', `${base}...HEAD`], { cwd: root, encoding: 'utf8', timeout: gitMs() });
   for (const line of diff.split('\n')) {
     if (line.trim()) set.add(line.trim());
   }
-  const status = execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' });
+  const status = execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8', timeout: gitMs() });
   for (const line of status.split('\n')) {
     if (!line) continue;
     let p = line.slice(3);
