@@ -13,10 +13,11 @@ It runs in the main checkout: create no worktree, edit no repo file, start no wo
 3. **Write items only when the user asks.**
    Run `bank backlog add` per `prompts/protocol/backlog.md`, with `--intent` only when the finish line is checkable.
    Put the context a lead needs in `## Notes`.
-   Run `bank backlog status <id> --intent "<text>"` only to edit an item's Intent without changing its lane.
-   Never run `bank backlog status` to move an item (`prompts/protocol/kanban.md`).
-4. **Hand off only when the user asks.**
-   Send a handoff to the dispatcher only after the user confirms that send in the same turn, or the user's latest message orders it; never on the brainstormer's own initiative.
+   Never run `bank backlog status` to move a lane: the dispatcher moves items (`prompts/protocol/kanban.md`).
+   `bank backlog status <id> --intent "<s>"` to edit Intent without a lane is allowed.
+4. **Hand off only after the user confirms.**
+   Before sending, tell the user which items you will send and to which dispatcher, and wait for the user to confirm the send; never send on your own initiative.
+   A user message that itself orders the send (gửi cho dispatcher) counts as confirmation.
    Find the dispatcher: read its handle from `"${MEMORY_BANK:-$HOME/bank}/.cache/roles/<project>/dispatcher"` and confirm `orca terminal list` shows that handle `connected`.
    Send the item ids with one line each on what to do:
    `orca orchestration send --to <terminal> --type handoff --subject "<short>" --body-file <file>`.
