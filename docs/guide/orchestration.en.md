@@ -1,335 +1,411 @@
 # Orchestration and Orca
 
-Orchestration is how work is split across agents and results are brought back to a coordinating session.
-Orca starts workers, passes messages and tracks tasks.
-You hand goals to the coordinating session, receive results, and decide the things that need your authority, such as approving a PR merge.
+!!! abstract "10-second summary"
+    Orchestration splits work across agents through **Orca**, routes messages via an asynchronous mailbox, and brings results back to one dispatcher session.
+    Each handoff goes through an **exclusive worktree**, a **role-map join chain**, and an **independent review** before opening a PR for your one-by-one merge approval.
+    Authoritative sources: `prompts/protocol/dispatch.md`, `prompts/pstack/orca.md`, `prompts/commands/lead/SKILL.md`, `docs/spec/memory/role-context.md`, and `docs/spec/orchestrate/README.md`.
 
-## A work cycle at a glance
+## Main parts
+
+<div class="grid cards" markdown>
+
+-   :material-account-tie:{ .lg } **You & Dispatcher session**
+
+    ---
+
+    You hand over goals, answer decisions outside granted authority, and approve each PR individually before merge.
+    The dispatcher session splits work, hands out tasks, tracks progress, and checks evidence before reporting back to you.
+
+-   :material-identifier:{ .lg } **Run, Task & Dispatch IDs**
+
+    ---
+
+    A **run** is one round of orchestration; inside it are **tasks** (units of work), and each handoff of a task is a **dispatch** (`dispatchId`).
+    A task can be re-dispatched multiple times, so `taskId` and `dispatchId` are not always one-to-one.
+
+-   :material-email-outline:{ .lg } **Orca mail (`check`, `ask`, `send`)**
+
+    ---
+
+    Workers read mail with `check`, ask when stuck with `ask` (ending the turn to await wakeup), and finish once with `worker_done`.
+    The dispatcher session does not run a polling loop; Orca wakes it automatically when a notification arrives.
+
+-   :material-source-branch:{ .lg } **Lead & Sub-dispatch**
+
+    ---
+
+    Each backlog item has one **lead** in its own Orca session that splits units, starts helper workers, and waits for all of them to settle before sending `worker_done`.
+    The lead only edits the backlog item, session log, settled-decision docs PRs, and branch merges; it never codes product units.
+
+-   :material-folder-multiple-outline:{ .lg } **Worktrees & Backlog items**
+
+    ---
+
+    Each item gets an exclusive branch and worktree `.worktrees/<id>` off `origin/main`, linked to the item via `bank backlog claim`.
+    The backlog item holds status (`ready`, `running`, `review`, `blocked`, `done`), Todo entries, and `DEFAULT:` comments.
+
+-   :material-robot-outline:{ .lg } **Workers, Reviewers & Brainstormer**
+
+    ---
+
+    Workers (`implementer`, `researcher`, `thinker`, `dumbee`) execute assigned tasks and report results or errors.
+    The reviewer is always independent of the writer; the Brainstormer clarifies a testable `Intent` before handing off to the dispatcher.
+
+</div>
+
+Not every piece of work goes through Orca: choosing between an Orca worker, an in-session subagent, or a workspace handoff depends on your request and file scope.
+
+| Situation | Execution mode | Where results go |
+|---|---|---|
+| You ask to use Orca or a specific agent/CLI | Orca worker | Returned to the dispatcher session to read and verify evidence |
+| Splitting changes in parallel across agents, worktrees, or branches | Orca worker (exclusive worktree per part) | Merged into item branch or returned to dispatcher |
+| Searching, reading, or researching in the current workspace (same CLI) | In-session subagent (`no-comments`, `/thermos` always in-session) | Returned directly in the session |
+| Handing off to another chat with no results needed back | Workspace handoff | No `worker_done` round awaited |
+
+## How does work get dispatched and come back?
+
+The dispatcher session only starts workers after `orca orchestration run-create` succeeds.
+Independent tasks run in parallel, while dependent tasks wait for their predecessor so Orca reports them ready.
+Before reporting done or opening a PR, every `implementer` change goes through an **independent reviewer** checking a resolved commit SHA range (`<base-sha>..<head-sha>`).
 
 ```mermaid
 flowchart TD
-    owner["You hand over a goal"] --> dispatcher["Dispatcher session<br/>Splits the work and tracks it"]
-    dispatcher --> worker["Worker performs the task"]
-    worker --> result{"Result"}
-    result -->|"Needs a decision"| question["Ask the dispatcher session"]
-    question --> dispatcher
-    result -->|"Change needs review"| review["Independent reviewer checks"]
-    review -->|"Needs fixes"| worker
-    review -->|"Passes"| report["Report results and evidence"]
-    result -->|"Research or lookup"| report
-    report --> owner
+    O["You<br/>Hand over goal & approve PRs"]:::owner --> D["Dispatcher session<br/>run-create & pick effort"]:::dispatcher
+    D --> W["Worker (implementer / researcher)<br/>Execute unit in worktree"]:::worker
+    W -->|"Needs decision"| A["Ask & end turn"]:::dispatcher
+    A -->|"Within authority"| D
+    A -->|"Outside authority"| O
+    W -->|"Research / lookup"| RPT["Report results & evidence"]:::dispatcher
+    W -->|"Code change"| REV["Independent reviewer<br/>Check SHA range"]:::reviewer
+    REV -->|"CHANGES / REJECT (1st fail)"| W
+    REV -->|"2 failed reviews"| ESC["Escalation model<br/>(agy: gemini-4-argon)"]:::worker
+    ESC --> REV
+    REV -->|"APPROVE"| RPT
+    RPT --> O
+
+    classDef owner fill:#f1f5f9,stroke:#475569,color:#0f172a
+    classDef dispatcher fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef worker fill:#fff3e0,stroke:#ef6c00,color:#e65100
+    classDef reviewer fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
-This is the common flow.
-Not every task edits code, has a PR, or needs a separate lead.
-Orca returns results to the dispatcher session; that session still has to read the results and check the evidence before reporting to you.
+While running, you only receive updates at 5 milestones: **Handoff** (task split and roles), **Decision needed** (only outside granted authority), **Review** (independent check results), **Result** (evidence, PR URL, verdict, head SHA, session log), and **Merge** (individual approval per PR).
 
-## When does work go through Orca?
+=== "1. Create worktree & claim"
 
-| Situation | What happens |
-|---|---|
-| You ask to use Orca or a specific agent. | The dispatcher session hands the work to Orca workers and receives results back. |
-| You want changes split in parallel across agents, worktrees or branches. | The dispatcher session hands work through Orca, one worker per part. |
-| Search, reading or research in the current workspace, and you did not ask for Orca or a specific agent. | The work can run as subagents in the session. |
-| You only want to hand off to another chat and do not need results back. | That is a workspace handoff, not a round of waiting for workers to report. |
+    The dispatcher session creates the worktree off `origin/main` and records the link to the backlog item from the main checkout:
 
-So within one piece of work you can see both subagents in the session and Orca workers taking part.
+    ```sh
+    git worktree add .worktrees/<id> -b <id> origin/main
+    bank backlog claim <id> --branch <id> --checkout <git-common-dir>
+    ```
 
-## Who does what?
+=== "2. Create run & worker-start"
 
-| Role | What you can expect |
-|---|---|
-| You | Hand over goals, answer decisions as needed, and approve each PR before merge. |
-| Dispatcher session | Splits work, hands out tasks, tracks results, and asks you when it cannot decide within the granted authority. |
-| Lead | When a backlog item has a lead, the lead coordinates the item's work, reviews results and opens the PR; the lead does not merge. The lead only edits the backlog item, the session log, merges each child worktree branch into the item branch and removes the child worktree, and merges the default branch into the item branch; for an item too small, or when `worker-start` fails, the lead asks the dispatcher session instead of coding itself. |
-| Brainstormer | Asks you until the goal has a finish line that can be checked true or false, writes the backlog item and hands it to the dispatcher session when you ask. Creates no worktree, edits no repo file, starts no worker. |
-| Worker | Performs the assigned task and reports results or errors. A worker can be an implementer, reviewer, researcher or another role. |
-| Reviewer | Compares the change against the goal and reports what needs fixing. The reviewer of an implementer's change must be independent of the writer. |
+    The dispatcher session creates the run first, confirms it succeeded, and only then calls `orca orchestration worker-start` per unit with real `<worker-md>` and `<role-md>` paths on disk.
+    Effort is chosen per unit (starting from `medium`) and recorded as a `DEFAULT:` comment on the backlog item.
 
-One agent can also orchestrate other workers.
-For example, your session hands an item to a lead, and the lead then hands implementation and review to workers.
-A backlog item tracks the work; a worktree is a separate checkout holding the changes on the item's branch.
+=== "3. Implement & review"
 
-## What do you see while it runs?
+    The `implementer` writes tests and code in its assigned worktree.
+    An independent reviewer receives `<base-sha>..<head-sha>` (never branch names) and returns `VERDICT: APPROVE`, `CHANGES` (fix within the chosen approach), or `REJECT` (approach cannot meet the goal).
+    If a unit fails review twice, the playbook moves `implementer` to the escalation model (`agy`, `gemini-4-argon`).
 
-You do not receive every internal message between agents.
-The dispatcher session reports to you at these milestones.
+=== "4. Verify & report"
 
-| Milestone | What you see |
-|---|---|
-| Handoff | The dispatcher session says how the work was split into tasks and which roles they went to. |
-| Decision needed | A question or blocker reaches you only when it falls outside the goals and authority granted. |
-| Review | The implementer's change is checked by an independent reviewer before completion is reported or a PR opens. |
-| Result | A report with results, evidence and remaining blockers. For a PR, the report has the PR path, verdict, head SHA and session log. |
-| Merge | You approve each PR individually before merge. |
+    To state which agent or model actually ran a unit, the dispatcher session reads `worker.startOptions.launch.effective` (`agent`, `model`, `effort`) from `orca orchestration worker-show --dispatch <id> --full --json`, because `worker-list` omits `model` for `agy` dispatches.
+    The final report summarizes merge-ready PRs, `DEFAULT:` comments, and verified evidence.
 
-A **run** is one round of orchestration.
-Within a run, each **task** is a piece of work to do; a **dispatch** is one handoff of a task to a worker.
-A task can be handed out again, so task and dispatch are not always one-to-one.
+??? info "Choosing CLI, presets, models, effort, and `agy` quota recovery"
+    **Target CLI (stop at the first match):**
 
-### A worker asks or reports results
+    1. You named a CLI or model: use that CLI (`provider/model` runs on `opencode`).
+    2. Multi-CLI run (dispatcher session, lead, or you asked for several CLIs): take the role's column in the preset; an `agy` cell for a task that writes the bank moves to `opencode`.
+    3. Otherwise: the CLI of the current session.
+
+    | Preset | lead | implementer | reviewer | thinker | researcher |
+    |---|---|---|---|---|---|
+    | `cheap` (default) | claude | agy | agy | agy | agy |
+    | `cross-family` | claude | opencode | agy | claude | agy |
+    | `claude-only` | claude | claude | claude | claude | claude |
+
+    A preset is soft guidance for the Orca playbook; no code enforces it.
+    When the target CLI differs from the current session's CLI, always run an Orca worker, never a bare CLI command such as `opencode run` from a shell.
+
+    **Default model table (`prompts/pstack/models.md`):**
+
+    | Role | claude | opencode | agy |
+    |---|---|---|---|
+    | Implementer: feature, refactoring | sonnet | `jet-executor/glm-5p3-flash` | `gemini-4-hydrogen` |
+    | Implementer: bug-fix, perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
+    | Reviewer | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
+    | Escalation (two failed reviews) | - | - | `gemini-4-argon` |
+
+    - `claude`: `--agent claude --model <model> --effort <level>` (ladder: `low`, `medium`, `high`, `xhigh`, `max`).
+    - `opencode`: `--agent opencode --model <provider/model>` (no `--effort`, no default `#variant`; ladder via `#variant`: `low`, `high`, `max`).
+    - `agy`: `--agent antigravity --model <base>-<level>` (`agy models` lists full ids; ladder: `low`, `medium`, `high`, `xhigh`).
+
+    **Automatic `agy` account switch on quota or account-switch error:**
+
+    1. Run `orca account list --json` and inspect `session.usedPercent` (5h) and `weekly.usedPercent`.
+    2. Pick the account with the lowest 5-hour usage, weekly usage below 90, and not the account that hit the limit.
+    3. Run `orca account select --agent antigravity --account <id>`, then list again to confirm `activeAccountId`.
+    4. Restart the same unit on `agy` with the same model and worktree (running workers keep the old account).
+    5. Record one item comment `DEFAULT: switched agy account ...` for your confirmation in the final report.
+
+!!! danger "Never `worker-start` if `run-create` fails, and never use `send` for Claude follow-ups"
+    If `orca orchestration run-create` fails and you still call `worker-start`, the system produces duplicate workers.
+    Likewise, for follow-up work on an existing worktree (such as merging `main` or rerunning checks), start a fresh `agy` worker instead of using `orca orchestration send` on a Claude dispatch, because `send` reopens that Claude session and accepts no model flag.
+
+## What mail does a worker send and when?
+
+A worker communicates with the dispatcher session through the Orca mailbox bound to its run's `taskId` and `dispatchId`.
+The dispatcher session receives mail sent with no recipient or from helper workers via `orca orchestration` commands.
 
 ```mermaid
 sequenceDiagram
     participant W as Worker
     participant D as Dispatcher session
     participant U as You
-    W->>D: Ask, end turn
-    alt Within the goal and granted authority
-        D->>W: Reply, Orca wakes the worker
+
+    Note over W: Receive TASK & check mail if notified
+    W->>D: ask (--question), end turn
+    alt Within goal and granted authority
+        D->>W: reply, Orca wakes the worker
     else Needs your decision
-        D->>U: Forward the question
+        D->>U: Forward question or blocker
         U->>D: Decision
-        D->>W: Reply
+        D->>W: reply, Orca wakes the worker
     end
-    W->>D: worker_done with result or error
-    D->>D: Read the report, continue or fix
+    alt Blocked needing coordinator action
+        W->>D: send --type escalation
+    else Finished or unable to complete
+        W->>D: send --type worker_done (--outcome succeeded | failed)
+        D->>D: Read report, verify evidence, or request fixes
+    end
 ```
 
-- **A worker asks.** The worker sends its question to the dispatcher session and ends its current turn. Orca wakes the worker when an answer exists.
-- **The dispatcher session replies** if the answer stays within the goals and authority granted. If your decision is needed, the session asks you.
-- **A worker finishes.** The worker sends `worker_done` with a result or an error. A failure report does not count as success.
-- **After a report.** The dispatcher session reads the report and may ask for more work or a fix.
+- **`check`**: reads incoming mail when Orca notifies you of new messages.
+- **`ask`**: used when an answer is needed to proceed; the worker ends its turn right after sending and waits for Orca to wake it on `reply` (never use a local question prompt because the coordinator cannot see or answer it).
+- **`send --type escalation`**: used when blocked and the coordinator must act before the worker can continue.
+- **`send --type worker_done`**: sent **exactly once** when finished with a 3-sentence summary (what you did, what you found, what is left), plus real `--files-modified` or `--report-path` values if any. `--outcome failed` is only for when you could not finish (e.g., no repo access); completed work with bad results still uses `succeeded` and lists the problems in `--body`.
 
-### Changes get reviewed
+!!! tip "No polling loops on the mailbox"
+    After sending `worker_done`, a worker returns to an idle prompt and does not keep calling `check` in a loop.
+    At the coordinator level, Orca wakes the dispatcher session when notifications arrive, so it needs no sleep/poll loop either.
+    Commands here use the `orca` executable; the orchestration skill defines how to pick the right executable for the environment.
 
-1. A reviewer independent of the writer checks the implementer's change.
-2. If the review asks for fixes, the work goes back to fixing and is checked again.
-3. After two failing reviews, the playbook moves implementation to an escalation model.
-4. When there is a PR, the dispatcher session checks the lead's report. A lead missing the session log path is rejected and must record the log and report again.
+=== "1. Check mailbox"
 
-### What does the dispatcher session do behind the scenes?
+    ```sh
+    orca orchestration check --terminal <terminal-id>
+    ```
 
-This section helps you understand why results have the shape above.
-You do not need to do anything here.
+=== "2. Ask or report a blocker"
 
-- **Parallel runs.** Independent tasks run at the same time. Dependent tasks wait for their predecessor, and Orca reports tasks as ready.
-- **Separate worktrees.** When several workers edit the same files, each worker gets its own worktree to avoid overwriting each other.
-- **Create the run first.** `run-create` must succeed before the first `worker-start`, because a run that failed to create but still started workers produces duplicate workers.
-- **Choosing effort.** The dispatcher session picks effort per unit, records a `DEFAULT:` comment on the backlog item, and summarizes those comments once in the final report.
-- **Automatic role registration.** `bank ledger-hook` writes the terminal role from the `Read .../prompts/agents/<role>.md` line in the spec right after `worker-start`. That role decides which context the worker receives and how audits attribute the session.
-- **Warnings with `agy`.** The default preset assigns many roles to `agy`, so a worker under Orca may receive either the full context set or nothing.
-- **Knowing who runs what.** To say which agent or model runs a unit, the dispatcher session reads `worker.startOptions.launch.effective`, not memory.
-- **Follow-up work on a Claude dispatch.** The dispatcher session does not use `orca orchestration send`, because that command reopens the Claude session and does not accept model flags.
+    ```sh
+    # Ask the coordinator, then end your turn:
+    orca orchestration ask --from <terminal-id> --question "<your question>"
 
-## How a dispatch joins to a session
+    # Report a blocker needing coordinator action:
+    orca orchestration send --from <terminal-id> \
+      --type escalation --subject "Blocked: <reason>" --body "<details>" \
+      --task-id <task-id> --dispatch-id <dispatch-id>
+    ```
 
-Each Orca worker launch follows a four-link join chain so the new session gets the right role, the right context, and accurate audit attribution.
+=== "3. Send completion (worker_done)"
+
+    ```sh
+    orca orchestration send --from <terminal-id> \
+      --type worker_done --subject "<short status>" \
+      --body "<3 sentences: what you did, what you found, what's left>" \
+      --task-id <task-id> --dispatch-id <dispatch-id> \
+      --outcome succeeded
+    ```
+
+    A failed `worker_done` report never counts as success.
+    If a lead's PR report omits the session log path, the dispatcher session rejects it and sends the lead back via `orca orchestration send --to dispatch:<dispatch_id>` to write the log and report again.
+
+## How do lead and sub-dispatch report?
+
+A lead must run in its own Orca session (one lead per item, running `claude`'s `role-lead` model with no `--effort`) because the `no-nested-subagent` rule stops in-session subagents from spawning further subagents.
+The lead coordinates its item via **sub-dispatch**: starting helper workers (`implementer`, `reviewer`), receiving their questions or `worker_done` in its own `check` inbox, and answering with `reply --id <message_id>`.
 
 ```mermaid
-flowchart LR
-    spec["worker-start spec<br/>with prompts/agents/&lt;role&gt;.md"] --> guard{"Guard orca-worker-role"}
-    guard -->|"Missing role"| block["Blocked before launch"]
-    guard -->|"Valid"| ledger["Action ledger<br/>dispatch row"]
-    ledger --> handle["Terminal handle<br/>ORCA_TERMINAL_HANDLE"]
-    handle --> rolemap["Role-map<br/>.cache/role-map/&lt;handle&gt;.json"]
-    rolemap --> start{"SessionStart lookup"}
-    start -->|"Hit"| mark["Mark session_id and role<br/>.cache/role-map-worker-sessions"]
-    start -->|"Miss after 5 s"| failopen["Log miss, fail open to main"]
+flowchart TD
+    D["Dispatcher session<br/>Create run & start lead"]:::dispatcher --> L["Lead (/lead &lt;id&gt;)<br/>Split units & own item worktree"]:::lead
+    L -->|"worker-start"| HW1["Implementer (child worktree)<br/>Write tests & code"]:::worker
+    L -->|"worker-start"| HW2["Independent reviewer<br/>Check &lt;base-sha&gt;..&lt;head-sha&gt;"]:::reviewer
+    HW1 -->|"ask / worker_done"| L
+    HW2 -->|"VERDICT + evidence"| L
+    L -->|"All helpers settled"| PR["Merge child branches, open PR,<br/>write session log"]:::lead
+    PR -->|"worker_done (PR URL, verdict, SHA, log)"| D
+
+    classDef dispatcher fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef lead fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef worker fill:#fff3e0,stroke:#ef6c00,color:#e65100
+    classDef reviewer fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
-### Who writes each link?
+The lead must wait until **every helper worker has settled** (`worker_done`, failed start, stop, or abandon) before sending its own `worker_done` to the dispatcher session, and must name any helper that failed.
+If an item is too small or `orca orchestration worker-start` fails, the lead asks the dispatcher session via `ask` and stops, never coding the unit itself.
 
-- **Dispatch row in the action ledger and terminal handle.** On `PostToolUse` of `orca orchestration worker-start`, `bank ledger-hook` reads the `Read .../prompts/agents/<role>.md` line from the spec, resolves `ORCA_TERMINAL_HANDLE` from the command output (or calls `orca orchestration worker-show` if the output omits it), and appends a `dispatch` row to `work/<project>/ledger/<YYYY-MM>.jsonl`.
-- **Role-map entry (`.cache/role-map/<handle>.json`).** In the same hook call, `bank ledger-hook` writes `.cache/role-map/<handle>.json` for that terminal handle. Agents no longer run `bank role-register` from a prompt; that command stays only for manual use.
-- **`session_id` marking (`.cache/role-map-worker-sessions`).** When the worker session starts, `SessionStart` reads `ORCA_TERMINAL_HANDLE`, looks up `.cache/role-map/<handle>.json`, and records `<session_id>` with `<role>` in `.cache/role-map-worker-sessions` for every registered role including `lead`. From there, `lead` keeps the full main context and still writes logs, while worker roles (`implementer`, `reviewer`, `researcher`, `thinker`, `dumbee`) switch to subagent context and skip stubs and logs.
+=== "1. Lead receives the item"
 
-### Where can the chain break?
+    The lead's spec starts with `Read <worker-md> before anything else.`, then `/lead <id>` (`<worker-md>` must be an existing absolute path; `prompts/commands/lead/SKILL.md` owns the lead workflow).
+    The lead may only edit the backlog item, its session log, settled-decision docs PRs, and git merges of child branches or the default branch into the item branch plus removing child worktrees.
 
-- **Role-less spec.** The `orca-worker-role` guard (`PreToolUse` on `Bash`) blocks `orca orchestration worker-start` before launch if the spec lacks a valid `prompts/agents/<role>.md` line (unless the command passes `--task` or `--retry-of` with no spec).
-- **Role-map miss at `SessionStart`.** If `.cache/role-map/<handle>.json` does not exist when the worker starts (such as a manual launch or a delayed hook write), `SessionStart` polls for up to 5 s (`BANK_ROLE_MAP_WAIT_MS` when `ORCA_AGENT_LAUNCH` is set). After 5 s with no entry, it logs the miss to `.cache/role-map-misses.jsonl`, fails open to `main` context, and writes no `session_id` entry to `.cache/role-map-worker-sessions`.
-- **Current limit on `agy`.** The `agy` adapter already splits Orca worker context via `context role` at `SessionStart` (delivering `rules` and `skills`), extends the adapter timeout by `role_map_wait_ms` when `ORCA_AGENT_LAUNCH` is set, and injects the subagent group (`context subagent --cli agy`) into `invoke_subagent` children at `SessionStart`, though without a `SubagentStart` event the `subagent-start` guard does not run. Its `PostToolUse` payload also omits `tool_response`, so `worker-start` and `pr:open` calls originated from `agy` cannot parse `dispatchId` or PR numbers for the ledger or role-map (`docs/spec/memory/adapters.md`).
+=== "2. Dispatch helpers & reply"
 
-## A backlog item through its whole life
+    The lead creates a child worktree per parallel unit, runs `orca worktree set --worktree path:<worktree> --parent-worktree current` from the item worktree, and runs `orca orchestration worker-start`.
+    When a helper sends a question to `check`, the lead answers using:
 
-Each item has one lead and its own worktree; each merge needs your approval for that PR alone.
-The table below lists the steps in time order, under the default `cheap` preset.
+    ```sh
+    orca orchestration reply --from <terminal-id> --id <message_id> --body "<answer>"
+    ```
 
-| # | Who | What happens | Item status |
-|---|---|---|---|
-| 1 | Brainstormer | Clarifies the goal and writes an item with an `Intent` (a finish line that can be checked true or false). | `ready` |
-| 2 | Brainstormer | Hands the item to the dispatcher session when you ask. You can also hand it over directly. | `ready` |
-| 3 | Dispatcher session | Reads the item, creates a worktree from `origin/main`, records the item-to-branch link (`claim`). | `ready` |
-| 4 | Dispatcher session | Creates the run, starts the lead, registers the lead's role. | `running` |
-| 5 | Lead | Splits the item into units, writes a brief and hands each unit to an implementer. | `running` |
-| 6 | Implementer, then reviewer | The implementer writes the test and code; an independent reviewer checks the commit range. | `running` |
-| 7 | Lead | Merges `origin/main` into the branch, opens the PR, writes the session log, sends `worker_done`. | `running`, then `review` |
-| 8 | Dispatcher session | Reads `worker_done`, sets `review`, reconciles lanes against open PRs. | `review` |
-| 9 | Dispatcher session | Reports merge-ready PRs to you; an item waiting on you is set to `blocked` with a reason. | `blocked` |
-| 10 | You | Approve and merge each PR; `backlog sync` closes the item. | `done` |
+=== "3. Merge & report"
+
+    Once an independent reviewer returns `VERDICT: APPROVE` on resolved SHAs, the lead merges child branches into the item branch, removes child worktrees (`git worktree remove`), merges `origin/main` into the item branch, opens the PR, writes its session log, and sends `worker_done` with the PR URL, verdict, pinned head SHA, and session log path.
+
+??? info "10-step backlog item lifecycle and status transitions"
+    | # | Who | What happens | Item status |
+    |---|---|---|---|
+    | 1 | Brainstormer | Clarifies the goal and writes an item with a testable `Intent`. | `ready` |
+    | 2 | Brainstormer | Hands the item to the dispatcher session when you ask (or you hand it over directly). | `ready` |
+    | 3 | Dispatcher session | Creates worktree from `origin/main`, runs `bank backlog claim`. | `ready` |
+    | 4 | Dispatcher session | Creates run (`run-create`), starts lead, registers lead's role. | `running` |
+    | 5 | Lead | Splits item into units, writes briefs, dispatches implementers. | `running` |
+    | 6 | Implementer, then reviewer | Implementer writes test and code; independent reviewer checks SHA range. | `running` |
+    | 7 | Lead | Merges `origin/main` into branch, opens PR, writes session log, sends `worker_done`. | `running`, then `review` |
+    | 8 | Dispatcher session | Reads `worker_done`, sets `review`, reconciles `bank backlog list` with `gh-axi pr list`. | `review` |
+    | 9 | Dispatcher session | Reports merge-ready PRs; items waiting on your choice or approval are set to `blocked` with a reason. | `blocked` |
+    | 10 | You | Approve and merge each PR; `backlog sync` closes the item. | `done` |
+
+    ```mermaid
+    stateDiagram-v2
+        [*] --> ready: brainstormer writes the item
+        ready --> running: dispatcher claims, hands to lead
+        running --> review: PR opened
+        running --> blocked: waiting on your decision
+        review --> blocked: waiting on your approval
+        review --> done: PR merged, backlog sync
+        done --> [*]
+    ```
+
+    - Before the PR opens, the item stays `running` through review-fix cycles.
+    - No prompt defines a backward move from `review` to `running` or from `blocked` to its earlier status, though `bin/feature/backlog.mjs` (lines 205-252 read) does not block it.
+    - Only the dispatcher session runs `backlog status`; other sessions write `backlog comment`.
+    - During reconciliation, a `running` item with an open PR becomes `review`; a `ready` item with a link and active owner becomes `running`.
+    - To close an item manually with `backlog done`, run `git fetch` and confirm `origin/main` contains the commit.
+
+## What worktrees, role joins, and checks apply?
+
+Every parallel file-writing worker must run in an exclusive `.worktrees/<branch>` path rather than sharing a workspace or using `isolation`.
+Alongside git isolation, every `worker-start` passes through a four-link join chain so the new session receives the right role, the right context, and accurate audit attribution.
 
 ```mermaid
-stateDiagram-v2
-    [*] --> ready: brainstormer writes the item
-    ready --> running: dispatcher claims, hands to lead
-    running --> review: PR opened
-    running --> blocked: waiting on your decision
-    review --> blocked: waiting on your approval
-    review --> done: PR merged, backlog sync
-    done --> [*]
+flowchart TD
+    S["worker-start spec<br/>with prompts/agents/&lt;role&gt;.md or /lead"]:::dispatcher --> G{"Guard orca-worker-role<br/>(PreToolUse on Bash)"}:::gate
+    G -->|"Missing valid role"| B["Blocked before launch"]:::error
+    G -->|"Valid"| L["bank ledger-hook (PostToolUse)<br/>Write dispatch row to ledger"]:::gate
+    L --> H["Resolve ORCA_TERMINAL_HANDLE<br/>& write .cache/role-map/&lt;handle&gt;.json"]:::gate
+    H --> SS{"Worker SessionStart<br/>Lookup role-map by handle"}:::gate
+    SS -->|"Hit"| M["Record session_id + role in<br/>.cache/role-map-worker-sessions"]:::lead
+    SS -->|"Miss after 5 s"| F["Log .cache/role-map-misses.jsonl<br/>Fail open to main mode"]:::error
+
+    classDef dispatcher fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef lead fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef gate fill:#e0f2f1,stroke:#00695c,color:#004d40
+    classDef error fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
-Three things to keep in mind when reading the table:
+- **Per-role context ownership:** When `SessionStart` finds the role in `.cache/role-map/<handle>.json`, `lead` keeps the full main context and writes session logs, while worker roles (`implementer`, `reviewer`, `researcher`, `thinker`, `dumbee`) switch to subagent context and skip stubs and logs.
+- **Automatic role-map creation:** `bank ledger-hook` reads `Read .../prompts/agents/<role>.md` (or `/lead <id>` / `prompts/commands/lead/SKILL.md`), gets `ORCA_TERMINAL_HANDLE` from the output (or `orca orchestration worker-show`), and writes the `dispatch` row to `work/<project>/ledger/<YYYY-MM>.jsonl` plus `.cache/role-map/<handle>.json`. `bank role-register` remains only for manual use when the hook did not run.
+- **Pre-launch blocking:** The `orca-worker-role` guard blocks `worker-start` if the spec lacks a valid role line (unless passing `--task` or `--retry-of` with no spec).
 
-- Before the PR opens, the item stays `running` while the reviewer asks for fixes and the implementer redoes them.
-- No prompt defines a backward move from `review` to `running`, or from `blocked` to its earlier status. The code in `bin/feature/backlog.mjs` does not block one (lines 205-252 read, rest of the file not read).
-- Only the dispatcher session runs `backlog status`. Other sessions write `backlog comment`.
+=== "1. Create & claim worktree"
 
-??? note "Step 3: creating the worktree and `claim` are two separate things"
-    The dispatcher session first runs `git worktree add .worktrees/<id> -b <id> origin/main`, then `bank backlog claim <id> --branch <id> --checkout <git-common-dir>` from the main checkout.
-    `claim` only writes a link file (`<id>.claim`) holding the branch name, the absolute path of the git common dir and a timestamp; it neither creates nor switches a checkout.
-    `git-common-dir` is the shared `.git` directory: the main checkout and every worktree point to it, so it identifies the repo.
-    The dispatcher session must pass `--branch` and `--checkout` because the main checkout refuses a `claim` without flags. Running it again changes nothing, and an item already claimed by someone else prints `taken by`.
-    `bank backlog list` uses this link to flag `[drift: ...]` when `status:` disagrees with the PR or the worktree.
-    Do not use Orca `new-top-level` to make the workspace: it checks out at the repo root and leaves an empty folder behind.
-    The order claim-before-`worker-start` is inferred from where the playbook places `--worktree`; no line states it directly.
+    Creating a worktree and `claim` are separate steps: `git worktree add` creates the checkout directory on a new branch, while `bank backlog claim` only writes `<id>.claim` holding the branch name, the absolute path of `git-common-dir` (the shared `.git` directory), and a timestamp.
+    From the main checkout, `--branch` and `--checkout` are required; rerunning `claim` is a no-op, claiming an already-claimed item prints `taken by`, and `bank backlog list` uses this link to flag `[drift: ...]` when `status:` disagrees with the PR or worktree.
+    The claim-before-`worker-start` order is inferred from how the playbook places `--worktree`.
 
-??? note "Step 4: starting the lead"
-    `orca orchestration run-create` must succeed before the first `worker-start`.
-    The lead's spec starts with `Read <worker-md> before anything else.`, then `/lead <id>`; `<worker-md>` must be an absolute path that exists, and `prompts/commands/lead/SKILL.md` owns the lead workflow.
-    After `worker-start`, `bank ledger-hook` registers the terminal's role as `lead` from the `/lead <id>` line or a `prompts/commands/lead/SKILL.md` reference in the spec (when no `prompts/agents/<role>.md` line is present); `bank role-register --role lead --item <id>` stays as the manual command for when the hook did not run.
-    The lead runs claude's `role-lead` model with no `--effort`. Each item has exactly one lead.
+=== "2. Automatic role-map join"
 
-??? note "Step 6: the review loop and escalation"
-    The reviewer is always someone other than the writer, and receives the commit range as resolved SHAs (`<base-sha>..<head-sha>`, never branch names).
-    A unit that fails review twice reruns its implementer on the `escalation` row of the model table (`agy`, `gemini-4-argon`).
-    The reviewer returns `VERDICT: APPROVE`, `CHANGES` or `REJECT`: `CHANGES` means fix within the chosen approach, `REJECT` means the approach cannot meet the goal.
+    Ensure every spec starts with `Read <worker-md> before anything else.` (an existing absolute path) and `Read <role-md> and act as that role.` (or `/lead <id>`).
+    If `.cache/role-map/<handle>.json` does not exist yet when the worker opens (such as a manual launch or delayed hook write), `SessionStart` polls for up to 5 s (`BANK_ROLE_MAP_WAIT_MS` when `ORCA_AGENT_LAUNCH` is set) before failing open to `main`.
 
-??? note "Steps 7 and 8: `worker_done` and reconciling"
-    The lead's `worker_done` body holds the PR URL, verdict, pinned head SHA and session log path.
-    A missing log path makes the dispatcher session reject the report and send the lead back to write the log.
-    On each `worker_done` that opens or updates a PR, the dispatcher session sets `review` in that same turn, and only after the PR exists.
-    On each check it compares `bank backlog list` with `gh-axi pr list`: a `running` item whose PR is open becomes `review`; a `ready` item that has a link and an active owner becomes `running`.
+=== "3. Branch updates & cleanup"
 
-??? note "Steps 9 and 10: waiting on you, and merge"
-    When a batch settles, the dispatcher session sends you one report with the merge-ready PRs and every default it chose (`DEFAULT:` comments on the item).
-    If `origin/main` moves before merge, the branch is updated with `git fetch` and a merge of `origin/main` in an Orca worker; never a rebase.
-    One approval covers one PR only.
-    To close an item by hand with `backlog done`, run `git fetch` and confirm `origin/main` contains the commit.
+    If `origin/main` moves before merge, update the item branch with `git fetch` and merge `origin/main` in a new Orca worker; never rebase.
+    After the PR is merged and `backlog sync` closes the item, remove the worktree with `git worktree remove`.
 
-## How does the system decide?
+!!! warning "Current `agy` adapter limits and `unverifiable` status"
+    The `agy` adapter splits Orca worker context via `context role` at `SessionStart` (delivering `rules` and `skills`), adds `role_map_wait_ms` to its timeout when `ORCA_AGENT_LAUNCH` is set, and injects the subagent group (`context subagent --cli agy`) for `invoke_subagent` children, though without a `SubagentStart` event the `subagent-start` guard does not run.
+    However, `agy`'s `PostToolUse` payload omits `tool_response`, so `worker-start` or `pr:open` calls originating from `agy` cannot parse `dispatchId` or PR numbers for the ledger or role-map (`docs/spec/memory/adapters.md`).
+    Also, on timeout or `unverifiable` status, there is not enough evidence that the worker exited, so the dispatcher session does not reclaim or rerun on silence alone; after three failed starts in the same retry chain, retries are blocked automatically.
 
-This part helps you follow an agent when it says "running on `agy`", "escalating" or "switching account".
-Each section answers a question you may meet.
+!!! danger "Never use `new-top-level` or rebase an open PR branch"
+    Never use Orca `new-top-level` to create a workspace because it checks out at the repo root and leaves an empty folder behind; create the worktree first with `git worktree add .worktrees/<id> -b <id> origin/main`.
+    Never rebase an open PR branch when `origin/main` moves ahead; always `git fetch` and merge `origin/main` in an Orca worker.
 
-### Which CLI runs this?
+??? info "Interruption recovery reference and progress commands"
+    **Handling interrupted work:**
 
-Stop at the first step that matches:
+    | Situation | System behavior |
+    |---|---|
+    | Worker needs your decision | Dispatcher session forwards the question or blocker to you, then replies to the worker. |
+    | Worker reports an error | Dispatcher session reads the error and decides the next step within granted scope, or asks you. |
+    | Worker stops without reporting done | Orca sends an escalation; dispatcher checks status before guiding, retrying, or reporting to you. |
+    | Timeout or `unverifiable` status | Not enough evidence to conclude the worker exited; dispatcher does not reclaim or rerun on silence alone. |
+    | Worker cannot start | Dispatcher reads the failing stage and recovery guidance before retrying; 3 failed starts in a retry chain auto-block retries. |
+    | `agy` out of quota or account-switch error | Switch to an eligible account using the 5-step flow and restart the same unit on the same worktree. |
+    | Review fails | Fix and re-review; two failures move implementation to the escalation model (`gemini-4-argon`). |
+    | Follow-up on an existing worktree | Start a new `agy` worker; never use `send` on a Claude dispatch. |
+    | `run-create` fails | Stop immediately; do not `worker-start` because that duplicates workers. |
+    | Lead is stuck or failed | Replace with a fresh Orca worker on the same worktree; track owner via `dispatchId`, `taskId`, and worktree path. |
+    | Lead reports item too small or `worker-start` fails | Lead sends `ask` and stops; never codes the unit. |
+    | Empty folder left at repo root | Caused by `new-top-level`; delete by hand and create the worktree first next time. |
+    | `origin/main` moves before merge | Merge `origin/main` into the branch in an Orca worker, never rebase. |
 
-1. You named a CLI or model: use that CLI. An id of the form `provider/model` runs on `opencode`.
-2. A multi-CLI run (dispatcher session, lead, or you asked for several CLIs): take the role's column in the preset. An `agy` cell for a task that writes the bank moves to `opencode`.
-3. Otherwise: the CLI of the current session.
+    **Where results live & progress commands:**
 
-| Preset | lead | implementer | reviewer | thinker | researcher |
-|---|---|---|---|---|---|
-| `cheap` (default) | claude | agy | agy | agy | agy |
-| `cross-family` | claude | opencode | agy | claude | agy |
-| `claude-only` | claude | claude | claude | claude | claude |
+    - **Backlog item** holds status (`running`, `review`, `blocked`, `done`), Todo entries, and comments; inspect with `bank backlog show <id>` or by lane with `bank backlog list` (see [Backlog and Kanban](backlog.md)).
+    - **Worktrees and branches** hold in-flight code changes; the **session log** holds handover context; the **PR** holds the diff and review before your merge approval.
+    - **Worker list:** run `orca orchestration worker-list` to view active workers and their status.
 
-A preset is soft guidance for the Orca playbook; no code enforces it.
+## Glossary
 
-### Subagent or Orca worker?
+Run
+:   One round of orchestration created with `orca orchestration run-create` before starting the first worker.
 
-| Case | Runs as |
-|---|---|
-| Target CLI is the session's CLI | Subagent in the session |
-| Target CLI is another CLI | Orca worker, even where a playbook says "subagent"; never a bare CLI such as `opencode run` from a shell |
-| An item's lead | Its own Orca session, one lead per item |
-| `no-comments`, `/thermos` | Always in the session |
+Task
+:   One unit of work inside a run; independent tasks run in parallel while dependent tasks wait for predecessors.
 
-The lead must be an Orca worker because the `no-nested-subagent` rule stops a subagent from spawning more subagents.
+Dispatch
+:   One handoff of a task to a worker (`dispatchId`); a task can be re-dispatched multiple times for fixes or worker replacement.
 
-### Where do model and effort come from?
+Worktree
+:   An isolated git checkout under `.worktrees/<id>` so parallel file-writing workers never overwrite each other.
 
-The model table lives in one place, `prompts/pstack/models.md`; other files point to it.
-A cell holds only the model name. **The dispatcher session picks effort per unit**, starting from `medium`.
-A model you name wins over the table; effort never goes above the top of the target CLI's ladder.
+Claim
+:   The `<id>.claim` link file tying a backlog item to its branch name and `git-common-dir` to detect status drift (`[drift: ...]`).
 
-| Role | claude | opencode | agy |
-|---|---|---|---|
-| Implementer: feature, refactoring | sonnet | `jet-executor/glm-5p3-flash` | `gemini-4-hydrogen` |
-| Implementer: bug-fix, perf-issue | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
-| Reviewer | opus | `jet-executor/glm-5p3` | `gemini-4-neon` |
-| Escalation (two failed reviews) | - | - | `gemini-4-argon` |
+Role-map
+:   The `.cache/role-map/<handle>.json` file mapping `ORCA_TERMINAL_HANDLE` to a worker's role so `SessionStart` loads the right context.
 
-=== "claude"
+Sub-dispatch
+:   The mechanism allowing a worker (typically a lead) to start helper workers via `worker-start` and receive their mail in `check`.
 
-    Flags: `--agent claude --model <model> --effort <level>`.
-    Effort ladder: low, medium, high, xhigh, max.
-
-=== "opencode"
-
-    Flags: `--agent opencode --model <provider/model>`, no `--effort`, no default `#variant`.
-    Effort ladder: low, high, max (through `#variant`).
-
-=== "agy"
-
-    Flags: `--agent antigravity --model <base>-<level>`; the effort lives in the name suffix.
-    Effort ladder: low, medium, high, xhigh. `agy models` lists the full ids.
-
-### What happens when `agy` runs out of quota?
-
-The dispatcher session switches account itself, without asking you:
-
-1. Run `orca account list --json` and read `session.usedPercent` (5 hours) and `weekly.usedPercent`.
-2. Pick the account with the lowest 5-hour usage, weekly usage below 90, and that is not the account that hit the limit.
-3. Run `orca account select --agent antigravity --account <id>`, then list again to confirm the account is active.
-4. Rerun the same unit on `agy`, same model and worktree. A running worker keeps the old account.
-5. Record one item comment `DEFAULT: switched agy account ...`; you confirm it in the final report.
-
-### How does it know which model ran?
-
-The dispatcher session reads `worker.startOptions.launch.effective` (`agent`, `model`, `effort`) from `worker-show --dispatch <id> --full --json`, not from memory.
-`worker-list` omits `model` for `agy` dispatches.
-
-## If work is interrupted
-
-| Situation | What you can expect |
-|---|---|
-| A worker needs your decision | The dispatcher session forwards the question or blocker to you, then continues by the answer. |
-| A worker reports an error | The dispatcher session reads the error and decides the next step within the granted scope, or reports to you when needed. |
-| A worker stops without reporting done | Orca may send an escalation. The dispatcher session checks the status before guiding further, retrying or reporting to you. |
-| Timeout or `unverifiable` status | There is not enough evidence to conclude the worker exited. The dispatcher session does not reclaim or rerun on silence alone. |
-| A worker cannot start | The dispatcher session reads the failing stage and guides recovery before retrying. After three failed starts in the same retry chain, the retry is blocked automatically. |
-| `agy` out of quota or an account-switch error | Per the project playbook, the dispatcher picks an eligible account, confirms it is active, and restarts the same unit on the same worktree. A running worker keeps its old account. |
-| A review fails | The reviewer states the problems; the implementation is fixed and reviewed again. After two failures, the playbook moves to an escalation model. |
-| You want a follow-up (merge main, rerun checks) on an existing worktree | Start a new `agy` worker. Do not use `send` on a Claude dispatch: it reopens the Claude session and accepts no model flag. |
-| `run-create` fails | Stop. Do not `worker-start` while the run is not created, because that duplicates workers. |
-| A lead is stuck or failed | Replace it with a fresh Orca worker on the same worktree. Track the owner by `dispatchId`, `taskId` and worktree path. |
-| A lead reports the item too small, or `worker-start` fails | The lead asks the dispatcher session with `ask` and stops; it never codes the unit. |
-| An empty folder is left at the repo root after dispatch | Caused by `new-top-level`. Delete it by hand and create the worktree first next time. |
-| `origin/main` moves before merge | Merge `origin/main` into the branch in an Orca worker, never a rebase. |
-
-## Where are results kept?
-
-- A **backlog item** holds the status, Todo entries and comments of long-running work. When a worker starts, the dispatcher moves the item to `running`; after the PR opens, to `review`.
-- **Worktrees and branches** hold the item's changes while work goes on.
-- The **session log** holds context and results for continuing or handing over.
-- The **PR** is where changes are viewed and reviewed before you decide on merge.
-
-When waiting for your approval or choice, the dispatcher moves the item to `blocked` and records what is being waited on.
-After merge, `backlog sync` closes the item per the protocol.
-See also [Backlog and Kanban](backlog.md) for the lanes and how items are tracked.
-
-## Tracking progress
-
-- `orca orchestration worker-list` lists workers and their status.
-- `bank backlog show <id>` shows an item, its Todo entries and recorded progress.
-- `bank backlog list` shows items by lane.
-- A PR report states the PR path, verdict, head SHA and session log.
-
-Orca wakes the dispatcher session when a notification arrives; the session does not need to run a waiting loop.
-The Orca commands here use the `orca` executable; the orchestration skill specifies how to pick the right executable for the environment.
+Escalation
+:   The fallback model tier (`agy`, `gemini-4-argon`) triggered after two consecutive failed reviews, or the mail type sent when blocked needing coordinator action.
 
 ## Sources
 
-- Conditions for using Orca, communication, workers and safety: the binary's guide via `orca skills get orchestration`.
-- Dependent tasks: `orca skills get orchestration --reference references/coordinator-loop.md`.
-- Worktrees, review, quota and reporting: `prompts/pstack/orca.md`.
-- Presets and CLI routing: `prompts/protocol/dispatch.md`; models: `prompts/pstack/models.md`.
-- Role-map join chain, per-role context and role-less spec guard: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`.
-- Backlog status and merge authority: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`.
-- Roles: `prompts/commands/lead/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
-- Brainstormer and dispatcher: `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`.
-- CLI choice, presets and models: `prompts/protocol/dispatch.md`, `prompts/pstack/models.md`.
-- Item link: `prompts/protocol/backlog.md`; verified behavior: `docs/spec/orchestrate/README.md`.
+- Conditions for using Orca, communication, workers, and safety: the binary's guide via `orca skills get orchestration` and `orca skills get orchestration --reference references/coordinator-loop.md`.
+- Worktrees, review, quota, attribution, and reporting: `prompts/pstack/orca.md`.
+- Presets, role registry, and CLI routing: `prompts/protocol/dispatch.md`; model table and effort ladders: `prompts/pstack/models.md`.
+- Role-map join chain, per-role context, and role-less spec guard: `docs/spec/memory/role-context.md`, `guards/global/orca-worker-role/GUARD.md`, `docs/spec/memory/adapters.md`.
+- Backlog status, item linking, and merge authority: `prompts/pstack/bank.md`, `prompts/protocol/kanban.md`, `prompts/protocol/backlog.md`.
+- Roles and workflows: `prompts/commands/lead/SKILL.md`, `prompts/commands/brainstormer/SKILL.md`, `prompts/commands/dispatcher/SKILL.md`, `prompts/agents/implementer.md`, `prompts/agents/reviewer.md`, `prompts/agents/researcher.md`.
+- Verified behavior: `docs/spec/orchestrate/README.md`.
