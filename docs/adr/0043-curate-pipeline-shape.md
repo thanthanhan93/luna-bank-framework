@@ -1,6 +1,6 @@
 # 0043: Curate pipeline shape: split roles, script mechanics, user gate, background runs
 
-- **Status:** accepted (proposals below, all merged: merged = accepted, ADR 0039 "Proposal status"; wayfinder `docs/wayfinder/curate-simplify/` tickets 01-04 resolved 2026-11-13; bank docs `bg-proposal`, `ledger-plan` settled by the user).
+- **Status:** accepted; the decline-reason decision is superseded by [ADR 0049](0049-curate-review-reasons.md) (proposals below, all merged: merged = accepted, ADR 0039 "Proposal status"; wayfinder `docs/wayfinder/curate-simplify/` tickets 01-04 resolved 2026-11-13; bank docs `bg-proposal`, `ledger-plan` settled by the user).
 - **Date:** 2026-11-14
 - **Source:** `docs/proposals/2026-*-<stem>.md`, cited as `<stem>:<line>`: `curate-reread`, `curate-prep-all`, `curate-rule-prompt`, `session-close-curate`, `curate-protocol-review`, `curate-role-split`, `curate-agents-dedup`, `curate-simplify`, `curate-declined-ledger`, `curate-funnel`, `curate-skill-route`, `curate-writer-writes-once`, `curate-runner-patch`, `curate-prep-stub-drop`, `curate-backlog-split`.
   `wf/0N` = `docs/wayfinder/curate-simplify/0N-*.md`.
