@@ -1,14 +1,40 @@
 # How does verification work?
 
-**Verification** in Luna combines three layers—**static**, **dynamic**, and **formal**—to catch defects from file structure to runtime behavior and prompt changes.
+!!! abstract "The 10-second summary"
+    **Verification** in Luna combines three layers—**static**, **dynamic**, and **formal**—to catch defects from file structure to runtime behavior, prompt changes, and concurrent state.
+    The static layer runs fast locally and in CI; the dynamic layer runs CLI, hook, web UI, and prompt eval checks; the formal layer model-checks the curate lifecycle with TLA+.
 
 ```mermaid
 flowchart LR
-    S["1. Static\nReads code and text\nRuns no behavior"] --> D["2. Dynamic\nRuns code, hooks, UI\nRuns prompt eval"]
-    D --> F["3. Formal\nChecks all reachable states\nVia TLA+ model"]
+    S["1. Static\nReads code and text\nRuns no behavior"]:::static --> D["2. Dynamic\nRuns code, hooks, UI\nRuns prompt eval"]:::dynamic
+    D --> F["3. Formal\nChecks all reachable states\nVia TLA+ model"]:::formal
+
+    classDef static fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef formal fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
-The static layer runs fast locally and in CI; the dynamic layer tests real CLI, hook, web UI, and prompt behavior; the formal layer model-checks concurrency invariants of the curate lifecycle with TLA+.
+<div class="grid cards" markdown>
+
+-   :material-file-code-outline:{ .lg } **Static verification**
+
+    ---
+
+    Reads code, configuration, Markdown, and metadata without executing runtime behavior; catches structural, lint, and link issues early.
+
+-   :material-play-circle-outline:{ .lg } **Dynamic verification**
+
+    ---
+
+    Runs unit/integration tests, the `verify` skill across CLI/hooks/UI, and prompt eval on text edits.
+
+-   :material-sitemap:{ .lg } **Formal verification**
+
+    ---
+
+    Uses TLA+ model checking to explore all reachable states and catch race conditions in the curate lifecycle.
+
+</div>
 
 ## Static verification
 
@@ -25,11 +51,21 @@ What Luna runs today:
 - **CI (`.github/workflows/ci.yml`)**: runs automatically on every `pull_request` and `push` to `main`, executing the `Lint` step, `node tools/test-run.mjs --no-lock`, `node bin/bank.mjs check` against a temporary bank, `mkdocs build --strict`, and the playbook check.
 
 Planned: `tsc-checkjs-in-ci`, `comment-check-in-ci`.
-
 Rejected: **Prettier** is not used as a gate because it reformats most files in the repository.
 
-!!! example "Example: catching an upward import with `structure[imports]`"
-    When a file under `bin/entity/` imports `bin/feature/`, `node tools/test-run.mjs --changed` runs `bin/map.test.mjs` and fails with:
+### Example: catching an upward import with `structure[imports]`
+
+=== "1. Run the check"
+
+    When editing files under `bin/`, run the change-scoped test suite:
+
+    ```sh
+    node tools/test-run.mjs --changed
+    ```
+
+=== "2. On failure & fix"
+
+    When a file under `bin/entity/` imports `bin/feature/`, `bin/map.test.mjs` fails with:
 
     ```text
     bin/entity/a.mjs:1: entity imports feature (bin/feature/b.mjs) - ...
@@ -51,29 +87,62 @@ What Luna runs today:
 
 Planned: `mutation-test-bin-entity` (mutation testing, deferred until CI existed; method in skill `run-long-mutation-tests`) and `property-tests-for-parsers`.
 
-Rejected: **Coverage is not a gate** because `node --test --experimental-test-coverage` misses spawned child processes, causing per-module coverage numbers to understate real coverage.
+!!! warning "Coverage is not a gate"
+    `node --test --experimental-test-coverage` misses spawned child processes, causing per-module coverage numbers to understate real coverage.
+
+!!! danger "Never"
+    Never drive `~/bank` or any bank instance not started by the current `verify` run, and never treat a per-module coverage floor as a merge gate.
 
 ```mermaid
 flowchart LR
-    L["launch\nCreate temp bank & repo"] --> K["doctor\nCheck ok: true"]
-    K --> D["Drive\nRun CLI / hooks / UI"]
-    D --> E["Evidence\nSave logs & read-only state"]
-    E --> C["cleanup\nDelete /tmp/bank-verify-*, keep evidence"]
+    L["launch\nCreate temp bank & repo"]:::dynamic --> K["doctor\nCheck ok: true"]:::dynamic
+    K --> D["Drive\nRun CLI / hooks / UI"]:::dynamic
+    D --> E["Evidence\nSave logs & read-only state"]:::dynamic
+    E --> C["cleanup\nDelete /tmp/bank-verify-*, keep evidence"]:::dynamic
+
+    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
-!!! example "Example: one `verify` session on the `bank` CLI"
-    Initialize an isolated workspace, check preconditions, run a search against the seeded `QuokkaVerifyTerm`, and clean up:
+### Example: one `verify` session on the `bank` CLI
+
+=== "1. launch"
+
+    Initialize an isolated workspace under `/tmp/bank-verify-$RUN_ID/`:
 
     ```sh
     RUN_ID="run-1"
     .claude/skills/verify/scripts/verify.mjs launch --run-id "$RUN_ID"
+    ```
+
+=== "2. doctor"
+
+    Verify preconditions before driving any feature:
+
+    ```sh
     .claude/skills/verify/scripts/verify.mjs doctor --run-id "$RUN_ID"
-    # After exporting MEMORY_BANK, HOME, BANK_TRASH and cd into /tmp/bank-verify-$RUN_ID/repo:
+    ```
+
+    `doctor` returns `ok: true`.
+
+=== "3. Drive"
+
+    After exporting `MEMORY_BANK`, `HOME`, `BANK_TRASH` and `cd` into `/tmp/bank-verify-$RUN_ID/repo`, search against the seeded `QuokkaVerifyTerm`:
+
+    ```sh
     node "$BANK_BIN" search QuokkaVerifyTerm
+    ```
+
+    `search` returns `knowledge/repo/sample-note.md`.
+
+=== "4. cleanup"
+
+    Tear down the temporary workspace while preserving proof artifacts:
+
+    ```sh
     .claude/skills/verify/scripts/verify.mjs cleanup --run-id "$RUN_ID"
     ```
 
-    `doctor` returns `ok: true`; `search` returns `knowledge/repo/sample-note.md`; `cleanup` removes `/tmp/bank-verify-run-1/` while preserving evidence under `/tmp/bank-verify-evidence-run-1/`.
+    `cleanup` removes `/tmp/bank-verify-run-1/` and keeps evidence under `/tmp/bank-verify-evidence-run-1/`.
 
 ### Prompt eval
 
@@ -90,7 +159,12 @@ The selection flow lives in `prompts/skills/evaluation/evaluate-prompt-change/SK
 | **Live smoke** | Does the real flow run end to end on new code in a sandbox | Yes | Dedicated sandbox (e.g. `eval/smoke/curate/setup.sh`) |
 
 For headless model methods, the default runner is `agy -p` due to its larger budget; use `claude -p` when budget allows and the prompt's real reader is Claude (`prompts/skills/evaluation/evaluate-prompt-change/references/headless-cli.md`).
-An `agy` smoke keeps the real `HOME` (where `agy` login lives) and changes only `MEMORY_BANK` to a sandbox bank for isolation.
+
+!!! warning "Caveat for `agy` smoke"
+    An `agy` smoke keeps the real `HOME` (where `agy` login lives) and changes only `MEMORY_BANK` to a sandbox bank for isolation.
+
+??? info "Details on `agy` smoke isolation"
+    Setting `HOME` to a sandbox fails with `"Please sign in"`. The runner overrides only `MEMORY_BANK=<sandbox bank>` and unsets `ORCA_TERMINAL_HANDLE` and `ORCA_AGENT_LAUNCH` unless the run must start workers.
 
 Two built-in suites live under `eval/`:
 
@@ -101,19 +175,32 @@ Full harness flags and output formats are documented in `eval/README.md`.
 
 ```mermaid
 flowchart LR
-    S["1. Static (no model)\nnode eval/static/static.mjs"] --> P["2. Probe / Trigger (few calls)\nprobe.mjs or trigger.mjs"]
-    P --> A["3. A/B or Live smoke\nCompare vs origin/main or sandbox"]
+    S["1. Static (no model)\nnode eval/static/static.mjs"]:::static --> P["2. Probe / Trigger (few calls)\nprobe.mjs or trigger.mjs"]:::dynamic
+    P --> A["3. A/B or Live smoke\nCompare vs origin/main or sandbox"]:::dynamic
+
+    classDef static fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
-!!! example "Example: checking a reworded prompt line"
-    When editing an instruction or threshold in `prompts/protocol/`, run the cheapest method first:
+### Example: checking a reworded prompt line
+
+=== "1. Static (no model)"
+
+    Check without a model that every cited key and path resolves:
 
     ```sh
     node eval/static/static.mjs
+    ```
+
+=== "2. Probe (model)"
+
+    Run 3 trials on an agent reading only the changed text and check its tool calls and final state:
+
+    ```sh
     node eval/probe/probe.mjs --cases <file> --repeat 3
     ```
 
-    `static.mjs` checks without a model that every cited key and path resolves; `probe.mjs` (running `claude -p`) then runs 3 trials on an agent reading only the changed text and checks its tool calls and final state.
+    `probe.mjs` runs `claude -p` on each case.
 
 ## Formal verification
 
@@ -123,10 +210,24 @@ Unlike tests, which sample specific scenarios, model checking uncovers rare race
 What Luna runs today via `.claude/skills/curate-run-model/` (`.claude/skills/curate-run-model/SKILL.md`):
 
 - **What it checks**: verifies concurrency and staleness properties across background gating, foreground runs, lock reclamation, crashes, completion, failure, resume, and apply (`OneOpenRunPerProject`, `LockReclaimOnlyStale`, `StaleRunNeverPublished`) for the curate run lifecycle (see [Curate](curate.md)).
-- **Command**: `node .claude/skills/curate-run-model/run.mjs` (pass `--traces` for full TLC output and counterexample traces). On the first run, the script downloads a pinned JRE and `tla2tools.jar` into the OS user cache, verifies SHA-256 checksums, and reuses the cache on later runs.
+- **Command**: `node .claude/skills/curate-run-model/run.mjs` (pass `--traces` for full TLC output and counterexample traces).
 
-!!! example "Example: TLA+ counterexample from `curate-run-model`"
-    Running `node .claude/skills/curate-run-model/run.mjs --traces` prints a counterexample for `good:OneOpenRunPerProject` showing the 3h lock-staleness race:
+??? info "JRE + `tla2tools.jar` download and cache mechanics"
+    On the first run, the script downloads a pinned JRE and `tla2tools.jar` into the OS user cache (`~/Library/Caches/curate-run-model` on macOS, `$XDG_CACHE_HOME/curate-run-model` otherwise), verifies SHA-256 checksums, and reuses the cache on later runs.
+
+### Example: TLA+ counterexample from `curate-run-model`
+
+=== "1. Run the model"
+
+    Run the TLA+ model check with counterexample traces:
+
+    ```sh
+    node .claude/skills/curate-run-model/run.mjs --traces
+    ```
+
+=== "2. Read the counterexample"
+
+    `good:OneOpenRunPerProject` prints a counterexample showing the 3h lock-staleness race:
 
     ```text
     Invariant OneOpenRunPerProject is violated.
@@ -134,3 +235,17 @@ What Luna runs today via `.claude/skills/curate-run-model/` (`.claude/skills/cur
     State 2: t advances past STALE_MS (bg.lock mtimeMs is never refreshed)
     State 3: driver.mjs foreground takeLock() reclaims the live lock and starts run 2 on p1 -> both runs alive and running
     ```
+
+## Terms
+
+Static verification
+:   Checks that read code, configuration, Markdown, and metadata without executing runtime behavior.
+
+Dynamic verification
+:   Checks that execute code, hooks, web UI, or prompts in a real runtime environment.
+
+Prompt eval
+:   Evaluating edits to prompts, skills, commands, agents, or hook output using methods from Static through Live smoke.
+
+Formal verification
+:   Exhaustive TLA+ model checking over all reachable states to find invariant violations.

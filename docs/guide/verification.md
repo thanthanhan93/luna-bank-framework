@@ -1,14 +1,40 @@
 # Verification hoạt động ra sao?
 
-**Verification** (kiểm chứng) trong Luna kết hợp ba tầng kiểm tra — **tĩnh** (static), **động** (dynamic), và **hình thức** (formal) — để phát hiện lỗi từ cấu trúc file đến hành vi khi chạy và thay đổi prompt.
+!!! abstract "Tóm tắt trong 10 giây"
+    **Verification** (kiểm chứng) trong Luna kết hợp ba tầng — **tĩnh** (static), **động** (dynamic), và **hình thức** (formal) — để bắt lỗi từ cấu trúc file đến hành vi khi chạy, thay đổi prompt và trạng thái đồng thời.
+    Tầng tĩnh chạy nhanh trên máy và trong CI; tầng động chạy CLI, hook, web UI và prompt eval; tầng hình thức kiểm chứng vòng đời curate bằng TLA+.
 
 ```mermaid
 flowchart LR
-    S["1. Static\nĐọc code và text\nKhông chạy hành vi"] --> D["2. Dynamic\nChạy code, hook, UI\nChạy prompt eval"]
-    D --> F["3. Formal\nKiểm tra mọi trạng thái\nBằng mô hình TLA+"]
+    S["1. Static\nĐọc code và text\nKhông chạy hành vi"]:::static --> D["2. Dynamic\nChạy code, hook, UI\nChạy prompt eval"]:::dynamic
+    D --> F["3. Formal\nKiểm tra mọi trạng thái\nBằng mô hình TLA+"]:::formal
+
+    classDef static fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef formal fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
-Tầng tĩnh chạy nhanh trên máy và trong CI; tầng động kiểm tra hành vi thật của CLI, hook, web UI và prompt; tầng hình thức kiểm chứng các bất biến đồng thời của vòng đời curate bằng TLA+.
+<div class="grid cards" markdown>
+
+-   :material-file-code-outline:{ .lg } **Kiểm tra tĩnh (Static)**
+
+    ---
+
+    Đọc code, cấu hình, Markdown và metadata mà không chạy hành vi thật; bắt lỗi cấu trúc, lint và link gãy sớm.
+
+-   :material-play-circle-outline:{ .lg } **Kiểm tra động (Dynamic)**
+
+    ---
+
+    Chạy unit/integration test, skill `verify` trên CLI/hook/UI, và prompt eval trên thay đổi text.
+
+-   :material-sitemap:{ .lg } **Kiểm chứng hình thức (Formal)**
+
+    ---
+
+    Dùng TLA+ model checking duyệt mọi trạng thái đạt được để bắt race condition trong vòng đời curate.
+
+</div>
 
 ## Kiểm tra tĩnh (Static)
 
@@ -25,11 +51,21 @@ Những gì Luna chạy hôm nay:
 - **CI (`.github/workflows/ci.yml`)**: chạy tự động trên mọi `pull_request` và `push` vào `main`, gồm bước `Lint`, `node tools/test-run.mjs --no-lock`, `node bin/bank.mjs check` trên một bank tạm, `mkdocs build --strict` và bước check playbook.
 
 Đang lên kế hoạch (planned): `tsc-checkjs-in-ci`, `comment-check-in-ci`.
-
 Đã bác bỏ: **Prettier** không được dùng làm gate vì nó định dạng lại hầu hết file trong repo.
 
-!!! example "Ví dụ: bắt lỗi import ngược tầng bằng `structure[imports]`"
-    Khi một file trong `bin/entity/` import `bin/feature/`, lệnh `node tools/test-run.mjs --changed` chạy `bin/map.test.mjs` và báo lỗi:
+### Ví dụ: bắt lỗi import ngược tầng bằng `structure[imports]`
+
+=== "1. Chạy kiểm tra"
+
+    Khi sửa file trong `bin/`, chạy bộ test liên quan:
+
+    ```sh
+    node tools/test-run.mjs --changed
+    ```
+
+=== "2. Khi lỗi & cách sửa"
+
+    Nếu một file trong `bin/entity/` import `bin/feature/`, `bin/map.test.mjs` báo lỗi:
 
     ```text
     bin/entity/a.mjs:1: entity imports feature (bin/feature/b.mjs) - ...
@@ -51,29 +87,62 @@ Những gì Luna chạy hôm nay:
 
 Đang lên kế hoạch (planned): `mutation-test-bin-entity` (mutation testing, dời đến khi có CI; quy trình nằm trong skill `run-long-mutation-tests`) và `property-tests-for-parsers`.
 
-Đã bác bỏ: **Coverage không dùng làm gate** vì `node --test --experimental-test-coverage` bỏ sót các tiến trình con được spawn, khiến số liệu coverage theo từng module bị thấp hơn thực tế.
+!!! warning "Coverage không phải là gate"
+    `node --test --experimental-test-coverage` bỏ sót các tiến trình con được spawn, khiến số liệu coverage theo từng module bị thấp hơn thực tế.
+
+!!! danger "Không bao giờ"
+    Không chạy `verify` trên `~/bank` hoặc bất kỳ instance bank nào không phải do phiên `verify` hiện tại khởi tạo, và không dùng ngưỡng coverage theo từng module làm gate chặn merge.
 
 ```mermaid
 flowchart LR
-    L["launch\nTạo bank & repo tạm"] --> K["doctor\nKiểm tra ok: true"]
-    K --> D["Drive\nChạy CLI / hook / UI"]
-    D --> E["Evidence\nLưu log & state đọc lại"]
-    E --> C["cleanup\nXóa /tmp/bank-verify-*, giữ evidence"]
+    L["launch\nTạo bank & repo tạm"]:::dynamic --> K["doctor\nKiểm tra ok: true"]:::dynamic
+    K --> D["Drive\nChạy CLI / hook / UI"]:::dynamic
+    D --> E["Evidence\nLưu log & state đọc lại"]:::dynamic
+    E --> C["cleanup\nXóa /tmp/bank-verify-*, giữ evidence"]:::dynamic
+
+    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
-!!! example "Ví dụ: một phiên chạy `verify` trên `bank` CLI"
-    Khởi tạo môi trường cô lập, kiểm tra điều kiện tiên quyết, chạy lệnh tìm kiếm trên dữ liệu mẫu `QuokkaVerifyTerm` rồi dọn dẹp:
+### Ví dụ: một phiên chạy `verify` trên `bank` CLI
+
+=== "1. launch"
+
+    Khởi tạo môi trường cô lập dưới `/tmp/bank-verify-$RUN_ID/`:
 
     ```sh
     RUN_ID="run-1"
     .claude/skills/verify/scripts/verify.mjs launch --run-id "$RUN_ID"
+    ```
+
+=== "2. doctor"
+
+    Kiểm tra điều kiện tiên quyết trước khi chạy test:
+
+    ```sh
     .claude/skills/verify/scripts/verify.mjs doctor --run-id "$RUN_ID"
-    # Sau khi export MEMORY_BANK, HOME, BANK_TRASH và cd vào /tmp/bank-verify-$RUN_ID/repo:
+    ```
+
+    `doctor` trả về `ok: true`.
+
+=== "3. Drive"
+
+    Sau khi export `MEMORY_BANK`, `HOME`, `BANK_TRASH` và `cd` vào `/tmp/bank-verify-$RUN_ID/repo`, chạy tìm kiếm trên dữ liệu mẫu `QuokkaVerifyTerm`:
+
+    ```sh
     node "$BANK_BIN" search QuokkaVerifyTerm
+    ```
+
+    Lệnh `search` trả về `knowledge/repo/sample-note.md`.
+
+=== "4. cleanup"
+
+    Dọn workspace tạm nhưng giữ lại bằng chứng:
+
+    ```sh
     .claude/skills/verify/scripts/verify.mjs cleanup --run-id "$RUN_ID"
     ```
 
-    `doctor` trả về `ok: true`; lệnh `search` trả về `knowledge/repo/sample-note.md`; `cleanup` xóa `/tmp/bank-verify-run-1/` nhưng giữ lại bằng chứng trong `/tmp/bank-verify-evidence-run-1/`.
+    `cleanup` xóa `/tmp/bank-verify-run-1/` và giữ bằng chứng trong `/tmp/bank-verify-evidence-run-1/`.
 
 ### Đánh giá prompt (Prompt eval)
 
@@ -90,7 +159,12 @@ Quy trình chọn phương pháp nằm trong `prompts/skills/evaluation/evaluate
 | **Live smoke** | Luồng thật có chạy thông từ đầu đến cuối trên code mới trong sandbox không | Có | Sandbox riêng (ví dụ `eval/smoke/curate/setup.sh`) |
 
 Khi chạy headless cho các phương pháp dùng model, runner mặc định là `agy -p` vì có ngân sách lớn hơn; chỉ dùng `claude -p` khi ngân sách cho phép và đối tượng đọc thực tế của prompt là Claude (`prompts/skills/evaluation/evaluate-prompt-change/references/headless-cli.md`).
-Khi chạy smoke bằng `agy`, giữ nguyên `HOME` thật (nơi lưu phiên đăng nhập `agy`) và chỉ đổi `MEMORY_BANK` sang bank sandbox để cô lập dữ liệu.
+
+!!! warning "Lưu ý khi chạy `agy` smoke"
+    `agy` smoke giữ nguyên `HOME` thật (nơi lưu phiên đăng nhập `agy`) và chỉ đổi `MEMORY_BANK` sang bank sandbox để cô lập dữ liệu.
+
+??? info "Chi tiết cô lập `agy` smoke"
+    Nếu gán `HOME` sang thư mục tạm, `agy` sẽ báo `"Please sign in"`. Vì vậy runner chỉ ghi đè `MEMORY_BANK=<sandbox bank>` và bỏ `ORCA_TERMINAL_HANDLE`, `ORCA_AGENT_LAUNCH` trừ khi bài thử cần start worker.
 
 Hai bộ eval có sẵn trong `eval/`:
 
@@ -101,19 +175,32 @@ Chi tiết tham số và cách đọc kết quả nằm trong `eval/README.md`.
 
 ```mermaid
 flowchart LR
-    S["1. Static (không model)\nnode eval/static/static.mjs"] --> P["2. Probe / Trigger (ít lượt)\nprobe.mjs hoặc trigger.mjs"]
-    P --> A["3. A/B hoặc Live smoke\nSo với origin/main hoặc chạy sandbox"]
+    S["1. Static (không model)\nnode eval/static/static.mjs"]:::static --> P["2. Probe / Trigger (ít lượt)\nprobe.mjs hoặc trigger.mjs"]:::dynamic
+    P --> A["3. A/B hoặc Live smoke\nSo với origin/main hoặc chạy sandbox"]:::dynamic
+
+    classDef static fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
-!!! example "Ví dụ: kiểm tra một câu chữ mới trong prompt"
-    Khi sửa một dòng hướng dẫn hoặc giá trị ngưỡng trong `prompts/protocol/`, bạn chạy phương pháp rẻ nhất trước:
+### Ví dụ: kiểm tra một câu chữ mới trong prompt
+
+=== "1. Static (không model)"
+
+    Kiểm tra ngay xem mọi key và đường dẫn được trích có tồn tại không:
 
     ```sh
     node eval/static/static.mjs
+    ```
+
+=== "2. Probe (có model)"
+
+    Chạy 3 lượt trên agent chỉ đọc đoạn text vừa sửa và kiểm tra tool call cùng trạng thái cuối:
+
+    ```sh
     node eval/probe/probe.mjs --cases <file> --repeat 3
     ```
 
-    `static.mjs` kiểm tra ngay không tốn model xem mọi key/path được trích có tồn tại không; sau đó `probe.mjs` (chạy `claude -p`) chạy 3 lượt trên agent chỉ đọc đoạn text vừa sửa và kiểm tra tool call cùng trạng thái cuối.
+    `probe.mjs` chạy `claude -p` trên từng ca thử.
 
 ## Kiểm chứng hình thức (Formal)
 
@@ -123,10 +210,24 @@ Khác với test thông thường chỉ lấy mẫu một số kịch bản cụ
 Những gì Luna chạy hôm nay qua skill `.claude/skills/curate-run-model/` (`.claude/skills/curate-run-model/SKILL.md`):
 
 - **Phạm vi kiểm tra**: mô hình kiểm chứng các tính chất đồng thời (concurrency) và quá hạn (staleness) cho vòng đời lượt chạy curate (xem [Curate](curate.md)) qua các nhánh background gating, foreground runs, thu hồi lock (lock reclamation), crash, hoàn tất, thất bại, resume và apply (`OneOpenRunPerProject`, `LockReclaimOnlyStale`, `StaleRunNeverPublished`).
-- **Lệnh chạy**: `node .claude/skills/curate-run-model/run.mjs` (thêm `--traces` để in toàn bộ output của TLC và vết phản ví dụ). Ở lần chạy đầu, script tải JRE và `tla2tools.jar` đã ghim phiên bản vào thư mục cache của người dùng, kiểm tra SHA-256 rồi dùng lại cho các lần sau.
+- **Lệnh chạy**: `node .claude/skills/curate-run-model/run.mjs` (thêm `--traces` để in toàn bộ output của TLC và vết phản ví dụ).
 
-!!! example "Ví dụ: phản ví dụ TLA+ từ `curate-run-model`"
-    Khi chạy `node .claude/skills/curate-run-model/run.mjs --traces`, check `good:OneOpenRunPerProject` in ra phản ví dụ cho race condition khi lock quá hạn mặc định 3 giờ:
+??? info "Cơ chế tải và cache JRE + `tla2tools.jar`"
+    Ở lần chạy đầu, script tải JRE và `tla2tools.jar` đã ghim phiên bản vào thư mục cache của người dùng (`~/Library/Caches/curate-run-model` trên macOS, `$XDG_CACHE_HOME/curate-run-model` trên hệ khác), kiểm tra checksum SHA-256 rồi dùng lại cho các lần sau.
+
+### Ví dụ: phản ví dụ TLA+ từ `curate-run-model`
+
+=== "1. Chạy model"
+
+    Chạy bộ kiểm tra TLA+ kèm vết phản ví dụ:
+
+    ```sh
+    node .claude/skills/curate-run-model/run.mjs --traces
+    ```
+
+=== "2. Đọc phản ví dụ"
+
+    Check `good:OneOpenRunPerProject` in ra phản ví dụ cho race condition khi lock quá hạn mặc định 3 giờ:
 
     ```text
     Invariant OneOpenRunPerProject is violated.
@@ -134,3 +235,17 @@ Những gì Luna chạy hôm nay qua skill `.claude/skills/curate-run-model/` (`
     State 2: t vượt quá STALE_MS (bg.lock mtimeMs không được làm mới)
     State 3: driver.mjs foreground takeLock() thu hồi lock đang sống và chạy run 2 trên p1 -> hai run cùng alive và running
     ```
+
+## Thuật ngữ
+
+Static verification
+:   Kiểm tra đọc code, cấu hình, Markdown và metadata mà không chạy hành vi thực thi.
+
+Dynamic verification
+:   Kiểm tra thực thi code, hook, web UI hoặc prompt trong môi trường chạy thật.
+
+Prompt eval
+:   Đánh giá thay đổi đối với prompt, skill, command, agent hoặc hook output bằng các phương pháp từ Static đến Live smoke.
+
+Formal verification
+:   Kiểm tra mô hình toán học bằng TLA+ để duyệt vét cạn mọi trạng thái đạt được và tìm vi phạm bất biến.
