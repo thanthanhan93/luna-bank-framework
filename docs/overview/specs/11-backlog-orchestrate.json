@@ -2,419 +2,445 @@
   "schema_version": 2,
   "diagram_type": "workflow",
   "meta": {
-    "title": "Một đơn vị công việc: từ backlog item đến PR đã merge",
+    "title": "Luồng dispatch hiện tại: subagent & Orca worker",
     "output": "docs/overview/11-backlog-orchestrate.html",
-    "animation": "trace",
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
       "url": "https://github.com/thanthanhan93/luna-bank-framework",
       "provider": "github",
-      "revision": "bc0f7dc439fe3af600d4526e228a84c96b2d3849"
+      "revision": "9c6f547db1f4cd4c345a6dd42dafa9ffe2dffa41"
     }
   },
   "lanes": [
     {
-      "id": "agents",
-      "label": "Subagents (agents/*.md)"
+      "id": "dispatcher",
+      "label": "Session điều phối (main / lead)"
     },
     {
-      "id": "main",
-      "label": "Main session (orchestrate / auto-mode)"
+      "id": "subagent",
+      "label": "Subagent (cùng process)"
     },
     {
-      "id": "git",
-      "label": "Worktree, git-guard, PR"
-    },
-    {
-      "id": "user",
-      "label": "User (ra lệnh, duyệt)",
+      "id": "hooks",
+      "label": "Hooks, role-map & ledger",
       "variant": "exception"
     },
     {
-      "id": "bank",
-      "label": "Bank backlog (work/<p>/backlog)"
+      "id": "orca",
+      "label": "Orca worker (terminal riêng)"
     },
     {
-      "id": "log",
-      "label": "Log & curate"
+      "id": "git",
+      "label": "Git & PR"
     }
   ],
   "phases": [
     {
-      "id": "ph_start",
-      "label": "Nhận item",
+      "id": "ph_route",
+      "label": "Chọn đường & dispatch",
       "fromCol": 0,
-      "toCol": 2
+      "toCol": 1
     },
     {
-      "id": "ph_plan",
-      "label": "Plan & split",
-      "fromCol": 3,
+      "id": "ph_run",
+      "label": "Khởi động & thực thi",
+      "fromCol": 2,
       "toCol": 3,
       "variant": "emphasis"
     },
     {
-      "id": "ph_ship",
-      "label": "Làm, review, PR",
+      "id": "ph_done",
+      "label": "Báo cáo & ghi nhận",
       "fromCol": 4,
       "toCol": 4,
       "variant": "dashed"
     },
     {
-      "id": "ph_close",
-      "label": "Merge & đóng",
+      "id": "ph_join",
+      "label": "Join & PR",
       "fromCol": 5,
       "toCol": 5,
       "variant": "security"
     }
   ],
   "mainPath": [
-    "u_order",
-    "m_gate",
-    "b_add",
-    "g_wt",
-    "g_guard",
-    "b_claim",
-    "m_plan",
-    "u_split",
-    "a_impl",
-    "m_review",
-    "g_pr",
-    "u_merge",
-    "m_pull",
-    "b_done",
-    "l_close"
+    "d_route",
+    "h_guard_role",
+    "o_start",
+    "o_boot",
+    "o_work",
+    "o_done",
+    "h_outcome",
+    "d_join",
+    "g_pr"
   ],
   "nodes": [
     {
-      "id": "u_order",
-      "lane": "user",
-      "col": 0,
-      "type": "external",
-      "label": "User ra lệnh",
-      "sublabel": "đổi file + finish line",
-      "width": 150
-    },
-    {
-      "id": "m_gate",
-      "lane": "main",
+      "id": "d_route",
+      "lane": "dispatcher",
       "col": 0,
       "type": "backend",
-      "label": "Entry gate",
-      "sublabel": "lệnh, PR, finish line",
-      "width": 150,
+      "label": "Chọn đường dispatch",
+      "sublabel": "cùng CLI → subagent; khác → Orca",
+      "width": 170,
       "sources": [
         {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 19,
-          "end_line": 30,
-          "label": "entry gate"
+          "path": "prompts/protocol/dispatch.md",
+          "line": 45,
+          "end_line": 48,
+          "label": "Route: subagent vs Orca"
+        },
+        {
+          "path": "prompts/pstack/orca.md",
+          "line": 7,
+          "end_line": 9,
+          "label": "Orca cross-CLI dispatch"
         }
       ]
     },
     {
-      "id": "b_add",
-      "lane": "bank",
+      "id": "s_call",
+      "lane": "subagent",
       "col": 1,
-      "type": "database",
-      "label": "backlog add",
-      "sublabel": "<id>.md, --intent bắt buộc",
+      "type": "backend",
+      "label": "Gọi tool subagent",
+      "sublabel": "Agent / Subagent / invoke",
       "width": 150,
       "sources": [
         {
-          "path": "bin/feature/backlog.mjs",
-          "line": 56,
-          "end_line": 78,
-          "label": "add"
+          "path": "hooks/hooks.json",
+          "line": 144,
+          "end_line": 153,
+          "label": "PostToolUse Agent|Bash"
+        },
+        {
+          "path": "bin/feature/ledger-hook.mjs",
+          "line": 219,
+          "end_line": 245,
+          "label": "handleSubagentDispatch"
         }
       ]
     },
     {
-      "id": "g_wt",
-      "lane": "git",
-      "col": 1,
-      "type": "cloud",
-      "label": "Item worktree",
-      "sublabel": ".worktrees/<slug>-<MMDD>",
-      "width": 150,
-      "sources": [
-        {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 67,
-          "label": "2a: worktree từ origin/main"
-        }
-      ]
-    },
-    {
-      "id": "g_guard",
-      "lane": "git",
-      "col": 2,
+      "id": "h_guard_role",
+      "lane": "hooks",
+      "col": 0,
       "type": "security",
-      "label": "git-guard",
-      "sublabel": "PreToolUse trên Bash git",
-      "tag": "nhắc, không deny",
-      "width": 150,
+      "label": "Guard orca-worker-role",
+      "sublabel": "PreToolUse chặn spec thiếu role",
+      "width": 170,
+      "tag": "PR 716",
       "sources": [
         {
-          "path": "bin/feature/git-guard.mjs",
-          "line": 55,
-          "end_line": 70,
-          "label": "worktree add reminder"
+          "path": "guards/global/orca-worker-role/GUARD.md",
+          "line": 1,
+          "end_line": 13,
+          "label": "orca-worker-role contract"
+        },
+        {
+          "path": "guards/global/orca-worker-role/check.mjs",
+          "line": 194,
+          "end_line": 228,
+          "label": "check() blocks role-less spec"
         }
       ]
     },
     {
-      "id": "b_claim",
-      "lane": "bank",
+      "id": "o_start",
+      "lane": "orca",
+      "col": 1,
+      "type": "backend",
+      "label": "orca worker-start",
+      "sublabel": "term_... + agents/<role>.md",
+      "width": 170,
+      "sources": [
+        {
+          "path": "prompts/protocol/dispatch.md",
+          "line": 23,
+          "end_line": 25,
+          "label": "spec role line, no role-register"
+        },
+        {
+          "path": "prompts/pstack/orca.md",
+          "line": 15,
+          "end_line": 17,
+          "label": "worker spec template"
+        }
+      ]
+    },
+    {
+      "id": "h_dispatch",
+      "lane": "hooks",
       "col": 2,
       "type": "database",
-      "label": "backlog claim",
-      "sublabel": "link: branch, checkout, linked",
-      "width": 150,
+      "label": "ledger-hook: dispatch",
+      "sublabel": "dispatch + tự ghi role-map",
+      "width": 155,
+      "tag": "PostToolUse",
       "sources": [
         {
-          "path": "bin/feature/backlog.mjs",
-          "line": 80,
-          "end_line": 102,
-          "label": "claim"
+          "path": "bin/feature/ledger-hook.mjs",
+          "line": 268,
+          "end_line": 316,
+          "label": "handleOrcaWorkerStart"
+        },
+        {
+          "path": "bin/entity/role-map.mjs",
+          "line": 34,
+          "end_line": 42,
+          "label": "writeRoleEntry"
         }
       ]
     },
     {
-      "id": "a_think",
-      "lane": "agents",
+      "id": "s_run",
+      "lane": "subagent",
       "col": 2,
       "type": "backend",
-      "label": "thinker / researcher",
-      "sublabel": "khi user hỏi; auto: luôn",
-      "width": 150,
+      "label": "Subagent chạy",
+      "sublabel": "cùng process; transcript con",
+      "width": 155,
       "sources": [
         {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 41,
-          "label": "scope gate"
+          "path": "hooks/hooks.json",
+          "line": 95,
+          "end_line": 113,
+          "label": "SubagentStart context + guard"
         },
         {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 57,
-          "label": "thinker khi user hỏi"
-        },
-        {
-          "path": "agent-skills/orchestration/orchestrate/references/auto.md",
-          "line": 5,
-          "end_line": 18,
-          "label": "Idea phase, Option choice"
+          "path": "bin/feature/audit/measure/role-model-cost-week.mjs",
+          "line": 25,
+          "end_line": 37,
+          "label": "roleGroupOf from transcript"
         }
       ]
     },
     {
-      "id": "m_plan",
-      "lane": "main",
-      "col": 3,
+      "id": "o_boot",
+      "lane": "orca",
+      "col": 2,
       "type": "backend",
-      "label": "Tier + plan check",
-      "sublabel": "simple / complex, Plan:",
-      "width": 150,
+      "label": "Worker SessionStart",
+      "sublabel": "đọc role-map ≤5s; mark all",
+      "width": 155,
       "sources": [
         {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 71,
-          "end_line": 107,
-          "label": "2b-2e"
-        }
-      ]
-    },
-    {
-      "id": "a_plan",
-      "lane": "agents",
-      "col": 3,
-      "type": "backend",
-      "label": "Planner + reviewer",
-      "sublabel": "proposal, plan, reviewer",
-      "width": 150,
-      "sources": [
-        {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 88,
+          "path": "bin/entity/role-map.mjs",
+          "line": 65,
           "end_line": 93,
-          "label": "2d"
+          "label": "resolveHandleRole"
+        },
+        {
+          "path": "bin/feature/context.mjs",
+          "line": 163,
+          "end_line": 168,
+          "label": "worker vs main context"
+        },
+        {
+          "path": "bin/feature/guard-dispatch.mjs",
+          "line": 132,
+          "end_line": 143,
+          "label": "markWorkerSession all roles"
         }
       ]
     },
     {
-      "id": "u_split",
-      "lane": "user",
+      "id": "o_work",
+      "lane": "orca",
       "col": 3,
-      "type": "external",
-      "label": "User duyệt split",
-      "sublabel": "auto-mode: plan review thay",
-      "width": 150,
+      "type": "backend",
+      "label": "Worker làm & commit",
+      "sublabel": "lead dispatch; skip worker stub",
+      "width": 170,
       "sources": [
         {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 117,
-          "end_line": 122,
-          "label": "2g fresh split"
+          "path": "bin/feature/log-stub.mjs",
+          "line": 27,
+          "end_line": 40,
+          "label": "logStub skips worker stubs"
         },
         {
-          "path": "agent-skills/orchestration/orchestrate/references/auto.md",
-          "line": 29,
-          "label": "auto: plan review thay"
+          "path": "prompts/pstack/orca.md",
+          "line": 30,
+          "end_line": 32,
+          "label": "lead flow & session log"
         }
       ]
     },
     {
-      "id": "a_impl",
-      "lane": "agents",
-      "col": 4,
-      "type": "backend",
-      "label": "implementer",
-      "sublabel": "1 call, commit, report",
-      "width": 150,
+      "id": "g_commit",
+      "lane": "git",
+      "col": 3,
+      "type": "cloud",
+      "label": "post-commit / merge",
+      "sublabel": "ghi commit / merge vào ledger",
+      "width": 165,
       "sources": [
         {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 124,
-          "end_line": 133,
-          "label": "step 3"
+          "path": "hooks/git/post-commit",
+          "line": 9,
+          "end_line": 12,
+          "label": "bank ledger add --action commit"
+        },
+        {
+          "path": "hooks/git/post-merge",
+          "line": 12,
+          "end_line": 16,
+          "label": "bank ledger add --action merge"
         }
       ]
     },
     {
-      "id": "m_review",
-      "lane": "main",
+      "id": "s_stop",
+      "lane": "subagent",
       "col": 4,
       "type": "backend",
-      "label": "Verify + review + triage",
-      "sublabel": "test mỗi call; ≤2 vòng review",
-      "width": 185,
+      "label": "SubagentStop / Stop",
+      "sublabel": "last_assistant_message",
+      "width": 165,
       "sources": [
         {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 135,
-          "end_line": 147,
-          "label": "step 4"
+          "path": "hooks/hooks.json",
+          "line": 165,
+          "end_line": 175,
+          "label": "SubagentStop ledger-hook"
         },
         {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 149,
-          "end_line": 161,
-          "label": "step 5"
+          "path": "bin/feature/ledger-hook.mjs",
+          "line": 392,
+          "end_line": 429,
+          "label": "handleSubagentStop"
+        },
+        {
+          "path": "bin/feature/ledger-hook.mjs",
+          "line": 457,
+          "label": "Stop when cli === agy"
         }
-      ],
-      "tag": "[high] = blocking"
+      ]
+    },
+    {
+      "id": "o_done",
+      "lane": "orca",
+      "col": 4,
+      "type": "backend",
+      "label": "worker_done",
+      "sublabel": "--body / --body-file; role-map",
+      "width": 165,
+      "sources": [
+        {
+          "path": "bin/feature/ledger-hook.mjs",
+          "line": 318,
+          "end_line": 369,
+          "label": "handleOrcaWorkerDone"
+        },
+        {
+          "path": "prompts/agents/implementer.md",
+          "line": 33,
+          "end_line": 36,
+          "label": "COMMIT / TESTS format"
+        }
+      ]
+    },
+    {
+      "id": "h_outcome",
+      "lane": "hooks",
+      "col": 4,
+      "type": "database",
+      "label": "unit:done + review",
+      "sublabel": "VERDICT + [sev]; chỉ reviewer",
+      "width": 165,
+      "tag": "PR 715",
+      "sources": [
+        {
+          "path": "bin/feature/ledger-hook.mjs",
+          "line": 15,
+          "end_line": 24,
+          "label": "VERDICT_MAP & SEVERITY_TAG_RE"
+        },
+        {
+          "path": "bin/feature/ledger-hook.mjs",
+          "line": 171,
+          "end_line": 194,
+          "label": "parseReportFields"
+        },
+        {
+          "path": "bin/feature/ledger-hook.mjs",
+          "line": 347,
+          "end_line": 368,
+          "label": "REVIEWER_ROLES gate"
+        }
+      ]
+    },
+    {
+      "id": "d_join",
+      "lane": "dispatcher",
+      "col": 5,
+      "type": "backend",
+      "label": "Join implementer ↔ review",
+      "sublabel": "COMMIT ∈ REVIEWED:base..head",
+      "width": 170,
+      "sources": [
+        {
+          "path": "prompts/agents/reviewer.md",
+          "line": 27,
+          "end_line": 29,
+          "label": "VERDICT & REVIEWED range"
+        },
+        {
+          "path": "docs/spec/orchestrate/README.md",
+          "line": 111,
+          "label": "review join contract"
+        }
+      ]
     },
     {
       "id": "g_pr",
       "lane": "git",
-      "col": 4,
+      "col": 5,
       "type": "cloud",
-      "label": "Push + PR",
-      "sublabel": "merge origin/main, patch-id",
-      "tag": "git-guard push",
-      "width": 150,
+      "label": "gh pr create → pr:open",
+      "sublabel": "bỏ dry-run/help; cần PR#",
+      "width": 155,
       "sources": [
         {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 163,
-          "end_line": 170,
-          "label": "step 6"
+          "path": "bin/feature/ledger-hook.mjs",
+          "line": 371,
+          "end_line": 390,
+          "label": "handlePrOpen"
         },
         {
-          "path": "bin/feature/git-guard.mjs",
-          "line": 46,
-          "end_line": 54,
-          "label": "push deny khi PR MERGED"
+          "path": "bin/feature/ledger-hook.mjs",
+          "line": 449,
+          "end_line": 450,
+          "label": "gh / gh-axi pr create"
         }
       ]
     },
     {
-      "id": "u_merge",
-      "lane": "user",
-      "col": 4,
-      "type": "external",
-      "label": "User duyệt merge",
-      "sublabel": "auto: dừng, report nêu",
-      "width": 150,
-      "sources": [
-        {
-          "path": "agent-skills/orchestration/orchestrate/references/decisions.md",
-          "line": 13,
-          "label": "D1 merge"
-        }
-      ]
-    },
-    {
-      "id": "m_pull",
-      "lane": "git",
-      "col": 5,
-      "type": "security",
-      "label": "gh pr merge + pull-main",
-      "sublabel": "guard nhắc pull main",
-      "width": 185,
-      "sources": [
-        {
-          "path": "docs/map.md",
-          "line": 35,
-          "label": "PostToolUse pull-main"
-        },
-        {
-          "path": "hooks/hooks.json",
-          "line": 143,
-          "label": "PostToolUse"
-        }
-      ],
-      "tag": "PostToolUse"
-    },
-    {
-      "id": "b_done",
-      "lane": "bank",
+      "id": "h_backlog",
+      "lane": "hooks",
       "col": 5,
       "type": "database",
-      "label": "backlog sync",
-      "sublabel": "done/<id>-<date>.md",
-      "width": 150,
+      "label": "backlog / handoff / log",
+      "sublabel": "appendAction đổi lane",
+      "width": 175,
       "sources": [
         {
-          "path": "bin/feature/backlog-sync.mjs",
-          "line": 19,
-          "end_line": 55,
-          "label": "sync"
+          "path": "docs/map/data-layout.md",
+          "line": 14,
+          "label": "action ledger layout"
         },
         {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 175,
-          "label": "merged: sync đóng item"
-        }
-      ]
-    },
-    {
-      "id": "l_close",
-      "lane": "log",
-      "col": 5,
-      "type": "database",
-      "label": "Ghi log + /handoff",
-      "sublabel": "log-close khi user bảo xong",
-      "width": 150,
-      "sources": [
-        {
-          "path": "protocol/protocol.md",
-          "line": 56,
-          "end_line": 57,
-          "label": "log write, log-close"
+          "path": "docs/map/data-layout.md",
+          "line": 32,
+          "label": "ledger writers & measures"
         },
         {
-          "path": "bin/cmd/log-close.mjs",
-          "line": 1,
-          "end_line": 18,
-          "label": "log-close"
-        },
-        {
-          "path": "agent-skills/orchestration/orchestrate/SKILL.md",
-          "line": 172,
-          "end_line": 176,
-          "label": "step 7"
+          "path": "bin/entity/action-ledger.mjs",
+          "line": 44,
+          "end_line": 73,
+          "label": "appendAction"
         }
       ]
     }
@@ -422,123 +448,134 @@
   "edges": [
     {
       "id": "e1",
-      "from": "u_order",
-      "to": "m_gate",
-      "label": "ra lệnh",
-      "variant": "emphasis"
+      "from": "d_route",
+      "to": "s_call",
+      "label": "subagent",
+      "variant": "default",
+      "role": "branch"
     },
     {
       "id": "e2",
-      "from": "m_gate",
-      "to": "b_add",
-      "label": "ad-hoc: add",
-      "variant": "default"
+      "from": "d_route",
+      "to": "h_guard_role",
+      "label": "Orca worker",
+      "variant": "security",
+      "fromSide": "left",
+      "toSide": "left",
+      "channelX": 32,
+      "labelSegment": 1
     },
     {
       "id": "e3",
-      "from": "b_add",
-      "to": "g_wt",
-      "label": "fetch, worktree add",
-      "variant": "default"
+      "from": "h_guard_role",
+      "to": "o_start",
+      "label": "hợp lệ",
+      "variant": "security",
+      "fromSide": "right"
     },
     {
       "id": "e4",
-      "from": "g_wt",
-      "to": "g_guard",
-      "label": "hook",
-      "variant": "security"
+      "from": "s_call",
+      "to": "h_dispatch",
+      "label": "PostToolUse",
+      "variant": "dashed",
+      "role": "async",
+      "fromSide": "bottom",
+      "toSide": "top"
     },
     {
       "id": "e5",
-      "from": "g_guard",
-      "to": "b_claim",
-      "label": "chưa có link: nhắc",
-      "variant": "security"
+      "from": "o_start",
+      "to": "h_dispatch",
+      "label": "có dispatchId",
+      "variant": "dashed",
+      "role": "async"
     },
     {
       "id": "e6",
-      "from": "b_claim",
-      "to": "m_plan",
-      "label": "đã link, đọc Plan:",
-      "variant": "emphasis"
-    },
-    {
-      "id": "e7",
-      "from": "m_gate",
-      "to": "a_think",
-      "label": "cần option/fact",
-      "variant": "dashed",
-      "role": "async"
-    },
-    {
-      "id": "e7b",
-      "from": "a_think",
-      "to": "m_plan",
-      "label": "kết luận",
-      "variant": "dashed",
-      "role": "async"
-    },
-    {
-      "id": "e8",
-      "from": "m_plan",
-      "to": "a_plan",
-      "label": "chưa có plan",
+      "from": "s_call",
+      "to": "s_run",
       "variant": "default"
     },
     {
-      "id": "e9",
-      "from": "m_plan",
-      "to": "u_split",
-      "label": "split, plan path",
+      "id": "e7",
+      "from": "o_start",
+      "to": "o_boot",
       "variant": "emphasis"
     },
     {
+      "id": "e8",
+      "from": "h_dispatch",
+      "to": "o_boot",
+      "label": "role-map",
+      "variant": "dashed",
+      "role": "async"
+    },
+    {
+      "id": "e9",
+      "from": "s_run",
+      "to": "s_stop",
+      "variant": "default"
+    },
+    {
       "id": "e10",
-      "from": "u_split",
-      "to": "a_impl",
-      "label": "duyệt",
+      "from": "o_boot",
+      "to": "o_work",
       "variant": "emphasis"
     },
     {
       "id": "e11",
-      "from": "a_impl",
-      "to": "m_review",
-      "label": "commit, report",
-      "variant": "default"
+      "from": "o_work",
+      "to": "g_commit",
+      "label": "git commit",
+      "variant": "default",
+      "role": "branch"
     },
     {
-      "id": "e14",
-      "from": "m_review",
-      "to": "g_pr",
-      "label": "yes (auto: tự push)",
+      "id": "e12",
+      "from": "o_work",
+      "to": "o_done",
       "variant": "emphasis"
     },
     {
+      "id": "e13",
+      "from": "s_stop",
+      "to": "h_outcome",
+      "label": "SubagentStop",
+      "variant": "dashed",
+      "role": "async"
+    },
+    {
+      "id": "e14",
+      "from": "o_done",
+      "to": "h_outcome",
+      "label": "PostToolUse",
+      "variant": "dashed",
+      "role": "async"
+    },
+    {
       "id": "e15",
-      "from": "g_pr",
-      "to": "u_merge",
-      "label": "PR link",
+      "from": "h_outcome",
+      "to": "d_join",
+      "label": "commit ∈ range",
       "variant": "emphasis"
     },
     {
       "id": "e16",
-      "from": "u_merge",
-      "to": "m_pull",
-      "label": "yes",
-      "variant": "security"
+      "from": "d_join",
+      "to": "g_pr",
+      "label": "tạo PR",
+      "variant": "emphasis",
+      "fromSide": "right",
+      "toSide": "right",
+      "route": "outside-right",
+      "labelSegment": 1
     },
     {
-      "id": "e18",
-      "from": "m_pull",
-      "to": "b_done",
-      "label": "sync đóng item",
-      "variant": "emphasis"
-    },
-    {
-      "id": "e20",
-      "from": "b_done",
-      "to": "l_close",
-      "label": "kết thúc phiên",
+      "id": "e17",
+      "from": "g_pr",
+      "to": "h_backlog",
+      "label": "pr:open + sync",
       "variant": "dashed",
       "role": "async"
     }
@@ -546,43 +583,33 @@
   "cards": [
     {
       "dot": "cyan",
-      "title": "File layout và status suy ra từ file",
+      "title": "Dữ liệu nằm ở đâu (Data layout)",
       "items": [
-        "bin/entity/backlog.mjs:16-21, :65: <id>.md = item, <id>.claim = link (dòng 1 = branch, checkout:, linked:), done/<id>-<YYYY-MM-DD>.md = đã đóng, trong bank:work/<p>/backlog/",
-        "bin/entity/backlog.mjs:160-176: itemState suy ra 5 state từ link, PR, worktree: open, in worktree, in review, idle, done, cộng flag blocked, parked; không lưu thành field (protocol/glossary.md:91 Item status)",
-        "bin/feature/backlog.mjs:56-78: add cần --kind fix|feat|chore|decision và --intent, --parent tuỳ chọn; id = slug của title (≤5 từ)",
-        "bin/feature/backlog.mjs:80-102: claim bằng linkSync (nguyên tử); từ main checkout bị từ chối, phải claim trong worktree"
+        "work/<p>/ledger/<YYYY-MM>.jsonl: appendAction từ ledger-hook (dispatch, unit:done, review, pr:open), post-commit/merge, backlog, handoff, log-close (docs/map/data-layout.md:32)",
+        ".cache/role-map/<handle>.json: ledger-hook tự ghi từ spec line khi worker-start (kèm worker-show fallback); bank role-register chỉ là lệnh thủ công (bin/feature/ledger-hook.mjs:290-295, prompts/protocol/dispatch.md:25)",
+        ".cache/role-map-worker-sessions: ghi mọi role đã đăng ký kể cả lead (mode main); isWorkerSession chỉ true với worker nên lead vẫn có log-stub (bin/entity/role-map.mjs:111-126, bin/feature/log-stub.mjs:32-34)",
+        ".cache/role-map-misses.jsonl: ghi khi SessionStart không tìm thấy role-map sau timeout, fail-open về main (bin/entity/role-map.mjs:54-61, :65-93)",
+        "Transcript CLI (Claude, opencode, agy): nguồn token, model thật và quan hệ cha-con cho audit cost"
       ]
     },
     {
       "dot": "amber",
-      "title": "Tám verb backlog",
+      "title": "Nguồn số liệu Dashboard",
       "items": [
-        "list, add; claim: giữ item cho branch hiện tại (cùng branch claim lại = ok)",
-        "rename (feature/backlog.mjs:103-114): đổi id, link đi theo; release (:118-122): bỏ link; drop (:123-128): xoá item và link",
-        "done (:129-143): đóng tay, --evidence <path>, mọi kind; in nhắc update log, log-close khi user bảo xong",
-        "sync (:167-183, backlog-sync.mjs): item có link đã landed vào done/; chạy nền mỗi session start",
-        "rename, release, drop, done trên link của branch khác cần --force (:108, :117)"
+        "role (role-model-cost-week, sessions-per-cli-role-week): subagent lấy từ agent/subagent_type; Orca lấy từ role-map-worker-sessions; lead tách riêng khỏi main/user (role-model-cost-week.mjs:28-37, forever.mjs:118-128)",
+        "model & cost: từ transcript Claude + meta.json + 9router, opencode session_v2, hoặc agy DB (bin/feature/audit/collect/session-cost.mjs)",
+        "sessions & coverage: chỉ đếm root session (isRootRow), loại bỏ child mồ côi khỏi mẫu số coverage (role-model-cost-week.mjs:100-146)",
+        "item: forever.mjs:130-160 đọc cả claim đang mở (.claim) và item đã đóng (backlog/done/), không còn trống ở tuần cũ"
       ]
     },
     {
-      "dot": "rose",
-      "title": "git-guard (bin/feature/git-guard.mjs)",
+      "dot": "emerald",
+      "title": "Đã sửa sau các PR 711–716",
       "items": [
-        ":26-45 checkout/switch ở main checkout sang nhánh khác: deny, hướng dẫn dùng worktree",
-        ":46-54 push từ branch có PR MERGED và không PR OPEN (gh, timeout BANK_GH_TIMEOUT_MS 5000): deny, tạo nhánh mới từ origin/main",
-        ":55-70 worktree add -b <branch> chưa có item link bởi branch đó: chỉ nhắc, không deny"
-      ]
-    },
-    {
-      "dot": "violet",
-      "title": "orchestrate và auto mode",
-      "items": [
-        "SKILL.md:13-17: attended là mặc định; auto chỉ khi gõ /orchestrate auto; trước mỗi lần dừng đọc references/decisions.md",
-        "decisions.md:13-19: D1-D7 chấm ask, settle hoặc stop; merge: attended hỏi, auto dừng; mọi force push luôn hỏi (D3)",
-        "SKILL.md:149-161: review theo subsystem, code-review cho code, 1 reviewer mỗi artifact docs/skill/spec; vòng sau chỉ xem diff đã sửa; tối đa 2 vòng",
-        "SKILL.md:166: trước push merge origin/main; patch-id đổi thì review lại",
-        "auto.md:5-18, :35: Idea phase (researcher, 2 thinker); complex tier review bằng reviewer M và L"
+        "PR 711: chuẩn hoá output COMMIT:/TESTS: (prompts/agents/implementer.md:33-36) và VERDICT:/REVIEWED: base..head (prompts/agents/reviewer.md:27-29)",
+        "PR 715: gate worker-start theo dispatchId, pr:open theo PR# (bỏ dry-run/help), đọc --body-file ở worker_done, map verdict alias + đếm [critical|high|medium|low|nit], chỉ reviewer mới ghi review, sửa coverage & backlogClaims",
+        "PR 716: guard orca-worker-role chặn spec thiếu role (PreToolUse Bash), ledger-hook tự ghi role-map với lookupOrcaTerminal (worker-show fallback; actor=terminal từ PR 713), đánh dấu lead trong role-map-worker-sessions",
+        "Còn mở: handleSubagentDispatch (bin/feature/ledger-hook.mjs:219-245) vẫn ghi dispatch cho mọi lần gọi subagent kể cả explore vặt"
       ]
     }
   ]
