@@ -1,25 +1,142 @@
 # How does a guard check behavior?
 
-A **guard** is a checker that runs at an event while the agent works.
-Each guard serves one behavior and checks the data related to that behavior.
-When its conditions match, a guard can block an action or inject guidance into the agent's context.
-A guard does not grant permission for an action.
+!!! abstract "10-second summary"
+    A **guard** is a checker that runs at session lifecycle events to enforce one behavior by blocking (`block`) or adding guidance (`inject`).
+    Each guard decides in order—matching timing, `match-*` filters, and `check.mjs` (if present)—and **fails open** on error so a broken guard never stalls the session.
+    Authoritative sources: `docs/spec/memory/guards.md` and `prompts/protocol/guard.md`.
+
+## Main parts
+
+<div class="grid cards" markdown>
+
+-   :material-shield-check-outline:{ .lg } **What a guard is & scope**
+
+    ---
+
+    Each guard serves one behavior, checks related facts, and never grants permission for an action.
+    Guards live under `global` or a **project** name (the checkout name shared across worktrees); guards of another project do not run.
+
+-   :material-filter-outline:{ .lg } **Three activation conditions**
+
+    ---
+
+    A guard activates only when all three layers pass: declared timing (`event`), every `match-*` filter, and `check.mjs` (if present).
+    A guard may use only `match-*`, only `check.mjs`, or both together.
+
+-   :material-bell-alert-outline:{ .lg } **How it responds (`block` & `inject`)**
+
+    ---
+
+    A guard declares one or more timings but only one **effect**: `block` (deny and give a reason) or `inject` (add context).
+    When multiple guards activate together, messages merge with guard IDs and `block` always takes precedence.
+
+-   :material-folder-cog-outline:{ .lg } **Guard folder layout**
+
+    ---
+
+    Each guard is a `guards/<scope>/<id>/` directory in the **bank** holding `GUARD.md` (required), `check.mjs` (optional), and `fixtures/` (optional).
+    Manage guards by editing files under `guards/` and running `bank check`; `bank guard list|show` are read-only.
+
+</div>
+
+## How does a guard decide and fire?
 
 ```mermaid
 flowchart TD
-    A["CLI emits an event"] --> B["Select global and project guards"]
-    B --> C{"Do conditions match?"}
-    C -->|"No"| D["Guard not activated"]
-    C -->|"Yes"| E["Run check if present"]
-    E --> F{"Does the guard decide to activate?"}
-    F -->|"No"| D
-    F -->|"Yes"| G["Block or add context"]
+    A["CLI emits an event"]:::cli --> B["Select global and project guards"]:::dispatch
+    B --> C{"1. Matches declared event timing?"}:::decision
+    C -->|"No"| D["Guard not activated"]:::skip
+    C -->|"Yes"| E{"2. Matches all match-* conditions?"}:::decision
+    E -->|"No"| D
+    E -->|"Yes"| F["3. Run check.mjs if present"]:::check
+    F --> G{"Does the guard decide to activate?"}:::decision
+    G -->|"No"| D
+    G -->|"Yes"| H["4. Apply effect: block or inject"]:::fire
+
+    classDef cli fill:#f1f5f9,stroke:#475569,color:#0f172a
+    classDef dispatch fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
+    classDef decision fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
+    classDef check fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    classDef skip fill:#f8fafc,stroke:#94a3b8,color:#475569
+    classDef fire fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
-The **bank** is the shared store of knowledge and work.
-Guards in the bank live under the `global` scope or a project name.
-A **project** is the checkout's name, shared across that project's worktrees.
-Guards of another project do not run for the current event.
+When an event arrives, the dispatcher evaluates each guard under `global` and the current project in this exact four-step order.
+
+1. **Timing.** A guard is only considered at the timing it declares, for example `before-tool`.
+2. **`match-*` conditions.** These conditions filter the event by tool (`match-tool`), path (`match-path`), command (`match-command`), or content (`match-content`).
+   If a guard has several `match-*` conditions, all must match (AND); a list inside one key matches any item.
+   If one condition does not match, `check.mjs` does not run and the guard does not activate.
+3. **`check.mjs`.** If the guard has this file, its result decides whether the guard activates.
+4. **Effect.** When activated, the guard blocks the action or adds context per its declared effect.
+
+A **witness** (`source:`) is the basis for creating a guard: a user's command, or a `Lessons:` or `Failures:` line quoting the user.
+The witness explains why the guard exists and does not affect when the guard activates.
+
+`bank check` validates declarations and fixtures, requiring at least one `fire` fixture and one `pass` fixture per guard.
+`bank check` only reports errors for you to fix and does not fix guards itself; authoring details live in `prompts/protocol/guard.md`.
+
+??? info "Details of files inside `guards/<scope>/<id>/`"
+    | Part | Role |
+    |---|---|
+    | `GUARD.md` | Declaration: the behavior to keep (`behaviour`), timing (`event`), `effect`, `match-*` conditions, `fact`, `source` (witness), and the message sent on activation. |
+    | `check.mjs` (optional) | Checks in code. Reads the event and the guard's own state to decide whether to activate. Runs in its own process, stdout and stderr dropped, limited to 75% of `guard_dispatch_ms` (3s of the default 4s); `detail` is cut at 200 characters and never carries a fact value. A guard that counts or remembers keeps files in `ctx.state.dir`. |
+    | `fixtures/` (optional) | Sample JSON events to verify that the guard activates (`fire`) or skips (`pass`) as expected. |
+
+## Worked example: lifecycle of a blocking guard
+
+=== "1. Declare `GUARD.md`"
+
+    Create `guards/global/no-force-push/GUARD.md` with frontmatter declaring timing, effect, and `match-*` filters, and the body holding the message sent to the agent:
+
+    ```markdown
+    ---
+    id: no-force-push
+    behaviour: Never force push to main
+    fact: git_command
+    source: user 2026-10-01 "never force push"
+    created: 2026-10-01
+    event: before-tool
+    effect: block
+    match-tool: Bash
+    match-command: git\s+push\s+.*(--force|-f)
+    ---
+    Blocked: force push is not allowed.
+    ```
+
+=== "2. Add `check.mjs` (optional)"
+
+    When logic goes beyond regex matching or needs state in `ctx.state.dir`, add `check.mjs` beside `GUARD.md` (using `node:` builtins only):
+
+    ```js
+    export default (event, ctx) => {
+      const cmd = event?.tool_input?.command || '';
+      return { fire: /\bmain\b/.test(cmd), detail: 'targets main branch' };
+    };
+    ```
+
+=== "3. Add `fire` & `pass` fixtures"
+
+    Create at least one `fire` sample and one `pass` sample under `fixtures/` so `bank check` verifies the guard:
+
+    ```json
+    {
+      "expect": "fire",
+      "event": { "tool_name": "Bash", "tool_input": { "command": "git push --force origin main" } }
+    }
+    ```
+
+=== "4. Validate with `bank check`"
+
+    Run `bank check` to validate frontmatter, the `(event, effect)` pair, and run fixtures in a temporary state directory:
+
+    ```sh
+    node bin/bank.mjs check
+    ```
+
+=== "5. Fire on a live event"
+
+    When the agent invokes `Bash` with a matching command, the hook sends the event to `bank guard run`; the dispatcher runs the guard, receives `block`, and returns `[no-force-push] Blocked: force push is not allowed.` to deny the tool call.
 
 ## When does a guard run and what do you see?
 
@@ -34,48 +151,18 @@ A guard declares one or more timing points but only one effect, meaning its resp
 | `pre-compact` | `block` | Blocks compaction, meaning compressing the conversation. |
 | `subagent-start` | `inject` | Adds context when a subagent starts. |
 
-`block` gives the reason to the agent or the user as far as the CLI allows.
-`inject` adds a message to the agent's context and does not by itself block an action.
-If several guards activate together, the messages are merged into one response carrying guard IDs.
-If both `block` and `inject` are present, the block decision takes precedence.
-Every message is still merged into the response, with the `block` guard's message first.
+`block` gives the reason to the agent or the user as far as the CLI allows; `inject` adds a message to the agent's context and does not by itself block an action.
+If several guards activate together, messages are merged into one response carrying guard IDs and the reply is never `allow`.
+If both `block` and `inject` are present, the block decision takes precedence; every message is still merged into the response, with the `block` guard's message first.
 
-Response forwarding differs across CLIs.
-Claude Code registers all five timings above.
-opencode does not run `pre-compact` guards, and the `prompt-submit` block reason may not be shown to the user.
-agy does not run `pre-compact` or `subagent-start` guards.
-On agy, an `after-tool` guard still runs after a successful tool and can record a signal, but the guard's context is not given to the agent.
-Blocking when Claude Code auto-compacts and subagent identity need a live check before you rely on them.
-See also [hooks and the session lifecycle](hooks.md).
+Response forwarding differs across CLIs (see also [hooks and the session lifecycle](hooks.md)):
 
-## What does a guard decide from?
+- **Claude Code** registers all five timings above.
+- **opencode** does not run `pre-compact` guards, and the `prompt-submit` block reason may not be shown to the user.
+- **agy** does not run `pre-compact` or `subagent-start` guards; an `after-tool` guard still runs after a successful tool and can record a signal, but the guard's context is not given to the agent.
 
-Each guard is a `guards/<scope>/<id>/` directory in the bank with these parts.
-
-| Part | Role |
-|---|---|
-| `GUARD.md` | Declaration: the behavior to keep, timing, effect, `match-*` conditions, evidence sources and the message sent on activation. |
-| `check.mjs` (optional) | Checks in code. Reads the event and the guard's own state to decide whether to activate. Runs in its own process, stdout and stderr dropped, limited to 75% of `guard_dispatch_ms` (3s of the default 4s); `detail` is cut at 200 characters and never carries a fact value. A guard that counts or remembers keeps files in `ctx.state.dir`. |
-| `fixtures/` (optional) | Sample events to check the guard fires or skips as expected. |
-
-When an event arrives, the guard decides in this order.
-
-1. **Timing.** A guard is only considered at the timing it declares, for example `before-tool`.
-2. **`match-*` conditions.** These conditions filter the event by tool, path, command or content.
-   If a guard has several `match-*` conditions, all must match.
-   If one condition does not match, `check.mjs` does not run and the guard does not activate.
-3. **`check.mjs`.** If the guard has this file, its result decides whether the guard activates.
-4. **Effect.** When activated, the guard blocks the action or adds context, per its declared effect.
-
-A guard can use only `match-*`, only `check.mjs`, or both.
-
-A **witness** is the basis for creating a guard: a user's command, or a `Lessons:` or `Failures:` line quoting the user.
-The witness explains why the guard exists and does not affect when the guard activates.
-
-`bank check` checks declarations and fixtures.
-Each guard needs at least one `fire` fixture and one `pass` fixture.
-`bank check` only reports errors for you to fix; it does not fix guards itself.
-How to write a guard is described in `prompts/protocol/guard.md`.
+!!! warning "Live-check auto-compact and subagent identity before relying on them"
+    Blocking when Claude Code auto-compacts and subagent identity need a live check before you rely on them.
 
 ## What happens when a check fails?
 
@@ -113,22 +200,40 @@ Whether the message is shown depends on the CLI's adapter.
 - **Response not written out.** The message is not counted as delivered, so it may show again next time.
 - **Response lost after being written out.** The action proceeds and the message does not repeat.
 
-### When it does not fail open
-
-Not every system error is guaranteed to fail open.
-Missing or broken default configuration can make the CLI exit nonzero.
+!!! danger "When it does not fail open"
+    Not every system error is guaranteed to fail open.
+    Missing or broken default configuration can make the CLI exit nonzero.
 
 ## Where do you see guards and traces?
 
-Use `bank guard list` to see each guard's behavior, effect, signal count and most recent activation date.
-Use `bank guard show <id>` to see one guard's declaration, message, witness, fixtures and signals.
-If IDs collide across scopes, add `--scope <scope>` to pick the guard to view.
-The `bank ui` interface also has a Guards page.
+- Use `bank guard list` to see each guard's behavior, effect, signal count and most recent activation date.
+- Use `bank guard show <id>` to see one guard's declaration, message, witness, fixtures and signals (add `--scope <scope>` if IDs collide across scopes).
+- The `bank ui` interface also has a **Guards** page.
 
-The dispatcher records local signals about runs, activations and errors per project and session.
-If any guard is declared, the first event forwarded to the dispatcher in a session also records a heartbeat, even when no guard targets that event.
-`bank check` can warn when a session qualifies as missing a heartbeat, but the warning cannot tell a missing plugin apart from no event reaching the dispatcher.
-A signal count is not an absolute count: the storage may not be writable, or signals arriving after the processing deadline are dropped.
-Signals older than `windows.signal_days` days are deleted when a new session creates its signal file.
+!!! tip "Local signals, heartbeat, and retention"
+    The dispatcher records local signals about runs, activations and errors per project and session.
+    If any guard is declared, the first event forwarded to the dispatcher in a session also records a heartbeat, even when no guard targets that event.
+    `bank check` can warn when a session qualifies as missing a heartbeat, but the warning cannot tell a missing plugin apart from no event reaching the dispatcher.
+    A signal count is not an absolute count because the storage may not be writable or signals arriving after the processing deadline are dropped; signals older than `windows.signal_days` days are deleted when a new session creates its signal file.
 
-The sources that specify guard behavior are the guard spec `docs/spec/memory/guards.md` and `prompts/protocol/guard.md`.
+## Glossary
+
+Guard
+:   A checker that runs at a hook event to protect one behavior by blocking (`block`) or injecting guidance (`inject`).
+
+Effect
+:   The single response mode declared by a guard (`block` or `inject`).
+
+Witness
+:   The basis for creating a guard recorded in `source:` (a user command or a quote in `Lessons:` / `Failures:`), explaining why it exists without affecting runtime activation.
+
+Fail open
+:   Skipping a broken guard so actions are not blocked by mistake while other valid guards on the same event still run.
+
+Heartbeat
+:   A signal recorded on the first event forwarded to the dispatcher in a session whenever any guard is declared.
+
+## Sources
+
+- Guard behavior specification: `docs/spec/memory/guards.md`.
+- Guard authoring and management: `prompts/protocol/guard.md`.
