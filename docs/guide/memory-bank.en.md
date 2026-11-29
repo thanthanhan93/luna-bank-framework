@@ -173,7 +173,7 @@ A declaration applies across CLIs, but the hook and the capabilities of each ada
 | `bank/.cache/` | Search index, temporary curate data, guard signals and state | Local data, not committed to git; `.cache/bank.db` can be rebuilt. |
 | Project repo `docs/` | Documentation that belongs to the repo | Outside the bank; the overview may point to repo docs. |
 | CLI transcripts | The full recording of a session | Outside the bank; stubs point to the transcript. |
-| System and framework skills | `~/.agents/skills/`, the framework repo's skills directory | Not learned skills in the bank. |
+| System and framework skills | `~/.agents/skills/` (system skills in `HOME`), the repo's `.claude/skills/` (`verify/`, `playwright-cli/`) and its `.agents/skills/` agy mirror (relative symlinks) | Not learned skills in the bank. |
 | Skill symlinks | The CLI's skills directory and checkouts | `skills-sync` creates links to learned skills; project links are excluded from the checkout's git. |
 
 ## Measuring and checking the bank
