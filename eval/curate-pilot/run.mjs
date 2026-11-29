@@ -8,6 +8,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readJson } from '../../bin/infra/util.mjs';
 import { isStub } from '../../bin/entity/stub.mjs';
 import { sessionOf } from '../../bin/entity/log.mjs';
+import { evalEnv } from '../env.mjs';
 
 const HERE = new URL('.', import.meta.url).pathname;
 const REPO = join(HERE, '../..').replace(/\/$/, '');
@@ -26,7 +27,7 @@ const opt = { arm: flag('arm', ''), jobs: +flag('jobs', 3), dry: argv.includes('
 if (!opt.arm || !(opt.arm === 'all' || ARMS[opt.arm])) { console.error('usage: run.mjs --arm P1|P2|P3|P2b|P3s|P5|A1|all [--jobs N] [--dry] [--only substr,..] [--limit-units K] [--no-judge|--judge-only] [--force] [--gt path]'); process.exit(2); }
 const arms = opt.arm === 'all' ? ALL : [opt.arm];
 
-const sh = (cmd, args, o = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, ...o });
+const sh = (cmd, args, o = {}) => spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 1 << 28, env: evalEnv(), ...o });
 const sandbox = arm => `${ROOT}/bank-${arm}`;
 const fill = (s, v) => s.replace(/\{\{(\w+)\}\}/g, (_, k) => v[k] ?? '');
 const GT_PATH = flag('gt', join(REPO, 'docs/reports/2026-10-24-curate-pilot-ground-truth-eval.json')); // resolved at startup, read-only
@@ -83,14 +84,14 @@ function firstJson(s) { // prefer a fenced ```json block, else the first balance
   return null;
 }
 
-const env = sb => ({ ...process.env, CLAUDE_CONFIG_DIR: CFG, MEMORY_BANK: sb });
+const env = sb => evalEnv({ CLAUDE_CONFIG_DIR: CFG, MEMORY_BANK: sb });
 const READ_TOOLS = ['Read', 'Grep', 'Glob', 'Bash(node:*)', 'Bash(rg:*)', 'Bash(sed:*)', 'Bash(jq:*)', 'Bash(ls:*)'];
 const EXTRACT_TOOLS = [...READ_TOOLS, 'Write(//tmp/curate-pilot/**)']; // extractor writes its batch JSON to OUT only
 
 function setup(arm) {
   const sb = sandbox(arm), r = sh('/bin/zsh', [join(HERE, 'setup.sh'), sb]);
   if (r.status !== 0) throw new Error(`setup.sh failed: ${r.stderr.slice(-300)}`);
-  sh('node', [join(REPO, 'bin/bank.mjs'), 'search', '--index'], { env: { ...process.env, MEMORY_BANK: sb } }); // pre-build the cache so parallel extractors do not race
+  sh('node', [join(REPO, 'bin/bank.mjs'), 'search', '--index'], { env: evalEnv({ MEMORY_BANK: sb }) }); // pre-build the cache so parallel extractors do not race
   return { sb, base: r.stdout.match(/BASE_SHA=(\w+)/)?.[1] };
 }
 
@@ -126,7 +127,7 @@ async function judgeLog(arm, log, outp) {
   if (existsSync(f) && !opt.force) return readJson(f);
   mkdirSync(join(RUNS, arm, 'judge'), { recursive: true });
   const prompt = fill(readFileSync(join(HERE, 'judge.md'), 'utf8'), { LOG: log, ARM: arm, ARMKIND: 'candidates JSON', GT: JSON.stringify(gt[log], null, 1), OUTPUT: outp });
-  const r = parseResult(await exec(['-p', '--model', opt.judgeModel, '--output-format', 'json', '--tools', '', '--disable-slash-commands', '--no-session-persistence'], prompt, { cwd: ROOT, env: { ...process.env, CLAUDE_CONFIG_DIR: CFG }, timeout: 10 * 60000 }));
+  const r = parseResult(await exec(['-p', '--model', opt.judgeModel, '--output-format', 'json', '--tools', '', '--disable-slash-commands', '--no-session-persistence'], prompt, { cwd: ROOT, env: evalEnv({ CLAUDE_CONFIG_DIR: CFG }), timeout: 10 * 60000 }));
   const rec = { arm, log, ...r, result: firstJson(r.text) }; // r.text = judge raw text, kept for inspecting parse failures
   if (!rec.result) rec.parse_error = true;
   writeFileSync(f, JSON.stringify(rec, null, 1));
