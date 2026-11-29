@@ -107,7 +107,7 @@ flowchart LR
 
 - **`investigation`**: applies `unslop` to the reply and `why` for rationale questions; if a code change follows, hands back to `bug-fix` or `feature` (does not invoke `how`, `architect`, or `babysit`).
 - **`perf-issue`**: uses `architect`, `benchmark-checklist`, `principle-sequence-verifiable-units`, escalates to `hillclimb` for iterative optimization, and ends with `opening-a-pr`.
-- **`hillclimb`**: combines `autonomous-run`, `perf-issue`, `benchmark-checklist`, `show-me-your-work`, principles (`principle-build-the-lever`, `principle-guard-the-context-window`, `principle-laziness-protocol`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`), and ends with `opening-a-pr`.
+- **`hillclimb`**: combines `autonomous-run`, `benchmark-checklist`, `show-me-your-work`, principles (`principle-build-the-lever`, `principle-guard-the-context-window`, `principle-laziness-protocol`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`), and ends with `opening-a-pr`.
 - **`runtime-forensics`** and **`trace-forensics`**: both apply `principle-guard-the-context-window` (offloading bulk logs to subagents), and both hand back to `bug-fix` or `perf-issue` once the cause is known.
 
 ### PR & Branch Delivery
@@ -171,31 +171,31 @@ flowchart LR
 
 ## 4. What to use by situation
 
-Playbooks have no slash command; inside `/poteto-mode`, describing the task or using a direct trigger phrase picks one of the 22 playbooks below.
+Playbooks have no slash command; inside `/poteto-mode`, describing the task or using an official trigger phrase from `skills/poteto-help/SKILL.md` picks one of the 22 playbooks below.
 
 | Playbook | When to use | What to type or ask |
 |---|---|---|
-| `investigation` | Read-only cited explanation or recommendation | Example request leading into investigation (e.g. `"why is X shaped this way"` or `"investigate ..."` — plain `"how does X work"` usually runs `/how` directly) |
-| `bug-fix` | Fix a bug with an unknown cause or regression | Describe the error and repro (`"fix this bug: ..."` / `"repro: ..."`) |
-| `perf-issue` | One-off performance bottleneck fix | Describe the bottleneck and current baseline |
-| `hillclimb` | Sustained iterative improvement of one metric | `"hillclimb <metric> toward <target>"` (one change, one measurement) |
-| `runtime-forensics` | Diagnose a live process (CPU, heap, CDP trace) | `"profile this live process"` or `"capture a heap/CPU trace"` |
-| `trace-forensics` | Diagnose an existing trace or capture file | `"analyze this cpuprofile / trace / spindump"` |
-| `feature` | Build new behavior across files or boundaries | State the goal and checkable done criteria |
-| `refactoring` | Restructure code without changing behavior | `"refactor <module> keeping behavior unchanged"` |
-| `prototype` | Settle a design fork with throwaway code first | `"prototype 2-3 approaches for <problem>"` |
-| `visual-parity` | Achieve pixel-exact UI equivalence via image diff | `"match <target UI> with visual parity"` |
-| `authoring-a-skill` | Create or modify a `SKILL.md` workflow | `"/poteto-mode write a skill for <workflow>"` |
-| `eval` | Run a blind multi-model experiment on a skill | `"run the eval playbook"` |
-| `babysit` | Drive an open PR to merge-ready (without merging) | `"babysit this pr"` or `"check on pr 123"` |
-| `shipping` | Verify and land a green PR stack | `"land the stack"` |
-| `autonomous-run` | Drive one task to a checkable exit predicate | `"run until <predicate> is true"` (general Autonomy overrides like `"don't stop"` also apply across playbooks) |
-| `autopilot-full` | Drain a queue of ready items via per-PR owners | `"full autopilot on this queue"` |
-| `autopilot-stack` | Drive a stacked PR queue without merging | `"stack them, don't ship"` |
-| `session-pickup` | Resume work from a prior handoff or branch | `"take over this branch"` |
-| `pause-safely` | Stop cleanly at a boundary and write a handoff | `"pause safely"` |
-| `multi-phase-plan` | Produce an auditable multi-PR plan without coding | `"write a multi-phase plan for <goal>"` |
-| `worktree-cleanup` | Audit and prune unused worktrees and simulators | `"clean up old worktrees"` |
+| `investigation` | Read-only cited explanation or recommendation | Describe the task, e.g. `"why is X shaped this way"` or ask to investigate (plain `"how does X work"` usually runs `/how` directly) |
+| `bug-fix` | Fix a bug with an unknown cause or regression | Describe the task, e.g. `"fix this bug: ..."` / `"repro: ..."` |
+| `perf-issue` | One-off performance bottleneck fix | Describe the task, e.g. the bottleneck and current baseline |
+| `hillclimb` | Sustained iterative improvement of one metric | Describe the task, e.g. `"hillclimb <metric> toward <target>"` (one change, one measurement) |
+| `runtime-forensics` | Diagnose a live process (CPU, heap, CDP trace) | Describe the task, e.g. `"profile this live process"` or `"capture a heap/CPU trace"` |
+| `trace-forensics` | Diagnose an existing trace or capture file | Describe the task, e.g. `"analyze this cpuprofile / trace / spindump"` |
+| `feature` | Build new behavior across files or boundaries | Describe the task, e.g. state the goal and checkable done criteria |
+| `refactoring` | Restructure code without changing behavior | Describe the task, e.g. `"refactor <module> keeping behavior unchanged"` |
+| `prototype` | Settle a design fork with throwaway code first | Describe the task, e.g. `"prototype 2-3 approaches for <problem>"` |
+| `visual-parity` | Achieve pixel-exact UI equivalence via image diff | Describe the task, e.g. `"match <target UI> with visual parity"` |
+| `authoring-a-skill` | Create or modify a `SKILL.md` workflow | `"/poteto-mode write a skill for <workflow>"` (official) |
+| `eval` | Run a blind multi-model experiment on a skill | `"run the eval playbook"` (official) |
+| `babysit` | Drive an open PR to merge-ready (without merging) | `"babysit this pr"` or `"check on pr 123"` (official) |
+| `shipping` | Verify and land a green PR stack | `"land the stack"` (official) |
+| `autonomous-run` | Drive one task to a checkable exit predicate | Describe the task, e.g. `"run until <predicate> is true"` (general Autonomy overrides like `"don't stop"` also apply across playbooks) |
+| `autopilot-full` | Drain a queue of ready items via per-PR owners | `"full autopilot on this queue"` (official) |
+| `autopilot-stack` | Drive a stacked PR queue without merging | `"stack them, don't ship"` (official) |
+| `session-pickup` | Resume work from a prior handoff or branch | `"take over this branch"` (official) |
+| `pause-safely` | Stop cleanly at a boundary and write a handoff | `"pause safely"` (official) |
+| `multi-phase-plan` | Produce an auditable multi-PR plan without coding | Describe the task, e.g. `"write a multi-phase plan for <goal>"` |
+| `worktree-cleanup` | Audit and prune unused worktrees and simulators | Describe the task, e.g. `"clean up old worktrees"` |
 | `opening-a-pr` | Finalize, deslop, and open a PR (end of playbooks) | Runs automatically at the end of code/skill playbooks |
 
 For targeted standalone tasks outside a full playbook, invoke skills directly: `/architect` (sketch types/boundaries), `/tdd` (test-first), `/arena` (parallel bakeoff), `/interrogate` (adversarial review), `/thermos` or `/no-comments` (pre-merge audits), `/technical-writing` + `/unslop` (docs/PR prose), and `/reflect` or `/recall` (session lessons and context).
@@ -220,7 +220,7 @@ See [Orchestration](orchestration.md) for Orca mechanics, presets, CLI flags, ac
 
 ### Conditional routing and presets (`prompts/protocol/dispatch.md`)
 
-`Target CLI` in `prompts/protocol/dispatch.md` picks the preset column only in a multi-CLI run (`/dispatcher`, an item lead, or when you ask for several CLIs); otherwise it uses the current session's CLI (or the CLI/model you named).
+`Target CLI` in `prompts/protocol/dispatch.md` resolves in three steps: (1) a user-named CLI or model wins in every run; (2) otherwise, in a multi-CLI run (`/dispatcher`, an item lead, or when you ask for several CLIs), it picks the role's preset column (routing an `agy` task that writes the bank to `opencode`); (3) otherwise, or for a role with no `Presets` column, it uses this session's CLI.
 Under `Route`, target CLI equal to the session CLI runs as an in-session subagent (keeping the bundled step), while another CLI runs as an Orca worker.
 See [Orchestration](orchestration.md) for the preset table (`cheap` default, `cross-family`, `claude-only`) and `prompts/pstack/models.md` for concrete model names.
 
@@ -235,8 +235,9 @@ See [Orchestration](orchestration.md) for the preset table (`cheap` default, `cr
 | `investigation` (code trace) | In-session subagent on current CLI | `researcher` (`prompts/agents/researcher.md`, `judgment and prose` → `agy` Orca worker under `cheap`) |
 | `arena` | In-session `arena` subagents | Runs on session's CLI (`claude`) via `arena` subagents (no `Presets` column in `dispatch.md`) |
 | Mechanical follow-ups (merge default branch, rerun checks) | Handled in-session or via subagent | Fresh `agy` Orca worker (`feature, refactoring` row); never `orca orchestration send` on Claude dispatches |
-| `autopilot-full` owner | Background subagent per item in its worktree | `autopilot-full` reads `ready` items and spawns one Orca `/lead` per item (`claude`, model from the `claude lead` row of `prompts/pstack/models.md`, no `--effort`) in `.worktrees/<id>` |
 | `opening-a-pr` / `shipping` | Commit, rebase (or merge under `bank.md`), open PR, land when approved | Lead merges `origin/<default-branch>` (no rebase), opens PR, logs session, sends `worker_done`; never merges |
+
+`autopilot-full` spawns one Orca `/lead` per ready item, in any session.
 
 Per `prompts/commands/lead/SKILL.md`, `/lead` keeps for itself: planning and splitting the item into units, writing briefs and reviewing diffs, git worktree/merge operations (`origin/<default-branch>` and child worktree merges plus `git worktree remove`), editing only the backlog item and session log (never task code), and reporting the merge-ready PR.
 
@@ -246,9 +247,9 @@ Per `prompts/commands/lead/SKILL.md`, `/lead` keeps for itself: planning and spl
 |---|---|---|
 | `implementer` | Core role | Coding delegate steps in `feature`, `bug-fix`, `refactoring`, `perf-issue`, and `escalation` retries |
 | `reviewer` | Core role | Independent diff/artifact review before `worker_done` or PR (`APPROVE` / `CHANGES` / `REJECT`) |
-| `researcher` | Core role | `investigation` ("Trace the code the question is about") and cited `how`/`why` deep lookups |
-| `thinker` | Core role | Read-only approach selection and competing-design comparison (`architect` / `interrogate`-style calls) |
-| `dumbee` | Core role | Trivial file/grep/listing lookups for `/dispatcher` and bulk log reads (`principle-guard-the-context-window`) |
+| `researcher` | Core role | `investigation` ("Trace the code the question is about.") |
+| `thinker` | Core role | Registered role and `Presets` column; no current pstack step routes to it |
+| `dumbee` | Core role | Answers one trivial lookup (named file, grep, listing, or short output) straight from the source |
 | `poteto-agent` | Thin spec | Points to `pstack:poteto-agent` (`agents/poteto-agent.md`) for `/poteto-mode` coding/helper delegates |
 | `comment-sicko` | Thin spec | Points to `pstack:comment-sicko` (`agents/comment-sicko.md`) for `no-comments` |
 | `thermo-nuclear-reviewer` | Thin spec | Points to `pstack:thermo-nuclear-review-subagent` and `pstack:thermo-nuclear-code-quality-review-subagent` for `/thermos` |

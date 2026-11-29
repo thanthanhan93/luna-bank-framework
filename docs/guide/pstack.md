@@ -107,7 +107,7 @@ flowchart LR
 
 - **`investigation`**: dùng `unslop` cho câu trả lời và `why` khi câu hỏi là về lý do thiết kế; nếu phát hiện cần sửa code thì bàn giao sang `bug-fix` hoặc `feature` (không gọi `how`, `architect` hay `babysit`).
 - **`perf-issue`**: dựa vào `architect`, `benchmark-checklist`, `principle-sequence-verifiable-units`, chuyển sang `hillclimb` khi cần tối ưu lặp nhiều vòng, rồi chạy `opening-a-pr`.
-- **`hillclimb`**: phối hợp `autonomous-run`, `perf-issue`, `benchmark-checklist`, `show-me-your-work`, các principle (`principle-build-the-lever`, `principle-guard-the-context-window`, `principle-laziness-protocol`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`), rồi chạy `opening-a-pr`.
+- **`hillclimb`**: phối hợp `autonomous-run`, `benchmark-checklist`, `show-me-your-work`, các principle (`principle-build-the-lever`, `principle-guard-the-context-window`, `principle-laziness-protocol`, `principle-prove-it-works`, `principle-separate-before-serializing-shared-state`, `principle-sequence-verifiable-units`), rồi chạy `opening-a-pr`.
 - **`runtime-forensics`** và **`trace-forensics`**: đều áp dụng `principle-guard-the-context-window` (đẩy log lớn cho subagent đọc) và đều bàn giao sang `bug-fix` hoặc `perf-issue` khi đã rõ nguyên nhân.
 
 ### Nhóm PR & Bàn giao nhánh
@@ -171,31 +171,31 @@ flowchart LR
 
 ## 4. Dùng gì theo tình huống
 
-Playbook không có lệnh slash; bên trong `/poteto-mode`, mô tả công việc hoặc dùng cụm từ kích hoạt sẽ chọn một trong 22 playbook dưới đây.
+Playbook không có lệnh slash; bên trong `/poteto-mode`, mô tả công việc hoặc dùng cụm từ kích hoạt chính thức từ `skills/poteto-help/SKILL.md` sẽ chọn một trong 22 playbook dưới đây.
 
 | Playbook | Khi nào dùng | Bạn gõ hoặc yêu cầu |
 |---|---|---|
-| `investigation` | Giải thích có trích dẫn hoặc khuyến nghị (chỉ đọc) | Ví dụ yêu cầu dẫn vào `investigation` (như `"why is X shaped this way"` hoặc nhờ điều tra — câu hỏi `"how does X work"` thường gọi thẳng `/how`) |
-| `bug-fix` | Sửa bug chưa rõ nguyên nhân hoặc hồi quy | Mô tả lỗi và cách tái hiện (`"fix this bug: ..."` / `"repro: ..."`) |
-| `perf-issue` | Xử lý một điểm nghẽn hiệu năng đơn lẻ | Mô tả điểm nghẽn và thước đo hiện tại |
-| `hillclimb` | Tối ưu lặp nhiều vòng một chỉ số đo được | `"hillclimb <metric> toward <target>"` (mỗi lần một thay đổi, một phép đo) |
-| `runtime-forensics` | Chẩn đoán tiến trình đang chạy (CPU, heap, CDP trace) | `"profile this live process"` hoặc `"capture a heap/CPU trace"` |
-| `trace-forensics` | Chẩn đoán từ file trace hoặc capture có sẵn | `"analyze this cpuprofile / trace / spindump"` |
-| `feature` | Xây hành vi mới qua nhiều file hoặc ranh giới | Nêu mục tiêu và tiêu chí hoàn thành kiểm chứng được |
-| `refactoring` | Tái cấu trúc code mà không đổi hành vi | `"refactor <module> keeping behavior unchanged"` |
-| `prototype` | Chốt ngã rẽ thiết kế bằng code nháp bỏ đi trước | `"prototype 2-3 approaches for <problem>"` |
-| `visual-parity` | Đạt tương đương từng pixel UI qua so ảnh | `"match <target UI> with visual parity"` |
-| `authoring-a-skill` | Tạo mới hoặc sửa một quy trình `SKILL.md` | `"/poteto-mode write a skill for <workflow>"` |
-| `eval` | Chạy thử nghiệm mù đa model cho một skill | `"run the eval playbook"` |
-| `babysit` | Đưa PR đang mở tới mức sẵn sàng merge (không tự merge) | `"babysit this pr"` hoặc `"check on pr 123"` |
-| `shipping` | Kiểm chứng và land một stack PR đã xanh | `"land the stack"` |
-| `autonomous-run` | Chạy một task tới khi đạt điều kiện dừng kiểm tra được | `"run until <predicate> is true"` (các cụm override tự hành chung như `"don't stop"` cũng áp dụng xuyên suốt các playbook) |
-| `autopilot-full` | Xử lý hết hàng đợi các item sẵn sàng qua từng owner | `"full autopilot on this queue"` |
-| `autopilot-stack` | Chạy hàng đợi PR xếp chồng nhưng dừng trước khi merge | `"stack them, don't ship"` |
-| `session-pickup` | Nối lại công việc từ handoff hoặc nhánh trước đó | `"take over this branch"` |
-| `pause-safely` | Dừng sạch ở ranh giới an toàn và ghi handoff | `"pause safely"` |
-| `multi-phase-plan` | Lập kế hoạch đa PR kiểm chứng được, không viết code | `"write a multi-phase plan for <goal>"` |
-| `worktree-cleanup` | Kiểm tra và dọn worktree, simulator không còn dùng | `"clean up old worktrees"` |
+| `investigation` | Giải thích có trích dẫn hoặc khuyến nghị (chỉ đọc) | Mô tả công việc, ví dụ `"why is X shaped this way"` hoặc nhờ điều tra (câu hỏi `"how does X work"` thường gọi thẳng `/how`) |
+| `bug-fix` | Sửa bug chưa rõ nguyên nhân hoặc hồi quy | Mô tả công việc, ví dụ lỗi và cách tái hiện (`"fix this bug: ..."` / `"repro: ..."`) |
+| `perf-issue` | Xử lý một điểm nghẽn hiệu năng đơn lẻ | Mô tả công việc, ví dụ điểm nghẽn và thước đo hiện tại |
+| `hillclimb` | Tối ưu lặp nhiều vòng một chỉ số đo được | Mô tả công việc, ví dụ `"hillclimb <metric> toward <target>"` (mỗi lần một thay đổi, một phép đo) |
+| `runtime-forensics` | Chẩn đoán tiến trình đang chạy (CPU, heap, CDP trace) | Mô tả công việc, ví dụ `"profile this live process"` hoặc `"capture a heap/CPU trace"` |
+| `trace-forensics` | Chẩn đoán từ file trace hoặc capture có sẵn | Mô tả công việc, ví dụ `"analyze this cpuprofile / trace / spindump"` |
+| `feature` | Xây hành vi mới qua nhiều file hoặc ranh giới | Mô tả công việc, ví dụ mục tiêu và tiêu chí hoàn thành kiểm chứng được |
+| `refactoring` | Tái cấu trúc code mà không đổi hành vi | Mô tả công việc, ví dụ `"refactor <module> keeping behavior unchanged"` |
+| `prototype` | Chốt ngã rẽ thiết kế bằng code nháp bỏ đi trước | Mô tả công việc, ví dụ `"prototype 2-3 approaches for <problem>"` |
+| `visual-parity` | Đạt tương đương từng pixel UI qua so ảnh | Mô tả công việc, ví dụ `"match <target UI> with visual parity"` |
+| `authoring-a-skill` | Tạo mới hoặc sửa một quy trình `SKILL.md` | `"/poteto-mode write a skill for <workflow>"` (chính thức) |
+| `eval` | Chạy thử nghiệm mù đa model cho một skill | `"run the eval playbook"` (chính thức) |
+| `babysit` | Đưa PR đang mở tới mức sẵn sàng merge (không tự merge) | `"babysit this pr"` hoặc `"check on pr 123"` (chính thức) |
+| `shipping` | Kiểm chứng và land một stack PR đã xanh | `"land the stack"` (chính thức) |
+| `autonomous-run` | Chạy một task tới khi đạt điều kiện dừng kiểm tra được | Mô tả công việc, ví dụ `"run until <predicate> is true"` (các cụm override tự hành chung như `"don't stop"` cũng áp dụng xuyên suốt các playbook) |
+| `autopilot-full` | Xử lý hết hàng đợi các item sẵn sàng qua từng owner | `"full autopilot on this queue"` (chính thức) |
+| `autopilot-stack` | Chạy hàng đợi PR xếp chồng nhưng dừng trước khi merge | `"stack them, don't ship"` (chính thức) |
+| `session-pickup` | Nối lại công việc từ handoff hoặc nhánh trước đó | `"take over this branch"` (chính thức) |
+| `pause-safely` | Dừng sạch ở ranh giới an toàn và ghi handoff | `"pause safely"` (chính thức) |
+| `multi-phase-plan` | Lập kế hoạch đa PR kiểm chứng được, không viết code | Mô tả công việc, ví dụ `"write a multi-phase plan for <goal>"` |
+| `worktree-cleanup` | Kiểm tra và dọn worktree, simulator không còn dùng | Mô tả công việc, ví dụ `"clean up old worktrees"` |
 | `opening-a-pr` | Hoàn thiện, deslop và mở PR (bước cuối các playbook) | Tự chạy ở bước cuối của các playbook sửa code/skill |
 
 Với các việc chuyên biệt không cần cả playbook, gọi thẳng skill: `/architect` (phác thảo type/ranh giới), `/tdd` (viết test trước), `/arena` (đấu song song nhiều phương án), `/interrogate` (phản biện đa model), `/thermos` hoặc `/no-comments` (kiểm tra trước merge), `/technical-writing` + `/unslop` (viết docs/PR), và `/reflect` hoặc `/recall` (rút bài học, dựng lại ngữ cảnh).
@@ -220,7 +220,7 @@ Xem [Orchestration](orchestration.md) để biết cơ chế Orca, bảng preset
 
 ### Định tuyến có điều kiện và preset (`prompts/protocol/dispatch.md`)
 
-`Target CLI` trong `prompts/protocol/dispatch.md` chỉ lấy cột trong preset khi chạy đa CLI (`/dispatcher`, item lead, hoặc bạn yêu cầu nhiều CLI); các trường hợp còn lại dùng CLI của phiên hiện tại (hoặc CLI/model bạn chỉ định).
+`Target CLI` trong `prompts/protocol/dispatch.md` chọn theo thứ tự ba bước: (1) CLI hoặc model bạn chỉ định luôn thắng ở mọi phiên; (2) nếu không, trong phiên đa CLI (`/dispatcher`, item lead, hoặc khi bạn yêu cầu nhiều CLI), chọn cột tương ứng trong preset (nếu ô là `agy` nhưng task ghi vào bank thì chuyển sang `opencode`); (3) các trường hợp còn lại, hoặc vai trò không có cột trong `Presets`, dùng CLI của phiên hiện tại.
 Theo `Route`, CLI đích trùng CLI của phiên chạy bằng subagent trong phiên (giữ nguyên bước gốc), còn CLI khác chạy qua Orca worker.
 Xem [Orchestration](orchestration.md) cho bảng preset (`cheap` mặc định, `cross-family`, `claude-only`) và `prompts/pstack/models.md` cho tên model cụ thể.
 
@@ -235,8 +235,9 @@ Xem [Orchestration](orchestration.md) cho bảng preset (`cheap` mặc định, 
 | `investigation` (truy vết code) | Subagent trong phiên trên CLI hiện tại | `researcher` (`prompts/agents/researcher.md`, `judgment and prose` → worker Orca `agy` ở preset `cheap`) |
 | `arena` | Subagent của skill `arena` trong phiên | Chạy trên CLI của phiên (`claude`) qua subagent `arena` (không có cột trong `Presets` của `dispatch.md`) |
 | Follow-up cơ học (merge nhánh mặc định, chạy lại check) | Xử lý trong phiên hoặc qua subagent | Worker Orca `agy` mới (hàng `feature, refactoring`); không dùng `orca orchestration send` trên dispatch Claude |
-| Owner của `autopilot-full` | Subagent nền cho mỗi item trong worktree riêng | `autopilot-full` đọc các item `ready` và mở một Orca `/lead` cho mỗi item (`claude`, model theo hàng `claude lead` của `prompts/pstack/models.md`, không `--effort`) tại `.worktrees/<id>` |
 | `opening-a-pr` / `shipping` | Commit, rebase (hoặc merge theo `bank.md`), mở PR, land khi được duyệt | Lead merge `origin/<default-branch>` (không rebase), mở PR, ghi log, gửi `worker_done`; không tự merge |
+
+`autopilot-full` mở một Orca `/lead` cho mỗi item `ready`, ở bất kỳ phiên nào.
 
 Theo `prompts/commands/lead/SKILL.md`, `/lead` tự giữ: lập kế hoạch và chia unit cho item, viết brief và đọc diff/báo cáo, thao tác git worktree/merge (merge `origin/<default-branch>`, merge worktree con và `git worktree remove`), chỉ sửa backlog item và session log (không sửa code của task), và báo cáo PR sẵn sàng merge.
 
@@ -246,9 +247,9 @@ Theo `prompts/commands/lead/SKILL.md`, `/lead` tự giữ: lập kế hoạch v�
 |---|---|---|
 | `implementer` | Vai trò lõi | Bước delegate viết code trong `feature`, `bug-fix`, `refactoring`, `perf-issue` và lần chạy `escalation` |
 | `reviewer` | Vai trò lõi | Review độc lập diff/artifact trước `worker_done` hoặc PR (`APPROVE` / `CHANGES` / `REJECT`) |
-| `researcher` | Vai trò lõi | Bước truy vết code của `investigation` và tra cứu `how`/`why` có trích dẫn |
-| `thinker` | Vai trò lõi | Chọn hướng tiếp cận và so sánh thiết kế ở chế độ chỉ đọc (tác vụ kiểu `architect` / `interrogate`) |
-| `dumbee` | Vai trò lõi | Tra cứu đơn giản theo file/grep cho `/dispatcher` và đọc log lớn (`principle-guard-the-context-window`) |
+| `researcher` | Vai trò lõi | Bước truy vết code của `investigation` ("Trace the code the question is about.") |
+| `thinker` | Vai trò lõi | Vai trò đã đăng ký và có cột trong `Presets`; hiện chưa có bước pstack nào định tuyến tới |
+| `dumbee` | Vai trò lõi | Trả lời một tra cứu đơn giản (file, grep, liệt kê hoặc output ngắn được chỉ định) trực tiếp từ nguồn |
 | `poteto-agent` | Spec mỏng | Trỏ sang `pstack:poteto-agent` (`agents/poteto-agent.md`) cho delegate viết code/hỗ trợ trong `/poteto-mode` |
 | `comment-sicko` | Spec mỏng | Trỏ sang `pstack:comment-sicko` (`agents/comment-sicko.md`) cho `no-comments` |
 | `thermo-nuclear-reviewer` | Spec mỏng | Trỏ sang `pstack:thermo-nuclear-review-subagent` và `pstack:thermo-nuclear-code-quality-review-subagent` cho `/thermos` |
