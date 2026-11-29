@@ -248,3 +248,186 @@ export const inHead = (b) => g(b, 'show', '--name-only', '--format=', 'HEAD').tr
 
 export const verify = (b, id) => runT(b, 'curate', 'verify', '--run', id);
 export const commitC = (b, id) => runT(b, 'curate', 'commit', '--run', id);
+
+export const PROP_SEED = 1337;
+export const PROP_ITERS = 200;
+
+export function mulberry32(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function makeRng(seed = PROP_SEED) {
+  const next = mulberry32(seed);
+  const int = (min, max) => min + Math.floor(next() * (max - min + 1));
+  const bool = (p = 0.5) => next() < p;
+  const pick = arr => arr[int(0, arr.length - 1)];
+  const str = (alphabet, minLen, maxLen) => {
+    const len = int(minLen, maxLen);
+    let out = '';
+    for (let i = 0; i < len; i++) out += alphabet[int(0, alphabet.length - 1)];
+    return out;
+  };
+  const shuffle = arr => {
+    const out = [...arr];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = int(0, i);
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  };
+  return { seed, next, int, bool, pick, str, shuffle };
+}
+
+export function propMsg(seed, iter, input, detail) {
+  return `SEED=${seed} iter=${iter} input=${JSON.stringify(input)} — ${detail}`;
+}
+
+const FM_KEY_HEAD = 'abcdefghijklmnopqrstuvwxyz';
+const FM_KEY_TAIL = 'abcdefghijklmnopqrstuvwxyz0123456789-';
+const FM_SAFE_EDGES = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.,:/';
+const FM_SAFE_MID = FM_SAFE_EDGES + ' -+!?@#$%&*()áđé';
+
+export function genFmKey(rng) {
+  return rng.pick(FM_KEY_HEAD) + rng.str(FM_KEY_TAIL, 0, 10);
+}
+
+export function genFmScalar(rng) {
+  if (rng.bool(0.1)) return '';
+  const len = rng.int(1, 24);
+  if (len === 1) return rng.pick(FM_SAFE_EDGES);
+  return rng.pick(FM_SAFE_EDGES) + rng.str(FM_SAFE_MID, len - 2, len - 2) + rng.pick(FM_SAFE_EDGES);
+}
+
+export function genFmArray(rng) {
+  const n = rng.int(1, 5);
+  const itemAlpha = 'abcdefghijklmnopqrstuvwxyz0123456789-_';
+  return Array.from({ length: n }, () => rng.str(itemAlpha, 1, 10));
+}
+
+export function genFmKv(rng, { minKeys = 1, maxKeys = 6 } = {}) {
+  const n = rng.int(minKeys, maxKeys);
+  const kv = {};
+  while (Object.keys(kv).length < n) {
+    kv[genFmKey(rng)] = genFmScalar(rng);
+  }
+  return kv;
+}
+
+export function genPlainBody(rng) {
+  if (rng.bool(0.2)) return '';
+  const lines = Array.from({ length: rng.int(1, 5) }, (_, i) => {
+    const line = rng.str(FM_SAFE_MID, 0, 30);
+    return i === 0 && line.startsWith('---') ? `x${line}` : line;
+  });
+  return lines.join('\n') + (rng.bool(0.5) ? '\n' : '');
+}
+
+const SHELL_WORD_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./:-';
+const SHELL_ARG_CHARS = SHELL_WORD_CHARS + " '\"\\$&|;<>?*\t";
+
+export function quoteShellArg(rng, arg) {
+  if (/^[A-Za-z0-9_./:-]+$/.test(arg) && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(arg) && !/^__HEREDOC_\d+__$/.test(arg)) {
+    const mode = rng.int(0, 2);
+    if (mode === 0) return arg;
+    if (mode === 1) return `'${arg}'`;
+    return `"${arg}"`;
+  }
+  if (!/['\n\r]/.test(arg)) return `'${arg}'`;
+  let out = '"';
+  for (const ch of arg) {
+    if (ch === '\\' || ch === '"' || ch === '$' || ch === '`') out += `\\${ch}`;
+    else out += ch;
+  }
+  return out + '"';
+}
+
+export function genShellArgv(rng, { minArgs = 1, maxArgs = 6 } = {}) {
+  const cmd = rng.pick(['git', 'node', 'bank', 'echo', 'cat', 'rg']) + (rng.bool(0.3) ? rng.str('0123456789', 1, 2) : '');
+  const n = rng.int(minArgs, maxArgs);
+  const argv = [cmd];
+  for (let i = 1; i < n; i++) {
+    if (rng.bool(0.35)) {
+      argv.push(`--${genFmKey(rng)}`);
+    } else if (rng.bool(0.3)) {
+      argv.push(`--${genFmKey(rng)}=${rng.str(SHELL_WORD_CHARS, 1, 10)}`);
+    } else {
+      argv.push(rng.str(SHELL_ARG_CHARS, 1, 16));
+    }
+  }
+  return argv;
+}
+
+export function genShellFlags(rng) {
+  const n = rng.int(1, 4);
+  const used = new Set();
+  const flags = [];
+  while (flags.length < n) {
+    const name = `--${genFmKey(rng)}`;
+    if (used.has(name)) continue;
+    used.add(name);
+    flags.push({
+      name,
+      value: rng.str(SHELL_WORD_CHARS, 1, 12),
+      equalsStyle: rng.bool(0.5),
+    });
+  }
+  return flags;
+}
+
+export function genShellHeredoc(rng) {
+  const delim = `EOF_${rng.str('ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789', 4, 8)}`;
+  const stripTabs = rng.bool(0.3);
+  const lineCount = rng.int(0, 5);
+  const bodyLines = Array.from({ length: lineCount }, () => {
+    const raw = rng.str(FM_SAFE_MID, 0, 28);
+    return raw.trim() === delim ? `${raw}_x` : raw;
+  });
+  return {
+    cmd: rng.pick(['cat', 'node', 'bank']),
+    delim,
+    stripTabs,
+    body: bodyLines.join('\n'),
+  };
+}
+
+export function genShellPipeline(rng) {
+  const segCount = rng.int(1, 4);
+  const ops = [';', '&&', '|', '||'];
+  const segs = [];
+  for (let i = 0; i < segCount; i++) {
+    segs.push({
+      argv: genShellArgv(rng, { minArgs: 1, maxArgs: 4 }),
+      op: i === 0 ? '' : rng.pick(ops),
+    });
+  }
+  return segs;
+}
+
+export function genProjectName(rng, { noTrailingDashNum = true } = {}) {
+  const head = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_';
+  const tail = head + '.-';
+  let name = rng.pick(head) + rng.str(tail, 0, 14);
+  if (noTrailingDashNum) name = name.replace(/-\d+$/, '-p');
+  return name;
+}
+
+export function genTimestampDate(rng) {
+  const minMs = Date.UTC(2000, 0, 1, 0, 0, 0);
+  const maxMs = Date.UTC(2099, 11, 31, 23, 59, 59);
+  return new Date(minMs + Math.floor(rng.next() * (maxMs - minMs)));
+}
+
+const SLUG_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_.,!?/:#@áàảãạđĐêếôồơờ';
+
+export function genSlugInput(rng) {
+  if (rng.bool(0.1)) return '';
+  if (rng.bool(0.1)) return rng.str('---___   !!!', 1, 12);
+  return rng.str(SLUG_CHARS, 1, 90);
+}
