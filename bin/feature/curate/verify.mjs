@@ -26,6 +26,21 @@ import {
   summaryLines,
 } from './reports.mjs';
 
+/**
+ * @typedef {{ dir: string, staged?: boolean, project: string, started: number }} VerifyRun
+ * @typedef {{ o?: { final?: boolean, json?: boolean } }} VerifyCtx
+ * @typedef {{ class: string, message: string, target?: string }} VerifyErr
+ * @typedef {{ errs: { writer: VerifyErr[], drafter: VerifyErr[] }, warns: string[], warnTargets: (string | undefined)[], mark: (target?: string) => void, warn: (m: string) => void, wFormat: (m: string) => void, wItem: (m: string) => void, wOmit: (m: string) => void, dFormat: (m: string) => void, dItem: (m: string) => void, dOmit: (m: string) => void }} VerifySink
+ * @typedef {{ target: string, status: string, summary: string, claims: string[] }} VerifyReport
+ * @typedef {{ target: string, claims?: string[], decline_hint?: string, skip?: string, reason?: string, quote?: string, summary?: string, from?: string, description?: string, match_command?: string, declined_before?: Record<string, unknown> }} VerifyDraft
+ * @typedef {{ id: string, scope: string, log?: string }} LessonClaim
+ */
+
+/**
+ * @param {string} bank
+ * @param {string} from
+ * @param {string} target
+ */
 export function fromProblem(bank, from, target) {
   if (typeof from !== 'string' || !from.trim()) return 'from must be a non-empty string';
   if (isAbsolute(from)) return `from ${from} is absolute, not bank-relative`;
@@ -43,9 +58,16 @@ export function fromProblem(bank, from, target) {
   return null;
 }
 
+/** @param {string} t */
 const squash = t => t.replace(/\\"/g, '"').replace(/\s+/g, ' ');
+/** @param {string} p @param {string} name */
 const readLog = (p, name) => [join('log', name), join('log', 'archive', name)].map(r => { try { return readFileSync(join(BANK, 'work', p, r), 'utf8'); } catch { return null; } }).find(t => t !== null) ?? null;
 
+/**
+ * @param {string} quote
+ * @param {LessonClaim[]} claims
+ * @param {string} project
+ */
 function witnessProblem(quote, claims, project) {
   const user = quote.match(/^user [0-9]{4}-[0-9]{2}-[0-9]{2} "(.+)"$/);
   if (user) {
@@ -64,16 +86,29 @@ function witnessProblem(quote, claims, project) {
   return null;
 }
 
+/** @param {string} t */
 const nonEmptyLineCount = t => t.split('\n').filter(l => l.trim()).length;
 
+/**
+ * @param {VerifyDraft} d
+ * @param {(m: string) => void} problem
+ * @param {(m: string) => void} warn
+ */
 function summaryProblem(d, problem, warn) {
   if (typeof d.summary !== 'string' || !d.summary.trim()) problem('summary missing');
   else if (d.summary.length > 80) warn(`summary over 80 chars (${d.summary.length})`);
 }
 
+/**
+ * @param {VerifyRun} R
+ * @param {VerifyDraft} d
+ */
 function skillDraftProblems(R, d) {
+  /** @type {string[]} */
   const problems = [];
+  /** @type {string[]} */
   const warnings = [];
+  /** @param {string} m */
   const problem = m => problems.push(`skill draft ${d.target}: ${m}`);
   const desc = d.description;
   if (typeof desc !== 'string' || !desc.trim()) problem('description missing');
@@ -97,12 +132,21 @@ function skillDraftProblems(R, d) {
 }
 
 
+/** @returns {VerifySink} */
 function makeSink() {
+  /** @type {{ writer: VerifyErr[], drafter: VerifyErr[] }} */
   const errs = { writer: [], drafter: [] };
-  const warns = [], warnTargets = [];
+  /** @type {string[]} */
+  const warns = [];
+  /** @type {(string | undefined)[]} */
+  const warnTargets = [];
+  /** @type {string | undefined} */
   let cur;
+  /** @param {string} [target] */
   const mark = target => { cur = target; };
-  const add = (role, cls) => message => errs[role].push({ class: cls, message, ...(cur && { target: cur }) });
+  /** @param {'writer' | 'drafter'} role @param {string} cls */
+  const add = (role, cls) => (/** @type {string} */ message) => errs[role].push({ class: cls, message, ...(cur && { target: cur }) });
+  /** @param {string} m */
   const warn = m => { warns.push(m); warnTargets.push(cur); };
   return {
     errs, warns, warnTargets, mark, warn,
@@ -111,24 +155,34 @@ function makeSink() {
   };
 }
 
+/**
+ * @param {VerifyRun} R
+ * @param {VerifySink} S
+ */
 function checkInputClaims(R, { warn }) {
   const greppedFile = runFiles(R.dir).claimsGrepped;
   const factFile = runFiles(R.dir).claimsFact;
   const inputClaimsFile = existsSync(greppedFile) ? greppedFile : factFile;
   const inputClaims = existsSync(inputClaimsFile) ? readJson(inputClaimsFile) : [];
-  const expectedClaimIds = new Set(inputClaims.map(c => c.id));
-  const factScopes = new Map(inputClaims.map(c => [c.id, c.scope]));
+  const expectedClaimIds = new Set(inputClaims.map((/** @type {{ id: string }} */ c) => c.id));
+  const factScopes = new Map(inputClaims.map((/** @type {{ id: string, scope: string }} */ c) => [c.id, c.scope]));
   const dropsFile = runFiles(R.dir).drops;
   const drops = existsSync(dropsFile) ? readJson(dropsFile) : [];
   for (const x of drops) {
     if (typeof x?.reason === 'string' && x.reason.startsWith('unknown-project:')) warn(`warn: dropped ${x.reason} ${x.id}: ${x.claim}`);
   }
-  for (const scope of new Set(inputClaims.filter(c => c.gap === NO_REPO_PATH).map(c => c.scope))) {
+  for (const scope of new Set(inputClaims.filter((/** @type {{ gap?: string }} */ c) => c.gap === NO_REPO_PATH).map((/** @type {{ scope: string }} */ c) => c.scope))) {
     warn(`warn: project ${scope} has no ## Repo path in knowledge/${scope}/overview.md: its fact claims were not checked against a repo`);
   }
   return { expectedClaimIds, factScopes };
 }
 
+/**
+ * @param {VerifyRun} R
+ * @param {VerifySink} S
+ * @param {VerifyReport[]} reports
+ * @param {{ expectedClaimIds: Set<string>, factScopes: Map<string, string> }} input
+ */
 function checkWriterReports(R, { mark, warn, wItem, wFormat }, reports, { expectedClaimIds, factScopes }) {
   const p = R.project;
   const seenClaimIds = new Set();
@@ -143,7 +197,7 @@ function checkWriterReports(R, { mark, warn, wItem, wFormat }, reports, { expect
       okReports.push(r);
       if (r.summary.length > 80) warn(`warn: writer report ${r.target}: summary over 80 chars (${r.summary.length})`);
       const targetScope = r.target.split('/')[0];
-      if (WRITES.includes(r.status) && targetScope !== 'global' && targetScope !== p && !r.claims.some(id => factScopes.get(id) === targetScope)) {
+      if (WRITES.includes(r.status) && targetScope !== 'global' && targetScope !== p && !r.claims.some((/** @type {string} */ id) => factScopes.get(id) === targetScope)) {
         wItem(`scope of claims does not match writer target ${r.target}`);
       }
       for (const id of r.claims || []) {
@@ -160,6 +214,12 @@ function checkWriterReports(R, { mark, warn, wItem, wFormat }, reports, { expect
   return { okReports, seenClaimIds };
 }
 
+/**
+ * @param {VerifyRun} R
+ * @param {VerifySink} S
+ * @param {Set<string>} expectedClaimIds
+ * @param {Set<string>} seenClaimIds
+ */
 function checkManifest(R, { mark, wFormat, wOmit }, expectedClaimIds, seenClaimIds) {
   mark();
   const mp = manifestProblem(R);
@@ -171,8 +231,14 @@ function checkManifest(R, { mark, wFormat, wOmit }, expectedClaimIds, seenClaimI
   }
 }
 
+/**
+ * @param {VerifyRun} R
+ * @param {VerifySink} S
+ * @param {VerifyReport[]} okReports
+ */
 function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
   const noteRoot = R.staged ? runFiles(R.dir).stage : BANK;
+  /** @param {string} rel */
   const mt = rel => {
     try {
       return statSync(join(noteRoot, rel)).mtimeMs;
@@ -180,7 +246,7 @@ function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
       return null;
     }
   };
-  const written = new Set(okReports.filter(r => WRITES.includes(r.status)).map(reportPath));
+  const written = new Set(okReports.filter((/** @type {VerifyReport} */ r) => WRITES.includes(r.status)).map(reportPath));
   for (const r of okReports) {
     mark(r.target);
     const path = reportPath(r);
@@ -214,17 +280,22 @@ function checkWrittenNotes(R, { mark, warn, wItem }, okReports) {
             }
           }
         } catch (e) {
-          wItem(`failed reading note ${path}: ${e.message}`);
+          wItem(`failed reading note ${path}: ${/** @type {Error} */ (e).message}`);
         }
       }
     } else if (!WRITES.includes(r.status) && m !== null && m >= R.started && !written.has(path)) {
       warn(`warn: false receipt: ${r.status} ${slug} but ${path} changed during run`);
     }
   }
-
 }
 
 
+/**
+ * @param {VerifyRun} R
+ * @param {VerifySink} S
+ * @param {VerifyDraft} d
+ * @param {{ draftTargets: Set<string>, seenLessonIds: Set<string>, lessonClaimIds: Set<string>, lessonClaims: LessonClaim[], lessonScopes: Map<string, string> }} state
+ */
 function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, lessonClaims, lessonScopes }) {
   const p = R.project;
   const { mark, warn, dFormat, dItem, dOmit } = S;
@@ -261,7 +332,7 @@ function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, less
   }
   if (d.skip === undefined && layer === LAYER.rule && Array.isArray(d.claims)) {
     const targetScope = d.target.split('/')[1];
-    if (targetScope !== 'global' && targetScope !== p && !d.claims.some(id => lessonScopes.get(id) === targetScope)) {
+    if (targetScope !== 'global' && targetScope !== p && !d.claims.some((/** @type {string} */ id) => lessonScopes.get(id) === targetScope)) {
       dItem(`scope of claims does not match draft target ${d.target}`);
     }
   }
@@ -308,6 +379,12 @@ function checkDraft(R, S, d, { draftTargets, seenLessonIds, lessonClaimIds, less
   }
 }
 
+/**
+ * @param {VerifyRun} R
+ * @param {VerifySink} S
+ * @param {VerifyDraft} d
+ * @param {LessonClaim[]} lessonClaims
+ */
 function checkQuote(R, S, d, lessonClaims) {
   const p = R.project;
   const { dItem } = S;
@@ -323,7 +400,7 @@ function checkQuote(R, S, d, lessonClaims) {
       const [, pth, lineStr] = pathLineMatch;
       const logLine = Number(lineStr);
       const claims = Array.isArray(d.claims) ? d.claims : [];
-      const ownLogLine = new Set(claims.map(id => { const m = String(id).match(/^(.+):(\d+):\d+$/); return m ? `${m[1]}:${m[2]}` : ''; }));
+      const ownLogLine = new Set(claims.map((/** @type {string} */ id) => { const m = String(id).match(/^(.+):(\d+):\d+$/); return m ? `${m[1]}:${m[2]}` : ''; }));
       const inWork = pth.startsWith('work/');
       const cited = inWork ? normalize(pth) : pth;
       const base = cited.split('/').pop();
@@ -357,7 +434,7 @@ function checkQuote(R, S, d, lessonClaims) {
     if (!isEvidence) {
       dItem(`draft ${d.target}: quote is a log line, not evidence`);
     } else if (isUser || isCommit) {
-      const own = lessonClaims.filter(c => Array.isArray(d.claims) && d.claims.includes(c.id));
+      const own = lessonClaims.filter((/** @type {LessonClaim} */ c) => Array.isArray(d.claims) && d.claims.includes(c.id));
       const wp = own.length ? witnessProblem(q, own, p) : null;
       if (wp) dItem(`draft ${d.target}: ${wp}`);
     }
@@ -365,6 +442,10 @@ function checkQuote(R, S, d, lessonClaims) {
 }
 
 
+/**
+ * @param {VerifyRun} R
+ * @param {VerifySink} S
+ */
 function checkDrafts(R, S) {
   const { mark, dFormat, dOmit } = S;
   mark();
@@ -372,13 +453,13 @@ function checkDrafts(R, S) {
   const dlf = runFiles(R.dir).claimsLesson;
   if (existsSync(dff) || existsSync(dlf)) {
     const lessonClaims = existsSync(dlf) ? readJson(dlf) : [];
-    const lessonClaimIds = new Set(lessonClaims.map(x => x?.id).filter(Boolean));
-    const lessonScopes = new Map(lessonClaims.map(c => [c.id, c.scope]));
+    const lessonClaimIds = new Set(lessonClaims.map((/** @type {LessonClaim} */ x) => x?.id).filter(Boolean));
+    const lessonScopes = new Map(lessonClaims.map((/** @type {LessonClaim} */ c) => [c.id, c.scope]));
     if (!existsSync(dff)) {
       if (lessonClaimIds.size) dFormat('drafts.json missing');
     } else {
       let drafts = null, parseErr = null;
-      try { drafts = readJson(dff); } catch (e) { parseErr = e.message; }
+      try { drafts = readJson(dff); } catch (e) { parseErr = /** @type {Error} */ (e).message; }
       if (parseErr) {
         dFormat(`drafts.json: not JSON (${parseErr})`);
       } else if (!Array.isArray(drafts)) {
@@ -398,6 +479,7 @@ function checkDrafts(R, S) {
   }
 }
 
+/** @param {VerifyRun} R */
 function check(R) {
   const reports = readReports(R);
   const S = makeSink();
@@ -409,12 +491,17 @@ function check(R) {
   return { errs: S.errs, warns: S.warns, warnTargets: S.warnTargets, reports };
 }
 
+/** @param {VerifyRun} R */
 const verifyDropLines = R => {
   const f = runFiles(R.dir).dropped;
   const list = existsSync(f) ? readJson(f) : [];
   return (Array.isArray(list) ? list : []).filter(x => typeof x?.reason === 'string' && x.reason.startsWith('verify: ')).map(x => `warn: dropped ${x.target}: ${x.reason.slice('verify: '.length)}`);
 };
 
+/**
+ * @param {VerifyRun} R
+ * @param {VerifyCtx} ctx
+ */
 export function verify(R, ctx) {
   if (!Number.isFinite(R.started)) {
     console.error('bank: curate verify: run predates verify; rerun curate prep');
@@ -426,12 +513,15 @@ export function verify(R, ctx) {
     return 2;
   }
   let c = check(R);
+  /** @param {ReturnType<typeof check>} c2 */
   const record = c2 => {
-    for (const role of ['writer', 'drafter']) for (const e of c2.errs[role]) appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'verify', role, severity: 'error', class: e.class, message: e.message, target: e.target })));
+    for (const role of /** @type {const} */ (['writer', 'drafter'])) for (const e of c2.errs[role]) appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'verify', role, severity: 'error', class: e.class, message: e.message, target: e.target })));
     c2.warns.forEach((message, i) => appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'verify', severity: 'warn', message, target: c2.warnTargets[i] }))));
   };
   record(c);
+  /** @param {ReturnType<typeof check>} c2 */
   const all = c2 => [...c2.errs.writer, ...c2.errs.drafter];
+  /** @param {VerifyErr} e */
   const isFormat = e => e.class === CLASSES.format || (e.class === CLASSES.item && !e.target);
   if (final && !all(c).some(isFormat) && all(c).some(e => e.class === CLASSES.item)) {
     dropItems(R, c.errs);
@@ -440,6 +530,7 @@ export function verify(R, ctx) {
     record(c);
   }
   const blocking = all(c).filter(e => !final || e.class !== CLASSES.omission);
+  /** @param {'writer' | 'drafter'} role */
   const blocks = role => c.errs[role].filter(e => blocking.includes(e)).map(e => e.message);
   const result = { writer: blocks('writer'), drafter: blocks('drafter'), warnings: c.warns };
   for (const w of c.warns) console.log(w);
