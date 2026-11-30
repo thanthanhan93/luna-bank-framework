@@ -74,6 +74,18 @@ const AGY_MODEL_KEYS = {
 };
 
 /**
+ * @param {CurateRole} role
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {{ model: string, effort: string | null }}
+ */
+export function roleModel(role, env = process.env) {
+  if (cfg('curate.backend', env) === 'agy') {
+    return { model: cfg(AGY_MODEL_KEYS[role], env), effort: null };
+  }
+  return { model: ROLES[role].model, effort: ROLES[role].effort ?? null };
+}
+
+/**
  * @param {{ role: CurateRole, runDir: string, bank?: string, prompt: string }} opts
  * @returns {string[]}
  */
@@ -237,13 +249,27 @@ function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
  * @returns {(chunk: string) => string | null}
  */
 export function agyStuckWatch(limit = cfg('context.curate_stuck_turns')) {
+  /** @type {Map<string, number>} */
+  const lastStep = new Map();
   return ndjsonWatch((e, step) => {
     if (e?.event !== 'step_update') return null;
     const s = e.step_update;
-    if (s?.step_type !== 'tool' || s.state === 'ACTIVE') return null;
+    if (s?.step_type !== 'tool') return null;
     const failed = s.state === 'ERROR' || s.state === 'FAILED' || Boolean(s.error);
     const name = s.tool_name ?? s.tool_info?.name ?? 'tool';
-    return step(failed ? `${name} ${JSON.stringify(s.tool_info?.parameters ?? {})}` : null);
+    const key = `${name} ${JSON.stringify(s.tool_info?.parameters ?? {})}`;
+    if (failed) {
+      if (typeof s.step_index === 'number') {
+        if (lastStep.get(key) === s.step_index) return null;
+        lastStep.set(key, s.step_index);
+      }
+      return step(key);
+    }
+    if (s.state === 'DONE') {
+      lastStep.delete(key);
+      return step(null);
+    }
+    return null;
   }, limit);
 }
 
@@ -307,12 +333,16 @@ export function findOutOfRunWrites(bank, runDir, sinceMs) {
  */
 export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn }) {
   return new Promise(resolve => {
+    const backend = cfg('curate.backend');
+    if (backend !== 'claude' && backend !== 'agy') {
+      return resolve({ ok: false, code: null, error: `unknown curate.backend: ${backend}` });
+    }
     let out = '', err = '', timedOut = false, done = false;
     /** @type {string | null} */
     let stuck = null;
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
-    const isAgy = cfg('curate.backend') === 'agy';
+    const isAgy = backend === 'agy';
     const watch = isAgy ? agyStuckWatch() : stuckWatch();
     const t0 = Date.now();
     const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch (e) { console.error(`bank: ${saveTo}: ${/** @type {Error} */ (e).message}`); } };

@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROLES, BARE_NOTE, agentsJson, claudeArgv, agyArgv, runnerEnv, parseResult, parseAgyResult, agyStuckWatch, resultText, findOutOfRunWrites, spawnRole } from './runner.mjs';
+import { ROLES, BARE_NOTE, agentsJson, claudeArgv, agyArgv, roleModel, runnerEnv, parseResult, parseAgyResult, agyStuckWatch, resultText, findOutOfRunWrites, spawnRole } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, skillsHome } from '../../entity/skill.mjs';
@@ -505,4 +505,65 @@ test('spawnRole(agy): fails when agy writes outside runDir; control run writing 
     if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
     else process.env.BANK_CURATE_BACKEND = prev;
   }
+});
+
+test('agyStuckWatch: PENDING/WAITING does not reset streak, duplicate step_index counts once, DONE resets', () => {
+  const fixture = readFileSync(join(ROOT, 'bin', 'feature', 'curate', 'fixtures', 'agy-fixture.ndjson'), 'utf8');
+  const lines = fixture.trim().split('\n').map(l => JSON.parse(l));
+  const template = lines.find(e => e.event === 'step_update');
+  assert.ok(template, 'fixture must contain a step_update entry');
+  const mk = (/** @type {number} */ step_index, /** @type {string} */ state) => JSON.stringify({
+    ...template,
+    step_update: { ...template.step_update, step_index, state },
+  }) + '\n';
+
+  const wDup = agyStuckWatch(3);
+  assert.equal(wDup(mk(1, 'ERROR')), null);
+  assert.equal(wDup(mk(1, 'ERROR')), null);
+  assert.equal(wDup(mk(1, 'ERROR')), null, 'duplicate step_index must count once');
+
+  const w = agyStuckWatch(3);
+  assert.equal(w(mk(1, 'ERROR')), null);
+  assert.equal(w(mk(2, 'PENDING')), null);
+  assert.equal(w(mk(2, 'WAITING')), null);
+  assert.equal(w(mk(2, 'ERROR')), null);
+  const hit = w(mk(3, 'ERROR'));
+  assert.match(/** @type {string} */ (hit), /^stuck: 3 failed calls in a row: write_file/);
+
+  const w2 = agyStuckWatch(3);
+  assert.equal(w2(mk(1, 'ERROR')), null);
+  assert.equal(w2(mk(2, 'ERROR')), null);
+  assert.equal(w2(mk(3, 'DONE')), null);
+  assert.equal(w2(mk(4, 'ERROR')), null);
+  assert.equal(w2(mk(5, 'ERROR')), null);
+});
+
+test('spawnRole: unknown BANK_CURATE_BACKEND resolves ok:false naming the bad value', async () => {
+  const prev = process.env.BANK_CURATE_BACKEND;
+  try {
+    process.env.BANK_CURATE_BACKEND = 'bogus-backend';
+    const res = await callSpawnRole({
+      role: 'extractor',
+      runDir: tmp(),
+      bank: tmp(),
+      prompt: 'p',
+      spawnImpl: () => { throw new Error('must not spawn'); },
+    });
+    assert.equal(res.ok, false);
+    assert.match(/** @type {string} */ (res.error), /bogus-backend/);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
+    else process.env.BANK_CURATE_BACKEND = prev;
+  }
+});
+
+test('roleModel: returns agy cfg models with null effort for agy, and ROLES models/efforts for claude', () => {
+  assert.deepEqual(roleModel('extractor', {}), { model: 'haiku', effort: 'low' });
+  assert.deepEqual(roleModel('writer', {}), { model: 'sonnet', effort: 'low' });
+  assert.deepEqual(roleModel('drafter', {}), { model: 'sonnet', effort: null });
+
+  const agyEnv = { BANK_CURATE_BACKEND: 'agy' };
+  assert.deepEqual(roleModel('extractor', agyEnv), { model: cfg('curate.agy_extractor_model', agyEnv), effort: null });
+  assert.deepEqual(roleModel('writer', agyEnv), { model: cfg('curate.agy_writer_model', agyEnv), effort: null });
+  assert.deepEqual(roleModel('drafter', agyEnv), { model: cfg('curate.agy_drafter_model', agyEnv), effort: null });
 });

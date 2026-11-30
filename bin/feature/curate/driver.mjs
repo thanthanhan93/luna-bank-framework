@@ -12,7 +12,7 @@ import { projectList } from '../../entity/project.mjs';
 import { runStamp, runFiles } from '../../entity/run.mjs';
 import { appendFinding } from '../../entity/findings.mjs';
 import { writeStatus, readStatus, runState, openRuns, appendRunEnd, failClass, STATES } from '../../entity/run-state.mjs';
-import { spawnRole, ROLES } from './runner.mjs';
+import { spawnRole, roleModel } from './runner.mjs';
 import { preflight } from './preflight.mjs';
 
 /** @typedef {import('./runner.mjs').CurateRole} CurateRole */
@@ -372,7 +372,8 @@ function makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, sk
       const at = Date.now();
       called = true;
       if (r.error === 'timeout') S.finding({ role, attempt, severity: 'timeout', message: `${role} attempt ${attempt} timed out after ${at - t0} ms` });
-      logLine({ role, attempt, step: currentStep, model: ROLES[role].model, effort: ROLES[role].effort ?? null, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), ...(r.costUnknown && { costUnknown: true }), durationMs: at - t0, at });
+      const { model, effort } = roleModel(role);
+      logLine({ role, attempt, step: currentStep, model, effort, ok: r.ok, code: r.code, ...(r.ok ? {} : { error: r.error }), ...(r.costUsd !== undefined && { costUsd: r.costUsd }), ...(r.costUnknown && { costUnknown: true }), durationMs: at - t0, at });
       const c = typeof r.costUsd === 'number' && Number.isFinite(r.costUsd) ? r.costUsd : 0;
       cost[role] += c; callCost += c;
       if (r.costUnknown) { unknown.n++; callUnknown++; }
@@ -421,7 +422,7 @@ export async function runDriver({ project, mode = 'bg', cacheDir = curateDir(BAN
   const X = makeContext({ project, cacheDir, bank, cliTimeoutMs, bankJs, manual, skipSession, spawnImpl, spawnRoleImpl, resume, lock });
   const { S, cost, attempts, unknown } = X;
   try {
-    const bad = await preflightImpl();
+    const bad = cfg('curate.backend') === 'agy' ? null : await preflightImpl();
     if (bad) return failNoRun(S, 'preflight', bad);
     const p = resume ? resumeStep(S, cost, attempts, unknown) : prepStep(S);
     if (p) return p.done;
