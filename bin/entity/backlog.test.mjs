@@ -701,7 +701,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   const rNon = spawnSync(process.execPath, ['--input-type=module', '-e', ckScript], { cwd: nonRepo, encoding: 'utf8' });
   assert.equal(JSON.parse(rNon.stdout.trim()), null);
 
-  // doneItems default window & exact boundary, doneParents open self-named done file
   const b = tmp();
   const d0 = localToday();
   const d20 = localToday(new Date(Date.now() - 20 * 864e5));
@@ -720,7 +719,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(parsedDone.exact.includes('edge'), true);
   assert.deepEqual(parsedDone.parents, []);
 
-  // formatShow FM_SHOW_ORDER
   const fmDoc = '---\nextra: e1\nsource: src\ndispatch: d1\nwaits-on: w1\nassignee: a1\nstatus: ready\nkind: feat\ncreated: 2026-11-01\n---\n# T\nTodo:\n- [ ] open1\n';
   const shownFull = formatShow(fmDoc, 'id1');
   assert.equal(shownFull.startsWith('---\n'), true);
@@ -728,12 +726,10 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   const shownFm = shownFull.split('---')[1].trim().split('\n').map(l => l.split(':')[0]);
   assert.deepEqual(shownFm, ['created', 'kind', 'status', 'assignee', 'waits-on', 'dispatch', 'source', 'extra']);
 
-  // appendComment without frontmatter, empty body, empty ## Comments before ## Notes
   assert.equal(appendComment('', '- c1'), '## Comments\n- c1\n');
   assert.equal(appendComment('# T\n', '- c1'), '# T\n## Comments\n- c1\n');
   assert.equal(appendComment('# T\n## Comments\n\n## Notes\nn\n', '- c1'), '# T\n## Comments\n- c1\n\n## Notes\nn\n');
 
-  // setHeaderField ordering (forward & reverse), frontmatter, and line-0 overwrite
   let h = '# T\n';
   h = setIntent(h, 'i1');
   h = setHeaderField(h, 'Parent', 'p1');
@@ -745,7 +741,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(setIntent('---\nkind: feat\n---\nIntent: old\n# T\n', 'new'), '---\nkind: feat\n---\nIntent: new\n# T\n');
   assert.equal(setIntent('plain\n', 'i1'), 'Intent: i1\nplain\n');
 
-  // headerEnd at line 0, Intent at line 0, readProjectItems extras, notesOf/commentsOf edge cases
   assert.equal(intentOf('## Notes\nIntent: x\n'), '');
   assert.equal(intentOf('Intent: x\n'), 'x');
   const b2 = tmp();
@@ -759,7 +754,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(notesOf('## Notes\nl1\nl2\n'), 'l1\nl2');
   assert.deepEqual(commentsOf('## Comments\norphan\n- c1\n'), ['- c1']);
 
-  // updateTodos blank lines, line-0 Todo, empty replacement error, missing text, no-open error
   assert.deepEqual(updateTodos('Todo:\n- [ ] a\n\n- [x] b\n', { done: ['1'] }), {
     ok: true,
     content: 'Todo:\n- [x] b\n- [x] a\n',
@@ -786,7 +780,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
     error: 'replacement todo text must be non-empty',
   });
 
-  // formatShow: exact boundary, UTF-8 truncation, array fm, empty heading fallback, exact maxComments
   const utf8Doc = `---\ntags: [a, b]\n---\n#   \n## Notes\n${'é'.repeat(20)}\n`;
   const shownUtf8 = formatShow(utf8Doc, 'fb-id', { maxNotesBytes: 30, maxComments: 2, maxCommentBytes: 100 });
   assert.match(shownUtf8, /^tags: \[a, b\]$/m);
@@ -807,7 +800,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   const exactComments = formatShow('# T\n## Comments\n- c1\n- c2\n', 'id', { maxComments: 2 });
   assert.equal(exactComments.includes('older comments'), false);
 
-  // writeAtomic (including cleanup on rename failure onto a directory)
   const waDir = tmp();
   writeAtomic(join(waDir, 'nested', 'f.txt'), 'hello');
   assert.equal(spawnSync('cat', [join(waDir, 'nested', 'f.txt')], { encoding: 'utf8' }).stdout, 'hello');
@@ -817,7 +809,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(spawnSync('ls', ['-A', join(waDir, 'nested')], { encoding: 'utf8' }).stdout.includes('.tmp-'), false);
   assert.equal(markDoneContent('# T\n', 'ev'), '---\nstatus: done\n---\n# T\n\nDone: ev\n');
 
-  // mutateItem, closeItem, claimedItem, itemIntent in isolated bank
   const b3 = tmp();
   put(b3, 'work/p/backlog/a.md', '---\nkind: fix\nstatus: running\n---\n# Item A\nIntent: ship it\nTodo:\n- [ ] t1\n');
   put(b3, 'work/p/backlog/a.claim', 'br-a\n');
@@ -890,7 +881,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.deepEqual(resM.ciTitled, { id: 'titled', title: 'Real Title', intent: 'ti' });
   assert.deepEqual(resM.ciEh, { id: 'emptyhead', title: 'emptyhead', intent: '' });
 
-  // withItemLock failOpenSetup: false throws when bank is a file; true runs fn
   const badBank = join(tmp(), 'file-bank');
   put(tmp(), 'unused', 'x');
   spawnSync('touch', [badBank]);
@@ -912,7 +902,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(resM.iiDone, 'new-int');
   assert.equal(resM.iiMiss, '');
 
-  // okNewId, KINDS, lastChangeMs comment time, byTaken in worktree, itemLine clips, itemState drift, items cache
   assert.equal(okNewId('a'.repeat(60)), true);
   assert.equal(okNewId('a'.repeat(61)), false);
   assert.equal(okNewId('Bad'), false);
@@ -922,7 +911,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
     ['u1', 'u15', 'u2']
   );
 
-  // itemLine clip boundaries: drift(40), assignee(24), owner(40), title(110 - head - 2 - tags, min 10)
   const clipped = itemLine({ id: 'x', title: 'T'.repeat(80), drift: 'd'.repeat(45), assignee: 'a'.repeat(30), owner: 'o'.repeat(45) });
   assert.ok(clipped.includes(`[drift: ${'d'.repeat(39)}…]`), clipped);
   assert.ok(clipped.includes(`@${'a'.repeat(23)}…`), clipped);
@@ -931,7 +919,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   const exact110 = itemLine({ id: 'x', title: 'T'.repeat(120), status: 'ready' });
   assert.equal(exact110.length, 110);
 
-  // itemState drift branches
   const lnk = { branch: 'feat-a', checkout: '/r/.git', linked: '2026-11-01T00:00:00.000Z' };
   const wt = [{ path: '/r/w', branch: 'feat-a', main: false, commitMs: Date.now() }];
   assert.equal(itemState({ status: 'done', done: true }, null, undefined, null).drift, '');
@@ -941,7 +928,6 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
   assert.equal(itemState({ status: '' }, lnk, undefined, []).drift, 'worktree missing');
   assert.equal(itemState({ status: '' }, null, undefined, null).drift, '');
 
-  // items with cache + chore/decision kinds + deriveLane open+done
   const b4 = tmp();
   put(b4, 'work/p/backlog/ch.md', '---\nkind: chore\n---\n# Chore\n');
   put(b4, 'work/p/backlog/dc.md', '---\nkind: decision\n---\n# Decision\n');
@@ -994,18 +980,12 @@ test('itemLine and formatShow: display <key> <title> when key is present and tit
 
 test('key helpers (projectKeyPrefix, nextKeyNum, resolveItemId, backfillKeys, withKeyLock) and readProjectItems/items key', () => {
   const b = tmp();
-  // overview ## Aliases -> Key prefix on first line
   put(b, 'knowledge/custom-proj/overview.md', '# Custom\n\n## Aliases\nKey prefix: CP\n');
-  // invalid Key prefix
   put(b, 'knowledge/bad-prefix/overview.md', '# Bad\n\n## Aliases\n- Key prefix: bad\n');
-  // overview without ## Aliases
   put(b, 'knowledge/luna-bank-framework/overview.md', '# LBF\n');
-  // un-derivable single-word project without overview
-  // done items for readProjectItems sort order (same id latest wins) and nextKeyNum
   put(b, 'work/custom-proj/backlog/done/a-2026-11-01.md', '---\nkind: fix\nkey: CP-5\n---\n# A old\n');
   put(b, 'work/custom-proj/backlog/done/a-2026-11-02.md', '---\nkind: feat\nkey: CP-2\n---\n# A mid\n');
   put(b, 'work/custom-proj/backlog/done/a-2026-11-03.md', '---\nkind: decision\n---\n# A new\n');
-  // open items + noise entries (README.md, non-.md, subdir.md) without key
   put(b, 'work/custom-proj/backlog/README.md', '# Readme\n');
   put(b, 'work/custom-proj/backlog/notes.txt', 'plain text\n');
   mkdirSync(join(b, 'work/custom-proj/backlog/dir.md'), { recursive: true });

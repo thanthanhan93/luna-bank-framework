@@ -361,10 +361,8 @@ test('learnedSkillItem, learnedSkills, and lintSkills default scopes', () => {
   const list = learnedSkills(bank);
   assert.deepEqual(list.map(x => [x.scope, x.name, x.fm.name]), [['global', 'alpha', 'alpha']]);
 
-  // default scopes = ['global']
   assert.ok(lintSkills(bank).some(e => e.includes('empty/SKILL.md: missing SKILL.md')));
 
-  // readSkillOverrides silent on ENOENT
   const orig = process.stderr.write;
   let captured = '';
   process.stderr.write = s => { captured += String(s); return true; };
@@ -393,7 +391,6 @@ test('matchCommand, commandText, runsCommand, matchCommandProblem', () => {
 
 test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filtering', () => {
   const fw = tmp(), cmd = tmp(), home = tmp(), sys = tmp(), bank = tmp();
-  // depth 5 from fw: a/b/c/d/e/leaf -> depth 5 when leaf is checked
   mkFw(fw, 'd1/d2/d3/d4/d5/ok5');
   mkFw(fw, 'd1/d2/d3/d4/d5/d6/too-deep');
   const fwFound = frameworkSkills(fwDirs(fw)).map(([n]) => n);
@@ -405,7 +402,6 @@ test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filte
   writeFileSync(join(bank, 'skills', 'proj', 'p-skill', 'SKILL.md'), '---\nname: p-skill\ndescription: pd\n---\n');
   mkdirSync(join(bank, 'skills', 'other', 'o-skill'), { recursive: true });
   writeFileSync(join(bank, 'skills', 'other', 'o-skill', 'SKILL.md'), '---\nname: o-skill\ndescription: od\n---\n');
-  // same name across bank:global, bank:proj, framework, system to exercise all sort tie-breaks
   mkSkill(bank, 'same');
   mkdirSync(join(bank, 'skills', 'proj', 'same'), { recursive: true });
   writeFileSync(join(bank, 'skills', 'proj', 'same', 'SKILL.md'), '---\nname: same\ndescription: sp\n---\n');
@@ -417,7 +413,6 @@ test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filte
   mkFw(fw, 'zzz-fw');
   mkdirSync(join(sys, 'same'), { recursive: true });
   writeFileSync(join(sys, 'same', 'SKILL.md'), '---\nname: same\ndescription: ss\n---\n');
-  // skillsHome has: symlink to bank other-scope (filtered by isOurs), symlink to fw (framework), real sys dir (system)
   symlinkSync(join(bank, 'skills', 'other', 'o-skill'), join(home, 'o-skill'));
   symlinkSync(join(fw, 'same'), join(home, 'same-fw-link'));
   mkdirSync(join(home, 'home-sys'), { recursive: true });
@@ -430,7 +425,6 @@ test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filte
   assert.equal(lines.some(l => l.startsWith('my-cmd | framework |')), true);
   assert.equal(lines.some(l => l.startsWith('home-sys | system |') && l.includes('/SKILL.md |')), true);
   assert.equal(lines.some(l => l.startsWith('aaa-sys | system |') && l.includes('/SKILL.md |')), true);
-  // bank:global before bank:proj, bank before framework before system, and name ordering
   const sameOwners = lines.filter(l => l.startsWith('same |')).map(l => l.split(' | ')[1]);
   assert.deepEqual(sameOwners, ['bank:global', 'bank:proj', 'framework', 'system']);
   const bankNames = lines.filter(l => l.includes(' | bank:')).map(l => l.split(' | ')[0]);
@@ -439,10 +433,8 @@ test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filte
   assert.deepEqual(fwNames, ['a-fw', 'my-cmd', 'ok5', 'same', 'zzz-fw']);
   const sysNames = lines.filter(l => l.includes(' | system |')).map(l => l.split(' | ')[0]);
   assert.deepEqual(sysNames, ['aaa-sys', 'home-sys', 'same']);
-  // full owner rank order: all bank before all framework before all system
   const allOwners = lines.map(l => l.split(' | ')[1].split(':')[0]);
   assert.deepEqual(allOwners, ['bank', 'bank', 'bank', 'bank', 'bank', 'bank', 'framework', 'framework', 'framework', 'framework', 'framework', 'system', 'system', 'system']);
-  // skillsHome inside skillsRoot(bank) (not a symlink) is still skipped by underDir(d, skillsRoot(bank))
   const inBankLines = skillLines({ frameworkDir: tmp(), skillsHome: join(bank, 'skills', 'other'), systemDir: tmp() }, bank, 'proj');
   assert.equal(inBankLines.some(l => l.startsWith('o-skill |')), false);
 });

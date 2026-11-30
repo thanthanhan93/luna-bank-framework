@@ -155,7 +155,6 @@ test('lastSnapshotAt: returns latest non-partial finite snapshot timestamp, skip
   assert.equal(errs.length, 1);
   assert.match(errs[0], /1 malformed snapshot line/);
 
-  // non-ENOENT error (directory at history path) returns [] / null and logs
   const bDir = tmp();
   mkdirSync(join(bDir, HISTORY_REL), { recursive: true });
   assert.deepEqual(readHistory(bDir), []);
@@ -171,14 +170,14 @@ test('appendRows and migrateAudit handle missing trailing newline and empty hist
   assert.equal(readFileSync(join(b, HISTORY_REL), 'utf8').startsWith('\n'), false);
 
   const b2 = tmp();
-  put(b2, HISTORY_REL, row('snapshot', '2026-W40')); // no trailing newline
+  put(b2, HISTORY_REL, row('snapshot', '2026-W40'));
   appendRows(b2, [{ kind: 'snapshot', week: '2026-W41' }], NOW);
   assert.equal(readHistory(b2).length, 2);
   appendRows(b2, [{ kind: 'snapshot', week: '2026-W42' }], NOW);
   assert.equal(readFileSync(join(b2, HISTORY_REL), 'utf8').includes('\n\n'), false);
 
   const b3 = tmp();
-  put(b3, HISTORY_REL, row('snapshot', '2026-W40')); // no trailing newline
+  put(b3, HISTORY_REL, row('snapshot', '2026-W40'));
   put(b3, `${OLD}/history.jsonl`, `${row('snapshot', '2026-W41')}\n`);
   assert.equal(migrateAudit(b3).merged, 1);
   assert.equal(readHistory(b3).length, 2);

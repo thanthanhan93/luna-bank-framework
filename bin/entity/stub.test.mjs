@@ -209,11 +209,9 @@ test('extractSignals, stubToolErrors, stubLogWrites, stubTranscript, stubItem, s
   assert.equal(stubNoise('user turns: 2\ntool uses: 0\n'), false);
   assert.equal(stubNoise('user turns: 1\ntool uses: 0\n'), true);
 
-  // fitSection tiny budget returns '' when even marker overflows (on files read after files modified fills budget)
   const nearCap = [{ path: `p/${'x'.repeat(FILES_CAP - 30)}.js`, t: 1, L: 1, sub: false }];
   assert.equal(renderFiles(nearCap, ['a.js', 'b.js'], s => s), `files modified:\n- ${nearCap[0].path} t1 L1\n`);
 
-  // fitSection exact boundaries & asymmetric line lengths
   const asym = renderFiles([
     { path: '/a', t: 1, L: 1, sub: false },
     { path: '/b', t: 1, L: 1, sub: false },

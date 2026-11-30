@@ -273,7 +273,6 @@ test('signalStem, signalPlatform, clip surrogate, shape, prune boundary, withFil
   const firstSig = /** @type {{ file: string }} */ (/** @type {unknown} */ (sigs[0]));
   assert.equal(firstSig.file, `${today(NOW)}-s1`);
 
-  // Prune cutoff boundary: exactly signal_days ago is kept, older is pruned
   const days = cfgDefault('windows.signal_days');
   const atCutoff = new Date(NOW.getTime() - days * 86400_000);
   const older = new Date(NOW.getTime() - (days + 1) * 86400_000);
@@ -284,7 +283,6 @@ test('signalStem, signalPlatform, clip surrogate, shape, prune boundary, withFil
   assert.ok(files.includes(`${today(atCutoff)}-keep.jsonl`));
   assert.ok(!files.includes(`${today(older)}-drop.jsonl`));
 
-  // Equal timestamps sort deterministically (preserve file/dir order, not reversed)
   put(b, 'global', `${today(NOW)}-tie-a.jsonl`, JSON.stringify({ ts: NOW.toISOString(), guard: 'g-tie-a', kind: 'run' }) + '\n');
   put(b, 'global', `${today(NOW)}-tie-b.jsonl`, JSON.stringify({ ts: NOW.toISOString(), guard: 'g-tie-b', kind: 'run' }) + '\n');
   sigs = readSignals(b);
@@ -324,7 +322,6 @@ test('signal tables: SIGNAL_EFFECTS and SIGNAL_RESULTS pinned; shape rejects bad
   assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'unchanged' }, { bank: b, sid: 's1', now: NOW }), true);
   assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'failed' }, { bank: b, sid: 's1', now: NOW }), true);
   assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'bogus' }, { bank: b, sid: 's1', now: NOW }), false);
-  // a record without result is valid and keeps no result key
   assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run' }, { bank: b, sid: 's1', now: NOW }), true);
   const recs = readSignals(b);
   assert.equal(recs.length, 3);

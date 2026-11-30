@@ -173,7 +173,6 @@ test('readRoleEntry, recordRoleMiss, resolveHandleRole, readSessionRoles edge ca
   assert.equal(misses.at(-1).source, 'hook:invalid');
   assert.equal(misses.at(-1).waitedMs, 0);
 
-  // resolveHandleRole polling hit mid-wait and timeout with zero waitMs
   setTimeout(() => writeRoleEntry('h-late', 'reviewer', { bank }), 15);
   const late = await resolveHandleRole('h-late', { bank, poll: true, waitMs: 200, pollMs: 5, logMiss: false });
   assert.equal(late.hit, true);

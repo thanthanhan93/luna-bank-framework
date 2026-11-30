@@ -175,13 +175,11 @@ test('clipUtf8, detectCli, appendAction, parseSinceMs, readActions edge cases', 
   const maxBytes = cfgDefault('ledger.detail_max_bytes');
   const bank = mkdtempSync(join(tmpdir(), 'al-edge-'));
   try {
-    // detectCli individual env vars
     assert.equal(detectCli({ ANTIGRAVITY_CONVERSATION_ID: 'c1' }), 'agy');
     assert.equal(detectCli({ AGY: '1' }), 'agy');
     assert.equal(detectCli({ OPENCODE_CLIENT: '1' }), 'opencode');
     assert.equal(detectCli({ OPENCODE_PID: '1' }), 'opencode');
 
-    // numeric now, HEAD branch, empty/array meta, exact maxBytes detail, multi-byte UTF-8 boundary
     const ts = Date.parse('2026-11-02T12:00:00.000Z');
     const exact = 'a'.repeat(maxBytes);
     const r1 = /** @type {NonNullable<ReturnType<typeof appendAction>>} */ (appendAction(
@@ -210,7 +208,6 @@ test('clipUtf8, detectCli, appendAction, parseSinceMs, readActions edge cases', 
     assert.equal(r3.detail.includes('\uFFFD'), false);
     assert.deepEqual(r3.meta, { ok: 1 });
 
-    // non-git cwd falls back to '?'
     const r4 = /** @type {NonNullable<ReturnType<typeof appendAction>>} */ (appendAction({ project: 'p', action: 'act' }, { bank, cwd: bank, env: {}, now: asDate(ts + 3000) }));
     assert.equal(r4.branch, '?');
 
@@ -219,7 +216,6 @@ test('clipUtf8, detectCli, appendAction, parseSinceMs, readActions edge cases', 
     assert.equal(parseSinceMs('1d', asDate(ts)), ts - 86400_000);
     assert.equal(parseSinceMs('2026-11-02T12:00:00.000Z', asDate(ts)), ts);
 
-    // bad JSONL rows and exact sinceMs boundary
     writeFileSync(actionLedgerFile('p', asDate(ts), bank), 'null\n[1]\n', { flag: 'a' });
     assert.deepEqual(readActions({ project: '.bad', bank }), []);
     assert.deepEqual(readActions({ project: 'p', bank: '' }), []);
@@ -238,15 +234,12 @@ test('clipUtf8: exact clipped output at byte boundaries (ascii and split multiby
       { bank, cwd: bank, env: { BANK_LEDGER_DETAIL_MAX_BYTES: String(max) }, now: asDate(Date.parse('2026-11-02T12:00:00.000Z')) },
     ));
 
-    // maxBytes below the suffix cost clips to the suffix alone
     const tiny = append('abcdef', 2);
     assert.equal(tiny.detail, '…');
 
-    // ascii clip where the kept prefix is exactly limit bytes
     const ascii = append('abcdefghijklmnopqrstuvwxyz', 16);
     assert.equal(ascii.detail, 'abcdefghijklm…');
 
-    // multibyte char split by the byte limit is trimmed away, not emitted as U+FFFD
     const split = append('a'.repeat(12) + 'é'.repeat(5), 16);
     assert.equal(split.detail, 'a'.repeat(12) + '…');
   } finally {
@@ -267,7 +260,6 @@ test('appendAction rejects a project name that is not a project name', () => {
 test('appendAction: role falls back to ?, branch HEAD/? never claims, bad JSONL rows skipped', () => {
   const bank = mkdtempSync(join(tmpdir(), 'al-claim-'));
   try {
-    // claims owned by HEAD and ? would be picked up if the branch guards broke
     const back = join(bank, 'work', 'p', 'backlog');
     mkdirSync(back, { recursive: true });
     writeFileSync(join(back, 'a.md'), 'x\n');
@@ -284,16 +276,13 @@ test('appendAction: role falls back to ?, branch HEAD/? never claims, bad JSONL 
     assert.equal(r.item, '');
     assert.equal(append('HEAD').item, '');
     assert.equal(append('?').item, '');
-    // a handle with no registered role entry also falls back to ?
     assert.equal(/** @type {NonNullable<ReturnType<typeof appendAction>>} */ (appendAction({ project: 'p', action: 'act', branch: 'main', actor: 'solo' }, { bank, cwd: bank, env: {}, now: asDate(ts) })).role, '?');
 
-    // bad JSONL rows (scalar, string, null) are skipped, good rows kept
     writeFileSync(actionLedgerFile('p', asDate(ts), bank), '"str"\n5\nnull\n', { flag: 'a' });
     const rows = readActions({ project: 'p', bank });
     assert.equal(rows.length, 4);
     assert.ok(rows.every(x => x && typeof x === 'object' && !Array.isArray(x)));
 
-    // an invalid project name never reads past the name check, even with rows present
     mkdirSync(join(bank, 'bad', 'ledger'), { recursive: true });
     writeFileSync(join(bank, 'bad', 'ledger', '2026-11.jsonl'), JSON.stringify({ t: new Date(ts).toISOString(), action: 'act' }) + '\n');
     assert.deepEqual(readActions({ project: '../bad', bank }), []);

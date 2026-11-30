@@ -221,7 +221,6 @@ test('recentData and recentLines: sorts projects (current first) and entries, fo
   const tag = (/** @type {Date} */ dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}-${pad(dt.getHours())}${pad(dt.getMinutes())}`;
   const put = mkput(0);
 
-  // proj-me (current repo): open log, closed same-day log with long-intent backlog item, archived log without close time, stub with started only
   const longIntent = 'A'.repeat(105);
   put(bank, `work/proj-me/backlog/bk-1.md`, `# bk-1\n\nIntent: ${longIntent}\n`);
   put(bank, `work/proj-me/log/${tag(openDt)}-open-slug.md`, `---\nsession: s1\n---\nuser turns: 1\ntool uses: 0\nDone:\nx\n`, 1800);
@@ -229,7 +228,6 @@ test('recentData and recentLines: sorts projects (current first) and entries, fo
   put(bank, `work/proj-me/log/archive/${tag(prevDayOpen)}-arch-noclose.md`, `---\nsession: s3\n---\nDone:\nx\n`, 7200);
   put(bank, `work/proj-me/log/${stubName(openDt, 'st111111')}`, `---\nstarted: ${openDt.toISOString()}\n---\n# Log stub\n\nsession: st111111\nuser turns: 2\ntool uses: 1\n`, 30 * d1 / 1000);
 
-  // alpha & zeta: alpha has cross-day closed log, zeta has old log outside 7-day window
   put(bank, `work/zeta/log/${tag(new Date(now - 30 * d1))}-too-old.md`, `---\nsession: s4\nclosed: ${new Date(now - 30 * d1).toISOString()}\n---\n`, 30 * d1 / 1000);
   put(bank, `work/alpha/log/${tag(prevDayOpen)}-cross-day.md`, `---\nsession: s5\nclosed: ${closedNext.toISOString()}\n---\n`, 3600);
 
@@ -261,7 +259,6 @@ test('recentData and recentLines: sorts projects (current first) and entries, fo
   assert.match(out, /alpha:/);
   assert.match(out, /\d{2}-\d{2} \d{2}:\d{2} closed\s+cross-day/);
 
-  // exact boundary t === since is included (>= since, not > since)
   const boundary = spawnSync(process.execPath, [
     '--input-type=module', '-e',
     `Date.now = () => ${now}; const { recentData } = await import(${JSON.stringify(mod)}); console.log(JSON.stringify(recentData(7)));`,
@@ -270,7 +267,6 @@ test('recentData and recentLines: sorts projects (current first) and entries, fo
   const boundaryData = /** @type {Array<{ proj: string }>} */ (JSON.parse(boundary.stdout));
   assert.equal(boundaryData.some(d => d.proj === 'proj-me'), true);
 
-  // Add a log whose closed === now - 7 * DAY_MS (exact since boundary)
   const exactSince = now - 7 * d1;
   put(bank, `work/proj-me/log/${tag(new Date(exactSince))}-exact-since.md`, `---\nsession: s-edge\nclosed: ${new Date(exactSince).toISOString()}\n---\n`, 3600);
   const boundary2 = spawnSync(process.execPath, [
