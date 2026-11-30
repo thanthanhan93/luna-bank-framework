@@ -86,7 +86,7 @@ function outcomesOf(ap) {
  * @param {CommitApplyEntry[]} declined
  */
 function hasUndecidedDraft(drafts, applied, declined) {
-  const decided = new Set([...applied.filter(e => isDraftLayer(e?.kind)).map(e => e?.target), ...declined.map(e => e?.target)]);
+  const decided = new Set([...applied.filter(e => isDraftLayer(e?.kind)), ...declined].map(e => e?.target));
   return listOf(drafts).findIndex(d => !d?.skip && !decided.has(d?.target));
 }
 
@@ -133,7 +133,7 @@ function recordSkips(R, drafts, reports, lg) {
  */
 function archiveResolved(R, ap, reports, drafts, dec) {
   const held = [
-    ...reports.filter(r => r && typeof r === 'object' && r.status && WRITES.includes(r.status) && secretOf(reportPath(r))),
+    ...reports.filter(r => r && typeof r === 'object' && WRITES.includes(/** @type {string} */ (r.status)) && secretOf(reportPath(r))),
     ...dec.filter(d => d.outcome === 'approved' && secretOf(d.path)),
   ];
   const { toArchive } = archiveProof(R, ap, reports, drafts, held);
@@ -162,7 +162,7 @@ function commitMessage(R, ap, applied, reports, dec, toArchive) {
   const shown = ap
     ? reports.filter(r => !r || typeof r !== 'object' || r.status === 'skip' || noteApplied.has(r.target))
     : reports;
-  const nk = shown.filter(r => r.status && WRITES.includes(r.status)).length;
+  const nk = shown.filter(r => WRITES.includes(/** @type {string} */ (r.status))).length;
   /** @param {string} layer */
   const approvedCount = layer => dec.filter(d => d.outcome === 'approved' && layerOf(d.path, p) === layer).length;
   const ruleCount = approvedCount(LAYER.rule), skillCount = approvedCount(LAYER.skill);
