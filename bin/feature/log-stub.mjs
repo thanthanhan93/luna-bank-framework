@@ -24,6 +24,10 @@ const END_EVENTS = new Set(['SessionEnd', 'opencode SessionEnd', ...SOURCES.map(
 
 const ERROR_AT = 1;
 
+/** @typedef {ReturnType<typeof newScan>} ScanState */
+/** @typedef {ReturnType<typeof writeMatchers>} WriteMatchers */
+
+/** @param {string} input */
 export function logStub(input) {
   let h; try { h = JSON.parse(input); } catch { return false; }
   if (!isDir(BANK)) return false;
@@ -40,12 +44,16 @@ export function logStub(input) {
 }
 
 // eslint-disable-next-line no-control-regex -- replaces ASCII control chars with spaces
-const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = v => String(v).replace(/[\x00-\x1f]/g, ' ');
-const snip = (t, n) => clip(redact(one(t)), n);
+const esc = (/** @type {string} */ s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), one = (/** @type {unknown} */ v) => String(v).replace(/[\x00-\x1f]/g, ' ');
+const snip = (/** @type {unknown} */ t, /** @type {number} */ n) => clip(redact(one(t)), n);
 
+/** @param {string} command @param {string} cwd */
 function gitAddPaths(command, cwd) {
-  const segs = [[]], docs = []; let tok = null, q = '';
-  const end = () => { if (tok !== null) segs.at(-1).push(tok); tok = null; };
+  const segs = /** @type {string[][]} */ ([[]]), docs = /** @type {{ tabs: boolean, word: string }[]} */ ([]);
+  /** @type {string | null} */
+  let tok = null;
+  let q = '';
+  const end = () => { if (tok !== null) /** @type {string[]} */ (segs.at(-1)).push(tok); tok = null; };
   for (let k = 0; k < command.length; k++) {
     const ch = command[k];
     if (q) { if (ch === q) q = ''; else if (ch === '\\' && q === '"' && k + 1 < command.length) tok += command[++k]; else tok += ch; }
@@ -70,8 +78,8 @@ function gitAddPaths(command, cwd) {
     else tok = (tok ?? '') + ch;
   }
   end();
-  const at = (base, p) => p.startsWith('/') ? p : base && base.startsWith('/') ? resolve(base, p) : base ? join(base, p) : p;
-  const out = []; let base = cwd || '';
+  const at = (/** @type {string} */ base, /** @type {string} */ p) => p.startsWith('/') ? p : base && base.startsWith('/') ? resolve(base, p) : base ? join(base, p) : p;
+  const out = /** @type {string[]} */ ([]); let base = cwd || '';
   for (const t of segs) {
     if (t[0] === 'cd' && t[1] && !t[1].startsWith('-')) { base = at(base, t[1]); continue; }
     if (t[0] !== 'git') continue;
@@ -82,7 +90,7 @@ function gitAddPaths(command, cwd) {
       else if (!t[i].startsWith('-')) { i = t.length; break; }
     }
     if (t[i] !== 'add') continue;
-    const paths = []; let bail = false, dd = false;
+    const paths = /** @type {string[]} */ ([]); let bail = false, dd = false;
     for (const a of t.slice(i + 1)) {
       if (/^\d*[<>]/.test(a)) break;
       if (!dd && a === '--') dd = true;
@@ -96,40 +104,55 @@ function gitAddPaths(command, cwd) {
   return out;
 }
 
-const catPaths = (cmd, root) => cmd.split(/[;&|\n]/).flatMap(seg => {
+const catPaths = (/** @type {string} */ cmd, /** @type {string} */ root) => cmd.split(/[;&|\n]/).flatMap(seg => {
   const t = seg.trim().split(/\s+/);
   return /^(?:cat|head|tail|bat)$/.test(t[0]) ? t.slice(1).map(a => a.replace(/^['"]|['"]$/g, '')).filter(a => new RegExp(`^${root}/`).test(a)).map(a => a.replace(new RegExp(`^${root}`), BANK)) : [];
 });
 const SEARCH_RE = /\bbank(?:\.mjs)?"?\s+search\b/;
-const textOf = c => typeof c === 'string' ? c : Array.isArray(c) ? c.map(b => b?.text || '').join('\n') : '';
+const textOf = (/** @type {unknown} */ c) => typeof c === 'string' ? c : Array.isArray(c) ? c.map(b => b?.text || '').join('\n') : '';
 
+/** @param {string} proj @param {string} dir */
 function writeMatchers(proj, dir) {
   const logPath = `${esc(dir + '/')}(?!${STUB_PREFIX})[^\\s'"]*\\.md`;
   const rel = BANK.startsWith(homedir() + '/') ? `|(?:~|\\$\\{?HOME\\}?)${esc(BANK.slice(homedir().length))}` : '';
   const root = `(?:${esc(BANK)}${rel}|\\$\\{?MEMORY_BANK(?::-[^}\\s]*)?\\}?)`;
   const bashRe = new RegExp(`(?:[^\\d&]>>?|\\btee(?:\\s+-a)?)\\s*['"]?(?:${root}/|\\$\\{?(\\w+)\\}?/)((?:\\$\\([^)]*\\)|[^\\s'"])*)`, 'g');
-  const bashPaths = cmd => [...cmd.matchAll(bashRe)].flatMap(m => {
+  const bashPaths = (/** @type {string} */ cmd) => [...cmd.matchAll(bashRe)].flatMap(m => {
     if (!m[1]) return [m[2]];
     const a = cmd.match(new RegExp(`\\b${m[1]}=['"]?${root}(/[^\\s'";&|]*?)?/?['"]?(?:[\\s;&|]|$)`));
     return a ? [join(a[1] || '/', m[2]).slice(1)] : [];
   }).filter(r => r && !r.startsWith('..'));
-  const logRel = `work/${proj}/log/`, isLogRel = r => r.startsWith(logRel) && r.endsWith('.md') && !STUB_PREFIX_RE.test(r.slice(logRel.length));
+  const logRel = `work/${proj}/log/`, isLogRel = (/** @type {string} */ r) => r.startsWith(logRel) && r.endsWith('.md') && !STUB_PREFIX_RE.test(r.slice(logRel.length));
   return { root, bashPaths, isLogRel, logRe: new RegExp(`^${logPath}$`) };
 }
 
 const newScan = () => ({
-  inputs: [], tools: {}, tin: {}, firstT: null, lastT: null, wrote: false, user: false, start: Infinity, errCount: 0, turns: 0, afterIntr: 0, toolUses: 0, dateWrote: false, errLines: [],
-  writtenLogs: new Set(),
-  used: new Map(), bashLogs: new Set(), userLines: [], denied: [], bankWrites: new Set(), modified: [], readSet: new Set(),
+  inputs: /** @type {string[]} */ ([]),
+  tools: /** @type {Record<string, string>} */ ({}),
+  tin: /** @type {Record<string, Record<string, any>>} */ ({}),
+  firstT: /** @type {number | null} */ (null),
+  lastT: /** @type {number | null} */ (null),
+  wrote: false, user: false, start: Infinity, errCount: 0, turns: 0, afterIntr: 0, toolUses: 0, dateWrote: false,
+  errLines: /** @type {string[]} */ ([]),
+  writtenLogs: /** @type {Set<string>} */ (new Set()),
+  used: /** @type {Map<string, Set<string>>} */ (new Map()),
+  bashLogs: /** @type {Set<string>} */ (new Set()),
+  userLines: /** @type {string[]} */ ([]),
+  denied: /** @type {string[]} */ ([]),
+  bankWrites: /** @type {Set<string>} */ (new Set()),
+  modified: /** @type {{ path: string, t: number | null, L: number | null, sub: boolean }[]} */ ([]),
+  readSet: /** @type {Set<string>} */ (new Set()),
 });
 
-const useItem = (S, item, how) => { if (item) (S.used.get(item) ?? S.used.set(item, new Set()).get(item)).add(how); };
+const useItem = (/** @type {ScanState} */ S, /** @type {string | null | undefined} */ item, /** @type {string} */ how) => { if (item) /** @type {Set<string>} */ (S.used.get(item) ?? S.used.set(item, new Set()).get(item)).add(how); };
 
+/** @param {ScanState} S @param {number} t */
 function noteTime(S, t) {
   if (t < S.start) S.start = t;
   if (t > 0) { if (S.firstT === null || t < S.firstT) S.firstT = t; if (S.lastT === null || t > S.lastT) S.lastT = t; }
 }
 
+/** @param {ScanState} S @param {any} o @param {any} x */
 function noteUserText(S, o, x) {
   const tx = String(x.text);
   if (!o._noise) S.user = true;
@@ -144,6 +167,7 @@ function noteUserText(S, o, x) {
   if (S.afterIntr > 0) S.afterIntr--;
 }
 
+/** @param {ScanState} S @param {WriteMatchers} M @param {any} o @param {string} command */
 function noteBash(S, M, o, command) {
   S.inputs.push(command);
   for (const p of catPaths(command, M.root)) useItem(S, bankItemOf(p), 'read');
@@ -152,6 +176,7 @@ function noteBash(S, M, o, command) {
   for (const m of command.matchAll(/\bbank(?:\.mjs)?"?\s+backlog\s+(add(?:\s+(?:fix|feat|discuss|spec|chore))?|status|assign|comment|todo|drop|done|release|claim)\s+(?:"([^"]*)"|'([^']*)'|([^\s;&|]+))/g)) S.bankWrites.add(`backlog ${m[1]} ${snip(m[2] ?? m[3] ?? m[4], 60)}`);
 }
 
+/** @param {ScanState} S @param {WriteMatchers} M @param {any} o @param {any} x */
 function noteToolUse(S, M, o, x) {
   const i = x.input || {}; S.toolUses++; S.tools[x.id] = x.name; S.tin[x.id] = i;
   if (/^(Write|Edit)$/.test(x.name) && typeof i.file_path === 'string') {
@@ -166,8 +191,9 @@ function noteToolUse(S, M, o, x) {
   if (x.name === 'Bash' && typeof i.command === 'string') noteBash(S, M, o, i.command);
 }
 
+/** @param {ScanState} S @param {any} x */
 function noteToolError(S, x) {
-  const raw = typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content.map(b => b?.text || '').join('\n') : JSON.stringify(x.content || ''));
+  const raw = typeof x.content === 'string' ? x.content : (Array.isArray(x.content) ? x.content.map((/** @type {any} */ b) => b?.text || '').join('\n') : JSON.stringify(x.content || ''));
   if (/temporarily unavailable, so auto mode cannot determine the safety of/.test(raw)) return;
   if (/denied by .*classifier|permission\.rejected|tool use was rejected|hook (?:error|block)|\bdenied\b.*safety check/i.test(raw)) {
     const i = S.tin[x.tool_use_id] || {}, what = i.command ?? i.file_path;
@@ -177,11 +203,12 @@ function noteToolError(S, x) {
   if (raw === 'aborted') { S.afterIntr = 2; return; }
   if (S.tools[x.tool_use_id] === 'Bash' && /^Exit code 1\b/.test(raw)) return;
   S.errCount++;
-  const ls = raw.split('\n').map(s => s.trim()).filter(Boolean);
+  const ls = raw.split('\n').map((/** @type {string} */ s) => s.trim()).filter(Boolean);
   const line = redact(one(/^Exit code \d+/.test(ls[0]) && ls[1] ? `${ls[0]} | ${ls[1]}` : (ls[0] || raw))).slice(0, 160);
   if (line && !S.errLines.includes(line) && S.errLines.length < 3) S.errLines.push(line);
 }
 
+/** @param {ScanState} S @param {any} o @param {any} x */
 function noteToolResult(S, o, x) {
   if (S.tools[x.tool_use_id] === 'Bash' && SEARCH_RE.test(S.tin[x.tool_use_id]?.command ?? '')) {
     for (const l of textOf(x.content).split('\n')) if (l.includes('\t')) useItem(S, itemOfRel(l.split('\t')[0]), 'search');
@@ -189,8 +216,9 @@ function noteToolResult(S, o, x) {
   if (!o._sub && x.is_error) noteToolError(S, x);
 }
 
+/** @param {ScanState} S @param {string} dir */
 function matchHeadLogs(S, dir) {
-  const headLogs = new Set();
+  const headLogs = /** @type {Set<string>} */ (new Set());
   if (!((!S.wrote || S.dateWrote) && S.inputs.length)) return headLogs;
   for (const f of mds(dir).filter(f => !isStub(f))) {
     try { if (statSync(join(dir, f)).mtimeMs < (S.start === Infinity ? 0 : S.start)) continue; } catch { continue; }
@@ -203,6 +231,7 @@ function matchHeadLogs(S, dir) {
   return headLogs;
 }
 
+/** @param {any} read @param {string} proj @param {string} dir */
 function scanSession(read, proj, dir) {
   const M = writeMatchers(proj, dir), S = newScan();
   for (const o of read.records ?? []) {
@@ -221,6 +250,7 @@ function scanSession(read, proj, dir) {
   return { wrote: S.wrote, user: S.user, errCount: S.errCount, errLines: S.errLines, writtenLogs: S.writtenLogs, stampLogs: S.bashLogs, headLogs, turns: S.turns, toolUses: S.toolUses, userLines, denied: S.denied, bankWrites: [...S.bankWrites], filesText: renderFiles(S.modified, [...S.readSet], snip), itemsText: renderItems(S.used), firstTs: S.firstT === null ? null : new Date(S.firstT).toISOString(), lastTs: S.lastT === null ? null : new Date(S.lastT).toISOString() };
 }
 
+/** @param {any} h @param {string} proj @param {string} cwdDir */
 function stubRun(h, proj, cwdDir) {
   const sid = String(h.session_id || '');
   if (!/^[\w-]{8,}$/.test(sid)) return false;
@@ -248,10 +278,10 @@ function stubRun(h, proj, cwdDir) {
   const name = stub || stubName(S.firstTs ? new Date(S.firstTs) : new Date(), id);
   mkdirSync(dir, { recursive: true });
   const tr = one(read.pointer);
-  const br = one((isDir(h.cwd) ? branch(cwdDir) : read.gitBranch) || '?');
+  const br = one((isDir(h.cwd) ? branch(cwdDir) : /** @type {{ gitBranch?: string }} */ (read).gitBranch) || '?');
   const stubContent = stubText({ event: one(h.hook_event_name || 'hook'), wrote, sid, transcript: tr, cwd: one(h.cwd), branch: br, backlog: backlogLine(claimedItem(proj, br)), body: stubBody(S), sig });
   const prev = stub ? parse(readFileSync(join(dir, stub), 'utf8')) : null;
-  const prevClosed = prev?.fm?.closed, lastMs = Date.parse(S.lastTs);
+  const prevClosed = prev?.fm?.closed, lastMs = Date.parse(/** @type {string} */ (S.lastTs));
   const keepClosed = prevClosed && (!(lastMs > 0) || lastMs <= Date.parse(prevClosed)) ? prevClosed : '';
   const closed = isSessionEnd ? setClosedFrontmatter(stubContent, endIso) : keepClosed ? setClosedFrontmatter(stubContent, keepClosed) : stubContent;
   const withStart = S.firstTs ? setFm(closed, { started: S.firstTs }) : closed;
