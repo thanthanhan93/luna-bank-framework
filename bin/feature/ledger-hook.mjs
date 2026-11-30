@@ -12,6 +12,7 @@ import { hasFlag, readFlag, splitCommandSegments } from '../infra/shell-parse.mj
 
 const REVIEWER_ROLES = new Set(['reviewer', 'thermo-nuclear-reviewer', 'thermo-nuclear-code-quality-review-subagent', 'thermo-nuclear-review-subagent']);
 const AGENT_TOOLS = new Set(['Agent', 'Subagent', 'invoke_subagent']);
+const SHELL_CLAUSE_PREFIXES = new Set(['do', 'then', 'else']);
 const CLI_MAP = { antigravity: 'agy', claude: 'claude', opencode: 'opencode', agy: 'agy' };
 const VERDICT_MAP = {
   APPROVE: 'APPROVE',
@@ -88,18 +89,54 @@ function responseText(resp) {
   return '';
 }
 
-/** @param {unknown} resp */
-function parseOrcaWorkerStartOutput(resp) {
-  /** @type {Record<string, any> | null} */
-  let obj = resp && typeof resp === 'object' ? /** @type {Record<string, any>} */ (resp) : null;
-  if (!obj && typeof resp === 'string') {
-    try { obj = JSON.parse(resp); } catch {}
-  }
-  const r = obj?.result && typeof obj.result === 'object' ? obj.result : obj;
-  const text = responseText(resp);
-  const dispatchId = r?.dispatchId ?? r?.dispatch_id ?? (text.match(/\b(ctx_[a-f0-9]+)\b/)?.[1] || null);
-  const terminal = r?.terminal ?? (text.match(/\b(term_[a-f0-9-]+)\b/)?.[1] || null);
+/** @param {unknown} obj @returns {{ dispatchId: string, terminal: string | null } | null} */
+function extractStartEntry(obj) {
+  if (!obj || typeof obj !== 'object') return null;
+  const rec = /** @type {Record<string, any>} */ (obj);
+  const r = rec.result && typeof rec.result === 'object' ? rec.result : rec;
+  const dispatchId = typeof r.dispatchId === 'string' ? r.dispatchId : (typeof r.dispatch_id === 'string' ? r.dispatch_id : null);
+  if (!dispatchId) return null;
+  const terminal = typeof r.terminal === 'string' ? r.terminal : null;
   return { dispatchId, terminal };
+}
+
+/** @param {unknown} resp @returns {Array<{ dispatchId: string, terminal: string | null }>} */
+function parseOrcaWorkerStartOutputs(resp) {
+  const direct = extractStartEntry(resp);
+  if (direct) return [direct];
+  const text = responseText(resp);
+  if (!text) return [];
+  try {
+    const parsed = extractStartEntry(JSON.parse(text));
+    if (parsed) return [parsed];
+  } catch {}
+  /** @type {Array<{ dispatchId: string, terminal: string | null }>} */
+  const out = [];
+  const seen = new Set();
+  for (const line of text.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('{')) continue;
+    let parsed = null;
+    try { parsed = extractStartEntry(JSON.parse(trimmed)); } catch {}
+    if (parsed && !seen.has(parsed.dispatchId)) {
+      seen.add(parsed.dispatchId);
+      out.push(parsed);
+    }
+  }
+  if (out.length) return out;
+  const matches = [...text.matchAll(/\b(ctx_[a-f0-9]+)\b/g)];
+  for (let i = 0; i < matches.length; i++) {
+    const dispatchId = matches[i][1];
+    if (seen.has(dispatchId)) continue;
+    seen.add(dispatchId);
+    const start = matches[i].index ?? 0;
+    const end = i + 1 < matches.length ? (matches[i + 1].index ?? text.length) : text.length;
+    const slice = text.slice(start, end);
+    const terminal = slice.match(/\b(term_[a-f0-9-]+)\b/)?.[1]
+      || (matches.length === 1 ? (text.match(/\b(term_[a-f0-9-]+)\b/)?.[1] || null) : null);
+    out.push({ dispatchId, terminal });
+  }
+  return out;
 }
 
 /** @param {Record<string, any>} event @param {HookCtx} ctx */
@@ -131,12 +168,11 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   );
 }
 
-/** @param {string | null} dispatchId @param {NodeJS.ProcessEnv} env */
-function lookupOrcaTerminal(dispatchId, env) {
-  if (!dispatchId) return null;
+/** @param {string[]} args @param {NodeJS.ProcessEnv} env */
+function runOrcaJson(args, env) {
   let raw = '';
   try {
-    raw = execFileSync('orca', ['orchestration', 'worker-show', '--dispatch', dispatchId, '--json'], {
+    raw = execFileSync('orca', args, {
       env,
       encoding: 'utf8',
       timeout: cfg('timeouts.orca_ms'),
@@ -145,20 +181,44 @@ function lookupOrcaTerminal(dispatchId, env) {
   } catch {
     return null;
   }
-  try {
-    const t = JSON.parse(raw)?.result?.terminal;
-    return typeof t === 'string' && isValidHandle(t) ? t : null;
-  } catch {
-    return null;
-  }
+  let parsed = null;
+  try { parsed = JSON.parse(raw); } catch { return null; }
+  return parsed && typeof parsed === 'object' ? parsed.result ?? null : null;
 }
 
-/** @param {{ tokens: string[], heredocIdx: number, op?: string }} seg @param {{ heredocIdx: number } | null} prevSeg @param {string[]} heredocs @param {Record<string, any>} event @param {HookCtx} ctx */
-function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, cli }) {
+/**
+ * @param {string | null} dispatchId
+ * @param {NodeJS.ProcessEnv} env
+ * @param {{ needSpec?: boolean, taskCache?: Map<string, { terminal: string | null, spec: string }> }} [opts]
+ * @returns {{ terminal: string | null, spec: string }}
+ */
+function lookupOrcaWorker(dispatchId, env, { needSpec = false, taskCache } = {}) {
+  if (!dispatchId) return { terminal: null, spec: '' };
+  const cached = taskCache?.get(dispatchId);
+  if (cached && (!needSpec || cached.spec)) return cached;
+  const info = runOrcaJson(['orchestration', 'worker-show', '--dispatch', dispatchId, '--json'], env);
+  if (!info || typeof info !== 'object') return { terminal: null, spec: '' };
+  const terminal = typeof info.terminal === 'string' && isValidHandle(info.terminal) ? info.terminal : null;
+  let spec = typeof info.spec === 'string' ? info.spec : (typeof info.task?.spec === 'string' ? info.task.spec : '');
+  if (needSpec && !spec && typeof info.runId === 'string' && info.runId) {
+    const taskList = runOrcaJson(['orchestration', 'task-list', '--run', info.runId, '--json', '--full'], env);
+    const tasks = Array.isArray(taskList?.tasks) ? taskList.tasks : [];
+    for (const t of tasks) {
+      if (!t || typeof t !== 'object') continue;
+      const tSpec = typeof t.spec === 'string' ? t.spec : '';
+      const tTerm = typeof t.assignee_handle === 'string' && isValidHandle(t.assignee_handle) ? t.assignee_handle : null;
+      const tDisp = typeof t.dispatch_id === 'string' ? t.dispatch_id : (typeof t.dispatchId === 'string' ? t.dispatchId : '');
+      if (tDisp && taskCache) taskCache.set(tDisp, { terminal: tTerm, spec: tSpec });
+      if (((info.taskId && t.id === info.taskId) || (tDisp && tDisp === dispatchId)) && tSpec) spec = tSpec;
+    }
+  }
+  return { terminal, spec };
+}
+
+/** @param {{ tokens: string[], heredocIdx: number, op?: string }} seg @param {{ heredocIdx: number } | null} prevSeg @param {string[]} heredocs @param {Record<string, any>} event @param {HookCtx} ctx @param {Array<{ dispatchId: string, terminal: string | null }>} dispatches */
+function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, cli }, dispatches) {
+  if (!dispatches.length) return;
   const { tokens } = seg;
-  const parsed = parseOrcaWorkerStartOutput(event.tool_response);
-  const { dispatchId } = parsed;
-  if (!dispatchId) return;
   const rawAgent = readFlag(tokens, '--agent');
   const targetCli = CLI_MAP[/** @type {keyof typeof CLI_MAP} */ (rawAgent.toLowerCase())] || rawAgent || cli;
   const model = readFlag(tokens, '--model') || null;
@@ -176,32 +236,47 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
       if (existsSync(absSpec)) try { specText = readFileSync(absSpec, 'utf8'); } catch {}
     }
   }
-  const role = roleFromSpec(specText);
-  const knownRole = Boolean(roleMode(role));
-  const terminal = parsed.terminal || (knownRole ? lookupOrcaTerminal(dispatchId, env) : null);
-  if (knownRole && terminal && isValidHandle(terminal)) {
-    try { writeRoleEntry(terminal, role, { bank }); } catch {}
-  }
+  const baseRole = roleFromSpec(specText);
+  const needSpec = baseRole === '?' && Boolean((specFile && specFile !== '-' && !specText) || specText.includes('$'));
   const targetDir = wtPath && existsSync(wtPath) ? wtPath : cwd;
   const br = branch(targetDir) || undefined;
   const proj = project(targetDir);
   const item = proj && br && br !== '?' && br !== 'HEAD' ? claimedBy(proj, br, bank) : undefined;
-  const detail = `via=orca role=${role} cli=${targetCli} model=${model || '-'} effort=${effort || '-'} dispatch=${dispatchId}`;
-  appendAction(
-    {
-      action: 'dispatch',
-      ...(proj ? { project: proj } : {}),
-      cli: targetCli,
-      session: event.session_id || '',
-      ...(terminal ? { actor: terminal } : {}),
-      role,
-      ...(br ? { branch: br } : {}),
-      ...(item ? { item } : {}),
-      detail,
-      meta: { via: 'orca', target_cli: targetCli, model, effort, child_session: null, dispatch_id: dispatchId, terminal },
-    },
-    { bank, cwd: targetDir, env },
-  );
+  /** @type {Map<string, { terminal: string | null, spec: string }>} */
+  const taskCache = new Map();
+  for (const { dispatchId, terminal: parsedTerminal } of dispatches) {
+    let role = baseRole;
+    let terminal = parsedTerminal;
+    if (needSpec) {
+      const looked = lookupOrcaWorker(dispatchId, env, { needSpec: true, taskCache });
+      if (looked.spec) {
+        const recovered = roleFromSpec(looked.spec);
+        if (recovered !== '?') role = recovered;
+      }
+      if (!terminal && looked.terminal) terminal = looked.terminal;
+    }
+    const knownRole = Boolean(roleMode(role));
+    if (knownRole && !terminal) terminal = lookupOrcaWorker(dispatchId, env, { needSpec: false, taskCache }).terminal;
+    if (knownRole && terminal && isValidHandle(terminal)) {
+      try { writeRoleEntry(terminal, role, { bank }); } catch {}
+    }
+    const detail = `via=orca role=${role} cli=${targetCli} model=${model || '-'} effort=${effort || '-'} dispatch=${dispatchId}`;
+    appendAction(
+      {
+        action: 'dispatch',
+        ...(proj ? { project: proj } : {}),
+        cli: targetCli,
+        session: event.session_id || '',
+        ...(terminal ? { actor: terminal } : {}),
+        role,
+        ...(br ? { branch: br } : {}),
+        ...(item ? { item } : {}),
+        detail,
+        meta: { via: 'orca', target_cli: targetCli, model, effort, child_session: null, dispatch_id: dispatchId, terminal },
+      },
+      { bank, cwd: targetDir, env },
+    );
+  }
 }
 
 /** @param {string[]} tokens @param {Record<string, any>} event @param {HookCtx} ctx */
@@ -335,11 +410,24 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
     if (tool === 'Bash') {
       const cmd = String(/** @type {{ command?: unknown } | undefined} */ (event.tool_input)?.command ?? '');
       const { segments, heredocs } = splitCommandSegments(cmd);
-      for (let i = 0; i < segments.length; i++) {
-        const seg = segments[i];
+      const normalized = segments.map(seg => {
+        let tokens = seg.tokens;
+        while (tokens.length && SHELL_CLAUSE_PREFIXES.has(tokens[0])) tokens = tokens.slice(1);
+        while (tokens.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0])) tokens = tokens.slice(1);
+        return { ...seg, tokens };
+      });
+      const workerStartCount = normalized.filter(s => s.tokens[0] === 'orca' && s.tokens[1] === 'orchestration' && s.tokens[2] === 'worker-start').length;
+      const startOutputs = workerStartCount > 0 ? parseOrcaWorkerStartOutputs(event.tool_response) : [];
+      let workerStartIdx = 0;
+      for (let i = 0; i < normalized.length; i++) {
+        const seg = normalized[i];
         const { tokens } = seg;
         if (tokens[0] === 'orca' && tokens[1] === 'orchestration' && tokens[2] === 'worker-start') {
-          handleOrcaWorkerStart(seg, i > 0 ? segments[i - 1] : null, heredocs, event, { bank, cwd, env, cli });
+          const dispatches = workerStartCount === 1
+            ? startOutputs
+            : (startOutputs[workerStartIdx] ? [startOutputs[workerStartIdx]] : []);
+          workerStartIdx++;
+          handleOrcaWorkerStart(seg, i > 0 ? normalized[i - 1] : null, heredocs, event, { bank, cwd, env, cli }, dispatches);
         } else if (tokens[0] === 'orca' && tokens[1] === 'orchestration' && tokens[2] === 'send' && hasFlag(tokens, '--type')) {
           handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli });
         } else if ((tokens[0] === 'gh' || tokens[0] === 'gh-axi') && tokens[1] === 'pr' && tokens[2] === 'create') {
