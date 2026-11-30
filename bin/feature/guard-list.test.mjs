@@ -10,10 +10,16 @@ import { main as showMain } from './guard-show.mjs';
 
 const NOW = new Date('2026-11-02T10:00:00Z');
 const DAY = '2026-11-02';
+/** @param {string} guard @param {string} kind @param {Record<string, unknown>} [extra] */
 const sig = (guard, kind, extra = {}) => ({ guard, version: 'ffffffff', kind, ...extra });
 
+/** @param {() => Promise<number>} fn */
 async function capture(fn) {
-  const out = [], err = [], log = console.log, error = console.error;
+  /** @type {string[]} */
+  const out = [];
+  /** @type {string[]} */
+  const err = [];
+  const log = console.log, error = console.error;
   console.log = (...a) => out.push(a.join(' '));
   console.error = (...a) => err.push(a.join(' '));
   try {
@@ -21,6 +27,7 @@ async function capture(fn) {
     return { code, out: out.join('\n'), err: err.join('\n') };
   } finally { console.log = log; console.error = error; }
 }
+/** @param {string} line */
 const cells = line => line.split(/ {2,}/);
 
 test('list: one row per guard with counts, last fire date and behaviour', async () => {
@@ -72,10 +79,12 @@ test('list: behaviour with quotes, a newline and unicode stays on one row, clipp
   const r = await capture(() => main([], { bank: b }));
   assert.equal(r.out.split('\n').length, 1 + 2);
   const row = r.out.split('\n').find(l => l.startsWith('quoted'));
+  assert.ok(row);
   const text = row.slice(row.indexOf('say'));
   assert.ok(text.startsWith('say "hi" next é 日本'), text);
   assert.ok([...text].length <= 60 && text.endsWith('…'), text);
   const guards = readGuards(b);
+  assert.ok(guards[1].fm);
   guards[1].fm.behaviour = 'line one\nline two\r\n"q" é';
   const lines = listLines(guards, []);
   assert.equal(lines.length, 3);
@@ -92,6 +101,7 @@ test('list: --scope filters, --json prints one JSON line, unknown flag exits 2 w
   assert.deepEqual(scoped.out.split('\n').map(l => cells(l)[0]), ['id', 'p1']);
   const json = await capture(() => main(['--json'], { bank: b }));
   assert.equal(json.out.split('\n').length, 1);
+  /** @type {{ id: string, runs: number, last: string }[]} */
   const arr = JSON.parse(json.out);
   assert.deepEqual(arr.map(x => x.id), ['g1', 'p1']);
   assert.deepEqual(Object.keys(arr[0]), ['id', 'scope', 'effect', 'runs', 'fires', 'errors', 'last', 'changed', 'unchanged', 'failed', 'behaviour']);

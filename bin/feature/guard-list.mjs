@@ -9,8 +9,13 @@ import { one } from '../infra/util.mjs';
 
 const HEADER = ['id', 'scope', 'effect', 'runs', 'fires', 'errors', 'last', 'behaviour'];
 const USAGE = 'usage: bank.mjs guard list [--scope <scope>] [--json]';
+/** @typedef {ReturnType<typeof readGuards>[number]} Guard */
+/** @typedef {ReturnType<typeof readSignals>} Signals */
+
+/** @param {string} a @param {string} b */
 const cmp = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
+/** @param {Guard} g @param {Signals} recs */
 function rowOf(g, recs) {
   const effect = String(g.fm?.effect ?? '-'), t = tally(recs, g.id);
   return {
@@ -21,8 +26,10 @@ function rowOf(g, recs) {
   };
 }
 
+/** @param {Guard[]} guards @param {Signals} recs */
 export const rowsOf = (guards, recs) => [...guards].sort((a, b) => cmp(a.scope, b.scope) || cmp(a.id, b.id)).map(g => rowOf(g, recs));
 
+/** @param {Guard[]} guards @param {Signals} recs */
 export function listLines(guards, recs) {
   const table = [HEADER, ...rowsOf(guards, recs).map(r => [
     r.id, r.scope, r.effect, String(r.runs),
@@ -33,6 +40,7 @@ export function listLines(guards, recs) {
   return table.map(r => r.map((c, i) => (i === r.length - 1 ? c : c + ' '.repeat(w[i] - [...c].length))).join('  ').trimEnd());
 }
 
+/** @param {string[]} args @param {{ bank?: string }} [ctx] */
 export async function main(args, ctx) {
   let scope = '', json = false;
   for (let i = 0; i < args.length; i++) {
@@ -43,8 +51,8 @@ export async function main(args, ctx) {
   const bank = ctx?.bank ?? BANK;
   if (!existsSync(bank)) { console.error(NO_BANK); return 2; }
   const guards = readGuards(bank).filter(g => !scope || g.scope === scope);
-  let recs = /** @type {ReturnType<typeof readSignals>} */ ([]);
-  try { recs = readSignals(bank); } catch (e) { console.error(`bank: guard list: signals unreadable (${e.code ?? e.message})`); }
+  let recs = /** @type {Signals} */ ([]);
+  try { recs = readSignals(bank); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); console.error(`bank: guard list: signals unreadable (${err.code ?? err.message})`); }
   if (!guards.length) { console.log('no guards'); return 0; }
   if (json) {
     console.log(JSON.stringify(rowsOf(guards, recs).map(({ id, scope: s, effect, runs, fires, errors, last, changed, unchanged, failed, behaviour }) => ({ id, scope: s, effect, runs, fires, errors, last, changed, unchanged, failed, behaviour }))));

@@ -9,14 +9,22 @@ import { load2 } from '../infra/fs.mjs';
 import { one } from '../infra/util.mjs';
 
 const USAGE = 'usage: bank.mjs guard show <id> [--scope <scope>]';
-const join2 = (v, sep) => (v == null ? [] : [].concat(v)).map(x => one(x)).join(sep);
+/** @typedef {ReturnType<typeof readGuards>[number]} Guard */
+/** @typedef {ReturnType<typeof readSignals>} Signals */
+
+/** @param {unknown} v @param {string} sep */
+const join2 = (v, sep) => (v == null ? [] : /** @type {unknown[]} */ ([]).concat(v)).map(x => one(x)).join(sep);
+/** @param {string} text */
 const indent = text => {
   const t = text.replace(/\r\n/g, '\n').replace(/\n$/, '');
   return t.trim() === '' ? ['  (empty)'] : t.split('\n').map(l => '  ' + l);
 };
+/** @param {string} dir */
 const fixtureCount = dir => { try { return readdirSync(join(dir, 'fixtures')).filter(f => f.endsWith('.json')).length; } catch { return 0; } };
+/** @param {{ runs: number, fires: number, errors: number }} t */
 const counts = t => `runs=${t.runs} fires=${t.fires} errors=${t.errors}`;
 
+/** @param {Guard} guard @param {Signals} recs */
 export async function showLines(guard, recs) {
   const fm = guard.fm ?? {}, effect = String(fm.effect ?? '');
   const out = [
@@ -38,6 +46,7 @@ export async function showLines(guard, recs) {
   return out;
 }
 
+/** @param {string[]} args @param {{ bank?: string }} [ctx] */
 export async function main(args, ctx) {
   let id = '', scope = '';
   for (let i = 0; i < args.length; i++) {
