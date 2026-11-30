@@ -186,7 +186,9 @@ Read more about storage layout in [memory bank](memory-bank.md).
 - **Abrupt stops:** `log-sweep` on the next session open backs up qualifying sessions from the last `7` days, up to `20` sessions per run (skipping live or already-closed sessions).
 - **When no stub is written:** missing bank or undetermined project; session has no valid user text; `cwd` is in a temporary directory while the bank is not; or the session is an identified worker.
 
-### What differs between CLIs?
+### What differs between CLIs? (CLI parity)
+
+All three CLIs share the same bank commands but differ in the host events they expose (details in `docs/spec/memory/adapters.md`, `adapters/agy/README.md`, and `/overview/04-adapter-parity.html`):
 
 | Topic | Claude Code | opencode | agy |
 |---|---|---|---|
@@ -213,6 +215,18 @@ Read more about storage layout in [memory bank](memory-bank.md).
     - **Background jobs fail or do not run:** the session continues; check curate/sync messages and run `bank check`.
 
     **Sources and scope:** `docs/spec/memory/README.md` (definitions of context, log, stub, sync), `docs/spec/memory/adapters.md` (events, failure branches, parity), `docs/spec/memory/role-context.md` (role-based context), `hooks/hooks.json`, `config/defaults.json`. Actual behavior depends on CLI version, configuration, and bank data; this page does not claim every branch has been live-probed.
+
+## Git hooks (`hooks/git/`)
+
+Beyond CLI hooks, `bank setup` installs three git hooks from `hooks/git/` into the checkout's shared git hooks directory:
+
+| Git hook | When it runs | What it does |
+|---|---|---|
+| `post-checkout` | Creating a new worktree (`$1` is zero SHA) | Copies `graphify-out/` from the main checkout when `meta.json` matches `HEAD`, or runs `graphify update`/`extract` and writes the `graphify-out/meta.json` stamp. |
+| `post-commit` | After every `git commit` | Records the commit in the ledger via `bank ledger add --action commit` (fail-open). |
+| `post-merge` | After every `git merge` | Records the merge via `bank ledger add --action merge` (fail-open), then runs `graphify extract` + `cluster-only` and updates `graphify-out/meta.json`. |
+
+When the destination is absent or already our symlink, `bank setup` creates a direct symlink. When the destination is a real foreign hook file, setup preserves its existing content and appends a marked chain block (`bank-hook-chain-start` / `bank-hook-chain-end`) invoking the framework hook fail-open; a foreign symlink is reported as `conflict` for you to resolve before rerunning.
 
 ## Glossary
 

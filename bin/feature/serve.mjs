@@ -41,6 +41,18 @@ const guideStale = () => {
   return srcs.some(f => { try { return lstatSync(f).mtimeMs > built; } catch { return false; } });
 };
 const guideBuild = () => /** @type {Promise<void>} */ (new Promise((ok, no) => execFile(GUIDE_BUILD_CMD, GUIDE_BUILD_ARGS, { cwd: repoRoot(), timeout: cfg('serve.guide_build_timeout_ms') }, (e, stdout, stderr) => e ? no(Object.assign(e, { stderr })) : ok())));
+const serveStatic = (root, relPath, send, fallback = '') => {
+  try {
+    const resolvedRoot = realpathSync(root);
+    let f = realpathSync(join(resolvedRoot, decodeURIComponent(relPath) || fallback));
+    if (lstatSync(f).isDirectory()) {
+      if (!fallback) return send(404, 'not found');
+      f = realpathSync(join(f, fallback));
+    }
+    if (!inRoot(resolvedRoot, f) || !lstatSync(f).isFile()) return send(404, 'not found');
+    return send(200, readFileSync(f), GUIDE_TYPES[extname(f).toLowerCase()] ?? 'application/octet-stream');
+  } catch { return send(404, 'not found'); }
+};
 const guide = async (pathname, send) => {
   const root = join(repoRoot(), 'site');
   if (guideBuilding) { /* a rebuild is already writing site/; serve what is there */ }
@@ -54,13 +66,9 @@ const guide = async (pathname, send) => {
     p.on('close', code => { guideBuilding = false; if (code) console.log(`bank ui: guide rebuild failed (exit ${code}); run: ${GUIDE_BUILD_HINT}`); });
     p.unref();
   }
-  try {
-    let f = realpathSync(join(root, decodeURIComponent(pathname.replace(/^\/guide\/?/, '')) || 'index.html'));
-    if (lstatSync(f).isDirectory()) f = realpathSync(join(f, 'index.html'));
-    if (!inRoot(root, f) || !lstatSync(f).isFile()) return send(404, 'not found');
-    return send(200, readFileSync(f), GUIDE_TYPES[extname(f).toLowerCase()] ?? 'application/octet-stream');
-  } catch { return send(404, 'not found'); }
+  return serveStatic(root, pathname.replace(/^\/guide\/?/, ''), send, 'index.html');
 };
+const overview = (pathname, send) => serveStatic(join(repoRoot(), 'docs', 'overview'), pathname.replace(/^\/overview\/?/, ''), send);
 
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } };
 const walk = (d, top = '') => filesDeep(d, /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: f => bankFile(top + f) })));
@@ -285,6 +293,7 @@ const server = createServer(async (req, res) => {
   if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'bad host');
   if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
   if (req.method === 'GET' && (u.pathname === '/guide' || u.pathname.startsWith('/guide/'))) return guide(u.pathname, send);
+  if (req.method === 'GET' && (u.pathname === '/overview' || u.pathname.startsWith('/overview/'))) return overview(u.pathname, send);
   try {
     switch (`${req.method} ${u.pathname}`) {
       case 'GET /': return send(200, readFileSync(new URL('./serve.html', import.meta.url)), 'text/html; charset=utf-8');
