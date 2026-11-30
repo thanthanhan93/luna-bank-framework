@@ -64,12 +64,6 @@ flowchart TD
     C --> E["Gộp xếp hạng RRF<br/>trả tối đa k note"]:::rank
     D --> E
     E --> F["Mở note và kiểm chứng source"]:::user
-
-    classDef user fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef index fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef fts fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef sem fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef rank fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
 Mặc định `bank search` gộp thứ hạng từ FTS và semantic search rồi trả về tối đa 5 note (`search.default_k_count`).
@@ -101,13 +95,6 @@ flowchart TD
     D --> E["Dịch từ tìm sang tiếng Anh"]:::user
     A --> F{"Search lỗi hoặc thoát khác 0?"}:::decision
     F -->|"Có"| G["Fallback: rg -i trong knowledge/"]:::fallback
-
-    classDef index fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef decision fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef fts fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef warn fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef fallback fill:#fce4ec,stroke:#c62828,color:#b71c1c
-    classDef user fill:#f1f5f9,stroke:#475569,color:#0f172a
 ```
 
 | Dấu hiệu | Search làm gì | Cách tiếp tục |

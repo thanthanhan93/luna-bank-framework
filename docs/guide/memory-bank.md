@@ -97,12 +97,6 @@ flowchart TD
     C -->|"Thường trực, skill không tìm được"| R["rules/<br/>bạn duyệt"]:::rule
     C -->|"Cần kiểm tra theo sự kiện"| G["guards/"]:::guard
     C -->|"Chưa đủ điều kiện"| W2["Lessons: trong log (work/)"]:::work
-
-    classDef knowledge fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef work fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef skill fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef rule fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef guard fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
 | Điều cần lưu | Nơi phù hợp | Điều kiện hoặc nhánh khác |
@@ -130,9 +124,6 @@ flowchart TD
     D -->|"Có"| E{"Tìm lại dễ trong repo?<br/>Pointer được miễn"}:::knowledge
     E -->|"Có"| X
     E -->|"Không"| K["Ghi vào knowledge/"]:::knowledge
-
-    classDef knowledge fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef work fill:#f1f5f9,stroke:#475569,color:#0f172a
 ```
 
 ### Ví dụ: vòng đời đọc, ghi và hủy hiệu lực một knowledge note
@@ -179,11 +170,6 @@ flowchart LR
     WR -->|"Đóng phiên"| CL["Đóng log khi bạn báo kết thúc"]:::work
     CL --> CU["Curate archive log & stub<br/>+ đề xuất note/rule/skill"]:::skill
     WR -->|"Backlog item"| BL["todo → ready → running<br/>→ review / blocked → done"]:::store
-
-    classDef work fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef rule fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef skill fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef store fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ### Ví dụ: một phiên làm việc ghi và để lại gì trong `work/`

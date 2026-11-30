@@ -52,13 +52,6 @@ flowchart TD
     F --> G{"Guard quyết định kích hoạt?"}:::decision
     G -->|"Không"| D
     G -->|"Có"| H["4. Thực thi effect: block hoặc inject"]:::fire
-
-    classDef cli fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef dispatch fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef decision fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef check fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef skip fill:#f8fafc,stroke:#94a3b8,color:#475569
-    classDef fire fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
 Khi một sự kiện đến, dispatcher xét từng guard thuộc `global` và project hiện tại theo đúng bốn bước trên.

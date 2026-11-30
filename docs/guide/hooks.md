@@ -53,10 +53,6 @@ flowchart LR
     D --> B
     C -->|"Chưa"| B
     B --> E["Đóng phiên<br/>log-stub + sync --bg"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ## Đầu phiên agent nhận gì?
@@ -73,11 +69,6 @@ flowchart TD
     D --> E
     E --> F["Agent nhận phần được bật<br/>và có dữ liệu"]:::context
     A --> G["Việc nền: skills-sync, log-sweep,<br/>backlog sync, audit, curate-bg"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 Sơ đồ mô tả các nhóm lệnh được đăng ký, không khẳng định thứ tự hoàn thành giữa các hook.
@@ -119,10 +110,6 @@ flowchart TD
     B -->|"rules (20.000 ký tự)"| C["Giữ rule nguyên vẹn<br/>liệt kê đường dẫn rule còn lại"]:::context
     B -->|"skills (cảnh báo 16.000 ký tự)"| D["Bỏ bớt mục cuối<br/>ghi số mục chưa liệt kê"]:::context
     B -->|"Subagent Claude Code (20.000 ký tự)"| E["Bỏ skills, giữ rules<br/>báo qua stderr"]:::guard
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
 | Phần | Ngưỡng mặc định | Khi chạm ngưỡng |
@@ -153,12 +140,6 @@ flowchart LR
     G -->|"Nhắc / hướng dẫn"| I["Đưa thêm vào context"]:::context
     G -->|"Vi phạm quy tắc"| B["Chặn kèm lý do"]:::block
     G -.->|"Guard lỗi / quá hạn"| F["Thường không chặn<br/>(guard khác vẫn có thể chặn)"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 | Thời điểm | Guard | Điều bạn thấy |
@@ -197,10 +178,6 @@ flowchart TD
     B --> C["2. log-stub đóng dấu log thực<br/>closed, session, cwd"]:::bg
     C --> D["3. sync --bg đồng bộ bank"]:::bg
     X["Phiên dừng đột ngột"]:::block -.-> S["Lần mở sau: log-sweep<br/>7 ngày gần nhất, tối đa 20 phiên"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 Trên Claude Code, `SessionEnd` chạy lần lượt: `log-stub` ghi stub (có thể đã cập nhật trước đó khi nén) -> đóng dấu `closed:`, `session:`, `cwd:` lên log ghi bằng `Write`/`Edit` (log tìm qua Bash hoặc heading không được thêm `closed:`) -> `sync --bg` đồng bộ bank ở nền.

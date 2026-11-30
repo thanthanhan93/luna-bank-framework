@@ -45,11 +45,6 @@ flowchart LR
     SN --> RP["Report<br/>Tính 54 measure khi đọc"]:::compute
     RP --> DB["Dashboard<br/>Trang HTML 4 tab + thuật ngữ"]:::compute
     RP --> AU["Audit & Judge<br/>Đối chiếu ngưỡng bạn duyệt"]:::decision
-
-    classDef source fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef collect fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef compute fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef decision fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
 ## Khi nào snapshot chạy và thu thập gì?
@@ -68,11 +63,6 @@ flowchart TD
     LK -->|"Sẵn sàng"| RUN["Chạy các collector"]:::collect
     RUN -->|"Một nguồn lỗi"| PART["Ghi phần thành công,<br/>đánh dấu thiếu một phần"]:::warn
     RUN -->|"Mọi nguồn xong"| OK["Ghi snapshot marker<br/>vào audit/history.jsonl"]:::compute
-
-    classDef source fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef collect fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef compute fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef warn fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 - **Tự động ở nền.** Khi bắt đầu session, hệ thống kiểm tra snapshot đã đến hạn chưa (`--due --bg`) và có thể chạy thu thập ở nền mà không làm nghẽn phiên.
@@ -276,12 +266,6 @@ flowchart TD
     P --> DEC{"4. Bạn quyết định<br/>từng finding"}:::decision
     DEC -->|"Chấp nhận / Để sau"| BL["Ghi quyết định +<br/>tạo backlog item"]:::collect
     DEC -->|"Bác bỏ"| REJ["Ghi nhận bác bỏ<br/>cùng ngày"]:::source
-
-    classDef source fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef collect fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef compute fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef decision fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef warn fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 ### Quy trình audit và kiểm tra Judge theo từng bước

@@ -59,12 +59,6 @@ flowchart LR
     H -->|"Đã giải quyết"| C["Lưu archive và sync bank"]:::bank
     H -->|"Còn mục bị giữ"| K["Log ở lại log/"]:::fail
     A -.->|"Run lỗi"| K
-
-    classDef prep fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef agent fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef human fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef bank fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef fail fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 ## Log nào được chọn và đóng gói thế nào?
@@ -83,10 +77,6 @@ flowchart LR
     B -->|"Không biết"| C{"Im lặng >= 2 giờ?"}:::gate
     C -->|"Có"| Z
     C -->|"Không"| O
-
-    classDef gate fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef bank fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef fail fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 1. **`closed:` hợp lệ.** Với log, `mtime` không được vượt mốc `closed` quá `windows.log_closed_tolerance_ms` (`5` giây). Với stub, chỉ cần có mốc `closed:` hợp lệ.
@@ -110,10 +100,6 @@ flowchart TD
     B -->|"Chưa đủ / chờ"| D["Chưa chạy"]:::fail
     C --> E["prep --one-batch: gom batch cũ nhất"]:::prep
     E --> F["Log mới hơn chờ lượt sau"]:::prep
-
-    classDef gate fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef prep fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef fail fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 - **Chạy nền (`curate-bg`).** `gate()` đòi dự án có ít nhất `curate.trigger_logs_count` (`8`) log settled chưa bị giữ và đã hết `cooldown` (`6` giờ sau lỗi chạy nền). `pick()` chọn dự án có log settled cũ nhất.
@@ -151,12 +137,6 @@ flowchart TD
     D --> E
     E -->|"Đạt"| F["ready: chờ bạn duyệt"]:::human
     E -->|"Lỗi sau retry"| G["failed + findings.jsonl"]:::fail
-
-    classDef prep fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef agent fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef gate fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef human fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef fail fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 1. **Extract và validate.** `curate-extractor` ghi claim theo batch; pool chạy tối đa `curate.bg_parallel_count` (`4`) batch (run do driver khởi tạo chỉ có 1 batch). `validate` kiểm tra dòng nguồn và nhãn; batch lỗi được thử lại một lần.
@@ -250,10 +230,6 @@ flowchart LR
     A["Cặp log và stub cùng session"] --> B{"Mọi đầu ra đã giải quyết?"}:::gate
     B -->|"Notes applied/skipped<br/>Drafts approved/declined/skipped<br/>Hoặc noise"| C["Chuyển nguyên byte vào archive/"]:::bank
     B -->|"Còn mục dropped, refused,<br/>vetoed, secret hoặc chưa duyệt"| D["Cả cặp ở lại log/"]:::fail
-
-    classDef gate fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef bank fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef fail fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 !!! danger "Log không bao giờ bị xóa hay sửa nội dung khi lưu kho"

@@ -8,10 +8,6 @@
 flowchart LR
     S["1. Static\nReads code and text\nRuns no behavior"]:::static --> D["2. Dynamic\nRuns code, hooks, UI\nRuns prompt eval"]:::dynamic
     D --> F["3. Formal\nChecks all reachable states\nVia TLA+ model"]:::formal
-
-    classDef static fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef formal fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
 <div class="grid cards" markdown>
@@ -99,8 +95,6 @@ flowchart LR
     K --> D["Drive\nRun CLI / hooks / UI"]:::dynamic
     D --> E["Evidence\nSave logs & read-only state"]:::dynamic
     E --> C["cleanup\nDelete /tmp/bank-verify-*, keep evidence"]:::dynamic
-
-    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
 ### Example: one `verify` session on the `bank` CLI
@@ -177,9 +171,6 @@ Full harness flags and output formats are documented in `eval/README.md`.
 flowchart LR
     S["1. Static (no model)\nnode eval/static/static.mjs"]:::static --> P["2. Probe / Trigger (few calls)\nprobe.mjs or trigger.mjs"]:::dynamic
     P --> A["3. A/B or Live smoke\nCompare vs origin/main or sandbox"]:::dynamic
-
-    classDef static fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef dynamic fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
 ### Example: checking a reworded prompt line

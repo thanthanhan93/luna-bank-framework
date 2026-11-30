@@ -49,12 +49,6 @@ flowchart TD
     review -. "Waiting on you" .-> blocked
     blocked -. "Resume" .-> work
     review --> done["Complete<br/>done"]:::done
-
-    classDef input fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef work fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef review fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef blocked fill:#fce4ec,stroke:#c62828,color:#b71c1c
-    classDef done fill:#f1f5f9,stroke:#475569,color:#0f172a
 ```
 
 This is the common flow, not a limit on every lane change.
@@ -74,9 +68,6 @@ flowchart LR
     intent -->|"Yes"| wait{"Still a wait condition?"}:::decision
     wait -->|"Yes"| todo["todo"]:::input
     wait -->|"No"| ready["ready"]:::input
-
-    classDef decision fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef input fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
 ```
 
 - **`triage`.** No `Intent:` yet stating the reason and the completion goal.

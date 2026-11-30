@@ -82,11 +82,6 @@ flowchart TD
     ESC --> REV
     REV -->|"APPROVE"| RPT
     RPT --> O
-
-    classDef owner fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef dispatcher fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef worker fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef reviewer fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
 While running, you only receive updates at 5 milestones: **Handoff** (task split and roles), **Decision needed** (only outside granted authority), **Review** (independent check results), **Result** (evidence, PR URL, verdict, head SHA, session log), and **Merge** (individual approval per PR).
@@ -242,11 +237,6 @@ flowchart TD
     HW2 -->|"VERDICT + evidence"| L
     L -->|"All helpers settled"| PR["Merge child branches, open PR,<br/>write session log"]:::lead
     PR -->|"worker_done (PR URL, verdict, SHA, log)"| D
-
-    classDef dispatcher fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef lead fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef worker fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef reviewer fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
 The lead must wait until **every helper worker has settled** (`worker_done`, failed start, stop, or abandon) before sending its own `worker_done` to the dispatcher session, and must name any helper that failed.
@@ -315,11 +305,6 @@ flowchart TD
     H --> SS{"Worker SessionStart<br/>Lookup role-map by handle"}:::gate
     SS -->|"Hit"| M["Record session_id + role in<br/>.cache/role-map-worker-sessions"]:::lead
     SS -->|"Miss after 5 s"| F["Log .cache/role-map-misses.jsonl<br/>Fail open to main mode"]:::error
-
-    classDef dispatcher fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef lead fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef gate fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef error fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 - **Per-role context ownership:** When `SessionStart` finds the role in `.cache/role-map/<handle>.json`, `lead` keeps the full main context and writes session logs, while worker roles (`implementer`, `reviewer`, `researcher`, `thinker`, `dumbee`) switch to subagent context and skip stubs and logs.
