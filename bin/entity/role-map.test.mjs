@@ -188,3 +188,32 @@ test('readRoleEntry, recordRoleMiss, resolveHandleRole, readSessionRoles edge ca
   writeFileSync(workerSessionsPath(bank), 'sess-bogus-file\tbogus\n');
   assert.equal(readSessionRoles(bank).get('sess-bogus-file'), 'worker');
 });
+
+test('resolveHandleRole: deterministic waitMs/pollMs clamping and zero-wait boundary', async t => {
+  const bank = mkbank();
+  const steps = [];
+  let now = 1000;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
+    steps.push(ms);
+    now += ms;
+    fn();
+    return 0;
+  });
+
+  const zero = await resolveHandleRole('h-zero-det', { bank, poll: true, waitMs: 0, pollMs: 0, logMiss: false });
+  assert.deepEqual(zero, { hit: false, role: null, mode: 'main', waitedMs: 0 });
+  assert.deepEqual(steps, []);
+
+  steps.length = 0;
+  await resolveHandleRole('h-poll1', { bank, poll: true, waitMs: 10, pollMs: 1, logMiss: false });
+  assert.equal(steps[0], 1);
+
+  steps.length = 0;
+  await resolveHandleRole('h-poll0', { bank, poll: true, waitMs: 10, pollMs: 0, logMiss: false });
+  assert.equal(steps[0], 1);
+
+  steps.length = 0;
+  await resolveHandleRole('h-wait1', { bank, poll: true, waitMs: 1, pollMs: 50, logMiss: false });
+  assert.deepEqual(steps, [1]);
+});

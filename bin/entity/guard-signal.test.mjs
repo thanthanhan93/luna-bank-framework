@@ -276,10 +276,24 @@ test('signalStem, signalPlatform, clip surrogate, shape, prune boundary, withFil
   assert.ok(files.includes(`${today(atCutoff)}-keep.jsonl`));
   assert.ok(!files.includes(`${today(older)}-drop.jsonl`));
 
-  // Equal timestamps sort deterministically
-  put(b, 'global', `${today(NOW)}-tie.jsonl`, JSON.stringify({ ts: NOW.toISOString(), guard: 'g2', kind: 'run' }) + '\n');
+  // Equal timestamps sort deterministically (preserve file/dir order, not reversed)
+  put(b, 'global', `${today(NOW)}-tie-a.jsonl`, JSON.stringify({ ts: NOW.toISOString(), guard: 'g-tie-a', kind: 'run' }) + '\n');
+  put(b, 'global', `${today(NOW)}-tie-b.jsonl`, JSON.stringify({ ts: NOW.toISOString(), guard: 'g-tie-b', kind: 'run' }) + '\n');
   sigs = readSignals(b);
-  assert.ok(sigs.length >= 2);
+  assert.deepEqual(sigs.map(s => s.guard), ['g', 'g', 'g', 'g-tie-a', 'g-tie-b']);
+});
+
+test('appendSignal: ignoreGitignoreError=true succeeds when .cache is 0o500 and .cache/guards/p already exists', () => {
+  if (process.getuid && process.getuid() === 0) return;
+  const b = tmp();
+  mkdirSync(signalDir(b, 'p'), { recursive: true });
+  chmodSync(join(b, '.cache'), 0o500);
+  try {
+    assert.equal(appendSignal({ guard: 'g', kind: 'run' }, { bank: b, project: 'p', sid: 's1', now: NOW }), true);
+  } finally {
+    chmodSync(join(b, '.cache'), 0o700);
+    rmSync(b, { recursive: true });
+  }
 });
 
 test('appendSignal ignores gitignore error when .cache is unwritable', () => {
@@ -306,7 +320,7 @@ test('signal tables: SIGNAL_EFFECTS and SIGNAL_RESULTS pinned; shape rejects bad
   assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run' }, { bank: b, sid: 's1', now: NOW }), true);
   const recs = readSignals(b);
   assert.equal(recs.length, 3);
-  assert.ok(recs.every(r => r.result === undefined || SIGNAL_RESULTS.includes(r.result)));
+  assert.deepEqual(recs.map(r => r.result), ['unchanged', 'failed', undefined]);
 });
 
 test('appendSignal: detail clips at exactly 200 bytes; an empty guard name is refused', () => {
