@@ -105,3 +105,4 @@ export function knowledgeFiles(bank) {
   }
   return out.sort();
 }
+
