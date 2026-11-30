@@ -1,14 +1,14 @@
 // Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools.
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync, statSync, lstatSync, readdirSync, rmSync } from 'node:fs';
-import { join, sep } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv } from '../../infra/util.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../../entity/skill.mjs';
 import { cacheRoot } from '../../entity/cache.mjs';
 import { stuckError } from '../../entity/run-state.mjs';
 import { cfg } from '../../infra/config.mjs';
-import { realOrSelf } from '../../infra/fs.mjs';
+import { realOrSelf, underDir } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 import { cleanJson } from './repair.mjs';
 
@@ -245,18 +245,38 @@ function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
 }
 
 /**
+ * @param {unknown} params
+ * @returns {string | null}
+ */
+function extractTargetPath(params) {
+  if (!params || typeof params !== 'object') return null;
+  for (const [k, v] of Object.entries(params)) {
+    if (k.toLowerCase() === 'path' && typeof v === 'string' && v.trim()) return v;
+  }
+  return null;
+}
+
+/**
  * @param {number} [limit]
+ * @param {string} [runDir]
  * @returns {(chunk: string) => string | null}
  */
-export function agyStuckWatch(limit = cfg('context.curate_stuck_turns')) {
+export function agyStuckWatch(limit = cfg('context.curate_stuck_turns'), runDir) {
   /** @type {Map<string, number>} */
   const lastStep = new Map();
+  const realRun = runDir ? realOrSelf(runDir) : null;
   return ndjsonWatch((e, step) => {
     if (e?.event !== 'step_update') return null;
     const s = e.step_update;
     if (s?.step_type !== 'tool') return null;
-    const failed = s.state === 'ERROR' || s.state === 'FAILED' || Boolean(s.error);
     const name = s.tool_name ?? s.tool_info?.name ?? 'tool';
+    if (realRun && (name === 'write_file' || name === 'edit_file')) {
+      const targetPath = extractTargetPath(s.tool_info?.parameters);
+      if (targetPath && !underDir(resolve(realRun, targetPath), realRun)) {
+        return `out-of-run-dir ${name}: ${targetPath}`;
+      }
+    }
+    const failed = s.state === 'ERROR' || s.state === 'FAILED' || Boolean(s.error);
     const key = `${name} ${JSON.stringify(s.tool_info?.parameters ?? {})}`;
     if (failed) {
       if (typeof s.step_index === 'number') {
@@ -283,8 +303,9 @@ export function findOutOfRunWrites(bank, runDir, sinceMs) {
   const realBank = realOrSelf(bank);
   const realRun = realOrSelf(runDir);
   const realCache = realOrSelf(cacheRoot(bank));
+  const realGit = realOrSelf(join(bank, '.git'));
   const cutoff = sinceMs - cfg('curate.out_stale_slack_ms');
-  const isIgnoredDir = (/** @type {string} */ p) => p === realRun || p === realCache || p.startsWith(realRun + sep) || p.startsWith(realCache + sep);
+  const isIgnoredDir = (/** @type {string} */ p) => [realRun, realCache, realGit].some(d => p === d || p.startsWith(d + sep));
   /** @type {string[]} */
   const hits = [];
   const walk = (/** @type {string} */ dir) => {
@@ -343,7 +364,7 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
     const isAgy = backend === 'agy';
-    const watch = isAgy ? agyStuckWatch() : stuckWatch();
+    const watch = isAgy ? agyStuckWatch(undefined, runDir) : stuckWatch();
     const t0 = Date.now();
     const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch (e) { console.error(`bank: ${saveTo}: ${/** @type {Error} */ (e).message}`); } };
     const fin = (/** @type {SpawnRoleResult} */ v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
