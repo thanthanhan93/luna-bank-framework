@@ -72,6 +72,48 @@ test('claudeArgv: writer and extractor run at effort low, drafter carries no --e
   assert.ok(!claudeArgv({ role: 'drafter', runDir: tmp(), bank: tmp(), prompt: 'p' }).includes('--effort'));
 });
 
+let importSeq = 0;
+/** @param {Record<string, string | undefined>} vars */
+async function loadRunnerWithEnv(vars) {
+  const prev = /** @type {Record<string, string | undefined>} */ ({});
+  for (const k of Object.keys(vars)) {
+    prev[k] = process.env[k];
+    if (vars[k] === undefined) delete process.env[k];
+    else process.env[k] = vars[k];
+  }
+  try {
+    return await import(`./runner.mjs?t=${++importSeq}`);
+  } finally {
+    for (const [k, v] of Object.entries(prev)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  }
+}
+
+test('claudeArgv: BANK_CURATE_WRITER_* and BANK_CURATE_DRAFTER_* env overrides change model and effort; empty effort omits --effort', async () => {
+  const runDir = tmp(), bank = tmp();
+  const after = (/** @type {string[]} */ a, /** @type {string} */ f) => a[a.indexOf(f) + 1];
+  const m = await loadRunnerWithEnv({
+    BANK_CURATE_WRITER_MODEL: 'opus',
+    BANK_CURATE_WRITER_EFFORT: 'high',
+    BANK_CURATE_DRAFTER_MODEL: 'haiku',
+    BANK_CURATE_DRAFTER_EFFORT: 'medium',
+  });
+  const w = m.claudeArgv({ role: 'writer', runDir, bank, prompt: 'p' });
+  assert.equal(after(w, '--model'), 'opus');
+  assert.equal(after(w, '--effort'), 'high');
+  assert.equal(JSON.parse(after(w, '--agents'))['curate-writer'].model, 'opus');
+  const d = m.claudeArgv({ role: 'drafter', runDir, bank, prompt: 'p' });
+  assert.equal(after(d, '--model'), 'haiku');
+  assert.equal(after(d, '--effort'), 'medium');
+  assert.equal(JSON.parse(after(d, '--agents'))['curate-drafter'].model, 'haiku');
+
+  const mEmpty = await loadRunnerWithEnv({ BANK_CURATE_DRAFTER_EFFORT: '' });
+  const dEmpty = mEmpty.claudeArgv({ role: 'drafter', runDir, bank, prompt: 'p' });
+  assert.ok(!dEmpty.includes('--effort'));
+});
+
 test('claudeArgv: only the drafter may Read framework skills; writes stay in the run dir', () => {
   const allowed = (/** @type {CurateRole} */ role) => { const a = claudeArgv({ role, runDir: tmp(), bank: tmp(), prompt: 'p' }); return a.slice(a.indexOf('--allowedTools') + 1); };
   const fwScope = `Read(//${realOrSelf(FRAMEWORK_SKILLS_DIR)}/**)`;
@@ -163,6 +205,20 @@ test('spawnRole: is_error stdout with subtype success reports the result text ov
   const stdout = JSON.stringify([{ type: 'result', subtype: 'success', is_error: true, result: 'API Error 404 model not found' }]);
   const r = await callSpawnRole({ role: 'writer', runDir: tmp(), bank: tmp(), prompt: 'p', spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stdout); c.stderr.emit('data', '[claude-code:unrecognized_model] {}'); c.emit('close', 1); }) });
   assert.equal(r.ok, false); assert.match(/** @type {string} */ (r.error), /API Error 404/);
+});
+
+test('spawnRole: returns model from the first system init event, undefined when missing', async () => {
+  const base = { role: /** @type {CurateRole} */ ('writer'), runDir: tmp(), bank: tmp(), prompt: 'p' };
+  const stream = [
+    { type: 'system', subtype: 'init', model: 'role-strong[1m]' },
+    { type: 'system', subtype: 'init', model: 'other-model' },
+    { type: 'result', is_error: false, subtype: 'success', total_cost_usd: 0.02 },
+  ].map(e => JSON.stringify(e)).join('\n') + '\n';
+  const withInit = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', stream); c.emit('close', 0); }) });
+  assert.equal(withInit.model, 'role-strong[1m]');
+
+  const noInit = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); }) });
+  assert.equal(noInit.model, undefined);
 });
 
 test('spawnRole: success, nonzero exit, timeout', async () => {

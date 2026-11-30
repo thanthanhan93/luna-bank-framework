@@ -17,8 +17,8 @@ import { cleanJson } from './repair.mjs';
 /** @type {Record<CurateRole, RoleSpec>} */
 export const ROLES = {
   extractor: { agent: 'curate-extractor', model: 'haiku', effort: 'low', budgetUsd: cfg('curate.extractor_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
-  writer: { agent: 'curate-writer', model: 'sonnet', effort: 'low', budgetUsd: cfg('curate.writer_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
-  drafter: { agent: 'curate-drafter', model: 'sonnet', budgetUsd: cfg('curate.drafter_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
+  writer: { agent: 'curate-writer', model: cfg('curate.writer_model'), effort: cfg('curate.writer_effort') || undefined, budgetUsd: cfg('curate.writer_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
+  drafter: { agent: 'curate-drafter', model: cfg('curate.drafter_model'), effort: cfg('curate.drafter_effort') || undefined, budgetUsd: cfg('curate.drafter_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
 };
 
 const AGENT_DIR = join(ROOT, 'prompts', 'commands', 'curate', 'agents');
@@ -160,6 +160,38 @@ function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
 }
 
 /**
+ * @param {unknown} stdout
+ * @returns {string | undefined}
+ */
+function initModel(stdout) {
+  const s = String(stdout).trim();
+  if (!s) return undefined;
+  const pick = (/** @type {unknown} */ x) => {
+    const o = /** @type {{ type?: unknown, subtype?: unknown, model?: unknown } | null} */ (x);
+    return o?.type === 'system' && o?.subtype === 'init' && typeof o.model === 'string' && o.model ? o.model : undefined;
+  };
+  let parsed = false;
+  if (s.startsWith('[')) {
+    try {
+      const j = JSON.parse(s);
+      parsed = true;
+      if (Array.isArray(j)) {
+        for (const x of j) { const m = pick(x); if (m) return m; }
+      }
+    } catch { parsed = false; }
+  }
+  if (!parsed) {
+    for (const l of s.split('\n')) {
+      let e;
+      try { e = JSON.parse(l); } catch { continue; }
+      const m = pick(e);
+      if (m) return m;
+    }
+  }
+  return undefined;
+}
+
+/**
  * @typedef {{
  *   ok: boolean,
  *   code: number | null,
@@ -168,6 +200,7 @@ function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
  *   costUnknown?: boolean,
  *   stuck?: boolean,
  *   output?: boolean,
+ *   model?: string,
  * }} SpawnRoleResult
  */
 
@@ -219,6 +252,8 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
       if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true });
       if (stuck) return fin({ ok: false, code, error: stuck, stuck: true, costUnknown: true });
       const res = /** @type {SpawnRoleResult} */ ({ ok: code === 0, code });
+      const model = initModel(out);
+      if (model !== undefined) res.model = model;
       const p = parseResult(out);
       if (code !== 0) res.error = (!p.ok && p.error !== 'no result entry' ? p.error : tail(err.trim())) || `exit ${code}`;
       if (p.costUsd !== undefined) res.costUsd = p.costUsd;
