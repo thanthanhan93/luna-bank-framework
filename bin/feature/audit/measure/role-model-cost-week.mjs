@@ -38,7 +38,7 @@ function roleGroupOf(r, roleMap) {
     if (r.platform === 'opencode' && r.agent && r.agent !== 'build' && r.agent !== 'plan') return mapAgentToGroup(r.agent);
     return 'user';
   }
-  if (r.platform !== 'claude-code' && roleMap[r.session]) return normalizeRole(roleMap[r.session]);
+  if (r.platform !== 'claude-code' && roleMap[r.session]) return /** @type {string} */ (normalizeRole(roleMap[r.session]));
   return mapAgentToGroup(r.agent);
 }
 
@@ -74,9 +74,9 @@ function summarizeBucket(rs, pi) {
   return { value, missing };
 }
 
-/** @param {{ 'session-cost': { platform: string, session: string, parent?: string | null, agent?: string | null, model?: string | null, cost: number | null, costEstimated?: boolean, project?: string, directory?: string }[] }} rows @param {{ period: string, forever?: Record<string, any> }} ctx */
+/** @param {Record<string, any>} rows @param {{ period: string, forever?: Record<string, any> }} ctx */
 function compute(rows, { period, forever }) {
-  const all = rows['session-cost'];
+  const all = /** @type {{ platform: string, session: string, parent?: string | null, agent?: string | null, model?: string | null, cost: number | null, costEstimated?: boolean, project?: string, directory?: string }[]} */ (rows['session-cost']);
   if (!all.length) return [];
   const roleMap = forever?.['session-roles'] ?? {};
   const backlogClaims = forever?.['backlog-claims'] ?? {};
