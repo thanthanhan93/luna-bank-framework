@@ -46,12 +46,12 @@ The framework supports three CLIs sharing one bank; `bank setup` installs only w
 
 | Component | Claude Code | opencode | agy |
 |---|---|---|---|
-| **Skills & Commands** | `~/.claude/skills/<name>` (from `prompts/skills/` and `prompts/commands/`) | Shares `~/.claude/skills/` + `~/.config/opencode/commands/<name>.md` | Reads shared skills from `~/.agents/skills/` / workspace |
+| **Skills & Commands** | `~/.claude/skills/<name>` (from `prompts/skills/` and `prompts/commands/`) | Shares `~/.claude/skills/` + `~/.config/opencode/commands/<name>.md` | `~/.gemini/config/skills/<name>` (from `prompts/skills/` and `prompts/commands/`) |
 | **Shared agents** | Plugin `luna-bank:<name>` (`prompts/agents/*.md`) | Symlinked to `~/.config/opencode/agents/` | — |
 | **Curate agents** | Symlinked to `~/.claude/agents/` (`prompts/commands/curate/agents/*.md`) | Symlinked to `~/.config/opencode/agents/` | — |
 | **Global rules** | Symlink `~/.claude/rules/bank` → `<bank>/rules/global` | Loaded via `context` hook | Loaded via `SessionStart` (`rules --global` for workers) |
 | **Hooks & Adapter** | Plugin `luna-bank` (`hooks/hooks.json`) | Symlink `~/.config/opencode/plugins/memory-bank.js` → `adapters/opencode/bank.js` | `luna-bank` entry in `~/.gemini/config/hooks.json` |
-| **pstack** | Marketplace `pstack-claude` + `~/.claude/pstack-models.md` | Plugin + `instructions` in `opencode.json` | `agy plugin install` when `~/.gemini` exists + `~/.gemini/pstack-models.md` |
+| **pstack** | Marketplace `pstack-claude` + `~/.claude/pstack-models.md` | Plugin + `instructions` in `opencode.json` | `agy plugin install` when `~/.gemini` exists + `~/.gemini/config/pstack-models.md` |
 
 See [Hooks](hooks.md) for per-event parity and asymmetries across the three CLIs.
 

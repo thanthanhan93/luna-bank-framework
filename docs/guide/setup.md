@@ -46,12 +46,12 @@ Framework hỗ trợ ba CLI dùng chung một bank; `bank setup` chỉ cài ph�
 
 | Thành phần | Claude Code | opencode | agy |
 |---|---|---|---|
-| **Skills & Commands** | `~/.claude/skills/<tên>` (từ `prompts/skills/` và `prompts/commands/`) | Đọc chung `~/.claude/skills/` + `~/.config/opencode/commands/<tên>.md` | Đọc skill chung từ `~/.agents/skills/` / workspace |
+| **Skills & Commands** | `~/.claude/skills/<tên>` (từ `prompts/skills/` và `prompts/commands/`) | Đọc chung `~/.claude/skills/` + `~/.config/opencode/commands/<tên>.md` | `~/.gemini/config/skills/<tên>` (từ `prompts/skills/` và `prompts/commands/`) |
 | **Shared agents** | Plugin `luna-bank:<tên>` (`prompts/agents/*.md`) | Symlink vào `~/.config/opencode/agents/` | — |
 | **Curate agents** | Symlink vào `~/.claude/agents/` (`prompts/commands/curate/agents/*.md`) | Symlink vào `~/.config/opencode/agents/` | — |
 | **Global rules** | Symlink `~/.claude/rules/bank` → `<bank>/rules/global` | Đọc qua hook `context` | Đọc qua `SessionStart` (`rules --global` cho worker) |
 | **Hooks & Adapter** | Plugin `luna-bank` (`hooks/hooks.json`) | Symlink `~/.config/opencode/plugins/memory-bank.js` → `adapters/opencode/bank.js` | Entry `luna-bank` trong `~/.gemini/config/hooks.json` |
-| **pstack** | Plugin marketplace `pstack-claude` + `~/.claude/pstack-models.md` | Plugin + `instructions` trong `opencode.json` | `agy plugin install` khi có `~/.gemini` + `~/.gemini/pstack-models.md` |
+| **pstack** | Plugin marketplace `pstack-claude` + `~/.claude/pstack-models.md` | Plugin + `instructions` trong `opencode.json` | `agy plugin install` khi có `~/.gemini` + `~/.gemini/config/pstack-models.md` |
 
 Chi tiết parity từng event và chỗ bất đối xứng giữa ba CLI xem tại [Hooks](hooks.md).
 
