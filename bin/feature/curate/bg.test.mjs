@@ -378,3 +378,13 @@ test('skip record: a later notice replaces the earlier reason (N1)', async () =>
   await curateBg(['--bg', '--quiet', '--project', 'demo'], { gateImpl: refuse('no-router') });
   assert.equal(JSON.parse(readFileSync(skipFile, 'utf8')).reason, 'no-router');
 });
+
+test('gate: backend=agy skips claude binary and 9router key/ping checks; claude still requires them', async () => {
+  reset();
+  const agyOk = await gate({ project: 'demo', cacheDir: cache, which: () => false, env: { BANK_CURATE_BACKEND: 'agy' }, ping: async () => false });
+  assert.deepEqual(agyOk, { ok: true, project: 'demo' });
+  releaseLock(cache, lockToken(cache));
+
+  const claudeFail = await gate({ project: 'demo', cacheDir: cache, which: () => false, env, ping: async () => true });
+  assert.deepEqual(claudeFail, { ok: false, reason: 'no-claude' });
+});

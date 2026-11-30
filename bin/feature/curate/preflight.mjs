@@ -7,7 +7,7 @@ const ALIAS = { haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL', sonnet: 'ANTHROPIC_DEFAU
 
 const ALIASES = [...new Set(Object.values(ROLES).map(r => r.model))];
 /** @param {NodeJS.ProcessEnv} env */
-const routed = env => Boolean(env.NINEROUTER_URL && env.NINEROUTER_KEY);
+const routed = env => cfg('curate.backend', env) !== 'agy' && Boolean(env.NINEROUTER_URL && env.NINEROUTER_KEY);
 
 export const preflightWorstMs = (env = process.env) => routed(env) ? ALIASES.length * (cfg('curate.agent_timeout_ms', env) / 40) : 0;
 

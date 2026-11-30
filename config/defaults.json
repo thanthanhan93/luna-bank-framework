@@ -136,7 +136,11 @@
   "writer_model": { "default": "sonnet", "env": "BANK_CURATE_WRITER_MODEL" },
   "writer_effort": { "default": "low", "env": "BANK_CURATE_WRITER_EFFORT" },
   "drafter_model": { "default": "sonnet", "env": "BANK_CURATE_DRAFTER_MODEL" },
-  "drafter_effort": { "default": "", "env": "BANK_CURATE_DRAFTER_EFFORT" }
+  "drafter_effort": { "default": "", "env": "BANK_CURATE_DRAFTER_EFFORT" },
+  "backend": { "default": "claude", "env": "BANK_CURATE_BACKEND" },
+  "agy_extractor_model": { "default": "gemini-4-hydrogen-high", "env": "BANK_CURATE_AGY_EXTRACTOR_MODEL" },
+  "agy_writer_model": { "default": "gemini-4-neon-medium", "env": "BANK_CURATE_AGY_WRITER_MODEL" },
+  "agy_drafter_model": { "default": "gemini-4-neon-medium", "env": "BANK_CURATE_AGY_DRAFTER_MODEL" }
  },
  "search": {
   "candidate_pool_count": { "default": 20, "env": "BANK_SEARCH_CANDIDATE_POOL_COUNT" },

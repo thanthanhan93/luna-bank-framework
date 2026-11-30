@@ -453,3 +453,23 @@ test('audit snapshot: maybeSpawnJudge spawns detached judge on due main run and 
   const swallowed = await maybeSpawnJudge({ bank: b, due: true, locked: false, week: '2026-W47', resolveRoleFn: resolveAs('main'), spawnFn: () => { throw new Error('spawn failed'); } });
   assert.deepEqual(swallowed, { spawned: false, reason: 'error' });
 });
+
+test('audit snapshot: BANK_BG=1 exits 0 without writing audit/history.jsonl; without BANK_BG writes it', () => {
+  const b = mkBank();
+  put(b, join(runDir(), 'committed.txt'), 'abc\n');
+  const prev = process.env.BANK_BG;
+  process.env.BANK_BG = '1';
+  try {
+    for (const args of [[], ['--due', '--bg']]) {
+      const r = snap(b, ...args);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(existsSync(join(b, HISTORY_REL)), false);
+    }
+  } finally {
+    if (prev === undefined) delete process.env.BANK_BG;
+    else process.env.BANK_BG = prev;
+  }
+  const rFg = snap(b);
+  assert.equal(rFg.status, 0, rFg.stderr);
+  assert.equal(existsSync(join(b, HISTORY_REL)), true);
+});

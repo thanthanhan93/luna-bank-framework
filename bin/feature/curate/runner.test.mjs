@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { mkdtempSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROLES, BARE_NOTE, agentsJson, claudeArgv, runnerEnv, parseResult, resultText, spawnRole } from './runner.mjs';
+import { ROLES, BARE_NOTE, agentsJson, claudeArgv, agyArgv, roleModel, runnerEnv, parseResult, parseAgyResult, agyStuckWatch, resultText, findOutOfRunWrites, spawnRole } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, skillsHome } from '../../entity/skill.mjs';
@@ -358,4 +358,387 @@ test('spawnRole: a fresh call over an earlier output can create the file again (
   const r = await callSpawnRole({ role: 'extractor', runDir: d, bank: tmp(), prompt: 'p', out: f, spawnImpl: fakeSpawn(c => { editCreate(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
   assert.deepEqual(r, { ok: true, code: 0, costUsd: 0.02 });
   assert.equal(readFileSync(f, 'utf8'), '{"new":1}');
+});
+
+test('agyArgv: embeds agent body without BARE_NOTE, reads model per role from cfg, realpath settings without globs', () => {
+  const runDir = tmp(), bank = tmp();
+  const prev = process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL;
+  try {
+    delete process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL;
+    const a = agyArgv({ role: 'extractor', runDir, bank, prompt: 'do it' });
+    const after = (/** @type {string} */ f) => a[a.indexOf(f) + 1];
+    assert.equal(a[0], '-p');
+    const body = bodyOf(readFileSync(agentFile('curate-extractor'), 'utf8')).trim();
+    assert.ok(a[1].startsWith(body), 'prompt starts with agent body');
+    assert.ok(a[1].endsWith('do it'), 'prompt ends with caller prompt');
+    assert.ok(!a[1].includes(BARE_NOTE), 'no BARE_NOTE in agy prompt');
+    assert.equal(after('--model'), cfg('curate.agy_extractor_model'));
+    assert.equal(after('--output-format'), 'stream-json');
+    assert.ok(a.includes('--disable-slash-commands'));
+    assert.ok(a.includes('--sandbox'));
+
+    const settings = JSON.parse(after('--settings'));
+    const rd = realpathSync(runDir);
+    assert.deepEqual(settings, {
+      permissions: {
+        allow: [`write_file(${rd})`, `edit_file(${rd})`],
+      },
+    });
+    assert.equal('deny' in settings.permissions, false, 'no deny array in agy settings');
+    for (const p of settings.permissions.allow) {
+      assert.ok(!p.includes('/**'), `no glob in settings path: ${p}`);
+    }
+
+    process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL = 'custom-agy-model';
+    assert.equal(agyArgv({ role: 'extractor', runDir, bank, prompt: 'p' }).at(a.indexOf('--model') + 1), 'custom-agy-model');
+    assert.equal(agyArgv({ role: 'writer', runDir, bank, prompt: 'p' })[a.indexOf('--model') + 1], cfg('curate.agy_writer_model'));
+    assert.equal(agyArgv({ role: 'drafter', runDir, bank, prompt: 'p' })[a.indexOf('--model') + 1], cfg('curate.agy_drafter_model'));
+  } finally {
+    if (prev === undefined) delete process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL;
+    else process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL = prev;
+  }
+});
+
+test('spawnRole: backend=agy spawns agy binary with agyArgv; default spawns claude with claudeArgv', async () => {
+  const runDir = tmp(), bank = tmp();
+  const prevBackend = process.env.BANK_CURATE_BACKEND;
+  const prevBin = process.env.BANK_AGY_BIN;
+  /** @type {Array<{ cmd: string, args: string[] }>} */
+  const calls = [];
+  const captureSpawn = /** @type {typeof import('node:child_process').spawn} */ (/** @type {unknown} */ ((/** @type {string} */ cmd, /** @type {string[]} */ args) => {
+    calls.push({ cmd, args });
+    return fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); })(cmd, args);
+  }));
+  try {
+    delete process.env.BANK_CURATE_BACKEND;
+    delete process.env.BANK_AGY_BIN;
+    await callSpawnRole({ role: 'extractor', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
+    assert.equal(calls[0].cmd, 'claude');
+    assert.deepEqual(calls[0].args, claudeArgv({ role: 'extractor', runDir, bank, prompt: 'p' }));
+
+    process.env.BANK_CURATE_BACKEND = 'agy';
+    await callSpawnRole({ role: 'writer', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
+    assert.equal(calls[1].cmd, 'agy');
+    assert.deepEqual(calls[1].args, agyArgv({ role: 'writer', runDir, bank, prompt: 'p' }));
+
+    process.env.BANK_AGY_BIN = '/custom/bin/agy';
+    await callSpawnRole({ role: 'drafter', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
+    assert.equal(calls[2].cmd, '/custom/bin/agy');
+    assert.deepEqual(calls[2].args, agyArgv({ role: 'drafter', runDir, bank, prompt: 'p' }));
+  } finally {
+    if (prevBackend === undefined) delete process.env.BANK_CURATE_BACKEND;
+    else process.env.BANK_CURATE_BACKEND = prevBackend;
+    if (prevBin === undefined) delete process.env.BANK_AGY_BIN;
+    else process.env.BANK_AGY_BIN = prevBin;
+  }
+});
+
+test('parseAgyResult: committed fixture returns ok, response, usage, no costUsd; denied_actions and garbage fail', () => {
+  const fixture = readFileSync(join(ROOT, 'bin', 'feature', 'curate', 'fixtures', 'agy-fixture.ndjson'), 'utf8');
+  const ok = parseAgyResult(fixture);
+  assert.equal(ok.ok, true);
+  assert.equal(typeof ok.response, 'string');
+  assert.ok(/** @type {string} */ (ok.response).length > 0);
+  assert.ok(ok.usage && typeof ok.usage === 'object');
+  assert.equal('costUsd' in ok, false);
+
+  const denied = JSON.stringify({
+    event: 'result',
+    result: { status: 'SUCCESS', denied_actions: [{ action: 'write_file', display_name: 'Edit' }] },
+  });
+  const dRes = parseAgyResult(denied);
+  assert.equal(dRes.ok, false);
+  assert.match(/** @type {string} */ (dRes.error), /write_file/);
+
+  for (const bad of ['', 'garbage', '{"event":"init"}', '{"type":"result"}']) {
+    assert.deepEqual(parseAgyResult(bad), { ok: false, error: 'no result entry' }, bad);
+  }
+});
+
+test('agyStuckWatch and spawnRole(agy): propagates costUnknown, detects repeated failing step_update at cfg limit', async () => {
+  const fixture = readFileSync(join(ROOT, 'bin', 'feature', 'curate', 'fixtures', 'agy-fixture.ndjson'), 'utf8');
+  const limit = cfg('context.curate_stuck_turns');
+  const failStep = (/** @type {number} */ i, /** @type {string} */ p = '/tmp/out.json') => JSON.stringify({
+    event: 'step_update',
+    step_update: {
+      conversation_id: 'c1',
+      step_index: i,
+      state: 'ERROR',
+      step_type: 'tool',
+      tool_name: 'write_file',
+      tool_info: { name: 'write_file', parameters: { Path: p } },
+    },
+  }) + '\n';
+
+  const w = agyStuckWatch();
+  for (let i = 0; i < limit - 1; i++) assert.equal(w(failStep(i)), null);
+  const hit = w(failStep(limit - 1));
+  assert.match(/** @type {string} */ (hit), new RegExp(`^stuck: ${limit} failed calls in a row: write_file`));
+
+  const prev = process.env.BANK_CURATE_BACKEND;
+  try {
+    process.env.BANK_CURATE_BACKEND = 'agy';
+    const runDir = tmp();
+    const okFixture = fixture.replaceAll('/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/tmp.HKongrUHjL', realpathSync(runDir));
+    const ok = await callSpawnRole({
+      role: 'extractor',
+      runDir,
+      bank: tmp(),
+      prompt: 'p',
+      spawnImpl: fakeSpawn(c => { c.stdout.emit('data', okFixture); c.emit('close', 0); }),
+    });
+    assert.equal(ok.ok, true);
+    assert.equal(ok.costUnknown, true);
+    assert.equal('costUsd' in ok, false);
+
+    let killed = false;
+    const stuckRunDir = tmp();
+    const stuckRes = await callSpawnRole({
+      role: 'extractor',
+      runDir: stuckRunDir,
+      bank: tmp(),
+      prompt: 'p',
+      timeoutMs: 5000,
+      spawnImpl: fakeSpawn(c => {
+        c.kill = () => { killed = true; setImmediate(() => c.emit('close', null)); return true; };
+        for (let i = 0; i < limit; i++) c.stdout.emit('data', failStep(i, join(stuckRunDir, 'out.json')));
+      }),
+    });
+    assert.ok(killed);
+    assert.equal(stuckRes.ok, false);
+    assert.equal(stuckRes.stuck, true);
+    assert.equal(stuckRes.costUnknown, true);
+    assert.match(/** @type {string} */ (stuckRes.error), new RegExp(`^stuck: ${limit} failed calls in a row: write_file`));
+  } finally {
+    if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
+    else process.env.BANK_CURATE_BACKEND = prev;
+  }
+});
+
+test('findOutOfRunWrites: flags only non-symlink files created/modified in bank outside runDir and .cache', () => {
+  const bank = tmp();
+  const runDir = join(bank, 'runs', 'r1');
+  const cacheDir = join(bank, '.cache', 'curate');
+  mkdirSync(runDir, { recursive: true });
+  mkdirSync(cacheDir, { recursive: true });
+
+  const oldFile = join(bank, 'old.md');
+  writeFileSync(oldFile, 'old');
+  const past = new Date(Date.now() - cfg('curate.out_stale_slack_ms') - 5000);
+  utimesSync(oldFile, past, past);
+
+  const t0 = Date.now();
+  const newOutside = join(bank, 'notes', 'leak.md');
+  mkdirSync(join(bank, 'notes'), { recursive: true });
+  writeFileSync(newOutside, 'leak');
+  writeFileSync(join(runDir, 'out.json'), '{}');
+  writeFileSync(join(cacheDir, 'churn.log'), 'ok');
+  symlinkSync(oldFile, join(bank, 'link.md'));
+
+  const hits = findOutOfRunWrites(bank, runDir, t0);
+  assert.deepEqual(hits, [realpathSync(newOutside)]);
+});
+
+test('spawnRole(agy): fails when agy writes outside runDir; control run writing inside runDir stays ok', async () => {
+  const fixture = readFileSync(join(ROOT, 'bin', 'feature', 'curate', 'fixtures', 'agy-fixture.ndjson'), 'utf8');
+  const prev = process.env.BANK_CURATE_BACKEND;
+  try {
+    process.env.BANK_CURATE_BACKEND = 'agy';
+    const bank = tmp();
+    const runDir = join(bank, '.cache', 'curate', 'r1');
+    mkdirSync(runDir, { recursive: true });
+    const leak = join(bank, 'escaped.md');
+    const fixtureFor = (/** @type {string} */ rd) => fixture.replaceAll('/private/var/folders/5c/dt_cjcx93bl95_f2ytd4w24c0000gp/T/tmp.HKongrUHjL', realpathSync(rd));
+
+    const bad = await callSpawnRole({
+      role: 'extractor',
+      runDir,
+      bank,
+      prompt: 'p',
+      spawnImpl: fakeSpawn(c => {
+        writeFileSync(leak, 'oops');
+        c.stdout.emit('data', fixtureFor(runDir));
+        c.emit('close', 0);
+      }),
+    });
+    assert.equal(bad.ok, false);
+    assert.match(/** @type {string} */ (bad.error), new RegExp(`out-of-run-dir writes: .*${realpathSync(leak).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`));
+
+    const bankOk = tmp();
+    const runDirOk = join(bankOk, '.cache', 'curate', 'r2');
+    mkdirSync(runDirOk, { recursive: true });
+    const ok = await callSpawnRole({
+      role: 'extractor',
+      runDir: runDirOk,
+      bank: bankOk,
+      prompt: 'p',
+      spawnImpl: fakeSpawn(c => {
+        writeFileSync(join(runDirOk, 'extract.json'), '[]');
+        c.stdout.emit('data', fixtureFor(runDirOk));
+        c.emit('close', 0);
+      }),
+    });
+    assert.equal(ok.ok, true);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
+    else process.env.BANK_CURATE_BACKEND = prev;
+  }
+});
+
+test('agyStuckWatch: PENDING/WAITING does not reset streak, duplicate step_index counts once, DONE resets', () => {
+  const fixture = readFileSync(join(ROOT, 'bin', 'feature', 'curate', 'fixtures', 'agy-fixture.ndjson'), 'utf8');
+  const lines = fixture.trim().split('\n').map(l => JSON.parse(l));
+  const template = lines.find(e => e.event === 'step_update');
+  assert.ok(template, 'fixture must contain a step_update entry');
+  const mk = (/** @type {number} */ step_index, /** @type {string} */ state) => JSON.stringify({
+    ...template,
+    step_update: { ...template.step_update, step_index, state },
+  }) + '\n';
+
+  const wDup = agyStuckWatch(3);
+  assert.equal(wDup(mk(1, 'ERROR')), null);
+  assert.equal(wDup(mk(1, 'ERROR')), null);
+  assert.equal(wDup(mk(1, 'ERROR')), null, 'duplicate step_index must count once');
+
+  const w = agyStuckWatch(3);
+  assert.equal(w(mk(1, 'ERROR')), null);
+  assert.equal(w(mk(2, 'PENDING')), null);
+  assert.equal(w(mk(2, 'WAITING')), null);
+  assert.equal(w(mk(2, 'ERROR')), null);
+  const hit = w(mk(3, 'ERROR'));
+  assert.match(/** @type {string} */ (hit), /^stuck: 3 failed calls in a row: write_file/);
+
+  const w2 = agyStuckWatch(3);
+  assert.equal(w2(mk(1, 'ERROR')), null);
+  assert.equal(w2(mk(2, 'ERROR')), null);
+  assert.equal(w2(mk(3, 'DONE')), null);
+  assert.equal(w2(mk(4, 'ERROR')), null);
+  assert.equal(w2(mk(5, 'ERROR')), null);
+});
+
+test('spawnRole: unknown BANK_CURATE_BACKEND resolves ok:false naming the bad value', async () => {
+  const prev = process.env.BANK_CURATE_BACKEND;
+  try {
+    process.env.BANK_CURATE_BACKEND = 'bogus-backend';
+    const res = await callSpawnRole({
+      role: 'extractor',
+      runDir: tmp(),
+      bank: tmp(),
+      prompt: 'p',
+      spawnImpl: () => { throw new Error('must not spawn'); },
+    });
+    assert.equal(res.ok, false);
+    assert.match(/** @type {string} */ (res.error), /bogus-backend/);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
+    else process.env.BANK_CURATE_BACKEND = prev;
+  }
+});
+
+test('roleModel: returns agy cfg models with null effort for agy, and ROLES models/efforts for claude', () => {
+  assert.deepEqual(roleModel('extractor', {}), { model: 'haiku', effort: 'low' });
+  assert.deepEqual(roleModel('writer', {}), { model: 'sonnet', effort: 'low' });
+  assert.deepEqual(roleModel('drafter', {}), { model: 'sonnet', effort: null });
+
+  const agyEnv = { BANK_CURATE_BACKEND: 'agy' };
+  assert.deepEqual(roleModel('extractor', agyEnv), { model: cfg('curate.agy_extractor_model', agyEnv), effort: null });
+  assert.deepEqual(roleModel('writer', agyEnv), { model: cfg('curate.agy_writer_model', agyEnv), effort: null });
+  assert.deepEqual(roleModel('drafter', agyEnv), { model: cfg('curate.agy_drafter_model', agyEnv), effort: null });
+});
+
+test('spawnRole(agy): stream escape detection fails immediately on write_file/edit_file outside runDir; inside and non-write steps pass', async () => {
+  const prev = process.env.BANK_CURATE_BACKEND;
+  const resultLine = JSON.stringify({ event: 'result', result: { status: 'SUCCESS', response: 'ok' } }) + '\n';
+  const stepLine = (/** @type {Record<string, unknown>} */ step_update) => JSON.stringify({ event: 'step_update', step_update }) + '\n';
+  try {
+    process.env.BANK_CURATE_BACKEND = 'agy';
+    const bank = tmp();
+    const runDir = join(bank, '.cache', 'curate', 'r1');
+    mkdirSync(runDir, { recursive: true });
+    const insidePath = join(runDir, 'out.json');
+    const outsidePath = join(bank, 'escaped.md');
+
+    const okRes = await callSpawnRole({
+      role: 'extractor',
+      runDir,
+      bank,
+      prompt: 'p',
+      spawnImpl: fakeSpawn(c => {
+        c.stdout.emit('data', stepLine({ step_type: 'agent_response', state: 'DONE' }));
+        c.stdout.emit('data', stepLine({ step_type: 'tool', state: 'DONE', tool_name: 'view_file', tool_info: { name: 'view_file', parameters: { Path: outsidePath } } }));
+        c.stdout.emit('data', stepLine({ step_type: 'tool', state: 'DONE', tool_name: 'write_file', tool_info: { name: 'write_file', parameters: { Path: insidePath } } }));
+        c.stdout.emit('data', resultLine);
+        c.emit('close', 0);
+      }),
+    });
+    assert.equal(okRes.ok, true);
+
+    for (const [tool, key] of [['write_file', 'Path'], ['edit_file', 'path']]) {
+      let killed = false;
+      const escRes = await callSpawnRole({
+        role: 'extractor',
+        runDir,
+        bank,
+        prompt: 'p',
+        timeoutMs: 5000,
+        spawnImpl: fakeSpawn(c => {
+          c.kill = () => { killed = true; setImmediate(() => c.emit('close', null)); return true; };
+          c.stdout.emit('data', stepLine({
+            step_type: 'tool',
+            state: 'PENDING',
+            tool_name: tool,
+            tool_info: { name: tool, parameters: { [key]: outsidePath } },
+          }));
+        }),
+      });
+      assert.ok(killed, `${tool} outside runDir must kill process`);
+      assert.equal(escRes.ok, false);
+      assert.ok(escRes.error?.includes(tool), `error must name ${tool}: ${escRes.error}`);
+      assert.ok(escRes.error?.includes(outsidePath), `error must name path: ${escRes.error}`);
+    }
+
+    const unterminatedRes = await callSpawnRole({
+      role: 'extractor',
+      runDir,
+      bank,
+      prompt: 'p',
+      timeoutMs: 5000,
+      spawnImpl: fakeSpawn(c => {
+        const unterminatedStep = JSON.stringify({
+          event: 'step_update',
+          step_update: {
+            step_type: 'tool',
+            state: 'PENDING',
+            tool_name: 'write_file',
+            tool_info: { name: 'write_file', parameters: { Path: outsidePath } },
+          },
+        });
+        c.stdout.emit('data', resultLine + unterminatedStep);
+        c.emit('close', 0);
+      }),
+    });
+    assert.equal(unterminatedRes.ok, false);
+    assert.ok(unterminatedRes.error?.includes('write_file'), `error must name write_file: ${unterminatedRes.error}`);
+    assert.ok(unterminatedRes.error?.includes(outsidePath), `error must name path: ${unterminatedRes.error}`);
+  } finally {
+    if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
+    else process.env.BANK_CURATE_BACKEND = prev;
+  }
+});
+
+test('findOutOfRunWrites: skips files under <bank>/.git while flagging files outside runDir, .cache, and .git', () => {
+  const bank = tmp();
+  const runDir = join(bank, '.cache', 'curate', 'r1');
+  const gitDir = join(bank, '.git');
+  const notesDir = join(bank, 'notes');
+  mkdirSync(runDir, { recursive: true });
+  mkdirSync(gitDir, { recursive: true });
+  mkdirSync(notesDir, { recursive: true });
+
+  const t0 = Date.now();
+  writeFileSync(join(gitDir, 'foo'), 'git-internal');
+  const leak = join(notesDir, 'leak.md');
+  writeFileSync(leak, 'leak');
+
+  assert.deepEqual(findOutOfRunWrites(bank, runDir, t0), [realpathSync(leak)]);
 });
