@@ -8,10 +8,14 @@ import { join } from 'node:path';
 import { mkbank, put } from '../testkit.mjs';
 
 const base = { src: 'work/p/log/a.md', run: '20261030-120000-p', date: '2026-10-30' };
-const ruleDecline = (o = {}) => ({ layer: 'rule', target: 'rules/p/rule-x.md', kind: 'new', reason: 'backed by log', summary: 'Do the thing', claims: ['a.md:2:1'], ...base, ...o });
-const ruleSkip = (o = {}) => ({ layer: 'rule', target: 'rules/p/c.md', kind: 'skip', skip: 'no-evidence', reason: 'lesson', summary: '', claims: [], ...base, ...o });
-const noteSkip = (o = {}) => ({ layer: 'note', target: 'p/note-one', kind: 'skip', skip: 'thin', reason: 'thin', summary: 'a note', claims: ['a.md:2:1'], ...base, ...o });
+/** @param {Record<string, unknown>} [o] */
+const ruleDecline = (o = {}) => /** @type {import('./ledger.mjs').Decision} */ ({ layer: 'rule', target: 'rules/p/rule-x.md', kind: 'new', reason: 'backed by log', summary: 'Do the thing', claims: ['a.md:2:1'], ...base, ...o });
+/** @param {Record<string, unknown>} [o] */
+const ruleSkip = (o = {}) => /** @type {import('./ledger.mjs').Decision} */ ({ layer: 'rule', target: 'rules/p/c.md', kind: 'skip', skip: 'no-evidence', reason: 'lesson', summary: '', claims: [], ...base, ...o });
+/** @param {Record<string, unknown>} [o] */
+const noteSkip = (o = {}) => /** @type {import('./ledger.mjs').Decision} */ ({ layer: 'note', target: 'p/note-one', kind: 'skip', skip: 'thin', reason: 'thin', summary: 'a note', claims: ['a.md:2:1'], ...base, ...o });
 
+/** @param {Record<string, unknown>} d @param {RegExp} re */
 const problem = (d, re) => {
   const ps = validateDecision(d);
   return ps.find(p => re.test(p));
@@ -197,7 +201,9 @@ test('parseLedgerLines: problems carry line numbers, one entry per bad line', ()
 
 
 const NOW = new Date('2026-10-30T12:00:00');
+/** @param {string} layer */
 const header = layer => `# decisions (layer=${layer}, last ${SLICE_DAYS} days, newest first; one line each)`;
+/** @param {string} out */
 const dataLines = out => out.split('\n').slice(1).filter(Boolean);
 
 test('sliceFor: only the requested layer', () => {
@@ -282,8 +288,10 @@ test('sliceFor: BANK_SLICE_DAYS shrinks the cutoff and the header; SLICE_DAYS st
 });
 
 
-const skillDecline = (o = {}) => ({ layer: 'skill', target: 'skills/global/x/SKILL.md', kind: 'new', reason: 'not needed', summary: 'Do the skill thing', claims: ['a.md:2:1'], ...base, ...o });
-const skillSkip = (o = {}) => ({ layer: 'skill', target: 'skills/global/x/SKILL.md', kind: 'skip', skip: 'not-rule', reason: 'lesson', summary: '', claims: [], ...base, ...o });
+/** @param {Record<string, unknown>} [o] */
+const skillDecline = (o = {}) => /** @type {import('./ledger.mjs').Decision} */ ({ layer: 'skill', target: 'skills/global/x/SKILL.md', kind: 'new', reason: 'not needed', summary: 'Do the skill thing', claims: ['a.md:2:1'], ...base, ...o });
+/** @param {Record<string, unknown>} [o] */
+const skillSkip = (o = {}) => /** @type {import('./ledger.mjs').Decision} */ ({ layer: 'skill', target: 'skills/global/x/SKILL.md', kind: 'skip', skip: 'not-rule', reason: 'lesson', summary: '', claims: [], ...base, ...o });
 
 test('validateDecision accepts skill new, edit and a drafter skip', () => {
   assert.deepEqual(validateDecision(skillDecline()), []);
@@ -329,7 +337,8 @@ test('recordDecisions X3: the ledger is replaced whole (temp file + rename), nev
   const { tmpdir } = await import('node:os');
   const { join: j } = await import('node:path');
   const bank = mkdtempSync(j(tmpdir(), 'ledger-x3-'));
-  const d = s => ({ layer: 'note', target: `p/${s}`, kind: 'skip', skip: 'thin', reason: 'r', summary: s, claims: ['c'], src: 'log/a.md', run: 'r1', date: '2026-01-01' });
+  /** @param {string} s */
+  const d = s => /** @type {import('./ledger.mjs').Decision} */ ({ layer: 'note', target: `p/${s}`, kind: 'skip', skip: 'thin', reason: 'r', summary: s, claims: ['c'], src: 'log/a.md', run: 'r1', date: '2026-01-01' });
   recordDecisions([d('one')], bank);
   const f = j(bank, 'curate/decisions.jsonl'), held = j(bank, 'held-reader');
   linkSync(f, held);
@@ -348,7 +357,8 @@ test('recordDecisions X3: a crash between write and rename leaves no temp file g
   const { execFileSync } = await import('node:child_process');
   const bank = fs.mkdtempSync(j(tmpdir(), 'ledger-x3-crash-'));
   execFileSync('git', ['init', '-q', bank]);
-  const d = s => ({ layer: 'note', target: `p/${s}`, kind: 'skip', skip: 'thin', reason: 'r', summary: s, claims: ['c'], src: 'log/a.md', run: 'r1', date: '2026-01-01' });
+  /** @param {string} s */
+  const d = s => /** @type {import('./ledger.mjs').Decision} */ ({ layer: 'note', target: `p/${s}`, kind: 'skip', skip: 'thin', reason: 'r', summary: s, claims: ['c'], src: 'log/a.md', run: 'r1', date: '2026-01-01' });
   recordDecisions([d('one')], bank);
   const rename = fs.renameSync;
   fs.renameSync = () => { throw new Error('crash before rename'); };
@@ -366,6 +376,7 @@ test('recordDecisions X3: a crash between write and rename leaves no temp file g
 test('recordDecisions: concurrent writers in separate processes keep every decision', async () => {
   const b = mkbank(), procs = 4, each = 25;
   const mod = new URL('./ledger.mjs', import.meta.url).href;
+  /** @param {number} i */
   const child = i => `import { recordDecisions } from ${JSON.stringify(mod)};
     for (let k = 0; k < ${each}; k++) recordDecisions([${JSON.stringify(ruleDecline())}].map(d => ({ ...d, target: 'rules/p/w${i}-' + k + '.md' })), ${JSON.stringify(b)});`;
   const { spawn } = await import('node:child_process');
