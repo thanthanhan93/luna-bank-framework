@@ -26,12 +26,12 @@ test('outcomeLines: reports attribute by claim log, rule decisions by src', () =
 test('summaryLines: writes print one line each, skips print one count line per reason', () => {
   const reports = [
     { target: 'p/note-one', status: 'skip', reason: 'in-repo', summary: 'in repo', claims: ['a.md:2:1', 'a.md:5:1'] },
-    { target: 'p/note-two', status: 'new', summary: 'adds note two', claims: ['b.md:3:1'] },
+    { target: 'p/note-two', status: 'updated', summary: 'adds note two', claims: ['b.md:3:1'] },
     { target: 'p/note-three', status: 'skip', reason: 'thin', summary: 'thin', claims: ['a.md:9:1'] },
     { target: 'p/note-four', status: 'updated', summary: 'updates note four', claims: ['b.md:4:1'] }
   ];
   assert.deepEqual(summaryLines(reports), [
-    'new note-two: adds note two (src: b.md)',
+    'updated note-two: adds note two (src: b.md)',
     'updated note-four: updates note four (src: b.md)',
     'skip in-repo: 1',
     'skip thin: 1'
@@ -41,7 +41,7 @@ test('summaryLines: writes print one line each, skips print one count line per r
 
 test('outcomeLines: stub-attributed report and rule decision land in the unit outcome line', () => {
   const R = { units: [{ log: 'l1.md', stub: 's1.md' }, { log: 'l2.md', stub: null }], noise: [] };
-  const out = outcomeLines(R, [{ claims: ['s1.md:3:1'], status: 'new', target: 'p/note-one' }], [{ src: 's1.md', path: 'rules/x/r.md', outcome: 'added' }]);
+  const out = outcomeLines(R, [{ claims: ['s1.md:3:1'], status: 'updated', target: 'p/note-one' }], [{ src: 's1.md', path: 'rules/x/r.md', outcome: 'added' }]);
   assert.equal(out[0], '- l1.md -> knowledge:note-one, rules:r.md(added)');
   assert.equal(out[1], '- l2.md -> none');
 });
@@ -428,7 +428,7 @@ test('buildRolePrompt: extractor, writer, drafter outputs slices with file marke
 });
 
 test('validateReport: skipped_before accepted when {date, reason}; rejected when a string, missing date, bad date, or empty reason', () => {
-  const base = { target: 'p/n', status: 'new', claims: ['a:1:1'], summary: 's' };
+  const base = { target: 'p/n', status: 'updated', claims: ['a:1:1'], summary: 's' };
   assert.deepEqual(validateReport({ ...base, skipped_before: { date: '2026-10-01', reason: 'thin: one-off' } }), []);
   assert.deepEqual(validateReport({ ...base, skipped_before: '2026-10-01' }), ['skipped_before must be {date, reason}']);
   assert.deepEqual(validateReport({ ...base, skipped_before: { reason: 'r' } }), ['skipped_before must be {date, reason}']);

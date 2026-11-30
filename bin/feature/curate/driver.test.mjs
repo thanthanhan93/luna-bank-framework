@@ -67,7 +67,7 @@ const world = (cfg = {}) => {
     if (cfg.role?.(role, n)) return cfg.role(role, n);
     if (role === 'writer') {
       mkdirSync(runFiles(rd).dir + '/write', { recursive: true });
-      const man = cfg.manifest ?? [{ target: 'demo/n1', status: 'new', summary: 's', claims: [] }];
+      const man = cfg.manifest ?? [{ target: 'demo/n1', status: 'updated', summary: 's', claims: [] }];
       putIn(runFiles(rd).manifest, JSON.stringify(man));
       if (!cfg.noStaged) { mkdirSync(join(runFiles(rd).stage, 'knowledge/demo'), { recursive: true }); writeFileSync(join(runFiles(rd).stage, 'knowledge/demo/n1.md'), 'x'); }
     }
@@ -89,7 +89,7 @@ test('driver: full pipeline reaches ready with counts and roleCosts, lock releas
   assert.equal(await w.run(), 0);
   const s = w.status();
   assert.equal(s.state, 'ready');
-  assert.deepEqual(s.counts, { drafts: 0, updates: 0, newNotes: 1 });
+  assert.deepEqual(s.counts, { drafts: 0, updates: 1, newNotes: 0 });
   assert.deepEqual(s.roleCosts, { extractor: 0.01, writer: 0.01, drafter: 0.01 });
   assert.equal(s.costUsd, 0.03);
   assert.deepEqual(subs(w), ['prep', 'validate', 'grep', 'inputs', 'repair', 'verify']);
@@ -283,7 +283,7 @@ test('driver: roles.jsonl logs system init model from role transcript and falls 
       setImmediate(() => {
         if (opts.role === 'writer') {
           mkdirSync(join(opts.runDir, 'write'), { recursive: true });
-          putIn(runFiles(opts.runDir).manifest, JSON.stringify([{ target: 'demo/n1', status: 'new', summary: 's', claims: [] }]));
+          putIn(runFiles(opts.runDir).manifest, JSON.stringify([{ target: 'demo/n1', status: 'updated', summary: 's', claims: [] }]));
           mkdirSync(join(runFiles(opts.runDir).stage, 'knowledge/demo'), { recursive: true });
           writeFileSync(join(runFiles(opts.runDir).stage, 'knowledge/demo/n1.md'), 'x');
         } else if (opts.role === 'drafter') {
@@ -770,7 +770,7 @@ test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class ti
   /** @param {{ role: string, runDir: string }} opts */
   const spawnRoleImpl = async ({ role, runDir: rd }) => {
     if (role === 'writer') {
-      putIn(runFiles(rd).manifest, JSON.stringify([{ target: 'demo/n1', status: 'new', summary: 's', claims: [] }]));
+      putIn(runFiles(rd).manifest, JSON.stringify([{ target: 'demo/n1', status: 'updated', summary: 's', claims: [] }]));
       putIn(join(runFiles(rd).stage, 'knowledge/demo/n1.md'), 'x');
     }
     if (role === 'drafter') putIn(runFiles(rd).drafts, '[]');

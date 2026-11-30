@@ -3,7 +3,7 @@ import { readJson } from '../../infra/util.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { validateBatch, validateReport } from './schema.mjs';
+import { validateBatch, validateReport, WRITES } from './schema.mjs';
 import { runT as run, runDir, runId, prepBank } from '../../testkit.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
@@ -89,9 +89,14 @@ test('validateBatch: another project named with _, . or capitals is keep or drop
 
 test('validateReport: path with . or .. segment rejected', () => {
   /** @param {string} target */
-  const rep = target => ({ target, status: 'new', summary: 's', claims: ['c1'] });
+  const rep = target => ({ target, status: 'updated', summary: 's', claims: ['c1'] });
   for (const p of ['../x', './x', 'a/..']) assert.deepEqual(validateReport(rep(p)), [`target '${p}' must be <scope>/<slug>`]);
   for (const p of ['My_Repo/a', 'foo.js/a']) assert.deepEqual(validateReport(rep(p)), []);
+});
+
+test('validateReport: rejects status new (writer only updates or skips)', () => {
+  assert.deepEqual(validateReport({ target: 'p/n', status: 'new', summary: 's', claims: ['c1'] }), ["status 'new' not in updated|skip"]);
+  assert.deepEqual(WRITES, ['updated']);
 });
 
 test('validateBatch: a candidate log is the unit log; a stub or other file is rejected', () => {

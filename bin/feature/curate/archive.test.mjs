@@ -166,7 +166,7 @@ test('archiveProof: undecided staged note outcome vetoes archiving and keeps log
     noise: [],
   };
   const reports = [
-    { target: 'p/pending-note', status: 'new', src: 'staged-log.md' },
+    { target: 'p/pending-note', status: 'updated', src: 'staged-log.md' },
   ];
   const ap = { applied: [], declined: [], vetoed: [] };
   const { toArchive, toKeep } = archiveProof(R, ap, reports, []);
@@ -181,12 +181,12 @@ test('archiveProof: vetoed note keeps its source for a later run', () => {
     noise: [],
   };
   const reports = [
-    { target: 'p/vetoed-note', status: 'new', src: 'vetoed-note-log.md' },
+    { target: 'p/vetoed-note', status: 'updated', src: 'vetoed-note-log.md' },
   ];
   const ap = {
     applied: [],
     declined: [],
-    vetoed: [{ target: 'p/vetoed-note', status: 'new' }],
+    vetoed: [{ target: 'p/vetoed-note', status: 'updated' }],
   };
   const { toArchive, toKeep } = archiveProof(R, ap, reports, []);
   assert.deepEqual(toArchive, []);
@@ -200,12 +200,12 @@ test('archiveProof: nonstaged vetoed note keeps its source for a later run', () 
     noise: [],
   };
   const reports = [
-    { target: 'p/vetoed-note', status: 'new', src: 'nonstaged-vetoed-log.md' },
+    { target: 'p/vetoed-note', status: 'updated', src: 'nonstaged-vetoed-log.md' },
   ];
   const ap = {
     applied: [],
     declined: [],
-    vetoed: [{ target: 'p/vetoed-note', status: 'new' }],
+    vetoed: [{ target: 'p/vetoed-note', status: 'updated' }],
   };
   const { toArchive, toKeep } = archiveProof(R, ap, reports, []);
   assert.deepEqual(toArchive, []);
@@ -220,10 +220,10 @@ test('archiveProof: refused outcome without src resolves log from reports matchi
   };
   const reports = [
     { target: 'p/refused-note', status: 'updated', claims: ['refused-log.md:2:1'] },
-    { target: 'p/ok-note', status: 'new', claims: ['ok-log.md:3:1'] },
+    { target: 'p/ok-note', status: 'updated', claims: ['ok-log.md:3:1'] },
   ];
   const ap = {
-    applied: [{ target: 'p/ok-note', kind: 'note', status: 'new' }],
+    applied: [{ target: 'p/ok-note', kind: 'note', status: 'updated' }],
     declined: [],
     refused: [{ target: 'p/refused-note', reason: 'exists' }],
     vetoed: [],
@@ -321,13 +321,13 @@ test('archiveProof: unit atomicity keeps both log and stub when only log has unr
     noise: [],
   };
   const reports = [
-    { target: 'p/vetoed-note', status: 'new', src: 'a.md' },
-    { target: 'p/ok-note', status: 'new', src: 'b.md' },
+    { target: 'p/vetoed-note', status: 'updated', src: 'a.md' },
+    { target: 'p/ok-note', status: 'updated', src: 'b.md' },
   ];
   const ap = {
-    applied: [{ target: 'p/ok-note', kind: LAYER.note, status: 'new' }],
+    applied: [{ target: 'p/ok-note', kind: LAYER.note, status: 'updated' }],
     declined: [],
-    vetoed: [{ target: 'p/vetoed-note', status: 'new' }],
+    vetoed: [{ target: 'p/vetoed-note', status: 'updated' }],
   };
   const { toArchive, toKeep } = archiveProof(R, ap, reports, []);
   assert.deepEqual(toArchive, ['b.md']);
@@ -356,12 +356,12 @@ test('archiveProof: refused outcome resolves source from refused.json when manif
     noise: [],
   };
   const ap = {
-    applied: [{ target: 'p/ok-note', kind: LAYER.note, status: 'new' }],
+    applied: [{ target: 'p/ok-note', kind: LAYER.note, status: 'updated' }],
     declined: [],
     refused: [{ target: 'p/refused-note', reason: 'exists' }],
     vetoed: [],
   };
-  const reports = [{ target: 'p/ok-note', status: 'new', claims: ['ok-log.md:1:1'] }];
+  const reports = [{ target: 'p/ok-note', status: 'updated', claims: ['ok-log.md:1:1'] }];
   const { toArchive, toKeep } = archiveProof(R, ap, reports, []);
   assert.deepEqual(toArchive, ['ok-log.md']);
   assert.deepEqual(toKeep, ['refused-log.md']);

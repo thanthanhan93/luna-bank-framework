@@ -13,9 +13,6 @@ One block, in the user's language, of every bank change of the run, in this layo
 ````text
 📚 KNOWLEDGE
 **<scope>/**
-├─ [+] <slug>
-│    <summary, one line, ≤8 words>
-│    src: <log>
 └─ [~] <slug>
      <summary, one line, ≤8 words>
      src: <log>
@@ -27,7 +24,7 @@ ___
 ````
 
 - KNOWLEDGE groups notes under a bold `**<scope>/**` heading, one group per scope (e.g. `**global/**`); each note is 3 lines: `[mark] slug`, the summary compressed to ≤8 words in the user's language, indented 4 spaces under the tree connector, then `src:`. An entry with `skipped_before` gains an optional 4th line `Skipped before <date>: <reason>` (mirroring `Declined before` in Rule drafts); omit it when the entry has none.
-- Marks: `[+]` new, `[~]` updated. Lines come from the `MANIFEST` block of `bank curate apply --run <id> --show` (one line per entry: `<target>  <status>  claims=<ids>  <summary>`, two-space separators, plus `  reason=<reason>` on skips and `  skipped-before=<date> <reason>` on entries with `skipped_before`); `src:` names the source logs of the entry's `claims` (strip each id's `:<line>:<k>`, then shorten to the title part: drop the date prefix and `.md`, comma-separate several: `src: 1900-curate-split-modules, 1758-mixup-rescue`).
+- Marks: `[~]` updated (the writer creates no notes). Lines come from the `MANIFEST` block of `bank curate apply --run <id> --show` (one line per entry: `<target>  <status>  claims=<ids>  <summary>`, two-space separators, plus `  reason=<reason>` on skips and `  skipped-before=<date> <reason>` on entries with `skipped_before`); `src:` names the source logs of the entry's `claims` (strip each id's `:<line>:<k>`, then shorten to the title part: drop the date prefix and `.md`, comma-separate several: `src: 1900-curate-split-modules, 1758-mixup-rescue`).
 - Skips render as one `✂️ SKIPPED` group under KNOWLEDGE, one `<reason>: <n>` count line per reason (`n` = entries with that `reason` in the `MANIFEST` block; `verify/summary.txt` prints the same counts as `skip <reason>: <n>` lines). A skip has no note file and no per-slug line. Omit the group when there are none (never print "none").
 - Every `warn:` line `bank curate verify` printed (e.g. `warn: skill edit <target> removes <n> of <m> lines`) is shown to the user verbatim above the report block; verify exits 0 on a warn, so it is easy to drop.
 - A `warn: dropped <target>: <error>` line is a writer note or draft verify removed for an error left after the role's retry; its source logs stay in `log/` for a later run.
@@ -54,7 +51,7 @@ Rule and skill drafts share this flow; skill drafts differ only as listed under 
   - `Recommend` is chosen by the agent from the quote and diff, as for any draft; the one-line reason may cite the earlier decline.
 - **Decline reasons**: decline flow and `--decline-reasons` live in `SKILL.md` step 3; declined drafts land in the commit body as `declined <target>: <reason>`.
 - **Skill drafts**: a draft whose target is `skills/<scope>/<name>/SKILL.md` renders with the same columns as a rule draft (`[i/n]`, mark, target, `+<added> -<removed>`, What happened, Source, Recommend, diff) plus its `description` (the `description:` line of `--show`) on its own line right under the heading counts. They sit in the same LESSONS batches under the `SKILLS` group line, with run-wide numbering and the `SKILL.md` step 3 approval flow; the diff of an EDIT is the whole new body against the existing one (`--show` prints it), so say in What happened when most lines were removed.
-- **Note veto**: the user may retract a written note from the `MANIFEST` block: `bank curate apply --run <id> --veto-notes <target,...>`. Only `new`/`updated` entries are vetoable; a note changed after run start for another reason blocks the veto. `new` → the note file is removed, `updated` → restored to the run's start commit. No y/n rendering; vetoed notes show up in the commit body as `vetoed <target>: <status>`.
+- **Note veto**: the user may retract a written note from the `MANIFEST` block: `bank curate apply --run <id> --veto-notes <target,...>`. Only `updated` entries are vetoable; a note changed after run start for another reason blocks the veto. A vetoed note is restored to the run's start commit. No y/n rendering; vetoed notes show up in the commit body as `vetoed <target>: <status>`.
 
 Template per draft:
 ````markdown

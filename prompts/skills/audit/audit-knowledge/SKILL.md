@@ -22,7 +22,7 @@ Tell the owner whether knowledge notes are worth keeping (write side) and whethe
 4. **Summary.** Does the `summary:` line let an agent pick the note from the INDEX or a search hit?
    Data: the INDEX the session shows (`bank context index` run from the project's checkout) and the summary line alone, judged against the note body.
 5. **Scope and home.** Is the note in the right scope, and is a note its right home per Where behaviour facts live in `prompts/protocol/knowledge.md`?
-   Data: `prompts/protocol/knowledge.md` Where behaviour facts live plus `bank search <p> docs` (owner decisions and any project overview `## Docs`) say whether the repo takes docs PRs; a repo that takes none keeps its facts as notes.
+   Data: `prompts/protocol/knowledge.md` Where behaviour facts live plus `bank search <p> docs` (owner decisions and any project overview `## Docs`) say whether the repo takes docs PRs; a repo that takes none keeps its facts in bank `docs/<p>/`, not in notes.
 6. **Leak.** Why did failing notes get in, and does the write path still let them in?
    Data: fail rate by `created:` date; `git log` of `prompts/protocol/knowledge.md` and the curate writer prompt for when a clause landed; curate-written notes cite a curate run in the bank's git log, the rest came from a session; curate skips and their reasons are in the curate decision ledger.
 

@@ -8,8 +8,8 @@ import { curatableLines, EXTRACT_SECTIONS } from './sections.mjs';
 
 const LABELS = ['fact', 'lesson'];
 const DROP = 'drop';
-const STATUSES = ['new', 'updated', 'skip'];
-export const WRITES = ['new', 'updated'];
+const STATUSES = ['updated', 'skip'];
+export const WRITES = ['updated'];
 
 /**
  * @param {Record<string, unknown>} obj
