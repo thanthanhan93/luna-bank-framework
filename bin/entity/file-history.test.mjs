@@ -215,6 +215,6 @@ test('whyOf: a paired log in archive/ carries the intent too', () => {
   writeFileSync(join(bank, 'work/p/log/archive/0915-w.md'), 'session: s9\nDone:\n- z (backlog item-a)\n');
   writeFileSync(join(bank, 'work/p/log', `${today()}-0916-stub-aaaa0009.md`), 'session: s9\nuser:\n- L1: archive fallback\n');
   const name = readdirSync(join(bank, 'work/p/log')).find(f => f.includes('aaaa0009'));
-  const text = readFileSync(join(bank, 'work/p/log', name), 'utf8');
+  readFileSync(join(bank, 'work/p/log', name), 'utf8');
   assert.equal(why(bank, 's9', 'aaaa0009'), 'from the item');
 });

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmp, mkput, mkrepo, g, put, PROP_SEED, PROP_ITERS, makeRng, propMsg, genSlugInput } from '../testkit.mjs';
 import { today as localToday } from '../infra/time.mjs';
-import { okId, okNewId, byTaken, itemLine, itemRel, bdirRel, listDoneIn, claimedBy, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, setHeaderField, setMeasure, setCause, setCatchable, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier, itemPath, donePath, claimKey, readProjectItems, doneBranch, notesOf, commentsOf, formatComment, writeAtomic } from './backlog.mjs';
+import { okId, okNewId, byTaken, itemLine, itemRel, bdirRel, listDoneIn, claimedBy, backlogOf, backlogItemOf, parentOf, doneLine, itemState, causeWarning, intentOf, planOf, setIntent, setHeaderField, setMeasure, setCause, setCatchable, appendComment, updateTodos, markDoneContent, formatShow, lastChangeMs, idleDays, idleTier, itemPath, donePath, readProjectItems, doneBranch, notesOf, commentsOf, formatComment, writeAtomic } from './backlog.mjs';
 
 const backlogPropMod = process.env.BANK_PROP_OVERRIDE
   ? await import(pathToFileURL(process.env.BANK_PROP_OVERRIDE).href)
