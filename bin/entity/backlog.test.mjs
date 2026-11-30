@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { realpathSync } from 'node:fs';
+import { realpathSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmp, mkput, mkrepo, g, put, PROP_SEED, PROP_ITERS, makeRng, propMsg, genSlugInput } from '../testkit.mjs';
@@ -978,8 +978,94 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
 test('itemLine and formatShow: display <key> <title> when key is present and title alone without key', () => {
   assert.equal(itemLine({ id: 'do-x', key: 'LBF-42', title: 'Do x', kind: 'fix', status: 'ready' }), '- LBF-42 Do x [fix] [ready]');
   assert.equal(itemLine({ id: 'do-x', key: 'LBF-42', title: 'Do it differently' }), '- LBF-42 Do it differently');
+  assert.equal(itemLine({ id: 'x', key: 'LBF-42', title: 'T'.repeat(120), status: 'ready' }).length, 110);
+  const clippedKey = itemLine({ id: 'x', key: 'LBF-42', title: 'T'.repeat(80), drift: 'd'.repeat(45), assignee: 'a'.repeat(30), owner: 'o'.repeat(45) });
+  assert.ok(clippedKey.startsWith(`- LBF-42 ${'T'.repeat(9)}… `), clippedKey);
   assert.equal(formatShow('---\nkey: LBF-42\nkind: feat\nstatus: ready\n---\n# My Item\nIntent: ship\n', 'my-item'), '---\nkey: LBF-42\nkind: feat\nstatus: ready\n---\n# LBF-42 My Item\nIntent: ship\n');
   assert.equal(formatShow('---\nkind: feat\nstatus: ready\n---\n# My Item\nIntent: ship\n', 'my-item'), '---\nkind: feat\nstatus: ready\n---\n# My Item\nIntent: ship\n');
+});
+
+test('key helpers (projectKeyPrefix, nextKeyNum, resolveItemId, backfillKeys, withKeyLock) and readProjectItems/items key', () => {
+  const b = tmp();
+  // overview ## Aliases -> Key prefix on first line
+  put(b, 'knowledge/custom-proj/overview.md', '# Custom\n\n## Aliases\nKey prefix: CP\n');
+  // invalid Key prefix
+  put(b, 'knowledge/bad-prefix/overview.md', '# Bad\n\n## Aliases\n- Key prefix: bad\n');
+  // overview without ## Aliases
+  put(b, 'knowledge/luna-bank-framework/overview.md', '# LBF\n');
+  // un-derivable single-word project without overview
+  // done items for readProjectItems sort order (same id latest wins) and nextKeyNum
+  put(b, 'work/custom-proj/backlog/done/a-2026-11-01.md', '---\nkind: fix\nkey: CP-5\n---\n# A old\n');
+  put(b, 'work/custom-proj/backlog/done/a-2026-11-02.md', '---\nkind: feat\nkey: CP-2\n---\n# A mid\n');
+  put(b, 'work/custom-proj/backlog/done/a-2026-11-03.md', '---\nkind: decision\n---\n# A new\n');
+  // open items + noise entries (README.md, non-.md, subdir.md) without key
+  put(b, 'work/custom-proj/backlog/README.md', '# Readme\n');
+  put(b, 'work/custom-proj/backlog/notes.txt', 'plain text\n');
+  mkdirSync(join(b, 'work/custom-proj/backlog/dir.md'), { recursive: true });
+  put(b, 'work/custom-proj/backlog/z-no-created.md', '# No Created\n');
+  put(b, 'work/custom-proj/backlog/open-first.md', '---\ncreated: 2026-11-02\n---\n# Open First\n');
+  put(b, 'work/custom-proj/backlog/open-second.md', '---\ncreated: 2026-11-01\n---\n# Open Second\n');
+  put(b, 'work/custom-proj/backlog/open-keyed.md', '---\nkey: CP-3\ncreated: 2026-11-03\n---\n# Open Keyed\n');
+
+  const mod = new URL('./backlog.mjs', import.meta.url).href;
+  const script = `
+    import { existsSync } from 'node:fs';
+    import { join } from 'node:path';
+    import { projectKeyPrefix, nextKeyNum, resolveItemId, backfillKeys, withKeyLock, readProjectItems, items } from ${JSON.stringify(mod)};
+    const bank = process.env.MEMORY_BANK;
+    const pCustom = projectKeyPrefix('custom-proj');
+    const pBad = projectKeyPrefix('bad-prefix');
+    const pDerived = projectKeyPrefix('luna-bank-framework');
+    const pSolo = projectKeyPrefix('solo');
+    const nextBefore = nextKeyNum('custom-proj');
+    const nextEmpty = nextKeyNum('empty-proj');
+    const lockOk = withKeyLock('custom-proj', () => existsSync(join(bank, '.cache', 'backlog', 'custom-proj', '_key')));
+    const resById = resolveItemId('custom-proj', 'open-keyed');
+    const resByKey = resolveItemId('custom-proj', 'cp-3');
+    const resNull = resolveItemId('custom-proj', null);
+    const resEmpty = resolveItemId('custom-proj', '');
+    const resReadme = resolveItemId('custom-proj', 'CP-99');
+    const resMissingProj = resolveItemId('no-proj', 'CP-1');
+    const assigned = backfillKeys('custom-proj', 'CP');
+    const nextAfter = nextKeyNum('custom-proj');
+    const projItems = readProjectItems('custom-proj');
+    const openItems = items('custom-proj', { states: false });
+    console.log(JSON.stringify({
+      pCustom, pBad, pDerived, pSolo, nextBefore, nextEmpty, lockOk,
+      resById, resByKey, resNull, resEmpty, resReadme, resMissingProj,
+      assigned, nextAfter,
+      aKind: projItems.find(x => x.id === 'a')?.kind,
+      keyedItemKey: openItems.find(x => x.id === 'open-keyed')?.key,
+    }));
+  `;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: tmp(), env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8',
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout.trim());
+  assert.deepEqual(out.pCustom, { ok: true, prefix: 'CP' });
+  assert.equal(out.pBad.ok, false);
+  assert.match(out.pBad.error, /invalid Key prefix 'bad'/);
+  assert.deepEqual(out.pDerived, { ok: true, prefix: 'LBF' });
+  assert.equal(out.pSolo.ok, false);
+  assert.match(out.pSolo.error, /cannot derive 2-6 letter key prefix/);
+  assert.equal(out.nextBefore, 6);
+  assert.equal(out.nextEmpty, 1);
+  assert.equal(out.lockOk, true);
+  assert.equal(out.resById, 'open-keyed');
+  assert.equal(out.resByKey, 'open-keyed');
+  assert.equal(out.resNull, null);
+  assert.equal(out.resEmpty, null);
+  assert.equal(out.resReadme, null);
+  assert.equal(out.resMissingProj, null);
+  assert.deepEqual(out.assigned, [
+    { id: 'z-no-created', key: 'CP-6' },
+    { id: 'open-second', key: 'CP-7' },
+    { id: 'open-first', key: 'CP-8' },
+  ]);
+  assert.equal(out.nextAfter, 9);
+  assert.equal(out.aKind, 'decision');
+  assert.equal(out.keyedItemKey, 'CP-3');
 });
 
 test('property: slug is idempotent', () => {
