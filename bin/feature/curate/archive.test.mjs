@@ -20,6 +20,7 @@ const setup = () => {
   return { d, logDir };
 };
 
+/** @param {string} dir */
 const contents = dir =>
   fs.readdirSync(dir)
     .filter(f => fs.statSync(join(dir, f)).isFile())
