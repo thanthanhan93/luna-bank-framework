@@ -86,7 +86,7 @@ function takeSweepLock(bank, now) {
 /** @param {{ writer?: (line: string) => boolean, bank?: string, now?: number, sources?: Array<typeof claudeSource | typeof opencodeSource | typeof agySource | { SWEEP_EVENT: string, idOf: (id: string) => string, list: (since: number) => Array<{ session_id: string, mtimeMs: number, lastRecordTs: number, transcript_path: string, cwd: string }> }> }} [opts] */
 export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, opencodeSource, agySource] } = {}) {
   const res = { scanned: 0, wrote: 0, skipped: 0 };
-  if (isBg()) return res; // headless curate role runs fire SessionStart hooks; skip sweep under BANK_BG=1
+  if (isBg()) return res;
   let lock = '';
   try {
     if (!isDir(bank)) return res;

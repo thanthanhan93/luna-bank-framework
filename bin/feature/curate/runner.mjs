@@ -168,7 +168,7 @@ export function parseAgyResult(stdout) {
     ok: r.status === 'SUCCESS' && denied.length === 0,
   });
   if (typeof r.response === 'string') res.response = r.response;
-  if (r.usage && typeof r.usage === 'object') res.usage = r.usage;
+  if (r.usage && typeof r.usage === 'object') res.usage = /** @type {Record<string, unknown>} */ (r.usage);
   if (!res.ok) {
     if (denied.length > 0) {
       const names = denied.map((/** @type {any} */ d) => d?.action || d?.display_name || 'unknown').join(', ');

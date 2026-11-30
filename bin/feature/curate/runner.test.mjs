@@ -364,7 +364,7 @@ test('parseAgyResult: committed fixture returns ok, response, usage, no costUsd;
   const ok = parseAgyResult(fixture);
   assert.equal(ok.ok, true);
   assert.equal(typeof ok.response, 'string');
-  assert.ok(ok.response.length > 0);
+  assert.ok(/** @type {string} */ (ok.response).length > 0);
   assert.ok(ok.usage && typeof ok.usage === 'object');
   assert.equal('costUsd' in ok, false);
 

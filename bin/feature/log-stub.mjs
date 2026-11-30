@@ -30,7 +30,7 @@ const ERROR_AT = 1;
 
 /** @param {string} input */
 export function logStub(input) {
-  if (isBg()) return false; // headless curate agy role run cannot strip SessionEnd hooks; skip stubbing under BANK_BG=1
+  if (isBg()) return false;
   let h; try { h = JSON.parse(input); } catch { return false; }
   if (!isDir(BANK)) return false;
   const handle = orcaTerminalHandle();

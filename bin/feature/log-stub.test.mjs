@@ -693,7 +693,7 @@ test('log-stub: BANK_BG=1 returns false and writes no stub; without BANK_BG writ
   assert.equal(rBg.stdout.trim(), 'false');
   assert.equal(existsSync(dir), false);
 
-  const envFg = { ...process.env, MEMORY_BANK: bank };
+  const envFg = /** @type {NodeJS.ProcessEnv} */ ({ ...process.env, MEMORY_BANK: bank });
   delete envFg.BANK_BG;
   const rFg = call(envFg);
   assert.equal(rFg.status, 0, rFg.stderr);
