@@ -381,9 +381,9 @@ export function mutateItem(proj, id, fn, { failOpenSetup = false } = {}) {
     return res;
   }, { failOpenSetup });
 }
-/** @param {string} proj @param {string} id @param {{ date?: string, evidence?: string, branch?: string, checkOwner?: ((owner: string) => string | null | undefined) | null, failOpenLockSetup?: boolean }} [opts] */
-export function closeItem(proj, id, { date, evidence = '', branch = '', checkOwner = null, failOpenLockSetup = false } = {}) {
-  const src = itemPath(proj, id), dest = donePath(proj, id, date ?? '');
+/** @param {string} proj @param {string} id @param {{ date?: string | Date, evidence?: string, branch?: string, checkOwner?: ((owner: string) => string | null | undefined) | null, failOpenLockSetup?: boolean }} [opts] */
+export function closeItem(proj, id, { date, evidence, branch = '', checkOwner = null, failOpenLockSetup = false } = {}) {
+  const src = itemPath(proj, id), dest = donePath(proj, id, /** @type {string} */ (date));
   return withItemLock(proj, id, () => {
     if (!existsSync(src)) return { ok: false, reason: 'missing' };
     const curOwner = ownerOf(proj, id);
@@ -398,7 +398,7 @@ export function closeItem(proj, id, { date, evidence = '', branch = '', checkOwn
     const warn = causeWarning(id, kind, body);
     const openTodos = body.split(/\r?\n/).filter(l => OPEN_TODO.test(l)).length;
     const prev = branch || curOwner;
-    const next = markDoneContent(raw, evidence, prev);
+    const next = markDoneContent(raw, /** @type {string} */ (evidence), prev);
     const doneDir = dirname(dest);
     mkdirSync(doneDir, { recursive: true });
     const tmp = join(doneDir, `.tmp-${process.pid}-${randomUUID()}`);
