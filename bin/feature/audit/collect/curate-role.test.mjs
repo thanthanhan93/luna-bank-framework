@@ -7,6 +7,12 @@ import { curateDir } from '../../../entity/cache.mjs';
 import collector from './curate-role.mjs';
 
 const NOW = Date.UTC(2026, 10, 16);
+/**
+ * @param {string} b
+ * @param {string} run
+ * @param {string} rel
+ * @param {unknown} v
+ */
 const put = (b, run, rel, v) => {
   const f = join(curateDir(b), run, rel);
   mkdirSync(join(f, '..'), { recursive: true });

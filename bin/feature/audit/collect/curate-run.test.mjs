@@ -7,12 +7,20 @@ import { curateDir } from '../../../entity/cache.mjs';
 import collector from './curate-run.mjs';
 
 const NOW = Date.UTC(2026, 10, 16);
+/**
+ * @param {string} b
+ * @param {string} run
+ * @param {string} rel
+ * @param {unknown} v
+ */
 const put = (b, run, rel, v) => {
   const f = join(curateDir(b), run, rel);
   mkdirSync(join(f, '..'), { recursive: true });
   writeFileSync(f, typeof v === 'string' ? v : JSON.stringify(v));
 };
+/** @param {string} b */
 const collect = b => Object.fromEntries(collector.collect({ bank: b, now: NOW }).map(r => [r.run, r]));
+/** @param {ReturnType<typeof collector.collect>[number]} r */
 const counts = r => [r.applied, r.declined, r.vetoed, r.appliedByKind, r.declinedByKind, r.vetoedByKind, r.skippedByKind];
 
 test('apply.json object shape counts applied, declined, vetoed and skipped drafts by layer', () => {
@@ -38,6 +46,7 @@ test('flat layout and nested apply/ and draft/ layout both read; findings only e
   put(b, nested, 'draft/drafts.json', [{ target: 'rules/global/a.md' }]);
   put(b, nested, 'apply/apply.json', { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [], vetoed: [] });
   put(b, nested, 'committed.txt', 'abc\n');
+  /** @param {Record<string, unknown>} o */
   const line = o => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...o });
   put(b, nested, 'findings.jsonl', [line({ severity: 'error', class: 'omission' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'retry' }), 'not json'].join('\n') + '\n');
   const rows = collect(b);

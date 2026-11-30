@@ -6,8 +6,13 @@ import { curateDir } from '../../../entity/cache.mjs';
 import { RUN_RE, runDate, runFiles } from '../../../entity/run.mjs';
 import { isoWeek } from '../../../entity/audit-history.mjs';
 
+/**
+ * @param {string} bank
+ * @param {number | Date} now
+ */
 function curateUnitsRows(bank, now) {
   const out = [];
+  /** @type {string[]} */
   let names = [];
   try { names = readdirSync(curateDir(bank)).filter(n => RUN_RE.test(n)); } catch {}
   for (const run of names) {
@@ -26,4 +31,8 @@ function curateUnitsRows(bank, now) {
   return out;
 }
 
-export default { kind: 'curate-units', collect: ({ bank, now }) => curateUnitsRows(bank, now) };
+export default {
+  kind: 'curate-units',
+  /** @param {{ bank: string, now: number | Date }} ctx */
+  collect({ bank, now }) { return curateUnitsRows(bank, now); },
+};

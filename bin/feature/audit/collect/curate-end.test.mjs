@@ -36,7 +36,9 @@ test('curate-end collect(): reads raw .cache/curate/runs.jsonl lines, skips malf
   ]);
 
   for (const row of rows) {
-    const fields = { ...row }; delete fields.kind; delete fields.week;
+    /** @type {Record<string, unknown>} */
+    const fields = { ...row };
+    delete fields.kind; delete fields.week;
     assert.deepEqual(checkRow('curate-end', fields), []);
   }
 

@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { roleMissLogPath } from '../../../entity/role-map.mjs';
 
+/** @param {string} bank */
 function roleMapMissRows(bank) {
   const file = roleMissLogPath(bank);
   if (!existsSync(file)) return [];
@@ -25,4 +26,8 @@ function roleMapMissRows(bank) {
   return out;
 }
 
-export default { kind: 'role-map-misses', collect: ({ bank }) => roleMapMissRows(bank) };
+export default {
+  kind: 'role-map-misses',
+  /** @param {{ bank: string }} ctx */
+  collect({ bank }) { return roleMapMissRows(bank); },
+};

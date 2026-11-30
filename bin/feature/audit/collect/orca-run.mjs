@@ -17,25 +17,34 @@ import { userMessagesBySession as opencodeUserMessages } from '../../../source/o
 const PR_MERGE_RE = /^PR\s+(\d+)\b/i;
 const ORCA_AUTO_PROMPT_RE = /^\s*(?:<USER_REQUEST>\s*)?(?:You have \d+ orchestration messages?\b|You are working inside Orca, a multi-agent IDE\.\s+You are a dispatched worker\.)/i;
 
+/** @param {unknown} content */
 const messageText = content => (typeof content === 'string'
   ? content
   : Array.isArray(content) ? content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n') : '');
 
+/** @param {unknown} detail */
 const parsePr = detail => {
   const m = String(detail ?? '').trim().match(PR_MERGE_RE);
   return m ? Number(m[1]) : null;
 };
 
+/** @param {Record<string, unknown>} e */
 const isPrMerge = e => e.action === 'merge' && parsePr(e.detail) !== null;
+/** @param {Record<string, unknown>} e */
 const isRunEnd = e => isPrMerge(e) || e.action === 'backlog:drop' || e.action === 'backlog:done';
 
+/**
+ * @param {string} project
+ * @param {string} bank
+ */
 function endedRunsForProject(project, bank) {
   if (!existsSync(actionLedgerDir(project, bank))) return [];
+  /** @type {Map<string, Array<Record<string, any>>>} */
   const byItem = new Map();
   for (const row of readActions(/** @type {Parameters<typeof readActions>[0]} */ (/** @type {unknown} */ ({ project, bank })))) {
     if (typeof row.item !== 'string' || !row.item || row.item === '?') continue;
     if (!byItem.has(row.item)) byItem.set(row.item, []);
-    byItem.get(row.item).push(row);
+    byItem.get(row.item)?.push(row);
   }
   const runs = [];
   for (const [item, events] of byItem) {
@@ -62,6 +71,11 @@ function endedRunsForProject(project, bank) {
   return runs;
 }
 
+/**
+ * @param {number} sinceMs
+ * @param {string[]} allSessions
+ * @param {{ transcriptRoot?: string, opencodeDb: string | null, agyRoot: string | null }} opts
+ */
 function buildTranscriptLookup(sinceMs, allSessions, { transcriptRoot, opencodeDb, agyRoot }) {
   const bySession = new Map();
   for (const t of recentTranscripts(sinceMs, transcriptRoot)) {
@@ -72,8 +86,10 @@ function buildTranscriptLookup(sinceMs, allSessions, { transcriptRoot, opencodeD
     }
   }
   const cache = new Map();
+  /** @param {string} path */
   const claudeHumanTurnTimes = path => {
     if (cache.has(path)) return cache.get(path);
+    /** @type {number[]} */
     const times = [];
     let raw = '';
     try { raw = readFileSync(path, 'utf8'); } catch {}
@@ -91,6 +107,7 @@ function buildTranscriptLookup(sinceMs, allSessions, { transcriptRoot, opencodeD
     return times;
   };
   const nonClaudeTimes = new Map();
+  /** @param {Map<string, Array<{ text: string, ms: number }>>} msgMap */
   const addFiltered = msgMap => {
     for (const [id, msgs] of msgMap) {
       nonClaudeTimes.set(id, msgs.filter(m => !ORCA_AUTO_PROMPT_RE.test(m.text)).map(m => m.ms));
@@ -99,7 +116,7 @@ function buildTranscriptLookup(sinceMs, allSessions, { transcriptRoot, opencodeD
   if (opencodeDb) addFiltered(opencodeUserMessages(allSessions, opencodeDb));
   if (agyRoot) addFiltered(agyUserMessages(allSessions, agyRoot));
 
-  return (sessions, handoffMs, endedMs) => {
+  return (/** @type {string[]} */ sessions, /** @type {number} */ handoffMs, /** @type {number} */ endedMs) => {
     const claudePaths = new Set();
     const otherIds = new Set();
     for (const s of sessions) {
@@ -116,8 +133,8 @@ function buildTranscriptLookup(sinceMs, allSessions, { transcriptRoot, opencodeD
 
 export default {
   kind: 'orca-run',
-  /** @param {{ bank?: string, history?: Array<Record<string, unknown>>, commitCount?: typeof prCommitCount, repoRoot?: string, frameworkProject?: string, transcriptRoot?: string, opencodeDb?: string | null, agyRoot?: string | null }} [opts] */
-  collect({ bank, history = [], commitCount = prCommitCount, repoRoot = ROOT, frameworkProject = repoProject(repoRoot), transcriptRoot, opencodeDb, agyRoot } = {}) {
+  /** @param {{ bank?: string, history?: Array<Record<string, unknown>>, commitCount?: (pr: number, cwd: string) => number | null, repoRoot?: string, frameworkProject?: string, transcriptRoot?: string, opencodeDb?: string | null, agyRoot?: string | null }} [opts] */
+  collect({ bank = '', history = [], commitCount = prCommitCount, repoRoot = ROOT, frameworkProject = repoProject(repoRoot), transcriptRoot, opencodeDb, agyRoot } = {}) {
     const written = new Set(history.filter(r => r.kind === 'orca-run').map(r => r.key ?? KIND_TABLE['orca-run'].key(r)));
     const fresh = projectList(bank)
       .flatMap(p => endedRunsForProject(p, bank))

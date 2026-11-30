@@ -1,11 +1,14 @@
 // Measure skill-miss-share: weekly skill miss share and never-loaded skills.
 import { share } from '../measure-kit.mjs';
 
+/** @typedef {{ scope: string, skill: string, loads: number, subLoads: number, sessions: number | null, misses: number | null }} SkillUseRow */
+
+/** @param {{ 'skill-use': SkillUseRow[] }} rows */
 function compute(rows) {
   const all = rows['skill-use'];
   if (!all.length) return [];
   const watched = all.filter(r => r.misses !== null);
-  const misses = watched.reduce((s, r) => s + r.misses, 0);
+  const misses = watched.reduce((s, r) => s + /** @type {number} */ (r.misses), 0);
   const sessions = watched.reduce((s, r) => s + (r.sessions ?? 0), 0);
   const neverLoaded = all
     .filter(r => r.loads === 0)
@@ -16,12 +19,20 @@ function compute(rows) {
     { suffix: 'never-loaded-count', value: neverLoaded.length, n: all.length, unit: 'skills' },
   ];
   for (const r of neverLoaded) out.push({ suffix: `never-loaded.${r.scope}/${r.skill}`, value: 0, n: 1, unit: 'loads' });
-  for (const r of watched.filter(x => x.misses > 0).sort((a, b) => b.misses - a.misses || `${a.scope}/${a.skill}`.localeCompare(`${b.scope}/${b.skill}`))) {
+  for (const r of watched.filter(x => /** @type {number} */ (x.misses) > 0).sort((a, b) => /** @type {number} */ (b.misses) - /** @type {number} */ (a.misses) || `${a.scope}/${a.skill}`.localeCompare(`${b.scope}/${b.skill}`))) {
     out.push({ suffix: `miss.${r.scope}/${r.skill}`, value: r.misses, n: r.sessions ?? 0, unit: 'misses' });
   }
   return out;
 }
 
+/**
+ * @param {string} scope
+ * @param {string} skill
+ * @param {number} loads
+ * @param {number} subLoads
+ * @param {number | null} sessions
+ * @param {number | null} misses
+ */
 const row = (scope, skill, loads, subLoads, sessions, misses) => ({
   v: 1, kind: 'skill-use', week: '2026-W47', at: '2026-11-23T00:00:00.000Z',
   scope, skill, loads, subLoads, sessions, misses,

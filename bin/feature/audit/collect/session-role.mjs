@@ -2,6 +2,10 @@
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { readSessionRoles } from '../../../entity/role-map.mjs';
 
+/**
+ * @param {string} bank
+ * @param {number | Date} now
+ */
 function sessionRoleRows(bank, now) {
   const week = isoWeek(new Date(now));
   return [...readSessionRoles(bank)]
@@ -9,4 +13,8 @@ function sessionRoleRows(bank, now) {
     .map(([session, role]) => ({ kind: 'session-role', week, session, role }));
 }
 
-export default { kind: 'session-role', collect: ({ bank, now = Date.now() }) => sessionRoleRows(bank, now) };
+export default {
+  kind: 'session-role',
+  /** @param {{ bank: string, now?: number | Date }} ctx */
+  collect({ bank, now = Date.now() }) { return sessionRoleRows(bank, now); },
+};

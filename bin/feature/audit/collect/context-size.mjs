@@ -4,6 +4,7 @@ import { cfg } from '../../../infra/config.mjs';
 import { realOrSelf } from '../../../infra/fs.mjs';
 import { BANK } from '../../../infra/roots.mjs';
 
+/** @param {string} bank */
 function readSizes(bank) {
   const checkUrl = new URL('../../check.mjs', import.meta.url).href;
   const script = `import { checkData } from ${JSON.stringify(checkUrl)}; process.stdout.write(JSON.stringify(checkData(true).sizes));`;
@@ -12,7 +13,7 @@ function readSizes(bank) {
     encoding: 'utf8',
     timeout: cfg('timeouts.git_long_ms'),
   });
-  return JSON.parse(raw);
+  return /** @type {Array<{ scope: string, rules: number, index: number, lines: number, skills: number, session: number }>} */ (JSON.parse(raw));
 }
 
 export default {

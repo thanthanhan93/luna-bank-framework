@@ -6,8 +6,13 @@ import { dirs, mds, load } from '../../../infra/fs.mjs';
 import { rulesRoot, rulesDir } from '../../../entity/rule.mjs';
 import { skillsRoot, skillsDir, skillFile, fullDesc } from '../../../entity/skill.mjs';
 
+/** @param {number} chars */
 const toTokens = chars => Math.round(chars / 4);
 
+/**
+ * @param {string} bank
+ * @param {string} scope
+ */
 function collectScope(bank, scope) {
   const rDir = rulesDir(scope, bank);
   let ruleCount = 0, ruleChars = 0;

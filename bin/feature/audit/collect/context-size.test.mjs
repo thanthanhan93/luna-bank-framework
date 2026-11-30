@@ -10,6 +10,11 @@ import collector from './context-size.mjs';
 process.env.CLAUDE_CONFIG_DIR = tmp();
 process.env.BANK_CTX_TOTAL_WARN_CHARS = '45000';
 
+/**
+ * @param {string} bank
+ * @param {string} rel
+ * @param {string} content
+ */
 function put(bank, rel, content) {
   const f = join(bank, rel);
   mkdirSync(join(f, '..'), { recursive: true });
@@ -33,6 +38,7 @@ test('context-size collect(): respects ctx.bank, computes numeric total, and emi
   assert.deepEqual([...byScopeA.keys()].sort(), ['global', 'proj-alpha']);
 
   const g = byScopeA.get('global');
+  assert.ok(g);
   assert.equal(g.kind, 'context-size');
   assert.equal(g.warn, 45000);
   assert.ok(g.index > 0);
@@ -43,6 +49,7 @@ test('context-size collect(): respects ctx.bank, computes numeric total, and emi
   assert.ok(g.session > g.index);
 
   const p = byScopeA.get('proj-alpha');
+  assert.ok(p);
   assert.equal(p.kind, 'context-size');
   assert.equal(p.warn, 45000);
   assert.ok(p.rules > g.rules);
@@ -55,14 +62,18 @@ test('context-size collect(): respects ctx.bank, computes numeric total, and emi
   assert.ok(p.session > g.session);
 
   for (const row of rowsA) {
-    const fields = { ...row }; delete fields.kind;
+    /** @type {Record<string, unknown>} */
+    const fields = { ...row };
+    delete fields.kind;
     assert.deepEqual(checkRow('context-size', fields), []);
   }
 
   const rowsB = await collector.collect({ bank: bankB });
   assert.deepEqual(rowsB.map(r => r.scope).sort(), ['global', 'proj-beta']);
   for (const row of rowsB) {
-    const fields = { ...row }; delete fields.kind;
+    /** @type {Record<string, unknown>} */
+    const fields = { ...row };
+    delete fields.kind;
     assert.equal(typeof fields.total, 'number');
     assert.deepEqual(checkRow('context-size', fields), []);
   }
