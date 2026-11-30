@@ -1,11 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, chmodSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { tmp } from '../testkit.mjs';
 import { today } from '../infra/time.mjs';
-import { appendSignal, readSignals, signalDir, sidSafe, SIGNAL_KINDS, DETAIL_MAX } from './guard-signal.mjs';
+import { cfgDefault } from '../infra/config.mjs';
+import { appendSignal, readSignals, signalDir, sidSafe, signalStem, signalPlatform, SIGNAL_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS, DETAIL_MAX } from './guard-signal.mjs';
 
 const NOW = new Date(2026, 10, 2, 10, 0, 0);
 /** @param {string} file */
@@ -252,4 +253,85 @@ test('appendSignal: appends local per-project per-session records and routes unr
   assert.deepEqual(readSignals(bank, { withProject: true }).map(r => `${r.project}:${r.guard}:${r.kind}`), [
     'projA:g1:run', 'projA:g1:fire', 'projA:g1:run', 'global:g2:run',
   ]);
+});
+
+test('signalStem, signalPlatform, clip surrogate, shape, prune boundary, withFile, and sort ties', () => {
+  assert.deepEqual(signalStem('2026-11-02-ses_123'), { date: '2026-11-02', sid: 'ses_123' });
+  assert.equal(signalPlatform('2026-11-02-ses_123'), 'opencode');
+  assert.equal(signalPlatform('2026-11-02-abc12345'), 'claude-code');
+
+  const b = tmp();
+  assert.equal(appendSignal(null, { bank: b }), false);
+  assert.equal(appendSignal(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ ([])), { bank: b }), false);
+  assert.equal(appendSignal({ guard: '', kind: 'run' }, { bank: b }), false);
+
+  const surr = 'a'.repeat(DETAIL_MAX - 1) + '\uD83D\uDE00';
+  assert.equal(appendSignal({ guard: 'g', kind: 'run', detail: surr }, { bank: b, sid: 's1', now: NOW }), true);
+  let sigs = readSignals(b, { withFile: true });
+  assert.equal(/** @type {string} */ (sigs[0].detail).length, DETAIL_MAX - 1);
+  assert.equal(sigs[0].version, '');
+  const firstSig = /** @type {{ file: string }} */ (/** @type {unknown} */ (sigs[0]));
+  assert.equal(firstSig.file, `${today(NOW)}-s1`);
+
+  const days = cfgDefault('windows.signal_days');
+  const atCutoff = new Date(NOW.getTime() - days * 86400_000);
+  const older = new Date(NOW.getTime() - (days + 1) * 86400_000);
+  put(b, 'global', `${today(atCutoff)}-keep.jsonl`, JSON.stringify({ ts: atCutoff.toISOString(), guard: 'g', kind: 'run' }) + '\n');
+  put(b, 'global', `${today(older)}-drop.jsonl`, JSON.stringify({ ts: older.toISOString(), guard: 'g', kind: 'run' }) + '\n');
+  assert.equal(appendSignal({ guard: 'g', kind: 'run' }, { bank: b, sid: 's2', now: NOW }), true);
+  const files = readdirSync(signalDir(b, 'global'));
+  assert.ok(files.includes(`${today(atCutoff)}-keep.jsonl`));
+  assert.ok(!files.includes(`${today(older)}-drop.jsonl`));
+
+  put(b, 'global', `${today(NOW)}-tie-a.jsonl`, JSON.stringify({ ts: NOW.toISOString(), guard: 'g-tie-a', kind: 'run' }) + '\n');
+  put(b, 'global', `${today(NOW)}-tie-b.jsonl`, JSON.stringify({ ts: NOW.toISOString(), guard: 'g-tie-b', kind: 'run' }) + '\n');
+  sigs = readSignals(b);
+  assert.deepEqual(sigs.map(s => s.guard), ['g', 'g', 'g', 'g-tie-a', 'g-tie-b']);
+});
+
+test('appendSignal: ignoreGitignoreError=true succeeds when .cache is 0o500 and .cache/guards/p already exists', () => {
+  if (process.getuid && process.getuid() === 0) return;
+  const b = tmp();
+  mkdirSync(signalDir(b, 'p'), { recursive: true });
+  chmodSync(join(b, '.cache'), 0o500);
+  try {
+    assert.equal(appendSignal({ guard: 'g', kind: 'run' }, { bank: b, project: 'p', sid: 's1', now: NOW }), true);
+  } finally {
+    chmodSync(join(b, '.cache'), 0o700);
+    rmSync(b, { recursive: true });
+  }
+});
+
+test('appendSignal ignores gitignore error when .cache is unwritable', () => {
+  if (process.getuid && process.getuid() === 0) return;
+  const b = tmp();
+  mkdirSync(join(b, '.cache'));
+  chmodSync(join(b, '.cache'), 0o500);
+  try {
+    assert.equal(appendSignal({ guard: 'g', kind: 'run' }, { bank: b, sid: 's1', now: NOW }), false);
+  } finally {
+    chmodSync(join(b, '.cache'), 0o700);
+    rmSync(b, { recursive: true });
+  }
+});
+
+test('signal tables: SIGNAL_EFFECTS and SIGNAL_RESULTS pinned; shape rejects bad results, accepts result-less records', () => {
+  const b = tmp();
+  assert.deepEqual(SIGNAL_EFFECTS, ['block', 'inject']);
+  assert.deepEqual(SIGNAL_RESULTS, ['changed', 'unchanged', 'failed']);
+  assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'unchanged' }, { bank: b, sid: 's1', now: NOW }), true);
+  assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'failed' }, { bank: b, sid: 's1', now: NOW }), true);
+  assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run', result: 'bogus' }, { bank: b, sid: 's1', now: NOW }), false);
+  assert.equal(appendSignal({ guard: 'g-one', version: 'v', kind: 'run' }, { bank: b, sid: 's1', now: NOW }), true);
+  const recs = readSignals(b);
+  assert.equal(recs.length, 3);
+  assert.deepEqual(recs.map(r => r.result), ['unchanged', 'failed', undefined]);
+});
+
+test('appendSignal: detail clips at exactly 200 bytes; an empty guard name is refused', () => {
+  const bank = tmp();
+  appendSignal({ ...REC, detail: 'y'.repeat(250) }, { bank, project: 'p', sid: 's', now: NOW });
+  const got = JSON.parse(lines(join(signalDir(bank, 'p'), today(NOW) + '-s.jsonl'))[0]).detail;
+  assert.equal(got.length, 200);
+  assert.equal(appendSignal({ ...REC, guard: '', kind: 'run' }, { bank, project: 'p', sid: 's', now: NOW }), false);
 });

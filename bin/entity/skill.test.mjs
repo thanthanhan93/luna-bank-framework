@@ -4,9 +4,10 @@ import { mkdirSync, writeFileSync, symlinkSync, realpathSync, readdirSync, exist
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
 import {
-  SKILL_DESC_MAX, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR,
+  SKILL_DESC_MAX, SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, ARCHIVE_SKILLS_DIR,
   skillsHome, projectSkillsHome, skillsRoot, skillsDir, skillFile, skillRel, isOurs, lintSkills, skillBudgetChars, skillsWarnings,
   skillIndexLine, firstDescLine, fullDesc, readSkillOverrides, frameworkSkills, skillLines,
+  learnedSkillItem, learnedSkills, matchCommand, commandText, runsCommand, matchCommandProblem,
 } from './skill.mjs';
 
 /** @param {string} bank @param {string} name */
@@ -112,12 +113,9 @@ test('lintSkills: valid skill gives no errors', () => {
   assert.deepEqual(lintSkill(SK()), []);
 });
 
-test('lintSkills: description of exactly SKILL_DESC_MAX chars is accepted', () => {
-  assert.deepEqual(lintSkill(SK({ description: `"${'x'.repeat(SKILL_DESC_MAX)}"` })), []);
-});
-
-test('lintSkills: description over SKILL_DESC_MAX is an error', () => {
-  assert.deepEqual(lintSkill(SK({ description: `"${'x'.repeat(SKILL_DESC_MAX + 1)}"` })), [`skills/global/a/SKILL.md: description is ${SKILL_DESC_MAX + 1} chars (max ${SKILL_DESC_MAX})`]);
+test('lintSkills: description of exactly 250 chars is accepted; 251 is rejected', () => {
+  assert.deepEqual(lintSkill(SK({ description: `"${'x'.repeat(250)}"` })), []);
+  assert.deepEqual(lintSkill(SK({ description: `"${'x'.repeat(251)}"` })), [`skills/global/a/SKILL.md: description is 251 chars (max 250)`]);
 });
 
 const NOT_QUOTED = 'skills/global/a/SKILL.md: description must be one line in double quotes, with no " or \\ inside';
@@ -295,6 +293,8 @@ test('skillLines lists a nested framework skill with owner framework', () => {
 });
 
 test('skillLines excludes skillsHome and systemDir symlinks pointing into ARCHIVE_SKILLS_DIR', () => {
+  assert.ok(SYSTEM_SKILLS_DIR.endsWith(join('/', '.agents', 'skills')));
+  assert.ok(ARCHIVE_SKILLS_DIR.endsWith(join('/', 'prompts', 'archive', 'agent-skills')));
   const fw = tmp(), home = tmp(), sys = tmp();
   const archived = join(ARCHIVE_SKILLS_DIR, 'orchestration', 'orchestrate');
   symlinkSync(archived, join(home, 'orchestrate'));
@@ -344,4 +344,97 @@ test('skillsWarnings: an unreadable skills dir is a warning, not a silent skip o
   assert.equal(w.length, 1);
   assert.match(w[0], /cannot read/);
   assert.ok(w[0].includes(dest));
+});
+
+test('learnedSkillItem, learnedSkills, and lintSkills default scopes', () => {
+  const bank = tmp();
+  mkSkill(bank, 'alpha');
+  mkdirSync(join(bank, 'skills', 'global', 'empty'), { recursive: true });
+  mkdirSync(join(bank, 'skills', 'global', 'nofm'), { recursive: true });
+  writeFileSync(join(bank, 'skills', 'global', 'nofm', 'SKILL.md'), 'plain body\n');
+
+  assert.equal(learnedSkillItem('alpha', bank), 'skills/global/alpha');
+  assert.equal(learnedSkillItem('missing', bank), '');
+  assert.equal(learnedSkillItem('bad/name', bank), '');
+  assert.equal(learnedSkillItem(/** @type {string} */ (/** @type {unknown} */ (123)), bank), '');
+
+  const list = learnedSkills(bank);
+  assert.deepEqual(list.map(x => [x.scope, x.name, x.fm.name]), [['global', 'alpha', 'alpha']]);
+
+  assert.ok(lintSkills(bank).some(e => e.includes('empty/SKILL.md: missing SKILL.md')));
+
+  const orig = process.stderr.write;
+  let captured = '';
+  process.stderr.write = s => { captured += String(s); return true; };
+  try { readSkillOverrides({}, tmp(), tmp()); } finally { process.stderr.write = orig; }
+  assert.equal(captured, '');
+});
+
+test('matchCommand, commandText, runsCommand, matchCommandProblem', () => {
+  assert.equal(matchCommand(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (null))), null);
+  assert.equal(matchCommand({ 'match-command': '' }), null);
+  assert.equal(matchCommand({ 'match-command': 123 }), null);
+  const re = /** @type {RegExp} */ (matchCommand({ 'match-command': '^git\\s+push' }));
+  assert.equal(re.flags, 'm');
+  assert.equal(runsCommand(re, 'echo ok\ngit push origin main'), true);
+  assert.equal(runsCommand(re, 'echo "git push"'), false);
+  assert.equal(commandText('echo "hi" \'there\''), 'echo "" ""');
+  assert.equal(commandText('cat <<EOF\ngit push\nEOF'), 'cat <<EOF');
+
+  assert.equal(matchCommandProblem({}), '');
+  assert.equal(matchCommandProblem({ 'match-command': 'ok' }), '');
+  assert.match(matchCommandProblem({ 'match-command': '' }), /one quoted regex/);
+  assert.match(matchCommandProblem({ 'match-command': 'a\nb' }), /one quoted regex/);
+  assert.match(matchCommandProblem({ 'match-command': 123 }), /one quoted regex/);
+  assert.match(matchCommandProblem({ 'match-command': '[' }), /not a valid regex/);
+});
+
+test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filtering', () => {
+  const fw = tmp(), cmd = tmp(), home = tmp(), sys = tmp(), bank = tmp();
+  mkFw(fw, 'd1/d2/d3/d4/d5/ok5');
+  mkFw(fw, 'd1/d2/d3/d4/d5/d6/too-deep');
+  const fwFound = frameworkSkills(fwDirs(fw)).map(([n]) => n);
+  assert.deepEqual(fwFound, ['ok5']);
+
+  mkFw(cmd, 'my-cmd');
+  mkSkill(bank, 'b-skill');
+  mkdirSync(join(bank, 'skills', 'proj', 'p-skill'), { recursive: true });
+  writeFileSync(join(bank, 'skills', 'proj', 'p-skill', 'SKILL.md'), '---\nname: p-skill\ndescription: pd\n---\n');
+  mkdirSync(join(bank, 'skills', 'other', 'o-skill'), { recursive: true });
+  writeFileSync(join(bank, 'skills', 'other', 'o-skill', 'SKILL.md'), '---\nname: o-skill\ndescription: od\n---\n');
+  mkSkill(bank, 'same');
+  mkdirSync(join(bank, 'skills', 'proj', 'same'), { recursive: true });
+  writeFileSync(join(bank, 'skills', 'proj', 'same', 'SKILL.md'), '---\nname: same\ndescription: sp\n---\n');
+  mkSkill(bank, 'z-global');
+  mkdirSync(join(bank, 'skills', 'proj', 'a-proj-only'), { recursive: true });
+  writeFileSync(join(bank, 'skills', 'proj', 'a-proj-only', 'SKILL.md'), '---\nname: a-proj-only\ndescription: ap\n---\n');
+  mkFw(fw, 'same');
+  mkFw(fw, 'a-fw');
+  mkFw(fw, 'zzz-fw');
+  mkdirSync(join(sys, 'same'), { recursive: true });
+  writeFileSync(join(sys, 'same', 'SKILL.md'), '---\nname: same\ndescription: ss\n---\n');
+  symlinkSync(join(bank, 'skills', 'other', 'o-skill'), join(home, 'o-skill'));
+  symlinkSync(join(fw, 'same'), join(home, 'same-fw-link'));
+  mkdirSync(join(home, 'home-sys'), { recursive: true });
+  writeFileSync(join(home, 'home-sys', 'SKILL.md'), '---\nname: home-sys\ndescription: hs\n---\n');
+  mkdirSync(join(sys, 'aaa-sys'), { recursive: true });
+  writeFileSync(join(sys, 'aaa-sys', 'SKILL.md'), '---\nname: aaa-sys\ndescription: as\n---\n');
+
+  const lines = skillLines({ frameworkDir: fw, commandsDir: cmd, skillsHome: home, systemDir: sys }, bank, 'proj');
+  assert.equal(lines.some(l => l.startsWith('o-skill |')), false);
+  assert.equal(lines.some(l => l.startsWith('my-cmd | framework |')), true);
+  assert.equal(lines.some(l => l.startsWith('home-sys | system |') && l.includes('/SKILL.md |')), true);
+  assert.equal(lines.some(l => l.startsWith('aaa-sys | system |') && l.includes('/SKILL.md |')), true);
+  const sameOwners = lines.filter(l => l.startsWith('same |')).map(l => l.split(' | ')[1]);
+  assert.deepEqual(sameOwners, ['bank:global', 'bank:proj', 'framework', 'system']);
+  const bankNames = lines.filter(l => l.includes(' | bank:')).map(l => l.split(' | ')[0]);
+  assert.deepEqual(bankNames, ['a-proj-only', 'b-skill', 'p-skill', 'same', 'same', 'z-global']);
+  const fwNames = lines.filter(l => l.includes(' | framework |')).map(l => l.split(' | ')[0]);
+  assert.deepEqual(fwNames, ['a-fw', 'my-cmd', 'ok5', 'same', 'zzz-fw']);
+  const sysNames = lines.filter(l => l.includes(' | system |')).map(l => l.split(' | ')[0]);
+  assert.deepEqual(sysNames, ['aaa-sys', 'home-sys', 'same']);
+  const allOwners = lines.map(l => l.split(' | ')[1].split(':')[0]);
+  assert.deepEqual(allOwners, ['bank', 'bank', 'bank', 'bank', 'bank', 'bank', 'framework', 'framework', 'framework', 'framework', 'framework', 'system', 'system', 'system']);
+  const inBankLines = skillLines({ frameworkDir: tmp(), skillsHome: join(bank, 'skills', 'other'), systemDir: tmp() }, bank, 'proj');
+  assert.equal(inBankLines.some(l => l.startsWith('o-skill |')), false);
 });

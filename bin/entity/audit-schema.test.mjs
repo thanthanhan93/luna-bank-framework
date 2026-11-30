@@ -10,8 +10,7 @@ test('valid nested value has no problems', () => {
 
 test('wrong nested type names the dotted path', () => {
   const p = checkFields(tokens, { run: 'a', tokens: { in: 1, out: 'x' } });
-  assert.equal(p.length, 1);
-  assert.match(p[0], /tokens\.out/);
+  assert.deepEqual(p, ['tokens.out: expected number, got string']);
 });
 
 test('missing nested key and extra top-level key give one problem each', () => {
@@ -29,7 +28,9 @@ test('non-object for a nested schema is one problem at that path', () => {
 
 test('optional key may be absent', () => {
   assert.deepEqual(checkFields({ '?error': 'string' }, {}), []);
-  assert.equal(checkFields({ '?error': 'string' }, { error: 1 }).length, 1);
+  assert.deepEqual(checkFields({ '?error': 'string' }, { error: 1 }), ['error: expected string, got number']);
+  assert.deepEqual(schemaPaths({ '?error': 'string' }), ['error']);
+  assert.deepEqual(checkFields({ a: 'string' }, null), ['row: expected object']);
 });
 
 test('union type accepts null', () => {

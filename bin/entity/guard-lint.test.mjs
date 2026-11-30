@@ -170,3 +170,26 @@ test('folderProblems: an id in two scopes is named at each in-scope site', () =>
 test('folderProblems: a folder with no GUARD.md is a problem in scope only', () => {
   assert.deepEqual(folderProblems([], [{ id: 'x', scope: 'global' }, { id: 'y', scope: 'q' }], ['global']), ['guards/global/x: no GUARD.md; the dispatcher cannot read this guard folder']);
 });
+
+test('guardProblems: list/witness edge cases, 60-char id boundary, missing body, and default hasCheck', () => {
+  assert.deepEqual(guardProblems(R, noMatch(), 'x\n').bad, [`${R}: neither a match key nor check.mjs`]);
+  assert.deepEqual(P(ok({ event: null })).bad, [`${R}: missing frontmatter field 'event'`]);
+  assert.deepEqual(P(ok({ source: '' })).bad, [`${R}: missing frontmatter field 'source'`]);
+  const maxId = 'a'.repeat(60);
+  assert.deepEqual(guardProblems(`guards/global/${maxId}`, ok({ id: maxId }), 'x\n').bad, []);
+  assert.deepEqual(guardProblems(R, ok(), undefined).bad, [`${R}: message body is empty`]);
+
+  assert.equal(lint.witnessProblem([]), 'source is empty');
+  assert.equal(lint.witnessProblem(['  ', '']), 'source is empty');
+  assert.equal(lint.witnessProblem([null]), 'source is empty');
+  assert.equal(lint.witnessProblem(undefined), 'source is empty');
+  assert.equal(lint.witnessProblem('  '), 'source is empty');
+  assert.equal(lint.witnessProblem('CORRECTS: x'), 'a CORRECTS line is not a witness');
+  assert.equal(lint.witnessProblem(['foo', 'user order: x']), '');
+  assert.equal(lint.witnessProblem(['foo', 'Lessons: "q"']), '');
+  assert.notEqual(lint.witnessProblem(['foo', 'Lessons: no quote']), '');
+});
+
+test('guardProblems: an empty event value is a missing field, not an unknown event', () => {
+  assert.deepEqual(P(ok({ event: '' })).bad, [`${R}: missing frontmatter field 'event'`]);
+});

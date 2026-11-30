@@ -169,3 +169,111 @@ test('settledLogDates: dates of settled uncurated logs, oldest first; none for a
   assert.deepEqual(datesIn(bank, 'stubby'), []);
   assert.deepEqual(datesIn(bank, 'nolog'), []);
 });
+
+test('pidAlive, readSessionPids, sessionEnded, logState edge cases', () => {
+  assert.equal(pidAlive(1), true);
+
+  const claudeDir = tmp(), bank = tmp(), repo = mkrepo('myproj');
+  writeFileSync(join(claudeDir, '100.json'), JSON.stringify({ pid: 100, sessionId: 's-live-first', cwd: repo }));
+  writeFileSync(join(claudeDir, '101.json'), JSON.stringify({ pid: 101, sessionId: 's-live-first', cwd: repo }));
+  writeFileSync(join(claudeDir, '1.json'), JSON.stringify({ pid: 1, sessionId: 's-pid1', cwd: repo }));
+  writeFileSync(join(claudeDir, 'bad0.json'), JSON.stringify({ pid: 0, sessionId: 'bad0' }));
+  writeFileSync(join(claudeDir, 'badstr.json'), JSON.stringify({ pid: '1', sessionId: 'badstr' }));
+  writeFileSync(join(claudeDir, 'badtype.json'), JSON.stringify({ pid: 102, sessionId: 123 }));
+  writeFileSync(join(claudeDir, 'badempty.json'), JSON.stringify({ pid: 103, sessionId: '' }));
+  const pids = readSessionPids({ bank, claudeDir, alive: p => p === 100 || p === 1 });
+  assert.equal(pids.bySession.get('s-live-first'), 'live');
+  assert.equal(pids.bySession.get('s-pid1'), 'live');
+  assert.equal(pids.bySession.has('bad0'), false);
+  assert.equal(pids.bySession.has('badstr'), false);
+  assert.equal(pids.bySession.has('badtype'), false);
+  assert.equal(pids.bySession.has('badempty'), false);
+  assert.equal(pids.bySession.has(''), false);
+
+  const fakeHome = tmp();
+  mkdirSync(join(fakeHome, '.claude', 'sessions'), { recursive: true });
+  writeFileSync(join(fakeHome, '.claude', 'sessions', '200.json'), JSON.stringify({ pid: 200, sessionId: 'home-sess' }));
+  const homePids = withEnv('HOME', fakeHome, () => withEnv('CLAUDE_CONFIG_DIR', '', () => readSessionPids({ bank, alive: p => p === 200 })));
+  assert.equal(homePids.bySession.get('home-sess'), 'live');
+
+  assert.equal(sessionEnded({}), false);
+  assert.equal(sessionEnded({ isClosed: false, ageMs: 0, pids: { bySession: new Map([['x', 'dead']]) } }), false);
+  assert.equal(withEnv('BANK_SESSION_IDLE_MS', '1', () => sessionEnded({})), false);
+
+  const dir = mkdtempSync(join(tmpdir(), 'logs-edge-')), now = Date.now();
+  const f = '2026-01-01-1000-edge.md', fullPath = join(dir, f);
+  writeFileSync(fullPath, '---\nsession: s-fm\n---\n');
+  const mtime = new Date(now - 10 * MIN);
+  utimesSync(fullPath, mtime, mtime);
+  const exactClosed = { fm: { session: 's-fm', closed: new Date(mtime.getTime() - 5000).toISOString() }, raw: '' };
+  assert.equal(/** @type {NonNullable<ReturnType<typeof logState>>} */ (logState(fullPath, f, exactClosed, now)).isClosed, true);
+  const livePids = { bySession: new Map([['s-fm', 'live'], ['s-raw', 'live']]) };
+  assert.equal(/** @type {NonNullable<ReturnType<typeof logState>>} */ (logState(fullPath, f, { fm: { session: 's-fm' }, raw: '' }, now + 5 * H, { pids: livePids })).ended, false);
+  assert.equal(/** @type {NonNullable<ReturnType<typeof logState>>} */ (logState(fullPath, f, { fm: {}, raw: 'session: s-raw\n' }, now + 5 * H, { pids: livePids })).ended, false);
+});
+
+test('recentData and recentLines: sorts projects (current first) and entries, formats closed/archived/open and clipped intent', () => {
+  const bank = tmp(), repo = mkrepo('proj-me');
+  const now = Date.now(), h1 = 3600 * 1000, d1 = 24 * h1;
+  const openDt = new Date(now - 2 * h1), closedSame = new Date(now - h1);
+  const prevDayOpen = new Date(now - 2 * d1), closedNext = new Date(now - d1);
+  const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
+  const tag = (/** @type {Date} */ dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}-${pad(dt.getHours())}${pad(dt.getMinutes())}`;
+  const put = mkput(0);
+
+  const longIntent = 'A'.repeat(105);
+  put(bank, `work/proj-me/backlog/bk-1.md`, `# bk-1\n\nIntent: ${longIntent}\n`);
+  put(bank, `work/proj-me/log/${tag(openDt)}-open-slug.md`, `---\nsession: s1\n---\nuser turns: 1\ntool uses: 0\nDone:\nx\n`, 1800);
+  put(bank, `work/proj-me/log/${tag(openDt)}-closed-same.md`, `---\nsession: s2\nclosed: ${closedSame.toISOString()}\n---\nDone:\n- did work (backlog bk-1)\n`, 3600);
+  put(bank, `work/proj-me/log/archive/${tag(prevDayOpen)}-arch-noclose.md`, `---\nsession: s3\n---\nDone:\nx\n`, 7200);
+  put(bank, `work/proj-me/log/${stubName(openDt, 'st111111')}`, `---\nstarted: ${openDt.toISOString()}\n---\n# Log stub\n\nsession: st111111\nuser turns: 2\ntool uses: 1\n`, 30 * d1 / 1000);
+
+  put(bank, `work/zeta/log/${tag(new Date(now - 30 * d1))}-too-old.md`, `---\nsession: s4\nclosed: ${new Date(now - 30 * d1).toISOString()}\n---\n`, 30 * d1 / 1000);
+  put(bank, `work/alpha/log/${tag(prevDayOpen)}-cross-day.md`, `---\nsession: s5\nclosed: ${closedNext.toISOString()}\n---\n`, 3600);
+
+  const mod = new URL('./log-list.mjs', import.meta.url).href;
+  const r = spawnSync(process.execPath, [
+    '--input-type=module', '-e',
+    `import { recentData, recentLines } from ${JSON.stringify(mod)}; console.log(JSON.stringify({ data: recentData(7), lines: recentLines(7, ${now}).lines }));`,
+  ], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  const { data, lines } = /** @type {{ data: Array<{ proj: string, entries: Array<{ f: string, stub?: boolean, noise?: boolean, item?: string, run?: string }> }>, lines: string[] }} */ (JSON.parse(r.stdout));
+
+  assert.deepEqual(data.map(d => d.proj), ['proj-me', 'alpha']);
+  const meEntries = data[0].entries;
+  assert.equal(meEntries.length, 4);
+  assert.equal(meEntries[0].stub, true);
+  assert.equal(meEntries[1].f.endsWith('-open-slug.md'), true);
+  assert.equal(meEntries[1].noise, false);
+  assert.equal(meEntries[2].f.endsWith('-closed-same.md'), true);
+  assert.equal(meEntries[2].item, 'bk-1');
+  assert.equal(meEntries[3].run, 'archived');
+
+  const out = lines.join('\n');
+  assert.equal(lines[0], 'proj-me:');
+  assert.match(out, /open-slug/);
+  assert.match(out, /open 30m/);
+  assert.match(out, /closed\s+closed-same/);
+  assert.match(out, new RegExp(`intent: ${'A'.repeat(99)}… \\(backlog bk-1\\)`));
+  assert.match(out, /curated, no close time\s+arch-noclose/);
+  assert.match(out, /alpha:/);
+  assert.match(out, /\d{2}-\d{2} \d{2}:\d{2} closed\s+cross-day/);
+
+  const boundary = spawnSync(process.execPath, [
+    '--input-type=module', '-e',
+    `Date.now = () => ${now}; const { recentData } = await import(${JSON.stringify(mod)}); console.log(JSON.stringify(recentData(7)));`,
+  ], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  assert.equal(boundary.status, 0, boundary.stderr);
+  const boundaryData = /** @type {Array<{ proj: string }>} */ (JSON.parse(boundary.stdout));
+  assert.equal(boundaryData.some(d => d.proj === 'proj-me'), true);
+
+  const exactSince = now - 7 * d1;
+  put(bank, `work/proj-me/log/${tag(new Date(exactSince))}-exact-since.md`, `---\nsession: s-edge\nclosed: ${new Date(exactSince).toISOString()}\n---\n`, 3600);
+  const boundary2 = spawnSync(process.execPath, [
+    '--input-type=module', '-e',
+    `Date.now = () => ${now}; const { recentData } = await import(${JSON.stringify(mod)}); console.log(JSON.stringify(recentData(7)));`,
+  ], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
+  assert.equal(boundary2.status, 0, boundary2.stderr);
+  const meEdge = /** @type {Array<{ proj: string, entries: Array<{ f: string }> }>} */ (JSON.parse(boundary2.stdout)).find(d => d.proj === 'proj-me');
+  assert.equal(/** @type {NonNullable<typeof meEdge>} */ (meEdge).entries.some(e => e.f.endsWith('-exact-since.md')), true);
+});

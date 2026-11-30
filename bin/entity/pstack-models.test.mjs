@@ -190,6 +190,7 @@ test('registryProblems: real repo is clean, accepts bare cells, and reports fixt
 
   const badDir = tmp();
   put(badDir, 'prompts/agents/x.md', 'line 1\nuse sonnet here\nand jet-executor/glm-5p3-flash#high here\n');
+  put(badDir, 'prompts/pstack/bank.md', 'use sonnet here\n');
   put(badDir, 'prompts/protocol/dispatch.md', [
     '## Roles',
     'mention sonnet in Roles prose',
@@ -216,6 +217,7 @@ test('registryProblems: real repo is clean, accepts bare cells, and reports fixt
   assert.ok(probs.includes('prompts/protocol/dispatch.md: preset "bad" role "implementer" names unknown CLI "unknowncli"'), probs.join('\n'));
   assert.ok(probs.includes('prompts/agents/x.md:2 model name "sonnet" outside prompts/pstack/models.md'), probs.join('\n'));
   assert.ok(probs.includes('prompts/agents/x.md:3 model name "jet-executor/glm-5p3-flash" outside prompts/pstack/models.md'), probs.join('\n'));
+  assert.ok(probs.includes('prompts/pstack/bank.md:1 model name "sonnet" outside prompts/pstack/models.md'), probs.join('\n'));
   assert.ok(probs.includes('prompts/protocol/dispatch.md:2 model name "sonnet" outside prompts/pstack/models.md'), probs.join('\n'));
 
   const missingDispatchDir = tmp();
@@ -227,14 +229,16 @@ test('registryProblems: prose and fences in the Models section are scanned, tabl
   put(d, 'prompts/agents/a.md', 'x\n');
   put(d, 'prompts/protocol/dispatch.md', '## Roles\n| role | file |\n| --- | --- |\n| implementer | prompts/agents/a.md |\n');
   const text = [
+    '| opus |',
     '## Models', 'cell holds `opus @xhigh` here', '```', '## Fake', 'opus in fence', '```',
     '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |', '| feature | opus | - | - |',
     EFFORT_SEC, '',
   ].join('\n');
   const probs = registryProblems(text, d);
   assert.deepEqual(probs, [
-    'prompts/pstack/models.md:2 model name "opus" outside prompts/pstack/models.md',
-    'prompts/pstack/models.md:5 model name "opus" outside prompts/pstack/models.md',
+    'prompts/pstack/models.md:1 model name "opus" outside prompts/pstack/models.md',
+    'prompts/pstack/models.md:3 model name "opus" outside prompts/pstack/models.md',
+    'prompts/pstack/models.md:6 model name "opus" outside prompts/pstack/models.md',
   ]);
 });
 
@@ -246,7 +250,7 @@ test('registryProblems: flags empty Models table, empty role, empty cells, and t
     '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
     EFFORT_SEC, '',
   ].join('\n');
-  assert.ok(registryProblems(noModels, d).some(p => /Models table missing or empty/.test(p)));
+  assert.ok(registryProblems(noModels, d).includes('prompts/pstack/models.md: Models table missing or empty'));
 
   const badCells = [
     '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
@@ -256,7 +260,7 @@ test('registryProblems: flags empty Models table, empty role, empty cells, and t
     EFFORT_SEC, '',
   ].join('\n');
   const probs = registryProblems(badCells, d);
-  assert.ok(probs.some(p => p.includes('empty pstack role')), probs.join('\n'));
+  assert.ok(probs.includes('prompts/pstack/models.md: Models row has empty pstack role'), probs.join('\n'));
   assert.ok(probs.some(p => p.includes('Models row "feature" has empty opencode cell')), probs.join('\n'));
   assert.ok(probs.some(p => p.includes('Models row "arena" claude cell "opus @high," has empty entry')), probs.join('\n'));
 });
@@ -350,4 +354,97 @@ test('pstack/bank.md: Rebase Replace payloads are identical and the Open-PRs-rea
     assert.ok(line.includes('prompts/protocol/kanban.md'), `expected prompts/protocol/kanban.md pointer in: ${line}`);
     assert.ok(!line.includes('backlog todo'), `expected no restated backlog todo command in: ${line}`);
   }
+});
+
+test('parseModels, renderSheet, modelNames, registryProblems edge cases', () => {
+  assert.deepEqual(parseModels('', ''), { roles: [], presets: [], models: [], effort: [] });
+
+  const reorderedModels = [
+    '## Models',
+    '| agy | opencode | claude | pstack role |',
+    '| --- | --- | --- | --- |',
+    '| a1 | o1 | c1 | r1 |',
+    '| a2 |',
+    '|',
+    '## Effort levels',
+    '| carry | cli | levels |',
+    '| --- | --- | --- |',
+    '| `@level` | claude | low, high |',
+    '| | agy |',
+    '| `@x` |',
+  ].join('\n');
+  const reorderedDispatch = [
+    '## Roles',
+    '| file | role |',
+    '| --- | --- |',
+    '| f1 | r1 |',
+    '| f2 |',
+    '## Presets',
+    '| preset | implementer |',
+    '| --- | --- |',
+    '| p1 | agy |',
+    '| p2 |',
+  ].join('\n');
+  const p = parseModels(reorderedModels, reorderedDispatch);
+  assert.deepEqual(p.roles, [{ role: 'r1', file: 'f1' }, { role: '', file: 'f2' }]);
+  assert.deepEqual(p.presets, [{ preset: 'p1', cells: { implementer: 'agy' } }, { preset: 'p2', cells: { implementer: '' } }]);
+  assert.deepEqual(p.models, [
+    { pstackRole: 'r1', claude: 'c1', opencode: 'o1', agy: 'a1' },
+    { pstackRole: '', claude: '', opencode: '', agy: 'a2' },
+    { pstackRole: '', claude: '', opencode: '', agy: '' },
+  ]);
+  assert.deepEqual(p.effort, [
+    { cli: 'claude', carry: '`@level`', levels: ['low', 'high'] },
+    { cli: 'agy', carry: '', levels: [] },
+    { cli: '', carry: '`@x`', levels: [] },
+  ]);
+
+  const fallbackParsed = parseModels([
+    '## Models', '| role | c | o | a |', '| --- | --- | --- | --- |', '| r1 | c1 | o1 | a1 |', '| r2 |',
+    '## Effort levels', '| k | x | lv |', '| --- | --- | --- |', '| claude | c | low |',
+  ].join('\n'), [
+    '## Roles', '| r | p |', '| --- | --- |', '| r1 | f1 |', '| r2 |',
+    '## Presets', '| preset |', '| --- |', '| p1 |',
+  ].join('\n'));
+  assert.deepEqual(fallbackParsed.roles, [{ role: 'r1', file: 'f1' }, { role: 'r2', file: '' }]);
+  assert.deepEqual(fallbackParsed.presets, [{ preset: 'p1', cells: {} }]);
+  assert.deepEqual(fallbackParsed.models, [
+    { pstackRole: 'r1', claude: 'c1', opencode: 'o1', agy: 'a1' },
+    { pstackRole: 'r2', claude: '', opencode: '', agy: '' },
+  ]);
+  assert.deepEqual(fallbackParsed.effort, [{ cli: 'claude', carry: 'c', levels: ['low'] }]);
+  assert.deepEqual(parseModels('## Effort levels\n| cli | levels | carry |\n| --- | --- | --- |\n| agy | mid |\n').effort, [
+    { cli: 'agy', carry: '', levels: ['mid'] },
+  ]);
+
+  assert.throws(() => renderSheet(null, 'claude'), { message: 'renderSheet requires parseModels result { models, effort }' });
+  assert.throws(() => renderSheet({}, 'claude'), { message: 'renderSheet requires parseModels result { models, effort }' });
+  assert.throws(() => renderSheet({ models: [] }, 'claude'), { message: 'renderSheet requires parseModels result { models, effort }' });
+  const agyDash = renderSheet(parseModels([
+    '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
+    '| default effort | - | - | - |',
+    '## Effort levels', '| cli | carry | levels |', '| --- | --- | --- |', '| agy | `-<level>` | low |',
+  ].join('\n')), 'agy');
+  assert.doesNotMatch(agyDash, /default `-/);
+  assert.ok(agyDash.startsWith('# pstack model configuration\n\n'));
+  assert.ok(agyDash.includes('\n\nGenerated by bank setup from prompts/pstack/models.md; edit that file, not this one.\n\n'));
+
+  assert.deepEqual([...modelNames(null)], []);
+  assert.deepEqual([...modelNames([{ pstackRole: 'r', claude: '-, m1', opencode: '-', agy: '' }])], ['m1']);
+
+  assert.deepEqual(registryProblems('', tmp()), ['prompts/pstack/models.md: missing or empty']);
+  assert.deepEqual(registryProblems(/** @type {string} */ (/** @type {unknown} */ (123)), tmp()), ['prompts/pstack/models.md: missing or empty']);
+  const d = tmp();
+  put(d, 'prompts/agents/a.md', 'm.1+2\n');
+  put(d, 'prompts/protocol/dispatch.md', '## Roles\n| role | file |\n| --- | --- |\n| implementer | prompts/agents/a.md |\n');
+  const commaProbs = registryProblems([
+    '## Models', '| pstack role | claude | opencode | agy |', '| --- | --- | --- | --- |',
+    '| feature | opus @high, sonnet | m.1+2 | m-b-low, m-a |',
+    '## Effort levels', '| carry | cli | levels |', '| --- | --- | --- |',
+    '| `-<level>` | agy | low, medium, high, xhigh |',
+    '| `@x` |',
+  ].join('\n'), d);
+  assert.ok(commaProbs.includes('prompts/agents/a.md:1 model name "m.1+2" outside prompts/pstack/models.md'), commaProbs.join('\n'));
+  assert.ok(commaProbs.includes('prompts/pstack/models.md: Effort levels row names unknown CLI ""'), commaProbs.join('\n'));
+  assert.equal(commaProbs.length, 4, commaProbs.join('\n'));
 });

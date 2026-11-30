@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { symlinkSync } from 'node:fs';
 import { tmp, put, note } from '../testkit.mjs';
-import { noteProblems, isInvalid, fieldProblems, notesRoot, knowledgeFiles, noteRel, extractFactSource, factSources, isInvalidFactLine, stripInvalidFacts } from './note.mjs';
+import { noteProblems, isInvalid, isOverview, fieldProblems, notesRoot, knowledgeFiles, noteRel, extractFactSource, factSources, isInvalidFactLine, stripInvalidFacts } from './note.mjs';
 
 const N = 'knowledge/p/x.md';
 /** @param {string} bank @param {string} code */
@@ -101,4 +101,38 @@ test('extractFactSource / factSources / isInvalidFactLine / stripInvalidFacts', 
   assert.equal(isInvalidFactLine('- A (source: a.md)'), false);
   const raw = '---\ncreated: 2026-11-22\nsummary: s\n---\n- Keep (source: a.md)\n- Drop (source: b.md; invalid_at: 2026-11-22)\n';
   assert.equal(stripInvalidFacts(raw), '---\ncreated: 2026-11-22\nsummary: s\n---\n- Keep (source: a.md)\n');
+});
+
+test('isOverview, extractFactSource, stripInvalidFacts, noteProblems edge cases', () => {
+  assert.equal(isOverview('overview.md'), true);
+  assert.equal(isOverview('other.md'), false);
+
+  assert.equal(extractFactSource('(source: foo)'), 'foo');
+  assert.equal(extractFactSource('a (source:foo)'), 'foo');
+  assert.equal(extractFactSource('a (source: a) (extra)'), 'a');
+  assert.equal(extractFactSource("a (source: 'a)b')"), "'a)b'");
+  assert.equal(extractFactSource("a (source:'a)b')"), "'a)b'");
+  assert.equal(extractFactSource("a (source: user's (a))"), "user's (a)");
+  assert.equal(extractFactSource('a (source: unclosed'), '');
+
+  assert.equal(stripInvalidFacts(/** @type {string} */ (/** @type {unknown} */ (null))), '');
+  assert.equal(
+    stripInvalidFacts('---\ninvalid_at: 2026-01-01\n---\n- Keep\n- Drop (invalid_at: 2026-01-01)\n'),
+    '---\ninvalid_at: 2026-01-01\n---\n- Keep\n'
+  );
+
+  assert.deepEqual(noteProblems(N, { created: '2026-01-01', summary: 's' }, undefined), [`${N}: missing frontmatter field 'source'`]);
+});
+
+test('stripInvalidFacts: frontmatter preserved verbatim, body invalid fact lines dropped', () => {
+  const withFm = '---\nnote: (a; invalid_at: 2026-01-01)\n---\nbody (b; invalid_at: 2026-01-02)\n';
+  assert.equal(stripInvalidFacts(withFm), '---\nnote: (a; invalid_at: 2026-01-01)\n---\n');
+  const fmTwo = '---\ncreated: x\nnote: (a; invalid_at: 2026-01-01)\n---\nkept\n';
+  assert.equal(stripInvalidFacts(fmTwo), fmTwo);
+  assert.equal(stripInvalidFacts('hello\n(a; invalid_at: x)\nworld\n'), 'hello\nworld\n');
+  assert.equal(stripInvalidFacts('A\n---\n(a; invalid_at: x)\nB\n'), 'A\n---\nB\n');
+});
+
+test('stripInvalidFacts: an fm-terminating --- on line 2 still starts the body', () => {
+  assert.equal(stripInvalidFacts('---\n---\n(a; invalid_at: x)\n'), '---\n---\n');
 });

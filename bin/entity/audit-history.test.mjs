@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../testkit.mjs';
-import { HISTORY_REL, appendRows, readHistory, migrateAudit, shiftWeek } from './audit-history.mjs';
+import { HISTORY_REL, appendRows, readHistory, migrateAudit, shiftWeek, judgeDir, isoWeek, lastEndedWeek, weekBounds, lastSnapshotAt } from './audit-history.mjs';
 import { KINDS, AUDIT_DIR, layerDirs } from './layers.mjs';
 
 const GUARD = { kind: 'guard', week: '2026-W40', platform: 'claude-code', effects: { block: 0, inject: 0 }, project: 'p', guard: 'g', kinds: { run: 0, fire: 0, error: 0, dispatcher: 0 }, results: { changed: 0, unchanged: 0, failed: 0 } };
@@ -30,12 +30,17 @@ test('unknown kind throws on append', () => {
   assert.throws(() => appendRows(tmp(), [{ kind: 'nope' }], NOW), /audit history: unknown kind nope/);
 });
 
-test('read skips torn lines and unknown kinds; check mode throws on a bad row', () => {
+test('read skips torn lines and unknown kinds; check mode throws on a bad row', t => {
   const b = tmp(), f = join(b, HISTORY_REL);
+  /** @type {string[]} */
+  const errs = [];
+  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
+  assert.deepEqual(readHistory(b), []);
+  assert.equal(errs.length, 0);
   mkdirSync(join(f, '..'), { recursive: true });
   writeFileSync(f, '{"v":1,"kind":"guard","key":"k","week":"2026-W40","at":"x"}\n{"v":1,"kind":"nope","key":"k"}\n{torn');
   assert.equal(readHistory(b).length, 1);
-  assert.throws(() => readHistory(b, { check: true }), /audit history: guard k: /);
+  assert.throws(() => readHistory(b, { check: true }), /audit history: guard k: project: missing/);
 });
 
 test('a line whose kind is an array is not read', () => {
@@ -72,11 +77,15 @@ test('migrate: a line whose kind is an array is not merged', () => {
   assert.equal(readHistory(b).length, 0);
 });
 
-test('migrate: only rows the new file lacks are appended; a reappearing old file merges again without duplicates', () => {
+test('migrate: only rows the new file lacks are appended; a reappearing old file merges again without duplicates', t => {
+  /** @type {string[]} */
+  const errs = [];
+  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
   const b = tmp(), shared = row('snapshot', '2026-W40');
   put(b, `audit/history.jsonl`, `${shared}\n`);
-  put(b, `${OLD}/history.jsonl`, `${shared}\n${row('snapshot', '2026-W41')}\n{torn\n${row('nope', 'k')}\n`);
+  put(b, `${OLD}/history.jsonl`, `${shared}\nnull\n123\n${row('snapshot', '2026-W41')}\n{torn\n${row('nope', 'k')}\n`);
   assert.equal(migrateAudit(b).merged, 1);
+  assert.equal(errs.length, 0);
   assert.deepEqual(readHistory(b).map(r => r.key), ['2026-W40', '2026-W41']);
   put(b, `${OLD}/history.jsonl`, `${row('snapshot', '2026-W41')}\n${row('snapshot', '2026-W42')}\n`);
   assert.equal(migrateAudit(b).merged, 1);
@@ -112,4 +121,84 @@ test('shiftWeek: shifts ISO weeks including year and 53-week boundaries and reje
   assert.equal(shiftWeek('2025-W53', -1), null);
   assert.equal(shiftWeek('bad', -1), null);
   assert.equal(shiftWeek('2026-W47', 1.5), null);
+});
+
+test('judgeDir, isoWeek, lastEndedWeek, weekBounds', () => {
+  assert.equal(judgeDir('/b', '2026-W40'), '/b/audit/judge/2026-W40');
+  assert.equal(isoWeek(new Date('2026-01-04T00:00:00Z')), '2026-W01');
+  assert.equal(lastEndedWeek(Date.UTC(2026, 10, 16, 0, 0, 0)), '2026-W46');
+  assert.deepEqual(weekBounds('2026-W40'), {
+    startMs: Date.UTC(2026, 8, 28),
+    endMs: Date.UTC(2026, 9, 5),
+  });
+  assert.equal(weekBounds(/** @type {string} */ (/** @type {unknown} */ ({ toString: () => '2026-W40' }))), null);
+});
+
+test('lastSnapshotAt: returns latest non-partial finite snapshot timestamp, skips malformed/partial, logs bad lines', t => {
+  const b = tmp();
+  /** @type {string[]} */
+  const errs = [];
+  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
+  assert.equal(lastSnapshotAt(b), null);
+  assert.equal(errs.length, 0);
+  put(b, HISTORY_REL, [
+    JSON.stringify({ v: 1, kind: 'guard', key: 'k', week: '2026-W40', at: '2026-10-05T00:00:00Z' }),
+    JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W40', week: '2026-W40', at: '2026-10-01T00:00:00Z' }),
+    JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W41|partial', week: '2026-W41', partial: true, at: '2026-10-10T00:00:00Z' }),
+    JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W42', week: '2026-W42', at: '2026-10-03T00:00:00Z' }),
+    JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W44', week: '2026-W44', at: '2026-10-02T00:00:00Z' }),
+    JSON.stringify({ v: 1, kind: 'snapshot', key: '2026-W43', week: '2026-W43', at: 'not-a-date' }),
+    '{"kind":"snapshot",torn',
+  ].join('\n') + '\n');
+
+  assert.equal(lastSnapshotAt(b), Date.parse('2026-10-03T00:00:00Z'));
+  assert.equal(errs.length, 1);
+  assert.match(errs[0], /1 malformed snapshot line/);
+
+  const bDir = tmp();
+  mkdirSync(join(bDir, HISTORY_REL), { recursive: true });
+  assert.deepEqual(readHistory(bDir), []);
+  assert.equal(lastSnapshotAt(bDir), null);
+  assert.equal(errs.length, 3);
+});
+
+test('appendRows and migrateAudit handle missing trailing newline and empty history', t => {
+  const b = tmp();
+  put(b, HISTORY_REL, '');
+  appendRows(b, [{ kind: 'snapshot', week: '2026-W40' }, { kind: 'snapshot', week: '2026-W41' }], NOW);
+  assert.equal(readHistory(b).length, 2);
+  assert.equal(readFileSync(join(b, HISTORY_REL), 'utf8').startsWith('\n'), false);
+
+  const b2 = tmp();
+  put(b2, HISTORY_REL, row('snapshot', '2026-W40'));
+  appendRows(b2, [{ kind: 'snapshot', week: '2026-W41' }], NOW);
+  assert.equal(readHistory(b2).length, 2);
+  appendRows(b2, [{ kind: 'snapshot', week: '2026-W42' }], NOW);
+  assert.equal(readFileSync(join(b2, HISTORY_REL), 'utf8').includes('\n\n'), false);
+
+  const b3 = tmp();
+  put(b3, HISTORY_REL, row('snapshot', '2026-W40'));
+  put(b3, `${OLD}/history.jsonl`, `${row('snapshot', '2026-W41')}\n`);
+  assert.equal(migrateAudit(b3).merged, 1);
+  assert.equal(readHistory(b3).length, 2);
+  put(b3, `${OLD}/history.jsonl`, `${row('snapshot', '2026-W42')}\n`);
+  assert.equal(migrateAudit(b3).merged, 1);
+  assert.equal(readFileSync(join(b3, HISTORY_REL), 'utf8').includes('\n\n'), false);
+
+  const b4 = tmp();
+  put(b4, `${OLD}/history.jsonl`, '');
+  assert.equal(migrateAudit(b4).merged, 0);
+
+  const b5 = tmp();
+  /** @type {string[]} */
+  const errs = [];
+  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
+  put(b5, `${OLD}/other.jsonl`, 'x\n');
+  assert.deepEqual(migrateAudit(b5), { moved: ['other.jsonl'], merged: 0 });
+  assert.equal(errs.length, 0);
+
+  const b6 = tmp();
+  put(b6, `${OLD}/history.jsonl`, '\n');
+  assert.equal(migrateAudit(b6).merged, 0);
+  assert.equal(readFileSync(join(b6, OLD, 'history.jsonl'), 'utf8'), '');
 });

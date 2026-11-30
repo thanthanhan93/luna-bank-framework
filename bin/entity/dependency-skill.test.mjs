@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { validateSkillContent, fetchSkill } from './dependency-skill.mjs';
+import { validateSkillContent, fetchSkill, DEPENDENCY_SKILLS } from './dependency-skill.mjs';
 
 test('validateSkillContent accepts valid frontmatter and non-empty markdown body', () => {
   const content = '---\nname: 9router-web-search\ndescription: Web search via 9router\n---\n# Docs body';
@@ -10,11 +10,12 @@ test('validateSkillContent accepts valid frontmatter and non-empty markdown body
 });
 
 test('validateSkillContent rejects missing frontmatter, wrong name, empty description, or empty body', () => {
-  assert.equal(validateSkillContent('test', 'no frontmatter').valid, false);
+  assert.deepEqual(validateSkillContent('test', 'no frontmatter'), { valid: false, error: 'Missing markdown frontmatter' });
   assert.equal(validateSkillContent('test', '---\nname: other\ndescription: d\n---\nBody').valid, false);
-  assert.equal(validateSkillContent('test', '---\nname: test\ndescription:\n---\nBody').valid, false);
-  assert.equal(validateSkillContent('test', '---\nname: test\ndescription: d\n---\n   ').valid, false);
-  assert.equal(validateSkillContent('test', '').valid, false);
+  assert.deepEqual(validateSkillContent('test', '---\nname: test\ndescription:\n---\nBody'), { valid: false, error: 'Missing or empty skill description' });
+  assert.deepEqual(validateSkillContent('test', '---\nname: test\ndescription: "   "\n---\nBody'), { valid: false, error: 'Missing or empty skill description' });
+  assert.deepEqual(validateSkillContent('test', '---\nname: test\ndescription: d\n---\n   '), { valid: false, error: 'Empty markdown body' });
+  assert.deepEqual(validateSkillContent('test', ''), { valid: false, error: 'Empty or non-string skill content' });
   assert.equal(validateSkillContent('test', null).valid, false);
   assert.equal(validateSkillContent('test', undefined).valid, false);
   assert.equal(validateSkillContent('test', '---\nmalformed yaml\n---\nBody').valid, false);
@@ -50,6 +51,10 @@ test('fetchSkill returns ok: false on HTTP error status', async () => {
   const res = await fetchSkill('http://not-found', { fetchFn: notFoundFetch });
   assert.equal(res.ok, false);
   assert.match(/** @type {string} */ (res.error), /404/);
+
+  const noStatusTextFetch = /** @type {typeof fetch} */ (/** @type {unknown} */ (async () => ({ ok: false, status: 500 })));
+  const noStatusText = await fetchSkill('http://err', { fetchFn: noStatusTextFetch });
+  assert.equal(noStatusText.error, 'HTTP 500');
 });
 
 test('fetchSkill returns text on success', async () => {
@@ -61,4 +66,11 @@ test('fetchSkill returns text on success', async () => {
   const res = await fetchSkill('http://good', { fetchFn: goodFetch });
   assert.equal(res.ok, true);
   assert.equal(res.text, '---\nname: test\n---\n# Test');
+});
+
+test('DEPENDENCY_SKILLS: pinned names and urls', () => {
+  assert.deepEqual(DEPENDENCY_SKILLS, [
+    { name: '9router-web-search', url: 'https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router-web-search/SKILL.md' },
+    { name: '9router-web-fetch', url: 'https://raw.githubusercontent.com/decolua/9router/refs/heads/master/skills/9router-web-fetch/SKILL.md' },
+  ]);
 });

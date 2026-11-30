@@ -72,6 +72,7 @@ test('content: Write content, Edit new_string, MultiEdit edits and prompt are al
   assert.equal(matchGuard(fm, { hook_event_name: 'UserPromptSubmit', prompt: 'my secret' }), true);
   assert.equal(matchGuard(fm, ev('Bash', { command: 'ls' })), false);
   assert.equal(matchGuard({ 'match-content': 'x' }, { hook_event_name: 'UserPromptSubmit', prompt: '' }), false);
+  assert.equal(matchGuard({ 'match-content': 'secret' }, { hook_event_name: 'UserPromptSubmit', tool_input: null, prompt: 'my secret' }), true);
 });
 
 test('keys are AND, list inside a key is OR', () => {
