@@ -774,7 +774,7 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
     ok: false,
     error: 'replacement todo text must be non-empty',
   });
-  assert.deepEqual(updateTodos('Todo:\n- [ ] a\n', { replace: [{ index: 1 }] }), {
+  assert.deepEqual(updateTodos('Todo:\n- [ ] a\n', { replace: [/** @type {{ index: number | string, text: string }} */ (/** @type {unknown} */ ({ index: 1 }))] }), {
     ok: false,
     error: 'replacement todo text must be non-empty',
   });

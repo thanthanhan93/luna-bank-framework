@@ -129,7 +129,7 @@ test('judgeDir, isoWeek, lastEndedWeek, weekBounds', () => {
     startMs: Date.UTC(2026, 8, 28),
     endMs: Date.UTC(2026, 9, 5),
   });
-  assert.equal(weekBounds({ toString: () => '2026-W40' }), null);
+  assert.equal(weekBounds(/** @type {string} */ (/** @type {unknown} */ ({ toString: () => '2026-W40' }))), null);
 });
 
 test('lastSnapshotAt: returns latest non-partial finite snapshot timestamp, skips malformed/partial, logs bad lines', t => {

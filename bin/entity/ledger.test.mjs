@@ -409,7 +409,7 @@ test('recordDecisions: a live ledger lock makes the writer throw after the wait;
 
 test('norm, decisionKey, validateDecision exact messages, and recordDecisions multi-error', () => {
   assert.deepEqual(validateDecision(null), ['not an object']);
-  assert.deepEqual(validateDecision([]), ['not an object']);
+  assert.deepEqual(validateDecision(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ ([]))), ['not an object']);
   assert.deepEqual(validateDecision({}), [
     "layer 'undefined' must be rule|note|skill",
     'target must be a non-empty string',
@@ -432,7 +432,7 @@ test('norm, decisionKey, validateDecision exact messages, and recordDecisions mu
   assert.notEqual(decisionKey({ ...d1, target: undefined }), decisionKey({ ...d1, target: 'x' }));
 
   const bank = mkbank();
-  assert.throws(() => recordDecisions([{}], bank), /; /);
+  assert.throws(() => recordDecisions([/** @type {Parameters<typeof recordDecisions>[0][number]} */ (/** @type {unknown} */ ({}))], bank), /; /);
 });
 
 test('ledger enums: SKIP_REASONS and DRAFT_SKIPS are exactly the documented lists', () => {
@@ -442,7 +442,7 @@ test('ledger enums: SKIP_REASONS and DRAFT_SKIPS are exactly the documented list
 
 test('norm strips a (backlog item) tag, decisionKey joins on NUL, note edit rejected', () => {
   assert.equal(norm('Do The Thing! (backlog item-1)'), 'do the thing');
-  assert.equal(decisionKey({ layer: 'note', kind: 'skip', skip: 'thin', summary: 'A note!' }), 'note\0\0thin\0a note');
+  assert.equal(decisionKey(/** @type {Parameters<typeof decisionKey>[0]} */ (/** @type {unknown} */ ({ layer: 'note', kind: 'skip', skip: 'thin', summary: 'A note!' }))), 'note\0\0thin\0a note');
   assert.ok(problem(noteSkip({ kind: 'edit', skip: undefined }), /only allowed on the rule and skill layers/));
 });
 

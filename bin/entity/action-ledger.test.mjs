@@ -194,7 +194,7 @@ test('clipUtf8, detectCli, appendAction, parseSinceMs, readActions edge cases', 
 
     const overAscii = 'a'.repeat(maxBytes + 1);
     const r2 = appendAction(
-      { project: 'p', action: 'act', detail: overAscii, meta: ['x'] },
+      { project: 'p', action: 'act', detail: overAscii, meta: /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (['x'])) },
       { bank, cwd: bank, env: {}, now: asDate(ts + 1000) }
     );
     assert.ok(Buffer.byteLength(r2.detail, 'utf8') <= maxBytes);

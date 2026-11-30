@@ -356,7 +356,7 @@ test('learnedSkillItem, learnedSkills, and lintSkills default scopes', () => {
   assert.equal(learnedSkillItem('alpha', bank), 'skills/global/alpha');
   assert.equal(learnedSkillItem('missing', bank), '');
   assert.equal(learnedSkillItem('bad/name', bank), '');
-  assert.equal(learnedSkillItem(123, bank), '');
+  assert.equal(learnedSkillItem(/** @type {string} */ (/** @type {unknown} */ (123)), bank), '');
 
   const list = learnedSkills(bank);
   assert.deepEqual(list.map(x => [x.scope, x.name, x.fm.name]), [['global', 'alpha', 'alpha']]);
