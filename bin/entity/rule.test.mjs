@@ -6,6 +6,7 @@ import { tmp, put } from '../testkit.mjs';
 import { ruleProblems } from './rule.mjs';
 
 const R = 'rules/p/x.md';
+/** @param {string} bank @param {string} code */
 const inBank = (bank, code) => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import * as m from ${JSON.stringify(new URL('./rule.mjs', import.meta.url).href)}; ${code}`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);

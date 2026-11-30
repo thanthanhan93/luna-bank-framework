@@ -140,6 +140,7 @@ test('itemState: derived lifecycle precedence + drift checks against explicit st
   assert.equal(itemState({ status: 'running', done: true }, link, open, wt).drift, 'done');
   assert.equal(itemState(it, link, open, null).state, 'in review');
   assert.deepEqual(itemState({ status: 'running' }, link, undefined, wt), { state: 'in worktree', reason: '3h05', flags: [], drift: '' });
+  /** @param {any} c @param {any} [w] @param {string} [s] */
   const idle = (c, w = [], s = 'running') => itemState({ status: s }, link, c, w);
   assert.equal(idle(undefined, null).reason, 'checkout missing');
   assert.equal(idle(undefined, null).drift, 'checkout missing');
@@ -183,11 +184,12 @@ test('itemState: edge cases (no NaN age, commitMs 0, main entry on the branch)',
   assert.deepEqual(itemState(it, link, { ...bad, at: 'nope' }, null).flags, ['gh as of unknown']);
   const zero = itemState(it, link, undefined, [{ path: '/r/w', branch: 'feat-a', main: false, commitMs: 0 }]);
   assert.equal(zero.state, 'in worktree');
-  assert.match(zero.reason, /^\d+d$/);
+  assert.match(/** @type {string} */ (zero.reason), /^\d+d$/);
   assert.equal(zero.drift, 'in worktree');
   assert.equal(itemState({ status: 'running' }, link, undefined, [{ path: '/r', branch: 'feat-a', main: true, commitMs: 1 }]).drift, 'worktree missing');
 });
 
+/** @param {string} bank @param {string} code */
 const evalIn = (bank, code) => JSON.parse(spawnSync('node', ['--input-type=module', '-e', "import {items, linkOf} from '" + new URL('./backlog.mjs', import.meta.url).href + "'; console.log(JSON.stringify(" + code + "))"], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
 test('items: kind and status from frontmatter, link fields, drift from cache and worktrees', () => {
@@ -199,7 +201,8 @@ test('items: kind and status from frontmatter, link fields, drift from cache and
   put(bank, 'work/p/backlog/b.claim', 'feat-old\ncheckout: /nonexistent/dir\nlinked: 2026-11-01T00:00:00.000Z\n');
   put(bank, 'work/p/backlog/c.md', '---\nkind: bogus\nstatus: ready\n---\n# C\nIntent: x done\nTodo:\n');
   const out = JSON.parse(spawnSync('node', ['--input-type=module', '-e', "import {items} from '" + new URL('./backlog.mjs', import.meta.url).href + "'; console.log(JSON.stringify(items('p')))"], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
-  const by = id => out.find(x => x.id === id);
+  /** @param {string} id */
+  const by = id => out.find(/** @param {any} x */ x => x.id === id);
   assert.equal(by('a').kind, 'feat'); assert.equal(by('a').status, 'running'); assert.equal(by('a').drift, ''); assert.equal(by('a').checkout, cd);
   assert.equal(by('b').status, 'running'); assert.equal(by('b').drift, 'checkout missing'); assert.equal(by('b').owner, 'feat-old');
   assert.equal(by('c').kind, ''); assert.equal(by('c').status, 'ready'); assert.equal(by('c').drift, ''); assert.equal(by('c').pr, null);
@@ -259,6 +262,7 @@ test('items: a released item (no link) shows no PR, drift or gh flag from a stal
   ]);
 });
 
+/** @param {string} bank @param {any[]} args */
 const doneIn = (bank, args) => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { doneItems } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)}; console.log(JSON.stringify(doneItems(...${JSON.stringify(args)})))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
 test('doneItems: date from name, branch from the last Done line, open Todos, days window', () => {
@@ -278,7 +282,7 @@ test('doneItems: skips non-matching names, dashed ids, CRLF, Done line without b
   put(bank, 'work/p/backlog/done/fix-1-a-2026-11-05.md', '# F\nDone: PR 1 merged 2026-11-05, branch feat-f\n');
   put(bank, 'work/p/backlog/done/crlf-2026-11-05.md', '# C\r\nDone: PR 2 merged 2026-11-05, branch feat-c\r\nTodo:\r\n- [ ] left\r\n');
   put(bank, 'work/p/backlog/done/nobr-2026-11-05.md', '# N\nDone: closed by hand\n');
-  const r = doneIn(bank, ['p', 99999]).sort((x, y) => x.id.localeCompare(y.id));
+  const r = doneIn(bank, ['p', 99999]).sort((/** @type {any} */ x, /** @type {any} */ y) => x.id.localeCompare(y.id));
   assert.deepEqual(r, [
     { id: 'crlf', date: '2026-11-05', branch: 'feat-c', openTodos: ['left'] },
     { id: 'fix-1-a', date: '2026-11-05', branch: 'feat-f', openTodos: [] },
@@ -286,6 +290,7 @@ test('doneItems: skips non-matching names, dashed ids, CRLF, Done line without b
   ]);
 });
 
+/** @param {string} bank @param {string} [proj] */
 const parentsIn = (bank, proj = 'p') => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { doneParents } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)}; console.log(JSON.stringify(doneParents(${JSON.stringify(proj)})))`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
 
 test('doneParents: parent open, every child done, listed; one open child blocks', () => {
@@ -331,6 +336,7 @@ test('doneChecker and doneItems share the done file name pattern', () => {
   const bank = tmp(), put = mkput(0);
   put(bank, 'work/p/backlog/done/x-2026-11-05.md', '# x\n');
   put(bank, 'work/p/backlog/done/fix-1-a-2026-11-05.md', '# f\n');
+  /** @param {string} code */
   const run = code => JSON.parse(spawnSync(process.execPath, ['--input-type=module', '-e', `import { doneChecker, doneItems } from ${JSON.stringify(new URL('./backlog.mjs', import.meta.url).href)}; ${code}`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }).stdout);
   assert.deepEqual(run("const c = doneChecker('p'); console.log(JSON.stringify(['x', 'fix-1-a', 'fix-1', 'y'].map(c)))"), [true, true, false, false]);
   assert.deepEqual(run("console.log(JSON.stringify(doneItems('p', Infinity).map(d => d.id).sort()))"), ['fix-1-a', 'x']);
@@ -355,8 +361,8 @@ test('items: parses explicit status, assignee, waits-on, dispatch; unknown statu
   for (const s of ['triage', 'ready', 'review', 'blocked', 'done']) {
     put(bank, `work/p/backlog/s-${s}.md`, `---\nstatus: ${s}\n---\n# ${s}\n`);
   }
-  const out = evalIn(bank, "items('p', { states: false })").sort((x, y) => x.id.localeCompare(y.id));
-  const byId = Object.fromEntries(out.map(x => [x.id, x]));
+  const out = evalIn(bank, "items('p', { states: false })").sort((/** @type {any} */ x, /** @type {any} */ y) => x.id.localeCompare(y.id));
+  const byId = Object.fromEntries(out.map(/** @param {any} x */ x => [x.id, x]));
   assert.equal(byId.a.status, 'running'); assert.equal(byId.a.assignee, 'antigravity'); assert.equal(byId.a.dispatch, 'ctx_123'); assert.equal(byId.a.waitsOn, '');
   assert.equal(byId.b.status, 'todo'); assert.equal(byId.b.waitsOn, 'a'); assert.equal(byId.b.assignee, '');
   assert.equal(byId.c.status, '');
@@ -403,7 +409,7 @@ test('formatShow: bounded view with open todos, notes, latest 30 comments, N old
   assert.match(shown, /^## Notes\nmy notes$/m);
   assert.match(shown, /^## Comments\n5 older comments\n- 2026-11-21 10:05 a: msg-5/m);
   assert.doesNotMatch(shown, /msg-4\b/);
-  const lastLine = shown.trim().split('\n').at(-1);
+  const lastLine = /** @type {string} */ (shown.trim().split('\n').at(-1));
   assert.ok(Buffer.byteLength(lastLine, 'utf8') <= 2048, `last comment bytes: ${Buffer.byteLength(lastLine, 'utf8')}`);
   assert.match(lastLine, /… \[truncated\]$/);
 });
@@ -563,6 +569,7 @@ test('deriveLane: preserves dispatcher lanes; otherwise no Intent -> triage, act
 
 test('idleDays: newest of touched stamp, comment timestamps and created date; null without any; future stamps count as 0', () => {
   const now = new Date(2026, 10, 24, 12, 0).getTime();
+  /** @param {number} ms */
   const iso = ms => new Date(ms).toISOString();
   assert.equal(idleDays({}, '# T\n', now), null);
   assert.equal(idleDays({ created: '2026-11-20' }, '# T\n', now), 4);

@@ -13,6 +13,7 @@ export const DEPENDENCY_SKILLS = [
   },
 ];
 
+/** @param {string} name @param {any} text */
 export function validateSkillContent(name, text) {
   if (typeof text !== 'string' || !text.trim()) {
     return { valid: false, error: 'Empty or non-string skill content' };
@@ -33,6 +34,7 @@ export function validateSkillContent(name, text) {
   return { valid: true };
 }
 
+/** @param {string} url @param {{ timeoutMs?: number, fetchFn?: typeof fetch }} [opts] */
 export async function fetchSkill(url, {
   timeoutMs = cfg('timeouts.fetch_skill_ms'),
   fetchFn = globalThis.fetch,
@@ -56,6 +58,7 @@ export async function fetchSkill(url, {
     if (signal.aborted) {
       throw err;
     }
-    return { ok: false, error: err?.message ?? String(err) };
+    const errObj = /** @type {Error} */ (err);
+    return { ok: false, error: errObj?.message ?? String(err) };
   }
 }

@@ -6,14 +6,18 @@ import { isUrlSource } from '../infra/util.mjs';
 import { fieldProblems } from './note.mjs';
 
 export const rulesRoot = (bank = BANK) => join(bank, 'rules');
+/** @param {string} scope @param {string} [bank] */
 export const rulesDir = (scope, bank = BANK) => join(rulesRoot(bank), scope);
 
+/** @param {string} scope */
 export const ruleItems = scope => mds(rulesDir(scope)).map(f => `rules/${scope}/${f.replace(/\.md$/, '')}`);
 
+/** @param {string} scope */
 export function rulesOf(scope) {
   return mds(rulesDir(scope)).map(f => [join('rules', scope, f), load(join(rulesDir(scope), f))]).filter(([, p]) => p);
 }
 
+/** @param {string} rel @param {Record<string, any> | null | undefined} fm */
 export function ruleProblems(rel, fm) {
   if (!fm) return [`${rel}: rule needs frontmatter (source:, created:)`];
   const bad = [];

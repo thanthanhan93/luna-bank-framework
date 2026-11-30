@@ -28,9 +28,9 @@ test('validateSkillContent handles unicode names correctly', () => {
 });
 
 test('fetchSkill respects timeout and aborts signal', async () => {
-  const slowFetch = (_url, { signal }) => new Promise((_, reject) => {
+  const slowFetch = /** @type {typeof fetch} */ (/** @type {unknown} */ ((/** @type {any} */ _url, /** @type {{ signal: AbortSignal }} */ { signal }) => new Promise((_, reject) => {
     signal.addEventListener('abort', () => reject(new Error('aborted')));
-  });
+  })));
   await assert.rejects(fetchSkill('http://slow', { timeoutMs: 10, fetchFn: slowFetch }), /aborted/);
 });
 
@@ -38,7 +38,7 @@ test('fetchSkill handles network failure cleanly', async () => {
   const failFetch = () => Promise.reject(new Error('ECONNREFUSED'));
   const res = await fetchSkill('http://fail', { fetchFn: failFetch });
   assert.equal(res.ok, false);
-  assert.match(res.error, /ECONNREFUSED/);
+  assert.match(/** @type {string} */ (res.error), /ECONNREFUSED/);
 });
 
 test('fetchSkill returns ok: false on HTTP error status', async () => {
@@ -50,7 +50,7 @@ test('fetchSkill returns ok: false on HTTP error status', async () => {
   })));
   const res = await fetchSkill('http://not-found', { fetchFn: notFoundFetch });
   assert.equal(res.ok, false);
-  assert.match(res.error, /404/);
+  assert.match(/** @type {string} */ (res.error), /404/);
 
   const noStatusTextFetch = /** @type {typeof fetch} */ (/** @type {unknown} */ (async () => ({ ok: false, status: 500 })));
   const noStatusText = await fetchSkill('http://err', { fetchFn: noStatusTextFetch });

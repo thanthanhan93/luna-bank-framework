@@ -79,8 +79,9 @@ test('syncKey: "<proj>/<id>"', async () => {
 test('readSyncCache: missing file is silent {}; corrupt file reports to stderr', async t => {
   const { syncCachePath, readSyncCache } = await import('./cache.mjs');
   const bank = tmp();
+  /** @type {string[]} */
   const errs = [];
-  t.mock.method(console, 'error', m => errs.push(m));
+  t.mock.method(console, 'error', /** @param {any} m */ m => errs.push(m));
   assert.deepEqual(readSyncCache(bank), {});
   assert.equal(errs.length, 0);
   mkdirSync(join(bank, '.cache'), { recursive: true });
