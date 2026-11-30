@@ -39,7 +39,9 @@ test('writeRoleEntry and readRoleEntry: atomic write, cache gitignore, validatio
   assert.deepEqual(readRoleEntry(handle, bank), entry);
 
   writeRoleEntry(handle, 'lead', { bank });
-  assert.equal(readRoleEntry(handle, bank).mode, 'main');
+  const leadEntry = readRoleEntry(handle, bank);
+  assert.ok(leadEntry);
+  assert.equal(leadEntry.mode, 'main');
 
   assert.equal(readRoleEntry('term_missing', bank), null);
   assert.equal(readRoleEntry('../escape', bank), null);
@@ -81,7 +83,9 @@ test('resolveHandleRole: immediate hit, no-handle fast path, interactive non-pol
   assert.equal(delayed.role, 'implementer');
   assert.equal(delayed.mode, 'worker');
 
-  const errs = [], prevErr = console.error;
+  /** @type {string[]} */
+  const errs = [];
+  const prevErr = console.error;
   console.error = (...a) => errs.push(a.join(' '));
   try {
     const miss = await resolveHandleRole('term_absent', { bank, waitMs: 60, pollMs: 15, poll: true, source: 'test-hook' });

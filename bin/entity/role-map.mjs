@@ -6,7 +6,7 @@ import { cfg } from '../infra/config.mjs';
 import { tryJson, writeJson } from '../infra/util.mjs';
 import { cacheRoot, initCacheDir } from './cache.mjs';
 
-export const ROLE_MODES = {
+export const ROLE_MODES = /** @type {Record<string, 'main' | 'worker'>} */ ({
   lead: 'main',
   reviewer: 'worker',
   implementer: 'worker',
@@ -16,21 +16,26 @@ export const ROLE_MODES = {
   'comment-sicko': 'worker',
   'thermo-nuclear-reviewer': 'worker',
   'poteto-agent': 'worker',
-};
+});
 export const ROLES = Object.keys(ROLE_MODES);
+/** @param {any} role */
 export const roleMode = role => (typeof role === 'string' && Object.hasOwn(ROLE_MODES, role) ? ROLE_MODES[role] : null);
+/** @param {any} role */
 export const isWorkerRole = role => roleMode(role) === 'worker';
 
 export const HANDLE_RE = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+/** @param {any} h */
 export const isValidHandle = h => typeof h === 'string' && HANDLE_RE.test(h);
 export const orcaTerminalHandle = (env = process.env) => String(env.ORCA_TERMINAL_HANDLE || '').trim();
 export const isOrcaLaunch = (env = process.env) => Boolean(String(env.ORCA_AGENT_LAUNCH || '').trim());
 
 export const roleMapDir = (bank = BANK) => join(cacheRoot(bank), 'role-map');
+/** @param {string} handle @param {string} [bank] */
 export const roleEntryPath = (handle, bank = BANK) => (isValidHandle(handle) ? join(roleMapDir(bank), `${handle}.json`) : '');
 export const roleMissLogPath = (bank = BANK) => join(cacheRoot(bank), 'role-map-misses.jsonl');
 export const workerSessionsPath = (bank = BANK) => join(cacheRoot(bank), 'role-map-worker-sessions');
 
+/** @param {string} handle @param {string} role @param {{ bank?: string, now?: number }} [opts] */
 export function writeRoleEntry(handle, role, { bank = BANK, now = Date.now() } = {}) {
   if (!isValidHandle(handle)) throw new Error(`invalid terminal handle: ${String(handle || '')}`);
   const mode = roleMode(role);
@@ -41,6 +46,7 @@ export function writeRoleEntry(handle, role, { bank = BANK, now = Date.now() } =
   return entry;
 }
 
+/** @param {string} handle @param {string} [bank] */
 export function readRoleEntry(handle, bank = BANK) {
   const file = roleEntryPath(handle, bank);
   if (!file) return null;
@@ -61,8 +67,10 @@ export function recordRoleMiss({ handle, waitedMs = 0, source = '', bank = BANK,
   } catch {}
 }
 
+/** @param {number} ms */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
+/** @param {string} handle @param {{ bank?: string, waitMs?: number, pollMs?: number, poll?: boolean, logMiss?: boolean, source?: string }} [opts] */
 export async function resolveHandleRole(handle, {
   bank = BANK,
   waitMs = cfg('timeouts.role_map_wait_ms'),
@@ -109,6 +117,7 @@ export function readSessionRoles(bank = BANK) {
   return roles;
 }
 
+/** @param {any} sid @param {string} [bank] @param {string} [role] */
 export function markWorkerSession(sid, bank = BANK, role = '') {
   if (typeof sid !== 'string' || !SID_RE.test(sid) || !existsSync(bank)) return;
   try {
@@ -117,9 +126,10 @@ export function markWorkerSession(sid, bank = BANK, role = '') {
     const existing = readSessionRoles(bank);
     if (existing.has(sid) && (!validRole || existing.get(sid) === validRole)) return;
     appendFileSync(workerSessionsPath(bank), `${validRole ? `${sid}\t${validRole}` : sid}\n`);
-  } catch (e) { console.error(`bank: role-map: markWorkerSession: ${e.message}`); }
+  } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: role-map: markWorkerSession: ${err.message}`); }
 }
 
+/** @param {any} sid @param {string} [bank] */
 export function isWorkerSession(sid, bank = BANK) {
   if (typeof sid !== 'string' || !SID_RE.test(sid)) return false;
   const role = readSessionRoles(bank).get(sid);

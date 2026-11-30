@@ -11,7 +11,7 @@ test('CONTEXT_LAYERS is the LAYERS entries that carry a context sub', () => {
   for (const l of L.CONTEXT_LAYERS) {
     assert.ok(L.LAYERS.includes(l));
     assert.equal(typeof l.context, 'string');
-    assert.ok(l.context.length > 0);
+    assert.ok(/** @type {string} */ (l.context).length > 0);
   }
   assert.deepEqual(L.CONTEXT_LAYERS.map(l => l.context), ['rules', 'index', 'skills']);
 });

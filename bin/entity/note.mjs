@@ -5,16 +5,24 @@ import { BANK } from '../infra/roots.mjs';
 import { mds, mdsDeep, load, clip } from '../infra/fs.mjs';
 
 export const notesRoot = (bank = BANK) => join(bank, 'knowledge');
+/** @param {string} scope */
 export const noteDir = scope => join(notesRoot(), scope);
+/** @param {string} scope @param {string} f */
 export const noteRel = (scope, f) => join('knowledge', scope, f);
+/** @param {string} project */
 export const overviewPath = project => join(noteDir(project), 'overview.md');
+/** @param {string} f */
 export const isOverview = f => f === 'overview.md';
 
+/** @param {Record<string, any> | null | undefined} fm */
 export const invalidDate = fm => fm?.invalid_at;
+/** @param {Record<string, any> | null | undefined} fm */
 export const isInvalid = fm => !!invalidDate(fm);
 
+/** @param {string} line */
 export const isInvalidFactLine = line => /(?:\(|;\s*)invalid_at:\s*\S/.test(line);
 
+/** @param {string} line */
 export function extractFactSource(line) {
   const idx = line.indexOf('(source:');
   if (idx < 0) return '';
@@ -33,6 +41,7 @@ export function extractFactSource(line) {
   return line.slice(idx + 8, i - 1).replace(/;?\s*invalid_at:\s*\S+.*$/, '').trim();
 }
 
+/** @param {string | undefined} body */
 export function factSources(body) {
   if (!body) return [];
   const out = [];
@@ -46,6 +55,7 @@ export function factSources(body) {
   return out;
 }
 
+/** @param {string} text */
 export function stripInvalidFacts(text) {
   const lines = String(text ?? '').split('\n');
   let inFm = lines[0] === '---', fmDone = !inFm, fence = false;
@@ -60,14 +70,17 @@ export function stripInvalidFacts(text) {
   return out.join('\n');
 }
 
+/** @param {string} rel @param {Record<string, any> | null | undefined} fm @param {string[]} keys */
 export const fieldProblems = (rel, fm, keys) => fm ? keys.filter(k => !fm[k]).map(k => `${rel}: missing frontmatter field '${k}'`) : [`${rel}: missing frontmatter`];
 
+/** @param {string} rel @param {Record<string, any> | null | undefined} fm @param {string} [body] */
 export function noteProblems(rel, fm, body) {
   if (!fm) return [`${rel}: missing frontmatter`];
   const needSource = !!fm.source || body === undefined || rel.endsWith('/overview.md') || factSources(body).length === 0;
   return fieldProblems(rel, fm, needSource ? ['source', 'created', 'summary'] : ['created', 'summary']);
 }
 
+/** @param {string} scope @param {number} [width] */
 export function indexItems(scope, width) {
   const items = [];
   for (const f of mds(noteDir(scope))) {
@@ -78,9 +91,12 @@ export function indexItems(scope, width) {
   return items;
 }
 
+/** @param {string} [bank] */
 export function knowledgeFiles(bank) {
   const root = notesRoot(bank), all = mdsDeep(root); if (!all.length) return [];
-  const real = realpathSync(root), isLink = f => { try { return lstatSync(join(root, f)).isSymbolicLink(); } catch { return false; } };
+  const real = realpathSync(root);
+  /** @param {string} f */
+  const isLink = f => { try { return lstatSync(join(root, f)).isSymbolicLink(); } catch { return false; } };
   const files = all.filter(f => !isLink(f)), seen = new Set(files.map(f => join(real, f))), out = [...files];
   for (const f of all.filter(isLink)) {
     let rp; try { rp = realpathSync(join(root, f)); } catch { continue; }

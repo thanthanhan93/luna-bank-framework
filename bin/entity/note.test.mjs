@@ -7,6 +7,7 @@ import { tmp, put, note } from '../testkit.mjs';
 import { noteProblems, isInvalid, fieldProblems, notesRoot, knowledgeFiles, noteRel, extractFactSource, factSources, isInvalidFactLine, stripInvalidFacts } from './note.mjs';
 
 const N = 'knowledge/p/x.md';
+/** @param {string} bank @param {string} code */
 const inBank = (bank, code) => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import * as m from ${JSON.stringify(new URL('./note.mjs', import.meta.url).href)}; ${code}`], { cwd: tmp(), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
