@@ -1,10 +1,11 @@
 // bank search: FTS5 (BM25) + ollama embeddings (cosine), merged by RRF. One SQLite file: $BANK/.cache/bank.db (rebuildable, self-gitignored).
 import { readFileSync, rmSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, basename } from 'node:path';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { parse, FM_RE, bodyOf } from '../infra/frontmatter.mjs';
 import { knowledgeFiles, isInvalid, stripInvalidFacts } from '../entity/note.mjs';
+import { DOCS_DIR, searchSources } from '../entity/layers.mjs';
 export { knowledgeFiles };
 import { cacheRoot, dbPath, initCacheDir } from '../entity/cache.mjs';
 import { BANK, NO_BANK } from '../infra/roots.mjs';
@@ -135,8 +136,7 @@ const tx = (/** @type {DatabaseSync} */ db, /** @type {() => void} */ fn) => { d
 function syncNotes(db, bank) {
   const have = new Map(/** @type {{ path: string, hash: string }[]} */ (db.prepare('SELECT path, hash FROM notes').all()).map(r => [r.path, r.hash]));
   const seen = new Set();
-  for (const f of knowledgeFiles(bank)) {
-    const path = join('knowledge', f);
+  for (const path of searchSources(bank)) {
     let text; try { text = readFileSync(join(bank, path), 'utf8'); } catch { continue; }
     if (isInvalid(parse(text).fm)) continue;
     const rawBody = bodyOf(text).trim();
@@ -146,7 +146,7 @@ function syncNotes(db, bank) {
     seen.add(path);
     const hash = createHash('sha1').update(text).digest('hex');
     if (have.get(path) === hash) continue;
-    const summary = summaryOf(text);
+    const summary = summaryOf(text) || (path.startsWith(`${DOCS_DIR}/`) ? bodyOf(text).match(/^# +(.+)$/m)?.[1].trim() || basename(path) : '');
     tx(db, () => {
       db.prepare('DELETE FROM fts WHERE path=?').run(path); db.prepare('DELETE FROM vecs WHERE path=?').run(path);
       db.prepare('INSERT INTO fts(path, summary, body) VALUES(?,?,?)').run(path, summary, indexedText);

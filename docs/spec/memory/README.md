@@ -199,13 +199,14 @@ A stub holds, in order: header and pointers (`session:`, `transcript:`, `cwd:`, 
 
 ### 8. Search
 
-**Trigger/Input**: `bank search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, `bank search --index`; notes under `knowledge/` only; ollama at `external.ollama_host` with `external.embed_model`.
+**Trigger/Input**: `bank search <terms...> [--k N] [--fts-only|--sem-only] [--json]`, `bank search --index`; knowledge notes and Markdown under bank `docs/`; ollama at `external.ollama_host` with `external.embed_model`.
 Other projects' rules are found with `rg` per `prompts/protocol/protocol.md` § Knowledge.
 
 | Input | Condition | Observable result | On failure | Proven by |
 |---|---|---|---|---|
 | terms | normal | re-indexes changed notes; ranks BM25 and cosine lists by reciprocal rank fusion; sem-only hits under `MIN_COS` dropped; k hits (default 5), each `path`, `via`, strength, summary, then a snippet line | - | test: bin/feature/search.test.mjs "hybrid: fts and sem disagree -> RRF rank order asserted" |
 | output | other parts parse it | tab-separated columns as in `bank --help`; `# no matches` when empty; `--json` prints mode, status, results | - | test: bin/feature/search.test.mjs "match provenance: output shape for fts, sem-only and both; tab in summary collapsed" |
+| bank doc | Markdown under `docs/` | searchable with bank-relative path and heading or filename summary; removed from results when deleted; `invalid_at` excludes it | - | test: bin/feature/search-index.test.mjs "bank docs are searchable and removed from results when deleted" |
 | note | `invalid_at` in frontmatter | not searchable, also when invalidated after indexing | - | test: bin/feature/search-index.test.mjs "invalid_at notes are not searchable, also when invalidated after indexing" |
 | fact line | `invalid_at:` | that line stripped; when every fact line is invalid the note is dropped | - | test: bin/feature/search-index.test.mjs "all-invalid fact lines exclude the note from FTS and semantic search, also after transitioning from live" |
 | query | mixed Vietnamese and English | only English words go to FTS | - | test: bin/feature/search.test.mjs "ftsQuery: mixed VI query ORs only ASCII words; pure VI query keeps words" |
