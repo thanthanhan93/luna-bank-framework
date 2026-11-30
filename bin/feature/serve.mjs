@@ -96,7 +96,7 @@ const move = (a, b) => {
     renameSync(a, b);
   } catch (e) {
     const err = /** @type {NodeJS.ErrnoException} */ (e);
-    if (err?.code !== 'EXDEV') throw e;
+    if (err.code !== 'EXDEV') throw e;
     if (lstatSync(a).isDirectory()) {
       try { cpSync(a, b, { recursive: true }); } catch (x) { rmSync(b, { recursive: true, force: true }); throw x; }
       rmSync(a, { recursive: true, force: true });
@@ -232,7 +232,7 @@ function indexFiles() {
     if (/^work\/[^/]+\/log\//.test(p)) entry.curated = /^work\/[^/]+\/log\/archive\//.test(p);
     if (fm && 'invalid_at' in fm) entry.dead = true;
     const bl = backlogItemOf(p);
-    if (bl && ITEM_KINDS.includes(/** @type {string} */ (fm?.kind))) entry.kind = /** @type {string} */ (fm?.kind);
+    if (bl && ITEM_KINDS.includes(/** @type {string} */ (fm?.kind))) entry.kind = /** @type {string} */ (/** @type {Record<string, unknown>} */ (fm).kind);
     if (bl && typeof fm?.key === 'string' && fm.key.trim()) entry.key = fm.key.trim();
     if (bl?.done) {
       entry.status = 'done'; entry.state = 'done'; entry.doneDate = entry.mtime;
@@ -413,7 +413,7 @@ const server = createServer(async (req, res) => {
         dashRegenRunning = true;
         try {
           await /** @type {Promise<void>} */ (new Promise((ok, no) => execFile(process.execPath, [join(repoRoot(), 'tools', 'audit-dashboard.mjs'), ...(q('offline') ? ['--offline'] : [])], { cwd: repoRoot(), env: { ...process.env, MEMORY_BANK: BANK }, timeout: cfg('audit.report_timeout_ms') + 60_000 }, (e, stdout, stderr) => e ? no(Object.assign(e, { stderr })) : ok())));
-        } catch (e) { const err = /** @type {Error & { stderr?: string }} */ (e); dashRegenRunning = false; return send(500, String(err?.stderr || err?.message).slice(0, 500)); }
+        } catch (e) { const err = /** @type {Error & { stderr?: string }} */ (e); dashRegenRunning = false; return send(500, String(err.stderr || err.message).slice(0, 500)); }
         dashRegenRunning = false;
         const htmls = filesDeep(join(BANK, 'work'), /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: /** @param {string} f */ f => /docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f) })));
         return htmls.length ? send(200, JSON.stringify({ file: htmls[htmls.length - 1] }), 'application/json') : send(500, 'generated but no dashboard file found');
@@ -426,7 +426,7 @@ const server = createServer(async (req, res) => {
       }
     }
     send(404, 'not found');
-  } catch (e) { send(500, /** @type {Error} */ (e)?.message); }
+  } catch (e) { send(500, /** @type {Error} */ (e).message); }
 });
 
 const url = () => `http://127.0.0.1:${/** @type {import('node:net').AddressInfo | null} */ (server.address())?.port ?? PORT}`;

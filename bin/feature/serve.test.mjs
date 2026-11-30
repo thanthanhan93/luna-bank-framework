@@ -478,7 +478,6 @@ test('serve: /api/check row carries parts and session that move with the switche
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
   put(bank, 'knowledge/p/n.md', '---\nsource: x\ncreated: 2026-01-01\nsummary: NOTE\n---\nbody\n');
   /** @param {string} q */
-  /** @param {string} q */
   const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
   const rowOf = async () => { const c = await (await fetch(`${base}/api/check`)).json(); return { c, row: c.sizes.find(/** @param {{ scope: string }} z */ z => z.scope === c.scope) }; };
 
@@ -973,7 +972,7 @@ function createDom(html, base) {
       getAttribute(n) { return /** @type {string | undefined} */ (attrs(this, n)) ?? null; },
       append(...xs) { for (const x of xs) if (x != null && x !== false) this.children.push(typeof x === 'string' ? /** @type {DomNode} */ (/** @type {unknown} */ ({ nodeType: 3, textContent: x, children: [] })) : /** @type {DomNode} */ (x)); },
       replaceChildren(...xs) { this.children = []; this.append(...xs); },
-      addEventListener(t, fn) { let arr = this._ls.get(t); if (!arr) { arr = []; this._ls.set(t, arr); } arr.push(fn); },
+      addEventListener(t, fn) { /** @type {Array<(ev: unknown) => void>} */ (this._ls.get(t) || this._ls.set(t, []).get(t)).push(fn); },
       dispatchEvent(ev) { for (const fn of this._ls.get(ev.type) || []) fn(ev); },
       click() { this.onclick?.({ stopPropagation() {} }); },
       focus() {}, scrollIntoView() {},
@@ -1084,7 +1083,7 @@ function createDom(html, base) {
   const win = {
     onhashchange: /** @type {(() => void) | null} */ (null),
     /** @param {string} t @param {(ev: unknown) => void} fn */
-    addEventListener(t, fn) { let arr = winLs.get(t); if (!arr) { arr = []; winLs.set(t, arr); } arr.push(fn); },
+    addEventListener(t, fn) { /** @type {Array<(ev: unknown) => void>} */ (winLs.get(t) || winLs.set(t, []).get(t)).push(fn); },
     /** @param {{ type: string }} ev */
     dispatchEvent(ev) { for (const fn of winLs.get(ev.type) || []) fn(ev); },
   };
@@ -1098,7 +1097,7 @@ function createDom(html, base) {
     activeElement: /** @type {DomNode | null} */ (null),
     visibilityState: 'visible',
     /** @param {string} t @param {(ev: unknown) => void} fn */
-    addEventListener(t, fn) { let arr = docLs.get(t); if (!arr) { arr = []; docLs.set(t, arr); } arr.push(fn); },
+    addEventListener(t, fn) { /** @type {Array<(ev: unknown) => void>} */ (docLs.get(t) || docLs.set(t, []).get(t)).push(fn); },
     /** @param {{ type: string }} ev */
     dispatchEvent(ev) { for (const fn of docLs.get(ev.type) || []) fn(ev); },
   };
@@ -1196,19 +1195,19 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     const hd = /** @type {DomNode} */ (dom.byId.get('hd'));
     const uc = /** @type {DomNode} */ (dom.byId.get('uc'));
     const pj = /** @type {DomNode} */ (dom.byId.get('pj'));
-    q.value = 'o'; q.oninput?.();
-    q.value = 'op'; q.oninput?.();
-    s.value = 'modified'; s.onchange?.();
-    hd.checked = true; hd.oninput?.();
-    uc.checked = true; uc.oninput?.();
+    q.value = 'o'; /** @type {() => void} */ (q.oninput)();
+    q.value = 'op'; /** @type {() => void} */ (q.oninput)();
+    s.value = 'modified'; /** @type {() => void} */ (s.onchange)();
+    hd.checked = true; /** @type {() => void} */ (hd.oninput)();
+    uc.checked = true; /** @type {() => void} */ (uc.oninput)();
     await dom.settled();
     assert.deepEqual(dom.requests, [], 'no dashboard API requests on search/sort/toggles');
-    q.value = ''; s.value = 'created'; hd.checked = false; uc.checked = false; q.oninput?.(); s.onchange?.(); hd.oninput?.(); uc.oninput?.();
+    q.value = ''; s.value = 'created'; hd.checked = false; uc.checked = false; /** @type {() => void} */ (q.oninput)(); /** @type {() => void} */ (s.onchange)(); /** @type {() => void} */ (hd.oninput)(); /** @type {() => void} */ (uc.oninput)();
 
-    pj.value = 'p'; pj.oninput?.();
+    pj.value = 'p'; /** @type {() => void} */ (pj.oninput)();
     await dom.settled();
     assert.ok(/** @type {string[]} */ (dom.requests).includes('/api/check') && /** @type {string[]} */ (dom.requests).includes('/api/context'), 'project filter refreshes dashboard');
-    pj.value = ''; pj.oninput?.();
+    pj.value = ''; /** @type {() => void} */ (pj.oninput)();
     await dom.settled();
 
     dom.location.hash = '#kanban';
@@ -1236,18 +1235,18 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.match(colCards('ready')[0].textAll(), /worktree missing/);
     assert.match(colCards('ready')[0].textAll(), /gh as of/);
 
-    pj.value = 'p'; pj.oninput?.();
+    pj.value = 'p'; /** @type {() => void} */ (pj.oninput)();
     assert.deepEqual(r.querySelectorAll('.kanban-col')[5].querySelectorAll('.kcard').map(c => c.title), ['work/p/backlog/open-item.md']);
 
-    q.value = 'rev-item'; q.oninput?.();
+    q.value = 'rev-item'; /** @type {() => void} */ (q.oninput)();
     assert.equal(r.querySelectorAll('.kcard').length, 1);
     assert.equal(r.querySelectorAll('.kcard')[0].title, 'work/p/backlog/rev-item.md');
-    q.value = ''; q.oninput?.();
+    q.value = ''; /** @type {() => void} */ (q.oninput)();
 
-    uc.checked = true; uc.oninput?.();
+    uc.checked = true; /** @type {() => void} */ (uc.oninput)();
     assert.equal(t.querySelectorAll('.f').length, 0, 'tree empty when uc is checked on backlog items');
     assert.equal(r.querySelectorAll('.kcard').length, 0, 'kanban empty when uc is checked');
-    uc.checked = false; uc.oninput?.();
+    uc.checked = false; /** @type {() => void} */ (uc.oninput)();
     assert.equal(r.querySelectorAll('.kcard').length, 5, 'kanban restored when uc unchecked');
 
     /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/open-item.md')).click();
@@ -1696,13 +1695,13 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
 
     const grpSel = /** @type {DomNode} */ (r.querySelector('.kb-grp'));
     assert.equal(grpSel.value, 'parent');
-    grpSel.value = 'none'; grpSel.onchange?.();
+    grpSel.value = 'none'; /** @type {() => void} */ (grpSel.onchange)();
     assert.equal(colOf('ready').querySelectorAll('.group-label').length, 0, 'no group labels when grouping is none');
 
     const parSel = /** @type {DomNode} */ (r.querySelector('.kb-par'));
     const parOpts = parSel.querySelectorAll('option').map(o => o.value);
     assert.deepEqual(parOpts, ['', 'alpha', 'beta']);
-    parSel.value = 'alpha'; parSel.onchange?.();
+    parSel.value = 'alpha'; /** @type {() => void} */ (parSel.onchange)();
     const visibleTitles = r.querySelectorAll('.kcard').map(c => c.title);
     assert.ok(visibleTitles.every(t => t.includes('p1') || t.includes('blk-1') || t.includes('recent-one')));
     assert.equal(visibleTitles.some(t => t.includes('run-b')), false);
@@ -1923,15 +1922,15 @@ test('serve.html: Files panel groups controls with segmented kind tabs in order,
     const hd = /** @type {DomNode} */ (dom.byId.get('hd')), uc = /** @type {DomNode} */ (dom.byId.get('uc'));
     const visiblePaths = () => t.querySelectorAll('.f').map(f => f.title);
     assert.ok(visiblePaths().includes('knowledge/p/dead.md'), 'dead note visible before #hd checked');
-    hd.checked = true; hd.oninput?.();
+    hd.checked = true; /** @type {() => void} */ (hd.oninput)();
     assert.equal(visiblePaths().includes('knowledge/p/dead.md'), false, '#hd hides dead notes');
     assert.ok(visiblePaths().includes('knowledge/p/alive.md'), '#hd keeps non-dead notes');
-    hd.checked = false; hd.oninput?.();
+    hd.checked = false; /** @type {() => void} */ (hd.oninput)();
     assert.ok(visiblePaths().includes('knowledge/p/dead.md'), 'dead note restored when #hd unchecked');
 
-    uc.checked = true; uc.oninput?.();
+    uc.checked = true; /** @type {() => void} */ (uc.oninput)();
     assert.deepEqual(visiblePaths(), ['work/p/log/uncurated.md'], '#uc shows uncurated files only');
-    uc.checked = false; uc.oninput?.();
+    uc.checked = false; /** @type {() => void} */ (uc.oninput)();
     assert.ok(visiblePaths().includes('work/p/log/archive/curated.md'), 'curated files restored when #uc unchecked');
   } finally {
     await dom?.settled().catch(() => {});
@@ -2060,10 +2059,10 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
 
     const cb = r.querySelector('.kb-stale')?.querySelector('input');
     assert.ok(cb, 'stale only toggle on the kanban head');
-    cb.checked = true; cb.onchange?.();
+    cb.checked = true; /** @type {() => void} */ (cb.onchange)();
     await dom.settled();
     assert.deepEqual(r.querySelectorAll('.kcard').map(c => c.title), ['work/p/backlog/stale-item.md'], 'stale only hides fresh and done cards');
-    cb.checked = false; cb.onchange?.();
+    cb.checked = false; /** @type {() => void} */ (cb.onchange)();
     await dom.settled();
     assert.equal(r.querySelectorAll('.kcard').length, 3, 'stale only off restores every card');
   } finally {
