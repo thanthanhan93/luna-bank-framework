@@ -30,7 +30,7 @@ A fact joins a subject note iff all five hold:
 4. **Re-checkable.** Each fact carries a `source:` any session can re-check, against the world or with the user.
 5. **One subject per note; declarative facts.** An agent reading only the note can describe the subject end to end; each fact states what is true.
 
-Rejected, with their home: our own code, design or decisions → docs (Where behaviour facts live); a procedure → skill; resident behaviour → rule; a user preference → where it takes effect: always → rule, at a known moment → skill, about one project → its overview or docs.
+Rejected, with their home: our own code, design or decisions → docs (Where behaviour facts live); a procedure → skill; resident behaviour → rule; a user preference → rule or skill, routed per protocol Skills "Route the order".
 
 ## Where behaviour facts live
 

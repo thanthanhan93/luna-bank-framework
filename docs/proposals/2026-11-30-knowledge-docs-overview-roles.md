@@ -47,7 +47,7 @@ A fact joins a knowledge note iff all hold:
 5. **One subject per note.**
 
 Rejected as knowledge, with their home: our own code, design or decisions (docs); procedures (skill); behaviour (rule).
-A user preference is rejected too (owner, 2026-11-30): nothing triggers a search for one, so it goes where it takes effect: always → rule, at a known moment → skill, about one project → its overview or docs.
+A user preference is rejected too (owner, 2026-11-30): nothing triggers a search for one, so it goes to a rule or skill, routed by the protocol's existing order routing (Skills section).
 
 ## Options considered
 
