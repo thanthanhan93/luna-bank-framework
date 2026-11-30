@@ -8,7 +8,9 @@ import { today } from '../infra/time.mjs';
 import { appendSignal, readSignals, signalDir, sidSafe, SIGNAL_KINDS, DETAIL_MAX } from './guard-signal.mjs';
 
 const NOW = new Date(2026, 10, 2, 10, 0, 0);
+/** @param {string} file */
 const lines = file => readFileSync(file, 'utf8').split('\n').filter(Boolean);
+/** @param {string} bank @param {string | undefined} project @param {string} name @param {string} text */
 const put = (bank, project, name, text) => { const d = signalDir(bank, project); mkdirSync(d, { recursive: true }); writeFileSync(join(d, name), text); };
 const REC = { guard: 'g-one', version: '0a1b2c3d', kind: 'fire', effect: 'block' };
 
@@ -144,6 +146,7 @@ test('appendSignal: concurrent appends from separate processes lose and tear not
 
 test('readSignals: reads across projects, global and sessions in ts order', () => {
   const bank = tmp();
+  /** @param {string} ts @param {string} guard */
   const r = (ts, guard) => JSON.stringify({ ts, guard, version: 'v', kind: 'run' }) + '\n';
   put(bank, 'p', '2026-11-02-aaaa.jsonl', r('2026-11-02T09:00:00.000Z', 'c'));
   put(bank, 'q', '2026-11-01-bbbb.jsonl', r('2026-11-01T09:00:00.000Z', 'a'));
@@ -153,6 +156,7 @@ test('readSignals: reads across projects, global and sessions in ts order', () =
 
 test('readSignals: still returns old pending, delivered and cap records', () => {
   const bank = tmp();
+  /** @param {string} ts @param {string} kind */
   const r = (ts, kind) => JSON.stringify({ ts, guard: 'g', version: 'v', kind }) + '\n';
   put(bank, 'p', '2026-11-02-old.jsonl', r('2026-11-02T00:00:00.000Z', 'pending') + r('2026-11-02T00:00:01.000Z', 'delivered') + r('2026-11-02T00:00:02.000Z', 'cap'));
   assert.deepEqual(readSignals(bank).map(x => x.kind), ['pending', 'delivered', 'cap']);
@@ -188,6 +192,7 @@ test('readSignals: ignores non-jsonl files and a directory named like a log', ()
 
 test('readSignals reads .cache/guards in ts order and ignores legacy work/<p>/guards', () => {
   const bank = tmp();
+  /** @param {string} ts @param {string} guard */
   const r = (ts, guard) => JSON.stringify({ ts, guard, version: 'v', kind: 'run' }) + '\n';
   mkdirSync(join(bank, '.cache', 'guards', 'p'), { recursive: true });
   writeFileSync(join(bank, '.cache', 'guards', 'p', '2026-11-02-a.jsonl'), r('2026-11-02T10:00:00.000Z', 'cache-p'));
@@ -202,7 +207,9 @@ test('readSignals reads .cache/guards in ts order and ignores legacy work/<p>/gu
 });
 
 test('appendSignal: a new session file prunes signal files older than 30 days, keeps newer ones and other files', () => {
-  const bank = tmp(), day = n => today(new Date(NOW.getTime() - n * 864e5));
+  const bank = tmp();
+  /** @param {number} n */
+  const day = n => today(new Date(NOW.getTime() - n * 864e5));
   put(bank, 'p', `${day(31)}-old00000.jsonl`, '{}\n');
   put(bank, 'global', `${day(45)}-old11111.jsonl`, '{}\n');
   put(bank, 'p', `${day(29)}-new00000.jsonl`, '{}\n');
@@ -215,7 +222,7 @@ test('appendSignal: a new session file prunes signal files older than 30 days, k
 test('readSignals: a malformed line is skipped and reported once per file with its count', () => {
   const bank = tmp();
   put(bank, 'p', '2026-11-02-s1.jsonl', `${JSON.stringify(REC)}\n{not json\n[1,2]\n"str"\nbroken\n${JSON.stringify(REC)}\n`);
-  const msgs = [];
+  const msgs = /** @type {string[]} */ ([]);
   const recs = readSignals(bank, { warn: m => msgs.push(m) });
   assert.equal(recs.length, 2);
   assert.equal(msgs.length, 1);
@@ -226,7 +233,7 @@ test('readSignals: a malformed line is skipped and reported once per file with i
 test('readSignals: valid files report nothing', () => {
   const bank = tmp();
   put(bank, 'p', '2026-11-02-s1.jsonl', `${JSON.stringify(REC)}\n`);
-  const msgs = [];
+  const msgs = /** @type {string[]} */ ([]);
   readSignals(bank, { warn: m => msgs.push(m) });
   assert.deepEqual(msgs, []);
 });

@@ -3,20 +3,29 @@ import { relative, matchesGlob } from 'node:path';
 import { MATCH_KEYS } from './guard.mjs';
 export { MATCH_KEYS } from './guard.mjs';
 
-const vals = (fm, k) => [].concat(fm?.[k] ?? []).filter(v => typeof v === 'string' && v !== '');
+/** @typedef {Record<string, unknown>} GuardFrontmatter */
+/** @typedef {{ tool_name?: unknown, tool_input?: Record<string, unknown>, cwd?: unknown, prompt?: unknown }} GuardEvent */
+
+/** @param {GuardFrontmatter | null | undefined} fm @param {string} k @returns {string[]} */
+const vals = (fm, k) => /** @type {string[]} */ (/** @type {unknown[]} */ ([]).concat(fm?.[k] ?? []).filter(v => typeof v === 'string' && v !== ''));
+/** @param {unknown} v */
 const str = v => (typeof v === 'string' ? v : undefined);
+/** @param {GuardEvent} event @returns {Record<string, unknown>} */
 const input = event => (event.tool_input && typeof event.tool_input === 'object' ? event.tool_input : {});
 
+/** @param {GuardEvent} event */
 const pathOf = event => {
   const i = input(event);
-  return [i.file_path, i.path, i.notebook_path].find(v => typeof v === 'string');
+  return /** @type {string | undefined} */ ([i.file_path, i.path, i.notebook_path].find(v => typeof v === 'string'));
 };
+/** @param {GuardEvent} event @returns {string[]} */
 const texts = event => {
   const i = input(event);
-  const edits = Array.isArray(i.edits) ? i.edits.map(e => e?.new_string) : [];
-  return [i.content, i.new_string, ...edits, event.prompt].filter(v => typeof v === 'string');
+  const edits = Array.isArray(i.edits) ? i.edits.map(/** @param {Record<string, unknown> | null | undefined} e */ e => e?.new_string) : [];
+  return /** @type {string[]} */ ([i.content, i.new_string, ...edits, event.prompt].filter(v => typeof v === 'string'));
 };
 
+/** @type {Record<string, (event: GuardEvent, vs: string[]) => boolean>} */
 const test = {
   'match-tool': (event, vs) => typeof event.tool_name === 'string' && vs.includes(event.tool_name),
   'match-path': (event, vs) => {
@@ -36,17 +45,20 @@ const test = {
   },
 };
 
+/** @param {GuardFrontmatter | null | undefined} fm */
 export const hasMatch = fm => MATCH_KEYS.some(k => vals(fm, k).length > 0);
 
+/** @param {GuardFrontmatter | null | undefined} fm @param {unknown} event */
 export function matchGuard(fm, event) {
   if (!event || typeof event !== 'object') return false;
   return MATCH_KEYS.every(k => {
     const vs = vals(fm, k);
     if (!vs.length) return true;
-    try { return test[k](event, vs); } catch { return false; }
+    try { return test[k](/** @type {GuardEvent} */ (event), vs); } catch { return false; }
   });
 }
 
+/** @param {GuardFrontmatter | null | undefined} fm */
 export const matchError = fm => {
   for (const k of ['match-command', 'match-content']) {
     for (const v of vals(fm, k)) {

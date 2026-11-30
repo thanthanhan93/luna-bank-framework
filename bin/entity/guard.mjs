@@ -21,10 +21,13 @@ export const MATCH_KEYS = ['match-tool', 'match-path', 'match-command', 'match-c
 export const EFFECTS = ['block', 'inject'];
 export const GUARD_BODY_MAX = 2000;
 export const guardsDir = (bank = BANK) => join(bank, 'guards');
+/** @param {unknown} raw */
 export const declVersion = raw => createHash('sha256').update(String(raw).replace(/\r\n/g, '\n')).digest('hex').slice(0, 8);
 
+/** @param {string} n */
 const visible = n => !n.startsWith('.');
 
+/** @param {string} bank */
 function* guardFolders(bank) {
   const root = guardsDir(bank);
   for (const scope of dirs(root).filter(visible).sort()) {
