@@ -51,8 +51,9 @@ async function pick(project, cacheDir, now, open = openRuns(cacheDir, now)) {
  */
 export async function gate({ project, cacheDir, now = Date.now(), which = onPath, env = process.env, ping = httpPing }) {
   if (existsSync(join(cacheDir, BG_OFF_FILE))) return { ok: false, reason: 'off' };
-  if (!which('claude')) return { ok: false, reason: 'no-claude' };
-  if (!env.NINEROUTER_KEY || !env.NINEROUTER_URL) return { ok: false, reason: 'no-key' };
+  const isAgy = cfg('curate.backend', env) === 'agy';
+  if (!isAgy && !which('claude')) return { ok: false, reason: 'no-claude' };
+  if (!isAgy && (!env.NINEROUTER_KEY || !env.NINEROUTER_URL)) return { ok: false, reason: 'no-key' };
   const open = openRuns(cacheDir, now);
   if (open.some(r => r.state === STATES.running)) return { ok: false, reason: 'running' };
   if (infraBreaker(cacheDir)) return { ok: false, reason: 'breaker' };
@@ -60,9 +61,11 @@ export async function gate({ project, cacheDir, now = Date.now(), which = onPath
   if (ready.length > 0) return { ok: false, reason: 'unreviewed', ready: ready.length };
   const picked = await pick(project, cacheDir, now, open);
   if (picked.reason) return { ok: false, ...picked };
-  let up = false;
-  try { up = !!(await ping(env.NINEROUTER_URL)); } catch {}
-  if (!up) return { ok: false, reason: 'no-router' };
+  if (!isAgy) {
+    let up = false;
+    try { up = !!(await ping(/** @type {string} */ (env.NINEROUTER_URL))); } catch {}
+    if (!up) return { ok: false, reason: 'no-router' };
+  }
   if (!takeLock(cacheDir, now)) return { ok: false, reason: 'locked' };
   pruneRuns(cacheDir, now);
   return { ok: true, project: /** @type {string} */ (picked.project) };

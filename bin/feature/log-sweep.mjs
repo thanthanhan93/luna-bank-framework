@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { BANK } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
+import { isBg } from '../infra/util.mjs';
 import { mds, load2, isDir } from '../infra/fs.mjs';
 import { closedMs, sessionOf } from '../entity/log.mjs';
 import { isStub, stubId } from '../entity/stub.mjs';
@@ -85,6 +86,7 @@ function takeSweepLock(bank, now) {
 /** @param {{ writer?: (line: string) => boolean, bank?: string, now?: number, sources?: Array<typeof claudeSource | typeof opencodeSource | typeof agySource | { SWEEP_EVENT: string, idOf: (id: string) => string, list: (since: number) => Array<{ session_id: string, mtimeMs: number, lastRecordTs: number, transcript_path: string, cwd: string }> }> }} [opts] */
 export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, opencodeSource, agySource] } = {}) {
   const res = { scanned: 0, wrote: 0, skipped: 0 };
+  if (isBg()) return res;
   let lock = '';
   try {
     if (!isDir(bank)) return res;
@@ -119,4 +121,4 @@ export async function runSweep(opts = {}) {
   return sweep({ writer: logStub, ...opts });
 }
 
-export const sweepInBackground = () => spawnBankBg(['log-sweep'], /** @type {Parameters<typeof spawnBankBg>[1]} */ (/** @type {unknown} */ ({ label: 'bank: log-sweep' })));
+export const sweepInBackground = () => (isBg() ? null : spawnBankBg(['log-sweep'], /** @type {Parameters<typeof spawnBankBg>[1]} */ (/** @type {unknown} */ ({ label: 'bank: log-sweep' }))));

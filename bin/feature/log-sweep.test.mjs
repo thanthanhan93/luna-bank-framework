@@ -317,3 +317,19 @@ test('log-sweep CLI: sweeps idle/dead agy sessions from BANK_AGY_DIR and skips l
   const stubBody = readFileSync(join(logDir, agyStub), 'utf8');
   assert.match(stubBody, /^closed: 2026-11-27T08:03:33\.000Z$/m);
 });
+
+test('log-sweep CLI: BANK_BG=1 exits 0 without touching sweep-seen or writing stubs; without BANK_BG sweeps normally', () => {
+  const e = cliEnv();
+  const rBg = e.sweepEnv({ BANK_BG: '1' });
+  assert.equal(rBg.status, 0, rBg.stderr);
+  assert.equal(rBg.stdout, '');
+  assert.equal(e.stubs().length, 0);
+  assert.equal(existsSync(join(e.bank, '.cache', 'sweep-seen')), false);
+  const rBgFlag = e.sweepEnv({ BANK_BG: '1' }, '--bg');
+  assert.equal(rBgFlag.status, 0, rBgFlag.stderr);
+  assert.equal(rBgFlag.stdout, '');
+  assert.equal(e.stubs().length, 0);
+  const rFg = e.sweepEnv({ BANK_BG: '' });
+  assert.equal(rFg.status, 0, rFg.stderr);
+  assert.equal(e.stubs().length, 1);
+});

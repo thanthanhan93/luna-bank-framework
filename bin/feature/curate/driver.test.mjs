@@ -7,7 +7,7 @@ import { runDriver, takeReady, CLI_TIMEOUT_MS } from './driver.mjs';
 import { ROLES } from './runner.mjs';
 import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
 import { readRunEnds } from '../../entity/run-state.mjs';
-import { cfgDefault } from '../../infra/config.mjs';
+import { cfg, cfgDefault } from '../../infra/config.mjs';
 const RUN_FAILED_AFTER_MS = cfgDefault('curate.lock_stale_ms');
 import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
@@ -746,4 +746,31 @@ test('driver: a step CLI exceeding cliTimeoutMs fails at that step with class ti
   const rc2 = await runDriver(/** @type {Parameters<typeof runDriver>[0]} */ (/** @type {unknown} */ ({ project: 'demo', mode: 'bg', cacheDir, bank, bankJs: fakeBankJs, cliTimeoutMs: Math.max(timeoutMs, 5000), spawnRoleImpl, preflightImpl: async () => null, resume: '20260101-000000-demo' })));
   assert.equal(rc2, 0);
   assert.equal(JSON.parse(readFileSync(runFiles(runDir).status, 'utf8')).state, 'ready');
+});
+
+test('driver: backend=agy skips preflight with NINEROUTER_URL set and logs agy models with null effort in roles.jsonl', async () => {
+  const prevBackend = process.env.BANK_CURATE_BACKEND;
+  const prevUrl = process.env.NINEROUTER_URL;
+  const prevKey = process.env.NINEROUTER_KEY;
+  try {
+    process.env.BANK_CURATE_BACKEND = 'agy';
+    process.env.NINEROUTER_URL = 'http://127.0.0.1:1';
+    process.env.NINEROUTER_KEY = 'dead-key';
+    const w = world({ preflight: 'preflight: haiku (role-fast) HTTP 502 dead' });
+    assert.equal(await w.run(), 0);
+    const L = jsonl(runFiles(w.runDir).roles).filter(l => !l.kind);
+    assert.equal(L.find(l => l.role === 'extractor').model, cfg('curate.agy_extractor_model'));
+    assert.equal(L.find(l => l.role === 'extractor').effort, null);
+    assert.equal(L.find(l => l.role === 'writer').model, cfg('curate.agy_writer_model'));
+    assert.equal(L.find(l => l.role === 'writer').effort, null);
+    assert.equal(L.find(l => l.role === 'drafter').model, cfg('curate.agy_drafter_model'));
+    assert.equal(L.find(l => l.role === 'drafter').effort, null);
+  } finally {
+    if (prevBackend === undefined) delete process.env.BANK_CURATE_BACKEND;
+    else process.env.BANK_CURATE_BACKEND = prevBackend;
+    if (prevUrl === undefined) delete process.env.NINEROUTER_URL;
+    else process.env.NINEROUTER_URL = prevUrl;
+    if (prevKey === undefined) delete process.env.NINEROUTER_KEY;
+    else process.env.NINEROUTER_KEY = prevKey;
+  }
 });

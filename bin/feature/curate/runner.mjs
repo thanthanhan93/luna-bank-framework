@@ -1,13 +1,14 @@
 // Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools.
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, statSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync, statSync, lstatSync, readdirSync, rmSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv } from '../../infra/util.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../../entity/skill.mjs';
+import { cacheRoot } from '../../entity/cache.mjs';
 import { stuckError } from '../../entity/run-state.mjs';
 import { cfg } from '../../infra/config.mjs';
-import { realOrSelf } from '../../infra/fs.mjs';
+import { realOrSelf, underDir } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 import { cleanJson } from './repair.mjs';
 
@@ -65,6 +66,47 @@ export function claudeArgv({ role, runDir, bank, prompt }) {
     ...(r.effort ? ['--effort', r.effort] : [])];
 }
 
+/** @type {Record<CurateRole, string>} */
+const AGY_MODEL_KEYS = {
+  extractor: 'curate.agy_extractor_model',
+  writer: 'curate.agy_writer_model',
+  drafter: 'curate.agy_drafter_model',
+};
+
+/**
+ * @param {CurateRole} role
+ * @param {NodeJS.ProcessEnv} [env]
+ * @returns {{ model: string, effort: string | null }}
+ */
+export function roleModel(role, env = process.env) {
+  if (cfg('curate.backend', env) === 'agy') {
+    return { model: cfg(AGY_MODEL_KEYS[role], env), effort: null };
+  }
+  return { model: ROLES[role].model, effort: ROLES[role].effort ?? null };
+}
+
+/**
+ * @param {{ role: CurateRole, runDir: string, bank?: string, prompt: string }} opts
+ * @returns {string[]}
+ */
+export function agyArgv({ role, runDir, prompt }) {
+  const { body } = parse(readFileSync(join(AGENT_DIR, `${ROLES[role].agent}.md`), 'utf8'));
+  const realRun = realOrSelf(runDir);
+  const settings = {
+    permissions: {
+      allow: [`write_file(${realRun})`, `edit_file(${realRun})`],
+    },
+  };
+  return [
+    '-p', `${body.trim()}\n\n${prompt}`,
+    '--model', cfg(AGY_MODEL_KEYS[role]),
+    '--output-format', 'stream-json',
+    '--disable-slash-commands',
+    '--sandbox',
+    '--settings', JSON.stringify(settings),
+  ];
+}
+
 export function runnerEnv(env = process.env) {
   const rest = /** @type {Record<string, string | undefined>} */ ({ ...bgEnv(env) });
   delete rest.ANTHROPIC_BASE_URL;
@@ -86,12 +128,13 @@ export function runnerEnv(env = process.env) {
 
 /**
  * @param {unknown} stdout
+ * @param {(e: any) => boolean} [match]
  * @returns {Record<string, unknown> | null}
  */
-const resultEntry = stdout => {
+const resultEntry = (stdout, match = e => e?.type === 'result') => {
   const s = String(stdout).trim();
-  try { const j = JSON.parse(s); return (Array.isArray(j) ? j.find(x => x?.type === 'result') : (j?.type === 'result' ? j : null)) ?? null; } catch {}
-  for (const l of s.split('\n').reverse()) { try { const e = JSON.parse(l); if (e?.type === 'result') return e; } catch {} }
+  try { const j = JSON.parse(s); return (Array.isArray(j) ? j.find(match) : (match(j) ? j : null)) ?? null; } catch {}
+  for (const l of s.split('\n').reverse()) { try { const e = JSON.parse(l); if (match(e)) return e; } catch {} }
   return null;
 };
 
@@ -114,6 +157,32 @@ export function parseResult(stdout) {
 
 /**
  * @param {unknown} stdout
+ * @returns {{ ok: boolean, error?: string, response?: string, usage?: Record<string, unknown> }}
+ */
+export function parseAgyResult(stdout) {
+  const entry = resultEntry(stdout, e => e?.event === 'result');
+  if (!entry) return { ok: false, error: 'no result entry' };
+  const r = entry.result && typeof entry.result === 'object' ? /** @type {Record<string, unknown>} */ (entry.result) : {};
+  const denied = Array.isArray(r.denied_actions) ? r.denied_actions : [];
+  const res = /** @type {{ ok: boolean, error?: string, response?: string, usage?: Record<string, unknown> }} */ ({
+    ok: r.status === 'SUCCESS' && denied.length === 0,
+  });
+  if (typeof r.response === 'string') res.response = r.response;
+  if (r.usage && typeof r.usage === 'object') res.usage = /** @type {Record<string, unknown>} */ (r.usage);
+  if (!res.ok) {
+    if (denied.length > 0) {
+      const names = denied.map((/** @type {any} */ d) => d?.action || d?.display_name || 'unknown').join(', ');
+      res.error = `denied_actions: ${names}`;
+    } else {
+      const text = typeof r.response === 'string' ? r.response.trim() : '';
+      res.error = `${typeof r.status === 'string' ? r.status : 'error'}${text ? `: ${text.slice(0, 200)}` : ''}`;
+    }
+  }
+  return res;
+}
+
+/**
+ * @param {unknown} stdout
  * @returns {string}
  */
 export function resultText(stdout) {
@@ -129,34 +198,132 @@ export function resultText(stdout) {
 const tail = (s, n = cfg('curate.tail_chars')) => s.length > n ? s.slice(-n) : s;
 
 /**
+ * @param {(entry: any, step: (key: string | null | undefined) => string | null) => string | null} onEntry
  * @param {number} [limit]
  * @returns {(chunk: string) => string | null}
  */
-function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
-  /** @type {Map<string, string>} */
-  const uses = new Map();
+function ndjsonWatch(onEntry, limit = cfg('context.curate_stuck_turns')) {
   let buf = '';
   /** @type {string | null | undefined} */
   let last = null;
   let n = 0;
+  const step = (/** @type {string | null | undefined} */ key) => {
+    n = key && key === last ? n + 1 : (key ? 1 : 0);
+    last = key;
+    return n >= limit ? stuckError(n, /** @type {string} */ (key).slice(0, 200)) : null;
+  };
   return chunk => {
     buf += chunk;
     const lines = buf.split('\n');
     buf = /** @type {string} */ (lines.pop());
     for (const l of lines) {
       let e; try { e = JSON.parse(l); } catch { continue; }
-      const content = Array.isArray(e?.message?.content) ? e.message.content : [];
-      for (const b of content) {
-        if (b?.type === 'tool_use') uses.set(b.id, `${b.name} ${JSON.stringify(b.input)}`);
-        if (b?.type !== 'tool_result') continue;
-        const key = b.is_error ? uses.get(b.tool_use_id) : null;
-        n = key && key === last ? n + 1 : (key ? 1 : 0);
-        last = key;
-        if (n >= limit) return stuckError(n, /** @type {string} */ (key).slice(0, 200));
-      }
+      const err = onEntry(e, step);
+      if (err) return err;
     }
     return null;
   };
+}
+
+/**
+ * @param {number} [limit]
+ * @returns {(chunk: string) => string | null}
+ */
+function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
+  /** @type {Map<string, string>} */
+  const uses = new Map();
+  return ndjsonWatch((e, step) => {
+    const content = Array.isArray(e?.message?.content) ? e.message.content : [];
+    for (const b of content) {
+      if (b?.type === 'tool_use') uses.set(b.id, `${b.name} ${JSON.stringify(b.input)}`);
+      if (b?.type !== 'tool_result') continue;
+      const err = step(b.is_error ? uses.get(b.tool_use_id) : null);
+      if (err) return err;
+    }
+    return null;
+  }, limit);
+}
+
+/**
+ * @param {unknown} params
+ * @returns {string | null}
+ */
+function extractTargetPath(params) {
+  if (!params || typeof params !== 'object') return null;
+  for (const [k, v] of Object.entries(params)) {
+    if (k.toLowerCase() === 'path' && typeof v === 'string' && v.trim()) return v;
+  }
+  return null;
+}
+
+/**
+ * @param {number} [limit]
+ * @param {string} [runDir]
+ * @returns {(chunk: string) => string | null}
+ */
+export function agyStuckWatch(limit = cfg('context.curate_stuck_turns'), runDir) {
+  /** @type {Map<string, number>} */
+  const lastStep = new Map();
+  const realRun = runDir ? realOrSelf(runDir) : null;
+  return ndjsonWatch((e, step) => {
+    if (e?.event !== 'step_update') return null;
+    const s = e.step_update;
+    if (s?.step_type !== 'tool') return null;
+    const name = s.tool_name ?? s.tool_info?.name ?? 'tool';
+    if (realRun && (name === 'write_file' || name === 'edit_file')) {
+      const targetPath = extractTargetPath(s.tool_info?.parameters);
+      if (targetPath && !underDir(resolve(realRun, targetPath), realRun)) {
+        return `out-of-run-dir ${name}: ${targetPath}`;
+      }
+    }
+    const failed = s.state === 'ERROR' || s.state === 'FAILED' || Boolean(s.error);
+    const key = `${name} ${JSON.stringify(s.tool_info?.parameters ?? {})}`;
+    if (failed) {
+      if (typeof s.step_index === 'number') {
+        if (lastStep.get(key) === s.step_index) return null;
+        lastStep.set(key, s.step_index);
+      }
+      return step(key);
+    }
+    if (s.state === 'DONE') {
+      lastStep.delete(key);
+      return step(null);
+    }
+    return null;
+  }, limit);
+}
+
+/**
+ * @param {string} bank
+ * @param {string} runDir
+ * @param {number} sinceMs
+ * @returns {string[]}
+ */
+export function findOutOfRunWrites(bank, runDir, sinceMs) {
+  const realBank = realOrSelf(bank);
+  const realRun = realOrSelf(runDir);
+  const realCache = realOrSelf(cacheRoot(bank));
+  const realGit = realOrSelf(join(bank, '.git'));
+  const cutoff = sinceMs - cfg('curate.out_stale_slack_ms');
+  const isIgnoredDir = (/** @type {string} */ p) => [realRun, realCache, realGit].some(d => p === d || p.startsWith(d + sep));
+  /** @type {string[]} */
+  const hits = [];
+  const walk = (/** @type {string} */ dir) => {
+    if (isIgnoredDir(dir)) return;
+    let ents;
+    try { ents = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (e.isSymbolicLink()) continue;
+      const full = join(dir, e.name);
+      if (e.isDirectory()) { walk(full); continue; }
+      if (!e.isFile()) continue;
+      let st;
+      try { st = lstatSync(full); } catch { continue; }
+      if (st.mtimeMs >= cutoff) hits.push(full);
+    }
+  };
+  walk(realBank);
+  return hits.sort();
 }
 
 /**
@@ -187,12 +354,17 @@ function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
  */
 export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn }) {
   return new Promise(resolve => {
+    const backend = cfg('curate.backend');
+    if (backend !== 'claude' && backend !== 'agy') {
+      return resolve({ ok: false, code: null, error: `unknown curate.backend: ${backend}` });
+    }
     let out = '', err = '', timedOut = false, done = false;
     /** @type {string | null} */
     let stuck = null;
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     let timer;
-    const watch = stuckWatch();
+    const isAgy = backend === 'agy';
+    const watch = isAgy ? agyStuckWatch(undefined, runDir) : stuckWatch();
     const t0 = Date.now();
     const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch (e) { console.error(`bank: ${saveTo}: ${/** @type {Error} */ (e).message}`); } };
     const fin = (/** @type {SpawnRoleResult} */ v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
@@ -200,7 +372,10 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
     let c;
     try {
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
-      c = spawnImpl('claude', claudeArgv({ role, runDir, bank, prompt }), { cwd: runDir, env: runnerEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      const bin = isAgy ? cfg('paths.agy_bin') : 'claude';
+      const argv = isAgy ? agyArgv({ role, runDir, bank, prompt }) : claudeArgv({ role, runDir, bank, prompt });
+      const env = isAgy ? bgEnv() : runnerEnv();
+      c = spawnImpl(bin, argv, { cwd: runDir, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     } catch (e) { return fin({ ok: false, code: null, error: /** @type {Error} */ (e).message }); }
     timer = setTimeout(() => {
       timedOut = true;
@@ -216,13 +391,26 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
     c.on('error', e => fin({ ok: false, code: null, error: e.message }));
     c.on('close', code => {
       save();
+      if (!stuck && !timedOut) stuck = watch('\n');
       if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true });
       if (stuck) return fin({ ok: false, code, error: stuck, stuck: true, costUnknown: true });
       const res = /** @type {SpawnRoleResult} */ ({ ok: code === 0, code });
-      const p = parseResult(out);
+      const p = isAgy ? parseAgyResult(out) : parseResult(out);
       if (code !== 0) res.error = (!p.ok && p.error !== 'no result entry' ? p.error : tail(err.trim())) || `exit ${code}`;
-      if (p.costUsd !== undefined) res.costUsd = p.costUsd;
+      if (!isAgy && /** @type {ReturnType<typeof parseResult>} */ (p).costUsd !== undefined) {
+        res.costUsd = /** @type {ReturnType<typeof parseResult>} */ (p).costUsd;
+      }
+      if (isAgy) res.costUnknown = true;
       if (code === 0 && !p.ok) { res.ok = false; res.error = p.error; }
+      if (res.ok && isAgy) {
+        const writes = findOutOfRunWrites(bank, runDir, t0);
+        if (writes.length > 0) {
+          const shown = writes.slice(0, 5).join(', ');
+          const extra = writes.length > 5 ? ` (+${writes.length - 5} more)` : '';
+          res.ok = false;
+          res.error = `out-of-run-dir writes: ${shown}${extra}`;
+        }
+      }
       if (res.ok && expectedOut) {
         let reason = 'missing';
         try {
@@ -244,7 +432,7 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
         } catch (e) {
           const errObj = /** @type {Error} */ (e);
           const why = reason === 'parse error' && errObj.message ? errObj.message : reason;
-          const rt = resultText(out).slice(0, 200);
+          const rt = (isAgy ? (/** @type {ReturnType<typeof parseAgyResult>} */ (p).response ?? '') : resultText(out)).slice(0, 200);
           res.ok = false;
           res.output = true;
           res.error = `output ${expectedOut}: ${why}; result: ${rt}`;

@@ -88,6 +88,11 @@ test('cfg: string key, non-empty env wins, empty falls back', () => {
   assert.equal(cfg('audit.judge_model', { BANK_AUDIT_JUDGE_MODEL: '' }), defaults.audit.judge_model.default);
   assert.equal(cfg('paths.agy_bin', { BANK_AGY_BIN: '/tmp/agy' }), '/tmp/agy');
   assert.equal(cfg('timeouts.agy_ms', { BANK_AGY_TIMEOUT_MS: '5000' }), 5000);
+  assert.equal(cfg('curate.backend', { BANK_CURATE_BACKEND: 'agy' }), 'agy');
+  assert.equal(cfg('curate.backend', { BANK_CURATE_BACKEND: '' }), defaults.curate.backend.default);
+  assert.equal(cfg('curate.backend', {}), defaults.curate.backend.default);
+  assert.equal(cfg('curate.agy_extractor_model', { BANK_CURATE_AGY_EXTRACTOR_MODEL: 'custom-model' }), 'custom-model');
+  assert.equal(cfg('curate.agy_extractor_model', { BANK_CURATE_AGY_EXTRACTOR_MODEL: '' }), defaults.curate.agy_extractor_model.default);
 });
 
 test('cfg: env defaults to process.env and is read on every call', () => {

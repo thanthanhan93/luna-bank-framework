@@ -8,6 +8,7 @@ import { branch, project, resolveDir } from '../infra/git.mjs';
 import { mds, isDir, load2, clip, underTmp } from '../infra/fs.mjs';
 import { parse, setFm } from '../infra/frontmatter.mjs';
 import { redact } from '../infra/secrets.mjs';
+import { isBg } from '../infra/util.mjs';
 import { setClosedFrontmatter, closeLogFile } from '../entity/log.mjs';
 import { isStub, STUB_PREFIX, STUB_PREFIX_RE, stubId, stubName, stubBody, stubText, backlogLine, renderFiles, renderItems } from '../entity/stub.mjs';
 import { claimedItem } from '../entity/backlog.mjs';
@@ -29,6 +30,7 @@ const ERROR_AT = 1;
 
 /** @param {string} input */
 export function logStub(input) {
+  if (isBg()) return false;
   let h; try { h = JSON.parse(input); } catch { return false; }
   if (!isDir(BANK)) return false;
   const handle = orcaTerminalHandle();
