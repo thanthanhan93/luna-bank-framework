@@ -17,6 +17,7 @@ process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
 process.env.BANK_AGY_DIR = join(tmp(), 'absent-agy');
 
 const GOLDEN = join(dirname(fileURLToPath(import.meta.url)), 'snapshot.golden.jsonl');
+/** @param {string} b @param {string} rel @param {unknown} s */
 const put = (b, rel, s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s)); };
 
 function fixtureBank() {
@@ -31,6 +32,7 @@ function fixtureBank() {
   return b;
 }
 
+/** @param {string} b */
 const normalized = b => readHistory(b)
   .filter(r => r.kind !== 'measure')
   .map(row => {

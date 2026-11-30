@@ -10,6 +10,7 @@ import { ISO_WEEK_RE, MONTH_RE } from './measure-kit.mjs';
 const ID_MONTH_RE = /^(.+?)\.(\d{4}-(?:0[1-9]|1[0-2]))(?:\.(.+))?$/;
 const CODE_PREFIXES = ['bin/', 'adapters/', 'hooks/', 'tools/'];
 
+/** @param {Array<string | { path?: string }> | null | undefined} files */
 function classifyChangeType(files) {
   if (!Array.isArray(files)) return { value: null, reason: 'no files' };
   const paths = files.map(f => (typeof f === 'string' ? f : f?.path || '')).filter(Boolean);
@@ -21,23 +22,29 @@ function classifyChangeType(files) {
   return { value: 'other', reason: null };
 }
 
+/** @param {Array<Record<string, unknown>>} actions @param {string} branch */
 function summarizeLedgerBranch(actions, branch) {
   if (!branch) return { item: null, itemReason: 'no head branch', clis: [], cliReason: 'no head branch', sessions: [], rowCount: 0 };
   const rows = actions.filter(r => r.branch === branch);
   if (!rows.length) return { item: null, itemReason: 'no ledger rows', clis: [], cliReason: 'no ledger rows', sessions: [], rowCount: 0 };
+  /** @type {Map<string, number>} */
   const itemCounts = new Map();
+  /** @type {Map<string, string>} */
   const latestItemAt = new Map();
+  /** @type {Set<string>} */
   const clis = new Set();
+  /** @type {Set<string>} */
   const sessions = new Set();
   for (const r of rows) {
     if (r.item) {
-      itemCounts.set(r.item, (itemCounts.get(r.item) ?? 0) + 1);
-      if (!latestItemAt.has(r.item) || String(r.t ?? '') > latestItemAt.get(r.item)) latestItemAt.set(r.item, String(r.t ?? ''));
+      const item = /** @type {string} */ (r.item);
+      itemCounts.set(item, (itemCounts.get(item) ?? 0) + 1);
+      if (!latestItemAt.has(item) || String(r.t ?? '') > /** @type {string} */ (latestItemAt.get(item))) latestItemAt.set(item, String(r.t ?? ''));
     }
-    if (r.cli && r.cli !== '?') clis.add(r.cli);
-    if (r.session && r.session !== '?') sessions.add(r.session);
+    if (r.cli && r.cli !== '?') clis.add(/** @type {string} */ (r.cli));
+    if (r.session && r.session !== '?') sessions.add(/** @type {string} */ (r.session));
   }
-  const ranked = [...itemCounts.entries()].sort((a, b) => b[1] - a[1] || latestItemAt.get(b[0]).localeCompare(latestItemAt.get(a[0])) || a[0].localeCompare(b[0]));
+  const ranked = [...itemCounts.entries()].sort((a, b) => b[1] - a[1] || /** @type {string} */ (latestItemAt.get(b[0])).localeCompare(/** @type {string} */ (latestItemAt.get(a[0]))) || a[0].localeCompare(b[0]));
   const item = ranked[0]?.[0] ?? null;
   const cliList = [...clis].sort();
   return {
@@ -50,16 +57,21 @@ function summarizeLedgerBranch(actions, branch) {
   };
 }
 
+/** @param {string} period @param {string} mergedAt */
 const mergePeriodFor = (period, mergedAt) => (MONTH_RE.test(period) ? mergedAt.slice(0, 7) : isoWeek(new Date(mergedAt)));
 
+/** @typedef {{ id: string, period: string, value: number | null, n: number, unit: string, error?: string }} DatedRow */
+
+/** @param {Record<string, unknown>} row @returns {DatedRow | null} */
 function normalizeDatedRow(row) {
   if (row.error) return null;
-  if (row.period !== null && (ISO_WEEK_RE.test(row.period) || MONTH_RE.test(row.period))) return row;
+  if (row.period !== null && (ISO_WEEK_RE.test(/** @type {string} */ (row.period)) || MONTH_RE.test(/** @type {string} */ (row.period)))) return /** @type {DatedRow} */ (row);
   const m = String(row.id || '').match(ID_MONTH_RE);
   if (!m) return null;
-  return { ...row, id: m[3] ? `${m[1]}.${m[3]}` : m[1], period: m[2] };
+  return { .../** @type {DatedRow} */ (row), id: m[3] ? `${m[1]}.${m[3]}` : m[1], period: m[2] };
 }
 
+/** @param {string} period @param {number} now */
 function isEndedPeriod(period, now) {
   const d = new Date(now);
   if (ISO_WEEK_RE.test(period)) return period < isoWeek(d);
@@ -67,18 +79,24 @@ function isEndedPeriod(period, now) {
   return false;
 }
 
+/**
+ * @param {string | null} measureId
+ * @param {string | null} mergedAt
+ * @param {{ bank: string, now: number, offline: boolean, runReport?: (opts: { bank?: string, now?: number, id?: string | null, all?: boolean, offline?: boolean }) => Promise<Record<string, unknown>> }} opts
+ */
 async function buildMeasureComparison(measureId, mergedAt, { bank, now, offline, runReport }) {
   if (!measureId) return null;
   if (!mergedAt) return { id: measureId, status: 'not merged', reason: 'not merged', series: [], isMonthly: false };
-  const r = await runReport({ bank, now, id: measureId, all: true, offline });
+  const r = /** @type {{ error?: string, skippedMeasures: string[], results: Array<Record<string, unknown>> }} */ (await /** @type {NonNullable<typeof runReport>} */ (runReport)({ bank, now, id: measureId, all: true, offline }));
   if (r.error) return { id: measureId, status: 'error', reason: r.error, series: [], isMonthly: false };
   if (r.skippedMeasures.includes(measureId)) return { id: measureId, status: 'skipped', reason: '--offline', series: [], isMonthly: false };
   const rowErr = r.results.find(row => row.error);
-  if (rowErr) return { id: measureId, status: 'error', reason: rowErr.error, series: [], isMonthly: false };
-  const ended = r.results.map(normalizeDatedRow).filter(row => row && isEndedPeriod(row.period, now));
+  if (rowErr) return { id: measureId, status: 'error', reason: /** @type {string} */ (rowErr.error), series: [], isMonthly: false };
+  const ended = /** @type {DatedRow[]} */ (r.results.map(normalizeDatedRow).filter(row => row && isEndedPeriod(row.period, now)));
   if (!ended.length) return { id: measureId, status: 'no dated series', reason: null, series: [], isMonthly: false };
   const isMonthly = ended.some(row => MONTH_RE.test(row.period));
 
+  /** @type {Map<string, DatedRow[]>} */
   const byId = new Map();
   for (const row of ended) byId.set(row.id, [...(byId.get(row.id) ?? []), row]);
   const series = [...byId.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([id, rows]) => {
@@ -95,16 +113,21 @@ async function buildMeasureComparison(measureId, mergedAt, { bank, now, offline,
   return { id: measureId, status: 'ok', reason: null, series, isMonthly };
 }
 
+/** @param {string[]} sessions @param {Array<Record<string, unknown>>} historyRows */
 function computeSessionCosts(sessions, historyRows) {
   if (!sessions.length) return { status: 'missing', reason: 'no session ids in ledger', platforms: {}, missing: [] };
+  /** @type {Map<string, Array<Record<string, unknown>>>} */
   const bySession = new Map();
-  const addIdx = (k, row) => { if (k) bySession.set(k, [...(bySession.get(k) ?? []), row]); };
+  /** @param {unknown} k @param {Record<string, unknown>} row */
+  const addIdx = (k, row) => { if (k) { const key = /** @type {string} */ (k); bySession.set(key, [...(bySession.get(key) ?? []), row]); } };
   for (const row of historyRows) {
     if (row.kind !== 'session-cost') continue;
     addIdx(row.session, row);
     if (row.parent) addIdx(row.parent, row);
   }
+  /** @type {Record<string, { cost: number | null, unknown: boolean, estimated: boolean }>} */
   const platforms = {};
+  /** @type {string[]} */
   const missing = [];
   const seenKeys = new Set();
   for (const id of sessions) {
@@ -114,10 +137,10 @@ function computeSessionCosts(sessions, historyRows) {
       const k = r.key ?? `${r.platform}|${r.session}|${r.agent ?? ''}`;
       if (seenKeys.has(k)) continue;
       seenKeys.add(k);
-      const pf = r.platform;
+      const pf = /** @type {string} */ (r.platform);
       const cur = platforms[pf] ?? { cost: 0, unknown: false, estimated: pf === 'agy' };
       if (r.cost === null) cur.unknown = true;
-      else if (!cur.unknown) cur.cost = Number((cur.cost + r.cost).toFixed(6));
+      else if (!cur.unknown) cur.cost = Number((/** @type {number} */ (cur.cost) + /** @type {number} */ (r.cost)).toFixed(6));
       platforms[pf] = cur;
     }
   }
@@ -126,6 +149,7 @@ function computeSessionCosts(sessions, historyRows) {
   return { status: Object.keys(platforms).length ? 'ok' : 'missing', reason: Object.keys(platforms).length ? null : 'no history rows for sessions', platforms, missing };
 }
 
+/** @param {{ number: number, state: string } | null} pr @param {string | null} mergedAt @param {boolean} isMonthly @param {string} cwd @param {{ mergedPrs: typeof mergedPrs }} gh */
 function findSamePeriodPrs(pr, mergedAt, isMonthly, cwd, gh) {
   if (!pr) return { status: 'missing', reason: 'no PR', prs: [] };
   if (pr.state !== 'MERGED' || !mergedAt) return { status: 'missing', reason: 'not merged', prs: [] };
@@ -139,6 +163,7 @@ function findSamePeriodPrs(pr, mergedAt, isMonthly, cwd, gh) {
   return { status: 'ok', reason: null, prs: same };
 }
 
+/** @param {Array<{ id: string, kind?: string | null, cause?: string | null }>} items @param {number} prNumber @param {string} proj */
 function findCitingFixItems(items, prNumber, proj) {
   if (!proj) return { status: 'missing', reason: 'no project', items: [] };
   const re = new RegExp(`\\bPR\\s+#?${prNumber}\\b`, 'i');
@@ -189,9 +214,9 @@ export async function prImpact({ pr: prNumber, bank = BANK, cwd = process.cwd(),
   const itemKindReason = !ledger.item ? ledger.itemReason : !itemRecord ? 'item file not found' : itemRecord.kind ? null : 'no kind';
   const measureId = itemRecord?.measure || null;
   const measureMissingReason = !ledger.item ? ledger.itemReason : !itemRecord ? 'item file not found' : 'item has no Measure:';
-  const targetMeasure = measureId
+  const targetMeasure = /** @type {NonNullable<Awaited<ReturnType<typeof buildMeasureComparison>>>} */ (measureId
     ? await buildMeasureComparison(measureId, merged ? pr.mergedAt : null, { bank, now, offline, runReport })
-    : { id: null, status: 'missing', reason: measureMissingReason, series: [], isMonthly: false };
+    : { id: null, status: 'missing', reason: measureMissingReason, series: [], isMonthly: false });
 
   const change = classifyChangeType(pr.files);
   const sessionCost = computeSessionCosts(ledger.sessions, readHistory(bank));
@@ -220,9 +245,12 @@ export async function prImpact({ pr: prNumber, bank = BANK, cwd = process.cwd(),
   };
 }
 
+/** @param {{ period: string, value: number | null, n: number, unit: string }} r */
 const fmtRow = r => `${r.period} ${r.value === null ? 'null' : r.value} n=${r.n} ${r.unit}`;
 
+/** @param {Awaited<ReturnType<typeof prImpact>>} d */
 export function formatPrImpact(d) {
+  /** @type {string[]} */
   const lines = [];
   lines.push(d.pr ? `pr: #${d.pr.number} ${d.pr.title} (head: ${d.pr.headRefName})` : `pr: missing (${d.prReason})`);
   lines.push(d.mergeDate ? `merge date: ${d.mergeDate}` : `merge date: missing (${d.mergeDateReason})`);

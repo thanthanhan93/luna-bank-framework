@@ -6,27 +6,38 @@ import { cut } from './windows.mjs';
 import { FOREVER } from './forever.mjs';
 import { MEASURES } from './measures.mjs';
 
+/** @param {Record<string, unknown>} row @param {string[]} paths @returns {Record<string, unknown>} */
 const pick = (row, paths) => {
+  /** @type {Record<string, unknown>} */
   const out = {};
   for (const p of paths) {
     const parts = p.split('.');
-    let from = row, to = out;
+    /** @type {Record<string, unknown>} */
+    let from = row;
+    /** @type {Record<string, unknown>} */
+    let to = out;
     for (let i = 0; i < parts.length; i++) {
       if (from === null || typeof from !== 'object' || !(parts[i] in from)) break;
       if (i === parts.length - 1 || from[parts[i]] === null) { to[parts[i]] = from[parts[i]]; break; }
-      else { to[parts[i]] ??= Array.isArray(from[parts[i]]) ? [] : {}; to = to[parts[i]]; from = from[parts[i]]; }
+      else { to[parts[i]] ??= Array.isArray(from[parts[i]]) ? [] : {}; to = /** @type {Record<string, unknown>} */ (to[parts[i]]); from = /** @type {Record<string, unknown>} */ (from[parts[i]]); }
     }
   }
   return out;
 };
 
 const GROUPING = ['week', 'at'];
+/** @param {Record<string, unknown>} row @param {string[]} fields */
 export const project = (row, fields) => ({ ...pick(row, GROUPING), ...pick(row, fields) });
 
+/** @param {Record<string, unknown>} r */
 const stripCommon = r => { const f = { ...r }; delete f.v; delete f.kind; delete f.key; delete f.week; delete f.at; return f; };
 
+/** @param {string} bank @param {string[]} names */
 export function loadKinds(bank, names) {
-  const byKind = Object.fromEntries(names.map(k => [k, []])), skipped = [];
+  /** @type {Record<string, Array<Record<string, unknown>>>} */
+  const byKind = Object.fromEntries(names.map(k => [k, []]));
+  /** @type {string[]} */
+  const skipped = [];
   for (const r of readHistory(bank)) {
     if (!(r.kind in byKind)) continue;
     const problems = checkRow(r.kind, stripCommon(r), r.v);
@@ -36,49 +47,54 @@ export function loadKinds(bank, names) {
   return { byKind, skipped };
 }
 
+/** @param {{ inputs: { kinds: Record<string, string[]> } }} m @param {Record<string, Array<Record<string, unknown>>>} rowsByKind */
 const missingFields = (m, rowsByKind) => {
+  const table = /** @type {Record<string, { v: number, fields: Record<number, Record<string, unknown>> }>} */ (KIND_TABLE);
   const out = new Set();
   for (const [kind, fields] of Object.entries(m.inputs.kinds)) for (const r of rowsByKind[kind] ?? []) {
-    const have = new Set(schemaPaths(KIND_TABLE[kind].fields[r.v ?? KIND_TABLE[kind].v] ?? {}));
+    const have = new Set(schemaPaths(table[kind].fields[/** @type {number} */ (r.v) ?? table[kind].v] ?? {}));
     for (const f of fields) if (!have.has(f)) out.add(`${kind}.${f}`);
   }
   return [...out].sort();
 };
 
 /**
- * @param {{ id: string, unit: string, current?: boolean, window: unknown, inputs: { kinds: Record<string, string[]>, forever?: string[] }, compute: (rows: Record<string, unknown[]>, ctx: { period: string, now: number, forever: Record<string, unknown> }) => Array<{ suffix?: string, period?: string, value: number | null, n: number, unit?: string, missing?: string[], covers?: unknown }> }} m
+ * @param {{ id: string, unit: string, current?: boolean, window: unknown, inputs: { kinds: Record<string, string[]>, forever?: string[] }, compute: (rows: Record<string, unknown[]>, ctx: { period: string, now: number, forever: Record<string, unknown> }) => Array<{ suffix?: string, period?: string, value: number | null, n: number, unit?: string, missing?: string[], covers?: Record<string, unknown> }> }} m
  * @param {Record<string, Array<Record<string, unknown>>>} rowsByKind
  * @param {{ now?: number, forever?: Record<string, unknown> }} [opts]
  */
 export function runMeasure(m, rowsByKind, { now, forever = {} } = {}) {
   const out = [];
   try {
-    for (const { period, rowsByKind: cutRows } of cut(m.window, rowsByKind, now)) {
+    for (const { period, rowsByKind: cutRows } of cut(/** @type {string} */ (m.window), rowsByKind, /** @type {number} */ (now))) {
       const lacking = missingFields(m, cutRows);
-      const rows = Object.fromEntries(Object.entries(m.inputs.kinds).map(([k, fields]) => [k, (cutRows[k] ?? []).map(r => project(r, fields))]));
-      const ctx = { period, now, forever: Object.fromEntries((m.inputs.forever ?? []).map(n => [n, forever[n]])) };
+      const rows = Object.fromEntries(Object.entries(m.inputs.kinds).map(([k, fields]) => [k, (cutRows[k] ?? []).map(/** @param {Record<string, unknown>} r */ r => project(r, fields))]));
+      const ctx = { period: /** @type {string} */ (period), now: /** @type {number} */ (now), forever: Object.fromEntries((m.inputs.forever ?? []).map(n => [n, forever[n]])) };
       for (const { suffix, period: p, value, n, unit, missing = [], covers } of m.compute(rows, ctx)) out.push({ id: suffix ? `${m.id}.${suffix}` : m.id, period: p ?? period, value, n, unit: unit ?? m.unit, missing: [...missing, ...lacking], ...(covers && { covers }), ...(m.current && { current: true }) });
     }
-  } catch (e) { return [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: e.message }]; }
+  } catch (e) { const err = /** @type {Error} */ (e); return [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: err.message }]; }
   return out;
 }
 
 /** @param {{ bank?: string, now?: number, ids?: string[] | null, offline?: boolean, list?: typeof MEASURES, loaders?: typeof FOREVER }} [opts] */
 export async function runMeasures({ bank, now = Date.now(), ids = null, offline = false, list = MEASURES, loaders = FOREVER } = {}) {
+  const b = /** @type {string} */ (bank);
+  const loaderMap = /** @type {Record<string, (opts: { bank: string, now: number }) => unknown>} */ (loaders);
   const results = [], skippedRows = [], skippedMeasures = [], foreverCache = new Map();
   for (const { name, load } of list) {
     if (ids && !ids.includes(name)) continue;
-    const m = (await load()).default;
+    const m = /** @type {Parameters<typeof runMeasure>[0]} */ (/** @type {unknown} */ ((await load()).default));
     const need = m.inputs.forever ?? [];
     if (offline && need.includes('prs')) { skippedMeasures.push(m.id); continue; }
-    const { byKind, skipped } = loadKinds(bank, Object.keys(m.inputs.kinds));
+    const { byKind, skipped } = loadKinds(b, Object.keys(m.inputs.kinds));
     skippedRows.push(...skipped);
+    /** @type {Record<string, unknown>} */
     const forever = {};
     let failure = null;
     for (const n of need) {
-      if (!loaders[n]) { failure = `no forever loader ${n}`; break; }
+      if (!loaderMap[n]) { failure = `no forever loader ${n}`; break; }
       if (foreverCache.has(n)) { forever[n] = foreverCache.get(n); continue; }
-      try { const v = loaders[n]({ bank, now }); forever[n] = v; foreverCache.set(n, v); } catch (e) { failure = e.message; break; }
+      try { const v = loaderMap[n]({ bank: b, now }); forever[n] = v; foreverCache.set(n, v); } catch (e) { const err = /** @type {Error} */ (e); failure = err.message; break; }
     }
     results.push(...(failure ? [{ id: m.id, period: null, value: null, n: 0, unit: m.unit, missing: [], error: failure }] : runMeasure(m, byKind, { now, forever })));
   }
