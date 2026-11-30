@@ -37,7 +37,7 @@ test('check: invalid_at knowledge notes are not path-linted, live notes are', ()
 });
 
 test('check: a source log that curate moved to log/archive/ resolves, a truly missing log still warns', () => {
-  const bank = join(process.env.HOME, 'bank-archive-check'), repo = mkrepo('p'), log = n => `~/bank-archive-check/work/p/log/${n}`;
+  const bank = join(/** @type {string} */ (process.env.HOME), 'bank-archive-check'), repo = mkrepo('p'), log = (/** @type {string} */ n) => `~/bank-archive-check/work/p/log/${n}`;
   put(bank, 'work/p/log/archive/2026-10-28-2131-moved.md', 'x\n');
   put(bank, 'knowledge/global/moved.md', `---\nsource: ${log('2026-10-28-2131-moved.md')}\ncreated: 2026-01-01\nsummary: x\n---\nbody\n`);
   put(bank, 'knowledge/global/gone.md', `---\nsource: ${log('2026-10-28-2132-gone.md')}\ncreated: 2026-01-01\nsummary: x\n---\nbody\n`);
@@ -174,7 +174,7 @@ test('check survives broken symlink; rejects any scheme and www source', () => {
 });
 
 test('check: rule frontmatter paths: is a bad line (inline, block, empty)', () => {
-  const bad = (rel) => new RegExp(`${rel.replace(/[./]/g, m => '\\' + m)}: frontmatter 'paths:' is not supported; state when the rule applies in its text`);
+  const bad = (/** @type {string} */ rel) => new RegExp(`${rel.replace(/[./]/g, m => '\\' + m)}: frontmatter 'paths:' is not supported; state when the rule applies in its text`);
   const bank = tmp();
   put(bank, 'rules/p/inline.md', '---\ncreated: 2026-01-01\nsource: x\npaths: ["**/README.md"]\n---\nL\n');
   put(bank, 'rules/global/block.md', '---\ncreated: 2026-01-01\nsource: x\npaths:\n  - a/**\n---\nL\n');
@@ -243,7 +243,7 @@ test('check: stale refs in knowledge warn, exit stays 0', () => {
   const bankHash = g(bank, 'rev-parse', 'HEAD').toString().trim();
   assert.notEqual(spawnSync('git', ['cat-file', '-e', `${bankHash}^{commit}`], { cwd: repo }).status, 0, 'hash absent from code repo');
   put(repo, 'src/real.ts', 'x\n');
-  const body = (s, extra) => `---\nsource: ${s}\ncreated: 2026-01-01\nsummary: x\n---\n${extra}\n`;
+  const body = (/** @type {string} */ s, /** @type {string} */ extra) => `---\nsource: ${s}\ncreated: 2026-01-01\nsummary: x\n---\n${extra}\n`;
   put(bank, 'knowledge/proj/a.md', body('src/real.ts src/src-missing.ts /etc/nonexistent-src/s.md 0bdfebc:docs/pinned-missing.md', [
     'line ref src/real.ts:7,30 and bin/x.mjs:76-86,517-518',
     'gone /Users/nonexistent-zz/file.txt and ~/nonexistent-zz/f.md.',
@@ -314,7 +314,7 @@ test('protocol: glossary.md headings follow original layering without tables', (
   ];
 
   let prevIdx = -1;
-  const groupIndices = [];
+  const groupIndices = /** @type {number[]} */ ([]);
   for (const g of groups) {
     const idx = lines.findIndex((l, i) => i > prevIdx && (g.prefix ? l.startsWith(g.prefix) : l === g.heading));
     assert.ok(idx > prevIdx, `missing or out-of-order group heading: ${g.heading}`);
@@ -455,13 +455,13 @@ test('check prints the skills budget warning and still exits 0', () => {
   assert.match(r.stdout, /skills: bank skill descriptions total 20002 chars > budget 20000/);
 });
 
-const skillsBank = (withSkills) => {
+const skillsBank = (/** @type {boolean} */ withSkills) => {
   const bank = tmp();
   for (let i = 0; i < 100; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
   if (withSkills) for (let i = 0; i < 40; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
   return bank;
 };
-const checkIn = (bank, repo) => spawnBank(['check'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo });
+const checkIn = (/** @type {string} */ bank, /** @type {string} */ repo) => spawnBank(['check'], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo });
 
 test(`check warns, never fails, when the whole session-start load passes ${TOTAL_WARN}`, () => {
   const over = tmp(), under = tmp();
@@ -490,7 +490,7 @@ test('check session skips the project rules switched off, keeps global rules', (
   const bank = tmp(), repo = mkrepo('p');
   put(bank, 'rules/global/big.md', FM + 'x'.repeat(45001));
   put(bank, 'rules/p/mine.md', FM + 'y'.repeat(500));
-  const total = out => +out.match(/context session \(p\): session-start load (\d+) chars/)[1];
+  const total = (/** @type {string} */ out) => +/** @type {RegExpMatchArray} */ (out.match(/context session \(p\): session-start load (\d+) chars/))[1];
   const on = total(checkIn(bank, repo).stdout);
   const rulesCol = +checkIn(bank, repo).stdout.match(/^ {2}p +(\d+) /m)[1];
   put(bank, '.cache/context-off', 'rules\n');
@@ -509,6 +509,7 @@ test('check session is glossary + protocol + global rule bodies + printed projec
   assert.equal(+m[3], +sh[1] + +sh[2] + 1000 + +m[1] + +m[2]);
 });
 
+/** @param {string} bank @param {string} repo @returns {import('./check.mjs').CheckResult} */
 const checkDataIn = (bank, repo) => {
   const r = spawnSync('node', ['--input-type=module', '-e', `import(${JSON.stringify(new URL('./check.mjs', import.meta.url).href)}).then(m => console.log(JSON.stringify(m.checkData())))`], { env: mkEnv(tmp(), { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: tmp() }), cwd: repo, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
@@ -523,15 +524,15 @@ test('checkData: sizes carry parts and session that agree with total, switches z
   put(bank, 'work/p/backlog/item.claim', `${br}\n`);
   for (let i = 0; i < 5; i++) put(bank, `knowledge/p/n${i}.md`, note('s'.repeat(70) + i));
   for (let i = 0; i < 3; i++) put(bank, `skills/p/s${i}/SKILL.md`, `---\nname: s${i}\ndescription: "${'d'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
-  const sum = (d, s) => d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + s.parts.rules + s.parts.skills;
-  const on = checkDataIn(bank, repo), p = on.sizes.find(s => s.scope === 'p'), gl = on.sizes.find(s => s.scope === 'global');
+  const sum = (/** @type {import('./check.mjs').CheckResult} */ d, /** @type {import('./check.mjs').CheckSize} */ s) => d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + s.parts.rules + s.parts.skills;
+  const on = checkDataIn(bank, repo), p = /** @type {import('./check.mjs').CheckSize} */ (on.sizes.find(s => s.scope === 'p')), gl = /** @type {import('./check.mjs').CheckSize} */ (on.sizes.find(s => s.scope === 'global'));
   assert.ok(p.parts && gl.parts, 'sizes rows carry parts');
   assert.equal(p.session, sum(on, p));
   assert.equal(p.parts.rules, p.rules);
   assert.ok(p.parts.rules > 500 && p.parts.skills > 0);
   assert.equal(gl.parts.rules, 0);
   put(bank, '.cache/context-off', 'rules\n');
-  const off = checkDataIn(bank, repo), q = off.sizes.find(s => s.scope === 'p');
+  const off = checkDataIn(bank, repo), q = /** @type {import('./check.mjs').CheckSize} */ (off.sizes.find(s => s.scope === 'p'));
   assert.equal(q.parts.rules, 0);
   assert.equal(p.session - q.session, p.rules);
   assert.equal(q.session, sum(off, q));
@@ -540,7 +541,7 @@ test('checkData: sizes carry parts and session that agree with total, switches z
 
 test('check session grows by exactly the skills chars when skills exist', () => {
   const repo = mkrepo('p');
-  const total = r => Number(r.stdout.match(new RegExp(`^  p +(\\d+) +(\\d+) +\\d+ +(\\d+) +(\\d+) \\/ ${TOTAL_WARN}`, 'm'))[4]);
+  const total = (/** @type {{ stdout: string }} */ r) => Number(/** @type {RegExpMatchArray} */ (r.stdout.match(new RegExp(`^  p +(\\d+) +(\\d+) +\\d+ +(\\d+) +(\\d+) \\/ ${TOTAL_WARN}`, 'm')))[4]);
   const without = checkIn(skillsBank(false), repo), withS = checkIn(skillsBank(true), repo);
   assert.equal(without.status, 0); assert.equal(withS.status, 0);
   const sk = Number(withS.stdout.match(new RegExp(`^  p +(\\d+) +(\\d+) +\\d+ +(\\d+) +(\\d+) \\/ ${TOTAL_WARN}`, 'm'))[3]);
@@ -549,7 +550,7 @@ test('check session grows by exactly the skills chars when skills exist', () => 
 });
 
 test('check: learned-skill descriptions over the warn limit warn, exit 0', () => {
-  const mkSkills = (n) => {
+  const mkSkills = (/** @type {number} */ n) => {
     const bank = tmp(), cd = tmp();
     mkdirSync(join(cd, 'skills'), { recursive: true });
     for (let i = 0; i < n; i++) {
@@ -568,11 +569,11 @@ test('check: learned-skill descriptions over the warn limit warn, exit 0', () =>
 
 const DECL = (id = 'g1', body = 'Do not force push.\n') => `---\nid: ${id}\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: block\nmatch-command: git push .*--force\n---\n${body}`;
 const BAD_CELL_DECL = `---\nid: g1\nbehaviour: no force push\nfact: push command\nparent: bug\nsource: user order\ncreated: ${today()}\nevent: before-tool\neffect: inject\nmatch-command: git push .*--force\n---\nDo not force push.\n`;
-const guardRaw = (bank, scope, id, text) => put(bank, `guards/${scope}/${id}/GUARD.md`, text);
-const guard = (bank, scope, id, text) => {
+const guardRaw = (/** @type {string} */ bank, /** @type {string} */ scope, /** @type {string} */ id, /** @type {string} */ text) => put(bank, `guards/${scope}/${id}/GUARD.md`, text);
+const guard = (/** @type {string} */ bank, /** @type {string} */ scope, /** @type {string} */ id, /** @type {string} */ text) => {
   guardRaw(bank, scope, id, text);
   if (!/^match-(command|content):/m.test(text)) return;
-  const ev = command => JSON.stringify({ tool_name: 'Bash', tool_input: { command, content: command === 'ls' ? 'y' : 'x' } });
+  const ev = (/** @type {string} */ command) => JSON.stringify({ tool_name: 'Bash', tool_input: { command, content: command === 'ls' ? 'y' : 'x' } });
   put(bank, `guards/${scope}/${id}/fixtures/fire.json`, JSON.stringify({ expect: 'fire', event: JSON.parse(ev('git push --force')) }));
   put(bank, `guards/${scope}/${id}/fixtures/pass.json`, JSON.stringify({ expect: 'pass', event: JSON.parse(ev('ls')) }));
 };
@@ -689,11 +690,12 @@ test('check ok with no guards dir', () => {
   assert.doesNotMatch(r.stdout, /guards\//);
 });
 
+/** @param {{ created?: string, event?: string, effect?: string, cli?: string }} [o] */
 const gtext = (o = {}) => ['---', 'id: g1', 'behaviour: b', 'fact: f', 'parent: bug', 'source: user order', `created: ${o.created ?? '2026-11-01'}`, `event: ${o.event ?? 'before-tool'}`, 'match-content: x', `effect: ${o.effect ?? 'block'}`, ...(o.cli ? [`cli: ${o.cli}`] : []), '---', 'body', ''].join('\n');
-const sess = (bank, p, name, id) => put(bank, `work/${p}/log/${name}.md`, `---\nsession: ${id}\ncwd: /x\n---\nDone: x\n`);
-const sig = (bank, p, date, sid8) => put(bank, `work/${p}/guards/${date}-${sid8}.jsonl`, '{"ts":"2026-11-02T10:00:00.000Z","guard":"g1","version":"0a1b2c3d","kind":"run"}\n');
-const sigCache = (bank, p, date, sid8) => put(bank, `.cache/guards/${p}/${date}-${sid8}.jsonl`, '{"ts":"2026-11-02T10:00:00.000Z","guard":"g1","version":"0a1b2c3d","kind":"run"}\n');
-const settings = (home, rel, obj) => put(home, rel, JSON.stringify(obj));
+const sess = (/** @type {string} */ bank, /** @type {string} */ p, /** @type {string} */ name, /** @type {string} */ id) => put(bank, `work/${p}/log/${name}.md`, `---\nsession: ${id}\ncwd: /x\n---\nDone: x\n`);
+const sig = (/** @type {string} */ bank, /** @type {string} */ p, /** @type {string} */ date, /** @type {string} */ sid8) => put(bank, `work/${p}/guards/${date}-${sid8}.jsonl`, '{"ts":"2026-11-02T10:00:00.000Z","guard":"g1","version":"0a1b2c3d","kind":"run"}\n');
+const sigCache = (/** @type {string} */ bank, /** @type {string} */ p, /** @type {string} */ date, /** @type {string} */ sid8) => put(bank, `.cache/guards/${p}/${date}-${sid8}.jsonl`, '{"ts":"2026-11-02T10:00:00.000Z","guard":"g1","version":"0a1b2c3d","kind":"run"}\n');
+const settings = (/** @type {string} */ home, /** @type {string} */ rel, /** @type {unknown} */ obj) => put(home, rel, JSON.stringify(obj));
 const ABSENT = /^warn: guards\/global\/g1: no dispatcher record in 1 session\(s\) since 2026-11-01 \(latest abcd1234\)$/m;
 
 test('check: missing dispatcher line is reported', () => {
@@ -751,7 +753,7 @@ test('check: a toolless session still counts for a mixed-moment list-event guard
   assert.match(r.stdout, ABSENT);
 });
 
-const daysAgo = n => today(new Date(Date.now() - n * 864e5));
+const daysAgo = (/** @type {number} */ n) => today(new Date(Date.now() - n * 864e5));
 
 test('check: a session older than the signal retention window is not reported', () => {
   const bank = tmp();
@@ -851,12 +853,12 @@ test('check: no guards means no dispatcher report', () => {
   assert.doesNotMatch(r.stdout, /dispatcher/);
 });
 
-const HOOK = (command, matcher = 'Bash', event = 'PreToolUse') => ({ hooks: { [event]: [{ matcher, hooks: [{ type: 'command', command }] }] } });
-const pluginFix = (cfg, copy, present = true) => {
+const HOOK = (/** @type {string} */ command, matcher = 'Bash', event = 'PreToolUse') => ({ hooks: { [event]: [{ matcher, hooks: [{ type: 'command', command }] }] } });
+const pluginFix = (/** @type {string} */ cfg, /** @type {string} */ copy, present = true) => {
   put(copy, 'hooks/hooks.json', readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8'));
   put(cfg, 'plugins/installed_plugins.json', JSON.stringify({ plugins: present ? { 'luna-bank@luna-bank': [{ scope: 'user', installPath: copy }] } : {} }));
 };
-const inHome = (bank, home, cwd) => {
+const inHome = (/** @type {string} */ bank, /** @type {string} */ home, /** @type {string} */ cwd) => {
   pluginFix(join(home, '.claude'), tmp());
   return spawnBank(['check'], { env: mkEnv(home, { MEMORY_BANK: bank, CLAUDE_CONFIG_DIR: join(home, '.claude') }), cwd });
 };
@@ -921,9 +923,9 @@ test('check: no settings files gives no settings warns', () => {
 });
 
 const CHECK = 'export default e => e.tool_input?.command === "x";\n';
-const fx = (expect, command) => JSON.stringify({ expect, event: { tool_name: 'Bash', tool_input: { command } } });
+const fx = (/** @type {string} */ expect, /** @type {string} */ command) => JSON.stringify({ expect, event: { tool_name: 'Bash', tool_input: { command } } });
 const CHECK_DECL = () => DECL('g1').replace(/match-command: .*\n/, '');
-const checkGuard = (bank, scope = 'global') => {
+const checkGuard = (/** @type {string} */ bank, scope = 'global') => {
   guard(bank, scope, 'g1', CHECK_DECL());
   put(bank, `guards/${scope}/g1/check.mjs`, CHECK);
 };
@@ -1001,7 +1003,7 @@ test('check: fixtures of a guard in another project scope are not rerun', () => 
 });
 
 test('formatCheck: WARN lines group by message prefix, each keeps its flush-left warn: line', () => {
-  const sizes = [{ scope: 'p', rules: 1, index: 3, lines: 4, skills: 5, total: 100 }], shared = { glossary: 6, protocol: 7 };
+  const sizes = /** @type {Parameters<typeof formatCheck>[0]['sizes']} */ (/** @type {unknown} */ ([{ scope: 'p', rules: 1, index: 3, lines: 4, skills: 5, total: 100 }])), shared = { glossary: 6, protocol: 7 };
   const warn = ['warn: guards/global/x: no record', 'warn: skills: too big\nraise the budget', 'warn: context index (p): over cap', 'warn: odd thing', 'warn: guards/global/y: no record'];
   const out = formatCheck({ bad: [], warn, sizes, shared });
   assert.match(out, /^\[Guards\] 2\nwarn: guards\/global\/x: no record\nwarn: guards\/global\/y: no record$/m);
@@ -1009,7 +1011,7 @@ test('formatCheck: WARN lines group by message prefix, each keeps its flush-left
   assert.match(out, /^\[Skills\] 1\nwarn: skills: too big\n {2}raise the budget$/m);
   assert.match(out, /^\[Other\] 1\nwarn: odd thing$/m);
   assert.doesNotMatch(out, /\[Settings\]/);
-  assert.equal(out.match(/^warn: /gm).length, 5, 'every warn stays a flush-left line');
+  assert.equal(/** @type {RegExpMatchArray} */ (out.match(/^warn: /gm)).length, 5, 'every warn stays a flush-left line');
 });
 
 test('check: work docs layout warns on loose files and unknown folders', () => {
@@ -1023,7 +1025,7 @@ test('check: work docs layout warns on loose files and unknown folders', () => {
   put(bank, 'work/p/docs/misc/d.md', 'x\n');
   put(bank, 'work/q/backlog/baz.md', '# baz\n');
   const r = run(bank, tmp(), 'check');
-  const warns = r.stdout.split('\n').filter(l => /^warn: work\/\w+\/docs\//.test(l));
+  const warns = r.stdout.split('\n').filter((/** @type {string} */ l) => /^warn: work\/\w+\/docs\//.test(l));
   assert.deepEqual(warns, [
     'warn: work/p/docs/loose-plan.md: loose file; move it into an item or session folder',
     'warn: work/p/docs/misc/: folder names no backlog item or session',
@@ -1073,7 +1075,7 @@ test('check: CONTEXT_WARN counts glossary, protocol, global rules and skills, pl
   put(bank, 'rules/cw/p.md', FM + 'p'.repeat(19000) + '\n');
   for (let i = 0; i < 10; i++) put(bank, `skills/cw/ps${i}/SKILL.md`, `---\nname: ps${i}\ndescription: "${'s'.repeat(200)}"\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`);
   for (let i = 0; i < 10; i++) put(bank, `knowledge/cw/n${i}.md`, note('k'.repeat(70) + i));
-  const d = checkDataIn(bank, repo), p = d.sizes.find(s => s.scope === 'cw');
+  const d = checkDataIn(bank, repo), p = /** @type {import('./check.mjs').CheckSize} */ (d.sizes.find(s => s.scope === 'cw'));
   assert.ok(d.shared.glossary > 0 && d.shared.protocol > 0 && d.shared.globalRules >= 16000 && d.shared.globalSkills >= 4800);
   assert.ok(p.parts.rules > 4000 && p.parts.skills > 2000);
   assert.equal(p.session, d.shared.glossary + d.shared.protocol + d.shared.globalRules + d.shared.globalSkills + p.parts.rules + p.parts.skills);
@@ -1083,7 +1085,7 @@ test('check: CONTEXT_WARN counts glossary, protocol, global rules and skills, pl
   assert.match(r.stdout, new RegExp(`^warn: context session \\(cw\\): session-start load \\d+ chars, warn at ${TOTAL_WARN}$`, 'm'));
   assert.match(run(bank, repo, 'context', 'rules').stdout, /p{4000}/);
   put(bank, '.cache/context-off', 'rules\n');
-  const dOff = checkDataIn(bank, repo), pOff = dOff.sizes.find(s => s.scope === 'cw');
+  const dOff = checkDataIn(bank, repo), pOff = /** @type {import('./check.mjs').CheckSize} */ (dOff.sizes.find(s => s.scope === 'cw'));
   assert.equal(pOff.parts.rules, 0);
   assert.equal(p.session - pOff.session, p.rules);
 });
