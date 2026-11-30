@@ -440,7 +440,7 @@ test('recordDecisions: two problems join with "; " in the thrown message (exact)
   const bad = { ...noteSkip(), kind: 'bogus', reason: '' };
   assert.throws(
     () => recordDecisions([bad], bank),
-    e => e.message === `decision p/note-one: kind 'bogus' must be new|edit|skip; skip set but kind is not skip; reason must be a non-empty string`,
+    e => e instanceof Error && e.message === `decision p/note-one: kind 'bogus' must be new|edit|skip; skip set but kind is not skip; reason must be a non-empty string`,
   );
 });
 

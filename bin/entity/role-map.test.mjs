@@ -56,7 +56,7 @@ test('writeRoleEntry and readRoleEntry: atomic write, cache gitignore, validatio
 
   assert.throws(() => writeRoleEntry('', 'lead', { bank }), /invalid terminal handle: $/);
   assert.throws(() => writeRoleEntry(null, 'lead', { bank }), /invalid terminal handle: $/);
-  assert.throws(() => writeRoleEntry('term_ok', '', { bank }), e => e.message === `unknown role: ; use ${ROLES.join(' | ')}`);
+  assert.throws(() => writeRoleEntry('term_ok', '', { bank }), e => e instanceof Error && e.message === `unknown role: ; use ${ROLES.join(' | ')}`);
   assert.throws(() => writeRoleEntry('term_ok', null, { bank }), /unknown role: ; use /);
 
   assert.equal(orcaTerminalHandle({ ORCA_TERMINAL_HANDLE: ' term_1 ' }), 'term_1');

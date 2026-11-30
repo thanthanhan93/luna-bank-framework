@@ -32,7 +32,7 @@ test('appendFinding writes jsonl entries read and counted by readFindings and co
       target: 'rules/g/a.md',
       src: 's1',
     });
-    appendFinding(dir, { step: 'apply', severity: 'error', message: 'failed write' });
+    appendFinding(dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'apply', severity: 'error', message: 'failed write' })));
 
     const rows = readFindings(dir);
     assert.equal(rows.length, 2);

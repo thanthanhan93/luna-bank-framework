@@ -255,7 +255,7 @@ test('signalStem, signalPlatform, clip surrogate, shape, prune boundary, withFil
 
   const b = tmp();
   assert.equal(appendSignal(null, { bank: b }), false);
-  assert.equal(appendSignal([], { bank: b }), false);
+  assert.equal(appendSignal(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ ([])), { bank: b }), false);
   assert.equal(appendSignal({ guard: '', kind: 'run' }, { bank: b }), false);
 
   const surr = 'a'.repeat(DETAIL_MAX - 1) + '\uD83D\uDE00';

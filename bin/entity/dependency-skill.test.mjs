@@ -52,9 +52,8 @@ test('fetchSkill returns ok: false on HTTP error status', async () => {
   assert.equal(res.ok, false);
   assert.match(res.error, /404/);
 
-  const noStatusText = await fetchSkill('http://err', {
-    fetchFn: async () => ({ ok: false, status: 500 }),
-  });
+  const noStatusTextFetch = /** @type {typeof fetch} */ (/** @type {unknown} */ (async () => ({ ok: false, status: 500 })));
+  const noStatusText = await fetchSkill('http://err', { fetchFn: noStatusTextFetch });
   assert.equal(noStatusText.error, 'HTTP 500');
 });
 

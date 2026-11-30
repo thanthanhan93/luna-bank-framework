@@ -17,6 +17,8 @@ import {
   readActions,
 } from './action-ledger.mjs';
 
+const asDate = (/** @type {number} */ ms) => /** @type {Date} */ (/** @type {unknown} */ (ms));
+
 function makeSandbox(t, proj = 'proj-a') {
   const root = mkdtempSync(join(tmpdir(), 'action-ledger-ent-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -179,7 +181,7 @@ test('clipUtf8, detectCli, appendAction, parseSinceMs, readActions edge cases', 
     const exact = 'a'.repeat(maxBytes);
     const r1 = appendAction(
       { project: 'p', action: 'act', branch: 'HEAD', detail: exact, meta: {} },
-      { bank, cwd: bank, env: {}, now: ts }
+      { bank, cwd: bank, env: {}, now: asDate(ts) }
     );
     assert.equal(r1.detail, exact);
     assert.equal(r1.item, '');
@@ -188,7 +190,7 @@ test('clipUtf8, detectCli, appendAction, parseSinceMs, readActions edge cases', 
     const overAscii = 'a'.repeat(maxBytes + 1);
     const r2 = appendAction(
       { project: 'p', action: 'act', detail: overAscii, meta: ['x'] },
-      { bank, cwd: bank, env: {}, now: ts + 1000 }
+      { bank, cwd: bank, env: {}, now: asDate(ts + 1000) }
     );
     assert.ok(Buffer.byteLength(r2.detail, 'utf8') <= maxBytes);
     assert.ok(r2.detail.endsWith('…'));
@@ -197,23 +199,23 @@ test('clipUtf8, detectCli, appendAction, parseSinceMs, readActions edge cases', 
     const utf8Straddle = 'a'.repeat(maxBytes - 4) + 'ééé';
     const r3 = appendAction(
       { project: 'p', action: 'act', detail: utf8Straddle, meta: { ok: 1 } },
-      { bank, cwd: bank, env: {}, now: ts + 2000 }
+      { bank, cwd: bank, env: {}, now: asDate(ts + 2000) }
     );
     assert.ok(Buffer.byteLength(r3.detail, 'utf8') <= maxBytes);
     assert.equal(r3.detail.includes('\uFFFD'), false);
     assert.deepEqual(r3.meta, { ok: 1 });
 
     // non-git cwd falls back to '?'
-    const r4 = appendAction({ project: 'p', action: 'act' }, { bank, cwd: bank, env: {}, now: ts + 3000 });
+    const r4 = appendAction({ project: 'p', action: 'act' }, { bank, cwd: bank, env: {}, now: asDate(ts + 3000) });
     assert.equal(r4.branch, '?');
 
-    assert.equal(actionLedgerFile('p', ts, bank).endsWith('2026-11.jsonl'), true);
+    assert.equal(actionLedgerFile('p', asDate(ts), bank).endsWith('2026-11.jsonl'), true);
     assert.equal(parseSinceMs(null), null);
-    assert.equal(parseSinceMs('1d', ts), ts - 86400_000);
-    assert.equal(parseSinceMs('2026-11-02T12:00:00.000Z', ts), ts);
+    assert.equal(parseSinceMs('1d', asDate(ts)), ts - 86400_000);
+    assert.equal(parseSinceMs('2026-11-02T12:00:00.000Z', asDate(ts)), ts);
 
     // bad JSONL rows and exact sinceMs boundary
-    writeFileSync(actionLedgerFile('p', ts, bank), 'null\n[1]\n', { flag: 'a' });
+    writeFileSync(actionLedgerFile('p', asDate(ts), bank), 'null\n[1]\n', { flag: 'a' });
     assert.deepEqual(readActions({ project: '.bad', bank }), []);
     assert.deepEqual(readActions({ project: 'p', bank: '' }), []);
     const atTs = readActions({ project: 'p', bank, since: '2026-11-02T12:00:00.000Z' });
@@ -228,7 +230,7 @@ test('clipUtf8: exact clipped output at byte boundaries (ascii and split multiby
   try {
     const append = (detail, max) => appendAction(
       { project: 'p', action: 'act', detail },
-      { bank, cwd: bank, env: { BANK_LEDGER_DETAIL_MAX_BYTES: String(max) }, now: Date.parse('2026-11-02T12:00:00.000Z') },
+      { bank, cwd: bank, env: { BANK_LEDGER_DETAIL_MAX_BYTES: String(max) }, now: asDate(Date.parse('2026-11-02T12:00:00.000Z')) },
     );
 
     // maxBytes below the suffix cost clips to the suffix alone
@@ -250,7 +252,7 @@ test('clipUtf8: exact clipped output at byte boundaries (ascii and split multiby
 test('appendAction rejects a project name that is not a project name', () => {
   const bank = mkdtempSync(join(tmpdir(), 'al-badproj-'));
   try {
-    assert.equal(appendAction({ project: '../bad', action: 'act' }, { bank, cwd: bank, env: {}, now: 0 }), null);
+    assert.equal(appendAction({ project: '../bad', action: 'act' }, { bank, cwd: bank, env: {}, now: asDate(0) }), null);
     assert.deepEqual(readActions({ project: '../bad', bank }), []);
   } finally {
     rmSync(bank, { recursive: true, force: true });
@@ -270,7 +272,7 @@ test('appendAction: role falls back to ?, branch HEAD/? never claims, bad JSONL 
     const ts = Date.parse('2026-11-02T12:00:00.000Z');
     const append = branch => appendAction(
       { project: 'p', action: 'act', branch },
-      { bank, cwd: bank, env: {}, now: ts },
+      { bank, cwd: bank, env: {}, now: asDate(ts) },
     );
     const r = append('main');
     assert.equal(r.role, '?');
@@ -278,10 +280,10 @@ test('appendAction: role falls back to ?, branch HEAD/? never claims, bad JSONL 
     assert.equal(append('HEAD').item, '');
     assert.equal(append('?').item, '');
     // a handle with no registered role entry also falls back to ?
-    assert.equal(appendAction({ project: 'p', action: 'act', branch: 'main', actor: 'solo' }, { bank, cwd: bank, env: {}, now: ts }).role, '?');
+    assert.equal(appendAction({ project: 'p', action: 'act', branch: 'main', actor: 'solo' }, { bank, cwd: bank, env: {}, now: asDate(ts) }).role, '?');
 
     // bad JSONL rows (scalar, string, null) are skipped, good rows kept
-    writeFileSync(actionLedgerFile('p', ts, bank), '"str"\n5\nnull\n', { flag: 'a' });
+    writeFileSync(actionLedgerFile('p', asDate(ts), bank), '"str"\n5\nnull\n', { flag: 'a' });
     const rows = readActions({ project: 'p', bank });
     assert.equal(rows.length, 4);
     assert.ok(rows.every(x => x && typeof x === 'object' && !Array.isArray(x)));

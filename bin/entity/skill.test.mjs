@@ -392,7 +392,7 @@ test('frameworkSkills depth limit (5 ok, 6 skipped) and skillLines sorting/filte
   // depth 5 from fw: a/b/c/d/e/leaf -> depth 5 when leaf is checked
   mkFw(fw, 'd1/d2/d3/d4/d5/ok5');
   mkFw(fw, 'd1/d2/d3/d4/d5/d6/too-deep');
-  const fwFound = frameworkSkills(fw).map(([n]) => n);
+  const fwFound = frameworkSkills(fwDirs(fw)).map(([n]) => n);
   assert.deepEqual(fwFound, ['ok5']);
 
   mkFw(cmd, 'my-cmd');
