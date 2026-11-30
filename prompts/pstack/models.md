@@ -11,6 +11,7 @@ Model per pstack role and CLI.
 A cell holds one model, or a comma list for a panel (one entry per spawned subagent).
 A cell names the model only: the orchestrator picks the effort per unit at dispatch, starting from the `default effort` row (per-CLI carry and level ladder: Effort levels below).
 On agy the cell holds the base name; compose the exact full id `<base>-<level>` at dispatch (`agy models` lists the suffixed ids).
+On opencode the cell holds a `provider/model` id; two interchangeable budget prefixes, `jet-executor` and `jet-planner` (`jet-planner` lists more models), full ids from `opencode models`.
 Cell `-` omits the line from that CLI's sheet.
 
 | pstack role | claude | opencode | agy |
@@ -29,8 +30,8 @@ Cell `-` omits the line from that CLI's sheet.
 | no-comments reviewer | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
 | reviewer | opus | jet-executor/glm-5p3 | gemini-4-neon |
 | dumbee | sonnet | jet-executor/glm-5p3-flash | gemini-4-hydrogen |
-| claude lead | role-lead | - | - |
-| escalation | - | - | gemini-4-argon |
+| claude lead | role-lead | jet-planner/glm-5p3-flash | - |
+| escalation | opus | jet-planner/ember-1 | gemini-4-argon |
 | default effort | medium | - | medium |
 | session hook | on | on | on |
 
