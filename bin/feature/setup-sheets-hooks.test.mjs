@@ -334,7 +334,7 @@ test('git graph hooks: copy, graphify, or hashing failure writes failed stamp wh
       // GNU cp can leave the copied dir with the source's 0o000 mode, so the
       // stamp is not possible there; assert it only where it was written.
       let m2 = null;
-      try { m2 = JSON.parse(readFileSync(join(wt2, 'graphify-out/meta.json'), 'utf8')); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err.code !== 'EACCES' && err.code !== 'ENOENT') throw e; }
+      try { m2 = JSON.parse(readFileSync(join(wt2, 'graphify-out/meta.json'), 'utf8')); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err?.code !== 'EACCES' && err?.code !== 'ENOENT') throw e; }
       if (m2) {
         assert.equal(m2.ok, false);
         assert.equal(m2.error, 'copy failed');

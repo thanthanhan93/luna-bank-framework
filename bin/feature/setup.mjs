@@ -241,8 +241,7 @@ function claudeLinks() {
   if (dupes) return null;
   for (const [n, d] of skills) link(join(skillsHome(), n), d, true);
   removeArchivedSkillLinks(skillsHome(), skills);
-  const curateSkill = skills.get('curate');
-  const agentDirs = (curateSkill ? [curateSkill] : []).map(d => join(d, 'agents')).filter(d => existsSync(d));
+  const agentDirs = /** @type {string[]} */ ([skills.get('curate')].filter(Boolean)).map(d => join(d, 'agents')).filter(d => existsSync(d));
   /** @type {Array<[string, string]>} */
   const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => /** @type {[string, string]} */ ([d, f])));
   for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));
