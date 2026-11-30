@@ -299,9 +299,11 @@ export function markDoneContent(content, evidence, branch = '') {
 /** @param {string} s @param {number} max */
 function clipBytes(s, max) {
   if (Buffer.byteLength(s, 'utf8') <= max) return s;
-  const suffix = '… [truncated]';
+  if (max <= 0) return '';
+  const rawSuffix = '… [truncated]';
+  const suffix = max >= Buffer.byteLength(rawSuffix, 'utf8') ? rawSuffix : '';
   const limit = max - Buffer.byteLength(suffix, 'utf8');
-  let out = Buffer.from(s, 'utf8').subarray(0, Math.max(0, limit)).toString('utf8');
+  let out = Buffer.from(s, 'utf8').subarray(0, limit).toString('utf8');
   while (Buffer.byteLength(out, 'utf8') > limit || out.endsWith('\uFFFD')) out = out.slice(0, -1);
   return out + suffix;
 }

@@ -1083,3 +1083,15 @@ test('property: slug length <= ID_MAX', () => {
     assert.ok(out.length <= ID_MAX, propMsg(PROP_SEED, i, { x, len: out.length }, `slug length > ${ID_MAX}`));
   }
 });
+
+test('formatShow: clipBytes with max < 15 clips to max without suffix or infinite loop', () => {
+  const doc = '# T\n## Notes\n' + 'a'.repeat(20) + '\n';
+  assert.equal(formatShow(doc, 'id', { maxNotesBytes: 14 }).split('## Notes\n')[1].trim(), 'a'.repeat(14));
+  assert.equal(formatShow(doc, 'id', { maxNotesBytes: 1 }), '#\n## Notes\na\n');
+  assert.equal(formatShow(doc, 'id', { maxNotesBytes: 0 }), '\n## Notes\n\n');
+  assert.equal(formatShow(doc, 'id', { maxNotesBytes: -1 }), '\n## Notes\n\n');
+  const utf8Doc = '# T\n## Notes\n' + 'é'.repeat(5) + '\n';
+  assert.equal(formatShow(utf8Doc, 'id', { maxNotesBytes: 1 }), '#\n## Notes\n\n');
+  const commentDoc = '# T\n## Comments\n- 1234567890\n';
+  assert.equal(formatShow(commentDoc, 'id', { maxCommentBytes: 5 }), '# T\n## Comments\n- 123\n');
+});
