@@ -79,3 +79,25 @@ test('property: splitCommandSegments splits operators and records op fields', ()
     }
   }
 });
+
+test('splitCommandSegments does not extract heredoc inside ANSI-C or dollar-quoted tokens', () => {
+  const probe = splitCommandSegments("$'a\\'<<b'");
+  assert.deepEqual(probe.heredocs, []);
+  assert.deepEqual(probe.segments, [{ tokens: ["a'<<b"], op: '', heredocIdx: -1 }]);
+
+  const hexProbe = splitCommandSegments("$'a\\x27<<b'");
+  assert.deepEqual(hexProbe.heredocs, []);
+  assert.equal(hexProbe.segments.length, 1);
+  assert.equal(hexProbe.segments[0].heredocIdx, -1);
+  assert.equal(hexProbe.segments[0].tokens[0].includes('__HEREDOC_'), false);
+
+  const dollarDouble = splitCommandSegments('$"a\\"\\<<b"');
+  assert.deepEqual(dollarDouble.heredocs, []);
+  assert.equal(dollarDouble.segments.length, 1);
+  assert.equal(dollarDouble.segments[0].heredocIdx, -1);
+
+  const dollarDoubleHeredocLookalike = splitCommandSegments('$"a\\"<<"b"');
+  assert.deepEqual(dollarDoubleHeredocLookalike.heredocs, []);
+  assert.equal(dollarDoubleHeredocLookalike.segments.length, 1);
+  assert.equal(dollarDoubleHeredocLookalike.segments[0].heredocIdx, -1);
+});
