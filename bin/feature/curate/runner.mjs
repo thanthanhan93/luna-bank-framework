@@ -1,10 +1,11 @@
 // Curate role runner: spawns `claude -p --bare` on 9router with the role's agent passed inline and path-scoped tools.
 import { spawn } from 'node:child_process';
-import { readFileSync, writeFileSync, statSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync, statSync, lstatSync, readdirSync, rmSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { ROOT } from '../../infra/roots.mjs';
 import { bgEnv } from '../../infra/util.mjs';
 import { FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR } from '../../entity/skill.mjs';
+import { cacheRoot } from '../../entity/cache.mjs';
 import { stuckError } from '../../entity/run-state.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { realOrSelf } from '../../infra/fs.mjs';
@@ -247,6 +248,38 @@ export function agyStuckWatch(limit = cfg('context.curate_stuck_turns')) {
 }
 
 /**
+ * @param {string} bank
+ * @param {string} runDir
+ * @param {number} sinceMs
+ * @returns {string[]}
+ */
+export function findOutOfRunWrites(bank, runDir, sinceMs) {
+  const realBank = realOrSelf(bank);
+  const realRun = realOrSelf(runDir);
+  const realCache = realOrSelf(cacheRoot(bank));
+  const cutoff = sinceMs - cfg('curate.out_stale_slack_ms');
+  const isIgnoredDir = (/** @type {string} */ p) => p === realRun || p === realCache || p.startsWith(realRun + sep) || p.startsWith(realCache + sep);
+  /** @type {string[]} */
+  const hits = [];
+  const walk = (/** @type {string} */ dir) => {
+    if (isIgnoredDir(dir)) return;
+    let ents;
+    try { ents = readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      if (e.isSymbolicLink()) continue;
+      const full = join(dir, e.name);
+      if (e.isDirectory()) { walk(full); continue; }
+      if (!e.isFile()) continue;
+      let st;
+      try { st = lstatSync(full); } catch { continue; }
+      if (st.mtimeMs >= cutoff) hits.push(full);
+    }
+  };
+  walk(realBank);
+  return hits.sort();
+}
+
+/**
  * @typedef {{
  *   ok: boolean,
  *   code: number | null,
@@ -317,6 +350,15 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
       }
       if (isAgy) res.costUnknown = true;
       if (code === 0 && !p.ok) { res.ok = false; res.error = p.error; }
+      if (res.ok && isAgy) {
+        const writes = findOutOfRunWrites(bank, runDir, t0);
+        if (writes.length > 0) {
+          const shown = writes.slice(0, 5).join(', ');
+          const extra = writes.length > 5 ? ` (+${writes.length - 5} more)` : '';
+          res.ok = false;
+          res.error = `out-of-run-dir writes: ${shown}${extra}`;
+        }
+      }
       if (res.ok && expectedOut) {
         let reason = 'missing';
         try {
