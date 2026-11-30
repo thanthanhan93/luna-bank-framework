@@ -11,6 +11,14 @@ const CONCURRENCY = 4;
 const QUOTA_RE = /(?:429|quota|rate.?limit|usage limit)/i;
 const USAGE = 'usage: bank.mjs audit judge [--week YYYY-Www] [--id J<n>] [--json]';
 
+/**
+ * @template {{ id: string, sessionIds?: string[] }} T
+ * @param {T[]} items
+ * @param {string} week
+ * @param {number} n
+ * @param {{ model?: string, modelsBySession?: Map<string, string> }} [opts]
+ * @returns {T[]}
+ */
 export function selectSample(items, week, n, { model = '', modelsBySession = new Map() } = {}) {
   const eligible = items.filter(it => !(model && (it.sessionIds || []).some(sid => modelsBySession.get(sid) === model)));
   return eligible
@@ -20,6 +28,7 @@ export function selectSample(items, week, n, { model = '', modelsBySession = new
     .map(x => x.it);
 }
 
+/** @param {string} file @param {string} content */
 function writeAtomic(file, content) {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = join(dirname(file), `.tmp-${process.pid}-${randomUUID()}`);
@@ -27,21 +36,32 @@ function writeAtomic(file, content) {
   try { renameSync(tmp, file); } catch (e) { try { unlinkSync(tmp); } catch {} throw e; }
 }
 
+/**
+ * @typedef {{ ok: boolean, response?: string, usage?: Record<string, any> | null, fatal?: boolean, error?: string }} AgyResult
+ */
+
+/**
+ * @param {string} prompt
+ * @param {{ bin?: string, model?: string, timeoutMs?: number, spawnFn?: typeof spawn }} [opts]
+ * @returns {Promise<AgyResult>}
+ */
 export function runAgy(prompt, { bin = cfg('paths.agy_bin'), model = cfg('audit.judge_model'), timeoutMs = cfg('timeouts.agy_ms'), spawnFn = spawn } = {}) {
   return new Promise(resolve => {
     let child;
     try {
       child = spawnFn(bin, ['-p', prompt, '--model', model, '--output-format', 'json', '--disable-slash-commands', '--print-timeout', '120s'], { stdio: ['ignore', 'pipe', 'pipe'] });
-    } catch (err) {
+    } catch (e) {
+      const err = /** @type {NodeJS.ErrnoException} */ (e);
       resolve({ ok: false, fatal: err.code === 'ENOENT', error: err.message });
       return;
     }
     let stdout = '', stderr = '', settled = false;
+    /** @param {AgyResult} res */
     const finish = res => { if (settled) return; settled = true; clearTimeout(timer); resolve(res); };
     const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch {} finish({ ok: false, fatal: false, error: `timeout after ${timeoutMs}ms` }); }, timeoutMs);
     child.stdout?.on('data', d => { stdout += d.toString(); });
     child.stderr?.on('data', d => { stderr += d.toString(); });
-    child.on('error', err => finish({ ok: false, fatal: err.code === 'ENOENT', error: err.message }));
+    child.on('error', (/** @type {NodeJS.ErrnoException} */ err) => finish({ ok: false, fatal: err.code === 'ENOENT', error: err.message }));
     child.on('close', code => {
       let parsed = null;
       try { parsed = JSON.parse(stdout.trim()); } catch {}
@@ -55,6 +75,12 @@ export function runAgy(prompt, { bin = cfg('paths.agy_bin'), model = cfg('audit.
   });
 }
 
+/**
+ * @param {string} responseText
+ * @param {string} itemId
+ * @param {string[]} allowedLabels
+ * @param {((id: string) => string[]) | null | undefined} expectedSubIds
+ */
 export function parseJudgeOutput(responseText, itemId, allowedLabels, expectedSubIds) {
   const normAllowed = new Map(allowedLabels.map(l => [l.toLowerCase(), l]));
   const parsed = new Map(), ordered = [];
@@ -81,12 +107,22 @@ export function parseJudgeOutput(responseText, itemId, allowedLabels, expectedSu
   return want.map(id => parsed.get(id) ?? { id, label: 'missing', evidence: 'PARSE_FAILURE' });
 }
 
+/**
+ * @template T, R
+ * @param {T[]} items
+ * @param {(item: T, idx: number) => Promise<R>} worker
+ * @param {number} [concurrency]
+ * @returns {Promise<R[]>}
+ */
 async function mapPool(items, worker, concurrency = CONCURRENCY) {
   const out = new Array(items.length);
-  let next = 0, abortErr = null;
+  let next = 0;
+  /** @type {string | null} */
+  let abortErr = null;
   async function run() {
     while (next < items.length && !abortErr) {
-      const i = next++, r = await worker(items[i], i);
+      const i = next++;
+      const r = /** @type {R & { fatalError?: string }} */ (await worker(items[i], i));
       if (r.fatalError) { abortErr = r.fatalError; return; }
       out[i] = r;
     }
@@ -96,6 +132,9 @@ async function mapPool(items, worker, concurrency = CONCURRENCY) {
   return out;
 }
 
+/**
+ * @param {{ bank?: string, week?: string, ids?: string[] | null, repo?: string, now?: number, spawnFn?: typeof spawn }} [opts]
+ */
 export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null, repo = ROOT, now = Date.now(), spawnFn = spawn } = {}) {
   if (!weekBounds(week)) return { ok: false, code: 2, error: `invalid ISO week ${week}` };
   const model = cfg('audit.judge_model');
@@ -121,9 +160,9 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
       results.push({ id: jid, status: 'skipped', reason: 'already exists', file: outFile });
       continue;
     }
-    const spec = JUDGE_REGISTRY.find(j => j.id === jid);
-    const popWeek = spec.weekOffset ? shiftWeek(week, spec.weekOffset) : week;
-    const pop = /** @type {{ status: string, items?: Array<Record<string, unknown>>, reason?: string, error?: string, expectedSubIds?: (id: string) => string[] }} */ (spec.populate({ bank, week: popWeek, judgedWeek: week, repo, now }));
+    const spec = /** @type {(typeof JUDGE_REGISTRY)[number]} */ (JUDGE_REGISTRY.find(j => j.id === jid));
+    const popWeek = /** @type {string} */ (spec.weekOffset ? shiftWeek(week, spec.weekOffset) : week);
+    const pop = spec.populate({ bank, week: popWeek, judgedWeek: week, repo, now });
     if (pop.status === 'no-population') {
       results.push({ id: jid, status: 'no-population', reason: pop.reason });
       continue;
@@ -145,7 +184,11 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
       results.push({ id: jid, status: 'ok', items: 0, lines: 0, file: outFile });
       continue;
     }
-    let callOk = 0, callErrs = [], usage = { calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, totalTokens: 0 };
+    let callOk = 0;
+    /** @type {string[]} */
+    const callErrs = [];
+    /** @type {{ calls: number, inputTokens: number, outputTokens: number, cacheReadTokens: number, totalTokens: number, [k: string]: number }} */
+    const usage = { calls: 0, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, totalTokens: 0 };
     try {
       const itemRows = await mapPool(sample, async it => {
         const subIds = pop.expectedSubIds ? pop.expectedSubIds(it.id) : null;
@@ -161,9 +204,9 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
         callOk++;
         usage.calls++;
         for (const [key, field] of [['input_tokens', 'inputTokens'], ['output_tokens', 'outputTokens'], ['cache_read_tokens', 'cacheReadTokens'], ['total_tokens', 'totalTokens']]) {
-          if (Number.isFinite(res.usage?.[key])) usage[field] += res.usage[key];
+          if (Number.isFinite(res.usage?.[key])) usage[field] += /** @type {Record<string, number>} */ (res.usage)[key];
         }
-        return { ok: true, rows: parseJudgeOutput(res.response, it.id, spec.labels, pop.expectedSubIds) };
+        return { ok: true, rows: parseJudgeOutput(/** @type {string} */ (res.response), it.id, spec.labels, pop.expectedSubIds) };
       });
       if (callOk === 0) {
         const msg = callErrs[0] || 'all items errored';
@@ -171,12 +214,13 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
         results.push({ id: jid, status: 'error', error: msg });
         continue;
       }
-      const lines = itemRows.flatMap(r => r.rows);
+      const lines = /** @type {Array<{ rows: Array<Record<string, unknown>> }>} */ (itemRows).flatMap(r => r.rows);
       writeAtomic(outFile, lines.map(r => JSON.stringify(r)).join('\n') + '\n');
       results.push({ id: jid, status: 'ok', items: sample.length, lines: lines.length, file: outFile, usage });
     } catch (e) {
-      failed.push(`${jid}: ${e.message}`);
-      results.push({ id: jid, status: 'error', error: e.message });
+      const err = /** @type {Error} */ (e);
+      failed.push(`${jid}: ${err.message}`);
+      results.push({ id: jid, status: 'error', error: err.message });
     }
   }
 
@@ -191,15 +235,19 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
       try {
         const prior = JSON.parse(readFileSync(missingFile, 'utf8'));
         if (Array.isArray(prior?.failedIds) && prior.failedIds.length > 0) {
-          canClear = prior.failedIds.every(fid => targetIds.includes(fid) || existsSync(join(outDir, `${fid}.jsonl`)));
+          canClear = prior.failedIds.every((/** @type {string} */ fid) => targetIds.includes(fid) || existsSync(join(outDir, `${fid}.jsonl`)));
         }
-      } catch (e) { console.error(`bank: ${missingFile}: ${e.message}`); }
+      } catch (e) {
+        const err = /** @type {Error} */ (e);
+        console.error(`bank: ${missingFile}: ${err.message}`);
+      }
     }
     if (canClear) rmSync(missingFile, { force: true });
   }
   return { ok: true, code: 0, week, model, results };
 }
 
+/** @param {string[]} args */
 function parseArgs(args) {
   let week = null, id = null, json = false;
   for (let i = 0; i < args.length; i++) {
@@ -214,6 +262,7 @@ function parseArgs(args) {
   return { week, id, json };
 }
 
+/** @param {string[]} args @param {string} [bank] */
 export async function judgeMain(args, bank = BANK) {
   const opts = parseArgs(args);
   if (!opts) { console.error(USAGE); return 2; }
@@ -221,7 +270,7 @@ export async function judgeMain(args, bank = BANK) {
   const res = await runJudge({ bank, ...(opts.week ? { week: opts.week } : {}), ...(opts.id ? { ids: [opts.id] } : {}) });
   if (opts.json) console.log(JSON.stringify({ week: res.week, model: res.model, results: res.results ?? [], ...(res.error ? { error: res.error } : {}) }, null, 2));
   else if (res.ok) {
-    for (const r of res.results) {
+    for (const r of /** @type {Array<Record<string, any>>} */ (res.results)) {
       if (r.status === 'ok') console.log(`${r.id}: ${r.items} items -> ${r.lines} lines${r.usage ? `, ${r.usage.calls} agy calls, ${r.usage.totalTokens} tokens` : ''}`);
       else if (r.status === 'skipped') console.log(`${r.id}: skipped (${r.reason})`);
       else console.log(`${r.id}: ${r.status} (${r.reason})`);

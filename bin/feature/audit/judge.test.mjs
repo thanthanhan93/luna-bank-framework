@@ -6,12 +6,14 @@ import { tmp, runT, mkbank } from '../../testkit.mjs';
 import { cfg } from '../../infra/config.mjs';
 import { selectSample } from './judge.mjs';
 
+/** @param {string} b @param {string} rel @param {unknown} s */
 const put = (b, rel, s) => {
   const f = join(b, rel);
   mkdirSync(join(f, '..'), { recursive: true });
   writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s));
 };
 
+/** @param {string} scriptBody */
 const makeStubAgy = (scriptBody) => {
   const dir = tmp('agy-stub-');
   const bin = join(dir, 'agy');
@@ -20,6 +22,7 @@ const makeStubAgy = (scriptBody) => {
   return { dir, bin };
 };
 
+/** @param {unknown[]} prs */
 const makeStubGh = (prs) => {
   const dir = tmp('gh-stub-');
   const dataPath = join(dir, 'prs.json');
@@ -30,6 +33,7 @@ const makeStubGh = (prs) => {
   return { dir, bin };
 };
 
+/** @param {string} file */
 const readJsonl = (file) => readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
 
 const samplePrs = (count = 5) => Array.from({ length: count }, (_, i) => ({
@@ -80,8 +84,8 @@ test('audit judge: sample stability across reruns', () => {
 
 test('audit judge: different week seed produces different sample order for the same population', () => {
   const items = Array.from({ length: 8 }, (_, i) => ({ id: `p/2026-11-0${i + 1}-1000-s${i + 1}.md:Failures:0`, sessionIds: [] }));
-  const s1 = selectSample(items, '2026-W47', 4).map(x => x.id);
-  const s2 = selectSample(items, '2026-W46', 4).map(x => x.id);
+  const s1 = selectSample(items, '2026-W47', 4).map((/** @type {{ id: string }} */ x) => x.id);
+  const s2 = selectSample(items, '2026-W46', 4).map((/** @type {{ id: string }} */ x) => x.id);
   assert.equal(s1.length, 4);
   assert.equal(s2.length, 4);
   assert.notDeepEqual(s1, s2, 'different week seeds produce different sample order');
@@ -196,8 +200,8 @@ test('audit judge: all-ids run reports no-population honestly and rejects droppe
     assert.equal(r.status, 0, r.stderr);
     const parsed = JSON.parse(r.stdout);
     assert.equal(parsed.week, '2026-W47');
-    assert.deepEqual(parsed.results.map(x => x.id), ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10']);
-    const byId = Object.fromEntries(parsed.results.map(x => [x.id, x]));
+    assert.deepEqual(parsed.results.map((/** @type {any} */ x) => x.id), ['J1', 'J2', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10']);
+    const byId = Object.fromEntries(parsed.results.map((/** @type {any} */ x) => [x.id, x]));
     assert.equal(byId.J2.status, 'no-population');
     assert.ok(byId.J2.reason, 'J2 has a reason');
     for (const id of ['J1', 'J3', 'J4', 'J5', 'J6', 'J7', 'J8', 'J9', 'J10']) {
@@ -409,6 +413,7 @@ test('audit judge: J10 samples cohort week W-4 and writes to judged week dir', (
   }
 });
 
+/** @param {string} week @param {Record<string, unknown>} fields */
 const orcaRow = (week, fields) => ({
   v: 1, kind: 'orca-run', key: `${fields.project}|${fields.item}|${fields.handoffAt}`, week, at: '2026-11-18T12:00:00Z',
   project: 'p', item: 'i', lead: 't1', cli: 'claude',
@@ -416,6 +421,7 @@ const orcaRow = (week, fields) => ({
   ...fields,
 });
 
+/** @param {string} configDir @param {string} sid @param {Array<Record<string, unknown>>} lines */
 const putTranscript = (configDir, sid, lines) => {
   const dir = join(configDir, 'projects', 'proj');
   mkdirSync(dir, { recursive: true });

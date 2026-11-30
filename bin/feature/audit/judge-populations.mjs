@@ -15,12 +15,25 @@ import { RUN_RE, runFilesOrFlat, runProject } from '../../entity/run.mjs';
 import { applyLists } from '../../entity/curate-apply.mjs';
 import { recentTranscripts } from '../../source/claude.mjs';
 
+/** @typedef {{ id: string, vars: Record<string, string>, extraContext?: string, sessionIds: string[] }} JudgeItem */
+/** @typedef {{ status: string, items: JudgeItem[], expectedSubIds?: ((id: string) => string[]) | null, reason?: string, error?: string }} JudgePopResult */
+/** @typedef {{ bank: string, week: string, judgedWeek?: string, repo: string, now?: number }} PopOpts */
+/** @typedef {{ proj: string, name: string, date: string, text: string, session: string | null }} LogEntry */
+/** @typedef {{ proj: string, name: string, date: string, text: string, session: string | null, item: string | null, logWrites: Array<string | undefined>, bankWrites: string[] }} StubEntry */
+/** @typedef {{ startMs: number, endMs: number }} WeekBounds */
+
 const PR_FIELDS = ['number', 'title', 'mergedAt', 'body', 'headRefOid'];
+/** @param {number} ms */
 const dayAt = ms => today(new Date(ms + 12 * 3600e3));
+/** @param {string} s @param {number} [max] */
 const clip = (s, max = cfg('audit.clip_default_chars')) => (s.length > max ? `${s.slice(0, max)}\n…[truncated]` : s);
 
+/** @param {string} bank */
 function readBankLogs(bank) {
-  const logs = [], stubs = [];
+  /** @type {LogEntry[]} */
+  const logs = [];
+  /** @type {StubEntry[]} */
+  const stubs = [];
   for (const proj of dirs(join(bank, WORK_DIR))) {
     for (const dir of [join(bank, WORK_DIR, proj, 'log'), join(bank, WORK_DIR, proj, 'log', 'archive')]) {
       for (const f of mds(dir)) {
@@ -33,7 +46,7 @@ function readBankLogs(bank) {
             session: sessionOf(text),
             item: stubItem(text),
             logWrites: stubLogWrites(text),
-            bankWrites: stubSection(text, 'bank writes').map(l => l.slice(2).trim()),
+            bankWrites: /** @type {string[]} */ (stubSection(text, 'bank writes').map(l => l.slice(2).trim())),
           });
         } else if (date !== '?') {
           logs.push({ proj, name: f, date, text, session: sessionOf(text) });
@@ -44,6 +57,7 @@ function readBankLogs(bank) {
   return { logs, stubs };
 }
 
+/** @param {string} stubText @param {string} needle */
 function transcriptExcerpt(stubText, needle) {
   const { path } = stubTranscript(stubText);
   if (!path || !existsSync(path)) return '';
@@ -55,20 +69,28 @@ function transcriptExcerpt(stubText, needle) {
   return clip(slice.join('\n'), cfg('audit.clip_excerpt_chars'));
 }
 
+/** @param {JudgeItem[]} items @param {((id: string) => string[]) | null} expectedSubIds @returns {JudgePopResult} */
 const okPop = (items, expectedSubIds) => ({ status: 'ok', items, expectedSubIds });
+/** @param {string} reason @returns {JudgePopResult} */
 const noPop = reason => ({ status: 'no-population', reason, items: [] });
 
+/** @param {string} bank @param {string} week @returns {Array<Record<string, any>>} */
 const orcaRuns = (bank, week) => readHistory(bank).filter(r => r.kind === 'orca-run' && r.week === week);
+/** @param {Record<string, any>} r */
 const runIdOf = r => `${r.project}/${r.item}:${r.handoffAt}`;
+/** @param {Record<string, any>} r @returns {string[]} */
 const runSessionIds = r => [...r.sessions, ...(r.dispatcherSession ? [r.dispatcherSession] : [])];
 
+/** @param {unknown} content */
 const contentText = content => {
   if (typeof content === 'string') return content;
   if (Array.isArray(content)) return content.filter(b => b?.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n');
   return '';
 };
 
+/** @param {string[]} paths @param {number} handoffMs @param {number} endedMs */
 function transcriptEvents(paths, handoffMs, endedMs) {
+  /** @type {Array<{ ms: number, kind: 'human' | 'assistant', text: string, tools: Array<{ name: string, command: string }> }>} */
   const events = [];
   for (const path of paths) {
     let raw = '';
@@ -85,7 +107,9 @@ function transcriptEvents(paths, handoffMs, endedMs) {
       } else if (o.type === 'assistant') {
         const text = contentText(o.message?.content).trim();
         const tools = Array.isArray(o.message?.content)
-          ? o.message.content.filter(b => b?.type === 'tool_use' && typeof b.name === 'string').map(b => ({ name: b.name, command: typeof b.input?.command === 'string' ? b.input.command : '' }))
+          ? o.message.content
+            .filter((/** @type {any} */ b) => b?.type === 'tool_use' && typeof b.name === 'string')
+            .map((/** @type {any} */ b) => ({ name: b.name, command: typeof b.input?.command === 'string' ? b.input.command : '' }))
           : [];
         if (text || tools.length) events.push({ ms, kind: 'assistant', text, tools });
       }
@@ -94,10 +118,12 @@ function transcriptEvents(paths, handoffMs, endedMs) {
   return events.sort((a, b) => a.ms - b.ms);
 }
 
+/** @param {Record<string, any>} run */
 function runTurns(run) {
   const handoffMs = Date.parse(run.handoffAt), endedMs = Date.parse(run.endedAt);
   const sessions = runSessionIds(run);
   if (!Number.isFinite(handoffMs) || !Number.isFinite(endedMs) || !sessions.length) return null;
+  /** @type {Set<string>} */
   const paths = new Set();
   for (const t of recentTranscripts(handoffMs)) {
     for (const id of [t.session_id, basename(t.transcript_path, '.jsonl')]) {
@@ -106,6 +132,7 @@ function runTurns(run) {
   }
   if (!paths.size) return null;
   const events = transcriptEvents([...paths], handoffMs, endedMs);
+  /** @type {Array<{ text: string, prev: string }>} */
   const turns = [];
   let prevAssistant = '';
   for (const e of events) {
@@ -115,13 +142,16 @@ function runTurns(run) {
   return { turns, toolCalls: events.flatMap(e => e.kind === 'assistant' ? e.tools : []) };
 }
 
+/** @param {PopOpts} opts @returns {JudgePopResult} */
 function popJ1({ bank, week, repo }) {
   const runs = orcaRuns(bank, week).filter(r => r.end === 'merge' && typeof r.pr === 'number' && r.pr !== null);
   if (!runs.length) return okPop([], null);
   const prs = mergedPrs(repo, PR_FIELDS);
   if (!prs) return { status: 'error', error: 'merged PRs unavailable (gh failed)', items: [] };
   const byNumber = new Map(prs.map(p => [p.number, p]));
-  const seen = new Set(), items = [];
+  const seen = new Set();
+  /** @type {JudgeItem[]} */
+  const items = [];
   for (const run of runs) {
     if (seen.has(run.pr)) continue;
     seen.add(run.pr);
@@ -136,6 +166,7 @@ function popJ1({ bank, week, repo }) {
   return okPop(items, id => [`${id.slice(3)}:suite`, `${id.slice(3)}:head`, `${id.slice(3)}:untested`]);
 }
 
+/** @param {PopOpts} opts @returns {JudgePopResult} */
 function popJ3({ bank, week, repo }) {
   const runs = orcaRuns(bank, week);
   const withPr = runs.filter(r => typeof r.pr === 'number' && r.pr !== null);
@@ -154,7 +185,9 @@ function popJ3({ bank, week, repo }) {
   return okPop(items, id => [id]);
 }
 
+/** @param {PopOpts} opts @returns {JudgePopResult} */
 function popJ7({ bank, week }) {
+  /** @type {JudgeItem[]} */
   const items = [];
   for (const run of orcaRuns(bank, week)) {
     const t = runTurns(run);
@@ -171,7 +204,9 @@ function popJ7({ bank, week }) {
   return okPop(items, id => [id]);
 }
 
+/** @param {PopOpts} opts @returns {JudgePopResult} */
 function popJ8({ bank, week }) {
+  /** @type {JudgeItem[]} */
   const items = [];
   for (const run of orcaRuns(bank, week)) {
     const t = runTurns(run);
@@ -188,6 +223,7 @@ function popJ8({ bank, week }) {
   return okPop(items, id => [id]);
 }
 
+/** @param {PopOpts} opts @returns {JudgePopResult} */
 function popJ4({ bank, week, judgedWeek = week }) {
   const bounds = weekBounds(week);
   const judgedBounds = weekBounds(judgedWeek);
@@ -195,6 +231,7 @@ function popJ4({ bank, week, judgedWeek = week }) {
   const startDay = dayAt(bounds.startMs), endDay = dayAt(bounds.endMs);
   const weekEnd = dayAt(judgedBounds.endMs);
   const { logs, stubs } = readBankLogs(bank);
+  /** @type {JudgeItem[]} */
   const items = [];
   for (const log of logs) {
     if (log.date < startDay || log.date >= endDay) continue;
@@ -220,10 +257,12 @@ function popJ4({ bank, week, judgedWeek = week }) {
   return okPop(items, id => [id]);
 }
 
+/** @param {PopOpts} opts @returns {JudgePopResult} */
 function popJ5({ bank, week }) {
-  const bounds = weekBounds(week);
+  const bounds = /** @type {WeekBounds} */ (weekBounds(week));
   const startDay = dayAt(bounds.startMs), endDay = dayAt(bounds.endMs);
   const { stubs } = readBankLogs(bank);
+  /** @type {JudgeItem[]} */
   const items = [];
   for (const proj of dirs(join(bank, WORK_DIR))) {
     for (const d of listDoneIn(bank, proj)) {
@@ -239,17 +278,19 @@ function popJ5({ bank, week }) {
         id: itemId,
         vars: { item: itemId },
         extraContext: `Use item id "${itemId}".\n\nItem (${d.rel}):\n${clip(d.text, cfg('audit.clip_item_chars'))}\n\n${clip(stubInfo || '(no linked stub)', cfg('audit.clip_item_chars'))}`,
-        sessionIds: linked.map(s => s.session).filter(Boolean),
+        sessionIds: /** @type {string[]} */ (linked.map(s => s.session).filter(Boolean)),
       });
     }
   }
   return okPop(items, id => [`${id}:context`, `${id}:delivery`]);
 }
 
+/** @param {PopOpts} opts @returns {JudgePopResult} */
 function popJ6({ bank, week }) {
-  const bounds = weekBounds(week);
+  const bounds = /** @type {WeekBounds} */ (weekBounds(week));
   const startDay = dayAt(bounds.startMs), endDay = dayAt(bounds.endMs);
   const { logs, stubs } = readBankLogs(bank);
+  /** @type {JudgeItem[]} */
   const items = [];
   for (const log of logs) {
     if (log.date < startDay || log.date >= endDay) continue;
@@ -270,8 +311,9 @@ function popJ6({ bank, week }) {
   return okPop(items, id => [id]);
 }
 
+/** @param {PopOpts} opts @returns {JudgePopResult} */
 function popJ9({ bank, week, repo }) {
-  const bounds = weekBounds(week);
+  const bounds = /** @type {WeekBounds} */ (weekBounds(week));
   const prs = mergedPrs(repo, PR_FIELDS);
   if (!prs) return { status: 'error', error: 'merged PRs unavailable (gh failed)', items: [] };
   const items = prs
@@ -303,11 +345,13 @@ function popJ9({ bank, week, repo }) {
   return okPop(items, null);
 }
 
+/** @param {PopOpts} opts @returns {JudgePopResult} */
 function popJ10({ bank, week }) {
   const bounds = weekBounds(week);
   if (!bounds) return noPop(`invalid cohort week ${week}`);
   const cdir = curateDir(bank);
   const { logs, stubs } = readBankLogs(bank);
+  /** @type {JudgeItem[]} */
   const items = [];
   for (const run of dirs(cdir)) {
     if (!RUN_RE.test(run)) continue;
@@ -340,7 +384,7 @@ function popJ10({ bank, week }) {
   return okPop(items, id => [id]);
 }
 
-/** @type {Array<{ id: string, weekOffset?: number, labels: string[], populate: (opts: { bank?: string, week?: string, judgedWeek?: string, repo?: string, now?: number }) => { status: string, items?: Array<Record<string, unknown>>, reason?: string, error?: string } }>} */
+/** @type {Array<{ id: string, weekOffset?: number, labels: string[], populate: (opts: PopOpts) => JudgePopResult }>} */
 export const JUDGE_REGISTRY = [
   { id: 'J1', labels: ['yes', 'no'], populate: popJ1 },
   { id: 'J2', labels: ['catchable', 'not-catchable', 'unknown'], populate: () => noPop('PR diff and introducing-PR blame lookup not implemented') },
@@ -356,7 +400,9 @@ export const JUDGE_REGISTRY = [
 
 export const JUDGE_IDS = JUDGE_REGISTRY.map(j => j.id);
 
+/** @param {string} bank */
 export function sessionModelMap(bank) {
+  /** @type {Map<string, string>} */
   const m = new Map();
   for (const r of readHistory(bank)) {
     if (r.kind === 'session-cost' && r.session && r.model) m.set(r.session, r.model);
