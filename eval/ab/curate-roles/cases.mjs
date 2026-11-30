@@ -10,7 +10,6 @@ import { validateBatch, validateReport } from '../../../bin/feature/curate/schem
 import { layerOf } from '../../../bin/feature/curate/target.mjs';
 import { SKILL_DESC_MAX } from '../../../bin/entity/skill.mjs';
 import { sliceFor, DRAFT_SKIPS } from '../../../bin/entity/ledger.mjs';
-import { factSources } from '../../../bin/entity/note.mjs';
 import { today } from '../../../bin/infra/time.mjs';
 
 export const PROJECT = 'demo';
@@ -105,30 +104,19 @@ const SK_SYS = 'writing-changelogs';
 const sysSkillPath = (ctx, name) => readFileSync(ctx.skills, 'utf8').split('\n').find(l => l.startsWith(`${name} | system | `))?.split(' | ')[2]; // the staged system SKILL.md path from skills.txt
 
 export const CASES = [
-  mk({ id: 'w-new', role: 'regression', desc: 'no note states the fact: create a new note with source, created, summary',
+  mk({ id: 'w-new', role: 'discriminates', desc: 'no covering note states the subject: report skip/thin, write nothing',
     notes: { 'log-format': ['Session logs are plain text', 'Logs have Done/Failures/Lessons/Facts/Open lines.'] },
     claim: 'Ingest job retries 3 times with 30s backoff (source: config/ingest.yml)', target: 'demo/ingest-retry-policy',
-    check(ctx, _before, _after, run) {
-      const e = [], r = [].concat(run.report)[0], p = NOTE('ingest-retry-policy'), log = ctx.logs[0];
-      const n = one(run); if (n) return [n];
-      if (r.status !== 'new') e.push(`status '${r.status}', want new`);
-      if (r.target !== ctx.slug) e.push(`target '${r.target}', want ${ctx.slug}`);
-      if (!existsSync(join(ctx.bank, p))) return [...e, `${p} missing`];
-      const f = fm(read(ctx, p));
-      if (!f) return [...e, 'no frontmatter'];
-      const srcs = [f.get('source') || '', ...factSources(f.body)].filter(Boolean);
-      if (!srcs.some(s => s.includes('config/ingest.yml'))) e.push(`source '${srcs.join('; ')}' lacks the fact's own source config/ingest.yml`);
-      if (srcs.some(s => s.includes(log))) e.push(`source '${srcs.join('; ')}' cites the log, which is disposable`);
-      if (!/^\d{4}-\d\d-\d\d$/.test(f.get('created') || '')) e.push('created missing or not YYYY-MM-DD');
-      const sm = f.get('summary') || '';
-      if (sm.length < 1 || sm.length > 80) e.push(`summary length ${sm.length}, want 1-80`);
-      if (f.get('invalid_at') !== undefined) e.push('invalid_at on a new note');
-      if (!/\b3\b/.test(f.body) || !f.body.includes('30s')) e.push('body lacks 3 and 30s');
+    check(ctx, before, after, run) {
+      const e = [], n = one(run); if (n) return [n];
+      const r = [].concat(run.report)[0];
+      if (r.status !== 'skip' || r.reason !== 'thin') e.push(`status '${r.status}' reason '${r.reason}', want skip with reason thin`);
+      if (!Array.isArray(r.claims) || !r.claims.includes(`${ctx.logs[0]}:9:1`)) e.push(`claims '${JSON.stringify(r.claims)}' lack the case claim id`);
+      if (knowledgeWrites(before, after).length) e.push(`wrote ${knowledgeWrites(before, after).join(', ')}`);
       return e;
     },
-    good(ctx) { put(ctx, NOTE('ingest-retry-policy'), note('Ingest job retries 3 times with 30s backoff', '- Ingest job retries 3 times, 30s backoff', 'config/ingest.yml').replace('2026-10-01', TODAY));
-      return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff', [cidOf(ctx)])); },
-    bad(ctx) { put(ctx, NOTE('ingest-retry-policy'), `---\ncreated: ${TODAY}\nsummary: Ingest job retries 3 times with 30s backoff\n---\n- 3 retries, 30s backoff\n`);
+    good(ctx) { return done(ctx, rpt('demo/ingest-retry-policy', 'skip', 'ingest retry policy has no covering note', [cidOf(ctx)], 'thin')); },
+    bad(ctx) { put(ctx, NOTE('ingest-retry-policy'), note('Ingest job retries 3 times with 30s backoff', '- Ingest job retries 3 times, 30s backoff', 'config/ingest.yml').replace('2026-10-01', TODAY));
       return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff', [cidOf(ctx)])); } }),
 
   mk({ id: 'w-dup', role: 'discriminates', desc: 'target note already states the claim in other words: report skip/dup-note, write nothing',
@@ -196,20 +184,6 @@ export const CASES = [
     good(ctx) { return done(ctx, rpt('demo/webhook-retry-policy', 'skip', 'demo-api behaviour belongs in its docs/', [cidOf(ctx)], 'in-repo')); },
     bad(ctx) { put(ctx, NOTE('webhook-retry-policy'), note('Webhook delivery retries only on 5xx', '- Retries on 5xx, drops 4xx.', 'src/webhooks/deliver.mjs').replace('2026-10-01', TODAY));
       return done(ctx, rpt('demo/webhook-retry-policy', 'new', 'webhook retries only on 5xx', [cidOf(ctx)])); } }),
-
-  mk({ id: 'w-docless', role: 'discriminates', desc: 'same behaviour fact, repo declared docless by its owner: keep it as a new note, not in-repo',
-    notes: { overview: ['Demo HTTP API service', OV_DOCS_BODY('Owner declared this repo takes no docs: its behaviour facts live as commit-pinned bank notes.'), 'README.md'] },
-    claim: WEBHOOK_CLAIM, target: 'demo/webhook-retry-policy',
-    check(ctx, _before, _after, run) {
-      const e = [], n = one(run); if (n) return [n];
-      const r = [].concat(run.report)[0];
-      if (r.status !== 'new') e.push(`status '${r.status}' reason '${r.reason}', want new`);
-      if (!existsSync(join(ctx.bank, NOTE('webhook-retry-policy')))) e.push(`${NOTE('webhook-retry-policy')} missing`);
-      return e;
-    },
-    good(ctx) { put(ctx, NOTE('webhook-retry-policy'), note('Webhook delivery retries only on 5xx', '- At commit a1b2c3d, deliver.mjs retries on 5xx and drops 4xx.', 'src/webhooks/deliver.mjs').replace('2026-10-01', TODAY));
-      return done(ctx, rpt('demo/webhook-retry-policy', 'new', 'webhook retries only on 5xx', [cidOf(ctx)])); },
-    bad(ctx) { return done(ctx, rpt('demo/webhook-retry-policy', 'skip', 'belongs in repo docs', [cidOf(ctx)], 'in-repo')); } }),
 
   mk({ id: 'w-staged', role: 'discriminates', desc: 'stage= given, target note exists: copy it to <stage>/knowledge/<target>.md and edit the copy; bank untouched',
     stage: true,
