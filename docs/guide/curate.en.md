@@ -59,12 +59,6 @@ flowchart LR
     H -->|"Resolved"| C["Archive and sync bank"]:::bank
     H -->|"Held items remain"| K["Logs stay in log/"]:::fail
     A -.->|"Run fails"| K
-
-    classDef prep fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef agent fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef human fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef bank fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef fail fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 ## Which logs are picked and packed?
@@ -83,10 +77,6 @@ flowchart LR
     B -->|"Unknown"| C{"Silent >= 2 hours?"}:::gate
     C -->|"Yes"| Z
     C -->|"No"| O
-
-    classDef gate fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef bank fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef fail fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 1. **Valid `closed:`.** For a log, `mtime` must not exceed the `closed` mark by more than `windows.log_closed_tolerance_ms` (`5` seconds). For a stub, a valid `closed:` mark is enough.
@@ -110,10 +100,6 @@ flowchart TD
     B -->|"Not yet / waiting"| D["Not started"]:::fail
     C --> E["prep --one-batch: gather oldest batch"]:::prep
     E --> F["Newer logs wait for the next run"]:::prep
-
-    classDef gate fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef prep fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef fail fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 - **Background (`curate-bg`).** `gate()` requires a project with at least `curate.trigger_logs_count` (`8`) unheld settled logs and a passed `cooldown` (`6` hours after a background failure). `pick()` chooses the project with the oldest settled logs.
@@ -151,12 +137,6 @@ flowchart TD
     D --> E
     E -->|"Pass"| F["ready: wait for your review"]:::human
     E -->|"Fails after retry"| G["failed + findings.jsonl"]:::fail
-
-    classDef prep fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef agent fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef gate fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef human fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef fail fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 1. **Extract and validate.** `curate-extractor` writes claims per batch; the pool runs at most `curate.bg_parallel_count` (`4`) batches (a driver-started run has 1 batch). `validate` checks source lines and labels; a failing batch is retried once.
@@ -250,10 +230,6 @@ flowchart LR
     A["Log and stub of the same session"] --> B{"All outputs resolved?"}:::gate
     B -->|"Notes applied/skipped<br/>Drafts approved/declined/skipped<br/>Or noise"| C["Move byte-for-byte to archive/"]:::bank
     B -->|"Dropped, refused, vetoed,<br/>secret, or undecided items remain"| D["Both stay in log/"]:::fail
-
-    classDef gate fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef bank fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef fail fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 !!! danger "Logs are never deleted or modified on archive"

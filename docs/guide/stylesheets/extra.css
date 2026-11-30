@@ -36,6 +36,55 @@
   --guide-admon-warn-border: #d97706;
   --guide-admon-note-bg: #f0f4ff;
   --guide-admon-note-border: #3b5bdb;
+
+  --md-mermaid-node-bg-color: #f8fafc;
+  --md-mermaid-node-fg-color: #475569;
+  --md-mermaid-label-bg-color: #ffffff;
+  --md-mermaid-label-fg-color: #0f172a;
+  --md-mermaid-edge-color: #475569;
+  --md-mermaid-sequence-actor-bg-color: #e3f2fd;
+  --md-mermaid-sequence-actor-fg-color: #0f172a;
+  --md-mermaid-sequence-actor-border-color: #1565c0;
+  --md-mermaid-sequence-actor-line-color: #64748b;
+  --md-mermaid-sequence-message-fg-color: #0f172a;
+  --md-mermaid-sequence-message-line-color: #334155;
+  --md-mermaid-sequence-note-bg-color: #fff3e0;
+  --md-mermaid-sequence-note-fg-color: #0f172a;
+  --md-mermaid-sequence-note-border-color: #ef6c00;
+  --md-mermaid-sequence-box-bg-color: #f1f5f9;
+  --md-mermaid-sequence-box-fg-color: #0f172a;
+  --md-mermaid-sequence-loop-bg-color: #f8fafc;
+  --md-mermaid-sequence-loop-fg-color: #0f172a;
+  --md-mermaid-sequence-loop-border-color: #94a3b8;
+
+  --guide-mmd-cluster-bg: #f8fafc;
+  --guide-mmd-cluster-border: #cbd5e1;
+  --guide-mmd-cluster-fg: #0f172a;
+
+  --guide-mmd-neutral-bg: #f1f5f9;
+  --guide-mmd-neutral-border: #475569;
+  --guide-mmd-neutral-fg: #0f172a;
+  --guide-mmd-muted-bg: #f8fafc;
+  --guide-mmd-muted-border: #94a3b8;
+  --guide-mmd-muted-fg: #334155;
+  --guide-mmd-blue-bg: #e3f2fd;
+  --guide-mmd-blue-border: #1565c0;
+  --guide-mmd-blue-fg: #0d47a1;
+  --guide-mmd-green-bg: #e8f5e9;
+  --guide-mmd-green-border: #2e7d32;
+  --guide-mmd-green-fg: #1b5e20;
+  --guide-mmd-teal-bg: #e0f2f1;
+  --guide-mmd-teal-border: #00695c;
+  --guide-mmd-teal-fg: #004d40;
+  --guide-mmd-purple-bg: #f3e5f5;
+  --guide-mmd-purple-border: #6a1b9a;
+  --guide-mmd-purple-fg: #4a148c;
+  --guide-mmd-amber-bg: #fff3e0;
+  --guide-mmd-amber-border: #ef6c00;
+  --guide-mmd-amber-fg: #7c2d12;
+  --guide-mmd-red-bg: #ffebee;
+  --guide-mmd-red-border: #c62828;
+  --guide-mmd-red-fg: #991b1b;
 }
 
 [data-md-color-scheme="slate"] {
@@ -70,6 +119,55 @@
   --guide-admon-warn-border: #f59e0b;
   --guide-admon-note-bg: rgba(129, 140, 248, 0.1);
   --guide-admon-note-border: #818cf8;
+
+  --md-mermaid-node-bg-color: #182030;
+  --md-mermaid-node-fg-color: #818cf8;
+  --md-mermaid-label-bg-color: #0f131a;
+  --md-mermaid-label-fg-color: #f1f5f9;
+  --md-mermaid-edge-color: #cbd5e1;
+  --md-mermaid-sequence-actor-bg-color: #172554;
+  --md-mermaid-sequence-actor-fg-color: #e0f2fe;
+  --md-mermaid-sequence-actor-border-color: #60a5fa;
+  --md-mermaid-sequence-actor-line-color: #64748b;
+  --md-mermaid-sequence-message-fg-color: #f1f5f9;
+  --md-mermaid-sequence-message-line-color: #cbd5e1;
+  --md-mermaid-sequence-note-bg-color: #2d1b06;
+  --md-mermaid-sequence-note-fg-color: #fef3c7;
+  --md-mermaid-sequence-note-border-color: #f59e0b;
+  --md-mermaid-sequence-box-bg-color: #182030;
+  --md-mermaid-sequence-box-fg-color: #f1f5f9;
+  --md-mermaid-sequence-loop-bg-color: #151b26;
+  --md-mermaid-sequence-loop-fg-color: #e2e8f0;
+  --md-mermaid-sequence-loop-border-color: #475569;
+
+  --guide-mmd-cluster-bg: #151b26;
+  --guide-mmd-cluster-border: #334155;
+  --guide-mmd-cluster-fg: #e2e8f0;
+
+  --guide-mmd-neutral-bg: #1e293b;
+  --guide-mmd-neutral-border: #64748b;
+  --guide-mmd-neutral-fg: #f1f5f9;
+  --guide-mmd-muted-bg: #18202c;
+  --guide-mmd-muted-border: #475569;
+  --guide-mmd-muted-fg: #cbd5e1;
+  --guide-mmd-blue-bg: #172554;
+  --guide-mmd-blue-border: #60a5fa;
+  --guide-mmd-blue-fg: #e0f2fe;
+  --guide-mmd-green-bg: #0f2e1f;
+  --guide-mmd-green-border: #4ade80;
+  --guide-mmd-green-fg: #dcfce7;
+  --guide-mmd-teal-bg: #0d2d2a;
+  --guide-mmd-teal-border: #2dd4bf;
+  --guide-mmd-teal-fg: #ccfbf1;
+  --guide-mmd-purple-bg: #2e1065;
+  --guide-mmd-purple-border: #c084fc;
+  --guide-mmd-purple-fg: #f3e8ff;
+  --guide-mmd-amber-bg: #331c08;
+  --guide-mmd-amber-border: #fbbf24;
+  --guide-mmd-amber-fg: #fef3c7;
+  --guide-mmd-red-bg: #3b0d12;
+  --guide-mmd-red-border: #f87171;
+  --guide-mmd-red-fg: #fee2e2;
 }
 
 /* ---------- Layout: unified wide reading column (~1040px) + right TOC ---------- */

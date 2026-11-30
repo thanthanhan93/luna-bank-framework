@@ -45,11 +45,6 @@ flowchart LR
     SN --> RP["Report<br/>Compute 54 measures on read"]:::compute
     RP --> DB["Dashboard<br/>HTML page: 4 tabs + glossary"]:::compute
     RP --> AU["Audit & Judge<br/>Compare against approved threshold"]:::decision
-
-    classDef source fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef collect fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef compute fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef decision fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
 ## When does a snapshot run and what does it collect?
@@ -68,11 +63,6 @@ flowchart TD
     LK -->|"Ready"| RUN["Run collectors"]:::collect
     RUN -->|"One source fails"| PART["Write completed parts,<br/>mark snapshot partial"]:::warn
     RUN -->|"All sources succeed"| OK["Write snapshot marker<br/>to audit/history.jsonl"]:::compute
-
-    classDef source fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef collect fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef compute fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef warn fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 - **Automatically in the background.** At session start, the system checks whether a snapshot is due (`--due --bg`) and may collect in the background without blocking the session.
@@ -276,12 +266,6 @@ flowchart TD
     P --> DEC{"4. Decide each<br/>finding"}:::decision
     DEC -->|"Accept / Defer"| BL["Record decision +<br/>create backlog item"]:::collect
     DEC -->|"Reject"| REJ["Record rejection<br/>with date"]:::source
-
-    classDef source fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef collect fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef compute fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef decision fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef warn fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 ### Audit and Judge workflow step by step

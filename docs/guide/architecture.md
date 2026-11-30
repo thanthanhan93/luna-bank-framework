@@ -78,13 +78,6 @@ flowchart TD
     EN --> I
     S --> I
     I --> I
-
-    classDef entry fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef cmd fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef feature fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef entity fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef source fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef infra fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ## Code mới đặt ở đâu?
@@ -100,12 +93,6 @@ flowchart TD
     Q1 -->|"Parse args, khai báo<br/>needsBank / stdin, gọi 1 feature"| C["Đặt ở bin/cmd/"]:::cmd
     Q1 -->|"Câu trả lời đổi khi<br/>file format / path / regex đổi"| EN["Đặt ở bin/entity/"]:::entity
     Q1 -->|"Câu trả lời đổi khi<br/>flow / use case đổi"| F["Đặt ở bin/feature/"]:::feature
-
-    classDef cmd fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef feature fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef entity fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef source fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
-    classDef infra fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ## Ví dụ: thêm lệnh `bank stats` từ đầu đến cuối

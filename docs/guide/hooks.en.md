@@ -53,10 +53,6 @@ flowchart LR
     D --> B
     C -->|"Not yet"| B
     B --> E["Close session<br/>log-stub + sync --bg"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
 ```
 
 ## What does the agent receive at session start?
@@ -73,11 +69,6 @@ flowchart TD
     D --> E
     E --> F["Agent receives enabled parts<br/>that have data"]:::context
     A --> G["Background: skills-sync, log-sweep,<br/>backlog sync, audit, curate-bg"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 The diagram shows registered command groups and does not claim a completion order between hooks.
@@ -119,10 +110,6 @@ flowchart TD
     B -->|"rules (20,000 chars)"| C["Keep rules whole<br/>list remaining rule paths"]:::context
     B -->|"skills (warns at 16,000 chars)"| D["Drop last entries<br/>note count of unlisted entries"]:::context
     B -->|"Claude Code subagent (20,000 chars)"| E["Drop skills, keep rules<br/>report on stderr"]:::guard
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
 ```
 
 | Part | Default threshold | At the threshold |
@@ -153,12 +140,6 @@ flowchart LR
     G -->|"Remind / guide"| I["Inject into context"]:::context
     G -->|"Rule violation"| B["Block with reason"]:::block
     G -.->|"Guard error / timeout"| F["Usually fails open<br/>(another guard can still block)"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef guard fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef context fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 | Moment | Guard | What you see |
@@ -197,10 +178,6 @@ flowchart TD
     B --> C["2. log-stub stamps real log<br/>closed, session, cwd"]:::bg
     C --> D["3. sync --bg syncs bank"]:::bg
     X["Session stops abruptly"]:::block -.-> S["Next open: log-sweep<br/>last 7 days, max 20 sessions"]:::bg
-
-    classDef event fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef bg fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef block fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 On Claude Code, `SessionEnd` runs in order: `log-stub` writes the stub (possibly updated earlier at compaction) -> stamps `closed:`, `session:`, `cwd:` on logs written via `Write`/`Edit` (logs found via Bash or by heading do not get `closed:`) -> `sync --bg` syncs the bank in the background.

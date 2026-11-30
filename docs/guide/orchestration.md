@@ -82,11 +82,6 @@ flowchart TD
     ESC --> REV
     REV -->|"APPROVE"| RPT
     RPT --> O
-
-    classDef owner fill:#f1f5f9,stroke:#475569,color:#0f172a
-    classDef dispatcher fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef worker fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef reviewer fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
 Trong lúc chạy, bạn chỉ nhận báo cáo ở 5 mốc chính: **Giao việc** (chia task và vai trò), **Cần quyết định** (chỉ khi vượt thẩm quyền đã giao), **Review** (kết quả kiểm tra độc lập), **Kết quả** (bằng chứng, PR URL, verdict, head SHA, session log) và **Merge** (duyệt riêng từng PR).
@@ -242,11 +237,6 @@ flowchart TD
     HW2 -->|"VERDICT + bằng chứng"| L
     L -->|"Tất cả helper đã settle"| PR["Merge nhánh con, mở PR,<br/>ghi session log"]:::lead
     PR -->|"worker_done (PR URL, verdict, SHA, log)"| D
-
-    classDef dispatcher fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef lead fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef worker fill:#fff3e0,stroke:#ef6c00,color:#e65100
-    classDef reviewer fill:#f3e5f5,stroke:#6a1b9a,color:#4a148c
 ```
 
 Lead phải đợi **mọi helper worker đã settle** (`worker_done`, khởi động thất bại, dừng hoặc abandon) trước khi gửi `worker_done` của mình lên session điều phối, và phải nêu rõ tên các helper thất bại nếu có.
@@ -315,11 +305,6 @@ flowchart TD
     H --> SS{"SessionStart của worker<br/>Tra role-map theo handle"}:::gate
     SS -->|"Tìm thấy"| M["Ghi session_id + role vào<br/>.cache/role-map-worker-sessions"]:::lead
     SS -->|"Miss sau 5 giây"| F["Ghi .cache/role-map-misses.jsonl<br/>Fail-open về chế độ main"]:::error
-
-    classDef dispatcher fill:#e3f2fd,stroke:#1565c0,color:#0d47a1
-    classDef lead fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    classDef gate fill:#e0f2f1,stroke:#00695c,color:#004d40
-    classDef error fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 - **Quyền sở hữu và context theo role:** Khi `SessionStart` tìm thấy role trong `.cache/role-map/<handle>.json`, `lead` giữ bộ context chính và vẫn ghi session log, còn các worker role (`implementer`, `reviewer`, `researcher`, `thinker`, `dumbee`) chuyển sang bộ context subagent và bỏ qua stub hoặc log.

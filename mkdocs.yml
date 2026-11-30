@@ -78,6 +78,9 @@ markdown_extensions:
 extra_css:
   - stylesheets/extra.css
 
+extra_javascript:
+  - javascripts/mermaid-theme.js
+
 nav:
   - Bắt đầu:
       - Trang chủ: index.md
