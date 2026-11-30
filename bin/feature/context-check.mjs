@@ -35,7 +35,7 @@ function contextCheck(input) {
   const out = [];
   try { collect(h, out); } finally { if (out.length) say(h.hook_event_name, out.join('\n')); }
 }
-/** @param {Record<string, unknown>} h @param {string[]} out */
+/** @param {Record<string, unknown> & { transcript_path: string }} h @param {string[]} out */
 function collect(h, out) {
   const san = String(h.session_id || '').replace(/\W/g, '');
   const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${san}`);
@@ -55,9 +55,8 @@ function collect(h, out) {
     out.push(msg);
   };
   if (hasTok) return warn(/** @type {number} */ (h.tokens));
-  const transcriptPath = /** @type {string} */ (h.transcript_path);
-  if (!existsSync(transcriptPath)) return; // Claude Code writes the transcript after turn 1's UserPromptSubmit: no usage to read yet
-  const fd = openSync(transcriptPath, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
+  if (!existsSync(h.transcript_path)) return; // Claude Code writes the transcript after turn 1's UserPromptSubmit: no usage to read yet
+  const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
   try { readSync(fd, buf, 0, n, size - n); } finally { closeSync(fd); }
   let cutoff = 0; try { cutoff = Number(readFileSync(stamp, 'utf8')) || 0; } catch {}
   for (const l of buf.toString('utf8').split('\n').reverse()) {

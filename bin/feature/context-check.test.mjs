@@ -84,7 +84,6 @@ test('context-check: assistant usage older than the last PreCompact is stale, a 
 test('context-check: bank log nudge at turn 10/20 with no log, silent when a log newer than session start exists', () => {
   const bank = tmp(), repo = mkrepo('nudge-proj'), logdir = join(bank, 'work', 'nudge-proj', 'log');
   /** @param {Record<string, unknown>} payload */
-  /** @param {Record<string, unknown>} payload */
   const cg = payload => spawnBank(['context-check'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank } });
   /** @param {string} sid */
   const turn = sid => { const r = cg({ hook_event_name: 'UserPromptSubmit', session_id: sid, cwd: repo }); assert.equal(r.status, 0); return r.stdout; };
@@ -182,7 +181,6 @@ test('context-check: BANK_CTX_WARN_TOKENS=1000 warns on a 10k-token transcript',
 
 test('context-check: BANK_TURN_NUDGE_TURNS=2 nudges on turn 2 and the message says "2 user turns"', () => {
   const bank = tmp(), repo = mkrepo('nudge2-proj');
-  /** @param {Record<string, unknown>} payload */
   /** @param {Record<string, unknown>} payload */
   const cg = payload => spawnBank(['context-check'], { input: JSON.stringify(payload), env: { ...process.env, MEMORY_BANK: bank, BANK_TURN_NUDGE_TURNS: '2' } });
   /** @param {string} sid */

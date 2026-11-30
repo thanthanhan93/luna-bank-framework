@@ -219,7 +219,7 @@ test('curate-drafter: evidence takes a user quote from the claim and an untagged
 test('curate-drafter: an already-covered lesson skips as covered, never no-evidence', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
-  const bullet = (/** @type {string} */ n) => { const b = dr.split('\n').find(l => l.startsWith(`   - ${n}:`)); assert.ok(b); return b; };
+  const bullet = (/** @type {string} */ n) => /** @type {string} */ (dr.split('\n').find(l => l.startsWith(`   - ${n}:`)));
   assert.match(bullet('Worth'), /"skip": "covered"/);
   assert.match(bullet('Worth'), /a path you did not read is not a cover/, 'drafter reads the covering path before citing it');
   assert.match(bullet('Which skill'), /"skip": "covered"/);
