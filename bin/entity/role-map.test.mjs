@@ -222,3 +222,29 @@ test('resolveHandleRole: deterministic waitMs/pollMs clamping and zero-wait boun
   await resolveHandleRole('h-wait1', { bank, poll: true, waitMs: 1, pollMs: 50, logMiss: false });
   assert.deepEqual(steps, [1]);
 });
+
+test('readSessionRoles keeps worker role when a later lead line arrives for the same session', () => {
+  const bank = mkbank();
+  mkdirSync(roleMapDir(bank), { recursive: true });
+  writeFileSync(workerSessionsPath(bank), [
+    'sess-impl-lead\timplementer',
+    'sess-impl-lead\tlead',
+    'sess-bare-lead',
+    'sess-bare-lead\tlead',
+    'sess-lead-impl\tlead',
+    'sess-lead-impl\timplementer',
+  ].join('\n') + '\n');
+
+  const roles = readSessionRoles(bank);
+  assert.equal(roles.get('sess-impl-lead'), 'implementer');
+  assert.equal(isWorkerSession('sess-impl-lead', bank), true);
+  assert.equal(roles.get('sess-bare-lead'), 'worker');
+  assert.equal(isWorkerSession('sess-bare-lead', bank), true);
+  assert.equal(roles.get('sess-lead-impl'), 'implementer');
+  assert.equal(isWorkerSession('sess-lead-impl', bank), true);
+
+  markWorkerSession('sess-mark-keep', bank, 'implementer');
+  markWorkerSession('sess-mark-keep', bank, 'lead');
+  assert.equal(readSessionRoles(bank).get('sess-mark-keep'), 'implementer');
+  assert.equal(isWorkerSession('sess-mark-keep', bank), true);
+});

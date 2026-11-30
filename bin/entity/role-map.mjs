@@ -102,6 +102,8 @@ export async function resolveHandleRole(handle, {
 }
 
 const SID_RE = /^[A-Za-z0-9_.:-]{4,128}$/;
+/** @param {unknown} role */
+const isSessionWorkerRole = role => role === 'worker' || isWorkerRole(role);
 
 export function readSessionRoles(bank = BANK) {
   const roles = new Map();
@@ -111,8 +113,12 @@ export function readSessionRoles(bank = BANK) {
     if (!line) continue;
     const [sid, role] = line.split('\t');
     if (!SID_RE.test(sid)) continue;
-    if (role && roleMode(role)) roles.set(sid, role);
-    else if (!roles.has(sid)) roles.set(sid, 'worker');
+    const prev = roles.get(sid);
+    if (role && roleMode(role)) {
+      if (!isSessionWorkerRole(prev) || isWorkerRole(role)) roles.set(sid, role);
+    } else if (!prev) {
+      roles.set(sid, 'worker');
+    }
   }
   return roles;
 }
@@ -123,8 +129,8 @@ export function markWorkerSession(sid, bank = BANK, role = '') {
   try {
     initCacheDir(bank);
     const validRole = role && roleMode(role) ? role : '';
-    const existing = readSessionRoles(bank);
-    if (existing.has(sid) && (!validRole || existing.get(sid) === validRole)) return;
+    const prev = readSessionRoles(bank).get(sid);
+    if (prev && (!validRole || prev === validRole || (isSessionWorkerRole(prev) && !isWorkerRole(validRole)))) return;
     appendFileSync(workerSessionsPath(bank), `${validRole ? `${sid}\t${validRole}` : sid}\n`);
   } catch (e) { const err = /** @type {Error} */ (e); console.error(`bank: role-map: markWorkerSession: ${err.message}`); }
 }
@@ -132,6 +138,5 @@ export function markWorkerSession(sid, bank = BANK, role = '') {
 /** @param {any} sid @param {string} [bank] */
 export function isWorkerSession(sid, bank = BANK) {
   if (typeof sid !== 'string' || !SID_RE.test(sid)) return false;
-  const role = readSessionRoles(bank).get(sid);
-  return role === 'worker' || isWorkerRole(role);
+  return isSessionWorkerRole(readSessionRoles(bank).get(sid));
 }
