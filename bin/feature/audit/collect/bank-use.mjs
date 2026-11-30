@@ -31,7 +31,7 @@ export default {
     /** @param {string} platform */
     const skip = platform => (/** @type {string} */ id, /** @type {number} */ last) => written.has(`${platform}|${id}`) || isoWeek(new Date(last)) >= current;
     const claude = claudeScan({ bank, sinceMs: 0, root, skip: (/** @type {{ transcript_path: string, lastRecordTs?: number, mtimeMs: number }} */ f) => skip('claude-code')(basename(f.transcript_path, '.jsonl'), f.lastRecordTs || f.mtimeMs) });
-    const oc = opencodeScan({ bank, sinceMs: 0, db: opencodeDb, skip: (/** @type {{ sid: unknown, last: number }} */ r) => skip('opencode')(String(r.sid), r.last) });
+    const oc = opencodeScan({ bank, sinceMs: 0, db: opencodeDb, skip: (/** @type {{ sid: unknown, last: number }} */ r) => skip('opencode')(/** @type {string} */ (r.sid), r.last) });
     return [...claude.sessions.map(rowOf('claude-code', bank, noteRel, projectOf)), ...(oc?.sessions ?? []).map(rowOf('opencode', bank, noteRel, projectOf))];
   },
 };

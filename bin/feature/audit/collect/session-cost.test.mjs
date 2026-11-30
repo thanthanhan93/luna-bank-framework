@@ -212,9 +212,15 @@ test('session-cost collect(): reads raw claude-code, opencode, and agy stores, r
   const tmpRows = await collector.collect({ bank: tmpBank, now: NOW, history: [] });
   const tmpByKey = new Map(tmpRows.map(r => [`${r.platform}|${r.session}|${r.agent ?? ''}`, r]));
   assert.equal(tmpRows.length, 10, 'ctx.bank under /tmp keeps tmp-dir sessions across all 3 platforms');
-  assert.equal(tmpByKey.get('claude-code|cc-tmp|main')?.project, 'proj-tmp');
-  assert.equal(tmpByKey.get('opencode|ses_oc_tmp|build')?.project, 'proj-tmp');
-  assert.equal(tmpByKey.get('agy|agy-tmp|planner')?.project, 'proj-tmp');
+  const ccTmp = tmpByKey.get('claude-code|cc-tmp|main');
+  assert.ok(ccTmp);
+  assert.equal(ccTmp.project, 'proj-tmp');
+  const ocTmp = tmpByKey.get('opencode|ses_oc_tmp|build');
+  assert.ok(ocTmp);
+  assert.equal(ocTmp.project, 'proj-tmp');
+  const agyTmp = tmpByKey.get('agy|agy-tmp|planner');
+  assert.ok(agyTmp);
+  assert.equal(agyTmp.project, 'proj-tmp');
 
   appendRows(tmpBank, tmpRows, new Date(NOW));
   const history = readHistory(tmpBank);

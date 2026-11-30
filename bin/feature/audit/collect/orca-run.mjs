@@ -44,7 +44,7 @@ function endedRunsForProject(project, bank) {
   for (const row of readActions(/** @type {Parameters<typeof readActions>[0]} */ (/** @type {unknown} */ ({ project, bank })))) {
     if (typeof row.item !== 'string' || !row.item || row.item === '?') continue;
     if (!byItem.has(row.item)) byItem.set(row.item, []);
-    byItem.get(row.item)?.push(row);
+    /** @type {Array<Record<string, any>>} */ (byItem.get(row.item)).push(row);
   }
   const runs = [];
   for (const [item, events] of byItem) {
@@ -134,10 +134,10 @@ function buildTranscriptLookup(sinceMs, allSessions, { transcriptRoot, opencodeD
 export default {
   kind: 'orca-run',
   /** @param {{ bank?: string, history?: Array<Record<string, unknown>>, commitCount?: (pr: number, cwd: string) => number | null, repoRoot?: string, frameworkProject?: string, transcriptRoot?: string, opencodeDb?: string | null, agyRoot?: string | null }} [opts] */
-  collect({ bank = '', history = [], commitCount = prCommitCount, repoRoot = ROOT, frameworkProject = repoProject(repoRoot), transcriptRoot, opencodeDb, agyRoot } = {}) {
+  collect({ bank, history = [], commitCount = prCommitCount, repoRoot = ROOT, frameworkProject = repoProject(repoRoot), transcriptRoot, opencodeDb, agyRoot } = {}) {
     const written = new Set(history.filter(r => r.kind === 'orca-run').map(r => r.key ?? KIND_TABLE['orca-run'].key(r)));
-    const fresh = projectList(bank)
-      .flatMap(p => endedRunsForProject(p, bank))
+    const fresh = projectList(/** @type {string} */ (bank))
+      .flatMap(p => endedRunsForProject(p, /** @type {string} */ (bank)))
       .filter(r => !written.has(KIND_TABLE['orca-run'].key(r)));
     if (!fresh.length) return [];
     const minMs = transcriptRoot ? 0 : Math.min(...fresh.map(r => r.handoffMs).filter(Number.isFinite));
