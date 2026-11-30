@@ -37,6 +37,7 @@ export function loadJudgePrompts(specPath = SPEC_PATH) {
   return { outputRule, prompts };
 }
 
+/** @param {string} template @param {string} outputRule @param {Record<string, string>} [vars] @param {string} [extraContext] */
 export function renderJudgePrompt(template, outputRule, vars = {}, extraContext = '') {
   const body = template.replace(/\{([a-zA-Z0-9_]+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return [body, extraContext.trim(), outputRule].filter(Boolean).join('\n\n');
