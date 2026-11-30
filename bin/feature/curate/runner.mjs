@@ -391,6 +391,7 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
     c.on('error', e => fin({ ok: false, code: null, error: e.message }));
     c.on('close', code => {
       save();
+      if (!stuck && !timedOut) stuck = watch('\n');
       if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true });
       if (stuck) return fin({ ok: false, code, error: stuck, stuck: true, costUnknown: true });
       const res = /** @type {SpawnRoleResult} */ ({ ok: code === 0, code });

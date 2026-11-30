@@ -622,6 +622,30 @@ test('spawnRole(agy): stream escape detection fails immediately on write_file/ed
       assert.ok(escRes.error?.includes(tool), `error must name ${tool}: ${escRes.error}`);
       assert.ok(escRes.error?.includes(outsidePath), `error must name path: ${escRes.error}`);
     }
+
+    const unterminatedRes = await callSpawnRole({
+      role: 'extractor',
+      runDir,
+      bank,
+      prompt: 'p',
+      timeoutMs: 5000,
+      spawnImpl: fakeSpawn(c => {
+        const unterminatedStep = JSON.stringify({
+          event: 'step_update',
+          step_update: {
+            step_type: 'tool',
+            state: 'PENDING',
+            tool_name: 'write_file',
+            tool_info: { name: 'write_file', parameters: { Path: outsidePath } },
+          },
+        });
+        c.stdout.emit('data', resultLine + unterminatedStep);
+        c.emit('close', 0);
+      }),
+    });
+    assert.equal(unterminatedRes.ok, false);
+    assert.ok(unterminatedRes.error?.includes('write_file'), `error must name write_file: ${unterminatedRes.error}`);
+    assert.ok(unterminatedRes.error?.includes(outsidePath), `error must name path: ${unterminatedRes.error}`);
   } finally {
     if (prev === undefined) delete process.env.BANK_CURATE_BACKEND;
     else process.env.BANK_CURATE_BACKEND = prev;
