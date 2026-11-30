@@ -7,7 +7,9 @@ import { validateDecision } from '../../entity/ledger.mjs';
 import { today } from '../../infra/time.mjs';
 import { runFiles } from '../../entity/run.mjs';
 
+/** @param {string} d @param {unknown[]} arr */
 const wDrafts = (d, arr) => putIn(runFiles(d).drafts, JSON.stringify(arr));
+/** @param {string} d @param {string} target @param {string} content */
 const wStaged = (d, target, content) => { const f = runFiles(d).draftFile(target); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, content); };
 const SKIP_TARGET = 'rules/global/no-evidence-skip.md';
 const DECLINE_TARGET = 'rules/p/decline-me.md';
@@ -18,6 +20,7 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   const { b, id, d, A, B, C } = flow();
 
   rep(d, 'skip-note', { target: NOTE_TARGET, status: 'skip', reason: 'dup-note', summary: 'covered by x' });
+  /** @param {string} log @param {Record<string, unknown>} [o] */
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   putIn(runFiles(d).extractOut(1), JSON.stringify({
     [A]: [c(A), c(A, { line: 5, label: 'lesson', scope: 'p' }), c(A, { line: 9, scope: 'ghost' })],
@@ -26,7 +29,8 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id).status, 0);
   const lessons = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8'));
-  const lessonId = l => lessons.find(x => x.log === l)?.id;
+  /** @param {string} l */
+  const lessonId = l => lessons.find((/** @type {{ log: string, id: string }} */ x) => x.log === l)?.id;
   wDrafts(d, [
     { target: SKIP_TARGET, skip: 'no-evidence', reason: 'no quote or file:line', decline_hint: 'h', claims: [lessonId(C)] },
     { target: DECLINE_TARGET, summary: 'wants a rule', quote: `user ${today()} "a fact"`, decline_hint: 'h', claims: [lessonId(A)] },
@@ -59,13 +63,14 @@ test('curate ledger flow: skips and declines persist across runs, slices stay bo
   assert.equal(r2.status, 0, r2.stdout + r2.stderr);
   const id2 = r2.stdout.match(/^run (\S+) /m)[1];
   const d2 = runDir(b, 'p');
+  /** @param {string} log @param {Record<string, unknown>} [o] */
   const c2 = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   putIn(runFiles(d2).extractOut(1), JSON.stringify({
     '2026-01-02-0100-e.md': [c2('2026-01-02-0100-e.md'), c2('2026-01-02-0100-e.md', { line: 5, label: 'lesson', scope: 'p' }), c2('2026-01-02-0100-e.md', { line: 8, label: 'lesson', scope: 'global' }), c2('2026-01-02-0100-e.md', { line: 9, scope: 'ghost' })],
   }));
   assert.equal(runT(b, 'curate', 'validate', '--run', id2).status, 0);
   rep(d2, 'skip-note', { target: NOTE_TARGET, status: 'skip', reason: 'dup-note', summary: 'covered by x' });
-  const lessons2 = Object.fromEntries(JSON.parse(readFileSync(runFiles(d2).claimsLesson, 'utf8')).map(x => [x.line, x.id]));
+  const lessons2 = Object.fromEntries(JSON.parse(readFileSync(runFiles(d2).claimsLesson, 'utf8')).map((/** @type {{ line: number, id: string }} */ x) => [x.line, x.id]));
   wDrafts(d2, [
     { target: SKIP_TARGET, skip: 'no-evidence', reason: 'no quote or file:line', decline_hint: 'h', claims: [lessons2[5]] },
     { target: DECLINE_TARGET, summary: 'wants a rule', quote: `user ${today()} "a fact"`, decline_hint: 'h', claims: [lessons2[8]] },

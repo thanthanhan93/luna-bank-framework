@@ -99,6 +99,7 @@ test('prep: --batch splits, empty project prints nothing to curate, bad batch ex
 });
 
 const A0 = '2026-01-01-0100-a.md', B0 = '2026-01-01-0200-b.md', C0 = '2026-01-01-0300-c.md';
+/** @param {string} d @param {number} k */
 const batchText = (d, k) => readFileSync(runFiles(d).prepPrompt(k), 'utf8');
 
 test('prep --budget: packs units in time order, splits when the next unit would exceed the budget', () => {
@@ -162,7 +163,7 @@ test('prep: no --project and cwd outside a git repo exits 2 with a message namin
 });
 
 test('prep: closed log within tolerance skips the 2h wait, edited >5s after closed stays open', () => {
-  const b = mkbank(), L = 'work/p/log/', mt = Math.floor(Date.now() / 1000) - 60, iso = d => new Date((mt - d) * 1000).toISOString();
+  const b = mkbank(), L = 'work/p/log/', mt = Math.floor(Date.now() / 1000) - 60, iso = (/** @type {number} */ d) => new Date((mt - d) * 1000).toISOString();
   const A = '2026-01-01-0001.md', B = '2026-01-01-0002.md';
   put(b, L + A, `---\nclosed: ${iso(2)}\n---\nDone:\nx\nFacts:\n- a\n`, 60);
   put(b, L + B, `---\nclosed: ${iso(10)}\n---\nDone:\nx\nFacts:\n- b\n`, 60);
@@ -187,7 +188,7 @@ test('prep: all logs of a live session are held', () => {
   const r = spawnSync('node', [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0400-other.md']);
+  assert.deepEqual(u.units.map((/** @type {{ log: string }} */ x) => x.log), ['2026-01-01-0400-other.md']);
   assert.deepEqual(u.noise, []);
 });
 
@@ -220,11 +221,12 @@ test('prep --skip-session: matching old log and stub leave units; commit does no
   assert.match(r.stdout, /^skip session skipsess-1234: 2 files$/m);
   assert.match(r.stdout, /^run \S+ p: 3 units in 1 batches, 1 noise/m);
   const d = runDir(b, 'p'), id = runId(r.stdout), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
-  assert.ok(!u.units.some(x => [SL, SS].includes(x.log) || [SL, SS].includes(x.stub)));
-  assert.ok(u.units.some(x => x.log === '2026-01-01-0200-b.md') && u.units.some(x => x.log === '2026-01-01-0100-a.md'));
+  assert.ok(!u.units.some((/** @type {{ log: string, stub: string | null }} */ x) => [SL, SS].includes(x.log) || [SL, SS].includes(/** @type {string} */ (x.stub))));
+  assert.ok(u.units.some((/** @type {{ log: string }} */ x) => x.log === '2026-01-01-0200-b.md') && u.units.some((/** @type {{ log: string }} */ x) => x.log === '2026-01-01-0100-a.md'));
   assert.ok(!('files' in u));
   assert.doesNotMatch(readFileSync(runFiles(d).prepPrompt(1), 'utf8'), /skipsess/);
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
+  /** @param {string} log @param {Record<string, unknown>} [o] */
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 9, scope: 'ghost' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
@@ -260,7 +262,7 @@ test('prep --latest: keeps the newest N units, older stay uncurated, bad value e
   const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', '2'); assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /2 units in 1 batches, 1 noise/);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md', '2026-01-01-0300-c.md']);
+  assert.deepEqual(u.units.map((/** @type {{ log: string }} */ x) => x.log), ['2026-01-01-0200-b.md', '2026-01-01-0300-c.md']);
   assert.match(run(prepBank(), 'curate', 'prep', '--project', 'p', '--latest', '9').stdout, /3 units/);
   assert.equal(run(b, 'curate', 'prep', '--project', 'p', '--latest', 'x').status, 2);
 });
@@ -275,7 +277,7 @@ test('prep --latest: orphan stubs are noise, never counted toward the newest N',
   g(b, 'add', '-A'); g(b, 'commit', '-q', '-m', 'seed');
   const r = run(b, 'curate', 'prep', '--project', 'p', '--latest', '1'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md']);
+  assert.deepEqual(u.units.map((/** @type {{ log: string }} */ x) => x.log), ['2026-01-01-0200-b.md']);
   assert.deepEqual(u.noise, ['2026-01-01-0050-stub-eeee5555.md', '2026-01-01-0300-stub-cccc3333.md']);
 });
 
@@ -288,7 +290,7 @@ test('prep --one-batch: keeps only the oldest units that fit one budget, later o
   assert.match(r.stdout, /^run \S+ p: 2 units in 1 batches, 1 noise/m);
   assert.match(r.stdout, /^left for a later run: 1 units$/m);
   const d = runDir(b, 'p'), u = JSON.parse(readFileSync(join(d, 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), [A0, B0]);
+  assert.deepEqual(u.units.map((/** @type {{ log: string }} */ x) => x.log), [A0, B0]);
   assert.deepEqual(u.batches, [[0, 1]]);
   assert.ok(!existsSync(runFiles(d).prepPrompt(2))); assert.doesNotMatch(batchText(d, 1), /cccc3333/);
   assert.deepEqual(u.noise, ['2026-01-01-0400-stub-dddd4444.md']);
@@ -299,7 +301,7 @@ test('prep --one-batch: an oversize first unit alone makes the one batch', () =>
   const r = run(b, 'curate', 'prep', '--project', 'p', '--budget', '1', '--one-batch'); assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /1 units in 1 batches/); assert.match(r.stdout, /^left for a later run: 2 units$/m);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), [A0]);
+  assert.deepEqual(u.units.map((/** @type {{ log: string }} */ x) => x.log), [A0]);
 });
 
 test('prep --one-batch --json: prints {run, dir, units, batches: 1} with kept counts only, no left line', () => {
@@ -381,7 +383,9 @@ test('unitText: slices the log to EXTRACT_SECTIONS, adds no stub block, handles 
   assert.doesNotMatch(textInline, /Done: x/);
 });
 
+/** @param {string} b */
 const runsOf = b => existsSync(join(b, '.cache/curate')) ? readdirSync(join(b, '.cache/curate')).filter(x => /^\d{8}-/.test(x)) : [];
+/** @param {string} d @param {Record<string, unknown>} s */
 const setStatus = (d, s) => putIn(runFiles(d).status, JSON.stringify(s));
 
 test('prep --stage: staged:true last in units.json, status running with project and no manual', () => {
@@ -499,7 +503,7 @@ test('prep: an unclosed log without session: settles at 2h idle even while anoth
   const r = spawnSync('node', [SCRIPT, 'curate', 'prep', '--project', 'p'], { env, cwd: tmp(), encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), [A], 'idle >=2h sessionless log settles despite live project session; <2h stays open');
+  assert.deepEqual(u.units.map((/** @type {{ log: string }} */ x) => x.log), [A], 'idle >=2h sessionless log settles despite live project session; <2h stays open');
 });
 
 test('unitText: every numbered line the extractor sees is a line of the unit log, so a cited line is never out of range', async () => {
@@ -583,7 +587,7 @@ test('prep session-end gate: live pid idle >2h keeps log; dead pid curates at on
   const r = prepIn();
   assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(runDir(b, 'p'), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), [
+  assert.deepEqual(u.units.map((/** @type {{ log: string }} */ x) => x.log), [
     '2026-01-01-0300-dead-claude.md',
     '2026-01-01-0400-dead-oc.md',
     '2026-01-01-0600-nopid-3h.md',

@@ -471,7 +471,7 @@ function writeDrafts(R, writes) {
   writeReceipt(pendingFile(R), { entries: writes.map(w => { const e = { ...w }; delete e.content; return e; }) });
   try {
     for (const w of writes) {
-      try { (w.status === 'new' ? publishNew : replaceFile)(join(BANK, w.target), w.content, tmpDir(R)); }
+      try { (w.status === 'new' ? publishNew : replaceFile)(join(BANK, w.target), /** @type {string} */ (w.content), tmpDir(R)); }
       catch (e) {
         if (/** @type {NodeJS.ErrnoException} */ (e).code === 'EEXIST') throw new Error(`draft ${w.target}: target created by another writer after the check; rerun --show`);
         throw e;

@@ -12,6 +12,7 @@ test('commit: resolved logs and stubs moved to archive; exact bytes preserved wi
   const origB = readFileSync(join(b, 'work/p/log', B), 'utf8');
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); assert.equal(commitC(b, id).status, 0);
+  /** @param {string} f */
   const rdArch = f => readFileSync(join(b, 'work/p/log/archive', f), 'utf8');
   for (const f of [A, B]) {
     assert.ok(!existsSync(join(b, 'work/p/log', f)));
@@ -29,7 +30,7 @@ test('commit: logs with varied frontmatter formatting are moved to archive with 
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', body = 'Done:\nx\nFailures:\nLessons:\nFacts:\n- a fact\nOpen:\n';
   const textA = `---\nsession: sess-a1   \n\n---\n${body}`;
   const textB = `---\n---\n${body}`;
-  const { b, id, d } = flow(b => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); }, { [A]: 10, [B]: 8 });
+  const { b, id, d } = flow((/** @type {string} */ b) => { put(b, 'work/p/log/' + A, textA); put(b, 'work/p/log/' + B, textB); }, { [A]: 10, [B]: 8 });
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0); const r = commitC(b, id); assert.equal(r.status, 0, r.stderr + r.stdout);
   for (const f of [A, B]) {
@@ -54,7 +55,7 @@ test('new log created after commit is curated in next run; archived logs stay ar
   assert.equal(uncurated(), 2);
   const r = run(b, 'curate', 'prep', '--project', 'p'); assert.equal(r.status, 0, r.stderr);
   const u = JSON.parse(readFileSync(join(b, '.cache/curate', runId(r.stdout), 'units.json'), 'utf8'));
-  assert.deepEqual(u.units.map(x => x.log), ['2026-01-01-0200-b.md']); assert.doesNotMatch(JSON.stringify(u), /legacy|0100-a/);
+  assert.deepEqual(u.units.map((/** @type {{ log: string }} */ x) => x.log), ['2026-01-01-0200-b.md']); assert.doesNotMatch(JSON.stringify(u), /legacy|0100-a/);
 });
 
 test('commit: moves to archive, one commit, body has summary, OUTCOME lines and run:', () => {
@@ -150,7 +151,7 @@ test('regression: writer recreate during or after archive is never stamped by co
 });
 
 test('commit D4: unknown-project candidate is dropped, run goes on; drops stay out of the body', () => {
-  const { b, id, d, A } = flow(), c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
+  const { b, id, d, A } = flow(), c = (/** @type {string} */ log, /** @type {Record<string, unknown>} */ o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   const batch = JSON.parse(readFileSync(runFiles(d).extractOut(1), 'utf8'));
   batch[A].push(c(A, { scope: 'ghost' }));
   putIn(runFiles(d).extractOut(1), JSON.stringify(batch));
@@ -191,6 +192,10 @@ test('commit: rules decisions staged, declined recorded; check error in a file t
 
 test('commit: outcome none and approved rules line', () => {
   const x = flow(), { b, id, d, A, B, C } = x;
+  /**
+   * @param {string} log
+   * @param {Record<string, unknown>} [o]
+   */
   const c = (log, o) => ({ log, line: 2, claim: 'claim text', label: 'fact', scope: 'p', section: 's', ...o });
   putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A), c(A, { line: 9, scope: 'ghost' })], [B]: [c(B, { label: 'lesson', scope: 'p' }), c(B, { line: 9, scope: 'ghost' })], [C]: [c(C, { line: 9, scope: 'ghost' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
@@ -199,7 +204,7 @@ test('commit: outcome none and approved rules line', () => {
   const staged = join(runFiles(d).draftDir, 'rules/p/ok.md');
   mkdirSync(join(staged, '..'), { recursive: true });
   writeFileSync(staged, 'content\n');
-  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/ok.md', summary: 'ok', src: A, quote: 'user 2026-01-01 "a fact"', claims: lessons.map(x => x.id), decline_hint: 'rules/p/ok.md' }]));
+  putIn(runFiles(d).drafts, JSON.stringify([{ target: 'rules/p/ok.md', summary: 'ok', src: A, quote: 'user 2026-01-01 "a fact"', claims: lessons.map((/** @type {{ id: string }} */ x) => x.id), decline_hint: 'rules/p/ok.md' }]));
   assert.equal(verify(b, id).status, 0);
   put(b, 'rules/p/ok.md', '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n', 0);
   putIn(runFiles(d).apply, JSON.stringify({

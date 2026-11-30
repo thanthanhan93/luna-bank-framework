@@ -20,6 +20,12 @@ const { cfg } = await import('../../infra/config.mjs');
 
 const cache = curateDir(bank);
 const reset = () => rmSync(cache, { recursive: true, force: true });
+/**
+ * @param {string} id
+ * @param {string} project
+ * @param {string} state
+ * @param {Record<string, unknown>} [extra]
+ */
 const mkRun = (id, project, state, extra = {}) => {
   const d = join(cache, id);
   mkdirSync(d, { recursive: true });
@@ -42,20 +48,28 @@ const fakeSpawn = ({ onSpawn, exit } = {}) => {
   )));
   return f;
 };
+/** @param {() => Promise<number> | number} fn */
 const capture = async fn => {
-  const out = [], e = console.error, l = console.log;
+  /** @type {string[]} */
+  const out = [];
+  const e = console.error, l = console.log;
   console.error = (...a) => out.push(a.join(' ')); console.log = (...a) => out.push(a.join(' '));
   try { return { code: await fn(), out }; } finally { console.error = e; console.log = l; }
 };
 /** @param {typeof import('node:child_process').spawn} spawnImpl */
 const opts = spawnImpl => ({ spawnImpl, cacheDir: cache, startMs: 300, pollMs: 10, killImpl: /** @type {typeof process.kill} */ (/** @type {unknown} */ (() => {})), killGraceMs: 20 });
+/** @param {string[]} [diesOn] */
 const fakeGroup = (diesOn = ['SIGTERM']) => {
-  const g = { sent: [], dead: false };
-  g.kill = (pid, sig) => {
-    if (sig === 0) { if (g.dead) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' }); return true; }
-    g.sent.push([pid, sig]);
-    if (diesOn.includes(sig)) g.dead = true;
-    return true;
+  /** @type {{ sent: [number, NodeJS.Signals | number | undefined][], dead: boolean, kill: typeof process.kill }} */
+  const g = {
+    sent: [],
+    dead: false,
+    kill: /** @type {typeof process.kill} */ (/** @type {unknown} */ (/** @param {number} pid @param {NodeJS.Signals | number} [sig] */ (pid, sig) => {
+      if (sig === 0) { if (g.dead) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' }); return true; }
+      g.sent.push([pid, sig]);
+      if (diesOn.includes(/** @type {string} */ (sig))) g.dead = true;
+      return true;
+    })),
   };
   return g;
 };
@@ -253,7 +267,9 @@ test('drive --all: lists runs of two projects, child argv has --all', async () =
 
 test('--drive-run: child calls runDriver fg manual; --all loops projects sequentially', async () => {
   reset();
+  /** @type {Record<string, unknown>[]} */
   const calls = [];
+  /** @param {Record<string, unknown>} a */
   const driver = async a => { calls.push(a); return 0; };
   assert.equal(await driveRun({ project: 'demo', 'skip-session': 'abcdef123456' }, { driver, cacheDir: cache }), 0);
   assert.deepEqual(calls.map(c => [c.project, c.mode, c.manual, c.skipSession]), [['demo', 'fg', true, 'abcdef123456']]);

@@ -20,17 +20,29 @@ const EXIT_UNKNOWN_RUN = 3;
 const POLL_MS = 5000;
 const SPIN_MS = 25;
 const KILL_GRACE_MS = 2000;
+/** @param {number} ms */
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** @param {{ run: string, state: string, project: string }} r */
 const line = r => `run ${r.run} ${r.state} ${r.project}`;
 
+/**
+ * @param {string} cacheDir
+ * @param {{ project: string }[]} open
+ */
 const needWork = (cacheDir, open) => dirs(join(BANK, 'work')).sort().filter(p => {
   const l = logs(p);
   return (l.real.length || l.stubs) && !open.some(r => r.project === p);
 });
 
+/**
+ * @param {string} cacheDir
+ * @param {string[]} argv
+ * @param {typeof spawn} spawnImpl
+ */
 function startChild(cacheDir, argv, spawnImpl) {
   mkdirSync(cacheDir, { recursive: true });
   const fd = openSync(join(cacheDir, BG_LOG_FILE), 'a');
+  /** @type {{ exit: number | null, err: string | null, pid: number | null }} */
   const st = { exit: null, err: null, pid: null };
   try {
     const c = spawnImpl(process.execPath, [join(ROOT, 'bin', 'bank.mjs'), 'curate', '--drive-run', ...argv], { detached: true, stdio: ['ignore', fd, fd], env: process.env });
@@ -42,6 +54,13 @@ function startChild(cacheDir, argv, spawnImpl) {
   return st;
 }
 
+/**
+ * @template T
+ * @param {() => T} found
+ * @param {{ exit: number | null, err: string | null, pid: number | null }} st
+ * @param {number} capMs
+ * @param {number} pollMs
+ */
 async function waitFor(found, st, capMs, pollMs) {
   const end = Date.now() + capMs;
   for (;;) {
@@ -56,32 +75,47 @@ async function waitFor(found, st, capMs, pollMs) {
 export const startWindowMs = (env = process.env) => preflightWorstMs(env) + cfg('curate.start_wait_ms', env);
 
 // True once the child's process group is gone (signal 0 probes without signalling), polled up to graceMs. The group, not the child: role CLIs it spawned share it.
+/**
+ * @param {{ pid: number | null }} st
+ * @param {typeof process.kill} killImpl
+ * @param {number} graceMs
+ */
 async function goneWithin(st, killImpl, graceMs) {
   const end = Date.now() + graceMs;
   for (;;) {
-    try { killImpl(-st.pid, 0); } catch (e) { if (e?.code === 'ESRCH') return true; }
+    try { killImpl(-(/** @type {number} */ (st.pid)), 0); } catch (e) { if (/** @type {NodeJS.ErrnoException} */ (e)?.code === 'ESRCH') return true; }
     if (Date.now() >= end) return false;
     await sleep(Math.min(SPIN_MS, graceMs));
   }
 }
 
+/**
+ * @param {{ pid: number | null }} st
+ * @param {typeof process.kill} killImpl
+ * @param {number} graceMs
+ */
 async function stopChild(st, killImpl, graceMs) {
-  for (const sig of ['SIGTERM', 'SIGKILL']) {
-    try { killImpl(-st.pid, sig); } catch {}
+  for (const sig of /** @type {const} */ (['SIGTERM', 'SIGKILL'])) {
+    try { killImpl(-(/** @type {number} */ (st.pid)), sig); } catch {}
     if (await goneWithin(st, killImpl, graceMs)) return true;
   }
   return false;
 }
 
+/**
+ * @param {Record<string, unknown>} o
+ * @param {{ spawnImpl?: typeof spawn, killImpl?: typeof process.kill, cacheDir?: string, startMs?: number, pollMs?: number, killGraceMs?: number }} [opts]
+ */
 export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cacheDir = curateDir(BANK), startMs = startWindowMs(), pollMs = POLL_MS, killGraceMs = KILL_GRACE_MS } = {}) {
   const all = o.all === true;
   const explicit = typeof o.project === 'string';
   const resumeId = typeof o.resume === 'string' && /^[\w.-]+$/.test(o.resume) ? o.resume : null;
-  const project = explicit ? o.project : (resumeId && readStatus(join(cacheDir, resumeId))?.project) || cwdProject();
+  const project = explicit ? /** @type {string} */ (o.project) : (resumeId && readStatus(join(cacheDir, resumeId))?.project) || cwdProject();
   const skipErr = skipSessionError(o['skip-session']);
   if (skipErr) { console.error(`bank: curate drive: ${skipErr}`); return 2; }
-  const skip = o['skip-session'] === undefined ? [] : ['--skip-session', o['skip-session']];
+  const skip = o['skip-session'] === undefined ? [] : ['--skip-session', /** @type {string} */ (o['skip-session'])];
   const open = openRuns(cacheDir);
+  /** @param {{ project: string }} r */
   const mine = r => all || r.project === project;
   const resume = resumeId;
   if (o.resume !== undefined && !resume) { console.error('bank: curate drive: --resume needs a run id'); return 2; }
@@ -110,7 +144,7 @@ export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cac
   const before = new Set(open.map(r => r.run));
   let st;
   const t0 = Date.now();
-  try { st = startChild(cacheDir, [...(all ? ['--all'] : ['--project', project]), ...skip, ...(resume ? ['--resume', resume] : [])], spawnImpl); } catch (e) { console.error(`bank: curate drive: ${e.message}`); return 1; }
+  try { st = startChild(cacheDir, [...(all ? ['--all'] : ['--project', /** @type {string} */ (project)]), ...skip, ...(resume ? ['--resume', resume] : [])], spawnImpl); } catch (e) { console.error(`bank: curate drive: ${/** @type {Error} */ (e).message}`); return 1; }
   const fresh = () => openRuns(cacheDir).filter(r => mine(r) && !before.has(r.run));
   const got = await waitFor(() => fresh().length > 0, st, startMs, pollMs);
   if (got) {
@@ -127,7 +161,7 @@ export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cac
   }
   if (st.exit === null) {
     const log = join(cacheDir, BG_LOG_FILE);
-    if (!(st.pid > 0)) { console.error(`bank: curate drive: no run created within ${startMs} ms; driver pid unknown, not stopped; see ${log}`); return 1; }
+    if (!(/** @type {number} */ (st.pid) > 0)) { console.error(`bank: curate drive: no run created within ${startMs} ms; driver pid unknown, not stopped; see ${log}`); return 1; }
     if (!(await stopChild(st, killImpl, killGraceMs))) { console.error(`bank: curate drive: no run created within ${startMs} ms; driver pid ${st.pid} still running after SIGKILL; see ${log}`); return 1; }
     if (lockPid(cacheDir) === st.pid) releaseLock(cacheDir, lockToken(cacheDir));
     console.error(`bank: curate drive: no run created within ${startMs} ms; driver stopped; see ${log}`);
@@ -142,7 +176,13 @@ export async function drive(o, { spawnImpl = spawn, killImpl = process.kill, cac
   return 1;
 }
 
+/**
+ * @param {string} cacheDir
+ * @param {string | null | undefined} project
+ * @param {number} t0
+ */
 function prepFailure(cacheDir, project, t0) {
+  /** @type {{ at: number, dir: string, step: string, error: string } | null} */
   let best = null;
   for (const name of dirs(cacheDir)) {
     if (!name.endsWith('-prepfail')) continue;
@@ -170,7 +210,9 @@ export async function driveRun(o, { driver, cacheDir = curateDir(BANK) } = {}) {
   return code;
 }
 
+/** @param {string} dir */
 function printWhy(dir) {
+  /** @type {string[]} */
   let lines = [];
   try { lines = readFileSync(runFiles(dir).roles, 'utf8').split('\n').filter(Boolean); } catch {}
   if (!lines.length) console.log('roles.jsonl: none');
@@ -187,6 +229,11 @@ function printWhy(dir) {
   for (const f of roleSaveFiles(dir)) console.log(`stdout ${f}`);
 }
 
+/**
+ * @param {string} run
+ * @param {boolean} [wait]
+ * @param {{ why?: boolean, cacheDir?: string, pollMs?: number, maxMs?: number }} [opts]
+ */
 export async function status(run, wait, { why = false, cacheDir = curateDir(BANK), pollMs = POLL_MS, maxMs = cfg('curate.status_wait_ms') } = {}) {
   const dir = typeof run === 'string' && run ? join(cacheDir, run) : null;
   if (!dir || !/^[\w.-]+$/.test(run) || !readStatus(dir)) {
@@ -205,7 +252,7 @@ export async function status(run, wait, { why = false, cacheDir = curateDir(BANK
   }
   console.log(`run ${run} ${state}`);
   if (state === STATES.failed) {
-    const s = readStatus(dir);
+    const s = /** @type {NonNullable<ReturnType<typeof readStatus>>} */ (readStatus(dir));
     console.log(`step ${s.step ?? 'unknown'}`);
     console.log(`error ${s.error ?? 'unknown'}`);
     if (why) printWhy(dir);
