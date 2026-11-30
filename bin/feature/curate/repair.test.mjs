@@ -10,6 +10,11 @@ import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
 import { putIn } from '../../testkit.mjs';
 
+/**
+ * @param {unknown} manifest
+ * @param {string[]} notes
+ * @param {unknown} [drafts]
+ */
 const run = (manifest, notes, drafts) => {
   const dir = tmp();
   mkdirSync(runFiles(dir).dir + '/write', { recursive: true });
@@ -18,8 +23,20 @@ const run = (manifest, notes, drafts) => {
   if (drafts) putIn(runFiles(dir).drafts, JSON.stringify(drafts));
   return { dir, staged: true };
 };
+/**
+ * @param {{ dir: string }} R
+ * @param {string} n
+ */
 const has = (R, n) => existsSync(join(runFiles(R.dir).stage, `knowledge/${n}.md`));
-const quiet = fn => { const l = console.log, out = []; console.log = m => out.push(m); try { fn(); } finally { console.log = l; } return out; };
+/** @param {() => void} fn */
+const quiet = fn => {
+  const l = console.log;
+  /** @type {string[]} */
+  const out = [];
+  console.log = m => out.push(m);
+  try { fn(); } finally { console.log = l; }
+  return out;
+};
 
 test('repair: orphan and skip-entry staged notes go, written notes stay', () => {
   const R = run([{ target: 'global/kept', status: 'new', claims: ['a'] }, { target: 'global/skipped', status: 'skip', claims: ['b'] }], ['global/kept', 'global/skipped', 'global/orphan']);
@@ -54,6 +71,7 @@ test('repair: repeated draft targets merge into one entry: claims union, first n
   const R = run([], [], d);
   const out = quiet(() => repair(R));
   assert.deepEqual(out.sort(), ['repaired: merged repeated draft target t', 'repaired: merged repeated draft target u', 'repaired: merged repeated draft target v']);
+  /** @type {Array<{ target: string, claims: string[], quote?: string, skip?: string }>} */
   const got = JSON.parse(readFileSync(runFiles(R.dir).drafts, 'utf8'));
   assert.deepEqual(got.map(x => x.target), ['t', 'u', 'v']);
   assert.deepEqual(got[0], { target: 't', claims: ['1', '2'], quote: 'q1', summary: 's1' });
@@ -68,6 +86,7 @@ test('repair: a claim id repeated inside one manifest entry is listed once; entr
   ];
   const R = run(m, ['global/a']);
   const out = quiet(() => assert.equal(repair(R), 0));
+  /** @type {Array<{ target: string, claims: string[] }>} */
   const got = JSON.parse(readFileSync(runFiles(R.dir).manifest, 'utf8'));
   assert.deepEqual(got.map(x => x.claims), [['x:1:1', 'x:2:1'], ['x:3:1']]);
   assert.deepEqual(got.map(x => x.target), ['global/a', 'global/b']);
@@ -120,8 +139,12 @@ test('repair: a written staged note missing created: gets the run date; one that
   writeFileSync(join(runFiles(R.dir).stage, 'knowledge/global/a.md'), '---\nsource: x\nsummary: s\n---\nbody\n');
   writeFileSync(join(runFiles(R.dir).stage, 'knowledge/global/b.md'), '---\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
   assert.deepEqual(quiet(() => repair(R)), ['repaired: added created: to staged note knowledge/global/a.md']);
-  assert.equal(parse(readFileSync(join(runFiles(R.dir).stage, 'knowledge/global/a.md'), 'utf8')).fm.created, today());
-  assert.equal(parse(readFileSync(join(runFiles(R.dir).stage, 'knowledge/global/b.md'), 'utf8')).fm.created, '2026-01-01');
+  const fmA = parse(readFileSync(join(runFiles(R.dir).stage, 'knowledge/global/a.md'), 'utf8')).fm;
+  assert.ok(fmA);
+  assert.equal(fmA.created, today());
+  const fmB = parse(readFileSync(join(runFiles(R.dir).stage, 'knowledge/global/b.md'), 'utf8')).fm;
+  assert.ok(fmB);
+  assert.equal(fmB.created, '2026-01-01');
 });
 
 test('findings: each repair action is one repaired line with its target', () => {

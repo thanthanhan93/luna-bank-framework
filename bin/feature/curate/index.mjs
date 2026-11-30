@@ -22,8 +22,12 @@ export {
 } from './reports.mjs';
 
 
+/** @param {string[]} a */
 const parseArgs = a => {
-  const o = { _: [] }, dup = [];
+  /** @type {{ _: string[], [k: string]: unknown }} */
+  const o = { _: [] };
+  /** @type {string[]} */
+  const dup = [];
   for (let i = 0; i < a.length; i++) {
     if (a[i].startsWith('--')) {
       const k = a[i].slice(2);
@@ -34,16 +38,23 @@ const parseArgs = a => {
   return { o, dup };
 };
 
+/**
+ * @param {string} sub
+ * @param {string[]} args
+ */
 export async function curateCmd(sub, args) {
   const { o, dup } = parseArgs(args);
   if (dup.length) { console.error(`bank: curate ${sub}: --${dup[0]} given more than once; pass it once`); return 2; }
+  /** @param {string[]} a */
   const git = (...a) => {
     try {
       return gitBank(...a);
     } catch (e) {
-      throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(e.stderr || e.message)}`);
+      const err = /** @type {{ stderr?: string, message?: string }} */ (e);
+      throw new Error(`git ${a.find(x => !x.startsWith('--'))}: ${one(err.stderr || err.message)}`);
     }
   };
+  /** @param {string} rel */
   const has = rel => existsSync(join(BANK, rel));
   const ctx = { o, git, has };
   try {
@@ -71,9 +82,12 @@ export async function curateCmd(sub, args) {
       }
       recoverApply(R);
     }
-    return await { validate, verify, repair, apply, commit, grep: repoGrep, inputs: curateInputs }[sub](R, ctx);
+    /** @type {Record<string, (R: any, ctx: any) => unknown>} */
+    const handlers = { validate, verify, repair, apply, commit, grep: repoGrep, inputs: curateInputs };
+    return await handlers[sub](R, ctx);
   } catch (e) {
-    console.error(`bank: curate ${sub}: ${e.message}`);
+    const err = /** @type {Error} */ (e);
+    console.error(`bank: curate ${sub}: ${err.message}`);
     return 1;
   }
 }

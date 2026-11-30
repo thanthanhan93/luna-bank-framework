@@ -8,15 +8,23 @@ import { readJson, writeJson } from '../../infra/util.mjs';
 import { validateBatch } from './schema.mjs';
 import { appendFinding, CLASSES } from '../../entity/findings.mjs';
 
+/**
+ * @param {{ dir: string, project: string, batches: number[][], units: Array<{ log: string, loadedSkills?: string[] }> }} R
+ * @param {{ has: (p: string) => boolean, o?: { final?: boolean } }} ctx
+ */
 export function validate(R, ctx) {
   const { has } = ctx;
   const final = ctx.o?.final === true;
   const n = R.batches.length;
+  /** @type {string[]} */
   const errs = [];
+  /** @type {number[]} */
   const failed = [];
+  /** @type {{ fact: Map<unknown, Array<Record<string, unknown>>>, lesson: Array<Record<string, unknown>>, drop: Array<Record<string, unknown>> }} */
   const c = { fact: new Map(), lesson: [], drop: [] };
 
   for (let k = 1; k <= n; k++) {
+    /** @param {string} f */
     const nl = f => load2(join(BANK, 'work', R.project, 'log', f)).split('\n').length;
     const info = R.batches[k - 1].map(i => R.units[i]).map(u => ({
       log: u.log,
@@ -24,9 +32,15 @@ export function validate(R, ctx) {
       logText: load2(join(BANK, 'work', R.project, 'log', u.log)),
     }));
     const f = runFiles(R.dir).extractOut(k);
-    let obj, readErr = null;
-    try { obj = readJson(f); } catch (x) { readErr = existsSync(f) ? `invalid JSON: ${x.message}` : `missing batch-${k}.json`; }
-    const v = readErr ? { errors: [{ class: CLASSES.format, message: readErr }], cands: [] } : validateBatch(obj, info, R.project, has);
+    /** @type {Record<string, unknown> | undefined} */
+    let obj;
+    /** @type {string | null} */
+    let readErr = null;
+    try { obj = readJson(f); } catch (x) {
+      const err = /** @type {Error} */ (x);
+      readErr = existsSync(f) ? `invalid JSON: ${err.message}` : `missing batch-${k}.json`;
+    }
+    const v = readErr ? { errors: [{ class: CLASSES.format, message: readErr }], cands: [] } : validateBatch(/** @type {Record<string, unknown>} */ (obj), info, R.project, has);
     v.errors.forEach(x => appendFinding(R.dir, /** @type {Parameters<typeof appendFinding>[1]} */ (/** @type {unknown} */ ({ step: 'validate', severity: 'error', class: x.class, message: `batch-${k}: ${x.message}`, src: x.src }))));
     if (final ? v.errors.some(x => x.class === CLASSES.format) : v.errors.length) {
       failed.push(k);
@@ -34,9 +48,9 @@ export function validate(R, ctx) {
     } else {
       for (const x of v.cands) {
         if (x.label === 'fact') {
-          (c.fact.get(x.scope) || c.fact.set(x.scope, []).get(x.scope)).push(x);
+          (c.fact.get(x.scope) || /** @type {Array<Record<string, unknown>>} */ (c.fact.set(x.scope, []).get(x.scope))).push(x);
         } else {
-          c[x.label].push(x);
+          c[/** @type {'lesson' | 'drop'} */ (x.label)].push(x);
         }
       }
     }
@@ -48,13 +62,14 @@ export function validate(R, ctx) {
     return 1;
   }
 
+  /** @param {Record<string, unknown>} x */
   const claimObj = x => ({ id: x.id, line: x.line, section: x.section, claim: x.claim, scope: x.scope, log: x.log });
   const loadedByLog = new Map((R.units || []).filter(u => Array.isArray(u.loadedSkills) && u.loadedSkills.length).map(u => [u.log, u.loadedSkills]));
 
   const facts = [...c.fact.values()].flat();
   writeJson(runFiles(R.dir).claimsFact, facts.map(claimObj));
   writeJson(runFiles(R.dir).claimsLesson, c.lesson.map(x => {
-    const loaded = loadedByLog.get(x.log);
+    const loaded = loadedByLog.get(/** @type {string} */ (x.log));
     return { ...claimObj(x), ...(x.quote ? { quote: x.quote } : {}), ...(loaded ? { loaded_skills: loaded } : {}) };
   }));
   writeJson(runFiles(R.dir).drops, c.drop);

@@ -11,8 +11,19 @@ const DROP = 'drop';
 const STATUSES = ['new', 'updated', 'skip'];
 export const WRITES = ['new', 'updated'];
 
+/**
+ * @param {Record<string, unknown>} obj
+ * @param {Array<{ log: string, lines: number, logText?: string }>} unitsInfo
+ * @param {string} proj
+ * @param {(p: string) => boolean} has
+ */
 export function validateBatch(obj, unitsInfo, proj, has) {
-  const errors = [], cands = [], seen = new Map();
+  /** @type {Array<{ class: string, message: string, src?: string }>} */
+  const errors = [];
+  /** @type {Array<Record<string, unknown>>} */
+  const cands = [];
+  const seen = new Map();
+  /** @type {(cls: string, message: string, src?: string) => unknown} */
   const fail = (cls, message, src) => errors.push({ class: cls, message, ...(src && { src }) });
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { errors: [{ class: CLASSES.format, message: '(batch): not a JSON object keyed by log file' }], cands };
   const logs = new Set(unitsInfo.map(u => u.log));
@@ -21,10 +32,13 @@ export function validateBatch(obj, unitsInfo, proj, has) {
     const arr = obj[u.log];
     if (!Array.isArray(arr)) { fail(CLASSES.format, `${u.log}: no key or candidate list is not an array`); continue; }
     arr.forEach((c, i) => {
+      /** @type {(m: string) => string} */
       const msg = m => `${u.log}: #${i + 1}: ${m}`;
       if (!c || typeof c !== 'object' || Array.isArray(c)) return fail(CLASSES.format, msg('not an object'));
       const src = Number.isInteger(c.line) ? `${u.log}:${c.line}` : undefined;
+      /** @type {string | null} */
       let invalid = null;
+      /** @type {(m: string) => void} */
       const bad = m => { fail(CLASSES.item, msg(m), src); invalid ??= m; };
       if (!LABELS.includes(c.label)) bad(`label '${c.label}' not in ${LABELS.join('|')}`);
       if (typeof c.section !== 'string' || !c.section.trim()) bad('empty or non-string section');
@@ -53,18 +67,20 @@ export function validateBatch(obj, unitsInfo, proj, has) {
   return { errors, cands };
 }
 
+/** @param {{ target?: unknown, status?: unknown, summary?: unknown, claims?: unknown, reason?: unknown, ungrepped?: unknown, skipped_before?: unknown }} r */
 export function validateReport(r) {
+  /** @type {string[]} */
   const e = [];
   if (!r || typeof r !== 'object') return ['not an object'];
   const tOk = typeof r.target === 'string' && /^[^/]+\/[^/]+$/.test(r.target) && !r.target.split('/').some(s => s === '.' || s === '..');
   if (!tOk) e.push(`target '${r.target}' must be <scope>/<slug>`);
-  if (!STATUSES.includes(r.status)) e.push(`status '${r.status}' not in ${STATUSES.join('|')}`);
+  if (!STATUSES.includes(/** @type {string} */ (r.status))) e.push(`status '${r.status}' not in ${STATUSES.join('|')}`);
   if (typeof r.summary !== 'string' || !r.summary.trim()) e.push('summary missing');
   if (!Array.isArray(r.claims) || r.claims.length === 0 || !r.claims.every(id => typeof id === 'string' && id.trim())) {
     e.push('claims must be a non-empty array');
   }
   if (r.status === 'skip') {
-    if (!r.reason || !SKIP_REASONS.includes(r.reason)) {
+    if (!r.reason || !SKIP_REASONS.includes(/** @type {string} */ (r.reason))) {
       e.push(`skip needs reason in ${SKIP_REASONS.join('|')}`);
     }
   }
@@ -72,7 +88,7 @@ export function validateReport(r) {
     e.push('ungrepped must be boolean');
   }
   if (r.skipped_before !== undefined) {
-    const sb = r.skipped_before;
+    const sb = /** @type {{ date?: unknown, reason?: unknown } | null} */ (r.skipped_before);
     const ok = sb && typeof sb === 'object' && !Array.isArray(sb)
       && typeof sb.date === 'string' && DATE_RE.test(sb.date)
       && typeof sb.reason === 'string' && sb.reason.trim() !== '';

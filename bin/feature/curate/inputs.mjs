@@ -11,8 +11,17 @@ import { readLedger, sliceFor } from '../../entity/ledger.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { INDEX_HEADER } from '../context.mjs';
 
+/**
+ * @param {{ path: string }} a
+ * @param {{ path: string }} b
+ */
 const byPath = (a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
 
+/**
+ * @param {{ dir: string, project: string, run?: string }} R
+ * @param {unknown} _ctx
+ * @param {{ skillsHome?: string, systemDir?: string, frameworkDir?: string | string[] }} [opts]
+ */
 export function curateInputs(R, _ctx, opts = {}) {
   const F = runFiles(R.dir);
   mkdirSync(dirname(F.index), { recursive: true });
@@ -23,8 +32,9 @@ export function curateInputs(R, _ctx, opts = {}) {
   rules.sort(byPath);
   writeJson(F.rules, rules);
   const factsPath = F.claimsFact;
+  /** @type {Array<{ scope?: string }>} */
   const facts = existsSync(factsPath) ? readJson(factsPath) : [];
-  const scopes = [...new Set([R.project, 'global', ...facts.map(f => f.scope)].filter(Boolean))];
+  const scopes = /** @type {string[]} */ ([...new Set([R.project, 'global', ...facts.map(f => f.scope)].filter(Boolean))]);
   const index = scopes.flatMap(scope => {
     const items = indexItems(scope, Infinity);
     return items.length ? [`## ${scope}`, ...items] : [];
