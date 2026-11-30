@@ -27,6 +27,7 @@ const trashDir = () => cfg('paths.trash_dir') || perBankTrash();
 const args = process.argv.slice(2), PORT = +(args.find(a => /^\d+$/.test(a)) ?? cfg('serve.http_port'));
 
 const repoRoot = () => cfg('paths.repo_root') || ROOT;
+/** @type {Record<string, string>} */
 const GUIDE_TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.xml': 'application/xml', '.ico': 'image/x-icon' };
 const GUIDE_BUILD_CMD = 'uvx';
 const GUIDE_BUILD_ARGS = ['--with', 'mkdocs-material', '--with', 'mkdocs-static-i18n', 'mkdocs', 'build'];
@@ -41,6 +42,12 @@ const guideStale = () => {
   return srcs.some(f => { try { return lstatSync(f).mtimeMs > built; } catch { return false; } });
 };
 const guideBuild = () => /** @type {Promise<void>} */ (new Promise((ok, no) => execFile(GUIDE_BUILD_CMD, GUIDE_BUILD_ARGS, { cwd: repoRoot(), timeout: cfg('serve.guide_build_timeout_ms') }, (e, stdout, stderr) => e ? no(Object.assign(e, { stderr })) : ok())));
+/**
+ * @param {string} root
+ * @param {string} relPath
+ * @param {(code: number, body?: string | Buffer, type?: string) => unknown} send
+ * @param {string} [fallback]
+ */
 const serveStatic = (root, relPath, send, fallback = '') => {
   try {
     const resolvedRoot = realpathSync(root);
@@ -53,6 +60,10 @@ const serveStatic = (root, relPath, send, fallback = '') => {
     return send(200, readFileSync(f), GUIDE_TYPES[extname(f).toLowerCase()] ?? 'application/octet-stream');
   } catch { return send(404, 'not found'); }
 };
+/**
+ * @param {string} pathname
+ * @param {(code: number, body?: string | Buffer, type?: string) => unknown} send
+ */
 const guide = async (pathname, send) => {
   const root = join(repoRoot(), 'site');
   if (guideBuilding) { /* a rebuild is already writing site/; serve what is there */ }
@@ -68,16 +79,24 @@ const guide = async (pathname, send) => {
   }
   return serveStatic(root, pathname.replace(/^\/guide\/?/, ''), send, 'index.html');
 };
+/**
+ * @param {string} pathname
+ * @param {(code: number, body?: string | Buffer, type?: string) => unknown} send
+ */
 const overview = (pathname, send) => serveStatic(join(repoRoot(), 'docs', 'overview'), pathname.replace(/^\/overview\/?/, ''), send);
 
+/** @param {...string} a */
 const git = (...a) => { try { return gitBank(...a); } catch { return ''; } };
-const walk = (d, top = '') => filesDeep(d, /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: f => bankFile(top + f) })));
+/** @param {string} d @param {string} [top] */
+const walk = (d, top = '') => filesDeep(d, /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: /** @param {string} f */ f => bankFile(top + f) })));
+/** @param {string} a @param {string} b */
 const move = (a, b) => {
   mkdirSync(dirname(b), { recursive: true });
   try {
     renameSync(a, b);
   } catch (e) {
-    if (e.code !== 'EXDEV') throw e;
+    const err = /** @type {NodeJS.ErrnoException} */ (e);
+    if (err?.code !== 'EXDEV') throw e;
     if (lstatSync(a).isDirectory()) {
       try { cpSync(a, b, { recursive: true }); } catch (x) { rmSync(b, { recursive: true, force: true }); throw x; }
       rmSync(a, { recursive: true, force: true });
@@ -124,6 +143,7 @@ function purgeTrash() {
 const bodyCache = new Map();
 let version = 0;
 const refsCache = { v: -1, refs: new Map() };
+/** @param {string} p @param {import('node:fs').Stats} st */
 function bodyOf(p, st) {
   const k = `${st.mtimeMs}:${st.size}`, hit = bodyCache.get(p);
   if (hit && hit.k === k) return hit.t;
@@ -143,9 +163,9 @@ function computeRefs() {
   for (const [o, { t }] of bodyCache) {
     const hit = new Set();
     for (const tok of t.match(/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*/g) ?? []) {
-      const parts = tok.split('/').map(x => { x = x.replace(/\.+$/, ''); const bare = x.replace(/\.[A-Za-z0-9]+$/, ''); return bare && bare !== x ? [x, bare] : [x]; });
+      const parts = tok.split('/').map(/** @param {string} x */ x => { x = x.replace(/\.+$/, ''); const bare = x.replace(/\.[A-Za-z0-9]+$/, ''); return bare && bare !== x ? [x, bare] : [x]; });
       for (let i = 0; i < parts.length; i++) {
-        const cs = [...parts[i], ...(i + 1 < parts.length ? parts[i].flatMap(a => parts[i + 1].map(b => `${a}/${b}`)) : [])];
+        const cs = [...parts[i], ...(i + 1 < parts.length ? parts[i].flatMap(/** @param {string} a */ a => parts[i + 1].map(/** @param {string} b */ b => `${a}/${b}`)) : [])];
         for (const c of cs) for (const p of owners.get(c) ?? []) if (p !== o) hit.add(p);
       }
     }
@@ -155,6 +175,7 @@ function computeRefs() {
   return refs;
 }
 
+/** @param {string[]} [todos] */
 function firstBlockedReason(todos = []) {
   for (const t of todos) {
     const m = t.match(/\(blocked:\s*(.+?)\)(?:\s|$)/i) || t.match(/\(blocked:\s*([^)]+)\)/i);
@@ -184,6 +205,7 @@ function statusCounts() {
 
 function stampOf() {
   let h = 0x811c9dc5, n = 0;
+  /** @param {string} s */
   const mix = s => { for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } };
   for (const k of KINDS) for (const f of walk(join(BANK, k), k + '/')) {
     const p = join(k, f); let st;
@@ -201,13 +223,16 @@ function indexFiles() {
     seen.add(p);
     const t = bodyOf(p, st);
     if (t == null) continue;
-    const { fm, body } = p.endsWith('.md') ? parse(t) : { fm: null, body: (/<title>([^<]*)/i.exec(t)?.[1] ?? '').replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]) }, str = v => [].concat(v ?? '').join(' ');
+    const { fm, body } = p.endsWith('.md') ? parse(t) : { fm: null, body: (/<title>([^<]*)/i.exec(t)?.[1] ?? '').replace(/&(amp|lt|gt|quot|#39);/g, (_, e) => /** @type {Record<string, string>} */ ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]) };
+    /** @param {unknown} v */
+    const str = v => [].concat(/** @type {never[]} */ (v ?? '')).join(' ');
     const skill = k === SKILLS_DIR;
+    /** @type {{ p: string, summary?: string, created?: string, mtime?: string, lines?: number, tracked: boolean, curated?: boolean, dead?: boolean, kind?: string, key?: string, status?: string, state?: string, doneDate?: string, parent?: string, [k: string]: unknown }} */
     const entry = { p, summary: str(fm?.summary ?? (skill ? fm?.description : '')) || (body.split('\n').find(l => l.trim())?.trim().replace(/^#+\s+/, '') || '').slice(0, 120), created: str(fm?.created), mtime: st.mtime.toISOString().slice(0, 10), lines: t.split('\n').length, tracked: tracked.has(p) };
     if (/^work\/[^/]+\/log\//.test(p)) entry.curated = /^work\/[^/]+\/log\/archive\//.test(p);
     if (fm && 'invalid_at' in fm) entry.dead = true;
     const bl = backlogItemOf(p);
-    if (bl && ITEM_KINDS.includes(fm?.kind)) entry.kind = fm.kind;
+    if (bl && ITEM_KINDS.includes(/** @type {string} */ (fm?.kind))) entry.kind = /** @type {string} */ (fm?.kind);
     if (bl && typeof fm?.key === 'string' && fm.key.trim()) entry.key = fm.key.trim();
     if (bl?.done) {
       entry.status = 'done'; entry.state = 'done'; entry.doneDate = entry.mtime;
@@ -223,7 +248,7 @@ function indexFiles() {
 
 function uiStateSnapshot() {
   const { files } = indexFiles();
-  for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(Boolean))) {
+  for (const p of new Set(files.map(f => backlogItemOf(f.p)?.proj).filter(/** @type {(x: string | undefined) => x is string} */ (/** @type {unknown} */ (Boolean))))) {
     for (const x of /** @type {Array<{ id: string, todos?: string[], [k: string]: unknown }>} */ (items(p))) {
       const f = files.find(f => f.p === itemRel(p, x.id));
       if (f && f.state !== 'done') Object.assign(f, { key: x.key || '', title: x.title, status: x.status, assignee: x.assignee, waitsOn: x.waitsOn, drift: x.drift, state: x.state, reason: x.reason, flags: x.flags, pr: x.pr, idle: x.idle, idleTier: x.idleTier, parent: x.parent || '', blockedReason: firstBlockedReason(x.todos) });
@@ -240,7 +265,9 @@ function uiStateSnapshot() {
   return { bank: BANK, kinds: KINDS, files, trash, trashMaxAgeDays: cfg('trash.max_age_days'), dirty, held, ahead: a === '' ? null : +a, stamp: stampOf() };
 }
 
+/** @param {string | null} rel */
 const safe = rel => { try { const f = join(BANK, rel || ''), r = realpathSync(f); return r === f && bankFile(relative(BANK, r).split(sep).join('/')) && KINDS.some(k => r.startsWith(join(BANK, k) + sep)) && lstatSync(r).isFile() ? r : null; } catch { return null; } };
+/** @param {string} f */
 const taken = f => { try { lstatSync(f); return true; } catch { return false; } };
 
 async function checkState() {
@@ -252,22 +279,22 @@ async function contextState() {
   return { switchable: SWITCHABLE, off: SWITCHABLE.filter(n => offSet(BANK).has(n)), subagent: { switchable: SUBAGENT_SWITCHABLE, off: SUBAGENT_SWITCHABLE.filter(n => offSet(BANK, 'subagent').has(n)) }, shared };
 }
 
-/** @returns {[number, string]} */
+/** @param {string | null} id @param {string | null} p @returns {[number, string]} */
 function restore(id, p) {
   migrateTrash();
-  if (!/^\d+$/.test(id || '') || !new RegExp(`^(${KINDS.join('|')})/.+`).test(p || '') || !bankFile(p) || p.split('/').includes('..')) return [400, 'bad id or path'];
-  const src = join(trashDir(), id, p), dst = join(BANK, p);
+  if (!/^\d+$/.test(id || '') || !new RegExp(`^(${KINDS.join('|')})/.+`).test(p || '') || !bankFile(/** @type {string} */ (p)) || /** @type {string} */ (p).split('/').includes('..')) return [400, 'bad id or path'];
+  const src = join(trashDir(), /** @type {string} */ (id), /** @type {string} */ (p)), dst = join(BANK, /** @type {string} */ (p));
   if (!existsSync(src)) return [404, 'not in trash'];
   if (taken(dst)) return [409, `${p} exists again; delete or rename it first`];
-  let d = BANK; for (const s of dirname(p).split('/')) { d = join(d, s); try { if (lstatSync(d).isSymbolicLink()) return [400, 'symlinked dir']; } catch { break; } }
+  let d = BANK; for (const s of dirname(/** @type {string} */ (p)).split('/')) { d = join(d, s); try { if (lstatSync(d).isSymbolicLink()) return [400, 'symlinked dir']; } catch { break; } }
   move(src, dst);
-  if (!filesDeep(join(trashDir(), id), { soft: true }).length) rmSync(join(trashDir(), id), { recursive: true, force: true });
+  if (!filesDeep(join(trashDir(), /** @type {string} */ (id)), { soft: true }).length) rmSync(join(trashDir(), /** @type {string} */ (id)), { recursive: true, force: true });
   return [204, ''];
 }
 
-/** @returns {[number, string]} */
+/** @param {string | null} kind @returns {[number, string]} */
 function purgeKind(kind) {
-  if (!KINDS.includes(kind)) return [400, 'bad kind'];
+  if (!KINDS.includes(/** @type {string} */ (kind))) return [400, 'bad kind'];
   migrateTrash();
   const dir = trashDir();
   let entries;
@@ -275,7 +302,7 @@ function purgeKind(kind) {
   for (const ent of entries) {
     if (!ent.isDirectory() || !/^\d+$/.test(ent.name)) continue;
     const entryDir = join(dir, ent.name);
-    const kindDir = join(entryDir, kind);
+    const kindDir = join(entryDir, /** @type {string} */ (kind));
     if (taken(kindDir)) {
       try { rmSync(kindDir, { recursive: true, force: true }); } catch {}
     }
@@ -287,10 +314,13 @@ function purgeKind(kind) {
 }
 
 const server = createServer(async (req, res) => {
-  const u = new URL(req.url, 'http://x'), q = k => u.searchParams.get(k), { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
+  const u = new URL(/** @type {string} */ (req.url), 'http://x');
+  /** @param {string} k */
+  const q = k => u.searchParams.get(k);
+  const { port } = /** @type {import('node:net').AddressInfo} */ (server.address());
   /** @param {number} code @param {string | Buffer} [body] @param {string} [type] */
   const send = (code, body = '', type = 'text/plain; charset=utf-8') => { res.writeHead(code, { 'content-type': type, 'x-frame-options': 'DENY' }); res.end(body); };
-  if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(req.headers.host)) return send(403, 'bad host');
+  if (![`127.0.0.1:${port}`, `localhost:${port}`].includes(/** @type {string} */ (req.headers.host))) return send(403, 'bad host');
   if (req.method !== 'GET' && req.headers['x-bank'] !== '1') return send(403, 'missing x-bank header');
   if (req.method === 'GET' && (u.pathname === '/guide' || u.pathname.startsWith('/guide/'))) return guide(u.pathname, send);
   if (req.method === 'GET' && (u.pathname === '/overview' || u.pathname.startsWith('/overview/'))) return overview(u.pathname, send);
@@ -300,7 +330,10 @@ const server = createServer(async (req, res) => {
       case 'GET /api/state': {
         let curate = '';
         try { curate = (await import('./context.mjs')).curateNoticeLine(project(process.cwd())); } catch { }
-        const snapshot = uiStateSnapshot(), dirs = [], indexes = new Map();
+        const snapshot = uiStateSnapshot();
+        /** @type {string[]} */
+        const dirs = [];
+        const indexes = new Map();
         const files = snapshot.files.map(({ p, tracked, curated, ...rest }) => {
           const split = p.lastIndexOf('/'), dir = p.slice(0, split);
           if (!indexes.has(dir)) { indexes.set(dir, dirs.length); dirs.push(dir); }
@@ -315,7 +348,9 @@ const server = createServer(async (req, res) => {
       case 'GET /api/tab': {
         const k = q('k') ?? '';
         if (k && !KINDS.includes(k) && k !== 'kanban') return send(400, 'bad tab');
-        const { meta } = indexFiles(), out = {};
+        const { meta } = indexFiles();
+        /** @type {Record<string, unknown[]>} */
+        const out = {};
         for (const [p, m] of meta) if (!k || (k === 'kanban' ? p.includes('/backlog/') : p.startsWith(k + '/'))) out[p] = m;
         return send(200, JSON.stringify(out), 'application/json');
       }
@@ -326,7 +361,7 @@ const server = createServer(async (req, res) => {
         const proj = q('project') ?? '';
         if (!isProjectName(proj)) return send(400, 'bad project');
         const dir = join(BANK, 'work', proj, 'docs', 'audit-measures-dashboard');
-        const htmls = filesDeep(dir, /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: f => f.endsWith('.html') })));
+        const htmls = filesDeep(dir, /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: /** @param {string} f */ f => f.endsWith('.html') })));
         return htmls.length ? send(200, readFileSync(join(dir, htmls[htmls.length - 1])), 'text/html; charset=utf-8') : send(404, 'no dashboard');
       }
       case 'GET /api/search': {
@@ -346,8 +381,8 @@ const server = createServer(async (req, res) => {
       case 'GET /api/context': return send(200, JSON.stringify(await contextState()), 'application/json');
       case 'POST /api/context': {
         const n = q('name'), group = q('group') ?? 'main';
-        if (!['main', 'subagent'].includes(group) || !(group === 'subagent' ? SUBAGENT_SWITCHABLE : SWITCHABLE).includes(n) || !['on', 'off'].includes(q('set'))) return send(400, 'bad name or set');
-        setOff(BANK, [n], q('set') === 'off', group);
+        if (!['main', 'subagent'].includes(group) || !(group === 'subagent' ? SUBAGENT_SWITCHABLE : SWITCHABLE).includes(/** @type {string} */ (n)) || !['on', 'off'].includes(/** @type {string} */ (q('set')))) return send(400, 'bad name or set');
+        setOff(BANK, [/** @type {string} */ (n)], q('set') === 'off', group);
         return send(200, JSON.stringify(await contextState()), 'application/json');
       }
       case 'GET /api/guards': {
@@ -360,12 +395,15 @@ const server = createServer(async (req, res) => {
       case 'POST /api/backlog-status': {
         const it = backlogItemOf(q('p') ?? ''), to = q('status');
         if (!it || it.done || !isProjectName(it.proj)) return send(404, 'unknown item');
-        if (!ITEM_STATUSES.includes(to) || to === 'done') return send(400, `status must be one of ${ITEM_STATUSES.filter(s => s !== 'done').join('|')} (done: use backlog done)`);
-        const id = basename(q('p'), '.md'), flags = to === 'blocked' ? { '--comment': 'moved to blocked in bank ui', '--by': 'bank ui' } : { '--by': 'bank ui' };
+        if (!ITEM_STATUSES.includes(/** @type {string} */ (to)) || to === 'done') return send(400, `status must be one of ${ITEM_STATUSES.filter(s => s !== 'done').join('|')} (done: use backlog done)`);
+        const pStr = /** @type {string} */ (q('p'));
+        const id = basename(pStr, '.md');
+        /** @type {Record<string, string>} */
+        const flags = to === 'blocked' ? { '--comment': 'moved to blocked in bank ui', '--by': 'bank ui' } : { '--by': 'bank ui' };
         if (!okId(id) || !isOpen(it.proj, id)) return send(404, 'unknown item');
         const { applyStatus } = await import('./backlog.mjs');
-        if (to === 'todo' && !String(parse(readFileSync(join(BANK, q('p')), 'utf8'))?.fm?.['waits-on'] ?? '').trim()) flags['--waits-on'] = 'owner moved it to todo in bank ui';
-        const r = applyStatus({ proj: it.proj, hasFlag: k => k in flags, flag: k => flags[k] }, id, { isEditOnly: false, nextArg: to });
+        if (to === 'todo' && !String(parse(readFileSync(join(BANK, pStr), 'utf8'))?.fm?.['waits-on'] ?? '').trim()) flags['--waits-on'] = 'owner moved it to todo in bank ui';
+        const r = applyStatus({ proj: it.proj, hasFlag: k => k in flags, flag: k => flags[k] }, id, { isEditOnly: false, nextArg: /** @type {string} */ (to) });
         return r.ok ? send(200, JSON.stringify({ id, from: r.cur, status: r.next }), 'application/json') : send(409, r.error);
       }
       case 'POST /api/restore': return send(...restore(q('id'), q('p')));
@@ -375,9 +413,9 @@ const server = createServer(async (req, res) => {
         dashRegenRunning = true;
         try {
           await /** @type {Promise<void>} */ (new Promise((ok, no) => execFile(process.execPath, [join(repoRoot(), 'tools', 'audit-dashboard.mjs'), ...(q('offline') ? ['--offline'] : [])], { cwd: repoRoot(), env: { ...process.env, MEMORY_BANK: BANK }, timeout: cfg('audit.report_timeout_ms') + 60_000 }, (e, stdout, stderr) => e ? no(Object.assign(e, { stderr })) : ok())));
-        } catch (e) { dashRegenRunning = false; return send(500, String(e.stderr || e.message).slice(0, 500)); }
+        } catch (e) { const err = /** @type {Error & { stderr?: string }} */ (e); dashRegenRunning = false; return send(500, String(err?.stderr || err?.message).slice(0, 500)); }
         dashRegenRunning = false;
-        const htmls = filesDeep(join(BANK, 'work'), /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: f => /docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f) })));
+        const htmls = filesDeep(join(BANK, 'work'), /** @type {Parameters<typeof filesDeep>[1]} */ (/** @type {unknown} */ ({ soft: true, keep: /** @param {string} f */ f => /docs\/audit-measures-dashboard\/[^/]+\.html$/.test(f) })));
         return htmls.length ? send(200, JSON.stringify({ file: htmls[htmls.length - 1] }), 'application/json') : send(500, 'generated but no dashboard file found');
       }
       case 'POST /api/commit': {
@@ -388,10 +426,11 @@ const server = createServer(async (req, res) => {
       }
     }
     send(404, 'not found');
-  } catch (e) { send(500, e.message); }
+  } catch (e) { send(500, /** @type {Error} */ (e)?.message); }
 });
 
 const url = () => `http://127.0.0.1:${/** @type {import('node:net').AddressInfo | null} */ (server.address())?.port ?? PORT}`;
-const open = u => args.includes('--no-open') || execFile({ darwin: 'open', win32: 'explorer' }[process.platform] || 'xdg-open', [u], () => {});
+/** @param {string} u */
+const open = u => args.includes('--no-open') || execFile(/** @type {Record<string, string>} */ ({ darwin: 'open', win32: 'explorer' })[process.platform] || 'xdg-open', [u], () => {});
 server.on('error', e => { if (/** @type {NodeJS.ErrnoException} */ (e).code !== 'EADDRINUSE') throw e; console.log(`bank ui: port ${PORT} busy, assuming it is already running: ${url()}`); open(url()); });
 server.listen(PORT, '127.0.0.1', () => { console.log(`bank ui: ${url()} (bank ${BANK})`); open(url()); });
