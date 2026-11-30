@@ -134,7 +134,7 @@ test('session measures: split by platform, one result per ended week, pi named m
     mk('claude-code', 's3', 5, cutoffWeek),
     mk('claude-code', 's4', 4, postWeek),
   ];
-  const get = async (/** @type {string} */ id, /** @type {string} */ pf, week = preWeek) => { const v = (await measured(rows, id)).get(`${id}.${pf}|${week}`); assert.ok(v); return v; };
+  const get = async (/** @type {string} */ id, /** @type {string} */ pf, week = preWeek) => /** @type {NonNullable<ReturnType<Awaited<ReturnType<typeof measured>>['get']>>} */ ((await measured(rows, id)).get(`${id}.${pf}|${week}`));
   assert.equal((await get('session-cost-usd-per-week', 'claude-code')).value, 6);
   assert.equal((await get('sessions-per-week', 'claude-code')).value, 2);
   assert.equal((await get('session-cache-hit-share', 'claude-code')).value, 0.8);
@@ -204,7 +204,7 @@ test('session-cost: a session spanning two ended weeks is a row of the week of i
   const sessionCost = await sessionCostRows(args({ root, routerDb: router, opencodeDb: db }));
   assert.deepEqual(sessionCost.rows.filter(r => r.session.endsWith('span0002') || r.session === 'ses_span').map(r => [r.platform, r.week, r.cost]).sort(), [['claude-code', lastWeek, 3], ['opencode', lastWeek, 3]]);
   const out = await measured(sessionCost.rows, 'sessions-per-week', Date.parse(last) + 7 * DAY);
-  assert.deepEqual(['claude-code', 'opencode'].map(pf => { const v = out.get(`sessions-per-week.${pf}|${lastWeek}`); assert.ok(v); return v.value; }), [1, 1]);
+  assert.deepEqual(['claude-code', 'opencode'].map(pf => (/** @type {{ value: number | null }} */ (out.get(`sessions-per-week.${pf}|${lastWeek}`))).value), [1, 1]);
 });
 
 test('session-cost history: a session resumed in a later ended week keeps one row per platform, not a second one with its cumulative totals', async () => {
@@ -342,7 +342,7 @@ test('session-cost agy: ended weeks only, skipTmp, estimated cost, parent-week r
   ]);
   const { rows, missing } = await sessionCostRows(args({ bank: '/Users/example/bank', root: join(tmp(), 'none'), agyDir: dir }));
   const agy = rows.filter(r => r.platform === 'agy').sort((a, b) => a.session.localeCompare(b.session));
-  assert.deepEqual(agy.map(r => { const a = /** @type {{ session: string, parent?: string | null, agent: string | null, costEstimated?: boolean, unmatched: number, week: string }} */ (r); return [a.session, a.parent, a.agent, a.costEstimated, a.unmatched, a.week]; }), [
+  assert.deepEqual((/** @type {{ session: string, parent?: string | null, agent: string | null, costEstimated?: boolean, unmatched: number, week: string }[]} */ (agy)).map(r => [r.session, r.parent, r.agent, r.costEstimated, r.unmatched, r.week]), [
     ['agy_c', 'agy_p', null, true, 0, PAST_WEEK],
     ['agy_p', null, 'planner', true, 0, PAST_WEEK],
     ['agy_unk', null, null, true, 0, PAST_WEEK],

@@ -248,7 +248,7 @@ export function applyStatus(X, a, { isEditOnly, nextArg, author } = {}) {
 
   return mutateItem(proj, a, content => {
     const { fm, body } = parse(content);
-    const cur = fm && STATUSES.includes(/** @type {string} */ (fm.status)) ? /** @type {string} */ (fm.status) : '';
+    const cur = STATUSES.includes(/** @type {string} */ (fm?.status)) ? /** @type {string} */ (fm?.status) : '';
     if (fm && Object.hasOwn(fm, 'waits-on') && typeof fm['waits-on'] !== 'string' && !(hasFlag('--waits-on') && (isEditOnly || nextArg === 'todo'))) {
       return { ok: false, code: 2, error: `bank: backlog status: ${a}: malformed waits-on (expected string, not a list)` };
     }

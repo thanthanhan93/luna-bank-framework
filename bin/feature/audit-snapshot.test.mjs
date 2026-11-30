@@ -189,7 +189,7 @@ test('audit report: corrects-lines and recorded-mistakes split by log platform',
   log('1006', null, bad);
   assert.equal(snap(b).status, 0);
   const { results } = await runMeasures({ bank: b, ids: ['corrects-lines-per-month', 'recorded-mistakes'] });
-  const at = /** @type {(id: string, pf?: string) => typeof results[number]} */ ((id, pf) => { const v = results.find(r => r.id === `${id}.${mo}${pf ? `.${pf}` : ''}`); assert.ok(v); return v; });
+  const at = /** @type {(id: string, pf?: string) => typeof results[number]} */ ((id, pf) => /** @type {typeof results[number]} */ (results.find(r => r.id === `${id}.${mo}${pf ? `.${pf}` : ''}`)));
   assert.deepEqual([at('corrects-lines-per-month').value, at('corrects-lines-per-month').n], [8, 7], 'existing per-month result stays');
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => [at('corrects-lines-per-month', pf).value, at('corrects-lines-per-month', pf).n]), [[3, 2], [3, 3], [2, 2]]);
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => at('recorded-mistakes', pf).value), [2, 3, 2]);
