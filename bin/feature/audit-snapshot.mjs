@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BANK, ROOT } from '../infra/roots.mjs';
 import { cfg, DAY_MS } from '../infra/config.mjs';
+import { isBg } from '../infra/util.mjs';
 import { takeLock, lockToken, releaseLock } from '../infra/lock.mjs';
 import { appendRows, readHistory, lastSnapshotAt, lastEndedWeek, migrateAudit, HISTORY_REL } from '../entity/audit-history.mjs';
 import { auditDir, initCacheDir } from '../entity/cache.mjs';
@@ -70,6 +71,7 @@ export async function snapshot(bank = BANK, now = Date.now()) {
 /** @param {string[]} argv */
 export async function auditMain([sub, ...args]) {
   if (sub !== 'snapshot') { console.error('usage: bank.mjs audit snapshot [--due] [--bg] | audit report [--id x] [--all] [--json] [--offline] | audit report --pr <n> [--json] | audit judge [--week YYYY-Www] [--id J<n>] [--json]'); return 2; }
+  if (isBg()) return 0; // headless curate role runs fire SessionStart hooks; skip snapshot under BANK_BG=1
   const due = args.includes('--due'), bg = args.includes('--bg');
   if (!existsSync(BANK)) { if (!bg) console.error(`bank: audit: no bank at ${BANK}`); return bg ? 0 : 1; }
   if (bg) {
