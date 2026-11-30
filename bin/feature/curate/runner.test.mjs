@@ -4,7 +4,7 @@ import { EventEmitter } from 'node:events';
 import { mkdtempSync, writeFileSync, readFileSync, realpathSync, existsSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ROLES, BARE_NOTE, agentsJson, claudeArgv, runnerEnv, parseResult, resultText, spawnRole } from './runner.mjs';
+import { ROLES, BARE_NOTE, agentsJson, claudeArgv, agyArgv, runnerEnv, parseResult, resultText, spawnRole } from './runner.mjs';
 import { parse, bodyOf } from '../../infra/frontmatter.mjs';
 import { ROOT } from '../../infra/roots.mjs';
 import { SYSTEM_SKILLS_DIR, FRAMEWORK_SKILLS_DIR, FRAMEWORK_COMMANDS_DIR, skillsHome } from '../../entity/skill.mjs';
@@ -284,4 +284,77 @@ test('spawnRole: a fresh call over an earlier output can create the file again (
   const r = await callSpawnRole({ role: 'extractor', runDir: d, bank: tmp(), prompt: 'p', out: f, spawnImpl: fakeSpawn(c => { editCreate(); c.stdout.emit('data', stdout); c.emit('close', 0); }) });
   assert.deepEqual(r, { ok: true, code: 0, costUsd: 0.02 });
   assert.equal(readFileSync(f, 'utf8'), '{"new":1}');
+});
+
+test('agyArgv: embeds agent body without BARE_NOTE, reads model per role from cfg, realpath settings without globs', () => {
+  const runDir = tmp(), bank = tmp();
+  const prev = process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL;
+  try {
+    delete process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL;
+    const a = agyArgv({ role: 'extractor', runDir, bank, prompt: 'do it' });
+    const after = (/** @type {string} */ f) => a[a.indexOf(f) + 1];
+    assert.equal(a[0], '-p');
+    const body = bodyOf(readFileSync(agentFile('curate-extractor'), 'utf8')).trim();
+    assert.ok(a[1].startsWith(body), 'prompt starts with agent body');
+    assert.ok(a[1].endsWith('do it'), 'prompt ends with caller prompt');
+    assert.ok(!a[1].includes(BARE_NOTE), 'no BARE_NOTE in agy prompt');
+    assert.equal(after('--model'), cfg('curate.agy_extractor_model'));
+    assert.equal(after('--output-format'), 'stream-json');
+    assert.ok(a.includes('--disable-slash-commands'));
+    assert.ok(a.includes('--sandbox'));
+
+    const settings = JSON.parse(after('--settings'));
+    const rd = realpathSync(runDir), bk = realpathSync(bank);
+    assert.deepEqual(settings, {
+      permissions: {
+        allow: [`write_file(${rd})`, `edit_file(${rd})`],
+        deny: [`write_file(${bk})`, `edit_file(${bk})`],
+      },
+    });
+    for (const p of [...settings.permissions.allow, ...settings.permissions.deny]) {
+      assert.ok(!p.includes('/**'), `no glob in settings path: ${p}`);
+    }
+
+    process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL = 'custom-agy-model';
+    assert.equal(agyArgv({ role: 'extractor', runDir, bank, prompt: 'p' }).at(a.indexOf('--model') + 1), 'custom-agy-model');
+    assert.equal(agyArgv({ role: 'writer', runDir, bank, prompt: 'p' })[a.indexOf('--model') + 1], cfg('curate.agy_writer_model'));
+    assert.equal(agyArgv({ role: 'drafter', runDir, bank, prompt: 'p' })[a.indexOf('--model') + 1], cfg('curate.agy_drafter_model'));
+  } finally {
+    if (prev === undefined) delete process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL;
+    else process.env.BANK_CURATE_AGY_EXTRACTOR_MODEL = prev;
+  }
+});
+
+test('spawnRole: backend=agy spawns agy binary with agyArgv; default spawns claude with claudeArgv', async () => {
+  const runDir = tmp(), bank = tmp();
+  const prevBackend = process.env.BANK_CURATE_BACKEND;
+  const prevBin = process.env.BANK_AGY_BIN;
+  /** @type {Array<{ cmd: string, args: string[] }>} */
+  const calls = [];
+  const captureSpawn = /** @type {typeof import('node:child_process').spawn} */ (/** @type {unknown} */ ((/** @type {string} */ cmd, /** @type {string[]} */ args) => {
+    calls.push({ cmd, args });
+    return fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); })(cmd, args);
+  }));
+  try {
+    delete process.env.BANK_CURATE_BACKEND;
+    delete process.env.BANK_AGY_BIN;
+    await callSpawnRole({ role: 'extractor', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
+    assert.equal(calls[0].cmd, 'claude');
+    assert.deepEqual(calls[0].args, claudeArgv({ role: 'extractor', runDir, bank, prompt: 'p' }));
+
+    process.env.BANK_CURATE_BACKEND = 'agy';
+    await callSpawnRole({ role: 'writer', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
+    assert.equal(calls[1].cmd, 'agy');
+    assert.deepEqual(calls[1].args, agyArgv({ role: 'writer', runDir, bank, prompt: 'p' }));
+
+    process.env.BANK_AGY_BIN = '/custom/bin/agy';
+    await callSpawnRole({ role: 'drafter', runDir, bank, prompt: 'p', spawnImpl: captureSpawn });
+    assert.equal(calls[2].cmd, '/custom/bin/agy');
+    assert.deepEqual(calls[2].args, agyArgv({ role: 'drafter', runDir, bank, prompt: 'p' }));
+  } finally {
+    if (prevBackend === undefined) delete process.env.BANK_CURATE_BACKEND;
+    else process.env.BANK_CURATE_BACKEND = prevBackend;
+    if (prevBin === undefined) delete process.env.BANK_AGY_BIN;
+    else process.env.BANK_AGY_BIN = prevBin;
+  }
 });

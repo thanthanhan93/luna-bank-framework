@@ -65,6 +65,37 @@ export function claudeArgv({ role, runDir, bank, prompt }) {
     ...(r.effort ? ['--effort', r.effort] : [])];
 }
 
+/** @type {Record<CurateRole, string>} */
+const AGY_MODEL_KEYS = {
+  extractor: 'curate.agy_extractor_model',
+  writer: 'curate.agy_writer_model',
+  drafter: 'curate.agy_drafter_model',
+};
+
+/**
+ * @param {{ role: CurateRole, runDir: string, bank: string, prompt: string }} opts
+ * @returns {string[]}
+ */
+export function agyArgv({ role, runDir, bank, prompt }) {
+  const { body } = parse(readFileSync(join(AGENT_DIR, `${ROLES[role].agent}.md`), 'utf8'));
+  const realRun = realOrSelf(runDir);
+  const realBank = realOrSelf(bank);
+  const settings = {
+    permissions: {
+      allow: [`write_file(${realRun})`, `edit_file(${realRun})`],
+      deny: [`write_file(${realBank})`, `edit_file(${realBank})`],
+    },
+  };
+  return [
+    '-p', `${body.trim()}\n\n${prompt}`,
+    '--model', cfg(AGY_MODEL_KEYS[role]),
+    '--output-format', 'stream-json',
+    '--disable-slash-commands',
+    '--sandbox',
+    '--settings', JSON.stringify(settings),
+  ];
+}
+
 export function runnerEnv(env = process.env) {
   const rest = /** @type {Record<string, string | undefined>} */ ({ ...bgEnv(env) });
   delete rest.ANTHROPIC_BASE_URL;
@@ -200,7 +231,11 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
     let c;
     try {
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
-      c = spawnImpl('claude', claudeArgv({ role, runDir, bank, prompt }), { cwd: runDir, env: runnerEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      const isAgy = cfg('curate.backend') === 'agy';
+      const bin = isAgy ? cfg('paths.agy_bin') : 'claude';
+      const argv = isAgy ? agyArgv({ role, runDir, bank, prompt }) : claudeArgv({ role, runDir, bank, prompt });
+      const env = isAgy ? bgEnv() : runnerEnv();
+      c = spawnImpl(bin, argv, { cwd: runDir, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     } catch (e) { return fin({ ok: false, code: null, error: /** @type {Error} */ (e).message }); }
     timer = setTimeout(() => {
       timedOut = true;
