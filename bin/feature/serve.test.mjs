@@ -11,29 +11,54 @@ import { tmp, mkput, mkbank, mkrepo, g, putGuard, putSignals, spawnBank } from '
 import { today } from '../infra/time.mjs';
 
 let putAge = 0;
+/** @param {string} root @param {string} rel @param {string} s @param {number} [age] */
 const put = (root, rel, s, age = putAge) => mkput(age)(root, rel, s);
+/** @typedef {{ p: string, tracked: boolean, curated?: boolean, state?: string, drift?: string, flags?: unknown[], [k: string]: unknown }} UnpackedFile */
+/** @typedef {{ files: UnpackedFile[], trash: Array<{ id: string, p: string }>, dirs: string[], [k: string]: unknown }} UnpackedState */
+/** @param {{ dirs: string[], files: Array<[number, string, number, Record<string, unknown>?]>, trash: Array<{ id: string, p: string }>, [k: string]: unknown }} s @returns {UnpackedState} */
 const unpackState = s => ({ ...s, files: s.files.map(([dir, name, flags, rest]) => ({ ...rest, p: s.dirs[dir] + "/" + name, tracked: !!(flags & 1), ...((flags & 6) ? { curated: !!(flags & 2) } : {}) })) });
 
 const SCRIPT = new URL('./serve.mjs', import.meta.url).pathname;
 const SERVE_HTML = readFileSync(new URL('./serve.html', import.meta.url), 'utf8');
 const SERVE_SCRIPT = new vm.Script(SERVE_HTML.slice(SERVE_HTML.indexOf('<script>') + 8, SERVE_HTML.lastIndexOf('</script>')));
+/** @param {number} port @param {string} path @param {string} host */
 const raw = (port, path, host) => new Promise((ok, no) => request({ port, path, headers: { host } }, r => { r.resume(); ok(r.statusCode); }).on('error', no).end());
 
+/** @param {string} d @param {string | null} [keep] */
 const clearDir = (d, keep = null) => {
   if (!existsSync(d)) return;
   for (const e of readdirSync(d)) if (e !== keep) rmSync(join(d, e), { recursive: true, force: true });
 };
 
-let sharedSrv, sharedBase, sharedPort, sharedBank, sharedTrash;
-let sharedGitSrv, sharedGitBase, sharedGitBank, sharedGitTrash, sharedGitHead;
+/** @type {import('node:child_process').ChildProcess} */
+let sharedSrv;
+/** @type {string} */
+let sharedBase;
+/** @type {string} */
+let sharedBank;
+/** @type {string} */
+let sharedTrash;
+/** @type {number} */
+let sharedPort;
+/** @type {import('node:child_process').ChildProcess} */
+let sharedGitSrv;
+/** @type {string} */
+let sharedGitBase;
+/** @type {string} */
+let sharedGitBank;
+/** @type {string} */
+let sharedGitTrash;
+/** @type {string} */
+let sharedGitHead;
 
+/** @param {string} bank @param {Record<string, string | undefined>} [extraEnv] */
 const startSrv = async (bank, extraEnv = {}) => {
   /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, MEMORY_BANK: bank, ...extraEnv };
   if (!('BANK_TRASH' in extraEnv)) delete env.BANK_TRASH;
   const srv = spawn('node', [SCRIPT, '0', '--no-open'], { env });
   const [line] = await once(srv.stdout, 'data');
-  const port = +String(line).match(/:(\d+)/)[1];
+  const port = +/** @type {RegExpMatchArray} */ (String(line).match(/:(\d+)/))[1];
   return { srv, port, base: `http://127.0.0.1:${port}` };
 };
 
@@ -86,6 +111,7 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   put(bank, 'work/p/backlog/a-taken.md', '# a\n- [ ] do\n'); put(bank, 'work/p/backlog/a-taken.claim', 'sess1\ncheckout: /nonexistent/bogus\nlinked: 2026-11-01T00:00:00.000Z\n');
   put(bank, 'work/p/backlog/b-blocked.md', '# b\n- [ ] do (blocked: x)\n'); put(bank, 'work/p/backlog/c-plain.md', '# c\n- [ ] do\n');
   symlinkSync(out, join(bank, 'rules/global/link.md'));
+  /** @param {string} path @param {string} [method] @param {Record<string, string>} [h] */
   const call = (path, method = 'GET', h = /** @type {Record<string, string>} */ ({ 'x-bank': '1' })) => fetch(base + path, { method, headers: h });
   const st = async () => unpackState(await (await call('/api/state')).json());
 
@@ -99,8 +125,10 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   assert.deepEqual(Object.keys(JSON.parse(knowledgeText)).sort(), ['knowledge/p/note-a.md', 'knowledge/p/note-list.md']);
   assert.deepEqual(s.files.map(f => f.p).sort(), ['docs/q/z.json', 'knowledge/p/note-a.md', 'knowledge/p/note-list.md', 'rules/global/r.md', 'work/p/backlog/a-taken.md', 'work/p/backlog/b-blocked.md', 'work/p/backlog/c-plain.md', 'work/p/docs/x/2026-01-01-y-plan.md', 'work/p/docs/x/2026-01-01-y-report.html', 'work/p/docs/x/2026-01-02-z-report.html']);
 
-  const stOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`).state;
-  const itOf = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`);
+  /** @param {string} n */
+  const stOf = n => /** @type {UnpackedFile} */ (s.files.find(f => f.p === `work/p/backlog/${n}.md`)).state;
+  /** @param {string} n */
+  const itOf = n => /** @type {UnpackedFile} */ (s.files.find(f => f.p === `work/p/backlog/${n}.md`));
   assert.equal(stOf('a-taken'), 'idle'); assert.equal(itOf('a-taken').drift, 'checkout missing');
   assert.equal(stOf('b-blocked'), 'open'); assert.deepEqual(itOf('b-blocked').flags, []); assert.equal(stOf('c-plain'), 'open');
   const meta = await (await call('/api/tab')).json();
@@ -112,14 +140,14 @@ test('serve: list+refs, read, delete to trash, restore; refuses traversal, symli
   assert.equal(await (await call('/api/file?p=rules/global/r.md')).text(), 'RULE ONE, see note-a\n');
   assert.equal((await call('/')).status, 200);
   const html = await call('/api/file?p=work/p/docs/x/2026-01-01-y-report.html');
-  assert.equal(await html.text(), '<title>Hi &amp; page</title><p>hi</p>\n'); assert.equal(meta['work/p/docs/x/2026-01-01-y-report.html'][0], 'Hi & page'); assert.equal(meta['docs/q/z.json'][0], ''); assert.match(html.headers.get('content-type'), /^text\/plain/);
+  assert.equal(await html.text(), '<title>Hi &amp; page</title><p>hi</p>\n'); assert.equal(meta['work/p/docs/x/2026-01-01-y-report.html'][0], 'Hi & page'); assert.equal(meta['docs/q/z.json'][0], ''); assert.match(/** @type {string} */ (html.headers.get('content-type')), /^text\/plain/);
   const page = await call('/api/open?p=work/p/docs/x/2026-01-01-y-report.html');
-  assert.match(page.headers.get('content-type'), /^text\/html/); assert.equal(page.headers.get('content-security-policy'), 'sandbox allow-scripts'); assert.equal(page.headers.get('x-frame-options'), 'DENY');
+  assert.match(/** @type {string} */ (page.headers.get('content-type')), /^text\/html/); assert.equal(page.headers.get('content-security-policy'), 'sandbox allow-scripts'); assert.equal(page.headers.get('x-frame-options'), 'DENY');
   assert.equal((await call('/api/open?p=work/p/docs/x/2026-01-01-y-plan.md')).status, 404);
   assert.equal((await call('/api/file?p=knowledge/p/stray.txt')).status, 404);
   assert.equal((await call('/api/file?p=work/p/docs/x/.DS_Store')).status, 404);
   assert.equal((await call('/api/file?p=work/p/docs/x/2026-01-01-y-report.html', 'DELETE')).status, 204);
-  const hid = (await st()).trash.find(x => x.p === 'work/p/docs/x/2026-01-01-y-report.html').id;
+  const hid = /** @type {{ id: string }} */ ((await st()).trash.find(x => x.p === 'work/p/docs/x/2026-01-01-y-report.html')).id;
   assert.equal((await call(`/api/restore?id=${hid}&p=work/p/docs/x/2026-01-01-y-report.html`, 'POST')).status, 204);
   assert.ok(existsSync(join(bank, 'work/p/docs/x/2026-01-01-y-report.html')));
 
@@ -156,7 +184,7 @@ test('serve: /api/dashboard serves the newest generated dashboard html per proje
   put(bank, 'work/p/docs/other/2026-11-26-not-a-dashboard.html', '<title>other dir</title>\n');
   const r = await fetch(base + '/api/dashboard?project=p');
   assert.equal(r.status, 200);
-  assert.match(r.headers.get('content-type'), /^text\/html/);
+  assert.match(/** @type {string} */ (r.headers.get('content-type')), /^text\/html/);
   assert.equal(await r.text(), '<title>new</title>\n');
   assert.equal((await fetch(base + '/api/dashboard?project=other')).status, 404);
   assert.equal((await fetch(base + '/api/dashboard?project=..')).status, 400);
@@ -166,6 +194,7 @@ test('serve: /api/dashboard serves the newest generated dashboard html per proje
 test('serve.html: Measures header button opens /api/dashboard for the newest dashboard project in a new tab and hides without one', () => {
   const html = serveHtml();
   const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
+  /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
       tagName: tag.toUpperCase(),
@@ -174,12 +203,14 @@ test('serve.html: Measures header button opens /api/dashboard for the newest das
       textContent: '',
       value: '',
       checked: false,
-      style: {},
+      style: /** @type {Record<string, string>} */ ({}),
       children: [],
-      attrs: {},
-      onclick: null,
+      attrs: /** @type {Record<string, string>} */ ({}),
+      onclick: /** @type {(() => void) | null} */ (null),
       classList: { toggle() {}, add() {}, remove() {} },
+      /** @param {string} k @param {unknown} v */
       setAttribute(k, v) { node.attrs[k] = String(v); },
+      /** @param {string} k */
       getAttribute(k) { return node.attrs[k] ?? null; },
       append() {},
       replaceChildren() {},
@@ -192,12 +223,20 @@ test('serve.html: Measures header button opens /api/dashboard for the newest das
   const btn = makeNode('button', 'measures-btn');
   const ids = new Map([['measures-btn', btn]]);
   const ctx = vm.createContext({
-    document: { getElementById: id => ids.get(id) || makeNode('div', id), createElement: tag => makeNode(tag) },
+    document: {
+      /** @param {string} id */
+      getElementById: id => ids.get(id) || makeNode('div', id),
+      /** @param {string} tag */
+      createElement: tag => makeNode(tag),
+    },
     window: {},
     location: { hash: '' },
     localStorage: { getItem: () => null, setItem() {} },
     fetch: async () => ({ ok: false, json: async () => ({ files: [], trash: [], kinds: [] }) }),
-    Event: class Event { constructor(t) { this.type = t; } },
+    Event: class Event {
+      /** @param {string} t */
+      constructor(t) { this.type = t; }
+    },
     encodeURIComponent,
     Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
   });
@@ -207,7 +246,9 @@ test('serve.html: Measures header button opens /api/dashboard for the newest das
   assert.equal(btn.style.display, 'none');
   assert.equal(btn.onclick, null);
 
+  /** @type {unknown[]} */
   const opened = [];
+  /** @param {string} u @param {string} t @param {string} rel */
   ctx.window.open = (u, t, rel) => opened.push([u, t, rel]);
   vm.runInContext(`S = { files: [
     { p: 'knowledge/p/note.md' },
@@ -217,7 +258,8 @@ test('serve.html: Measures header button opens /api/dashboard for the newest das
   ] }; syncMeasures();`, ctx);
   assert.equal(btn.style.display, '');
   assert.equal(typeof btn.onclick, 'function');
-  btn.onclick();
+  assert.ok(btn.onclick);
+  /** @type {() => void} */ (btn.onclick)();
   assert.deepEqual(opened, [['/api/dashboard?project=p', '_blank', 'noopener']]);
 });
 
@@ -259,15 +301,17 @@ test('serve: skills layer is listed and deletable/restorable; backlog items carr
   put(bank, 'work/p/backlog/run-drift.claim', 'sess1\ncheckout: /nonexistent/bogus\nlinked: 2026-11-01T00:00:00.000Z\n');
   put(bank, 'work/p/backlog/blk-item.md', '---\nkind: fix\nstatus: blocked\nassignee: dispatcher\n---\n# pb\n- [ ] do\n');
   put(bank, 'work/p/backlog/plain.md', '---\nstatus: ready\nassignee: claude\n---\n# plain\n- [ ] do (blocked: y)\n- [ ] more when x\n');
+  /** @param {string} path @param {string} [method] */
   const call = (path, method = 'GET') => fetch(base + path, { method, headers: { 'x-bank': '1' } });
   const st = async () => unpackState(await (await call('/api/state')).json());
   let s = await st();
   assert.deepEqual(s.kinds, ['rules', 'knowledge', 'work', 'docs', 'skills']);
   assert.ok(s.files.some(f => f.p === sk));
-  const skf = s.files.find(f => f.p === sk);
+  const skf = /** @type {UnpackedFile} */ (s.files.find(f => f.p === sk));
   assert.equal(skf.dir, undefined);
   assert.equal((await (await call('/api/tab?k=skills')).json())[sk][0], 'd');
-  const byId = n => s.files.find(f => f.p === `work/p/backlog/${n}.md`);
+  /** @param {string} n */
+  const byId = n => /** @type {UnpackedFile} */ (s.files.find(f => f.p === `work/p/backlog/${n}.md`));
   assert.equal(byId('todo-item').status, 'todo'); assert.equal(byId('todo-item').waitsOn, 'blocker'); assert.equal(byId('todo-item').drift, ''); assert.deepEqual(byId('todo-item').flags, []);
   assert.equal(byId('run-drift').status, 'running'); assert.equal(byId('run-drift').assignee, 'antigravity'); assert.equal(byId('run-drift').drift, 'checkout missing');
   assert.equal(byId('blk-item').status, 'blocked'); assert.equal(byId('blk-item').assignee, 'dispatcher'); assert.equal(byId('blk-item').drift, '');
@@ -298,11 +342,11 @@ test('serve: /api/search returns hits and handles empty q', async () => {
   });
   try {
     const [line] = await once(srv.stdout, 'data');
-    const port = +String(line).match(/:(\d+)/)[1], base = `http://127.0.0.1:${port}`;
+    const port = +/** @type {RegExpMatchArray} */ (String(line).match(/:(\d+)/))[1], base = `http://127.0.0.1:${port}`;
     const searchRes = await (await fetch(`${base}/api/search?q=DistinctiveQuokkaWord`)).json();
     assert.ok(typeof searchRes.status === 'string');
     assert.ok(Array.isArray(searchRes.hits));
-    assert.ok(searchRes.hits.some(h => h.path === 'knowledge/p/note.md'));
+    assert.ok(searchRes.hits.some(/** @param {{ path: string }} h */ h => h.path === 'knowledge/p/note.md'));
 
     const emptyRes = await (await fetch(`${base}/api/search?q=`)).json();
     assert.deepEqual(emptyRes, { status: '', hits: [] });
@@ -398,14 +442,15 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
   const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
   put(bank, 'rules/p/r.md', 'PROJECT RULE\n');
+  /** @param {string} q @param {Record<string, string>} [h] */
   const post = (q, h = /** @type {Record<string, string>} */ ({ 'x-bank': '1' })) => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: h });
 
   const c = await (await fetch(`${base}/api/check`)).json();
   assert.ok(Array.isArray(c.bad) && Array.isArray(c.warn));
-  assert.ok(c.sizes.some(z => z.scope === 'global'));
+  assert.ok(c.sizes.some(/** @param {{ scope: string }} z */ z => z.scope === 'global'));
   assert.ok(c.shared.glossary > 0 && c.shared.protocol > 0 && c.shared.globalRules > 0 && c.shared.globalSkills >= 0);
-  assert.ok(c.sizes.some(z => z.scope === 'p'));
-  const t0 = c.sizes.find(z => z.scope === c.scope).session;
+  assert.ok(c.sizes.some(/** @param {{ scope: string }} z */ z => z.scope === 'p'));
+  const t0 = c.sizes.find(/** @param {{ scope: string }} z */ z => z.scope === c.scope).session;
 
   let x = await (await fetch(`${base}/api/context`)).json();
   assert.deepEqual(x.switchable, ['rules', 'index', 'skills']);
@@ -414,7 +459,7 @@ test('serve: /api/check returns checkData and /api/context reads and writes the 
 
   x = await (await post('name=index&set=off')).json();
   assert.deepEqual(x.off, ['index']);
-  const s1 = (await (await fetch(`${base}/api/check`)).json()).sizes.find(z => z.scope === c.scope);
+  const s1 = (await (await fetch(`${base}/api/check`)).json()).sizes.find(/** @param {{ scope: string }} z */ z => z.scope === c.scope);
   assert.equal(s1.session, t0 - s1.index);
   assert.equal(readFileSync(join(bank, '.cache/context-off'), 'utf8'), 'index\n');
   const cli = spawnBank(['context', 'index'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: tmp() });
@@ -432,12 +477,15 @@ test('serve: /api/check row carries parts and session that move with the switche
   const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
   put(bank, 'knowledge/p/n.md', '---\nsource: x\ncreated: 2026-01-01\nsummary: NOTE\n---\nbody\n');
+  /** @param {string} q */
   const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
-  const rowOf = async () => { const c = await (await fetch(`${base}/api/check`)).json(); return { c, row: c.sizes.find(z => z.scope === c.scope) }; };
+  const rowOf = async () => { const c = await (await fetch(`${base}/api/check`)).json(); return { c, row: c.sizes.find(/** @param {{ scope: string }} z */ z => z.scope === c.scope) }; };
 
   let { c, row } = await rowOf();
   assert.ok(row.parts);
-  const sh = c.shared, sum = r => sh.glossary + sh.protocol + sh.globalRules + sh.globalSkills + r.parts.rules + r.parts.skills + r.parts.index;
+  const sh = c.shared;
+  /** @param {{ parts: { rules: number, skills: number, index: number } }} r */
+  const sum = r => sh.glossary + sh.protocol + sh.globalRules + sh.globalSkills + r.parts.rules + r.parts.skills + r.parts.index;
   assert.equal(row.session, sum(row));
 
   const before = row;
@@ -456,6 +504,7 @@ test('serve: /api/check row carries parts and session that move with the switche
 test('serve: /api/context group=subagent reads and writes context-off-subagent, rejects works', async () => {
   const { bank, base } = useBank();
   put(bank, 'rules/global/r.md', 'RULE ONE\n');
+  /** @param {string} q */
   const post = q => fetch(`${base}/api/context?${q}`, { method: 'POST', headers: { 'x-bank': '1' } });
   const subFile = join(bank, '.cache/context-off-subagent');
 
@@ -515,6 +564,7 @@ test('serve.html: workType supports draft and preserves historical doc types', (
   assert.equal(workType('docs/p/proposals/2026-11-22-x-proposal.md'), '');
 
   const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
+  /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
       tagName: tag.toUpperCase(),
@@ -524,16 +574,24 @@ test('serve.html: workType supports draft and preserves historical doc types', (
       textContent: '',
       value: '',
       checked: false,
-      style: {},
-      children: [],
-      attrs: {},
+      style: /** @type {Record<string, string>} */ ({}),
+      children: /** @type {unknown[]} */ ([]),
+      attrs: /** @type {Record<string, string>} */ ({}),
       get firstChild() { return node.children[0] || null; },
-      classList: { toggle() {}, add() {}, remove() {}, contains: c => node.className.split(/\s+/).includes(c) },
+      classList: {
+        toggle() {}, add() {}, remove() {},
+        /** @param {string} c */
+        contains: c => node.className.split(/\s+/).includes(c),
+      },
+      /** @param {string} k @param {unknown} v */
       setAttribute(k, v) { node.attrs[k] = String(v); },
+      /** @param {string} k */
       getAttribute(k) { return node.attrs[k] ?? null; },
+      /** @param {...unknown} xs */
       append(...xs) {
         for (const x of xs) if (x != null && x !== false) node.children.push(typeof x === 'string' ? { nodeType: 3, textContent: x, children: [] } : x);
       },
+      /** @param {...unknown} xs */
       replaceChildren(...xs) { node.children = []; node.append(...xs); },
       querySelectorAll() { return []; },
       querySelector() { return null; },
@@ -547,12 +605,20 @@ test('serve.html: workType supports draft and preserves historical doc types', (
   }
   ids.get('s').value = 'created';
   const ctx = vm.createContext({
-    document: { getElementById: id => ids.get(id) || makeNode('div', id), createElement: tag => makeNode(tag) },
+    document: {
+      /** @param {string} id */
+      getElementById: id => ids.get(id) || makeNode('div', id),
+      /** @param {string} tag */
+      createElement: tag => makeNode(tag),
+    },
     window: {},
     location: { hash: '' },
     localStorage: { getItem: () => null, setItem() {} },
     fetch: async () => ({ ok: false, json: async () => ({ files: [], trash: [], kinds: [] }) }),
-    Event: class Event { constructor(t) { this.type = t; } },
+    Event: class Event {
+      /** @param {string} t */
+      constructor(t) { this.type = t; }
+    },
     encodeURIComponent,
     Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
   });
@@ -562,6 +628,7 @@ test('serve.html: workType supports draft and preserves historical doc types', (
     row({ p: 'work/p/docs/x/2026-11-22-y-draft.md', dir: 'work/p/docs/x', summary: '', created: '2026-11-22', mtime: '2026-11-22' }, false),
     row({ p: 'work/p/docs/x/2026-11-22-y-proposal.md', dir: 'work/p/docs/x', summary: '', created: '2026-11-22', mtime: '2026-11-22' }, false),
   ]`, ctx);
+  /** @param {any} n @param {(n: any) => boolean} pred @param {any[]} [out] */
   const walk = (n, pred, out = []) => {
     if (pred(n)) out.push(n);
     for (const c of n.children || []) walk(c, pred, out);
@@ -591,7 +658,8 @@ test('serve: /api/state reports closed PR drift on review with worktree, no drif
     'srvd/run-nowt': { pr: 16, prState: 'OPEN', base: 'main', at: '2026-11-21T00:00:00.000Z', ghOk: true },
   }));
   const s = unpackState(await (await fetch(`${base}/api/state`, { headers: { 'x-bank': '1' } })).json());
-  const byId = n => s.files.find(f => f.p === `work/srvd/backlog/${n}.md`);
+  /** @param {string} n */
+  const byId = n => /** @type {UnpackedFile} */ (s.files.find(f => f.p === `work/srvd/backlog/${n}.md`));
   assert.equal(byId('rev-closed').drift, 'closed PR');
   assert.equal(byId('rev-closed').pr, 12);
   assert.equal(byId('run-fix').drift, '');
@@ -603,6 +671,7 @@ test('serve: /api/state reports closed PR drift on review with worktree, no drif
 test('serve.html: dashboard Open work displays drift chips alongside status chips', () => {
   const html = serveHtml();
   const script = html.slice(html.indexOf('<script>') + 8, html.lastIndexOf('</script>')).replace(/\bload\(\);\s*$/, '');
+  /** @param {string} tag @param {string} [id] */
   const makeNode = (tag, id = '') => {
     const node = {
       tagName: tag.toUpperCase(),
@@ -611,14 +680,18 @@ test('serve.html: dashboard Open work displays drift chips alongside status chip
       textContent: '',
       value: '',
       checked: false,
-      style: {},
-      children: [],
-      attrs: {},
+      style: /** @type {Record<string, string>} */ ({}),
+      children: /** @type {unknown[]} */ ([]),
+      attrs: /** @type {Record<string, string>} */ ({}),
       get firstChild() { return node.children[0] || null; },
       classList: { toggle() {}, add() {}, remove() {} },
+      /** @param {string} k @param {unknown} v */
       setAttribute(k, v) { node.attrs[k] = String(v); },
+      /** @param {string} k */
       getAttribute(k) { return node.attrs[k] ?? null; },
+      /** @param {...unknown} xs */
       append(...xs) { for (const x of xs) if (x != null) node.children.push(typeof x === 'string' ? { tagName: '#text', textContent: x, children: [] } : x); },
+      /** @param {...unknown} xs */
       replaceChildren(...xs) { node.children = []; node.append(...xs); },
       querySelectorAll() { return []; },
       querySelector() { return null; },
@@ -631,12 +704,20 @@ test('serve.html: dashboard Open work displays drift chips alongside status chip
     ids.set(id, makeNode('div', id));
   }
   const ctx = vm.createContext({
-    document: { getElementById: id => ids.get(id) || makeNode('div', id), createElement: tag => makeNode(tag) },
+    document: {
+      /** @param {string} id */
+      getElementById: id => ids.get(id) || makeNode('div', id),
+      /** @param {string} tag */
+      createElement: tag => makeNode(tag),
+    },
     window: {},
     location: { hash: '' },
     localStorage: { getItem: () => null, setItem() {} },
     fetch: async () => ({ ok: false, json: async () => ({ files: [], trash: [], kinds: [] }) }),
-    Event: class Event { constructor(t) { this.type = t; } },
+    Event: class Event {
+      /** @param {string} t */
+      constructor(t) { this.type = t; }
+    },
     encodeURIComponent,
     Set, Map, Array, Object, String, Number, Boolean, RegExp, JSON, Date, Math,
   });
@@ -651,13 +732,16 @@ test('serve.html: dashboard Open work displays drift chips alongside status chip
       { p: 'work/p/backlog/run-fix.md', status: 'running', assignee: 'antigravity', drift: '', pr: 15, created: '2026-11-18', mtime: '2026-11-18' },
     ],
   })}; dash();`, ctx);
+  /** @param {Record<string, unknown>} n @param {(n: Record<string, unknown>) => boolean} pred @param {Record<string, unknown>[]} [out] */
   const walk = (n, pred, out = []) => {
     if (pred(n)) out.push(n);
-    for (const c of n.children || []) walk(c, pred, out);
+    for (const c of /** @type {Record<string, unknown>[]} */ (n.children) || []) walk(c, pred, out);
     return out;
   };
-  const items = walk(ids.get('r'), n => typeof n.className === 'string' && n.className.split(' ').includes('dash-item'));
-  const itemByPath = p => items.find(i => i.attrs['aria-label'] === p);
+  const items = walk(/** @type {Record<string, unknown>} */ (ids.get('r')), n => typeof n.className === 'string' && n.className.split(' ').includes('dash-item'));
+  /** @param {string} p */
+  const itemByPath = p => /** @type {Record<string, unknown>} */ (items.find(i => /** @type {Record<string, string>} */ (i.attrs)['aria-label'] === p));
+  /** @param {string} p */
   const chipsOf = p => walk(itemByPath(p), n => typeof n.className === 'string' && n.className.split(' ').includes('chip')).map(c => [c.className, c.textContent]);
 
   assert.deepEqual(chipsOf('work/p/backlog/rev-closed.md'), [
@@ -696,7 +780,7 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
 
   const rows = await get();
   assert.equal(rows.length, 3);
-  assert.deepEqual(rows.map(r => `${r.scope}/${r.id}`), ['global/g-one', 'p/g-two', 'q/g-nofm']);
+  assert.deepEqual(rows.map(/** @param {{ scope: string, id: string }} r */ r => `${r.scope}/${r.id}`), ['global/g-one', 'p/g-two', 'q/g-nofm']);
   const [one, two, nofm] = rows;
   assert.equal(one.effect, 'block'); assert.equal(one.runs, 1); assert.equal(one.fires, 1); assert.equal(one.errors, 0);
   assert.notEqual(one.last, '-'); assert.equal(one.behaviour, 'stop it'); assert.equal(one.fm.event, 'before-tool'); assert.equal(one.body.trim(), 'BODY ONE');
@@ -716,6 +800,7 @@ test('serve: GET /api/guards lists guards with counts, fm and body; read-only', 
 });
 
 const serveHtml = () => SERVE_HTML;
+/** @param {string} html @param {string} name */
 const fnSrc = (html, name) => { const at = html.indexOf(`function ${name}`); assert.ok(at > 0, `${name} exists`); return html.slice(at, html.indexOf('\n}\n', at)); };
 
 test('serve.html: #guards routes to the guards view grouped by moment with closed declarations, not on dashboard or tabs', async () => {
@@ -728,10 +813,15 @@ test('serve.html: #guards routes to the guards view grouped by moment with close
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
-    const views = dom.byId.get('views').querySelectorAll('button[data-view]').map(b => b.getAttribute('data-view'));
+    const viewsEl = dom.byId.get('views');
+    assert.ok(viewsEl);
+    const views = viewsEl.querySelectorAll('button[data-view]').map(b => b.getAttribute('data-view'));
     assert.ok(views.includes('guards'));
-    assert.ok(!dom.byId.get('kinds').querySelectorAll('button[data-val]').some(b => b.getAttribute('data-val') === 'guards'));
+    const kindsEl = dom.byId.get('kinds');
+    assert.ok(kindsEl);
+    assert.ok(!kindsEl.querySelectorAll('button[data-val]').some(b => b.getAttribute('data-val') === 'guards'));
     const r = dom.byId.get('r');
+    assert.ok(r);
     assert.ok(!r.textAll().includes('g-blk'), 'dashboard does not render guards');
 
     dom.location.hash = '#guards';
@@ -760,6 +850,7 @@ test('serve.html: Subagents is one compact row, switches keep their aria-labels'
     await dom.settled();
 
     const r = dom.byId.get('r');
+    assert.ok(r);
     const subRows = r.querySelectorAll('.sub-row');
     assert.equal(subRows.length, 1, 'one compact Subagents row');
     const subRow = subRows[0];
@@ -774,7 +865,9 @@ test('serve.html: Subagents is one compact row, switches keep their aria-labels'
     subSwitches[1].click();
     await dom.settled();
     assert.ok(dom.requests.includes('/api/context?name=skills&set=off&group=subagent'));
-    const updatedSub = r.querySelector('.sub-row').querySelectorAll('button[role="switch"]');
+    const updatedSubRow = r.querySelector('.sub-row');
+    assert.ok(updatedSubRow);
+    const updatedSub = updatedSubRow.querySelectorAll('button[role="switch"]');
     assert.deepEqual(updatedSub.map(b => b.getAttribute('aria-checked')), ['true', 'false']);
     assert.equal(r.querySelectorAll('.sub-sw')[1].classList.contains('off'), true);
   } finally {
@@ -782,12 +875,13 @@ test('serve.html: Subagents is one compact row, switches keep their aria-labels'
   }
 });
 
+/** @param {string} base */
 const stateOf = async base => { const res = await fetch(base + '/api/state'); assert.equal(res.status, 200); return unpackState(await res.json()); };
 
 test('serve: /api/state carries curate notice line', async () => {
   const { bank, base } = useBank();
   put(bank, '.cache/curate/bg-skip.json', JSON.stringify({ project: 'zz', reason: 'no-key', at: Date.now() }));
-  assert.match((await stateOf(base)).curate, /bg curate skipped: no-key/);
+  assert.match(/** @type {string} */ ((await stateOf(base)).curate), /bg curate skipped: no-key/);
   useBank();
   assert.equal((await stateOf(base)).curate, '');
 });
@@ -807,6 +901,7 @@ test('serve: delete refuses a log or stub in work/<p>/log/, allows other files a
   const { bank, base } = useBank();
   const lg = 'work/p/log/2026-11-14-1000-x.md', stub = 'work/p/log/2026-11-14-1000-stub-abcdefgh.md', old = 'work/p/log/archive/2026-11-01-0900-old.md';
   for (const p of [lg, stub, old, 'work/p/state.md']) put(bank, p, 'x\n');
+  /** @param {string} p */
   const del = p => fetch(`${base}/api/file?p=${encodeURIComponent(p)}`, { method: 'DELETE', headers: { 'x-bank': '1' } });
   for (const p of [lg, stub]) { assert.equal((await del(p)).status, 403, p); assert.ok(existsSync(join(bank, p)), p); }
   for (const p of [old, 'work/p/state.md']) assert.equal((await del(p)).status, 204, p);
@@ -836,9 +931,29 @@ test('serve.html: Kanban is a view-bar view (not in #kinds), shares /api/state s
   assert.match(narrowCss, /\.kanban-board\s*\{[^}]*flex:\s*none/);
 });
 
+/**
+ * @typedef {{
+ *   tagName: string, id: string, _a: Map<string, string>, _ls: Map<string, Array<(ev: unknown) => void>>,
+ *   children: DomNode[], style: Record<string, string>, value: string, checked: boolean, disabled: boolean,
+ *   open: boolean, tabIndex: number, scrollTop: number, textContent: string, _cls: string, title: string,
+ *   href: string, _html?: string, onclick?: ((ev: unknown) => void) | null, oninput?: (() => void) | null, onchange?: (() => void) | null, className: string,
+ *   classList: { _s: Set<string>, _set(c: string): void, add(...xs: string[]): void, remove(...xs: string[]): void, toggle(x: string, f?: boolean): boolean, contains(x: string): boolean },
+ *   setAttribute(n: string, v: unknown): void, getAttribute(n: string): string | null,
+ *   append(...xs: unknown[]): void, replaceChildren(...xs: unknown[]): void,
+ *   addEventListener(t: string, fn: (ev: unknown) => void): void, dispatchEvent(ev: { type: string }): void,
+ *   click(): void, focus(): void, scrollIntoView(): void, readonly firstChild: DomNode | null,
+ *   innerHTML: string, querySelectorAll(sel: string): DomNode[], querySelector(sel: string): DomNode | null, textAll(): string
+ * }} DomNode
+ */
+/** @param {string} html @param {string} base */
 function createDom(html, base) {
-  const byId = new Map(), attrs = (el, n, v) => v === undefined ? el._a.get(n) : el._a.set(n, String(v));
+  /** @type {Map<string, DomNode>} */
+  const byId = new Map();
+  /** @param {DomNode} el @param {string} n @param {unknown} [v] */
+  const attrs = (el, n, v) => v === undefined ? el._a.get(n) : el._a.set(n, String(v));
+  /** @param {string} tag @param {string} [id] @returns {DomNode} */
   const mk = (tag, id = '') => {
+    /** @type {DomNode} */
     const e = {
       tagName: tag.toUpperCase(), id, _a: new Map(), _ls: new Map(), children: [], style: {},
       value: '', checked: false, disabled: false, open: false, tabIndex: -1, scrollTop: 0,
@@ -854,10 +969,10 @@ function createDom(html, base) {
         contains(x) { return this._s.has(x); },
       },
       setAttribute(n, v) { attrs(this, n, v); if (n === 'id') { this.id = String(v); byId.set(this.id, this); } },
-      getAttribute(n) { return attrs(this, n) ?? null; },
-      append(...xs) { for (const x of xs) if (x != null && x !== false) this.children.push(typeof x === 'string' ? { nodeType: 3, textContent: x, children: [] } : x); },
+      getAttribute(n) { return /** @type {string | undefined} */ (attrs(this, n)) ?? null; },
+      append(...xs) { for (const x of xs) if (x != null && x !== false) this.children.push(typeof x === 'string' ? /** @type {DomNode} */ (/** @type {unknown} */ ({ nodeType: 3, textContent: x, children: [] })) : /** @type {DomNode} */ (x)); },
       replaceChildren(...xs) { this.children = []; this.append(...xs); },
-      addEventListener(t, fn) { (this._ls.get(t) || this._ls.set(t, []).get(t)).push(fn); },
+      addEventListener(t, fn) { /** @type {Array<(ev: unknown) => void>} */ (this._ls.get(t) || this._ls.set(t, []).get(t)).push(fn); },
       dispatchEvent(ev) { for (const fn of this._ls.get(ev.type) || []) fn(ev); },
       click() { this.onclick?.({ stopPropagation() {} }); },
       focus() {}, scrollIntoView() {},
@@ -865,6 +980,7 @@ function createDom(html, base) {
       set innerHTML(v) { this._html = String(v); this.children = []; },
       get innerHTML() { return this._html || ''; },
       querySelectorAll(sel) {
+        /** @param {DomNode} x @param {string} part */
         const matchOne = (x, part) => {
           if (!x.tagName) return false;
           if (part === 'button[role="tab"]') return x.tagName === 'BUTTON' && x.getAttribute('role') === 'tab';
@@ -881,7 +997,9 @@ function createDom(html, base) {
           for (const part of parts) cur = cur.flatMap(n => (n.children || []).filter(c => matchOne(c, part)));
           return cur;
         }
+        /** @type {DomNode[]} */
         const out = [];
+        /** @param {DomNode} n */
         const walk = n => { for (const c of n.children || []) { if (matchOne(c, sel)) out.push(c); walk(c); } };
         walk(this); return out;
       },
@@ -897,8 +1015,8 @@ function createDom(html, base) {
     const al = m[2].match(/\baria-label="([^"]*)"/);
     if (al) node.setAttribute('aria-label', al[1]);
   }
-  const kinds = byId.get('kinds');
-  for (const m of html.match(/<div id=kinds[\s\S]*?<\/div>/)[0].matchAll(/<button([^>]*)>([^<]*)<\/button>/g)) {
+  const kinds = /** @type {DomNode} */ (byId.get('kinds'));
+  for (const m of /** @type {RegExpMatchArray} */ (html.match(/<div id=kinds[\s\S]*?<\/div>/))[0].matchAll(/<button([^>]*)>([^<]*)<\/button>/g)) {
     const valM = m[1].match(/\bdata-val="([^"]*)"/);
     if (!valM) continue;
     const b = mk('button');
@@ -935,8 +1053,8 @@ function createDom(html, base) {
       barToggles.append(lbl);
     }
   }
-  const views = byId.get('views');
-  for (const m of html.match(/<nav[\s\S]*?<\/nav>/)[0].matchAll(/<button[^>]*data-view="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
+  const views = /** @type {DomNode} */ (byId.get('views'));
+  for (const m of /** @type {RegExpMatchArray} */ (html.match(/<nav[\s\S]*?<\/nav>/))[0].matchAll(/<button[^>]*data-view="([^"]*)"[^>]*>([\s\S]*?)<\/button>/g)) {
     const b = mk('button'); b.setAttribute('data-view', m[1]); b.textContent = m[2].replace(/<[^>]+>/g, '').trim(); views.append(b);
   }
   const themePop = byId.get('theme-pop');
@@ -948,31 +1066,52 @@ function createDom(html, base) {
       }
     }
   }
-  const s = byId.get('s'); s.value = 'created';
-  const pending = new Set(), requests = [];
+  const s = /** @type {DomNode} */ (byId.get('s')); s.value = 'created';
+  const pending = new Set();
+  /** @type {string[]} */
+  const requests = [];
+  /** @template T @param {Promise<T>} p @returns {Promise<T>} */
   const track = p => {
     const w = Promise.resolve(p).finally(() => pending.delete(w));
     pending.add(w);
     return p;
   };
-  const winLs = new Map(), docLs = new Map();
+  /** @type {Map<string, Array<(ev: unknown) => void>>} */
+  const winLs = new Map();
+  /** @type {Map<string, Array<(ev: unknown) => void>>} */
+  const docLs = new Map();
   const win = {
-    onhashchange: null,
-    addEventListener(t, fn) { (winLs.get(t) || winLs.set(t, []).get(t)).push(fn); },
+    onhashchange: /** @type {(() => void) | null} */ (null),
+    /** @param {string} t @param {(ev: unknown) => void} fn */
+    addEventListener(t, fn) { /** @type {Array<(ev: unknown) => void>} */ (winLs.get(t) || winLs.set(t, []).get(t)).push(fn); },
+    /** @param {{ type: string }} ev */
     dispatchEvent(ev) { for (const fn of winLs.get(ev.type) || []) fn(ev); },
   };
   const storage = new Map(), location = { _h: '', get hash() { return this._h; }, set hash(v) { this._h = v.startsWith('#') || !v ? v : '#' + v; track(Promise.resolve().then(() => win.onhashchange?.())); } };
   const doc = {
-    documentElement: { dataset: {} },
-    getElementById: id => byId.get(id) || null, createElement: tag => mk(tag), activeElement: null, visibilityState: 'visible',
-    addEventListener(t, fn) { (docLs.get(t) || docLs.set(t, []).get(t)).push(fn); },
+    documentElement: { dataset: /** @type {Record<string, string>} */ ({}) },
+    /** @param {string} id */
+    getElementById: id => byId.get(id) || null,
+    /** @param {string} tag */
+    createElement: tag => mk(tag),
+    activeElement: /** @type {DomNode | null} */ (null),
+    visibilityState: 'visible',
+    /** @param {string} t @param {(ev: unknown) => void} fn */
+    addEventListener(t, fn) { /** @type {Array<(ev: unknown) => void>} */ (docLs.get(t) || docLs.set(t, []).get(t)).push(fn); },
+    /** @param {{ type: string }} ev */
     dispatchEvent(ev) { for (const fn of docLs.get(ev.type) || []) fn(ev); },
   };
   let nowOffset = 0;
   const FakeDate = class extends Date { static now() { return Date.now() + nowOffset; } };
   const ctx = {
     document: doc, window: win, location,
-    localStorage: { getItem: k => storage.get(k) ?? null, setItem: (k, v) => storage.set(k, String(v)) },
+    localStorage: {
+      /** @param {string} k */
+      getItem: k => storage.get(k) ?? null,
+      /** @param {string} k @param {unknown} v */
+      setItem: (k, v) => storage.set(k, String(v)),
+    },
+    /** @param {string} p @param {RequestInit} [o] */
     fetch: (p, o) => {
       requests.push(p);
       return track(fetch(base + p, o).then(r => ({
@@ -981,7 +1120,10 @@ function createDom(html, base) {
         json: () => track(r.json()),
       })));
     },
-    Event: class { constructor(type) { this.type = type; } },
+    Event: class {
+      /** @param {string} type */
+      constructor(type) { this.type = type; }
+    },
     confirm: () => true, alert: () => {},
     encodeURIComponent, decodeURIComponent, encodeURI, URL, Map, Set, Array, Object, String, Number, Boolean, Date: FakeDate, JSON, Math, RegExp, Promise, Error,
   };
@@ -996,7 +1138,11 @@ function createDom(html, base) {
     }
     throw new Error(`pending async work did not settle (${pending.size} remaining)`);
   };
-  return { ctx, byId, win, location, requests, settled, advanceMs: ms => { nowOffset += ms; } };
+  return {
+    ctx, byId, win, location, requests, settled,
+    /** @param {number} ms */
+    advanceMs: ms => { nowOffset += ms; },
+  };
 }
 
 test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excludes non-items, and avoids dashboard fetch on search keystrokes', async () => {
@@ -1030,12 +1176,12 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
-    const r = dom.byId.get('r'), t = dom.byId.get('t');
+    const r = /** @type {DomNode} */ (dom.byId.get('r')), t = /** @type {DomNode} */ (dom.byId.get('t'));
     assert.ok(r.querySelector('.dash'), 'initial dashboard rendered');
 
     const state = unpackState(await (await fetch(base + '/api/state')).json());
     for (const nonItem of ['work/p/backlog/README.md', 'work/p/backlog/notes/extra.md', 'work/p/backlog/done/README.md', 'work/p/backlog/done/undated.md']) {
-      const f = state.files.find(x => x.p === nonItem);
+      const f = /** @type {UnpackedFile} */ (state.files.find(x => x.p === nonItem));
       assert.equal(f.state, undefined, `${nonItem} has no state`);
       const row = t.querySelectorAll('.f').find(x => x.title === nonItem);
       assert.ok(row, `${nonItem} in tree`);
@@ -1044,20 +1190,24 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     }
 
     dom.requests.length = 0;
-    const q = dom.byId.get('q'), s = dom.byId.get('s'), hd = dom.byId.get('hd'), uc = dom.byId.get('uc'), pj = dom.byId.get('pj');
-    q.value = 'o'; q.oninput();
-    q.value = 'op'; q.oninput();
-    s.value = 'modified'; s.onchange();
-    hd.checked = true; hd.oninput();
-    uc.checked = true; uc.oninput();
+    const q = /** @type {DomNode} */ (dom.byId.get('q'));
+    const s = /** @type {DomNode} */ (dom.byId.get('s'));
+    const hd = /** @type {DomNode} */ (dom.byId.get('hd'));
+    const uc = /** @type {DomNode} */ (dom.byId.get('uc'));
+    const pj = /** @type {DomNode} */ (dom.byId.get('pj'));
+    q.value = 'o'; /** @type {() => void} */ (q.oninput)();
+    q.value = 'op'; /** @type {() => void} */ (q.oninput)();
+    s.value = 'modified'; /** @type {() => void} */ (s.onchange)();
+    hd.checked = true; /** @type {() => void} */ (hd.oninput)();
+    uc.checked = true; /** @type {() => void} */ (uc.oninput)();
     await dom.settled();
     assert.deepEqual(dom.requests, [], 'no dashboard API requests on search/sort/toggles');
-    q.value = ''; s.value = 'created'; hd.checked = false; uc.checked = false; q.oninput(); s.onchange(); hd.oninput(); uc.oninput();
+    q.value = ''; s.value = 'created'; hd.checked = false; uc.checked = false; /** @type {() => void} */ (q.oninput)(); /** @type {() => void} */ (s.onchange)(); /** @type {() => void} */ (hd.oninput)(); /** @type {() => void} */ (uc.oninput)();
 
-    pj.value = 'p'; pj.oninput();
+    pj.value = 'p'; /** @type {() => void} */ (pj.oninput)();
     await dom.settled();
-    assert.ok(dom.requests.includes('/api/check') && dom.requests.includes('/api/context'), 'project filter refreshes dashboard');
-    pj.value = ''; pj.oninput();
+    assert.ok(/** @type {string[]} */ (dom.requests).includes('/api/check') && /** @type {string[]} */ (dom.requests).includes('/api/context'), 'project filter refreshes dashboard');
+    pj.value = ''; /** @type {() => void} */ (pj.oninput)();
     await dom.settled();
 
     dom.location.hash = '#kanban';
@@ -1067,7 +1217,8 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     const cols = r.querySelectorAll('.kanban-col');
     assert.deepEqual(cols.map(c => c.getAttribute('data-state')), ['triage', 'todo', 'ready', 'running', 'review', 'blocked', 'done']);
 
-    const colCards = st => cols.find(c => c.getAttribute('data-state') === st).querySelectorAll('.kcard');
+    /** @param {string} st */
+    const colCards = st => /** @type {DomNode} */ (cols.find(c => c.getAttribute('data-state') === st)).querySelectorAll('.kcard');
     assert.deepEqual(colCards('triage').map(c => c.title), ['work/q/backlog/legacy.md']);
     assert.deepEqual(colCards('todo').map(c => c.title), ['work/q/backlog/other-proj.md']);
     assert.deepEqual(colCards('running').map(c => c.title), ['work/p/backlog/wt-item.md']);
@@ -1076,7 +1227,7 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.deepEqual(colCards('done').map(c => c.title), [`work/p/backlog/done/finished-${recentDone}.md`]);
     for (const bad of ['README', 'extra', 'Undated']) assert.ok(!r.textAll().includes(bad), `non-item ${bad} excluded from kanban`);
 
-    const openCard = colCards('blocked').find(c => c.title.endsWith('open-item.md'));
+    const openCard = /** @type {DomNode} */ (colCards('blocked').find(c => c.title.endsWith('open-item.md')));
     assert.equal(openCard.getAttribute('aria-label'), null, 'card omits aria-label so details stay exposed');
     const openText = openCard.textAll();
     assert.match(openText, /waits-on: dep/);
@@ -1084,36 +1235,36 @@ test('serve.html: Kanban tab renders explicit status lanes, flags, filters, excl
     assert.match(colCards('ready')[0].textAll(), /worktree missing/);
     assert.match(colCards('ready')[0].textAll(), /gh as of/);
 
-    pj.value = 'p'; pj.oninput();
+    pj.value = 'p'; /** @type {() => void} */ (pj.oninput)();
     assert.deepEqual(r.querySelectorAll('.kanban-col')[5].querySelectorAll('.kcard').map(c => c.title), ['work/p/backlog/open-item.md']);
 
-    q.value = 'rev-item'; q.oninput();
+    q.value = 'rev-item'; /** @type {() => void} */ (q.oninput)();
     assert.equal(r.querySelectorAll('.kcard').length, 1);
     assert.equal(r.querySelectorAll('.kcard')[0].title, 'work/p/backlog/rev-item.md');
-    q.value = ''; q.oninput();
+    q.value = ''; /** @type {() => void} */ (q.oninput)();
 
-    uc.checked = true; uc.oninput();
+    uc.checked = true; /** @type {() => void} */ (uc.oninput)();
     assert.equal(t.querySelectorAll('.f').length, 0, 'tree empty when uc is checked on backlog items');
     assert.equal(r.querySelectorAll('.kcard').length, 0, 'kanban empty when uc is checked');
-    uc.checked = false; uc.oninput();
+    uc.checked = false; /** @type {() => void} */ (uc.oninput)();
     assert.equal(r.querySelectorAll('.kcard').length, 5, 'kanban restored when uc unchecked');
 
-    r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/open-item.md').click();
+    /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/open-item.md')).click();
     await dom.settled();
     assert.equal(dom.location.hash, '#work/p/backlog/open-item.md');
     assert.ok(r.querySelector('.doc'), 'item doc rendered');
-    const cls = r.querySelector('.doc-bar').children.find(b => b.textContent === '✕');
+    const cls = /** @type {DomNode} */ (/** @type {DomNode} */ (r.querySelector('.doc-bar')).children.find(b => b.textContent === '✕'));
     assert.equal(cls.title, 'Back to kanban');
     cls.click();
     await dom.settled();
     assert.equal(dom.location.hash, '#kanban');
     assert.equal(r.querySelectorAll('.kanban-col').length, 7);
 
-    dom.ctx.home();
+    /** @type {{ home: () => void }} */ (/** @type {unknown} */ (dom.ctx)).home();
     await dom.settled();
     assert.equal(dom.location.hash, '');
     assert.ok(r.querySelector('.dash'), 'dashboard rendered');
-    assert.equal(dom.byId.get('k').value, '');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('k')).value, '');
   } finally {
     await dom?.settled().catch(() => {});
   }
@@ -1131,16 +1282,16 @@ test('serve.html: restoreFilters resets stale kanban kind in localStorage to emp
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
-    assert.equal(dom.byId.get('k').value, '');
-    assert.equal(dom.byId.get('q').value, 'Note');
-    assert.equal(dom.byId.get('s').value, 'modified');
-    assert.equal(dom.byId.get('hd').checked, true);
-    const allChip = dom.byId.get('kinds').querySelectorAll('button[data-val]').find(b => b.getAttribute('data-val') === '');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('k')).value, '');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('q')).value, 'Note');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('s')).value, 'modified');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('hd')).checked, true);
+    const allChip = /** @type {DomNode} */ (/** @type {DomNode} */ (dom.byId.get('kinds')).querySelectorAll('button[data-val]').find(b => b.getAttribute('data-val') === ''));
     assert.ok(allChip.classList.contains('on'), 'All chip active');
     assert.equal(allChip.getAttribute('aria-pressed'), 'true');
-    assert.equal(dom.byId.get('kinds').querySelectorAll('button[data-val]').find(b => b.getAttribute('data-val') === 'kanban'), undefined);
-    assert.ok(dom.byId.get('t').querySelectorAll('.f').some(f => f.title === 'knowledge/p/note.md'));
-    assert.equal(JSON.parse(dom.ctx.localStorage.getItem('bank-ui-filters:' + st.bank)).k, '');
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('kinds')).querySelectorAll('button[data-val]').find(b => b.getAttribute('data-val') === 'kanban'), undefined);
+    assert.ok(/** @type {DomNode} */ (dom.byId.get('t')).querySelectorAll('.f').some(f => f.title === 'knowledge/p/note.md'));
+    assert.equal(JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-filters:' + st.bank))).k, '');
   } finally {
     await dom?.settled().catch(() => {});
   }
@@ -1154,7 +1305,9 @@ test('serve.html: status-commit disables when clean or in-flight and status chip
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
-    const chip = dom.byId.get('status-chip'), txt = dom.byId.get('status-text'), btn = dom.byId.get('status-commit');
+    const chip = /** @type {DomNode} */ (dom.byId.get('status-chip'));
+    const txt = /** @type {DomNode} */ (dom.byId.get('status-text'));
+    const btn = /** @type {DomNode} */ (dom.byId.get('status-commit'));
     assert.equal(btn.disabled, true, 'disabled when clean');
     assert.match(txt.textContent, /^0 uncommitted/);
     assert.equal(chip.classList.contains('dirty'), false);
@@ -1202,7 +1355,7 @@ test('serve.html: left panel auto-collapses on kanban/trash without persisting t
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
-    const side = dom.byId.get('l'), tog = dom.byId.get('tog');
+    const side = /** @type {DomNode} */ (dom.byId.get('l')), tog = /** @type {DomNode} */ (dom.byId.get('tog'));
     assert.equal(side.classList.contains('collapsed'), false, 'expanded on dash');
 
     dom.location.hash = '#kanban';
@@ -1226,7 +1379,7 @@ test('serve.html: left panel auto-collapses on kanban/trash without persisting t
     await dom.settled();
     tog.click();
     assert.equal(side.classList.contains('collapsed'), true, 'collapsed on files');
-    assert.equal(JSON.parse(dom.ctx.localStorage.getItem('bank-ui-panel:' + st.bank)).collapsed, true);
+    assert.equal(JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-panel:' + st.bank))).collapsed, true);
 
     dom.location.hash = '#trash';
     await dom.settled();
@@ -1251,14 +1404,14 @@ test('serve.html: kanban delete redirects back to #kanban and focus reload is th
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
-    const r = dom.byId.get('r');
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
     dom.location.hash = '#kanban';
     await dom.settled();
-    r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/del-item.md').click();
+    /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === 'work/p/backlog/del-item.md')).click();
     await dom.settled();
     assert.equal(dom.location.hash, '#work/p/backlog/del-item.md');
 
-    const delBtn = r.querySelector('.doc-bar').children.find(b => b.textContent === 'Delete');
+    const delBtn = /** @type {DomNode} */ (/** @type {DomNode} */ (r.querySelector('.doc-bar')).children.find(b => b.textContent === 'Delete'));
     delBtn.click();
     await dom.settled();
     assert.equal(dom.location.hash, '#kanban', 'delete from kanban item redirects to #kanban');
@@ -1402,7 +1555,7 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
     dom.location.hash = '#knowledge/p/target.md';
     await dom.settled();
 
-    const r = dom.byId.get('r');
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
     const doc = r.querySelector('.doc');
     assert.ok(doc, 'doc rendered');
     const bodyIdx = doc.children.findIndex(c => c.classList?.contains('doc-body'));
@@ -1412,7 +1565,7 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
     const refs = doc.children[refsIdx];
     assert.equal(refs.tagName, 'DETAILS');
     assert.equal(refs.open, false, 'refs card collapsed by default');
-    const sum = refs.querySelector('summary');
+    const sum = /** @type {DomNode} */ (refs.querySelector('summary'));
     assert.match(sum.textAll(), /Referenced by 20 files/);
     const chipTexts = sum.querySelectorAll('.chip').map(c => c.textAll().trim());
     assert.ok(chipTexts.some(t => /rules\s+2/.test(t)), 'rules count chip');
@@ -1441,7 +1594,7 @@ test('serve.html: doc view renders folded Referenced-by card below body with gro
 
     dom.location.hash = '#knowledge/p/lonely.md';
     await dom.settled();
-    const lonelyDoc = r.querySelector('.doc');
+    const lonelyDoc = /** @type {DomNode} */ (r.querySelector('.doc'));
     const lBodyIdx = lonelyDoc.children.findIndex(c => c.classList?.contains('doc-body'));
     const lRefsIdx = lonelyDoc.children.findIndex(c => c.classList?.contains('doc-refs'));
     assert.ok(lBodyIdx >= 0 && lRefsIdx > lBodyIdx, 'empty-refs line sits below doc-body');
@@ -1482,8 +1635,9 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     dom.location.hash = '#kanban';
     await dom.settled();
 
-    const r = dom.byId.get('r');
-    const colOf = s => r.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s);
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    /** @param {string} s */
+    const colOf = s => /** @type {DomNode} */ (r.querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s));
 
     assert.equal(colOf('triage').classList.contains('rail'), true, 'triage defaults to rail');
     assert.equal(colOf('done').classList.contains('rail'), true, 'done defaults to rail');
@@ -1492,11 +1646,11 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
       assert.equal(colOf(s).classList.contains('rail'), false, `${s} defaults expanded`);
     }
 
-    colOf('todo').querySelector('.x').click();
+    /** @type {DomNode} */ (colOf('todo').querySelector('.x')).click();
     assert.equal(colOf('todo').classList.contains('rail'), true, 'X collapses todo to rail');
     colOf('triage').click();
     assert.equal(colOf('triage').classList.contains('rail'), false, 'clicking rail expands triage');
-    const saved = JSON.parse(dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank));
+    const saved = JSON.parse(/** @type {string} */ (dom.ctx.localStorage.getItem('bank-ui-kanban:' + st.bank)));
     assert.equal(saved.cols.todo, true);
     assert.equal(saved.cols.triage, false);
 
@@ -1506,7 +1660,8 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     await dom2.settled();
     dom2.location.hash = '#kanban';
     await dom2.settled();
-    const colOf2 = s => dom2.byId.get('r').querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s);
+    /** @param {string} s */
+    const colOf2 = s => /** @type {DomNode} */ (/** @type {DomNode} */ (dom2.byId.get('r')).querySelectorAll('.kanban-col').find(c => c.getAttribute('data-state') === s));
     assert.equal(colOf2('todo').classList.contains('rail'), true, 'persisted collapsed todo');
     assert.equal(colOf2('triage').classList.contains('rail'), false, 'persisted expanded triage');
     await dom2.settled();
@@ -1521,8 +1676,8 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.ok(doneCardsAll.includes(`work/p/backlog/done/old-one-${oldDoneDate}.md`));
 
     const blkCard = colOf('blocked').querySelectorAll('.kcard')[0];
-    assert.match(blkCard.querySelector('.why').textContent, /user approval/);
-    const staleCard = colOf('ready').querySelectorAll('.kcard').find(c => c.title.endsWith('ready-stale.md'));
+    assert.match(/** @type {DomNode} */ (blkCard.querySelector('.why')).textContent, /user approval/);
+    const staleCard = /** @type {DomNode} */ (colOf('ready').querySelectorAll('.kcard').find(c => c.title.endsWith('ready-stale.md')));
     assert.equal(staleCard.querySelector('.why'), null, 'non-blocked card omits .why');
 
     const todoCard = colOf('todo').querySelectorAll('.kcard')[0];
@@ -1538,15 +1693,15 @@ test('serve.html: kanban rails default, X collapses, rail click expands, choices
     assert.match(readyGroups[0], /alpha \(1\)/);
     assert.match(readyGroups[1], /no parent \(2\)/);
 
-    const grpSel = r.querySelector('.kb-grp');
+    const grpSel = /** @type {DomNode} */ (r.querySelector('.kb-grp'));
     assert.equal(grpSel.value, 'parent');
-    grpSel.value = 'none'; grpSel.onchange();
+    grpSel.value = 'none'; /** @type {() => void} */ (grpSel.onchange)();
     assert.equal(colOf('ready').querySelectorAll('.group-label').length, 0, 'no group labels when grouping is none');
 
-    const parSel = r.querySelector('.kb-par');
+    const parSel = /** @type {DomNode} */ (r.querySelector('.kb-par'));
     const parOpts = parSel.querySelectorAll('option').map(o => o.value);
     assert.deepEqual(parOpts, ['', 'alpha', 'beta']);
-    parSel.value = 'alpha'; parSel.onchange();
+    parSel.value = 'alpha'; /** @type {() => void} */ (parSel.onchange)();
     const visibleTitles = r.querySelectorAll('.kcard').map(c => c.title);
     assert.ok(visibleTitles.every(t => t.includes('p1') || t.includes('blk-1') || t.includes('recent-one')));
     assert.equal(visibleTitles.some(t => t.includes('run-b')), false);
@@ -1571,7 +1726,7 @@ test('serve.html: trash view shows age/purge countdown, max age meta line, and P
     dom.location.hash = '#trash';
     await dom.settled();
 
-    const r = dom.byId.get('r');
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
     assert.match(r.textAll(), /Files purge automatically 30 days after delete \(trash\.max_age_days\)\. Restore puts the file back at its path\./);
 
     const ages = r.querySelectorAll('.age').map(a => a.textContent);
@@ -1580,8 +1735,8 @@ test('serve.html: trash view shows age/purge countdown, max age meta line, and P
 
     const grps = r.querySelectorAll('.trash-grp');
     assert.equal(grps.length, 2);
-    const kGrp = grps.find(g => g.querySelector('.h').textAll().includes('knowledge'));
-    const purgeBtn = kGrp.querySelector('.h').querySelectorAll('button').find(b => /Purge 1 now/.test(b.textContent));
+    const kGrp = /** @type {DomNode} */ (grps.find(g => /** @type {DomNode} */ (g.querySelector('.h')).textAll().includes('knowledge')));
+    const purgeBtn = /** @type {DomNode} */ (kGrp.querySelector('.h')).querySelectorAll('button').find(b => /Purge 1 now/.test(b.textContent));
     assert.ok(purgeBtn, 'Purge N now button in kind header');
 
     dom.requests.length = 0;
@@ -1589,7 +1744,7 @@ test('serve.html: trash view shows age/purge countdown, max age meta line, and P
     await dom.settled();
     assert.ok(dom.requests.includes('/api/purge?kind=knowledge'), 'Purge click POSTs /api/purge?kind=knowledge');
     assert.equal(r.querySelectorAll('.trash-grp').length, 1, 'purged kind removed after reload');
-    assert.ok(r.querySelector('.trash-grp').textAll().includes('rules/p/r.md'), 'other kind intact');
+    assert.ok(/** @type {DomNode} */ (r.querySelector('.trash-grp')).textAll().includes('rules/p/r.md'), 'other kind intact');
   } finally {
     await dom?.settled().catch(() => {});
   }
@@ -1603,7 +1758,7 @@ test('serve.html: theme picker defaults to indigo, switches and persists via loc
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
-    const docEl = dom.ctx.document.documentElement;
+    const docEl = /** @type {{ dataset: Record<string, string> }} */ (dom.ctx.document.documentElement);
     assert.equal(docEl.dataset.theme, 'indigo', 'default theme is indigo when nothing is stored');
 
     const btn = dom.byId.get('theme-btn'), pop = dom.byId.get('theme-pop');
@@ -1611,7 +1766,7 @@ test('serve.html: theme picker defaults to indigo, switches and persists via loc
     assert.ok(pop, 'theme-pop exists');
     const entries = pop.querySelectorAll('button');
     assert.deepEqual(entries.map(b => b.getAttribute('data-theme')), ['indigo', 'light', 'dark', 'terminal']);
-    assert.equal(entries.find(b => b.getAttribute('data-theme') === 'indigo').classList.contains('on'), true);
+    assert.equal(/** @type {DomNode} */ (entries.find(b => b.getAttribute('data-theme') === 'indigo')).classList.contains('on'), true);
 
     assert.equal(pop.classList.contains('open'), false);
     btn.click();
@@ -1625,20 +1780,20 @@ test('serve.html: theme picker defaults to indigo, switches and persists via loc
     assert.equal(pop.classList.contains('open'), false, 'outside click closes popover');
 
     btn.click();
-    const terminalEntry = entries.find(b => b.getAttribute('data-theme') === 'terminal');
+    const terminalEntry = /** @type {DomNode} */ (entries.find(b => b.getAttribute('data-theme') === 'terminal'));
     terminalEntry.click();
     assert.equal(docEl.dataset.theme, 'terminal');
     assert.equal(dom.ctx.localStorage.getItem('bank-ui-theme'), 'terminal');
     assert.equal(terminalEntry.classList.contains('on'), true);
-    assert.equal(entries.find(b => b.getAttribute('data-theme') === 'indigo').classList.contains('on'), false);
+    assert.equal(/** @type {DomNode} */ (entries.find(b => b.getAttribute('data-theme') === 'indigo')).classList.contains('on'), false);
     assert.equal(pop.classList.contains('open'), false, 'clicking entry closes popover');
 
     dom2 = createDom(SERVE_HTML, base);
     dom2.ctx.localStorage.setItem('bank-ui-theme', 'dark');
     SERVE_SCRIPT.runInNewContext(dom2.ctx);
     await dom2.settled();
-    assert.equal(dom2.ctx.document.documentElement.dataset.theme, 'dark', 'stored theme applied on load');
-    assert.equal(dom2.byId.get('theme-pop').querySelectorAll('button').find(b => b.getAttribute('data-theme') === 'dark').classList.contains('on'), true);
+    assert.equal(/** @type {{ dataset: Record<string, string> }} */ (dom2.ctx.document.documentElement).dataset.theme, 'dark', 'stored theme applied on load');
+    assert.equal(/** @type {DomNode} */ (/** @type {DomNode} */ (dom2.byId.get('theme-pop')).querySelectorAll('button').find(b => b.getAttribute('data-theme') === 'dark')).classList.contains('on'), true);
   } finally {
     await dom?.settled().catch(() => {});
     await dom2?.settled().catch(() => {});
@@ -1681,7 +1836,7 @@ test('serve.html: held-back banner renders middle-ellipsis short name with full 
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
-    const warn = dom.byId.get('warn');
+    const warn = /** @type {DomNode} */ (dom.byId.get('warn'));
     assert.equal(warn.style.display, 'flex');
     const heldIdx = warn.children.findIndex(c => c.id === 'warn-held');
     const bodyIdx = warn.children.findIndex(c => c.id === 'warn-body');
@@ -1704,8 +1859,8 @@ test('serve.html: held-back banner renders middle-ellipsis short name with full 
     assert.equal(warn.style.display, 'flex');
     assert.ok(warn.children.some(c => c.id === 'warn-held'), '#warn-held stays visible');
     assert.ok(!warn.children.some(c => c.id === 'warn-body'), '#warn-body clears when only held files remain');
-    assert.match(dom.byId.get('status-text').textContent, /^0 uncommitted/);
-    assert.equal(dom.byId.get('status-commit').disabled, true);
+    assert.match(/** @type {DomNode} */ (dom.byId.get('status-text')).textContent, /^0 uncommitted/);
+    assert.equal(/** @type {DomNode} */ (dom.byId.get('status-commit')).disabled, true);
   } finally {
     await dom?.settled().catch(() => {});
   }
@@ -1726,16 +1881,16 @@ test('serve.html: Files panel groups controls with segmented kind tabs in order,
     SERVE_SCRIPT.runInNewContext(dom.ctx);
     await dom.settled();
 
-    const kinds = dom.byId.get('kinds');
+    const kinds = /** @type {DomNode} */ (dom.byId.get('kinds'));
     const tabs = kinds.querySelectorAll('button[data-val]');
     assert.deepEqual(tabs.map(b => b.textContent.trim()), ['All', 'Rules', 'Skills', 'Knowledge', 'Docs', 'Work']);
     assert.deepEqual(tabs.map(b => b.getAttribute('data-val')), ['', 'rules', 'skills', 'knowledge', 'docs', 'work']);
 
-    const kInput = dom.byId.get('k');
+    const kInput = /** @type {DomNode} */ (dom.byId.get('k'));
     assert.equal(kInput.value, '');
     assert.equal(tabs[0].classList.contains('on'), true);
 
-    const skillsTab = tabs.find(b => b.getAttribute('data-val') === 'skills');
+    const skillsTab = /** @type {DomNode} */ (tabs.find(b => b.getAttribute('data-val') === 'skills'));
     dom.requests.length = 0;
     skillsTab.click();
     await dom.settled();
@@ -1745,7 +1900,7 @@ test('serve.html: Files panel groups controls with segmented kind tabs in order,
     assert.equal(skillsTab.getAttribute('aria-pressed'), 'true');
     assert.equal(tabs[0].classList.contains('on'), false);
     assert.equal(tabs[0].getAttribute('aria-pressed'), 'false');
-    const t = dom.byId.get('t');
+    const t = /** @type {DomNode} */ (dom.byId.get('t'));
     assert.deepEqual(t.querySelectorAll('.f').map(f => f.title), ['skills/global/s1/SKILL.md']);
 
     tabs[0].click();
@@ -1753,8 +1908,8 @@ test('serve.html: Files panel groups controls with segmented kind tabs in order,
     assert.equal(tabs[0].classList.contains('on'), true);
     assert.equal(skillsTab.classList.contains('on'), false);
 
-    const barFilters = dom.byId.get('bar-filters');
-    const pj = dom.byId.get('pj'), s = dom.byId.get('s');
+    const barFilters = /** @type {DomNode} */ (dom.byId.get('bar-filters'));
+    const pj = /** @type {DomNode} */ (dom.byId.get('pj')), s = /** @type {DomNode} */ (dom.byId.get('s'));
     const pjLbl = barFilters.querySelector('label[for="pj"]');
     const sLbl = barFilters.querySelector('label[for="s"]');
     assert.ok(pjLbl, 'Project label present for #pj');
@@ -1764,18 +1919,18 @@ test('serve.html: Files panel groups controls with segmented kind tabs in order,
     assert.equal(sLbl.textContent, 'Sort');
     assert.equal(s.getAttribute('aria-label'), 'Sort files');
 
-    const hd = dom.byId.get('hd'), uc = dom.byId.get('uc');
+    const hd = /** @type {DomNode} */ (dom.byId.get('hd')), uc = /** @type {DomNode} */ (dom.byId.get('uc'));
     const visiblePaths = () => t.querySelectorAll('.f').map(f => f.title);
     assert.ok(visiblePaths().includes('knowledge/p/dead.md'), 'dead note visible before #hd checked');
-    hd.checked = true; hd.oninput();
+    hd.checked = true; /** @type {() => void} */ (hd.oninput)();
     assert.equal(visiblePaths().includes('knowledge/p/dead.md'), false, '#hd hides dead notes');
     assert.ok(visiblePaths().includes('knowledge/p/alive.md'), '#hd keeps non-dead notes');
-    hd.checked = false; hd.oninput();
+    hd.checked = false; /** @type {() => void} */ (hd.oninput)();
     assert.ok(visiblePaths().includes('knowledge/p/dead.md'), 'dead note restored when #hd unchecked');
 
-    uc.checked = true; uc.oninput();
+    uc.checked = true; /** @type {() => void} */ (uc.oninput)();
     assert.deepEqual(visiblePaths(), ['work/p/log/uncurated.md'], '#uc shows uncurated files only');
-    uc.checked = false; uc.oninput();
+    uc.checked = false; /** @type {() => void} */ (uc.oninput)();
     assert.ok(visiblePaths().includes('work/p/log/archive/curated.md'), 'curated files restored when #uc unchecked');
   } finally {
     await dom?.settled().catch(() => {});
@@ -1786,14 +1941,15 @@ test('serve: restore failure cases (400 bad id/path, 404 not in trash, 409 targe
   const { bank, base } = useBank(), symTarget = tmp();
   put(bank, 'knowledge/p/a.md', 'note a\n');
   put(bank, 'knowledge/sym/b.md', 'note b\n');
+  /** @param {string} path @param {string} [method] */
   const call = (path, method = 'GET') => fetch(base + path, { method, headers: { 'x-bank': '1' } });
   const st = async () => unpackState(await (await call('/api/state')).json());
 
   assert.equal((await call('/api/file?p=knowledge/p/a.md', 'DELETE')).status, 204);
   assert.equal((await call('/api/file?p=knowledge/sym/b.md', 'DELETE')).status, 204);
   const tr = (await st()).trash;
-  const idA = tr.find(x => x.p === 'knowledge/p/a.md').id;
-  const idB = tr.find(x => x.p === 'knowledge/sym/b.md').id;
+  const idA = /** @type {{ id: string }} */ (tr.find(x => x.p === 'knowledge/p/a.md')).id;
+  const idB = /** @type {{ id: string }} */ (tr.find(x => x.p === 'knowledge/sym/b.md')).id;
 
   assert.equal((await call(`/api/restore?id=notnum&p=knowledge/p/a.md`, 'POST')).status, 400);
   assert.equal((await call(`/api/restore?id=${idA}&p=../evil.md`, 'POST')).status, 400);
@@ -1839,6 +1995,7 @@ test('serve: missing bank exits non-zero without starting a server', () => {
 test('serve: POST /api/backlog-status moves a card through the backlog status code; done, unknown, foreign Host and headerless are refused', async () => {
   const { bank, base } = useBank(), f = 'work/p/backlog/mv-item.md', file = join(bank, f);
   put(bank, f, '---\ncreated: 2026-11-20\nkind: feat\nstatus: ready\nassignee: a\n---\n# Mv item\nIntent: finish it\nTodo:\n');
+  /** @param {string} p @param {string} st @param {Record<string, string>} [h] */
   const post = (p, st, h = /** @type {Record<string, string>} */ ({ 'x-bank': '1' })) => fetch(`${base}/api/backlog-status?p=${encodeURIComponent(p)}&status=${st}`, { method: 'POST', headers: h });
   const before = readFileSync(file, 'utf8');
   assert.ok((await post(f, 'bogus')).status >= 400, 'bogus refused');
@@ -1852,12 +2009,12 @@ test('serve: POST /api/backlog-status moves a card through the backlog status co
   assert.equal((await post('work/../backlog/evil.md', 'ready')).status, 404);
   assert.equal((await post('work/./p/backlog/mv-item.md', 'ready')).status, 404);
   assert.equal((await post(f, 'review', {})).status, 403);
-  assert.equal(await raw(+base.split(':').pop(), `/api/backlog-status?p=${f}&status=review`, 'evil.test'), 403);
+  assert.equal(await raw(+/** @type {string} */ (base.split(':').pop()), `/api/backlog-status?p=${f}&status=review`, 'evil.test'), 403);
   assert.equal(readFileSync(file, 'utf8'), before);
   const ok = await post(f, 'review');
   assert.equal(ok.status, 200); assert.deepEqual(await ok.json(), { id: 'mv-item', from: 'ready', status: 'review' });
   assert.match(readFileSync(file, 'utf8'), /^status: review$/m);
-  assert.equal((await stateOf(base)).files.find(x => x.p === f).status, 'review');
+  assert.equal(/** @type {UnpackedFile} */ ((await stateOf(base)).files.find(x => x.p === f)).status, 'review');
   const bl = await post(f, 'blocked');
   assert.equal(bl.status, 200); assert.match(readFileSync(file, 'utf8'), /^status: blocked$/m);
   const td = await post(f, 'todo');
@@ -1874,11 +2031,11 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
   let dom;
   try {
     const s = await stateOf(base);
-    const stale = s.files.find(f => f.p === 'work/p/backlog/stale-item.md');
+    const stale = /** @type {UnpackedFile} */ (s.files.find(f => f.p === 'work/p/backlog/stale-item.md'));
     assert.equal(stale.idle, 40);
     assert.equal(stale.idleTier, 'red');
-    assert.equal(s.files.find(f => f.p === 'work/p/backlog/fresh-item.md').idle, 0);
-    const done = s.files.find(f => f.p === `work/p/backlog/done/closed-${todayStr}.md`);
+    assert.equal(/** @type {UnpackedFile} */ (s.files.find(f => f.p === 'work/p/backlog/fresh-item.md')).idle, 0);
+    const done = /** @type {UnpackedFile} */ (s.files.find(f => f.p === `work/p/backlog/done/closed-${todayStr}.md`));
     assert.equal(done.state, 'done');
     assert.equal('idle' in done, false, 'done item carries no idle');
     assert.equal('idleTier' in done, false, 'done item carries no idleTier');
@@ -1888,8 +2045,9 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
     await dom.settled();
     dom.location.hash = '#kanban';
     await dom.settled();
-    const r = dom.byId.get('r');
-    const cardOf = name => r.querySelectorAll('.kcard').find(c => c.title.endsWith(name));
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    /** @param {string} name */
+    const cardOf = name => /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title.endsWith(name)));
     const staleCard = cardOf('stale-item.md');
     assert.ok(staleCard, 'stale card rendered');
     const meta = staleCard.querySelector('.kcard-meta');
@@ -1901,10 +2059,10 @@ test('serve: /api/state carries idle age and tier for open items only; Kanban id
 
     const cb = r.querySelector('.kb-stale')?.querySelector('input');
     assert.ok(cb, 'stale only toggle on the kanban head');
-    cb.checked = true; cb.onchange();
+    cb.checked = true; /** @type {() => void} */ (cb.onchange)();
     await dom.settled();
     assert.deepEqual(r.querySelectorAll('.kcard').map(c => c.title), ['work/p/backlog/stale-item.md'], 'stale only hides fresh and done cards');
-    cb.checked = false; cb.onchange();
+    cb.checked = false; /** @type {() => void} */ (cb.onchange)();
     await dom.settled();
     assert.equal(r.querySelectorAll('.kcard').length, 3, 'stale only off restores every card');
   } finally {
@@ -1925,7 +2083,7 @@ test('serve: /guide/ auto-builds a missing site, 404s with the build hint when t
     writeFileSync(join(repo, 'site', 'index.html'), '<h1>guide</h1>');
     const r = await fetch(base + '/guide/');
     assert.equal(r.status, 200);
-    assert.match(r.headers.get('content-type'), /text\/html/);
+    assert.match(/** @type {string} */ (r.headers.get('content-type')), /text\/html/);
     assert.equal(await raw(port, '/guide/../../bin/feature/serve.mjs', `127.0.0.1:${port}`), 404, 'traversal outside the site root 404s');
   } finally { srv.kill(); }
 });
@@ -1943,7 +2101,7 @@ test('serve: /guide/<subpage>/ serves <subpage>/index.html while asset dirs with
   try {
     const sub = await fetch(base + '/guide/backlog/');
     assert.equal(sub.status, 200);
-    assert.match(sub.headers.get('content-type'), /text\/html/);
+    assert.match(/** @type {string} */ (sub.headers.get('content-type')), /text\/html/);
     assert.equal(await sub.text(), '<h1>backlog</h1>');
 
     const en = await fetch(base + '/guide/en/backlog/');
@@ -1955,7 +2113,7 @@ test('serve: /guide/<subpage>/ serves <subpage>/index.html while asset dirs with
 
     const assetFile = await fetch(base + '/guide/assets/app.css');
     assert.equal(assetFile.status, 200);
-    assert.match(assetFile.headers.get('content-type'), /text\/css/);
+    assert.match(/** @type {string} */ (assetFile.headers.get('content-type')), /text\/css/);
   } finally { srv.kill(); }
 });
 
@@ -1967,7 +2125,7 @@ test('serve: /overview/ serves docs/overview/*.html and blocks traversal', async
   try {
     const ok = await fetch(base + '/overview/01-component-map.html');
     assert.equal(ok.status, 200);
-    assert.match(ok.headers.get('content-type'), /text\/html/);
+    assert.match(/** @type {string} */ (ok.headers.get('content-type')), /text\/html/);
     assert.equal(await ok.text(), '<h1>map</h1>');
     assert.equal((await fetch(base + '/overview/')).status, 404);
     assert.equal((await fetch(base + '/overview/missing.html')).status, 404);
@@ -2006,10 +2164,11 @@ test('serve.html: kanban card displays <key> <title> when key is present and tit
     await dom.settled();
     dom.location.hash = '#kanban';
     await dom.settled();
-    const r = dom.byId.get('r');
-    const cardOf = name => r.querySelectorAll('.kcard').find(c => c.title === `work/p/backlog/${name}`);
-    assert.equal(cardOf('keyed-item.md').querySelector('.kcard-title').textAll(), 'PK-42 Keyed Item');
-    assert.equal(cardOf('plain-item.md').querySelector('.kcard-title').textAll(), 'plain-item');
+    const r = /** @type {DomNode} */ (dom.byId.get('r'));
+    /** @param {string} name */
+    const cardOf = name => /** @type {DomNode} */ (r.querySelectorAll('.kcard').find(c => c.title === `work/p/backlog/${name}`));
+    assert.equal(/** @type {DomNode} */ (cardOf('keyed-item.md').querySelector('.kcard-title')).textAll(), 'PK-42 Keyed Item');
+    assert.equal(/** @type {DomNode} */ (cardOf('plain-item.md').querySelector('.kcard-title')).textAll(), 'plain-item');
   } finally {
     await dom?.settled().catch(() => {});
   }
