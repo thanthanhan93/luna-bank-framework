@@ -5,12 +5,13 @@ import { perMonth, share } from '../measure-kit.mjs';
 export default {
   id: 'curate-written-invalidated-share', row: 'curate / Survives',
   inputs: { kinds: {}, forever: ['bank-tree'] }, window: { days: [0, 0] }, unit: 'share', current: true,
+  /** @param {Record<string, unknown>} _rows @param {{ forever: Record<string, any> }} ctx */
   compute: (_rows, { forever }) => {
     const tree = forever['bank-tree'];
     if (!tree) return [];
     if (!tree.curateHistory) throw new Error('no curate commits');
-    const corrected = new Set(tree.logs.flatMap(x => x.text.split('\n').map(l => /^- CORRECTS (\S+?):/.exec(l)?.[1]).filter(Boolean)));
-    return perMonth(tree.items.map(item => ({ date: item.date, k: !item.exists || corrected.has(item.path) || isInvalid(item.fm) ? 1 : 0 })), 'share').map(r => ({ ...r, value: share(r.value, r.n) }));
+    const corrected = new Set(tree.logs.flatMap((/** @type {{ text: string }} */ x) => x.text.split('\n').map(l => /^- CORRECTS (\S+?):/.exec(l)?.[1]).filter(Boolean)));
+    return perMonth(tree.items.map((/** @type {{ date: string, exists: boolean, path: string, fm: Record<string, unknown> }} */ item) => ({ date: item.date, k: !item.exists || corrected.has(item.path) || isInvalid(item.fm) ? 1 : 0 })), 'share').map(r => ({ ...r, value: share(r.value, r.n) }));
   },
   cases: [{ now: 0, rows: {}, forever: { 'bank-tree': { curateHistory: 'commit', logs: [{ text: '- CORRECTS rules/global/b.md: wrong' }], items: [{ path: 'knowledge/global/a.md', date: '2026-01-01', exists: true, fm: {} },
       { path: 'rules/global/b.md', date: '2026-01-02', exists: true, fm: {} },

@@ -1,8 +1,9 @@
 // Measure curate-role-cost-and-timeouts: weekly avg cost and fail share per role.
 import { median, share } from '../measure-kit.mjs';
 
+/** @param {{ 'curate-role': { role: string, ok: boolean, costUsd: number | null, durationMs: number | null }[] }} rows */
 function compute(rows) {
-  const byRole = new Map();
+  const byRole = /** @type {Map<string, { role: string, ok: boolean, costUsd: number | null, durationMs: number | null }[]>} */ (new Map());
   for (const r of rows['curate-role']) {
     const list = byRole.get(r.role);
     if (list) list.push(r);
@@ -11,7 +12,7 @@ function compute(rows) {
   const out = [];
   for (const [role, rs] of [...byRole].sort((a, b) => a[0].localeCompare(b[0]))) {
     const known = rs.filter(r => r.costUsd !== null && Number.isFinite(r.costUsd));
-    const avgCost = known.length ? known.reduce((s, r) => s + r.costUsd, 0) / known.length : null;
+    const avgCost = known.length ? known.reduce((s, r) => s + /** @type {number} */ (r.costUsd), 0) / known.length : null;
     const failed = rs.filter(r => !r.ok);
     const durs = rs.map(r => r.durationMs).filter(Number.isFinite);
     out.push(
@@ -23,6 +24,7 @@ function compute(rows) {
   return out;
 }
 
+/** @param {string} role @param {number} attempt @param {boolean} ok @param {number | null} costUsd @param {number | null} durationMs */
 const row = (role, attempt, ok, costUsd, durationMs) => ({
   v: 1, kind: 'curate-role', week: '2026-W47', at: '2026-11-20T00:00:00.000Z',
   run: '20261120-000000-p', role, attempt, step: role, model: 'sonnet', effort: null, ok, costUsd, durationMs,

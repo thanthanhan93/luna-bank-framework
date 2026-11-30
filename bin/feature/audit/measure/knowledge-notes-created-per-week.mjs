@@ -5,9 +5,10 @@ import { today } from '../../../infra/time.mjs';
 export default {
   id: 'knowledge-notes-created-per-week', row: 'bank-memory / Knowledge growth',
   inputs: { kinds: {}, forever: ['bank-tree'] }, window: { days: [0, 0] }, unit: 'notes', current: true,
+  /** @param {Record<string, unknown>} _rows @param {{ now: number, forever: { 'bank-tree'?: { notes?: { scope: string, fm: Record<string, unknown> }[] } } }} ctx */
   compute: (_rows, { now, forever }) => {
     const notes = forever['bank-tree']?.notes ?? [], from = today(new Date(now - cfg('audit.snapshot_days') * DAY_MS));
-    const scopes = new Map();
+    const scopes = /** @type {Map<string, { value: number, n: number }>} */ (new Map());
     for (const note of notes) {
       const item = scopes.get(note.scope) ?? { value: 0, n: 0 };
       item.n++;

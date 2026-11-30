@@ -5,15 +5,19 @@ import { latestPer, share } from '../measure-kit.mjs';
 const DRAFT_LAYERS = ['rule', 'skill'];
 const NO_REASON_RE = /^(?:\(no reason recorded\)|no reason given|unknown)?$/i;
 
+/** @param {{ kind?: string, skip?: string, reason?: string, date?: string, layer?: string }} d */
 const reasonKey = d => {
   if (d.kind === 'skip') return d.skip || 'skip';
   const r = String(d.reason ?? '').trim();
   return NO_REASON_RE.test(r) ? 'declined-no-reason' : 'declined-with-reason';
 };
 
+/** @param {{ 'curate-run': any[] }} rows @param {{ period: string, forever?: { decisions?: any[] } }} ctx */
 function compute(rows, { period, forever }) {
   const out = [];
-  const have = latestPer(rows['curate-run'], 'run').filter(r => r.appliedByKind && r.declinedByKind && r.vetoedByKind && r.skippedByKind);
+  const have = /** @type {{ appliedByKind: Record<string, number>, declinedByKind: Record<string, number>, vetoedByKind: Record<string, number>, skippedByKind: Record<string, number> }[]} */ (
+    latestPer(rows['curate-run'], 'run').filter((/** @type {any} */ r) => r.appliedByKind && r.declinedByKind && r.vetoedByKind && r.skippedByKind)
+  );
   for (const l of DRAFT_LAYERS) {
     const applied = have.reduce((s, r) => s + r.appliedByKind[l], 0);
     const declined = have.reduce((s, r) => s + r.declinedByKind[l] + r.vetoedByKind[l], 0);
@@ -22,11 +26,11 @@ function compute(rows, { period, forever }) {
     if (total > 0) out.push({ suffix: `declined-share.${l}`, value: share(declined + skipped, total), n: total, unit: 'share' });
   }
   const decs = (forever?.decisions ?? []).filter(d => typeof d?.date === 'string' && isoWeek(new Date(`${d.date}T12:00:00Z`)) === period);
-  const byLayer = new Map();
+  const byLayer = /** @type {Map<string, Map<string, number>>} */ (new Map());
   for (const d of decs) {
     const layer = d.layer || 'unknown';
     const rk = reasonKey(d);
-    const map = byLayer.get(layer) ?? new Map();
+    const map = byLayer.get(layer) ?? /** @type {Map<string, number>} */ (new Map());
     map.set(rk, (map.get(rk) ?? 0) + 1);
     byLayer.set(layer, map);
   }
@@ -39,6 +43,7 @@ function compute(rows, { period, forever }) {
   return out;
 }
 
+/** @param {string} name @param {number[]} a @param {number[]} d @param {number[]} v @param {number[]} sk */
 const run = (name, a, d, v, sk) => ({
   v: 3, kind: 'curate-run', week: '2026-W47', at: '2026-11-18T00:00:00.000Z', run: name, state: 'reviewed', source: 'dir',
   appliedByKind: { rule: a[0], skill: a[1], note: 0 },

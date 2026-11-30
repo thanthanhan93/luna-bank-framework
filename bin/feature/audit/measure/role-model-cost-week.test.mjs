@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import measure from './role-model-cost-week.mjs';
 import { runMeasure } from '../measure-run.mjs';
 
+/** @param {string} platform @param {string} session @param {string | null} agent @param {string} model @param {number} cost @param {Record<string, unknown>} [extra] */
 const row = (platform, session, agent, model, cost, extra = {}) => ({
   v: 1, kind: 'session-cost', week: '2026-W47', at: '2026-11-22T00:00:00.000Z',
   platform, session, parent: null, agent, model, project: 'demo', directory: '/repo',

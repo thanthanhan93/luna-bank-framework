@@ -3,11 +3,12 @@ import { CLEAN_TYPES, parseCleanTokens } from '../measure-kit.mjs';
 
 const CLEAN_TYPE_SET = new Set(CLEAN_TYPES);
 
+/** @param {Record<string, unknown>} _rows @param {{ forever?: Record<string, any> }} ctx */
 function compute(_rows, { forever }) {
   const events = forever?.['action-ledger'] ?? [];
   if (!events.length) return [];
-  const byMonth = new Map();
-  const ensure = mo => {
+  const byMonth = /** @type {Map<string, Record<string, { count: number, tokens: number, tokensN: number }>>} */ (new Map());
+  const ensure = (/** @type {string} */ mo) => {
     let g = byMonth.get(mo);
     if (!g) {
       g = Object.fromEntries(CLEAN_TYPES.map(t => [t, { count: 0, tokens: 0, tokensN: 0 }]));

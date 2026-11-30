@@ -3,8 +3,11 @@ import { share, latestPer } from '../measure-kit.mjs';
 
 const LAYERS = ['rule', 'skill'];
 
+/** @param {{ 'curate-run': { run: string, appliedByKind?: Record<string, number>, declinedByKind?: Record<string, number>, vetoedByKind?: Record<string, number>, skippedByKind?: Record<string, number> }[] }} rows */
 function compute(rows) {
-  const have = latestPer(rows['curate-run'], 'run').filter(r => r.declinedByKind && r.vetoedByKind && r.skippedByKind && r.appliedByKind);
+  const have = /** @type {{ appliedByKind: Record<string, number>, declinedByKind: Record<string, number>, vetoedByKind: Record<string, number>, skippedByKind: Record<string, number> }[]} */ (
+    latestPer(rows['curate-run'], 'run').filter((/** @type {any} */ r) => r.declinedByKind && r.vetoedByKind && r.skippedByKind && r.appliedByKind)
+  );
   return LAYERS.map(l => {
     const a = have.reduce((s, r) => s + r.appliedByKind[l], 0);
     const rest = have.reduce((s, r) => s + r.declinedByKind[l] + r.vetoedByKind[l] + r.skippedByKind[l], 0);
@@ -12,6 +15,7 @@ function compute(rows) {
   });
 }
 
+/** @param {string} name @param {string} at @param {string} state @param {number[]} c */
 const run = (name, at, state, c) => ({ v: 3, kind: 'curate-run', week: '2026-W45', at, run: name, state,
   appliedByKind: { rule: c[0], skill: c[1], note: 0 }, declinedByKind: { rule: c[2], skill: c[3] }, vetoedByKind: { rule: 0, skill: c[4] }, skippedByKind: { rule: c[5], skill: 0 } });
 const ROWS = { 'curate-run': [

@@ -1,8 +1,11 @@
 // Measure curate-omissions-per-run.
 import { perRunFindings } from '../measure-kit.mjs';
 
+/** @param {string} run @param {number} endedAt */
 const end = (run, endedAt) => ({ v: 1, kind: 'curate-end', week: '2026-W45', at: '2026-11-10T00:00:00.000Z', run, endedAt, state: 'ready' });
+/** @param {string} run @param {string} at @param {unknown} findings */
 const run = (run, at, findings) => ({ v: 3, kind: 'curate-run', week: '2026-W45', at, run, findings });
+/** @param {number} n @param {number} m */
 const f = (n, m) => ({ bySeverity: { dropped: n }, byClass: { omission: m } });
 const ROWS = {
   'curate-end': [end('r1', 1), end('r2', 2), end('r3', 3)],
@@ -16,7 +19,8 @@ export default {
   inputs: { kinds: { 'curate-end': ['run'], 'curate-run': ['run', 'findings.byClass'] } },
   window: { last: 30, group: 'run', by: 'endedAt', of: 'curate-end' },
   unit: 'per run',
-  compute: rows => perRunFindings(rows, c => c.byClass.omission ?? 0),
+  /** @param {Record<string, any>} rows */
+  compute: rows => perRunFindings(rows, (/** @type {{ byClass: { omission?: number } }} */ c) => c.byClass.omission ?? 0),
   cases: [
     { rows: ROWS, now: 0, expected: [{ id: 'curate-omissions-per-run', period: 'last-30', value: 1, n: 2, unit: 'per run', missing: ['findings.jsonl'] }] },
     { rows: CLEAN, now: 0, expected: [{ id: 'curate-omissions-per-run', period: 'last-30', value: 2, n: 1, unit: 'per run', missing: [] }] },

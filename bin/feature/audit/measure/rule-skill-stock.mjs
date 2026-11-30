@@ -1,4 +1,5 @@
 // Measure rule-skill-stock: weekly rule and learned-skill stock by scope (tokens = round(chars / 4)).
+/** @param {string} scope @param {{ ruleTokens: number, skillDescTokens: number, skillBodyTokens: number, ruleCount: number, skillCount: number }} r */
 const emitScope = (scope, r) => [
   { suffix: `${scope}.rule-tokens`, value: r.ruleTokens, n: 1 },
   { suffix: `${scope}.skill-desc-tokens`, value: r.skillDescTokens, n: 1 },
@@ -7,6 +8,7 @@ const emitScope = (scope, r) => [
   { suffix: `${scope}.skill-count`, value: r.skillCount, n: 1, unit: 'count' },
 ];
 
+/** @param {{ 'rule-skill-stock': { scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number, ruleCount: number, skillCount: number }[] }} rows */
 function compute(rows) {
   const list = [...rows['rule-skill-stock']].sort((a, b) => a.scope.localeCompare(b.scope));
   if (!list.length) return [];

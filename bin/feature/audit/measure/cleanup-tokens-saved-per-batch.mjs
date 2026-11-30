@@ -3,10 +3,11 @@ import { CLEAN_TYPES, parseCleanTokens } from '../measure-kit.mjs';
 
 const CLEAN_TYPE_SET = new Set(CLEAN_TYPES);
 
+/** @param {Record<string, unknown>} _rows @param {{ forever?: Record<string, any> }} ctx */
 function compute(_rows, { forever }) {
   const events = forever?.['action-ledger'] ?? [];
   if (!events.length) return [];
-  const batches = new Map();
+  const batches = /** @type {Map<string, { tokens: number, count: number, lastMs: number, lastDay: string }>} */ (new Map());
   for (const e of events) {
     if (typeof e?.action !== 'string' || !e.action.startsWith('clean:')) continue;
     if (!CLEAN_TYPE_SET.has(e.action.slice('clean:'.length))) continue;
@@ -21,7 +22,7 @@ function compute(_rows, { forever }) {
     b.tokens += parseCleanTokens(e.detail) ?? 0;
     if (ms >= b.lastMs) { b.lastMs = ms; b.lastDay = day; }
   }
-  const byMonth = new Map();
+  const byMonth = /** @type {Map<string, { tokens: number, count: number, lastMs: number, lastDay: string }[]>} */ (new Map());
   for (const b of batches.values()) {
     const mo = b.lastDay.slice(0, 7);
     let list = byMonth.get(mo);

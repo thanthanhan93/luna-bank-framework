@@ -18,6 +18,7 @@ const TREE = {
   },
 };
 
+/** @param {{ 'bank-use'?: { platform: string, week: string, reads?: string[] }[] }} rows @param {{ now: number, forever?: { 'bank-tree'?: { notes?: { rel: string, fm: Record<string, unknown> }[] } } }} ctx */
 export function compute(rows, { now, forever }) {
   const notes = (forever?.['bank-tree']?.notes ?? []).filter(n => !invalidDate(n.fm));
   const bankUse = rows['bank-use'] ?? [];

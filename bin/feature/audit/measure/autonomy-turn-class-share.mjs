@@ -7,11 +7,12 @@ export default {
   inputs: { kinds: { 'orca-run': ['item', 'project', 'handoffAt'] }, forever: ['judges'] },
   window: 'week',
   unit: 'share',
+  /** @param {Record<string, unknown>} rows @param {{ period: string, forever: Record<string, any> }} ctx */
   compute: (rows, { period, forever }) => {
-    const labels = forever.judges?.weeks?.[period]?.J7;
+    const labels = /** @type {{ label: string }[] | undefined} */ (forever.judges?.weeks?.[period]?.J7);
     if (!labels) return [{ value: null, n: 0, missing: ['judge'] }];
-    return CLASSES
-      .map(c => [c, labels.filter(r => r.label === c).length])
+    return /** @type {[string, number][]} */ (CLASSES
+      .map(c => [c, labels.filter(r => r.label === c).length]))
       .filter(([, c]) => c > 0)
       .map(([c, count]) => ({ suffix: c, value: count / labels.length, n: labels.length, unit: 'share' }));
   },

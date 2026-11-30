@@ -3,12 +3,14 @@ import { latestPer, share } from '../measure-kit.mjs';
 
 const OK = new Set(['ready', 'reviewed', 'committed']);
 
+/** @param {{ 'curate-run': { run: string, state: string }[] }} rows */
 function compute(rows) {
-  const runs = latestPer(rows['curate-run'], 'run');
+  const runs = /** @type {{ state: string }[]} */ (latestPer(rows['curate-run'], 'run'));
   if (!runs.length) return [];
   return [{ value: share(runs.filter(r => OK.has(r.state)).length, runs.length), n: runs.length }];
 }
 
+/** @param {string} name @param {string} at @param {string} state @param {string} [week] */
 const run = (name, at, state, week = '2026-W45') => ({ v: 3, kind: 'curate-run', week, at, run: name, state, source: 'ledger' });
 const ROWS = { 'curate-run': [
   run('r1', '2026-11-10T00:00:00.000Z', 'failed'),

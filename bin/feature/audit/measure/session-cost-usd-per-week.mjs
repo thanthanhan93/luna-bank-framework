@@ -1,9 +1,11 @@
 // Measure session-cost-usd-per-week.
 import { perPlatformSessions } from '../measure-kit.mjs';
 
-const costSum = rows => (rows.some(r => r.cost === null) ? null : rows.reduce((a, r) => a + r.cost, 0));
+/** @param {{ cost: number | null }[]} rows */
+const costSum = rows => (rows.some(r => r.cost === null) ? null : rows.reduce((a, r) => a + /** @type {number} */ (r.cost), 0));
 
 const tok = { in: 10, out: 1, cacheRead: 80, cacheWrite: 10 };
+/** @param {string} platform @param {string} session @param {number | null} cost @param {Record<string, unknown>} [extra] */
 const row = (platform, session, cost, extra = {}) => ({ v: 1, kind: 'session-cost', week: '2026-W45', at: '2026-11-10T00:00:00.000Z', platform, session, agent: 'main', cost, tokens: tok, ...extra });
 const ROWS = { 'session-cost': [row('claude-code', 's1', 1), row('claude-code', 's1', 2), row('claude-code', 's2', 3), row('opencode', 'ses_p', 4, { parent: null }), row('opencode', 'ses_c', 5, { parent: 'ses_p' }), row('agy', 'agy_p', 1.5, { parent: null, costEstimated: true }), row('agy', 'agy_c', 2.5, { parent: 'agy_p', costEstimated: true })] };
 const POST = { 'session-cost': [row('claude-code', 's3', 2, { week: '2026-W48' }), row('opencode', 'ses_post', 3, { week: '2026-W48', parent: null }), row('agy', 'agy_post', 3, { week: '2026-W48', parent: null, costEstimated: true })] };
@@ -18,6 +20,7 @@ export default {
   inputs: { kinds: { 'session-cost': ['platform', 'session', 'parent', 'cost', 'costEstimated'] } },
   window: 'week',
   unit: 'usd',
+  /** @param {{ 'session-cost': Record<string, any>[] }} rows @param {{ period: string }} ctx */
   compute: (rows, { period }) => perPlatformSessions(rows['session-cost'], costSum, 'usd', period),
   cases: [{ rows: ROWS, now: NOW, expected: [{ id: 'session-cost-usd-per-week.claude-code', period: '2026-W45', value: 6, n: 2, unit: 'usd', missing: ['pi'] }, { id: 'session-cost-usd-per-week.opencode', period: '2026-W45', value: 9, n: 1, unit: 'usd', missing: ['pi'] }, { id: 'session-cost-usd-per-week.agy', period: '2026-W45', value: 4, n: 1, unit: 'usd', missing: ['pi', 'cost-estimated'] }] },
     { rows: GAPS, now: NOW, expected: [{ id: 'session-cost-usd-per-week.claude-code', period: '2026-W45', value: null, n: 2, unit: 'usd', missing: ['pi', 'router-db'] }, { id: 'session-cost-usd-per-week.opencode', period: '2026-W45', value: null, n: 0, unit: 'usd', missing: ['pi', 'opencode-db'] }, { id: 'session-cost-usd-per-week.agy', period: '2026-W45', value: null, n: 0, unit: 'usd', missing: ['pi', 'agy-data'] }] },

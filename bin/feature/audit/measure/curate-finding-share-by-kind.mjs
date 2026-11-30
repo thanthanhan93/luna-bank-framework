@@ -1,10 +1,11 @@
 // Measure curate-finding-share-by-kind: weekly share of findings by kind.
 import { share } from '../measure-kit.mjs';
 
+/** @param {{ 'curate-finding': { severity: string, class?: string | null }[] }} rows */
 function compute(rows) {
   const rs = rows['curate-finding'], n = rs.length;
   if (!n) return [];
-  const counts = new Map();
+  const counts = /** @type {Map<string, number>} */ (new Map());
   for (const r of rs) {
     const k = r.class || r.severity;
     counts.set(k, (counts.get(k) ?? 0) + 1);
@@ -14,6 +15,7 @@ function compute(rows) {
     .map(([k, c]) => ({ suffix: k, value: share(c, n), n }));
 }
 
+/** @param {number} seq @param {string} severity @param {string | null} [cls] */
 const row = (seq, severity, cls = null) => ({
   v: 1, kind: 'curate-finding', week: '2026-W47', at: '2026-11-20T00:00:00.000Z',
   run: '20261120-000000-p', seq, severity, step: 'verify', role: null, attempt: null, class: cls,
