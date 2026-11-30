@@ -2,6 +2,7 @@
 import { join } from 'node:path';
 
 export const AGY_HOOK_KEY = 'luna-bank';
+/** @param {string} home */
 export const agyHooksFile = home => join(home, '.gemini', 'config', 'hooks.json');
 
 // Flat handler lists for untargeted events, matcher groups for tool events (agy docs hooks.md "Supported Event Types").

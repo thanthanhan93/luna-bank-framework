@@ -11,7 +11,11 @@ export const STUB_MARK = '-stub-';
 export const STUB_PREFIX = LOG_NAME_HEAD + 'stub-';
 export const STUB_PREFIX_RE = new RegExp('^' + STUB_PREFIX);
 /** @param {Date} d @param {string} id */
-export const stubName = (d, id) => { /** @param {number} n */ const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`; };
+export const stubName = (d, id) => {
+  /** @param {number} n */
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}-stub-${id}.md`;
+};
 /** @param {string} f */
 export const stubId = f => f.match(/-stub-([^.]+)\.md$/)?.[1] || '';
 /** @param {string} f */
@@ -21,7 +25,7 @@ export const isStub = f => new RegExp(`^${STUB_PREFIX}[\\w-]+\\.md$`).test(f);
 export function extractSignals(content) {
   const m = content.match(/^\s*signals:\s*$/m);
   if (!m) return '';
-  const lines = content.slice(m.index + m[0].length).split('\n');
+  const lines = content.slice(/** @type {number} */ (m.index) + m[0].length).split('\n');
   const sigs = [];
   for (const line of lines) {
     const trimmed = line.trim();
@@ -44,7 +48,7 @@ export function stubToolErrors(content) {
   if (!m) return { count: 0, lines: [] };
   let count = 0, seen = false;
   const lines = [];
-  for (const l of content.slice(m.index + m[0].length).split('\n')) {
+  for (const l of content.slice(/** @type {number} */ (m.index) + m[0].length).split('\n')) {
     const t = l.trim();
     if (!t) { if (seen) break; continue; }
     const cm = l.match(/^- tool errors:\s*(\d+)/);
@@ -62,7 +66,7 @@ export function stubSection(content, name) {
   const m = content.match(new RegExp(`^${name}:\\s*$`, 'm'));
   if (!m) return [];
   const out = [];
-  for (const l of content.slice(m.index + m[0].length).split('\n').slice(1)) { if (!l.startsWith('- ')) break; out.push(l); }
+  for (const l of content.slice(/** @type {number} */ (m.index) + m[0].length).split('\n').slice(1)) { if (!l.startsWith('- ')) break; out.push(l); }
   return out;
 }
 
