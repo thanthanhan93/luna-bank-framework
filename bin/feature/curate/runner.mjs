@@ -11,6 +11,10 @@ import { realOrSelf } from '../../infra/fs.mjs';
 import { parse } from '../../infra/frontmatter.mjs';
 import { cleanJson } from './repair.mjs';
 
+/** @typedef {'extractor' | 'writer' | 'drafter'} CurateRole */
+/** @typedef {{ agent: string, model: string, effort?: string, budgetUsd: number, timeoutMs: number }} RoleSpec */
+
+/** @type {Record<CurateRole, RoleSpec>} */
 export const ROLES = {
   extractor: { agent: 'curate-extractor', model: 'haiku', effort: 'low', budgetUsd: cfg('curate.extractor_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
   writer: { agent: 'curate-writer', model: 'sonnet', effort: 'low', budgetUsd: cfg('curate.writer_budget_cents') / 100, timeoutMs: cfg('curate.agent_timeout_ms') },
@@ -18,24 +22,38 @@ export const ROLES = {
 };
 
 const AGENT_DIR = join(ROOT, 'prompts', 'commands', 'curate', 'agents');
-const list = v => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(s => s.trim()).filter(Boolean);
+const list = (/** @type {unknown} */ v) => (Array.isArray(v) ? v : String(v ?? '').split(',')).map(s => s.trim()).filter(Boolean);
 
 // `--bare` offers only Bash, Edit and Read, no Write tool (claude 2.1.318, live probe 2026-11-08). Edit with an empty old_string creates a file, so Edit stands in for Write; `--allowedTools` under dontAsk confines it to the run dir.
 export const BARE_NOTE = 'Runner note: this run has no Write tool. To write a file, call Edit with old_string "" and the full content as new_string. Edit is allowed only under the run directory.';
 
 // JSON for `--agents`: the role's agent file as an inline definition (`--bare` does not load ~/.claude/agents) plus BARE_NOTE. Bash is always disallowed; Edit is never disallowed (it replaces Write). `file` overrides the agent file (test seam).
+/**
+ * @param {CurateRole} role
+ * @param {string} [file]
+ * @returns {string}
+ */
 export function agentsJson(role, file = join(AGENT_DIR, `${ROLES[role].agent}.md`)) {
   const r = ROLES[role];
   const { fm, body } = parse(readFileSync(file, 'utf8'));
-  const def = { description: fm?.description ?? '', prompt: `${body.trim()}\n\n${BARE_NOTE}`, model: r.model };
+  const def = /** @type {{ description: unknown, prompt: string, model: string, tools?: string[], disallowedTools?: string[] }} */ ({ description: fm?.description ?? '', prompt: `${body.trim()}\n\n${BARE_NOTE}`, model: r.model });
   if (fm?.tools) def.tools = list(fm.tools);
   def.disallowedTools = [...new Set([...list(fm?.disallowedTools).filter(t => t !== 'Edit'), 'Bash'])];
   return JSON.stringify({ [r.agent]: def });
 }
 
 // `//abs` form from realpath: plain `$R/**` is denied when a parent is a symlink (macOS /var).
+/**
+ * @param {string} tool
+ * @param {string} p
+ * @returns {string}
+ */
 const scope = (tool, p) => `${tool}(//${realOrSelf(p)}/**)`;
 
+/**
+ * @param {{ role: CurateRole, runDir: string, bank: string, prompt: string }} opts
+ * @returns {string[]}
+ */
 export function claudeArgv({ role, runDir, bank, prompt }) {
   const r = ROLES[role];
   return ['-p', prompt, '--bare', '--setting-sources', '', '--agents', agentsJson(role), '--agent', r.agent,
@@ -66,6 +84,10 @@ export function runnerEnv(env = process.env) {
   };
 }
 
+/**
+ * @param {unknown} stdout
+ * @returns {Record<string, unknown> | null}
+ */
 const resultEntry = stdout => {
   const s = String(stdout).trim();
   try { const j = JSON.parse(s); return (Array.isArray(j) ? j.find(x => x?.type === 'result') : (j?.type === 'result' ? j : null)) ?? null; } catch {}
@@ -73,10 +95,14 @@ const resultEntry = stdout => {
   return null;
 };
 
+/**
+ * @param {unknown} stdout
+ * @returns {{ ok: boolean, error?: string, costUsd?: number }}
+ */
 export function parseResult(stdout) {
   const e = resultEntry(stdout);
   if (!e) return { ok: false, error: 'no result entry' };
-  const res = { ok: true };
+  const res = /** @type {{ ok: boolean, error?: string, costUsd?: number }} */ ({ ok: true });
   if (typeof e.total_cost_usd === 'number') res.costUsd = e.total_cost_usd;
   if (e.is_error === true || (typeof e.subtype === 'string' && e.subtype.startsWith('error'))) {
     res.ok = false;
@@ -86,20 +112,37 @@ export function parseResult(stdout) {
   return res;
 }
 
+/**
+ * @param {unknown} stdout
+ * @returns {string}
+ */
 export function resultText(stdout) {
   const e = resultEntry(stdout);
   return typeof e?.result === 'string' ? e.result : '';
 }
 
+/**
+ * @param {string} s
+ * @param {number} [n]
+ * @returns {string}
+ */
 const tail = (s, n = cfg('curate.tail_chars')) => s.length > n ? s.slice(-n) : s;
 
+/**
+ * @param {number} [limit]
+ * @returns {(chunk: string) => string | null}
+ */
 function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
+  /** @type {Map<string, string>} */
   const uses = new Map();
-  let buf = '', last = null, n = 0;
+  let buf = '';
+  /** @type {string | null | undefined} */
+  let last = null;
+  let n = 0;
   return chunk => {
     buf += chunk;
     const lines = buf.split('\n');
-    buf = lines.pop();
+    buf = /** @type {string} */ (lines.pop());
     for (const l of lines) {
       let e; try { e = JSON.parse(l); } catch { continue; }
       const content = Array.isArray(e?.message?.content) ? e.message.content : [];
@@ -109,35 +152,65 @@ function stuckWatch(limit = cfg('context.curate_stuck_turns')) {
         const key = b.is_error ? uses.get(b.tool_use_id) : null;
         n = key && key === last ? n + 1 : (key ? 1 : 0);
         last = key;
-        if (n >= limit) return stuckError(n, key.slice(0, 200));
+        if (n >= limit) return stuckError(n, /** @type {string} */ (key).slice(0, 200));
       }
     }
     return null;
   };
 }
 
+/**
+ * @typedef {{
+ *   ok: boolean,
+ *   code: number | null,
+ *   error?: string,
+ *   costUsd?: number,
+ *   costUnknown?: boolean,
+ *   stuck?: boolean,
+ *   output?: boolean,
+ * }} SpawnRoleResult
+ */
+
+/**
+ * @param {{
+ *   role: CurateRole,
+ *   runDir: string,
+ *   bank?: string,
+ *   prompt: string,
+ *   timeoutMs?: number,
+ *   saveTo?: string,
+ *   out?: string,
+ *   fresh?: boolean,
+ *   spawnImpl?: typeof spawn,
+ * }} opts
+ * @returns {Promise<SpawnRoleResult>}
+ */
 export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, timeoutMs = ROLES[role].timeoutMs, saveTo, out: expectedOut, fresh = true, spawnImpl = spawn }) {
   return new Promise(resolve => {
-    let out = '', err = '', timedOut = false, stuck = null, done = false, timer;
+    let out = '', err = '', timedOut = false, done = false;
+    /** @type {string | null} */
+    let stuck = null;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    let timer;
     const watch = stuckWatch();
     const t0 = Date.now();
-    const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch (e) { console.error(`bank: ${saveTo}: ${e.message}`); } };
-    const fin = v => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+    const save = () => { if (saveTo) try { writeFileSync(saveTo, out); } catch (e) { console.error(`bank: ${saveTo}: ${/** @type {Error} */ (e).message}`); } };
+    const fin = (/** @type {SpawnRoleResult} */ v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
     if (fresh && expectedOut) try { rmSync(expectedOut, { force: true }); } catch {}
     let c;
     try {
       // detached: own process group, so the timeout can SIGKILL the whole tree (-pid)
       c = spawnImpl('claude', claudeArgv({ role, runDir, bank, prompt }), { cwd: runDir, env: runnerEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-    } catch (e) { return fin({ ok: false, code: null, error: e.message }); }
+    } catch (e) { return fin({ ok: false, code: null, error: /** @type {Error} */ (e).message }); }
     timer = setTimeout(() => {
       timedOut = true;
-      try { process.kill(-c.pid, 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch {} }
+      try { process.kill(-/** @type {number} */ (c.pid), 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch {} }
     }, timeoutMs);
     c.stdout.on('data', d => {
       out += d;
       if (stuck || timedOut) return;
       stuck = watch(String(d));
-      if (stuck) { clearTimeout(timer); try { process.kill(-c.pid, 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch {} } }
+      if (stuck) { clearTimeout(timer); try { process.kill(-/** @type {number} */ (c.pid), 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch {} } }
     });
     c.stderr.on('data', d => { err = tail(err + d); });
     c.on('error', e => fin({ ok: false, code: null, error: e.message }));
@@ -145,7 +218,7 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
       save();
       if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true });
       if (stuck) return fin({ ok: false, code, error: stuck, stuck: true, costUnknown: true });
-      const res = { ok: code === 0, code };
+      const res = /** @type {SpawnRoleResult} */ ({ ok: code === 0, code });
       const p = parseResult(out);
       if (code !== 0) res.error = (!p.ok && p.error !== 'no result entry' ? p.error : tail(err.trim())) || `exit ${code}`;
       if (p.costUsd !== undefined) res.costUsd = p.costUsd;
@@ -169,7 +242,8 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
             writeFileSync(expectedOut, cleaned);
           }
         } catch (e) {
-          const why = reason === 'parse error' && e.message ? e.message : reason;
+          const errObj = /** @type {Error} */ (e);
+          const why = reason === 'parse error' && errObj.message ? errObj.message : reason;
           const rt = resultText(out).slice(0, 200);
           res.ok = false;
           res.output = true;
