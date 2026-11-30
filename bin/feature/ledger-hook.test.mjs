@@ -522,3 +522,53 @@ test('orca worker-start registers reviewer when spec has both prompts/agents/rev
   const rows = readActions({ project: proj, bank });
   assert.equal(rows.at(-1)?.role, 'reviewer');
 });
+
+test('orca worker-start in a for-loop with unresolved variable --spec-file recovers role via orca fallback and writes role-map', (t) => {
+  const { root, bank, repo, wt, proj, env } = makeSandbox(t);
+  const binDir = join(root, 'fake-orca-loop');
+  mkdirSync(binDir, { recursive: true });
+  writeFileSync(join(binDir, 'orca'), `#!/bin/sh
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-show" ] && [ "$3" = "--dispatch" ] && [ "$4" = "ctx_loop1" ]; then
+  printf '{"ok":true,"result":{"dispatchId":"ctx_loop1","taskId":"task_loop1","runId":"run_loop1","terminal":"term_loop_1"}}\\n'
+  exit 0
+fi
+if [ "$1" = "orchestration" ] && [ "$2" = "worker-show" ] && [ "$3" = "--dispatch" ] && [ "$4" = "ctx_loop2" ]; then
+  printf '{"ok":true,"result":{"dispatchId":"ctx_loop2","taskId":"task_loop2","runId":"run_loop1","terminal":"term_loop_2"}}\\n'
+  exit 0
+fi
+if [ "$1" = "orchestration" ] && [ "$2" = "task-list" ] && [ "$3" = "--run" ] && [ "$4" = "run_loop1" ]; then
+  printf '{"ok":true,"result":{"runId":"run_loop1","tasks":[{"id":"task_loop1","dispatch_id":"ctx_loop1","assignee_handle":"term_loop_1","spec":"Read worker.md\\\\nRead prompts/agents/researcher.md and act as that role."},{"id":"task_loop2","dispatch_id":"ctx_loop2","assignee_handle":"term_loop_2","spec":"Read worker.md\\\\nRead prompts/agents/implementer.md and act as that role."}]}}\\n'
+  exit 0
+fi
+exit 1
+`, { mode: 0o755 });
+
+  const r = runHook('claude', {
+    hook_event_name: 'PostToolUse',
+    session_id: 'disp-loop-1',
+    cwd: repo,
+    tool_name: 'Bash',
+    tool_input: {
+      command: `for b in global-00 global-01; do orca orchestration worker-start --agent claude --worktree path:${wt} --spec-file /tmp/kaudit/spec-$b.md --json; done`,
+    },
+    tool_response: [
+      JSON.stringify({ ok: true, result: { dispatchId: 'ctx_loop1', terminal: 'term_loop_1' } }),
+      JSON.stringify({ ok: true, result: { dispatchId: 'ctx_loop2', terminal: 'term_loop_2' } }),
+    ].join('\n'),
+  }, { cwd: repo, env: { ...env, PATH: `${binDir}:${/** @type {NodeJS.ProcessEnv} */ (env).PATH || ''}` } });
+  assert.equal(r.status, 0);
+
+  const e1 = readRoleEntry('term_loop_1', bank);
+  assert.equal(e1?.role, 'researcher');
+  assert.equal(e1?.mode, 'worker');
+
+  const e2 = readRoleEntry('term_loop_2', bank);
+  assert.equal(e2?.role, 'implementer');
+  assert.equal(e2?.mode, 'worker');
+
+  const rows = readActions({ project: proj, bank });
+  assert.deepEqual(rows.map(row => [row.meta?.dispatch_id, row.role, row.actor ?? null]), [
+    ['ctx_loop1', 'researcher', 'term_loop_1'],
+    ['ctx_loop2', 'implementer', 'term_loop_2'],
+  ]);
+});
