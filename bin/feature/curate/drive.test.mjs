@@ -67,7 +67,7 @@ const fakeGroup = (diesOn = ['SIGTERM']) => {
     kill: /** @type {typeof process.kill} */ (/** @type {unknown} */ (/** @param {number} pid @param {NodeJS.Signals | number} [sig] */ (pid, sig) => {
       if (sig === 0) { if (g.dead) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' }); return true; }
       g.sent.push([pid, sig]);
-      if (typeof sig === 'string' && diesOn.includes(sig)) g.dead = true;
+      if (diesOn.includes(/** @type {string} */ (sig))) g.dead = true;
       return true;
     })),
   };
