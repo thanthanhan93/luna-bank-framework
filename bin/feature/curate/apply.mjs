@@ -404,8 +404,8 @@ function checkYes(R, o, nonSkip) {
 /**
  * @param {ApplyRun} R
  * @param {DraftEntry[]} nonSkip
- * @param {Set<number> | null} chosen
- * @param {Record<string, unknown> | null} userReasons
+ * @param {Set<number> | null | undefined} chosen
+ * @param {Record<string, unknown> | null | undefined} userReasons
  */
 function buildPlan(R, nonSkip, chosen, userReasons) {
   const own = ownTargets(R);
@@ -551,7 +551,7 @@ function applyChosen(R, ctx) {
   if (yes.code) return yes.code;
   const now = today();
   const lg = lessonGroups(R);
-  const planned = buildPlan(R, /** @type {DraftEntry[]} */ (nonSkip), yes.chosen ?? null, reasons.userReasons ?? null);
+  const planned = buildPlan(R, /** @type {DraftEntry[]} */ (nonSkip), yes.chosen, reasons.userReasons);
   if (planned.code) return planned.code;
   const writes = /** @type {NonNullable<typeof planned.plan>} */ (planned.plan).filter(p => p.accept).map(({ d }) => draftWrite(R, ctx, d, now));
   const vetoed = applyVetoes(R, ctx, /** @type {ManifestEntry[]} */ (vetoes.found));
