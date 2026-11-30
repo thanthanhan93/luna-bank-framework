@@ -15,13 +15,15 @@ import { loadRows, join9 } from '../../tools/session-analysis/router.mjs';
 
 const zero = () => ({ in: 0, out: 0, cacheRead: 0, cacheWrite: 0 });
 const projects = new Map();
-const projectOf = cwd => { if (!projects.has(cwd)) { const d = resolveDir(cwd); projects.set(cwd, d ? project(d) : ''); } return projects.get(cwd); };
-const topModel = names => { const c = new Map(); for (const n of names) if (n) c.set(n, (c.get(n) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''; };
-const skipTmp = (cwd, bank) => underTmp(cwd) && !underTmp(bank);
+const projectOf = (/** @type {string} */ cwd) => { if (!projects.has(cwd)) { const d = resolveDir(cwd); projects.set(cwd, d ? project(d) : ''); } return projects.get(cwd); };
+const topModel = (/** @type {(string | undefined)[]} */ names) => { const c = new Map(); for (const n of names) if (n) c.set(n, (c.get(n) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1])[0]?.[0] ?? ''; };
+const skipTmp = (/** @type {string} */ cwd, /** @type {string} */ bank) => underTmp(cwd) && !underTmp(bank);
 
-function readMeta(file) { try { return JSON.parse(readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch { return null; } }
+function readMeta(/** @type {string} */ file) { try { return JSON.parse(readFileSync(file.replace(/\.jsonl$/, '.meta.json'), 'utf8')); } catch { return null; } }
 
+/** @param {string} main @param {string} cwd @param {string | undefined} routerDb @param {string} current */
 async function claudeSessionRows(main, cwd, routerDb, current) {
+  /** @type {Map<string, { calls: ReturnType<typeof calls>, metaModels: string[] }>} */
   const groups = new Map();
   for (const a of agentFiles(main)) {
     const meta = a.id === 'MAIN' ? null : readMeta(a.file);
@@ -47,6 +49,7 @@ async function claudeSessionRows(main, cwd, routerDb, current) {
   return out;
 }
 
+/** @param {{ bank: string, current: string, root?: string, routerDb?: string }} opts */
 async function claudeRows({ bank, current, root, routerDb }) {
   const out = [];
   for (const s of recentTranscripts(0, ...(root ? [root] : []))) {
@@ -56,19 +59,21 @@ async function claudeRows({ bank, current, root, routerDb }) {
   return out;
 }
 
+/** @template {{ session: string, parent: string | null }} T @param {T} s @param {Map<string, T>} byId @returns {T} */
 function rootOf(s, byId) {
   const seen = new Set([s.session]);
   let cur = s;
   while (cur.parent) {
     if (seen.has(cur.parent) || !byId.has(cur.parent)) return s;
     seen.add(cur.parent);
-    cur = byId.get(cur.parent);
+    cur = /** @type {T} */ (byId.get(cur.parent));
   }
   return cur;
 }
 
+/** @param {{ bank: string, current: string, db: string }} opts */
 async function opencodeRows({ bank, current, db }) {
-  const all = await sessionUsage(db);
+  const all = /** @type {Array<{ session: string, parent: string | null, directory: string, agent: string | null, model: string, cost: number, tokens: { in: number, out: number, cacheRead: number, cacheWrite: number }, lastMessageMs: number }> | null} */ (await sessionUsage(db));
   if (!all) return null;
   const byId = new Map(all.map(s => [s.session, s]));
   const out = [];
@@ -85,8 +90,9 @@ async function opencodeRows({ bank, current, db }) {
   return out;
 }
 
+/** @param {{ bank: string, current: string, dir: string }} opts */
 async function agyRows({ bank, current, dir }) {
-  const all = await agySessionUsage(dir);
+  const all = /** @type {Array<{ session: string, parent: string | null, directory: string, agent: string | null, model: string | null, cost: number | null, costEstimated: boolean, tokens: { in: number, out: number, cacheRead: number, cacheWrite: number }, lastMs: number }> | null} */ (await agySessionUsage(dir));
   if (!all) return null;
   const byId = new Map(all.map(s => [s.session, s]));
   const out = [];
@@ -105,7 +111,9 @@ async function agyRows({ bank, current, dir }) {
 
 /** @param {{ bank?: string, now?: number, root?: string, routerDb?: string, opencodeDb?: string, agyDir?: string }} [opts] */
 export async function sessionCostRows({ bank = BANK, now = Date.now(), root, routerDb, opencodeDb = opencodeDbPath(), agyDir = defaultAgyDir() } = {}) {
-  const current = isoWeek(new Date(now)), missing = [];
+  const current = isoWeek(new Date(now));
+  /** @type {string[]} */
+  const missing = [];
   const claude = await claudeRows({ bank, current, root, routerDb });
   if (claude.some(r => r.cost === null)) missing.push('router-db');
   const oc = await opencodeRows({ bank, current, db: opencodeDb });

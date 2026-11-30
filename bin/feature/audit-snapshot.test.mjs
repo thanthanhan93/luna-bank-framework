@@ -19,11 +19,11 @@ process.env.BANK_OPENCODE_DB = join(tmp(), 'absent.db');
 process.env.BANK_AGY_BIN = join(tmp(), 'absent-agy');
 process.env.BANK_AGY_DIR = join(tmp(), 'absent-agy');
 const mkBank = () => { const b = tmp(); mkdirSync(join(b, 'work', 'p'), { recursive: true }); return b; };
-const put = (b, rel, s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s)); };
+const put = (/** @type {string} */ b, /** @type {string} */ rel, /** @type {unknown} */ s) => { const f = join(b, rel); mkdirSync(join(f, '..'), { recursive: true }); writeFileSync(f, typeof s === 'string' ? s : JSON.stringify(s)); };
 const RUN = '20261020-101010-p';
 const runDir = (run = RUN) => join('.cache', 'curate', run);
-const snap = (b, ...a) => runT(b, 'audit', 'snapshot', ...a);
-const rows = (b, kind) => readHistory(b).filter(r => r.kind === kind);
+const snap = (/** @type {string} */ b, /** @type {string[]} */ ...a) => runT(b, 'audit', 'snapshot', ...a);
+const rows = (/** @type {string} */ b, /** @type {string} */ kind) => readHistory(b).filter(r => r.kind === kind);
 
 test('isoWeek: ISO 8601 weeks across a year boundary', () => {
   assert.equal(isoWeek(new Date('2026-11-15T12:00:00Z')), '2026-W46');
@@ -71,7 +71,7 @@ test('audit snapshot: a run that moves ready to reviewed yields a second row; a 
 
 test('audit snapshot: guard counts cover ended weeks only', () => {
   const b = mkBank();
-  const sig = (ts, kind, result) => JSON.stringify({ ts, guard: 'g1', version: '1', kind, ...(result ? { result } : {}) }) + '\n';
+  const sig = /** @type {(ts: string, kind: string, result?: string) => string} */ ((ts, kind, result) => JSON.stringify({ ts, guard: 'g1', version: '1', kind, ...(result ? { result } : {}) }) + '\n');
   const old = new Date(Date.now() - 14 * 864e5).toISOString(), now = new Date().toISOString();
   put(b, '.cache/guards/p/2026-01-01-abc.jsonl', sig(old, 'run', 'changed') + sig(old, 'fire') + sig(now, 'run', 'unchanged'));
   assert.equal(snap(b).status, 0);
@@ -113,8 +113,8 @@ test('audit snapshot: a held lock refuses a second snapshot; no bank exits 0 und
   assert.equal(runT(join(tmp(), 'none'), 'audit', 'snapshot', '--due', '--bg').status, 0);
 });
 
-const measure = (b, id) => rows(b, 'measure').find(r => r.id === id);
-const iso = ms => new Date(ms).toISOString();
+const measure = (/** @type {string} */ b, /** @type {string} */ id) => rows(b, 'measure').find(r => r.id === id);
+const iso = (/** @type {number} */ ms) => new Date(ms).toISOString();
 
 function measureBank() {
   const b = mkbank(), now = Date.now(), day = 864e5, mo = today().slice(0, 7);
@@ -130,7 +130,7 @@ function measureBank() {
   put(b, '.cache/curate/runs.jsonl', ledger.map(e => JSON.stringify(e)).join('\n') + '\n');
   put(b, join(runDir(), 'apply.json'), { applied: [{ target: 'rules/global/r.md', kind: 'rule' }], declined: [{ target: 'rules/global/d.md' }], vetoed: [{ target: 'skills/global/v/SKILL.md' }] });
   put(b, join(runDir(), 'drafts.json'), [{ target: 'rules/global/s.md', skip: 'covered' }, { target: 'rules/global/r.md' }]);
-  const fl = (...o) => o.map(x => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...x })).join('\n') + '\n';
+  const fl = (/** @type {Record<string, unknown>[]} */ ...o) => o.map(x => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...x })).join('\n') + '\n';
   put(b, join(runDir('20261101-000000-p'), 'findings.jsonl'), fl({ severity: 'dropped', class: 'item' }, { severity: 'dropped', class: 'item' }, { severity: 'error', class: 'omission' }));
   put(b, join(runDir('20261103-000000-p'), 'draft', 'drafts.json'), []);
   put(b, join(runDir('20261021-000000-p'), 'apply.json'), [{ target: 'rules/global/old.md', outcome: 'written' }]);
@@ -178,7 +178,7 @@ test('audit snapshot: writes one measure row per script measure from bank data a
 
 test('audit report: corrects-lines and recorded-mistakes split by log platform', async () => {
   const b = mkbank(), mo = today().slice(0, 7);
-  const log = (n, session, body) => put(b, `work/p/log/${today()}-${n}-x.md`, (session === null ? '' : `session: ${session}\n`) + body);
+  const log = (/** @type {string} */ n, /** @type {string | null} */ session, /** @type {string} */ body) => put(b, `work/p/log/${today()}-${n}-x.md`, (session === null ? '' : `session: ${session}\n`) + body);
   const bad = 'Failures:\n- broke\nOpen:\n- CORRECTS knowledge/p/a.md: wrong\n';
   log('1000', '0a1b2c3d-1111-2222-3333-444455556666', bad);
   log('1001', 'abcdef12', bad + '- CORRECTS knowledge/p/b.md: wrong\n');
@@ -189,13 +189,14 @@ test('audit report: corrects-lines and recorded-mistakes split by log platform',
   log('1006', null, bad);
   assert.equal(snap(b).status, 0);
   const { results } = await runMeasures({ bank: b, ids: ['corrects-lines-per-month', 'recorded-mistakes'] });
-  const at = (id, pf) => results.find(r => r.id === `${id}.${mo}${pf ? `.${pf}` : ''}`);
-  assert.deepEqual([at('corrects-lines-per-month')?.value, at('corrects-lines-per-month')?.n], [8, 7], 'existing per-month result stays');
+  const at = /** @type {(id: string, pf?: string) => typeof results[number]} */ ((id, pf) => /** @type {typeof results[number]} */ (results.find(r => r.id === `${id}.${mo}${pf ? `.${pf}` : ''}`)));
+  assert.deepEqual([at('corrects-lines-per-month').value, at('corrects-lines-per-month').n], [8, 7], 'existing per-month result stays');
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => [at('corrects-lines-per-month', pf).value, at('corrects-lines-per-month', pf).n]), [[3, 2], [3, 3], [2, 2]]);
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(pf => at('recorded-mistakes', pf).value), [2, 3, 2]);
   for (const id of ['corrects-lines-per-month', 'recorded-mistakes']) for (const pf of [undefined, 'claude-code', 'opencode', 'unknown']) {
-    assert.ok(!at(id, pf).missing.includes('platform-split'));
-    assert.equal(at(id, pf).missing.includes('pi'), mo <= '2026-11');
+    const m = /** @type {string[]} */ (at(id, pf).missing);
+    assert.ok(!m.includes('platform-split'));
+    assert.equal(m.includes('pi'), mo <= '2026-11');
   }
 });
 
@@ -208,10 +209,14 @@ test('audit report: historical 2026-11 logs keep pi missing, 2026-12 logs omit i
     '# Log stub (pi SessionEnd): session left no log\n\nsession: 01a2000a-e6d6-77c8-86b4-6a53bba305ed\ntranscript: /Users/than.an/.pi/agent/sessions/--repo--/s.jsonl\nbank writes:\n- work/p/log/2026-11-10-1000-pre.md\nfiles modified:\n');
   assert.equal(snap(b).status, 0);
   const { results } = await runMeasures({ bank: b, ids: ['corrects-lines-per-month', 'recorded-mistakes'] });
-  const at = (id, mo, pf) => results.find(r => r.id === `${id}.${mo}${pf ? `.${pf}` : ''}`);
+  const at = /** @type {(id: string, mo: string, pf?: string) => typeof results[number] | undefined} */ ((id, mo, pf) => results.find(r => r.id === `${id}.${mo}${pf ? `.${pf}` : ''}`));
   for (const id of ['corrects-lines-per-month', 'recorded-mistakes']) {
-    assert.ok(at(id, '2026-11').missing.includes('pi'), `${id} 2026-11 preserves missing pi`);
-    assert.ok(!at(id, '2026-12').missing.includes('pi'), `${id} 2026-12 omits pi`);
+    const r11 = at(id, '2026-11');
+    assert.ok(r11);
+    assert.ok(/** @type {string[]} */ (r11.missing).includes('pi'), `${id} 2026-11 preserves missing pi`);
+    const r12 = at(id, '2026-12');
+    assert.ok(r12);
+    assert.ok(!/** @type {string[]} */ (r12.missing).includes('pi'), `${id} 2026-12 omits pi`);
     assert.equal(at(id, '2026-11', 'unknown')?.n, 1, `${id}: log written by pi UUID stub stays unknown`);
     assert.equal(at(id, '2026-11', 'claude-code'), undefined, `${id}: pi UUID stub is not misattributed to claude-code`);
   }
@@ -219,8 +224,8 @@ test('audit report: historical 2026-11 logs keep pi missing, 2026-12 logs omit i
 
 test('audit report: a log with no session line takes the platform of the stub that lists it under bank writes', async () => {
   const b = mkbank(), mo = today().slice(0, 7), bad = 'Failures:\n- broke\nOpen:\n- CORRECTS knowledge/p/a.md: wrong\n';
-  const stub = (n, session, logs) => put(b, `work/p/log/${today()}-${n}-stub-${n}.md`, `session: ${session}\nbank writes:\n${logs.map(l => `- work/p/log/${l}`).join('\n')}\nfiles modified:\n`);
-  const log = (n, body, session) => put(b, `work/p/log/${today()}-${n}-x.md`, (session ? `session: ${session}\n` : '') + body);
+  const stub = (/** @type {string} */ n, /** @type {string} */ session, /** @type {string[]} */ logs) => put(b, `work/p/log/${today()}-${n}-stub-${n}.md`, `session: ${session}\nbank writes:\n${logs.map((/** @type {string} */ l) => `- work/p/log/${l}`).join('\n')}\nfiles modified:\n`);
+  const log = /** @type {(n: string, body: string, session?: string) => void} */ ((n, body, session) => put(b, `work/p/log/${today()}-${n}-x.md`, (session ? `session: ${session}\n` : '') + body));
   log('1100', bad); log('1101', bad); log('1102', bad); log('1103', bad); log('1104', bad, 'ses_own');
   stub('1100', 'ses_abc', [`${today()}-1100-x.md`]);
   stub('1101', '0a1b2c3d-1111-2222-3333-444455556666', [`${today()}-1101-x.md`, `archive/${today()}-1103-x.md`]);
@@ -228,7 +233,7 @@ test('audit report: a log with no session line takes the platform of the stub th
   stub('1103', 'not-an-id', [`${today()}-1102-x.md`]);
   assert.equal(snap(b).status, 0);
   const { results } = await runMeasures({ bank: b, ids: ['corrects-lines-per-month'] });
-  const n = pf => results.find(r => r.id === `corrects-lines-per-month.${mo}.${pf}`)?.n ?? 0;
+  const n = (/** @type {string} */ pf) => results.find(r => r.id === `corrects-lines-per-month.${mo}.${pf}`)?.n ?? 0;
   assert.deepEqual(['claude-code', 'opencode', 'unknown'].map(n), [1, 2, 2], '1103 claude-code via an archive path, 1100 opencode via stub, 1104 own line; 1101 listed by stubs of two platforms and 1102 by a stub with an unknown id stay unknown');
 });
 
@@ -248,7 +253,7 @@ test('audit snapshot: a new-layout run reads step-folder files and counts findin
   put(b, join(runDir(NEW), 'draft', 'drafts.json'), [{ target: 'rules/global/a.md' }]);
   put(b, join(runDir(NEW), 'apply', 'apply.json'), { applied: [{ target: 'rules/global/a.md', kind: 'rule' }], declined: [], vetoed: [] });
   put(b, join(runDir(NEW), 'committed.txt'), 'abc\n');
-  const line = o => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...o });
+  const line = (/** @type {Record<string, unknown>} */ o) => JSON.stringify({ at: 1, step: 'verify', message: 'm', ...o });
   put(b, join(runDir(NEW), 'findings.jsonl'), [line({ severity: 'error', class: 'omission' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'dropped', class: 'item' }), line({ severity: 'retry' }), 'not json'].join('\n') + '\n');
   put(b, join(runDir(), 'drafts.json'), [{ target: 'rules/global/b.md' }]);
   put(b, join(runDir(), 'committed.txt'), 'abc\n');
@@ -301,7 +306,7 @@ test('lastSnapshotAt: a bank with only the legacy file reads as no snapshot and 
 test('lastSnapshotAt: newest complete snapshot wins; partial rows, torn lines, other kinds and a snapshot word inside a field are ignored', async () => {
   const b = mkBank();
   const { lastSnapshotAt, readHistory } = await import('../entity/audit-history.mjs');
-  const row = o => JSON.stringify({ v: 1, week: '2026-W01', ...o });
+  const row = (/** @type {Record<string, unknown>} */ o) => JSON.stringify({ v: 1, week: '2026-W01', ...o });
   put(b, 'audit/history.jsonl', [
     row({ kind: 'snapshot', key: '2026-W01', at: '2026-01-01T00:00:00.000Z' }),
     row({ kind: 'snapshot', key: '2026-W02', at: '2026-01-09T00:00:00.000Z' }),
@@ -415,15 +420,16 @@ test('audit snapshot: unexpected snapshot failure reports error and exits 1 in f
 
 test('audit snapshot: maybeSpawnJudge spawns detached judge on due main run and skips worker, not-due, or locked', async () => {
   const { maybeSpawnJudge } = await import('./audit-snapshot.mjs');
+  /** @type {Array<{ cmd: string, args: string[], opts: Record<string, unknown> }>} */
   const calls = [];
   let unrefCount = 0;
-  /** @type {NonNullable<Parameters<typeof maybeSpawnJudge>[0]['spawnFn']>} */
-  const stubSpawn = /** @type {NonNullable<Parameters<typeof maybeSpawnJudge>[0]['spawnFn']>} */ (/** @type {unknown} */ ((cmd, args, opts) => {
+  /** @type {NonNullable<Parameters<typeof maybeSpawnJudge>[0]>['spawnFn']} */
+  const stubSpawn = /** @type {NonNullable<Parameters<typeof maybeSpawnJudge>[0]>['spawnFn']} */ (/** @type {unknown} */ ((/** @type {string} */ cmd, /** @type {string[]} */ args, /** @type {Record<string, unknown>} */ opts) => {
     calls.push({ cmd, args, opts });
     return { on() {}, unref() { unrefCount++; } };
   }));
-  /** @type {(mode: string) => NonNullable<Parameters<typeof maybeSpawnJudge>[0]['resolveRoleFn']>} */
-  const resolveAs = mode => async () => /** @type {Awaited<ReturnType<NonNullable<Parameters<typeof maybeSpawnJudge>[0]['resolveRoleFn']>>>} */ (/** @type {unknown} */ ({ mode }));
+  /** @type {(mode: string) => NonNullable<Parameters<typeof maybeSpawnJudge>[0]>['resolveRoleFn']} */
+  const resolveAs = mode => async () => /** @type {Awaited<ReturnType<NonNullable<NonNullable<Parameters<typeof maybeSpawnJudge>[0]>['resolveRoleFn']>>>} */ (/** @type {unknown} */ ({ mode }));
   const b = mkBank();
 
   const skippedNotDue = await maybeSpawnJudge({ bank: b, due: false, locked: false, week: '2026-W47', resolveRoleFn: resolveAs('main'), spawnFn: stubSpawn });

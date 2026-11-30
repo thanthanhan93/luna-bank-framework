@@ -9,16 +9,16 @@ import { parse } from '../../infra/frontmatter.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
 
-const apNoSha = d => {
+const apNoSha = (/** @type {string} */ d) => {
   const aj = readJson(runFiles(d).apply);
   return {
     ...aj,
-    applied: aj.applied.map(e => { const x = { ...e }; delete x.sha256; delete x.shownAt; delete x.appliedAt; return x; }),
-    declined: aj.declined.map(e => { const x = { ...e }; delete x.shownAt; delete x.appliedAt; return x; }),
+    applied: aj.applied.map((/** @type {Record<string, unknown>} */ e) => { const x = { ...e }; delete x.sha256; delete x.shownAt; delete x.appliedAt; return x; }),
+    declined: aj.declined.map((/** @type {Record<string, unknown>} */ e) => { const x = { ...e }; delete x.shownAt; delete x.appliedAt; return x; }),
   };
 };
-const wDrafts = (d, arr) => putIn(runFiles(d).drafts, JSON.stringify(arr));
-const wStaged = (d, target, content) => {
+const wDrafts = (/** @type {string} */ d, /** @type {unknown[]} */ arr) => putIn(runFiles(d).drafts, JSON.stringify(arr));
+const wStaged = (/** @type {string} */ d, /** @type {string} */ target, /** @type {string} */ content) => {
   const f = runFiles(d).draftFile(target);
   mkdirSync(join(f, '..'), { recursive: true });
   writeFileSync(f, content);
@@ -437,7 +437,7 @@ test('apply --veto-notes: new note file removed, vetoed section in apply.json, u
 });
 
 test('apply --veto-notes: updated note restored to startCommit content', () => {
-  const { b, id, d } = flow(bb => {
+  const { b, id, d } = flow((/** @type {string} */ bb) => {
     put(bb, 'knowledge/p/note-two.md', 'old\n');
     g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'note');
   });
@@ -453,7 +453,7 @@ test('apply --veto-notes: updated note restored to startCommit content', () => {
 });
 
 test('apply --veto-notes: updated note veto refused when note committed after run start', () => {
-  const { b, id, d } = flow(bb => {
+  const { b, id, d } = flow((/** @type {string} */ bb) => {
     put(bb, 'knowledge/p/note-three.md', 'old\n');
     g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'note');
   });
@@ -543,6 +543,7 @@ test('apply --yes: new skill into bank without skills/ dir gets frontmatter, no 
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const txt = readFileSync(join(b, SKILL_TARGET), 'utf8');
   const { fm, body } = parse(txt);
+  assert.ok(fm);
   assert.equal(fm.name, 'x');
   assert.equal(fm.description, 'Use when x.');
   assert.ok(fm.source.includes('q "new"'));
@@ -559,6 +560,7 @@ test('apply --yes: skill edit keeps created and appends source; apply.json kind 
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const { fm, body } = parse(readFileSync(join(b, SKILL_TARGET), 'utf8'));
+  assert.ok(fm);
   assert.equal(fm.created, '2026-01-01');
   assert.ok(fm.source.includes('user 2026-01-01 "a"') && fm.source.includes('user 2026-02-02 "b"'), fm.source);
   assert.equal(body, 'new body\n');
@@ -574,6 +576,7 @@ test('apply --yes: skill edit keeps existing match-command when draft omits it, 
   assert.equal(r.status, 0, r.stdout + r.stderr);
   let txt = readFileSync(join(b, SKILL_TARGET), 'utf8');
   let { fm } = parse(txt);
+  assert.ok(fm);
   assert.equal(fm['match-command'], '\\bbacklog add\\b');
   assert.ok(new RegExp(fm['match-command'], 'm').test('node ".../bank.mjs" backlog add'));
 
@@ -585,6 +588,7 @@ test('apply --yes: skill edit keeps existing match-command when draft omits it, 
   assert.equal(r.status, 0, r.stdout + r.stderr);
   txt = readFileSync(join(f2.b, SKILL_TARGET), 'utf8');
   ({ fm } = parse(txt));
+  assert.ok(fm);
   assert.equal(fm['match-command'], '\\bnew cmd\\b');
   assert.ok(new RegExp(fm['match-command'], 'm').test('run new cmd now'));
 });
@@ -597,6 +601,7 @@ test('apply --yes: new skill draft with match_command writes it into frontmatter
   assert.equal(r.status, 0, r.stdout + r.stderr);
   const txt = readFileSync(join(b, SKILL_TARGET), 'utf8');
   const { fm } = parse(txt);
+  assert.ok(fm);
   assert.equal(fm['match-command'], '\\bbacklog add\\b');
   assert.doesNotMatch(txt, /\\\\b/);
   assert.ok(new RegExp(fm['match-command'], 'm').test('node ".../bank.mjs" backlog add'));
@@ -609,7 +614,9 @@ test('apply --yes: skill descriptions with ": ", leading quote chars read back e
     wStaged(d, SKILL_TARGET, 'body\n');
     const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.equal(parse(readFileSync(join(b, SKILL_TARGET), 'utf8')).fm.description, desc);
+    const { fm } = parse(readFileSync(join(b, SKILL_TARGET), 'utf8'));
+    assert.ok(fm);
+    assert.equal(fm.description, desc);
   }
 });
 
@@ -768,10 +775,11 @@ test('apply: no mode flag, non-numeric, out-of-range and valueless --yes exit 2 
   }
 });
 
+/** @type {ReturnType<typeof flow> | null} */
 let stagedTmpl = null;
 function stagedNotes() {
   if (!stagedTmpl) {
-    const f = flow(bb => {
+    const f = flow((/** @type {string} */ bb) => {
       put(bb, 'knowledge/demo/old.md', 'old\n');
       g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'old note');
     });
@@ -791,8 +799,8 @@ function stagedNotes() {
   copyTree(stagedTmpl.b, b);
   return { b, id: stagedTmpl.id, d: join(b, '.cache/curate', stagedTmpl.id), A: stagedTmpl.A, B: stagedTmpl.B, C: stagedTmpl.C };
 }
-const applyJson = d => readJson(runFiles(d).apply);
-const yes0 = (b, id, ...a) => runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', ...a);
+const applyJson = (/** @type {string} */ d) => readJson(runFiles(d).apply);
+const yes0 = (/** @type {string} */ b, /** @type {string} */ id, /** @type {string[]} */ ...a) => runT(b, 'curate', 'apply', '--run', id, '--yes', 'none', ...a);
 
 test('apply --yes: staged run promotes new and updated notes into the bank', () => {
   const { b, id, d } = stagedNotes();
@@ -817,10 +825,10 @@ test('apply --yes: staged new note refused when the bank file exists, its source
   assert.match(r.stdout, /refused demo\/fresh: exists; units re-staged by a later run/);
   const aj = applyJson(d);
   assert.deepEqual(aj.refused, [{ target: 'demo/fresh', reason: 'exists' }]);
-  assert.deepEqual(aj.applied.map(a => a.target), ['demo/old']);
-  assert.deepEqual(readJson(runFiles(d).manifest).map(e => e.target), ['demo/old']);
+  assert.deepEqual(aj.applied.map((/** @type {{ target: string }} */ a) => a.target), ['demo/old']);
+  assert.deepEqual(readJson(runFiles(d).manifest).map((/** @type {{ target: string }} */ e) => e.target), ['demo/old']);
   assert.ok(!existsSync(join(runFiles(d).stage, 'knowledge/demo/fresh.md')));
-  assert.ok(readJson(join(d, 'units.json')).units.some(u => u.log === A), 'apply does not edit units.json');
+  assert.ok(readJson(join(d, 'units.json')).units.some((/** @type {{ log: string }} */ u) => u.log === A), 'apply does not edit units.json');
   putIn(runFiles(d).summary, 'verified\n');
   const c = commitC(b, id);
   assert.equal(c.status, 0, c.stdout + c.stderr);
@@ -845,7 +853,7 @@ test('apply --yes: staged note already in the bank byte for byte (rerun after pa
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(r.stdout, /refused/);
   assert.ok(!('refused' in applyJson(d)));
-  assert.deepEqual(applyJson(d).applied.map(a => a.target), ['demo/fresh', 'demo/old']);
+  assert.deepEqual(applyJson(d).applied.map((/** @type {{ target: string }} */ a) => a.target), ['demo/fresh', 'demo/old']);
 });
 
 test('apply --yes: staged manifest target escaping the bank is refused, nothing written outside', () => {
@@ -868,7 +876,7 @@ test('apply --veto-notes: staged new note veto exits 0, removes the staged file,
   assert.ok(!existsSync(join(b, 'knowledge/demo/fresh.md')));
   const aj = applyJson(d);
   assert.deepEqual(aj.vetoed, [{ target: 'demo/fresh', status: 'new' }]);
-  assert.deepEqual(aj.applied.map(a => a.target), ['demo/old']);
+  assert.deepEqual(aj.applied.map((/** @type {{ target: string }} */ a) => a.target), ['demo/old']);
 });
 
 test('apply --veto-notes: staged updated note veto leaves the bank note byte-identical, bank not restored', () => {
@@ -891,7 +899,7 @@ test('apply --veto-notes then separate --yes: staged vetoed note is not promoted
   assert.ok(!existsSync(join(b, 'knowledge/demo/fresh.md')));
   const aj = applyJson(d);
   assert.deepEqual(aj.vetoed, [{ target: 'demo/fresh', status: 'new' }]);
-  assert.deepEqual(aj.applied.map(a => a.target), ['demo/old']);
+  assert.deepEqual(aj.applied.map((/** @type {{ target: string }} */ a) => a.target), ['demo/old']);
 });
 
 test('apply --yes: staged noise-only run (no drafts.json) promotes and writes apply.json, commit succeeds', () => {
@@ -899,7 +907,7 @@ test('apply --yes: staged noise-only run (no drafts.json) promotes and writes ap
   rmSync(runFiles(d).drafts, { force: true });
   const r = yes0(b, id);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  assert.deepEqual(applyJson(d).applied.map(e => e.target), ['demo/fresh', 'demo/old']);
+  assert.deepEqual(applyJson(d).applied.map((/** @type {{ target: string }} */ e) => e.target), ['demo/fresh', 'demo/old']);
   putIn(runFiles(d).summary, 'verified\n');
   const c = commitC(b, id);
   assert.doesNotMatch(c.stderr, /missing apply\.json/);
@@ -913,7 +921,7 @@ test('apply --yes: a log edited after prep no longer fails apply or commit; its 
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(r.stdout, /log-changed/);
   assert.ok(existsSync(join(b, 'knowledge/demo/fresh.md')));
-  assert.deepEqual(applyJson(d).applied.map(a => a.target), ['demo/fresh', 'demo/old']);
+  assert.deepEqual(applyJson(d).applied.map((/** @type {{ target: string }} */ a) => a.target), ['demo/fresh', 'demo/old']);
   putIn(runFiles(d).summary, 'verified\n');
   const c = commitC(b, id);
   assert.equal(c.status, 0, c.stdout + c.stderr);
@@ -984,7 +992,7 @@ test('apply --show: staged rule draft whose bank target changed since startCommi
   assert.match(r.stdout, /^dropped rules\/p\/changed\.md: target-changed$/m);
   assert.match(r.stdout, /^1\. NEW rules\/p\/fine\.md$/m);
   assert.doesNotMatch(r.stdout, /\d\. (NEW|EDIT) rules\/p\/changed\.md/);
-  assert.ok(!readJson(runFiles(d).drafts).some(x => x.target === t1));
+  assert.ok(!readJson(runFiles(d).drafts).some((/** @type {{ target: string }} */ x) => x.target === t1));
   assert.ok(!existsSync(join(d, t1)));
 });
 
