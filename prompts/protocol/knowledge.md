@@ -25,7 +25,7 @@ invalid_at: YYYY-MM-DD          # only once the whole note is no longer true
 A fact joins a subject note iff all five hold:
 
 1. **Subject we do not build.** Another team's system or table, a tool, a data source, or the user's preference.
-2. **Learned, not read.** It came from a probe, a measurement, an incident or the user, and no cheap source holds it: the tool's docs or `--help`, repo docs, bank docs, an ADR, a wiki, a skill or a rule (cheap = one search or one help command). A cheap source exists: add a pointer to it in the owner project's overview instead.
+2. **Learned, not read.** It came from a probe, a measurement, an incident or the user, and no cheap source holds it: the tool's docs or `--help`, repo docs, bank docs, an ADR, a wiki, a skill or a rule (cheap = one search or one help command). A cheap source exists: add a pointer to it in the owner project's overview instead (`global` has no overview: add nothing).
 3. **Stable.** Still true next month; truth changes only by events outside our own activity. Version pinning declares the boundary. Dated past events ("on D, X scored Y") of external systems are fixed facts and pass; snapshots (row counts, run results, present-tense "X passing") are log material.
 4. **Re-checkable.** Each fact carries a `source:` any session can re-check, against the world or with the user.
 5. **One subject per note; declarative facts.** An agent reading only the note can describe the subject end to end; each fact states what is true.

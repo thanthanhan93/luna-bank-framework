@@ -23,7 +23,7 @@ Facts about our own projects live in their docs; agents find both through `bank 
 - Overview gets its own protocol section; agents read its Docs and Entry points when starting a task in the project.
 - New knowledge test (below) replaces the old one.
 - Writing a note mid-session: the agent suggests it lightly (one line: content and target path); the user decides; the agent never blocks work on it.
-- Curate writer creates no notes; it updates existing notes from logs, invalidates, merges duplicates and reports dead overview pointers.
+- Curate writer creates no notes; it updates existing notes from logs: merges new facts, fixes contradicted ones, invalidates stale lines.
 - The INDEX stays off: `bank search` replaces it.
 - cds-morpheus docs left untracked in its checkout move to bank `docs/cds-morpheus/` (the repo takes no docs PRs).
 
