@@ -204,7 +204,7 @@ export async function runJudge({ bank = BANK, week = lastEndedWeek(), ids = null
         callOk++;
         usage.calls++;
         for (const [key, field] of [['input_tokens', 'inputTokens'], ['output_tokens', 'outputTokens'], ['cache_read_tokens', 'cacheReadTokens'], ['total_tokens', 'totalTokens']]) {
-          if (Number.isFinite(res.usage?.[key])) usage[field] += res.usage?.[key];
+          if (Number.isFinite(res.usage?.[key])) usage[field] += /** @type {Record<string, number>} */ (res.usage)[key];
         }
         return { ok: true, rows: parseJudgeOutput(/** @type {string} */ (res.response), it.id, spec.labels, pop.expectedSubIds) };
       });
