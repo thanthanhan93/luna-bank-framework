@@ -42,7 +42,7 @@ function rec(x, r) {
   if (x.dead) return;
   if (!x.noProject) { x.noProject = true; if (proj(x) === '') write(x, { guard: '-', version: '', kind: 'dispatcher', detail: 'no-project' }); }
   write(x, r);
-  if (r.kind === 'error' && !r.quiet && r.guard !== '-' && !x.errs.has(r.guard)) x.errs.set(r.guard, r.detail ?? '');
+  if (r.kind === 'error' && !r.quiet && r.guard !== '-' && !x.errs.has(r.guard)) x.errs.set(r.guard, /** @type {string} */ (r.detail));
 }
 /** @param {DispatchCtx} x @param {Guard} g @param {string} detail @param {boolean} [quiet] @param {unknown} [err] */
 const fail = (x, g, detail, quiet, err) => { const er = /** @type {Error | undefined} */ (err); rec(x, { guard: g.id, version: g.version, kind: 'error', detail, quiet }); dlog(g.id, er ? `${detail}: ${er?.message ?? err}` : detail); };

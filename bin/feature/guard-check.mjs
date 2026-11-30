@@ -86,7 +86,7 @@ function normalise(v) {
 
 /** @param {string | undefined} out */
 const parseLine = out => {
-  try { const o = JSON.parse(String(out).trim().split('\n').pop() ?? ''); return isObj(o) ? o : null; } catch { return null; }
+  try { const o = JSON.parse(/** @type {string} */ (String(out).trim().split('\n').pop())); return isObj(o) ? o : null; } catch { return null; }
 };
 
 /** @param {GuardLike} guard @param {Record<string, unknown>} event @param {{ timeoutMs?: number, env?: Record<string, string | undefined> }} [opts] @returns {Promise<{ fire: boolean, detail?: string, error?: string }>} */

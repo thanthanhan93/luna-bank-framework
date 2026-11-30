@@ -171,7 +171,8 @@ T('dispatch: readGuards throwing records dispatcher and fails open', async () =>
   const le = console.error; console.error = (...a) => err.push(a.join(' '));
   let r;
   try { r = await go(bank, {}, { readGuards: () => { throw new Error('boom'); } }); } finally { console.error = le; }
-  assert.equal(r.reply?.hookSpecificOutput, undefined);
+  assert.ok(r.reply);
+  assert.equal(r.reply.hookSpecificOutput, undefined);
   assert.deepEqual(kinds(bank), ['-:dispatcher:read-declarations']);
   assert.equal(err.length, 1);
   assert.match(err[0], /^bank guard: /);
@@ -381,7 +382,8 @@ T('dispatch: a passed dispatch deadline tells the user once per session that gua
   const deps = { decide: () => new Promise(() => {}) };
   const r1 = await go(bank, {}, deps);
   assert.match(r1.reply?.systemMessage ?? '', /guards failed open.*timeout/);
-  assert.equal(r1.reply?.hookSpecificOutput, undefined);
+  assert.ok(r1.reply);
+  assert.equal(r1.reply.hookSpecificOutput, undefined);
   assert.equal((await go(bank, {}, deps)).reply, null);
 }, { BANK_GUARD_DISPATCH_TIMEOUT_MS: '200' });
 
@@ -399,7 +401,10 @@ T('dispatch: a reply never sent does not consume the first-error notice', async 
   const bank = mkbank();
   addGuard(bank, 'bad', { event: 'before-tool', effect: 'block' }, 'x', 'export default () => { throw new Error(\'boom\') }');
   const raw = () => dispatch({ moment: 'before-tool', cli: 'claude', event: ev(), bank, now: NOW });
-  assert.match((await raw()).reply?.systemMessage ?? '', /bad/);
+  const r1 = await raw();
+  assert.ok(r1.reply);
+  assert.ok(r1.reply.systemMessage);
+  assert.match(r1.reply.systemMessage, /bad/);
   const r2 = await raw();
   assert.ok(r2.reply?.systemMessage);
   assert.match(r2.reply.systemMessage, /bad/);
@@ -505,14 +510,14 @@ T('dispatch: unwritable state directory logs diagnostic and runs check with empt
 
 T('dispatch: signals arriving after dispatch deadline are discarded and omitted from counts', async () => {
   const bank = mkbank();
-  /** @type {(v: { fire: boolean }) => void} */
   /** @type {((v: { fire: boolean }) => void) | undefined} */
   let release = undefined;
   const gate = new Promise(ok => { release = ok; });
   addGuard(bank, 'slow', BLOCK);
   const r = await go(bank, {}, { decide: () => gate });
-  assert.equal(r.reply?.hookSpecificOutput, undefined);
-  assert.ok(r.reply?.systemMessage);
+  assert.ok(r.reply);
+  assert.equal(r.reply.hookSpecificOutput, undefined);
+  assert.ok(r.reply.systemMessage);
   assert.match(r.reply.systemMessage, /timeout/);
   assert.ok(release);
   /** @type {(v: { fire: boolean }) => void} */ (release)({ fire: true });
@@ -626,7 +631,9 @@ T('role map: SessionStart runs subagent-start only for worker roles, marks regis
   const nestedAgent = await withEnv({ ORCA_TERMINAL_HANDLE: 'term_rev' }, () =>
     dispatch({ moment: 'before-tool', cli: 'claude', event: { session_id: 'ses-rev', agent_id: 'sub-1', cwd: tmp(), hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: {} }, bank, now: NOW })
   );
-  assert.equal(nestedAgent.reply?.hookSpecificOutput?.permissionDecision, 'deny');
+  assert.ok(nestedAgent.reply);
+  assert.ok(nestedAgent.reply.hookSpecificOutput);
+  assert.equal(nestedAgent.reply.hookSpecificOutput.permissionDecision, 'deny');
 });
 
 T('role map: non-SessionStart dispatch marks registered session roles including lead without SessionStart', async () => {
