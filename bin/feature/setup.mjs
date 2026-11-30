@@ -26,6 +26,7 @@ function getRealBank() {
   return '';
 }
 
+/** @param {string} pathStr @param {string} prefix @param {string} replacement */
 function replacePrefix(pathStr, prefix, replacement) {
   if (!pathStr || !prefix) return pathStr;
   if (pathStr === prefix) return replacement;
@@ -37,6 +38,7 @@ function replacePrefix(pathStr, prefix, replacement) {
   return pathStr;
 }
 
+/** @param {string} p */
 function shortPath(p) {
   if (!p || typeof p !== 'string') return p;
   const realBank = getRealBank();
@@ -60,6 +62,7 @@ function shortPath(p) {
 }
 
 
+/** @type {Record<string, string>} */
 const STATUS_COLORS = {
   ok: 'green',
   updated: 'green',
@@ -78,18 +81,21 @@ const STATUS_COLORS = {
   failed: 'red',
 };
 
+/** @param {string} st */
 const colorStatus = st => {
   const c = STATUS_COLORS[st];
   return c ? color(c, st) : st;
 };
 
 let firstSection = true;
+/** @param {string} title */
 const section = title => {
   if (!firstSection) console.log();
   firstSection = false;
   console.log(color(['bold', 'cyan'], `[${title}]`));
 };
 
+/** @param {string} st @param {string} p @param {string} [t] */
 const say = (st, p, t = '') => {
   const badge = colorStatus(st);
   const shortP = shortPath(p);
@@ -97,6 +103,7 @@ const say = (st, p, t = '') => {
   console.log(`${badge} ${shortP}${shortTarget}`);
 };
 
+/** @param {string} path @param {import('node:fs').Stats} st */
 function staleFrameworkLink(path, st) {
   if (!st.isSymbolicLink() || existsSync(path)) return false;
   try {
@@ -105,6 +112,7 @@ function staleFrameworkLink(path, st) {
   } catch { return false; }
 }
 
+/** @param {string} path @param {string} target @param {boolean} [isDir] */
 function link(path, target, isDir = false) {
   let st = null;
   try { st = lstatSync(path); } catch {}
@@ -146,6 +154,7 @@ function configAndCliLinks() {
   if (!(process.env.PATH || '').split(process.platform === 'win32' ? ';' : ':').includes(lb)) console.log('add to your shell profile: export PATH="$HOME/.local/bin:$PATH"');
 }
 
+/** @param {string} dest @param {string} target */
 function isDirectSymlink(dest, target) {
   try {
     const st = lstatSync(dest);
@@ -204,6 +213,7 @@ function globalInstructionsStep() {
   }
 }
 
+/** @param {string} dest @param {Map<string, string>} liveSkills */
 function removeArchivedSkillLinks(dest, liveSkills) {
   if (!existsSync(dest)) return;
   for (const name of readdirSync(dest)) {
@@ -222,21 +232,25 @@ function removeArchivedSkillLinks(dest, liveSkills) {
 
 function claudeLinks() {
   section('Claude Code');
+  /** @type {Map<string, string>} */
   const skills = new Map();
   let dupes = 0;
   for (const [n, d] of frameworkSkills()) {
-    if (skills.has(n)) { dupes++; conflicts++; say('conflict', n, `${shortPath(skills.get(n))} and ${shortPath(d)}: two framework skills share a name`); } else skills.set(n, d);
+    if (skills.has(n)) { dupes++; conflicts++; say('conflict', n, `${shortPath(/** @type {string} */ (skills.get(n)))} and ${shortPath(d)}: two framework skills share a name`); } else skills.set(n, d);
   }
   if (dupes) return null;
   for (const [n, d] of skills) link(join(skillsHome(), n), d, true);
   removeArchivedSkillLinks(skillsHome(), skills);
-  const agentDirs = [skills.get('curate')].filter(Boolean).map(d => join(d, 'agents')).filter(d => existsSync(d));
-  const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => [d, f]));
+  const curateSkill = skills.get('curate');
+  const agentDirs = (curateSkill ? [curateSkill] : []).map(d => join(d, 'agents')).filter(d => existsSync(d));
+  /** @type {Array<[string, string]>} */
+  const agents = agentDirs.flatMap(d => readdirSync(d).filter(f => f.endsWith('.md')).map(f => /** @type {[string, string]} */ ([d, f])));
   for (const [d, f] of agents) link(join(HOME, '.claude', 'agents', f), join(d, f));
   link(join(HOME, '.claude', 'rules', 'bank'), rulesDir('global'), true);
   return { skills, agents };
 }
 
+/** @param {Map<string, string>} skills */
 function agySkillsStep(skills) {
   const gemini = join(HOME, '.gemini');
   if (!existsSync(gemini)) return;
@@ -246,6 +260,7 @@ function agySkillsStep(skills) {
   removeArchivedSkillLinks(dest, skills);
 }
 
+/** @param {string[][]} list @param {string} [ok] */
 function runClaude(list, ok) {
   for (const c of list) {
     if (DRY) { say('would run', `claude ${c.join(' ')}`); continue; }
@@ -266,6 +281,7 @@ function pluginStep() {
   else runClaude(cmds);
 }
 
+/** @param {string} dest @param {Set<string>} liveNames */
 function removeDanglingAgentLinks(dest, liveNames) {
   if (!existsSync(dest)) return;
   const agentsDir = join(ROOT, 'prompts', 'agents');
@@ -282,6 +298,7 @@ function removeDanglingAgentLinks(dest, liveNames) {
   }
 }
 
+/** @param {{ agents: Array<[string, string]> }} opts */
 function opencodeStep({ agents }) {
   const oc = join(HOME, '.config', 'opencode');
   if (!existsSync(oc)) return;
@@ -317,12 +334,14 @@ function graphifyStep() {
 const HOOK_CHAIN_START = '# bank-hook-chain-start (luna-bank: appended by `bank setup`, do not edit inside)';
 const HOOK_CHAIN_END = '# bank-hook-chain-end';
 
+/** @param {string} hookPath */
 const hookChainBlock = hookPath => [
   HOOK_CHAIN_START,
   `[ -f '${hookPath}' ] && '${hookPath}' "$@" >/dev/null 2>&1 || true`,
   HOOK_CHAIN_END,
 ].join('\n') + '\n';
 
+/** @param {string} dest @param {string} target */
 function installGitHook(dest, target) {
   let st = null;
   try { st = lstatSync(dest); } catch {}
@@ -354,6 +373,7 @@ async function dependencyStep() {
     return false;
   }
   if (depEnv === 'off') return false;
+  /** @type {{ destDir: string, dryRun: boolean, timeoutMs: any, fetchFn?: () => Promise<never> }} */
   const fetchOpts = {
     destDir: skillsHome(),
     dryRun: false,
@@ -375,16 +395,17 @@ function agyHooksStep() {
   const file = agyHooksFile(HOME);
   if (!existsSync(dirname(file))) return;
   section('agy');
+  /** @type {Record<string, unknown>} */
   let hooks = {};
   try { if (existsSync(file)) hooks = JSON.parse(readFileSync(file, 'utf8')); }
-  catch (e) { say('conflict', file); console.error('bank: agy hooks:', e.message); conflicts++; return; }
+  catch (e) { const err = /** @type {Error} */ (e); say('conflict', file); console.error('bank: agy hooks:', err.message); conflicts++; return; }
   if (!hooks || typeof hooks !== 'object' || Array.isArray(hooks)) { say('conflict', file); console.error('bank: agy hooks: not a JSON object'); conflicts++; return; }
   const spec = agyHookSpec();
   if (JSON.stringify(hooks[AGY_HOOK_KEY]) === JSON.stringify(spec)) { say('ok', file); return; }
   if (DRY) { say('would update', file); return; }
   hooks[AGY_HOOK_KEY] = spec;
   try { writeFileSync(file, JSON.stringify(hooks, null, 2) + '\n'); say('updated', file); }
-  catch (e) { say('failed', file); console.error('bank: agy hooks:', e.message); conflicts++; }
+  catch (e) { const err = /** @type {Error} */ (e); say('failed', file); console.error('bank: agy hooks:', err.message); conflicts++; }
 }
 
 export async function setup() {

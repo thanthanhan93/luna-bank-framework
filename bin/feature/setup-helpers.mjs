@@ -124,8 +124,13 @@ export const graphifyBin = () => {
   return (graphifyDirCache = d);
 };
 
+/**
+ * @param {string} home
+ * @param {{ log?: string, list?: string, fail?: string, agy?: { log?: string, list?: string, fail?: string, failList?: boolean, stateLog?: string } | null, graphify?: { mode: string, log?: string, marker?: string } | null, extra?: Record<string, string>, base?: string }} [opts]
+ */
 export const claudeEnv = (home, { log = '', list = '', fail = '', agy = null, graphify = null, extra = {}, base = BASE } = {}) => {
   const dirs = [];
+  /** @type {Record<string, string>} */
   const envExtra = {
     STUB_CLAUDE_LOG: log,
     STUB_CLAUDE_LIST: list,
@@ -150,6 +155,7 @@ export const claudeEnv = (home, { log = '', list = '', fail = '', agy = null, gr
   return mk(home, { ...envExtra, ...extra }, dirs.join(':'));
 };
 
+/** @param {string} home */
 export const seedPinnedPstack = (home, ver = PSTACK_PIN, scriptBody = 'console.log("ok");\n', claudeDir = join(home, '.claude')) => {
   const cacheDir = join(claudeDir, 'plugins/cache/pstack-claude/pstack', ver);
   const scriptDir = join(cacheDir, 'skills/poteto-mode/scripts');
@@ -163,6 +169,7 @@ export const seedPinnedPstack = (home, ver = PSTACK_PIN, scriptBody = 'console.l
   return cacheDir;
 };
 
+/** @param {string} home */
 export const seedMarketplace = (home, source = { source: 'git', url: 'https://github.com/michael-denyer/pstack-claude.git', ref: `v${PSTACK_PIN}` }) => {
   mkdirSync(join(home, '.claude/plugins'), { recursive: true });
   writeFileSync(join(home, '.claude/plugins/known_marketplaces.json'), JSON.stringify({
@@ -177,6 +184,7 @@ export const setupEnv = () => {
   return { home, env: claudeEnv(home) };
 };
 
+/** @param {string} home */
 export const oldLinks = home => {
   const l = [
     [join(home, '.claude/skills/handoff'), join(ROOT_DIR, 'agent-skills/handoff')],
@@ -187,8 +195,10 @@ export const oldLinks = home => {
   return l;
 };
 
+/** @param {string} hookName */
 export const gitRepoWithHook = (hookName) => {
   const main = mkrepo('main', 'main'), root = dirname(main), log = join(root, 'g.log');
+  /** @param {string} cwd @param {...string} a */
   const g = (cwd, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8', timeout: gitMs() });
   mkdirSync(join(main, '.git/hooks'), { recursive: true });
   symlinkSync(join(ROOT_DIR, 'hooks/git', hookName), join(main, '.git/hooks', hookName));
