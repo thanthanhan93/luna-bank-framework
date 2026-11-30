@@ -40,13 +40,14 @@ Facts about our own projects live in their docs; agents find both through `bank 
 ### Knowledge test
 
 A fact joins a knowledge note iff all hold:
-1. **Subject we do not build:** another team's system or table, a tool, a data source, or the user's preference.
+1. **Subject we do not build:** another team's system or table, a tool, or a data source.
 2. **Learned, not read:** it came from a probe, a measurement, an incident or the user, and no cheap source holds it (the tool's docs or `--help`, repo docs, an ADR, a wiki, a skill, a rule; cheap = one search or one help command). A cheap source exists: add a pointer to it in the overview instead.
 3. **Stable:** still true next month; snapshots stay in logs.
 4. **Re-checkable:** each fact carries a `source:`.
 5. **One subject per note.**
 
 Rejected as knowledge, with their home: our own code, design or decisions (docs); procedures (skill); behaviour (rule).
+A user preference is rejected too (owner, 2026-11-30): nothing triggers a search for one, so it goes where it takes effect: always → rule, at a known moment → skill, about one project → its overview or docs.
 
 ## Options considered
 
