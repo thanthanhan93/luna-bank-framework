@@ -9,6 +9,11 @@ import guardSessions from './guard-sessions.mjs';
 
 const NOW = new Date('2026-11-16T12:00:00Z');
 const bank = mkdtempSync(join(tmpdir(), 'guard-collect-'));
+/**
+ * @param {Record<string, unknown>} rec
+ * @param {string} sid
+ * @param {string} now
+ */
 const put = (rec, sid, now) => appendSignal({ version: '1', ...rec }, { bank, project: 'p', sid, now: new Date(now) });
 put({ guard: 'gd', kind: 'fire', effect: 'block' }, 'abcdef12', '2026-11-10T10:00:00Z');
 put({ guard: 'gd', kind: 'fire', effect: 'inject' }, 'abcdef12', '2026-11-10T10:01:00Z');

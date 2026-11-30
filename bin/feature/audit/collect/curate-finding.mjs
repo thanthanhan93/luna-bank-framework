@@ -5,8 +5,14 @@ import { curateDir } from '../../../entity/cache.mjs';
 import { RUN_RE, runDate, runFiles } from '../../../entity/run.mjs';
 import { isoWeek } from '../../../entity/audit-history.mjs';
 
+/**
+ * @param {string} bank
+ * @param {number | Date} now
+ */
 function curateFindingRows(bank, now) {
+  /** @type {Array<Record<string, unknown>>} */
   const out = [];
+  /** @type {string[]} */
   let names = [];
   try { names = readdirSync(curateDir(bank)).filter(n => RUN_RE.test(n)); } catch {}
   for (const run of names) {
@@ -25,4 +31,8 @@ function curateFindingRows(bank, now) {
   return out;
 }
 
-export default { kind: 'curate-finding', collect: ({ bank, now }) => curateFindingRows(bank, now) };
+export default {
+  kind: 'curate-finding',
+  /** @param {{ bank: string, now: number | Date }} ctx */
+  collect({ bank, now }) { return curateFindingRows(bank, now); },
+};

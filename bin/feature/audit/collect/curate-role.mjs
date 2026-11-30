@@ -6,9 +6,14 @@ import { curateDir } from '../../../entity/cache.mjs';
 import { RUN_RE, runDate, runFiles } from '../../../entity/run.mjs';
 import { isoWeek } from '../../../entity/audit-history.mjs';
 
+/**
+ * @param {string} bank
+ * @param {number | Date} now
+ */
 function curateRoleRows(bank, now) {
   const week = new Date(now);
   const out = [];
+  /** @type {string[]} */
   let names = [];
   try { names = readdirSync(curateDir(bank)).filter(n => RUN_RE.test(n)); } catch {}
   for (const run of names) {
@@ -22,4 +27,8 @@ function curateRoleRows(bank, now) {
   return out;
 }
 
-export default { kind: 'curate-role', collect: ({ bank, now }) => curateRoleRows(bank, now) };
+export default {
+  kind: 'curate-role',
+  /** @param {{ bank: string, now: number | Date }} ctx */
+  collect({ bank, now }) { return curateRoleRows(bank, now); },
+};

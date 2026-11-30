@@ -2,6 +2,10 @@
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { readSignals, signalPlatform, SIGNAL_KINDS, SIGNAL_RESULTS, SIGNAL_EFFECTS } from '../../../entity/guard-signal.mjs';
 
+/**
+ * @param {string} bank
+ * @param {number | Date} now
+ */
 function guardRows(bank, now) {
   const current = isoWeek(new Date(now)), groups = new Map();
   for (const r of readSignals(bank, { withProject: true, withFile: true })) {
@@ -20,4 +24,8 @@ function guardRows(bank, now) {
 }
 
 
-export default { kind: 'guard', collect: ({ bank, now }) => guardRows(bank, now) };
+export default {
+  kind: 'guard',
+  /** @param {{ bank: string, now: number | Date }} ctx */
+  collect({ bank, now }) { return guardRows(bank, now); },
+};

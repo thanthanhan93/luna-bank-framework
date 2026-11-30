@@ -18,6 +18,12 @@ const PAST_ISO = PAST_DATE.toISOString();
 const OLDER_ISO = OLDER_DATE.toISOString();
 const NOW_ISO = new Date(NOW).toISOString();
 
+/**
+ * @param {string} bank
+ * @param {string} project
+ * @param {string} stem
+ * @param {Array<string | Record<string, unknown>>} lines
+ */
 function putSignalFile(bank, project, stem, lines) {
   const dir = join(bank, '.cache', 'guards', project);
   mkdirSync(dir, { recursive: true });
@@ -63,7 +69,9 @@ test('guard-sessions collect(): counts distinct raw signal files per ended week 
   ]);
 
   for (const row of rows) {
-    const fields = { ...row }; delete fields.kind; delete fields.week;
+    /** @type {Record<string, unknown>} */
+    const fields = { ...row };
+    delete fields.kind; delete fields.week;
     assert.deepEqual(checkRow('guard-sessions', fields), []);
   }
 

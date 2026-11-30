@@ -1,6 +1,14 @@
 // Collector for kind `session-cost`: one row per session and agent in an ended week (scan: bin/feature/audit-session-cost.mjs, loaded lazily).
+/** @typedef {{ kind?: string, platform?: string, session?: string, agent?: string | null }} SessionCostKey */
+
+/** @param {SessionCostKey} r */
 const id = r => `${r.platform}|${r.session}|${r.platform === 'opencode' || r.platform === 'agy' ? '' : r.agent}`;
 
+/**
+ * @param {Array<Record<string, any>>} scanned
+ * @param {SessionCostKey[]} history
+ * @returns {Array<Record<string, any>>}
+ */
 export const freshRows = (scanned, history) => {
   const written = new Set(history.filter(r => r.kind === 'session-cost').map(id));
   return scanned.filter(r => !written.has(id(r)));

@@ -22,10 +22,26 @@ process.env.BANK_OPENCODE_DB = opencodeDbPath;
 
 const { default: collector } = await import('./skill-use.mjs');
 
+/**
+ * @param {string} name
+ * @param {string} [extra]
+ * @param {string} [created]
+ */
 const skillDoc = (name, extra = '', created = '2026-01-01') =>
   `---\nname: ${name}\ndescription: "Run ${name}. Use when testing."\nsource: user 2026-01-01 "${name}"\ncreated: ${created}\n${extra}---\nbody\n`;
 
+/**
+ * @param {string} sid
+ * @param {string} ts
+ * @param {string} cwd
+ * @param {string} [content]
+ */
 const ccUser = (sid, ts, cwd, content = 'go') => JSON.stringify({ type: 'user', sessionId: sid, cwd, timestamp: ts, message: { role: 'user', content } });
+/**
+ * @param {string} name
+ * @param {Record<string, unknown>} input
+ * @param {string} ts
+ */
 const ccTool = (name, input, ts) => JSON.stringify({ type: 'assistant', timestamp: ts, message: { role: 'assistant', content: [{ type: 'tool_use', id: 't1', name, input }] } });
 
 test('skill-use collect(): aggregates loads, subLoads, sessions, and misses from raw Claude transcripts and opencode DB', async () => {
@@ -63,6 +79,11 @@ test('skill-use collect(): aggregates loads, subLoads, sessions, and misses from
   db.exec('CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, data TEXT)');
   db.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?)').run('ses_top', null, repo, PAST_MS);
   db.prepare('INSERT INTO session_v2 VALUES (?, ?, ?, ?)').run('ses_kid', 'ses_top', repo, PAST_MS);
+  /**
+   * @param {string} name
+   * @param {Record<string, unknown>} input
+   * @param {number} at
+   */
   const ocTool = (name, input, at) => ({ type: 'tool', name, state: { input }, time: { created: at } });
   db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)').run('m1', 'ses_top', 'assistant', 1, PAST_MS, JSON.stringify({ content: [ocTool('shell', { command: 'git worktree add d' }, PAST_MS)] }));
   db.prepare('INSERT INTO session_message VALUES (?, ?, ?, ?, ?, ?)').run('m2', 'ses_kid', 'assistant', 1, PAST_MS + 1, JSON.stringify({ content: [ocTool('skill', { id: 'wt' }, PAST_MS + 1)] }));
@@ -73,7 +94,9 @@ test('skill-use collect(): aggregates loads, subLoads, sessions, and misses from
   assert.ok(!rows.some(r => r.week >= isoWeek(new Date(NOW))), 'current week excluded');
   assert.ok(!rows.some(r => r.skill === 'fresh-sk'), 'skill created today has no ended-week rows');
 
-  for (const { kind, ...fields } of rows) {
+  for (const { kind, ...rest } of rows) {
+    /** @type {Record<string, unknown>} */
+    const fields = rest;
     delete fields.week;
     assert.equal(kind, 'skill-use');
     assert.deepEqual(checkRow('skill-use', fields), []);

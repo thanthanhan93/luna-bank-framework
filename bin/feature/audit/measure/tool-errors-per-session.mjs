@@ -14,11 +14,16 @@ const CATEGORIES = [
   ['command-exit', /exit code|command failed|non-zero/i],
 ];
 
+/** @param {string} line */
 const categorize = line => {
   for (const [name, re] of CATEGORIES) if (re.test(line)) return name;
   return 'other';
 };
 
+/**
+ * @param {unknown} _rows
+ * @param {{ forever?: { 'bank-tree'?: { stubs?: Array<{ date?: string, text?: string }> } } }} ctx
+ */
 function compute(_rows, { forever }) {
   const stubs = forever?.['bank-tree']?.stubs ?? [];
   const byWeek = new Map();

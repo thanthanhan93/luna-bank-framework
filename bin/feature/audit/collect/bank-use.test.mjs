@@ -9,11 +9,27 @@ import { DatabaseSync } from 'node:sqlite';
 import collector from './bank-use.mjs';
 
 const put = mkput(0), DAY = 864e5, NOW = new Date(today() + 'T12:00:00').getTime();
+/** @param {number} d */
 const iso = d => new Date(NOW - d * DAY).toISOString();
+/** @param {unknown} o */
 const line = o => JSON.stringify(o);
+/**
+ * @param {string} id
+ * @param {string} name
+ * @param {Record<string, unknown>} input
+ * @param {string} ts
+ */
 const use = (id, name, input, ts) => line({ type: 'assistant', timestamp: ts, message: { role: 'assistant', content: [{ type: 'tool_use', id, name, input }] } });
+/**
+ * @param {string} id
+ * @param {string} text
+ */
 const result = (id, text) => line({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: id, content: text }] } });
 
+/**
+ * @param {string} bank
+ * @param {number} days
+ */
 function transcripts(bank, days) {
   const root = tmp(), cwd = tmp();
   put(root, 'projects/-p/s1.jsonl', [
@@ -26,12 +42,19 @@ function transcripts(bank, days) {
   ].join('\n') + '\n');
   return join(root, 'projects');
 }
+/**
+ * @param {string} bank
+ * @param {string} root
+ * @param {Array<{ kind: string, key: string }>} [history]
+ */
 const ctx = (bank, root, history = []) => ({ bank, now: NOW, history, root, opencodeDb: join(tmp(), 'none.db') });
 
 test('bank-use: one row per session of an ended week with search counts and bank-relative reads', async () => {
   const bank = mkbank(), rows = await collector.collect(ctx(bank, transcripts(bank, 10)));
   assert.equal(rows.length, 1);
-  const { week, ...f } = rows[0];
+  const { week, ...rest } = rows[0];
+  /** @type {Record<string, unknown>} */
+  const f = rest;
   delete f.kind;
   assert.equal(week, isoWeek(new Date(iso(10))));
   assert.deepEqual([f.platform, f.session, f.searches, f.reads], ['claude-code', 's1', { calls: 3, known: 2, zero: 1 }, ['knowledge/alpha/new.md']]);
@@ -45,8 +68,19 @@ test('bank-use: a session in the current week and a session already in the histo
   assert.deepEqual(await collector.collect(ctx(bank, old, [{ kind: 'bank-use', key: 'claude-code|s1' }])), []);
 });
 
+/**
+ * @param {string} id
+ * @param {string} command
+ * @param {string} status
+ * @param {string} [text]
+ */
 const shell = (id, command, status, text) => ({ type: 'tool', name: 'shell', state: { status, input: { command }, content: text === undefined ? [] : [{ text }] }, id });
+/** @param {string} path */
 const readTool = path => ({ type: 'tool', name: 'read', state: { status: 'completed', input: { path }, content: [] } });
+/**
+ * @param {Array<[string, string, string | null]>} sessions
+ * @param {Array<[string, number, unknown[]]>} messages
+ */
 function ocDb(sessions, messages) {
   const file = join(tmp(), 'opencode.db'), db = new DatabaseSync(file);
   db.exec('CREATE TABLE session_v2 (id text PRIMARY KEY, directory text, parent_id text); CREATE TABLE session_message (id text PRIMARY KEY, session_id text, type text, time_created integer, data text)');
@@ -55,6 +89,11 @@ function ocDb(sessions, messages) {
   db.close();
   return file;
 }
+/**
+ * @param {string} bank
+ * @param {string} opencodeDb
+ * @param {Array<{ kind: string, key: string }>} [history]
+ */
 const ocCtx = (bank, opencodeDb, history = []) => ({ bank, now: NOW, history, root: join(tmp(), 'none'), opencodeDb });
 
 test('bank-use opencode: null-result search counts in calls not known; week is the last message; child folds into parent', async () => {

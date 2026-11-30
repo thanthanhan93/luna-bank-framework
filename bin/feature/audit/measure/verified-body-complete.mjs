@@ -5,6 +5,10 @@ export default {
   inputs: { kinds: { 'orca-run': ['pr', 'end'] }, forever: ['judges'] },
   window: 'week',
   unit: 'share',
+  /**
+   * @param {unknown} rows
+   * @param {{ period: string, forever: { judges?: { weeks?: Record<string, { J1?: Array<{ id: string, label: string }> }> } } }} ctx
+   */
   compute: (rows, { period, forever }) => {
     const labels = forever.judges?.weeks?.[period]?.J1;
     if (!labels) return [{ value: null, n: 0, missing: ['judge'] }];

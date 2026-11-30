@@ -1,16 +1,23 @@
 // Measure subagent-cost-share: weekly subagent share of session USD spend.
 import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
 
+/** @typedef {{ agent: string | null, parent: string | null, cost: number | null, costEstimated?: boolean }} SessionCostRow */
+
+/** @param {SessionCostRow} r */
 const isSubagent = r => Boolean(r.parent) || (typeof r.agent === 'string' && r.agent !== '' && r.agent !== 'main');
 
+/**
+ * @param {{ 'session-cost': SessionCostRow[] }} rows
+ * @param {{ period: string }} ctx
+ */
 function compute(rows, { period }) {
   const all = rows['session-cost'];
   if (!all.length) return [];
   const known = all.filter(r => r.cost !== null);
   const subRows = known.filter(isSubagent);
   const parentRows = known.filter(r => !isSubagent(r));
-  const subUsd = subRows.reduce((s, r) => s + r.cost, 0);
-  const parentUsd = parentRows.reduce((s, r) => s + r.cost, 0);
+  const subUsd = subRows.reduce((s, r) => s + /** @type {number} */ (r.cost), 0);
+  const parentUsd = parentRows.reduce((s, r) => s + /** @type {number} */ (r.cost), 0);
   const totalUsd = subUsd + parentUsd;
   const missing = [
     ...(hasPreRemovalPiWeek(period) ? ['pi'] : []),
@@ -24,6 +31,12 @@ function compute(rows, { period }) {
   ];
 }
 
+/**
+ * @param {string | null} agent
+ * @param {string | null} parent
+ * @param {number | null} cost
+ * @param {Record<string, unknown>} [extra]
+ */
 const row = (agent, parent, cost, extra = {}) => ({
   v: 1, kind: 'session-cost', week: '2026-W48', at: '2026-11-26T00:00:00.000Z',
   platform: 'claude-code', session: 's1', parent, agent, model: 'sonnet', project: 'p', directory: '/p',

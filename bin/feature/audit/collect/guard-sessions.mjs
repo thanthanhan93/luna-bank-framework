@@ -2,6 +2,10 @@
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { readSignals, signalPlatform } from '../../../entity/guard-signal.mjs';
 
+/**
+ * @param {string} bank
+ * @param {number | Date} now
+ */
 function sessionRows(bank, now) {
   const current = isoWeek(new Date(now)), groups = new Map();
   for (const r of readSignals(bank, { withProject: true, withFile: true })) {
@@ -16,4 +20,8 @@ function sessionRows(bank, now) {
   return [...groups.values()].map(({ week, platform, files }) => ({ kind: 'guard-sessions', week, platform, sessions: files.size }));
 }
 
-export default { kind: 'guard-sessions', collect: ({ bank, now }) => sessionRows(bank, now) };
+export default {
+  kind: 'guard-sessions',
+  /** @param {{ bank: string, now: number | Date }} ctx */
+  collect({ bank, now }) { return sessionRows(bank, now); },
+};

@@ -7,12 +7,24 @@ import { ROOT } from '../../../infra/roots.mjs';
 import { project as repoProject } from '../../../infra/git.mjs';
 import collector from './orca-run.mjs';
 
+/**
+ * @param {string} bank
+ * @param {string} proj
+ * @param {string} month
+ * @param {Array<Record<string, unknown>>} rows
+ */
 const putLedger = (bank, proj, month, rows) => {
   const dir = join(bank, 'work', proj, 'ledger');
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, `${month}.jsonl`), rows.map(r => JSON.stringify(r)).join('\n') + '\n');
 };
 
+/**
+ * @param {string} root
+ * @param {string} slug
+ * @param {string} sessionId
+ * @param {Array<Record<string, unknown>>} records
+ */
 const putTranscript = (root, slug, sessionId, records) => {
   const dir = join(root, slug);
   mkdirSync(dir, { recursive: true });
@@ -157,6 +169,7 @@ test('passes ROOT as cwd to commitCount and returns commits null when project di
     { t: '2026-11-10T10:00:00.000Z', cli: 'claude', session: 'd2', actor: 'term_d', role: 'dispatcher', branch: 'main', item: 'other-item', action: 'merge', detail: 'PR 42 merged 2026-11-10' },
   ]);
 
+  /** @type {Array<{ pr: number, cwd: string }>} */
   const calls = [];
   const rows = await collector.collect({
     bank,

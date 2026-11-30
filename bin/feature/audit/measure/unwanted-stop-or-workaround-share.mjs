@@ -7,11 +7,16 @@ export default {
   inputs: { kinds: { 'orca-run': ['item', 'project', 'handoffAt'] }, forever: ['judges'] },
   window: 'week',
   unit: 'share',
+  /**
+   * @param {unknown} rows
+   * @param {{ period: string, forever: { judges?: { weeks?: Record<string, { J8?: Array<{ id: string, label: string }>, J3?: Array<{ id: string, label: string }> }> } } }} ctx
+   */
   compute: (rows, { period, forever }) => {
     const judges = forever.judges?.weeks?.[period] ?? {};
     const labels = judges.J8;
     if (!labels) return [{ value: null, n: 0, missing: ['judge'] }];
     const kinds = new Map((judges.J3 ?? []).map(r => [r.id, r.label]));
+    /** @param {Array<{ id: string, label: string }>} rs */
     const share = rs => rs.filter(r => UNWANTED.has(r.label)).length / rs.length;
     /** @type {Array<{ suffix?: string, value: number | null, n: number, unit?: string, missing?: string[] }>} */
     const out = [{ value: share(labels), n: labels.length, missing: kinds.size ? [] : ['kind'] }];

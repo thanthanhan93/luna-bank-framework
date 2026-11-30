@@ -7,6 +7,11 @@ import { appendRows, isoWeek, readHistory } from '../../../entity/audit-history.
 import { checkRow } from '../../../entity/audit-kinds.mjs';
 import collector from './rule-skill-stock.mjs';
 
+/**
+ * @param {string} bank
+ * @param {string} rel
+ * @param {string} content
+ */
 function put(bank, rel, content) {
   const f = join(bank, rel);
   mkdirSync(join(f, '..'), { recursive: true });
@@ -36,6 +41,7 @@ test('rule-skill-stock collect(): counts rules and skills per scope, splits skil
   assert.deepEqual([...byScope.keys()].sort(), ['global', 'proj-alpha', 'proj-beta']);
 
   const g = byScope.get('global');
+  assert.ok(g);
   assert.equal(g.kind, 'rule-skill-stock');
   assert.equal(g.ruleCount, 1);
   assert.equal(g.ruleTokens, Math.round(gRule.length / 4));
@@ -44,6 +50,7 @@ test('rule-skill-stock collect(): counts rules and skills per scope, splits skil
   assert.equal(g.skillBodyTokens, Math.round((gSkill.length - gDesc.length) / 4));
 
   const pa = byScope.get('proj-alpha');
+  assert.ok(pa);
   assert.equal(pa.ruleCount, 2);
   assert.equal(pa.ruleTokens, Math.round((pRule1.length + pRule2.length) / 4));
   assert.equal(pa.skillCount, 1);
@@ -51,12 +58,15 @@ test('rule-skill-stock collect(): counts rules and skills per scope, splits skil
   assert.equal(pa.skillBodyTokens, Math.round((pSkill.length - pDesc.length) / 4));
 
   const pb = byScope.get('proj-beta');
+  assert.ok(pb);
   assert.equal(pb.ruleCount, 0);
   assert.equal(pb.ruleTokens, 0);
   assert.equal(pb.skillCount, 1);
 
   for (const row of rows) {
-    const fields = { ...row }; delete fields.kind;
+    /** @type {Record<string, unknown>} */
+    const fields = { ...row };
+    delete fields.kind;
     assert.deepEqual(checkRow('rule-skill-stock', fields), []);
   }
 

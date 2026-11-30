@@ -41,7 +41,21 @@ function stageRouterDb() {
 
 function stageClaudeTranscripts() {
   const proj = '/Users/example/proj-alpha';
+  /**
+   * @param {string} sid
+   * @param {string} ts
+   * @param {string} [cwd]
+   */
   const user = (sid, ts, cwd = proj) => JSON.stringify({ type: 'user', sessionId: sid, cwd, timestamp: ts, message: { role: 'user', content: 'work' } });
+  /**
+   * @param {string} id
+   * @param {string} ts
+   * @param {string} model
+   * @param {number} out
+   * @param {number} [inp]
+   * @param {number} [cr]
+   * @param {number} [cw]
+   */
   const assistant = (id, ts, model, out, inp = 100, cr = 800, cw = 50) => JSON.stringify({
     type: 'assistant',
     timestamp: ts,
@@ -99,6 +113,10 @@ function stageAgyStore() {
   ins.run('agy-tmp', JSON.stringify([pathToFileURL(tmpRepo).href]), null, 'planner');
   h.close();
 
+  /**
+   * @param {string} id
+   * @param {Array<Record<string, unknown>>} steps
+   */
   const writeTranscript = (id, steps) => {
     const dir = join(brain, id, '.system_generated', 'logs');
     mkdirSync(dir, { recursive: true });
@@ -142,37 +160,44 @@ test('session-cost collect(): reads raw claude-code, opencode, and agy stores, r
   const byKey = new Map(rows.map(r => [`${r.platform}|${r.session}|${r.agent ?? ''}`, r]));
 
   const ccMain = byKey.get('claude-code|cc-sess-1|main');
+  assert.ok(ccMain);
   assert.equal(ccMain.cost, 0.4);
   assert.equal(ccMain.unmatched, 1);
   assert.equal(ccMain.model, 'ant/claude-sonnet');
   assert.deepEqual(ccMain.tokens, { in: 110, out: 65, cacheRead: 800, cacheWrite: 50 });
 
   const ccSub = byKey.get('claude-code|cc-sess-1|Explore');
+  assert.ok(ccSub);
   assert.equal(ccSub.cost, 0.1);
   assert.equal(ccSub.unmatched, 0);
   assert.equal(ccSub.model, 'ant/claude-haiku');
   assert.deepEqual(ccSub.tokens, { in: 20, out: 15, cacheRead: 0, cacheWrite: 0 });
 
   const ocParent = byKey.get('opencode|ses_oc_parent|build');
+  assert.ok(ocParent);
   assert.equal(ocParent.parent, null);
   assert.equal(ocParent.model, 'openai/gpt-5');
   assert.equal(ocParent.cost, 1.25);
   assert.deepEqual(ocParent.tokens, { in: 100, out: 50, cacheRead: 200, cacheWrite: 10 });
 
   const ocChild = byKey.get('opencode|ses_oc_child|explore');
+  assert.ok(ocChild);
   assert.equal(ocChild.parent, 'ses_oc_parent');
   assert.equal(ocChild.cost, 0.25);
 
   const agyParent = byKey.get('agy|agy-parent|planner');
+  assert.ok(agyParent);
   assert.equal(agyParent.costEstimated, true);
-  assert.ok(Math.abs(agyParent.cost - 0.00055) < 1e-12);
+  assert.ok(Math.abs(/** @type {number} */ (agyParent.cost) - 0.00055) < 1e-12);
   assert.deepEqual(agyParent.tokens, { in: 110, out: 25, cacheRead: 800, cacheWrite: 0 });
 
   const agyChild = byKey.get('agy|agy-child|');
+  assert.ok(agyChild);
   assert.equal(agyChild.parent, 'agy-parent');
-  assert.ok(Math.abs(agyChild.cost - 0.0015) < 1e-12);
+  assert.ok(Math.abs(/** @type {number} */ (agyChild.cost) - 0.0015) < 1e-12);
 
   const agyUnknown = byKey.get('agy|agy-unknown-model|');
+  assert.ok(agyUnknown);
   assert.equal(agyUnknown.costEstimated, true);
   assert.equal(agyUnknown.cost, null);
 
@@ -187,9 +212,15 @@ test('session-cost collect(): reads raw claude-code, opencode, and agy stores, r
   const tmpRows = await collector.collect({ bank: tmpBank, now: NOW, history: [] });
   const tmpByKey = new Map(tmpRows.map(r => [`${r.platform}|${r.session}|${r.agent ?? ''}`, r]));
   assert.equal(tmpRows.length, 10, 'ctx.bank under /tmp keeps tmp-dir sessions across all 3 platforms');
-  assert.equal(tmpByKey.get('claude-code|cc-tmp|main').project, 'proj-tmp');
-  assert.equal(tmpByKey.get('opencode|ses_oc_tmp|build').project, 'proj-tmp');
-  assert.equal(tmpByKey.get('agy|agy-tmp|planner').project, 'proj-tmp');
+  const ccTmp = tmpByKey.get('claude-code|cc-tmp|main');
+  assert.ok(ccTmp);
+  assert.equal(ccTmp.project, 'proj-tmp');
+  const ocTmp = tmpByKey.get('opencode|ses_oc_tmp|build');
+  assert.ok(ocTmp);
+  assert.equal(ocTmp.project, 'proj-tmp');
+  const agyTmp = tmpByKey.get('agy|agy-tmp|planner');
+  assert.ok(agyTmp);
+  assert.equal(agyTmp.project, 'proj-tmp');
 
   appendRows(tmpBank, tmpRows, new Date(NOW));
   const history = readHistory(tmpBank);
