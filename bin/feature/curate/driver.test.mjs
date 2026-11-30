@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
 import { mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync, symlinkSync, realpathSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmp } from '../../testkit.mjs';
 import { runDriver, takeReady, CLI_TIMEOUT_MS } from './driver.mjs';
-import { ROLES } from './runner.mjs';
+import { ROLES, spawnRole } from './runner.mjs';
 import { takeLock, releaseLock, lockToken } from '../../infra/lock.mjs';
 import { readRunEnds } from '../../entity/run-state.mjs';
 import { cfgDefault } from '../../infra/config.mjs';
@@ -265,6 +266,47 @@ test('driver: each role call gets a saveTo role-<role>-<attempt>.json in the run
   assert.equal(L.find(l => l.role === 'writer').effort, 'low');
   assert.equal(L.find(l => l.role === 'extractor').model, ROLES.extractor.model);
   assert.equal(L.find(l => l.role === 'extractor').effort, 'low');
+});
+
+test('driver: roles.jsonl logs system init model from role transcript and falls back to configured model when missing', async () => {
+  const w = world();
+  /** @param {Parameters<typeof spawnRole>[0]} opts */
+  const spawnRoleImpl = opts => spawnRole({
+    ...opts,
+    spawnImpl: /** @type {typeof import('node:child_process').spawn} */ (/** @type {unknown} */ (() => {
+      const base = new EventEmitter();
+      const c = /** @type {import('node:child_process').ChildProcessWithoutNullStreams} */ (/** @type {unknown} */ (Object.assign(base, {
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter(),
+        kill: () => base.emit('close', null),
+      })));
+      setImmediate(() => {
+        if (opts.role === 'writer') {
+          mkdirSync(join(opts.runDir, 'write'), { recursive: true });
+          putIn(runFiles(opts.runDir).manifest, JSON.stringify([{ target: 'demo/n1', status: 'new', summary: 's', claims: [] }]));
+          mkdirSync(join(runFiles(opts.runDir).stage, 'knowledge/demo'), { recursive: true });
+          writeFileSync(join(runFiles(opts.runDir).stage, 'knowledge/demo/n1.md'), 'x');
+        } else if (opts.role === 'drafter') {
+          putIn(runFiles(opts.runDir).drafts, JSON.stringify([]));
+        } else if (opts.out) {
+          putIn(opts.out, JSON.stringify([]));
+        }
+        const events = [
+          ...(opts.role === 'writer' ? [{ type: 'system', subtype: 'init', model: 'role-strong[1m]' }] : []),
+          { type: 'result', is_error: false, subtype: 'success', total_cost_usd: 0.01 },
+        ];
+        c.stdout.emit('data', events.map(e => JSON.stringify(e)).join('\n') + '\n');
+        c.emit('close', 0);
+      });
+      return c;
+    })),
+  });
+  assert.equal(await w.run({ spawnRoleImpl }), 0);
+  const L = jsonl(runFiles(w.runDir).roles);
+  assert.equal(L.find(l => l.role === 'writer').model, 'role-strong[1m]');
+  assert.equal(L.find(l => l.role === 'writer').effort, 'low');
+  assert.equal(L.find(l => l.role === 'drafter').model, ROLES.drafter.model);
+  assert.equal(L.find(l => l.role === 'drafter').effort, null);
 });
 
 test('driver: a failed verify leaves one retry finding per failing role with its error lines, none in roles.jsonl', async () => {
