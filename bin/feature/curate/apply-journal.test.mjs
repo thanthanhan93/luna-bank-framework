@@ -10,8 +10,13 @@ import { fromProblem } from './verify.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { readFindings } from '../../entity/findings.mjs';
 
+/** @param {string} f */
 const rj = f => (existsSync(f) ? readJson(f) : null);
 
+/**
+ * @param {(f: ReturnType<typeof flow>) => Array<{ target: string, [k: string]: unknown }>} make
+ * @param {(b: string) => void} [pre]
+ */
 function staged(make, pre) {
   const f = flow(pre);
   const uf = join(f.d, 'units.json');
@@ -21,8 +26,10 @@ function staged(make, pre) {
   for (const x of add) { putIn(runFiles(f.d).draftFile(x.target), `body ${x.target}\n`); }
   return f;
 }
-const units = d => rj(join(d, 'units.json')).units.map(u => u.log);
-const dropLines = r => r.stdout.split('\n').filter(l => l.startsWith('dropped '));
+/** @param {string} d */
+const units = d => rj(join(d, 'units.json')).units.map((/** @type {{ log: string }} */ u) => u.log);
+/** @param {{ stdout: string }} r */
+const dropLines = r => r.stdout.split('\n').filter((/** @type {string} */ l) => l.startsWith('dropped '));
 
 test('apply: a later --show and --yes keep the rule this run wrote (no self target-changed drop)', () => {
   const { b, id, d, A } = staged(({ A }) => [{ target: 'rules/p/new-a.md', summary: 's', quote: 'q', claims: [`${A}:2:1`] }]);
@@ -38,7 +45,7 @@ test('apply: a later --show and --yes keep the rule this run wrote (no self targ
   assert.equal(rj(runFiles(d).dropped), null);
   assert.deepEqual(units(d), before);
   assert.ok(units(d).includes(A));
-  assert.deepEqual(rj(runFiles(d).apply).applied.map(a => a.target), ['rules/p/new-a.md']);
+  assert.deepEqual(rj(runFiles(d).apply).applied.map((/** @type {{ target: string }} */ a) => a.target), ['rules/p/new-a.md']);
 });
 
 test('apply: a real write failure mid-loop keeps landed rules as applied; retries converge', () => {
@@ -56,7 +63,7 @@ test('apply: a real write failure mid-loop keeps landed rules as applied; retrie
       assert.match(r.stderr, /EACCES/);
       assert.deepEqual(dropLines(r), []);
       assert.ok(existsSync(join(b, 'rules/p/first.md')));
-      assert.deepEqual(rj(runFiles(d).apply).applied.map(a => a.target), ['rules/p/first.md']);
+      assert.deepEqual(rj(runFiles(d).apply).applied.map((/** @type {{ target: string }} */ a) => a.target), ['rules/p/first.md']);
       assert.ok(!existsSync(runFiles(d).applyPending));
     }
   } finally { chmodSync(locked, 0o700); }
@@ -64,12 +71,13 @@ test('apply: a real write failure mid-loop keeps landed rules as applied; retrie
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(dropLines(r), []);
   assert.equal(rj(runFiles(d).dropped), null);
-  assert.deepEqual(rj(runFiles(d).apply).applied.map(a => a.target).sort(), ['rules/p/first.md', 'rules/q/second.md']);
+  assert.deepEqual(rj(runFiles(d).apply).applied.map((/** @type {{ target: string }} */ a) => a.target).sort(), ['rules/p/first.md', 'rules/q/second.md']);
   const stray = g(b, 'status', '--porcelain', '--untracked-files=all').split('\n').filter(l => /\.curate-|\.moving/.test(l));
   assert.deepEqual(stray, []);
 });
 
 test('apply --yes: numbers from --show refuse when the draft list changed since', () => {
+  /** @param {string} bb */
   const pre = bb => { put(bb, 'rules/p/one.md', 'one\n'); g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'one'); };
   const { b, id, d } = staged(({ A }) => ['one', 'two', 'three'].map(n => ({ target: `rules/p/${n}.md`, summary: n, quote: 'q', claims: [`${A}:2:1`] })), pre);
   assert.equal(runT(b, 'curate', 'apply', '--run', id, '--show').status, 0);
@@ -83,11 +91,13 @@ test('apply --yes: numbers from --show refuse when the draft list changed since'
   assert.match(s.stdout, /^1\. NEW rules\/p\/two\.md$/m);
   assert.equal(runT(b, 'curate', 'apply', '--run', id, '--yes', '2', '--decline-reasons', '{"1":"no"}').status, 0);
   const aj = rj(runFiles(d).apply);
-  assert.deepEqual(aj.applied.map(a => a.target), ['rules/p/three.md']);
-  assert.deepEqual(aj.declined.map(e => { const x = { ...e }; delete x.shownAt; delete x.appliedAt; return x; }), [{ target: 'rules/p/two.md', reason: 'no' }]);
+  assert.deepEqual(aj.applied.map((/** @type {{ target: string }} */ a) => a.target), ['rules/p/three.md']);
+  assert.deepEqual(aj.declined.map((/** @type {{ shownAt?: number, appliedAt?: number, [k: string]: unknown }} */ e) => { const x = { ...e }; delete x.shownAt; delete x.appliedAt; return x; }), [{ target: 'rules/p/two.md', reason: 'no' }]);
 });
 
+/** @param {string} [content] @returns {(bb: string) => void} */
 const movePre = (content = 'old body\n') => bb => { put(bb, 'rules/p/old.md', content); g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'old'); };
+/** @param {{ A: string }} x */
 const moveDraft = ({ A }) => [{ target: 'rules/global/new.md', from: 'rules/p/old.md', summary: 's', quote: 'q', claims: [`${A}:2:1`] }];
 
 test('apply --yes: an approved move writes the target and removes an unchanged from', () => {
@@ -97,7 +107,7 @@ test('apply --yes: an approved move writes the target and removes an unchanged f
   assert.match(readFileSync(join(b, 'rules/global/new.md'), 'utf8'), /body rules\/global\/new\.md/);
   assert.ok(!existsSync(join(b, 'rules/p/old.md')));
   const aj = rj(runFiles(d).apply);
-  assert.deepEqual(aj.applied.map(a => [a.target, a.from]), [['rules/global/new.md', 'rules/p/old.md']]);
+  assert.deepEqual(aj.applied.map((/** @type {{ target: string, from?: string }} */ a) => [a.target, a.from]), [['rules/global/new.md', 'rules/p/old.md']]);
   assert.equal(aj.fromKept, undefined);
 });
 
@@ -129,7 +139,7 @@ test('apply --yes: a move whose from removal fails resumes on retry without losi
   }
   assert.ok(!existsSync(join(b, 'rules/p/old.md')));
   assert.ok(existsSync(join(b, 'rules/global/new.md')));
-  assert.deepEqual(rj(runFiles(d).apply).applied.map(a => a.target), ['rules/global/new.md']);
+  assert.deepEqual(rj(runFiles(d).apply).applied.map((/** @type {{ target: string }} */ a) => a.target), ['rules/global/new.md']);
 });
 
 test('apply --yes: a case-only move on a case-insensitive volume never loses the file', (t) => {
@@ -137,8 +147,10 @@ test('apply --yes: a case-only move on a case-insensitive volume never loses the
   writeFileSync(join(probe, 'A'), 'x');
   if (!existsSync(join(probe, 'a'))) return t.skip('case-sensitive volume');
   const { b, id } = staged(({ A }) => [{ target: 'rules/p/foo.md', from: 'rules/p/Foo.md', summary: 's', quote: 'q', claims: [`${A}:2:1`] }],
-    bb => { put(bb, 'rules/p/Foo.md', 'old\n'); g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'Foo'); });
-  assert.match(fromProblem(b, 'rules/p/Foo.md', 'rules/p/foo.md'), /same file as the draft target/);
+    (/** @type {string} */ bb) => { put(bb, 'rules/p/Foo.md', 'old\n'); g(bb, 'add', '-A'); g(bb, 'commit', '-q', '-m', 'Foo'); });
+  const prob = fromProblem(b, 'rules/p/Foo.md', 'rules/p/foo.md');
+  assert.ok(prob);
+  assert.match(prob, /same file as the draft target/);
   const r = runT(b, 'curate', 'apply', '--run', id, '--yes', '1');
   assert.notEqual(r.status, 0, r.stdout + r.stderr);
   assert.deepEqual(readdirSync(join(b, 'rules/p')), ['Foo.md']);

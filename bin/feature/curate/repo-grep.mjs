@@ -13,12 +13,14 @@ import { readJson, writeJson } from '../../infra/util.mjs';
 export const NO_REPO_PATH = 'no-repo-path';
 const grepMs = () => cfg('timeouts.grep_ms');
 
+/** @param {string} p */
 function expandHome(p) {
   if (p === '~') return homedir();
   if (p.startsWith('~/')) return join(homedir(), p.slice(2));
   return p;
 }
 
+/** @param {string} d */
 function gitRoot(d) {
   try {
     return execFileSync('git', ['-C', d, 'rev-parse', '--show-toplevel'], {
@@ -31,6 +33,7 @@ function gitRoot(d) {
   }
 }
 
+/** @param {string} project */
 export function resolveRepoPath(project) {
   if (project === 'global') return '';
   const overviewFile = overviewPath(project);
@@ -76,8 +79,11 @@ const STOPWORDS = new Set([
   'like', 'just', 'want', 'wants', 'here', 'there', 'these', 'those',
 ]);
 
+/** @param {string} text */
 export function extractKeywords(text) {
+  /** @type {Set<string>} */
   const set = new Set();
+  /** @param {string} t */
   const keep = t => !STOPWORDS.has(t.toLowerCase());
 
   const backticked = text.match(/`([^`]+)`/g);
@@ -105,6 +111,12 @@ export function extractKeywords(text) {
   return [...set];
 }
 
+/**
+ * @param {string} cmd
+ * @param {string[]} args
+ * @param {(line: string) => void} onLine
+ * @returns {Promise<{ status: number | null, failed: boolean }>}
+ */
 function streamLines(cmd, args, onLine) {
   return new Promise(resolve => {
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'ignore'], timeout: grepMs() });
@@ -115,11 +127,19 @@ function streamLines(cmd, args, onLine) {
   });
 }
 
-const rgFailed = r => r.failed || r.status > 1;
+/** @param {{ status: number | null, failed: boolean }} r */
+const rgFailed = r => r.failed || /** @type {number} */ (r.status) > 1;
 
+/** @param {string[]} keywords */
 function makeTop(keywords) {
   const hitsLimit = cfg('curate.grep_hits_count');
+  /** @type {{ key: string, file: string, line: number, text: string, score: number }[]} */
   const top = [];
+  /**
+   * @param {string} file
+   * @param {number} line
+   * @param {string} text
+   */
   const add = (file, line, text) => {
     const key = `${file}:${line}`;
     if (top.some(c => c.key === key)) return;
@@ -137,7 +157,14 @@ function makeTop(keywords) {
 }
 
 // rg exits 0 on a match, 1 on none; a spawn error, timeout or exit 2 is a failed call.
+/**
+ * @param {string} repoPath
+ * @param {string[]} extra
+ * @param {string[]} kws
+ * @param {ReturnType<typeof makeTop>} top
+ */
 function rgSearch(repoPath, extra, kws, top) {
+  /** @param {string} line */
   const onLine = line => {
     const match = line.match(/^([^:]+):(\d+):(.*)$/);
     if (!match) return;
@@ -150,6 +177,10 @@ function rgSearch(repoPath, extra, kws, top) {
   return streamLines('rg', ['--fixed-strings', '--line-number', ...extra, '--max-columns', '300', '--max-columns-preview', ...kws.flatMap(k => ['-e', k]), '--', repoPath], onLine);
 }
 
+/**
+ * @param {string} repoPath
+ * @param {string[]} keywords
+ */
 async function countKeywords(repoPath, keywords) {
   const counts = new Map();
   let minCount = Infinity;
@@ -167,6 +198,11 @@ async function countKeywords(repoPath, keywords) {
   return { counts, minCount, failed };
 }
 
+/**
+ * @param {string} repoPath
+ * @param {string[]} keywords
+ * @param {ReturnType<typeof makeTop>} top
+ */
 async function gitLogHits(repoPath, keywords, top) {
   const inGit = !!gitRoot(repoPath);
   let failed = false;
@@ -181,6 +217,10 @@ async function gitLogHits(repoPath, keywords, top) {
   return failed;
 }
 
+/**
+ * @param {string} repoPath
+ * @param {string[]} keywords
+ */
 async function runRipgrep(repoPath, keywords) {
   const check = spawnSync('rg', ['--version'], { encoding: 'utf8' });
   if (check.error || check.status !== 0) {
@@ -204,6 +244,7 @@ async function runRipgrep(repoPath, keywords) {
   return { ok: true, hits: top.hits(), count: Number.isFinite(minCount) ? minCount : 0 };
 }
 
+/** @param {{ dir: string }} R */
 export async function repoGrep(R) {
   const claimsPath = runFiles(R.dir).claimsFact;
   if (!existsSync(claimsPath)) {

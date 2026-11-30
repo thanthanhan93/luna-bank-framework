@@ -23,6 +23,7 @@ const mkrun = (cache, id, { project = 'p', status, files = ['a.md'] } = {}) => {
   if (status) writeJson(runFiles(d).status, { project, ...status });
   return d;
 };
+/** @param {string} proj @param {number} n */
 const logs = (proj, n) => { for (let i = 0; i < n; i++) put(bank, `work/${proj}/log/2026-01-${String(i + 1).padStart(2, '0')}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`); };
 const yes = () => true;
 const env = { NINEROUTER_KEY: 'k', NINEROUTER_URL: 'http://r' };
@@ -37,6 +38,7 @@ const spy = (answer = true) => {
   );
   return f;
 };
+/** @param {string} project @param {string} cacheDir @param {Record<string, unknown>} [o] */
 const run = (project, cacheDir, o = {}) => gate({ project, cacheDir, which: yes, env, ping: spy(), ...o });
 
 test('gate: ok holds the lock; second call locked; release frees it', async () => {
@@ -95,7 +97,9 @@ test('gate: a ready run (any age) of the project or of another project refuses a
 test('gate: below-threshold does not ping', async () => {
   logs('g7', 4);
   const ping = spy();
-  assert.equal((await run('g7', tmp(), { ping })).reason, 'below-threshold');
+  const r = await run('g7', tmp(), { ping });
+  assert.ok(!r.ok);
+  assert.equal(r.reason, 'below-threshold');
   assert.equal(ping.calls.length, 0);
 });
 
@@ -154,8 +158,11 @@ test('gate: default ping treats any HTTP response as answering and a dead port a
 });
 
 const fresh = () => rmSync(join(bank, 'work'), { recursive: true, force: true });
+/** @param {string} proj @param {string[]} dates */
 const logsOn = (proj, dates) => dates.forEach((d, i) => put(bank, `work/${proj}/log/${d}-1000-l${i}.md`, `---\nsession: s${i}\n---\nDone:\nx${i}\n`));
+/** @param {string} start */
 const five = start => Array.from({ length: 10 }, (_, i) => `2025-${start}-${String(i + 1).padStart(2, '0')}`);
+/** @param {string} cacheDir @param {Record<string, unknown>} [o] */
 const any = (cacheDir, o = {}) => gate({ cacheDir, which: yes, env, ping: spy(), ...o });
 
 test('gate (all projects): picks the project whose oldest settled log is oldest', async () => {
@@ -165,9 +172,13 @@ test('gate (all projects): picks the project whose oldest settled log is oldest'
 
 test('gate (all projects): oldest date counts, not the count; a tie goes to the project name', async () => {
   fresh(); logsOn('many', ['2025-06-01', ...five('07'), ...five('08')]); logsOn('few', five('02'));
-  assert.equal((await any(tmp())).project, 'few');
+  const r1 = await any(tmp());
+  assert.ok(r1.ok);
+  assert.equal(r1.project, 'few');
   fresh(); logsOn('bb', five('03')); logsOn('aa', five('03')); logsOn('cc', five('03'));
-  assert.equal((await any(tmp())).project, 'aa');
+  const r2 = await any(tmp());
+  assert.ok(r2.ok);
+  assert.equal(r2.project, 'aa');
 });
 
 test('gate (all projects): a project in cooldown is skipped and the next one is picked', async () => {
@@ -210,7 +221,9 @@ test('gate (all projects): a running run of any project blocks before the pick; 
   assert.equal(ping.calls.length, 0);
 });
 
+/** @param {string} c @param {string} id @param {string} project @param {number} now */
 const readyRun = (c, id, project, now) => mkrun(c, id, { project, status: { state: 'ready', at: now } });
+/** @param {string} c @param {string} id @param {string} project @param {number} now */
 const reviewedRun = (c, id, project, now) => writeFileSync(join(mkrun(c, id, { project, status: { state: 'ready', at: now } }), 'committed.txt'), 'abc\n');
 
 test('gate (all projects): one ready run -> unreviewed with the count; two -> count 2; ping not called, no lock', async () => {
@@ -254,7 +267,9 @@ test('gate (all projects): an explicit project is the only candidate, even when 
   assert.deepEqual(await run('low', tmp()), { ok: false, reason: 'below-threshold' });
   const now = Date.now(), c = tmp();
   mkrun(c, 'r', { project: 'mine', status: { state: 'failed', step: 'extract', at: now - H } });
-  assert.equal((await run('mine', c, { now })).reason, 'cooldown');
+  const r = await run('mine', c, { now });
+  assert.ok(!r.ok);
+  assert.equal(r.reason, 'cooldown');
 });
 
 test('gate (all projects): no-router and locked come after the pick', async () => {
@@ -267,7 +282,9 @@ test('gate (all projects): no-router and locked come after the pick', async () =
 
 test('gate (all projects): a project name with unusual characters is returned verbatim', async () => {
   fresh(); logsOn('we ird.name_é', five('01'));
-  assert.equal((await any(tmp())).project, 'we ird.name_é');
+  const r = await any(tmp());
+  assert.ok(r.ok);
+  assert.equal(r.project, 'we ird.name_é');
 });
 
 test('gate: breaker after 2 infra failures in the ledger, before the router ping', async () => {

@@ -18,10 +18,26 @@ import { LAYER } from '../../entity/ledger.mjs';
 import { layerOf } from './target.mjs';
 import { pairUnits, unitText, hasCuratable, EXTRACT_SECTIONS } from './sections.mjs';
 
+/**
+ * @typedef {{ f: string, text: string, session: string, fm: Record<string, unknown> | null, S: ReturnType<typeof logState> }} PrepEntry
+ * @typedef {{ batch: number | null, budget: number, projs: string[], latest: number, skip: string | undefined }} PrepOpts
+ * @typedef {{ o: Record<string, unknown>, git: (...args: string[]) => string }} PrepCtx
+ */
+
+/** @param {unknown} v */
 export const skipSessionError = v => v !== undefined && (typeof v !== 'string' || v.length < 8) ? '--skip-session needs a session id (full or a prefix of >= 8 chars)' : null;
 
+/**
+ * @template T
+ * @param {unknown} v
+ * @param {T} dflt
+ */
 const intFlag = (v, dflt) => v === undefined ? dflt : Number(v);
 
+/**
+ * @param {Record<string, unknown>} o
+ * @returns {{ error: string } | ({ error?: undefined } & PrepOpts)}
+ */
 function parseOptions(o) {
   const all = !!o.all, batch = intFlag(o.batch, null);
   if (batch !== null && (!Number.isInteger(batch) || batch < 1)) return { error: 'bank: curate prep: --batch needs an integer >= 1' };
@@ -31,12 +47,19 @@ function parseOptions(o) {
   if (!all && !isProjectName(projs[0] || '')) return { error: 'bank: curate prep needs a project (git repo or --project <name>) or --all' };
   const latest = intFlag(o.latest, 0);
   if (!Number.isInteger(latest) || latest < 0) return { error: 'bank: curate prep: --latest needs an integer >= 1' };
-  const skip = o['skip-session'];
+  const skip = /** @type {string | undefined} */ (o['skip-session']);
   const skipErr = skipSessionError(skip);
   if (skipErr) return { error: `bank: curate prep: ${skipErr}` };
   return { batch, budget, projs, latest, skip };
 }
 
+/**
+ * @param {string} p
+ * @param {string | undefined} skip
+ * @param {ReturnType<typeof openRuns>} open
+ * @param {ReturnType<typeof readSessionPids>} pids
+ * @returns {PrepEntry[]}
+ */
 function collectEntries(p, skip, open, pids) {
   const dir = join(BANK, 'work', p, 'log'), now = Date.now();
   let skipped = 0;
@@ -54,9 +77,16 @@ function collectEntries(p, skip, open, pids) {
   return E;
 }
 
+/**
+ * @param {PrepEntry[]} E
+ * @param {string} p
+ * @param {number} latest
+ */
 function classifyUnits(E, p, latest) {
   const logs = E.filter(e => !isStub(e.f)), stubs = E.filter(e => isStub(e.f)), byF = Object.fromEntries(E.map(e => [e.f, e]));
-  const { units, orphans } = pairUnits(logs, stubs), noise = [];
+  const { units, orphans } = pairUnits(logs, stubs);
+  /** @type {string[]} */
+  const noise = [];
   let keep = [];
   for (const u of units) {
     const l = byF[u.log];
@@ -67,9 +97,10 @@ function classifyUnits(E, p, latest) {
     if (!e.S?.ended) continue;
     noise.push(f);
   }
+  /** @type {(typeof keep[number] & { loadedSkills?: string[] })[]} */
   const curatable = [];
   for (const u of keep) {
-    if (!hasCuratable(byF[u.log].text, EXTRACT_SECTIONS)) noise.push(...[u.log, u.stub].filter(Boolean));
+    if (!hasCuratable(byF[u.log].text, EXTRACT_SECTIONS)) noise.push(.../** @type {string[]} */ ([u.log, u.stub].filter(Boolean)));
     else {
       const loadedSkills = u.stub
         ? stubLoadedSkills(byF[u.stub].text).filter(t => layerOf(t, p) === LAYER.skill && existsSync(join(BANK, t)))
@@ -83,7 +114,13 @@ function classifyUnits(E, p, latest) {
   return { keep, noise, byF };
 }
 
+/**
+ * @param {string[]} texts
+ * @param {number} budget
+ * @param {number | null} batch
+ */
 function packBatches(texts, budget, batch) {
+  /** @type {number[][]} */
   const batches = [];
   let size = 0;
   texts.forEach((t, i) => {
@@ -94,6 +131,13 @@ function packBatches(texts, budget, batch) {
   return batches;
 }
 
+/**
+ * @param {PrepCtx} ctx
+ * @param {string} rdir
+ * @param {string} run
+ * @param {string} p
+ * @param {{ keep: unknown[], noise: string[], texts: string[], batches: number[][], batch: number | null, budget: number, started: number, left: number, staged: boolean }} data
+ */
 function writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budget, started, left, staged }) {
   const { o } = ctx;
   mkdirSync(rdir, { recursive: true });
@@ -109,6 +153,12 @@ function writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budge
   }
 }
 
+/**
+ * @param {PrepCtx} ctx
+ * @param {string} p
+ * @param {PrepOpts} opts
+ * @param {{ stamp: string, staged: boolean, open: ReturnType<typeof openRuns>, pids: ReturnType<typeof readSessionPids> }} run0
+ */
 function prepProject(ctx, p, opts, run0) {
   const { o } = ctx, { batch, budget, latest, skip } = opts;
   const E = collectEntries(p, skip, run0.open, run0.pids);
@@ -130,6 +180,7 @@ function prepProject(ctx, p, opts, run0) {
   writeRun(ctx, rdir, run, p, { keep, noise, texts, batches, batch, budget, started, left, staged: run0.staged });
 }
 
+/** @param {PrepCtx} ctx */
 export function prep(ctx) {
   const { o } = ctx;
   const opts = parseOptions(o);
@@ -139,6 +190,7 @@ export function prep(ctx) {
   }
   initCacheDir(BANK);
   const run0 = { stamp: runStamp(), staged: !!o.stage, open: openRuns(curateDir(BANK)), pids: readSessionPids() };
-  for (const p of opts.projs) prepProject(ctx, p, opts, run0);
+  const parsed = /** @type {PrepOpts} */ (opts);
+  for (const p of parsed.projs) prepProject(ctx, p, parsed, run0);
   return 0;
 }
