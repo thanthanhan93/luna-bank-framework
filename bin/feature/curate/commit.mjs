@@ -15,6 +15,18 @@ import { runFiles } from '../../entity/run.mjs';
 
 export const CURATE_COMMIT_PREFIX = 'curate: ';
 
+/**
+ * @typedef {{ dir: string, project: string, run: string | number, staged?: boolean }} CommitRun
+ * @typedef {{ dir?: string, project?: string, run?: string | number, staged?: boolean }} SkipRun
+ * @typedef {{ git: (...args: string[]) => string }} CommitCtx
+ * @typedef {{ target: string, kind?: string | null, status?: string, reason?: string }} CommitApplyEntry
+ * @typedef {{ applied?: CommitApplyEntry[], declined?: CommitApplyEntry[], vetoed?: CommitApplyEntry[] }} CommitApply
+ * @typedef {{ target: string, skip?: string, reason?: string, summary?: string, claims?: string[], src?: string }} CommitDraft
+ * @typedef {{ target: string, status?: string, reason?: string, note?: string, summary?: string, claims?: string[] }} CommitReport
+ * @typedef {{ path: string, outcome: string, src: string }} CommitDecision
+ */
+
+/** @param {CommitApply | unknown[] | null | undefined} ap */
 function applyLines(ap) {
   if (!ap || typeof ap !== 'object' || Array.isArray(ap)) return [];
   const applied = Array.isArray(ap.applied) ? ap.applied : [];
@@ -36,6 +48,13 @@ function applyLines(ap) {
   return lines;
 }
 
+/**
+ * @param {SkipRun} R
+ * @param {CommitDraft[]} drafts
+ * @param {CommitReport[]} reports
+ * @param {Map<string, unknown>} lg
+ * @returns {import('../../entity/ledger.mjs').Decision[]}
+ */
 export function skipDecisions(R, drafts, reports, lg) {
   const out = [];
   for (const d of Array.isArray(drafts) ? drafts : []) {
@@ -46,25 +65,41 @@ export function skipDecisions(R, drafts, reports, lg) {
     if (!r || typeof r !== 'object' || r.status !== 'skip') continue;
     out.push({ layer: LAYER.note, target: reportPath(r), skip: r.reason, kind: 'skip', reason: one(r.note || r.reason), summary: one(r.summary), claims: r.claims, src: reportSrc(r)[0] || '(none)', run: R.run, date: today() });
   }
-  return out;
+  return /** @type {import('../../entity/ledger.mjs').Decision[]} */ (out);
 }
 
+/** @param {string} msg */
 const fail = msg => { console.error(`bank: curate commit: ${msg}`); return 1; };
 
+/** @template T @param {T[] | unknown} v @returns {T[]} */
 const listOf = v => Array.isArray(v) ? v : [];
 
+/** @param {CommitApply | unknown[] | null | undefined} ap */
 function outcomesOf(ap) {
   const ok = ap && !Array.isArray(ap);
   return { applied: ok && Array.isArray(ap.applied) ? ap.applied : [], declined: ok && Array.isArray(ap.declined) ? ap.declined : [] };
 }
 
+/**
+ * @param {CommitDraft[]} drafts
+ * @param {CommitApplyEntry[]} applied
+ * @param {CommitApplyEntry[]} declined
+ */
 function hasUndecidedDraft(drafts, applied, declined) {
-  const decided = new Set([...applied.filter(e => isDraftLayer(e?.kind)), ...declined].map(e => e?.target));
+  const decided = new Set([...applied.filter(e => isDraftLayer(e?.kind)).map(e => e?.target), ...declined.map(e => e?.target)]);
   return listOf(drafts).findIndex(d => !d?.skip && !decided.has(d?.target));
 }
 
+/**
+ * @param {CommitDraft[]} drafts
+ * @param {Map<string, unknown>} lg
+ * @param {CommitApplyEntry[]} applied
+ * @param {CommitApplyEntry[]} declined
+ * @returns {CommitDecision[]}
+ */
 function decisionsOf(drafts, lg, applied, declined) {
   const srcMap = new Map(listOf(drafts).filter(d => d?.src).map(d => [d.target, d.src]));
+  /** @param {string} t */
   const srcOf = t => srcMap.get(t) || groupSrc(lg, t);
   return [
     ...applied.filter(e => isDraftLayer(e?.kind)).map(e => ({ path: e.target, outcome: 'approved', src: srcOf(e.target) })),
@@ -72,19 +107,33 @@ function decisionsOf(drafts, lg, applied, declined) {
   ];
 }
 
+/**
+ * @param {CommitRun} R
+ * @param {CommitDraft[]} drafts
+ * @param {CommitReport[]} reports
+ * @param {Map<string, unknown>} lg
+ */
 function recordSkips(R, drafts, reports, lg) {
   const sk = skipDecisions(R, drafts, reports, lg);
   try {
     recordDecisions(sk);
   } catch (e) {
-    return `ledger: ${e.message}`;
+    const err = /** @type {Error} */ (e);
+    return `ledger: ${err.message}`;
   }
   return null;
 }
 
+/**
+ * @param {CommitRun} R
+ * @param {CommitApply | null | undefined} ap
+ * @param {CommitReport[]} reports
+ * @param {CommitDraft[]} drafts
+ * @param {CommitDecision[]} dec
+ */
 function archiveResolved(R, ap, reports, drafts, dec) {
   const held = [
-    ...reports.filter(r => r && typeof r === 'object' && WRITES.includes(r.status) && secretOf(reportPath(r))),
+    ...reports.filter(r => r && typeof r === 'object' && r.status && WRITES.includes(r.status) && secretOf(reportPath(r))),
     ...dec.filter(d => d.outcome === 'approved' && secretOf(d.path)),
   ];
   const { toArchive } = archiveProof(R, ap, reports, drafts, held);
@@ -99,13 +148,22 @@ function printDataWarnings() {
   }
 }
 
+/**
+ * @param {CommitRun} R
+ * @param {CommitApply | null | undefined} ap
+ * @param {CommitApplyEntry[]} applied
+ * @param {CommitReport[]} reports
+ * @param {CommitDecision[]} dec
+ * @param {string[]} toArchive
+ */
 function commitMessage(R, ap, applied, reports, dec, toArchive) {
   const p = R.project;
   const noteApplied = new Set(applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
   const shown = ap
     ? reports.filter(r => !r || typeof r !== 'object' || r.status === 'skip' || noteApplied.has(r.target))
     : reports;
-  const nk = shown.filter(r => WRITES.includes(r.status)).length;
+  const nk = shown.filter(r => r.status && WRITES.includes(r.status)).length;
+  /** @param {string} layer */
   const approvedCount = layer => dec.filter(d => d.outcome === 'approved' && layerOf(d.path, p) === layer).length;
   const ruleCount = approvedCount(LAYER.rule), skillCount = approvedCount(LAYER.skill);
   const head = `${CURATE_COMMIT_PREFIX}${p}: ${nk} knowledge, ${ruleCount} rules, ${skillCount > 0 ? `${skillCount} skills, ` : ''}${toArchive.length} logs`;
@@ -120,6 +178,12 @@ function commitMessage(R, ap, applied, reports, dec, toArchive) {
   return { head, body };
 }
 
+/**
+ * @param {CommitRun} R
+ * @param {ReturnType<typeof runFiles>} F
+ * @param {CommitCtx['git']} git
+ * @param {{ head: string, body: string }} msgInfo
+ */
 async function syncAndStamp(R, F, git, { head, body }) {
   const msg = F.body;
   mkdirSync(dirname(msg), { recursive: true });
@@ -134,6 +198,7 @@ async function syncAndStamp(R, F, git, { head, body }) {
   return 0;
 }
 
+/** @param {CommitRun} R @param {CommitCtx} ctx */
 export async function commit(R, ctx) {
   const F = runFiles(R.dir);
   const drafts = existsSync(F.drafts) ? readJson(F.drafts) : [];

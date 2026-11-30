@@ -13,6 +13,7 @@ import { runFiles } from '../../entity/run.mjs';
 const RULE = '---\nsource: user\ncreated: 2026-01-01\n---\nrule\n';
 const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
 
+/** @type {ReturnType<typeof flow> | null} */
 let verifiedTmpl = null;
 function verifiedFlow() {
   if (!verifiedTmpl) {
@@ -27,10 +28,11 @@ function verifiedFlow() {
   return { b, id: verifiedTmpl.id, d: join(b, '.cache/curate', verifiedTmpl.id), A, B, C };
 }
 
+/** @type {ReturnType<typeof flow> | null} */
 let globalXVerifiedTmpl = null;
 function globalXVerifiedFlow() {
   if (!globalXVerifiedTmpl) {
-    const x = flow(b => put(b, 'knowledge/global/x.md', KN(), 0));
+    const x = flow((/** @type {string} */ b) => put(b, 'knowledge/global/x.md', KN(), 0));
     put(x.b, 'knowledge/p/note-one.md', KN(), 0);
     rep(x.d, 'w1', {});
     assert.equal(verify(x.b, x.id).status, 0);
@@ -41,6 +43,7 @@ function globalXVerifiedFlow() {
   return { b, id: globalXVerifiedTmpl.id, d: join(b, '.cache/curate', globalXVerifiedTmpl.id), A, B, C };
 }
 
+/** @param {string} b */
 const headCommit = b => {
   const [subject, body = ''] = g(b, 'log', '-1', '--format=%s%x00%b').split('\0');
   return { subject: subject.trim(), body };
@@ -61,6 +64,7 @@ test('curate restore: removed; unknown sub prints usage, exits 2', () => {
 
 const ready = () => { const x = flow(); put(x.b, 'knowledge/p/note-one.md', KN(), 0); rep(x.d, 'w1', {}); return x; };
 
+/** @param {string} f */
 const LF = f => `work/p/log/${f}`;
 
 test('unit log deleted or edited during the run: verify and commit still pass, the edited log is archived', () => {
@@ -76,7 +80,7 @@ test('unit log deleted or edited during the run: verify and commit still pass, t
 });
 
 test('commit: non-ASCII file names (session-written and writer-reported) commit; git would C-quote them', () => {
-  const { b, id, d } = flow(b => put(b, 'knowledge/p/ghi-chú.md', KN(), 0));
+  const { b, id, d } = flow((/** @type {string} */ b) => put(b, 'knowledge/p/ghi-chú.md', KN(), 0));
   put(b, 'knowledge/p/ghi-chú-hai.md', KN(), 0); rep(d, 'w1', { target: 'p/ghi-chú-hai' });
   const s = verify(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -98,7 +102,7 @@ test('commit: parallel edit of a todo-target backlog item after stage does not f
 });
 
 test('verify/commit: writer updating a note a session wrote before prep is no false receipt and is committed', () => {
-  const { b, id, d } = flow(b => put(b, 'knowledge/p/note-one.md', KN('session version'), 0));
+  const { b, id, d } = flow((/** @type {string} */ b) => put(b, 'knowledge/p/note-one.md', KN('session version'), 0));
   put(b, 'knowledge/p/note-one.md', KN('writer version'), 0); rep(d, 'w1', { status: 'updated' });
   const s = verify(b, id); assert.equal(s.status, 0, s.stdout + s.stderr);
   const r = commitC(b, id); assert.equal(r.status, 0, r.stdout + r.stderr);
@@ -120,7 +124,7 @@ test('commit: body from writer manifest and apply.json; no todo or dedup artifac
   batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's' });
   putIn(runFiles(d).extractOut(1), JSON.stringify(batch));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  const ids = JSON.parse(readFileSync(runFiles(d).claimsFact, 'utf8')).map(x => x.id);
+  const ids = JSON.parse(readFileSync(runFiles(d).claimsFact, 'utf8')).map((/** @type {{ id: string }} */ x) => x.id);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', { claims: [ids[0]] });
   rep(d, 'w2', { target: 'p/skipped', status: 'skip', reason: 'thin', summary: 'thin note', claims: [ids[1]] });
   assert.equal(verify(b, id).status, 0);
@@ -156,6 +160,7 @@ test('commit: apply.json absent -> rule-decision sections omitted', () => {
   assert.doesNotMatch(body, /^applied:/m); assert.doesNotMatch(body, /^declined /m); assert.doesNotMatch(body, /^vetoed /m);
 });
 
+/** @param {string} d @param {[string, string][]} rules */
 const decide = (d, rules) => {
   putIn(runFiles(d).drafts, JSON.stringify(rules.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
   putIn(runFiles(d).apply, JSON.stringify({
@@ -166,7 +171,7 @@ const decide = (d, rules) => {
 };
 
 test('commit D3: declined rule written by the session (dirty at prep, untouched by the run) is committed', () => {
-  const { b, id, d } = flow(b => put(b, 'rules/p/no.md', RULE, 0));
+  const { b, id, d } = flow((/** @type {string} */ b) => put(b, 'rules/p/no.md', RULE, 0));
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
   assert.equal(verify(b, id).status, 0);
   decide(d, [['rules/p/no.md', 'declined']]);
@@ -186,7 +191,7 @@ test('commit D3: approved path outside rules/ or with .. halts, nothing committe
 
 test('commit: approved skill path accepted; agent-skills and traversal refused', () => {
   const SKILL_TARGET = 'skills/global/x/SKILL.md';
-  const ok = flow(b => put(b, SKILL_TARGET, '---\nname: x\ndescription: d\nsource: s\ncreated: 2026-01-01\n---\nbody\n', 0));
+  const ok = flow((/** @type {string} */ b) => put(b, SKILL_TARGET, '---\nname: x\ndescription: d\nsource: s\ncreated: 2026-01-01\n---\nbody\n', 0));
   put(ok.b, 'knowledge/p/note-one.md', KN(), 0); rep(ok.d, 'w1', {});
   assert.equal(verify(ok.b, ok.id).status, 0);
   decide(ok.d, [[SKILL_TARGET, 'approved']]);
@@ -200,6 +205,7 @@ test('commit: approved skill path accepted; agent-skills and traversal refused',
   }
 });
 
+/** @param {[string, string, string][]} applied */
 const skillRun = applied => {
   const x = verifiedFlow(); const { b, d } = x;
   putIn(runFiles(d).drafts, JSON.stringify(applied.map(([target]) => ({ target, src: '2026-01-01-0100-a.md' }))));
@@ -235,7 +241,7 @@ test('commit: rules only -> head unchanged, no skills count', () => {
 test('commit: drafter skip on a project skill target is a ledger row layer skill', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  const ids = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8')).map(x => x.id);
+  const ids = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8')).map((/** @type {{ id: string }} */ x) => x.id);
   putIn(runFiles(d).drafts, JSON.stringify([
     { target: 'skills/p/x/SKILL.md', skip: 'not-rule', reason: 'not a rule', decline_hint: 'h', claims: ids },
   ]));
@@ -340,7 +346,7 @@ test('commit: vetoed new note absent from body lines and head knowledge count', 
   batch[A].push({ log: A, line: 4, claim: 'fact two', label: 'fact', scope: 'p', section: 's' });
   putIn(runFiles(d).extractOut(1), JSON.stringify(batch));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  const ids = JSON.parse(readFileSync(runFiles(d).claimsFact, 'utf8')).map(x => x.id);
+  const ids = JSON.parse(readFileSync(runFiles(d).claimsFact, 'utf8')).map((/** @type {{ id: string }} */ x) => x.id);
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', { claims: [ids[0]] });
   put(b, 'knowledge/p/note-two.md', KN(), 0); rep(d, 'w2', { target: 'p/note-two', summary: 'adds note two', claims: [ids[1]] });
   assert.equal(verify(b, id).status, 0);
@@ -411,7 +417,7 @@ test('commit: writer skip lands in curate/decisions.jsonl and in the commit', ()
 test('commit: drafter skip with no apply.json is recorded', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  const ids = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8')).map(x => x.id);
+  const ids = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8')).map((/** @type {{ id: string }} */ x) => x.id);
   putIn(runFiles(d).drafts, JSON.stringify([
     { target: 'rules/p/r1.md', skip: 'no-evidence', reason: 'no evidence', decline_hint: 'h', claims: ids },
   ]));
@@ -427,7 +433,7 @@ test('commit: drafter skip with no apply.json is recorded', () => {
 test('commit: drafter covered skip is recorded', () => {
   const { b, id, d } = flow();
   put(b, 'knowledge/p/note-one.md', KN(), 0); rep(d, 'w1', {});
-  const ids = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8')).map(x => x.id);
+  const ids = JSON.parse(readFileSync(runFiles(d).claimsLesson, 'utf8')).map((/** @type {{ id: string }} */ x) => x.id);
   putIn(runFiles(d).drafts, JSON.stringify([
     { target: 'rules/p/r1.md', skip: 'covered', reason: 'covered by rules/p/other.md', decline_hint: 'h', claims: ids },
   ]));

@@ -7,11 +7,24 @@ import { logOf } from '../../entity/log.mjs';
 import { LAYER, isDraftLayer } from '../../entity/ledger.mjs';
 import { linkNew } from './publish.mjs';
 
-const exists = p => { try { fs.lstatSync(p); return true; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
-const sameFile = (a, b) => { try { const x = fs.statSync(a), y = fs.statSync(b); return x.dev === y.dev && x.ino === y.ino; } catch (e) { if (e.code === 'ENOENT') return false; throw e; } };
+/**
+ * @typedef {{ dir?: string, staged?: boolean, units?: { log?: string, stub?: string }[], noise?: string[] }} ArchiveRun
+ * @typedef {{ target?: string, kind?: string | null, status?: string, skip?: unknown, claims?: unknown[], src?: unknown, log?: unknown, reason?: string }} ArchiveEntry
+ * @typedef {{ applied?: ArchiveEntry[], declined?: ArchiveEntry[], vetoed?: ArchiveEntry[], dropped?: ArchiveEntry[], refused?: ArchiveEntry[] }} ArchiveApply
+ * @typedef {{ applied: ArchiveEntry[], declined: ArchiveEntry[], vetoed: ArchiveEntry[], dropped: { target: string, src: string[] }[], allRefused: { target: string, src: string[] }[], invalidLogs: string[], unreadable: boolean }} ArchiveOutcomes
+ * @typedef {{ allFiles: string[], outcomeSrcFiles: (e: ArchiveEntry) => string[] }} ArchiveCtx
+ */
+
+/** @param {string} p */
+const exists = p => { try { fs.lstatSync(p); return true; } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err.code === 'ENOENT') return false; throw e; } };
+/** @param {string} a @param {string} b */
+const sameFile = (a, b) => { try { const x = fs.statSync(a), y = fs.statSync(b); return x.dev === y.dev && x.ino === y.ino; } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err.code === 'ENOENT') return false; throw e; } };
+/** @param {string} d */
 const fsyncDir = d => { const fd = fs.openSync(d, 'r'); try { fs.fsyncSync(fd); } finally { fs.closeSync(fd); } };
+/** @param {string} f @param {number} i */
 const suffixed = (f, i) => i ? f.replace(/(\.md)?$/, `-${i}$1`) : f;
 
+/** @param {string} path @param {unknown} r */
 export function writeReceipt(path, r) {
   const dir = dirname(path);
   fs.mkdirSync(dir, { recursive: true });
@@ -22,23 +35,25 @@ export function writeReceipt(path, r) {
   fsyncDir(dir);
 }
 
+/** @param {ArchiveRun} R @returns {string[]} */
 function runSourceFiles(R) {
   const units = Array.isArray(R?.units) ? R.units : [];
   const noise = Array.isArray(R?.noise) ? R.noise : [];
-  return [
+  return /** @type {string[]} */ ([
     ...new Set([
       ...units.flatMap(u => [u?.log, u?.stub].filter(Boolean)),
       ...noise,
     ]),
-  ];
+  ]);
 }
 
+/** @param {ArchiveEntry | null | undefined} entry @returns {string[]} */
 function srcFilesOf(entry) {
   if (Array.isArray(entry?.claims) && entry.claims.length) {
-    return [...new Set(entry.claims.filter(c => typeof c === 'string').map(logOf).filter(Boolean))];
+    return /** @type {string[]} */ ([...new Set(entry.claims.filter(c => typeof c === 'string').map(logOf).filter(Boolean))]);
   }
   if (Array.isArray(entry?.src) && entry.src.length) {
-    return [...new Set(entry.src.map(x => typeof x === 'string' ? x.trim() : x).filter(Boolean))];
+    return /** @type {string[]} */ ([...new Set(entry.src.map(x => typeof x === 'string' ? x.trim() : x).filter(Boolean))]);
   }
   if (typeof entry?.src === 'string' && entry.src.trim()) {
     return [entry.src.trim()];
@@ -50,14 +65,20 @@ function srcFilesOf(entry) {
 }
 
 const UNREADABLE = Symbol('unreadable');
+/** @param {string} f */
 const readOr = f => { try { return readJson(f); } catch { return UNREADABLE; } };
 
+/** @param {unknown} v @returns {ArchiveEntry[]} */
 const arr = v => Array.isArray(v) ? v : [];
+/** @param {unknown} v */
 const obj = v => v && typeof v === 'object';
 
+/** @param {Set<string>} unresolved @param {string[]} src @param {string[]} allFiles */
 const hold = (unresolved, src, allFiles) => { for (const f of src.length ? src : allFiles) unresolved.add(f); };
 
+/** @param {ArchiveEntry[]} entries @param {(e: ArchiveEntry) => string[]} outcomeSrcFiles */
 const combineByTarget = (entries, outcomeSrcFiles) => {
+  /** @type {Map<string, Set<string>>} */
   const byTarget = new Map();
   for (const entry of entries) {
     if (!entry || typeof entry !== 'object' || !entry.target) continue;
@@ -68,8 +89,16 @@ const combineByTarget = (entries, outcomeSrcFiles) => {
   return [...byTarget].map(([target, sources]) => ({ target, src: [...sources] }));
 };
 
+/**
+ * @param {ArchiveRun} R
+ * @param {ArchiveApply | ArchiveEntry[] | null | undefined} ap
+ * @param {(e: ArchiveEntry) => string[]} outcomeSrcFiles
+ * @returns {ArchiveOutcomes}
+ */
 function readOutcomes(R, ap, outcomeSrcFiles) {
+  /** @param {keyof ArchiveApply} k */
   const apList = k => ap && !Array.isArray(ap) && Array.isArray(ap[k]) ? ap[k] : [];
+  /** @param {string | null} f */
   const diskList = f => f && exists(f) ? (readOr(f) || []) : [];
   const diskDrops = diskList(R?.dir ? runFiles(R.dir).dropped : null);
   const vDrops = diskList(R?.dir ? runFiles(R.dir).drops : null);
@@ -80,13 +109,21 @@ function readOutcomes(R, ap, outcomeSrcFiles) {
     vetoed: apList('vetoed'),
     dropped: combineByTarget([...arr(diskDrops), ...apList('dropped')], outcomeSrcFiles),
     allRefused: combineByTarget([...arr(diskRefused), ...apList('refused')], outcomeSrcFiles),
-    invalidLogs: arr(vDrops).filter(x => typeof x?.reason === 'string' && x.reason.startsWith('invalid:')).map(x => x.log),
+    invalidLogs: arr(vDrops).filter(x => typeof x?.reason === 'string' && x.reason.startsWith('invalid:')).map(x => /** @type {string} */ (x.log)),
     unreadable: [diskDrops, vDrops, diskRefused].includes(UNREADABLE),
   };
 }
 
+/**
+ * @param {ArchiveRun} R
+ * @param {ArchiveEntry[]} reports
+ * @param {ArchiveOutcomes} o
+ * @param {Set<string>} unresolved
+ * @param {ArchiveCtx} X
+ */
 function holdUnresolvedReports(R, reports, o, unresolved, X) {
   const appliedNotes = new Set(o.applied.filter(e => e?.kind === LAYER.note).map(e => e?.target));
+  /** @type {Set<string | undefined>} */
   const refusedNotes = new Set(o.allRefused.map(e => e?.target));
   const vetoedNotes = new Set(o.vetoed.map(e => e?.target));
   for (const r of arr(reports)) {
@@ -107,9 +144,16 @@ function holdUnresolvedReports(R, reports, o, unresolved, X) {
   }
 }
 
+/**
+ * @param {ArchiveEntry[]} drafts
+ * @param {ArchiveOutcomes} o
+ * @param {Set<string>} unresolved
+ * @param {ArchiveCtx} X
+ */
 function holdUnresolvedDrafts(drafts, o, unresolved, X) {
   const appliedDrafts = new Set(o.applied.filter(e => isDraftLayer(e?.kind)).map(e => e?.target));
   const declinedDrafts = new Set(o.declined.map(e => e?.target));
+  /** @type {Set<string | undefined>} */
   const droppedDrafts = new Set(o.dropped.map(e => e?.target));
   for (const d of arr(drafts)) {
     if (!obj(d)) continue;
@@ -125,6 +169,13 @@ function holdUnresolvedDrafts(drafts, o, unresolved, X) {
   }
 }
 
+/**
+ * @param {ArchiveEntry[]} entries
+ * @param {ArchiveEntry[]} first
+ * @param {ArchiveEntry[]} second
+ * @param {Set<string>} unresolved
+ * @param {ArchiveCtx} X
+ */
 function holdEntries(entries, first, second, unresolved, X) {
   for (const e of entries) {
     if (!obj(e)) continue;
@@ -137,8 +188,9 @@ function holdEntries(entries, first, second, unresolved, X) {
   }
 }
 
+/** @param {ArchiveRun} R @param {Set<string>} unresolved */
 function holdUnitPairs(R, unresolved) {
-  for (const u of arr(R?.units)) {
+  for (const u of /** @type {{ log?: string, stub?: string }[]} */ (/** @type {unknown} */ (arr(R?.units)))) {
     if (u?.log && u?.stub && (unresolved.has(u.log) || unresolved.has(u.stub))) {
       unresolved.add(u.log);
       unresolved.add(u.stub);
@@ -146,11 +198,20 @@ function holdUnitPairs(R, unresolved) {
   }
 }
 
+/**
+ * @param {ArchiveRun} R
+ * @param {ArchiveApply | ArchiveEntry[] | null | undefined} ap
+ * @param {ArchiveEntry[]} [reports]
+ * @param {ArchiveEntry[]} [drafts]
+ * @param {ArchiveEntry[]} [held]
+ */
 export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
   const allFiles = runSourceFiles(R);
   const known = new Set(allFiles);
+  /** @type {ArchiveCtx} */
   const X = { allFiles, outcomeSrcFiles: e => srcFilesOf(e).filter(f => known.has(f)) };
   const o = readOutcomes(R, ap, X.outcomeSrcFiles);
+  /** @type {Set<string>} */
   const unresolved = new Set();
   holdUnresolvedReports(R, reports, o, unresolved, X);
   holdUnresolvedDrafts(drafts, o, unresolved, X);
@@ -163,6 +224,7 @@ export function archiveProof(R, ap, reports = [], drafts = [], held = []) {
   return { toArchive: allFiles.filter(f => !unresolved.has(f)), toKeep: allFiles.filter(f => unresolved.has(f)) };
 }
 
+/** @param {{ logDir: string, file: string }} opts */
 export function archiveOne({ logDir, file }) {
   const archive = join(logDir, 'archive');
   fs.mkdirSync(archive, { recursive: true });
@@ -174,13 +236,15 @@ export function archiveOne({ logDir, file }) {
     if (sameFile(src, join(archive, cand))) { name = cand; break; }
     try { linkNew(src, join(archive, cand)); name = cand; }
     catch (e) {
-      if (e.code !== 'EEXIST') throw new Error(`archive cannot move ${file}: ${e.message}`, { cause: e });
+      const err = /** @type {NodeJS.ErrnoException} */ (e);
+      if (err.code !== 'EEXIST') throw new Error(`archive cannot move ${file}: ${err.message}`, { cause: e });
     }
   }
   fs.unlinkSync(src);
   return { file, dest: name };
 }
 
+/** @param {string} bankRoot @param {string} project @param {string[]} files */
 export function archiveSourceFiles(bankRoot, project, files) {
   const logDir = join(bankRoot, 'work', project, 'log');
   return files.map(file => archiveOne({ logDir, file })).filter(r => !r.gone);
