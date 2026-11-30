@@ -114,6 +114,22 @@ test('allows worker-start when ORCA_TERMINAL_HANDLE is unset or does not match a
   });
 });
 
+test('blocks clause-prefixed worker-start and allows non-worker-start clause-prefixed commands', () => {
+  const handle = 'term_disp_123';
+  const bank = mkBankWithDispatcher('proj-a', handle);
+  const workDir = tmp();
+  const workerArgs = '--spec "Read prompts/agents/implementer.md and act."';
+
+  withEnv({ MEMORY_BANK: bank, ORCA_TERMINAL_HANDLE: handle }, () => {
+    assert.equal(check(bashEv(`if true; then orca orchestration worker-start ${workerArgs}; fi`, workDir)).fire, true);
+    assert.equal(check(bashEv(`for x in 1; do orca orchestration worker-start ${workerArgs}; done`, workDir)).fire, true);
+    assert.equal(check(bashEv(`if false; then echo ok; else orca orchestration worker-start ${workerArgs}; fi`, workDir)).fire, true);
+    assert.equal(check(bashEv(`if true; then FOO=1 orca orchestration worker-start ${workerArgs}; fi`, workDir)).fire, true);
+    assert.equal(check(bashEv('if true; then echo "Read prompts/agents/implementer.md"; fi', workDir)).fire, false);
+    assert.equal(check(bashEv('for x in 1; do orca orchestration status; done', workDir)).fire, false);
+  });
+});
+
 test('fails open on malformed events', () => {
   for (const e of [null, undefined, {}, 'x', 7, { tool_name: 'Read', tool_input: {} }]) {
     assert.equal(check(e).fire, false);
