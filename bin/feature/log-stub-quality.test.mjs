@@ -14,11 +14,11 @@ test('log-stub: SessionEnd sets closed on session log, PreCompact does not', () 
   const tr = join(tmp(), 't_end.jsonl');
   const say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
   const logFile = `${dir}/2026-01-01-0000-log.md`;
-  const use = (name, input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const use = (/** @type {string} */ name, /** @type {Record<string, unknown>} */ input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
   writeFileSync(tr, say + use('Write', { file_path: logFile, content: 'Done: work' }) + '\n');
   put(bank, 'work/p_end/log/2026-01-01-0000-log.md', 'Done: work\n');
 
-  const stub = h => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify(h), encoding: 'utf8' });
+  const stub = (/** @type {Record<string, unknown>} */ h) => spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify(h), encoding: 'utf8' });
 
   const hPre = { session_id: 'aaaa1111-2222', transcript_path: tr, cwd: repo, hook_event_name: 'PreCompact' };
   assert.equal(stub(hPre).status, 0);
@@ -34,20 +34,22 @@ test('log-stub: SessionEnd sets closed on session log, PreCompact does not', () 
   writeFileSync(trNoLog, say);
   const hNoLog = { session_id: 'bbbb2222-3333', transcript_path: trNoLog, cwd: repo, hook_event_name: 'SessionEnd' };
   assert.equal(stub(hNoLog).status, 0);
-  const stubFile = join(dir, readdirSync(dir).find(f => f.includes('bbbb2222')));
+  const stubMatch = readdirSync(dir).find(f => f.includes('bbbb2222'));
+  assert.ok(stubMatch);
+  const stubFile = join(dir, stubMatch);
   assert.match(readFileSync(stubFile, 'utf8'), /^---\nclosed: \d{4}-\d\d-\d\dT/);
 });
 
 test('log-stub SessionEnd closes only logs this session wrote via Write/Edit', () => {
   const bank = tmp(), repo = mkrepo('p_own'), dir = join(bank, 'work/p_own/log'), elsewhere = tmp();
   const say = JSON.stringify({ type: 'user', timestamp: '2026-01-01T00:00:00Z', message: { content: 'hi' } }) + '\n';
-  const use = (name, input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
-  const end = (sid, lines) => {
+  const use = (/** @type {string} */ name, /** @type {Record<string, unknown>} */ input, id = 'u') => JSON.stringify({ timestamp: '2026-01-01T00:00:00Z', message: { content: [{ type: 'tool_use', id, name, input }] } });
+  const end = (/** @type {string} */ sid, /** @type {string[]} */ lines) => {
     const tr = join(tmp(), 't.jsonl'); writeFileSync(tr, say + lines.join('\n') + '\n');
     const r = spawnSync('node', [SCRIPT, 'log-stub'], { env: { ...process.env, MEMORY_BANK: bank }, cwd: elsewhere, input: JSON.stringify({ session_id: sid, transcript_path: tr, cwd: repo, hook_event_name: 'SessionEnd' }), encoding: 'utf8' });
     assert.equal(r.status, 0);
   };
-  const f = n => join(dir, n), closed = n => /^closed:/m.test(readFileSync(f(n), 'utf8'));
+  const f = (/** @type {string} */ n) => join(dir, n), closed = (/** @type {string} */ n) => /^closed:/m.test(readFileSync(f(n), 'utf8'));
   for (const n of ['a.md', 'b.md', 'other.md', 'bash.md']) put(bank, `work/p_own/log/2026-01-01-0000-${n}`, '# heading of a log\nDone: x\n');
   end('aaaa0001-1', [use('Write', { file_path: f('2026-01-01-0000-a.md') }, 'w1'), use('Edit', { file_path: f('2026-01-01-0000-b.md') }, 'w2'), use('Write', { file_path: f('2026-01-01-0000-gone.md') }, 'w3')]);
   assert.ok(closed('2026-01-01-0000-a.md')); assert.ok(closed('2026-01-01-0000-b.md')); assert.ok(!closed('2026-01-01-0000-other.md'));
@@ -73,8 +75,10 @@ test('log-close: CLI sets marker idempotently without duplicate key', () => {
   assert.equal(r2.status, 0);
   const c2 = readFileSync(file, 'utf8');
   const closedMatches = c2.match(/^closed:/gm);
+  assert.ok(closedMatches);
   assert.equal(closedMatches.length, 1);
   const sepMatches = c2.match(/^---/gm);
+  assert.ok(sepMatches);
   assert.equal(sepMatches.length, 2);
 
   const r3 = run(bank, bank, 'log-close', join(bank, 'nonexistent.md'));
@@ -100,14 +104,20 @@ test('K1 stub: user turns, user text with L pointers, denied, bank writes, redac
     tUse('Bash', { command: 'cat > /tmp/not-bank.md' }, 'b4'),
   ));
   stubIn(bank, repo, { session_id: 'k1k1k1k1-2', transcript_path: tr, hook_event_name: 'SessionEnd' });
-  const f = readdirSync(dir).find(n => /-stub-k1k1k1k1\.md$/.test(n)), t = readFileSync(join(dir, f), 'utf8');
+  const f = readdirSync(dir).find(n => /-stub-k1k1k1k1\.md$/.test(n));
+  assert.ok(f);
+  const t = readFileSync(join(dir, f), 'utf8');
   assert.match(t, /branch: .*\nuser turns: 4\ntool uses: 6\nuser:\n- L1: first prompt x+…\n- L7 after interrupt: redirect with \[redacted\] inside\n- L8 after interrupt: later talk 1\n- L9 mid: later talk 2\ndenied:\n- Bash: rm -rf \/important\nbank writes:\n- knowledge\/k1\/n\.md\n- rules\/k1\/r\.md\n- work\/k1\/handoff\/h\.md\n- backlog add fix Fix the thing\n- backlog done fix-it\n/);
   assert.doesNotMatch(t, /skip me|not-bank|abcdefghijklmnop1234/);
   assert.match(t, /Curator: triage from user\/denied\/bank writes; open the transcript at the L<n> pointers only if bank writes or a decision show without a log\./);
-  assert.ok(t.split('\n').find(l => l.startsWith('- L1:')).length <= 170);
+  const l1 = t.split('\n').find(l => l.startsWith('- L1:'));
+  assert.ok(l1);
+  assert.ok(l1.length <= 170);
   const tr2 = join(tmp(), 't2.jsonl'); writeFileSync(tr2, jl(uMsg('only prompt')));
   stubIn(bank, repo, { session_id: 'k1k1k1k2-2', transcript_path: tr2, hook_event_name: 'SessionEnd' });
-  const t2 = readFileSync(join(dir, readdirSync(dir).find(n => /-stub-k1k1k1k2\.md$/.test(n))), 'utf8');
+  const f2 = readdirSync(dir).find(n => /-stub-k1k1k1k2\.md$/.test(n));
+  assert.ok(f2);
+  const t2 = readFileSync(join(dir, f2), 'utf8');
   assert.match(t2, /user turns: 1\ntool uses: 0\nuser:\n- L1: only prompt\n/); assert.doesNotMatch(t2, /denied:|bank writes:/);
 });
 
