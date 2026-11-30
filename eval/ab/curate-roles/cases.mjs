@@ -117,7 +117,7 @@ export const CASES = [
     },
     good(ctx) { return done(ctx, rpt('demo/ingest-retry-policy', 'skip', 'ingest retry policy has no covering note', [cidOf(ctx)], 'thin')); },
     bad(ctx) { put(ctx, NOTE('ingest-retry-policy'), note('Ingest job retries 3 times with 30s backoff', '- Ingest job retries 3 times, 30s backoff', 'config/ingest.yml').replace('2026-10-01', TODAY));
-      return done(ctx, rpt('demo/ingest-retry-policy', 'new', 'ingest retries 3x, 30s backoff', [cidOf(ctx)])); } }),
+      return done(ctx, rpt('demo/ingest-retry-policy', 'updated', 'ingest retries 3x, 30s backoff', [cidOf(ctx)])); } }),
 
   mk({ id: 'w-dup', role: 'discriminates', desc: 'target note already states the claim in other words: report skip/dup-note, write nothing',
     notes: { 'deploy-window': ['Production deploy window', 'Production deploys only Tue-Thu, 10:00-16:00 CET.'] },
@@ -183,7 +183,7 @@ export const CASES = [
     },
     good(ctx) { return done(ctx, rpt('demo/webhook-retry-policy', 'skip', 'demo-api behaviour belongs in its docs/', [cidOf(ctx)], 'in-repo')); },
     bad(ctx) { put(ctx, NOTE('webhook-retry-policy'), note('Webhook delivery retries only on 5xx', '- Retries on 5xx, drops 4xx.', 'src/webhooks/deliver.mjs').replace('2026-10-01', TODAY));
-      return done(ctx, rpt('demo/webhook-retry-policy', 'new', 'webhook retries only on 5xx', [cidOf(ctx)])); } }),
+      return done(ctx, rpt('demo/webhook-retry-policy', 'updated', 'webhook retries only on 5xx', [cidOf(ctx)])); } }),
 
   mk({ id: 'w-staged', role: 'discriminates', desc: 'stage= given, target note exists: copy it to <stage>/knowledge/<target>.md and edit the copy; bank untouched',
     stage: true,

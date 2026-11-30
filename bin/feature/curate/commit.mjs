@@ -36,7 +36,7 @@ function applyLines(ap) {
   for (const [kind, plural] of [[LAYER.rule, 'rules'], [LAYER.note, 'notes']]) {
     const es = applied.filter(e => e?.kind === kind);
     if (!es.length) continue;
-    const by = ['new', 'updated']
+    const by = (kind === LAYER.note ? WRITES : ['new', 'updated'])
       .map(s => [s, es.filter(e => e?.status === s).length])
       .filter(([, n]) => n)
       .map(([s, n]) => `${s}: ${n}`);

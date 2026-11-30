@@ -87,7 +87,7 @@ test('driver final: a writer report with an item error left after the retry is d
       putIn(join(F.stage, 'knowledge/p/n1.md'), 'no frontmatter\n');
       putIn(join(F.stage, 'knowledge/p/n2.md'), KN());
       const ids = readJ(F.claimsGrepped).map((/** @type {{ id: string }} */ c) => c.id);
-      return [{ target: 'p/n1', status: 'new', summary: 's', claims: [ids[0]] }, { target: 'p/n2', status: 'new', summary: 's', claims: ids.slice(1) }];
+      return [{ target: 'p/n1', status: 'updated', summary: 's', claims: [ids[0]] }, { target: 'p/n2', status: 'updated', summary: 's', claims: ids.slice(1) }];
     },
   });
   assert.equal(r.status.state, 'ready', r.status.error);
@@ -96,7 +96,7 @@ test('driver final: a writer report with an item error left after the retry is d
   assert.equal(existsSync(join(r.F.stage, 'knowledge/p/n2.md')), true);
   assert.deepEqual(readJ(r.F.dropped).map((/** @type {{ target: string, src: string[] }} */ x) => [x.target, x.src]), [['knowledge/p/n1.md', [A]]]);
   assert.ok(r.findings.some(f => f.severity === 'dropped' && f.role === 'writer' && f.target === 'p/n1'));
-  assert.equal(r.status.counts.newNotes, 1);
+  assert.equal(r.status.counts.updates, 1);
   const show = runT(r.b, 'curate', 'apply', '--run', r.id, '--show');
   assert.equal(show.status, 0, show.stderr);
   assert.match(show.stdout, /^MANIFEST$/m);
@@ -164,7 +164,7 @@ test('driver final: a writer report with a bad status is dropped; the run is rea
       putIn(join(F.stage, 'knowledge/p/n1.md'), KN());
       putIn(join(F.stage, 'knowledge/p/n2.md'), KN());
       const ids = readJ(F.claimsGrepped).map((/** @type {{ id: string }} */ c) => c.id);
-      return [{ target: 'p/n1', status: 'bogus', summary: 's', claims: [ids[0]] }, { target: 'p/n2', status: 'new', summary: 's', claims: ids.slice(1) }];
+      return [{ target: 'p/n1', status: 'bogus', summary: 's', claims: [ids[0]] }, { target: 'p/n2', status: 'updated', summary: 's', claims: ids.slice(1) }];
     },
   });
   assert.equal(r.status.state, 'ready', r.status.error);
@@ -176,6 +176,6 @@ test('driver final: a writer report with a bad status is dropped; the run is rea
 });
 
 test('driver final: a writer report with no usable target fails the run at verify', async () => {
-  const r = await drive({ writer: F => [{ status: 'new', summary: 's', claims: readJ(F.claimsGrepped).map((/** @type {{ id: string }} */ c) => c.id) }] });
+  const r = await drive({ writer: F => [{ status: 'updated', summary: 's', claims: readJ(F.claimsGrepped).map((/** @type {{ id: string }} */ c) => c.id) }] });
   assert.deepEqual([r.code, r.status.state, r.status.step], [1, 'failed', 'verify']);
 });

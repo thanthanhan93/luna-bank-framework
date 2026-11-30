@@ -39,7 +39,7 @@ const quiet = fn => {
 };
 
 test('repair: orphan and skip-entry staged notes go, written notes stay', () => {
-  const R = run([{ target: 'global/kept', status: 'new', claims: ['a'] }, { target: 'global/skipped', status: 'skip', claims: ['b'] }], ['global/kept', 'global/skipped', 'global/orphan']);
+  const R = run([{ target: 'global/kept', status: 'updated', claims: ['a'] }, { target: 'global/skipped', status: 'skip', claims: ['b'] }], ['global/kept', 'global/skipped', 'global/orphan']);
   const out = quiet(() => assert.equal(repair(R), 0));
   assert.deepEqual([has(R, 'global/kept'), has(R, 'global/skipped'), has(R, 'global/orphan')], [true, false, false]);
   assert.deepEqual(out.sort(), ['repaired: removed orphan staged note knowledge/global/orphan.md', 'repaired: removed skip entry staged note knowledge/global/skipped.md']);
@@ -81,7 +81,7 @@ test('repair: repeated draft targets merge into one entry: claims union, first n
 
 test('repair: a claim id repeated inside one manifest entry is listed once; entries and distinct ids stay', () => {
   const m = [
-    { target: 'global/a', status: 'new', claims: ['x:1:1', 'x:2:1', 'x:1:1'], summary: 's' },
+    { target: 'global/a', status: 'updated', claims: ['x:1:1', 'x:2:1', 'x:1:1'], summary: 's' },
     { target: 'global/b', status: 'skip', reason: 'thin', claims: ['x:3:1'], summary: 's' },
   ];
   const R = run(m, ['global/a']);
@@ -94,7 +94,7 @@ test('repair: a claim id repeated inside one manifest entry is listed once; entr
 });
 
 test('repair: a manifest with no repeated claim id is left byte-identical', () => {
-  const R = run([{ target: 'global/a', status: 'new', claims: ['x:1:1'], summary: 's' }], ['global/a']);
+  const R = run([{ target: 'global/a', status: 'updated', claims: ['x:1:1'], summary: 's' }], ['global/a']);
   const before = readFileSync(runFiles(R.dir).manifest, 'utf8');
   quiet(() => repair(R));
   assert.equal(readFileSync(runFiles(R.dir).manifest, 'utf8'), before);
@@ -134,7 +134,7 @@ test('cleanJson: strips a code fence or trailing prose around one JSON value; gi
 });
 
 test('repair: a written staged note missing created: gets the run date; one that has it is left alone', () => {
-  const R = run([{ target: 'global/a', status: 'new', claims: ['1'] }, { target: 'global/b', status: 'new', claims: ['2'] }], []);
+  const R = run([{ target: 'global/a', status: 'updated', claims: ['1'] }, { target: 'global/b', status: 'updated', claims: ['2'] }], []);
   mkdirSync(join(runFiles(R.dir).stage, 'knowledge/global'), { recursive: true });
   writeFileSync(join(runFiles(R.dir).stage, 'knowledge/global/a.md'), '---\nsource: x\nsummary: s\n---\nbody\n');
   writeFileSync(join(runFiles(R.dir).stage, 'knowledge/global/b.md'), '---\nsource: x\ncreated: 2026-01-01\n---\nbody\n');
@@ -148,7 +148,7 @@ test('repair: a written staged note missing created: gets the run date; one that
 });
 
 test('findings: each repair action is one repaired line with its target', () => {
-  const R = run([{ target: 'global/a', status: 'new', claims: ['x:1:1', 'x:1:1'], summary: 's' }], ['global/a']);
+  const R = run([{ target: 'global/a', status: 'updated', claims: ['x:1:1', 'x:1:1'], summary: 's' }], ['global/a']);
   quiet(() => repair(R));
   assert.deepEqual(readFindings(R.dir).map(f => [f.severity, f.step, f.target, f.message]),
     [['repaired', 'verify', 'global/a', 'repaired: removed repeated claim id x:1:1 in writer entry global/a']]);
