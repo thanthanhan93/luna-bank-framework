@@ -9,7 +9,7 @@ import { cfgDefault } from '../infra/config.mjs';
 const MIN_COS = cfgDefault('search.min_cosine_similarity');
 
 const put = mkput(0);
-const note = (summary, source = 'src/a.ts', body = 'body') => `---\nsource: ${source}\ncreated: 2026-01-01\nsummary: ${summary}\n---\n${body}\n`;
+const note = (/** @type {string} */ summary, source = 'src/a.ts', body = 'body') => `---\nsource: ${source}\ncreated: 2026-01-01\nsummary: ${summary}\n---\n${body}\n`;
 const mk = () => {
   const b = tmp();
   put(b, 'knowledge/global/pool.md', note('Database pool exhaustion', 'src/pool.ts', 'raise max connections'));
@@ -46,7 +46,7 @@ test('hybrid: semantic-only hit (zero token overlap) present in hybrid, absent i
   const b = mk();
   const q = 'Pool';
   assert.ok((await search(b, q, { mode: 'fts' })).length);
-  const embed = async ts => ts.map(t => (t === 'xqzv' ? [1, 0, 0.1] : [/pool/i.test(t) ? 1 : 0, /backoff/i.test(t) ? 1 : 0, 0.1]));
+  const embed = async (/** @type {string[]} */ ts) => ts.map(t => (t === 'xqzv' ? [1, 0, 0.1] : [/pool/i.test(t) ? 1 : 0, /backoff/i.test(t) ? 1 : 0, 0.1]));
   const h = await search(b, 'xqzv', { embed, k: 5 });
   assert.equal(h[0].path, 'knowledge/global/pool.md'); assert.equal(h[0].via, 'sem');
   assert.deepEqual(await search(b, 'xqzv', { mode: 'fts' }), []);
@@ -58,8 +58,8 @@ test('hybrid: fts and sem disagree -> RRF rank order asserted', async () => {
   put(b, 'knowledge/p/a.md', note('alpha', 's', 'kiwi kiwi kiwi'));
   put(b, 'knowledge/p/b.md', note('beta', 's', 'kiwi plus other words here to dilute'));
   put(b, 'knowledge/p/c.md', note('gamma', 's', 'nothing relevant'));
-  const vec = t => (/kiwi kiwi/.test(t) ? [0, 1, 0] : /dilute/.test(t) ? [0.6, 0.8, 0] : /nothing relevant/.test(t) ? [1, 0, 0] : [1, 0, 0]);
-  const embed = async ts => ts.map(vec);
+  const vec = (/** @type {string} */ t) => (/kiwi kiwi/.test(t) ? [0, 1, 0] : /dilute/.test(t) ? [0.6, 0.8, 0] : /nothing relevant/.test(t) ? [1, 0, 0] : [1, 0, 0]);
+  const embed = async (/** @type {string[]} */ ts) => ts.map(vec);
   const fts = (await search(b, 'kiwi', { mode: 'fts' })).map(h => h.path);
   assert.deepEqual(fts, ['knowledge/p/a.md', 'knowledge/p/b.md']);
   const h = await search(b, 'kiwi', { embed, k: 5 });
@@ -70,7 +70,9 @@ test('hybrid: fts and sem disagree -> RRF rank order asserted', async () => {
 });
 
 test('fallback: embed throws -> fts results, warning, no throw', async () => {
-  const b = mk(), w = [];
+  const b = mk();
+  /** @type {string[]} */
+  const w = [];
   const r = await search(b, 'backoff', { embed: async () => { throw new Error('down'); }, warn: m => w.push(m) });
   assert.equal(r[0].path, 'knowledge/p/retry.md'); assert.equal(w.length, 1); assert.match(w[0], /keyword only/);
   rmSync(b, { recursive: true });
@@ -78,7 +80,7 @@ test('fallback: embed throws -> fts results, warning, no throw', async () => {
 
 test('cli: dead ollama -> exit 0, stderr warning, results on stdout; --json; --k; --fts-only', () => {
   const b = mk();
-  const run = (...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: 'http://127.0.0.1:1' }, encoding: 'utf8' });
+  const run = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b, OLLAMA_HOST: 'http://127.0.0.1:1' }, encoding: 'utf8' });
   const r = run('backoff', 'jitter');
   assert.equal(r.status, 0); assert.match(r.stderr, /keyword only/); assert.match(r.stdout, /^# mode: fts-only \(embeddings unavailable: /); assert.match(r.stdout, /\nknowledge\/p\/retry\.md\tfts\t/);
   assert.equal(JSON.parse(run('pool', '--json', '--k', '1').stdout).results.length, 1);
@@ -114,7 +116,7 @@ test('ftsQuery: pure ASCII English query unchanged, syllable rule not applied', 
 test('run: pure-VI hybrid skips FTS list; embed down falls back to FTS', async () => {
   const b = tmp();
   put(b, 'knowledge/p/vi.md', note('Kho', 's', 'tạm của kho'));
-  const embed = async ts => ts.map(t => /tạm/.test(t) ? [1, 0] : [0.9, 0]);
+  const embed = async (/** @type {string[]} */ ts) => ts.map(t => /tạm/.test(t) ? [1, 0] : [0.9, 0]);
   const h = await search(b, 'tạm của', { embed, k: 5 });
   assert.ok(h.length && h.every(x => x.via === 'sem'));
   const f = await search(b, 'tạm của', { embed: async () => { throw new Error('down'); }, warn: () => {}, k: 5 });
@@ -127,11 +129,12 @@ test('match provenance: output shape for fts, sem-only and both; tab in summary 
   put(b, 'knowledge/p/both.md', note("Title\twith\ttab\nand newline", 's', 'both common kw'));
   put(b, 'knowledge/p/fts.md', note('Only FTS', 's', 'common other'));
   put(b, 'knowledge/p/sem.md', note('Only Sem', 's', 'distinct text'));
-  const embed = async ts => ts.map(t => /query/i.test(t) ? [1, 0] : /both/i.test(t) ? [0.9, 0] : /distinct/i.test(t) ? [0.8, 0] : [0, 0]);
+  const embed = async (/** @type {string[]} */ ts) => ts.map(t => /query/i.test(t) ? [1, 0] : /both/i.test(t) ? [0.9, 0] : /distinct/i.test(t) ? [0.8, 0] : [0, 0]);
   const res = await searchFull(b, 'query common', { embed, k: 5 });
   const both = res.hits.find(h => h.path.endsWith('both.md'));
   const fts = res.hits.find(h => h.path.endsWith('fts.md'));
   const sem = res.hits.find(h => h.path.endsWith('sem.md'));
+  assert.ok(both); assert.ok(fts); assert.ok(sem);
   assert.equal(both.via, 'fts+sem');
   assert.ok(typeof both.cos === 'number');
   assert.ok(typeof both.bm25 === 'number');
@@ -152,12 +155,12 @@ test('MIN_COS: sem-only hit below floor dropped; fts hit with low cos kept', asy
   const b = tmp();
   put(b, 'knowledge/p/f.md', note('FTS hit', 's', 'target'));
   put(b, 'knowledge/p/s.md', note('Sem low', 's', 'low cosine candidate'));
-  const embedLow = async ts => ts.map(t => /query/i.test(t) ? [1, 0] : /target/i.test(t) ? [0.2, 0.9] : /candidate/i.test(t) ? [0.3, 0.9] : [0, 0]);
+  const embedLow = async (/** @type {string[]} */ ts) => ts.map(t => /query/i.test(t) ? [1, 0] : /target/i.test(t) ? [0.2, 0.9] : /candidate/i.test(t) ? [0.3, 0.9] : [0, 0]);
   const res = await searchFull(b, 'query target', { embed: embedLow, k: 5 });
   const f = res.hits.find(h => h.path.endsWith('f.md'));
   const s = res.hits.find(h => h.path.endsWith('s.md'));
   assert.ok(f, 'fts hit kept even with cos < MIN_COS');
-  assert.ok(f.cos < MIN_COS);
+  assert.ok(typeof f.cos === 'number' && f.cos < MIN_COS);
   assert.ok(!s, 'sem-only hit below MIN_COS must be dropped');
   rmSync(b, { recursive: true });
 });
@@ -195,7 +198,9 @@ test('non-loopback OLLAMA_HOST: no request sent, fts-only status', async () => {
 });
 
 test('--sem-only with embed down falls back: exit 0, falls back to fts with warning', async () => {
-  const b = tmp(), w = [];
+  const b = tmp();
+  /** @type {string[]} */
+  const w = [];
   put(b, 'knowledge/p/a.md', note('Alpha', 's', 'target'));
   const res = await searchFull(b, 'target', { mode: 'sem', embed: async () => { throw new Error('ollama down'); }, warn: m => w.push(m) });
   assert.equal(res.mode, 'fts');
@@ -205,9 +210,11 @@ test('--sem-only with embed down falls back: exit 0, falls back to fts with warn
 });
 
 test('embed response validation: reject non-array / wrong-length / null / NaN vectors', async () => {
-  const b = tmp(), w = [];
+  const b = tmp();
+  /** @type {string[]} */
+  const w = [];
   put(b, 'knowledge/p/a.md', note('Alpha', 's', 'alpha test'));
-  const nullEmbed = async () => [[null, 1, 2]];
+  const nullEmbed = /** @type {import('./search.mjs').EmbedFn} */ (async () => [[null, 1, 2]]);
   const r1 = await searchFull(b, 'alpha', { embed: nullEmbed, warn: m => w.push(m) });
   assert.equal(r1.mode, 'fts');
   const nanEmbed = async () => [[NaN, 1, 2]];
@@ -222,9 +229,9 @@ test('plain columns: fts, sem, fts+sem strength shape; cos for fts hits when vec
   put(b, 'knowledge/p/both.md', note('Both', 's', 'both common kw'));
   put(b, 'knowledge/p/fts.md', note('Only FTS', 's', 'common other'));
   put(b, 'knowledge/p/sem.md', note('Only Sem', 's', 'distinct text'));
-  const embed = async ts => ts.map(t => /query/i.test(t) ? [1, 0] : /both/i.test(t) ? [0.9, 0.1] : /distinct/i.test(t) ? [0.8, 0.2] : [0, 1]);
+  const embed = async (/** @type {string[]} */ ts) => ts.map(t => /query/i.test(t) ? [1, 0] : /both/i.test(t) ? [0.9, 0.1] : /distinct/i.test(t) ? [0.8, 0.2] : [0, 1]);
   const lines = formatPlain(await searchFull(b, 'query common', { embed, k: 5 })).split('\n');
-  const row = n => lines.find(l => l.startsWith(`knowledge/p/${n}.md`)).split('\t');
+  const row = (/** @type {string} */ n) => /** @type {string} */ (lines.find(l => l.startsWith(`knowledge/p/${n}.md`))).split('\t');
   assert.match(row('both')[1], /^fts\+sem$/); assert.match(row('both')[2], /^cos=0\.\d{3}$/);
   assert.equal(row('fts')[1], 'fts'); assert.match(row('fts')[2], /^bm25=\d+\.\d{2}$/);
   assert.equal(row('sem')[1], 'sem'); assert.match(row('sem')[2], /^cos=0\.\d{3}$/);
@@ -238,7 +245,7 @@ test('plain columns: fts, sem, fts+sem strength shape; cos for fts hits when vec
 
 test('cli: no matches prints "# no matches"; operator-only query prints usage on stderr, exit 0', () => {
   const b = mk();
-  const run = (...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  const run = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   const r = run('zzzznomatch', '--fts-only');
   assert.equal(r.status, 0); assert.equal(r.stdout.trim(), '# no matches');
   const u = run('AND', 'OR', 'NOT');
@@ -250,7 +257,7 @@ test('cli: no matches prints "# no matches"; operator-only query prints usage on
 test('--k: non-integer or < 1 uses 5 with a stderr warning', () => {
   const b = tmp();
   for (let i = 0; i < 8; i++) put(b, `knowledge/p/n${i}.md`, note(`N${i}`, 's', 'common'));
-  const run = (...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', 'common', '--fts-only', '--json', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  const run = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', 'common', '--fts-only', '--json', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   for (const v of ['abc', '0', '-2', '2.5']) {
     const r = run('--k', v);
     assert.equal(JSON.parse(r.stdout).results.length, 5, v); assert.match(r.stderr, /--k needs an integer/, v);
@@ -271,12 +278,16 @@ test('snippets come from the body: summary-only match does not echo frontmatter;
 });
 
 test('wrong-dimension embeddings are an embed error: warn and fall back', async () => {
-  const b = tmp(), w = [];
+  const b = tmp();
+  /** @type {string[]} */
+  const w = [];
   put(b, 'knowledge/p/a.md', note('Alpha', 's', 'alpha one'));
   put(b, 'knowledge/p/b.md', note('Beta', 's', 'alpha two'));
   const r = await searchFull(b, 'alpha', { embed: async ts => ts.map((_t, i) => i === 0 ? [1, 0, 0] : [1, 0]), warn: m => w.push(m) });
   assert.equal(r.mode, 'fts'); assert.ok(w.some(m => /dimension mismatch/.test(m)), w.join('|'));
-  const b2 = tmp(), w2 = [];
+  const b2 = tmp();
+  /** @type {string[]} */
+  const w2 = [];
   put(b2, 'knowledge/p/a.md', note('Alpha', 's', 'alpha one'));
   await searchFull(b2, 'alpha', { embed: async ts => ts.map(() => [1, 0, 0]) });
   const r2 = await searchFull(b2, 'alpha', { embed: async ts => ts.map(() => [1, 0]), warn: m => w2.push(m) });
@@ -288,12 +299,13 @@ test('whitespace-only note is not "not embedded": no partial-index status', asyn
   const b = tmp();
   put(b, 'knowledge/p/a.md', note('A', 's', 'alpha'));
   put(b, 'knowledge/p/blank.md', '   \n\n  \n');
-  const embed = async ts => ts.map(() => [1, 0, 0]);
+  const embed = async (/** @type {string[]} */ ts) => ts.map(() => [1, 0, 0]);
   const r1 = await searchFull(b, 'alpha', { embed }), r2 = await searchFull(b, 'alpha', { embed });
   assert.equal(r1.status, ''); assert.equal(r2.status, '');
   rmSync(b, { recursive: true });
 });
 
+/** @template T @param {string} name @param {string | undefined} value @param {() => Promise<T>} fn */
 const withEnv = async (name, value, fn) => {
   const old = process.env[name];
   if (value === undefined) delete process.env[name]; else process.env[name] = value;
@@ -301,7 +313,10 @@ const withEnv = async (name, value, fn) => {
 };
 
 test('search: BANK_SQLITE_BUSY_MS reaches PRAGMA busy_timeout', async () => {
-  const b = mk(), sqls = [], exec = DatabaseSync.prototype.exec;
+  const b = mk();
+  /** @type {string[]} */
+  const sqls = [];
+  const exec = DatabaseSync.prototype.exec;
   DatabaseSync.prototype.exec = function (sql) { sqls.push(sql); return exec.call(this, sql); };
   try {
     await withEnv('BANK_SQLITE_BUSY_MS', '1234', () => search(b, 'alpha', { mode: 'fts' }));
@@ -313,13 +328,16 @@ test('search: BANK_SQLITE_BUSY_MS reaches PRAGMA busy_timeout', async () => {
 });
 
 test('searchFull: BANK_EMBED_MODEL and OLLAMA_HOST reach the default embed request', async () => {
-  const b = tmp(), seen = [], of = globalThis.fetch;
+  const b = tmp();
+  /** @type {{ url: string | URL | Request, model: string }[]} */
+  const seen = [];
+  const of = globalThis.fetch;
   put(b, 'knowledge/p/a.md', note('A', 's', 'alpha'));
-  globalThis.fetch = async (url, o) => { seen.push({ url, model: JSON.parse(o.body).model }); throw new Error('stub'); };
+  globalThis.fetch = async (url, o) => { seen.push({ url, model: JSON.parse(/** @type {string} */ (o?.body)).model }); throw new Error('stub'); };
   try {
     await withEnv('OLLAMA_HOST', 'http://127.0.0.1:2', () => withEnv('BANK_EMBED_MODEL', 'probe-model', () => searchFull(b, 'alpha', { warn: () => {} })));
     assert.ok(seen.length > 0);
-    for (const s of seen) { assert.ok(s.url.startsWith('http://127.0.0.1:2/api/embed'), s.url); assert.equal(s.model, 'probe-model'); }
+    for (const s of seen) { assert.ok(String(s.url).startsWith('http://127.0.0.1:2/api/embed'), String(s.url)); assert.equal(s.model, 'probe-model'); }
     seen.length = 0;
     await withEnv('OLLAMA_HOST', undefined, () => withEnv('BANK_EMBED_MODEL', undefined, () => searchFull(b, 'alpha', { warn: () => {} })));
     assert.equal(seen[0].url, 'http://127.0.0.1:11434/api/embed');
@@ -328,8 +346,10 @@ test('searchFull: BANK_EMBED_MODEL and OLLAMA_HOST reach the default embed reque
 });
 
 test('searchFull: BANK_EMBED_BUDGET_MS sets the embed time left', async () => {
-  const b = mk(), seen = [];
-  const embed = async (ts, o) => { seen.push(o.timeoutMs); return ts.map(() => [1, 0, 0]); };
+  const b = mk();
+  /** @type {number[]} */
+  const seen = [];
+  const embed = async (/** @type {string[]} */ ts, /** @type {{ timeoutMs?: number } | undefined} */ o) => { seen.push(/** @type {number} */ (o?.timeoutMs)); return ts.map(() => [1, 0, 0]); };
   try {
     await withEnv('BANK_EMBED_BUDGET_MS', '777', () => searchFull(b, 'alpha', { embed }));
     assert.ok(seen[0] <= 777 && seen[0] > 600, String(seen[0]));
@@ -341,21 +361,23 @@ test('searchFull: BANK_EMBED_BUDGET_MS sets the embed time left', async () => {
 });
 
 test('indexAll: BANK_EMBED_INDEX_TIMEOUT_MS is the embed timeout', async () => {
-  const b = mk(), seen = [];
-  const embed = async (ts, o) => { seen.push(o.timeoutMs); return ts.map(() => [1, 0, 0]); };
+  const b = mk();
+  /** @type {number[]} */
+  const seen = [];
+  const embed = async (/** @type {string[]} */ ts, /** @type {{ timeoutMs?: number } | undefined} */ o) => { seen.push(/** @type {number} */ (o?.timeoutMs)); return ts.map(() => [1, 0, 0]); };
   try {
     await withEnv('BANK_EMBED_INDEX_TIMEOUT_MS', '4321', () => indexAll(b, { embed }));
     assert.ok(seen.length > 0); assert.ok(seen.every(t => t === 4321), seen.join(','));
     const b2 = mk(); seen.length = 0;
     await withEnv('BANK_EMBED_INDEX_TIMEOUT_MS', undefined, () => indexAll(b2, { embed }));
-    assert.ok(seen.length > 0); assert.ok(seen.every(t => t === 120000), seen.join(','));
+    assert.ok(seen.length > 0); assert.ok(seen.every(t => /** @type {number} */ (t) === 120000), seen.join(','));
     rmSync(b2, { recursive: true });
   } finally { rmSync(b, { recursive: true }); }
 });
 
 test('cli: no usable terms (empty, punctuation, operators only) prints usage on stderr and exits 0', () => {
   const b = mk();
-  const runSearch = (...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
+  const runSearch = (/** @type {string[]} */ ...a) => spawnSync('node', [new URL('../bank.mjs', import.meta.url).pathname, 'search', ...a], { env: { ...process.env, MEMORY_BANK: b }, encoding: 'utf8' });
   for (const args of [[], ['---'], ['AND', 'OR', 'NOT']]) {
     const r = runSearch(...args);
     assert.equal(r.status, 0, JSON.stringify(args));
