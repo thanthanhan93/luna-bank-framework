@@ -5,6 +5,7 @@ import { ROLES, isValidHandle, roleMode, writeRoleEntry } from '../entity/role-m
 
 export const ROLE_REGISTER_USAGE = `usage: bank.mjs role-register --terminal <handle> --role <${ROLES.join('|')}> [--item <id>]`;
 
+/** @param {string[]} args */
 function parseArgs(args) {
   let terminal = '', role = '', item = '', hasItem = false;
   for (let i = 0; i < args.length; i++) {
@@ -18,6 +19,10 @@ function parseArgs(args) {
   return { ok: isValidHandle(terminal) && Boolean(roleMode(role)) && itemOk, terminal, role, item };
 }
 
+/**
+ * @param {string[]} [args]
+ * @param {{ bank?: string }} [opts]
+ */
 export function roleRegisterMain(args = [], { bank = BANK } = {}) {
   const parsed = parseArgs(args);
   if (!parsed.ok) {
@@ -25,11 +30,11 @@ export function roleRegisterMain(args = [], { bank = BANK } = {}) {
     return 2;
   }
   try {
-    const entry = writeRoleEntry(parsed.terminal, parsed.role, { bank });
+    const entry = writeRoleEntry(/** @type {string} */ (parsed.terminal), /** @type {string} */ (parsed.role), { bank });
     console.log(`registered ${entry.handle} as ${entry.role} (${entry.mode})`);
     return 0;
   } catch (e) {
-    console.error(`bank: role-register: ${e.message}`);
+    console.error(`bank: role-register: ${/** @type {Error} */ (e).message}`);
     return 1;
   }
 }

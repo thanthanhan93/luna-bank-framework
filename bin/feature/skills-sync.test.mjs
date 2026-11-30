@@ -6,8 +6,10 @@ import { spawnSync } from 'node:child_process';
 import { tmp, mkEnv, SCRIPT, g } from '../testkit.mjs';
 import { projectSkillsHome } from '../entity/skill.mjs';
 import * as S from './skills-sync.mjs';
+/** @param {NodeJS.ProcessEnv} env @param {string} cwd @param {string} [flag] */
 const cliIn = (env, cwd, flag) => spawnSync('node', [SCRIPT, 'skills-sync', ...(flag ? [flag] : [])], { env, cwd, encoding: 'utf8' });
 
+/** @param {string} bank @param {string} name @param {boolean} [withMd] */
 const mkSkill = (bank, name, withMd = true) => {
   const d = join(bank, 'skills', 'global', name);
   mkdirSync(d, { recursive: true });
@@ -143,6 +145,7 @@ test('skills-sync prints conflict and exits 0 for a foreign entry', () => {
   assert.equal((r.stdout + r.stderr).split('\n').filter(l => l.startsWith('conflict ')).length, 1);
 });
 
+/** @param {string} bank @param {string} proj @param {string} name @param {boolean} [withMd] */
 const mkProjSkill = (bank, proj, name, withMd = true) => {
   const d = join(bank, 'skills', proj, name);
   mkdirSync(d, { recursive: true });
@@ -209,7 +212,9 @@ test('syncProjectSkills skips a folder without SKILL.md', () => {
 });
 
 const mkRepo = () => { const repo = join(tmp(), 'proj'); mkdirSync(repo); g(repo, 'init', '-q', '-b', 'main'); g(repo, 'commit', '-q', '--allow-empty', '-m', 'init'); return repo; };
+/** @param {string} repo @param {string} name */
 const addWt = (repo, name) => { const wt = join(tmp(), name); g(repo, 'worktree', 'add', '-q', '-b', name, wt); return wt; };
+/** @param {string} wt */
 const excludeFile = wt => resolve(wt, g(wt, 'rev-parse', '--git-path', 'info/exclude').trim());
 
 test('syncSkills links project skills into the worktree\'s own .claude/skills', () => {

@@ -11,6 +11,7 @@ const asFetch = fn => /** @type {typeof fetch} */ (/** @type {unknown} */ (fn));
 test('installs skills into destDir on fresh directory and reports source and status', async () => {
   const destDir = tmp();
   const mockFetch = asFetch(async (url) => {
+    assert.ok(url);
     const name = url.includes('search') ? '9router-web-search' : '9router-web-fetch';
     return { ok: true, status: 200, text: async () => `---\nname: ${name}\ndescription: ${name}\n---\n# Valid body` };
   });
@@ -19,6 +20,7 @@ test('installs skills into destDir on fresh directory and reports source and sta
   assert.ok(existsSync(join(destDir, '9router-web-search', 'SKILL.md')));
   assert.ok(existsSync(join(destDir, '9router-web-fetch', 'SKILL.md')));
   const r0 = res.results.find(r => r.name === '9router-web-search');
+  assert.ok(r0);
   assert.equal(r0.status, 'installed');
   assert.equal(r0.overwritten, false);
   assert.ok(r0.source.includes('raw.githubusercontent.com'));
@@ -89,8 +91,10 @@ test('regular file at skill path reports conflict and remains untouched', async 
   const destDir = tmp(), skillPath = join(destDir, '9router-web-search');
   writeFileSync(skillPath, 'user file');
   const mockFetch = asFetch(async () => ({ ok: true, status: 200, text: async () => '---\nname: 9router-web-search\ndescription: Search\n---\n# Body' }));
+  /** @type {Awaited<ReturnType<typeof installDependencySkills>> | undefined} */
   let res;
   await assert.doesNotReject(async () => { res = await installDependencySkills({ destDir, fetchFn: mockFetch, dependencies: [{ name: '9router-web-search', url: 'http://test' }] }); });
+  assert.ok(res);
   assert.equal(res.ok, false);
   assert.equal(res.results[0].status, 'conflict');
   assert.equal(readFileSync(skillPath, 'utf8'), 'user file');

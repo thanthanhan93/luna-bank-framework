@@ -10,9 +10,11 @@ import { MOMENT_OF } from '../entity/guard.mjs';
 
 const put = mkput(0);
 
+/** @param {string} name */
 const bareSync = (name) => { const repo = mkrepo(name); g(repo, 'config', 'user.name', 't'); g(repo, 'config', 'user.email', 't@t'); return repo; };
 
 const LSOF_ENV = { ...process.env, PATH: `${process.env.PATH || ''}:/usr/sbin:/sbin` };
+/** @param {string} repo @param {number} [ms] */
 const settle = (repo, ms = 10000) => {
   const end = Date.now() + ms;
   for (;;) {
@@ -23,6 +25,7 @@ const settle = (repo, ms = 10000) => {
     spawnSync('sleep', ['0.05']);
   }
 };
+/** @param {string} repo */
 const rmBg = repo => { settle(repo); rmSync(repo, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); };
 
 test('bank sync: commits a dirty knowledge/ file', () => {
@@ -252,8 +255,11 @@ test('hooks.json: SessionEnd is one command hook: log-stub then sync --bg, timeo
   assert.match(hook.command.slice(stub, sync), /;\s*node "[^"]*$/);
 });
 
+/** @typedef {{ hooks: { type: string, command: string, timeout?: number }[], matcher?: string }} HookGroup */
+
 test('hooks.json: SessionStart skips glossary and protocol on resume; rules and skills run on resume', () => {
   const ss = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
+  /** @param {HookGroup} g */
   const names = g => g.hooks.map(x => x.command.split('bank.mjs" ')[1]);
   assert.equal(ss.length, 3);
   assert.equal(ss[0].matcher, 'startup|clear|compact');
@@ -266,8 +272,11 @@ test('hooks.json: SessionStart skips glossary and protocol on resume; rules and 
   assert.deepEqual(names(ss[2]), ['skills-sync --hook', 'log-sweep --bg', 'backlog sync --bg', 'audit snapshot --due --bg', 'curate-bg --quiet || true']);
 });
 
+/** @param {HookGroup} g */
 const hookNames = g => g.hooks.map(x => { assert.equal(x.type, 'command'); return x.command.split('bank.mjs" ')[1]; });
+/** @param {string} ev @returns {HookGroup[]} */
 const hooksOf = ev => { const h = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks; assert.ok(ev in h, `hooks.json has event ${ev}`); return h[ev]; };
+/** @param {string} m */
 const claudeRun = m => `guard run ${m} --cli claude`;
 
 test('hooks.json: PreCompact runs log-stub then context-check, then the guard dispatcher', () => {
@@ -315,18 +324,20 @@ test('hooks.json: one dispatcher per MOMENT_OF event, last in its event, timeout
   assert.doesNotMatch(JSON.stringify(all), /onFailure/);
   for (const [ev, moment] of Object.entries(MOMENT_OF)) {
     const groups = hooksOf(ev);
-    assert.equal(groups.filter(g => g.hooks.some(h => / guard run /.test(h.command))).length, 1, `${ev}: one dispatcher group`);
+    assert.equal(groups.filter((/** @type {HookGroup} */ g) => g.hooks.some(h => / guard run /.test(h.command))).length, 1, `${ev}: one dispatcher group`);
     const last = groups.at(-1);
+    assert.ok(last);
     assert.equal(last.hooks.length, 1, ev);
     assert.equal(last.hooks[0].command.split('bank.mjs" ')[1], claudeRun(moment), ev);
     assert.equal(last.hooks[0].timeout, 5, ev);
   }
-  const ssGuards = hooksOf('SessionStart').flatMap(g => g.hooks).filter(h => / guard run /.test(h.command));
+  const ssGuards = hooksOf('SessionStart').flatMap((/** @type {HookGroup} */ g) => g.hooks).filter(h => / guard run /.test(h.command));
   assert.equal(ssGuards.length, 1);
   assert.equal(ssGuards[0].command.split('bank.mjs" ')[1], claudeRun('subagent-start'));
   assert.equal(ssGuards[0].timeout, 5);
 });
 
+/** @param {string} bank @param {string} code */
 const runNode = (bank, code) => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], {
     cwd: tmp(),
@@ -409,8 +420,11 @@ test('snapshotBank: not a git repo returns code 1 and stop true', () => {
   }
 });
 
+/** @param {HookGroup} group @param {string} source */
 const claudeMatches = (group, source) => new RegExp(`^(?:${group.matcher})$`).test(source);
+/** @param {string} source @returns {string[]} */
 const sessionStartCmds = (source) => {
+  /** @type {HookGroup[]} */
   const ss = readJson(new URL('../../hooks/hooks.json', import.meta.url)).hooks.SessionStart;
   return ss.filter(g => claudeMatches(g, source)).flatMap(g => g.hooks.map(h => h.command.split('bank.mjs" ')[1]));
 };

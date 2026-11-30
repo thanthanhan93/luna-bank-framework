@@ -39,8 +39,11 @@ function mkSyncRepos() {
 
 
 
+/** @param {string} p */
 const basename = p => p.split('/').pop();
+/** @param {string} cwd @param {string} [ref] */
 const snapshots = (cwd, ref = 'HEAD') => g(cwd, 'log', ref, '--format=%H', '--grep=^bank: ').split(/\r?\n/).filter(Boolean);
+/** @param {string} cwd @param {string} sha */
 const filesOf = (cwd, sha) => g(cwd, 'show', '--name-only', '--format=', sha).split(/\r?\n/).filter(Boolean).sort();
 
 test('bank sync: up to date', () => {

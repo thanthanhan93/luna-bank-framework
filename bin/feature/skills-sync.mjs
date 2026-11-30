@@ -6,9 +6,12 @@ import { dirs } from '../infra/fs.mjs';
 import { git, project } from '../infra/git.mjs';
 import { skillsHome, skillsDir, skillFile, isOurs, projectSkillsHome } from '../entity/skill.mjs';
 
+/** @param {string} p */
 const rp = p => { try { return realpathSync(p); } catch { return ''; } };
+/** @param {string} p */
 const lst = p => { try { return lstatSync(p); } catch { return null; } };
 
+/** @param {string} bank @param {string} scope @param {string} dest */
 const linkScope = (bank, scope, dest) => {
   const out = [];
   try {
@@ -29,15 +32,17 @@ const linkScope = (bank, scope, dest) => {
         }
         mkdirSync(dest, { recursive: true });
         try { symlinkSync(target, l); out.push(`created ${l}`); }
-        catch (e) { if (!(e.code === 'EEXIST' && lst(l)?.isSymbolicLink() && readlinkSync(l) === target)) out.push(`conflict ${l}`); }
-      } catch (e) { console.error(`bank: skills-sync: ${l}: ${e.message}`); }
+        catch (e) { if (!(/** @type {NodeJS.ErrnoException} */ (e).code === 'EEXIST' && lst(l)?.isSymbolicLink() && readlinkSync(l) === target)) out.push(`conflict ${l}`); }
+      } catch (e) { console.error(`bank: skills-sync: ${l}: ${/** @type {Error} */ (e).message}`); }
     }
-  } catch (e) { console.error(`bank: skills-sync: ${dest}: ${e.message}`); }
+  } catch (e) { console.error(`bank: skills-sync: ${dest}: ${/** @type {Error} */ (e).message}`); }
   return out;
 };
 
+/** @param {string | undefined} bank @param {string} name @param {string} dest */
 export const syncProjectSkills = (bank = BANK, name, dest) => linkScope(bank, name, dest);
 
+/** @param {string} checkout @param {string[]} names */
 const excludeLinks = (checkout, names) => {
   try {
     const ex = resolve(checkout, git('rev-parse', '--git-path', 'info/exclude', { cwd: checkout }));
@@ -47,10 +52,12 @@ const excludeLinks = (checkout, names) => {
     if (!add.length) return;
     mkdirSync(dirname(ex), { recursive: true });
     appendFileSync(ex, (text && !text.endsWith('\n') ? '\n' : '') + add.join('\n') + '\n');
-  } catch (e) { console.error(`bank: skills-sync: exclude: ${e.message}`); }
+  } catch (e) { console.error(`bank: skills-sync: exclude: ${/** @type {Error} */ (e).message}`); }
 };
 
+/** @param {string} bank @param {string | null} cwd */
 const syncProjectPass = (bank, cwd) => {
+  /** @type {{ lines: string[], linked: boolean }} */
   const none = { lines: [], linked: false };
   if (!cwd) return none;
   const name = project(cwd); if (!name) return none;
@@ -63,11 +70,14 @@ const syncProjectPass = (bank, cwd) => {
   return { lines, linked: owned.length > 0 };
 };
 
+/** @param {string} [bank] @param {string} [dest] @param {string | null} [cwd] */
 export const syncSkillsReport = (bank = BANK, dest = skillsHome(), cwd = process.cwd()) => {
   const global = linkScope(bank, 'global', dest);
+  /** @type {{ lines: string[], linked: boolean }} */
   let proj = { lines: [], linked: false };
-  try { proj = syncProjectPass(bank, cwd); } catch (e) { console.error(`bank: skills-sync: project: ${e.message}`); }
+  try { proj = syncProjectPass(bank, cwd); } catch (e) { console.error(`bank: skills-sync: project: ${/** @type {Error} */ (e).message}`); }
   return { lines: [...global, ...proj.lines], linked: proj.linked };
 };
 
+/** @param {string} [bank] @param {string} [dest] @param {string | null} [cwd] */
 export const syncSkills = (bank = BANK, dest = skillsHome(), cwd = process.cwd()) => syncSkillsReport(bank, dest, cwd).lines;

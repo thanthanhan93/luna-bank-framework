@@ -10,7 +10,9 @@ import { tmp, mkput, g, run, mkrepo, SCRIPT } from '../testkit.mjs';
 
 const put = mkput(0);
 
+/** @param {string} bank @param {...string} a */
 const gb = (bank, ...a) => g(bank, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a);
+/** @param {number} d */
 const ago = d => new Date(Date.now() - d * 864e5).toISOString();
 const mkbank = () => { const b = tmp(); g(b, 'init', '-q'); return b; };
 
@@ -47,7 +49,7 @@ test('recent: intent comes from the first backlog tag, open or done item, clippe
   put(bank, 'work/cur/log/2026-10-21-0903-d-no-tag.md', 'Done:\n- x\n');
   const r = run(bank, repo, 'recent', '--days', '30');
   assert.equal(r.status, 0); assert.equal(r.stderr, '');
-  const intent = n => r.stdout.split('\n')[r.stdout.split('\n').findIndex(l => l.endsWith(n)) + 1];
+  const intent = (/** @type {string} */ n) => /** @type {string} */ (r.stdout).split('\n')[/** @type {string} */ (r.stdout).split('\n').findIndex(l => l.endsWith(n)) + 1];
   assert.match(intent('a-open-item'), /^ {6}intent: finish line.*… \(backlog item-open\)$/);
   assert.ok(intent('a-open-item').length < 150);
   assert.equal(intent('b-done-item'), '      intent: shipped thing (backlog item-done)');
@@ -77,7 +79,7 @@ test('recent: per-project per-log lines, no stub count; bad --days', () => {
   put(bank, 'work/cur/log/2026-10-21-1000-beta.md', 'x\n');
   put(bank, 'work/cur/log/2026-10-21-1100-gone.md', 'Done:\n- x (backlog item-gone)\n');
   put(bank, 'work/zzz/log/2026-10-21-1000-gamma.md', 'x\n'); put(bank, 'work/zzz/log/2026-10-21-1001-stub-aaaa1111.md', stubText);
-  const r = run(bank, repo, 'recent', '--days', '30').stdout.split('\n').map(l => l.replace(/ open \d+[mhd]\w*/, ' open AGE'));
+  const r = /** @type {string} */ (run(bank, repo, 'recent', '--days', '30').stdout).split('\n').map(l => l.replace(/ open \d+[mhd]\w*/, ' open AGE'));
   assert.deepEqual(r.filter(l => /^ {2,}\S|^\S+:$/.test(l)), [
     'cur:',
     '  10-21 11:00 -> open AGE  gone',
@@ -109,13 +111,14 @@ test('recent: order is open time desc, same minute by name desc', () => {
   put(bank, 'work/cur/log/2026-10-21-1000-cc-later.md', `---\nclosed: ${new Date().toISOString()}\n---\nx\n`);
   put(bank, 'work/cur/log/2026-10-21-0800-dd-early.md', `---\nclosed: ${ago(0.1)}\n---\nx\n`);
   const names = ['cc-later', 'bb-second', 'aa-first', 'dd-early'];
-  const ordered = s => { const o = names.map(n => s.indexOf(n)); return o.every(i => i >= 0) && o.every((i, k) => k === 0 || o[k - 1] < i); };
+  const ordered = (/** @type {string} */ s) => { const o = names.map(n => s.indexOf(n)); return o.every(i => i >= 0) && o.every((i, k) => k === 0 || o[k - 1] < i); };
   const r = run(bank, repo, 'recent', '--days', '30');
   assert.equal(r.status, 0);
   assert.ok(ordered(r.stdout), `recent order: ${r.stdout}`);
 });
 
 const FILE_USAGE = 'usage: bank.mjs recent [--days N | --file <path>]\n';
+/** @param {string} bank @param {string} d @param {string} files */
 const fileStub = (bank, d, files) => { put(bank, `work/cur/log/${d}-0900-stub-aaaa1111.md`, `---\nstarted: ${d}T09:00:00Z\n---\nsession: s1\nbranch: gone-1107\nitem: ship-it\nfiles modified:\n- ${files} t1 L1\n`); put(bank, 'work/cur/backlog/ship-it.md', '# Ship it\nIntent: ship the thing\nTodo:\n'); };
 
 test('recent --file: worktree path of a removed worktree and repo-relative input find the session with its Intent', () => {
@@ -127,7 +130,7 @@ test('recent --file: worktree path of a removed worktree and repo-relative input
   assert.match(rel.stdout, /^recent --file docs\/proposals\/x\.md \(cur; best first: modified, narrow sessions; local times\):$/m);
   const abs = run(bank, repo, 'recent', '--file', `${repo}/docs/proposals/x.md`);
   assert.equal(abs.status, 0);
-  assert.equal(abs.stdout.split('\n').find(l => /modified/.test(l)), rel.stdout.split('\n').find(l => /modified/.test(l)));
+  assert.equal(/** @type {string} */ (abs.stdout).split('\n').find(l => /modified/.test(l)), /** @type {string} */ (rel.stdout).split('\n').find(l => /modified/.test(l)));
   const none = run(bank, repo, 'recent', '--file', 'nothing/here.md');
   assert.equal(none.status, 0); assert.match(none.stdout, /no sessions touched this file/);
 });
@@ -164,10 +167,13 @@ function linked() {
   const real = tmp(), link = join(tmp(), 'link'); symlinkSync(real, link);
   const bank = mkbank(), realRepo = join(real, 'payments'); mkdirSync(realRepo); g(realRepo, 'init', '-q'); g(realRepo, 'commit', '-q', '--allow-empty', '-m', 'i');
   const linkRepo = join(link, 'payments');
+  /** @param {string} cwd @param {string} spelled @param {string} arg */
   const at = (cwd, spelled, arg) => spawnSync('node', [SCRIPT, 'recent', '--file', arg], { env: { ...process.env, MEMORY_BANK: bank, PWD: spelled }, cwd, encoding: 'utf8' });
   return { bank, realRepo, linkRepo, at };
 }
+/** @param {string} bank @param {string} d @param {string} f */
 const pstub = (bank, d, f) => { put(bank, `work/payments/log/${d}-0900-stub-aaaa1111.md`, `---\nstarted: ${d}T09:00:00Z\n---\nsession: s1\nbranch: b-1\nitem: ship-it\nfiles modified:\n- ${f} t1 L1\n`); put(bank, 'work/payments/backlog/ship-it.md', '# Ship it\nIntent: ship the thing\nTodo:\n'); };
+/** @param {import('node:child_process').SpawnSyncReturns<string>} r */
 const hit = r => { assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /modified {2}ship the thing/, r.stdout); };
 
 test('recent --file: stub in symlink spelling is found from symlinked and real cwd', () => {

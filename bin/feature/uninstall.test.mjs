@@ -7,6 +7,7 @@ import { tmp as kitTmp, BASE, mkEnv, runEnv } from '../testkit.mjs';
 
 const tmp = () => kitTmp('uninstall-t-');
 const mk = mkEnv, run = runEnv;
+/** @param {string} dir @param {string} log @param {string} [listOut] */
 const stubClaude = (dir, log, listOut = 'luna-bank@luna-bank') => {
   mkdirSync(dir, { recursive: true });
   const f = join(dir, 'claude');
@@ -152,7 +153,7 @@ test('uninstall without CLAUDE_CONFIG_DIR cleans HOME/.claude/skills, one line p
   const r = run(env, 'uninstall');
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.equal(existsSync(join(home, '.claude/skills/mine')), false);
-  const lines = r.stdout.split('\n');
+  const lines = /** @type {string} */ (r.stdout).split('\n');
   assert.equal(lines.filter(l => /skills\/mine$/.test(l)).length, 1);
   assert.equal(lines.filter(l => /skills\/foreignlink$/.test(l)).length, 1);
 });

@@ -10,12 +10,15 @@ test('git-guard: blocks checkout/switch away from main in main checkout, allows 
   const repo = mkrepo('r', 'main');
   const wt = join(tmp(), 'wt');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+  /** @param {string | Record<string, unknown>} input */
   const gg = input => spawnSync('node', [SCRIPT, 'git-guard'], { input: typeof input === 'string' ? input : JSON.stringify(input), encoding: 'utf8' });
+  /** @param {string} command @param {string} [cwd] @param {string} [tool_name] */
   const hook = (command, cwd = repo, tool_name = 'Bash') => {
     const r = gg({ hook_event_name: 'PreToolUse', tool_name, tool_input: { command }, cwd });
     assert.equal(r.status, 0);
     return r.stdout;
   };
+  /** @param {string} stdout @param {RegExp} [pat] */
   const isDeny = (stdout, pat) => {
     const o = JSON.parse(stdout);
     assert.equal(o.hookSpecificOutput?.hookEventName, 'PreToolUse');
@@ -46,7 +49,9 @@ test('git-guard: push is denied only when gh lists a MERGED PR and no OPEN one; 
   g(dash, 'symbolic-ref', 'HEAD', 'refs/heads/-dash');
   const shim = tmp('ghshim-'), argsLog = join(shim, 'args.log');
   writeFileSync(join(shim, 'gh'), `#!/bin/sh\necho "$@" >> "${argsLog}"\nprintf '%s' "$GH_JSON"\n`, { mode: 0o755 });
+  /** @param {...string} states */
   const pr = (...states) => JSON.stringify(states.map((state, i) => ({ number: i + 1, state, baseRefName: 'main', mergedAt: state === 'MERGED' ? '2026-11-01T00:00:00Z' : null })));
+  /** @param {string} json @param {string} cwd @param {string} [command] @param {Record<string, string>} [env] */
   const push = (json, cwd, command = 'git push', env = {}) => {
     const r = spawnSync('node', [SCRIPT, 'git-guard'], {
       input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }),
@@ -77,6 +82,7 @@ test('git-guard: git global options before the verb do not bypass the deny', () 
   const repo = mkrepo('r-gopt', 'main');
   const wt = join(tmp(), 'wt');
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat');
+  /** @param {string} command @param {string} cwd */
   const hook = (command, cwd) => {
     const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }), encoding: 'utf8' });
     assert.equal(r.status, 0);
@@ -97,6 +103,7 @@ test('git-guard: git global options before the verb do not bypass the deny', () 
 
 test('git-guard: worktree add reminds on unclaimed branch, silent when a claim matches; deny paths untouched', () => {
   const bank = tmp(), repo = mkrepo('wt-proj'), bd = join(bank, 'work', 'wt-proj', 'backlog');
+  /** @param {string} command @param {string} [cwd] */
   const gg = (command, cwd = repo) => { const r = spawnSync('node', [SCRIPT, 'git-guard'], { input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd }), env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' }); assert.equal(r.status, 0); return r.stdout; };
   const o = JSON.parse(gg('git worktree add .worktrees/feat-a -b feat-a'));
   assert.equal(o.hookSpecificOutput.hookEventName, 'PreToolUse');
@@ -120,11 +127,13 @@ test('git-guard: resolves project name inside a git submodule', () => {
   mkdirSync(gitdir, { recursive: true });
   const worktree = join(root, 'subwork');
   mkdirSync(worktree);
+  /** @param {string} d @param {...string} a */
   const gitRun = (d, ...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: d, encoding: 'utf8' });
   gitRun(gitdir, 'init', '--bare', '-q');
   writeFileSync(join(gitdir, 'config'), '[core]\n\trepositoryformatversion = 0\n\tfilemode = true\n\tbare = false\n\tworktree = ' + worktree + '\n');
   writeFileSync(join(worktree, '.git'), 'gitdir: ' + gitdir + '\n');
 
+  /** @param {string} command */
   const gg = command => {
     const r = spawnSync('node', [SCRIPT, 'git-guard'], {
       input: JSON.stringify({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command }, cwd: worktree }),

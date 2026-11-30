@@ -9,6 +9,7 @@ import { recentTranscripts, toolCalls, subagentTranscripts } from '../source/cla
 import { v2ToolSessions } from '../source/opencode.mjs';
 import { isoWeek } from '../entity/audit-history.mjs';
 
+/** @param {{ name: string, input: Record<string, unknown> }} c */
 const loadedSkills = c => {
   if (c.name === 'Skill') return [String(c.input.skill ?? c.input.name ?? '').replace(/^.*:/, '')];
   if (c.name === 'Read' && typeof c.input.file_path === 'string' && basename(c.input.file_path) === 'SKILL.md') return [basename(dirname(c.input.file_path))];
@@ -16,6 +17,10 @@ const loadedSkills = c => {
   return [];
 };
 
+/**
+ * @param {{ proj: string, start: string, calls: { name: string, input: Record<string, unknown>, line?: number, ts?: string }[] }} ses
+ * @param {ReturnType<typeof watchedSkills>} watched
+ */
 function sessionHits({ proj, start, calls }, watched) {
   const day = start.slice(0, 10);
   const live = watched.filter(w => (w.scope === 'global' || w.scope === proj) && (!w.created || day >= w.created));
@@ -34,8 +39,10 @@ const watchedSkills = (bank = BANK) => learnedSkills(bank).flatMap(({ scope, nam
 });
 
 const projects = new Map();
+/** @param {string} cwd */
 const projectOf = cwd => { if (!projects.has(cwd)) { const d = resolveDir(cwd); projects.set(cwd, d ? project(d) : ''); } return projects.get(cwd); };
 
+/** @param {number} sinceMs @param {string | undefined} root */
 function* claudeSessions(sinceMs, root) {
   for (const s of recentTranscripts(sinceMs, ...(root ? [root] : []))) {
     const calls = toolCalls(s.transcript_path), start = calls.find(c => c.ts)?.ts;
@@ -43,6 +50,7 @@ function* claudeSessions(sinceMs, root) {
   }
 }
 
+/** @param {string} bank @param {number} sinceMs @param {string | undefined} root */
 function* sessions(bank, sinceMs, root) {
   for (const { cwd, ...s } of [...claudeSessions(sinceMs, root), ...v2ToolSessions(sinceMs)]) if (!(underTmp(cwd) && !underTmp(bank))) yield { ...s, proj: projectOf(cwd) };
 }
@@ -52,6 +60,7 @@ export function weeklyUse({ bank = BANK, days = cfg('windows.skill_use_days'), r
   const skills = learnedSkills(bank), watched = watchedSkills(bank), hasTrigger = new Set(watched.map(w => w.key));
   if (!skills.length) return [];
   const current = isoWeek(new Date(now)), first = isoWeek(new Date(now - days * DAY_MS)), cells = new Map();
+  /** @param {string} week @param {{ scope: string, name: string }} sk */
   const cell = (week, sk) => {
     const id = `${week}|${sk.scope}/${sk.name}`;
     if (!cells.has(id)) { const t = hasTrigger.has(`${sk.scope}/${sk.name}`); cells.set(id, { kind: 'skill-use', week, scope: sk.scope, skill: sk.name, loads: 0, subLoads: 0, sessions: t ? 0 : null, misses: t ? 0 : null }); }
@@ -60,6 +69,7 @@ export function weeklyUse({ bank = BANK, days = cfg('windows.skill_use_days'), r
   const weeks = new Set();
   for (let t = now - days * DAY_MS; isoWeek(new Date(t)) < current; t += DAY_MS) { const w = isoWeek(new Date(t)); if (w > first) weeks.add(w); }
   const since = new Map(skills.map(sk => [`${sk.scope}/${sk.name}`, typeof sk.fm.created === 'string' && Number.isFinite(Date.parse(sk.fm.created)) ? isoWeek(new Date(sk.fm.created)) : '']));
+  /** @param {string} week @param {{ scope: string, name: string }} sk */
   const live = (week, sk) => week >= (since.get(`${sk.scope}/${sk.name}`) ?? '');
   for (const w of weeks) for (const sk of skills) if (live(w, sk)) cell(w, sk);
   for (const ses of sessions(bank, now - days * DAY_MS, root)) {

@@ -28,6 +28,9 @@ const readStdin = () => {
   try { return process.stdin.isTTY ? '' : readFileSync(0, 'utf8'); } catch { return ''; }
 };
 
+/** @typedef {{ bank: string, cwd: string, env: NodeJS.ProcessEnv, cli: string }} HookCtx */
+
+/** @param {unknown} raw */
 function normalizeRole(raw) {
   const clean = String(raw ?? '').replace(/^(?:luna-bank|pstack):/, '').trim().toLowerCase();
   if (!clean) return '?';
@@ -36,6 +39,7 @@ function normalizeRole(raw) {
   return clean;
 }
 
+/** @param {unknown} specText */
 function roleFromSpec(specText) {
   const s = String(specText ?? '');
   const m = s.match(/prompts\/agents\/([a-z0-9-]+)\.md/i);
@@ -44,16 +48,18 @@ function roleFromSpec(specText) {
   return '?';
 }
 
+/** @param {unknown} text */
 export function parseReportFields(text) {
   const s = String(text ?? '').replace(/\\r\\n|\\n/g, '\n');
-  const stripBold = v => v.trim().replace(/^\*{1,2}|\*{1,2}$/g, '').trim();
+  const stripBold = (/** @type {string} */ v) => v.trim().replace(/^\*{1,2}|\*{1,2}$/g, '').trim();
   const commitMatch = s.match(/^\*{0,2}COMMIT\*{0,2}:\*{0,2}\s*\*{0,2}([0-9a-f]{7,40})\b/mi);
   const testsMatch = s.match(/^\*{0,2}TESTS\*{0,2}:\*{0,2}\s*(.+)$/mi);
   const verdictMatch = s.match(/^\*{0,2}VERDICT\*{0,2}:\*{0,2}\s*(.+)$/mi);
   const reviewedMatch = s.match(/^\*{0,2}REVIEWED\*{0,2}:\*{0,2}\s*\*{0,2}([^\s*]+)/mi);
   const verdictRaw = verdictMatch ? stripBold(verdictMatch[1]) : null;
   const verdictToken = verdictRaw?.match(/^([A-Za-z_]+)\b/)?.[1]?.toUpperCase() || '';
-  const verdict = Object.hasOwn(VERDICT_MAP, verdictToken) ? VERDICT_MAP[verdictToken] : null;
+  const verdict = Object.hasOwn(VERDICT_MAP, verdictToken) ? VERDICT_MAP[/** @type {keyof typeof VERDICT_MAP} */ (verdictToken)] : null;
+  /** @type {Record<string, number>} */
   const findings = {};
   for (const m of s.matchAll(SEVERITY_TAG_RE)) {
     const sev = m[1].toLowerCase();
@@ -69,19 +75,23 @@ export function parseReportFields(text) {
   };
 }
 
+/** @param {unknown} resp @returns {string} */
 function responseText(resp) {
   if (typeof resp === 'string') return resp;
   if (resp && typeof resp === 'object') {
-    if (typeof resp.text === 'string') return resp.text;
-    if (typeof resp.output === 'string') return resp.output;
-    if (typeof resp.stdout === 'string') return resp.stdout;
+    const r = /** @type {Record<string, unknown>} */ (resp);
+    if (typeof r.text === 'string') return r.text;
+    if (typeof r.output === 'string') return r.output;
+    if (typeof r.stdout === 'string') return r.stdout;
     try { return JSON.stringify(resp); } catch { return ''; }
   }
   return '';
 }
 
+/** @param {unknown} resp */
 function parseOrcaWorkerStartOutput(resp) {
-  let obj = resp && typeof resp === 'object' ? resp : null;
+  /** @type {Record<string, any> | null} */
+  let obj = resp && typeof resp === 'object' ? /** @type {Record<string, any>} */ (resp) : null;
   if (!obj && typeof resp === 'string') {
     try { obj = JSON.parse(resp); } catch {}
   }
@@ -92,6 +102,7 @@ function parseOrcaWorkerStartOutput(resp) {
   return { dispatchId, terminal };
 }
 
+/** @param {Record<string, any>} event @param {HookCtx} ctx */
 function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   const input = event.tool_input ?? {};
   const resp = event.tool_response && typeof event.tool_response === 'object' ? event.tool_response : {};
@@ -120,6 +131,7 @@ function handleSubagentDispatch(event, { bank, cwd, env, cli }) {
   );
 }
 
+/** @param {string | null} dispatchId @param {NodeJS.ProcessEnv} env */
 function lookupOrcaTerminal(dispatchId, env) {
   if (!dispatchId) return null;
   let raw = '';
@@ -141,13 +153,14 @@ function lookupOrcaTerminal(dispatchId, env) {
   }
 }
 
+/** @param {{ tokens: string[], heredocIdx: number, op?: string }} seg @param {{ heredocIdx: number } | null} prevSeg @param {string[]} heredocs @param {Record<string, any>} event @param {HookCtx} ctx */
 function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, cli }) {
   const { tokens } = seg;
   const parsed = parseOrcaWorkerStartOutput(event.tool_response);
   const { dispatchId } = parsed;
   if (!dispatchId) return;
   const rawAgent = readFlag(tokens, '--agent');
-  const targetCli = CLI_MAP[rawAgent.toLowerCase()] || rawAgent || cli;
+  const targetCli = CLI_MAP[/** @type {keyof typeof CLI_MAP} */ (rawAgent.toLowerCase())] || rawAgent || cli;
   const model = readFlag(tokens, '--model') || null;
   const effort = readFlag(tokens, '--effort') || null;
   const rawWt = readFlag(tokens, '--worktree');
@@ -191,6 +204,7 @@ function handleOrcaWorkerStart(seg, prevSeg, heredocs, event, { bank, cwd, env, 
   );
 }
 
+/** @param {string[]} tokens @param {Record<string, any>} event @param {HookCtx} ctx */
 function handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli }) {
   if (readFlag(tokens, '--type') !== 'worker_done') return;
   const outcome = readFlag(tokens, '--outcome') || 'succeeded';
@@ -220,7 +234,7 @@ function handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli }) {
     },
     { bank, cwd, env },
   );
-  if (REVIEWER_ROLES.has(role)) {
+  if (REVIEWER_ROLES.has(/** @type {string} */ (role))) {
     appendAction(
       {
         action: 'review',
@@ -244,12 +258,13 @@ function handleOrcaWorkerDone(tokens, event, { bank, cwd, env, cli }) {
   }
 }
 
+/** @param {string[]} tokens @param {Record<string, any>} event @param {HookCtx} ctx */
 function handlePrOpen(tokens, event, { bank, cwd, env, cli }) {
   if (hasFlag(tokens, '--dry-run') || hasFlag(tokens, '--help') || hasFlag(tokens, '-h')) return;
   const head = readFlag(tokens, '--head');
   const text = responseText(event.tool_response);
   const urlMatch = text.match(/https:\/\/[^\s]+\/pull\/(\d+)/);
-  const pr = urlMatch ? Number(urlMatch[1]) : (text.match(/\bPR\s*#?(\d+)\b/i)?.[1] ? Number(text.match(/\bPR\s*#?(\d+)\b/i)[1]) : null);
+  const pr = urlMatch ? Number(urlMatch[1]) : (text.match(/\bPR\s*#?(\d+)\b/i)?.[1] ? Number(/** @type {RegExpMatchArray} */ (text.match(/\bPR\s*#?(\d+)\b/i))[1]) : null);
   if (pr === null) return;
   const url = urlMatch ? urlMatch[0] : null;
   appendAction(
@@ -265,6 +280,7 @@ function handlePrOpen(tokens, event, { bank, cwd, env, cli }) {
   );
 }
 
+/** @param {Record<string, any>} event @param {HookCtx} ctx */
 function handleSubagentStop(event, { bank, cwd, env, cli }) {
   const childSession = event.agent_id || event.session_id || null;
   const role = normalizeRole(event.agent_type);
@@ -281,7 +297,7 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
     },
     { bank, cwd, env },
   );
-  if (REVIEWER_ROLES.has(role)) {
+  if (REVIEWER_ROLES.has(/** @type {string} */ (role))) {
     appendAction(
       {
         action: 'review',
@@ -310,8 +326,8 @@ function handleSubagentStop(event, { bank, cwd, env, cli }) {
  */
 export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = process.env } = {}) {
   if (!event || typeof event !== 'object' || Array.isArray(event)) return;
-  const cli = cliArg || event.cli || '?';
-  const cwd = event.cwd || process.cwd();
+  const cli = /** @type {string} */ (cliArg || event.cli || '?');
+  const cwd = /** @type {string} */ (event.cwd || process.cwd());
   const hook = event.hook_event_name;
   if (hook === 'PostToolUse') {
     const tool = /** @type {string} */ (event.tool_name);
@@ -337,6 +353,7 @@ export function processLedgerHook(event, { cli: cliArg, bank = BANK, env = proce
   if (hook === 'SubagentStop' || (hook === 'Stop' && cli === 'agy')) return handleSubagentStop(event, { bank, cwd, env, cli });
 }
 
+/** @param {string[]} [args] @param {{ bank?: string, env?: NodeJS.ProcessEnv, readInput?: () => string }} [opts] */
 export function ledgerHookMain(args = [], { bank = BANK, env = process.env, readInput = readStdin } = {}) {
   try {
     let cli = '';

@@ -11,6 +11,7 @@ import { readActions } from '../entity/action-ledger.mjs';
 const ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));
 const BIN = join(ROOT, 'bin', 'bank.mjs');
 
+/** @param {import('node:test').TestContext} t */
 function makeEnvSandbox(t, proj = 'demo-proj') {
   const root = mkdtempSync(join(tmpdir(), 'action-ledger-feat-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -28,7 +29,9 @@ function makeEnvSandbox(t, proj = 'demo-proj') {
   return { root, bank, repo, wt, proj };
 }
 
+/** @param {string} bank @param {Record<string, string>} [extra] @returns {NodeJS.ProcessEnv} */
 function cleanCliEnv(bank, extra = {}) {
+  /** @type {NodeJS.ProcessEnv} */
   const env = { ...process.env, MEMORY_BANK: bank, BANK_FRAMEWORK: ROOT };
   for (const k of ['ORCA_TERMINAL_HANDLE', 'ORCA_AGENT_LAUNCH', 'CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'OPENCODE', 'OPENCODE_CLIENT', 'OPENCODE_PID', 'OPENCODE_SESSION_ID', 'ANTIGRAVITY_AGENT', 'ANTIGRAVITY_CONVERSATION_ID', 'AGY']) {
     delete env[k];
@@ -36,6 +39,7 @@ function cleanCliEnv(bank, extra = {}) {
   return { ...env, ...extra };
 }
 
+/** @param {string[]} args @param {{ cwd: string, env: NodeJS.ProcessEnv }} opts */
 const runBank = (args, { cwd, env }) => spawnSync(process.execPath, [BIN, ...args], { cwd, env, encoding: 'utf8' });
 
 test('bank ledger add/read round-trips in time order, fails open on add, and joins PRs on read', (t) => {

@@ -7,18 +7,22 @@ import { claimedBy, KINDS } from '../entity/backlog.mjs';
 
 const ARG = String.raw`(?:"[^"]*"|'[^']*'|\S+)`;
 const GIT = String.raw`\bgit(?:\s+(?:-[Cc]\s+${ARG}|--(?:git-dir|work-tree|namespace|config-env)(?:=\S+|\s+${ARG})|--?[A-Za-z][\w-]*(?:=\S+)?))*\s+`;
+/** @param {string} v */
 const verb = v => new RegExp(GIT + v);
 
+/** @param {string} input */
 function gitGuard(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!h || h.tool_name !== 'Bash' || !h.tool_input?.command) return;
   const cmd = String(h.tool_input.command);
   if (!verb('(?:push|checkout|switch|commit|worktree)\\b').test(cmd)) return;
   const cwd = h.cwd || process.cwd();
+  /** @param {string} bin @param {string[]} args @param {number} [timeout] */
   const run = (bin, args, timeout = gitMs()) => {
     try { return execFileSync(bin, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout }).trim(); }
     catch { return null; }
   };
+  /** @param {string} reason */
   const deny = reason => process.stdout.write(JSON.stringify({
     hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason }
   }));
@@ -27,7 +31,7 @@ function gitGuard(input) {
     const dirs = run('git', ['rev-parse', '--path-format=absolute', '--git-dir', '--git-common-dir']);
     const ls = (dirs || '').split(/\r?\n/).filter(Boolean);
     if (ls.length === 2 && ls[0] === ls[1]) {
-      const rest = cmd.slice(m.index + m[0].length);
+      const rest = cmd.slice(/** @type {number} */ (m.index) + m[0].length);
       const sep = rest.search(/[;&\n\r|]/);
       const args = (sep >= 0 ? rest.slice(0, sep) : rest).trim().split(/\s+/).filter(Boolean).map(a => a.replace(/^["']|["']$/g, ''));
       if (!args.includes('--')) {
@@ -52,7 +56,7 @@ function gitGuard(input) {
   }
   const wm = cmd.match(verb('worktree\\s+add\\b'));
   if (wm) {
-    const rest = cmd.slice(wm.index + wm[0].length);
+    const rest = cmd.slice(/** @type {number} */ (wm.index) + wm[0].length);
     const sep = rest.search(/[;&\n\r|]/);
     const args = (sep >= 0 ? rest.slice(0, sep) : rest).trim().split(/\s+/).filter(Boolean).map(a => a.replace(/^["']|["']$/g, ''));
     const bi = args.findIndex(a => /^-[bB]$/.test(a));

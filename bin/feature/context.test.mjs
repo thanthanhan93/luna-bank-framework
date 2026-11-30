@@ -66,6 +66,7 @@ test('skills, agents, and protocol independent of repo docs and ADRs', () => {
   const files = [
     .../** @type {string[]} */ (readdirSync(join(root, 'prompts'), { recursive: true })).filter(f => f.endsWith('.md')).map(f => join('prompts', f)),
   ];
+  /** @type {string[]} */
   const hits = [];
   for (const rel of files) {
     const lines = readFileSync(join(root, rel), 'utf8').split('\n');
@@ -87,7 +88,7 @@ test('index: skips invalid_at, includes global + project only', () => {
   put(bank, 'knowledge/p3/old.md', note('stale', 'invalid_at: 2026-02-01\n'));
   put(bank, 'knowledge/p3/new.md', note('x'.repeat(200)));
   put(bank, 'knowledge/zzz/o.md', note('other project'));
-  const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
+  const o = /** @type {string} */ (run(bank, repo, 'context', 'index').stdout).trimEnd().split('\n');
   assert.match(o[0], new RegExp(`^# INDEX: knowledge notes under ${bank}/knowledge \\(search: node "/[^"]+" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${bank}/knowledge"\\)$`));
   assert.equal(o.length, 5); assert.equal(o[1], '## p3'); assert.match(o[2], /new:/);
   assert.equal(o[3], '## global'); assert.match(o[4], /global fact/);
@@ -97,7 +98,7 @@ test('index: skips invalid_at, includes global + project only', () => {
 test('index: lists all rows without collapsing by line count', () => {
   const bank = tmp(), repo = mkrepo('p4');
   for (let i = 0; i < 65; i++) { put(bank, `knowledge/global/n${i}.md`, note('s')); put(bank, `knowledge/p4/m${i}.md`, note('s')); }
-  const o = run(bank, repo, 'context', 'index').stdout.trimEnd().split('\n');
+  const o = /** @type {string} */ (run(bank, repo, 'context', 'index').stdout).trimEnd().split('\n');
   assert.equal(o.length, 133);
   assert.equal(o[1], '## p4');
   assert.equal(o.filter(l => /^- m\d+:/.test(l)).length, 65);
@@ -197,6 +198,7 @@ test('curate agents: extractor emits an optional quote; drafter lessons= line do
   assert.match(ext, /"label": "lesson"[^\n]*"quote": "user /, 'the example carries one quote');
   const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   const l = dr.split('\n').find(x => x.startsWith('- `lessons=`'));
+  assert.ok(l);
   assert.match(l, /quote/, 'lessons= line documents quote');
 });
 
@@ -209,6 +211,7 @@ test('curate-drafter: evidence takes a user quote from the claim and an untagged
   assert.match(ev, /`Failures:` line that cites a file:line or a user quote/);
   assert.match(ev, /no `\(source:/);
   const cur = readFileSync(join(root, 'docs/spec/memory/curator.md'), 'utf8').split('\n').find(l => l.startsWith('- Evidence:'));
+  assert.ok(cur);
   assert.match(cur, /claim's `quote`/);
   assert.match(cur, /carries `\(source: \.\.\.\)`/);
 });
@@ -216,7 +219,7 @@ test('curate-drafter: evidence takes a user quote from the claim and an untagged
 test('curate-drafter: an already-covered lesson skips as covered, never no-evidence', () => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
-  const bullet = n => dr.split('\n').find(l => l.startsWith(`   - ${n}:`));
+  const bullet = (/** @type {string} */ n) => /** @type {string} */ (dr.split('\n').find(l => l.startsWith(`   - ${n}:`)));
   assert.match(bullet('Worth'), /"skip": "covered"/);
   assert.match(bullet('Worth'), /a path you did not read is not a cover/, 'drafter reads the covering path before citing it');
   assert.match(bullet('Which skill'), /"skip": "covered"/);
@@ -229,8 +232,10 @@ test('curate-drafter: a situation that recurs by its nature meets rule condition
   const root = fileURLToPath(new URL('../..', import.meta.url));
   const dr = readFileSync(join(root, 'prompts/commands/curate/agents/curate-drafter.md'), 'utf8');
   const dest = dr.split('\n').find(l => l.startsWith('   - Destination:'));
+  assert.ok(dest);
   assert.match(dest, /recurs by (its|the) nature[^.]*one witness/, 'Destination bullet carries the recurrence reading');
   const mem = dr.split('\n').find(l => l.startsWith('   - Membership:'));
+  assert.ok(mem);
   assert.doesNotMatch(mem, /recurs by its nature/, 'Membership bullet does not repeat the recurrence sentence');
 });
 
@@ -330,6 +335,7 @@ test('rules --global loads every rule uncapped', () => {
   assert.ok(o.length > 30000, `length ${o.length}`);
 });
 
+/** @param {string} d @param {string} [desc] */
 const skill = (d, desc = 'does a thing') => `---\nname: ${d}\ndescription: ${desc}\nsource: commit abc1234\ncreated: 2026-10-31\n---\nbody\n`;
 
 test('context skills lists project skills with name, description, absolute path', () => {
@@ -386,24 +392,24 @@ test('context skills exits 0 on an unreadable skill file', () => {
 test('context skills over the chars budget ends with a not-listed count line', () => {
   const bank = tmp(), repo = mkrepo('sk5b');
   for (let i = 0; i < 60; i++) put(bank, `skills/sk5b/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`, 'd'.repeat(250)));
-  const out = run(bank, repo, 'context', 'skills').stdout, o = out.trimEnd().split('\n');
+  const out = /** @type {string} */ (run(bank, repo, 'context', 'skills').stdout), o = out.trimEnd().split('\n');
   assert.ok(out.length < SLICE_WARN, `length ${out.length}`);
-  assert.match(o.at(-1), /^- \(\+\d+ more not listed\)$/);
+  assert.match(/** @type {string} */ (o.at(-1)), /^- \(\+\d+ more not listed\)$/);
 });
 
 test('context skills with 250-char descriptions stays under SLICE_WARN and ends with a not-listed line', () => {
   const bank = tmp(), repo = mkrepo('sk5d');
   for (let i = 0; i < 60; i++) put(bank, `skills/sk5d/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`, 'd'.repeat(250)));
-  const out = run(bank, repo, 'context', 'skills').stdout, o = out.trimEnd().split('\n');
+  const out = /** @type {string} */ (run(bank, repo, 'context', 'skills').stdout), o = out.trimEnd().split('\n');
   assert.ok(out.length < SLICE_WARN, `length ${out.length}`);
-  assert.match(o.at(-1), /^- \(\+\d+ more not listed\)$/);
+  assert.match(/** @type {string} */ (o.at(-1)), /^- \(\+\d+ more not listed\)$/);
   assert.ok(o.slice(1, -1).every(l => /^- s\d+: d{250} \(.*SKILL\.md\)$/.test(l)), 'a skill line was cut');
 });
 
 test('context skills at 39 items lists all and prints no not-listed line', () => {
   const bank = tmp(), repo = mkrepo('sk5c');
   for (let i = 0; i < 39; i++) put(bank, `skills/sk5c/s${String(i).padStart(2, '0')}/SKILL.md`, skill(`s${i}`));
-  const out = run(bank, repo, 'context', 'skills').stdout;
+  const out = /** @type {string} */ (run(bank, repo, 'context', 'skills').stdout);
   assert.doesNotMatch(out, /more not listed/);
   assert.equal(out.split('\n').filter(l => l.startsWith('- s')).length, 39);
 });
@@ -571,7 +577,10 @@ test('context off/on/status: switch gates rules, index, skills; glossary and pro
   put(bank, 'rules/swp/r.md', 'PROJECT RULE\n');
   put(bank, 'knowledge/swp/n.md', note('a note'));
   put(bank, 'skills/swp/sk/SKILL.md', skill('sk', 'a skill'));
-  const out = sub => run(bank, repo, 'context', sub).stdout, ctl = (...a) => run(bank, repo, 'context', ...a);
+  /** @param {string} sub */
+  const out = sub => run(bank, repo, 'context', sub).stdout;
+  /** @param {...string} a */
+  const ctl = (...a) => run(bank, repo, 'context', ...a);
   assert.match(out('index'), /a note/);
   assert.match(ctl('status').stdout, /off: none; on: rules, index, skills/);
   const r = ctl('off', 'index', 'skills');
@@ -591,7 +600,9 @@ test('context off/on/status: switch gates rules, index, skills; glossary and pro
 test('context subagent: own switch, independent of the main switch; status shows both lines', () => {
   const bank = tmp(), repo = mkrepo('sub1');
   put(bank, 'rules/sub1/r.md', 'PROJECT RULE\n');
-  const ctl = (...a) => run(bank, repo, 'context', ...a), sub = () => ctl('subagent', '--cli', 'opencode').stdout;
+  /** @param {...string} a */
+  const ctl = (...a) => run(bank, repo, 'context', ...a);
+  const sub = () => ctl('subagent', '--cli', 'opencode').stdout;
   assert.match(sub(), /PROJECT RULE/);
   const st = ctl('status').stdout;
   assert.match(st, /off: none; on: rules, index, skills/); assert.match(st, /subagent off: none; on: rules, skills/);
@@ -651,7 +662,9 @@ const DAY = 864e5;
 const CTX_URL = new URL('./context.mjs', import.meta.url).href;
 const curateFx = (proj = 'cn') => {
   const bank = tmp(), cache = join(bank, '.cache/curate');
+  /** @param {string} run @param {Record<string, unknown>} s */
   const status = (run, s) => put(bank, `.cache/curate/${run}/status.json`, JSON.stringify({ project: proj, ...s }));
+  /** @param {Record<string, unknown>} s @param {number} [at] */
   const skip = (s, at = Date.now()) => put(bank, '.cache/curate/bg-skip.json', JSON.stringify({ project: proj, at, ...s }));
   const notice = (p = proj) => {
     const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import { curateNoticeLine } from ${JSON.stringify(CTX_URL)}; process.stdout.write(curateNoticeLine(${JSON.stringify(p)}));`], { env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
@@ -808,6 +821,7 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
   put(bank, 'knowledge/role-ctx/n.md', note('NOTE SUMMARY'));
   put(bank, 'skills/role-ctx/sk/SKILL.md', skill('sk', 'PROJECT SKILL'));
 
+  /** @param {string[]} args @param {Record<string, string>} [extraEnv] */
   const runWith = (args, extraEnv = {}) => spawnBank(args, { env: { ...process.env, MEMORY_BANK: bank, ...extraEnv }, cwd: repo });
 
   assert.equal(runWith(['role-register', '--terminal', 'term_lead', '--role', 'lead']).status, 0);
@@ -855,6 +869,7 @@ test('context: ORCA_TERMINAL_HANDLE trims worker roles to subagent group, keeps 
 test('context role: resolves handle with delayed registration and marks worker sessions', async () => {
   const bank = tmp(), repo = mkrepo('role-cmd');
   const { spawn } = await import('node:child_process');
+  /** @param {string[]} args @param {Record<string, string>} [extraEnv] @param {() => void} [onSpawn] */
   const runAsync = (args, extraEnv = {}, onSpawn) => new Promise(resolve => {
     const c = spawn(process.execPath, [SCRIPT, ...args], { env: { ...process.env, MEMORY_BANK: bank, ...extraEnv }, cwd: repo });
     if (onSpawn) c.once('spawn', onSpawn);

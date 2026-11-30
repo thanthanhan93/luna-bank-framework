@@ -2,6 +2,7 @@
 
 const STRIP_TYPES = /^(?:luna-bank:)?(?:explore|researcher|thinker|reviewer|dumbee|implementer)$/;
 
+/** @param {string} input */
 function agentIsolation(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
   if (!h || h.tool_name !== 'Agent' || !h.tool_input || h.tool_input.isolation === undefined) return;

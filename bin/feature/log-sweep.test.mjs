@@ -9,6 +9,7 @@ import { cfgDefault } from '../infra/config.mjs';
 const SEEN_MAX = cfgDefault('windows.sweep_seen_max_sessions');
 
 const H = 3600e3, NOW = Date.UTC(2026, 0, 2), T = Date.UTC(2026, 0, 1, 0, 10);
+/** @template T @param {string} name @param {string} value @param {() => T} fn */
 const withEnv = (name, value, fn) => { const old = process.env[name]; process.env[name] = value; try { return fn(); } finally { if (old === undefined) delete process.env[name]; else process.env[name] = old; } };
 
 test('eligible: live window gates both clauses; closed compared with the last record timestamp, never mtime', () => {
@@ -22,6 +23,7 @@ test('eligible: live window gates both clauses; closed compared with the last re
   assert.equal(eligible(NOW - 3 * H, 0, { closedMs: T }, NOW), false, 'no record timestamp');
 });
 
+/** @param {string} bank @param {string} proj @param {string} id @param {string} [closed] */
 const stubFile = (bank, proj, id, closed) => {
   const f = join(bank, 'work', proj, 'log', `2026-01-01-0000-stub-${id}.md`);
   mkdirSync(join(f, '..'), { recursive: true });
@@ -84,9 +86,10 @@ test('ledger: markSeen/readSeen roundtrip, last write wins, self-ignored cache, 
   assert.doesNotThrow(() => markSeen([['x', 1]], join(file, 'bank')));
 });
 
-const fakeSource = items => ({ SWEEP_EVENT: 'fake sweep', idOf: s => s.slice(0, 8), since: null, list(since) { this.since = since; return items.map(i => ({ transcript_path: `/t/${i.session_id}.jsonl`, cwd: '/w', ...i })); } });
+/** @param {Array<{ session_id: string, mtimeMs: number, lastRecordTs: number }>} items */
+const fakeSource = items => ({ SWEEP_EVENT: 'fake sweep', idOf: (/** @type {string} */ s) => s.slice(0, 8), since: /** @type {number | null} */ (null), list(/** @type {number} */ since) { this.since = since; return items.map(i => ({ transcript_path: `/t/${i.session_id}.jsonl`, cwd: '/w', ...i })); } });
 /** @param {boolean | Error} [result] */
-const mkWriter = (result = true) => { const calls = []; const w = input => { calls.push(JSON.parse(input)); if (result instanceof Error) throw result; return result; }; w.calls = calls; return w; };
+const mkWriter = (result = true) => { const calls = /** @type {Array<Record<string, unknown>>} */ ([]); const w = (/** @type {string} */ input) => { calls.push(JSON.parse(input)); if (result instanceof Error) throw result; return result; }; w.calls = calls; return w; };
 const NOW2 = Date.UTC(2026, 0, 10), IDLE = NOW2 - 3 * H;
 
 test('sweep: replays an idle unrecorded session through the writer as the sweep event; window is 7 days', () => {
@@ -117,7 +120,7 @@ test('sweep: reopened session (record closed before the last transcript record) 
 
 test('sweep: a session that yields no record (writer false or throws) is ledgered by mtime and not re-read until the transcript moves', () => {
   const b = tmp(), items = [{ session_id: 'nouser11-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1 }, { session_id: 'boom2222-x', mtimeMs: IDLE, lastRecordTs: IDLE - 1 }];
-  const w = input => { if (JSON.parse(input).session_id.startsWith('boom')) throw new Error('x'); return false; };
+  const w = (/** @type {string} */ input) => { if (JSON.parse(input).session_id.startsWith('boom')) throw new Error('x'); return false; };
   assert.deepEqual(sweep({ bank: b, now: NOW2, writer: w, sources: [fakeSource(items)] }), { scanned: 2, wrote: 0, skipped: 2 });
   assert.deepEqual([...readSeen(b)].map(e => e[0]).sort(), ['boom2222-x', 'nouser11-x']);
   const w2 = mkWriter();
@@ -174,11 +177,14 @@ import { SCRIPT, mkrepo } from '../testkit.mjs';
 const cliEnv = () => {
   const home = tmp(), bank = tmp(), repo = mkrepo('psw'), dir = join(home, '.claude', 'projects', 'p'), tr = join(dir, 'sess1234-aaaa.jsonl');
   mkdirSync(dir, { recursive: true });
+  /** @param {string} type @param {string} ts @param {string} text */
   const rec = (type, ts, text) => JSON.stringify({ type, sessionId: 'sess1234-aaaa', cwd: repo, gitBranch: 'smoke', timestamp: ts, message: { content: text } }) + '\n';
   writeFileSync(tr, rec('user', '2026-01-01T00:00:00Z', 'first') + rec('assistant', '2026-01-01T00:05:00Z', 'ok') + rec('user', '2026-01-01T00:10:00Z', 'second'));
   const old = (Date.now() - 3 * H) / 1000; utimes(tr, old, old);
+  /** @param {...string} a */
   const sweepRun = (...a) => sweepEnv({}, ...a);
-  const sweepEnv = (extra, ...a) => { const env = { ...process.env, HOME: home, MEMORY_BANK: bank, ...extra }; if (!extra.CLAUDE_CONFIG_DIR) delete env.CLAUDE_CONFIG_DIR; return spawnSync('node', [SCRIPT, 'log-sweep', ...a], { env, cwd: tmp(), encoding: 'utf8' }); };
+  /** @param {Record<string, string>} extra @param {...string} a */
+  const sweepEnv = (extra, ...a) => { const env = /** @type {NodeJS.ProcessEnv} */ ({ ...process.env, HOME: home, MEMORY_BANK: bank, ...extra }); if (!extra.CLAUDE_CONFIG_DIR) delete env.CLAUDE_CONFIG_DIR; return spawnSync('node', [SCRIPT, 'log-sweep', ...a], { env, cwd: tmp(), encoding: 'utf8' }); };
   const stubs = () => { const d = join(bank, 'work', 'psw', 'log'); return existsSync(d) ? readdirSync(d).filter(f => f.includes('-stub-')) : []; };
   return { home, bank, repo, tr, sweepRun, sweepEnv, stubs, text: () => readFileSync(join(bank, 'work', 'psw', 'log', stubs()[0]), 'utf8') };
 };
@@ -225,7 +231,9 @@ test('log-sweep CLI session-end gate: live pid idle >2h skipped; dead pid idle 1
   const home = tmp(), bank = tmp(), repo = mkrepo('psg'), pdir = join(home, '.claude', 'projects', 'p'), sdir = join(home, '.claude', 'sessions');
   mkdirSync(pdir, { recursive: true });
   mkdirSync(sdir, { recursive: true });
+  /** @param {string} sid @param {string} ts */
   const rec = (sid, ts) => JSON.stringify({ type: 'user', sessionId: sid, cwd: repo, gitBranch: 'main', timestamp: ts, message: { content: 'hi' } }) + '\n';
+  /** @param {string} sid @param {number} ageSec */
   const addTr = (sid, ageSec) => {
     const f = join(pdir, `${sid}.jsonl`), t = (Date.now() / 1000) - ageSec;
     writeFileSync(f, rec(sid, '2026-01-01T00:00:00Z') + rec(sid, '2026-01-01T00:10:00Z'));
@@ -279,6 +287,7 @@ test('log-sweep CLI: sweeps idle/dead agy sessions from BANK_AGY_DIR and skips l
   ins.run('agychld3-0000', JSON.stringify([pathToFileURL(repo).href]), 'agylive1-0000');
   db.close();
   const p1 = JSON.parse(readFileSync(new URL('../../adapters/agy/fixtures/transcript-p1-records.json', import.meta.url), 'utf8'));
+  /** @param {string} id @param {unknown[]} rows @param {number} ageSec */
   const putTr = (id, rows, ageSec) => {
     const d = join(agyDir, 'brain', id, '.system_generated', 'logs');
     mkdirSync(d, { recursive: true });
@@ -303,6 +312,8 @@ test('log-sweep CLI: sweeps idle/dead agy sessions from BANK_AGY_DIR and skips l
   assert.equal(stubs.some(f => f.includes('agydead2')), true, 'dead agy pid swept at once');
   assert.equal(stubs.some(f => f.includes('agylive1')), false, 'live agy pid idle >2h skipped');
   assert.equal(stubs.some(f => f.includes('agychld3')), false, 'child conversation skipped');
-  const stubBody = readFileSync(join(logDir, stubs.find(f => f.includes('agydead2'))), 'utf8');
+  const agyStub = stubs.find(f => f.includes('agydead2'));
+  assert.ok(agyStub);
+  const stubBody = readFileSync(join(logDir, agyStub), 'utf8');
   assert.match(stubBody, /^closed: 2026-11-27T08:03:33\.000Z$/m);
 });
