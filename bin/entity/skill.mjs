@@ -63,7 +63,7 @@ export const lintSkills = (bank = BANK, scopes = ['global']) => {
     if (fm.name && fm.name !== n) bad.push(`${rel}: name '${fm.name}' does not match folder '${n}'`);
     const desc = fullDesc(p.raw);
     const line = /** @type {RegExpMatchArray} */ (p.raw.match(FM_RE))[1].split(/\r?\n/).find(l => /^description:/.test(l));
-    if (fm.description && (!line || !isQuotedDescLine(line))) bad.push(`${rel}: description must be one line in double quotes, with no " or \\ inside`);
+    if (fm.description && !isQuotedDescLine(/** @type {string} */ (line))) bad.push(`${rel}: description must be one line in double quotes, with no " or \\ inside`);
     else if (desc.length > SKILL_DESC_MAX) bad.push(`${rel}: description is ${desc.length} chars (max ${SKILL_DESC_MAX})`);
     if (fm.source && isUrlSource(fm.source)) bad.push(`${rel}: source must be external evidence, not a url`);
     const trig = matchCommandProblem(fm);
@@ -85,7 +85,7 @@ export const matchCommandProblem = fm => {
   const v = fm?.['match-command'];
   if (v === undefined) return '';
   if (typeof v !== 'string' || !v || /[\r\n]/.test(v)) return `match-command must be one quoted regex`;
-  try { matchCommand(fm); return ''; } catch (e) { return `match-command is not a valid regex: ${e instanceof Error ? e.message : String(e)}`; }
+  try { matchCommand(fm); return ''; } catch (e) { const err = /** @type {Error} */ (e); return `match-command is not a valid regex: ${err.message}`; }
 };
 
 export const learnedSkills = (bank = BANK) => dirs(skillsRoot(bank)).flatMap(scope => dirs(skillsDir(scope, bank)).flatMap(name => {
