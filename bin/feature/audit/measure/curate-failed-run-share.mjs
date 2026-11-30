@@ -1,19 +1,21 @@
 // Measure curate-failed-run-share.
 import { share } from '../measure-kit.mjs';
 
+/** @param {{ 'curate-end': Record<string, any>[] }} rows */
 function compute(rows) {
   const ends = rows['curate-end'], n = ends.length;
   if (!n) return [];
   const failed = ends.filter(e => e.state === 'failed');
-  const out = [{ value: share(failed.length, n), n }];
+  const out = /** @type {{ value: number | null, n: number, suffix?: string }[]} */ ([{ value: share(failed.length, n), n }]);
   for (const f of ['class', 'step']) {
-    const c = new Map();
+    const c = /** @type {Map<string, number>} */ (new Map());
     for (const e of failed) c.set(e[f] ?? 'unknown', (c.get(e[f] ?? 'unknown') || 0) + 1);
     for (const [v, k] of [...c].sort()) out.push({ suffix: `${f}.${v}`, value: share(k, n), n });
   }
   return out;
 }
 
+/** @param {string} run @param {number} endedAt @param {string} state @param {Record<string, unknown>} [extra] */
 const end = (run, endedAt, state, extra = {}) => ({ v: 1, kind: 'curate-end', week: '2026-W45', at: '2026-11-10T00:00:00.000Z', run, endedAt, state, ...extra });
 const ROWS = { 'curate-end': [
   end('r1', 1, 'failed', { step: 'extract', class: 'timeout' }),

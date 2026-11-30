@@ -1,17 +1,19 @@
 // Measure rule-skill-stock-flow: monthly tokens added vs removed from week-over-week stock deltas (tokens = round(chars / 4)).
 import { weekMonth } from '../windows.mjs';
 
+/** @param {{ ruleTokens: number, skillDescTokens: number, skillBodyTokens: number }} r */
 const rowTokens = r => r.ruleTokens + r.skillDescTokens + r.skillBodyTokens;
 
+/** @param {{ 'rule-skill-stock': { week: string, scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number }[] }} rows */
 function compute(rows) {
-  const byScope = new Map();
+  const byScope = /** @type {Map<string, { week: string, scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number }[]>} */ (new Map());
   for (const r of rows['rule-skill-stock']) {
     if (!byScope.has(r.scope)) byScope.set(r.scope, []);
-    byScope.get(r.scope).push(r);
+    /** @type {{ week: string, scope: string, ruleTokens: number, skillDescTokens: number, skillBodyTokens: number }[]} */ (byScope.get(r.scope)).push(r);
   }
   if (!byScope.size) return [];
 
-  const byMonth = new Map();
+  const byMonth = /** @type {Map<string, { scopes: Map<string, { added: number, removed: number, n: number }>, total: { added: number, removed: number, n: number } }>} */ (new Map());
   for (const [scope, list] of byScope) {
     const sorted = [...list].sort((a, b) => a.week.localeCompare(b.week));
     for (let i = 1; i < sorted.length; i++) {
@@ -30,9 +32,9 @@ function compute(rows) {
 
   const out = [];
   for (const mo of [...byMonth.keys()].sort()) {
-    const { scopes, total } = byMonth.get(mo);
+    const { scopes, total } = /** @type {{ scopes: Map<string, { added: number, removed: number, n: number }>, total: { added: number, removed: number, n: number } }} */ (byMonth.get(mo));
     for (const scope of [...scopes.keys()].sort()) {
-      const s = scopes.get(scope);
+      const s = /** @type {{ added: number, removed: number, n: number }} */ (scopes.get(scope));
       out.push({ period: mo, suffix: `${scope}.added`, value: s.added, n: s.n });
       out.push({ period: mo, suffix: `${scope}.removed`, value: s.removed, n: s.n });
     }

@@ -3,8 +3,11 @@ import { latestPer, median, percentile } from '../measure-kit.mjs';
 
 const KINDS = ['rule', 'skill', 'note'];
 
+/** @param {{ 'curate-run': { run: string, appliedByKind?: Record<string, number | null> }[] }} rows */
 function compute(rows) {
-  const runs = latestPer(rows['curate-run'], 'run').filter(r => r.appliedByKind);
+  const runs = /** @type {{ appliedByKind: Record<string, number | null> }[]} */ (
+    latestPer(rows['curate-run'], 'run').filter((/** @type {any} */ r) => r.appliedByKind)
+  );
   return KINDS.flatMap(k => {
     const v = runs.map(r => r.appliedByKind[k]).filter(Number.isFinite);
     return [
@@ -14,6 +17,7 @@ function compute(rows) {
   });
 }
 
+/** @param {string} name @param {string} at @param {string} state @param {(number | null)[]} c */
 const run = (name, at, state, c) => ({ v: 3, kind: 'curate-run', week: '2026-W45', at, run: name, state, source: 'dir',
   appliedByKind: { rule: c[0], skill: c[1], note: c[2] }, declinedByKind: { rule: 0, skill: 0 }, vetoedByKind: { rule: 0, skill: 0 }, skippedByKind: { rule: 0, skill: 0 } });
 const ROWS = { 'curate-run': [

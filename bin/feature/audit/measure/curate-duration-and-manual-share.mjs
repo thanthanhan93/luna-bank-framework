@@ -1,8 +1,9 @@
 // Measure curate-duration-and-manual-share: weekly median duration and manual share.
 import { latestPer, median, share } from '../measure-kit.mjs';
 
+/** @param {{ 'curate-run': { run: string, durationMs?: number | null, manual?: boolean | null }[] }} rows */
 function compute(rows) {
-  const runs = latestPer(rows['curate-run'], 'run');
+  const runs = /** @type {{ durationMs?: number | null, manual?: boolean | null }[]} */ (latestPer(rows['curate-run'], 'run'));
   if (!runs.length) return [];
   const durations = runs.map(r => r.durationMs).filter(Number.isFinite);
   const manualCount = runs.filter(r => r.manual === true).length;
@@ -12,6 +13,7 @@ function compute(rows) {
   ];
 }
 
+/** @param {string} name @param {string} at @param {number | null} durationMs @param {boolean | null} manual */
 const run = (name, at, durationMs, manual) => ({
   v: 3, kind: 'curate-run', week: '2026-W47', at, run: name, state: 'ready',
   source: 'dir', durationMs, manual,

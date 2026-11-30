@@ -1,6 +1,7 @@
 // Measure role-model-cost-week: weekly session cost and counts by CLI, role group, model, item, and coverage.
 import { hasPreRemovalPiWeek, share } from '../measure-kit.mjs';
 
+/** @type {Record<string, string>} */
 const AGENT_ROLE_GROUP = {
   general: 'generic',
   'general-purpose': 'generic',
@@ -11,6 +12,7 @@ const AGENT_ROLE_GROUP = {
   worker: 'generic',
 };
 
+/** @param {string | null | undefined} agent */
 function mapAgentToGroup(agent) {
   if (!agent) return 'generic';
   if (Object.hasOwn(AGENT_ROLE_GROUP, agent)) return AGENT_ROLE_GROUP[agent];
@@ -19,12 +21,16 @@ function mapAgentToGroup(agent) {
   return agent;
 }
 
+/** @param {string | undefined} role */
 const normalizeRole = role => (role && Object.hasOwn(AGENT_ROLE_GROUP, role) ? AGENT_ROLE_GROUP[role] : role);
+/** @param {Record<string, string>} roleMap @param {string} sid */
 const hasNamedRole = (roleMap, sid) => Boolean(roleMap[sid] && roleMap[sid] !== 'worker');
 
+/** @param {{ platform: string, agent?: string | null, parent?: string | null }} r */
 const isRootRow = r => (r.platform === 'claude-code' ? !r.agent || r.agent === 'main' : !r.parent);
 
 // Claude role coverage is 0% in <=2026-W47 because role-map-worker-sessions started recording Claude UUIDs in 2026-W48; basename/sessionId join matches.
+/** @param {{ platform: string, session: string, agent?: string | null, parent?: string | null }} r @param {Record<string, string>} roleMap */
 function roleGroupOf(r, roleMap) {
   if (isRootRow(r)) {
     const reg = normalizeRole(roleMap[r.session]);
@@ -32,10 +38,11 @@ function roleGroupOf(r, roleMap) {
     if (r.platform === 'opencode' && r.agent && r.agent !== 'build' && r.agent !== 'plan') return mapAgentToGroup(r.agent);
     return 'user';
   }
-  if (r.platform !== 'claude-code' && roleMap[r.session]) return normalizeRole(roleMap[r.session]);
+  if (r.platform !== 'claude-code' && roleMap[r.session]) return /** @type {string} */ (normalizeRole(roleMap[r.session]));
   return mapAgentToGroup(r.agent);
 }
 
+/** @param {{ directory?: string, project?: string }} r @param {{ branches?: Record<string, string>, claims?: Record<string, Record<string, string>> }} backlogClaims */
 function resolveItem(r, backlogClaims) {
   const dir = r.directory || '';
   if (!dir) return '';
@@ -55,9 +62,10 @@ function resolveItem(r, backlogClaims) {
   return '';
 }
 
+/** @param {{ cost: number | null, costEstimated?: boolean }[]} rs @param {string[]} pi */
 function summarizeBucket(rs, pi) {
   const known = rs.filter(r => r.cost !== null);
-  const value = known.length ? known.reduce((s, r) => s + r.cost, 0) : null;
+  const value = known.length ? known.reduce((s, r) => s + /** @type {number} */ (r.cost), 0) : null;
   const missing = [
     ...pi,
     ...(known.length < rs.length ? ['cost'] : []),
@@ -66,16 +74,17 @@ function summarizeBucket(rs, pi) {
   return { value, missing };
 }
 
+/** @param {Record<string, any>} rows @param {{ period: string, forever?: Record<string, any> }} ctx */
 function compute(rows, { period, forever }) {
-  const all = rows['session-cost'];
+  const all = /** @type {{ platform: string, session: string, parent?: string | null, agent?: string | null, model?: string | null, cost: number | null, costEstimated?: boolean, project?: string, directory?: string }[]} */ (rows['session-cost']);
   if (!all.length) return [];
   const roleMap = forever?.['session-roles'] ?? {};
   const backlogClaims = forever?.['backlog-claims'] ?? {};
   const pi = hasPreRemovalPiWeek(period) ? ['pi'] : [];
 
-  const costBuckets = new Map();
-  const itemBuckets = new Map();
-  const rootsByPf = new Map();
+  const costBuckets = /** @type {Map<string, { pf: string, group: string, model: string, rs: typeof all, sessions: Set<string> }>} */ (new Map());
+  const itemBuckets = /** @type {Map<string, { pf: string, group: string, item: string, rs: typeof all, sessions: Set<string> }>} */ (new Map());
+  const rootsByPf = /** @type {Map<string, Map<string, { hasRole: boolean, hasItem: boolean }>>} */ (new Map());
 
   const childItems = [];
   for (const r of all) {
@@ -147,6 +156,7 @@ function compute(rows, { period, forever }) {
   return out;
 }
 
+/** @param {string} platform @param {string} session @param {string | null} agent @param {string} model @param {number} cost @param {Record<string, unknown>} [extra] */
 const row = (platform, session, agent, model, cost, extra = {}) => ({
   v: 1, kind: 'session-cost', week: '2026-W48', at: '2026-11-26T00:00:00.000Z',
   platform, session, parent: null, agent, model, project: 'demo', directory: '/repo',

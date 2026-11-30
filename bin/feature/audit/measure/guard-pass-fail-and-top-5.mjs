@@ -1,11 +1,12 @@
 // Measure guard-pass-fail-and-top-5: weekly guard pass/fail share and top 5.
 import { share } from '../measure-kit.mjs';
 
+/** @param {{ guard: { guard: string, kinds?: { fire?: number }, results?: { changed?: number, unchanged?: number, failed?: number } }[] }} rows */
 function compute(rows) {
   const gs = rows.guard;
   if (!gs.length) return [];
   let pass = 0, fail = 0;
-  const byGuard = new Map();
+  const byGuard = /** @type {Map<string, { guard: string, fires: number, failed: number }>} */ (new Map());
   for (const r of gs) {
     const p = (r.results?.changed ?? 0) + (r.results?.unchanged ?? 0);
     const f = r.results?.failed ?? 0;
@@ -19,7 +20,7 @@ function compute(rows) {
   }
   const totalResults = pass + fail;
   const missing = totalResults ? [] : ['guard-results'];
-  /** @type {Array<{ suffix: string, value: number, n: number, unit: string, missing?: string[] }>} */
+  /** @type {Array<{ suffix: string, value: number | null, n: number, unit: string, missing?: string[] }>} */
   const out = [
     { suffix: 'pass-share', value: share(pass, totalResults), n: totalResults, unit: 'share', missing },
     { suffix: 'fail-share', value: share(fail, totalResults), n: totalResults, unit: 'share', missing },
@@ -35,6 +36,7 @@ function compute(rows) {
   return out;
 }
 
+/** @param {string} guard @param {number} fire @param {number} changed @param {number} unchanged @param {number} failed */
 const row = (guard, fire, changed, unchanged, failed) => ({
   v: 2, kind: 'guard', week: '2026-W47', at: '2026-11-23T00:00:00.000Z',
   platform: 'claude-code', project: 'p', guard,

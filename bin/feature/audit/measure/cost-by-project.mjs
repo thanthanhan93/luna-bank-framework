@@ -1,8 +1,9 @@
 // Measure cost-by-project: weekly session USD spend split by project.
 import { hasPreRemovalPiWeek } from '../measure-kit.mjs';
 
+/** @param {{ 'session-cost': { project?: string | null, cost: number | null, costEstimated?: boolean }[] }} rows @param {{ period: string }} ctx */
 function compute(rows, { period }) {
-  const byProj = new Map();
+  const byProj = /** @type {Map<string, { project?: string | null, cost: number | null, costEstimated?: boolean }[]>} */ (new Map());
   for (const r of rows['session-cost']) {
     const k = r.project || 'unknown';
     const g = byProj.get(k);
@@ -13,7 +14,7 @@ function compute(rows, { period }) {
   return [...byProj]
     .map(([proj, rs]) => {
       const known = rs.filter(r => r.cost !== null);
-      const value = known.length ? known.reduce((s, r) => s + r.cost, 0) : null;
+      const value = known.length ? known.reduce((s, r) => s + /** @type {number} */ (r.cost), 0) : null;
       const missing = [
         ...pi,
         ...(known.length < rs.length ? ['cost'] : []),
@@ -24,6 +25,7 @@ function compute(rows, { period }) {
     .sort((a, b) => (b.value ?? -1) - (a.value ?? -1) || a.suffix.localeCompare(b.suffix));
 }
 
+/** @param {string} project @param {number | null} cost @param {Record<string, unknown>} [extra] */
 const row = (project, cost, extra = {}) => ({
   v: 1, kind: 'session-cost', week: '2026-W48', at: '2026-11-26T00:00:00.000Z',
   platform: 'claude-code', session: 's1', agent: 'main', model: 'sonnet', project, directory: '/p',

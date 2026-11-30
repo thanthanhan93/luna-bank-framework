@@ -2,16 +2,17 @@
 import { isoWeek } from '../../../entity/audit-history.mjs';
 import { median } from '../measure-kit.mjs';
 
+/** @param {Record<string, unknown>} _rows @param {{ forever?: Record<string, any> }} ctx */
 function compute(_rows, { forever }) {
   const events = forever?.['action-ledger'] ?? [];
   if (!events.length) return [];
-  const byWeek = new Map();
-  const ensure = w => {
+  const byWeek = /** @type {Map<string, { done: number, dispatch: number, merge: number, hours: number[] }>} */ (new Map());
+  const ensure = (/** @type {string} */ w) => {
     let g = byWeek.get(w);
     if (!g) byWeek.set(w, g = { done: 0, dispatch: 0, merge: 0, hours: [] });
     return g;
   };
-  const byItem = new Map();
+  const byItem = /** @type {Map<string, { action: string, ms: number, w: string }[]>} */ (new Map());
   for (const e of events) {
     const ms = Date.parse(e?.t);
     if (!Number.isFinite(ms)) continue;

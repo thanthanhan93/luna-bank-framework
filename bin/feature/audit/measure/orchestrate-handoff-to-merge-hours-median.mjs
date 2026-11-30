@@ -1,6 +1,7 @@
 // Measure median handoff-to-merge time from orca-run rows.
 import { median } from '../measure-kit.mjs';
 
+/** @param {string} week @param {string} end @param {string} handoffAt @param {string} endedAt */
 const row = (week, end, handoffAt, endedAt) => ({
   v: 1, kind: 'orca-run', week, at: endedAt, project: 'p', item: 'i', lead: 't1', cli: 'claude',
   handoffAt, endedAt, end, sessions: [],
@@ -12,6 +13,7 @@ export default {
   inputs: { kinds: { 'orca-run': ['end', 'handoffAt', 'endedAt'] } },
   window: 'week',
   unit: 'hours',
+  /** @param {{ 'orca-run': { end: string, handoffAt: string, endedAt: string }[] }} rows */
   compute: rows => {
     const hours = rows['orca-run']
       .filter(r => r.end === 'merge')

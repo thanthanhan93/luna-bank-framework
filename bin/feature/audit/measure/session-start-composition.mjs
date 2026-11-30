@@ -1,4 +1,5 @@
 // Measure session-start-composition: weekly context chars by component.
+/** @param {{ 'context-size': { scope: string, rules: number, works: number, index: number, skills: number }[] }} rows */
 function compute(rows) {
   return [...rows['context-size']]
     .sort((a, b) => a.scope.localeCompare(b.scope))

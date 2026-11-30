@@ -4,8 +4,9 @@ import { isInvalid } from '../../../entity/note.mjs';
 export default {
   id: 'knowledge-summary-defects-share', row: 'bank-memory / Knowledge quality',
   inputs: { kinds: {}, forever: ['bank-tree'] }, window: { days: [0, 0] }, unit: 'share', current: true,
+  /** @param {Record<string, unknown>} _rows @param {{ forever: { 'bank-tree'?: { notes?: { scope: string, fm: Record<string, unknown> }[] } } }} ctx */
   compute: (_rows, { forever }) => {
-    const scopes = new Map();
+    const scopes = /** @type {Map<string, { defects: number, n: number }>} */ (new Map());
     for (const note of (forever['bank-tree']?.notes ?? [])) {
       if (isInvalid(note.fm)) continue;
       const counts = scopes.get(note.scope) ?? { defects: 0, n: 0 };

@@ -1,14 +1,18 @@
 // Measure curate-usd-per-kept-item: USD per accepted rule or skill, over runs with known cost and applied counts.
 import { latestPer } from '../measure-kit.mjs';
 
+/** @param {{ 'curate-run': { run: string, costUsd: number | null, appliedByKind?: { rule: number, skill: number, note: number } }[] }} rows */
 function compute(rows) {
-  const runs = latestPer(rows['curate-run'], 'run').filter(r => r.costUsd !== null && r.appliedByKind);
+  const runs = /** @type {{ costUsd: number, appliedByKind: { rule: number, skill: number, note: number } }[]} */ (
+    latestPer(rows['curate-run'], 'run').filter((/** @type {any} */ r) => r.costUsd !== null && r.appliedByKind)
+  );
   if (!runs.length) return [];
   const cost = runs.reduce((a, r) => a + r.costUsd, 0);
   const kept = runs.reduce((a, r) => a + r.appliedByKind.rule + r.appliedByKind.skill, 0);
   return [{ value: kept ? cost / kept : null, n: runs.length, missing: ['note-survivors'] }];
 }
 
+/** @param {string} name @param {string} at @param {number | null} costUsd @param {number[]} applied */
 const run = (name, at, costUsd, applied) => ({ v: 3, kind: 'curate-run', week: '2026-W45', at, run: name, state: 'ready', source: 'dir', costUsd,
   appliedByKind: { rule: applied[0], skill: applied[1], note: applied[2] } });
 const ROWS = { 'curate-run': [

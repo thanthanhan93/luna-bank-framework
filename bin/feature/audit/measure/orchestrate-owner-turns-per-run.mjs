@@ -1,4 +1,5 @@
 // Measure mean owner human turns per orchestrate run.
+/** @param {string} week @param {number | null} ownerTurns */
 const row = (week, ownerTurns) => ({
   v: 1, kind: 'orca-run', week, at: '2026-11-10T00:00:00.000Z', project: 'p', item: 'i', lead: 't1', cli: 'claude',
   handoffAt: '2026-11-10T00:00:00.000Z', endedAt: '2026-11-10T01:00:00.000Z', end: 'merge', sessions: [], ownerTurns,
@@ -10,9 +11,10 @@ export default {
   inputs: { kinds: { 'orca-run': ['ownerTurns'] }, forever: ['judges'] },
   window: 'week',
   unit: 'turns',
+  /** @param {{ 'orca-run': { ownerTurns: number | null }[] }} rows @param {{ period: string, forever: Record<string, any> }} ctx */
   compute: (rows, { period, forever }) => {
     const all = rows['orca-run'];
-    const have = all.map(r => r.ownerTurns).filter(v => typeof v === 'number');
+    const have = /** @type {number[]} */ (all.map(r => r.ownerTurns).filter(v => typeof v === 'number'));
     const judged = Boolean(forever.judges?.weeks?.[period]?.J7);
     const missing = [...(judged ? [] : ['judge']), ...(have.length < all.length ? ['transcript'] : [])];
     return [{ value: have.length ? have.reduce((a, b) => a + b, 0) / have.length : null, n: have.length, missing }];

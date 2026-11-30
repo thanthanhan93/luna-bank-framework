@@ -1,11 +1,12 @@
 // Measure role-map-misses-per-week: weekly role-map misses and median wait.
 import { median } from '../measure-kit.mjs';
 
+/** @param {{ 'role-map-misses': { waitedMs: number, source?: string }[] }} rows */
 function compute(rows) {
   const rs = rows['role-map-misses'];
   if (!rs.length) return [];
   const waits = rs.map(r => r.waitedMs).filter(Number.isFinite);
-  const bySource = new Map();
+  const bySource = /** @type {Map<string, number>} */ (new Map());
   for (const r of rs) {
     const src = r.source || 'unknown';
     bySource.set(src, (bySource.get(src) ?? 0) + 1);
@@ -20,6 +21,7 @@ function compute(rows) {
   return out;
 }
 
+/** @param {number} waitedMs @param {string} source */
 const row = (waitedMs, source) => ({
   v: 1, kind: 'role-map-misses', week: '2026-W48', at: '2026-11-26T00:00:00.000Z',
   ts: '2026-11-26T00:00:00.000Z', handle: 'term_1', waitedMs, source,

@@ -5,6 +5,7 @@ import { share } from '../measure-kit.mjs';
 export default {
   id: 'hq-no-rework-share-proxy', row: 'orchestrate / High quality',
   inputs: { kinds: {}, forever: ['prs'] }, window: { days: [14, 44] }, unit: 'share',
+  /** @param {Record<string, unknown>} _rows @param {{ forever: { prs?: { number: number, title?: string, mergedAt: string, files?: { path: string }[] }[] }, now: number }} ctx */
   compute: (_rows, { forever, now }) => {
     const all = (forever.prs ?? []).map(p => ({ ...p, t: Date.parse(p.mergedAt), code: (p.files || []).map(f => f.path).filter(x => !x.startsWith('docs/') && !x.includes('.test.')) }));
     const base = all.filter(p => p.t <= now - 14 * DAY_MS && p.t > now - 44 * DAY_MS);

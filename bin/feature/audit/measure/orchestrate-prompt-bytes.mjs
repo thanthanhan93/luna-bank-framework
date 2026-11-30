@@ -6,6 +6,7 @@ export default {
   window: { days: [0, 0] },
   unit: 'bytes',
   current: true,
+  /** @param {Record<string, unknown>} _rows @param {{ forever: { repo?: { promptTree?: string } } }} ctx */
   compute: (_rows, { forever }) => {
     const tree = forever.repo?.promptTree;
     if (tree === undefined) return [];
