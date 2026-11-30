@@ -13,6 +13,10 @@ const U = [{ log: 'l1.md', lines: 10 }];
 
 const cand = (o = {}) => ({ line: 3, section: 's', claim: 'c', label: 'fact', scope: 'p', ...o });
 
+/**
+ * @param {Record<string, unknown>} obj
+ * @param {(p: string) => boolean} [has]
+ */
 const val = (obj, has = () => true) => validateBatch(obj, U, 'p', has).errors.map(e => e.message);
 
 test('validateBatch: each error class', () => {
@@ -50,6 +54,10 @@ test('validate: ids <log>:<line>:<k>, k counts per line', () => {
 });
 
 test('validate: scope of a missing project becomes drop unknown-project:<p>, run goes on', () => {
+  /**
+   * @param {Record<string, unknown>} c
+   * @param {(p: string) => boolean} has
+   */
   const run1 = (c, has) => validateBatch({ 'l1.md': [c] }, U, 'p', has);
   let r = run1(cand({ scope: 'other' }), rel => rel === 'knowledge/other');
   assert.deepEqual(r.errors.map(e => e.message), []); assert.equal(r.cands[0].label, 'fact'); assert.equal(r.cands[0].scope, 'other');
@@ -80,6 +88,7 @@ test('validateBatch: another project named with _, . or capitals is keep or drop
 });
 
 test('validateReport: path with . or .. segment rejected', () => {
+  /** @param {string} target */
   const rep = target => ({ target, status: 'new', summary: 's', claims: ['c1'] });
   for (const p of ['../x', './x', 'a/..']) assert.deepEqual(validateReport(rep(p)), [`target '${p}' must be <scope>/<slug>`]);
   for (const p of ['My_Repo/a', 'foo.js/a']) assert.deepEqual(validateReport(rep(p)), []);
@@ -87,6 +96,7 @@ test('validateReport: path with . or .. segment rejected', () => {
 
 test('validateBatch: a candidate log is the unit log; a stub or other file is rejected', () => {
   const UP = [{ log: 'l1.md', lines: 5 }];
+  /** @param {Record<string, unknown>} c */
   const v = c => validateBatch({ 'l1.md': [c] }, UP, 'p', () => true);
   assert.match(v(cand({ line: 9 })).errors[0].message, /line 9 not an integer in 1\.\.5/);
   const r = v(cand({ log: 'l1.md', line: 5 })); assert.deepEqual(r.errors.map(e => e.message), []); assert.equal(r.cands[0].log, 'l1.md');
@@ -99,9 +109,21 @@ function validateSetup() {
   assert.equal(r.status, 0, r.stderr);
   const id = runId(r.stdout), d = runDir(b, 'p');
   const A = '2026-01-01-0100-a.md', B = '2026-01-01-0200-b.md', C = '2026-01-01-0300-c.md';
+  /**
+   * @param {string} log
+   * @param {Record<string, unknown>} [o]
+   */
+  /**
+   * @param {string} log
+   * @param {Record<string, unknown>} [o]
+   */
   const c = (log, o) => ({ log, line: 9, section: 's', claim: 'claim', label: 'fact', scope: 'p', ...o });
   return { b, id, d, A, B, C, c };
 }
+/**
+ * @param {string} d
+ * @param {string} f
+ */
 const rj = (d, f) => readJson(join(d, f));
 
 test('validate: a candidate whose log is the paired stub fails the batch', () => {
@@ -138,7 +160,7 @@ test('validate: failures per batch with failed line, success writes grouped file
   assert.ok(!existsSync(join(d, 'facts')));
   assert.ok(!existsSync(join(d, 'lessons.json')));
   assert.ok(!existsSync(join(d, 'todos.json')));
-  for (const f of ['claims-fact', 'claims-lesson', 'drops']) assert.ok(existsSync(join(runFiles(d).dir, { 'claims-fact': 'validate', 'claims-lesson': 'validate', drops: 'validate' }[f], `${f}.json`)));
+  for (const f of /** @type {const} */ (['claims-fact', 'claims-lesson', 'drops'])) assert.ok(existsSync(join(runFiles(d).dir, { 'claims-fact': 'validate', 'claims-lesson': 'validate', drops: 'validate' }[f], `${f}.json`)));
   for (const x of [...readJson(runFiles(d).claimsLesson), ...readJson(runFiles(d).drops)]) assert.ok(!('match' in x));
   putIn(runFiles(d).extractOut(2), '{bad');
   putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A, { line: 999 })], [B]: [c(B)] }));
@@ -158,6 +180,10 @@ test('validate: size-packed batches of uneven size (2 units then 1) validate aga
   assert.match(r0.stdout, /3 units in 2 batches/);
   const id = runId(r0.stdout), d = runDir(b, 'p');
   assert.deepEqual(rj(d, 'units.json').batches, [[0, 1], [2]]);
+  /**
+   * @param {string} log
+   * @param {Record<string, unknown>} [o]
+   */
   const c = (log, o) => ({ log, line: 9, section: 's', claim: 'claim', label: 'fact', scope: 'p', ...o });
   putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A)], [B]: [c(B)] }));
   putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C)], [B]: [c(B)] }));
@@ -185,10 +211,16 @@ test('validate: writes claims-<kind>, drops excluded', () => {
   putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [c(A, { claim: 'f1' }), c(A, { label: 'lesson', scope: 'global', claim: 'l1' })], [B]: [c(B, { scope: 'ghost', claim: 'gone' })] }));
   putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C, { claim: 'f2' })] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
-  assert.deepEqual(readJson(runFiles(d).claimsFact).map(x => [x.id, x.scope, x.claim]), [[`${A}:9:1`, 'p', 'f1'], [`${C}:9:1`, 'p', 'f2']]);
-  assert.deepEqual(readJson(runFiles(d).claimsLesson).map(x => [x.id, x.scope, x.claim]), [[`${A}:9:2`, 'global', 'l1']]);
+  /** @type {Array<{ id: string, scope: string, claim: string }>} */
+  const facts = readJson(runFiles(d).claimsFact);
+  assert.deepEqual(facts.map(x => [x.id, x.scope, x.claim]), [[`${A}:9:1`, 'p', 'f1'], [`${C}:9:1`, 'p', 'f2']]);
+  /** @type {Array<{ id: string, scope: string, claim: string }>} */
+  const lessons = readJson(runFiles(d).claimsLesson);
+  assert.deepEqual(lessons.map(x => [x.id, x.scope, x.claim]), [[`${A}:9:2`, 'global', 'l1']]);
   assert.ok(!existsSync(join(d, 'dedup-in-fact.json')) && !existsSync(join(d, 'dedup-in-lesson.json')));
-  assert.deepEqual(readJson(runFiles(d).drops).map(x => [x.id, x.reason]), [[`${B}:9:1`, 'unknown-project:ghost']]);
+  /** @type {Array<{ id: string, reason: string }>} */
+  const drops = readJson(runFiles(d).drops);
+  assert.deepEqual(drops.map(x => [x.id, x.reason]), [[`${B}:9:1`, 'unknown-project:ghost']]);
 });
 
 test('validate: writes claims-fact.json and claims-lesson.json with {id, line, section, claim, scope, log}', () => {
@@ -219,10 +251,16 @@ test('validate: lesson quote is written to claims-lesson.json verbatim, key abse
   const { b, id, d, A, B, C, c } = validateSetup();
   const q1 = 'user 2026-11-01 "có hook log-close nữa"';
   const q2 = 'user 2026-11-01 "say "hi" now"';
+  /**
+   * @param {number} line
+   * @param {string} claim
+   * @param {Record<string, unknown>} [o]
+   */
   const L = (line, claim, o = {}) => c(A, { line, label: 'lesson', scope: 'global', claim, ...o });
   putIn(runFiles(d).extractOut(1), JSON.stringify({ [A]: [L(9, 'l1', { quote: q1 }), L(9, 'l2', { quote: q2 }), L(9, 'l3'), L(9, 'l4', { quote: '  ' })], [B]: [c(B)] }));
   putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C)] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  /** @type {Array<{ quote?: string }>} */
   const ls = readJson(runFiles(d).claimsLesson);
   assert.deepEqual(ls.map(x => x.quote), [q1, q2, undefined, undefined]);
   assert.ok(!('quote' in ls[2]) && !('quote' in ls[3]), 'no quote key when none or blank');
@@ -243,6 +281,7 @@ test('validate: quote reaches claims-lesson.json only; claims-fact.json entries 
   putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C)] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
   assert.equal(readJson(runFiles(d).claimsLesson)[0].quote, q);
+  /** @type {Array<Record<string, unknown>>} */
   const fs = readJson(runFiles(d).claimsFact);
   assert.equal(fs.length, 3);
   assert.ok(fs.every(x => !('quote' in x)), 'fact claims carry no quote');
@@ -294,8 +333,15 @@ test('validate: unit loadedSkills flows to claims-lesson.json loaded_skills only
   }));
   putIn(runFiles(d).extractOut(2), JSON.stringify({ [C]: [c(C)] }));
   assert.equal(run(b, 'curate', 'validate', '--run', id).status, 0);
+  /** @type {Array<{ log: string, loaded_skills?: string[] }>} */
   const lessons = readJson(runFiles(d).claimsLesson);
-  assert.deepEqual(lessons.find(x => x.log === A).loaded_skills, ['skills/global/g-sk/SKILL.md', 'skills/p/p-sk/SKILL.md']);
-  assert.ok(!('loaded_skills' in lessons.find(x => x.log === B)), 'unit without loadedSkills omits loaded_skills');
-  assert.ok(readJson(runFiles(d).claimsFact).every(x => !('loaded_skills' in x)), 'fact claims never carry loaded_skills');
+  const loadedA = lessons.find(x => x.log === A);
+  assert.ok(loadedA);
+  assert.deepEqual(loadedA.loaded_skills, ['skills/global/g-sk/SKILL.md', 'skills/p/p-sk/SKILL.md']);
+  const plainB = lessons.find(x => x.log === B);
+  assert.ok(plainB);
+  assert.ok(!('loaded_skills' in plainB), 'unit without loadedSkills omits loaded_skills');
+  /** @type {Array<Record<string, unknown>>} */
+  const facts = readJson(runFiles(d).claimsFact);
+  assert.ok(facts.every(x => !('loaded_skills' in x)), 'fact claims never carry loaded_skills');
 });

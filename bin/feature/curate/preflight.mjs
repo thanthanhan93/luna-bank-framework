@@ -2,22 +2,25 @@
 import { cfg } from '../../infra/config.mjs';
 import { ROLES, runnerEnv } from './runner.mjs';
 
+/** @type {Record<string, string>} */
 const ALIAS = { haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL', sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL', opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL' };
 
 const ALIASES = [...new Set(Object.values(ROLES).map(r => r.model))];
+/** @param {NodeJS.ProcessEnv} env */
 const routed = env => Boolean(env.NINEROUTER_URL && env.NINEROUTER_KEY);
 
 export const preflightWorstMs = (env = process.env) => routed(env) ? ALIASES.length * (cfg('curate.agent_timeout_ms', env) / 40) : 0;
 
+/** @param {{ env?: NodeJS.ProcessEnv, fetchImpl?: typeof fetch }} [opts] */
 export async function preflight({ env = process.env, fetchImpl = fetch } = {}) {
   if (!routed(env)) return null;
-  const renv = runnerEnv(env);
+  const renv = /** @type {Record<string, string | undefined>} */ (runnerEnv(env));
   for (const alias of ALIASES) {
     const model = renv[ALIAS[alias]] || alias;
     try {
       const res = await fetchImpl(`${env.NINEROUTER_URL}/v1/messages`, {
         method: 'POST',
-        headers: { 'x-api-key': env.NINEROUTER_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        headers: { 'x-api-key': /** @type {string} */ (env.NINEROUTER_KEY), 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
         body: JSON.stringify({ model, max_tokens: 16, stream: true, messages: [{ role: 'user', content: 'say ok' }] }),
         signal: AbortSignal.timeout(cfg('curate.agent_timeout_ms', env) / 40),
       });
@@ -27,7 +30,8 @@ export async function preflight({ env = process.env, fetchImpl = fetch } = {}) {
       }
       await res.body?.cancel().catch(() => {});
     } catch (e) {
-      return `preflight: ${alias} (${model}) ${e?.name === 'TimeoutError' ? 'timeout' : e?.message || e}`;
+      const err = /** @type {Error} */ (e);
+      return `preflight: ${alias} (${model}) ${err?.name === 'TimeoutError' ? 'timeout' : err?.message || err}`;
     }
   }
   return null;

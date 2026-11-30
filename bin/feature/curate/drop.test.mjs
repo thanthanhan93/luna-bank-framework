@@ -8,8 +8,14 @@ import { verify } from './verify.mjs';
 import { runFiles } from '../../entity/run.mjs';
 import { putIn } from '../../testkit.mjs';
 
+/** @param {() => unknown} fn */
 const quiet = fn => { const log = console.log, err = console.error; console.log = console.error = () => {}; try { return fn(); } finally { console.log = log; console.error = err; } };
+/** @param {string} f */
 const readJ = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+/**
+ * @param {string} target
+ * @param {string} message
+ */
 const item = (target, message) => ({ class: 'item', target, message });
 
 test('dropItems: a resume that drops the same target again merges it into one apply/dropped.json entry', () => {
@@ -32,7 +38,7 @@ test('dropItems: a draft target that escapes the draft dir drops its entry and r
   quiet(() => dropItems({ dir }, { writer: [], drafter: [item(target, 'bad target')] }));
   assert.deepEqual(readJ(F.drafts), []);
   assert.equal(fs.existsSync(outside), true);
-  assert.deepEqual(readJ(F.dropped).map(x => x.target), [target]);
+  assert.deepEqual(readJ(F.dropped).map((/** @type {{ target: string }} */ x) => x.target), [target]);
 });
 
 test('verify --final on an unstaged run exits 2 and drops nothing', () => {

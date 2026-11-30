@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { sliceMarkdownSections } from './sections.mjs';
 
+/** @type {Record<string, Array<{ file: string, headings: string[] }>>} */
 export const ROLE_SECTIONS = {
   extractor: [
     { file: 'prompts/protocol/log.md', headings: ['Failures', 'Lessons', 'Facts'] },
@@ -19,6 +20,10 @@ export const ROLE_SECTIONS = {
   ]
 };
 
+/**
+ * @param {string} role
+ * @param {string} frameworkDir
+ */
 export function buildRolePrompt(role, frameworkDir) {
   const entries = ROLE_SECTIONS[role];
   if (!entries) {

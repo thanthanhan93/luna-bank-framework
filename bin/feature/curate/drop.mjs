@@ -6,16 +6,33 @@ import { readJson, writeJson } from '../../infra/util.mjs';
 import { safePath } from '../../infra/fs.mjs';
 import { reportPath, reportSrc } from './reports.mjs';
 
+/**
+ * @param {Array<Record<string, string>>} list
+ * @param {string} key
+ */
 const firstBy = (list, key) => {
+  /** @type {Map<string, string>} */
   const m = new Map();
   for (const x of list) if (!m.has(x[key])) m.set(x[key], x.message);
   return m;
 };
 
+/**
+ * @param {{ dir: string }} R
+ * @param {Record<'writer' | 'drafter', Array<{ class: string, target?: string, message: string }>>} errs
+ */
 export function dropItems(R, errs) {
   const F = runFiles(R.dir);
-  const items = role => firstBy(errs[role].filter(e => e.class === CLASSES.item && e.target), 'target');
+  /** @param {'writer' | 'drafter'} role */
+  const items = role => firstBy(/** @type {Array<Record<string, string>>} */ (errs[role].filter(e => e.class === CLASSES.item && e.target)), 'target');
+  /** @type {Array<{ target: string, reason: string, src: string[] }>} */
   const dropped = [];
+  /**
+   * @param {string} file
+   * @param {(x: { target: string }) => string | null} staged
+   * @param {'writer' | 'drafter'} role
+   * @param {(x: { target: string }) => string} toTarget
+   */
   const rewrite = (file, staged, role, toTarget) => {
     const bad = items(role);
     if (!bad.size || !existsSync(file)) return;

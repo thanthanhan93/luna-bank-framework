@@ -47,6 +47,7 @@ test('outcomeLines: stub-attributed report and rule decision land in the unit ou
 });
 
 test('layerOf: rules/ and learned-skill targets resolve to their layer, everything else (traversal, other scopes, non-slugs) is null', () => {
+  /** @type {Array<[string, string | null]>} */
   const table = [
     ['rules/global/a.md', 'rule'], ['skills/global/x/SKILL.md', 'skill'],
     ['skills/global/../../rules/x/SKILL.md', null], ['skills/global/x/NOTES.md', null], ['skills/x/SKILL.md', null],

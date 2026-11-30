@@ -14,8 +14,21 @@ const { curateInputs } = await import('./inputs.mjs');
 const RULE = (s = '') => `---\nsummary: ${s}\nsource: src/a.ts\n---\nbody\n`;
 
 const clearSkills = () => rmSync(join(b, 'skills'), { force: true, recursive: true });
+/**
+ * @param {string} root
+ * @param {string} rel
+ * @param {string} body
+ */
 const mkSkill = (root, rel, body) => { mkdirSync(join(root, rel), { recursive: true }); writeFileSync(join(root, rel, 'SKILL.md'), body); return join(root, rel); };
+/**
+ * @param {string} name
+ * @param {string} desc
+ */
 const SK = (name, desc) => `---\nname: ${name}\ndescription: ${desc}\n---\nbody\n`;
+/**
+ * @param {string} dir
+ * @param {Record<string, unknown>} [opts]
+ */
 const skillsTxt = async (dir, opts) => {
   mkdirSync(dir, { recursive: true });
   await curateInputs({ run: 'r', dir, project: 'p' }, {}, opts);
@@ -122,6 +135,7 @@ test('curate-inputs: writes index.txt, rules.json, skills.txt into the run dir',
   assert.ok(index.includes('- note-one: note one summary'), index);
   assert.ok(index.includes('- g-note: global note summary'), index);
 
+  /** @type {Array<{ path: string, summary: string }>} */
   const rules = JSON.parse(readFileSync(runFiles(dir).rules, 'utf8'));
   assert.ok(Array.isArray(rules), 'rules.json is an array');
   const paths = rules.map(r => r.path);
@@ -149,6 +163,7 @@ test('curate-inputs: wired through bank curate inputs --run <id>', async () => {
 
 const clearLedger = () => { rmSync(join(b, 'curate', 'decisions.jsonl'), { force: true }); };
 const T = today();
+/** @param {Record<string, unknown>} o */
 const DEC = (o) => ({ layer: 'rule', target: 'rules/p/x.md', kind: 'new', summary: 's', reason: 'nope', claims: ['a:1:1'], src: 'work/p/log/x.md', run: '20260101-120000-p', date: T, ...o });
 
 test('curate-inputs: writes decisions-rule.txt and decisions-note.txt (layer-filtered, header first)', async () => {
