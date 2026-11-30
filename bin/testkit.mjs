@@ -335,10 +335,7 @@ const SHELL_WORD_CHARS = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ01
 const SHELL_ARG_CHARS = SHELL_WORD_CHARS + " '\"\\$&|;<>?*\t";
 
 /**
- * Quotes one argv element as a shell word. Avoids `$'...'` ANSI-C quoting on purpose: the
- * generator must not trip the known pre-existing parser bug where `extractHeredocs`' quote
- * scan (bin/infra/shell-parse.mjs:25-47) does not understand `$'...'` while
- * `splitCommandSegments` does. Source: implementer report, backlog property-tests-for-parsers.
+ * Quotes one argv element as a shell word, including `$'...'` ANSI-C quoting.
  */
 export function quoteShellArg(rng, arg) {
   if (/^[A-Za-z0-9_./:-]+$/.test(arg) && !/^[A-Za-z_][A-Za-z0-9_]*=/.test(arg) && !/^__HEREDOC_\d+__$/.test(arg)) {
@@ -347,7 +344,19 @@ export function quoteShellArg(rng, arg) {
     if (mode === 1) return `'${arg}'`;
     return `"${arg}"`;
   }
-  if (!/['\n\r]/.test(arg)) return `'${arg}'`;
+  if (!/['\n\r]/.test(arg) && rng.bool(0.5)) return `'${arg}'`;
+  if (rng.bool(0.5)) {
+    let out = "$'";
+    for (const ch of arg) {
+      if (ch === '\\') out += '\\\\';
+      else if (ch === "'") out += "\\'";
+      else if (ch === '\n') out += '\\n';
+      else if (ch === '\r') out += '\\r';
+      else if (ch === '\t') out += '\\t';
+      else out += ch;
+    }
+    return `${out}'`;
+  }
   let out = '"';
   for (const ch of arg) {
     if (ch === '\\' || ch === '"' || ch === '$' || ch === '`') out += `\\${ch}`;
@@ -365,6 +374,8 @@ export function genShellArgv(rng, { minArgs = 1, maxArgs = 6 } = {}) {
       argv.push(`--${genFmKey(rng)}`);
     } else if (rng.bool(0.3)) {
       argv.push(`--${genFmKey(rng)}=${rng.str(SHELL_WORD_CHARS, 1, 10)}`);
+    } else if (rng.bool(0.15)) {
+      argv.push(`${rng.str(SHELL_WORD_CHARS, 0, 4)}'<<${rng.str('abcdefghijklmnopqrstuvwxyz', 1, 5)}`);
     } else {
       argv.push(rng.str(SHELL_ARG_CHARS, 1, 16));
     }

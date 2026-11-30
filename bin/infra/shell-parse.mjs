@@ -28,7 +28,13 @@ function extractHeredocs(s) {
       if (ch === '\\' && quote !== "'") { cleaned += ch; esc = true; continue; }
       if (quote) {
         cleaned += ch;
-        if (ch === quote) quote = '';
+        if (ch === (quote === "$'" ? "'" : quote)) quote = '';
+        continue;
+      }
+      if (ch === '$' && (line[i + 1] === "'" || line[i + 1] === '"')) {
+        quote = line[i + 1] === "'" ? "$'" : '"';
+        cleaned += ch + line[i + 1];
+        i++;
         continue;
       }
       if (ch === '"' || ch === "'") { cleaned += ch; quote = ch; continue; }
