@@ -249,10 +249,10 @@ export function spawnRole({ role, runDir, bank = join(runDir, '..'), prompt, tim
     c.on('error', e => fin({ ok: false, code: null, error: e.message }));
     c.on('close', code => {
       save();
-      if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true });
-      if (stuck) return fin({ ok: false, code, error: stuck, stuck: true, costUnknown: true });
-      const res = /** @type {SpawnRoleResult} */ ({ ok: code === 0, code });
       const model = initModel(out);
+      if (timedOut) return fin({ ok: false, code, error: 'timeout', costUnknown: true, ...(model !== undefined && { model }) });
+      if (stuck) return fin({ ok: false, code, error: stuck, stuck: true, costUnknown: true, ...(model !== undefined && { model }) });
+      const res = /** @type {SpawnRoleResult} */ ({ ok: code === 0, code });
       if (model !== undefined) res.model = model;
       const p = parseResult(out);
       if (code !== 0) res.error = (!p.ok && p.error !== 'no result entry' ? p.error : tail(err.trim())) || `exit ${code}`;

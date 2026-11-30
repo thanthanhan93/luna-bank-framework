@@ -219,6 +219,24 @@ test('spawnRole: returns model from the first system init event, undefined when 
 
   const noInit = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify(RESULT)); c.emit('close', 0); }) });
   assert.equal(noInit.model, undefined);
+
+  const jsonArray = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify([{ type: 'system', subtype: 'init', model: 'array-model' }, ...RESULT])); c.emit('close', 0); }) });
+  assert.equal(jsonArray.model, 'array-model');
+
+  const nonString = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify([{ type: 'system', subtype: 'init', model: 123 }, ...RESULT])); c.emit('close', 0); }) });
+  assert.equal(nonString.model, undefined);
+
+  const emptyModel = await callSpawnRole({ ...base, spawnImpl: fakeSpawn(c => { c.stdout.emit('data', JSON.stringify([{ type: 'system', subtype: 'init', model: '' }, ...RESULT])); c.emit('close', 0); }) });
+  assert.equal(emptyModel.model, undefined);
+});
+
+test('spawnRole: timeout path preserves init model when system init event was emitted', async () => {
+  const base = { role: /** @type {CurateRole} */ ('writer'), runDir: tmp(), bank: tmp(), prompt: 'p' };
+  const initLine = JSON.stringify({ type: 'system', subtype: 'init', model: 'role-strong[1m]' }) + '\n';
+  const r = await callSpawnRole({ ...base, timeoutMs: 20, spawnImpl: fakeSpawn(c => c.stdout.emit('data', initLine)) });
+  assert.equal(r.ok, false);
+  assert.equal(r.error, 'timeout');
+  assert.equal(r.model, 'role-strong[1m]');
 });
 
 test('spawnRole: success, nonzero exit, timeout', async () => {
