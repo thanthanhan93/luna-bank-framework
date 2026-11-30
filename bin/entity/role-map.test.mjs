@@ -57,9 +57,9 @@ test('writeRoleEntry and readRoleEntry: atomic write, cache gitignore, validatio
   assert.equal(readRoleEntry('term_arr', bank), null);
 
   assert.throws(() => writeRoleEntry('', 'lead', { bank }), /invalid terminal handle: $/);
-  assert.throws(() => writeRoleEntry(null, 'lead', { bank }), /invalid terminal handle: $/);
+  assert.throws(() => writeRoleEntry(/** @type {string} */ (/** @type {unknown} */ (null)), 'lead', { bank }), /invalid terminal handle: $/);
   assert.throws(() => writeRoleEntry('term_ok', '', { bank }), e => e instanceof Error && e.message === `unknown role: ; use ${ROLES.join(' | ')}`);
-  assert.throws(() => writeRoleEntry('term_ok', null, { bank }), /unknown role: ; use /);
+  assert.throws(() => writeRoleEntry('term_ok', /** @type {string} */ (/** @type {unknown} */ (null)), { bank }), /unknown role: ; use /);
 
   assert.equal(orcaTerminalHandle({ ORCA_TERMINAL_HANDLE: ' term_1 ' }), 'term_1');
   assert.equal(orcaTerminalHandle({}), '');
@@ -149,10 +149,11 @@ test('readRoleEntry, recordRoleMiss, resolveHandleRole, readSessionRoles edge ca
   writeFileSync(roleEntryPath('h-num-h', bank), JSON.stringify({ handle: 123, role: 'implementer' }));
   assert.deepEqual(readRoleEntry('h-num-h', bank), { handle: 'h-num-h', role: 'implementer', mode: 'worker', registeredAt: '' });
   writeFileSync(roleEntryPath('h-diff', bank), JSON.stringify({ handle: 'other-h', role: 'implementer' }));
-  assert.equal(readRoleEntry('h-diff', bank).handle, 'other-h');
+  assert.equal(/** @type {NonNullable<ReturnType<typeof readRoleEntry>>} */ (readRoleEntry('h-diff', bank)).handle, 'other-h');
 
+  /** @type {string[]} */
   const errs = [];
-  t.mock.method(console, 'error', m => errs.push(m));
+  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
   recordRoleMiss({ bank });
   assert.match(errs[0], /miss for \(empty\) after 0ms; failing open/);
   recordRoleMiss({ handle: 'h1', waitedMs: 5, source: 'hook', bank });
@@ -195,10 +196,11 @@ test('readRoleEntry, recordRoleMiss, resolveHandleRole, readSessionRoles edge ca
 
 test('resolveHandleRole: deterministic waitMs/pollMs clamping and zero-wait boundary', async t => {
   const bank = mkbank();
+  /** @type {number[]} */
   const steps = [];
   let now = 1000;
   t.mock.method(Date, 'now', () => now);
-  t.mock.method(globalThis, 'setTimeout', (fn, ms) => {
+  t.mock.method(globalThis, 'setTimeout', (/** @type {() => void} */ fn, /** @type {number} */ ms) => {
     steps.push(ms);
     now += ms;
     fn();

@@ -115,7 +115,7 @@ test('isOverview, extractFactSource, stripInvalidFacts, noteProblems edge cases'
   assert.equal(extractFactSource("a (source: user's (a))"), "user's (a)");
   assert.equal(extractFactSource('a (source: unclosed'), '');
 
-  assert.equal(stripInvalidFacts(null), '');
+  assert.equal(stripInvalidFacts(/** @type {string} */ (/** @type {unknown} */ (null))), '');
   assert.equal(
     stripInvalidFacts('---\ninvalid_at: 2026-01-01\n---\n- Keep\n- Drop (invalid_at: 2026-01-01)\n'),
     '---\ninvalid_at: 2026-01-01\n---\n- Keep\n'

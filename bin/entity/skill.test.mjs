@@ -373,10 +373,10 @@ test('learnedSkillItem, learnedSkills, and lintSkills default scopes', () => {
 });
 
 test('matchCommand, commandText, runsCommand, matchCommandProblem', () => {
-  assert.equal(matchCommand(null), null);
+  assert.equal(matchCommand(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (null))), null);
   assert.equal(matchCommand({ 'match-command': '' }), null);
   assert.equal(matchCommand({ 'match-command': 123 }), null);
-  const re = matchCommand({ 'match-command': '^git\\s+push' });
+  const re = /** @type {RegExp} */ (matchCommand({ 'match-command': '^git\\s+push' }));
   assert.equal(re.flags, 'm');
   assert.equal(runsCommand(re, 'echo ok\ngit push origin main'), true);
   assert.equal(runsCommand(re, 'echo "git push"'), false);

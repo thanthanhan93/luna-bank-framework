@@ -56,8 +56,9 @@ test('appendFinding writes jsonl entries read and counted by readFindings and co
 
 test('readFindings is silent on ENOENT and logs non-ENOENT read errors', t => {
   const dir = tmp();
+  /** @type {string[]} */
   const errs = [];
-  t.mock.method(console, 'error', m => errs.push(m));
+  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
   try {
     assert.deepEqual(readFindings(dir), []);
     assert.equal(errs.length, 0);

@@ -408,7 +408,7 @@ test('recordDecisions: a live ledger lock makes the writer throw after the wait;
 });
 
 test('norm, decisionKey, validateDecision exact messages, and recordDecisions multi-error', () => {
-  assert.deepEqual(validateDecision(null), ['not an object']);
+  assert.deepEqual(validateDecision(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ (null))), ['not an object']);
   assert.deepEqual(validateDecision(/** @type {Record<string, unknown>} */ (/** @type {unknown} */ ([]))), ['not an object']);
   assert.deepEqual(validateDecision({}), [
     "layer 'undefined' must be rule|note|skill",
@@ -429,7 +429,7 @@ test('norm, decisionKey, validateDecision exact messages, and recordDecisions mu
   const d1 = ruleDecline({ summary: '  Hello   World  ' });
   const d2 = ruleDecline({ summary: 'hello world' });
   assert.equal(decisionKey(d1), decisionKey(d2));
-  assert.notEqual(decisionKey({ ...d1, target: undefined }), decisionKey({ ...d1, target: 'x' }));
+  assert.notEqual(decisionKey({ ...d1, target: /** @type {string} */ (/** @type {unknown} */ (undefined)) }), decisionKey({ ...d1, target: 'x' }));
 
   const bank = mkbank();
   assert.throws(() => recordDecisions([/** @type {Parameters<typeof recordDecisions>[0][number]} */ (/** @type {unknown} */ ({}))], bank), /; /);

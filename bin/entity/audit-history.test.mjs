@@ -32,8 +32,9 @@ test('unknown kind throws on append', () => {
 
 test('read skips torn lines and unknown kinds; check mode throws on a bad row', t => {
   const b = tmp(), f = join(b, HISTORY_REL);
+  /** @type {string[]} */
   const errs = [];
-  t.mock.method(console, 'error', m => errs.push(m));
+  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
   assert.deepEqual(readHistory(b), []);
   assert.equal(errs.length, 0);
   mkdirSync(join(f, '..'), { recursive: true });
@@ -77,8 +78,9 @@ test('migrate: a line whose kind is an array is not merged', () => {
 });
 
 test('migrate: only rows the new file lacks are appended; a reappearing old file merges again without duplicates', t => {
+  /** @type {string[]} */
   const errs = [];
-  t.mock.method(console, 'error', m => errs.push(m));
+  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
   const b = tmp(), shared = row('snapshot', '2026-W40');
   put(b, `audit/history.jsonl`, `${shared}\n`);
   put(b, `${OLD}/history.jsonl`, `${shared}\nnull\n123\n${row('snapshot', '2026-W41')}\n{torn\n${row('nope', 'k')}\n`);
@@ -134,8 +136,9 @@ test('judgeDir, isoWeek, lastEndedWeek, weekBounds', () => {
 
 test('lastSnapshotAt: returns latest non-partial finite snapshot timestamp, skips malformed/partial, logs bad lines', t => {
   const b = tmp();
+  /** @type {string[]} */
   const errs = [];
-  t.mock.method(console, 'error', m => errs.push(m));
+  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
   assert.equal(lastSnapshotAt(b), null);
   assert.equal(errs.length, 0);
   put(b, HISTORY_REL, [
@@ -187,8 +190,10 @@ test('appendRows and migrateAudit handle missing trailing newline and empty hist
   put(b4, `${OLD}/history.jsonl`, '');
   assert.equal(migrateAudit(b4).merged, 0);
 
-  const b5 = tmp(), errs = [];
-  t.mock.method(console, 'error', m => errs.push(m));
+  const b5 = tmp();
+  /** @type {string[]} */
+  const errs = [];
+  t.mock.method(console, 'error', (/** @type {string} */ m) => errs.push(m));
   put(b5, `${OLD}/other.jsonl`, 'x\n');
   assert.deepEqual(migrateAudit(b5), { moved: ['other.jsonl'], merged: 0 });
   assert.equal(errs.length, 0);

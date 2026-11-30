@@ -193,7 +193,7 @@ test('extractSignals, stubToolErrors, stubLogWrites, stubTranscript, stubItem, s
   assert.deepEqual(stubToolErrors('signals:\n- other signal\n- tool errors: 3\n'), { count: 3, lines: [] });
 
   assert.deepEqual(stubLogWrites('bank writes:\n- work/p/log/archive/a.md\n- other/x.md\n'), ['a.md']);
-  assert.deepEqual(stubTranscript(null), { value: '', path: '' });
+  assert.deepEqual(stubTranscript(/** @type {string} */ (/** @type {unknown} */ (null))), { value: '', path: '' });
   assert.equal(stubTranscript('transcript: ~/foo.jsonl\n').path.endsWith('/foo.jsonl'), true);
   assert.equal(stubTranscript('transcript: ~/foo.jsonl\n').path.startsWith('~'), false);
   assert.equal(stubTranscript('transcript: ~foo\n').path.endsWith('/foo'), true);

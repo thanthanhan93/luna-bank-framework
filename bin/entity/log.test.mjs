@@ -88,7 +88,7 @@ test('archivedLog, logOf, logOpenMs, section, logBacklogId, isPiStub blank lines
   assert.equal(logPlatform('session: 12345678\n'), 'claude-code');
   assert.equal(logPlatform('session: 12345678\ntranscript: /x/.pi/agent/sessions/s.jsonl\n'), 'unknown');
 
-  assert.throws(() => closeLogFile(null), /file not found: null/);
+  assert.throws(() => closeLogFile(/** @type {string} */ (/** @type {unknown} */ (null))), /file not found: null/);
   assert.throws(() => closeLogFile('/nonexistent/file.md'), /file not found/);
   const d = tmp();
   const f = join(d, 'l.md');

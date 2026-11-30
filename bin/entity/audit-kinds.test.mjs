@@ -23,7 +23,7 @@ test('wrong type names the field', () => {
 test('unknown kind', () => assert.deepEqual(checkRow('nope', {}), ['unknown kind nope']));
 
 test('every kind accepts its sample row', () => {
-  for (const k of Object.keys(KIND_TABLE)) {
+  for (const k of /** @type {Array<keyof typeof KIND_TABLE>} */ (Object.keys(KIND_TABLE))) {
     assert.equal(KIND_TABLE[k].name, k);
     assert.deepEqual(checkRow(k, sampleRow(k)), [], k);
   }

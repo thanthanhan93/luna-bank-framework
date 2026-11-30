@@ -631,7 +631,7 @@ test('listDoneIn, claimedBy, readProjectItems, doneBranch, notesOf, commentsOf, 
   assert.deepEqual(projItems.find(x => x.id === 'a'), { id: 'a', done: true, kind: 'fix', measure: 'm1', cause: '' });
   assert.deepEqual(projItems.find(x => x.id === 'mine'), { id: 'mine', done: false, kind: '', measure: '', cause: 'c1' });
 
-  assert.equal(doneBranch(null), '');
+  assert.equal(doneBranch(/** @type {string} */ (/** @type {unknown} */ (null))), '');
   assert.equal(doneBranch('Done: first\nDone: second, branch feat-x\n'), 'feat-x');
   assert.equal(notesOf('## Notes\nhello\n## Other\nx'), 'hello');
   assert.equal(notesOf('no notes'), '');
@@ -963,7 +963,7 @@ test('backlog round 3: claimKey, paths, doneItems default/boundary, doneParents 
     cwd: tmp(), env: { ...process.env, MEMORY_BANK: b4 }, encoding: 'utf8',
   });
   assert.equal(r4.status, 0, r4.stderr);
-  const res4 = JSON.parse(r4.stdout.trim());
+  const res4 = /** @type {{ items: Array<{ id: string, kind: string, dispatch: string, reason: string, drift: string, cachedAt: string, checkout: string, linked: string, pr?: number, state?: string }>, laneDef: string, laneReady: string, laneBoth: string }} */ (JSON.parse(r4.stdout.trim()));
   const by4 = Object.fromEntries(res4.items.map(x => [x.id, x]));
   assert.equal(by4.ch.kind, 'chore');
   assert.equal(by4.ch.dispatch, '');

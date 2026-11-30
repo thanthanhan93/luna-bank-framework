@@ -184,34 +184,34 @@ test('clipUtf8, detectCli, appendAction, parseSinceMs, readActions edge cases', 
     // numeric now, HEAD branch, empty/array meta, exact maxBytes detail, multi-byte UTF-8 boundary
     const ts = Date.parse('2026-11-02T12:00:00.000Z');
     const exact = 'a'.repeat(maxBytes);
-    const r1 = appendAction(
+    const r1 = /** @type {NonNullable<ReturnType<typeof appendAction>>} */ (appendAction(
       { project: 'p', action: 'act', branch: 'HEAD', detail: exact, meta: {} },
       { bank, cwd: bank, env: {}, now: asDate(ts) }
-    );
+    ));
     assert.equal(r1.detail, exact);
     assert.equal(r1.item, '');
     assert.equal('meta' in r1, false);
 
     const overAscii = 'a'.repeat(maxBytes + 1);
-    const r2 = appendAction(
+    const r2 = /** @type {NonNullable<ReturnType<typeof appendAction>>} */ (appendAction(
       { project: 'p', action: 'act', detail: overAscii, meta: /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (['x'])) },
       { bank, cwd: bank, env: {}, now: asDate(ts + 1000) }
-    );
+    ));
     assert.ok(Buffer.byteLength(r2.detail, 'utf8') <= maxBytes);
     assert.ok(r2.detail.endsWith('…'));
     assert.equal('meta' in r2, false);
 
     const utf8Straddle = 'a'.repeat(maxBytes - 4) + 'ééé';
-    const r3 = appendAction(
+    const r3 = /** @type {NonNullable<ReturnType<typeof appendAction>>} */ (appendAction(
       { project: 'p', action: 'act', detail: utf8Straddle, meta: { ok: 1 } },
       { bank, cwd: bank, env: {}, now: asDate(ts + 2000) }
-    );
+    ));
     assert.ok(Buffer.byteLength(r3.detail, 'utf8') <= maxBytes);
     assert.equal(r3.detail.includes('\uFFFD'), false);
     assert.deepEqual(r3.meta, { ok: 1 });
 
     // non-git cwd falls back to '?'
-    const r4 = appendAction({ project: 'p', action: 'act' }, { bank, cwd: bank, env: {}, now: asDate(ts + 3000) });
+    const r4 = /** @type {NonNullable<ReturnType<typeof appendAction>>} */ (appendAction({ project: 'p', action: 'act' }, { bank, cwd: bank, env: {}, now: asDate(ts + 3000) }));
     assert.equal(r4.branch, '?');
 
     assert.equal(actionLedgerFile('p', asDate(ts), bank).endsWith('2026-11.jsonl'), true);
@@ -233,10 +233,10 @@ test('clipUtf8, detectCli, appendAction, parseSinceMs, readActions edge cases', 
 test('clipUtf8: exact clipped output at byte boundaries (ascii and split multibyte)', () => {
   const bank = mkdtempSync(join(tmpdir(), 'al-clip-'));
   try {
-    const append = (detail, max) => appendAction(
+    const append = (/** @type {string} */ detail, /** @type {number} */ max) => /** @type {NonNullable<ReturnType<typeof appendAction>>} */ (appendAction(
       { project: 'p', action: 'act', detail },
       { bank, cwd: bank, env: { BANK_LEDGER_DETAIL_MAX_BYTES: String(max) }, now: asDate(Date.parse('2026-11-02T12:00:00.000Z')) },
-    );
+    ));
 
     // maxBytes below the suffix cost clips to the suffix alone
     const tiny = append('abcdef', 2);
@@ -275,17 +275,17 @@ test('appendAction: role falls back to ?, branch HEAD/? never claims, bad JSONL 
     writeFileSync(join(back, 'b.md'), 'x\n');
     writeFileSync(join(back, 'b.claim'), '?\n');
     const ts = Date.parse('2026-11-02T12:00:00.000Z');
-    const append = branch => appendAction(
+    const append = (/** @type {string} */ branch) => /** @type {NonNullable<ReturnType<typeof appendAction>>} */ (appendAction(
       { project: 'p', action: 'act', branch },
       { bank, cwd: bank, env: {}, now: asDate(ts) },
-    );
+    ));
     const r = append('main');
     assert.equal(r.role, '?');
     assert.equal(r.item, '');
     assert.equal(append('HEAD').item, '');
     assert.equal(append('?').item, '');
     // a handle with no registered role entry also falls back to ?
-    assert.equal(appendAction({ project: 'p', action: 'act', branch: 'main', actor: 'solo' }, { bank, cwd: bank, env: {}, now: asDate(ts) }).role, '?');
+    assert.equal(/** @type {NonNullable<ReturnType<typeof appendAction>>} */ (appendAction({ project: 'p', action: 'act', branch: 'main', actor: 'solo' }, { bank, cwd: bank, env: {}, now: asDate(ts) })).role, '?');
 
     // bad JSONL rows (scalar, string, null) are skipped, good rows kept
     writeFileSync(actionLedgerFile('p', asDate(ts), bank), '"str"\n5\nnull\n', { flag: 'a' });

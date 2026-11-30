@@ -206,10 +206,10 @@ test('pidAlive, readSessionPids, sessionEnded, logState edge cases', () => {
   const mtime = new Date(now - 10 * MIN);
   utimesSync(fullPath, mtime, mtime);
   const exactClosed = { fm: { session: 's-fm', closed: new Date(mtime.getTime() - 5000).toISOString() }, raw: '' };
-  assert.equal(logState(fullPath, f, exactClosed, now).isClosed, true);
+  assert.equal(/** @type {NonNullable<ReturnType<typeof logState>>} */ (logState(fullPath, f, exactClosed, now)).isClosed, true);
   const livePids = { bySession: new Map([['s-fm', 'live'], ['s-raw', 'live']]) };
-  assert.equal(logState(fullPath, f, { fm: { session: 's-fm' }, raw: '' }, now + 5 * H, { pids: livePids }).ended, false);
-  assert.equal(logState(fullPath, f, { fm: {}, raw: 'session: s-raw\n' }, now + 5 * H, { pids: livePids }).ended, false);
+  assert.equal(/** @type {NonNullable<ReturnType<typeof logState>>} */ (logState(fullPath, f, { fm: { session: 's-fm' }, raw: '' }, now + 5 * H, { pids: livePids })).ended, false);
+  assert.equal(/** @type {NonNullable<ReturnType<typeof logState>>} */ (logState(fullPath, f, { fm: {}, raw: 'session: s-raw\n' }, now + 5 * H, { pids: livePids })).ended, false);
 });
 
 test('recentData and recentLines: sorts projects (current first) and entries, formats closed/archived/open and clipped intent', () => {
@@ -217,8 +217,8 @@ test('recentData and recentLines: sorts projects (current first) and entries, fo
   const now = Date.now(), h1 = 3600 * 1000, d1 = 24 * h1;
   const openDt = new Date(now - 2 * h1), closedSame = new Date(now - h1);
   const prevDayOpen = new Date(now - 2 * d1), closedNext = new Date(now - d1);
-  const pad = n => String(n).padStart(2, '0');
-  const tag = dt => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}-${pad(dt.getHours())}${pad(dt.getMinutes())}`;
+  const pad = (/** @type {number} */ n) => String(n).padStart(2, '0');
+  const tag = (/** @type {Date} */ dt) => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}-${pad(dt.getHours())}${pad(dt.getMinutes())}`;
   const put = mkput(0);
 
   // proj-me (current repo): open log, closed same-day log with long-intent backlog item, archived log without close time, stub with started only
@@ -239,7 +239,7 @@ test('recentData and recentLines: sorts projects (current first) and entries, fo
     `import { recentData, recentLines } from ${JSON.stringify(mod)}; console.log(JSON.stringify({ data: recentData(7), lines: recentLines(7, ${now}).lines }));`,
   ], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  const { data, lines } = JSON.parse(r.stdout);
+  const { data, lines } = /** @type {{ data: Array<{ proj: string, entries: Array<{ f: string, stub?: boolean, noise?: boolean, item?: string, run?: string }> }>, lines: string[] }} */ (JSON.parse(r.stdout));
 
   assert.deepEqual(data.map(d => d.proj), ['proj-me', 'alpha']);
   const meEntries = data[0].entries;
@@ -267,7 +267,7 @@ test('recentData and recentLines: sorts projects (current first) and entries, fo
     `Date.now = () => ${now}; const { recentData } = await import(${JSON.stringify(mod)}); console.log(JSON.stringify(recentData(7)));`,
   ], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
   assert.equal(boundary.status, 0, boundary.stderr);
-  const boundaryData = JSON.parse(boundary.stdout);
+  const boundaryData = /** @type {Array<{ proj: string }>} */ (JSON.parse(boundary.stdout));
   assert.equal(boundaryData.some(d => d.proj === 'proj-me'), true);
 
   // Add a log whose closed === now - 7 * DAY_MS (exact since boundary)
@@ -278,6 +278,6 @@ test('recentData and recentLines: sorts projects (current first) and entries, fo
     `Date.now = () => ${now}; const { recentData } = await import(${JSON.stringify(mod)}); console.log(JSON.stringify(recentData(7)));`,
   ], { cwd: repo, env: { ...process.env, MEMORY_BANK: bank }, encoding: 'utf8' });
   assert.equal(boundary2.status, 0, boundary2.stderr);
-  const meEdge = JSON.parse(boundary2.stdout).find(d => d.proj === 'proj-me');
-  assert.equal(meEdge.entries.some(e => e.f.endsWith('-exact-since.md')), true);
+  const meEdge = /** @type {Array<{ proj: string, entries: Array<{ f: string }> }>} */ (JSON.parse(boundary2.stdout)).find(d => d.proj === 'proj-me');
+  assert.equal(/** @type {NonNullable<typeof meEdge>} */ (meEdge).entries.some(e => e.f.endsWith('-exact-since.md')), true);
 });

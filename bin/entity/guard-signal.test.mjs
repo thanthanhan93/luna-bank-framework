@@ -268,9 +268,10 @@ test('signalStem, signalPlatform, clip surrogate, shape, prune boundary, withFil
   const surr = 'a'.repeat(DETAIL_MAX - 1) + '\uD83D\uDE00';
   assert.equal(appendSignal({ guard: 'g', kind: 'run', detail: surr }, { bank: b, sid: 's1', now: NOW }), true);
   let sigs = readSignals(b, { withFile: true });
-  assert.equal(sigs[0].detail.length, DETAIL_MAX - 1);
+  assert.equal(/** @type {string} */ (sigs[0].detail).length, DETAIL_MAX - 1);
   assert.equal(sigs[0].version, '');
-  assert.equal(sigs[0].file, `${today(NOW)}-s1`);
+  const firstSig = /** @type {{ file: string }} */ (/** @type {unknown} */ (sigs[0]));
+  assert.equal(firstSig.file, `${today(NOW)}-s1`);
 
   // Prune cutoff boundary: exactly signal_days ago is kept, older is pruned
   const days = cfgDefault('windows.signal_days');
