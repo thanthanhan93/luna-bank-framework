@@ -497,3 +497,39 @@
 .md-footer-meta {
   background-color: var(--guide-surface);
 }
+
+/* ---------- Home overview strip & card hover ---------- */
+
+.lb-cards.grid.cards > ul > li {
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.lb-cards.grid.cards > ul > li:hover {
+  border-color: var(--md-accent-fg-color);
+  transform: translateY(-2px);
+}
+
+.lb-overview {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 0.9rem 1.2rem;
+  margin: 1.5rem 0;
+  border: 1px solid var(--guide-border);
+  border-left: 4px solid var(--md-accent-fg-color);
+  border-radius: 10px;
+  background: var(--guide-surface);
+}
+
+.lb-overview p {
+  margin: 0;
+  flex: 1;
+}
+
+.lb-overview .md-button {
+  margin: 0;
+  border-radius: 8px;
+  color: var(--md-accent-fg-color);
+  border-color: var(--md-accent-fg-color);
+}

@@ -37,6 +37,8 @@ Guide pages are Markdown; use these Material blocks so a reader scans before rea
 |---|---|
 | What the page is about, read in 10 seconds | `!!! abstract` at the top |
 | Roles, components or parts side by side | grid cards (`<div class="grid cards" markdown>`), 1-2 lines each, with a `:material-…:` icon |
+| Home overview strip | `<div class="lb-overview" markdown>` with icon, one-line summary, and `.md-button` link |
+| Home card grid | `<div class="grid cards lb-cards" markdown>` grouped by nav tab (no hero block on home) |
 | A worked example in steps | content tabs (`=== "1. …"`), one step per tab |
 | Detail the overview does not need | collapsible `??? info "…"` under the item it details |
 | Background the reader need not act on | `!!! tip` |

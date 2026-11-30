@@ -1959,6 +1959,22 @@ test('serve: /guide/<subpage>/ serves <subpage>/index.html while asset dirs with
   } finally { srv.kill(); }
 });
 
+test('serve: /overview/ serves docs/overview/*.html and blocks traversal', async () => {
+  const repo = tmp('srv-ov-'), bank = tmp('srv-ovbank-');
+  mkdirSync(join(repo, 'docs', 'overview'), { recursive: true });
+  writeFileSync(join(repo, 'docs', 'overview', '01-component-map.html'), '<h1>map</h1>');
+  const { srv, port, base } = await startSrv(bank, { BANK_REPO_ROOT: repo, BANK_TRASH: join(tmp(), 'trash') });
+  try {
+    const ok = await fetch(base + '/overview/01-component-map.html');
+    assert.equal(ok.status, 200);
+    assert.match(ok.headers.get('content-type'), /text\/html/);
+    assert.equal(await ok.text(), '<h1>map</h1>');
+    assert.equal((await fetch(base + '/overview/')).status, 404);
+    assert.equal((await fetch(base + '/overview/missing.html')).status, 404);
+    assert.equal(await raw(port, '/overview/../../bin/feature/serve.mjs', `127.0.0.1:${port}`), 404, 'traversal outside docs/overview 404s');
+  } finally { srv.kill(); }
+});
+
 test('serve: POST /api/dashboard/regenerate generates a dashboard file and /api/dashboard serves it', async () => {
   const bank = tmp('srv-rbank-');
   const { srv, base } = await startSrv(bank, { BANK_TRASH: join(tmp(), 'trash') });

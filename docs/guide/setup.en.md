@@ -1,0 +1,65 @@
+# Setup and Uninstall
+
+!!! abstract "10-second summary"
+    `node bin/bank.mjs setup` initializes the bank repository (if missing), creates the `bank` command, links skills/commands/agents/rules, and configures plugins for CLIs present on the machine.
+    Use `--dry` to preview all actions without writing to disk; use `bank uninstall` to remove all framework symlinks and plugins without touching bank data.
+    Authoritative sources: `README.md` (Setup and Uninstall), `AGENTS.md`, `adapters/agy/README.md`, and `docs/spec/memory/adapters.md`.
+
+## Running `bank setup`
+
+Requires **Node.js ≥ 22.5** and **git**. Clone the framework repository and run once:
+
+```sh
+git clone https://github.com/thanthanhan93/luna-bank-framework
+cd luna-bank-framework
+node bin/bank.mjs setup          # add --dry to preview
+```
+
+The command prints per-item statuses (`ok`, `created`, `updated`, `installed`, `relinked`, `removed`, `conflict`, `failed`) and exits `1` on a regular-file conflict, failed `pstack` pin, failed dependency download, or failed `bank check`.
+
+!!! tip "Never overwrites regular files"
+    The link step never overwrites existing symlinks or regular files. If the target path is a regular file, setup leaves it untouched and reports `conflict`. For network-fetched dependency skills (`9router-web-search`, `9router-web-fetch`), a successful download replaces the previous copy and reports `overwritten`; offline runs keep a valid existing copy.
+
+### What `bank setup` does
+
+1. **Initializes the bank at `~/bank`** (if none exists): creates `rules/global`, `knowledge/global`, `skills/global`, `guards/global`, `work`, and runs `git init`. To use an existing bank, clone it to `~/bank` before running setup.
+2. **Links config pointers**: creates `~/.config/luna-bank/framework` pointing to the framework repo and `~/.config/luna-bank/bank` pointing to the bank; links `~/.local/bin/bank` to `bin/bank.mjs` so `bank <cmd>` works directly.
+3. **Links skills and curate agents**: links every directory containing `SKILL.md` under `prompts/skills/` and `prompts/commands/` into `$CLAUDE_CONFIG_DIR/skills` (default `~/.claude/skills`), cleaning broken or archived links; links `prompts/commands/curate/agents/*.md` into `~/.claude/agents/`.
+4. **Links global rules**: links `~/.claude/rules/bank` to `<bank>/rules/global`.
+5. **Installs or updates the Claude Code plugin**: runs `claude plugin marketplace add` and `claude plugin install luna-bank@luna-bank` (or `marketplace update` + `plugin update` when already installed). This plugin provides shared agents (`luna-bank:<name>`) and hooks from `hooks/hooks.json`.
+6. **Validates and pins `pstack`**: checks playbooks in `prompts/pstack/*.md`, pins the version in `prompts/pstack/version` across present CLIs, links `~/.agents/playbooks/{bank,orca}.md`, and writes `pstack-models.md` from `prompts/pstack/models.md`.
+7. **Configures `opencode` and git hooks**: when `~/.config/opencode` exists, links the plugin, shared agents, curate agents, and commands; links `hooks/git/{post-checkout,post-commit,post-merge}` into the checkout's shared git hooks directory; installs dependency skills and runs `bank check`.
+
+??? info "Environment overrides"
+    - `BANK_FRAMEWORK`: framework path used by hooks (default `~/.config/luna-bank/framework`).
+    - `MEMORY_BANK`: bank path (default `~/.config/luna-bank/bank`, falling back to `~/bank`).
+    - Tunable thresholds, timeouts, and default paths live in `config/defaults.json`, each with its own env override.
+
+## When to re-run `bank setup`
+
+- **After merging changes to `prompts/agents/*.md`**: Claude Code reads shared agents from the plugin cache (`luna-bank:<name>`), not live from the git checkout after merge, so re-run `bank setup` to refresh the plugin cache.
+- **Unlike `prompts/skills/` and `prompts/commands/`**: those two directories (plus `prompts/commands/curate/agents/`) are symlinked directly from the main checkout into `~/.claude/`, so changes take effect immediately on merge to `main`.
+
+## Supported CLIs
+
+The framework supports three CLIs sharing one bank; `bank setup` installs only what applies to the CLIs present on the machine:
+
+| Component | Claude Code | opencode | agy |
+|---|---|---|---|
+| **Skills & Commands** | `~/.claude/skills/<name>` (from `prompts/skills/` and `prompts/commands/`) | Shares `~/.claude/skills/` + `~/.config/opencode/commands/<name>.md` | Reads shared skills from `~/.agents/skills/` / workspace |
+| **Shared agents** | Plugin `luna-bank:<name>` (`prompts/agents/*.md`) | Symlinked to `~/.config/opencode/agents/` | — |
+| **Curate agents** | Symlinked to `~/.claude/agents/` (`prompts/commands/curate/agents/*.md`) | Symlinked to `~/.config/opencode/agents/` | — |
+| **Global rules** | Symlink `~/.claude/rules/bank` → `<bank>/rules/global` | Loaded via `context` hook | Loaded via `SessionStart` (`rules --global` for workers) |
+| **Hooks & Adapter** | Plugin `luna-bank` (`hooks/hooks.json`) | Symlink `~/.config/opencode/plugins/memory-bank.js` → `adapters/opencode/bank.js` | `luna-bank` entry in `~/.gemini/config/hooks.json` |
+| **pstack** | Marketplace `pstack-claude` + `~/.claude/pstack-models.md` | Plugin + `instructions` in `opencode.json` | `agy plugin install` when `~/.gemini` exists + `~/.gemini/pstack-models.md` |
+
+See [Hooks](hooks.md) for per-event parity and asymmetries across the three CLIs.
+
+## Verifying and uninstalling
+
+```sh
+bank check                                  # verify bank structure and context size (exit 0)
+claude plugin list | grep luna-bank         # confirm plugin on Claude Code
+```
+
+To uninstall, run `node bin/bank.mjs uninstall` (add `--dry` to preview). It removes all symlinks created by setup, removes the `luna-bank` entry from `~/.gemini/config/hooks.json`, and uninstalls the Claude Code plugin; it **never** deletes the bank repo, framework files, or foreign symlinks.
