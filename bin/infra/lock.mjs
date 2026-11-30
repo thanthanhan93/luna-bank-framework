@@ -5,19 +5,22 @@ import { randomUUID } from 'node:crypto';
 import { cfg } from './config.mjs';
 
 export const LOCK_NAME = 'bg.lock';
+/** @param {string} dir @param {...string} rest */
 export const lockPath = (dir, ...rest) => join(dir, LOCK_NAME, ...rest);
 
+/** @param {number} pid */
 function isPidDead(pid) {
   try { process.kill(pid, 0); return false; }
-  catch (e) { return e?.code === 'ESRCH'; }
+  catch (e) { return /** @type {NodeJS.ErrnoException} */ (e)?.code === 'ESRCH'; }
 }
 
+/** @param {string} dir @param {number} [now] @param {number} [pid] @param {number} [stale] */
 export function takeLock(dir, now = Date.now(), pid = process.pid, stale = cfg('curate.lock_stale_ms')) {
   const lock = lockPath(dir);
   mkdirSync(dir, { recursive: true });
   for (let i = 0; i < 2; i++) {
     let made = false;
-    try { mkdirSync(lock); made = true; } catch (e) { if (e.code !== 'EEXIST') return false; }
+    try { mkdirSync(lock); made = true; } catch (e) { if (/** @type {NodeJS.ErrnoException} */ (e)?.code !== 'EEXIST') return false; }
     if (made) {
       try { writeFileSync(join(lock, 'owner'), randomUUID()); writeFileSync(join(lock, 'pid'), String(pid)); return true; }
       catch { rmSync(lock, { recursive: true, force: true }); return false; }
@@ -32,13 +35,17 @@ export function takeLock(dir, now = Date.now(), pid = process.pid, stale = cfg('
   }
   return false;
 }
+/** @param {string} dir */
 export function lockToken(dir) {
   try { return readFileSync(lockPath(dir, 'owner'), 'utf8'); } catch { return null; }
 }
+/** @param {string} dir */
 export function lockPid(dir) {
   try { const n = Number(readFileSync(lockPath(dir, 'pid'), 'utf8')); return Number.isInteger(n) && n > 0 ? n : null; } catch { return null; }
 }
+/** @param {string} dir @param {string | null} token */
 export function releaseLock(dir, token) { if (token && lockToken(dir) === token) rmSync(lockPath(dir), { recursive: true, force: true }); }
+/** @param {string} dir @param {string | null} token @param {number} [now] @param {number | null} [pid] */
 export function refreshLock(dir, token, now = Date.now(), pid = process.pid) {
   if (!token || lockToken(dir) !== token) return false;
   const t = now / 1000;
@@ -47,11 +54,13 @@ export function refreshLock(dir, token, now = Date.now(), pid = process.pid) {
     utimesSync(lockPath(dir), t, t);
     return true;
   } catch (e) {
-    if (e?.code !== 'ENOENT') console.error(`bank: refreshLock: ${e.message}`);
+    const err = /** @type {NodeJS.ErrnoException} */ (e);
+    if (err?.code !== 'ENOENT') console.error(`bank: refreshLock: ${err?.message}`);
     return false;
   }
 }
 
+/** @template T @param {string} dir @param {() => T} fn @param {{ waitMs: number, staleMs: number, pollMs: number, label?: string }} opts @returns {T} */
 export function withLock(dir, fn, { waitMs, staleMs, pollMs, label = dir }) {
   const until = Date.now() + waitMs;
   while (!takeLock(dir, Date.now(), process.pid, staleMs)) {

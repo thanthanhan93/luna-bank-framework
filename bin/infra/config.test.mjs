@@ -42,6 +42,7 @@ test('defaults.json: new env names are unique, BANK_ prefixed, and match BANK_<K
 });
 
 const MODULE = new URL('./config.mjs', import.meta.url);
+/** @param {string} [fileText] */
 const copyTree = (fileText) => {
   const dir = mkdtempSync(join(tmpdir(), 'bank-config-'));
   mkdirSync(join(dir, 'bin/infra'), { recursive: true });
@@ -150,7 +151,7 @@ test('config.mjs: imports node builtins only', () => {
 });
 
 test('hooks.json: guard run hooks equal adapter_ms and every timeout is at least adapter_ms', () => {
-  const hooksJson = JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8'));
+  const hooksJson = /** @type {{ hooks: Record<string, { hooks?: { timeout?: number, command?: string }[] }[]> }} */ (JSON.parse(readFileSync(new URL('../../hooks/hooks.json', import.meta.url), 'utf8')));
   const allHooks = Object.values(hooksJson.hooks).flatMap((groups) => groups.flatMap((g) => g.hooks || []));
   const withTimeout = allHooks.filter((h) => h.timeout !== undefined);
   const guardHooks = allHooks.filter((h) => /\bguard run\b/.test(h.command || ''));
@@ -158,9 +159,11 @@ test('hooks.json: guard run hooks equal adapter_ms and every timeout is at least
   assert.ok(guardHooks.length > 0, 'expected guard run hooks');
   const adapterMs = cfgDefault('timeouts.adapter_ms');
   for (const h of guardHooks) {
+    assert.ok(h.timeout !== undefined, 'guard run hook has a timeout');
     assert.equal(h.timeout * 1000, adapterMs, `guard run hook timeout (${h.timeout}s) must equal timeouts.adapter_ms (${adapterMs}ms)`);
   }
   for (const h of withTimeout) {
+    assert.ok(h.timeout !== undefined, 'hook has a timeout');
     assert.ok(h.timeout * 1000 >= adapterMs, `hook timeout (${h.timeout}s) must be >= timeouts.adapter_ms (${adapterMs}ms)`);
   }
 });

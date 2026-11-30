@@ -25,9 +25,11 @@ test('worktrees: lists the main checkout and a linked worktree with branch and t
   g(repo, 'worktree', 'add', '-q', wt, '-b', 'feat-wt');
   const cd = realpathSync(join(repo, '.git'));
   const ws = worktrees(cd);
+  assert.ok(ws);
   assert.equal(ws.length, 2);
   assert.equal(ws[0].main, true);
   const w = ws.find(x => x.branch === 'feat-wt');
+  assert.ok(w);
   assert.equal(w.path, realpathSync(wt)); assert.equal(w.main, false);
   assert.ok(Math.abs(w.commitMs - Date.now()) < 120000);
   assert.equal(worktrees(join(tmp(), 'nope')), null);
@@ -41,11 +43,14 @@ test('worktrees: slash branch resolves commitMs, detached worktree has branch ""
   g(repo, 'worktree', 'add', '-q', slash, '-b', 'feat/x');
   g(repo, 'worktree', 'add', '-q', '--detach', det);
   const ws = worktrees(realpathSync(join(repo, '.git')));
+  assert.ok(ws);
   assert.equal(ws.length, 3);
   const s = ws.find(x => x.branch === 'feat/x');
+  assert.ok(s);
   assert.equal(s.path, realpathSync(slash));
   assert.ok(Math.abs(s.commitMs - Date.now()) < 120000);
   const d = ws.find(x => x.path === realpathSync(det));
+  assert.ok(d);
   assert.equal(d.branch, ''); assert.equal(d.commitMs, 0); assert.equal(d.main, false);
 });
 

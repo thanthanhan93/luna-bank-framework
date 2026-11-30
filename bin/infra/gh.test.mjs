@@ -27,6 +27,7 @@ const fake = () => {
   return { bin, cwd, log: join(dir, 'log') };
 };
 
+/** @param {string} fn @param {unknown[]} args @param {{ path: string, env?: Record<string, string> }} o */
 const call = (fn, args, { path, env = {} }) => {
   const r = spawnSync(process.execPath, ['--input-type=module', '-e',
     `import * as g from ${JSON.stringify(GH)}; process.stdout.write(JSON.stringify(g[${JSON.stringify(fn)}](...${JSON.stringify(args)})));`],
