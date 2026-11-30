@@ -12,6 +12,7 @@ import throughputMeasure from './audit/measure/backlog-throughput-and-merge-time
 
 const BANK_BIN = join(ROOT, 'bin', 'bank.mjs');
 
+/** @param {import('node:test').TestContext} t */
 function makeSandbox(t) {
   const root = mkdtempSync(join(tmpdir(), 'ledger-hook-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
@@ -44,6 +45,7 @@ function makeSandbox(t) {
   return { root, bank, repo, wt, proj, env };
 }
 
+/** @param {string} cli @param {string | Record<string, unknown>} payload @param {{ cwd: string, env: NodeJS.ProcessEnv }} opts */
 function runHook(cli, payload, { cwd, env }) {
   return spawnSync(process.execPath, [BANK_BIN, 'ledger-hook', '--cli', cli], {
     cwd,
@@ -275,6 +277,7 @@ test('recorded claude fixtures, command-position anchoring, target-project routi
   ]);
   const metrics = throughputMeasure.compute({}, { forever: { 'action-ledger': rows } });
   const dispatchMetric = metrics.find(m => m.suffix === 'dispatch');
+  assert.ok(dispatchMetric);
   assert.equal(dispatchMetric.value, 2);
 });
 

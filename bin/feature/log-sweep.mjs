@@ -14,6 +14,13 @@ import * as claudeSource from '../source/claude.mjs';
 import * as opencodeSource from '../source/opencode.mjs';
 import * as agySource from '../source/agy.mjs';
 
+/**
+ * @param {number} mtimeMs
+ * @param {number} lastRecordTs
+ * @param {{ closedMs: number } | null} rec
+ * @param {number} now
+ * @param {{ session?: string, pids?: ReturnType<typeof readSessionPids> | null }} [opts]
+ */
 export function eligible(mtimeMs, lastRecordTs, rec, now, { session = '', pids = null } = {}) {
   if (!sessionEnded({ session, isClosed: false, ageMs: now - mtimeMs, pids })) return false;
   if (rec === null) return true;
@@ -41,7 +48,9 @@ export function indexStubs(bank = BANK) {
   return out;
 }
 
+/** @param {string} bank */
 const seenFile = bank => join(cacheRoot(bank), 'sweep-seen');
+/** @param {string} bank */
 const lockDir = bank => join(cacheRoot(bank), 'sweep');
 
 export function readSeen(bank = BANK) {
@@ -55,6 +64,7 @@ export function readSeen(bank = BANK) {
   return out;
 }
 
+/** @param {Iterable<[string, number]>} entries @param {string} [bank] */
 export function markSeen(entries, bank = BANK) {
   try {
     initCacheDir(bank);
@@ -62,16 +72,17 @@ export function markSeen(entries, bank = BANK) {
     for (const [id, ms] of entries) { seen.delete(id); seen.set(id, ms); }
     writeFileSync(seenFile(bank), [...seen].slice(-cfg('windows.sweep_seen_max_sessions')).map(([id, ms]) => `${id} ${ms}`).join('\n') + '\n');
   } catch (e) {
-    console.error(`bank: sweep: ${e.message}`);
+    console.error(`bank: sweep: ${/** @type {Error} */ (e).message}`);
   }
 }
 
+/** @param {string} bank @param {number} now */
 function takeSweepLock(bank, now) {
   try { initCacheDir(bank); } catch { return ''; }
   return takeLock(lockDir(bank), now, process.pid, cfg('timeouts.sweep_lock_stale_ms')) ? lockToken(lockDir(bank)) || '' : '';
 }
 
-/** @param {{ writer?: (line: string) => boolean, bank?: string, now?: number, sources?: Array<typeof claudeSource | typeof opencodeSource | typeof agySource | { SWEEP_EVENT: string, idOf: (id: string) => string, list: (since: number) => Array<Record<string, unknown>> }> }} [opts] */
+/** @param {{ writer?: (line: string) => boolean, bank?: string, now?: number, sources?: Array<typeof claudeSource | typeof opencodeSource | typeof agySource | { SWEEP_EVENT: string, idOf: (id: string) => string, list: (since: number) => Array<{ session_id: string, mtimeMs: number, lastRecordTs: number, transcript_path: string, cwd: string }> }> }} [opts] */
 export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claudeSource, opencodeSource, agySource] } = {}) {
   const res = { scanned: 0, wrote: 0, skipped: 0 };
   let lock = '';
@@ -81,21 +92,22 @@ export function sweep({ writer, bank = BANK, now = Date.now(), sources = [claude
     if (!lock) return res;
     const since = now - cfg('windows.sweep_days') * DAY_MS, seen = readSeen(bank), index = indexStubs(bank), pids = readSessionPids({ bank });
     const todo = sources
-      .flatMap(src => (src === claudeSource ? claudeSource.recentTranscripts(since) : (src === opencodeSource || src === agySource) ? src.recentSessions(since) : /** @type {{ list: (since: number) => Array<Record<string, unknown>> }} */ (src).list(since)).map(c => ({ ...c, src })))
+      .flatMap(src => (src === claudeSource ? claudeSource.recentTranscripts(since) : (src === opencodeSource || src === agySource) ? src.recentSessions(since) : /** @type {{ list: (since: number) => Array<{ session_id: string, mtimeMs: number, lastRecordTs: number, transcript_path: string, cwd: string }> }} */ (src).list(since)).map(c => ({ ...c, src })))
       .filter(c => seen.get(c.session_id) !== c.mtimeMs && eligible(c.mtimeMs, c.lastRecordTs, index.get(c.session_id) ?? index.get(c.src.idOf(c.session_id)) ?? null, now, { session: c.session_id, pids }))
       .sort((a, b) => a.mtimeMs - b.mtimeMs)
       .slice(0, cfg('windows.sweep_cap_sessions'));
+    /** @type {Array<[string, number]>} */
     const noRecord = [];
     for (const c of todo) {
       res.scanned++;
       let wrote = false;
-      try { wrote = !!writer(JSON.stringify({ session_id: c.session_id, transcript_path: c.transcript_path, cwd: c.cwd, hook_event_name: c.src.SWEEP_EVENT })); } catch {}
+      try { wrote = !!(/** @type {(line: string) => boolean} */ (writer))(JSON.stringify({ session_id: c.session_id, transcript_path: /** @type {{ transcript_path?: string }} */ (c).transcript_path, cwd: c.cwd, hook_event_name: c.src.SWEEP_EVENT })); } catch {}
       if (wrote) res.wrote++;
       else { res.skipped++; noRecord.push([c.session_id, c.mtimeMs]); }
     }
     if (noRecord.length) markSeen(noRecord, bank);
   } catch (e) {
-    console.error(`bank: sweep: ${e.message}`);
+    console.error(`bank: sweep: ${/** @type {Error} */ (e).message}`);
   } finally {
     if (lock) try { releaseLock(lockDir(bank), lock); } catch {}
   }

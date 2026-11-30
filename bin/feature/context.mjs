@@ -21,6 +21,7 @@ export const PROTOCOL = new URL('../../prompts/protocol/protocol.md', import.met
 const GLOSSARY = new URL('../../prompts/protocol/glossary.md', import.meta.url);
 const BANK_BIN = fileURLToPath(new URL('../bank.mjs', import.meta.url));
 const BANK_REF = fileURLToPath(new URL('../../prompts/protocol/', import.meta.url)).replace(/\/$/, '');
+/** @param {string} t */
 const resolve = t => t.trim().replaceAll('${MEMORY_BANK:-$HOME/bank}', BANK).replaceAll('${BANK_BIN}', BANK_BIN).replaceAll('${BANK_REF}', BANK_REF);
 export const protocol = () => resolve(load2(PROTOCOL));
 export const glossary = () => resolve(load2(GLOSSARY));
@@ -28,9 +29,11 @@ export const glossaryOutput = () => (glossary() || `bank: glossary.md missing at
 export const protocolOutput = () => (protocol() || `bank: protocol.md missing at ${PROTOCOL.pathname}`) + '\n';
 const RULES_HEAD = '# Bank rules: lessons that apply to this work; follow them\n\n';
 const RULES_PAST_CAP = '\n\n# Bank rules past the output cap: Read each file now and follow it\n';
+/** @param {string} proj @param {boolean} [global] @param {number} [max] */
 export function rulesOutput(proj, global = false, max = Infinity) {
   const rs = /** @type {Array<[string, { body: string }]>} */ ([...(global ? rulesOf('global') : []), ...(proj ? rulesOf(proj) : [])]).map(([rel, p]) => [join(BANK, rel), p.body.trim()]).filter(([, b]) => b);
   if (!rs.length) return '\n';
+  /** @param {number} k */
   const out = k => RULES_HEAD + rs.slice(0, k).map(r => r[1]).join('\n\n') + (k < rs.length ? RULES_PAST_CAP + rs.slice(k).map(([f]) => `- ${f}`).join('\n') : '') + '\n';
   let k = rs.length;
   while (k > 0 && out(k).length >= max) k--;
@@ -38,11 +41,14 @@ export function rulesOutput(proj, global = false, max = Infinity) {
 }
 
 const MIN_MS = 6e4, HOUR_MS = 36e5, DAY_MS = 24 * HOUR_MS;
+/** @param {number} ms */
 const age = ms => ms < HOUR_MS ? `${Math.floor(ms / MIN_MS)}m` : ms < DAY_MS ? `${Math.floor(ms / HOUR_MS)}h` : `${Math.floor(ms / DAY_MS)}d`;
 
+/** @param {string} proj @param {number} [now] */
 export function curateNoticeLine(proj, now = Date.now()) {
   try {
     const dir = curateDir(BANK), n = noticeRun(dir, proj, now);
+    /** @param {string} p */
     const of = p => p === proj ? '' : ` (project ${p})`;
     const rr = readyRuns(dir, now);
     if (rr.length >= 2) return `${rr.length} curate runs ready (projects ${rr.map(r => r.project).join(', ')})${READY_NOTICE_TAIL}`;
@@ -53,6 +59,7 @@ export function curateNoticeLine(proj, now = Date.now()) {
   } catch { return ''; }
 }
 
+/** @param {string} proj */
 export function indexRows(proj) {
   const groups = [];
   for (const scope of [...new Set([proj, 'global'].filter(Boolean))]) {
@@ -63,12 +70,14 @@ export function indexRows(proj) {
 }
 export const INDEX_HEADER = `# INDEX: knowledge notes under ${BANK}/knowledge (search: node "${BANK_BIN}" search <terms>; VI ok; on "# mode: fts-only" translate terms to English; fails or exits non-zero: rg -i <terms> "${BANK}/knowledge")`;
 
+/** @param {string} proj */
 export function indexOutput(proj) {
   const { all } = indexRows(proj);
   if (!all.length) return '';
   return [INDEX_HEADER, ...all].join('\n') + '\n';
 }
 
+/** @param {string} proj */
 export function skillsOutput(proj) {
   if (!proj) return '';
   const root = skillsDir(proj), items = [];
@@ -80,7 +89,10 @@ export function skillsOutput(proj) {
   }
   if (!items.length) return '';
   const head = `# SKILLS: project skills under ${BANK}/${SKILLS_DIR}/${proj} (read the SKILL.md when a trigger matches)`;
-  const more = n => `- (+${n} more not listed)`, size = ls => ls.join('\n').length + 1;
+  /** @param {number} n */
+  const more = n => `- (+${n} more not listed)`;
+  /** @param {string[]} ls */
+  const size = ls => ls.join('\n').length + 1;
   const sliceWarn = Math.floor(cfg('context.slice_max_chars') * cfg('context.warn_percent') / 100);
   let shown = items;
   while (shown.length && size([head, ...shown, ...(shown.length < items.length ? [more(items.length - shown.length)] : [])]) >= sliceWarn) shown = shown.slice(0, -1);
@@ -89,24 +101,27 @@ export function skillsOutput(proj) {
 
 const SWITCH_NOTE = 'note: rules = project rules (opencode: also global rules); skills = project learned skills; global rules on Claude Code (~/.claude/rules/bank) and global, framework and system skills (the CLI skills dir) are not switched';
 
+/** @param {string} sub @param {string[]} args */
 function switchMain(sub, args) {
   if (!existsSync(BANK)) { console.log(NO_BANK); return 0; }
   const subagent = args.includes('--subagent'), names = args.filter(n => n !== '--subagent');
   const all = subagent ? SUBAGENT_SWITCHABLE : SWITCHABLE, group = subagent ? 'subagent' : 'main';
   const bad = names.filter(n => !all.includes(n));
   if (bad.length) { console.error(`bank: unknown context name ${bad.join(', ')}; use ${all.join(' | ')}`); return 0; }
+  /** @param {string} label @param {(string | undefined)[]} list @param {(string | undefined)[]} group */
   const line = (label, list, group) => `${label} off: ${list.join(', ') || 'none'}; on: ${group.filter(n => !list.includes(n)).join(', ') || 'none'}`;
   try {
     if (sub === 'status') console.log(`${line('main', [...offSet(BANK)], SWITCHABLE)}\n${line('subagent', [...offSet(BANK, 'subagent')], SUBAGENT_SWITCHABLE)}`);
     else {
-      const off = setOff(BANK, names.length ? names : all, sub === 'off', group);
+      const off = setOff(BANK, names.length ? names : /** @type {string[]} */ (all), sub === 'off', group);
       console.log(subagent ? `${line('subagent', off, all)}; applies at the next subagent start` : `${line('main', off, all)}; applies at the next session start, /clear or /compact`);
     }
     console.log(SWITCH_NOTE);
-  } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
+  } catch (e) { console.log(`bank: context ${sub} failed: ${clip(/** @type {Error} */ (e).message)}`); }
   return 0;
 }
 
+/** @param {string[]} args */
 function subagentMain(args) {
   const cli = args[args.indexOf('--cli') + 1];
   if (!args.includes('--cli') || !CLIS.includes(cli)) { console.error(`usage: bank context subagent --cli <${CLIS.join('|')}>`); return 0; }
@@ -121,10 +136,11 @@ function subagentMain(args) {
       console.error(`bank: subagent context over ${sliceMax} chars; dropped skills`);
     }
     process.stdout.write(claude ? JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: text } }) : text + '\n');
-  } catch (e) { (cli === 'claude' ? console.error : console.log)(`bank: context subagent failed: ${clip(e.message)}`); }
+  } catch (e) { (cli === 'claude' ? console.error : console.log)(`bank: context subagent failed: ${clip(/** @type {Error} */ (e).message)}`); }
   return 0;
 }
 
+/** @param {string[]} args */
 async function roleMain(args) {
   const si = args.indexOf('--session'), sid = si >= 0 ? args[si + 1] : '';
   if (!existsSync(BANK)) {
@@ -137,6 +153,7 @@ async function roleMain(args) {
   return 0;
 }
 
+/** @param {string[]} args */
 export async function contextMain([sub, ...rest]) {
   if (sub === 'agent') {
     const role = rest[0];
@@ -148,7 +165,7 @@ export async function contextMain([sub, ...rest]) {
     try {
       const { buildRolePrompt } = await import('./curate/role-prompt.mjs');
       process.stdout.write(cap(buildRolePrompt(role, ROOT)));
-    } catch (e) { console.error(`bank: context agent ${role} failed: ${clip(e.message)}`); return 1; }
+    } catch (e) { console.error(`bank: context agent ${role} failed: ${clip(/** @type {Error} */ (e).message)}`); return 1; }
     return 0;
   }
   if (sub === 'role') return roleMain(rest);
@@ -162,7 +179,7 @@ export async function contextMain([sub, ...rest]) {
   if (!existsSync(BANK)) return 0;
   const roleInfo = await resolveHandleRole(orcaTerminalHandle(), { bank: BANK, source: `context ${sub}` });
   if (roleInfo.mode === 'worker') {
-    if (!SUBAGENT_SWITCHABLE.includes(sub) || isOff(BANK, sub, 'subagent')) return 0;
+    if (!/** @type {readonly string[]} */ (SUBAGENT_SWITCHABLE).includes(sub) || isOff(BANK, /** @type {'rules' | 'skills'} */ (sub), 'subagent')) return 0;
   } else if (isOff(BANK, sub)) {
     return 0;
   }
@@ -174,6 +191,6 @@ export async function contextMain([sub, ...rest]) {
     else if (sub === 'protocol') process.stdout.write(cap(protocolOutput()));
     else if (sub === 'skills') process.stdout.write(cap(skillsOutput(p)));
     else process.stdout.write(cap(indexOutput(p)));
-  } catch (e) { console.log(`bank: context ${sub} failed: ${clip(e.message)}`); }
+  } catch (e) { console.log(`bank: context ${sub} failed: ${clip(/** @type {Error} */ (e).message)}`); }
   return 0;
 }

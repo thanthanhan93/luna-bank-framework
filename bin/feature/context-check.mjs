@@ -11,6 +11,7 @@ import { cfg } from '../infra/config.mjs';
 const CTX_TAIL = 1 << 20;
 const TURN_EVENTS = new Set(['UserPromptSubmit', 'opencode']);
 const COMPACT_NOTE = 'Leave out of the summary any context size or token count and any advice to run /handoff or /clear taken from a "Context <N>k tokens" warning: it measured the context before this compaction.\n';
+/** @param {Record<string, unknown>} h @param {string} san @param {string[]} out */
 function turnNudge(h, san, out) {
   const f = join(tmpdir(), `bank-turns-${san}`);
   let n = 0, born = Date.now();
@@ -19,18 +20,22 @@ function turnNudge(h, san, out) {
   writeFileSync(f, `${n + 1} ${born}`); // birth kept in content: birthtimeMs is unreliable on some filesystems
   const every = cfg('context.turn_nudge_turns');
   if ((n + 1) % every !== 0) return;
-  const proj = project(h.cwd);
+  const proj = project(/** @type {string} */ (h.cwd));
   if (!proj) return;
   const d = join(BANK, 'work', proj, 'log');
+  /** @type {string[]} */
   let ents; try { ents = readdirSync(d); } catch { ents = []; }
   const logged = ents.filter(x => !isStub(x)).some(x => { try { return statSync(join(d, x)).mtimeMs > born; } catch { return false; } });
   if (!logged) out.push(`bank: ${every} user turns this session, no bank log written yet. If a decision was settled or a piece of work finished, write the log now and update the claimed backlog item's Todo (protocol ## Write).`);
 }
+/** @param {string} input */
 function contextCheck(input) {
   let h; try { h = JSON.parse(input); } catch { return; }
+  /** @type {string[]} */
   const out = [];
   try { collect(h, out); } finally { if (out.length) say(h.hook_event_name, out.join('\n')); }
 }
+/** @param {Record<string, unknown>} h @param {string[]} out */
 function collect(h, out) {
   const san = String(h.session_id || '').replace(/\W/g, '');
   const stop = h.hook_event_name === 'Stop', mark = join(tmpdir(), `bank-ctx-guard-${san}`);
@@ -38,9 +43,10 @@ function collect(h, out) {
   // PreCompact stdout (exit 0) is the summary instruction (Claude Code hooks doc, "PreCompact output"): the warning below sizes the pre-compact context, stale after it.
   if (h.hook_event_name === 'PreCompact') { if (h.session_id) { rmSync(mark, { force: true }); writeFileSync(stamp, String(Date.now())); } process.stdout.write(COMPACT_NOTE); return; }
   if (readRoleEntry(orcaTerminalHandle(), BANK)?.mode === 'worker') return;
-  if (TURN_EVENTS.has(h.hook_event_name) && san) turnNudge(h, san, out);
+  if (TURN_EVENTS.has(/** @type {string} */ (h.hook_event_name)) && san) turnNudge(h, san, out);
   const hasTok = typeof h.tokens === 'number';
   if ((!hasTok && (!h.transcript_path || !h.session_id)) || (stop && (!h.stop_hook_active || !h.session_id || existsSync(mark)))) return;
+  /** @param {number} t */
   const warn = t => {
     if (t < cfg('context.warn_tokens')) return;
     if (stop) writeFileSync(mark, '');
@@ -48,9 +54,10 @@ function collect(h, out) {
     const msg = (h.hook_event_name === 'opencode' ? 'context-check: ' : '') + `Context ${k}k tokens. Write bank log, then ask user to run /handoff and /clear.`;
     out.push(msg);
   };
-  if (hasTok) return warn(h.tokens);
-  if (!existsSync(h.transcript_path)) return; // Claude Code writes the transcript after turn 1's UserPromptSubmit: no usage to read yet
-  const fd = openSync(h.transcript_path, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
+  if (hasTok) return warn(/** @type {number} */ (h.tokens));
+  const transcriptPath = /** @type {string} */ (h.transcript_path);
+  if (!existsSync(transcriptPath)) return; // Claude Code writes the transcript after turn 1's UserPromptSubmit: no usage to read yet
+  const fd = openSync(transcriptPath, 'r'), size = fstatSync(fd).size, n = Math.min(size, CTX_TAIL), buf = Buffer.alloc(n);
   try { readSync(fd, buf, 0, n, size - n); } finally { closeSync(fd); }
   let cutoff = 0; try { cutoff = Number(readFileSync(stamp, 'utf8')) || 0; } catch {}
   for (const l of buf.toString('utf8').split('\n').reverse()) {

@@ -11,19 +11,28 @@ import { isDir } from '../infra/fs.mjs';
 import { SECRET_PATTERNS, scanExempt } from '../infra/secrets.mjs';
 import { today } from '../infra/time.mjs';
 
+/** @param {string} text */
 const secretIn = text => { for (const l of text.split('\n')) for (const [name, re] of /** @type {Array<[string, RegExp]>} */ (SECRET_PATTERNS)) if (re.test(l)) return name; };
+/** @param {string} rel */
 export const secretOf = rel => { if (scanExempt(rel)) return; try { return secretIn(readFileSync(join(BANK, rel), 'utf8')); } catch {} };
+/** @param {{ stdout: string, stderr: string }} r */
 const firstLine = r => (r.stderr || r.stdout || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean)[0] || 'failed';
 
 const GIT_ENV = { ...process.env, GIT_TERMINAL_PROMPT: '0', LC_ALL: 'C' };
+/**
+ * @param {string[]} args
+ * @param {number} [timeout]
+ * @returns {Promise<{ status: number, stdout: string, stderr: string, error?: Error }>}
+ */
 const runGit = async (args, timeout = gitLongMs()) => {
   try {
     const { stdout, stderr } = await promisify(execFileCb)('git', args, { cwd: BANK, env: GIT_ENV, encoding: 'utf8', timeout, maxBuffer: cfg('sync.git_max_buffer_bytes') });
     return { status: 0, stdout, stderr };
-  } catch (e) { return { status: typeof e.code === 'number' ? e.code : 1, stdout: e.stdout || '', stderr: e.stderr || e.message }; }
+  } catch (e) { const err = /** @type {NodeJS.ErrnoException & { stdout?: string, stderr?: string }} */ (e); return { status: typeof err.code === 'number' ? err.code : 1, stdout: err.stdout || '', stderr: err.stderr || err.message }; }
 };
 
 export async function snapshotBank(msgFile = '') {
+  /** @type {Array<{ level: 'error' | 'warn', text: string }>} */
   const messages = [];
   if (!existsSync(BANK) || !isDir(BANK)) {
     messages.push({ level: 'error', text: 'bank sync: not a git repository' });
@@ -31,7 +40,8 @@ export async function snapshotBank(msgFile = '') {
   }
   if (msgFile) {
     try { readFileSync(msgFile); } catch (e) {
-      messages.push({ level: 'error', text: `bank sync: cannot read --msg file: ${e.code || e.message}` });
+      const err = /** @type {NodeJS.ErrnoException} */ (e);
+      messages.push({ level: 'error', text: `bank sync: cannot read --msg file: ${err.code || err.message}` });
       return { code: 1, stop: true, committed: false, held: [], messages };
     }
   }
@@ -93,6 +103,7 @@ export async function syncBank(msgFile = '') {
 }
 
 async function pushBank() {
+  /** @param {string} line */
   const fail = line => { console.error(`bank sync: ${line}`); return { code: 0, unpushed: line }; };
   const ok = { code: 0, unpushed: '' };
 

@@ -5,6 +5,11 @@ import { appendAction } from '../entity/action-ledger.mjs';
 import { BANK } from '../infra/roots.mjs';
 import { load2 } from '../infra/fs.mjs';
 
+/**
+ * @param {string} file
+ * @param {string} [iso]
+ * @param {Record<string, string>} [extra]
+ */
 export function closeLogFile(file, iso = new Date().toISOString(), extra = {}) {
   closeLog(file, iso, extra);
   const m = String(file).replace(/\\/g, '/').match(/(?:^|\/)work\/([^/]+)\/log\/([^/]+)$/);

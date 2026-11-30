@@ -9,8 +9,10 @@ import { AGY_HOOK_KEY, agyHooksFile } from '../entity/agy-hooks.mjs';
 
 const DRY = process.argv.slice(2).includes('--dry');
 
+/** @param {string} st @param {string} p */
 const say = (st, p) => console.log(`${st} ${p}`);
 
+/** @param {string} path @param {string} expectedRoot */
 function pointsTo(path, expectedRoot) {
   try {
     const raw = readlinkSync(path);
@@ -24,6 +26,7 @@ function pointsTo(path, expectedRoot) {
   return false;
 }
 
+/** @param {string} path @param {string} expectedRoot @param {boolean} [owned] */
 function removeLink(path, expectedRoot, owned = false) {
   let st = null;
   try { st = lstatSync(path); } catch {}
@@ -36,10 +39,11 @@ function removeLink(path, expectedRoot, owned = false) {
     unlinkSync(path);
     say('removed', path);
   } catch (e) {
-    console.error(`bank uninstall: failed to remove ${path}: ${e.message}`);
+    console.error(`bank uninstall: failed to remove ${path}: ${/** @type {Error} */ (e).message}`);
   }
 }
 
+/** @param {string} bankTarget */
 function removeClaudeLinks(bankTarget) {
   for (const skillsDir of new Set([skillsHome({}, HOME), skillsHome()])) {
     if (!existsSync(skillsDir)) continue;
@@ -76,7 +80,7 @@ function removeAgyHooks() {
     writeFileSync(file, JSON.stringify(hooks, null, 2) + '\n');
     say('removed', `${file} ${AGY_HOOK_KEY}`);
   } catch (e) {
-    console.error(`bank uninstall: failed to update ${file}: ${e.message}`);
+    console.error(`bank uninstall: failed to update ${file}: ${/** @type {Error} */ (e).message}`);
   }
 }
 
@@ -98,6 +102,7 @@ function removeEmptyConfigDir() {
 
 function removePlugin() {
   let pluginFail = 0;
+  /** @param {...string} a */
   const claude = (...a) => spawnSync('claude', a, { encoding: 'utf8' });
   const list = claude('plugin', 'list');
   if (list.error) {

@@ -4,8 +4,10 @@ import { join } from 'node:path';
 import { DEPENDENCY_SKILLS, validateSkillContent, fetchSkill } from '../entity/dependency-skill.mjs';
 import { skillsHome } from '../entity/skill.mjs';
 
+/** @param {string} name @param {string} status @param {string} source @param {boolean} [overwritten] */
 const entry = (name, status, source, overwritten = false) => ({ name, status, source, overwritten });
 
+/** @param {string} name @param {string} skillDir @param {string} skillFile */
 function inspectExisting(name, skillDir, skillFile) {
   let st = null;
   try {
@@ -22,8 +24,15 @@ function inspectExisting(name, skillDir, skillFile) {
   return { st, existed: Boolean(st), existingValid };
 }
 
+/**
+ * @param {{ name: string, url: string }} dep
+ * @param {typeof fetch | undefined} fetchFn
+ * @param {number | undefined} timeoutMs
+ * @returns {Promise<{ ok: true, text: string } | { ok: false, reason: string }>}
+ */
 async function download({ name, url }, fetchFn, timeoutMs) {
   try {
+    /** @type {{ fetchFn?: typeof fetch, timeoutMs?: number }} */
     const fetchOpts = {};
     if (fetchFn) fetchOpts.fetchFn = fetchFn;
     if (timeoutMs !== undefined) fetchOpts.timeoutMs = timeoutMs;
@@ -31,12 +40,13 @@ async function download({ name, url }, fetchFn, timeoutMs) {
     if (!res.ok) return { ok: false, reason: res.error || `HTTP ${res.status}` };
     const validation = validateSkillContent(name, res.text);
     if (!validation.valid) return { ok: false, reason: `Invalid skill content: ${validation.error}` };
-    return { ok: true, text: res.text };
+    return { ok: true, text: /** @type {string} */ (res.text) };
   } catch (err) {
-    return { ok: false, reason: err?.message ?? String(err) };
+    return { ok: false, reason: /** @type {Error} */ (err)?.message ?? String(err) };
   }
 }
 
+/** @param {import('node:fs').Stats | null} st @param {string} skillDir @param {string} skillFile @param {string} text */
 function writeSkill(st, skillDir, skillFile, text) {
   if (st?.isSymbolicLink()) unlinkSync(skillDir);
   mkdirSync(skillDir, { recursive: true });
@@ -80,10 +90,10 @@ export async function installDependencySkills({
       writeSkill(st, skillDir, skillFile, got.text);
       results.push(entry(name, 'installed', url, existed));
     } else if (existingValid) {
-      warnings.push(`Failed to update dependency skill '${name}' from ${url}: ${got.reason}; preserved existing valid version`);
+      warnings.push(`Failed to update dependency skill '${name}' from ${url}: ${/** @type {{ ok: false, reason: string }} */ (got).reason}; preserved existing valid version`);
       results.push(entry(name, 'preserved', url));
     } else {
-      errors.push(`Failed to install dependency skill '${name}' from ${url}: ${got.reason}`);
+      errors.push(`Failed to install dependency skill '${name}' from ${url}: ${/** @type {{ ok: false, reason: string }} */ (got).reason}`);
       ok = false;
       results.push(entry(name, 'failed', url));
     }

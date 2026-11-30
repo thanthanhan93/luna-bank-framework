@@ -19,9 +19,12 @@ const HEADER = [
   'Read a listed log and remove its line right after; keep the log file.',
 ];
 
+/** @param {string} [s] */
 // eslint-disable-next-line no-control-regex -- strips ASCII control chars from handoff entries
 const oneLine = s => String(s || '').replace(/[\x00-\x1f\x7f\s]+/g, ' ').trim();
+/** @param {string} proj */
 const registryPath = proj => join(BANK, 'work', proj, REGISTRY_FILE);
+/** @param {string} proj */
 const lockOpts = proj => ({
   waitMs: cfg('timeouts.lock_wait_ms'),
   staleMs: cfg('timeouts.lock_stale_ms'),
@@ -29,6 +32,7 @@ const lockOpts = proj => ({
   label: `work/${proj}/${REGISTRY_FILE}`,
 });
 
+/** @template T @param {string} proj @param {() => T} fn */
 function withHandoffLock(proj, fn) {
   const dir = join(cacheRoot(BANK), 'handoff', proj);
   initCacheDir(BANK);
@@ -36,6 +40,7 @@ function withHandoffLock(proj, fn) {
   return withLock(dir, fn, lockOpts(proj));
 }
 
+/** @param {string} line */
 function entryPath(line) {
   if (!line.startsWith('- ')) return null;
   const rest = line.slice(2);
@@ -43,11 +48,13 @@ function entryPath(line) {
   return (sep >= 0 ? rest.slice(0, sep) : rest).trim();
 }
 
+/** @param {string} file */
 function readRegistryLines(file) {
   const trimmed = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').replace(/\n+$/, '');
   return trimmed ? trimmed.split('\n') : null;
 }
 
+/** @param {string} file @param {string[]} lines */
 function writeAtomic(file, lines) {
   const dir = dirname(file);
   mkdirSync(dir, { recursive: true });
@@ -57,6 +64,7 @@ function writeAtomic(file, lines) {
   catch (e) { try { unlinkSync(tmp); } catch {} throw e; }
 }
 
+/** @param {string} file @param {string} proj @param {string[]} rest */
 function addVerb(file, proj, rest) {
   const [rawPath, ...focusParts] = rest;
   const logPath = oneLine(rawPath);
@@ -83,6 +91,7 @@ function addVerb(file, proj, rest) {
   });
 }
 
+/** @param {string} file @param {string} proj @param {string[]} rest */
 function removeVerb(file, proj, rest) {
   if (rest.length !== 1 || !rest[0] || rest[0].startsWith('--') || /\s/.test(rest[0].trim())) {
     console.error('usage: bank.mjs handoff remove <log-path>');
@@ -105,6 +114,7 @@ function removeVerb(file, proj, rest) {
   });
 }
 
+/** @param {string} file @param {string[]} rest */
 function listVerb(file, rest) {
   if (rest.length) {
     console.error('usage: bank.mjs handoff list [--project p]');
@@ -120,6 +130,7 @@ function listVerb(file, rest) {
   return 0;
 }
 
+/** @param {string[]} [args] */
 export async function handoffMain(args = []) {
   const allRest = args.filter(x => x !== undefined && x !== null);
   let proj;
@@ -151,7 +162,7 @@ export async function handoffMain(args = []) {
     if (verb === 'remove') return removeVerb(file, proj, rest);
     return listVerb(file, rest);
   } catch (e) {
-    console.error(`bank: handoff: ${e.message}`);
+    console.error(`bank: handoff: ${/** @type {Error} */ (e).message}`);
     return 2;
   }
 }

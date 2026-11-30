@@ -12,12 +12,15 @@ test('role-register: registers every valid role and overwrites existing handle',
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, new RegExp(`^registered ${h} as ${role} \\((main|worker)\\)\\n$`));
     const entry = readRoleEntry(h, bank);
+    assert.ok(entry);
     assert.equal(entry.role, role);
     assert.equal(entry.mode, role === 'lead' ? 'main' : 'worker');
   }
   const up = run(bank, repo, 'role-register', '--terminal', 'term_reviewer_1', '--role', 'lead');
   assert.equal(up.status, 0);
-  assert.equal(readRoleEntry('term_reviewer_1', bank).role, 'lead');
+  const updated = readRoleEntry('term_reviewer_1', bank);
+  assert.ok(updated);
+  assert.equal(updated.role, 'lead');
 });
 
 test('role-register: accepts --item without writing a duplicate dispatch ledger entry', () => {

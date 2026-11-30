@@ -11,8 +11,10 @@ const HEADER = [
   'Read a listed log and remove its line right after; keep the log file.',
 ].join('\n');
 
+/** @param {string} bank @param {string} proj */
 const regPath = (bank, proj) => join(bank, 'work', proj, 'CURRENT_HANDOFF.md');
 
+/** @param {string} bank @param {string} cwd @param {...string} args */
 function spawnChild(bank, cwd, ...args) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [SCRIPT, 'handoff', ...args], {
