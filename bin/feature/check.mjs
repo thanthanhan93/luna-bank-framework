@@ -30,14 +30,15 @@ import { sliceMarkdownSections } from './curate/sections.mjs';
 import { ROLE_SECTIONS } from './curate/role-prompt.mjs';
 import { registryProblems, versionProblems, PSTACK_MODELS_REL } from '../entity/pstack-models.mjs';
 import { parseLedgerLines, LEDGER_REL } from '../entity/ledger.mjs';
-const ruleChars = scope => /** @type {Array<[string, { body: string }]>} */ (rulesOf(scope)).reduce((a, [, x]) => a + x.body.trim().length, 0);
-const descChars = scope => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0);
+const ruleChars = (/** @type {string} */ scope) => /** @type {Array<[string, { body: string }]>} */ (rulesOf(scope)).reduce((a, [, x]) => a + x.body.trim().length, 0);
+const descChars = (/** @type {string} */ scope) => dirs(skillsDir(scope)).reduce((a, n) => a + fullDesc(load2(skillFile(skillsDir(scope), n))).length, 0);
 
 const FRAMEWORK_DIR = fileURLToPath(new URL('../..', import.meta.url));
 
 const BANK_REF = fileURLToPath(new URL('../protocol/', PROTOCOL)).replace(/\/$/, '');
+/** @param {string} rawProto */
 export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
-  const bad = [], named = new Set();
+  const bad = /** @type {string[]} */ ([]), named = new Set();
   for (const [, ref] of rawProto.matchAll(/\$\{BANK_REF\}\/([a-zA-Z0-9._-]+\.md)/g)) {
     named.add(ref);
     if (!existsSync(join(refDir, ref))) bad.push(`prompts/protocol/protocol.md: ref \${BANK_REF}/${ref} missing`);
@@ -46,8 +47,9 @@ export const checkProtocolRefs = (rawProto, refDir = BANK_REF) => {
   return bad;
 };
 
+/** @param {Record<string, Array<{ file: string, headings: string[] }>>} roleSections */
 export function checkRoleSections(roleSections, frameworkDir = FRAMEWORK_DIR) {
-  const bad = [];
+  const bad = /** @type {string[]} */ ([]);
   for (const [role, entries] of Object.entries(roleSections || {})) {
     for (const entry of entries) {
       const p = join(frameworkDir, entry.file);
@@ -68,16 +70,18 @@ export function checkRoleSections(roleSections, frameworkDir = FRAMEWORK_DIR) {
   return bad;
 }
 
+/** @param {string} body @param {string} rel */
 export const lintLog = (body, rel) => {
-  const b = body.replace(/\n$/, '').split('\n'), w = [];
+  const b = body.replace(/\n$/, '').split('\n'), w = /** @type {string[]} */ ([]);
   const at = ['Done', 'Failures', 'Lessons', 'Facts', 'Open'].map(h => b.findIndex(l => new RegExp(`^(?:#+\\s+)?${h}:`).test(l)));
   if (at.some(i => i < 0) || at.some((i, k) => k && i < at[k - 1])) w.push(`warn: ${rel} headings: need Done:, Failures:, Lessons:, Facts:, Open: in order`);
   if (b.some(l => /^#+\s+(Done|Failures|Lessons|Facts|Open):?(\s|$)/.test(l))) w.push(`warn: ${rel} markdown heading: use plain 'Done:' lines`);
   return w;
 };
 const TOOL_MOMENTS = new Set(['before-tool', 'after-tool', 'subagent-start']);
+/** @param {string} bank @param {ReturnType<typeof readGuards>} guards @param {Set<string>} projects */
 function dispatcherAbsence(bank, guards, projects) {
-  const out = [], names = d => { try { return readdirSync(d); } catch { return []; } };
+  const out = /** @type {string[]} */ ([]), names = (/** @type {string} */ d) => { try { return readdirSync(d); } catch { return []; } };
   const kept = today(new Date(Date.now() - cfg('windows.signal_days') * DAY_MS));
   for (const g of guards) {
     const created = String(g.fm?.created ?? '');
@@ -105,17 +109,20 @@ function dispatcherAbsence(bank, guards, projects) {
   return out;
 }
 
+/** @param {string} claudeHome @param {string | null} root */
 function hookFiles(claudeHome, root) {
-  const home = homedir(), files = [], f = join(claudeHome, 'settings.json');
+  const home = homedir(), files = /** @type {Array<{ name: string, path: string }>} */ ([]), f = join(claudeHome, 'settings.json');
   files.push({ name: f.startsWith(home + '/') ? `~/${f.slice(home.length + 1)}` : f, path: f });
   if (root) {
+    /** @type {string[]} */
     let names = []; try { names = readdirSync(join(root, '.claude')).filter(n => /^settings.*\.json$/.test(n)).sort(); } catch {}
     for (const n of names) if (!files.some(x => x.path === join(root, '.claude', n))) files.push({ name: relative(root, join(root, '.claude', n)), path: join(root, '.claude', n) });
   }
   return files;
 }
+/** @param {Array<{ name: string, path: string }>} files */
 function permissionRuleWarns(files) {
-  const out = [];
+  const out = /** @type {string[]} */ ([]);
   for (const { name, path } of files) {
     let raw; try { raw = readFileSync(path, 'utf8'); } catch { continue; }
     let j; try { j = JSON.parse(raw); } catch { out.push(`${name}: unreadable JSON, settings not checked`); continue; }
@@ -133,6 +140,7 @@ function pluginHookWarns(dir = join(cfg('paths.claude_config_dir') || join(homed
   if (!existsSync(join(e.installPath, 'hooks', 'hooks.json'))) return [`luna-bank plugin copy has no hooks: ${e.installPath} (fix: bank setup)`];
   return [];
 }
+/** @param {string} dest @param {string} target */
 function isDirectSymlink(dest, target) {
   try {
     const st = lstatSync(dest);
@@ -143,10 +151,11 @@ function isDirectSymlink(dest, target) {
       basename(raw) === basename(target);
   } catch { return false; }
 }
+/** @param {string} bank */
 function globalInstructionWarns(bank, home = homedir()) {
   const bankFile = join(bank, 'config', 'CLAUDE.md');
   if (!existsSync(bankFile)) return [];
-  const out = [];
+  const out = /** @type {string[]} */ ([]);
   for (const [label, dest] of [
     ['~/.claude/CLAUDE.md', join(home, '.claude', 'CLAUDE.md')],
     ['~/.gemini/GEMINI.md', join(home, '.gemini', 'GEMINI.md')],
@@ -167,8 +176,12 @@ function scopes(allScopes = false) {
   return { projects, skillScopes: ['global', ...projects] };
 }
 const guardsInScope = () => { const { skillScopes } = scopes(); return readGuards(BANK).filter(g => skillScopes.includes(g.scope)); };
+/** @typedef {{ scope: string, rules: number, index: number, lines: number, skills: number, session: number }} CheckSizeRow */
+/** @typedef {CheckSizeRow & { parts: { rules: number, index: number, skills: number } }} CheckSize */
+/** @typedef {{ bad: string[], warn: string[], sizes: CheckSize[], shared: { glossary: number, protocol: number, globalRules: number, globalSkills: number } }} CheckResult */
+
 export function checkData(allScopes = false) {
-  const bad = [], warn = [], sizes = [], shared = {};
+  const bad = /** @type {string[]} */ ([]), warn = /** @type {string[]} */ ([]), sizes = /** @type {CheckSize[]} */ ([]), shared = /** @type {CheckResult['shared']} */ ({});
   if (!protocol()) bad.push('prompts/protocol/protocol.md: missing or empty');
   if (!glossary()) bad.push('prompts/protocol/glossary.md: missing or empty');
   bad.push(...checkProtocolRefs(load2(PROTOCOL)));
@@ -181,7 +194,7 @@ export function checkData(allScopes = false) {
     const rel = join(k, scope, f), p = load(join(BANK, rel));
     if (!p) { bad.push(`${rel}: unreadable`); continue; }
     const { fm, body, raw } = p;
-    bad.push(...lint(rel, fm, body));
+    bad.push(...(/** @type {(rel: string, fm: unknown, body: string) => string[]} */ (lint))(rel, fm, body));
     if (k === 'knowledge' && !isOverview(f) && !isInvalid(fm) && raw.length > noteWarnChars) {
       warn.push(`warn: ${rel}: ${raw.length} chars, warn at ${noteWarnChars} (split into sub-subjects if multi-topic)`);
     }
@@ -204,7 +217,7 @@ export function checkData(allScopes = false) {
     }
     warn.push(...workDocsWarns(p));
   }
-  const scan = (rel, text) => scanExempt(rel) || text.split('\n').forEach((l, i) => { for (const [name, re] of /** @type {Array<[string, RegExp]>} */ (SECRET_PATTERNS)) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
+  const scan = (/** @type {string} */ rel, /** @type {string} */ text) => scanExempt(rel) || text.split('\n').forEach((l, i) => { for (const [name, re] of /** @type {Array<[string, RegExp]>} */ (SECRET_PATTERNS)) if (re.test(l)) bad.push(`${rel}:${i + 1}: possible secret (${name}); remove or rotate`); });
   for (const k of [...layerDirs(), WORK_DIR, DOCS_DIR]) for (const f of mdsDeep(join(BANK, k))) scan(join(k, f), load2(join(BANK, k, f)));
   for (const g of guardsInScope()) {
     const rel = `guards/${g.scope}/${g.id}`, fx = join(g.dir, 'fixtures');
@@ -223,7 +236,7 @@ export function checkData(allScopes = false) {
   const sliceWarn = Math.floor(sliceMax * warnPct / 100);
   const rulesWarn = cfg('context.rules_warn_chars');
   const contextWarn = cfg('context.total_warn_chars');
-  const bound = (label, o) => {
+  const bound = (/** @type {string} */ label, /** @type {string} */ o) => {
     if (o.length >= sliceMax) bad.push(`${label}: ${o.length} chars, limit ${sliceMax}`);
     else if (o.length >= sliceWarn) warn.push(`warn: ${label}: ${o.length} chars, warn at ${sliceWarn}`);
   };
@@ -239,7 +252,7 @@ export function checkData(allScopes = false) {
     const pn = p ? ruleChars(p) : 0;
     if (pn > rulesWarn) warn.push(`warn: rules/${p}: ${pn} chars, warn at ${rulesWarn}`);
     const r = rulesOutput(p), i = indexOutput(p), k = skillsOutput(p), out = { rules: r, skills: k };
-    for (const { context: name } of CONTEXT_LAYERS.filter(l => l.context !== 'index')) bound(`context ${name} (${tag})`, out[name]);
+    for (const { context: name } of CONTEXT_LAYERS.filter(l => l.context !== 'index')) bound(`context ${name} (${tag})`, out[/** @type {keyof typeof out} */ (name)]);
     const off = offSet(BANK), parts = { rules: p && !off.has('rules') ? r.length : 0, index: 0, skills: off.has('skills') ? 0 : k.length };
     const session = shared.glossary + shared.protocol + gn + gd + parts.rules + parts.skills;
     if (session > contextWarn) warn.push(`warn: context session (${tag}): session-start load ${session} chars, warn at ${contextWarn}`);
@@ -249,6 +262,7 @@ export function checkData(allScopes = false) {
   warn.push(...staleRefs([...projects]));
   return { bad, warn, sizes, shared };
 }
+/** @param {string} p */
 function workDocsWarns(p) {
   const root = join(BANK, 'work', p, 'docs');
   if (!existsSync(root)) return [];
@@ -259,7 +273,7 @@ function workDocsWarns(p) {
     ...dn.filter(d => !ids.has(d) && !isSessionDir(d)).sort().map(d => `warn: work/${p}/docs/${d}/: folder names no backlog item or session`),
   ];
 }
-const issueLines = l => { const [head, ...rest] = l.split('\n'); return [head, ...rest.map(h => `  ${h}`)]; };
+const issueLines = (/** @type {string} */ l) => { const [head, ...rest] = l.split('\n'); return [head, ...rest.map(h => `  ${h}`)]; };
 /** @type {Array<[string, RegExp]>} */
 const WARN_GROUPS = [
   ['Guards', /^warn: guards\//],
@@ -268,12 +282,14 @@ const WARN_GROUPS = [
   ['Skills', /^warn: skills/],
   ['Settings', /^warn: ~\//],
 ];
+/** @param {string[]} warn */
 function groupWarns(warn) {
   /** @type {Map<string, string[]>} */
   const by = new Map([...WARN_GROUPS.map(([n]) => /** @type {[string, string[]]} */ ([n, []])), ['Other', []]]);
-  for (const m of warn) by.get(WARN_GROUPS.find(([, re]) => re.test(m))?.[0] ?? 'Other').push(m);
+  for (const m of warn) /** @type {string[]} */ (by.get(WARN_GROUPS.find(([, re]) => re.test(m))?.[0] ?? 'Other')).push(m);
   return [...by].filter(([, ms]) => ms.length);
 }
+/** @param {{ bad: string[], warn: string[], sizes: CheckSizeRow[], shared: { glossary: number, protocol: number } }} result */
 export function formatCheck({ bad, warn, sizes, shared }) {
   const out = [bad.length || warn.length ? `bank check: ${bad.length} error, ${warn.length} warn` : 'bank check: ok'];
   if (!bad.length && !warn.length) out[0] = color('green', out[0]);
@@ -285,17 +301,17 @@ export function formatCheck({ bad, warn, sizes, shared }) {
   }
   const w = Math.max(5, ...sizes.map(s => s.scope.length));
   const contextWarn = cfg('context.total_warn_chars'), warnPct = cfg('context.warn_percent');
-  const pct = s => Math.round(100 * s.session / contextWarn);
-  const rowColor = s => (s.session > contextWarn ? 'red' : pct(s) >= warnPct ? 'yellow' : null);
+  const pct = (/** @type {CheckSizeRow} */ s) => Math.round(100 * s.session / contextWarn);
+  const rowColor = (/** @type {CheckSizeRow} */ s) => (s.session > contextWarn ? 'red' : pct(s) >= warnPct ? 'yellow' : null);
   out.push('', color('bold', 'SIZE (chars)'), `  ${'scope'.padEnd(w)}  ${'rules'.padEnd(6)} ${'index'.padEnd(6)} ${'lines'.padEnd(6)} ${'skills'.padEnd(7)} session / limit`);
   for (const s of sizes) {
     const row = `  ${s.scope.padEnd(w)}  ${String(s.rules).padEnd(6)} ${String(s.index).padEnd(6)} ${String(s.lines).padEnd(6)} ${String(s.skills).padEnd(7)} ${s.session} / ${contextWarn}  (${pct(s)}%)${s.session > contextWarn ? ' !' : ''}`;
-    out.push(rowColor(s) ? color(rowColor(s), row) : row);
+    out.push(rowColor(s) ? color(/** @type {string} */ (rowColor(s)), row) : row);
   }
   out.push(`  glossary ${shared.glossary}, protocol ${shared.protocol}`);
   return out.join('\n');
 }
-const printCheck = d => { console.log(formatCheck(d)); return d.bad.length ? 1 : 0; };
+const printCheck = (/** @type {CheckResult} */ d) => { console.log(formatCheck(d)); return d.bad.length ? 1 : 0; };
 export function check() {
   return printCheck(checkData());
 }
@@ -308,12 +324,13 @@ export async function checkWithFixtures() {
   return printCheck(d);
 }
 
+/** @param {string[]} projects */
 function staleRefs(projects) {
-  const out = [], cur = project(), root = git('rev-parse', '--show-toplevel');
-  const seen = new Map(), ok = new Map();
-  const exists = f => { if (!seen.has(f)) seen.set(f, existsSync(f)); return seen.get(f); };
-  const has = (cwd, h) => !!cwd && spawnSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd, stdio: 'ignore', timeout: gitMs() }).status === 0;
-  const commit = h => { if (!ok.has(h)) ok.set(h, has(root, h) || has(BANK, h)); return ok.get(h); };
+  const out = /** @type {string[]} */ ([]), cur = project(), root = git('rev-parse', '--show-toplevel');
+  const seen = /** @type {Map<string, boolean>} */ (new Map()), ok = /** @type {Map<string, boolean>} */ (new Map());
+  const exists = (/** @type {string} */ f) => { if (!seen.has(f)) seen.set(f, existsSync(f)); return seen.get(f); };
+  const has = (/** @type {string | null} */ cwd, /** @type {string} */ h) => !!cwd && spawnSync('git', ['cat-file', '-e', `${h}^{commit}`], { cwd, stdio: 'ignore', timeout: gitMs() }).status === 0;
+  const commit = (/** @type {string} */ h) => { if (!ok.has(h)) ok.set(h, has(root, h) || has(BANK, h)); return ok.get(h); };
   const LINE = /(?<![\w/.:@<>*$~-])(~?\/?(?:[\w.@-]+\/)*[\w@-][\w.@-]*\.[A-Za-z]\w*):(\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*)/g;
   const PATH = /(?<![\w/.:@<>*$~})-])(~\/|\/|(?:[\w.@-]+\/)+)[\w.@/-]*/g;
   const COMMIT = /\bcommits?\s+`?([0-9a-f]{7,40})\b/gi;
@@ -327,7 +344,7 @@ function staleRefs(projects) {
       const src = /^source:/.test(l) && i < 10;
       const factSrc = !src ? extractFactSource(l) : '';
       const srcSpan = src ? l : factSrc;
-      const w = (ref, why) => out.push(`warn: ${rel}:${i + 1}: ${ref} (${why})`);
+      const w = (/** @type {string} */ ref, /** @type {string} */ why) => out.push(`warn: ${rel}:${i + 1}: ${ref} (${why})`);
       for (const m of l.matchAll(LINE)) w(m[0], 'line ref; ref the file only');
       if (srcSpan) for (const m of srcSpan.matchAll(PATH)) {
         let t = m[0].replace(/[.,;:)\]'"`]+$/, '');
