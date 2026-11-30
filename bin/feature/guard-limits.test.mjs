@@ -4,7 +4,9 @@ import { tmp } from '../testkit.mjs';
 import { readdirSync } from 'node:fs';
 import { DISPATCH_TIMEOUT_MS, unclaimed, claim, withDeadline } from './guard-limits.mjs';
 
+/** @template T @param {Record<string, string | undefined>} vars @param {() => T} fn @returns {T} */
 const withEnv = (vars, fn) => {
+  /** @type {Record<string, string | undefined>} */
   const old = {};
   for (const [k, v] of Object.entries(vars)) { old[k] = process.env[k]; if (v === undefined) delete process.env[k]; else process.env[k] = v; }
   try { return fn(); } finally { for (const [k, v] of Object.entries(old)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
@@ -18,6 +20,7 @@ test('DISPATCH_TIMEOUT_MS: default 4000 (below the adapter 5000), env BANK_GUARD
 
 test('unclaimed and claim: a notice stays unclaimed until claimed, per session and key', () => {
   const dir = tmp();
+  /** @param {unknown} s @param {unknown} g */
   const once = (s, g) => { const u = unclaimed(s, g); claim(s, g); return u; };
   withEnv({ TMPDIR: dir }, () => {
     assert.equal(unclaimed('s', 'g'), true);

@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { decide, runFixtures, checkTimeoutMs } from './guard-check.mjs';
 
+/** @param {Record<string, unknown>} fm @param {string} [check] @param {Record<string, unknown>} [fixtures] */
 const mk = (fm, check, fixtures = {}) => {
   const dir = join(tmp(), 'g dé');
   mkdirSync(dir, { recursive: true });
@@ -15,6 +16,7 @@ const mk = (fm, check, fixtures = {}) => {
   }
   return { id: 'g', scope: 'global', dir, fm };
 };
+/** @param {string} command */
 const BASH = command => ({ session_id: 's1', cwd: '/r', hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command } });
 const T = { timeoutMs: 20000 };
 const SECRET = 'AKIA' + 'A'.repeat(16);
@@ -118,6 +120,7 @@ test('decide: check.mjs that rejects -> error starts with "throw: "', async () =
 test('decide: syntax error in check.mjs -> error starts with "load: "', async () => {
   const r = await decide(mk({}, 'export default ((;'), BASH('x'), T);
   assert.equal(r.fire, false);
+  assert.ok(r.error);
   assert.match(r.error, /^load: /);
 });
 
@@ -165,10 +168,13 @@ test('decide: detail and error are redacted, one line and cut at 200 chars', asy
     decide(mk({}, `export default () => { throw new Error('a\\nb ${SECRET} ' + 'y'.repeat(500)); };`), BASH('x'), T),
   ]);
   assert.equal(r.fire, true);
+  assert.ok(r.detail);
   assert.ok(!r.detail.includes(SECRET));
   assert.ok(!r.detail.includes('\n'));
   assert.ok(r.detail.startsWith('line1 line2'));
+  assert.ok(long.detail);
   assert.equal(long.detail.length, 200);
+  assert.ok(err.error);
   assert.ok(!err.error.includes(SECRET));
   assert.ok(!err.error.includes('\n'));
   assert.equal(err.error.length, 200);
@@ -183,6 +189,7 @@ test('decide: event with quotes, newlines and unicode round-trips', async () => 
 test('decide: empty event {} and a check reading a missing field -> throw error, not a crash', async () => {
   const r = await decide(mk({}, 'export default e => e.tool_input.command.length > 0;'), {}, T);
   assert.equal(r.fire, false);
+  assert.ok(r.error);
   assert.match(r.error, /^throw: /);
 });
 
@@ -191,13 +198,16 @@ test('decide: unreadable check path (guard.dir does not exist) -> error', async 
   g.dir = join(g.dir, 'missing');
   const r = await decide(g, BASH('x'), T);
   assert.equal(r.fire, false);
+  assert.ok(r.error);
   assert.match(r.error, /^(spawn|load: )/);
 });
 
 test('decide: never rejects', async () => {
-  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
+  /** @type {string[]} */
+  const err = [];
+  const le = console.error; console.error = (...a) => err.push(a.join(' '));
   let r;
-  try { await assert.doesNotReject(decide(null, {})); r = await decide(null, {}); } finally { console.error = le; }
+  try { await assert.doesNotReject(decide(/** @type {any} */ (null), {})); r = await decide(/** @type {any} */ (null), {}); } finally { console.error = le; }
   assert.equal(r.fire, false);
   assert.equal(typeof r.error, 'string');
   assert.equal(err.length, 2);
@@ -207,7 +217,9 @@ test('decide: never rejects', async () => {
 test('decide: spawn error logs one stderr diagnostic line', async () => {
   const g = mk({}, 'export default () => true;');
   g.dir = join(g.dir, 'missing');
-  const err = [], le = console.error; console.error = (...a) => err.push(a.join(' '));
+  /** @type {string[]} */
+  const err = [];
+  const le = console.error; console.error = (...a) => err.push(a.join(' '));
   let r;
   try { r = await decide(g, BASH('x'), T); } finally { console.error = le; }
   assert.deepEqual(r, { fire: false, error: 'spawn' });
@@ -324,10 +336,11 @@ const hangTimeoutMs = () => {
   return Number.isInteger(n) && n > 0 ? n : 1500;
 };
 
+/** @param {number} pid */
 const waitDead = async (pid, maxMs = 500) => {
   const end = Date.now() + maxMs;
   while (Date.now() < end) {
-    try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') return; throw e; }
+    try { process.kill(pid, 0); } catch (e) { const err = /** @type {NodeJS.ErrnoException} */ (e); if (err.code === 'ESRCH') return; throw e; }
     await new Promise(ok => setTimeout(ok, 5));
   }
 };
